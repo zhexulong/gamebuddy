@@ -157,6 +157,7 @@ internal sealed class SleepAndAdvanceDayLifecycle
     private readonly List<string> trace = new();
 
     private Phase phase = Phase.AwaitingEligibility;
+    private int settlementMenuStandingFrames;
     private string lastEligibilityReason = string.Empty;
     private int eligibilityWaitFrames;
     private PathFindController? installedController;
@@ -1626,6 +1627,24 @@ internal sealed class SleepAndAdvanceDayLifecycle
         SettlementMenuOutcome outcome = this.SettleStandingSettlementMenu();
         // THE WHOLE MENU DECISION, ONCE PER SECOND: whether the stack classifies this menu, whether the engine seam exists and what the commit answered -
         // run 100 left `menu=ShippingMenu;fadeToBlack=true` standing for the whole wait while the settlement did not even report `CommitUnavailable`.
+        // THE OUTRO NEEDS A FRAME THAT NEVER COMES. `ShippingMenu.okClicked` only sets `outro=true; outroFadeTimer=800` (`ShippingMenu.cs:690-696`) and the menu
+        // closes from its own `update()`; measured 2026-11-26 (run 101): `outcome=AlreadyCommitted` on every frame while the menu stood for the whole wait, so the
+        // engine never closed what the commit had already accepted. After a second of that, the engine own dismissal is invoked once.
+        if (outcome == SettlementMenuOutcome.AlreadyCommitted && Game1.activeClickableMenu is not null)
+        {
+            this.settlementMenuStandingFrames++;
+            if (this.settlementMenuStandingFrames == 120)
+            {
+                this.monitor.Log(
+                    $"GameBuddy overnight menu;menu={Game1.activeClickableMenu.GetType().Name};dismissal=exitThisMenu_after_120.",
+                    LogLevel.Info);
+                Game1.activeClickableMenu.exitThisMenu(false);
+            }
+        }
+        else
+        {
+            this.settlementMenuStandingFrames = 0;
+        }
         if ((this.dayStartWaitFrames + this.trace.Count) % 60 == 0)
             this.monitor.Log(
                 $"GameBuddy overnight menu;menu={Game1.activeClickableMenu?.GetType().Name ?? "none"};recognised=true;"
