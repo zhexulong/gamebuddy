@@ -311,20 +311,45 @@ public sealed class FarmhandBodyProgramController
     internal string PumpSummary()
     {
         var states = new System.Collections.Generic.Dictionary<string, int>(System.StringComparer.Ordinal);
-        foreach (BodyProgramJournalProgram program in this.authority.Snapshot.Programs)
+        foreach (BodyProgramJournalProgram each in this.authority.Snapshot.Programs)
         {
-            string key = program.State.ToString();
+            string key = each.State.ToString();
             states[key] = states.TryGetValue(key, out int seen) ? seen + 1 : 1;
         }
-        BodyProgramJournalProgram? first = this.authority.Snapshot.Programs.FirstOrDefault(item => item.State == BodyProgramState.Active)
-            ?? this.authority.Snapshot.Programs.FirstOrDefault();
-        BodyProgramJournalNode? node = first?.Nodes.FirstOrDefault(item => !BodyProgramGraphRules.IsTerminal(item.State));
+        BodyProgramJournalProgram? first = null;
+        foreach (BodyProgramJournalProgram each in this.authority.Snapshot.Programs)
+        {
+            if (each.State != BodyProgramState.Active) continue;
+            first = each;
+            break;
+        }
+        if (first is null && this.authority.Snapshot.Programs.Count > 0) first = this.authority.Snapshot.Programs[0];
+        BodyProgramJournalNode? node = null;
+        if (first is not null)
+        {
+            foreach (BodyProgramJournalNode each in first.Nodes)
+            {
+                if (BodyProgramGraphRules.IsTerminal(each.State)) continue;
+                node = each;
+                break;
+            }
+        }
+        int terminal = 0;
+        if (first is not null)
+        {
+            foreach (BodyProgramJournalNode each in first.Nodes)
+            {
+                if (BodyProgramGraphRules.IsTerminal(each.State)) terminal++;
+            }
+        }
         string tally = string.Join(",", states.Select(entry => $"{entry.Key}:{entry.Value}"));
-        string nodes = first is null ? "none" : $"{first.Nodes.Count(n => BodyProgramGraphRules.IsTerminal(n.State))}/{first.Nodes.Count} terminal";
+        string refusal = this.authority.LastPersistenceRefusal ?? "none";
         return $"active={(first is null ? "none" : first.Program.ProgramId)};node={(node is null ? "none" : node.NodeId)};"
             + $"state={(node is null ? "none" : node.State.ToString())};attempt={(node is null ? 0 : node.NodeAttempt)};"
-            + $"bound={this.boundRunning.Count};programs={this.authority.Snapshot.Programs.Count};states={tally};nodes={nodes};"
-            + $"open={this.authority.IsLifecycleOpen.ToString().ToLowerInvariant()};status={this.authority.OpenStatus}";
+            + $"bound={this.boundRunning.Count};programs={this.authority.Snapshot.Programs.Count};states={tally};"
+            + $"nodes={(first is null ? "none" : $"{terminal}/{first.Nodes.Count} terminal")};"
+            + $"open={this.authority.IsLifecycleOpen.ToString().ToLowerInvariant()};status={this.authority.OpenStatus};"
+            + $"refusal={refusal}";
     }
 
     public void Update()
