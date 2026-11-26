@@ -1,3 +1,4 @@
+import { describeReceiptRefusalClause } from "./protocol.js";
 import { randomUUID } from "node:crypto";
 import type { GameIntegrationAdapter } from "./game-integration-adapter.js";
 import type { StardewBridgeConnection, StardewBridgeConnectionState } from "./game-connection.js";
@@ -933,8 +934,16 @@ export class LocalStardewBridgeClient implements StardewBridgeConnection {
       validatorCode !== "unknown_message_type" && typeof type === "string" && FRAME_KIND_PATTERN.test(type)
         ? type
         : "unknown";
+    // WHICH CLAUSE, for a receipt: `invalid_receipt` alone named nothing while six clauses could produce it.
+    const receiptClause =
+      kind === "execution_receipt" && validatorCode === "invalid_receipt"
+        ? `:${describeReceiptRefusalClause((message as { payload?: unknown }).payload) ?? "unknown_clause"}`
+        : "";
     for (const listener of this.#diagnosticListeners)
-      listener({ stage: "bridge_frame_refused", reasonCode: `bridge_frame_refused:${kind}:${validatorCode}` });
+      listener({
+        stage: "bridge_frame_refused",
+        reasonCode: `bridge_frame_refused:${kind}:${validatorCode}${receiptClause}`,
+      });
   }
 
   /**

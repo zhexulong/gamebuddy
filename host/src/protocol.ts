@@ -6030,40 +6030,59 @@ function validateExecutionRequestEnvelope(value: Record<string, unknown>): strin
   return null;
 }
 
-function validateReceipt(value: Record<string, unknown>): string | null {
+/**
+ * WHICH CLAUSE OF A RECEIPT REFUSED IT. Every one of these checks used to answer `invalid_receipt`, so a refused receipt named nothing:
+ * measured 2026-11-26, sixty runs ended with `bridge_frame_refused:execution_receipt:invalid_receipt` and six different clauses could have
+ * produced it. The wire code stays `invalid_receipt` (`protocol.ts:3159` returns it into the message validator, i.e. it is protocol vocabulary);
+ * this function exists so a diagnostic can name the member.
+ */
+function receiptRefusalClause(value: Record<string, unknown>): string | null {
   const allowedKeys = ["executionId", "requestId", "actionId", "state", "reasonCode", "revision", "evidence", "origin"];
   if ("observation" in value) allowedKeys.push("observation");
   if ("piggybackedScene" in value) allowedKeys.push("piggybackedScene");
   if ("nativeNotices" in value) allowedKeys.push("nativeNotices");
-  // THE FUNCTION ALREADY READS THESE TWO, so refusing them one line earlier was a contradiction: `ownerKind` and
-  // `interruptible` were validated at the bottom of this function while `hasExactKeys` had already thrown the frame out.
-  // Measured 2026-11-26: every `execution_receipt` the Mod published was refused as `invalid_receipt` and the bridge
-  // closed on the first one, which is what six runs reported as `bridge_not_authenticated`.
   if ("ownerKind" in value) allowedKeys.push("ownerKind");
   if ("interruptible" in value) allowedKeys.push("interruptible");
-  // `chore` is this Mod's typed proof field (`LocalExecutionReceipt.Chore`); it is a bounded nullable sentence.
   if ("chore" in value) allowedKeys.push("chore");
-  if ("chore" in value && value.chore !== null && typeof value.chore !== "string") return "invalid_receipt";
-  return hasExactKeys(value, allowedKeys) &&
-    isOpaqueId(value.executionId) &&
-    isOpaqueId(value.requestId) &&
-    typeof value.actionId === "string" &&
-    /^[A-Za-z0-9_-]{1,128}$/.test(value.actionId) &&
-    typeof value.state === "string" &&
-    EXECUTION_STATES.includes(value.state as ExecutionState) &&
-    isReasonCode(value.reasonCode) &&
-    validateExecutionOrigin(value.origin) === null &&
-    Number.isSafeInteger(value.revision) &&
-    (value.evidence === null || isRecord(value.evidence)) &&
-    (value.ownerKind === undefined || (typeof value.ownerKind === "string" && value.ownerKind.length <= 128)) &&
-    (value.interruptible === undefined || typeof value.interruptible === "boolean") &&
-    (!("observation" in value) || value.observation === null || validateLocalObservation(value.observation) === null) &&
-    (!("piggybackedScene" in value) ||
-      value.piggybackedScene === null ||
-      validateObserveSceneResult(value.piggybackedScene as Record<string, unknown>) === null) &&
-    (!("nativeNotices" in value) || value.nativeNotices === null || isNativeNotices(value.nativeNotices))
-    ? null
-    : "invalid_receipt";
+  if (!hasExactKeys(value, allowedKeys))
+    return `keys_unexpected:${
+      Object.keys(value)
+        .filter((key) => !allowedKeys.includes(key))
+        .slice(0, 4)
+        .join(",") || "missing"
+    }`;
+  if (!isOpaqueId(value.executionId)) return "execution_id";
+  if (!isOpaqueId(value.requestId)) return "request_id";
+  if (typeof value.actionId !== "string" || !/^[A-Za-z0-9_-]{1,128}$/.test(value.actionId)) return "action_id";
+  if (typeof value.state !== "string" || !EXECUTION_STATES.includes(value.state as ExecutionState)) return "state";
+  if (!isReasonCode(value.reasonCode)) return "reason_code";
+  if (validateExecutionOrigin(value.origin) !== null) return "origin";
+  if (!Number.isSafeInteger(value.revision)) return "revision";
+  if (value.evidence !== null && !isRecord(value.evidence)) return "evidence";
+  if (value.ownerKind !== undefined && (typeof value.ownerKind !== "string" || value.ownerKind.length > 128))
+    return "owner_kind";
+  if (value.interruptible !== undefined && typeof value.interruptible !== "boolean") return "interruptible";
+  if ("chore" in value && value.chore !== null && typeof value.chore !== "string") return "chore";
+  if ("observation" in value && value.observation !== null && validateLocalObservation(value.observation) !== null)
+    return "observation";
+  if (
+    "piggybackedScene" in value &&
+    value.piggybackedScene !== null &&
+    validateObserveSceneResult(value.piggybackedScene as Record<string, unknown>) !== null
+  )
+    return "piggybacked_scene";
+  if ("nativeNotices" in value && value.nativeNotices !== null && !isNativeNotices(value.nativeNotices))
+    return "native_notices";
+  return null;
+}
+
+function validateReceipt(value: Record<string, unknown>): string | null {
+  return receiptRefusalClause(value) === null ? null : "invalid_receipt";
+}
+
+/** Diagnostic-only: the clause a receipt would be refused by, or null. Never used as a wire code. */
+export function describeReceiptRefusalClause(value: unknown): string | null {
+  return isRecord(value) ? receiptRefusalClause(value) : "not_an_object";
 }
 
 /**
