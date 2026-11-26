@@ -921,7 +921,8 @@ internal sealed class SleepAndAdvanceDayLifecycle
         int budget,
         bool engineCrossingMenuStanding,
         bool dayCounterIsTheAuthority = false,
-        int counterGraceFrames = 90)
+        int counterGraceFrames = 90,
+        bool screenIsUsable = false)
     {
         if (delta == 0)
             return DayStartOutcome.Waiting;
@@ -945,7 +946,10 @@ internal sealed class SleepAndAdvanceDayLifecycle
             // crossing (one `day_started observed` line in 5601), while the engine's own counter moved 5 -> 6 - so the lifecycle sat at
             // `AwaitingDayStart` for the whole night. Where the counter is the only authority this screen has, it confirms after a grace long
             // enough for a real event to win the race; the settlement still records `dayStartedObserved=false`, so nothing is forged.
-            if (dayCounterIsTheAuthority && dayStartWaitFrames >= counterGraceFrames)
+            // A COUNTER IS NOT A PLAYABLE MORNING. Measured 2026-11-26 (run 99): the counter confirmed at frame 60 and the very next snapshot still answered
+            // `actionable=false` with `menu=ShippingMenu;fadeToBlack=true` - so the settlement named a day the screen had not reached. The counter may
+            // confirm only once nothing owns the screen.
+            if (dayCounterIsTheAuthority && screenIsUsable && dayStartWaitFrames >= counterGraceFrames)
                 return DayStartOutcome.Confirmed;
             return DayStartOutcome.Waiting;
         }
@@ -1930,7 +1934,8 @@ internal sealed class SleepAndAdvanceDayLifecycle
             this.dayStartWaitFrames,
             DayStartFrameBudget,
             engineCrossingMenuStanding,
-            dayCounterIsTheAuthority: this.multiPlayer && !Game1.IsMasterGame))
+            dayCounterIsTheAuthority: this.multiPlayer && !Game1.IsMasterGame,
+            screenIsUsable: Game1.activeClickableMenu is null && !Game1.fadeToBlack))
         {
             case DayStartOutcome.Waiting:
                 if (delta != 0 && (!engineCrossingMenuStanding || this.multiPlayer))
