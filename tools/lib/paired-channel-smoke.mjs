@@ -106,6 +106,7 @@ export async function runPairedChannelSmoke({
         // WHAT HER STREAM CARRIED, BY KIND: `speaker: null` is the same sentence for "her Mod published nothing" and
         // "the line arrived after this window", and eleven runs could not tell them apart.
         worldFactsSeen: Object.fromEntries(facts.worldFactKinds ?? []),
+        payloadKeys: heard === null ? [] : Object.keys(heard).slice(0, 8),
       },
     ),
   );
@@ -216,10 +217,12 @@ function readDayOfMonth(snapshot) {
  * arrived and the beat still read `speaker: null, textLength: 0`.
  */
 function payloadObjectOf(fact) {
-  const payload = fact?.payload;
-  if (typeof payload !== "string") return payload ?? Object.freeze({});
+  let payload = fact?.payload;
   try {
-    return JSON.parse(payload);
+    // A PAYLOAD THAT PARSES TO A STRING IS THE SAME PAYLOAD ONE LAYER OUT: the bridge publishes `PayloadJson` inside a JSON
+    // body, so a reader that stops at the first parse holds a string where the object is.
+    for (let depth = 0; depth < 3 && typeof payload === "string"; depth += 1) payload = JSON.parse(payload);
+    return typeof payload === "object" && payload !== null ? payload : Object.freeze({});
   } catch {
     return Object.freeze({});
   }
