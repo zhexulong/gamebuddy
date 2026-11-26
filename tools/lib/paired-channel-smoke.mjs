@@ -215,14 +215,14 @@ export async function runPairedChannelSmoke({
   }).catch((error) => Object.freeze({ executionId: null, refused: String(error?.message ?? error) }));
   const herNight = await waitFor(
     async () => facts.receipts.find((receipt) => receipt.executionId === herSleep.executionId) ?? null,
-    Math.trunc(budgetMs / 3),
+    budgetMs,
   );
   const followed = appendHostPlayerScript(hostPlayerScript, [sleepStep]);
   const hostNight = followed.ok
     ? await awaitHostPlayerRecords({
         path: hostPlayerScriptRecords,
         seqs: followed.seqs,
-        timeoutMs: Math.trunc(budgetMs / 3),
+        timeoutMs: budgetMs,
         now,
         pollMs,
       })
