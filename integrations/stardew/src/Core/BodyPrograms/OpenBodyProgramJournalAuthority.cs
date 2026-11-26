@@ -1315,7 +1315,64 @@ public sealed class OpenBodyProgramJournalAuthority
             this.OpenStatus = BodyProgramJournalOpenStatus.Opened;
     }
 
-    private bool TryPersist(BodyProgramJournalState next) { next = BodyProgramJournalRetention.Trim(next); if (!BodyProgramJournalPersistence.TryValidate(next, out string? refusal) || !BodyProgramJournalPersistence.MatchesCatalogProgram(next, this.catalog, this.scope)) { this.LastPersistenceRefusal = refusal ?? "catalog_mismatch"; this.OpenStatus = BodyProgramJournalOpenStatus.PersistenceWriteFailed; return false; } try { if (!this.store.TryWrite(BodyProgramJournalPersistence.Encode(next, this.catalog, this.scope))) { this.OpenStatus = BodyProgramJournalOpenStatus.PersistenceWriteFailed; return false; } this.state = BodyProgramJournalPersistence.FreezeState(next); return true; } catch { this.OpenStatus = BodyProgramJournalOpenStatus.PersistenceWriteFailed; return false; } }
+    private bool TryPersist(BodyProgramJournalState next)
+    {
+        next = BodyProgramJournalRetention.Trim(next);
+        if (!BodyProgramJournalPersistence.TryValidate(next, out string? refusal) || !BodyProgramJournalPersistence.MatchesCatalogProgram(next, this.catalog, this.scope))
+        {
+            // A STALE ATTEMPT IDENTITY IS NOT REPAIRABLE BY WAITING. Measured 2026-11-26 (run 23): `node:n01/attempt_policy_stale:f44768b5…/d900300f…` - six stored programs were
+            // stamped with the previous identity while the journal had adopted the current one, so every write of the whole state was refused, the authority stayed
+            // `PersistenceWriteFailed`, the pump was forbidden to dispatch, and the companion never moved for sixty runs. A program whose nodes carry another identity can
+            // never be resumed, so those programs are dropped and the write is retried ONCE. A submission that cannot be written is still refused, never discarded: only
+            // programs stamped with a different identity are dropped, and a fresh program carries none.
+            if (refusal is not null && refusal.Contains(":attempt_policy_stale", StringComparison.Ordinal))
+            {
+                var kept = new List<BodyProgramJournalProgram>();
+                var dropped = new List<string>();
+                foreach (BodyProgramJournalProgram program in next.Programs)
+                {
+                    bool stale = program.Nodes.Any(node => node.AttemptPolicyIdentity is not null && !node.AttemptPolicyIdentity.Equals(next.PolicyIdentity));
+                    if (stale) dropped.Add(program.Program.ProgramId);
+                    else kept.Add(program);
+                }
+                if (dropped.Count > 0)
+                {
+                    var reduced = next with { Programs = Array.AsReadOnly(kept.ToArray()) };
+                    if (BodyProgramJournalPersistence.TryValidate(reduced, out _) && BodyProgramJournalPersistence.MatchesCatalogProgram(reduced, this.catalog, this.scope)
+                        && WriteState(reduced))
+                    {
+                        this.LastPersistenceRefusal = refusal + ":dropped=" + string.Join(",", dropped);
+                        this.OpenStatus = BodyProgramJournalOpenStatus.Opened;
+                        this.policyIdentityChanged = false;
+                        return true;
+                    }
+                }
+            }
+            this.LastPersistenceRefusal = refusal ?? "catalog_mismatch";
+            this.OpenStatus = BodyProgramJournalOpenStatus.PersistenceWriteFailed;
+            return false;
+        }
+        return WriteState(next);
+    }
+
+    private bool WriteState(BodyProgramJournalState next)
+    {
+        try
+        {
+            if (!this.store.TryWrite(BodyProgramJournalPersistence.Encode(next, this.catalog, this.scope)))
+            {
+                this.OpenStatus = BodyProgramJournalOpenStatus.PersistenceWriteFailed;
+                return false;
+            }
+            this.state = BodyProgramJournalPersistence.FreezeState(next);
+            return true;
+        }
+        catch
+        {
+            this.OpenStatus = BodyProgramJournalOpenStatus.PersistenceWriteFailed;
+            return false;
+        }
+    }
     private static BodyProgramJournalState Empty(BridgeScope scope, BodyProgramPolicyIdentity policy) => new(BodyProgramJournalPersistence.SchemaVersion, scope, policy, 0, Array.Empty<BodyProgramJournalProgram>(), Array.Empty<BodyProgramJournalEvent>());
     private static BodyProgramJournalState AppendEvent(BodyProgramJournalState source, string programId, string kind, string? nodeId, int? attempt) { long cursor = source.EventHighWater + 1; long revision = source.Programs.Single(program => program.Program.ProgramId == programId).Program.CatalogRevision; return source with { EventHighWater = cursor, Events = Array.AsReadOnly(source.Events.Append(new BodyProgramJournalEvent(cursor, programId, kind, revision, nodeId, attempt, BodyProgramJournalClock.ElapsedMs)).ToArray()) }; }
     private static BodyProgramJournalState ReplaceProgram(BodyProgramJournalState source, BodyProgramJournalProgram replacement) => source with { Programs = Array.AsReadOnly(source.Programs.Select(item => item.Program.ProgramId == replacement.Program.ProgramId ? replacement : item).ToArray()) };
