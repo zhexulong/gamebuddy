@@ -190,6 +190,17 @@ export const DAY_ONE_CLAIM_MARKERS = Object.freeze([
  * `companion_body` is her own turn. No slice drives the companion through the probe any more, because a second request
  * stream on her own body was never a second farmer.
  */
+/**
+ * THE SLICES A CO-OP DAY ACTUALLY RUNS.
+ *
+ * `s1_attention` and `s2_claim` were written for a world with ONE ripe parsnip and ONE chest: they wait 180 s and
+ * 150 s for her to go to that specific crop and that specific container. The world is now the single-player farm with
+ * weeds, stone, mature crops and the day's task, where a companion doing her job has no reason to prefer those two -
+ * so on a live run they spent 330 s measuring nothing and skewed every later clock reading. They stay in the file,
+ * reachable by naming them, and the daily flow is the night and the memory behind it.
+ */
+export const DAILY_PAIRED_SLICES = Object.freeze(["s3_night", "s4_memory"]);
+
 export const PAIRED_SLICES = Object.freeze([
   Object.freeze({
     id: "s1_attention",
@@ -1359,6 +1370,7 @@ export async function runPairedLiveRun({
   runTurn = null,
   pollMs = 250,
   speakTheDaysTask = true,
+  slices = DAILY_PAIRED_SLICES,
 }) {
   if (typeof traceDir !== "string" || traceDir.length === 0) throw new Error("paired_trace_dir_required");
   // ONE RUN, ONE TRACE DIRECTORY. Measured 2026-11-26: four runs appended to the same `.tmp/paired-trace`, so a
@@ -1515,7 +1527,11 @@ export async function runPairedLiveRun({
     session = await openSessionWhenThePipeExists(openSession, { now, pollMs });
   };
 
+  const selected = new Set(slices);
   const runSlice = async (sliceId, body) => {
+    // A SLICE THE RUN WAS NOT ASKED FOR IS NOT MEASURED AND DOES NOT PRINT: a `not_measured` line for it would read
+    // like a failure of this world rather than a choice this run made.
+    if (!selected.has(sliceId)) return null;
     if (stoppedBy !== null) {
       const skipped = verdict(sliceId, "not_measured", `run_stopped_by:${stoppedBy.slice}:${stoppedBy.reasonCode}`);
       results.push(skipped);

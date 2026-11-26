@@ -23,7 +23,7 @@
 import { spawn, spawnSync } from "node:child_process";
 import { existsSync, readFileSync, unlinkSync, writeFileSync } from "node:fs";
 import { mkdir } from "node:fs/promises";
-import { dirname, isAbsolute, join, resolve } from "node:path";
+import { dirname, isAbsolute, join, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 import { randomUUID } from "node:crypto";
 
@@ -426,6 +426,11 @@ export async function main(argv) {
   }
   const runRoot = request.runRoot ?? join(fixtureRoots.profileRoot, `multiplayer-loop-${randomUUID()}`);
   const traceRoot = request.traceRoot ?? join(runRoot, "trace");
+  // A TRACE OUTSIDE THE RUN ROOT IS A TRACE THAT OUTLIVES ITS RUN. Four runs once shared one `--trace-root`, so the
+  // timeline held four launches and no line could be attributed. The runner refuses a directory that already holds a
+  // timeline; this refuses the arrangement that makes that collision likely in the first place.
+  if (!resolve(traceRoot).startsWith(resolve(runRoot) + sep))
+    throw new Error(`multiplayer_trace_root_outside_the_run:${traceRoot}:run=${runRoot}`);
   const sessionDirectory = join(runRoot, "session");
   const probeRoot = join(runRoot, "probe");
   const resultFile = join(runRoot, "driver-result.json");
@@ -439,13 +444,13 @@ export async function main(argv) {
   // fixture publishes the tile she must stand on from the game process, and truncating the file in the runner (which starts
   // only after her client is up) deleted exactly that record and left S1 waiting for a publication it had already made.
   if (paired) {
-      for (const channelPath of [hostPlayerScript, hostPlayerScriptRecords]) {
-          try {
-              unlinkSync(channelPath);
-          } catch {
-              // Absent is the desired state.
-          }
+    for (const channelPath of [hostPlayerScript, hostPlayerScriptRecords]) {
+      try {
+        unlinkSync(channelPath);
+      } catch {
+        // Absent is the desired state.
       }
+    }
   }
   // The Mod reads only these two variables; the game instances are started by the
   // driver, so the loop runner gets its plan and trace directory by environment.

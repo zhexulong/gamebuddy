@@ -1516,6 +1516,8 @@ test("one launch prints four slice lines, and a missing second body is never a p
       // THIS TEST IS ABOUT THE FOUR SLICES' OWN WIRING: the day's task is spoken by `voice` steps of its own, and the
       // static records below encode the Host player's step numbering. A dedicated test owns the day-task line.
       speakTheDaysTask: false,
+      // The four slices are this test's subject; a live daily run measures the night and the memory only.
+      slices: ["s1_attention", "s2_claim", "s3_night", "s4_memory"],
       sessionFactory: async ({ onFact }) => {
         // SHE IS ASKED BY SPEAKING, so this fake is the PRODUCT: whenever a new `voice_` step appears in the Host
         // player's script, the lobby line has reached her and she answers it with an execution receipt. `runTurn`
@@ -1640,6 +1642,8 @@ test("the run refuses to start S1 when the world stages her on the anchor, and a
       traceDir: dir,
       hostPlayerScript: scriptPath,
       hostPlayerScriptRecords: join(dir, "host-player-records.jsonl"),
+      // S1's own refusal is this test's subject, so the four slices are named.
+      slices: ["s1_attention", "s2_claim", "s3_night", "s4_memory"],
       sessionFactory: async () => ({
         client: { close: () => {} },
         runTurn: async () => ({ admitted: true, settled: true, turns: [{ text: "嗯。" }] }),
@@ -1854,11 +1858,8 @@ test("a scheduled line due at noon is spoken and judged on her chat answer", asy
     );
     assert.match(judged[0], /^PAIRED_DIALOGUE turn-initiative-split (passed|failed) /u);
     // The two co-op readings travel in the report, read from records the run already keeps.
-    assert.equal(
-      report.multiplayer.spokenLines,
-      5,
-      "four slice lines and the gate's, all through the Host player's script",
-    );
+    // The daily set is the night and the memory, so two slice lines and the gate's travel through his mouth.
+    assert.equal(report.multiplayer.spokenLines, 3);
     assert.equal(report.multiplayer.askedGates, 1);
     assert.equal(report.multiplayer.answeredGates, 1, "her chat receipt answered the gate");
     assert.equal(report.multiplayer.hostSleptAfterHerBedtime, false, "this world never began a night");
