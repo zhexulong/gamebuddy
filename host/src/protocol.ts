@@ -6035,6 +6035,15 @@ function validateReceipt(value: Record<string, unknown>): string | null {
   if ("observation" in value) allowedKeys.push("observation");
   if ("piggybackedScene" in value) allowedKeys.push("piggybackedScene");
   if ("nativeNotices" in value) allowedKeys.push("nativeNotices");
+  // THE FUNCTION ALREADY READS THESE TWO, so refusing them one line earlier was a contradiction: `ownerKind` and
+  // `interruptible` were validated at the bottom of this function while `hasExactKeys` had already thrown the frame out.
+  // Measured 2026-11-26: every `execution_receipt` the Mod published was refused as `invalid_receipt` and the bridge
+  // closed on the first one, which is what six runs reported as `bridge_not_authenticated`.
+  if ("ownerKind" in value) allowedKeys.push("ownerKind");
+  if ("interruptible" in value) allowedKeys.push("interruptible");
+  // `chore` is this Mod's typed proof field (`LocalExecutionReceipt.Chore`); it is a bounded nullable sentence.
+  if ("chore" in value) allowedKeys.push("chore");
+  if ("chore" in value && value.chore !== null && typeof value.chore !== "string") return "invalid_receipt";
   return hasExactKeys(value, allowedKeys) &&
     isOpaqueId(value.executionId) &&
     isOpaqueId(value.requestId) &&
