@@ -1872,7 +1872,8 @@ export async function runPairedLiveRun({
     // spellings are read (`night_ended_*` facts and her own `sleep` receipt that carries the crossing), so the wait ends
     // when whichever one this topology publishes arrives instead of spending the slice's budget on a shape that is not
     // coming.
-    const hostNightRead = readHostNightFromSleepRecord(sleepRecord) ?? null;
+    // THE RECORD MAY NOT EXIST YET, and reading it is what crashed two runs (`Cannot read properties of undefined (reading 'day')`).
+    const hostNightRead = sleepRecord ? (readHostNightFromSleepRecord(sleepRecord) ?? null) : null;
     // THE DAY HER SLEEP CROSSED IS THE HOST'S DAY: the two bodies share one calendar, and that is the only source of a day
     // number either of them publishes (her Mod emits `night_ended_*` only for a pass-out).
     const hostDayHint = Number.isInteger(hostNightRead?.day) ? hostNightRead.day : null;
@@ -1890,7 +1891,7 @@ export async function runPairedLiveRun({
       hostDayHint,
     });
     return judgeCoopNight({
-      hostNight: readHostNightFromSleepRecord(sleepRecord),
+      hostNight: sleepRecord ? readHostNightFromSleepRecord(sleepRecord) : null,
       companionNight,
       hostSleepStep,
     });
