@@ -144,8 +144,9 @@ export async function runPairedChannelSmoke({
   let familiesWhenNoTarget = [];
   if (executed === null) {
     const seen = await observe();
-    familiesWhenNoTarget = Object.keys(seen.snapshot ?? seen)
-      .filter((key) => key.endsWith("Targets"))
+    familiesWhenNoTarget = Object.entries(seen.snapshot ?? seen)
+      .filter(([key, rows]) => key.endsWith("Targets") && Array.isArray(rows) && rows.length > 0)
+      .map(([key, rows]) => `${key}=${rows.length}`)
       .slice(0, 12);
   }
   beats.push(
