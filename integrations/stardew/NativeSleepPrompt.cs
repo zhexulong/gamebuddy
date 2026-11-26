@@ -116,6 +116,18 @@ internal static class NativeSleepPrompt
         // her client reported `local_ready=false` on every barrier frame although this method answered the prompt.
         if (ReferenceEquals(Game1.activeClickableMenu, box))
             box.beginOutro();
+        // AN ANSWER THE LOCATION SWALLOWED IS NOT AN ANSWER. `answerDialogue` composes `<question>_<response>` and hands it to
+        // `answerDialogueAction` (`GameLocation.cs:12692-12712`); on a multiplayer night the engine's own `Sleep_Yes` branch
+        // (`:12357`) sets readiness and opens the ready check. Measured 2026-11-26 (run 45): `answered=true` for question `Sleep`
+        // with the check still `cancelable=true` - i.e. not locked, i.e. the engine's branch never ran - and the night then waited
+        // forever. That condition is named rather than left to look like patience.
+        if (answered
+            && Game1.netReady.IsReadyCheckCancelable("sleep")
+            && (location.lastQuestionKey ?? string.Empty).StartsWith("Sleep", StringComparison.Ordinal))
+        {
+            refusal = $"sleep_answer_swallowed:{location.NameOrUniqueName}:{(location.lastQuestionKey ?? "none")}_{yes.responseKey}";
+            return false;
+        }
         return true;
     }
 
