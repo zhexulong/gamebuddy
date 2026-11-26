@@ -88,7 +88,7 @@ public sealed partial class ModEntry
     private const int PairedCompanionFarmhandWaitSeconds = 180;
 
     /// <summary>The human half's name in this fixture. A name that equals her own makes a line and its speaker ambiguous.</summary>
-    private const string PairedCompanionHostPlayerName = "Player";
+    private const string PairedCompanionHostPlayerName = "MockPlayer";
 
     private int pairedCompanionFarmhandWaitDeadlineTick;
     private int pairedCompanionFarmhandWaitLoggedTick;
