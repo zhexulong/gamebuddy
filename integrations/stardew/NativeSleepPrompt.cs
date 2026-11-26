@@ -131,12 +131,27 @@ internal static class NativeSleepPrompt
             System.Reflection.MethodInfo? startSleep = typeof(GameLocation).GetMethod(
                 "startSleep",
                 System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic);
+            // THE THREE FACTS THAT SEPARATE "the branch is guarded" FROM "the call never happened". The engine guards its own
+            // readiness publish with `if (Game1.IsMultiplayer)` (`GameLocation.cs:11349`), so a single-player Host publishes
+            // nothing no matter how often this is invoked; `found` and `invoked` say whether the call was even possible.
+            LastAnswerTrace +=
+                $"multiplayer={Game1.IsMultiplayer.ToString().ToLowerInvariant()};"
+                + $"start_sleep_found={(startSleep is not null).ToString().ToLowerInvariant()};";
+            bool invoked = false;
             if (startSleep is not null)
             {
                 startSleep.Invoke(location, null);
+                invoked = true;
+                LastAnswerTrace +=
+                    $"start_sleep_invoked=true;"
+                    + $"cancelable_after={Game1.netReady.IsReadyCheckCancelable("sleep").ToString().ToLowerInvariant()};"
+                    + $"required_after={Game1.netReady.GetNumberRequired("sleep")};"
+                    + $"ready_after={Game1.netReady.GetNumberReady("sleep")}";
                 if (!Game1.netReady.IsReadyCheckCancelable("sleep"))
                     return true;
             }
+            if (!invoked)
+                LastAnswerTrace += "start_sleep_invoked=false";
             // LOWERCASE, because this string travels as an execution receipt reasonCode and the Host admits only
             // [a-z0-9_:-]{1,128} (host/src/protocol.ts:isReasonCode): measured 2026-11-26, FarmHouse/Sleep_Yes in here
             // refused the whole receipt and closed the bridge on the first frame.
