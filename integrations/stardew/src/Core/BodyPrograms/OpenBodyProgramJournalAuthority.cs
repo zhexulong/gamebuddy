@@ -203,7 +203,11 @@ public sealed class OpenBodyProgramJournalAuthority
                     // older schema: the bytes are kept as the superseded copy and the journal starts on the current identity.
                     // THE JOURNAL IS SET ASIDE ONLY WHEN IT CANNOT BE WRITTEN. A state that still validates under the current identity keeps its programs (the restart fence
                     // handles whatever was in the air); a state whose nodes were stamped by another launch cannot be persisted at all - measured 2026-11-26, run 25:
-                    // `attempt_policy_stale:f44768b5…/5c5d6e39…` refused every write and the companion never moved.
+                    //
+                    // A state whose nodes were stamped by another launch cannot be persisted at all - measured 2026-11-26, runs 25-28: `attempt_policy_stale:1f0f1e89…/…` refused
+                    // every write, her client answered `authority_journal_unwritable`, and the morning dispatched nothing. The bytes stay as the superseded copy.
+                    if (decoded.PolicyIdentity.IsValid && !decoded.PolicyIdentity.Equals(policy))
+                        return Supersede(store, catalog, scope, policy, currentPolicy, nowMs, fromSchema, decoded.Programs.Count, 0);
                     BodyProgramJournalState fenced = RestartFence(decoded, out bool changed);
                     BodyProgramJournalOpenStatus openStatus = changed || fenced.Programs.Any(program => program.State == BodyProgramState.RecoveryRequired)
                         ? BodyProgramJournalOpenStatus.RecoveryRequired

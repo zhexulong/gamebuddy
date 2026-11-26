@@ -1,6 +1,6 @@
 {
   "note": "已在上限之上的文件及其当前行数，记录自提交树。棘轮以它作为比较基准：只有比记录更大才失败；文件回到上限之内或消失时必须删掉对应条目。扩展名上限见 check-file-complexity-gate.mjs 的 CEILINGS_BY_EXTENSION。请在单独提交里重新记录。",
-  "revision": "dc0de7410",
+  "revision": "bf79d7877",
   "sizes": {
     "dialogue-web/src/components/management-panels.tsx": 2265,
     "dialogue-web/src/components/management-surface-panels.tsx": 2596,
@@ -32,7 +32,7 @@
     "integrations/stardew/src/Core/Policy/FarmhandActionDefinitions.cs": 2389,
     "integrations/stardew/src/Core/Protocol/BridgeProtocol.cs": 2646,
     "integrations/stardew/StardewBodyController.cs": 2975,
-    "integrations/stardew/tests/GameBuddy.Stardew.Core.Tests/BodyProgramAuthorityTests.cs": 2222,
+    "integrations/stardew/tests/GameBuddy.Stardew.Core.Tests/BodyProgramAuthorityTests.cs": 2213,
     "integrations/stardew/tests/GameBuddy.Stardew.Integration.Tests/TargetFamilyCompletenessTests.cs": 2065,
     "tools/lib/harness-conformance.mjs": 1955,
     "tools/lib/multiday-baseline.mjs": 2111,
@@ -47,7 +47,7 @@
     "tools/live-run/game/run-stardew-native-local-agent-ab-live.test.mjs": 4602,
     "tools/live-run/round-verdict.mjs": 1969,
     "tools/migrate-runner-to-template.mjs": 1945,
-    "tools/run-stardew-native-local-player-paired-companion-live-run.mjs": 2045,
+    "tools/run-stardew-native-local-player-paired-companion-live-run.mjs": 2043,
     "tools/run-stardew-native-local-player-paired-companion-live-run.test.mjs": 1871,
     "tools/stardew-native-local-player-fixture.test.mjs": 2534
   },

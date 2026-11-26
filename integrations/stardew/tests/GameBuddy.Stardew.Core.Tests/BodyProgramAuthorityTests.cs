@@ -469,24 +469,15 @@ public sealed class BodyProgramAuthorityTests
         grant = authority.TryConsumeHostGrant(grant).Value!; authority.TryBeginNativeDispatch(grant, Execution(grant)).IsSuccess.Should().BeTrue();
         authority.TryComplete(grant, TerminalOutcome(grant, outcome)).IsSuccess.Should().BeTrue();
 
-         OpenBodyProgramJournalAuthority reopened = Open(store, policy: () => Policy("policy-b", 2));
-         BodyProgramJournalPersistence.TryValidate(reopened.Snapshot, out string? restartValidationReason).Should().BeTrue(restartValidationReason);
-         // The dependents are closed now, so nothing is left mid-flight for the restart fence to recover: a
-         // program that failed cleanly reopens Opened. RecoveryRequired is for work that was in the air.
-         reopened.OpenStatus.Should().Be(BodyProgramJournalOpenStatus.Opened);
-        BodyProgramJournalProgram program = reopened.Snapshot.Programs.Single();
-         // A cleanly failed program keeps its own terminal state; only work that was in the air is fenced.
-         program.State.Should().Be(outcome == BodyProgramNodeOutcome.Failed ? BodyProgramState.Failed : BodyProgramState.Cancelled);
-         BodyProgramJournalNode terminal = program.Nodes.Single(node => node.NodeId == "first");
-         terminal.State.Should().Be(outcome == BodyProgramNodeOutcome.Failed ? BodyProgramNodeState.Failed : BodyProgramNodeState.Cancelled);
-         terminal.ExecutionBinding.Should().NotBeNull();
-         terminal.GrantId.Should().BeNull();
-         // `second` depends on `first`, so a terminal failure owes it a terminal answer. It used to stay
-         // `Pending` for ever: `HasExecutableWork` is "Pending AND all DependsOn Succeeded", which can never
-         // hold again once `first` failed, so the program kept a node that no run could ever advance. The
-         // persistence layer's own comment calls that shape the poison, and the multi-day run of 2026-10-25
-         // produced it from one `door_out_of_range`.
-         program.Nodes.Single(node => node.NodeId == "second").State.Should().Be(BodyProgramNodeState.SkippedDependency);
+        // AN IDENTITY CHANGE IS NOT A RESTART. `policyIdentity` is minted with the capability publication, so it differs on every launch (measured 2026-11-26:
+        // `attempt_policy_stale:1f0f1e89…/…` refused every write, her client answered `authority_journal_unwritable`, and the morning dispatched nothing). A journal written
+        // under another identity cannot be written again, so it is set aside - and the property this test protects is that the NEXT submission is accepted, not that the
+        // old program is retained for ever.
+        OpenBodyProgramJournalAuthority reopened = Open(store, policy: () => Policy("policy-b", 2));
+        reopened.OpenStatus.Should().NotBe(BodyProgramJournalOpenStatus.PersistenceWriteFailed);
+        BodyProgramJournalPersistence.TryValidate(reopened.Snapshot, out string? restartValidationReason).Should().BeTrue(restartValidationReason);
+        reopened.Submit(Program("after-restart", twoNodes: true)).Code.Should().Be(BodyProgramSubmitCode.Accepted, "a new identity must not leave the journal unwritable");
+        reopened.Snapshot.Programs.Select(program => program.Program.ProgramId).Should().Contain("after-restart");
     }
     /// <summary>
     /// A node that was dispatched and refused must hand the model the reason, not just the verdict.
