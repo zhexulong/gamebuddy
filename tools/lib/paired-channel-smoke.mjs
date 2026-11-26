@@ -212,12 +212,12 @@ function readDayOfMonth(snapshot) {
  * census that reads a different field than the detection is the defect this whole session has been paying for.
  */
 /**
- * The fact's payload as an object: the wire carries it as JSON text (`BridgeWorldFact.PayloadJson`), and a reader that keeps
+ * The fact's payload as an object: the record carries it as JSON text in `payloadJson` (`BridgeWorldFact.PayloadJson`) - named
  * the text sees no speaker - measured 2026-11-22, after the reception began publishing: two `multiplayer_chat` facts
  * arrived and the beat still read `speaker: null, textLength: 0`.
  */
 function payloadObjectOf(fact) {
-  let payload = fact?.payload;
+  let payload = fact?.payloadJson ?? fact?.payload;
   try {
     // A PAYLOAD THAT PARSES TO A STRING IS THE SAME PAYLOAD ONE LAYER OUT: the bridge publishes `PayloadJson` inside a JSON
     // body, so a reader that stops at the first parse holds a string where the object is.
