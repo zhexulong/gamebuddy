@@ -864,11 +864,11 @@ export function judgeCoopNight({ hostNight, companionNight, hostSleepStep = null
       hostSleepDetail: hostSleepStep?.detail ?? null,
     });
   const reads = {
-    hostDay: hostNight.day ?? null,
-    hostBedTime: hostNight.bedTime,
-    hostBedTimeSource: hostNight.bedTimeSource,
-    hostBedTimeAbsent: hostNight.bedTimeAbsent,
-    hostState: hostNight.state,
+    hostDay: hostNight?.day ?? null,
+    hostBedTime: hostNight?.bedTime,
+    hostBedTimeSource: hostNight?.bedTimeSource,
+    hostBedTimeAbsent: hostNight?.bedTimeAbsent,
+    hostState: hostNight?.state,
     hostSleepState: hostSleepStep?.state ?? null,
     hostSleepReason: hostSleepStep?.reasonCode ?? null,
     hostSleepDetail: hostSleepStep?.detail ?? null,
@@ -877,6 +877,8 @@ export function judgeCoopNight({ hostNight, companionNight, hostSleepStep = null
     companionBedTimeSource: companionNight?.bedTimeSource ?? null,
     companionBedTimeAbsent: companionNight?.bedTimeAbsent ?? null,
   };
+  if (hostNight === null || hostNight === undefined)
+    return verdict("s3_night", "not_measured", "host_night_absent", reads);
   if (!Number.isInteger(hostNight.bedTime))
     return verdict("s3_night", "not_measured", `host_bed_time_unreadable:${hostNight.bedTimeAbsent}`, reads);
   // THE HOST'S NIGHT IS IN BED AND THE WORLD DID NOT FOLLOW: this is the reading the whole slice exists for, and the one
@@ -1877,7 +1879,8 @@ export async function runPairedLiveRun({
     const sliceReceipts = receipts.slice(mark).filter((receipt) => receipt.actionId === "sleep");
     const nightDeadline = now() + budgetMs;
     while (now() < nightDeadline) {
-      if (readCompanionNightRecord({ worldFacts, receipts: sliceReceipts, hostDayHint }) !== null) break;
+      const hostReady = sleepRecord?.state === "succeeded";
+      if (hostReady && readCompanionNightRecord({ worldFacts, receipts: sliceReceipts, hostDayHint }) !== null) break;
       await new Promise((resolveDelay) => setTimeout(resolveDelay, pollMs));
     }
     const companionNight = readCompanionNightRecord({
