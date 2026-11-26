@@ -1574,7 +1574,11 @@ export async function runPairedLiveRun({
     try {
       decided = await body(budgetMs);
     } catch (error) {
-      decided = verdict(sliceId, "failed", `slice_error:${String(error?.message ?? error)}`);
+      const frame =
+        String(error?.stack ?? "")
+          .split("\n")[1]
+          ?.trim() ?? "no_stack";
+      decided = verdict(sliceId, "failed", `slice_error:${String(error?.message ?? error)}:${frame}`);
     }
     results.push(decided);
     print(renderSliceLine(decided));
