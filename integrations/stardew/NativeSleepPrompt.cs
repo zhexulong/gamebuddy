@@ -105,7 +105,11 @@ internal static class NativeSleepPrompt
             // frame the check is being re-created under her; if it is 1 here, the write never reached the synced check.
             + $"ready_now={Game1.netReady.GetNumberReady("sleep")}/"
             + $"{Game1.netReady.GetNumberRequired("sleep")};"
-            + $"local_ready_now={Game1.netReady.IsReady("sleep").ToString().ToLowerInvariant()};";
+            + $"local_ready_now={Game1.netReady.IsReady("sleep").ToString().ToLowerInvariant()};"
+            // THE DISCRIMINATOR: `BaseReadyCheck.SetLocalReady` answers false when the check is LOCKED, i.e. when the engine has
+            // already taken her readiness - which is indistinguishable from "never called" through `IsReady` alone.
+            // `IsCancelable` is the public reading of exactly that state (`ReadySynchronizer.cs:42`).
+            + $"cancelable={Game1.netReady.IsReadyCheckCancelable("sleep").ToString().ToLowerInvariant()}";
         // THE BOX CLOSES ITSELF WHEN THE ANSWER OPENED SOMETHING ELSE. On a multiplayer night the engine's own answer sets
         // `Game1.netReady.SetLocalReady("sleep", true)` and then puts a `ReadyCheckDialog` in the menu slot
         // (`GameLocation.cs:11351-11353`), so an outro here closes the dialog the answer just created - measured 2026-11-26:
