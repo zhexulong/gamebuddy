@@ -125,6 +125,21 @@ internal sealed partial class ExecutionManager
     {
         this.activeDayAdvance?.Lifecycle.ObserveDayStarted();
     }
+
+    /// <summary>
+    /// Mint the night's receipt before a lifecycle boundary wipes its slot.
+    ///
+    /// <para>
+    /// An accepted night settles in <see cref="UpdateActiveDayAdvance"/> - a frame after its lifecycle reports terminal - and the new day begins FIRST,
+    /// where `InvalidateForLifecycle("day_started")` retires every in-flight execution. Measured 2026-11-26 (runs 83-87): the night crossed,
+    /// `bridgeAfterNight: alive`, and her `sleep` still read `no_receipt` after waiting past the crossing. This lets the night whose own completion
+    /// condition IS the day start settle before the boundary retires the rest.
+    /// </para>
+    /// </summary>
+    internal void SettleDayAdvanceBeforeLifecycleInvalidation()
+    {
+        this.UpdateActiveDayAdvance();
+    }
 }
 
 /// <summary>One accepted night this Mod owns until its lifecycle settles: the only state <c>advance_day</c> keeps.</summary>

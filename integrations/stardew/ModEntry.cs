@@ -1751,6 +1751,9 @@ public sealed partial class ModEntry : Mod
             return;
         ExecutionManager executions = state.Executions!;
         executions.ObserveDayAdvanceDayStarted();
+        // THE NIGHT'S OWN RECEIPT, BEFORE THE BOUNDARY RETIRES IT: its completion condition is this very event, and the sweep below clears
+        // every in-flight execution (runs 83-87: crossed night, live bridge, `no_receipt`).
+        executions.SettleDayAdvanceBeforeLifecycleInvalidation();
         executions.InvalidateForLifecycle("day_started");
         this.PublishLifecycle(state, "connected", "day_started");
     }
