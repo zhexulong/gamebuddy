@@ -100,7 +100,12 @@ internal static class NativeSleepPrompt
         answered = location.answerDialogue(yes);
         LastAnswerTrace =
             $"location={location.NameOrUniqueName};question={location.lastQuestionKey ?? "none"};"
-            + $"response={yes.responseKey};answered={answered.ToString().ToLowerInvariant()};";
+            + $"response={yes.responseKey};answered={answered.ToString().ToLowerInvariant()};"
+            // THE FRAME THE ANSWER LANDED IN, before anything can reset it: if the count is already 2 here and 1 on the next
+            // frame the check is being re-created under her; if it is 1 here, the write never reached the synced check.
+            + $"ready_now={Game1.netReady.GetNumberReady("sleep")}/"
+            + $"{Game1.netReady.GetNumberRequired("sleep")};"
+            + $"local_ready_now={Game1.netReady.IsReady("sleep").ToString().ToLowerInvariant()};";
         // THE BOX CLOSES ITSELF WHEN THE ANSWER OPENED SOMETHING ELSE. On a multiplayer night the engine's own answer sets
         // `Game1.netReady.SetLocalReady("sleep", true)` and then puts a `ReadyCheckDialog` in the menu slot
         // (`GameLocation.cs:11351-11353`), so an outro here closes the dialog the answer just created - measured 2026-11-26:
