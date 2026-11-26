@@ -138,7 +138,15 @@ internal sealed partial class ExecutionManager
     /// </summary>
     internal void SettleDayAdvanceBeforeLifecycleInvalidation()
     {
+        // WHICH SIDE OF THE SETTLEMENT FAILED: a lifecycle that is not terminal yet (`Update` answers false) and one that settled without its receipt
+        // reaching the bridge look the same from outside - both leave `no_receipt` (runs 83-88).
+        string terminalBefore = this.activeDayAdvance?.Lifecycle.TerminalState ?? "none";
+        bool hadActive = this.activeDayAdvance is not null;
         this.UpdateActiveDayAdvance();
+        this.monitor?.Log(
+            $"GameBuddy day-start settlement: active={hadActive.ToString().ToLowerInvariant()};terminal_before={terminalBefore};"
+            + $"still_active={(this.activeDayAdvance is not null).ToString().ToLowerInvariant()}.",
+            LogLevel.Info);
     }
 }
 
