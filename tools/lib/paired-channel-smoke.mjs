@@ -149,8 +149,8 @@ export async function runPairedChannelSmoke({
   // farmhouse is published as a `farmBuildingTargets` row instead (run 29 answered `her_home_door_not_published` because this
   // reader only asked the first family). Both are read, and the coordinate is taken from whichever field the row carries.
   const at = (row) => {
-    const x = row?.x ?? row?.doorX ?? row?.humanDoorX ?? row?.tileX;
-    const y = row?.y ?? row?.doorY ?? row?.humanDoorY ?? row?.tileY;
+    const x = row?.x ?? row?.sourceX ?? row?.doorX ?? row?.humanDoorX ?? row?.tileX ?? row?.targetX;
+    const y = row?.y ?? row?.sourceY ?? row?.doorY ?? row?.humanDoorY ?? row?.tileY ?? row?.targetY;
     return Number.isInteger(x) && Number.isInteger(y) ? { x, y } : null;
   };
   const named = (row) =>
