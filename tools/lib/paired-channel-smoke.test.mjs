@@ -64,7 +64,6 @@ test("the three beats pass when the channel carries speech, an action and a nigh
       facts: sink,
       taskSentence: "去清杂草。",
       clearable: { action: "cut_weeds", x: 40, y: 12 },
-      hostLocation: "Farm",
       budgetMs: 900,
       pollMs: 5,
       observe: async () => ({ ...snapshot, dayOfMonth: day }),
@@ -106,7 +105,6 @@ test("a night that does not cross is a failure that names the night, not the who
     facts: sink,
     taskSentence: "去清杂草。",
     clearable: { action: "cut_weeds", x: 40, y: 12 },
-    hostLocation: "Farm",
     budgetMs: 900,
     pollMs: 5,
     // The world never rolls its date, which is the one thing a smoke may not assume from a sleep receipt.

@@ -44,7 +44,6 @@ export async function runPairedChannelSmoke({
   // THE THING THIS WORLD ACTUALLY PUBLISHES, with the action that clears it, and the map it sits on: a fixed
   // `weedTargets` target is a reading about one save.
   clearable = null,
-  hostLocation = null,
   budgetMs = 60_000,
   now = () => Date.now(),
   pollMs = 250,
@@ -64,23 +63,11 @@ export async function runPairedChannelSmoke({
   // 1. THE MOUTH REACHES HER. The Host speaks one line through his own script and her client must publish the
   //    reception - the fact the product turns into player input.
   const before = facts.multiplayerChats.length;
-  // THE SPEECH IS THE BEAT; THE WALK IS OPTIONAL. Measured 2026-11-26: with no clearable family published the walk
-  // targeted (0,0), the channel refused the whole document (`walk_no_route_to_tile:0,0`) and the mouth was never heard -
-  // a step this run did not need took the step it did need down with it.
-  const voiceSteps = [
-    ...(clearable === null
-      ? []
-      : [
-          Object.freeze({
-            stepId: "smoke_walk",
-            action: "walk_to_tile",
-            location: hostLocation ?? "Farm",
-            x: clearable.x,
-            y: clearable.y,
-          }),
-        ]),
-    Object.freeze({ stepId: "smoke_say", action: "say", text: taskSentence }),
-  ];
+  // THE HOST WALKS NOWHERE ON HER ACCOUNT. His `say` is the beat; a walk would have to name HIS OWN farmhouse door, and
+  // the only tile this runner can read is HERS - walking him to the companion's spot is walking him into the other
+  // body's house. The fixture already puts him where he stands (`ResolveHostAutomationFarmArrival`), so the script is
+  // one step: the line.
+  const voiceSteps = [Object.freeze({ stepId: "smoke_say", action: "say", text: taskSentence })];
   const armedVoice = appendHostPlayerScript(hostPlayerScript, voiceSteps);
   if (!armedVoice.ok)
     return Object.freeze({ state: "blocked", reasonCode: `host_script_refused:${armedVoice.reason}`, beats });
@@ -266,7 +253,6 @@ export async function runLiveChannelSmoke({
       facts: sink,
       taskSentence: "去清杂草。",
       clearable: firstClearable(snapshot),
-      hostLocation: snapshot.location ?? null,
       budgetMs,
     });
   } finally {
