@@ -142,6 +142,27 @@ export async function runPairedChannelSmoke({
   // 3. THE NIGHT CROSSES ONCE BOTH BODIES ARE IN. She is put to bed through her own client; the Host follows
   //    the moment her sleep is a receipt, and the world's own date is the answer.
   const dayBefore = readDayOfMonth((await observe()).snapshot ?? (await observe()));
+  // HER OWN ACTIONS TAKE HER INDOORS FIRST. `sleep` is refused with `not_home` while she stands on the Farm (run 28), and
+  // the door she has to pass is the one the snapshot publishes - the smoke asks the world where the home door is instead of
+  // knowing a coordinate, and warps nobody from outside.
+  const homeDoor = (await observe()).snapshot?.doorTargets?.find((door) =>
+    String(door?.targetLocation ?? "").includes("FarmHouse"),
+  );
+  const herEntry =
+    homeDoor === undefined
+      ? Object.freeze({ executionId: null, refused: "her_home_door_not_published" })
+      : await execute({
+          action: "enter_exit",
+          args: { x: homeDoor.x, y: homeDoor.y },
+          snapshot: await observe(),
+          requestId: `smoke_home_${now()}`,
+          idempotencyKey: `smoke_home_${now()}`,
+        }).catch((error) => Object.freeze({ executionId: null, refused: String(error?.message ?? error) }));
+  if (herEntry.executionId !== null)
+    await waitFor(
+      async () => facts.receipts.find((receipt) => receipt.executionId === herEntry.executionId) ?? null,
+      Math.trunc(budgetMs / 6),
+    );
   const herSleep = await execute({
     action: "sleep",
     args: {},
@@ -171,6 +192,7 @@ export async function runPairedChannelSmoke({
       // WHY IT WAS REFUSED, not only that it was: `rejected` alone sends the next reader to the harness instead of to the
       // engine's own refusal code.
       herSleepDetail: herNight?.reasonCode ?? herNight?.detail ?? herSleep.refused ?? null,
+      herEntry: herEntry.refused ?? "sent",
       hostSleep: hostSleep?.state ?? (hostNight.timedOut === true ? "timed_out" : "no_record"),
       dayBefore,
       dayAfter,
