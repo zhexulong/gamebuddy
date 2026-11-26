@@ -81,6 +81,11 @@ public sealed partial class ModEntry
     /// it, and publish the one tile she must stand on. Refuses by name rather than arming half a world, because a Host
     /// that published nothing is a slice that would spend its budget looking for a subject that was never placed.
     /// </summary>
+    /// <summary>How long the paired fixture waits for the joining Farmhand's Farmer before it refuses by name.</summary>
+    private const int PairedCompanionFarmhandWaitSeconds = 180;
+
+    private int pairedCompanionFarmhandWaitDeadlineTick;
+    private int pairedCompanionFarmhandWaitLoggedTick;
     private void InitializeNativePairedCompanionFixture(StardewValley.Farm farm)
     {
         Farmer farmhand;
@@ -90,7 +95,25 @@ public sealed partial class ModEntry
         }
         catch (InvalidOperationException)
         {
-            // The bound farmhand IS the world's subject: without her there is nothing to publish a tile for.
+            // THE BOUND FARMHAND JOINS AFTER THIS PROCESS STARTS SERVING, so her Farmer does not exist on the first attempt.
+            // Refusing here ended S1 with `paired_companion_placement_unconfirmed:unpublished` and left S2-S4 unmeasured;
+            // this method is re-entered every tick (`TryStartHostAutomation` from `OnUpdateTicked`), so waiting is the whole
+            // fix. The wait is bounded, and its expiry keeps the original refusal by name.
+            int tick = Game1.ticks;
+            if (this.pairedCompanionFarmhandWaitDeadlineTick == 0)
+                this.pairedCompanionFarmhandWaitDeadlineTick = tick + (60 * PairedCompanionFarmhandWaitSeconds);
+            if (tick < this.pairedCompanionFarmhandWaitDeadlineTick)
+            {
+                if (tick - this.pairedCompanionFarmhandWaitLoggedTick >= 120)
+                {
+                    this.pairedCompanionFarmhandWaitLoggedTick = tick;
+                    int elapsedSeconds = (tick - (this.pairedCompanionFarmhandWaitDeadlineTick - (60 * PairedCompanionFarmhandWaitSeconds))) / 60;
+                    this.Monitor.Log(
+                        $"GameBuddy paired companion fixture is waiting for the bound Farmhand's Farmer: paired_companion_farmhand_pending;elapsed={elapsedSeconds}s;deadline={PairedCompanionFarmhandWaitSeconds}s.",
+                        LogLevel.Trace);
+                }
+                return;
+            }
             RefuseNativePairedCompanionPlacement("paired_companion_farmhand_unavailable", "the bound farmhand's Farmer and the Cabin it owns could not be resolved on this Host");
             return;
         }

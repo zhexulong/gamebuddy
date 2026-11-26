@@ -109,7 +109,10 @@ public sealed partial class ModEntry
         // process's to place - see ModEntry.Fixtures.HostAutomation.PairedCompanion.cs - so this row publishes the tile
         // and verifies the report instead.
         if (FixtureScenario == "native_paired_companion_v1")
-            return new(HostAutomationFixturePhase.AfterSharedValidation, static (mod, farm, _) => mod.InitializeNativePairedCompanionFixture(farm));
+            // THE PAIRED WORLD ARMS AFTER THE NATIVE LAN SERVER: its fixture resolves the Farmhand that JOINS, so it
+        // cannot be the thing the server waits for. Without this the readiness marker and the fixture each waited for
+        // the other, and every paired run stopped before the second process existed.
+        return new(HostAutomationFixturePhase.AfterSharedValidation, static (mod, farm, _) => mod.InitializeNativePairedCompanionFixture(farm), ArmsAfterNativeLanServer: true);
 
         return null;
     }
@@ -143,7 +146,10 @@ public sealed partial class ModEntry
         // start and the engine starts serving as soon as the world is live - observed live as
         // `multiplayer_gate_topology_failed:host_fixture_readiness` after the world had loaded and the Cabin
         // already existed.
-        if (!automation.SaveName.StartsWith("GameBuddyFixture_", StringComparison.Ordinal) || !Context.IsWorldReady || !Game1.IsMasterGame || (!scenario.ArmsAfterNativeLanServer && Game1.server is not null) || this.hostFarmhandProvisioner?.HasBindingOwedToTheNextSave == true)
+        // The prefix is `GameBuddyFixture`, not `GameBuddyFixture_`: the slot grammar the fixture itself enforces is
+        // `GameBuddyFixture<alnum>_<digits>`, so requiring the underscore here refused every slot the fixture accepts
+        // (`GameBuddyFixturePaired_453048112` among them) and the paired world never armed.
+        if (!automation.SaveName.StartsWith("GameBuddyFixture", StringComparison.Ordinal) || !Context.IsWorldReady || !Game1.IsMasterGame || (!scenario.ArmsAfterNativeLanServer && Game1.server is not null) || this.hostFarmhandProvisioner?.HasBindingOwedToTheNextSave == true)
             return;
 
         try

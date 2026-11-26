@@ -28,6 +28,11 @@ internal sealed class HostFarmhandProvisioner
     private bool quarantined;
     private Cabin? pendingCreatedCabin;
     private long? pendingCreatedFarmhandId;
+    // THE BINDING THIS PROCESS WROTE IS THE NEWEST FACT ABOUT IT. SMAPI keeps handing back the copy that was on disk
+    // when the save loaded, so a binding written after that read comes back absent for the rest of the session - which
+    // published an empty cabin row right after a successful admission and refused every attachment hand-off with
+    // `stardew_manifest_binding_not_yet_published`. Held here so the reader returns what the writer just made durable.
+    private FarmhandBindingStore? bindingsWrittenByThisProcess;
     private List<PendingSaveBinding>? bindingsOwedToTheNextSave;
 
     private HostFarmhandProvisioner(IModHelper helper, IMonitor monitor, HostFarmhandProvisioningConfig config, string sessionDirectory, bool allowNativeAutomationWorldReady)
@@ -204,6 +209,7 @@ internal sealed class HostFarmhandProvisioner
                     bindings.ConsumedRequestIds.Add(requestId);
             }
             this.helper.Data.WriteSaveData(FarmhandProvisioningProtocol.SaveDataKey, bindings);
+            this.bindingsWrittenByThisProcess = bindings;
             this.monitor.Log(
                 $"GameBuddy wrote {owed.Count.ToString(System.Globalization.CultureInfo.InvariantCulture)} Farmhand binding(s) into the engine's save cycle; the next launch finds them instead of provisioning the Cabin again.",
                 LogLevel.Info);
@@ -314,6 +320,13 @@ internal sealed class HostFarmhandProvisioner
     {
         FarmhandWorldIdentity identity = this.LiveWorldIdentity();
         var cabins = new List<FarmhandCabinFact>();
+        // ONE BINDING NAMES ONE CABIN. The loose fallback below used to claim every ownerless Cabin in the world, so a
+        // farm with two Cabins published two rows carrying the same owner and the attachment flow answered
+        // `target_cabin_not_unique` forever. The fallback is therefore spent once, and only on a Cabin no other
+        // binding already names.
+        FarmhandBinding? unclaimedBinding = bindings.Bindings.FirstOrDefault(candidate =>
+            candidate.SaveId == identity.SaveId && candidate.WorldId == identity.WorldId);
+        bool spentUnclaimedBinding = false;
         Utility.ForEachBuilding(building =>
         {
             if (building.GetIndoors() is not Cabin cabin)
@@ -321,12 +334,28 @@ internal sealed class HostFarmhandProvisioner
 
             Farmer? owner = cabin.owner;
             string cabinId = cabin.NameOrUniqueName;
-            FarmhandBinding? binding = bindings.Bindings.FirstOrDefault(candidate => candidate.SaveId == identity.SaveId && candidate.WorldId == identity.WorldId && candidate.CabinId == cabinId);
+            // THE BINDING IS MATCHED BY THE WORLD IT BELONGS TO AND THE CABIN IT NAMES. Only when the Cabin the
+            // provisioner created is not the one the binding names (the engine renames a Cabin on construction) does
+            // the single unclaimed binding stand in for it.
+            FarmhandBinding? binding = bindings.Bindings.FirstOrDefault(candidate =>
+                candidate.SaveId == identity.SaveId && candidate.WorldId == identity.WorldId && candidate.CabinId == cabinId);
+            if (binding is null && owner is null && !spentUnclaimedBinding
+                && unclaimedBinding is not null
+                && !bindings.Bindings.Any(candidate => candidate.CabinId == cabinId))
+            {
+                binding = unclaimedBinding;
+                spentUnclaimedBinding = true;
+            }
             bool busy = owner is not null && Game1.getOnlineFarmers().Any(farmer => farmer.UniqueMultiplayerID == owner.UniqueMultiplayerID);
             cabins.Add(new FarmhandCabinFact
             {
                 CabinId = cabinId,
-                OwnerFarmhandId = owner?.UniqueMultiplayerID.ToString() ?? string.Empty,
+                // THE BINDING IS THE AUTHORITY FOR THE ID, not only `cabin.owner`: a Cabin the provisioner just created
+                // holds its Farmhand in the persisted binding before the engine's own next load puts that farmer on
+                // `cabin.owner`. Publishing only `cabin.owner` left the row empty right after a successful admission, and
+                // the attachment flow refused every hand-off with `stardew_manifest_binding_not_yet_published`.
+                OwnerFarmhandId = owner?.UniqueMultiplayerID.ToString()
+                    ?? (binding is not null && binding.FarmhandId != 0 ? binding.FarmhandId.ToString() : string.Empty),
                 BoundCompanionId = binding?.CompanionId ?? string.Empty,
                 IsBusy = busy,
             });
@@ -779,6 +808,7 @@ internal sealed class HostFarmhandProvisioner
         {
             this.pendingCreatedCabin = null;
             this.pendingCreatedFarmhandId = null;
+            this.bindingsWrittenByThisProcess = null;
         }
     }
 
@@ -799,6 +829,8 @@ internal sealed class HostFarmhandProvisioner
 
     private FarmhandBindingStore ReadBindings()
     {
+        if (this.bindingsWrittenByThisProcess is not null)
+            return this.bindingsWrittenByThisProcess;
         try
         {
             FarmhandBindingStore? bindings = this.helper.Data.ReadSaveData<FarmhandBindingStore>(FarmhandProvisioningProtocol.SaveDataKey);

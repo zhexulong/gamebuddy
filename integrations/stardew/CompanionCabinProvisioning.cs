@@ -20,12 +20,15 @@ internal enum CompanionCabinState
     /// <summary>Every Cabin has an owner, but at least one owner is an unclaimed Farmhand slot nobody has claimed.</summary>
     UnclaimedCabinPresent,
 
+    /// <summary>The companion already plays the Farmhand that owns a Cabin here: nothing to build, nothing to unlock.</summary>
+    AlreadyHeldByTheBoundFarmhand,
+
     /// <summary>The world cannot host the companion as it stands; a Cabin has to be built.</summary>
     NoUsableCabin,
 }
 
 /// <summary>One Cabin as the provisioning decision sees it.</summary>
-internal readonly record struct CompanionCabinFact(bool HasOwner, bool OwnerIsUnclaimedStub);
+internal readonly record struct CompanionCabinFact(bool HasOwner, bool OwnerIsUnclaimedStub, long OwnerId = 0);
 
 /// <summary>One of the Farm map's own cabin pads (<c>GameLocation.loadPathsLayerObjectsInArea</c>).</summary>
 internal readonly record struct CabinPadFact(int Order, int X, int Y);
@@ -139,8 +142,13 @@ internal static class CompanionCabinProvisioning
     /// whole decision the hosting path makes, so it can be exercised without a
     /// running game.
     /// </summary>
-    internal static CompanionCabinState Decide(IReadOnlyList<CompanionCabinFact> cabins)
+    internal static CompanionCabinState Decide(IReadOnlyList<CompanionCabinFact> cabins, long boundFarmhandId)
     {
+        // A Cabin owned by the Farmhand the companion already plays is the finished case, and it used to fall through to
+        // `NoUsableCabin` - so every paired run built another Cabin, and the next run found two Cabins with the same
+        // owner and could not name one of them.
+        if (boundFarmhandId != 0 && cabins.Any(cabin => cabin.HasOwner && cabin.OwnerId == boundFarmhandId))
+            return CompanionCabinState.AlreadyHeldByTheBoundFarmhand;
         if (cabins.Any(cabin => !cabin.HasOwner))
             return CompanionCabinState.EmptyCabinPresent;
         if (cabins.Any(cabin => cabin.OwnerIsUnclaimedStub))
@@ -190,7 +198,7 @@ internal static class CompanionCabinProvisioning
     /// Make sure the loaded world can host the companion. Idempotent and
     /// side-effect-free once a world has an ownerless Cabin.
     /// </summary>
-    internal static CompanionCabinOutcome EnsureCompanionCabin(IMonitor monitor)
+    internal static CompanionCabinOutcome EnsureCompanionCabin(IMonitor monitor, long boundFarmhandId)
     {
         if (!Context.IsWorldReady || Game1.locations is null || Game1.player is null || !Game1.IsMasterGame)
             return CompanionCabinOutcome.WorldNotReady;
@@ -199,8 +207,20 @@ internal static class CompanionCabinProvisioning
 
         IReadOnlyList<(Building Building, Cabin Cabin)> cabins = ReadCabins();
         CompanionCabinState state = Decide(cabins
-            .Select(candidate => new CompanionCabinFact(candidate.Cabin.HasOwner, IsUnclaimedFarmhand(candidate.Cabin.owner)))
-            .ToArray());
+            .Select(candidate => new CompanionCabinFact(
+                candidate.Cabin.HasOwner,
+                IsUnclaimedFarmhand(candidate.Cabin.owner),
+                candidate.Cabin.owner?.UniqueMultiplayerID ?? 0))
+            .ToArray(), boundFarmhandId);
+
+        if (state == CompanionCabinState.AlreadyHeldByTheBoundFarmhand)
+        {
+            (Building held, _) = cabins.First(candidate => candidate.Cabin.owner?.UniqueMultiplayerID == boundFarmhandId);
+            monitor.Log(
+                $"GameBuddy companion world already hosts Farmhand {boundFarmhandId.ToString(System.Globalization.CultureInfo.InvariantCulture)} in the Cabin at {held.tileX.Value},{held.tileY.Value}; nothing to provision.",
+                LogLevel.Trace);
+            return CompanionCabinOutcome.AlreadyUsable;
+        }
 
         if (state == CompanionCabinState.EmptyCabinPresent)
         {

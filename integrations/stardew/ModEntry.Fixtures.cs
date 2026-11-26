@@ -1895,7 +1895,12 @@ private static (Vector2 TargetTile, Vector2 StandingTile)? FindNativeLocalChestF
         }
         if (this.IsNativeAutomationWorldReady())
         {
-            if (automation.FixtureScenario.Length > 0 && !this.hostAutomationFixtureInitialized)
+            if (automation.FixtureScenario.Length > 0
+                && !this.hostAutomationFixtureInitialized
+                // THE PAIRED WORLD IS THE ONE SCENARIO WHOSE FIXTURE NEEDS A JOINED FARMHAND, and a farmhand
+                // can only join a LAN server this branch starts. Waiting for the fixture here was a deadlock:
+                // no readiness marker -> the driver never started the client -> no farmhand -> no init.
+                && automation.FixtureScenario != "native_paired_companion_v1")
                 return;
             if (!NativeChatPresentationPolicy.IsFixtureLiveLocaleAvailable(automation.RequireFixtureLiveLocale, NativeChatPresentationPolicy.CurrentBcp47Locale()))
             {

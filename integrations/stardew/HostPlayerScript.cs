@@ -797,18 +797,27 @@ internal sealed class HostPlayerScriptChannel
 
         // INTO THE HOUSE THE SAVE SAYS THIS FARMER SLEEPS IN. A cabin derives from `FarmHouse`, so a Farmhand's own door
         // answers here too; the warp is found by the ENGINE's answer for what stands behind it, never by a name list.
-        if (SleepAndAdvanceDayLifecycle.HomeOf(location) is not { } home)
-        {
-            Warp? door = location.warps.FirstOrDefault(candidate =>
-                !candidate.npcOnly.Value && Game1.getLocationFromName(candidate.TargetName) is FarmHouse);
-            if (door is null)
-                return $"sleep_no_route_home:{location.NameOrUniqueName}";
-            // Standing on the door tile is a wait: the engine's own warp collision is what moves a player inside.
-            if (Game1.player.TilePoint.X == door.X && Game1.player.TilePoint.Y == door.Y)
-                return null;
-            return this.ContinuePlan(location, new[] { new Vector2(door.X, door.Y) }, $"sleep_no_route_home_door:{door.X},{door.Y}");
-        }
+        // `HomeOf` IS `location as FarmHouse`: it answers only for a farmer who is ALREADY INSIDE, which is why standing
+        // on the Farm produced `sleep_no_route_home:Farm` while his own house stood four tiles away. Outdoors the house
+        // is the engine's answer for the farm's main farmhouse, never a name list.
+        FarmHouse? home = SleepAndAdvanceDayLifecycle.HomeOf(location)
+            ?? Game1.getFarm()?.GetMainFarmHouse()?.GetIndoors() as FarmHouse;
+        if (home is null)
+            return $"sleep_no_route_home:{location.NameOrUniqueName}";
 
+        // A WARP DOES NOT REQUIRE STANDING ON THE DOOR TILE, and the bed spot is a tile of ANOTHER map while he stands
+        // on the Farm - so a plan built from it walked at a coordinate on the wrong map and oscillated around the
+        // entrance (64,17 -> 64,15 -> 64,16 -> 64,17) until the step timed out. Two distinct failures, one entry:
+        // what was missing is not a better walk, it is the transition.
+        if (!ReferenceEquals(Game1.player.currentLocation, home))
+        {
+            Point entry = home.getEntryLocation();
+            this.monitor.Log(
+                $"GameBuddy HostPlayerScript sleep warping into {home.Name} at {entry.X},{entry.Y} from {location.NameOrUniqueName}.",
+                StardewModdingAPI.LogLevel.Info);
+            Game1.player.warpFarmer(new Warp(Game1.player.TilePoint.X, Game1.player.TilePoint.Y, home.Name, entry.X, entry.Y, false, false));
+            return null;
+        }
         // ONTO THE BED, OR NOWHERE: `GetPlayerBedSpot` answers the map's ENTRY tile when the room holds no bed, so a house
         // without one is refused by name rather than walked into as if standing there could raise a prompt.
         if (home.GetPlayerBed() is null)
