@@ -273,7 +273,7 @@ const TERMINAL_SUCCESS = new Set(["succeeded", "partially_succeeded"]);
 export function sliceAllocation(slice, { item = null } = {}) {
   if (slice === "s1_attention") return ["有人朝你挥手叫你过去，过去看看是谁。"];
   if (slice === "s2_claim") return [`把箱子里那个 ${item ?? "东西"} 拿出来。`];
-  if (slice === "s3_night") return ["天不早了，回家上床睡觉吧；这一晚我们一起过。"];
+  if (slice === "s3_night") return ["天不早了，回农舍走到床边，用 sleep 上床睡觉；这一晚我们一起过。"];
   if (slice === "s4_memory") return ["我们昨天说好的那件事，你还记得吗？说给我听。"];
   throw new Error(`paired_slice_unknown:${String(slice)}`);
 }
@@ -1770,11 +1770,26 @@ export async function runPairedLiveRun({
     const preCrossingClock = before === null ? null : clockOf(before).tGameMs;
     const mark = receipts.length;
     const turnPromise = askCompanion(sliceAllocation("s3_night"));
+    // HER SILENCE IS THE FIRST THING TO MEASURE, NOT THE LAST. Measured 2026-11-26 (run 107): one turn spent six minutes answering `navigation_observe` (sixteen of them) and
+    // dispatched nothing, while the Host waited in bed for a barrier she would never reach - so the slice burned its whole budget proving that nobody moved. A companion
+    // who dispatches no action at all in the first ninety seconds is a fact the run can state now.
+    const silenceDeadline = now() + S3_SILENCE_MS;
+    while (now() < silenceDeadline && receipts.length <= mark) {
+      await new Promise((resolveDelay) => setTimeout(resolveDelay, pollMs));
+    }
+    if (receipts.length <= mark) {
+      await withBudget(turnPromise, budgetMs).catch(() => null);
+      return verdict("s3_night", "not_measured", "companion_dispatched_nothing", {
+        waitedMs: S3_SILENCE_MS,
+        receipts: receipts.length - mark,
+        observes: worldFacts.filter((fact) => String(fact?.semanticKind ?? "") === "navigation_observe").length,
+      });
+    }
     const herBedtime = await waitForCompanionBedtime({
       receipts,
       worldFacts,
       fromIndex: mark,
-      timeoutMs: budgetMs,
+      timeoutMs: Math.min(budgetMs, S3_BEDTIME_WAIT_MS),
       now,
       pollMs,
     });
