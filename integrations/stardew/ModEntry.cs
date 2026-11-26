@@ -159,6 +159,7 @@ public sealed partial class ModEntry : Mod
     /// no context; the funnel re-checks that the screen it lands on is the configured AI Farmhand.
     /// </summary>
     private static ModEntry? multiplayerChatReceptionOwner;
+    private static int multiplayerChatReceptionBaseline;
 
     /// <summary>The Harmony instance that owns the chat patches, kept alive for the process's life.</summary>
     private static Harmony? chatReceptionHarmony;
@@ -434,8 +435,11 @@ public sealed partial class ModEntry : Mod
                 ?? msg?.GetType().GetField("messageType")?.GetValue(msg);
             if (Convert.ToInt32(messageType ?? -1) != 10) return;
             // At prefix time the engine has not read the packet yet, so the sink still holds the PREVIOUS line; the postfix
-            // below reads it once the engine has appended this one.
+            // below reads it once the engine has appended this one. THE COUNT IS THE HANDLE: "the last message" is not the same
+            // message when the engine appends more than one inside the window, and reading the wrong one published `sourceId=0`
+            // (run 76: `speaker unresolved;sourceId=0;known=241042845999473639,3191516598232555148`).
             multiplayerChatReceptionPending = true;
+            multiplayerChatReceptionBaseline = Game1.chatBox?.messages?.Count ?? 0;
         }
         catch
         {
@@ -452,7 +456,18 @@ public sealed partial class ModEntry : Mod
         {
             System.Collections.IList? messages = Game1.chatBox?.messages;
             if (messages is null || messages.Count == 0) return;
-            object last = messages[messages.Count - 1]!;
+            // THE LINE THE ENGINE APPENDED FOR THIS PACKET, out of everything it appended since the prefix: a line the engine
+            // wrote itself carries no `sourceFarmerID`, and taking it as the speaker's line published `not_measured`.
+            object? appended = null;
+            for (int index = messages.Count - 1; index >= multiplayerChatReceptionBaseline && index >= 0; index--)
+            {
+                object candidate = messages[index]!;
+                long candidateId = Convert.ToInt64(candidate.GetType().GetField("sourceFarmerID")?.GetValue(candidate) ?? 0L);
+                if (candidateId == 0L) continue;
+                appended = candidate;
+                break;
+            }
+            object last = appended ?? messages[messages.Count - 1]!;
             string text = last.GetType().GetMethod("makeMessagePlaintext") is null
                 ? string.Empty
                 : ChatMessage.makeMessagePlaintext(
@@ -465,6 +480,13 @@ public sealed partial class ModEntry : Mod
                 ? null
                 : Game1.getAllFarmers().FirstOrDefault(farmer => farmer.UniqueMultiplayerID == sourceId);
             multiplayerChatReceptionOwner?.PublishReceivedMultiplayerChat(source, Multiplayer.AllPlayers, text);
+            // WHICH SIDE OF THE LOOKUP FAILED: a `sourceId` that read as 0 (the reflected field did not answer) and "no farmer has
+            // this id" both publish `not_measured`, and only this line separates them (run 75).
+            if (source is null)
+                multiplayerChatReceptionOwner?.Monitor.Log(
+                    $"GameBuddy multiplayer chat speaker unresolved;sourceId={sourceId};"
+                    + $"known={string.Join(",", Game1.getAllFarmers().Select(farmer => farmer.UniqueMultiplayerID))}.",
+                    LogLevel.Info);
         }
         catch
         {
