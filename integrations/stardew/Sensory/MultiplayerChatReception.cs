@@ -87,6 +87,13 @@ internal static class MultiplayerChatReception
         string speaker = string.IsNullOrWhiteSpace(sourceFarmer?.Name)
             ? MultiplayerChatPayload.SpeakerNotMeasured
             : sourceFarmer!.Name;
+        // WHICH SIDE OF THE SPEAKER IS MISSING: this is the one place that certainly runs (the facts arrive), so it is where the reading
+        // belongs - a farmer that arrived with an empty name and a farmer that never arrived both publish `not_measured` (runs 76-79).
+        if (string.Equals(speaker, MultiplayerChatPayload.SpeakerNotMeasured, StringComparison.Ordinal))
+            monitor?.Log(
+                $"GameBuddy multiplayer_chat speaker unmeasured;farmer={(sourceFarmer is null ? "null" : "present")};"
+                + $"name='{sourceFarmer?.Name}';id={sourceFarmer?.UniqueMultiplayerID ?? 0L};",
+                LogLevel.Info);
         var payload = new MultiplayerChatPayload(
             speaker,
             text,
