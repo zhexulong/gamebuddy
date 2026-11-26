@@ -158,6 +158,12 @@ internal static class NativeSleepPrompt
                     + $"ready_after={Game1.netReady.GetNumberReady("sleep")}";
                 if (!Game1.netReady.IsReadyCheckCancelable("sleep"))
                     return true;
+                // THE READY DIALOG IS THE ENGINE TAKING THE ANSWER, NOT A REFUSAL. Measured 2026-11-26 (run 69):
+                // `cancelable_after=true; required_after=2; ready_after=1` with a `ReadyCheckDialog` open - the readiness is
+                // published when the dialog is confirmed, not inside `startSleep`, so asking `IsReadyCheckCancelable` here read
+                // "pending confirmation" as "answer swallowed" and refused a night the engine had already started.
+                if (Game1.activeClickableMenu is ReadyCheckDialog)
+                    return true;
             }
             if (!invoked)
                 LastAnswerTrace += "start_sleep_invoked=false";
