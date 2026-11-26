@@ -286,8 +286,10 @@ public sealed class OpenBodyProgramJournalAuthority
             // run spent its budget watching a farmer who could not move. The stored identity belonged to an earlier catalog and nothing
             // re-baselined it. When no program is in flight there is nothing to protect: adopting the current identity forgets only the
             // identities of finished programs, which is exactly what it is for.
-            bool inFlight = this.state.Programs.Any(program =>
-                program.State == BodyProgramState.Active || program.State == BodyProgramState.RecoveryRequired);
+            // ONLY AN ACTIVE PROGRAM IS IN FLIGHT. A `RecoveryRequired` one is quarantined by the restart fence and is never resumed
+            // (`SubmitWhileRecovering` exists precisely so it does not block fresh work), so counting it as in-flight meant a save with one
+            // old quarantined program could never re-baseline - measured 2026-11-26 (run 108): six submissions, all `policy_identity_stale`.
+            bool inFlight = this.state.Programs.Any(program => program.State == BodyProgramState.Active);
             if (inFlight)
                 return new(BodyProgramSubmitCode.Rejected, Rejected("policy_identity_stale", null, "/"), null);
             // THE OLD PROGRAMS CANNOT BE WRITTEN UNDER THE NEW CATALOG. Measured 2026-11-26 (run 108, after the re-baseline above shipped): the identity was adopted

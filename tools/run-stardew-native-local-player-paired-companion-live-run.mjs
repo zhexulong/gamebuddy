@@ -200,8 +200,8 @@ export const DAY_ONE_CLAIM_MARKERS = Object.freeze([
  * reachable by naming them, and the daily flow is the night and the memory behind it.
  */
 // Ninety seconds is enough for a turn to pick one action; after that the run is measuring her silence, not the night.
-const S3_SILENCE_MS = 90_000;
-const S3_BEDTIME_WAIT_MS = 210_000;
+const S3_SILENCE_MS = 180_000;
+const S3_BEDTIME_WAIT_MS = 420_000;
 
 export const DAILY_PAIRED_SLICES = Object.freeze(["s3_night", "s4_memory"]);
 
@@ -223,7 +223,7 @@ export const PAIRED_SLICES = Object.freeze([
   Object.freeze({
     id: "s3_night",
     gameMinutes: 3,
-    sliceSeconds: 240,
+    sliceSeconds: 480,
     measures: "do BOTH farmers sleep in the same night, each night readable with a bedTime",
     probeBody: "host_farmer",
   }),
