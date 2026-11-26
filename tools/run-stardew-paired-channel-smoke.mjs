@@ -85,6 +85,11 @@ if (typeof options.hostPlayerScript !== "string" || options.hostPlayerScript.len
         console.log(
           `PAIRED_SMOKE_SESSION ${JSON.stringify({ connected: connection.client.state.connected, authenticated: connection.client.state.authenticated })}`,
         );
+        // THE CLIENT'S OWN ACCOUNT OF WHAT HAPPENED TO IT: `onDiagnostic` is the listener the production client already feeds
+        // (`host/src/local-stardew-bridge.ts:971`), and it is the one party in this handshake nobody had heard from.
+        connection.client.onDiagnostic?.((diagnostic) =>
+          console.log(`PAIRED_SMOKE_DIAGNOSTIC ${JSON.stringify(diagnostic)}`),
+        );
         return {
           client: connection.client,
           dispose: () => {
