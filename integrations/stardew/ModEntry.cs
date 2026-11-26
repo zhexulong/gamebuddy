@@ -459,7 +459,11 @@ public sealed partial class ModEntry : Mod
                     (List<ChatSnippet>)last.GetType().GetField("message")!.GetValue(last)!, false);
             if (string.IsNullOrWhiteSpace(text)) return;
             long sourceId = Convert.ToInt64(last.GetType().GetField("sourceFarmerID")?.GetValue(last) ?? 0L);
-            Farmer? source = sourceId == 0L ? null : Game1.GetPlayer(sourceId, false);
+            // THE SPEAKER BY ID, over every farmer this screen can see: `GetPlayer(id, false)` answered null for the very
+            // farmer who said the line (run 26 published it as `not_measured`).
+            Farmer? source = sourceId == 0L
+                ? null
+                : Game1.getAllFarmers().FirstOrDefault(farmer => farmer.UniqueMultiplayerID == sourceId);
             multiplayerChatReceptionOwner?.PublishReceivedMultiplayerChat(source, Multiplayer.AllPlayers, text);
         }
         catch
