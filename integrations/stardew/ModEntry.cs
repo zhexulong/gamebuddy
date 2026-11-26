@@ -2624,7 +2624,12 @@ public sealed partial class ModEntry : Mod
     {
         string? response = this.SerializeBridgeResponse<BridgeHello, BridgeHelloAck>(state,
             BridgeProtocol.TryDeserializeInbound(json, "hello", out BridgeEnvelope<BridgeHello>? request, out _, "token") ? request : null,
-            (BridgeEnvelope<BridgeHello> request, out BridgeEnvelope<BridgeHelloAck>? acknowledgement, out string reason) => state.BridgeSession!.TryAuthenticate(generation, request, out acknowledgement, out reason), out _);
+            (BridgeEnvelope<BridgeHello> request, out BridgeEnvelope<BridgeHelloAck>? acknowledgement, out string reason) => state.BridgeSession!.TryAuthenticate(generation, request, out acknowledgement, out reason), out string helloRefusal);
+        // A REFUSED HELLO MUST SAY WHY. Measured 2026-11-26: six runs ended as `bridge_not_authenticated` on the Host side while both sides
+        // printed the same pipe and token, and this call discarded its own reason code (`out _`) - so the one sentence that named the
+        // cause was thrown away at the only place that knew it.
+        if (response is null)
+            this.Monitor.Log($"GameBuddy bridge hello refused;generation={generation};reason={helloRefusal}.", LogLevel.Warn);
         // A successful hello_ack is this generation's complete catalog
         // publication, including a policy change that occurred while the pipe
         // was disconnected. Do not emit the same revision as catalog_update.
