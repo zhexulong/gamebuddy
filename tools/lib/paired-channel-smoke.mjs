@@ -64,20 +64,24 @@ export async function runPairedChannelSmoke({
   // 1. THE MOUTH REACHES HER. The Host speaks one line through his own script and her client must publish the
   //    reception - the fact the product turns into player input.
   const before = facts.multiplayerChats.length;
-  const armedVoice = appendHostPlayerScript(hostPlayerScript, [
-    // THE STEP CARRIES THE MAP, like every step the paired runner arms: a tile with no location is a step the channel
-    // cannot attribute, and a lane that settles nothing is what `host_said_it: no_record` was reporting.
-    Object.freeze({
-      stepId: "smoke_walk",
-      action: "walk_to_tile",
-      // A STEP MUST NAME ITS MAP. The paired world is the Farm, so when the reading publishes none the Farm is what
-      // this step is on - and a step whose location is missing is one the channel cannot attribute.
-      location: hostLocation ?? "Farm",
-      x: clearable?.x ?? 0,
-      y: clearable?.y ?? 0,
-    }),
+  // THE SPEECH IS THE BEAT; THE WALK IS OPTIONAL. Measured 2026-11-26: with no clearable family published the walk
+  // targeted (0,0), the channel refused the whole document (`walk_no_route_to_tile:0,0`) and the mouth was never heard -
+  // a step this run did not need took the step it did need down with it.
+  const voiceSteps = [
+    ...(clearable === null
+      ? []
+      : [
+          Object.freeze({
+            stepId: "smoke_walk",
+            action: "walk_to_tile",
+            location: hostLocation ?? "Farm",
+            x: clearable.x,
+            y: clearable.y,
+          }),
+        ]),
     Object.freeze({ stepId: "smoke_say", action: "say", text: taskSentence }),
-  ]);
+  ];
+  const armedVoice = appendHostPlayerScript(hostPlayerScript, voiceSteps);
   if (!armedVoice.ok)
     return Object.freeze({ state: "blocked", reasonCode: `host_script_refused:${armedVoice.reason}`, beats });
   const saysSettled = await awaitHostPlayerRecords({
