@@ -2622,6 +2622,9 @@ public sealed partial class ModEntry : Mod
 
     private string? HandleHello(ScreenEmbodimentState state, long generation, string json)
     {
+        // DID A HELLO EVER ARRIVE. The refusal log below only fires when this method runs, so an absent refusal has two meanings -
+        // "the frame was refused" and "no frame came" - and six runs were read both ways. This line separates them.
+        this.Monitor.Log($"GameBuddy bridge hello received;generation={generation};bytes={json.Length}.", LogLevel.Info);
         string? response = this.SerializeBridgeResponse<BridgeHello, BridgeHelloAck>(state,
             BridgeProtocol.TryDeserializeInbound(json, "hello", out BridgeEnvelope<BridgeHello>? request, out _, "token") ? request : null,
             (BridgeEnvelope<BridgeHello> request, out BridgeEnvelope<BridgeHelloAck>? acknowledgement, out string reason) => state.BridgeSession!.TryAuthenticate(generation, request, out acknowledgement, out reason), out string helloRefusal);
