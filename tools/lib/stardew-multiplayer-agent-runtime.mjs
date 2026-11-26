@@ -205,6 +205,9 @@ export async function openAgentDrivenSession({
   onFact,
   runtimeRoot: configuredRuntimeRoot = process.env.GAMEBUDDY_LOOP_RUNTIME_ROOT ?? undefined,
   companionLocale = "zh-CN",
+  // THE CALLER DECIDES WHETHER THE EXECUTION PATH IS MOUNTED: a smoke that drives `client.execute` itself needs the
+  // client and NOT the subagent, which refuses to construct without a model config and a live integration.
+  gameplaySubagentEnabled = true,
   continuityId = `multiplayer-loop-${Date.now()}`,
 }) {
   const host = await loadHostBuild();
@@ -266,6 +269,7 @@ export async function openAgentDrivenSession({
       companionLocale,
       loadHostBuild: async () => host,
       hostBuild: host,
+      gameplaySubagentEnabled,
     });
     const promptOf = (allocation) => allocationPrompt(allocation);
     return Object.freeze({
@@ -310,7 +314,13 @@ export async function runAgentDrivenLoop({
   companionLocale = "zh-CN",
   turnTimeoutMs = 600_000,
 }) {
-  const session = await openAgentDrivenSession({ config, traceDir, onFact, runtimeRoot: configuredRuntimeRoot, companionLocale });
+  const session = await openAgentDrivenSession({
+    config,
+    traceDir,
+    onFact,
+    runtimeRoot: configuredRuntimeRoot,
+    companionLocale,
+  });
   try {
     const turn = await session.runTurn(allocation, { timeoutMs: turnTimeoutMs });
     return Object.freeze({
@@ -333,6 +343,8 @@ async function materializeGameRuntime({
   manifestPath,
   companionLocale,
   onCompanionTextPresented,
+  // THE SUBAGENT IS THE CALLER'S DECISION, threaded through to the options below.
+  gameplaySubagentEnabled = true,
   loadHostBuild: injectedHostBuild,
   hostBuild,
   deadlineMs = Date.now() + 600_000,
@@ -383,11 +395,11 @@ async function materializeGameRuntime({
           gameOperationalGateNonceSha256: "a".repeat(64),
           companionLocale,
           onCompanionTextPresented,
-          // THE GAMEPLAY SUBAGENT IS THE PATH THAT TURNS HER INTENT INTO BRIDGE EXECUTION. It was off because it needs a
-          // model config AND a live integration, which this path now really has (deployment manifest, receipt-backed launch,
-          // authenticated bridge). Measured 2026-11-26 with it off: one slice produced nine `navigation_observe` requests and
-          // ZERO execution requests, so S1/S2/S3 measured her silence rather than her behaviour.
-          gameplaySubagentEnabled: true,
+          // THE SUBAGENT IS THE CALLER'S DECISION: it is the path that turns her intent into bridge execution, and a
+          // caller that drives `client.execute` itself (the channel smoke) must not mount it - it refuses to construct
+          // without a model config and a live integration. Measured 2026-11-26 with it off on the daily run: one slice
+          // produced nine `navigation_observe` requests and ZERO execution requests, so S1/S2/S3 measured her silence.
+          gameplaySubagentEnabled,
         })
         .materializeEnter(host.reserveGameRuntimeMaterialization(execution), permit);
     }),

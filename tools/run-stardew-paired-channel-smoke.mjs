@@ -42,18 +42,31 @@ if (typeof options.hostPlayerScript !== "string" || options.hostPlayerScript.len
   process.exitCode = 2;
 } else {
   const config = await readNativeClientConfig();
-  const verdict = await runLiveChannelSmoke({
-    // The loop's own client seam: one connection, closed in this call's `finally`.
-    openSession: ({ onFact }) =>
-      openAgentDrivenSession({
-        config,
-        traceDir: options.traceDir ?? ".live-runs/paired-channel-smoke",
-        onFact,
-      }),
-    hostPlayerScript: options.hostPlayerScript,
-    hostPlayerScriptRecords: options.hostPlayerScriptRecords,
-    budgetMs: options.budgetMs,
-  });
+  let verdict;
+  try {
+    verdict = await runLiveChannelSmoke({
+      // The loop's own client seam: one connection, closed in this call's `finally`.
+      openSession: ({ onFact }) =>
+        openAgentDrivenSession({
+          config,
+          traceDir: options.traceDir ?? ".live-runs/paired-channel-smoke",
+          onFact,
+          // The smoke calls `client.execute` directly: it needs the bridge, never the path that turns her intent into
+          // bridge calls.
+          gameplaySubagentEnabled: false,
+        }),
+      hostPlayerScript: options.hostPlayerScript,
+      hostPlayerScriptRecords: options.hostPlayerScriptRecords,
+      budgetMs: options.budgetMs,
+    });
+  } catch (error) {
+    // EVERY FAILURE PRINTS A VERDICT: an exit code alone left the first two smoke runs with no readable cause.
+    verdict = Object.freeze({
+      state: "failed",
+      reasonCode: `channel_smoke_threw:${String(error?.message ?? error)}`,
+      beats: [],
+    });
+  }
   console.log(`PAIRED_SMOKE ${JSON.stringify(verdict)}`);
   // `PAIRED_RESULT` is the shape the loop reads for every runner, so one smoke is one run's verdict.
   console.log(
