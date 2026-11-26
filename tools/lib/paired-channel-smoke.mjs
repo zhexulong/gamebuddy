@@ -266,9 +266,26 @@ export async function runPairedChannelSmoke({
   } catch (error) {
     bridgeAfterNight = String(error?.message ?? error);
   }
+  // SHE SETTLES AFTER THE CROSSING, NOT BEFORE IT - and the bridge survives it (`bridgeAfterNight: alive`, measured 2026-11-26), so her receipt is
+  // late rather than invalidated: the engine releases the execution when the new day starts. A request that times out mid-transition must not end the
+  // wait, which is exactly what turned the two earlier attempts into `bridge_response_timeout`.
+  let herNightLate = null;
+  if (bridgeAfterNight === "alive" && herNight === null) {
+    const settleDeadline = now() + Math.trunc(budgetMs / 3);
+    while (herNightLate === null && now() < settleDeadline) {
+      try {
+        herNightLate = facts.receipts.find((receipt) => receipt.executionId === herSleep.executionId) ?? null;
+        if (herNightLate === null) await observe();
+      } catch {
+        // A transition in progress answers nothing; keep waiting rather than failing the beat on it.
+      }
+      if (herNightLate === null) await new Promise((resolve) => setTimeout(resolve, 500));
+    }
+  }
+  const herSleepSeen = herNight ?? herNightLate;
   beats.push(
     beat("the_night_crossed", dayBefore !== null && dayAfter !== null && dayAfter !== dayBefore, {
-      herSleep: herNight?.state ?? herSleep.refused ?? "no_receipt",
+      herSleep: herSleepSeen?.state ?? herSleep.refused ?? "no_receipt",
       // WHY IT WAS REFUSED, not only that it was: `rejected` alone sends the next reader to the harness instead of to the
       // engine's own refusal code.
       herSleepDetail: herNight?.reasonCode ?? herNight?.detail ?? herSleep.refused ?? null,
