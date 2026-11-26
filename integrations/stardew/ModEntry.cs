@@ -439,6 +439,9 @@ public sealed partial class ModEntry : Mod
             // below reads it once the engine has appended this one. THE COUNT IS THE HANDLE: "the last message" is not the same
             // message when the engine appends more than one inside the window, and reading the wrong one published `sourceId=0`
             // (run 76: `speaker unresolved;sourceId=0;known=241042845999473639,3191516598232555148`).
+            // ONE LINE SAYS THE PACKET ARRIVED. Without it a run cannot tell "she never heard the human" from "her client never received it": runs 29-30 spoke three times
+            // (`chat_sent` three times on the Host) and nothing on her side could confirm or deny arrival, because the only chat diagnostic was a state flag.
+            multiplayerChatReceptionOwner?.Monitor.Log("GameBuddy chat packet arrived on this client (messageType=10).", LogLevel.Info);
             multiplayerChatReceptionPending = true;
             multiplayerChatReceptionBaseline = Game1.chatBox?.messages?.Count ?? 0;
             // THE SENDER TRAVELS IN THE PACKET, and the sink line does not: measured 2026-11-26 (runs 76-77), every line read from
