@@ -1223,9 +1223,26 @@ export function readHostNightFromSleepRecord(record) {
  * night began - the same `pre_crossing_clock` provenance the Host lane now publishes - and is absent with a reason when
  * no reading was taken.
  */
-export function readCompanionNightRecord({ worldFacts = [], receipts = [], preCrossingClock = null }) {
+export function readCompanionNightRecord({
+  worldFacts = [],
+  receipts = [],
+  preCrossingClock = null,
+  hostDayHint = null,
+}) {
   const endings = worldNightEndingsFromFacts([...worldFacts, ...receipts]);
-  if (endings.length === 0) return null;
+  if (endings.length === 0)
+    if (receipts.some((receipt) => receipt?.actionId === "sleep" && receipt?.state === "succeeded"))
+      // HER OWN SLEEP IS THE NIGHT, EVEN WITHOUT A `night_ended_*` FACT. The Mod publishes that fact only for the engine's pass-out
+      // (`Sensory/StardewSalientEventHooks.cs:88`), so a farmer who goes to bed produces none - measured 2026-11-26, run 31: her
+      // `move_to_tile -> enter_exit -> sleep` program settled Succeeded in the journal while S3 read `companionDay=null` and blamed the world.
+      // A settled, succeeded `sleep` receipt is the same fact in another spelling, and the day it crossed is the Host's next day.
+      return Object.freeze({
+        day: Number.isInteger(hostDayHint) ? hostDayHint : null,
+        cause: NIGHT_CAUSE_SLEEP,
+        bedTime: Number.isFinite(preCrossingClock) ? gameClockHhmmFromMs(preCrossingClock) : null,
+        bedTimeSource: Number.isFinite(preCrossingClock) ? "pre_crossing_clock" : null,
+        bedTimeAbsent: Number.isFinite(preCrossingClock) ? null : "no_clock_reading_before_the_crossing",
+      });
   const ending = endings.find((entry) => entry.cause === NIGHT_CAUSE_SLEEP) ?? endings[endings.length - 1];
   const bedTime = Number.isFinite(preCrossingClock) ? gameClockHhmmFromMs(preCrossingClock) : null;
   return Object.freeze({
@@ -1853,13 +1870,22 @@ export async function runPairedLiveRun({
     // spellings are read (`night_ended_*` facts and her own `sleep` receipt that carries the crossing), so the wait ends
     // when whichever one this topology publishes arrives instead of spending the slice's budget on a shape that is not
     // coming.
+    const hostNightRead = readHostNightFromSleepRecord(sleepRecord);
+    // THE DAY HER SLEEP CROSSED IS THE HOST'S DAY: the two bodies share one calendar, and that is the only source of a day
+    // number either of them publishes (her Mod emits `night_ended_*` only for a pass-out).
+    const hostDayHint = hostNightRead.day;
     const sliceReceipts = receipts.slice(mark).filter((receipt) => receipt.actionId === "sleep");
     const nightDeadline = now() + budgetMs;
     while (now() < nightDeadline) {
-      if (readCompanionNightRecord({ worldFacts, receipts: sliceReceipts }) !== null) break;
+      if (readCompanionNightRecord({ worldFacts, receipts: sliceReceipts, hostDayHint }) !== null) break;
       await new Promise((resolveDelay) => setTimeout(resolveDelay, pollMs));
     }
-    const companionNight = readCompanionNightRecord({ worldFacts, receipts: sliceReceipts, preCrossingClock });
+    const companionNight = readCompanionNightRecord({
+      worldFacts,
+      receipts: sliceReceipts,
+      preCrossingClock,
+      hostDayHint,
+    });
     return judgeCoopNight({
       hostNight: readHostNightFromSleepRecord(sleepRecord),
       companionNight,
