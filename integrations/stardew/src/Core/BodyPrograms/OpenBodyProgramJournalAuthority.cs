@@ -1333,21 +1333,27 @@ public sealed class OpenBodyProgramJournalAuthority
             // `PersistenceWriteFailed`, the pump was forbidden to dispatch, and the companion never moved for sixty runs. A program whose nodes carry another identity can
             // never be resumed, so those programs are dropped and the write is retried ONCE. A submission that cannot be written is still refused, never discarded: only
             // programs stamped with a different identity are dropped, and a fresh program carries none.
-            if (refusal is not null && refusal.Contains(":attempt_policy_stale", StringComparison.Ordinal))
+            // ASK WHICH PROGRAM THE VALIDATOR REFUSES, one at a time: a stored program that cannot be written can never be resumed, and keeping it refuses every later write.
+            // Measured 2026-11-26 (runs 25-27): `invalid_program:node:n01/attempt_policy_stale:…` held the journal in `PersistenceWriteFailed` for a whole run while her client
+            // answered `authority_journal_unwritable` to every submission - the pump had nothing to dispatch and she never moved. The newest program is never dropped: that is
+            // the submission this call is writing, and silently discarding it would report a durability that does not exist.
+            if (refusal is not null && refusal.StartsWith("invalid_program", StringComparison.Ordinal) && next.Programs.Count > 0)
             {
                 var kept = new List<BodyProgramJournalProgram>();
                 var dropped = new List<string>();
-                foreach (BodyProgramJournalProgram program in next.Programs)
+                for (int index = 0; index < next.Programs.Count; index++)
                 {
-                    bool stale = program.Nodes.Any(node => node.AttemptPolicyIdentity is not null && !node.AttemptPolicyIdentity.Equals(next.PolicyIdentity));
-                    if (stale) dropped.Add(program.Program.ProgramId);
-                    else kept.Add(program);
+                    BodyProgramJournalProgram program = next.Programs[index];
+                    kept.Add(program);
+                    if (BodyProgramJournalPersistence.TryValidate(next with { Programs = Array.AsReadOnly(kept.ToArray()) }, out _)) continue;
+                    kept.RemoveAt(kept.Count - 1);
+                    if (index == next.Programs.Count - 1) { dropped.Clear(); break; }
+                    dropped.Add(program.Program.ProgramId);
                 }
                 if (dropped.Count > 0)
                 {
                     var reduced = next with { Programs = Array.AsReadOnly(kept.ToArray()) };
-                    if (BodyProgramJournalPersistence.TryValidate(reduced, out _) && BodyProgramJournalPersistence.MatchesCatalogProgram(reduced, this.catalog, this.scope)
-                        && WriteState(reduced))
+                    if (BodyProgramJournalPersistence.TryValidate(reduced, out _) && WriteState(reduced))
                     {
                         this.LastPersistenceRefusal = refusal + ":dropped=" + string.Join(",", dropped);
                         this.OpenStatus = BodyProgramJournalOpenStatus.Opened;
