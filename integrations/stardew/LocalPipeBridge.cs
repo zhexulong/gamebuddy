@@ -140,6 +140,13 @@ internal sealed class LocalPipeBridge : IDisposable
     /// Consumes the first worker terminal fact recorded for a connection. The
     /// background worker does not inspect its exception or pipe identity.
     /// </summary>
+    /// <summary>
+    /// The terminal record WITHOUT taking it, for a reader that only wants to say why the peer went away. `TryConsumeWorkerTerminal`
+    /// exchanges it for null, so a diagnostic that consumes it reports `absent` whenever someone else read it first - measured
+    /// 2026-11-26, where that reading was taken as "no connection was ever accepted" and could not have been.
+    /// </summary>
+    internal PipeWorkerTerminal? PeekWorkerTerminal => Volatile.Read(ref this.workerTerminal);
+
     internal bool TryConsumeWorkerTerminal(out PipeWorkerTerminal terminal)
     {
         terminal = Interlocked.Exchange(ref this.workerTerminal, null)!;

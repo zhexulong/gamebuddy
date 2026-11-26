@@ -2222,7 +2222,7 @@ public sealed partial class ModEntry : Mod
             // (`LocalPipeBridge.cs:246-251`). Measured 2026-11-26: six runs of `bridge_not_authenticated` on the Host side and
             // nothing on this side saying whether the peer closed, the reader faulted, or a frame was refused.
             this.Monitor.Log(
-                state.LocalPipeBridge.TryConsumeWorkerTerminal(out PipeWorkerTerminal bridgeTerminal)
+                state.LocalPipeBridge.PeekWorkerTerminal is { } bridgeTerminal
                     ? $"GameBuddy invalidated the local execution because the bridge disconnected;kind={bridgeTerminal.Kind};generation={bridgeTerminal.Generation};reason={bridgeTerminal.Reason}."
                     : "GameBuddy invalidated the local execution because the bridge disconnected;terminal_record=absent.",
                 LogLevel.Warn);
