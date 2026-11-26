@@ -1935,6 +1935,12 @@ internal sealed class SleepAndAdvanceDayLifecycle
                 if (this.dayStartWaitFrames % 120 == 0 && this.trace.Count < 64)
                     this.trace.Add(
                         $"awaiting_day_start;counter_advanced=true;frames={this.dayStartWaitFrames}");
+                // THE WAIT ITSELF, in the log and not only in the evidence file: 93 runs of `no_receipt` could not tell "this lifecycle stopped being pumped"
+                // from "the window is shorter than the grace", and the trace below only reaches the evidence path (run 93: 65 log lines after AwaitingDayStart).
+                if (this.dayStartWaitFrames % 120 == 0)
+                    this.monitor.Log(
+                        $"GameBuddy sleep lifecycle awaiting day start;frames={this.dayStartWaitFrames};delta={delta};observed={this.NightDayStartedObserved.ToString().ToLowerInvariant()}.",
+                        LogLevel.Info);
                 return false;
 
             case DayStartOutcome.UnexpectedDelta:
