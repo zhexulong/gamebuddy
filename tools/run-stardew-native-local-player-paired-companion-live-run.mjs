@@ -1828,7 +1828,19 @@ export async function runPairedLiveRun({
 
   // ---- S4: cross-day recall across a rebuilt session ---------------------------------------------------------
   await runSlice("s4_memory", async (budgetMs) => {
-    const dayRolledOver = worldDayStartsFromFacts(worldFacts).length > dayStartsAtStart;
+    // THE DAY ROLLED IS HER OWN NIGHT'S ANSWER, IN BOTH SPELLINGS. `day_started` facts never arrive on this client - measured across runs 104-106, its
+    // `DayStarted` fires once at save load (the same fact that kept the lifecycle in `AwaitingDayStart`) - so counting only those facts meant S4 could never see a
+    // morning that had happened. Her own night record already reads the crossing (`night_ended_*` facts and the `sleep` receipt), which is what S3 is judged on.
+    const companionNightForDay = readCompanionNightRecord({
+      worldFacts,
+      receipts: receipts.filter((receipt) => receipt.actionId === "sleep"),
+    });
+    const dayRolledOver =
+      worldDayStartsFromFacts(worldFacts).length > dayStartsAtStart ||
+      (companionNightForDay !== null &&
+        companionNightForDay !== undefined &&
+        companionNightForDay.day !== null &&
+        companionNightForDay.day !== undefined);
     // EVERYTHING BEFORE THE BOUNDARY IS DAY ONE, and this copy is taken before it so her own next-day receipts cannot
     // be read as day-one evidence for her own next-day claim.
     const dayOneReceipts = Object.freeze([...receipts]);
