@@ -103,6 +103,9 @@ export async function runPairedChannelSmoke({
       {
         speaker: heard?.speaker ?? null,
         textLength: String(heard?.text ?? "").length,
+        // WHAT HER STREAM CARRIED, BY KIND: `speaker: null` is the same sentence for "her Mod published nothing" and
+        // "the line arrived after this window", and eleven runs could not tell them apart.
+        worldFactsSeen: Object.fromEntries(facts.worldFactKinds ?? []),
       },
     ),
   );
