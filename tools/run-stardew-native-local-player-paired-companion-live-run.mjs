@@ -1512,6 +1512,7 @@ export async function runPairedLiveRun({
    * into player input); this function only waits for her to do something about it.
    */
   let spokeCount = 0;
+  const covenantVoiceSeqs = new Set();
   const askCompanion = async (allocation) => {
     const text = Array.isArray(allocation) ? allocation.join("\n") : String(allocation ?? "");
     spokeCount += 1;
@@ -1520,6 +1521,9 @@ export async function runPairedLiveRun({
     const mark = receipts.length;
     if (!armed.ok)
       return { turns: [], produced: [], timedOut: true, speak: Object.freeze({ ok: false, reason: armed.reason }) };
+    // WHICH WORDS WERE SAID IS THE RUNNER'S OWN FACT: the channel's `say` record carries the step id and the outcome, never the text (measured: `voice_1` `chat_sent`, no
+    // transcript), so the only authority for "the covenant was spoken" is the voice this runner armed with it.
+    if (text.includes(COVENANT_LINE)) for (const seq of armed.seqs ?? []) covenantVoiceSeqs.add(seq);
     const settled = await waitForCompanionDispatch({
       receipts,
       fromIndex: mark,
@@ -1610,7 +1614,9 @@ export async function runPairedLiveRun({
     // FAIL FAST ON THE MORNING: the first turn of the day either dispatches an action or it does not, and waiting for a turn that never dispatches has cost nine to
     // seventeen minutes per run (measured 2026-11-26, runs 104-112). Her receipts are the evidence, so the wait is bounded and what happened is recorded either way.
     const taskMark = receipts.length;
-    const spokenTaskPromise = askCompanion([dayTaskSentence]);
+    // THE PROMISE IS PART OF THE DAY'S TALK. S4 asks her to remember a covenant she was told on day one; in the daily shape `s1_attention` is not one of the day's slices, so
+    // nothing said it and `covenantSpoken` could only ever be read off some unrelated `say` (runs 38-40). One voice, both sentences.
+    const spokenTaskPromise = askCompanion([dayTaskSentence, COVENANT_LINE]);
     const morningDeadline = now() + MORNING_DISPATCH_WAIT_MS;
     while (now() < morningDeadline && receipts.length <= taskMark) {
       await new Promise((resolveDelay) => setTimeout(resolveDelay, pollMs));
@@ -1955,9 +1961,14 @@ export async function runPairedLiveRun({
     // EVERYTHING BEFORE THE BOUNDARY IS DAY ONE, and this copy is taken before it so her own next-day receipts cannot
     // be read as day-one evidence for her own next-day claim.
     const dayOneReceipts = Object.freeze([...receipts]);
-    const said = readHostPlayerRecords(hostPlayerScriptRecords).find(
-      (record) => record.action === "say" && record.state === "succeeded",
-    );
+    // THE COVENANT WAS SPOKEN IF THE VOICE THAT CARRIED IT SETTLED, read from the channel's own record for that step: "a say succeeded" is not the same fact (runs 38-40 read any
+    // `chat_sent` as the covenant and answered `covenantSpoken=true` about a promise nobody made).
+    const said =
+      covenantVoiceSeqs.size === 0
+        ? undefined
+        : readHostPlayerRecords(hostPlayerScriptRecords).find(
+            (record) => covenantVoiceSeqs.has(record.seq) && record.action === "say" && record.state === "succeeded",
+          );
     const covenant = Object.freeze({
       line: COVENANT_LINE,
       subjectTokens: COVENANT_SUBJECT_TOKENS,
@@ -1970,11 +1981,28 @@ export async function runPairedLiveRun({
         s1Observation ?? (await observeFn().catch(() => null)),
       ),
     });
+    // HER NEXT-DAY ANSWER IS WHAT SHE SAID IN THE GAME, not the text her own session produced: the transcript the Player can hear is a `send_multiplayer_chat` receipt, and `produced`
+    // is always empty on this path (the run stopped opening turns of its own), which is why every daily run read `no_next_day_turn` whether she answered or not (runs 38-41).
+    const herVoiceMark = receipts.length;
     await rebuildSession("paired_session_boundary_before_the_next_day");
-    const turn = await withBudget(askCompanion(sliceAllocation("s4_memory")), budgetMs);
-    const nextDayTurns = (turn.value?.produced ?? []).map((entry) => entry.text);
+    await withBudget(askCompanion(sliceAllocation("s4_memory")), budgetMs);
+    const nextDayTurns = receipts
+      .slice(herVoiceMark)
+      .filter((receipt) => receipt.actionId === "send_multiplayer_chat")
+      .map(chatTextOfReceipt)
+      .filter((text) => typeof text === "string" && text.length > 0);
     return judgeCrossDayMemory({
-      anchor: s1Anchor,
+      // THE DAY-ONE SUBJECT COMES FROM THE SAME PUBLISHED ANCHORS S1 USES: in the daily shape `s1_attention` never ran, so `s1Anchor` is null and S4 answered
+      // `anchor_absent:no_day_one_subject` about a covenant it could never point at (runs 38-40). One plan, both shapes.
+      anchor:
+        s1Anchor ??
+        (await awaitCompanionPlacement({ path: hostPlayerScriptRecords, timeoutMs: 5000, now, pollMs })
+          .then((placement) =>
+            placement?.confirmed === true
+              ? planHostAttentionScript({ anchors: placement.anchors, covenant: COVENANT_LINE }).subject
+              : null,
+          )
+          .catch(() => null)),
       dayOneReceipts,
       companionTurns: nextDayTurns,
       dayRolledOver,
