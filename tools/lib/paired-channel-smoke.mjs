@@ -210,6 +210,21 @@ function readDayOfMonth(snapshot) {
  * `payload.kind` first, then the record's own `semanticKind`/`type`/`kind`. ONE helper for both readers below, because a
  * census that reads a different field than the detection is the defect this whole session has been paying for.
  */
+/**
+ * The fact's payload as an object: the wire carries it as JSON text (`BridgeWorldFact.PayloadJson`), and a reader that keeps
+ * the text sees no speaker - measured 2026-11-22, after the reception began publishing: two `multiplayer_chat` facts
+ * arrived and the beat still read `speaker: null, textLength: 0`.
+ */
+function payloadObjectOf(fact) {
+  const payload = fact?.payload;
+  if (typeof payload !== "string") return payload ?? Object.freeze({});
+  try {
+    return JSON.parse(payload);
+  } catch {
+    return Object.freeze({});
+  }
+}
+
 function semanticKindOf(fact) {
   const candidate = fact?.payload?.kind ?? fact?.semanticKind ?? fact?.kind ?? fact?.type;
   return typeof candidate === "string" && candidate.length > 0 ? candidate : null;
@@ -230,7 +245,7 @@ export function createSmokeFactSink() {
       // of the payload answered `speaker: null` for a line the world had published - measured 2026-11-26, with
       // `host_said_it: chat_sent` on the other side of the same run.
       if (fact?.type === "world_fact" && semanticKindOf(fact) === "multiplayer_chat")
-        multiplayerChats.push(fact.payload);
+        multiplayerChats.push(payloadObjectOf(fact));
       if (fact?.type === "execution_receipt") receipts.push({ ...fact.payload, atMs: Date.now() });
       if (fact?.type === "world_fact") {
         const kind = semanticKindOf(fact) ?? "kind_absent";
