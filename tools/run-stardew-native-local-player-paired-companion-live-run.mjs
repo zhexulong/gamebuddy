@@ -1788,7 +1788,13 @@ export async function runPairedLiveRun({
       now,
       pollMs,
     });
-    const sleepRecord = step.records.find((record) => record.seq === armed.seqs[0]) ?? null;
+    // THE SLEEP RECORD IS THE ONE NAMED `sleep`, not only the one at the seq this arm expected: run 104 appended the step, the Host settled it
+    // (`{"seq":3,"stepId":"sleep","state":"succeeded","reasonCode":"sleeping","dayOfMonth":4,"timeOfDay":1510}`) and the night crossed to day 5 - and this
+    // line still found nothing, so `judgeCoopNight` reported `host_sleep_step_never_settled` for a night that had happened.
+    const sleepRecord =
+      step.records.find((record) => record.seq === armed.seqs[0]) ??
+      step.records.find((record) => record.stepId === "sleep" || record.action === "sleep") ??
+      null;
     s3HostSlept = sleepRecord?.state === "succeeded";
     const hostSleepStep = Object.freeze({
       settled: sleepRecord?.state === "succeeded",
