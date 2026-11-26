@@ -128,9 +128,18 @@ internal static class NativeSleepPrompt
             // THE LOCATION SWALLOWED ITS OWN ANSWER, SO THE ENGINE'S OWN METHOD IS CALLED. `startSleep` is private and is the only
             // place that publishes readiness and opens the ready check (`GameLocation.cs:11346-11353`); this is that method, invoked
             // rather than copied, because a second copy of those two lines is the defect that brought us here.
-            System.Reflection.MethodInfo? startSleep = typeof(GameLocation).GetMethod(
+            // THE MOST-DERIVED `startSleep`, NOT THE BASE ONE. `typeof(GameLocation)` returns the base declaration, and a farm house
+            // overrides its own - the same defect family as the chat prefix that hung on the base `receiveChatMessage` while the
+            // override did the work. Measured 2026-11-26 (run 68): `start_sleep_invoked=true` with `cancelable_after=true`, i.e.
+            // the call ran and published no readiness, which a base no-op looks exactly like.
+            System.Reflection.MethodInfo? startSleep = location.GetType().GetMethod(
                 "startSleep",
                 System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic);
+            if (startSleep is null)
+            {
+                for (System.Type? type = location.GetType().BaseType; type is not null && startSleep is null; type = type.BaseType)
+                    startSleep = type.GetMethod("startSleep", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic);
+            }
             // THE THREE FACTS THAT SEPARATE "the branch is guarded" FROM "the call never happened". The engine guards its own
             // readiness publish with `if (Game1.IsMultiplayer)` (`GameLocation.cs:11349`), so a single-player Host publishes
             // nothing no matter how often this is invoked; `found` and `invoked` say whether the call was even possible.
