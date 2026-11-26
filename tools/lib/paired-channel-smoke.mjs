@@ -70,7 +70,9 @@ export async function runPairedChannelSmoke({
     Object.freeze({
       stepId: "smoke_walk",
       action: "walk_to_tile",
-      location: hostLocation,
+      // A STEP MUST NAME ITS MAP. The paired world is the Farm, so when the reading publishes none the Farm is what
+      // this step is on - and a step whose location is missing is one the channel cannot attribute.
+      location: hostLocation ?? "Farm",
       x: clearable?.x ?? 0,
       y: clearable?.y ?? 0,
     }),
@@ -86,7 +88,16 @@ export async function runPairedChannelSmoke({
     pollMs,
   });
   const said = saysSettled.records.find((record) => record.stepId === "smoke_say") ?? null;
-  beats.push(beat("host_said_it", said?.state === "succeeded", { reasonCode: said?.reasonCode ?? "no_record" }));
+  // THE CHANNEL'S REFUSAL IS THE ANSWER, when it made one: `no_record` about a document the lane refused says nothing
+  // about which step was wrong, and this run's step was refused before any of it was performed.
+  const channelRefusal =
+    saysSettled.records.find((record) => record.action === "script" && record.state === "rejected") ?? null;
+  beats.push(
+    beat("host_said_it", said?.state === "succeeded", {
+      reasonCode: channelRefusal?.reasonCode ?? said?.reasonCode ?? "no_record",
+      detail: channelRefusal?.detail ?? null,
+    }),
+  );
 
   const heard = await waitFor(
     async () =>
