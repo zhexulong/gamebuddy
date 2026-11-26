@@ -847,6 +847,11 @@ internal sealed class HostPlayerScriptChannel
             return "chat_message_invalid";
         if (!ExecutionManager.TryResolveMultiplayerEgress(out Multiplayer? multiplayer))
             return "chat_multiplayer_only";
+        // A LINE WITH NO RECIPIENTS IS NOT A LINE SENT. `sendChatMessage(..., AllPlayers)` on the server walks
+        // `Game1.otherFarmers` and sends to each of them (`Multiplayer.cs:1139-1145`); an empty list delivers the message to
+        // nobody and raises nothing, so the old code settled `chat_sent` for a line that reached no one - measured
+        // 2026-11-26, fifteen runs of `chat_sent` on the Host with no reception at all on the farmhand's bridge.
+        bool addressedToNobody = Game1.IsServer && Game1.otherFarmers.Count == 0;
         try
         {
             multiplayer!.sendChatMessage(LocalizedContentManager.CurrentLanguageCode, step.Argument, Multiplayer.AllPlayers);
@@ -855,6 +860,8 @@ internal sealed class HostPlayerScriptChannel
         {
             return $"chat_message_native_exception:{error.GetType().Name}";
         }
+        if (addressedToNobody)
+            return "chat_no_recipients";
         this.Settle(step, "chat_sent");
         return null;
     }
