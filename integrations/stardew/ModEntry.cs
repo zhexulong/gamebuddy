@@ -2217,7 +2217,15 @@ public sealed partial class ModEntry : Mod
             // A named-pipe disconnect is a local safety event. Do not wait for
             // the Host, model, TTS, or a reconnect before releasing movement.
             state.Executions.InvalidateForLifecycle("bridge_disconnected");
-            this.Monitor.Log("GameBuddy invalidated the local execution because the bridge disconnected.", LogLevel.Warn);
+            // WHY THE PEER WENT AWAY. `LocalPipeBridge` already keeps that answer (`workerTerminal`, with the kind and the fault
+            // description) and this line used to print only that the bridge disconnected - the same gap its own comment names
+            // (`LocalPipeBridge.cs:246-251`). Measured 2026-11-26: six runs of `bridge_not_authenticated` on the Host side and
+            // nothing on this side saying whether the peer closed, the reader faulted, or a frame was refused.
+            this.Monitor.Log(
+                state.LocalPipeBridge.TryConsumeWorkerTerminal(out PipeWorkerTerminal bridgeTerminal)
+                    ? $"GameBuddy invalidated the local execution because the bridge disconnected;kind={bridgeTerminal.Kind};generation={bridgeTerminal.Generation};reason={bridgeTerminal.Reason}."
+                    : "GameBuddy invalidated the local execution because the bridge disconnected;terminal_record=absent.",
+                LogLevel.Warn);
         }
         state.LastBridgeGeneration = generation;
     }
