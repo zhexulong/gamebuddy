@@ -283,7 +283,7 @@ public static class BodyProgramJournalPersistence
             if (node.AdmissionAttempt != node.NodeAttempt) { refusal = "attempt_admission"; return false; }
             if (node.CanonicalBoundArguments is null) { refusal = "attempt_args_missing"; return false; }
             if (node.AttemptPolicyIdentity is null || !node.AttemptPolicyIdentity.IsValid) { refusal = "attempt_policy_missing"; return false; }
-            if (!node.AttemptPolicyIdentity.Equals(journalPolicy)) { refusal = "attempt_policy_stale"; return false; }
+            if (!node.AttemptPolicyIdentity.Equals(journalPolicy)) { refusal = $"attempt_policy_stale:{node.AttemptPolicyIdentity.Value}/{journalPolicy.Value}"; return false; }
             if (node.ClaimOwnership is null) { refusal = "attempt_claims_missing"; return false; }
             if (node.ClaimOwnership.Count != descriptor.DerivedResourceClaims.Count) { refusal = "attempt_claims_count"; return false; }
             if (!BodyProgramValidation.IsValidDerivedDeadlineMs(node.DerivedDeadlineMs)) { refusal = "attempt_deadline"; return false; }
