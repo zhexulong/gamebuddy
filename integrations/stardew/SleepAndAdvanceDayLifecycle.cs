@@ -488,7 +488,12 @@ internal sealed class SleepAndAdvanceDayLifecycle
                 + $"day_started={this.NightDayStartedObserved.ToString().ToLowerInvariant()};"
                 + $"delta={(Game1.Date?.TotalDays ?? 0) - this.dayBefore};"
                 + $"wait_frames={this.dayStartWaitFrames}/{DayStartFrameBudget};"
-                + $"is_saving={Game1.game1.IsSaving.ToString().ToLowerInvariant()}.",
+                + $"is_saving={Game1.game1.IsSaving.ToString().ToLowerInvariant()};"
+                // THE BARRIER'S OWN NUMBERS, beside the wait made from them. Run 36 held this frame at
+                // `AwaitingReadyBarrier … day_started=false` for thousands of frames while the Host had already answered the
+                // ready check and `Game1.NewDay` had run, and this line could not say whether her client counted him ready.
+                + $"ready={this.ReadyCount()}/{this.RequiredCount()};"
+                + $"local_ready={Game1.netReady.IsReady(SleepReadyCheckId).ToString().ToLowerInvariant()};",
                 LogLevel.Info);
         return terminal;
     }
