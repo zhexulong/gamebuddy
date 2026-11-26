@@ -184,12 +184,15 @@ function allocationPrompt(allocation) {
 /**
  * Open the product's Game runtime on the ONE authenticated bridge consumer, and keep it open.
  *
- * Why this is separate from `runAgentDrivenLoop`: a paired run needs SEVERAL Agent turns on ONE session (one per
- * slice, plus the next-day question) and it needs the connected client in its own hands while a model turn is in
- * flight, because the player-side probe dispatches through that same client rather than opening a second connection
- * (two writers on one pipe is the shape that produced `journal_key_owned_by_another_process`). Rebuilding the runtime
- * between turns would also make the next-day question a different session, which is the one thing a memory slice must
- * not be.
+ * Why this is separate from `runAgentDrivenLoop`: a paired run needs SEVERAL Agent turns on ONE session (one per slice,
+ * plus the next-day question) and it needs the connected client in its own hands while a model turn is in flight,
+ * because the player-side probe dispatches through that same client rather than opening a second connection (two
+ * writers on one pipe is the shape that produced `journal_key_owned_by_another_process`).
+ *
+ * `continuityId` and `runtimeRoot` are what make a session REBUILD a memory boundary instead of an amnesia: a caller
+ * that opens a second session with the same two values gets a fresh Pi session (a new game runtime session id) under
+ * the same durable identity, so the conversation is gone and long-term memory is not. A caller that passes neither gets
+ * the disposable behaviour every other entry point has: a fresh temp root and a new identity per session.
  *
  * Why it connects its OWN client instead of the smoke harness's: the launch handle needs a client that was connected
  * WITH the integration adapter, and the harness calls `LocalStardewBridgeClient.connect(scope, pipe, token)` with three
@@ -202,6 +205,7 @@ export async function openAgentDrivenSession({
   onFact,
   runtimeRoot: configuredRuntimeRoot = process.env.GAMEBUDDY_LOOP_RUNTIME_ROOT ?? undefined,
   companionLocale = "zh-CN",
+  continuityId = `multiplayer-loop-${Date.now()}`,
 }) {
   const host = await loadHostBuild();
   const scope = Object.freeze({
@@ -237,7 +241,7 @@ export async function openAgentDrivenSession({
     const identity = Object.freeze({
       playerId: config.PlayerId,
       companionId: config.CompanionId,
-      continuityId: `multiplayer-loop-${Date.now()}`,
+      continuityId,
       saveId: config.SaveId,
       worldId: config.WorldId,
     });
@@ -379,6 +383,11 @@ async function materializeGameRuntime({
           gameOperationalGateNonceSha256: "a".repeat(64),
           companionLocale,
           onCompanionTextPresented,
+          // THE GAMEPLAY SUBAGENT IS THE PATH THAT TURNS HER INTENT INTO BRIDGE EXECUTION. It was off because it needs a
+          // model config AND a live integration, which this path now really has (deployment manifest, receipt-backed launch,
+          // authenticated bridge). Measured 2026-11-26 with it off: one slice produced nine `navigation_observe` requests and
+          // ZERO execution requests, so S1/S2/S3 measured her silence rather than her behaviour.
+          gameplaySubagentEnabled: true,
         })
         .materializeEnter(host.reserveGameRuntimeMaterialization(execution), permit);
     }),

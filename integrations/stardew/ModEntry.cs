@@ -848,7 +848,19 @@ public sealed partial class ModEntry : Mod
     {
         if (this.hostFarmhandProvisioner is null)
             return;
-        CompanionCabinOutcome outcome = CompanionCabinProvisioning.EnsureCompanionCabin(this.Monitor);
+        // THE FARMHAND THE COMPANION ALREADY PLAYS IS READ FROM THE SAME STORE THE ATTACHMENT USES, so a world whose
+        // Cabin is already this companion's answers `AlreadyUsable` instead of building a second Cabin.
+        long boundFarmhandId = 0;
+        try
+        {
+            FarmhandBindingStore? bindings = this.Helper.Data.ReadSaveData<FarmhandBindingStore>(FarmhandProvisioningProtocol.SaveDataKey);
+            boundFarmhandId = bindings?.Bindings?.FirstOrDefault()?.FarmhandId ?? 0;
+        }
+        catch (Exception exception)
+        {
+            this.Monitor.Log($"GameBuddy could not read the Farmhand binding before cabin provisioning: {exception.GetType().Name}", LogLevel.Warn);
+        }
+        CompanionCabinOutcome outcome = CompanionCabinProvisioning.EnsureCompanionCabin(this.Monitor, boundFarmhandId);
         this.Monitor.Log($"GameBuddy companion cabin provisioning outcome: {outcome}.", LogLevel.Info);
     }
 

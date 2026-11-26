@@ -1014,7 +1014,7 @@ export const TARGET_FAMILY_LABELS: Readonly<Record<string, string>> = Object.fre
   // no published action takes a person as its target, so the label carries the refusal itself: the model may read who is
   // standing beside her and must not write a plan node aimed at them. Measured: the observation published crops, weeds,
   // objects, chests, animals, villagers, buildings and ground and nothing that was the player standing next to her.
-  otherFarmers: "旁边的人（只能看见，不是目标）",
+  otherFarmers: "旁边的人（可以走过去，但不能把他当作动作目标）",
   petTargets: "宠物",
   farmAnimalPetTargets: "可摸的牲畜",
   animalProductTargets: "可收的畜产品",

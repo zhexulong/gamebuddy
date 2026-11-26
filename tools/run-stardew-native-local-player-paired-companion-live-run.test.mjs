@@ -1512,25 +1512,42 @@ test("one launch prints four slice lines, and a missing second body is never a p
       traceDir: dir,
       hostPlayerScript: join(dir, "host-player-script.json"),
       hostPlayerScriptRecords: recordsPath,
-      sessionFactory: async ({ onFact }) => ({
-        client: { close: () => {} },
-        runTurn: async () => {
-          // Her own turn dispatches through her own runtime; the trace sees the receipt the wire carried.
-          onFact?.({
-            type: "execution_receipt",
-            payload: {
-              actionId: "harvest_crop",
-              state: "succeeded",
-              reasonCode: "crop_harvested",
-              evidence: "location=Farm;tile=39,19",
-              evicted: ["39:19"],
-              observation: { inGameTime: "1020" },
-            },
-          });
-          return { admitted: true, settled: true, turns: [{ text: "我过去了，就在你旁边。" }] };
-        },
-        dispose: () => {},
-      }),
+      sessionFactory: async ({ onFact }) => {
+        // SHE IS ASKED BY SPEAKING, so this fake is the PRODUCT: whenever a new `voice_` step appears in the Host
+        // player's script, the lobby line has reached her and she answers it with an execution receipt. `runTurn`
+        // THROWS on purpose - a runner that still injected text would fail here instead of passing.
+        let answered = 0;
+        const watcher = setInterval(() => {
+          let steps = [];
+          try {
+            steps = JSON.parse(readFileSync(join(dir, "host-player-script.json"), "utf8")).steps ?? [];
+          } catch {
+            return;
+          }
+          const voices = steps.filter((step) => String(step.stepId ?? "").startsWith("voice_"));
+          while (answered < voices.length) {
+            answered += 1;
+            onFact?.({
+              type: "execution_receipt",
+              payload: {
+                actionId: "harvest_crop",
+                state: "succeeded",
+                reasonCode: "crop_harvested",
+                evidence: "location=Farm;tile=39,19",
+                evicted: ["39:19"],
+                observation: { inGameTime: "1020" },
+              },
+            });
+          }
+        }, 10);
+        return {
+          client: { close: () => {} },
+          runTurn: async () => {
+            throw new Error("the runner injected text instead of speaking");
+          },
+          dispose: () => clearInterval(watcher),
+        };
+      },
       observe: async () =>
         // HER OWN TILE is the world's answer and the staging reads it; her own ROWS are empty, because she stands nine
         // tiles from the crop and `harvestTargets`/`chests` are published within six. Both of this run's subjects come
@@ -1654,11 +1671,20 @@ test("the run refuses to start S1 when the world stages her on the anchor, and a
     // the promise after refusing to measure it would be promising on her behalf. S2's own two steps ARE here: the
     // container is the record's published world, and whether S1 was allowed to judge has nothing to do with it.
     const document = JSON.parse(readFileSync(scriptPath, "utf8"));
-    assert.deepEqual(
-      document.steps.map((step) => step.action),
-      ["walk_to_tile", "chest_take", "sleep"],
-      "S1's walk/emote/say are absent because S1 never ran",
+    // S1'S OWN STEPS ARE ABSENT (walk, emote and the covenant `say` whose stepId is `say`), because a harness that spoke
+    // the promise after refusing to measure it would be promising on her behalf. The slices that DID run ask her by
+    // speaking, so their lines are `voice_*` steps - the Mock Player's mouth, not the harness's injection.
+    const actions = document.steps.map((step) => step.action);
+    assert.ok(!actions.includes("emote"), "S1's emote is absent because S1 never ran");
+    assert.equal(
+      document.steps.some((step) => step.stepId === "say"),
+      false,
+      "S1's covenant is spoken with the stepId `say`, and S1 never ran",
     );
+    for (const step of document.steps.filter((candidate) => candidate.action === "say"))
+      assert.match(String(step.stepId), /^voice_\d+$/u, "every spoken line is a voice step");
+    for (const action of ["walk_to_tile", "chest_take", "sleep"])
+      assert.ok(actions.includes(action), `S2/S3 armed ${action}`);
     const staging = readFileSync(join(dir, "timeline.jsonl"), "utf8")
       .trim()
       .split("\n")

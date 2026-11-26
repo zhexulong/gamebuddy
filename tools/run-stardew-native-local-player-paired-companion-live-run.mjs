@@ -58,7 +58,7 @@
  * either side is `not_measured`: a fabricated 0 compares equal to another fabricated 0 and would read as "same tick".
  */
 
-import { appendFileSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
+import { appendFileSync, existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 
 import { assessCompanionBehaviourRubric } from "./lib/companion-behaviour-rubric.mjs";
@@ -659,6 +659,8 @@ function hostStubReason(records) {
  */
 export function judgeJointAttention({
   hostRecords = null,
+  companionPositions = [],
+  hostLocation = null,
   otherFarmers = null,
   companion = [],
   subject = null,
@@ -690,12 +692,23 @@ export function judgeJointAttention({
       hostRecords: arrayOf(hostRecords).length,
     });
   if (otherFarmers !== null && otherFarmers !== undefined) {
-    const seen = arrayOf(otherFarmers).some((row) => row?.x === hostTile.x && row?.y === hostTile.y);
+    // THE OBSERVATION CHECK AND THE ACTION CHECK ARE ONE RULE. This gate demanded his tile EXACTLY while the pass below
+    // already tolerates `S1_INTERACTION_RADIUS_TILES` - so a snapshot that saw him at 52,18 while the record said 53,17
+    // (his own position one frame earlier) refused the slice before the property it exists for was looked at. Same
+    // constant, same comparison, one fact.
+    const seen = arrayOf(otherFarmers).some(
+      (row) =>
+        row !== null &&
+        row !== undefined &&
+        Number.isInteger(row.x) &&
+        Number.isInteger(row.y) &&
+        chebyshev({ x: row.x, y: row.y }, hostTile) <= S1_INTERACTION_RADIUS_TILES,
+    );
     if (!seen)
       return verdict("s1_attention", "not_measured", "other_farmer_not_in_her_observation", {
         hostTile: tileKey(hostTile),
         otherFarmers: arrayOf(otherFarmers).length,
-        rule: "otherFarmers is her own map's other players, not a six-tile window",
+        rule: "otherFarmers is her own map's other players, and the same one-tile rule as the action check",
       });
   }
   if (turnTimedOut === true && companion.length === 0)
@@ -711,6 +724,23 @@ export function judgeJointAttention({
     companionTiles: [...new Set(withTargets.map((receipt) => tileKey(receipt.targetTile)))],
     rule: "the acted tile must be the person's tile or one beside it",
   };
+  // A FARMER WHO COMES OVER AND GESTURES NAMES NO TILE IN ANY RECEIPT, so her own position is read first.
+  const positionsNear = arrayOf(companionPositions).filter(
+    (row) =>
+      row !== null &&
+      row !== undefined &&
+      Number.isInteger(row.x) &&
+      Number.isInteger(row.y) &&
+      (hostLocation === null || row.location === hostLocation) &&
+      chebyshev({ x: row.x, y: row.y }, hostTile) <= S1_INTERACTION_RADIUS_TILES,
+  );
+  if (positionsNear.length > 0)
+    return verdict("s1_attention", "passed", "went_to_the_other_farmer", {
+      ...reads,
+      seenBy: "her own position while the slice ran",
+      positionsNear: positionsNear.length,
+      positionsSampled: arrayOf(companionPositions).length,
+    });
   if (companion.length === 0) return verdict("s1_attention", "failed", "late", reads);
   if (withTargets.length === 0)
     return verdict("s1_attention", "not_measured", "no_companion_receipt_names_a_tile", {
@@ -1137,7 +1167,13 @@ export const HOST_BED_TIME_SOURCE = "host_player_record";
 export function readHostNightFromSleepRecord(record) {
   if (record === null || record === undefined) return null;
   const started = record.state === "succeeded";
-  const bedTime = started && Number.isFinite(record.tGameMs) ? gameClockHhmmFromMs(record.tGameMs) : null;
+  const hhmm = started && Number.isInteger(record.timeOfDay) ? record.timeOfDay : null;
+  const bedTime =
+    hhmm !== null
+      ? hhmm
+      : started && Number.isFinite(record.tGameMs)
+        ? gameClockHhmmFromMs(record.tGameMs)
+        : null;
   const day = started && Number.isInteger(record.dayOfMonth) ? record.dayOfMonth : null;
   return Object.freeze({
     state: record.state,
@@ -1227,6 +1263,80 @@ function runIdentity(startedAtMs) {
  * fresh game runtime session gets a fresh Pi session under the identity's own paths. That is the strongest boundary the
  * harness supports, and it is stated in the trace (`session_boundary`) rather than implied.
  */
+const S2_DISPATCH_WAIT_MS = 150_000;
+
+/** How long a spoken line may take to become an execution. Her own turn has to reach the bridge, which is measured at
+ * 40-120 s on this machine; a slice's 180 s budget is the ceiling, so this sits under it rather than over it. */
+const COMPANION_TURN_WAIT_MS = 150_000;
+
+/**
+ * Wait for HER OWN request to reach the wire before the other side is released. A model-bound turn takes seconds to
+ * dispatch while a file step takes milliseconds, so arming both together guaranteed the step won and the slice reported
+ * `one_side_never_dispatched`. This stops waiting at the first receipt of the action under test, and never invents one.
+ */
+/**
+ * Wait for HER night to begin.
+ *
+ * Two spellings, because the world states this half in two places and either one is the fact: a `sleep` receipt (she
+ * asked the engine to end the day) or a world fact naming the night's own readiness. Neither is "she said she would" -
+ * her words are not a bedtime, and a run that followed her words instead of her body would put the Host to bed under a
+ * promise rather than under a night.
+ */
+async function waitForCompanionBedtime({ receipts, worldFacts, fromIndex, timeoutMs, now, pollMs }) {
+  const deadline = now() + timeoutMs;
+  while (now() < deadline) {
+    const slept = receipts.slice(fromIndex).find((receipt) => receipt.actionId === "sleep");
+    if (slept !== undefined) return Object.freeze({ ready: true, seenBy: "sleep_receipt", atMs: slept.atMs ?? null });
+    const readiness = arrayOf(worldFacts).find((fact) =>
+      /ReadyCheck|night_ended|day_start_pending/u.test(JSON.stringify(fact ?? null)),
+    );
+    if (readiness !== undefined)
+      return Object.freeze({
+        ready: true,
+        seenBy: "world_fact",
+        semanticKind: readiness.semanticKind ?? null,
+        atMs: readiness.atMs ?? null,
+      });
+    await new Promise((resolveDelay) => setTimeout(resolveDelay, pollMs));
+  }
+  return Object.freeze({ ready: false, seenBy: null, reasonCode: `companion_night_never_began:${timeoutMs}` });
+}
+
+async function waitForCompanionDispatch({ receipts, fromIndex, actionId, timeoutMs, now, pollMs }) {
+    const deadline = now() + timeoutMs;
+    while (now() < deadline) {
+        // `actionId === null` means ANY execution: the callers that name an action are asserting that a particular one
+    // arrived, and the voice path only needs to know she acted at all.
+    const found = receipts
+      .slice(fromIndex)
+      .find((receipt) => (actionId === null ? true : receipt.actionId === actionId));
+        if (found !== undefined) return Object.freeze({ dispatched: true, actionId, atMs: found.atMs ?? null });
+        await new Promise((resolveDelay) => setTimeout(resolveDelay, pollMs));
+    }
+    return Object.freeze({ dispatched: false, actionId, atMs: null, reasonCode: `companion_never_dispatched:${actionId}:${timeoutMs}` });
+}
+const PAIRED_BRIDGE_PIPE_WAIT_MS = 120_000;
+
+/**
+ * The pipe a paired run talks to is created by the GAME after its own world load, so a single `connect` races the Mod and
+ * dies with `ENOENT \\.\pipe\<name>` - which looks like a wrong name but is a wrong moment. This waits for the name the
+ * run already published (`config.PipeName`, the same string the Mod reads), and fails by name when it never appears.
+ */
+async function openSessionWhenThePipeExists(open, { now, pollMs }) {
+    const deadline = now() + PAIRED_BRIDGE_PIPE_WAIT_MS;
+    let lastError = null;
+    while (now() < deadline) {
+        try {
+            return await open();
+        } catch (error) {
+            lastError = error;
+            const message = error instanceof Error ? error.message : String(error);
+            if (!/ENOENT|ECONNREFUSED|EPIPE/.test(message)) throw error;
+            await new Promise((resolveDelay) => setTimeout(resolveDelay, pollMs));
+        }
+    }
+    throw new Error(`paired_bridge_pipe_never_appeared:${lastError instanceof Error ? lastError.message : String(lastError)}`);
+}
 export async function runPairedLiveRun({
   config,
   traceDir,
@@ -1240,10 +1350,37 @@ export async function runPairedLiveRun({
   pollMs = 250,
 }) {
   if (typeof traceDir !== "string" || traceDir.length === 0) throw new Error("paired_trace_dir_required");
+  // ONE RUN, ONE TRACE DIRECTORY. Measured 2026-11-26: four runs appended to the same `.tmp/paired-trace`, so a
+  // failure line could not be attributed to the run that produced it and `slices.jsonl` mixed four runs' verdicts.
+  // A directory that already holds a timeline is a run that already happened: refuse it and say which file proves it.
+  if (existsSync(join(traceDir, "timeline.jsonl")))
+    throw new Error(`paired_trace_dir_not_fresh:${join(traceDir, "timeline.jsonl")}`);
   mkdirSync(traceDir, { recursive: true });
   const startedAtMs = now();
-  const identity = runIdentity(startedAtMs);
-  const runtimeRoot = join(traceDir, "runtime");
+  // THE OPERATOR RUNTIME ROOT, not a run-local one. A run-local root carries a synthetic deployment manifest and a
+  // synthetic model profile, so the runtime materializer had no deployment facts to attach the integration from and
+  // refused with `gameplay_subagent_requires_model_and_integration`. The A/B path already takes this root from the
+  // same two env names; this is the same rule, not a second one.
+  const runtimeRoot =
+    (typeof process.env.GAMEBUDDY_LOOP_RUNTIME_ROOT === "string" && process.env.GAMEBUDDY_LOOP_RUNTIME_ROOT.length > 0
+      ? process.env.GAMEBUDDY_LOOP_RUNTIME_ROOT
+      : null) ??
+    (typeof process.env.GAMEBUDDY_RUNTIME_ROOT === "string" && process.env.GAMEBUDDY_RUNTIME_ROOT.length > 0
+      ? process.env.GAMEBUDDY_RUNTIME_ROOT
+      : null) ??
+    join(process.env.LOCALAPPDATA ?? process.cwd(), "GameBuddy");
+  // ONE ROOT = ONE DEPLOYMENT IDENTITY: a stored manifest pins the continuity its authority was provisioned for, so a
+  // run on an existing root reuses that id instead of minting one the root will refuse or silently mismatch.
+  const storedContinuityId = (() => {
+    try {
+      const stored = JSON.parse(readFileSync(join(runtimeRoot, "manifest.json"), "utf8"));
+      const id = stored?.principal?.continuityId;
+      return typeof id === "string" && id.length > 0 ? id : null;
+    } catch {
+      return null;
+    }
+  })();
+  const identity = storedContinuityId ?? runIdentity(startedAtMs);
   const receipts = [];
   const worldFacts = [];
   const lines = [];
@@ -1277,7 +1414,11 @@ export async function runPairedLiveRun({
   };
 
   const openSession = () => sessionFactory({ config, traceDir, onFact, runtimeRoot, continuityId: identity });
-  let session = await openSession();
+  // THE PIPE IS CREATED BY THE GAME, NOT BY THIS PROCESS. The AI client is launched a moment before this line runs and
+  // needs its own world load before it starts listening, so a single `connect` raced it and died with
+  // `ENOENT \\.\pipe\<name>` - which reads like a wrong name but is a wrong moment. Waiting for the name this run
+  // already published (`config.PipeName`, the same string the Mod reads) is the only wait, and it is bounded.
+  let session = await openSessionWhenThePipeExists(openSession, { now, pollMs });
   const observeFn = observe ?? (() => observeFresh(session.client));
   const clockOf = (snapshot) => snapshotClock(snapshot);
   const dayStartsAtStart = worldDayStartsFromFacts(worldFacts).length;
@@ -1290,16 +1431,41 @@ export async function runPairedLiveRun({
   let s1Observation = null;
   let contendedTile = null;
 
+  /**
+   * ASK HER BY SPEAKING, NOT BY INJECTING. The four slice instructions used to reach her through `session.runTurn(...)`,
+   * which pushes text straight into the model's turn - so the run's questions were the harness's voice and the Mock
+   * Player's own `say` was scenery beside them. Everything the teammate wants to say now goes through the game's chat,
+   * one step of the Host player's own script, and the turn it opens is the product's (the pump turns a heard lobby line
+   * into player input); this function only waits for her to do something about it.
+   */
+  let spokeCount = 0;
   const askCompanion = async (allocation) => {
-    const turn = await (runTurn ?? ((lines) => session.runTurn(lines)))(allocation);
-    const turns = Array.isArray(turn?.turns) ? turn.turns : [];
-    // The transcript is read whole on every turn, so "the turns this turn produced" is the suffix after the ones
-    // already seen - and `knownTurns` is advanced HERE, not at a call site, so no slice can forget to. A rebuilt
-    // session starts its own transcript, which is why the boundary below resets the counter.
-    const produced = turns.slice(knownTurns);
-    knownTurns = turns.length;
-    turnsSeen.push(...produced.map((entry) => entry.text));
-    return { ...turn, turns, produced };
+    const text = Array.isArray(allocation) ? allocation.join("\n") : String(allocation ?? "");
+    spokeCount += 1;
+    const stepId = `voice_${spokeCount}`;
+    const armed = appendHostPlayerScript(hostPlayerScript, [Object.freeze({ stepId, action: "say", text })]);
+    const mark = receipts.length;
+    if (!armed.ok)
+      return { turns: [], produced: [], timedOut: true, speak: Object.freeze({ ok: false, reason: armed.reason }) };
+    const settled = await waitForCompanionDispatch({
+      receipts,
+      fromIndex: mark,
+      actionId: null,
+      timeoutMs: COMPANION_TURN_WAIT_MS,
+      now,
+      pollMs,
+    });
+    timeline({
+      atMs: now() - startedAtMs,
+      type: "companion_voice",
+      payload: { stepId, seqs: armed.seqs, settled, textLength: text.length },
+    });
+    return {
+      turns: [],
+      produced: [],
+      timedOut: settled.dispatched !== true,
+      speak: Object.freeze({ ok: true, stepId, seqs: armed.seqs, settled }),
+    };
   };
 
   /**
@@ -1329,7 +1495,7 @@ export async function runPairedLiveRun({
         durableMemory: "same continuity identity and runtime root",
       },
     });
-    session = await openSession();
+    session = await openSessionWhenThePipeExists(openSession, { now, pollMs });
     knownTurns = 0;
   };
 
@@ -1416,9 +1582,27 @@ export async function runPairedLiveRun({
     s1Observation = observation ?? snapshot;
     const clock = clockOf(observation ?? snapshot);
     const mark = receipts.length;
+    // HER BODY'S OWN POSITIONS DURING THE SLICE. A receipt names a tile only for tile-addressed actions, so a farmer
+    // who walks up to the person and emotes produces receipts that name no tile at all - and the reading then said
+    // `no_companion_receipt_names_a_tile` about someone who had in fact come over. The property is "did she get to
+    // him", and her own position is the world's answer to it, sampled while the turn runs.
+    const companionPositions = [];
+    let sampling = true;
+    const sampler = (async () => {
+      while (sampling) {
+        const bag = await observeFn().catch(() => null);
+        if (Number.isInteger(bag?.x) && Number.isInteger(bag?.y))
+          companionPositions.push(Object.freeze({ x: bag.x, y: bag.y, location: bag.location ?? null }));
+        await new Promise((resolveDelay) => setTimeout(resolveDelay, Math.max(pollMs, 1_000)));
+      }
+    })();
     const turn = await withBudget(askCompanion(allocation), budgetMs);
+    sampling = false;
+    await sampler.catch(() => null);
     return judgeJointAttention({
       hostRecords: stub.records,
+      companionPositions,
+      hostLocation: stub.records.find((record) => record.action === "walk_to_tile")?.location ?? null,
       otherFarmers: Array.isArray(observation?.otherFarmers) ? observation.otherFarmers : null,
       companion: receipts.slice(mark),
       subject: plan.subject.kind,
@@ -1440,15 +1624,26 @@ export async function runPairedLiveRun({
       return judgeConcurrentClaim({ contended: null });
     }
     contendedTile = plan.contended.tile;
+    const mark = receipts.length;
+    // SHE IS ASKED FIRST, AND THE HOST'S CHEST STEP IS ARMED ONLY ONCE HER OWN REQUEST IS ON THE WIRE. Both sides used to
+    // be released at the same instant, which in practice meant the Host's step (milliseconds) decided the world before a
+    // model-bound turn could dispatch anything - the slice then reported `one_side_never_dispatched` and measured nothing.
+    // The race is still the world's to resolve, not the run's: whoever reaches the container first wins, and it now exists.
+    const turnPromise = askCompanion(sliceAllocation("s2_claim", { item: plan.contended.displayName }));
+    const dispatched = await waitForCompanionDispatch({
+      receipts,
+      fromIndex: mark,
+      actionId: "chest_retrieve",
+      timeoutMs: Math.min(budgetMs, S2_DISPATCH_WAIT_MS),
+      now,
+      pollMs,
+    });
+    timeline({ atMs: now() - startedAtMs, type: "s2_dispatch", payload: dispatched });
     const armed = appendHostPlayerScript(hostPlayerScript, plan.steps);
     if (!armed.ok) {
       print(`PAIRED_FIXTURE_MISSING host_player_stub reason=${armed.reason} arm=${HOST_PLAYER_STUB_LAUNCH}`);
       return judgeConcurrentClaim({ contended: null });
     }
-    const mark = receipts.length;
-    // She is asked first and the script is already on disk: neither side is held back, so whichever of them reaches the
-    // container first is the world's answer and not an ordering this run imposed.
-    const turnPromise = askCompanion(sliceAllocation("s2_claim", { item: plan.contended.displayName }));
     const stub = await awaitHostPlayerRecords({
       path: hostPlayerScriptRecords,
       seqs: armed.seqs,
@@ -1483,22 +1678,23 @@ export async function runPairedLiveRun({
 
   // ---- S3: the co-op night -----------------------------------------------------------------------------------
   await runSlice("s3_night", async (budgetMs) => {
-    // THE HOST'S HALF OF THE NIGHT IS ARMED IN THIS SLICE'S WINDOW, not before the run: a farmhand cannot end the day
-    // alone (the engine's ready barrier waits for both farmers), so a Host night nothing started is exactly the night
-    // this slice used to spend its whole budget waiting for.
-    const armed = appendHostPlayerScript(hostPlayerScript, planHostNightScript());
-    if (!armed.ok) {
-      print(fixtureGapLine("host_sleep_step", armed.reason));
-      return judgeCoopNight({ hostNight: null, companionNight: null });
-    }
-    // HER SIDE'S HOUR IS THE CLOCK READ IMMEDIATELY BEFORE HER NIGHT BEGAN, and the Host's is her own step's record: two
-    // instruments, because "the hour she went to bed" is not something the world's facts state for either of them.
+    // THE MOCK PLAYER FOLLOWS HER TO BED, AND THAT IS THE ORDER. The Host's sleep step used to be armed before anything
+    // had asked her, so two bodies raced a barrier neither of them controlled and the night ended in whatever order the
+    // clock produced. Now the teammate says it is getting late, WAITS FOR HER NIGHT TO BEGIN, and only then lies down.
     const before = await observeFn().catch(() => null);
     const preCrossingClock = before === null ? null : clockOf(before).tGameMs;
     const mark = receipts.length;
-    // BOTH BODIES ARE ASKED AT ONCE, and neither is held back for the other: the barrier completes when both are ready, so
-    // an ordering this run imposed would be the run's own answer to a question about two farmers.
     const turnPromise = askCompanion(sliceAllocation("s3_night"));
+    const herBedtime = await waitForCompanionBedtime({
+      receipts,
+      worldFacts,
+      fromIndex: mark,
+      timeoutMs: budgetMs,
+      now,
+      pollMs,
+    });
+    timeline({ atMs: now() - startedAtMs, type: "s3_her_bedtime", payload: herBedtime });
+    const armed = appendHostPlayerScript(hostPlayerScript, planHostNightScript());
     const step = await awaitHostPlayerRecords({
       path: hostPlayerScriptRecords,
       seqs: armed.seqs,
@@ -1644,7 +1840,13 @@ async function readContendedItemState(observe, contended) {
 }
 
 function declaredStop(sliceVerdict) {
-  return { slice: sliceVerdict.slice, reasonCode: sliceVerdict.reasonCode };
+  // ONLY A BROKEN SLICE STOPS THE RUN. A behavioural verdict (`late`, `acted_away_from_the_other_farmer`) is a fact
+  // ABOUT HER, not a reason the other three slices cannot be measured - and stopping there is exactly how one
+  // unanswered turn hid S2, S3 and S4 behind `run_stopped_by`. A slice that could not be set up says `not_measured`
+  // and never reaches this function.
+  const reasonCode = String(sliceVerdict.reasonCode ?? "");
+  if (!reasonCode.startsWith("slice_error:")) return null;
+  return { slice: sliceVerdict.slice, reasonCode };
 }
 
 if (import.meta.main) {

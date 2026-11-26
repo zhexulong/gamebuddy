@@ -69,6 +69,56 @@ export type PlayerInput = Readonly<{
 
 export type DeliveryDisposition = "steer" | "follow_up" | "hold";
 
+/** The Mod's own word for a speaker the engine could not name (`MultiplayerChatPayload.SpeakerNotMeasured`). */
+const CHAT_SPEAKER_NOT_MEASURED = "not_measured";
+
+/** The Mod's semantic kind for a line another player typed into the lobby chat. */
+const LOBBY_LINE_KIND = "multiplayer_chat";
+
+/** A run of whitespace, including the line breaks a chat text may carry. */
+const LOBBY_LINE_BREAK_RUN = /\s+/gu;
+
+/**
+ * A LOBBY LINE IS A PERSON TALKING TO HER, so it enters as player input (steer) and not only as a world fact.
+ *
+ * <p>
+ * The teammate standing beside her types into the game's own chat box; the Mod publishes the reception as
+ * `multiplayer_chat`, and this pump filed it in the world-fact window - where it became one more line of scenery in her
+ * prompt. Measured 2026-11-26: the Host's own `say` reached her prompt as a fact, and she answered with an emote, because
+ * nothing had ever spoken TO her. A fact is something she may read; a line addressed to her is something she answers.
+ * </p>
+ *
+ * <p>
+ * THE SPEAKER IS NAMED IN THE TEXT because the input has no other field for it, and an unmeasured speaker is `有人`
+ * rather than the machine's `not_measured` - the same reading the fact block gives the same payload.
+ * </p>
+ */
+export function playerInputFromLobbyLine(fact: WorldFact, timestampMs: number): PlayerInput | null {
+  if (fact.kind !== "world_fact" || fact.semanticKind !== LOBBY_LINE_KIND) return null;
+  const rawText = typeof fact.payload.text === "string" ? fact.payload.text.replace(LOBBY_LINE_BREAK_RUN, " ").trim() : "";
+  if (rawText.length === 0) return null;
+  const named =
+    typeof fact.payload.speaker === "string" &&
+    fact.payload.speaker !== "" &&
+    fact.payload.speaker !== CHAT_SPEAKER_NOT_MEASURED
+      ? fact.payload.speaker
+      : null;
+  const idSource = fact.eventId ?? fact.sourceEventId ?? fact.correlationId;
+  // The pump's own vocabulary bounds an input id to `[A-Za-z0-9_-]{1,128}`; a Mod event id is a hash and is already in
+  // that alphabet. A producer that published something else is remapped rather than silently dropped, because the line
+  // is the fact that matters.
+  const inputId = idSource.replace(/[^A-Za-z0-9_-]/gu, "-").slice(0, 128);
+  if (inputId.length === 0) return null;
+  return Object.freeze({
+    source: "player_text" as const,
+    inputId,
+    eventId: inputId,
+    text: named === null ? `有人对你说：${rawText}` : `玩家「${named}」对你说：${rawText}`,
+    locale: "zh-CN",
+    timestampMs,
+  });
+}
+
 /**
  * How one delivered turn ENDED, as observed by whoever ran it.
  *
@@ -2620,6 +2670,9 @@ export class CompanionEventPump {
   #narrationWithoutWorkPublished = 0;
   /** Facts the bounds dropped instead of closing the bridge (see the full-queue branch of `enqueueFact`). */
   #droppedFacts = 0;
+
+  /** Lobby lines refused by the input queue's bound; counted, never silent. */
+  #droppedLobbyLines = 0;
   #delivering = false;
   // A clear can race an awaited sink delivery. Its generation revokes the
   // captured batch so a late rejection cannot resurrect stale facts.
@@ -2753,11 +2806,35 @@ export class CompanionEventPump {
     if (previous === undefined || fact.revision >= previous.revision) {
       destination.set(key, frozen);
       this.#producedBy.set(key, producedBy);
+      // A LOBBY LINE ALSO ENTERS AS PLAYER INPUT (see `playerInputFromLobbyLine`): the fact window is what she may READ,
+      // and a teammate speaking to her is what she ANSWERS. It is admitted here, at the single place a world fact is
+      // accepted, so a chat line cannot reach her prompt without also being offered as a turn.
+      this.#admitLobbyLine(frozen);
     }
   }
 
   /**
-   * Put a fact back in the window it came from, without re-running admission.
+   * Offer a teammate's chat line as player input, bounded like every other input.
+   *
+   * NOT A THROW: the input queue's overflow is a fact about the queue, and a lobby line that cannot be delivered is
+   * dropped and COUNTED (`droppedLobbyLines`) rather than closing the bridge over one sentence.
+   */
+  #admitLobbyLine(fact: WorldFact): void {
+    const input = playerInputFromLobbyLine(fact, Date.now());
+    if (input === null) return;
+    if (this.#inputs.length >= MAX_PENDING_INPUTS) {
+      this.#droppedLobbyLines += 1;
+      return;
+    }
+    this.#inputs.push(Object.freeze({ ...input }));
+  }
+
+  /** How many lobby lines could not be offered as input because the queue was full. */
+  public get droppedLobbyLines(): number {
+    return this.#droppedLobbyLines;
+  }
+
+  /**
    *
    * Used only by `takeBatch` when a batch had to be split to fit the byte bound. These facts were
    * already admitted and may be older than what is in the window now, so re-admitting them would let an

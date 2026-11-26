@@ -21,7 +21,7 @@
  * It grants no capability, changes no action contract, and publishes no decision.
  */
 import { spawn, spawnSync } from "node:child_process";
-import { existsSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, readFileSync, unlinkSync, writeFileSync } from "node:fs";
 import { mkdir } from "node:fs/promises";
 import { dirname, isAbsolute, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -435,6 +435,18 @@ export async function main(argv) {
   const paired = isPairedRunner(request.runner);
   const hostPlayerScript = paired ? join(traceRoot, "host-player-script.json") : null;
   const hostPlayerScriptRecords = paired ? join(traceRoot, "host-player-script-records.jsonl") : null;
+  // THE CHANNEL IS CLEARED HERE, BEFORE THE GAME STARTS, because the Mod writes into it before the runner exists: the paired
+  // fixture publishes the tile she must stand on from the game process, and truncating the file in the runner (which starts
+  // only after her client is up) deleted exactly that record and left S1 waiting for a publication it had already made.
+  if (paired) {
+      for (const channelPath of [hostPlayerScript, hostPlayerScriptRecords]) {
+          try {
+              unlinkSync(channelPath);
+          } catch {
+              // Absent is the desired state.
+          }
+      }
+  }
   // The Mod reads only these two variables; the game instances are started by the
   // driver, so the loop runner gets its plan and trace directory by environment.
   // THIS run's own streams. The driver redirects each role's console output into `$ProbeRoot/logs`, and the
