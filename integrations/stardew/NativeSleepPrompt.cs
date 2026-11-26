@@ -137,7 +137,11 @@ internal static class NativeSleepPrompt
                 if (!Game1.netReady.IsReadyCheckCancelable("sleep"))
                     return true;
             }
-            refusal = $"sleep_answer_swallowed:{location.NameOrUniqueName}:{(location.lastQuestionKey ?? "none")}_{yes.responseKey}";
+            // LOWERCASE, because this string travels as an execution receipt reasonCode and the Host admits only
+            // [a-z0-9_:-]{1,128} (host/src/protocol.ts:isReasonCode): measured 2026-11-26, FarmHouse/Sleep_Yes in here
+            // refused the whole receipt and closed the bridge on the first frame.
+            refusal = $"sleep_answer_swallowed:{location.NameOrUniqueName}:{(location.lastQuestionKey ?? "none")}_{yes.responseKey}"
+                .ToLowerInvariant();
             return false;
         }
         return true;
