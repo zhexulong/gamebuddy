@@ -493,7 +493,11 @@ internal sealed class SleepAndAdvanceDayLifecycle
                 // `AwaitingReadyBarrier … day_started=false` for thousands of frames while the Host had already answered the
                 // ready check and `Game1.NewDay` had run, and this line could not say whether her client counted him ready.
                 + $"ready={this.ReadyCount()}/{this.RequiredCount()};"
-                + $"local_ready={Game1.netReady.IsReady(SleepReadyCheckId).ToString().ToLowerInvariant()};",
+                + $"local_ready={Game1.netReady.IsReady(SleepReadyCheckId).ToString().ToLowerInvariant()};"
+                // THE EDGE'S OWN COUNT, so "the day never started here" can be split from "the server never sent it":
+                // `day_started` is a fresh SMAPI `DayStarted` edge since the baseline, and a count that does not move
+                // says the event never fired on this client (run 39: the master had crossed and this side had not).
+                + $"day_started_count={this.dayStartedCount};day_started_baseline={this.dayStartedBaseline};",
                 LogLevel.Info);
         return terminal;
     }
