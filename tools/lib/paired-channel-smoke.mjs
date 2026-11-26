@@ -1,0 +1,223 @@
+import {
+  appendHostPlayerScript,
+  awaitHostPlayerRecords,
+} from "../run-stardew-native-local-player-paired-companion-live-run.mjs";
+import { executeFresh, observeFresh } from "./stardew-native-smoke-harness-v1.mjs";
+
+/**
+ * THE 0-LLM CHANNEL SMOKE: does the mouth reach her, does an action come back, does a night cross.
+ *
+ * <p>
+ * WHY THIS EXISTS. Every infrastructure fact on the co-op path - the Host's line arriving as
+ * `multiplayer_chat{speaker}`, an execution coming back through her bridge, and a night crossing once both
+ * bodies are in bed - was being measured by a ten-minute run with a live model in the loop, so a wiring
+ * defect cost ten minutes and a model's own variance was mixed into the reading. This drives the same three
+ * facts with NO model at all: `client.execute` is called directly, her turn never opens, and the whole thing
+ * is bounded by the caller's budget (60 s is the target, and the world load dominates it).
+ * </p>
+ *
+ * <p>
+ * WHAT IT DOES NOT PROVE. That she would have chosen these actions herself. This is the channel, not the
+ * companion: a green smoke means the wires carry speech, execution and a night, and a red one means the
+ * infrastructure - never "she was slow".
+ * </p>
+ */
+
+/** One line of the smoke's own evidence, so a reader can say which beat failed without the report. */
+function beat(name, ok, detail) {
+  return Object.freeze({ beat: name, ok, detail: Object.freeze({ ...detail }) });
+}
+
+/**
+ * Drive the three beats against an ALREADY CONNECTED client.
+ *
+ * Everything is injected - the script document paths, the clock, the polling interval and the execute call
+ * itself - so the same code runs in a test with fakes and in the live smoke with a real bridge.
+ */
+export async function runPairedChannelSmoke({
+  hostPlayerScript,
+  hostPlayerScriptRecords,
+  observe,
+  execute,
+  facts,
+  taskSentence,
+  weedsTarget,
+  budgetMs = 60_000,
+  now = () => Date.now(),
+  pollMs = 250,
+  sleepStep = Object.freeze({ stepId: "sleep", action: "sleep" }),
+}) {
+  const beats = [];
+  const waitFor = async (predicate, timeoutMs) => {
+    const deadline = now() + timeoutMs;
+    while (now() < deadline) {
+      const answer = await predicate();
+      if (answer !== null && answer !== undefined) return answer;
+      await new Promise((resolveDelay) => setTimeout(resolveDelay, pollMs));
+    }
+    return null;
+  };
+
+  // 1. THE MOUTH REACHES HER. The Host speaks one line through his own script and her client must publish the
+  //    reception - the fact the product turns into player input.
+  const before = facts.multiplayerChats.length;
+  const armedVoice = appendHostPlayerScript(hostPlayerScript, [
+    Object.freeze({ stepId: "smoke_walk", action: "walk_to_tile", x: weedsTarget?.x ?? 0, y: weedsTarget?.y ?? 0 }),
+    Object.freeze({ stepId: "smoke_say", action: "say", text: taskSentence }),
+  ]);
+  if (!armedVoice.ok)
+    return Object.freeze({ state: "blocked", reasonCode: `host_script_refused:${armedVoice.reason}`, beats });
+  const saysSettled = await awaitHostPlayerRecords({
+    path: hostPlayerScriptRecords,
+    seqs: armedVoice.seqs,
+    timeoutMs: Math.trunc(budgetMs / 3),
+    now,
+    pollMs,
+  });
+  const said = saysSettled.records.find((record) => record.stepId === "smoke_say") ?? null;
+  beats.push(beat("host_said_it", said?.state === "succeeded", { reasonCode: said?.reasonCode ?? "no_record" }));
+
+  const heard = await waitFor(
+    async () =>
+      facts.multiplayerChats.length > before ? facts.multiplayerChats[facts.multiplayerChats.length - 1] : null,
+    Math.trunc(budgetMs / 3),
+  );
+  const speakerIsTheHuman = heard !== null && typeof heard.speaker === "string" && heard.speaker !== "";
+  beats.push(
+    beat(
+      "she_heard_the_human",
+      speakerIsTheHuman && String(heard?.text ?? "").includes(String(taskSentence ?? "").slice(0, 4)),
+      {
+        speaker: heard?.speaker ?? null,
+        textLength: String(heard?.text ?? "").length,
+      },
+    ),
+  );
+
+  // 2. AN ACTION COMES BACK, with no model in the loop: her own client dispatches one tile-addressed clear.
+  let executed = null;
+  if (weedsTarget !== null && weedsTarget !== undefined) {
+    const snapshot = await observe();
+    const accepted = await execute({
+      action: "cut_weeds",
+      args: { x: weedsTarget.x, y: weedsTarget.y },
+      snapshot,
+      requestId: `smoke_cut_${now()}`,
+      idempotencyKey: `smoke_cut_${now()}`,
+    });
+    const settled = await waitFor(
+      async () => facts.receipts.find((receipt) => receipt.executionId === accepted.executionId) ?? null,
+      Math.trunc(budgetMs / 3),
+    );
+    executed = Object.freeze({
+      executionId: accepted.executionId ?? null,
+      state: settled?.state ?? null,
+      reasonCode: settled?.reasonCode ?? null,
+    });
+  }
+  beats.push(
+    beat("an_action_came_back", executed?.state === "succeeded", executed ?? { reasonCode: "no_weeds_target" }),
+  );
+
+  // 3. THE NIGHT CROSSES ONCE BOTH BODIES ARE IN. She is put to bed through her own client; the Host follows
+  //    the moment her sleep is a receipt, and the world's own date is the answer.
+  const dayBefore = readDayOfMonth((await observe()).snapshot ?? (await observe()));
+  const herSleep = await execute({
+    action: "sleep",
+    args: {},
+    snapshot: await observe(),
+    requestId: `smoke_sleep_${now()}`,
+    idempotencyKey: `smoke_sleep_${now()}`,
+  }).catch((error) => Object.freeze({ executionId: null, refused: String(error?.message ?? error) }));
+  const herNight = await waitFor(
+    async () => facts.receipts.find((receipt) => receipt.executionId === herSleep.executionId) ?? null,
+    Math.trunc(budgetMs / 3),
+  );
+  const followed = appendHostPlayerScript(hostPlayerScript, [sleepStep]);
+  const hostNight = followed.ok
+    ? await awaitHostPlayerRecords({
+        path: hostPlayerScriptRecords,
+        seqs: followed.seqs,
+        timeoutMs: Math.trunc(budgetMs / 3),
+        now,
+        pollMs,
+      })
+    : { records: [], timedOut: true, reason: followed.reason };
+  const hostSleep = hostNight.records.find((record) => record.stepId === sleepStep.stepId) ?? null;
+  const dayAfter = readDayOfMonth(await observe());
+  beats.push(
+    beat("the_night_crossed", dayBefore !== null && dayAfter !== null && dayAfter !== dayBefore, {
+      herSleep: herNight?.state ?? herSleep.refused ?? "no_receipt",
+      hostSleep: hostSleep?.state ?? (hostNight.timedOut === true ? "timed_out" : "no_record"),
+      dayBefore,
+      dayAfter,
+    }),
+  );
+
+  const failed = beats.find((entry) => entry.ok !== true) ?? null;
+  return Object.freeze({
+    state: failed === null ? "passed" : "failed",
+    reasonCode: failed === null ? "channel_smoke_passed" : `channel_smoke_failed:${failed.beat}`,
+    beats: Object.freeze(beats),
+  });
+}
+
+/** The date the world itself publishes, or null when the reading does not carry one. */
+function readDayOfMonth(snapshot) {
+  const day = snapshot?.dayOfMonth ?? snapshot?.snapshot?.dayOfMonth ?? null;
+  return Number.isSafeInteger(day) ? day : null;
+}
+
+/** Collect the two fact streams the smoke reads, in the shapes the beats above expect. */
+export function createSmokeFactSink() {
+  const multiplayerChats = [];
+  const receipts = [];
+  return Object.freeze({
+    multiplayerChats,
+    receipts,
+    onFact(fact) {
+      if (fact?.type === "world_fact" && fact?.payload?.semanticKind === "multiplayer_chat")
+        multiplayerChats.push(fact.payload);
+      if (fact?.type === "execution_receipt") receipts.push({ ...fact.payload, atMs: Date.now() });
+    },
+  });
+}
+
+/**
+ * The live entry: her bridge only, no agent turn, no model.
+ *
+ * `openSession` is injected so this file never owns the runtime's construction - the caller passes the same
+ * client factory the paired run uses, and nothing here can start a model turn by accident.
+ */
+export async function runLiveChannelSmoke({
+  openSession,
+  hostPlayerScript,
+  hostPlayerScriptRecords,
+  budgetMs = 90_000,
+}) {
+  const sink = createSmokeFactSink();
+  const session = await openSession({ onFact: sink.onFact });
+  const client = session.client;
+  try {
+    const observed = await observeFresh(client);
+    const snapshot = observed.snapshot ?? observed;
+    const weeds = Array.isArray(snapshot.weedTargets) ? (snapshot.weedTargets[0] ?? null) : null;
+    return await runPairedChannelSmoke({
+      hostPlayerScript,
+      hostPlayerScriptRecords,
+      observe: async () => (await observeFresh(client)).snapshot ?? (await observeFresh(client)),
+      execute: (request) => executeFresh(client, request),
+      facts: sink,
+      taskSentence: "去清杂草。",
+      weedsTarget: weeds === null ? null : { x: weeds.x, y: weeds.y },
+      budgetMs,
+    });
+  } finally {
+    try {
+      client?.close?.("channel_smoke_done");
+    } catch {
+      // A close that throws has already dropped what it could.
+    }
+    session?.dispose?.();
+  }
+}
