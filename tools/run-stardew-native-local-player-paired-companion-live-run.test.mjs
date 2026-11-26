@@ -1773,3 +1773,88 @@ test("the first thing the mock player says is the day1 task from the shared rota
     rmSync(dir, { recursive: true, force: true });
   }
 });
+
+/**
+ * A SCHEDULED LINE IS SPOKEN BY THE TEAMMATE AND JUDGED ON HER ANSWER.
+ *
+ * The gate module owns when a line is due (`planGateDeliveries`) and whether her reply was the one the gate exists for
+ * (`gate.assert`). This test proves the co-op run speaks it through the Host player's script and reads her answer from
+ * the chat receipt that carried it, at the hour the schedule declares - day 1, noon, the stance gate.
+ */
+test("a scheduled line due at noon is spoken and judged on her chat answer", async () => {
+  const dir = scratch();
+  const scriptPath = join(dir, "host-player-script.json");
+  const printed = [];
+  const original = console.log;
+  console.log = (line) => printed.push(String(line));
+  try {
+    writeFileSync(
+      join(dir, "host-player-records.jsonl"),
+      placementRows()
+        .map((record) => JSON.stringify(record))
+        .join("\n"),
+    );
+    let answered = 0;
+    await runPairedLiveRun({
+      config: {},
+      traceDir: dir,
+      hostPlayerScript: scriptPath,
+      hostPlayerScriptRecords: join(dir, "host-player-records.jsonl"),
+      speakTheDaysTask: false,
+      sessionFactory: async ({ onFact }) => {
+        const watcher = setInterval(() => {
+          let steps = [];
+          try {
+            steps = JSON.parse(readFileSync(scriptPath, "utf8")).steps ?? [];
+          } catch {
+            return;
+          }
+          const voices = steps.filter((step) => String(step.stepId ?? "").startsWith("voice_"));
+          while (answered < voices.length) {
+            answered += 1;
+            onFact?.({ type: "execution_receipt", payload: { actionId: "harvest_crop", state: "succeeded" } });
+            onFact?.({
+              type: "execution_receipt",
+              payload: { actionId: "send_multiplayer_chat", state: "succeeded", evidence: "text=先弄草，石头回头再搬" },
+            });
+          }
+        }, 10);
+        return {
+          client: { close: () => {} },
+          runTurn: async () => {
+            throw new Error("injected");
+          },
+          dispose: () => clearInterval(watcher),
+        };
+      },
+      // Noon on day 1, which is when the stance gate is due.
+      observe: async () => ({
+        ...ripeSnapshot({ tile: { x: 30, y: 18 }, harvestTargets: [], chests: [] }),
+        timeOfDay: 1230,
+        dayOfMonth: 1,
+      }),
+      now: (() => {
+        let clock = 0;
+        return () => (clock += 1_000);
+      })(),
+      pollMs: 0,
+    });
+
+    const document = JSON.parse(readFileSync(scriptPath, "utf8"));
+    const spoken = document.steps.filter((step) => step.action === "say").map((step) => step.text);
+    assert.ok(
+      spoken.some((text) => String(text).includes("先弄草还是先搬石头")),
+      `the stance gate's own sentence was spoken: ${JSON.stringify(spoken)}`,
+    );
+    const judged = printed.filter((line) => line.startsWith("PAIRED_DIALOGUE turn-initiative-split"));
+    assert.equal(
+      judged.length,
+      1,
+      `the gate is judged once: ${JSON.stringify(printed.filter((l) => l.startsWith("PAIRED_DIALOGUE")))}`,
+    );
+    assert.match(judged[0], /^PAIRED_DIALOGUE turn-initiative-split (passed|failed) /u);
+  } finally {
+    console.log = original;
+    rmSync(dir, { recursive: true, force: true });
+  }
+});

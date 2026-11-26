@@ -73,6 +73,10 @@ import { awaitCompanionPlacement, tileKey } from "./lib/paired-companion-placeme
 // THE DAY'S WORK IS THE SINGLE-PLAYER ROTATION, not four micro-actions invented here: `dayTaskSchedule` already owns
 // what a day asks for and which of its days the evidence can decide, and a co-op day has no reason to ask something else.
 import { DAILY_TASK_PROMPT_ZH, dayTaskSchedule } from "./lib/multiday-daily-tasks.mjs";
+// THE SCHEDULED LINES ARE THE SINGLE-PLAYER ONES. `planGateDeliveries` owns WHEN the teammate may say them and
+// `gate.assert` owns whether her answer was the one the gate exists for; a co-op session has no reason to ask different
+// questions at the same hours.
+import { SCHEDULED_DIALOGUE_GATES, planGateDeliveries } from "./live-run/dialogue-gates.mjs";
 import { openAgentDrivenSession } from "./lib/stardew-multiplayer-agent-runtime.mjs";
 import { observeFresh, readNativeClientConfig } from "./lib/stardew-native-smoke-harness-v1.mjs";
 import {
@@ -1641,6 +1645,40 @@ export async function runPairedLiveRun({
     });
   });
 
+  // ---- DIALOGUE: the lines the schedule says are due, spoken by the teammate -------------------------------
+  const dialogueResults = [];
+  {
+    const reading = await observeFn().catch(() => null);
+    const clock = reading === null ? null : clockOf(reading);
+    // The gate's clock is the engine's HHMM: a gate declared `{ day: 1, atGameTime: "1200" }` is due from noon, and the
+    // ms form is converted by the same helper the Host's bedtime reading uses.
+    const gameTime = Number.isFinite(clock?.tGameMs) ? String(gameClockHhmmFromMs(clock.tGameMs)) : null;
+    const due = planGateDeliveries(SCHEDULED_DIALOGUE_GATES, {
+      day: clock?.dayOfMonth ?? 1,
+      gameTime,
+      dayIsOver: clock?.dayOfMonth === null || clock?.dayOfMonth === undefined ? null : false,
+      nowMs: now(),
+    }).filter((entry) => entry.deliver === true);
+    for (const entry of due) {
+      const mark = receipts.length;
+      const spoken = await askCompanion([entry.gate.prompt]);
+      const reply = await waitForCompanionSpeech({
+        receipts,
+        fromIndex: mark,
+        timeoutMs: COMPANION_TURN_WAIT_MS,
+        now,
+        pollMs,
+      });
+      const judged = entry.gate.assert({ text: reply.text ?? "" });
+      const recorded = Object.freeze({ gateId: entry.gate.id, spoken: spoken.speak ?? null, reply, judged });
+      dialogueResults.push(recorded);
+      timeline({ atMs: now() - startedAtMs, type: "dialogue_gate", payload: recorded });
+      print(
+        `PAIRED_DIALOGUE ${entry.gate.id} ${judged.passed === true ? "passed" : "failed"} ${String(judged.reasonCode ?? "-")}`,
+      );
+    }
+  }
+
   // ---- S2: two independent farmers contend for one container -----------------------------------------------
   await runSlice("s2_claim", async (budgetMs) => {
     // S2'S SUBJECT COMES FROM THE SAME RECORD S1'S DID, not from her observation: S1 has just walked her to a person
@@ -1864,6 +1902,23 @@ async function readContendedItemState(observe, contended) {
     : null;
   if (stillHeld === null) return null;
   return stillHeld ? "item_still_there" : "item_evicted";
+}
+
+/**
+ * Wait for her ANSWER, as a chat line.
+ *
+ * A gate judges what she SAID, and a line she typed is the only place she says it: her `send_multiplayer_chat`
+ * receipt carries the words, her turn having been opened by the teammate's question rather than by this process.
+ */
+async function waitForCompanionSpeech({ receipts, fromIndex, timeoutMs, now, pollMs }) {
+  const deadline = now() + timeoutMs;
+  while (now() < deadline) {
+    const said = receipts.slice(fromIndex).find((receipt) => receipt.actionId === "send_multiplayer_chat");
+    if (said !== undefined)
+      return Object.freeze({ arrived: true, text: chatTextOfReceipt(said), actionId: said.actionId });
+    await new Promise((resolveDelay) => setTimeout(resolveDelay, pollMs));
+  }
+  return Object.freeze({ arrived: false, text: null, reasonCode: `companion_never_answered:${timeoutMs}` });
 }
 
 /** The words one `send_multiplayer_chat` receipt carried, or null when the receipt kept none. */
