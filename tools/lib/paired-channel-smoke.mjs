@@ -205,6 +205,16 @@ function readDayOfMonth(snapshot) {
 }
 
 /** Collect the two fact streams the smoke reads, in the shapes the beats above expect. */
+/**
+ * The semantic kind of a world fact, in the chain the BRIDGE ITSELF documents (`local-stardew-bridge.ts:124-126`):
+ * `payload.kind` first, then the record's own `semanticKind`/`type`/`kind`. ONE helper for both readers below, because a
+ * census that reads a different field than the detection is the defect this whole session has been paying for.
+ */
+function semanticKindOf(fact) {
+  const candidate = fact?.payload?.kind ?? fact?.semanticKind ?? fact?.kind ?? fact?.type;
+  return typeof candidate === "string" && candidate.length > 0 ? candidate : null;
+}
+
 export function createSmokeFactSink() {
   const multiplayerChats = [];
   const receipts = [];
@@ -219,11 +229,11 @@ export function createSmokeFactSink() {
       // THE KIND IS THE FACT'S, NOT THE PAYLOAD'S: `semanticKind` sits beside `payload` on a world fact, so reading it out
       // of the payload answered `speaker: null` for a line the world had published - measured 2026-11-26, with
       // `host_said_it: chat_sent` on the other side of the same run.
-      if (fact?.type === "world_fact" && (fact?.semanticKind ?? fact?.payload?.semanticKind) === "multiplayer_chat")
+      if (fact?.type === "world_fact" && semanticKindOf(fact) === "multiplayer_chat")
         multiplayerChats.push(fact.payload);
       if (fact?.type === "execution_receipt") receipts.push({ ...fact.payload, atMs: Date.now() });
       if (fact?.type === "world_fact") {
-        const kind = String(fact?.semanticKind ?? fact?.payload?.semanticKind ?? "kind_absent");
+        const kind = semanticKindOf(fact) ?? "kind_absent";
         worldFactKinds.set(kind, (worldFactKinds.get(kind) ?? 0) + 1);
       }
     },
