@@ -199,6 +199,44 @@ function allocationPrompt(allocation) {
  * arguments (`stardew-native-smoke-harness-v1.mjs:438`) while the ladder passes the adapter as the fourth. Reusing the
  * harness's client here would fail at launch-handle creation, so this path connects exactly as the ladder does.
  */
+/**
+ * HER BRIDGE, AND NOTHING ELSE.
+ *
+ * `openAgentDrivenSession` builds a whole runtime (model profile, strategy, subagent mounting) because a model turn needs
+ * it. A caller that dispatches through `client.execute` itself - the 0-LLM channel smoke - needs the connection and must
+ * NOT build the rest: the runtime's own composition refuses to construct the subagent without a model config and a live
+ * integration, so building it to throw it away is a failure mode with no upside. This is that connection, from the one
+ * implementation both paths already share.
+ */
+export async function connectBridgeClient(config, onFact) {
+  const host = await loadHostBuild();
+  const scope = Object.freeze({
+    integrationId: "stardew",
+    saveId: config.SaveId,
+    worldId: config.WorldId,
+    playerId: config.PlayerId,
+    companionId: config.CompanionId,
+  });
+  const client = await host.LocalStardewBridgeClient.connect(
+    scope,
+    config.PipeName,
+    config.BridgeToken,
+    host.STARDEW_GAME_INTEGRATION_ADAPTER,
+  );
+  const unsubscribe = typeof onFact === "function" ? client.onFact(onFact) : () => {};
+  return Object.freeze({
+    client,
+    close(reason) {
+      try {
+        unsubscribe();
+      } catch {
+        // A failed unsubscribe has already dropped what it could; the close below is what matters.
+      }
+      client.close(reason);
+    },
+  });
+}
+
 export async function openAgentDrivenSession({
   config,
   traceDir,

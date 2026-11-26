@@ -1,4 +1,4 @@
-import { openAgentDrivenSession } from "./lib/stardew-multiplayer-agent-runtime.mjs";
+import { connectBridgeClient } from "./lib/stardew-multiplayer-agent-runtime.mjs";
 import { runLiveChannelSmoke } from "./lib/paired-channel-smoke.mjs";
 import { readNativeClientConfig } from "./lib/stardew-native-smoke-harness-v1.mjs";
 
@@ -46,15 +46,11 @@ if (typeof options.hostPlayerScript !== "string" || options.hostPlayerScript.len
   try {
     verdict = await runLiveChannelSmoke({
       // The loop's own client seam: one connection, closed in this call's `finally`.
-      openSession: ({ onFact }) =>
-        openAgentDrivenSession({
-          config,
-          traceDir: options.traceDir ?? ".live-runs/paired-channel-smoke",
-          onFact,
-          // The smoke calls `client.execute` directly: it needs the bridge, never the path that turns her intent into
-          // bridge calls.
-          gameplaySubagentEnabled: false,
-        }),
+      // THE BARE BRIDGE: no model profile, no strategy, no subagent - this runner dispatches through `client.execute`.
+      openSession: async ({ onFact }) => {
+        const connection = await connectBridgeClient(config, onFact);
+        return { client: connection.client, dispose: () => connection.close("channel_smoke_done") };
+      },
       hostPlayerScript: options.hostPlayerScript,
       hostPlayerScriptRecords: options.hostPlayerScriptRecords,
       budgetMs: options.budgetMs,
