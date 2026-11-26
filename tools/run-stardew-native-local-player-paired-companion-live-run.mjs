@@ -1245,7 +1245,8 @@ export function readCompanionNightRecord({
         bedTimeSource: Number.isFinite(preCrossingClock) ? "pre_crossing_clock" : null,
         bedTimeAbsent: Number.isFinite(preCrossingClock) ? null : "no_clock_reading_before_the_crossing",
       });
-  const ending = endings.find((entry) => entry.cause === NIGHT_CAUSE_SLEEP) ?? endings[endings.length - 1];
+  const ending = endings.find((entry) => entry?.cause === NIGHT_CAUSE_SLEEP) ?? endings[endings.length - 1] ?? null;
+  if (ending === null) return null;
   const bedTime = Number.isFinite(preCrossingClock) ? gameClockHhmmFromMs(preCrossingClock) : null;
   return Object.freeze({
     day: ending.day,
