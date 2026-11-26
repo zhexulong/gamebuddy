@@ -125,6 +125,18 @@ internal static class NativeSleepPrompt
             && Game1.netReady.IsReadyCheckCancelable("sleep")
             && (location.lastQuestionKey ?? string.Empty).StartsWith("Sleep", StringComparison.Ordinal))
         {
+            // THE LOCATION SWALLOWED ITS OWN ANSWER, SO THE ENGINE'S OWN METHOD IS CALLED. `startSleep` is private and is the only
+            // place that publishes readiness and opens the ready check (`GameLocation.cs:11346-11353`); this is that method, invoked
+            // rather than copied, because a second copy of those two lines is the defect that brought us here.
+            System.Reflection.MethodInfo? startSleep = typeof(GameLocation).GetMethod(
+                "startSleep",
+                System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic);
+            if (startSleep is not null)
+            {
+                startSleep.Invoke(location, null);
+                if (!Game1.netReady.IsReadyCheckCancelable("sleep"))
+                    return true;
+            }
             refusal = $"sleep_answer_swallowed:{location.NameOrUniqueName}:{(location.lastQuestionKey ?? "none")}_{yes.responseKey}";
             return false;
         }
