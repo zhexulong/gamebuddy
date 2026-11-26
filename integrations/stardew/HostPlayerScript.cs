@@ -544,8 +544,12 @@ internal sealed class HostPlayerScriptChannel
             // THE REASON REACHES THE LOG, not only the record's code. `Stop` keeps the code on the wire and the sentence was
             // dropped from the log line, so three runs read `script_stopped_by:sleep` and nothing else while four different
             // early returns inside `PerformSleep` could have produced it.
+            // THE SLEEP PATH'S OWN TRACE RIDES ALONG: it carries `multiplayer=` and `start_sleep_invoked=`, the two readings that
+            // separate "the engine's readiness branch is guarded" from "the call never happened" - and until now only the
+            // lifecycle barrier read that trace, which this path never reaches.
+            string answerTrace = step.StepId == "sleep" ? $";answer={NativeSleepPrompt.LastAnswerTrace}" : string.Empty;
             this.monitor.Log(
-                $"GameBuddy HostPlayerScript step={step.StepId};state=rejected;reason={refusal}.",
+                $"GameBuddy HostPlayerScript step={step.StepId};state=rejected;reason={refusal}{answerTrace}.",
                 LogLevel.Warn);
             this.Stop($"script_stopped_by:{step.StepId}", $"reason={refusal}");
         }
