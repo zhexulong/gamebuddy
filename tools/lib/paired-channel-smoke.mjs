@@ -262,9 +262,13 @@ export async function runPairedChannelSmoke({
   // receipt simply has not settled yet - and one `observe()` after the crossing tells them apart. Measured 2026-11-26: two attempts to wait longer both
   // ended in `bridge_response_timeout`, so this decides whether waiting is even possible.
   let bridgeAfterNight = "unknown";
+  // THE MORNING HAS TO BE PLAYABLE, not merely numbered: a night that settles while an end-of-night menu still owns the screen leaves the next action
+  // answering `menu_open` - measured 2026-11-26, the client carried `menu=ShippingMenu;fadeToBlack=true` for the whole wait.
+  let nextMorningActionable = null;
   try {
-    await observe();
+    const morning = await observe();
     bridgeAfterNight = "alive";
+    nextMorningActionable = (morning?.snapshot ?? morning)?.actionable === true;
   } catch (error) {
     bridgeAfterNight = String(error?.message ?? error);
   }
@@ -304,6 +308,7 @@ export async function runPairedChannelSmoke({
       dayBefore,
       dayAfter,
       bridgeAfterNight,
+      nextMorningActionable,
     }),
   );
 
