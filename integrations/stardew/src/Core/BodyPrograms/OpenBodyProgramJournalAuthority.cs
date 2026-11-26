@@ -1234,7 +1234,15 @@ public sealed class OpenBodyProgramJournalAuthority
         BodyProgramPolicyIdentity policy = ObservePolicy();
         if (!policy.IsValid) return new(BodyProgramSubmitCode.Rejected, Rejected("policy_identity_invalid", null, "/"), null);
         if (this.state.Programs.Count > 0 && !PolicyMatches(policy, this.state.PolicyIdentity))
-            return new(BodyProgramSubmitCode.Rejected, Rejected("policy_identity_stale", null, "/"), null);
+        {
+            // SAME RULE AS `Submit`: a quarantined program is not in flight. This path is the one taken while the journal holds a
+            // `RecoveryRequired` program - the state a restart fence creates - and the unconditional refusal here is what kept a save
+            // answering `policy_identity_stale` to every submission after a catalog change (measured 2026-11-26, runs 108-110: eight
+            // rejections, nothing accepted, the companion gave up and only spoke). The append below already persists `policy`.
+            if (this.state.Programs.Any(program => program.State == BodyProgramState.Active))
+                return new(BodyProgramSubmitCode.Rejected, Rejected("policy_identity_stale", null, "/"), null);
+            this.policyIdentityChanged = false;
+        }
         BodyProgramJournalProgram? existing = this.state.Programs.SingleOrDefault(program => program.Program.ProgramId == candidate.ProgramId);
         if (existing is not null)
             return new(BodyProgramCanonical.CandidateEquals(verification.CanonicalProgram, ToCandidate(existing.Program)) ? BodyProgramSubmitCode.Idempotent : BodyProgramSubmitCode.Conflict, verification, SnapshotFor(existing));

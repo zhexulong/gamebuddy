@@ -27,7 +27,7 @@
     "integrations/stardew/farmhandtargetdiscovery.cs": 2858,
     "integrations/stardew/ModEntry.cs": 3647,
     "integrations/stardew/ModEntry.Fixtures.cs": 2214,
-    "integrations/stardew/SleepAndAdvanceDayLifecycle.cs": 2277,
+    "integrations/stardew/SleepAndAdvanceDayLifecycle.cs": 2281,
     "integrations/stardew/src/Core/Models/BridgeProtocolModels.cs": 2345,
     "integrations/stardew/src/Core/Policy/FarmhandActionDefinitions.cs": 2389,
     "integrations/stardew/src/Core/Protocol/BridgeProtocol.cs": 2646,
@@ -55,6 +55,7 @@
     "integrations/stardew/ModEntry.cs": "3474 = 3459 + 15. The recorded 3450 was already stale at HEAD: `git show HEAD:integrations/stardew/ModEntry.cs` is 3459 lines, so 9 lines predate the HARNESSINSTR lane and nobody has claimed them. This lane adds the other 15 - the tick-gate close moved to the one point both lanes pass (`ModTrace.NoteTickGatePassed()` after the world-creation block, out of the native-local fixture branch) and the four instant lifecycle edges (SaveLoaded/Saving/Saved/ReturnedToTitle) with their comments. THE 9 UNCLAIMED LINES STAY DEBT: the next lane that touches this file splits the production tick lane out of it (the shape fix this record points at) or re-records with its own arithmetic - never by quietly raising this number again.",
     "host/src/protocol.ts": " +7 for receiptRefusalClause: one refusal code over thirteen checks named nothing. +4 to print the reason_code VALUE beside the clause name.",
     "tools/run-stardew-native-local-player-paired-companion-live-run.mjs": " +6 to find the sleep record by its own name as well as by the seq this arm expected. +1 so the sleep record is read from the whole file, not the arm's seq slice. (1996: the hook measures the formatted file) +11 so the day that rolled is read from her own night record as well as from day_started facts. +15 so her silence is measured in the first ninety seconds instead of the last four minutes.",
-    "integrations/stardew/tests/GameBuddy.Stardew.Core.Tests/BodyProgramAuthorityTests.cs": " +20 for the test that proves the finished-journal re-baseline (red on the revision before it)."
+    "integrations/stardew/tests/GameBuddy.Stardew.Core.Tests/BodyProgramAuthorityTests.cs": " +20 for the test that proves the finished-journal re-baseline (red on the revision before it).",
+    "integrations/stardew/SleepAndAdvanceDayLifecycle.cs": " +4: the client confirms a night from the counter once no menu owns the screen (a farmhand never gets the settlement screen)."
   }
 }

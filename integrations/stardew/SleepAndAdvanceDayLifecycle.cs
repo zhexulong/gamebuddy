@@ -1961,7 +1961,10 @@ internal sealed class SleepAndAdvanceDayLifecycle
             DayStartFrameBudget,
             engineCrossingMenuStanding,
             dayCounterIsTheAuthority: this.multiPlayer && !Game1.IsMasterGame,
-            screenIsUsable: Game1.activeClickableMenu is null && !Game1.fadeToBlack))
+            // NO MENU, AND THE FADE FLAG IS NOT EVIDENCE. Measured 2026-11-26: a farmhand client reported `fadeToBlack=true; fadeIn=true; canMove=true` for the whole wait -
+            // the host gets a settlement screen and the client never does, so its night can only be read from the counter - and the fade flag stayed true even while her
+            // body could move. Waiting for it to clear meant waiting for a frame that client never renders.
+            screenIsUsable: Game1.activeClickableMenu is null))
         {
             case DayStartOutcome.Waiting:
                 if (delta != 0 && (!engineCrossingMenuStanding || this.multiPlayer))
