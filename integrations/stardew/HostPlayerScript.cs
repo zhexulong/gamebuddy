@@ -763,7 +763,18 @@ internal sealed class HostPlayerScriptChannel
         // is what reports the second case.
         if (this.sleepAnswerClock is not null)
         {
-            if (Game1.activeClickableMenu is ReadyCheckDialog || Game1.player.isInBed.Value || Game1.newDay
+            // THE READY CHECK IS HIS WORK TOO, NOT A REASON TO SETTLE. Measured 2026-11-26 (run 35): the Host settled
+            // `sleeping` the moment `ReadyCheckDialog` appeared, so the world never reached "everyone ready" while her
+            // lifecycle waited at `AwaitingReadyBarrier … day_started=false`, and the night never crossed. The dialog's
+            // own ok button is what publishes that readiness, and it is reachable from here.
+            if (Game1.activeClickableMenu is ReadyCheckDialog)
+            {
+                // THE DIALOGS OWN CHECK NAME, and the engine publishes readiness through `Game1.netReady` (the dialog
+                // itself calls `SetLocalReady(checkName, ...)`, `ReadyCheckDialog.cs:51`).
+                Game1.netReady.SetLocalReady((Game1.activeClickableMenu as ReadyCheckDialog)!.checkName, ready: true);
+                return null;
+            }
+            if (Game1.player.isInBed.Value || Game1.newDay
                 || !NativeSleepPrompt.IsStanding(Game1.activeClickableMenu as DialogueBox))
             {
                 this.Settle(step, "sleeping", this.sleepAnswerClock);
