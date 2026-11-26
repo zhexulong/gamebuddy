@@ -41,7 +41,10 @@ export async function runPairedChannelSmoke({
   execute,
   facts,
   taskSentence,
-  weedsTarget,
+  // THE THING THIS WORLD ACTUALLY PUBLISHES, with the action that clears it, and the map it sits on: a fixed
+  // `weedTargets` target is a reading about one save.
+  clearable = null,
+  hostLocation = null,
   budgetMs = 60_000,
   now = () => Date.now(),
   pollMs = 250,
@@ -62,7 +65,15 @@ export async function runPairedChannelSmoke({
   //    reception - the fact the product turns into player input.
   const before = facts.multiplayerChats.length;
   const armedVoice = appendHostPlayerScript(hostPlayerScript, [
-    Object.freeze({ stepId: "smoke_walk", action: "walk_to_tile", x: weedsTarget?.x ?? 0, y: weedsTarget?.y ?? 0 }),
+    // THE STEP CARRIES THE MAP, like every step the paired runner arms: a tile with no location is a step the channel
+    // cannot attribute, and a lane that settles nothing is what `host_said_it: no_record` was reporting.
+    Object.freeze({
+      stepId: "smoke_walk",
+      action: "walk_to_tile",
+      location: hostLocation,
+      x: clearable?.x ?? 0,
+      y: clearable?.y ?? 0,
+    }),
     Object.freeze({ stepId: "smoke_say", action: "say", text: taskSentence }),
   ]);
   if (!armedVoice.ok)
@@ -96,14 +107,14 @@ export async function runPairedChannelSmoke({
 
   // 2. AN ACTION COMES BACK, with no model in the loop: her own client dispatches one tile-addressed clear.
   let executed = null;
-  if (weedsTarget !== null && weedsTarget !== undefined) {
+  if (clearable !== null) {
     const snapshot = await observe();
     const accepted = await execute({
-      action: "cut_weeds",
-      args: { x: weedsTarget.x, y: weedsTarget.y },
+      action: clearable.action,
+      args: { x: clearable.x, y: clearable.y },
       snapshot,
-      requestId: `smoke_cut_${now()}`,
-      idempotencyKey: `smoke_cut_${now()}`,
+      requestId: `smoke_clear_${now()}`,
+      idempotencyKey: `smoke_clear_${now()}`,
     });
     const settled = await waitFor(
       async () => facts.receipts.find((receipt) => receipt.executionId === accepted.executionId) ?? null,
@@ -116,7 +127,7 @@ export async function runPairedChannelSmoke({
     });
   }
   beats.push(
-    beat("an_action_came_back", executed?.state === "succeeded", executed ?? { reasonCode: "no_weeds_target" }),
+    beat("an_action_came_back", executed?.state === "succeeded", executed ?? { reasonCode: "no_clearable_target" }),
   );
 
   // 3. THE NIGHT CROSSES ONCE BOTH BODIES ARE IN. She is put to bed through her own client; the Host follows
@@ -162,6 +173,26 @@ export async function runPairedChannelSmoke({
   });
 }
 
+/**
+ * The first clearable thing this world publishes, with the action whose receipt proves it was cleared.
+ *
+ * The families a snapshot publishes are the world's own answer about itself: a farm with grass and stone and no weeds
+ * answered `no_weeds_target` to a question about the wires.
+ */
+function firstClearable(snapshot) {
+  const families = [
+    ["cut_weeds", snapshot?.weedTargets],
+    ["cut_grass", snapshot?.grassTargets],
+    ["break_rock", snapshot?.rockSourceTargets],
+  ];
+  for (const [action, rows] of families) {
+    if (!Array.isArray(rows)) continue;
+    const row = rows.find((entry) => Number.isInteger(entry?.x) && Number.isInteger(entry?.y)) ?? null;
+    if (row !== null) return Object.freeze({ action, x: row.x, y: row.y });
+  }
+  return null;
+}
+
 /** The date the world itself publishes, or null when the reading does not carry one. */
 function readDayOfMonth(snapshot) {
   const day = snapshot?.dayOfMonth ?? snapshot?.snapshot?.dayOfMonth ?? null;
@@ -201,7 +232,6 @@ export async function runLiveChannelSmoke({
   try {
     const observed = await observeFresh(client);
     const snapshot = observed.snapshot ?? observed;
-    const weeds = Array.isArray(snapshot.weedTargets) ? (snapshot.weedTargets[0] ?? null) : null;
     return await runPairedChannelSmoke({
       hostPlayerScript,
       hostPlayerScriptRecords,
@@ -209,7 +239,8 @@ export async function runLiveChannelSmoke({
       execute: (request) => executeFresh(client, request),
       facts: sink,
       taskSentence: "去清杂草。",
-      weedsTarget: weeds === null ? null : { x: weeds.x, y: weeds.y },
+      clearable: firstClearable(snapshot),
+      hostLocation: snapshot.location ?? null,
       budgetMs,
     });
   } finally {
