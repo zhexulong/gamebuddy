@@ -851,6 +851,14 @@ internal sealed class HostPlayerScriptChannel
         // `Game1.otherFarmers` and sends to each of them (`Multiplayer.cs:1139-1145`); an empty list delivers the message to
         // nobody and raises nothing, so the old code settled `chat_sent` for a line that reached no one - measured
         // 2026-11-26, fifteen runs of `chat_sent` on the Host with no reception at all on the farmhand's bridge.
+        // WHICH EGRESS THIS SCREEN TOOK, named once per line: the engine has two (`Multiplayer.cs:1129-1148`) and a line
+        // that leaves by the client branch is relayed by the server, not sent directly - so "no reception" means
+        // different things on each, and fifteen runs could not tell them apart.
+        this.monitor.Log(
+            $"host player script say: is_server={Game1.IsServer};is_client={Game1.IsClient};" +
+            $"other_farmers={Game1.otherFarmers.Count};recipients=all",
+            LogLevel.Info);
+
         bool addressedToNobody = Game1.IsServer && Game1.otherFarmers.Count == 0;
         try
         {
