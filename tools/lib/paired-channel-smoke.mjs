@@ -222,7 +222,10 @@ export function createSmokeFactSink() {
     multiplayerChats,
     receipts,
     onFact(fact) {
-      if (fact?.type === "world_fact" && fact?.payload?.semanticKind === "multiplayer_chat")
+      // THE KIND IS THE FACT'S, NOT THE PAYLOAD'S: `semanticKind` sits beside `payload` on a world fact, so reading it out
+      // of the payload answered `speaker: null` for a line the world had published - measured 2026-11-26, with
+      // `host_said_it: chat_sent` on the other side of the same run.
+      if (fact?.type === "world_fact" && (fact?.semanticKind ?? fact?.payload?.semanticKind) === "multiplayer_chat")
         multiplayerChats.push(fact.payload);
       if (fact?.type === "execution_receipt") receipts.push({ ...fact.payload, atMs: Date.now() });
     },
