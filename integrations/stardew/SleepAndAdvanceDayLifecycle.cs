@@ -921,7 +921,7 @@ internal sealed class SleepAndAdvanceDayLifecycle
         int budget,
         bool engineCrossingMenuStanding,
         bool dayCounterIsTheAuthority = false,
-        int counterGraceFrames = 300)
+        int counterGraceFrames = 90)
     {
         if (delta == 0)
             return DayStartOutcome.Waiting;
