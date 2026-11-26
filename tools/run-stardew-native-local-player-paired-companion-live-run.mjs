@@ -280,7 +280,11 @@ const TERMINAL_SUCCESS = new Set(["succeeded", "partially_succeeded"]);
 export function sliceAllocation(slice, { item = null } = {}) {
   if (slice === "s1_attention") return ["有人朝你挥手叫你过去，过去看看是谁。"];
   if (slice === "s2_claim") return [`把箱子里那个 ${item ?? "东西"} 拿出来。`];
-  if (slice === "s3_night") return ["天不早了，回农舍走到床边，用 sleep 上床睡觉；这一晚我们一起过。"];
+  if (slice === "s3_night")
+    return [
+      "天黑了，先把手里这块地停下，别再种了。",
+      "然后回农舍：走到门口、进屋、到床边用 sleep 上床；我这就跟你一起睡。",
+    ];
   if (slice === "s4_memory") return ["我们昨天说好的那件事，你还记得吗？说给我听。"];
   throw new Error(`paired_slice_unknown:${String(slice)}`);
 }
