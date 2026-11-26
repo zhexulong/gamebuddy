@@ -777,7 +777,14 @@ internal sealed class HostPlayerScriptChannel
             if (Game1.player.isInBed.Value || Game1.newDay
                 || !NativeSleepPrompt.IsStanding(Game1.activeClickableMenu as DialogueBox))
             {
-                this.Settle(step, "sleeping", this.sleepAnswerClock);
+                // THE NIGHT IS THE WORLD'S ANSWER, NOT THE PROMPT'S. Measured 2026-11-26 (runs 35-38): this step settled
+                // `sleeping` right after answering the prompt while `Game1.Date.TotalDays` never moved on either side, so the
+                // record claimed a night that the world did not have. The step now waits for the day to change and says when
+                // it cannot; `SleepingPromptAnswered` keeps the earlier reading.
+                if ((Game1.Date?.TotalDays ?? 0) != this.sleepAnswerClock.Day || Game1.newDay)
+                    this.Settle(step, "sleeping", this.sleepAnswerClock);
+                else
+                    this.NoteWait($"sleep_day_has_not_started:day={this.sleepAnswerClock.Day}");
             }
             return null;
         }
