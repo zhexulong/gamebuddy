@@ -168,6 +168,9 @@ export async function runPairedChannelSmoke({
   beats.push(
     beat("the_night_crossed", dayBefore !== null && dayAfter !== null && dayAfter !== dayBefore, {
       herSleep: herNight?.state ?? herSleep.refused ?? "no_receipt",
+      // WHY IT WAS REFUSED, not only that it was: `rejected` alone sends the next reader to the harness instead of to the
+      // engine's own refusal code.
+      herSleepDetail: herNight?.reasonCode ?? herNight?.detail ?? herSleep.refused ?? null,
       hostSleep: hostSleep?.state ?? (hostNight.timedOut === true ? "timed_out" : "no_record"),
       dayBefore,
       dayAfter,
