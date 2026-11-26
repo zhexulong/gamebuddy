@@ -120,7 +120,11 @@ export async function runPairedChannelSmoke({
     const snapshot = await observe();
     const accepted = await execute({
       action: clearable.action,
-      args: { x: clearable.x, y: clearable.y },
+      args: {
+        x: clearable.x,
+        y: clearable.y,
+        ...(clearable.expectedTargetId === null ? {} : { expectedTargetId: clearable.expectedTargetId }),
+      },
       snapshot,
       requestId: `smoke_clear_${now()}`,
       idempotencyKey: `smoke_clear_${now()}`,
@@ -291,11 +295,21 @@ function firstClearable(snapshot) {
     ["cut_weeds", snapshot?.weedTargets],
     ["cut_grass", snapshot?.grassTargets],
     ["break_rock", snapshot?.rockSourceTargets],
+    // A BERRY BUSH IS A TARGET, NOT A DIFFERENT KIND OF DAY. This paired world publishes no weed/grass/rock family at all (measured
+    // 2026-11-26, run 72: `snapshotFamilies` listed twenty-two families, none of them those three), so the beat looked empty while
+    // the world had bushes. `harvest_bush` needs the row's own `expectedTargetId`, which is why the target travels with the choice.
+    ["harvest_bush", snapshot?.bushTargets],
   ];
   for (const [action, rows] of families) {
     if (!Array.isArray(rows)) continue;
     const row = rows.find((entry) => Number.isInteger(entry?.x) && Number.isInteger(entry?.y)) ?? null;
-    if (row !== null) return Object.freeze({ action, x: row.x, y: row.y });
+    if (row !== null)
+      return Object.freeze({
+        action,
+        x: row.x,
+        y: row.y,
+        expectedTargetId: typeof row.targetId === "string" ? row.targetId : null,
+      });
   }
   return null;
 }
