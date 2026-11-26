@@ -228,7 +228,16 @@ export async function runPairedChannelSmoke({
       })
     : { records: [], timedOut: true, reason: followed.reason };
   const hostSleep = hostNight.records.find((record) => record.stepId === sleepStep.stepId) ?? null;
-  const dayAfter = readDayOfMonth(await observe());
+  // THE DAY IS READ WHILE THE NIGHT IS STILL CROSSING, IF IT IS: both players declared ready (`ready=2/2`) and the engine's `doSleep`
+  // runs after that, so a single read taken the instant her dispatch returned answers 5 -> 5 for a crossing that had not happened yet.
+  // Measured 2026-11-26 (run 70): the Host's own sleep record settled `sleeping` - which only happens once `Date.TotalDays` moved or
+  // `Game1.newDay` is set - while this line read the same day twice.
+  const crossingDeadline = now() + Math.trunc(budgetMs / 2);
+  let dayAfter = readDayOfMonth(await observe());
+  while (dayAfter === dayBefore && now() < crossingDeadline) {
+    await new Promise((resolve) => setTimeout(resolve, Math.max(250, Math.trunc(pollMs))));
+    dayAfter = readDayOfMonth(await observe());
+  }
   beats.push(
     beat("the_night_crossed", dayBefore !== null && dayAfter !== null && dayAfter !== dayBefore, {
       herSleep: herNight?.state ?? herSleep.refused ?? "no_receipt",
