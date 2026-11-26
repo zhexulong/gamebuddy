@@ -199,6 +199,10 @@ export const DAY_ONE_CLAIM_MARKERS = Object.freeze([
  * so on a live run they spent 330 s measuring nothing and skewed every later clock reading. They stay in the file,
  * reachable by naming them, and the daily flow is the night and the memory behind it.
  */
+// Ninety seconds is enough for a turn to pick one action; after that the run is measuring her silence, not the night.
+const S3_SILENCE_MS = 90_000;
+const S3_BEDTIME_WAIT_MS = 210_000;
+
 export const DAILY_PAIRED_SLICES = Object.freeze(["s3_night", "s4_memory"]);
 
 export const PAIRED_SLICES = Object.freeze([

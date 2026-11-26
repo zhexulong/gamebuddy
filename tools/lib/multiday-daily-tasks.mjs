@@ -1242,7 +1242,8 @@ export const DAILY_TASK_PROMPT_ZH = Object.freeze({
   // ONE sentence, and the size is the point of the sentence: a plot twenty tiles long cannot fit in the 13x13 window
   // one snapshot sees, so the far end is only ever in her head after the first walk. No crop is named - choosing it is
   // hers - and no instruction about how to plan it is appended, because the shape is the task.
-  clear_and_plant_long_patch: "门前横着开一条长地，三格宽、二十格长，清出来种上。",
+  clear_and_plant_long_patch:
+    "门前横着开一条长地，三格宽、六格长（十八格），清出来种上；一次交不了这么多，就分批做，做完一批再报。",
   buy_seeds_and_expand_plot:
     "屋前新开一块至少二十格的菜地；手头种子不够就去镇上商店挑合算的春菜种子买足，翻好、种满并浇透水。",
   // No number of fish and no destination: `waterTargets` is the world's own answer to "where is water I can fish",

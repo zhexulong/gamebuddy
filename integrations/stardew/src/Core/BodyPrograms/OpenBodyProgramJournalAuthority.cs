@@ -280,7 +280,24 @@ public sealed class OpenBodyProgramJournalAuthority
         if (!policy.IsValid) return new(BodyProgramSubmitCode.Rejected, Rejected("policy_identity_invalid", null, "/"), null);
         bool emptyJournal = this.state.Programs.Count == 0 && this.state.Events.Count == 0;
         if (!emptyJournal && !PolicyMatches(policy, this.state.PolicyIdentity))
-            return new(BodyProgramSubmitCode.Rejected, Rejected("policy_identity_stale", null, "/"), null);
+        {
+            // A CATALOG CHANGE MUST NOT BRICK A SAVE'S JOURNAL FOREVER. Measured 2026-11-26 (run 107): every submission came back
+            // `policy_identity_stale`, the companion retried four times and then gave up and only spoke - so she never acted at all, and the
+            // run spent its budget watching a farmer who could not move. The stored identity belonged to an earlier catalog and nothing
+            // re-baselined it. When no program is in flight there is nothing to protect: adopting the current identity forgets only the
+            // identities of finished programs, which is exactly what it is for.
+            bool inFlight = this.state.Programs.Any(program =>
+                program.State == BodyProgramState.Active || program.State == BodyProgramState.RecoveryRequired);
+            if (inFlight)
+                return new(BodyProgramSubmitCode.Rejected, Rejected("policy_identity_stale", null, "/"), null);
+            // THE OLD PROGRAMS CANNOT BE WRITTEN UNDER THE NEW CATALOG. Measured 2026-11-26 (run 108, after the re-baseline above shipped): the identity was adopted
+            // and the write was then refused - `authority_journal_unwritable failed_precondition=program_shape` - because the persist validates the stored programs
+            // against the current catalog, which is the very thing that changed. With nothing in flight, the journal keeps only identities of finished work, so it
+            // restarts from the current identity rather than staying unwritable for ever.
+            if (!TryPersist(this.state with { PolicyIdentity = policy }) && !TryPersist(Empty(this.scope, policy)))
+                return new(BodyProgramSubmitCode.PersistenceFailure, verification, null);
+            this.policyIdentityChanged = false;
+        }
         BodyProgramJournalProgram? existing = this.state.Programs.SingleOrDefault(program => program.Program.ProgramId == candidate.ProgramId);
         if (existing is not null) return new(BodyProgramCanonical.CandidateEquals(verification.CanonicalProgram, ToCandidate(existing.Program)) ? BodyProgramSubmitCode.Idempotent : BodyProgramSubmitCode.Conflict, verification, SnapshotFor(existing));
         VerifiedBodyProgram verified = BodyProgramVerifier.Accept(verification.CanonicalProgram, this.catalog, this.scope);
