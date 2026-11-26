@@ -370,6 +370,21 @@ public sealed partial class ModEntry : Mod
         {
             Harmony harmony = new(this.ModManifest.UniqueID + ".multiplayer-chat-reception");
             harmony.Patch(target, prefix: new HarmonyMethod(prefix));
+            // EVERY OVERRIDE, NOT JUST THE BASE. `receiveChatMessage` is virtual because a subclass overrides it, and a prefix
+            // on the base method is bypassed by a virtual call that lands on the override - measured 2026-11-26: the type-10
+            // packet reached her client (the dispatcher prefix fired) and this prefix never ran. Patching each declaration on
+            // every type that extends `Multiplayer` covers whichever one `Game1.multiplayer` actually is.
+            int overrides = 0;
+            foreach (Type candidate in typeof(Multiplayer).Assembly.GetTypes())
+            {
+                if (!typeof(Multiplayer).IsAssignableFrom(candidate) || candidate == typeof(Multiplayer)) continue;
+                MethodInfo? declared = AccessTools.DeclaredMethod(candidate, "receiveChatMessage");
+                if (declared is null || declared.GetBaseDefinition() == declared) continue;
+                harmony.Patch(declared, prefix: new HarmonyMethod(prefix));
+                overrides += 1;
+            }
+            if (overrides > 0)
+                this.Monitor.Log($"GameBuddy multiplayer chat reception: also patched {overrides} override(s) of receiveChatMessage.", LogLevel.Info);
             // DID THE PACKET ARRIVE AT ALL? `Multiplayer.cs:1649-1655` dispatches a type-10 message to exactly the method the
             // prefix above watches, so "the prefix never ran" has one remaining meaning: the message never reached this
             // client. This second prefix sits on the dispatcher (`Multiplayer.processIncomingMessage`) and says whether a
