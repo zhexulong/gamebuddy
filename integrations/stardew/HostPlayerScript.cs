@@ -540,7 +540,15 @@ internal sealed class HostPlayerScriptChannel
             _ => "script_step_unavailable",
         };
         if (refusal is not null)
+        {
+            // THE REASON REACHES THE LOG, not only the record's code. `Stop` keeps the code on the wire and the sentence was
+            // dropped from the log line, so three runs read `script_stopped_by:sleep` and nothing else while four different
+            // early returns inside `PerformSleep` could have produced it.
+            this.monitor.Log(
+                $"GameBuddy HostPlayerScript step={step.StepId};state=rejected;reason={refusal}.",
+                LogLevel.Warn);
             this.Stop($"script_stopped_by:{step.StepId}", $"reason={refusal}");
+        }
     }
 
     /// <summary>
