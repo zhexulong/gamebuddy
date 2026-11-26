@@ -934,7 +934,10 @@ internal sealed class SleepAndAdvanceDayLifecycle
         // exhausted budget a missing day while that menu owns the step. The lifecycle's wall-clock deadline still
         // bounds the wait, so a menu that never drains still expires - as `lifecycle_deadline_exceeded`, which is what
         // it is.
-        if (engineCrossingMenuStanding)
+        // THE MENU GATE IS THE HOST'"'"'S BUSINESS. On a client the engine'"'"'s crossing menu can stand for the whole night, and it was answering
+        // `Waiting` before the counter could ever confirm - measured 2026-11-26 (run 94): `frames=0;delta=1;observed=false` forever, because the
+        // frame count only advanced while no menu stood.
+        if (engineCrossingMenuStanding && !dayCounterIsTheAuthority)
             return DayStartOutcome.Waiting;
         if (dayStartWaitFrames < budget)
         {
@@ -1930,7 +1933,7 @@ internal sealed class SleepAndAdvanceDayLifecycle
             dayCounterIsTheAuthority: this.multiPlayer && !Game1.IsMasterGame))
         {
             case DayStartOutcome.Waiting:
-                if (delta != 0 && !engineCrossingMenuStanding)
+                if (delta != 0 && (!engineCrossingMenuStanding || this.multiPlayer))
                     this.dayStartWaitFrames++;
                 if (this.dayStartWaitFrames % 120 == 0 && this.trace.Count < 64)
                     this.trace.Add(
