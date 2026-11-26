@@ -90,11 +90,14 @@ export async function runPairedChannelSmoke({
     }),
   );
 
-  const heard = await waitFor(
+  // NORMALISED WHERE IT IS USED, not only where it is collected: run 24 printed the record's own keys here
+  // (`payloadJson`, `eventId`, …) after the sink had been changed to push the payload, so the two places disagreed.
+  const heardRecord = await waitFor(
     async () =>
       facts.multiplayerChats.length > before ? facts.multiplayerChats[facts.multiplayerChats.length - 1] : null,
     Math.trunc(budgetMs / 3),
   );
+  const heard = heardRecord === null ? null : payloadObjectOf(heardRecord);
   const speakerIsTheHuman = heard !== null && typeof heard.speaker === "string" && heard.speaker !== "";
   beats.push(
     beat(
@@ -217,10 +220,13 @@ function readDayOfMonth(snapshot) {
  * arrived and the beat still read `speaker: null, textLength: 0`.
  */
 function payloadObjectOf(fact) {
-  let payload = fact?.payloadJson ?? fact?.payload;
+  // UNWRAP ONLY WHEN THERE IS SOMETHING TO UNWRAP. Calling this twice must give the same answer: a payload that has already
+  // been unwrapped has neither `payloadJson` nor `payload`, and answering `{}` for it is how the second call destroyed the
+  // first one's result (both smoke tests failed on exactly that).
+  const carried = fact?.payloadJson ?? fact?.payload;
+  let payload = carried === undefined ? fact : carried;
+  if (typeof payload !== "string") return typeof payload === "object" && payload !== null ? payload : Object.freeze({});
   try {
-    // A PAYLOAD THAT PARSES TO A STRING IS THE SAME PAYLOAD ONE LAYER OUT: the bridge publishes `PayloadJson` inside a JSON
-    // body, so a reader that stops at the first parse holds a string where the object is.
     for (let depth = 0; depth < 3 && typeof payload === "string"; depth += 1) payload = JSON.parse(payload);
     return typeof payload === "object" && payload !== null ? payload : Object.freeze({});
   } catch {
