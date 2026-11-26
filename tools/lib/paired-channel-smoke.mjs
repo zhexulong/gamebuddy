@@ -4,6 +4,8 @@ import {
 } from "../run-stardew-native-local-player-paired-companion-live-run.mjs";
 import { executeFresh, observeFresh } from "./stardew-native-smoke-harness-v1.mjs";
 
+const MORNING_READY_BUDGET_MS = 12000;
+
 /**
  * THE 0-LLM CHANNEL SMOKE: does the mouth reach her, does an action come back, does a night cross.
  *
@@ -265,10 +267,17 @@ export async function runPairedChannelSmoke({
   // THE MORNING HAS TO BE PLAYABLE, not merely numbered: a night that settles while an end-of-night menu still owns the screen leaves the next action
   // answering `menu_open` - measured 2026-11-26, the client carried `menu=ShippingMenu;fadeToBlack=true` for the whole wait.
   let nextMorningActionable = null;
+  // A SINGLE SNAPSHOT IS THE WRONG INSTRUMENT FOR A MORNING. The night settles while the screen is still fading (run 102 dismissed the summary and the day_advanced
+  // receipt arrived while `actionable` was still false), so this waits - inside a bound - for the screen the player actually gets, and reports whether it came.
+  const morningDeadline = now() + MORNING_READY_BUDGET_MS;
   try {
-    const morning = await observe();
-    bridgeAfterNight = "alive";
-    nextMorningActionable = (morning?.snapshot ?? morning)?.actionable === true;
+    for (;;) {
+      const morning = await observe();
+      bridgeAfterNight = "alive";
+      nextMorningActionable = (morning?.snapshot ?? morning)?.actionable === true;
+      if (nextMorningActionable === true || now() >= morningDeadline) break;
+      await new Promise((resolve) => setTimeout(resolve, 500));
+    }
   } catch (error) {
     bridgeAfterNight = String(error?.message ?? error);
   }
