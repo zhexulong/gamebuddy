@@ -370,6 +370,14 @@ public sealed partial class ModEntry : Mod
         {
             Harmony harmony = new(this.ModManifest.UniqueID + ".multiplayer-chat-reception");
             harmony.Patch(target, prefix: new HarmonyMethod(prefix));
+            // DID THE PACKET ARRIVE AT ALL? `Multiplayer.cs:1649-1655` dispatches a type-10 message to exactly the method the
+            // prefix above watches, so "the prefix never ran" has one remaining meaning: the message never reached this
+            // client. This second prefix sits on the dispatcher (`Multiplayer.processIncomingMessage`) and says whether a
+            // type-10 packet was seen; without it, seventeen runs could not tell arrival from dispatch.
+            MethodInfo? dispatch = AccessTools.Method(typeof(Multiplayer), "processIncomingMessage");
+            MethodInfo? arrival = AccessTools.Method(typeof(ModEntry), nameof(NativeMultiplayerIncomingMessagePrefix));
+            if (dispatch is not null && arrival is not null)
+                harmony.Patch(dispatch, prefix: new HarmonyMethod(arrival));
             multiplayerChatReceptionOwner = this;
             this.Monitor.Log("GameBuddy enabled multiplayer chat reception: lobby lines other players send are published as multiplayer_chat facts.", LogLevel.Info);
         }
@@ -383,6 +391,23 @@ public sealed partial class ModEntry : Mod
     // Harmony binds ordinary prefix parameters by the TARGET's parameter name. The three this prefix asks for are the
     // engine's own names (`Multiplayer.cs:1151`), checked at install time by `InstallMultiplayerChatReception`, and the
     // message still travels to whatever presentation the engine gives it: a failure here costs the fact, never the chat.
+    /// <summary>Say whether a chat packet reached this client, before anything decides what to do with it.</summary>
+    private static void NativeMultiplayerIncomingMessagePrefix(object msg)
+    {
+        try
+        {
+            // The engine's own reader is not touched: this reads the message TYPE only, which `IncomingMessage` exposes.
+            object? messageType = msg?.GetType().GetProperty("MessageType")?.GetValue(msg)
+                ?? msg?.GetType().GetField("messageType")?.GetValue(msg);
+            if (Convert.ToInt32(messageType ?? -1) == 10)
+                multiplayerChatReceptionOwner?.Monitor.Log("GameBuddy chat packet arrived on this client (messageType=10).", LogLevel.Info);
+        }
+        catch
+        {
+            // A diagnostic never interrupts the engine's own dispatch.
+        }
+    }
+
     private static void NativeMultiplayerReceiveChatPrefix(Farmer sourceFarmer, long recipientID, string message)
     {
         try { multiplayerChatReceptionOwner?.PublishReceivedMultiplayerChat(sourceFarmer, recipientID, message); }
