@@ -293,6 +293,12 @@ export async function runPairedChannelSmoke({
  */
 function firstClearable(snapshot) {
   const families = [
+    // A MAILBOX IS A TARGET THIS WORLD ACTUALLY PUBLISHES. Measured 2026-11-26 (run 74): the snapshot's only non-empty families are
+    // `colorTargets=1 cookingRecipeTargets=1 craftingRecipeTargets=11 doorTargets=18 farmBuildingTargets=11 mailboxTargets=1
+    // refillWateringCanTargets=8 specialOrderTargets=4 wearableTargets=6` - no weed, grass, rock or bush row at all, because the paired
+    // fixture skips both single-player Givens on this day-5 save. `claim_mail_attachment` is the one of those that asks for nothing but
+    // the row's own `x`, `y` and `expectedTargetId`, which is exactly what this beat can supply.
+    ["claim_mail_attachment", snapshot?.mailboxTargets],
     ["cut_weeds", snapshot?.weedTargets],
     ["cut_grass", snapshot?.grassTargets],
     ["break_rock", snapshot?.rockSourceTargets],
