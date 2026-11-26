@@ -166,9 +166,30 @@ export async function runPairedChannelSmoke({
       .map((row) => Object.keys(row).slice(0, 6).join("+")),
     warps: (snapshotForHome?.warps ?? []).slice(0, 3).map((row) => Object.keys(row).slice(0, 6).join("+")),
   });
-  const herEntry =
+  // THE DOOR HAS A RANGE. `enter_exit` on the farmhouse warp row was refused with `door_out_of_range` (run 34) while she stood
+  // across the farm, so she walks there with her own action first - `move_to_tile`, the catalogs walking action - and only then
+  // enters and sleeps.
+  const herWalk =
     homeDoor === null
       ? Object.freeze({ executionId: null, refused: "her_home_door_not_published" })
+      : await execute({
+          action: "move_to_tile",
+          args: { x: homeDoor.x, y: homeDoor.y },
+          snapshot: await observe(),
+          requestId: `smoke_walk_home_${now()}`,
+          idempotencyKey: `smoke_walk_home_${now()}`,
+        }).catch((error) => Object.freeze({ executionId: null, refused: String(error?.message ?? error) }));
+  const herWalkReceipt =
+    herWalk.executionId === null
+      ? null
+      : await waitFor(
+          async () => facts.receipts.find((receipt) => receipt.executionId === herWalk.executionId) ?? null,
+          Math.trunc(budgetMs / 3),
+        );
+  const reachedTheDoor = herWalkReceipt?.state === "succeeded";
+  const herEntry =
+    homeDoor === null || !reachedTheDoor
+      ? Object.freeze({ executionId: null, refused: "her_home_door_not_reached" })
       : await execute({
           action: "enter_exit",
           args: { x: homeDoor.x, y: homeDoor.y },
@@ -185,11 +206,6 @@ export async function runPairedChannelSmoke({
           async () => facts.receipts.find((receipt) => receipt.executionId === herEntry.executionId) ?? null,
           Math.trunc(budgetMs / 6),
         );
-  if (herEntry.executionId !== null)
-    await waitFor(
-      async () => facts.receipts.find((receipt) => receipt.executionId === herEntry.executionId) ?? null,
-      Math.trunc(budgetMs / 6),
-    );
   const herSleep = await execute({
     action: "sleep",
     args: {},
@@ -223,6 +239,10 @@ export async function runPairedChannelSmoke({
       // A BARE `rejected` NAMES NOTHING - the rule this repository keeps paying for. State and code together, always.
       herEntryState:
         herEntryReceipt === null ? "no_receipt" : `${herEntryReceipt.state}:${herEntryReceipt.reasonCode ?? "?"}`,
+      herWalk:
+        herWalkReceipt === null
+          ? (herWalk.refused ?? "no_receipt")
+          : `${herWalkReceipt.state}:${herWalkReceipt.reasonCode ?? "?"}`,
       homeCensus,
       hostSleep: hostSleep?.state ?? (hostNight.timedOut === true ? "timed_out" : "no_record"),
       dayBefore,
