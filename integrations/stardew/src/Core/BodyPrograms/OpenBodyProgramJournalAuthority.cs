@@ -309,9 +309,14 @@ public sealed class OpenBodyProgramJournalAuthority
             // and the write was then refused - `authority_journal_unwritable failed_precondition=program_shape` - because the persist validates the stored programs
             // against the current catalog, which is the very thing that changed. With nothing in flight, the journal keeps only identities of finished work, so it
             // restarts from the current identity rather than staying unwritable for ever.
-            if (!TryPersist(this.state with { PolicyIdentity = policy }) && !TryPersist(Empty(this.scope, policy)))
+            // ADOPTING THE NEW IDENTITY AND KEEPING THE OLD NODES IS THE CONTRADICTION. Measured 2026-11-26 (run 22): the named refusal was `attempt_policy_stale` - the journal
+            // had adopted the current identity while its stored nodes were stamped with the previous one, so every write of the whole state was refused
+            // (`status=PersistenceWriteFailed`, nothing dispatched, six runs). A journal either keeps its identity and its nodes, or starts a fresh state under the current
+            // identity: the stored programs are finished or quarantined, nothing can resume them, and the bytes stay in the superseded copy.
+            BodyProgramJournalState fresh = Empty(this.scope, policy);
+            if (!TryPersist(fresh))
                 return new(BodyProgramSubmitCode.PersistenceFailure, verification, null);
-            this.policyIdentityChanged = false;
+            this.OpenStatus = BodyProgramJournalOpenStatus.Opened;
         }
         BodyProgramJournalProgram? existing = this.state.Programs.SingleOrDefault(program => program.Program.ProgramId == candidate.ProgramId);
         if (existing is not null) return new(BodyProgramCanonical.CandidateEquals(verification.CanonicalProgram, ToCandidate(existing.Program)) ? BodyProgramSubmitCode.Idempotent : BodyProgramSubmitCode.Conflict, verification, SnapshotFor(existing));
