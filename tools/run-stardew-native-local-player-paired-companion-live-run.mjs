@@ -200,6 +200,9 @@ export const DAY_ONE_CLAIM_MARKERS = Object.freeze([
  * reachable by naming them, and the daily flow is the night and the memory behind it.
  */
 // Ninety seconds is enough for a turn to pick one action; after that the run is measuring her silence, not the night.
+// Ninety seconds of a first turn with no dispatch is a fact about the run, not a slow game.
+const MORNING_DISPATCH_WAIT_MS = 120_000;
+const MORNING_SETTLE_MS = 60_000;
 const S3_SILENCE_MS = 180_000;
 const S3_BEDTIME_WAIT_MS = 420_000;
 
@@ -1563,7 +1566,22 @@ export async function runPairedLiveRun({
   // ONE TABLE, TWO RUNNERS: the sentence is the one the single-player run speaks for the same task id.
   const dayTaskSentence = dayTaskId === null ? null : (DAILY_TASK_PROMPT_ZH[dayTaskId] ?? null);
   if (dayTaskSentence !== null) {
-    const spokenTask = await askCompanion([dayTaskSentence]);
+    // FAIL FAST ON THE MORNING: the first turn of the day either dispatches an action or it does not, and waiting for a turn that never dispatches has cost nine to
+    // seventeen minutes per run (measured 2026-11-26, runs 104-112). Her receipts are the evidence, so the wait is bounded and what happened is recorded either way.
+    const taskMark = receipts.length;
+    const spokenTaskPromise = askCompanion([dayTaskSentence]);
+    const morningDeadline = now() + MORNING_DISPATCH_WAIT_MS;
+    while (now() < morningDeadline && receipts.length <= taskMark) {
+      await new Promise((resolveDelay) => setTimeout(resolveDelay, pollMs));
+    }
+    const dispatchedInTheMorning = receipts.length > taskMark;
+    if (!dispatchedInTheMorning) {
+      await withBudget(spokenTaskPromise, MORNING_SETTLE_MS).catch(() => null);
+      throw new Error(
+        `companion_dispatched_nothing_in_the_morning:waited=${MORNING_DISPATCH_WAIT_MS}ms;task=${dayTaskId}`,
+      );
+    }
+    const spokenTask = await withBudget(spokenTaskPromise, MORNING_SETTLE_MS).catch(() => ({ speak: null }));
     timeline({
       atMs: now() - startedAtMs,
       type: "day_task_spoken",

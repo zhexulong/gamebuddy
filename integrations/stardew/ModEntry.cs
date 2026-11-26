@@ -1711,6 +1711,10 @@ public sealed partial class ModEntry : Mod
         // never waits for Host IPC or invents a challenge/grant while the
         // transport bridge route is still absent.
         state.BodyProgramController?.Update();
+        // WHY THE PUMP HAS NOTHING TO DISPATCH, ONCE A SECOND. Measured 2026-11-26 (run 111): ten submissions accepted and the client never dequeued a single
+        // execution, so it planned, was admitted, and nothing started - and no line said which node it was waiting on.
+        if (++state.BodyProgramPumpDiagnosticFrames % 300 == 0 && state.BodyProgramController is not null)
+            this.Monitor.Log($"GameBuddy body program pump;{state.BodyProgramController.PumpSummary()}.", LogLevel.Info);
         this.modalTransitionObserver?.Observe(state.BridgeSession);
         this.npcDialoguePager?.Observe(state.BridgeSession);
         this.PublishPendingStopObservation(state);
@@ -3530,6 +3534,8 @@ public sealed partial class ModEntry : Mod
         internal LocalPipeBridge? LocalPipeBridge { get; set; }
         internal PlayerControlReplayGuard? PlayerControlReplayGuard { get; set; }
         internal BodyProgramActionCatalog? BodyProgramCatalog { get; set; }
+        internal int BodyProgramPumpDiagnosticFrames { get; set; }
+
         internal WindowsBodyProgramJournalStore? BodyProgramJournalStore { get; set; }
         internal OpenBodyProgramJournalAuthority? BodyProgramAuthority { get; set; }
         internal FarmhandBodyProgramController? BodyProgramController { get; set; }

@@ -307,6 +307,26 @@ public sealed class FarmhandBodyProgramController
     /// RecoveryRequired/Uncertain; it never escapes onto the game thread and
     /// never leaves a Running node silently abandoned.
     /// </summary>
+    /// <summary>Why the pump has nothing to dispatch, as one line - Core has no monitor, so the Mod logs it.</summary>
+    internal string PumpSummary()
+    {
+        var states = new System.Collections.Generic.Dictionary<string, int>(System.StringComparer.Ordinal);
+        foreach (BodyProgramJournalProgram program in this.authority.Snapshot.Programs)
+        {
+            string key = program.State.ToString();
+            states[key] = states.TryGetValue(key, out int seen) ? seen + 1 : 1;
+        }
+        BodyProgramJournalProgram? first = this.authority.Snapshot.Programs.FirstOrDefault(item => item.State == BodyProgramState.Active)
+            ?? this.authority.Snapshot.Programs.FirstOrDefault();
+        BodyProgramJournalNode? node = first?.Nodes.FirstOrDefault(item => !BodyProgramGraphRules.IsTerminal(item.State));
+        string tally = string.Join(",", states.Select(entry => $"{entry.Key}:{entry.Value}"));
+        string nodes = first is null ? "none" : $"{first.Nodes.Count(n => BodyProgramGraphRules.IsTerminal(n.State))}/{first.Nodes.Count} terminal";
+        return $"active={(first is null ? "none" : first.Program.ProgramId)};node={(node is null ? "none" : node.NodeId)};"
+            + $"state={(node is null ? "none" : node.State.ToString())};attempt={(node is null ? 0 : node.NodeAttempt)};"
+            + $"bound={this.boundRunning.Count};programs={this.authority.Snapshot.Programs.Count};states={tally};nodes={nodes};"
+            + $"open={this.authority.IsLifecycleOpen.ToString().ToLowerInvariant()};status={this.authority.OpenStatus}";
+    }
+
     public void Update()
     {
         if (!this.authority.TryEnterControllerUpdate()) return;
