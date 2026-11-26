@@ -176,11 +176,15 @@ export async function runPairedChannelSmoke({
           requestId: `smoke_home_${now()}`,
           idempotencyKey: `smoke_home_${now()}`,
         }).catch((error) => Object.freeze({ executionId: null, refused: String(error?.message ?? error) }));
-  if (herEntry.executionId !== null)
-    await waitFor(
-      async () => facts.receipts.find((receipt) => receipt.executionId === herEntry.executionId) ?? null,
-      Math.trunc(budgetMs / 6),
-    );
+  // WHAT THE ENTRY BECAME, not only that it was dispatched: `sent` was printed while she stayed on the Farm, and a refusal
+  // carries the code that says why.
+  const herEntryReceipt =
+    herEntry.executionId === null
+      ? null
+      : await waitFor(
+          async () => facts.receipts.find((receipt) => receipt.executionId === herEntry.executionId) ?? null,
+          Math.trunc(budgetMs / 6),
+        );
   if (herEntry.executionId !== null)
     await waitFor(
       async () => facts.receipts.find((receipt) => receipt.executionId === herEntry.executionId) ?? null,
@@ -216,6 +220,7 @@ export async function runPairedChannelSmoke({
       // engine's own refusal code.
       herSleepDetail: herNight?.reasonCode ?? herNight?.detail ?? herSleep.refused ?? null,
       herEntry: herEntry.refused ?? "sent",
+      herEntryState: herEntryReceipt?.state ?? herEntryReceipt?.reasonCode ?? "no_receipt",
       homeCensus,
       hostSleep: hostSleep?.state ?? (hostNight.timedOut === true ? "timed_out" : "no_record"),
       dayBefore,
