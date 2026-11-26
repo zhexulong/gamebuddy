@@ -497,7 +497,9 @@ internal sealed class SleepAndAdvanceDayLifecycle
                 // THE EDGE'S OWN COUNT, so "the day never started here" can be split from "the server never sent it":
                 // `day_started` is a fresh SMAPI `DayStarted` edge since the baseline, and a count that does not move
                 // says the event never fired on this client (run 39: the master had crossed and this side had not).
-                + $"day_started_count={this.dayStartedCount};day_started_baseline={this.dayStartedBaseline};",
+                + $"day_started_count={this.dayStartedCount};day_started_baseline={this.dayStartedBaseline};"
+                // WHERE THE BED ANSWER WENT, beside the readiness that should have followed from it.
+                + $"answer={NativeSleepPrompt.LastAnswerTrace}",
                 LogLevel.Info);
         return terminal;
     }

@@ -71,6 +71,13 @@ internal static class NativeSleepPrompt
     /// </para>
     /// </summary>
     /// <returns>False when nothing was dispatched, with <paramref name="refusal"/> naming what a reader must fix.</returns>
+    /// <summary>
+    /// WHAT THE ANSWER WAS HANDED TO, kept for the caller's own log: the location that answered, the question it thought it was
+    /// answering, the response key, and what `answerDialogue` returned. Measured 2026-11-26 (run 42): the answer was dispatched and
+    /// the engine's own `startSleep` never ran, so the reader needs these four readings beside the state that depends on them.
+    /// </summary>
+    internal static string LastAnswerTrace { get; private set; } = string.Empty;
+
     internal static bool TryAccept(DialogueBox box, out bool answered, out string refusal)
     {
         answered = false;
@@ -91,7 +98,15 @@ internal static class NativeSleepPrompt
             return false;
         }
         answered = location.answerDialogue(yes);
-        box.beginOutro();
+        LastAnswerTrace =
+            $"location={location.NameOrUniqueName};question={location.lastQuestionKey ?? "none"};"
+            + $"response={yes.responseKey};answered={answered.ToString().ToLowerInvariant()};";
+        // THE BOX CLOSES ITSELF WHEN THE ANSWER OPENED SOMETHING ELSE. On a multiplayer night the engine's own answer sets
+        // `Game1.netReady.SetLocalReady("sleep", true)` and then puts a `ReadyCheckDialog` in the menu slot
+        // (`GameLocation.cs:11351-11353`), so an outro here closes the dialog the answer just created - measured 2026-11-26:
+        // her client reported `local_ready=false` on every barrier frame although this method answered the prompt.
+        if (ReferenceEquals(Game1.activeClickableMenu, box))
+            box.beginOutro();
         return true;
     }
 
