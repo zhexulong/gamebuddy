@@ -162,6 +162,9 @@ public sealed partial class ModEntry : Mod
 
     /// <summary>The Harmony instance that owns the chat patches, kept alive for the process's life.</summary>
     private static Harmony? chatReceptionHarmony;
+
+    /// <summary>Set by the dispatcher prefix, read by its postfix: one line arrived and the sink now holds it.</summary>
+    private static bool multiplayerChatReceptionPending;
     // Presentation only: a client shows the companion's lines it has heard about, and forgets them on their own clock.
     private readonly CompanionBubbleBoard companionBubbles = new();
     private StardewSalientEventHooks? salientEventHooks;
@@ -395,7 +398,10 @@ public sealed partial class ModEntry : Mod
             MethodInfo? dispatch = AccessTools.Method(typeof(Multiplayer), "processIncomingMessage");
             MethodInfo? arrival = AccessTools.Method(typeof(ModEntry), nameof(NativeMultiplayerIncomingMessagePrefix));
             if (dispatch is not null && arrival is not null)
-                harmony.Patch(dispatch, prefix: new HarmonyMethod(arrival));
+                harmony.Patch(
+                    dispatch,
+                    prefix: new HarmonyMethod(arrival),
+                    postfix: new HarmonyMethod(AccessTools.Method(typeof(ModEntry), nameof(NativeMultiplayerIncomingMessagePostfix))));
             multiplayerChatReceptionOwner = this;
             this.Monitor.Log("GameBuddy enabled multiplayer chat reception: lobby lines other players send are published as multiplayer_chat facts.", LogLevel.Info);
         }
@@ -409,20 +415,56 @@ public sealed partial class ModEntry : Mod
     // Harmony binds ordinary prefix parameters by the TARGET's parameter name. The three this prefix asks for are the
     // engine's own names (`Multiplayer.cs:1151`), checked at install time by `InstallMultiplayerChatReception`, and the
     // message still travels to whatever presentation the engine gives it: a failure here costs the fact, never the chat.
-    /// <summary>Say whether a chat packet reached this client, before anything decides what to do with it.</summary>
+    /// <summary>
+    /// The chat reception, taken where the engine itself demonstrably arrives: message type 10 on this client.
+    ///
+    /// <para>
+    /// WHY NOT <c>Multiplayer.receiveChatMessage</c>. It is patched (`enabled multiplayer chat reception` is logged) and the
+    /// engine calls it from <c>case 10</c> (`Multiplayer.cs:1654`) - measured 2026-11-26 over nineteen runs, the prefix on it
+    /// never ran while a prefix on the dispatcher did. So the fact is published from the point that fires, and the text is
+    /// read from the engine's OWN sink (`ChatBox.messages` through its own <c>makeMessagePlaintext</c>) rather than by
+    /// decoding the packet a second time in a second spelling.
+    /// </para>
+    /// </summary>
     private static void NativeMultiplayerIncomingMessagePrefix(object msg)
     {
         try
         {
-            // The engine's own reader is not touched: this reads the message TYPE only, which `IncomingMessage` exposes.
             object? messageType = msg?.GetType().GetProperty("MessageType")?.GetValue(msg)
                 ?? msg?.GetType().GetField("messageType")?.GetValue(msg);
-            if (Convert.ToInt32(messageType ?? -1) == 10)
-                multiplayerChatReceptionOwner?.Monitor.Log("GameBuddy chat packet arrived on this client (messageType=10).", LogLevel.Info);
+            if (Convert.ToInt32(messageType ?? -1) != 10) return;
+            // At prefix time the engine has not read the packet yet, so the sink still holds the PREVIOUS line; the postfix
+            // below reads it once the engine has appended this one.
+            multiplayerChatReceptionPending = true;
         }
         catch
         {
             // A diagnostic never interrupts the engine's own dispatch.
+        }
+    }
+
+    /// <summary>Read the line the engine just appended, and publish it.</summary>
+    private static void NativeMultiplayerIncomingMessagePostfix()
+    {
+        if (!multiplayerChatReceptionPending) return;
+        multiplayerChatReceptionPending = false;
+        try
+        {
+            System.Collections.IList? messages = Game1.chatBox?.messages;
+            if (messages is null || messages.Count == 0) return;
+            object last = messages[messages.Count - 1]!;
+            string text = last.GetType().GetMethod("makeMessagePlaintext") is null
+                ? string.Empty
+                : ChatMessage.makeMessagePlaintext(
+                    (List<ChatSnippet>)last.GetType().GetField("message")!.GetValue(last)!, false);
+            if (string.IsNullOrWhiteSpace(text)) return;
+            long sourceId = Convert.ToInt64(last.GetType().GetField("sourceFarmerID")?.GetValue(last) ?? 0L);
+            Farmer? source = sourceId == 0L ? null : Game1.GetPlayer(sourceId, false);
+            multiplayerChatReceptionOwner?.PublishReceivedMultiplayerChat(source, Multiplayer.AllPlayers, text);
+        }
+        catch
+        {
+            // Same containment: a fact is never worth the engine's chat.
         }
     }
 
