@@ -218,9 +218,13 @@ function readDayOfMonth(snapshot) {
 export function createSmokeFactSink() {
   const multiplayerChats = [];
   const receipts = [];
+  // WHAT HER STREAM ACTUALLY CARRIED, by kind: "her Mod published nothing" and "it arrived outside the window" are two
+  // different defects, and a beat that says `speaker: null` for both cannot tell them apart.
+  const worldFactKinds = new Map();
   return Object.freeze({
     multiplayerChats,
     receipts,
+    worldFactKinds,
     onFact(fact) {
       // THE KIND IS THE FACT'S, NOT THE PAYLOAD'S: `semanticKind` sits beside `payload` on a world fact, so reading it out
       // of the payload answered `speaker: null` for a line the world had published - measured 2026-11-26, with
@@ -228,6 +232,10 @@ export function createSmokeFactSink() {
       if (fact?.type === "world_fact" && (fact?.semanticKind ?? fact?.payload?.semanticKind) === "multiplayer_chat")
         multiplayerChats.push(fact.payload);
       if (fact?.type === "execution_receipt") receipts.push({ ...fact.payload, atMs: Date.now() });
+      if (fact?.type === "world_fact") {
+        const kind = String(fact?.semanticKind ?? fact?.payload?.semanticKind ?? "kind_absent");
+        worldFactKinds.set(kind, (worldFactKinds.get(kind) ?? 0) + 1);
+      }
     },
   });
 }
