@@ -1788,12 +1788,14 @@ export async function runPairedLiveRun({
       now,
       pollMs,
     });
-    // THE SLEEP RECORD IS THE ONE NAMED `sleep`, not only the one at the seq this arm expected: run 104 appended the step, the Host settled it
-    // (`{"seq":3,"stepId":"sleep","state":"succeeded","reasonCode":"sleeping","dayOfMonth":4,"timeOfDay":1510}`) and the night crossed to day 5 - and this
-    // line still found nothing, so `judgeCoopNight` reported `host_sleep_step_never_settled` for a night that had happened.
+    // THE WHOLE FILE, NOT THE SLICE THIS ARM ASKED FOR. `step.records` holds only the records for the seqs this arm waited on, so the Host's sleep - which settled
+    // at its own seq - was never in it (runs 104 and 105 both: `{"seq":3,"stepId":"sleep","state":"succeeded","reasonCode":"sleeping","dayOfMonth":4,"timeOfDay":1510}`
+    // sat in the file while `judgeCoopNight` was told `hostNight: null`). The sleep record is named by its own step id, wherever it landed.
     const sleepRecord =
       step.records.find((record) => record.seq === armed.seqs[0]) ??
-      step.records.find((record) => record.stepId === "sleep" || record.action === "sleep") ??
+      readHostPlayerRecords(hostPlayerScriptRecords).find(
+        (record) => record.stepId === "sleep" || record.action === "sleep",
+      ) ??
       null;
     s3HostSlept = sleepRecord?.state === "succeeded";
     const hostSleepStep = Object.freeze({
