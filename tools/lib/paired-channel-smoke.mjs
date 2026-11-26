@@ -145,11 +145,22 @@ export async function runPairedChannelSmoke({
   // HER OWN ACTIONS TAKE HER INDOORS FIRST. `sleep` is refused with `not_home` while she stands on the Farm (run 28), and
   // the door she has to pass is the one the snapshot publishes - the smoke asks the world where the home door is instead of
   // knowing a coordinate, and warps nobody from outside.
-  const homeDoor = (await observe()).snapshot?.doorTargets?.find((door) =>
-    String(door?.targetLocation ?? "").includes("FarmHouse"),
-  );
+  // HOME IS WHICHEVER FAMILY THE WORLD PUTS IT IN. `doorTargets` carries the doors a map keeps for itself; a farm's own
+  // farmhouse is published as a `farmBuildingTargets` row instead (run 29 answered `her_home_door_not_published` because this
+  // reader only asked the first family). Both are read, and the coordinate is taken from whichever field the row carries.
+  const at = (row) => {
+    const x = row?.x ?? row?.doorX ?? row?.humanDoorX ?? row?.tileX;
+    const y = row?.y ?? row?.doorY ?? row?.humanDoorY ?? row?.tileY;
+    return Number.isInteger(x) && Number.isInteger(y) ? { x, y } : null;
+  };
+  const named = (row) =>
+    String(row?.targetLocation ?? row?.interiorLocation ?? row?.location ?? "").includes("FarmHouse");
+  const snapshotForHome = (await observe()).snapshot ?? (await observe());
+  const homeDoor =
+    at((snapshotForHome?.doorTargets ?? []).find((door) => named(door))) ??
+    at((snapshotForHome?.farmBuildingTargets ?? []).find((building) => named(building)));
   const herEntry =
-    homeDoor === undefined
+    homeDoor === null
       ? Object.freeze({ executionId: null, refused: "her_home_door_not_published" })
       : await execute({
           action: "enter_exit",
@@ -158,6 +169,11 @@ export async function runPairedChannelSmoke({
           requestId: `smoke_home_${now()}`,
           idempotencyKey: `smoke_home_${now()}`,
         }).catch((error) => Object.freeze({ executionId: null, refused: String(error?.message ?? error) }));
+  if (herEntry.executionId !== null)
+    await waitFor(
+      async () => facts.receipts.find((receipt) => receipt.executionId === herEntry.executionId) ?? null,
+      Math.trunc(budgetMs / 6),
+    );
   if (herEntry.executionId !== null)
     await waitFor(
       async () => facts.receipts.find((receipt) => receipt.executionId === herEntry.executionId) ?? null,
