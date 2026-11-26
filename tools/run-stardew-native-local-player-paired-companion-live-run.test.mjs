@@ -1795,7 +1795,7 @@ test("a scheduled line due at noon is spoken and judged on her chat answer", asy
         .join("\n"),
     );
     let answered = 0;
-    await runPairedLiveRun({
+    const report = await runPairedLiveRun({
       config: {},
       traceDir: dir,
       hostPlayerScript: scriptPath,
@@ -1853,6 +1853,15 @@ test("a scheduled line due at noon is spoken and judged on her chat answer", asy
       `the gate is judged once: ${JSON.stringify(printed.filter((l) => l.startsWith("PAIRED_DIALOGUE")))}`,
     );
     assert.match(judged[0], /^PAIRED_DIALOGUE turn-initiative-split (passed|failed) /u);
+    // The two co-op readings travel in the report, read from records the run already keeps.
+    assert.equal(
+      report.multiplayer.spokenLines,
+      5,
+      "four slice lines and the gate's, all through the Host player's script",
+    );
+    assert.equal(report.multiplayer.askedGates, 1);
+    assert.equal(report.multiplayer.answeredGates, 1, "her chat receipt answered the gate");
+    assert.equal(report.multiplayer.hostSleptAfterHerBedtime, false, "this world never began a night");
   } finally {
     console.log = original;
     rmSync(dir, { recursive: true, force: true });

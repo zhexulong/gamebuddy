@@ -1741,6 +1741,10 @@ export async function runPairedLiveRun({
     });
   });
 
+  // The two co-op readings S3 produces, captured here so the report can state them without re-deriving either.
+  let s3HerBedtime = null;
+  let s3HostSlept = false;
+
   // ---- S3: the co-op night -----------------------------------------------------------------------------------
   await runSlice("s3_night", async (budgetMs) => {
     // THE MOCK PLAYER FOLLOWS HER TO BED, AND THAT IS THE ORDER. The Host's sleep step used to be armed before anything
@@ -1758,6 +1762,7 @@ export async function runPairedLiveRun({
       now,
       pollMs,
     });
+    s3HerBedtime = herBedtime;
     timeline({ atMs: now() - startedAtMs, type: "s3_her_bedtime", payload: herBedtime });
     const armed = appendHostPlayerScript(hostPlayerScript, planHostNightScript());
     const step = await awaitHostPlayerRecords({
@@ -1768,6 +1773,7 @@ export async function runPairedLiveRun({
       pollMs,
     });
     const sleepRecord = step.records.find((record) => record.seq === armed.seqs[0]) ?? null;
+    s3HostSlept = sleepRecord?.state === "succeeded";
     const hostSleepStep = Object.freeze({
       settled: sleepRecord?.state === "succeeded",
       state: sleepRecord?.state ?? null,
@@ -1872,6 +1878,16 @@ export async function runPairedLiveRun({
     rubric,
     // Recorded, not blocking: the six §4 metrics and the three red lines this run's own store and session imply.
     memoryLedger,
+    // THE TWO FACTS A CO-OP RUN ADDS BESIDE THE SINGLE-PLAYER ONES, each read from records this run already keeps:
+    // every line spoken through the Host player's own script, and whether the Host lay down after HER night began
+    // (the follow) rather than before it (the race).
+    multiplayer: Object.freeze({
+      spokenLines: spokeCount,
+      askedGates: dialogueResults.length,
+      answeredGates: dialogueResults.filter((entry) => entry.reply?.arrived === true).length,
+      herBedtime: s3HerBedtime,
+      hostSleptAfterHerBedtime: s3HerBedtime?.ready === true && s3HostSlept === true,
+    }),
   });
   writeFileSync(join(traceDir, "paired-report.json"), `${JSON.stringify(report, null, 2)}\n`);
   console.log(`PAIRED_TOPOLOGY ${JSON.stringify(report.topology)}`);
