@@ -1,5 +1,6 @@
 import { connectBridgeClient } from "./lib/stardew-multiplayer-agent-runtime.mjs";
 import { runLiveChannelSmoke } from "./lib/paired-channel-smoke.mjs";
+import { statSync } from "node:fs";
 import { readNativeClientConfig } from "./lib/stardew-native-smoke-harness-v1.mjs";
 
 /**
@@ -41,6 +42,25 @@ if (typeof options.hostPlayerScript !== "string" || options.hostPlayerScript.len
   );
   process.exitCode = 2;
 } else {
+  // THE CONFIG MAY STILL BE REWRITTEN BY THE GAME. Measured 2026-11-26: the same file carried `pipe=gamebuddy-stardew-ai` when the
+  // driver wrote it and `pipe=gamebuddy_shared_…` after her Mod started; a reader that took the first copy connected to a pipe
+  // nobody listens on (`bridge_not_authenticated`). Wait for the file to stop moving, bounded.
+  const configPath = process.argv[process.argv.indexOf("--client-config") + 1] ?? "";
+  const settleDeadline = Date.now() + 30_000;
+  let lastStamp = null;
+  let stablePolls = 0;
+  while (Date.now() < settleDeadline && stablePolls < 3) {
+    const stamp = (() => {
+      try {
+        return statSync(configPath).mtimeMs;
+      } catch {
+        return null;
+      }
+    })();
+    stablePolls = stamp !== null && stamp === lastStamp ? stablePolls + 1 : 0;
+    lastStamp = stamp;
+    if (stablePolls < 3) await new Promise((resolve) => setTimeout(resolve, 250));
+  }
   const config = await readNativeClientConfig();
   let verdict;
   try {
