@@ -1742,6 +1742,11 @@ public sealed partial class ModEntry : Mod
 
     private void OnDayStarted(object? sender, DayStartedEventArgs e)
     {
+        // BEFORE THE GATE: a day start that reaches this screen and one that never arrives, and a day start that arrives while the AI state is
+        // unavailable, all leave the night unsettled - and run 91's log carried only ONE settlement line (the load), so this names which.
+        this.Monitor.Log(
+            $"GameBuddy day_started observed on this screen;ai_state={this.TryGetAiState(out _).ToString().ToLowerInvariant()}.",
+            LogLevel.Info);
         this.sleepLifecycle?.ObserveDayStarted();
         SleepAndAdvanceDayLifecycle.SettleStandingSettlementMenuNoLifecycleCanCommit(
             this.sleepLifecycle,
