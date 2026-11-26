@@ -233,6 +233,25 @@ public sealed class BodyProgramAuthorityTests
     }
 
     [Fact]
+    public void FinishedJournalAdoptsTheCurrentPolicyIdentityInsteadOfBrickingTheSave()
+    {
+        // Measured 2026-11-26 (run 107): the stored identity belonged to an earlier catalog, every submission answered
+        // `policy_identity_stale`, and the companion gave up and only spoke - she never acted at all. With nothing in flight there
+        // is nothing to protect, so the identity is adopted instead of the save staying unusable for ever.
+        BodyProgramPolicyIdentity policy = Policy("policy-a", 2);
+        var store = new MemoryStore();
+        OpenBodyProgramJournalAuthority authority = Open(store, policy: () => policy);
+        authority.Submit(Program("finished")).Code.Should().Be(BodyProgramSubmitCode.Accepted);
+        authority.TryStop("finished", 1).IsSuccess.Should().BeTrue();
+
+        policy = Policy("policy-b", 2);
+        BodyProgramSubmitResult adopted = authority.Submit(Program("next"));
+
+        adopted.Code.Should().Be(BodyProgramSubmitCode.Accepted);
+        authority.Snapshot.PolicyIdentity.Should().Be(policy);
+    }
+
+    [Fact]
     public void ExistingSameCandidateRejectsChangedPolicyIdentity()
     {
         BodyProgramPolicyIdentity policy = Policy("policy-a", 2);
