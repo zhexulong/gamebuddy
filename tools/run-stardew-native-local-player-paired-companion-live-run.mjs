@@ -1233,7 +1233,13 @@ export function readCompanionNightRecord({
 }) {
   const endings = worldNightEndingsFromFacts([...worldFacts, ...receipts]);
   if (endings.length === 0)
-    if (receipts.some((receipt) => receipt?.actionId === "sleep" && receipt?.state === "succeeded"))
+    if (
+      receipts.some(
+        (receipt) =>
+          String(receipt?.actionId ?? receipt?.action ?? receipt?.stepId ?? "").includes("sleep") &&
+          (receipt?.state === "succeeded" || receipt?.state === "settled"),
+      )
+    )
       // HER OWN SLEEP IS THE NIGHT, EVEN WITHOUT A `night_ended_*` FACT. The Mod publishes that fact only for the engine's pass-out
       // (`Sensory/StardewSalientEventHooks.cs:88`), so a farmer who goes to bed produces none - measured 2026-11-26, run 31: her
       // `move_to_tile -> enter_exit -> sleep` program settled Succeeded in the journal while S3 read `companionDay=null` and blamed the world.
@@ -1882,7 +1888,13 @@ export async function runPairedLiveRun({
     // THE DAY HER SLEEP CROSSED IS THE HOST'S DAY: the two bodies share one calendar, and that is the only source of a day
     // number either of them publishes (her Mod emits `night_ended_*` only for a pass-out).
     const hostDayHint = Number.isInteger(hostNightRead?.day) ? hostNightRead.day : null;
-    const sliceReceipts = receipts.slice(mark).filter((receipt) => receipt.actionId === "sleep");
+    // ONE SPELLING OF "HER SLEEP", whichever field the receipt carries it in: the filter asked only `actionId`, and a receipt that names the action elsewhere was invisible
+    // (run 32: her `move_to_tile -> enter_exit -> sleep` program settled Succeeded while the night read `companionDay=null`).
+    // HER NIGHT IS A FACT ABOUT THE DAY, NOT ABOUT THIS SLICE'S WINDOW: measured 2026-11-26 (run 33), the `sleep/succeeded` receipt was in the run's receipts while the slice read
+    // only what arrived after its own mark, so the night it had just lived was invisible. Every sleep of the run is the population.
+    const sliceReceipts = receipts.filter((receipt) =>
+      String(receipt?.actionId ?? receipt?.action ?? receipt?.stepId ?? "").includes("sleep"),
+    );
     const nightDeadline = now() + budgetMs;
     while (now() < nightDeadline) {
       const hostReady = sleepRecord?.state === "succeeded";
