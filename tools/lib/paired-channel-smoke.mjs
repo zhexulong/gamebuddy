@@ -231,9 +231,11 @@ export async function runPairedChannelSmoke({
     requestId: `smoke_sleep_${now()}`,
     idempotencyKey: `smoke_sleep_${now()}`,
   }).catch((error) => Object.freeze({ executionId: null, refused: String(error?.message ?? error) }));
+  // HER NIGHT CANNOT SETTLE BEFORE THE HOST SLEEPS (the engine barrier needs every player), so a full-budget wait here spends the window on something that cannot
+  // happen - measured 2026-11-26 (run 95): frames reached 120 and the run ended before the 300-frame grace, because this wait had already eaten the beat's time.
   const herNight = await waitFor(
     async () => facts.receipts.find((receipt) => receipt.executionId === herSleep.executionId) ?? null,
-    budgetMs,
+    Math.trunc(budgetMs / 8),
   );
   const followed = appendHostPlayerScript(hostPlayerScript, [sleepStep]);
   const hostNight = followed.ok
