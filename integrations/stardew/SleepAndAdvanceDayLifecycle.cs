@@ -1940,9 +1940,18 @@ internal sealed class SleepAndAdvanceDayLifecycle
                         $"awaiting_day_start;counter_advanced=true;frames={this.dayStartWaitFrames}");
                 // THE WAIT ITSELF, in the log and not only in the evidence file: 93 runs of `no_receipt` could not tell "this lifecycle stopped being pumped"
                 // from "the window is shorter than the grace", and the trace below only reaches the evidence path (run 93: 65 log lines after AwaitingDayStart).
-                if (this.dayStartWaitFrames % 120 == 0)
+                // THE WHOLE VECTOR, ONCE. Four runs were spent adding one field per run to this line; a live run costs four to eight minutes, so the
+                // question "what is standing in this client's way" is answered in one reading instead of four.
+                if (this.dayStartWaitFrames % 60 == 0)
                     this.monitor.Log(
-                        $"GameBuddy sleep lifecycle awaiting day start;frames={this.dayStartWaitFrames};delta={delta};observed={this.NightDayStartedObserved.ToString().ToLowerInvariant()}.",
+                        $"GameBuddy sleep lifecycle awaiting day start;phase={this.phase};menu={Game1.activeClickableMenu?.GetType().Name ?? "none"};"
+                        + $"dayBefore={this.dayBefore};dayAfter={dayAfter};delta={delta};frames={this.dayStartWaitFrames};"
+                        + $"observed={this.NightDayStartedObserved.ToString().ToLowerInvariant()};"
+                        + $"saving={(Game1.game1?.IsSaving ?? false).ToString().ToLowerInvariant()};"
+                        + $"fadeToBlack={(Game1.fadeToBlack).ToString().ToLowerInvariant()};fadeIn={(Game1.fadeIn).ToString().ToLowerInvariant()};"
+                        + $"canMove={Game1.player.canMove.ToString().ToLowerInvariant()};"
+                        + $"master={Game1.IsMasterGame.ToString().ToLowerInvariant()};multi={this.multiPlayer.ToString().ToLowerInvariant()};"
+                        + $"readyCheck={Game1.netReady.IsReadyCheckCancelable("sleep").ToString().ToLowerInvariant()}.",
                         LogLevel.Info);
                 return false;
 
