@@ -256,6 +256,16 @@ export async function runPairedChannelSmoke({
     await new Promise((resolve) => setTimeout(resolve, Math.max(250, Math.trunc(pollMs))));
     dayAfter = readDayOfMonth(await observe());
   }
+  // IS THE BRIDGE ALIVE AFTER THE CROSSING AT ALL? `herSleep: no_receipt` has two readings - her execution was invalidated by a disconnect, or her
+  // receipt simply has not settled yet - and one `observe()` after the crossing tells them apart. Measured 2026-11-26: two attempts to wait longer both
+  // ended in `bridge_response_timeout`, so this decides whether waiting is even possible.
+  let bridgeAfterNight = "unknown";
+  try {
+    await observe();
+    bridgeAfterNight = "alive";
+  } catch (error) {
+    bridgeAfterNight = String(error?.message ?? error);
+  }
   beats.push(
     beat("the_night_crossed", dayBefore !== null && dayAfter !== null && dayAfter !== dayBefore, {
       herSleep: herNight?.state ?? herSleep.refused ?? "no_receipt",
@@ -274,6 +284,7 @@ export async function runPairedChannelSmoke({
       hostSleep: hostSleep?.state ?? (hostNight.timedOut === true ? "timed_out" : "no_record"),
       dayBefore,
       dayAfter,
+      bridgeAfterNight,
     }),
   );
 
