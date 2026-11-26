@@ -444,9 +444,14 @@ public sealed partial class ModEntry : Mod
             // THE SENDER TRAVELS IN THE PACKET, and the sink line does not: measured 2026-11-26 (runs 76-77), every line read from
             // `ChatBox.messages` answered `sourceFarmerID=0` while two farmers were visible, so the speaker has to come from the
             // packet the engine is about to read - the presence layer's line is what a player sees, not what the wire said.
-            object? packetSource = msg?.GetType().GetField("sourceFarmerID")?.GetValue(msg)
-                ?? msg?.GetType().GetProperty("sourceFarmerID")?.GetValue(msg);
-            multiplayerChatReceptionSourceId = Convert.ToInt64(packetSource ?? 0L);
+            object? packetSource = msg?.GetType().GetProperty("SourceFarmer")?.GetValue(msg)
+                ?? msg?.GetType().GetField("SourceFarmer")?.GetValue(msg);
+            // THE ENGINE CARRIES THE FARMER, NOT AN ID: `IncomingMessage.SourceFarmer` (`Multiplayer.cs:638`), and the id it later
+            // gives the chat line is that farmer's own `UniqueMultiplayerID` (`Multiplayer.cs:1161`). Measured 2026-11-26 (runs
+            // 76-78): the reflected `sourceFarmerID` answered 0 on both the sink line and the packet, because no such member exists.
+            multiplayerChatReceptionSourceId = packetSource is Farmer sender
+                ? sender.UniqueMultiplayerID
+                : Convert.ToInt64(packetSource ?? 0L);
         }
         catch
         {
