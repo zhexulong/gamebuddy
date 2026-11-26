@@ -76,6 +76,9 @@ public sealed partial class ModEntry
 
     private NativePairedCompanionPlacement? nativePairedCompanionPlacement;
 
+    /// <summary>Whether this launch has already populated the Farm with the single-player Givens.</summary>
+    private bool nativePairedCompanionWorldSeeded;
+
     /// <summary>
     /// The Host half of <c>native_paired_companion_v1</c>: build the world, resolve the actor whose body will be seen in
     /// it, and publish the one tile she must stand on. Refuses by name rather than arming half a world, because a Host
@@ -83,6 +86,9 @@ public sealed partial class ModEntry
     /// </summary>
     /// <summary>How long the paired fixture waits for the joining Farmhand's Farmer before it refuses by name.</summary>
     private const int PairedCompanionFarmhandWaitSeconds = 180;
+
+    /// <summary>The human half's name in this fixture. A name that equals her own makes a line and its speaker ambiguous.</summary>
+    private const string PairedCompanionHostPlayerName = "Player";
 
     private int pairedCompanionFarmhandWaitDeadlineTick;
     private int pairedCompanionFarmhandWaitLoggedTick;
@@ -134,6 +140,41 @@ public sealed partial class ModEntry
         {
             RefuseNativePairedCompanionPlacement(exception.Message, "the Cabin's own warp into the Farm could not be resolved");
             return;
+        }
+
+        // THE WORLD IS THE SINGLE-PLAYER ONE, because a farm with one crop and one chest is a farm with nothing to do.
+        // Measured 2026-11-26: on the paired fixture she answered nine observations with emotes and took no step, and the
+        // four slices measured an empty field rather than her attention. The multi-day and play-session Givens are the
+        // ones the single-player live run already stands on (pinned clock and season, a bed she sleeps in, weeds, stone,
+        // mature crops around an open crossroads), so this reuses them instead of re-inventing a sparser world. ONCE:
+        // this method re-enters every tick while the bound Farmhand has not joined yet.
+        // THE NAME ON THE OTHER SIDE OF THE CHAT IS NOT HERS. This save's master farmer is called `GameBuddy`, which is
+        // exactly the name her own client reports for itself - so a lobby line and her own words were indistinguishable
+        // in the record she reads (`{"speaker":"GameBuddy"}` for a person and for her). The fixture is the only place
+        // that knows he is the human half, so it says so once, in the field the engine reads.
+        if (!string.Equals(Game1.player.Name, PairedCompanionHostPlayerName, StringComparison.Ordinal))
+        {
+            string previousName = Game1.player.Name;
+            Game1.player.Name = PairedCompanionHostPlayerName;
+            Game1.player.displayName = PairedCompanionHostPlayerName;
+            this.Monitor.Log(
+                $"GameBuddy paired companion fixture renamed the human half: {previousName} -> {PairedCompanionHostPlayerName}.",
+                LogLevel.Info);
+        }
+
+        if (!this.nativePairedCompanionWorldSeeded)
+        {
+            this.InitializeNativeLocalMultiDayFixture(Game1.player, farm);
+            Point doorStandingSpot = NativeLocalMultiDayDoorStandingSpot(Game1.player, farm);
+            this.InitializeNativeLocalPlaySessionFixture(
+                Game1.player,
+                farm,
+                new Vector2(doorStandingSpot.X, doorStandingSpot.Y),
+                startAtHome: true);
+            this.nativePairedCompanionWorldSeeded = true;
+            this.Monitor.Log(
+                "GameBuddy paired companion world: re-used the single-player multi-day and play-session Givens.",
+                LogLevel.Info);
         }
 
         NativeLocalPairedCompanionWorld world = this.BuildNativeLocalPairedCompanionWorld(farmhand, farm, arrival);
