@@ -159,6 +159,9 @@ public sealed partial class ModEntry : Mod
     /// no context; the funnel re-checks that the screen it lands on is the configured AI Farmhand.
     /// </summary>
     private static ModEntry? multiplayerChatReceptionOwner;
+
+    /// <summary>The Harmony instance that owns the chat patches, kept alive for the process's life.</summary>
+    private static Harmony? chatReceptionHarmony;
     // Presentation only: a client shows the companion's lines it has heard about, and forgets them on their own clock.
     private readonly CompanionBubbleBoard companionBubbles = new();
     private StardewSalientEventHooks? salientEventHooks;
@@ -368,7 +371,7 @@ public sealed partial class ModEntry : Mod
         }
         try
         {
-            Harmony harmony = new(this.ModManifest.UniqueID + ".multiplayer-chat-reception");
+            Harmony harmony = chatReceptionHarmony ??= new(this.ModManifest.UniqueID + ".multiplayer-chat-reception");
             harmony.Patch(target, prefix: new HarmonyMethod(prefix));
             // EVERY OVERRIDE, NOT JUST THE BASE. `receiveChatMessage` is virtual because a subclass overrides it, and a prefix
             // on the base method is bypassed by a virtual call that lands on the override - measured 2026-11-26: the type-10
