@@ -32,6 +32,7 @@ internal sealed partial class ExecutionManager
     /// </summary>
     public LocalExecutionReceipt RequestLocalAdvanceDay(string requestId, long requestedDeadlineMs)
     {
+        this.monitor?.Log($"GameBuddy advance_day requested;request={requestId}.", LogLevel.Info);
         if (this.BeginGuardedLocalExecution(requestId, out _, out string executionId, out long nowMs) is LocalExecutionReceipt guardRefusal)
             return guardRefusal;
 
@@ -71,6 +72,9 @@ internal sealed partial class ExecutionManager
                 $"enable={config.Enable};timeout_seconds={config.TimeoutSeconds};settle_frames={config.SettleFrameBudget};minimum_online_farmers={config.MinimumOnlineFarmers}");
 
         this.slots.DayAdvance.Assign(new ActiveDayAdvance(executionId, requestId, lifecycle));
+        // WHICH WAY THIS CALL ENDED, because every other return above mints a receipt (or refuses) and a `no_receipt` reading cannot tell
+        // "the night was accepted and never settled" from "the request never reached this method" (runs 83-89).
+        this.monitor?.Log($"GameBuddy advance_day accepted;execution={executionId};slot_assigned=true.", LogLevel.Info);
         return this.RememberTerminal(
             requestId,
             executionId,
