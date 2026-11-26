@@ -159,6 +159,13 @@ export async function runPairedChannelSmoke({
   const homeDoor =
     at((snapshotForHome?.doorTargets ?? []).find((door) => named(door))) ??
     at((snapshotForHome?.farmBuildingTargets ?? []).find((building) => named(building)));
+  const homeCensus = Object.freeze({
+    doors: (snapshotForHome?.doorTargets ?? []).slice(0, 3).map((row) => Object.keys(row).slice(0, 6).join("+")),
+    buildings: (snapshotForHome?.farmBuildingTargets ?? [])
+      .slice(0, 3)
+      .map((row) => Object.keys(row).slice(0, 6).join("+")),
+    warps: (snapshotForHome?.warps ?? []).slice(0, 3).map((row) => Object.keys(row).slice(0, 6).join("+")),
+  });
   const herEntry =
     homeDoor === null
       ? Object.freeze({ executionId: null, refused: "her_home_door_not_published" })
@@ -209,6 +216,7 @@ export async function runPairedChannelSmoke({
       // engine's own refusal code.
       herSleepDetail: herNight?.reasonCode ?? herNight?.detail ?? herSleep.refused ?? null,
       herEntry: herEntry.refused ?? "sent",
+      homeCensus,
       hostSleep: hostSleep?.state ?? (hostNight.timedOut === true ? "timed_out" : "no_record"),
       dayBefore,
       dayAfter,
