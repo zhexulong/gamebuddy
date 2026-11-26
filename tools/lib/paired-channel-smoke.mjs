@@ -220,7 +220,9 @@ export async function runPairedChannelSmoke({
       // engine's own refusal code.
       herSleepDetail: herNight?.reasonCode ?? herNight?.detail ?? herSleep.refused ?? null,
       herEntry: herEntry.refused ?? "sent",
-      herEntryState: herEntryReceipt?.state ?? herEntryReceipt?.reasonCode ?? "no_receipt",
+      // A BARE `rejected` NAMES NOTHING - the rule this repository keeps paying for. State and code together, always.
+      herEntryState:
+        herEntryReceipt === null ? "no_receipt" : `${herEntryReceipt.state}:${herEntryReceipt.reasonCode ?? "?"}`,
       homeCensus,
       hostSleep: hostSleep?.state ?? (hostNight.timedOut === true ? "timed_out" : "no_record"),
       dayBefore,
