@@ -1,6 +1,6 @@
 {
   "note": "Cognitive complexity and class size recorded from the commit named in `revision`: per member, per class and per type size. Members are keyed by qualified signature (not file:line, so moving a method between the partials of its class is not a new offender, and a lambda by its nearest named owner plus its ordinal, so inserting lines above it is not one either); `file` and `line` are recorded for the reader. A ts member that reads at Biome's ceiling carries `saturated: true`, because 255 is that producer's floor and not a count - it cannot be grown past and it cannot be verified to have held still. An entry may carry a `reason` naming the commit that bought its growth, and `--update` keeps it. Re-record with `node tools/check-cognitive-complexity.mjs --update` in its own commit. The ts numbers come from Biome's complexity/noExcessiveCognitiveComplexity and the cs numbers from this gate's own S3776 implementation over tree-sitter-c-sharp; the two are never compared or summed, so each carries its own `producer`. Every entry here is debt measured on the tree at `revision`, not an accepted value: a recorded value may only shrink, a member that falls to its bound leaves this file, and a class whose structure moved is stale rather than grown. Recorded: 83 ts member(s) over 30 (2 at Biome's ceiling), 59 cs member(s) over 30, 10 class(es) over 200, 25 type(s) over 1000 lines / 40 members. Worst: ts host/src/reference-pipeline-dialogue-web.delegated.ts#dispatch = >=255 (biome saturates at 255), cs ExecutionManager.Update() = 113, class ExecutionManager = 4093, largest ExecutionManager at 25925 lines / 866 members across 54 partial(s).",
-  "revision": "f97db8d2b",
+  "revision": "4e3ebd20a",
   "producers": {
     "ts": "biome 2.2.4 complexity/noExcessiveCognitiveComplexity (maxAllowedComplexity 30 from biome.json)",
     "cs": "SonarSource S3776 over @vscode/tree-sitter-wasm 0.3.1 tree-sitter-c-sharp.wasm, implemented by tools/check-cognitive-complexity.mjs"
@@ -274,7 +274,7 @@
       "language": "cs",
       "name": "ModEntry.DrainLocalPipeBridge(ScreenEmbodimentState)",
       "file": "integrations/stardew/ModEntry.cs",
-      "line": 2239,
+      "line": 2240,
       "value": 72,
       "reason": "70 -> 71 in `51ccae18`: the multiplexer's switch expression gained the `farmhand_action_policy_request` arm, and an arm is one point. Collapsing the three per-type marker `if`s above it was tried in this lane and the tree refused it - tools/run-stardew-native-local-player-navigation-mutation-smoke.test.mjs:227 builds the phase vocabulary from `MonitorNativeChatIngress(\"literal\")` emissions and fails with `navigation_execution_dequeued is no longer emitted anywhere in the Mod`, and the same function refuses a marker passed as a value. One literal emission per message type is that guard's own requirement, so one point is what a new wire type costs here. Recorded, not absorbed; the revert in this lane is the proof it cannot be deleted."
     },
@@ -339,7 +339,7 @@
       "language": "cs",
       "name": "ModEntry.OnUpdateTicked(object?,UpdateTickedEventArgs)",
       "file": "integrations/stardew/ModEntry.cs",
-      "line": 1432,
+      "line": 1433,
       "value": 42
     },
     {
@@ -347,7 +347,7 @@
       "language": "cs",
       "name": "ModEntry.OnWarped(object?,WarpedEventArgs)",
       "file": "integrations/stardew/ModEntry.cs",
-      "line": 1743,
+      "line": 1744,
       "value": 71
     },
     {
@@ -355,7 +355,7 @@
       "language": "cs",
       "name": "ModEntry.TryCreateSceneObservationInput()",
       "file": "integrations/stardew/ModEntry.cs",
-      "line": 3085,
+      "line": 3086,
       "value": 60
     },
     {
@@ -1439,7 +1439,7 @@
       "files": 63,
       "file": "integrations/stardew/ModEntry.Fixtures.AcceptDailyQuest.cs",
       "line": 10,
-      "lines": 18163,
+      "lines": 18164,
       "methods": 386,
       "reason": "Re-recorded at b47f4dd6: lines 16423 -> 16643 (+220), methods 357 -> 361 (+4), parts 60 -> 60. The +4 methods and the file-level lines are the animal-house site-ground unit: `ModEntry.Fixtures.PlaySessionAnimal.cs` +241/-43 (`PlaySessionAnimalFootprintWall`, `ClearPlaySessionAnimalFootprint`, `PlaySessionAnimalFootprintFirstWall`, `ProbePlaySessionAnimalFootprint`, and the site search rewritten to use them) and `ModEntry.Fixtures.cs` +5. The file arithmetic is +246 lines while the record moves +220, and the 26-line difference is not attributable to this unit: the observed diff against the stitched type is what the gate measured, and `git diff --numstat -- 'integrations/stardew/ModEntry*.cs'` names these two files and no others, so nothing else in this type changed here. THEN, in the same worktree and not yet committed: the play-session world's load-bearing reservation, methods 361 -> 363 (+2: the placement seam `LayPlaySessionProp` and the local function `TryPlacePlaySessionProp` that the reservation and the sweep both call in place of the six per-family loops, so the initializer's own complexity FELL 64 -> 63) and lines measured, not added up: the arithmetic in the sentence above is not the gate's span. `integrations/stardew/ModEntry*.cs` totals 16815 file lines at HEAD and the stitched struct measures 16782 there, so the recorded 16643 was 139 lines LOW before this unit touched anything. This unit adds 20 file lines - `ModEntry.Fixtures.cs` +166/-151 and `ModEntry.Fixtures.PlaySessionProps.cs` +27/-22 - and 16835 - 33 = 16802 is the span measured on this tree. THEN AT THIS COMMIT: value 2943 -> 2950 (+7) and methods 371 -> 374 (+3), lines 17274 -> 17368 (+94), all of it `ModEntry.cs` in the multiplayer_chat unit - `InstallMultiplayerChatReception` (the Harmony install, which is two `try`/`catch` pairs and the engine's four parameter names), `NativeMultiplayerReceiveChatPrefix` and `PublishReceivedMultiplayerChat`; the fact's own rule lives in `Sensory/MultiplayerChatReception.cs`, a new type. THEN AT THIS COMMIT: methods 376 -> 377 (+1), taken from the gate's own `class_size_record_stale` finding, and `lines` left at 17556 because the gate reported no growth above the record: the ripe-crop setup fold: the five Givens that grow a ripe crop now share one helper, so this type is +1 method (`GrowRipeCropFieldOnTheFarm(Farm,string,int,string)`; `ModEntry.Fixtures.ScenarioInitializers.Crops.cs` +36/-34 and `ModEntry.Fixtures.cs` +4/-35, so the fold nets 29 lines out of the type). THEN AT THIS COMMIT: parts 61 -> 63, files 61 -> 63, methods 377 -> 384 (+7), lines 17556 -> 17887 (+331), measured on the stitched type and not added up from the two new files: +2 partials (`ModEntry.Fixtures.HostAutomation.PairedCompanion.cs`, `ModEntry.Fixtures.PairedCompanionPlacement.cs`) and +7 members across three files (`InitializeNativePairedCompanionFixture`, `TryVerifyNativePairedCompanionPlacement`, `RefuseNativePairedCompanionPlacement`, `TryPlaceNativePairedCompanionFixture`, `RefuseNativePairedCompanionStanding`, `BuildNativeLocalPairedCompanionWorld`, `NativeLocalPairedCompanionWorldLine`), with `ModEntry.Fixtures.ScenarioInitializers.Crops.cs` NET SHRINKING as the paired world's builder moved out of the initializer. The record is the gate's own reading of this tree; the +331 is the two new partials, whose only non-comment content is the handshake and the world builder. THEN AT THIS COMMIT: lines 17934 -> 17949 (+15), methods 384 -> 384 (no member of this type was added). Measured on the stitched type in a worktree holding only this commit's bytes (HEAD + ModEntry.cs, ModTrace.cs, ModTraceRecorder.cs, ModTraceExportTests.cs), not added up from the diff: the instrument is the tick-gate close moved out of the native-local fixture branch to the one point both lanes pass, plus the four instant lifecycle edges (SaveLoaded/Saving/Saved/ReturnedToTitle), all inside `ModEntry.cs` (+15 file lines). Nothing else in this type changed here, so the type's +15 is the file delta exactly."
     },

@@ -1356,7 +1356,8 @@ public sealed partial class ModEntry : Mod
         else if (state.LocalPipeBridge is not null)
             this.Monitor.Log(nativeLocalFixture
                 ? $"GameBuddy local named-pipe bridge started for native local Player screen {Context.ScreenId}."
-                : $"GameBuddy local named-pipe bridge started for AI Farmhand screen {Context.ScreenId}.", LogLevel.Info);
+                : $"GameBuddy local named-pipe bridge started for AI Farmhand screen {Context.ScreenId};pipe={this.config.PipeName};"
+            + $"token={this.config.BridgeToken?[..Math.Min(8, this.config.BridgeToken.Length)]}.", LogLevel.Info);
 
         this.embodimentInitialized = true;
         this.Monitor.Log(nativeLocalFixture
