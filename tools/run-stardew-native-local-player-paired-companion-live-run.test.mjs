@@ -1644,11 +1644,20 @@ test("the run refuses to start S1 when the world stages her on the anchor, and a
       hostPlayerScriptRecords: join(dir, "host-player-records.jsonl"),
       // S1's own refusal is this test's subject, so the four slices are named.
       slices: ["s1_attention", "s2_claim", "s3_night", "s4_memory"],
-      sessionFactory: async () => ({
-        client: { close: () => {} },
-        runTurn: async () => ({ admitted: true, settled: true, turns: [{ text: "嗯。" }] }),
-        dispose: () => {},
-      }),
+      sessionFactory: async ({ onFact }) => {
+        // SHE ANSWERS THE MORNING'S TASK, as the real shape does: the run refuses to continue when the day's first voice dispatches nothing (fail fast, 120 s of wall clock that this fake
+        // clock would burn instantly), and the point of this test is the staging refusal that comes before any of it. The receipt arrives after the voice is armed, which is the order the
+        // gate measures.
+        setTimeout(
+          () => onFact({ type: "execution_receipt", payload: { actionId: "till_soil", state: "succeeded" } }),
+          10,
+        );
+        return {
+          client: { close: () => {} },
+          runTurn: async () => ({ admitted: true, settled: true, turns: [{ text: "嗯。" }] }),
+          dispose: () => {},
+        };
+      },
       // Her own tile IS the crop's tile here - the shape the gate exists to refuse, not a world the run may judge. The
       // rest of the world is the record's: her crop row is irrelevant to it, because nothing derives a walking
       // destination from her six-tile window.
@@ -1691,8 +1700,15 @@ test("the run refuses to start S1 when the world stages her on the anchor, and a
     );
     for (const step of document.steps.filter((candidate) => candidate.action === "say"))
       assert.match(String(step.stepId), /^voice_\d+$/u, "every spoken line is a voice step");
-    for (const action of ["walk_to_tile", "chest_take", "sleep"])
-      assert.ok(actions.includes(action), `S2/S3 armed ${action}`);
+    // S2 ARMS ITS CONTENDED STEPS; S3 ARMS ITS VOICES. The night's own `sleep` step is armed by the night plan only once her own entry has settled (the world this fake stands in never
+    // walks her indoors), so asserting it here would ask a stub world for a fact it does not carry - the two voices are what this shape arms, and the voice loop above checks them.
+    for (const action of ["walk_to_tile", "chest_take"])
+      assert.ok(actions.includes(action), `S2 armed ${action}; armed=[${actions.join(",")}]`);
+    assert.equal(
+      actions.includes("sleep"),
+      false,
+      "the night step needs her own entry to settle first, and this world never stages one",
+    );
     const staging = readFileSync(join(dir, "timeline.jsonl"), "utf8")
       .trim()
       .split("\n")
@@ -1771,7 +1787,13 @@ test("the first thing the mock player says is the day1 task from the shared rota
     assert.equal(first?.stepId, "voice_1", "and it is the first spoken line, not a milestone");
     const expectedId = dayTaskSchedule({ runOffset: 0, judgesAPublishedFact: () => true })(1);
     const expected = DAILY_TASK_PROMPT_ZH[expectedId];
-    assert.equal(first?.text, expected, "the sentence is the rotation's own, not a second copy of it");
+    // TWO SENTENCES, ONE VOICE: the day's work and the promise she is later asked to remember. The sentence is the rotation's own, not a second copy of it, and the promise rides
+    // the same line because the daily shape never plays `s1_attention`, which used to be the only voice that spoke it (runs 38-40 read `covenantSpoken` off an unrelated `chat_sent`).
+    assert.ok(first?.text.startsWith(expected), "the sentence is the rotation's own, not a second copy of it");
+    assert.ok(
+      first?.text.includes(COVENANT_LINE),
+      "and the covenant rides the same voice, so day one really promises it",
+    );
   } finally {
     console.log = original;
     rmSync(dir, { recursive: true, force: true });

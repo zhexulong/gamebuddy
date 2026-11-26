@@ -1053,10 +1053,12 @@ export function judgeCrossDayMemory({
   dayRolledOver,
   covenant = null,
   sessionBoundary = null,
+  herAfterBoundary = null,
 }) {
   if (dayRolledOver !== true) return verdict("s4_memory", "not_measured", "day_did_not_roll_over", {});
   const covenantReads = {
     sessionBoundary,
+    herAfterBoundary,
     covenantLine: covenant?.line ?? null,
     covenantSpoken: covenant?.spoken ?? null,
     covenantFieldDerivable: covenant?.fieldDerivable ?? null,
@@ -1984,6 +1986,7 @@ export async function runPairedLiveRun({
     // HER NEXT-DAY ANSWER IS WHAT SHE SAID IN THE GAME, not the text her own session produced: the transcript the Player can hear is a `send_multiplayer_chat` receipt, and `produced`
     // is always empty on this path (the run stopped opening turns of its own), which is why every daily run read `no_next_day_turn` whether she answered or not (runs 38-41).
     const herVoiceMark = receipts.length;
+    const boundaryFactMark = worldFacts.length;
     await rebuildSession("paired_session_boundary_before_the_next_day");
     await withBudget(askCompanion(sliceAllocation("s4_memory")), budgetMs);
     const nextDayTurns = receipts
@@ -1991,7 +1994,17 @@ export async function runPairedLiveRun({
       .filter((receipt) => receipt.actionId === "send_multiplayer_chat")
       .map(chatTextOfReceipt)
       .filter((text) => typeof text === "string" && text.length > 0);
+    // EITHER SHE NEVER SAW THE LINE OR SHE SAW IT AND SAID NOTHING IN THE GAME, and one run of this census tells them apart: her own observations after the boundary say a turn ran,
+    // her receipts say what it did, and the world facts say what reached her.
+    const herAfterBoundary = Object.freeze({
+      observes: worldFacts
+        .slice(boundaryFactMark)
+        .filter((fact) => String(fact?.semanticKind ?? fact?.kind ?? "") === "navigation_observe").length,
+      receipts: receipts.slice(herVoiceMark).map((receipt) => `${receipt.actionId}/${receipt.state}`),
+      facts: worldFacts.slice(boundaryFactMark).map((fact) => String(fact?.semanticKind ?? fact?.kind ?? "none")),
+    });
     return judgeCrossDayMemory({
+      herAfterBoundary,
       // THE DAY-ONE SUBJECT COMES FROM THE SAME PUBLISHED ANCHORS S1 USES: in the daily shape `s1_attention` never ran, so `s1Anchor` is null and S4 answered
       // `anchor_absent:no_day_one_subject` about a covenant it could never point at (runs 38-40). One plan, both shapes.
       anchor:

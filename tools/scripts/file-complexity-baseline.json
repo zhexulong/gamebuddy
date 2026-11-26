@@ -47,8 +47,8 @@
     "tools/live-run/game/run-stardew-native-local-agent-ab-live.test.mjs": 4602,
     "tools/live-run/round-verdict.mjs": 1969,
     "tools/migrate-runner-to-template.mjs": 1945,
-    "tools/run-stardew-native-local-player-paired-companion-live-run.mjs": 2152,
-    "tools/run-stardew-native-local-player-paired-companion-live-run.test.mjs": 1871,
+    "tools/run-stardew-native-local-player-paired-companion-live-run.mjs": 2165,
+    "tools/run-stardew-native-local-player-paired-companion-live-run.test.mjs": 1893,
     "tools/stardew-native-local-player-fixture.test.mjs": 2534
   },
   "reasons": {
