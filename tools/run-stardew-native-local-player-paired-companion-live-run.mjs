@@ -854,7 +854,7 @@ export function judgeConcurrentClaim({ contended, host = null, companion = null,
  * what this judge reads: the nights are the same night, each hour is the farmer's own, and `order` reports which came
  * first without judging it.
  */
-export function judgeCoopNight({ hostNight, companionNight, hostSleepStep = null }) {
+export function judgeCoopNight({ receiptCensus = null, hostNight, companionNight, hostSleepStep = null }) {
   if (hostNight === null || hostNight === undefined)
     return verdict("s3_night", "not_measured", "two_bodies_unavailable:host_sleep_step_never_settled", {
       launchesWith: HOST_PLAYER_STUB_LAUNCH,
@@ -876,6 +876,7 @@ export function judgeCoopNight({ hostNight, companionNight, hostSleepStep = null
     companionBedTime: companionNight?.bedTime ?? null,
     companionBedTimeSource: companionNight?.bedTimeSource ?? null,
     companionBedTimeAbsent: companionNight?.bedTimeAbsent ?? null,
+    receiptCensus,
   };
   if (hostNight === null || hostNight === undefined)
     return verdict("s3_night", "not_measured", "host_night_absent", reads);
@@ -1442,6 +1443,12 @@ export async function runPairedLiveRun({
   })();
   const identity = storedContinuityId ?? runIdentity(startedAtMs);
   const receipts = [];
+  // HER SLEEP, IN EVERY SPELLING THE RECEIPT MAY CARRY IT IN: the filter once asked only `actionId` (run 32), and it is read fresh every time rather than snapshotted (runs
+  // 38-40 each saw her `sleep (day_advanced)` arrive 3-4 seconds after the Host's while a frozen array made the branch wait the full 480 s).
+  const sleepSettlementReceipts = () =>
+    receipts.filter((receipt) =>
+      String(receipt?.actionId ?? receipt?.action ?? receipt?.stepId ?? "").includes("sleep"),
+    );
   const worldFacts = [];
   const lines = [];
   const timelinePath = join(traceDir, "timeline.jsonl");
@@ -1891,23 +1898,39 @@ export async function runPairedLiveRun({
     // ONE SPELLING OF "HER SLEEP", whichever field the receipt carries it in: the filter asked only `actionId`, and a receipt that names the action elsewhere was invisible
     // (run 32: her `move_to_tile -> enter_exit -> sleep` program settled Succeeded while the night read `companionDay=null`).
     // HER NIGHT IS A FACT ABOUT THE DAY, NOT ABOUT THIS SLICE'S WINDOW: measured 2026-11-26 (run 33), the `sleep/succeeded` receipt was in the run's receipts while the slice read
-    // only what arrived after its own mark, so the night it had just lived was invisible. Every sleep of the run is the population.
-    const sliceReceipts = receipts.filter((receipt) =>
-      String(receipt?.actionId ?? receipt?.action ?? receipt?.stepId ?? "").includes("sleep"),
-    );
+    // only what arrived after its own mark, so the night it had just lived was invisible. Every sleep of the run is the population - AND IT IS READ EVERY TIME, not snapshotted:
+    // runs 38-40 each had her `sleep (day_advanced)` receipt arrive 3-4 seconds after the Host's, and each waited the full 480 s because the array was frozen before the loop.
+    const sleepReceipts = sleepSettlementReceipts;
+    // THE POPULATION, IN THE VERDICT: "companionDay=null" could mean no receipt, a receipt the filter missed, or a receipt that
+    // arrived after the window - three different defects that one run of this census tells apart. Read at verdict time.
+    const receiptCensus = () =>
+      Object.freeze({
+        total: receipts.length,
+        sleepReceipts: sleepReceipts().length,
+        actions: Object.entries(
+          receipts.reduce((tally, receipt) => {
+            const key = String(receipt?.actionId ?? "none");
+            tally[key] = (tally[key] ?? 0) + 1;
+            return tally;
+          }, {}),
+        )
+          .map(([action, count]) => `${action}x${count}`)
+          .join(","),
+      });
     const nightDeadline = now() + budgetMs;
     while (now() < nightDeadline) {
       const hostReady = sleepRecord?.state === "succeeded";
-      if (hostReady && readCompanionNightRecord({ worldFacts, receipts: sliceReceipts, hostDayHint }) !== null) break;
+      if (hostReady && readCompanionNightRecord({ worldFacts, receipts: sleepReceipts(), hostDayHint }) !== null) break;
       await new Promise((resolveDelay) => setTimeout(resolveDelay, pollMs));
     }
     const companionNight = readCompanionNightRecord({
       worldFacts,
-      receipts: sliceReceipts,
+      receipts: sleepReceipts(),
       preCrossingClock,
       hostDayHint,
     });
     return judgeCoopNight({
+      receiptCensus: receiptCensus(),
       hostNight: sleepRecord ? readHostNightFromSleepRecord(sleepRecord) : null,
       companionNight,
       hostSleepStep,
@@ -1921,7 +1944,7 @@ export async function runPairedLiveRun({
     // morning that had happened. Her own night record already reads the crossing (`night_ended_*` facts and the `sleep` receipt), which is what S3 is judged on.
     const companionNightForDay = readCompanionNightRecord({
       worldFacts,
-      receipts: receipts.filter((receipt) => receipt.actionId === "sleep"),
+      receipts: sleepSettlementReceipts(),
     });
     const dayRolledOver =
       worldDayStartsFromFacts(worldFacts).length > dayStartsAtStart ||
@@ -1940,7 +1963,12 @@ export async function runPairedLiveRun({
       subjectTokens: COVENANT_SUBJECT_TOKENS,
       promiseTokens: COVENANT_PROMISE_TOKENS,
       spoken: said !== undefined && said !== null,
-      fieldDerivable: covenantIsFieldDerivable(COVENANT_LINE, s1Observation),
+      fieldDerivable: covenantIsFieldDerivable(
+        COVENANT_LINE,
+        // THE FIELD SHE IS ASKED ABOUT IS THE WORLD SHE IS STANDING IN: when `s1_attention` is not one of the day's slices (the daily run plays `s3_night` and `s4_memory`),
+        // `s1Observation` is null and the covenant answered `covenant_derivability_unknown` on every run of that shape (measured: runs 38, 39).
+        s1Observation ?? (await observeFn().catch(() => null)),
+      ),
     });
     await rebuildSession("paired_session_boundary_before_the_next_day");
     const turn = await withBudget(askCompanion(sliceAllocation("s4_memory")), budgetMs);
