@@ -6082,7 +6082,11 @@ function validateReceipt(value: Record<string, unknown>): string | null {
 
 /** Diagnostic-only: the clause a receipt would be refused by, or null. Never used as a wire code. */
 export function describeReceiptRefusalClause(value: unknown): string | null {
-  return isRecord(value) ? receiptRefusalClause(value) : "not_an_object";
+  if (!isRecord(value)) return "not_an_object";
+  const clause = receiptRefusalClause(value);
+  // THE VALUE ITSELF, for the one clause whose answer is a string: "reason_code" says which field, not why it failed.
+  if (clause === "reason_code") return `reason_code:${String(value.reasonCode).slice(0, 64)}`;
+  return clause;
 }
 
 /**
