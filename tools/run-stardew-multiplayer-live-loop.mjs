@@ -45,7 +45,11 @@ const LOOP_RUNNER = "run-stardew-native-local-player-multiplayer-live-loop-smoke
  *   * two of its four slices drive the Host player, so the driver must be given the script and records paths. They are
  *     allocated under the trace root, because the trace is the deliverable and the report can then name them.
  */
-const PAIRED_RUNNER = "run-stardew-native-local-player-paired-companion-live-run.mjs";
+/** The runners that need the paired world, and therefore the driver action that arms it. */
+const PAIRED_RUNNERS = Object.freeze([
+  "run-stardew-native-local-player-paired-companion-live-run.mjs",
+  "run-stardew-paired-channel-smoke.mjs",
+]);
 const PAIRED_DRIVER_ACTION = "paired_companion";
 /**
  * Where the two runners put their own record, and what shape it has. `paired-report.json` carries the four slice
@@ -151,7 +155,7 @@ export function parseLoopArgs(argv = process.argv.slice(2)) {
  * directory, so the comparison is on the last path segment.
  */
 export function isPairedRunner(runner) {
-  return typeof runner === "string" && runner.split(/[\\/]/u).pop() === PAIRED_RUNNER;
+  return typeof runner === "string" && PAIRED_RUNNERS.includes(runner.split(/[\\/]/u).pop());
 }
 
 /**
