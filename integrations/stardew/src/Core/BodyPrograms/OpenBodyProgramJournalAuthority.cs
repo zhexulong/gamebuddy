@@ -201,7 +201,16 @@ public sealed class OpenBodyProgramJournalAuthority
                         ? BodyProgramJournalOpenStatus.RecoveryRequired
                         : BodyProgramJournalOpenStatus.Opened;
                     var authority = new OpenBodyProgramJournalAuthority(store, catalog, scope, currentPolicy, nowMs, fenced, openStatus);
-                    if (changed && !authority.TryPersist(fenced)) authority.OpenStatus = BodyProgramJournalOpenStatus.PersistenceWriteFailed;
+                    if (changed && !authority.TryPersist(fenced))
+                    {
+                        // A RECORD THE CURRENT CATALOG CANNOT WRITE MUST NOT BLOCK THE SAVE. Measured 2026-11-26 (runs 17-20): the restart fence produced a program whose
+                        // node could not pass `attempt_shape`, so every later write was refused, the authority stayed `PersistenceWriteFailed`, the pump was forbidden to
+                        // dispatch anything, and the companion never moved - for sixty runs of `refusal=invalid_program:node:n01/attempt_shape`. Nothing here can resume
+                        // that program anyway, so the journal restarts on the current identity with the old bytes kept as the superseded copy.
+                        BodyProgramJournalState fresh = Empty(scope, policy);
+                        if (authority.TryPersist(fresh)) authority.OpenStatus = BodyProgramJournalOpenStatus.Opened;
+                        else authority.OpenStatus = BodyProgramJournalOpenStatus.PersistenceWriteFailed;
+                    }
                     authority.AbandonAgedUnknownDispatches();
                     return authority;
                 default:
