@@ -160,6 +160,7 @@ public sealed partial class ModEntry : Mod
     /// </summary>
     private static ModEntry? multiplayerChatReceptionOwner;
     private static int multiplayerChatReceptionBaseline;
+    private static long multiplayerChatReceptionSourceId;
 
     /// <summary>The Harmony instance that owns the chat patches, kept alive for the process's life.</summary>
     private static Harmony? chatReceptionHarmony;
@@ -440,6 +441,12 @@ public sealed partial class ModEntry : Mod
             // (run 76: `speaker unresolved;sourceId=0;known=241042845999473639,3191516598232555148`).
             multiplayerChatReceptionPending = true;
             multiplayerChatReceptionBaseline = Game1.chatBox?.messages?.Count ?? 0;
+            // THE SENDER TRAVELS IN THE PACKET, and the sink line does not: measured 2026-11-26 (runs 76-77), every line read from
+            // `ChatBox.messages` answered `sourceFarmerID=0` while two farmers were visible, so the speaker has to come from the
+            // packet the engine is about to read - the presence layer's line is what a player sees, not what the wire said.
+            object? packetSource = msg?.GetType().GetField("sourceFarmerID")?.GetValue(msg)
+                ?? msg?.GetType().GetProperty("sourceFarmerID")?.GetValue(msg);
+            multiplayerChatReceptionSourceId = Convert.ToInt64(packetSource ?? 0L);
         }
         catch
         {
@@ -473,7 +480,9 @@ public sealed partial class ModEntry : Mod
                 : ChatMessage.makeMessagePlaintext(
                     (List<ChatSnippet>)last.GetType().GetField("message")!.GetValue(last)!, false);
             if (string.IsNullOrWhiteSpace(text)) return;
-            long sourceId = Convert.ToInt64(last.GetType().GetField("sourceFarmerID")?.GetValue(last) ?? 0L);
+            long sourceId = multiplayerChatReceptionSourceId != 0L
+                ? multiplayerChatReceptionSourceId
+                : Convert.ToInt64(last.GetType().GetField("sourceFarmerID")?.GetValue(last) ?? 0L);
             // THE SPEAKER BY ID, over every farmer this screen can see: `GetPlayer(id, false)` answered null for the very
             // farmer who said the line (run 26 published it as `not_measured`).
             Farmer? source = sourceId == 0L
