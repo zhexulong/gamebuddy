@@ -288,14 +288,19 @@ internal sealed class HostPlayerScriptChannel
         }
         catch (Exception error)
         {
+            if (this.RetryUnreadableDocument($"exception={error.GetType().Name}"))
+                return true;
             this.Stop("script_unreadable", $"exception={error.GetType().Name}");
             return false;
         }
         if (!TryParseScript(text, out HostPlayerScriptDocument document, out string reasonCode, out string detail))
         {
+            if (this.RetryUnreadableDocument($"{reasonCode};{detail}"))
+                return true;
             this.Stop(reasonCode, detail);
             return false;
         }
+        this.unreadableSinceUtc = null;
         if (document.Steps.Count < this.steps.Count)
         {
             this.Stop("script_rewritten_behind_the_cursor", $"adopted={this.steps.Count};document={document.Steps.Count}");
@@ -324,9 +329,33 @@ internal sealed class HostPlayerScriptChannel
         return true;
     }
 
-    /// <summary>End the channel on the document's own word: every step settled and the fixture will append no more.</summary>
-    private void Complete()
+    private DateTime? unreadableSinceUtc;
+    private int lastUnreadableSecond = -1;
+
+    // THE DOCUMENT IS READ WHILE IT IS WRITTEN. Run 106 ended a whole paired run with `script_unreadable`: the fixture had created the file and was still appending when
+    // this read it, and one partial read must not end the script. The grace is bounded and named, so a genuinely broken document still stops the channel with its
+    // own reason code once the writer has had time to finish.
+    private static readonly TimeSpan UnreadableGrace = TimeSpan.FromSeconds(15);
+
+    private bool RetryUnreadableDocument(string detail)
     {
+        this.unreadableSinceUtc ??= DateTime.UtcNow;
+        TimeSpan waited = DateTime.UtcNow - this.unreadableSinceUtc.Value;
+        if (waited >= UnreadableGrace)
+            return false;
+        int second = (int)waited.TotalSeconds;
+        if (second != this.lastUnreadableSecond)
+        {
+            this.lastUnreadableSecond = second;
+            this.monitor.Log(
+                $"GameBuddy HostPlayerScript cannot read the document yet;{detail};waited={second}s;grace={UnreadableGrace.TotalSeconds}s.",
+                LogLevel.Info);
+        }
+        return true;
+    }
+
+    /// <summary>End the channel on the document's own word: every step settled and the fixture will append no more.</summary>
+    private void Complete()    {
         this.WriteRecord(null, "script", "succeeded", "script_complete");
         this.finished = true;
     }
