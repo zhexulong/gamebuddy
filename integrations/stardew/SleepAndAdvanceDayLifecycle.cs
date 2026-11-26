@@ -1624,6 +1624,13 @@ internal sealed class SleepAndAdvanceDayLifecycle
             return true;
         }
         SettlementMenuOutcome outcome = this.SettleStandingSettlementMenu();
+        // THE WHOLE MENU DECISION, ONCE PER SECOND: whether the stack classifies this menu, whether the engine seam exists and what the commit answered -
+        // run 100 left `menu=ShippingMenu;fadeToBlack=true` standing for the whole wait while the settlement did not even report `CommitUnavailable`.
+        if ((this.dayStartWaitFrames + this.trace.Count) % 60 == 0)
+            this.monitor.Log(
+                $"GameBuddy overnight menu;menu={Game1.activeClickableMenu?.GetType().Name ?? "none"};recognised=true;"
+                + $"seam={(ShippingCommitSeam is not null).ToString().ToLowerInvariant()};outcome={outcome};finished={this.finished.ToString().ToLowerInvariant()}.",
+                LogLevel.Info);
         if (outcome == SettlementMenuOutcome.CommitUnavailable)
         {
             this.Finish("blocked", "shipping_summary_commit_unavailable", null);
