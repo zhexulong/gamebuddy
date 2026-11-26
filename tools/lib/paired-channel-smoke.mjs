@@ -231,10 +231,6 @@ export async function runPairedChannelSmoke({
     requestId: `smoke_sleep_${now()}`,
     idempotencyKey: `smoke_sleep_${now()}`,
   }).catch((error) => Object.freeze({ executionId: null, refused: String(error?.message ?? error) }));
-  const herNight = await waitFor(
-    async () => facts.receipts.find((receipt) => receipt.executionId === herSleep.executionId) ?? null,
-    budgetMs,
-  );
   const followed = appendHostPlayerScript(hostPlayerScript, [sleepStep]);
   const hostNight = followed.ok
     ? await awaitHostPlayerRecords({
@@ -246,6 +242,12 @@ export async function runPairedChannelSmoke({
       })
     : { records: [], timedOut: true, reason: followed.reason };
   const hostSleep = hostNight.records.find((record) => record.stepId === sleepStep.stepId) ?? null;
+  // HER NIGHT SETTLES ONLY AFTER HIS: the engine's barrier needs every player ready, so waiting for her receipt before the Host sleeps
+  // is waiting for something that cannot happen yet - measured 2026-11-26 (runs 71-83), `herSleep: no_receipt` on every run that crossed.
+  const herNight = await waitFor(
+    async () => facts.receipts.find((receipt) => receipt.executionId === herSleep.executionId) ?? null,
+    budgetMs,
+  );
   // THE DAY IS READ WHILE THE NIGHT IS STILL CROSSING, IF IT IS: both players declared ready (`ready=2/2`) and the engine's `doSleep`
   // runs after that, so a single read taken the instant her dispatch returned answers 5 -> 5 for a crossing that had not happened yet.
   // Measured 2026-11-26 (run 70): the Host's own sleep record settled `sleeping` - which only happens once `Date.TotalDays` moved or
