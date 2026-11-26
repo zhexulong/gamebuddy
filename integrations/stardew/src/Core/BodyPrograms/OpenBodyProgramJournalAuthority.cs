@@ -211,6 +211,10 @@ public sealed class OpenBodyProgramJournalAuthority
                         if (authority.TryPersist(fresh)) authority.OpenStatus = BodyProgramJournalOpenStatus.Opened;
                         else authority.OpenStatus = BodyProgramJournalOpenStatus.PersistenceWriteFailed;
                     }
+                    // A STORED PROGRAM THE CURRENT CATALOG CANNOT WRITE KEEPS EVERY WRITE REFUSED. Measured 2026-11-26 (runs 17-21): the journal held a fenced program whose
+                    // node failed `attempt_shape`, so submit and admission persisted nothing, the authority stayed `PersistenceWriteFailed`, and the pump was forbidden to
+                    // dispatch - the companion never moved, 0 executions, for sixty runs. Nothing can resume that program, so it is dropped and the survivors are written.
+                    authority.DropUnpersistablePrograms();
                     authority.AbandonAgedUnknownDispatches();
                     return authority;
                 default:
@@ -1285,6 +1289,26 @@ public sealed class OpenBodyProgramJournalAuthority
     private bool TryProgram(string id, out BodyProgramJournalProgram? program) { program = this.state.Programs.SingleOrDefault(item => item.Program.ProgramId == id); return program is not null && program.State == BodyProgramState.Active; }
     /// <summary>Why the last persistence attempt was refused, when one was.</summary>
     internal string? LastPersistenceRefusal { get; private set; }
+
+    /// <summary>A record this catalog cannot write is dropped, so one ghost program cannot freeze the whole journal.</summary>
+    private void DropUnpersistablePrograms()
+    {
+        if (this.OpenStatus != BodyProgramJournalOpenStatus.PersistenceWriteFailed) return;
+        var kept = new List<BodyProgramJournalProgram>();
+        var dropped = new List<string>();
+        foreach (BodyProgramJournalProgram program in this.state.Programs)
+        {
+            kept.Add(program);
+            if (!TryPersist(this.state with { Programs = Array.AsReadOnly(kept.ToArray()) }))
+            {
+                kept.RemoveAt(kept.Count - 1);
+                dropped.Add(program.Program.ProgramId);
+            }
+        }
+        if (dropped.Count == 0) return;
+        if (TryPersist(this.state with { Programs = Array.AsReadOnly(kept.ToArray()) }))
+            this.OpenStatus = BodyProgramJournalOpenStatus.Opened;
+    }
 
     private bool TryPersist(BodyProgramJournalState next) { next = BodyProgramJournalRetention.Trim(next); if (!BodyProgramJournalPersistence.TryValidate(next, out string? refusal) || !BodyProgramJournalPersistence.MatchesCatalogProgram(next, this.catalog, this.scope)) { this.LastPersistenceRefusal = refusal ?? "catalog_mismatch"; this.OpenStatus = BodyProgramJournalOpenStatus.PersistenceWriteFailed; return false; } try { if (!this.store.TryWrite(BodyProgramJournalPersistence.Encode(next, this.catalog, this.scope))) { this.OpenStatus = BodyProgramJournalOpenStatus.PersistenceWriteFailed; return false; } this.state = BodyProgramJournalPersistence.FreezeState(next); return true; } catch { this.OpenStatus = BodyProgramJournalOpenStatus.PersistenceWriteFailed; return false; } }
     private static BodyProgramJournalState Empty(BridgeScope scope, BodyProgramPolicyIdentity policy) => new(BodyProgramJournalPersistence.SchemaVersion, scope, policy, 0, Array.Empty<BodyProgramJournalProgram>(), Array.Empty<BodyProgramJournalEvent>());
