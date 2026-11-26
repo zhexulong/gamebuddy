@@ -203,6 +203,8 @@ export const DAY_ONE_CLAIM_MARKERS = Object.freeze([
 // Ninety seconds of a first turn with no dispatch is a fact about the run, not a slow game.
 const MORNING_DISPATCH_WAIT_MS = 120_000;
 const MORNING_SETTLE_MS = 60_000;
+/** How long the rebuilt session has to prove itself with one fresh observation before S4 may read anything from it. */
+const SESSION_BOUNDARY_SETTLE_MS = 30_000;
 const S3_SILENCE_MS = 180_000;
 const S3_BEDTIME_WAIT_MS = 420_000;
 
@@ -1575,6 +1577,21 @@ export async function runPairedLiveRun({
       },
     });
     session = await openSessionWhenThePipeExists(openSession, { now, pollMs });
+    // HER SIDE NEEDS A MOMENT TO DROP THE OLD GENERATION: the Mod admits ONE bridge consumer, so a connection opened in the same instant is admitted and then invalidated (`her log: invalidated the
+    // local execution because the bridge disconnected`), which left S4 asking a session that never observed anything (measured 2026-11-26: `herAfterBoundary={observes:0,facts:[multiplayer_chat x2]}`).
+    // The boundary is established when a fresh observation answers, and that reading is what S4 is allowed to rely on.
+    const boundaryDeadline = now() + SESSION_BOUNDARY_SETTLE_MS;
+    let boundaryError = "no_reading_attempted";
+    while (now() < boundaryDeadline) {
+      try {
+        await observeFn();
+        return Object.freeze({ established: true, error: null });
+      } catch (error) {
+        boundaryError = String(error?.message ?? error);
+        await new Promise((resolveDelay) => setTimeout(resolveDelay, pollMs));
+      }
+    }
+    return Object.freeze({ established: false, error: boundaryError });
   };
 
   const selected = new Set(slices);
@@ -1987,7 +2004,11 @@ export async function runPairedLiveRun({
     // is always empty on this path (the run stopped opening turns of its own), which is why every daily run read `no_next_day_turn` whether she answered or not (runs 38-41).
     const herVoiceMark = receipts.length;
     const boundaryFactMark = worldFacts.length;
-    await rebuildSession("paired_session_boundary_before_the_next_day");
+    const boundary = await rebuildSession("paired_session_boundary_before_the_next_day");
+    if (boundary.established !== true)
+      return verdict("s4_memory", "not_measured", `session_boundary_not_established:${boundary.error}`, {
+        sessionBoundary: "fresh_game_runtime_session_on_the_same_continuity_identity",
+      });
     await withBudget(askCompanion(sliceAllocation("s4_memory")), budgetMs);
     const nextDayTurns = receipts
       .slice(herVoiceMark)
