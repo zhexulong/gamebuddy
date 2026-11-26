@@ -580,7 +580,11 @@ internal sealed class HostPlayerScriptChannel
         }
         this.lastWaitReason = null;
 
-        if (!LocationMatches(location, step.Location))
+        // A STEP THAT NAMES NO LOCATION IS NOT A STEP TO WARP SOMEWHERE. The sleep step is written without one (the bed is
+        // wherever the farmer already is), and treating that as "wrong map" sent it looking for a warp to an empty name and
+        // refusing with a route error - measured 2026-11-26, run 65: `step=sleep rejected: script_stopped_by:sleep` while he
+        // stood in FarmHouse at 10,9 and the world was already entering `Game1.NewDay`.
+        if (!string.IsNullOrEmpty(step.Location) && !LocationMatches(location, step.Location))
         {
             Warp? door = location.warps.FirstOrDefault(candidate =>
                 !candidate.npcOnly.Value && string.Equals(candidate.TargetName, step.Location, StringComparison.Ordinal));
