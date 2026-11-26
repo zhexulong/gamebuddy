@@ -196,6 +196,13 @@ public sealed class OpenBodyProgramJournalAuthority
                     if (!BodyProgramJournalPersistence.TryDecode(read.Payload, catalog, scope, out BodyProgramJournalState? decoded) || decoded is null)
                         return new(store, catalog, scope, currentPolicy, nowMs, Empty(scope, policy), BodyProgramJournalOpenStatus.Corrupt);
 
+                    // A JOURNAL WRITTEN UNDER ANOTHER LAUNCH IS UNREADABLE, NOT RECOVERABLE. Measured 2026-11-26 (runs 17-25): `policyIdentity` changes on every launch (it is minted
+                    // with the capability publication), so a stored journal always carries the previous launch's identity while its nodes were stamped with that same older one.
+                    // Every write was then refused - `invalid_program:node:n01/attempt_policy_stale:f44768b5…/5c5d6e39…` - the authority stayed `PersistenceWriteFailed`, the pump was
+                    // forbidden to dispatch, and the companion never moved for sixty runs. Nothing in that journal can be resumed either way, so it is set aside exactly like an
+                    // older schema: the bytes are kept as the superseded copy and the journal starts on the current identity.
+                    if (decoded.PolicyIdentity.IsValid && !decoded.PolicyIdentity.Equals(policy))
+                        return Supersede(store, catalog, scope, policy, currentPolicy, nowMs, fromSchema, decoded.Programs.Count, 0);
                     BodyProgramJournalState fenced = RestartFence(decoded, out bool changed);
                     BodyProgramJournalOpenStatus openStatus = changed || fenced.Programs.Any(program => program.State == BodyProgramState.RecoveryRequired)
                         ? BodyProgramJournalOpenStatus.RecoveryRequired
