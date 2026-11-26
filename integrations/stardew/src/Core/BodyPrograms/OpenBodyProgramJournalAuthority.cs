@@ -446,7 +446,10 @@ public sealed class OpenBodyProgramJournalAuthority
             GrantId = null,
             ExecutionBinding = null,
             CanonicalBoundArguments = BodyProgramValidation.FreezeMap(materialized),
-            AttemptPolicyIdentity = policy,
+            // THE JOURNAL'S IDENTITY IS THE ONE IT MAY PERSIST. Measured 2026-11-26 (runs 17-19): the challenge stamped the freshly observed policy while the journal still
+            // carried an older one, so the write failed validation (`invalid_program:node:n01/attempt_shape` -> `status=PersistenceWriteFailed`) and the pump could never
+            // dispatch - the companion never moved. One fact, one spelling: the identity the journal stores is the identity its nodes carry.
+            AttemptPolicyIdentity = this.state.PolicyIdentity.IsValid ? this.state.PolicyIdentity : policy,
             ClaimOwnership = BodyProgramValidation.FreezeMap(descriptor.DerivedResourceClaims.Keys.ToDictionary(key => key, _ => BodyProgramClaimOwnershipState.NotAcquired, StringComparer.Ordinal)),
             DerivedDeadlineMs = derivedDeadlineMs,
             ReceiptId = null,
