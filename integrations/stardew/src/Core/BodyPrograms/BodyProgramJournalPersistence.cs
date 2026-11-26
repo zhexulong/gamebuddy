@@ -278,16 +278,25 @@ public static class BodyProgramJournalPersistence
         }
         else
         {
-            if (node.AdmissionAttempt != node.NodeAttempt || node.CanonicalBoundArguments is null || node.AttemptPolicyIdentity is null || !node.AttemptPolicyIdentity.IsValid
-                || !node.AttemptPolicyIdentity.Equals(journalPolicy) || node.ClaimOwnership is null || node.ClaimOwnership.Count != descriptor.DerivedResourceClaims.Count
-                || !BodyProgramValidation.IsValidDerivedDeadlineMs(node.DerivedDeadlineMs)
-                || !descriptor.DerivedResourceClaims.Keys.OrderBy(key => key, StringComparer.Ordinal).SequenceEqual(node.ClaimOwnership.Keys.OrderBy(key => key, StringComparer.Ordinal), StringComparer.Ordinal)
-                || node.ClaimOwnership.Any(pair => !BodyProgramValidation.IsResourceClaimKey(pair.Key) || !Enum.IsDefined(pair.Value) || !IsClaimOwnershipValidForState(node.State, pair.Value))
-                || node.CanonicalBoundArguments.Count != descriptor.CanonicalArguments.Count
-                || !descriptor.CanonicalArguments.Keys.OrderBy(key => key, StringComparer.Ordinal).SequenceEqual(node.CanonicalBoundArguments.Keys.OrderBy(key => key, StringComparer.Ordinal), StringComparer.Ordinal)
-                || node.CanonicalBoundArguments.Any(pair => !BodyProgramValidation.IsIdentifier(pair.Key) || pair.Value is null || !BodyProgramValidation.IsValidCanonicalValue(pair.Value, pair.Value.Kind)
-                    || !descriptor.CanonicalArguments.TryGetValue(pair.Key, out BodyProgramCanonicalValue? declared) || declared is null || pair.Value.Kind != declared.Kind))
-                { refusal = "attempt_shape"; return false; }
+            // ONE CODE PER CAUSE. This compound predicate answered `attempt_shape` for eight different facts, so a live journal could only say "this node cannot be written"
+            // and four runs were spent guessing which one (measured 2026-11-26: `refusal=invalid_program:node:n01/attempt_shape`, nothing dispatched, six runs).
+            if (node.AdmissionAttempt != node.NodeAttempt) { refusal = "attempt_admission"; return false; }
+            if (node.CanonicalBoundArguments is null) { refusal = "attempt_args_missing"; return false; }
+            if (node.AttemptPolicyIdentity is null || !node.AttemptPolicyIdentity.IsValid) { refusal = "attempt_policy_missing"; return false; }
+            if (!node.AttemptPolicyIdentity.Equals(journalPolicy)) { refusal = "attempt_policy_stale"; return false; }
+            if (node.ClaimOwnership is null) { refusal = "attempt_claims_missing"; return false; }
+            if (node.ClaimOwnership.Count != descriptor.DerivedResourceClaims.Count) { refusal = "attempt_claims_count"; return false; }
+            if (!BodyProgramValidation.IsValidDerivedDeadlineMs(node.DerivedDeadlineMs)) { refusal = "attempt_deadline"; return false; }
+            if (!descriptor.DerivedResourceClaims.Keys.OrderBy(key => key, StringComparer.Ordinal).SequenceEqual(node.ClaimOwnership.Keys.OrderBy(key => key, StringComparer.Ordinal), StringComparer.Ordinal))
+                { refusal = "attempt_claims_keys"; return false; }
+            if (node.ClaimOwnership.Any(pair => !BodyProgramValidation.IsResourceClaimKey(pair.Key) || !Enum.IsDefined(pair.Value) || !IsClaimOwnershipValidForState(node.State, pair.Value)))
+                { refusal = "attempt_claims_state"; return false; }
+            if (node.CanonicalBoundArguments.Count != descriptor.CanonicalArguments.Count) { refusal = "attempt_args_count"; return false; }
+            if (!descriptor.CanonicalArguments.Keys.OrderBy(key => key, StringComparer.Ordinal).SequenceEqual(node.CanonicalBoundArguments.Keys.OrderBy(key => key, StringComparer.Ordinal), StringComparer.Ordinal))
+                { refusal = "attempt_args_keys"; return false; }
+            if (node.CanonicalBoundArguments.Any(pair => !BodyProgramValidation.IsIdentifier(pair.Key) || pair.Value is null || !BodyProgramValidation.IsValidCanonicalValue(pair.Value, pair.Value.Kind)
+                || !descriptor.CanonicalArguments.TryGetValue(pair.Key, out BodyProgramCanonicalValue? declared) || declared is null || pair.Value.Kind != declared.Kind))
+                { refusal = "attempt_args_value"; return false; }
         }
 
         if (node.ExecutionBinding is not null && (!BodyProgramValidation.IsValidExecutionBinding(node.ExecutionBinding) || node.ExecutionBinding.NodeId != node.NodeId
