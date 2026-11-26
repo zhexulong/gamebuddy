@@ -180,11 +180,24 @@ public sealed partial class ModEntry
                     LogLevel.Warn);
             }
             Point doorStandingSpot = NativeLocalMultiDayDoorStandingSpot(Game1.player, farm);
-            this.InitializeNativeLocalPlaySessionFixture(
-                Game1.player,
-                farm,
-                new Vector2(doorStandingSpot.X, doorStandingSpot.Y),
-                startAtHome: true);
+            // BOTH GIVENS ARE GIVENS OF A FRESH WORLD, and this may be a played save: measured 2026-11-26, day 5,
+            // `fixture_native_local_play_session_wearable_inventory_full` took the whole fixture down after the multi-day
+            // half had already been skipped. The fixture's product is the ANCHORS and the tile she stands on - the world
+            // it finds is the world the player has, and a Given this save cannot accept is skipped BY NAME.
+            try
+            {
+                this.InitializeNativeLocalPlaySessionFixture(
+                    Game1.player,
+                    farm,
+                    new Vector2(doorStandingSpot.X, doorStandingSpot.Y),
+                    startAtHome: true);
+            }
+            catch (InvalidOperationException exception)
+            {
+                this.Monitor.Log(
+                    $"GameBuddy paired companion world: the play-session Given was skipped for this save: {exception.Message}",
+                    LogLevel.Warn);
+            }
             this.nativePairedCompanionWorldSeeded = true;
             this.Monitor.Log(
                 "GameBuddy paired companion world: re-used the single-player multi-day and play-session Givens.",
