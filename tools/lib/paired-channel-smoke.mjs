@@ -246,15 +246,6 @@ export async function runPairedChannelSmoke({
       })
     : { records: [], timedOut: true, reason: followed.reason };
   const hostSleep = hostNight.records.find((record) => record.stepId === sleepStep.stepId) ?? null;
-  // A SECOND LOOK, NOT A LONGER FIRST ONE: her `sleep` settles only once every player is ready (`WorldLifecycleActionHandler.cs:28` ->
-  // `RequestLocalAdvanceDay`), which cannot happen before the Host's own step - so the wait above is structurally early. Moving that wait
-  // after the Host's sleep made the next request time out (`bridge_response_timeout`, run 84), so this reads once more with a short bound
-  // and keeps whatever the first look had.
-  const herNightAfterHost = await waitFor(
-    async () => facts.receipts.find((receipt) => receipt.executionId === herSleep.executionId) ?? null,
-    Math.trunc(budgetMs / 8),
-  );
-  const herNightFinal = herNightAfterHost ?? herNight;
   // THE DAY IS READ WHILE THE NIGHT IS STILL CROSSING, IF IT IS: both players declared ready (`ready=2/2`) and the engine's `doSleep`
   // runs after that, so a single read taken the instant her dispatch returned answers 5 -> 5 for a crossing that had not happened yet.
   // Measured 2026-11-26 (run 70): the Host's own sleep record settled `sleeping` - which only happens once `Date.TotalDays` moved or
@@ -267,10 +258,10 @@ export async function runPairedChannelSmoke({
   }
   beats.push(
     beat("the_night_crossed", dayBefore !== null && dayAfter !== null && dayAfter !== dayBefore, {
-      herSleep: herNightFinal?.state ?? herSleep.refused ?? "no_receipt",
+      herSleep: herNight?.state ?? herSleep.refused ?? "no_receipt",
       // WHY IT WAS REFUSED, not only that it was: `rejected` alone sends the next reader to the harness instead of to the
       // engine's own refusal code.
-      herSleepDetail: herNightFinal?.reasonCode ?? herNightFinal?.detail ?? herSleep.refused ?? null,
+      herSleepDetail: herNight?.reasonCode ?? herNight?.detail ?? herSleep.refused ?? null,
       herEntry: herEntry.refused ?? "sent",
       // A BARE `rejected` NAMES NOTHING - the rule this repository keeps paying for. State and code together, always.
       herEntryState:
