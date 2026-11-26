@@ -5,6 +5,7 @@ import { join } from "node:path";
 import test from "node:test";
 import { parseReceiptEvidence } from "./lib/multiday-baseline.mjs";
 import { readPlacementHandshake } from "./lib/paired-companion-placement.mjs";
+import { DAILY_TASK_PROMPT_ZH, dayTaskSchedule } from "./lib/multiday-daily-tasks.mjs";
 import { fixtureActions, fixtureScenario } from "./lib/stardew-native-local-player-fixture.mjs";
 import {
   gameClockHhmmFromMs,
@@ -1512,6 +1513,9 @@ test("one launch prints four slice lines, and a missing second body is never a p
       traceDir: dir,
       hostPlayerScript: join(dir, "host-player-script.json"),
       hostPlayerScriptRecords: recordsPath,
+      // THIS TEST IS ABOUT THE FOUR SLICES' OWN WIRING: the day's task is spoken by `voice` steps of its own, and the
+      // static records below encode the Host player's step numbering. A dedicated test owns the day-task line.
+      speakTheDaysTask: false,
       sessionFactory: async ({ onFact }) => {
         // SHE IS ASKED BY SPEAKING, so this fake is the PRODUCT: whenever a new `voice_` step appears in the Host
         // player's script, the lobby line has reached her and she answers it with an execution receipt. `runTurn`
@@ -1694,6 +1698,76 @@ test("the run refuses to start S1 when the world stages her on the anchor, and a
     assert.equal(staging.payload.reads.distance, 0);
     assert.equal(staging.payload.reads.separationMinimum, 7, "the window is the record's, not this run's");
     assert.equal(staging.payload.reads.separationMaximum, 15);
+  } finally {
+    console.log = original;
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+/**
+ * THE DAY'S WORK COMES OUT OF THE MOCK PLAYER'S MOUTH.
+ *
+ * The paired run used to ask only its own four micro-questions, so a co-op day carried no task at all - a farm with
+ * one parsnip and one chest is a farm with nothing to do. The first thing the teammate says is now the single-player
+ * rotation's own sentence for day 1, which is the property this test protects: the sentence is the schedule's, and it
+ * travels as a `say` step rather than as injected text.
+ */
+test("the first thing the mock player says is the day1 task from the shared rotation", async () => {
+  const dir = scratch();
+  const scriptPath = join(dir, "host-player-script.json");
+  const printed = [];
+  const original = console.log;
+  console.log = (line) => printed.push(String(line));
+  try {
+    writeFileSync(
+      join(dir, "host-player-records.jsonl"),
+      placementRows()
+        .map((record) => JSON.stringify(record))
+        .join("\n"),
+    );
+    let answered = 0;
+    await runPairedLiveRun({
+      config: {},
+      traceDir: dir,
+      hostPlayerScript: scriptPath,
+      hostPlayerScriptRecords: join(dir, "host-player-records.jsonl"),
+      sessionFactory: async ({ onFact }) => {
+        const watcher = setInterval(() => {
+          let steps = [];
+          try {
+            steps = JSON.parse(readFileSync(scriptPath, "utf8")).steps ?? [];
+          } catch {
+            return;
+          }
+          const voices = steps.filter((step) => String(step.stepId ?? "").startsWith("voice_"));
+          while (answered < voices.length) {
+            answered += 1;
+            onFact?.({ type: "execution_receipt", payload: { actionId: "harvest_crop", state: "succeeded" } });
+          }
+        }, 10);
+        return {
+          client: { close: () => {} },
+          runTurn: async () => {
+            throw new Error("injected");
+          },
+          dispose: () => clearInterval(watcher),
+        };
+      },
+      observe: async () => ripeSnapshot({ tile: { x: 30, y: 18 }, harvestTargets: [], chests: [] }),
+      now: (() => {
+        let clock = 0;
+        return () => (clock += 1_000);
+      })(),
+      pollMs: 0,
+    });
+
+    const document = JSON.parse(readFileSync(scriptPath, "utf8"));
+    const first = document.steps[0];
+    assert.equal(first?.action, "say", "the first step is the teammate speaking");
+    assert.equal(first?.stepId, "voice_1", "and it is the first spoken line, not a milestone");
+    const expectedId = dayTaskSchedule({ runOffset: 0, judgesAPublishedFact: () => true })(1);
+    const expected = DAILY_TASK_PROMPT_ZH[expectedId];
+    assert.equal(first?.text, expected, "the sentence is the rotation's own, not a second copy of it");
   } finally {
     console.log = original;
     rmSync(dir, { recursive: true, force: true });

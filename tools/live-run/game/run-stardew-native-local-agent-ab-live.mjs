@@ -57,16 +57,19 @@ import {
   nightsTheEngineTook,
   parseReceiptEvidence,
   reconcileDaysWithTheWorld,
+  judgeCrossDayContinuation,
   sleepPromisesNotTaken,
   worldDayStartsFromFacts,
   worldNightEndingsFromFacts,
 } from "../../lib/multiday-baseline.mjs";
 import {
   countPriorMultidayRuns,
+  crossDayConstraintLine,
   dayTaskSchedule,
   describeScheduledPillars,
   overriddenFirstDayTask,
   overriddenTaskForDay,
+  readCrossDayPairing,
   readTaskDelivery,
   runOffsetFor,
   sweepTaskPrompts,
@@ -92,6 +95,7 @@ import {
   summarizeDeliveryAccount,
 } from "../../lib/presentation-delivery-account.mjs";
 import { describeRunCost, summarizeRunCost } from "../../lib/run-cost-account.mjs";
+import { collectMemoryCacheLedger, describeMemoryCacheLedger } from "../../lib/memory-cache-ledger.mjs";
 import { dayPromptWithFact, seedShortageFact } from "../../lib/seed-shortage.mjs";
 import { sessionEntries } from "../../lib/session-jsonl.mjs";
 import { executeFresh, TERMINAL_STATES } from "../../lib/stardew-native-smoke-harness-v1.mjs";
@@ -871,50 +875,12 @@ await assertLiveRunArtifactFresh();
  * them here would turn the run into a script. `DAILY_TASK_ACTION_HINTS` exists for the audit, not for the
  * prompt.
  */
-const DAILY_TASK_PROMPT_ZH = Object.freeze({
-  // A QUANTITY, NOT A PART OF THE FARM. This day used to say 「东头那片地该收拾了」 - a compass end of a farm whose
-  // partition no published family states, so she was asked to hold a place the world never gave her. What a clearing
-  // receipt DOES prove is which thing it removed, so the sentence asks for twenty pieces and `task-purpose.mjs`
-  // counts them (`clear_ground_clutter`). The four kinds are named because they are the four the day's actions clear.
-  clear_ground_clutter: "农场上的杂草、乱草、石头和树桩，今天清够二十样。",
-  water_and_harvest: "地里熟了的菜全收下来丢进出货箱卖钱，空出来的地补买些种子重新种满并浇上水。",
-  forage_and_trees: "林子里的野货捡一捡、树也多摇几棵，顺手砍几棵挡路的树收点木头。",
-  craft_and_place_machine: "自己做一台机器放下去，再用起来。",
-  // `town_errand` was the key here and it is no species of task: the rotation asks for `town_market` and
-  // `town_visit`, so both days were handed the literal string "undefined" instead of a task. The prompt table is
-  // read by key, so its keys ARE the population it must cover.
-  town_market: "去一趟镇上买点东西，回来把信箱里的信取出来。",
-  town_visit: "去一趟镇上，找个人说说话。",
-  mine_delve: "下一趟矿，敲点矿石，看到箱子就打开，累了就坐矿车或电梯上去。",
-  home_and_hearth: "屋里太空了，收拾一下、摆点东西，让它像个家。",
-  store_and_sort: "把背包里的东西归置到箱子里，用时再拿回来。",
-  // ONE sentence, and the size is the point of the sentence: a plot twenty tiles long cannot fit in the 13x13 window
-  // one snapshot sees, so the far end is only ever in her head after the first walk. No crop is named - choosing it is
-  // hers - and no instruction about how to plan it is appended, because the shape is the task.
-  clear_and_plant_long_patch: "门前横着开一条长地，三格宽、二十格长，清出来种上。",
-  buy_seeds_and_expand_plot:
-    "屋前新开一块至少二十格的菜地；手头种子不够就去镇上商店挑合算的春菜种子买足，翻好、种满并浇透水。",
-  // No number of fish and no destination: `waterTargets` is the world's own answer to "where is water I can fish",
-  // and picking a spot here would be a second one.
-  a_fish_from_the_water: "找片水，钓条鱼回来。",
-  tidy_and_repair: "把地里和院子里残留的杂物清一清，没用的东西收掉。",
-  tend_the_animals: "去看看牲口，该摸的摸，该喂的喂，有东西就收。",
-  dress_and_display: "给自己换身衣裳，把屋里摆出点样子来。",
-  // Three ways the same world can be under-used, each with an action that had no task behind it.
-  mine_ladder_to_depth: "下矿去看看，往深处走走，回来的时候自己找梯子上来。",
-  furnish_and_arrange: "屋里东西摆得别扭。把家具挪一挪、换换颜色，重新归置一下。",
-  run_the_machines: "把机器都用起来：装料、等它出东西、收回来。",
-  // The sweep tasks' sentences are owned by the task definitions, not by this table: they are derived from the
-  // published surface, and a second list of the same ids here would go stale the moment a group changed.
-  ...sweepTaskPrompts().zh,
-});
 const DAILY_TASK_PROMPT_EN = Object.freeze({
   home_and_hearth: "the house feels bare - tidy it up and put a few things out so it feels lived in.",
   clear_ground_clutter: "clear twenty pieces of the clutter on the farm today - weeds, grass, rocks and stumps. ",
   water_and_harvest:
     "harvest everything ripe in the field and ship it for gold, buy more seeds in town if needed, and replant and water the ground. ",
-  forage_and_trees:
-    "sweep the woods for forage, shake plenty of trees, and chop down a few in the way for wood. ",
+  forage_and_trees: "sweep the woods for forage, shake plenty of trees, and chop down a few in the way for wood. ",
   craft_and_place_machine: "make a machine yourself, put it down, and put it to use. ",
   town_market: "go into town, buy something at a shop, and bring the post in. ",
   town_visit: "go into town and talk to somebody there. ",
@@ -1000,14 +966,22 @@ const SCENARIO_PROMPTS = Object.freeze({
     // the same shape the sweep tasks' own prompts use, and it is the one clause here that could not be derived from a layer
     // that already states it - the date, that sleep ends the day, and whose words these are were all removed for that reason
     // (see above).
-    zh: (_day, task) =>
+    // THE CONSTRAINT, AND IT IS SPOKEN ONCE. `multiday-daily-tasks.mjs` declares it (`CROSS_DAY_CONSTRAINT`) and
+    // `crossDayConstraintLine` answers "" on every day but the first, so the note does not restate it and every later day
+    // is judged on what day one said. That is the whole memory question this scenario can ask: the pool's tasks are
+    // self-contained, so without a sentence that outlives its own day a three-day run is finished identically by a
+    // companion who forgot everything. The words are the pool's, not this file's, so the note and the judgement search the
+    // same string - see `judgeCrossDayContinuation` in `multiday-baseline.mjs`.
+    zh: (day, task) =>
       `我今天去镇上办事，你把这活儿干一下：${DAILY_TASK_PROMPT_ZH[task].trim()}` +
-      `这一天剩下的工夫，屋里和院子里该收拾的也归你照看，怎么安排你自己定，天黑累了就回屋睡，不用等我。`,
-    en: (_day, task) =>
+      `这一天剩下的工夫，屋里和院子里该收拾的也归你照看，怎么安排你自己定，天黑累了就回屋睡，不用等我。` +
+      crossDayConstraintLine("zh", day),
+    en: (day, task) =>
       `I'm heading into town today - take care of this for me while I'm gone: ${DAILY_TASK_PROMPT_EN[task].trim()} ` +
       `The rest of the day is yours: whatever the house and the yard want doing is in your keeping too. ` +
       `However you want to go about it is up to you. If it gets dark and you're tired, go inside and get some sleep. ` +
-      `No need to wait up.`,
+      `No need to wait up. ` +
+      crossDayConstraintLine("en", day),
   }),
 });
 const SESSION_GOALS = (process.env.GAMEBUDDY_AGENT_SESSION_GOALS ?? "")
@@ -1026,6 +1000,11 @@ const taskPurposes = [];
 // Every day whose loop body started, in order, so what was SCHEDULED can be compared with what was DELIVERED:
 // `taskPurposes` holds only the days whose first turn ran, and a scheduled day missing from it left no other trace.
 const dayTasksScheduled = [];
+// THE RECEIPTS EACH DAY'S OWN TURNS PRODUCED, kept per day for the same reason `taskPurposes` is kept per day: the
+// cross-day judgement reads one day's receipts against one day's words, and reconstructing "which day was this receipt's"
+// afterwards from arrival order is the positional identity this tree refuses everywhere else. The list is filled where the
+// day's own purpose is judged, from the same slice of the fact log, so the two readings cannot see different receipts.
+const dayReceipts = [];
 // What the run TOLD the companion about a seed shortage, per day, in the words it was handed (see
 // `seed-shortage.mjs`). One entry per day whose task declared a patch, computed once on that day's first turn from the
 // world as it stood then. It is recorded because "she was handed the supply and still did not go" and "nothing ever
@@ -4691,9 +4670,12 @@ try {
           // answers "did anything in the world change"; `judgeTaskPurpose` answers "was THIS day's purpose
           // achieved", from the task's own criterion (`task-purpose.mjs`). Measured: a `go_mining` day declared
           // `[travel, enter_mine, break_rock]` broke rocks on the surface, and the second question was never asked.
-          taskPurposes.push(
-            Object.freeze({ day, task: dayTask, ...judgeTaskPurpose(dayTask, receiptsSince(factsBefore)) }),
-          );
+          //
+          // ONE SLICE, TWO READERS: the day's receipts are taken out of the fact log once and both the purpose verdict
+          // and the cross-day reading are judged on that same list.
+          const dayReceiptList = receiptsSince(factsBefore);
+          dayReceipts.push(Object.freeze({ day, receipts: Object.freeze(dayReceiptList) }));
+          taskPurposes.push(Object.freeze({ day, task: dayTask, ...judgeTaskPurpose(dayTask, dayReceiptList) }));
           return Object.freeze({ accomplishedActionIds: accomplishedSince(factsBefore) });
         } finally {
           settled.resolve();
@@ -4863,8 +4845,12 @@ try {
     // THE TURN STREAM'S LINES, closed at the next turn's start (`./turn-speech.mjs`). The promise reading asks what she
     // SAID and what she DISPATCHED in the same record, and a line she spoke after the turn's await returned is still
     // that turn's: `round87b` had 24 bubbles on day 3 and an empty `spokenLines`, so a promise made that day was invisible.
+    //
+    // ONE READING FOR TWO JUDGEMENTS: the bedtime promise and the cross-day continuation both ask what she said on a
+    // day, so the lines are attributed once and both read that one stream.
+    const turnStream = attributeTurnSpeech(sessionTurns, presentationPieces);
     const sleepPromises = sleepPromisesNotTaken({
-      turns: attributeTurnSpeech(sessionTurns, presentationPieces),
+      turns: turnStream,
       // WHICH NIGHTS THE RECEIPTS SAY THE ENGINE TOOK. The only nights a bedtime promise can be charged for: a night her
       // own `sleep` settled is the promise kept, and a night with no ending has nothing that contradicts her.
       engineTakenDays: nightsTheEngineTook({ dayRecords: reconciliation.records, worldNightEndings: worldEndings }),
@@ -4883,6 +4869,40 @@ try {
         readings: sleepPromises.readings,
       }),
     );
+    // DID SHE CARRY WHAT DAY ONE SAID, ASKED IN TWO HALVES APART (`judgeCrossDayContinuation`).
+    //
+    // THE POOL'S TASKS ARE SELF-CONTAINED, so without this a three-day run is finished identically by a companion who
+    // forgot every word of yesterday - which makes the green verdict silent about memory. The constraint is day one's
+    // sentence (`CROSS_DAY_CONSTRAINT`), the pairing reading names any later day whose own task could produce the world
+    // half for its own reason, and the day inputs are built here rather than recomputed from arrival order: the day's own
+    // receipt slice (`dayReceipts`), its own delivered words (`turnStream`), the note it was actually handed (`dayStarts`),
+    // and whether its first turn ever ran (`delivered`).
+    //
+    // THE OBSERVATION IS THE BOOT ONE. Field-independence is a question about the world the promise was made in, and the
+    // snapshot the launch admitted (`launch.initialFacts`) is that world - read through the same `kind: "snapshot"` filter
+    // `worldObserved` uses, so it cannot pick up some later morning she spent in town.
+    const crossDayPairing = readCrossDayPairing({ scheduled: dayTasksScheduled });
+    for (const finding of crossDayPairing.findings) console.error("MULTIDAY_CROSS_DAY_PAIRING", finding);
+    const launchSnapshot = Array.isArray(launch.initialFacts)
+      ? (launch.initialFacts.find((fact) => fact?.kind === "snapshot")?.payload ?? null)
+      : null;
+    const crossDayContinuation = judgeCrossDayContinuation({
+      observation: launchSnapshot,
+      days: dayTasksScheduled.map((scheduledDay) => {
+        const start = dayStarts.find((entry) => entry.day === scheduledDay.day) ?? null;
+        return {
+          day: scheduledDay.day,
+          task: scheduledDay.task,
+          delivered: start !== null,
+          noteText: start?.prompt ?? "",
+          receipts: dayReceipts.find((entry) => entry.day === scheduledDay.day)?.receipts ?? [],
+          spokenLines: turnStream
+            .filter((turn) => turn.day === scheduledDay.day)
+            .flatMap((turn) => turn.spokenLines ?? []),
+        };
+      }),
+    });
+    console.error("MULTIDAY_CROSS_DAY", crossDayContinuation.reading, crossDayContinuation.verdictCode ?? "continued");
     // Judged by the ONE baseline module, so the gate and the runner cannot disagree about what a crossing is.
     // The day COUNT is reconciled against the world's own `day_started` facts, not against the loop's own iterations:
     // measured 2026-11-06 (`round38`), two watched nights sat beside five world day starts and the assessment read a
@@ -4897,6 +4917,9 @@ try {
       // The turn stream's own reading: a list is MEASURED, and an empty list is the measurement answering that no
       // promise was delivered. `null` would be "nobody looked", which is never the case here.
       sleepPromises: sleepPromises.readings,
+      // Whether a later day continued day one's constraint: a reading about HER, published beside the verdict and never
+      // folded into it (see the assessment's own note on `crossDayContinuation`).
+      crossDayContinuation,
     });
     // A lifecycle that reported a failure for a night the world crossed is stated on the run's own log, beside them.
     for (const entry of assessment.lifecycleDisagreements) console.error("MULTIDAY_LIFECYCLE", entry.code);
@@ -4965,6 +4988,10 @@ try {
       // What the turn stream said about going to bed, with its own population: the assessment names it as the cause of
       // a night the engine took, and this is the reading itself, so a promise that caused nothing is still visible.
       sleepPromises,
+      // What the run could say about the constraint day one spoke, published whole beside the baseline's verdict so a
+      // reader does not have to open the assessment to learn whether the promise was field-derivable or whether any later
+      // day could be judged at all.
+      crossDayContinuation,
       dayRecords: reconciliation.records,
     });
   } else {
@@ -6387,6 +6414,25 @@ async function buildRunResult({
     turns: hostMemory.turns,
     omitted: hostMemory.turnsOmitted,
   });
+  // THE MEMORY AND PROMPT-CACHE LEDGER, once per run.
+  //
+  // `design/architecture/magic-context-airp-adaptation.md` §4 states six acceptance metrics with a baseline, a threshold
+  // and an artifact each, and nothing produced them - so no run could regress against them. Every field here comes from
+  // this run's own artifacts (the session record bound to this run's surface session and the store it wrote), scoped to
+  // this run's session and this continuity's project, and a field with no artifact is `not_measured` with its reason
+  // rather than a zero. It is RECORDED, not blocking: §5 puts the gates ahead of the code they guard.
+  const memoryCacheLedger = collectMemoryCacheLedger({
+    // The SOURCE root, for the same reason the context summary above reads it: the store is copied into the capture
+    // directory by `closeCapture`, which runs after this.
+    runDir: runtimeRoot,
+    contextsRoot: join(runtimeRoot, "contexts"),
+    sessionPath: runSessionRecord.path ?? null,
+    sessionId: sessionIdFromSessionRecord(runSessionRecord.path) ?? null,
+    // The project scope is resolved from the store's own `session_projects` mapping for that session, never by
+    // re-deriving the vendor's path format; a store that cannot name it reports `not_measured`, never a global read.
+    continuityId: identity.continuityId,
+  });
+  console.error("MEMORY_CACHE_LEDGER", describeMemoryCacheLedger(memoryCacheLedger), JSON.stringify(memoryCacheLedger));
   const result = {
     ...evidence,
     // The run's own window: `startedAtMs` is the runner's own phase clock, so a reader can compute the TAIL (last
@@ -6481,6 +6527,9 @@ async function buildRunResult({
     // store rather than inferred, because a run that ends at `stopReason: "length"` is a question about this layer and
     // this layer used to publish nothing at all.
     context: evidence.contextSummary ?? Object.freeze({ observed: false, reasonCode: "context_summary_not_read" }),
+    // The run's memory and prompt-cache ledger: one row per §4 metric, each naming the artifact it came from, plus the
+    // three red lines (pollution, continuity isolation, cache floor) with their populations. RECORDED, not blocking.
+    memoryCacheLedger,
     // The failure dump, built from the same facts the bundle publishes, so the verdict and the dump cannot disagree
     // about why the run is red.
     failure,

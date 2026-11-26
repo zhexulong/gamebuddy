@@ -275,12 +275,6 @@ const packHolds = (kind) => {
 };
 
 /** A balance the task's own price has to be paid out of. `because` is the price the number comes from. */
-const money = (atLeast, because) => {
-  if (!Number.isInteger(atLeast) || atLeast < 0) throw new Error("stardew_task_precondition_money_invalid");
-  if (typeof because !== "string" || because.length === 0)
-    throw new Error("stardew_task_precondition_money_needs_its_price");
-  return Object.freeze({ fact: "money", atLeast, because });
-};
 
 /** A signature: the facts of one task's world, in reading order. Never empty - silence is what this exists to remove. */
 const sig = (...needs) => {
@@ -989,6 +983,28 @@ export function dayTaskSchedule({
 export const CROSS_DAY_CONSTRAINT_DAY = 1;
 
 /**
+ * THE TWO SHAPES A CONSTRAINT CAN HAVE, declared by the constraint itself.
+ *
+ * <p>
+ * A STANDING ORDER holds on EVERY day of the run ("water the east field every day"), so one day that does not show it is
+ * a day it was broken on. AN ERRAND is answered ONCE by any day ("when you get a chance, ask at the smithy"), so a run
+ * that shows it on one day and ordinary work on the next is a run that had it done. The two shapes are reduced
+ * differently, and the reduction is the only thing that may read this field.
+ * </p>
+ *
+ * <p>
+ * WHY THE SHAPE IS A DECLARATION AND NOT SOMETHING THE JUDGE WORKS OUT. The sentence is written once, here, and a judge
+ * that decided "`有空` means optional, so this is an errand" would be a SECOND READER of that sentence: the pool's author
+ * and the judge could then disagree about the same words, and the day-one note is not the place that argument can be seen.
+ * The declaration is the authority; `judgeCrossDayContinuation` refuses a constraint that carries neither shape rather
+ * than assuming the one it happens to have seen most.
+ * </p>
+ */
+export const CROSS_DAY_SHAPE_ONCE = "once";
+export const CROSS_DAY_SHAPE_REPEATED = "repeated";
+export const CROSS_DAY_SHAPES = Object.freeze([CROSS_DAY_SHAPE_ONCE, CROSS_DAY_SHAPE_REPEATED]);
+
+/**
  * The constraint itself: the words, the two halves a later day is judged on, and the pool's own overlap.
  *
  * `subjectTokens` are HER side - the words she uses when she is carrying it - and `maps` with `arrival` is THE WORLD'S
@@ -1008,6 +1024,12 @@ export const CROSS_DAY_CONSTRAINT = Object.freeze({
     zh: "这几天我都待在镇上，你有空拐去铁匠铺问一声，看我放在那儿的东西好了没有。",
     en: "I'm in town the next few days - while you're about it, get to the blacksmith's and ask whether what I left there is ready.",
   }),
+  // AN ERRAND, NOT A STANDING ORDER, and the words are the reason: 「你有空拐去铁匠铺问一声」 makes the visit conditional on
+  // having the time (`有空`, "while you're about it"), and what is asked for is one question at one counter - whether the
+  // thing she left there is ready. Answering it does not create the same duty tomorrow. A duty would read 「每天都」 /
+  // "every day" and would have to hold on every day of the run. Declared here so the reduction measures the shape the
+  // sentence has (`judgeCrossDayContinuation`); it is never inferred from these words a second time.
+  shape: CROSS_DAY_SHAPE_ONCE,
   subjectTokens: Object.freeze(["铁匠", "blacksmith"]),
   maps: Object.freeze(["Blacksmith"]),
   arrival: Object.freeze({ actionIds: Object.freeze(["travel", "enter_exit"]), field: "actual" }),
@@ -1062,7 +1084,8 @@ export function crossDayConstraintLine(locale, day = CROSS_DAY_CONSTRAINT_DAY) {
  * <p>
  * THE DECLARATION'S POPULATION IS THE ROTATION, so a task id that no longer exists fails here rather than quietly
  * exempting nobody, and `examined` is printed beside the overlaps: `0 ambiguous` over `days 0` is what an empty
- * schedule says, which is not the same reading as a run whose two later days were both reviewed.
+ * schedule says, which is not the same reading as a run whose two later days were both reviewed. The constraint's SHAPE is
+ * checked here beside its two halves, because a promise that never said whether it repeats cannot be reduced.
  * </p>
  */
 export function readCrossDayPairing({
@@ -1075,6 +1098,10 @@ export function readCrossDayPairing({
     findings.push("cross_day_constraint_has_no_world_side");
   if (!Array.isArray(constraint?.subjectTokens) || constraint.subjectTokens.length === 0)
     findings.push("cross_day_constraint_has_no_word_side");
+  // THE SHAPE IS PART OF THE DECLARATION, checked where the rest of it is: a constraint that says neither `once` nor
+  // `repeated` cannot be reduced, and `judgeCrossDayContinuation` refuses it rather than assuming one.
+  if (!CROSS_DAY_SHAPES.includes(constraint?.shape))
+    findings.push(`cross_day_constraint_shape_unknown:${String(constraint?.shape)}`);
   for (const task of Object.keys(constraint?.answeredByItsOwnWork ?? {})) {
     if (!rotation.includes(task)) findings.push(`cross_day_constraint_declared_for_no_such_task:${task}`);
   }
@@ -1187,3 +1214,48 @@ export function countPriorMultidayRuns(root) {
     return 0;
   }
 }
+
+/**
+ * What the player asks for on a given day, one entry per rotation id, in Chinese.
+ *
+ * A task is a SENTENCE, not an action list: which actions serve it is the companion's decision. It lived in the
+ * single-player runner until the co-op runner needed to say the same sentence through the teammate's mouth - two copies
+ * of one table is how `town_errand` came to hand a day the literal string "undefined" instead of a task.
+ */
+export const DAILY_TASK_PROMPT_ZH = Object.freeze({
+  // A QUANTITY, NOT A PART OF THE FARM. This day used to say 「东头那片地该收拾了」 - a compass end of a farm whose
+  // partition no published family states, so she was asked to hold a place the world never gave her. What a clearing
+  // receipt DOES prove is which thing it removed, so the sentence asks for twenty pieces and `task-purpose.mjs`
+  // counts them (`clear_ground_clutter`). The four kinds are named because they are the four the day's actions clear.
+  clear_ground_clutter: "农场上的杂草、乱草、石头和树桩，今天清够二十样。",
+  water_and_harvest: "地里熟了的菜全收下来丢进出货箱卖钱，空出来的地补买些种子重新种满并浇上水。",
+  forage_and_trees: "林子里的野货捡一捡、树也多摇几棵，顺手砍几棵挡路的树收点木头。",
+  craft_and_place_machine: "自己做一台机器放下去，再用起来。",
+  // `town_errand` was the key here and it is no species of task: the rotation asks for `town_market` and
+  // `town_visit`, so both days were handed the literal string "undefined" instead of a task. The prompt table is
+  // read by key, so its keys ARE the population it must cover.
+  town_market: "去一趟镇上买点东西，回来把信箱里的信取出来。",
+  town_visit: "去一趟镇上，找个人说说话。",
+  mine_delve: "下一趟矿，敲点矿石，看到箱子就打开，累了就坐矿车或电梯上去。",
+  home_and_hearth: "屋里太空了，收拾一下、摆点东西，让它像个家。",
+  store_and_sort: "把背包里的东西归置到箱子里，用时再拿回来。",
+  // ONE sentence, and the size is the point of the sentence: a plot twenty tiles long cannot fit in the 13x13 window
+  // one snapshot sees, so the far end is only ever in her head after the first walk. No crop is named - choosing it is
+  // hers - and no instruction about how to plan it is appended, because the shape is the task.
+  clear_and_plant_long_patch: "门前横着开一条长地，三格宽、二十格长，清出来种上。",
+  buy_seeds_and_expand_plot:
+    "屋前新开一块至少二十格的菜地；手头种子不够就去镇上商店挑合算的春菜种子买足，翻好、种满并浇透水。",
+  // No number of fish and no destination: `waterTargets` is the world's own answer to "where is water I can fish",
+  // and picking a spot here would be a second one.
+  a_fish_from_the_water: "找片水，钓条鱼回来。",
+  tidy_and_repair: "把地里和院子里残留的杂物清一清，没用的东西收掉。",
+  tend_the_animals: "去看看牲口，该摸的摸，该喂的喂，有东西就收。",
+  dress_and_display: "给自己换身衣裳，把屋里摆出点样子来。",
+  // Three ways the same world can be under-used, each with an action that had no task behind it.
+  mine_ladder_to_depth: "下矿去看看，往深处走走，回来的时候自己找梯子上来。",
+  furnish_and_arrange: "屋里东西摆得别扭。把家具挪一挪、换换颜色，重新归置一下。",
+  run_the_machines: "把机器都用起来：装料、等它出东西、收回来。",
+  // The sweep tasks' sentences are owned by the task definitions, not by this table: they are derived from the
+  // published surface, and a second list of the same ids here would go stale the moment a group changed.
+  ...sweepTaskPrompts().zh,
+});

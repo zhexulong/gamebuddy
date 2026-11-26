@@ -70,6 +70,9 @@ import {
   worldNightEndingsFromFacts,
 } from "./lib/multiday-baseline.mjs";
 import { awaitCompanionPlacement, tileKey } from "./lib/paired-companion-placement.mjs";
+// THE DAY'S WORK IS THE SINGLE-PLAYER ROTATION, not four micro-actions invented here: `dayTaskSchedule` already owns
+// what a day asks for and which of its days the evidence can decide, and a co-op day has no reason to ask something else.
+import { DAILY_TASK_PROMPT_ZH, dayTaskSchedule } from "./lib/multiday-daily-tasks.mjs";
 import { openAgentDrivenSession } from "./lib/stardew-multiplayer-agent-runtime.mjs";
 import { observeFresh, readNativeClientConfig } from "./lib/stardew-native-smoke-harness-v1.mjs";
 import {
@@ -1169,11 +1172,7 @@ export function readHostNightFromSleepRecord(record) {
   const started = record.state === "succeeded";
   const hhmm = started && Number.isInteger(record.timeOfDay) ? record.timeOfDay : null;
   const bedTime =
-    hhmm !== null
-      ? hhmm
-      : started && Number.isFinite(record.tGameMs)
-        ? gameClockHhmmFromMs(record.tGameMs)
-        : null;
+    hhmm !== null ? hhmm : started && Number.isFinite(record.tGameMs) ? gameClockHhmmFromMs(record.tGameMs) : null;
   const day = started && Number.isInteger(record.dayOfMonth) ? record.dayOfMonth : null;
   return Object.freeze({
     state: record.state,
@@ -1303,17 +1302,22 @@ async function waitForCompanionBedtime({ receipts, worldFacts, fromIndex, timeou
 }
 
 async function waitForCompanionDispatch({ receipts, fromIndex, actionId, timeoutMs, now, pollMs }) {
-    const deadline = now() + timeoutMs;
-    while (now() < deadline) {
-        // `actionId === null` means ANY execution: the callers that name an action are asserting that a particular one
+  const deadline = now() + timeoutMs;
+  while (now() < deadline) {
+    // `actionId === null` means ANY execution: the callers that name an action are asserting that a particular one
     // arrived, and the voice path only needs to know she acted at all.
     const found = receipts
       .slice(fromIndex)
       .find((receipt) => (actionId === null ? true : receipt.actionId === actionId));
-        if (found !== undefined) return Object.freeze({ dispatched: true, actionId, atMs: found.atMs ?? null });
-        await new Promise((resolveDelay) => setTimeout(resolveDelay, pollMs));
-    }
-    return Object.freeze({ dispatched: false, actionId, atMs: null, reasonCode: `companion_never_dispatched:${actionId}:${timeoutMs}` });
+    if (found !== undefined) return Object.freeze({ dispatched: true, actionId, atMs: found.atMs ?? null });
+    await new Promise((resolveDelay) => setTimeout(resolveDelay, pollMs));
+  }
+  return Object.freeze({
+    dispatched: false,
+    actionId,
+    atMs: null,
+    reasonCode: `companion_never_dispatched:${actionId}:${timeoutMs}`,
+  });
 }
 const PAIRED_BRIDGE_PIPE_WAIT_MS = 120_000;
 
@@ -1323,19 +1327,21 @@ const PAIRED_BRIDGE_PIPE_WAIT_MS = 120_000;
  * run already published (`config.PipeName`, the same string the Mod reads), and fails by name when it never appears.
  */
 async function openSessionWhenThePipeExists(open, { now, pollMs }) {
-    const deadline = now() + PAIRED_BRIDGE_PIPE_WAIT_MS;
-    let lastError = null;
-    while (now() < deadline) {
-        try {
-            return await open();
-        } catch (error) {
-            lastError = error;
-            const message = error instanceof Error ? error.message : String(error);
-            if (!/ENOENT|ECONNREFUSED|EPIPE/.test(message)) throw error;
-            await new Promise((resolveDelay) => setTimeout(resolveDelay, pollMs));
-        }
+  const deadline = now() + PAIRED_BRIDGE_PIPE_WAIT_MS;
+  let lastError = null;
+  while (now() < deadline) {
+    try {
+      return await open();
+    } catch (error) {
+      lastError = error;
+      const message = error instanceof Error ? error.message : String(error);
+      if (!/ENOENT|ECONNREFUSED|EPIPE/.test(message)) throw error;
+      await new Promise((resolveDelay) => setTimeout(resolveDelay, pollMs));
     }
-    throw new Error(`paired_bridge_pipe_never_appeared:${lastError instanceof Error ? lastError.message : String(lastError)}`);
+  }
+  throw new Error(
+    `paired_bridge_pipe_never_appeared:${lastError instanceof Error ? lastError.message : String(lastError)}`,
+  );
 }
 export async function runPairedLiveRun({
   config,
@@ -1348,6 +1354,7 @@ export async function runPairedLiveRun({
   observe = null,
   runTurn = null,
   pollMs = 250,
+  speakTheDaysTask = true,
 }) {
   if (typeof traceDir !== "string" || traceDir.length === 0) throw new Error("paired_trace_dir_required");
   // ONE RUN, ONE TRACE DIRECTORY. Measured 2026-11-26: four runs appended to the same `.tmp/paired-trace`, so a
@@ -1406,6 +1413,13 @@ export async function runPairedLiveRun({
       // arrive as script records instead of receipts.
       const receipt = normalizeReceipt(fact.payload, { atMs, requester: "companion" });
       receipts.push(receipt);
+      // WHAT SHE SAID, from the action that said it: the run no longer opens turns of its own, so her replies travel as
+      // `send_multiplayer_chat` receipts. Reading them here keeps the report's transcript a fact about her rather than a
+      // field nothing writes.
+      if (receipt.actionId === "send_multiplayer_chat") {
+        const said = chatTextOfReceipt(receipt);
+        if (said !== null) turnsSeen.push(said);
+      }
       timeline({ atMs, tGameMs: receipt.tGameMs, type: fact.type, requester: "companion", payload: fact.payload });
       return;
     }
@@ -1422,7 +1436,6 @@ export async function runPairedLiveRun({
   const observeFn = observe ?? (() => observeFresh(session.client));
   const clockOf = (snapshot) => snapshotClock(snapshot);
   const dayStartsAtStart = worldDayStartsFromFacts(worldFacts).length;
-  let knownTurns = 0;
   const turnsSeen = [];
   const results = [];
   let stoppedBy = null;
@@ -1496,7 +1509,6 @@ export async function runPairedLiveRun({
       },
     });
     session = await openSessionWhenThePipeExists(openSession, { now, pollMs });
-    knownTurns = 0;
   };
 
   const runSlice = async (sliceId, body) => {
@@ -1519,6 +1531,21 @@ export async function runPairedLiveRun({
     if (decided.state === "failed") stoppedBy = declaredStop(decided);
     return decided;
   };
+
+  // THE MOCK PLAYER SAYS WHAT THE DAY IS FOR, before the slices ask anything of their own. `dayTaskSchedule` answers
+  // which task this day carries; every day here is judged from its own receipts, so the schedule is told exactly that
+  // rather than a vocabulary of tasks nothing decides (`judgesAPublishedFact`).
+  const dayTaskId = speakTheDaysTask ? dayTaskSchedule({ runOffset: 0, judgesAPublishedFact: () => true })(1) : null;
+  // ONE TABLE, TWO RUNNERS: the sentence is the one the single-player run speaks for the same task id.
+  const dayTaskSentence = dayTaskId === null ? null : (DAILY_TASK_PROMPT_ZH[dayTaskId] ?? null);
+  if (dayTaskSentence !== null) {
+    const spokenTask = await askCompanion([dayTaskSentence]);
+    timeline({
+      atMs: now() - startedAtMs,
+      type: "day_task_spoken",
+      payload: { taskId: dayTaskId, sentence: dayTaskSentence, settled: spokenTask.speak ?? null },
+    });
+  }
 
   // ---- S1: joint attention, with the Host player as the cue --------------------------------------------------
   await runSlice("s1_attention", async (budgetMs) => {
@@ -1837,6 +1864,15 @@ async function readContendedItemState(observe, contended) {
     : null;
   if (stillHeld === null) return null;
   return stillHeld ? "item_still_there" : "item_evicted";
+}
+
+/** The words one `send_multiplayer_chat` receipt carried, or null when the receipt kept none. */
+function chatTextOfReceipt(receipt) {
+  const direct = receipt?.payload?.text ?? receipt?.evidence?.text ?? null;
+  if (typeof direct === "string" && direct.trim().length > 0) return direct.trim();
+  const evidence = typeof receipt.evidence === "string" ? receipt.evidence : "";
+  const match = /(?:^|;)text=([^;]*)/u.exec(evidence);
+  return match === null ? null : match[1].trim() || null;
 }
 
 function declaredStop(sliceVerdict) {
