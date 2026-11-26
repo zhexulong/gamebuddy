@@ -1821,6 +1821,17 @@ internal sealed class SleepAndAdvanceDayLifecycle
     /// </summary>
     private bool WaitForReadyBarrier()
     {
+        // HER OWN READINESS IS HERS TO PUBLISH. Run 37 printed `ready=1/2;local_ready=false` while she waited here: the Host had
+        // answered his dialog, and this side had never said it was ready - so the count could not reach the required number and
+        // the night could not cross. The engine's own call is the one the dialog's ok button makes
+        // (`ReadyCheckDialog.cs:51`); answering the bed prompt is not the same statement.
+        if (!Game1.netReady.IsReady(SleepReadyCheckId))
+        {
+            Game1.netReady.SetLocalReady(SleepReadyCheckId, ready: true);
+            this.monitor.Log(
+                $"GameBuddy sleep lifecycle declared itself ready at the barrier;ready={this.ReadyCount()}/{this.RequiredCount()}.",
+                LogLevel.Info);
+        }
         // Once every required farmer is ready the dialog confirms itself and
         // native doSleep runs; the modal then leaves the menu stack.
         if (Game1.activeClickableMenu is not ReadyCheckDialog)
