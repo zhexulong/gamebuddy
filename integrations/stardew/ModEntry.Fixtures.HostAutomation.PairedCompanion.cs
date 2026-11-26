@@ -164,7 +164,21 @@ public sealed partial class ModEntry
 
         if (!this.nativePairedCompanionWorldSeeded)
         {
-            this.InitializeNativeLocalMultiDayFixture(Game1.player, farm);
+            // THE MULTI-DAY GIVEN IS FOR A FRESH WORLD, AND THIS MAY BE A PLAYED SAVE. Measured 2026-11-26: on day 5 of
+            // an existing save the Given refused (`fixture_native_local_multi_day_bin_not_empty`) and the WHOLE paired
+            // fixture failed closed with it - no placement, no anchors, four beats measuring a world nobody built. The
+            // bin precondition is the fixture's, not this world's, so the day-and-night half is skipped BY NAME and the
+            // play-session half - the weeds, stone and mature crops the day's work needs - still runs.
+            try
+            {
+                this.InitializeNativeLocalMultiDayFixture(Game1.player, farm);
+            }
+            catch (InvalidOperationException exception)
+            {
+                this.Monitor.Log(
+                    $"GameBuddy paired companion world: the multi-day Given was skipped for this save: {exception.Message}",
+                    LogLevel.Warn);
+            }
             Point doorStandingSpot = NativeLocalMultiDayDoorStandingSpot(Game1.player, farm);
             this.InitializeNativeLocalPlaySessionFixture(
                 Game1.player,
