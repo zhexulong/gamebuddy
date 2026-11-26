@@ -135,8 +135,21 @@ export async function runPairedChannelSmoke({
       reasonCode: settled?.reasonCode ?? null,
     });
   }
+  // WHICH FAMILIES THIS WORLD ACTUALLY PUBLISHES, when none of the three clearable ones was found: `no_clearable_target` is the
+  // same sentence for "the world has nothing" and "the world has something this harness never looks at".
+  let familiesWhenNoTarget = [];
+  if (executed === null) {
+    const seen = await observe();
+    familiesWhenNoTarget = Object.keys(seen.snapshot ?? seen)
+      .filter((key) => key.endsWith("Targets"))
+      .slice(0, 12);
+  }
   beats.push(
-    beat("an_action_came_back", executed?.state === "succeeded", executed ?? { reasonCode: "no_clearable_target" }),
+    beat(
+      "an_action_came_back",
+      executed?.state === "succeeded",
+      executed ?? Object.freeze({ reasonCode: "no_clearable_target", snapshotFamilies: familiesWhenNoTarget }),
+    ),
   );
 
   // 3. THE NIGHT CROSSES ONCE BOTH BODIES ARE IN. She is put to bed through her own client; the Host follows
