@@ -398,8 +398,19 @@ public sealed partial class ModEntry : Mod
     /// </summary>
     private void PublishReceivedMultiplayerChat(Farmer? sourceFarmer, long recipientID, string? message)
     {
+        // A LINE THAT REACHED THIS SCREEN IS NOT YET A FACT: measured 2026-11-26, her bridge carried no
+        // `multiplayer_chat` at all while the Host said the line and both sides had the reception installed - so the
+        // question is which of these two `return`s answered. One line per reception, naming the screen's role.
         if (!this.IsConfiguredAiScreen(out _, out _))
+        {
+            this.Monitor.Log(
+                "GameBuddy multiplayer chat reception: this screen is not the configured AI Farmhand, so the line is not published.",
+                LogLevel.Trace);
             return;
+        }
+        this.Monitor.Log(
+            $"GameBuddy multiplayer chat reception: publishing a line from {(sourceFarmer is null ? "an unnamed farmer" : sourceFarmer.Name)} to the bridge.",
+            LogLevel.Trace);
         MultiplayerChatReception.PublishReceived(this.GetEmbodimentState().BridgeSession, sourceFarmer, recipientID, message, this.Monitor);
     }
 
