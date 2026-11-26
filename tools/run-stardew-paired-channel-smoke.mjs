@@ -68,6 +68,16 @@ if (typeof options.hostPlayerScript !== "string" || options.hostPlayerScript.len
       // The loop's own client seam: one connection, closed in this call's `finally`.
       // THE BARE BRIDGE: no model profile, no strategy, no subagent - this runner dispatches through `client.execute`.
       openSession: async ({ onFact }) => {
+        // WHAT THIS RUN SENDS, beside what her side says it listens on: the only way to tell a stale file from a wrong pipe.
+        console.log(
+          `PAIRED_SMOKE_SCOPE ${JSON.stringify({
+            pipe: config.PipeName ?? null,
+            token: typeof config.BridgeToken === "string" ? config.BridgeToken.slice(0, 8) : null,
+            saveId: config.SaveId ?? null,
+            worldId: config.WorldId ?? null,
+            playerId: config.PlayerId ?? null,
+          })}`,
+        );
         const connection = await connectBridgeClient(config, onFact);
         return { client: connection.client, dispose: () => connection.close("channel_smoke_done") };
       },
