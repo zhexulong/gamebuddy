@@ -79,7 +79,19 @@ if (typeof options.hostPlayerScript !== "string" || options.hostPlayerScript.len
           })}`,
         );
         const connection = await connectBridgeClient(config, onFact);
-        return { client: connection.client, dispose: () => connection.close("channel_smoke_done") };
+        // THE STATE THE SESSION HANDS OVER, and the moment it is disposed: `connect` only returns after `hello`
+        // (`host/src/local-stardew-bridge.ts:438-444`), so a first `observe()` that reports `bridge_not_authenticated`
+        // means the connection was closed between the two - and only this pair of lines can say which.
+        console.log(
+          `PAIRED_SMOKE_SESSION ${JSON.stringify({ connected: connection.client.state.connected, authenticated: connection.client.state.authenticated })}`,
+        );
+        return {
+          client: connection.client,
+          dispose: () => {
+            console.log("PAIRED_SMOKE_SESSION_DISPOSE");
+            connection.close("channel_smoke_done");
+          },
+        };
       },
       hostPlayerScript: options.hostPlayerScript,
       hostPlayerScriptRecords: options.hostPlayerScriptRecords,
