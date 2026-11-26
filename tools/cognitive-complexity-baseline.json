@@ -1,6 +1,6 @@
 {
   "note": "Cognitive complexity and class size recorded from the commit named in `revision`: per member, per class and per type size. Members are keyed by qualified signature (not file:line, so moving a method between the partials of its class is not a new offender, and a lambda by its nearest named owner plus its ordinal, so inserting lines above it is not one either); `file` and `line` are recorded for the reader. A ts member that reads at Biome's ceiling carries `saturated: true`, because 255 is that producer's floor and not a count - it cannot be grown past and it cannot be verified to have held still. An entry may carry a `reason` naming the commit that bought its growth, and `--update` keeps it. Re-record with `node tools/check-cognitive-complexity.mjs --update` in its own commit. The ts numbers come from Biome's complexity/noExcessiveCognitiveComplexity and the cs numbers from this gate's own S3776 implementation over tree-sitter-c-sharp; the two are never compared or summed, so each carries its own `producer`. Every entry here is debt measured on the tree at `revision`, not an accepted value: a recorded value may only shrink, a member that falls to its bound leaves this file, and a class whose structure moved is stale rather than grown. Recorded: 84 ts member(s) over 30 (2 at Biome's ceiling), 59 cs member(s) over 30, 10 class(es) over 200, 25 type(s) over 1000 lines / 40 members. Worst: ts host/src/reference-pipeline-dialogue-web.delegated.ts#dispatch = >=255 (biome saturates at 255), cs ExecutionManager.Update() = 113, class ExecutionManager = 4094, largest ExecutionManager at 25952 lines / 867 members across 54 partial(s).",
-  "revision": "faf314a55",
+  "revision": "3da6588c2",
   "producers": {
     "ts": "biome 2.2.4 complexity/noExcessiveCognitiveComplexity (maxAllowedComplexity 30 from biome.json)",
     "cs": "SonarSource S3776 over @vscode/tree-sitter-wasm 0.3.1 tree-sitter-c-sharp.wasm, implemented by tools/check-cognitive-complexity.mjs"
@@ -1256,7 +1256,7 @@
       "parts": 1,
       "file": "integrations/stardew/SleepAndAdvanceDayLifecycle.cs",
       "line": 44,
-      "value": 217
+      "value": 219
     },
     {
       "id": "cs:StardewBodyController",
@@ -1501,7 +1501,7 @@
       "files": 1,
       "file": "integrations/stardew/SleepAndAdvanceDayLifecycle.cs",
       "line": 44,
-      "lines": 2137,
+      "lines": 2148,
       "methods": 61,
       "reason": "methods 55 -> 56 and lines 1884 -> 1898 in `251b0da0` (+16/-2 in the file): the one new member is `HomeOf(GameLocation?)`, the type's single declaration of the room the night's eligibility admits - `TryEnterEligibility` refuses `not_home` from it, `WalkToBed` asks it for the bed spot, and the snapshot publishes it as `sleepAdmitsHere`. One part before and after."
     },

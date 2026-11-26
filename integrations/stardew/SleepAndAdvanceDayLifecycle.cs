@@ -919,7 +919,9 @@ internal sealed class SleepAndAdvanceDayLifecycle
         bool dayStartedObserved,
         int dayStartWaitFrames,
         int budget,
-        bool engineCrossingMenuStanding)
+        bool engineCrossingMenuStanding,
+        bool dayCounterIsTheAuthority = false,
+        int counterGraceFrames = 300)
     {
         if (delta == 0)
             return DayStartOutcome.Waiting;
@@ -935,7 +937,15 @@ internal sealed class SleepAndAdvanceDayLifecycle
         if (engineCrossingMenuStanding)
             return DayStartOutcome.Waiting;
         if (dayStartWaitFrames < budget)
+        {
+            // ON A CLIENT THE EVENT MAY NEVER ARRIVE. Measured 2026-11-26 (run 92): her SMAPI `DayStarted` fired once, at save load, and never at the
+            // crossing (one `day_started observed` line in 5601), while the engine's own counter moved 5 -> 6 - so the lifecycle sat at
+            // `AwaitingDayStart` for the whole night. Where the counter is the only authority this screen has, it confirms after a grace long
+            // enough for a real event to win the race; the settlement still records `dayStartedObserved=false`, so nothing is forged.
+            if (dayCounterIsTheAuthority && dayStartWaitFrames >= counterGraceFrames)
+                return DayStartOutcome.Confirmed;
             return DayStartOutcome.Waiting;
+        }
         return DayStartOutcome.NotObserved;
     }
 
@@ -1916,7 +1926,8 @@ internal sealed class SleepAndAdvanceDayLifecycle
             this.NightDayStartedObserved,
             this.dayStartWaitFrames,
             DayStartFrameBudget,
-            engineCrossingMenuStanding))
+            engineCrossingMenuStanding,
+            dayCounterIsTheAuthority: this.multiPlayer && !Game1.IsMasterGame))
         {
             case DayStartOutcome.Waiting:
                 if (delta != 0 && !engineCrossingMenuStanding)
