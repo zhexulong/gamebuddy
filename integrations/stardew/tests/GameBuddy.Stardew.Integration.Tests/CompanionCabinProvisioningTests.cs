@@ -24,7 +24,7 @@ public sealed class CompanionCabinProvisioningTests
     public void Decide_WithAnOwnerlessCabin_IsUsable()
     {
         CompanionCabinProvisioning
-            .Decide(new[] { new CompanionCabinFact(HasOwner: false, OwnerIsUnclaimedStub: false) })
+            .Decide(new[] { new CompanionCabinFact(HasOwner: false, OwnerIsUnclaimedStub: false) }, boundFarmhandId: 0)
             .Should().Be(CompanionCabinState.EmptyCabinPresent);
     }
 
@@ -34,12 +34,14 @@ public sealed class CompanionCabinProvisioningTests
         // One empty cabin is enough. A world with the companion's cabin plus a
         // real player's cabin must never be touched.
         CompanionCabinProvisioning
-            .Decide(new[]
-            {
-                new CompanionCabinFact(HasOwner: true, OwnerIsUnclaimedStub: false),
-                new CompanionCabinFact(HasOwner: true, OwnerIsUnclaimedStub: false),
-                new CompanionCabinFact(HasOwner: false, OwnerIsUnclaimedStub: false),
-            })
+            .Decide(
+                new[]
+                {
+                    new CompanionCabinFact(HasOwner: true, OwnerIsUnclaimedStub: false),
+                    new CompanionCabinFact(HasOwner: true, OwnerIsUnclaimedStub: false),
+                    new CompanionCabinFact(HasOwner: false, OwnerIsUnclaimedStub: false),
+                },
+                boundFarmhandId: 0)
             .Should().Be(CompanionCabinState.EmptyCabinPresent);
     }
 
@@ -51,7 +53,7 @@ public sealed class CompanionCabinProvisioningTests
         // this path build a second cabin: the slot is released and the cabin
         // becomes the empty slot the Mod provisions into.
         CompanionCabinProvisioning
-            .Decide(new[] { new CompanionCabinFact(HasOwner: true, OwnerIsUnclaimedStub: true) })
+            .Decide(new[] { new CompanionCabinFact(HasOwner: true, OwnerIsUnclaimedStub: true) }, boundFarmhandId: 0)
             .Should().Be(CompanionCabinState.UnclaimedCabinPresent);
     }
 
@@ -62,11 +64,13 @@ public sealed class CompanionCabinProvisioningTests
         // real player owns is never converted, so the only remaining answer is to
         // add one.
         CompanionCabinProvisioning
-            .Decide(new[]
-            {
-                new CompanionCabinFact(HasOwner: true, OwnerIsUnclaimedStub: false),
-                new CompanionCabinFact(HasOwner: true, OwnerIsUnclaimedStub: false),
-            })
+            .Decide(
+                new[]
+                {
+                    new CompanionCabinFact(HasOwner: true, OwnerIsUnclaimedStub: false),
+                    new CompanionCabinFact(HasOwner: true, OwnerIsUnclaimedStub: false),
+                },
+                boundFarmhandId: 0)
             .Should().Be(CompanionCabinState.NoUsableCabin);
     }
 
@@ -76,7 +80,7 @@ public sealed class CompanionCabinProvisioningTests
         // The world on this machine: created in a single-player session, so
         // Game1.startingCabins was 0 and the Farm has no cabin building at all.
         CompanionCabinProvisioning
-            .Decide(new List<CompanionCabinFact>())
+            .Decide(new List<CompanionCabinFact>(), boundFarmhandId: 0)
             .Should().Be(CompanionCabinState.NoUsableCabin);
     }
 
@@ -87,8 +91,8 @@ public sealed class CompanionCabinProvisioningTests
         // that came back with an empty cabin re-decides as "nothing to do", so
         // hosting twice cannot add a second cabin.
         CompanionCabinFact[] afterFirstHosting = { new(HasOwner: false, OwnerIsUnclaimedStub: false) };
-        CompanionCabinProvisioning.Decide(afterFirstHosting).Should().Be(CompanionCabinState.EmptyCabinPresent);
-        CompanionCabinProvisioning.Decide(afterFirstHosting).Should().Be(CompanionCabinState.EmptyCabinPresent);
+        CompanionCabinProvisioning.Decide(afterFirstHosting, boundFarmhandId: 0).Should().Be(CompanionCabinState.EmptyCabinPresent);
+        CompanionCabinProvisioning.Decide(afterFirstHosting, boundFarmhandId: 0).Should().Be(CompanionCabinState.EmptyCabinPresent);
     }
 
     // ---- the placement rule --------------------------------------------------------

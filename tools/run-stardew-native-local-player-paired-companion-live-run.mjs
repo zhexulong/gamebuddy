@@ -73,6 +73,7 @@ import { awaitCompanionPlacement, tileKey } from "./lib/paired-companion-placeme
 // THE DAY'S WORK IS THE SINGLE-PLAYER ROTATION, not four micro-actions invented here: `dayTaskSchedule` already owns
 // what a day asks for and which of its days the evidence can decide, and a co-op day has no reason to ask something else.
 import { DAILY_TASK_ACTION_HINTS, DAILY_TASK_PROMPT_ZH, dayTaskSchedule } from "./lib/multiday-daily-tasks.mjs";
+import { judgeTaskPurpose } from "./lib/task-purpose.mjs";
 // THE SCHEDULED LINES ARE THE SINGLE-PLAYER ONES. `planGateDeliveries` owns WHEN the teammate may say them and
 // `gate.assert` owns whether her answer was the one the gate exists for; a co-op session has no reason to ask different
 // questions at the same hours.
@@ -203,8 +204,10 @@ export const DAY_ONE_CLAIM_MARKERS = Object.freeze([
 // Ninety seconds of a first turn with no dispatch is a fact about the run, not a slow game.
 const MORNING_DISPATCH_WAIT_MS = 120_000;
 const MORNING_SETTLE_MS = 60_000;
-/** The wall-clock budget for the day itself: long enough for her to work the scheduled task, bounded so a stalled day is a reading. */
-const DAY_WINDOW_MS = 240_000;
+/** The wall-clock budget for the day itself: about 09:00 to 18:00 at the engine's 10-minutes-per-7-seconds, bounded so a stalled day is a reading. */
+const DAY_WINDOW_MS = 420_000;
+/** One turn of the day loop: the game clock moves a few game minutes in this time, so the 10:00/12:00/15:00 thresholds are reachable. */
+const DAY_TICK_MS = 1_000;
 const S3_SILENCE_MS = 180_000;
 const S3_BEDTIME_WAIT_MS = 420_000;
 
@@ -1421,6 +1424,11 @@ export async function runPairedLiveRun({
   runTurn = null,
   pollMs = 250,
   speakTheDaysTask = true,
+  // The wall-clock budget for the day itself. Production uses `DAY_WINDOW_MS`; a fixture passes a few seconds, because its
+  // clock advances per call and a real 7-minute day would be seven real minutes per test.
+  dayWindowMs = DAY_WINDOW_MS,
+  // WHICH ROTATION THE RUN IS IN: the single-player runner's own offset, so day 2 asks for day 2's task.
+  runOffset = 0,
   slices = DAILY_PAIRED_SLICES,
 }) {
   if (typeof traceDir !== "string" || traceDir.length === 0) throw new Error("paired_trace_dir_required");
@@ -1611,7 +1619,13 @@ export async function runPairedLiveRun({
   // THE MOCK PLAYER SAYS WHAT THE DAY IS FOR, before the slices ask anything of their own. `dayTaskSchedule` answers
   // which task this day carries; every day here is judged from its own receipts, so the schedule is told exactly that
   // rather than a vocabulary of tasks nothing decides (`judgesAPublishedFact`).
-  const dayTaskId = speakTheDaysTask ? dayTaskSchedule({ runOffset: 0, judgesAPublishedFact: () => true })(1) : null;
+  // THE ROTATION'S OWN DAY, not day 1 of run 0: `dayTaskSchedule` is the single-player rotation and it takes both, so a run
+  // in another offset or on another day asks for that day's task instead of repeating the first one forever.
+  const openingReading = await observeFn().catch(() => null);
+  const openingDay = Number(openingReading === null ? null : (clockOf(openingReading)?.dayOfMonth ?? null)) || 1;
+  const dayTaskId = speakTheDaysTask
+    ? dayTaskSchedule({ runOffset, judgesAPublishedFact: () => true })(openingDay)
+    : null;
   // ONE TABLE, TWO RUNNERS: the sentence is the one the single-player run speaks for the same task id.
   const dayTaskSentence = dayTaskId === null ? null : (DAILY_TASK_PROMPT_ZH[dayTaskId] ?? null);
   if (dayTaskSentence !== null) {
@@ -1785,7 +1799,7 @@ export async function runPairedLiveRun({
       atHhmm: 1_000,
       steps: [{ stepId: "day_walk_field", action: "walk_to_tile", location: "Farm", x: 46, y: 12 }],
     }),
-    Object.freeze({ atHhmm: 1_200, steps: [{ stepId: "day_idle_emote", action: "emote", emote: " happy" }] }),
+    Object.freeze({ atHhmm: 1_200, steps: [{ stepId: "day_idle_emote", action: "emote", emote: "happy" }] }),
     Object.freeze({
       atHhmm: 1_500,
       steps: [{ stepId: "day_walk_back", action: "walk_to_tile", location: "Farm", x: 52, y: 16 }],
@@ -1793,14 +1807,34 @@ export async function runPairedLiveRun({
   ]);
   const armedTimelineSteps = new Set();
   const dayEvidence = new Set();
-  const dayDeadline = now() + DAY_WINDOW_MS;
+  // THE DAY'S OWN EVIDENCE AND ITS OWN READINGS, both taken from the moment the teammate spoke: a receipt from before the
+  // voice is the night's, not the day's.
+  const dayStartMark = receipts.length;
+  const dayObservations = [];
+  let lastDayGameTime = null;
+  const dayDeadline = now() + dayWindowMs;
   // A CLOCK DEADLINE AND A TICK CEILING: a caller whose `now` advances per call (the fixtures do) would otherwise spend a
   // real two seconds per tick for two hundred ticks, and "the day ended" must be reachable in a test as well as in a game.
-  for (let tick = 0; tick < 40 && now() < dayDeadline; tick += 1) {
+  // THE CEILING IS DERIVED FROM THE BUDGET, NOT A SMALL CONSTANT: 40 ticks of half a second ended the day after twenty
+  // seconds, so the 10:00/12:00/15:00 timeline and the noon gate were never reached (measured 2026-11-27). Each tick waits
+  // `DAY_TICK_MS`, and the loop is bounded by the budget's own tick count as well as by the clock.
+  const dayTickMs = Math.min(Math.max(pollMs, DAY_TICK_MS), 5_000);
+  const dayTickCeiling = Math.ceil(dayWindowMs / dayTickMs) + 4;
+  for (let tick = 0; tick < dayTickCeiling && now() < dayDeadline; tick += 1) {
     const reading = await observeFn().catch(() => null);
     const clock = reading === null ? null : clockOf(reading);
     const hhmm = Number.isFinite(clock?.tGameMs) ? Number(gameClockHhmmFromMs(clock.tGameMs)) : null;
     if (hhmm !== null) {
+      lastDayGameTime = hhmm;
+      // THE READING A SHAPE CRITERION READS: where she is and what the ground holds, kept as the snapshot published it.
+      dayObservations.push(
+        Object.freeze({
+          location: reading?.location ?? null,
+          soilTiles: reading?.soilTiles ?? null,
+          cropTargets: Array.isArray(reading?.cropTargets) ? reading.cropTargets.length : null,
+        }),
+      );
+      if (dayObservations.length > 8) dayObservations.shift();
       for (const entry of dayTimeline) {
         if (hhmm < entry.atHhmm || armedTimelineSteps.has(entry.atHhmm)) continue;
         armedTimelineSteps.add(entry.atHhmm);
@@ -1819,24 +1853,31 @@ export async function runPairedLiveRun({
       if (hhmm >= 1_800) break;
     }
     for (const receipt of receipts) if (typeof receipt?.actionId === "string") dayEvidence.add(receipt.actionId);
-    await new Promise((resolveDelay) => setTimeout(resolveDelay, Math.min(Math.max(pollMs, 500), 1_500)));
+    await new Promise((resolveDelay) => setTimeout(resolveDelay, dayTickMs));
   }
-  // THE TASK'S OWN ACTIONS ARE THE LIBRARY'S, not a second table: `DAILY_TASK_ACTION_HINTS` is what the single-player
-  // rotation and `tools/check-stardew-task-action-coverage.mjs` already read, so a task id cannot mean two things here.
-  const expectedActions = dayTaskId === null ? [] : (DAILY_TASK_ACTION_HINTS[dayTaskId] ?? []);
-  const dayTaskAccepted = dayTaskId === null ? null : expectedActions.some((action) => dayEvidence.has(action));
+  // THE TASK IS JUDGED BY ITS OWN PURPOSE, not by whether any one of its actions happened: `judgeTaskPurpose` is the single-player
+  // acceptance (`tools/lib/task-purpose.mjs`), and `achieved` is reachable only through it. `some(action => evidence.has(action))`
+  // passed a day that tilled one tile of an eighteen-tile plot (measured 2026-11-27) - the plot was never planted or watered.
+  const dayReceipts = receipts.slice(dayStartMark);
+  const purpose = dayTaskId === null ? null : judgeTaskPurpose(dayTaskId, dayReceipts, dayObservations);
+  const dayTaskAccepted = purpose === null ? null : purpose.state === "achieved";
   const dayReport = Object.freeze({
     taskId: dayTaskId ?? null,
-    expectedActions,
+    expectedActions: dayTaskId === null ? [] : (DAILY_TASK_ACTION_HINTS[dayTaskId] ?? []),
     accepted: dayTaskAccepted,
-    actions: [...dayEvidence].sort(),
+    purpose,
+    actions: [...new Set(dayReceipts.map((receipt) => String(receipt?.actionId ?? "none")))].sort(),
     timelineSteps: [...armedTimelineSteps],
     gates: dialogueResults.map((entry) => entry.gateId),
+    finalGameTime: lastDayGameTime,
+    observations: dayObservations.length,
   });
   timeline({ atMs: now() - startedAtMs, type: "day_report", payload: dayReport });
   print(
     `PAIRED_DAY ${dayReport.accepted === true ? "passed" : "not_measured"} task=${String(dayReport.taskId)} ` +
-      `expected=[${dayReport.expectedActions.join(",")}] actions=[${dayReport.actions.join(",")}]`,
+      `purpose=${String(purpose?.state ?? "none")}:${String(purpose?.reasonCode ?? "-")} ` +
+      `gameTime=${String(lastDayGameTime)} steps=[${dayReport.timelineSteps.join(",")}] gates=[${dayReport.gates.join(",")}] ` +
+      `actions=[${dayReport.actions.join(",")}] observations=${dayReport.observations}`,
   );
 
   // ---- S2: two independent farmers contend for one container -----------------------------------------------

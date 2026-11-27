@@ -1569,6 +1569,7 @@ test("one launch prints four slice lines, and a missing second body is never a p
         return () => (clock += 1_000);
       })(),
       pollMs: 0,
+      dayWindowMs: 3_000,
     });
     const sliceLines = printed.filter((line) => line.startsWith("PAIRED_SLICE "));
     assert.equal(sliceLines.length, 4, `every slice printed exactly one line: ${JSON.stringify(sliceLines)}`);
@@ -1675,6 +1676,7 @@ test("the run refuses to start S1 when the world stages her on the anchor, and a
         return () => (clock += 1_000);
       })(),
       pollMs: 0,
+      dayWindowMs: 3_000,
     });
 
     const sliceLines = printed.filter((line) => line.startsWith("PAIRED_SLICE "));
@@ -1789,6 +1791,7 @@ test("the first thing the mock player says is the day1 task from the shared rota
         return () => (clock += 1_000);
       })(),
       pollMs: 0,
+      dayWindowMs: 3_000,
     });
 
     const document = JSON.parse(readFileSync(scriptPath, "utf8"));
@@ -1877,6 +1880,7 @@ test("a scheduled line due at noon is spoken and judged on her chat answer", asy
         return () => (clock += 1_000);
       })(),
       pollMs: 0,
+      dayWindowMs: 3_000,
     });
 
     const document = JSON.parse(readFileSync(scriptPath, "utf8"));
