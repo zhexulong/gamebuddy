@@ -339,7 +339,7 @@ try {
         $hostConfig | Add-Member -NotePropertyName SleepLifecycle -NotePropertyValue @{
             Enable                  = $true
             EvidencePath            = $HostSleepLifecycleEvidence
-            TimeoutSeconds          = [Math]::Max(30, $TimeoutSeconds)
+            TimeoutSeconds          = [Math]::Min(3600, [Math]::Max(30, $TimeoutSeconds))
             SettleFrameBudget       = 240
             ReadyBarrierFrameBudget = $SleepReadyBarrierFrames
             MinimumOnlineFarmers    = $SleepMinimumOnlineFarmers
@@ -365,7 +365,7 @@ try {
             Enable       = $true
             ScriptPath   = $HostPlayerScript
             RecordsPath  = $HostPlayerScriptRecords
-            TimeoutSeconds = [Math]::Max(60, $TimeoutSeconds)
+            TimeoutSeconds = [Math]::Min(3600, [Math]::Max(60, $TimeoutSeconds))
         } -Force
         $hostPlayerScriptConfigured = $true
     }
@@ -398,14 +398,14 @@ try {
                 Enable          = $true
                 FixtureScenario = 'native_paired_companion_v1'
                 SaveName        = $SaveName
-                TimeoutSeconds  = [Math]::Max(60, $TimeoutSeconds)
+                TimeoutSeconds  = [Math]::Min(3600, [Math]::Max(60, $TimeoutSeconds))
             }) -Force
         }
         $aiConfig.HostAutomation | Add-Member -NotePropertyName HostPlayerScript -NotePropertyValue @{
             Enable         = $true
             ScriptPath     = $HostPlayerScript
             RecordsPath    = $HostPlayerScriptRecords
-            TimeoutSeconds = [Math]::Max(60, $TimeoutSeconds)
+            TimeoutSeconds = [Math]::Min(3600, [Math]::Max(60, $TimeoutSeconds))
         } -Force
     }
     if ($null -ne $setup -and $setup.experimental) {
@@ -432,7 +432,7 @@ try {
         $aiConfig | Add-Member -NotePropertyName SleepLifecycle -NotePropertyValue @{
             Enable                  = $true
             EvidencePath            = $SleepLifecycleEvidence
-            TimeoutSeconds          = [Math]::Max(30, $TimeoutSeconds)
+            TimeoutSeconds          = [Math]::Min(3600, [Math]::Max(30, $TimeoutSeconds))
             SettleFrameBudget       = 240
             ReadyBarrierFrameBudget = $SleepReadyBarrierFrames
             MinimumOnlineFarmers    = $SleepMinimumOnlineFarmers

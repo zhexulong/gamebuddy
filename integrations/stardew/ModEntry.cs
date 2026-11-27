@@ -663,7 +663,18 @@ public sealed partial class ModEntry : Mod
             {
                 this.hostAutomationTerminal = true;
                 this.PublishFixtureReadiness(automation, "fixture_blocked", "fixture_configuration_invalid");
-                this.Monitor.Log("GameBuddy rejected the HostAutomation fixture configuration; no UI or fallback loader was started.", LogLevel.Error);
+                // WHICH FIELD, not only that something was refused: the run that sat at the title menu for half an hour carried a config
+                // whose fields looked right except one (`HostPlayerScript.TimeoutSeconds = 4200` against a 10..3600 bound), and a bare
+                // rejection left the harness to guess at it (measured 2026-11-27).
+                string scriptFacts =
+                    automation.HostPlayerScript is { Enable: true } script
+                        ? $"script_enable=true;script_timeout={script.TimeoutSeconds};script_path_absolute={Path.IsPathFullyQualified(script.ScriptPath)};script_records_absolute={Path.IsPathFullyQualified(script.RecordsPath)}"
+                        : "script_enable=false";
+                this.Monitor.Log(
+                    "GameBuddy rejected the HostAutomation fixture configuration; no UI or fallback loader was started;"
+                        + $"save_name='{automation.SaveName}';scenario='{automation.FixtureScenario}';"
+                        + $"locale='{automation.RequireFixtureLiveLocale}';{scriptFacts}.",
+                    LogLevel.Error);
             }
             else if (this.config.HostAutomation?.Enable == true)
             {
