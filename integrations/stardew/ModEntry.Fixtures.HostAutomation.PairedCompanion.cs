@@ -200,6 +200,12 @@ public sealed partial class ModEntry
                     LogLevel.Warn);
             }
             this.nativePairedCompanionWorldSeeded = true;
+            // THE FARM ITSELF, EVEN ON A PLAYED SAVE. Both Givens above are Givens of a fresh world and this save can refuse
+            // them by name - measured 2026-11-27: a day-5 save refused both, so the paired world was ONE ripe crop and ONE
+            // chest while the user watched an agent with nothing to do and a map with no weeds or trees. The single-player
+            // farm`s own content comes from the engine`s debug command (`SetupBigFarm`), which the single-player fixture also
+            // runs; the paired world seeds it through the same call rather than growing a second recipe for debris.
+            this.SeedPairedCompanionFarmWork(farm);
             this.Monitor.Log(
                 "GameBuddy paired companion world: re-used the single-player multi-day and play-session Givens.",
                 LogLevel.Info);
@@ -259,6 +265,45 @@ public sealed partial class ModEntry
     /// waiting - a second timeout here would be a second authority for one absent fact.
     /// </para>
     /// </summary>
+    /// <summary>
+    /// The farm`s own debris, through the engine`s construction path.
+    ///
+    /// `Game1.game1.parseDebugInput("SetupBigFarm", null)` is what the single-player fixture runs to give a world weeds,
+    /// stones, twigs, trees and crops; the paired world needs the same content or the day`s task has no target (measured
+    /// 2026-11-27: an empty map, and an agent that had nothing to cut, break or plant). The location is set for the call
+    /// because the engine`s command acts on `Game1.currentLocation`, and restored afterwards.
+    ///
+    /// A command that refuses is a NAMED reading, not a fixture failure: the placement and the anchors are this fixture`s
+    /// product, and a world that could not grow debris is the next slice`s reading.
+    /// </summary>
+    private void SeedPairedCompanionFarmWork(StardewValley.Farm farm)
+    {
+        GameLocation? previous = Game1.currentLocation;
+        bool seeded;
+        try
+        {
+            Game1.currentLocation = farm;
+            seeded = Game1.game1.parseDebugInput("SetupBigFarm", null);
+        }
+        catch (Exception exception) when (exception is InvalidOperationException or NullReferenceException)
+        {
+            this.Monitor.Log(
+                $"GameBuddy paired companion farm work was not seeded: {exception.GetType().Name}:{exception.Message}",
+                LogLevel.Warn);
+            return;
+        }
+        finally
+        {
+            Game1.currentLocation = previous;
+        }
+
+        this.Monitor.Log(
+            seeded
+                ? $"GameBuddy paired companion farm work seeded through the engine`s own SetupBigFarm: objects={farm.objects.Count()};buildings={farm.buildings.Count}."
+                : "GameBuddy paired companion farm work was not seeded: SetupBigFarm refused.",
+            seeded ? LogLevel.Info : LogLevel.Warn);
+    }
+
     private void TryVerifyNativePairedCompanionPlacement()
     {
         if (this.nativePairedCompanionPlacement is not { } placement || !Context.IsWorldReady)

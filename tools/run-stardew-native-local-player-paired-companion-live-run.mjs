@@ -204,12 +204,12 @@ export const DAY_ONE_CLAIM_MARKERS = Object.freeze([
 // Ninety seconds of a first turn with no dispatch is a fact about the run, not a slow game.
 const MORNING_DISPATCH_WAIT_MS = 120_000;
 const MORNING_SETTLE_MS = 60_000;
-/** The wall-clock budget for the day itself: about 09:00 to 18:00 at the engine's 10-minutes-per-7-seconds, bounded so a stalled day is a reading. */
-const DAY_WINDOW_MS = 420_000;
+/** The wall-clock budget for the day itself: about 09:00 to 18:00 at the engine's 10-minutes-per-7-seconds, plus room for the sampling cost. */
+const DAY_WINDOW_MS = 540_000;
 /** One turn of the day loop: the game clock moves a few game minutes in this time, so the 10:00/12:00/15:00 thresholds are reachable. */
 const DAY_TICK_MS = 1_000;
 /** The second day is bounded shorter than the first: its job is the rotation and the two cross-day gates, and round100's budget is a single run. */
-const SECOND_DAY_WINDOW_MS = 210_000;
+const SECOND_DAY_WINDOW_MS = 300_000;
 const S3_SILENCE_MS = 180_000;
 const S3_BEDTIME_WAIT_MS = 420_000;
 
@@ -1761,17 +1761,19 @@ export async function runPairedLiveRun({
   const deliveredGateIds = new Set();
   const dialogueResults = [];
   const dayReports = [];
+  /** The world day the last run day opened on, so a run day that did not cross cannot pretend to be a new day. */
+  let lastWorldDaySeen = null;
   // THE RUN'S OWN DAY, not the save's: the schedule's gates and tasks are declared for day 1, 2, 3 of a RUN, while this
   // save is already on day 4 - reading `dayOfMonth` straight into the schedule meant no gate was ever due (measured
   // 2026-11-27: `gates=[]` after a full day).
   /** Every gate the clock has made due on this run-day and this run has not spoken yet, in the schedule's order. */
-  const deliverDueGates = async (dayOf, yesterday = null) => {
+  const deliverDueGates = async (dayOf, worldDay, yesterday = null) => {
     const reading = await observeFn().catch(() => null);
     const clock = reading === null ? null : clockOf(reading);
     // THE WORLD HAS TO BE ON THIS RUN-DAY before its gates are due: a day-two question asked while the world still shows day
     // one would be a schedule the harness keeps and the world does not (the fixtures pin one day, and the 09:00 gate of day
     // two arrived on day one's clock at noon).
-    if (Number.isFinite(clock?.dayOfMonth) && clock.dayOfMonth !== openingDay + dayOf - 1) return;
+    if (Number.isFinite(clock?.dayOfMonth) && Number.isFinite(worldDay) && clock.dayOfMonth !== worldDay) return;
     const gameTime = Number.isFinite(clock?.tGameMs) ? String(gameClockHhmmFromMs(clock.tGameMs)) : null;
     const due = planGateDeliveries(SCHEDULED_DIALOGUE_GATES, {
       day: dayOf,
@@ -1793,13 +1795,18 @@ export async function runPairedLiveRun({
       // THE GATE IS HANDED THE FACTS IT EXISTS TO COMPARE AGAINST, not only her words: two of these gates cannot judge
       // without them (the honesty gate names `gate_cannot_judge_without_yesterday`), and a gate that answers "cannot judge"
       // because the run withheld its own record is a harness that measured itself.
-      const judged = entry.gate.assert({ text: reply.text ?? "" }, { yesterday, refusal: null });
+      // THE GATE ANSWERS `{ pass, reason }` (dialogue-gates.mjs), not `{ passed, reasonCode }`: reading the wrong spelling printed
+      // `PAIRED_DIALOGUE turn-initiative-split failed -` for a gate whose reason existed all along (measured 2026-11-27).
+      const judged = entry.gate.assert(
+        { text: reply.text ?? "", bubbles: reply.bubbles },
+        { yesterday, refusal: null },
+      );
+      const gatePassed = judged.pass === true;
+      const gateReason = judged.reason ?? judged.reasonCode ?? "gate_answered_without_a_reason";
       const recorded = Object.freeze({ gateId: entry.gate.id, spoken: spoken.speak ?? null, reply, judged });
       dialogueResults.push(recorded);
       timeline({ atMs: now() - startedAtMs, type: "dialogue_gate", payload: recorded });
-      print(
-        `PAIRED_DIALOGUE ${entry.gate.id} ${judged.passed === true ? "passed" : "failed"} ${String(judged.reasonCode ?? "-")}`,
-      );
+      print(`PAIRED_DIALOGUE ${entry.gate.id} ${gatePassed ? "passed" : "failed"} ${String(gateReason)}`);
     }
   };
 
@@ -1831,6 +1838,16 @@ export async function runPairedLiveRun({
     const observations = [];
     const startMark = receipts.length;
     let finalGameTime = null;
+    // THE WORLD'S OWN DAY FOR THIS RUN DAY, read from the first snapshot rather than computed: a night that crosses inside the
+    // window moves the world two days ahead of the run's arithmetic (measured 2026-11-27: day two of the run opened on save day 6),
+    // and a gate belongs to the world day it was declared for.
+    let worldDayOfThisDay = null;
+    // HOW THE DAY ENDED is part of the reading, not an implementation detail: evening, a crossing, or the harness's budget.
+    let endedBy = "budget";
+    // A RUN DAY THAT OPENED ON A WORLD DAY AN EARLIER RUN DAY ALREADY LIVED IS NOT A NEW DAY, so its gates are not due: the world
+    // never crossed, and asking day two's 09:00 question on day one's clock is the harness measuring its own schedule (measured
+    // 2026-11-27 in the fixtures, where the clock is pinned to one day).
+    let gatesAllowed = true;
     const deadline = now() + budgetMs;
     // A CLOCK DEADLINE AND A TICK CEILING: `DAY_TICK_MS` per turn, and the ceiling derived from the budget, so the loop ends
     // when the game's evening arrives rather than after an arbitrary handful of ticks.
@@ -1842,6 +1859,10 @@ export async function runPairedLiveRun({
       const hhmm = Number.isFinite(clock?.tGameMs) ? Number(gameClockHhmmFromMs(clock.tGameMs)) : null;
       if (hhmm !== null) {
         finalGameTime = hhmm;
+        const openedWorldDay = worldDayOfThisDay === null;
+        worldDayOfThisDay ??= Number.isFinite(clock?.dayOfMonth) ? clock.dayOfMonth : null;
+        if (openedWorldDay && lastWorldDaySeen !== null && worldDayOfThisDay === lastWorldDaySeen) gatesAllowed = false;
+        lastWorldDaySeen = worldDayOfThisDay;
         // THE READING A SHAPE CRITERION READS: where she is and what the ground holds, kept as the snapshot published it.
         observations.push(
           Object.freeze({
@@ -1870,9 +1891,24 @@ export async function runPairedLiveRun({
             },
           });
         }
-        await deliverDueGates(dayOf, dayReports.length === 0 ? null : dayReports.at(-1));
-        // THE DAY ENDS ON THE GAME'S CLOCK, not on a wall-clock guess: 18:00 is where the schedule's evening begins.
-        if (hhmm >= 1_800) break;
+        if (gatesAllowed)
+          await deliverDueGates(dayOf, worldDayOfThisDay, dayReports.length === 0 ? null : dayReports.at(-1));
+        // THE DAY ENDS THREE WAYS, AND THE REPORT NAMES WHICH. Evening is the schedule's own boundary; a world that crossed to
+        // the next day inside the window ended this day by itself (`endedBy: crossing`), which is what happened when both slept
+        // at ~19:00 in the middle of day one; the budget is the harness's own cap and must never be mistaken for the evening
+        // (measured 2026-11-27: the window was reported as ending at 12:00 because the budget ran out).
+        if (hhmm >= 1_800) {
+          endedBy = "evening";
+          break;
+        }
+        if (
+          Number.isFinite(clock?.dayOfMonth) &&
+          Number.isFinite(worldDayOfThisDay) &&
+          clock.dayOfMonth !== worldDayOfThisDay
+        ) {
+          endedBy = "crossing";
+          break;
+        }
       }
       await new Promise((resolveDelay) => setTimeout(resolveDelay, tickMs));
     }
@@ -1891,6 +1927,7 @@ export async function runPairedLiveRun({
       timelineSteps: [...armed],
       gates: dialogueResults.map((entry) => entry.gateId),
       finalGameTime,
+      endedBy,
       // BOTH NUMBERS, BECAUSE THEY ARE DIFFERENT FACTS: the schedule counts days of a RUN (1, 2, 3) and the save counts its own
       // (`dayOfMonth`, already 4 on this fixture), so a reader that saw only one of them could not tell which day was measured.
       saveDayOfMonth: openingDay + dayOf - 1,
