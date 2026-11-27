@@ -3659,9 +3659,8 @@ async function stageAiClientProfile(
           PlayerId: configIdentity.playerId,
           CompanionId: configIdentity.companionId,
           ActionPolicyVersion: 1,
-          ...(actionPolicy.PresentationLocale === undefined
-            ? {}
-            : { PresentationLocale: actionPolicy.PresentationLocale }),
+          PresentationLocale: actionPolicy.PresentationLocale,
+          WindowMode: actionPolicy.WindowMode,
           DeniedActions: actionPolicy.DeniedActions,
           DeniedActionFamilies: actionPolicy.DeniedActionFamilies,
           AdvanceDayMinimumOnlineFarmers: actionPolicy.AdvanceDayMinimumOnlineFarmers,

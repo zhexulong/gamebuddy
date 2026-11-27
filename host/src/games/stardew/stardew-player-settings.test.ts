@@ -147,3 +147,34 @@ test("a corrupt record is refused instead of silently replaced", async () => {
     /invalid_stardew_player_settings_store/,
   );
 });
+
+test("windowMode and deniedActions persist across updates and reload cleanly", async () => {
+  const store = new StardewPlayerSettingsStore(await createRoot());
+  const first = await store.update(0, {
+    deniedActionFamilies: ["combat"],
+    advanceDayMinimumOnlineFarmers: 2,
+    windowMode: "background",
+    deniedActions: ["water_crop", "eat"],
+  });
+  assert.deepEqual(first, {
+    revision: 1,
+    deniedActionFamilies: ["combat"],
+    advanceDayMinimumOnlineFarmers: 2,
+    windowMode: "background",
+    deniedActions: ["eat", "water_crop"],
+  });
+  assert.deepEqual(await store.read(), first);
+
+  const second = await store.update(1, {
+    deniedActionFamilies: [],
+    advanceDayMinimumOnlineFarmers: 1,
+  });
+  assert.deepEqual(second, {
+    revision: 2,
+    deniedActionFamilies: [],
+    advanceDayMinimumOnlineFarmers: 1,
+    windowMode: "background",
+    deniedActions: ["eat", "water_crop"],
+  });
+  assert.deepEqual(await store.read(), second);
+});

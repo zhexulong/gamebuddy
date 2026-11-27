@@ -119,8 +119,8 @@ export class StardewPlayerSettingsStore {
    *
    * The write is a merge over whatever the file currently holds, not a
    * replacement of the document: `load()` returns the record's own fields and
-   * `writeAtomically` re-reads the file's raw object and patches only the four
-   * keys this store owns. A field somebody added by hand - a future setting, a
+   * `writeAtomically` re-reads the file's raw object and patches only the keys
+   * this store owns. A field somebody added by hand - a future setting, a
    * field a player documented for themselves - survives every save. That is the
    * same whole-record-replacement defect this repository has fixed twice, and it
    * is what a browser payload must never be able to reintroduce.
@@ -154,7 +154,9 @@ export class StardewPlayerSettingsStore {
       if (
         readBack.revision !== next.revision ||
         readBack.advanceDayMinimumOnlineFarmers !== next.advanceDayMinimumOnlineFarmers ||
-        JSON.stringify(readBack.deniedActionFamilies) !== JSON.stringify(next.deniedActionFamilies)
+        JSON.stringify(readBack.deniedActionFamilies) !== JSON.stringify(next.deniedActionFamilies) ||
+        readBack.windowMode !== next.windowMode ||
+        JSON.stringify(readBack.deniedActions ?? null) !== JSON.stringify(next.deniedActions ?? null)
       )
         throw new Error("stardew_player_settings_readback_mismatch");
       return project(readBack);
@@ -174,6 +176,8 @@ export class StardewPlayerSettingsStore {
       revision: next.revision,
       deniedActionFamilies: next.deniedActionFamilies,
       advanceDayMinimumOnlineFarmers: next.advanceDayMinimumOnlineFarmers,
+      ...(next.windowMode === undefined ? {} : { windowMode: next.windowMode }),
+      ...(next.deniedActions === undefined ? {} : { deniedActions: next.deniedActions }),
     };
     await atomicWriteFile(this.path, JSON.stringify(merged));
   }

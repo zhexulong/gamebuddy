@@ -30,7 +30,11 @@ export function normalizeLiveRunWindowMode(value: string | undefined): LiveRunWi
   throw new TypeError(`invalid_live_run_window_mode:${value === undefined ? "undefined" : JSON.stringify(value)}`);
 }
 
-/** Maps a window mode to the native process window style ("Normal" | "Minimized" | "Hidden"). */
+/**
+ * Maps a window mode to the native process window style ("Normal" | "Minimized" | "Hidden").
+ * Note: in the Mod (`WindowModeManagement.cs`), "hidden" keeps rendering while
+ * "background" additionally skips GPU rendering (headless no-render).
+ */
 export function windowModeToStyle(mode: StardewWindowMode): "Normal" | "Minimized" | "Hidden" {
   switch (mode) {
     case "hidden":

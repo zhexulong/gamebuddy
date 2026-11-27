@@ -4168,6 +4168,8 @@ function createCoordinator(
       const update: StardewPlayerSettingsUpdate = {
         deniedActionFamilies: [...command.deniedActionFamilies],
         advanceDayMinimumOnlineFarmers: command.advanceDayMinimumOnlineFarmers,
+        ...(command.windowMode === undefined ? {} : { windowMode: command.windowMode }),
+        ...(command.deniedActions === undefined ? {} : { deniedActions: [...command.deniedActions] }),
       };
       const saved = await playerSettingsStore.update(command.expectedRevision, update);
       const policy: StardewModActionPolicyProjection = projectStardewModActionPolicy(saved);

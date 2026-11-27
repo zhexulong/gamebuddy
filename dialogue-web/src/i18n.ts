@@ -1598,7 +1598,7 @@ const en = {
   gameSettingsWindowModeVisible: "Visible",
   gameSettingsWindowModeMinimized: "Minimised",
   gameSettingsWindowModeHidden: "Hidden",
-  gameSettingsWindowModeBackground: "Background (muted)",
+  gameSettingsWindowModeBackground: "Background (muted, no render)",
   // The one sentence about the world's own name. It is here instead of a field
   // because the game writes the farm name once, at creation: the Wizard's shrine
   // lets a player change their own name and favourite thing on an existing save,
@@ -2727,7 +2727,7 @@ const zh: Messages = {
   gameSettingsWindowModeVisible: "可见",
   gameSettingsWindowModeMinimized: "最小化",
   gameSettingsWindowModeHidden: "隐藏",
-  gameSettingsWindowModeBackground: "后台（静音）",
+  gameSettingsWindowModeBackground: "后台（静音且不渲染）",
   gameSettingsWorldNameNote: "农场的名字在创建世界时确定，之后无法更改。",
   gameSettingsSave: "保存设置",
   gameSettingsSaved: "已保存。",

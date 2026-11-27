@@ -36,7 +36,7 @@ export function normalizeLiveRunWindowMode(value) {
   throw new TypeError(`invalid_live_run_window_mode:${value === undefined ? "undefined" : JSON.stringify(value)}`);
 }
 
-/** PS1/CLI mapping: hidden|background → Hidden, minimized → Minimized, else Normal. */
+/** PS1/CLI mapping: hidden|background → Hidden (background also skips Mod GPU rendering), minimized → Minimized, else Normal. */
 export function windowModeToStyle(mode) {
   const value = normalizeLiveRunWindowMode(mode);
   if (value === "hidden" || value === "background") return "Hidden";

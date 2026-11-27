@@ -20,9 +20,12 @@ import {
   publishSignedPlayerHostSession,
   withWindowsPlatform,
 } from "./stardew-production-lifecycle-coordinator.test-support.js";
+import { issueComposedReferenceGameBrowserLifecycleActivationAdmission } from "./composed-reference-game-browser.js";
 import { composeGameProfile } from "./game-browser-contract/index.js";
 import { createGameBrowserStateProvider } from "./game-browser/game-browser-state-provider.js";
+import { readStardewPlayerSettings } from "./games/stardew/stardew-player-settings.js";
 import assert from "node:assert/strict";
+import type { IncomingMessage } from "node:http";
 import test from "node:test";
 
 installLifecycleTestHooks();
@@ -130,6 +133,48 @@ test("a launch waiting for its advertisement still reads launching, and the next
         "running",
         "the read that correlates the advertisement is the transition to the attested state",
       );
+    } finally {
+      await fixture.coordinator.close();
+      await fixture.broker.close();
+    }
+  });
+});
+
+test("coordinator updatePlayerSettings persists and returns the chosen windowMode", async () => {
+  await withWindowsPlatform(async () => {
+    const fixture = await createFixture();
+    try {
+      const originUrl = new URL(fixture.broker.origin);
+      const mint = (method: "GET" | "POST") =>
+        issueComposedReferenceGameBrowserLifecycleActivationAdmission(
+          fixture.broker.handler.lifecycleActivationIssuer,
+          {
+            method,
+            url: "/api/composed-reference-game/v1/game/stardew/settings",
+            headers: {
+              host: originUrl.host,
+              origin: fixture.broker.origin,
+              "content-type": "application/json",
+              cookie: fixture.broker.cookie,
+              "x-csrf-token": fixture.broker.csrfToken,
+            },
+          } as unknown as IncomingMessage,
+          fixture.broker.origin,
+        )!;
+      const saved = await fixture.coordinator.activationOwner.updatePlayerSettings(mint("POST"), {
+        apiVersion: 1,
+        expectedRevision: 0,
+        deniedActionFamilies: [],
+        advanceDayMinimumOnlineFarmers: 1,
+        windowMode: "background",
+      });
+      assert.equal(saved.revision, 1);
+      assert.equal(saved.windowMode, "background");
+      assert.equal(
+        (await fixture.coordinator.activationOwner.readPlayerSettings(mint("GET"))).windowMode,
+        "background",
+      );
+      assert.equal((await readStardewPlayerSettings(fixture.runtimeRoot)).windowMode, "background");
     } finally {
       await fixture.coordinator.close();
       await fixture.broker.close();
