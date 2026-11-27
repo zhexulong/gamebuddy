@@ -314,6 +314,20 @@ export async function openAgentDrivenSession({
       // The connected client, published because the paired probe sends through it: it is the ONE consumer the Mod
       // admits, and a second connection would be a second writer on the same pipe.
       client,
+      // THE RAW ARTIFACTS THIS SESSION WRITES, published so the caller can run the same monitors the single-player
+      // run runs (`readToolTiming`, the delivery/activity/stall accounts, the cost account): they were reachable only
+      // from inside this module, so the paired side measured nothing of the kind (round 100, 2026-11-27).
+      artifacts: Object.freeze({
+        runtimeRoot,
+        // Where the Pi writes the session record (`readAgentTurns` already finds it), so a caller reads the SAME file
+        // this module reads instead of guessing at a path.
+        sessionJsonlPath: () => findAgentSessionJsonl({ runtimeRoot, piSessionId: materialized.runtime?.piSessionId }),
+        piSessionId: materialized.runtime?.piSessionId ?? null,
+        // The Host half: the launcher tees these, and a caller that wants DELIVERY/ACTIVITY/STALL reads the same file.
+        hostStdoutPath: process.env.GAMEBUDDY_LOOP_HOST_STDOUT ?? null,
+        hostStderrPath: process.env.GAMEBUDDY_LOOP_HOST_STDERR ?? null,
+        traceDir,
+      }),
       personaMounted: Object.freeze({
         name: personaMounted.name,
         worldBookEntries: personaMounted.worldBookEntries,
@@ -325,7 +339,6 @@ export async function openAgentDrivenSession({
         const prompt = promptOf(allocation);
         const turn = await runAgentTurnWithTools(materialized.runtime, prompt, {
           runtimeRoot,
-          identity: host.identityKey(identity),
           timeoutMs,
         });
         return Object.freeze({ ...turn, prompt });
@@ -465,7 +478,7 @@ async function materializeGameRuntime({
 async function runAgentTurnWithTools(
   runtime,
   prompt,
-  { runtimeRoot, identity, locale = "zh-CN", timeoutMs = 900_000, quietMs = 20_000 } = {},
+  { runtimeRoot, locale = "zh-CN", timeoutMs = 900_000, quietMs = 20_000 } = {},
 ) {
   const tools = runtime.connected?.host;
   if (tools === undefined) throw new Error(`agent_runtime_tools_missing:keys=${Object.keys(runtime).join(",")}`);
@@ -485,7 +498,7 @@ async function runAgentTurnWithTools(
   let seen = 0;
   while (Date.now() - startedAtMs < timeoutMs) {
     await new Promise((resolveDelay) => setTimeout(resolveDelay, 1_000));
-    const turns = readAgentTurns({ runtimeRoot, identity, piSessionId: runtime.piSessionId });
+    const turns = readAgentTurns({ runtimeRoot, piSessionId: runtime.piSessionId });
     if (turns.length !== seen) {
       seen = turns.length;
       lastGrowthAtMs = Date.now();
@@ -493,15 +506,28 @@ async function runAgentTurnWithTools(
     }
     if (Date.now() - lastGrowthAtMs >= quietMs) break;
   }
-  const turns = readAgentTurns({ runtimeRoot, identity, piSessionId: runtime.piSessionId });
+  const turns = readAgentTurns({ runtimeRoot, piSessionId: runtime.piSessionId });
   return Object.freeze({ admitted: true, turns: Object.freeze(turns), settled: turns.length > 0, prompt });
 }
 
 /**
- * The Agent's own spoken lines, read from the Pi session files under the runtime cwd
- * (recursive .jsonl files under surface-sessions; the ladder's `findAgentSessionJsonl` does the same lookup).
+ * The Pi session record this runtime wrote, or null when it cannot be named.
+ *
+ * `readAgentTurns` already answers this question for reading; a caller that wants to MEASURE the record (tool timing,
+ * model turns, plan calls) needs the path itself, and a second lookup with a second rule would be the second spelling of
+ * "which file is this run's".
  */
-function readAgentTurns({ runtimeRoot, identity, piSessionId }) {
+function findAgentSessionJsonl({ runtimeRoot, piSessionId }) {
+  const candidates = collectSessionJsonl(runtimeRoot);
+  if (typeof piSessionId === "string" && piSessionId.length > 0) {
+    const scoped = candidates.filter((path) => path.includes(piSessionId));
+    if (scoped.length > 0) return scoped.sort().at(-1) ?? null;
+  }
+  return candidates.sort().at(-1) ?? null;
+}
+
+/** Every `.jsonl` under the two directories a runtime keeps its session records in, once, for both readers. */
+function collectSessionJsonl(runtimeRoot) {
   const candidates = [];
   const collect = (directory) => {
     let entries;
@@ -519,6 +545,15 @@ function readAgentTurns({ runtimeRoot, identity, piSessionId }) {
   for (const base of [join(runtimeRoot, "surface-sessions"), join(runtimeRoot, "contexts")]) {
     if (existsSync(base)) collect(base);
   }
+  return candidates;
+}
+
+/**
+ * The Agent's own spoken lines, read from the Pi session files under the runtime cwd
+ * (recursive .jsonl files under surface-sessions; the ladder's `findAgentSessionJsonl` does the same lookup).
+ */
+function readAgentTurns({ runtimeRoot, piSessionId }) {
+  const candidates = collectSessionJsonl(runtimeRoot);
   const scoped =
     typeof piSessionId === "string" && piSessionId.length > 0
       ? candidates.filter((path) => path.includes(piSessionId))

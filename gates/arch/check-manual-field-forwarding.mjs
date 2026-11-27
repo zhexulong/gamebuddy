@@ -372,6 +372,17 @@ function main(argv = process.argv) {
     console.log(
       `forwarding sites examined ${result.sitesExamined} · typed ${result.typedSites} · serialization ${result.serializationSites} · files ${result.sourceFilesExamined ?? 0} · findings ${result.findings.length}`,
     );
+    // ONE MACHINE-READABLE LINE beside the summary: `check-harness-conformance` reads a report, and a gate that printed only
+    // prose is `falsifier_signature_missing` (measured 2026-11-27).
+    console.log(
+      JSON.stringify({
+        gate: gateDeclaration.id,
+        status: result.status,
+        examined: result.sitesExamined,
+        mode: gateDeclaration.kind,
+        findings: result.findings.map((f) => `${f.code}:${f.detail}`),
+      }),
+    );
     for (const f of result.findings) {
       console.error(`${f.code}:${f.detail}`);
     }

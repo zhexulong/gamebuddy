@@ -8,18 +8,14 @@
  * Dumping new fixtures or features into additional `partial class ModEntry` files shares
  * mutable private fields across dozens of files and keeps the god-class from shrinking.
  *
- * // source-invariant: Every `partial class ModEntry` declaration under
- * //   `integrations/stardew/` must be one of the tracked baseline files; new behaviors
- * //   and test fixtures must live in separate standalone classes/controllers rather than
- * //   new `ModEntry` partial files.
- * // source-expiry: when `ModEntry` partials are extracted down to `ModEntry.cs` alone
- * //   and zero `ModEntry.Fixtures.*.cs` partials remain.
- *
  * red-proof: inject  a new `integrations/stardew/ModEntry.Fixtures.Injected.cs` declaring
  *   `partial class ModEntry` -> `modentry_partial_added`; remove a recorded baseline partial
  *   -> `stale_modentry_partial_baseline`; empty tree -> exit 2 (`blocked`).
  *   (gates/stardew/check-stardew-modentry-partial-growth.test.mjs)
  */
+// source-invariant: Every `partial class ModEntry` declaration under `integrations/stardew/` is one of the tracked baseline
+//   files; new behaviours and test fixtures live in standalone classes/controllers rather than new `ModEntry` partials.
+// source-expiry: when `ModEntry` partials are extracted down to `ModEntry.cs` alone and zero `ModEntry.Fixtures.*.cs` remain.
 
 export const gateDeclaration = {
   id: "check-stardew-modentry-partial-growth",
@@ -94,6 +90,8 @@ const main = (argv = process.argv) =>
       ...r.addedPartials.map((f) => `modentry_partial_added:${f}`),
       ...r.staleBaseline.map((f) => `stale_modentry_partial_baseline:${f}`),
     ],
+    gate: gateDeclaration.id,
+    mode: gateDeclaration.kind,
   });
 
 runGateMain(main, import.meta.url);

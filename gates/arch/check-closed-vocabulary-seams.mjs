@@ -29,6 +29,9 @@
  *   -> `stale_closed_vocabulary_baseline`; empty tree -> exit 2 (`blocked`).
  *   (gates/arch/check-closed-vocabulary-seams.test.mjs)
  */
+// source-invariant: A closed string-literal vocabulary (>= 3 domain tokens) has one literal copy in the tree; a second copy
+//   is a seam finding unless `tools/check-fact-seams.mjs` records the pair.
+// source-expiry: when every such vocabulary is derived from a single descriptor and this walk finds no duplicate literal copy.
 
 export const gateDeclaration = {
   id: "check-closed-vocabulary-seams",
@@ -62,12 +65,9 @@ function walkFiles(root, dir, exts) {
   const full = resolve(root, dir);
   if (!existsSync(full)) return [];
   const extPattern = exts.length === 1 ? `*${exts[0]}` : `*{${exts.join(",")}}`;
-  return globSync(`**/${extPattern}`, {
-    cwd: full,
-    exclude: ["**/node_modules/**", "**/dist/**", "**/dist-test/**", "**/bin/**", "**/obj/**", "**/tests/**"],
-  })
+  return globSync(`**/${extPattern}`, { cwd: full })
     .map((rel) => `${dir}/${rel.replaceAll("\\", "/")}`)
-    .filter((rel) => !SKIP_PATH.test(rel) && !SEAM_INFRA_FILES.has(rel))
+    .filter((rel) => !SKIP_PATH.test(rel) && !rel.includes("/tests/") && !SEAM_INFRA_FILES.has(rel))
     .sort();
 }
 
@@ -297,6 +297,8 @@ const main = (argv = process.argv) =>
     summary: (r) =>
       `files examined ${r.filesExamined} · vocabularies ${r.vocabulariesExamined} · untracked multi-file ${r.multiFileCount ?? 0} (baseline ${r.baselineCount ?? 0} · new ${r.newFindings.length} · stale ${r.staleBaseline.length})`,
     failureLines: (r) => [...r.newFindings, ...r.staleBaseline].map((f) => `${f.code}:${f.detail}`),
+    gate: gateDeclaration.id,
+    mode: gateDeclaration.kind,
   });
 
 runGateMain(main, import.meta.url);

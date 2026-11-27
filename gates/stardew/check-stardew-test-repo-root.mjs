@@ -9,11 +9,12 @@
  * and failed 96 C# tests across `Core.Tests` (10) and `Integration.Tests` (86) when run
  * unfiltered (`DirectoryNotFoundException`).
  *
- * // source-invariant: Every C# test under `integrations/stardew/tests/` that resolves
- * //   the repository root by walking parent directories must anchor on `.git` or
- * //   `package.json`, never `"AGENTS.md"` (because nested subdomain guides exist).
- * // source-expiry: when all C# tests use a single shared `TestRepositoryPaths` helper
- * //   anchored on `.git`/`package.json` and zero files carry `"AGENTS.md"` lookups.
+ */
+// source-invariant: Every C# test under `integrations/stardew/tests/` that resolves the repository root by walking parent
+//   directories must anchor on `.git` or `package.json`, never `"AGENTS.md"` (nested subdomain guides exist).
+// source-expiry: when every C# test uses one shared `TestRepositoryPaths` helper anchored on `.git`/`package.json` and no
+//   file carries an `"AGENTS.md"` lookup.
+/**
  *
  * red-proof: inject  a C# test helper with `Path.Combine(dir.FullName, "AGENTS.md")`
  *   in a scratch tree -> `csharp_test_repo_root_uses_agents_md` naming that file, exit 1;
@@ -27,26 +28,18 @@ export const gateDeclaration = {
   kind: "hygiene",
 };
 
-import { existsSync, globSync, readFileSync } from "node:fs";
+import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import process from "node:process";
 import { runGateMain } from "../../tools/lib/gate-preamble.mjs";
 import { repositoryRoot } from "../../tools/lib/repository-root.mjs";
-import { executeBaselineGate, loadBaselineSet } from "../../tools/lib/tightening-baseline.mjs";
+import { executeBaselineGate, listRepoFilesUnder, loadBaselineSet } from "../../tools/lib/tightening-baseline.mjs";
 
 const REPO_ROOT = repositoryRoot(import.meta.url);
 const BASELINE_REL = "tools/stardew-test-repo-root-baseline.json";
 
-function listCsharpTestFiles(root) {
-  const testsRoot = resolve(root, "integrations/stardew/tests");
-  if (!existsSync(testsRoot)) return [];
-  return globSync("**/*.cs", { cwd: testsRoot, exclude: ["**/bin/**", "**/obj/**"] })
-    .map((rel) => `integrations/stardew/tests/${rel.replaceAll("\\", "/")}`)
-    .sort();
-}
-
 export function evaluateCsharpTestRepoRoot(root = REPO_ROOT, { useBaseline = true } = {}) {
-  const files = listCsharpTestFiles(root);
+  const files = listRepoFilesUnder(root, "integrations/stardew/tests", ".cs", /\/(?:bin|obj)\//u);
   if (files.length === 0) {
     return {
       status: "blocked",
@@ -92,6 +85,8 @@ const main = (argv = process.argv) =>
       ...r.newOffenders.map((f) => `csharp_test_repo_root_uses_agents_md:${f}`),
       ...r.staleBaseline.map((f) => `stale_test_repo_root_baseline:${f}`),
     ],
+    gate: gateDeclaration.id,
+    mode: gateDeclaration.kind,
   });
 
 runGateMain(main, import.meta.url);

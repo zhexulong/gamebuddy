@@ -367,6 +367,18 @@ const GATES_WITH_FALSIFIER = Object.freeze([
   // suite reads. Its falsifier is gates/product/check-stardew-player-settings-and-window-mode.test.mjs, which injects each of
   // those five drops and reads the finding back, and an empty root as exit 2.
   "check-stardew-player-settings-and-window-mode.mjs",
+  // Prints its own sealed population and a findings list, and fails by naming the seam; its falsifier is
+  // gates/arch/check-closed-vocabulary-seams.test.mjs.
+  "check-closed-vocabulary-seams.mjs",
+  // Prints the forwarding populations it walked and names the field a seam dropped; its falsifier is
+  // gates/arch/check-manual-field-forwarding.test.mjs.
+  "check-manual-field-forwarding.mjs",
+  // Prints the partial count against its baseline and names an added or stale partial; its falsifier is
+  // gates/stardew/check-stardew-modentry-partial-growth.test.mjs.
+  "check-stardew-modentry-partial-growth.mjs",
+  // Prints the C# test files it read and names a root lookup anchored on AGENTS.md; its falsifier is
+  // gates/stardew/check-stardew-test-repo-root.test.mjs.
+  "check-stardew-test-repo-root.mjs",
   // Prints `examined N · armed X · exempt Y` over a derived population of every call in `dialogue-web/src` that
   // destroys durable player content on a Host route, plus a `checks[]` verdict per rule (the press is armed, the
   // confirmation is the primitive, the exemptions are current), so its default run is the report this suite reads.
