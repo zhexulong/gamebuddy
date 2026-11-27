@@ -627,9 +627,13 @@ test("the run records chunked-presentation evidence so the presence mechanism is
   // Stall facts are read off the SAME mirrored Host log, through the parser that owns the cap: until this field the
   // bundle carried no trace of an execution that stopped making progress (MEASURED 2026-11-09 round44: ten stall facts
   // existed in the Host's own log and `presentation` named none of them).
-  assert.match(RUNNER_SOURCE, /readStallWatch,/u);
-  assert.match(RUNNER_SOURCE, /const stallWatch = readStallWatch\(hostLog\);/u);
-  assert.match(RUNNER_SOURCE, /stallWatch,/u);
+  // THE READER MOVED TO THE SHARED MODULE (`tools/lib/host-log-accounts.mjs`), so the property is asserted where it now lives:
+  // the stall facts come from the parser that owns the cap, and no surface parses the line itself.
+  const accountsSource = readFileSync(new URL("../../lib/host-log-accounts.mjs", import.meta.url), "utf8");
+  assert.match(accountsSource, /readStallWatch,/u);
+  assert.match(accountsSource, /const stallWatch = readStallWatch\(hostLog\);/u);
+  assert.match(accountsSource, /stallWatch,/u);
+  assert.match(RUNNER_SOURCE, /summarizeHostLogAccounts\(/u);
   assert.doesNotMatch(
     RUNNER_SOURCE,
     /EXECUTION_STALL /u,
@@ -1261,7 +1265,10 @@ test("the player prompt waits for a real admission, and the run reports startup 
     RUNNER_SOURCE,
     /pieces: presentationPieces,\n\s+window: \{ startedAtMs: phaseTimings\.runStartedAtMs, endedAtMs: Date\.now\(\) \},/,
   );
-  assert.match(RUNNER_SOURCE, /speechFrequency: deliveryAccount\.speech,/);
+  // THE FIELD IS COMPOSED IN THE SHARED READER NOW, so the property is asserted there: the frequency a gate reads is the
+  // account`s own `speech`, never a second derivation.
+  const accountsBody = readFileSync(new URL("../../lib/host-log-accounts.mjs", import.meta.url), "utf8");
+  assert.match(accountsBody, /speechFrequency: deliveryAccount\.speech,/u);
 });
 test("every phase of the launch prints one line, and the line carries the clock a reader subtracts", () => {
   const lines = [];

@@ -34,7 +34,6 @@ import { LocalStardewBridgeClient } from "../../../host/dist-test/local-stardew-
 import { identityKey } from "../../../host/dist-test/runtime-identity.js";
 import { LocalVoiceGatewayClient } from "../../../host/dist-test/voice-gateway-client.js";
 import { summarizeActionCadence } from "../../lib/action-cadence.mjs";
-import { describeActivityPoints, readActivityPoints, summarizeActivity } from "../../lib/companion-activity.mjs";
 import {
   assessCompanionInteraction,
   assessSpokenUtterances,
@@ -88,12 +87,10 @@ import {
 import { OPERATOR_GATEWAY_PROVIDER_ID } from "../../lib/operator-gateway.mjs";
 import {
   deliveryAccountClause,
-  describeDeliveryAccount,
   readStallWatch,
-  readTurnDeliveryRecords,
   readWorldStateStaleFacts,
-  summarizeDeliveryAccount,
 } from "../../lib/presentation-delivery-account.mjs";
+import { describeHostLogAccounts, summarizeHostLogAccounts } from "../../lib/host-log-accounts.mjs";
 import { describeRunCost, summarizeRunCost } from "../../lib/run-cost-account.mjs";
 import { collectMemoryCacheLedger, describeMemoryCacheLedger } from "../../lib/memory-cache-ledger.mjs";
 import { dayPromptWithFact, seedShortageFact } from "../../lib/seed-shortage.mjs";
@@ -1469,63 +1466,18 @@ function toolTimingCategory(toolName) {
  * the presentation layer actually did.
  */
 function summarizePresentationEvidence() {
-  // The run does not get to decide whether its own account adds up: the pieces are counted where they were committed
-  // (the port above) and the account is read back out of the Host's own lines, so the two cannot be the same
-  // derivation. `DELIVERY_ACCOUNT` is printed once per run, in words, so the answer is in the log as well as the bundle.
-  const hostLog = hostLogChunks.join("");
-  const delivery = readTurnDeliveryRecords(hostLog);
-  const deliveryAccount = summarizeDeliveryAccount({
-    records: delivery.records,
-    unparsable: delivery.unparsable,
+  // THE ACCOUNTS ARE THE SHARED READER`S (`tools/lib/host-log-accounts.mjs`): the same five readings the paired run needs,
+  // composed here from this run`s own log buffer and pieces.
+  const accounts = summarizeHostLogAccounts(hostLogChunks.join(""), {
     bubblesProduced: presentationPieces.length,
-    // The bubbles themselves and the window they arrived in: the two numbers a frequency claim needs, taken from the
-    // port that committed them rather than from a count someone took by hand afterwards (`round73`: seven bubbles in
-    // 252 s, one every 36 s, the shortest gap 7 s - and no artifact said any of it).
     pieces: presentationPieces,
     window: { startedAtMs: phaseTimings.runStartedAtMs, endedAtMs: Date.now() },
-  });
-  console.error("DELIVERY_ACCOUNT", describeDeliveryAccount(deliveryAccount));
-  // What she was doing BETWEEN the pieces, off the same log the delivery account is read from. Bounded, and
-  // `not_measured` rather than an empty array when the channel published nothing, so "nobody woke her" is never
-  // spelled the same way as "the field is empty".
-  const activity = summarizeActivity(readActivityPoints(hostLog));
-  // The bound's own reading, in the log and not only in the bundle: a run whose 512-point limit dropped the tail of the
-  // activity stream says how many points and how many milliseconds it dropped, so "idle 166.1 s" can be checked against
-  // the raw log's 222.0 s instead of being taken as the run's whole silence.
-  console.error("ACTIVITY_ACCOUNT", describeActivityPoints(activity));
-  // Executions that stopped making progress, off the same log and in the same shape: the Host prints one stall fact per
-  // arming (`host-service.ts` `#publishStallFact`), and until this field nothing in the bundle could say a body was
-  // stuck. The parser owns the cap and the count of what it dropped. NOT read by `round-verdict.mjs` yet - the verdict
-  // bucket for this field is another lane's follow-up, so the bundle publishes it and no rung claims it.
-  const stallWatch = readStallWatch(hostLog);
-  // The age of the world reading the Host was re-stating, when it outlived its bound (`#publishWorldStateStaleFact`).
-  // Published beside the stall facts for the same reason: "the block said 06:00 for fifty turns" is the answer to "why
-  // did nothing happen", and until this field no bundle carried it.
-  const worldStateStale = readWorldStateStaleFacts(hostLog);
-  return Object.freeze({
-    // Each piece carries `atMs` on the run clock, and the turn's own start is published beside them, so a reader can
-    // place a spoken line against a dispatch instead of only against its own turn. Before this the silence gate had
-    // to report its longest stretch as an UPPER BOUND (161 s, `cause: run_end`, measured 2026-10-20).
     turnStartedAtMs,
-    pieces: Object.freeze([...presentationPieces]),
-    pieceCount: presentationPieces.length,
-    // The first piece's time from ITS OWN turn's start, which is what "time to first bubble" has always meant and the
-    // only reading the old `elapsedMs` ever carried.
-    firstPieceTtfbMs: presentationPieces.length > 0 ? presentationPieces[0].sinceTurnStartMs : null,
-    // A turn that arrived as one wall at the end vs several pieces over time.
-    chunked: presentationPieces.length > 1,
-    // Every committed piece accounted for, in the unit it was committed in: the presented paragraphs, the pieces a
-    // paced surface emitted ahead of them, and whatever is left over. A non-zero remainder is a blocked run (the
-    // `delivery_account` clause), not a number a reader has to notice.
-    deliveryAccount,
-    // The same reading in the shape a later stage asks for by name: how often she spoke, over what span, and the
-    // shortest gap between two bubbles. Published as its own field so a gate reads a reading rather than parsing the
-    // account sentence.
-    speechFrequency: deliveryAccount.speech,
-    activity,
-    stallWatch,
-    worldStateStale,
   });
+  const described = describeHostLogAccounts(accounts);
+  console.error("DELIVERY_ACCOUNT", described.delivery);
+  console.error("ACTIVITY_ACCOUNT", described.activity);
+  return accounts;
 }
 /** Exact configuration answer for voice in this run; `enabled:false` carries the reason. */
 let voiceConfiguration = null;
