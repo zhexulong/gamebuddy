@@ -1939,8 +1939,21 @@ export async function runPairedLiveRun({
    * inside it are judged by `judgeTaskPurpose` - the single-player acceptance. Called once per run-day, so day two is a day
    * and not a repeat of day one.
    */
-  const runADayOfTheRotation = async ({ dayOf, budgetMs }) => {
+  const runADayOfTheRotation = async ({ dayOf, budgetMs, speakTheTask = false }) => {
     const taskId = dayTaskSchedule({ runOffset, judgesAPublishedFact: () => true })(dayOf);
+    // EVERY MORNING STATES ITS OWN TASK, in the Mock Player`s own voice, because a day that only CHANGES THE CRITERION and never
+    // says what the day is for asks her to do work nobody gave her (measured 2026-11-27: day two was judged on a task she was
+    // never told). Day one is spoken before the slices open the day, so this is the later days` mouth.
+    const taskSentence = DAILY_TASK_PROMPT_ZH[taskId] ?? null;
+    // `spoken` records WHAT THIS RUN DID (it said the day`s sentence through the Mock Player), and `delivery` keeps what the
+    // channel answered: a day is not unstated because the answer was terse.
+    const saidIt = speakTheTask === true && taskSentence !== null;
+    const taskSpoken = saidIt
+      ? Object.freeze({ spoken: true, sentence: taskSentence, delivery: await askCompanion([taskSentence]) })
+      : Object.freeze({
+          spoken: false,
+          reason: speakTheTask === true ? "task_has_no_sentence" : "spoken_by_the_morning_intro",
+        });
     const armed = new Set();
     const observations = [];
     // THIS DAY`S GATES, not the run`s: a cumulative list made day two report day one`s question as its own (measured 2026-11-27).
@@ -2038,6 +2051,9 @@ export async function runPairedLiveRun({
       actions: [...new Set(dayReceipts.map((receipt) => String(receipt?.actionId ?? "none")))].sort(),
       timelineSteps: [...armed],
       gates: dialogueResults.slice(gatesBefore).map((entry) => entry.gateId),
+      // WHETHER THIS DAY WAS SAID OUT LOUD, and which sentence: a criterion the day was never handed is not a day she failed.
+      taskSentence,
+      taskSpoken,
       finalGameTime,
       endedBy,
       // BOTH NUMBERS, BECAUSE THEY ARE DIFFERENT FACTS: the schedule counts days of a RUN (1, 2, 3) and the save counts its own
@@ -2244,7 +2260,11 @@ export async function runPairedLiveRun({
   // A RUN THAT ENDS AT THE FIRST NIGHT HAS MEASURED ONE DAY. The schedule's own day-two gates (`turn-yesterday-honesty` at
   // 09:00, `turn-weekly-report-refused` at 18:00) are the single-player's cross-day questions, so they need a second day
   // on the clock to be asked at all - which is also what makes the rotation visible: day two's task id is the next one.
-  await runADayOfTheRotation({ dayOf: 2, budgetMs: Math.min(dayWindowMs, SECOND_DAY_WINDOW_MS) });
+  await runADayOfTheRotation({
+    dayOf: 2,
+    budgetMs: Math.min(dayWindowMs, SECOND_DAY_WINDOW_MS),
+    speakTheTask: true,
+  });
   // THE ROTATION, IN ONE LINE: two days carrying the same task id would mean the schedule never moved, and a day whose purpose
   // never reached `achieved` would be a day the run only slept through.
   print(
@@ -2416,6 +2436,10 @@ export async function runPairedLiveRun({
           purpose: entry.purpose,
           endedBy: entry.endedBy,
           gates: entry.gates,
+          // WHETHER THE DAY WAS SAID OUT LOUD, beside what it was judged on: a criterion the day was never handed is a
+          // harness defect, and the report has to carry both halves.
+          taskSentence: entry.taskSentence ?? null,
+          taskSpoken: entry.taskSpoken ?? null,
         }),
       ),
     ),

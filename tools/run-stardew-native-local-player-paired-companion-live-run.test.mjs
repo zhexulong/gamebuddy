@@ -1921,8 +1921,10 @@ test("a scheduled line due at noon is spoken and judged on her chat answer", asy
     );
     assert.match(judged[0], /^PAIRED_DIALOGUE turn-initiative-split (passed|failed) /u);
     // The two co-op readings travel in the report, read from records the run already keeps.
-    // The daily set is the night and the memory, so two slice lines and the gate's travel through his mouth.
-    assert.equal(report.multiplayer.spokenLines, 3);
+    // The daily set is the night and the memory, so two slice lines and the gate`s travel through his mouth - PLUS one line per
+    // later day that had to STATE ITS OWN TASK (`taskSpoken.spoken`), which is why the count is derived and not a constant.
+    const statedTaskDays = (report.days ?? []).filter((day) => day.taskSpoken?.spoken === true).length;
+    assert.equal(report.multiplayer.spokenLines, 3 + statedTaskDays);
     assert.equal(report.multiplayer.askedGates, 1);
     assert.equal(report.multiplayer.answeredGates, 1, "her chat receipt answered the gate");
     assert.equal(report.multiplayer.hostSleptAfterHerBedtime, false, "this world never began a night");
