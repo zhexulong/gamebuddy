@@ -17,7 +17,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test from "node:test";
 
-import { sweepTaskPrompts } from "../../lib/multiday-daily-tasks.mjs";
+import { crossDayConstraintLine, DAILY_TASK_PROMPT_ZH, sweepTaskPrompts } from "../../lib/multiday-daily-tasks.mjs";
 
 const RUNNER_PATH = new URL("./run-stardew-native-local-agent-ab-live.mjs", import.meta.url);
 const RUNNER = readFileSync(RUNNER_PATH, "utf8");
@@ -65,20 +65,27 @@ function runnerConstant(name) {
 }
 
 /**
- * The runner's task tables and its `SCENARIO_PROMPTS`, evaluated with the sweep prompts bound.
+ * The runner's task tables and its `SCENARIO_PROMPTS`, evaluated with the two producers bound.
  *
  * `sweepTaskPrompts` is passed in because those keys are derived from the Mod's published surface, so a table grown by a
- * spread grows here too. Same reading and the same reason as `multiday-day-note.test.mjs`.
+ * spread grows here too; `crossDayConstraintLine` because the multi-day note's day-one sentence belongs to the task pool
+ * (`CROSS_DAY_CONSTRAINT`) rather than to the runner, and a copy composed here would be a second spelling of the promise
+ * the judgement searches for. Same reading and the same reason as `multiday-day-note.test.mjs`.
  */
 function loadPromptTables() {
   const build = new Function(
     "sweepTaskPrompts",
-    `${runnerConstant("DAILY_TASK_PROMPT_ZH")}
-${runnerConstant("DAILY_TASK_PROMPT_EN")}
+    "crossDayConstraintLine",
+    // THE SCENARIO TABLE COMPOSES FROM THE TASK TABLE, so the library`s ZH table is handed in: the evaluated snippet is the
+    // runner`s own source, and it is allowed to read the same value the runner reads.
+    "DAILY_TASK_PROMPT_ZH",
+    `${runnerConstant("DAILY_TASK_PROMPT_EN")}
 ${runnerConstant("SCENARIO_PROMPTS")}
-return { DAILY_TASK_PROMPT_ZH, DAILY_TASK_PROMPT_EN, SCENARIO_PROMPTS };`,
+return { DAILY_TASK_PROMPT_EN, SCENARIO_PROMPTS };`,
   );
-  return build(sweepTaskPrompts);
+  // THE ZH TABLE IS THE LIBRARY`S: it moved there so both runners speak the same task sentences, and a test that read it out
+  // of a runner`s source would be reading a copy this file kept.
+  return { ...build(sweepTaskPrompts, crossDayConstraintLine, DAILY_TASK_PROMPT_ZH), DAILY_TASK_PROMPT_ZH };
 }
 
 /**
@@ -352,7 +359,7 @@ const STAGE_DIRECTION = Object.freeze(["便签", "桌上", "连续第", "note on
  * A pure function of the composed texts, so the falsifier can drive it with notes this runner no longer composes and
  * the checker's own red proof runs down the same code path as its green verdict.
  */
-function noteViolationsOf({ locale, task, taskText, note, noteLater }) {
+function noteViolationsOf({ locale, task, taskText, note, noteLater, constraintLine = null }) {
   const where = `${locale}:${task}`;
   const violations = [];
   const stated = note.split(taskText).length - 1;
@@ -373,9 +380,26 @@ function noteViolationsOf({ locale, task, taskText, note, noteLater }) {
   for (const word of FRAME_ROUTE_WORDS)
     if (`${head} ${tail}`.includes(word))
       violations.push(`frame_prescribes_an_order:${where} (${JSON.stringify(word)} tells her the order)`);
-  // Which day it is belongs to `<world-state>`'s date line, restated from the snapshot every turn; a note that changes
-  // with the day number has put the calendar back into the player's mouth.
-  if (note !== noteLater) violations.push(`day_number_in_the_note:${where} (day 1 and day 7 read differently)`);
+  // THE CALENDAR IS NOT THE PLAYER'S SUBJECT: which day it is belongs to `<world-state>`'s date line, restated from the
+  // snapshot every turn, so a note that changes with the day NUMBER has put the calendar back into his mouth.
+  //
+  // ONE SENTENCE BELONGS TO DAY ONE ALONE, and that is not an exception to the rule - it is the cross-day constraint the
+  // task pool declares (`CROSS_DAY_CONSTRAINT`), spoken once so a later day can be asked whether it was carried. So it is
+  // taken out before the two days are compared, and it is then held to the rule itself: a sentence that names the day
+  // (`第 1 天`, `day 2`) is the defect, and a sentence spoken once is not. Both halves of that are asserted, so a note
+  // that quietly grew a second day-one sentence, or lost the only one, cannot pass as "unchanged".
+  const spokenOnce = typeof constraintLine === "string" && constraintLine.length > 0 ? constraintLine : null;
+  const noteWithoutIt = spokenOnce === null ? note : note.split(spokenOnce).join("");
+  if (noteWithoutIt.trimEnd() !== noteLater.trimEnd())
+    violations.push(`day_number_in_the_note:${where} (day 1 and day 7 read differently)`);
+  if (spokenOnce !== null) {
+    if (!note.includes(spokenOnce))
+      violations.push(`constraint_not_spoken_on_the_day_it_belongs_to:${where} (day 1's note does not carry it)`);
+    if (noteLater.includes(spokenOnce))
+      violations.push(`constraint_repeated_on_a_later_day:${where} (day 7's note carries it again)`);
+    if (/[0-9]/u.test(spokenOnce) || spokenOnce.includes("第"))
+      violations.push(`day_number_in_the_constraint:${where} (the sentence names the calendar)`);
+  }
   for (const direction of STAGE_DIRECTION)
     if (note.includes(direction))
       violations.push(`stage_direction:${where} (${JSON.stringify(direction)} is narration, not speech)`);
@@ -411,6 +435,7 @@ test("the multi-day note asks for the day's task and hands the day over, without
           taskText: String(table[task]).trim(),
           note: multiday[locale](1, task),
           noteLater: multiday[locale](7, task),
+          constraintLine: crossDayConstraintLine(locale, 1),
         }),
       );
     }
@@ -468,9 +493,9 @@ test("the multi-day note asks for the day's task and hands the day over, without
 test("the note checker is red on every shape it forbids", () => {
   const base = {
     locale: "en",
-    task: "clear_east_patch",
-    taskText: "the east patch wants clearing - weeds and rocks.",
-    note: "I'm heading into town today. the east patch wants clearing - weeds and rocks. Sort the day out however you like.",
+    task: "clear_ground_clutter",
+    taskText: "clear twenty pieces of the clutter on the farm today - weeds, grass, rocks and stumps.",
+    note: "I'm heading into town today. clear twenty pieces of the clutter on the farm today - weeds, grass, rocks and stumps. Sort the day out however you like.",
   };
   base.noteLater = base.note;
   const cases = [

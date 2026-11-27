@@ -9,6 +9,7 @@ import { join } from "node:path";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
 import { validateEvidenceBundle } from "../../lib/evidence-bundle.mjs";
+import { planPollCount } from "../../lib/tool-timing.mjs";
 import { buildFailureSnapshot, classifyFailure } from "../../lib/failure-dump.mjs";
 import { killedReasonCode, reclamationRecord } from "../../lib/live-run-teardown.mjs";
 import {
@@ -72,6 +73,7 @@ import {
   ROUND38_CLAUSES,
   RUNNER_FILE,
   RUNNER_SOURCE,
+  TASK_TABLE_SOURCE,
   RUNNER_SURFACE_SOURCE,
   recordedActionReceipt,
   rungClauseList,
@@ -848,18 +850,21 @@ test("a session that did work cannot report `completed` for a task whose purpose
     /^ {4}taskPurposes,$/m,
     "the judged purposes are published beside the work they were judged against",
   );
-  assert.match(RUNNER_SOURCE, /taskPurposes\.push\(\n\s+Object\.freeze\(\{ day, task: dayTask,/);
+  // THE PROPERTY, NOT THE LAYOUT: the push records the day, the task it was given, and the purpose judged from that day`s own receipts.
+  assert.match(RUNNER_SOURCE, /taskPurposes\.push\(Object\.freeze\(\{ day, task: dayTask, \.\.\.judgeTaskPurpose\(/u);
 });
 test("every task the rotation asks for is a task the prompt table can state", () => {
   // The table is read BY KEY, so its keys are the population it must cover. Measured: the rotation asks for
   // `mine_delve`/`town_market`/`town_visit` while the English table carried `go_mining` and `town_errand`, so those
   // days were handed the literal string "undefined" and the run measured a task nobody had written. A criterion for a
   // task that was never stated decides nothing.
+  // THE ZH TABLE IS THE LIBRARY`S SOURCE: the runner imports it, so the population to read is the one the library declares.
   const promptTableBody = (name) => {
-    const start = RUNNER_SOURCE.indexOf(`const ${name} = Object.freeze({`);
-    const end = RUNNER_SOURCE.indexOf("\n});", start);
+    const source = name === "DAILY_TASK_PROMPT_ZH" ? TASK_TABLE_SOURCE : RUNNER_SOURCE;
+    const start = source.indexOf(`const ${name} = Object.freeze({`);
+    const end = source.indexOf("\n});", start);
     assert.ok(start >= 0 && end > start, `${name} must be declared as one literal table`);
-    return RUNNER_SOURCE.slice(start, end);
+    return source.slice(start, end);
   };
   const keysOf = (body) => [...body.matchAll(/^ {2}([a-z][a-z0-9_]*):/gm)].map((match) => match[1]);
   // The sweep tasks' sentences are owned by the task definitions, because they are derived from the published
@@ -1587,9 +1592,10 @@ test("every run prints what its model turns were spent on, and a run that never 
   const quiet = writeSessionRecord(["stardew_observe", "stardew_observe", "stardew_observe"]);
   const [, buildRunResult] = extractRunnerFunction(
     RUNNER_SURFACE_SOURCE,
-    ["summarizeDispatchedActions", "buildRunResult", "deriveRungVerdict", "planPollCount"],
+    ["summarizeDispatchedActions", "buildRunResult", "deriveRungVerdict"],
     builderGlobals({
       readToolTiming: realToolTiming,
+      planPollCount,
       runSessionRecord: Object.freeze({ path: quiet, reason: null }),
       actionTrace: [
         { action: "move_to_tile", state: "succeeded" },
@@ -1627,8 +1633,9 @@ test("every run prints what its model turns were spent on, and a run that never 
 test("the assembly logs a tool-timing disagreement by name", async () => {
   const [, buildRunResult] = extractRunnerFunction(
     RUNNER_SURFACE_SOURCE,
-    ["summarizeDispatchedActions", "buildRunResult", "deriveRungVerdict", "planPollCount"],
+    ["summarizeDispatchedActions", "buildRunResult", "deriveRungVerdict"],
     builderGlobals({
+      planPollCount,
       // This fixture dispatches no non-accomplishment action, so the runner's own set is narrowed to nothing.
       NON_ACCOMPLISHMENT_ACTIONS: new Set(),
       SCENARIO: "morning_routine",
@@ -3104,8 +3111,9 @@ test("a run whose trace has dispatches publishes a non-empty attempted list", as
   // answer with what the trace holds - on the crashed path, which is the one that published nothing.
   const [, buildRunResult] = extractRunnerFunction(
     RUNNER_SURFACE_SOURCE,
-    ["summarizeDispatchedActions", "buildRunResult", "deriveRungVerdict", "planPollCount"],
+    ["summarizeDispatchedActions", "buildRunResult", "deriveRungVerdict"],
     builderGlobals({
+      planPollCount,
       actionTrace: [
         { action: "move_to_tile", state: "succeeded" },
         { action: "harvest_crop", state: "succeeded" },
@@ -3193,8 +3201,9 @@ test("a run whose work all went through programs publishes a non-empty attempted
   ];
   const [, buildRunResult] = extractRunnerFunction(
     RUNNER_SURFACE_SOURCE,
-    ["summarizeDispatchedActions", "buildRunResult", "deriveRungVerdict", "planPollCount"],
+    ["summarizeDispatchedActions", "buildRunResult", "deriveRungVerdict"],
     builderGlobals({
+      planPollCount,
       programSubmissions: [
         {
           programId: "plan_morning_1",
@@ -3264,9 +3273,9 @@ test("an error that escapes the run still publishes the work it had already reco
       "writeRunDump",
       "writeKilledDump",
       "deriveRungVerdict",
-      "planPollCount",
     ],
     builderGlobals({
+      planPollCount,
       NON_ACCOMPLISHMENT_ACTIONS: new Set(["equip_tool"]),
       actionTrace,
       factLog,
@@ -3458,9 +3467,9 @@ test("a run interrupted from outside publishes its own verdict, with the evidenc
         "bundleCrossingRecord",
         "writeRunBundle",
         "deriveRungVerdict",
-        "planPollCount",
       ],
       builderGlobals({
+        planPollCount,
         // The run's accumulated evidence: this is what a killed run must not lose.
         NON_ACCOMPLISHMENT_ACTIONS: new Set(["equip_tool"]),
         phaseTimings: { runStartedAtMs: 1_700_000_000_000, marks: {} },
@@ -3914,7 +3923,7 @@ test("a blocked run names the clause that failed, never the scenario it ran in",
 
   const [, buildRunResult] = extractRunnerFunction(
     RUNNER_SURFACE_SOURCE,
-    ["summarizeDispatchedActions", "buildRunResult", "deriveRungVerdict", "planPollCount"],
+    ["summarizeDispatchedActions", "buildRunResult", "deriveRungVerdict"],
     builderGlobals(),
   );
   const result = await buildRunResult({ rungClauses: ROUND38_CLAUSES, settlement: null });
@@ -3944,8 +3953,12 @@ test("a blocked run names the clause that failed, never the scenario it ran in",
 test("a run whose clock never advanced publishes a refused verdict, not a behavioural one", async () => {
   const [, buildRunResult] = extractRunnerFunction(
     RUNNER_SURFACE_SOURCE,
-    ["summarizeDispatchedActions", "buildRunResult", "deriveRungVerdict", "planPollCount"],
-    builderGlobals({ gameClock: clockFrom(600, 600), factLog: [] }),
+    ["summarizeDispatchedActions", "buildRunResult", "deriveRungVerdict"],
+    builderGlobals({
+      planPollCount,
+      gameClock: clockFrom(600, 600),
+      factLog: [],
+    }),
   );
   // A run that ALSO has something to say about the companion - a silent session - so the assertion is about PRECEDENCE:
   // the refusal has to outrank the behavioural clause, or "she stopped" is published against a world that never moved.
@@ -3976,8 +3989,12 @@ test("one reading is `not_measured:game_clock_read_once`, and the same clause li
   // a gate.
   const [, buildRunResult] = extractRunnerFunction(
     RUNNER_SURFACE_SOURCE,
-    ["summarizeDispatchedActions", "buildRunResult", "deriveRungVerdict", "planPollCount"],
-    builderGlobals({ gameClock: clockFrom(600), factLog: [] }),
+    ["summarizeDispatchedActions", "buildRunResult", "deriveRungVerdict"],
+    builderGlobals({
+      planPollCount,
+      gameClock: clockFrom(600),
+      factLog: [],
+    }),
   );
   const single = await buildRunResult({ rungClauses: ALL_CLAUSES_PASSED, settlement: null });
   assert.equal(single.state, "blocked");
@@ -3986,8 +4003,12 @@ test("one reading is `not_measured:game_clock_read_once`, and the same clause li
 
   const [, movingBuilder] = extractRunnerFunction(
     RUNNER_SURFACE_SOURCE,
-    ["summarizeDispatchedActions", "buildRunResult", "deriveRungVerdict", "planPollCount"],
-    builderGlobals({ gameClock: clockFrom(600, 660), factLog: [] }),
+    ["summarizeDispatchedActions", "buildRunResult", "deriveRungVerdict"],
+    builderGlobals({
+      planPollCount,
+      gameClock: clockFrom(600, 660),
+      factLog: [],
+    }),
   );
   const moved = await movingBuilder({ rungClauses: ALL_CLAUSES_PASSED, settlement: null });
   assert.equal(moved.state, "passed");
@@ -4147,7 +4168,7 @@ test("an unproven task is not a pass, and a task nothing could decide is not a f
   // existed in no verdict field at all; a second failing clause is now published beside the first.
   const [, buildRunResult] = extractRunnerFunction(
     RUNNER_SURFACE_SOURCE,
-    ["summarizeDispatchedActions", "buildRunResult", "deriveRungVerdict", "planPollCount"],
+    ["summarizeDispatchedActions", "buildRunResult", "deriveRungVerdict"],
     builderGlobals(),
   );
   const taskCode = taskPurposeVerdict(ROUND39_TASK_PURPOSES);
@@ -4205,8 +4226,9 @@ test("a run that used a handful of the addressable actions fails its own `action
   ]);
   const [, buildRunResult] = extractRunnerFunction(
     RUNNER_SURFACE_SOURCE,
-    ["summarizeDispatchedActions", "buildRunResult", "deriveRungVerdict", "planPollCount"],
+    ["summarizeDispatchedActions", "buildRunResult", "deriveRungVerdict"],
     builderGlobals({
+      planPollCount,
       programSubmissions: [
         {
           programId,
@@ -4346,7 +4368,7 @@ test("a clause whose reader throws publishes not_measured:<clause>:<reason> inst
       logged.length = 0;
       const [, buildRunResult] = extractRunnerFunction(
         RUNNER_SURFACE_SOURCE,
-        ["summarizeDispatchedActions", "buildRunResult", "deriveRungVerdict", "planPollCount"],
+        ["summarizeDispatchedActions", "buildRunResult", "deriveRungVerdict"],
         builderGlobals(injections[clause].globals),
       );
       const result = await buildRunResult({ rungClauses: ALL_CLAUSES_PASSED, settlement: null });
@@ -4409,8 +4431,9 @@ test("a line that says she is climbing up, with no receipt to prove it, blocks t
   // read green while the line disagrees with its receipts.
   const [, buildRunResult] = extractRunnerFunction(
     RUNNER_SURFACE_SOURCE,
-    ["summarizeDispatchedActions", "buildRunResult", "deriveRungVerdict", "planPollCount"],
+    ["summarizeDispatchedActions", "buildRunResult", "deriveRungVerdict"],
     builderGlobals({
+      planPollCount,
       gameClock: clockFrom(600, 660),
       interactionValue: { measurements: { lines: [{ atMs: 2_000, text: "还在往上爬。" }] } },
       factLog: [
@@ -4441,8 +4464,9 @@ test("a line that says she is climbing up, with no receipt to prove it, blocks t
 test("the same line with the ladder that answered it clears the clause, and says what it examined", async () => {
   const [, buildRunResult] = extractRunnerFunction(
     RUNNER_SURFACE_SOURCE,
-    ["summarizeDispatchedActions", "buildRunResult", "deriveRungVerdict", "planPollCount"],
+    ["summarizeDispatchedActions", "buildRunResult", "deriveRungVerdict"],
     builderGlobals({
+      planPollCount,
       gameClock: clockFrom(600, 660),
       interactionValue: { measurements: { lines: [{ atMs: 2_000, text: "在往上爬。" }] } },
       factLog: [
@@ -4472,7 +4496,7 @@ test("a run whose execution record could not be read to the end cannot be `passe
   // than competing with them.
   const [, buildRunResult] = extractRunnerFunction(
     RUNNER_SURFACE_SOURCE,
-    ["summarizeDispatchedActions", "buildRunResult", "deriveRungVerdict", "planPollCount"],
+    ["summarizeDispatchedActions", "buildRunResult", "deriveRungVerdict"],
     builderGlobals(),
   );
   const unread = [{ programId: "p_unobserved", observed: false, dispatched: null, executions: [] }];

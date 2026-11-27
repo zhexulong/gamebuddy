@@ -17,13 +17,19 @@ import {
 } from "../../lib/action-breadth.mjs";
 import { appendTurnMemory, summarizeHostMemory, turnMemoryPoint } from "../../lib/live-run-memory.mjs";
 import { gapClause, measureOrNotMeasured } from "../../lib/measurement-boundary.mjs";
-import { sweepTaskPrompts } from "../../lib/multiday-daily-tasks.mjs";
+import { collectMemoryCacheLedger, describeMemoryCacheLedger } from "../../lib/memory-cache-ledger.mjs";
+import { crossDayConstraintLine, DAILY_TASK_PROMPT_ZH, sweepTaskPrompts } from "../../lib/multiday-daily-tasks.mjs";
+import {
+  planPollCount as planPollCountFromRecord,
+  readToolTiming,
+  toolTimingInvariant,
+} from "../../lib/tool-timing.mjs";
 import { decideDayWake, WAKE_REASON, WAKE_REASONS } from "../../lib/multiday-loop.mjs";
 import { deliveryAccountClause, summarizeDeliveryAccount } from "../../lib/presentation-delivery-account.mjs";
 import { describeRunCost, summarizeRunCost } from "../../lib/run-cost-account.mjs";
-import { sessionEntries } from "../../lib/session-jsonl.mjs";
 import { readBodyClaims } from "../../lib/stardew-companion-presence-projection.mjs";
 import { publishCadence } from "./action-cadence-reading.mjs";
+import { sessionIdFromSessionRecord } from "./agent-session-record.mjs";
 import { executedActionIds, executionTraceInvariant, programExecutionRows } from "./execution-trace.mjs";
 import { createGameClock } from "./game-clock.mjs";
 import { shouldAbandonTurnForTransport } from "./transport-loss.mjs";
@@ -37,6 +43,12 @@ export const RUNNER_SOURCE = await readFile(
   new URL("./run-stardew-native-local-agent-ab-live.mjs", import.meta.url),
   "utf8",
 );
+
+/**
+ * The task tables` own source, because `DAILY_TASK_PROMPT_ZH` lives there now: the runner imports it so both topologies state
+ * the same sentences, and a test that read it out of the runner would be looking for a copy nobody keeps.
+ */
+export const TASK_TABLE_SOURCE = readFileSync(new URL("../../lib/multiday-daily-tasks.mjs", import.meta.url), "utf8");
 
 // The modules the runner composes. `RUNNER_SOURCE` stays the FILE - an assertion about a call site still reads the
 // runner that makes the call - and the surface is the code that file calls, so a declaration that moved to a module is
@@ -309,14 +321,12 @@ export function extractRunnerConstant(source, name) {
 }
 
 /**
- * The tool-timing block - its constants and the functions that read them - evaluated on its own, so a categorization
- * can be tested against a real session record instead of against a regex. The runner module never loads here, so the
- * Host's tool-name table is supplied as a global.
+ * The tool-timing readers, as the runner now mounts them: the pure readers come from the shared module and the VOCABULARY
+ * (which tool belongs to which category) still comes from the runner's own constants. The tests exercise the real exported
+ * functions instead of a copy of their source.
  */
 export function loadToolTiming(source) {
   const constants = [
-    "TOOL_TIMING_LONGEST_LIMIT",
-    "TOOL_TIMING_INVARIANT_VIOLATED",
     "TOOL_TIMING_CATEGORIES",
     "DELEGATE_TOOL_NAME",
     "PLAN_SHAPE_TOOL_NAMES",
@@ -328,21 +338,23 @@ export function loadToolTiming(source) {
   ]
     .map((name) => extractRunnerConstant(source, name))
     .join("\n");
-  const functions = [
-    "toolTimingCategory",
-    "emptyCategoryTiming",
-    "summarizeCategoryTiming",
-    "toolTimingInvariant",
-    "readToolTiming",
-  ]
-    .map((name) => extractRunnerFunction(source, name).source)
-    .join("\n");
-  return new Function(
+  const vocabulary = new Function(
     "STARDEW_ACTION_TOOL_NAMES",
-    "readFileSync",
-    "sessionEntries",
-    `${constants}\n${functions}\nreturn { TOOL_TIMING_CATEGORIES, toolTimingCategory, toolTimingInvariant, readToolTiming };`,
-  )(STARDEW_ACTION_TOOL_NAMES, readFileSync, sessionEntries);
+    `${constants}\n${extractRunnerFunction(source, "toolTimingCategory").source}\nreturn { TOOL_TIMING_CATEGORIES, toolTimingCategory, PLAN_TOOL_NAMES };`,
+  )(STARDEW_ACTION_TOOL_NAMES);
+  return {
+    ...vocabulary,
+    toolTimingInvariant,
+    // The reader takes the vocabulary as arguments, which is what lets both topologies share it: bound here so a test
+    // calls the same function the runner calls, not a re-implementation of it.
+    readToolTiming: (path, options = {}) =>
+      readToolTiming(path, {
+        ...options,
+        categories: vocabulary.TOOL_TIMING_CATEGORIES,
+        categoryOf: vocabulary.toolTimingCategory,
+        planToolNames: vocabulary.PLAN_TOOL_NAMES,
+      }),
+  };
 }
 
 export function writeSessionRecord(names) {
@@ -503,6 +515,17 @@ export const instrumentGlobals = Object.freeze({
 
 /** The globals `buildRunResult` reads besides the ones a test supplies, kept in one place for the reason tests below. */
 export function builderGlobals(overrides = {}) {
+  // ONE NAME FOR THE SHARED READER: the runner imports it as `readToolTimingFromRecord` because the surface builder also
+  // names a local `readToolTiming`; a test that supplies `readToolTiming` supplies both spellings of the same function, and a
+  // test that supplies neither gets the real one so the evaluated source is not missing a name the runner imports.
+  const aliased = {
+    readToolTimingFromRecord: overrides.readToolTiming ?? readToolTiming,
+    ...overrides,
+  };
+  // THE VOCABULARY IS THE RUNNER`S OWN SOURCE, evaluated once by the reader that already does that: `buildRunResult` hands
+  // `TOOL_TIMING_CATEGORIES` and `toolTimingCategory` to the shared reader, and a list restated here would be the second
+  // spelling this repository refuses.
+  const { TOOL_TIMING_CATEGORIES, toolTimingCategory, PLAN_TOOL_NAMES } = loadToolTiming(RUNNER_SOURCE);
   return {
     ...instrumentGlobals,
     executedActionIds,
@@ -544,6 +567,18 @@ export function builderGlobals(overrides = {}) {
     LEGACY_LADDER: null,
     historianRubricOutcome: null,
     runSessionRecord: Object.freeze({ path: undefined, reason: "no_session_record_for_run_surface_session" }),
+    // The memory-and-cache ledger is measured for real, from the paths the test hands in: it answers `not_measured`
+    // for a run with no store and no session record, which is exactly what an assembled builder case is.
+    collectMemoryCacheLedger,
+    describeMemoryCacheLedger,
+    sessionIdFromSessionRecord,
+    // The principal this run was provisioned with. `buildRunResult` reads only its continuity id, and a real value would
+    // be the root's stored manifest - a file a builder case does not have.
+    identity: Object.freeze({
+      continuityId: "continuity_builder_case",
+      playerId: "player_builder_case",
+      companionId: "companion_builder_case",
+    }),
     summarizeActionCadence: () => ({ spans: [] }),
     summarizePresentationEvidence: () => NOTHING_PRESENTED,
     readToolTiming: () => ({ observed: false, invariant: { checked: false, ok: null } }),
@@ -554,7 +589,12 @@ export function builderGlobals(overrides = {}) {
     closeCapture: async () => ({ state: "closed" }),
     writeFile: async () => {},
     join: (...parts) => parts.join("/"),
-    ...overrides,
+    ...aliased,
+    TOOL_TIMING_CATEGORIES,
+    toolTimingCategory,
+    PLAN_TOOL_NAMES,
+    planPollCount: planPollCountFromRecord,
+    toolTimingInvariant,
   };
 }
 
@@ -857,19 +897,27 @@ export function reasonsProbedFrom(source, facts) {
   return seen;
 }
 
-/** The prompt table and the note composition, evaluated from the runner's own source with the sweep prompts bound in. */
+/**
+ * The prompt table and the note composition, evaluated from the runner's own source with its two producers bound in.
+ *
+ * `sweepTaskPrompts` because the sweep tasks' keys are derived from the published surface, and `crossDayConstraintLine`
+ * because the multi-day note's day-one sentence belongs to the task pool (`CROSS_DAY_CONSTRAINT`) - the same two bindings
+ * `multiday-day-note.test.mjs` and `run-scenarios.test.mjs` pass, so all three readers compose one note.
+ */
 export function loadPromptScope() {
   const build = new Function(
     "sweepTaskPrompts",
+    "crossDayConstraintLine",
+    // THE ZH TABLE IS THE LIBRARY`S, handed in so the evaluated source can compose the scenario prompt that reads it.
+    "DAILY_TASK_PROMPT_ZH",
     `
-${extractRunnerConstant(RUNNER_SOURCE, "DAILY_TASK_PROMPT_ZH")}
 ${extractRunnerConstant(RUNNER_SOURCE, "DAILY_TASK_PROMPT_EN")}
 ${extractRunnerFunction(RUNNER_SURFACE_SOURCE, "dayNoteFragment").source}
 ${extractRunnerConstant(RUNNER_SOURCE, "SCENARIO_PROMPTS")}
-return { DAILY_TASK_PROMPT_ZH, DAILY_TASK_PROMPT_EN, SCENARIO_PROMPTS, dayNoteFragment };
+return { DAILY_TASK_PROMPT_EN, SCENARIO_PROMPTS, dayNoteFragment };
 `,
   );
-  return build(sweepTaskPrompts);
+  return { ...build(sweepTaskPrompts, crossDayConstraintLine, DAILY_TASK_PROMPT_ZH), DAILY_TASK_PROMPT_ZH };
 }
 
 export const sessionLine = (text) =>

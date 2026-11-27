@@ -53,7 +53,7 @@ import { readFileSync } from "node:fs";
 import test from "node:test";
 
 import { composeFactBrief } from "../../../host/dist-test/fact-brief.js";
-import { sweepTaskPrompts } from "../../lib/multiday-daily-tasks.mjs";
+import { crossDayConstraintLine, DAILY_TASK_PROMPT_ZH, sweepTaskPrompts } from "../../lib/multiday-daily-tasks.mjs";
 
 const RUNNER_SOURCE = readFileSync(new URL("./run-stardew-native-local-agent-ab-live.mjs", import.meta.url), "utf8");
 
@@ -76,17 +76,24 @@ function runnerConstant(name) {
  *
  * The tables are read BY KEY, so their keys are the population this gate must cover. `sweepTaskPrompts` is passed in
  * because those keys are derived from the published surface, and a table grown by a spread has to grow here too - a
- * hand list of tasks would be exactly the second population that lets a new task go unread.
+ * hand list of tasks would be exactly the second population that lets a new task go unread. `crossDayConstraintLine` is
+ * passed for the same reason: the note's day-one sentence is the pool's own string, and a gate that composed a copy of
+ * it here would agree with itself and prove nothing about what she is handed.
  */
 function loadPromptTables() {
   const build = new Function(
     "sweepTaskPrompts",
-    `${runnerConstant("DAILY_TASK_PROMPT_ZH")}
-${runnerConstant("DAILY_TASK_PROMPT_EN")}
+    "crossDayConstraintLine",
+    // THE SCENARIO TABLE COMPOSES FROM THE TASK TABLE, so the library`s ZH table is handed in: the evaluated snippet is the
+    // runner`s own source, and it is allowed to read the same value the runner reads.
+    "DAILY_TASK_PROMPT_ZH",
+    `${runnerConstant("DAILY_TASK_PROMPT_EN")}
 ${runnerConstant("SCENARIO_PROMPTS")}
-return { DAILY_TASK_PROMPT_ZH, DAILY_TASK_PROMPT_EN, SCENARIO_PROMPTS };`,
+return { DAILY_TASK_PROMPT_EN, SCENARIO_PROMPTS };`,
   );
-  return build(sweepTaskPrompts);
+  // THE ZH TABLE IS THE LIBRARY`S: it moved there so both runners speak the same task sentences, and a test that read it out
+  // of a runner`s source would be reading a copy this file kept.
+  return { ...build(sweepTaskPrompts, crossDayConstraintLine, DAILY_TASK_PROMPT_ZH), DAILY_TASK_PROMPT_ZH };
 }
 
 /** The player input a day's note arrives as: the same shape the control server enqueues. */
@@ -201,25 +208,33 @@ test("the day's note reaches her as the player's own words, verbatim and outside
  * case here is a real shape from this file's own history or the composition one step away from the current one.
  */
 test("the checker is red on every shape it exists to forbid", () => {
-  const task = "clear_east_patch";
-  const taskText = "the east patch wants clearing - weeds and rocks.";
+  const task = "clear_ground_clutter";
+  const taskText = "clear twenty pieces of the clutter on the farm today - weeds, grass, rocks and stumps.";
   const speech = `I'm heading into town today - take care of this for me while I'm gone: ${taskText} No need to wait up.`;
   const cases = [
-    ["a labelled block wrapper", `<player-note>\n${speech}\n</player-note>`, "player_speech_labelled:clear_east_patch"],
+    [
+      "a labelled block wrapper",
+      `<player-note>\n${speech}\n</player-note>`,
+      "player_speech_labelled:clear_ground_clutter",
+    ],
     [
       "the words inside a block",
       `<world-facts>\n${speech}\n</world-facts>`,
-      "player_speech_inside_a_fact_block:clear_east_patch",
+      "player_speech_inside_a_fact_block:clear_ground_clutter",
     ],
-    ["one character trimmed off", speech.slice(0, -1), "player_speech_not_verbatim:clear_east_patch"],
+    ["one character trimmed off", speech.slice(0, -1), "player_speech_not_verbatim:clear_ground_clutter"],
     [
       "a block put in front of the speech",
       `<world-state>\n世界：尚未收到观察\n</world-state>\n${speech}`,
-      "player_speech_not_verbatim:clear_east_patch",
+      "player_speech_not_verbatim:clear_ground_clutter",
     ],
-    ["the words said twice", `${speech}\n${speech}`, "player_speech_not_verbatim:clear_east_patch"],
-    ["the task left out", "I'm heading into town today. No need to wait up.", "task_not_stated:clear_east_patch"],
-    ["the old stage direction", `There is a note on the table. ${speech}`, "player_speech_labelled:clear_east_patch"],
+    ["the words said twice", `${speech}\n${speech}`, "player_speech_not_verbatim:clear_ground_clutter"],
+    ["the task left out", "I'm heading into town today. No need to wait up.", "task_not_stated:clear_ground_clutter"],
+    [
+      "the old stage direction",
+      `There is a note on the table. ${speech}`,
+      "player_speech_labelled:clear_ground_clutter",
+    ],
   ];
   const missed = [];
   for (const [name, text, expected] of cases) {
