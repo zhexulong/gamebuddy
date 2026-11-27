@@ -72,7 +72,7 @@ import {
 import { awaitCompanionPlacement, tileKey } from "./lib/paired-companion-placement.mjs";
 // THE DAY'S WORK IS THE SINGLE-PLAYER ROTATION, not four micro-actions invented here: `dayTaskSchedule` already owns
 // what a day asks for and which of its days the evidence can decide, and a co-op day has no reason to ask something else.
-import { DAILY_TASK_PROMPT_ZH, dayTaskSchedule } from "./lib/multiday-daily-tasks.mjs";
+import { DAILY_TASK_ACTION_HINTS, DAILY_TASK_PROMPT_ZH, dayTaskSchedule } from "./lib/multiday-daily-tasks.mjs";
 // THE SCHEDULED LINES ARE THE SINGLE-PLAYER ONES. `planGateDeliveries` owns WHEN the teammate may say them and
 // `gate.assert` owns whether her answer was the one the gate exists for; a co-op session has no reason to ask different
 // questions at the same hours.
@@ -203,6 +203,8 @@ export const DAY_ONE_CLAIM_MARKERS = Object.freeze([
 // Ninety seconds of a first turn with no dispatch is a fact about the run, not a slow game.
 const MORNING_DISPATCH_WAIT_MS = 120_000;
 const MORNING_SETTLE_MS = 60_000;
+/** The wall-clock budget for the day itself: long enough for her to work the scheduled task, bounded so a stalled day is a reading. */
+const DAY_WINDOW_MS = 240_000;
 const S3_SILENCE_MS = 180_000;
 const S3_BEDTIME_WAIT_MS = 420_000;
 
@@ -1530,10 +1532,26 @@ export async function runPairedLiveRun({
   let spokeCount = 0;
   const covenantVoiceSeqs = new Set();
   const askCompanion = async (allocation) => {
-    const text = Array.isArray(allocation) ? allocation.join("\n") : String(allocation ?? "");
+    // ONE STEP PER SENTENCE, NOT ONE STEP WITH A NEWLINE IN IT. A person says one thing per line, and the channel's own
+    // bound (`HostPlayerScript`'s ChatMessageMaximumLength) applies per message: joining the day's task to the covenant with
+    // `\n` made one long line that reads like neither of them.
+    const sentences = (Array.isArray(allocation) ? allocation : [String(allocation ?? "")])
+      .flatMap((entry) => String(entry ?? "").split("\n"))
+      .map((entry) => entry.trim())
+      .filter((entry) => entry.length > 0);
+    const text = sentences.join("\n");
     spokeCount += 1;
     const stepId = `voice_${spokeCount}`;
-    const armed = appendHostPlayerScript(hostPlayerScript, [Object.freeze({ stepId, action: "say", text })]);
+    const steps = sentences.map((sentence, index) =>
+      Object.freeze({
+        // THE FIRST SENTENCE KEEPS THE VOICE'S OWN NAME: a reader (and the channel's records) name the line this run spoke
+        // as `voice_1`, and only its continuations carry a suffix.
+        stepId: index === 0 ? stepId : `${stepId}_${index + 1}`,
+        action: "say",
+        text: sentence,
+      }),
+    );
+    const armed = appendHostPlayerScript(hostPlayerScript, steps);
     const mark = receipts.length;
     if (!armed.ok)
       return { turns: [], produced: [], timedOut: true, speak: Object.freeze({ ok: false, reason: armed.reason }) };
@@ -1716,21 +1734,28 @@ export async function runPairedLiveRun({
     });
   });
 
-  // ---- DIALOGUE: the lines the schedule says are due, spoken by the teammate -------------------------------
+  // ---- THE DAY: work the schedule named, with the teammate present through it -------------------------------
+  // WHAT WAS MISSING (measured 2026-11-26): the day's task was spoken ONCE and then the run went straight to the
+  // night, so "she did the day's work" was never a fact the run could read - any one receipt counted as the morning's
+  // success, and the Mock Player stood still from breakfast to bedtime. This phase makes the day a window: the teammate
+  // speaks the schedule's task, he walks and emotes on the clock's own thresholds, the scheduled gates are delivered when
+  // the clock reaches them (not only if the run happened to look at that instant), and her receipts in the window are the
+  // evidence the task is judged on.
+  const deliveredGateIds = new Set();
   const dialogueResults = [];
-  {
+  /** Every gate the clock has made due and this run has not spoken yet, in the schedule's order. */
+  const deliverDueGates = async (yesterday = null) => {
     const reading = await observeFn().catch(() => null);
     const clock = reading === null ? null : clockOf(reading);
-    // The gate's clock is the engine's HHMM: a gate declared `{ day: 1, atGameTime: "1200" }` is due from noon, and the
-    // ms form is converted by the same helper the Host's bedtime reading uses.
     const gameTime = Number.isFinite(clock?.tGameMs) ? String(gameClockHhmmFromMs(clock.tGameMs)) : null;
     const due = planGateDeliveries(SCHEDULED_DIALOGUE_GATES, {
       day: clock?.dayOfMonth ?? 1,
       gameTime,
       dayIsOver: clock?.dayOfMonth === null || clock?.dayOfMonth === undefined ? null : false,
       nowMs: now(),
-    }).filter((entry) => entry.deliver === true);
+    }).filter((entry) => entry.deliver === true && !deliveredGateIds.has(entry.gate.id));
     for (const entry of due) {
+      deliveredGateIds.add(entry.gate.id);
       const mark = receipts.length;
       const spoken = await askCompanion([entry.gate.prompt]);
       const reply = await waitForCompanionSpeech({
@@ -1740,7 +1765,10 @@ export async function runPairedLiveRun({
         now,
         pollMs,
       });
-      const judged = entry.gate.assert({ text: reply.text ?? "" });
+      // THE GATE IS HANDED THE FACTS IT EXISTS TO COMPARE AGAINST, not only her words: two of these gates cannot judge
+      // without them (the honesty gate names `gate_cannot_judge_without_yesterday`), and a gate that answers "cannot judge"
+      // because the run withheld its own record is a harness that measured itself.
+      const judged = entry.gate.assert({ text: reply.text ?? "" }, { yesterday, refusal: null });
       const recorded = Object.freeze({ gateId: entry.gate.id, spoken: spoken.speak ?? null, reply, judged });
       dialogueResults.push(recorded);
       timeline({ atMs: now() - startedAtMs, type: "dialogue_gate", payload: recorded });
@@ -1748,7 +1776,68 @@ export async function runPairedLiveRun({
         `PAIRED_DIALOGUE ${entry.gate.id} ${judged.passed === true ? "passed" : "failed"} ${String(judged.reasonCode ?? "-")}`,
       );
     }
+  };
+
+  // THE TEAMMATE'S OWN DAY, on the game clock rather than on a script that runs once: he walks to the field where she is
+  // working, idles beside it, and emotes - the same HostPlayerScript steps the single-player timeline uses.
+  const dayTimeline = Object.freeze([
+    Object.freeze({
+      atHhmm: 1_000,
+      steps: [{ stepId: "day_walk_field", action: "walk_to_tile", location: "Farm", x: 46, y: 12 }],
+    }),
+    Object.freeze({ atHhmm: 1_200, steps: [{ stepId: "day_idle_emote", action: "emote", emote: " happy" }] }),
+    Object.freeze({
+      atHhmm: 1_500,
+      steps: [{ stepId: "day_walk_back", action: "walk_to_tile", location: "Farm", x: 52, y: 16 }],
+    }),
+  ]);
+  const armedTimelineSteps = new Set();
+  const dayEvidence = new Set();
+  const dayDeadline = now() + DAY_WINDOW_MS;
+  // A CLOCK DEADLINE AND A TICK CEILING: a caller whose `now` advances per call (the fixtures do) would otherwise spend a
+  // real two seconds per tick for two hundred ticks, and "the day ended" must be reachable in a test as well as in a game.
+  for (let tick = 0; tick < 40 && now() < dayDeadline; tick += 1) {
+    const reading = await observeFn().catch(() => null);
+    const clock = reading === null ? null : clockOf(reading);
+    const hhmm = Number.isFinite(clock?.tGameMs) ? Number(gameClockHhmmFromMs(clock.tGameMs)) : null;
+    if (hhmm !== null) {
+      for (const entry of dayTimeline) {
+        if (hhmm < entry.atHhmm || armedTimelineSteps.has(entry.atHhmm)) continue;
+        armedTimelineSteps.add(entry.atHhmm);
+        const armed = appendHostPlayerScript(
+          hostPlayerScript,
+          entry.steps.map((step) => Object.freeze(step)),
+        );
+        timeline({
+          atMs: now() - startedAtMs,
+          type: "day_timeline",
+          payload: { atHhmm: entry.atHhmm, gameTime: hhmm, armed: armed.ok, reason: armed.reason ?? null },
+        });
+      }
+      await deliverDueGates();
+      // THE DAY ENDS ON THE GAME'S CLOCK, not on a wall-clock guess: 18:00 is where the schedule's evening begins.
+      if (hhmm >= 1_800) break;
+    }
+    for (const receipt of receipts) if (typeof receipt?.actionId === "string") dayEvidence.add(receipt.actionId);
+    await new Promise((resolveDelay) => setTimeout(resolveDelay, Math.min(Math.max(pollMs, 500), 1_500)));
   }
+  // THE TASK'S OWN ACTIONS ARE THE LIBRARY'S, not a second table: `DAILY_TASK_ACTION_HINTS` is what the single-player
+  // rotation and `tools/check-stardew-task-action-coverage.mjs` already read, so a task id cannot mean two things here.
+  const expectedActions = dayTaskId === null ? [] : (DAILY_TASK_ACTION_HINTS[dayTaskId] ?? []);
+  const dayTaskAccepted = dayTaskId === null ? null : expectedActions.some((action) => dayEvidence.has(action));
+  const dayReport = Object.freeze({
+    taskId: dayTaskId ?? null,
+    expectedActions,
+    accepted: dayTaskAccepted,
+    actions: [...dayEvidence].sort(),
+    timelineSteps: [...armedTimelineSteps],
+    gates: dialogueResults.map((entry) => entry.gateId),
+  });
+  timeline({ atMs: now() - startedAtMs, type: "day_report", payload: dayReport });
+  print(
+    `PAIRED_DAY ${dayReport.accepted === true ? "passed" : "not_measured"} task=${String(dayReport.taskId)} ` +
+      `expected=[${dayReport.expectedActions.join(",")}] actions=[${dayReport.actions.join(",")}]`,
+  );
 
   // ---- S2: two independent farmers contend for one container -----------------------------------------------
   await runSlice("s2_claim", async (budgetMs) => {

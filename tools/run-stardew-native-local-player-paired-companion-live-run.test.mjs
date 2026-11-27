@@ -1706,8 +1706,10 @@ test("the run refuses to start S1 when the world stages her on the anchor, and a
       false,
       "S1's covenant is spoken with the stepId `say`, and S1 never ran",
     );
+    // ONE VOICE, ONE STEP PER SENTENCE: the first sentence keeps the voice's own name and its continuations carry a suffix
+    // (`voice_1`, `voice_1_2`), because a person says one thing per line and the channel bounds a message.
     for (const step of document.steps.filter((candidate) => candidate.action === "say"))
-      assert.match(String(step.stepId), /^voice_\d+$/u, "every spoken line is a voice step");
+      assert.match(String(step.stepId), /^voice_\d+(_\d+)?$/u, "every spoken line is a voice step");
     // S2 ARMS ITS CONTENDED STEPS; S3 ARMS ITS VOICES. The night's own `sleep` step is armed by the night plan only once her own entry has settled (the world this fake stands in never
     // walks her indoors), so asserting it here would ask a stub world for a fact it does not carry - the two voices are what this shape arms, and the voice loop above checks them.
     for (const action of ["walk_to_tile", "chest_take"])
@@ -1798,9 +1800,12 @@ test("the first thing the mock player says is the day1 task from the shared rota
     // TWO SENTENCES, ONE VOICE: the day's work and the promise she is later asked to remember. The sentence is the rotation's own, not a second copy of it, and the promise rides
     // the same line because the daily shape never plays `s1_attention`, which used to be the only voice that spoke it (runs 38-40 read `covenantSpoken` off an unrelated `chat_sent`).
     assert.ok(first?.text.startsWith(expected), "the sentence is the rotation's own, not a second copy of it");
+    // ONE VOICE, ONE STEP PER SENTENCE: the promise is its own line now (`voice_1_2`), spoken by the same voice as the day's
+    // work - what the test protects is that day one PROMISES it, not that the promise shares a newline with the task.
+    const dayVoice = document.steps.filter((step) => /^voice_1(_\d+)?$/u.test(String(step.stepId)));
     assert.ok(
-      first?.text.includes(COVENANT_LINE),
-      "and the covenant rides the same voice, so day one really promises it",
+      dayVoice.some((step) => String(step.text).includes(COVENANT_LINE)),
+      "and the covenant is spoken by the same voice, so day one really promises it",
     );
   } finally {
     console.log = original;
