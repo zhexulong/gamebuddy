@@ -387,6 +387,9 @@ export type CharacterLabels = Readonly<{
    */
   companionWorldBookReplyUnreadable: string;
   companionWorldBookCount: string;
+  companionWorldBookFilterLabel: string;
+  companionWorldBookFilterPlaceholder: string;
+  companionWorldBookFilterEmpty: string;
   companionWorldBookTriggerWords: string;
   /**
    * The entry's second condition, in the read-only row: the words that only narrow it once a trigger
@@ -592,14 +595,12 @@ const en: CharacterLabels = Object.freeze({
   companionsRefreshFailed:
     "The companion was imported, but the list could not be refreshed. Reload the page to see them.",
   companionCurrent: "current",
-  companionInPlay:
-    "The companion in play is the one this installation started with. Choose another here and she plays from the next start: the choice is recorded now, and the restart is what puts her in play.",
+  companionInPlay: "Your current companion plays until you choose another and restart GameBuddy.",
   companionInspect: "View {{name}}'s character",
   companionActivate: "Play as her",
   companionActivateFor: "Choose {{name}} as the companion in play",
   companionActivateBusy: "Recording…",
-  companionActivationHint:
-    "Choosing her records it now, and GameBuddy plays her from its next start. Her conversations and memory stay with her, parked, and come back if you choose her again; the companion arriving brings her own, so her chat starts empty.",
+  companionActivationHint: "Saves for your next restart; each companion keeps her own chats and memory.",
   companionActivationRecorded: "Chosen for the next start: {{name}}.",
   companionActivationRestart:
     "Restart GameBuddy from its tray icon for her to take over - a restart is what applies the choice.",
@@ -782,6 +783,9 @@ const en: CharacterLabels = Object.freeze({
   companionWorldBookReplyUnreadable:
     "GameBuddy could not make sense of the answer about her own world book. Reading it again is unlikely to help: this version of GameBuddy does not understand that answer.",
   companionWorldBookCount: "Entries in her own book: {{count}}",
+  companionWorldBookFilterLabel: "Filter entries",
+  companionWorldBookFilterPlaceholder: "Search title or trigger words…",
+  companionWorldBookFilterEmpty: 'No entries match "{{query}}".',
   companionWorldBookTriggerWords: "Trigger words: {{keys}}",
   companionWorldBookSecondCondition: "Also needs: {{keys}} ({{logic}})",
   companionWorldBookKeySeparator: ", ",
@@ -939,14 +943,12 @@ const zh: CharacterLabels = Object.freeze({
   companionsUnreadable: "无法读取伙伴列表。",
   companionsRefreshFailed: "伙伴已导入，但列表没能刷新；重新加载页面就能看到。",
   companionCurrent: "当前",
-  companionInPlay:
-    "在玩的伙伴就是这次启动选定的那一位。你可以在这里选另一位，她会从下次启动开始陪你：选择现在就会被记下，真正让她上场的是重新启动。",
+  companionInPlay: "当前在玩的伙伴会一直陪你，直到你选好另一位并重启 GameBuddy。",
   companionInspect: "查看 {{name}} 的角色",
   companionActivate: "设为在玩",
   companionActivateFor: "选 {{name}} 成为在玩的伙伴",
   companionActivateBusy: "正在记录…",
-  companionActivationHint:
-    "选她只会被记下来，GameBuddy 下次启动才由她上场。她的对话和记忆是随她一起停放着的，下次再选她就会回来；换过来的人带的是她自己那一份，所以她的聊天是空的。",
+  companionActivationHint: "选择会在下次启动时生效；每位伙伴的对话与记忆各自独立保存。",
   companionActivationRecorded: "已为下次启动选好：{{name}}。",
   companionActivationRestart: "想让她上场，请从托盘图标重新启动 GameBuddy——重新启动才会兑现这个选择。",
   companionChosen: "已选好",
@@ -1120,6 +1122,9 @@ const zh: CharacterLabels = Object.freeze({
   companionWorldBookReplyUnreadable:
     "GameBuddy 读不懂关于她自己的世界书的那份回复。再读一次大概也没用，因为这一版 GameBuddy 认不出这种回复。",
   companionWorldBookCount: "她自己的世界书里有 {{count}} 条词条",
+  companionWorldBookFilterLabel: "筛选词条",
+  companionWorldBookFilterPlaceholder: "按标题或触发词筛选…",
+  companionWorldBookFilterEmpty: "没有找到包含「{{query}}」的词条。",
   companionWorldBookTriggerWords: "触发词：{{keys}}",
   companionWorldBookSecondCondition: "附加条件：{{keys}}（{{logic}}）",
   companionWorldBookKeySeparator: "、",

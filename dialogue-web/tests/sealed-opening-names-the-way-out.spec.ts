@@ -111,9 +111,7 @@ test("names the way out on the row whose switcher the seal took", async ({ page 
   // And the one thing the row owes the player instead: the fact, and where the alternative is.
   const note = opening.getByTestId("message-opening-sealed");
   await expect(note).toHaveCount(1);
-  await expect(note).toHaveText(
-    "This opening was fixed by your first message. Start a New Chat to open on a different one.",
-  );
+  await expect(note).toHaveText("Locked after your first message. Start a new chat to pick another.");
   // It is a sentence, not a control: nothing under the bubble can be pressed about it.
   await expect(note.locator("button")).toHaveCount(0);
   expect(await note.evaluate((element) => element.tagName), "the note is prose").toBe("P");
@@ -132,7 +130,7 @@ test("says it in the player's own language", async ({ page }) => {
 
   await expect(page.locator("html")).toHaveAttribute("lang", "zh-CN");
   await expect(page.locator(".message.companion").first().getByTestId("message-opening-sealed")).toHaveText(
-    "你发出第一条消息后，这条开场白就固定了。想换个开场白，请新建会话。",
+    "发出首条消息后开场白即锁定；新建会话可选择其他开场白。",
   );
 });
 

@@ -5,7 +5,7 @@
     "dialogue-web/src/components/management-panels.tsx": 2265,
     "dialogue-web/src/components/management-surface-panels.tsx": 2596,
     "dialogue-web/src/management-pipeline-api.ts": 5114,
-    "dialogue-web/src/style.css": 7976,
+    "dialogue-web/src/style.css": 8000,
     "dialogue-web/tests/composed-reference-game-browser-api.test.mjs": 1777,
     "gates/meta/audit-totality.mjs": 3372,
     "gates/product/check-refusal-informativeness.mjs": 1764,
@@ -57,6 +57,7 @@
     "host/src/protocol.ts": " +7 for receiptRefusalClause: one refusal code over thirteen checks named nothing. +4 to print the reason_code VALUE beside the clause name.",
     "tools/run-stardew-native-local-player-paired-companion-live-run.mjs": " +6 to find the sleep record by its own name as well as by the seq this arm expected. +1 so the sleep record is read from the whole file, not the arm's seq slice. (1996: the hook measures the formatted file) +11 so the day that rolled is read from her own night record as well as from day_started facts. +15 so her silence is measured in the first ninety seconds instead of the last four minutes. +2: the first turn of the day has a two-minute dispatch window instead of an open-ended wait. +25: her own settled sleep is read as her night, with the Host day as the day it crossed.",
     "integrations/stardew/tests/GameBuddy.Stardew.Core.Tests/BodyProgramAuthorityTests.cs": " +20 for the test that proves the finished-journal re-baseline (red on the revision before it).",
+    "dialogue-web/src/style.css": "8000 = 7976 + 24 (AppBar gap + mobile separator, player bubble flex/white-space cleanup replacing companion-only override, opening-variant/example compact headers & scroll cap, PresetAssembly measure, WorldBook filter, appearance: none, removing 6 lines of overridden :focus).",
     "integrations/stardew/SleepAndAdvanceDayLifecycle.cs": " +4: the client confirms a night from the counter once no menu owns the screen (a farmhand never gets the settlement screen)."
   }
 }

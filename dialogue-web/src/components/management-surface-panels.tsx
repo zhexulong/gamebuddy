@@ -1246,7 +1246,7 @@ export function MemorySurfacePanel({
   }, [api, turnIdentity]);
 
   const refresh = (): void => {
-    setView({ kind: "loading" });
+    setView((current) => (current.kind === "ready" || current.kind === "empty" ? current : { kind: "loading" }));
     void (async () => {
       try {
         setView(memoryViewOf(await api.readMemory()));

@@ -510,6 +510,7 @@
     display: flex;
     align-items: center;
     justify-content: space-between;
+    gap: 12px;
     height: var(--appbar-height);
     min-height: var(--appbar-height);
     padding: 0 16px;
@@ -580,6 +581,7 @@
   .app-bar-game-status {
     display: inline-flex;
     align-items: center;
+    flex-shrink: 0;
     gap: 6px;
     margin-left: 2px;
     padding-left: 10px;
@@ -897,6 +899,9 @@
   }
 
   .message-bubble {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-2);
     padding: 10px 14px;
     border-radius: var(--radius-md);
     font-size: 14px;
@@ -906,7 +911,7 @@
        leave the last line of a paragraph alone when honouring it costs an earlier line a word, which
        is the single-character widow CJK prose gets for free - one glyph is a whole word. */
     text-wrap: pretty;
-    white-space: pre-wrap;
+    white-space: normal;
     /* Words are words: the pointer over a message is the text cursor, because the only thing a press
        in here does is start a selection. It was `cursor: pointer` while the body swapped itself for an
        editor on a plain click (owner decision 2026-11-16), and that is the shape this rules out. */
@@ -2181,6 +2186,8 @@
   .form-input,
   .form-textarea,
   .form-select {
+    appearance: none;
+    -webkit-appearance: none;
     width: 100%;
     background-color: var(--surface-raised);
     border: 1px solid var(--border-control);
@@ -2199,12 +2206,6 @@
     padding: 8px 12px;
     outline: none;
     transition: border-color var(--motion-duration-fast) var(--motion-ease-out);
-  }
-
-  .form-input:focus,
-  .form-textarea:focus,
-  .form-select:focus {
-    border-color: var(--accent);
   }
 
   .button-group {
@@ -2802,14 +2803,32 @@
 
   /* One opening variant: its own small stack, so the textarea and its Discard
    never drift away from the variant they belong to. */
-  .opening-variant-row {
+  .opening-variant-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+  }
+  .opening-variant-row,
+  [data-character-example-row] {
     display: flex;
     flex-direction: column;
     gap: 6px;
-    padding: 10px;
+    padding: 8px 10px;
     background-color: var(--surface-raised);
     border: 1px solid var(--border-subtle);
     border-radius: var(--radius-sm);
+  }
+  [data-character-example-rows] {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    max-height: min(36dvh, 360px);
+    overflow-y: auto;
+    scrollbar-gutter: stable;
+  }
+  .companion-world-book-filter {
+    margin: 8px 0 4px;
   }
 
   /* The variant list is the one region of the opening card that scrolls itself, so
@@ -4349,6 +4368,8 @@
   [data-settings-presets-disclosure],
   [data-companion-card-export-section],
   [data-companion-world-book],
+  .preset-back-bar,
+  [data-preset-readout],
   .surface-content > .button-group,
   [data-profile-backup-section] {
     width: 100%;
@@ -4764,19 +4785,15 @@
    while the paragraph's strut still sets the line box, and the paragraph keeps
    its height and its line count (the mounted gate compares a reply with a beat
    against the same words without one: 23.52 px, one line, each).
-
-   The bubble's `pre-wrap` is neutralised for rendered Markdown: with `pre-wrap`
-   the newlines between `<p>`/`<blockquote>`/`<li>` are preserved *as well as*
-   the block margins, which is what doubled the spacing. The bubble is a
-   vertical stack whose rhythm is one 8 px gap, so no margin can collapse or
-   double.
    ========================================================================== */
 
-  .message.companion .message-bubble {
+  .preset-back-bar {
+    display: flex;
+  }
+  [data-preset-readout] {
     display: flex;
     flex-direction: column;
-    gap: var(--space-2);
-    white-space: normal;
+    gap: 12px;
   }
 
   .message-bubble em.message-action {
@@ -5099,6 +5116,7 @@
   @container (max-width: 480px) {
     .app-bar {
       padding: 0 var(--space-2);
+      gap: var(--space-1);
     }
 
     .app-bar-actions {
@@ -7259,6 +7277,12 @@
   @container (max-width: 860px) {
     .app-bar-surface {
       display: inline;
+    }
+    .app-bar-surface::after {
+      content: "·";
+      margin-left: 3px;
+      color: var(--text-disabled);
+      font-weight: 400;
     }
   }
 

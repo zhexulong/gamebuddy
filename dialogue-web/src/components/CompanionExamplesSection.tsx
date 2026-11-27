@@ -153,12 +153,23 @@ export function CompanionExamplesSection({
       ) : (
         <>
           {stored.length === 0 && <p data-character-examples-absent>{labels.examplesAbsent}</p>}
-          <div data-character-example-rows>
+          <div data-character-example-rows tabIndex={0} aria-label={labels.examplesTitle}>
             {rows.value.map((row) => (
               <div key={row.rowId} data-character-example-row>
-                <label className="management-settings-label" htmlFor={`${row.rowId}-user`}>
-                  {labels.examplesUserTurn}
-                </label>
+                <div className="opening-variant-header">
+                  <label className="management-settings-label" htmlFor={`${row.rowId}-user`}>
+                    {labels.examplesUserTurn}
+                  </label>
+                  <button
+                    type="button"
+                    className="small-button"
+                    data-character-example-remove
+                    disabled={rows.value.length <= 1}
+                    onClick={() => rows.type(rows.value.filter((item) => item.rowId !== row.rowId))}
+                  >
+                    {labels.discard}
+                  </button>
+                </div>
                 <textarea
                   id={`${row.rowId}-user`}
                   className="form-textarea"
@@ -188,17 +199,6 @@ export function CompanionExamplesSection({
                     )
                   }
                 />
-                <div className="composer-actions">
-                  <button
-                    type="button"
-                    className="small-button"
-                    data-character-example-remove
-                    disabled={rows.value.length <= 1}
-                    onClick={() => rows.type(rows.value.filter((item) => item.rowId !== row.rowId))}
-                  >
-                    {labels.discard}
-                  </button>
-                </div>
               </div>
             ))}
           </div>

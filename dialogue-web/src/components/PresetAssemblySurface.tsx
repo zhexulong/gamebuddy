@@ -93,10 +93,12 @@ export function PresetAssemblySurface({
           conversation, which would skip the page the player was working in. It sits above the
           panel's own prose and is the first thing in the tab order, so a keyboard player lands on
           it before the read-only facts. */}
-      <button type="button" className="small-button" data-testid="presets-back" onClick={onBack}>
-        <ArrowLeft size={16} aria-hidden="true" />
-        {labels.presetBackToSettings}
-      </button>
+      <div className="preset-back-bar">
+        <button type="button" className="small-button" data-testid="presets-back" onClick={onBack}>
+          <ArrowLeft size={16} aria-hidden="true" />
+          {labels.presetBackToSettings}
+        </button>
+      </div>
       <PresetAssemblyPanel labels={labels} />
     </SurfaceView>
   );

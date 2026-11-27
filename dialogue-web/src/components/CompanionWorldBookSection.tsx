@@ -1,5 +1,5 @@
 import { ChevronDown } from "lucide-react";
-import { type ReactElement, useEffect, useState } from "react";
+import { type ReactElement, useEffect, useId, useState } from "react";
 import { assertNever } from "../assert-never";
 import { problemTextWithCode } from "../composed-problem-view";
 import { type Locale, type Messages, messages } from "../i18n";
@@ -310,6 +310,30 @@ function companionWorldBookRefusal(labels: CharacterLabels, error: unknown, prob
  * - one draft with its revision and its rows - so the rows keep their own `rowId` and cannot
  * land on each other.
  */
+function CompanionWorldBookFilter({
+  labels,
+  query,
+  onChange,
+}: Readonly<{ labels: CharacterLabels; query: string; onChange: (next: string) => void }>): ReactElement {
+  const filterFieldId = useId();
+  return (
+    <search className="companion-world-book-filter">
+      <label className="visually-hidden" htmlFor={filterFieldId}>
+        {labels.companionWorldBookFilterLabel}
+      </label>
+      <input
+        id={filterFieldId}
+        type="search"
+        className="form-input"
+        data-companion-world-book-filter
+        placeholder={labels.companionWorldBookFilterPlaceholder}
+        value={query}
+        onChange={(event) => onChange(event.target.value)}
+      />
+    </search>
+  );
+}
+
 export function CompanionWorldBookSection({
   api,
   csrfToken,
@@ -326,6 +350,7 @@ export function CompanionWorldBookSection({
   const bookDraft = useRecordDraft<CompanionWorldBookDraft>("characters.companion-world-book", null);
   const [saving, setSaving] = useState(false);
   const [notice, setNotice] = useState<CompanionWorldBookNotice>(null);
+  const [filterQuery, setFilterQuery] = useState("");
   // The row whose removal is armed. Arming is per row and per section, so a second arm
   // replaces the first and no stale arm can fire on another entry.
   const [armed, setArmed] = useState<string | null>(null);
@@ -469,6 +494,16 @@ export function CompanionWorldBookSection({
   if (view.kind !== "ready") return null;
   const entries = view.worldBook.entries;
   const draft = bookDraft.value;
+  const normalizedFilter = filterQuery.trim().toLowerCase();
+  const visibleEntries = entries
+    .map((entry, index) => ({ entry, index }))
+    .filter(({ entry }) => {
+      if (normalizedFilter === "") return true;
+      const haystack = [entry.title, entry.content, ...entry.keys, ...(entry.secondaryKeys ?? [])]
+        .join("\n")
+        .toLowerCase();
+      return haystack.includes(normalizedFilter);
+    });
   return (
     <section aria-label={labels.companionWorldBookTitle} data-companion-world-book>
       <h3>{labels.companionWorldBookTitle}</h3>
@@ -490,52 +525,61 @@ export function CompanionWorldBookSection({
               {labels.companionWorldBookCount.replace("{{count}}", String(entries.length))}
             </span>
           </summary>
-          <div role="list" data-companion-world-book-list>
-            {entries.map((entry, index) => (
-              // A world book's entry id is a durable storage fact the browser is
-              // never handed; the title and the index are what a list of entries
-              // has to key by, and the title is not unique in a card.
-              <div key={`${entry.title}\u0000${index}`} role="listitem" data-companion-world-book-entry>
-                <strong>{entry.title}</strong>
-                <p>
-                  {entry.constant
-                    ? labels.companionWorldBookAlwaysOn
-                    : labels.companionWorldBookTriggerWords.replace(
-                        "{{keys}}",
-                        entry.keys.join(labels.companionWorldBookKeySeparator),
-                      )}
-                </p>
-                {/* The entry's other half of its firing rule: the words that only narrow it once a
+          <CompanionWorldBookFilter labels={labels} query={filterQuery} onChange={setFilterQuery} />
+          {visibleEntries.length === 0 ? (
+            <p className="management-settings-hint" data-companion-world-book-filter-empty>
+              {labels.companionWorldBookFilterEmpty.replace("{{query}}", filterQuery.trim())}
+            </p>
+          ) : (
+            <div role="list" data-companion-world-book-list>
+              {visibleEntries.map(({ entry, index }) => (
+                // A world book's entry id is a durable storage fact the browser is
+                // never handed; the title and the index are what a list of entries
+                // has to key by, and the title is not unique in a card.
+                <div key={`${entry.title}\u0000${index}`} role="listitem" data-companion-world-book-entry>
+                  <strong>{entry.title}</strong>
+                  <p>
+                    {entry.constant
+                      ? labels.companionWorldBookAlwaysOn
+                      : labels.companionWorldBookTriggerWords.replace(
+                          "{{keys}}",
+                          entry.keys.join(labels.companionWorldBookKeySeparator),
+                        )}
+                  </p>
+                  {/* The entry's other half of its firing rule: the words that only narrow it once a
                     trigger word matched, and the mode that combines them. Rendered whenever the
                     entry declares them, because a player who can edit a rule has to be able to
                     read it - and an entry with no second condition says nothing here rather than
                     drawing an empty line. */}
-                {entry.secondaryKeys === undefined || entry.secondaryKeys.length === 0 ? null : (
-                  <p data-companion-world-book-entry-second-condition>
-                    {labels.companionWorldBookSecondCondition
-                      .replace("{{keys}}", entry.secondaryKeys.join(labels.companionWorldBookKeySeparator))
-                      .replace("{{logic}}", selectiveLogicLabel(labels, entry.selectiveLogic))}
-                  </p>
-                )}
-                {/* A switched-off entry is still hers and still listed; saying so is the whole
+                  {entry.secondaryKeys === undefined || entry.secondaryKeys.length === 0 ? null : (
+                    <p data-companion-world-book-entry-second-condition>
+                      {labels.companionWorldBookSecondCondition
+                        .replace("{{keys}}", entry.secondaryKeys.join(labels.companionWorldBookKeySeparator))
+                        .replace("{{logic}}", selectiveLogicLabel(labels, entry.selectiveLogic))}
+                    </p>
+                  )}
+                  {/* A switched-off entry is still hers and still listed; saying so is the whole
                     difference between an entry she parked and one the book lost. */}
-                {!entry.enabled && <p data-companion-world-book-entry-disabled>{labels.companionWorldBookDisabled}</p>}
-                {/* The entry's own text. It is what the player came to read: a row
+                  {!entry.enabled && (
+                    <p data-companion-world-book-entry-disabled>{labels.companionWorldBookDisabled}</p>
+                  )}
+                  {/* The entry's own text. It is what the player came to read: a row
                     that shows which words reach it but not what it says is a row
                     they can deliberately reach and still cannot read. Folded shut
                     by default so the list stays scannable, and rendered from the
                     Host's own projection - the `{{user}}`/`{{char}}` macros in the
                     card's text are already resolved by the time it arrives. */}
-                <details className="custom-disclosure" data-companion-world-book-entry-text>
-                  <summary>
-                    <ChevronDown size={14} aria-hidden="true" />
-                    {labels.companionWorldBookEntryText}
-                  </summary>
-                  <p className="companion-world-book-body">{entry.content}</p>
-                </details>
-              </div>
-            ))}
-          </div>
+                  <details className="custom-disclosure" data-companion-world-book-entry-text>
+                    <summary>
+                      <ChevronDown size={14} aria-hidden="true" />
+                      {labels.companionWorldBookEntryText}
+                    </summary>
+                    <p className="companion-world-book-body">{entry.content}</p>
+                  </details>
+                </div>
+              ))}
+            </div>
+          )}
         </details>
       )}
       {/* The editor is offered whether or not the book carries entries: an empty

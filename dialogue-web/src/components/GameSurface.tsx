@@ -78,6 +78,15 @@ type CabinHandoffAnswer = "choices" | "missing" | "unavailable";
 /**
  * The Game peer surface.
  *
+ * INVARIANT (ARCH-PRODUCT-SURFACES § Frontend Boundary & Fullscreen Game Invariant):
+ * While playing, the game (e.g. Stardew Valley) runs full-screen in the foreground. The player's
+ * gaze and attention are entirely inside the game; they do not and should not watch the Web UI.
+ * In-game micro-actions (tile movement, tool swings, watering, tree chopping, head speech bubbles)
+ * belong 100% to the native game engine (SMAPI Mod). This surface is NOT a live HUD or micro-action
+ * teleprompter. It owns ONLY macro lifecycle management (setup, launch, attachment, handoff), policy
+ * governance (action families), and failure recovery. It must never burden itself or the browser
+ * contract with real-time in-game action dispatch/receipt streaming.
+ *
  * It owns the Game lifecycle wiring the shell used to hold: cabin discovery, the
  * first-run activation/setup/launch controls, the session stop/disconnect/
  * resume/reopen/create commands, the bounded authoritative rereads that decide

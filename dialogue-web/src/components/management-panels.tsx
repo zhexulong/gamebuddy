@@ -3,7 +3,7 @@ import { ChevronRight } from "lucide-react";
 import { assertNever } from "../assert-never";
 import { type AppearanceChoice, isAppearanceChoice } from "../appearance";
 import { problemTextWithCode } from "../composed-problem-view";
-import { type Locale, type messages, recordLabel } from "../i18n";
+import { type Locale, type messages, recordLabel, thinkingLevelDisplayLabel } from "../i18n";
 import { useArmedConfirmation } from "./armed-confirmation";
 import { fieldError } from "./field-error";
 import { memoryNotebookLabels, type MemoryNotebookLabels } from "./memory-notebook-labels";
@@ -450,7 +450,7 @@ export function ModelProfileEditor({
       />
       <datalist id={`model-profile-thinking-levels-${surface}`}>
         {MODEL_PROFILE_THINKING_LEVEL_SUGGESTIONS.map((level) => (
-          <option key={level} value={level} />
+          <option key={level} value={level} label={thinkingLevelDisplayLabel(labels, level)} />
         ))}
       </datalist>
       {problem === null ? null : (

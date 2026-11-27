@@ -1282,9 +1282,21 @@ export function CharactersPanel({
                   >
                     {openingVariants.value.map((variant, index) => (
                       <div key={`${variant.label}\u0000${index}`} className="opening-variant-row">
-                        <label className="management-settings-label" htmlFor={`opening-variant-${index}-text`}>
-                          {labels.openingVariantText} #{index + 1}
-                        </label>
+                        <div className="opening-variant-header">
+                          <label className="management-settings-label" htmlFor={`opening-variant-${index}-text`}>
+                            {labels.openingVariantText} #{index + 1}
+                          </label>
+                          <button
+                            type="button"
+                            className="small-button"
+                            disabled={openingVariants.value.length <= 1}
+                            onClick={() =>
+                              openingVariants.type(openingVariants.value.filter((_, itemIndex) => itemIndex !== index))
+                            }
+                          >
+                            {labels.discard}
+                          </button>
+                        </div>
                         <textarea
                           id={`opening-variant-${index}-text`}
                           className="form-textarea"
@@ -1299,18 +1311,6 @@ export function CharactersPanel({
                             )
                           }
                         />
-                        <div className="composer-actions">
-                          <button
-                            type="button"
-                            className="small-button"
-                            disabled={openingVariants.value.length <= 1}
-                            onClick={() =>
-                              openingVariants.type(openingVariants.value.filter((_, itemIndex) => itemIndex !== index))
-                            }
-                          >
-                            {labels.discard}
-                          </button>
-                        </div>
                       </div>
                     ))}
                   </section>
