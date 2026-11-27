@@ -165,6 +165,7 @@ internal sealed class HostPlayerScriptChannel
     private bool sealedDocument;
     private string? lastWaitReason;
     private StardewValley.Menus.DialogueBox? dismissedDialogue;
+    private StardewValley.Event? skippedEvent;
     private string? stopReason;
 
     /// <summary>
@@ -652,7 +653,23 @@ internal sealed class HostPlayerScriptChannel
     private string? WaitForADrivableBody()
     {
         if (Game1.eventUp)
+        {
+            // AN EVENT IS NOT THIS BODY`S EITHER: nothing the Host player`s script performs opens one, and an event nobody advances
+            // holds the body with the screen faded out forever - measured 2026-11-27 (`player_cannot_move;fade_to_black=True;
+            // event_up=True` for a whole day window). The engine`s own skip is the exit its own "skip event" input takes, said once
+            // per event so a morning cutscene and a later one are each named.
+            StardewValley.Event? running = Game1.currentLocation?.currentEvent;
+            if (running is not null && !ReferenceEquals(this.skippedEvent, running))
+            {
+                this.skippedEvent = running;
+                running.skipEvent();
+                this.monitor.Log(
+                    $"GameBuddy HostPlayerScript skipped a bystander event;id={running.id};day={Game1.dayOfMonth};time={Game1.timeOfDay}.",
+                    LogLevel.Info);
+            }
+
             return "player_in_event";
+        }
         if (Game1.activeClickableMenu is not null)
         {
             // THE DAY-SUMMARY MENU IS THE ENGINE`S, AND NOBODY IS AT THIS KEYBOARD: this body belongs to the paired fixture (the
