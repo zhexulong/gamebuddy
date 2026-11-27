@@ -1980,17 +1980,48 @@ export async function runPairedLiveRun({
 
   // THE TEAMMATE'S OWN DAY, on the game clock rather than on a script that runs once: he walks to the field where she is
   // working, idles beside it, and emotes - the same HostPlayerScript steps the single-player timeline uses.
-  const dayTimeline = Object.freeze([
-    Object.freeze({
-      atHhmm: 1_000,
-      steps: [{ stepId: "day_walk_field", action: "walk_to_tile", location: "Farm", x: 46, y: 12 }],
-    }),
-    Object.freeze({ atHhmm: 1_200, steps: [{ stepId: "day_idle_emote", action: "emote", emote: "happy" }] }),
-    Object.freeze({
-      atHhmm: 1_500,
-      steps: [{ stepId: "day_walk_back", action: "walk_to_tile", location: "Farm", x: 52, y: 16 }],
-    }),
-  ]);
+  //
+  // THE TILES COME FROM THE FIXTURE, NOT FROM THIS FILE. Two literal coordinates (46,12 and 52,16) stopped a whole day: the world is
+  // seeded by the engine's own SetupBigFarm, which places 618 objects, and the first of those tiles ended up under a tree, so the Host
+  // answered `walk_no_route_to_tile:46,12` and the day's script stopped before a single gate could be asked (measured 2026-11-27). The
+  // tile she was PLACED on is published by the fixture and is walkable by construction, so the teammate walks to a neighbour of it -
+  // beside her, which is what the step is for.
+  const dayTimelineOf = (anchor) =>
+    Object.freeze([
+      ...(anchor === null
+        ? []
+        : [
+            Object.freeze({
+              atHhmm: 1_000,
+              steps: [
+                {
+                  stepId: "day_walk_field",
+                  action: "walk_to_tile",
+                  location: "Farm",
+                  x: anchor.x + 1,
+                  y: anchor.y,
+                },
+              ],
+            }),
+          ]),
+      Object.freeze({ atHhmm: 1_200, steps: [{ stepId: "day_idle_emote", action: "emote", emote: "happy" }] }),
+      ...(anchor === null
+        ? []
+        : [
+            Object.freeze({
+              atHhmm: 1_500,
+              steps: [
+                {
+                  stepId: "day_walk_back",
+                  action: "walk_to_tile",
+                  location: "Farm",
+                  x: anchor.x + 2,
+                  y: anchor.y + 1,
+                },
+              ],
+            }),
+          ]),
+    ]);
 
   /**
    * ONE DAY OF THE ROTATION, from its task to its evening.
@@ -2002,6 +2033,13 @@ export async function runPairedLiveRun({
    */
   const runADayOfTheRotation = async ({ dayOf, budgetMs, speakTheTask = false }) => {
     const taskId = dayTaskSchedule({ runOffset, judgesAPublishedFact: () => true })(dayOf);
+    // WHERE THE TEAMMATE WALKS IS PUBLISHED, NOT GUESSED: the crop anchor the fixture built is a tile the world holds, and the day`s
+    // walk steps are derived from it. Without a published anchor there are no walk steps at all - a day whose first step is
+    // `walk_no_route_to_tile` stops before its first gate, which is a measurement of nothing (measured 2026-11-27).
+    const publishedAnchor = pairedAnchors?.crop?.tile ?? null;
+    const hostWalkTile =
+      Number.isSafeInteger(publishedAnchor?.x) && Number.isSafeInteger(publishedAnchor?.y) ? publishedAnchor : null;
+    print(`PAIRED_HOST_WALK ${hostWalkTile === null ? "no_published_anchor" : `${hostWalkTile.x},${hostWalkTile.y}`}`);
     // EVERY MORNING STATES ITS OWN TASK, in the Mock Player`s own voice, because a day that only CHANGES THE CRITERION and never
     // says what the day is for asks her to do work nobody gave her (measured 2026-11-27: day two was judged on a task she was
     // never told). Day one is spoken before the slices open the day, so this is the later days` mouth.
@@ -2058,7 +2096,7 @@ export async function runPairedLiveRun({
           }),
         );
         if (observations.length > 8) observations.shift();
-        for (const entry of dayTimeline) {
+        for (const entry of dayTimelineOf(hostWalkTile)) {
           if (hhmm < entry.atHhmm || armed.has(entry.atHhmm)) continue;
           armed.add(entry.atHhmm);
           const armedStep = appendHostPlayerScript(
