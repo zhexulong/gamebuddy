@@ -1802,7 +1802,9 @@ export async function runPairedLiveRun({
         { yesterday, refusal: null },
       );
       const gatePassed = judged.pass === true;
-      const gateReason = judged.reason ?? judged.reasonCode ?? "gate_answered_without_a_reason";
+      // A PASS HAS NO REASON BY DESIGN, so the printed reason is `ok` rather than a phrase that reads like a defect.
+      const gateReason =
+        judged.pass === true ? "ok" : (judged.reason ?? judged.reasonCode ?? "gate_answered_without_a_reason");
       const recorded = Object.freeze({ gateId: entry.gate.id, spoken: spoken.speak ?? null, reply, judged });
       dialogueResults.push(recorded);
       timeline({ atMs: now() - startedAtMs, type: "dialogue_gate", payload: recorded });
@@ -1836,8 +1838,12 @@ export async function runPairedLiveRun({
     const taskId = dayTaskSchedule({ runOffset, judgesAPublishedFact: () => true })(dayOf);
     const armed = new Set();
     const observations = [];
+    // THIS DAY`S GATES, not the run`s: a cumulative list made day two report day one`s question as its own (measured 2026-11-27).
+    const gatesBefore = dialogueResults.length;
     const startMark = receipts.length;
     let finalGameTime = null;
+    // THE HOUR THIS DAY OPENED ON, so a window that never saw the clock move can say so instead of reading like a day that happened.
+    let openedGameTime = null;
     // THE WORLD'S OWN DAY FOR THIS RUN DAY, read from the first snapshot rather than computed: a night that crosses inside the
     // window moves the world two days ahead of the run's arithmetic (measured 2026-11-27: day two of the run opened on save day 6),
     // and a gate belongs to the world day it was declared for.
@@ -1859,6 +1865,7 @@ export async function runPairedLiveRun({
       const hhmm = Number.isFinite(clock?.tGameMs) ? Number(gameClockHhmmFromMs(clock.tGameMs)) : null;
       if (hhmm !== null) {
         finalGameTime = hhmm;
+        openedGameTime ??= hhmm;
         const openedWorldDay = worldDayOfThisDay === null;
         worldDayOfThisDay ??= Number.isFinite(clock?.dayOfMonth) ? clock.dayOfMonth : null;
         if (openedWorldDay && lastWorldDaySeen !== null && worldDayOfThisDay === lastWorldDaySeen) gatesAllowed = false;
@@ -1925,7 +1932,7 @@ export async function runPairedLiveRun({
       purpose,
       actions: [...new Set(dayReceipts.map((receipt) => String(receipt?.actionId ?? "none")))].sort(),
       timelineSteps: [...armed],
-      gates: dialogueResults.map((entry) => entry.gateId),
+      gates: dialogueResults.slice(gatesBefore).map((entry) => entry.gateId),
       finalGameTime,
       endedBy,
       // BOTH NUMBERS, BECAUSE THEY ARE DIFFERENT FACTS: the schedule counts days of a RUN (1, 2, 3) and the save counts its own
@@ -1933,6 +1940,10 @@ export async function runPairedLiveRun({
       saveDayOfMonth: openingDay + dayOf - 1,
       observations: observations.length,
     });
+    // A DAY WHOSE CLOCK DID NOT MOVE IS ITS OWN READING: the world pauses while a client sits in a sleep summary, so a window can
+    // end with no threshold armed and the clock at the hour it opened on (measured 2026-11-27: day two read 06:00 with `steps=[]`).
+    // Naming it keeps "the run saw nothing" apart from "the harness stopped early".
+    if (endedBy === "budget" && armed.size === 0 && finalGameTime === openedGameTime) endedBy = "clock_did_not_advance";
     dayReports.push(report);
     timeline({ atMs: now() - startedAtMs, type: "day_report", payload: report });
     print(
