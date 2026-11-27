@@ -68,7 +68,7 @@ public sealed class SettlementWithoutLifecycleTests
 
         int observed = body.IndexOf("ObserveDayStarted()", StringComparison.Ordinal);
         int settle = body.IndexOf("SettleStandingSettlementMenuNoLifecycleCanCommit", StringComparison.Ordinal);
-        int acts = body.IndexOf("TryGetAiState(", StringComparison.Ordinal);
+        int acts = body.IndexOf("if (!this.TryGetAiState(", StringComparison.Ordinal);
 
         settle.Should().BeGreaterThanOrEqualTo(0, "the day start is where an unowned summary is met");
         observed.Should().BeLessThan(settle, "the lifecycle must see the new day before it is told it is finished");

@@ -109,7 +109,7 @@ public sealed class MachineLoadMachineDataSourceShapeTests
             "machine.performObjectDropInAction(carried, probe: true, player)",
             "discovery may only publish an input the machine itself admits");
         controller.Should().Contain(
-            "TryReadMachineLoadRequirement(machine, carried, player, location, out MachineLoadRequirement requirement)",
+            "ExecutionManager.TryReadMachineLoadRequirement(machine, carried, player, location, out ExecutionManager.MachineLoadRequirement requirement)",
             "the count the row publishes comes from the machine's own rows");
         controller.Should().Contain(
             "LoadInputStack = requirement.ConsumedCount",

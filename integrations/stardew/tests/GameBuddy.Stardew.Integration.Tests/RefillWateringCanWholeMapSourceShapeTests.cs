@@ -42,7 +42,7 @@ public sealed class RefillWateringCanWholeMapSourceShapeTests
     [Fact]
     public void TheRefillScanSpansTheWholeMapWithTheEnginesOwnRefillGate()
     {
-        string source = StripLineComments(Read(ControllerRelativePath) + ControllerPartials.Declaring("DiscoverRefillWateringCanTargets"));
+        string source = StripLineComments(Read(ControllerRelativePath) + "\n" + ControllerPartials.MemberBody("DiscoverRefillWateringCanTargets"));
         string body = Body(source);
 
         source.Should().Contain(
@@ -74,15 +74,15 @@ public sealed class RefillWateringCanWholeMapSourceShapeTests
     [Fact]
     public void TheCapIsTheNamedCeilingAndItKeepsTheNearestWater()
     {
-        string source = StripLineComments(Read(ControllerRelativePath) + ControllerPartials.Declaring("DiscoverRefillWateringCanTargets"));
+        string source = StripLineComments(Read(ControllerRelativePath) + "\n" + ControllerPartials.MemberBody("DiscoverRefillWateringCanTargets"));
         string body = Body(source);
 
         source.Should().Contain(
-            "private const int MaximumRefillWateringCanTargets =",
+            "internal const int MaximumRefillWateringCanTargets =",
             "the ceiling is a named constant: the Host's maxItems for refillWateringCanTargets is the same number, and "
             + "one entry past it closes the bridge rather than shortening the list");
         body.Should().Contain(
-            ".Take(MaximumRefillWateringCanTargets)",
+            ".Take(ExecutionManager.MaximumRefillWateringCanTargets)",
             "the cap is applied by name, after the candidates are ordered");
         body.Should().Contain(
             "ChebyshevDistance(player, tile.X, tile.Y)",

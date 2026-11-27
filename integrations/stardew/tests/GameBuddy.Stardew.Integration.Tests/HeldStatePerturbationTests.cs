@@ -381,7 +381,7 @@ public sealed class HeldStatePerturbationTests
     private static IReadOnlySet<string> DiscoveryAuditTargetFields()
     {
         string audit = File.ReadAllText(Path.Combine(
-            TargetFamilyRoundTripTests.RepositoryRoot(), "tools", "audit-stardew-discovery-channels.mjs"));
+            TargetFamilyRoundTripTests.RepositoryRoot(), "gates", "stardew", "audit-stardew-discovery-channels.mjs"));
         int start = audit.IndexOf("export const TARGET_FIELD = Object.freeze({", StringComparison.Ordinal);
         start.Should().BeGreaterThanOrEqualTo(0, "the discovery audit must declare TARGET_FIELD");
         int end = audit.IndexOf("});", start, StringComparison.Ordinal);

@@ -33,7 +33,7 @@ public sealed class MachineAcceptancePublicationTests
         string discovery = MethodBody(ControllerPartials.Declaring("DiscoverMachineTargets"), "internal static IReadOnlyList<BridgeMachineTarget> DiscoverMachineTargets(");
 
         discovery.Should().Contain(
-            "Accepts: ReadMachineInputAcceptance(machine)",
+            "Accepts: ExecutionManager.ReadMachineInputAcceptance(machine)",
             "every published machine row states the inputs its own Data/Machines rows declare; without it a furnace is "
             + "offered as a machine_load target with no statement that it does not take coffee beans");
         discovery.Should().Contain(

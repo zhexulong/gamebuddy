@@ -345,7 +345,7 @@ public sealed class RockSourceSwingOutcomeTests
 
         internal IReadOnlyList<BridgeRockSourceTarget> Rocks()
         {
-            MethodInfo discovery = typeof(ExecutionManager).GetMethod(
+            MethodInfo discovery = typeof(FarmhandTargetDiscovery).GetMethod(
                 "DiscoverRockSourceTargets",
                 BindingFlags.NonPublic | BindingFlags.Static)!;
             return (IReadOnlyList<BridgeRockSourceTarget>)discovery.Invoke(null, new object?[] { this.Actor })!;

@@ -330,7 +330,7 @@ public sealed class WorldObjectActionTests
 
     private static string ReadHandlerSource() =>
         ReadRepositoryFile(Path.Combine("integrations", "stardew", HandlerFile))
-        + ControllerPartials.Declaring("DiscoverWorldObjectTargets");
+        + ControllerPartials.MemberBody("DiscoverWorldObjectTargets");
 
     private static string ReadHandlerOnly() =>
         ReadRepositoryFile(Path.Combine("integrations", "stardew", HandlerFile));

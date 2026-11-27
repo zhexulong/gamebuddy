@@ -254,9 +254,17 @@ public sealed class TargetDiscoveryOrderTests
     }
 
     /// <summary>One of the discovery methods, through reflection because they are private to the execution manager.</summary>
-    private static List<TTarget> Discover<TTarget>(string method) =>
-        WithoutContent(() => ((IEnumerable<TTarget>)DiscoveryMembers.Method(method)
-            .Invoke(null, new object[] { Game1.player })!).ToList());
+    private static List<TTarget> Discover<TTarget>(string methodName) =>
+        WithoutContent(() =>
+        {
+            MethodInfo method = DiscoveryMembers.Method(methodName);
+            object?[] args = method.GetParameters()
+                .Select((_, index) => index == 0 ? (object?)Game1.player
+                    : method.GetParameters()[index].IsOptional ? method.GetParameters()[index].DefaultValue
+                    : throw new InvalidOperationException($"{methodName} needs unexpected parameter"))
+                .ToArray();
+            return ((IEnumerable<TTarget>)method.Invoke(null, args)!).ToList();
+        });
 
     /// <summary>
     /// Runs a discovery with the two engine tables its placement predicates LOAD on first use supplied as empty

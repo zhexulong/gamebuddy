@@ -56,7 +56,7 @@ public sealed class BridgeSessionPublicationTests
          pickupForage.Descriptor!.Arguments.Select(argument => argument.Name)
              .Should().Equal("x", "y", "expectedQualifiedItemId", "expectedTargetId");
          pickupForage.Descriptor.Effect.Should().Be("write");
-         pickupForage.Descriptor.Postcondition.Name.Should().Be("native_action_postcondition");
+         pickupForage.Descriptor.Postcondition.Name.Should().Be("forage_picked_up");
          // `pickup_forage` WALKS to the item, so the wire says so and states no distance: measured `round65`, four
          // `forage_target_out_of_range` were the only failure class in the run and one lily was never picked, because
          // the request path refused the engine's Chebyshev-1 click radius instead of closing it. The `adjacent` shape

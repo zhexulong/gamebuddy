@@ -338,7 +338,7 @@ public sealed class DeclaredToolSelectionTests
         ToolActionEvidence.CutGrass.Should().BeEquivalentTo(
             HostEvidenceKeys(adapter, "  cut_grass: (claim) =>", "  clear_cask: (claim) =>"));
         ToolActionEvidence.BreakRockSource.Should().BeEquivalentTo(
-            HostEvidenceKeys(adapter, "function hasBreakRockSourceCompletionEvidence(", "if (Object.keys(evidence).length"));
+            DeclaredEvidenceKeys(adapter, "const BREAK_ROCK_SOURCE_EVIDENCE_KEYS ="));
         // till_soil and water_crop read their required keys from ONE named declaration each rather than from an inline
         // array inside the validator, so the two sides are compared against a set that no longer lives in two shapes.
         ToolActionEvidence.TillSoil.Should().BeEquivalentTo(

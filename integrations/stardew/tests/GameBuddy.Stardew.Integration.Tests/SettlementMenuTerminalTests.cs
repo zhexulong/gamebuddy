@@ -124,13 +124,23 @@ public sealed class SettlementMenuTerminalTests
                 $"{commitPath} commits the settlement, and a generic exit there would cancel it");
         }
 
-        // Exactly one generic exit in the file, and it is behind the decision that keeps every declared menu out of it: a
-        // `ShippingMenu` is a declared member, so it can never answer `NotRecognised` and can never be released this way.
-        code.Split("exitThisMenu").Should().HaveCount(2, "the only generic exit in this file is the unrecognised release's");
+        // Only three generic exits live in this file: the unrecognised-menu release (behind `NotRecognised`)
+        // plus the two 120-frame post-commit outro exits in `TryForwardStandingSettlementMenu` and
+        // `AdvanceEngineCrossingMenu` (each strictly after `okClicked` already committed the settlement).
+        // Count call expressions `exitThisMenu(` so log event labels like `exitThisMenu_after_120` do not masquerade as calls.
+        System.Text.RegularExpressions.Regex.Matches(code, @"\bexitThisMenu\s*\(").Count.Should().Be(
+            3,
+            "only ReleaseOvernightMenu and the two 120-frame post-commit outro dismissals call exitThisMenu");
         string release = MethodBody(code, "private bool ReleaseUnrecognisedOvernightMenu(");
         release.Should().Contain("DecideOvernightMenuStep(");
         release.Should().Contain("OvernightMenuStep.NotRecognised");
         MethodBody(code, "private OvernightMenuRelease ReleaseOvernightMenu(").Should().Contain("exitThisMenu");
+        string forward = MethodBody(code, "internal static bool TryForwardStandingSettlementMenu(");
+        forward.Should().Contain("standingFrames == 120");
+        forward.Should().Contain("exitThisMenu");
+        string advance = MethodBody(code, "private bool AdvanceEngineCrossingMenu(");
+        advance.Should().Contain("this.settlementMenuStandingFrames == 120");
+        advance.Should().Contain("exitThisMenu");
     }
 
     /// <summary>Removes `//` line comments and `/* */` blocks so an assertion reads CALLS, not prose about them.</summary>

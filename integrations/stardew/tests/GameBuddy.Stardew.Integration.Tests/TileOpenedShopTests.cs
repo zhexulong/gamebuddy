@@ -90,8 +90,11 @@ public sealed class TileOpenedShopTests
         path.Should().NotBeNull($"the shop_purchase body must exist at {ImplementationRelativePath}");
         string text = File.ReadAllText(path!);
 
+        string discovery = ControllerPartials.MemberBody("DiscoverShopTargets")
+            + "\n"
+            + ControllerPartials.MemberBody("DiscoverTileShopTargets");
         text.Should().Contain("FarmhandTargetDiscovery.DiscoverTileShopTargets(location)");
-        text.Should().Contain("ShopTargetId(shopId, string.Empty, x, y)");
+        discovery.Should().Contain("ExecutionManager.ShopTargetId(shopId, string.Empty, x, y)");
         // Fixed selectors: the exact native string-overload call with a null owner.
         text.Should().Contain("Utility.TryOpenShopMenu(shopId: target.ShopId, ownerName: null!)");
         // The gate-free OpenShop form: the exact native location-overload call, so its own
@@ -102,7 +105,7 @@ public sealed class TileOpenedShopTests
         text.Should().Contain("\"shop_tile_requires_dialogue\"");
         // The published 32-entry cap on shopTargets is a closed contract: exceeding it
         // invalidates the whole snapshot, so the cap is part of the change.
-        text.Should().Contain("targets.Take(MaxShopTargets)");
+        discovery.Should().Contain("targets.Take(ExecutionManager.MaxShopTargets)");
     }
 
     /// <summary>Drift anchor for each included selector and for the two excluded shapes,

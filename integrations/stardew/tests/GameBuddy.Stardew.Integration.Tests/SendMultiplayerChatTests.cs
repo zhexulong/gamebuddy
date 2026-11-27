@@ -67,7 +67,7 @@ public sealed class SendMultiplayerChatTests
         receipt.ReasonCode.Should().Be("chat_message_sent");
         // The one claim this receipt is allowed to make, spelled out: the recipient is the whole
         // lobby, the length is the text's, the role is the engine's, and the send happened.
-        receipt.Evidence.Should().Be("recipient=all_players;length=10;role=server;sent=true");
+        receipt.Evidence.Should().Be("recipient=all_players;length=10;role=server;sent=true;text=hello farm");
     }
 
     [Fact]

@@ -45,7 +45,7 @@ public sealed class FixedInteractionPointWholeMapSourceShapeTests
     [Fact]
     public void TheScanSpansTheMapsOwnExtentsRatherThanAnActorCentredRadius()
     {
-        string source = StripLineComments(ControllerPartials.Declaring("DiscoverFixedInteractionPoints") + Read(FixedPointsRelativePath));
+        string source = StripLineComments(ControllerPartials.MemberBody("DiscoverFixedInteractionPoints") + "\n" + Read(FixedPointsRelativePath));
         string body = Body(source);
 
         body.Should().Contain(
@@ -62,7 +62,7 @@ public sealed class FixedInteractionPointWholeMapSourceShapeTests
             + "radius is what published warps: 0 and doorTargets: 0 on a mine level");
         source.Should().NotContain(
             "TargetDiscoveryRadius",
-            "this whole file is the family that is exempt from the radius, so the symbol may not appear in it at all");
+            "this whole family is exempt from the radius, so the symbol may not appear in it at all");
     }
 
     /// <summary>
@@ -72,7 +72,7 @@ public sealed class FixedInteractionPointWholeMapSourceShapeTests
     [Fact]
     public void TheCeilingIsTheNamedCapAndEveryDroppedPointIsCounted()
     {
-        string source = StripLineComments(ControllerPartials.Declaring("DiscoverFixedInteractionPoints") + Read(FixedPointsRelativePath));
+        string source = StripLineComments(ControllerPartials.MemberBody("DiscoverFixedInteractionPoints") + "\n" + Read(FixedPointsRelativePath));
         string body = Body(source);
 
         source.Should().Contain(
@@ -80,7 +80,7 @@ public sealed class FixedInteractionPointWholeMapSourceShapeTests
             "the ceiling has to be a named constant: the snapshot-bounds gate reads it as this family's ceiling, and one "
             + "entry past the Host's maxItems closes the bridge instead of shortening the list");
         body.Should().Contain(
-            "result.Count < MaximumFixedInteractionPoints",
+            "result.Count < ExecutionManager.MaximumFixedInteractionPoints",
             "the cap is applied by name, so the number lives in one place");
         body.Should().NotContain(
             "result.Count < 64",

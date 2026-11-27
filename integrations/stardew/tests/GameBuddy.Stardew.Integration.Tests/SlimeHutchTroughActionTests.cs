@@ -203,9 +203,9 @@ public sealed class SlimeHutchTroughActionTests
         source.Should().Contain("x == SlimeHutchTroughColumn");
         source.Should().Contain("y >= SlimeHutchTroughFirstRow");
         source.Should().Contain("y <= SlimeHutchTroughLastRow");
-        source.Should().Contain("private const int SlimeHutchTroughColumn = 16;");
-        source.Should().Contain("private const int SlimeHutchTroughFirstRow = 6;");
-        source.Should().Contain("private const int SlimeHutchTroughLastRow = 9;");
+        source.Should().Contain("internal const int SlimeHutchTroughColumn = 16;");
+        source.Should().Contain("internal const int SlimeHutchTroughFirstRow = 6;");
+        source.Should().Contain("internal const int SlimeHutchTroughLastRow = 9;");
 
         // The Pet Bowl seam must not leak in: no building-property lookup, and no
         // crop/HoeDirt postcondition, belong to this action. Assert against CODE
@@ -217,9 +217,9 @@ public sealed class SlimeHutchTroughActionTests
         code.Should().NotContain("crop_watered");
 
         // Discovery advertises exactly the fixed tiles the handler accepts.
-        string discovery = ControllerPartials.Declaring("DiscoverSlimeHutchTroughTargets");
+        string discovery = ControllerPartials.MemberBody("DiscoverSlimeHutchTroughTargets");
         discovery.Should().Contain("DiscoverSlimeHutchTroughTargets");
-        discovery.Should().Contain("IsSlimeHutchTroughTile(SlimeHutchTroughColumn, y)");
+        discovery.Should().Contain("ExecutionManager.IsSlimeHutchTroughTile(ExecutionManager.SlimeHutchTroughColumn, y)");
     }
 
     [Fact]
@@ -297,8 +297,8 @@ public sealed class SlimeHutchTroughActionTests
     private static string NativeActionSourcePath() => RepositorySourcePath(Path.Combine(
         "integrations", "stardew", "farmhandexecutioncontroller.slimehutchtroughactions.cs"));
 
-    /// <summary>The family's own discovery text, wherever it is declared.</summary>
-    private static string NativeActionSource() => File.ReadAllText(NativeActionSourcePath()) + ControllerPartials.Declaring("DiscoverSlimeHutchTroughTargets");
+    /// <summary>The family's own discovery text, scoped to the declaring member.</summary>
+    private static string NativeActionSource() => File.ReadAllText(NativeActionSourcePath()) + ControllerPartials.MemberBody("DiscoverSlimeHutchTroughTargets");
 
     /// <summary>
     /// The body of the one shared native tool-use seam, read from the main

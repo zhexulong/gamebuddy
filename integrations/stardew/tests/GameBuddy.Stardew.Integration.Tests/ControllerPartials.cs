@@ -51,6 +51,45 @@ internal static class ControllerPartials
     /// <summary>The whole text of the partial that declares <paramref name="member"/>.</summary>
     internal static string Declaring(string member) => ReadFile(Path.Combine(Directory, DeclaringFile(member)));
 
+    /// <summary>
+    /// The declaration line and braced body of <paramref name="member"/> inside the partial that declares it,
+    /// without pulling in unrelated sibling methods from the same shared file.
+    /// </summary>
+    internal static string MemberBody(string member)
+    {
+        string source = Declaring(member);
+        string marker = $" {member}(";
+        int at = source.IndexOf(marker, StringComparison.Ordinal);
+        while (at >= 0)
+        {
+            int lineStart = source.LastIndexOf('\n', Math.Max(at - 1, 0)) + 1;
+            string trimmed = source[lineStart..(at + marker.Length)].TrimStart();
+            if (trimmed.StartsWith("private ", StringComparison.Ordinal)
+                || trimmed.StartsWith("internal ", StringComparison.Ordinal)
+                || trimmed.StartsWith("public ", StringComparison.Ordinal)
+                || trimmed.StartsWith("protected ", StringComparison.Ordinal))
+            {
+                int brace = source.IndexOf('{', at);
+                if (brace < 0)
+                    return source[lineStart..];
+                int depth = 0;
+                for (int index = brace; index < source.Length; index++)
+                {
+                    if (source[index] == '{') depth++;
+                    else if (source[index] == '}')
+                    {
+                        depth--;
+                        if (depth == 0)
+                            return source[lineStart..(index + 1)];
+                    }
+                }
+                throw new InvalidOperationException($"controller_member_unbalanced: `{member}`");
+            }
+            at = source.IndexOf(marker, at + marker.Length, StringComparison.Ordinal);
+        }
+        throw new InvalidOperationException($"controller_partial_missing: `{member}` body not found");
+    }
+
     /// <summary>Every controller partial's text, for a test whose subject is the family rather than one file.</summary>
     internal static string All() =>
         string.Join("\n\n", Sources().Select(entry => entry.Source));

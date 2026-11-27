@@ -142,7 +142,10 @@ public sealed class SuiteRedProofTests
         int closing = derived.LastIndexOf("</Project>", StringComparison.Ordinal);
         closing.Should().BeGreaterThan(0, $"{projectFile} must be a project file with a closing element");
         string sources =
-            $"  <ItemGroup>\n"
+            "  <PropertyGroup>\n"
+            + "    <LangVersion>12.0</LangVersion>\n"
+            + "  </PropertyGroup>\n"
+            + "  <ItemGroup>\n"
             + $"    <Compile Include=\"{mine}/**/*.cs\" Exclude=\"{mine}/obj/**/*.cs;{mine}/bin/**/*.cs\" />\n"
             + "  </ItemGroup>\n";
         return derived.Insert(closing, sources);

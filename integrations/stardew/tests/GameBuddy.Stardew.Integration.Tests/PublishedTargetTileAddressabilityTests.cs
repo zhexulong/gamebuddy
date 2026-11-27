@@ -257,6 +257,7 @@ public sealed class PublishedTargetTileAddressabilityTests
         parameter.ParameterType == typeof(Farmer)
         || parameter.ParameterType == typeof(GameLocation)
         || parameter.ParameterType == typeof(DiscoveryExclusionRecorder)
+        || parameter.ParameterType == typeof(GroundSurface)
         || parameter.ParameterType == typeof(IList<Item?>)
         || parameter.ParameterType.IsByRef;
 
@@ -266,6 +267,7 @@ public sealed class PublishedTargetTileAddressabilityTests
                 : parameter.ParameterType == typeof(GameLocation) ? world.Farm
                 : parameter.ParameterType == typeof(IList<Item?>) ? world.Actor.Items
                 : parameter.ParameterType == typeof(DiscoveryExclusionRecorder) ? new DiscoveryExclusionRecorder()
+                : parameter.ParameterType == typeof(GroundSurface) ? null
                 : parameter.ParameterType.IsByRef ? Activator.CreateInstance(parameter.ParameterType.GetElementType()!)
                 : throw new InvalidOperationException($"{method.Name} needs an argument this probe has no source for"))
             .ToArray();

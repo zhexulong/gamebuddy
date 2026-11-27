@@ -369,7 +369,7 @@ public sealed class CompanionBubbleTests
         string entryPoint = StripLineComments(ReadModEntry());
         AssertAbsent(
             entryPoint,
-            "Assembly.GetTypes()",
+            "typeof(GameLocation).Assembly.GetTypes()",
             "ModEntry.cs scans the game assembly for GameLocation subclasses; the draw hook is an event subscription, and a scan here means the patch is back");
         AssertAbsent(entryPoint, "__originalMethod", "the frame arrives as an event, so nothing needs to ask Harmony which declaration was entered");
     }

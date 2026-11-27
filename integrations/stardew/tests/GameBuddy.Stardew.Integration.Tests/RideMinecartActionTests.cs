@@ -77,7 +77,9 @@ public sealed class RideMinecartActionTests
     [Fact]
     public void Handler_OwnsOnlyTheMinecartReasonCodes_AndRoutesThroughTheNativeRide()
     {
-        string source = File.ReadAllText(NativeActionSourcePath());
+        string source = File.ReadAllText(NativeActionSourcePath())
+            + ControllerPartials.MemberBody("DiscoverMinecartTargets")
+            + ControllerPartials.MemberBody("DiscoverMinecartStations");
         // The rejection codes split across the owned partials: the station-range and
         // affordability checks run in the movement request, the data/condition
         // checks in the minecart resolution.
@@ -122,7 +124,9 @@ public sealed class RideMinecartActionTests
     [Fact]
     public void Discovery_AdvertisesOneEntryPerStationAndDestination()
     {
-        string source = File.ReadAllText(NativeActionSourcePath());
+        string source = File.ReadAllText(NativeActionSourcePath())
+            + ControllerPartials.MemberBody("DiscoverMinecartTargets")
+            + ControllerPartials.MemberBody("DiscoverMinecartStations");
 
         // The station is found from the map's own Action property, and the network
         // ID is its first argument exactly as performAction reads it.
