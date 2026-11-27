@@ -1609,7 +1609,15 @@ test("one launch prints four slice lines, and a missing second body is never a p
       .split("\n")
       .map((line) => JSON.parse(line))
       .find((record) => record.type === "session_boundary");
-    assert.equal(boundary.payload.conversation, "fresh_game_runtime_session");
+    // THE BOUNDARY IS THE ONE THIS TOPOLOGY HAS, NAMED: her AI client takes player input over a control pipe owned by the launched process, so a session rebuild there would leave a client that
+    // receives facts and no input (measured 2026-11-26: `observes:0` after the reopen, `ai_player_control_pipe_reader_ended:EndOfStreamException` in her own log). The trace says which boundary
+    // was actually crossed instead of claiming a fresh session the pipe cannot survive.
+    assert.match(
+      String(boundary.payload.sessionBoundary),
+      /^same_launched_client:/u,
+      "the boundary names what was crossed, and what it cannot cross lives in the same string",
+    );
+    assert.equal(boundary.payload.reason, "control_pipe_belongs_to_the_launched_client");
   } finally {
     console.log = original;
     rmSync(dir, { recursive: true, force: true });

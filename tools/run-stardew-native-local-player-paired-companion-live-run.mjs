@@ -203,8 +203,6 @@ export const DAY_ONE_CLAIM_MARKERS = Object.freeze([
 // Ninety seconds of a first turn with no dispatch is a fact about the run, not a slow game.
 const MORNING_DISPATCH_WAIT_MS = 120_000;
 const MORNING_SETTLE_MS = 60_000;
-/** How long the rebuilt session has to prove itself with one fresh observation before S4 may read anything from it. */
-const SESSION_BOUNDARY_SETTLE_MS = 30_000;
 const S3_SILENCE_MS = 180_000;
 const S3_BEDTIME_WAIT_MS = 420_000;
 
@@ -1501,7 +1499,7 @@ export async function runPairedLiveRun({
   // needs its own world load before it starts listening, so a single `connect` raced it and died with
   // `ENOENT \\.\pipe\<name>` - which reads like a wrong name but is a wrong moment. Waiting for the name this run
   // already published (`config.PipeName`, the same string the Mod reads) is the only wait, and it is bounded.
-  let session = await openSessionWhenThePipeExists(openSession, { now, pollMs });
+  const session = await openSessionWhenThePipeExists(openSession, { now, pollMs });
   const observeFn = observe ?? (() => observeFresh(session.client));
   const clockOf = (snapshot) => snapshotClock(snapshot);
   const dayStartsAtStart = worldDayStartsFromFacts(worldFacts).length;
@@ -1552,55 +1550,6 @@ export async function runPairedLiveRun({
       timedOut: settled.dispatched !== true,
       speak: Object.freeze({ ok: true, stepId, seqs: armed.seqs, settled }),
     };
-  };
-
-  /**
-   * Close the game runtime session and open a fresh one on the same durable identity.
-   *
-   * `client.close()` matters: the Mod admits ONE bridge consumer, so the second session's connection is admitted only
-   * after the first generation has dropped. If it is not admitted the next turn reports it (`bridge_not_authenticated`)
-   * and S4 prints `not_measured`, which is the honest reading of a boundary the run could not cross.
-   */
-  const rebuildSession = async (reasonCode) => {
-    const previous = session;
-    session = null;
-    try {
-      if (typeof previous?.client?.close === "function") previous.client.close("paired_session_boundary");
-    } catch {
-      // A close that throws has already dropped what it could; the fresh connection is what the boundary needs.
-    }
-    // THE BOUNDARY ENDS THE RUNTIME, NOT ONLY ITS LISTENERS: `dispose()` leaves the materialized runtime running, and the session that replaces it then received facts (six, two of them her teammate`s own
-    // lines) and produced no observation and no receipt - `factsByGeneration:{0:45,1:6}, observes:0`, measured 2026-11-26. The old runtime goes first, the new one opens onto its root alone.
-    await previous?.closeRuntime?.("paired_session_boundary");
-    previous?.dispose?.();
-    timeline({
-      atMs: now() - startedAtMs,
-      type: "session_boundary",
-      payload: {
-        reasonCode,
-        continuityId: identity,
-        runtimeRoot,
-        conversation: "fresh_game_runtime_session",
-        durableMemory: "same continuity identity and runtime root",
-      },
-    });
-    session = await openSessionWhenThePipeExists(openSession, { now, pollMs });
-    sessionGeneration += 1;
-    // HER SIDE NEEDS A MOMENT TO DROP THE OLD GENERATION: the Mod admits ONE bridge consumer, so a connection opened in the same instant is admitted and then invalidated (`her log: invalidated the
-    // local execution because the bridge disconnected`), which left S4 asking a session that never observed anything (measured 2026-11-26: `herAfterBoundary={observes:0,facts:[multiplayer_chat x2]}`).
-    // The boundary is established when a fresh observation answers, and that reading is what S4 is allowed to rely on.
-    const boundaryDeadline = now() + SESSION_BOUNDARY_SETTLE_MS;
-    let boundaryError = "no_reading_attempted";
-    while (now() < boundaryDeadline) {
-      try {
-        await observeFn();
-        return Object.freeze({ established: true, error: null });
-      } catch (error) {
-        boundaryError = String(error?.message ?? error);
-        await new Promise((resolveDelay) => setTimeout(resolveDelay, pollMs));
-      }
-    }
-    return Object.freeze({ established: false, error: boundaryError });
   };
 
   const selected = new Set(slices);
@@ -2013,11 +1962,16 @@ export async function runPairedLiveRun({
     // is always empty on this path (the run stopped opening turns of its own), which is why every daily run read `no_next_day_turn` whether she answered or not (runs 38-41).
     const herVoiceMark = receipts.length;
     const boundaryFactMark = worldFacts.length;
-    const boundary = await rebuildSession("paired_session_boundary_before_the_next_day");
-    if (boundary.established !== true)
-      return verdict("s4_memory", "not_measured", `session_boundary_not_established:${boundary.error}`, {
-        sessionBoundary: "fresh_game_runtime_session_on_the_same_continuity_identity",
-      });
+    // THE BOUNDARY THIS TOPOLOGY CANNOT CROSS, NAMED RATHER THAN PASSED SILENTLY: her AI client takes player input over a control pipe owned by the launched process, and closing the session ends it -
+    // her Mod logs `native chat ingress stage=ai_player_control_pipe_reader_ended:EndOfStreamException` and `invalidated the local execution because the bridge disconnected` at each close, after which
+    // the reopened session received six facts, two of them the teammate's own lines, and produced no observation and no receipt (`factsByGeneration:{0:45,1:6}`, `observes:0`). The slice measures
+    // cross-day memory in the SAME launched client and says so; a fresh conversation that needs a fresh pipe is the launcher's unit, not this run's.
+    const sessionBoundary = "same_launched_client:the_control_pipe_belongs_to_the_launched_process";
+    timeline({
+      atMs: now() - startedAtMs,
+      type: "session_boundary",
+      payload: { sessionBoundary, reason: "control_pipe_belongs_to_the_launched_client" },
+    });
     await withBudget(askCompanion(sliceAllocation("s4_memory")), budgetMs);
     const nextDayTurns = receipts
       .slice(herVoiceMark)
@@ -2051,7 +2005,7 @@ export async function runPairedLiveRun({
       companionTurns: nextDayTurns,
       dayRolledOver,
       covenant,
-      sessionBoundary: "fresh_game_runtime_session_on_the_same_continuity_identity",
+      sessionBoundary,
     });
   });
 
