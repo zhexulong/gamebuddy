@@ -1,3 +1,4 @@
+// red-proof: inject dropping `windowMode` from `writeMergingForeignKeys` -> `settings_field_dropped_in_store_write:windowMode`; dropping `windowMode` from coordinator `updatePlayerSettings` -> `settings_field_dropped_in_coordinator:windowMode`; dropping `WindowMode` from composer `aiClientConfig` -> `settings_projection_dropped_in_composer:WindowMode`; dropping `"background"` from C# `NormalizeMode` -> `window_mode_missing_in_mod:background`; drifting `STARDEW_WINDOW_MODES` in `dialogue-web` -> `window_mode_drift_in_client:background`.
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
