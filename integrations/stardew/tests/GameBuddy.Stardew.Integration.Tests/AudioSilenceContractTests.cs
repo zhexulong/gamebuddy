@@ -53,7 +53,7 @@ public sealed class AudioSilenceContractTests
         float musicPlayerVolume = -1f;
         float ambientPlayerVolume = -1f;
 
-        ModEntry.SilenceAudioVolumes(
+        WindowModeController.SilenceAudioVolumes(
             options,
             music,
             sound,

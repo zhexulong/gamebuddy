@@ -1,5 +1,6 @@
 using FluentAssertions;
 using GameBuddy.Stardew;
+using StardewModdingAPI;
 using Xunit;
 
 namespace GameBuddy.Stardew.Integration.Tests;
@@ -33,7 +34,7 @@ public sealed class WindowModeContractTests
     [InlineData("background", SW_HIDE)]
     public void EveryContractModeMapsToItsOwnWindowCommand(string mode, int expected)
     {
-        ModEntry.ResolveWindowCommand(mode).Should().Be(expected);
+        WindowModeController.ResolveWindowCommand(mode).Should().Be(expected);
     }
 
     [Fact]
@@ -42,27 +43,27 @@ public sealed class WindowModeContractTests
         // The previous source (GameRunner.instance.Window.Handle) never produced a
         // usable window in a real run; selection asks Windows instead. SDL_app is
         // the class SDL2 - the game's windowing layer - creates.
-        ModEntry.IsGameWindowClass("SDL_app").Should().BeTrue();
-        ModEntry.IsGameWindowClass("SDL_app2").Should().BeFalse();
-        ModEntry.IsGameWindowClass("ConsoleWindowClass").Should().BeFalse();
+        WindowModeController.IsGameWindowClass("SDL_app").Should().BeTrue();
+        WindowModeController.IsGameWindowClass("SDL_app2").Should().BeFalse();
+        WindowModeController.IsGameWindowClass("ConsoleWindowClass").Should().BeFalse();
 
         const uint self = 4242;
-        var console = new ModEntry.WindowCandidate(new IntPtr(1), self, "ConsoleWindowClass", "SMAPI console", true, 900_000);
-        var game = new ModEntry.WindowCandidate(new IntPtr(2), self, "SDL_app", "Stardew Valley", true, 640_000);
-        var hidden = new ModEntry.WindowCandidate(new IntPtr(3), self, "SDL_app", "hidden", false, 100);
-        var foreign = new ModEntry.WindowCandidate(new IntPtr(4), 9999, "SDL_app", "other app", true, 800_000);
+        var console = new WindowModeController.WindowCandidate(new IntPtr(1), self, "ConsoleWindowClass", "SMAPI console", true, 900_000);
+        var game = new WindowModeController.WindowCandidate(new IntPtr(2), self, "SDL_app", "Stardew Valley", true, 640_000);
+        var hidden = new WindowModeController.WindowCandidate(new IntPtr(3), self, "SDL_app", "hidden", false, 100);
+        var foreign = new WindowModeController.WindowCandidate(new IntPtr(4), 9999, "SDL_app", "other app", true, 800_000);
 
         // The SDL window wins even though the console window is larger: size is only
         // a fallback, never a reason to raise the wrong window.
-        ModEntry.SelectGameWindow(new[] { console, game }, self).Should().Be(new IntPtr(2));
+        WindowModeController.SelectGameWindow(new[] { console, game }, self).Should().Be(new IntPtr(2));
         // A hidden or foreign SDL window is not the game's window.
-        ModEntry.SelectGameWindow(new[] { hidden, foreign, console }, self).Should().Be(new IntPtr(1));
+        WindowModeController.SelectGameWindow(new[] { hidden, foreign, console }, self).Should().Be(new IntPtr(1));
         // No SDL window at all: fall back to this process's largest visible window
         // so an unexpected class still yields something raiseable.
-        ModEntry.SelectGameWindow(new[] { console }, self).Should().Be(new IntPtr(1));
+        WindowModeController.SelectGameWindow(new[] { console }, self).Should().Be(new IntPtr(1));
         // Another process's window is never returned.
-        ModEntry.SelectGameWindow(new[] { foreign }, self).Should().Be(IntPtr.Zero);
-        ModEntry.SelectGameWindow(Array.Empty<ModEntry.WindowCandidate>(), self).Should().Be(IntPtr.Zero);
+        WindowModeController.SelectGameWindow(new[] { foreign }, self).Should().Be(IntPtr.Zero);
+        WindowModeController.SelectGameWindow(Array.Empty<WindowModeController.WindowCandidate>(), self).Should().Be(IntPtr.Zero);
     }
 
     [Fact]
@@ -71,10 +72,10 @@ public sealed class WindowModeContractTests
         // The three real outcomes must be distinguishable in the log: claiming
         // "foreground applied" while Windows refused both focus and z-order is
         // exactly the silent lie this reporting exists to prevent.
-        string activated = ModEntry.DescribeRaiseOutcome(ModEntry.WindowRaiseOutcome.Activated);
-        string raised = ModEntry.DescribeRaiseOutcome(ModEntry.WindowRaiseOutcome.Raised);
-        string signalled = ModEntry.DescribeRaiseOutcome(ModEntry.WindowRaiseOutcome.Signalled);
-        string noWindow = ModEntry.DescribeRaiseOutcome(ModEntry.WindowRaiseOutcome.NoWindow);
+        string activated = WindowModeController.DescribeRaiseOutcome(WindowModeController.WindowRaiseOutcome.Activated);
+        string raised = WindowModeController.DescribeRaiseOutcome(WindowModeController.WindowRaiseOutcome.Raised);
+        string signalled = WindowModeController.DescribeRaiseOutcome(WindowModeController.WindowRaiseOutcome.Signalled);
+        string noWindow = WindowModeController.DescribeRaiseOutcome(WindowModeController.WindowRaiseOutcome.NoWindow);
 
         new[] { activated, raised, signalled, noWindow }.Distinct().Should().HaveCount(4);
         activated.Should().Contain("accepted");
@@ -88,45 +89,45 @@ public sealed class WindowModeContractTests
     {
         int[] commands =
         {
-            ModEntry.ResolveWindowCommand("visible"),
-            ModEntry.ResolveWindowCommand("foreground"),
-            ModEntry.ResolveWindowCommand("minimized"),
-            ModEntry.ResolveWindowCommand("hidden"),
+            WindowModeController.ResolveWindowCommand("visible"),
+            WindowModeController.ResolveWindowCommand("foreground"),
+            WindowModeController.ResolveWindowCommand("minimized"),
+            WindowModeController.ResolveWindowCommand("hidden"),
         };
 
         // `foreground` in particular must differ from `visible`; when they were the
         // same value, asking to watch a run silently produced an unactivated window.
         commands.Distinct().Should().HaveCount(4);
-        ModEntry.ResolveWindowCommand("foreground").Should().NotBe(ModEntry.ResolveWindowCommand("visible"));
-        ModEntry.ResolveWindowCommand("background").Should().Be(ModEntry.ResolveWindowCommand("hidden"));
+        WindowModeController.ResolveWindowCommand("foreground").Should().NotBe(WindowModeController.ResolveWindowCommand("visible"));
+        WindowModeController.ResolveWindowCommand("background").Should().Be(WindowModeController.ResolveWindowCommand("hidden"));
     }
 
     [Fact]
     public void OnlyForegroundAsksForActivation()
     {
-        ModEntry.RequiresActivation("foreground").Should().BeTrue();
+        WindowModeController.RequiresActivation("foreground").Should().BeTrue();
         foreach (string mode in new[] { "visible", "minimized", "hidden", "background" })
         {
-            ModEntry.RequiresActivation(mode).Should().BeFalse();
-            ModEntry.RequiresActivation(mode.ToUpperInvariant()).Should().BeFalse();
+            WindowModeController.RequiresActivation(mode).Should().BeFalse();
+            WindowModeController.RequiresActivation(mode.ToUpperInvariant()).Should().BeFalse();
         }
-        ModEntry.RequiresActivation("FOREGROUND").Should().BeTrue();
+        WindowModeController.RequiresActivation("FOREGROUND").Should().BeTrue();
     }
 
     [Fact]
     public void OnlyBackgroundSkipsRenderingAndNeverSkipsMainSplitScreenInstance()
     {
-        ModEntry.ShouldSkipRender("background").Should().BeTrue();
-        ModEntry.ShouldSkipRender("  BACKGROUND  ").Should().BeTrue();
+        WindowModeController.ShouldSkipRender("background").Should().BeTrue();
+        WindowModeController.ShouldSkipRender("  BACKGROUND  ").Should().BeTrue();
         foreach (string mode in new[] { "visible", "foreground", "minimized", "hidden", "", "nonsense" })
         {
-            ModEntry.ShouldSkipRender(mode).Should().BeFalse();
+            WindowModeController.ShouldSkipRender(mode).Should().BeFalse();
         }
 
-        ModEntry.ShouldSkipRenderForInstance("background", gameInstanceCount: 1, isMainInstance: true).Should().BeTrue();
-        ModEntry.ShouldSkipRenderForInstance("background", gameInstanceCount: 2, isMainInstance: false).Should().BeTrue();
-        ModEntry.ShouldSkipRenderForInstance("background", gameInstanceCount: 2, isMainInstance: true).Should().BeFalse();
-        ModEntry.ShouldSkipRenderForInstance("hidden", gameInstanceCount: 1, isMainInstance: true).Should().BeFalse();
+        WindowModeController.ShouldSkipRenderForInstance("background", gameInstanceCount: 1, isMainInstance: true).Should().BeTrue();
+        WindowModeController.ShouldSkipRenderForInstance("background", gameInstanceCount: 2, isMainInstance: false).Should().BeTrue();
+        WindowModeController.ShouldSkipRenderForInstance("background", gameInstanceCount: 2, isMainInstance: true).Should().BeFalse();
+        WindowModeController.ShouldSkipRenderForInstance("hidden", gameInstanceCount: 1, isMainInstance: true).Should().BeFalse();
     }
 
     [Theory]
@@ -135,7 +136,7 @@ public sealed class WindowModeContractTests
     [InlineData("Background")]
     public void ModesAreNormalisedCaseInsensitively(string mode)
     {
-        ModEntry.ResolveWindowCommand(mode).Should().Be(SW_HIDE);
+        WindowModeController.ResolveWindowCommand(mode).Should().Be(SW_HIDE);
     }
 
     [Theory]
@@ -145,7 +146,45 @@ public sealed class WindowModeContractTests
     public void AnUnrecognisedModeNeverHidesTheGame(string mode)
     {
         // A typo in configuration must not make a real player's game invisible.
-        ModEntry.ResolveWindowCommand(mode).Should().NotBe(SW_HIDE);
-        ModEntry.ResolveWindowCommand(mode).Should().Be(SW_SHOWNOACTIVATE);
+        WindowModeController.ResolveWindowCommand(mode).Should().NotBe(SW_HIDE);
+        WindowModeController.ResolveWindowCommand(mode).Should().Be(SW_SHOWNOACTIVATE);
+    }
+
+    [Fact]
+    public void ControllerPrefersEnvironmentOverConfigAndAppliesHeadlessBanner()
+    {
+        string? prior = Environment.GetEnvironmentVariable("GAMEBUDDY_WINDOW_MODE");
+        try
+        {
+            Environment.SetEnvironmentVariable("GAMEBUDDY_WINDOW_MODE", null);
+            RecordingMonitor monitor = new();
+            WindowModeController fromConfig = new(monitor, "gamebuddy.test", () => "background");
+            fromConfig.GetEffectiveWindowMode().Should().Be("background");
+
+            Environment.SetEnvironmentVariable("GAMEBUDDY_WINDOW_MODE", "hidden");
+            fromConfig.GetEffectiveWindowMode().Should().Be("hidden");
+
+            WindowModeController fallback = new(monitor, "gamebuddy.test", () => null);
+            Environment.SetEnvironmentVariable("GAMEBUDDY_WINDOW_MODE", null);
+            fallback.GetEffectiveWindowMode().Should().Be("visible");
+
+            fromConfig.ApplyInitial();
+            monitor.Messages.Should().Contain(
+                "GameBuddy applying background window mode (silent, headless no-render, 60Hz background loop).");
+        }
+        finally
+        {
+            Environment.SetEnvironmentVariable("GAMEBUDDY_WINDOW_MODE", prior);
+        }
+    }
+
+    private sealed class RecordingMonitor : IMonitor
+    {
+        public List<string> Messages { get; } = new();
+        public bool IsVerbose => false;
+        public void Log(string message, LogLevel level = LogLevel.Trace) => this.Messages.Add(message);
+        public void LogOnce(string message, LogLevel level = LogLevel.Trace) => this.Messages.Add(message);
+        public void VerboseLog(string message) => this.Messages.Add(message);
+        public void VerboseLog(ref StardewModdingAPI.Framework.Logging.VerboseLogStringHandler message) { }
     }
 }

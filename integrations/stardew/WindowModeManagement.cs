@@ -12,6 +12,28 @@ namespace GameBuddy.Stardew;
 
 public sealed partial class ModEntry
 {
+    private WindowModeController? windowModeController;
+
+    private WindowModeController EnsureWindowModeController() =>
+        this.windowModeController ??= new WindowModeController(
+            this.Monitor,
+            this.ModManifest.UniqueID,
+            () => this.config.WindowMode);
+
+    private void ApplyWindowModeInitial() => this.EnsureWindowModeController().ApplyInitial();
+
+    private void ApplyWindowModeTick() => this.EnsureWindowModeController().ApplyTick();
+}
+
+/// <summary>
+/// Owns window presentation mode (`visible`, `foreground`, `minimized`, `hidden`, `background`),
+/// silent-audio category enforcement, Win32 window selection/raising, and headless render-skip Harmony patches.
+/// </summary>
+internal sealed class WindowModeController
+{
+    private readonly IMonitor monitor;
+    private readonly string modUniqueId;
+    private readonly Func<string?> readConfigWindowMode;
     private int windowModeAppliedTicks;
     // Reported once, so a re-assertion is visible instead of silent: this is the fact that used to cost a whole
     // 300-second pipe timeout with no diagnostic.
@@ -20,19 +42,31 @@ public sealed partial class ModEntry
     // falsify by ear on 2026-10-16, because nothing reported whether the audible path was actually reached.
     private bool audioSilenceAppliedLogged;
     private bool headlessRenderAppliedLogged;
-    private static ModEntry? windowRenderModeOwner;
+    private string? windowActivationReport;
+    private bool windowRaiseSettled;
+    private bool windowSourceReported;
+
+    private static WindowModeController? activeRenderOwner;
     private static Harmony? headlessRenderHarmony;
 
-    private string GetEffectiveWindowMode()
+    public WindowModeController(IMonitor monitor, string modUniqueId, Func<string?> readConfigWindowMode)
+    {
+        this.monitor = monitor;
+        this.modUniqueId = modUniqueId;
+        this.readConfigWindowMode = readConfigWindowMode;
+    }
+
+    internal string GetEffectiveWindowMode()
     {
         string? envMode = Environment.GetEnvironmentVariable("GAMEBUDDY_WINDOW_MODE");
         if (!string.IsNullOrWhiteSpace(envMode))
         {
             return NormalizeMode(envMode);
         }
-        if (!string.IsNullOrWhiteSpace(this.config.WindowMode))
+        string? configured = this.readConfigWindowMode();
+        if (!string.IsNullOrWhiteSpace(configured))
         {
-            return NormalizeMode(this.config.WindowMode);
+            return NormalizeMode(configured);
         }
         return "visible";
     }
@@ -171,11 +205,11 @@ public sealed partial class ModEntry
         return WindowRaiseOutcome.Signalled;
     }
 
-    private void ApplyWindowModeInitial()
+    public void ApplyInitial()
     {
         string mode = this.GetEffectiveWindowMode();
         string renderLabel = ShouldSkipRender(mode) ? "headless no-render, " : string.Empty;
-        this.Monitor.Log($"GameBuddy applying {mode} window mode (silent, {renderLabel}60Hz background loop).", LogLevel.Info);
+        this.monitor.Log($"GameBuddy applying {mode} window mode (silent, {renderLabel}60Hz background loop).", LogLevel.Info);
 
         this.InstallHeadlessRenderPatches();
         this.DisableThrottling();
@@ -195,7 +229,7 @@ public sealed partial class ModEntry
         }
         catch (Exception ex)
         {
-            this.Monitor.Log($"GameBuddy failed to apply engine options/mute: {ex.Message}", LogLevel.Trace);
+            this.monitor.Log($"GameBuddy failed to apply engine options/mute: {ex.Message}", LogLevel.Trace);
         }
 
         int cmd = ResolveWindowCommand(mode);
@@ -204,13 +238,13 @@ public sealed partial class ModEntry
 
     private void InstallHeadlessRenderPatches()
     {
-        windowRenderModeOwner = this;
+        activeRenderOwner = this;
         if (headlessRenderHarmony is not null)
             return;
 
         try
         {
-            Harmony harmony = new(this.ModManifest.UniqueID + ".window-mode-headless");
+            Harmony harmony = new(this.modUniqueId + ".window-mode-headless");
             MethodInfo? drawMethod = AccessTools.Method(typeof(Game1), "Draw", new[] { typeof(GameTime) });
             MethodInfo? internalDrawMethod = AccessTools.Method(typeof(Game1), "_draw", new[] { typeof(GameTime), typeof(RenderTarget2D) });
             MethodInfo? renderScreenBufferMethod = AccessTools.Method(typeof(Game1), "renderScreenBuffer", new[] { typeof(RenderTarget2D) });
@@ -218,13 +252,13 @@ public sealed partial class ModEntry
 
             if (drawMethod is null || internalDrawMethod is null || renderScreenBufferMethod is null || splitDrawMethod is null)
             {
-                this.Monitor.Log("GameBuddy headless background mode could not resolve all target Game1 draw methods; continuing with full rendering.", LogLevel.Warn);
+                this.monitor.Log("GameBuddy headless background mode could not resolve all target Game1 draw methods; continuing with full rendering.", LogLevel.Warn);
                 return;
             }
 
-            HarmonyMethod skipDrawPrefix = new(AccessTools.Method(typeof(ModEntry), nameof(SkipRenderForHeadlessPrefix)));
-            HarmonyMethod skipBufferPrefix = new(AccessTools.Method(typeof(ModEntry), nameof(SkipRenderScreenBufferPrefix)));
-            HarmonyMethod skipSplitPrefix = new(AccessTools.Method(typeof(ModEntry), nameof(SkipSplitScreenDrawPrefix)));
+            HarmonyMethod skipDrawPrefix = new(AccessTools.Method(typeof(WindowModeController), nameof(SkipRenderForHeadlessPrefix)));
+            HarmonyMethod skipBufferPrefix = new(AccessTools.Method(typeof(WindowModeController), nameof(SkipRenderScreenBufferPrefix)));
+            HarmonyMethod skipSplitPrefix = new(AccessTools.Method(typeof(WindowModeController), nameof(SkipSplitScreenDrawPrefix)));
 
             harmony.Patch(drawMethod, prefix: skipDrawPrefix);
             harmony.Patch(internalDrawMethod, prefix: skipDrawPrefix);
@@ -234,7 +268,7 @@ public sealed partial class ModEntry
         }
         catch (Exception ex)
         {
-            this.Monitor.Log($"GameBuddy failed to install headless background render patches: {ex.Message}; continuing with full rendering.", LogLevel.Warn);
+            this.monitor.Log($"GameBuddy failed to install headless background render patches: {ex.Message}; continuing with full rendering.", LogLevel.Warn);
         }
     }
 
@@ -250,7 +284,7 @@ public sealed partial class ModEntry
         if (this.headlessRenderAppliedLogged)
             return;
         this.headlessRenderAppliedLogged = true;
-        this.Monitor.Log("GameBuddy headless background mode skipped GPU rendering on this instance.", LogLevel.Info);
+        this.monitor.Log("GameBuddy headless background mode skipped GPU rendering on this instance.", LogLevel.Info);
     }
 
     private static void MarkActiveLoadMenuDrawn()
@@ -268,7 +302,7 @@ public sealed partial class ModEntry
 
     private static bool SkipRenderForHeadlessPrefix()
     {
-        ModEntry? owner = windowRenderModeOwner;
+        WindowModeController? owner = activeRenderOwner;
         if (owner is null || !owner.ShouldSkipRenderForCurrentInstance())
             return true;
 
@@ -279,7 +313,7 @@ public sealed partial class ModEntry
 
     private static bool SkipRenderScreenBufferPrefix()
     {
-        ModEntry? owner = windowRenderModeOwner;
+        WindowModeController? owner = activeRenderOwner;
         if (owner is null || !owner.ShouldSkipRenderForCurrentInstance())
             return true;
 
@@ -289,7 +323,7 @@ public sealed partial class ModEntry
 
     private static bool SkipSplitScreenDrawPrefix()
     {
-        ModEntry? owner = windowRenderModeOwner;
+        WindowModeController? owner = activeRenderOwner;
         return owner is null || !owner.ShouldSkipRenderForCurrentInstance();
     }
 
@@ -360,7 +394,7 @@ public sealed partial class ModEntry
         if (!this.audioSilenceAppliedLogged)
         {
             this.audioSilenceAppliedLogged = true;
-            this.Monitor.Log(
+            this.monitor.Log(
                 "GameBuddy silent-background contract applied to the audio categories (music/sound/ambient/footstep = 0), not only to the option fields.",
                 LogLevel.Info);
         }
@@ -391,16 +425,16 @@ public sealed partial class ModEntry
 
             if (success)
             {
-                this.Monitor.Log("GameBuddy disabled Windows EcoQoS power throttling and anchored 1ms timer period.", LogLevel.Trace);
+                this.monitor.Log("GameBuddy disabled Windows EcoQoS power throttling and anchored 1ms timer period.", LogLevel.Trace);
             }
         }
         catch (Exception ex)
         {
-            this.Monitor.Log($"GameBuddy failed to disable power throttling: {ex.Message}", LogLevel.Trace);
+            this.monitor.Log($"GameBuddy failed to disable power throttling: {ex.Message}", LogLevel.Trace);
         }
     }
 
-    private void ApplyWindowModeTick()
+    public void ApplyTick()
     {
         // THE RUN'S WINDOW/AUDIO INVARIANTS ARE RE-ASSERTED EVERY TICK, not for the first ten seconds.
         //
@@ -448,7 +482,7 @@ public sealed partial class ModEntry
                 if (!this.windowOptionsReassertedLogged)
                 {
                     this.windowOptionsReassertedLogged = true;
-                    this.Monitor.Log(
+                    this.monitor.Log(
                         "GameBuddy re-disabled pause-when-out-of-focus after the engine applied its own window options.",
                         LogLevel.Info);
                 }
@@ -474,7 +508,7 @@ public sealed partial class ModEntry
 
         try
         {
-            if (!TryFindGameWindow(out IntPtr hWnd, out string windowClass))
+            if (!this.TryFindGameWindow(out IntPtr hWnd, out string windowClass))
             {
                 // Windows creates the game window after the mod's first ticks; not
                 // finding it yet is not a result, so keep retrying.
@@ -485,7 +519,7 @@ public sealed partial class ModEntry
                 // Say WHICH window was found: the open question (why the previous
                 // handle was never usable) is only answerable with this fact.
                 this.windowSourceReported = true;
-                this.Monitor.Log($"GameBuddy window mode {mode}: game window class={windowClass}.", LogLevel.Info);
+                this.monitor.Log($"GameBuddy window mode {mode}: game window class={windowClass}.", LogLevel.Info);
             }
             Win32WindowInterop.ShowWindowAsync(hWnd, nCmdShow);
             if (RequiresActivation(mode))
@@ -503,13 +537,9 @@ public sealed partial class ModEntry
         }
         catch (Exception ex)
         {
-            this.Monitor.Log($"GameBuddy failed to apply window mode {mode}: {ex.Message}", LogLevel.Trace);
+            this.monitor.Log($"GameBuddy failed to apply window mode {mode}: {ex.Message}", LogLevel.Trace);
         }
     }
-
-    private string? windowActivationReport;
-    private bool windowRaiseSettled;
-    private bool windowSourceReported;
 
     /// <summary>One top-level window offered to the game-window selector.</summary>
     internal readonly struct WindowCandidate
@@ -615,7 +645,7 @@ public sealed partial class ModEntry
         }
         catch (Exception ex)
         {
-            this.Monitor.Log($"GameBuddy failed to enumerate game windows: {ex.Message}", LogLevel.Trace);
+            this.monitor.Log($"GameBuddy failed to enumerate game windows: {ex.Message}", LogLevel.Trace);
             return false;
         }
 
@@ -634,7 +664,7 @@ public sealed partial class ModEntry
         if (this.windowActivationReport == report)
             return;
         this.windowActivationReport = report;
-        this.Monitor.Log($"GameBuddy window mode {mode}: {DescribeRaiseOutcome(outcome)}.", LogLevel.Info);
+        this.monitor.Log($"GameBuddy window mode {mode}: {DescribeRaiseOutcome(outcome)}.", LogLevel.Info);
     }
 
     private static class Win32WindowInterop
