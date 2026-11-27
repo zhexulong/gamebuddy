@@ -23,11 +23,20 @@ function chatFact(payload: Readonly<Record<string, unknown>>, eventId = "multipl
 }
 
 test("a_named_speaker_becomes_player_input_naming_them_and_their_words", () => {
-  const input = playerInputFromLobbyLine(chatFact({ speaker: "Player", text: "今天先把东边那片草清了" }), 1_700_000_000_000);
+  const input = playerInputFromLobbyLine(
+    chatFact({ speaker: "Player", text: "今天先把东边那片草清了" }),
+    1_700_000_000_000,
+  );
   assert.notEqual(input, null);
   assert.equal(input?.source, "player_text");
   assert.equal(input?.inputId, "multiplayer_chat_7f3a");
-  assert.equal(input?.text, "玩家「Player」对你说：今天先把东边那片草清了");
+  // THE CHANNEL IS NAMED IN THE LINE, because it is what the Player can hear: her emotes are visible and silent (run 51: asked twice, emoted twice, nothing said).
+  assert.match(String(input?.text), /^玩家「Player」在游戏聊天里对你说：今天先把东边那片草清了/u);
+  assert.match(
+    String(input?.text),
+    /只有写在游戏聊天里/u,
+    "and the reply channel is stated as a fact about the medium",
+  );
   assert.equal(input?.timestampMs, 1_700_000_000_000);
 });
 
@@ -39,7 +48,7 @@ test("an_unmeasured_speaker_reads_as_somebody_rather_than_the_machines_word", ()
 test("a_line_break_in_a_remote_text_cannot_forge_a_second_line", () => {
   const input = playerInputFromLobbyLine(chatFact({ speaker: "Player", text: "第一行\n第二行" }), 5);
   assert.equal(input?.text?.includes("\n"), false);
-  assert.equal(input?.text, "玩家「Player」对你说：第一行 第二行");
+  assert.match(String(input?.text), /^玩家「Player」在游戏聊天里对你说：第一行 第二行/u);
 });
 
 test("a_world_fact_that_is_not_a_lobby_line_is_not_player_input", () => {

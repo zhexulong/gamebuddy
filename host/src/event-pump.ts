@@ -95,7 +95,8 @@ const LOBBY_LINE_BREAK_RUN = /\s+/gu;
  */
 export function playerInputFromLobbyLine(fact: WorldFact, timestampMs: number): PlayerInput | null {
   if (fact.kind !== "world_fact" || fact.semanticKind !== LOBBY_LINE_KIND) return null;
-  const rawText = typeof fact.payload.text === "string" ? fact.payload.text.replace(LOBBY_LINE_BREAK_RUN, " ").trim() : "";
+  const rawText =
+    typeof fact.payload.text === "string" ? fact.payload.text.replace(LOBBY_LINE_BREAK_RUN, " ").trim() : "";
   if (rawText.length === 0) return null;
   const named =
     typeof fact.payload.speaker === "string" &&
@@ -113,7 +114,12 @@ export function playerInputFromLobbyLine(fact: WorldFact, timestampMs: number): 
     source: "player_text" as const,
     inputId,
     eventId: inputId,
-    text: named === null ? `有人对你说：${rawText}` : `玩家「${named}」对你说：${rawText}`,
+    // THE MEDIUM IS PART OF THE FACT: the Player reads the lobby's chat box, so a reply typed there is the only reply the Player can hear - her emotes are visible and silent. That is a
+    // statement about the channel, not about what to answer (measured 2026-11-26, run 51: asked twice, she emoted twice and the Player heard nothing).
+    text:
+      named === null
+        ? `有人对你说：${rawText}`
+        : `玩家「${named}」在游戏聊天里对你说：${rawText}（你的话只有写在游戏聊天里，对方才听得到）`,
     locale: "zh-CN",
     timestampMs,
   });
@@ -2214,6 +2220,29 @@ export interface CompanionTurnSink {
 }
 
 /** Product-neutral Host event pump. It forwards labelled facts; it never plans or interprets receipts. */
+/**
+ * The fields by which a fact's PRODUCER declares that the world is waiting on it, declared once, in the producer's own
+ * spelling.
+ *
+ * <p>
+ * THE DECLARATION, NOT THE KIND NAME. A `modal_presented` is not what holds a world: the payload says so, in two
+ * statements with different meanings. `blocksTimePass` is the engine's own `Game1.shouldTimePass()` inverted, read at
+ * the mount - while it is true the clock does not move, and every plan she dispatched is stalled behind a menu. `isQuestion`
+ * is the world asking for an answer, which she can give with the keys the same payload publishes. A kind added tomorrow
+ * that declares either one is covered by this table without a second list to extend, and a fact that declares nothing -
+ * `modal_dismissed`, a clock mark, a receipt - is not held whatever it is called.
+ * </p>
+ * <p>
+ * THE NAMES ARE THE WIRE'S, deliberately, and in this order: they are the keys a reader greps in the Mod's payload records
+ * (`ModalPresentedPayload`), the account prints them verbatim, and `isQuestion` comes first because it is the narrower
+ * statement - when a fact says both, what the turn has to produce is an ANSWER, and the stopped clock is the consequence
+ * of it. Nothing here translates them into a second vocabulary.
+ * </p>
+ */
+export const HELD_WORLD_DECLARATIONS = Object.freeze(["isQuestion", "blocksTimePass"] as const);
+
+export type HeldWorldDeclaration = (typeof HELD_WORLD_DECLARATIONS)[number];
+
 export class CompanionEventPump {
   public constructor(
     readInFlight: () => InFlightProgrammeReading = readInFlightProgrammes,
@@ -5789,29 +5818,6 @@ export function factShapeName(fact: WorldFact): string {
 export function factTurnConsequence(fact: WorldFact): FactTurnConsequence {
   return FACT_TURN_CONSEQUENCE[factTurnShape(fact)] ?? "decision";
 }
-
-/**
- * The fields by which a fact's PRODUCER declares that the world is waiting on it, declared once, in the producer's own
- * spelling.
- *
- * <p>
- * THE DECLARATION, NOT THE KIND NAME. A `modal_presented` is not what holds a world: the payload says so, in two
- * statements with different meanings. `blocksTimePass` is the engine's own `Game1.shouldTimePass()` inverted, read at
- * the mount - while it is true the clock does not move, and every plan she dispatched is stalled behind a menu. `isQuestion`
- * is the world asking for an answer, which she can give with the keys the same payload publishes. A kind added tomorrow
- * that declares either one is covered by this table without a second list to extend, and a fact that declares nothing -
- * `modal_dismissed`, a clock mark, a receipt - is not held whatever it is called.
- * </p>
- * <p>
- * THE NAMES ARE THE WIRE'S, deliberately, and in this order: they are the keys a reader greps in the Mod's payload records
- * (`ModalPresentedPayload`), the account prints them verbatim, and `isQuestion` comes first because it is the narrower
- * statement - when a fact says both, what the turn has to produce is an ANSWER, and the stopped clock is the consequence
- * of it. Nothing here translates them into a second vocabulary.
- * </p>
- */
-export const HELD_WORLD_DECLARATIONS = Object.freeze(["isQuestion", "blocksTimePass"] as const);
-
-export type HeldWorldDeclaration = (typeof HELD_WORLD_DECLARATIONS)[number];
 
 /**
  * Whether this fact declares that the WORLD WILL NOT MOVE until it is answered, and EVERY declaration that said so.
