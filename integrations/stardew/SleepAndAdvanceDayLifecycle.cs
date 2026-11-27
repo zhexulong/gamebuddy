@@ -1214,6 +1214,57 @@ internal sealed class SleepAndAdvanceDayLifecycle
     internal static OvernightMenu? OvernightMenuFor(Type? menuType) =>
         menuType is null ? null : OvernightMenus.FirstOrDefault(entry => entry.MenuType == menuType);
 
+    /// <summary>
+    /// Move the engine's own settlement menu from a body that has NO lifecycle, once per standing frame.
+    ///
+    /// <para>
+    /// THE PAIRED HOST IS EXACTLY THAT BODY. Nobody is at its keyboard, the night reached the engine by the 2:00 AM pass-out
+    /// (`Farmer.passOutFromTired`), and the settlement sheet standing there belongs to the engine - so a master with no
+    /// lifecycle leaves `Game1.NewDay` half-finished and the next day's clock at 06:00 (measured 2026-11-27: zero `sleep
+    /// lifecycle` lines in the Host process while its own body held inside `Game1.NewDay`, and the run's day two never armed a
+    /// single clock threshold).
+    /// </para>
+    /// <para>
+    /// It is the SAME step the lifecycle performs - the engine's own `okClicked`, then, when the menu still stands after a
+    /// second, the engine's own `exitThisMenu` - because a second spelling of "what does dismissing a settlement menu do" is
+    /// the defect this class exists to prevent. The caller owns the counters, so this stays stateless and testable.
+    /// </para>
+    /// </summary>
+    /// <returns>True when a menu this helper owns was standing, so the caller may not spend the frame on its own work.</returns>
+    internal static bool TryForwardStandingSettlementMenu(
+        IMonitor monitor,
+        ref int standingFrames,
+        ref ShippingMenu? committedMenu)
+    {
+        if (Game1.activeClickableMenu is not ShippingMenu menu)
+        {
+            standingFrames = 0;
+            return false;
+        }
+        bool alreadyCommitted = ReferenceEquals(committedMenu, menu);
+        if (DecideSettlementMenuCommit(true, alreadyCommitted) == SettlementMenuOutcome.Committed)
+        {
+            committedMenu = menu;
+            if (!EngineShippingCommit(menu))
+            {
+                monitor.Log(
+                    "GameBuddy settlement menu;menu=ShippingMenu;commit=unavailable: this game build no longer carries `okClicked`.",
+                    LogLevel.Error);
+                return true;
+            }
+            monitor.Log("GameBuddy settlement menu;menu=ShippingMenu;commit=ok_clicked.", LogLevel.Info);
+        }
+        standingFrames++;
+        if (standingFrames == 120)
+        {
+            monitor.Log(
+                $"GameBuddy settlement menu;menu={menu.GetType().Name};dismissal=exitThisMenu_after_120;",
+                LogLevel.Info);
+            menu.exitThisMenu(false);
+        }
+        return true;
+    }
+
     /// <summary>The same lookup for a standing menu. The engine's own instance is the caller's; its type is the fact.</summary>
     internal static OvernightMenu? OvernightMenuFor(IClickableMenu? activeMenu) => OvernightMenuFor(activeMenu?.GetType());
 

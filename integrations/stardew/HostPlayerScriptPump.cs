@@ -1,5 +1,6 @@
 using StardewModdingAPI;
 using StardewValley;
+using StardewValley.Menus;
 
 namespace GameBuddy.Stardew;
 
@@ -19,6 +20,8 @@ internal sealed class HostPlayerScriptPump
 {
     private HostPlayerScriptChannel? channel;
     private bool armed;
+    private int settlementMenuStandingFrames;
+    private ShippingMenu? committedSettlementMenu;
 
     /// <summary>One tick: arm on the first tick the server is up, then pump unless a lifecycle owns the body.</summary>
     internal void Update(
@@ -37,6 +40,15 @@ internal sealed class HostPlayerScriptPump
             this.channel = HostPlayerScriptChannel.TryStart(monitor, config);
             this.armed = this.channel is not null;
         }
+        // THE ENGINE'S SETTLEMENT MENU IS FORWARDED EVEN WHEN A LIFECYCLE OWNS THE BODY, and even when there is none: this process
+        // is the LAN master, nobody is at its keyboard, and a settlement sheet left standing keeps `Game1.NewDay` half-finished so the
+        // next day's clock never leaves 06:00 (measured 2026-11-27: the Host process printed `sleep lifecycle` zero times while its own
+        // body had passed out at 2:00 and the run's day two armed no clock threshold).
+        if (SleepAndAdvanceDayLifecycle.TryForwardStandingSettlementMenu(
+                monitor,
+                ref this.settlementMenuStandingFrames,
+                ref this.committedSettlementMenu))
+            return;
         if (this.channel is not null && crossDayLifecycle is null && this.channel.Update())
             this.channel = null;
     }
