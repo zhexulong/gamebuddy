@@ -259,6 +259,7 @@ export const L0_GATES = Object.freeze([
   // of a 150 s launch that names nothing.
   "gates/stardew/check-stardew-bundle-manifest.mjs",
   "gates/arch/check-tools-boundaries.mjs",
+  "gates/product/check-stardew-player-settings-and-window-mode.mjs",
 ]);
 
 /**

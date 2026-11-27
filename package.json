@@ -546,6 +546,8 @@
     "test:gate-premises": "node --test gates/meta/check-gate-premises.test.mjs",
     "check:policy-change-is-learned-by-polling": "node gates/stardew/check-policy-change-is-learned-by-polling.mjs",
     "test:policy-change-is-learned-by-polling": "node --test gates/stardew/check-policy-change-is-learned-by-polling.test.mjs",
+    "check:stardew-player-settings-and-window-mode": "node gates/product/check-stardew-player-settings-and-window-mode.mjs",
+    "test:stardew-player-settings-and-window-mode": "node --test gates/product/check-stardew-player-settings-and-window-mode.test.mjs",
     "check:tools-boundaries-ratchet": "node gates/arch/check-tools-boundaries.mjs",
     "test:tools-boundaries-ratchet": "node --test gates/arch/check-tools-boundaries.test.mjs",
     "audit:stardew-handler-actor-guard": "node gates/stardew/audit-stardew-handler-actor-guard.mjs",
