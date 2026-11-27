@@ -127,7 +127,12 @@ export function readToolTiming(
   } catch {
     return noTiming("session_not_readable", record);
   }
-  const planNames = planToolNames ?? new Set();
+  // THE PLAN TOOL SET HAS ONE CONTRACT, SET OR LIST: the single-player caller holds a Set and the paired caller holds the declared list
+  // it was given, so a reader that demanded `.has` crashed the paired run at its own report step (`planNames.has is not a function`,
+  // measured 2026-11-27, `multiplayer-loop-1e89f4f3`) - after the day had already been measured. Normalising here is what makes one
+  // parameter shape work for both callers instead of two spellings of the same field.
+  const planNames =
+    planToolNames instanceof Set ? planToolNames : new Set(Array.isArray(planToolNames) ? planToolNames : []);
   const pending = new Map();
   const durationsByCategory = new Map();
   // The run's model round trips and the plan tools it spent them on: the cost account's numerator. Counted here because
