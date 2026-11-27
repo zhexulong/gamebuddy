@@ -5,6 +5,7 @@ using System.Linq;
 using Microsoft.Xna.Framework;
 using StardewModdingAPI;
 using StardewValley;
+using StardewValley.Tools;
 
 namespace GameBuddy.Stardew;
 
@@ -301,6 +302,53 @@ public sealed partial class ModEntry
                 + $"published_tile={(int)placement.Standing.X},{(int)placement.Standing.Y};generation={placement.Generation};"
                 + "the report is hers, written by the process whose body moved.",
             LogLevel.Info);
+        this.GivePairedCompanionTheDaysKit(placement.FarmhandId);
+    }
+
+    /// <summary>
+    /// The day's kit belongs to the half that does the day's work.
+    ///
+    /// The world's Givens run on the Host, so `InitializeNativeLocalPlaySessionFixture(Game1.player, ...)` puts the hoe,
+    /// can, scythe, rod, stone, copper and seeds into the MOCK PLAYER's bag - measured 2026-11-26: the single-player
+    /// fixture's kit landed on the human half while the companion had only the farm's shared weeds and stone, so a
+    /// day's task that needs a tool could only be talked about. She is not in the world when the world is seeded (she
+    /// joins), so the kit is given the moment her own placement record confirms she is here.
+    ///
+    /// A bag that cannot take an item is a NAMED reading rather than a refusal: the world is already running, and
+    /// "her bag was full" is what the slice should see, not a fixture that falls over it.
+    /// </summary>
+    private void GivePairedCompanionTheDaysKit(long farmhandId)
+    {
+        Farmer? farmhand = Game1.getAllFarmers().FirstOrDefault(farmer => farmer.UniqueMultiplayerID == farmhandId);
+        if (farmhand is null)
+        {
+            this.Monitor.Log(
+                $"GameBuddy paired companion kit: her farmer {farmhandId} is not in Game1.getAllFarmers() yet; kit not given.",
+                LogLevel.Warn);
+            return;
+        }
+
+        List<string> given = new List<string>();
+        List<string> refused = new List<string>();
+        void Give(string name, StardewValley.Item item)
+        {
+            if (farmhand.addItemToInventory(item) is null)
+                given.Add(name);
+            else
+                refused.Add(name);
+        }
+
+        if (!farmhand.Items.OfType<Hoe>().Any()) Give("hoe", new Hoe());
+        if (!farmhand.Items.OfType<WateringCan>().Any()) Give("watering_can", new WateringCan());
+        Give("scythe", ItemRegistry.Create("(W)47", 1));
+        if (!farmhand.Items.OfType<FishingRod>().Any()) Give("fishing_rod", ItemRegistry.Create("(T)BambooPole", 1));
+        Give("stone", ItemRegistry.Create<StardewValley.Object>("(O)390", 25));
+        Give("copper", ItemRegistry.Create<StardewValley.Object>("(O)378", 5));
+        Give("cauliflower_seeds", ItemRegistry.Create<StardewValley.Object>("(O)474", 15));
+        this.Monitor.Log(
+            "GameBuddy paired companion kit given to the half that does the work: "
+                + $"farmhand={farmhandId};given=[{string.Join(",", given)}];refused=[{string.Join(",", refused)}].",
+            refused.Count == 0 ? LogLevel.Info : LogLevel.Warn);
     }
 
     /// <summary>
