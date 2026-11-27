@@ -1456,6 +1456,75 @@ function resolveHostLog(traceDir) {
  * the paired run could not say how often she spoke, what a tool call cost, or whether the morning ever started. Every reading
  * here names its own absence (`state: not_measured` with a reason) rather than publishing a zero it did not measure.
  */
+/**
+ * The one reading that exists ONLY in this topology: what the two bodies were doing at the same GAME time.
+ *
+ * The Host`s steps and her receipts both carry the engine`s clock (`timeOfDay` on a Host record, `gameTime`/`timeOfDay` in a
+ * receipt`s evidence), so the two can be put on ONE timeline. Counted per game minute: minutes he acted, minutes she acted, the
+ * minutes BOTH acted (the co-op overlap this run exists to produce) and the longest stretch inside the day windows where he acted
+ * and she did not (the blocked reading - a mock player doing the work while the companion stands still).
+ *
+ * A receipt that carries no game clock is not silently dropped: the population is printed, and a run where none of them carry
+ * one reports `not_measured:receipts_carry_no_game_clock` rather than a plausible zero.
+ */
+function describeConcurrentClock({ hostRecords, receipts }) {
+  const minuteOf = (value) => {
+    const hhmm = Number(value);
+    if (!Number.isFinite(hhmm) || hhmm <= 0) return null;
+    return Math.trunc(hhmm / 100) * 60 + (hhmm % 100);
+  };
+  const hostMinutes = new Set();
+  const herMinutes = new Set();
+  for (const record of hostRecords ?? []) {
+    const minute = minuteOf(record?.timeOfDay);
+    if (minute !== null) hostMinutes.add(minute);
+  }
+  let herWithAClock = 0;
+  for (const receipt of receipts ?? []) {
+    const minute = minuteOf(receipt?.gameTime ?? receipt?.timeOfDay);
+    if (minute !== null) herWithAClock += 1;
+    if (minute !== null) herMinutes.add(minute);
+  }
+  if (hostMinutes.size === 0 && herMinutes.size === 0)
+    return Object.freeze({ state: "not_measured", reason: "neither_side_carries_a_game_clock" });
+  if (herWithAClock === 0)
+    return Object.freeze({
+      state: "not_measured",
+      reason: "receipts_carry_no_game_clock",
+      hostMinutes: hostMinutes.size,
+      receipts: (receipts ?? []).length,
+    });
+  const both = [...hostMinutes].filter((minute) => herMinutes.has(minute));
+  const onlyHis = [...hostMinutes].filter((minute) => !herMinutes.has(minute));
+  const onlyHers = [...herMinutes].filter((minute) => !hostMinutes.has(minute));
+  // THE LONGEST STRETCH WHERE HE ACTED AND SHE DID NOT, in game minutes: the blocked reading, named rather than inferred.
+  let longestGap = 0;
+  let run = 0;
+  for (const minute of [...new Set([...hostMinutes, ...herMinutes])].sort((left, right) => left - right)) {
+    if (hostMinutes.has(minute) && !herMinutes.has(minute)) run += 1;
+    else {
+      longestGap = Math.max(longestGap, run);
+      run = 0;
+    }
+  }
+  longestGap = Math.max(longestGap, run);
+  return Object.freeze({
+    state: "measured",
+    minutes: Object.freeze({
+      host: hostMinutes.size,
+      her: herMinutes.size,
+      both: both.length,
+      onlyHost: onlyHis.length,
+      onlyHer: onlyHers.length,
+    }),
+    bothMinutes: Object.freeze(both.sort((left, right) => left - right)),
+    longestHostOnlyMinutes: longestGap,
+    // The co-op overlap as one number a reader can compare across runs: of the minutes either of them was doing something, how
+    // many held both. A run at 0 is two bodies in one world taking turns; 1 is the same world doing the same minute.
+    overlapShare: Number((both.length / Math.max(1, new Set([...hostMinutes, ...herMinutes]).size)).toFixed(3)),
+  });
+}
+
 function collectPairedSharedReadings({ hostLog, sessionJsonlPath, receipts, facts }) {
   const notMeasured = (reason) => Object.freeze({ state: "not_measured", reason });
   const accounts =
@@ -2469,6 +2538,11 @@ export async function runPairedLiveRun({
       answeredGates: dialogueResults.filter((entry) => entry.reply?.arrived === true).length,
       herBedtime: s3HerBedtime,
       hostSleptAfterHerBedtime: s3HerBedtime?.ready === true && s3HostSlept === true,
+      // THE CO-OP READING THIS TOPOLOGY ALONE HAS: the two bodies on ONE game clock, and the stretch where he acted and she did not.
+      concurrentOnTheGameClock: describeConcurrentClock({
+        hostRecords: readHostPlayerRecords(hostPlayerScriptRecords),
+        receipts,
+      }),
     }),
   });
   writeFileSync(join(traceDir, "paired-report.json"), `${JSON.stringify(report, null, 2)}\n`);
