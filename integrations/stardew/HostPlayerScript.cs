@@ -164,6 +164,7 @@ internal sealed class HostPlayerScriptChannel
     private bool finished;
     private bool sealedDocument;
     private string? lastWaitReason;
+    private StardewValley.Menus.DialogueBox? dismissedDialogue;
     private string? stopReason;
 
     /// <summary>
@@ -665,6 +666,24 @@ internal sealed class HostPlayerScriptChannel
                 this.monitor.Log(
                     "GameBuddy HostPlayerScript dismissed the day-summary menu so the new day could start.",
                     LogLevel.Info);
+            }
+            // A CONVERSATION IS NOT THIS BODY`S: nothing the Host player`s script performs opens one (walk, emote, say, chest, sleep), so a
+            // DialogueBox standing on it was raised by the world - a passing NPC, an event aftermath - and it holds the body forever
+            // (measured 2026-11-27: the mock player was "stuck talking to an NPC" while the day`s steps never advanced). Closing it is the
+            // engine`s own exit, said once per instance so a stream of bystanders cannot turn the log into a wall.
+            if (Game1.activeClickableMenu is StardewValley.Menus.DialogueBox bystanders)
+            {
+                string speaker = bystanders.characterDialogue?.speaker?.Name ?? "unknown";
+                if (!ReferenceEquals(this.dismissedDialogue, bystanders))
+                {
+                    this.dismissedDialogue = bystanders;
+                    bystanders.exitThisMenu(false);
+                    this.monitor.Log(
+                        $"GameBuddy HostPlayerScript dismissed a bystander conversation;speaker={speaker};day={Game1.dayOfMonth};time={Game1.timeOfDay}.",
+                        LogLevel.Info);
+                }
+
+                return "player_in_menu";
             }
 
             return "player_in_menu";
