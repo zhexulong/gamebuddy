@@ -27,6 +27,7 @@ import { AppBar } from "./AppBar";
 import { CharactersSurface } from "./CharactersSurface";
 import { type ChatArmedAction, deriveChatUIState, isTurnInFlight } from "./chat-ui-state";
 import { ChatSurface } from "./ChatSurface";
+import { ChatDrawerContext } from "./ChatDrawerContext";
 import { ChatsSurface } from "./ChatsSurface";
 import {
   appBarGameStatus,
@@ -1570,6 +1571,7 @@ export function ComposedReferenceGameApp() {
                   {shownSurface === PRESETS_PANEL && (
                     <PresetAssemblySurface
                       labels={labels()}
+                      csrfToken={platform.csrfToken}
                       onBack={() => leaveSurface(PRESETS_PANEL)}
                       restoreFocusTo={presetsOpenRef}
                     />
@@ -1597,6 +1599,27 @@ export function ComposedReferenceGameApp() {
                   csrfToken={chatSession.snapshot.csrfToken}
                   labels={labels()}
                 />
+                {mountedChat !== null && (
+                  <ChatDrawerContext
+                    companionName={mountedChat.companion.name}
+                    worldInfo={mountedChat.worldInfo}
+                    api={managementPipelineApiRef.current}
+                    labels={labels()}
+                    managementAvailable={managementPanelsAvailable}
+                    onOpenSettings={() => {
+                      setModelPopoutOpen(false);
+                      openSettings();
+                    }}
+                    onOpenPresets={() => {
+                      setModelPopoutOpen(false);
+                      openPresets();
+                    }}
+                    onOpenCharacters={() => {
+                      setModelPopoutOpen(false);
+                      openCharacters();
+                    }}
+                  />
+                )}
               </ContextDrawer>
             )}
           </>

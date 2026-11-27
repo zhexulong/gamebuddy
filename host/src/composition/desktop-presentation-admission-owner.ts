@@ -75,6 +75,7 @@ import { provisionDirectNewCompanion, provisionNewCompanion } from "../tavern/ne
 import { createPersonaManagementService } from "../tavern/persona-management/persona-management.js";
 import { createPresetAssemblyRead } from "../tavern/preset-assembly-read.js";
 import { createPresetBindingStore } from "../tavern/preset-binding.js";
+import type { PresetDocument } from "../tavern/preset-document.js";
 import { createPresetStore } from "../tavern/preset-store.js";
 import {
   createScenarioManagementService,
@@ -90,7 +91,10 @@ import { createMemoryManagementService } from "../tavern/memory-management/memor
 import type { MemoryManagementService } from "../tavern/memory-management/memory-management.js";
 import { createTavernConnectionService } from "../tavern/connection-service.js";
 import type { TavernConnectionService } from "../tavern/connection-service.js";
-import type { TavernManagementDialogueWebOptions } from "../tavern-management-dialogue-web.js";
+import type {
+  TavernManagementDialogueWebOptions,
+  TavernPresetManagementService,
+} from "../tavern-management-dialogue-web.js";
 import type { TavernManagementDelegatedOptions } from "../tavern-management-dialogue-web.delegated.js";
 import {
   createReferencePipelineStateFacade,
@@ -241,6 +245,7 @@ type TavernManagementDomains = Readonly<
     worldInfoService: WorldInfoBindingManagementService;
     profileBackupService: NonNullable<TavernManagementDialogueWebOptions["profileBackupService"]>;
     presetAssemblyRead: NonNullable<TavernManagementDialogueWebOptions["presetAssemblyRead"]>;
+    presetManagementService: TavernPresetManagementService;
     modelProfileStore: ModelProfileStore;
     playerPreferenceStore: PlayerPreferenceStore;
     /** Present only when the mounted profile advertises `chat.fork`. */
@@ -629,12 +634,13 @@ function createTavernManagementDomains(
    * the active binding are read from the stored document and the binding record alone.
    */
   const presetStore = createPresetStore({ runtimeRoot: manifest.runtimeRoot, playerRoot: tavernPaths.playerRoot });
+  const presetBindingStore = createPresetBindingStore(
+    { runtimeRoot: manifest.runtimeRoot, playerRoot: tavernPaths.playerRoot },
+    presetStore,
+  );
   const presetAssemblyRead = createPresetAssemblyRead({
     store: presetStore,
-    binding: createPresetBindingStore(
-      { runtimeRoot: manifest.runtimeRoot, playerRoot: tavernPaths.playerRoot },
-      presetStore,
-    ),
+    binding: presetBindingStore,
     macros: Object.freeze({
       char: "",
       user: "",
@@ -646,6 +652,36 @@ function createTavernManagementDomains(
     }),
     markers: Object.freeze({}),
     sampling: null,
+  });
+  const presetManagementService: TavernPresetManagementService = Object.freeze({
+    async importPreset(command) {
+      await presetStore.import({
+        presetId: command.presetId,
+        document: command.document as PresetDocument,
+      });
+      return presetAssemblyRead.read();
+    },
+    async exportPreset(command) {
+      const document = await presetStore.export(command.presetId);
+      return Object.freeze({
+        apiVersion: TAVERN_BROWSER_API_VERSION,
+        presetId: command.presetId,
+        document,
+      });
+    },
+    async deletePreset(command) {
+      await presetStore.delete(command.presetId);
+      return presetAssemblyRead.read();
+    },
+    async bindPreset(command) {
+      if (command.presetId === null) await presetBindingStore.clear();
+      else await presetBindingStore.bind(command.presetId);
+      return presetAssemblyRead.read();
+    },
+    async setEntryEnabled(command) {
+      await presetStore.setEnabled(command.presetId, command.identifier, command.enabled);
+      return presetAssemblyRead.read();
+    },
   });
   /**
    * Removing a roster companion for good.
@@ -833,6 +869,7 @@ function createTavernManagementDomains(
       companionCardExportService,
       profileBackupService,
       presetAssemblyRead,
+      presetManagementService,
       companionAvatarService,
       companionDeletionService,
       companionActivationService,
@@ -1228,6 +1265,7 @@ const LANE_SERVICE_METHODS: Readonly<Record<string, readonly string[]>> = Object
   companionCardExportService: ["read"],
   profileBackupService: ["export"],
   presetAssemblyRead: ["read"],
+  presetManagementService: ["importPreset", "exportPreset", "deletePreset", "bindPreset", "setEntryEnabled"],
   companionAvatarService: ["update"],
   companionDeletionService: ["delete"],
   newCompanionProvisioner: ["create"],
@@ -1439,6 +1477,11 @@ export function composeTavernManagementProfile(): ComposedTavernProfile {
       // The preset readout appends last: the assembly's own reading of every preset the store holds,
       // which the Preset panel reads on mount instead of a route nothing served.
       "presets.read",
+      "presets.import",
+      "presets.export",
+      "presets.delete",
+      "presets.bind",
+      "presets.entry.set-enabled",
     ],
     operationIds: [
       "draft.save",

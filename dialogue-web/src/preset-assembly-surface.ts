@@ -135,8 +135,21 @@ const PRESET_ASSEMBLY_ROUTE = "/api/tavern/v1/presets";
  */
 export class PresetAssemblyProtocolError extends Error {}
 
+export type PresetExportV1 = Readonly<{
+  apiVersion: 1;
+  presetId: string;
+  document: Readonly<Record<string, unknown>>;
+}>;
+
 /** A read the Host did not serve: a status that is not `200`. Its own class, never the one above. */
-class PresetAssemblyRefusedError extends Error {}
+export class PresetAssemblyRefusedError extends Error {
+  constructor(
+    message: string,
+    readonly status: number = 0,
+  ) {
+    super(message);
+  }
+}
 
 const PREREQUISITE = "is not the preset readout this surface reads";
 const MAX_PRESETS = 100;
@@ -149,12 +162,104 @@ const MACRO_CODE = /^macro_(?:not_implemented|unknown):(.+)$/u;
  */
 export async function readPresetAssemblySurface(transport: typeof fetch = fetch): Promise<PresetAssemblyReadV1> {
   const response = await transport(PRESET_ASSEMBLY_ROUTE, { method: "GET", credentials: "same-origin" });
-  if (!response.ok) throw new PresetAssemblyRefusedError(`${PRESET_ASSEMBLY_ROUTE} answered ${response.status}`);
+  return parsePresetAssemblyReadResponse(PRESET_ASSEMBLY_ROUTE, response);
+}
+
+export async function importPreset(
+  command: Readonly<{ presetId: string; document: Readonly<Record<string, unknown>> }>,
+  csrfToken: string,
+  transport: typeof fetch = fetch,
+): Promise<PresetAssemblyReadV1> {
+  return mutatePresetAssembly(
+    `${PRESET_ASSEMBLY_ROUTE}/import`,
+    "POST",
+    { apiVersion: 1, presetId: command.presetId, document: command.document },
+    csrfToken,
+    transport,
+  );
+}
+
+export async function deletePreset(
+  presetId: string,
+  csrfToken: string,
+  transport: typeof fetch = fetch,
+): Promise<PresetAssemblyReadV1> {
+  return mutatePresetAssembly(PRESET_ASSEMBLY_ROUTE, "DELETE", { apiVersion: 1, presetId }, csrfToken, transport);
+}
+
+export async function bindPreset(
+  presetId: string | null,
+  csrfToken: string,
+  transport: typeof fetch = fetch,
+): Promise<PresetAssemblyReadV1> {
+  return mutatePresetAssembly(
+    `${PRESET_ASSEMBLY_ROUTE}/binding`,
+    "PUT",
+    { apiVersion: 1, presetId },
+    csrfToken,
+    transport,
+  );
+}
+
+export async function setPresetEntryEnabled(
+  command: Readonly<{ presetId: string; identifier: string; enabled: boolean }>,
+  csrfToken: string,
+  transport: typeof fetch = fetch,
+): Promise<PresetAssemblyReadV1> {
+  return mutatePresetAssembly(
+    `${PRESET_ASSEMBLY_ROUTE}/entry`,
+    "PUT",
+    { apiVersion: 1, ...command },
+    csrfToken,
+    transport,
+  );
+}
+
+export async function exportPreset(presetId: string, transport: typeof fetch = fetch): Promise<PresetExportV1> {
+  const path = `${PRESET_ASSEMBLY_ROUTE}/export?${new URLSearchParams({ presetId }).toString()}`;
+  const response = await transport(path, { method: "GET", credentials: "same-origin" });
+  if (!response.ok) throw new PresetAssemblyRefusedError(`${path} answered ${response.status}`, response.status);
   let body: unknown;
   try {
     body = await response.json();
   } catch {
-    throw new PresetAssemblyProtocolError(`${PRESET_ASSEMBLY_ROUTE} answered no JSON body`);
+    throw new PresetAssemblyProtocolError(`${path} answered no JSON body`);
+  }
+  expectRecord(body, "export");
+  expectExactKeys(body, "export", ["apiVersion", "presetId", "document"]);
+  if (body.apiVersion !== 1 || typeof body.presetId !== "string" || body.presetId.length === 0)
+    throw new PresetAssemblyProtocolError(`${path} answered unexpected metadata`);
+  expectRecord(body.document, "export.document");
+  return Object.freeze({
+    apiVersion: 1 as const,
+    presetId: body.presetId,
+    document: body.document,
+  });
+}
+
+async function mutatePresetAssembly(
+  path: string,
+  method: "POST" | "PUT" | "DELETE",
+  payload: unknown,
+  csrfToken: string,
+  transport: typeof fetch,
+): Promise<PresetAssemblyReadV1> {
+  const response = await transport(path, {
+    method,
+    credentials: "same-origin",
+    headers: { "Content-Type": "application/json", "x-csrf-token": csrfToken },
+    body: JSON.stringify(payload),
+  });
+  return parsePresetAssemblyReadResponse(path, response);
+}
+
+async function parsePresetAssemblyReadResponse(path: string, response: Response): Promise<PresetAssemblyReadV1> {
+  if (!response.ok) throw new PresetAssemblyRefusedError(`${path} answered ${response.status}`, response.status);
+  let body: unknown;
+  try {
+    body = await response.json();
+  } catch {
+    throw new PresetAssemblyProtocolError(`${path} answered no JSON body`);
   }
   return validatePresetAssemblyRead(body);
 }

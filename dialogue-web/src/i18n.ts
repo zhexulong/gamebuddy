@@ -206,8 +206,7 @@ const en = {
   // a launched game is starting up - so a launch after that read leaves it empty.
   // Naming that mismatch is the whole point: "reload the page" alone told the
   // player nothing about what happened or why a reload is the way forward.
-  stardewCabinsUnavailable:
-    "Cabins are read while the game you launched is starting up. Load your farm, then read them again.",
+  stardewCabinsUnavailable: "Cabins become readable once your farm is loaded in-game.",
   // A cabin is not something the player has to buy. The Mod places one on the
   // loaded farm itself, with no cost and no construction time, before anything
   // reads the farm (`ModEntry.OnSaveLoaded` -> `CompanionCabinProvisioning`), so
@@ -376,6 +375,10 @@ const en = {
   // and none of them matched, which is a different fact about a different list.
   memorySearch: "Find a memory",
   memorySearchEmpty: "Nothing here matches that.",
+  memoryFilterArchived: "Archived",
+  memoryArchiveConfirmPrompt: "Archive this memory? She will keep it out of future chats.",
+  memoryArchiveConfirmYes: "Confirm archive",
+  memoryArchiveConfirmNo: "Cancel",
 
   // Composer
   typeMessagePlaceholder: "Type a message to your companion… (Enter to send, Shift+Enter for newline)",
@@ -466,6 +469,12 @@ const en = {
   independent: "Independent",
   noWorldInfo: "No World Info entries yet.",
   noChats: "No saved chats yet.",
+  chatsFilterActive: "Active",
+  chatsFilterArchived: "Archived",
+  chatsFilterTrashed: "Deleted",
+  chatsRestore: "Restore",
+  chatsRestored: "Chat restored.",
+  chatsEmptyFiltered: "No chats in this view.",
   theme: "Theme",
   close: "Close",
   back: "Back",
@@ -688,6 +697,14 @@ const en = {
   modelProfilesUnavailable: "Model profiles are unavailable.",
   modelProfilesLevelRequired: "Enter a thinking level.",
   chatModelSettings: "Chat model settings",
+  chatContextSummary: "Current context",
+  chatContextCompanion: "Companion",
+  chatContextConnection: "Active connection",
+  chatContextPreset: "Active preset",
+  chatContextPresetNone: "None",
+  chatContextWorldBooks: "World books",
+  chatContextWorldBooksAttached: "{{count}} attached",
+  chatContextWorldBooksNone: "None attached",
   // The companion's message affordances (design/26 §6.3: one declared icon family,
   // never an emoji standing in for a structural control).
   swipeNavigation: "Message variants",
@@ -1210,7 +1227,25 @@ const en = {
    */
   presetBackToSettings: "Back to Settings",
   presetReadOnlyHint:
-    "A preset is imported once and read from then on, so this page shows what it does with your requests and changes nothing.",
+    "Import SillyTavern JSON presets, choose which preset is active, enable switched-off prompts, export the original JSON, or remove unused presets.",
+  presetImportButton: "Import preset JSON",
+  presetImportFileLabel: "Choose preset JSON file",
+  presetBind: "Use this preset",
+  presetUnbind: "Stop using",
+  presetExport: "Export JSON",
+  presetDelete: "Delete",
+  presetDeleteConfirmPrompt: "Delete preset {{name}}?",
+  presetDeleteConfirmYes: "Delete",
+  presetDeleteConfirmNo: "Cancel",
+  presetEntryEnable: "Enable",
+  presetEntryEnabledNotice: "Updated prompt entry.",
+  presetBoundNotice: "Updated active preset.",
+  presetImportedNotice: "Imported preset {{name}}.",
+  presetExportedNotice: "Saved {{file}}.",
+  presetDeletedNotice: "Deleted preset.",
+  presetImportInvalid: "That file is not a valid preset JSON.",
+  presetImportDuplicate: "A preset with that name is already imported.",
+  presetActionFailed: "The preset could not be updated.",
   presetEntriesLine: "Entries: {{total}} · {{enabled}} enabled · {{disabled}} disabled",
   presetDisabledTitle: "Switched off",
   presetDisabledNone: "No entry is switched off.",
@@ -1450,7 +1485,7 @@ const en = {
   gameInstallationCandidateLocation: "{{name}} ({{location}})",
   // The Host redacts the installation's path and says so in its own English
   // (`host/src/games/stardew/provider.ts`); the panel states that fact itself.
-  gameInstallationHintPathHidden: "Folder path hidden for privacy.",
+  gameInstallationHintPathHidden: "Folder path hidden.",
 
   // Game data disclosure. The dump is what the composed state route publishes
   // (`game.state.read`), read-only, and the panel says so rather than showing an
@@ -1491,19 +1526,18 @@ const en = {
   gameStartGuide: "Getting started together",
   gameGuideStepOneTitle: "Prepare for the game",
   gameGuideStepOneDetail:
-    "Confirm your Stardew Valley folder above and set up companion play and the mod; the game starts in the next step.",
+    "Confirm your Stardew Valley folder above, then enable companion play so you can start in the next step.",
   // The one staging action the step does not lead with, put behind a disclosure instead of
   // beside it: the Host refuses setup until companion play has been enabled, so only the
   // player who says that first step is already behind them is offered it here.
   gameGuideStepOneAlternate: "Already enabled companion play?",
   // What each staging control is for.
-  gameActivationHint: "Stages companion play before installing the mod.",
+  gameActivationHint: "Stages companion play and prepares the mod.",
   gameSetupHint: "Checks Stardew Valley and installs the companion mod.",
   gameGuideStepTwoTitle: "Start the game",
-  gameGuideStepTwoDetail:
-    "Press the button below and Stardew Valley starts. Load the farm you want to play inside the game.",
+  gameGuideStepTwoDetail: "Launch Stardew Valley below, then load your farm inside the game.",
   gameGuideStepThreeTitle: "Your companion moves in",
-  gameGuideStepThreeDetail: "Confirm which cabin on your farm is hers, and she moves in.",
+  gameGuideStepThreeDetail: "Pick which cabin on your farm she moves into.",
 
   // --- endgame lane: the one deliberate complete-game-termination control ----
   // The terminal operation is set apart from Stop/Disconnect: it reads as its
@@ -1589,6 +1623,8 @@ const en = {
   gameSettingsActionPolicySummary: "{{allowed}} of {{total}} allowed · {{withheld}} withheld",
   gameSettingsActionPolicyNonePublished:
     "This game has published no action families, so there is nothing to switch off yet.",
+  gameSettingsActionPolicyAllowAll: "Allow all",
+  gameSettingsActionPolicyWithholdAll: "Pause all",
   gameSettingsCoopTitle: "Farmers needed before night falls",
   gameSettingsCoopHint:
     "How many players must be online before the companion may end the day. A change takes effect the next time the world loads.",
@@ -1755,7 +1791,7 @@ const zh: Messages = {
   gameSituationNextSeeBelow: "接下来做什么，下面写清了。",
   stardewCabinSelection: "星露谷小屋选择",
   stardewCabinsLoading: "正在读取可用小屋…",
-  stardewCabinsUnavailable: "小屋会在你启动的游戏准备过程中变为可读。先载入农场，再读一次。",
+  stardewCabinsUnavailable: "游戏里载入农场后，可选的小屋会显示在这里。",
   stardewCabinsMissing:
     "她的小屋通常会在你载入农场时免费放好。看到这句话，说明那一步没能完成。也可以请罗宾在农场盖一间作为退路，然后再读一次小屋。",
   stardewCabinsReread: "刚刚又读了一次：现在的结果仍然是这样。",
@@ -1783,7 +1819,7 @@ const zh: Messages = {
   stardewCabinQuarantineKeptRegistrationMoved:
     "打开这一页之后，另一个 GameBuddy 尝试已经接管了这套安装，所以这里被扣住的尝试已经不归它释放。这里没有任何变化。",
   stardewCabinQuarantineKeptGuardianAlive:
-    "这个尝试对应的 GameBuddy 辅助进程还在运行；在第一个 GameBuddy 还握着世界的时候再起第二个，正是这个被扣住的尝试要防止的重复绑定。请关掉《星露谷物语》，从系统托盘退出 GameBuddy，再按一次这个按钮。",
+    "这个尝试对应的 GameBuddy 后台程序还在运行；在第一个 GameBuddy 还握着世界的时候再起第二个，正是这个被扣住的尝试要防止的重复绑定。请关掉《星露谷物语》，从系统托盘退出 GameBuddy，再按一次这个按钮。",
   stardewCabinQuarantineKeptEvidenceStale:
     "游戏的回答太旧了，或者说的是另一个世界，不能凭它释放任何东西。这里没有任何变化；请在《星露谷物语》里载入这个农场，再按一次这个按钮。",
   stardewCabinHers: "她的小屋",
@@ -1869,6 +1905,10 @@ const zh: Messages = {
   memoryFilterAll: "全部",
   memorySearch: "查找一条记忆",
   memorySearchEmpty: "这里没有符合的内容。",
+  memoryFilterArchived: "已归档",
+  memoryArchiveConfirmPrompt: "归档这条记忆？之后对话不再引用它。",
+  memoryArchiveConfirmYes: "确认归档",
+  memoryArchiveConfirmNo: "取消",
 
   // Composer
   typeMessagePlaceholder: "给伙伴发送消息… (Enter 发送, Shift+Enter 换行)",
@@ -1921,6 +1961,12 @@ const zh: Messages = {
   independent: "独立配置",
   noWorldInfo: "暂无世界书词条。",
   noChats: "暂无历史会话。",
+  chatsFilterActive: "进行中",
+  chatsFilterArchived: "已归档",
+  chatsFilterTrashed: "已删除",
+  chatsRestore: "恢复",
+  chatsRestored: "已恢复该会话。",
+  chatsEmptyFiltered: "当前分类下没有会话。",
   theme: "主题",
   close: "关闭",
   back: "返回",
@@ -2074,6 +2120,14 @@ const zh: Messages = {
   modelProfilesUnavailable: "模型配置不可用。",
   modelProfilesLevelRequired: "请填写思考强度。",
   chatModelSettings: "聊天模型配置",
+  chatContextSummary: "当前上下文与快捷入口",
+  chatContextCompanion: "当前伙伴",
+  chatContextConnection: "当前连接",
+  chatContextPreset: "当前预设",
+  chatContextPresetNone: "未使用预设",
+  chatContextWorldBooks: "世界书",
+  chatContextWorldBooksAttached: "已关联 {{count}} 本",
+  chatContextWorldBooksNone: "未关联",
   // 伙伴消息上的控件(design/26 §6.3:只用一套已声明的图标族,不用 emoji 冒充结构控件)。
   swipeNavigation: "消息变体",
   swipePrevious: "上一个变体",
@@ -2452,7 +2506,26 @@ const zh: Messages = {
   presetsOpen: "查看预设",
   // 只读页面的返回路径：是设置打开了它，所以回到设置。它说的是目的地，不是手势——单说“返回”说不出按下去会到哪里。
   presetBackToSettings: "返回设置",
-  presetReadOnlyHint: "预设只导入一次，之后只读；这个页面显示它如何用在这个聊天的请求上，不会改动它。",
+  presetReadOnlyHint:
+    "可导入 SillyTavern JSON 预设、选择当前使用的预设、重新启用已关闭的条目、导出原始 JSON 或删除不再需要的预设。",
+  presetImportButton: "导入预设 JSON",
+  presetImportFileLabel: "选择预设 JSON 文件",
+  presetBind: "使用此预设",
+  presetUnbind: "取消使用",
+  presetExport: "导出 JSON",
+  presetDelete: "删除",
+  presetDeleteConfirmPrompt: "确定删除预设「{{name}}」吗？",
+  presetDeleteConfirmYes: "删除",
+  presetDeleteConfirmNo: "取消",
+  presetEntryEnable: "启用",
+  presetEntryEnabledNotice: "已开启该预设条目。",
+  presetBoundNotice: "已更新当前使用的预设。",
+  presetImportedNotice: "已导入预设「{{name}}」。",
+  presetExportedNotice: "已保存 {{file}}。",
+  presetDeletedNotice: "已删除该预设。",
+  presetImportInvalid: "该文件不是有效的预设 JSON。",
+  presetImportDuplicate: "已导入过同名预设。",
+  presetActionFailed: "无法更新预设。",
   presetEntriesLine: "条目：{{total}} · {{enabled}} 启用 · {{disabled}} 关闭",
   presetDisabledTitle: "已关闭",
   presetDisabledNone: "没有已关闭的条目。",
@@ -2619,7 +2692,7 @@ const zh: Messages = {
   gameInstallationSourceOther: "已在这台电脑上找到",
   gameInstallationCandidateName: "《星露谷物语》",
   gameInstallationCandidateLocation: "{{name}}（{{location}}）",
-  gameInstallationHintPathHidden: "文件夹路径已隐藏。",
+  gameInstallationHintPathHidden: "路径已隐藏",
 
   gameDiagnostics: "游戏数据与诊断",
   gameDiagnosticsPublished: "本次运行的只读诊断信息。",
@@ -2648,14 +2721,14 @@ const zh: Messages = {
   gameBoardActingUnavailable: "伙伴还没有接到你的农场。",
   gameStartGuide: "怎么开始",
   gameGuideStepOneTitle: "先为这次游戏做准备",
-  gameGuideStepOneDetail: "确认上方的《星露谷物语》目录，启用伙伴陪玩并配置模组；下一步再启动游戏。",
+  gameGuideStepOneDetail: "确认上方的游戏目录后启用伙伴陪玩，即可在下一步启动游戏。",
   gameGuideStepOneAlternate: "已经启用伙伴陪玩？",
-  gameActivationHint: "启用伙伴陪玩后，才能安装并登记伴玩模组。",
+  gameActivationHint: "启用后自动完成伴玩模组准备。",
   gameSetupHint: "检查游戏目录并安装伴玩模组。",
   gameGuideStepTwoTitle: "启动游戏",
-  gameGuideStepTwoDetail: "按下面的按钮，《星露谷物语》就会启动。农场请在游戏里载入。",
+  gameGuideStepTwoDetail: "点下方按钮启动《星露谷物语》，再载入你的农场。",
   gameGuideStepThreeTitle: "伙伴住进小屋",
-  gameGuideStepThreeDetail: "确认农场里的哪一间小屋是她的，她就住进去。",
+  gameGuideStepThreeDetail: "确认她要住进农场里的哪一间小屋。",
   // 高级配置：这里是玩家可见文案，不出现上游工具名、他人的文件名或路由；
   // 只说清楚这些设置存在文件里、本页面不能改，以及因此没有可编辑的内容。
 
@@ -2718,6 +2791,8 @@ const zh: Messages = {
   // 三个数字取自屏幕上正在编辑的草稿，而不是宿主保存的记录，所以改过还没保存时这一行和旁边的勾选框不会互相矛盾。
   gameSettingsActionPolicySummary: "允许 {{allowed}} / {{total}} · 已关掉 {{withheld}} 项",
   gameSettingsActionPolicyNonePublished: "这个游戏还没有公布任何可以做的事项，所以暂时没有可关掉的内容。",
+  gameSettingsActionPolicyAllowAll: "全部允许",
+  gameSettingsActionPolicyWithholdAll: "全部暂停",
   gameSettingsCoopTitle: "入夜前需要到场的玩家人数",
   gameSettingsCoopHint: "伙伴结束一天之前，需要有几位玩家在线。更改在下次载入世界时生效。",
   gameSettingsWindowModeTitle: "她玩的时候",

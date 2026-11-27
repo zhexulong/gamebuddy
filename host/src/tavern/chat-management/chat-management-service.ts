@@ -219,7 +219,7 @@ export function createChatManagementService(options: ChatManagementServiceOption
           (thread) =>
             thread.companionId === manifest.principal.companionId &&
             thread.continuityId === manifest.principal.continuityId &&
-            (thread.lifecycleStatus ?? "active") === "active",
+            (thread.lifecycleStatus ?? "active") === (query.state ?? "active"),
         )
         .map((thread) => projectListEntry(thread, previews.get(thread.chatThreadId) ?? null));
       const list: ChatListV1 = Object.freeze({
@@ -550,7 +550,7 @@ export function createChatManagementService(options: ChatManagementServiceOption
     const entry = Object.freeze({
       handle: lease.browserProjection.projectChatHandle(thread.chatThreadId, thread.chatSurfaceSessionId),
       title: thread.title ?? null,
-      status: "active" as const,
+      status: (thread.lifecycleStatus ?? "active") as ChatListEntryV1["status"],
       managementRevision: thread.managementRevision ?? 1,
       isSelected:
         thread.chatThreadId === lease.chatThreadId && thread.chatSurfaceSessionId === lease.chatSurfaceSessionId,
@@ -581,7 +581,8 @@ function rethrowOpeningError(error: unknown): Error {
 function validateListQuery(query: ChatListQueryV1): void {
   if (query === null || typeof query !== "object" || Array.isArray(query)) throw unavailable();
   if (query.apiVersion !== TAVERN_BROWSER_API_VERSION) throw unavailable();
-  if (query.state !== undefined && query.state !== "active") throw unavailable();
+  if (query.state !== undefined && query.state !== "active" && query.state !== "archived" && query.state !== "trashed")
+    throw unavailable();
 }
 
 function validateDraftCommand(

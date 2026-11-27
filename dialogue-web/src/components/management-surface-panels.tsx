@@ -137,6 +137,7 @@ function SurfaceNotice({ notice }: Readonly<{ notice: ManagementSurfaceNotice | 
 type ChatListEntry = Readonly<{
   handle: string;
   title: string | null;
+  status: "active" | "archived" | "trashed";
   managementRevision: number;
   isSelected: boolean;
   /** The Host's durable last-activity time for the thread. */
@@ -309,6 +310,8 @@ export function ChatsSurfacePanel({
   onNotice?: (notice: ManagementSurfaceNotice) => void;
 }>): ReactElement {
   const [list, setList] = useState<ChatListView>("loading");
+  const [chatFilter, setChatFilter] = useState<"active" | "archived" | "trashed">("active");
+  const [busy, setBusy] = useState(false);
   /**
    * The rename editor's two facts, in the shelf's own store rather than in this panel.
    *
@@ -386,9 +389,11 @@ export function ChatsSurfacePanel({
 
   useEffect(() => {
     let active = true;
+    setList("loading");
     void (async () => {
       try {
-        const read = await api.listChats();
+        const read =
+          chatFilter === "active" ? await api.listChats() : await api.listChats({ apiVersion: 1, state: chatFilter });
         if (active) setList(read.chats);
       } catch {
         if (active) setList("error");
@@ -397,7 +402,7 @@ export function ChatsSurfacePanel({
     return () => {
       active = false;
     };
-  }, [api]);
+  }, [api, chatFilter]);
 
   // The companion's own greeting set is read when the drawer OPENS, not once per mount: it is her
   // authored opening, the player edits it on the Characters surface, and a set read at mount answered
@@ -440,9 +445,12 @@ export function ChatsSurfacePanel({
    * caller may treat an unreadable list as an empty one - the empty list is the fact
    * `applyChatRemoval` acts on.
    */
-  const reread = async (): Promise<readonly ChatListEntry[] | null> => {
+  const reread = async (
+    stateFilter: "active" | "archived" | "trashed" = chatFilter,
+  ): Promise<readonly ChatListEntry[] | null> => {
     try {
-      const read = await api.listChats();
+      const read =
+        stateFilter === "active" ? await api.listChats() : await api.listChats({ apiVersion: 1, state: stateFilter });
       setList(read.chats);
       return read.chats;
     } catch {
@@ -687,7 +695,7 @@ export function ChatsSurfacePanel({
         // empty it, the successor is created and mounted **first** - the store refuses a lifecycle
         // transition on the mounted selection, and a crash between the two steps must not leave a
         // root with no active Chat (which the store then calls corrupt on the next start).
-        const emptiesTheList = chatListRows(list).length === 1;
+        const emptiesTheList = entry.status === "active" && chatListRows(list).length === 1;
         const successorMounted = emptiesTheList ? await createChat() : false;
         if (emptiesTheList && !successorMounted) {
           // The successor could not be created or mounted, so removing now would empty the list:
@@ -699,7 +707,7 @@ export function ChatsSurfacePanel({
         // The transition removed the chat from the active list (metadata-only
         // mutation), so reconcile against the durable list it left behind.
         const remaining = await reread();
-        if (remaining !== null && remaining.length === 0) {
+        if (entry.status === "active" && remaining !== null && remaining.length === 0) {
           // The successor was created and mounted before this removal, so an empty list here means the
           // read disagrees with what the Host just committed. Creating a second Chat would hide that;
           // the player is told, and the shell's own re-read decides what to show.
@@ -712,11 +720,29 @@ export function ChatsSurfacePanel({
         // the shell re-reads the list itself and decides on what it sees. A removal that
         // first created and mounted a successor has already moved the player, so the shell
         // must not be asked to move again.
-        if (!successorMounted && handle === currentChatHandle) onCurrentChatRemoved?.(handle);
+        if (entry.status === "active" && !successorMounted && handle === currentChatHandle)
+          onCurrentChatRemoved?.(handle);
         report({ kind: "success", text: labels.success });
       } catch (error) {
         await reread();
         report({ kind: "failure", text: problemTextWithCode(labels.chatRetentionFailed, error, labels) });
+      }
+    })();
+  };
+
+  const restoreChat = (handle: string, expectedManagementRevision: number): void => {
+    if (busy) return;
+    setBusy(true);
+    void (async () => {
+      try {
+        await api.transitionChatLifecycle(handle, "restore", expectedManagementRevision, csrfToken);
+        await reread(chatFilter);
+        report({ kind: "success", text: labels.chatsRestored });
+      } catch (error) {
+        await reread(chatFilter);
+        report({ kind: "failure", text: problemTextWithCode(labels.chatRetentionFailed, error, labels) });
+      } finally {
+        setBusy(false);
       }
     })();
   };
@@ -762,10 +788,43 @@ export function ChatsSurfacePanel({
     })();
   };
 
+  const filterBar = (
+    <div className="chats-filter-bar" role="group" aria-label={labels.chatsPanel}>
+      <button
+        type="button"
+        className={`small-button ${chatFilter === "active" ? "primary" : ""}`}
+        data-testid="chats-filter-active"
+        aria-pressed={chatFilter === "active"}
+        onClick={() => setChatFilter("active")}
+      >
+        {labels.chatsFilterActive}
+      </button>
+      <button
+        type="button"
+        className={`small-button ${chatFilter === "archived" ? "primary" : ""}`}
+        data-testid="chats-filter-archived"
+        aria-pressed={chatFilter === "archived"}
+        onClick={() => setChatFilter("archived")}
+      >
+        {labels.chatsFilterArchived}
+      </button>
+      <button
+        type="button"
+        className={`small-button ${chatFilter === "trashed" ? "primary" : ""}`}
+        data-testid="chats-filter-trashed"
+        aria-pressed={chatFilter === "trashed"}
+        onClick={() => setChatFilter("trashed")}
+      >
+        {labels.chatsFilterTrashed}
+      </button>
+    </div>
+  );
+
   if (list === "loading" || list === "error") {
     return (
       <>
         <SurfaceNotice notice={inline} />
+        <div className="chats-toolbar">{filterBar}</div>
         {list === "error" ? (
           <div data-chat-list-unavailable>
             <p className="empty-subtle">{labels.failure}</p>
@@ -777,7 +836,7 @@ export function ChatsSurfacePanel({
               data-chat-list-retry
               onClick={() => {
                 setList("loading");
-                void reread();
+                void reread(chatFilter);
               }}
             >
               {labels.problemRetryRead}
@@ -813,22 +872,25 @@ export function ChatsSurfacePanel({
   return (
     <>
       <SurfaceNotice notice={inline} />
-      {createAvailable !== false && (
-        <div className="button-group">
-          {/* One control, two jobs, decided by the catalogue: a companion with openings to choose
-              from gets the picker, and one without gets the same immediate New Chat as before. */}
-          <button
-            ref={newChatRef}
-            type="button"
-            className="small-button"
-            data-testid="new-chat"
-            onClick={pressNewChat}
-            disabled={creating}
-          >
-            {labels.newChat}
-          </button>
-        </div>
-      )}
+      <div className="chats-toolbar">
+        {filterBar}
+        {createAvailable !== false && (
+          <div className="button-group">
+            {/* One control, two jobs, decided by the catalogue: a companion with openings to choose
+                from gets the picker, and one without gets the same immediate New Chat as before. */}
+            <button
+              ref={newChatRef}
+              type="button"
+              className="small-button"
+              data-testid="new-chat"
+              onClick={pressNewChat}
+              disabled={creating}
+            >
+              {labels.newChat}
+            </button>
+          </div>
+        )}
+      </div>
       {pickerOpen && openings !== null && (
         <ContextDrawer
           title={labels.openingPickerTitle}
@@ -938,43 +1000,16 @@ export function ChatsSurfacePanel({
       )}
       <div className="chat-list" role="list">
         {list.length === 0 ? (
-          <p className="empty-subtle">{labels.noChats}</p>
+          <p className="empty-subtle">{chatFilter === "active" ? labels.noChats : labels.chatsEmptyFiltered}</p>
         ) : (
           rows.map(({ chat, name }) => {
-            const isSelected = chat.handle === currentChatHandle;
-            const isSelecting = chat.handle === selecting;
-            /*
-             * Every row carries its own rename: `chat.rename` names the target by its own handle and
-             * CASes that Chat's management revision (`chat-management-service.ts`), so a pencil on a row
-             * the mount is not on is served like any other and leaves the mounted conversation untouched.
-             * The list carries only active Chats, so the pencil appears on every non-archived/trashed row.
-             * The editor is held to its own row: a stale editor left on a row the mount has moved off
-             * would offer a Save that CASes a revision the player can no longer see.
-             */
+            const isActiveRow = chat.status === "active";
+            const isSelected = isActiveRow && chat.handle === currentChatHandle;
+            const isSelecting = isActiveRow && chat.handle === selecting;
             const renameHere = renameAvailable !== false;
-            // The confirmation belongs to exactly one row, and while it is armed that row's
-            // rename/archive/trash strip steps aside: the confirmation is the row's only action
-            // until it is answered.
             const armedHere = confirmation !== null && confirmation.handle === chat.handle;
             const editingHere = renameHere && renameHandle === chat.handle;
-            /*
-             * The row's whole surface is the select control, and that control is the title
-             * BUTTON stretched over the row by `style.css`
-             * (`.chat-item-card[data-selectable="true"] .chat-select-btn::after`): its title,
-             * its stamp and its preview are one gesture, because the preview is most of the
-             * row's area and the title alone is a target a thumb misses. The stretch is a
-             * pseudo-element of the button rather than a click handler on the row, because a
-             * `role="listitem"` carrying `onClick` is not a control - no accessible name, no
-             * focus stop, no keyboard - and `jsx-a11y/click-events-have-key-events` named it
-             * on 2026-11-14. Two states take the surface away rather than sharing it: the
-             * armed confirmation, which is the row's only action until it is answered, and
-             * the rename editor, whose own field must not also be a selection target.
-             *
-             * A selection IN FLIGHT is deliberately not one of them: the press that starts one
-             * must find the same element at its mouseup, or the browser dispatches `click` on the
-             * common ancestor - the row, which has no handler - and nothing is selected.
-             */
-            const rowSelects = !armedHere && !editingHere && selectAvailable !== false;
+            const rowSelects = isActiveRow && !armedHere && !editingHere && selectAvailable !== false;
             return (
               <div
                 key={chat.handle}
@@ -1015,16 +1050,22 @@ export function ChatsSurfacePanel({
                 ) : (
                   <>
                     <div className="chat-item-main">
-                      <button
-                        type="button"
-                        className="chat-item-title chat-select-btn"
-                        data-testid="chat-select"
-                        aria-current={isSelected ? "true" : undefined}
-                        disabled={selectAvailable === false}
-                        onClick={() => selectChat(chat.handle)}
-                      >
-                        {name}
-                      </button>
+                      {isActiveRow ? (
+                        <button
+                          type="button"
+                          className="chat-item-title chat-select-btn"
+                          data-testid="chat-select"
+                          aria-current={isSelected ? "true" : undefined}
+                          disabled={selectAvailable === false}
+                          onClick={() => selectChat(chat.handle)}
+                        >
+                          {name}
+                        </button>
+                      ) : (
+                        <span className="chat-item-title" data-testid="chat-title-readonly">
+                          {name}
+                        </span>
+                      )}
                       {/* The transient acknowledgement: the switch request is out, so the click is
                           not ignored. Never a refusal - the row stays enabled while a turn runs. */}
                       {isSelecting && (
@@ -1067,44 +1108,62 @@ export function ChatsSurfacePanel({
                           >
                             <Download size={14} aria-hidden="true" />
                           </button>
+                          {!isActiveRow && retentionAvailable !== false && (
+                            <button
+                              type="button"
+                              className="small-button"
+                              data-testid="chat-restore"
+                              disabled={busy}
+                              onClick={(event) => {
+                                event.stopPropagation();
+                                restoreChat(chat.handle, chat.managementRevision);
+                              }}
+                            >
+                              {labels.chatsRestore}
+                            </button>
+                          )}
                           {/* Every row carries its own archive/trash arm+confirm, so cleaning up history
                               no longer means switching into each Chat first. */}
                           {retentionAvailable !== false && (
                             <>
-                              <button
-                                ref={archivePair.triggerRef}
-                                type="button"
-                                className="icon-button-small"
-                                title={labels.chatRetentionArchive}
-                                aria-label={labels.chatRetentionArchive}
-                                onClick={(event) => {
-                                  event.stopPropagation();
-                                  setConfirmation({
-                                    handle: chat.handle,
-                                    operation: "archive",
-                                    selectedAtArm: currentChatHandle,
-                                  });
-                                }}
-                              >
-                                <Archive size={14} aria-hidden="true" />
-                              </button>
-                              <button
-                                ref={trashPair.triggerRef}
-                                type="button"
-                                className="icon-button-small"
-                                title={labels.chatRetentionTrash}
-                                aria-label={labels.chatRetentionTrash}
-                                onClick={(event) => {
-                                  event.stopPropagation();
-                                  setConfirmation({
-                                    handle: chat.handle,
-                                    operation: "trash",
-                                    selectedAtArm: currentChatHandle,
-                                  });
-                                }}
-                              >
-                                <Trash2 size={14} aria-hidden="true" />
-                              </button>
+                              {chat.status === "active" && (
+                                <button
+                                  ref={archivePair.triggerRef}
+                                  type="button"
+                                  className="icon-button-small"
+                                  title={labels.chatRetentionArchive}
+                                  aria-label={labels.chatRetentionArchive}
+                                  onClick={(event) => {
+                                    event.stopPropagation();
+                                    setConfirmation({
+                                      handle: chat.handle,
+                                      operation: "archive",
+                                      selectedAtArm: currentChatHandle,
+                                    });
+                                  }}
+                                >
+                                  <Archive size={14} aria-hidden="true" />
+                                </button>
+                              )}
+                              {chat.status !== "trashed" && (
+                                <button
+                                  ref={trashPair.triggerRef}
+                                  type="button"
+                                  className="icon-button-small"
+                                  title={labels.chatRetentionTrash}
+                                  aria-label={labels.chatRetentionTrash}
+                                  onClick={(event) => {
+                                    event.stopPropagation();
+                                    setConfirmation({
+                                      handle: chat.handle,
+                                      operation: "trash",
+                                      selectedAtArm: currentChatHandle,
+                                    });
+                                  }}
+                                >
+                                  <Trash2 size={14} aria-hidden="true" />
+                                </button>
+                              )}
                             </>
                           )}
                         </div>

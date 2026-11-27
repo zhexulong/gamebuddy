@@ -361,7 +361,7 @@ export function StardewInstallationDiscovery({ api, labels, onAdmitted }: Props)
                 {hint !== null && <small className="installation-hint">{installationHintLabel(labels, hint)}</small>}
                 <button
                   type="button"
-                  className="game-action"
+                  className={isConfirmableCandidate(status) ? "game-action primary" : "game-action"}
                   disabled={scannerDisabled || !isConfirmableCandidate(status)}
                   onClick={() => void action("confirm", candidateId)}
                 >

@@ -26,7 +26,7 @@
  * cannot read" are three different facts and a player acts differently on each.
  */
 import { ArrowLeft, ScrollText } from "lucide-react";
-import { type ReactElement, type RefObject, useEffect, useState } from "react";
+import { type ChangeEvent, type ReactElement, type RefObject, useEffect, useRef, useState } from "react";
 import { assertNever } from "../assert-never";
 import type { Messages } from "../i18n";
 import {
@@ -35,9 +35,18 @@ import {
   type PresetAssemblyReadV1,
   type PresetNotAppliedV1,
   PresetAssemblyProtocolError,
+  PresetAssemblyRefusedError,
+  bindPreset,
+  deletePreset,
+  exportPreset,
+  importPreset,
   readPresetAssemblySurface,
+  setPresetEntryEnabled,
 } from "../preset-assembly-surface";
 import { SurfaceView } from "./SurfaceView";
+import { useArmedConfirmation } from "./armed-confirmation";
+
+type PresetNotice = Readonly<{ kind: "success" | "failure"; text: string }>;
 
 type PresetAssemblyView =
   | Readonly<{ kind: "loading" }>
@@ -68,10 +77,12 @@ function presetAssemblyReadFailure(error: unknown): "failed" | "unreadable" {
 
 export function PresetAssemblySurface({
   labels,
+  csrfToken,
   onBack,
   restoreFocusTo,
 }: Readonly<{
   labels: Messages;
+  csrfToken?: string;
   /**
    * Where the readout returns to: the Settings surface that opened it. The shell owns the route, so
    * this surface is handed the move rather than deciding where the player goes next.
@@ -99,13 +110,28 @@ export function PresetAssemblySurface({
           {labels.presetBackToSettings}
         </button>
       </div>
-      <PresetAssemblyPanel labels={labels} />
+      <PresetAssemblyPanel labels={labels} csrfToken={csrfToken} />
     </SurfaceView>
   );
 }
 
-function PresetAssemblyPanel({ labels }: Readonly<{ labels: Messages }>): ReactElement {
+function cleanPresetIdFromFilename(filename: string): string {
+  const base = filename.replace(/\.json$/iu, "");
+  const sanitized = base
+    .replace(/[^A-Za-z0-9._-]+/gu, "-")
+    .replace(/^-+|-+$/gu, "")
+    .slice(0, 128);
+  return sanitized.length > 0 ? sanitized : "preset";
+}
+
+function PresetAssemblyPanel({ labels, csrfToken }: Readonly<{ labels: Messages; csrfToken?: string }>): ReactElement {
   const [view, setView] = useState<PresetAssemblyView>({ kind: "loading" });
+  const [notice, setNotice] = useState<PresetNotice | null>(null);
+  const [importing, setImporting] = useState(false);
+  const [saving, setSaving] = useState(false);
+  const [exporting, setExporting] = useState<string | null>(null);
+  const [deleteConfirmId, setDeleteConfirmId] = useState<string | null>(null);
+  const importInputRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
     let live = true;
@@ -122,9 +148,152 @@ function PresetAssemblyPanel({ labels }: Readonly<{ labels: Messages }>): ReactE
     };
   }, []);
 
+  const handleImportFile = async (event: ChangeEvent<HTMLInputElement>): Promise<void> => {
+    const file = event.target.files?.[0];
+    event.target.value = "";
+    if (file === undefined || csrfToken === undefined || importing) return;
+    setImporting(true);
+    setNotice(null);
+    try {
+      let parsed: unknown;
+      try {
+        parsed = JSON.parse(await file.text());
+      } catch {
+        setNotice({ kind: "failure", text: labels.presetImportInvalid });
+        return;
+      }
+      if (typeof parsed !== "object" || parsed === null || Array.isArray(parsed)) {
+        setNotice({ kind: "failure", text: labels.presetImportInvalid });
+        return;
+      }
+      const presetId = cleanPresetIdFromFilename(file.name);
+      const read = await importPreset({ presetId, document: parsed as Record<string, unknown> }, csrfToken);
+      setView({ kind: "ready", read });
+      setNotice({
+        kind: "success",
+        text: labels.presetImportedNotice.replace("{{name}}", presetId),
+      });
+    } catch (error) {
+      if (error instanceof PresetAssemblyRefusedError) {
+        if (error.status === 409) setNotice({ kind: "failure", text: labels.presetImportDuplicate });
+        else if (error.status === 400 || error.status === 422)
+          setNotice({ kind: "failure", text: labels.presetImportInvalid });
+        else setNotice({ kind: "failure", text: labels.presetActionFailed });
+      } else {
+        setNotice({ kind: "failure", text: labels.presetActionFailed });
+      }
+    } finally {
+      setImporting(false);
+    }
+  };
+
+  const handleBind = async (presetId: string | null): Promise<void> => {
+    if (csrfToken === undefined || saving) return;
+    setSaving(true);
+    setNotice(null);
+    try {
+      const read = await bindPreset(presetId, csrfToken);
+      setView({ kind: "ready", read });
+      setNotice({ kind: "success", text: labels.presetBoundNotice });
+    } catch {
+      setNotice({ kind: "failure", text: labels.presetActionFailed });
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const handleDelete = async (presetId: string): Promise<void> => {
+    if (csrfToken === undefined || saving) return;
+    setSaving(true);
+    setNotice(null);
+    try {
+      const read = await deletePreset(presetId, csrfToken);
+      setDeleteConfirmId(null);
+      setView({ kind: "ready", read });
+      setNotice({ kind: "success", text: labels.presetDeletedNotice });
+    } catch {
+      setDeleteConfirmId(null);
+      setNotice({ kind: "failure", text: labels.presetActionFailed });
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const handleSetEntryEnabled = async (presetId: string, identifier: string, enabled: boolean): Promise<void> => {
+    if (csrfToken === undefined || saving) return;
+    setSaving(true);
+    setNotice(null);
+    try {
+      const read = await setPresetEntryEnabled({ presetId, identifier, enabled }, csrfToken);
+      setView({ kind: "ready", read });
+      setNotice({ kind: "success", text: labels.presetEntryEnabledNotice });
+    } catch {
+      setNotice({ kind: "failure", text: labels.presetActionFailed });
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const handleExport = async (presetId: string): Promise<void> => {
+    if (exporting !== null) return;
+    setExporting(presetId);
+    setNotice(null);
+    try {
+      const exported = await exportPreset(presetId);
+      const fileName = `${exported.presetId}.json`;
+      const url = URL.createObjectURL(
+        new Blob([JSON.stringify(exported.document, null, 2)], { type: "application/json" }),
+      );
+      const anchor = document.createElement("a");
+      anchor.href = url;
+      anchor.download = fileName;
+      document.body.appendChild(anchor);
+      anchor.click();
+      anchor.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 0);
+      setNotice({ kind: "success", text: labels.presetExportedNotice.replace("{{file}}", fileName) });
+    } catch {
+      setNotice({ kind: "failure", text: labels.presetActionFailed });
+    } finally {
+      setExporting(null);
+    }
+  };
+
+  const activePresetId =
+    view.kind === "ready" && view.read.activePreset?.state === "bound" ? view.read.activePreset.presetId : null;
+
   return (
     <div data-preset-readout>
       <p className="management-settings-hint">{labels.presetReadOnlyHint}</p>
+      {csrfToken !== undefined && (
+        <div className="preset-toolbar">
+          <button
+            type="button"
+            className="small-button"
+            data-preset-import-trigger
+            disabled={importing}
+            onClick={() => importInputRef.current?.click()}
+          >
+            {labels.presetImportButton}
+          </button>
+          <input
+            ref={importInputRef}
+            type="file"
+            accept=".json,application/json"
+            aria-label={labels.presetImportFileLabel}
+            className="card-import-file-input"
+            tabIndex={-1}
+            disabled={importing}
+            data-preset-import-file
+            onChange={(event) => void handleImportFile(event)}
+          />
+        </div>
+      )}
+      {notice !== null && (
+        <p role="status" className={notice.kind === "success" ? "success-banner" : "error-banner"} data-preset-notice>
+          {notice.text}
+        </p>
+      )}
       {view.kind === "loading" && <p>{labels.loading}</p>}
       {view.kind === "failed" && (
         <p role="status" className="error-banner" data-preset-read-failed>
@@ -139,7 +308,24 @@ function PresetAssemblyPanel({ labels }: Readonly<{ labels: Messages }>): ReactE
       {view.kind === "ready" && <ActivePresetLine binding={view.read.activePreset} labels={labels} />}
       {view.kind === "ready" && view.read.presets.length === 0 && <p data-preset-none>{labels.presetEmpty}</p>}
       {view.kind === "ready" &&
-        view.read.presets.map((preset) => <PresetAssemblyRow key={preset.presetId} preset={preset} labels={labels} />)}
+        view.read.presets.map((preset) => (
+          <PresetAssemblyRow
+            key={preset.presetId}
+            preset={preset}
+            labels={labels}
+            canManage={csrfToken !== undefined}
+            isBound={activePresetId === preset.presetId}
+            saving={saving}
+            exporting={exporting}
+            deleteArmed={deleteConfirmId === preset.presetId}
+            onBind={(presetId) => void handleBind(presetId)}
+            onExport={(presetId) => void handleExport(presetId)}
+            onArmDelete={(presetId) => setDeleteConfirmId(presetId)}
+            onCancelDelete={() => setDeleteConfirmId(null)}
+            onConfirmDelete={(presetId) => void handleDelete(presetId)}
+            onEnableEntry={(presetId, identifier) => void handleSetEntryEnabled(presetId, identifier, true)}
+          />
+        ))}
     </div>
   );
 }
@@ -197,14 +383,103 @@ function activePresetLine(binding: PresetBindingShown, labels: Messages): string
 function PresetAssemblyRow({
   preset,
   labels,
-}: Readonly<{ preset: PresetAssemblySurfaceV1; labels: Messages }>): ReactElement {
+  canManage,
+  isBound,
+  saving,
+  exporting,
+  deleteArmed,
+  onBind,
+  onExport,
+  onArmDelete,
+  onCancelDelete,
+  onConfirmDelete,
+  onEnableEntry,
+}: Readonly<{
+  preset: PresetAssemblySurfaceV1;
+  labels: Messages;
+  canManage: boolean;
+  isBound: boolean;
+  saving: boolean;
+  exporting: string | null;
+  deleteArmed: boolean;
+  onBind: (presetId: string | null) => void;
+  onExport: (presetId: string) => void;
+  onArmDelete: (presetId: string) => void;
+  onCancelDelete: () => void;
+  onConfirmDelete: (presetId: string) => void;
+  onEnableEntry: (presetId: string, identifier: string) => void;
+}>): ReactElement {
+  const deletePair = useArmedConfirmation(deleteArmed, onCancelDelete);
+  const displayName = preset.name ?? preset.presetId;
+
   return (
-    <section
-      className="management-settings-section"
-      aria-label={preset.name ?? preset.presetId}
-      data-preset-assembly={preset.presetId}
-    >
-      <h3>{preset.name ?? preset.presetId}</h3>
+    <section className="management-settings-section" aria-label={displayName} data-preset-assembly={preset.presetId}>
+      <h3>{displayName}</h3>
+      {canManage &&
+        (deleteArmed ? (
+          <div
+            className="preset-delete-confirm"
+            role="group"
+            data-preset-delete-confirm={preset.presetId}
+            onKeyDown={deletePair.onConfirmKeyDown}
+          >
+            <p className="management-settings-hint" role="status">
+              {labels.presetDeleteConfirmPrompt.replace("{{name}}", displayName)}
+            </p>
+            <div className="preset-delete-confirm-actions">
+              <button
+                type="button"
+                className="small-button danger"
+                data-preset-delete-confirm-yes
+                disabled={saving}
+                onClick={() => onConfirmDelete(preset.presetId)}
+              >
+                {labels.presetDeleteConfirmYes}
+              </button>
+              <button
+                ref={deletePair.cancelRef}
+                type="button"
+                className="small-button"
+                data-preset-delete-confirm-no
+                onClick={deletePair.cancel}
+              >
+                {labels.presetDeleteConfirmNo}
+              </button>
+            </div>
+          </div>
+        ) : (
+          <div className="preset-card-actions">
+            <button
+              type="button"
+              className={isBound ? "small-button" : "small-button primary"}
+              data-preset-bind={isBound ? undefined : preset.presetId}
+              data-preset-unbind={isBound ? preset.presetId : undefined}
+              disabled={saving}
+              onClick={() => onBind(isBound ? null : preset.presetId)}
+            >
+              {isBound ? labels.presetUnbind : labels.presetBind}
+            </button>
+            <button
+              type="button"
+              className="small-button"
+              data-preset-export={preset.presetId}
+              disabled={exporting !== null}
+              onClick={() => onExport(preset.presetId)}
+            >
+              {labels.presetExport}
+            </button>
+            <button
+              ref={deletePair.triggerRef}
+              type="button"
+              className="small-button danger"
+              data-preset-delete={preset.presetId}
+              disabled={saving}
+              onClick={() => onArmDelete(preset.presetId)}
+            >
+              {labels.presetDelete}
+            </button>
+          </div>
+        ))}
       <p className="management-settings-hint" data-preset-entries>
         {labels.presetEntriesLine
           .replace("{{total}}", String(preset.entries.total))
@@ -220,8 +495,19 @@ function PresetAssemblyRow({
       ) : (
         <ul data-preset-disabled>
           {preset.disabledEntries.map((identifier) => (
-            <li key={identifier} data-preset-disabled-entry={identifier}>
-              {identifier}
+            <li key={identifier} data-preset-disabled-entry={identifier} className="preset-disabled-row">
+              <span>{identifier}</span>
+              {canManage && (
+                <button
+                  type="button"
+                  className="small-button"
+                  data-preset-entry-enable={identifier}
+                  disabled={saving}
+                  onClick={() => onEnableEntry(preset.presetId, identifier)}
+                >
+                  {labels.presetEntryEnable}
+                </button>
+              )}
             </li>
           ))}
         </ul>

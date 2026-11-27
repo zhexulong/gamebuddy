@@ -453,6 +453,27 @@ export function ModelProfileEditor({
           <option key={level} value={level} label={thinkingLevelDisplayLabel(labels, level)} />
         ))}
       </datalist>
+      <div
+        className="model-profile-presets"
+        role="group"
+        aria-label={`${recordLabel(labels.thinkingLevelOf, surfaceLabel)}`}
+      >
+        {MODEL_PROFILE_THINKING_LEVEL_SUGGESTIONS.map((level) => (
+          <button
+            key={level}
+            type="button"
+            className="small-button model-profile-preset-btn"
+            aria-pressed={thinkingLevel.trim() === level}
+            disabled={busy}
+            onClick={() => {
+              press.reset();
+              setThinkingLevel(level);
+            }}
+          >
+            {thinkingLevelDisplayLabel(labels, level)}
+          </button>
+        ))}
+      </div>
       {problem === null ? null : (
         <p role="status" className="error-banner" id={field.id} data-model-profile-level-problem>
           {problem}
@@ -1574,7 +1595,7 @@ export const MEMORY_STATUS_LABELS: Readonly<Record<string, { en: string; zh: str
  * reads one list instead of scanning a mixed one. No other dimension is
  * invented here, because the Host publishes no other one.
  */
-type MemoryOriginFilter = "all" | "player" | "companion";
+type MemoryOriginFilter = "all" | "player" | "companion" | "archived";
 
 /** The panel heading, which also names the filter group below it. */
 const MEMORY_TITLE_ID = "tavern-memory-title";
@@ -1718,9 +1739,12 @@ export function MemoryPanel({
     chapterDraft.value.trim().length === 0 ? labels.memoryChapterRequired : null,
   );
   const needle = search.trim().toLowerCase();
+  const hasArchived = rows.some((item) => item.status === "archived");
   const visibleRows = rows.filter(
     (item) =>
-      (originFilter === "all" || item.origin === originFilter) &&
+      (originFilter === "archived"
+        ? item.status === "archived"
+        : originFilter === "all" || item.origin === originFilter) &&
       (needle.length === 0 || item.title.toLowerCase().includes(needle) || item.content.toLowerCase().includes(needle)),
   );
   // The notebook's own words, selected by this mount's locale.
@@ -1957,6 +1981,7 @@ export function MemoryPanel({
               ["all", labels.memoryFilterAll],
               ["player", labels.originPlayer],
               ["companion", labels.originCompanion],
+              ...(hasArchived ? ([["archived", labels.memoryFilterArchived]] as const) : []),
             ] as const
           ).map(([value, label]) => (
             <button
@@ -2165,6 +2190,8 @@ export function MemoryRow({
   // fact about one request, not the player's words, so it stays with the mount.
   const [refusal, setRefusal] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
+  const [archiveArmed, setArchiveArmed] = useState(false);
+  const archivePair = useArmedConfirmation(archiveArmed, () => setArchiveArmed(false));
   // The same rule the form above reads: the press is offered, and it names the field it cannot honour
   // rather than the control being withdrawn. One field, one sentence on screen at a time.
   const press = useRequiredField();
@@ -2254,9 +2281,33 @@ export function MemoryRow({
               {labels.editMemory}
             </button>
           )}
-          <button type="button" className="small-button" onClick={onArchive}>
-            {labels.archiveMemory}
-          </button>
+          {archiveArmed ? (
+            <div className="memory-archive-confirm" onKeyDown={archivePair.onConfirmKeyDown}>
+              <span className="memory-archive-confirm-prompt">{labels.memoryArchiveConfirmPrompt}</span>
+              <button ref={archivePair.cancelRef} type="button" className="small-button" onClick={archivePair.cancel}>
+                {labels.memoryArchiveConfirmNo}
+              </button>
+              <button
+                type="button"
+                className="small-button danger"
+                onClick={() => {
+                  setArchiveArmed(false);
+                  onArchive();
+                }}
+              >
+                {labels.memoryArchiveConfirmYes}
+              </button>
+            </div>
+          ) : (
+            <button
+              ref={archivePair.triggerRef}
+              type="button"
+              className="small-button"
+              onClick={() => setArchiveArmed(true)}
+            >
+              {labels.archiveMemory}
+            </button>
+          )}
         </div>
       )}
     </div>

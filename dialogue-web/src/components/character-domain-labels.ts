@@ -195,6 +195,7 @@ export type CharacterLabels = Readonly<{
    * refusal and named nothing.
    */
   newCompanionNameRequired: string;
+  newCompanionPlaceholder: string;
 
   voiceTitle: string;
   voiceHint: string;
@@ -527,7 +528,7 @@ const en: CharacterLabels = Object.freeze({
   saving: "Saving…",
   saved: "Saved.",
   saveFailed: "Could not save. The content changed elsewhere; reload and retry.",
-  discard: "Discard",
+  discard: "Remove",
 
   importTitle: "Import a character card",
   importHint:
@@ -636,6 +637,7 @@ const en: CharacterLabels = Object.freeze({
   newCompanionHint: "You choose her name and nothing else: GameBuddy creates the rest of her.",
   newCompanionCreate: "Create companion",
   newCompanionNameRequired: "Give her a display name before creating her.",
+  newCompanionPlaceholder: "e.g., Sunny",
 
   voiceTitle: "Performance directive",
   voiceHint:
@@ -800,7 +802,7 @@ const en: CharacterLabels = Object.freeze({
     "Change an entry's text or its trigger words, or add and remove entries. Her own book is loaded when a chat starts, so a conversation that is already running keeps the background it loaded and picks this up when it starts again.",
   companionWorldBookEntryBody: "What it says",
   companionWorldBookEntryKeysHint:
-    "Separated by commas. In a chat the entry is used when your own words match one of them; an entry marked as always with her is carried either way.",
+    "Comma-separated. Used when your words match one of them; entries marked Always with her stay active.",
   companionWorldBookAddEntry: "Add entry",
   companionWorldBookRemove: "Remove entry",
   companionWorldBookRemoveConfirm: 'Remove the entry "{{title}}"?',
@@ -879,7 +881,7 @@ const zh: CharacterLabels = Object.freeze({
   saving: "保存中…",
   saved: "已保存。",
   saveFailed: "无法保存。内容已在其他位置更改；请重新加载后再试。",
-  discard: "丢弃",
+  discard: "移除",
 
   importTitle: "导入角色卡",
   importHint: "选择角色卡文件（.json 或 .png）。也可以在下方粘贴角色卡文本。文件在你的浏览器中读取，不会离开本机。",
@@ -980,6 +982,7 @@ const zh: CharacterLabels = Object.freeze({
   newCompanionHint: "你只需要给她起个名字，她其余的身份由 GameBuddy 生成。",
   newCompanionCreate: "创建伙伴",
   newCompanionNameRequired: "先给她一个显示名称，才能创建。",
+  newCompanionPlaceholder: "例如：阿晴",
 
   voiceTitle: "演出指导",
   voiceHint:
@@ -1138,8 +1141,7 @@ const zh: CharacterLabels = Object.freeze({
   companionWorldBookEditHint:
     "可以修改词条的正文或触发词，也可以添加、移除词条。她自己的世界书在对话开始时载入，所以正在进行的对话仍使用已经载入的背景，改动会在对话重新开始时生效。",
   companionWorldBookEntryBody: "词条正文",
-  companionWorldBookEntryKeysHint:
-    "用逗号分隔。在对话里，当你说到这些词时这条词条才会被用到；标为始终随行的词条则一直带上。",
+  companionWorldBookEntryKeysHint: "用逗号分隔；对话命中任一词即触发。勾选“始终随行”后每轮都会生效。",
   companionWorldBookAddEntry: "添加词条",
   companionWorldBookRemove: "移除词条",
   companionWorldBookRemoveConfirm: "要移除「{{title}}」这条词条吗？",

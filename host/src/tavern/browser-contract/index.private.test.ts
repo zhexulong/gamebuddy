@@ -112,6 +112,11 @@ test("Tavern Browser v1 provides a bounded, unmounted Chat Core registry", () =>
       "chat.export",
       "profile.backup.export",
       "presets.read",
+      "presets.import",
+      "presets.export",
+      "presets.delete",
+      "presets.bind",
+      "presets.entry.set-enabled",
     ],
   );
   assert.ok(TavernBrowserContractV1.routes.every((route) => route.path.startsWith("/api/tavern/v1/")));
@@ -324,6 +329,20 @@ test("chat list is metadata-only with opaque handles and an exact active status"
       ...list,
       chats: [{ ...list.chats[0], status: "archived" }],
     }),
+    true,
+  );
+  assert.equal(
+    TavernBrowserValidatorsV1.ChatListV1Schema.Check({
+      ...list,
+      chats: [{ ...list.chats[0], status: "trashed" }],
+    }),
+    true,
+  );
+  assert.equal(
+    TavernBrowserValidatorsV1.ChatListV1Schema.Check({
+      ...list,
+      chats: [{ ...list.chats[0], status: "deleted" }],
+    }),
     false,
   );
   assert.equal(
@@ -344,7 +363,9 @@ test("chat list is metadata-only with opaque handles and an exact active status"
     "a player's 101st Chat must not fail the whole list read",
   );
   assert.equal(TavernBrowserValidatorsV1.ChatListQueryV1Schema.Check({ apiVersion: 1, state: "active" }), true);
-  assert.equal(TavernBrowserValidatorsV1.ChatListQueryV1Schema.Check({ apiVersion: 1, state: "trashed" }), false);
+  assert.equal(TavernBrowserValidatorsV1.ChatListQueryV1Schema.Check({ apiVersion: 1, state: "archived" }), true);
+  assert.equal(TavernBrowserValidatorsV1.ChatListQueryV1Schema.Check({ apiVersion: 1, state: "trashed" }), true);
+  assert.equal(TavernBrowserValidatorsV1.ChatListQueryV1Schema.Check({ apiVersion: 1, state: "unknown" }), false);
   assert.equal(TavernBrowserValidatorsV1.ChatListQueryV1Schema.Check({ apiVersion: 1 }), true);
 });
 
@@ -2125,6 +2146,76 @@ test("every route freezes the exact security, binding, and success policy matrix
       "none",
       "none",
       [],
+      [],
+      [],
+      200,
+      "application/json",
+    ],
+    [
+      "presets.import",
+      "POST",
+      "/api/tavern/v1/presets/import",
+      "browser_session",
+      "same-origin",
+      "required",
+      "none",
+      ["x-csrf-token"],
+      [],
+      [],
+      200,
+      "application/json",
+    ],
+    [
+      "presets.export",
+      "GET",
+      "/api/tavern/v1/presets/export",
+      "browser_session",
+      "same-origin",
+      "none",
+      "none",
+      [],
+      [],
+      ["presetId"],
+      200,
+      "application/json",
+    ],
+    [
+      "presets.delete",
+      "DELETE",
+      "/api/tavern/v1/presets",
+      "browser_session",
+      "same-origin",
+      "required",
+      "none",
+      ["x-csrf-token"],
+      [],
+      [],
+      200,
+      "application/json",
+    ],
+    [
+      "presets.bind",
+      "PUT",
+      "/api/tavern/v1/presets/binding",
+      "browser_session",
+      "same-origin",
+      "required",
+      "none",
+      ["x-csrf-token"],
+      [],
+      [],
+      200,
+      "application/json",
+    ],
+    [
+      "presets.entry.set-enabled",
+      "PUT",
+      "/api/tavern/v1/presets/entry",
+      "browser_session",
+      "same-origin",
+      "required",
+      "none",
+      ["x-csrf-token"],
       [],
       [],
       200,

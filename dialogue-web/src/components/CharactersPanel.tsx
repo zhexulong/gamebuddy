@@ -876,6 +876,7 @@ export function CharactersPanel({
                 type="text"
                 className="form-input"
                 aria-label={labels.newCompanionTitle}
+                placeholder={labels.newCompanionPlaceholder}
                 aria-invalid={newCompanionNameError.invalid}
                 aria-describedby={newCompanionNameError.describedBy}
                 value={createName.value}

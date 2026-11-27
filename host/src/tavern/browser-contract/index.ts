@@ -2118,10 +2118,49 @@ export const PresetActiveBindingV1Schema = Type.Union([
  * `dialogue-web/src/preset-assembly-surface.ts`): a readout the surface refuses to draw is not a
  * readout, so the wire carries the same ceiling rather than a longer list the panel would reject.
  */
+export const PresetIdSchema = Type.String({
+  minLength: 1,
+  maxLength: 128,
+  pattern: "^[A-Za-z0-9._-]{1,128}$",
+});
+
 export const PresetAssemblyReadV1Schema = strictObject({
   apiVersion: ApiVersion,
   presets: Type.Array(PresetAssemblySurfaceV1Schema, { maxItems: 100 }),
   activePreset: Type.Optional(PresetActiveBindingV1Schema),
+});
+
+export const PresetImportCommandV1Schema = strictObject({
+  apiVersion: ApiVersion,
+  presetId: PresetIdSchema,
+  document: Type.Object({}, { additionalProperties: true }),
+});
+
+export const PresetDeleteCommandV1Schema = strictObject({
+  apiVersion: ApiVersion,
+  presetId: PresetIdSchema,
+});
+
+export const PresetBindCommandV1Schema = strictObject({
+  apiVersion: ApiVersion,
+  presetId: Type.Union([PresetIdSchema, Type.Null()]),
+});
+
+export const PresetEntrySetEnabledCommandV1Schema = strictObject({
+  apiVersion: ApiVersion,
+  presetId: PresetIdSchema,
+  identifier: Type.String({ minLength: 1, maxLength: 256 }),
+  enabled: Type.Boolean(),
+});
+
+export const PresetExportQueryV1Schema = strictObject({
+  presetId: PresetIdSchema,
+});
+
+export const PresetExportV1Schema = strictObject({
+  apiVersion: ApiVersion,
+  presetId: PresetIdSchema,
+  document: Type.Object({}, { additionalProperties: true }),
 });
 
 export const TavernStateEventStreamV1Schema = strictObject({ epoch: OpaqueHandle, cursor: OpaqueHandle });
@@ -2436,7 +2475,7 @@ export const DiscardDraftCommandV1Schema = strictObject({
 });
 export const ChatListQueryV1Schema = strictObject({
   apiVersion: ApiVersion,
-  state: Type.Optional(Type.Literal("active")),
+  state: Type.Optional(Type.Union([Type.Literal("active"), Type.Literal("archived"), Type.Literal("trashed")])),
 });
 /**
  * The exact ceiling the contract puts on `ChatListEntryV1.preview`. Exported so a
@@ -2468,7 +2507,7 @@ export function chatListPreviewText(text: string | null): string | null {
 export const ChatListEntryV1Schema = strictObject({
   handle: OpaqueHandle,
   title: Type.Union([Type.String({ maxLength: 256 }), Type.Null()]),
-  status: Type.Literal("active"),
+  status: Type.Union([Type.Literal("active"), Type.Literal("archived"), Type.Literal("trashed")]),
   managementRevision: Revision,
   isSelected: Type.Boolean(),
   /**
@@ -4033,6 +4072,75 @@ const RouteDescriptors = Object.freeze([
     ...BrowserSessionRouteFields,
     success: { status: 200, contentType: "application/json", schema: PresetAssemblyReadV1Schema },
   }),
+  route({
+    routeId: "presets.import",
+    method: "POST",
+    path: "/api/tavern/v1/presets/import",
+    auth: "browser_session",
+    origin: "same-origin",
+    csrf: "required",
+    idempotency: "none",
+    headers: CsrfHeaders,
+    pathParams: noPath,
+    query: noQuery,
+    request: PresetImportCommandV1Schema,
+    success: { status: 200, contentType: "application/json", schema: PresetAssemblyReadV1Schema },
+  }),
+  route({
+    routeId: "presets.export",
+    method: "GET",
+    path: "/api/tavern/v1/presets/export",
+    auth: "browser_session",
+    origin: "same-origin",
+    csrf: "none",
+    idempotency: "none",
+    headers: EmptyHeaders,
+    pathParams: noPath,
+    query: PresetExportQueryV1Schema,
+    success: { status: 200, contentType: "application/json", schema: PresetExportV1Schema },
+  }),
+  route({
+    routeId: "presets.delete",
+    method: "DELETE",
+    path: "/api/tavern/v1/presets",
+    auth: "browser_session",
+    origin: "same-origin",
+    csrf: "required",
+    idempotency: "none",
+    headers: CsrfHeaders,
+    pathParams: noPath,
+    query: noQuery,
+    request: PresetDeleteCommandV1Schema,
+    success: { status: 200, contentType: "application/json", schema: PresetAssemblyReadV1Schema },
+  }),
+  route({
+    routeId: "presets.bind",
+    method: "PUT",
+    path: "/api/tavern/v1/presets/binding",
+    auth: "browser_session",
+    origin: "same-origin",
+    csrf: "required",
+    idempotency: "none",
+    headers: CsrfHeaders,
+    pathParams: noPath,
+    query: noQuery,
+    request: PresetBindCommandV1Schema,
+    success: { status: 200, contentType: "application/json", schema: PresetAssemblyReadV1Schema },
+  }),
+  route({
+    routeId: "presets.entry.set-enabled",
+    method: "PUT",
+    path: "/api/tavern/v1/presets/entry",
+    auth: "browser_session",
+    origin: "same-origin",
+    csrf: "required",
+    idempotency: "none",
+    headers: CsrfHeaders,
+    pathParams: noPath,
+    query: noQuery,
+    request: PresetEntrySetEnabledCommandV1Schema,
+    success: { status: 200, contentType: "application/json", schema: PresetAssemblyReadV1Schema },
+  }),
 ]);
 
 export const TavernBrowserContractV1 = Object.freeze({
@@ -4120,6 +4228,12 @@ export const TavernBrowserContractV1 = Object.freeze({
     PresetAssemblySurfaceV1Schema,
     PresetAssemblyReadV1Schema,
     PresetActiveBindingV1Schema,
+    PresetImportCommandV1Schema,
+    PresetDeleteCommandV1Schema,
+    PresetBindCommandV1Schema,
+    PresetEntrySetEnabledCommandV1Schema,
+    PresetExportQueryV1Schema,
+    PresetExportV1Schema,
     CompanionListEntryV1Schema,
     CompanionListV1Schema,
     CompanionDetailV1Schema,
@@ -4317,6 +4431,12 @@ export type PresetAssemblyReadV1 = Readonly<{
   presets: readonly PresetAssemblySurfaceV1[];
   activePreset?: PresetActiveBindingV1;
 }>;
+export type PresetImportCommandV1 = Static<typeof PresetImportCommandV1Schema>;
+export type PresetDeleteCommandV1 = Static<typeof PresetDeleteCommandV1Schema>;
+export type PresetBindCommandV1 = Static<typeof PresetBindCommandV1Schema>;
+export type PresetEntrySetEnabledCommandV1 = Static<typeof PresetEntrySetEnabledCommandV1Schema>;
+export type PresetExportQueryV1 = Static<typeof PresetExportQueryV1Schema>;
+export type PresetExportV1 = Static<typeof PresetExportV1Schema>;
 export type ChatExportCommandV1 = Static<typeof ChatExportQueryV1Schema>;
 export type ChatExportDispositionV1 = Static<typeof ChatExportDispositionV1Schema>;
 /**

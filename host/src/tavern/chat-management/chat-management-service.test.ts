@@ -970,3 +970,37 @@ test("a_removal_leaves_the_companion_no_chat: every removal path leaves a live C
     "a_removal_leaves_the_companion_no_chat: the list read truncates instead of refusing a list it cannot return whole",
   );
 });
+
+test("listChats filters archived and trashed rows and restore returns a thread to active", async () => {
+  const results = await mounted(`
+    const secondStore = store();
+    const secondCreation = createProfileAwareChatThreadCreationCapability(secondStore, { async readExact() { return { profileId: "profile_01", revision: 1, canonicalHash: "a".repeat(64) }; } });
+    await secondCreation.createExplicit({ chatThreadId: "thread_arch", companionId: "companion_01", continuityId: "continuity_01", chatSurfaceSessionId: "surface_arch", profileId: "profile_01", profileRevision: 1, profileCanonicalHash: "a".repeat(64) });
+    const archHandle = lease.browserProjection.projectChatHandle("thread_arch", "surface_arch");
+    await service.transitionLifecycle({ chatHandle: archHandle, expectedManagementRevision: 1, operation: "archive" });
+    const activeBefore = await service.listChats({ apiVersion: 1, state: "active" });
+    const archivedBefore = await service.listChats({ apiVersion: 1, state: "archived" });
+    const trashedBefore = await service.listChats({ apiVersion: 1, state: "trashed" });
+    await service.transitionLifecycle({ chatHandle: archHandle, expectedManagementRevision: 2, operation: "trash" });
+    const trashedAfterTrash = await service.listChats({ apiVersion: 1, state: "trashed" });
+    await service.transitionLifecycle({ chatHandle: archHandle, expectedManagementRevision: 3, operation: "restore" });
+    const activeAfterRestore = await service.listChats({ apiVersion: 1, state: "active" });
+    process.stdout.write(JSON.stringify({ activeBefore, archivedBefore, trashedBefore, trashedAfterTrash, activeAfterRestore }));
+    await service.close();
+    await lease.close();
+    await shared.close();
+  `);
+  const activeBefore = results.activeBefore as { chats: Array<{ status: string }> };
+  const archivedBefore = results.archivedBefore as { chats: Array<{ status: string; managementRevision: number }> };
+  const trashedBefore = results.trashedBefore as { chats: Array<{ status: string }> };
+  const trashedAfterTrash = results.trashedAfterTrash as { chats: Array<{ status: string }> };
+  const activeAfterRestore = results.activeAfterRestore as { chats: Array<{ status: string }> };
+  assert.equal(activeBefore.chats.length, 1);
+  assert.equal(archivedBefore.chats.length, 1);
+  assert.equal(archivedBefore.chats[0]?.status, "archived");
+  assert.equal(archivedBefore.chats[0]?.managementRevision, 2);
+  assert.equal(trashedBefore.chats.length, 0);
+  assert.equal(trashedAfterTrash.chats.length, 1);
+  assert.equal(trashedAfterTrash.chats[0]?.status, "trashed");
+  assert.equal(activeAfterRestore.chats.length, 2);
+});

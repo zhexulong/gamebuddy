@@ -980,3 +980,116 @@ test("each refused sampler reading is refused by the name of what it did", () =>
   // And the shape that IS a reading passes, so the four refusals above are not a blanket refusal of the branch.
   expect(() => validatePresetAssemblyRead({ apiVersion: 1, presets: [SURFACE] })).not.toThrow();
 });
+
+test("preset surface supports importing, binding, re-enabling disabled entries, exporting JSON, and armed deletion", async ({
+  page,
+}) => {
+  const requests: Array<Readonly<{ method: string; url: string; body: unknown }>> = [];
+  const docCopy = structuredClone(PRESET_DOCUMENT);
+  const rootWithPlatform = {
+    ...composedRoot,
+    platform: {
+      apiVersion: 1,
+      csrfToken,
+      browserSession: { expiresAtMs },
+      preference: { revision: 0, appearance: "system", locale: null },
+      connection: "available",
+    },
+  };
+  const initialRead = {
+    apiVersion: 1,
+    presets: [SURFACE],
+    activePreset: { state: "none" as const },
+  };
+  let currentRead: unknown = initialRead;
+
+  await page.route("**/api/composed-reference-game/v1/bootstrap", (route) => route.fulfill(jsonOk(rootWithPlatform)));
+  await page.route("**/api/composed-reference-game/v1/state", (route) => route.fulfill(jsonOk(rootWithPlatform)));
+  await page.route("**/api/tavern/v1/draft", (route) =>
+    route.fulfill(jsonOk({ apiVersion: 1, revision: 0, text: null })),
+  );
+  await page.route(/\/api\/tavern\/v1\/presets(?:$|\/|\?)/, async (route) => {
+    const req = route.request();
+    const url = req.url();
+    const method = req.method();
+    if (method === "GET" && new URL(url).pathname === "/api/tavern/v1/presets") {
+      return route.fulfill(jsonOk(currentRead));
+    }
+    if (method === "GET" && new URL(url).pathname === "/api/tavern/v1/presets/export") {
+      requests.push({ method, url, body: null });
+      return route.fulfill(jsonOk({ apiVersion: 1, presetId: SURFACE.presetId, document: docCopy }));
+    }
+    const body = req.postDataJSON();
+    requests.push({ method, url, body });
+    if (method === "POST" && new URL(url).pathname === "/api/tavern/v1/presets/import") {
+      currentRead = {
+        apiVersion: 1,
+        presets: [SURFACE],
+        activePreset: { state: "none" },
+      };
+      return route.fulfill(jsonOk(currentRead));
+    }
+    if (method === "PUT" && new URL(url).pathname === "/api/tavern/v1/presets/binding") {
+      currentRead = {
+        apiVersion: 1,
+        presets: [SURFACE],
+        activePreset: body.presetId === null ? { state: "none" } : { state: "bound", presetId: body.presetId },
+      };
+      return route.fulfill(jsonOk(currentRead));
+    }
+    if (method === "PUT" && new URL(url).pathname === "/api/tavern/v1/presets/entry") {
+      currentRead = {
+        apiVersion: 1,
+        presets: [
+          {
+            ...SURFACE,
+            entries: { ...SURFACE.entries, enabled: SURFACE.entries.enabled + 1, disabled: 0 },
+            disabledEntries: [],
+          },
+        ],
+        activePreset: { state: "bound", presetId: SURFACE.presetId },
+      };
+      return route.fulfill(jsonOk(currentRead));
+    }
+    if (method === "DELETE" && new URL(url).pathname === "/api/tavern/v1/presets") {
+      currentRead = { apiVersion: 1, presets: [], activePreset: { state: "none" } };
+      return route.fulfill(jsonOk(currentRead));
+    }
+    return route.fulfill({ status: 404, body: "{}" });
+  });
+
+  await page.goto(`/#profile=composed-reference-game&boot=${token}&panel=presets`);
+  const surface = page.getByTestId("presets-surface");
+  await expect(surface).toBeVisible();
+
+  await surface.locator("[data-preset-import-file]").setInputFiles({
+    name: `${SURFACE.presetId}.json`,
+    mimeType: "application/json",
+    buffer: Buffer.from(JSON.stringify(docCopy)),
+  });
+  await expect
+    .poll(() =>
+      requests.some(
+        (r) => r.url.endsWith("/presets/import") && (r.body as { presetId: string }).presetId === SURFACE.presetId,
+      ),
+    )
+    .toBe(true);
+
+  await surface.locator(`[data-preset-bind="${SURFACE.presetId}"]`).click();
+  await expect(surface.locator(`[data-preset-unbind="${SURFACE.presetId}"]`)).toBeVisible();
+  expect(requests.some((r) => r.url.endsWith("/presets/binding") && (r.body as { presetId: string | null }).presetId === SURFACE.presetId)).toBe(true);
+
+  const firstDisabled = SURFACE.disabledEntries[0]!;
+  await surface.locator(`[data-preset-entry-enable="${firstDisabled}"]`).click();
+  await expect(surface.locator("[data-preset-disabled-none]")).toBeVisible();
+
+  const downloadPromise = page.waitForEvent("download");
+  await surface.locator(`[data-preset-export="${SURFACE.presetId}"]`).click();
+  const download = await downloadPromise;
+  expect(download.suggestedFilename()).toBe(`${SURFACE.presetId}.json`);
+
+  await surface.locator(`[data-preset-delete="${SURFACE.presetId}"]`).click();
+  await expect(surface.locator(`[data-preset-delete-confirm="${SURFACE.presetId}"]`)).toBeVisible();
+  await surface.locator("[data-preset-delete-confirm-yes]").click();
+  await expect(surface.locator("[data-preset-none]")).toBeVisible();
+});

@@ -118,12 +118,14 @@ function ActionPolicyRegion({
   labels,
   saving,
   onToggle,
+  onSetAllDenied,
 }: Readonly<{
   families: StardewPlayerSettingsV1["families"];
   denied: ReadonlySet<string>;
   labels: Messages;
   saving: boolean;
   onToggle(familyId: string, withheld: boolean): void;
+  onSetAllDenied(withheld: boolean): void;
 }>): ReactElement {
   const total = families.length;
   const withheld = families.filter((family) => denied.has(family.familyId)).length;
@@ -147,6 +149,16 @@ function ActionPolicyRegion({
         </p>
       </div>
       <p className="surface-model-settings-hint">{labels.gameSettingsActionPolicyHint}</p>
+      {total > 0 && (
+        <div className="game-player-settings-policy-bulk">
+          <button type="button" className="small-button" disabled={saving} onClick={() => onSetAllDenied(false)}>
+            {labels.gameSettingsActionPolicyAllowAll}
+          </button>
+          <button type="button" className="small-button" disabled={saving} onClick={() => onSetAllDenied(true)}>
+            {labels.gameSettingsActionPolicyWithholdAll}
+          </button>
+        </div>
+      )}
       {total > 0 && (
         <ul className="game-player-settings-families">
           {families.map((family) => {
@@ -303,6 +315,10 @@ export function GamePlayerSettings({
             labels={labels}
             saving={saving}
             onToggle={toggle}
+            onSetAllDenied={(withheld) => {
+              setDenied(withheld ? new Set(settings.families.map((family) => family.familyId)) : new Set());
+              setNotice(null);
+            }}
           />
 
           <label className="surface-model-field">

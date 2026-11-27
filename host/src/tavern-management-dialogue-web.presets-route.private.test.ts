@@ -25,12 +25,14 @@ import test from "node:test";
 
 import { bindWindowsStaleLockReclaimer } from "./path-lock.js";
 import { type PresetAssemblySurfaceV1, presetAssemblySurface } from "./preset-assembly-surface.js";
-import { composeTavernProfile } from "./tavern/browser-contract/index.js";
+import { TAVERN_BROWSER_API_VERSION, composeTavernProfile } from "./tavern/browser-contract/index.js";
 import { createPresetAssemblyRead } from "./tavern/preset-assembly-read.js";
 import { createPresetBindingStore } from "./tavern/preset-binding.js";
+import type { PresetDocument } from "./tavern/preset-document.js";
 import type { MacroContext } from "./tavern/preset-macros.js";
 import { createPresetStore, type PresetStore } from "./tavern/preset-store.js";
 import {
+  type TavernPresetManagementService,
   createTavernManagementDialogueWebRequestHandler,
   startTavernManagementDialogueWebServer,
 } from "./tavern-management-dialogue-web.js";
@@ -73,11 +75,26 @@ const CORE_OPERATIONS = [
 ] as const;
 
 const PRESET_ROUTES = ["presets.read"] as const;
+const PRESET_MANAGEMENT_ROUTES = [
+  "presets.import",
+  "presets.export",
+  "presets.delete",
+  "presets.bind",
+  "presets.entry.set-enabled",
+] as const;
 
 const profile = composeTavernProfile({
   profileId: "gamebuddy.tavern-management.chat-list-title",
   releaseTier: "tavern_management",
   routeIds: [...CORE_ROUTES, ...PRESET_ROUTES],
+  operationIds: [...CORE_OPERATIONS],
+  navigationItemIds: ["chat", "characters"],
+});
+
+const fullPresetProfile = composeTavernProfile({
+  profileId: "gamebuddy.tavern-management.chat-list-title",
+  releaseTier: "tavern_management",
+  routeIds: [...CORE_ROUTES, ...PRESET_ROUTES, ...PRESET_MANAGEMENT_ROUTES],
   operationIds: [...CORE_OPERATIONS],
   navigationItemIds: ["chat", "characters"],
 });
@@ -192,9 +209,10 @@ async function producerReading(store: PresetStore, presetId: string): Promise<Pr
 
 function managementOptions(input: {
   store: PresetStore;
-  activeProfile: typeof profile | typeof coreOnlyProfile;
+  activeProfile: typeof profile | typeof fullPresetProfile | typeof coreOnlyProfile;
   /** Absent on the composition test that proves the mount fails closed without it. */
   read?: ReturnType<typeof readOver>;
+  presetManagement?: TavernPresetManagementService;
 }) {
   return {
     managementStateFacade: Object.freeze({
@@ -280,6 +298,7 @@ function managementOptions(input: {
       },
     }),
     ...(input.read === undefined ? {} : { presetAssemblyRead: input.read }),
+    ...(input.presetManagement === undefined ? {} : { presetManagementService: input.presetManagement }),
     profile: input.activeProfile,
     bootstrapToken: token,
   };
@@ -476,6 +495,116 @@ test("the handler fails closed when the profile advertises presets.read but no r
       () => createTavernManagementDialogueWebRequestHandler(options),
       /tavern_management_composition_unavailable/u,
     );
+  } finally {
+    await rm(root, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
+  }
+});
+
+test("preset management routes import, bind, toggle entries, export verbatim, and delete", async () => {
+  const root = await canonicalTestRoot("tavern-presets-mgmt-");
+  try {
+    const store = await storeAt(root);
+    const binding = createPresetBindingStore(
+      { runtimeRoot: root, playerRoot: join(root, "tavern", "v1", "players", "player") },
+      store,
+    );
+    const read = readOver(store, root);
+    const presetManagement: TavernPresetManagementService = Object.freeze({
+      async importPreset(command) {
+        await store.import({ presetId: command.presetId, document: command.document as PresetDocument });
+        return read.read();
+      },
+      async exportPreset(command) {
+        const document = await store.export(command.presetId);
+        return Object.freeze({ apiVersion: TAVERN_BROWSER_API_VERSION, presetId: command.presetId, document });
+      },
+      async deletePreset(command) {
+        await store.delete(command.presetId);
+        return read.read();
+      },
+      async bindPreset(command) {
+        if (command.presetId === null) await binding.clear();
+        else await binding.bind(command.presetId);
+        return read.read();
+      },
+      async setEntryEnabled(command) {
+        await store.setEnabled(command.presetId, command.identifier, command.enabled);
+        return read.read();
+      },
+    });
+    const server = await startTavernManagementDialogueWebServer(
+      managementOptions({ store, activeProfile: fullPresetProfile, read, presetManagement }),
+    );
+    try {
+      const session = await bootstrap(server.origin);
+      const headers = {
+        Origin: server.origin,
+        Cookie: session.cookie,
+        "Content-Type": "application/json",
+        "x-csrf-token": session.csrfToken,
+      };
+
+      const invalidImport = await fetch(`${server.origin}/api/tavern/v1/presets/import`, {
+        method: "POST",
+        headers,
+        body: JSON.stringify({ apiVersion: 1, presetId: PRESET_ID, document: { name: "bad" } }),
+      });
+      assert.equal(invalidImport.status, 400);
+
+      const imported = await fetch(`${server.origin}/api/tavern/v1/presets/import`, {
+        method: "POST",
+        headers,
+        body: JSON.stringify({ apiVersion: 1, presetId: PRESET_ID, document: structuredClone(PRESET_DOCUMENT) }),
+      });
+      assert.equal(imported.status, 200);
+      const importedBody = (await imported.json()) as { presets: PresetAssemblySurfaceV1[] };
+      assert.deepEqual(
+        importedBody.presets.map((p) => p.presetId),
+        [PRESET_ID],
+      );
+
+      const bound = await fetch(`${server.origin}/api/tavern/v1/presets/binding`, {
+        method: "PUT",
+        headers,
+        body: JSON.stringify({ apiVersion: 1, presetId: PRESET_ID }),
+      });
+      assert.equal(bound.status, 200);
+      const boundBody = (await bound.json()) as { activePreset?: unknown };
+      assert.deepEqual(boundBody.activePreset, { state: "bound", presetId: PRESET_ID });
+
+      const toggled = await fetch(`${server.origin}/api/tavern/v1/presets/entry`, {
+        method: "PUT",
+        headers,
+        body: JSON.stringify({ apiVersion: 1, presetId: PRESET_ID, identifier: "altRegister", enabled: true }),
+      });
+      assert.equal(toggled.status, 200);
+      const toggledBody = (await toggled.json()) as { presets: PresetAssemblySurfaceV1[] };
+      assert.deepEqual(toggledBody.presets[0]?.disabledEntries, []);
+
+      const exported = await fetch(
+        `${server.origin}/api/tavern/v1/presets/export?presetId=${encodeURIComponent(PRESET_ID)}`,
+        {
+          method: "GET",
+          headers: { Origin: server.origin, Cookie: session.cookie },
+        },
+      );
+      assert.equal(exported.status, 200);
+      const exportedBody = (await exported.json()) as { presetId: string; document: { temperature: number } };
+      assert.equal(exportedBody.presetId, PRESET_ID);
+      assert.equal(exportedBody.document.temperature, PRESET_DOCUMENT.temperature);
+
+      const deleted = await fetch(`${server.origin}/api/tavern/v1/presets`, {
+        method: "DELETE",
+        headers,
+        body: JSON.stringify({ apiVersion: 1, presetId: PRESET_ID }),
+      });
+      assert.equal(deleted.status, 200);
+      const deletedBody = (await deleted.json()) as { activePreset?: unknown; presets: readonly unknown[] };
+      assert.deepEqual(deletedBody.presets, []);
+      assert.deepEqual(deletedBody.activePreset, { state: "missing", presetId: PRESET_ID });
+    } finally {
+      await server.close();
+    }
   } finally {
     await rm(root, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
   }

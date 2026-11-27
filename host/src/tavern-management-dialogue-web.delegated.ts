@@ -43,6 +43,7 @@ export type TavernManagementDelegatedOptions = Readonly<
     | "companionProfileService"
     | "companionCardExportService"
     | "companionAvatarService"
+    | "presetManagementService"
     | "newCompanionProvisioner"
     | "newChatProvisioner"
     | "chatSelectProvisioner"

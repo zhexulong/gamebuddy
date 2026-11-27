@@ -3492,3 +3492,104 @@ test("removing a world-book entry arms first, and one press leaves the entry in 
   await added.locator("[data-world-book-entry-confirm-no]").click();
   await expect(rows).toHaveCount(2);
 });
+
+test("Chats filter switches to archived/deleted tabs and restores non-active threads", async ({ page }) => {
+  const archivedHandle = `${"E".repeat(42)}A`;
+  const trashedHandle = `${"F".repeat(42)}A`;
+  let archivedList = [
+    {
+      handle: archivedHandle,
+      title: "Archived Farm Chat",
+      status: "archived" as const,
+      managementRevision: 3,
+      isSelected: false,
+      updatedAtMs: 1_700_000_000_000,
+      preview: "Earlier crops note.",
+    },
+  ];
+  let trashedList = [
+    {
+      handle: trashedHandle,
+      title: "Deleted Barn Chat",
+      status: "trashed" as const,
+      managementRevision: 5,
+      isSelected: false,
+      updatedAtMs: 1_700_000_000_000,
+      preview: "Old barn draft.",
+    },
+  ];
+  const restores: Array<Readonly<{ url: string; body: unknown }>> = [];
+  const rootWithPlatform = {
+    ...composedRoot,
+    platform: {
+      apiVersion: 1,
+      csrfToken,
+      browserSession: { expiresAtMs },
+      preference: { revision: 0, appearance: "system", locale: null },
+      connection: "available",
+    },
+  };
+
+  await page.route("**/api/composed-reference-game/v1/bootstrap", (route) =>
+    route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify(rootWithPlatform) }),
+  );
+  await page.route("**/api/composed-reference-game/v1/state", (route) =>
+    route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify(rootWithPlatform) }),
+  );
+  await page.route("**/api/tavern/v1/draft", (route) =>
+    route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify(composedDraft) }),
+  );
+  await page.route("**/api/tavern/v1/chats?*", (route) => {
+    const state = new URL(route.request().url()).searchParams.get("state") ?? "active";
+    const chats =
+      state === "archived"
+        ? archivedList
+        : state === "trashed"
+          ? trashedList
+          : [
+              {
+                handle: chatHandle,
+                title: "Current Chat",
+                status: "active" as const,
+                managementRevision: 1,
+                isSelected: true,
+                updatedAtMs: 1_700_000_000_000,
+                preview: "Hello farmer.",
+              },
+            ];
+    return route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ apiVersion: 1, chats }) });
+  });
+  await page.route("**/api/tavern/v1/chats/*/restore", (route) => {
+    const url = route.request().url();
+    restores.push({ url, body: route.request().postDataJSON() });
+    if (url.includes(archivedHandle)) archivedList = [];
+    if (url.includes(trashedHandle)) trashedList = [];
+    return route.fulfill(
+      json200({
+        apiVersion: 1,
+        handle: url.includes(archivedHandle) ? archivedHandle : trashedHandle,
+        status: "active",
+        managementRevision: 4,
+      }),
+    );
+  });
+
+  await page.goto(`/#profile=composed-reference-game&boot=${token}&panel=chats`);
+  const surface = page.getByTestId("chats-surface");
+  await expect(surface.getByTestId("chat-item")).toHaveCount(1);
+
+  await surface.getByTestId("chats-filter-archived").click();
+  await expect(surface.getByText("Archived Farm Chat")).toBeVisible();
+  await expect(surface.getByTestId("chat-select")).toHaveCount(0);
+  await surface.getByTestId("chat-restore").click();
+  await expect(surface.getByTestId("chat-item")).toHaveCount(0);
+  expect(restores[0]?.url).toContain(`/api/tavern/v1/chats/${archivedHandle}/restore`);
+  expect(restores[0]?.body).toEqual({ apiVersion: 1, expectedManagementRevision: 3 });
+
+  await surface.getByTestId("chats-filter-trashed").click();
+  await expect(surface.getByText("Deleted Barn Chat")).toBeVisible();
+  await surface.getByTestId("chat-restore").click();
+  await expect(surface.getByTestId("chat-item")).toHaveCount(0);
+  expect(restores[1]?.url).toContain(`/api/tavern/v1/chats/${trashedHandle}/restore`);
+  expect(restores[1]?.body).toEqual({ apiVersion: 1, expectedManagementRevision: 5 });
+});
