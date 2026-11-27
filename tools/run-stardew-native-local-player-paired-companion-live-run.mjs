@@ -2256,11 +2256,26 @@ export async function runPairedLiveRun({
       observationMeasurement: "not_applicable_paired_mode",
     },
   });
+  // THE DAYS ARE PART OF THE VERDICT, not commentary beside it: a run whose four slices passed while both days missed the
+  // schedule`s own purpose reported `passed`, which is the exact false green (`some(any 1 action)` had the same shape) this phase
+  // exists to remove. Measured 2026-11-27: `days=[1:…:not_achieved,2:…:not_achieved]` printed beside `state=passed`.
+  const dayFailure =
+    dayReports.find((report) => report.accepted !== true) ??
+    dayReports.find((report) => report.endedBy === "clock_did_not_advance") ??
+    null;
+  const dayReasonCode =
+    dayFailure === null
+      ? null
+      : dayFailure.endedBy === "clock_did_not_advance"
+        ? `day_clock_did_not_advance:${dayFailure.dayOf}:${String(dayFailure.finalGameTime)}`
+        : `day_purpose_not_achieved:${dayFailure.dayOf}:${String(dayFailure.purpose.state)}:${String(dayFailure.purpose.reasonCode ?? "-")}`;
   const state = results.some((entry) => entry.state === "failed")
     ? "failed"
-    : results.some((entry) => entry.state !== "passed")
-      ? "blocked"
-      : "passed";
+    : dayFailure !== null
+      ? "failed"
+      : results.some((entry) => entry.state !== "passed")
+        ? "blocked"
+        : "passed";
   // THE MEMORY AND PROMPT-CACHE LEDGER, once per paired run.
   //
   // The paired run crosses a session boundary on ONE continuity identity, which is the only topology in this repository
@@ -2275,7 +2290,20 @@ export async function runPairedLiveRun({
   console.error("PAIRED_MEMORY_LEDGER", describeMemoryCacheLedger(memoryLedger), JSON.stringify(memoryLedger));
   const report = Object.freeze({
     state,
-    reasonCode: results.find((entry) => entry.state !== "passed")?.reasonCode ?? "all_four_slices_passed",
+    reasonCode:
+      dayReasonCode ?? results.find((entry) => entry.state !== "passed")?.reasonCode ?? "all_four_slices_passed",
+    days: Object.freeze(
+      dayReports.map((entry) =>
+        Object.freeze({
+          dayOf: entry.dayOf,
+          taskId: entry.taskId,
+          accepted: entry.accepted,
+          purpose: entry.purpose,
+          endedBy: entry.endedBy,
+          gates: entry.gates,
+        }),
+      ),
+    ),
     durationSeconds: (now() - startedAtMs) / 1_000,
     slices: Object.freeze([...results]),
     topology: topologyFacts(),
