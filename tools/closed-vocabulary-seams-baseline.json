@@ -254,14 +254,6 @@
       ]
     },
     {
-      "key": "axe|fishing_rod|hoe|lantern|milk_pail|pan|pickaxe|raft|scythe|shears|watering_can|weapon",
-      "count": 12,
-      "files": [
-        "host/src/protocol-target-facts.ts",
-        "integrations/stardew/src/Core/Policy/FarmhandActionDefinitions.cs"
-      ]
-    },
-    {
       "key": "blocked|cancelled|expired|failed|invalidated|partially_succeeded|rejected|succeeded|uncertain",
       "count": 9,
       "files": [
@@ -293,14 +285,6 @@
       "files": [
         "host/src/bootstrap/wire/desktop-runtime-bootstrap.internal.ts",
         "tools/lib/guardian-role-broker.mjs"
-      ]
-    },
-    {
-      "key": "branch_a|branch_b|confirm",
-      "count": 3,
-      "files": [
-        "host/src/protocol.ts",
-        "integrations/stardew/src/Core/Policy/FarmhandActionDefinitions.cs"
       ]
     },
     {

@@ -6,6 +6,8 @@
  * was handed, so the family stands alone.
  */
 
+import { STARDEW_TOOL_CATEGORIES } from "./stardew-tool-categories.generated.js";
+
 export function isBoundedNonEmptyString(value: unknown, maxLength: number): value is string {
   return typeof value === "string" && value.length >= 1 && value.length <= maxLength;
 }
@@ -104,20 +106,7 @@ export function isDeclaredWindow(opensAt: unknown, closesAt: unknown): boolean {
  * `host/src/tool-category-vocabulary-agreement.test.ts` holds this set, the Mod's published `equip_tool` enum and the
  * wire schema's `toolSlot.category` enum to each other, so the two cannot drift apart again.
  */
-export const TOOL_CATEGORY_VALUES: ReadonlySet<string> = new Set([
-  "axe",
-  "pickaxe",
-  "hoe",
-  "watering_can",
-  "fishing_rod",
-  "weapon",
-  "scythe",
-  "shears",
-  "milk_pail",
-  "pan",
-  "lantern",
-  "raft",
-]);
+export const TOOL_CATEGORY_VALUES: ReadonlySet<string> = new Set(STARDEW_TOOL_CATEGORIES);
 
 /** The category a tool the Mod has no word for reports, instead of the nearest-looking guess. */
 const UNKNOWN_TOOL_CATEGORY = "unknown";

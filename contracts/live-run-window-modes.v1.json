@@ -11,6 +11,12 @@
     "mjs": {
       "path": "tools/live-run-window-modes.generated.mjs",
       "symbol": "LIVE_RUN_WINDOW_MODES"
+    },
+    "cs": {
+      "path": "integrations/stardew/src/Core/Generated/LiveRunWindowModes.generated.cs",
+      "namespace": "GameBuddy.Stardew.Core.Generated",
+      "type": "LiveRunWindowModes",
+      "symbol": "Values"
     }
   }
 }

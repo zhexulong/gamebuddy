@@ -22,6 +22,7 @@ const FIXTURE_FILES = [
   "dialogue-web/src/composed-reference-game-browser-api.ts",
   "dialogue-web/src/components/GamePlayerSettings.tsx",
   "integrations/stardew/WindowModeManagement.cs",
+  "integrations/stardew/src/Core/Generated/LiveRunWindowModes.generated.cs",
 ];
 
 function createCopiedTree(label) {
@@ -104,8 +105,10 @@ test("red proof: dropping WindowMode from staged composer aiClientConfig fails b
 test("red proof: dropping background from C# NormalizeMode fails by name", () => {
   const root = createCopiedTree("mod-drop");
   try {
-    const modPath = join(root, "integrations/stardew/WindowModeManagement.cs");
-    const mutated = readFileSync(modPath, "utf8").replace('"hidden" or "background" or', '"hidden" or');
+    const modPath = join(root, "integrations/stardew/src/Core/Generated/LiveRunWindowModes.generated.cs");
+    const mutated = readFileSync(modPath, "utf8")
+      .replace('        "background",\n', "")
+      .replace('        "background",\r\n', "");
     writeFileSync(modPath, mutated);
     const result = evaluateSettingsAndWindowMode(root);
     assert.equal(result.status, "failed");

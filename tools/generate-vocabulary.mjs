@@ -35,15 +35,16 @@
  * TARGETS. `typebox` is the Host's `Type.Union([Type.Literal(...)])`: the members stay LITERAL types, because
  * `Type.Literal(value)` over a value a JSON import types as `string[]` widens `Static<>` to `string`, and the answer
  * schemas embedding these unions would stop being the wire's closed set. `ts` is the `as const` array both TypeScript
- * packages read, and `mjs` the plain ESM array the `tools/` tree reads, which carries no types at all. A contract
- * names only the targets it needs.
+ * packages read, `mjs` the plain ESM array the `tools/` tree reads, which carries no types at all, and `cs` the C#
+ * `internal static class` (`IReadOnlyList<string>` + `Contains`) for .NET assemblies. A contract names only the targets it needs.
  *
  * USAGE
  *   node tools/generate-vocabulary.mjs --contract contracts/<name>.v1.json --target typebox  # stdout, one output
  *   node tools/generate-vocabulary.mjs --contract contracts/<name>.v1.json --target mjs      # stdout, one output
+ *   node tools/generate-vocabulary.mjs --contract contracts/<name>.v1.json --target cs       # stdout, one output
  *   node tools/generate-vocabulary.mjs --contract contracts/<name>.v1.json --write           # every declared output
  */
-import { readFileSync, writeFileSync } from "node:fs";
+import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import process from "node:process";
 import { fileURLToPath } from "node:url";
@@ -57,9 +58,15 @@ const SELF = "tools/generate-vocabulary.mjs";
  * A target is a language shape, not a package: `typebox` and `ts` are both TypeScript, and which package an output
  * lands in is its `path`. `mjs` is the plain ESM array the `tools/` tree reads, which has no types at all.
  */
-const TARGETS = Object.freeze({ mjs: { typed: false }, ts: { typed: true }, typebox: { typed: true } });
+const TARGETS = Object.freeze({
+  mjs: { typed: false, namespaced: false },
+  ts: { typed: true, namespaced: false },
+  typebox: { typed: true, namespaced: false },
+  cs: { typed: true, namespaced: true },
+});
 
 const IDENTIFIER = /^[A-Za-z_$][\w$]*$/u;
+const NAMESPACE = /^[A-Za-z_][\w.]*$/u;
 /** A member is a wire token or a key name: both languages spell it the same way, so this is the whole alphabet. */
 const MEMBER = /^[A-Za-z][A-Za-z0-9_]*$/u;
 /**
@@ -91,7 +98,14 @@ export function readContract(contractPath, read = (target) => readFileSync(targe
       throw new Error(`contract_symbol_not_an_identifier:${target}:${String(output.symbol)}`);
     if (shape.typed && (typeof output.type !== "string" || !IDENTIFIER.test(output.type)))
       throw new Error(`contract_type_not_an_identifier:${target}:${String(output.type)}`);
-    outputs[target] = { path: output.path, symbol: output.symbol, type: shape.typed ? output.type : null };
+    if (shape.namespaced && (typeof output.namespace !== "string" || !NAMESPACE.test(output.namespace)))
+      throw new Error(`contract_namespace_not_valid:${target}:${String(output.namespace)}`);
+    outputs[target] = {
+      path: output.path,
+      symbol: output.symbol,
+      type: shape.typed ? output.type : null,
+      namespace: shape.namespaced ? output.namespace : null,
+    };
   }
   const purpose = typeof contract.purpose === "string" && contract.purpose.length > 0 ? contract.purpose : null;
   return {
@@ -166,7 +180,32 @@ function renderMjs(contract, output) {
   ].join("\n");
 }
 
-const RENDERERS = Object.freeze({ mjs: renderMjs, ts: renderTs, typebox: renderTypebox });
+function renderCs(contract, output) {
+  const xmlSummary = contract.purpose === null ? [] : [`/// <summary>${contract.purpose}</summary>`];
+  const rawName = `Raw${output.symbol}`;
+  return [
+    ...header(contract),
+    "#nullable enable",
+    "",
+    `namespace ${output.namespace};`,
+    "",
+    ...xmlSummary,
+    `internal static class ${output.type}`,
+    "{",
+    `    private static readonly string[] ${rawName} =`,
+    "    {",
+    ...contract.members.map((member) => `        "${member}",`),
+    "    };",
+    "",
+    `    internal static readonly IReadOnlyList<string> ${output.symbol} = Array.AsReadOnly(${rawName});`,
+    "",
+    "    internal static bool Contains(string? value) =>",
+    `        value is not null && Array.IndexOf(${rawName}, value) >= 0;`,
+    "}",
+  ].join("\n");
+}
+
+const RENDERERS = Object.freeze({ cs: renderCs, mjs: renderMjs, ts: renderTs, typebox: renderTypebox });
 
 export function render(contract, target) {
   const output = contract.outputs[target];
@@ -176,14 +215,17 @@ export function render(contract, target) {
 }
 
 export function writeOutputs(contract) {
-  for (const target of Object.keys(contract.outputs))
-    writeFileSync(path.join(ROOT, contract.outputs[target].path), render(contract, target), "utf8");
+  for (const target of Object.keys(contract.outputs)) {
+    const destination = path.join(ROOT, contract.outputs[target].path);
+    mkdirSync(path.dirname(destination), { recursive: true });
+    writeFileSync(destination, render(contract, target), "utf8");
+  }
 }
 
 function main(argv) {
   const contractFlag = argv.indexOf("--contract");
   if (contractFlag < 0 || argv[contractFlag + 1] === undefined)
-    throw new Error(`usage: node ${SELF} --contract <path> [--target typebox|ts|mjs | --write]`);
+    throw new Error(`usage: node ${SELF} --contract <path> [--target typebox|ts|mjs|cs | --write]`);
   const contract = readContract(argv[contractFlag + 1]);
   if (argv.includes("--write")) {
     writeOutputs(contract);

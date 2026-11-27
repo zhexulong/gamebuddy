@@ -54,6 +54,7 @@ const PATHS = Object.freeze({
   browserApi: "dialogue-web/src/composed-reference-game-browser-api.ts",
   browserSettingsPanel: "dialogue-web/src/components/GamePlayerSettings.tsx",
   modWindowMode: "integrations/stardew/WindowModeManagement.cs",
+  modWindowModeGenerated: "integrations/stardew/src/Core/Generated/LiveRunWindowModes.generated.cs",
 });
 
 const ENVELOPE_COMMAND_FIELDS = new Set(["apiVersion", "expectedRevision"]);
@@ -238,14 +239,16 @@ export function evaluateSettingsAndWindowMode(root = REPO_ROOT) {
     findings.push("window_mode_duplicate_declaration:host/src/games/stardew/stardew-player-settings.ts:WINDOW_MODES");
   }
 
-  // C# Mod NormalizeMode must explicitly accept every mode in liveRunModes
+  // C# Mod NormalizeMode must explicitly delegate to LiveRunWindowModes containing every mode in liveRunModes
   const normalizeBlock = extractBraceBlock(files.modWindowMode, /\bNormalizeMode\s*\([^)]*\)\s*\{/u);
   if (!normalizeBlock) {
     findings.push("window_mode_mod_normalizer_missing");
   } else {
     const cleanModNorm = stripComments(normalizeBlock);
+    const delegatesToGenerated = cleanModNorm.includes("LiveRunWindowModes.Contains(");
+    const cleanModSource = delegatesToGenerated ? stripComments(files.modWindowModeGenerated) : cleanModNorm;
     for (const mode of liveRunModes) {
-      if (!cleanModNorm.includes(`"${mode}"`)) {
+      if (!cleanModSource.includes(`"${mode}"`)) {
         findings.push(`window_mode_missing_in_mod:${mode}`);
       }
     }

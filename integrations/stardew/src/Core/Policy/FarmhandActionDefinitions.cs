@@ -1,3 +1,5 @@
+using GameBuddy.Stardew.Core.Generated;
+
 namespace GameBuddy.Stardew.Core.Policy;
 
 public enum FarmhandActionLifecycle { Published, LiveVerified, Experimental }
@@ -706,10 +708,7 @@ public static class FarmhandActionCatalog
     /// first branch" value: which professions level 10 offers depends on the level-5 choice
     /// (<c>LevelUpMenu.cs:428-436</c>), so a default would decide the companion's growth path for it.
     /// </summary>
-    public static readonly IReadOnlyList<string> LevelUpChoiceEnum = Array.AsReadOnly(new[]
-        {
-            "confirm", "branch_a", "branch_b"
-        });
+    public static readonly IReadOnlyList<string> LevelUpChoiceEnum = LevelUpChoices.Values;
 
     /// <summary>Semantic tool selector for equip_tool/v2. Mod resolves a canonical
     /// category to the deterministically best owned item; slot stays private.
@@ -718,10 +717,7 @@ public static class FarmhandActionCatalog
     /// `toggle_tool_light` acts through the actor's own `Lantern`. It is published here rather than hidden because the
     /// vocabulary is the ONE place a `tool:&lt;category&gt;` claim, an `equip_tool` selector and a `toolSlots[].category`
     /// all read, and a second list of words beside it is the two-spellings defect this file keeps paying for.</summary>
-    public static readonly IReadOnlyList<string> ToolEnum = Array.AsReadOnly(new[]
-    {
-        "axe", "pickaxe", "hoe", "watering_can", "fishing_rod", "weapon", "scythe", "shears", "milk_pail", "pan", "lantern", "raft"
-    });
+    public static readonly IReadOnlyList<string> ToolEnum = StardewToolCategories.Values;
 
     private static readonly IReadOnlyList<FarmhandActionResourceTemplateClaim> EmbodiedActorResource = Array.AsReadOnly(new[]
     {

@@ -1,5 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { MAX_COMPANION_PRESENTATION_TEXT_CHARS } from "./companion-presentation-transport.js";
+import { LEVEL_UP_CHOICES } from "./level-up-choices.generated.js";
 import type { SystemNoticeKey } from "./system-notices.js";
 import {
   OBSERVE_SCENE_TRUNCATION_REASONS as OBSERVE_SCENE_TRUNCATION_REASON_VALUES,
@@ -5175,8 +5176,7 @@ export const EXECUTION_REQUEST_ARGUMENT_RULES = Object.freeze({
       "args.choice",
       "one of the published level-up choices",
       "invalid_level_up_choice",
-      (reading) =>
-        typeof reading.args.choice === "string" && ["confirm", "branch_a", "branch_b"].includes(reading.args.choice),
+      (reading) => (LEVEL_UP_CHOICES as readonly string[]).includes(String(reading.args.choice)),
       withArg("choice", "branch_c"),
     ),
     integerRow("expectedSkill", 0, 5, "invalid_level_up_choice"),

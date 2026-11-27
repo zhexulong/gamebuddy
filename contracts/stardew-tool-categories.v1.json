@@ -1,0 +1,31 @@
+{
+  "schema": "gamebuddy-stardew-tool-categories/v1",
+  "purpose": "The twelve canonical tool categories published by the Mod and accepted by the Host wire.",
+  "members": [
+    "axe",
+    "pickaxe",
+    "hoe",
+    "watering_can",
+    "fishing_rod",
+    "weapon",
+    "scythe",
+    "shears",
+    "milk_pail",
+    "pan",
+    "lantern",
+    "raft"
+  ],
+  "outputs": {
+    "ts": {
+      "path": "host/src/stardew-tool-categories.generated.ts",
+      "symbol": "STARDEW_TOOL_CATEGORIES",
+      "type": "StardewToolCategory"
+    },
+    "cs": {
+      "path": "integrations/stardew/src/Core/Generated/StardewToolCategories.generated.cs",
+      "namespace": "GameBuddy.Stardew.Core.Generated",
+      "type": "StardewToolCategories",
+      "symbol": "Values"
+    }
+  }
+}

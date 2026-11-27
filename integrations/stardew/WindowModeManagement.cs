@@ -1,5 +1,6 @@
 using System.Reflection;
 using System.Runtime.InteropServices;
+using GameBuddy.Stardew.Core.Generated;
 using HarmonyLib;
 using Microsoft.Xna.Framework;
 using Microsoft.Xna.Framework.Graphics;
@@ -74,12 +75,8 @@ internal sealed class WindowModeController
     internal static string NormalizeMode(string mode)
     {
         string trimmed = mode.Trim().ToLowerInvariant();
-        return trimmed switch
-        {
-            "hidden" or "background" or "visible" or "foreground" or "minimized" => trimmed,
-            // An unrecognised value must never hide a real player's game.
-            _ => "visible"
-        };
+        // An unrecognised value must never hide a real player's game.
+        return LiveRunWindowModes.Contains(trimmed) ? trimmed : "visible";
     }
 
     /// <summary>

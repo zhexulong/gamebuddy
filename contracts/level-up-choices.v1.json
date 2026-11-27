@@ -1,0 +1,18 @@
+{
+  "schema": "gamebuddy-level-up-choices/v1",
+  "purpose": "The three choices accepted by respond_level_up across the Mod and Host.",
+  "members": ["confirm", "branch_a", "branch_b"],
+  "outputs": {
+    "ts": {
+      "path": "host/src/level-up-choices.generated.ts",
+      "symbol": "LEVEL_UP_CHOICES",
+      "type": "LevelUpChoice"
+    },
+    "cs": {
+      "path": "integrations/stardew/src/Core/Generated/LevelUpChoices.generated.cs",
+      "namespace": "GameBuddy.Stardew.Core.Generated",
+      "type": "LevelUpChoices",
+      "symbol": "Values"
+    }
+  }
+}

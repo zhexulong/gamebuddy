@@ -140,6 +140,10 @@ const CABIN_RELEASES_CONTRACT = "contracts/stardew-cabin-quarantine-releases.v1.
 const CABIN_RELEASES_INPUTS = Object.freeze([CABIN_RELEASES_CONTRACT, VOCABULARY_GENERATOR]);
 const LIVE_RUN_WINDOW_MODES_CONTRACT = "contracts/live-run-window-modes.v1.json";
 const LIVE_RUN_WINDOW_MODES_INPUTS = Object.freeze([LIVE_RUN_WINDOW_MODES_CONTRACT, VOCABULARY_GENERATOR]);
+const STARDEW_TOOL_CATEGORIES_CONTRACT = "contracts/stardew-tool-categories.v1.json";
+const STARDEW_TOOL_CATEGORIES_INPUTS = Object.freeze([STARDEW_TOOL_CATEGORIES_CONTRACT, VOCABULARY_GENERATOR]);
+const LEVEL_UP_CHOICES_CONTRACT = "contracts/level-up-choices.v1.json";
+const LEVEL_UP_CHOICES_INPUTS = Object.freeze([LEVEL_UP_CHOICES_CONTRACT, VOCABULARY_GENERATOR]);
 const SNAPSHOT_SAMPLE_PROJECT =
   "integrations/stardew/tests/GameBuddy.Stardew.Integration.Tests/GameBuddy.Stardew.Integration.Tests.csproj";
 const SNAPSHOT_SAMPLE_TEST =
@@ -260,6 +264,61 @@ export const ARTEFACT_PRODUCERS = Object.freeze([
     },
     requires: { commands: [], paths: [...LIVE_RUN_WINDOW_MODES_INPUTS] },
     inputs: [...LIVE_RUN_WINDOW_MODES_INPUTS],
+  },
+  {
+    artefact: "integrations/stardew/src/Core/Generated/LiveRunWindowModes.generated.cs",
+    producer: `node ${VOCABULARY_GENERATOR} --contract ${LIVE_RUN_WINDOW_MODES_CONTRACT} --target cs`,
+    run: {
+      kind: "stdout",
+      command: process.execPath,
+      args: [VOCABULARY_GENERATOR, "--contract", LIVE_RUN_WINDOW_MODES_CONTRACT, "--target", "cs"],
+    },
+    requires: { commands: [], paths: [...LIVE_RUN_WINDOW_MODES_INPUTS] },
+    inputs: [...LIVE_RUN_WINDOW_MODES_INPUTS],
+  },
+  {
+    artefact: "host/src/stardew-tool-categories.generated.ts",
+    producer: `node ${VOCABULARY_GENERATOR} --contract ${STARDEW_TOOL_CATEGORIES_CONTRACT} --target ts`,
+    run: {
+      kind: "stdout",
+      command: process.execPath,
+      args: [VOCABULARY_GENERATOR, "--contract", STARDEW_TOOL_CATEGORIES_CONTRACT, "--target", "ts"],
+    },
+    requires: { commands: [], paths: [...STARDEW_TOOL_CATEGORIES_INPUTS] },
+    inputs: [...STARDEW_TOOL_CATEGORIES_INPUTS],
+  },
+  {
+    artefact: "integrations/stardew/src/Core/Generated/StardewToolCategories.generated.cs",
+    producer: `node ${VOCABULARY_GENERATOR} --contract ${STARDEW_TOOL_CATEGORIES_CONTRACT} --target cs`,
+    run: {
+      kind: "stdout",
+      command: process.execPath,
+      args: [VOCABULARY_GENERATOR, "--contract", STARDEW_TOOL_CATEGORIES_CONTRACT, "--target", "cs"],
+    },
+    requires: { commands: [], paths: [...STARDEW_TOOL_CATEGORIES_INPUTS] },
+    inputs: [...STARDEW_TOOL_CATEGORIES_INPUTS],
+  },
+  {
+    artefact: "host/src/level-up-choices.generated.ts",
+    producer: `node ${VOCABULARY_GENERATOR} --contract ${LEVEL_UP_CHOICES_CONTRACT} --target ts`,
+    run: {
+      kind: "stdout",
+      command: process.execPath,
+      args: [VOCABULARY_GENERATOR, "--contract", LEVEL_UP_CHOICES_CONTRACT, "--target", "ts"],
+    },
+    requires: { commands: [], paths: [...LEVEL_UP_CHOICES_INPUTS] },
+    inputs: [...LEVEL_UP_CHOICES_INPUTS],
+  },
+  {
+    artefact: "integrations/stardew/src/Core/Generated/LevelUpChoices.generated.cs",
+    producer: `node ${VOCABULARY_GENERATOR} --contract ${LEVEL_UP_CHOICES_CONTRACT} --target cs`,
+    run: {
+      kind: "stdout",
+      command: process.execPath,
+      args: [VOCABULARY_GENERATOR, "--contract", LEVEL_UP_CHOICES_CONTRACT, "--target", "cs"],
+    },
+    requires: { commands: [], paths: [...LEVEL_UP_CHOICES_INPUTS] },
+    inputs: [...LEVEL_UP_CHOICES_INPUTS],
   },
   {
     artefact: "host/src/game-browser-contract/stardew-cabin-occupancy-unknown-reasons.generated.ts",

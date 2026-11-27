@@ -131,7 +131,7 @@ function schemaToolCategories(): readonly string[] {
  * </p>
  */
 const VOCABULARY_DECLARATION =
-  /(?:^|\n)[ \t]*(?:export[ \t]+)?const[ \t]+(TOOL_CATEGORY_VALUES|TOOL_SELECTOR_VALUES|allowedTools)\b[^=]*=[ \t]*(?:new[ \t]+Set(?:<string>)?\([ \t]*\[([\s\S]*?)\][ \t]*\)|\[([\s\S]*?)\])/gu;
+  /(?:^|\n)[ \t]*(?:export[ \t]+)?const[ \t]+(TOOL_CATEGORY_VALUES|TOOL_SELECTOR_VALUES|STARDEW_TOOL_CATEGORIES|allowedTools)\b[^=]*=[ \t]*(?:new[ \t]+Set(?:<string>)?\([ \t]*\[([\s\S]*?)\][ \t]*\)|\[([\s\S]*?)\])/gu;
 
 type VocabularyDeclaration = Readonly<{ file: string; name: string; values: readonly string[] }>;
 
@@ -246,7 +246,7 @@ test("every declaration of the tool vocabulary is the Mod's published set", () =
     `every declaration of the vocabulary must have been found, and no declaration is not agreement: ${report(authority, consumers)}`,
   );
   assert.ok(
-    consumers.some((consumer) => consumer.file.endsWith("host/src/protocol-target-facts.ts")),
+    consumers.some((consumer) => consumer.file.endsWith("host/src/stardew-tool-categories.generated.ts")),
     `the Host's own declaration must be in the population, which is what makes agreement mean something:\n${report(authority, consumers)}`,
   );
   // The two forms the scan cannot prove it read by counting alone: every data carrier named in `DATA_CARRIERS` (a path
