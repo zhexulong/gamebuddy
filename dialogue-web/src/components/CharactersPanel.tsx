@@ -1322,8 +1322,6 @@ export function CharactersPanel({
                     >
                       {labels.openingAdd}
                     </button>
-                  </div>
-                  <div className="composer-actions">
                     <button
                       type="button"
                       className="small-button"

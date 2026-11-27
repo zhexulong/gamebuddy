@@ -4255,6 +4255,7 @@
   }
 
   .model-profile-editor .small-button {
+    align-self: flex-start;
     margin-top: var(--space-2);
   }
 

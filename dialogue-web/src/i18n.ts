@@ -83,8 +83,7 @@ const en = {
     "Companion play needs a Stardew Valley installation, and none is set up yet. Choose your game folder in Game installation on this page, then enable companion play again.",
   gameActivationUnavailable: "This build cannot enable companion play. Update GameBuddy or reload the page.",
   gameActivationRequired: "Companion play is not ready yet. Enable companion play, then try again.",
-  gameInstallationRequired:
-    "Select your Stardew Valley folder in Game installation above to unlock enabling companion play.",
+  gameInstallationRequired: "Choose your game folder in Game installation on this page to unlock companion play.",
   gameStop: "Stop game",
   gameStopInProgress:
     "Stopping her game actions. She finishes the step she is in before it takes effect, and the world keeps running; End game is what ends it.",
@@ -1692,7 +1691,7 @@ const zh: Messages = {
     "伙伴陪玩需要先确定《星露谷物语》的安装位置，而现在还没有。请在本页的「游戏安装」里选择游戏文件夹，然后再次启用伙伴陪玩。",
   gameActivationUnavailable: "当前版本无法启用伙伴陪玩。请更新 GameBuddy 或重新加载页面。",
   gameActivationRequired: "伙伴陪玩尚未准备完成。请先启用伙伴陪玩，然后重试。",
-  gameInstallationRequired: "请先在上方「游戏安装」选好《星露谷物语》目录，才能启用伙伴陪玩。",
+  gameInstallationRequired: "请先在上方「游戏安装」选好《星露谷物语》目录，再启用伙伴陪玩。",
   gameStop: "停止游戏",
   gameStopInProgress:
     "正在停止她的游戏行动。她会先把手上这一步做完，停止才会生效；游戏世界会继续运行，要结束它请用「结束游戏」。",
