@@ -260,6 +260,15 @@ export const L0_GATES = Object.freeze([
   "gates/stardew/check-stardew-bundle-manifest.mjs",
   "gates/arch/check-tools-boundaries.mjs",
   "gates/product/check-stardew-player-settings-and-window-mode.mjs",
+  // Every closed vocabulary in the tree declares its own seam, so a value added to one copy is refused where the copies
+  // disagree instead of drifting silently.
+  "gates/arch/check-closed-vocabulary-seams.mjs",
+  // Typed forwarding and persistence/config serialization seams must preserve every shared or stored property.
+  "gates/arch/check-manual-field-forwarding.mjs",
+  // ModEntry keeps its partials from sprawling across fixtures and new responsibilities.
+  "gates/stardew/check-stardew-modentry-partial-growth.mjs",
+  // C# tests must resolve the true repository root rather than stopping at nested AGENTS.md files.
+  "gates/stardew/check-stardew-test-repo-root.mjs",
 ]);
 
 /**
@@ -294,15 +303,6 @@ export const L0B_GATES = Object.freeze([
   // `line-range citations: N (debt) · symbol citations: M` so the debt falls and cannot grow. Measured 2026-11-25 at
   // d9c6c7ed: `227 (debt) · 42` with 1,319 engine ranges exempt by name, 4,166 files, 42 s (the cost is reading the tree).
   "gates/stardew/check-stardew-source-citations.mjs",
-  // Every closed vocabulary in the tree declares its own seam, so a value added to one copy is refused where the copies
-  // disagree instead of drifting silently.
-  "gates/arch/check-closed-vocabulary-seams.mjs",
-  // A field the player can set is forwarded by every mapper on its way to the surface, read from the field`s own declaration.
-  "gates/arch/check-manual-field-forwarding.mjs",
-  // The Mod`s entry point keeps its partials to the growth they declare, measured against the file the commit carries.
-  "gates/stardew/check-stardew-modentry-partial-growth.mjs",
-  // A test resolves the repository root rather than its own working directory, so a suite run from anywhere reads the tree.
-  "gates/stardew/check-stardew-test-repo-root.mjs",
 ]);
 
 /**
