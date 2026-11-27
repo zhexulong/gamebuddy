@@ -7,9 +7,9 @@
  * LLM provider call required.
  *
  * Usage:
- *   bun run tools/verify-magic-context-airp-offline.ts
- *   bun run tools/verify-magic-context-airp-offline.ts --run-dir .live-runs/game-ladder/<run>
- *   bun run tools/verify-magic-context-airp-offline.ts --json
+ *   bun run host/scripts/verify-magic-context-airp-offline.ts
+ *   bun run host/scripts/verify-magic-context-airp-offline.ts --run-dir .live-runs/game-ladder/<run>
+ *   bun run host/scripts/verify-magic-context-airp-offline.ts --json
  */
 import assert from "node:assert/strict";
 import {

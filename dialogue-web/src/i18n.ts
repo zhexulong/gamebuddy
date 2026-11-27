@@ -1,5 +1,7 @@
 export type Locale = "en" | "zh-CN";
 
+import { assertNever } from "./assert-never.js";
+
 /**
  * The first-paint cache of the interface language, and NOT its authority.
  *
@@ -82,7 +84,7 @@ const en = {
   gameActivationUnavailable: "This build cannot enable companion play. Update GameBuddy or reload the page.",
   gameActivationRequired: "Companion play is not ready yet. Enable companion play, then try again.",
   gameInstallationRequired:
-    "Companion play needs a Stardew Valley installation first. Choose your game folder in Game installation on this page, and this step offers companion play once it is registered.",
+    "Select your Stardew Valley folder in Game installation above to unlock enabling companion play.",
   gameStop: "Stop game",
   gameStopInProgress:
     "Stopping her game actions. She finishes the step she is in before it takes effect, and the world keeps running; End game is what ends it.",
@@ -821,7 +823,7 @@ const en = {
   // disappears. The row it disappears from is where the player looks, so the sentence stands there
   // and names the one place another opening is still available - a NEW Chat, which is a second
   // conversation rather than a rewrite of this one.
-  openingSealed: "This opening was fixed by your first message. Start a New Chat to open on a different one.",
+  openingSealed: "Locked after your first message. Start a new chat to pick another.",
 
   problemBootstrapUnavailableTitle: "Unable to open chat",
   problemBootstrapUnavailableDetail: "The bootstrap handoff is unavailable.",
@@ -1449,13 +1451,13 @@ const en = {
   gameInstallationCandidateLocation: "{{name}} ({{location}})",
   // The Host redacts the installation's path and says so in its own English
   // (`host/src/games/stardew/provider.ts`); the panel states that fact itself.
-  gameInstallationHintPathHidden: "Its folder path is hidden.",
+  gameInstallationHintPathHidden: "Folder path hidden for privacy.",
 
   // Game data disclosure. The dump is what the composed state route publishes
   // (`game.state.read`), read-only, and the panel says so rather than showing an
   // empty box.
   gameDiagnostics: "Game data and diagnostics",
-  gameDiagnosticsPublished: "Read-only, published by GameBuddy: the game and this run of it.",
+  gameDiagnosticsPublished: "Read-only diagnostics for this run.",
   gameDiagnosticsJson: "The game and this run of it, as published",
   gameDiagnosticsUnavailable: "No game data is published for this profile, so there is nothing to show.",
   // The one control that holds the app bar's trailing peers on a 400 px strip.
@@ -1473,8 +1475,8 @@ const en = {
   // different answers: how much the game says the companion can do, a game that is
   // here and has published nothing, and a session with no game in it at all.
   gameBoardLinePublished: "{{count}} things your companion can do with you.",
-  gameBoardLineAttachedEmpty: "The game is here and has published nothing yet.",
-  gameBoardLineNoGame: "No game is running, so nothing is published yet.",
+  gameBoardLineAttachedEmpty: "Game connected; waiting for available actions.",
+  gameBoardLineNoGame: "Start a game to see what your companion can do here.",
   gameBoardWaiting:
     "The companion's abilities come from the game itself. They appear here once the game reports them for the farm you are playing.",
   gameBoardCompanionTitle: "Your companion",
@@ -1483,21 +1485,21 @@ const en = {
   gameBoardAbilitiesPublished: "{{count}} things published",
   gameBoardAbilitiesUnpublished: "Nothing published yet",
   gameBoardAbilitiesPublishedDetail: "These are the abilities the game itself reported.",
-  gameBoardAbilitiesUnpublishedDetail: "The game has not reported any ability yet.",
+  gameBoardAbilitiesUnpublishedDetail: "Waiting for the game to report available actions.",
   gameBoardActingActive: "Your companion may act in your farm.",
   gameBoardActingPaused: "Your companion waits for your word before acting.",
   gameBoardActingUnavailable: "Your companion has no way into your farm yet.",
   gameStartGuide: "Getting started together",
   gameGuideStepOneTitle: "Prepare for the game",
   gameGuideStepOneDetail:
-    "Choose your Stardew Valley folder in Game installation above if you have not yet, then press the button below to set up the companion's mod. Setting up is all this step does; the game itself is started in the next step.",
+    "Confirm your Stardew Valley folder above and set up companion play and the mod; the game starts in the next step.",
   // The one staging action the step does not lead with, put behind a disclosure instead of
   // beside it: the Host refuses setup until companion play has been enabled, so only the
   // player who says that first step is already behind them is offered it here.
   gameGuideStepOneAlternate: "Already enabled companion play?",
   // What each staging control is for.
-  gameActivationHint: "Gets the companion ready to play in your game.",
-  gameSetupHint: "Prepares Stardew Valley and the companion's mod.",
+  gameActivationHint: "Stages companion play before installing the mod.",
+  gameSetupHint: "Checks Stardew Valley and installs the companion mod.",
   gameGuideStepTwoTitle: "Start the game",
   gameGuideStepTwoDetail:
     "Press the button below and Stardew Valley starts. Load the farm you want to play inside the game.",
@@ -1690,8 +1692,7 @@ const zh: Messages = {
     "伙伴陪玩需要先确定《星露谷物语》的安装位置，而现在还没有。请在本页的「游戏安装」里选择游戏文件夹，然后再次启用伙伴陪玩。",
   gameActivationUnavailable: "当前版本无法启用伙伴陪玩。请更新 GameBuddy 或重新加载页面。",
   gameActivationRequired: "伙伴陪玩尚未准备完成。请先启用伙伴陪玩，然后重试。",
-  gameInstallationRequired:
-    "伙伴陪玩需要先有一个《星露谷物语》安装。请在本页的「游戏安装」里选好游戏目录；登记完成后，这一步就会出现伙伴陪玩的按钮。",
+  gameInstallationRequired: "请先在上方「游戏安装」选好《星露谷物语》目录，才能启用伙伴陪玩。",
   gameStop: "停止游戏",
   gameStopInProgress:
     "正在停止她的游戏行动。她会先把手上这一步做完，停止才会生效；游戏世界会继续运行，要结束它请用「结束游戏」。",
@@ -2170,7 +2171,7 @@ const zh: Messages = {
   // 同一个事实的另一半，落在选择已经没有了的时刻：第一条不属于开场白的消息就把它封住了
   // （`openingLockedAtEventIdOf`），所以上面那个翻页器直接消失。消失的位置就是玩家会去看的位置，
   // 所以这句话落在那里，并点名另一个开场白唯一还在的地方——新建会话，那是另一场对话，而不是改写这一场。
-  openingSealed: "你发出第一条消息后，这条开场白就固定了。想换个开场白，请新建会话。",
+  openingSealed: "发出首条消息后开场白即锁定；新建会话可选择其他开场白。",
 
   problemBootstrapUnavailableTitle: "无法打开聊天",
   problemBootstrapUnavailableDetail: "Bootstrap 令牌不可用。",
@@ -2619,10 +2620,10 @@ const zh: Messages = {
   gameInstallationSourceOther: "已在这台电脑上找到",
   gameInstallationCandidateName: "《星露谷物语》",
   gameInstallationCandidateLocation: "{{name}}（{{location}}）",
-  gameInstallationHintPathHidden: "安装路径不显示。",
+  gameInstallationHintPathHidden: "文件夹路径已隐藏。",
 
   gameDiagnostics: "游戏数据与诊断",
-  gameDiagnosticsPublished: "由 GameBuddy 发布，只读：游戏与它这次运行。",
+  gameDiagnosticsPublished: "本次运行的只读诊断信息。",
   gameDiagnosticsJson: "按发布内容呈现的游戏与它这次运行",
   gameDiagnosticsUnavailable: "该档案未发布游戏数据，因此没有可显示的内容。",
   appBarMore: "更多",
@@ -2633,26 +2634,25 @@ const zh: Messages = {
   // 因此原始枚举、操作 id 或能力 id 永远不会出现在界面上（design/104 §10）。
   gameBoardTitle: "和伙伴一起能做的事",
   gameBoardLinePublished: "伙伴可以和你一起做 {{count}} 件事。",
-  gameBoardLineAttachedEmpty: "游戏已经在，但还没有公布可做的事。",
-  gameBoardLineNoGame: "还没有游戏在运行，因此没有可公布的事。",
+  gameBoardLineAttachedEmpty: "游戏已连接，正在等待游戏上报可用行动。",
+  gameBoardLineNoGame: "启动游戏后，这里会显示伙伴能做的事。",
   gameBoardWaiting: "伙伴能做的事由游戏本身决定。游戏为你正在玩的农场报上来之后，它们会出现在这里。",
   gameBoardCompanionTitle: "你的伙伴",
   gameBoardCompanionPresent: "{{name}} 已经在农场里陪你。",
   gameBoardCompanionAbsent: "农场里还没有伙伴住进小屋。",
   gameBoardAbilitiesPublished: "已公布 {{count}} 件事",
-  gameBoardAbilitiesUnpublished: "还没有公布",
+  gameBoardAbilitiesUnpublished: "等待游戏上报",
   gameBoardAbilitiesPublishedDetail: "这些是游戏自己报上来的能力。",
-  gameBoardAbilitiesUnpublishedDetail: "游戏还没有报上任何能力。",
+  gameBoardAbilitiesUnpublishedDetail: "正在等待游戏上报可用行动。",
   gameBoardActingActive: "伙伴可以在你的农场里动手。",
   gameBoardActingPaused: "伙伴会先等你发话再动手。",
   gameBoardActingUnavailable: "伙伴还没有接到你的农场。",
   gameStartGuide: "怎么开始",
   gameGuideStepOneTitle: "先为这次游戏做准备",
-  gameGuideStepOneDetail:
-    "如果还没有选过游戏目录，请先在上方「游戏安装」里确认《星露谷物语》的位置，然后按下面的按钮装好伴玩模组。这一步只做准备工作，下一步才启动游戏。",
+  gameGuideStepOneDetail: "确认上方的《星露谷物语》目录，启用伙伴陪玩并配置模组；下一步再启动游戏。",
   gameGuideStepOneAlternate: "已经启用伙伴陪玩？",
-  gameActivationHint: "让伙伴为这次游戏做好准备。",
-  gameSetupHint: "准备好《星露谷物语》和伙伴模组。",
+  gameActivationHint: "启用伙伴陪玩后，才能安装并登记伴玩模组。",
+  gameSetupHint: "检查游戏目录并安装伴玩模组。",
   gameGuideStepTwoTitle: "启动游戏",
   gameGuideStepTwoDetail: "按下面的按钮，《星露谷物语》就会启动。农场请在游戏里载入。",
   gameGuideStepThreeTitle: "伙伴住进小屋",
@@ -2797,6 +2797,34 @@ export function recordLabel(template: string, record: string): string {
 
 export function messages(locale: Locale): Messages {
   return locale === "zh-CN" ? zh : en;
+}
+
+export function thinkingLevelDisplayLabel(
+  labels: Messages,
+  level: "off" | "minimal" | "low" | "medium" | "high" | "xhigh" | "max",
+): string {
+  switch (level) {
+    case "off":
+      return `${level} · ${labels.connectionLevelOff}`;
+    case "minimal":
+      return `${level} · ${labels.connectionLevelMinimal}`;
+    case "low":
+      return `${level} · ${labels.connectionLevelLow}`;
+    case "medium":
+      return `${level} · ${labels.connectionLevelMedium}`;
+    case "high":
+      return `${level} · ${labels.connectionLevelHigh}`;
+    case "xhigh":
+      return `${level} · ${labels.connectionLevelXHigh}`;
+    case "max":
+      return `${level} · ${labels.connectionLevelMax}`;
+    default: {
+      // EVERY MEMBER IS ABOVE, SO THIS BRANCH IS UNREACHABLE BY CONSTRUCTION: handing the switch's own subject to
+      // `assertNever` is what makes a new level a compile error instead of a label that renders `undefined` (the
+      // switch-exhaustiveness gate names this file, and its rule is that the DEFAULT calls something typed `never`).
+      return assertNever(level);
+    }
+  }
 }
 
 /**
