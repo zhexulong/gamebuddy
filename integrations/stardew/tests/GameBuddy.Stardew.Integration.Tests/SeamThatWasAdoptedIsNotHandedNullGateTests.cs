@@ -369,11 +369,7 @@ public sealed class SeamThatWasAdoptedIsNotHandedNullGateTests
 
     private static string RepositoryRoot()
     {
-        DirectoryInfo? directory = new(AppContext.BaseDirectory);
-        while (directory is not null && !File.Exists(Path.Combine(directory.FullName, "AGENTS.md")))
-            directory = directory.Parent;
-        directory.Should().NotBeNull("the repository root is the directory holding AGENTS.md");
-        return directory!.FullName;
+        return TestRepositoryPaths.FindRepositoryRoot();
     }
 
     /// <summary>One call to the seam: where it is, which action it serves, and the gate it was handed.</summary>

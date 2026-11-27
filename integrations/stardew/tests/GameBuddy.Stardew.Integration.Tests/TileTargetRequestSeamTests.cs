@@ -451,11 +451,7 @@ public sealed class TileTargetRequestSeamTests
 
     private static string RepositoryRoot()
     {
-        DirectoryInfo? directory = new(AppContext.BaseDirectory);
-        while (directory is not null && !File.Exists(Path.Combine(directory.FullName, "AGENTS.md")))
-            directory = directory.Parent;
-        directory.Should().NotBeNull("the repository root is the directory holding AGENTS.md");
-        return directory!.FullName;
+        return TestRepositoryPaths.FindRepositoryRoot();
     }
 
     private static string RepositoryFile(params string[] relative)

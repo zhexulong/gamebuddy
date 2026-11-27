@@ -155,12 +155,7 @@ public sealed class ToolFootprintTableParityTests
 
     private static string RepositoryRoot()
     {
-        var directory = new DirectoryInfo(AppContext.BaseDirectory);
-        while (directory is not null && !File.Exists(Path.Combine(directory.FullName, "AGENTS.md")))
-            directory = directory.Parent;
-        if (directory is null)
-            throw new InvalidOperationException("repository root not found");
-        return directory.FullName;
+        return TestRepositoryPaths.FindRepositoryRoot();
     }
 
     private static string RepositorySourcePath(string relative) => Path.Combine(RepositoryRoot(), relative);

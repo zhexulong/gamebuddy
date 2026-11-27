@@ -55,12 +55,7 @@ internal static class EngineParityCandidateScan
 
     internal static string RepositoryRoot()
     {
-        DirectoryInfo? directory = new(AppContext.BaseDirectory);
-        while (directory is not null && !File.Exists(Path.Combine(directory.FullName, "AGENTS.md")))
-            directory = directory.Parent;
-
-        if (directory is null) throw new DirectoryNotFoundException($"repository root not found above {AppContext.BaseDirectory}");
-        return directory.FullName;
+        return TestRepositoryPaths.FindRepositoryRoot();
     }
 
     /// <summary>Every production source file, repository-relative and slash-separated, so a finding names the same path twice.</summary>

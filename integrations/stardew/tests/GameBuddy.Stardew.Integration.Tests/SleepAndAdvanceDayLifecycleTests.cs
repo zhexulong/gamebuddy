@@ -326,12 +326,7 @@ public sealed class SleepAndAdvanceDayLifecycleTests
 
     private static string LifecycleSource()
     {
-        var directory = new DirectoryInfo(AppContext.BaseDirectory);
-        while (directory is not null && !File.Exists(Path.Combine(directory.FullName, "AGENTS.md")))
-            directory = directory.Parent;
-        if (directory is null)
-            throw new InvalidOperationException("repository root not found");
-        return File.ReadAllText(Path.Combine(directory.FullName, "integrations/stardew/SleepAndAdvanceDayLifecycle.cs"));
+        return File.ReadAllText(Path.Combine(TestRepositoryPaths.FindRepositoryRoot(), "integrations/stardew/SleepAndAdvanceDayLifecycle.cs"));
     }
 
     [Fact]
@@ -552,12 +547,7 @@ public sealed class SleepBedWalkShapeTests
 
     private static string RepositorySourcePath()
     {
-        var directory = new DirectoryInfo(AppContext.BaseDirectory);
-        while (directory is not null && !File.Exists(Path.Combine(directory.FullName, "AGENTS.md")))
-            directory = directory.Parent;
-        if (directory is null)
-            throw new InvalidOperationException("repository root not found");
-        return directory.FullName;
+        return TestRepositoryPaths.FindRepositoryRoot();
     }
 
     [Fact]

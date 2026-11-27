@@ -55,7 +55,9 @@
   <ItemGroup>
     <ProjectReference Include="..\..\GameBuddy.Stardew.csproj" />
     <ProjectReference Include="..\..\src\Core\GameBuddy.Stardew.Core.csproj" />
+    <Compile Include="..\TestRepositoryPaths.cs" Link="TestRepositoryPaths.cs" />
     <Compile Include="..\FarmhandLocalPipeBridgeDeliveryTests.cs" Link="FarmhandLocalPipeBridgeDeliveryTests.cs" />
     <Compile Include="..\CompanionPresentationPolicyTests.cs" Link="CompanionPresentationPolicyTests.cs" />
+    <Using Include="GameBuddy.Stardew.Tests" />
   </ItemGroup>
 </Project>

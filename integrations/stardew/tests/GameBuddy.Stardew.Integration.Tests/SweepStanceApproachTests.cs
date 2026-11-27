@@ -174,10 +174,6 @@ public sealed class SweepStanceApproachTests
 
     private static string RepositoryPath(string relativePath)
     {
-        var directory = new DirectoryInfo(AppContext.BaseDirectory);
-        while (directory is not null && !File.Exists(Path.Combine(directory.FullName, "AGENTS.md")))
-            directory = directory.Parent;
-        directory.Should().NotBeNull("the test must run inside the repository");
-        return Path.Combine(directory!.FullName, relativePath);
+        return Path.Combine(TestRepositoryPaths.FindRepositoryRoot(), relativePath);
     }
 }

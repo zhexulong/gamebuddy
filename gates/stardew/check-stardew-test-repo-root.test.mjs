@@ -1,4 +1,4 @@
-// red-proof: inject (1) unbaselined C# test walking parent dirs for `"AGENTS.md"` -> `csharp_test_repo_root_uses_agents_md`; (2) fixed file leaving stale baseline entry -> `stale_test_repo_root_baseline`; (3) `--no-baseline` on real repo exposes all recorded broken C# test files RED; (4) empty tree -> exit 2 (`blocked`).
+// red-proof: inject (1) unbaselined C# test walking parent dirs for `"AGENTS.md"` -> `csharp_test_repo_root_uses_agents_md`; (2) fixed file leaving stale baseline entry -> `stale_test_repo_root_baseline`; (3) empty tree -> exit 2 (`blocked`).
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
@@ -18,10 +18,10 @@ test("check-stardew-test-repo-root passes cleanly with tightening baseline", () 
   assert.ok(result.examined > 0);
 });
 
-test("check-stardew-test-repo-root --no-baseline catches the real AGENTS.md repo-root defect family", () => {
+test("check-stardew-test-repo-root --no-baseline passes with zero AGENTS.md repo-root offenders", () => {
   const result = evaluateCsharpTestRepoRoot(REPO, { useBaseline: false });
-  assert.equal(result.status, "failed");
-  assert.ok(result.offenders.length >= 32, `expected >= 32 offenders, got ${result.offenders.length}`);
+  assert.equal(result.status, "passed");
+  assert.deepEqual(result.offenders, []);
 });
 
 test("red proof: injecting a new C# test using AGENTS.md fails by name", () => {

@@ -197,12 +197,7 @@ public sealed class BodyOwnerNamingTests
 
     private static string RepositorySourcePath(string relative)
     {
-        var directory = new DirectoryInfo(AppContext.BaseDirectory);
-        while (directory is not null && !File.Exists(Path.Combine(directory.FullName, "AGENTS.md")))
-            directory = directory.Parent;
-        if (directory is null)
-            throw new InvalidOperationException("repository root not found");
-        return Path.Combine(directory.FullName, relative);
+        return Path.Combine(TestRepositoryPaths.FindRepositoryRoot(), relative);
     }
 
     private static string BalancedBody(string source, int start)

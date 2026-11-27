@@ -72,6 +72,10 @@ internal static class WireRecordSource
         "^[ \t]*public (?:sealed )?record (?:struct |class )?(\\w+)\\s*(?:<[^>]*>)?\\s*\\(",
         RegexOptions.Multiline | RegexOptions.CultureInvariant);
 
+    private static readonly Regex EmptyRecordDeclaration = new(
+        "^[ \t]*public (?:sealed )?record (?:struct |class )?(\\w+)\\s*(?:<[^>]*>)?\\s*;",
+        RegexOptions.Multiline | RegexOptions.CultureInvariant);
+
     /// <summary>Every record declaration the file carries, whether or not this reader could read its parameter list.</summary>
     private static readonly Regex RecordMarkers = new(
         "^[ \t]*public (?:sealed )?record (?:struct |class )?(\\w+)",
@@ -83,11 +87,7 @@ internal static class WireRecordSource
     /// <summary>A repository-relative path, resolved from the test assembly's own location.</summary>
     public static string RepositoryFile(string relative)
     {
-        DirectoryInfo? directory = new(AppContext.BaseDirectory);
-        while (directory is not null && !File.Exists(Path.Combine(directory.FullName, "AGENTS.md")))
-            directory = directory.Parent;
-        if (directory is null) throw new InvalidOperationException("repository root not found");
-        return Path.Combine(directory.FullName, relative);
+        return Path.Combine(TestRepositoryPaths.FindRepositoryRoot(), relative);
     }
 
     /// <summary>Every record the file declares, each with the members of its own parameter list.</summary>
@@ -102,6 +102,10 @@ internal static class WireRecordSource
             records.Add(new DeclaredRecord(
                 declaration.Groups[1].Value,
                 ParseParameterList(text.Substring(open + 1, close - open - 1))));
+        }
+        foreach (Match emptyDeclaration in EmptyRecordDeclaration.Matches(text))
+        {
+            records.Add(new DeclaredRecord(emptyDeclaration.Groups[1].Value, Array.Empty<DeclaredMember>()));
         }
 
         // A declaration this reader cannot see is a declaration no gate above judges, so it is refused by name rather

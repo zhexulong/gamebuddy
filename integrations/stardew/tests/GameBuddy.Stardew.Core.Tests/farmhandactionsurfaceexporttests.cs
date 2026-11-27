@@ -227,12 +227,7 @@ public sealed class FarmhandActionSurfaceExportTests
 
     private static string GeneratedSurfaceArtifactPath()
     {
-        var directory = new DirectoryInfo(AppContext.BaseDirectory);
-        while (directory is not null && !File.Exists(Path.Combine(directory.FullName, "AGENTS.md")))
-            directory = directory.Parent;
-        if (directory is null)
-            throw new InvalidOperationException("repository root not found");
-        return Path.Combine(directory.FullName, "integrations", "stardew", "action-development", "contracts", "generated", "action-surface.v1.json");
+        return Path.Combine(TestRepositoryPaths.FindRepositoryRoot(), "integrations", "stardew", "action-development", "contracts", "generated", "action-surface.v1.json");
     }
 
     private static bool MatchesFrozenIdentifier(string value) =>
