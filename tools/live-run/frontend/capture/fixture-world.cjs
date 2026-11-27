@@ -240,7 +240,7 @@ function prepareOwnWorld({ declaredDataRoot, runRoot, policy = "own" }) {
  * WHY NOT THE FARM NAME, which is what the driver used to claim. The product stages ONE world request carrying a
  * farm name (`WorldCreation.FarmName`, `integrations/stardew/WorldCreationBootstrap.cs:296`) and the game then
  * names the save FOLDER after it plus the unique id it mints when it writes the save (`SaveGame.cs:448`: the
- * filtered farm name, one underscore, digits - the rule `integrations/stardew/WorldCreationDecision.cs:145-151`
+ * filtered farm name, one underscore, digits - the rule `WorldCreationDecision.IsNativeSaveSlotFor`
  * restates). SMAPI echoes that folder and only that folder: `Context: loaded save 'GameBuddyFarm_455317305'`.
  * The farm name therefore never equals the string a save line carries, and comparing the two made this run's own
  * save line ANOTHER RUN'S: measured 2026-11-26, `SMAPI-latest.txt` flipped to `contested` with

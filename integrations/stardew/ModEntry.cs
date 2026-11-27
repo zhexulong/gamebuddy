@@ -2270,7 +2270,7 @@ public sealed partial class ModEntry : Mod
             state.Executions.InvalidateForLifecycle("bridge_disconnected");
             // WHY THE PEER WENT AWAY. `LocalPipeBridge` already keeps that answer (`workerTerminal`, with the kind and the fault
             // description) and this line used to print only that the bridge disconnected - the same gap its own comment names
-            // (`LocalPipeBridge.cs:246-251`). Measured 2026-11-26: six runs of `bridge_not_authenticated` on the Host side and
+            // (`LocalPipeBridge.PeekWorkerTerminal`). Measured 2026-11-26: six runs of `bridge_not_authenticated` on the Host side and
             // nothing on this side saying whether the peer closed, the reader faulted, or a frame was refused.
             this.Monitor.Log(
                 state.LocalPipeBridge.PeekWorkerTerminal is { } bridgeTerminal
