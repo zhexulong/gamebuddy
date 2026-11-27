@@ -1,5 +1,5 @@
 import { connectBridgeClient } from "./lib/stardew-multiplayer-agent-runtime.mjs";
-import { runLiveChannelSmoke } from "./lib/paired-channel-smoke.mjs";
+import { runLiveChannelSmoke } from "./lib/stardew-paired-channel-smoke.mjs";
 import { statSync } from "node:fs";
 import { readNativeClientConfig } from "./lib/stardew-native-smoke-harness-v1.mjs";
 

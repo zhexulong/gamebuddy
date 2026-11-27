@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
 
-import { createSmokeFactSink, runPairedChannelSmoke } from "./paired-channel-smoke.mjs";
+import { createSmokeFactSink, runPairedChannelSmoke } from "./stardew-paired-channel-smoke.mjs";
 
 /**
  * THE SMOKE'S THREE BEATS, DRIVEN WITH FAKES.
