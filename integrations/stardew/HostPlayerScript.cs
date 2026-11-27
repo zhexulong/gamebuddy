@@ -677,7 +677,14 @@ internal sealed class HostPlayerScriptChannel
         if (string.Equals(this.lastWaitReason, reason, StringComparison.Ordinal))
             return;
         this.lastWaitReason = reason;
-        this.monitor.Log($"GameBuddy HostPlayerScript waiting to walk: {reason}.", LogLevel.Info);
+        // THE WHOLE VECTOR, ONCE PER REASON CHANGE: "player_cannot_move" alone cost a whole live run, because the body that cannot move
+        // is the one fact and the engine's own state around it is what names the cause. Printed on change so a stuck body does not
+        // write a line per frame.
+        this.monitor.Log(
+            $"GameBuddy HostPlayerScript waiting to walk: {reason}; can_move={Game1.player.CanMove}; fade_to_black={Game1.fadeToBlack};"
+                + $" fade_in={Game1.fadeIn}; saving={Game1.game1.IsSaving}; event_up={Game1.eventUp}; menu={(Game1.activeClickableMenu is null ? "none" : Game1.activeClickableMenu.GetType().Name)};"
+                + $" using_tool={Game1.player.UsingTool}; day={Game1.dayOfMonth}; time={Game1.timeOfDay}.",
+            LogLevel.Info);
     }
 
     /// <summary>
