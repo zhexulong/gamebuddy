@@ -98,6 +98,7 @@ import { sessionEntries } from "../../lib/session-jsonl.mjs";
 import {
   planPollCount,
   readToolTiming as readToolTimingFromRecord,
+  TOOL_TIMING_CATEGORIES,
   TOOL_TIMING_INVARIANT_VIOLATED,
 } from "../../lib/tool-timing.mjs";
 import { executeFresh, TERMINAL_STATES } from "../../lib/stardew-native-smoke-harness-v1.mjs";
@@ -646,14 +647,6 @@ let bodyProgramJournal = null;
  * arrival. A call that never got a result (session cut off mid-call) has no duration and is left out rather than being
  * given an invented one.
  */
-const TOOL_TIMING_CATEGORIES = Object.freeze([
-  "delegate",
-  "plan_shape",
-  "plan_work",
-  "program_submit",
-  "program_status",
-  "flat_dispatch",
-]);
 const DELEGATE_TOOL_NAME = "delegate_game_task";
 // The planning tools: one answers what a step must supply, one compiles a written script into a program, submits it and
 // (for a short plan) holds its own turn until that program settles. `plan_work` is therefore named after the TOOL, not

@@ -84,7 +84,7 @@ import { assessMorningLiveness } from "./lib/morning-liveness.mjs";
 import { summarizeRunCost } from "./lib/run-cost-account.mjs";
 import { openAgentDrivenSession } from "./lib/stardew-multiplayer-agent-runtime.mjs";
 import { summarizeSystemFindings } from "./lib/system-findings.mjs";
-import { readToolTiming } from "./lib/tool-timing.mjs";
+import { readToolTiming, TOOL_TIMING_CATEGORIES as PAIRED_TOOL_TIMING_CATEGORIES } from "./lib/tool-timing.mjs";
 import { publishCadence } from "./live-run/game/action-cadence-reading.mjs";
 import { observeFresh, readNativeClientConfig } from "./lib/stardew-native-smoke-harness-v1.mjs";
 import {
@@ -1568,15 +1568,7 @@ function collectPairedSharedReadings({ hostLog, sessionJsonlPath, receipts, fact
   });
 }
 
-/** Which tool belongs to which category on the paired surface: the vocabulary is this topology`s, the reader is shared. */
-const PAIRED_TOOL_TIMING_CATEGORIES = Object.freeze([
-  "delegate",
-  "plan_shape",
-  "plan_work",
-  "program_submit",
-  "program_status",
-  "flat_dispatch",
-]);
+/** Which tool belongs to which category on the paired surface: the vocabulary is shared (`tool-timing.mjs`), only the tool mapping is this topology's. */
 const PAIRED_PLAN_TOOL_NAMES = Object.freeze(["stardew_plan_shape", "stardew_plan_work"]);
 
 function pairedToolTimingCategory(toolName) {

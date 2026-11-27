@@ -13,6 +13,14 @@ import { sessionEntries } from "./session-jsonl.mjs";
 
 export const TOOL_TIMING_LONGEST_LIMIT = 10;
 export const TOOL_TIMING_INVARIANT_VIOLATED = "TOOL_TIMING_INVARIANT_VIOLATED";
+export const TOOL_TIMING_CATEGORIES = Object.freeze([
+  "delegate",
+  "plan_shape",
+  "plan_work",
+  "program_submit",
+  "program_status",
+  "flat_dispatch",
+]);
 
 export function emptyCategoryTiming() {
   return Object.freeze({ calls: 0, sumMs: 0, medianMs: null, maxMs: null });
