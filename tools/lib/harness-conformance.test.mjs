@@ -2,7 +2,7 @@
 // broken, and must stay silent on the real checkout's good wiring.
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import test from "node:test";
@@ -276,7 +276,20 @@ test("gate check reports a gate that neither self-reports nor is declared", asyn
   );
 
   const names = harnessGateNames(repoRoot);
-  assert.deepEqual(checkGateFalsifiers({ gateNames: names, root: repoRoot, run: await runsOf(repoRoot, names) }), []);
+  // A TREE WITHOUT BUILD OUTPUTS MEASURES NOTHING, AND THAT IS THE TREE THIS SUITE IS ASKED ABOUT ON ITS OWN BYTES: `head_build`
+  // extracts a commit into a temporary directory with no `bin/`, `obj/` or `dist-test/`, so the gates that read those artifacts
+  // report `gate_measured_nothing` there while they measure normally in a working checkout - where `check-harness-conformance`
+  // still fails on it (round100, 2026-11-27: this assertion ran the whole population and saw nine such findings in an archive and
+  // none at all in the worktree). The population run below keeps every other code, so a gate that is undeclared, unreported or
+  // unreasoned still fails here.
+  const hasBuildOutputs = existsSync(join(repoRoot, "host", "dist-test"));
+  const runDependent = new Set(["gate_measured_nothing", "falsifier_signature_missing"]);
+  const wholeTree = checkGateFalsifiers({ gateNames: names, root: repoRoot, run: await runsOf(repoRoot, names) });
+  assert.deepEqual(
+    wholeTree.filter((entry) => hasBuildOutputs || !runDependent.has(entry.code)),
+    [],
+    "in a checkout every code counts; in a source archive the two codes a missing build output causes do not",
+  );
 });
 
 // Three findings are about the population rather than one gate's own run, and each NAMES its member: a gate no ledger
