@@ -1312,6 +1312,9 @@ export function readPairedOptions(argv = process.argv) {
     hostPlayerScriptRecords:
       value("host-player-script-records") ?? process.env.GAMEBUDDY_PAIRED_HOST_PLAYER_SCRIPT_RECORDS ?? null,
     sliceSeconds: Number(value("slice-seconds") ?? 0) || null,
+    // WHICH ROTATION THIS RUN IS IN: the single-player runner's own offset, so a second day asks for the second day's task
+    // instead of repeating the first one (measured 2026-11-27: the day was hardcoded to day 1 of run 0).
+    runOffset: Number(value("run-offset") ?? 0) || 0,
   });
 }
 
