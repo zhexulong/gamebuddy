@@ -34,7 +34,7 @@
     "integrations/stardew/StardewBodyController.cs": 2975,
     "integrations/stardew/tests/GameBuddy.Stardew.Core.Tests/BodyProgramAuthorityTests.cs": 2213,
     "integrations/stardew/tests/GameBuddy.Stardew.Integration.Tests/TargetFamilyCompletenessTests.cs": 2065,
-    "tools/lib/harness-conformance.mjs": 1955,
+    "tools/lib/harness-conformance.mjs": 1961,
     "tools/lib/multiday-baseline.mjs": 2111,
     "tools/lib/multiday-baseline.test.mjs": 2391,
     "tools/lib/stardew-native-local-player-fixture.mjs": 1796,

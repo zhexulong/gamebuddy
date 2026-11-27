@@ -337,15 +337,46 @@ export function evaluateSettingsAndWindowMode(root = REPO_ROOT) {
   };
 }
 
+/**
+ * The per-rule verdict `check-harness-conformance` reads.
+ *
+ * The rules are this gate's own finding prefixes, so the report cannot claim a rule it does not enforce: a finding whose
+ * prefix is absent from `RULES` is reported as an unclassified failure rather than silently passing a rule with no id.
+ */
+const RULES = Object.freeze([
+  "settings_field_dropped_in_store_write",
+  "settings_field_dropped_in_store_readback",
+  "settings_field_unchecked_in_store_readback",
+  "settings_field_dropped_in_store_project",
+  "settings_field_dropped_in_coordinator",
+  "settings_projection_missing_in_policy_mapper",
+  "settings_projection_dropped_in_composer",
+  "window_mode_missing_in_mod",
+  "window_mode_drift_in_client",
+]);
+
+function ruleChecks(findings) {
+  const named = RULES.map((id) => ({
+    id,
+    status: findings.some((finding) => finding.startsWith(`${id}:`)) ? "failed" : "passed",
+  }));
+  const unclassified = findings.some((finding) => !RULES.some((id) => finding.startsWith(`${id}:`)));
+  return unclassified ? [...named, { id: "finding_without_a_rule", status: "failed" }] : named;
+}
+
 function main(argv) {
   const result = evaluateSettingsAndWindowMode(REPO_ROOT);
+  const report = { ...result, checks: ruleChecks(result.findings) };
   const summary =
     `window modes examined ${result.windowModesExamined} · settings fields examined ${result.settingsFieldsExamined} · ` +
     `examined ${result.examined} · findings ${result.findings.length}`;
   if (argv.includes("--json")) {
-    process.stdout.write(`${JSON.stringify(result, null, 2)}\n`);
+    process.stdout.write(`${JSON.stringify(report, null, 2)}\n`);
   } else {
     process.stdout.write(`${summary}\n`);
+    // THE REPORT TRAVELS WITH THE SUMMARY: `check-harness-conformance` reads one JSON line from the default run, and a gate
+    // that only printed it under `--json` was `falsifier_signature_missing` (measured 2026-11-27).
+    process.stdout.write(`${JSON.stringify(report)}\n`);
     for (const finding of result.findings) {
       process.stderr.write(`  ${finding}\n`);
     }

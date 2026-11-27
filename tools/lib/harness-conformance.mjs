@@ -361,6 +361,12 @@ export function checkExperimentalRunners({
  * 2026-10-20; `checkGateFalsifiers` runs each of them again and reads the report it prints.
  */
 const GATES_WITH_FALSIFIER = Object.freeze([
+  // Prints `window modes examined N · settings fields examined M · examined T · findings K` and fails by naming the field and the
+  // layer that dropped it (`settings_field_dropped_in_store_write:windowMode`, `…_in_coordinator:…`, `…_in_composer:WindowMode`,
+  // `window_mode_missing_in_mod:background`, `window_mode_drift_in_client:background`), so its default run is the report this
+  // suite reads. Its falsifier is gates/product/check-stardew-player-settings-and-window-mode.test.mjs, which injects each of
+  // those five drops and reads the finding back, and an empty root as exit 2.
+  "check-stardew-player-settings-and-window-mode.mjs",
   // Prints `examined N · armed X · exempt Y` over a derived population of every call in `dialogue-web/src` that
   // destroys durable player content on a Host route, plus a `checks[]` verdict per rule (the press is armed, the
   // confirmation is the primitive, the exemptions are current), so its default run is the report this suite reads.
@@ -621,6 +627,15 @@ const GATES_WITH_FALSIFIER = Object.freeze([
   // names both, an inline literal that disagrees with the cited authority is invented, a re-valued debt entry expires,
   // and a source set with no request path blocks rather than passes.
   "check-stardew-invented-gates.mjs",
+  // Prints `line-range citations: N (debt) · symbol citations: M`, the engine exception beside its count, and a
+  // `checks[]` verdict enumerating its four rules (a range no baseline row records, a symbol the cited file does not
+  // carry, a row that outlived its citation, a cited file this tree does not hold). Its falsifier is
+  // gates/stardew/check-stardew-source-citations.test.mjs: the round99 reason replayed on the commit before the fix
+  // (f6ea803a^) is `citation_is_a_line_range` naming the range, the same claim citing a symbol resolves by declaration,
+  // a fixture literal resolves by mention, a renamed symbol is red by file and symbol, a converted citation leaves
+  // `citation_debt_row_stale`, one recorded row covers one site, and a missing decompiled mount, an unlistable
+  // repository and an empty population each block rather than pass.
+  "check-stardew-source-citations.mjs",
   // Prints `multiday_task_families examined N task-family pair(s) · rotation … · declared … · advertised … · status …`
   // plus a `checks[]` verdict enumerating its nine checks (a rotation task's family is one the world publishes, every
   // task action has a family, every rotation task names one, a declared family is one the catalog carries, an
@@ -866,6 +881,18 @@ const GATES_WITHOUT_FALSIFIER = Object.freeze([
       "a report, not a gate: it exits 0 unconditionally unless --fail-under <n> is passed, and no script, workflow or list in this repository passes one (`git grep -n fail-under` finds the flag only in its own header and its own argument parser), so nobody has defined what well-covered means and its default run has no threshold to fail against",
   },
   {
+    gate: "check-action-argument-bound-parity.mjs",
+    reason:
+      "prints its reading as lines (`arguments examined N · declared-only D · hand-written-only H · disagreeing X · " +
+      "agreed A · unreadable U`) rather than a `{gate, checks[]}` report, so a green run says nothing about whether the " +
+      "parity it asserts can fail; that is carried by gates/stardew/check-action-argument-bound-parity.test.mjs " +
+      "(`test:action-argument-bound-parity`), whose three `red-proof:` cases are the three finding codes - the tree the " +
+      "fix replaced (`8264f967^`) names every unreadable member and exits 1, `WARP_SOURCE_COORDINATE_SCHEMA` swapped back " +
+      "to `TILE_COORDINATE_SCHEMA` is the round99 `declared=-1..1000:written=0..1000` disagreement, a `maximum` deleted " +
+      "from the declaration is the second authority with nothing to disagree against, and a reading that lost one of " +
+      "its two sides is blocked rather than a pass over the other one",
+  },
+  {
     gate: "check-action-surface-artifact.mjs",
     reason:
       "prints its reading as one `{schema, status, actions, executable, readOnly}` line rather than a `{gate, checks[]}` " +
@@ -968,6 +995,16 @@ const GATES_WITHOUT_FALSIFIER = Object.freeze([
       "out of this repository into a copy under the OS temp directory, and injects a dropped argument, a dropped wire " +
       "key, a dropped Mod arm, an extra grammar skip, an unenumerable `toArgs`, an empty tree, and a Host-published " +
       "action id the Mod never declared in each of the three tables that names one",
+  },
+  {
+    gate: "check-action-surface-artifact.mjs",
+    reason:
+      "delegates to the Mod package's own `runActionSurfaceCheck`, so its default run prints that reader's verdict " +
+      "(`{schema, catalogRevision, status, artifact, actions, ...}`) rather than a `{gate, checks[]}` report; its " +
+      "falsifier is gates/stardew/check-action-surface-artifact.test.mjs, which copies the reader and the artifact into " +
+      "the OS temp directory and injects the 595-character `use_mine_ladder.expectedTargetId` description that refused " +
+      "the whole hello_ack list on 2026-11-25 (`stardew_action_surface_artifact_refused: stardew_action_surface_bounds`, " +
+      "exit 1) while the unmodified copy prints `actions examined 106` and exits 0",
   },
   {
     gate: "check-live-run-isolation.mjs",
@@ -1526,6 +1563,17 @@ const GATES_WITHOUT_FALSIFIER = Object.freeze([
       "prints one reading line rather than a `{gate, checks[]}` report, so a zero-finding run says nothing about " +
       "whether it can fail; tools/check-stardew-bundle-manifest.test.mjs (`test:stardew-bundle-manifest`) renames an " +
       "entry and moves an `<AssemblyName>`, asserting both mismatch directions by name",
+  },
+  {
+    gate: "check-tools-boundaries.mjs",
+    reason:
+      "prints `examined N module(s) · violations V (baseline B · new N · stale S)` and the violation lines under it, so its " +
+      "reading is lines and not a `{gate, checks[]}` report. Its falsifier is the injection recorded in its own " +
+      "`red-proof:` marker - planting a `tools/lib` module importing a Host production source turned the real run red " +
+      "with `new_boundary_violation`, and a baseline row for an edge nothing has turned it red with `stale_baseline_entry` " +
+      "(measured 2026-11-25 on c930d7ea, both injections removed); gates/arch/check-tools-boundaries.test.mjs " +
+      "(`test:tools-boundaries-ratchet`) replays both through the gate's exported judge, and its `zero_modules_examined` " +
+      "case is the blocked path nothing may pass through",
   },
   ...AUDIT_WITHOUT_SELF_REPORT.map((gate) => ({ gate, reason: AUDIT_WITHOUT_SELF_REPORT_REASON })),
 ]);
