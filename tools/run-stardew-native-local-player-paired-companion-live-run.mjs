@@ -2223,7 +2223,14 @@ async function waitForCompanionSpeech({ receipts, fromIndex, timeoutMs, now, pol
 function chatTextOfReceipt(receipt) {
   const direct = receipt?.payload?.text ?? receipt?.evidence?.text ?? null;
   if (typeof direct === "string" && direct.trim().length > 0) return direct.trim();
-  const evidence = typeof receipt.evidence === "string" ? receipt.evidence : "";
+  // THE EVIDENCE ARRIVES AS AN OBJECT (`{detail}`) on this wire and as a string in the fixtures: reading only the string
+  // made every real chat receipt look wordless, and S4 then called a companion who had answered "acted without speaking" (run 52).
+  const evidence =
+    typeof receipt.evidence === "string"
+      ? receipt.evidence
+      : typeof receipt?.evidence?.detail === "string"
+        ? receipt.evidence.detail
+        : "";
   const match = /(?:^|;)text=([^;]*)/u.exec(evidence);
   return match === null ? null : match[1].trim() || null;
 }

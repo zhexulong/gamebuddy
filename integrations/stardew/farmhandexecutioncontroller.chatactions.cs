@@ -84,7 +84,10 @@ internal sealed partial class ExecutionManager
         }
 
         return this.RememberTerminal(requestId, executionId, ExecutionState.Succeeded, "chat_message_sent",
-            $"recipient=all_players;length={text.Length};role={role};sent=true");
+            // THE WORDS TRAVEL WITH THE RECEIPT: a receipt that says only how long the line was cannot answer "did she
+            // say what she was asked", and every reader of this action (the paired run's memory slice among them) then has
+            // to trust a length. The message is already bounded by ChatMessageMaximumLength above.
+            $"recipient=all_players;length={text.Length};role={role};sent=true;text={text}");
     }
 
     /// <summary>
