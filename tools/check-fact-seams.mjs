@@ -134,7 +134,8 @@ const TAVERN_CONTRACT = "host/src/tavern/browser-contract/index.ts";
 const MANAGEMENT_CLIENT = "dialogue-web/src/management-pipeline-api.ts";
 const REFERENCE_CLIENT = "dialogue-web/src/reference-pipeline-api.ts";
 
-function generatedContractSeam(fact, contractPath, owner) {
+function generatedContractSeam(fact, slug, owner) {
+  const contractPath = `contracts/${slug}.v1.json`;
   const { outputs } = JSON.parse(readFileSync(join(REPOSITORY_ROOT, contractPath), "utf8"));
   const entries = Object.entries(outputs).filter(([target]) => target !== "cs");
   const typebox = entries.findIndex(([target]) => target === "typebox");
@@ -167,42 +168,24 @@ export const SEAMS = Object.freeze([
     },
     owner: "the composed game client lane",
   },
-  generatedContractSeam(
-    "deployment principal keys",
-    "contracts/deployment-principal.v1.json",
-    "the deployment identity lane",
-  ),
-  generatedContractSeam(
-    "observe-scene truncation reasons",
-    "contracts/observe-scene-truncation-reasons.v1.json",
-    "the stardew harness lane",
-  ),
-  generatedContractSeam(
-    "chat turn terminal states",
-    "contracts/chat-turn-terminal-states.v1.json",
-    "the chat live-run lane",
-  ),
-  generatedContractSeam(
-    "stardew facing directions",
-    "contracts/stardew-facing-directions.v1.json",
-    "the stardew action contract lane",
-  ),
-  generatedContractSeam(
-    "terminal execution states",
-    "contracts/terminal-execution-states.v1.json",
-    "the stardew harness lane",
-  ),
-  generatedContractSeam(
-    "live-source attestation kinds",
-    "contracts/live-source-attestation-kinds.v1.json",
-    "the stardew harness lane",
-  ),
-  generatedContractSeam(
-    "stardew maturity tiers",
-    "contracts/stardew-maturity-tiers.v1.json",
-    "the stardew action contract lane",
-  ),
-  generatedContractSeam("live-run window modes", "contracts/live-run-window-modes.v1.json", "the stardew harness lane"),
+  ...[
+    ["deployment principal keys", "deployment-principal", "the deployment identity lane"],
+    ["observe-scene truncation reasons", "observe-scene-truncation-reasons", "the stardew harness lane"],
+    ["chat turn terminal states", "chat-turn-terminal-states", "the chat live-run lane"],
+    ["stardew facing directions", "stardew-facing-directions", "the stardew action contract lane"],
+    ["terminal execution states", "terminal-execution-states", "the stardew harness lane"],
+    ["live-source attestation kinds", "live-source-attestation-kinds", "the stardew harness lane"],
+    ["stardew maturity tiers", "stardew-maturity-tiers", "the stardew action contract lane"],
+    ["live-run window modes", "live-run-window-modes", "the stardew harness lane"],
+    ["st-card persona fields", "st-card-persona-fields", "the tavern card import lane"],
+    ["game operational gate evidence keys", "game-operational-gate-evidence-keys", "the operational game gate lane"],
+    [
+      "game operational gate transition keys",
+      "game-operational-gate-transition-keys",
+      "the operational game gate lane",
+    ],
+    ["production game task ready keys", "production-game-task-ready-keys", "the operational game gate lane"],
+  ].map((args) => generatedContractSeam(...args)),
   {
     fact: "provider failure classes",
     authority: {

@@ -9,6 +9,7 @@ import {
   type ObserveSceneTruncationReason,
 } from "./observe-scene-truncation-reasons.generated.js";
 import {
+  EXECUTION_ENVELOPE_REQUEST_KEYS,
   hasExactKeys,
   hasExactKeysOrOptional,
   hasOnlyKeys,
@@ -4561,15 +4562,7 @@ export const EXECUTION_REQUEST_REQUIREMENTS: readonly ExecutionRequestRequiremen
     "the payload",
     "exactly {requestId, idempotencyKey, action, args, expectedRevision, deadlineMs}",
     "invalid_request",
-    (reading) =>
-      hasExactKeys(reading.request, [
-        "requestId",
-        "idempotencyKey",
-        "action",
-        "args",
-        "expectedRevision",
-        "deadlineMs",
-      ]),
+    (reading) => hasExactKeys(reading.request, EXECUTION_ENVELOPE_REQUEST_KEYS),
     (reading) => ({ ...reading, request: {} }),
   ),
   requirement(
@@ -6018,8 +6011,7 @@ function validateSnapshot(value: Record<string, unknown>): string | null {
  * admitted. `protocol.test.ts` walks the declaration's whole population and refuses each action once per required field.
  */
 function validateExecutionRequestEnvelope(value: Record<string, unknown>): string | null {
-  if (!hasExactKeys(value, ["requestId", "idempotencyKey", "action", "args", "expectedRevision", "deadlineMs"]))
-    return "invalid_request";
+  if (!hasExactKeys(value, EXECUTION_ENVELOPE_REQUEST_KEYS)) return "invalid_request";
   if (!isOpaqueId(value.requestId) || !isOpaqueId(value.idempotencyKey)) return "invalid_request_id";
   if (!isExecutionAction(value.action)) return "unknown_action";
   if (!isRecord(value.args) || Object.keys(value.args).length > EXECUTION_REQUEST_ARGUMENT_CEILING)

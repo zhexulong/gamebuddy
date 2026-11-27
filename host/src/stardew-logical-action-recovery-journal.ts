@@ -8,6 +8,7 @@ import {
   type BodyNodeAdmissionGrant,
   type ExecutionRequest,
 } from "./protocol.js";
+import { EXECUTION_ENVELOPE_REQUEST_KEYS } from "./protocol-target-facts.js";
 
 const STARDEW_LOGICAL_ACTION_RECOVERY_STATES = Object.freeze([
   "prepared",
@@ -1081,7 +1082,7 @@ function assertRecord(record: StardewLogicalActionRecoveryRecord): void {
 function isExecutionRequest(value: unknown): value is ExecutionRequest {
   if (
     !isRecord(value) ||
-    !exactKeys(value, ["requestId", "idempotencyKey", "action", "args", "expectedRevision", "deadlineMs"]) ||
+    !exactKeys(value, EXECUTION_ENVELOPE_REQUEST_KEYS) ||
     !validText(value.requestId) ||
     !validText(value.idempotencyKey) ||
     typeof value.action !== "string" ||

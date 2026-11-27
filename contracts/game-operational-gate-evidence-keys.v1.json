@@ -1,0 +1,26 @@
+{
+  "schema": "gamebuddy-game-operational-gate-evidence-keys/v1",
+  "purpose": "The nine exact wire keys of a game operational gate terminal evidence record shared by the Host validator and operational gate runner.",
+  "members": [
+    "schema",
+    "nonceSha256",
+    "piSessionId",
+    "surface",
+    "capabilityRevision",
+    "capabilityCount",
+    "transitions",
+    "terminalState",
+    "stopSettled"
+  ],
+  "outputs": {
+    "ts": {
+      "path": "host/src/game-operational-gate-evidence-keys.generated.ts",
+      "symbol": "GAME_OPERATIONAL_GATE_EVIDENCE_KEYS",
+      "type": "GameOperationalGateEvidenceKey"
+    },
+    "mjs": {
+      "path": "tools/game-operational-gate-evidence-keys.generated.mjs",
+      "symbol": "GAME_OPERATIONAL_GATE_EVIDENCE_KEYS"
+    }
+  }
+}

@@ -1,0 +1,16 @@
+{
+  "schema": "gamebuddy-st-card-persona-fields/v1",
+  "purpose": "The three persona dimension field names imported from SillyTavern character cards and validated by management operation evidence.",
+  "members": ["core", "interactionStyle", "expressionStyle"],
+  "outputs": {
+    "ts": {
+      "path": "host/src/st-card-persona-fields.generated.ts",
+      "symbol": "ST_CARD_PERSONA_FIELDS",
+      "type": "StCardPersonaField"
+    },
+    "mjs": {
+      "path": "tools/st-card-persona-fields.generated.mjs",
+      "symbol": "ST_CARD_PERSONA_FIELDS"
+    }
+  }
+}

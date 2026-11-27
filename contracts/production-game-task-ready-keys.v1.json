@@ -1,0 +1,16 @@
+{
+  "schema": "gamebuddy-production-game-task-ready-keys/v1",
+  "purpose": "The six exact IPC frame keys of the production game task ready signal shared by the Host ingress parser and operational gate runner.",
+  "members": ["gameSessionId", "kind", "nonceSha256", "piSessionId", "schema", "surface"],
+  "outputs": {
+    "ts": {
+      "path": "host/src/production-game-task-ready-keys.generated.ts",
+      "symbol": "PRODUCTION_GAME_TASK_READY_KEYS",
+      "type": "ProductionGameTaskReadyKey"
+    },
+    "mjs": {
+      "path": "tools/production-game-task-ready-keys.generated.mjs",
+      "symbol": "PRODUCTION_GAME_TASK_READY_KEYS"
+    }
+  }
+}

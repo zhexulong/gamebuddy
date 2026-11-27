@@ -13,7 +13,10 @@ import { spawn } from "node:child_process";
 import { basename, dirname, isAbsolute, join, relative, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { validateGameOperationalGatePreflight } from "./lib/game-operational-gate-preflight.mjs";
+import { GAME_OPERATIONAL_GATE_EVIDENCE_KEYS } from "./game-operational-gate-evidence-keys.generated.mjs";
+import { GAME_OPERATIONAL_GATE_TRANSITION_KEYS } from "./game-operational-gate-transition-keys.generated.mjs";
 import { LIVE_RUN_WINDOW_MODES } from "./live-run-window-modes.generated.mjs";
+import { PRODUCTION_GAME_TASK_READY_KEYS } from "./production-game-task-ready-keys.generated.mjs";
 
 const PROJECT_ROOT = resolve(fileURLToPath(new URL("../", import.meta.url)));
 const HOST_ROOT = join(PROJECT_ROOT, "host");
@@ -412,7 +415,7 @@ export async function runProductionOperationalGate({
 
 function parseTaskReady(value) {
   if (
-    !exactRecord(value, ["gameSessionId", "kind", "nonceSha256", "piSessionId", "schema", "surface"]) ||
+    !exactRecord(value, PRODUCTION_GAME_TASK_READY_KEYS) ||
     value.schema !== TASK_INGRESS_SCHEMA ||
     value.kind !== "ready" ||
     value.surface !== "game" ||
@@ -433,17 +436,7 @@ function parseTaskReady(value) {
 
 function parseTerminalEvidence(value) {
   if (
-    !exactRecord(value, [
-      "capabilityCount",
-      "capabilityRevision",
-      "nonceSha256",
-      "piSessionId",
-      "schema",
-      "stopSettled",
-      "surface",
-      "terminalState",
-      "transitions",
-    ]) ||
+    !exactRecord(value, GAME_OPERATIONAL_GATE_EVIDENCE_KEYS) ||
     value.schema !== TERMINAL_EVIDENCE_SCHEMA ||
     !SHA256.test(value.nonceSha256) ||
     !OPAQUE_ID.test(value.piSessionId) ||
@@ -452,12 +445,7 @@ function parseTerminalEvidence(value) {
     !safeCount(value.capabilityCount) ||
     value.terminalState !== "completed" ||
     value.stopSettled !== true ||
-    !exactRecord(value.transitions, [
-      "allPostconditionsObserved",
-      "count",
-      "distinctActionCount",
-      "freshObservationCount",
-    ]) ||
+    !exactRecord(value.transitions, GAME_OPERATIONAL_GATE_TRANSITION_KEYS) ||
     value.transitions.count !== 2 ||
     value.transitions.distinctActionCount !== 2 ||
     value.transitions.freshObservationCount !== 2 ||

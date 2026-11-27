@@ -8,6 +8,15 @@
 
 import { STARDEW_TOOL_CATEGORIES } from "./stardew-tool-categories.generated.js";
 
+export const EXECUTION_ENVELOPE_REQUEST_KEYS = [
+  "requestId",
+  "idempotencyKey",
+  "action",
+  "args",
+  "expectedRevision",
+  "deadlineMs",
+] as const;
+
 export function isBoundedNonEmptyString(value: unknown, maxLength: number): value is string {
   return typeof value === "string" && value.length >= 1 && value.length <= maxLength;
 }

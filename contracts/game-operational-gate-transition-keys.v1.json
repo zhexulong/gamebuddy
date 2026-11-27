@@ -1,0 +1,16 @@
+{
+  "schema": "gamebuddy-game-operational-gate-transition-keys/v1",
+  "purpose": "The four exact wire keys of the transitions summary nested inside game operational gate terminal evidence.",
+  "members": ["count", "distinctActionCount", "freshObservationCount", "allPostconditionsObserved"],
+  "outputs": {
+    "ts": {
+      "path": "host/src/game-operational-gate-transition-keys.generated.ts",
+      "symbol": "GAME_OPERATIONAL_GATE_TRANSITION_KEYS",
+      "type": "GameOperationalGateTransitionKey"
+    },
+    "mjs": {
+      "path": "tools/game-operational-gate-transition-keys.generated.mjs",
+      "symbol": "GAME_OPERATIONAL_GATE_TRANSITION_KEYS"
+    }
+  }
+}

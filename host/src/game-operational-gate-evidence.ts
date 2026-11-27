@@ -6,6 +6,8 @@ import type {
   IntegrationStateView,
 } from "./game-integration-adapter.js";
 import type { GameConnection } from "./game-connection.js";
+import { GAME_OPERATIONAL_GATE_EVIDENCE_KEYS } from "./game-operational-gate-evidence-keys.generated.js";
+import { GAME_OPERATIONAL_GATE_TRANSITION_KEYS } from "./game-operational-gate-transition-keys.generated.js";
 
 /** Strict, content-free source-owned IPC contract for the operational Game gate. */
 export const GAME_OPERATIONAL_GATE_EVIDENCE_SCHEMA = "gamebuddy-game-operational-gate-evidence/v2";
@@ -53,20 +55,7 @@ type AcceptedTransition = Readonly<{
  * without a new reviewed schema revision.
  */
 export function validateGameOperationalGateEvidence(value: unknown): GameOperationalGateEvidence | null {
-  if (
-    !exactRecord(value, [
-      "schema",
-      "nonceSha256",
-      "piSessionId",
-      "surface",
-      "capabilityRevision",
-      "capabilityCount",
-      "transitions",
-      "terminalState",
-      "stopSettled",
-    ])
-  )
-    return null;
+  if (!exactRecord(value, GAME_OPERATIONAL_GATE_EVIDENCE_KEYS)) return null;
   if (
     value.schema !== GAME_OPERATIONAL_GATE_EVIDENCE_SCHEMA ||
     !sha256(value.nonceSha256) ||
@@ -74,12 +63,7 @@ export function validateGameOperationalGateEvidence(value: unknown): GameOperati
     value.surface !== "game" ||
     !revision(value.capabilityRevision) ||
     !count(value.capabilityCount) ||
-    !exactRecord(value.transitions, [
-      "count",
-      "distinctActionCount",
-      "freshObservationCount",
-      "allPostconditionsObserved",
-    ]) ||
+    !exactRecord(value.transitions, GAME_OPERATIONAL_GATE_TRANSITION_KEYS) ||
     value.transitions.count !== 2 ||
     !distinctActionCount(value.transitions.distinctActionCount) ||
     value.transitions.freshObservationCount !== 2 ||

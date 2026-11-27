@@ -40,6 +40,7 @@ const COMPANION_LOCALE_PATTERN = /^[A-Za-z]{2,8}(?:-[A-Za-z0-9]{2,16}){0,3}$/;
 import { launchDesktopCompositionGateChild } from "./desktop-composition-launch.mjs";
 import { readMountedTavernManagementProfile } from "./lib/tavern-mounted-operation-vocabulary.mjs";
 import { OPERATOR_GATEWAY_PROVIDER_ID } from "./lib/operator-gateway.mjs";
+import { ST_CARD_PERSONA_FIELDS } from "./st-card-persona-fields.generated.mjs";
 
 const HOST_ROOT = resolve(fileURLToPath(new URL("../host/", import.meta.url)));
 const OUTPUT_ROOT = process.env.GAMEBUDDY_TAVERN_GATE_OUTPUT_ROOT
@@ -936,7 +937,7 @@ async function exerciseOperations(origin, client) {
     if (typeof profile.name !== "string" || profile.name.length === 0)
       throw new Error("companion_profile_name_missing");
     if (typeof profile.persona?.present !== "boolean") throw new Error("companion_profile_persona_missing");
-    for (const dimension of ["core", "interactionStyle", "expressionStyle"]) {
+    for (const dimension of ST_CARD_PERSONA_FIELDS) {
       const value = profile.persona[dimension];
       if (value !== null && (typeof value !== "string" || value.length === 0))
         throw new Error("companion_profile_persona_dimension_invalid");

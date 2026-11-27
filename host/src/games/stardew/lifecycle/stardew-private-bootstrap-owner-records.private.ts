@@ -35,7 +35,15 @@ type StardewBootstrapGuardianState =
   | "ai_settled_player_preserved"
   | "contained"
   | "quarantined";
-type StardewBootstrapRoleState = "reserved" | "armed" | "active" | "closing" | "contained" | "quarantined";
+export const STARDEW_BOOTSTRAP_ROLE_STATES = [
+  "reserved",
+  "armed",
+  "active",
+  "closing",
+  "contained",
+  "quarantined",
+] as const;
+export type StardewBootstrapRoleState = (typeof STARDEW_BOOTSTRAP_ROLE_STATES)[number];
 
 type StardewPrivateBootstrapOwnerRecordBase = Readonly<{
   schema: typeof OWNER_SCHEMA;

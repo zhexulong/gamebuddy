@@ -5,6 +5,7 @@ import { ST_CARD_DECODER_LIMITS_V1 } from "./tavern/compatibility-manifest.v1.js
 import { isCompletePngFile } from "./tavern/companion-avatar/index.js";
 import { MAX_WORLDBOOK_SCAN_DEPTH, type WorldBookEntry } from "./worldbook.js";
 import type { StCardImportOmittedMacro } from "./tavern/types.js";
+import type { StCardPersonaField } from "./st-card-persona-fields.generated.js";
 
 const MAX_JSON_DEPTH = ST_CARD_DECODER_LIMITS_V1.jsonDepth;
 const MAX_JSON_NODES = ST_CARD_DECODER_LIMITS_V1.jsonNodes;
@@ -193,7 +194,7 @@ export type StCardImportReport = Readonly<{
   format?: "st-v2" | "st-v3";
   candidate?: StCardImportCandidate;
   /** Soft hints for a frontend notice (never a gate) - see StCardImportPreview. */
-  softHints: readonly Readonly<{ field: "core" | "interactionStyle" | "expressionStyle"; chars: number }>[];
+  softHints: readonly Readonly<{ field: StCardPersonaField; chars: number }>[];
   /** Bounded, counted losses. An import that drops material says so here. */
   losses: readonly StCardImportLoss[];
   dispositions: readonly StCardImportDisposition[];
@@ -231,7 +232,7 @@ export type StCardImportPreview = Readonly<{
   losses: readonly StCardImportLoss[];
   /** Soft hints for a frontend notice (never a gate): unusually long persona
    *  fields that may raise per-turn token use. The player decides. */
-  softHints: readonly Readonly<{ field: "core" | "interactionStyle" | "expressionStyle"; chars: number }>[];
+  softHints: readonly Readonly<{ field: StCardPersonaField; chars: number }>[];
 }>;
 
 /**
@@ -549,7 +550,7 @@ function previewFromValue(value: Record<string, unknown>, fallbackProfileId: str
   // "this description is long (N chars), it may raise per-turn token use"
   // notice; the player decides and continues.
   const LONG_FIELD_SOFT_HINT_CHARS = 4_000;
-  const longPersonaFields: Array<{ field: "core" | "interactionStyle" | "expressionStyle"; chars: number }> =
+  const longPersonaFields: Array<{ field: StCardPersonaField; chars: number }> =
     persona === undefined
       ? []
       : (

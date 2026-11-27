@@ -155,6 +155,20 @@ const LIVE_SOURCE_ATTESTATION_KINDS_INPUTS = Object.freeze([
 ]);
 const STARDEW_MATURITY_TIERS_CONTRACT = "contracts/stardew-maturity-tiers.v1.json";
 const STARDEW_MATURITY_TIERS_INPUTS = Object.freeze([STARDEW_MATURITY_TIERS_CONTRACT, VOCABULARY_GENERATOR]);
+const ST_CARD_PERSONA_FIELDS_CONTRACT = "contracts/st-card-persona-fields.v1.json";
+const ST_CARD_PERSONA_FIELDS_INPUTS = Object.freeze([ST_CARD_PERSONA_FIELDS_CONTRACT, VOCABULARY_GENERATOR]);
+const GAME_OPERATIONAL_GATE_EVIDENCE_CONTRACT = "contracts/game-operational-gate-evidence-keys.v1.json";
+const GAME_OPERATIONAL_GATE_EVIDENCE_INPUTS = Object.freeze([
+  GAME_OPERATIONAL_GATE_EVIDENCE_CONTRACT,
+  VOCABULARY_GENERATOR,
+]);
+const GAME_OPERATIONAL_GATE_TRANSITION_CONTRACT = "contracts/game-operational-gate-transition-keys.v1.json";
+const GAME_OPERATIONAL_GATE_TRANSITION_INPUTS = Object.freeze([
+  GAME_OPERATIONAL_GATE_TRANSITION_CONTRACT,
+  VOCABULARY_GENERATOR,
+]);
+const PRODUCTION_GAME_TASK_READY_CONTRACT = "contracts/production-game-task-ready-keys.v1.json";
+const PRODUCTION_GAME_TASK_READY_INPUTS = Object.freeze([PRODUCTION_GAME_TASK_READY_CONTRACT, VOCABULARY_GENERATOR]);
 const SNAPSHOT_SAMPLE_PROJECT =
   "integrations/stardew/tests/GameBuddy.Stardew.Integration.Tests/GameBuddy.Stardew.Integration.Tests.csproj";
 const SNAPSHOT_SAMPLE_TEST =
@@ -429,6 +443,94 @@ export const ARTEFACT_PRODUCERS = Object.freeze([
     },
     requires: { commands: [], paths: [...STARDEW_MATURITY_TIERS_INPUTS] },
     inputs: [...STARDEW_MATURITY_TIERS_INPUTS],
+  },
+  {
+    artefact: "host/src/st-card-persona-fields.generated.ts",
+    producer: `node ${VOCABULARY_GENERATOR} --contract ${ST_CARD_PERSONA_FIELDS_CONTRACT} --target ts`,
+    run: {
+      kind: "stdout",
+      command: process.execPath,
+      args: [VOCABULARY_GENERATOR, "--contract", ST_CARD_PERSONA_FIELDS_CONTRACT, "--target", "ts"],
+    },
+    requires: { commands: [], paths: [...ST_CARD_PERSONA_FIELDS_INPUTS] },
+    inputs: [...ST_CARD_PERSONA_FIELDS_INPUTS],
+  },
+  {
+    artefact: "tools/st-card-persona-fields.generated.mjs",
+    producer: `node ${VOCABULARY_GENERATOR} --contract ${ST_CARD_PERSONA_FIELDS_CONTRACT} --target mjs`,
+    run: {
+      kind: "stdout",
+      command: process.execPath,
+      args: [VOCABULARY_GENERATOR, "--contract", ST_CARD_PERSONA_FIELDS_CONTRACT, "--target", "mjs"],
+    },
+    requires: { commands: [], paths: [...ST_CARD_PERSONA_FIELDS_INPUTS] },
+    inputs: [...ST_CARD_PERSONA_FIELDS_INPUTS],
+  },
+  {
+    artefact: "host/src/game-operational-gate-evidence-keys.generated.ts",
+    producer: `node ${VOCABULARY_GENERATOR} --contract ${GAME_OPERATIONAL_GATE_EVIDENCE_CONTRACT} --target ts`,
+    run: {
+      kind: "stdout",
+      command: process.execPath,
+      args: [VOCABULARY_GENERATOR, "--contract", GAME_OPERATIONAL_GATE_EVIDENCE_CONTRACT, "--target", "ts"],
+    },
+    requires: { commands: [], paths: [...GAME_OPERATIONAL_GATE_EVIDENCE_INPUTS] },
+    inputs: [...GAME_OPERATIONAL_GATE_EVIDENCE_INPUTS],
+  },
+  {
+    artefact: "tools/game-operational-gate-evidence-keys.generated.mjs",
+    producer: `node ${VOCABULARY_GENERATOR} --contract ${GAME_OPERATIONAL_GATE_EVIDENCE_CONTRACT} --target mjs`,
+    run: {
+      kind: "stdout",
+      command: process.execPath,
+      args: [VOCABULARY_GENERATOR, "--contract", GAME_OPERATIONAL_GATE_EVIDENCE_CONTRACT, "--target", "mjs"],
+    },
+    requires: { commands: [], paths: [...GAME_OPERATIONAL_GATE_EVIDENCE_INPUTS] },
+    inputs: [...GAME_OPERATIONAL_GATE_EVIDENCE_INPUTS],
+  },
+  {
+    artefact: "host/src/game-operational-gate-transition-keys.generated.ts",
+    producer: `node ${VOCABULARY_GENERATOR} --contract ${GAME_OPERATIONAL_GATE_TRANSITION_CONTRACT} --target ts`,
+    run: {
+      kind: "stdout",
+      command: process.execPath,
+      args: [VOCABULARY_GENERATOR, "--contract", GAME_OPERATIONAL_GATE_TRANSITION_CONTRACT, "--target", "ts"],
+    },
+    requires: { commands: [], paths: [...GAME_OPERATIONAL_GATE_TRANSITION_INPUTS] },
+    inputs: [...GAME_OPERATIONAL_GATE_TRANSITION_INPUTS],
+  },
+  {
+    artefact: "tools/game-operational-gate-transition-keys.generated.mjs",
+    producer: `node ${VOCABULARY_GENERATOR} --contract ${GAME_OPERATIONAL_GATE_TRANSITION_CONTRACT} --target mjs`,
+    run: {
+      kind: "stdout",
+      command: process.execPath,
+      args: [VOCABULARY_GENERATOR, "--contract", GAME_OPERATIONAL_GATE_TRANSITION_CONTRACT, "--target", "mjs"],
+    },
+    requires: { commands: [], paths: [...GAME_OPERATIONAL_GATE_TRANSITION_INPUTS] },
+    inputs: [...GAME_OPERATIONAL_GATE_TRANSITION_INPUTS],
+  },
+  {
+    artefact: "host/src/production-game-task-ready-keys.generated.ts",
+    producer: `node ${VOCABULARY_GENERATOR} --contract ${PRODUCTION_GAME_TASK_READY_CONTRACT} --target ts`,
+    run: {
+      kind: "stdout",
+      command: process.execPath,
+      args: [VOCABULARY_GENERATOR, "--contract", PRODUCTION_GAME_TASK_READY_CONTRACT, "--target", "ts"],
+    },
+    requires: { commands: [], paths: [...PRODUCTION_GAME_TASK_READY_INPUTS] },
+    inputs: [...PRODUCTION_GAME_TASK_READY_INPUTS],
+  },
+  {
+    artefact: "tools/production-game-task-ready-keys.generated.mjs",
+    producer: `node ${VOCABULARY_GENERATOR} --contract ${PRODUCTION_GAME_TASK_READY_CONTRACT} --target mjs`,
+    run: {
+      kind: "stdout",
+      command: process.execPath,
+      args: [VOCABULARY_GENERATOR, "--contract", PRODUCTION_GAME_TASK_READY_CONTRACT, "--target", "mjs"],
+    },
+    requires: { commands: [], paths: [...PRODUCTION_GAME_TASK_READY_INPUTS] },
+    inputs: [...PRODUCTION_GAME_TASK_READY_INPUTS],
   },
   {
     artefact: "host/src/game-browser-contract/stardew-cabin-occupancy-unknown-reasons.generated.ts",

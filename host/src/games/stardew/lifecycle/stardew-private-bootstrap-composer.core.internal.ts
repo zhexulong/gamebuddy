@@ -95,11 +95,13 @@ import type {
   StardewPlayerHostLaunch,
   StardewPrivateBootstrapComposition,
 } from "./stardew-private-bootstrap-composer.js";
-import type {
-  StardewExternalPlayerHostPhaseAOwnerOwnerRecord,
-  StardewGuardianBinding,
-  StardewOwnedPlayerHostBootstrapOwnerRecord,
-  StardewPrivateBootstrapOwnerRecord,
+import {
+  STARDEW_BOOTSTRAP_ROLE_STATES,
+  type StardewBootstrapRoleState,
+  type StardewExternalPlayerHostPhaseAOwnerOwnerRecord,
+  type StardewGuardianBinding,
+  type StardewOwnedPlayerHostBootstrapOwnerRecord,
+  type StardewPrivateBootstrapOwnerRecord,
 } from "./stardew-private-bootstrap-owner-records.private.js";
 
 /**
@@ -6390,13 +6392,8 @@ function isOwnerStateMatrix(value: Record<string, unknown>): boolean {
   const player = value.playerHostState;
   const ai = value.aiClientState;
   const recovery = value.recoveryInstanceId;
-  const role = (item: unknown): item is "reserved" | "armed" | "active" | "closing" | "contained" | "quarantined" =>
-    item === "reserved" ||
-    item === "armed" ||
-    item === "active" ||
-    item === "closing" ||
-    item === "contained" ||
-    item === "quarantined";
+  const role = (item: unknown): item is StardewBootstrapRoleState =>
+    typeof item === "string" && (STARDEW_BOOTSTRAP_ROLE_STATES as readonly string[]).includes(item);
   if (!role(player) || !role(ai)) return false;
   if (parent === "reserved" && guardian === "reserved")
     return player === "reserved" && ai === "reserved" && recovery === null && value.cleanupDisposition === "pending";

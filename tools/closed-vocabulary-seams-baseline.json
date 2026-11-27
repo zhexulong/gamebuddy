@@ -70,14 +70,6 @@
       ]
     },
     {
-      "key": "action|args|deadlineMs|expectedRevision|idempotencyKey|requestId",
-      "count": 6,
-      "files": [
-        "host/src/protocol.ts",
-        "host/src/stardew-logical-action-recovery-journal.ts"
-      ]
-    },
-    {
       "key": "actionHint|direction|distance|kind|name|ref",
       "count": 6,
       "files": [
@@ -92,14 +84,6 @@
         "host/src/protocol.ts",
         "integrations/stardew/src/Core/BodyPrograms/OpenBodyProgramJournalAuthority.cs",
         "integrations/stardew/src/Core/Protocol/BridgeProtocol.cs"
-      ]
-    },
-    {
-      "key": "active|armed|closing|contained|quarantined|reserved",
-      "count": 6,
-      "files": [
-        "host/src/games/stardew/lifecycle/stardew-private-bootstrap-composer.core.internal.ts",
-        "host/src/games/stardew/lifecycle/stardew-private-bootstrap-owner-records.private.ts"
       ]
     },
     {
@@ -161,14 +145,6 @@
         "tools/run-stardew-native-local-player-water-crop-smoke.mjs",
         "tools/run-stardew-native-local-player-water-pet-bowl-smoke.mjs",
         "tools/run-stardew-native-local-player-water-slime-hutch-trough-smoke.mjs"
-      ]
-    },
-    {
-      "key": "allPostconditionsObserved|count|distinctActionCount|freshObservationCount",
-      "count": 4,
-      "files": [
-        "host/src/game-operational-gate-evidence.ts",
-        "tools/run-game-operational-gate.mjs"
       ]
     },
     {
@@ -308,14 +284,6 @@
       ]
     },
     {
-      "key": "capabilityCount|capabilityRevision|nonceSha256|piSessionId|schema|stopSettled|surface|terminalState|transitions",
-      "count": 9,
-      "files": [
-        "host/src/game-operational-gate-evidence.ts",
-        "tools/run-game-operational-gate.mjs"
-      ]
-    },
-    {
       "key": "characters|chat|memory",
       "count": 3,
       "files": [
@@ -440,14 +408,6 @@
       "files": [
         "host/src/continuity-semantic-game-runtime-binding/continuity-semantic-game-runtime-binding.ts",
         "host/src/stardew-execution-recovery-supervisor.ts"
-      ]
-    },
-    {
-      "key": "core|expressionStyle|interactionStyle",
-      "count": 3,
-      "files": [
-        "host/src/st-card-import.ts",
-        "tools/run-tavern-management-operation-evidence.mjs"
       ]
     },
     {
@@ -642,14 +602,6 @@
         "tools/lib/chat-run-audit.mjs",
         "tools/live-run/chat/chat-audit-contract.mjs",
         "tools/live-run/chat/probe-manifest.mjs"
-      ]
-    },
-    {
-      "key": "gameSessionId|kind|nonceSha256|piSessionId|schema|surface",
-      "count": 6,
-      "files": [
-        "host/src/production-game-task-ingress.internal.ts",
-        "tools/run-game-operational-gate.mjs"
       ]
     },
     {

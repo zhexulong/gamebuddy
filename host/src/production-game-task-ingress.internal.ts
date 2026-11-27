@@ -1,3 +1,5 @@
+import { PRODUCTION_GAME_TASK_READY_KEYS } from "./production-game-task-ready-keys.generated.js";
+
 /**
  * Private launch-owned Game task ingress. The launcher is the only producer of
  * dispatch records; this module is the child-side consumer and owns the
@@ -58,8 +60,8 @@ type ControllerOptions = Readonly<{
   transport?: ProductionGameTaskIngressTransport;
 }>;
 
-const READY_KEYS = ["gameSessionId", "kind", "nonceSha256", "piSessionId", "schema", "surface"] as const;
-const DISPATCH_KEYS = ["gameSessionId", "kind", "nonceSha256", "piSessionId", "schema", "surface", "task"] as const;
+const READY_KEYS = PRODUCTION_GAME_TASK_READY_KEYS;
+const DISPATCH_KEYS = [...PRODUCTION_GAME_TASK_READY_KEYS, "task"] as const;
 
 /** Returns a parsed immutable readiness record, or null for every protocol error. */
 export function parseProductionGameTaskReady(value: unknown): ProductionGameTaskReadyV1 | null {
