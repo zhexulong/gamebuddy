@@ -211,8 +211,15 @@ export const DAY_ONE_CLAIM_MARKERS = Object.freeze([
 // Ninety seconds of a first turn with no dispatch is a fact about the run, not a slow game.
 const MORNING_DISPATCH_WAIT_MS = 120_000;
 const MORNING_SETTLE_MS = 60_000;
-/** The wall-clock budget for the day itself: about 09:00 to 18:00 at the engine's 10-minutes-per-7-seconds, plus room for the sampling cost. */
-const DAY_WINDOW_MS = 540_000;
+/**
+ * The wall-clock budget for the day itself: about 09:00 to 18:00 at the engine's 10-minutes-per-7-seconds.
+ *
+ * MEASURED, NOT CHOSEN: a day whose task is a real piece of farm work (`clear_and_plant_long_patch`, eighteen contiguous tiles tilled and
+ * planted) ran its whole window to 18:00 with seventeen `till_soil` receipts and still ended `task_purpose_not_achieved` - she was still
+ * working when the clock reached the end (measured 2026-11-27, `multiplayer-loop-1e89f4f3`). A window shorter than the day it names measures
+ * the harness, so the budget is the day: 09:00 to 18:00 plus the sampling cost.
+ */
+const DAY_WINDOW_MS = 900_000;
 /** One turn of the day loop: the game clock moves a few game minutes in this time, so the 10:00/12:00/15:00 thresholds are reachable. */
 const DAY_TICK_MS = 1_000;
 /** The second day is bounded shorter than the first: its job is the rotation and the two cross-day gates, and round100's budget is a single run. */
