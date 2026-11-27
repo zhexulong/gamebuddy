@@ -1470,8 +1470,13 @@ export async function runPairedLiveRun({
     console.log(line);
   };
 
+  // WHICH SESSION DELIVERED EACH FACT. S4's census measured two `multiplayer_chat` facts after the boundary with `observes:0` and no receipt, and the difference between "the line reached the
+  // session that replaced the old one" and "it was the old session's tail" is exactly what decides where the turn was lost. Every fact is counted under the generation it arrived in.
+  let sessionGeneration = 0;
+  const factsByGeneration = new Map();
   const onFact = (fact) => {
     const atMs = now() - startedAtMs;
+    factsByGeneration.set(sessionGeneration, (factsByGeneration.get(sessionGeneration) ?? 0) + 1);
     if (fact.type === "execution_receipt") {
       // Every receipt in this run is hers: the run dispatches nothing through her client, and the Host player's acts
       // arrive as script records instead of receipts.
@@ -1577,6 +1582,7 @@ export async function runPairedLiveRun({
       },
     });
     session = await openSessionWhenThePipeExists(openSession, { now, pollMs });
+    sessionGeneration += 1;
     // HER SIDE NEEDS A MOMENT TO DROP THE OLD GENERATION: the Mod admits ONE bridge consumer, so a connection opened in the same instant is admitted and then invalidated (`her log: invalidated the
     // local execution because the bridge disconnected`), which left S4 asking a session that never observed anything (measured 2026-11-26: `herAfterBoundary={observes:0,facts:[multiplayer_chat x2]}`).
     // The boundary is established when a fresh observation answers, and that reading is what S4 is allowed to rely on.
@@ -2023,6 +2029,7 @@ export async function runPairedLiveRun({
         .filter((fact) => String(fact?.semanticKind ?? fact?.kind ?? "") === "navigation_observe").length,
       receipts: receipts.slice(herVoiceMark).map((receipt) => `${receipt.actionId}/${receipt.state}`),
       facts: worldFacts.slice(boundaryFactMark).map((fact) => String(fact?.semanticKind ?? fact?.kind ?? "none")),
+      factsByGeneration: Object.fromEntries(factsByGeneration),
     });
     return judgeCrossDayMemory({
       herAfterBoundary,
