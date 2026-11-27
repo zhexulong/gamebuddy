@@ -10,7 +10,7 @@ import {
   type StardewInstallationCandidate,
   WINDOWS_PATH_MAX_LENGTH,
 } from "./internal.js";
-import type { StardewSteamSource } from "./source.js";
+import type { StardewSteamSource, WindowsSteamRootSourceKind } from "./source.js";
 
 export type StardewInstallationDiscoveryProviderResult = Readonly<{
   candidates: readonly StardewInstallationCandidate[];
@@ -104,9 +104,7 @@ export function createStardewInstallationDiscoveryProvider(
   /** Steam's arm: a library root becomes an install root only through this game's app manifest. */
   const readSteamRoots = async (): Promise<StardewSourceRoots> => {
     const diagnostics: DiscoveryDiagnostic[] = [];
-    const roots: Array<
-      readonly ["steam-registry" | "steam-vdf" | "known-location", string, StardewCandidateModLoader]
-    > = [];
+    const roots: Array<readonly [WindowsSteamRootSourceKind, string, StardewCandidateModLoader]> = [];
     if (source === undefined) {
       diagnostics.push("source-unavailable");
     } else {
@@ -117,10 +115,7 @@ export function createStardewInstallationDiscoveryProvider(
         facts = { roots: [], diagnostics: ["source-unavailable"] };
       }
       diagnostics.push(...facts.diagnostics);
-      const addRoot = async (
-        sourceKind: "steam-registry" | "steam-vdf" | "known-location",
-        steamLibraryRoot: string,
-      ) => {
+      const addRoot = async (sourceKind: WindowsSteamRootSourceKind, steamLibraryRoot: string) => {
         const normalizedLibraryRoot = normalizeWindowsPath(steamLibraryRoot);
         if (normalizedLibraryRoot === undefined) {
           diagnostics.push("invalid-app-manifest");

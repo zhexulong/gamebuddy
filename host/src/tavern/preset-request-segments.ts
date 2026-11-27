@@ -41,6 +41,7 @@ import {
 
 import type { IdentityProfile } from "../identity-profile.js";
 import { macroTable, renderMacros } from "./macro-engine.js";
+import type { PresetSegmentRole } from "./preset-assembler.js";
 import type { MacroContext } from "./preset-macros.js";
 import type { PresetBindingStore } from "./preset-binding.js";
 import { type PresetSamplingValues, presetSamplingParams } from "./preset-sampling.js";
@@ -240,7 +241,7 @@ export async function publishPresetRequestSegments(
  * The returned array is always a new one: the vendor keeps the reference it was given when this seam is absent, so
  * returning the same array here would make "placed nothing" and "placed everything" indistinguishable to a reader.
  */
-function wireRoleOf(role: "system" | "user" | "assistant"): "user" | "assistant" {
+function wireRoleOf(role: PresetSegmentRole): "user" | "assistant" {
   // Mid-conversation `system` messages are dropped by `pi-ai` `collapseSystemMessages`, so post-head `system`
   // entries map to `user`, while `assistant` (prefill / assistant-depth injections) is preserved faithfully.
   return role === "assistant" ? "assistant" : "user";

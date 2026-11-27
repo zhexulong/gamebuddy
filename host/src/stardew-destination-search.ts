@@ -1,4 +1,9 @@
-import type { DestinationIndexResult, DestinationIndexRow, NavigationReadResult } from "./protocol.js";
+import type {
+  DestinationIndexResult,
+  DestinationIndexRow,
+  DestinationMatchReason,
+  NavigationReadResult,
+} from "./protocol.js";
 
 /**
  * `find_destination`, answered in the Host from the names the Mod publishes.
@@ -198,9 +203,7 @@ function buildIndex(destinations: readonly DestinationIndexRow[]): ReadonlyMap<s
   const postings = new Map<string, PostingList>();
   for (const [key, entries] of recalled) {
     postings.set(key, {
-      inverseDocumentFrequency: Math.log(
-        1.0 + (destinations.length - entries.length + 0.5) / (entries.length + 0.5),
-      ),
+      inverseDocumentFrequency: Math.log(1.0 + (destinations.length - entries.length + 0.5) / (entries.length + 0.5)),
       destinations: entries.map((entry) => entry.destination),
       weightedFrequencies: entries.map((entry) => entry.weightedFrequency),
     });
@@ -325,10 +328,7 @@ export function findDestination(index: PublishedIndex, query: string | null): Na
   const fuzzy = destinations
     .map((destination, at) => ({ at, label: destination.label, score: at < scores.length ? scores[at]! : 0 }))
     .filter((match) => match.score > 0)
-    .sort(
-      (left, right) =>
-        right.score - left.score || compareOrdinal(left.label, right.label) || left.at - right.at,
-    );
+    .sort((left, right) => right.score - left.score || compareOrdinal(left.label, right.label) || left.at - right.at);
   if (fuzzy.length === 0) return notFoundResult();
 
   const cutoff = fuzzy[0]!.score * (1.0 - AMBIGUOUS_SCORE_RATIO_MARGIN);
@@ -371,7 +371,9 @@ function toCandidate(
 ): Readonly<{
   label: string;
   contextLabel: string | null;
-  destination: Readonly<{ kind: "label"; label: string; ref: null }> | Readonly<{ kind: "ref"; label: null; ref: string }>;
+  destination:
+    | Readonly<{ kind: "label"; label: string; ref: null }>
+    | Readonly<{ kind: "ref"; label: null; ref: string }>;
   unlockState: "unknown";
 }> {
   const destination = destinations[at]!;
@@ -406,7 +408,7 @@ function compareOrdinal(left: string, right: string): number {
 }
 
 function resolvedResult(
-  reason: "exact_current_locale" | "exact_fallback_locale" | "exact_alias",
+  reason: DestinationMatchReason,
   candidate: ReturnType<typeof toCandidate>,
 ): NavigationReadResult {
   return {
@@ -458,5 +460,3 @@ function invalidResult(): NavigationReadResult {
     unlockState: null,
   };
 }
-
-

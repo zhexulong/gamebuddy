@@ -3,7 +3,7 @@ import type { ChatModelRoute } from "../chat-model-route";
 import type { GameBrowserStateV1 } from "../composed-reference-game-browser-api";
 import type { Messages } from "../i18n";
 import type { BrowserTurnV1 } from "../reference-pipeline-api";
-import type { AppBarProps } from "./AppBar";
+import type { AppBarGameTone, AppBarProps } from "./AppBar";
 import type { ViewState } from "./composed-reference-game-view";
 import { turnFailureText } from "./turn-failure-text";
 import { isTerminalTurnState, type ComposedPreviewV1 } from "./use-composed-bootstrap";
@@ -131,7 +131,7 @@ export function appBarStatus(
 export function appBarGameStatus(
   status: GameBrowserStateV1["game"]["connectionStatus"],
   labels: Messages,
-): Readonly<{ label: string; tone: "connected" | "connecting" | "failed" | "none" }> {
+): Readonly<{ label: string; tone: AppBarGameTone }> {
   switch (status) {
     case "connected_idle":
     case "active":

@@ -27,14 +27,14 @@ import {
   EXECUTION_STATES,
   type ExecutionOrigin,
   type ExecutionState,
+  type FactKind,
   type Snapshot,
 } from "./protocol.js";
 // The Mod's evidence detail is one format with one reader (`key=value;...`), and the body-owner refusal puts the owner
 // it names inside it. Reusing that reader is what keeps the pump and the Agent's refusal guidance from disagreeing
 // about who holds the body.
 import { evidenceDetailOf, evidenceField } from "./stardew-action-remedy.js";
-
-export type FactKind = "snapshot" | "execution_receipt" | "semantic_event" | "lifecycle" | "world_fact";
+export type { FactKind };
 export type WorldFact = Readonly<{
   /** Adapter-owned source label, or Host's explicitly non-world transport label. */
   source: string;
@@ -5013,7 +5013,7 @@ export class CompanionEventPump {
       | { actorDispositionKind?: unknown; actorDispositionDetail?: unknown }
       | undefined;
     if (payload === undefined) return undefined;
-    if (!this.#bodyHeld() && !this.#nativePerformancePlaying()) return undefined;
+    if (!(this.#bodyHeld() || this.#nativePerformancePlaying())) return undefined;
     const kind = payload.actorDispositionKind;
     if (typeof kind === "string" && kind.length > 0 && kind !== IDLE_DISPOSITION_KIND) {
       const detail = payload.actorDispositionDetail;

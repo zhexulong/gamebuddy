@@ -2,6 +2,7 @@ import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react
 import type { BrowserMessageV1 } from "../reference-pipeline-api";
 import { CompanionAvatar } from "./CompanionAvatar";
 import { MessageBubble } from "./MessageBubble";
+import type { ChatMutationKind } from "./message-mutation";
 
 /**
  * How close to the end counts as "the reader is at the tail". A reader parked
@@ -240,7 +241,7 @@ export function Timeline({
    * regenerate affordance of another.
    */
   pending?: Readonly<{
-    kind: "swipe" | "swipeRemove" | "regenerate" | "opening" | "rewind" | "edit" | "delete" | "fork";
+    kind: ChatMutationKind;
     handle: string;
   }> | null;
   /**

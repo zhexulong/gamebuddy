@@ -38,6 +38,8 @@ import { CompanionAvatar } from "./CompanionAvatar";
  *   all, style.css).
  */
 
+export type AppBarGameTone = "connected" | "connecting" | "failed" | "none";
+
 export type AppBarEntry = Readonly<{
   id: string;
   /** The visible and accessible name; the same string is the tooltip. */
@@ -113,7 +115,7 @@ export type AppBarProps = Readonly<{
    * Absent in a profile that mounts no game projection, where a badge would claim a game the product
    * does not have.
    */
-  gameStatus?: Readonly<{ label: string; tone: "connected" | "connecting" | "failed" | "none" }>;
+  gameStatus?: Readonly<{ label: string; tone: AppBarGameTone }>;
   entries: readonly AppBarEntry[];
   /**
    * Where the bar folds its trailing entries behind one `More` disclosure. The

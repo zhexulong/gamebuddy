@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
-
 import { MAX_COMPANION_PRESENTATION_TEXT_CHARS } from "./companion-presentation-transport.js";
+import type { SystemNoticeKey } from "./system-notices.js";
 import {
   OBSERVE_SCENE_TRUNCATION_REASONS as OBSERVE_SCENE_TRUNCATION_REASON_VALUES,
   type ObserveSceneTruncationReason,
@@ -291,6 +291,9 @@ type RecipeTargetRow = Readonly<{
   }>[];
 }>;
 
+export type NpcMarker = "quest" | "special_order" | "dialogue" | "none";
+export type FarmerFacing = "up" | "right" | "down" | "left" | "not_measured";
+export type FarmerDoing = "using_tool" | "emoting" | "sitting" | "walking" | "idle" | "not_measured";
 export type Snapshot = Readonly<{
   revision: number;
   location: string;
@@ -982,7 +985,7 @@ export type Snapshot = Readonly<{
     giftsThisWeek: number;
     /** What the world shows over this villager: a quest naming them, a live special order they requested, a
      * temporary message the engine holds for them, or `none` (measured - never silence). */
-    marker: "quest" | "special_order" | "dialogue" | "none";
+    marker: NpcMarker;
   }>[];
   /**
    * Where every instantiated villager currently is, across the loaded world.
@@ -1026,12 +1029,12 @@ export type Snapshot = Readonly<{
     /** That player's own character name (`Farmer.Name`). Two humans may share a name; the tile tells such rows apart. */
     name: string;
     /** The engine's own four directions, or `not_measured` for a value outside them. */
-    facing: "up" | "right" | "down" | "left" | "not_measured";
+    facing: FarmerFacing;
     /** What that player is holding right now, or `none` when the engine answers that the hand is empty. */
     heldQualifiedItemId: string;
     heldDisplayName: string;
     /** The first of the engine's own action predicates that holds, else a measured `idle`. */
-    doing: "using_tool" | "emoting" | "sitting" | "walking" | "idle" | "not_measured";
+    doing: FarmerDoing;
   }>[];
   /**
    * The other farmers the window withheld - on another map, or on this one past the radius - so a session whose other
@@ -1837,6 +1840,7 @@ type NavigationSearchCandidate = Readonly<{
   unlockState: "unknown";
 }>;
 
+export type DestinationMatchReason = "exact_current_locale" | "exact_fallback_locale" | "exact_alias";
 export type NavigationReadResult =
   | Readonly<{
       status: "succeeded";
@@ -1849,7 +1853,7 @@ export type NavigationReadResult =
     }>
   | Readonly<{
       status: "resolved";
-      reason: "exact_current_locale" | "exact_fallback_locale" | "exact_alias";
+      reason: DestinationMatchReason;
       entries: null;
       nextCursor: null;
       candidates: null;
@@ -2101,12 +2105,7 @@ export type SystemNoticeRequest = Readonly<{
    * same set: `system.provider.unavailable` is the one member whose text carries third-party
    * bytes, and it is accepted only behind its registered sentence.
    */
-  key:
-    | "system.stop.active_turn_cancelled"
-    | "system.stop.queued_turn_cancelled"
-    | "system.stop.no_active_turn"
-    | "system.provider.waiting"
-    | "system.provider.unavailable";
+  key: SystemNoticeKey;
   text: string;
   locale: string;
 }>;
@@ -2164,6 +2163,7 @@ export type ActionDescriptorArgument = Readonly<{
   maxLength?: number;
 }>;
 
+export type ActionEffectClass = "moves_actor" | "requires_place" | "produces" | "consumes";
 export type ActionRegistrationDescriptor = Readonly<{
   arguments?: readonly ActionDescriptorArgument[];
   argumentSchema?: Readonly<
@@ -2259,7 +2259,7 @@ export type ActionRegistrationDescriptor = Readonly<{
    */
   effects?: Readonly<{
     declared: readonly Readonly<{
-      class: "moves_actor" | "requires_place" | "produces" | "consumes";
+      class: ActionEffectClass;
       subject: string;
       observedBy: string;
     }>[];

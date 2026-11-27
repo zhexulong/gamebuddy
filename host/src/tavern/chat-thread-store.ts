@@ -3,6 +3,7 @@ import { mkdirSync } from "node:fs";
 import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { isProviderFailureClass, type ProviderFailureClass } from "../provider-failure-classification.js";
+import { isWorldBookProvenance, type WorldBookProvenance } from "../worldbook.js";
 import {
   assertMountedTurnTransitionAuthority,
   assertMountedTurnTransitionOperationAuthority,
@@ -16,7 +17,6 @@ import {
  * from; it neither reads Pi/Magic Context state nor implements any Game operation.
  */
 export const CHAT_THREAD_SCHEMA_VERSION = 13 as const;
-
 /** Individual message text remains bounded; normalized transcripts have no entry ceiling. */
 export const MAX_CHAT_MESSAGE_TEXT_UTF8_BYTES = 16_384 as const;
 
@@ -44,7 +44,7 @@ export type TavernStableWorldBookBinding = Readonly<{
   worldBookId: string;
   revision: number;
   canonicalHash: string;
-  provenance: "authored" | "st-card-import" | "reviewed-import";
+  provenance: WorldBookProvenance;
 }>;
 /**
  * A managed World Info revision is an explicit source variant, rather than a
@@ -6211,7 +6211,7 @@ function freezeStableWorldInfoBinding(value: unknown): TavernStableWorldInfoBind
     !onlyKeys(value, ["worldBookId", "revision", "canonicalHash", "provenance"]) ||
     !("worldBookId" in value) ||
     !isId(value.worldBookId) ||
-    (value.provenance !== "authored" && value.provenance !== "st-card-import" && value.provenance !== "reviewed-import")
+    !isWorldBookProvenance(value.provenance)
   )
     throw new Error("invalid_tavern_worldbook_binding");
   return Object.freeze({

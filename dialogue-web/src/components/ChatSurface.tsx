@@ -6,6 +6,7 @@ import { armedRows, awaitingFirstWord, replyHasNoModel, isTurnInFlight, type Cha
 import { Composer, type ComposerDraftActions, type ComposerSettingsAction, type VoiceSurfaceStateV1 } from "./Composer";
 import { SurfaceView } from "./SurfaceView";
 import { Timeline } from "./Timeline";
+import type { ChatMutationKind } from "./message-mutation";
 
 /**
  * The conversation peer surface: the transcript, the composer band, and the one
@@ -72,7 +73,7 @@ export function ChatSurface({
   labels: Messages;
   /** The chat mutation in flight and the message it belongs to, if any. */
   pending: Readonly<{
-    kind: "swipe" | "swipeRemove" | "regenerate" | "opening" | "rewind" | "edit" | "delete" | "fork";
+    kind: ChatMutationKind;
     handle: string;
   }> | null;
   /**

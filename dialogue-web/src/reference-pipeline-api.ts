@@ -495,20 +495,21 @@ export const PROBLEM_CODES = [
  */
 export type TavernProblemCode = (typeof PROBLEM_CODES)[number];
 
-const MESSAGE_KEYS = ["handle", "role", "text", "locale", "order", "revision"] as const;
-const TURN_KEYS = ["handle", "state", "projectionRevision", "canCancel"] as const;
+export const MESSAGE_KEYS = ["handle", "role", "text", "locale", "order", "revision"] as const;
+export const MESSAGE_OPTIONAL_KEYS = ["swipeInfo", "openingVariant", "answeredEarlierWording"] as const;
+export const TURN_KEYS = ["handle", "state", "projectionRevision", "canCancel"] as const;
 /**
  * The two additive optional facts a turn may carry, in any combination: the durable failure
  * classification, and the generation's own stop fact. A mirror that knew only one of them
  * would refuse a legal turn the moment the Host sent the other.
  */
-const TURN_OPTIONAL_KEYS = ["problemCode", "providerFailure", "truncated"] as const;
-const DRAFT_KEYS = ["apiVersion", "revision", "text"] as const;
-const OPERATION_KEYS = ["operationId", "labelKey", "availability", "routeId"] as const;
-const NAVIGATION_ITEM_KEYS = ["itemId", "labelKey", "availability"] as const;
-const WORLD_INFO_KEYS = ["state", "revision", "items"] as const;
-const WORLD_INFO_ITEM_KEYS = ["handle", "title", "summary", "selected", "pending"] as const;
-const SNAPSHOT_KEYS = [
+export const TURN_OPTIONAL_KEYS = ["problemCode", "providerFailure", "truncated"] as const;
+export const DRAFT_KEYS = ["apiVersion", "revision", "text"] as const;
+export const OPERATION_KEYS = ["operationId", "labelKey", "availability", "routeId"] as const;
+export const NAVIGATION_ITEM_KEYS = ["itemId", "labelKey", "availability"] as const;
+export const WORLD_INFO_KEYS = ["state", "revision", "items"] as const;
+export const WORLD_INFO_ITEM_KEYS = ["handle", "title", "summary", "selected", "pending"] as const;
+export const SNAPSHOT_KEYS = [
   "apiVersion",
   "build",
   "csrfToken",
@@ -521,7 +522,7 @@ const SNAPSHOT_KEYS = [
   "eventStream",
 ] as const;
 /** Additive v1 optional `voice` field: old shells send keys without it; new shells may include it. */
-const SNAPSHOT_KEYS_WITH_VOICE = [...SNAPSHOT_KEYS, "voice"] as const;
+export const SNAPSHOT_KEYS_WITH_VOICE = [...SNAPSHOT_KEYS, "voice"] as const;
 const VOICE_SURFACE_KEYS = ["state"] as const;
 const VOICE_SURFACE_STATES = ["unavailable", "ready", "speaking"] as const;
 /**
@@ -540,18 +541,18 @@ const EVENT_TYPES = [
 const RESYNC_REASONS = ["gap", "epoch_changed", "restart", "ambiguous_cursor"] as const;
 /** The languages `SubmitMessageCommandV1Schema` accepts (`BrowserMessageV1` additionally carries `und`). */
 const SUBMIT_LOCALES = ["en", "zh-CN"] as const;
-const SNAPSHOT_BUILD_KEYS = ["browserContract", "profileId"] as const;
-const SNAPSHOT_BROWSER_SESSION_KEYS = ["expiresAtMs"] as const;
-const SNAPSHOT_SELECTION_KEYS = ["chatHandle", "generation", "stateRevision"] as const;
-const SNAPSHOT_CHAT_KEYS = ["companion", "title", "transcript", "draft", "turn", "worldInfo"] as const;
-const CHAT_COMPANION_KEYS = ["name", "handle"] as const;
-const CHAT_DRAFT_KEYS = ["revision", "present"] as const;
+export const SNAPSHOT_BUILD_KEYS = ["browserContract", "profileId"] as const;
+export const SNAPSHOT_BROWSER_SESSION_KEYS = ["expiresAtMs"] as const;
+export const SNAPSHOT_SELECTION_KEYS = ["chatHandle", "generation", "stateRevision"] as const;
+export const SNAPSHOT_CHAT_KEYS = ["companion", "title", "transcript", "draft", "turn", "worldInfo"] as const;
+export const CHAT_COMPANION_KEYS = ["name", "handle"] as const;
+export const CHAT_DRAFT_KEYS = ["revision", "present"] as const;
 /**
  * The same shape carrying the additive optional `text` the Host now publishes with it: the body of
  * the draft this read already holds, so the shell needs no second route to fetch it.
  */
-const CHAT_DRAFT_KEYS_WITH_TEXT = ["revision", "present", "text"] as const;
-const MEMORY_KEYS = ["readAvailable", "mutationAvailable", "projectionRevision"] as const;
+export const CHAT_DRAFT_KEYS_WITH_TEXT = ["revision", "present", "text"] as const;
+export const MEMORY_KEYS = ["readAvailable", "mutationAvailable", "projectionRevision"] as const;
 const SUBMIT_COMMAND_KEYS = ["apiVersion", "selectionGeneration", "text", "locale"] as const;
 const SUBMIT_COMMAND_KEYS_DRAFT = [
   "apiVersion",
@@ -564,7 +565,7 @@ const SUBMIT_RESULT_KEYS = ["apiVersion", "disposition", "message", "turn"] as c
 const STATUS_KEYS = ["apiVersion", "disposition"] as const;
 const STATUS_KEYS_WITH_RESULT = ["apiVersion", "disposition", "committedResult"] as const;
 const STATUS_QUERY_KEYS = ["apiVersion", "idempotencyKey", "selectionGeneration"] as const;
-const PROBLEM_KEYS = ["type", "title", "status", "code", "requestId", "retryable"] as const;
+export const PROBLEM_KEYS = ["type", "title", "status", "code", "requestId", "retryable"] as const;
 const EVENT_KEYS = ["apiVersion", "epoch", "sequence", "selectionGeneration", "eventType", "payload"] as const;
 const EVENT_STREAM_KEYS = ["epoch", "cursor"] as const;
 
@@ -644,8 +645,8 @@ function isNfcUtf8Text(value: unknown): value is string {
   return new TextEncoder().encode(value).byteLength <= MAX_TEXT_UTF8_BYTES;
 }
 
-const SWIPE_INFO_KEYS = ["currentIndex", "totalSwipes", "label", "hasPrevious", "hasNext"] as const;
-const OPENING_VARIANT_KEYS = ["variantId", "index", "count", "label", "locked"] as const;
+export const SWIPE_INFO_KEYS = ["currentIndex", "totalSwipes", "label", "hasPrevious", "hasNext"] as const;
+export const OPENING_VARIANT_KEYS = ["variantId", "index", "count", "label", "locked"] as const;
 const OPENING_VARIANT_ID_PATTERN = /^[A-Za-z0-9._-]{1,128}$/;
 
 function isBrowserSwipeInfo(value: unknown): value is BrowserSwipeInfoV1 {
@@ -684,8 +685,7 @@ function isBrowserMessage(value: unknown): value is BrowserMessageV1 {
   const keys = Object.keys(value);
   if (!MESSAGE_KEYS.every((k) => keys.includes(k))) return false;
   // The additive optional facts a message may carry; any subset is legal.
-  const optionalKeys = ["swipeInfo", "openingVariant", "answeredEarlierWording"] as const;
-  const expectedKeys = MESSAGE_KEYS.length + optionalKeys.filter((k) => k in value).length;
+  const expectedKeys = MESSAGE_KEYS.length + MESSAGE_OPTIONAL_KEYS.filter((k) => k in value).length;
   if (keys.length !== expectedKeys) return false;
   if ("swipeInfo" in value && !isBrowserSwipeInfo(value.swipeInfo)) return false;
   if ("openingVariant" in value && !isBrowserOpeningVariant(value.openingVariant)) return false;

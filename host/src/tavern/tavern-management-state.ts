@@ -22,6 +22,9 @@ import {
 } from "./chat-thread-store.js";
 import type { WorldInfoBindingManagementService } from "./world-info-binding/world-info-binding-management-service.js";
 
+export const CHAT_RETENTION_OPERATION_IDS = ["chat.archive", "chat.restore", "chat.trash"] as const;
+export type ChatRetentionOperationId = (typeof CHAT_RETENTION_OPERATION_IDS)[number];
+
 type TavernManagementBinding = Readonly<{
   chatThreadId: string;
   chatSurfaceSessionId: string;
@@ -330,7 +333,7 @@ function projectOperations(profile: ComposedTavernProfile): readonly TavernBrows
         routeId: "world-info.bind",
       }),
     );
-  for (const operationId of ["chat.archive", "chat.restore", "chat.trash"] as const) {
+  for (const operationId of CHAT_RETENTION_OPERATION_IDS) {
     if (profile.operationIds.includes(operationId))
       operations.push(
         Object.freeze({

@@ -1,5 +1,11 @@
 /** Pure Tavern artifact schemas. These values are inert product data, never prompts or executable imports. */
-import type { WorldBookEntry } from "../worldbook.js";
+import {
+  WORLDBOOK_PROVENANCES,
+  WORLDBOOK_SCOPES,
+  type WorldBookEntry,
+  type WorldBookProvenance,
+  type WorldBookScope,
+} from "../worldbook.js";
 
 const TAVERN_SCHEMA_VERSION = 1 as const;
 const ID = /^[A-Za-z0-9._-]{1,128}$/u;
@@ -320,9 +326,9 @@ function candidate(v: Record<string, unknown>): CharacterCandidate {
           const tokenBudget = x.tokenBudget;
           if (
             typeof scope !== "string" ||
-            !["companion", "setting", "integration", "world"].includes(scope) ||
+            !(WORLDBOOK_SCOPES as readonly string[]).includes(scope) ||
             typeof provenance !== "string" ||
-            !["authored", "st-card-import", "reviewed-import"].includes(provenance) ||
+            !(WORLDBOOK_PROVENANCES as readonly string[]).includes(provenance) ||
             (tokenBudget !== "small" && tokenBudget !== "medium")
           )
             fail();
@@ -330,8 +336,8 @@ function candidate(v: Record<string, unknown>): CharacterCandidate {
             entryId: requiredId(x.entryId),
             title: requiredText(x.title, 256),
             content: requiredText(x.content, 65_536),
-            scope: scope as "companion" | "setting" | "integration" | "world",
-            provenance: provenance as "authored" | "st-card-import" | "reviewed-import",
+            scope: scope as WorldBookScope,
+            provenance: provenance as WorldBookProvenance,
             tokenBudget: tokenBudget as "small" | "medium",
             ...(x.constant === undefined ? {} : { constant: requiredBoolean(x.constant) }),
             ...(x.enabled === undefined ? {} : { enabled: requiredBoolean(x.enabled) }),

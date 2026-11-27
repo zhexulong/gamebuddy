@@ -26,8 +26,14 @@ export const MAX_WORLDBOOK_SCAN_DEPTH = 64;
  * text the player explicitly wrote into their world book. */
 const WORLD_BOOK_ENTRY_CONTENT_MAX_CHARS = 65_536;
 
-type WorldBookScope = "companion" | "setting" | "integration" | "world";
-type WorldBookProvenance = "authored" | "st-card-import" | "reviewed-import";
+export const WORLDBOOK_SCOPES = ["companion", "setting", "integration", "world"] as const;
+export type WorldBookScope = (typeof WORLDBOOK_SCOPES)[number];
+export const WORLDBOOK_PROVENANCES = ["authored", "st-card-import", "reviewed-import"] as const;
+export type WorldBookProvenance = (typeof WORLDBOOK_PROVENANCES)[number];
+
+export function isWorldBookProvenance(value: unknown): value is WorldBookProvenance {
+  return typeof value === "string" && (WORLDBOOK_PROVENANCES as readonly string[]).includes(value);
+}
 export type WorldBookEntry = Readonly<{
   entryId: string;
   title: string;

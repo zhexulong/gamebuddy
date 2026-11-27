@@ -112,14 +112,6 @@
       ]
     },
     {
-      "key": "advanceDayMinimumOnlineFarmers|deniedActionFamilies|deniedActions|windowMode",
-      "count": 4,
-      "files": [
-        "host/src/games/stardew/stardew-mod-action-policy-projection.ts",
-        "host/src/games/stardew/stardew-player-settings.ts"
-      ]
-    },
-    {
       "key": "after_occupant|arc_clear|arc_sweepable|arc_tiles|before_occupant|changed|expected_stamina_cost|location|named_moved|slot|slot_before|stamina_after|stamina_before|stamina_delta|target|tiles_changed|tool_before|tool_restored|tool_selected",
       "count": 19,
       "files": [
@@ -205,35 +197,11 @@
       ]
     },
     {
-      "key": "answeredEarlierWording|openingVariant|swipeInfo",
-      "count": 3,
-      "files": [
-        "dialogue-web/src/management-pipeline-api.ts",
-        "dialogue-web/src/reference-pipeline-api.ts"
-      ]
-    },
-    {
-      "key": "apiVersion|browserSession|build|chat|csrfToken|eventStream|memory|navigation|operations|selection",
-      "count": 10,
-      "files": [
-        "dialogue-web/src/management-pipeline-api.ts",
-        "dialogue-web/src/reference-pipeline-api.ts"
-      ]
-    },
-    {
       "key": "apiVersion|choiceHandle|confirmed|idempotencyKey",
       "count": 4,
       "files": [
         "dialogue-web/src/composed-reference-game-browser-api.ts",
         "host/src/composed-reference-game-browser-client.ts"
-      ]
-    },
-    {
-      "key": "apiVersion|revision|text",
-      "count": 3,
-      "files": [
-        "dialogue-web/src/management-pipeline-api.ts",
-        "dialogue-web/src/reference-pipeline-api.ts"
       ]
     },
     {
@@ -251,14 +219,6 @@
       "files": [
         "tools/lib/chat-run-audit.mjs",
         "tools/live-run/chat/chat-audit-contract.mjs"
-      ]
-    },
-    {
-      "key": "assistant|system|user",
-      "count": 3,
-      "files": [
-        "host/src/tavern/preset-assembler.ts",
-        "host/src/tavern/preset-request-segments.ts"
       ]
     },
     {
@@ -286,36 +246,11 @@
       ]
     },
     {
-      "key": "authored|reviewed-import|st-card-import",
-      "count": 3,
-      "files": [
-        "host/src/tavern/chat-thread-store.ts",
-        "host/src/tavern/types.ts",
-        "host/src/worldbook.ts"
-      ]
-    },
-    {
       "key": "availability|choiceHandle|displayLabel|expiresAtMs",
       "count": 4,
       "files": [
         "dialogue-web/src/composed-reference-game-browser-api.ts",
         "host/src/composed-reference-game-browser-client.ts"
-      ]
-    },
-    {
-      "key": "availability|itemId|labelKey",
-      "count": 3,
-      "files": [
-        "dialogue-web/src/management-pipeline-api.ts",
-        "dialogue-web/src/reference-pipeline-api.ts"
-      ]
-    },
-    {
-      "key": "availability|labelKey|operationId|routeId",
-      "count": 4,
-      "files": [
-        "dialogue-web/src/management-pipeline-api.ts",
-        "dialogue-web/src/reference-pipeline-api.ts"
       ]
     },
     {
@@ -390,14 +325,6 @@
       ]
     },
     {
-      "key": "canCancel|handle|projectionRevision|state",
-      "count": 4,
-      "files": [
-        "dialogue-web/src/management-pipeline-api.ts",
-        "dialogue-web/src/reference-pipeline-api.ts"
-      ]
-    },
-    {
       "key": "candidate_only|never_runtime|profile_eligible_after_explicit_review",
       "count": 3,
       "files": [
@@ -438,22 +365,6 @@
       "files": [
         "host/src/composition/desktop-host-composition.ts",
         "tools/desktop-composition-launch.mjs"
-      ]
-    },
-    {
-      "key": "chat.archive|chat.restore|chat.trash",
-      "count": 3,
-      "files": [
-        "host/src/tavern-management-dialogue-web.ts",
-        "host/src/tavern/tavern-management-state.ts"
-      ]
-    },
-    {
-      "key": "chatHandle|generation|stateRevision",
-      "count": 3,
-      "files": [
-        "dialogue-web/src/management-pipeline-api.ts",
-        "dialogue-web/src/reference-pipeline-api.ts"
       ]
     },
     {
@@ -506,14 +417,6 @@
       ]
     },
     {
-      "key": "code|requestId|retryable|status|title|type",
-      "count": 6,
-      "files": [
-        "dialogue-web/src/management-pipeline-api.ts",
-        "dialogue-web/src/reference-pipeline-api.ts"
-      ]
-    },
-    {
       "key": "color_after|color_before|color_changed|color_selection|location|target|tile",
       "count": 7,
       "files": [
@@ -532,22 +435,6 @@
       ]
     },
     {
-      "key": "companion|draft|title|transcript|turn|worldInfo",
-      "count": 6,
-      "files": [
-        "dialogue-web/src/management-pipeline-api.ts",
-        "dialogue-web/src/reference-pipeline-api.ts"
-      ]
-    },
-    {
-      "key": "companion|integration|setting|world",
-      "count": 4,
-      "files": [
-        "host/src/tavern/types.ts",
-        "host/src/worldbook.ts"
-      ]
-    },
-    {
       "key": "companionId|continuityId|playerId",
       "count": 3,
       "files": [
@@ -561,22 +448,6 @@
       "files": [
         "host/src/protocol.ts",
         "tools/run-stardew-native-local-player-equip-tool-preflight.mjs"
-      ]
-    },
-    {
-      "key": "connected|connecting|failed|none",
-      "count": 4,
-      "files": [
-        "dialogue-web/src/components/AppBar.tsx",
-        "dialogue-web/src/components/composed-chat-shell-state.ts"
-      ]
-    },
-    {
-      "key": "consumes|moves_actor|produces|requires_place",
-      "count": 4,
-      "files": [
-        "host/src/body-program-script.ts",
-        "host/src/protocol.ts"
       ]
     },
     {
@@ -622,27 +493,11 @@
       ]
     },
     {
-      "key": "count|index|label|locked|variantId",
-      "count": 5,
-      "files": [
-        "dialogue-web/src/management-pipeline-api.ts",
-        "dialogue-web/src/reference-pipeline-api.ts"
-      ]
-    },
-    {
       "key": "crop|inventory_after|inventory_before|item|location|target|tile",
       "count": 7,
       "files": [
         "host/src/stardew-completion-contracts.ts",
         "tools/run-stardew-native-local-player-plant-seed-smoke.mjs"
-      ]
-    },
-    {
-      "key": "currentIndex|hasNext|hasPrevious|label|totalSwipes",
-      "count": 5,
-      "files": [
-        "dialogue-web/src/management-pipeline-api.ts",
-        "dialogue-web/src/reference-pipeline-api.ts"
       ]
     },
     {
@@ -671,28 +526,11 @@
       ]
     },
     {
-      "key": "delete|edit|fork|opening|regenerate|rewind|swipe|swipeRemove",
-      "count": 8,
-      "files": [
-        "dialogue-web/src/components/ChatSurface.tsx",
-        "dialogue-web/src/components/Timeline.tsx",
-        "dialogue-web/src/components/message-mutation.ts"
-      ]
-    },
-    {
       "key": "description|expectedRevision|name",
       "count": 3,
       "files": [
         "host/src/tavern/persona-management/persona-management.ts",
         "host/src/tavern/scenario-management/scenario-management.ts"
-      ]
-    },
-    {
-      "key": "dialogue|none|quest|special_order",
-      "count": 4,
-      "files": [
-        "host/src/game-world-vocabulary.ts",
-        "host/src/protocol.ts"
       ]
     },
     {
@@ -737,14 +575,6 @@
       ]
     },
     {
-      "key": "down|left|not_measured|right|up",
-      "count": 5,
-      "files": [
-        "host/src/game-world-vocabulary.ts",
-        "host/src/protocol.ts"
-      ]
-    },
-    {
       "key": "down|left|right|up",
       "count": 4,
       "files": [
@@ -758,14 +588,6 @@
       "files": [
         "host/src/stardew-completion-contracts.ts",
         "integrations/stardew/farmhandexecutioncontroller.resourcetoolactions.cs"
-      ]
-    },
-    {
-      "key": "emoting|idle|not_measured|sitting|using_tool|walking",
-      "count": 6,
-      "files": [
-        "host/src/game-world-vocabulary.ts",
-        "host/src/protocol.ts"
       ]
     },
     {
@@ -790,23 +612,6 @@
       "files": [
         "dialogue-web/src/management-pipeline-api.ts",
         "host/src/tavern/world-info-management/world-info-management.ts"
-      ]
-    },
-    {
-      "key": "exact_alias|exact_current_locale|exact_fallback_locale",
-      "count": 3,
-      "files": [
-        "host/src/protocol.ts",
-        "host/src/stardew-destination-search.ts"
-      ]
-    },
-    {
-      "key": "execution_receipt|lifecycle|semantic_event|snapshot|world_fact",
-      "count": 5,
-      "files": [
-        "host/src/event-pump.ts",
-        "host/src/local-stardew-bridge.ts",
-        "host/src/protocol.ts"
       ]
     },
     {
@@ -915,14 +720,6 @@
       ]
     },
     {
-      "key": "handle|locale|order|revision|role|text",
-      "count": 6,
-      "files": [
-        "dialogue-web/src/management-pipeline-api.ts",
-        "dialogue-web/src/reference-pipeline-api.ts"
-      ]
-    },
-    {
       "key": "harness|host|player|provider",
       "count": 4,
       "files": [
@@ -985,14 +782,6 @@
       ]
     },
     {
-      "key": "known-location|steam-registry|steam-vdf",
-      "count": 3,
-      "files": [
-        "host/src/windows-stardew-installation-discovery/provider.ts",
-        "host/src/windows-stardew-installation-discovery/source.ts"
-      ]
-    },
-    {
       "key": "lib/stardew-native-local-player-fixture.mjs|prepare-stardew-action-fixture.ps1|restore-stardew-native-local-player-fixture.mjs|run-stardew-native-local-player-navigation-mutation-fixture.ps1",
       "count": 4,
       "files": [
@@ -1026,14 +815,6 @@
       ]
     },
     {
-      "key": "mutationAvailable|projectionRevision|readAvailable",
-      "count": 3,
-      "files": [
-        "dialogue-web/src/management-pipeline-api.ts",
-        "dialogue-web/src/reference-pipeline-api.ts"
-      ]
-    },
-    {
       "key": "navigationItemIds|operationIds|profileId|releaseTier|routeIds",
       "count": 5,
       "files": [
@@ -1055,22 +836,6 @@
       ]
     },
     {
-      "key": "present|revision|text",
-      "count": 3,
-      "files": [
-        "dialogue-web/src/management-pipeline-api.ts",
-        "dialogue-web/src/reference-pipeline-api.ts"
-      ]
-    },
-    {
-      "key": "problemCode|providerFailure|truncated",
-      "count": 3,
-      "files": [
-        "dialogue-web/src/management-pipeline-api.ts",
-        "dialogue-web/src/reference-pipeline-api.ts"
-      ]
-    },
-    {
       "key": "recoveryBinding|recoveryJournal|recoveryPort",
       "count": 3,
       "files": [
@@ -1085,14 +850,6 @@
         "tools/run-stardew-navigation-multisource-characterization.mjs",
         "tools/run-stardew-navigation-p4-runtime-probe.mjs",
         "tools/run-stardew-navigation-transition-characterization.mjs"
-      ]
-    },
-    {
-      "key": "system.provider.unavailable|system.provider.waiting|system.stop.active_turn_cancelled|system.stop.no_active_turn|system.stop.queued_turn_cancelled",
-      "count": 5,
-      "files": [
-        "host/src/protocol.ts",
-        "host/src/system-notices.ts"
       ]
     }
   ]

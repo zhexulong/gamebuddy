@@ -1,9 +1,9 @@
 import { readFile } from "node:fs/promises";
 import { atomicWriteFile, withPathLock } from "../../path-lock.js";
 import type { FarmhandActionPolicyRequest } from "../../protocol.js";
-import { readStrictJsonFile } from "../../strict-json-reader.js";
 import { readStoredCompanionLocale } from "../../settings/player-preference-store.js";
-import type { StardewPlayerSettings } from "./stardew-player-settings.js";
+import { readStrictJsonFile } from "../../strict-json-reader.js";
+import type { StardewPlayerSettings, StardewPlayerSettingsUpdateKey } from "./stardew-player-settings.js";
 
 /**
  * The `ModConfig` fields the player's records become, and the merge that puts
@@ -105,10 +105,7 @@ export function projectStardewModActionPolicyFrame(
 }
 
 export function projectStardewModActionPolicy(
-  settings: Pick<
-    StardewPlayerSettings,
-    "deniedActionFamilies" | "advanceDayMinimumOnlineFarmers" | "deniedActions" | "windowMode"
-  >,
+  settings: Pick<StardewPlayerSettings, StardewPlayerSettingsUpdateKey>,
   presentationLocale?: string,
 ): StardewModActionPolicyProjection {
   return Object.freeze({

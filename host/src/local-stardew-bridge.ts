@@ -29,6 +29,7 @@ import {
   type FarmhandPolicyIdentity,
   type ExecutionReceiptQuery,
   type ExecutionRequest,
+  type FactKind,
   type FarmhandActionPolicyRequest,
   type NavigationReadRequest,
   type NavigationReadResult,
@@ -53,10 +54,7 @@ export type LocalStardewBridgeState = StardewBridgeConnectionState &
     enabledActionIds?: readonly string[];
   }>;
 /** Validated Mod-originated facts forwarded to the Host event pump. */
-export type LocalStardewBridgeFact = Extract<
-  BridgeMessage,
-  { type: "snapshot" | "execution_receipt" | "semantic_event" | "lifecycle" | "world_fact" }
->;
+export type LocalStardewBridgeFact = Extract<BridgeMessage, { type: FactKind }>;
 /** Local transport facts never claim a Mod/world transition. */
 /**
  * The reason a bridge drop is published with.

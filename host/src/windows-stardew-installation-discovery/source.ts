@@ -11,7 +11,8 @@ import {
 } from "./internal.js";
 
 const execFileAsync = promisify(execFile);
-type SourceRoot = readonly ["steam-registry" | "steam-vdf" | "known-location", string];
+export type WindowsSteamRootSourceKind = "steam-registry" | "steam-vdf" | "known-location";
+type SourceRoot = readonly [WindowsSteamRootSourceKind, string];
 type StardewSteamSourceFacts = Readonly<{
   roots: readonly SourceRoot[];
   diagnostics: readonly DiscoveryDiagnostic[];

@@ -13,6 +13,7 @@ import { planSecondSowRefusal } from "./body-program-planting.js";
 import type { StardewTileRead } from "./game-connection.js";
 import { MAX_PROGRAM_STATUS_WAIT_MS } from "./program-status-wait.js";
 import {
+  type ActionEffectClass,
   type ActionRegistration,
   type BodyProgramCandidateRequest,
   executionRequestIntegerBounds,
@@ -163,7 +164,7 @@ export type PublishedPlanAction = Readonly<{
 
 /** One declared effect: its class, its subject in the Mod's words, and the seam that observes it. */
 export type PublishedPlanEffect = Readonly<{
-  class: "moves_actor" | "requires_place" | "produces" | "consumes";
+  class: ActionEffectClass;
   subject: string;
   observedBy: string;
 }>;
@@ -2597,7 +2598,7 @@ function createPlanBuilder(
  *
  * An action whose surface truly declares nothing is refused BY NAME, together with the arguments and claims the surface
  * does declare for it, because a guessed tool is a guaranteed failed hit.
- */function equipForAction(
+ */ function equipForAction(
   actions: readonly PublishedPlanAction[],
   snapshot: Snapshot,
   actionId: unknown,
@@ -3823,9 +3824,7 @@ function planForeignExitOwners(
       continue;
     const published = planSnapshotRows(snapshot, candidate.targetFamily);
     if (!published.measured) continue;
-    const names = published.rows.some(
-      (row) => planRowValue(row.x) === x && planRowValue(row.y) === y,
-    );
+    const names = published.rows.some((row) => planRowValue(row.x) === x && planRowValue(row.y) === y);
     if (!names) continue;
     if (!owners.includes(candidate.actionId)) owners.push(candidate.actionId);
     families.add(candidate.targetFamily);

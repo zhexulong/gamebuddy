@@ -259,12 +259,21 @@ function isUpdate(value: unknown): value is StardewPlayerSettingsUpdate {
     return false;
   // The optional pair may be named by an update, but nothing else may: an unknown member here would be stored and then read
   // back as a fact this product never agreed to.
-  const known = ["deniedActionFamilies", "advanceDayMinimumOnlineFarmers", "windowMode", "deniedActions"];
+  const known: readonly string[] = STARDEW_PLAYER_SETTINGS_UPDATE_KEYS;
   if (!Object.keys(value).every((key) => known.includes(key))) return false;
   if (value.windowMode !== undefined && !isWindowMode(value.windowMode)) return false;
   if (value.deniedActions !== undefined && !isDeniedActions(value.deniedActions)) return false;
   return true;
 }
+
+export const STARDEW_PLAYER_SETTINGS_UPDATE_KEYS = [
+  "deniedActionFamilies",
+  "advanceDayMinimumOnlineFarmers",
+  "windowMode",
+  "deniedActions",
+] as const;
+
+export type StardewPlayerSettingsUpdateKey = (typeof STARDEW_PLAYER_SETTINGS_UPDATE_KEYS)[number];
 
 /** The four behaviours the Mod implements natively; anything else is not a mode this product can ask for. */
 function isWindowMode(value: unknown): value is string {

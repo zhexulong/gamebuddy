@@ -41,7 +41,6 @@
  * mock anywhere in this module.
  */
 
-import { TavernProblemError, TavernProtocolError, isIdempotencyKey } from "./reference-pipeline-api";
 // The appearance union is the application's, not this wire's: it is imported as a TYPE so this module keeps its
 // runtime closure (nothing is emitted for it), and the guard below re-spells the three members the way this module
 // re-spells every other frozen union. The authority is the Host contract's `TavernAppearanceChoiceV1Schema`, and a
@@ -51,6 +50,33 @@ import type { AppearanceChoice } from "./appearance";
 // module emits nothing for it and keeps its runtime closure. The guard below re-spells the members the catalogue
 // declares, and `i18n-parity-gate` holds the two to each other.
 import type { Locale } from "./i18n";
+import {
+  CHAT_COMPANION_KEYS,
+  CHAT_DRAFT_KEYS,
+  CHAT_DRAFT_KEYS_WITH_TEXT,
+  DRAFT_KEYS,
+  isIdempotencyKey,
+  MEMORY_KEYS,
+  MESSAGE_KEYS,
+  MESSAGE_OPTIONAL_KEYS,
+  NAVIGATION_ITEM_KEYS,
+  OPENING_VARIANT_KEYS,
+  OPERATION_KEYS,
+  PROBLEM_KEYS,
+  SNAPSHOT_BROWSER_SESSION_KEYS,
+  SNAPSHOT_BUILD_KEYS,
+  SNAPSHOT_CHAT_KEYS,
+  SNAPSHOT_KEYS,
+  SNAPSHOT_KEYS_WITH_VOICE,
+  SNAPSHOT_SELECTION_KEYS,
+  SWIPE_INFO_KEYS,
+  TavernProblemError,
+  TavernProtocolError,
+  TURN_KEYS,
+  TURN_OPTIONAL_KEYS,
+  WORLD_INFO_ITEM_KEYS,
+  WORLD_INFO_KEYS,
+} from "./reference-pipeline-api";
 
 const TAVERN_BROWSER_API_VERSION = 1 as const;
 const TAVERN_BROWSER_CONTRACT = "tavern_browser_api/v1" as const;
@@ -920,13 +946,13 @@ type SaveDraftCommandV1 = Readonly<{
   text: string;
 }>;
 type DiscardDraftCommandV1 = Readonly<{ apiVersion: 1; selectionGeneration: number; expectedRevision: number }>;
-type ChatListQueryV1 = Readonly<{ apiVersion: 1; state?: "active" }>;
+type ChatListQueryV1 = Readonly<{ apiVersion: 1; state?: "active" | "archived" | "trashed" }>;
 
 /** Metadata-only Chat list entry: no durable identifier ever appears. */
 type ChatListEntryV1 = Readonly<{
   handle: string;
   title: string | null;
-  status: "active";
+  status: "active" | "archived" | "trashed";
   managementRevision: number;
   isSelected: boolean;
   /** The Host's durable last-activity time for the thread. */
@@ -1583,64 +1609,12 @@ const PROBLEM_CODES = [
   "payload_too_large",
 ] as const;
 
-const MESSAGE_KEYS = ["handle", "role", "text", "locale", "order", "revision"] as const;
-const TURN_KEYS = ["handle", "state", "projectionRevision", "canCancel"] as const;
-/** The three additive optional turn facts, in any combination; see `reference-pipeline-api.ts`. */
-const TURN_OPTIONAL_KEYS = ["problemCode", "providerFailure", "truncated"] as const;
-const OPERATION_KEYS = ["operationId", "labelKey", "availability", "routeId"] as const;
-const NAVIGATION_ITEM_KEYS = ["itemId", "labelKey", "availability"] as const;
-const WORLD_INFO_KEYS = ["state", "revision", "items"] as const;
-const WORLD_INFO_ITEM_KEYS = ["handle", "title", "summary", "selected", "pending"] as const;
 const SET_WORLD_INFO_BINDING_COMMAND_KEYS = [
   "apiVersion",
   "selectionGeneration",
   "expectedRevision",
   "sourceHandle",
 ] as const;
-const SNAPSHOT_KEYS = [
-  "apiVersion",
-  "build",
-  "csrfToken",
-  "browserSession",
-  "operations",
-  "navigation",
-  "selection",
-  "chat",
-  "memory",
-  "eventStream",
-] as const;
-// `voice` is `Type.Optional` in the Host contract (host/src/tavern/browser-contract).
-// This mirror is strict - hasExactKeys compares lengths - so "optional" has to be
-// written as "exactly one of these two shapes", not left out of the list. Leaving
-// it out made the client reject any snapshot that carried the field, and the time
-// between the Host adding a key and this mirror learning it is exactly when the
-// whole management surface goes dark (the `pending` World Info key did that: no
-// panel was reachable at all).
-const SNAPSHOT_KEYS_WITH_VOICE = [
-  "apiVersion",
-  "build",
-  "csrfToken",
-  "browserSession",
-  "operations",
-  "navigation",
-  "selection",
-  "chat",
-  "memory",
-  "voice",
-  "eventStream",
-] as const;
-const SNAPSHOT_BUILD_KEYS = ["browserContract", "profileId"] as const;
-const SNAPSHOT_BROWSER_SESSION_KEYS = ["expiresAtMs"] as const;
-const SNAPSHOT_SELECTION_KEYS = ["chatHandle", "generation", "stateRevision"] as const;
-const SNAPSHOT_CHAT_KEYS = ["companion", "title", "transcript", "draft", "turn", "worldInfo"] as const;
-const CHAT_COMPANION_KEYS = ["name", "handle"] as const;
-const CHAT_DRAFT_KEYS = ["revision", "present"] as const;
-/**
- * The same shape carrying the additive optional `text` the Host publishes with it: the body of the
- * draft the snapshot's own read already holds, so a client needs no second route to fetch it.
- */
-const CHAT_DRAFT_KEYS_WITH_TEXT = ["revision", "present", "text"] as const;
-const MEMORY_KEYS = ["readAvailable", "mutationAvailable", "projectionRevision"] as const;
 const MEMORY_ITEM_KEYS = ["handle", "title", "content", "category", "status", "origin", "pinned"] as const;
 const MEMORY_READ_KEYS = ["apiVersion", "projectionRevision", "memories", "chapters"] as const;
 const MEMORY_MUTATION_CREATE_KEYS = ["apiVersion", "operation", "expectedProjectionRevision", "content"] as const;
@@ -1671,7 +1645,6 @@ const MEMORY_ORIGINS = ["player", "companion"] as const;
 const MAX_MEMORY_ITEMS = 200;
 const MEMORY_CHAPTER_STATUSES = ["sealed", "deleted"] as const;
 const MEMORY_CHAPTER_KEYS = ["handle", "title", "span", "content", "status", "editedByPlayer"] as const;
-const DRAFT_KEYS = ["apiVersion", "revision", "text"] as const;
 const SAVE_DRAFT_KEYS = ["apiVersion", "selectionGeneration", "expectedRevision", "text"] as const;
 const DISCARD_DRAFT_KEYS = ["apiVersion", "selectionGeneration", "expectedRevision"] as const;
 const _CHAT_LIST_QUERY_KEYS = ["apiVersion", "state"] as const;
@@ -1687,8 +1660,6 @@ const CHAT_LIST_ENTRY_KEYS = [
 const CHAT_LIST_KEYS = ["apiVersion", "chats"] as const;
 const RENAME_COMMAND_KEYS = ["apiVersion", "chatHandle", "expectedManagementRevision", "title"] as const;
 const CHAT_TITLE_KEYS = ["apiVersion", "title", "managementRevision"] as const;
-const SWIPE_INFO_KEYS = ["currentIndex", "totalSwipes", "label", "hasPrevious", "hasNext"] as const;
-const OPENING_VARIANT_KEYS = ["variantId", "index", "count", "label", "locked"] as const;
 const CHAT_OPENING_RESULT_KEYS = ["apiVersion", "openingVariant"] as const;
 const CREATE_CHAT_COMMAND_KEYS = ["apiVersion", "selectionGeneration"] as const;
 const CHAT_CREATE_RESULT_KEYS = ["apiVersion", "chat", "opening"] as const;
@@ -1700,7 +1671,6 @@ const OPENING_COMMAND_REQUIRED_KEYS = ["apiVersion", "selectionGeneration"] as c
 const OPENING_COMMAND_ALLOWED_KEYS = ["apiVersion", "selectionGeneration", "direction", "targetIndex"] as const;
 const OPENING_VARIANT_ID_PATTERN = /^[A-Za-z0-9._-]{1,128}$/;
 const OPENING_DIRECTIONS = ["prev", "next"] as const;
-const PROBLEM_KEYS = ["type", "title", "status", "code", "requestId", "retryable"] as const;
 const LANGUAGE_PREFERENCE_KEYS = ["revision", "locale"] as const;
 const LANGUAGE_PREFERENCE_COMMAND_KEYS = ["expectedRevision", "locale"] as const;
 const DELIVERY_PREFERENCE_KEYS = ["revision", "paced"] as const;
@@ -1805,7 +1775,7 @@ const CONNECTION_FAILURES = [
 // refuses only a malformed value. The model-id bound is still here because a
 // provider's published model listing is bounded by the same ceiling the Host uses,
 // so https://… a listing id the product would refuse cannot reach the panel.
-const MODEL_ID_PATTERN = /^[A-Za-z0-9][A-Za-z0-9._:\/-]{0,127}$/;
+const MODEL_ID_PATTERN = /^[A-Za-z0-9][A-Za-z0-9._:/-]{0,127}$/;
 const MODEL_PROFILE_THINKING_LEVEL_PATTERN = /^[A-Za-z][A-Za-z0-9_-]{0,31}$/;
 const MODEL_PROFILES_KEYS = ["apiVersion", "chat", "game", "recommendedModels"] as const;
 const MODEL_PROFILE_KEYS = ["revision", "thinkingLevel"] as const;
@@ -1921,8 +1891,7 @@ function isBrowserMessage(value: unknown): value is BrowserMessageV1 {
   const keys = Object.keys(value);
   if (!MESSAGE_KEYS.every((key) => keys.includes(key))) return false;
   // The additive optional facts a message may carry; any subset is legal.
-  const optionalKeys = ["swipeInfo", "openingVariant", "answeredEarlierWording"] as const;
-  const expectedKeys = MESSAGE_KEYS.length + optionalKeys.filter((key) => key in value).length;
+  const expectedKeys = MESSAGE_KEYS.length + MESSAGE_OPTIONAL_KEYS.filter((key) => key in value).length;
   if (keys.length !== expectedKeys) return false;
   if ("swipeInfo" in value && !isBrowserSwipeInfo(value.swipeInfo)) return false;
   if ("openingVariant" in value && !isBrowserOpeningVariant(value.openingVariant)) return false;
@@ -1942,7 +1911,7 @@ function isBrowserTurn(value: unknown): value is BrowserTurnV1 {
   const keys = Object.keys(value);
   if (!TURN_KEYS.every((key) => keys.includes(key))) return false;
   if (keys.length !== TURN_KEYS.length + TURN_OPTIONAL_KEYS.filter((key) => key in value).length) return false;
-  if (!isOpaqueHandle(value.handle) || !isOneOf(value.state, TURN_STATES)) return false;
+  if (!(isOpaqueHandle(value.handle) && isOneOf(value.state, TURN_STATES))) return false;
   if (!isNonNegativeSafeInteger(value.projectionRevision) || typeof value.canCancel !== "boolean") return false;
   if ("problemCode" in value && !isOneOf(value.problemCode, TURN_PROBLEM_CODES)) return false;
   if ("providerFailure" in value && !isOneOf(value.providerFailure, PROVIDER_FAILURES)) return false;
@@ -1985,7 +1954,7 @@ function isWorldInfoItem(value: unknown): value is WorldInfoItemV1 {
 }
 
 function isWorldInfo(value: unknown): value is WorldInfoStateV1 {
-  if (!isRecord(value) || !hasExactKeys(value, WORLD_INFO_KEYS)) return false;
+  if (!(isRecord(value) && hasExactKeys(value, WORLD_INFO_KEYS))) return false;
   return (
     isOneOf(value.state, WORLD_INFO_STATES) &&
     isOpaqueHandle(value.revision) &&
@@ -2204,7 +2173,7 @@ const PROFILE_BACKUP_AUTHORITY_ID_PATTERN = /^[a-z][a-z0-9-]*$/;
 const PROFILE_BACKUP_FILE_NAME_PATTERN = /^[A-Za-z0-9._-]+$/;
 
 function isCompanionList(value: unknown): value is CompanionListV1 {
-  if (!isRecord(value) || !hasExactKeys(value, COMPANION_LIST_KEYS)) return false;
+  if (!(isRecord(value) && hasExactKeys(value, COMPANION_LIST_KEYS))) return false;
   return (
     value.apiVersion === TAVERN_BROWSER_API_VERSION &&
     Array.isArray(value.companions) &&
@@ -2680,7 +2649,7 @@ function isStCardImportHistoryEntry(value: unknown): value is StCardImportHistor
 }
 
 function isPersona(value: unknown): value is PersonaV1 {
-  if (!isRecord(value) || !hasExactKeys(value, PERSONA_KEYS)) return false;
+  if (!(isRecord(value) && hasExactKeys(value, PERSONA_KEYS))) return false;
   return (
     value.apiVersion === TAVERN_BROWSER_API_VERSION &&
     typeof value.present === "boolean" &&
@@ -2691,7 +2660,7 @@ function isPersona(value: unknown): value is PersonaV1 {
 }
 
 function isScenario(value: unknown): value is ScenarioV1 {
-  if (!isRecord(value) || !hasExactKeys(value, SCENARIO_KEYS)) return false;
+  if (!(isRecord(value) && hasExactKeys(value, SCENARIO_KEYS))) return false;
   return (
     value.apiVersion === TAVERN_BROWSER_API_VERSION &&
     typeof value.present === "boolean" &&
@@ -2703,7 +2672,7 @@ function isScenario(value: unknown): value is ScenarioV1 {
 }
 
 function isGreeting(value: unknown): value is GreetingV1 {
-  if (!isRecord(value) || !hasExactKeys(value, GREETING_KEYS)) return false;
+  if (!(isRecord(value) && hasExactKeys(value, GREETING_KEYS))) return false;
   return (
     value.apiVersion === TAVERN_BROWSER_API_VERSION &&
     typeof value.present === "boolean" &&
@@ -2721,7 +2690,7 @@ function isGreeting(value: unknown): value is GreetingV1 {
 }
 
 function isChatRetentionResult(value: unknown): value is ChatRetentionResultV1 {
-  if (!isRecord(value) || !hasExactKeys(value, RETENTION_RESULT_KEYS)) return false;
+  if (!(isRecord(value) && hasExactKeys(value, RETENTION_RESULT_KEYS))) return false;
   return (
     value.apiVersion === TAVERN_BROWSER_API_VERSION &&
     isOpaqueHandle(value.handle) &&
@@ -2736,7 +2705,7 @@ function isChatRetentionResult(value: unknown): value is ChatRetentionResultV1 {
  * transcript; `dispositions` says what the file does not carry.
  */
 function isChatExport(value: unknown): value is ChatExportV1 {
-  if (!isRecord(value) || !hasExactKeys(value, CHAT_EXPORT_KEYS)) return false;
+  if (!(isRecord(value) && hasExactKeys(value, CHAT_EXPORT_KEYS))) return false;
   return (
     value.apiVersion === TAVERN_BROWSER_API_VERSION &&
     value.format === "tavern-interchange/v1" &&
@@ -2796,20 +2765,24 @@ function isSelection(value: unknown): boolean {
 }
 
 function isChat(value: unknown): boolean {
-  if (!isRecord(value) || !hasExactKeys(value, SNAPSHOT_CHAT_KEYS)) return false;
+  if (!(isRecord(value) && hasExactKeys(value, SNAPSHOT_CHAT_KEYS))) return false;
   if (
-    !isRecord(value.companion) ||
-    !hasExactKeys(value.companion, CHAT_COMPANION_KEYS) ||
-    !isLengthBoundedString(value.companion.name, 1, 256) ||
-    !isOpaqueHandle(value.companion.handle)
+    !(
+      isRecord(value.companion) &&
+      hasExactKeys(value.companion, CHAT_COMPANION_KEYS) &&
+      isLengthBoundedString(value.companion.name, 1, 256) &&
+      isOpaqueHandle(value.companion.handle)
+    )
   )
     return false;
   if (value.title !== null && !isLengthBoundedString(value.title, 0, 256)) return false;
-  if (!Array.isArray(value.transcript) || !value.transcript.every(isBrowserMessage)) return false;
+  if (!(Array.isArray(value.transcript) && value.transcript.every(isBrowserMessage))) return false;
   if (
-    !isRecord(value.draft) ||
-    !(hasExactKeys(value.draft, CHAT_DRAFT_KEYS) || hasExactKeys(value.draft, CHAT_DRAFT_KEYS_WITH_TEXT)) ||
-    !isNonNegativeSafeInteger(value.draft.revision) ||
+    !(
+      isRecord(value.draft) &&
+      (hasExactKeys(value.draft, CHAT_DRAFT_KEYS) || hasExactKeys(value.draft, CHAT_DRAFT_KEYS_WITH_TEXT)) &&
+      isNonNegativeSafeInteger(value.draft.revision)
+    ) ||
     typeof value.draft.present !== "boolean" ||
     (value.draft.text !== undefined && value.draft.text !== null && !isNfcUtf8Text(value.draft.text))
   )
@@ -2820,7 +2793,7 @@ function isChat(value: unknown): boolean {
 }
 
 function isMemoryState(value: unknown): boolean {
-  if (!isRecord(value) || !hasExactKeys(value, MEMORY_KEYS)) return false;
+  if (!(isRecord(value) && hasExactKeys(value, MEMORY_KEYS))) return false;
   if (typeof value.readAvailable !== "boolean" || typeof value.mutationAvailable !== "boolean") return false;
   if (value.projectionRevision !== null && !isOpaqueHandle(value.projectionRevision)) return false;
   return (
@@ -2831,20 +2804,21 @@ function isMemoryState(value: unknown): boolean {
 
 function isSnapshot(value: unknown): value is TavernStateSnapshotV1 {
   if (!isRecord(value)) return false;
-  if (!hasExactKeys(value, SNAPSHOT_KEYS) && !hasExactKeys(value, SNAPSHOT_KEYS_WITH_VOICE)) return false;
+  if (!(hasExactKeys(value, SNAPSHOT_KEYS) || hasExactKeys(value, SNAPSHOT_KEYS_WITH_VOICE))) return false;
   if (value.apiVersion !== TAVERN_BROWSER_API_VERSION) return false;
   if (
-    !isRecord(value.build) ||
-    !hasExactKeys(value.build, SNAPSHOT_BUILD_KEYS) ||
+    !(isRecord(value.build) && hasExactKeys(value.build, SNAPSHOT_BUILD_KEYS)) ||
     value.build.browserContract !== TAVERN_BROWSER_CONTRACT ||
     value.build.profileId !== MANAGEMENT_PROFILE_ID
   )
     return false;
   if (!isOpaqueHandle(value.csrfToken)) return false;
   if (
-    !isRecord(value.browserSession) ||
-    !hasExactKeys(value.browserSession, SNAPSHOT_BROWSER_SESSION_KEYS) ||
-    !isNonNegativeSafeInteger(value.browserSession.expiresAtMs)
+    !(
+      isRecord(value.browserSession) &&
+      hasExactKeys(value.browserSession, SNAPSHOT_BROWSER_SESSION_KEYS) &&
+      isNonNegativeSafeInteger(value.browserSession.expiresAtMs)
+    )
   )
     return false;
   if (
@@ -2907,7 +2881,7 @@ function isChatListQuery(value: unknown): value is ChatListQueryV1 {
   if (keys.length !== 1 && keys.length !== 2) return false;
   if (!keys.includes("apiVersion") || (keys.length === 2 && !keys.includes("state"))) return false;
   if (value.apiVersion !== TAVERN_BROWSER_API_VERSION) return false;
-  return keys.length === 1 || value.state === "active";
+  return keys.length === 1 || value.state === "active" || value.state === "archived" || value.state === "trashed";
 }
 
 function isChatListEntry(value: unknown): value is ChatListEntryV1 {
@@ -2916,7 +2890,7 @@ function isChatListEntry(value: unknown): value is ChatListEntryV1 {
     hasExactKeys(value, CHAT_LIST_ENTRY_KEYS) &&
     isOpaqueHandle(value.handle) &&
     (value.title === null || isLengthBoundedString(value.title, 0, 256)) &&
-    value.status === "active" &&
+    (value.status === "active" || value.status === "archived" || value.status === "trashed") &&
     isNonNegativeSafeInteger(value.managementRevision) &&
     typeof value.isSelected === "boolean" &&
     isNonNegativeSafeInteger(value.updatedAtMs) &&
@@ -3125,7 +3099,7 @@ export function validateVoiceDevices(value: unknown): TavernVoiceDevicesV1 {
 }
 
 function isVoicePreferenceConsentCommand(value: unknown): value is TavernVoicePreferenceConsentCommandV1 {
-  if (!isRecord(value) || !isNonNegativeSafeInteger(value.expectedRevision)) return false;
+  if (!(isRecord(value) && isNonNegativeSafeInteger(value.expectedRevision))) return false;
   if (value.action === "accept")
     return hasExactKeys(value, VOICE_PREFERENCE_ACCEPT_KEYS) && value.disclosureVersion === "mimo-cloud-tts-v1";
   if (value.action === "setOutputDevice")
@@ -3186,8 +3160,8 @@ function isDeliveryPreferenceCommand(value: unknown): value is TavernDeliveryPre
 }
 
 export function validateSamplerPreference(value: unknown): TavernSamplerPreferenceV1 {
-  if (!isRecord(value) || !hasExactKeys(value, SAMPLER_PREFERENCE_KEYS)) throw new TavernProtocolError();
-  if (!isNonNegativeSafeInteger(value.revision) || !isSamplingTemperature(value.temperature))
+  if (!(isRecord(value) && hasExactKeys(value, SAMPLER_PREFERENCE_KEYS))) throw new TavernProtocolError();
+  if (!(isNonNegativeSafeInteger(value.revision) && isSamplingTemperature(value.temperature)))
     throw new TavernProtocolError();
   return { revision: value.revision, temperature: value.temperature };
 }
@@ -3242,10 +3216,12 @@ function isGamePromptAdditionCommand(value: unknown): value is TavernGamePromptA
 
 export function validateAppearancePreference(value: unknown): TavernAppearancePreferenceV1 {
   if (
-    !isRecord(value) ||
-    !hasExactKeys(value, APPEARANCE_PREFERENCE_KEYS) ||
-    !isNonNegativeSafeInteger(value.revision) ||
-    !isAppearanceChoice(value.appearance)
+    !(
+      isRecord(value) &&
+      hasExactKeys(value, APPEARANCE_PREFERENCE_KEYS) &&
+      isNonNegativeSafeInteger(value.revision) &&
+      isAppearanceChoice(value.appearance)
+    )
   )
     throw new TavernProtocolError();
   return value as TavernAppearancePreferenceV1;
@@ -3267,10 +3243,12 @@ function isAppearanceChoice(value: unknown): value is AppearanceChoice {
 
 export function validateUiLanguagePreference(value: unknown): TavernUiLanguagePreferenceV1 {
   if (
-    !isRecord(value) ||
-    !hasExactKeys(value, UI_LANGUAGE_PREFERENCE_KEYS) ||
-    !isNonNegativeSafeInteger(value.revision) ||
-    !(value.locale === null || isUiLocale(value.locale))
+    !(
+      isRecord(value) &&
+      hasExactKeys(value, UI_LANGUAGE_PREFERENCE_KEYS) &&
+      isNonNegativeSafeInteger(value.revision) &&
+      (value.locale === null || isUiLocale(value.locale))
+    )
   )
     throw new TavernProtocolError();
   return value as TavernUiLanguagePreferenceV1;
@@ -3436,8 +3414,7 @@ function isConnectionActive(value: unknown): value is TavernConnectionActiveV1 {
 
 function isConnectionState(value: unknown): value is TavernConnectionStateV1 {
   if (
-    !isRecord(value) ||
-    !hasExactKeys(value, CONNECTION_STATE_KEYS) ||
+    !(isRecord(value) && hasExactKeys(value, CONNECTION_STATE_KEYS)) ||
     value.apiVersion !== TAVERN_BROWSER_API_VERSION ||
     !isNonNegativeSafeInteger(value.revision) ||
     (value.active !== null && !isConnectionActive(value.active)) ||
@@ -3465,8 +3442,7 @@ export function validateConnectionState(value: unknown): TavernConnectionStateV1
 
 export function validateConnectionProbe(value: unknown): TavernConnectionProbeV1 {
   if (
-    !isRecord(value) ||
-    !hasExactKeys(value, CONNECTION_PROBE_KEYS) ||
+    !(isRecord(value) && hasExactKeys(value, CONNECTION_PROBE_KEYS)) ||
     value.apiVersion !== TAVERN_BROWSER_API_VERSION ||
     !isOpaqueHandle(value.connectionId) ||
     (value.outcome !== "ready" && value.outcome !== "failed") ||
@@ -4250,7 +4226,7 @@ export function createManagementPipelineApi(
       return exchange(fetchLike, "GET", `/api/tavern/v1/chats?${params.toString()}`, 200, validateChatList);
     },
     async createChat(command: CreateChatCommandV1, csrfToken: string): Promise<ChatCreateResultV1> {
-      if (!isCreateChatCommand(command) || !isOpaqueHandle(csrfToken)) throw new TavernProtocolError();
+      if (!(isCreateChatCommand(command) && isOpaqueHandle(csrfToken))) throw new TavernProtocolError();
       const result = await exchange(
         fetchLike,
         "POST",
@@ -4264,7 +4240,7 @@ export function createManagementPipelineApi(
       return result;
     },
     async selectChat(command: SelectChatCommandV1, csrfToken: string): Promise<ChatSelectResultV1> {
-      if (!isSelectChatCommand(command) || !isOpaqueHandle(csrfToken)) throw new TavernProtocolError();
+      if (!(isSelectChatCommand(command) && isOpaqueHandle(csrfToken))) throw new TavernProtocolError();
       const result = await exchange(
         fetchLike,
         "PUT",
@@ -4279,7 +4255,7 @@ export function createManagementPipelineApi(
     },
     async forkChat(command, options): Promise<ForkChatResultV1> {
       if (!isForkChatCommand(command)) throw new TavernProtocolError();
-      if (!isOpaqueHandle(options.csrfToken) || !isIdempotencyKey(options.idempotencyKey))
+      if (!(isOpaqueHandle(options.csrfToken) && isIdempotencyKey(options.idempotencyKey)))
         throw new TavernProtocolError();
       const result = await exchange(
         fetchLike,
@@ -4301,7 +4277,7 @@ export function createManagementPipelineApi(
       return exchange(fetchLike, "GET", "/api/tavern/v1/draft", 200, validateDraft);
     },
     async saveDraft(command: SaveDraftCommandV1, csrfToken: string): Promise<BrowserDraftV1> {
-      if (!isSaveDraftCommand(command) || !isOpaqueHandle(csrfToken)) throw new TavernProtocolError();
+      if (!(isSaveDraftCommand(command) && isOpaqueHandle(csrfToken))) throw new TavernProtocolError();
       const result = await exchange(
         fetchLike,
         "PUT",
@@ -4315,7 +4291,7 @@ export function createManagementPipelineApi(
       return result;
     },
     async discardDraft(command: DiscardDraftCommandV1, csrfToken: string): Promise<BrowserDraftV1> {
-      if (!isDiscardDraftCommand(command) || !isOpaqueHandle(csrfToken)) throw new TavernProtocolError();
+      if (!(isDiscardDraftCommand(command) && isOpaqueHandle(csrfToken))) throw new TavernProtocolError();
       const result = await exchange(
         fetchLike,
         "DELETE",
@@ -4329,7 +4305,7 @@ export function createManagementPipelineApi(
       return result;
     },
     async exportChat(command: ChatExportQueryV1): Promise<ChatExportV1> {
-      if (!isRecord(command) || !hasExactKeys(command, ["chatHandle"]) || !isOpaqueHandle(command.chatHandle))
+      if (!(isRecord(command) && hasExactKeys(command, ["chatHandle"]) && isOpaqueHandle(command.chatHandle)))
         throw new TavernProtocolError();
       const params = new URLSearchParams({ chatHandle: command.chatHandle });
       return exchange(fetchLike, "GET", `/api/tavern/v1/chat/export?${params.toString()}`, 200, validateChatExport);
@@ -4353,7 +4329,7 @@ export function createManagementPipelineApi(
       return result;
     },
     async selectOpeningVariant(command: ChatOpeningCommandV1, csrfToken: string): Promise<ChatOpeningResultV1> {
-      if (!isChatOpeningCommand(command) || !isOpaqueHandle(csrfToken)) throw new TavernProtocolError();
+      if (!(isChatOpeningCommand(command) && isOpaqueHandle(csrfToken))) throw new TavernProtocolError();
       const result = await exchange(
         fetchLike,
         "PUT",
@@ -4370,7 +4346,7 @@ export function createManagementPipelineApi(
       return exchange(fetchLike, "GET", "/api/tavern/v1/memory", 200, validateMemoryRead);
     },
     async mutateMemory(command: MemoryMutationCommandV1, csrfToken: string): Promise<MemoryReadV1> {
-      if (!isMemoryMutationCommand(command) || !isOpaqueHandle(csrfToken)) throw new TavernProtocolError();
+      if (!(isMemoryMutationCommand(command) && isOpaqueHandle(csrfToken))) throw new TavernProtocolError();
       const result = await exchange(
         fetchLike,
         "PUT",
@@ -4387,7 +4363,7 @@ export function createManagementPipelineApi(
       return exchange(fetchLike, "GET", "/api/tavern/v1/world-info", 200, validateWorldInfoState);
     },
     async setWorldInfoBinding(command: SetWorldInfoBindingCommandV1, csrfToken: string): Promise<WorldInfoStateV1> {
-      if (!isSetWorldInfoBindingCommand(command) || !isOpaqueHandle(csrfToken)) throw new TavernProtocolError();
+      if (!(isSetWorldInfoBindingCommand(command) && isOpaqueHandle(csrfToken))) throw new TavernProtocolError();
       const result = await exchange(
         fetchLike,
         "PUT",
@@ -4417,7 +4393,7 @@ export function createManagementPipelineApi(
       );
     },
     async createWorldInfo(command: WorldInfoCreateCommandV1, csrfToken: string): Promise<WorldInfoStateV1> {
-      if (!isWorldInfoCreateCommand(command) || !isOpaqueHandle(csrfToken)) throw new TavernProtocolError();
+      if (!(isWorldInfoCreateCommand(command) && isOpaqueHandle(csrfToken))) throw new TavernProtocolError();
       const result = await exchange(
         fetchLike,
         "POST",
@@ -4431,7 +4407,7 @@ export function createManagementPipelineApi(
       return result;
     },
     async updateWorldInfo(command: WorldInfoUpdateCommandV1, csrfToken: string): Promise<WorldInfoStateV1> {
-      if (!isWorldInfoUpdateCommand(command) || !isOpaqueHandle(csrfToken)) throw new TavernProtocolError();
+      if (!(isWorldInfoUpdateCommand(command) && isOpaqueHandle(csrfToken))) throw new TavernProtocolError();
       const result = await exchange(
         fetchLike,
         "PUT",
@@ -4445,7 +4421,7 @@ export function createManagementPipelineApi(
       return result;
     },
     async deleteWorldInfo(command: WorldInfoItemCommandV1, csrfToken: string): Promise<WorldInfoStateV1> {
-      if (!isWorldInfoItemCommand(command) || !isOpaqueHandle(csrfToken)) throw new TavernProtocolError();
+      if (!(isWorldInfoItemCommand(command) && isOpaqueHandle(csrfToken))) throw new TavernProtocolError();
       const result = await exchange(
         fetchLike,
         "DELETE",
@@ -4459,7 +4435,7 @@ export function createManagementPipelineApi(
       return result;
     },
     async importWorldInfo(command: WorldInfoImportCommandV1, csrfToken: string): Promise<WorldInfoStateV1> {
-      if (!isWorldInfoImportCommand(command) || !isOpaqueHandle(csrfToken)) throw new TavernProtocolError();
+      if (!(isWorldInfoImportCommand(command) && isOpaqueHandle(csrfToken))) throw new TavernProtocolError();
       const result = await exchange(
         fetchLike,
         "POST",
@@ -4501,7 +4477,7 @@ export function createManagementPipelineApi(
       command: TavernLanguagePreferenceCommandV1,
       csrfToken: string,
     ): Promise<TavernLanguagePreferenceV1> {
-      if (!isLanguagePreferenceCommand(command) || !isOpaqueHandle(csrfToken)) throw new TavernProtocolError();
+      if (!(isLanguagePreferenceCommand(command) && isOpaqueHandle(csrfToken))) throw new TavernProtocolError();
       const result = await exchange(
         fetchLike,
         "PUT",
@@ -4521,7 +4497,7 @@ export function createManagementPipelineApi(
       command: TavernDeliveryPreferenceCommandV1,
       csrfToken: string,
     ): Promise<TavernDeliveryPreferenceV1> {
-      if (!isDeliveryPreferenceCommand(command) || !isOpaqueHandle(csrfToken)) throw new TavernProtocolError();
+      if (!(isDeliveryPreferenceCommand(command) && isOpaqueHandle(csrfToken))) throw new TavernProtocolError();
       const result = await exchange(
         fetchLike,
         "PUT",
@@ -4541,7 +4517,7 @@ export function createManagementPipelineApi(
       command: TavernSamplerPreferenceCommandV1,
       csrfToken: string,
     ): Promise<TavernSamplerPreferenceV1> {
-      if (!isSamplerPreferenceCommand(command) || !isOpaqueHandle(csrfToken)) throw new TavernProtocolError();
+      if (!(isSamplerPreferenceCommand(command) && isOpaqueHandle(csrfToken))) throw new TavernProtocolError();
       const result = await exchange(
         fetchLike,
         "PUT",
@@ -4561,7 +4537,7 @@ export function createManagementPipelineApi(
       command: TavernGamePromptAdditionCommandV1,
       csrfToken: string,
     ): Promise<TavernGamePromptAdditionV1> {
-      if (!isGamePromptAdditionCommand(command) || !isOpaqueHandle(csrfToken)) throw new TavernProtocolError();
+      if (!(isGamePromptAdditionCommand(command) && isOpaqueHandle(csrfToken))) throw new TavernProtocolError();
       const result = await exchange(
         fetchLike,
         "PUT",
@@ -4580,7 +4556,7 @@ export function createManagementPipelineApi(
       command: TavernAppearancePreferenceCommandV1,
       csrfToken: string,
     ): Promise<TavernAppearancePreferenceV1> {
-      if (!isAppearancePreferenceCommand(command) || !isOpaqueHandle(csrfToken)) throw new TavernProtocolError();
+      if (!(isAppearancePreferenceCommand(command) && isOpaqueHandle(csrfToken))) throw new TavernProtocolError();
       const result = await exchange(
         fetchLike,
         "PUT",
@@ -4599,7 +4575,7 @@ export function createManagementPipelineApi(
       command: TavernUiLanguagePreferenceCommandV1,
       csrfToken: string,
     ): Promise<TavernUiLanguagePreferenceV1> {
-      if (!isUiLanguagePreferenceCommand(command) || !isOpaqueHandle(csrfToken)) throw new TavernProtocolError();
+      if (!(isUiLanguagePreferenceCommand(command) && isOpaqueHandle(csrfToken))) throw new TavernProtocolError();
       return await exchange(
         fetchLike,
         "PUT",
@@ -4614,7 +4590,7 @@ export function createManagementPipelineApi(
       command: TavernVoicePreferenceConsentCommandV1,
       csrfToken: string,
     ): Promise<TavernVoicePreferenceV1> {
-      if (!isVoicePreferenceConsentCommand(command) || !isOpaqueHandle(csrfToken)) throw new TavernProtocolError();
+      if (!(isVoicePreferenceConsentCommand(command) && isOpaqueHandle(csrfToken))) throw new TavernProtocolError();
       const result = await exchange(
         fetchLike,
         "PUT",
@@ -4660,7 +4636,7 @@ export function createManagementPipelineApi(
       expectedRevision: number,
       csrfToken: string,
     ): Promise<TavernConnectionProbeV1> {
-      if (!isOpaqueHandle(connectionId) || !isOpaqueHandle(csrfToken) || !isNonNegativeSafeInteger(expectedRevision))
+      if (!(isOpaqueHandle(connectionId) && isOpaqueHandle(csrfToken) && isNonNegativeSafeInteger(expectedRevision)))
         throw new TavernProtocolError();
       return exchange(
         fetchLike,
@@ -4677,7 +4653,7 @@ export function createManagementPipelineApi(
       expectedRevision: number,
       csrfToken: string,
     ): Promise<TavernConnectionStateV1> {
-      if (!isOpaqueHandle(connectionId) || !isOpaqueHandle(csrfToken) || !isNonNegativeSafeInteger(expectedRevision))
+      if (!(isOpaqueHandle(connectionId) && isOpaqueHandle(csrfToken) && isNonNegativeSafeInteger(expectedRevision)))
         throw new TavernProtocolError();
       return exchange(
         fetchLike,
@@ -4695,11 +4671,13 @@ export function createManagementPipelineApi(
       csrfToken: string,
     ): Promise<TavernConnectionStateV1> {
       if (
-        !isOpaqueHandle(connectionId) ||
-        !isOpaqueHandle(csrfToken) ||
-        !isNonNegativeSafeInteger(command.expectedRevision) ||
-        !isLengthBoundedString(command.modelId, 1, 128) ||
-        !isOneOf(command.thinkingLevel, CONNECTION_THINKING_LEVELS)
+        !(
+          isOpaqueHandle(connectionId) &&
+          isOpaqueHandle(csrfToken) &&
+          isNonNegativeSafeInteger(command.expectedRevision) &&
+          isLengthBoundedString(command.modelId, 1, 128) &&
+          isOneOf(command.thinkingLevel, CONNECTION_THINKING_LEVELS)
+        )
       )
         throw new TavernProtocolError();
       return exchange(
@@ -4722,7 +4700,7 @@ export function createManagementPipelineApi(
       expectedRevision: number,
       csrfToken: string,
     ): Promise<TavernConnectionStateV1> {
-      if (!isOpaqueHandle(connectionId) || !isOpaqueHandle(csrfToken) || !isNonNegativeSafeInteger(expectedRevision))
+      if (!(isOpaqueHandle(connectionId) && isOpaqueHandle(csrfToken) && isNonNegativeSafeInteger(expectedRevision)))
         throw new TavernProtocolError();
       return exchange(
         fetchLike,
@@ -4741,7 +4719,7 @@ export function createManagementPipelineApi(
       command: TavernModelProfileUpdateCommandV1,
       csrfToken: string,
     ): Promise<TavernModelProfilesV1> {
-      if (!isModelProfileUpdateCommand(command) || !isOpaqueHandle(csrfToken)) throw new TavernProtocolError();
+      if (!(isModelProfileUpdateCommand(command) && isOpaqueHandle(csrfToken))) throw new TavernProtocolError();
       const result = await exchange(
         fetchLike,
         "PUT",
@@ -4781,9 +4759,11 @@ export function createManagementPipelineApi(
     },
     async uploadCompanionAvatar(handle: string, avatarBase64: string, csrfToken: string): Promise<CompanionAvatarV1> {
       if (
-        !isOpaqueHandle(handle) ||
-        !isOpaqueHandle(csrfToken) ||
-        !isLengthBoundedString(avatarBase64, 1, MAX_CARD_FILE_BASE64_CHARS)
+        !(
+          isOpaqueHandle(handle) &&
+          isOpaqueHandle(csrfToken) &&
+          isLengthBoundedString(avatarBase64, 1, MAX_CARD_FILE_BASE64_CHARS)
+        )
       )
         throw new TavernProtocolError();
       const result = await exchange(
@@ -4800,9 +4780,7 @@ export function createManagementPipelineApi(
     },
     async deleteCompanion(handle: string, expectedRevision: number, csrfToken: string): Promise<CompanionDeletionV1> {
       if (
-        !isOpaqueHandle(handle) ||
-        !isOpaqueHandle(csrfToken) ||
-        !Number.isSafeInteger(expectedRevision) ||
+        !(isOpaqueHandle(handle) && isOpaqueHandle(csrfToken) && Number.isSafeInteger(expectedRevision)) ||
         expectedRevision < 0
       )
         throw new TavernProtocolError();
@@ -4819,7 +4797,7 @@ export function createManagementPipelineApi(
       return result;
     },
     async activateCompanion(handle: string, csrfToken: string): Promise<CompanionActivationV1> {
-      if (!isOpaqueHandle(handle) || !isOpaqueHandle(csrfToken)) throw new TavernProtocolError();
+      if (!(isOpaqueHandle(handle) && isOpaqueHandle(csrfToken))) throw new TavernProtocolError();
       const result = await exchange(
         fetchLike,
         "POST",
@@ -4851,7 +4829,7 @@ export function createManagementPipelineApi(
       command: UpdateCompanionWorldBookCommandV1,
       csrfToken: string,
     ): Promise<CompanionWorldBookV1> {
-      if (!isOpaqueHandle(handle) || !isOpaqueHandle(csrfToken)) throw new TavernProtocolError();
+      if (!(isOpaqueHandle(handle) && isOpaqueHandle(csrfToken))) throw new TavernProtocolError();
       const validated = validateCompanionWorldBookUpdateCommand(command);
       const result = await exchange(
         fetchLike,
@@ -4874,7 +4852,7 @@ export function createManagementPipelineApi(
       command: UpdateCompanionVoiceCommandV1,
       csrfToken: string,
     ): Promise<CompanionVoiceV1> {
-      if (!isOpaqueHandle(handle) || !isOpaqueHandle(csrfToken)) throw new TavernProtocolError();
+      if (!(isOpaqueHandle(handle) && isOpaqueHandle(csrfToken))) throw new TavernProtocolError();
       const result = await exchange(
         fetchLike,
         "PUT",
@@ -4896,7 +4874,7 @@ export function createManagementPipelineApi(
       command: UpdateCompanionExamplesCommandV1,
       csrfToken: string,
     ): Promise<CompanionExamplesV1> {
-      if (!isOpaqueHandle(handle) || !isOpaqueHandle(csrfToken)) throw new TavernProtocolError();
+      if (!(isOpaqueHandle(handle) && isOpaqueHandle(csrfToken))) throw new TavernProtocolError();
       // The rows leave as the pair the contract declares and nothing else: a client-side re-spelling
       // of an entry shape is how a field stops reaching the Host while the editor shows it saved.
       const result = await exchange(
@@ -4916,7 +4894,7 @@ export function createManagementPipelineApi(
       return result;
     },
     async createCompanion(name: string, csrfToken: string): Promise<CompanionDetailV1> {
-      if (!isLengthBoundedString(name, 1, 128) || !isOpaqueHandle(csrfToken)) throw new TavernProtocolError();
+      if (!(isLengthBoundedString(name, 1, 128) && isOpaqueHandle(csrfToken))) throw new TavernProtocolError();
       const result = await exchange(
         fetchLike,
         "POST",
@@ -4936,7 +4914,7 @@ export function createManagementPipelineApi(
       command: Readonly<{ expectedRevision: number; name: string; description?: string }>,
       csrfToken: string,
     ): Promise<PersonaV1> {
-      if (!isNonNegativeSafeInteger(command.expectedRevision) || !isOpaqueHandle(csrfToken))
+      if (!(isNonNegativeSafeInteger(command.expectedRevision) && isOpaqueHandle(csrfToken)))
         throw new TavernProtocolError();
       const result = await exchange(
         fetchLike,
@@ -4962,7 +4940,7 @@ export function createManagementPipelineApi(
       command: Readonly<{ expectedRevision: number; name: string; description: string }>,
       csrfToken: string,
     ): Promise<ScenarioV1> {
-      if (!isNonNegativeSafeInteger(command.expectedRevision) || !isOpaqueHandle(csrfToken))
+      if (!(isNonNegativeSafeInteger(command.expectedRevision) && isOpaqueHandle(csrfToken)))
         throw new TavernProtocolError();
       const result = await exchange(
         fetchLike,
@@ -4992,7 +4970,7 @@ export function createManagementPipelineApi(
       }>,
       csrfToken: string,
     ): Promise<GreetingV1> {
-      if (!isNonNegativeSafeInteger(command.expectedRevision) || !isOpaqueHandle(csrfToken))
+      if (!(isNonNegativeSafeInteger(command.expectedRevision) && isOpaqueHandle(csrfToken)))
         throw new TavernProtocolError();
       const result = await exchange(
         fetchLike,
@@ -5021,10 +4999,12 @@ export function createManagementPipelineApi(
       csrfToken: string,
     ): Promise<ChatRetentionResultV1> {
       if (
-        !isOpaqueHandle(chatHandle) ||
-        !isOpaqueHandle(csrfToken) ||
-        !isNonNegativeSafeInteger(expectedManagementRevision) ||
-        !isOneOf(operation, RETENTION_OPERATIONS)
+        !(
+          isOpaqueHandle(chatHandle) &&
+          isOpaqueHandle(csrfToken) &&
+          isNonNegativeSafeInteger(expectedManagementRevision) &&
+          isOneOf(operation, RETENTION_OPERATIONS)
+        )
       )
         throw new TavernProtocolError();
       const result = await exchange(
@@ -5050,7 +5030,7 @@ export function createManagementPipelineApi(
       command: StageStCardImportCommandV1,
       csrfToken: string,
     ): Promise<StCardImportStageResultV1> {
-      if (!isStageStCardImportCommand(command) || !isOpaqueHandle(csrfToken)) throw new TavernProtocolError();
+      if (!(isStageStCardImportCommand(command) && isOpaqueHandle(csrfToken))) throw new TavernProtocolError();
       const result = await exchange(
         fetchLike,
         "POST",
@@ -5074,10 +5054,12 @@ export function createManagementPipelineApi(
       csrfToken: string,
     ): Promise<StCardImportReviewResultV1> {
       if (
-        !isOpaqueHandle(importId) ||
-        !isOpaqueHandle(csrfToken) ||
-        !isNonNegativeSafeInteger(approvedAtMs) ||
-        !isReviewedFields(reviewedFields)
+        !(
+          isOpaqueHandle(importId) &&
+          isOpaqueHandle(csrfToken) &&
+          isNonNegativeSafeInteger(approvedAtMs) &&
+          isReviewedFields(reviewedFields)
+        )
       )
         throw new TavernProtocolError();
       const result = await exchange(
@@ -5093,7 +5075,7 @@ export function createManagementPipelineApi(
       return result;
     },
     async confirmStCardImport(importId: string, csrfToken: string): Promise<StCardImportConfirmResultV1> {
-      if (!isOpaqueHandle(importId) || !isOpaqueHandle(csrfToken)) throw new TavernProtocolError();
+      if (!(isOpaqueHandle(importId) && isOpaqueHandle(csrfToken))) throw new TavernProtocolError();
       const result = await exchange(
         fetchLike,
         "POST",

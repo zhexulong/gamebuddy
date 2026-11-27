@@ -16,7 +16,7 @@
  * </p>
  */
 
-import { type Snapshot, type TileAreaResult, type TileAreaRow } from "./protocol.js";
+import type { FarmerDoing, FarmerFacing, NpcMarker, Snapshot, TileAreaResult, TileAreaRow } from "./protocol.js";
 
 const SEASON_NAMES_ZH = ["春季", "夏季", "秋季", "冬季"] as const;
 const SEASON_NAMES_EN = ["Spring", "Summer", "Fall", "Winter"] as const;
@@ -317,13 +317,12 @@ const MAX_ENVIRONMENT_NAME_CHARS = 16;
  *
  * The table is a TOTAL record over the wire's own union, so a fourth marker cannot reach this line unnamed.
  */
-export const NPC_MARKER_WORDS: Readonly<Record<"quest" | "special_order" | "dialogue" | "none", string>> =
-  Object.freeze({
-    quest: "委托",
-    special_order: "订单",
-    dialogue: "有话",
-    none: "",
-  });
+export const NPC_MARKER_WORDS: Readonly<Record<NpcMarker, string>> = Object.freeze({
+  quest: "委托",
+  special_order: "订单",
+  dialogue: "有话",
+  none: "",
+});
 
 function boundedName(value: string): string {
   const characters = Array.from(value);
@@ -1290,12 +1289,15 @@ export const ROW_STATE_FIELDS: Readonly<Record<string, Readonly<{ field: string;
  * that all four of the engine's action predicates said no.
  * </p>
  */
-export const FARMER_FACING_WORDS: Readonly<Record<"up" | "right" | "down" | "left" | "not_measured", string>> =
-  Object.freeze({ up: "上", right: "右", down: "下", left: "左", not_measured: "没测到" });
+export const FARMER_FACING_WORDS: Readonly<Record<FarmerFacing, string>> = Object.freeze({
+  up: "上",
+  right: "右",
+  down: "下",
+  left: "左",
+  not_measured: "没测到",
+});
 
-export const FARMER_DOING_WORDS: Readonly<
-  Record<"using_tool" | "emoting" | "sitting" | "walking" | "idle" | "not_measured", string>
-> = Object.freeze({
+export const FARMER_DOING_WORDS: Readonly<Record<FarmerDoing, string>> = Object.freeze({
   using_tool: "在用工具",
   emoting: "在摆手势",
   sitting: "坐着",
@@ -1533,14 +1535,7 @@ export function nearbyTargetFamilies(
         nearest,
         total: value.length,
         omitted,
-        rendered: renderTargetFamily(
-          label,
-          value.length,
-          shown,
-          omitted,
-          proved,
-          envelope,
-        ),
+        rendered: renderTargetFamily(label, value.length, shown, omitted, proved, envelope),
       }),
     );
   }
@@ -1676,7 +1671,10 @@ function ownTileExtentSuffix(value: unknown, omittedValue: unknown): string {
     highY = Math.max(highY, tile.y);
   }
   if (count === 0) return "";
-  const extent = lowX === highX && lowY === highY ? `${String(lowX)},${String(lowY)}` : `${String(lowX)},${String(lowY)} 到 ${String(highX)},${String(highY)}`;
+  const extent =
+    lowX === highX && lowY === highY
+      ? `${String(lowX)},${String(lowY)}`
+      : `${String(lowX)},${String(lowY)} 到 ${String(highX)},${String(highY)}`;
   const whole = count === (highX - lowX + 1) * (highY - lowY + 1);
   const counted = whole ? "" : `（${String(count)} 格）`;
   const omitted =
@@ -2031,9 +2029,7 @@ function surfaceSuffix(candidate: Record<string, unknown>): string {
   const word = surface.trim();
   const owner = candidate.surfaceOwner;
   const named =
-    typeof owner === "string" && owner.trim().length > 0
-      ? `(${LOCATION_NAMES_ZH[owner.trim()] ?? owner.trim()})`
-      : "";
+    typeof owner === "string" && owner.trim().length > 0 ? `(${LOCATION_NAMES_ZH[owner.trim()] ?? owner.trim()})` : "";
   return ` ${SURFACE_LABELS[word] ?? word}${named}`;
 }
 

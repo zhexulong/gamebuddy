@@ -21,6 +21,7 @@ import { CompanionAvatar } from "./CompanionAvatar";
 import { MarkdownMessage } from "./MarkdownMessage";
 import { openingVariantWords } from "./opening-variant-labels";
 import { useRecordDraft } from "./surface-drafts";
+import type { ChatMutationKind } from "./message-mutation";
 
 /**
  * The live-streaming caret, inserted into the companion bubble's last block. The
@@ -435,7 +436,7 @@ export const MessageBubble = memo(function MessageBubble({
    * command with its single-flight ref, and the control saying so is what keeps a
    * double click from looking like it did nothing.
    */
-  pending?: "swipe" | "swipeRemove" | "regenerate" | "opening" | "rewind" | "edit" | "delete" | "fork" | null;
+  pending?: ChatMutationKind | null;
   /**
    * True only for the live streaming preview: the bubble then carries the
    * reading caret. The caret is inserted into the bubble's last block on every

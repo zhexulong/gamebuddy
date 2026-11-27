@@ -3,6 +3,7 @@ import { createServer, type IncomingMessage, type Server, type ServerResponse } 
 import type { TSchema } from "typebox";
 import { Compile } from "typebox/compile";
 import { ModelProfileRevisionConflict } from "./settings/model-profile-store.js";
+import type { ChatRetentionOperationId } from "./tavern/tavern-management-state.js";
 import {
   PlayerPreferenceRevisionConflict,
   type PlayerPreference,
@@ -43,6 +44,13 @@ import {
   type MemoryReadV1,
   type PersonaUpdateCommandV1,
   type PersonaV1,
+  type PresetAssemblyReadV1,
+  type PresetBindCommandV1,
+  type PresetDeleteCommandV1,
+  type PresetEntrySetEnabledCommandV1,
+  type PresetExportQueryV1,
+  type PresetExportV1,
+  type PresetImportCommandV1,
   type RenameChatTitleCommandV1,
   type ReviewStCardImportCommandV1,
   type SaveDraftCommandV1,
@@ -410,6 +418,13 @@ const MANAGEMENT_PROFILE_BACKUP_ROUTES = ["profile.backup.export"] as const;
  * read fails closed at composition - otherwise the panel would read a route nothing serves.
  */
 const MANAGEMENT_PRESET_ROUTES = ["presets.read"] as const;
+const MANAGEMENT_PRESET_MANAGEMENT_ROUTES = [
+  "presets.import",
+  "presets.export",
+  "presets.delete",
+  "presets.bind",
+  "presets.entry.set-enabled",
+] as const;
 const bootstrapRequestValidator = Compile(
   (TavernBrowserContractV1.routes.find((route) => route.routeId === "bootstrap")! as { request: TSchema }).request,
 );
@@ -425,6 +440,11 @@ const worldInfoItemValidator = Compile(TavernBrowserContractV1.schemas.WorldInfo
 const worldInfoCreateValidator = Compile(TavernBrowserContractV1.schemas.WorldInfoCreateCommandV1Schema);
 const worldInfoUpdateValidator = Compile(TavernBrowserContractV1.schemas.WorldInfoUpdateCommandV1Schema);
 const worldInfoImportValidator = Compile(TavernBrowserContractV1.schemas.WorldInfoImportCommandV1Schema);
+const presetImportValidator = Compile(TavernBrowserContractV1.schemas.PresetImportCommandV1Schema);
+const presetDeleteValidator = Compile(TavernBrowserContractV1.schemas.PresetDeleteCommandV1Schema);
+const presetBindValidator = Compile(TavernBrowserContractV1.schemas.PresetBindCommandV1Schema);
+const presetEntrySetEnabledValidator = Compile(TavernBrowserContractV1.schemas.PresetEntrySetEnabledCommandV1Schema);
+const presetExportQueryValidator = Compile(TavernBrowserContractV1.schemas.PresetExportQueryV1Schema);
 const chatExportQueryValidator = Compile(TavernBrowserContractV1.schemas.ChatExportQueryV1Schema);
 const memoryMutationValidator = Compile(TavernBrowserContractV1.schemas.MemoryMutationCommandV1Schema);
 const connectionCreateValidator = Compile(TavernBrowserContractV1.schemas.TavernConnectionCreateCommandV1Schema);
@@ -514,6 +534,14 @@ export type TavernModelProfileProjection = Readonly<{
   surface: "chat" | "game";
   revision: number;
   thinkingLevel: string;
+}>;
+
+export type TavernPresetManagementService = Readonly<{
+  importPreset(command: PresetImportCommandV1): Promise<PresetAssemblyReadV1>;
+  exportPreset(command: PresetExportQueryV1): Promise<PresetExportV1>;
+  deletePreset(command: PresetDeleteCommandV1): Promise<PresetAssemblyReadV1>;
+  bindPreset(command: PresetBindCommandV1): Promise<PresetAssemblyReadV1>;
+  setEntryEnabled(command: PresetEntrySetEnabledCommandV1): Promise<PresetAssemblyReadV1>;
 }>;
 
 export type TavernManagementDialogueWebOptions = Readonly<{
@@ -662,6 +690,7 @@ export type TavernManagementDialogueWebOptions = Readonly<{
    * otherwise.
    */
   presetAssemblyRead?: PresetAssemblyRead;
+  presetManagementService?: TavernPresetManagementService;
   /**
    * The companion's own picture, written by the player who is looking at her
    * (`companion.avatar.update`). It is the SAME service the runtime asset face reads:
@@ -994,6 +1023,7 @@ export function createTavernManagementDialogueWebRequestHandler(
   const companionCardExportService = options.companionCardExportService;
   const profileBackupService = options.profileBackupService;
   const presetAssemblyRead = options.presetAssemblyRead;
+  const presetManagementService = options.presetManagementService;
   const companionAvatarService = options.companionAvatarService;
   const companionDeletionService = options.companionDeletionService;
   const companionActivationService = options.companionActivationService;
@@ -1212,8 +1242,7 @@ export function createTavernManagementDialogueWebRequestHandler(
   // profile that advertises `presets.read` without it fails closed before dispatch, so the panel is
   // never shown a readout the Host cannot read. It is a read, not an operation, and the profile
   // declares it as such (`MANAGEMENT_PRESET_ROUTES`), so no operation id is required of it.
-  if (profile.routeIds.includes("presets.read") && presetAssemblyRead === undefined)
-    throw new Error("tavern_management_composition_unavailable");
+  assertPresetComposition(profile, presetAssemblyRead, presetManagementService);
 
   let browser: BrowserSession | undefined;
   let bootstrapUsed = false;
@@ -1660,6 +1689,50 @@ export function createTavernManagementDialogueWebRequestHandler(
       },
       contract: [TavernBrowserValidatorsV1.GreetingV1Schema, "greeting_service_unavailable"],
     },
+    {
+      method: "POST",
+      path: "/api/tavern/v1/presets/import",
+      routeId: "presets.import",
+      operationId: null,
+      available: presetManagementService !== undefined,
+      maxBytes: MAX_WORLD_INFO_IMPORT_BODY_BYTES,
+      validator: presetImportValidator,
+      answer: (body) => presetManagementService!.importPreset(body as PresetImportCommandV1),
+      contract: [TavernBrowserValidatorsV1.PresetAssemblyReadV1Schema, "preset_assembly_read_unavailable"],
+    },
+    {
+      method: "DELETE",
+      path: "/api/tavern/v1/presets",
+      routeId: "presets.delete",
+      operationId: null,
+      available: presetManagementService !== undefined,
+      maxBytes: MAX_BODY_BYTES,
+      validator: presetDeleteValidator,
+      answer: (body) => presetManagementService!.deletePreset(body as PresetDeleteCommandV1),
+      contract: [TavernBrowserValidatorsV1.PresetAssemblyReadV1Schema, "preset_assembly_read_unavailable"],
+    },
+    {
+      method: "PUT",
+      path: "/api/tavern/v1/presets/binding",
+      routeId: "presets.bind",
+      operationId: null,
+      available: presetManagementService !== undefined,
+      maxBytes: MAX_BODY_BYTES,
+      validator: presetBindValidator,
+      answer: (body) => presetManagementService!.bindPreset(body as PresetBindCommandV1),
+      contract: [TavernBrowserValidatorsV1.PresetAssemblyReadV1Schema, "preset_assembly_read_unavailable"],
+    },
+    {
+      method: "PUT",
+      path: "/api/tavern/v1/presets/entry",
+      routeId: "presets.entry.set-enabled",
+      operationId: null,
+      available: presetManagementService !== undefined,
+      maxBytes: MAX_BODY_BYTES,
+      validator: presetEntrySetEnabledValidator,
+      answer: (body) => presetManagementService!.setEntryEnabled(body as PresetEntrySetEnabledCommandV1),
+      contract: [TavernBrowserValidatorsV1.PresetAssemblyReadV1Schema, "preset_assembly_read_unavailable"],
+    },
   ];
   let closed = false;
   let closePromise: Promise<void> | undefined;
@@ -1998,6 +2071,10 @@ export function createTavernManagementDialogueWebRequestHandler(
         if (!TavernBrowserValidatorsV1.PresetAssemblyReadV1Schema.Check(read))
           throw new Error("preset_assembly_read_unavailable");
         return sendJson(response, 200, read);
+      }
+      if (request.method === "GET" && url.pathname === "/api/tavern/v1/presets/export") {
+        await servePresetExportRoute(request, url, response, origin, profile, admitRequest, presetManagementService);
+        return;
       }
       if (request.method === "GET" && url.pathname === "/api/tavern/v1/chats") {
         if (await hasRequestBody(request)) return sendProblem(response, 400, "invalid_request");
@@ -3034,6 +3111,7 @@ export function managementProfileFitsCanonicalGroups(profile: ComposedTavernProf
     MANAGEMENT_CHAT_EXPORT_ROUTES,
     MANAGEMENT_PROFILE_BACKUP_ROUTES,
     MANAGEMENT_PRESET_ROUTES,
+    MANAGEMENT_PRESET_MANAGEMENT_ROUTES,
     MANAGEMENT_SAMPLER_ROUTES,
   ] as const;
   const operationGroups = [
@@ -3146,7 +3224,7 @@ function matchRetentionRoute(
   method: string | undefined,
   pathname: string,
 ): Readonly<{
-  operationId: "chat.archive" | "chat.restore" | "chat.trash";
+  operationId: ChatRetentionOperationId;
   chatHandle: string;
   operation: "archive" | "restore" | "trash";
 }> | null {
@@ -3335,10 +3413,93 @@ function projectModelProfiles(
   };
 }
 
+function assertPresetComposition(
+  profile: ComposedTavernProfile,
+  presetAssemblyRead: PresetAssemblyRead | undefined,
+  presetManagementService: TavernPresetManagementService | undefined,
+): void {
+  if (profile.routeIds.includes("presets.read") && presetAssemblyRead === undefined)
+    throw new Error("tavern_management_composition_unavailable");
+  for (const routeId of MANAGEMENT_PRESET_MANAGEMENT_ROUTES) {
+    if (profile.routeIds.includes(routeId) && presetManagementService === undefined)
+      throw new Error("tavern_management_composition_unavailable");
+  }
+}
+
+async function servePresetExportRoute(
+  request: IncomingMessage,
+  url: URL,
+  response: ServerResponse,
+  origin: string,
+  profile: ComposedTavernProfile,
+  admitRequest: (request: IncomingMessage, origin: string) => unknown,
+  presetManagementService: TavernPresetManagementService | undefined,
+): Promise<void> {
+  if (await hasRequestBody(request)) {
+    sendProblem(response, 400, "invalid_request");
+    return;
+  }
+  if (admitRequest(request, origin) === null) {
+    sendProblem(response, 401, "unauthorized");
+    return;
+  }
+  if (!profile.routeIds.includes("presets.export") || presetManagementService === undefined) {
+    sendProblem(response, 404, "profile_operation_unavailable");
+    return;
+  }
+  const queryValue: Record<string, string> = {};
+  const seen = new Set<string>();
+  for (const [key, value] of url.searchParams) {
+    if (seen.has(key) || key !== "presetId") {
+      sendProblem(response, 400, "invalid_request");
+      return;
+    }
+    seen.add(key);
+    queryValue[key] = value;
+  }
+  if (!presetExportQueryValidator.Check(queryValue)) {
+    sendProblem(response, 400, "invalid_request");
+    return;
+  }
+  const exported = await presetManagementService.exportPreset({ presetId: queryValue.presetId! });
+  if (!TavernBrowserValidatorsV1.PresetExportV1Schema.Check(exported))
+    throw new Error("preset_assembly_read_unavailable");
+  sendJson(response, 200, exported);
+}
+
+const EXACT_PROBLEM_MAP: ReadonlyMap<string, Readonly<{ status: number; code: ProblemCode }>> = new Map([
+  ["payload_too_large", { status: 413, code: "payload_too_large" }],
+  ["invalid_request", { status: 400, code: "invalid_request" }],
+  ["invalid_preset_id", { status: 400, code: "invalid_request" }],
+  ["invalid_preset_request", { status: 400, code: "invalid_request" }],
+  ["invalid_preset_binding", { status: 400, code: "invalid_request" }],
+  ["preset_assembly_read_unavailable", { status: 503, code: "runtime_unavailable" }],
+]);
+
+const PREFIX_PROBLEM_TABLE: readonly Readonly<[string, number, ProblemCode]>[] = [
+  ["preset_document_not_an_object:", 400, "authored_content_invalid"],
+  ["preset_prompts_not_an_array:", 400, "authored_content_invalid"],
+  ["preset_name_over_ceiling:", 400, "authored_content_invalid"],
+  ["preset_prompt_entry_not_an_object:", 400, "authored_content_invalid"],
+  ["preset_prompt_entry_missing_identifier:", 400, "authored_content_invalid"],
+  ["preset_already_imported:", 409, "draft_conflict"],
+  ["preset_not_found:", 404, "state_reconciliation_required"],
+  ["preset_prompt_not_found:", 404, "state_reconciliation_required"],
+];
+
+function lookupMappedProblem(message: string): Readonly<{ status: number; code: ProblemCode }> | undefined {
+  const exact = EXACT_PROBLEM_MAP.get(message);
+  if (exact !== undefined) return exact;
+  for (const [prefix, status, code] of PREFIX_PROBLEM_TABLE) {
+    if (message.startsWith(prefix)) return { status, code };
+  }
+  return undefined;
+}
+
 function problemFor(error: unknown): Readonly<{ status: number; code: ProblemCode }> {
   const message = error instanceof Error ? error.message : "";
-  if (message === "payload_too_large") return { status: 413, code: "payload_too_large" };
-  if (message === "invalid_request") return { status: 400, code: "invalid_request" };
+  const mapped = lookupMappedProblem(message);
+  if (mapped !== undefined) return mapped;
   if (message === "chat_management_selection_conflict") return { status: 409, code: "selection_conflict" };
   // Chat management (rename/archive/restore/trash) names a target by its own handle now, so a
   // handle that names no Chat of this partition is the bounded, player-actionable 404 a missing
