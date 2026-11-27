@@ -41,7 +41,10 @@ param(
     [switch]$DumpSpatial,
     [string]$DumpExperimental = "",
     [string]$ReachLocation = "",
-    [ValidateRange(30, 300)][int]$TimeoutSeconds = 180,
+    # The multiplayer loop asks for its own budget (60..7200) and the driver refused anything above 300, so every
+    # paired run died in the driver's own parameter validation while the loop reported `no_driver_result`. One cap now:
+    # the loop's.
+    [ValidateRange(30, 7200)][int]$TimeoutSeconds = 180,
     [switch]$AttachOnly,
     # One-time binding provision: attach into the world's EMPTY cabin, let the Host persist the binding through
     # its own native save, and stop at the manifest that save produced. The AI client is not started: nothing
@@ -75,6 +78,7 @@ $ErrorActionPreference = "Stop"
 $PSNativeCommandUseErrorActionPreference = $false
 
 $script:phase = "input_validation"
+Write-Host ("[driver-phase] " + "input_validation")
 $script:hostProcess = $null
 $script:aiProcess = $null
 $previousLaunchGenerationPresent = Test-Path Env:GAMEBUDDY_STARDEW_LAUNCH_GENERATION
@@ -230,6 +234,7 @@ function Stop-Smapi($Process) {
 
 try {
     $script:phase = "input_validation"
+    Write-Host ("[driver-phase] " + "input_validation")
     Assert-PathExists $smapi "SMAPI launcher"
     Assert-AbsoluteDirectory $HostProfileRoot "HostProfileRoot"
     Assert-AbsoluteDirectory $AiProfileRoot "AiProfileRoot"
@@ -247,6 +252,7 @@ try {
     Assert-NoStardewProcesses "materialization"
 
     $script:phase = "materialize_profiles"
+    Write-Host ("[driver-phase] " + "materialize_profiles")
     $hostModsRoot = Join-Path $ProbeRoot "host"
     $aiModsRoot = Join-Path $ProbeRoot "ai"
     foreach ($root in @($hostModsRoot, $aiModsRoot)) {
@@ -303,6 +309,17 @@ try {
             $hostConfig.HostAutomation.FixtureScenario = $setup.scenario
         }
     }
+    # A TWO-BODY RUN NAMES ITS WORLD WITHOUT NEEDING -Action. The Host player's script is the flag that this run has a
+    # second body at all (`-HostPlayerScript` is refused alone, above), and the world those two bodies share is the paired
+    # fixture - the same row the AI side is given below. Leaving the Host's `FixtureScenario` empty here made the Mod refuse
+    # the whole configuration (`rejected the HostAutomation fixture configuration`) and the game sat at the title menu while
+    # the driver waited for a world (measured 2026-11-27, run 17:38).
+    if ([string]::IsNullOrWhiteSpace($hostConfig.HostAutomation.FixtureScenario)) {
+        $pairedRow = $ACTION_SETUP['paired_companion']
+        if (-not [string]::IsNullOrWhiteSpace($HostPlayerScript) -and $null -ne $pairedRow) {
+            $hostConfig.HostAutomation.FixtureScenario = $pairedRow.scenario
+        }
+    }
     $hostConfig.SaveId = $hostConfig.SaveId
     # A co-op night needs BOTH farmers asleep: each process drives its own farmer,
     # declares only its own readiness, and the native ready barrier advances the
@@ -354,6 +371,15 @@ try {
     }
     Write-Json $hostConfigPath $hostConfig
     Write-Json $hostSidecarPath $hostConfig
+    # FAIL FAST ON THE FILE THE GAME WILL READ, not on the object this script built: a Host whose `FixtureScenario` or `SaveName`
+    # is empty refuses its own configuration (`rejected the HostAutomation fixture configuration`) and then sits at the title
+    # menu, so the driver waits half an hour for a world that was never armed (measured 2026-11-27, run 17:38). Reading the
+    # written bytes back is what makes this a check rather than a restatement.
+    $writtenHostConfig = Read-Json $hostConfigPath
+    if ([string]::IsNullOrWhiteSpace($writtenHostConfig.HostAutomation.SaveName))
+    { throw "host_config_unarmed:HostAutomation.SaveName is empty in $hostConfigPath" }
+    if ([string]::IsNullOrWhiteSpace($writtenHostConfig.HostAutomation.FixtureScenario))
+    { throw "host_config_unarmed:HostAutomation.FixtureScenario is empty in $hostConfigPath - a two-body run must name its world" }
     $aiConfig = Read-Json $aiConfigPath
     # THE COMPANION'S OWN SIDE OF THE FIXTURE'S RECORD STREAM. The paired world's placement handshake travels the
     # stream the Host player's channel already appends to (`HostPlayerScript.RecordsPath`): the Host publishes the tile
@@ -362,10 +388,15 @@ try {
     # process - so it is the only one that can report it. Same existing config field, same two paths, same file: no
     # second section and no second spelling of either path.
     if ($hostPlayerScriptConfigured) {
-        if ($null -eq $aiConfig.PSObject.Properties['HostAutomation']) {
+        # Guard the VALUE, not the property: the AI sidecar carries the `HostAutomation` property with `null` in it until
+    # something arms it, and a property-existence test passes on that null - which then pipes null into Add-Member.
+    if ($null -eq $aiConfig.HostAutomation) {
             $aiConfig | Add-Member -NotePropertyName HostAutomation -NotePropertyValue ([pscustomobject]@{
-                Enable          = $false
-                FixtureScenario = ""
+                # The fixture world is the point of this action, so the arm ENABLES it: a disabled HostAutomation with a
+                # script attached is a configuration the Mod refuses (`rejected the HostAutomation fixture configuration`),
+                # and the scenario is the one this action names.
+                Enable          = $true
+                FixtureScenario = 'native_paired_companion_v1'
                 SaveName        = $SaveName
                 TimeoutSeconds  = [Math]::Max(60, $TimeoutSeconds)
             }) -Force
@@ -428,6 +459,7 @@ try {
     Write-Json $aiSidecarPath $aiConfig
 
     $script:phase = "host_launch"
+    Write-Host ("[driver-phase] " + "host_launch")
     # No shared file is deleted here: another run may be writing it, and the per-run files above are this run's own.
     # Host and AI must attest as distinct launch generations, exactly as the
     # production launcher does; the Host role fails closed without one.
@@ -435,6 +467,7 @@ try {
     $script:hostProcess = Start-Smapi $hostModsRoot $hostGeneration $hostLog $hostErrorLog
 
     $script:phase = "host_fixture_readiness"
+    Write-Host ("[driver-phase] " + "host_fixture_readiness")
     $marker = "HostAutomation native world ready for save '$SaveName'; native LAN server started."
     if (-not (Wait-LogMarker @($hostLog, $sharedHostLog) $marker $TimeoutSeconds)) {
         $tail = Get-DriverLogTail @($hostLog, $sharedHostLog) 'host_log_missing'
@@ -442,6 +475,7 @@ try {
     }
 
     $script:phase = "attachment_request"
+    Write-Host ("[driver-phase] " + "attachment_request")
     $attachmentOutput = & node (Join-Path $PSScriptRoot "stardew-shared-world-attachment-request.mjs") `
         --session-directory $SessionDirectory `
         --host-config $hostConfigPath `
@@ -455,6 +489,7 @@ try {
         # save; the manifest is issued only after that save read back a valid binding
         # (HostFarmhandProvisioner.cs:260-262), so this marker IS the durable proof.
         $script:phase = "binding_save"
+        Write-Host ("[driver-phase] " + "binding_save")
         $manifestMarker = "GameBuddy issued a signed Farmhand join manifest for companion profile '$($attachment.companionId)'."
         if (-not (Wait-LogMarker $hostLog $manifestMarker $TimeoutSeconds)) {
             $tail = if (Test-Path -LiteralPath $hostLog -PathType Leaf) { (Get-Content -Raw -LiteralPath $hostLog) } else { "host_log_missing" }
@@ -480,6 +515,7 @@ try {
     }
 
     $script:phase = "ai_client_launch"
+    Write-Host ("[driver-phase] " + "ai_client_launch")
     $aiGeneration = [guid]::NewGuid().ToString("N")
     $script:aiProcess = Start-Smapi $aiModsRoot $aiGeneration $aiLog $aiErrorLog
     $clientAttached = Wait-LogMarker @($aiLog, $sharedAiLog) "FarmhandProvisioner reached readyToPlay with the expected native Farmhand identity and save/world scope." $TimeoutSeconds
@@ -511,6 +547,7 @@ try {
         # are live, with the exact AI client config path so it can connect.
         # It must exit non-zero on failure and speak JSON on stdout.
         $script:phase = "action_smoke"
+        Write-Host ("[driver-phase] " + "action_smoke")
         $actionArgs = @("--client-config", $aiConfigPath)
         if ($hostPlayerScriptConfigured) {
             # The same two paths the Host was armed with, so the harness writes the script the Host player's channel is
@@ -528,6 +565,7 @@ try {
         $result.state = if ($smokeExit -eq 0) { "action_passed" } else { "action_failed" }
     } elseif (-not $AttachOnly) {
         $script:phase = "action_smoke"
+        Write-Host ("[driver-phase] " + "action_smoke")
         $actionArgs = @("--client-config", $aiConfigPath, "--action", $Action)
         if ($Action -eq "sleep_lifecycle") { $actionArgs += @("--lifecycle-evidence", $SleepLifecycleEvidence) }        if ($DumpSpatial) {
             $actionArgs = @("--client-config", $aiConfigPath, "--dump-spatial", "--poll-trace")

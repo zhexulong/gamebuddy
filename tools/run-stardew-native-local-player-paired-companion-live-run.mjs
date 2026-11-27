@@ -2446,18 +2446,24 @@ export async function runPairedLiveRun({
   // schedule`s own purpose reported `passed`, which is the exact false green (`some(any 1 action)` had the same shape) this phase
   // exists to remove. Measured 2026-11-27: `days=[1:…:not_achieved,2:…:not_achieved]` printed beside `state=passed`.
   const dayFailure =
-    dayReports.find((report) => report.accepted !== true) ??
     dayReports.find((report) => report.endedBy === "clock_did_not_advance") ??
+    dayReports.find((report) => report.accepted !== true) ??
     null;
+  // A GATE THAT FAILED FAILS THE RUN. The gates are the run`s own questions asked and judged on the clock (`turn-initiative-split`
+  // failed with `companion_took_no_stance` on 2026-11-27 while the four slices passed), and a criterion the run asked for and lost is
+  // not commentary beside a green result.
+  const failedGate = dialogueResults.find((entry) => entry.judged?.pass !== true) ?? null;
   const dayReasonCode =
-    dayFailure === null
-      ? null
-      : dayFailure.endedBy === "clock_did_not_advance"
-        ? `day_clock_did_not_advance:${dayFailure.dayOf}:${String(dayFailure.finalGameTime)}`
-        : `day_purpose_not_achieved:${dayFailure.dayOf}:${String(dayFailure.purpose.state)}:${String(dayFailure.purpose.reasonCode ?? "-")}`;
+    failedGate !== null
+      ? `dialogue_gate_failed:${String(failedGate.gateId)}:${String(failedGate.judged?.reason ?? "no_reason")}`
+      : dayFailure === null
+        ? null
+        : dayFailure.endedBy === "clock_did_not_advance"
+          ? `day_clock_did_not_advance:${dayFailure.dayOf}:${String(dayFailure.finalGameTime)}`
+          : `day_purpose_not_achieved:${dayFailure.dayOf}:${String(dayFailure.purpose.state)}:${String(dayFailure.purpose.reasonCode ?? "-")}`;
   const state = results.some((entry) => entry.state === "failed")
     ? "failed"
-    : dayFailure !== null
+    : dayFailure !== null || failedGate !== null
       ? "failed"
       : results.some((entry) => entry.state !== "passed")
         ? "blocked"
