@@ -1569,7 +1569,10 @@ export async function runPairedLiveRun({
     } catch {
       // A close that throws has already dropped what it could; the fresh connection is what the boundary needs.
     }
-    if (typeof previous?.dispose === "function") previous.dispose();
+    // THE BOUNDARY ENDS THE RUNTIME, NOT ONLY ITS LISTENERS: `dispose()` leaves the materialized runtime running, and the session that replaces it then received facts (six, two of them her teammate`s own
+    // lines) and produced no observation and no receipt - `factsByGeneration:{0:45,1:6}, observes:0`, measured 2026-11-26. The old runtime goes first, the new one opens onto its root alone.
+    await previous?.closeRuntime?.("paired_session_boundary");
+    previous?.dispose?.();
     timeline({
       atMs: now() - startedAtMs,
       type: "session_boundary",

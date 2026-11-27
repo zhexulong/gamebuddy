@@ -334,6 +334,23 @@ export async function openAgentDrivenSession({
         unsubscribeFact();
         unsubscribeConnection();
       },
+      /**
+       * END THE RUNTIME THIS SESSION MATERIALIZED, then drop its listeners.
+       *
+       * `dispose()` is only the listeners, and a caller that crosses a session boundary needs the runtime gone as well: two materializations on one runtime root leave the second one`s input loop
+       * unable to drain a line the first one`s listeners still own. Measured 2026-11-26 on the paired run: after the boundary her rebuilt session received six facts - two of them the teammate`s own
+       * `multiplayer_chat` - and produced no observation and no receipt at all (`factsByGeneration:{0:45,1:6}, observes:0`).
+       */
+      async closeRuntime(reason = "session_boundary") {
+        const runtime = materialized.runtime;
+        try {
+          if (typeof runtime?.close === "function") await runtime.close(reason);
+          else if (typeof runtime?.teardownClose === "function") await runtime.teardownClose(reason);
+        } finally {
+          unsubscribeFact();
+          unsubscribeConnection();
+        }
+      },
     });
   } catch (error) {
     unsubscribeFact();
