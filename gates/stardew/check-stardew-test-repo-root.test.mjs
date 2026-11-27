@@ -33,9 +33,12 @@ test("red proof: injecting a new C# test using AGENTS.md fails by name", () => {
       join(dir, "BrokenRootTests.cs"),
       'using System.IO;\nclass BrokenRootTests { static string RepositoryRoot() { var d = new DirectoryInfo("."); while (d != null && !File.Exists(Path.Combine(d.FullName, "AGENTS.md"))) d = d.Parent; return d!.FullName; } }',
     );
-    const result = evaluateCsharpTestRepoRoot(root, { useBaseline: true });
-    assert.equal(result.status, "failed");
-    assert.deepEqual(result.newOffenders, ["integrations/stardew/tests/Sample.Tests/BrokenRootTests.cs"]);
+    const run = spawnSync(process.execPath, [GATE_CLI, "--root", root], { encoding: "utf8" });
+    assert.equal(run.status, 1);
+    assert.match(
+      run.stderr,
+      /csharp_test_repo_root_uses_agents_md:integrations\/stardew\/tests\/Sample\.Tests\/BrokenRootTests\.cs/u,
+    );
   } finally {
     rmSync(root, { recursive: true, force: true });
   }
@@ -55,9 +58,12 @@ test("red proof: stale baseline entry fails cleanly when a file is fixed", () =>
       join(root, "tools", "stardew-test-repo-root-baseline.json"),
       JSON.stringify({ offenders: ["integrations/stardew/tests/Sample.Tests/FixedRootTests.cs"] }),
     );
-    const result = evaluateCsharpTestRepoRoot(root, { useBaseline: true });
-    assert.equal(result.status, "failed");
-    assert.deepEqual(result.staleBaseline, ["integrations/stardew/tests/Sample.Tests/FixedRootTests.cs"]);
+    const run = spawnSync(process.execPath, [GATE_CLI, "--root", root], { encoding: "utf8" });
+    assert.equal(run.status, 1);
+    assert.match(
+      run.stderr,
+      /stale_test_repo_root_baseline:integrations\/stardew\/tests\/Sample\.Tests\/FixedRootTests\.cs/u,
+    );
   } finally {
     rmSync(root, { recursive: true, force: true });
   }

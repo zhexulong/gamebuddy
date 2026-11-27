@@ -8,8 +8,8 @@
  * Dumping new fixtures or features into additional `partial class ModEntry` files shares
  * mutable private fields across dozens of files and keeps the god-class from shrinking.
  *
- * red-proof: inject  a new `integrations/stardew/ModEntry.Fixtures.Injected.cs` declaring
- *   `partial class ModEntry` -> `modentry_partial_added`; remove a recorded baseline partial
+ * red-proof: inject  a synthetic fixture partial declaring `partial class ModEntry`
+ *   -> `modentry_partial_added`; remove a recorded baseline partial
  *   -> `stale_modentry_partial_baseline`; empty tree -> exit 2 (`blocked`).
  *   (gates/stardew/check-stardew-modentry-partial-growth.test.mjs)
  */
@@ -24,26 +24,18 @@ export const gateDeclaration = {
   kind: "architecture",
 };
 
-import { existsSync, globSync, readFileSync } from "node:fs";
+import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import process from "node:process";
 import { runGateMain, withoutComments } from "../../tools/lib/gate-preamble.mjs";
 import { repositoryRoot } from "../../tools/lib/repository-root.mjs";
-import { executeBaselineGate, loadBaselineSet } from "../../tools/lib/tightening-baseline.mjs";
+import { executeBaselineGate, listRepoFilesUnder, loadBaselineSet } from "../../tools/lib/tightening-baseline.mjs";
 
 const REPO_ROOT = repositoryRoot(import.meta.url);
 const BASELINE_REL = "tools/stardew-modentry-partials-baseline.json";
 
-function listStardewProductionCsharp(root) {
-  const stardewRoot = resolve(root, "integrations/stardew");
-  if (!existsSync(stardewRoot)) return [];
-  return globSync("**/*.cs", { cwd: stardewRoot, exclude: ["**/tests/**", "**/bin/**", "**/obj/**"] })
-    .map((rel) => `integrations/stardew/${rel.replaceAll("\\", "/")}`)
-    .sort();
-}
-
 export function evaluateModEntryPartialGrowth(root = REPO_ROOT, { useBaseline = true } = {}) {
-  const csFiles = listStardewProductionCsharp(root);
+  const csFiles = listRepoFilesUnder(root, "integrations/stardew", ".cs", /\/(?:tests|bin|obj)\//u);
   if (csFiles.length === 0) {
     return {
       status: "blocked",
