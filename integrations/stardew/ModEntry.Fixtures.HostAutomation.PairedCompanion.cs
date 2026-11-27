@@ -394,6 +394,37 @@ public sealed partial class ModEntry
             "GameBuddy paired companion kit given to the half that does the work: "
                 + $"farmhand={farmhandId};given=[{string.Join(",", given)}];refused=[{string.Join(",", refused)}].",
             refused.Count == 0 ? LogLevel.Info : LogLevel.Warn);
+        this.TakeTheDaysKitAwayFromTheMockPlayer();
+    }
+
+    /// <summary>
+    /// The mock player keeps nothing that a farmer works with, because it is not the farmer who works.
+    ///
+    /// <para>
+    /// The single-player Givens this world reuses (`InitializeNativeLocalPlaySessionFixture`, the play-session scenario) hand the
+    /// one body they know about the whole kit - hoe, can, scythe, rod, seeds - and in a paired run that body is MockPlayer, whose
+    /// script only walks, waves and talks. Two farmers with the same tools is a world where the measurement cannot tell whose work
+    /// it saw, and it is also simply wrong: the companion is the one whose day is being judged. Removing them here is the same
+    /// statement the kit grant makes, from the other side.
+    /// </para>
+    /// </summary>
+    private void TakeTheDaysKitAwayFromTheMockPlayer()
+    {
+        string[] toolIds = { "(T)Hoe", "(T)WateringCan", "(T)WateringCan_Steel", "(T)WateringCan_Gold", "(T)WateringCan_Iridium", "(W)47", "(T)BambooPole", "(T)FiberglassRod", "(T)IridiumRod", "(O)390", "(O)378", "(O)474" };
+        HashSet<string> tools = new HashSet<string>(toolIds, StringComparer.Ordinal);
+        List<string> taken = new List<string>();
+        for (int slot = Game1.player.Items.Count - 1; slot >= 0; slot--)
+        {
+            Item? held = Game1.player.Items[slot];
+            if (held is null || !tools.Contains(held.QualifiedItemId)) continue;
+            taken.Add(held.QualifiedItemId);
+            Game1.player.Items[slot] = null;
+        }
+
+        this.Monitor.Log(
+            "GameBuddy paired companion kit: the mock player keeps no working tools; "
+                + $"host={Game1.player.UniqueMultiplayerID};taken=[{string.Join(",", taken)}].",
+            LogLevel.Info);
     }
 
     /// <summary>
