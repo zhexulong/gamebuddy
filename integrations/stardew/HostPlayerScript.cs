@@ -653,7 +653,22 @@ internal sealed class HostPlayerScriptChannel
         if (Game1.eventUp)
             return "player_in_event";
         if (Game1.activeClickableMenu is not null)
+        {
+            // THE DAY-SUMMARY MENU IS THE ENGINE`S, AND NOBODY IS AT THIS KEYBOARD: this body belongs to the paired fixture (the
+            // mock player), so a standing `ShippingMenu` after a night is never confirmed, and in multiplayer the world`s clock
+            // waits for every player to be up - measured 2026-11-27: the second day`s window read 06:00 for its whole budget with
+            // no threshold armed, while every step behind this wait was already settled. Closing it through the engine`s own exit
+            // is what the AI client`s sleep lifecycle does for her.
+            if (Game1.activeClickableMenu is StardewValley.Menus.ShippingMenu daySummary)
+            {
+                daySummary.exitThisMenu(false);
+                this.monitor.Log(
+                    "GameBuddy HostPlayerScript dismissed the day-summary menu so the new day could start.",
+                    LogLevel.Info);
+            }
+
             return "player_in_menu";
+        }
         return Game1.player.CanMove ? null : "player_cannot_move";
     }
 
