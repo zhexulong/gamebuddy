@@ -78,7 +78,14 @@ import { judgeTaskPurpose } from "./lib/task-purpose.mjs";
 // `gate.assert` owns whether her answer was the one the gate exists for; a co-op session has no reason to ask different
 // questions at the same hours.
 import { SCHEDULED_DIALOGUE_GATES, planGateDeliveries } from "./live-run/dialogue-gates.mjs";
+import { summarizeActionCadence } from "./lib/action-cadence.mjs";
+import { summarizeHostLogAccounts } from "./lib/host-log-accounts.mjs";
+import { assessMorningLiveness } from "./lib/morning-liveness.mjs";
+import { summarizeRunCost } from "./lib/run-cost-account.mjs";
 import { openAgentDrivenSession } from "./lib/stardew-multiplayer-agent-runtime.mjs";
+import { summarizeSystemFindings } from "./lib/system-findings.mjs";
+import { readToolTiming } from "./lib/tool-timing.mjs";
+import { publishCadence } from "./live-run/game/action-cadence-reading.mjs";
 import { observeFresh, readNativeClientConfig } from "./lib/stardew-native-smoke-harness-v1.mjs";
 import {
   gameClockHhmmFromMs,
@@ -1417,6 +1424,104 @@ async function openSessionWhenThePipeExists(open, { now, pollMs }) {
     `paired_bridge_pipe_never_appeared:${lastError instanceof Error ? lastError.message : String(lastError)}`,
   );
 }
+/**
+ * The Host`s own log for this run, or `null` when the run kept none.
+ *
+ * The launcher tees the Host`s stdout where the driver runs, and a caller may name the file outright: both spellings are read
+ * rather than guessed, and an absent file is `null` so the account says `host_log_not_readable` instead of publishing zeros.
+ */
+function resolveHostLog(traceDir) {
+  const candidates = [
+    process.env.GAMEBUDDY_PAIRED_HOST_LOG ?? null,
+    typeof traceDir === "string" && traceDir.length > 0 ? join(traceDir, "host.stdout.log") : null,
+    typeof traceDir === "string" && traceDir.length > 0
+      ? join(traceDir, "..", "probe", "logs", "host.stdout.log")
+      : null,
+  ].filter((path) => typeof path === "string");
+  for (const path of candidates) {
+    try {
+      return readFileSync(path, "utf8");
+    } catch {
+      continue;
+    }
+  }
+  return null;
+}
+
+/**
+ * The readings the single-player run publishes, from this run`s own artifacts.
+ *
+ * THE POINT OF THE SHARED MODULES: `tools/lib/host-log-accounts.mjs`, `tool-timing.mjs`, `action-cadence.mjs`,
+ * `run-cost-account.mjs`, `morning-liveness.mjs` and `system-findings.mjs` were reachable only from the single-player runner, so
+ * the paired run could not say how often she spoke, what a tool call cost, or whether the morning ever started. Every reading
+ * here names its own absence (`state: not_measured` with a reason) rather than publishing a zero it did not measure.
+ */
+function collectPairedSharedReadings({ hostLog, sessionJsonlPath, receipts, facts }) {
+  const notMeasured = (reason) => Object.freeze({ state: "not_measured", reason });
+  const accounts =
+    hostLog === null
+      ? notMeasured("host_log_not_readable")
+      : summarizeHostLogAccounts(hostLog, {
+          pieces: [],
+          window: null,
+          turnStartedAtMs: null,
+        });
+  const toolTiming =
+    typeof sessionJsonlPath === "string" && sessionJsonlPath.length > 0
+      ? readToolTiming(sessionJsonlPath, {
+          executionTraceFlat: null,
+          categories: PAIRED_TOOL_TIMING_CATEGORIES,
+          categoryOf: pairedToolTimingCategory,
+          planToolNames: PAIRED_PLAN_TOOL_NAMES,
+        })
+      : notMeasured("session_record_not_readable");
+  const actionTrace = receipts.map((receipt) =>
+    Object.freeze({
+      action: receipt?.actionId ?? null,
+      state: receipt?.state ?? null,
+      reasonCode: receipt?.reasonCode ?? null,
+    }),
+  );
+  const cadence = publishCadence(summarizeActionCadence(actionTrace, []));
+  const runCost = summarizeRunCost({
+    planPolls: null,
+    programmes: null,
+    modelTurns: toolTiming?.modelTurns ?? null,
+    completedActions: receipts.filter((receipt) => receipt?.state === "succeeded").length,
+  });
+  return Object.freeze({
+    accounts,
+    toolTiming,
+    actionCadence: cadence,
+    runCost,
+    morningLiveness: assessMorningLiveness({ facts, endedAtMs: Date.now() }),
+    systemFindings: summarizeSystemFindings(actionTrace),
+  });
+}
+
+/** Which tool belongs to which category on the paired surface: the vocabulary is this topology`s, the reader is shared. */
+const PAIRED_TOOL_TIMING_CATEGORIES = Object.freeze([
+  "delegate",
+  "plan_shape",
+  "plan_work",
+  "program_submit",
+  "program_status",
+  "flat_dispatch",
+]);
+const PAIRED_PLAN_TOOL_NAMES = Object.freeze(["stardew_plan_shape", "stardew_plan_work"]);
+
+function pairedToolTimingCategory(toolName) {
+  if (typeof toolName !== "string") return undefined;
+  if (toolName === "delegate_game_task") return "delegate";
+  if (toolName === "stardew_plan_shape") return "plan_shape";
+  if (toolName === "stardew_plan_work") return "plan_work";
+  if (toolName === "stardew_submit_action_program") return "program_submit";
+  if (toolName === "stardew_action_program_status" || toolName === "stardew_action_program_cancel")
+    return "program_status";
+  if (toolName.startsWith("stardew_")) return "flat_dispatch";
+  return undefined;
+}
+
 export async function runPairedLiveRun({
   config,
   traceDir,
@@ -2288,6 +2393,16 @@ export async function runPairedLiveRun({
     continuityId: identity,
   });
   console.error("PAIRED_MEMORY_LEDGER", describeMemoryCacheLedger(memoryLedger), JSON.stringify(memoryLedger));
+  // THE SHARED MONITORS, READ FROM THIS RUN`S OWN ARTIFACTS. The single-player run publishes the Host log`s five accounts,
+  // the tool cadence and the cost of its model turns; the paired run published none of them, so the two topologies could not
+  // be compared on the numbers a reader quotes. Each reading names its own absence rather than publishing a zero.
+  const sharedReadings = collectPairedSharedReadings({
+    hostLog: resolveHostLog(traceDir),
+    sessionJsonlPath:
+      typeof session?.artifacts?.sessionJsonlPath === "function" ? session.artifacts.sessionJsonlPath() : null,
+    receipts,
+    facts: worldFacts,
+  });
   const report = Object.freeze({
     state,
     reasonCode:
@@ -2318,6 +2433,9 @@ export async function runPairedLiveRun({
     rubric,
     // Recorded, not blocking: the six §4 metrics and the three red lines this run's own store and session imply.
     memoryLedger,
+    // THE READINGS THE SINGLE-PLAYER RUN ALREADY PUBLISHES, from the shared modules (`tools/lib/host-log-accounts.mjs`,
+    // `tool-timing.mjs`, `action-cadence.mjs`, `run-cost-account.mjs`, `morning-liveness.mjs`, `system-findings.mjs`).
+    readings: sharedReadings,
     // THE TWO FACTS A CO-OP RUN ADDS BESIDE THE SINGLE-PLAYER ONES, each read from records this run already keeps:
     // every line spoken through the Host player's own script, and whether the Host lay down after HER night began
     // (the follow) rather than before it (the race).
