@@ -138,6 +138,8 @@ const CABIN_OCCUPANCY_CONTRACT = "contracts/stardew-cabin-occupancy-unknown-reas
 const CABIN_OCCUPANCY_INPUTS = Object.freeze([CABIN_OCCUPANCY_CONTRACT, VOCABULARY_GENERATOR]);
 const CABIN_RELEASES_CONTRACT = "contracts/stardew-cabin-quarantine-releases.v1.json";
 const CABIN_RELEASES_INPUTS = Object.freeze([CABIN_RELEASES_CONTRACT, VOCABULARY_GENERATOR]);
+const LIVE_RUN_WINDOW_MODES_CONTRACT = "contracts/live-run-window-modes.v1.json";
+const LIVE_RUN_WINDOW_MODES_INPUTS = Object.freeze([LIVE_RUN_WINDOW_MODES_CONTRACT, VOCABULARY_GENERATOR]);
 const SNAPSHOT_SAMPLE_PROJECT =
   "integrations/stardew/tests/GameBuddy.Stardew.Integration.Tests/GameBuddy.Stardew.Integration.Tests.csproj";
 const SNAPSHOT_SAMPLE_TEST =
@@ -236,6 +238,28 @@ export const ARTEFACT_PRODUCERS = Object.freeze([
     },
     requires: { commands: [], paths: [...CHAT_TURN_TERMINAL_INPUTS] },
     inputs: [...CHAT_TURN_TERMINAL_INPUTS],
+  },
+  {
+    artefact: "host/src/live-run/live-run-window-modes.generated.ts",
+    producer: `node ${VOCABULARY_GENERATOR} --contract ${LIVE_RUN_WINDOW_MODES_CONTRACT} --target ts`,
+    run: {
+      kind: "stdout",
+      command: process.execPath,
+      args: [VOCABULARY_GENERATOR, "--contract", LIVE_RUN_WINDOW_MODES_CONTRACT, "--target", "ts"],
+    },
+    requires: { commands: [], paths: [...LIVE_RUN_WINDOW_MODES_INPUTS] },
+    inputs: [...LIVE_RUN_WINDOW_MODES_INPUTS],
+  },
+  {
+    artefact: "tools/live-run-window-modes.generated.mjs",
+    producer: `node ${VOCABULARY_GENERATOR} --contract ${LIVE_RUN_WINDOW_MODES_CONTRACT} --target mjs`,
+    run: {
+      kind: "stdout",
+      command: process.execPath,
+      args: [VOCABULARY_GENERATOR, "--contract", LIVE_RUN_WINDOW_MODES_CONTRACT, "--target", "mjs"],
+    },
+    requires: { commands: [], paths: [...LIVE_RUN_WINDOW_MODES_INPUTS] },
+    inputs: [...LIVE_RUN_WINDOW_MODES_INPUTS],
   },
   {
     artefact: "host/src/game-browser-contract/stardew-cabin-occupancy-unknown-reasons.generated.ts",

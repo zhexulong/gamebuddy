@@ -4,6 +4,7 @@ import type { Messages } from "../i18n";
 import {
   ComposedReferenceGameProblemError,
   type ComposedReferenceGameBrowserApi,
+  STARDEW_WINDOW_MODES,
   type StardewPlayerSettingsV1,
   type StardewWindowModeV1,
 } from "../composed-reference-game-browser-api";
@@ -78,9 +79,6 @@ const FAMILY_LABELS: Readonly<Record<string, (labels: Messages) => string>> = Ob
   modal_handling: (labels) => labels.gameFamilyModalHandling,
   expression: (labels) => labels.gameFamilyExpression,
 });
-
-/** The four behaviours `WindowModeManagement` implements. One spelling: the contract's union names the same four. */
-const WINDOW_MODE_KEYS = ["visible", "minimized", "hidden", "background"] as const;
 
 /**
  * The action policy region's heading id, named once: the region is `aria-labelledby` this id, and
@@ -344,7 +342,7 @@ export function GamePlayerSettings({
             >
               {/* The empty option is the Mod's own default, named as what it is rather than hidden. */}
               <option value="">{labels.gameSettingsWindowModeDefault}</option>
-              {WINDOW_MODE_KEYS.map((mode) => (
+              {STARDEW_WINDOW_MODES.map((mode) => (
                 <option key={mode} value={mode}>
                   {windowModeLabels[mode]}
                 </option>

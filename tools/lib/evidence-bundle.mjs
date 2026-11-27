@@ -17,7 +17,7 @@ import { join } from "node:path";
 import { parseInGameTime } from "./replay-clock.mjs";
 import { HOST_MEMORY_TURN_CAP } from "./live-run-memory.mjs";
 import { RECLAMATION_REFLECTIONS, RECLAMATION_STATES } from "./live-run-teardown.mjs";
-import { isLiveRunWindowMode } from "./stardew-live-run.mjs";
+import { HEADLESS_WINDOW_MODES, isLiveRunWindowMode } from "./stardew-live-run.mjs";
 
 const EVIDENCE_BUNDLE_SCHEMA_VERSION = 1;
 
@@ -100,7 +100,6 @@ const SEASONS = Object.freeze(["spring", "summer", "fall", "winter"]);
  * and the failing window mode has to be reported for that claim to be checkable.
  */
 const HEADLESS_REASON = "headless_environment";
-const HEADLESS_WINDOW_MODES = Object.freeze(["hidden", "background"]);
 const ENV_FACTS = Object.freeze(["smapiVersion", "gameVersion", "os", "windowMode", "gpu", "resolution", "saveHash"]);
 const HEADLESS_OPTIONAL = Object.freeze(["gpu", "resolution"]);
 

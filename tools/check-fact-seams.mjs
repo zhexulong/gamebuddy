@@ -134,6 +134,14 @@ const TAVERN_CONTRACT = "host/src/tavern/browser-contract/index.ts";
 const MANAGEMENT_CLIENT = "dialogue-web/src/management-pipeline-api.ts";
 const REFERENCE_CLIENT = "dialogue-web/src/reference-pipeline-api.ts";
 
+const generatedSeam = (fact, authority, readers, contract, owner) => ({
+  fact,
+  authority,
+  readers,
+  derives: { kind: "generated", file: contract, generator: "tools/generate-vocabulary.mjs" },
+  owner,
+});
+
 /**
  * The crossings that resolve to ONE authority, verified on every run.
  *
@@ -143,16 +151,8 @@ const REFERENCE_CLIENT = "dialogue-web/src/reference-pipeline-api.ts";
 export const SEAMS = Object.freeze([
   {
     fact: "game_browser_api/v1 problem codes",
-    authority: {
-      file: "host/src/game-browser-contract/index.ts",
-      name: "GameProblemCode",
-    },
-    readers: [
-      {
-        file: "dialogue-web/src/composed-reference-game-browser-api.ts",
-        name: "GAME_PROBLEM_CODES",
-      },
-    ],
+    authority: { file: GAME_CONTRACT, name: "GameProblemCode" },
+    readers: [{ file: GAME_CLIENT, name: "GAME_PROBLEM_CODES" }],
     derives: {
       kind: "asserted-by",
       assertion: "dialogue-web/tests/problem-code-gate.test.mjs",
@@ -160,49 +160,32 @@ export const SEAMS = Object.freeze([
     },
     owner: "the composed game client lane",
   },
-  {
-    fact: "deployment principal keys",
-    authority: { file: "host/src/deployment-principal.generated.ts", name: "DEPLOYMENT_PRINCIPAL_KEYS" },
-    readers: [{ file: "tools/deployment-principal.generated.mjs", name: "DEPLOYMENT_PRINCIPAL_KEYS" }],
-    derives: {
-      kind: "generated",
-      file: "contracts/deployment-principal.v1.json",
-      generator: "tools/generate-vocabulary.mjs",
-    },
-    owner: "the deployment identity lane",
-  },
+  generatedSeam(
+    "deployment principal keys",
+    { file: "host/src/deployment-principal.generated.ts", name: "DEPLOYMENT_PRINCIPAL_KEYS" },
+    [{ file: "tools/deployment-principal.generated.mjs", name: "DEPLOYMENT_PRINCIPAL_KEYS" }],
+    "contracts/deployment-principal.v1.json",
+    "the deployment identity lane",
+  ),
   // ─── The same shape, for the two vocabularies a compile-time consumer on each side reads ───
   //
   // Neither pair can import the other's module: the Host package and the plain ESM tools tree are separate, and the
   // browser bundle cannot reach `tools/` at all. The contract JSON is the fact, both ends are its outputs of the one
   // vocabulary generator, and the reproducibility gate re-runs each producer.
-  {
-    fact: "observe-scene truncation reasons",
-    authority: {
-      file: "host/src/observe-scene-truncation-reasons.generated.ts",
-      name: "OBSERVE_SCENE_TRUNCATION_REASONS",
-    },
-    readers: [
-      { file: "tools/observe-scene-truncation-reasons.generated.mjs", name: "OBSERVE_SCENE_TRUNCATION_REASONS" },
-    ],
-    derives: {
-      kind: "generated",
-      file: "contracts/observe-scene-truncation-reasons.v1.json",
-      generator: "tools/generate-vocabulary.mjs",
-    },
-    owner: "the stardew harness lane",
-  },
-  {
-    fact: "chat turn terminal states",
-    authority: { file: "dialogue-web/src/chat-turn-terminal-states.generated.ts", name: "TERMINAL_TURN_STATES" },
-    readers: [{ file: "tools/chat-turn-terminal-states.generated.mjs", name: "TERMINAL_TURN_STATES" }],
-    derives: {
-      kind: "generated",
-      file: "contracts/chat-turn-terminal-states.v1.json",
-      generator: "tools/generate-vocabulary.mjs",
-    },
-    owner: "the chat live-run lane",
-  },
+  generatedSeam(
+    "observe-scene truncation reasons",
+    { file: "host/src/observe-scene-truncation-reasons.generated.ts", name: "OBSERVE_SCENE_TRUNCATION_REASONS" },
+    [{ file: "tools/observe-scene-truncation-reasons.generated.mjs", name: "OBSERVE_SCENE_TRUNCATION_REASONS" }],
+    "contracts/observe-scene-truncation-reasons.v1.json",
+    "the stardew harness lane",
+  ),
+  generatedSeam(
+    "chat turn terminal states",
+    { file: "dialogue-web/src/chat-turn-terminal-states.generated.ts", name: "TERMINAL_TURN_STATES" },
+    [{ file: "tools/chat-turn-terminal-states.generated.mjs", name: "TERMINAL_TURN_STATES" }],
+    "contracts/chat-turn-terminal-states.v1.json",
+    "the chat live-run lane",
+  ),
   {
     fact: "provider failure classes",
     authority: {
@@ -324,6 +307,24 @@ export const SEAMS = Object.freeze([
     },
     owner: "the composed game client lane",
   },
+  {
+    fact: "stardew window modes",
+    authority: { file: GAME_CONTRACT, name: "STARDEW_WINDOW_MODES" },
+    readers: [{ file: GAME_CLIENT, name: "STARDEW_WINDOW_MODES" }],
+    derives: {
+      kind: "asserted-by",
+      assertion: "dialogue-web/tests/vocabulary-drift-gate.test.mjs",
+      symbols: ["STARDEW_WINDOW_MODES"],
+    },
+    owner: "the composed game client lane",
+  },
+  generatedSeam(
+    "live-run window modes",
+    { file: "host/src/live-run/live-run-window-modes.generated.ts", name: "LIVE_RUN_WINDOW_MODES" },
+    [{ file: "tools/live-run-window-modes.generated.mjs", name: "LIVE_RUN_WINDOW_MODES" }],
+    "contracts/live-run-window-modes.v1.json",
+    "the stardew harness lane",
+  ),
   {
     fact: "game fact patches",
     authority: { file: "host/src/game-browser-contract/index.ts", name: "GameFactPatchV1Schema" },
@@ -541,12 +542,6 @@ const mirrorDebt = (fact, authority, readers, extra = {}) => ({
  * ends stop agreeing (`fact_seam_drift`) or when one of them goes (`stale_fact_seam`). Entries leave by being resolved.
  */
 export const DEBT = Object.freeze([
-  // ─── The game contract's vocabularies, mirrored by the composed game client ───
-  mirrorDebt("stardew window modes", `${GAME_CONTRACT}:StardewWindowModeV1Schema`, [
-    "host/src/games/stardew/stardew-player-settings.ts:WINDOW_MODES",
-    "dialogue-web/src/components/GamePlayerSettings.tsx:WINDOW_MODE_KEYS",
-    `${GAME_CLIENT}:STARDEW_WINDOW_MODES`,
-  ]),
   // ─── The tavern contract's vocabularies ───
   mirrorDebt(
     "tavern appearance choices",

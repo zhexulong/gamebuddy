@@ -119,7 +119,7 @@ import { evidenceDetail } from "./lib/level-up-evidence.mjs";
 import { installLiveRunInterrupt, restoreFixtureTransaction } from "./lib/live-run-teardown.mjs";
 import { announceStardewFixtureRoots, resolveStardewFixtureRoots } from "./lib/stardew-fixture-roots.mjs";
 import { gameStardewSaveRoot } from "./lib/stardew-lane-scope.mjs";
-import { launchStardewLiveRun, normalizeLiveRunWindowMode } from "./lib/stardew-live-run.mjs";
+import { launchStardewLiveRun, LIVE_RUN_WINDOW_MODES, normalizeLiveRunWindowMode } from "./lib/stardew-live-run.mjs";
 import { STARDEW_MOD_FOLDER } from "./lib/stardew-mod-folder.mjs";
 import {
   fixtureActionSet,
@@ -148,7 +148,6 @@ const SURFACE = "integrations/stardew/action-development/contracts/generated/act
 const FIXTURE_SAVE_HARNESS = "tools/prepare-stardew-action-fixture.ps1";
 const HELD_ACTION = "equip_tool";
 const TARGET_POLICIES = Object.freeze(["nearest", "first"]);
-const WINDOW_MODES = Object.freeze(["visible", "foreground", "minimized", "hidden", "background"]);
 const MAX_EVIDENCE_CHARS = 1_024;
 const MAX_TARGET_ROWS = 5;
 /** How long a stopped launch gets to disappear: 20 reads at 250 ms each. */
@@ -172,7 +171,7 @@ export const USAGE = `usage: node tools/live-action.mjs --action <actionId> [opt
   --release-dir <dir>        staged Mod bundle (default: ${DEFAULT_RELEASE_DIR})
   --game-path <dir>          game install (default: GAMEBUDDY_STARDEW_GAME_DIR or ${DEFAULT_GAME_INSTALL})
   --save-name <slot>         observed save slot (default: the fixture root's single binding)
-  --window-mode <mode>       ${WINDOW_MODES.join("|")} (default: hidden)
+  --window-mode <mode>       ${LIVE_RUN_WINDOW_MODES.join("|")} (default: hidden)
   --timeout-seconds <n>      bridge pipe budget, 30..300 (default: 180)
   --terminal-timeout-ms <n>  budget for the post-action re-read, 1000..600000 (default: 30000)
   --help                     print this text
@@ -283,7 +282,7 @@ export function parseLiveActionArguments(argv) {
         options.saveName = value;
         break;
       case "--window-mode":
-        if (!WINDOW_MODES.includes(value)) throw refusal(`invalid_window_mode:${value}`);
+        if (!LIVE_RUN_WINDOW_MODES.includes(value)) throw refusal(`invalid_window_mode:${value}`);
         options.windowMode = normalizeLiveRunWindowMode(value);
         break;
       case "--timeout-seconds":

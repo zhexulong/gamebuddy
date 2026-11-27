@@ -86,7 +86,7 @@ import { evidenceDetail } from "./lib/level-up-evidence.mjs";
 import { installLiveRunInterrupt } from "./lib/live-run-teardown.mjs";
 import { announceStardewFixtureRoots, resolveStardewFixtureRoots } from "./lib/stardew-fixture-roots.mjs";
 import { gameStardewSaveRoot } from "./lib/stardew-lane-scope.mjs";
-import { launchStardewLiveRun, normalizeLiveRunWindowMode } from "./lib/stardew-live-run.mjs";
+import { launchStardewLiveRun, LIVE_RUN_WINDOW_MODES, normalizeLiveRunWindowMode } from "./lib/stardew-live-run.mjs";
 import { STARDEW_MOD_FOLDER } from "./lib/stardew-mod-folder.mjs";
 import {
   fixtureActionSet,
@@ -121,7 +121,6 @@ const TOOLS = dirname(fileURLToPath(import.meta.url));
 const REPO = resolve(TOOLS, "..");
 const DEFAULT_GAME_INSTALL = "D:/Steam/steamapps/common/Stardew Valley";
 const DEFAULT_RELEASE_DIR = "integrations/stardew/bin/Release/net6.0";
-const WINDOW_MODES = Object.freeze(["visible", "foreground", "minimized", "hidden", "background"]);
 /** The Host modules this slice reads: the compiler, its readers, the one admission decision and the wire validators. */
 const HOST_MODULES = Object.freeze({
   script: "body-program-script.js",
@@ -160,7 +159,7 @@ export const USAGE = `usage: node tools/live-program.mjs --scenario <fixture key
   --release-dir <dir>        staged Mod bundle (default: ${DEFAULT_RELEASE_DIR})
   --game-path <dir>          game install (default: GAMEBUDDY_STARDEW_GAME_DIR or ${DEFAULT_GAME_INSTALL})
   --save-name <slot>         observed save slot (default: the fixture root's single binding)
-  --window-mode <mode>       ${WINDOW_MODES.join("|")} (default: hidden)
+  --window-mode <mode>       ${LIVE_RUN_WINDOW_MODES.join("|")} (default: hidden)
   --timeout-seconds <n>      bridge pipe budget, 30..300 (default: 180)
   --help                     print this text
 
@@ -254,7 +253,7 @@ export function parseLiveProgramArguments(argv) {
         options.saveName = value;
         break;
       case "--window-mode":
-        if (!WINDOW_MODES.includes(value)) throw refusal(`invalid_window_mode:${value}`);
+        if (!LIVE_RUN_WINDOW_MODES.includes(value)) throw refusal(`invalid_window_mode:${value}`);
         options.windowMode = normalizeLiveRunWindowMode(value);
         break;
       case "--timeout-seconds":

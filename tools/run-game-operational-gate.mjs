@@ -13,6 +13,7 @@ import { spawn } from "node:child_process";
 import { basename, dirname, isAbsolute, join, relative, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { validateGameOperationalGatePreflight } from "./lib/game-operational-gate-preflight.mjs";
+import { LIVE_RUN_WINDOW_MODES } from "./live-run-window-modes.generated.mjs";
 
 const PROJECT_ROOT = resolve(fileURLToPath(new URL("../", import.meta.url)));
 const HOST_ROOT = join(PROJECT_ROOT, "host");
@@ -42,11 +43,9 @@ const CONFIG_KEYS = Object.freeze([
   "taskFixturePath",
   "windowMode",
 ]);
-const WINDOW_MODES = Object.freeze(["visible", "foreground", "minimized", "hidden", "background"]);
-
-/** Single-authority gate window-mode validation (mirror of the live-run contract). */
+/** Single-authority gate window-mode validation (derived from contracts/live-run-window-modes.v1.json). */
 export function validateGateWindowMode(value) {
-  return typeof value === "string" && WINDOW_MODES.includes(value);
+  return typeof value === "string" && LIVE_RUN_WINDOW_MODES.includes(value);
 }
 const FIXTURE_KEYS = Object.freeze(["schema", "task", "targetVersion", "profile", "environment"]);
 const FORBIDDEN_FIXTURE_FIELD =

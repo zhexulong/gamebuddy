@@ -1,0 +1,16 @@
+{
+  "schema": "gamebuddy-live-run-window-modes/v1",
+  "purpose": "The five window behaviours for Stardew launches across Host, tools, and live-run harnesses.",
+  "members": ["visible", "foreground", "minimized", "hidden", "background"],
+  "outputs": {
+    "ts": {
+      "path": "host/src/live-run/live-run-window-modes.generated.ts",
+      "symbol": "LIVE_RUN_WINDOW_MODES",
+      "type": "LiveRunWindowMode"
+    },
+    "mjs": {
+      "path": "tools/live-run-window-modes.generated.mjs",
+      "symbol": "LIVE_RUN_WINDOW_MODES"
+    }
+  }
+}

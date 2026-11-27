@@ -1,4 +1,5 @@
 import { join } from "node:path";
+import { STARDEW_WINDOW_MODES } from "../../game-browser-contract/index.js";
 import { atomicWriteFile, withPathLock } from "../../path-lock.js";
 import { readStrictJsonFile } from "../../strict-json-reader.js";
 
@@ -266,9 +267,8 @@ function isUpdate(value: unknown): value is StardewPlayerSettingsUpdate {
 }
 
 /** The four behaviours the Mod implements natively; anything else is not a mode this product can ask for. */
-const WINDOW_MODES = Object.freeze(["visible", "minimized", "hidden", "background"]);
 function isWindowMode(value: unknown): value is string {
-  return typeof value === "string" && WINDOW_MODES.includes(value);
+  return typeof value === "string" && (STARDEW_WINDOW_MODES as readonly string[]).includes(value);
 }
 
 /**

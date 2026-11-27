@@ -789,12 +789,13 @@ const StardewActionFamilyV1Schema = strictObject({
  * `StardewPlayerSettingsV1Schema`, not a frame of its own, and the versioned boundary below is exactly the exported
  * schemas - so exporting this one would publish a frame no route answers.
  */
-const StardewWindowModeV1Schema = Type.Union([
-  Type.Literal("visible"),
-  Type.Literal("minimized"),
-  Type.Literal("hidden"),
-  Type.Literal("background"),
-]);
+export const STARDEW_WINDOW_MODES = Object.freeze(["visible", "minimized", "hidden", "background"] as const);
+export type StardewWindowMode = (typeof STARDEW_WINDOW_MODES)[number];
+
+const StardewWindowModeV1Schema = Type.Unsafe<StardewWindowMode>({
+  type: "string",
+  enum: [...STARDEW_WINDOW_MODES],
+});
 
 export const StardewPlayerSettingsV1Schema = strictObject({
   apiVersion: ApiVersion,

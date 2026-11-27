@@ -11,6 +11,7 @@ import {
   fixtureSetupFailureIn,
   isLiveRunWindowMode,
   launchStardewLiveRun,
+  LIVE_RUN_WINDOW_MODES,
   normalizeLiveRunWindowMode,
   openLaneLog,
   pipeConsoleInto,
@@ -61,9 +62,13 @@ test("windowModeEnvironment returns the frozen GAMEBUDDY_WINDOW_MODE envelope", 
 });
 
 test("isLiveRunWindowMode accepts only the five modes", () => {
-  for (const mode of ["visible", "foreground", "minimized", "hidden", "background"]) {
+  for (const mode of LIVE_RUN_WINDOW_MODES) {
     assert.equal(isLiveRunWindowMode(mode), true);
   }
+  const contract = JSON.parse(
+    readFileSync(new URL("../../contracts/live-run-window-modes.v1.json", import.meta.url), "utf8"),
+  );
+  assert.deepEqual([...LIVE_RUN_WINDOW_MODES], contract.members);
   assert.equal(isLiveRunWindowMode("foregrounded"), false);
   assert.equal(isLiveRunWindowMode(undefined), false);
 });

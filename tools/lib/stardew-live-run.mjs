@@ -22,12 +22,15 @@ import { assertLiveRunArtifactFresh } from "./live-run-artifact-freshness.mjs";
 import { killProcessTree } from "./windows-process-tree.mjs";
 import { createWriteStream, existsSync, mkdirSync, readFileSync, readdirSync } from "node:fs";
 import { dirname, isAbsolute, join } from "node:path";
+import { LIVE_RUN_WINDOW_MODES } from "../live-run-window-modes.generated.mjs";
 
-// ── Window-mode mirror (authority: host/src/live-run/window-mode.ts) ──────
-const WINDOW_MODES = Object.freeze(["visible", "foreground", "minimized", "hidden", "background"]);
+export { LIVE_RUN_WINDOW_MODES };
+
+// ── Window-mode mirror (generated from contracts/live-run-window-modes.v1.json) ──────
+export const HEADLESS_WINDOW_MODES = Object.freeze(["hidden", "background"]);
 
 export function isLiveRunWindowMode(value) {
-  return typeof value === "string" && WINDOW_MODES.includes(value);
+  return typeof value === "string" && LIVE_RUN_WINDOW_MODES.includes(value);
 }
 
 /** Fails closed on invalid/missing mode so fixtures cannot inject an unknown shape. */
@@ -346,7 +349,7 @@ async function cliMain(argv) {
   }
   if (options.printMap === true) {
     const map = Object.fromEntries(
-      WINDOW_MODES.map((mode) => [
+      LIVE_RUN_WINDOW_MODES.map((mode) => [
         mode,
         {
           style: windowModeToStyle(mode),

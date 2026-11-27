@@ -447,7 +447,8 @@ function isComposedPlatform(value: Record<string, unknown>): value is ComposedPl
   if (!hasExactKeys(value, PLATFORM_KEYS)) return false;
   if (value.apiVersion !== 1) return false;
   if (typeof value.csrfToken !== "string" || !isOpaqueHandle(value.csrfToken)) return false;
-  if (!isRecord(value.browserSession) || !hasExactKeys(value.browserSession, PLATFORM_BROWSER_SESSION_KEYS)) return false;
+  if (!isRecord(value.browserSession) || !hasExactKeys(value.browserSession, PLATFORM_BROWSER_SESSION_KEYS))
+    return false;
   if (!isSafeInteger(value.browserSession.expiresAtMs, 0)) return false;
   if (!isRecord(value.preference) || !hasExactKeys(value.preference, PLATFORM_PREFERENCE_KEYS)) return false;
   if (!isSafeInteger(value.preference.revision, 0)) return false;
@@ -529,7 +530,8 @@ export type StardewPlayerSettingsV1 = Readonly<{
 }>;
 
 /** The four behaviours the Mod implements. One spelling with the Host contract's union. */
-export type StardewWindowModeV1 = "visible" | "minimized" | "hidden" | "background";
+export const STARDEW_WINDOW_MODES = ["visible", "minimized", "hidden", "background"] as const;
+export type StardewWindowModeV1 = (typeof STARDEW_WINDOW_MODES)[number];
 
 export type StardewPlayerSettingsRequestV1 = Readonly<{
   apiVersion: 1;
@@ -934,7 +936,6 @@ const SETTINGS_APPLIES_KEYS = [
   "windowMode",
   "deniedActions",
 ] as const;
-const STARDEW_WINDOW_MODES = ["visible", "minimized", "hidden", "background"] as const;
 const DENIED_ACTION_LIMIT = 512;
 const DENIED_ACTION_PATTERN = /^[a-z][a-z0-9_]{0,63}$/u;
 
@@ -1406,11 +1407,11 @@ export function validateComposedReferenceGameRoot(value: unknown): ComposedRefer
     throw new ComposedReferenceGameProtocolError("invalid_composed_root");
   }
 
-  const platform = platformPresent && isComposedPlatform(value.platform as Record<string, unknown>)
-    ? (value.platform as ComposedPlatformStateV1)
-    : null;
-  if (platformPresent && platform === null)
-    throw new ComposedReferenceGameProtocolError("invalid_composed_platform");
+  const platform =
+    platformPresent && isComposedPlatform(value.platform as Record<string, unknown>)
+      ? (value.platform as ComposedPlatformStateV1)
+      : null;
+  if (platformPresent && platform === null) throw new ComposedReferenceGameProtocolError("invalid_composed_platform");
 
   let chat: TavernStateSnapshotV1 | null = null;
   if (chatPresent && value.chat !== null) {
@@ -1446,8 +1447,7 @@ export function validateComposedReferenceGameRoot(value: unknown): ComposedRefer
   if (
     platform !== null &&
     chat !== null &&
-    (platform.csrfToken !== chat.csrfToken ||
-      platform.browserSession.expiresAtMs !== chat.browserSession.expiresAtMs)
+    (platform.csrfToken !== chat.csrfToken || platform.browserSession.expiresAtMs !== chat.browserSession.expiresAtMs)
   ) {
     // The half no Game member narrows above: the platform against the Chat half alone.
     throw new ComposedReferenceGameProtocolError("mismatched_composed_session");

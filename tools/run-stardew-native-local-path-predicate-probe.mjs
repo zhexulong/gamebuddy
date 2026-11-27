@@ -39,7 +39,6 @@ import {
 } from "./lib/stardew-live-run.mjs";
 
 const SCHEMA = "gamebuddy-path-predicate-probe/v1";
-const WINDOW_MODES = Object.freeze(["visible", "foreground", "minimized", "hidden", "background"]);
 const FIXTURE_PROFILE_FOLDER = "GameBuddy.Stardew";
 const toolsRoot = resolve(dirname(fileURLToPath(import.meta.url)));
 
@@ -176,7 +175,7 @@ function validateInput(options) {
   const timeoutSeconds = options.timeoutSeconds ?? 180;
   if (!Number.isInteger(timeoutSeconds) || timeoutSeconds < 30 || timeoutSeconds > 300)
     throw new Error("invalid_timeout_seconds");
-  if (options.windowMode !== undefined && !WINDOW_MODES.includes(options.windowMode))
+  if (options.windowMode !== undefined && !isLiveRunWindowMode(options.windowMode))
     throw new Error("invalid_window_mode");
   return Object.freeze({
     gamePath,

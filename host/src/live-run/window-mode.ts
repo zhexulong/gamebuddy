@@ -4,20 +4,16 @@
  * (tools/) and the production runtime consume it. It must stay pure TypeScript
  * with zero imports (no node:*, no games/*, no external dependencies).
  */
-export type LiveRunWindowMode = "visible" | "foreground" | "minimized" | "hidden" | "background";
+import { LIVE_RUN_WINDOW_MODES, type LiveRunWindowMode } from "./live-run-window-modes.generated.js";
+
+export { LIVE_RUN_WINDOW_MODES, type LiveRunWindowMode };
 
 /** Stardew-facing alias of the generic live-run window mode vocabulary. */
 export type StardewWindowMode = LiveRunWindowMode;
 
 /** True when the value is exactly one of the 5 live-run window modes. */
 export function isLiveRunWindowMode(value: unknown): value is LiveRunWindowMode {
-  return (
-    value === "visible" ||
-    value === "foreground" ||
-    value === "minimized" ||
-    value === "hidden" ||
-    value === "background"
-  );
+  return typeof value === "string" && (LIVE_RUN_WINDOW_MODES as readonly string[]).includes(value);
 }
 
 /**

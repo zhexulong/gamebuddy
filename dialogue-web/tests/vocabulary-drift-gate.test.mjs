@@ -210,6 +210,7 @@ export const GAME_MIRRORED_VOCABULARIES = [
   { mirror: "CONNECTION_STATUSES", contract: { name: "ConnectionStatus" } },
   { mirror: "COMPANION_MOD_OUTCOMES", contract: { name: "CompanionModOutcome" } },
   { mirror: "GAME_FACTS", contract: { name: "GameFactPatchV1Schema", discriminant: "fact" } },
+  { mirror: "STARDEW_WINDOW_MODES", contract: { name: "STARDEW_WINDOW_MODES" } },
 ];
 
 /** The browser module(s) a vocabulary is declared in: the two mirrors, unless the entry names its own. */
