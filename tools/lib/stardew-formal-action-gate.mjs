@@ -4,17 +4,9 @@
 // action-specific. It owns only authenticated bridge lifetime, correlation to
 // one execution, terminal receipt waiting, and the required fresh reread.
 
-const TERMINAL_EXECUTION_STATES = new Set([
-  "blocked",
-  "invalidated",
-  "succeeded",
-  "partially_succeeded",
-  "failed",
-  "cancelled",
-  "expired",
-  "rejected",
-  "uncertain",
-]);
+import { TERMINAL_EXECUTION_STATES as GENERATED_TERMINAL_EXECUTION_STATES } from "../terminal-execution-states.generated.mjs";
+
+const TERMINAL_EXECUTION_STATES = new Set(GENERATED_TERMINAL_EXECUTION_STATES);
 
 export class FormalActionGateError extends Error {
   constructor(reasonCode, details = undefined) {

@@ -7,6 +7,7 @@ import { join, resolve } from "node:path";
 import { loadSelectedHostProductionModule, selectHostProductionArtifact } from "./lib/host-production-module.mjs";
 import { hasMatchingEquipToolEvidence } from "./lib/stardew-receipt-evidence.mjs";
 import { OPERATOR_GATEWAY_PROVIDER_ID } from "./lib/operator-gateway.mjs";
+import { TERMINAL_EXECUTION_STATES } from "./terminal-execution-states.generated.mjs";
 
 const selectedProductionArtifact = await selectHostProductionArtifact();
 const [{ connectLocalCompanion }, { loadKnowledgeBundle }] = await Promise.all([
@@ -302,17 +303,7 @@ function findTerminalReceipt(authoritativeReceipts, ownedReceipt) {
 }
 
 function isTerminalReceipt(state) {
-  return [
-    "blocked",
-    "invalidated",
-    "succeeded",
-    "partially_succeeded",
-    "failed",
-    "cancelled",
-    "expired",
-    "rejected",
-    "uncertain",
-  ].includes(state);
+  return TERMINAL_EXECUTION_STATES.includes(state);
 }
 
 function parseReceipt(details, fallbackText) {

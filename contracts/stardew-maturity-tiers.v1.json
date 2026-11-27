@@ -1,0 +1,16 @@
+{
+  "schema": "gamebuddy-stardew-maturity-tiers/v1",
+  "purpose": "The three Stardew action lifecycle maturity tiers across the Host registration protocol and multiplayer sensitivity register.",
+  "members": ["published", "live_verified", "experimental"],
+  "outputs": {
+    "ts": {
+      "path": "host/src/stardew-maturity-tiers.generated.ts",
+      "symbol": "STARDEW_MATURITY_TIERS",
+      "type": "StardewMaturityTier"
+    },
+    "mjs": {
+      "path": "tools/stardew-maturity-tiers.generated.mjs",
+      "symbol": "STARDEW_MATURITY_TIERS"
+    }
+  }
+}

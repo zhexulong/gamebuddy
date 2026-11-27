@@ -3,7 +3,7 @@ import { assertNever } from "./assert-never.js";
 // The appearance union and the interface-language union are the application's own, imported as TYPES for the same
 // reason `management-pipeline-api.ts` imports them: this module emits nothing for either, and the guard beside the
 // platform member re-spells the members the Host contract declares.
-import type { AppearanceChoice } from "./appearance.js";
+import { APPEARANCE_CHOICES, type AppearanceChoice } from "./appearance.js";
 import type { Locale } from "./i18n.js";
 import { type TavernStateSnapshotV1, validateSnapshot } from "./reference-pipeline-api.js";
 import {
@@ -438,8 +438,7 @@ const PLATFORM_KEYS = ["apiVersion", "csrfToken", "browserSession", "preference"
 const PLATFORM_PREFERENCE_KEYS = ["revision", "appearance", "locale"] as const;
 const PLATFORM_BROWSER_SESSION_KEYS = ["expiresAtMs"] as const;
 
-/** The three appearances, exactly: a fourth value is a protocol fault and never a silently accepted string. */
-const APPEARANCE_CHOICES = ["system", "light", "dark"] as const;
+/** The three appearances, re-exported for validator parity without re-spelling the closed set. */
 /** The interface languages this build ships a catalogue for; a third value cannot be painted at all. */
 const UI_LOCALES = ["en", "zh-CN"] as const;
 

@@ -1,0 +1,26 @@
+{
+  "schema": "gamebuddy-live-source-attestation-kinds/v1",
+  "purpose": "The nine ephemeral live-source attestation event kinds emitted by the production Game child and checked by the live-evidence parser.",
+  "members": [
+    "native_player_input_observed",
+    "native_stop_all_observed",
+    "pi_turn_accepted",
+    "pi_turn_settled",
+    "stop_sealed",
+    "stop_settled",
+    "stop_uncertain",
+    "old_epoch_quiet",
+    "body_settled"
+  ],
+  "outputs": {
+    "ts": {
+      "path": "host/src/live-source-attestation-kinds.generated.ts",
+      "symbol": "LIVE_SOURCE_ATTESTATION_KINDS",
+      "type": "LiveSourceAttestationKind"
+    },
+    "mjs": {
+      "path": "tools/live-source-attestation-kinds.generated.mjs",
+      "symbol": "LIVE_SOURCE_ATTESTATION_KINDS"
+    }
+  }
+}

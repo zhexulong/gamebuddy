@@ -144,6 +144,17 @@ const STARDEW_TOOL_CATEGORIES_CONTRACT = "contracts/stardew-tool-categories.v1.j
 const STARDEW_TOOL_CATEGORIES_INPUTS = Object.freeze([STARDEW_TOOL_CATEGORIES_CONTRACT, VOCABULARY_GENERATOR]);
 const LEVEL_UP_CHOICES_CONTRACT = "contracts/level-up-choices.v1.json";
 const LEVEL_UP_CHOICES_INPUTS = Object.freeze([LEVEL_UP_CHOICES_CONTRACT, VOCABULARY_GENERATOR]);
+const STARDEW_FACING_DIRECTIONS_CONTRACT = "contracts/stardew-facing-directions.v1.json";
+const STARDEW_FACING_DIRECTIONS_INPUTS = Object.freeze([STARDEW_FACING_DIRECTIONS_CONTRACT, VOCABULARY_GENERATOR]);
+const TERMINAL_EXECUTION_STATES_CONTRACT = "contracts/terminal-execution-states.v1.json";
+const TERMINAL_EXECUTION_STATES_INPUTS = Object.freeze([TERMINAL_EXECUTION_STATES_CONTRACT, VOCABULARY_GENERATOR]);
+const LIVE_SOURCE_ATTESTATION_KINDS_CONTRACT = "contracts/live-source-attestation-kinds.v1.json";
+const LIVE_SOURCE_ATTESTATION_KINDS_INPUTS = Object.freeze([
+  LIVE_SOURCE_ATTESTATION_KINDS_CONTRACT,
+  VOCABULARY_GENERATOR,
+]);
+const STARDEW_MATURITY_TIERS_CONTRACT = "contracts/stardew-maturity-tiers.v1.json";
+const STARDEW_MATURITY_TIERS_INPUTS = Object.freeze([STARDEW_MATURITY_TIERS_CONTRACT, VOCABULARY_GENERATOR]);
 const SNAPSHOT_SAMPLE_PROJECT =
   "integrations/stardew/tests/GameBuddy.Stardew.Integration.Tests/GameBuddy.Stardew.Integration.Tests.csproj";
 const SNAPSHOT_SAMPLE_TEST =
@@ -319,6 +330,105 @@ export const ARTEFACT_PRODUCERS = Object.freeze([
     },
     requires: { commands: [], paths: [...LEVEL_UP_CHOICES_INPUTS] },
     inputs: [...LEVEL_UP_CHOICES_INPUTS],
+  },
+  {
+    artefact: "host/src/stardew-facing-directions.generated.ts",
+    producer: `node ${VOCABULARY_GENERATOR} --contract ${STARDEW_FACING_DIRECTIONS_CONTRACT} --target ts`,
+    run: {
+      kind: "stdout",
+      command: process.execPath,
+      args: [VOCABULARY_GENERATOR, "--contract", STARDEW_FACING_DIRECTIONS_CONTRACT, "--target", "ts"],
+    },
+    requires: { commands: [], paths: [...STARDEW_FACING_DIRECTIONS_INPUTS] },
+    inputs: [...STARDEW_FACING_DIRECTIONS_INPUTS],
+  },
+  {
+    artefact: "tools/stardew-facing-directions.generated.mjs",
+    producer: `node ${VOCABULARY_GENERATOR} --contract ${STARDEW_FACING_DIRECTIONS_CONTRACT} --target mjs`,
+    run: {
+      kind: "stdout",
+      command: process.execPath,
+      args: [VOCABULARY_GENERATOR, "--contract", STARDEW_FACING_DIRECTIONS_CONTRACT, "--target", "mjs"],
+    },
+    requires: { commands: [], paths: [...STARDEW_FACING_DIRECTIONS_INPUTS] },
+    inputs: [...STARDEW_FACING_DIRECTIONS_INPUTS],
+  },
+  {
+    artefact: "integrations/stardew/src/Core/Generated/StardewFacingDirections.generated.cs",
+    producer: `node ${VOCABULARY_GENERATOR} --contract ${STARDEW_FACING_DIRECTIONS_CONTRACT} --target cs`,
+    run: {
+      kind: "stdout",
+      command: process.execPath,
+      args: [VOCABULARY_GENERATOR, "--contract", STARDEW_FACING_DIRECTIONS_CONTRACT, "--target", "cs"],
+    },
+    requires: { commands: [], paths: [...STARDEW_FACING_DIRECTIONS_INPUTS] },
+    inputs: [...STARDEW_FACING_DIRECTIONS_INPUTS],
+  },
+  {
+    artefact: "host/src/terminal-execution-states.generated.ts",
+    producer: `node ${VOCABULARY_GENERATOR} --contract ${TERMINAL_EXECUTION_STATES_CONTRACT} --target ts`,
+    run: {
+      kind: "stdout",
+      command: process.execPath,
+      args: [VOCABULARY_GENERATOR, "--contract", TERMINAL_EXECUTION_STATES_CONTRACT, "--target", "ts"],
+    },
+    requires: { commands: [], paths: [...TERMINAL_EXECUTION_STATES_INPUTS] },
+    inputs: [...TERMINAL_EXECUTION_STATES_INPUTS],
+  },
+  {
+    artefact: "tools/terminal-execution-states.generated.mjs",
+    producer: `node ${VOCABULARY_GENERATOR} --contract ${TERMINAL_EXECUTION_STATES_CONTRACT} --target mjs`,
+    run: {
+      kind: "stdout",
+      command: process.execPath,
+      args: [VOCABULARY_GENERATOR, "--contract", TERMINAL_EXECUTION_STATES_CONTRACT, "--target", "mjs"],
+    },
+    requires: { commands: [], paths: [...TERMINAL_EXECUTION_STATES_INPUTS] },
+    inputs: [...TERMINAL_EXECUTION_STATES_INPUTS],
+  },
+  {
+    artefact: "host/src/live-source-attestation-kinds.generated.ts",
+    producer: `node ${VOCABULARY_GENERATOR} --contract ${LIVE_SOURCE_ATTESTATION_KINDS_CONTRACT} --target ts`,
+    run: {
+      kind: "stdout",
+      command: process.execPath,
+      args: [VOCABULARY_GENERATOR, "--contract", LIVE_SOURCE_ATTESTATION_KINDS_CONTRACT, "--target", "ts"],
+    },
+    requires: { commands: [], paths: [...LIVE_SOURCE_ATTESTATION_KINDS_INPUTS] },
+    inputs: [...LIVE_SOURCE_ATTESTATION_KINDS_INPUTS],
+  },
+  {
+    artefact: "tools/live-source-attestation-kinds.generated.mjs",
+    producer: `node ${VOCABULARY_GENERATOR} --contract ${LIVE_SOURCE_ATTESTATION_KINDS_CONTRACT} --target mjs`,
+    run: {
+      kind: "stdout",
+      command: process.execPath,
+      args: [VOCABULARY_GENERATOR, "--contract", LIVE_SOURCE_ATTESTATION_KINDS_CONTRACT, "--target", "mjs"],
+    },
+    requires: { commands: [], paths: [...LIVE_SOURCE_ATTESTATION_KINDS_INPUTS] },
+    inputs: [...LIVE_SOURCE_ATTESTATION_KINDS_INPUTS],
+  },
+  {
+    artefact: "host/src/stardew-maturity-tiers.generated.ts",
+    producer: `node ${VOCABULARY_GENERATOR} --contract ${STARDEW_MATURITY_TIERS_CONTRACT} --target ts`,
+    run: {
+      kind: "stdout",
+      command: process.execPath,
+      args: [VOCABULARY_GENERATOR, "--contract", STARDEW_MATURITY_TIERS_CONTRACT, "--target", "ts"],
+    },
+    requires: { commands: [], paths: [...STARDEW_MATURITY_TIERS_INPUTS] },
+    inputs: [...STARDEW_MATURITY_TIERS_INPUTS],
+  },
+  {
+    artefact: "tools/stardew-maturity-tiers.generated.mjs",
+    producer: `node ${VOCABULARY_GENERATOR} --contract ${STARDEW_MATURITY_TIERS_CONTRACT} --target mjs`,
+    run: {
+      kind: "stdout",
+      command: process.execPath,
+      args: [VOCABULARY_GENERATOR, "--contract", STARDEW_MATURITY_TIERS_CONTRACT, "--target", "mjs"],
+    },
+    requires: { commands: [], paths: [...STARDEW_MATURITY_TIERS_INPUTS] },
+    inputs: [...STARDEW_MATURITY_TIERS_INPUTS],
   },
   {
     artefact: "host/src/game-browser-contract/stardew-cabin-occupancy-unknown-reasons.generated.ts",

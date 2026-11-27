@@ -20,8 +20,10 @@
  * here.
  */
 
+export const APPEARANCE_CHOICES = ["system", "light", "dark"] as const;
+
 /** The appearance the player chose. `system` follows the operating system. */
-export type AppearanceChoice = "system" | "light" | "dark";
+export type AppearanceChoice = (typeof APPEARANCE_CHOICES)[number];
 
 /** The appearance actually painted. There is no "system" colour set. */
 export type Appearance = "light" | "dark";

@@ -1,5 +1,6 @@
 import type { ExecutionReceipt, ExecutionRequest, ExecutionState } from "./protocol.js";
 import { RUN_SPAN_NAMES, type RunTrace } from "./run-trace.js";
+import { TERMINAL_EXECUTION_STATES as GENERATED_TERMINAL_EXECUTION_STATES } from "./terminal-execution-states.generated.js";
 import type {
   StardewLogicalActionRecoveryJournal,
   StardewLogicalActionRecoveryRecord,
@@ -81,17 +82,7 @@ type Correlation = ExecutionDispatch & {
  * deliberately absent; a receipt in one of those states must keep the
  * correlation alive until a later terminal receipt or an exact cancel settles.
  */
-export const TERMINAL_EXECUTION_STATES: readonly ExecutionState[] = Object.freeze([
-  "blocked",
-  "invalidated",
-  "succeeded",
-  "partially_succeeded",
-  "failed",
-  "cancelled",
-  "expired",
-  "rejected",
-  "uncertain",
-] as const);
+export const TERMINAL_EXECUTION_STATES: readonly ExecutionState[] = GENERATED_TERMINAL_EXECUTION_STATES;
 
 /** The launcher and every correlation consumer share this single classification. */
 export function isTerminalExecutionState(state: ExecutionState): boolean {

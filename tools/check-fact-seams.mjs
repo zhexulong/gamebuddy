@@ -134,13 +134,20 @@ const TAVERN_CONTRACT = "host/src/tavern/browser-contract/index.ts";
 const MANAGEMENT_CLIENT = "dialogue-web/src/management-pipeline-api.ts";
 const REFERENCE_CLIENT = "dialogue-web/src/reference-pipeline-api.ts";
 
-const generatedSeam = (fact, authority, readers, contract, owner) => ({
-  fact,
-  authority,
-  readers,
-  derives: { kind: "generated", file: contract, generator: "tools/generate-vocabulary.mjs" },
-  owner,
-});
+function generatedContractSeam(fact, contractPath, owner) {
+  const { outputs } = JSON.parse(readFileSync(join(REPOSITORY_ROOT, contractPath), "utf8"));
+  const entries = Object.entries(outputs).filter(([target]) => target !== "cs");
+  const typebox = entries.findIndex(([target]) => target === "typebox");
+  const authIndex = typebox >= 0 ? typebox : 0;
+  const toRef = ([, output]) => ({ file: output.path, name: output.symbol });
+  return {
+    fact,
+    authority: toRef(entries[authIndex]),
+    readers: entries.filter((_, i) => i !== authIndex).map(toRef),
+    derives: { kind: "generated", file: contractPath, generator: "tools/generate-vocabulary.mjs" },
+    owner,
+  };
+}
 
 /**
  * The crossings that resolve to ONE authority, verified on every run.
@@ -160,32 +167,42 @@ export const SEAMS = Object.freeze([
     },
     owner: "the composed game client lane",
   },
-  generatedSeam(
+  generatedContractSeam(
     "deployment principal keys",
-    { file: "host/src/deployment-principal.generated.ts", name: "DEPLOYMENT_PRINCIPAL_KEYS" },
-    [{ file: "tools/deployment-principal.generated.mjs", name: "DEPLOYMENT_PRINCIPAL_KEYS" }],
     "contracts/deployment-principal.v1.json",
     "the deployment identity lane",
   ),
-  // ─── The same shape, for the two vocabularies a compile-time consumer on each side reads ───
-  //
-  // Neither pair can import the other's module: the Host package and the plain ESM tools tree are separate, and the
-  // browser bundle cannot reach `tools/` at all. The contract JSON is the fact, both ends are its outputs of the one
-  // vocabulary generator, and the reproducibility gate re-runs each producer.
-  generatedSeam(
+  generatedContractSeam(
     "observe-scene truncation reasons",
-    { file: "host/src/observe-scene-truncation-reasons.generated.ts", name: "OBSERVE_SCENE_TRUNCATION_REASONS" },
-    [{ file: "tools/observe-scene-truncation-reasons.generated.mjs", name: "OBSERVE_SCENE_TRUNCATION_REASONS" }],
     "contracts/observe-scene-truncation-reasons.v1.json",
     "the stardew harness lane",
   ),
-  generatedSeam(
+  generatedContractSeam(
     "chat turn terminal states",
-    { file: "dialogue-web/src/chat-turn-terminal-states.generated.ts", name: "TERMINAL_TURN_STATES" },
-    [{ file: "tools/chat-turn-terminal-states.generated.mjs", name: "TERMINAL_TURN_STATES" }],
     "contracts/chat-turn-terminal-states.v1.json",
     "the chat live-run lane",
   ),
+  generatedContractSeam(
+    "stardew facing directions",
+    "contracts/stardew-facing-directions.v1.json",
+    "the stardew action contract lane",
+  ),
+  generatedContractSeam(
+    "terminal execution states",
+    "contracts/terminal-execution-states.v1.json",
+    "the stardew harness lane",
+  ),
+  generatedContractSeam(
+    "live-source attestation kinds",
+    "contracts/live-source-attestation-kinds.v1.json",
+    "the stardew harness lane",
+  ),
+  generatedContractSeam(
+    "stardew maturity tiers",
+    "contracts/stardew-maturity-tiers.v1.json",
+    "the stardew action contract lane",
+  ),
+  generatedContractSeam("live-run window modes", "contracts/live-run-window-modes.v1.json", "the stardew harness lane"),
   {
     fact: "provider failure classes",
     authority: {
@@ -318,13 +335,6 @@ export const SEAMS = Object.freeze([
     },
     owner: "the composed game client lane",
   },
-  generatedSeam(
-    "live-run window modes",
-    { file: "host/src/live-run/live-run-window-modes.generated.ts", name: "LIVE_RUN_WINDOW_MODES" },
-    [{ file: "tools/live-run-window-modes.generated.mjs", name: "LIVE_RUN_WINDOW_MODES" }],
-    "contracts/live-run-window-modes.v1.json",
-    "the stardew harness lane",
-  ),
   {
     fact: "game fact patches",
     authority: { file: "host/src/game-browser-contract/index.ts", name: "GameFactPatchV1Schema" },
@@ -548,7 +558,7 @@ export const DEBT = Object.freeze([
     `${TAVERN_CONTRACT}:TavernAppearanceChoiceV1Schema`,
     [
       "host/src/settings/player-preference-store.ts:APPEARANCE_CHOICES",
-      "dialogue-web/src/composed-reference-game-browser-api.ts:APPEARANCE_CHOICES",
+      "dialogue-web/src/appearance.ts:APPEARANCE_CHOICES",
     ],
     {
       reason:
@@ -564,29 +574,14 @@ export const DEBT = Object.freeze([
 
   // ─── The Host's own vocabularies, restated by the harnesses and the audits ───
   mirrorDebt(
-    "terminal execution states",
-    "host/src/execution-correlation-ledger.ts:TERMINAL_EXECUTION_STATES",
-    [
-      "tools/lib/stardew-formal-action-gate.mjs:TERMINAL_EXECUTION_STATES",
-      "tools/lib/stardew-native-smoke-harness-v1.mjs:TERMINAL_STATES",
-    ],
-    {
-      reason: "the harnesses decide whether a receipt is terminal from their own copy of the ledger's state set",
-      owner: "the stardew harness lane",
-    },
-  ),
-  mirrorDebt(
-    "the Mod's four facing directions",
-    "host/src/stardew-humanlike-action-projection.test.ts:MOD_DIRECTION_ENUM_4",
-    ["tools/lib/failure-dump.mjs:FACING_NAMES"],
+    "the Mod's four facing directions (test fixture)",
+    "host/src/stardew-facing-directions.generated.ts:STARDEW_FACING_DIRECTIONS",
+    ["host/src/stardew-humanlike-action-projection.test.ts:MOD_DIRECTION_ENUM_4"],
     {
       reason:
-        "BLOCKED, not queued: the authority is the Mod's C# `DirectionMap` (farmhandexecutioncontroller.movementactions.cs), " +
-        "and the wire publishes a facing as a NUMBER (`host/src/protocol.ts`: 0..3), so no artifact carries the names - " +
-        "the dump's copy and the Host test's copy are the only two spellings, and paying this needs the Mod to publish " +
-        "its direction names (a protocol change, another lane's work). A codegen here would mint a third spelling of a " +
-        "fact no file on this side owns, and the Host-side 'authority' is a *.test.ts, which is never a producer",
-      owner: "the failure-dump lane, after the Mod publishes its direction names",
+        "the generated contract now governs the Host, Mod, and failure-dump runtime; only the test fixture in " +
+        "host/src/stardew-humanlike-action-projection.test.ts still spells the four literals inline",
+      owner: "the stardew action contract lane",
     },
   ),
   // The contract generates a PAIR (`dialogue-web/src` and `tools/`), and the Host keeps a third spelling by hand: the

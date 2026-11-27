@@ -695,10 +695,7 @@ public static class FarmhandActionCatalog
         "hi", "taunt", "uh", "music"
     });
 
-    public static readonly IReadOnlyList<string> DirectionEnum = Array.AsReadOnly(new[]
-        {
-            "up", "right", "down", "left"
-        });
+    public static readonly IReadOnlyList<string> DirectionEnum = StardewFacingDirections.Values;
 
     /// <summary>
     /// The two ways a displayed <c>LevelUpMenu</c> can be settled, plus the ordinary confirmation.

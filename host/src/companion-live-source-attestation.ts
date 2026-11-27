@@ -1,6 +1,7 @@
 import { createHash } from "node:crypto";
 
 import type { DeliveryDisposition } from "./event-pump.js";
+import type { LiveSourceAttestationKind } from "./live-source-attestation-kinds.generated.js";
 
 /**
  * Ephemeral, content-free evidence emitted only by the production Game child
@@ -8,17 +9,6 @@ import type { DeliveryDisposition } from "./event-pump.js";
  * fact, runtime capability, manifest field, or persistent audit record.
  */
 export const LIVE_SOURCE_ATTESTATION_SCHEMA = "gamebuddy-production-live-source-attestation/v1" as const;
-
-type LiveSourceAttestationKind =
-  | "native_player_input_observed"
-  | "native_stop_all_observed"
-  | "pi_turn_accepted"
-  | "pi_turn_settled"
-  | "stop_sealed"
-  | "stop_settled"
-  | "stop_uncertain"
-  | "old_epoch_quiet"
-  | "body_settled";
 
 export type LiveSourceAttestation = Readonly<{
   schema: typeof LIVE_SOURCE_ATTESTATION_SCHEMA;

@@ -32,6 +32,7 @@
  *            mechanism is registered as a first-class entry that cites the exact
  *            control-flow forks in the native source it rests on.
  */
+import { STARDEW_MATURITY_TIERS } from "../stardew-maturity-tiers.generated.mjs";
 
 /**
  * DECISIVE multiplayer tokens: identifiers whose value genuinely differs between a
@@ -414,7 +415,7 @@ function validateAction(action, sources, index, scopeAcksByAction) {
   // independent review yet), so it must be admitted here rather than rejected as
   // an unknown lifecycle -- the gate's job is multiplayer scope, not publication
   // ranking.
-  if (!["published", "live_verified", "experimental"].includes(action.lifecycle))
+  if (!STARDEW_MATURITY_TIERS.includes(action.lifecycle))
     fail("mp_sensitivity_register_invalid", `Invalid lifecycle for ${actionId}.`, {
       actionId,
       lifecycle: action.lifecycle,

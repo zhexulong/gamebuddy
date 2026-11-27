@@ -1,6 +1,8 @@
 import { randomUUID } from "node:crypto";
 import { MAX_COMPANION_PRESENTATION_TEXT_CHARS } from "./companion-presentation-transport.js";
 import { LEVEL_UP_CHOICES } from "./level-up-choices.generated.js";
+import { STARDEW_FACING_DIRECTIONS, type StardewFacingDirection } from "./stardew-facing-directions.generated.js";
+import { STARDEW_MATURITY_TIERS, type StardewMaturityTier } from "./stardew-maturity-tiers.generated.js";
 import type { SystemNoticeKey } from "./system-notices.js";
 import {
   OBSERVE_SCENE_TRUNCATION_REASONS as OBSERVE_SCENE_TRUNCATION_REASON_VALUES,
@@ -293,7 +295,7 @@ type RecipeTargetRow = Readonly<{
 }>;
 
 export type NpcMarker = "quest" | "special_order" | "dialogue" | "none";
-export type FarmerFacing = "up" | "right" | "down" | "left" | "not_measured";
+export type FarmerFacing = StardewFacingDirection | "not_measured";
 export type FarmerDoing = "using_tool" | "emoting" | "sitting" | "walking" | "idle" | "not_measured";
 export type Snapshot = Readonly<{
   revision: number;
@@ -2298,7 +2300,7 @@ export type ActionRegistration = Readonly<{
   actionId: string;
   familyId: string;
   identityVersion: number;
-  lifecycle: "published" | "live_verified" | "experimental";
+  lifecycle: StardewMaturityTier;
   kind: "execution" | "read_only";
   descriptor?: ActionRegistrationDescriptor;
 }>;
@@ -5535,10 +5537,7 @@ function isOtherFarmerFact(value: unknown): boolean {
     isTileCoordinate(value.y) &&
     typeof value.name === "string" &&
     value.name.length <= 128 &&
-    (value.facing === "up" ||
-      value.facing === "right" ||
-      value.facing === "down" ||
-      value.facing === "left" ||
+    ((STARDEW_FACING_DIRECTIONS as readonly string[]).includes(value.facing as string) ||
       value.facing === "not_measured") &&
     typeof value.heldQualifiedItemId === "string" &&
     value.heldQualifiedItemId.length > 0 &&
@@ -7094,8 +7093,7 @@ function isValidActionRegistration(item: unknown): item is Readonly<Record<strin
     item.identityVersion < 1
   )
     return false;
-  if (item.lifecycle !== "published" && item.lifecycle !== "live_verified" && item.lifecycle !== "experimental")
-    return false;
+  if (!(STARDEW_MATURITY_TIERS as readonly string[]).includes(item.lifecycle as string)) return false;
   if (item.kind !== "execution" && item.kind !== "read_only") return false;
   if ("descriptor" in item && (item.descriptor === undefined || !isValidActionDescriptor(item.descriptor)))
     return false;

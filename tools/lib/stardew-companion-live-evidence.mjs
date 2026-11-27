@@ -1,20 +1,11 @@
 const COMPANION_LIVE_EVIDENCE_SCHEMA = "gamebuddy-stardew-companion-live-evidence/v1";
 
 import { createHash } from "node:crypto";
+import { LIVE_SOURCE_ATTESTATION_KINDS } from "../live-source-attestation-kinds.generated.mjs";
 
 const SHA256 = /^[a-f0-9]{64}$/;
 const _ID = /^[A-Za-z0-9_-]{1,128}$/;
-const KINDS = new Set([
-  "native_player_input_observed",
-  "native_stop_all_observed",
-  "pi_turn_accepted",
-  "pi_turn_settled",
-  "stop_sealed",
-  "stop_settled",
-  "stop_uncertain",
-  "old_epoch_quiet",
-  "body_settled",
-]);
+const KINDS = new Set(LIVE_SOURCE_ATTESTATION_KINDS);
 
 class CompanionLiveEvidenceError extends Error {
   constructor(code) {

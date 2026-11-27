@@ -1,0 +1,22 @@
+{
+  "schema": "gamebuddy-stardew-facing-directions/v1",
+  "purpose": "The four canonical cardinal directions accepted by Stardew actions and failure dumps across the Mod, Host, and tools.",
+  "members": ["up", "right", "down", "left"],
+  "outputs": {
+    "ts": {
+      "path": "host/src/stardew-facing-directions.generated.ts",
+      "symbol": "STARDEW_FACING_DIRECTIONS",
+      "type": "StardewFacingDirection"
+    },
+    "mjs": {
+      "path": "tools/stardew-facing-directions.generated.mjs",
+      "symbol": "STARDEW_FACING_DIRECTIONS"
+    },
+    "cs": {
+      "path": "integrations/stardew/src/Core/Generated/StardewFacingDirections.generated.cs",
+      "namespace": "GameBuddy.Stardew.Core.Generated",
+      "type": "StardewFacingDirections",
+      "symbol": "Values"
+    }
+  }
+}

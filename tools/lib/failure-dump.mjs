@@ -12,12 +12,13 @@
  * usable is `evidence-bundle.mjs`'s job, in one place.
  */
 
+import { STARDEW_FACING_DIRECTIONS } from "../stardew-facing-directions.generated.mjs";
 import { expectedReplayWallClockMs } from "./replay-clock.mjs";
 import { POSE_SOURCES, SEASON_NAMES } from "./evidence-bundle.mjs";
 
 export { SEASON_NAMES };
 /** Facing as the wire numbers it (`host/src/protocol.ts:2998-3000`: 0..3). */
-export const FACING_NAMES = Object.freeze(["up", "right", "down", "left"]);
+export const FACING_NAMES = STARDEW_FACING_DIRECTIONS;
 
 /** The single-step replay entry point, relative to the repository root. */
 export const SINGLE_STEP_ENTRY = "tools/live-run/game/run-single-step.mjs";

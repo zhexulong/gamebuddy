@@ -254,24 +254,6 @@
       ]
     },
     {
-      "key": "blocked|cancelled|expired|failed|invalidated|partially_succeeded|rejected|succeeded|uncertain",
-      "count": 9,
-      "files": [
-        "host/src/execution-correlation-ledger.ts",
-        "tools/lib/stardew-formal-action-gate.mjs",
-        "tools/lib/stardew-native-smoke-harness-v1.mjs",
-        "tools/run-stardew-agent-game-smoke.mjs"
-      ]
-    },
-    {
-      "key": "body_settled|native_player_input_observed|native_stop_all_observed|old_epoch_quiet|pi_turn_accepted|pi_turn_settled|stop_sealed|stop_settled|stop_uncertain",
-      "count": 9,
-      "files": [
-        "host/src/companion-live-source-attestation.ts",
-        "tools/lib/stardew-companion-live-evidence.mjs"
-      ]
-    },
-    {
       "key": "bootstrap|chat.cancel|chat.submission_status|chat.submit|draft.read|events|state.read",
       "count": 7,
       "files": [
@@ -493,15 +475,6 @@
       ]
     },
     {
-      "key": "dark|light|system",
-      "count": 3,
-      "files": [
-        "dialogue-web/src/appearance.ts",
-        "dialogue-web/src/composed-reference-game-browser-api.ts",
-        "host/src/settings/player-preference-store.ts"
-      ]
-    },
-    {
       "key": "day_recorded|friendship_after|friendship_before|friendship_callback|location|pet_day|target|tile",
       "count": 8,
       "files": [
@@ -534,8 +507,8 @@
       ]
     },
     {
-      "key": "dirt|grass|other|stone|wood",
       "count": 5,
+      "key": "dirt|grass|other|stone|wood",
       "files": [
         "host/src/protocol.ts",
         "tools/run-stardew-native-local-player-pickup-forage-smoke.mjs"
@@ -556,14 +529,6 @@
       "files": [
         "tools/lib/stardew-native-virtual-member-invocation-register.mjs",
         "tools/lib/stardew-native-virtual-receiver-register.mjs"
-      ]
-    },
-    {
-      "key": "down|left|right|up",
-      "count": 4,
-      "files": [
-        "integrations/stardew/src/Core/Policy/FarmhandActionDefinitions.cs",
-        "tools/lib/failure-dump.mjs"
       ]
     },
     {
@@ -636,14 +601,6 @@
       "files": [
         "host/src/protocol.ts",
         "integrations/stardew/src/Core/Protocol/BridgeProtocol.cs"
-      ]
-    },
-    {
-      "key": "experimental|live_verified|published",
-      "count": 3,
-      "files": [
-        "host/src/protocol.ts",
-        "tools/lib/stardew-native-multiplayer-sensitivity.mjs"
       ]
     },
     {

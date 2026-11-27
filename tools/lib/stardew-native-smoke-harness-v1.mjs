@@ -5,18 +5,9 @@
 import { readFile } from "node:fs/promises";
 import { loadHostProductionModule } from "./host-production-module.mjs";
 import { readStardewActionWatchdogs } from "./stardew-published-action-registry.mjs";
+import { TERMINAL_EXECUTION_STATES } from "../terminal-execution-states.generated.mjs";
 
-export const TERMINAL_STATES = new Set([
-  "blocked",
-  "invalidated",
-  "succeeded",
-  "partially_succeeded",
-  "failed",
-  "cancelled",
-  "expired",
-  "rejected",
-  "uncertain",
-]);
+export const TERMINAL_STATES = new Set(TERMINAL_EXECUTION_STATES);
 
 const MAX_REQUEST_TIMEOUT_MS = 600_000;
 const MAX_TERMINAL_WAIT_MS = 600_000;

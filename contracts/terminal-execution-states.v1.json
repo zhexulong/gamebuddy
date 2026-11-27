@@ -1,0 +1,26 @@
+{
+  "schema": "gamebuddy-terminal-execution-states/v1",
+  "purpose": "The nine terminal execution states after which a Mod-owned execution never resumes, shared between the Host correlation ledger and live-run tools.",
+  "members": [
+    "blocked",
+    "invalidated",
+    "succeeded",
+    "partially_succeeded",
+    "failed",
+    "cancelled",
+    "expired",
+    "rejected",
+    "uncertain"
+  ],
+  "outputs": {
+    "ts": {
+      "path": "host/src/terminal-execution-states.generated.ts",
+      "symbol": "TERMINAL_EXECUTION_STATES",
+      "type": "TerminalExecutionState"
+    },
+    "mjs": {
+      "path": "tools/terminal-execution-states.generated.mjs",
+      "symbol": "TERMINAL_EXECUTION_STATES"
+    }
+  }
+}
