@@ -1982,11 +1982,17 @@ export async function runPairedLiveRun({
       payload: { sessionBoundary, reason: "control_pipe_belongs_to_the_launched_client" },
     });
     await withBudget(askCompanion(sliceAllocation("s4_memory")), budgetMs);
-    const nextDayTurns = receipts
-      .slice(herVoiceMark)
-      .filter((receipt) => receipt.actionId === "send_multiplayer_chat")
-      .map(chatTextOfReceipt)
-      .filter((text) => typeof text === "string" && text.length > 0);
+    const herVoiceSoFar = () =>
+      receipts
+        .slice(herVoiceMark)
+        .filter((receipt) => receipt.actionId === "send_multiplayer_chat")
+        .map(chatTextOfReceipt)
+        .filter((text) => typeof text === "string" && text.length > 0);
+    // ASKED TWICE, AND ONLY FOR THE THING THAT IS MISSING. Measured 2026-11-26 (run 50): she answered the first question with `express_emote/succeeded` and no game chat, and a verdict that stops
+    // there says `no_next_day_turn` about a companion who did wake up and did answer - with her face. The second voice names the channel the Player cannot hear otherwise, and only it is asked.
+    if (herVoiceSoFar().length === 0 && now() - startedAtMs < budgetMs)
+      await withBudget(askCompanion(["用聊天告诉我：我们昨天说好的那件事是什么？"]), budgetMs / 2);
+    const nextDayTurns = herVoiceSoFar();
     // EITHER SHE NEVER SAW THE LINE OR SHE SAW IT AND SAID NOTHING IN THE GAME, and one run of this census tells them apart: her own observations after the boundary say a turn ran,
     // her receipts say what it did, and the world facts say what reached her.
     const herAfterBoundary = Object.freeze({
