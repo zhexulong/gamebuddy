@@ -287,6 +287,22 @@ export const L0B_GATES = Object.freeze([
   // 0`, 0.6 s. This is the class behind the round-42 shop refusal - a reach our predicate invented - and it is the only
   // gate in the tree that compares our number against the engine's by reading the engine's line.
   "gates/stardew/check-stardew-invented-gates.mjs",
+  // A claim about the Mod's code cites a SYMBOL, because a line range stops containing its subject without anyone editing
+  // the sentence - `farmhandtargetdiscovery.cs` grew from 1,743 to 2,843 lines and the reason citing `DiscoverCropTargets`
+  // by a range kept its shape while losing its subject. This is the tree-wide half: it scans every text file git
+  // publishes, refuses a range nothing records, refuses a symbol the cited file does not carry, and prints
+  // `line-range citations: N (debt) · symbol citations: M` so the debt falls and cannot grow. Measured 2026-11-25 at
+  // d9c6c7ed: `227 (debt) · 42` with 1,319 engine ranges exempt by name, 4,166 files, 42 s (the cost is reading the tree).
+  "gates/stardew/check-stardew-source-citations.mjs",
+  // Every closed vocabulary in the tree declares its own seam, so a value added to one copy is refused where the copies
+  // disagree instead of drifting silently.
+  "gates/arch/check-closed-vocabulary-seams.mjs",
+  // A field the player can set is forwarded by every mapper on its way to the surface, read from the field`s own declaration.
+  "gates/arch/check-manual-field-forwarding.mjs",
+  // The Mod`s entry point keeps its partials to the growth they declare, measured against the file the commit carries.
+  "gates/stardew/check-stardew-modentry-partial-growth.mjs",
+  // A test resolves the repository root rather than its own working directory, so a suite run from anywhere reads the tree.
+  "gates/stardew/check-stardew-test-repo-root.mjs",
 ]);
 
 /**
