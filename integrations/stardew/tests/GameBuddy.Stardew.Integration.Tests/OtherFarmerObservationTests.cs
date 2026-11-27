@@ -24,6 +24,7 @@ namespace GameBuddy.Stardew.Integration.Tests;
 /// `isMoving()` that holds.
 /// </para>
 /// </summary>
+[Collection(HeadlessGameWorld.Collection)]
 public sealed class OtherFarmerObservationTests
 {
     private const long ActorId = 1001;

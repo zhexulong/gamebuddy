@@ -40,6 +40,7 @@ namespace GameBuddy.Stardew.Integration.Tests;
 /// the write, so asking anything else here would be a second, weaker copy of it.
 /// </para>
 /// </summary>
+[Collection(HeadlessGameWorld.Collection)]
 public sealed class PlacedDepositFixtureTests
 {
     /// <summary>One of the game's fish tank ids, used only as an id: the identity builder hashes it.</summary>

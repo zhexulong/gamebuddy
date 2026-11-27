@@ -20,6 +20,7 @@ namespace GameBuddy.Stardew.Integration.Tests;
 /// tiles one `water_crop` receipt waters.
 /// </para>
 /// </summary>
+[Collection(HeadlessGameWorld.Collection)]
 public sealed class WateringWhereaboutsFreshnessTests
 {
     [Fact]

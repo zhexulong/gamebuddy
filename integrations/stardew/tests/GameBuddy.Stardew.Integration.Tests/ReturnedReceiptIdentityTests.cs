@@ -36,6 +36,7 @@ namespace GameBuddy.Stardew.Integration.Tests;
 /// drivable headlessly through the real handler and the real ledger.
 /// </para>
 /// </summary>
+[Collection(HeadlessGameWorld.Collection)]
 public sealed class ReturnedReceiptIdentityTests
 {
     [Fact]

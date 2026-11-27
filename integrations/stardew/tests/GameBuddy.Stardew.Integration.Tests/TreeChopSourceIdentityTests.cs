@@ -27,6 +27,7 @@ namespace GameBuddy.Stardew.Integration.Tests;
 /// preflight recomputes - never a second implementation of it.
 /// </para>
 /// </summary>
+[Collection(HeadlessGameWorld.Collection)]
 public sealed class TreeChopSourceIdentityTests
 {
     /// <summary>

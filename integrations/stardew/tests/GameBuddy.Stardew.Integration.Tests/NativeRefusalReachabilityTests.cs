@@ -25,6 +25,7 @@ namespace GameBuddy.Stardew.Integration.Tests;
 /// ADMITTED, which is the only thing the deleted refusal ever prevented.
 /// </para>
 /// </summary>
+[Collection(HeadlessGameWorld.Collection)]
 public sealed class NativeRefusalReachabilityTests
 {
     private static long DeadlineMs => DateTimeOffset.UtcNow.ToUnixTimeMilliseconds() + 30_000;

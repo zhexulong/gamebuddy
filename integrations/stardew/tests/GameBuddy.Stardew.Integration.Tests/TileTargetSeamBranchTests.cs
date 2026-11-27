@@ -35,6 +35,7 @@ namespace GameBuddy.Stardew.Integration.Tests;
 /// see - the refusal, its clause and the absence of the walk - and names the content read that stops it.
 /// </para>
 /// </summary>
+[Collection(HeadlessGameWorld.Collection)]
 public sealed class TileTargetSeamBranchTests
 {
     /// <summary>A target five tiles away: outside every radius these actions use for their native call.</summary>

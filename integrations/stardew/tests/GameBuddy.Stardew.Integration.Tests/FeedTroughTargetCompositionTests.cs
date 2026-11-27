@@ -30,6 +30,7 @@ namespace GameBuddy.Stardew.Integration.Tests;
 /// the Given's own constant rather than from a literal repeated here.
 /// </para>
 /// </summary>
+[Collection(HeadlessGameWorld.Collection)]
 public sealed class FeedTroughTargetCompositionTests
 {
     /// <summary>The item id the play-session hay Given installs.</summary>

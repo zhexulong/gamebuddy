@@ -25,6 +25,7 @@ namespace GameBuddy.Stardew.Integration.Tests;
 /// discovery really publishes. A `BridgeCropTarget` field that nothing fills fails here rather than in a live run.
 /// </para>
 /// </summary>
+[Collection(HeadlessGameWorld.Collection)]
 public sealed class CropRowFactsTests
 {
     /// <summary>Seeds this fixture owns: no other case in the suite writes these ids into the static `Game1.cropData`.</summary>

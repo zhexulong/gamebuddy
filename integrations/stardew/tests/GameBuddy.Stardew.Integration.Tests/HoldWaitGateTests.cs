@@ -52,6 +52,7 @@ namespace GameBuddy.Stardew.Integration.Tests;
 /// (travel, ride, overnight) to an immediate refusal. A code neither table declares cannot reach a request.
 /// </para>
 /// </summary>
+[Collection(HeadlessGameWorld.Collection)]
 public sealed class HoldWaitGateTests
 {
     private readonly ITestOutputHelper output;

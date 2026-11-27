@@ -27,6 +27,7 @@ namespace GameBuddy.Stardew.Integration.Tests;
 /// true, so the day content arrives they fail and become behaviour cases instead of quietly staying explanations.
 /// </para>
 /// </summary>
+[Collection(HeadlessGameWorld.Collection)]
 public sealed class TileTargetRefusalNamesItsClauseTests
 {
     /// <summary>One step from the actor: inside every radius these actions use for their native call.</summary>

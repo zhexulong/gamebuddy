@@ -39,6 +39,7 @@ namespace GameBuddy.Stardew.Integration.Tests;
 /// these cases is that they stand outside whatever radius the entity families use.
 /// </para>
 /// </summary>
+[Collection(HeadlessGameWorld.Collection)]
 public sealed class FixedInteractionPointSnapshotTests
 {
     /// <summary>

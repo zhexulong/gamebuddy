@@ -50,6 +50,7 @@ namespace GameBuddy.Stardew.Integration.Tests;
 /// readers outside its process (`host/src/model-field-budget.published.json`) rather than restated here.
 /// </para>
 /// </summary>
+[Collection(HeadlessGameWorld.Collection)]
 public sealed class SweepTargetRefusalNamingTests
 {
     private readonly ITestOutputHelper output;

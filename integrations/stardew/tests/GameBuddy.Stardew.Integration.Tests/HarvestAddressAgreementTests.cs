@@ -26,6 +26,7 @@ namespace GameBuddy.Stardew.Integration.Tests;
 /// needs <c>Data/Objects</c>), which is why the second assertion is the family's own admission rather than its rows.
 /// </para>
 /// </summary>
+[Collection(HeadlessGameWorld.Collection)]
 public sealed class HarvestAddressAgreementTests
 {
     [Fact]

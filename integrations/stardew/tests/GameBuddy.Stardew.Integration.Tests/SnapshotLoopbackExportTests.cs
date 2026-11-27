@@ -34,6 +34,7 @@ namespace GameBuddy.Stardew.Integration.Tests;
 /// artifact exists to make.
 /// </para>
 /// </summary>
+[Collection(HeadlessGameWorld.Collection)]
 public sealed class SnapshotLoopbackExportTests
 {
     /// <summary>Where the artifact lives, relative to the repository root the test discovers from its bin directory.</summary>

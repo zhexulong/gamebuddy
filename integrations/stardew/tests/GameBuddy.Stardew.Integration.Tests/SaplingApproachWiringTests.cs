@@ -33,6 +33,7 @@ namespace GameBuddy.Stardew.Integration.Tests;
 /// the minimum that makes the real predicates answer, never a replacement for them.
 /// </para>
 /// </summary>
+[Collection(HeadlessGameWorld.Collection)]
 public sealed class SaplingApproachWiringTests
 {
     /// <summary>The actor stands here: three tiles west of the target, outside the Chebyshev-1 radius.</summary>

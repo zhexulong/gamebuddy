@@ -38,6 +38,7 @@ namespace GameBuddy.Stardew.Integration.Tests;
 /// </para>
 /// </summary>
 // MIXED SHAPE AND BEHAVIOUR: the pins here assert on repository source text where the native seam cannot load headless, while the rest of the class drives the product's own predicates with a real Farmer; keeping both in one file keeps each pin beside the behaviour it protects.
+[Collection(HeadlessGameWorld.Collection)]
 public sealed class ShopCounterReachTests
 {
     private const string ImplementationRelativePath = "integrations/stardew/farmhandexecutioncontroller.shopactions.cs";

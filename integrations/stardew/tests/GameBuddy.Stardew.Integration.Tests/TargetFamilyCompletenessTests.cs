@@ -32,7 +32,7 @@ namespace GameBuddy.Stardew.Integration.Tests;
 /// farm, a probe farmer with a real pack, and real chests in the location's object layer. Nothing here re-implements
 /// the projection.
 /// </summary>
-public sealed class TargetFamilyCompletenessTests
+[Collection(HeadlessGameWorld.Collection)] public sealed class TargetFamilyCompletenessTests
 {
     private const string WeedsQualifiedItemId = "(O)389";
     private const string DiamondQualifiedItemId = "(O)72";

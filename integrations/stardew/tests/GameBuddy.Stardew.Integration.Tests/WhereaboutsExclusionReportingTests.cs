@@ -19,6 +19,7 @@ namespace GameBuddy.Stardew.Integration.Tests;
 /// records fails the first. Both read the recorder the snapshot publishes from, never a re-derivation of the filter.
 /// </para>
 /// </summary>
+[Collection(HeadlessGameWorld.Collection)]
 public sealed class WhereaboutsExclusionReportingTests
 {
     [Fact]

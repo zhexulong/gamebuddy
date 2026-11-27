@@ -24,6 +24,7 @@ namespace GameBuddy.Stardew.Integration.Tests;
 /// </para>
 /// </summary>
 [Trait("kind", "tile-occupant-vocabulary")]
+[Collection(HeadlessGameWorld.Collection)]
 public sealed class TileOccupantVocabularyTests
 {
     private const int Revision = 7;

@@ -37,7 +37,7 @@ namespace GameBuddy.Stardew.Integration.Tests;
 /// action the live policy disables, and an action that needs a target identity this pass cannot derive.
 /// </para>
 /// </summary>
-public sealed class ForEachNodeExecutionTests
+[Collection(HeadlessGameWorld.Collection)] public sealed class ForEachNodeExecutionTests
 {
     private const int MapWidth = 20;
     private const int MapHeight = 20;

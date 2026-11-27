@@ -42,6 +42,7 @@ namespace GameBuddy.Stardew.Integration.Tests;
 /// (<see cref="ModalTransitionObserverTests.ADialogueBoxCarriesThePageItIsHolding"/>).
 /// </para>
 /// </summary>
+[Collection(HeadlessGameWorld.Collection)]
 public sealed class ModalTransitionFactCoverageTests
 {
     private const string DecompiledRelativePath = "ref/external/StardewValleyDecompiled";

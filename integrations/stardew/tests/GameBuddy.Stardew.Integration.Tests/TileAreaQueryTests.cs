@@ -27,6 +27,7 @@ namespace GameBuddy.Stardew.Integration.Tests;
 /// </para>
 /// </summary>
 [Trait("kind", "tile-area")]
+[Collection(HeadlessGameWorld.Collection)]
 public sealed class TileAreaQueryTests
 {
     /// <summary>The revision the answer echoes back; the query creates no revision of its own.</summary>

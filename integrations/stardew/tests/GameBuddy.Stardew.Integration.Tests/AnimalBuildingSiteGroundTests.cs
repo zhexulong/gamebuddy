@@ -40,6 +40,7 @@ namespace GameBuddy.Stardew.Integration.Tests;
 /// </para>
 /// </summary>
 [Trait("kind", "animal-site-ground")]
+[Collection(HeadlessGameWorld.Collection)]
 public sealed class AnimalBuildingSiteGroundTests
 {
     /// <summary>

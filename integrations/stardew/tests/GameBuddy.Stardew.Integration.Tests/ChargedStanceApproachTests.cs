@@ -30,6 +30,7 @@ namespace GameBuddy.Stardew.Integration.Tests;
 /// (<c>no_standing_tile:diagonal_only</c>): a fact about the geometry of this placement, not about where she stood.
 /// </para>
 /// </summary>
+[Collection(HeadlessGameWorld.Collection)]
 public sealed class ChargedStanceApproachTests
 {
     private const int TargetX = 8;

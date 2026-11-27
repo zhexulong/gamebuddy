@@ -28,6 +28,7 @@ namespace GameBuddy.Stardew.Integration.Tests;
 /// empty address beside them would read as a shop she can walk to.
 /// </para>
 /// </summary>
+[Collection(HeadlessGameWorld.Collection)]
 public sealed class ShopAddressabilityTests
 {
     private const string ParsnipSeeds = "(O)472";

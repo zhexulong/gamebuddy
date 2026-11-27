@@ -36,6 +36,7 @@ namespace GameBuddy.Stardew.Integration.Tests;
 /// second, instead of quietly accepting either.
 /// </para>
 /// </summary>
+[Collection(HeadlessGameWorld.Collection)]
 public sealed class StallBlockerNamingTests
 {
     private readonly ITestOutputHelper output;

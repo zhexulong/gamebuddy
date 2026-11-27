@@ -40,6 +40,7 @@ namespace GameBuddy.Stardew.Integration.Tests;
 /// entered; the delivered attachment stays with the <c>native_claim_mail_attachment_v1</c> gate.
 /// </para>
 /// </summary>
+[Collection(HeadlessGameWorld.Collection)]
 public sealed class MailboxDiscoveryAndApproachTests
 {
     /// <summary>The farm mailbox tile the game itself reports when the map declares none.</summary>

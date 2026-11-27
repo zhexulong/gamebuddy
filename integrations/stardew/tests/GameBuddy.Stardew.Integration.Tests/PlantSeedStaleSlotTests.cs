@@ -35,6 +35,7 @@ namespace GameBuddy.Stardew.Integration.Tests;
 /// literal here.
 /// </para>
 /// </summary>
+[Collection(HeadlessGameWorld.Collection)]
 public sealed class PlantSeedStaleSlotTests
 {
     private const string ParsnipSeeds = "(O)472";

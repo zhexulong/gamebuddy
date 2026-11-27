@@ -51,6 +51,7 @@ namespace GameBuddy.Stardew.Integration.Tests;
 /// source pin and is named as one; it is not a green measurement.
 /// </para>
 /// </summary>
+[Collection(HeadlessGameWorld.Collection)]
 public sealed class SpatialExtentContractTests
 {
     /// <summary>The footprint disagreement, in the vocabulary the rest of this repository uses for a gate finding.</summary>

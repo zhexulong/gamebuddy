@@ -43,6 +43,7 @@ namespace GameBuddy.Stardew.Integration.Tests;
 /// that records it before and after each hit.
 /// </para>
 /// </summary>
+[Collection(HeadlessGameWorld.Collection)]
 public sealed class ScytheTargetIdentityTests
 {
     /// <summary>

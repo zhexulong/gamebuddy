@@ -27,6 +27,7 @@ namespace GameBuddy.Stardew.Integration.Tests;
 /// `none` - a measured absence rather than silence.
 /// </para>
 /// </summary>
+[Collection(HeadlessGameWorld.Collection)]
 public sealed class NpcMarkerPublicationTests
 {
     private const string VillagerName = "Pierre";

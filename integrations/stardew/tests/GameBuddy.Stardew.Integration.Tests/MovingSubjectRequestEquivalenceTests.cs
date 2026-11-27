@@ -41,6 +41,7 @@ namespace GameBuddy.Stardew.Integration.Tests;
 /// shrinking the table.
 /// </para>
 /// </summary>
+[Collection(HeadlessGameWorld.Collection)]
 public sealed class MovingSubjectRequestEquivalenceTests
 {
     private const string AnimalsFile = "farmhandexecutioncontroller.machinesanimalsitemsactions.cs";

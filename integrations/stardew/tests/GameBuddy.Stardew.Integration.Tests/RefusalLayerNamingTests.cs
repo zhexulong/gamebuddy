@@ -35,6 +35,7 @@ namespace GameBuddy.Stardew.Integration.Tests;
 /// </summary>
 // MIXED SHAPE AND BEHAVIOUR: the source-shape pins read the Mod's own text to keep the refusal vocabulary closed, while the
 // behaviour tests drive the layer probe with real tiles to see which layer names itself; one guards invention, the other lying.
+[Collection(HeadlessGameWorld.Collection)]
 public sealed class RefusalLayerNamingTests
 {
     /// <summary>

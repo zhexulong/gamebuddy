@@ -51,6 +51,7 @@ namespace GameBuddy.Stardew.Integration.Tests;
 // MIXED SHAPE AND BEHAVIOUR: the pins here assert on repository source text because the ordering they protect
 // (re-validate, then mutate, then restore) is an order rather than an outcome, while the rest of the class calls
 // the production request path against a real world; keeping both in one file keeps each pin beside the behaviour.
+[Collection(HeadlessGameWorld.Collection)]
 public sealed class MovePlacedFurnitureActionTests
 {
     private const string ActionId = "move_placed_furniture";

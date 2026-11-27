@@ -21,6 +21,7 @@ namespace GameBuddy.Stardew.Integration.Tests;
 /// The tag comes from `GAMEBUDDY_DISCOVERY_DUMP`; without it the case returns immediately, so the
 /// suite is unaffected when nobody is comparing.
 /// </summary>
+[Collection(HeadlessGameWorld.Collection)]
 public sealed class DiscoverySurfaceEquivalenceDump
 {
     /// <summary>The families `TargetFamilyWorld.PopulateFor` can build, plus the bare world.</summary>

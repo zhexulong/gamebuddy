@@ -52,6 +52,7 @@ namespace GameBuddy.Stardew.Integration.Tests;
 /// answers everything the same way fails them.
 /// </para>
 /// </summary>
+[Collection(HeadlessGameWorld.Collection)]
 public sealed class ApproachClassificationTests
 {
     // ---- the declared half: pickup_forage -----------------------------------

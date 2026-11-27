@@ -39,6 +39,7 @@ namespace GameBuddy.Stardew.Integration.Tests;
 /// a gate that examines nothing agrees with itself.
 /// </para>
 /// </summary>
+[Collection(HeadlessGameWorld.Collection)]
 public sealed class FarmhandForEachFamilyDriftTests
 {
     private readonly ITestOutputHelper output;

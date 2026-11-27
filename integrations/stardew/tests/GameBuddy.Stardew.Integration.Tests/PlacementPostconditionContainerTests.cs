@@ -42,6 +42,7 @@ namespace GameBuddy.Stardew.Integration.Tests;
 /// fence and tank mutations do.
 /// </para>
 /// </summary>
+[Collection(HeadlessGameWorld.Collection)]
 public sealed class PlacementPostconditionContainerTests
 {
     private const string FurnitureItemId = "(F)0";

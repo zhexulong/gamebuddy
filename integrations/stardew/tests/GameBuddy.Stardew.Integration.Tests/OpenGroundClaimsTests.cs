@@ -42,6 +42,7 @@ namespace GameBuddy.Stardew.Integration.Tests;
 /// MEMBER truth (the tile is not usable), which is the pair that was disagreeing.
 /// </para>
 /// </summary>
+[Collection(HeadlessGameWorld.Collection)]
 public sealed class OpenGroundClaimsTests
 {
     /// <summary>A trellis seed id no other case in this suite writes into the static `Game1.cropData`.</summary>

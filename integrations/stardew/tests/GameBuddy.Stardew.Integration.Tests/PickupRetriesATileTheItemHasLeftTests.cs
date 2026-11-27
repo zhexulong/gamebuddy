@@ -47,6 +47,7 @@ namespace GameBuddy.Stardew.Integration.Tests;
 /// asserted on every run, so the exemption dies the moment the blocker does.
 /// </para>
 /// </summary>
+[Collection(HeadlessGameWorld.Collection)]
 public sealed class PickupRetriesATileTheItemHasLeftTests
 {
     private const string SomeItem = "(O)24";

@@ -24,6 +24,7 @@ namespace GameBuddy.Stardew.Integration.Tests;
 /// </summary>
 // MIXED SHAPE AND BEHAVIOUR: the observer is called for real against real Game1 statics; only the time-pass verdict,
 // which reads the live world, is supplied through a seam.
+[Collection(HeadlessGameWorld.Collection)]
 public sealed class ModalTransitionObserverTests
 {
     // ---- one fact per transition -------------------------------------------------

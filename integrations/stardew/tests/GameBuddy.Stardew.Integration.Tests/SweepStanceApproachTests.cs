@@ -35,6 +35,7 @@ namespace GameBuddy.Stardew.Integration.Tests;
 /// (<see cref="ApproachTileSelector.StandsWithin"/>), so a diagonal is neither walked to nor swung from.
 /// </para>
 /// </summary>
+[Collection(HeadlessGameWorld.Collection)]
 public sealed class SweepStanceApproachTests
 {
     private readonly ITestOutputHelper output;

@@ -35,6 +35,7 @@ namespace GameBuddy.Stardew.Integration.Tests;
 // MIXED SHAPE AND BEHAVIOUR: the admission pins drive the product's own predicate against a real Farmer and a real
 // `GameLocation` map, while the last pin reads the handler's source, because the menu it opens needs the live game
 // thread and cannot be constructed headless; keeping both here keeps each pin beside the behaviour it protects.
+[Collection(HeadlessGameWorld.Collection)]
 public sealed class GeodeCounterAdmissionTests
 {
     private const string ImplementationRelativePath = "integrations/stardew/farmhandexecutioncontroller.geodeactions.cs";

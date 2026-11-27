@@ -19,6 +19,7 @@ namespace GameBuddy.Stardew.Integration.Tests;
 /// owes; the gate is the part that keeps a reason honest after today.
 /// </para>
 /// </summary>
+[Collection(HeadlessGameWorld.Collection)]
 public sealed class ProbeWorldContractTests
 {
     private readonly ITestOutputHelper output;

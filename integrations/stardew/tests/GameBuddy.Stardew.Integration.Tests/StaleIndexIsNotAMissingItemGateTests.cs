@@ -452,6 +452,7 @@ public sealed class StaleIndexIsNotAMissingItemGateTests
 /// to the slot the pack answered.
 /// </para>
 /// </summary>
+[Collection(HeadlessGameWorld.Collection)]
 public sealed class StaleSlotWalkTests
 {
     /// <summary>One step from the actor, which is the radius these actions use for their native call.</summary>

@@ -49,7 +49,7 @@ namespace GameBuddy.Stardew.Integration.Tests;
 // are behaviour tests; the rule cases pin the engine's own geometry without a world; the two pins at the end read the
 // Mod's source to prove the recording discovery is the one the snapshot publishes through and that pickup_forage does
 // not share this predicate.
-public sealed class MagnetPickupItemTests
+[Collection(HeadlessGameWorld.Collection)] public sealed class MagnetPickupItemTests
 {
     private const long ActorId = 1001;
     private const string DroppedItemId = "(O)24";

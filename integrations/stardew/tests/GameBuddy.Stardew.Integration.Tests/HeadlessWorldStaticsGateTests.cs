@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Reflection;
+using System.Reflection.Emit;
 using System.Runtime.Serialization;
 using FluentAssertions;
 using StardewValley;
@@ -41,6 +42,9 @@ namespace GameBuddy.Stardew.Integration.Tests;
 [Collection(HeadlessGameWorld.Collection)]
 public sealed class HeadlessWorldStaticsGateTests
 {
+    private static readonly OpCode[] SingleByteOpCodes = BuildOpCodeTable(twoByte: false);
+    private static readonly OpCode[] TwoByteOpCodes = BuildOpCodeTable(twoByte: true);
+
     /// <summary>
     /// A fixture that builds a world and disposes it must leave every declared static as it found it.
     /// </summary>
@@ -170,6 +174,196 @@ public sealed class HeadlessWorldStaticsGateTests
     }
 
     /// <summary>
+    /// Every test class whose compiled methods construct or invoke a headless <see cref="Game1"/> world fixture must carry
+    /// <c>[Collection(HeadlessGameWorld.Collection)]</c> so xUnit cannot run it concurrently against other tests that
+    /// read or write process-wide <c>Game1</c> statics.
+    /// </summary>
+    [Fact]
+    public void EveryTestClassThatBuildsAHeadlessWorldRunsInTheHeadlessWorldCollection()
+    {
+        HashSet<Type> worldTypes = WorldFixtureTypes();
+        worldTypes.Should().NotBeEmpty("the world-fixture population must be non-empty before checking callers");
+
+        List<Type> testClasses = typeof(HeadlessGameWorld).Assembly.GetTypes()
+            .Where(type => type.IsClass && !type.IsAbstract && !type.IsNested && HasXunitTestMethod(type))
+            .OrderBy(type => type.Name, StringComparer.Ordinal)
+            .ToList();
+        testClasses.Should().NotBeEmpty();
+
+        var uncollected = new List<string>();
+        foreach (Type testClass in testClasses)
+        {
+            if (CarriesHeadlessCollection(testClass)) continue;
+            string? site = FirstWorldReference(testClass, worldTypes);
+            if (site is not null) uncollected.Add($"{testClass.Name} ({site})");
+        }
+
+        string.Join(Environment.NewLine, uncollected).Should().BeEmpty(
+            $"every test class touching a headless world must belong to [Collection(HeadlessGameWorld.Collection)] "
+            + $"(examined {testClasses.Count} test classes across {worldTypes.Count} world fixture types)");
+    }
+
+    private static HashSet<Type> WorldFixtureTypes()
+    {
+        var result = new HashSet<Type> { typeof(HeadlessGameWorld) };
+        bool changed;
+        do
+        {
+            changed = false;
+            foreach (Type type in typeof(HeadlessGameWorld).Assembly.GetTypes())
+            {
+                if (!type.IsClass || type.IsAbstract || !typeof(IDisposable).IsAssignableFrom(type)) continue;
+                if (result.Contains(type)) continue;
+                if (ReferencesEngineOrWorldStatics(type, result))
+                {
+                    result.Add(type);
+                    changed = true;
+                }
+            }
+        }
+        while (changed);
+
+        return result;
+    }
+
+    private static bool ReferencesEngineOrWorldStatics(Type type, HashSet<Type> knownWorldTypes)
+    {
+        foreach (MethodBase method in OwnMethodsAndConstructors(type))
+        {
+            foreach (MemberInfo member in ReferencedMembers(method))
+            {
+                Type? declaring = member.DeclaringType;
+                if (declaring is null) continue;
+                if (declaring == typeof(Game1)
+                    && (member is FieldInfo field && field.IsStatic || member is PropertyInfo prop && prop.GetMethod?.IsStatic == true))
+                {
+                    return true;
+                }
+
+                if (knownWorldTypes.Contains(declaring)) return true;
+            }
+        }
+
+        return false;
+    }
+
+    private static string? FirstWorldReference(Type testClass, HashSet<Type> worldTypes)
+    {
+        if (worldTypes.Contains(testClass)) return testClass.Name;
+        var queue = new Queue<Type>();
+        var visited = new HashSet<Type>();
+        queue.Enqueue(testClass);
+        while (queue.Count > 0)
+        {
+            Type current = queue.Dequeue();
+            if (!visited.Add(current)) continue;
+            foreach (Type nested in current.GetNestedTypes(BindingFlags.Public | BindingFlags.NonPublic))
+                queue.Enqueue(nested);
+
+            if (worldTypes.Contains(current) && current != testClass)
+                return current.Name;
+
+            foreach (MethodBase method in OwnMethodsAndConstructors(current))
+            {
+                foreach (MemberInfo member in ReferencedMembers(method))
+                {
+                    Type? declaring = member.DeclaringType;
+                    if (declaring is not null && worldTypes.Contains(declaring))
+                        return $"{method.Name} -> {declaring.Name}.{member.Name}";
+                }
+            }
+        }
+
+        return null;
+    }
+
+    private static bool CarriesHeadlessCollection(Type testClass) =>
+        testClass.CustomAttributes.Any(attr =>
+            attr.AttributeType == typeof(CollectionAttribute)
+            && attr.ConstructorArguments.Count == 1
+            && attr.ConstructorArguments[0].Value is string name
+            && string.Equals(name, HeadlessGameWorld.Collection, StringComparison.Ordinal));
+
+    private static bool HasXunitTestMethod(Type type) =>
+        type.GetMethods(BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance | BindingFlags.Static)
+            .Any(method => method.CustomAttributes.Any(attr =>
+                attr.AttributeType == typeof(FactAttribute) || attr.AttributeType == typeof(TheoryAttribute)));
+
+    private static IEnumerable<MethodBase> OwnMethodsAndConstructors(Type type)
+    {
+        const BindingFlags Flags = BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance | BindingFlags.Static | BindingFlags.DeclaredOnly;
+        foreach (ConstructorInfo ctor in type.GetConstructors(Flags)) yield return ctor;
+        foreach (MethodInfo method in type.GetMethods(Flags)) yield return method;
+    }
+
+    private static IEnumerable<MemberInfo> ReferencedMembers(MethodBase method)
+    {
+        MethodBody? body = method.GetMethodBody();
+        if (body is null) yield break;
+        byte[] il = body.GetILAsByteArray()!;
+        Module module = method.Module;
+        Type[] typeArgs = method.DeclaringType?.IsGenericType == true ? method.DeclaringType.GetGenericArguments() : Type.EmptyTypes;
+        Type[] methodArgs = method is MethodInfo { IsGenericMethod: true } ? method.GetGenericArguments() : Type.EmptyTypes;
+
+        int i = 0;
+        while (i < il.Length)
+        {
+            byte code = il[i++];
+            OpCode op = code == 0xFE && i < il.Length ? TwoByteOpCodes[il[i++]] : SingleByteOpCodes[code];
+            MemberInfo? target = TryReadTokenMember(op, module, il, i, typeArgs, methodArgs);
+            if (target is not null) yield return target;
+            i += OperandByteLength(op, il, i);
+        }
+    }
+
+    private static MemberInfo? TryReadTokenMember(OpCode op, Module module, byte[] il, int offset, Type[] typeArgs, Type[] methodArgs)
+    {
+        if (offset + 4 > il.Length) return null;
+        int token = BitConverter.ToInt32(il, offset);
+        return op.OperandType switch
+        {
+            OperandType.InlineMethod => TryResolveMethod(module, token, typeArgs, methodArgs),
+            OperandType.InlineField => TryResolveField(module, token, typeArgs, methodArgs),
+            _ => null,
+        };
+    }
+
+    private static int OperandByteLength(OpCode op, byte[] il, int offset) => op.OperandType switch
+    {
+        OperandType.InlineNone => 0,
+        OperandType.ShortInlineBrTarget or OperandType.ShortInlineI or OperandType.ShortInlineVar => 1,
+        OperandType.InlineVar => 2,
+        OperandType.InlineI8 or OperandType.InlineR => 8,
+        OperandType.InlineSwitch => offset + 4 <= il.Length ? 4 + BitConverter.ToInt32(il, offset) * 4 : 0,
+        _ => 4,
+    };
+
+    private static OpCode[] BuildOpCodeTable(bool twoByte)
+    {
+        var table = new OpCode[256];
+        foreach (FieldInfo field in typeof(OpCodes).GetFields(BindingFlags.Public | BindingFlags.Static))
+        {
+            if (field.GetValue(null) is not OpCode op) continue;
+            ushort value = unchecked((ushort)op.Value);
+            if (twoByte && (value >> 8) == 0xFE) table[value & 0xFF] = op;
+            else if (!twoByte && (value >> 8) == 0) table[value] = op;
+        }
+        return table;
+    }
+
+    private static MemberInfo? TryResolveMethod(Module module, int token, Type[] typeArgs, Type[] methodArgs)
+    {
+        try { return module.ResolveMethod(token, typeArgs, methodArgs); }
+        catch { return null; }
+    }
+
+    private static MemberInfo? TryResolveField(Module module, int token, Type[] typeArgs, Type[] methodArgs)
+    {
+        try { return module.ResolveField(token, typeArgs, methodArgs); }
+        catch { return null; }
+    }
+
+    /// <summary>
     /// Every nested disposable fixture type in this assembly, and - named rather than silently dropped - the ones whose
     /// factory needs arguments, which this gate therefore cannot construct.
     /// </summary>
@@ -217,4 +411,3 @@ public sealed class HeadlessWorldStaticsGateTests
     private static Exception Innermost(Exception error) =>
         error is TargetInvocationException { InnerException: { } inner } ? Innermost(inner) : error;
 }
-

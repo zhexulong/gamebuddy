@@ -37,6 +37,7 @@ namespace GameBuddy.Stardew.Integration.Tests;
 /// </para>
 /// </summary>
 // MIXED SHAPE AND BEHAVIOUR: most cases here build a world and drive the real handler, but the discovery audit's TARGET_FIELD table is a JavaScript source file and reading its keys is a source-shape assertion - kept beside the behaviour it selects so the population and the run cannot drift apart.
+[Collection(HeadlessGameWorld.Collection)]
 public sealed class HeldStatePerturbationTests
 {
     private readonly ITestOutputHelper output;

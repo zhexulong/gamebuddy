@@ -39,6 +39,7 @@ namespace GameBuddy.Stardew.Integration.Tests;
 /// radius changed for a reason.
 /// </para>
 /// </summary>
+[Collection(HeadlessGameWorld.Collection)]
 public sealed class SoilTilePublicationTests
 {
     /// <summary>

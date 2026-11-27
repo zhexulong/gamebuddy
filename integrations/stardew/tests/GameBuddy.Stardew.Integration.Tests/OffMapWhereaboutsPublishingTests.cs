@@ -26,6 +26,7 @@ namespace GameBuddy.Stardew.Integration.Tests;
 /// than written as null - which is what the Host validator and the wire schema both require.
 /// </para>
 /// </summary>
+[Collection(HeadlessGameWorld.Collection)]
 public sealed class OffMapWhereaboutsPublishingTests
 {
     [Fact]

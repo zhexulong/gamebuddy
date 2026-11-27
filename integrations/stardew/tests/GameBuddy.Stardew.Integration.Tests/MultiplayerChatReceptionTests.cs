@@ -27,6 +27,7 @@ namespace GameBuddy.Stardew.Integration.Tests;
 /// the speaker, the words, the audience, the clock, the identity and the publication - is driven here for real.
 /// </para>
 /// </summary>
+[Collection(HeadlessGameWorld.Collection)]
 public sealed class MultiplayerChatReceptionTests
 {
     private const string SpeakerName = "Mika";

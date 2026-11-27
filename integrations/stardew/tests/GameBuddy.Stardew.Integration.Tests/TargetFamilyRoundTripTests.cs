@@ -48,6 +48,7 @@ namespace GameBuddy.Stardew.Integration.Tests;
 /// falsify. Ratcheted: the driven count may not fall and the undriven count may not rise without a new named blocker.</item>
 /// </list>
 /// </summary>
+[Collection(HeadlessGameWorld.Collection)]
 public sealed class TargetFamilyRoundTripTests
 {
     private readonly ITestOutputHelper output;

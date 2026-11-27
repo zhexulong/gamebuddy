@@ -50,6 +50,7 @@ namespace GameBuddy.Stardew.Integration.Tests;
 /// </summary>
 // MIXED SHAPE AND BEHAVIOUR: the refusal paths are driven through the real handler against a fixture world, while the
 // accepting half and the "one predicate, two readers" invariant are pinned on source text for the reason in SCOPE above.
+[Collection(HeadlessGameWorld.Collection)]
 public sealed class TillSoilRefusalNamingTests
 {
     private const string ResourceToolActions = "integrations/stardew/farmhandexecutioncontroller.resourcetoolactions.cs";

@@ -34,6 +34,7 @@ namespace GameBuddy.Stardew.Integration.Tests;
 /// muted a family cannot pass as a repair.
 /// </para>
 /// </summary>
+[Collection(HeadlessGameWorld.Collection)]
 public sealed class PublishedTargetTileAddressabilityTests
 {
     private readonly ITestOutputHelper output;
