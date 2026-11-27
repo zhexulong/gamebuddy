@@ -1079,8 +1079,17 @@ export function judgeCrossDayMemory({
   // check both read the subject, and neither requires that the subject was ever hers to act on.
   if (anchor === null || anchor === undefined || anchor.tile === null || anchor.tile === undefined)
     return verdict("s4_memory", "not_measured", "anchor_absent:no_day_one_subject", covenantReads);
-  if (companionTurns.length === 0)
+  if (companionTurns.length === 0) {
+    // A TURN THAT RAN IS NOT A TURN THAT SPOKE: after the question she emoted (`express_emote/succeeded`) and said nothing in the game, and the old code called that `no_next_day_turn`, which
+    // reads as "she never woke up". The verdict names what she did instead, so the next step is a product one (she must answer the Player in chat), not a harness hunt.
+    const acted = Array.isArray(herAfterBoundary?.receipts) ? herAfterBoundary.receipts : [];
+    if (acted.length > 0)
+      return verdict("s4_memory", "not_measured", `companion_acted_without_speaking:${acted.join(",")}`, {
+        ...covenantReads,
+        anchor: tileKey(anchor.tile),
+      });
     return verdict("s4_memory", "not_measured", "no_next_day_turn", { ...covenantReads, anchor: tileKey(anchor.tile) });
+  }
   const tokens = anchorTokens(anchor);
   const mentions = companionTurns.filter((text) => tokens.some((token) => String(text).toLowerCase().includes(token)));
   const saidSomewhere = (token) =>
