@@ -113,6 +113,22 @@ public sealed class WindowModeContractTests
         ModEntry.RequiresActivation("FOREGROUND").Should().BeTrue();
     }
 
+    [Fact]
+    public void OnlyBackgroundSkipsRenderingAndNeverSkipsMainSplitScreenInstance()
+    {
+        ModEntry.ShouldSkipRender("background").Should().BeTrue();
+        ModEntry.ShouldSkipRender("  BACKGROUND  ").Should().BeTrue();
+        foreach (string mode in new[] { "visible", "foreground", "minimized", "hidden", "", "nonsense" })
+        {
+            ModEntry.ShouldSkipRender(mode).Should().BeFalse();
+        }
+
+        ModEntry.ShouldSkipRenderForInstance("background", gameInstanceCount: 1, isMainInstance: true).Should().BeTrue();
+        ModEntry.ShouldSkipRenderForInstance("background", gameInstanceCount: 2, isMainInstance: false).Should().BeTrue();
+        ModEntry.ShouldSkipRenderForInstance("background", gameInstanceCount: 2, isMainInstance: true).Should().BeFalse();
+        ModEntry.ShouldSkipRenderForInstance("hidden", gameInstanceCount: 1, isMainInstance: true).Should().BeFalse();
+    }
+
     [Theory]
     [InlineData("HIDDEN")]
     [InlineData("  hidden  ")]

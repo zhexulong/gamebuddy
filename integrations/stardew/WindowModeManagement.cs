@@ -1,7 +1,12 @@
+using System.Reflection;
 using System.Runtime.InteropServices;
+using HarmonyLib;
+using Microsoft.Xna.Framework;
+using Microsoft.Xna.Framework.Graphics;
 using StardewModdingAPI;
 using StardewValley;
 using StardewValley.Audio;
+using StardewValley.Menus;
 
 namespace GameBuddy.Stardew;
 
@@ -14,6 +19,9 @@ public sealed partial class ModEntry
     // Same rule for the audio half: "applying hidden window mode (silent...)" was a claim the operator could
     // falsify by ear on 2026-10-16, because nothing reported whether the audible path was actually reached.
     private bool audioSilenceAppliedLogged;
+    private bool headlessRenderAppliedLogged;
+    private static ModEntry? windowRenderModeOwner;
+    private static Harmony? headlessRenderHarmony;
 
     private string GetEffectiveWindowMode()
     {
@@ -34,17 +42,30 @@ public sealed partial class ModEntry
         string trimmed = mode.Trim().ToLowerInvariant();
         return trimmed switch
         {
-            // `background` is the contract's hidden-equivalent.
-            "hidden" or "background" => "hidden",
-            // The three modes that keep the window on screen. The contract
-            // distinguishes them and so does this Mod now: collapsing them into
-            // `visible` made `foreground` a lie - the window was shown without ever
-            // being activated, so a human watching a "foreground" run saw whatever
-            // happened to be on top instead of the game.
-            "visible" or "foreground" or "minimized" => trimmed,
+            "hidden" or "background" or "visible" or "foreground" or "minimized" => trimmed,
             // An unrecognised value must never hide a real player's game.
             _ => "visible"
         };
+    }
+
+    /// <summary>
+    /// True when the selected window mode skips GPU rendering (`background` only).
+    /// `hidden` hides the window and mutes audio while preserving rendering.
+    /// </summary>
+    internal static bool ShouldSkipRender(string mode)
+    {
+        return NormalizeMode(mode) == "background";
+    }
+
+    /// <summary>
+    /// Guarded render-skip decision for a specific instance: in single-instance
+    /// (including the standalone AI client process or single-player smoke run)
+    /// `background` skips rendering; if multiple local split-screen instances share
+    /// one process, the human player's main instance is never skipped.
+    /// </summary>
+    internal static bool ShouldSkipRenderForInstance(string mode, int gameInstanceCount, bool isMainInstance)
+    {
+        return ShouldSkipRender(mode) && (gameInstanceCount <= 1 || !isMainInstance);
     }
 
     /// <summary>
@@ -56,7 +77,7 @@ public sealed partial class ModEntry
     {
         return NormalizeMode(mode) switch
         {
-            "hidden" => Win32WindowInterop.SW_HIDE,
+            "hidden" or "background" => Win32WindowInterop.SW_HIDE,
             "minimized" => Win32WindowInterop.SW_SHOWMINIMIZED,
             "foreground" => Win32WindowInterop.SW_SHOW,
             _ => Win32WindowInterop.SW_SHOWNOACTIVATE
@@ -153,8 +174,10 @@ public sealed partial class ModEntry
     private void ApplyWindowModeInitial()
     {
         string mode = this.GetEffectiveWindowMode();
-        this.Monitor.Log($"GameBuddy applying {mode} window mode (silent, 60Hz background loop).", LogLevel.Info);
+        string renderLabel = ShouldSkipRender(mode) ? "headless no-render, " : string.Empty;
+        this.Monitor.Log($"GameBuddy applying {mode} window mode (silent, {renderLabel}60Hz background loop).", LogLevel.Info);
 
+        this.InstallHeadlessRenderPatches();
         this.DisableThrottling();
 
         try
@@ -177,6 +200,97 @@ public sealed partial class ModEntry
 
         int cmd = ResolveWindowCommand(mode);
         this.EnforceWindowAsync(mode, cmd);
+    }
+
+    private void InstallHeadlessRenderPatches()
+    {
+        windowRenderModeOwner = this;
+        if (headlessRenderHarmony is not null)
+            return;
+
+        try
+        {
+            Harmony harmony = new(this.ModManifest.UniqueID + ".window-mode-headless");
+            MethodInfo? drawMethod = AccessTools.Method(typeof(Game1), "Draw", new[] { typeof(GameTime) });
+            MethodInfo? internalDrawMethod = AccessTools.Method(typeof(Game1), "_draw", new[] { typeof(GameTime), typeof(RenderTarget2D) });
+            MethodInfo? renderScreenBufferMethod = AccessTools.Method(typeof(Game1), "renderScreenBuffer", new[] { typeof(RenderTarget2D) });
+            MethodInfo? splitDrawMethod = AccessTools.Method(typeof(Game1), nameof(Game1.DrawSplitScreenWindow), Type.EmptyTypes);
+
+            if (drawMethod is null || internalDrawMethod is null || renderScreenBufferMethod is null || splitDrawMethod is null)
+            {
+                this.Monitor.Log("GameBuddy headless background mode could not resolve all target Game1 draw methods; continuing with full rendering.", LogLevel.Warn);
+                return;
+            }
+
+            HarmonyMethod skipDrawPrefix = new(AccessTools.Method(typeof(ModEntry), nameof(SkipRenderForHeadlessPrefix)));
+            HarmonyMethod skipBufferPrefix = new(AccessTools.Method(typeof(ModEntry), nameof(SkipRenderScreenBufferPrefix)));
+            HarmonyMethod skipSplitPrefix = new(AccessTools.Method(typeof(ModEntry), nameof(SkipSplitScreenDrawPrefix)));
+
+            harmony.Patch(drawMethod, prefix: skipDrawPrefix);
+            harmony.Patch(internalDrawMethod, prefix: skipDrawPrefix);
+            harmony.Patch(renderScreenBufferMethod, prefix: skipBufferPrefix);
+            harmony.Patch(splitDrawMethod, prefix: skipSplitPrefix);
+            headlessRenderHarmony = harmony;
+        }
+        catch (Exception ex)
+        {
+            this.Monitor.Log($"GameBuddy failed to install headless background render patches: {ex.Message}; continuing with full rendering.", LogLevel.Warn);
+        }
+    }
+
+    private bool ShouldSkipRenderForCurrentInstance()
+    {
+        int instanceCount = GameRunner.instance?.gameInstances?.Count ?? 1;
+        bool isMainInstance = Game1.game1?.IsMainInstance ?? true;
+        return ShouldSkipRenderForInstance(this.GetEffectiveWindowMode(), instanceCount, isMainInstance);
+    }
+
+    private void RecordHeadlessRenderSkippedOnce()
+    {
+        if (this.headlessRenderAppliedLogged)
+            return;
+        this.headlessRenderAppliedLogged = true;
+        this.Monitor.Log("GameBuddy headless background mode skipped GPU rendering on this instance.", LogLevel.Info);
+    }
+
+    private static void MarkActiveLoadMenuDrawn()
+    {
+        // LoadGameMenu / FarmhandMenu wait for `drawn == true` before connecting (`FarmhandMenu.cs:252`).
+        if (Game1.activeClickableMenu is LoadGameMenu loadMenu)
+        {
+            loadMenu.drawn = true;
+        }
+        else if (Game1.activeClickableMenu is TitleMenu && TitleMenu.subMenu is LoadGameMenu subLoadMenu)
+        {
+            subLoadMenu.drawn = true;
+        }
+    }
+
+    private static bool SkipRenderForHeadlessPrefix()
+    {
+        ModEntry? owner = windowRenderModeOwner;
+        if (owner is null || !owner.ShouldSkipRenderForCurrentInstance())
+            return true;
+
+        MarkActiveLoadMenuDrawn();
+        owner.RecordHeadlessRenderSkippedOnce();
+        return false;
+    }
+
+    private static bool SkipRenderScreenBufferPrefix()
+    {
+        ModEntry? owner = windowRenderModeOwner;
+        if (owner is null || !owner.ShouldSkipRenderForCurrentInstance())
+            return true;
+
+        Game1.graphics?.GraphicsDevice?.SetRenderTarget(null);
+        return false;
+    }
+
+    private static bool SkipSplitScreenDrawPrefix()
+    {
+        ModEntry? owner = windowRenderModeOwner;
+        return owner is null || !owner.ShouldSkipRenderForCurrentInstance();
     }
 
     /// <summary>

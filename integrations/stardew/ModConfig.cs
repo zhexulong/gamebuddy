@@ -18,7 +18,9 @@ public sealed record ModConfig
 
     /// <summary>
     /// Presentation mode for the companion game window: "visible" (default, present on desktop without stealing focus, silent, 60Hz background loop),
-    /// or "hidden" (invisible, silent, 60Hz background loop).
+    /// "minimized" (minimized, silent, 60Hz background loop),
+    /// "hidden" (invisible, silent, keeps GPU rendering),
+    /// or "background" (invisible, silent, headless skip GPU rendering, 60Hz background loop).
     /// </summary>
     public string WindowMode { get; init; } = "visible";
 
