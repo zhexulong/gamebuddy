@@ -1,6 +1,6 @@
-import { DatabaseSync } from "node:sqlite";
 import { existsSync, readdirSync, statSync } from "node:fs";
 import { join } from "node:path";
+import { DatabaseSync } from "node:sqlite";
 
 /**
  * What the Magic Context store can say about one run, read from the store itself.
@@ -118,8 +118,14 @@ export function collectContextSummary({ runDir, contextsRoot, sessionId }) {
  * LARGEST store: the companion's own conversation is the one that grew, and the other is a harness root that carried a
  * handful of tags. An empty or absent tree returns null rather than a fabricated path.
  * </p>
+ *
+ * <p>
+ * Exported because a second reader (`tools/lib/memory-cache-ledger.mjs`) has to open the SAME store this summary
+ * describes: two derivations of "which file is this run's context.db" would let one run's ledger and its context summary
+ * disagree about which database they read.
+ * </p>
  */
-function findContextDb(runDir, contextsRoot) {
+export function findContextDb(runDir, contextsRoot) {
   // Two layouts, and the caller says which one it holds: a CAPTURE keeps the runtime root nested
   // (`<run>/runtime-root/contexts`), while a LIVE root has `contexts` directly. Guessing produced
   // `context_db_not_found` for a store that existed.

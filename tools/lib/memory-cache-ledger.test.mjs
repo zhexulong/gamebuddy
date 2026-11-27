@@ -5,6 +5,11 @@ import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import test from "node:test";
 
+// red-proof: inject  remove the session file from a constructed run directory -> the cache and micro-fold rows become
+//   `not_measured:<metric>:<why>` instead of `0`, and the test that asserts a `0` fails; write a plan-id ledger line into
+//   `memories.text` -> `assessMemoryPollution` names the row; and read the ledger under a second `continuityId` -> the
+//   first continuity's covenant is not visible, which the isolation case asserts by value rather than by absence.
+
 import {
   assessMemoryPollution,
   CACHE_READ_SHARE_FLOOR,
