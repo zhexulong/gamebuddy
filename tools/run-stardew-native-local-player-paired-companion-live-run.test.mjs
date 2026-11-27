@@ -7,6 +7,30 @@ import { parseReceiptEvidence } from "./lib/multiday-baseline.mjs";
 import { readPlacementHandshake } from "./lib/paired-companion-placement.mjs";
 import { DAILY_TASK_PROMPT_ZH, dayTaskSchedule } from "./lib/multiday-daily-tasks.mjs";
 import { fixtureActions, fixtureScenario } from "./lib/stardew-native-local-player-fixture.mjs";
+
+// ---- the emote vocabulary the day timeline speaks ------------------------------------------
+
+test("every emote the day timeline arms is a word this Mod's own table carries", () => {
+  // source-invariant: the closed set is `ExecutionManager.EmoteMap` (a declaration), and `HostPlayerScript.PerformEmote` refuses
+  // any word outside it by name (`invalid_emote`) - a refusal stops the whole channel, which on this path would take the night
+  // with it. Measured 2026-11-27: the noon emote was armed as " happy" with a leading space and would have been refused.
+  // source-expiry: delete with the day timeline in the paired runner, or when that table stops being the vocabulary.
+  const table = readFileSync(
+    new URL("../integrations/stardew/farmhandexecutioncontroller.expressionactions.cs", import.meta.url),
+    "utf8",
+  );
+  const words = [...table.matchAll(/\["([a-z_]+)"\]\s*=/gu)].map((match) => match[1]);
+  assert.ok(words.length > 0, "the Mod's emote table declares at least one word");
+  const runner = readFileSync(
+    new URL("./run-stardew-native-local-player-paired-companion-live-run.mjs", import.meta.url),
+    "utf8",
+  );
+  const armed = [...runner.matchAll(/emote:\s*"([^"]*)"/gu)].map((match) => match[1]);
+  assert.ok(armed.length > 0, "the day timeline arms at least one emote");
+  for (const word of armed)
+    assert.ok(words.includes(word), 'the day timeline arms "' + word + "\", which the Mod's table does not carry");
+});
+
 import {
   gameClockHhmmFromMs,
   gameClockMs,
