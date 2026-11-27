@@ -13,10 +13,9 @@
  */
 
 import { expectedReplayWallClockMs } from "./replay-clock.mjs";
-import { POSE_SOURCES } from "./evidence-bundle.mjs";
+import { POSE_SOURCES, SEASON_NAMES } from "./evidence-bundle.mjs";
 
-/** Season names in the engine's own index order (`seasonIndex` 0..3). */
-export const SEASON_NAMES = Object.freeze(["spring", "summer", "fall", "winter"]);
+export { SEASON_NAMES };
 /** Facing as the wire numbers it (`host/src/protocol.ts:2998-3000`: 0..3). */
 export const FACING_NAMES = Object.freeze(["up", "right", "down", "left"]);
 

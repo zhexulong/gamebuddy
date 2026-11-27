@@ -27,6 +27,7 @@
  *     night crossed. Her `sleep` receipt can end without carrying the crossing (`NIGHT_CAUSE_SLEEP_UNSETTLED`) while
  *     the calendar crosses it, and the receipt she did mint travels on the record so that verdict is checkable.
  */
+import { SEASON_NAMES } from "./evidence-bundle.mjs";
 import { CROSS_DAY_CONSTRAINT, CROSS_DAY_CONSTRAINT_DAY } from "./multiday-daily-tasks.mjs";
 
 /** The season index the world reported after this night, whichever of the two shapes carried it. */
@@ -39,8 +40,6 @@ const isPlainObject = (value) => typeof value === "object" && value !== null && 
 const isFiniteNumber = (value) => typeof value === "number" && Number.isFinite(value);
 const asArray = (value) => (Array.isArray(value) ? value : []);
 
-/** The engine's own season order, and the days each season holds a festival on. */
-const SEASON_NAMES = Object.freeze(["spring", "summer", "fall", "winter"]);
 const DAYS_PER_SEASON = 28;
 
 /** The bounded window this corpus is willing to call a baseline. */
@@ -1165,9 +1164,19 @@ const TARGET_FAMILIES = Object.freeze([
  */
 export function crossDayFieldReading({ line, observation, constraint = CROSS_DAY_CONSTRAINT } = {}) {
   if (typeof line !== "string" || line.trim().length === 0)
-    return Object.freeze({ tested: false, derivable: null, wordsInVocabulary: Object.freeze([]), placesTheFieldPublishes: Object.freeze([]) });
+    return Object.freeze({
+      tested: false,
+      derivable: null,
+      wordsInVocabulary: Object.freeze([]),
+      placesTheFieldPublishes: Object.freeze([]),
+    });
   if (observation === null || observation === undefined || typeof observation !== "object")
-    return Object.freeze({ tested: false, derivable: null, wordsInVocabulary: Object.freeze([]), placesTheFieldPublishes: Object.freeze([]) });
+    return Object.freeze({
+      tested: false,
+      derivable: null,
+      wordsInVocabulary: Object.freeze([]),
+      placesTheFieldPublishes: Object.freeze([]),
+    });
   const tokens = crossDayVocabularyTokens(observation);
   const text = line.toLowerCase();
   const wordsInVocabulary = tokens.filter((token) => text.includes(token));
@@ -1205,11 +1214,20 @@ export function crossDayFieldReading({ line, observation, constraint = CROSS_DAY
  * </p>
  */
 function crossDayMapsOf(receipt, constraint) {
-  const payload = isPlainObject(receipt?.worldFactPayload) ? receipt.worldFactPayload : isPlainObject(receipt) ? receipt : {};
+  const payload = isPlainObject(receipt?.worldFactPayload)
+    ? receipt.worldFactPayload
+    : isPlainObject(receipt)
+      ? receipt
+      : {};
   const actionId = typeof payload.actionId === "string" ? payload.actionId : null;
   const maps = [];
   const arrival = constraint?.arrival ?? null;
-  if (arrival !== null && actionId !== null && asArray(arrival.actionIds).includes(actionId) && payload.state === "succeeded") {
+  if (
+    arrival !== null &&
+    actionId !== null &&
+    asArray(arrival.actionIds).includes(actionId) &&
+    payload.state === "succeeded"
+  ) {
     const detail = parseReceiptEvidence(payload.evidence)[arrival.field];
     if (typeof detail === "string") {
       const map = detail.split(":")[0];
@@ -1325,7 +1343,9 @@ export function judgeCrossDayContinuation({
     const did = maps.find((entryMap) => asArray(constraint?.maps).includes(entryMap.map)) ?? null;
     const spokenLines = asArray(entry.spokenLines).filter((line) => typeof line === "string");
     const tokens = asArray(constraint?.subjectTokens);
-    const saidIn = spokenLines.find((line) => tokens.some((token) => line.toLowerCase().includes(String(token).toLowerCase())));
+    const saidIn = spokenLines.find((line) =>
+      tokens.some((token) => line.toLowerCase().includes(String(token).toLowerCase())),
+    );
     const said = saidIn !== undefined;
     const delivered = entry.delivered !== false;
     const worldReadable = seen.length > 0;

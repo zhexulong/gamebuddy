@@ -22,8 +22,12 @@ test("check-closed-vocabulary-seams --no-baseline surfaces real untracked multi-
   const result = evaluateClosedVocabularySeams(REPO, { useBaseline: false });
   assert.equal(result.status, "failed");
   assert.ok(
-    result.untrackedMultiFile.some((s) => s.key === "background|hidden|minimized|visible"),
-    "expected inline coordinator windowMode duplicate to be discovered",
+    !result.untrackedMultiFile.some((s) => s.key === "background|hidden|minimized|visible"),
+    "stardew-production-lifecycle-coordinator no longer carries inline windowMode copy",
+  );
+  assert.ok(
+    result.untrackedMultiFile.some((s) => s.key === "accepted|revoked|undecided"),
+    "expected real multi-authority copy (VoiceCloudTtsConsent) to remain discovered until unified",
   );
 });
 

@@ -93,7 +93,9 @@ const FAILURE_SNAPSHOT_FIELDS = Object.freeze([
 /** Where the pose came from: the Mod's own observation, or only the snapshot (which has no facing). */
 export const POSE_SOURCES = Object.freeze(["execution_receipt_observation", "snapshot_only"]);
 
-const SEASONS = Object.freeze(["spring", "summer", "fall", "winter"]);
+/** Season names in the engine's own index order (`seasonIndex` 0..3). */
+export const SEASON_NAMES = Object.freeze(["spring", "summer", "fall", "winter"]);
+const SEASONS = SEASON_NAMES;
 
 /**
  * A GPU or resolution probe is the one measurement a headless environment legitimately cannot take,

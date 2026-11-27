@@ -1,4 +1,5 @@
 import { randomUUID } from "node:crypto";
+import type { StopOutcome } from "./system-notices.js";
 import { companionArrivalFact } from "./companion-arrival-fact.js";
 import type { CompanionInterruption, StopAdmission } from "./companion-interruption.js";
 import type { CompanionLiveSourceEvidenceSink } from "./companion-live-source-attestation.js";
@@ -65,7 +66,7 @@ export type VoicePlaybackObservationSource = Readonly<{
 }>;
 
 /** Host-owned outcome of a newly admitted STOP, derived only from Pi consumption state. */
-export type StopOutcome = "active_turn_cancelled" | "queued_turn_cancelled" | "no_active_turn";
+export type { StopOutcome };
 
 /**
  * Why the Host refused a player message.

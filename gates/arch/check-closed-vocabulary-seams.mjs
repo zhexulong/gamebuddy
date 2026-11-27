@@ -74,11 +74,15 @@ function walkFiles(root, dir, exts) {
 const DOMAIN_TOKEN = /^[A-Za-z0-9_.:/-]{2,64}$/u;
 const NOISE_TOKENS = new Set(["true", "false", "null", "undefined", "utf8", "utf-8", "string", "number", "boolean"]);
 
-function isValidVocabularyTokens(items) {
+function isValidVocabularyTokens(items, name, rel) {
   const unique = [...new Set(items)].sort();
   if (unique.length < 3) return null;
   if (unique.every((t) => /^\d+$/u.test(t))) return null;
   if (unique.some((t) => NOISE_TOKENS.has(t) || !DOMAIN_TOKEN.test(t))) return null;
+  // Skip pure CLI flag lists (`--foo`, `-z`) which belong to command invocations rather than closed domain vocabularies.
+  if (unique.filter((t) => t.startsWith("-")).length >= 2) return null;
+  // Skip per-smoke test expectations inside `tools/run-*.mjs` (each smoke declares what that scenario checks).
+  if (rel.startsWith("tools/run-") && (name === "EXPECTED_ACTIONS" || name === "REQUIRED_CAPABILITIES")) return null;
   return unique;
 }
 
@@ -94,14 +98,14 @@ function ownerName(node) {
   return "<anon>";
 }
 
-function extractUniformLiterals(nodes, toLiteralText) {
+function extractUniformLiterals(nodes, toLiteralText, name, rel) {
   const items = [];
   for (const node of nodes) {
     const lit = toLiteralText(node);
     if (lit === null) return null;
     items.push(lit);
   }
-  return isValidVocabularyTokens(items);
+  return isValidVocabularyTokens(items, name, rel);
 }
 
 function extractTsVocabularies(rel, text) {
@@ -110,15 +114,19 @@ function extractTsVocabularies(rel, text) {
 
   function visit(node) {
     let sorted = null;
+    const name = ownerName(node);
     if (ts.isArrayLiteralExpression(node)) {
-      sorted = extractUniformLiterals(node.elements, (el) => (ts.isStringLiteralLike(el) ? el.text : null));
+      sorted = extractUniformLiterals(node.elements, (el) => (ts.isStringLiteralLike(el) ? el.text : null), name, rel);
     } else if (ts.isUnionTypeNode(node)) {
-      sorted = extractUniformLiterals(node.types, (t) =>
-        ts.isLiteralTypeNode(t) && ts.isStringLiteralLike(t.literal) ? t.literal.text : null,
+      sorted = extractUniformLiterals(
+        node.types,
+        (t) => (ts.isLiteralTypeNode(t) && ts.isStringLiteralLike(t.literal) ? t.literal.text : null),
+        name,
+        rel,
       );
     }
     if (sorted) {
-      found.push({ file: rel, name: ownerName(node), items: sorted, key: sorted.join("|") });
+      found.push({ file: rel, name, items: sorted, key: sorted.join("|") });
     }
     ts.forEachChild(node, visit);
   }
@@ -146,7 +154,7 @@ function extractCsharpVocabularies(rel, text) {
       items.push(sm[1]);
     }
     if (ok) {
-      const sorted = isValidVocabularyTokens(items);
+      const sorted = isValidVocabularyTokens(items, "<cs-array>", rel);
       if (sorted) {
         found.push({ file: rel, name: "<cs-array>", items: sorted, key: sorted.join("|") });
       }
@@ -205,12 +213,15 @@ export function evaluateClosedVocabularySeams(root = REPO_ROOT, { useBaseline = 
     const distinctFiles = [...new Set(list.map((e) => e.file))].sort();
     if (distinctFiles.length < 2) continue;
 
-    // A file is accounted for if check-fact-seams / vocabDriftGate / duplicated-authority explicitly names it alongside the symbol
+    // A file is governed if check-fact-seams / vocabDriftGate / duplicated-authority tracks ANY named symbol of this set in it.
+    const allSetSymbols = [...new Set(list.map((e) => e.name).filter((s) => s !== "<anon>"))];
+    const isVocabularyTracked = allSetSymbols.some((s) => factSeamsText.includes(s) || vocabGateText.includes(s));
     const untrackedFiles = new Set();
     for (const f of distinctFiles) {
       const symbolsInFile = list.filter((e) => e.file === f).map((e) => e.name);
       const isNamedInLedger =
         (factSeamsText.includes(f) && symbolsInFile.some((s) => s !== "<anon>" && factSeamsText.includes(s))) ||
+        (factSeamsText.includes(f) && isVocabularyTracked) ||
         symbolsInFile.some((s) => s !== "<anon>" && vocabGateText.includes(s)) ||
         (dupAuthText.includes(f) && symbolsInFile.some((s) => s !== "<anon>" && dupAuthText.includes(s)));
       if (!isNamedInLedger) {

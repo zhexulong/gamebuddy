@@ -10,6 +10,7 @@ import {
   ControlRequestFramer,
 } from "./companion-control-protocol.js";
 import type { CompanionTurnOutcome } from "./event-pump.js";
+import type { StopOutcome } from "./system-notices.js";
 import { resolveWindowsPowerShell } from "./windows-powershell-executable.js";
 
 const REQUEST_TIMEOUT_MS = 10_000;
@@ -32,7 +33,7 @@ export type ProductControlTarget = Readonly<{
   stopAll(input: Readonly<{ stopId: string; sourceEventId: string; reasonCode: string }>): Readonly<{
     admission: Readonly<{ accepted: boolean }>;
     /** Present for the Host-owned Pi lifecycle implementation; absent only in legacy test doubles. */
-    outcome?: "active_turn_cancelled" | "queued_turn_cancelled" | "no_active_turn";
+    outcome?: StopOutcome;
     settled: Promise<void>;
   }>;
 }>;

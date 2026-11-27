@@ -101,6 +101,7 @@ import type {
   StardewCabinOccupancyAnswerV1,
   StardewPlayerSettingsCommandV1,
   StardewPlayerSettingsV1,
+  StardewWindowMode,
 } from "./game-browser-contract/index.js";
 import type { StopOwnedAiClientResult } from "./stardew-ai-client-process-owner.js";
 import {
@@ -4129,9 +4130,7 @@ function createCoordinator(
         denied: denied.has(familyId),
       })),
       advanceDayMinimumOnlineFarmers: settings.advanceDayMinimumOnlineFarmers,
-      ...(settings.windowMode === undefined
-        ? {}
-        : { windowMode: settings.windowMode as "visible" | "minimized" | "hidden" | "background" }),
+      ...(settings.windowMode === undefined ? {} : { windowMode: settings.windowMode as StardewWindowMode }),
       ...(settings.deniedActions === undefined ? {} : { deniedActions: [...settings.deniedActions] }),
       appliesToRunningGame: {
         actionPolicy: "within_seconds",
