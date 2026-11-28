@@ -50,13 +50,22 @@ public sealed class CharacterBlockedWalkTests
     /// </summary>
     private static void AssertHostAccepts(string code)
     {
-        string host = File.ReadAllText(RepositorySourcePath(Path.Combine("host", "src", "protocol.ts")));
-        System.Text.RegularExpressions.Match pattern = System.Text.RegularExpressions.Regex.Match(
-            host,
-            "function isReasonCode\\(value: unknown\\): value is string \\{\\s*return typeof value === \"string\" && /([^/]+)/");
-        pattern.Success.Should().BeTrue("the Host's reason-code validator is where this code will be judged");
-        System.Text.RegularExpressions.Regex.IsMatch(code, pattern.Groups[1].Value)
-            .Should().BeTrue($"the Host accepts `{code}` (its pattern is {pattern.Groups[1].Value})");
+        string hostDirectory = Path.GetDirectoryName(RepositorySourcePath(Path.Combine("host", "src", "protocol.ts")))!;
+        foreach (string path in Directory.GetFiles(hostDirectory, "protocol*.ts"))
+        {
+            string host = File.ReadAllText(path);
+            System.Text.RegularExpressions.Match pattern = System.Text.RegularExpressions.Regex.Match(
+                host,
+                "function isReasonCode\\(value: unknown\\): value is string \\{\\s*return typeof value === \"string\" && /([^/]+)/");
+            if (!pattern.Success)
+            {
+                continue;
+            }
+            System.Text.RegularExpressions.Regex.IsMatch(code, pattern.Groups[1].Value)
+                .Should().BeTrue($"the Host accepts `{code}` (its pattern is {pattern.Groups[1].Value})");
+            return;
+        }
+        false.Should().BeTrue("the Host's reason-code validator is where this code will be judged");
     }
 
     [Fact]
