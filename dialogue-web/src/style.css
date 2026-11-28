@@ -4291,6 +4291,7 @@
   }
   /* The Chats surface's list and its newly created card read one measure: the
      card is a row of the list, so the rule is shared rather than restated. */
+  .chats-toolbar,
   .chat-list,
   .chat-item-card:not([data-testid]) {
     width: 100%;
@@ -8034,36 +8035,45 @@
     border-color: var(--accent-solid);
     color: var(--text-primary);
   }
-  .memory-archive-confirm-prompt {
-    margin: 0;
-    font-size: 12px;
+  .memory-archive-confirm-prompt,
+  .chat-drawer-context-row {
     color: var(--text-secondary);
   }
+  .memory-archive-confirm-prompt,
+  .chat-drawer-context-facts,
+  .chat-drawer-context-row dd {
+    margin: 0;
+  }
+  .memory-archive-confirm-prompt {
+    font-size: 12px;
+  }
   [data-characters-panel] > section,
+  [data-preset-assembly],
   .preset-delete-confirm {
     border: 1px solid var(--border-subtle);
     border-radius: var(--radius-md);
   }
-  [data-characters-panel] > section {
+  [data-characters-panel] > section,
+  [data-preset-assembly] {
     padding: var(--space-4);
     background-color: var(--surface-card);
   }
   .chat-drawer-context,
-  .preset-delete-confirm {
+  .preset-delete-confirm,
+  [data-preset-readout],
+  .chat-drawer-context-facts {
     display: flex;
     flex-direction: column;
     gap: var(--space-2);
   }
-  .chat-drawer-context {
+  .chat-drawer-context,
+  [data-preset-readout] {
     gap: var(--space-3);
+  }
+  .chat-drawer-context {
     margin-top: var(--space-4);
     padding-top: var(--space-4);
     border-top: 1px solid var(--border-subtle);
-  }
-  .chat-drawer-context-facts {
-    display: grid;
-    gap: var(--space-2);
-    margin: 0;
   }
   .chat-drawer-context-row {
     display: flex;
@@ -8073,21 +8083,12 @@
     font-size: 13px;
   }
   .chat-drawer-context-row dt {
-    color: var(--text-secondary);
     flex-shrink: 0;
   }
   .chat-drawer-context-row dd {
-    margin: 0;
     color: var(--text-primary);
     text-align: end;
     overflow-wrap: anywhere;
-  }
-  .preset-toolbar {
-    margin-block-end: var(--space-3);
-  }
-  .preset-card-actions,
-  .preset-delete-confirm {
-    margin-block-end: var(--space-2);
   }
   .preset-delete-confirm {
     padding: var(--space-2) var(--space-3);
