@@ -2,6 +2,7 @@ import {
   PLAYER_PREFERENCE_CONSENT_STATES,
   type PlayerPreferenceConsentState,
 } from "../player-preference-consent-states.generated.js";
+import { APPEARANCE_CHOICES, type AppearanceChoice } from "../tavern-appearance-choices.generated.js";
 import { atomicWriteFile, withPathLock } from "../path-lock.js";
 import { readStrictJsonFile } from "../strict-json-reader.js";
 import { MAX_GAME_PROMPT_ADDITION_CHARS } from "../tavern/browser-contract/index.js";
@@ -113,9 +114,7 @@ export type GamePromptAddition = string;
  * choice; which colours an appearance paints, and what an un-chosen record
  * resolves to, belong to the browser's stylesheet and the code that applies it.
  */
-export type AppearanceChoice = "system" | "light" | "dark";
-
-export const APPEARANCE_CHOICES: readonly AppearanceChoice[] = Object.freeze(["system", "light", "dark"]);
+export { APPEARANCE_CHOICES, type AppearanceChoice };
 
 /**
  * The interface's own display language: one of the two catalogues this product ships.
@@ -520,7 +519,7 @@ function isPaced(value: unknown): value is PacedDelivery {
 
 /** One of the three appearances, exactly - never a free string from the wire. */
 function isAppearanceChoice(value: unknown): value is AppearanceChoice {
-  return value === "system" || value === "light" || value === "dark";
+  return typeof value === "string" && (APPEARANCE_CHOICES as readonly string[]).includes(value);
 }
 
 /** One of the two catalogues this product ships, exactly - never a free string from the wire. */

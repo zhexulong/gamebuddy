@@ -6,6 +6,11 @@ import { ST_CARD_DECODER_LIMITS_V1 } from "../compatibility-manifest.v1.js";
 import { PRESET_NOT_APPLIED_CODES } from "../../tavern/preset-sampling.js";
 import { PROVIDER_FAILURE_CLASSES, type ProviderFailureClass } from "../../provider-failure-classification.js";
 import { COMPANION_THINKING_LEVELS, type CompanionThinkingLevel } from "../../runtime-identity.js";
+import {
+  TavernAppearanceChoiceV1Schema,
+  type TavernAppearanceChoiceV1,
+} from "./tavern-appearance-choices.generated.js";
+export { TavernAppearanceChoiceV1Schema, type TavernAppearanceChoiceV1 };
 
 export const TAVERN_BROWSER_API_V1 = "tavern_browser_api/v1" as const;
 export const TAVERN_BROWSER_API_VERSION = 1 as const;
@@ -2343,19 +2348,6 @@ export const TavernGamePromptAdditionCommandV1Schema = strictObject({
   }),
 });
 
-/**
- * The appearance this browser paints itself in: one of the three the product offers.
- *
- * `system` is a choice, not a missing value - it means "follow the operating system" - so
- * the wire carries no null. What each appearance paints, and how `system` is resolved, is
- * the stylesheet's and the code that applies it; this schema only refuses a fourth value.
- */
-export const TavernAppearanceChoiceV1Schema = Type.Union([
-  Type.Literal("system"),
-  Type.Literal("light"),
-  Type.Literal("dark"),
-]);
-
 export const TavernAppearancePreferenceV1Schema = strictObject({
   revision: Revision,
   appearance: TavernAppearanceChoiceV1Schema,
@@ -4322,7 +4314,6 @@ export type TavernSamplerPreferenceV1 = Static<typeof TavernSamplerPreferenceV1S
 export type TavernSamplerPreferenceCommandV1 = Static<typeof TavernSamplerPreferenceCommandV1Schema>;
 export type TavernGamePromptAdditionV1 = Static<typeof TavernGamePromptAdditionV1Schema>;
 export type TavernGamePromptAdditionCommandV1 = Static<typeof TavernGamePromptAdditionCommandV1Schema>;
-export type TavernAppearanceChoiceV1 = Static<typeof TavernAppearanceChoiceV1Schema>;
 export type TavernAppearancePreferenceV1 = Static<typeof TavernAppearancePreferenceV1Schema>;
 export type TavernAppearancePreferenceCommandV1 = Static<typeof TavernAppearancePreferenceCommandV1Schema>;
 export type TavernUiLocaleV1 = Static<typeof TavernUiLocaleV1Schema>;

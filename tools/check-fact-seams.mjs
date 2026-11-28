@@ -183,6 +183,7 @@ export const SEAMS = Object.freeze([
     ["st-card interchange classifications", "st-card-interchange-classifications", "the tavern interchange lane"],
     ["st-card admission tiers", "st-card-admission-tiers", "the tavern card import lane"],
     ["player preference consent states", "player-preference-consent-states", "the player preference lane"],
+    ["tavern appearance choices", "tavern-appearance-choices", "the settings surface lane"],
     ["game event stream resync reasons", "game-event-stream-resync-reasons", "the game browser stream lane"],
     ["game operational gate evidence keys", "game-operational-gate-evidence-keys", "the operational game gate lane"],
     [
@@ -541,26 +542,6 @@ const mirrorDebt = (fact, authority, readers, extra = {}) => ({
  * ends stop agreeing (`fact_seam_drift`) or when one of them goes (`stale_fact_seam`). Entries leave by being resolved.
  */
 export const DEBT = Object.freeze([
-  // ─── The tavern contract's vocabularies ───
-  mirrorDebt(
-    "tavern appearance choices",
-    `${TAVERN_CONTRACT}:TavernAppearanceChoiceV1Schema`,
-    [
-      "host/src/settings/player-preference-store.ts:APPEARANCE_CHOICES",
-      "dialogue-web/src/appearance.ts:APPEARANCE_CHOICES",
-    ],
-    {
-      reason:
-        "three declarations of one closed set (`system`/`light`/`dark`), and the SEAMS table above has no entry because " +
-        "neither end derives from the other: the settings store restates the contract's members IN THE SAME PACKAGE, so " +
-        "the Host end is payable today (the union must publish its member list beside the schema, and the store imports " +
-        "it instead of spelling three strings), while the browser copy is the unavoidable mirror `dialogue-web` keeps of " +
-        "every contract vocabulary. No test names the two ends, and the member sets agree - this record is drift-checked, " +
-        "so a fourth appearance on either side is red by name rather than silently accepted",
-      owner: "the settings surface lane (Host end) and the browser client lane (the mirror)",
-    },
-  ),
-
   // ─── The Host's own vocabularies, restated by the harnesses and the audits ───
   mirrorDebt(
     "the Mod's four facing directions (test fixture)",

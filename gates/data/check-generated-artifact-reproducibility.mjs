@@ -176,6 +176,8 @@ const PLAYER_PREFERENCE_CONSENT_STATES_INPUTS = Object.freeze([
   PLAYER_PREFERENCE_CONSENT_STATES_CONTRACT,
   VOCABULARY_GENERATOR,
 ]);
+const TAVERN_APPEARANCE_CHOICES_CONTRACT = "contracts/tavern-appearance-choices.v1.json";
+const TAVERN_APPEARANCE_CHOICES_INPUTS = Object.freeze([TAVERN_APPEARANCE_CHOICES_CONTRACT, VOCABULARY_GENERATOR]);
 const GAME_EVENT_STREAM_RESYNC_REASONS_CONTRACT = "contracts/game-event-stream-resync-reasons.v1.json";
 const GAME_EVENT_STREAM_RESYNC_REASONS_INPUTS = Object.freeze([
   GAME_EVENT_STREAM_RESYNC_REASONS_CONTRACT,
@@ -423,6 +425,39 @@ export const ARTEFACT_PRODUCERS = Object.freeze([
     },
     requires: { commands: [], paths: [...PLAYER_PREFERENCE_CONSENT_STATES_INPUTS] },
     inputs: [...PLAYER_PREFERENCE_CONSENT_STATES_INPUTS],
+  },
+  {
+    artefact: "host/src/tavern/browser-contract/tavern-appearance-choices.generated.ts",
+    producer: `node ${VOCABULARY_GENERATOR} --contract ${TAVERN_APPEARANCE_CHOICES_CONTRACT} --target typebox`,
+    run: {
+      kind: "stdout",
+      command: process.execPath,
+      args: [VOCABULARY_GENERATOR, "--contract", TAVERN_APPEARANCE_CHOICES_CONTRACT, "--target", "typebox"],
+    },
+    requires: { commands: [], paths: [...TAVERN_APPEARANCE_CHOICES_INPUTS] },
+    inputs: [...TAVERN_APPEARANCE_CHOICES_INPUTS],
+  },
+  {
+    artefact: "host/src/tavern-appearance-choices.generated.ts",
+    producer: `node ${VOCABULARY_GENERATOR} --contract ${TAVERN_APPEARANCE_CHOICES_CONTRACT} --target host`,
+    run: {
+      kind: "stdout",
+      command: process.execPath,
+      args: [VOCABULARY_GENERATOR, "--contract", TAVERN_APPEARANCE_CHOICES_CONTRACT, "--target", "host"],
+    },
+    requires: { commands: [], paths: [...TAVERN_APPEARANCE_CHOICES_INPUTS] },
+    inputs: [...TAVERN_APPEARANCE_CHOICES_INPUTS],
+  },
+  {
+    artefact: "dialogue-web/src/tavern-appearance-choices.generated.ts",
+    producer: `node ${VOCABULARY_GENERATOR} --contract ${TAVERN_APPEARANCE_CHOICES_CONTRACT} --target ts`,
+    run: {
+      kind: "stdout",
+      command: process.execPath,
+      args: [VOCABULARY_GENERATOR, "--contract", TAVERN_APPEARANCE_CHOICES_CONTRACT, "--target", "ts"],
+    },
+    requires: { commands: [], paths: [...TAVERN_APPEARANCE_CHOICES_INPUTS] },
+    inputs: [...TAVERN_APPEARANCE_CHOICES_INPUTS],
   },
   {
     artefact: "dialogue-web/src/game-event-stream-resync-reasons.generated.ts",

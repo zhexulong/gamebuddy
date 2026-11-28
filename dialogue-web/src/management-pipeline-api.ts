@@ -41,11 +41,7 @@
  * mock anywhere in this module.
  */
 
-// The appearance union is the application's, not this wire's: it is imported as a TYPE so this module keeps its
-// runtime closure (nothing is emitted for it), and the guard below re-spells the three members the way this module
-// re-spells every other frozen union. The authority is the Host contract's `TavernAppearanceChoiceV1Schema`, and a
-// test in this package holds the guard to the members that schema declares.
-import type { AppearanceChoice } from "./appearance";
+import { APPEARANCE_CHOICES, type AppearanceChoice } from "./tavern-appearance-choices.generated";
 import { CHAT_LIFECYCLE_STATUSES, type ChatLifecycleStatus } from "./chat-lifecycle-statuses.generated";
 // The interface language is the catalogue's own union, imported as a TYPE for the same reason the appearance is: this
 // module emits nothing for it and keeps its runtime closure. The guard below re-spells the members the catalogue
@@ -3236,7 +3232,7 @@ function isAppearancePreferenceCommand(value: unknown): value is TavernAppearanc
 
 /** The three appearances, exactly - a fourth value is a protocol fault, never a silently accepted string. */
 function isAppearanceChoice(value: unknown): value is AppearanceChoice {
-  return value === "system" || value === "light" || value === "dark";
+  return typeof value === "string" && (APPEARANCE_CHOICES as readonly string[]).includes(value);
 }
 
 export function validateUiLanguagePreference(value: unknown): TavernUiLanguagePreferenceV1 {

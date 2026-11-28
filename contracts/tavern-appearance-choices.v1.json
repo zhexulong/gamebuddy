@@ -1,0 +1,22 @@
+{
+  "schema": "vocabulary-contract/v1",
+  "purpose": "The three appearance choices this browser paints itself in; system follows the operating system.",
+  "members": ["system", "light", "dark"],
+  "outputs": {
+    "typebox": {
+      "path": "host/src/tavern/browser-contract/tavern-appearance-choices.generated.ts",
+      "symbol": "TavernAppearanceChoiceV1Schema",
+      "type": "TavernAppearanceChoiceV1"
+    },
+    "host": {
+      "path": "host/src/tavern-appearance-choices.generated.ts",
+      "symbol": "APPEARANCE_CHOICES",
+      "type": "AppearanceChoice"
+    },
+    "ts": {
+      "path": "dialogue-web/src/tavern-appearance-choices.generated.ts",
+      "symbol": "APPEARANCE_CHOICES",
+      "type": "AppearanceChoice"
+    }
+  }
+}
