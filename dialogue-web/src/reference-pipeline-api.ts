@@ -30,6 +30,13 @@
  * created in this module.
  */
 
+import { RESYNC_REASONS, type ChatResyncReasonV1 } from "./chat-event-stream-resync-reasons.generated";
+import { PROVIDER_FAILURES, type ProviderFailureV1 } from "./provider-failure-classes.generated";
+import { NAVIGATION_ITEM_IDS } from "./tavern-navigation-item-ids.generated";
+import { TURN_PROBLEM_CODES, type TurnProblemCodeV1 } from "./turn-terminal-failure-reasons.generated";
+
+export { PROVIDER_FAILURES };
+
 const TAVERN_BROWSER_API_VERSION = 1 as const;
 const TAVERN_BROWSER_CONTRACT = "tavern_browser_api/v1" as const;
 export const REFERENCE_PIPELINE_PROFILE_ID = "gamebuddy.chat-core.reference-pipeline" as const;
@@ -107,7 +114,7 @@ export type BrowserTurnV1 = Readonly<{
   state: "queued" | "running" | "response_visible" | "stopping" | "completed" | "cancelled" | "failed";
   projectionRevision: number;
   canCancel: boolean;
-  problemCode?: "interrupted" | "no_visible_presentation" | "runtime_unavailable" | "storage_unavailable";
+  problemCode?: TurnProblemCodeV1;
   /**
    * Why the endpoint refused the request, when the Host could classify it. `problemCode` says the
    * turn failed; this says which fixable cause it failed for. Absent means the Host settled the
@@ -189,7 +196,7 @@ export type BrowserEventV1 =
       sequence: number;
       selectionGeneration: number;
       eventType: "stream.resync_required";
-      payload: Readonly<{ reason: "gap" | "epoch_changed" | "restart" | "ambiguous_cursor" }>;
+      payload: Readonly<{ reason: ChatResyncReasonV1 }>;
     }>;
 
 type TavernBrowserOperationV1 = Readonly<{
@@ -314,31 +321,6 @@ const MAX_ARRAY_ITEMS = 100;
 const MESSAGE_ROLES = ["player", "companion"] as const;
 const MESSAGE_LOCALES = ["en", "zh-CN", "und"] as const;
 const TURN_STATES = ["queued", "running", "response_visible", "stopping", "completed", "cancelled", "failed"] as const;
-const TURN_PROBLEM_CODES = [
-  "interrupted",
-  "no_visible_presentation",
-  "runtime_unavailable",
-  "storage_unavailable",
-] as const;
-/**
- * The five classified provider causes a failed turn may carry.
- *
- * A mirror of the Host's `PROVIDER_FAILURE_CLASSES` (the list the classifier's own type is derived
- * from). The bundle cannot import it, so `problem-code-gate.test.mjs` reads the Host's declaration
- * and holds this copy to EQUALITY: a class this list does not know turns a legal turn into
- * `TavernProtocolError`, and the surface then says nothing about a failure it was told about.
- *
- * Exported because a test that drives `turnFailureText` over these five causes had a copy of its own: a third
- * declaration of one fact, asserting the first two.
- */
-export const PROVIDER_FAILURES = [
-  "credential_rejected",
-  "model_not_served",
-  "rate_limited",
-  "context_overflow",
-  "endpoint_unreachable",
-] as const;
-type ProviderFailureV1 = (typeof PROVIDER_FAILURES)[number];
 const SUBMIT_DISPOSITIONS = ["accepted", "duplicate"] as const;
 const CANCEL_DISPOSITIONS = ["cancelled", "completion_won", "already_terminal"] as const;
 const STATUS_DISPOSITIONS = ["unknown", "pending", "accepted", "terminal", "expired"] as const;
@@ -349,15 +331,6 @@ const LABEL_KEYS = [
   "tavern.operation.submit",
   "tavern.operation.cancel",
 ] as const;
-/**
- * The contract's own `NavigationItemId` union (`host/src/tavern/browser-contract/index.ts`): a
- * `tavern_browser_api/v1` snapshot may carry any of the three. The reference profile projects only
- * `chat` today (`assertReferenceProfile` pins `navigationItemIds`), but this module validates the
- * frozen contract DTO rather than one profile's projection - the same rule `PROBLEM_CODES` follows -
- * so it must know every member the contract declares. A mirror missing one turns a value the
- * contract calls legal into `TavernProtocolError` the moment the projection widens.
- */
-const NAVIGATION_ITEM_IDS = ["chat", "memory", "characters"] as const;
 const NAVIGATION_AVAILABILITY = ["available", "unavailable"] as const;
 /** The contract's `WorldInfoBindingState` union. `locked` is not a Host state; `pending` is. */
 const WORLD_INFO_STATES = ["none", "selected", "pending", "unavailable"] as const;
@@ -537,8 +510,6 @@ const EVENT_TYPES = [
   "turn.state_changed",
   "stream.resync_required",
 ] as const;
-/** The resync reasons `BrowserEventV1Schema`'s `stream.resync_required` payload declares. */
-const RESYNC_REASONS = ["gap", "epoch_changed", "restart", "ambiguous_cursor"] as const;
 /** The languages `SubmitMessageCommandV1Schema` accepts (`BrowserMessageV1` additionally carries `und`). */
 const SUBMIT_LOCALES = ["en", "zh-CN"] as const;
 export const SNAPSHOT_BUILD_KEYS = ["browserContract", "profileId"] as const;

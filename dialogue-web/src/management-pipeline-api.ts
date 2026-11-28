@@ -60,6 +60,10 @@ import {
   ST_CARD_INTERCHANGE_CLASSIFICATIONS,
   type StCardInterchangeClassification,
 } from "./st-card-interchange-classifications.generated";
+import { CONNECTION_THINKING_LEVELS, type TavernConnectionThinkingLevelV1 } from "./model-thinking-levels.generated";
+import { NAVIGATION_ITEM_IDS } from "./tavern-navigation-item-ids.generated";
+import { PROVIDER_FAILURES, type ProviderFailureV1 } from "./provider-failure-classes.generated";
+import { TURN_PROBLEM_CODES, type TurnProblemCodeV1 } from "./turn-terminal-failure-reasons.generated";
 import {
   CHAT_COMPANION_KEYS,
   CHAT_DRAFT_KEYS,
@@ -131,9 +135,9 @@ type BrowserTurnV1 = Readonly<{
   state: "queued" | "running" | "response_visible" | "stopping" | "completed" | "cancelled" | "failed";
   projectionRevision: number;
   canCancel: boolean;
-  problemCode?: "interrupted" | "no_visible_presentation" | "runtime_unavailable" | "storage_unavailable";
+  problemCode?: TurnProblemCodeV1;
   /** Why the endpoint refused the request, when the Host could classify it. */
-  providerFailure?: (typeof PROVIDER_FAILURES)[number];
+  providerFailure?: ProviderFailureV1;
   /** The generation that wrote the visible reply stopped at the model's length ceiling. */
   truncated?: true;
 }>;
@@ -1165,7 +1169,7 @@ export const CONNECTION_API_SHAPES = [
 ] as const;
 export type TavernConnectionApiShapeV1 = (typeof CONNECTION_API_SHAPES)[number];
 /** Derived from the one list, so the type cannot drift from the validator's. */
-export type TavernConnectionThinkingLevelV1 = (typeof CONNECTION_THINKING_LEVELS)[number];
+export type { TavernConnectionThinkingLevelV1 };
 /** Derived from the one list, so the type cannot drift from the validator's. */
 export type TavernConnectionReadinessV1 = (typeof CONNECTION_READINESS)[number];
 export type TavernConnectionFailureV1 =
@@ -1333,20 +1337,6 @@ const MAX_ARRAY_ITEMS = 100;
 const MESSAGE_ROLES = ["player", "companion"] as const;
 const MESSAGE_LOCALES = ["en", "zh-CN", "und"] as const;
 const TURN_STATES = ["queued", "running", "response_visible", "stopping", "completed", "cancelled", "failed"] as const;
-const TURN_PROBLEM_CODES = [
-  "interrupted",
-  "no_visible_presentation",
-  "runtime_unavailable",
-  "storage_unavailable",
-] as const;
-/** The five classified provider causes; see `reference-pipeline-api.ts` (`PROVIDER_FAILURES`). */
-const PROVIDER_FAILURES = [
-  "credential_rejected",
-  "model_not_served",
-  "rate_limited",
-  "context_overflow",
-  "endpoint_unreachable",
-] as const;
 const OPERATION_IDS = [
   "chat.submit",
   "chat.cancel",
@@ -1495,7 +1485,6 @@ const MANAGEMENT_LABEL_KEYS = [
   "tavern.operation.character.examples.update",
 ] as const;
 const OPERATION_AVAILABILITY = ["available", "busy", "unavailable"] as const;
-const NAVIGATION_ITEM_IDS = ["chat", "memory", "characters"] as const;
 const NAVIGATION_AVAILABILITY = ["available", "unavailable"] as const;
 const WORLD_INFO_STATES = ["none", "selected", "pending", "unavailable"] as const;
 const VOICE_DISCLOSURE_VERSIONS = ["mimo-cloud-tts-v1"] as const;
@@ -1764,10 +1753,6 @@ const CONNECTION_MODEL_KEYS = ["modelId", "modelLabel", "allowedThinkingLevels",
 const CONNECTION_MODEL_LISTING_LIMIT = 32;
 const CONNECTION_PROBE_KEYS = ["apiVersion", "connectionId", "outcome", "failure", "state"] as const;
 const CONNECTION_SETUP_FIELDS = ["apiKey", "apiKeyRequired", "apiShape", "baseUrl", "modelId"] as const;
-// The thinking levels the embedded runtime accepts, mirroring pi's own
-// VALID_THINKING_LEVELS (pi-coding-agent/dist/cli/args.js). Kept as a literal here
-// because this module is deliberately dependency-free.
-const CONNECTION_THINKING_LEVELS = ["off", "minimal", "low", "medium", "high", "xhigh", "max"] as const;
 const CONNECTION_READINESS = ["unconfigured", "configured", "ready", "failed"] as const;
 const CONNECTION_FAILURES = [
   "invalid_endpoint",

@@ -1,0 +1,17 @@
+{
+  "schema": "vocabulary-contract/v1",
+  "purpose": "The thinking levels the embedded runtime accepts and the browser connection panel advertises.",
+  "members": ["off", "minimal", "low", "medium", "high", "xhigh", "max"],
+  "outputs": {
+    "host": {
+      "path": "host/src/model-thinking-levels.generated.ts",
+      "symbol": "COMPANION_THINKING_LEVELS",
+      "type": "CompanionThinkingLevel"
+    },
+    "ts": {
+      "path": "dialogue-web/src/model-thinking-levels.generated.ts",
+      "symbol": "CONNECTION_THINKING_LEVELS",
+      "type": "TavernConnectionThinkingLevelV1"
+    }
+  }
+}

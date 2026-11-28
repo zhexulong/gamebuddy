@@ -120,14 +120,6 @@
       ]
     },
     {
-      "key": "ambiguous_cursor|epoch_changed|gap|restart",
-      "count": 4,
-      "files": [
-        "dialogue-web/src/reference-pipeline-api.ts",
-        "host/src/tavern/chat-event-stream.ts"
-      ]
-    },
-    {
       "key": "animation_complete|drink|edibility|health_after|health_before|item|slot|stack_after|stack_before|stamina_after|stamina_before",
       "count": 11,
       "files": [
@@ -239,16 +231,6 @@
       ]
     },
     {
-      "key": "characters|chat|memory",
-      "count": 3,
-      "files": [
-        "dialogue-web/src/management-pipeline-api.ts",
-        "dialogue-web/src/reference-pipeline-api.ts",
-        "host/src/composition/desktop-presentation-admission-owner.ts",
-        "tools/run-tavern-release-live-gate.mjs"
-      ]
-    },
-    {
       "key": "chat-only|composed-reference-game|management",
       "count": 3,
       "files": [
@@ -314,16 +296,6 @@
       ]
     },
     {
-      "key": "companion-mod-choice-required|companion-mod-current|companion-mod-deployment-incomplete|companion-mod-existing-mod-version-requires-consent|companion-mod-foreign-mod-present|companion-mod-game-installation-not-found|companion-mod-game-not-found|companion-mod-installed|companion-mod-installed-mod-manifest-unreadable|companion-mod-mods-directory-missing|companion-mod-mods-directory-not-writable|companion-mod-package-invalid|companion-mod-smapi-not-installed|companion-mod-unavailable|companion-mod-updated",
-      "count": 15,
-      "files": [
-        "dialogue-web/src/composed-reference-game-browser-api.ts",
-        "dialogue-web/src/game-presentation.ts",
-        "host/src/games/stardew/lifecycle/stardew-lifecycle-platform-ports.ts",
-        "host/src/stardew-game-install/desktop-entry-mod-deployment.ts"
-      ]
-    },
-    {
       "key": "companionId|continuityId|playerId",
       "count": 3,
       "files": [
@@ -345,16 +317,6 @@
       "files": [
         "tools/lib/stardew-native-state-machine-family-register.mjs",
         "tools/lib/stardew-native-transition-family-universe.mjs"
-      ]
-    },
-    {
-      "key": "context_overflow|credential_rejected|endpoint_unreachable|model_not_served|rate_limited",
-      "count": 5,
-      "files": [
-        "dialogue-web/src/management-pipeline-api.ts",
-        "dialogue-web/src/reference-pipeline-api.ts",
-        "dialogue-web/src/reference-pipeline-session.ts",
-        "host/src/provider-failure-classification.ts"
       ]
     },
     {
@@ -584,16 +546,6 @@
       ]
     },
     {
-      "key": "high|low|max|medium|minimal|off|xhigh",
-      "count": 7,
-      "files": [
-        "dialogue-web/src/components/management-panels.tsx",
-        "dialogue-web/src/i18n.ts",
-        "dialogue-web/src/management-pipeline-api.ts",
-        "host/src/runtime-identity.ts"
-      ]
-    },
-    {
       "key": "http|lifecycle|memory|presentation|probe|provider|recovery|sse",
       "count": 8,
       "files": [
@@ -617,16 +569,6 @@
         "host/src/continuity-semantic-game-runtime-materializer/continuity-semantic-game-runtime-materializer.internal.ts",
         "host/src/continuity-semantic-store/continuity-semantic-production-store.ts",
         "host/src/tavern/types.ts"
-      ]
-    },
-    {
-      "key": "interrupted|no_visible_presentation|runtime_unavailable|storage_unavailable",
-      "count": 4,
-      "files": [
-        "dialogue-web/src/management-pipeline-api.ts",
-        "dialogue-web/src/reference-pipeline-api.ts",
-        "dialogue-web/src/reference-pipeline-session.ts",
-        "host/src/tavern/chat-thread-store.ts"
       ]
     },
     {

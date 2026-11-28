@@ -13,6 +13,7 @@ import {
 
 import { NARRATIVE_RUN_FAILURE_CODES, prepareReportTarget, writeReport } from "./run-tavern-narrative-gate.mjs";
 import { readMountedTavernManagementProfile } from "./lib/tavern-mounted-operation-vocabulary.mjs";
+import { CONTRACT_NAVIGATION_ITEM_IDS as CONTRACT_NAVIGATION_ITEM_ID_LIST } from "./tavern-navigation-item-ids.generated.mjs";
 
 export { CHAT_TAVERN_LIVE_PROFILE, DEFAULT_TAVERN_RELEASE_PROFILE };
 
@@ -158,7 +159,7 @@ const OPERATION_ROUTE_IDS = Object.freeze(
     ]),
   ),
 );
-const CONTRACT_NAVIGATION_ITEM_IDS = new Set(["chat", "memory", "characters"]);
+const CONTRACT_NAVIGATION_ITEM_IDS = new Set(CONTRACT_NAVIGATION_ITEM_ID_LIST);
 const PROFILE_IDENTITY_MAPPING_KEYS = Object.freeze(["schema_version", "profile", "operations"]);
 const PROFILE_ID_HASH_MAPPING_KEYS = Object.freeze([
   "schema_version",

@@ -2,6 +2,7 @@ import { type ReactElement, useEffect, useState } from "react";
 import { ChevronRight } from "lucide-react";
 import { assertNever } from "../assert-never";
 import { type AppearanceChoice, isAppearanceChoice } from "../appearance";
+import { CONNECTION_THINKING_LEVELS as MODEL_PROFILE_THINKING_LEVEL_SUGGESTIONS } from "../model-thinking-levels.generated";
 import { problemTextWithCode } from "../composed-problem-view";
 import { type Locale, type messages, recordLabel, thinkingLevelDisplayLabel } from "../i18n";
 import { useArmedConfirmation } from "./armed-confirmation";
@@ -338,15 +339,7 @@ export type ConnectionForm = Readonly<{
  * forwards whatever the player typed to the embedded runtime, which clamps a
  * level the chosen model does not advertise (design/28 §2.3.5).
  */
-export const MODEL_PROFILE_THINKING_LEVEL_SUGGESTIONS = [
-  "off",
-  "minimal",
-  "low",
-  "medium",
-  "high",
-  "xhigh",
-  "max",
-] as const;
+export { MODEL_PROFILE_THINKING_LEVEL_SUGGESTIONS };
 
 export function modelProfileProblemText(error: unknown, labels: ReturnType<typeof messages>): string {
   if (error instanceof TavernProblemError) {

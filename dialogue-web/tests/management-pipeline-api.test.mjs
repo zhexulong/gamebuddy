@@ -712,10 +712,11 @@ test("the client mirror's API shape and thinking level lists are the Host contra
     return [...source.slice(start, end).matchAll(/"([^"]+)"/g)].map((match) => match[1]);
   };
   assert.deepEqual(listIn(mirror, "const CONNECTION_API_SHAPES"), shapes, "the mirror's shape list drifted from the contract");
+  const { CONNECTION_THINKING_LEVELS } = await import("../src/model-thinking-levels.generated.ts");
   assert.deepEqual(
-    listIn(mirror, "const CONNECTION_THINKING_LEVELS"),
+    [...CONNECTION_THINKING_LEVELS],
     levels,
-    "the mirror's thinking level list drifted from the contract",
+    "the generated thinking level list drifted from the contract",
   );
 });
 

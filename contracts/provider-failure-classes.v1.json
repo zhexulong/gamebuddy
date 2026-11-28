@@ -1,0 +1,23 @@
+{
+  "schema": "vocabulary-contract/v1",
+  "purpose": "The closed set of classified provider failure causes published to the browser when a turn fails.",
+  "members": [
+    "credential_rejected",
+    "model_not_served",
+    "rate_limited",
+    "context_overflow",
+    "endpoint_unreachable"
+  ],
+  "outputs": {
+    "host": {
+      "path": "host/src/provider-failure-classes.generated.ts",
+      "symbol": "PROVIDER_FAILURE_CLASSES",
+      "type": "ProviderFailureClass"
+    },
+    "ts": {
+      "path": "dialogue-web/src/provider-failure-classes.generated.ts",
+      "symbol": "PROVIDER_FAILURES",
+      "type": "ProviderFailureV1"
+    }
+  }
+}

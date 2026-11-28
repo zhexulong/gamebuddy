@@ -3,6 +3,7 @@ import { Compile, type Validator } from "typebox/compile";
 import { Format } from "typebox/format";
 import { StardewCabinOccupancyUnknownReasonV1 } from "./stardew-cabin-occupancy-unknown-reasons.generated.js";
 import { StardewCabinQuarantineReleaseV1 } from "./stardew-cabin-quarantine-releases.generated.js";
+import { CompanionModOutcome } from "./companion-mod-outcomes.generated.js";
 
 export const GAME_BROWSER_API_V1 = "game_browser_api/v1" as const;
 const GAME_BROWSER_API_VERSION = 1 as const;
@@ -445,23 +446,7 @@ export const GameDiscoveryActionCommandV1Schema = strictObject({ apiVersion: Api
  * copies are held to one list by `tools/lib/contract-mirror-keys.test.mjs`: a token added on one side alone makes
  * every registration reply unreadable on the surface, which is indistinguishable from no reply at all.
  */
-const CompanionModOutcome = Type.Union([
-  Type.Literal("companion-mod-current"),
-  Type.Literal("companion-mod-installed"),
-  Type.Literal("companion-mod-updated"),
-  Type.Literal("companion-mod-game-not-found"),
-  Type.Literal("companion-mod-choice-required"),
-  Type.Literal("companion-mod-unavailable"),
-  Type.Literal("companion-mod-game-installation-not-found"),
-  Type.Literal("companion-mod-smapi-not-installed"),
-  Type.Literal("companion-mod-mods-directory-missing"),
-  Type.Literal("companion-mod-mods-directory-not-writable"),
-  Type.Literal("companion-mod-existing-mod-version-requires-consent"),
-  Type.Literal("companion-mod-foreign-mod-present"),
-  Type.Literal("companion-mod-installed-mod-manifest-unreadable"),
-  Type.Literal("companion-mod-package-invalid"),
-  Type.Literal("companion-mod-deployment-incomplete"),
-]);
+export type { CompanionModOutcome };
 
 /**
  * Redacted outcomes for installation-discovery mutations.

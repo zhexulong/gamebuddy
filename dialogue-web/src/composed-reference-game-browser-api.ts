@@ -4,6 +4,7 @@ import { assertNever } from "./assert-never.js";
 // reason `management-pipeline-api.ts` imports them: this module emits nothing for either, and the guard beside the
 // platform member re-spells the members the Host contract declares.
 import { APPEARANCE_CHOICES, type AppearanceChoice } from "./appearance.js";
+import { COMPANION_MOD_OUTCOMES } from "./companion-mod-outcomes.generated.js";
 import { GAME_RESYNC_REASONS, type GameResyncReasonV1 } from "./game-event-stream-resync-reasons.generated.js";
 import type { Locale } from "./i18n.js";
 import { type TavernStateSnapshotV1, validateSnapshot } from "./reference-pipeline-api.js";
@@ -33,28 +34,6 @@ const COMPOSED_REFERENCE_GAME_TAVERN_PROFILE_ID = "gamebuddy.chat-core.reference
 const COMPOSED_REFERENCE_GAME_PROFILE_ID_GAME = "gamebuddy.game.preview" as const;
 
 const BASE64URL_ALPHABET = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_";
-/**
- * Whether the companion Mod itself is in the player's `Mods/GameBuddy`, using the launcher's own
- * vocabulary (`CompanionGameModDeploymentOutcome`). One list, mirrored from the Host contract, so the
- * player never sees two spellings of "the Mod is not there" depending on which step said it.
- */
-const COMPANION_MOD_OUTCOMES = Object.freeze([
-  "companion-mod-installed",
-  "companion-mod-current",
-  "companion-mod-updated",
-  "companion-mod-game-not-found",
-  "companion-mod-choice-required",
-  "companion-mod-unavailable",
-  "companion-mod-game-installation-not-found",
-  "companion-mod-smapi-not-installed",
-  "companion-mod-mods-directory-missing",
-  "companion-mod-mods-directory-not-writable",
-  "companion-mod-existing-mod-version-requires-consent",
-  "companion-mod-foreign-mod-present",
-  "companion-mod-installed-mod-manifest-unreadable",
-  "companion-mod-package-invalid",
-  "companion-mod-deployment-incomplete",
-] as const);
 const OPAQUE_HANDLE_PATTERN = /^[A-Za-z0-9_-]{22,128}$/;
 const MAX_GAME_LABEL_LENGTH = 256;
 const MAX_CABIN_DISPLAY_LABEL_LENGTH = 128;

@@ -3,6 +3,7 @@ import test from "node:test";
 import { messages } from "../i18n";
 import type { BrowserTurnV1 } from "../reference-pipeline-api";
 import { PROVIDER_FAILURES } from "../reference-pipeline-api";
+import { TURN_PROBLEM_CODES } from "../turn-terminal-failure-reasons.generated";
 import { turnFailureText } from "./turn-failure-text";
 
 /**
@@ -20,7 +21,6 @@ import { turnFailureText } from "./turn-failure-text";
  */
 
 const LOCALES = ["en", "zh-CN"] as const;
-const PROBLEM_CODES = ["interrupted", "no_visible_presentation", "runtime_unavailable", "storage_unavailable"] as const;
 
 void test("a failed turn with no code says only that it failed", () => {
   for (const locale of LOCALES) {
@@ -32,7 +32,7 @@ void test("a failed turn with no code says only that it failed", () => {
 void test("each problem code reaches the player as its own sentence, never as the code", () => {
   for (const locale of LOCALES) {
     const labels = messages(locale);
-    const sentences = PROBLEM_CODES.map((code) => {
+    const sentences = TURN_PROBLEM_CODES.map((code) => {
       const sentence = turnFailureText(code, labels);
       assert.ok(sentence.length > 0, `${locale} ${code} is empty`);
       assert.notEqual(sentence, code, `${locale} ${code} is rendered as the wire member`);
@@ -41,7 +41,7 @@ void test("each problem code reaches the player as its own sentence, never as th
       assert.notEqual(sentence, labels.chatFailed, `${locale} ${code} reads as the generic failure`);
       return sentence;
     });
-    assert.equal(new Set(sentences).size, PROBLEM_CODES.length, `${locale} two problem codes share one sentence`);
+    assert.equal(new Set(sentences).size, TURN_PROBLEM_CODES.length, `${locale} two problem codes share one sentence`);
   }
 });
 

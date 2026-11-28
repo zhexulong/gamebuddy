@@ -4,6 +4,14 @@ import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { isProviderFailureClass, type ProviderFailureClass } from "../provider-failure-classification.js";
 import {
+  TURN_TERMINAL_FAILURE_REASONS,
+  type TurnTerminalFailureReason,
+} from "../turn-terminal-failure-reasons.generated.js";
+
+function isTurnTerminalFailureReason(value: unknown): value is TurnTerminalFailureReason {
+  return typeof value === "string" && (TURN_TERMINAL_FAILURE_REASONS as readonly string[]).includes(value);
+}
+import {
   assertId,
   assertManagementRevision,
   assertText,
@@ -554,7 +562,7 @@ export type FailedTurn = Readonly<{
   attempt: AttemptClaimV1;
   observation: AttemptObservationV1;
   presentation: PresentationCommitV1 | null;
-  reasonCode: "interrupted" | "no_visible_presentation" | "runtime_unavailable" | "storage_unavailable";
+  reasonCode: TurnTerminalFailureReason;
   providerFailure?: ProviderFailureClass;
   failedAtMs: number;
 }>;
@@ -1046,11 +1054,7 @@ export type ProviderStartTransition =
   | Readonly<{ operation: "cancel"; observedAtMs: number; cancelledAtMs: number }>;
 
 /** P5 frozen terminalization reason codes (design/71 §4.1). */
-export type P5TerminalFailureReason =
-  | "interrupted"
-  | "no_visible_presentation"
-  | "runtime_unavailable"
-  | "storage_unavailable";
+export type P5TerminalFailureReason = TurnTerminalFailureReason;
 
 /**
  * P5's six frozen store transitions. Every command carries the exact attemptId
@@ -4455,13 +4459,7 @@ function validateP5TerminalishCommon(value: Record<string, unknown>): Readonly<{
   if (status === "failed") {
     if (!isTimestamp(value.failedAtMs)) throw new Error("invalid_chat_thread_turn_ledger");
     const reasonCode = value.reasonCode;
-    if (
-      reasonCode !== "interrupted" &&
-      reasonCode !== "no_visible_presentation" &&
-      reasonCode !== "runtime_unavailable" &&
-      reasonCode !== "storage_unavailable"
-    )
-      throw new Error("invalid_chat_thread_turn_ledger");
+    if (!isTurnTerminalFailureReason(reasonCode)) throw new Error("invalid_chat_thread_turn_ledger");
     if (value.providerFailure !== undefined && !isProviderFailureClass(value.providerFailure))
       throw new Error("invalid_chat_thread_turn_ledger");
   }
@@ -4639,13 +4637,7 @@ function freezeFailedTurn(value: FailedTurn): FailedTurn {
     throw new Error("invalid_chat_thread_turn_ledger");
   if (!isTimestamp(value.failedAtMs)) throw new Error("invalid_chat_thread_turn_ledger");
   const reasonCode = value.reasonCode;
-  if (
-    reasonCode !== "interrupted" &&
-    reasonCode !== "no_visible_presentation" &&
-    reasonCode !== "runtime_unavailable" &&
-    reasonCode !== "storage_unavailable"
-  )
-    throw new Error("invalid_chat_thread_turn_ledger");
+  if (!isTurnTerminalFailureReason(reasonCode)) throw new Error("invalid_chat_thread_turn_ledger");
   if (value.providerFailure !== undefined && !isProviderFailureClass(value.providerFailure))
     throw new Error("invalid_chat_thread_turn_ledger");
   return Object.freeze({
@@ -4979,15 +4971,12 @@ function validatePresentationTransition(value: PresentationTransition): Presenta
       if (
         onlyKeys(value, ["operation", "reasonCode", "providerFailure", "failedAtMs"]) &&
         isTimestamp(value.failedAtMs) &&
-        (value.reasonCode === "interrupted" ||
-          value.reasonCode === "no_visible_presentation" ||
-          value.reasonCode === "runtime_unavailable" ||
-          value.reasonCode === "storage_unavailable") &&
+        isTurnTerminalFailureReason(value.reasonCode) &&
         (cause === undefined || isProviderFailureClass(cause))
       )
         return Object.freeze({
           operation: "fail",
-          reasonCode: value.reasonCode as P5TerminalFailureReason,
+          reasonCode: value.reasonCode,
           ...(cause === undefined ? {} : { providerFailure: cause }),
           failedAtMs: value.failedAtMs,
         });

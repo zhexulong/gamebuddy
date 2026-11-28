@@ -30,6 +30,30 @@ test("check-closed-vocabulary-seams --no-baseline surfaces real untracked multi-
     "VoiceCloudTtsConsent now derives from contracts/player-preference-consent-states.v1.json",
   );
   assert.ok(
+    !result.untrackedMultiFile.some((s) => s.key === "ambiguous_cursor|epoch_changed|gap|restart"),
+    "chat event stream resync reasons now derive from contracts/chat-event-stream-resync-reasons.v1.json",
+  );
+  assert.ok(
+    !result.untrackedMultiFile.some(
+      (s) => s.key === "context_overflow|credential_rejected|endpoint_unreachable|model_not_served|rate_limited",
+    ),
+    "provider failure classes now derive from contracts/provider-failure-classes.v1.json",
+  );
+  assert.ok(
+    !result.untrackedMultiFile.some(
+      (s) => s.key === "interrupted|no_visible_presentation|runtime_unavailable|storage_unavailable",
+    ),
+    "turn terminal failure reasons now derive from contracts/turn-terminal-failure-reasons.v1.json",
+  );
+  assert.ok(
+    !result.untrackedMultiFile.some((s) => s.key === "characters|chat|memory"),
+    "tavern navigation item ids now derive from contracts/tavern-navigation-item-ids.v1.json",
+  );
+  assert.ok(
+    !result.untrackedMultiFile.some((s) => s.key === "high|low|max|medium|minimal|off|xhigh"),
+    "model thinking levels now derive from contracts/model-thinking-levels.v1.json",
+  );
+  assert.ok(
     result.untrackedMultiFile.some((s) => s.key === "A-ai-client|A-ai-probe|A-host"),
     "expected remaining baselined multi-authority copies to remain discovered until unified",
   );

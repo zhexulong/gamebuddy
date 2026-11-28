@@ -1,0 +1,22 @@
+{
+  "schema": "vocabulary-contract/v1",
+  "purpose": "The four closed reasons the Chat browser SSE channel emits a stream.resync_required frame.",
+  "members": ["gap", "epoch_changed", "restart", "ambiguous_cursor"],
+  "outputs": {
+    "typebox": {
+      "path": "host/src/tavern/browser-contract/chat-event-stream-resync-reasons.generated.ts",
+      "symbol": "BrowserEventResyncReasonV1Schema",
+      "type": "BrowserEventResyncReasonV1"
+    },
+    "host": {
+      "path": "host/src/chat-event-stream-resync-reasons.generated.ts",
+      "symbol": "CHAT_EVENT_STREAM_RESYNC_REASONS",
+      "type": "ResyncReason"
+    },
+    "ts": {
+      "path": "dialogue-web/src/chat-event-stream-resync-reasons.generated.ts",
+      "symbol": "RESYNC_REASONS",
+      "type": "ChatResyncReasonV1"
+    }
+  }
+}

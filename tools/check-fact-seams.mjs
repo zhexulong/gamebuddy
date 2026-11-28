@@ -184,6 +184,12 @@ export const SEAMS = Object.freeze([
     ["st-card admission tiers", "st-card-admission-tiers", "the tavern card import lane"],
     ["player preference consent states", "player-preference-consent-states", "the player preference lane"],
     ["tavern appearance choices", "tavern-appearance-choices", "the settings surface lane"],
+    ["chat event stream resync reasons", "chat-event-stream-resync-reasons", "the chat stream lane"],
+    ["model thinking levels", "model-thinking-levels", "the connection panel lane"],
+    ["provider failure classes", "provider-failure-classes", "the problem-catalogue lane"],
+    ["turn terminal failure reasons", "turn-terminal-failure-reasons", "the chat turn failure lane"],
+    ["companion mod outcomes", "companion-mod-deployment-outcomes", "the composed game client lane"],
+    ["navigation item ids", "tavern-navigation-item-ids", "the release gate lane"],
     ["game event stream resync reasons", "game-event-stream-resync-reasons", "the game browser stream lane"],
     ["game operational gate evidence keys", "game-operational-gate-evidence-keys", "the operational game gate lane"],
     [
@@ -193,29 +199,6 @@ export const SEAMS = Object.freeze([
     ],
     ["production game task ready keys", "production-game-task-ready-keys", "the operational game gate lane"],
   ].map((args) => generatedContractSeam(...args)),
-  {
-    fact: "provider failure classes",
-    authority: {
-      file: "host/src/provider-failure-classification.ts",
-      name: "PROVIDER_FAILURE_CLASSES",
-    },
-    readers: [
-      {
-        file: "dialogue-web/src/management-pipeline-api.ts",
-        name: "PROVIDER_FAILURES",
-      },
-      {
-        file: "dialogue-web/src/reference-pipeline-api.ts",
-        name: "PROVIDER_FAILURES",
-      },
-    ],
-    derives: {
-      kind: "asserted-by",
-      assertion: "dialogue-web/tests/problem-code-gate.test.mjs",
-      symbols: ["PROVIDER_FAILURE_CLASSES", "PROVIDER_FAILURES"],
-    },
-    owner: "the problem-catalogue lane",
-  },
   // ─── The game contract's status vocabularies, held to the contract by the drift gate ───
   //
   // The bundle cannot import the Host package, so these lists exist on both sides and cannot be derived one from the
@@ -297,20 +280,6 @@ export const SEAMS = Object.freeze([
       kind: "asserted-by",
       assertion: "dialogue-web/tests/vocabulary-drift-gate.test.mjs",
       symbols: ["ConnectionStatus", "CONNECTION_STATUSES"],
-    },
-    owner: "the composed game client lane",
-  },
-  {
-    fact: "companion mod outcomes",
-    authority: { file: "host/src/game-browser-contract/index.ts", name: "CompanionModOutcome" },
-    readers: [
-      { file: "dialogue-web/src/composed-reference-game-browser-api.ts", name: "COMPANION_MOD_OUTCOMES" },
-      { file: "dialogue-web/src/game-presentation.ts", name: "COMPANION_MOD_OUTCOMES" },
-    ],
-    derives: {
-      kind: "asserted-by",
-      assertion: "dialogue-web/tests/vocabulary-drift-gate.test.mjs",
-      symbols: ["CompanionModOutcome", "COMPANION_MOD_OUTCOMES"],
     },
     owner: "the composed game client lane",
   },
@@ -450,35 +419,6 @@ export const SEAMS = Object.freeze([
     owner: "the connection panel lane",
   },
   {
-    fact: "navigation item ids",
-    authority: { file: TAVERN_CONTRACT, name: "NavigationItemId" },
-    readers: [
-      { file: MANAGEMENT_CLIENT, name: "NAVIGATION_ITEM_IDS" },
-      { file: REFERENCE_CLIENT, name: "NAVIGATION_ITEM_IDS" },
-      { file: "tools/run-tavern-release-live-gate.mjs", name: "CONTRACT_NAVIGATION_ITEM_IDS" },
-    ],
-    derives: {
-      kind: "asserted-by",
-      assertion: "dialogue-web/tests/vocabulary-drift-gate.test.mjs",
-      symbols: ["NavigationItemId", "NAVIGATION_ITEM_IDS"],
-    },
-    owner: "the release gate lane",
-  },
-  {
-    fact: "thinking levels",
-    authority: { file: "host/src/runtime-identity.ts", name: "COMPANION_THINKING_LEVELS" },
-    readers: [
-      { file: "dialogue-web/src/components/management-panels.tsx", name: "MODEL_PROFILE_THINKING_LEVEL_SUGGESTIONS" },
-      { file: MANAGEMENT_CLIENT, name: "CONNECTION_THINKING_LEVELS" },
-    ],
-    derives: {
-      kind: "asserted-by",
-      assertion: "dialogue-web/tests/vocabulary-drift-gate.test.mjs",
-      symbols: ["COMPANION_THINKING_LEVELS", "CONNECTION_THINKING_LEVELS"],
-    },
-    owner: "the connection panel lane",
-  },
-  {
     fact: "world info binding states",
     authority: { file: TAVERN_CONTRACT, name: "WorldInfoBindingState" },
     readers: [
@@ -491,6 +431,17 @@ export const SEAMS = Object.freeze([
       symbols: ["WorldInfoBindingState", "WORLD_INFO_STATES"],
     },
     owner: "the world info surface lane",
+  },
+  {
+    fact: "chat browser event types",
+    authority: { file: TAVERN_CONTRACT, name: "BrowserEventV1Schema" },
+    readers: [{ file: REFERENCE_CLIENT, name: "EVENT_TYPES" }],
+    derives: {
+      kind: "asserted-by",
+      assertion: "dialogue-web/tests/vocabulary-drift-gate.test.mjs",
+      symbols: ["BrowserEventV1Schema", "EVENT_TYPES"],
+    },
+    owner: "the chat stream lane",
   },
   {
     fact: "tavern operation ids",

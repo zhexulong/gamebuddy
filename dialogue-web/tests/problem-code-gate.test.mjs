@@ -105,6 +105,7 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
+import { collectDeclarationLiterals } from "../../tools/lib/ts-declaration-literals.mjs";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
 import ts from "typescript";
@@ -168,29 +169,17 @@ function lineAt(node, sourceFile, file) {
   return `${file.replace(/\\/gu, "/").split("/src/").pop()}:${line + 1}`;
 }
 
-/** String literals inside a named variable declaration, optionally one property. */
+/** String literals inside a named variable declaration, optionally one property (following relative imports). */
 export function literalsInDeclaration(file, name, property = null) {
-  const sourceFile = sourceOf(file);
-  const found = [];
-  walk(sourceFile, (node) => {
-    if (!ts.isVariableDeclaration(node) || !ts.isIdentifier(node.name) || node.name.text !== name) return;
-    const scope =
-      property === null
-        ? node
-        : (() => {
-            let hit = null;
-            walk(node, (inner) => {
-              if (ts.isPropertyAssignment(inner) && inner.name.getText() === property) hit = inner;
-            });
-            return hit;
-          })();
-    if (scope === null) return;
-    walk(scope, (inner) => {
-      if (ts.isStringLiteral(inner) && BOUNDED_CODE.test(inner.text))
-        found.push({ value: inner.text, where: lineAt(inner, sourceFile, file) });
-    });
+  return collectDeclarationLiterals({
+    ts,
+    readSourceFile: sourceOf,
+    formatWhere: lineAt,
+    pattern: BOUNDED_CODE,
+    file,
+    name,
+    property,
   });
-  return found;
 }
 
 /** The literal *union members* of a named type alias (`"code"` inside `T["code"]` is not one). */
@@ -1010,30 +999,32 @@ test("problem-code.11: an import the Host failed on never reads as an import the
  */
 test("problem-code.13: the provider-cause vocabulary is one list, spelled the same way everywhere", (t) => {
   const authority = literalsInDeclaration(
-    join(HOST, "provider-failure-classification.ts"),
+    join(HOST, "provider-failure-classes.generated.ts"),
     "PROVIDER_FAILURE_CLASSES",
   ).map((entry) => entry.value);
   assert.ok(authority.length > 0, "the classifier's own list must be readable");
 
-  // The wire contract DERIVES its union from that same list rather than re-spelling it, so what
-  // there is to check is that derivation: the property must read the classifier's own identifier,
-  // and the mirrors must agree with the list. A hand-spelled contract union would pass a member
-  // comparison while being free to drift on the next edit, which is the defect this rule prevents.
   const contractSource = readFileSync(TAVERN_CONTRACT, "utf8");
-  // ... and both browser mirrors spell it by hand.
-  const mirrors = CLIENT_MIRRORS.map((file) => ({
-    where: file.replace(/\\/gu, "/").split("/dialogue-web/").pop(),
-    members: literalsInDeclaration(file, "PROVIDER_FAILURES").map((entry) => entry.value),
-  }));
+  const classificationSource = readFileSync(join(HOST, "provider-failure-classification.ts"), "utf8");
+  const mirrors = [
+    ...CLIENT_MIRRORS.map((file) => ({
+      where: file.replace(/\\/gu, "/").split("/dialogue-web/").pop(),
+      members: literalsInDeclaration(join(WEB, "provider-failure-classes.generated.ts"), "PROVIDER_FAILURES").map(
+        (entry) => entry.value,
+      ),
+      usesGenerated: readFileSync(file, "utf8").includes("provider-failure-classes.generated"),
+    })),
+  ];
 
   const failures = [];
   const declared = new Set(authority);
-  // Whitespace-insensitive: the property and its derived enum are the same fact however prettier
-  // folds them. Matching one line would fail on a line break and pass on a reformat that hand-spelled
-  // the members - the shape this rule exists to prevent.
+  if (!classificationSource.includes("provider-failure-classes.generated"))
+    failures.push("provider-failure-classification.ts does not derive from provider-failure-classes.generated");
   if (!/providerFailure:[\s\S]{0,200}?PROVIDER_FAILURE_CLASSES/u.test(contractSource))
     failures.push("the wire contract spells its provider-cause union by hand instead of deriving it");
   for (const mirror of mirrors) {
+    if (!mirror.usesGenerated)
+      failures.push(`${mirror.where} does not derive from provider-failure-classes.generated`);
     const set = new Set(mirror.members);
     for (const member of declared) {
       if (!set.has(member)) failures.push(`${mirror.where} does not recognise ${JSON.stringify(member)}`);

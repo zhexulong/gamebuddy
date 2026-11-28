@@ -1,0 +1,21 @@
+{
+  "schema": "vocabulary-contract/v1",
+  "purpose": "The three primary tavern navigation item identifiers declared by the browser contract and live gates.",
+  "members": ["chat", "memory", "characters"],
+  "outputs": {
+    "typebox": {
+      "path": "host/src/tavern/browser-contract/tavern-navigation-item-ids.generated.ts",
+      "symbol": "NavigationItemId",
+      "type": "TavernBrowserNavigationItemIdV1"
+    },
+    "ts": {
+      "path": "dialogue-web/src/tavern-navigation-item-ids.generated.ts",
+      "symbol": "NAVIGATION_ITEM_IDS",
+      "type": "TavernNavigationItemIdV1"
+    },
+    "mjs": {
+      "path": "tools/tavern-navigation-item-ids.generated.mjs",
+      "symbol": "CONTRACT_NAVIGATION_ITEM_IDS"
+    }
+  }
+}

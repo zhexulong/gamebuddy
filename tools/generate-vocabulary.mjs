@@ -69,7 +69,7 @@ const TARGETS = Object.freeze({
 const IDENTIFIER = /^[A-Za-z_$][\w$]*$/u;
 const NAMESPACE = /^[A-Za-z_][\w.]*$/u;
 /** A member is a wire token or a key name: both languages spell it the same way, so this is the whole alphabet. */
-const MEMBER = /^[A-Za-z][A-Za-z0-9_]*$/u;
+const MEMBER = /^[A-Za-z][A-Za-z0-9_-]*$/u;
 /**
  * The formatter's line width (`biome.json`). The tracked file IS the generated text, so a line the formatter would
  * rewrap is a byte that does not reproduce - and the reproducibility gate compares bytes.

@@ -106,11 +106,12 @@ export const gateDeclaration = {
 };
 
 import { spawnSync } from "node:child_process";
-import { existsSync, readFileSync, readdirSync, statSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
+import { createRequire } from "node:module";
 import { dirname, join, relative, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
-import { createRequire } from "node:module";
 import { cleanOutputLines } from "../../tools/lib/subprocess-output.mjs";
+import { collectDeclarationLiterals } from "../../tools/lib/ts-declaration-literals.mjs";
 
 // TypeScript is a per-package dependency here (`host/node_modules`), so it is resolved through the Host's own
 // manifest rather than from the repository root, where no `typescript` is installed.
@@ -304,7 +305,7 @@ function constInitializer(sourceFile, name) {
   let found;
   walk(sourceFile, (node) => {
     if (found !== undefined) return;
-    if (!ts.isVariableDeclaration(node) || !ts.isIdentifier(node.name) || node.name.text !== name) return;
+    if (!(ts.isVariableDeclaration(node) && ts.isIdentifier(node.name)) || node.name.text !== name) return;
     found = node.initializer;
   });
   return found;
@@ -514,7 +515,7 @@ function contractSchemas(sources, file) {
   const sourceFile = sources.source(file);
   const schemas = [];
   walk(sourceFile, (node) => {
-    if (!ts.isVariableDeclaration(node) || !ts.isIdentifier(node.name)) return;
+    if (!(ts.isVariableDeclaration(node) && ts.isIdentifier(node.name))) return;
     const initializer = node.initializer === undefined ? undefined : unwrap(node.initializer);
     if (initializer === undefined || !ts.isCallExpression(initializer)) return;
     const callee = initializer.expression.getText(sourceFile);
@@ -1325,7 +1326,7 @@ function failClosedSites(sources) {
   for (const file of sources.files(sources.path(...HOST))) {
     const sourceFile = sources.source(file);
     walk(sourceFile, (node) => {
-      if (!ts.isCallExpression(node) || !ts.isPropertyAccessExpression(node.expression)) return;
+      if (!(ts.isCallExpression(node) && ts.isPropertyAccessExpression(node.expression))) return;
       if (node.expression.name.text !== "Check") return;
       const reference = node.expression.expression;
       const declared = ts.isIdentifier(reference)
@@ -1365,7 +1366,7 @@ function importClosure(sources, file, depth = 3) {
         continue;
       }
       for (const statement of sourceFile.statements) {
-        if (!ts.isImportDeclaration(statement) || !ts.isStringLiteral(statement.moduleSpecifier)) continue;
+        if (!(ts.isImportDeclaration(statement) && ts.isStringLiteral(statement.moduleSpecifier))) continue;
         const specifier = statement.moduleSpecifier.text;
         if (!specifier.startsWith(".")) continue;
         const base = resolve(dirname(current), specifier.replace(/\.js$/u, ""));
@@ -1867,29 +1868,17 @@ const TAVERN_MIRRORS = [
 const GAME_MIRROR = ["dialogue-web", "src", "composed-reference-game-browser-api.ts"];
 const CORE_HANDLER = ["host", "src", "reference-pipeline-dialogue-web.core.ts"];
 
-/** The string literals of a named `const`, read from the declaration itself. */
+/** The string literals of a named `const`, read from the declaration itself (or its relative import). */
 function literalsInDeclaration(sources, file, name, property = null) {
-  const sourceFile = sources.source(file);
-  const found = [];
-  walk(sourceFile, (node) => {
-    if (!ts.isVariableDeclaration(node) || !ts.isIdentifier(node.name) || node.name.text !== name) return;
-    const scope =
-      property === null
-        ? node
-        : (() => {
-            let hit = null;
-            walk(node, (inner) => {
-              if (ts.isPropertyAssignment(inner) && inner.name.getText(sourceFile) === property) hit = inner;
-            });
-            return hit;
-          })();
-    if (scope === null) return;
-    walk(scope, (inner) => {
-      if (ts.isStringLiteral(inner) && BOUNDED_CODE.test(inner.text))
-        found.push({ value: inner.text, where: at(sources.root, inner, sourceFile, file) });
-    });
+  return collectDeclarationLiterals({
+    ts,
+    readSourceFile: (target) => sources.source(target),
+    formatWhere: (node, sourceFile, target) => at(sources.root, node, sourceFile, target),
+    pattern: BOUNDED_CODE,
+    file,
+    name,
+    property,
   });
-  return found;
 }
 
 /** The literal members of a named type alias. */
@@ -1900,7 +1889,7 @@ function literalsInTypeAlias(sources, file, name) {
     if (!ts.isTypeAliasDeclaration(node) || node.name.text !== name) return;
     const members = ts.isUnionTypeNode(node.type) ? node.type.types : [node.type];
     for (const member of members) {
-      if (!ts.isLiteralTypeNode(member) || !ts.isStringLiteral(member.literal)) continue;
+      if (!(ts.isLiteralTypeNode(member) && ts.isStringLiteral(member.literal))) continue;
       found.push({ value: member.literal.text, where: at(sources.root, member, sourceFile, file) });
     }
   });
@@ -1959,7 +1948,7 @@ function producedCodes(sources, file) {
       insideProblemCodeFunction(node)
     )
       found.push({ value: node.expression.text, where: at(sources.root, node.expression, sourceFile, file) });
-    if (!ts.isCallExpression(node) || !ts.isIdentifier(node.expression)) return;
+    if (!(ts.isCallExpression(node) && ts.isIdentifier(node.expression))) return;
     const index = arity.get(node.expression.text);
     if (index === undefined) return;
     const argument = node.arguments[index];
@@ -2011,7 +2000,7 @@ function runCodes(sources) {
     for (const entry of producedCodes(sources, file)) {
       produced += 1;
       producedSet.add(entry.value);
-      if (!declaredTavern.has(entry.value) && !game.has(entry.value))
+      if (!(declaredTavern.has(entry.value) || game.has(entry.value)))
         violations.push({
           rank: 3,
           where: entry.where,
@@ -2101,7 +2090,7 @@ function routeDescriptors(sources) {
   const routes = [];
   const unresolved = [];
   walk(sourceFile, (node) => {
-    if (!ts.isCallExpression(node) || !ts.isIdentifier(node.expression) || node.expression.text !== "route") return;
+    if (!(ts.isCallExpression(node) && ts.isIdentifier(node.expression)) || node.expression.text !== "route") return;
     const argument = node.arguments[0];
     if (argument === undefined || !ts.isObjectLiteralExpression(argument)) {
       unresolved.push(at(sources.root, node, sourceFile, file));
@@ -2156,12 +2145,12 @@ function runRoutes(sources) {
   for (const file of hostFiles) {
     const sourceFile = sources.source(file);
     walk(sourceFile, (node) => {
-      if (!ts.isCallExpression(node) || !ts.isPropertyAccessExpression(node.expression)) return;
+      if (!(ts.isCallExpression(node) && ts.isPropertyAccessExpression(node.expression))) return;
       if (node.expression.name.text !== "includes" && node.expression.name.text !== "some") return;
       const receiver = node.expression.expression.getText(sourceFile);
       if (!/routeIds|ROUTE_IDS|routeId/iu.test(receiver)) return;
       for (const argument of node.arguments) {
-        if (!ts.isStringLiteral(argument) || !/^[a-z][a-z0-9._-]*$/u.test(argument.text)) continue;
+        if (!(ts.isStringLiteral(argument) && /^[a-z][a-z0-9._-]*$/u.test(argument.text))) continue;
         if (declared.has(argument.text)) continue;
         violations.push({
           rank: 3,
@@ -2289,14 +2278,14 @@ function catalogueStrings(sources) {
     if (!CATALOGUE_FILE.test(file)) continue;
     const sourceFile = sources.source(file);
     walk(sourceFile, (node) => {
-      if (!ts.isVariableDeclaration(node) || !ts.isIdentifier(node.name)) return;
+      if (!(ts.isVariableDeclaration(node) && ts.isIdentifier(node.name))) return;
       if (node.name.text !== "en" && node.name.text !== "zh") return;
       if (node.initializer === undefined) return;
       const initializer = unwrap(node.initializer);
       if (!ts.isObjectLiteralExpression(initializer)) return;
       for (const property of initializer.properties) {
         if (!ts.isPropertyAssignment(property)) continue;
-        if (!ts.isStringLiteral(property.initializer) && !ts.isNoSubstitutionTemplateLiteral(property.initializer))
+        if (!(ts.isStringLiteral(property.initializer) || ts.isNoSubstitutionTemplateLiteral(property.initializer)))
           continue;
         entries.push({
           locale: node.name.text === "en" ? "en" : "zh-CN",
@@ -2468,7 +2457,7 @@ function moduleSurface(sources, file) {
   const sourceFile = sources.source(file);
   const surface = { declared: new Map(), aliases: new Map(), stars: [], imports: new Map() };
   for (const statement of sourceFile.statements) {
-    if (!ts.isImportDeclaration(statement) || !ts.isStringLiteral(statement.moduleSpecifier)) continue;
+    if (!(ts.isImportDeclaration(statement) && ts.isStringLiteral(statement.moduleSpecifier))) continue;
     const clause = statement.importClause;
     if (clause === undefined || clause.namedBindings === undefined || !ts.isNamedImports(clause.namedBindings))
       continue;
@@ -2989,10 +2978,10 @@ function declaredDeciders(sources, file) {
     }
     if (!ts.isVariableStatement(statement)) continue;
     for (const declaration of statement.declarationList.declarations) {
-      if (!ts.isIdentifier(declaration.name) || !DECISION_VERB.test(declaration.name.text)) continue;
+      if (!(ts.isIdentifier(declaration.name) && DECISION_VERB.test(declaration.name.text))) continue;
       const initializer = declaration.initializer;
       if (initializer === undefined) continue;
-      if (!ts.isArrowFunction(initializer) && !ts.isFunctionExpression(initializer)) continue;
+      if (!(ts.isArrowFunction(initializer) || ts.isFunctionExpression(initializer))) continue;
       found.push({
         name: declaration.name.text,
         outcomes: answerOutcomes(initializer.type, sourceFile),
@@ -3062,7 +3051,7 @@ function deciderCallSites(sources, parsed, deciders) {
   for (const [file, sourceFile] of parsed) {
     const binding = new Map();
     for (const statement of sourceFile.statements) {
-      if (!ts.isImportDeclaration(statement) || !ts.isStringLiteral(statement.moduleSpecifier)) continue;
+      if (!(ts.isImportDeclaration(statement) && ts.isStringLiteral(statement.moduleSpecifier))) continue;
       if (statement.importClause === undefined) continue;
       const target = parsedSpecifier(parsed, file, statement.moduleSpecifier.text);
       if (target === null) continue;
@@ -3076,7 +3065,7 @@ function deciderCallSites(sources, parsed, deciders) {
     }
     if (binding.size === 0) continue;
     walk(sourceFile, (node) => {
-      if (!ts.isCallExpression(node) || !ts.isIdentifier(node.expression)) return;
+      if (!(ts.isCallExpression(node) && ts.isIdentifier(node.expression))) return;
       const bound = binding.get(node.expression.text);
       if (bound === undefined) return;
       if (bound.declarer === file) return;

@@ -77,14 +77,8 @@ export const MIRROR_FILES = [
   join(WEB, "management-pipeline-api.ts"),
 ];
 
-/**
- * The composed game client's mirrors of `game_browser_api/v1`.
- *
- * Two modules, because the companion Mod's outcome vocabulary is declared in both: the client's own
- * validator list and the presentation module's label list are one fact with two spellings, and a
- * token one of them does not know refuses the whole registration reply.
- */
-export const GAME_MIRROR_FILES = [join(WEB, "composed-reference-game-browser-api.ts"), join(WEB, "game-presentation.ts")];
+/** The composed game client's mirrors of `game_browser_api/v1`. */
+export const GAME_MIRROR_FILES = [join(WEB, "composed-reference-game-browser-api.ts")];
 
 /**
  * Each mirrored vocabulary: the mirror's own declaration name, and the contract
@@ -111,19 +105,10 @@ export const MIRRORED_VOCABULARIES = [
   { mirror: "CANCEL_DISPOSITIONS", contract: { name: "CancelTurnResultV1Schema", property: "disposition" } },
   { mirror: "STATUS_DISPOSITIONS", contract: { name: "MessageSubmissionStatusV1Schema", property: "disposition" } },
   { mirror: "OPERATION_AVAILABILITY", contract: { name: "TavernBrowserOperationV1Schema", property: "availability" } },
-  { mirror: "NAVIGATION_ITEM_IDS", contract: { name: "NavigationItemId" } },
-  // The release gate's own three id list. It is in `tools/`, not the bundle, but it is the same fact spelled by
-  // hand: a gate that pins the contract's navigation items must know the item the contract added, by name.
-  {
-    mirror: "CONTRACT_NAVIGATION_ITEM_IDS",
-    mirrorFile: join(REPO, "tools/run-tavern-release-live-gate.mjs"),
-    contract: { name: "NavigationItemId" },
-  },
   { mirror: "NAVIGATION_AVAILABILITY", contract: { name: "NavigationItem", property: "availability" } },
   { mirror: "WORLD_INFO_STATES", contract: { name: "WorldInfoBindingState" } },
   { mirror: "VOICE_SURFACE_STATES", contract: { name: "TavernVoiceSurfaceStateV1Schema", property: "state" } },
   { mirror: "EVENT_TYPES", contract: { name: "BrowserEventV1Schema", property: "eventType" } },
-  { mirror: "RESYNC_REASONS", contract: { name: "BrowserEventV1Schema", property: "reason" } },
   { mirror: "SUBMIT_LOCALES", contract: { name: "SubmitMessageCommandV1Schema", property: "locale" } },
   { mirror: "WORLD_INFO_KEYS", contract: { name: "WorldInfoStateV1Schema", properties: true } },
   {
@@ -141,18 +126,6 @@ export const MIRRORED_VOCABULARIES = [
   // The four states a connection row can be in. `connection-store.ts` derives both its record type and its
   // untrusted-record check from this one union, so this list is the only hand copy of it left.
   { mirror: "CONNECTION_READINESS", contract: { name: "TavernConnectionReadinessV1Schema" } },
-  // The embedded runtime's thinking levels. The connection contract now derives its union from
-  // `COMPANION_THINKING_LEVELS`, so what is left to hold is the two browser ends that cannot import it: the
-  // connection panel's own list and the model-profile editor's suggestions.
-  {
-    mirror: "MODEL_PROFILE_THINKING_LEVEL_SUGGESTIONS",
-    mirrorFile: join(WEB, "components/management-panels.tsx"),
-    contract: { file: "host/src/runtime-identity.ts", name: "COMPANION_THINKING_LEVELS" },
-  },
-  {
-    mirror: "CONNECTION_THINKING_LEVELS",
-    contract: { file: "host/src/runtime-identity.ts", name: "COMPANION_THINKING_LEVELS" },
-  },
   // The fields the player may fill on a connection, and the shapes the escape hatch may name. Both are
   // closed unions on the wire and both are read by the management mirror's own validators: a field the
   // mirror does not list is refused (`setupFields.every(isOneOf)`), so a Host that admits `apiKeyRequired`
@@ -208,7 +181,6 @@ export const GAME_MIRRORED_VOCABULARIES = [
   { mirror: "PREREQUISITE_STATUSES", contract: { name: "PrerequisiteStatus" } },
   { mirror: "INSTANCE_STATUSES", contract: { name: "InstanceStatus" } },
   { mirror: "CONNECTION_STATUSES", contract: { name: "ConnectionStatus" } },
-  { mirror: "COMPANION_MOD_OUTCOMES", contract: { name: "CompanionModOutcome" } },
   { mirror: "GAME_FACTS", contract: { name: "GameFactPatchV1Schema", discriminant: "fact" } },
   { mirror: "STARDEW_WINDOW_MODES", contract: { name: "STARDEW_WINDOW_MODES" } },
 ];
@@ -379,10 +351,8 @@ function mirrorName(file) {
 
 test("vocabulary-drift.1: the contract's declarations are read, not assumed", (t) => {
   const derived = new Map(MIRRORED_VOCABULARIES.map((entry) => [entry.mirror, contractVocabulary(entry.contract)]));
-  assert.equal(derived.get("NAVIGATION_ITEM_IDS").size, 3, "NavigationItemId is a three-member union");
   assert.equal(derived.get("WORLD_INFO_STATES").size, 4, "WorldInfoBindingState is a four-member union");
   assert.equal(derived.get("EVENT_TYPES").size, 5, "BrowserEventV1Schema declares five eventType members");
-  assert.equal(derived.get("RESYNC_REASONS").size, 4, "the resync payload declares four reasons");
   assert.equal(derived.get("SUBMIT_LOCALES").size, 2, "chat.submit accepts two locales");
   assert.deepEqual(
     [...derived.get("WORLD_INFO_KEYS")].sort(),
@@ -449,15 +419,15 @@ test("vocabulary-drift.2: every mirror IS the contract's vocabulary, not a stale
 });
 
 test("vocabulary-drift.3 (mutation): a short mirror and an invented member are both reported", (t) => {
-  const authority = contractVocabulary({ name: "NavigationItemId" });
-  const short = new Set([...authority].filter((member) => member !== "characters"));
-  assert.deepEqual(vocabularyDrift("mutation.ts NAVIGATION_ITEM_IDS", short, authority), [
-    'mutation.ts NAVIGATION_ITEM_IDS does not know declared member "characters"',
+  const authority = contractVocabulary({ name: "WorldInfoBindingState" });
+  const short = new Set([...authority].filter((member) => member !== "pending"));
+  assert.deepEqual(vocabularyDrift("mutation.ts WORLD_INFO_STATES", short, authority), [
+    'mutation.ts WORLD_INFO_STATES does not know declared member "pending"',
   ]);
   assert.deepEqual(vocabularyDrift("mutation.ts WORLD_INFO_STATES", new Set([...authority, "locked"]), authority), [
     'mutation.ts WORLD_INFO_STATES invents a member no contract declares "locked"',
   ]);
-  assert.deepEqual(vocabularyDrift("mutation.ts NAVIGATION_ITEM_IDS", new Set(authority), authority), []);
+  assert.deepEqual(vocabularyDrift("mutation.ts WORLD_INFO_STATES", new Set(authority), authority), []);
   t.diagnostic("vocabulary-drift.3: a missing member and an invented member are each reported by member, not by position");
 });
 

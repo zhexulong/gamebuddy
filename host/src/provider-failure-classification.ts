@@ -12,21 +12,8 @@
  * union below - or nothing at all when the message carries no evidence. The raw text
  * stays on stderr for the operator.
  */
-export const PROVIDER_FAILURE_CLASSES = [
-  "credential_rejected",
-  "model_not_served",
-  "rate_limited",
-  "context_overflow",
-  "endpoint_unreachable",
-] as const;
-
-/**
- * One member of the list above. The type is DERIVED from the runtime list rather than
- * declared beside it: this set now crosses three boundaries (the observer's sink, the
- * durable turn record, the browser contract), and a type that could disagree with the
- * list is the drift this derivation removes.
- */
-export type ProviderFailureClass = (typeof PROVIDER_FAILURE_CLASSES)[number];
+import { PROVIDER_FAILURE_CLASSES, type ProviderFailureClass } from "./provider-failure-classes.generated.js";
+export { PROVIDER_FAILURE_CLASSES, type ProviderFailureClass };
 
 /**
  * Whether an untyped value (a decoded store row, a frozen command) is one of the classes.

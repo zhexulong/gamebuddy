@@ -43,6 +43,9 @@ export type TavernBrowserOperationV1 = Readonly<{
   routeId: string;
 }>;
 
+import type { ProviderFailureV1 } from "./provider-failure-classes.generated";
+import type { TurnProblemCodeV1 } from "./turn-terminal-failure-reasons.generated";
+
 export type BrowserMessageV1 = Readonly<{
   handle: string;
   role: "player" | "companion";
@@ -57,14 +60,9 @@ export type BrowserTurnV1 = Readonly<{
   state: "queued" | "running" | "response_visible" | "stopping" | "completed" | "cancelled" | "failed";
   projectionRevision: number;
   canCancel: boolean;
-  problemCode?: "interrupted" | "no_visible_presentation" | "runtime_unavailable" | "storage_unavailable";
+  problemCode?: TurnProblemCodeV1;
   /** Why the endpoint refused the request, when the Host could classify it. */
-  providerFailure?:
-    | "credential_rejected"
-    | "model_not_served"
-    | "rate_limited"
-    | "context_overflow"
-    | "endpoint_unreachable";
+  providerFailure?: ProviderFailureV1;
   /** The generation that wrote the visible reply stopped at the model's length ceiling. */
   truncated?: true;
 }>;

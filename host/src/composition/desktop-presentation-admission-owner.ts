@@ -43,6 +43,7 @@ import {
 } from "../settings/player-preference-store.js";
 import {
   type ComposedTavernProfile,
+  TAVERN_NAVIGATION_ITEM_IDS_V1,
   composeReferenceTavernProfile,
   composeTavernProfile,
 } from "../tavern/browser-contract/index.js";
@@ -1550,7 +1551,7 @@ export function composeTavernManagementProfile(): ComposedTavernProfile {
     // A mounted Memory route is paired with the Memory navigation item; the
     // item only projects `available` after the exact-bound read succeeds. The
     // characters item is paired with the companion library routes.
-    navigationItemIds: ["chat", "memory", "characters"],
+    navigationItemIds: [...TAVERN_NAVIGATION_ITEM_IDS_V1],
   });
 }
 

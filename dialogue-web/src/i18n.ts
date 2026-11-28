@@ -1,6 +1,7 @@
 export type Locale = "en" | "zh-CN";
 
 import { assertNever } from "./assert-never.js";
+import type { TavernConnectionThinkingLevelV1 } from "./model-thinking-levels.generated.js";
 
 /**
  * The first-paint cache of the interface language, and NOT its authority.
@@ -2873,10 +2874,7 @@ export function messages(locale: Locale): Messages {
   return locale === "zh-CN" ? zh : en;
 }
 
-export function thinkingLevelDisplayLabel(
-  labels: Messages,
-  level: "off" | "minimal" | "low" | "medium" | "high" | "xhigh" | "max",
-): string {
+export function thinkingLevelDisplayLabel(labels: Messages, level: TavernConnectionThinkingLevelV1): string {
   switch (level) {
     case "off":
       return `${level} · ${labels.connectionLevelOff}`;

@@ -10,7 +10,10 @@ import {
   TavernAppearanceChoiceV1Schema,
   type TavernAppearanceChoiceV1,
 } from "./tavern-appearance-choices.generated.js";
-export { TavernAppearanceChoiceV1Schema, type TavernAppearanceChoiceV1 };
+import { BrowserEventResyncReasonV1Schema } from "./chat-event-stream-resync-reasons.generated.js";
+import { BrowserTurnProblemCodeV1Schema } from "./turn-terminal-failure-reasons.generated.js";
+import { NavigationItemId, type TavernBrowserNavigationItemIdV1 } from "./tavern-navigation-item-ids.generated.js";
+export { TavernAppearanceChoiceV1Schema, type TavernAppearanceChoiceV1, type TavernBrowserNavigationItemIdV1 };
 
 export const TAVERN_BROWSER_API_V1 = "tavern_browser_api/v1" as const;
 export const TAVERN_BROWSER_API_VERSION = 1 as const;
@@ -352,14 +355,7 @@ export const BrowserTurnV1Schema = strictObject({
   ]),
   projectionRevision: Revision,
   canCancel: Type.Boolean(),
-  problemCode: Type.Optional(
-    Type.Union([
-      Type.Literal("interrupted"),
-      Type.Literal("no_visible_presentation"),
-      Type.Literal("runtime_unavailable"),
-      Type.Literal("storage_unavailable"),
-    ]),
-  ),
+  problemCode: Type.Optional(BrowserTurnProblemCodeV1Schema),
   /**
    * Why the endpoint refused the request, when the Host could classify it.
    *
@@ -1152,7 +1148,6 @@ export const TavernBrowserOperationV1Schema = strictObject({
   availability: Type.Union([Type.Literal("available"), Type.Literal("busy"), Type.Literal("unavailable")]),
   routeId: Type.String({ minLength: 1, maxLength: 128, pattern: "^[a-z][a-z0-9._-]*$" }),
 });
-const NavigationItemId = Type.Union([Type.Literal("chat"), Type.Literal("memory"), Type.Literal("characters")]);
 /**
  * The navigation items this contract declares, read off `NavigationItemId`'s own arms.
  *
@@ -2829,12 +2824,7 @@ export const BrowserEventV1Schema = Type.Union([
     ...EventBase,
     eventType: Type.Literal("stream.resync_required"),
     payload: strictObject({
-      reason: Type.Union([
-        Type.Literal("gap"),
-        Type.Literal("epoch_changed"),
-        Type.Literal("restart"),
-        Type.Literal("ambiguous_cursor"),
-      ]),
+      reason: BrowserEventResyncReasonV1Schema,
     }),
   }),
 ]);
@@ -4334,7 +4324,6 @@ export type StCardImportHistoryEntryV1 = Static<typeof StCardImportHistoryEntryV
 export type StCardImportHistoryV1 = Static<typeof StCardImportHistoryV1Schema>;
 export type TavernBrowserOperationV1 = Static<typeof TavernBrowserOperationV1Schema>;
 export type TavernStateEventStreamV1 = Static<typeof TavernStateEventStreamV1Schema>;
-export type TavernBrowserNavigationItemIdV1 = Static<typeof NavigationItemId>;
 export type SubmitMessageCommandV1 = Static<typeof SubmitMessageCommandV1Schema>;
 export type SwipeSelectCommandV1 = Static<typeof SwipeSelectCommandV1Schema>;
 export type SwipeSelectResultV1 = Static<typeof SwipeSelectResultV1Schema>;

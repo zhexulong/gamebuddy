@@ -251,10 +251,32 @@ function stringLiterals(node) {
   return values;
 }
 
-/** The string members of a string-literal array constant, by name. */
+function resolveImportedStringArray(sourceFile, name) {
+  for (const statement of sourceFile.statements) {
+    if (!typescript.isImportDeclaration(statement) || !typescript.isStringLiteral(statement.moduleSpecifier)) continue;
+    const specifier = statement.moduleSpecifier.text;
+    if (!specifier.startsWith(".")) continue;
+    const bindings = statement.importClause?.namedBindings;
+    if (bindings === undefined || !typescript.isNamedImports(bindings)) continue;
+    for (const element of bindings.elements) {
+      if (element.name.text !== name) continue;
+      const dir = resolve(sourceFile.fileName, "..");
+      const target = specifier.endsWith(".js")
+        ? resolve(dir, `${specifier.slice(0, -3)}.ts`)
+        : resolve(dir, `${specifier}.ts`);
+      if (statSync(target, { throwIfNoEntry: false })?.isFile()) {
+        return stringArray(parseFile(target), (element.propertyName ?? element.name).text);
+      }
+    }
+  }
+  return null;
+}
+
+/** The string members of a string-literal array constant, by name (following a relative import when moved). */
 function stringArray(sourceFile, name) {
   const initializer = constantsOf(sourceFile).get(name);
-  return initializer === undefined ? null : stringLiterals(unwrap(initializer));
+  if (initializer !== undefined) return stringLiterals(unwrap(initializer));
+  return resolveImportedStringArray(sourceFile, name);
 }
 
 /** The properties of an object literal (symbol-named, string-literal-named and identifier-named). */

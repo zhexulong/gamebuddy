@@ -1,10 +1,11 @@
 import { randomBytes } from "node:crypto";
 import { type BrowserEventV1, TavernBrowserValidatorsV1 } from "./browser-contract/index.js";
+import type { ResyncReason } from "../chat-event-stream-resync-reasons.generated.js";
 
 const HANDLE_PATTERN = /^[A-Za-z0-9_-]{22,128}$/u;
 const DEFAULT_WINDOW = 64;
 
-export type ResyncReason = "gap" | "epoch_changed" | "restart" | "ambiguous_cursor";
+export type { ResyncReason };
 type ChatEventStreamCursor = Readonly<{ epoch: string; sequence: number }>;
 type ChatEventStreamSubscription = Readonly<{
   epoch: string;

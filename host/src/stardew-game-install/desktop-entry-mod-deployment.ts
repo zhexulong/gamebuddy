@@ -7,28 +7,8 @@ import {
   type StardewCompanionModPackage,
 } from "./deployment.js";
 import { discoverStardewGameInstallation, type StardewGameInstallationResolution } from "./discovery.js";
-
-/**
- * One bounded lowercase token per outcome, matching the shape the Desktop launcher
- * validates a bootstrap status stage by (`^[a-z][a-z0-9-]{0,63}$`), so the
- * announced outcome is also a legal last-stage diagnostic.
- */
-export type CompanionGameModDeploymentOutcome =
-  | "companion-mod-current"
-  | "companion-mod-installed"
-  | "companion-mod-updated"
-  | "companion-mod-game-not-found"
-  | "companion-mod-choice-required"
-  | "companion-mod-unavailable"
-  | "companion-mod-game-installation-not-found"
-  | "companion-mod-smapi-not-installed"
-  | "companion-mod-mods-directory-missing"
-  | "companion-mod-mods-directory-not-writable"
-  | "companion-mod-existing-mod-version-requires-consent"
-  | "companion-mod-foreign-mod-present"
-  | "companion-mod-installed-mod-manifest-unreadable"
-  | "companion-mod-package-invalid"
-  | "companion-mod-deployment-incomplete";
+import type { CompanionGameModDeploymentOutcome } from "../companion-mod-outcomes.generated.js";
+export type { CompanionGameModDeploymentOutcome };
 
 /** Exhaustive: a new deployment failure cannot be added without naming its token. */
 const FAILURE_OUTCOMES: Readonly<Record<StardewCompanionModDeploymentFailure, CompanionGameModDeploymentOutcome>> =

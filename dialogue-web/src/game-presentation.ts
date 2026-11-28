@@ -1,4 +1,5 @@
 import { assertNever } from "./assert-never";
+import { COMPANION_MOD_OUTCOMES } from "./companion-mod-outcomes.generated.js";
 import type { GameBrowserStateV1 } from "./composed-reference-game-browser-api";
 import type { StardewInstallationMutationV1 } from "./composed-reference-game-browser-api";
 import type { Messages } from "./i18n";
@@ -558,23 +559,7 @@ export function deriveCapabilityBoard(labels: Messages, projection: GameProjecti
  * test cannot enumerate a type, and it is declared once so the label function, the ready/not-ready split and the
  * exhaustiveness test all derive from the same list instead of three copies of it.
  */
-export const COMPANION_MOD_OUTCOMES = [
-  "companion-mod-installed",
-  "companion-mod-current",
-  "companion-mod-updated",
-  "companion-mod-game-not-found",
-  "companion-mod-choice-required",
-  "companion-mod-unavailable",
-  "companion-mod-game-installation-not-found",
-  "companion-mod-smapi-not-installed",
-  "companion-mod-mods-directory-missing",
-  "companion-mod-mods-directory-not-writable",
-  "companion-mod-existing-mod-version-requires-consent",
-  "companion-mod-foreign-mod-present",
-  "companion-mod-installed-mod-manifest-unreadable",
-  "companion-mod-package-invalid",
-  "companion-mod-deployment-incomplete",
-] as const;
+export { COMPANION_MOD_OUTCOMES };
 
 /**
  * Whether the companion Mod is actually in the player's `Mods/GameBuddy` after an install.

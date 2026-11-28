@@ -1,0 +1,22 @@
+{
+  "schema": "vocabulary-contract/v1",
+  "purpose": "The four closed problemCode values a failed Chat turn can carry across the store, wire contract, and browser UI.",
+  "members": ["interrupted", "no_visible_presentation", "runtime_unavailable", "storage_unavailable"],
+  "outputs": {
+    "typebox": {
+      "path": "host/src/tavern/browser-contract/turn-terminal-failure-reasons.generated.ts",
+      "symbol": "BrowserTurnProblemCodeV1Schema",
+      "type": "BrowserTurnProblemCodeV1"
+    },
+    "host": {
+      "path": "host/src/turn-terminal-failure-reasons.generated.ts",
+      "symbol": "TURN_TERMINAL_FAILURE_REASONS",
+      "type": "TurnTerminalFailureReason"
+    },
+    "ts": {
+      "path": "dialogue-web/src/turn-terminal-failure-reasons.generated.ts",
+      "symbol": "TURN_PROBLEM_CODES",
+      "type": "TurnProblemCodeV1"
+    }
+  }
+}

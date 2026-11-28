@@ -43,24 +43,6 @@ function mirrorList(source, name) {
   return new Set([...match[1].matchAll(/"([^"]+)"/gu)].map((entry) => entry[1]));
 }
 
-/** One `const NAME = Type.Union([Type.Literal("…"), …]);` list from the contract. */
-function contractLiteralUnion(source, name) {
-  const start = source.indexOf(`const ${name} = Type.Union([`);
-  if (start === -1) throw new Error(`contract_literal_union_not_found:${name}`);
-  const end = source.indexOf("\n]);", start);
-  if (end === -1) throw new Error(`contract_literal_union_unterminated:${name}`);
-  return new Set([...source.slice(start, end).matchAll(/Type\.Literal\("([^"]+)"\)/gu)].map((match) => match[1]));
-}
-
-/** One `export type NAME = "…" | "…";` list from the Host module that produces the vocabulary. */
-function hostTypeUnion(source, name) {
-  const start = source.indexOf(`export type ${name} =`);
-  if (start === -1) throw new Error(`host_type_union_not_found:${name}`);
-  const end = source.indexOf(";", start);
-  if (end === -1) throw new Error(`host_type_union_unterminated:${name}`);
-  return new Set([...source.slice(start, end).matchAll(/"([^"]+)"/gu)].map((match) => match[1]));
-}
-
 const diff = (left, right) => ({
   missing: [...left].filter((member) => !right.has(member)).sort(),
   extra: [...right].filter((member) => !left.has(member)).sort(),
@@ -145,14 +127,22 @@ const DEPLOYMENT = "host/src/stardew-game-install/desktop-entry-mod-deployment.t
  * The population is the contract's own list, and the drift is reported by token rather than by count, so the next
  * member fails here in milliseconds instead of in a live run.
  */
-test("the companion Mod's outcomes are one list: the contract, the browser mirror, and the launcher that produces them", () => {
-  const declared = contractLiteralUnion(readFileSync(CONTRACT, "utf8"), "CompanionModOutcome");
-  const mirrored = mirrorList(readFileSync(MIRROR, "utf8"), "COMPANION_MOD_OUTCOMES");
-  const produced = hostTypeUnion(readFileSync(DEPLOYMENT, "utf8"), "CompanionGameModDeploymentOutcome");
+test("the companion Mod's outcomes are one list: the contract, the browser mirror, and the launcher that produces them", async () => {
+  const { members } = JSON.parse(readFileSync("contracts/companion-mod-deployment-outcomes.v1.json", "utf8"));
+  const declared = new Set(members);
+  const { CompanionModOutcome } = await import(
+    "../../host/src/game-browser-contract/companion-mod-outcomes.generated.ts"
+  );
+  const { COMPANION_GAME_MOD_DEPLOYMENT_OUTCOMES } = await import("../../host/src/companion-mod-outcomes.generated.ts");
+  const { COMPANION_MOD_OUTCOMES } = await import("../../dialogue-web/src/companion-mod-outcomes.generated.ts");
+  const { COMPANION_MOD_OUTCOMES: presentationOutcomes } = await import("../../dialogue-web/src/game-presentation.ts");
 
+  const contractSchemaTokens = new Set(CompanionModOutcome.anyOf.map((arm) => arm.const));
   for (const [label, counterpart] of [
-    ["the browser mirror", mirrored],
-    ["the launcher's own outcome type", produced],
+    ["the TypeBox wire schema", contractSchemaTokens],
+    ["the browser mirror", new Set(COMPANION_MOD_OUTCOMES)],
+    ["the presentation mapper", new Set(presentationOutcomes)],
+    ["the launcher generated list", new Set(COMPANION_GAME_MOD_DEPLOYMENT_OUTCOMES)],
   ]) {
     const tokens = diff(declared, counterpart);
     assert.deepEqual(
@@ -164,6 +154,9 @@ test("the companion Mod's outcomes are one list: the contract, the browser mirro
         `  - in ${label}, not declared by the contract: [${tokens.extra.join(", ")}]`,
     );
   }
+  assert.ok(readFileSync(DEPLOYMENT, "utf8").includes("companion-mod-outcomes.generated.js"));
+  assert.ok(readFileSync(CONTRACT, "utf8").includes("companion-mod-outcomes.generated.js"));
+  assert.ok(readFileSync(MIRROR, "utf8").includes("companion-mod-outcomes.generated.js"));
 
   assert.ok(declared.size >= 3, `examined ${declared.size} companion-Mod outcome token(s)`);
 });
