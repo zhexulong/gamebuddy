@@ -74,7 +74,7 @@ jobs:
       # `0 violations` at 08:36:11 and `host build:test` failed one second later with 32 TS2307. Both trees are read
       # now, and the install above is the one after the build.
       - run: pnpm install --frozen-lockfile
-      - run: node tools/check-vendor-build-artifacts.mjs
+      - run: node gates/arch/check-vendor-build-artifacts.mjs
       - run: pnpm check:dist-runtime-exports
       - run: pnpm check:host-windows-test-preflight
       - run: pnpm test:host-windows-test-preflight
@@ -161,7 +161,7 @@ jobs:
       # §2 runs. A runner has no game folder, so the Mod half prints `head_build_mod_skipped:` and the
       # step exits 0 with that marker - the marker is what makes it "not measured" rather than a pass.
       - run: pnpm check:head-build
-      - run: node tools/check-publint.mjs
+      - run: node gates/arch/check-publint.mjs
       - run: pnpm report:clones
       # This builds only the browser's contributor-quality bundle; ordinary CI
       # has no authority to assemble a Host production generation.
@@ -339,7 +339,7 @@ jobs:
         working-directory: vendor/pi-koe/packages/voice-protocol
       - run: pnpm install --frozen-lockfile
       # See the `host` job: the gate reads the installed copy, which the install above creates.
-      - run: node tools/check-vendor-build-artifacts.mjs
+      - run: node gates/arch/check-vendor-build-artifacts.mjs
       - run: pnpm check:dist-runtime-exports
       # The two gates that need it. `pnpm build:test` under host is the locked entry (`build-test-artifact`),
       # which is what `assertLiveRunArtifactFresh` in the harness loader requires.
@@ -355,14 +355,14 @@ jobs:
       # that artifact cannot be built outside the release pipeline: `build-production-artifact` refuses without a
       # verified bundled runtime (`verified_bundled_runtime_input_required`), so on a runner with no such input the step
       # could only ever be red. It runs in `release-windows.yml`, immediately after the generation is assembled.
-      - run: node tools/check-release-generation-self-contained.mjs
-      - run: node --test tools/check-release-generation-self-contained.test.mjs
+      - run: node gates/product/check-release-generation-self-contained.mjs
+      - run: node --test gates/product/check-release-generation-self-contained.test.mjs
       # A shipped bundle must not name the machine that built it. Measured: `bun build` inlined
       # `E:\\projects\\ai-game-companion\\vendor\\...` into `__dirname`/`__filename` for the CommonJS dependencies
       # it bundles, and the release lane only noticed at packaging time - six files, on a path that means
       # nothing on a player's machine. This job runs the same build, so it can say so on the push instead.
-      - run: node tools/check-vendored-bundle-leaks.mjs
-      - run: node --test tools/check-vendored-bundle-leaks.test.mjs
+      - run: node gates/arch/check-vendored-bundle-leaks.mjs
+      - run: node --test gates/arch/check-vendored-bundle-leaks.test.mjs
       # A workflow expression may only use the contexts GitHub allows in that position. Measured: `if: ${{ secrets.X }}`
       # makes GitHub reject the whole file with "Unrecognized named-value: 'secrets'", and
       # `KEY: ${{ env.KEY }}` re-exporting a value an earlier step wrote to GITHUB_ENV is always empty. Neither is

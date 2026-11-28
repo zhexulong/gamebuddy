@@ -975,17 +975,19 @@ test("listChats filters archived and trashed rows and restore returns a thread t
   const results = await mounted(`
     const secondStore = store();
     const secondCreation = createProfileAwareChatThreadCreationCapability(secondStore, { async readExact() { return { profileId: "profile_01", revision: 1, canonicalHash: "a".repeat(64) }; } });
-    await secondCreation.createExplicit({ chatThreadId: "thread_arch", companionId: "companion_01", continuityId: "continuity_01", chatSurfaceSessionId: "surface_arch", profileId: "profile_01", profileRevision: 1, profileCanonicalHash: "a".repeat(64) });
+    await secondCreation.createExplicit({ chatThreadId: "thread_arch", companionId: "companion_01", continuityId: "continuity_01", chatSurfaceSessionId: "surface_arch", profileId: "profile_01", profileRevision: 1, profileCanonicalHash: "a".repeat(64), opening: "blank" });
     const archHandle = lease.browserProjection.projectChatHandle("thread_arch", "surface_arch");
-    await service.transitionLifecycle({ chatHandle: archHandle, expectedManagementRevision: 1, operation: "archive" });
+    await service.transitionLifecycle({ apiVersion: 1, chatHandle: archHandle, expectedManagementRevision: 1, operation: "archive" });
     const activeBefore = await service.listChats({ apiVersion: 1, state: "active" });
     const archivedBefore = await service.listChats({ apiVersion: 1, state: "archived" });
     const trashedBefore = await service.listChats({ apiVersion: 1, state: "trashed" });
-    await service.transitionLifecycle({ chatHandle: archHandle, expectedManagementRevision: 2, operation: "trash" });
+    await service.transitionLifecycle({ apiVersion: 1, chatHandle: archHandle, expectedManagementRevision: 2, operation: "trash" });
     const trashedAfterTrash = await service.listChats({ apiVersion: 1, state: "trashed" });
-    await service.transitionLifecycle({ chatHandle: archHandle, expectedManagementRevision: 3, operation: "restore" });
+    await service.transitionLifecycle({ apiVersion: 1, chatHandle: archHandle, expectedManagementRevision: 3, operation: "restore" });
+    const archivedAfterRestore = await service.listChats({ apiVersion: 1, state: "archived" });
+    await service.transitionLifecycle({ apiVersion: 1, chatHandle: archHandle, expectedManagementRevision: 4, operation: "restore" });
     const activeAfterRestore = await service.listChats({ apiVersion: 1, state: "active" });
-    process.stdout.write(JSON.stringify({ activeBefore, archivedBefore, trashedBefore, trashedAfterTrash, activeAfterRestore }));
+    process.stdout.write(JSON.stringify({ activeBefore, archivedBefore, trashedBefore, trashedAfterTrash, archivedAfterRestore, activeAfterRestore }));
     await service.close();
     await lease.close();
     await shared.close();
@@ -994,6 +996,9 @@ test("listChats filters archived and trashed rows and restore returns a thread t
   const archivedBefore = results.archivedBefore as { chats: Array<{ status: string; managementRevision: number }> };
   const trashedBefore = results.trashedBefore as { chats: Array<{ status: string }> };
   const trashedAfterTrash = results.trashedAfterTrash as { chats: Array<{ status: string }> };
+  const archivedAfterRestore = results.archivedAfterRestore as {
+    chats: Array<{ status: string; managementRevision: number }>;
+  };
   const activeAfterRestore = results.activeAfterRestore as { chats: Array<{ status: string }> };
   assert.equal(activeBefore.chats.length, 1);
   assert.equal(archivedBefore.chats.length, 1);
@@ -1002,5 +1007,8 @@ test("listChats filters archived and trashed rows and restore returns a thread t
   assert.equal(trashedBefore.chats.length, 0);
   assert.equal(trashedAfterTrash.chats.length, 1);
   assert.equal(trashedAfterTrash.chats[0]?.status, "trashed");
+  assert.equal(archivedAfterRestore.chats.length, 1);
+  assert.equal(archivedAfterRestore.chats[0]?.status, "archived");
+  assert.equal(archivedAfterRestore.chats[0]?.managementRevision, 4);
   assert.equal(activeAfterRestore.chats.length, 2);
 });

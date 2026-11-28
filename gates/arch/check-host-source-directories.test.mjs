@@ -27,7 +27,7 @@ import {
 import { repositoryRoot as findRepositoryRoot } from "../../tools/lib/repository-root.mjs";
 
 const repositoryRoot = findRepositoryRoot(import.meta.url);
-const gate = resolve(repositoryRoot, "tools", "check-host-source-directories.mjs");
+const gate = resolve(repositoryRoot, "gates", "arch", "check-host-source-directories.mjs");
 
 /** A tree the gate must judge, built on disk so `git ls-files` is the listing exactly as in the product. */
 function tree({ files }) {
@@ -264,6 +264,6 @@ test("the gate's source names the finding it produces", () => {
   // The gate must read the index, not a directory listing of the worktree: a lane's half-written directory is
   // not repository content, and a claim about it is not a claim the tree makes.
   assert.match(source, /"ls-files", "-z"/);
-  assert.ok(readdirSync(resolve(repositoryRoot, "tools")).includes("check-host-source-directories.mjs"));
+  assert.ok(readdirSync(resolve(repositoryRoot, "gates", "arch")).includes("check-host-source-directories.mjs"));
   assert.ok(relative(repositoryRoot, gate).length > 0);
 });

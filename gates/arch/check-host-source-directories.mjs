@@ -101,7 +101,7 @@ export const STATED_GAME_MODULE_PLACEMENT = new Map([
     {
       reason:
         "a composition root, not game logic: it assembles the Stardew guardian platform and the desktop/native seams, " +
-        "and `tools/check-host-game-physical-seam.mjs` blocks those imports under `host/src/games/`",
+        "and `gates/product/check-host-game-physical-seam.mjs` blocks those imports under `host/src/games/`",
       blockedBy: [
         "./stardew-game-install/desktop-entry-mod-deployment.js",
         "./windows-reparse-inspector/index.js",
@@ -114,7 +114,9 @@ export const STATED_GAME_MODULE_PLACEMENT = new Map([
   ],
 ]);
 
-const isSource = (path) => SOURCE_EXTENSIONS.some((extension) => path.endsWith(extension));
+const isSource = (path) =>
+  SOURCE_EXTENSIONS.some((extension) => path.endsWith(extension)) ||
+  (path.includes("/test-fixtures/") && path.endsWith(".json"));
 const isDocument = (path) => path.endsWith(DOCUMENT_EXTENSION);
 const basenameOf = (path) => path.split("/").at(-1) ?? "";
 const directoryOf = (path) => path.split("/").slice(0, -1).join("/");

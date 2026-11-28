@@ -11,7 +11,7 @@ import {
   censusLine,
   gateDeclaration,
   RULES,
-} from "../../check-live-run-preset-surface.mjs";
+} from "../../../gates/product/check-live-run-preset-surface.mjs";
 import { assertNonVacuous } from "../../lib/assert-non-vacuous.mjs";
 import {
   assertLiveRunPersonaMounted,
@@ -394,7 +394,7 @@ test("an empty or macro-laden world book is refused", { skip: REQUIRES_HOST_BUIL
 // mounts must be the preset that declares itself this surface's.
 // ---------------------------------------------------------------------------------------------------------------------
 
-const GATE = fileURLToPath(new URL("../../check-live-run-preset-surface.mjs", import.meta.url));
+const GATE = fileURLToPath(new URL("../../../gates/product/check-live-run-preset-surface.mjs", import.meta.url));
 
 /** The reviewable document a preset is, reduced to the two fields a declaration is read from. */
 const preset = (name, description = "") =>

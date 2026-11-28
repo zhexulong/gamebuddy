@@ -46,9 +46,9 @@ test("follows static relative imports and re-exports, reporting each banned lega
   await withFixture(
     {
       "host/src/main.ts": 'import "./safe";\n',
-      "host/src/farmhand-companion-preview.ts": 'export { value } from "../../tools/relay";\n',
-      "host/src/safe.ts": 'export * from "../../tools/continuity-authority-coordinator/worker";\n',
-      "host/src/relay.ts": 'export { value } from "../../tools/game-origin-authority/origin";\n',
+      "host/src/farmhand-companion-preview.ts": 'export { value } from "./relay";\n',
+      "host/src/safe.ts": 'export * from "./continuity-authority-coordinator/worker";\n',
+      "host/src/relay.ts": 'export { value } from "./game-origin-authority/origin";\n',
       "host/src/continuity-authority-coordinator/worker.ts": "export const value = 1;\n",
       "host/src/game-origin-authority/origin.ts": "export const value = 2;\n",
     },
@@ -674,10 +674,10 @@ test("ignores erased import type authority contracts but rejects runtime authori
       "host/src/main.ts": 'import "./consumer";\n',
       "host/src/farmhand-companion-preview.ts": "export {};\n",
       "host/src/consumer.ts": [
-        'import type { SemanticStore } from "../../tools/continuity-semantic-store/continuity-semantic-production-store";',
-        'import { semanticStore } from "../../tools/continuity-semantic-store/continuity-semantic-production-store";',
-        'import SemanticStoreDefault from "../../tools/continuity-semantic-store/continuity-semantic-production-store";',
-        'import * as SemanticStoreNamespace from "../../tools/continuity-semantic-store/continuity-semantic-production-store";',
+        'import type { SemanticStore } from "./continuity-semantic-store/continuity-semantic-production-store";',
+        'import { semanticStore } from "./continuity-semantic-store/continuity-semantic-production-store";',
+        'import SemanticStoreDefault from "./continuity-semantic-store/continuity-semantic-production-store";',
+        'import * as SemanticStoreNamespace from "./continuity-semantic-store/continuity-semantic-production-store";',
         "void semanticStore; void SemanticStoreDefault; void SemanticStoreNamespace;",
       ].join("\n"),
       "host/src/continuity-semantic-store/continuity-semantic-production-store.ts": "export const semanticStore = 1;\n",
@@ -717,10 +717,10 @@ test("excludes erased TypeScript type references while retaining mixed runtime a
     "host/src/main.ts": 'import "./consumer";\n',
     "host/src/farmhand-companion-preview.ts": "export {};\n",
     "host/src/consumer.ts": [
-      'type Direct = import("../../tools/continuity-semantic-store/continuity-semantic-production-store").SemanticStore;',
-      'type Query = typeof import("../../tools/continuity-semantic-store/continuity-semantic-production-store");',
-      'import { type SemanticStore } from "../../tools/continuity-semantic-store/continuity-semantic-production-store";',
-      'export { type SemanticStore } from "../../tools/continuity-semantic-store/continuity-semantic-production-store";',
+      'type Direct = import("./continuity-semantic-store/continuity-semantic-production-store").SemanticStore;',
+      'type Query = typeof import("./continuity-semantic-store/continuity-semantic-production-store");',
+      'import { type SemanticStore } from "./continuity-semantic-store/continuity-semantic-production-store";',
+      'export { type SemanticStore } from "./continuity-semantic-store/continuity-semantic-production-store";',
       "export type { Direct, Query, SemanticStore };",
     ].join("\n"),
     [authority]: "export const semanticStore = 1; export type SemanticStore = typeof semanticStore;\n",
@@ -738,8 +738,8 @@ test("excludes erased TypeScript type references while retaining mixed runtime a
     {
       ...erasedOnly,
       "host/src/consumer.ts": [
-        'import { type SemanticStore, semanticStore } from "../../tools/continuity-semantic-store/continuity-semantic-production-store";',
-        'export { type SemanticStore, semanticStore } from "../../tools/continuity-semantic-store/continuity-semantic-production-store";',
+        'import { type SemanticStore, semanticStore } from "./continuity-semantic-store/continuity-semantic-production-store";',
+        'export { type SemanticStore, semanticStore } from "./continuity-semantic-store/continuity-semantic-production-store";',
         "void semanticStore;",
       ].join("\n"),
     },
@@ -772,7 +772,7 @@ test("treats runtime dynamic-import member access as an ingress, not an erased t
       "host/src/main.ts": 'import "./consumer";\n',
       "host/src/farmhand-companion-preview.ts": "export {};\n",
       "host/src/consumer.ts":
-        'import("../../tools/tavern/chat-thread-store").then(({ acceptP4MountedPlayerMessage }) => void acceptP4MountedPlayerMessage);\n',
+        'import("./tavern/chat-thread-store").then(({ acceptP4MountedPlayerMessage }) => void acceptP4MountedPlayerMessage);\n',
       "host/src/tavern/chat-thread-store.ts": "export const acceptP4MountedPlayerMessage = 1;\n",
     },
     (root) => {
@@ -794,12 +794,12 @@ test("recognizes all current erased import-type forms but never erases executabl
   await withFixture(
     {
       "host/src/main.ts": [
-        'type A = import("../../tools/legacy").Thing;',
-        'type B = typeof import("../../tools/legacy");',
-        'type C = { field: import("../../tools/legacy").Thing };',
-        'type D = () => Promise<import("../../tools/legacy").Thing>;',
-        'const value: import("../../tools/legacy").Thing | null = null;',
-        'void import("../../tools/legacy").then(() => undefined);',
+        'type A = import("./legacy").Thing;',
+        'type B = typeof import("./legacy");',
+        'type C = { field: import("./legacy").Thing };',
+        'type D = () => Promise<import("./legacy").Thing>;',
+        'const value: import("./legacy").Thing | null = null;',
+        'void import("./legacy").then(() => undefined);',
       ].join("\n"),
       "host/src/farmhand-companion-preview.ts": "export {};\n",
       "host/src/legacy.ts": "export type Thing = string;\n",
@@ -1007,7 +1007,7 @@ test("does not mistake member calls or class/object methods named import for dyn
     {
       "host/src/main.ts": [
         "const imports = { import() {} };",
-        'imports.import("../../tools/not-a-module");',
+        'imports.import("./not-a-module");',
         "class Loader { import() {} }",
         "new Loader().import();",
         "export {};",
@@ -1048,7 +1048,7 @@ test("does not mistake the st-card async import method declaration for a dynamic
 test("fails closed on dynamic imports within template interpolation expressions", async () => {
   await withFixture(
     {
-      "host/src/main.ts": 'const request = `load ${import("../../tools/lazy")}`;\nexport {};\n',
+      "host/src/main.ts": 'const request = `load ${import("./lazy")}`;\nexport {};\n',
       "host/src/farmhand-companion-preview.ts": "export {};\n",
     },
     (root) => {
@@ -1069,7 +1069,7 @@ test("fails closed on dynamic imports within template interpolation expressions"
 test("detects explicit legacy adoption functions only in the transitive production closure", async () => {
   await withFixture(
     {
-      "host/src/main.ts": 'import { run } from "../../tools/reachable"; run();\n',
+      "host/src/main.ts": 'import { run } from "./reachable"; run();\n',
       "host/src/farmhand-companion-preview.ts": "export {};\n",
       "host/src/reachable.ts": "export const run = () => adoptLegacyPartition();\n",
       "host/src/unused.ts": "adoptLegacyPartition();\n",
@@ -1242,10 +1242,10 @@ test("enforces the generic mounted-turn facade, coordinator, authority, store, a
     "host/src/farmhand-companion-preview.ts": "export {};\n",
     [acceptanceFacade]: 'import "./player-turn-acceptance.internal";\n',
     [acceptanceBridge]: [
-      'import type { HostDeploymentManifest } from "../../deployment-manifest.js";',
-      'import type { MountedChatRuntimeLease } from "../../continuity-semantic-production-coordinator/continuity-semantic-production-coordinator.js";',
-      'import { acceptMountedDurableTurn, consumeMountedDurableAdmission } from "../../continuity-semantic-production-coordinator/continuity-semantic-production-coordinator.internal.js";',
-      'import { acceptMountedPlayerMessage, type AcceptedQueuedTurn } from "../../tools/chat-thread-store.js";',
+      'import type { HostDeploymentManifest } from "../deployment-manifest.js";',
+      'import type { MountedChatRuntimeLease } from "../continuity-semantic-production-coordinator/continuity-semantic-production-coordinator.js";',
+      'import { acceptMountedDurableTurn, consumeMountedDurableAdmission } from "../continuity-semantic-production-coordinator/continuity-semantic-production-coordinator.internal.js";',
+      'import { acceptMountedPlayerMessage, type AcceptedQueuedTurn } from "./chat-thread-store.js";',
       "type MountedAcceptanceCommand = Readonly<{ text: string; locale: string; idempotencyKey: string; expectedDraftRevision: number }>;",
       "export async function acceptMountedDurableTurnFromFacade(manifest: HostDeploymentManifest, lease: MountedChatRuntimeLease, command: MountedAcceptanceCommand): Promise<AcceptedQueuedTurn> {",
       "  return acceptMountedDurableTurn(manifest, lease, admission => consumeMountedDurableAdmission(admission, binding => acceptMountedPlayerMessage(binding, command)));",
@@ -1253,19 +1253,19 @@ test("enforces the generic mounted-turn facade, coordinator, authority, store, a
     ].join("\n"),
     [claimFacade]: 'import "./provider-attempt-claim.internal";\n',
     [claimBridge]: [
-      'import type { HostDeploymentManifest } from "../../deployment-manifest.js";',
-      'import type { MountedChatRuntimeLease } from "../../continuity-semantic-production-coordinator/continuity-semantic-production-coordinator.js";',
-      'import { claimMountedAttempt, consumeMountedAttemptAdmission } from "../../continuity-semantic-production-coordinator/continuity-semantic-production-coordinator.internal.js";',
-      'import { claimMountedAttempt as claimStoreMountedAttempt, type AttemptStartingTurn } from "../../tools/chat-thread-store.js";',
+      'import type { HostDeploymentManifest } from "../deployment-manifest.js";',
+      'import type { MountedChatRuntimeLease } from "../continuity-semantic-production-coordinator/continuity-semantic-production-coordinator.js";',
+      'import { claimMountedAttempt, consumeMountedAttemptAdmission } from "../continuity-semantic-production-coordinator/continuity-semantic-production-coordinator.internal.js";',
+      'import { claimMountedAttempt as claimStoreMountedAttempt, type AttemptStartingTurn } from "./chat-thread-store.js";',
       "export async function claimMountedProviderAttemptFromFacade(manifest: HostDeploymentManifest, lease: MountedChatRuntimeLease): Promise<AttemptStartingTurn> {",
       "  return claimMountedAttempt(manifest, lease, admission => consumeMountedAttemptAdmission(admission, binding => claimStoreMountedAttempt(binding)));",
       "}",
     ].join("\n"),
     [providerStart]: [
-      'import { startMountedAttempt, consumeMountedAttemptInvocationAdmission } from "../../continuity-semantic-production-coordinator/continuity-semantic-production-coordinator.internal.js";',
-      'import type { MountedChatRuntimeLease } from "../../continuity-semantic-production-coordinator/continuity-semantic-production-coordinator.js";',
-      'import type { HostDeploymentManifest } from "../../deployment-manifest.js";',
-      'import { runMountedProviderStartLedger, type NativeChatPreviewPublisher } from "../../tools/p4-provider-start-execution.js";',
+      'import { startMountedAttempt, consumeMountedAttemptInvocationAdmission } from "../continuity-semantic-production-coordinator/continuity-semantic-production-coordinator.internal.js";',
+      'import type { MountedChatRuntimeLease } from "../continuity-semantic-production-coordinator/continuity-semantic-production-coordinator.js";',
+      'import type { HostDeploymentManifest } from "../deployment-manifest.js";',
+      'import { runMountedProviderStartLedger, type NativeChatPreviewPublisher } from "./p4-provider-start-execution.js";',
       "export async function startMountedChatProvider(manifest: HostDeploymentManifest, lease: MountedChatRuntimeLease, previewPublisher?: NativeChatPreviewPublisher) {",
       "  return await startMountedAttempt(manifest, lease, invocation => consumeMountedAttemptInvocationAdmission(invocation, scope => runMountedProviderStartLedger(scope, previewPublisher)));",
       "}",
@@ -1274,8 +1274,8 @@ test("enforces the generic mounted-turn facade, coordinator, authority, store, a
       "export async function runMountedProviderStartLedger(scope: unknown, preview?: unknown) { return scope ?? preview; }\n",
     [transitionAuthority]: "export function createMountedTurnTransitionAuthority() {}\n",
     [coordinator]: [
-      'import { createMountedTurnTransitionAuthority } from "../../tavern/chat-thread-store.mounted-turn-transition.internal.js";',
-      'import { transitionMountedProviderStart, transitionMountedPresentation } from "../../tavern/chat-thread-store.js";',
+      'import { createMountedTurnTransitionAuthority } from "../tavern/chat-thread-store.mounted-turn-transition.internal.js";',
+      'import { transitionMountedProviderStart, transitionMountedPresentation } from "../tavern/chat-thread-store.js";',
       "export const acceptMountedDurableTurn = 1; export const consumeMountedDurableAdmission = 2;",
       "export const claimMountedAttempt = 3; export const consumeMountedAttemptAdmission = 4;",
       "export const startMountedAttempt = 5; export const consumeMountedAttemptInvocationAdmission = 6;",
@@ -1293,17 +1293,17 @@ test("enforces the generic mounted-turn facade, coordinator, authority, store, a
   for (const [name, source, expectedKind] of [
     [
       "authority mint",
-      'import { createMountedTurnTransitionAuthority } from "../../tools/tavern/chat-thread-store.mounted-turn-transition.internal";\n',
+      'import { createMountedTurnTransitionAuthority } from "./tavern/chat-thread-store.mounted-turn-transition.internal";\n',
       "unauthorized_mounted_turn_transition_authority_import",
     ],
     [
       "provider transition",
-      'import { transitionMountedProviderStart } from "../../tools/tavern/chat-thread-store";\n',
+      'import { transitionMountedProviderStart } from "./tavern/chat-thread-store";\n',
       "unauthorized_mounted_turn_store_ingress_import",
     ],
     [
       "presentation transition",
-      'import { transitionMountedPresentation } from "../../tools/tavern/chat-thread-store";\n',
+      'import { transitionMountedPresentation } from "./tavern/chat-thread-store";\n',
       "unauthorized_mounted_turn_store_ingress_import",
     ],
     [
@@ -1342,10 +1342,10 @@ test("enforces the generic mounted-turn facade, coordinator, authority, store, a
     {
       ...intended,
       [providerStart]: [
-        'import { startMountedAttempt, consumeMountedAttemptInvocationAdmission } from "../../continuity-semantic-production-coordinator/continuity-semantic-production-coordinator.internal.js";',
-        'import type { MountedChatRuntimeLease } from "../../continuity-semantic-production-coordinator/continuity-semantic-production-coordinator.js";',
-        'import type { HostDeploymentManifest } from "../../deployment-manifest.js";',
-        'import { runMountedProviderStartLedger, type NativeChatPreviewPublisher, type NativeChatSpeechSink } from "../../tools/p4-provider-start-execution.js";',
+        'import { startMountedAttempt, consumeMountedAttemptInvocationAdmission } from "../continuity-semantic-production-coordinator/continuity-semantic-production-coordinator.internal.js";',
+        'import type { MountedChatRuntimeLease } from "../continuity-semantic-production-coordinator/continuity-semantic-production-coordinator.js";',
+        'import type { HostDeploymentManifest } from "../deployment-manifest.js";',
+        'import { runMountedProviderStartLedger, type NativeChatPreviewPublisher, type NativeChatSpeechSink } from "./p4-provider-start-execution.js";',
         "export async function startMountedChatProvider(manifest: HostDeploymentManifest, lease: MountedChatRuntimeLease, previewPublisher?: NativeChatPreviewPublisher, speechSink?: NativeChatSpeechSink) {",
         "  return await startMountedAttempt(manifest, lease, invocation => consumeMountedAttemptInvocationAdmission(invocation, scope => runMountedProviderStartLedger(scope, previewPublisher, speechSink)));",
         "}",
@@ -1362,10 +1362,10 @@ test("enforces the generic mounted-turn facade, coordinator, authority, store, a
     {
       ...intended,
       [providerStart]: [
-        'import { startMountedAttempt, consumeMountedAttemptInvocationAdmission } from "../../continuity-semantic-production-coordinator/continuity-semantic-production-coordinator.internal.js";',
-        'import type { MountedChatRuntimeLease } from "../../continuity-semantic-production-coordinator/continuity-semantic-production-coordinator.js";',
-        'import type { HostDeploymentManifest } from "../../deployment-manifest.js";',
-        'import { runMountedProviderStartLedger, type NativeChatPacingChoice, type NativeChatPreviewPublisher, type NativeChatSpeechSink } from "../../tools/p4-provider-start-execution.js";',
+        'import { startMountedAttempt, consumeMountedAttemptInvocationAdmission } from "../continuity-semantic-production-coordinator/continuity-semantic-production-coordinator.internal.js";',
+        'import type { MountedChatRuntimeLease } from "../continuity-semantic-production-coordinator/continuity-semantic-production-coordinator.js";',
+        'import type { HostDeploymentManifest } from "../deployment-manifest.js";',
+        'import { runMountedProviderStartLedger, type NativeChatPacingChoice, type NativeChatPreviewPublisher, type NativeChatSpeechSink } from "./p4-provider-start-execution.js";',
         "export async function startMountedChatProvider(manifest: HostDeploymentManifest, lease: MountedChatRuntimeLease, previewPublisher?: NativeChatPreviewPublisher, speechSink?: NativeChatSpeechSink, pacing?: NativeChatPacingChoice) {",
         "  return await startMountedAttempt(manifest, lease, invocation => consumeMountedAttemptInvocationAdmission(invocation, scope => runMountedProviderStartLedger(scope, previewPublisher, speechSink, pacing)));",
         "}",
@@ -1382,10 +1382,10 @@ test("enforces the generic mounted-turn facade, coordinator, authority, store, a
     {
       ...intended,
       [providerStart]: [
-        'import { startMountedAttempt, consumeMountedAttemptInvocationAdmission } from "../../continuity-semantic-production-coordinator/continuity-semantic-production-coordinator.internal.js";',
-        'import type { MountedChatRuntimeLease } from "../../continuity-semantic-production-coordinator/continuity-semantic-production-coordinator.js";',
-        'import type { HostDeploymentManifest } from "../../deployment-manifest.js";',
-        'import { runMountedProviderStartLedger, type NativeChatPreviewPublisher, type NativeChatSpeechSink } from "../../tools/p4-provider-start-execution.js";',
+        'import { startMountedAttempt, consumeMountedAttemptInvocationAdmission } from "../continuity-semantic-production-coordinator/continuity-semantic-production-coordinator.internal.js";',
+        'import type { MountedChatRuntimeLease } from "../continuity-semantic-production-coordinator/continuity-semantic-production-coordinator.js";',
+        'import type { HostDeploymentManifest } from "../deployment-manifest.js";',
+        'import { runMountedProviderStartLedger, type NativeChatPreviewPublisher, type NativeChatSpeechSink } from "./p4-provider-start-execution.js";',
         "export async function startMountedChatProvider(manifest: HostDeploymentManifest, lease: MountedChatRuntimeLease, previewPublisher?: NativeChatPreviewPublisher, speechSink?: NativeChatSpeechSink) {",
         "  return await startMountedAttempt(manifest, lease, invocation => consumeMountedAttemptInvocationAdmission(invocation, scope => runMountedProviderStartLedger(scope, previewPublisher, speechSink)));",
         "}",
@@ -1426,7 +1426,7 @@ test("blocks non-coordinator semantic authority imports, the semantic backend, a
       "host/src/farmhand-companion-preview.ts": "export {};\n",
       "host/src/consumer.ts": [
         'import "./continuity-semantic-provisioning/continuity-semantic-provisioning";',
-        'export { value } from "../../tools/continuity-semantic-store/continuity-semantic-production-store";',
+        'export { value } from "./continuity-semantic-store/continuity-semantic-production-store";',
         "const created = createSemanticProductionBackend();",
         "type Legacy = SemanticProductionBackend;",
         "type Operations = SemanticProductionBackendOperations;",

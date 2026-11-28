@@ -168,7 +168,7 @@ jobs:
       # `production-artifact.config.json` declares, which is the half that named
       # `composition/companion-session-reflection.js` when this artifact was frozen a day before that module landed.
       - name: Verify the generation the release was assembled from
-        run: node tools/check-release-generation-self-contained.mjs
+        run: node gates/product/check-release-generation-self-contained.mjs
 
       - name: Verify the published generation completely
         run: node host/scripts/check-production-artifact.mjs

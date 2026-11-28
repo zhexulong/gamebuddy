@@ -58,7 +58,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { contrastRatio } from "../../tools/check-contrast-tokens.mjs";
+import { contrastRatio } from "../../gates/product/check-contrast-tokens.mjs";
 import { jsonOk, root, rootWithPlatformPreference, token } from "./composed-reference-game-fixtures";
 import { type Page, expect, test } from "./frontend-coverage";
 

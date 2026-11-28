@@ -32,7 +32,7 @@ import { dirname, join, relative, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { packageGenerationForDistribution } from "./package-player-distribution.mjs";
 import { reportPackagingCompleteness } from "./verify-self-contained-generation.mjs";
-import { checkVendoredBundleLeaks } from "../../tools/check-vendored-bundle-leaks.mjs";
+import { checkVendoredBundleLeaks } from "../../gates/arch/check-vendored-bundle-leaks.mjs";
 
 const scriptPath = fileURLToPath(import.meta.url);
 const hostRoot = resolve(dirname(scriptPath), "..");
