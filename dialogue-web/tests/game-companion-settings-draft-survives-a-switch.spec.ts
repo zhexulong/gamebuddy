@@ -107,10 +107,21 @@ test("the parked Game surface is out of the flow, out of the way and out of the 
 
   // Still mounted, so the draft above survives...
   await expect(page.getByTestId("game-surface"), "the Game surface stays mounted").toHaveCount(1);
-  // ...and not drawn, not focusable, and not announced.
+  // ...and taken out of the flow (`visibility: hidden`, never `display: none`), not focusable, and not announced.
+  const parkedSlotStyle = await page
+    .locator('.surface-slot-parked:has([data-testid="game-surface"])')
+    .evaluate((element) => {
+      const style = getComputedStyle(element);
+      return { position: style.position, visibility: style.visibility };
+    });
+  expect(parkedSlotStyle, "the parked slot stays mounted out of the flow").toEqual({
+    position: "absolute",
+    visibility: "hidden",
+  });
   await expect(page.getByTestId("game-surface"), "the parked Game surface is not drawn").toBeHidden();
   await expect(
     page.getByRole("region", { name: "Game" }),
     "the parked Game surface is not in the accessibility tree",
   ).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Chat", exact: true })).toHaveAttribute("aria-current", "page");
 });

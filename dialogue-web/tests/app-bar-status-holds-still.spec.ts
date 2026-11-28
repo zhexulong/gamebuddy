@@ -329,6 +329,8 @@ test("the Game entry still takes a click while its own status word changes under
       console.log(`[app-bar-holds-still] ${locale}: the Game entry took the click in ${Date.now() - started} ms`);
       // The click is the assertion; this states that the surface it asked for is the one that arrived.
       await expect(page.getByTestId("game-surface")).toBeVisible();
+      await expect(gameEntry.first()).toHaveAttribute("aria-current", "page");
+      await expect(page.getByTestId("game-state-panel")).toHaveAttribute("data-game-state", "available");
     }
   }
 });

@@ -211,7 +211,17 @@ test("the parked conversation is one transcript, out of the way and out of the a
   // Still mounted, so its reading position and its scroll box survive...
   await expect(page.getByTestId("chat-surface"), "the conversation stays mounted").toHaveCount(1);
   await expect(page.locator("section.timeline"), "and it is still one transcript").toHaveCount(1);
-  // ...and not drawn, not focusable, and not announced.
+  // ...and taken out of the flow, not drawn, not focusable, and not announced.
+  const parkedSlotStyle = await page
+    .locator('.surface-slot-parked:has([data-testid="chat-surface"])')
+    .evaluate((element) => {
+      const style = getComputedStyle(element);
+      return { position: style.position, visibility: style.visibility };
+    });
+  expect(parkedSlotStyle, "the parked chat slot stays mounted out of the flow").toEqual({
+    position: "absolute",
+    visibility: "hidden",
+  });
   await expect(page.getByTestId("chat-surface"), "the parked conversation is not drawn").toBeHidden();
   await expect(page.getByTestId("chat-surface").locator('[data-testid="chat-announcement"]')).toBeHidden();
   await expect(
@@ -223,5 +233,7 @@ test("the parked conversation is one transcript, out of the way and out of the a
   await page.getByRole("button", { name: "Chat", exact: true }).click();
   await expect(page.getByTestId("chat-surface")).toBeVisible();
   await expect(page.locator("section.timeline")).toHaveCount(1);
+  await expect(page.locator(`li[data-handle="${messageHandle(11)}"]`)).toContainText("Line 11.");
+  expect((await readReading(page)).tailHandle).toBe(messageHandle(11));
   await expect(page.locator('[data-testid="chat-announcement"]')).toHaveCount(1);
 });

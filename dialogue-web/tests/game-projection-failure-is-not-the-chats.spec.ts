@@ -383,6 +383,8 @@ test("a Chat projection failure writes nothing to the Game surface", async ({ pa
   await page.getByRole("button", { name: "Game", exact: true }).click();
   const panel = page.getByTestId("game-state-panel");
   await expect(panel, "a Chat-side refusal may not take the Game surface").toBeVisible();
+  await expect(panel).toHaveAttribute("data-game-state", "available");
+  await expect(panel).not.toContainText("GameBuddy cannot read your game");
   await expect(page.locator(".problem-view"), "a Chat read failure is not the window's problem").toHaveCount(0);
   console.log(
     `MEASURE reverse-chat-fault: game-panel=${await panel.count()} problem-view=${await page.locator(".problem-view").count()}`,
