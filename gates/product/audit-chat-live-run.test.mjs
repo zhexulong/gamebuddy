@@ -8,7 +8,7 @@ import { fileURLToPath } from "node:url";
 import { auditChatLiveRunFile, parseAuditCliArgs } from "./audit-chat-live-run.mjs";
 
 const CLI_PATH = fileURLToPath(import.meta.url).replace(/\.test\.mjs$/, ".mjs");
-const FIXTURE_DIR = join(dirname(fileURLToPath(import.meta.url)), "fixtures", "chat-run-audit");
+const FIXTURE_DIR = join(dirname(fileURLToPath(import.meta.url)), "..", "..", "tools", "fixtures", "chat-run-audit");
 
 /** @param {string} name */
 function fixturePath(name) {

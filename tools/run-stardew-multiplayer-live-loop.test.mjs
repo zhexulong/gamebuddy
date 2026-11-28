@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
@@ -11,6 +11,7 @@ import {
   parseLoopArgs,
   parseLoopResult,
   readRunnerReport,
+  restoreCleanPairedFixtureSave,
 } from "./run-stardew-multiplayer-live-loop.mjs";
 
 const GAME = "D:\\Steam\\steamapps\\common\\Stardew Valley";
@@ -23,9 +24,11 @@ const BASE = [
   "GameBuddyFixtureRebuild_451055244",
 ];
 
-test("the required triple is enforced, and every refusal is a stable code", () => {
+test("the required arguments are enforced, and every refusal is a stable code", () => {
   assert.throws(() => parseLoopArgs([]), /missing_multiplayer_loop_argument:game-path/u);
-  assert.throws(() => parseLoopArgs(["--game-path", GAME]), /missing_multiplayer_loop_argument:expected-farmhand-id/u);
+  assert.throws(() => parseLoopArgs(["--game-path", GAME]), /missing_multiplayer_loop_argument:save-name/u);
+  const minimal = parseLoopArgs(["--game-path", GAME, "--save-name", "GameBuddyFixtureRebuild_451055244"]);
+  assert.equal(minimal.expectedFarmhandId, undefined);
   assert.throws(() => parseLoopArgs([...BASE, "--unknown", "x"]), /invalid_multiplayer_loop_argument:--unknown/u);
   assert.throws(
     () => parseLoopArgs(["--game-path", GAME, "--expected-farmhand-id", "abc", "--save-name", "GameBuddyFixture_X"]),
@@ -286,8 +289,73 @@ test("the paired runner is recognised by file name, and its world is refused fro
       ]),
     /multiplayer_loop_paired_scenario_comes_from_the_driver_table/u,
   );
-  const paired = parseLoopArgs([...BASE, "--runner", "run-stardew-native-local-player-paired-companion-live-run.mjs"]);
+  const paired = parseLoopArgs([
+    ...BASE,
+    "--runner",
+    "run-stardew-native-local-player-paired-companion-live-run.mjs",
+    "--slices",
+    "s1_attention,s2_claim,s3_night,s4_memory",
+  ]);
   assert.equal(paired.scenario, "");
+  assert.equal(paired.slices, "s1_attention,s2_claim,s3_night,s4_memory");
   // The loop's own runner still takes a scenario, because it has no driver-table row.
   assert.equal(parseLoopArgs([...BASE, "--scenario", "native_harvest_crop_v1"]).scenario, "native_harvest_crop_v1");
+});
+
+test("restoreCleanPairedFixtureSave replaces dirty saves from the template and renames mismatched save files", () => {
+  const root = mkdtempSync(join(tmpdir(), "gb-paired-restore-"));
+  try {
+    const templateDir = join(root, "template");
+    const savesRoot = join(root, "Saves");
+    mkdirSync(templateDir, { recursive: true });
+    mkdirSync(join(savesRoot, "GameBuddyFixturePaired_453048112"), { recursive: true });
+    writeFileSync(join(templateDir, "GameBuddyFixtureNavigation_447088730"), "<SaveGame>clean</SaveGame>", "utf8");
+    writeFileSync(join(templateDir, "SaveGameInfo"), "<Farmer>clean</Farmer>", "utf8");
+    writeFileSync(
+      join(savesRoot, "GameBuddyFixturePaired_453048112", "GameBuddyFixturePaired_453048112"),
+      "<SaveGame>dirty</SaveGame>",
+      "utf8",
+    );
+    writeFileSync(join(savesRoot, "GameBuddyFixturePaired_453048112", "stale_extra_file"), "dirty", "utf8");
+
+    const restored = restoreCleanPairedFixtureSave({
+      saveName: "GameBuddyFixturePaired_453048112",
+      templateDir,
+      savesRoot,
+    });
+    assert.equal(
+      readFileSync(join(restored, "GameBuddyFixturePaired_453048112"), "utf8"),
+      "<SaveGame>clean</SaveGame>",
+    );
+    assert.equal(readFileSync(join(restored, "SaveGameInfo"), "utf8"), "<Farmer>clean</Farmer>");
+    assert.throws(() => readFileSync(join(restored, "stale_extra_file"), "utf8"));
+    assert.throws(
+      () => restoreCleanPairedFixtureSave({ saveName: "MyPersonalFarm_123", templateDir, savesRoot }),
+      /invalid_paired_save_name/u,
+    );
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test("readDriverResult prefers driver-result.json over corrupted stdout and falls back to stdout when absent", async () => {
+  const { readDriverResult } = await import("./run-stardew-multiplayer-live-loop.mjs");
+  const dir = mkdtempSync(join(tmpdir(), "gb-loop-driver-result-"));
+  try {
+    const resultFile = join(dir, "driver-result.json");
+    writeFileSync(resultFile, JSON.stringify({ state: "action_failed", actionExitCode: 1 }), "utf8");
+    const fromFile = readDriverResult({
+      resultFile,
+      stdout: '[driver-phase] action_smoke\n{"state":"action_failed","broken": ',
+    });
+    assert.deepEqual(fromFile, { state: "action_failed", actionExitCode: 1 });
+
+    const fromStdout = readDriverResult({
+      resultFile: join(dir, "missing.json"),
+      stdout: '[driver-phase] action_smoke\n{"state":"action_passed","actionExitCode":0}\n',
+    });
+    assert.deepEqual(fromStdout, { state: "action_passed", actionExitCode: 0 });
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
 });

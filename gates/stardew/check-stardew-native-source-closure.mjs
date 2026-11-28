@@ -12,7 +12,11 @@ export const gateDeclaration = {
 
 import { readFile } from "node:fs/promises";
 import { resolve } from "node:path";
-import { collectCSharpSources, fileSha256, sourceManifestSha256 } from "../../tools/lib/stardew-native-source-attestation.mjs";
+import {
+  collectCSharpSources,
+  fileSha256,
+  sourceManifestSha256,
+} from "../../tools/lib/stardew-native-source-attestation.mjs";
 import { validateNativeSourceClosure } from "../../tools/lib/stardew-native-source-closure.mjs";
 import { validateNativeTransitionFamilyUniverse } from "../../tools/lib/stardew-native-transition-family-universe.mjs";
 
@@ -70,9 +74,11 @@ if (
       ),
     );
     const universeGaps = new Set(universe.families.flatMap((family) => family.gaps.map((gap) => gap.gapId)));
-    for (const edge of certificate.mechanisms.flatMap((mechanism) => mechanism.edges))
+    const edges = certificate.mechanisms.flatMap((mechanism) => mechanism.edges);
+    for (const edge of edges)
       if (!universeExits.has(edge.edgeId) && !universeGaps.has(edge.edgeId))
         throw new Error(`certificate edge not in validated universe: ${edge.edgeId}`);
+    console.log(`sources examined ${sourceFiles.length} · certificate edges examined ${edges.length}`);
     console.log(JSON.stringify(validateNativeSourceClosure(certificate, { sourceFiles })));
   } catch (error) {
     console.error(JSON.stringify({ error: error.code ?? "source_closure_check_failed", message: error.message }));

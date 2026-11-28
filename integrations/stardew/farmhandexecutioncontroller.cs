@@ -3561,6 +3561,15 @@ this.navigationApproachNative is null && this.navigationLifecycleTestAuthorizati
         this.ledger.PublishIdleAfterRelease(navigation.ExecutionId, navigation.RequestId);
     }
 
+    internal bool ExpectsSameMapWarp(string? locationName) =>
+        !string.IsNullOrEmpty(locationName)
+        && ((this.activeNavigate is { Phase: LocalNavigatePhase.AwaitingWarp } nav
+                && string.Equals(nav.ExpectedSourceLocation, locationName, StringComparison.Ordinal)
+                && string.Equals(nav.Leg.TargetLocation, locationName, StringComparison.Ordinal))
+            || (this.activeTravel is { } travel
+                && string.Equals(travel.SourceLocation, locationName, StringComparison.Ordinal)
+                && string.Equals(travel.TargetLocation, locationName, StringComparison.Ordinal)));
+
     internal void CompleteNavigationAfterWarp(bool isLocalPlayer, string? newLocation, int newTileX, int newTileY)
     {
         LocalNavigateSpec? navigation = this.activeNavigate;

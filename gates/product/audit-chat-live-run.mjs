@@ -29,7 +29,11 @@ export const gateDeclaration = {
 import { readFile, writeFile } from "node:fs/promises";
 import { resolve } from "node:path";
 import { fileURLToPath } from "node:url";
-import { buildChatRunAuditReport, formatChatRunAuditReportText, validateChatRunAudit } from "../../tools/lib/chat-run-audit.mjs";
+import {
+  buildChatRunAuditReport,
+  formatChatRunAuditReportText,
+  validateChatRunAudit,
+} from "../../tools/lib/chat-run-audit.mjs";
 
 export function parseAuditCliArgs(argv) {
   const parsed = { auditPath: undefined, reportPath: undefined, format: "text", help: false };
@@ -138,6 +142,11 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
   if (cliArgs.reportPath) {
     await writeFile(resolve(cliArgs.reportPath), JSON.stringify(outcome.report, null, 2), "utf8");
   }
+  // What the audit read. `integrity.passed` over zero turns is the `run_without_turns` finding, so the count is the
+  // population the verdict rests on - and in `--json` it goes to stderr, where the report document stays parseable.
+  const population = `turns examined ${outcome.report.summary?.turnCount ?? 0} · events examined ${outcome.report.summary?.totalEvents ?? 0}`;
+  if (cliArgs.format === "json") console.error(population);
+  else console.log(population);
   if (cliArgs.format === "json") {
     console.log(JSON.stringify(outcome.report, null, 2));
   } else {

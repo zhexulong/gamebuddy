@@ -2087,3 +2087,88 @@ test("a flush that delivered nothing reports unobserved rather than a completed 
     await service.close();
   }
 });
+
+test("world_transition hold with pending delivery never microtask-spins flushSoon and resumes on release", async () => {
+  const adapter = eventHarness();
+  const delivered: string[] = [];
+  const loop = new CompanionLoop(
+    reducedSession(async (text) => {
+      delivered.push(text);
+    }) as never,
+  );
+  let flushes = 0;
+  const originalFlush = loop.flush.bind(loop);
+  let service: CompanionHostService | undefined;
+  loop.flush = async () => {
+    flushes += 1;
+    if (flushes > 10) {
+      service?.close();
+      throw new Error(`flush_spun_during_world_transition:${String(flushes)}`);
+    }
+    return await originalFlush();
+  };
+  service = new CompanionHostService(loop, adapter.events);
+  try {
+    adapter.emit(snapshot(10));
+    adapter.emit({
+      source: "stardew_mod",
+      kind: "execution_receipt",
+      eventId: "exec_move_rejected_hold",
+      sourceEventId: "exec_move_rejected_hold",
+      correlationId: "req_face",
+      occurredAtMs: Date.now(),
+      executionId: "exec_face",
+      actionId: "face_direction",
+      state: "rejected",
+      reasonCode: "body_owned_by_movement",
+      revision: 10,
+      observedTick: 10,
+      evidence: { detail: "owner_execution_id=exec_mv_1;owner_action=move_to_tile;interruptible=true" },
+      payload: {
+        actionId: "face_direction",
+        state: "rejected",
+        reasonCode: "body_owned_by_movement",
+        evidence: { detail: "owner_execution_id=exec_mv_1;owner_action=move_to_tile;interruptible=true" },
+      },
+    } as never);
+    adapter.emit({
+      source: "stardew_mod",
+      kind: "world_fact",
+      eventId: "wf_chat_during_hold",
+      sourceEventId: "wf_chat_during_hold",
+      correlationId: "wf_chat_during_hold",
+      occurredAtMs: Date.now(),
+      semanticKind: "multiplayer_chat",
+      revision: 10,
+      observedTick: 11,
+      payload: { speaker: "Host", text: "hi" },
+    } as never);
+    await new Promise<void>((resolvePromise) => setTimeout(resolvePromise, 20));
+    assert.equal(loop.pump.isWorldTransition, true);
+    assert.equal(service.wakeReason, undefined, "wakeReason stays undefined while a world transition holds the body");
+    assert.ok(flushes <= 2, `expected held flush to park instead of spinning, saw ${String(flushes)}`);
+    assert.equal(delivered.length, 0);
+
+    adapter.emit({
+      source: "stardew_mod",
+      kind: "execution_receipt",
+      eventId: "exec_mv_1",
+      sourceEventId: "exec_mv_1",
+      correlationId: "req_mv_1",
+      occurredAtMs: Date.now(),
+      executionId: "exec_mv_1",
+      actionId: "move_to_tile",
+      state: "succeeded",
+      reasonCode: "target_reached",
+      revision: 11,
+      observedTick: 12,
+      evidence: { detail: "tile=10,10;target=10,10" },
+      payload: { actionId: "move_to_tile", state: "succeeded", reasonCode: "target_reached" },
+    } as never);
+    await new Promise<void>((resolvePromise) => setTimeout(resolvePromise, 20));
+    assert.equal(loop.pump.isWorldTransition, false);
+    assert.equal(delivered.length, 1, "held pending work delivers once the owning execution settles");
+  } finally {
+    await service.close();
+  }
+});

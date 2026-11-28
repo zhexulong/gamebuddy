@@ -1,8 +1,4 @@
-import {
-  EXPRESSION_ONLY_ACTION_IDS,
-  isExpressionOnlyAction,
-  STARDEW_ACTION_TOOL_NAMES,
-} from "./action-registry.js";
+import { EXPRESSION_ONLY_ACTION_IDS, isExpressionOnlyAction, STARDEW_ACTION_TOOL_NAMES } from "./action-registry.js";
 
 /**
  * The one Host-owned answer to "may an expression result end THIS turn", written by the turn boundary and read by the
@@ -28,16 +24,52 @@ import {
  * terminates anything - the failure direction is one extra narrated line, never a swallowed answer.
  * </p>
  */
-export type ExpressionTurnGate = { worldOpened: boolean };
+export type ExpressionTurnGate = {
+  worldOpened: boolean;
+  consecutiveExpressionCalls?: number;
+};
 
 /** The gate before any turn has bound it. Closed, so a tool that runs outside a turn can never end one. */
 export function createExpressionTurnGate(): ExpressionTurnGate {
-  return { worldOpened: false };
+  return { worldOpened: false, consecutiveExpressionCalls: 0 };
+}
+
+function setConsecutiveExpressionCalls(gate: ExpressionTurnGate, count: number): void {
+  if (Object.isFrozen(gate)) return;
+  if (Object.isExtensible(gate) || Object.hasOwn(gate, "consecutiveExpressionCalls"))
+    gate.consecutiveExpressionCalls = count;
+}
+
+/** Reset turn-scoped gate state at a turn boundary. */
+export function resetExpressionTurnGate(gate: ExpressionTurnGate, worldOpened = false): void {
+  if (Object.isFrozen(gate)) return;
+  gate.worldOpened = worldOpened;
+  setConsecutiveExpressionCalls(gate, 0);
 }
 
 /** Whether this action's result may carry the early-termination hint for the turn currently bound to the gate. */
 export function expressionResultEndsTurn(actionId: string, gate: ExpressionTurnGate | undefined): boolean {
-  return gate !== undefined && gate.worldOpened === true && isExpressionOnlyAction(actionId);
+  return (
+    gate !== undefined &&
+    isExpressionOnlyAction(actionId) &&
+    (gate.worldOpened === true || (gate.consecutiveExpressionCalls ?? 0) >= 2)
+  );
+}
+
+/** Record one finalized tool call and return whether this result carries the early-termination hint. */
+export function noteExpressionGateToolResult(
+  actionId: string,
+  gate: ExpressionTurnGate | undefined,
+  receiptPresent: boolean,
+): boolean {
+  if (gate === undefined) return false;
+  if (!isExpressionOnlyAction(actionId)) {
+    setConsecutiveExpressionCalls(gate, 0);
+    return false;
+  }
+  if (!receiptPresent) return false;
+  setConsecutiveExpressionCalls(gate, (gate.consecutiveExpressionCalls ?? 0) + 1);
+  return expressionResultEndsTurn(actionId, gate);
 }
 
 /**

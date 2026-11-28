@@ -1,4 +1,4 @@
-[CmdletBinding()]
+﻿[CmdletBinding()]
 <#
 .SYNOPSIS
   Thin parameterized shared-world (multiplayer) action driver.
@@ -34,7 +34,7 @@ param(
     [Parameter(Mandatory = $true)][string]$SaveName,
     # Empty ONLY for -ProvisionNewBinding: a new binding requires an empty expected id, and the empty id is
     # how the advertisement addresses an ownerless cabin.
-    [ValidatePattern('^([0-9]{6,20})?$')][string]$ExpectedFarmhandId = "",
+    [ValidatePattern('^(-?[0-9]{6,20})?$')][string]$ExpectedFarmhandId = "",
     [string]$Action = "",
     [string]$ResultFile = "",
     [string]$ScenarioIdentity = "",
@@ -73,6 +73,12 @@ param(
     [string]$HostPlayerScript = "",
     [string]$HostPlayerScriptRecords = ""
 )
+$script:fixtureFatalMarkers = @(
+  "GameBuddy rejected the HostAutomation fixture configuration",
+  "failed closed: System.InvalidOperationException",
+  "HostAutomation fixture initializer failed closed"
+)
+
 Set-StrictMode -Version Latest
 $ErrorActionPreference = "Stop"
 $PSNativeCommandUseErrorActionPreference = $false
@@ -158,7 +164,7 @@ function Assert-NoStardewProcesses([string]$Phase) {
     }
 }
 
-function Wait-LogMarker([string[]]$Paths, [string]$Marker, [int]$Seconds = $TimeoutSeconds) {
+function Wait-LogMarker([string[]]$Paths, [string]$Marker, [int]$Seconds = $TimeoutSeconds, [string[]]$FatalMarkers = @()) {
     $deadline = [DateTime]::UtcNow.AddSeconds($Seconds)
     do {
         Start-Sleep -Milliseconds 250
@@ -168,7 +174,14 @@ function Wait-LogMarker([string[]]$Paths, [string]$Marker, [int]$Seconds = $Time
         foreach ($candidate in $Paths) {
             if (-not (Test-Path -LiteralPath $candidate -PathType Leaf)) { continue }
             $content = [string](Get-Content -Raw -LiteralPath $candidate -ErrorAction SilentlyContinue)
-            if (-not [string]::IsNullOrEmpty($content) -and $content.Contains($Marker)) { return $true }
+            if ([string]::IsNullOrEmpty($content)) { continue }
+            $content = $content.Replace([string][char]0, '')
+      if ($content.Contains($Marker)) { return $true }
+      foreach ($fatal in $FatalMarkers) {
+        if (-not [string]::IsNullOrEmpty($fatal) -and $content.Contains($fatal)) {
+          throw "host_refused_the_fixture:$fatal"
+        }
+      }
         }
     } while ([DateTime]::UtcNow -lt $deadline)
     return $false
@@ -227,9 +240,36 @@ function Get-DriverLogTail([string[]]$Paths, [string]$MissingLabel) {
 function Stop-Smapi($Process) {
     if ($null -eq $Process) { return }
     if ($Process.HasExited) { return }
+    # THE LAUNCHER IS NOT THE GAME. `StardewModdingAPI.exe` starts `Stardew Valley.exe` as its child, so killing the launcher alone leaves
+    # the game running - measured 2026-11-27: a run ended with one window still open. Descendants are enumerated by PARENT PID (never by
+    # image name: this machine runs other node/game processes this driver does not own) and each exact PID is killed, children first.
+    $treePids = Get-DescendantProcessIds $Process.Id
     $Process.CloseMainWindow() | Out-Null
     Start-Sleep -Seconds 3
-    if (-not $Process.HasExited) { $Process.Kill() }
+    if (-not $Process.HasExited) {
+        foreach ($childPid in $treePids) {
+            try { Stop-Process -Id $childPid -Force -ErrorAction Stop } catch { }
+        }
+        $Process.Kill()
+    }
+}
+
+function Get-DescendantProcessIds([int]$RootPid) {
+    $found = New-Object System.Collections.Generic.List[int]
+    $frontier = @($RootPid)
+    while ($frontier.Count -gt 0) {
+        $next = @()
+        foreach ($parentPid in $frontier) {
+            $children = Get-CimInstance Win32_Process -Filter "ParentProcessId=$parentPid" -ErrorAction SilentlyContinue
+            foreach ($child in $children) {
+                if ($found.Contains([int]$child.ProcessId)) { continue }
+                $found.Add([int]$child.ProcessId)
+                $next += [int]$child.ProcessId
+            }
+        }
+        $frontier = $next
+    }
+    return $found.ToArray()
 }
 
 try {
@@ -469,7 +509,7 @@ try {
     $script:phase = "host_fixture_readiness"
     Write-Host ("[driver-phase] " + "host_fixture_readiness")
     $marker = "HostAutomation native world ready for save '$SaveName'; native LAN server started."
-    if (-not (Wait-LogMarker @($hostLog, $sharedHostLog) $marker $TimeoutSeconds)) {
+    if (-not (Wait-LogMarker @($hostLog, $sharedHostLog) $marker $TimeoutSeconds $script:fixtureFatalMarkers)) {
         $tail = Get-DriverLogTail @($hostLog, $sharedHostLog) 'host_log_missing'
         throw "Host did not become native-LAN ready for '$SaveName'. Log tail: $($tail.Substring([Math]::Max(0, $tail.Length - 1500)))"
     }
@@ -491,34 +531,23 @@ try {
         $script:phase = "binding_save"
         Write-Host ("[driver-phase] " + "binding_save")
         $manifestMarker = "GameBuddy issued a signed Farmhand join manifest for companion profile '$($attachment.companionId)'."
-        if (-not (Wait-LogMarker $hostLog $manifestMarker $TimeoutSeconds)) {
-            $tail = if (Test-Path -LiteralPath $hostLog -PathType Leaf) { (Get-Content -Raw -LiteralPath $hostLog) } else { "host_log_missing" }
+        if (-not (Wait-LogMarker @($hostLog, $sharedHostLog) $manifestMarker $TimeoutSeconds $script:fixtureFatalMarkers)) {
+            $tail = Get-DriverLogTail @($hostLog, $sharedHostLog) 'host_log_missing'
             throw "The Host did not persist and publish the new farmhand binding. Log tail: $($tail.Substring([Math]::Max(0, $tail.Length - 1500)))"
         }
 
-        $provisioned = [ordered]@{
-            state        = "binding_provisioned"
-            topology     = "shared_world_farmhand"
-            saveName     = $SaveName
-            farmhandId   = [string]$attachment.farmhandId
-            companionId  = [string]$attachment.companionId
-            cabinId      = [string]$attachment.cabinId
-            requestId    = [string]$attachment.requestId
-            evidence     = "the Host's own provisioning authority created the Farmhand in the empty cabin, the native save persisted the binding, and the signed manifest was issued only after that readback"
-            nextStep     = "every later gate passes -ExpectedFarmhandId $([string]$attachment.farmhandId)"
-        }
-        if (-not [string]::IsNullOrWhiteSpace($ResultFile)) {
-            Write-Json $ResultFile $provisioned
-        }
-        $provisioned | ConvertTo-Json -Depth 6 -Compress
-        return
+        # THE MINTED ID IS THIS RUN`S OWN. A provisioning pass that stops here leaves a world with one body - which is exactly what the
+        # user saw ("只有一个游戏") and what this lane exists to avoid: the Host has already admitted her, the manifest is signed, so the run
+        # goes on to launch her client with the id it just minted. The evidence travels in the final result rather than in an early one.
+        $ExpectedFarmhandId = [string]$attachment.farmhandId
+        Write-Host ("[driver-phase] binding_provisioned farmhandId=" + $ExpectedFarmhandId)
     }
 
     $script:phase = "ai_client_launch"
     Write-Host ("[driver-phase] " + "ai_client_launch")
     $aiGeneration = [guid]::NewGuid().ToString("N")
     $script:aiProcess = Start-Smapi $aiModsRoot $aiGeneration $aiLog $aiErrorLog
-    $clientAttached = Wait-LogMarker @($aiLog, $sharedAiLog) "FarmhandProvisioner reached readyToPlay with the expected native Farmhand identity and save/world scope." $TimeoutSeconds
+    $clientAttached = Wait-LogMarker @($aiLog, $sharedAiLog) "FarmhandProvisioner reached readyToPlay with the expected native Farmhand identity and save/world scope." $TimeoutSeconds $script:fixtureFatalMarkers
     if (-not $clientAttached) {
         $tail = Get-DriverLogTail @($aiLog, $sharedAiLog) 'ai_log_missing'
         throw "AI Farmhand did not reach readyToPlay. Log tail: $($tail.Substring([Math]::Max(0, $tail.Length - 1500)))"

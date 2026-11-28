@@ -248,8 +248,8 @@ public sealed class ModEntryFixtureBoundaryTests
         // lanes share so the published tile and the warped tile cannot be two searches.
         "InitializeNativePairedCompanionFixture", "TryVerifyNativePairedCompanionPlacement",
         "RefuseNativePairedCompanionPlacement", "BuildNativeLocalPairedCompanionWorld",
-        "NativeLocalPairedCompanionWorldLine", "SeedPairedCompanionFarmWork",
-        "GivePairedCompanionTheDaysKit", "TakeTheDaysKitAwayFromTheMockPlayer",
+            "NativeLocalPairedCompanionWorldLine", "SeedPairedCompanionFarmWork",
+            "GivePairedCompanionTheDaysKit", "GrantPairedCompanionDayKitItems", "TakeTheDaysKitAwayFromTheMockPlayer",
         // ...and its CLIENT half, which runs in her own process: the engine forbids the Host from moving another farmer
         // (Farmer.warpFarmer warps Game1.player of the calling process), so the placement is performed where her body is.
         "TryPlaceNativePairedCompanionFixture", "RefuseNativePairedCompanionStanding",

@@ -165,26 +165,27 @@ public sealed partial class ModEntry
 
         if (!this.nativePairedCompanionWorldSeeded)
         {
-            // THE MULTI-DAY GIVEN IS FOR A FRESH WORLD, AND THIS MAY BE A PLAYED SAVE. Measured 2026-11-26: on day 5 of
-            // an existing save the Given refused (`fixture_native_local_multi_day_bin_not_empty`) and the WHOLE paired
-            // fixture failed closed with it - no placement, no anchors, four beats measuring a world nobody built. The
-            // bin precondition is the fixture's, not this world's, so the day-and-night half is skipped BY NAME and the
-            // play-session half - the weeds, stone and mature crops the day's work needs - still runs.
+            // THE TWO GIVENS ARE THE SINGLE-PLAYER WORLD, AND THEY ARE GIVENS OF A FRESH SAVE. When this save is a played one both
+            // refuse by name (`fixture_native_local_multi_day_bin_not_empty`, `..._wearable_inventory_full`) and the world they were
+            // supposed to build is simply not there - which is the difference the user saw against the single-player run: no weeds, no
+            // twigs, no trees, and a field too small for the day`s task (measured 2026-11-27). A run that reaches this point has a save
+            // it cannot stand on, so it is a NAMED terminal, not a quiet fallback: the harness restores a frozen paired template built
+            // from `fixtures/stardew/templates` and starts again.
+            List<string> skippedGivens = new List<string>();
             try
             {
                 this.InitializeNativeLocalMultiDayFixture(Game1.player, farm);
             }
             catch (InvalidOperationException exception)
             {
+                skippedGivens.Add(exception.Message);
                 this.Monitor.Log(
                     $"GameBuddy paired companion world: the multi-day Given was skipped for this save: {exception.Message}",
                     LogLevel.Warn);
             }
             Point doorStandingSpot = NativeLocalMultiDayDoorStandingSpot(Game1.player, farm);
-            // BOTH GIVENS ARE GIVENS OF A FRESH WORLD, and this may be a played save: measured 2026-11-26, day 5,
-            // `fixture_native_local_play_session_wearable_inventory_full` took the whole fixture down after the multi-day
-            // half had already been skipped. The fixture's product is the ANCHORS and the tile she stands on - the world
-            // it finds is the world the player has, and a Given this save cannot accept is skipped BY NAME.
+            if (Game1.player.MaxItems < 36)
+                Game1.player.increaseBackpackSize(36 - Game1.player.MaxItems);
             try
             {
                 this.InitializeNativeLocalPlaySessionFixture(
@@ -195,21 +196,28 @@ public sealed partial class ModEntry
             }
             catch (InvalidOperationException exception)
             {
+                skippedGivens.Add(exception.Message);
                 this.Monitor.Log(
                     $"GameBuddy paired companion world: the play-session Given was skipped for this save: {exception.Message}",
                     LogLevel.Warn);
             }
             this.nativePairedCompanionWorldSeeded = true;
-            // THE FARM ITSELF, EVEN ON A PLAYED SAVE. Both Givens above are Givens of a fresh world and this save can refuse
-            // them by name - measured 2026-11-27: a day-5 save refused both, so the paired world was ONE ripe crop and ONE
-            // chest while the user watched an agent with nothing to do and a map with no weeds or trees. The single-player
-            // farm`s own content comes from the engine`s debug command (`SetupBigFarm`), which the single-player fixture also
-            // runs; the paired world seeds it through the same call rather than growing a second recipe for debris.
-            this.SeedPairedCompanionFarmWork(farm);
+            if (skippedGivens.Count > 0)
+            {
+                // REFUSED: this save could not build the full single-player world, so fail closed and name the missing Givens.
+                RefuseNativePairedCompanionPlacement(
+                    "paired_companion_world_givens_unavailable",
+                    $"single-player Givens refused this save ({string.Join(", ", skippedGivens)}); restore a paired template built from fixtures/stardew/templates");
+                return;
+            }
             this.Monitor.Log(
                 "GameBuddy paired companion world: re-used the single-player multi-day and play-session Givens.",
                 LogLevel.Info);
         }
+
+        const int PairedCompanionMinimumGold = 2000;
+        if (!Game1.player.team.useSeparateWallets.Value && Game1.player.Money < PairedCompanionMinimumGold)
+            Game1.player.Money = PairedCompanionMinimumGold;
 
         NativeLocalPairedCompanionWorld world = this.BuildNativeLocalPairedCompanionWorld(farmhand, farm, arrival);
         string generation = Guid.NewGuid().ToString("N");
@@ -362,6 +370,40 @@ public sealed partial class ModEntry
     /// A bag that cannot take an item is a NAMED reading rather than a refusal: the world is already running, and
     /// "her bag was full" is what the slice should see, not a fixture that falls over it.
     /// </summary>
+    internal void GrantPairedCompanionDayKitItems(Farmer actor)
+    {
+        if (actor.MaxItems < 36)
+            actor.increaseBackpackSize(36 - actor.MaxItems);
+
+        List<string> given = new List<string>();
+        List<string> refused = new List<string>();
+        void Give(string name, StardewValley.Item item)
+        {
+            if (actor.addItemToInventory(item) is null)
+                given.Add(name);
+            else
+                refused.Add(name);
+        }
+
+        if (!actor.Items.OfType<Hoe>().Any()) Give("hoe", new Hoe());
+        if (!actor.Items.OfType<WateringCan>().Any()) Give("watering_can", new WateringCan());
+        if (!actor.Items.OfType<StardewValley.Tool>().Any(t => t.QualifiedItemId == "(W)47")) Give("scythe", ItemRegistry.Create("(W)47", 1));
+        if (!actor.Items.OfType<FishingRod>().Any()) Give("fishing_rod", ItemRegistry.Create("(T)BambooPole", 1));
+        if (!actor.Items.OfType<StardewValley.Object>().Any(i => i.QualifiedItemId == "(O)390" && i.Stack >= 25))
+            Give("stone", ItemRegistry.Create<StardewValley.Object>("(O)390", 25));
+        if (!actor.Items.OfType<StardewValley.Object>().Any(i => i.QualifiedItemId == "(O)378" && i.Stack >= 5))
+            Give("copper", ItemRegistry.Create<StardewValley.Object>("(O)378", 5));
+        if (!actor.Items.OfType<StardewValley.Object>().Any(i => i.QualifiedItemId == "(O)472" && i.Stack >= 15))
+            Give("parsnip_seeds", ItemRegistry.Create<StardewValley.Object>("(O)472", 15));
+        if (!actor.Items.OfType<StardewValley.Object>().Any(i => i.QualifiedItemId == "(O)178" && i.Stack >= 5))
+            Give("hay", ItemRegistry.Create<StardewValley.Object>("(O)178", 5));
+        this.InstallNativeLocalPlaySessionWardrobeGiven(actor);
+        this.Monitor.Log(
+            "GameBuddy paired companion kit granted on farmer owner process: "
+                + $"farmer={actor.UniqueMultiplayerID};slots={actor.MaxItems};given=[{string.Join(",", given)}];refused=[{string.Join(",", refused)}].",
+            refused.Count == 0 ? LogLevel.Info : LogLevel.Warn);
+    }
+
     private void GivePairedCompanionTheDaysKit(long farmhandId)
     {
         Farmer? farmhand = Game1.getAllFarmers().FirstOrDefault(farmer => farmer.UniqueMultiplayerID == farmhandId);
@@ -373,27 +415,22 @@ public sealed partial class ModEntry
             return;
         }
 
-        List<string> given = new List<string>();
-        List<string> refused = new List<string>();
-        void Give(string name, StardewValley.Item item)
+        // Stardew throws on remote farmer.Money setter; update via team wallet on master.
+        const int PairedCompanionMinimumGold = 2000;
+        if (Game1.player.team.useSeparateWallets.Value)
         {
-            if (farmhand.addItemToInventory(item) is null)
-                given.Add(name);
-            else
-                refused.Add(name);
+            if (Game1.player.team.GetIndividualMoney(farmhand) < PairedCompanionMinimumGold)
+                Game1.player.team.SetIndividualMoney(farmhand, PairedCompanionMinimumGold);
+        }
+        else if (Game1.player.Money < PairedCompanionMinimumGold)
+        {
+            Game1.player.Money = PairedCompanionMinimumGold;
         }
 
-        if (!farmhand.Items.OfType<Hoe>().Any()) Give("hoe", new Hoe());
-        if (!farmhand.Items.OfType<WateringCan>().Any()) Give("watering_can", new WateringCan());
-        Give("scythe", ItemRegistry.Create("(W)47", 1));
-        if (!farmhand.Items.OfType<FishingRod>().Any()) Give("fishing_rod", ItemRegistry.Create("(T)BambooPole", 1));
-        Give("stone", ItemRegistry.Create<StardewValley.Object>("(O)390", 25));
-        Give("copper", ItemRegistry.Create<StardewValley.Object>("(O)378", 5));
-        Give("cauliflower_seeds", ItemRegistry.Create<StardewValley.Object>("(O)474", 15));
         this.Monitor.Log(
-            "GameBuddy paired companion kit given to the half that does the work: "
-                + $"farmhand={farmhandId};given=[{string.Join(",", given)}];refused=[{string.Join(",", refused)}].",
-            refused.Count == 0 ? LogLevel.Info : LogLevel.Warn);
+            "GameBuddy paired companion purse prepared on Host: "
+                + $"farmhand={farmhandId};money={farmhand.Money}.",
+            LogLevel.Info);
         this.TakeTheDaysKitAwayFromTheMockPlayer();
     }
 
@@ -410,7 +447,7 @@ public sealed partial class ModEntry
     /// </summary>
     private void TakeTheDaysKitAwayFromTheMockPlayer()
     {
-        string[] toolIds = { "(T)Hoe", "(T)WateringCan", "(T)WateringCan_Steel", "(T)WateringCan_Gold", "(T)WateringCan_Iridium", "(W)47", "(T)BambooPole", "(T)FiberglassRod", "(T)IridiumRod", "(O)390", "(O)378", "(O)474" };
+        string[] toolIds = { "(T)Hoe", "(T)WateringCan", "(T)WateringCan_Steel", "(T)WateringCan_Gold", "(T)WateringCan_Iridium", "(W)47", "(T)BambooPole", "(T)FiberglassRod", "(T)IridiumRod", "(O)390", "(O)378", "(O)472", "(O)474" };
         HashSet<string> tools = new HashSet<string>(toolIds, StringComparer.Ordinal);
         List<string> taken = new List<string>();
         for (int slot = Game1.player.Items.Count - 1; slot >= 0; slot--)

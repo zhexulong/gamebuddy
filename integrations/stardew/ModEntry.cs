@@ -2098,11 +2098,26 @@ public sealed partial class ModEntry : Mod
         if (this.TryGetAiState(out ScreenEmbodimentState state) && e.Player.UniqueMultiplayerID == Game1.player.UniqueMultiplayerID)
         {
             ExecutionManager executions = state.Executions!;
+            string? oldLocationName = e.OldLocation?.NameOrUniqueName;
+            string? newLocationName = e.NewLocation?.NameOrUniqueName;
+            if (NavigationWarpLifecycle.ShouldDeferClientWarp(
+                    Game1.IsClient,
+                    Game1.currentLocation?.NameOrUniqueName,
+                    oldLocationName,
+                    newLocationName,
+                    executions.ExpectsSameMapWarp(newLocationName)))
+            {
+                this.Monitor.Log(
+                    $"[nav-client-warp-deferred] old={oldLocationName ?? "none"};new={newLocationName ?? "none"};"
+                        + $"game_loc={Game1.currentLocation?.NameOrUniqueName ?? "null"};tile={(int)e.Player.Tile.X},{(int)e.Player.Tile.Y}",
+                    LogLevel.Info);
+                return;
+            }
             NavigationWarpLifecycle.Settle(
                 executions,
                 e.Player == Game1.player,
-                e.OldLocation?.NameOrUniqueName,
-                e.NewLocation?.NameOrUniqueName,
+                oldLocationName,
+                newLocationName,
                 (int)e.Player.Tile.X,
                 (int)e.Player.Tile.Y);
             this.PublishSemantic(state, "snapshot_changed", "warped");
@@ -2918,7 +2933,7 @@ public sealed partial class ModEntry : Mod
 
         try
         {
-            this.companionBubbles.Show(farmhand.UniqueMultiplayerID, text, CompanionBubbleNowMs());
+            this.companionBubbles.Show(farmhand.UniqueMultiplayerID, text, CompanionBubbleNowMs(), enqueueWhenActive: true);
             this.Helper.Multiplayer.SendMessage(
                 new CompanionBubbleMessage(farmhand.UniqueMultiplayerID, text),
                 CompanionBubble.MessageType,
@@ -2961,7 +2976,7 @@ public sealed partial class ModEntry : Mod
             this.Monitor.Log($"GameBuddy rejected companion-bubble ModMessage: {reasonCode}.", LogLevel.Warn);
             return;
         }
-        this.companionBubbles.Show(message!.SpeakerPlayerId, message.Text, CompanionBubbleNowMs());
+        this.companionBubbles.Show(message!.SpeakerPlayerId, message.Text, CompanionBubbleNowMs(), enqueueWhenActive: true);
         this.Monitor.Log(
             $"[companion-bubble] received;speaker={message.SpeakerPlayerId};chars={message.Text.Length}",
             LogLevel.Trace);
@@ -3097,10 +3112,9 @@ public sealed partial class ModEntry : Mod
                 : (delta.Y > 0 ? 2 : 0);
             farmhand.faceDirection(direction);
             // Companion emote index mirrored from the action catalog EmoteMap
-            // (happy = 32); local constant only for presentation, never a new
-            // action surface.
+            // (happy = 32); routed through ArmPlayerEmote so multiplayer clients see it too.
             if (!farmhand.isEmoting)
-                farmhand.doEmote(32);
+                ExecutionManager.ArmPlayerEmote(farmhand, "happy", 32);
         }
         catch
         {

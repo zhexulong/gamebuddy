@@ -799,7 +799,8 @@ public sealed record BridgeOtherFarmerTarget(
     string Facing,
     string HeldQualifiedItemId,
     string HeldDisplayName,
-    string Doing);
+    string Doing,
+    string Emote);
 
 /// <summary>
 /// One farm location's ready-for-harvest crop summary, across the loaded world.
@@ -1999,7 +2000,8 @@ public sealed record BridgeWorldMapEntry(
 /// <summary>Body Program bridge candidate. Binding uses the external wire key <c>nodeId</c>; the adapter maps it to Core ProducerNodeId.</summary>
 public sealed record BridgeBodyProgramCandidate(
     string ProgramId,
-    IReadOnlyList<BridgeBodyProgramCandidateNode> Nodes
+    IReadOnlyList<BridgeBodyProgramCandidateNode> Nodes,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? Priority = null
 );
 
 public sealed record BridgeBodyProgramCandidateNode(

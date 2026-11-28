@@ -306,6 +306,11 @@ export async function checkCrabPotOutputFixtureContract(contractFile) {
     targetVersion: contract.target.gameVersion,
     provisioningState: contract.save.provisioningState,
     templateValidated: contract.save.provisioningState === "provisioned",
+    fieldsExamined: Object.keys(contract).length,
+    arrayMembersExamined: Object.values(contract).reduce(
+      (total, value) => total + (Array.isArray(value) ? value.length : 0),
+      0,
+    ),
   });
 }
 
@@ -321,6 +326,9 @@ function parseContractArg(argv) {
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
   try {
     const result = await checkCrabPotOutputFixtureContract(parseContractArg(process.argv.slice(2)));
+    console.log(
+      `contract fields examined ${result.fieldsExamined} · array members examined ${result.arrayMembersExamined}`,
+    );
     console.log(JSON.stringify(result, null, 2));
   } catch (error) {
     console.error(`crab-pot-output-fixture-contract: ${error.message}`);

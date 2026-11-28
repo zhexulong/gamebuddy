@@ -137,16 +137,32 @@ async function prepareRuntimeRoot({ root, runtimeRoot, identity }) {
   return manifestPath;
 }
 
-/** The model profile a DISPOSABLE root needs before an Agent turn can run at all. */
-async function writeDisposableModelProfile(runtimeRoot) {
+/** Fill missing model-profile fields (providerId/modelId/thinkingLevel) matching the single-player runtime without clobbering explicit choices. */
+async function ensurePairedModelProfile(runtimeRoot) {
   const path = join(runtimeRoot, "settings", "model-profiles.json");
-  if (existsSync(path)) return false;
+  const existing = await readFile(path, "utf8").then(
+    (text) => JSON.parse(text),
+    () => null,
+  );
+  const needsGap = (surface) =>
+    existing === null || existing[surface]?.providerId === undefined || existing[surface]?.modelId === undefined;
+  if (!needsGap("chat") && !needsGap("game")) return false;
   await writeFile(
     path,
     JSON.stringify({
       schemaVersion: 1,
-      chat: { revision: 0, modelId: "deepseek-v4.1-flash", thinkingLevel: "high" },
-      game: { revision: 0, modelId: "deepseek-v4.1-flash", thinkingLevel: "high" },
+      chat: {
+        revision: existing?.chat?.revision ?? 0,
+        providerId: existing?.chat?.providerId ?? OPERATOR_GATEWAY_PROVIDER_ID,
+        modelId: existing?.chat?.modelId ?? "deepseek-v4.1-flash",
+        thinkingLevel: existing?.chat?.thinkingLevel ?? "low",
+      },
+      game: {
+        revision: existing?.game?.revision ?? 0,
+        providerId: existing?.game?.providerId ?? OPERATOR_GATEWAY_PROVIDER_ID,
+        modelId: existing?.game?.modelId ?? "deepseek-v4.1-flash",
+        thinkingLevel: existing?.game?.thinkingLevel ?? "low",
+      },
     }),
     "utf8",
   );
@@ -241,6 +257,8 @@ export async function openAgentDrivenSession({
   config,
   traceDir,
   onFact,
+  onCompanionTextPresented = undefined,
+  onLaunchCreated = undefined,
   runtimeRoot: configuredRuntimeRoot = process.env.GAMEBUDDY_LOOP_RUNTIME_ROOT ?? undefined,
   companionLocale = "zh-CN",
   // THE CALLER DECIDES WHETHER THE EXECUTION PATH IS MOUNTED: a smoke that drives `client.execute` itself needs the
@@ -249,6 +267,18 @@ export async function openAgentDrivenSession({
   continuityId = `multiplayer-loop-${Date.now()}`,
 }) {
   const host = await loadHostBuild();
+  const stderrChunks = [];
+  const MAX_STDERR_CHUNKS = 2_000;
+  const originalStderrWrite = process.stderr.write.bind(process.stderr);
+  process.stderr.write = (chunk, encoding, callback) => {
+    if (stderrChunks.length < MAX_STDERR_CHUNKS) {
+      stderrChunks.push(typeof chunk === "string" ? chunk : Buffer.from(chunk).toString("utf8"));
+    }
+    return originalStderrWrite(chunk, encoding, callback);
+  };
+  const restoreStderr = () => {
+    if (process.stderr.write !== originalStderrWrite) process.stderr.write = originalStderrWrite;
+  };
   const scope = Object.freeze({
     integrationId: "stardew",
     saveId: config.SaveId,
@@ -256,25 +286,28 @@ export async function openAgentDrivenSession({
     playerId: config.PlayerId,
     companionId: config.CompanionId,
   });
-  const client = await host.LocalStardewBridgeClient.connect(
-    scope,
-    config.PipeName,
-    config.BridgeToken,
-    host.STARDEW_GAME_INTEGRATION_ADAPTER,
-  );
-  const unsubscribeFact = typeof onFact === "function" ? client.onFact(onFact) : () => {};
-  // Connection state is a SEPARATE channel (`local-stardew-bridge.ts:571` vs `:575`). A live agent session dropped its
-  // bridge mid-run (`bridge_not_authenticated` for the rest of the run) and the Agent itself reported "农场这边就断线
-  // 了" -- but nothing in the trace named WHY, because this loop subscribed only to facts. The reason code is the
-  // cheapest decisive measurement for that drop.
-  const connectionSubscribed = typeof onFact === "function" && typeof client.onConnectionFact === "function";
-  const unsubscribeConnection = connectionSubscribed
-    ? client.onConnectionFact((fact) => onFact({ type: "bridge_connection", payload: fact }))
-    : () => {};
-  if (!connectionSubscribed && typeof onFact === "function")
-    // Recorded, so a trace with zero connection facts still distinguishes "the pipe stayed up" from "nobody listened".
-    onFact({ type: "bridge_connection_unavailable", payload: { reason: "onConnectionFact_missing" } });
+  let client;
+  let unsubscribeFact = () => {};
+  let unsubscribeConnection = () => {};
   try {
+    client = await host.LocalStardewBridgeClient.connect(
+      scope,
+      config.PipeName,
+      config.BridgeToken,
+      host.STARDEW_GAME_INTEGRATION_ADAPTER,
+    );
+    unsubscribeFact = typeof onFact === "function" ? client.onFact(onFact) : () => {};
+    // Connection state is a SEPARATE channel (`local-stardew-bridge.ts:571` vs `:575`). A live agent session dropped its
+    // bridge mid-run (`bridge_not_authenticated` for the rest of the run) and the Agent itself reported "农场这边就断线
+    // 了" -- but nothing in the trace named WHY, because this loop subscribed only to facts. The reason code is the
+    // cheapest decisive measurement for that drop.
+    const connectionSubscribed = typeof onFact === "function" && typeof client.onConnectionFact === "function";
+    unsubscribeConnection = connectionSubscribed
+      ? client.onConnectionFact((fact) => onFact({ type: "bridge_connection", payload: fact }))
+      : () => {};
+    if (!connectionSubscribed && typeof onFact === "function")
+      // Recorded, so a trace with zero connection facts still distinguishes "the pipe stayed up" from "nobody listened".
+      onFact({ type: "bridge_connection_unavailable", payload: { reason: "onConnectionFact_missing" } });
     const disposable = typeof configuredRuntimeRoot !== "string" || configuredRuntimeRoot.length === 0;
     const root = disposable ? await mkdtemp(join(tmpdir(), "gamebuddy-multiplayer-agent-")) : configuredRuntimeRoot;
     const runtimeRoot = disposable ? join(root, "runtime") : root;
@@ -287,7 +320,7 @@ export async function openAgentDrivenSession({
       worldId: config.WorldId,
     });
     const manifestPath = await prepareRuntimeRoot({ root, runtimeRoot, identity });
-    if (disposable) await writeDisposableModelProfile(runtimeRoot);
+    await ensurePairedModelProfile(runtimeRoot);
     // The context directory is `contexts/<identityKey>` — the product's own derivation, NOT the raw continuity id.
     // Measured: using `continuityId` directly made `provisionLiveRunPersona` refuse with
     // `live_run_persona_runtime_cwd_mismatch` (`persona.mjs:220`), because that module resolves the path itself and
@@ -305,6 +338,8 @@ export async function openAgentDrivenSession({
       runtimeRoot,
       manifestPath,
       companionLocale,
+      onCompanionTextPresented,
+      onLaunchCreated,
       loadHostBuild: async () => host,
       hostBuild: host,
       gameplaySubagentEnabled,
@@ -323,7 +358,8 @@ export async function openAgentDrivenSession({
         // this module reads instead of guessing at a path.
         sessionJsonlPath: () => findAgentSessionJsonl({ runtimeRoot, piSessionId: materialized.runtime?.piSessionId }),
         piSessionId: materialized.runtime?.piSessionId ?? null,
-        // The Host half: the launcher tees these, and a caller that wants DELIVERY/ACTIVITY/STALL reads the same file.
+        // The Host half: both the Node Host process stderr (DELIVERY/ACTIVITY/STALL) and the SMAPI log.
+        hostStderrText: () => stderrChunks.join(""),
         hostStdoutPath: process.env.GAMEBUDDY_LOOP_HOST_STDOUT ?? null,
         hostStderrPath: process.env.GAMEBUDDY_LOOP_HOST_STDERR ?? null,
         traceDir,
@@ -344,11 +380,13 @@ export async function openAgentDrivenSession({
         return Object.freeze({ ...turn, prompt });
       },
       dispose() {
+        restoreStderr();
         unsubscribeFact();
         unsubscribeConnection();
       },
     });
   } catch (error) {
+    restoreStderr();
     unsubscribeFact();
     unsubscribeConnection();
     throw error;
@@ -394,6 +432,7 @@ async function materializeGameRuntime({
   manifestPath,
   companionLocale,
   onCompanionTextPresented,
+  onLaunchCreated = undefined,
   // THE SUBAGENT IS THE CALLER'S DECISION, threaded through to the options below.
   gameplaySubagentEnabled = true,
   loadHostBuild: injectedHostBuild,
@@ -411,6 +450,9 @@ async function materializeGameRuntime({
   const launch = await host.createStardewIntegrationLaunchHandleFromAuthenticatedBridge(client, identity, {
     module: host.STARDEW_GAME_INTEGRATION_ADAPTER,
   });
+  if (typeof onLaunchCreated === "function") {
+    await onLaunchCreated({ client, launch, snapshot: client?.state?.snapshot ?? null });
+  }
   const deploymentManifest = await host.loadHostDeploymentManifest(manifestPath);
   const gameSessionId = `game-${Date.now()}`;
   const runtimePaths = host.resolveRuntimePaths(identity, runtimeRoot, gameSessionId);

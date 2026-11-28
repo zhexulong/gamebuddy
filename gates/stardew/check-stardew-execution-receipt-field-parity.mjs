@@ -73,6 +73,11 @@ export const DOCUMENTED_EXTRAS = Object.freeze({
     // `hint` in the C# record; the extractor normalises every name to lowerCamelCase, so the
     // allowlist entry carries the normalised spelling.
     "hint",
+    //
+    // `chore` in the C# record: the family the work CONSUMED, projected into the receipt's own `evidence` object
+    // (`["chore"]` beside `["detail"]`) rather than as a member of the wire receipt, because that object is already the
+    // receipt's slot for evidence about what it did.
+    "chore",
   ]),
   "protocol.ts/ExecutionReceipt": Object.freeze([]),
   "protocol.ts/validateReceipt": Object.freeze([]),
@@ -124,6 +129,19 @@ export const DOCUMENTED_EXTRA_REASONS = Object.freeze({
     "`BodyProgramTerminalResult.Hint` on every terminal that settles with a reason, " +
     "`OpenBodyProgramJournalAuthority.TryComplete` stores it on that node, and `BridgeSession.NodeStatus` exports it as " +
     "`BridgeBodyProgramNodeStatus.Hint` - the one hint channel whose sibling evidence ADR-006 withholds.",
+  "BridgeProtocolModels.cs/LocalExecutionReceipt/chore":
+    "`Chore` is the family a settled step's work CONSUMED, typed - the same family its `evidence.detail` spells as " +
+    "`chore=<family>`, minted from ONE value (`FarmhandActionCatalog.ChoreFamilyOf` for an action, " +
+    "`PassChoreFamily` for a pass) and spelled through `FarmhandActionCatalog.ChoreClause`. The wire receipt gains no " +
+    "member for it: `BridgeSession.ReceiptEvidence` projects it into the receipt's own `evidence` object, which is where " +
+    "a receipt states what it did. Its reader is the settlement rather than the receipt: " +
+    "`RouteReenteringBodyProgramExecutor.ToTerminal` copies it into `BodyProgramTerminalResult.Chore` (and " +
+    "`ExecuteForEach` sets the pass's own family beside the clause it writes), " +
+    "`OpenBodyProgramJournalAuthority.TryComplete` stores it on that node as `BodyProgramJournalNode.Chore`, " +
+    "`BridgeSession.NodeStatus` and `BridgeProtocol.ProjectBodyProgramStatusSnapshot` export it as " +
+    "`BridgeBodyProgramNodeStatus.Chore`, and `host/src/fact-brief.ts#choreFamilyOf` reads THAT field to say what is " +
+    "left of the chore - a reader that used to scan `evidence.detail` for the clause with `indexOf`, which is why the " +
+    "typed field exists at all.",
 });
 
 // ---------------------------------------------------------------------------
@@ -298,7 +316,11 @@ export function extractProjectionArgCount(source) {
   let fnIndex = -1;
   let signatureClose = -1;
   for (let index = 0; index < tokens.length; index += 1) {
-    if (tokens[index].type !== "word" || tokens[index].value !== "TryProjectReceipt" || tokens[index + 1]?.value !== "(")
+    if (
+      tokens[index].type !== "word" ||
+      tokens[index].value !== "TryProjectReceipt" ||
+      tokens[index + 1]?.value !== "("
+    )
       continue;
     const close = balanced(tokens, index + 1);
     if (close > 0 && tokens[close + 1]?.value === "{") {

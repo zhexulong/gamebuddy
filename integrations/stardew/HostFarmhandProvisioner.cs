@@ -210,6 +210,11 @@ internal sealed class HostFarmhandProvisioner
             }
             this.helper.Data.WriteSaveData(FarmhandProvisioningProtocol.SaveDataKey, bindings);
             this.bindingsWrittenByThisProcess = bindings;
+            // A NEW BINDING IS ONLY USABLE IF THE NEXT ADVERTISEMENT CARRIES IT. The attachment flow refuses a manifest whose cabin row is
+            // older than the manifest itself (`stardew_manifest_binding_not_yet_published`), so the writer publishes the row it just wrote
+            // instead of waiting for the next tick - measured 2026-11-27 on a fresh save, where the first binding ever written was exactly the
+            // one the advertisement had not seen yet.
+            this.PublishAdvertisement(DateTimeOffset.UtcNow.ToUnixTimeMilliseconds());
             this.monitor.Log(
                 $"GameBuddy wrote {owed.Count.ToString(System.Globalization.CultureInfo.InvariantCulture)} Farmhand binding(s) into the engine's save cycle; the next launch finds them instead of provisioning the Cabin again.",
                 LogLevel.Info);

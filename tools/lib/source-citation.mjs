@@ -27,8 +27,8 @@ export const RANGE_CITATION = /([A-Za-z][A-Za-z0-9_.]*)\.cs:(\d+)-(\d+)/gu;
 /**
  * A citation of a SYMBOL: `<file>.cs:<symbol>`. The one spelling a claim about the Mod's code may take.
  *
- * The symbol is read case-sensitively and must start a C# identifier, so `file.cs:123` (a line) and `file.cs:1-2` (a
- * range) cannot be mistaken for one.
+ * The symbol is read case-sensitively and must start a C# identifier, so the placeholders `<file>.cs:<line>` and
+ * `<file>.cs:<from>-<to>` cannot be mistaken for one.
  */
 export const SYMBOL_CITATION = /([A-Za-z][A-Za-z0-9_.]*)\.cs:([A-Za-z_][A-Za-z0-9_]*)/gu;
 

@@ -33,8 +33,13 @@ const ENTRY = resolve(dirname(fileURLToPath(import.meta.url)), "eval.mjs");
 function runInstrumentListing(scripts, files = {}) {
   const scratch = mkdtempSync(join(tmpdir(), "eval-instruments-"));
   try {
-    mkdirSync(join(scratch, "tools"), { recursive: true });
+    mkdirSync(join(scratch, "tools", "lib"), { recursive: true });
     copyFileSync(ENTRY, join(scratch, "tools", "eval.mjs"));
+    // The entry's own import: the copy is the reader's bytes, so the module it links to has to come with it.
+    copyFileSync(
+      resolve(dirname(fileURLToPath(import.meta.url)), "lib", "process-entry.mjs"),
+      join(scratch, "tools", "lib", "process-entry.mjs"),
+    );
     writeFileSync(join(scratch, "package.json"), JSON.stringify({ scripts }));
     for (const [name, text] of Object.entries(files)) {
       mkdirSync(dirname(join(scratch, name)), { recursive: true });
@@ -116,7 +121,7 @@ test("a clean script map exits zero and lists the instrument with its claim", ()
     { "tools/documented.mjs": documented },
   );
   assert.equal(status, 0, "a listing with nothing to report must not red the `pnpm eval` entry point for every reader");
-  assert.match(output, /eval_instruments total=1 undocumented=0 duplicate_claims=0/u);
+  assert.match(output, /eval_instruments scripts examined 1 total=1 undocumented=0 duplicate_claims=0/u);
   assert.match(output, /The claim this instrument settles, in one sentence\./u);
 });
 

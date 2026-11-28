@@ -49,7 +49,7 @@ import { MOD_BUNDLE_FILE_NAMES } from "./lib/stardew-mod-bundle.mjs";
 
 const REPOSITORY_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const DEFAULT_RELEASE_DIR = join(REPOSITORY_ROOT, "integrations", "stardew", "bin", "Release", "net6.0");
-const PROFILE_NAMES = Object.freeze(["A-host", "A-ai-client"]);
+const PROFILE_NAMES = Object.freeze(["A-host", "A-ai-client", "A-ai-probe"]);
 const MANIFEST_FILE_NAME = "stardew-farmhand-manifest.json";
 const ARGUMENTS = Object.freeze({
   "--profile-root": "value",
@@ -126,7 +126,11 @@ export function hostProfileConfig({
     HostAutomation: {
       Enable: true,
       FixtureScenario: fixtureScenario,
-      SaveName: "",
+      // A VALID placeholder, not an empty one: `HostAutomationConfig.IsValid` requires
+      // `SaveName.Length >= 1` and the `GameBuddyFixture_` prefix, so an empty string makes the whole profile
+      // invalid and the Mod refuses it at arm time (`fixture_configuration_invalid`) before any run can rename it.
+      // The shared-world driver overrides this with the run's own save name.
+      SaveName: "GameBuddyFixture_Provisioned",
       TimeoutSeconds: 300,
       RequireFixtureLiveLocale: "",
       TriggerNativeSaveAfterAttachment: triggerNativeSaveAfterAttachment,
@@ -262,6 +266,10 @@ async function main(argv) {
   for (const [profile, config] of [
     ["A-host", host],
     ["A-ai-client", ai],
+    // The shared-world driver arms a third profile for the probe, so a root with only the two
+    // gate profiles makes `-ProbeRoot` unserviceable while every gate still says its profiles exist.
+    // Same shape as the AI profile: the probe reads the world, it does not provision one.
+    ["A-ai-probe", ai],
   ]) {
     const sidecarRoot = join(request.profileRoot, profile, "GameBuddy");
     const modRoot = join(request.profileRoot, profile, "Mods", "GameBuddy");

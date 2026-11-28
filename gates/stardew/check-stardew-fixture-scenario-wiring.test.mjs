@@ -11,7 +11,7 @@ import {
 } from "./check-stardew-fixture-scenario-wiring.mjs";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
-const root = path.resolve(here, "..");
+const root = path.resolve(here, "..", "..");
 // ModEntry is a partial class: the row table lives in ModEntry.Fixtures.ScenarioInitializers.cs, not ModEntry.cs.
 const REAL_ENTRY = fs
   .readdirSync(path.join(root, "integrations/stardew"))

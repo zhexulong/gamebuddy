@@ -45,6 +45,13 @@ const decompileSkipReason = (() => {
   }
 })();
 
+// Every case below skips when the decompile is absent, and `node --test` prints `# pass 0` for that run with the same
+// exit 0 a measured suite prints. Say which of the two this checkout is, before the runner reports either.
+if (decompileSkipReason !== false) {
+  process.stdout.write(`loop_closure_not_measured:${decompileSkipReason}\n`);
+  process.exitCode = 2;
+}
+
 async function run(extraArgs = [], env = {}) {
   try {
     const { stdout } = await execFileAsync(process.execPath, [GATE, ...extraArgs], {

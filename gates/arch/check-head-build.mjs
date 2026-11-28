@@ -202,13 +202,22 @@ import {
   rmSync,
   symlinkSync,
   unlinkSync,
+  writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
-import { fileURLToPath, pathToFileURL } from "node:url";
+import { pathToFileURL } from "node:url";
 
+import { runGateMain } from "../../tools/lib/gate-preamble.mjs";
 import { repositoryRoot as findRepositoryRoot } from "../../tools/lib/repository-root.mjs";
 import { cleanOutputLines } from "../../tools/lib/subprocess-output.mjs";
+import {
+  HEAD_TESTS_BASELINE_PATH,
+  headTestsBaselineDocument,
+  headTestsBaselineRow,
+  judgeHeadTests,
+  readHeadTestsBaseline,
+} from "./head-tests-baseline.mjs";
 import {
   commitChangedPaths,
   deriveHeadTestPopulation,
@@ -258,7 +267,8 @@ const MAX_OUTPUT = 32 * 1024 * 1024;
 const HOST_DIAGNOSTIC = /(?:^|\s)error TS\d+/u;
 const MOD_DIAGNOSTIC = /error CS\d{4}/u;
 
-const usage = "usage: node gates/arch/check-head-build.mjs [--rev <rev>] [--worktree <dir>] [--keep]";
+const usage =
+  "usage: node gates/arch/check-head-build.mjs [--rev <rev>] [--worktree <dir>] [--keep] [--update-head-tests-baseline]";
 
 /**
  * The two layers, as data. Each names the program that decides it, and the Mod layer's program is the tree's existing
@@ -572,6 +582,23 @@ export function firstFailure(lines) {
 }
 
 /**
+ * The product file a failing child's own frame named, so a recorded row says what its suite disagrees WITH.
+ *
+ * Read from the reporter's stack (`file://…/dist-test/fact-brief.js:1454:12`), skipping the test's own compiled file, and
+ * written back as the source path a reader opens (`host/src/fact-brief.ts:1454`). Nothing is inferred: a child that names
+ * no such frame returns `null`, and the row that is written from it is refused by the reader.
+ */
+export function failingFrame(lines, testPath) {
+  const own = testPath.replace(/^host\/src\//u, "").replace(/\.ts$/u, ".js");
+  for (const line of lines) {
+    const frame = /dist-test\/([^\s:)]+\.js):(\d+)/u.exec(line);
+    if (frame === null || frame[1] === own) continue;
+    return `host/src/${frame[1].replace(/\.js$/u, ".ts")}:${frame[2]}`;
+  }
+  return null;
+}
+
+/**
  * One test file, as one child.
  *
  * A compiled Host test runs under the suite's own preload, from the Host root, one file per child - the invocation
@@ -612,6 +639,7 @@ export function runTestFile({
   const counts = testCounts(lines);
   const tail = lines.slice(-3);
   const failure = firstFailure(lines);
+  const owner = failingFrame(lines, test.path);
   if (outcome.error?.code === "ETIMEDOUT") {
     killTree(outcome.pid);
     return {
@@ -622,12 +650,15 @@ export function runTestFile({
       counts,
       tail,
       failure,
+      owner,
       reason: `head_tests_file_timeout:${test.path}:${fileTimeoutMs}ms`,
     };
   }
   const exitCode = typeof outcome.status === "number" ? outcome.status : 1;
-  if (exitCode === 0) return { path: test.path, outcome: "passed", exitCode, ms, counts, tail, failure: null };
-  if (!preloadBound && /windows_(?:stale_lock_)?reclaimer_unavailable/u.test(lines.join("\n")))
+  if (exitCode === 0)
+    return { path: test.path, outcome: "passed", exitCode, ms, counts, tail, failure: null, owner: null };
+  const text = lines.join("\n");
+  if (!preloadBound && /windows_(?:stale_lock_)?reclaimer_unavailable/u.test(text))
     return {
       path: test.path,
       outcome: "skipped",
@@ -636,10 +667,27 @@ export function runTestFile({
       counts,
       tail,
       failure: null,
+      owner: null,
       reason:
         "windows_reclaimer_unavailable - this checkout has no verified native helper pair to bind, so the invocation refused rather than the commit",
     };
-  return { path: test.path, outcome: "failed", exitCode, ms, counts, tail, failure };
+  // A suite that shells out to `dotnet test --no-restore` cannot run in a bare worktree, and says so with the missing
+  // prerequisite's own code. That is an environment fact and never a row: CI restores the solution before its suite.
+  if (/stardew_receipt_parity_dotnet_failed|error NETSDK1004|project\.assets\.json/u.test(text))
+    return {
+      path: test.path,
+      outcome: "skipped",
+      exitCode,
+      ms,
+      counts,
+      tail,
+      failure: null,
+      owner: null,
+      reason:
+        "suite_needs_restore - the suite runs `dotnet test --no-restore` over a project this worktree has not restored " +
+        "(`project.assets.json` absent); CI runs `dotnet restore GameBuddy.sln --locked-mode` before its suite",
+    };
+  return { path: test.path, outcome: "failed", exitCode, ms, counts, tail, failure, owner };
 }
 
 /**
@@ -660,6 +708,7 @@ export function measureHeadTests({
   timeoutMs = LAYER_TIMEOUT_MS,
   fileTimeoutMs = TEST_FILE_TIMEOUT_MS,
   logDirectory = tmpdir(),
+  ignoreCompileFailure = false,
   now = Date.now,
 } = {}) {
   const changed = commitChangedPaths({ git, rev });
@@ -690,6 +739,8 @@ export function measureHeadTests({
     skipped: [],
     unmapped: population.unmapped,
     rows: [],
+    baselined: [],
+    findings: [],
     compile: null,
     native: null,
     ms: 0,
@@ -702,6 +753,21 @@ export function measureHeadTests({
     // No compiler in this checkout is `not_measured`, not a population of files that silently ran nothing.
     if (base.compile.outcome === "not_measured")
       return { ...base, outcome: "not_measured", reason: base.compile.reason };
+    // A COMMIT WHOSE OWN TEST PROJECT DOES NOT COMPILE IS A BLOCKER, NOT DEBT. `--noEmitOnError false` is what lets this
+    // step emit at all (this tree's test project type-checks red by design), and a run that emits around type errors is
+    // measuring something other than the commit - so the reading stops here and names the count, and no baseline row can
+    // absorb it. `--update-head-tests-baseline` is the one caller that reads past it: a recorder measures the debt, it
+    // does not judge the commit.
+    if (base.compile.outcome === "failed" && !ignoreCompileFailure)
+      return {
+        ...base,
+        outcome: "blocked",
+        code: "head_tests_compile_failed",
+        detail:
+          `${base.compile.diagnostics} type error(s) in the commit's own \`${HOST_TEST_PROJECT}\`` +
+          (base.compile.tail.length === 0 ? "" : `: ${base.compile.tail[base.compile.tail.length - 1]}`),
+        ms: base.compile.ms,
+      };
     base.native = linkNativeHelperPairs({ worktree, root });
   }
   const preloadBound = (base.native?.linked ?? 0) + (base.native?.copied ?? 0) > 0;
@@ -740,7 +806,19 @@ export function measureHeadTests({
         .map((row) => `${row.path} (${row.reason})`)
         .join(" · ")}`,
     };
-  const outcome = deadline !== null || base.failed > 0 ? "failed" : "passed";
+  // THE DEBT THIS GATE DOES NOT OWN. The reds that predate this reading are recorded by name; a red that is not recorded a
+  // failure (this commit made it red, or it is new), and a row that turned green is a failure too - a row nobody removes
+  // is how a baseline becomes a silence.
+  const judged = judgeHeadTests({
+    red: new Set(base.rows.filter((row) => row.outcome === "failed").map((row) => row.path)),
+    ran: new Set(base.rows.map((row) => row.path)),
+    baseline: readHeadTestsBaseline({ root }),
+  });
+  base.baselined = judged.baselined;
+  base.findings = judged.findings;
+  // `failed` is the UNRECORDED reds, because a recorded one is `baselined=` - the split the report has to keep apart.
+  base.failed = judged.findings.filter((finding) => finding.code === "head_tests_failed_file").length;
+  const outcome = deadline !== null || judged.findings.length > 0 ? "failed" : "passed";
   return { ...base, outcome, ...(deadline === null ? {} : { reason: deadline }) };
 }
 
@@ -793,7 +871,7 @@ function verdictFor(read, errors, tests) {
  * the reading would be `head_tests_skipped:` for every file. That is `not_measured`, not a pass, and the run is already
  * failed.
  */
-function measureCommit({ git, run, layers, timeoutMs, fileTimeoutMs, root, worktree, revision, rev }) {
+function measureCommit({ git, run, layers, timeoutMs, fileTimeoutMs, updateBaseline, root, worktree, revision, rev }) {
   const added = git(["worktree", "add", "--detach", worktree, revision], root);
   if (added.status !== 0)
     return blockedReading(rev, "head_build_worktree_add_failed", `${firstLine(added)} (path ${worktree})`);
@@ -821,7 +899,16 @@ function measureCommit({ git, run, layers, timeoutMs, fileTimeoutMs, root, workt
           native: null,
           ms: 0,
         }
-      : measureHeadTests({ worktree, root, rev, git, run, timeoutMs, fileTimeoutMs });
+      : measureHeadTests({
+          worktree,
+          root,
+          rev,
+          git,
+          run,
+          timeoutMs,
+          fileTimeoutMs,
+          ignoreCompileFailure: updateBaseline,
+        });
   return { ...verdictFor(read, errors, tests), rev, revision, worktree };
 }
 
@@ -844,6 +931,7 @@ export function runHeadBuild({
   root = REPOSITORY_ROOT,
   git = gitRunner({ root }),
   run = spawnSync,
+  updateBaseline = false,
 } = {}) {
   const resolved = resolveCommit({ rev, git });
   if (resolved.blocked !== undefined) return blockedReading(rev, resolved.blocked.code, resolved.blocked.detail);
@@ -866,6 +954,7 @@ export function runHeadBuild({
       layers,
       timeoutMs,
       fileTimeoutMs,
+      updateBaseline,
       root,
       worktree: path,
       revision: resolved.sha,
@@ -975,9 +1064,10 @@ export function renderReport(report) {
 /**
  * The third reading's own lines: the counts first, then every file's own exit code, then what could not be run.
  *
- * `files=` counts the files that RAN, so a skip can never be read as one of them: a population that was derived but ran
- * nothing prints `files=0 passed=0 failed=0` beside its `head_tests_skipped:` lines, and a population of zero prints its
- * own `population=0` sentence with the reason it is zero - the two zeros this tree insists on telling apart.
+ * `files=` counts the files that RAN, so a skip can never be read as one of them, and the reds are split: `failed=` is the
+ * ones this commit made red (nothing records them) while `baselined=` are the recorded debt in
+ * `tools/head-tests-baseline.json`. A population of zero prints its own `population=0` sentence with the reason it is zero
+ * - the zeros this tree insists on telling apart.
  */
 export function headTestsLines(tests) {
   if (tests === undefined || tests === null) return [];
@@ -986,10 +1076,14 @@ export function headTestsLines(tests) {
     return [`head_tests population=0 reason=<derived: the commit touched no test file> examined=${tests.examined}`];
   const skipped = [...tests.skipped, ...tests.unmapped].map((row) => `head_tests_skipped: ${row.path} ${row.reason}`);
   if (tests.outcome === "blocked") return [`head_tests_blocked: ${tests.code} - ${tests.detail}`, ...skipped];
-  const failed = tests.rows.filter((row) => row.outcome === "failed").map((row) => row.path);
+  const recorded = new Set(tests.baselined ?? []);
+  const unrecorded = tests.rows
+    .filter((row) => row.outcome === "failed" && !recorded.has(row.path))
+    .map((row) => row.path);
   const lines = [
-    `head_tests files=${tests.files} passed=${tests.passed} failed=${tests.failed}` +
-      (failed.length === 0 ? "" : ` [file: ${failed.join(", ")}]`),
+    `head_tests files=${tests.files} passed=${tests.passed} failed=${unrecorded.length} ` +
+      `baselined=${recorded.size} skipped=${tests.skipped.length}` +
+      (unrecorded.length === 0 ? "" : ` [file: ${unrecorded.join(", ")}]`),
   ];
   if (tests.compile !== null)
     lines.push(
@@ -1011,17 +1105,42 @@ export function headTestsLines(tests) {
         (row.reason === undefined ? "" : ` ${row.reason}`) +
         (row.failure === null || row.failure === undefined ? "" : ` - ${row.failure}`),
     );
-  for (const row of tests.skipped) lines.push(`head_tests_skipped: ${row.path} ${row.reason}`);
-  for (const row of tests.unmapped) lines.push(`head_tests_skipped: ${row.path} ${row.reason}`);
+  for (const path of tests.baselined ?? [])
+    lines.push(`head_tests_baselined:${path} recorded in ${HEAD_TESTS_BASELINE_PATH}`);
+  for (const finding of tests.findings ?? [])
+    if (finding.code !== "head_tests_failed_file")
+      lines.push(`head_tests_baseline_stale:${finding.path} - ${finding.detail}`);
+  for (const line of skipped) lines.push(line);
   return lines;
 }
 
+/**
+ * The baseline, written from the reading that measured it.
+ *
+ * `--update-head-tests-baseline` is the ONLY writer, and it writes what a run measured: one row per red file, with the
+ * reporter's own failing line and the product file its frame named. A hand edit could write a row that says nothing; this
+ * cannot, and the reader refuses a row whose `owner` is `unattributed`. It runs through the same gate, so the worktree, the
+ * emit and the children are the ones every other reading pays for.
+ */
+export function writeHeadTestsBaseline({ root = REPOSITORY_ROOT, tests }) {
+  const red = (tests?.rows ?? []).filter((row) => row.outcome === "failed");
+  const rows = red.map((row) => headTestsBaselineRow({ path: row.path, detail: row.failure, owner: row.owner }));
+  const target = join(root, HEAD_TESTS_BASELINE_PATH);
+  mkdirSync(dirname(target), { recursive: true });
+  writeFileSync(target, `${JSON.stringify(headTestsBaselineDocument(rows), null, 2)}\n`);
+  return { path: HEAD_TESTS_BASELINE_PATH, rows: rows.length };
+}
+
 export function parseArguments(argv) {
-  const options = { rev: "HEAD", worktree: null, keep: false };
+  const options = { rev: "HEAD", worktree: null, keep: false, updateBaseline: false };
   for (let index = 0; index < argv.length; index += 1) {
     const argument = argv[index];
     if (argument === "--keep") {
       options.keep = true;
+      continue;
+    }
+    if (argument === "--update-head-tests-baseline") {
+      options.updateBaseline = true;
       continue;
     }
     if (argument !== "--rev" && argument !== "--worktree" && argument !== "--game-path")
@@ -1051,11 +1170,4 @@ export function main(argv, { run = spawnSync, git = gitRunner() } = {}) {
   return rendered.exitCode;
 }
 
-if (process.argv[1] !== undefined && resolve(process.argv[1]) === resolve(fileURLToPath(import.meta.url))) {
-  try {
-    process.exitCode = main(process.argv.slice(2));
-  } catch (error) {
-    process.stderr.write(`${error instanceof Error ? error.message : String(error)}\n`);
-    process.exitCode = 2;
-  }
-}
+runGateMain(main, import.meta.url);

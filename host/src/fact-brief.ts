@@ -70,6 +70,7 @@ import {
   type TargetFreshness,
 } from "./game-world-vocabulary.js";
 import { boundedField, MAX_WORLD_FACT_LINES } from "./model-field-budget.js";
+import type { InFlightProgrammeReading } from "./program-status-wait.js";
 import type { Snapshot } from "./protocol.js";
 import { describeRefusalRemedy } from "./stardew-action-remedy.js";
 
@@ -293,6 +294,10 @@ export type FactBriefInput = Readonly<{
    * reader, and the steer, which states no block in the first place).
    */
   inFlightTiles?: ReadonlySet<string>;
+  /** Full in-flight BodyProgram ledger reading, projecting active intent/trunk and queued work. */
+  inFlightProgrammes?: InFlightProgrammeReading;
+  /** Compact procedural spatiotemporal digest of partner trajectories & discrete edge jumps since last turn. */
+  partnerObservationDigest?: string;
   /** The language the player wrote in. The brief is Chinese; this is what a caller checks it against. */
   locale: string;
 }>;
@@ -313,6 +318,8 @@ export function composeFactBrief(input: FactBriefInput): string {
     provedGoneTargets(input.events),
     input.inFlightTiles,
     publishedSceneWords(input.events),
+    input.inFlightProgrammes,
+    input.partnerObservationDigest,
   );
   if (state !== "") blocks.push(state);
   const settlements = input.events.filter((fact) => fact.semanticKind === PROGRAM_SETTLED);
@@ -398,6 +405,8 @@ export function composeWorldState(
   provedGone: ReadonlySet<string> = NO_TARGET_FRESHNESS.gone,
   inFlightTiles: ReadonlySet<string> = NO_TARGET_FRESHNESS.inFlight,
   sceneWordsPublished: boolean | undefined = undefined,
+  inFlightProgrammes: InFlightProgrammeReading | undefined = undefined,
+  partnerObservationDigest: string | undefined = undefined,
 ): string {
   if (reading === undefined) return block("world-state", NOTHING_OBSERVED);
   const world = reading.snapshot;
@@ -420,7 +429,7 @@ export function composeWorldState(
   if (health !== "") parts.push(health);
   const money = formatOwnMoney(world);
   if (money !== "") parts.push(money);
-  const body = formatBodyState(world, true);
+  const body = formatBodyState(world, true, inFlightProgrammes);
   if (body !== "") parts.push(body);
   const ripeCrops = formatRipeCrops(world, true);
   if (ripeCrops !== "") parts.push(ripeCrops);
@@ -433,6 +442,8 @@ export function composeWorldState(
   const lines: string[] = [worldStateHeader(reading)];
   const paragraph = parts.join("；");
   if (paragraph !== "") lines.push(paragraph);
+  if (typeof partnerObservationDigest === "string" && partnerObservationDigest.length > 0)
+    lines.push(`同伴动态: ${partnerObservationDigest}`);
   const scene = sceneContentLine(world, sceneWordsPublished);
   if (scene !== "") lines.push(scene);
   lines.push(...composeNearbyTargets(world, targetFreshness));

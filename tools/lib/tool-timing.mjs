@@ -115,6 +115,7 @@ export function readToolTiming(
       longest: null,
       modelTurns: null,
       planCalls: null,
+      toolBatches: null,
       invariant,
     });
   if (typeof sessionJsonlPath !== "string" || sessionJsonlPath.length === 0) return noTiming(unboundReason, null);
@@ -138,6 +139,10 @@ export function readToolTiming(
   // The run's model round trips and the plan tools it spent them on: the cost account's numerator. Counted here because
   // this loop already reads every message in the record, and a second reader of the same file is a second spelling.
   let modelTurns = 0;
+  let turnsWithToolCalls = 0;
+  let totalToolCalls = 0;
+  let multiToolTurns = 0;
+  let maxBatch = 0;
   const planCalls = {};
   for (const entry of sessionEntries(raw)) {
     if (entry?.type !== "message") continue;
@@ -146,11 +151,19 @@ export function readToolTiming(
     const message = entry.message;
     if (message?.role === "assistant") {
       modelTurns += 1;
+      let callsInTurn = 0;
       for (const part of Array.isArray(message.content) ? message.content : []) {
         if (part?.type !== "toolCall") continue;
+        callsInTurn += 1;
         if (planNames.has(part.name)) planCalls[part.name] = (planCalls[part.name] ?? 0) + 1;
         pending.set(part.id, { category: categoryOf?.(part.name), startedAtMs: atMs });
         ledger?.record("tool.start", { tool: part.name ?? null, category: categoryOf?.(part.name) });
+      }
+      if (callsInTurn > 0) {
+        turnsWithToolCalls += 1;
+        totalToolCalls += callsInTurn;
+        if (callsInTurn >= 2) multiToolTurns += 1;
+        if (callsInTurn > maxBatch) maxBatch = callsInTurn;
       }
       continue;
     }
@@ -193,6 +206,13 @@ export function readToolTiming(
     // divides. `null` when the record could not be bound - never `0`, which is a measured run that made no call.
     modelTurns,
     planCalls: Object.freeze(planCalls),
+    toolBatches: Object.freeze({
+      turnsWithToolCalls,
+      totalToolCalls,
+      multiToolTurns,
+      maxBatch,
+      meanBatch: turnsWithToolCalls > 0 ? Number((totalToolCalls / turnsWithToolCalls).toFixed(2)) : null,
+    }),
     invariant,
   });
 }

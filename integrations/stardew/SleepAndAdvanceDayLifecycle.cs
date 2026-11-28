@@ -1268,6 +1268,9 @@ internal sealed class SleepAndAdvanceDayLifecycle
     /// <summary>The same lookup for a standing menu. The engine's own instance is the caller's; its type is the fact.</summary>
     internal static OvernightMenu? OvernightMenuFor(IClickableMenu? activeMenu) => OvernightMenuFor(activeMenu?.GetType());
 
+    internal static bool IsMorningScreenUsable(bool noActiveMenu, OvernightMenu? standingMenu) =>
+        noActiveMenu || standingMenu is { Forward: OvernightMenuForwardAction.CompanionAnswers };
+
     /// <summary>
     /// What a standing menu means to the overnight step: a declared step of the night, one of the two surfaces this
     /// lifecycle already owns, or something neither the declaration nor this lifecycle raised.
@@ -2012,10 +2015,11 @@ internal sealed class SleepAndAdvanceDayLifecycle
             DayStartFrameBudget,
             engineCrossingMenuStanding,
             dayCounterIsTheAuthority: this.multiPlayer && !Game1.IsMasterGame,
-            // NO MENU, AND THE FADE FLAG IS NOT EVIDENCE. Measured 2026-11-26: a farmhand client reported `fadeToBlack=true; fadeIn=true; canMove=true` for the whole wait -
-            // the host gets a settlement screen and the client never does, so its night can only be read from the counter - and the fade flag stayed true even while her
-            // body could move. Waiting for it to clear meant waiting for a frame that client never renders.
-            screenIsUsable: Game1.activeClickableMenu is null))
+            // Morning decision menus like LevelUpMenu (`CompanionAnswers`) stay locked behind an in-flight `sleep`
+            // until the lifecycle settles, so treat them as a playable morning once the day counter advances.
+            screenIsUsable: IsMorningScreenUsable(
+                Game1.activeClickableMenu is null,
+                OvernightMenuFor(Game1.activeClickableMenu))))
         {
             case DayStartOutcome.Waiting:
                 if (delta != 0 && (!engineCrossingMenuStanding || this.multiPlayer))

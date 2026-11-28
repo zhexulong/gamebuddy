@@ -14,8 +14,13 @@ import {
   writeProductionAdmissionRecord,
 } from "../../tools/lib/stardew-companion-production-admission.mjs";
 
+// The objects this preflight judges are the flags it was handed; a run with none is the `required flag missing` block,
+// and the count is printed before it so `blocked` over zero flags cannot read as a judgement about an invocation.
+const flags = process.argv.slice(2);
+process.stdout.write(`invocation flags examined ${flags.length}\n`);
+
 try {
-  const invocation = parseProductionAdmissionInvocation(process.argv.slice(2));
+  const invocation = parseProductionAdmissionInvocation(flags);
   const record = await runProductionAdmissionPreflight(invocation);
   await writeProductionAdmissionRecord(invocation.outputPath, record);
   console.log(JSON.stringify(record));

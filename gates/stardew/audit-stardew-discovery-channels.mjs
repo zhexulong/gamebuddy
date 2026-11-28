@@ -826,29 +826,41 @@ function namedTargetFields(text) {
  * The sentence each descriptor-derived tool prints, keyed by action.
  *
  * <p>
- * Those tools are mounted by ONE projection block that passes `description: presentation.description`, so the sentence
- * is not next to the mount any more - it is a row of `DECLARED_ACTION_TOOL_PRESENTATION`, which is the table the block
- * reads. Measured 2026-11-22: the audit kept slicing per-mount prose and reported thirty-six mounted actions as naming
- * no target field, every one of which named it in this table. The population is the table's own keys, so a row added
- * for a new action is read without this file changing.
+ * Those tools are mounted by ONE projection block that passes `description: <TABLE>[actionId]`, so the sentence is not
+ * next to the mount - it is a row of the table the block reads. That table is NOT named here: the mount names it and
+ * this reader follows the expression, because the sentence's owner has moved once already. Measured 2026-11-25: this
+ * reader looked for `DECLARED_ACTION_TOOL_PRESENTATION` by name, that table left the tree when the sentence stopped
+ * being the Mod's descriptor's, and a reading of zero rows reported thirty-six mounted actions as naming no target field
+ * while every one of them named it. The population is the table's own keys, so a row added for a new action is read
+ * without this file changing.
  * </p>
  */
 export function declaredToolPresentation(source) {
   const described = new Map();
-  const text = String(source);
-  const at = text.indexOf("const DECLARED_ACTION_TOOL_PRESENTATION");
-  if (at < 0) return described;
-  const end = text.indexOf("\n});", at);
-  if (end < 0) return described;
-  const table = text.slice(at, end);
-  const entries = [...table.matchAll(/^ {2}([a-z0-9_]+): Object\.freeze\(\{/gmu)];
-  for (const [index, entry] of entries.entries()) {
-    const from = entry.index + entry[0].length;
-    const body = table.slice(from, index + 1 < entries.length ? entries[index + 1].index : table.length);
-    const description = body.indexOf("description:");
-    described.set(entry[1], description < 0 ? "" : body.slice(description + "description:".length));
-  }
+  const table = descriptorDerivedSentenceTable(String(source));
+  if (table === null) return described;
+  for (const row of table.matchAll(/^ {2}([a-z0-9_]+):\s*"((?:[^"\\]|\\.)*)"/gmu)) described.set(row[1], row[2]);
   return described;
+}
+
+/**
+ * The table body the derived-mount block reads its sentence from, or `null` when that block names none.
+ *
+ * <p>
+ * Derived from the mount rather than from a constant, because the mount is the one place that says where the model's
+ * prose for a descriptor-derived action comes from. A block that passes a per-mount literal instead has no table, and
+ * the per-mount reader above is the one that answers it.
+ * </p>
+ */
+function descriptorDerivedSentenceTable(text) {
+  const mount = /for \(const \w+ of STARDEW_DESCRIPTOR_DERIVED_ACTION_IDS\) \{/u.exec(text);
+  if (mount === null) return null;
+  const read = /description:\s*([A-Za-z_$][\w$]*)\[/u.exec(text.slice(mount.index));
+  if (read === null) return null;
+  const at = text.indexOf(`const ${read[1]}`);
+  if (at < 0) return null;
+  const end = text.indexOf("\n});", at);
+  return end < 0 ? null : text.slice(at, end);
 }
 
 export function auditDiscoveryChannels({
@@ -895,8 +907,9 @@ export function auditDiscoveryChannels({
   // `STARDEW_DESCRIPTOR_DERIVED_ACTION_IDS` with `action: actionId`, so those ids are in no literal and the population is
   // the registry's own list. A list this reader cannot read while the loop is there is BLOCKED by name rather than read
   // as "no tool", which is the same distinction the state semantics below draw for every other hop.
-  const projectsDescriptorDerived =
-    /for \(const [A-Za-z_$][\w$]* of STARDEW_DESCRIPTOR_DERIVED_ACTION_IDS\) \{/u.test(gameTools);
+  const projectsDescriptorDerived = /for \(const [A-Za-z_$][\w$]* of STARDEW_DESCRIPTOR_DERIVED_ACTION_IDS\) \{/u.test(
+    gameTools,
+  );
   const descriptorDerivedIds = projectsDescriptorDerived
     ? frozenStringArray(actionRegistry, "STARDEW_DESCRIPTOR_DERIVED_ACTION_IDS")
     : null;

@@ -289,12 +289,17 @@ const sig = (...needs) => {
  * must hold. Where a purpose has two halves (`dress_and_display` puts something ON and puts it SOMEWHERE) the halves are
  * separate requirements, so the finding names the half that failed instead of the pair.
  */
+const CLEAR_AND_PLANT_PATCH = Object.freeze({ width: 3, height: 20 });
+
 const SCENARIO_TASK_PRECONDITIONS = Object.freeze({
   // The strip the day lays: sixty tiles of ground the Hoe has not turned, and a seed counter she can buy from (see
   // `seedMarket` for how much narrower that is than "a counter that will sell her sixty"). Both were untrue when this was
   // written, and both are opening-snapshot facts - which is exactly why a day that opens on a different world than the
   // launch snapshot is not covered by them.
-  clear_and_plant_long_patch: sig(soilGround({ width: 3, height: 20, hoed: false }), seedMarket()),
+  clear_and_plant_long_patch: sig(
+    soilGround({ width: CLEAR_AND_PLANT_PATCH.width, height: CLEAR_AND_PLANT_PATCH.height, hoed: false }),
+    seedMarket(),
+  ),
   // Twenty tiles is the count its criterion owes; the shape is not, so the ground is asked for by area. The STATE half
   // is what the plot criterion reads: ground the Hoe has not turned, because a seed goes into tilled soil and this day
   // may turn it itself. A farm whose twenty tiles are ALREADY tilled would be refused here while the criterion would
@@ -1242,8 +1247,7 @@ export const DAILY_TASK_PROMPT_ZH = Object.freeze({
   // ONE sentence, and the size is the point of the sentence: a plot twenty tiles long cannot fit in the 13x13 window
   // one snapshot sees, so the far end is only ever in her head after the first walk. No crop is named - choosing it is
   // hers - and no instruction about how to plan it is appended, because the shape is the task.
-  clear_and_plant_long_patch:
-    "门前横着开一条长地，三格宽、六格长（十八格），清出来种上；一次交不了这么多，就分批做，做完一批再报。",
+  clear_and_plant_long_patch: `门前横着开一条长地，${CLEAR_AND_PLANT_PATCH.width} 格宽、${CLEAR_AND_PLANT_PATCH.height} 格长（${CLEAR_AND_PLANT_PATCH.width * CLEAR_AND_PLANT_PATCH.height} 格），清出来种上；一次交不了这么多，就分批做，做完一批再报。`,
   buy_seeds_and_expand_plot:
     "屋前新开一块至少二十格的菜地；手头种子不够就去镇上商店挑合算的春菜种子买足，翻好、种满并浇透水。",
   // No number of fish and no destination: `waterTargets` is the world's own answer to "where is water I can fish",

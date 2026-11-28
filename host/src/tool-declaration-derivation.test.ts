@@ -44,9 +44,9 @@ import { readSourceShape } from "./test-support/source-shape.test-support.js";
  * </p>
  *
  * <p>
- * WHAT IS CONVERTED (2026-11-18): the whole descriptor-derived set. `game-tools.ts` used to write forty-eight mount blocks,
- * each one naming its action, calling `buildCandidateToolSchema` for it and forwarding an argument list by hand. One
- * projection loop over `STARDEW_DESCRIPTOR_DERIVED_ACTION_IDS` replaces all forty-eight: the ids are the registry's own
+ * WHAT IS CONVERTED (2026-11-25): the whole descriptor-derived set. `game-tools.ts` used to write ninety-seven mount
+ * blocks, each one naming its action, calling `buildCandidateToolSchema` for it and forwarding an argument list by hand.
+ * One projection loop over `STARDEW_DESCRIPTOR_DERIVED_ACTION_IDS` replaces all ninety-seven: the ids are the registry's own
  * list, the parameters are the declaration's arguments, and the forwarded names are `declaredArguments(descriptor, params)`.
  * What the loop cannot state - the label and the sentence a model reads - is `DECLARED_ACTION_TOOL_PRESENTATION`, typed
  * against that same array. `sleep` was the first member (its hand-written arm was the empty-schema second spelling); the
@@ -104,6 +104,9 @@ type SurfaceAction = Readonly<{
   effect?: "read" | "write";
   postcondition?: Readonly<{ name?: string }>;
   nativeBinding?: string;
+  /** Published by the Mod for every action whose tool is projected from its declaration; the mount loop requires it. */
+  label?: string;
+  targetKinds?: readonly string[];
 }>;
 
 function publishedSurface(): readonly SurfaceAction[] {
@@ -127,6 +130,8 @@ function publishedDescriptor(action: SurfaceAction): ActionRegistrationDescripto
     ...(action.effect === undefined ? {} : { effect: action.effect }),
     ...(action.postcondition?.name === undefined ? {} : { postcondition: { name: action.postcondition.name } }),
     ...(action.nativeBinding === undefined ? {} : { nativeBinding: action.nativeBinding }),
+    ...(action.label === undefined ? {} : { label: action.label }),
+    ...(action.targetKinds === undefined ? {} : { targetKinds: action.targetKinds }),
   };
 }
 
@@ -330,92 +335,145 @@ const RESIDUE_REASONS: Readonly<Record<string, string>> = Object.freeze({
 type Residue = keyof typeof RESIDUE_REASONS | "authoring_unread";
 
 /**
- * THE REGISTER: every action whose tool is not derived from its declaration today, with the exact residue the gate
- * detects for it. It is an allow-list with an expiry — an entry that stops describing its mount fails the gate.
+ * One register row: the residues the gate detects, and - where the residue is not the whole story - the OBSTACLE.
  *
- * WHERE THE 70 STAND (2026-11-18, this checkout): 3 mount no tool at all; 12 keep a hand-written
- * `buildCandidateToolSchema` arm because their schema needs a bound pair, a closed vocabulary or a Host-only member the
- * declaration cannot state; 55 spell both the parameter schema and the forwarded names in their own mount block. None of
- * them is a reason to stop; every one of them is an action nobody has moved yet, and moving one means deleting its line
- * here. The thirty-six the projection loop took are gone from this file, which is why it no longer names them.
+ * `obstacle` exists because a residue says what is wrong with the mount and nothing about who removes it. Two rows can
+ * carry the identical residue for two different obstacles, and the next agent would then fix the wrong one: a mount that
+ * spells its own schema because the DECLARATION lacks a fact needs a Mod-side publication, while a mount that does so
+ * because the HOST'S FIXTURES advertise the action bare needs a fixture repair and no Mod change at all.
  */
-const NOT_YET_DERIVABLE: Readonly<Record<string, Residue | readonly Residue[]>> = Object.freeze({
-  bait_crab_pot: ["forwards_by_hand", "parameters_inline"],
-  break_rock: ["forwards_by_hand", "parameters_inline"],
-  chest_retrieve: ["forwards_by_hand", "parameters_inline"],
-  chest_store: ["forwards_by_hand", "parameters_inline"],
-  chop_stump: ["forwards_by_hand", "parameters_inline"],
-  chop_tree: ["forwards_by_hand", "parameters_inline"],
-  clear_cask: ["forwards_by_hand", "parameters_inline"],
-  clear_debris: ["forwards_by_hand", "parameters_inline"],
-  clear_hoedirt: ["forwards_by_hand", "parameters_inline"],
-  collect_animal_product: ["forwards_by_hand", "parameters_inline"],
-  collect_crab_pot_output: ["forwards_by_hand", "parameters_inline"],
-  cook_recipe: ["forwards_by_hand", "parameters_inline"],
-  craft_item: ["forwards_by_hand", "parameters_inline"],
-  cut_grass: ["forwards_by_hand", "parameters_inline"],
-  cut_weeds: ["forwards_by_hand", "parameters_inline"],
-  deposit_silo_hay: ["forwards_by_hand", "parameters_inline"],
-  dig_artifact_spot: ["forwards_by_hand", "parameters_inline"],
-  dress_mannequin: ["forwards_by_hand", "parameters_inline"],
-  enter_exit: ["forwards_by_hand", "parameters_inline"],
-  enter_mine: ["forwards_by_hand", "parameters_inline"],
-  equip_tool: ["forwards_by_hand", "parameters_inline"],
+type StatedResidue = Residue | readonly Residue[] | Readonly<{ residues: readonly Residue[]; obstacle: string }>;
+
+/**
+ * THE REGISTER: every action whose tool is not derived from its declaration today, with the exact residue the gate
+ * detects for it and, where it applies, the obstacle that keeps it there. It is an allow-list with an expiry — an entry
+ * that stops describing its mount fails the gate.
+ *
+ * WHERE THE 26 STAND (2026-11-25, this checkout), by OBSTACLE rather than by count, because the obstacle is what the
+ * next unit has to remove:
+ *
+ *   3 mount no tool at all. Its own text is on the observation surface, so there is no mount to derive.
+ *   12 keep a hand-written `buildCandidateToolSchema` arm, because their schema needs a bound pair, a closed vocabulary
+ *      or a Host-only member the fallback does not project (`declaration_override`).
+ *   6 project a DECLARED argument whose DOMAIN the surface does not publish in a projectable form
+ *      (`unpublished_argument_domain`): `equip_tool` publishes a closed vocabulary the fallback ignores,
+ *      `place_wood_fence`/`place_crab_pot`/`bait_crab_pot` state their one item id in prose only, `machine_load` states
+ *      its accepted-input rule the same way, and `navigate_to_destination` publishes the opaque
+ *      `destination_selector` with no members. A Mod-side publication removes each of these.
+ *   5 have a COMPLETE declaration and are still hand-written because the HOST'S OWN FIXTURES advertise them as a
+ *      registration with no descriptor (`fixtures_advertise_it_bare`): `move_to_tile` (55 sites), `till_soil` (2),
+ *      `travel`, `water_crop`, `harvest_crop` (1 each) across 18 fixture files. The obstacle is the FIXTURES and not
+ *      the declaration - the artifact publishes every one of their arguments, their effect and their postcondition -
+ *      so a fixture that published the descriptor it claims to mount would move the action with no Mod change.
+ *
+ * The forty-four the projection loop took in this pass are gone from this file, which is why it no longer names them.
+ */
+const NOT_YET_DERIVABLE: Readonly<Record<string, StatedResidue>> = Object.freeze({
+  bait_crab_pot: {
+    residues: ["forwards_by_hand", "parameters_inline"],
+    obstacle:
+      "unpublished_argument_domain: `expectedQualifiedItemId` is exactly (O)710, and the artifact states that in prose; " +
+      "a closed value on the Mod's argument declaration is what the fallback can project",
+  },
+  equip_tool: {
+    residues: ["forwards_by_hand", "parameters_inline"],
+    obstacle:
+      "unpublished_argument_domain: the artifact publishes `tool`'s twelve-word enum and `candidateArgumentSchema` " +
+      "ignores `enum`, so the projection would drop the closed set the mount carries",
+  },
   express_emote: "declaration_override",
   face_direction: "declaration_override",
-  feed_animal: ["forwards_by_hand", "parameters_inline"],
-  fertilize_tile: ["forwards_by_hand", "parameters_inline"],
   find_destination: "no_tool",
-  fish_here: ["forwards_by_hand", "parameters_inline"],
-  harvest_bush: ["forwards_by_hand", "parameters_inline"],
-  harvest_crop: ["forwards_by_hand", "parameters_inline"],
-  harvest_fruit_tree: ["forwards_by_hand", "parameters_inline"],
+  harvest_crop: {
+    residues: ["forwards_by_hand", "parameters_inline"],
+    obstacle:
+      "fixtures_advertise_it_bare: one Host fixture registration names it with no descriptor, and its declaration is " +
+      "complete - only the fixture is missing anything",
+  },
   inspect_world_map: "no_tool",
   interact_npc_with_item: "declaration_override",
-  machine_collect_output: ["forwards_by_hand", "parameters_inline"],
-  machine_inspect: ["forwards_by_hand", "parameters_inline"],
-  machine_load: ["forwards_by_hand", "parameters_inline"],
-  mount_transport: ["forwards_by_hand", "parameters_inline"],
-  move_to_tile: ["forwards_by_hand", "parameters_inline"],
-  navigate_to_destination: ["forwards_by_hand", "parameters_inline"],
-  npc_relationship: ["forwards_by_hand", "parameters_inline"],
+  machine_load: {
+    residues: ["forwards_by_hand", "parameters_inline"],
+    obstacle:
+      "unpublished_argument_domain: the mount pins `expectedQualifiedItemId`'s qualified-id `pattern`, and the " +
+      "artifact publishes only lengths and the sentence, so the projection would widen the accepted input",
+  },
+  move_to_tile: {
+    residues: ["forwards_by_hand", "parameters_inline"],
+    obstacle:
+      "fixtures_advertise_it_bare: 55 Host fixture registrations across nine files name it with no descriptor, and its " +
+      "declaration is complete - only the fixtures are missing anything",
+  },
+  navigate_to_destination: {
+    residues: ["forwards_by_hand", "parameters_inline"],
+    obstacle:
+      "unpublished_argument_domain: `destination` is published as the opaque type `destination_selector` with no " +
+      "members, while the mount's union (`kind: label`/`ref` and the `dr1_` reference pattern) exists only here",
+  },
   observe_scene: "no_tool",
   pet_animal: "declaration_override",
   pet_farm_animal: "declaration_override",
-  pickup_forage: ["forwards_by_hand", "parameters_inline"],
-  pickup_item: ["forwards_by_hand", "parameters_inline"],
-  place_crab_pot: ["forwards_by_hand", "parameters_inline"],
-  place_wood_fence: ["forwards_by_hand", "parameters_inline"],
-  plant_sapling: ["forwards_by_hand", "parameters_inline"],
-  plant_seed: ["forwards_by_hand", "parameters_inline"],
-  refill_watering_can: ["forwards_by_hand", "parameters_inline"],
+  place_crab_pot: {
+    residues: ["forwards_by_hand", "parameters_inline"],
+    obstacle:
+      "unpublished_argument_domain: `expectedQualifiedItemId` is exactly (O)710, and the artifact states that in prose; " +
+      "a closed value on the Mod's argument declaration is what the fallback can project",
+  },
+  place_wood_fence: {
+    residues: ["forwards_by_hand", "parameters_inline"],
+    obstacle:
+      "unpublished_argument_domain: `expectedQualifiedItemId` is exactly (O)322, and the artifact states that in prose; " +
+      "a closed value on the Mod's argument declaration is what the fallback can project",
+  },
   respond_level_up: "declaration_override",
   ride_bus: "declaration_override",
   ride_minecart: "declaration_override",
-  scythe_crop: ["forwards_by_hand", "parameters_inline"],
-  set_sign_display: ["forwards_by_hand", "parameters_inline"],
-  shake_tree: ["forwards_by_hand", "parameters_inline"],
-  ship_item: ["forwards_by_hand", "parameters_inline"],
-  take_pedestal_item: ["forwards_by_hand", "parameters_inline"],
   talk_to_npc: "declaration_override",
-  till_soil: ["forwards_by_hand", "parameters_inline"],
+  till_soil: {
+    residues: ["forwards_by_hand", "parameters_inline"],
+    obstacle:
+      "fixtures_advertise_it_bare: two Host fixture registrations name it with no descriptor, and its declaration is " +
+      "complete - only the fixtures are missing anything",
+  },
   toggle_animal_door: "declaration_override",
-  toggle_fence_gate: ["forwards_by_hand", "parameters_inline"],
-  toggle_tool_light: ["forwards_by_hand", "parameters_inline"],
-  travel: ["forwards_by_hand", "parameters_inline"],
-  use_item: ["forwards_by_hand", "parameters_inline"],
+  travel: {
+    residues: ["forwards_by_hand", "parameters_inline"],
+    obstacle:
+      "fixtures_advertise_it_bare: one Host fixture registration names it with no descriptor, and its declaration is " +
+      "complete - only the fixture is missing anything",
+  },
   use_obelisk: "declaration_override",
-  use_raft: ["forwards_by_hand", "parameters_inline"],
-  water_crop: ["forwards_by_hand", "parameters_inline"],
-  water_pet_bowl: ["forwards_by_hand", "parameters_inline"],
-  water_slime_hutch_trough: ["forwards_by_hand", "parameters_inline"],
+  water_crop: {
+    residues: ["forwards_by_hand", "parameters_inline"],
+    obstacle:
+      "fixtures_advertise_it_bare: one Host fixture registration names it with no descriptor, and its declaration is " +
+      "complete - only the fixture is missing anything",
+  },
   withdraw_silo_hay: "declaration_override",
 });
 
-function declaredResidues(residue: Residue | readonly Residue[] | undefined): readonly Residue[] {
+/** The residues a register row states, whether it states them bare or beside an obstacle. */
+function declaredResidues(residue: StatedResidue | undefined): readonly Residue[] {
   if (residue === undefined) return [];
-  return typeof residue === "string" ? [residue] : [...residue].sort();
+  if (typeof residue === "string") return [residue];
+  if (Array.isArray(residue)) return [...(residue as readonly Residue[])].sort();
+  return [...(residue as Readonly<{ residues: readonly Residue[] }>).residues].sort();
 }
+
+/** The obstacle one register row names, or `undefined` on a row whose residue is the whole story. */
+function declaredObstacle(residue: StatedResidue | undefined): string | undefined {
+  if (residue === undefined) return undefined;
+  if (typeof residue === "string" || Array.isArray(residue)) return undefined;
+  return (residue as Readonly<{ obstacle: string }>).obstacle;
+}
+
+/** The two obstacles a row may name, and what each one means for the unit that removes it. */
+const OBSTACLE_KINDS: Readonly<Record<string, string>> = Object.freeze({
+  unpublished_argument_domain:
+    "a Mod-side publication: the argument is declared, its domain is not, so the fallback would widen or drop it",
+  fixtures_advertise_it_bare:
+    "a Host fixture repair: the declaration is complete, and the fixture that mounts the action publishes none of it",
+});
 
 type Verdict = "derived" | "stated" | "hand-written";
 
@@ -437,7 +495,7 @@ function gateReading(
   published: readonly SurfaceAction[],
   authored: ReadonlyMap<string, MountAuthoring>,
   arms: ReadonlySet<string>,
-  register: Readonly<Record<string, Residue | readonly Residue[]>> = NOT_YET_DERIVABLE,
+  register: Readonly<Record<string, StatedResidue>> = NOT_YET_DERIVABLE,
 ): GateReading {
   const actions: ActionReading[] = [];
   const byId = new Map(published.map((action) => [action.actionId, action]));
@@ -508,7 +566,18 @@ test("a_tool_restates_its_own_declaration: every action's tool is derived or sta
     [],
     `mount block(s) ${unattributable.join(", ")} name no action this reader can read, so the reading below is partial`,
   );
-  assert.ok(blocks > 50, `blocked: the reader found only ${String(blocks)} mount blocks in game-tools.ts`);
+  // The reader's own population, counted from the ARTIFACT rather than from this file: every mounted action outside the
+  // derived list needs its own mount block, and the derived set needs the one projection loop. A file with fewer blocks
+  // than that is a file this reader only partly read, and the arithmetic below would then close over a subset.
+  const derivedIds = new Set<string>(STARDEW_DESCRIPTOR_DERIVED_ACTION_IDS);
+  const ownBlocks = published.filter(
+    (action) => !derivedIds.has(action.actionId) && mounted.has(action.actionId),
+  ).length;
+  assert.ok(
+    blocks >= ownBlocks + 1,
+    `blocked: the reader found ${String(blocks)} mount block(s) in game-tools.ts, and the artifact needs ` +
+      `${String(ownBlocks)} blocks of their own plus the projection loop`,
+  );
 
   // Zero population and a self-agreeing count are both blocked rather than green.
   assert.ok(published.length > 50, `blocked: the artifact published only ${String(published.length)} actions`);
@@ -553,6 +622,27 @@ test("a_tool_restates_its_own_declaration: every action's tool is derived or sta
       );
   }
 
+  // An OBSTACLE is a claim of its own: it names one of the two kinds, and it says the sentence that decides who removes
+  // it. A row that names neither is fine (its residue is the whole story); a row that names an unknown kind, or an
+  // empty sentence, is a reminder nobody can act on.
+  const obstacles = reading.actions
+    .map((entry) => ({ actionId: entry.actionId, obstacle: declaredObstacle(NOT_YET_DERIVABLE[entry.actionId]) }))
+    .filter((entry): entry is { actionId: string; obstacle: string } => entry.obstacle !== undefined);
+  for (const entry of obstacles) {
+    const kind = entry.obstacle.slice(0, entry.obstacle.indexOf(":"));
+    assert.ok(
+      OBSTACLE_KINDS[kind] !== undefined,
+      `${entry.actionId}: obstacle kind ${JSON.stringify(kind)} is not one this gate knows ` +
+        `(${Object.keys(OBSTACLE_KINDS).join(", ")})`,
+    );
+    assert.ok(
+      entry.obstacle.length > kind.length + 2,
+      `${entry.actionId}: obstacle ${kind} carries no sentence, so nothing says what the next unit removes`,
+    );
+  }
+  const byObstacle = (kind: string) =>
+    obstacles.filter((entry) => entry.obstacle.startsWith(`${kind}:`)).map((entry) => entry.actionId);
+
   // The conversion, and the twin it did not convert: the gate must tell them apart or it is not reading the arms.
   assert.deepEqual(verdictOf(reading, "sleep"), { actionId: "sleep", verdict: "derived", residues: [] });
   assert.deepEqual(verdictOf(reading, "ride_bus"), {
@@ -570,6 +660,8 @@ test("a_tool_restates_its_own_declaration: every action's tool is derived or sta
       `stated with no tool: ${membersWith(reading, "stated")
         .filter((actionId) => verdictOf(reading, actionId)?.residues.join("+") === "no_tool")
         .join(", ")}\n` +
+      `stated with an unpublished argument domain: ${byObstacle("unpublished_argument_domain").join(", ")}\n` +
+      `stated with fixtures that advertise the action bare: ${byObstacle("fixtures_advertise_it_bare").join(", ")}\n` +
       `mounted tools ${String(mounted.size)} of ${String(published.length)} declared actions`,
   );
 });

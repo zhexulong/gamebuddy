@@ -43,7 +43,12 @@
  * nothing in between.
  */
 
-import { BODY_PROGRAM_NODE_STATE_VERDICTS, BODY_PROGRAM_NODE_STATES, bodyProgramNodeStateVerdict } from "./protocol.js";
+import {
+  BODY_PROGRAM_NODE_STATE_VERDICTS,
+  BODY_PROGRAM_NODE_STATES,
+  type BodyProgramPriority,
+  bodyProgramNodeStateVerdict,
+} from "./protocol.js";
 
 /** The only non-terminal program state (`BodyProgramState`, `BodyProgramModels.cs:144`). */
 const ACTIVE_PROGRAM_STATE = "active";
@@ -437,6 +442,14 @@ interface InFlightProgrammeNode {
  */
 export interface InFlightProgramme {
   readonly programId: string;
+  /** Scheduling tier (`background` < `normal` < `foreground`). */
+  readonly priority?: BodyProgramPriority;
+  /** Optional caller-supplied short goal label (`stardew_plan_work.intent`). */
+  readonly intent?: string;
+  /** Deterministic run-length summary of remaining unfinished node actions (e.g. `move_to_tile -> cut_weeds×5`). */
+  readonly trunkSummary?: string;
+  /** How long this programme has been tracked active by the Host, in ms. */
+  readonly elapsedMs?: number;
   /** The journal's own node count for this programme. */
   readonly total: number;
   /** Nodes in a settled state (`NODE_STATES_SETTLED`): done, and nothing more will happen to them. */
@@ -506,13 +519,55 @@ const OBSERVATION_RETENTION_MS = 10 * 60_000;
 /** One plan's node clocks: when the Host first saw each node in the state it is in now, and that node's action. */
 type ObservedProgram = {
   readonly programId: string;
+  readonly startedAtMs: number;
+  priority?: BodyProgramPriority;
+  intent?: string;
   lastSeen: number;
   nodes: Map<string, { state: string; since: number; actionId?: string; tile?: string }>;
 };
 
+function priorityRank(priority: BodyProgramPriority | undefined): number {
+  if (priority === "foreground") return 2;
+  if (priority === "background") return 0;
+  return 1;
+}
+
+const MAX_TRUNK_RUNS = 4;
+
+/**
+ * Deterministic run-length summary over unfinished nodes in execution order
+ * (e.g. `move_to_tile -> cut_weeds×5 -> plant_seed×4`).
+ */
+export function summarizeProgramTrunk(
+  nodes: readonly Readonly<{ actionId?: string | undefined; state?: string | undefined }>[],
+): string {
+  const runs: Array<{ actionId: string; count: number }> = [];
+  for (const node of nodes) {
+    if (node.state !== undefined && NODE_STATES_SETTLED.has(node.state)) continue;
+    const actionId = node.actionId ?? "step";
+    const last = runs[runs.length - 1];
+    if (last !== undefined && last.actionId === actionId) last.count += 1;
+    else runs.push({ actionId, count: 1 });
+  }
+  if (runs.length === 0) return "";
+  const shown = runs
+    .slice(0, MAX_TRUNK_RUNS)
+    .map((run) => (run.count > 1 ? `${run.actionId}×${run.count}` : run.actionId));
+  const extraSteps = runs.slice(MAX_TRUNK_RUNS).reduce((sum, run) => sum + run.count, 0);
+  return extraSteps > 0 ? `${shown.join(" -> ")} -> +${extraSteps}` : shown.join(" -> ");
+}
+
 export interface ProgramProgressObserver {
   /** The progress a `program_status` payload describes, or `null` when that payload is not a found plan. */
   observe(payload: unknown, nowMs?: number): ProgramStatusProgress | null;
+  /** Annotates optional human intent (and initial node actions before the first status poll). */
+  annotateProgram(
+    programId: string,
+    intent?: string,
+    nodes?: readonly Readonly<{ nodeId: string; actionId: string }>[],
+    nowMs?: number,
+    priority?: BodyProgramPriority,
+  ): void;
   /**
    * Every programme this observer has read and the journal still calls `active`, with nothing settled left out.
    *
@@ -532,9 +587,56 @@ export interface ProgramProgressObserver {
  * so it times what it reads. That is observation, not authority: a node's clock restarts whenever its state changes,
  * nothing here can make a plan look finished, and a payload that is not `found` is answered with `null`.
  */
+function trimMapToCap<K, V>(map: Map<K, V>, cap: number): void {
+  while (map.size > cap) {
+    const firstKey = map.keys().next().value;
+    if (firstKey === undefined) break;
+    map.delete(firstKey);
+  }
+}
+
 export function createProgramProgressObserver(): ProgramProgressObserver {
   const programs = new Map<string, ObservedProgram>();
+  const intentsByProgramId = new Map<string, string>();
+  const prioritiesByProgramId = new Map<string, BodyProgramPriority>();
+  const initialNodesByProgramId = new Map<string, readonly Readonly<{ nodeId: string; actionId: string }>[]>();
+
+  const fillProgramAnnotation = (
+    programId: string,
+    cleanIntent: string,
+    priority: BodyProgramPriority | undefined,
+    nodes: readonly Readonly<{ nodeId: string; actionId: string }>[] | undefined,
+  ): void => {
+    for (const program of programs.values()) {
+      if (program.programId !== programId) continue;
+      if (cleanIntent.length > 0) program.intent = cleanIntent;
+      if (priority !== undefined) program.priority = priority;
+      for (const node of nodes ?? []) {
+        const anchor = program.nodes.get(node.nodeId);
+        if (anchor !== undefined && anchor.actionId === undefined) anchor.actionId = node.actionId;
+      }
+    }
+  };
+
   return Object.freeze({
+    annotateProgram(
+      programId: string,
+      intent?: string,
+      nodes?: readonly Readonly<{ nodeId: string; actionId: string }>[],
+      nowMs: number = Date.now(),
+      priority?: BodyProgramPriority,
+    ): void {
+      if (programId.length === 0) return;
+      const cleanIntent = typeof intent === "string" ? intent.trim() : "";
+      if (cleanIntent.length > 0) intentsByProgramId.set(programId, cleanIntent);
+      if (priority !== undefined) prioritiesByProgramId.set(programId, priority);
+      if (nodes !== undefined && nodes.length > 0) initialNodesByProgramId.set(programId, nodes);
+      fillProgramAnnotation(programId, cleanIntent, priority, nodes);
+      trimMapToCap(intentsByProgramId, MAX_OBSERVED_PROGRAMS);
+      trimMapToCap(prioritiesByProgramId, MAX_OBSERVED_PROGRAMS);
+      trimMapToCap(initialNodesByProgramId, MAX_OBSERVED_PROGRAMS);
+      void nowMs;
+    },
     observe(payload: unknown, nowMs: number = Date.now()): ProgramStatusProgress | null {
       const plan = readPlanProgressSource(payload);
       if (plan === null) return null;
@@ -543,25 +645,46 @@ export function createProgramProgressObserver(): ProgramProgressObserver {
       const key = `${plan.programId}|${plan.stopEpoch}`;
       const previous = programs.get(key);
       const anchors = new Map(previous?.nodes ?? []);
+      const knownInitialNodes = initialNodesByProgramId.get(plan.programId);
+      const actionByNodeId = knownInitialNodes
+        ? new Map(knownInitialNodes.map((entry) => [entry.nodeId, entry.actionId]))
+        : undefined;
       let settled = 0;
       let running = 0;
       let current: ProgramStatusProgress["current"] = null;
       let next: ProgramStatusProgress["current"] = null;
       const views: ProgramNodeProgress[] = [];
       for (const node of plan.nodes) {
-        const { view, settled: isSettled, inFlight: isInFlight } = observeNode(anchors, node, nowMs);
+        const mappedAction = node.actionId ?? actionByNodeId?.get(node.nodeId);
+        const {
+          view,
+          settled: isSettled,
+          inFlight: isInFlight,
+        } = observeNode(anchors, mappedAction === undefined ? node : { ...node, actionId: mappedAction }, nowMs);
         views.push(view);
         if (isSettled) settled += 1;
         else if (isInFlight) {
           running += 1;
-          if (current === null) current = view;
-        } else if (next === null) next = view;
+          current ??= view;
+        } else next ??= view;
       }
-      // A plan that has stopped keeps no clock: a later plan may reuse the id, and a stale anchor would report another
-      // plan's work as this one's.
-      if (plan.programId.length > 0 && plan.state === ACTIVE_PROGRAM_STATE)
-        programs.set(key, { programId: plan.programId, lastSeen: nowMs, nodes: anchors });
-      else programs.delete(key);
+      if (plan.programId.length > 0 && plan.state === ACTIVE_PROGRAM_STATE) {
+        const intent = previous?.intent ?? intentsByProgramId.get(plan.programId);
+        const priority = previous?.priority ?? prioritiesByProgramId.get(plan.programId);
+        programs.set(key, {
+          programId: plan.programId,
+          startedAtMs: previous?.startedAtMs ?? nowMs,
+          ...(priority === undefined ? {} : { priority }),
+          ...(intent === undefined ? {} : { intent }),
+          lastSeen: nowMs,
+          nodes: anchors,
+        });
+      } else {
+        programs.delete(key);
+        intentsByProgramId.delete(plan.programId);
+        prioritiesByProgramId.delete(plan.programId);
+        initialNodesByProgramId.delete(plan.programId);
+      }
       pruneObservations(programs, nowMs);
       const remaining = plan.nodes.length - settled;
       return Object.freeze({
@@ -600,9 +723,17 @@ export function createProgramProgressObserver(): ProgramProgressObserver {
             !unsettledTiles.includes(anchor.tile)
           )
             unsettledTiles.push(anchor.tile);
+        const trunkSummary = summarizeProgramTrunk(
+          rows.map(([, anchor]) => ({ actionId: anchor.actionId, state: anchor.state })),
+        );
+        const elapsedMs = Math.max(0, nowMs - program.startedAtMs);
         live.push(
           Object.freeze({
             programId: program.programId,
+            ...(program.priority === undefined ? {} : { priority: program.priority }),
+            ...(program.intent === undefined ? {} : { intent: program.intent }),
+            ...(trunkSummary.length === 0 ? {} : { trunkSummary }),
+            elapsedMs,
             total: rows.length,
             settled,
             remaining: rows.length - settled,
@@ -613,9 +744,13 @@ export function createProgramProgressObserver(): ProgramProgressObserver {
           }),
         );
       }
-      // Oldest programme first, then by id: the one that has been in flight longest is the one a turn is waiting on, and
-      // two batches composed from the same ledger render the same bytes.
-      live.sort((left, right) => left.readAgeMs - right.readAgeMs || left.programId.localeCompare(right.programId));
+      // Highest scheduling priority first (foreground > normal > background), then FIFO tie-break on age/id.
+      live.sort(
+        (left, right) =>
+          priorityRank(right.priority) - priorityRank(left.priority) ||
+          left.readAgeMs - right.readAgeMs ||
+          left.programId.localeCompare(right.programId),
+      );
       const shown = live.slice(0, MAX_IN_FLIGHT_PROGRAMMES);
       return Object.freeze({
         programmes: Object.freeze(shown),

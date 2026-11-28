@@ -172,6 +172,40 @@ function holdingModalActionOwnedOf(snapshot: Snapshot): boolean | null {
   return typeof snapshot.actorDispositionActionOwned === "boolean" ? snapshot.actorDispositionActionOwned : null;
 }
 
+function pendingLevelUpSummary(snapshot: Snapshot): string {
+  const pending = snapshot.pendingLevelUps;
+  if (!Array.isArray(pending) || pending.length === 0) return "";
+  return ` (pendingLevelUps: ${pending.join(", ")})`;
+}
+
+const DISMISSIBLE_MODAL_TYPES = new Set([
+  "DialogueBox",
+  "ItemGrabMenu",
+  "GameMenu",
+  "MineElevatorMenu",
+  "CraftingPage",
+  "ForgeMenu",
+  "MuseumMenu",
+  "TailoringMenu",
+  "ShippingMenu",
+]);
+
+function modalGuidanceLine(snapshot: Snapshot, movement: MovementContextProjection): string {
+  const modal = movement.holdingModal!;
+  const detail = modal === "LevelUpMenu" ? pendingLevelUpSummary(snapshot) : "";
+  const prefix = `- Modal: ${modal}${detail} - owns the screen${openedBy(movement.holdingModalActionOwned)}: the game clock does not advance and no other action can run until it is cleared; `;
+  if (modal === "LevelUpMenu") {
+    return `${prefix}respond_level_up settles it (choice="confirm" for ordinary levels, "branch_a"/"branch_b" for level 5/10, plus expectedSkill/expectedLevel), dismiss_modal cannot close it`;
+  }
+  if (modal === "ShopMenu") {
+    return `${prefix}shop_purchase owns this shop counter, dismiss_modal cannot close it`;
+  }
+  if (DISMISSIBLE_MODAL_TYPES.has(modal)) {
+    return `${prefix}dismiss_modal closes an informational or operation menu, answer_dialogue answers a question (sleep ends the day if it is the bed prompt)`;
+  }
+  return `${prefix}dismiss_modal cannot close it`;
+}
+
 export function projectFarmingContext(snapshot: Snapshot): FarmingContextProjection {
   const capabilities = new Set(snapshot.capabilities ?? []);
   return Object.freeze({
@@ -378,13 +412,7 @@ export function projectGameSnapshotContext(
       `- Snapshot Revision: #${snapshot.revision}`,
       `- Time: ${formatGameClock(clock.timeOfDay, false)}, Season: ${seasonName(clock.seasonIndex)}, Day: ${clock.dayOfMonth}, Year: ${clock.year}`,
       `- Location: ${location}, Tile: (${movement.tile.x}, ${movement.tile.y}), Actionable: ${movement.actionable}`,
-      ...(movement.holdingModal === null
-        ? []
-        : [
-            // Next to the flag the model misread, and saying what the flag leaves out: a modal IS an action, so
-            // `Actionable: true` is not the promise it looks like.
-            `- Modal: ${movement.holdingModal} - owns the screen${openedBy(movement.holdingModalActionOwned)}: the game clock does not advance and no other action can run until it is cleared; dismiss_modal closes an informational menu, answer_dialogue a question`,
-          ]),
+      ...(movement.holdingModal === null ? [] : [modalGuidanceLine(snapshot, movement)]),
       // `sleep` has ONE durable precondition and it is about where she stands: the night's own eligibility refuses
       // `not_home` outside the house a few frames after the dispatch has already answered `accepted`, which is exactly
       // why an earlier version of this line claimed the day ends anywhere. The Mod publishes the answer

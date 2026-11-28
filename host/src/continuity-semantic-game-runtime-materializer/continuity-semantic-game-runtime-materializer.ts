@@ -94,6 +94,7 @@ import {
   type BodyNodeAdmissionResult,
   type BodyProgramCandidateRequest,
   type BodyProgramEventsRequest,
+  type BodyProgramPriority,
   type BodyProgramStatusRequest,
   type BodyProgramStatusResult,
   type BodyProgramSubmitResult,
@@ -102,6 +103,7 @@ import {
   validateBodyProgramCandidateRequest,
   validateBodyProgramEventsResult,
   validateBodyProgramStatusResult,
+  validateBodyProgramStopResult,
   validateBodyProgramSubmitResult,
 } from "../protocol.js";
 import {
@@ -148,8 +150,14 @@ const bodyProgramConsumers = new WeakMap<BodyProgramConsumer, BodyProgramConsume
  */
 let mountedBodyProgramPort: BodyProgramPort | undefined;
 let lastAcceptedProgramId: string | null = null;
-/** The program's two readers: they answer only for a program a submission recorded. */
-const programReaderToolNames = Object.freeze(["stardew_action_program_status", "stardew_action_program_events"]);
+const activeSubmittedProgramIds = new Set<string>();
+let nextLocalProgramStopEpoch = 1;
+/** The program's readers and cancel control: they answer only for a program a submission recorded. */
+const programReaderToolNames = Object.freeze([
+  "stardew_action_program_status",
+  "stardew_action_program_events",
+  "stardew_action_program_stop",
+]);
 
 /** The wire's own maximum page size, so the settled-stamp read reaches a program's tail in the fewest pages. */
 const SETTLED_DIGEST_EVENT_PAGE_SIZE = 32;
@@ -300,6 +308,7 @@ function createBodyProgramTools(
     const details: unknown = result.details;
     const code = isRecord(details) ? details.code : undefined;
     if (code === "accepted" || code === "idempotent") {
+      activeSubmittedProgramIds.add(request.programId);
       revealReaders();
       startSettlementWatch(request.programId, request.nodes);
     }
@@ -431,12 +440,29 @@ function createBodyProgramTools(
           }
           const nodes = compiled.program.nodes;
           const programId = planProgramId(sessionToken, compiled.snapshotRevision, nodes);
+          const intent = readPlanIntent(params);
+          const priority = readPlanPriority(params);
           try {
-            const submitted = await submitProgram({ programId, nodes });
+            if (isRecord(params) && params.stopActive === true)
+              await stopMountedBodyProgram(nextLocalProgramStopEpoch + 1);
+            const submitted = await submitProgram({
+              programId,
+              nodes,
+              ...(priority === undefined || priority === "normal" ? {} : { priority }),
+            });
             const code = submitted.details.code;
             if (typeof code !== "string") throw new Error("body_program_protocol_invalid");
             span.end({ programId, submitted: code, layoutFactsAbsent: compiled.layoutFactsAbsentCount });
             const accepted = code === "accepted" || code === "idempotent";
+            if (accepted) {
+              programStatusProgress.annotateProgram(
+                programId,
+                intent,
+                nodes.map((node) => ({ nodeId: node.nodeId, actionId: node.actionId })),
+                undefined,
+                priority,
+              );
+            }
             // The Mod refused the candidate outright: nothing of this plan is in the world, so there is no program
             // identity to record and no settlement to read. Its own code is the reason, and the compiler's account of
             // every call she wrote travels beside it.
@@ -777,6 +803,49 @@ function createBodyProgramTools(
         },
       }),
     ),
+    Object.freeze(
+      defineTool({
+        name: "stardew_action_program_stop",
+        label: "stardew_action_program_stop",
+        description:
+          "Explicitly stop an active submitted program (or 'all' active programs) cleanly at the Mod stop fence when replacing, cancelling, or decluttering background work.",
+        defaultActive: false,
+        parameters: Type.Object(
+          {
+            programId: Type.String({
+              pattern: "^(?:all|[A-Za-z0-9_-]{1,128})$",
+              description: "Specific programId to stop, or 'all' to stop every currently active program.",
+            }),
+          },
+          { additionalProperties: false },
+        ),
+        execute: async (_toolCallId, params) => {
+          if (!isRecord(params) || typeof params.programId !== "string")
+            throw new Error("invalid_body_program_tool_arguments");
+          const record = bodyProgramConsumers.get(consumer);
+          if (record === undefined || !record.available) throw new Error("action_program_runtime_unavailable");
+          const targetIds =
+            params.programId === "all"
+              ? [
+                  ...new Set([
+                    ...programStatusProgress.inFlight().programmes.map((entry) => entry.programId),
+                    ...activeSubmittedProgramIds,
+                  ]),
+                ]
+              : [params.programId];
+          const stopped: unknown[] = [];
+          for (const targetId of targetIds) {
+            nextLocalProgramStopEpoch += 1;
+            const res = await record.port.stop({ programId: targetId, stopEpoch: nextLocalProgramStopEpoch });
+            if (!isRecord(res) || validateBodyProgramStopResult(res) !== null)
+              throw new Error("body_program_protocol_invalid");
+            activeSubmittedProgramIds.delete(targetId);
+            stopped.push(res);
+          }
+          return toolResult(Object.freeze({ stoppedCount: stopped.length, results: stopped }), null);
+        },
+      }),
+    ),
   ]);
 }
 
@@ -858,6 +927,21 @@ function readPlanScriptRequest(value: unknown): PlanScriptRequest {
   if (!isRecord(value) || typeof value.script !== "string" || value.script.trim().length === 0)
     throw new Error("invalid_body_program_tool_arguments");
   return Object.freeze({ script: value.script });
+}
+
+function readPlanIntent(value: unknown): string | undefined {
+  if (!isRecord(value) || typeof value.intent !== "string") return undefined;
+  const trimmed = value.intent.trim();
+  if (trimmed.length === 0) return undefined;
+  return trimmed.slice(0, 80);
+}
+
+function readPlanPriority(value: unknown): BodyProgramPriority | undefined {
+  if (!isRecord(value) || typeof value.priority !== "string") return undefined;
+  if (value.priority === "background" || value.priority === "normal" || value.priority === "foreground") {
+    return value.priority;
+  }
+  return undefined;
 }
 
 /**
@@ -1304,6 +1388,25 @@ function planToolParameters() {
         maxLength: 8192,
         description: `One synchronous script body, called once with \`snapshot\` (the frozen live observation) and \`builder\`; call builder.<actionId>({...}) with exactly the argument names that action declares, or builder.equipFor(<actionId>, <target>) to write an equip step. \`snapshot.tile\` is your own \`{ x, y }\` and one array exists per target family: ${PLAN_TARGET_FAMILIES.join(", ")}; every entry carries \`targetId\` except these, which carry only their own fields: ${PLAN_UNIDENTIFIED_FAMILIES.join(", ")}; and every entry carries \`x\` and \`y\` except ${PLAN_TILELESS_FAMILIES.join(", ")}. doorTargets names its source tile as \`sourceX\`/\`sourceY\` and its arrival map as \`targetLocation\`; chests carries \`chestId\`, \`displayName\`, \`isFridge\` and its own \`items\` array of \`{ slot, qualifiedItemId, displayName, stack }\` - every item the container holds, which is never truncated. \`snapshot.currentTool\` is the qualified id of the tool the farmer holds, \`snapshot.currentToolSlot\` is the slot it is in, and \`snapshot.toolSlots\` lists \`{ slot, label, upgradeLevel }\` for every tool in the pack. Before writing a tool action, ask \`stardew_plan_shape\` for that action: it names the tool category, any minimum upgrade level and what a \`slot\` argument holds, so no slot has to be guessed from tool order. Write the equip step with \`builder.equipFor(<actionId>, <target>)\`: it writes \`equip_tool\` before the action unless that tool is already the held one, and returns the slot to pass to the action. builder.nodeCount and builder.isFull() are live: a plan holds at most ${String(MAX_PLAN_NODES)} nodes; await, require, import, fetch and timers do not exist here and are refused by name. \`Math\` does exist, as its ten pure members only - abs, ceil, floor, max, min, pow, round, sign, sqrt, trunc - so arithmetic on a row's coordinates is one expression; \`Math.random\` is refused by name like every other member it does not carry.`,
       }),
+      intent: Type.Optional(
+        Type.String({
+          maxLength: 80,
+          description:
+            "Optional brief goal label for this plan (e.g. 'water east crops' or 'clear weeds and plant parsnips'). Never required; status projection also summarizes remaining program nodes deterministically.",
+        }),
+      ),
+      priority: Type.Optional(
+        Type.Union([Type.Literal("background"), Type.Literal("normal"), Type.Literal("foreground")], {
+          description:
+            "Optional scheduling priority: 'foreground' safely preempts lower-priority plans at the next completed node boundary (resuming them afterward), 'background' yields cleanly to higher-priority work, default is 'normal'.",
+        }),
+      ),
+      stopActive: Type.Optional(
+        Type.Boolean({
+          description:
+            "When true, cancels currently active plans cleanly before submitting this replacement plan instead of queueing beside them.",
+        }),
+      ),
       /**
        * Declared here because the tool already reads it: a parameter the implementation honours but the schema hides is
        * a capability nothing can reach. The DEFAULT is a silence-bounded hold (`planSelfWaitDecision`), so this is what
@@ -1348,9 +1451,22 @@ function isBodyProgramEventsRequest(value: unknown): value is BodyProgramEventsR
  * so it asks the same map rather than holding a second reference. At most one consumer is mounted per runtime, and a
  * caller that finds none has nothing to cancel.
  */
-async function stopMountedBodyProgram(programId: string, stopEpoch: number): Promise<void> {
+async function stopMountedBodyProgram(stopEpoch: number): Promise<void> {
   if (mountedBodyProgramPort === undefined) return;
-  await mountedBodyProgramPort.stop({ programId, stopEpoch });
+  const targetIds = [
+    ...new Set([
+      ...programStatusProgress.inFlight().programmes.map((entry) => entry.programId),
+      ...activeSubmittedProgramIds,
+      ...(lastAcceptedProgramId === null ? [] : [lastAcceptedProgramId]),
+    ]),
+  ];
+  const effectiveEpoch = Math.max(stopEpoch, nextLocalProgramStopEpoch + 1);
+  nextLocalProgramStopEpoch = effectiveEpoch;
+  for (const programId of targetIds) {
+    const res = await mountedBodyProgramPort.stop({ programId, stopEpoch: effectiveEpoch });
+    activeSubmittedProgramIds.delete(programId);
+    if (isRecord(res) && (res.code === "not_found" || res.code === "program_not_active")) continue;
+  }
 }
 
 function bodyProgramToolParameters(name: string) {
@@ -1400,7 +1516,13 @@ function bodyProgramToolParameters(name: string) {
   );
   if (name === "stardew_submit_action_program")
     return Type.Object(
-      { programId: opaque, nodes: Type.Array(node, { minItems: 1, maxItems: 16 }) },
+      {
+        programId: opaque,
+        nodes: Type.Array(node, { minItems: 1, maxItems: 16 }),
+        priority: Type.Optional(
+          Type.Union([Type.Literal("background"), Type.Literal("normal"), Type.Literal("foreground")]),
+        ),
+      },
       { additionalProperties: false },
     );
   if (name === "stardew_action_program_status")
@@ -1591,6 +1713,7 @@ export function planLookaheadRefusals(
   nodes: readonly Readonly<{ nodeId: string; actionId: string }>[],
   registrations: readonly ActionRegistration[],
   inFlight: InFlightProgrammeReading,
+  modalHeldWithoutActiveExecution = false,
 ): readonly PlanLookaheadRefusal[] {
   if (!inFlight.programmes.some((programme) => programme.remaining > 0)) return Object.freeze([]);
   const descriptors = new Map(registrations.map((registration) => [registration.actionId, registration.descriptor]));
@@ -1600,7 +1723,11 @@ export function planLookaheadRefusals(
     const group = lookaheadIneligibility(
       descriptor === undefined ? { actionId: node.actionId } : { actionId: node.actionId, descriptor },
     );
-    if (group !== undefined) refusals.push(Object.freeze({ nodeId: node.nodeId, actionId: node.actionId, group }));
+    if (group === undefined) continue;
+    // A pending programme held behind a mounted modal yields the body (`ProgramHoldingTheBody`) so a modal-clearing
+    // action can unblock it; blocking modal actions here would create a mutual deadlock with the Mod hold gate.
+    if (group === "modal" && modalHeldWithoutActiveExecution) continue;
+    refusals.push(Object.freeze({ nodeId: node.nodeId, actionId: node.actionId, group }));
   }
   return Object.freeze(refusals);
 }
@@ -1620,7 +1747,12 @@ export function planLookaheadRefusals(
 export function planLookaheadRefusalResult(
   refusals: readonly PlanLookaheadRefusal[],
   catalogRevision: number,
+  blockingProgramIds: readonly string[] = [],
 ): BodyProgramSubmitResult {
+  const hint =
+    blockingProgramIds.length > 0
+      ? `; in-flight programId=[${blockingProgramIds.join(", ")}] (use stardew_action_program_cancel({ programId }) if stalled)`
+      : "";
   return Object.freeze({
     code: "rejected",
     verification: Object.freeze({
@@ -1633,7 +1765,7 @@ export function planLookaheadRefusalResult(
             code: lookaheadRefusalCode(refusal),
             nodeId: refusal.nodeId,
             path: "",
-            message: LOOKAHEAD_REFUSAL_MESSAGES[refusal.group],
+            message: `${LOOKAHEAD_REFUSAL_MESSAGES[refusal.group]}${hint}`,
           }),
         ),
       ),
@@ -1663,8 +1795,29 @@ export function planLookaheadRefusalForSubmission(
   nodes: readonly Readonly<{ nodeId: string; actionId: string }>[],
 ): BodyProgramSubmitResult | null {
   const catalogue = readDeclaredPlanCatalogue(connectionState);
-  const refusals = planLookaheadRefusals(nodes, catalogue.registrations, readInFlightProgrammes());
-  return refusals.length === 0 ? null : planLookaheadRefusalResult(refusals, catalogue.catalogRevision);
+  const inFlight = readInFlightProgrammes();
+  const snapshot = (
+    connectionState as { snapshot?: { actorDispositionKind?: unknown; activeExecution?: unknown } } | undefined
+  )?.snapshot;
+  const modalHeldWithoutActiveExecution =
+    snapshot?.actorDispositionKind === "modal" &&
+    (snapshot.activeExecution === null || snapshot.activeExecution === undefined) &&
+    inFlight.programmes.every(
+      (programme) =>
+        !programme.nodes.some(
+          (node) =>
+            node.state === "running" || node.state === "host_admitted" || node.state === "awaiting_host_admission",
+        ),
+    );
+  const refusals = planLookaheadRefusals(nodes, catalogue.registrations, inFlight, modalHeldWithoutActiveExecution);
+  if (refusals.length === 0) return null;
+  const blockingProgramIds = inFlight.programmes
+    .filter(
+      (programme) =>
+        programme.remaining > 0 && typeof programme.programId === "string" && programme.programId.length > 0,
+    )
+    .map((programme) => programme.programId);
+  return planLookaheadRefusalResult(refusals, catalogue.catalogRevision, blockingProgramIds);
 }
 
 /**
@@ -2311,9 +2464,11 @@ export function createHostGameRuntimeMaterializer(
           // reported rather than thrown - the STOP itself has already succeeded by this point and must not be undone by
           // a transport that no longer exists.
           (stopEpoch: number) =>
-            lastAcceptedProgramId === null
+            activeSubmittedProgramIds.size === 0 &&
+            lastAcceptedProgramId === null &&
+            programStatusProgress.inFlight().programmes.length === 0
               ? Promise.resolve()
-              : stopMountedBodyProgram(lastAcceptedProgramId, stopEpoch).catch((error: unknown) => {
+              : stopMountedBodyProgram(stopEpoch).catch((error: unknown) => {
                   throw new Error(
                     `body_program_stop_refused:${String(error instanceof Error ? error.message : error)}`,
                   );

@@ -115,6 +115,9 @@ async function main() {
     failing: Object.freeze(summary.failing ?? []),
     checks: Object.freeze(transcript),
   });
+  process.stdout.write(
+    `product checks examined ${report.productChecks ?? 0} · failing ${report.failingCount ?? 0} · transcript lines examined ${report.checks.length}\n`,
+  );
   process.stdout.write(`${JSON.stringify(report, null, 2)}\n`);
   if (report.ok !== true) process.exitCode = 1;
 }

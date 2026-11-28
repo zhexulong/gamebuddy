@@ -110,10 +110,11 @@ export const gateDeclaration = {
 //   between concurrent units - a worker or an actor runtime owning each of these four resources per instance - this
 //   reading has no subject and must be retired with that change rather than kept as a green line.
 
-import { readdirSync, readFileSync } from "node:fs";
+import { readFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
+import { sortedDirents } from "../../tools/lib/directory-entries.mjs";
 import { rootFromArgv } from "../../tools/lib/gate-preamble.mjs";
 import { repositoryRoot } from "../../tools/lib/repository-root.mjs";
 
@@ -225,13 +226,7 @@ export const WRITABLE_CONTAINERS = Object.freeze([
 export function sourceFiles({ root = REPOSITORY_ROOT, directory = HOST_SOURCE } = {}) {
   const files = [];
   const walk = (current) => {
-    let entries;
-    try {
-      entries = readdirSync(current, { withFileTypes: true });
-    } catch {
-      return;
-    }
-    for (const entry of entries.sort((left, right) => left.name.localeCompare(right.name))) {
+    for (const entry of sortedDirents(current)) {
       const path = join(current, entry.name);
       if (entry.isDirectory()) {
         if (entry.name !== "node_modules") walk(path);

@@ -913,6 +913,7 @@ public static class BridgeProtocol
 
     private static bool IsValidBodyProgramCandidate(BridgeBodyProgramCandidate? candidate) => candidate is not null
         && BodyProgramValidation.IsIdentifier(candidate.ProgramId)
+        && (candidate.Priority is null || IsBodyProgramPriority(candidate.Priority))
         && candidate.Nodes is { Count: >= 1 and <= BodyProgramValidation.MaximumNodes }
         && candidate.Nodes.All(node => node is not null
             && BodyProgramValidation.IsIdentifier(node.NodeId)
@@ -1071,6 +1072,7 @@ private static bool IsValidBodyProgramEvent(BridgeBodyProgramEvent? @event) => @
     private static bool IsJavaScriptSafeInteger(long value) => value is >= 0 and <= BodyProgramValidation.MaximumJavaScriptSafeInteger;
 
     private static bool IsBodyProgramSubmitCode(string? value) => value is "accepted" or "rejected" or "idempotent" or "conflict" or "persistence_failure" or "quarantined";
+    private static bool IsBodyProgramPriority(string? value) => value is "background" or "normal" or "foreground";
     private static bool IsBodyProgramQueryCode(string? value) => value is "found" or "not_found" or "invalid_input";
     private static bool IsBodyProgramState(string? value) => value is "active" or "succeeded" or "failed" or "cancelled" or "recovery_required" or "quarantined";
     private static bool IsBodyProgramNodeState(string? value) => value is "pending" or "awaiting_host_admission" or "host_admitted" or "running" or "succeeded" or "partially_succeeded" or "failed" or "cancelled" or "recovery_required" or "rejected" or "skipped_dependency" or "skipped_program_abandoned" or "abandoned";
@@ -1271,7 +1273,37 @@ private static bool IsValidBodyProgramEvent(BridgeBodyProgramEvent? @event) => @
     public static BridgeBodyProgramCandidate ProjectBodyProgramCandidate(ActionProgramCandidate candidate) =>
         new(candidate.ProgramId, candidate.Nodes.Select(node => new BridgeBodyProgramCandidateNode(
             node.NodeId, node.ActionId, node.Arguments, node.DependsOn,
-            node.Bindings.ToDictionary(pair => pair.Key, pair => new BridgeBodyProgramBinding(pair.Value.ProducerNodeId, pair.Value.FactName), StringComparer.Ordinal))).ToArray());
+            node.Bindings.ToDictionary(pair => pair.Key, pair => new BridgeBodyProgramBinding(pair.Value.ProducerNodeId, pair.Value.FactName), StringComparer.Ordinal))).ToArray(),
+            candidate.Priority == BodyProgramPriority.Normal ? null : ToWireValue(candidate.Priority));
+
+    private static string ToWireValue(this BodyProgramPriority priority) => priority switch
+    {
+        BodyProgramPriority.Background => "background",
+        BodyProgramPriority.Normal => "normal",
+        BodyProgramPriority.Foreground => "foreground",
+        _ => "normal",
+    };
+
+    private static bool TryParseBodyProgramPriority(JsonElement container, out BodyProgramPriority priority)
+    {
+        priority = BodyProgramPriority.Normal;
+        if (!container.TryGetProperty("priority", out JsonElement value)) return true;
+        if (value.ValueKind != JsonValueKind.String) return false;
+        switch (value.GetString())
+        {
+            case "background":
+                priority = BodyProgramPriority.Background;
+                return true;
+            case "normal":
+                priority = BodyProgramPriority.Normal;
+                return true;
+            case "foreground":
+                priority = BodyProgramPriority.Foreground;
+                return true;
+            default:
+                return false;
+        }
+    }
 
     private static string ToWireValue(this BodyProgramSubmitCode code) => code switch
     {
@@ -1351,9 +1383,10 @@ private static bool IsValidBodyProgramEvent(BridgeBodyProgramEvent? @event) => @
     private static bool TryReadBodyProgramCandidate(JsonElement value, out ActionProgramCandidate? candidate)
     {
         candidate = null;
-        if (value.ValueKind != JsonValueKind.Object || !HasExactProperties(value, "programId", "nodes")
+        if (value.ValueKind != JsonValueKind.Object || !HasExactPropertiesOrOptional(value, new[] { "programId", "nodes" }, new[] { "priority" })
             || value.GetProperty("programId").ValueKind != JsonValueKind.String
             || !IsOpaqueId(value.GetProperty("programId").GetString())
+            || !TryParseBodyProgramPriority(value, out BodyProgramPriority priority)
             || value.GetProperty("nodes").ValueKind != JsonValueKind.Array
             || value.GetProperty("nodes").GetArrayLength() is < 1 or > BodyProgramValidation.MaximumNodes)
             return false;
@@ -1372,7 +1405,10 @@ private static bool IsValidBodyProgramEvent(BridgeBodyProgramEvent? @event) => @
                 return false;
             nodes.Add(new ActionProgramCandidateNode(nodeId!, actionId!, arguments!, dependsOn!, bindings!) { OrderedAfter = orderedAfter });
         }
-        candidate = new ActionProgramCandidate(value.GetProperty("programId").GetString()!, Array.AsReadOnly(nodes.ToArray()));
+        candidate = new ActionProgramCandidate(value.GetProperty("programId").GetString()!, Array.AsReadOnly(nodes.ToArray()))
+        {
+            Priority = priority,
+        };
         return true;
     }
 

@@ -454,6 +454,33 @@ body.Should().Contain("new Vector2(doorStandingSpot.X, doorStandingSpot.Y),");
     }
 
     [Fact]
+    public void ThePairedWorldPreservesThePlaySessionsUntilledFarm()
+    {
+        // THE DEFECT CLASS: `InitializeNativePairedCompanionFixture` runs `InitializeNativeLocalMultiDayFixture` and
+        // `InitializeNativeLocalPlaySessionFixture` first, then calls `BuildNativeLocalPairedCompanionWorld` - which used
+        // to invoke `GrowRipeCropFieldOnTheFarm` (`SpreadDirt` + `SpreadSeeds 472` + `GrowCrops 6`) across the entire
+        // Farm, burying PlaySession's untilled open ground under ~1,392 ripe parsnips (measured 2026-11-28).
+        string pairedHost = InitializerBody("private void InitializeNativePairedCompanionFixture(");
+        string pairedBuilder = InitializerBody("private NativeLocalPairedCompanionWorld BuildNativeLocalPairedCompanionWorld(");
+
+        pairedHost.Should().Contain(
+            "this.InitializeNativeLocalPlaySessionFixture(",
+            "the paired world builds on the single-player play-session farm rather than an empty map");
+        foreach (string body in new[] { pairedHost, pairedBuilder })
+        {
+            body.Should().NotContain(
+                "GrowRipeCropFieldOnTheFarm(",
+                "spreading dirt and seeding the whole Farm overwrites PlaySession's untilled ground with 1,392 parsnips");
+            body.Should().NotContain(
+                "parseDebugInput(\"SpreadDirt\"",
+                "the paired world builder may not spread dirt across the Farm after PlaySession intentionally cleared it");
+            body.Should().NotContain(
+                "SpreadSeeds",
+                "only one ripe grab crop is placed for S1; whole-farm seeding crowds out `clear_and_plant_long_patch`");
+        }
+    }
+
+    [Fact]
     public void TheWorldOffersSomethingToWearAndSomewhereInTheHouseToDisplayIt()
     {
         // THE DEFECT: `dress_and_display`'s criterion is `[equip_wearable, dress_mannequin | set_sign_display]`, and the

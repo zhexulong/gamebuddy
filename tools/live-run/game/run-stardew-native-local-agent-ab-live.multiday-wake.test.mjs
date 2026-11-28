@@ -303,7 +303,7 @@ test("the runner records, per turn, whether that turn submitted a sleep", () => 
   );
   assert.match(
     RUNNER_SOURCE,
-    /const sleepPromises = sleepPromisesNotTaken\(\{\s*turns: attributeTurnSpeech\(sessionTurns, presentationPieces\),/u,
+    /const turnStream = attributeTurnSpeech\(sessionTurns, presentationPieces\);\s*const sleepPromises = sleepPromisesNotTaken\(\{\s*turns: turnStream,/u,
     "the reading is taken from the turn stream, with its population printed",
   );
   // AND THE TURN STREAM IT IS HANDED CARRIES THE LINES THE PRESENTATION PORT COMMITTED FOR THAT TURN, not a slice taken
@@ -378,7 +378,9 @@ test("round49's shape is three findings and a zero, and the same run with its no
   const scope = loadPromptScope();
   const stance = SCHEDULED_DIALOGUE_GATES.find((entry) => entry.id === "turn-initiative-split");
   const note = scope.SCENARIO_PROMPTS.multiday_routine.zh(1, "clear_ground_clutter");
-  const scheduled = [{ day: 1, task: "clear_ground_clutter", note: scope.dayNoteFragment("clear_ground_clutter", "zh") }];
+  const scheduled = [
+    { day: 1, task: "clear_ground_clutter", note: scope.dayNoteFragment("clear_ground_clutter", "zh") },
+  ];
   const readSessionPlayerTexts = extractRunnerFunction(RUNNER_SURFACE_SOURCE, "readSessionPlayerTexts", {
     readFileSync,
     sessionEntries,

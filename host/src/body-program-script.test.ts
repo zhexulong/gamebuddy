@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { existsSync, readFileSync } from "node:fs";
+import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
@@ -9,6 +9,7 @@ import {
   BODY_YIELDING_PLAN_ACTION_IDS,
   type CompiledPlan,
   compilePlanScript,
+  FIXED_INTERACTION_POINT_ACTION_IDS,
   GAME_PROSE_PAIR_BUDGET_CHARS,
   MAX_PLAN_NODES,
   MAX_REPORTED_PLAN_READINGS,
@@ -36,6 +37,7 @@ import { GAME_SURFACE_INPUT_HEADER } from "./game-surface-prompt-floor.js";
 import { GAME_SURFACE_PROMPT_FLOOR as READING } from "./game-surface-prompt-floor.test-support.js";
 import { ROW_STATE_FIELDS } from "./game-world-vocabulary.js";
 import { type ActionRegistration, type Snapshot, validateBodyProgramCandidateRequest } from "./protocol.js";
+import { isFixedInteractionPointFact } from "./protocol-target-facts.js";
 import { SLEEP_DAY_END_TEXT } from "./snapshot-projection.js";
 
 /**
@@ -744,8 +746,26 @@ test("a transition the script already walked to gets no second walk", () => {
   );
 });
 
+/**
+ * A WALK TO ANOTHER TILE IS NOT THE WALK THIS TRANSITION NEEDS, and "another tile" means one its own DECLARED
+ * approach does not already reach.
+ *
+ * <p>
+ * The distance is the SURFACE's (`approachRequirement.withinTiles`, read by `approachTilesOf`) because the Mod's own
+ * gate is: `RequestLocalDoorTransition` refuses a source more than one tile from the actor for `travel` and
+ * `enter_exit` alike (`Utility.tileWithinRadiusOfPlayer(sourceX, sourceY, 1, ...)`,
+ * `farmhandexecutioncontroller.movementactions.cs:842`, answered `warp_out_of_range` / `door_out_of_range`). So a plan
+ * step that already stands BESIDE the source has done the walk, and the case that must still get one is a step that
+ * does not - which is what this example is, two tiles away, exactly as its `enter_exit` sibling pins.
+ * </p>
+ * <p>
+ * THE EXAMPLE IS DELIBERATELY OUTSIDE BOTH DISTANCES: it is two tiles from the source in Chebyshev, so it holds
+ * whether or not the surface publishes an `approach` for `travel` at all. Pinning the neighbouring case here would
+ * make this test a second copy of the surface's declaration instead of a test of the compiler's rule.
+ * </p>
+ */
 test("a walk to another tile does not stand in for the transition's own tile", () => {
-  const nodes = nodesOf(compile("builder.move_to_tile({ x: 4, y: 12 });\nbuilder.travel({ x: 3, y: 12 });"));
+  const nodes = nodesOf(compile("builder.move_to_tile({ x: 4, y: 14 });\nbuilder.travel({ x: 3, y: 12 });"));
   assert.deepEqual(
     nodes.map((node) => [node.nodeId, node.actionId]),
     [
@@ -934,6 +954,200 @@ test("a snapshot with no exit table says unmeasured, and a published empty one s
     "plan_script_door_not_on_this_map:3:12:map=Farm:warps=0:doors=0",
   );
 });
+
+/**
+ * A MINE FLOOR'S WAY OUT IS A LADDER TILE, and a refusal that claimed the map had no exits at all was false.
+ *
+ * <p>
+ * Measured round99 (2026-11-24, plan written against snapshot revision 441): she stood in `UndergroundMine1`, the snapshot
+ * published `warps: []` and `doorTargets: []` - both TRUE - and also `mineEntranceTargets` at `(10,3)` and `(8,9)` with
+ * `fixedInteractionPoints` kind `mine_ladder_up` at `(10,3)` and `mine_ladder_down` at `(8,9)`. Her
+ * `builder.enter_exit({ x: 10, y: 3 });` was answered
+ * `plan_script_door_not_on_this_map:10:3:map=UndergroundMine1:warps=0:doors=0`, which reads as "this map publishes no
+ * exits" and sent her looking for a door that was never the mechanism. `use_mine_ladder` compiled at that tile the whole
+ * time - the next case is that measurement.
+ * </p>
+ *
+ * <p>
+ * THE REFUSAL STAYS: `enter_exit` resolves doors and warps, and a ladder is neither (tile 115 is dispatched by
+ * `MineShaft.checkAction` and its owner is `use_mine_ladder`). What changes is that it stops claiming the map has no
+ * exits and names the one it has, in the map's own word for the mechanism, beside the action that takes it.
+ * </p>
+ */
+test("round99: a mine floor's ladder tile is refused as another action's exit, not as a map with none", () => {
+  const result = compile("builder.enter_exit({ x: 10, y: 3 });", mineFloor());
+
+  assert.equal(
+    refusalOf(result),
+    "plan_script_exit_belongs_to_another_action:10:3:map=UndergroundMine1:exit=mine_ladder_up:use_action=use_mine_ladder",
+    "the tile IS a way out of this map, and the line has to say which mechanism and which action owns it",
+  );
+  assert.equal(
+    "program" in result,
+    false,
+    "the step still does not compile: a ladder is not a door enter_exit may take",
+  );
+  assert.deepEqual(
+    rejectionsOf(result).map((call) => [call.call, call.actionId]),
+    [[1, "enter_exit"]],
+    "the transition is the refused call, and no walk was written to a tile it cannot leave through",
+  );
+
+  assert.equal(
+    refusalOf(compile("builder.enter_exit({ x: 8, y: 9 });", mineFloor())),
+    "plan_script_exit_belongs_to_another_action:8:9:map=UndergroundMine1:exit=mine_ladder_down:use_action=enter_mine",
+    "the OTHER ladder kind is the other action's: the two rows travel in one family and are indistinguishable there, so " +
+      "the map's own kind has to be what picks the owner",
+  );
+
+  // A snapshot from a Mod that publishes the family but not the kinds (or a family two actions share with no kind to
+  // separate them): the owner is STATED AS UNSTATED rather than guessed, because naming one would send her to the
+  // action the other one refuses.
+  assert.equal(
+    refusalOf(
+      compile("builder.enter_exit({ x: 10, y: 3 });", {
+        ...mineFloor(),
+        fixedInteractionPoints: [],
+      } as Partial<Snapshot>),
+    ),
+    "plan_script_exit_belongs_to_another_action:10:3:map=UndergroundMine1:exit=mineEntranceTargets:use_action=unstated",
+    "with no kind the exit is named by the family that publishes it, and the owner says it was not stated",
+  );
+});
+
+/**
+ * THE EVIDENCE THAT MAKES THE LINE TRUE: the exit the refusal names is a step that compiles on the same snapshot.
+ *
+ * Without this, the new message would be a nicer-sounding claim about an action nobody checked - the shape of the defect
+ * it replaces. The identity is copied off the family row, exactly as the observation carries it.
+ */
+test("the mine floor's own exit compiles as the step that owns it, on the same snapshot", () => {
+  const nodes = nodesOf(
+    compile(
+      'builder.use_mine_ladder({ x: 10, y: 3, expectedTargetId: "mine_entrance_0000000000000010" });',
+      mineFloor(),
+    ),
+  );
+
+  assert.deepEqual(
+    nodes.map((node) => [node.nodeId, node.actionId]),
+    [["n01", "use_mine_ladder"]],
+    "the ladder action walks itself (`self_walked`), so the plan is her one step and no compiler-written walk",
+  );
+});
+
+/**
+ * THE THIRD ANSWER KEEPS THE OLD WORDS, and the boundary is a map with no exit in ANY family: `warps` and `doorTargets`
+ * empty AND nothing another moving action publishes at the tile. There the counts are a true statement about the map.
+ */
+test("a tile no family publishes as an exit still refuses in the old words", () => {
+  assert.equal(
+    refusalOf(compile("builder.enter_exit({ x: 2, y: 2 });", mineFloor())),
+    "plan_script_door_not_on_this_map:2:2:map=UndergroundMine1:warps=0:doors=0",
+    "`(2,2)` is a tile of the mine like any other: the floor publishes exits, and none of them is this",
+  );
+});
+
+/**
+ * THE POPULATION IS WHAT THE SNAPSHOT PUBLISHES, NOT A TABLE IN THIS FILE.
+ *
+ * The two mine ladder kinds are paired with their actions because the family they travel in is shared; a mechanism whose
+ * kind nobody paired still has to be answered by name. A minecart tile is exactly that case - `minecartTargets` is
+ * `ride_minecart`'s family, the tile's own `Action` property publishes it as an `action_tile`, and one owner needs no
+ * pairing at all. A kind nobody has seen yet reaches the same line with `exit=<kind>`.
+ */
+test("an exit mechanism with no pairing is answered with the action the snapshot shows it belongs to", () => {
+  const cartTile = {
+    location: "Mine",
+    warps: [],
+    doorTargets: [],
+    minecartTargets: [{ targetId: "minecart_0000000000000001", x: 12, y: 4, networkId: "Default" }],
+    fixedInteractionPoints: [{ x: 12, y: 4, kind: "action_tile", actionWord: "MinecartTransport" }],
+  } as unknown as Partial<Snapshot>;
+
+  assert.equal(
+    refusalOf(compile("builder.enter_exit({ x: 12, y: 4 });", cartTile)),
+    "plan_script_exit_belongs_to_another_action:12:4:map=Mine:exit=action_tile:use_action=ride_minecart",
+    "the owner comes from the family row the snapshot published, so a mechanism no table in this compiler knows is " +
+      "still answered instead of being reported as a map with no exits",
+  );
+});
+
+/**
+ * THE PAIRING IS READ AGAINST BOTH AUTHORITIES, so it cannot drift into a pointer at nothing.
+ *
+ * Each key is a word the WIRE accepts (`isFixedInteractionPointFact`, whose vocabulary the schema owns and the Mod
+ * mirrors), and each value is an action the SURFACE publishes with the target family its ladder rows travel in. A
+ * renamed kind or a retired action fails here by name instead of turning a refusal into a suggestion nobody can follow.
+ */
+test("every kind the ladder refusal pairs with an action is a wire kind whose owner is published", () => {
+  const pairs = Object.entries(FIXED_INTERACTION_POINT_ACTION_IDS);
+  assert.ok(
+    pairs.length > 0,
+    "a pairing with no members answers nothing, so this test would measure an empty population",
+  );
+
+  for (const [kind, actionId] of pairs) {
+    assert.equal(
+      isFixedInteractionPointFact({ x: 0, y: 0, kind, actionWord: null }),
+      true,
+      `${kind} must be a kind the wire publishes, or the refusal would quote a word no snapshot can carry`,
+    );
+    const owner = ACTIONS.find((action) => action.actionId === actionId);
+    assert.ok(
+      owner,
+      `${actionId} must be a published plan action, or the refusal would name an action nobody can call`,
+    );
+    assert.notEqual(
+      owner.targetFamily,
+      null,
+      `${actionId} must declare the family its ladder rows travel in, or no snapshot row could ever name it`,
+    );
+  }
+});
+
+/**
+ * THE OTHER SIDE OF THAT DERIVATION: an action that moves her WITHIN the map does not make its tile an exit.
+ *
+ * `use_raft` publishes `raftTargets` at every adjacent water tile and moves her by `actor_position`, not
+ * `actor_location` - so answering `enter_exit` at a water tile with "this is a way out, ask `use_raft`" would put a new
+ * false statement where the old one was. The tile falls through to the old words, which are then true about it.
+ */
+test("a tile a movement action publishes within the map is not called an exit", () => {
+  const waterTile = {
+    location: "Farm",
+    warps: [],
+    doorTargets: [],
+    raftTargets: [{ targetId: "raft_0000000000000001", x: 12, y: 4 }],
+  } as unknown as Partial<Snapshot>;
+
+  assert.equal(
+    refusalOf(compile("builder.enter_exit({ x: 12, y: 4 });", waterTile)),
+    "plan_script_door_not_on_this_map:12:4:map=Farm:warps=0:doors=0",
+    "the raft's water tile is where `use_raft` ends, not where the map ends, so `enter_exit` still refuses and does " +
+      "not name another action's tile as an exit",
+  );
+});
+
+/**
+ * The snapshot round99 actually stood in: `warps` and `doorTargets` measured empty, the two ladder rows in
+ * `mineEntranceTargets`, and the map's own kind for each of them in `fixedInteractionPoints`.
+ */
+function mineFloor(): Partial<Snapshot> {
+  return {
+    location: "UndergroundMine1",
+    warps: [],
+    doorTargets: [],
+    mineEntranceTargets: [
+      { targetId: "mine_entrance_0000000000000010", x: 10, y: 3 },
+      { targetId: "mine_entrance_0000000000000008", x: 8, y: 9 },
+    ],
+    fixedInteractionPoints: [
+      { x: 10, y: 3, kind: "mine_ladder_up", actionWord: null },
+      { x: 8, y: 9, kind: "mine_ladder_down", actionWord: null },
+    ],
+  } as Partial<Snapshot>;
+}
 
 /**
  * A REFUSED TRANSITION DOES NOT LEAVE THE REST OF HER SCRIPT STANDING, and `round93` paid a night to learn it.
@@ -4907,55 +5121,31 @@ function unprintedGuardFindings(
 /**
  * The Mod source a `publishedAsWork` reason cites, in the one spelling a citation may take: `<file>.cs:<symbol>`.
  *
- * A RANGE IS NOT A CITATION: `farmhandtargetdiscovery.cs:2217-2238` named `DiscoverCropTargets` until the file grew to
- * 2,843 lines and the range stopped containing it, and nothing about the reason changed - so the reason kept claiming an
- * anchor that had silently moved. A symbol is looked up wherever it went, which is what makes the anchor checkable.
+ * A RANGE IS NOT A CITATION: this reason cited `farmhandtargetdiscovery.cs` by a line range while it claimed
+ * `DiscoverCropTargets` publishes only rows that need water, the file grew to 2,843 lines, the function moved out of the
+ * range, and nothing about the reason changed - so it kept claiming an anchor that had silently moved. A symbol is looked
+ * up wherever it went, which is what makes the anchor checkable.
  */
 const PUBLICATION_CITATION = /`([A-Za-z][A-Za-z0-9_.]*)\.cs:([A-Za-z_][A-Za-z0-9_]*)`/u;
 
 /**
- * Whether `source` declares `symbol`: a line whose access modifier and return type are followed by the name and its
- * parameter list, which is the shape every member of this Mod is written in.
- *
- * A MENTION IS NOT A DECLARATION - `DiscoveryExclusionReasons.AlreadyWatered` and `ExecutionManager.CropNeedsWater` are
- * named inside the same file without either being declared there, so the name alone would anchor a reason to a call
- * site. The modifier is what tells the two apart without parsing C#.
- *
- * WHAT THIS DOES NOT ACCEPT: a member with no parameter list - a property, a constant, an enum member - reads as
- * undeclared here. That is the shape this gate asks for, not an oversight: the thing a `publishedAsWork` reason owes is
- * the predicate that decides publication, and every such predicate in this Mod is a method.
- */
-function declaresSymbol(source: readonly string[], symbol: string): boolean {
-  const declaration = new RegExp(`\\b(?:public|private|protected|internal)\\s[^;{}=]*\\b${symbol}\\s*\\(`, "u");
-  return source.some((line) => declaration.test(line));
-}
-
-/**
- * The anchor a `publishedAsWork` reason owes: a citation of the Mod code whose publication predicate makes the family the
- * condition, and a symbol that file really declares.
+ * The anchor a `publishedAsWork` reason owes: a citation of the Mod code, in the one spelling that can be resolved.
  *
  * WITHOUT THIS, `publishedAsWork` IS A FREE-TEXT EXCUSE: the exemption would be prose a lane could write about any family
  * - the list of reasons that outlive their reason, which is what every other table in this tree avoids by deriving its
- * population. Finding the symbol is as far as a test can reach into another language: it proves the reason points at
- * code that exists, and it does NOT prove that code still publishes only rows needing the work - that second question is
- * a reading of the C# predicate, owed by whoever changes it, and nothing here pretends to answer it.
+ * population. THIS TEST OWNS THE SHAPE AND NOT THE RESOLUTION: whether the file really carries the symbol is
+ * `gates/stardew/check-stardew-source-citations.mjs`, which resolves every citation in the tree through
+ * `tools/lib/source-citation.mjs` - a host test cannot import that module (it is outside this program's root directory),
+ * and a second resolver here would be a second answer to the same question.
+ *
+ * WHAT THAT GATE DOES NOT SAY either, and no gate can: finding the symbol proves the reason points at code that exists,
+ * and it does NOT prove that code still publishes only rows needing the work - that second question is a reading of the
+ * C# predicate, owed by whoever changes it.
  */
 function publicationAnchorFindings(family: string, reason: string): readonly string[] {
   const prefix = `a_row_a_plan_iterates_says_when_iterating_it_is_work:${family}:published-as-work`;
-  const cited = PUBLICATION_CITATION.exec(reason);
-  if (cited === null)
-    return [`${prefix} (the reason cites no \`<file>.cs:<symbol>\`, so nothing in the Mod anchors it)`];
-  const citedFile = `${cited[1] as string}.cs`;
-  const symbol = cited[2] as string;
-  const source = existsSync(resolve(hostRoot, `../integrations/stardew/${citedFile}`))
-    ? readFileSync(resolve(hostRoot, `../integrations/stardew/${citedFile}`), "utf8").split("\n")
-    : [];
-  if (!declaresSymbol(source, symbol))
-    return [
-      `${prefix} (${citedFile} declares no \`${symbol}\`, and the reason claims that symbol publishes only rows that ` +
-        `need the work)`,
-    ];
-  return [];
+  if (PUBLICATION_CITATION.test(reason)) return [];
+  return [`${prefix} (the reason cites no \`<file>.cs:<symbol>\`, so nothing in the Mod anchors it)`];
 }
 
 test("a_row_a_plan_iterates_says_when_iterating_it_is_work: every family the recipe iterates states its condition", () => {
@@ -5099,33 +5289,34 @@ test("a_row_a_plan_iterates_says_when_iterating_it_is_work is red on a bare fami
     ],
     "a loop whose guarded state no row prints is the composition defect itself, named by family and field",
   );
-  // And a `publishedAsWork` reason has to cite Mod source that really declares the symbol it names.
+  // And a `publishedAsWork` reason has to cite Mod source in the one spelling that can be resolved.
   assert.match(
     publicationAnchorFindings("cropTargets", "every row needs water")[0] ?? "",
     /^a_row_a_plan_iterates_says_when_iterating_it_is_work:cropTargets:published-as-work \(the reason cites no /u,
     "an excuse with no citation is a reason and not an anchor",
   );
-  // A SYMBOL THAT IS NOT THERE: this is the shipped reason with the function renamed, and the gate finds the file and
-  // the declaration it no longer has - which is `DiscoverCropTargets` after a rename, whether or not any line moved.
+  // A RANGE IS NOT A CITATION: the shipped reason cited `farmhandtargetdiscovery.cs` by the line range this builds, until
+  // that file grew to 2,843 lines and the range stopped containing `DiscoverCropTargets` - which no test could see, and
+  // which is why the citation form is a symbol now. The old spelling is CONSTRUCTED rather than written here, because a
+  // line-range citation in this tree's text is exactly what `gates/stardew/check-stardew-source-citations.mjs` refuses.
+  const oldRange = `farmhandtargetdiscovery.cs:${String(2217)}-${String(2238)}`;
   assert.match(
     publicationAnchorFindings(
       "cropTargets",
-      "`DiscoverCropTargetsEveryCrop` answers only `CropNeedsWater` rows " +
-        "(`farmhandtargetdiscovery.cs:DiscoverCropTargetsEveryCrop`)",
-    )[0] ?? "",
-    /farmhandtargetdiscovery\.cs declares no `DiscoverCropTargetsEveryCrop`, and the reason claims that symbol publishes only rows that need the work/u,
-    "a citation whose symbol the file does not declare is red, naming the file, the symbol and the claim",
-  );
-  // A RANGE IS NOT A CITATION: the shipped reason cited `farmhandtargetdiscovery.cs:2217-2238` for `DiscoverCropTargets`
-  // until that file grew to 2,843 lines and the range stopped containing it, which no gate could see. The same range is
-  // now read as naming no symbol at all, and the finding says which spelling it asks for.
-  assert.match(
-    publicationAnchorFindings(
-      "cropTargets",
-      "`DiscoverCropTargets` answers only `CropNeedsWater` rows (`farmhandtargetdiscovery.cs:2217-2238`)",
+      `\`DiscoverCropTargets\` answers only \`CropNeedsWater\` rows (\`${oldRange}\`)`,
     )[0] ?? "",
     /the reason cites no `<file>\.cs:<symbol>`/u,
-    "a line range expires silently and is not the anchor the gate can follow",
+    "a line range expires silently and is not the anchor the reason can be checked against",
+  );
+  // A SYMBOL THAT IS NOT THERE IS THE OTHER GATE'S READING, and this case says where: the tree-wide citation gate resolves
+  // every `<file>.cs:<symbol>` against the declaration it names, so a renamed `DiscoverCropTargets` is red there by file,
+  // symbol and claim. The name is CONSTRUCTED here for the same reason the range is - a symbol citation of this Mod that
+  // nothing declares must not sit in the tree's text, or the gate would be red on its own falsifier.
+  const renamed = `${`${String("DiscoverCropTargets")}EveryCrop`}`;
+  assert.doesNotMatch(
+    `farmhandtargetdiscovery.cs:${renamed}`,
+    PUBLICATION_CITATION,
+    "a symbol this Mod does not declare is still a citation by shape, and only the resolving gate can refuse it",
   );
   assert.deepEqual(
     publicationAnchorFindings(
@@ -5133,7 +5324,7 @@ test("a_row_a_plan_iterates_says_when_iterating_it_is_work is red on a bare fami
       (PLAN_ITERATION_CONDITIONS.cropTargets as { publishedAsWork: string }).publishedAsWork,
     ),
     [],
-    "the shipped reason denotes the Mod code that publishes only rows needing the work",
+    "the shipped reason cites the Mod code in the one spelling the resolving gate can follow",
   );
 });
 

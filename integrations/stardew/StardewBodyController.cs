@@ -1537,16 +1537,29 @@ internal sealed partial class StardewBodyController
     /// skipped because this is a question, not a step: asking must not shake a crop or shove an animal.
     /// </para>
     /// </summary>
-    private static bool IsPlannerAdmissibleTile(GameLocation location, Farmer actor, Vector2 tile) =>
-        !location.isCollidingPosition(
-            StepBox(tile),
-            Game1.viewport,
-            actor is Farmer,
-            0,
-            glider: false,
-            actor,
-            pathfinding: true,
-            skipCollisionEffects: true);
+    private static bool IsPlannerAdmissibleTile(GameLocation location, Farmer actor, Vector2 tile)
+    {
+        // `Character.shouldCollideWithBuildingLayer` returns `controller == null`, so querying while a path
+        // controller is active would silently drop all `Buildings`-layer collisions (walls, cliffs, water rims).
+        PathFindController? savedController = actor.controller;
+        actor.controller = null;
+        try
+        {
+            return !location.isCollidingPosition(
+                StepBox(tile),
+                Game1.viewport,
+                actor is Farmer,
+                0,
+                glider: false,
+                actor,
+                pathfinding: true,
+                skipCollisionEffects: true);
+        }
+        finally
+        {
+            actor.controller = savedController;
+        }
+    }
 
     /// <summary>
     /// The pixel box one tile's step occupies, and the ONE spelling of it: the planner admits a step with a 62x62 box

@@ -49,7 +49,8 @@ internal sealed record HostPlayerScriptStep(
     int X,
     int Y,
     bool Nearby,
-    string Argument);
+    string Argument,
+    bool Optional = false);
 
 /// <summary>
 /// One read of the armed document: the steps it holds in <c>seq</c> order, and whether the fixture has finished
@@ -481,6 +482,7 @@ internal sealed class HostPlayerScriptChannel
             return false;
         string stepId = StringOf(entry, "stepId") ?? "unnamed";
         string action = StringOf(entry, "action") ?? string.Empty;
+        bool optional = BoolOf(entry, "optional");
         switch (action)
         {
             case WalkStep:
@@ -502,15 +504,16 @@ internal sealed class HostPlayerScriptChannel
                     x,
                     y,
                     BoolOf(entry, "nearby"),
-                    string.Empty);
+                    string.Empty,
+                    optional);
                 reason = string.Empty;
                 return true;
             case EmoteStep:
-                step = new HostPlayerScriptStep(seq, stepId, HostPlayerScriptStepKind.Emote, string.Empty, 0, 0, false, StringOf(entry, "emote") ?? string.Empty);
+                step = new HostPlayerScriptStep(seq, stepId, HostPlayerScriptStepKind.Emote, string.Empty, 0, 0, false, StringOf(entry, "emote") ?? string.Empty, optional);
                 reason = string.Empty;
                 return true;
             case SayStep:
-                step = new HostPlayerScriptStep(seq, stepId, HostPlayerScriptStepKind.Say, string.Empty, 0, 0, false, StringOf(entry, "text") ?? string.Empty);
+                step = new HostPlayerScriptStep(seq, stepId, HostPlayerScriptStepKind.Say, string.Empty, 0, 0, false, StringOf(entry, "text") ?? string.Empty, optional);
                 reason = string.Empty;
                 return true;
             case ChestStep:
@@ -522,13 +525,14 @@ internal sealed class HostPlayerScriptChannel
                     0,
                     0,
                     false,
-                    $"{StringOf(entry, "targetRef") ?? string.Empty}|{StringOf(entry, "expectedQualifiedItemId") ?? string.Empty}");
+                    $"{StringOf(entry, "targetRef") ?? string.Empty}|{StringOf(entry, "expectedQualifiedItemId") ?? string.Empty}",
+                    optional);
                 reason = string.Empty;
                 return true;
             case SleepStep:
                 // No payload: WHICH bed is the engine's own answer (`FarmHouse.GetPlayerBedSpot`), and a step that named a
                 // tile would be a second spelling of it - one the fixture would have to keep in step with the save's rooms.
-                step = new HostPlayerScriptStep(seq, stepId, HostPlayerScriptStepKind.Sleep, string.Empty, 0, 0, false, string.Empty);
+                step = new HostPlayerScriptStep(seq, stepId, HostPlayerScriptStepKind.Sleep, string.Empty, 0, 0, false, string.Empty, optional);
                 reason = string.Empty;
                 return true;
             default:
@@ -572,6 +576,14 @@ internal sealed class HostPlayerScriptChannel
         };
         if (refusal is not null)
         {
+            if (step.Optional)
+            {
+                this.monitor.Log(
+                    $"GameBuddy HostPlayerScript step={step.StepId};state=skipped;reason={refusal}.",
+                    LogLevel.Info);
+                this.SkipOptional(step, refusal);
+                return;
+            }
             // THE REASON REACHES THE LOG, not only the record's code. `Stop` keeps the code on the wire and the sentence was
             // dropped from the log line, so three runs read `script_stopped_by:sleep` and nothing else while four different
             // early returns inside `PerformSleep` could have produced it.
@@ -650,18 +662,30 @@ internal sealed class HostPlayerScriptChannel
         return this.ContinuePlan(location, this.candidates, $"walk_no_route_to_tile:{step.X},{step.Y}");
     }
 
+    internal static bool CanSkipBystanderEventNow(
+        StardewValley.Event? running,
+        StardewValley.Event? alreadySkipped,
+        bool isWarping) =>
+        !isWarping
+        && running is not null
+        && !ReferenceEquals(alreadySkipped, running)
+        && !running.skipped
+        && running.CurrentCommand >= 3;
+
     private string? WaitForADrivableBody()
     {
+        if (Game1.isWarping)
+            return "player_is_warping";
         if (Game1.eventUp)
         {
-            // AN EVENT IS NOT THIS BODY`S EITHER: nothing the Host player`s script performs opens one, and an event nobody advances
-            // holds the body with the screen faded out forever - measured 2026-11-27 (`player_cannot_move;fade_to_black=True;
-            // event_up=True` for a whole day window). The engine`s own skip is the exit its own "skip event" input takes, said once
-            // per event so a morning cutscene and a later one are each named.
+            // Wait until Event.InitializeEvent has executed setUpCharacters (`CurrentCommand >= 3`) before skipping;
+            // calling skipEvent at CurrentCommand == 0 leaves `Game1.player.positionBeforeEvent == (0,0)` so
+            // `Game1.eventFinished()` warps the farmer to Farm (0,0) behind impassable terrain (measured event 992553).
             StardewValley.Event? running = Game1.currentLocation?.currentEvent;
-            if (running is not null && !ReferenceEquals(this.skippedEvent, running))
+            if (CanSkipBystanderEventNow(running, this.skippedEvent, Game1.isWarping))
             {
                 this.skippedEvent = running;
+                running!.skipped = true;
                 running.skipEvent();
                 this.monitor.Log(
                     $"GameBuddy HostPlayerScript skipped a bystander event;id={running.id};day={Game1.dayOfMonth};time={Game1.timeOfDay}.",
@@ -1087,6 +1111,17 @@ internal sealed class HostPlayerScriptChannel
     private void Settle(HostPlayerScriptStep step, string reasonCode, HostPlayerScriptClock? clock = null)
     {
         this.WriteRecord(step, ActionOf(step), "succeeded", reasonCode, null, clock);
+        this.ResetStepCursor();
+    }
+
+    private void SkipOptional(HostPlayerScriptStep step, string reasonCode)
+    {
+        this.WriteRecord(step, ActionOf(step), "skipped", reasonCode);
+        this.ResetStepCursor();
+    }
+
+    private void ResetStepCursor()
+    {
         this.stepIndex++;
         this.stepDeadline = null;
         this.controller = null;

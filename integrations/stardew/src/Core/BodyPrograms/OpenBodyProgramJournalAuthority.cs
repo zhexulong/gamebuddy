@@ -1452,7 +1452,10 @@ public sealed class OpenBodyProgramJournalAuthority
     private static ActionProgramCandidate ToCandidate(VerifiedBodyProgram program) => new(program.ProgramId, program.Nodes.Select(node => new ActionProgramCandidateNode(node.NodeId, node.ActionId, node.CanonicalArguments.ToDictionary(pair => pair.Key, pair => BodyProgramValidation.ToRuntimeValue(pair.Value), StringComparer.Ordinal), node.DependsOn, node.Bindings)
     {
         OrderedAfter = node.OrderedAfter,
-    }).ToArray());
+    }).ToArray())
+    {
+        Priority = program.Priority,
+    };
     private static BodyProgramJournalState RestartFence(BodyProgramJournalState persisted, out bool changed)
     {
         changed = persisted.Programs.Any(program => program.State != BodyProgramState.RecoveryRequired
@@ -1479,7 +1482,7 @@ internal static class BodyProgramVerifier
     internal static BodyProgramVerificationReport Verify(ActionProgramCandidate candidate, BodyProgramActionCatalog catalog, IReadOnlySet<string>? restrictiveActionIds)
     {
         List<BodyProgramDiagnostic> diagnostics = new();
-        if (candidate is null || !BodyProgramValidation.IsIdentifier(candidate.ProgramId) || candidate.Nodes is not { Count: >= 1 and <= BodyProgramValidation.MaximumNodes })
+        if (candidate is null || !BodyProgramValidation.IsIdentifier(candidate.ProgramId) || !Enum.IsDefined(candidate.Priority) || candidate.Nodes is not { Count: >= 1 and <= BodyProgramValidation.MaximumNodes })
             return Reject(catalog, diagnostics, "invalid_program", null, "/", "program_id_and_1..16_nodes", candidate is null ? "null" : $"programId={candidate.ProgramId};nodes={candidate.Nodes?.Count}");
         Dictionary<string, ActionProgramCandidateNode> nodes = new(StringComparer.Ordinal); int edges = 0;
         foreach (ActionProgramCandidateNode node in candidate.Nodes)
@@ -1526,7 +1529,10 @@ internal static class BodyProgramVerifier
     internal static VerifiedBodyProgram Accept(ActionProgramCandidate candidate, BodyProgramActionCatalog catalog, BridgeScope scope) => new(candidate.ProgramId, catalog.Revision, Array.AsReadOnly(candidate.Nodes.Select(node => new VerifiedBodyProgramNode(node.NodeId, node.ActionId, CanonicalArguments(node, catalog), Array.AsReadOnly(node.DependsOn.OrderBy(id => id, StringComparer.Ordinal).ToArray()), BodyProgramValidation.FreezeMap(node.Bindings), DeriveClaims(catalog, node.ActionId, scope))
     {
         OrderedAfter = Array.AsReadOnly(node.OrderedAfter.OrderBy(id => id, StringComparer.Ordinal).ToArray()),
-    }).ToArray()));
+    }).ToArray()))
+    {
+        Priority = candidate.Priority,
+    };
     internal static bool ArgumentsMatch(IReadOnlyDictionary<string, BodyProgramCanonicalValue> values, BodyProgramActionDescriptor action) =>
         // AN ABSENT ARGUMENT IS LEGAL EXACTLY WHERE THE ACTION DECLARED IT RESOLVABLE. The count equality this replaces
         // read every declared argument as mandatory, so a node that left out `plant_seed.expectedTargetId` - the one
@@ -1577,7 +1583,10 @@ internal static class BodyProgramVerifier
     private static ActionProgramCandidate Canonicalize(ActionProgramCandidate candidate) => new(candidate.ProgramId, Array.AsReadOnly(candidate.Nodes.OrderBy(node => node.NodeId, StringComparer.Ordinal).Select(node => new ActionProgramCandidateNode(node.NodeId, node.ActionId, BodyProgramValidation.FreezeMap(node.Arguments), Array.AsReadOnly(node.DependsOn.OrderBy(id => id, StringComparer.Ordinal).ToArray()), BodyProgramValidation.FreezeMap(node.Bindings))
     {
         OrderedAfter = Array.AsReadOnly(node.OrderedAfter.OrderBy(id => id, StringComparer.Ordinal).ToArray()),
-    }).ToArray()));
+    }).ToArray()))
+    {
+        Priority = candidate.Priority,
+    };
     private static BodyProgramDiagnostic Error(string code, string? node, string path) => new(BodyProgramDiagnosticSeverity.Error, code, node, path, code, PreconditionForCode(code));
     private static BodyProgramDiagnostic Error(string code, string? node, string path, string message) => new(BodyProgramDiagnosticSeverity.Error, code, node, path, message, PreconditionForCode(code));
     private static BodyProgramDiagnostic Error(string code, string? node, string path, string expected, string actual) =>
@@ -1617,7 +1626,7 @@ internal static class BodyProgramVerifier
 
 internal static class BodyProgramCanonical
 {
-    internal static bool CandidateEquals(ActionProgramCandidate left, ActionProgramCandidate right) => left.ProgramId == right.ProgramId && left.Nodes.Count == right.Nodes.Count && left.Nodes.Zip(right.Nodes).All(pair => pair.First.NodeId == pair.Second.NodeId && pair.First.ActionId == pair.Second.ActionId && RuntimeMapsEqual(pair.First.Arguments, pair.Second.Arguments) && pair.First.DependsOn.SequenceEqual(pair.Second.DependsOn) && pair.First.OrderedAfter.SequenceEqual(pair.Second.OrderedAfter) && pair.First.Bindings.OrderBy(item => item.Key).SequenceEqual(pair.Second.Bindings.OrderBy(item => item.Key)));
+    internal static bool CandidateEquals(ActionProgramCandidate left, ActionProgramCandidate right) => left.ProgramId == right.ProgramId && left.Priority == right.Priority && left.Nodes.Count == right.Nodes.Count && left.Nodes.Zip(right.Nodes).All(pair => pair.First.NodeId == pair.Second.NodeId && pair.First.ActionId == pair.Second.ActionId && RuntimeMapsEqual(pair.First.Arguments, pair.Second.Arguments) && pair.First.DependsOn.SequenceEqual(pair.Second.DependsOn) && pair.First.OrderedAfter.SequenceEqual(pair.Second.OrderedAfter) && pair.First.Bindings.OrderBy(item => item.Key).SequenceEqual(pair.Second.Bindings.OrderBy(item => item.Key)));
     internal static bool RuntimeMapsEqual(IReadOnlyDictionary<string, BodyProgramRuntimeValue> left, IReadOnlyDictionary<string, BodyProgramRuntimeValue> right) => left.Count == right.Count && left.All(pair => right.TryGetValue(pair.Key, out BodyProgramRuntimeValue? other) && pair.Value == other);
     internal static bool CanonicalMapsEqual(IReadOnlyDictionary<string, BodyProgramCanonicalValue> left, IReadOnlyDictionary<string, BodyProgramCanonicalValue> right) => left.Count == right.Count && left.All(pair => right.TryGetValue(pair.Key, out BodyProgramCanonicalValue? other) && pair.Value == other);
     internal static bool StringMapsEqual(IReadOnlyDictionary<string, string> left, IReadOnlyDictionary<string, string> right) => left.Count == right.Count && left.All(pair => right.TryGetValue(pair.Key, out string? other) && pair.Value == other);
@@ -1633,7 +1642,30 @@ public static class ActionProgramCandidateCodec
         {
             using JsonDocument document = JsonDocument.Parse(json, new JsonDocumentOptions { MaxDepth = 16 });
             JsonElement root = document.RootElement;
-            if (!NoDuplicateKeys(root, 0) || !Exact(root, "programId", "nodes") || root.GetProperty("programId").ValueKind != JsonValueKind.String || root.GetProperty("nodes").ValueKind != JsonValueKind.Array || root.GetProperty("nodes").GetArrayLength() is < 1 or > BodyProgramValidation.MaximumNodes) return false;
+            if (!NoDuplicateKeys(root, 0) || !ExactOrOptional(root, new[] { "programId", "nodes" }, new[] { "priority" }) || root.GetProperty("programId").ValueKind != JsonValueKind.String || root.GetProperty("nodes").ValueKind != JsonValueKind.Array || root.GetProperty("nodes").GetArrayLength() is < 1 or > BodyProgramValidation.MaximumNodes) return false;
+            BodyProgramPriority priority = BodyProgramPriority.Normal;
+            if (root.TryGetProperty("priority", out JsonElement priorityEl))
+            {
+                if (priorityEl.ValueKind == JsonValueKind.String)
+                {
+                    priority = priorityEl.GetString() switch
+                    {
+                        "background" => BodyProgramPriority.Background,
+                        "normal" => BodyProgramPriority.Normal,
+                        "foreground" => BodyProgramPriority.Foreground,
+                        _ => (BodyProgramPriority)(-1),
+                    };
+                }
+                else if (priorityEl.ValueKind == JsonValueKind.Number && priorityEl.TryGetInt32(out int rawPriority))
+                {
+                    priority = (BodyProgramPriority)rawPriority;
+                }
+                else
+                {
+                    return false;
+                }
+                if (!Enum.IsDefined(priority)) return false;
+            }
             List<ActionProgramCandidateNode> nodes = new();
             foreach (JsonElement node in root.GetProperty("nodes").EnumerateArray())
             {
@@ -1643,7 +1675,10 @@ public static class ActionProgramCandidateCodec
                     OrderedAfter = node.TryGetProperty("orderedAfter", out JsonElement orderedAfter) && ReadStringList(orderedAfter, out IReadOnlyList<string>? read) && read is not null ? read : Array.Empty<string>(),
                 });
             }
-            candidate = new ActionProgramCandidate(root.GetProperty("programId").GetString()!, Array.AsReadOnly(nodes.ToArray()));
+            candidate = new ActionProgramCandidate(root.GetProperty("programId").GetString()!, Array.AsReadOnly(nodes.ToArray()))
+            {
+                Priority = priority,
+            };
             return true;
         }
         catch (JsonException) { return false; }

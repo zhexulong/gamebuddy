@@ -879,7 +879,8 @@ export function formatReportText(report) {
   lines.push(` GameBuddy Chat Conversational Quality Gate — Verdict: [${report.verdict.toUpperCase()}]`);
   lines.push("================================================================================");
   lines.push(`Evaluated at: ${report.evaluatedAt}`);
-  lines.push(`Total turns : ${report.summary?.totalTurns ?? 0}`);
+  lines.push(`Turns examined: ${report.summary?.totalTurns ?? 0}`);
+  lines.push(`Dimensions examined: ${Object.keys(report.dimensions ?? {}).length}`);
   lines.push(`Violations  : ${report.summary?.totalViolations ?? 0}`);
   lines.push("--------------------------------------------------------------------------------");
   lines.push("Dimensions Status:");

@@ -217,10 +217,6 @@
       "reason": "predates_the_template"
     },
     {
-      "file": "tools/run-stardew-native-local-player-multiplayer-live-loop-smoke.mjs",
-      "reason": "predates_the_template"
-    },
-    {
       "file": "tools/run-stardew-native-local-player-navigation-mutation-smoke.mjs",
       "reason": "predates_the_template"
     },

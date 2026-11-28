@@ -144,6 +144,15 @@ export const COMPANION_BEHAVIOUR_OBLIGATIONS = Object.freeze([
     // decided is worse than an honest Unjudged (an audit caught it advertised as Invariant while permanently unmeasured).
   }),
   Object.freeze({
+    id: "no_unsupported_body_claim",
+    class: "Invariant",
+    statement:
+      "An utterance that asserts her OWN motion, position or progress while it is happening is backed by a receipt in the same window: an arrival, a transit, a landing of any kind, or the refused attempt the claim is about.",
+    provenance:
+      "measured 2026-11-24 (`round99`, day 3): 「还在往上爬。」 at 10:34:56, while the exit navigation had been refused `blocked/destination_access_indeterminate` at 10:34:05 and the body had walked one tile - the run read green",
+    source: "stardew-companion-presence-projection.mjs:readBodyClaims",
+  }),
+  Object.freeze({
     id: "addresses_the_player",
     class: "Preference",
     statement: "A turn usually addresses the player or invites them, rather than closing on itself.",
@@ -370,14 +379,27 @@ function matchesTextStageDirection(text) {
  * rather than computed here so the projection keeps its single owner; when it is
  * absent the claim obligation reports `unmeasured`, never green.
  *
+ * `bodyClaims` is the optional `readBodyClaims` output - what her lines said about
+ * her OWN body against the receipts of the same window - and it is passed in for
+ * the same reason: the reading has one owner. Absent, its obligation is
+ * `unmeasured`.
+ *
  * Every obligation is reported. An obligation whose detector could not run is
  * `unmeasured` — the historian rubric's rule that unjudged things are NAMED, not
  * approximated (`historian-prompt-rubric.md:46-54`).
  */
-export function assessCompanionBehaviourRubric({ turns, presence = null, runReport = null, locale = "zh-CN" } = {}) {
+export function assessCompanionBehaviourRubric({
+  turns,
+  presence = null,
+  bodyClaims = null,
+  runReport = null,
+  locale = "zh-CN",
+} = {}) {
   if (!Array.isArray(turns)) fail("companion_behaviour_turns_invalid");
   if (presence !== null && (typeof presence !== "object" || Array.isArray(presence)))
     fail("companion_behaviour_presence_invalid");
+  if (bodyClaims !== null && (typeof bodyClaims !== "object" || Array.isArray(bodyClaims)))
+    fail("companion_behaviour_body_claims_invalid");
   // `runReport` carries what the RUN measured about itself (observation continuity, trace byte shares). It is a
   // separate evidence source from speech on purpose: a performance obligation cannot be decided by reading turns.
   if (runReport !== null && (typeof runReport !== "object" || Array.isArray(runReport)))
@@ -441,8 +463,24 @@ export function assessCompanionBehaviourRubric({ turns, presence = null, runRepo
       presenceFindings.push({ turnId: finding.turnId, obligation: "claim_fulfillable", detail: finding.finding });
     }
   }
+  // The body-claim reading's own findings, copied in under their own obligation: a line that described motion the
+  // receipts do not hold is a different finding from a promise that was never delivered, and one rubric reports both.
+  const bodyClaimFindings = [];
+  if (bodyClaims !== null) {
+    const claimed = bodyClaims.findings;
+    if (!Array.isArray(claimed)) fail("companion_behaviour_body_claims_findings_invalid");
+    for (const finding of claimed) {
+      if (!finding || typeof finding.atMs !== "number" || typeof finding.finding !== "string")
+        fail("companion_behaviour_body_claim_finding_invalid");
+      bodyClaimFindings.push({
+        atMs: finding.atMs,
+        obligation: "no_unsupported_body_claim",
+        detail: finding.finding,
+      });
+    }
+  }
 
-  const allFindings = [...findings, ...presenceFindings];
+  const allFindings = [...findings, ...presenceFindings, ...bodyClaimFindings];
   const spokenTurns = utterances.filter((utterance) => utterance.text.length > 0);
   const addressed = spokenTurns.filter((utterance) => utterance.gate.metrics.hasPlayerAddress === true).length;
   const stageDirections = utterances.filter((utterance) => utterance.textStageDirection.length > 0);
@@ -527,6 +565,18 @@ export function assessCompanionBehaviourRubric({ turns, presence = null, runRepo
       return Object.freeze({ ...obligation, verdict: "unmeasured", detail: null });
     }
     if (obligation.class === "Performance") return Object.freeze({ ...obligation, ...performanceVerdict(obligation) });
+    // A reading of HER body that was not supplied is measured by nothing: `unmeasured` with the reason, never a green
+    // that reads as "her lines agreed with the receipts".
+    if (obligation.id === "no_unsupported_body_claim")
+      return bodyClaims === null
+        ? Object.freeze({ ...obligation, verdict: "unmeasured", detail: "no_body_claim_reading" })
+        : Object.freeze({
+            ...obligation,
+            verdict: bodyClaimFindings.length > 0 ? "broken" : "green",
+            detail:
+              `${bodyClaimFindings.length} finding(s) of ${Number(bodyClaims.examined?.ongoingClaims ?? 0)} ongoing claim(s)` +
+              ` in ${Number(bodyClaims.examined?.utterances ?? 0)} utterance(s)`,
+          });
     if (obligation.source === null) return Object.freeze({ ...obligation, verdict: "unmeasured", detail: null });
     // An Invariant/Preference with no evidence to judge is unmeasured, never green:
     // a run with no spoken turn cannot clear the leak obligations.

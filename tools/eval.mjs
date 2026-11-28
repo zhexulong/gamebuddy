@@ -143,7 +143,7 @@ export function deriveInstruments({ scripts, root = ROOT }) {
   return { instruments, undocumented, duplicate };
 }
 
-function print(coverage) {
+function print(coverage, scriptsExamined) {
   const byKind = new Map();
   for (const instrument of coverage.instruments) {
     if (!byKind.has(instrument.kind)) byKind.set(instrument.kind, []);
@@ -159,7 +159,8 @@ function print(coverage) {
     }
   }
   console.log(
-    `\neval_instruments total=${coverage.instruments.length} ` +
+    `\neval_instruments scripts examined ${scriptsExamined} ` +
+      `total=${coverage.instruments.length} ` +
       `undocumented=${coverage.undocumented.length} duplicate_claims=${coverage.duplicate.length}`,
   );
   for (const gap of coverage.undocumented) {
@@ -209,7 +210,7 @@ function main(argv) {
   const target = argv.find((argument) => !argument.startsWith("--"));
   if (target !== undefined) return run(target, coverage);
 
-  print(coverage);
+  print(coverage, Object.keys(scripts).length);
   /* An undocumented instrument is a defect in the instrument: nobody can tell what it settles. */
   return coverage.undocumented.length === 0 && coverage.duplicate.length === 0 ? 0 : 1;
 }

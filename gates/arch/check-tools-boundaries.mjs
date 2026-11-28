@@ -8,11 +8,16 @@
  * enforces both `error` and `warn` edges against an expiring baseline, and blocks at zero
  * examined modules.
  *
- * red-proof: test  injecting a new `generic-tools-must-not-depend-on-game-tools` warning or
- *   `tools-must-not-import-disposable-host-test-artifacts` error into the parsed report ->
- *   exit 1 naming `new_boundary_violation:<rule>:<severity>:<from> -> <to>`; removing a
- *   baseline violation -> exit 1 naming `stale_baseline_entry` (gates/arch/check-tools-boundaries.test.mjs)
+ * red-proof: inject  planting a `tools/lib` module that imports `host/src/protocol.ts` -> exit 1, `examined 1319`
+ *   `violations 138 (baseline 137 · new 1 · stale 0)` and `new_boundary_violation` naming the probe and the
+ *   production source; adding a baseline row for an edge nothing has -> exit 1, `stale_baseline_entry` naming the
+ *   row. Both injections removed afterwards; green run is `violations 137 (baseline 137 · new 0 · stale 0)`
+ *   (measured 2026-11-25 on c930d7ea). The suite replays the same two faults through `evaluateToolsBoundaries`.
  */
+
+// source-invariant: depcruise reports an edge as a module pair and this gate judges it as a baseline row, so the only
+//   thing keeping a `tools/` import of a production source from passing is that `new` and `stale` are both empty.
+// source-expiry: when `depcruise` can enforce an expiring baseline itself, retire this reading and run it directly
 
 export const gateDeclaration = {
   id: "check-tools-boundaries",

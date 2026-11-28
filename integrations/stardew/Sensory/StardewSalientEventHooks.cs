@@ -49,18 +49,19 @@ internal sealed class StardewSalientEventHooks : IDisposable
     /// </para>
     /// </summary>
     private bool passOutPublished;
+    private int lastEmittedTotalDays;
 
     /// <summary>
-    /// Publishes `night_ended_pass_out` when the clock reaches the engine's pass-out threshold.
-    ///
-    /// <para>
-    /// `timeOfDay >= 2600` is the engine's own condition (`Farmer.cs:3408`) and nothing else in the day reaches it, so this
-    /// observes the decision rather than guessing from a location warp afterwards. It runs before `NewDay`, which is the
-    /// only window in which the fact is still knowable.
-    /// </para>
+    /// Publishes `night_ended_pass_out` when the clock reaches the engine's pass-out threshold, and backfills
+    /// `day_started` once per calendar day if the session was not attached yet on SMAPI's DayStarted (or skipped on a client crossing).
     /// </summary>
     public void OnUpdateTicked(int totalDays, int timeOfDay, long observedTick, string gameTime)
     {
+        if (totalDays > 0 && totalDays != this.lastEmittedTotalDays && this.sessionProvider() is not null)
+        {
+            this.lastEmittedTotalDays = totalDays;
+            this.TryEmitDayStarted(totalDays, observedTick, gameTime);
+        }
         if (timeOfDay < PassOutThreshold) {
             this.passOutPublished = false;
             return;

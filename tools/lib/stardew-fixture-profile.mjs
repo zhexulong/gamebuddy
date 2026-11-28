@@ -27,6 +27,12 @@ const ALLOWED_FIXTURE_SCENARIOS = Object.freeze([
   "native_pickup_item_v1",
   "native_use_item_v1",
   "native_harvest_crop_v1",
+  // The paired world: a ripe crop AND a one-item chest on one Farm, so the four paired slices can
+  // run from one start. It is a HostAutomation Given because the shared-world arm is the one that
+  // can host the LAN server the companion joins - a native-local scenario cannot be inferred from
+  // this transaction, and this one is declared here for that reason rather than by copying the
+  // native-local table.
+  "native_paired_companion_v1",
   "native_farmhand_chat_v1",
   // The shared-world talk gate's Given: the bound Farmhand is placed in the Saloon,
   // one Chebyshev step from Gus. The location is CONTENT-constrained - the native

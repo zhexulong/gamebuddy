@@ -1,6 +1,7 @@
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
+using System.Runtime.Serialization;
 using FluentAssertions;
 using Xunit;
 
@@ -404,5 +405,57 @@ public sealed class HostPlayerScriptChannelTests
         armed.IsValid.Should().BeTrue();
         // The pre-existing gate still decides the rest: no arm at all keeps an ordinary HostAutomation profile valid.
         new HostAutomationConfig { Enable = true, SaveName = "GameBuddyFixture_paired" }.IsValid.Should().BeTrue();
+    }
+
+    /// <summary>
+    /// BYSTANDER EVENTS MUST NOT BE SKIPPED BEFORE INITIALIZATION SAVES <c>positionBeforeEvent</c>.
+    /// <c>GameLocation.checkForEvents</c> starts an arriving event with <c>CurrentCommand == 0</c> during
+    /// <c>onFadeToBlackComplete</c>; <c>Event.InitializeEvent</c> only calls <c>setUpCharacters</c> (which copies
+    /// <c>Game1.player.Tile</c> into <c>positionBeforeEvent</c>) right before advancing <c>CurrentCommand = 3</c>.
+    /// Calling <c>skipEvent()</c> while <c>CurrentCommand == 0</c> leaves <c>positionBeforeEvent == (0,0)</c> and makes
+    /// <c>Game1.eventFinished()</c> warp the Host player to Farm (0,0) behind impassable terrain (measured 2026-11-28,
+    /// event 992553).
+    /// </summary>
+    [Fact]
+    public void BystanderEvent_MustNotSkipBeforeEventInitializesPositionBeforeEvent()
+    {
+        IReadOnlyList<string> eventSource = DecompiledSource.Code(DecompiledSource.Lines("StardewValley/Event.cs"));
+        IReadOnlyList<string> initializeBody = DecompiledSource.MethodBody(
+            eventSource,
+            "protected void InitializeEvent(GameLocation location, GameTime time)")
+            .Select(line => line.Trim())
+            .ToList();
+        initializeBody.Should().Contain(line => line.StartsWith("setUpCharacters(", System.StringComparison.Ordinal));
+        initializeBody.Should().Contain("CurrentCommand = 3;");
+
+        IReadOnlyList<string> setupBody = DecompiledSource.MethodBody(
+            eventSource,
+            "private void setUpCharacters(string description, GameLocation location)")
+            .Select(line => line.Trim())
+            .ToList();
+        setupBody.Should().Contain("Game1.player.positionBeforeEvent = Game1.player.Tile;");
+
+        static StardewValley.Event CreateEvent(int currentCommand, bool skipped = false)
+        {
+            var evt = (StardewValley.Event)FormatterServices.GetUninitializedObject(typeof(StardewValley.Event));
+            evt.CurrentCommand = currentCommand;
+            evt.skipped = skipped;
+            return evt;
+        }
+
+        StardewValley.Event uninitialized = CreateEvent(currentCommand: 0);
+        StardewValley.Event initialized = CreateEvent(currentCommand: 3);
+        StardewValley.Event alreadyMarkedSkipped = CreateEvent(currentCommand: 3, skipped: true);
+
+        HostPlayerScriptChannel.CanSkipBystanderEventNow(uninitialized, null, isWarping: false)
+            .Should().BeFalse("InitializeEvent has not saved positionBeforeEvent yet while CurrentCommand < 3");
+        HostPlayerScriptChannel.CanSkipBystanderEventNow(initialized, null, isWarping: true)
+            .Should().BeFalse("must not skip while a warp transition is still in flight");
+        HostPlayerScriptChannel.CanSkipBystanderEventNow(initialized, initialized, isWarping: false)
+            .Should().BeFalse("must not skip the same event instance twice");
+        HostPlayerScriptChannel.CanSkipBystanderEventNow(alreadyMarkedSkipped, null, isWarping: false)
+            .Should().BeFalse("must not re-skip an event already marked skipped");
+        HostPlayerScriptChannel.CanSkipBystanderEventNow(initialized, null, isWarping: false)
+            .Should().BeTrue("once CurrentCommand >= 3 and no warp is active, positionBeforeEvent is populated");
     }
 }

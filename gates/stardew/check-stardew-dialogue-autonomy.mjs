@@ -183,6 +183,11 @@ function main() {
     sessionText: session === null ? null : readFileSync(session, "utf8"),
     pinnedPromptHash: process.env.GAMEBUDDY_DIALOGUE_PROMPT_SHA256 ?? null,
   });
+  // The judge reads the result's bridge fact stream and the player goal; zero facts is `unobserved`, never a pass, and
+  // the count is printed on stderr so stdout stays the verdict document.
+  const facts = Array.isArray(result?.bridgeFacts) ? result.bridgeFacts : [];
+  const goals = Array.isArray(result?.sessionTurns) ? result.sessionTurns : [];
+  console.error(`facts examined ${facts.length} · player goals examined ${goals.length}`);
   console.log(JSON.stringify(verdict, null, 2));
   return verdict.state === "passed" ? 0 : 2;
 }

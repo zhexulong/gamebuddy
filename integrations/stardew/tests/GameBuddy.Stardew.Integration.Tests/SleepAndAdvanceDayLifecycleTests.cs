@@ -518,6 +518,26 @@ public sealed class SleepAndAdvanceDayLifecycleTests
     }
 
     [Fact]
+    public void IsMorningScreenUsable_AcceptsClearScreenAndCompanionLevelUp_WhileRejectingHostDialogs()
+    {
+        var levelUpMenu = new SleepAndAdvanceDayLifecycle.OvernightMenu(
+            typeof(StardewValley.Menus.LevelUpMenu),
+            SleepAndAdvanceDayLifecycle.OvernightMenuForwardAction.CompanionAnswers,
+            "respond_level_up",
+            "companion chooses level-up profession");
+        var shippingMenu = new SleepAndAdvanceDayLifecycle.OvernightMenu(
+            typeof(StardewValley.Menus.ShippingMenu),
+            SleepAndAdvanceDayLifecycle.OvernightMenuForwardAction.LifecycleCommits,
+            null,
+            "host confirms shipping menu");
+
+        SleepAndAdvanceDayLifecycle.IsMorningScreenUsable(noActiveMenu: true, standingMenu: null).Should().BeTrue();
+        SleepAndAdvanceDayLifecycle.IsMorningScreenUsable(noActiveMenu: false, standingMenu: levelUpMenu).Should().BeTrue();
+        SleepAndAdvanceDayLifecycle.IsMorningScreenUsable(noActiveMenu: false, standingMenu: shippingMenu).Should().BeFalse();
+        SleepAndAdvanceDayLifecycle.IsMorningScreenUsable(noActiveMenu: false, standingMenu: null).Should().BeFalse();
+    }
+
+    [Fact]
     public void FreshEdge_IsTrueOnlyAfterAnEdgeFiresPastTheBaseline()
     {
         // The night's own DayStarted: the baseline was 1 and the count is now 2.

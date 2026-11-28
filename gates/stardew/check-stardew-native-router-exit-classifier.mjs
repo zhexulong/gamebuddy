@@ -54,6 +54,9 @@ async function main() {
   const result = validateNativeRouterExitClassifier(await json(input.classifier, "classifier"), {
     inventory: await json(input.inventory, "inventory"),
   });
+  process.stdout.write(
+    `router invocations examined ${result.invocationCount} · blocking dynamic exits examined ${result.blockingGapCount}\n`,
+  );
   process.stdout.write(`${JSON.stringify({ artifactKind: "native_router_exit_classifier_check", ...result })}\n`);
 }
 main().catch((error) => {

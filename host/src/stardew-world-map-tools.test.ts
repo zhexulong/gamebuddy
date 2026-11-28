@@ -131,6 +131,65 @@ test("observe-scene tool mounts only from a fresh Mod read-only capability and r
   assert.equal(details.result.affordances[0].actionHint, "inspect");
 });
 
+/**
+ * The scene tool's `radius` is an argument the WIRE accepts (`{radius?: 0..30}`, `ObserveSceneRequestPayload(int Radius
+ * = 15)`) and the Mod scans with, so the mount must be able to pass it - and an omitted radius must stay omitted rather
+ * than being filled in with the Host's idea of the default.
+ */
+test("observe-scene tool passes the radius the wire validates and omits it when the caller does", async () => {
+  const requests: { radius?: number }[] = [];
+  const fixture = integration();
+  const scene = {
+    ...fixture,
+    state: {
+      ...fixture.state,
+      capabilities: ["observe_scene"],
+      catalogRegistrations: [
+        {
+          actionId: "observe_scene",
+          familyId: "world_perception",
+          identityVersion: 1,
+          lifecycle: "published" as const,
+          kind: "read_only" as const,
+        },
+      ],
+      snapshot: { ...fixture.state.snapshot!, capabilities: ["observe_scene"] },
+    },
+    observeScene: async (request: { radius?: number }) => {
+      requests.push(request);
+      return {
+        observationId: "observation_02",
+        currentLocation: "Farm",
+        currentRegion: "outdoor",
+        affordances: [],
+        summary: "Nothing is nearby.",
+        partial: false,
+        truncatedReason: null,
+        ground: null,
+      };
+    },
+  };
+  const tool = createStardewObservationTools(scene).find((candidate) => candidate.name === "stardew_read_scene");
+  assert.ok(tool);
+  const execute = (params: unknown) =>
+    tool.execute("scene_radius", params, new AbortController().signal, () => {}, {} as never);
+
+  await execute({ radius: 8 });
+  await execute({ radius: 0 });
+  await execute({ radius: 30 });
+  await execute({});
+  assert.deepEqual(requests, [{ radius: 8 }, { radius: 0 }, { radius: 30 }, {}]);
+
+  // Outside the wire's own bound, a non-integer, and a name the payload does not carry are refused before the call: a
+  // schema that admitted them would hand the model a parameter the Mod never receives.
+  await assert.rejects(execute({ radius: 31 }), /invalid_tool_parameters/u);
+  await assert.rejects(execute({ radius: -1 }), /invalid_tool_parameters/u);
+  await assert.rejects(execute({ radius: 1.5 }), /invalid_tool_parameters/u);
+  await assert.rejects(execute({ radius: "8" }), /invalid_tool_parameters/u);
+  await assert.rejects(execute({ cursor: "sr1_AAAAAAAAAAAAAAAA" }), /invalid_tool_parameters/u);
+  assert.equal(requests.length, 4);
+});
+
 test("world-map tool mounts only from a fresh Mod read-only capability and returns its exact result", async () => {
   const tools = createStardewObservationTools(integration());
   const tool = tools.find((candidate) => candidate.name === "stardew_inspect_world_map");

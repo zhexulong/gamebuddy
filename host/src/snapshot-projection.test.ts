@@ -483,6 +483,51 @@ test("a snapshot with no modal in the way renders no modal line at all", () => {
   if (!held.available) throw new Error("projection_unavailable");
   assert.notEqual(held.text, idle.text);
   assert.equal(held.movement.holdingModal, "ShippingMenu");
+
+  const levelUp = projectGameSnapshotContext(
+    {
+      ...modalSource,
+      actorDispositionKind: "modal",
+      actorDispositionDetail: "LevelUpMenu",
+      pendingLevelUps: ["0@1"],
+    },
+    1_000,
+    1_250,
+  );
+  if (!levelUp.available) throw new Error("projection_unavailable");
+  assert.match(levelUp.text, /Modal: LevelUpMenu/);
+  assert.match(levelUp.text, /0@1/);
+  assert.match(levelUp.text, /respond_level_up/);
+  assert.match(levelUp.text, /dismiss_modal cannot close it/);
+
+  const shop = projectGameSnapshotContext(
+    {
+      ...modalSource,
+      actorDispositionKind: "modal",
+      actorDispositionDetail: "ShopMenu",
+      actorDispositionActionOwned: true,
+    },
+    1_000,
+    1_250,
+  );
+  if (!shop.available) throw new Error("projection_unavailable");
+  assert.match(shop.text, /Modal: ShopMenu/);
+  assert.match(shop.text, /shop_purchase/);
+  assert.match(shop.text, /dismiss_modal cannot close it/);
+
+  const narrative = projectGameSnapshotContext(
+    {
+      ...modalSource,
+      actorDispositionKind: "modal",
+      actorDispositionDetail: "LetterViewerMenu",
+      actorDispositionActionOwned: true,
+    },
+    1_000,
+    1_250,
+  );
+  if (!narrative.available) throw new Error("projection_unavailable");
+  assert.match(narrative.text, /Modal: LetterViewerMenu/);
+  assert.match(narrative.text, /dismiss_modal cannot close it/);
 });
 
 test("the sleep hint states the executor's own location precondition", () => {

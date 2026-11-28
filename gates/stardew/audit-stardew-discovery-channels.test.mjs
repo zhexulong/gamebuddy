@@ -57,20 +57,15 @@ const DERIVED_REGISTRY = [
 ].join("\n");
 function PROJECTION_TOOLS(sentence) {
   return [
-    "const DECLARED_ACTION_TOOL_PRESENTATION: Readonly<Record<string, Readonly<{ label: string; description: string }>>> =",
-    "  Object.freeze({",
-    "  harvest_crop: Object.freeze({",
-    '    label: "Harvest Stardew Crop",',
-    "    description:",
-    `      "${sentence}",`,
-    "  }),",
+    "export const DECLARED_ACTION_TOOL_DESCRIPTIONS: Readonly<Record<string, string>> = Object.freeze({",
+    `  harvest_crop: "${sentence}",`,
     "});",
     "for (const actionId of STARDEW_DESCRIPTOR_DERIVED_ACTION_IDS) {",
     "  tools.push(",
     "    makeGameActionTool({",
     "      name: STARDEW_ACTION_TOOL_NAMES[actionId],",
-    "      label: presentation.label,",
-    "      description: presentation.description,",
+    "      label: descriptor.label,",
+    "      description: DECLARED_ACTION_TOOL_DESCRIPTIONS[actionId],",
     "      parameters: buildCandidateToolSchema(actionId, descriptor),",
     "      action: actionId,",
     "      toArgs: (params) => declaredArguments(descriptor, params),",
@@ -98,7 +93,11 @@ function coordinateSurface(lifecycle) {
 
 test("the committed action surface has a complete discovery chain", () => {
   const report = auditDiscoveryChannels();
-  assert.deepEqual(report.gaps, [], "every target-bearing action must name its field to the Agent and have a real Mod/Host/schema field");
+  assert.deepEqual(
+    report.gaps,
+    [],
+    "every target-bearing action must name its field to the Agent and have a real Mod/Host/schema field",
+  );
   assert.ok(report.actionCount > 0);
   assert.ok(report.targetBearingCount > 0);
   // The population, said out loud: a green run that examined no surface cannot be told from a reader that stopped.
@@ -228,8 +227,8 @@ test("a Building member with no published family is named", () => {
 
 test("a descriptor-derived mount's sentence is read from its own presentation row", () => {
   // The forty-eight hand-written mounts became ONE projection block (39da4ec4): the id comes from the registry's list and
-  // the sentence from `DECLARED_ACTION_TOOL_PRESENTATION`, so a reader that only sliced per-mount prose reported every
-  // one of them as naming no target field. Both halves are driven here, and the blocked reading too.
+  // the sentence from the table the mount names, so a reader that only sliced per-mount prose reported every one of them
+  // as naming no target field. Both halves are driven here, and the blocked reading too.
   const audit = (gameTools, actionRegistry = DERIVED_REGISTRY) =>
     auditDiscoveryChannels({
       surface: surface(),
@@ -462,11 +461,11 @@ test("the soil discovery answering with its own predicate turns the shared fact 
   // so the day the discovery hand-rolls the check instead of calling the one function, the two channels start
   // disagreeing about which ground the hoe admits.
   const broken = loadModSources().map((entry) =>
-    entry.path.endsWith("farmhandexecutioncontroller.targetdiscovery.cs")
+    entry.path.endsWith("farmhandtargetdiscovery.cs")
       ? {
           ...entry,
           source: entry.source.replace(
-            "if (!hoeDirt && !IsTillableTile(location, x, y))",
+            "if (!hoeDirt && !ExecutionManager.IsTillableTile(location, x, y))",
             'if (!hoeDirt && location.doesTileHaveProperty(x, y, "Diggable", "Back") is null)',
           ),
         }

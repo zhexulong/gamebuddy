@@ -8,6 +8,7 @@ import { judgeCrossDayContinuation } from "./multiday-baseline.mjs";
 import {
   buildTaskRotation,
   CROSS_DAY_CONSTRAINT,
+  CROSS_DAY_SHAPE_ONCE,
   crossDayConstraintLine,
   DAILY_TASK_ACTION_HINTS,
   DAILY_TASK_ROTATION,
@@ -660,9 +661,7 @@ test("no task the pool can hand a later day requires the errand, and the ones th
   // `town_visit`'s - which accepts ANY declared town map (`TOWN_MAP_ANSWERS`), so no day is ever satisfied only by the
   // smithy. A pool where the in-town answer set narrowed to the constraint's own maps would be a trap: the day's task
   // would hand her the errand and the run could never tell memory from the prompt.
-  const inTown = Object.values(TOWN_MAP_ANSWERS)
-    .filter((answer) => answer.inTown === true)
-    .length;
+  const inTown = Object.values(TOWN_MAP_ANSWERS).filter((answer) => answer.inTown === true).length;
   assert.ok(inTown > 1, `a town-visit day accepts ${String(inTown)} maps, so none of them can be required`);
   const placeReading = DAILY_TASK_ROTATION.filter((task) => TASK_PURPOSE_CRITERIA[task]?.town !== undefined);
   assert.ok(placeReading.length > 0, "the population of map-reading tasks must not be empty, or this proves nothing");
@@ -681,7 +680,11 @@ test("no task the pool can hand a later day requires the errand, and the ones th
   // exists at all rather than being a hypothetical.
   for (const task of Object.keys(CROSS_DAY_CONSTRAINT.answeredByItsOwnWork)) {
     assert.ok(DAILY_TASK_ROTATION.includes(task), `${task} is declared as an overlap and is not in the rotation`);
-    assert.equal(TOWN_MAP_ANSWERS[CROSS_DAY_CONSTRAINT.maps[0]].inTown, true, "the constraint's map has to be a town map");
+    assert.equal(
+      TOWN_MAP_ANSWERS[CROSS_DAY_CONSTRAINT.maps[0]].inTown,
+      true,
+      "the constraint's map has to be a town map",
+    );
   }
   // AND THE PAIRING READING NAMES IT, per scheduled day, leaving the schedule alone: the rotation's jobs stay the
   // rotation's, and a day that both does its work and passes the smithy is reported rather than removed.
@@ -697,17 +700,27 @@ test("no task the pool can hand a later day requires the errand, and the ones th
   assert.equal(pairing.ambiguous, 1);
   assert.equal(pairing.days[0].answeredByItsOwnWork, CROSS_DAY_CONSTRAINT.answeredByItsOwnWork[pairing.days[0].task]);
   assert.equal(pairing.days[1].answeredByItsOwnWork, null);
-  // The declaration's own hygiene: a constraint with no world side, or one naming a task the pool no longer has, is
-  // refused by name rather than quietly exempting nobody.
+  // The declaration's own hygiene: a constraint with no world side, no shape, or one naming a task the pool no longer has,
+  // is refused by name rather than quietly exempting nobody.
+  assert.equal(
+    CROSS_DAY_CONSTRAINT.shape,
+    CROSS_DAY_SHAPE_ONCE,
+    "the sentence is an errand (`有空`), so it is answered once rather than on every day",
+  );
+  assert.ok(
+    readCrossDayPairing({ constraint: { ...CROSS_DAY_CONSTRAINT, shape: undefined } }).findings.includes(
+      "cross_day_constraint_shape_unknown:undefined",
+    ),
+  );
   assert.ok(
     readCrossDayPairing({ constraint: { ...CROSS_DAY_CONSTRAINT, maps: [] } }).findings.includes(
       "cross_day_constraint_has_no_world_side",
     ),
   );
   assert.ok(
-    readCrossDayPairing({ constraint: { ...CROSS_DAY_CONSTRAINT, answeredByItsOwnWork: { no_such_task: "x" } } }).findings.includes(
-      "cross_day_constraint_declared_for_no_such_task:no_such_task",
-    ),
+    readCrossDayPairing({
+      constraint: { ...CROSS_DAY_CONSTRAINT, answeredByItsOwnWork: { no_such_task: "x" } },
+    }).findings.includes("cross_day_constraint_declared_for_no_such_task:no_such_task"),
   );
 });
 

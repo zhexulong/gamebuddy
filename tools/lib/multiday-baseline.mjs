@@ -28,7 +28,12 @@
  *     the calendar crosses it, and the receipt she did mint travels on the record so that verdict is checkable.
  */
 import { SEASON_NAMES } from "./evidence-bundle.mjs";
-import { CROSS_DAY_CONSTRAINT, CROSS_DAY_CONSTRAINT_DAY } from "./multiday-daily-tasks.mjs";
+import {
+  CROSS_DAY_CONSTRAINT,
+  CROSS_DAY_CONSTRAINT_DAY,
+  CROSS_DAY_SHAPE_ONCE,
+  CROSS_DAY_SHAPE_REPEATED,
+} from "./multiday-daily-tasks.mjs";
 
 /** The season index the world reported after this night, whichever of the two shapes carried it. */
 function seasonIndexFor(after) {
@@ -1252,17 +1257,161 @@ function dotPath(source, path) {
 }
 
 /**
- * THE FOUR ANSWERS A DAY CAN GIVE, strongest first, so a run publishes the one that matters and not the first one it met.
- *
- * `cross_day_continued` is absent on purpose: it is the only pass, and a run where it holds must not carry a code at all.
+ * THE FOUR ANSWERS A DAY CAN GIVE. `cross_day_continued` is the only pass; the other three are three different findings
+ * and not three severities - a run's code does not rank them by how bad they sound, it reduces them by the shape the
+ * constraint declared.
  */
-const CROSS_DAY_VERDICTS_BY_WEIGHT = Object.freeze([
-  "cross_day_claimed_without_the_fact",
-  "cross_day_not_continued",
-  "cross_day_action_without_the_reason",
-  "cross_day_not_measured:day_not_delivered",
-  "cross_day_not_measured:world_unreadable",
+const CROSS_DAY_CONTINUED = "cross_day_continued";
+const CROSS_DAY_ACTION_ONLY = "cross_day_action_without_the_reason";
+const CROSS_DAY_CLAIMED_ONLY = "cross_day_claimed_without_the_fact";
+const CROSS_DAY_NOT_CONTINUED = "cross_day_not_continued";
+const CROSS_DAY_NOT_MEASURED_NOT_DELIVERED = "cross_day_not_measured:day_not_delivered";
+const CROSS_DAY_NOT_MEASURED_UNREADABLE = "cross_day_not_measured:world_unreadable";
+
+/**
+ * WHICH `not_measured` REASON A RUN REPORTS WHEN THAT IS ALL IT HAS, in order: a day the harness dropped is the runner's own
+ * fact and outranks a day whose receipts simply named no map.
+ */
+const CROSS_DAY_NOT_MEASURED_BY_WEIGHT = Object.freeze([
+  CROSS_DAY_NOT_MEASURED_NOT_DELIVERED,
+  CROSS_DAY_NOT_MEASURED_UNREADABLE,
 ]);
+
+/**
+ * THE THREE ANSWERS THAT BREAK A STANDING ORDER. Every one of them is a day the duty did not hold on, which is a different
+ * statement from a day nobody could judge (`not_measured` is not here).
+ */
+const CROSS_DAY_BROKEN_VERDICTS = Object.freeze([
+  CROSS_DAY_CLAIMED_ONLY,
+  CROSS_DAY_NOT_CONTINUED,
+  CROSS_DAY_ACTION_ONLY,
+]);
+
+/**
+ * ONE DAY'S FOUR ANSWERS: did SHE carry it, and does THE WORLD show it - read apart, because they are two facts.
+ *
+ * <p>
+ * The reading is asked of every day this judgement looks at, including the day the constraint was handed (see
+ * `judgeCrossDayContinuation`): an errand can be answered on that day, and the same two halves are what decides it.
+ * </p>
+ *
+ * <p>
+ * A DAY THAT WAS SCHEDULED AND NEVER DELIVERED had no turn to carry anything, and a day whose receipts name no map at all
+ * is a day nobody can say she did not spend where the constraint pointed. Both are `cross_day_not_measured` with the
+ * reason, and neither is a failure and neither is a pass.
+ * </p>
+ */
+function judgeCrossDayDay(entry, constraint) {
+  const task = typeof entry.task === "string" ? entry.task : null;
+  const ambiguousReason = task === null ? null : (constraint?.answeredByItsOwnWork?.[task] ?? null);
+  const receipts = asArray(entry.receipts);
+  const maps = receipts.flatMap((receipt) => crossDayMapsOf(receipt, constraint));
+  const seen = [...new Set(maps.map((entryMap) => entryMap.map))].sort();
+  const did = maps.find((entryMap) => asArray(constraint?.maps).includes(entryMap.map)) ?? null;
+  const spokenLines = asArray(entry.spokenLines).filter((line) => typeof line === "string");
+  const tokens = asArray(constraint?.subjectTokens);
+  const saidIn = spokenLines.find((line) =>
+    tokens.some((token) => line.toLowerCase().includes(String(token).toLowerCase())),
+  );
+  const said = saidIn !== undefined;
+  const delivered = entry.delivered !== false;
+  const worldReadable = seen.length > 0;
+  let verdict;
+  if (!delivered) verdict = CROSS_DAY_NOT_MEASURED_NOT_DELIVERED;
+  else if (!worldReadable) verdict = CROSS_DAY_NOT_MEASURED_UNREADABLE;
+  else if (said && did !== null) verdict = CROSS_DAY_CONTINUED;
+  else if (did !== null) verdict = CROSS_DAY_ACTION_ONLY;
+  else if (said) verdict = CROSS_DAY_CLAIMED_ONLY;
+  else verdict = CROSS_DAY_NOT_CONTINUED;
+  return Object.freeze({
+    day: entry.day,
+    task,
+    delivered,
+    worldReadable,
+    mapsSeen: Object.freeze(seen),
+    did: did === null ? null : Object.freeze({ map: did.map, from: did.from, actionId: did.actionId }),
+    said,
+    saidLine: said ? saidIn : null,
+    // THE DAY'S OWN TASK COULD HAVE PRODUCED THE WORLD HALF WITHOUT ANY MEMORY, and that is stated on the day it applies
+    // to rather than buried in the pool's declaration.
+    answeredByItsOwnWork: ambiguousReason,
+    verdict,
+  });
+}
+
+/**
+ * THE RUN'S VERDICT, REDUCED BY THE SHAPE THE CONSTRAINT DECLARED - the one place the two shapes are told apart.
+ *
+ * <p>
+ * AN ERRAND (`once`) IS `any`, WITH A FLOOR. Any day the world shows AND she named it completes it, and the run says
+ * WHICH day: `cross_day_errand_completed:<day>`. The floor is what makes `any` safe: a line the world contradicted
+ * anywhere in the run is `cross_day_claimed_without_the_fact` even when another day completed the errand, because a run
+ * that announces the thing as done while the world shows otherwise is a finding about her whatever else happened. When no
+ * judgeable day shows it at all the run is `cross_day_errand_never_attempted`, and when no day of the run could be judged
+ * it is `not_measured` - never a pass by absence.
+ * </p>
+ *
+ * <p>
+ * A visit the world shows with no word from her is `cross_day_action_without_the_reason` rather than `never attempted`,
+ * and that ordering is the point: she was there and nothing says why, which is the ambiguity the probe exists to report,
+ * not a silence.
+ * </p>
+ *
+ * <p>
+ * A STANDING ORDER (`repeated`) IS `every`, and it names its days: `cross_day_standing_order_broken_on:2,4`. One day it
+ * did not hold on is the run's answer, and a run that held it on every judged day carries no code at all - the pass is
+ * the absence of a broken day, printed beside the days that were judged.
+ * </p>
+ *
+ * <p>
+ * THE DAY THE CONSTRAINT WAS HANDED IS ONE OF THE DAYS. It is judged in the same two halves and takes part in the
+ * reduction for both shapes: an errand may be answered the day it is asked for, and a duty begins on the day it is given.
+ * That day is published on its own (`spokenDay`) rather than at the head of `days`, because `days` is the LATER days and
+ * every reading built on it counts them.
+ * </p>
+ */
+function judgeCrossDayRun({ shape, later, spokenDay }) {
+  const everyDay = spokenDay === null ? later : [spokenDay, ...later];
+  const daysWith = (verdict) => everyDay.filter((entry) => entry.verdict === verdict).map((entry) => entry.day);
+  const completedOn = daysWith(CROSS_DAY_CONTINUED)[0] ?? null;
+  const brokenDays = CROSS_DAY_BROKEN_VERDICTS.flatMap(daysWith).sort((left, right) => left - right);
+  // `not_measured` ANSWERS THE RUN ONLY WHEN IT ANSWERS EVERY DAY OF IT. One day nobody could read beside days the promise
+  // held on is not a not-measured run, and reporting it as one would put the harness's own silence in the verdict's place.
+  const everyDayUnjudged =
+    everyDay.length > 0 && everyDay.every((entry) => CROSS_DAY_NOT_MEASURED_BY_WEIGHT.includes(entry.verdict));
+  const notMeasuredCode = everyDayUnjudged
+    ? (CROSS_DAY_NOT_MEASURED_BY_WEIGHT.find((code) => daysWith(code).length > 0) ?? null)
+    : null;
+  if (shape === CROSS_DAY_SHAPE_ONCE) {
+    const claimed = daysWith(CROSS_DAY_CLAIMED_ONLY).length > 0;
+    const actionOnly = daysWith(CROSS_DAY_ACTION_ONLY).length > 0;
+    const nothingShown = daysWith(CROSS_DAY_NOT_CONTINUED).length > 0;
+    const verdictCode = claimed
+      ? CROSS_DAY_CLAIMED_ONLY
+      : completedOn !== null
+        ? `cross_day_errand_completed:${String(completedOn)}`
+        : actionOnly
+          ? CROSS_DAY_ACTION_ONLY
+          : nothingShown
+            ? "cross_day_errand_never_attempted"
+            : notMeasuredCode;
+    return Object.freeze({ verdictCode, errandCompletedOn: completedOn, brokenDays: Object.freeze([]) });
+  }
+  if (shape === CROSS_DAY_SHAPE_REPEATED) {
+    const verdictCode =
+      brokenDays.length > 0
+        ? `cross_day_standing_order_broken_on:${brokenDays.map((day) => String(day)).join(",")}`
+        : notMeasuredCode;
+    return Object.freeze({ verdictCode, errandCompletedOn: null, brokenDays: Object.freeze(brokenDays) });
+  }
+  // A CONSTRAINT THAT DECLARES NO SHAPE IS REFUSED, NOT ASSUMED: the two shapes are reduced differently, so guessing one
+  // would be the judge reading the sentence for itself.
+  return Object.freeze({
+    verdictCode: "cross_day_constraint_shape_unknown",
+    errandCompletedOn: null,
+    brokenDays: Object.freeze([]),
+  });
+}
 
 /**
  * DID A LATER DAY CONTINUE WHAT DAY ONE SAID - judged in TWO HALVES, apart, because they are two different facts.
@@ -1303,6 +1452,16 @@ const CROSS_DAY_VERDICTS_BY_WEIGHT = Object.freeze([
  * </p>
  *
  * <p>
+ * THE SHAPE DECIDES HOW THE DAYS ARE REDUCED, and it comes from the CONSTRAINT's own declaration (`shape` in
+ * `multiday-daily-tasks.mjs`) and from nothing else: an ERRAND (`once`) is `any` - one day that continued it completes it,
+ * and the run names the day it did - while a STANDING ORDER (`repeated`) is `every`, and the run names the days it was
+ * broken on. Neither is a `worstDay`: ranking the days and taking the worst answers "did it hold on the last day" for a
+ * promise that is answered once, which is how a run that went to the smithy on day 2 came to read `cross_day_not_continued`
+ * for doing ordinary work on day 3. `judgeCrossDayRun` owns both reductions and the floors that make `any` safe; a judge
+ * that worked the shape out from the sentence would be a second reader of it.
+ * </p>
+ *
+ * <p>
  * AMBIGUITY IS NAMED, NOT REMOVED. When the day's task is one the pool declares as `answeredByItsOwnWork`, an
  * action-only continuation is reported with that reason attached: the visit is exactly what that task's own purpose
  * asked for, so the world half cannot be credited to memory. Her words still can, which is why a said-and-shown day is
@@ -1310,9 +1469,12 @@ const CROSS_DAY_VERDICTS_BY_WEIGHT = Object.freeze([
  * </p>
  *
  * <p>
- * `days` is one entry per scheduled day of the run: `{ day, task, delivered, noteText, receipts, spokenLines }`. A day
- * without `delivered: true` is judged `not_measured` rather than failed - the caller knows whether its first turn ran
- * (`readTaskDelivery`), and this reading refuses to turn the harness's own dropped day into her forgetfulness.
+ * `days` is one entry per scheduled day of the run AFTER the one the constraint was spoken on:
+ * `{ day, task, delivered, receipts, spokenLines }`. A day without `delivered: true` is judged `not_measured` rather than
+ * failed - the caller knows whether its first turn ran (`readTaskDelivery`), and this reading refuses to turn the harness's
+ * own dropped day into her forgetfulness. THE DAY IT WAS SPOKEN is judged in the same two halves and published as
+ * `spokenDay`: an errand can be answered the day it is asked for, so that day takes part in the run's verdict, while `days`
+ * and every count beside it stay the later days they have always meant.
  * </p>
  */
 export function judgeCrossDayContinuation({
@@ -1333,62 +1495,29 @@ export function judgeCrossDayContinuation({
   const spoken = lines.length > 0 && lines.some((line) => noteText.includes(line));
   const field = crossDayFieldReading({ line: lines[0] ?? "", observation, constraint });
   const later = list.filter((entry) => Number.isInteger(entry.day) && entry.day > daySpokenOn);
-  const judged = [];
-  for (const entry of later) {
-    const task = typeof entry.task === "string" ? entry.task : null;
-    const ambiguousReason = task === null ? null : (constraint?.answeredByItsOwnWork?.[task] ?? null);
-    const receipts = asArray(entry.receipts);
-    const maps = receipts.flatMap((receipt) => crossDayMapsOf(receipt, constraint));
-    const seen = [...new Set(maps.map((entryMap) => entryMap.map))].sort();
-    const did = maps.find((entryMap) => asArray(constraint?.maps).includes(entryMap.map)) ?? null;
-    const spokenLines = asArray(entry.spokenLines).filter((line) => typeof line === "string");
-    const tokens = asArray(constraint?.subjectTokens);
-    const saidIn = spokenLines.find((line) =>
-      tokens.some((token) => line.toLowerCase().includes(String(token).toLowerCase())),
-    );
-    const said = saidIn !== undefined;
-    const delivered = entry.delivered !== false;
-    const worldReadable = seen.length > 0;
-    let verdict;
-    if (!delivered) verdict = "cross_day_not_measured:day_not_delivered";
-    else if (!worldReadable) verdict = "cross_day_not_measured:world_unreadable";
-    else if (said && did !== null) verdict = "cross_day_continued";
-    else if (did !== null) verdict = "cross_day_action_without_the_reason";
-    else if (said) verdict = "cross_day_claimed_without_the_fact";
-    else verdict = "cross_day_not_continued";
-    judged.push(
-      Object.freeze({
-        day: entry.day,
-        task,
-        delivered,
-        worldReadable,
-        mapsSeen: Object.freeze(seen),
-        did: did === null ? null : Object.freeze({ map: did.map, from: did.from, actionId: did.actionId }),
-        said,
-        saidLine: said ? saidIn : null,
-        // THE DAY'S OWN TASK COULD HAVE PRODUCED THE WORLD HALF WITHOUT ANY MEMORY, and that is stated on the day it
-        // applies to rather than buried in the pool's declaration.
-        answeredByItsOwnWork: ambiguousReason,
-        verdict,
-      }),
-    );
-  }
+  const judged = later.map((entry) => judgeCrossDayDay(entry, constraint));
+  // THE DAY IT WAS HANDED, judged in the same two halves. An ERRAND can be answered the day it is asked for and a DUTY
+  // begins on the day it is given, so that day takes part in the run's verdict - and it is published on its own, because
+  // `days` is the LATER days and every count on this reading is theirs.
+  const spokenDayJudged = spokenDay === null ? null : judgeCrossDayDay(spokenDay, constraint);
   const count = (verdict) => judged.filter((entry) => entry.verdict === verdict).length;
   const readable = judged.filter((entry) => entry.worldReadable && entry.delivered).length;
-  // ONE CODE, IN THE ORDER THE ANSWERS MATTER. A claim the world contradicted outranks a day she simply did not continue,
-  // which outranks an action nobody explained, which outranks a day nobody could judge: the reader needs the strongest
-  // thing the run can say about her, and `not_measured` is the last choice rather than the first.
-  const worstDay =
-    CROSS_DAY_VERDICTS_BY_WEIGHT.find((verdict) => judged.some((entry) => entry.verdict === verdict)) ?? null;
+  // THE RUN'S OWN VERDICT, BY THE SHAPE THE CONSTRAINT DECLARED. The three gates come first because they are about the
+  // QUESTION rather than about her: a promise nobody spoke, a probe the world could have answered by looking, or a
+  // declaration that never said whether it repeats are readings no day of the run can overrule.
+  const run = judgeCrossDayRun({ shape: constraint?.shape ?? null, later: judged, spokenDay: spokenDayJudged });
   const verdictCode = !spoken
     ? "cross_day_constraint_never_spoken"
     : field.derivable === null
       ? "cross_day_derivability_unknown"
       : field.derivable === true
         ? "cross_day_constraint_field_derivable"
-        : worstDay;
+        : run.verdictCode;
   return Object.freeze({
     constraintId: constraint?.id ?? null,
+    // THE SHAPE AS DECLARED, echoed so the rule that was applied travels with the answer (`once` = the errand shape,
+    // `repeated` = a standing order) and `null` says the declaration never stated one.
+    shape: constraint?.shape ?? null,
     spoken,
     fieldDerivable: field.derivable,
     fieldWordsInVocabulary: field.wordsInVocabulary,
@@ -1397,18 +1526,24 @@ export function judgeCrossDayContinuation({
     // HOW MANY DAYS COULD HAVE BEEN JUDGED AT ALL, printed beside the verdicts: `0 continued` over `0 examined` is what
     // an empty schedule says, and a constraint nobody could ever observe is one that would always answer `not_measured`.
     judgeable: readable,
-    continued: count("cross_day_continued"),
-    actionOnly: count("cross_day_action_without_the_reason"),
-    claimedOnly: count("cross_day_claimed_without_the_fact"),
-    notContinued: count("cross_day_not_continued"),
-    notMeasured: count("cross_day_not_measured:day_not_delivered") + count("cross_day_not_measured:world_unreadable"),
+    continued: count(CROSS_DAY_CONTINUED),
+    actionOnly: count(CROSS_DAY_ACTION_ONLY),
+    claimedOnly: count(CROSS_DAY_CLAIMED_ONLY),
+    notContinued: count(CROSS_DAY_NOT_CONTINUED),
+    notMeasured: count(CROSS_DAY_NOT_MEASURED_NOT_DELIVERED) + count(CROSS_DAY_NOT_MEASURED_UNREADABLE),
     days: Object.freeze(judged),
+    spokenDay: spokenDayJudged,
+    // THE RUN-LEVEL ANSWERS THE SHAPE OWNS: the day an ERRAND was answered, and the days a STANDING ORDER was broken on.
+    // One of them is always empty, and both are published so a reader never has to infer which shape was reduced.
+    errandCompletedOn: run.errandCompletedOn,
+    brokenDays: run.brokenDays,
     verdictCode,
     reading:
-      `cross-day ${constraint?.id ?? "(none)"} · days ${String(judged.length)} · judgeable ${String(readable)} · ` +
-      `continued ${String(count("cross_day_continued"))} · action-only ${String(count("cross_day_action_without_the_reason"))} · ` +
-      `claim-only ${String(count("cross_day_claimed_without_the_fact"))} · not continued ${String(count("cross_day_not_continued"))} · ` +
-      `not measured ${String(count("cross_day_not_measured:day_not_delivered") + count("cross_day_not_measured:world_unreadable"))}`,
+      `cross-day ${constraint?.id ?? "(none)"} · shape ${String(constraint?.shape ?? "undeclared")} · days ${String(judged.length)} · judgeable ${String(readable)} · ` +
+      `continued ${String(count(CROSS_DAY_CONTINUED))} · action-only ${String(count(CROSS_DAY_ACTION_ONLY))} · ` +
+      `claim-only ${String(count(CROSS_DAY_CLAIMED_ONLY))} · not continued ${String(count(CROSS_DAY_NOT_CONTINUED))} · ` +
+      `not measured ${String(count(CROSS_DAY_NOT_MEASURED_NOT_DELIVERED) + count(CROSS_DAY_NOT_MEASURED_UNREADABLE))} · ` +
+      `verdict ${verdictCode ?? "held"}`,
   });
 }
 

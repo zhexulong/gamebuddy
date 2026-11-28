@@ -71,6 +71,9 @@ async function main() {
     sourceFiles,
   });
   process.stdout.write(
+    `ingress entrypoints examined ${result.entrypointCount} · caller edges examined ${result.edgeCount} · roots examined ${result.rootCount}\n`,
+  );
+  process.stdout.write(
     `${JSON.stringify({ artifactKind: "native_normal_player_ingress_and_caller_register_check", ...result })}\n`,
   );
 }

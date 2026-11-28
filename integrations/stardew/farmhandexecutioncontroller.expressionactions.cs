@@ -102,7 +102,7 @@ internal sealed partial class ExecutionManager
         // The arm's own call, measured on its own so the gesture's line can say how much of it was the engine and how
         // much was the Mod around it.
         using (GameThreadCost.SeamScope native = new(GameThreadCost.NativeSeam))
-            actor.doEmote(emoteIndex);
+            ArmPlayerEmote(actor, request.Args.Emote, emoteIndex);
 
         BridgeLocalObservation? observation = this.TryCreateLocalObservation(actor);
         bool armed = actor.IsEmoting && actor.CurrentEmote == emoteIndex;
@@ -122,5 +122,16 @@ internal sealed partial class ExecutionManager
             "emote_not_started",
             $"emote={request.Args.Emote};native_dispatched=true" + staleReading,
             observation);
+    }
+
+    internal static void ArmPlayerEmote(Farmer actor, string emoteWord, int emoteIndex)
+    {
+        // `Character.isEmoting` and `currentEmote` are plain fields rather than NetFields (`Character.cs:145/:167`), so
+        // `Farmer.doEmote(int)` never leaves this client. When `NetFields` is rooted, broadcast via `Farmer.netDoEmote`
+        // (`doEmoteEvent`); uninitialized unit-test actors fall back to local `doEmote`.
+        if (actor.NetFields?.Root is not null)
+            actor.netDoEmote(emoteWord);
+        else
+            actor.doEmote(emoteIndex);
     }
 }

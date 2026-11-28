@@ -318,7 +318,7 @@ function pathLines(paths) {
 function print(verdict, out = process.stdout, err = process.stderr) {
   const severity = SEVERITIES.map((name) => `${name}=${verdict.counts[name] ?? 0}`).join(" ");
   out.write(
-    `dependency_audit ${verdict.verdict} runtime=${verdict.runtime} development=${verdict.development} ` +
+    `dependency_audit ${verdict.verdict} advisories examined ${verdict.advisories.length} runtime=${verdict.runtime} development=${verdict.development} ` +
       `${severity} assessed=${verdict.assessed} unassessed=${verdict.unassessed}\n`,
   );
   if (verdict.verdict === "passed") {

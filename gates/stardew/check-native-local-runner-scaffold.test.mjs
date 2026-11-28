@@ -42,6 +42,7 @@ import {
   renderScaffoldReport,
   runScaffoldGate,
   runnerFiles,
+  SESSION_DRIVER_RUNNERS,
   TEMPLATE_FILE,
   TEMPLATE_EXPORTS,
 } from "./check-native-local-runner-scaffold.mjs";
@@ -52,6 +53,15 @@ import { repositoryRoot } from "../../tools/lib/repository-root.mjs";
 
 const REPOSITORY_ROOT = repositoryRoot(import.meta.url);
 const MIGRATED = "tools/run-stardew-native-local-player-sweep-scythe-smoke.mjs";
+/**
+ * The scan MINUS the declared session drivers: a runner that drives a whole session cannot supply a single-action
+ * `defineSmokeScenario`, so the population the template question is asked of excludes exactly the declared rows.
+ * Derived, never listed here - a row that leaves `SESSION_DRIVER_RUNNERS` returns to the population by itself.
+ */
+const judgedPopulation = () => {
+  const declared = new Set(SESSION_DRIVER_RUNNERS.map((row) => row.file));
+  return runnerFiles({ root: REPOSITORY_ROOT }).filter((file) => !declared.has(file));
+};
 const templateSource = () => readFileSync(resolve(REPOSITORY_ROOT, TEMPLATE_FILE), "utf8");
 const primitivesSource = () => readFileSync(resolve(REPOSITORY_ROOT, PRIMITIVES_FILE), "utf8");
 
@@ -90,6 +100,8 @@ function judge({
   template = templateSource(),
   primitiveCopies = [],
   primitives = primitivesSource(),
+  sessionDrivers = SESSION_DRIVER_RUNNERS,
+  sessionDriverPresence = null,
 }) {
   return checkRunnerScaffold({
     runners,
@@ -97,11 +109,13 @@ function judge({
     templateSource: template,
     primitiveCopies,
     primitivesSource: primitives,
+    sessionDrivers,
+    sessionDriverPresence,
   });
 }
 
 const importLine =
-  'import { defineSmokeScenario, runSmokeScenarioMain } from "../../tools/lib/native-local-runner-scaffold.mjs";';
+  'import { defineSmokeScenario, runSmokeScenarioMain } from "./lib/native-local-runner-scaffold.mjs";';
 const definitionLine = 'const scenario = defineSmokeScenario({ action: "injected" });';
 const migratedRunner = {
   file: "tools/run-stardew-native-local-player-injected-smoke.mjs",
@@ -111,7 +125,11 @@ const migratedRunner = {
 test("the real tree: the population is the directory scan, and every runner either migrated or is a recorded reason", () => {
   const { report } = runScaffoldGate({ root: REPOSITORY_ROOT });
   assert.equal(report.blocked, null, `blocked: ${report.blocked}`);
-  assert.equal(report.examined, runnerFiles({ root: REPOSITORY_ROOT }).length, "the population is the scan");
+  assert.equal(
+    report.examined,
+    judgedPopulation().length,
+    "the population is the scan minus the declared session drivers",
+  );
   assert.equal(
     report.conforming + report.handWritten,
     report.examined,
@@ -169,7 +187,7 @@ test("the baseline records the runners that predate the template, each with its 
   // Both sides derived: the directory scan names the runners, and the gate's own reading of each one says whether it still
   // conforms. The baseline is the conforming population's complement, so a runner that migrates - or a hand-written one
   // that arrives - is a named member here instead of a count that moved.
-  const handWritten = runnerFiles({ root: REPOSITORY_ROOT }).filter(
+  const handWritten = judgedPopulation().filter(
     (file) => !readRunner(readFileSync(resolve(REPOSITORY_ROOT, file), "utf8")).conforming,
   );
   const baselined = baseline.map((entry) => entry.file);
@@ -208,6 +226,53 @@ test("red (history): the pre-migration sweep-scythe runner is a finding that nam
   );
   const lines = renderScaffoldReport(report).join("\n");
   assert.match(lines, /runners examined \d+ · on the template 0 · hand-written \d+ · baselined \d+/u);
+});
+
+test("red (inject): a session-driver row that names no runner in the tree has EXPIRED", () => {
+  // The declaration is an exemption, so it must fail once its subject disappears - otherwise it is an allow-list that
+  // outlives the thing it was written for, which is the shape this repository refuses.
+  const absent = "tools/run-stardew-native-local-player-gone-session-driver.mjs";
+  const report = judge({
+    runners: [{ file: migratedRunner.file, source: `${importLine}\n${definitionLine}\n` }],
+    sessionDrivers: [{ file: absent, reason: "injected" }],
+    sessionDriverPresence: [migratedRunner.file],
+  });
+  assert.equal(report.ok, false);
+  assertFinding(report, new RegExp(`^session_driver_row_expired:${absent}:`, "u"));
+});
+
+test("red (inject): a session-driver row for a runner that now CONFORMS is unnecessary", () => {
+  // A runner the gate's own reading calls conforming: it imports the template from the path that reading accepts and
+  // defines a scenario. The row then has no subject, and a declaration without a subject is an allow-list.
+  const conforming = {
+    file: migratedRunner.file,
+    source:
+      'import { defineSmokeScenario } from "./lib/native-local-runner-scaffold.mjs";\nconst scenario = defineSmokeScenario({ action: "injected" });\n',
+  };
+  const report = judge({
+    // A second, ordinary runner keeps the population non-empty: this test is about the ROW, not about an empty tree.
+    runners: [conforming, { file: "tools/run-stardew-native-local-player-other-smoke.mjs", source: "const x = 1;\n" }],
+    sessionDrivers: [{ file: migratedRunner.file, reason: "injected" }],
+    sessionDriverPresence: [migratedRunner.file],
+  });
+  assert.equal(report.ok, false);
+  assertFinding(report, new RegExp(`^session_driver_row_unnecessary:${migratedRunner.file}:`, "u"));
+});
+
+test("the declared session drivers are real, are untracked-or-tracked runners, and none of them conforms", () => {
+  // A row whose runner does not exist is covered above; this pins the DECLARATION against the tree, so a file rename
+  // reds here instead of leaving a row pointing at nothing.
+  const onDisk = new Set(runnerFiles({ root: REPOSITORY_ROOT }));
+  assert.ok(SESSION_DRIVER_RUNNERS.length >= 2);
+  for (const row of SESSION_DRIVER_RUNNERS) {
+    assert.ok(onDisk.has(row.file), `${row.file} is declared but not on disk`);
+    assert.ok(row.reason.length > 20, `${row.file} carries no reason`);
+    assert.equal(
+      readRunner(readFileSync(resolve(REPOSITORY_ROOT, row.file), "utf8")).conforming,
+      false,
+      `${row.file} conforms to the template now - delete its row`,
+    );
+  }
 });
 
 test("red (inject): a runner that imports the template and still starts its own process is a finding", () => {

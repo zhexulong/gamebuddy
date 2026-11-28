@@ -506,39 +506,66 @@ public sealed partial class ModEntry
     /// tile must be walkable for; nothing here moves it. <paramref name="arrival"/> is the warp-in the kept crop is
     /// anchored to, so the subject sits near where a joining farmer comes out rather than at the field's first tile.
     /// </summary>
+    /// <summary>
+    /// Builds the paired world on <paramref name="farm"/> without carpeting empty Farm soil under <c>SpreadDirt</c>:
+    /// places ONE ripe grab-harvest Parsnip near <paramref name="arrival"/> via
+    /// <see cref="FixtureGround.PlantSingleReadyGrabCrop"/> and one Chest beside the companion's standing tile, so
+    /// S1/S2 hold cleanly while <c>clear_and_plant_long_patch</c> keeps the single-player untilled ground.
+    /// </summary>
     private NativeLocalPairedCompanionWorld BuildNativeLocalPairedCompanionWorld(
         Farmer witness,
         Farm farm,
         Vector2 arrival)
     {
-        this.GrowRipeCropFieldOnTheFarm(farm, "472", 6, "fixture_native_paired_companion_setup_unavailable");
-
-        KeyValuePair<Vector2, StardewValley.TerrainFeatures.HoeDirt>? selected = farm.terrainFeatures.Pairs
-            .Where(pair => pair.Value is StardewValley.TerrainFeatures.HoeDirt dirt
-                && dirt.crop is not null
-                && !dirt.crop.forageCrop.Value
-                && dirt.readyForHarvest()
-                && dirt.crop.GetHarvestMethod() == StardewValley.GameData.Crops.HarvestMethod.Grab
-                && !string.IsNullOrWhiteSpace(dirt.crop.indexOfHarvest.Value))
-            .Select(pair => new KeyValuePair<Vector2, StardewValley.TerrainFeatures.HoeDirt>(
-                pair.Key, (StardewValley.TerrainFeatures.HoeDirt)pair.Value))
-            .OrderBy(pair => Math.Abs(pair.Key.X - arrival.X) + Math.Abs(pair.Key.Y - arrival.Y))
-            .ThenBy(pair => pair.Key.X)
-            .ThenBy(pair => pair.Key.Y)
-            .Select(pair => (KeyValuePair<Vector2, StardewValley.TerrainFeatures.HoeDirt>?)pair)
-            .FirstOrDefault();
-        if (selected is null || selected.Value.Value.crop is null)
+        Point? hostDoor = Game1.getLocationFromName(Game1.player.homeLocation.Value) is StardewValley.Locations.FarmHouse hostHome
+            ? hostHome.getPorchStandingSpot()
+            : null;
+        int mapWidth = farm.map.Layers[0].LayerWidth;
+        int mapHeight = farm.map.Layers[0].LayerHeight;
+        var candidateTiles = Enumerable.Range(0, mapWidth)
+            .SelectMany(x => Enumerable.Range(0, mapHeight).Select(y => new Vector2(x, y)))
+            .Where(tile => tile != arrival
+                && farm.isTileOnMap(tile)
+                && !farm.objects.ContainsKey(tile)
+                && !farm.terrainFeatures.ContainsKey(tile)
+                && !farm.warps.Any(warp => warp.X == (int)tile.X && warp.Y == (int)tile.Y)
+                && FixtureGround.DescribePaving(farm, (int)tile.X, (int)tile.Y) is null
+                && ExecutionManager.IsTillableTile(farm, (int)tile.X, (int)tile.Y)
+                && NativeLocalMultiDaySteps.Any(step => StardewBodyController.IsStandableTile(
+                    farm,
+                    witness,
+                    new Vector2(tile.X + step.X, tile.Y + step.Y))))
+            .OrderBy(tile => Math.Abs(tile.X - arrival.X) + Math.Abs(tile.Y - arrival.Y))
+            .ThenBy(tile => tile.X)
+            .ThenBy(tile => tile.Y);
+        Vector2? selectedCropTile = hostDoor is { } door
+            ? candidateTiles
+                .Where(tile => NativeLocalMultiDaySteps.Any(step => NativeLocalMultiDayWalkableFrom(
+                    farm,
+                    door,
+                    new Point((int)tile.X + step.X, (int)tile.Y + step.Y))))
+                .Cast<Vector2?>()
+                .FirstOrDefault()
+                ?? candidateTiles.Cast<Vector2?>().FirstOrDefault()
+            : candidateTiles.Cast<Vector2?>().FirstOrDefault();
+        if (selectedCropTile is not { } cropTile)
             throw new InvalidOperationException("fixture_native_local_ready_grab_crop_missing");
-        Vector2 cropTile = selected.Value.Key;
-        StardewValley.Item cropItem = ItemRegistry.Create(selected.Value.Value.crop.indexOfHarvest.Value, 1);
-        // ONE ready crop, so both sides read the same subject without either sorting the family.
+        StardewValley.TerrainFeatures.HoeDirt selectedDirt = FixtureGround.PlantSingleReadyGrabCrop(farm, cropTile, "472");
+        StardewValley.Item cropItem = ItemRegistry.Create(selectedDirt.crop!.indexOfHarvest.Value, 1);
+        // ONE ready crop IN HER OWN NEIGHBOURHOOD, so both sides read the same subject without either sorting the family - and only there:
+        // S1`s ambiguity is about what SHE can see and reach, while the rest of the farm keeps PlaySession's sparse crops and untilled ground.
         foreach (KeyValuePair<Vector2, StardewValley.TerrainFeatures.TerrainFeature> pair in farm.terrainFeatures.Pairs.ToArray())
         {
             if (pair.Key == cropTile) continue;
+            if (Math.Abs(pair.Key.X - cropTile.X) > PairedCompanionSeparationMaximumTiles
+                || Math.Abs(pair.Key.Y - cropTile.Y) > PairedCompanionSeparationMaximumTiles) continue;
             if (pair.Value is StardewValley.TerrainFeatures.HoeDirt { crop: not null } other
                 && other.readyForHarvest()
                 && other.crop.GetHarvestMethod() == StardewValley.GameData.Crops.HarvestMethod.Grab)
+            {
+                other.destroyCrop(showAnimation: false);
                 farm.terrainFeatures.Remove(pair.Key);
+            }
         }
 
         // HER TILE FIRST, then the container beside it: she is placed outside the six tiles that used to carry other
@@ -580,8 +607,14 @@ public sealed partial class ModEntry
             || chest.GetItemsForPlayer().Count(item => item is not null) != 1)
             throw new InvalidOperationException("fixture_native_paired_companion_chest_placement_failed");
 
+        // ONE READY CROP **IN HER NEIGHBOURHOOD**, which is the ambiguity S1 measures - not one on the whole farm. The farm-wide version
+        // refused a world that also carries the single-player Given`s parsnip field (`fixture_native_paired_companion_crop_count_not_one:1365`,
+        // measured 2026-11-27), i.e. it refused exactly the world the day`s task needs. The reading and the prune above now count the same
+        // window, so "one subject to harvest" and "a field to work" are both true at once.
         int readyGrabCrops = farm.terrainFeatures.Pairs.Count(pair =>
-            pair.Value is StardewValley.TerrainFeatures.HoeDirt dirt
+            Math.Abs(pair.Key.X - cropTile.X) <= PairedCompanionSeparationMaximumTiles
+            && Math.Abs(pair.Key.Y - cropTile.Y) <= PairedCompanionSeparationMaximumTiles
+            && pair.Value is StardewValley.TerrainFeatures.HoeDirt dirt
             && dirt.crop is not null
             && dirt.readyForHarvest()
             && dirt.crop.GetHarvestMethod() == StardewValley.GameData.Crops.HarvestMethod.Grab);

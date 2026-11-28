@@ -52,6 +52,17 @@ internal static class CompanionBubble
     internal const int DurationMs = 3000;
 
     /// <summary>
+    /// Minimum time an active bubble stays readable before a queued follow-up bubble replaces it.
+    /// </summary>
+    internal const int MinDisplayMs = 1500;
+
+    /// <summary>
+    /// Bounded FIFO queue depth per speaker when multiple bubbles arrive faster than <see cref="MinDisplayMs"/>.
+    /// Excess backlog drops the oldest pending entry so overhead text stays aligned with live dialogue.
+    /// </summary>
+    internal const int MaxQueuedLinesPerSpeaker = 3;
+
+    /// <summary>
     /// The width one line of dialogue may occupy before it wraps, in dialogue-font pixels. 448 is ~17 CJK glyphs at the
     /// 25 px the dialogue face measures per glyph: wide enough that a spoken sentence reads as one or two lines, and a
     /// third of a 1280-wide viewport so the box never spans the scene. The engine's own inset (16 px, the padding its
@@ -201,22 +212,22 @@ internal readonly record struct BubbleLayout(Rectangle Box, Vector2 Text, Vector
 internal sealed record CompanionBubbleMessage(long SpeakerPlayerId, string Text);
 
 /// <summary>One line as this client is showing it: the text, and the game-time millisecond it is over at.</summary>
-internal readonly record struct CompanionBubbleLine(long SpeakerPlayerId, string Text, long ExpiresAtMs);
+internal readonly record struct CompanionBubbleLine(long SpeakerPlayerId, string Text, long ExpiresAtMs, long ShownAtMs = 0);
 
 /// <summary>
-/// The lines THIS client is showing, one per speaker.
+/// The lines THIS client is showing, one per speaker, with optional bounded FIFO queueing and minimum-dwell throttling.
 ///
 /// <para>
 /// The lifetime is kept here rather than in a sprite or a coroutine because a line must end at a moment, not on a loop
 /// count: the previous shape inherited the sprite's tick counter and a fade that shared it. A board entry is replaced
-/// by the next line the same speaker says, so two lines never stack over one head, and it is dropped the moment its
-/// lifetime is over - including while the world is being drawn, so nothing outlives its duration or the scene it was
-/// said in.
+/// by the next line the same speaker says when immediate mode is asked (`enqueueWhenActive: false`), or queued when
+/// `enqueueWhenActive: true` so rapid consecutive bubbles each stay readable for at least <see cref="CompanionBubble.MinDisplayMs"/>.
 /// </para>
 /// </summary>
 internal sealed class CompanionBubbleBoard
 {
     private readonly Dictionary<long, CompanionBubbleLine> lines = new();
+    private readonly Dictionary<long, Queue<string>> queues = new();
 
     /// <summary>The number of live lines. One per speaker at most.</summary>
     internal int Count => this.lines.Count;
@@ -224,16 +235,56 @@ internal sealed class CompanionBubbleBoard
     /// <summary>The live lines, in no particular order.</summary>
     internal IReadOnlyCollection<CompanionBubbleLine> Lines => this.lines.Values;
 
-    /// <summary>
-    /// Shows one line from now until <see cref="CompanionBubble.DurationMs"/> later, replacing whatever the same
-    /// speaker was saying. <paramref name="nowMs"/> is game time, so a paused game does not age the line.
-    /// </summary>
-    internal void Show(long speakerPlayerId, string text, long nowMs) =>
-        this.lines[speakerPlayerId] = new CompanionBubbleLine(speakerPlayerId, text, nowMs + CompanionBubble.DurationMs);
+    /// <summary>Number of queued lines currently waiting behind a speaker's active bubble.</summary>
+    internal int QueuedCount(long speakerPlayerId) =>
+        this.queues.TryGetValue(speakerPlayerId, out Queue<string>? queue) ? queue.Count : 0;
 
     /// <summary>
-    /// Drops every line whose lifetime has been reached. The comparison is inclusive because
-    /// <c>ExpiresAtMs</c> IS the first millisecond the line is over, so a line at exactly its expiry is not shown.
+    /// Shows one line from now until <see cref="CompanionBubble.DurationMs"/> later. When <paramref name="enqueueWhenActive"/>
+    /// is false, immediately replaces whatever the same speaker was saying; when true, queues behind an active bubble so
+    /// the current bubble gets at least <see cref="CompanionBubble.MinDisplayMs"/> before advancing.
+    /// </summary>
+    internal void Show(long speakerPlayerId, string text, long nowMs, bool enqueueWhenActive = false)
+    {
+        if (!enqueueWhenActive)
+        {
+            this.queues.Remove(speakerPlayerId);
+            this.lines[speakerPlayerId] = new CompanionBubbleLine(speakerPlayerId, text, nowMs + CompanionBubble.DurationMs, nowMs);
+            return;
+        }
+
+        this.Expire(nowMs);
+        if (!this.lines.TryGetValue(speakerPlayerId, out CompanionBubbleLine active))
+        {
+            this.lines[speakerPlayerId] = new CompanionBubbleLine(speakerPlayerId, text, nowMs + CompanionBubble.DurationMs, nowMs);
+            return;
+        }
+
+        if (string.Equals(active.Text, text, StringComparison.Ordinal))
+            return;
+
+        if (!this.queues.TryGetValue(speakerPlayerId, out Queue<string>? queue))
+        {
+            queue = new Queue<string>();
+            this.queues[speakerPlayerId] = queue;
+        }
+        else if (queue.Count > 0)
+        {
+            string last = string.Empty;
+            foreach (string queued in queue)
+                last = queued;
+            if (string.Equals(last, text, StringComparison.Ordinal))
+                return;
+        }
+
+        while (queue.Count >= CompanionBubble.MaxQueuedLinesPerSpeaker)
+            queue.Dequeue();
+        queue.Enqueue(text);
+    }
+
+    /// <summary>
+    /// Advances queued lines whose active line has met <see cref="CompanionBubble.MinDisplayMs"/>, and drops every idle
+    /// line whose lifetime has been reached.
     /// </summary>
     internal void Expire(long nowMs)
     {
@@ -241,14 +292,32 @@ internal sealed class CompanionBubbleBoard
         if (this.lines.Count == 0)
             return;
         List<long>? expired = null;
+        List<(long SpeakerPlayerId, string NextText)>? promoted = null;
         foreach ((long speakerPlayerId, CompanionBubbleLine line) in this.lines)
         {
+            if (this.queues.TryGetValue(speakerPlayerId, out Queue<string>? queue) && queue.Count > 0)
+            {
+                if (nowMs >= line.ExpiresAtMs || nowMs >= line.ShownAtMs + CompanionBubble.MinDisplayMs)
+                {
+                    string nextText = queue.Dequeue();
+                    if (queue.Count == 0)
+                        this.queues.Remove(speakerPlayerId);
+                    (promoted ??= new List<(long, string)>()).Add((speakerPlayerId, nextText));
+                }
+                continue;
+            }
             if (line.ExpiresAtMs <= nowMs)
                 (expired ??= new List<long>()).Add(speakerPlayerId);
         }
-        if (expired is null)
-            return;
-        foreach (long speakerPlayerId in expired)
-            this.lines.Remove(speakerPlayerId);
+        if (promoted is not null)
+        {
+            foreach ((long speakerPlayerId, string nextText) in promoted)
+                this.lines[speakerPlayerId] = new CompanionBubbleLine(speakerPlayerId, nextText, nowMs + CompanionBubble.DurationMs, nowMs);
+        }
+        if (expired is not null)
+        {
+            foreach (long speakerPlayerId in expired)
+                this.lines.Remove(speakerPlayerId);
+        }
     }
 }

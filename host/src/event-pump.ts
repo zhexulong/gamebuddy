@@ -11,6 +11,7 @@ import {
 // Which facts the player's surface can show: the ONE reading the loop's own admission reads too (`presentation-lease.ts`),
 // so "this fact can present" cannot be true in one layer and false in the other.
 import { type GameEnvironmentFactsRender, renderGameEnvironmentFactsObservation } from "./game-world-vocabulary.js";
+import { createObservationCompressor, type ObservationCompressor } from "./observation-compressor.js";
 import { presentationSourceOf } from "./presentation-lease.js";
 import { PROGRAM_SETTLED_DIGEST_SEMANTIC_KIND, settledProgramOk } from "./program-settlement-digest.js";
 // The programme's own state is one of the two authorities that decide whether her work is alive
@@ -2193,6 +2194,12 @@ export class CompanionEventPump {
    * </p>
    */
   #lastSnapshot: WorldFact | undefined;
+  #observationCompressor: ObservationCompressor = createObservationCompressor();
+  #recordSnapshotObservation(frozen: WorldFact, producedBy: FactProducer): void {
+    if (producedBy !== FACT_PRODUCER.snapshotRestate) {
+      this.#observationCompressor.observeSnapshot(frozen.payload as unknown as Snapshot, this.#lastSnapshotArrivedAtMs);
+    }
+  }
   /**
    * The reading she was last TOLD ABOUT, as its own content (`readingContentIdentity`), so a re-statement cannot read as a
    * fresh observation.
@@ -2641,6 +2648,7 @@ export class CompanionEventPump {
       // A READING IS A READING: the world was read, so the reading's own age restarts whether or not it says something
       // new. The content's age restarts only when the content does.
       this.#lastSnapshotArrivedAtMs = this.#now();
+      this.#recordSnapshotObservation(frozen, producedBy);
       if (changes) {
         this.#lastSnapshotChangedAtMs = this.#lastSnapshotArrivedAtMs;
         this.#worldStateStalePublished = 0;
@@ -2835,6 +2843,7 @@ export class CompanionEventPump {
     this.#worldStateWithheldOlderHeld = undefined;
     this.#snapshotProducedBy = undefined;
     this.#lastSnapshot = undefined;
+    this.#observationCompressor = createObservationCompressor();
     this.#lastSnapshotDeliveredIdentity = undefined;
     this.#lastSnapshotDeliveredBatch = 0;
     this.#lastSnapshotArrivedAtMs = 0;
@@ -4456,6 +4465,8 @@ export class CompanionEventPump {
     // nothing observed.
     const worldState = this.#worldStateReading();
     const locale = batchInputs.at(-1)?.locale ?? DEFAULT_BRIEF_LOCALE;
+    const inFlight = this.#readInFlight();
+    const partnerObservationDigest = this.#observationCompressor.formatDigest(this.#now());
 
     // Fit the batch to MAX_BATCH_BYTES by dropping the OLDEST facts, and hand back whatever did not fit.
     //
@@ -4501,7 +4512,9 @@ export class CompanionEventPump {
         // flight (`WAKE_RULE` is the population of the wakes that can open a turn while it runs), so the rows its un-settled nodes address
         // leave the state block for this delivery: a plan composed from a line that still offers them is a second plan
         // for one tile. Tile, not target id - the journal publishes the tile (`InFlightProgramme.unsettledTiles`).
-        inFlightTiles: inFlightTargets(this.#readInFlight()),
+        inFlightTiles: inFlightTargets(inFlight),
+        inFlightProgrammes: inFlight,
+        partnerObservationDigest,
       });
       const triggerEventIds = Object.freeze([
         ...inputs.map((input) => input.eventId ?? input.inputId),
@@ -4582,6 +4595,7 @@ export class CompanionEventPump {
       this.#deliveredProgress.set(factSlotKey(fact), factContentIdentity(fact));
     }
     this.#rememberDelivered(composed.batchFacts);
+    this.#observationCompressor.markTurnDelivered(this.#now());
 
     return Object.freeze({
       batchId,
@@ -6070,9 +6084,17 @@ export const PREEMPTING_REASONS: readonly PreemptionReason[] = Object.freeze(
  * keyed on them would call the plan's own repetition news. Nothing here renders anything either.
  * </p>
  */
+const COORDINATE_SUFFIX_PATTERN = /:-?\d+:-?\d+$/u;
+
 export function preemptionShapeOf(fact: WorldFact): string {
   const reasonCode = typeof fact.payload.reasonCode === "string" ? fact.payload.reasonCode : "";
   const actionId = typeof fact.payload.actionId === "string" ? fact.payload.actionId : "";
+  if (COORDINATE_SUFFIX_PATTERN.test(reasonCode)) {
+    const baseReason = reasonCode.replace(COORDINATE_SUFFIX_PATTERN, "");
+    const detail = evidenceDetailOf(fact.payload.evidence);
+    const blocker = evidenceField(detail, "clear_step") ?? evidenceField(detail, "blocker_occupant");
+    return `${blocker === undefined ? baseReason : `${baseReason}:${blocker}`}@${actionId}`;
+  }
   return `${reasonCode}@${actionId}`;
 }
 

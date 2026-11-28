@@ -30,7 +30,12 @@ export type BodyProgramNode = Readonly<{
   orderedAfter?: readonly string[];
   bindings: Readonly<Record<string, BodyProgramFactReference>>;
 }>;
-export type BodyProgramCandidateRequest = Readonly<{ programId: string; nodes: readonly BodyProgramNode[] }>;
+export type BodyProgramPriority = "background" | "normal" | "foreground";
+export type BodyProgramCandidateRequest = Readonly<{
+  programId: string;
+  nodes: readonly BodyProgramNode[];
+  priority?: BodyProgramPriority;
+}>;
 export type BodyProgramStatusRequest = Readonly<{ programId?: string }>;
 export type BodyProgramStopRequest = Readonly<{ programId: string; stopEpoch: number }>;
 export type BodyProgramEventsRequest = Readonly<{ programId: string; cursor: number; pageSize: number }>;
@@ -146,13 +151,18 @@ const BODY_PROGRAM_STOP_CODES = new Set([
   "deadline_expired",
 ]);
 
+function isBodyProgramPriority(value: unknown): value is BodyProgramPriority {
+  return value === "background" || value === "normal" || value === "foreground";
+}
+
 export function validateBodyProgramCandidate(
   value: Record<string, unknown>,
   rules: Pick<BodyProgramValidationRules, "maxNodes" | "maxBindingsPerNode">,
 ): string | null {
   if (
-    !hasExactKeys(value, ["programId", "nodes"]) ||
+    !hasExactKeysOrOptional(value, ["programId", "nodes"], ["priority"]) ||
     !isOpaqueId(value.programId) ||
+    (value.priority !== undefined && !isBodyProgramPriority(value.priority)) ||
     !Array.isArray(value.nodes) ||
     value.nodes.length < 1 ||
     value.nodes.length > rules.maxNodes

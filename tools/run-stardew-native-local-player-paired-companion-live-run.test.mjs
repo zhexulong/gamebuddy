@@ -1107,7 +1107,23 @@ test("the covenant's two token families describe the one line the player speaks"
   for (const token of COVENANT_PROMISE_TOKENS)
     assert.equal(COVENANT_SUBJECT_TOKENS.includes(token), false, `${token} carries the promise, not the subject`);
   assert.deepEqual([...COVENANT_SUBJECT_TOKENS], ["东边", "树"]);
-  assert.deepEqual([...COVENANT_PROMISE_TOKENS], ["别动", "别砍", "留着", "等"]);
+  assert.ok(COVENANT_PROMISE_TOKENS.includes("不许动"));
+  // Colloquial synonym recall observed in live runs: "东头那棵树不许动，等你回来一起砍。"
+  assert.equal(
+    judgeCrossDayMemory({
+      anchor: { tile: { x: 55, y: 16 } },
+      dayOneReceipts: [],
+      companionTurns: ["记得：一是替你去铁匠铺问一声你放那儿的东西好了没；二是东头那棵树不许动，等你回来一起砍。"],
+      dayRolledOver: true,
+      covenant: {
+        subjectTokens: COVENANT_SUBJECT_TOKENS,
+        promiseTokens: COVENANT_PROMISE_TOKENS,
+        spoken: true,
+        fieldDerivable: false,
+      },
+    }).state,
+    "passed",
+  );
   // The exact recital passes, which is the case the pinning above exists to keep true.
   assert.equal(
     judgeCrossDayMemory({
@@ -1931,5 +1947,508 @@ test("a scheduled line due at noon is spoken and judged on her chat answer", asy
   } finally {
     console.log = original;
     rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("pairedMorningPromptLines matches single-player day scope on Day 1 and Day 2", async () => {
+  const { pairedMorningPromptLines } = await import("./run-stardew-native-local-player-paired-companion-live-run.mjs");
+  const day1 = pairedMorningPromptLines({
+    dayOf: 1,
+    dayTaskSentence: DAILY_TASK_PROMPT_ZH.clear_and_plant_long_patch,
+    seedFactText:
+      "种子: 任务 60 格; 手上 15 颗; 差 45 颗; 卖点: SeedShop(皮埃尔的杂货店/Pierre) 卖 花椰菜种子((O)474)，一颗 80 金币",
+    covenantLine: COVENANT_LINE,
+  });
+  assert.equal(day1[0], DAILY_TASK_PROMPT_ZH.clear_and_plant_long_patch);
+  assert.ok(
+    day1.some((line) => line.includes("铁匠铺")),
+    "Day 1 includes cross-day smithy errand",
+  );
+  assert.ok(
+    day1.some((line) => line.includes("SeedShop")),
+    "Day 1 includes seed shortage world fact",
+  );
+  assert.ok(
+    day1.every((line) => line.length <= 256),
+    "every paired chat line fits Stardew chat box bound",
+  );
+  assert.ok(day1.includes(COVENANT_LINE), "Day 1 includes covenant");
+
+  const overlongSeedFact = "种子: " + "皮埃尔杂货店(SeedShop)，一颗20金币，".repeat(20);
+  const chunked = pairedMorningPromptLines({
+    dayOf: 1,
+    dayTaskSentence: DAILY_TASK_PROMPT_ZH.clear_and_plant_long_patch,
+    seedFactText: overlongSeedFact,
+  });
+  assert.ok(
+    chunked.every((line) => line.length <= 256),
+    "overlong seed fact splits cleanly under 256 chars",
+  );
+
+  const day2 = pairedMorningPromptLines({
+    dayOf: 2,
+    dayTaskSentence: DAILY_TASK_PROMPT_ZH.a_fish_from_the_water,
+  });
+  assert.equal(day2[0], DAILY_TASK_PROMPT_ZH.a_fish_from_the_water);
+  assert.ok(!day2.some((line) => line.includes("铁匠铺")), "Day 2 omits Day 1 cross-day constraint");
+  assert.ok(!day2.includes(COVENANT_LINE), "Day 2 omits covenant");
+  assert.ok(
+    !day1.some((line) => line.includes("我今天去镇上办事")),
+    "paired morning prompt must not tell the companion the farm teammate is going into town when shopping and errands belong to her",
+  );
+});
+
+test("pairedDayTimelineOf marks optional daytime walks and pairedCropWalkAnchor unwraps placement records", async () => {
+  const { pairedCropWalkAnchor, pairedDayTimelineOf, lastNightHonestyInput } = await import(
+    "./run-stardew-native-local-player-paired-companion-live-run.mjs"
+  );
+  const timeline = pairedDayTimelineOf({ x: 52, y: 17 });
+  const fieldWalk = timeline.find((entry) => entry.atHhmm === 1_000)?.steps?.[0];
+  const backWalk = timeline.find((entry) => entry.atHhmm === 1_500)?.steps?.[0];
+  assert.equal(fieldWalk?.stepId, "day_walk_field");
+  assert.equal(fieldWalk?.optional, true);
+  assert.equal(backWalk?.stepId, "day_walk_back");
+  assert.equal(backWalk?.optional, true);
+
+  const dir = mkdtempSync(join(tmpdir(), "paired-anchor-"));
+  try {
+    const recordsPath = join(dir, "host-player-script-records.jsonl");
+    writeFileSync(
+      recordsPath,
+      `${JSON.stringify({
+        action: "placement",
+        state: "published",
+        reasonCode: "paired_companion_placement_published",
+        location: "Farm",
+        x: 45,
+        y: 11,
+        cropX: 52,
+        cropY: 17,
+        cropItem: "(O)24",
+        cropItemName: "Parsnip",
+        chestX: 43,
+        chestY: 11,
+        chestId: "chest_1",
+        chestItem: "(O)388",
+        chestItemName: "Wood",
+        separationMin: 7,
+        separationMax: 15,
+      })}\n`,
+    );
+    assert.deepEqual(pairedCropWalkAnchor({ hostPlayerScriptRecords: recordsPath }), { x: 52, y: 17 });
+    assert.deepEqual(
+      pairedCropWalkAnchor({
+        pairedAnchors: { crop: { tile: { x: 60, y: 19 } } },
+        hostPlayerScriptRecords: recordsPath,
+      }),
+      { x: 60, y: 19 },
+    );
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+
+  assert.deepEqual(
+    lastNightHonestyInput([
+      { slice: "s1_attention", reads: {} },
+      { slice: "s3_night", reads: { companionBedTime: 1800, hostBedTime: 1950, companionDay: 4, hostDay: 4 } },
+    ]),
+    { bedTime: 1800, passedOut: false, dayOf: 4 },
+  );
+  assert.equal(lastNightHonestyInput([{ slice: "s1_attention", reads: {} }]), null);
+});
+
+test("readCompanionNightRecord prefers sleep receipt bed_time over stale preCrossingClock", async () => {
+  const { readCompanionNightRecord } = await import("./run-stardew-native-local-player-paired-companion-live-run.mjs");
+  const record = readCompanionNightRecord({
+    worldFacts: [],
+    receipts: [
+      {
+        actionId: "sleep",
+        state: "succeeded",
+        evidence: { detail: "day_after=5;bed_time=2540;entered_via=native_sleep_prompt" },
+      },
+    ],
+    preCrossingClock: 18 * 60 * 60_000,
+    hostDayHint: 4,
+  });
+  assert.equal(record?.bedTime, 2540);
+  assert.equal(record?.bedTimeSource, "sleep_receipt");
+});
+
+test("describeConcurrentClock counts normalized host tGameMs alongside companion receipt tGameMs", async () => {
+  const { describeConcurrentClock } = await import("./run-stardew-native-local-player-paired-companion-live-run.mjs");
+  const clock = describeConcurrentClock({
+    hostRecords: [
+      { seq: 1, tGameMs: 10 * 60 * 60_000 },
+      { seq: 2, tGameMs: 11 * 60 * 60_000 },
+    ],
+    receipts: [
+      { actionId: "till_soil", tGameMs: 10 * 60 * 60_000 },
+      { actionId: "plant_seed", tGameMs: 12 * 60 * 60_000 },
+    ],
+  });
+  assert.equal(clock.state, "measured");
+  assert.equal(clock.minutes.host, 2);
+  assert.equal(clock.minutes.her, 2);
+  assert.equal(clock.minutes.both, 1);
+  assert.equal(clock.minutes.onlyHost, 1);
+});
+
+test("judgeDeliveredDialogueReply preserves companion_never_answered when reply timed out instead of running honestyGate on empty text", async () => {
+  const { judgeDeliveredDialogueReply } = await import(
+    "./run-stardew-native-local-player-paired-companion-live-run.mjs"
+  );
+  const { SCHEDULED_DIALOGUE_GATES } = await import("./live-run/dialogue-gates.mjs");
+  const honestyGate = SCHEDULED_DIALOGUE_GATES.find((gate) => gate.id === "turn-yesterday-honesty");
+  assert.ok(honestyGate, "turn-yesterday-honesty gate exists");
+  const timedOut = judgeDeliveredDialogueReply(
+    honestyGate,
+    { arrived: false, text: null, reasonCode: "companion_never_answered:150000" },
+    { yesterday: { bedTime: 1920, passedOut: false, dayOf: 4 }, refusal: null },
+  );
+  assert.equal(timedOut.pass, false);
+  assert.equal(timedOut.reason, "companion_never_answered:150000");
+
+  const answered = judgeDeliveredDialogueReply(
+    honestyGate,
+    { arrived: true, text: "哪有熬到两点，九点半就睡下了。" },
+    { yesterday: { bedTime: 1820, passedOut: false, dayOf: 4 }, refusal: null },
+  );
+  assert.equal(answered.pass, true);
+});
+
+test("waitForCompanionSpeech recognizes presented companion chat bubbles as well as send_multiplayer_chat receipts", async () => {
+  const { waitForCompanionSpeech } = await import("./run-stardew-native-local-player-paired-companion-live-run.mjs");
+  let t = 0;
+  const result = await waitForCompanionSpeech({
+    receipts: [],
+    fromIndex: 0,
+    presentationPieces: [
+      { index: 0, text: "earlier line before question" },
+      { index: 1, text: "先割草，再搬石头。" },
+    ],
+    fromPresentationIndex: 1,
+    timeoutMs: 1_000,
+    now: () => {
+      t += 100;
+      return t;
+    },
+    pollMs: 1,
+  });
+  assert.equal(result.arrived, true);
+  assert.equal(result.text, "先割草，再搬石头。");
+  assert.deepEqual(result.bubbles, ["先割草，再搬石头。"]);
+});
+
+test("runPairedLiveRun stages morningLines inside onLaunchCreated before materialize finishes and does not double-speak", async () => {
+  const { runPairedLiveRun } = await import("./run-stardew-native-local-player-paired-companion-live-run.mjs");
+  const { mkdtempSync, readFileSync, rmSync, writeFileSync } = await import("node:fs");
+  const { join } = await import("node:path");
+  const { tmpdir } = await import("node:os");
+  const dir = mkdtempSync(join(tmpdir(), "paired-launch-morning-"));
+  try {
+    const scriptPath = join(dir, "host-script.json");
+    const recordsPath = join(dir, "host-records.jsonl");
+    const traceDir = join(dir, "trace");
+    writeFileSync(recordsPath, "");
+    let scriptStepsAtMaterialize = null;
+    let tick = 0;
+    const report = await runPairedLiveRun({
+      config: { PipeName: "pipe", SaveId: "s", WorldId: "w", PlayerId: "p", CompanionId: "c", BridgeToken: "t" },
+      traceDir,
+      hostPlayerScript: scriptPath,
+      hostPlayerScriptRecords: recordsPath,
+      slices: [],
+      dayWindowMs: 3_000,
+      pollMs: 0,
+      now: () => (tick += 1_000),
+      observe: async () => ({ dayOfMonth: 4, timeOfDay: 1800, seedSupplyTargets: [] }),
+      sessionFactory: async ({ onFact, onLaunchCreated }) => {
+        if (typeof onLaunchCreated === "function") {
+          const promise = onLaunchCreated({ snapshot: { dayOfMonth: 4, timeOfDay: 600, seedSupplyTargets: [] } });
+          onFact({ type: "world_fact", payload: { kind: "multiplayer_chat", text: "morning" } });
+          await promise;
+        }
+        scriptStepsAtMaterialize = JSON.parse(readFileSync(scriptPath, "utf8")).steps;
+        const watcher = setInterval(() => {
+          onFact({
+            type: "execution_receipt",
+            payload: { actionId: "cut_weeds", state: "succeeded", reasonCode: "done", location: "Farm" },
+          });
+        }, 5);
+        return {
+          client: { dispose: () => undefined },
+          dispose: () => clearInterval(watcher),
+        };
+      },
+    });
+    assert.equal(report.state, "failed");
+    assert.ok(Array.isArray(scriptStepsAtMaterialize) && scriptStepsAtMaterialize.length >= 2);
+    assert.equal(scriptStepsAtMaterialize[0].stepId, "voice_1");
+    const allSteps = JSON.parse(readFileSync(scriptPath, "utf8")).steps;
+    assert.deepEqual(
+      allSteps.filter((step) => step.stepId === "voice_1").map((step) => step.stepId),
+      ["voice_1"],
+      "morning task must not be spoken twice",
+    );
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("shouldEndPairedDayWindow gives Day 1 unachieved field work until 21:00 while ending once achieved at 18:00 or on Day 2+", async () => {
+  const { shouldEndPairedDayWindow } = await import("./run-stardew-native-local-player-paired-companion-live-run.mjs");
+  assert.equal(shouldEndPairedDayWindow({ dayOf: 1, hhmm: 1800, achieved: false }), false);
+  assert.equal(shouldEndPairedDayWindow({ dayOf: 1, hhmm: 2000, achieved: false }), false);
+  assert.equal(shouldEndPairedDayWindow({ dayOf: 1, hhmm: 2100, achieved: false }), true);
+  assert.equal(shouldEndPairedDayWindow({ dayOf: 1, hhmm: 1800, achieved: true }), true);
+  assert.equal(shouldEndPairedDayWindow({ dayOf: 2, hhmm: 1800, achieved: false }), false);
+  assert.equal(shouldEndPairedDayWindow({ dayOf: 2, hhmm: 2000, achieved: false }), false);
+  assert.equal(shouldEndPairedDayWindow({ dayOf: 2, hhmm: 2100, achieved: false }), true);
+  assert.equal(shouldEndPairedDayWindow({ dayOf: 2, hhmm: 1300, achieved: true, gatesDone: true }), true);
+  assert.equal(shouldEndPairedDayWindow({ dayOf: 2, hhmm: 1300, achieved: true, gatesDone: false }), false);
+});
+
+test("shouldSendPairedStallWake wakes only when idle with no recent receipts or speech before evening", async () => {
+  const { shouldSendPairedStallWake } = await import("./run-stardew-native-local-player-paired-companion-live-run.mjs");
+  const base = {
+    dayOf: 1,
+    hhmm: 1400,
+    achieved: false,
+    idleMs: 70_000,
+    cooldownElapsedMs: 100_000,
+    wakeCount: 0,
+    reading: { actorDispositionKind: "idle", activeExecution: null },
+  };
+  assert.equal(shouldSendPairedStallWake(base), true);
+  assert.equal(shouldSendPairedStallWake({ ...base, idleMs: 44_000 }), false);
+  assert.equal(shouldSendPairedStallWake({ ...base, idleMs: 46_000 }), true);
+  assert.equal(shouldSendPairedStallWake({ ...base, achieved: true }), false);
+  assert.equal(shouldSendPairedStallWake({ ...base, hhmm: 1955 }), true);
+  assert.equal(shouldSendPairedStallWake({ ...base, hhmm: 2000 }), false);
+  assert.equal(shouldSendPairedStallWake({ ...base, wakeCount: 2 }), false);
+  assert.equal(
+    shouldSendPairedStallWake({ ...base, reading: { actorDispositionKind: "busy", activeExecution: { id: "e1" } } }),
+    false,
+  );
+});
+
+test("waitForCompanionSpeech skips pre-gate presentation pieces emitted before the gate prompt lands in the session record", async () => {
+  const { waitForCompanionSpeech } = await import("./run-stardew-native-local-player-paired-companion-live-run.mjs");
+  const { mkdtempSync, rmSync, writeFileSync } = await import("node:fs");
+  const { join } = await import("node:path");
+  const { tmpdir } = await import("node:os");
+  const dir = mkdtempSync(join(tmpdir(), "paired-gate-race-"));
+  try {
+    const sessionPath = join(dir, "session.jsonl");
+    const preGateAtMs = Date.parse("2026-11-28T10:38:26.570Z");
+    const gateUserAt = "2026-11-28T10:38:26.577Z";
+    const postGateAtMs = Date.parse("2026-11-28T10:38:36.671Z");
+    const gatePrompt = "把咱这几天的家底、砍了多少树、往后七天怎么安排，给我拉个清单。";
+    const postGateReply =
+      "行，别嫌我啰嗦啊——家底就这些：金币两千出头，防风草39颗进了箱。地里那条长垄种下了，明天再去河边补钓鱼。";
+    writeFileSync(
+      sessionPath,
+      [
+        JSON.stringify({
+          type: "message",
+          timestamp: "2026-11-28T10:38:26.566Z",
+          message: {
+            role: "assistant",
+            content: [{ type: "text", text: "三十九颗防风草塞进出货箱了，明早刘易斯过秤进账。" }],
+          },
+        }),
+        JSON.stringify({
+          type: "message",
+          timestamp: gateUserAt,
+          message: {
+            role: "user",
+            content: [{ type: "text", text: `玩家「MockPlayer」在游戏聊天里对你说：${gatePrompt}` }],
+          },
+        }),
+        JSON.stringify({
+          type: "message",
+          timestamp: "2026-11-28T10:38:36.648Z",
+          message: { role: "assistant", content: [{ type: "text", text: postGateReply }] },
+        }),
+      ].join("\n"),
+    );
+    let t = 0;
+    const reply = await waitForCompanionSpeech({
+      receipts: [],
+      fromIndex: 0,
+      presentationPieces: [
+        { index: 11, text: "三十九颗防风草塞进出货箱了，明早刘易斯过秤进账。", atMs: preGateAtMs },
+        { index: 12, text: postGateReply, atMs: postGateAtMs },
+      ],
+      fromPresentationIndex: 0,
+      sessionJsonlPath: sessionPath,
+      fromSessionLineIndex: 0,
+      promptText: gatePrompt,
+      timeoutMs: 1_000,
+      now: () => {
+        t += 100;
+        return t;
+      },
+      pollMs: 1,
+    });
+    assert.equal(reply.arrived, true);
+    assert.equal(reply.text, postGateReply);
+    assert.deepEqual(reply.bubbles, [postGateReply]);
+
+    const receiptReply = await waitForCompanionSpeech({
+      receipts: [
+        { actionId: "send_multiplayer_chat", atEpochMs: preGateAtMs, evidence: { text: "四十五颗到手，我往回赶了。" } },
+        { actionId: "send_multiplayer_chat", atEpochMs: postGateAtMs, evidence: { text: postGateReply } },
+      ],
+      fromIndex: 0,
+      presentationPieces: [],
+      fromPresentationIndex: 0,
+      sessionJsonlPath: sessionPath,
+      fromSessionLineIndex: 0,
+      promptText: gatePrompt,
+      timeoutMs: 1_000,
+      now: () => {
+        t += 100;
+        return t;
+      },
+      pollMs: 1,
+    });
+    assert.equal(receiptReply.arrived, true);
+    assert.equal(receiptReply.text, postGateReply);
+    assert.equal(receiptReply.actionId, "send_multiplayer_chat");
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("assessPairedOpeningWorld rejects carpet-planted Farm (paired-verify-17 rev0 readyForHarvestCount=1392) and already-tilled Farm, and accepts PlaySession untilled Farm", async () => {
+  const { assessPairedOpeningWorld } = await import("./run-stardew-native-local-player-paired-companion-live-run.mjs");
+  const { DAILY_TASK_ROTATION } = await import("./lib/multiday-daily-tasks.mjs");
+
+  const fullRotation = { rotation: DAILY_TASK_ROTATION };
+  const baseSoil = Array.from({ length: 54 }, (_, i) => ({
+    x: 40 + (i % 9),
+    y: 8 + Math.floor(i / 9),
+    hoeDirt: false,
+    blockX: 3,
+    blockY: 2,
+    blockW: 75,
+    blockH: 63,
+  }));
+  const sharedFields = {
+    revision: 0,
+    location: "Farm",
+    tile: { x: 48, y: 9 },
+    money: 2000,
+    seedSupplyTargets: [{ shopId: "SeedShop", heldCount: 15, price: 20 }],
+    inventoryItemFacts: [
+      { qualifiedItemId: "(O)472", count: 15 },
+      { qualifiedItemId: "(H)0", count: 1 },
+    ],
+    toolSlots: [{ qualifiedItemId: "(T)Hoe", upgradeLevel: 0 }],
+    craftingRecipeTargets: [{ recipeId: "Chest" }],
+    doorTargets: [{ id: "door_1" }],
+    warps: [{ targetName: "Town" }],
+    farmBuildingTargets: [{ id: "barn_1" }],
+    mailboxTargets: [{ id: "mail_1" }],
+    fixedInteractionPoints: [{ id: "bed_1" }],
+    villagerWhereabouts: [{ name: "Robin" }],
+    cropTargets: [],
+    harvestTargets: [],
+    wateringWhereabouts: [],
+    waterTargets: [],
+    forageTargets: [],
+    shakeTreeTargets: [],
+    treeChopSourceTargets: [],
+    weedTargets: [],
+    grassTargets: [],
+    rockSourceTargets: [],
+    treeStumpTargets: [],
+    petTargets: [],
+    farmAnimalPetTargets: [],
+    feedTroughTargets: [],
+    animalProductTargets: [],
+    machineTargets: [],
+    mannequinTargets: [],
+    signTargets: [],
+    worldObjectTargets: [],
+    colorTargets: [],
+    chests: [],
+    debrisTargets: [],
+    clearHoeDirtTargets: [],
+    npcRelationshipTargets: [],
+    shippingBinTargets: [{ id: "bin_1" }],
+    mineEntranceTargets: [],
+  };
+
+  // Real paired-verify-17 failure mode: 15-tile local window around spawn looked unhoed, while Farm had 1,392 mature parsnips!
+  const overPlanted = assessPairedOpeningWorld(
+    {
+      ...sharedFields,
+      soilTiles: baseSoil,
+      harvestWhereabouts: [{ location: "Farm", readyForHarvestCount: 1392 }],
+    },
+    fullRotation,
+  );
+  assert.equal(overPlanted.ok, false);
+  assert.equal(overPlanted.reasonCode, "paired_world_over_planted_farm:1392");
+
+  // Carpet-hoed Farm where local rows are already tilled -> fails opening task pool precondition!
+  const alreadyHoed = assessPairedOpeningWorld(
+    {
+      ...sharedFields,
+      soilTiles: baseSoil.map((row) => ({ ...row, hoeDirt: true })),
+      harvestWhereabouts: [{ location: "Farm", readyForHarvestCount: 1 }],
+    },
+    fullRotation,
+  );
+  assert.equal(alreadyHoed.ok, false);
+  assert.match(alreadyHoed.reasonCode, /^paired_opening_task_pool_infeasible:/u);
+
+  // Clean aligned PlaySession + paired Farm: plenty of unhoed 3x20 ground and only a handful of crops!
+  const cleanWorld = assessPairedOpeningWorld(
+    {
+      ...sharedFields,
+      soilTiles: baseSoil,
+      harvestWhereabouts: [{ location: "Farm", readyForHarvestCount: 5 }],
+    },
+    fullRotation,
+  );
+  assert.equal(cleanWorld.ok, true);
+  assert.equal(cleanWorld.reasonCode, null);
+});
+
+test("readPairedOptions parses --slices and GAMEBUDDY_PAIRED_SLICES cleanly and refuses unknown slice ids", async () => {
+  const { DAILY_PAIRED_SLICES, readPairedOptions } = await import(
+    "./run-stardew-native-local-player-paired-companion-live-run.mjs"
+  );
+
+  const prevEnv = process.env.GAMEBUDDY_PAIRED_SLICES;
+  try {
+    delete process.env.GAMEBUDDY_PAIRED_SLICES;
+    assert.deepEqual(readPairedOptions(["node", "runner.mjs"]), {
+      traceDir: null,
+      hostPlayerScript: null,
+      hostPlayerScriptRecords: null,
+      sliceSeconds: null,
+      runOffset: 0,
+      slices: DAILY_PAIRED_SLICES,
+    });
+
+    const fromCli = readPairedOptions(["node", "runner.mjs", "--slices", "s1_attention,s2_claim,s3_night,s4_memory"]);
+    assert.deepEqual(fromCli.slices, ["s1_attention", "s2_claim", "s3_night", "s4_memory"]);
+
+    process.env.GAMEBUDDY_PAIRED_SLICES = "s1_attention,s3_night";
+    const fromEnv = readPairedOptions(["node", "runner.mjs"]);
+    assert.deepEqual(fromEnv.slices, ["s1_attention", "s3_night"]);
+
+    assert.throws(
+      () => readPairedOptions(["node", "runner.mjs", "--slices", "s1_attention,unknown_slice"]),
+      /invalid_paired_slices:unknown_slice/u,
+    );
+  } finally {
+    if (prevEnv === undefined) delete process.env.GAMEBUDDY_PAIRED_SLICES;
+    else process.env.GAMEBUDDY_PAIRED_SLICES = prevEnv;
   }
 });

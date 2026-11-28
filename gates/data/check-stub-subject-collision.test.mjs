@@ -153,7 +153,7 @@ test("the report is not a gate: it exits 0 with a collision on the list", () => 
   });
   const result = spawnSync(process.execPath, [CLI, "--root", root], { encoding: "utf8" });
   assert.equal(result.status, 0);
-  assert.match(result.stdout, /stub_subject_collision specs=1 .*collisions=1/u);
+  assert.match(result.stdout, /stub_subject_collision specs examined 1 .*collisions=1/u);
   assert.match(
     result.stdout,
     /collision:dialogue-web\/tests\/settings\.spec\.ts:\d+ stubs a route naming "connection"/u,

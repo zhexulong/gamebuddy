@@ -2,19 +2,19 @@
 /**
  * The gate for "a hand-written Game Action tool schema wrote out a bound a shared constant already owns".
  *
- * WHY (measured 2026-11-16). The Game Action tool schemas are written inline in `host/src/game-tools.ts` - fifty
- * mount blocks plus the per-action arms of `buildCandidateToolSchema`. Their 296 members carried only 16 distinct
- * (name, expression) pairs, and 288 of them were one of six bounds spelled again: `x`/`y` 0..1000, the caller-identity
- * pair, `expectedTargetId`, `slot`, the item id and `chestId`. A statement copied forty-eight times is not a statement;
- * it is a coincidence waiting to drift, and it had drifted: the descriptor-derived mounts described `x`/`y` up to
- * 100000 while `tileRow` refused a value above 1000, so a schema-conformant call was refused before the bridge.
+ * WHY (measured 2026-11-16). The Game Action tool schemas are written inline in `host/src/game-tools.ts` - six mount
+ * blocks plus the per-action arms of `buildCandidateToolSchema`. Their fifty-six blocks and the arms carried only 16
+ * distinct (name, expression) pairs, and most members were one of six bounds spelled again: `x`/`y` 0..1000, the
+ * caller-identity pair, `expectedTargetId`, `slot` and the item id. A statement copied forty-eight times is not a
+ * statement; it is a coincidence waiting to drift, and it had drifted: the descriptor-derived mounts described `x`/`y` up
+ * to 100000 while `tileRow` refused a value above 1000, so a schema-conformant call was refused before the bridge.
  *
  * THE FIX IS ONE DECLARATION PER DOMAIN, DERIVED FROM THE WIRE. `TILE_COORDINATE_SCHEMA`, `TOOL_SLOT_SCHEMA` and
  * `OPAQUE_ID_SCHEMA` are the exported bounds of `isTileCoordinate`/`isToolSlot`/`isOpaqueId` - the predicates
  * `tileRow`/`slotRow`/`targetRow` enforce; `WARP_SOURCE_COORDINATE_SCHEMA` is `isWarpSourceCoordinate`, the predicate
- * `warpSourceRow` enforces for the two actions whose x/y is a warp SOURCE and not a walk target;
- * `CALLER_REQUEST_SCHEMA` is the opaque-id domain wrapped in `Type.Optional`; `ITEM_ID_SCHEMA` is the 1..128 the wire's
- * `boundedItemRow` rows enforce, which exists only in their call sites. This gate protects the fix.
+ * `warpSourceRow` enforces for the action whose x/y is a warp SOURCE and not a walk target; `CALLER_REQUEST_SCHEMA` is
+ * the opaque-id domain wrapped in `Type.Optional`; `ITEM_ID_SCHEMA` is the 1..128 the wire's `boundedItemRow` rows
+ * enforce, which exists only in their call sites. This gate protects the fix.
  *
  * THE BOUNDS THE MOD DECLARES ARE NOT THIS GATE'S POPULATION. A descriptor-derived schema (`buildCandidateToolSchema`'s
  * fallback loop) reads the range the Mod publishes (`candidateArgumentSchema`), because there the number is the Mod's and
@@ -29,8 +29,9 @@
  * Action schemas and own their bounds as the selection limits (`SELECTION_COORDINATE_LIMIT` and friends). Both
  * exclusions are counted in the reading rather than left unsaid.
  *
- * A mount inside `for (const action of [...] as const)` is expanded, because the surface the model receives has one
- * schema per ACTION, not per block: two loop blocks mount seven tools between them.
+ * A mount inside a projection loop names its action with a variable and builds its schema from the descriptor
+ * (`buildCandidateToolSchema`), so it is not a hand-written schema at all: the population is what this file WRITES, not
+ * what it projects.
  *
  * THE PROPERTY, one member at a time:
  *
@@ -54,9 +55,9 @@
  *
  * red-proof: history replay and injection. `tools/check-hand-written-schema-constants.test.mjs` reads the commit this
  *            gate was written against (`git show 9adf97b5:host/src/game-tools.ts`): the gate then printed `members
- *            examined 327 · from a constant 0 · action-local 13 · restated 314` and named `move_to_tile:x`,
- *            `chest_store:chestId` and `shared_constant_missing:TILE_COORDINATE_SCHEMA`. Injecting one pasted `x` into
- *            the current file, which is otherwise green, prints `hand_written_schema_restates_a_constant:move_to_tile:x`.
+ *            examined 327 · from a constant 0 · action-local 13 · restated 314` and named `move_to_tile:x` and
+ *            `shared_constant_missing:TILE_COORDINATE_SCHEMA`. Injecting one pasted `x` into the file as it stands, which
+ *            is otherwise green, prints `hand_written_schema_restates_a_constant:move_to_tile:x`.
  *            The same test injects the constant's own expression under another member name, removes an action-local
  *            member so the exemption expires, and feeds a source with no schema so zero population blocks.
  */
@@ -72,8 +73,8 @@ const DERIVED_BUILDER = "buildCandidateToolSchema";
 
 /**
  * The member names a shared constant owns, and the constant that owns each. The identity pair is one domain with two
- * members, and `expectedTargetId`/`chestId` are the same `isOpaqueId` domain under two names - the wire validates all
- * four with one predicate, so they are one constant rather than four spellings of one fact.
+ * members, and `expectedTargetId` is that `isOpaqueId` domain: the wire validates name and identity-pair
+ * member with one predicate, so they are one constant rather than two spellings of one fact.
  */
 const DOMAINS = Object.freeze(
   new Map([
@@ -83,7 +84,6 @@ const DOMAINS = Object.freeze(
     ["requestId", "CALLER_REQUEST_SCHEMA"],
     ["idempotencyKey", "CALLER_REQUEST_SCHEMA"],
     ["expectedTargetId", "OPAQUE_ID_SCHEMA"],
-    ["chestId", "OPAQUE_ID_SCHEMA"],
     ["expectedQualifiedItemId", "ITEM_ID_SCHEMA"],
   ]),
 );
@@ -91,17 +91,15 @@ const DOMAINS = Object.freeze(
 /**
  * The members whose shared constant is a NARROWER domain than their name's, keyed `<action>:<member>`.
  *
- * `travel` and `enter_exit` name a warp SOURCE tile, whose floor is -1 because an edge exit warps from one tile outside
- * the map, while every other `x`/`y` is a walk target on an ordinary map cell. One domain per member NAME would state
- * the walk-target floor for both and refuse the only tile an edge exit has - which is exactly what the probing version
- * did, because the probe could only read the family predicate.
+ * `travel` names a warp SOURCE tile, whose floor is -1 because an edge exit warps from one tile outside the map, while
+ * every other `x`/`y` is a walk target on an ordinary map cell. One domain per member NAME would state the walk-target
+ * floor for both and refuse the only tile an edge exit has - which is exactly what the probing version did, because the
+ * probe could only read the family predicate.
  */
 const ACTION_DOMAIN = Object.freeze(
   new Map([
     ["travel:x", "WARP_SOURCE_COORDINATE_SCHEMA"],
     ["travel:y", "WARP_SOURCE_COORDINATE_SCHEMA"],
-    ["enter_exit:x", "WARP_SOURCE_COORDINATE_SCHEMA"],
-    ["enter_exit:y", "WARP_SOURCE_COORDINATE_SCHEMA"],
   ]),
 );
 

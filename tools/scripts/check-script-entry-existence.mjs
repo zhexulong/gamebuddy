@@ -174,6 +174,13 @@ if (RATCHET_HEAD) {
   workflowProblems = current.workflowProblems.filter((p) => !priorWorkflows.has(`${p.workflow}->${p.ref}`));
 }
 
+// What was read, before any verdict: a run whose references all resolve and a run whose scans found nothing print the
+// same `✓` otherwise.
+console.log(
+  `check-script-entry-existence: script references examined ${current.checked.length + current.problems.length} · ` +
+    `workflow references examined ${current.workflowChecked.length + current.workflowProblems.length}`,
+);
+
 if (problems.length) {
   console.error("幽灵脚本入口（package.json scripts 引用了不存在的文件）:");
   for (const p of problems) console.error(`  ${p.script} → ${p.ref}`);

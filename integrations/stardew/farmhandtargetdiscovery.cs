@@ -1201,7 +1201,8 @@ internal sealed class FarmhandTargetDiscovery
                 // (`ItemRegistry.GetData(...).DisplayName`, falling back to the id). `Item.DisplayName` is not that seam:
                 // it resolves through the registry on every read and throws when the row is not loaded.
                 held is null ? OtherFarmerHeldNone : ExecutionManager.RequireDisplayName(held.QualifiedItemId),
-                DescribeOtherFarmerDoing(other)));
+                DescribeOtherFarmerDoing(other),
+                DescribeOtherFarmerEmote(other)));
         }
         return result;
     }
@@ -1256,6 +1257,28 @@ internal sealed class FarmhandTargetDiscovery
         if (farmer.IsSitting()) return "sitting";
         if (farmer.isMoving()) return "walking";
         return "idle";
+    }
+
+    internal static string DescribeOtherFarmerEmote(Farmer farmer)
+    {
+        if (farmer.Sprite is not FarmerSprite) return OtherFarmerNotMeasured;
+        if (!farmer.isEmoting) return OtherFarmerHeldNone;
+        return farmer.CurrentEmote switch
+        {
+            8 => "question",
+            12 => "angry",
+            16 => "exclamation",
+            20 => "heart",
+            24 => "sleep",
+            28 => "sad",
+            32 => "happy",
+            36 => "x",
+            40 => "pause",
+            52 => "game",
+            56 => "note",
+            60 => "blush",
+            _ => $"emote_{farmer.CurrentEmote}",
+        };
     }
 
     internal static IReadOnlyList<BridgeWateringWhereabouts> DiscoverWateringWhereabouts(DiscoveryExclusionRecorder exclusions)

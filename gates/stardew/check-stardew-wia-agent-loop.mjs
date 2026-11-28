@@ -153,6 +153,16 @@ if (import.meta.main) {
   if (!resultPath) throw new Error("usage: node check-stardew-wia-agent-loop.mjs <ladder6-result.json>");
   const result = JSON.parse(readFileSync(path.resolve(resultPath), "utf8"));
   const verdict = judgeWiaLoop(result);
+  // The judge's subject is the fact stream and the dispatch trace; zero facts is `unobserved`, never a pass, and the
+  // counts go to stderr so stdout stays the verdict document.
+  const facts =
+    Array.isArray(result?.bridgeFacts) && result.bridgeFacts.length > 0
+      ? result.bridgeFacts
+      : Array.isArray(result?.factLog)
+        ? result.factLog
+        : [];
+  const trace = Array.isArray(result?.actionTrace) ? result.actionTrace : [];
+  console.error(`facts examined ${facts.length} · dispatch entries examined ${trace.length}`);
   console.log(JSON.stringify(verdict, null, 2));
   if (verdict.state !== "passed") process.exitCode = 2;
 }

@@ -33,14 +33,14 @@ test("a step names ANY action from the farmhand's surface, with its typed args",
     const path = writePlan(dir, {
       durationSeconds: 600,
       steps: [
-        { atSeconds: 5, action: "harvest_crop", args: { targetRef: "sr1_AAAAAAAAAAAAAAAA" } },
+        { atSeconds: 5, action: "harvest_crop", args: { x: 39, y: 18, expectedQualifiedItemId: "(O)24" } },
         {
           atSeconds: 20,
           action: "chest_retrieve",
-          args: { targetRef: "sr1_BBBBBBBBBBBBBBBB", expectedQualifiedItemId: "(O)24" },
+          args: { chestId: "chest_0123456789abcdef", expectedQualifiedItemId: "(O)24" },
         },
         { atSeconds: 40, action: "chop_stump", args: {} },
-        { atSeconds: 60, action: "plant_sapling", args: { targetRef: "sr1_CCCCCCCCCCCCCCCC" } },
+        { atSeconds: 60, action: "plant_sapling", args: { slot: 0, x: 38, y: 19, expectedQualifiedItemId: "(O)251" } },
         { atSeconds: 90, action: "cut_weeds", args: {} },
         { atSeconds: 120, action: "scythe_crop", args: {} },
         { atSeconds: 150, action: "npc_relationship", args: {} },
@@ -64,7 +64,7 @@ test("a step names ANY action from the farmhand's surface, with its typed args",
         "move_to_tile",
       ],
     );
-    assert.deepEqual(plan.steps[1].args, { targetRef: "sr1_BBBBBBBBBBBBBBBB", expectedQualifiedItemId: "(O)24" });
+    assert.deepEqual(plan.steps[1].args, { chestId: "chest_0123456789abcdef", expectedQualifiedItemId: "(O)24" });
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }

@@ -384,6 +384,7 @@
     "otherFarmers": [
       {
         "doing": "idle",
+        "emote": "none",
         "facing": "left",
         "heldDisplayName": "(O)24",
         "heldQualifiedItemId": "(O)24",

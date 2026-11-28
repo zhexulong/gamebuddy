@@ -35,8 +35,8 @@ import { loadHostTestModule } from "./lib/host-test-module.mjs";
 const SCENARIO = "native_multi_day_v1";
 /** The MILESTONE half's world: the same night with the milestone skill left unchosen, so both cards are live. */
 const MILESTONE_SCENARIO = "native_level_up_branch_v1";
-const EXPECTED_ACTIONS = ["sleep", "respond_level_up", "move_to_tile", "observe_scene"];
-const REQUIRED_CAPABILITIES = ["sleep", "respond_level_up", "move_to_tile", "observe_scene"].sort();
+const EXPECTED_ACTIONS = ["sleep", "respond_level_up", "dismiss_modal", "move_to_tile", "observe_scene"];
+const REQUIRED_CAPABILITIES = ["sleep", "respond_level_up", "dismiss_modal", "move_to_tile", "observe_scene"].sort();
 
 /** The pair the multi-day Given arms: combat (skill 4) at level 6, an ordinary level, never a milestone. */
 const EXPECTED_SKILL = 4;
@@ -153,10 +153,41 @@ export async function runRespondLevelUpSmoke(
     if (onMenu === null) throw new Error("level_up_menu_not_observed");
     trace.push({ step: "menu", snapshot: summarizeSnapshot(onMenu) });
 
+    // Negative recovery probe: wrong modal-clearing action must reject cleanly rather than hang Pending, then
+    // respond_level_up settles the standing menu.
+    const wrongDismiss = await executeFresh(client, {
+      action: "dismiss_modal",
+      args: {},
+      snapshot: onMenu,
+      requestId: `respond_level_up_wrong_dismiss_${String(Date.now())}`,
+      idempotencyKey: `respond_level_up_wrong_dismiss_${String(Date.now())}_idem`,
+      timeoutMs: terminalTimeoutMs,
+    });
+    const wrongDismissTerminal =
+      wrongDismiss.state === "accepted"
+        ? await waitForTerminal(receipts, wrongDismiss, terminalTimeoutMs)
+        : wrongDismiss;
+    trace.push({
+      step: "wrong_dismiss",
+      action: "dismiss_modal",
+      state: wrongDismissTerminal.state,
+      reasonCode: wrongDismissTerminal.reasonCode,
+    });
+    if (wrongDismissTerminal.state !== "rejected" || wrongDismissTerminal.reasonCode !== "modal_not_dismissible") {
+      throw new Error(
+        `wrong_dismiss_did_not_reject_cleanly:${String(wrongDismissTerminal.state)}/${String(wrongDismissTerminal.reasonCode)}`,
+      );
+    }
+    const menuAfterWrongDismiss = await waitForFreshSnapshot(client, {
+      timeoutMs: postconditionTimeoutMs,
+      check: (fresh) =>
+        fresh.actorDispositionKind === "modal" && String(fresh.actorDispositionDetail ?? "") === "LevelUpMenu",
+    }).catch(() => onMenu);
+
     const resolved = await executeFresh(client, {
       action: "respond_level_up",
       args: { choice: "confirm", expectedSkill: EXPECTED_SKILL, expectedLevel: EXPECTED_LEVEL },
-      snapshot: onMenu,
+      snapshot: menuAfterWrongDismiss,
       requestId: `respond_level_up_${String(Date.now())}`,
       idempotencyKey: `respond_level_up_${String(Date.now())}_idem`,
       timeoutMs: terminalTimeoutMs,

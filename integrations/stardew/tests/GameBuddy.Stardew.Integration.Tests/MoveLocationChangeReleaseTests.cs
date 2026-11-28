@@ -73,6 +73,52 @@ public sealed class MoveLocationChangeReleaseTests
     }
 
     [Fact]
+    public void ClientWarpDeferral_DefersPrematureClientLocationMismatchAndAllowsSettledOrSameMapTarget()
+    {
+        NavigationWarpLifecycle.ShouldDeferClientWarp(
+            isClient: true,
+            gameCurrentLocation: null,
+            oldLocation: "Blacksmith",
+            eventNewLocation: "Town",
+            sameLocationTargetAllowed: false).Should().BeTrue("null currentLocation means locationRequest is still awaiting server map");
+
+        NavigationWarpLifecycle.ShouldDeferClientWarp(
+            isClient: true,
+            gameCurrentLocation: "BusStop",
+            oldLocation: "BusStop",
+            eventNewLocation: "BusStop",
+            sameLocationTargetAllowed: false).Should().BeTrue("oldLocation==eventNewLocation on client must defer when expecting another map");
+
+        NavigationWarpLifecycle.ShouldDeferClientWarp(
+            isClient: true,
+            gameCurrentLocation: "Town",
+            oldLocation: "BusStop",
+            eventNewLocation: "BusStop",
+            sameLocationTargetAllowed: false).Should().BeTrue("mismatched Game1.currentLocation vs event location must defer");
+
+        NavigationWarpLifecycle.ShouldDeferClientWarp(
+            isClient: true,
+            gameCurrentLocation: "Town",
+            oldLocation: "BusStop",
+            eventNewLocation: "Town",
+            sameLocationTargetAllowed: false).Should().BeFalse("synced destination location settles normally");
+
+        NavigationWarpLifecycle.ShouldDeferClientWarp(
+            isClient: true,
+            gameCurrentLocation: "Farm",
+            oldLocation: "Farm",
+            eventNewLocation: "Farm",
+            sameLocationTargetAllowed: true).Should().BeFalse("explicit same-map warp settles when Game1.currentLocation agrees");
+
+        NavigationWarpLifecycle.ShouldDeferClientWarp(
+            isClient: false,
+            gameCurrentLocation: null,
+            oldLocation: "Farm",
+            eventNewLocation: "Town",
+            sameLocationTargetAllowed: false).Should().BeFalse("single-player / host is never deferred by client location sync");
+    }
+
+    [Fact]
     public void DriftAnchors_EngineWarpsAWalkingPlayerAndTheControllerKeepsTheCapturedLocation()
     {
         string? farmerPath = TryFindRepoFile(DecompiledFarmerRelativePath);

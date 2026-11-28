@@ -1095,6 +1095,26 @@ public sealed class BridgeBodyProgramProtocolTests
     }
 
     [Theory]
+    [InlineData("background", BodyProgramPriority.Background)]
+    [InlineData("normal", BodyProgramPriority.Normal)]
+    [InlineData("foreground", BodyProgramPriority.Foreground)]
+    public void CandidateAdapterReadsOptionalPriorityAndDefaultsOmittedToNormal(string wirePriority, BodyProgramPriority expected)
+    {
+        string payload = $"{{\"programId\":\"program_1\",\"priority\":\"{wirePriority}\",\"nodes\":[{{\"nodeId\":\"first\",\"actionId\":\"navigate\",\"arguments\":{{}},\"dependsOn\":[],\"bindings\":{{}}}}]}}";
+        BridgeProtocol.TryDeserializeBodyProgramSubmitRequest(Prefix + payload + "}", out BridgeEnvelope<ActionProgramCandidate>? envelope, out string reason)
+            .Should().BeTrue(reason);
+        envelope!.Payload.Priority.Should().Be(expected);
+    }
+
+    [Fact]
+    public void CandidateAdapterRejectsUnknownPriorityValue()
+    {
+        const string payload = "{\"programId\":\"program_1\",\"priority\":\"realtime\",\"nodes\":[{\"nodeId\":\"first\",\"actionId\":\"navigate\",\"arguments\":{},\"dependsOn\":[],\"bindings\":{}}]}";
+        BridgeProtocol.TryDeserializeBodyProgramSubmitRequest(Prefix + payload + "}", out _, out string reason).Should().BeFalse();
+        reason.Should().Be("invalid_body_program_request");
+    }
+
+    [Theory]
     [InlineData("07")]
     [InlineData("9223372036854775808")]
     [InlineData("-9223372036854775809")]

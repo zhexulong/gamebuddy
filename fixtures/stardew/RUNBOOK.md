@@ -2987,8 +2987,8 @@ legitimate run — it measures the world and the companion without the pilot ste
 { "durationSeconds": 900,
   "steps": [
     { "atSeconds": 30,  "action": "move_to_tile",          "args": { "x": 39, "y": 57 } },
-    { "atSeconds": 90,  "action": "harvest_crop",          "args": { "targetRef": "sr1_..." } },
-    { "atSeconds": 120, "action": "chest_retrieve",        "args": { "targetRef": "sr1_...", "expectedQualifiedItemId": "(O)24" } },
+    { "atSeconds": 90,  "action": "harvest_crop",          "args": { "x": 39, "y": 18, "expectedQualifiedItemId": "(O)24" } },
+    { "atSeconds": 120, "action": "chest_retrieve",        "args": { "chestId": "chest_0123456789abcdef", "expectedQualifiedItemId": "(O)24" } },
     { "atSeconds": 600, "action": "send_multiplayer_chat", "args": { "text": "都收好了，你要不要过来看看？" } },
     { "atSeconds": 660, "action": "cut_weeds",             "args": {} } ] }
 ```

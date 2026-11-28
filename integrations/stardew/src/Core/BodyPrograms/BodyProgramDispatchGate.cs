@@ -144,26 +144,15 @@ public static class BodyProgramDispatchGate
     /// </summary>
     public static BodyProgramHold? HoldOf(string actionId, bool cutsceneUp, BodyProgramModalFact modal, bool actorCanMove)
     {
-        // A cutscene outranks a mounted modal: the flat admission refuses the modal family on the same fact
-        // (`ExecutionManager.AdmitExecution`: the Modal profile's only refusal is Event / eventUp).
         if (cutsceneUp)
-            return new BodyProgramHold(BodyProgramModalKind.None, "held_by=cutscene_active;next_step=wait_for_event_to_end", BodyHoldWait.RequestDeadline);
-        // THE BED PROMPT'S OWNER ANSWERS IT. Every other action is held by it, and the hold names the owner - a hold
-        // whose owner is the thing it holds is the deadlock round60 measured, and a hold that names `answer_dialogue`
-        // for it names a route that refusal forbids.
+            return modal.IsMounted && FarmhandActionCatalog.IsEventActing(actionId)
+                ? null
+                : new BodyProgramHold(BodyProgramModalKind.None, "held_by=cutscene_active;next_step=wait_for_event_to_end", BodyHoldWait.RequestDeadline);
         if (modal.Kind == BodyProgramModalKind.SleepPrompt)
             return string.Equals(actionId, FarmhandActionCatalog.DayCrossingActionId, StringComparison.Ordinal)
+                || FarmhandActionCatalog.IsModalResolving(actionId)
                 ? null
                 : new BodyProgramHold(modal.Kind, ModalHold(modal));
-        // THE LEVEL-UP MENU RELEASES ITS OWN ANSWER AND NOTHING ELSE. It is a menu whose close takes a decision, so the
-        // dismissal a mounted modal normally releases (`dismiss_modal`) is the ONE action its handler refuses
-        // (`ModalFamily.DecideDismissal`: `modal_type=LevelUpMenu;dismissible=false`). Admitting it here spent a node on
-        // that refusal; holding it without naming the answer left the caller with nothing to dispatch.
-        if (modal.Kind == BodyProgramModalKind.LevelUp)
-            return string.Equals(actionId, FarmhandActionCatalog.LevelUpAnswerActionId, StringComparison.Ordinal)
-                ? null
-                : new BodyProgramHold(modal.Kind, ModalHold(modal));
-        // An open modal is the working precondition of the family that resolves it, and a hold against everything else.
         if (modal.IsMounted)
             return FarmhandActionCatalog.IsModalResolving(actionId) ? null : new BodyProgramHold(modal.Kind, ModalHold(modal));
         return actorCanMove

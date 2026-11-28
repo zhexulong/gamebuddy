@@ -1,5 +1,8 @@
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 import test from "node:test";
+import { repositoryRoot } from "../../../../tools/lib/repository-root.mjs";
 import {
   addressabilityCoverage,
   collectionCoverage,
@@ -10,6 +13,7 @@ import {
   locationCollectionPopulation,
   modMethodBodies,
   modRowFields,
+  OBSERVATION_BASELINE_PATH,
   observationQuadrants,
   observeActionGaps,
   postconditionMutationCoverage,
@@ -515,6 +519,44 @@ test("a baseline entry whose subject is now read fails as stale, and an unexplai
   assert.ok(
     !baselined.findings.some((finding) => finding.code === "baseline_entry_unknown_subject:collection:furniture"),
     "furniture is still unread, so its entry names a real subject",
+  );
+});
+
+/**
+ * The roster the Mod publishes is not also a collection the committed baseline excuses.
+ *
+ * WHY THIS CASE EXISTS (2026-11-25). `5e23e87b` made `DiscoverOtherFarmers` read `Game1.otherFarmers` and publish
+ * `otherFarmers` on every turn, and left the entry that said the collection was invisible - "this surface has one
+ * embodied actor and the companion is not a farmer". The report named it
+ * (`stale_baseline_entry:collection:Game1.otherFarmers`) and the entry is deleted. Both readings are pinned here: the
+ * committed table now excuses only collections no `Discover*` reads, and putting that one entry back is red by name.
+ */
+test("a collection a discovery publishes is not excused, and re-adding its entry reds it by name", () => {
+  const report = observeActionGaps({});
+  assert.ok(
+    report.collections.read.includes("Game1.otherFarmers"),
+    "DiscoverOtherFarmers reads Game1.otherFarmers, so the roster is published rather than invisible",
+  );
+  assert.deepEqual(
+    report.ungranted.map((finding) => finding.code),
+    [],
+    "the committed baseline excuses only collections nothing reads; a stale entry fails here by its own name",
+  );
+
+  const committed = JSON.parse(readFileSync(join(repositoryRoot(import.meta.url), OBSERVATION_BASELINE_PATH), "utf8"));
+  const reintroduced = observeActionGaps({
+    baseline: {
+      ...committed,
+      entries: [
+        ...committed.entries,
+        { kind: "collection", id: "Game1.otherFarmers", reason: "recorded when the roster was invisible" },
+      ],
+    },
+  });
+  assert.deepEqual(
+    reintroduced.ungranted.map((finding) => finding.code),
+    ["stale_baseline_entry:collection:Game1.otherFarmers"],
+    "the re-added entry is the only difference from the committed table, so it is the only finding",
   );
 });
 

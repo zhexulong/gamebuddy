@@ -89,11 +89,12 @@ export const gateDeclaration = {
 //   the two clients collapse into one type, this reading has no subject and must be retired with that
 //   change rather than kept as a green line.
 
-import { readdirSync, readFileSync } from "node:fs";
+import { readFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { join, resolve } from "node:path";
 import process from "node:process";
 import { fileURLToPath } from "node:url";
+import { sortedDirents } from "../../tools/lib/directory-entries.mjs";
 import { blockedOnEmptyPopulation } from "../../tools/lib/gate-population.mjs";
 import { repositoryRoot } from "../../tools/lib/repository-root.mjs";
 
@@ -131,13 +132,7 @@ const typescript = createRequire(join(REPOSITORY_ROOT, "dialogue-web", "package.
 export function sourceModules({ root, web = WEB_SOURCES } = {}) {
   const files = [];
   const walk = (directory) => {
-    let entries;
-    try {
-      entries = readdirSync(directory, { withFileTypes: true });
-    } catch {
-      return;
-    }
-    for (const entry of entries.sort((left, right) => left.name.localeCompare(right.name))) {
+    for (const entry of sortedDirents(directory)) {
       const path = join(directory, entry.name);
       if (entry.isDirectory()) {
         if (entry.name === "node_modules") continue;

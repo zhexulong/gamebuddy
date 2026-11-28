@@ -47,6 +47,7 @@ const BESIDE_HER = Object.freeze({
   heldQualifiedItemId: "(T)WateringCan",
   heldDisplayName: "洒水壶",
   doing: "using_tool" as const,
+  emote: "none" as const,
 });
 
 /** The smallest snapshot the composer accepts, so each case varies only the family under test. */
@@ -106,7 +107,10 @@ test("empty hands are told apart from a hand that was not measured", () => {
     otherFarmersOmitted: 0,
   } as unknown as Snapshot);
   assert.ok(empty.includes("空手"), `a measured "no item in hand" prints as a fact: ${empty}`);
-  assert.ok(empty.includes(`在做 ${FARMER_DOING_WORDS.idle}`), `and a body all four predicates answered no about: ${empty}`);
+  assert.ok(
+    empty.includes(`在做 ${FARMER_DOING_WORDS.idle}`),
+    `and a body all four predicates answered no about: ${empty}`,
+  );
 
   // A row whose doing was NOT measured prints the word for that, never the idle claim.
   const unmeasured = blockOf({
@@ -153,6 +157,16 @@ test("the label promises perception only, and the wire's row carries no address"
     "the wire's row for a perception-only family must carry no address - `held*Id` names an item, not a target",
   );
   // And the facts the label promises are the facts the row declares: position, facing, held thing, what they are doing.
-  for (const field of ["x", "y", "name", "facing", "heldQualifiedItemId", "heldDisplayName", "doing"])
+  for (const field of ["x", "y", "name", "facing", "heldQualifiedItemId", "heldDisplayName", "doing", "emote"])
     assert.ok(field in OTHER_FARMER_ROW, `the row the label is printed over declares ${field}`);
+
+  const emoting = blockOf({
+    ...BASE,
+    otherFarmers: [{ ...BESIDE_HER, doing: "emoting", emote: "heart" }],
+    otherFarmersOmitted: 0,
+  } as unknown as Snapshot);
+  assert.ok(
+    emoting.includes(`在做 ${FARMER_DOING_WORDS.emoting}（heart）`),
+    `active emote kind reaches world state: ${emoting}`,
+  );
 });

@@ -206,6 +206,11 @@ test("a_plan_is_not_composed_ahead_of_a_programme_in_flight: a sleep is refused 
       /still has nodes to run/u,
       "and the message says WHY, so the correction is one edit rather than a guess",
     );
+    assert.match(
+      verification.diagnostics[0]?.message ?? "",
+      /stardew_action_program_cancel/u,
+      "and names the programId and cancel tool so stalled menus can clear the queue",
+    );
   } finally {
     forgetProgramme();
   }
@@ -338,4 +343,28 @@ test("a_plan_is_not_composed_ahead_of_a_programme_in_flight: the submission path
     /throw new Error\("plan_action_not_composable_ahead/u,
     'the refusal is not thrown: "not composable" is an answer about the plan, not a failure of the Host',
   );
+});
+
+test("a_plan_is_not_composed_ahead_of_a_programme_in_flight: modal-clearing actions are allowed when a pending programme is held behind an open modal", () => {
+  const nodes = planNodes('builder.respond_level_up({ choice: "confirm", expectedSkill: 0, expectedLevel: 1 });');
+  try {
+    readLedgerAfter(0, 3);
+    const heldConnection = Object.freeze({
+      ...CONNECTION_STATE,
+      snapshot: { ...SNAPSHOT, actionable: true, actorDispositionKind: "modal", actorDispositionDetail: "LevelUpMenu" },
+    });
+    assert.equal(
+      planLookaheadRefusalForSubmission(heldConnection, nodes),
+      null,
+      "when the only in-flight programme is Pending behind an open modal (nothing running), a modal-clearing action is what unblocks it",
+    );
+    // Sleep (world_lifecycle) stays refused ahead of a pending programme even while a modal stands.
+    assert.equal(
+      planLookaheadRefusalForSubmission(heldConnection, planNodes("builder.sleep({});"))?.verification.diagnostics[0]
+        ?.code,
+      "plan_action_not_composable_ahead:sleep:world_lifecycle",
+    );
+  } finally {
+    forgetProgramme();
+  }
 });

@@ -87,6 +87,35 @@ public sealed class CompanionBubbleTests
         board.Lines.Should().ContainSingle().Which.Text.Should().Be("second");
     }
 
+    [Fact]
+    public void EnqueuedLinesWaitForMinimumDisplayTimeThenAdvanceInFifoOrderWithBoundedCapacity()
+    {
+        CompanionBubbleBoard board = new();
+        board.Show(42, "first", nowMs: 1_000, enqueueWhenActive: true);
+        board.Show(42, "second", nowMs: 1_200, enqueueWhenActive: true);
+        board.Show(42, "second", nowMs: 1_300, enqueueWhenActive: true); // duplicate tail ignored
+        board.QueuedCount(42).Should().Be(1);
+
+        // Before MinDisplayMs elapses, active line stays protected from overwrite.
+        board.Expire(1_000 + CompanionBubble.MinDisplayMs - 1);
+        board.Lines.Should().ContainSingle().Which.Text.Should().Be("first");
+        board.QueuedCount(42).Should().Be(1);
+
+        // Once MinDisplayMs passes, the queued line advances cleanly.
+        int minElapsed = 1_000 + CompanionBubble.MinDisplayMs;
+        board.Expire(minElapsed);
+        board.Lines.Should().ContainSingle().Which.Text.Should().Be("second");
+        board.QueuedCount(42).Should().Be(0);
+
+        // Exceeding MaxQueuedLinesPerSpeaker drops the oldest pending backlog so bubbles keep pace.
+        for (int i = 1; i <= CompanionBubble.MaxQueuedLinesPerSpeaker + 2; i += 1)
+            board.Show(42, $"burst_{i}", nowMs: minElapsed + 100 + i, enqueueWhenActive: true);
+        board.QueuedCount(42).Should().Be(CompanionBubble.MaxQueuedLinesPerSpeaker);
+
+        board.Expire(minElapsed + CompanionBubble.MinDisplayMs);
+        board.Lines.Should().ContainSingle().Which.Text.Should().Be("burst_3");
+    }
+
     [Theory]
     [InlineData(0, "hello")]
     [InlineData(-7, "hello")]

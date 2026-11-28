@@ -5,9 +5,9 @@
  * six assertions, no hand-written id list, and the population read from `git show` rather than from a copied excerpt.
  *
  * red-proof: history replay of `9adf97b5:host/src/game-tools.ts` -> `members examined 327 · from a constant 0 ·
- *            action-local 13 · restated 314` with `hand_written_schema_restates_a_constant:move_to_tile:x`,
- *            `...:chest_store:chestId` and `shared_constant_missing:TILE_COORDINATE_SCHEMA`; on the committed tree the
- *            same reading is `from a constant 314 · restated 0`. Injecting one pasted `x` into the committed source ->
+ *            action-local 13 · restated 314` with `hand_written_schema_restates_a_constant:move_to_tile:x` and
+ *            `shared_constant_missing:TILE_COORDINATE_SCHEMA`; on the committed tree the same reading is
+ *            `from a constant 77 · restated 0`. Injecting one pasted `x` into the committed source ->
  *            `hand_written_schema_restates_a_constant:move_to_tile:x`; pasting a constant's own expression under a new
  *            member name -> `...:targetRef`; deleting a declared action-local member ->
  *            `action_local_override_no_longer_written:respond_level_up:choice`; feeding a source with no schema ->
@@ -73,7 +73,6 @@ test("the tree before the fix is red, and the finding names the action and the m
   for (const expected of [
     "hand_written_schema_restates_a_constant:move_to_tile:x",
     "hand_written_schema_restates_a_constant:move_to_tile:y",
-    "hand_written_schema_restates_a_constant:chest_store:chestId",
     "hand_written_schema_restates_a_constant:till_soil:idempotencyKey",
     "shared_constant_missing:TILE_COORDINATE_SCHEMA",
     "shared_constant_missing:OPAQUE_ID_SCHEMA",
@@ -85,7 +84,16 @@ test("the committed tree declares every shared bound exactly once and restates n
   const reading = expectedReading();
   assert.equal(statusOf(reading), "passed", reading.findings.join("\n"));
   assert.equal(reading.restated, 0);
-  assert.ok(reading.fromConstant > 300, `the constants carry the surface (${reading.fromConstant} members)`);
+  assert.equal(
+    reading.fromConstant + reading.actionLocal,
+    reading.examined,
+    `every member is either the shared constant its name owns or this action's own (${String(reading.fromConstant)} + ` +
+      `${String(reading.actionLocal)} of ${String(reading.examined)})`,
+  );
+  assert.ok(
+    reading.examined > 50,
+    `the hand-written schemas still carry a surface (${String(reading.examined)} members)`,
+  );
   assert.deepEqual(reading.missing, []);
   assert.deepEqual(reading.unused, []);
   assert.deepEqual(reading.staleOverrides, []);

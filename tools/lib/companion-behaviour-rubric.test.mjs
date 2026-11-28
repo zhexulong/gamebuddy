@@ -2,10 +2,10 @@ import assert from "node:assert/strict";
 import test from "node:test";
 
 import {
-  COMPANION_BEHAVIOUR_OBLIGATIONS,
-  CompanionBehaviourRubricError,
   assessCompanionBehaviourRubric,
   assessCompanionUtterance,
+  COMPANION_BEHAVIOUR_OBLIGATIONS,
+  CompanionBehaviourRubricError,
 } from "./companion-behaviour-rubric.mjs";
 
 /**
@@ -123,6 +123,55 @@ test("the presence projection's own findings are carried under this rubric's id"
     rubric.findings.some(
       (finding) => finding.obligation === "claim_fulfillable" && finding.detail === "claim_unreceipted",
     ),
+  );
+});
+
+test("the body-claim obligation is unmeasured without the reading, never green", () => {
+  const without = assessCompanionBehaviourRubric({ turns: [{ turnId: "turn_1", text: CLEAN }] });
+  assert.equal(obligation(without, "no_unsupported_body_claim").verdict, "unmeasured");
+  assert.equal(obligation(without, "no_unsupported_body_claim").detail, "no_body_claim_reading");
+});
+
+test("the body-claim reading's findings are carried under their own obligation", () => {
+  const rubric = assessCompanionBehaviourRubric({
+    turns: [{ turnId: "turn_1", text: "还在往上爬。" }],
+    bodyClaims: {
+      verdict: "failed",
+      examined: { utterances: 38, ongoingClaims: 4, receipts: 353 },
+      findings: [
+        {
+          atMs: 1_795_516_496_761,
+          text: "还在往上爬。",
+          claimKind: "place_change",
+          finding: "presence_claim_without_a_receipt:place_change:1795516445706-1795516496761",
+        },
+      ],
+    },
+  });
+  assert.equal(obligation(rubric, "no_unsupported_body_claim").verdict, "broken");
+  assert.equal(
+    obligation(rubric, "no_unsupported_body_claim").detail,
+    "1 finding(s) of 4 ongoing claim(s) in 38 utterance(s)",
+  );
+  assert.ok(
+    rubric.findings.some(
+      (found) =>
+        found.obligation === "no_unsupported_body_claim" &&
+        found.detail === "presence_claim_without_a_receipt:place_change:1795516445706-1795516496761",
+    ),
+  );
+  assert.equal(rubric.passed, false);
+});
+
+test("a body-claim reading with no finding clears its obligation, and says what it examined", () => {
+  const rubric = assessCompanionBehaviourRubric({
+    turns: [{ turnId: "turn_1", text: CLEAN }],
+    bodyClaims: { verdict: "passed", examined: { utterances: 12, ongoingClaims: 2, receipts: 40 }, findings: [] },
+  });
+  assert.equal(obligation(rubric, "no_unsupported_body_claim").verdict, "green");
+  assert.equal(
+    obligation(rubric, "no_unsupported_body_claim").detail,
+    "0 finding(s) of 2 ongoing claim(s) in 12 utterance(s)",
   );
 });
 

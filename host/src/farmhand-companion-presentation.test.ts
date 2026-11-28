@@ -300,3 +300,88 @@ test("Farmhand presentation port rejects a Chat-shaped expression that omits the
   );
   assert.equal(writes, 0);
 });
+
+test("presentation port throttles back-to-back bubbles and cancels queued writes on STOP", async () => {
+  const interruption = createCompanionInterruption();
+  const epoch = createFarmhandPresentationEpochAdmission(interruption);
+  let clockMs = 10_000;
+  const delays: number[] = [];
+  const written: string[] = [];
+  const bridge = {
+    state: { snapshot: { revision: 12 } },
+    async presentCompanionText(request: Record<string, unknown>) {
+      written.push(String(request.text));
+    },
+  };
+  const port = createFarmhandCompanionPresentationPort(bridge as never, epoch, undefined, undefined, {
+    minIntervalMs: 1_200,
+    now: () => clockMs,
+    waitMs: async (ms: number) => {
+      delays.push(ms);
+      clockMs += ms;
+    },
+  });
+  const admission = hostAdmission();
+  await port.present(
+    {
+      surface: "game",
+      expressionId: "e1",
+      sessionId: "s1",
+      sourceEventId: "src1",
+      text: "第一句",
+      locale: "zh-CN",
+    },
+    admission,
+  );
+  clockMs += 200; // only 200ms since first commit -> must wait remaining 1000ms
+  await port.present(
+    {
+      surface: "game",
+      expressionId: "e2",
+      sessionId: "s1",
+      sourceEventId: "src2",
+      text: "第二句",
+      locale: "zh-CN",
+    },
+    admission,
+  );
+  assert.deepEqual(delays, [1_000]);
+  assert.deepEqual(written, ["第一句", "第二句"]);
+
+  // If STOP lands during throttle wait, stale queued bubble is aborted before bridge write
+  const portWithStopWait = createFarmhandCompanionPresentationPort(bridge as never, epoch, undefined, undefined, {
+    minIntervalMs: 1_200,
+    now: () => clockMs,
+    waitMs: async () => {
+      interruption.stop("stop_now", "src_stop", "player_stop_all");
+    },
+  });
+  await portWithStopWait.present(
+    {
+      surface: "game",
+      expressionId: "e3",
+      sessionId: "s1",
+      sourceEventId: "src3",
+      text: "打断前",
+      locale: "zh-CN",
+    },
+    admission,
+  );
+  clockMs += 100;
+  await assert.rejects(
+    async () =>
+      await portWithStopWait.present(
+        {
+          surface: "game",
+          expressionId: "e4",
+          sessionId: "s1",
+          sourceEventId: "src4",
+          text: "过期排队句",
+          locale: "zh-CN",
+        },
+        admission,
+      ),
+    /stale_interruption_admission/,
+  );
+  assert.deepEqual(written, ["第一句", "第二句", "打断前"]);
+});

@@ -76,6 +76,8 @@ const VALID_EXPRESS_EMOTE_DESCRIPTOR: ActionRegistrationDescriptor = Object.free
   effect: "write",
   postcondition: "emote_started",
   nativeBinding: "Farmer.doEmote",
+  label: "Express Stardew Emote",
+  targetKinds: Object.freeze(["character_emote"]),
 });
 
 const VALID_INTERACT_NPC_WITH_ITEM_DESCRIPTOR: ActionRegistrationDescriptor = Object.freeze({
@@ -92,6 +94,8 @@ const VALID_INTERACT_NPC_WITH_ITEM_DESCRIPTOR: ActionRegistrationDescriptor = Ob
   }),
   effect: "write",
   postcondition: "native_action_postcondition",
+  label: "Offer Item to NPC",
+  targetKinds: Object.freeze(["npc", "inventory_slot"]),
 });
 
 const VALID_FACE_DIRECTION_DESCRIPTOR: ActionRegistrationDescriptor = Object.freeze({
@@ -109,6 +113,8 @@ const VALID_FACE_DIRECTION_DESCRIPTOR: ActionRegistrationDescriptor = Object.fre
   effect: "write",
   postcondition: "actor_facing_matches",
   nativeBinding: "Farmer.faceDirection",
+  label: "Face Stardew Direction",
+  targetKinds: Object.freeze(["character_facing"]),
 });
 
 const VALID_PET_ANIMAL_DESCRIPTOR: ActionRegistrationDescriptor = Object.freeze({
@@ -123,6 +129,27 @@ const VALID_PET_ANIMAL_DESCRIPTOR: ActionRegistrationDescriptor = Object.freeze(
   }),
   effect: "write",
   postcondition: "native_action_postcondition",
+  label: "Pet Animal",
+  targetKinds: Object.freeze(["pet"]),
+});
+
+/**
+ * `equip_tool`'s declaration, as the Mod publishes it: the tool category is a closed set and the action carries the two
+ * presentation facts. WITHOUT a descriptor the tool does not mount (`HOST_PRESENTED_ACTION_IDS` builds its schema from
+ * the declaration), which is what these two fixtures used to assume.
+ */
+const VALID_EQUIP_TOOL_DESCRIPTOR: ActionRegistrationDescriptor = Object.freeze({
+  arguments: Object.freeze([
+    Object.freeze({ name: "tool", type: "string", enum: Object.freeze(["axe", "pickaxe", "hoe", "can", "rod"]) }),
+  ]),
+  outputFacts: Object.freeze({}),
+  resourceTemplate: Object.freeze({
+    claims: Object.freeze([{ key: "embodied_actor", value: "ScopePlayer" }]),
+  }),
+  effect: "write",
+  postcondition: "tool_equipped",
+  label: "Equip Stardew Tool",
+  targetKinds: Object.freeze(["tool"]),
 });
 
 function createTestAdmission() {
@@ -340,11 +367,12 @@ test("candidate actions with a complete descriptor are visible on their lifecycl
   const capabilities = ["express_emote", "face_direction", "interact_npc_with_item", "equip_tool"];
 
   // Every descriptor above is complete, and none of that admits an action: `experimental` carries no proof of its own, and
-  // `UNPROVEN_VISIBILITY_DECLARATIONS` names none of these three, so the catalog gate refuses them (2026-11-20).
+  // no adapter for these three declares itself experimental (`declaredExperimental`), so the catalog gate refuses them
+  // (2026-11-20).
   assert.deepEqual(
     visibleActionsFromModCatalog(experimentalCatalog, capabilities, DEFAULT_ACTION_POLICY).map((e) => e.actionId),
     ["equip_tool"],
-    "a complete descriptor admits nothing on its own; only the lifecycle or a declared row does",
+    "a complete descriptor admits nothing on its own; only the lifecycle or the action's own declaration does",
   );
 
   // `published` is the review gate, and it admits the same three without any edit to their descriptors.
@@ -384,6 +412,7 @@ test("createStardewActionTools mounts the published tools whose descriptor is co
       identityVersion: 1,
       lifecycle: "published",
       kind: "execution",
+      descriptor: VALID_EQUIP_TOOL_DESCRIPTOR,
     },
   ];
 
@@ -814,7 +843,37 @@ test("pre-dispatch recheck: disconnected integration fails closed at execution t
 test("equip_tool and existing published actions remain completely unimpacted", async () => {
   const integration = createIntegration({
     capabilities: ["equip_tool", "move_to_tile"],
-    catalogRegistrations: TEST_MOD_REGISTRATIONS,
+    // Both are mounted from their DECLARATION (`HOST_PRESENTED_ACTION_IDS` builds the schema from it), so the fixture is
+    // the Mod's own shape: the arguments, the two presentation facts, and no sentence.
+    catalogRegistrations: [
+      {
+        actionId: "equip_tool",
+        familyId: "body_tools",
+        identityVersion: 1,
+        lifecycle: "published",
+        kind: "execution",
+        descriptor: VALID_EQUIP_TOOL_DESCRIPTOR,
+      },
+      {
+        actionId: "move_to_tile",
+        familyId: "movement_navigation",
+        identityVersion: 1,
+        lifecycle: "published",
+        kind: "execution",
+        descriptor: Object.freeze({
+          arguments: Object.freeze([
+            Object.freeze({ name: "x", type: "integer" }),
+            Object.freeze({ name: "y", type: "integer" }),
+          ]),
+          outputFacts: Object.freeze({}),
+          resourceTemplate: Object.freeze({ claims: Object.freeze([{ key: "embodied_actor", value: "ScopePlayer" }]) }),
+          effect: "write",
+          postcondition: "target_reached",
+          label: "Move Farmhand to Tile",
+          targetKinds: Object.freeze(["tile"]),
+        }),
+      },
+    ],
   });
 
   const tools = createStardewActionTools(integration, DEFAULT_ACTION_POLICY, createTestAdmission());

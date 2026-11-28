@@ -409,7 +409,7 @@ export function auditSurfaceJourneys({ root = REPOSITORY_ROOT } = {}) {
 
 function report(reading) {
   process.stdout.write(
-    `surface_journeys surfaces=${reading.surfaces.length} reached=${reading.surfaces.length - reading.unreached.length} ` +
+    `surface_journeys surfaces examined ${reading.surfaces.length} reached=${reading.surfaces.length - reading.unreached.length} ` +
       `unreached=${reading.unreached.length} shared_ids=${reading.shared.length}\n`,
   );
   for (const surface of reading.surfaces) {

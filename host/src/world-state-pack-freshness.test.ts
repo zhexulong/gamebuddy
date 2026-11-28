@@ -25,7 +25,10 @@
  */
 
 import assert from "node:assert/strict";
+import { readdirSync, readFileSync } from "node:fs";
+import { dirname, join, relative } from "node:path";
 import test from "node:test";
+import { fileURLToPath } from "node:url";
 
 import { composeFactBrief, composeWorldState, provedPackCounts, type WorldStateReading } from "./fact-brief.js";
 import type { WorldFact } from "./event-pump.js";
@@ -223,3 +226,95 @@ test("pack_composition_without_a_delivery_is_unchanged", () => {
   const text = composeWorldState(agedReading(0));
   assert.match(seedLine(text), /种子: 2 花椰菜种子/u);
 });
+
+/**
+ * THE DEBT AS A NUMBER, because a number in a commit message is forgotten and a number a gate prints gets fixed.
+ *
+ * <p>
+ * WHAT THIS COUNTS. `provedPackCounts` still splits `key=val;` text to find the pair `(item, inventory_after)` - the same
+ * protocol the chore's `chore=` clause and the target list's `target=`/`removed=`/`changed=` were read out of. Those two
+ * were replaced by typed fields (`BodyProgramJournalNode.Chore`, `BodyProgramJournalNode.Evicted`); this one cannot be yet,
+ * because the pair is minted at twenty-four places, none of them through `ToolActionEvidence.Compose` - the dictionary +
+ * key-list seam a typed field could be threaded through without touching every handler's own string literal.
+ * </p>
+ *
+ * <p>
+ * THE POPULATION IS THE AUTHORITY, NOT A LIST HERE. Every production `.cs` file under `integrations/stardew` is read, and
+ * a line that writes `inventory_after=` in code (not in a comment) is one mint site. A site whose value is set as a
+ * dictionary member (`evidence["inventory_after"] = …`, the shape `Compose` takes) counts as convertible; every other site
+ * is an interpolated literal. Zero population is BLOCKED rather than green, because a count of nothing agrees with itself.
+ * </p>
+ *
+ * <p>
+ * IT MAY ONLY GO DOWN. `INTERPOLATED_PACK_COUNT_LITERALS` is the number this branch leaves behind, and a site converted to
+ * the dictionary seam has to LOWER it - a ceiling nobody lowers stops meaning anything once the work pauses.
+ * </p>
+ */
+test("pack_count_mint_sites_are_counted: the debt is a printed reading, not a note in a message", () => {
+  const sites: { file: string; line: number; composed: boolean }[] = [];
+  for (const file of modProductionSources()) {
+    for (const [index, line] of file.source.split("\n").entries()) {
+      const trimmed = line.trim();
+      if (!trimmed.includes("inventory_after=")) continue;
+      // A COMMENT IS NOT A PRODUCER: the incident histories quote `inventory_after=0`, and a gate that counted them would
+      // report a population no code produced.
+      if (trimmed.startsWith("//") || trimmed.startsWith("*")) continue;
+      sites.push({ file: file.path, line: index + 1, composed: line.includes('["inventory_after"] =') });
+    }
+  }
+  const composed = sites.filter((site) => site.composed);
+  const literals = sites.filter((site) => !site.composed);
+  console.log(
+    `pack count mint sites: ${String(sites.length)} · via Compose: ${String(composed.length)} · interpolated literals: ${String(literals.length)}`,
+  );
+  assert.ok(
+    sites.length > 0,
+    'no `inventory_after=` producer was found in integrations/stardew: the scan is reading the wrong tree, which is not the same answer as "the debt is paid"',
+  );
+  assert.equal(
+    composed.length + literals.length,
+    sites.length,
+    "every mint site belongs to exactly one of the two shapes",
+  );
+  assert.ok(
+    literals.length <= INTERPOLATED_PACK_COUNT_LITERALS,
+    `${String(literals.length)} mint sites write the pair as an interpolated literal, up from ${String(INTERPOLATED_PACK_COUNT_LITERALS)}: a new one is a new string no typed field can reach. Converted to the dictionary seam? Lower the ceiling in the same commit. New site? Write it as \`evidence["inventory_after"] = …\` and pass the dictionary to \`ToolActionEvidence.Compose\`. First offenders: ${literals
+      .slice(0, 3)
+      .map((site) => `${site.file}:${String(site.line)}`)
+      .join(", ")}`,
+  );
+});
+
+/**
+ * The ceiling this branch leaves: every `(item, inventory_after)` pair is still minted by a handler's own string literal.
+ *
+ * WHY THE NUMBER IS THE WHOLE OF IT. `provedPackCounts` reads that pair out of `key=val;` text, so each literal is one
+ * more place a reformatting turns "the pack holds none" into "the pack was not counted" - the `round75` defect (fourteen
+ * refusal turns printing `种子: 2` after both seeds had been planted). Making the debt countable is what keeps the next
+ * twenty-four from arriving unnoticed; the typed pair (`item`, `inventory_after`) lands with the first converted site.
+ */
+const INTERPOLATED_PACK_COUNT_LITERALS = 24;
+
+/**
+ * Every production `.cs` file of the Mod, read from the repository - the suite itself runs emitted JavaScript.
+ *
+ * The SAME population rule the reader's own gate uses: `tests/` is the fixtures' tree, and `bin/`/`obj/` are build output,
+ * so neither can stand in for a producer.
+ */
+function modProductionSources(): readonly { path: string; source: string }[] {
+  const root = join(dirname(dirname(dirname(fileURLToPath(import.meta.url)))), "integrations", "stardew");
+  const files: { path: string; source: string }[] = [];
+  const walk = (directory: string): void => {
+    for (const entry of readdirSync(directory, { withFileTypes: true })) {
+      const full = join(directory, entry.name);
+      if (entry.isDirectory()) {
+        if (["bin", "obj", "tests", "node_modules"].includes(entry.name)) continue;
+        walk(full);
+        continue;
+      }
+      if (entry.name.endsWith(".cs")) files.push({ path: relative(root, full), source: readFileSync(full, "utf8") });
+    }
+  };
+  walk(root);
+  return files;
+}

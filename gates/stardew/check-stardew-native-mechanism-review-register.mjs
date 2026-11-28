@@ -78,6 +78,9 @@ async function main() {
     {},
   );
   process.stdout.write(
+    `mechanisms examined ${result.mechanismCount} · review records examined ${result.recordCount} · in-scope mechanisms examined ${result.inScopeMechanismIds.length}\n`,
+  );
+  process.stdout.write(
     `${JSON.stringify({ status: "valid", mechanismCount: result.mechanismCount, recordCount: result.recordCount, unresolvedCount: result.unresolvedCount, inScopeMechanismCount: result.inScopeMechanismIds.length, dispositionCounts })}\n`,
   );
 }

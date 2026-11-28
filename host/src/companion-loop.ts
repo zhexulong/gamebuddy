@@ -13,7 +13,11 @@ import {
   turnAccountLine,
   turnProductionOf,
 } from "./event-pump.js";
-import { type ExpressionTurnGate, EXPRESSION_ONLY_TOOL_NAMES } from "./expression-turn-gate.js";
+import {
+  type ExpressionTurnGate,
+  EXPRESSION_ONLY_TOOL_NAMES,
+  resetExpressionTurnGate,
+} from "./expression-turn-gate.js";
 import {
   attachNativeCompanionContent,
   NATIVE_BUBBLE_DELIVERY_UNIT,
@@ -610,7 +614,7 @@ export class CompanionLoop {
     // turn already running (`takeSteerableOnly`): it opens nothing, so it neither binds nor clears the gate. A turn the
     // person opened binds it CLOSED, which is the answer the guard depends on - `player_input` is never world-opened.
     const gateBound = opener !== undefined && this.#expressionTurnGate !== undefined;
-    if (gateBound) this.#expressionTurnGate!.worldOpened = opener !== TURN_OPENING.playerInput;
+    if (gateBound) resetExpressionTurnGate(this.#expressionTurnGate!, opener !== TURN_OPENING.playerInput);
     try {
       if (tracksPlayerDelivery) this.#queuedPlayerDelivery = true;
       this.#cancelQueuedDelivery = resolveCancelled;
@@ -1017,7 +1021,7 @@ export class CompanionLoop {
     } finally {
       // The gate answers for ONE turn, so it closes with it: a tool that runs while no turn is in flight (a steer, an
       // after-settle callback) must never read the previous turn's opener and end something that is not its own.
-      if (gateBound) this.#expressionTurnGate!.worldOpened = false;
+      if (gateBound) resetExpressionTurnGate(this.#expressionTurnGate!, false);
       // Both spans close on every ending, including the paths that never reached Pi's settlement, so a turn that was
       // cancelled or refused leaves a measured ending instead of an open span that reads like a frozen stage.
       deliverySpan?.end();

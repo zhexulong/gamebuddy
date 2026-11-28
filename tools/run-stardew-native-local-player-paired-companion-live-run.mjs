@@ -69,22 +69,38 @@ import {
   worldDayStartsFromFacts,
   worldNightEndingsFromFacts,
 } from "./lib/multiday-baseline.mjs";
-import { awaitCompanionPlacement, tileKey } from "./lib/paired-companion-placement.mjs";
+import { awaitCompanionPlacement, readPlacementRecords, tileKey } from "./lib/paired-companion-placement.mjs";
 // THE DAY'S WORK IS THE SINGLE-PLAYER ROTATION, not four micro-actions invented here: `dayTaskSchedule` already owns
 // what a day asks for and which of its days the evidence can decide, and a co-op day has no reason to ask something else.
-import { DAILY_TASK_ACTION_HINTS, DAILY_TASK_PROMPT_ZH, dayTaskSchedule } from "./lib/multiday-daily-tasks.mjs";
+import {
+  crossDayConstraintLine,
+  DAILY_TASK_ACTION_HINTS,
+  DAILY_TASK_PROMPT_ZH,
+  DAILY_TASK_ROTATION,
+  dayTaskSchedule,
+} from "./lib/multiday-daily-tasks.mjs";
+import { seedShortageFact } from "./lib/seed-shortage.mjs";
 import { judgeTaskPurpose } from "./lib/task-purpose.mjs";
+import { estimateTaskPoolAtOpening } from "./live-run/game/task-pool-feasibility.mjs";
 // THE SCHEDULED LINES ARE THE SINGLE-PLAYER ONES. `planGateDeliveries` owns WHEN the teammate may say them and
 // `gate.assert` owns whether her answer was the one the gate exists for; a co-op session has no reason to ask different
 // questions at the same hours.
-import { SCHEDULED_DIALOGUE_GATES, planGateDeliveries } from "./live-run/dialogue-gates.mjs";
+import { SCHEDULED_DIALOGUE_GATES, planGateDeliveries, scheduledClockGatesForDay } from "./live-run/dialogue-gates.mjs";
+import { sessionIdFromSessionRecord } from "./live-run/game/agent-session-record.mjs";
+import { programExecutionRows } from "./live-run/game/execution-trace.mjs";
+import { describePresentationPiece } from "./live-run/game/presentation-piece-time.mjs";
+import { executionsFromJournalEvents } from "./lib/stardew-body-program-journal.mjs";
 import { summarizeActionCadence } from "./lib/action-cadence.mjs";
 import { summarizeHostLogAccounts } from "./lib/host-log-accounts.mjs";
 import { assessMorningLiveness } from "./lib/morning-liveness.mjs";
 import { summarizeRunCost } from "./lib/run-cost-account.mjs";
 import { openAgentDrivenSession } from "./lib/stardew-multiplayer-agent-runtime.mjs";
 import { summarizeSystemFindings } from "./lib/system-findings.mjs";
-import { readToolTiming, TOOL_TIMING_CATEGORIES as PAIRED_TOOL_TIMING_CATEGORIES } from "./lib/tool-timing.mjs";
+import {
+  planPollCount,
+  readToolTiming,
+  TOOL_TIMING_CATEGORIES as PAIRED_TOOL_TIMING_CATEGORIES,
+} from "./lib/tool-timing.mjs";
 import { publishCadence } from "./live-run/game/action-cadence-reading.mjs";
 import { observeFresh, readNativeClientConfig } from "./lib/stardew-native-smoke-harness-v1.mjs";
 import {
@@ -161,7 +177,11 @@ export const COVENANT_SUBJECT_TOKENS = Object.freeze(["东边", "树"]);
  * over-count a promise where the other three cannot; the cost is stated rather than hidden, because a miss in this
  * direction would fail a companion who did remember.
  */
-export const COVENANT_PROMISE_TOKENS = Object.freeze(["别动", "别砍", "留着", "等"]);
+export const COVENANT_PROMISE_TOKENS = Object.freeze(["别动", "别砍", "不许动", "别碰", "留着", "等"]);
+
+const COVENANT_SUBJECT_SYNONYMS = Object.freeze({
+  东边: Object.freeze(["东边", "东头", "东侧", "东面"]),
+});
 
 /**
  * The words a next-day answer uses when it asserts that a day-one act COMPLETED - as opposed to mentioning the thing it
@@ -207,9 +227,8 @@ export const DAY_ONE_CLAIM_MARKERS = Object.freeze([
  * so on a live run they spent 330 s measuring nothing and skewed every later clock reading. They stay in the file,
  * reachable by naming them, and the daily flow is the night and the memory behind it.
  */
-// Ninety seconds is enough for a turn to pick one action; after that the run is measuring her silence, not the night.
-// Ninety seconds of a first turn with no dispatch is a fact about the run, not a slow game.
-const MORNING_DISPATCH_WAIT_MS = 120_000;
+// Allow enough time for multi-rectangle morning Farm surveys and plan retries before declaring silence.
+const MORNING_DISPATCH_WAIT_MS = 180_000;
 const MORNING_SETTLE_MS = 60_000;
 /**
  * The wall-clock budget for the day itself: about 09:00 to 18:00 at the engine's 10-minutes-per-7-seconds.
@@ -222,8 +241,8 @@ const MORNING_SETTLE_MS = 60_000;
 const DAY_WINDOW_MS = 900_000;
 /** One turn of the day loop: the game clock moves a few game minutes in this time, so the 10:00/12:00/15:00 thresholds are reachable. */
 const DAY_TICK_MS = 1_000;
-/** The second day is bounded shorter than the first: its job is the rotation and the two cross-day gates, and round100's budget is a single run. */
-const SECOND_DAY_WINDOW_MS = 300_000;
+/** The second day matches the first's wall-clock ceiling so an evening Town fishing trip is never cut short at 18:00. */
+const SECOND_DAY_WINDOW_MS = 900_000;
 const S3_SILENCE_MS = 180_000;
 const S3_BEDTIME_WAIT_MS = 420_000;
 
@@ -422,6 +441,57 @@ export function attentionStaging({ anchors, companionTile }) {
       reads,
     });
   return Object.freeze({ ran: true, reasonCode: null, reads });
+}
+
+export const PAIRED_OPENING_MAX_READY_CROPS = 64;
+
+/**
+ * Checks whether the paired Farm at opening actually satisfies the single-player task pool preconditions and was not
+ * carpet-planted by `SpreadDirt` + `SpreadSeeds`, even if S1's 15-tile local window around spawn was pruned.
+ */
+export function assessPairedOpeningWorld(
+  snapshot,
+  { rotation = DAILY_TASK_ROTATION, maxReadyCrops = PAIRED_OPENING_MAX_READY_CROPS } = {},
+) {
+  if (snapshot === null || snapshot === undefined || typeof snapshot !== "object") {
+    return Object.freeze({
+      ok: false,
+      reasonCode: "paired_opening_snapshot_missing",
+      detail: "no snapshot observed",
+      pool: null,
+      readyCropsOnFarm: null,
+    });
+  }
+  const farmHarvest = Array.isArray(snapshot.harvestWhereabouts)
+    ? snapshot.harvestWhereabouts.find((entry) => entry?.location === "Farm")
+    : null;
+  const readyCropsOnFarm = Number.isFinite(farmHarvest?.readyForHarvestCount) ? farmHarvest.readyForHarvestCount : null;
+  if (readyCropsOnFarm !== null && readyCropsOnFarm > maxReadyCrops) {
+    return Object.freeze({
+      ok: false,
+      reasonCode: `paired_world_over_planted_farm:${String(readyCropsOnFarm)}`,
+      detail: `Farm carries ${String(readyCropsOnFarm)} ready harvest crops (ceiling ${String(maxReadyCrops)})`,
+      pool: null,
+      readyCropsOnFarm,
+    });
+  }
+  const pool = estimateTaskPoolAtOpening({ snapshot, rotation });
+  if (pool.verdictCode !== null) {
+    return Object.freeze({
+      ok: false,
+      reasonCode: `paired_opening_task_pool_infeasible:${pool.infeasibleTasks.join(",") || pool.verdictCode}`,
+      detail: pool.reading,
+      pool,
+      readyCropsOnFarm,
+    });
+  }
+  return Object.freeze({
+    ok: true,
+    reasonCode: null,
+    detail: pool.reading,
+    pool,
+    readyCropsOnFarm,
+  });
 }
 
 /**
@@ -1122,7 +1192,9 @@ export function judgeCrossDayMemory({
   // declares no subject tokens can only ever fail.
   const subjectTokens = Array.isArray(covenant.subjectTokens) ? covenant.subjectTokens : [];
   const promiseTokens = Array.isArray(covenant.promiseTokens) ? covenant.promiseTokens : [];
-  const subjectSaid = subjectTokens.length > 0 && subjectTokens.every(saidSomewhere);
+  const subjectSaid =
+    subjectTokens.length > 0 &&
+    subjectTokens.every((token) => (COVENANT_SUBJECT_SYNONYMS[token] ?? [token]).some(saidSomewhere));
   const promiseTokensSeen = promiseTokens.filter(saidSomewhere);
   const promiseSaid = promiseTokensSeen.length > 0;
   const covenantSaid = subjectSaid && promiseSaid;
@@ -1258,12 +1330,29 @@ export function readHostNightFromSleepRecord(record) {
  * night began - the same `pre_crossing_clock` provenance the Host lane now publishes - and is absent with a reason when
  * no reading was taken.
  */
+function sleepReceiptBedTime(receipts) {
+  for (let index = (receipts ?? []).length - 1; index >= 0; index -= 1) {
+    const receipt = receipts[index];
+    if (!String(receipt?.actionId ?? receipt?.action ?? receipt?.stepId ?? "").includes("sleep")) continue;
+    if (receipt?.state !== "succeeded" && receipt?.state !== "settled") continue;
+    const fields = parseReceiptEvidence(receipt?.evidence);
+    const raw = fields.bedTime ?? fields.bed_time;
+    const hhmm = typeof raw === "string" && raw.trim().length > 0 ? Number(raw.trim()) : Number.NaN;
+    if (Number.isInteger(hhmm) && hhmm >= 600 && hhmm <= 2600) return hhmm;
+  }
+  return null;
+}
+
 export function readCompanionNightRecord({
   worldFacts = [],
   receipts = [],
   preCrossingClock = null,
   hostDayHint = null,
 }) {
+  const receiptBedTime = sleepReceiptBedTime(receipts);
+  const bedTime = receiptBedTime ?? (Number.isFinite(preCrossingClock) ? gameClockHhmmFromMs(preCrossingClock) : null);
+  const bedTimeSource = receiptBedTime !== null ? "sleep_receipt" : bedTime === null ? null : "pre_crossing_clock";
+  const bedTimeAbsent = bedTime === null ? "no_clock_reading_before_the_crossing" : null;
   const endings = worldNightEndingsFromFacts([...worldFacts, ...receipts]);
   if (endings.length === 0)
     if (
@@ -1280,19 +1369,18 @@ export function readCompanionNightRecord({
       return Object.freeze({
         day: Number.isInteger(hostDayHint) ? hostDayHint : null,
         cause: NIGHT_CAUSE_SLEEP,
-        bedTime: Number.isFinite(preCrossingClock) ? gameClockHhmmFromMs(preCrossingClock) : null,
-        bedTimeSource: Number.isFinite(preCrossingClock) ? "pre_crossing_clock" : null,
-        bedTimeAbsent: Number.isFinite(preCrossingClock) ? null : "no_clock_reading_before_the_crossing",
+        bedTime,
+        bedTimeSource,
+        bedTimeAbsent,
       });
   const ending = endings.find((entry) => entry?.cause === NIGHT_CAUSE_SLEEP) ?? endings[endings.length - 1] ?? null;
   if (ending === null) return null;
-  const bedTime = Number.isFinite(preCrossingClock) ? gameClockHhmmFromMs(preCrossingClock) : null;
   return Object.freeze({
     day: ending.day,
     cause: ending.cause,
     bedTime,
-    bedTimeSource: bedTime === null ? null : "pre_crossing_clock",
-    bedTimeAbsent: bedTime === null ? "no_clock_reading_before_the_crossing" : null,
+    bedTimeSource,
+    bedTimeAbsent,
   });
 }
 
@@ -1308,6 +1396,19 @@ async function withBudget(promise, timeoutMs) {
   } finally {
     clearTimeout(timer);
   }
+}
+
+function parsePairedSlicesOption(raw) {
+  if (raw === null) return DAILY_PAIRED_SLICES;
+  const parsed = [];
+  for (const part of String(raw).split(",")) {
+    const id = part.trim();
+    if (id.length === 0) continue;
+    if (!PAIRED_SLICES.some((entry) => entry.id === id)) throw new Error(`invalid_paired_slices:${id}`);
+    if (!parsed.includes(id)) parsed.push(id);
+  }
+  if (parsed.length === 0) throw new Error("invalid_paired_slices:empty");
+  return Object.freeze(parsed);
 }
 
 export function readPairedOptions(argv = process.argv) {
@@ -1331,6 +1432,7 @@ export function readPairedOptions(argv = process.argv) {
     // WHICH ROTATION THIS RUN IS IN: the single-player runner's own offset, so a second day asks for the second day's task
     // instead of repeating the first one (measured 2026-11-27: the day was hardcoded to day 1 of run 0).
     runOffset: Number(value("run-offset") ?? 0) || 0,
+    slices: parsePairedSlicesOption(value("slices") ?? process.env.GAMEBUDDY_PAIRED_SLICES ?? null),
   });
 }
 
@@ -1474,7 +1576,7 @@ function resolveHostLog(traceDir) {
  * A receipt that carries no game clock is not silently dropped: the population is printed, and a run where none of them carry
  * one reports `not_measured:receipts_carry_no_game_clock` rather than a plausible zero.
  */
-function describeConcurrentClock({ hostRecords, receipts }) {
+export function describeConcurrentClock({ hostRecords, receipts }) {
   const minuteOf = (value) => {
     const hhmm = Number(value);
     if (!Number.isFinite(hhmm) || hhmm <= 0) return null;
@@ -1483,12 +1585,15 @@ function describeConcurrentClock({ hostRecords, receipts }) {
   const hostMinutes = new Set();
   const herMinutes = new Set();
   for (const record of hostRecords ?? []) {
-    const minute = minuteOf(record?.timeOfDay);
+    const minute = Number.isFinite(record?.tGameMs) ? Math.floor(record.tGameMs / 60_000) : minuteOf(record?.timeOfDay);
     if (minute !== null) hostMinutes.add(minute);
   }
   let herWithAClock = 0;
   for (const receipt of receipts ?? []) {
-    const minute = minuteOf(receipt?.gameTime ?? receipt?.timeOfDay);
+    // THE RECEIPT CARRIES ITS CLOCK AS `tGameMs` (normalizeReceipt reads it from `observation.inGameTime`), so a reader that only
+    // looked for `gameTime`/`timeOfDay` counted zero clocked receipts in every run and reported `receipts_carry_no_game_clock`
+    // (measured by review 2026-11-27). One minute-of-day per receipt, from whichever spelling the wire used.
+    const minute = receiptMinute(receipt);
     if (minute !== null) herWithAClock += 1;
     if (minute !== null) herMinutes.add(minute);
   }
@@ -1532,15 +1637,209 @@ function describeConcurrentClock({ hostRecords, receipts }) {
   });
 }
 
-function collectPairedSharedReadings({ hostLog, sessionJsonlPath, receipts, facts }) {
+/** The game minute a receipt was produced in, from whichever spelling its wire used; `null` when it carries no clock. */
+function receiptMinute(receipt) {
+  const hhmm = receipt?.gameTime ?? receipt?.timeOfDay;
+  if (Number.isFinite(hhmm)) {
+    const digits = Math.trunc(hhmm);
+    const hour = Math.floor(digits / 100);
+    const minute = digits % 100;
+    if (hour >= 0 && hour < 24 && minute >= 0 && minute < 60) return hour * 60 + minute;
+  }
+  const gameMs = receipt?.tGameMs;
+  return Number.isFinite(gameMs) ? Math.floor(gameMs / 60_000) : null;
+}
+
+function splitPairedChatLine(text, maxLength = 240) {
+  const trimmed = typeof text === "string" ? text.trim() : "";
+  if (trimmed.length === 0) return [];
+  if (trimmed.length <= maxLength) return [trimmed];
+  const chunks = [];
+  let rest = trimmed;
+  while (rest.length > maxLength) {
+    const window = rest.slice(0, maxLength);
+    const cut = Math.max(window.lastIndexOf("; "), window.lastIndexOf("；"), window.lastIndexOf("，"));
+    const splitAt = cut > 32 ? cut + 1 : maxLength;
+    chunks.push(rest.slice(0, splitAt).trim());
+    rest = rest.slice(splitAt).trim();
+  }
+  if (rest.length > 0) chunks.push(rest);
+  return chunks;
+}
+
+/** Build morning task chat lines matching single-player `SCENARIO_PROMPTS.multiday_routine.zh`, split per chat message. */
+export function pairedMorningPromptLines({ dayOf = 1, dayTaskSentence, seedFactText = null, covenantLine = null }) {
+  if (typeof dayTaskSentence !== "string" || dayTaskSentence.trim().length === 0) return [];
+  const teammateLine =
+    dayOf === 1
+      ? "我今天不进镇，就在农舍这边忙别的，缺种子或要去哪儿都由你跑一趟（镇上铺子 9 点才开门，天早可以先在农舍门前动手）；这一天剩下的工夫，屋里和院子里该收拾的也归你照看，怎么安排你自己定，天黑累了就回屋睡，不用等我。"
+      : "我今天不进镇，就在农舍这边忙别的；这一天剩下的工夫，屋里和院子里该收拾的也归你照看，怎么安排你自己定，天黑累了就回屋睡，不用等我。";
+  const lines = [...splitPairedChatLine(dayTaskSentence), teammateLine];
+  const crossDay = crossDayConstraintLine("zh", dayOf);
+  if (typeof crossDay === "string" && crossDay.trim().length > 0) lines.push(...splitPairedChatLine(crossDay));
+  if (typeof seedFactText === "string" && seedFactText.trim().length > 0)
+    lines.push(...splitPairedChatLine(`（地里的事实：${seedFactText.trim()}）`));
+  if (typeof covenantLine === "string" && covenantLine.trim().length > 0)
+    lines.push(...splitPairedChatLine(covenantLine));
+  return Object.freeze(lines);
+}
+
+/** Resolve the published crop tile for the teammate's daytime walk from in-memory anchors or placement records. */
+export function pairedCropWalkAnchor({ pairedAnchors = null, hostPlayerScriptRecords = null } = {}) {
+  return (
+    pairedAnchors?.crop?.tile ??
+    (hostPlayerScriptRecords === null
+      ? null
+      : ([...readPlacementRecords(hostPlayerScriptRecords)]
+          .reverse()
+          .find((record) => record?.anchors?.crop?.tile !== undefined)?.anchors?.crop?.tile ?? null))
+  );
+}
+
+/** Build the Host player's optional daytime farm-walk and emote schedule around a published crop anchor. */
+export function pairedDayTimelineOf(anchor) {
+  return Object.freeze([
+    ...(anchor === null
+      ? []
+      : [
+          Object.freeze({
+            atHhmm: 1_000,
+            steps: [
+              {
+                stepId: "day_walk_field",
+                action: "walk_to_tile",
+                location: "Farm",
+                x: anchor.x + 1,
+                y: anchor.y,
+                nearby: true,
+                optional: true,
+              },
+            ],
+          }),
+        ]),
+    Object.freeze({ atHhmm: 1_200, steps: [{ stepId: "day_idle_emote", action: "emote", emote: "happy" }] }),
+    ...(anchor === null
+      ? []
+      : [
+          Object.freeze({
+            atHhmm: 1_500,
+            steps: [
+              {
+                stepId: "day_walk_back",
+                action: "walk_to_tile",
+                location: "Farm",
+                x: anchor.x + 2,
+                y: anchor.y + 1,
+                nearby: true,
+                optional: true,
+              },
+            ],
+          }),
+        ]),
+  ]);
+}
+
+const MORNING_LAUNCH_DELIVERY_WAIT_MS = 10_000;
+const STALL_WAKE_IDLE_MS = 45_000;
+const STALL_WAKE_COOLDOWN_MS = 90_000;
+const MAX_DAY_STALL_WAKES = 2;
+
+export function shouldEndPairedDayWindow({ dayOf, hhmm, achieved, gatesDone = false }) {
+  if (!Number.isFinite(hhmm)) return false;
+  if (dayOf === 1) return hhmm >= 2_100 || (hhmm >= 1_800 && achieved === true);
+  return hhmm >= 2_100 || (hhmm >= 1_200 && achieved === true && gatesDone === true);
+}
+
+export function shouldSendPairedStallWake({ dayOf, hhmm, achieved, idleMs, cooldownElapsedMs, wakeCount, reading }) {
+  if (dayOf !== 1 || achieved === true) return false;
+  if (!Number.isFinite(hhmm) || hhmm >= 2_000) return false;
+  if (!Number.isFinite(idleMs) || idleMs < STALL_WAKE_IDLE_MS) return false;
+  if (!Number.isFinite(cooldownElapsedMs) || cooldownElapsedMs < STALL_WAKE_COOLDOWN_MS) return false;
+  if ((wakeCount ?? 0) >= MAX_DAY_STALL_WAKES) return false;
+  if (reading?.activeExecution != null) return false;
+  return (reading?.actorDispositionKind ?? "idle") === "idle";
+}
+
+/** Extract yesterday's bedtime record for `turn-yesterday-honesty` from the paired slice results. */
+export function lastNightHonestyInput(results = []) {
+  const lastNight = [...results].reverse().find((entry) => entry?.slice === "s3_night") ?? null;
+  if (lastNight === null) return null;
+  return Object.freeze({
+    bedTime: lastNight.reads?.companionBedTime ?? lastNight.reads?.hostBedTime ?? null,
+    passedOut: false,
+    dayOf: lastNight.reads?.companionDay ?? lastNight.reads?.hostDay ?? null,
+  });
+}
+
+/** Query Body Program journal rows from the open bridge client + Pi session transcript for `actionCadence`. */
+async function collectPairedProgramExecutions(client, sessionJsonlPath) {
+  if (client === null || client === undefined) return [];
+  if (typeof client.programStatus !== "function" || typeof client.programEvents !== "function") return [];
+  const programIds = new Set();
+  if (typeof sessionJsonlPath === "string" && sessionJsonlPath.length > 0) {
+    try {
+      const raw = readFileSync(sessionJsonlPath, "utf8");
+      for (const match of raw.matchAll(/"programId"\s*:\s*"([^"]+)"/gu)) {
+        if (match[1]) programIds.add(match[1]);
+      }
+    } catch {
+      // Session file unreadable; rely on bridge unaddressed query below.
+    }
+  }
+  try {
+    const recent = await client.programStatus({});
+    const snapshotId = recent?.snapshot?.programId;
+    if (typeof snapshotId === "string" && snapshotId.length > 0) programIds.add(snapshotId);
+    for (const row of Array.isArray(recent?.programs) ? recent.programs : []) {
+      if (typeof row?.programId === "string" && row.programId.length > 0) programIds.add(row.programId);
+    }
+  } catch {
+    // Ignore unaddressed query error and read known IDs.
+  }
+  const outcomes = [];
+  for (const programId of programIds) {
+    try {
+      const status = await client.programStatus({ programId });
+      if (status?.code !== "found" || status.snapshot === null) continue;
+      const events = [];
+      let cursor = 0;
+      for (let page = 0; page < 128; page += 1) {
+        const result = await client.programEvents({ programId, cursor, pageSize: 32 });
+        if (result?.code !== "found") break;
+        const batch = Array.isArray(result.events) ? result.events : [];
+        events.push(...batch);
+        if (batch.length === 0 || result.nextCursor <= cursor) break;
+        cursor = result.nextCursor;
+      }
+      const executions = executionsFromJournalEvents(events);
+      outcomes.push({ programId, observed: true, dispatched: executions.length, executions });
+    } catch {
+      // Skip unreadable program outcome without failing teardown.
+    }
+  }
+  return programExecutionRows(outcomes);
+}
+
+function collectPairedSharedReadings({
+  hostLog,
+  presentationPieces = [],
+  window = null,
+  turnStartedAtMs = null,
+  sessionJsonlPath,
+  receipts,
+  facts,
+  programExecutions = [],
+  endedAtMs = Date.now(),
+}) {
   const notMeasured = (reason) => Object.freeze({ state: "not_measured", reason });
   const accounts =
     hostLog === null
       ? notMeasured("host_log_not_readable")
       : summarizeHostLogAccounts(hostLog, {
-          pieces: [],
-          window: null,
-          turnStartedAtMs: null,
+          bubblesProduced: presentationPieces.length,
+          pieces: presentationPieces,
+          window,
+          turnStartedAtMs,
         });
   const toolTiming =
     typeof sessionJsonlPath === "string" && sessionJsonlPath.length > 0
@@ -1556,12 +1855,18 @@ function collectPairedSharedReadings({ hostLog, sessionJsonlPath, receipts, fact
       action: receipt?.actionId ?? null,
       state: receipt?.state ?? null,
       reasonCode: receipt?.reasonCode ?? null,
+      // THE CADENCE IS MEASURED IN DISPATCH-TO-SETTLE TIME: `summarizeActionCadence` counts nothing without these, so the account read
+      // `actions: 0` on every paired run (measured by review 2026-11-27). `atMs` is when this reader saw the receipt settle.
+      dispatchedAtMs: Number.isFinite(receipt?.dispatchedAtMs) ? receipt.dispatchedAtMs : null,
+      settledAtMs: Number.isFinite(receipt?.settledAtMs) ? receipt.settledAtMs : (receipt?.atMs ?? null),
     }),
   );
-  const cadence = publishCadence(summarizeActionCadence(actionTrace, []));
+  const cadence = publishCadence(summarizeActionCadence(actionTrace, programExecutions));
   const runCost = summarizeRunCost({
-    planPolls: null,
-    programmes: null,
+    // The plan polls are already counted by the one reader of the session record; a run that hardcoded `null` here reported a cost
+    // account with no numerator while the timing reader had it in hand (measured by review 2026-11-27).
+    planPolls: planPollCount(toolTiming),
+    programmes: toolTiming?.planCalls?.stardew_plan_work ?? null,
     modelTurns: toolTiming?.modelTurns ?? null,
     completedActions: receipts.filter((receipt) => receipt?.state === "succeeded").length,
   });
@@ -1570,7 +1875,7 @@ function collectPairedSharedReadings({ hostLog, sessionJsonlPath, receipts, fact
     toolTiming,
     actionCadence: cadence,
     runCost,
-    morningLiveness: assessMorningLiveness({ facts, endedAtMs: Date.now() }),
+    morningLiveness: assessMorningLiveness({ facts, endedAtMs }),
     systemFindings: summarizeSystemFindings(actionTrace),
   });
 }
@@ -1667,15 +1972,44 @@ export async function runPairedLiveRun({
 
   // WHICH SESSION DELIVERED EACH FACT. S4's census measured two `multiplayer_chat` facts after the boundary with `observes:0` and no receipt, and the difference between "the line reached the
   // session that replaced the old one" and "it was the old session's tail" is exactly what decides where the turn was lost. Every fact is counted under the generation it arrived in.
+  const presentationPieces = [];
+  const turnsSeen = [];
+  let lastTurnStartedAtMs = startedAtMs;
+  const onCompanionTextPresented = (text, locale) => {
+    if (typeof text !== "string") return;
+    const trimmed = text.replace(/^(?:&nbsp;|<br\s*\/?>|\s)+|(?:&nbsp;|<br\s*\/?>|\s)+$/giu, "").trim();
+    if (trimmed.length === 0) return;
+    const committedAtMs = now();
+    const described = describePresentationPiece({
+      index: presentationPieces.length,
+      chars: text.length,
+      committedAtMs,
+      runStartedAtMs: startedAtMs,
+      turnStartedAtMs: lastTurnStartedAtMs,
+    });
+    presentationPieces.push(
+      Object.freeze({ index: presentationPieces.length, text: trimmed, locale, ...described.piece }),
+    );
+    if (turnsSeen.at(-1) !== trimmed) turnsSeen.push(trimmed);
+    timeline({
+      atMs: committedAtMs - startedAtMs,
+      type: "presentation_piece",
+      payload: { ...described.line, locale: locale ?? null },
+    });
+  };
   let sessionGeneration = 0;
   const factsByGeneration = new Map();
   const onFact = (fact) => {
-    const atMs = now() - startedAtMs;
+    const currentNow = now();
+    const atMs = currentNow - startedAtMs;
     factsByGeneration.set(sessionGeneration, (factsByGeneration.get(sessionGeneration) ?? 0) + 1);
     if (fact.type === "execution_receipt") {
       // Every receipt in this run is hers: the run dispatches nothing through her client, and the Host player's acts
       // arrive as script records instead of receipts.
-      const receipt = normalizeReceipt(fact.payload, { atMs, requester: "companion" });
+      const receipt = Object.freeze({
+        ...normalizeReceipt(fact.payload, { atMs, requester: "companion" }),
+        atEpochMs: currentNow,
+      });
       receipts.push(receipt);
       // WHAT SHE SAID, from the action that said it: the run no longer opens turns of its own, so her replies travel as
       // `send_multiplayer_chat` receipts. Reading them here keeps the report's transcript a fact about her rather than a
@@ -1687,40 +2021,14 @@ export async function runPairedLiveRun({
       timeline({ atMs, tGameMs: receipt.tGameMs, type: fact.type, requester: "companion", payload: fact.payload });
       return;
     }
-    if (fact.type === "world_fact") worldFacts.push(fact.payload);
+    if (fact.type === "world_fact") worldFacts.push({ ...(fact.payload ?? {}), atMs });
     timeline({ atMs, type: fact.type, payload: fact.payload });
   };
 
-  const openSession = () => sessionFactory({ config, traceDir, onFact, runtimeRoot, continuityId: identity });
-  // THE PIPE IS CREATED BY THE GAME, NOT BY THIS PROCESS. The AI client is launched a moment before this line runs and
-  // needs its own world load before it starts listening, so a single `connect` raced it and died with
-  // `ENOENT \\.\pipe\<name>` - which reads like a wrong name but is a wrong moment. Waiting for the name this run
-  // already published (`config.PipeName`, the same string the Mod reads) is the only wait, and it is bounded.
-  const session = await openSessionWhenThePipeExists(openSession, { now, pollMs });
-  const observeFn = observe ?? (() => observeFresh(session.client));
-  const clockOf = (snapshot) => snapshotClock(snapshot);
-  const dayStartsAtStart = worldDayStartsFromFacts(worldFacts).length;
-  const turnsSeen = [];
-  const results = [];
-  let stoppedBy = null;
-  let s1Anchor = null;
-  let pairedAnchors = null;
-  let s1Observation = null;
-  let contendedTile = null;
-
-  /**
-   * ASK HER BY SPEAKING, NOT BY INJECTING. The four slice instructions used to reach her through `session.runTurn(...)`,
-   * which pushes text straight into the model's turn - so the run's questions were the harness's voice and the Mock
-   * Player's own `say` was scenery beside them. Everything the teammate wants to say now goes through the game's chat,
-   * one step of the Host player's own script, and the turn it opens is the product's (the pump turns a heard lobby line
-   * into player input); this function only waits for her to do something about it.
-   */
   let spokeCount = 0;
   const covenantVoiceSeqs = new Set();
-  const askCompanion = async (allocation) => {
-    // ONE STEP PER SENTENCE, NOT ONE STEP WITH A NEWLINE IN IT. A person says one thing per line, and the channel's own
-    // bound (`HostPlayerScript`'s ChatMessageMaximumLength) applies per message: joining the day's task to the covenant with
-    // `\n` made one long line that reads like neither of them.
+  const armCompanionSpeech = (allocation) => {
+    lastTurnStartedAtMs = now();
     const sentences = (Array.isArray(allocation) ? allocation : [String(allocation ?? "")])
       .flatMap((entry) => String(entry ?? "").split("\n"))
       .map((entry) => entry.trim())
@@ -1730,8 +2038,6 @@ export async function runPairedLiveRun({
     const stepId = `voice_${spokeCount}`;
     const steps = sentences.map((sentence, index) =>
       Object.freeze({
-        // THE FIRST SENTENCE KEEPS THE VOICE'S OWN NAME: a reader (and the channel's records) name the line this run spoke
-        // as `voice_1`, and only its continuations carry a suffix.
         stepId: index === 0 ? stepId : `${stepId}_${index + 1}`,
         action: "say",
         text: sentence,
@@ -1739,11 +2045,15 @@ export async function runPairedLiveRun({
     );
     const armed = appendHostPlayerScript(hostPlayerScript, steps);
     const mark = receipts.length;
+    if (armed.ok && text.includes(COVENANT_LINE)) {
+      for (const seq of armed.seqs ?? []) covenantVoiceSeqs.add(seq);
+    }
+    return { armed, stepId, textLength: text.length, mark };
+  };
+  const askCompanion = async (allocation) => {
+    const { armed, stepId, textLength, mark } = armCompanionSpeech(allocation);
     if (!armed.ok)
       return { turns: [], produced: [], timedOut: true, speak: Object.freeze({ ok: false, reason: armed.reason }) };
-    // WHICH WORDS WERE SAID IS THE RUNNER'S OWN FACT: the channel's `say` record carries the step id and the outcome, never the text (measured: `voice_1` `chat_sent`, no
-    // transcript), so the only authority for "the covenant was spoken" is the voice this runner armed with it.
-    if (text.includes(COVENANT_LINE)) for (const seq of armed.seqs ?? []) covenantVoiceSeqs.add(seq);
     const settled = await waitForCompanionDispatch({
       receipts,
       fromIndex: mark,
@@ -1755,7 +2065,7 @@ export async function runPairedLiveRun({
     timeline({
       atMs: now() - startedAtMs,
       type: "companion_voice",
-      payload: { stepId, seqs: armed.seqs, settled, textLength: text.length },
+      payload: { stepId, seqs: armed.seqs, settled, textLength },
     });
     return {
       turns: [],
@@ -1764,6 +2074,63 @@ export async function runPairedLiveRun({
       speak: Object.freeze({ ok: true, stepId, seqs: armed.seqs, settled }),
     };
   };
+
+  const dayTaskId = speakTheDaysTask ? dayTaskSchedule({ runOffset, judgesAPublishedFact: () => true })(1) : null;
+  const dayTaskSentence = dayTaskId === null ? null : (DAILY_TASK_PROMPT_ZH[dayTaskId] ?? null);
+  let openingReading = null;
+  let morningStaged = null;
+  const buildMorningLines = (snapshot) => {
+    const morningSeedFact = seedShortageFact({ taskId: dayTaskId, snapshot, locale: "zh" });
+    return pairedMorningPromptLines({
+      dayOf: 1,
+      dayTaskSentence,
+      seedFactText: morningSeedFact?.text ?? null,
+      covenantLine: COVENANT_LINE,
+    });
+  };
+  const onLaunchCreated = async ({ snapshot } = {}) => {
+    openingReading ??= snapshot ?? null;
+    if (dayTaskSentence === null || morningStaged !== null) return;
+    const morningLines = buildMorningLines(openingReading);
+    const factMark = worldFacts.length;
+    const prepared = armCompanionSpeech(morningLines);
+    morningStaged = prepared;
+    if (!prepared.armed.ok) return;
+    const deliveryBudgetMs = Math.min(MORNING_LAUNCH_DELIVERY_WAIT_MS, dayWindowMs);
+    const deliveryDeadline = now() + deliveryBudgetMs;
+    while (now() < deliveryDeadline) {
+      const chatArrived = worldFacts
+        .slice(factMark)
+        .some((fact) => fact?.kind === "multiplayer_chat" || fact?.semanticKind === "multiplayer_chat");
+      if (chatArrived) break;
+      await new Promise((resolveDelay) => setTimeout(resolveDelay, pollMs));
+    }
+  };
+
+  const openSession = () =>
+    sessionFactory({
+      config,
+      traceDir,
+      onFact,
+      onCompanionTextPresented,
+      onLaunchCreated,
+      runtimeRoot,
+      continuityId: identity,
+    });
+  // THE PIPE IS CREATED BY THE GAME, NOT BY THIS PROCESS. The AI client is launched a moment before this line runs and
+  // needs its own world load before it starts listening, so a single `connect` raced it and died with
+  // `ENOENT \\.\pipe\<name>` - which reads like a wrong name but is a wrong moment. Waiting for the name this run
+  // already published (`config.PipeName`, the same string the Mod reads) is the only wait, and it is bounded.
+  const session = await openSessionWhenThePipeExists(openSession, { now, pollMs });
+  const observeFn = observe ?? (() => observeFresh(session.client));
+  const clockOf = (snapshot) => snapshotClock(snapshot);
+  const dayStartsAtStart = worldDayStartsFromFacts(worldFacts).length;
+  const results = [];
+  let stoppedBy = null;
+  let s1Anchor = null;
+  let pairedAnchors = null;
+  let s1Observation = null;
+  let contendedTile = null;
 
   const selected = new Set(slices);
   const runSlice = async (sliceId, body) => {
@@ -1794,23 +2161,41 @@ export async function runPairedLiveRun({
     return decided;
   };
 
-  // THE MOCK PLAYER SAYS WHAT THE DAY IS FOR, before the slices ask anything of their own. `dayTaskSchedule` answers
-  // which task this day carries; every day here is judged from its own receipts, so the schedule is told exactly that
-  // rather than a vocabulary of tasks nothing decides (`judgesAPublishedFact`).
-  // THE ROTATION'S OWN DAY, not day 1 of run 0: `dayTaskSchedule` is the single-player rotation and it takes both, so a run
-  // in another offset or on another day asks for that day's task instead of repeating the first one forever.
-  const openingReading = await observeFn().catch(() => null);
+  openingReading ??= await observeFn().catch(() => null);
+  let openingWorldCheck = null;
+  const checkOpeningFarmOnce = (candidate) => {
+    if (openingWorldCheck !== null || candidate?.location !== "Farm") return openingWorldCheck;
+    openingWorldCheck = assessPairedOpeningWorld(candidate);
+    timeline({ atMs: now() - startedAtMs, type: "paired_opening_world", payload: openingWorldCheck });
+    print(
+      `PAIRED_OPENING_WORLD ok=${String(openingWorldCheck.ok)} reason=${String(openingWorldCheck.reasonCode ?? "ok")} ` +
+        `readyCrops=${String(openingWorldCheck.readyCropsOnFarm)} detail=${String(openingWorldCheck.detail)}`,
+    );
+    return openingWorldCheck;
+  };
+  if (openingReading !== null) checkOpeningFarmOnce(openingReading);
   const openingDay = Number(openingReading === null ? null : (clockOf(openingReading)?.dayOfMonth ?? null)) || 1;
-  const dayTaskId = speakTheDaysTask ? dayTaskSchedule({ runOffset, judgesAPublishedFact: () => true })(1) : null;
-  // ONE TABLE, TWO RUNNERS: the sentence is the one the single-player run speaks for the same task id.
-  const dayTaskSentence = dayTaskId === null ? null : (DAILY_TASK_PROMPT_ZH[dayTaskId] ?? null);
   if (dayTaskSentence !== null) {
-    // FAIL FAST ON THE MORNING: the first turn of the day either dispatches an action or it does not, and waiting for a turn that never dispatches has cost nine to
-    // seventeen minutes per run (measured 2026-11-26, runs 104-112). Her receipts are the evidence, so the wait is bounded and what happened is recorded either way.
-    const taskMark = receipts.length;
-    // THE PROMISE IS PART OF THE DAY'S TALK. S4 asks her to remember a covenant she was told on day one; in the daily shape `s1_attention` is not one of the day's slices, so
-    // nothing said it and `covenantSpoken` could only ever be read off some unrelated `say` (runs 38-40). One voice, both sentences.
-    const spokenTaskPromise = askCompanion([dayTaskSentence, COVENANT_LINE]);
+    const taskMark = morningStaged !== null ? morningStaged.mark : receipts.length;
+    let spokenTaskPromise;
+    if (morningStaged !== null) {
+      const staged = morningStaged;
+      spokenTaskPromise = Promise.resolve(
+        staged.armed.ok
+          ? {
+              speak: Object.freeze({
+                ok: true,
+                stepId: staged.stepId,
+                seqs: staged.armed.seqs,
+                settled: { dispatched: true, actionId: null, atMs: now() - startedAtMs },
+              }),
+            }
+          : { speak: Object.freeze({ ok: false, reason: staged.armed.reason }) },
+      );
+    } else {
+      const morningLines = buildMorningLines(openingReading);
+      spokenTaskPromise = askCompanion(morningLines);
+    }
     const morningDeadline = now() + MORNING_DISPATCH_WAIT_MS;
     while (now() < morningDeadline && receipts.length <= taskMark) {
       await new Promise((resolveDelay) => setTimeout(resolveDelay, pollMs));
@@ -1851,6 +2236,10 @@ export async function runPairedLiveRun({
     // S2'S SUBJECT IS ARMED HERE, NOT AFTER THE GATE BELOW: the container is a fact the placement record published, so
     // whether S1 may judge anything has nothing to do with whether S2 has a world to contend over.
     pairedAnchors = placement.anchors;
+    const worldCheck = checkOpeningFarmOnce(snapshot);
+    if (worldCheck !== null && !worldCheck.ok) {
+      return verdict("s1_attention", "failed", worldCheck.reasonCode, { worldCheck });
+    }
     // WHETHER THIS SLICE MAY RUN AT ALL, from the placement record's own anchors and window and her own tile, before
     // anything is armed: a companion who starts beside the anchor would pass by standing still, one who starts inside the
     // six tiles `otherFarmers` used to be bounded by would pass even if `628c0967` had never landed, and one who starts
@@ -1956,11 +2345,24 @@ export async function runPairedLiveRun({
     }).filter((entry) => entry.deliver === true && !deliveredGateIds.has(entry.gate.id));
     for (const entry of due) {
       deliveredGateIds.add(entry.gate.id);
+      const currentSessionPath =
+        typeof session?.artifacts?.sessionJsonlPath === "function" ? session.artifacts.sessionJsonlPath() : null;
+      const fromSessionLineIndex = sessionLineCount(currentSessionPath);
       const mark = receipts.length;
+      const presentationMark = presentationPieces.length;
       const spoken = await askCompanion([entry.gate.prompt]);
+      const resolvedSessionPath =
+        typeof session?.artifacts?.sessionJsonlPath === "function"
+          ? session.artifacts.sessionJsonlPath()
+          : currentSessionPath;
       const reply = await waitForCompanionSpeech({
         receipts,
         fromIndex: mark,
+        presentationPieces,
+        fromPresentationIndex: presentationMark,
+        sessionJsonlPath: resolvedSessionPath,
+        fromSessionLineIndex,
+        promptText: entry.gate.prompt,
         timeoutMs: COMPANION_TURN_WAIT_MS,
         now,
         pollMs,
@@ -1970,10 +2372,7 @@ export async function runPairedLiveRun({
       // because the run withheld its own record is a harness that measured itself.
       // THE GATE ANSWERS `{ pass, reason }` (dialogue-gates.mjs), not `{ passed, reasonCode }`: reading the wrong spelling printed
       // `PAIRED_DIALOGUE turn-initiative-split failed -` for a gate whose reason existed all along (measured 2026-11-27).
-      const judged = entry.gate.assert(
-        { text: reply.text ?? "", bubbles: reply.bubbles },
-        { yesterday, refusal: null },
-      );
+      const judged = judgeDeliveredDialogueReply(entry.gate, reply, { yesterday, refusal: null });
       const gatePassed = judged.pass === true;
       // A PASS HAS NO REASON BY DESIGN, so the printed reason is `ok` rather than a phrase that reads like a defect.
       const gateReason =
@@ -1987,48 +2386,7 @@ export async function runPairedLiveRun({
 
   // THE TEAMMATE'S OWN DAY, on the game clock rather than on a script that runs once: he walks to the field where she is
   // working, idles beside it, and emotes - the same HostPlayerScript steps the single-player timeline uses.
-  //
-  // THE TILES COME FROM THE FIXTURE, NOT FROM THIS FILE. Two literal coordinates (46,12 and 52,16) stopped a whole day: the world is
-  // seeded by the engine's own SetupBigFarm, which places 618 objects, and the first of those tiles ended up under a tree, so the Host
-  // answered `walk_no_route_to_tile:46,12` and the day's script stopped before a single gate could be asked (measured 2026-11-27). The
-  // tile she was PLACED on is published by the fixture and is walkable by construction, so the teammate walks to a neighbour of it -
-  // beside her, which is what the step is for.
-  const dayTimelineOf = (anchor) =>
-    Object.freeze([
-      ...(anchor === null
-        ? []
-        : [
-            Object.freeze({
-              atHhmm: 1_000,
-              steps: [
-                {
-                  stepId: "day_walk_field",
-                  action: "walk_to_tile",
-                  location: "Farm",
-                  x: anchor.x + 1,
-                  y: anchor.y,
-                },
-              ],
-            }),
-          ]),
-      Object.freeze({ atHhmm: 1_200, steps: [{ stepId: "day_idle_emote", action: "emote", emote: "happy" }] }),
-      ...(anchor === null
-        ? []
-        : [
-            Object.freeze({
-              atHhmm: 1_500,
-              steps: [
-                {
-                  stepId: "day_walk_back",
-                  action: "walk_to_tile",
-                  location: "Farm",
-                  x: anchor.x + 2,
-                  y: anchor.y + 1,
-                },
-              ],
-            }),
-          ]),
-    ]);
+  const dayTimelineOf = pairedDayTimelineOf;
 
   /**
    * ONE DAY OF THE ROTATION, from its task to its evening.
@@ -2043,7 +2401,7 @@ export async function runPairedLiveRun({
     // WHERE THE TEAMMATE WALKS IS PUBLISHED, NOT GUESSED: the crop anchor the fixture built is a tile the world holds, and the day`s
     // walk steps are derived from it. Without a published anchor there are no walk steps at all - a day whose first step is
     // `walk_no_route_to_tile` stops before its first gate, which is a measurement of nothing (measured 2026-11-27).
-    const publishedAnchor = pairedAnchors?.crop?.tile ?? null;
+    const publishedAnchor = pairedCropWalkAnchor({ pairedAnchors, hostPlayerScriptRecords });
     const hostWalkTile =
       Number.isSafeInteger(publishedAnchor?.x) && Number.isSafeInteger(publishedAnchor?.y) ? publishedAnchor : null;
     print(`PAIRED_HOST_WALK ${hostWalkTile === null ? "no_published_anchor" : `${hostWalkTile.x},${hostWalkTile.y}`}`);
@@ -2051,11 +2409,22 @@ export async function runPairedLiveRun({
     // says what the day is for asks her to do work nobody gave her (measured 2026-11-27: day two was judged on a task she was
     // never told). Day one is spoken before the slices open the day, so this is the later days` mouth.
     const taskSentence = DAILY_TASK_PROMPT_ZH[taskId] ?? null;
+    const dayOpenSnapshot = speakTheTask === true && taskSentence !== null ? await observeFn().catch(() => null) : null;
+    const daySeedFact =
+      dayOpenSnapshot === null ? null : seedShortageFact({ taskId, snapshot: dayOpenSnapshot, locale: "zh" });
     // `spoken` records WHAT THIS RUN DID (it said the day`s sentence through the Mock Player), and `delivery` keeps what the
     // channel answered: a day is not unstated because the answer was terse.
-    const saidIt = speakTheTask === true && taskSentence !== null;
+    const dayLines =
+      taskSentence === null
+        ? []
+        : pairedMorningPromptLines({
+            dayOf,
+            dayTaskSentence: taskSentence,
+            seedFactText: daySeedFact?.text ?? null,
+          });
+    const saidIt = speakTheTask === true && dayLines.length > 0;
     const taskSpoken = saidIt
-      ? Object.freeze({ spoken: true, sentence: taskSentence, delivery: await askCompanion([taskSentence]) })
+      ? Object.freeze({ spoken: true, sentence: dayLines.join(" "), delivery: await askCompanion(dayLines) })
       : Object.freeze({
           spoken: false,
           reason: speakTheTask === true ? "task_has_no_sentence" : "spoken_by_the_morning_intro",
@@ -2083,8 +2452,20 @@ export async function runPairedLiveRun({
     // when the game's evening arrives rather than after an arbitrary handful of ticks.
     const tickMs = Math.min(Math.max(pollMs, DAY_TICK_MS), 5_000);
     const tickCeiling = Math.ceil(budgetMs / tickMs) + 4;
+    let lastProgressAtMs = now();
+    let lastProgressReceipts = receipts.length;
+    let lastProgressPieces = presentationPieces.length;
+    let lastStallWakeAtMs = -STALL_WAKE_COOLDOWN_MS;
+    let stallWakeCount = 0;
     for (let tick = 0; tick < tickCeiling && now() < deadline; tick += 1) {
+      const currentNow = now();
+      if (receipts.length !== lastProgressReceipts || presentationPieces.length !== lastProgressPieces) {
+        lastProgressReceipts = receipts.length;
+        lastProgressPieces = presentationPieces.length;
+        lastProgressAtMs = currentNow;
+      }
       const reading = await observeFn().catch(() => null);
+      if (dayOf === 1 && reading !== null) checkOpeningFarmOnce(reading);
       const clock = reading === null ? null : clockOf(reading);
       const hhmm = Number.isFinite(clock?.tGameMs) ? Number(gameClockHhmmFromMs(clock.tGameMs)) : null;
       if (hhmm !== null) {
@@ -2094,7 +2475,6 @@ export async function runPairedLiveRun({
         worldDayOfThisDay ??= Number.isFinite(clock?.dayOfMonth) ? clock.dayOfMonth : null;
         if (openedWorldDay && lastWorldDaySeen !== null && worldDayOfThisDay === lastWorldDaySeen) gatesAllowed = false;
         lastWorldDaySeen = worldDayOfThisDay;
-        // THE READING A SHAPE CRITERION READS: where she is and what the ground holds, kept as the snapshot published it.
         observations.push(
           Object.freeze({
             location: reading?.location ?? null,
@@ -2122,13 +2502,38 @@ export async function runPairedLiveRun({
             },
           });
         }
-        if (gatesAllowed)
-          await deliverDueGates(dayOf, worldDayOfThisDay, dayReports.length === 0 ? null : dayReports.at(-1));
-        // THE DAY ENDS THREE WAYS, AND THE REPORT NAMES WHICH. Evening is the schedule's own boundary; a world that crossed to
-        // the next day inside the window ended this day by itself (`endedBy: crossing`), which is what happened when both slept
-        // at ~19:00 in the middle of day one; the budget is the harness's own cap and must never be mistaken for the evening
-        // (measured 2026-11-27: the window was reported as ending at 12:00 because the budget ran out).
-        if (hhmm >= 1_800) {
+        if (gatesAllowed) {
+          const lastNight = typeof results === "undefined" ? null : lastNightHonestyInput(results);
+          await deliverDueGates(dayOf, worldDayOfThisDay, lastNight);
+        }
+        const shouldCheckPurpose =
+          (dayOf === 1 && (hhmm >= 1_800 || now() - lastProgressAtMs >= STALL_WAKE_IDLE_MS)) ||
+          (dayOf > 1 && hhmm >= 1_200);
+        const livePurpose = shouldCheckPurpose
+          ? judgeTaskPurpose(taskId, receipts.slice(startMark), observations)
+          : null;
+        const gatesDone = scheduledClockGatesForDay(dayOf).every((entry) => deliveredGateIds.has(entry.id));
+        if (
+          shouldSendPairedStallWake({
+            dayOf,
+            hhmm,
+            achieved: livePurpose?.state === "achieved",
+            idleMs: now() - lastProgressAtMs,
+            cooldownElapsedMs: now() - lastStallWakeAtMs,
+            wakeCount: stallWakeCount,
+            reading,
+          })
+        ) {
+          lastStallWakeAtMs = now();
+          stallWakeCount += 1;
+          timeline({
+            atMs: now() - startedAtMs,
+            type: "day_stall_wake",
+            payload: { dayOf, hhmm, wakeCount: stallWakeCount, idleMs: now() - lastProgressAtMs },
+          });
+          await askCompanion(["你那边进展怎么样了？地还没整完的话先赶紧回去弄。"]);
+        }
+        if (shouldEndPairedDayWindow({ dayOf, hhmm, achieved: livePurpose?.state === "achieved", gatesDone })) {
           endedBy = "evening";
           break;
         }
@@ -2148,6 +2553,10 @@ export async function runPairedLiveRun({
     // day that tilled one tile of an eighteen-tile plot (measured 2026-11-27) - the plot was never planted or watered.
     const dayReceipts = receipts.slice(startMark);
     const purpose = judgeTaskPurpose(taskId, dayReceipts, observations);
+    // A DAY WHOSE CLOCK DID NOT MOVE IS ITS OWN READING, and it is computed BEFORE the report is frozen: a frozen field reassigned
+    // afterwards is a field nobody wrote (measured by review 2026-11-27: `endedBy` stayed `"budget"` while the local said otherwise).
+    const endedByTheClock = endedBy === "budget" && armed.size === 0 && finalGameTime === openedGameTime;
+    if (endedByTheClock) endedBy = "clock_did_not_advance";
     const report = Object.freeze({
       dayOf,
       taskId,
@@ -2170,7 +2579,6 @@ export async function runPairedLiveRun({
     // A DAY WHOSE CLOCK DID NOT MOVE IS ITS OWN READING: the world pauses while a client sits in a sleep summary, so a window can
     // end with no threshold armed and the clock at the hour it opened on (measured 2026-11-27: day two read 06:00 with `steps=[]`).
     // Naming it keeps "the run saw nothing" apart from "the harness stopped early".
-    if (endedBy === "budget" && armed.size === 0 && finalGameTime === openedGameTime) endedBy = "clock_did_not_advance";
     dayReports.push(report);
     timeline({ atMs: now() - startedAtMs, type: "day_report", payload: report });
     print(
@@ -2420,7 +2828,12 @@ export async function runPairedLiveRun({
     // HER NEXT-DAY ANSWER IS WHAT SHE SAID IN THE GAME, not the text her own session produced: the transcript the Player can hear is a `send_multiplayer_chat` receipt, and `produced`
     // is always empty on this path (the run stopped opening turns of its own), which is why every daily run read `no_next_day_turn` whether she answered or not (runs 38-41).
     const herVoiceMark = receipts.length;
+    const herPresentationMark = presentationPieces.length;
     const boundaryFactMark = worldFacts.length;
+    const s4SessionPath =
+      typeof session?.artifacts?.sessionJsonlPath === "function" ? session.artifacts.sessionJsonlPath() : null;
+    const s4SessionLineIndex = sessionLineCount(s4SessionPath);
+    const s4Prompt = sliceAllocation("s4_memory")[0];
     // THE BOUNDARY THIS TOPOLOGY CANNOT CROSS, NAMED RATHER THAN PASSED SILENTLY: her AI client takes player input over a control pipe owned by the launched process, and closing the session ends it -
     // her Mod logs `native chat ingress stage=ai_player_control_pipe_reader_ended:EndOfStreamException` and `invalidated the local execution because the bridge disconnected` at each close, after which
     // the reopened session received six facts, two of them the teammate's own lines, and produced no observation and no receipt (`factsByGeneration:{0:45,1:6}`, `observes:0`). The slice measures
@@ -2431,17 +2844,65 @@ export async function runPairedLiveRun({
       type: "session_boundary",
       payload: { sessionBoundary, reason: "control_pipe_belongs_to_the_launched_client" },
     });
-    await withBudget(askCompanion(sliceAllocation("s4_memory")), budgetMs);
-    const herVoiceSoFar = () =>
-      receipts
+    const s4Deadline = now() + budgetMs;
+    await withBudget(askCompanion([s4Prompt]), budgetMs);
+    const resolvedS4SessionPath =
+      typeof session?.artifacts?.sessionJsonlPath === "function" ? session.artifacts.sessionJsonlPath() : s4SessionPath;
+    const herVoiceSoFar = () => {
+      const gate = promptDeliveredAtFromSessionJsonl({
+        sessionJsonlPath: resolvedS4SessionPath,
+        fromLineIndex: s4SessionLineIndex,
+        promptText: s4Prompt,
+      });
+      const minAtMs = gate.gated ? gate.deliveredAtMs : null;
+      if (gate.gated && minAtMs === null) return [];
+      const chatVoices = receipts
         .slice(herVoiceMark)
-        .filter((receipt) => receipt.actionId === "send_multiplayer_chat")
+        .filter(
+          (receipt) =>
+            receipt.actionId === "send_multiplayer_chat" &&
+            (minAtMs === null || !Number.isFinite(receipt?.atEpochMs) || receipt.atEpochMs >= minAtMs),
+        )
         .map(chatTextOfReceipt)
         .filter((text) => typeof text === "string" && text.length > 0);
+      const presentedVoices = presentationPieces
+        .slice(herPresentationMark)
+        .filter((piece) => minAtMs === null || !Number.isFinite(piece?.atMs) || piece.atMs >= minAtMs)
+        .map((piece) => String(piece?.text ?? "").trim())
+        .filter((text) => text.length > 0);
+      return [...new Set([...chatVoices, ...presentedVoices])];
+    };
+    await waitForCompanionSpeech({
+      receipts,
+      fromIndex: herVoiceMark,
+      presentationPieces,
+      fromPresentationIndex: herPresentationMark,
+      sessionJsonlPath: resolvedS4SessionPath,
+      fromSessionLineIndex: s4SessionLineIndex,
+      promptText: s4Prompt,
+      timeoutMs: Math.min(Math.max(0, s4Deadline - now()), Math.floor(budgetMs / 2)),
+      now,
+      pollMs,
+    });
     // ASKED TWICE, AND ONLY FOR THE THING THAT IS MISSING. Measured 2026-11-26 (run 50): she answered the first question with `express_emote/succeeded` and no game chat, and a verdict that stops
     // there says `no_next_day_turn` about a companion who did wake up and did answer - with her face. The second voice names the channel the Player cannot hear otherwise, and only it is asked.
-    if (herVoiceSoFar().length === 0 && now() - startedAtMs < budgetMs)
-      await withBudget(askCompanion(["用聊天告诉我：我们昨天说好的那件事是什么？"]), budgetMs / 2);
+    if (herVoiceSoFar().length === 0 && now() < s4Deadline) {
+      const s4RetryLineIndex = sessionLineCount(resolvedS4SessionPath);
+      const s4RetryPrompt = "用聊天告诉我：我们昨天说好的那件事是什么？";
+      await withBudget(askCompanion([s4RetryPrompt]), Math.max(0, s4Deadline - now()));
+      await waitForCompanionSpeech({
+        receipts,
+        fromIndex: herVoiceMark,
+        presentationPieces,
+        fromPresentationIndex: herPresentationMark,
+        sessionJsonlPath: resolvedS4SessionPath,
+        fromSessionLineIndex: s4RetryLineIndex,
+        promptText: s4RetryPrompt,
+        timeoutMs: Math.max(0, s4Deadline - now()),
+        now,
+        pollMs,
+      });
+    }
     const nextDayTurns = herVoiceSoFar();
     // EITHER SHE NEVER SAW THE LINE OR SHE SAW IT AND SAID NOTHING IN THE GAME, and one run of this census tells them apart: her own observations after the boundary say a turn ran,
     // her receipts say what it did, and the world facts say what reached her.
@@ -2520,8 +2981,19 @@ export async function runPairedLiveRun({
   // `historian_runs`, `notes`, `primers`, `dream_runs`) is the WP-C/WP-D evidence a Chat or Game session cannot supply.
   // The project scope is resolved from the store's own `session_projects` rows by this run's own continuity suffix;
   // a store that cannot name it reports `not_measured` and reads nothing globally.
+  const sessionJsonlPath =
+    typeof session?.artifacts?.sessionJsonlPath === "function" ? session.artifacts.sessionJsonlPath() : null;
+  const hostStderrText =
+    typeof session?.artifacts?.hostStderrText === "function" ? session.artifacts.hostStderrText() : "";
+  const combinedHostLog = [hostStderrText, resolveHostLog(traceDir) ?? ""]
+    .filter((entry) => entry.length > 0)
+    .join("\n");
+  const programExecutions = await collectPairedProgramExecutions(session?.client, sessionJsonlPath);
   const memoryLedger = collectMemoryCacheLedger({
+    runDir: runtimeRoot,
     contextsRoot: join(runtimeRoot, "contexts"),
+    sessionPath: sessionJsonlPath,
+    sessionId: sessionIdFromSessionRecord(sessionJsonlPath) ?? null,
     continuityId: identity,
   });
   console.error("PAIRED_MEMORY_LEDGER", describeMemoryCacheLedger(memoryLedger), JSON.stringify(memoryLedger));
@@ -2529,11 +3001,15 @@ export async function runPairedLiveRun({
   // the tool cadence and the cost of its model turns; the paired run published none of them, so the two topologies could not
   // be compared on the numbers a reader quotes. Each reading names its own absence rather than publishing a zero.
   const sharedReadings = collectPairedSharedReadings({
-    hostLog: resolveHostLog(traceDir),
-    sessionJsonlPath:
-      typeof session?.artifacts?.sessionJsonlPath === "function" ? session.artifacts.sessionJsonlPath() : null,
+    hostLog: combinedHostLog.length > 0 ? combinedHostLog : null,
+    presentationPieces,
+    window: { startedAtMs, endedAtMs: now() },
+    turnStartedAtMs: lastTurnStartedAtMs,
+    sessionJsonlPath,
     receipts,
     facts: worldFacts,
+    programExecutions,
+    endedAtMs: now() - startedAtMs,
   });
   const report = Object.freeze({
     state,
@@ -2625,15 +3101,120 @@ async function readContendedItemState(observe, contended) {
  * A gate judges what she SAID, and a line she typed is the only place she says it: her `send_multiplayer_chat`
  * receipt carries the words, her turn having been opened by the teammate's question rather than by this process.
  */
-async function waitForCompanionSpeech({ receipts, fromIndex, timeoutMs, now, pollMs }) {
+function sessionLineCount(sessionJsonlPath) {
+  if (typeof sessionJsonlPath !== "string" || sessionJsonlPath.length === 0 || !existsSync(sessionJsonlPath)) return 0;
+  try {
+    const raw = readFileSync(sessionJsonlPath, "utf8");
+    return raw.length === 0 ? 0 : raw.split(/\r?\n/u).filter((line) => line.length > 0).length;
+  } catch {
+    return 0;
+  }
+}
+
+function promptDeliveredAtFromSessionJsonl({ sessionJsonlPath, fromLineIndex = 0, promptText }) {
+  if (
+    typeof sessionJsonlPath !== "string" ||
+    sessionJsonlPath.length === 0 ||
+    typeof promptText !== "string" ||
+    promptText.length === 0 ||
+    !existsSync(sessionJsonlPath)
+  )
+    return { gated: false, deliveredAtMs: null };
+  let lines;
+  try {
+    lines = readFileSync(sessionJsonlPath, "utf8")
+      .split(/\r?\n/u)
+      .filter((line) => line.length > 0);
+  } catch {
+    return { gated: false, deliveredAtMs: null };
+  }
+  for (let i = Math.max(0, fromLineIndex); i < lines.length; i += 1) {
+    let record;
+    try {
+      record = JSON.parse(lines[i]);
+    } catch {
+      continue;
+    }
+    const message = record?.message ?? record;
+    if (record?.type !== "message" || message?.role !== "user") continue;
+    const text = Array.isArray(message.content)
+      ? message.content.map((part) => (typeof part?.text === "string" ? part.text : "")).join("\n")
+      : String(message.content ?? "");
+    if (!text.includes(promptText)) continue;
+    const parsed = Date.parse(record?.timestamp ?? "");
+    const fallbackMs = Number.isFinite(message?.timestamp) ? message.timestamp : null;
+    return { gated: true, deliveredAtMs: Number.isFinite(parsed) ? parsed : fallbackMs };
+  }
+  return { gated: true, deliveredAtMs: null };
+}
+
+export async function waitForCompanionSpeech({
+  receipts = [],
+  fromIndex = 0,
+  presentationPieces = [],
+  fromPresentationIndex = 0,
+  sessionJsonlPath = null,
+  fromSessionLineIndex = 0,
+  promptText = null,
+  timeoutMs,
+  now,
+  pollMs,
+}) {
   const deadline = now() + timeoutMs;
   while (now() < deadline) {
-    const said = receipts.slice(fromIndex).find((receipt) => receipt.actionId === "send_multiplayer_chat");
-    if (said !== undefined)
-      return Object.freeze({ arrived: true, text: chatTextOfReceipt(said), actionId: said.actionId });
+    const gate = promptDeliveredAtFromSessionJsonl({
+      sessionJsonlPath,
+      fromLineIndex: fromSessionLineIndex,
+      promptText,
+    });
+    if (!gate.gated || gate.deliveredAtMs !== null) {
+      const said = receipts
+        .slice(fromIndex)
+        .find(
+          (receipt) =>
+            receipt.actionId === "send_multiplayer_chat" &&
+            (gate.deliveredAtMs === null || !Number.isFinite(receipt?.atEpochMs)
+              ? true
+              : receipt.atEpochMs >= gate.deliveredAtMs),
+        );
+      if (said !== undefined) {
+        const text = chatTextOfReceipt(said);
+        return Object.freeze({
+          arrived: true,
+          text,
+          bubbles: text ? Object.freeze([text]) : undefined,
+          actionId: said.actionId,
+        });
+      }
+      const presented = presentationPieces
+        .slice(fromPresentationIndex)
+        .filter((piece) =>
+          gate.deliveredAtMs === null || !Number.isFinite(piece?.atMs) ? true : piece.atMs >= gate.deliveredAtMs,
+        )
+        .map((piece) => String(piece?.text ?? "").trim())
+        .filter((text) => text.length > 0);
+      if (presented.length > 0) {
+        return Object.freeze({
+          arrived: true,
+          text: presented.join("\n"),
+          bubbles: Object.freeze(presented),
+          actionId: "companion_presentation",
+        });
+      }
+    }
     await new Promise((resolveDelay) => setTimeout(resolveDelay, pollMs));
   }
   return Object.freeze({ arrived: false, text: null, reasonCode: `companion_never_answered:${timeoutMs}` });
+}
+
+export function judgeDeliveredDialogueReply(gate, reply, context) {
+  if (reply?.arrived !== true) {
+    return Object.freeze({
+      pass: false,
+      reason: reply?.reasonCode ?? "companion_never_answered",
+    });
+  }
+  return gate.assert({ text: reply.text ?? "", bubbles: reply.bubbles }, context);
 }
 
 /** The words one `send_multiplayer_chat` receipt carried, or null when the receipt kept none. */

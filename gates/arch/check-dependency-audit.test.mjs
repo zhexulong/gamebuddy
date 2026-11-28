@@ -108,7 +108,10 @@ const ASSESS_BOTH = { ghsa: BOTH_WAYS.github_advisory_id, severity: "critical", 
 test("audit.1: a runtime advisory with no assessment fails, and the violation names it", () => {
   const result = gate({ root: fixture({ assessments: [] }) });
   assert.equal(result.status, 1);
-  assert.match(result.stdout, /^dependency_audit failed runtime=2 development=2 critical=2 high=1 /mu);
+  assert.match(
+    result.stdout,
+    /^dependency_audit failed advisories examined 4 runtime=2 development=2 critical=2 high=1 /mu,
+  );
   assert.match(result.stderr, /unassessed_runtime_advisory: GHSA-aaaa-bbbb-cccc shipped-thing high/u);
   assert.match(result.stderr, /unassessed_runtime_advisory: GHSA-gggg-hhhh-iiii both-ways critical/u);
   // The development advisory is counted, never listed as a violation.
@@ -118,7 +121,7 @@ test("audit.1: a runtime advisory with no assessment fails, and the violation na
 test("audit.2: assessing every runtime advisory passes and names the development one", () => {
   const result = gate({ root: fixture({ assessments: [ASSESS_RUNTIME, ASSESS_BOTH] }) });
   assert.equal(result.status, 0, result.stderr);
-  assert.match(result.stdout, /^dependency_audit passed runtime=2 development=2 /mu);
+  assert.match(result.stdout, /^dependency_audit passed advisories examined 4 runtime=2 development=2 /mu);
   assert.match(result.stdout, /assessed=2 unassessed=0/u);
   assert.match(result.stdout, /development_only GHSA-dddd-eeee-ffff tooling-thing moderate/u);
 });
@@ -129,7 +132,7 @@ test("audit.3: a report holding only development advisories passes with no asses
     report: "dev",
   });
   assert.equal(result.status, 0, result.stderr);
-  assert.match(result.stdout, /^dependency_audit passed runtime=0 development=2 /mu);
+  assert.match(result.stdout, /^dependency_audit passed advisories examined 2 runtime=0 development=2 /mu);
   assert.match(result.stdout, /development_only GHSA-jjjj-kkkk-llll both-ways critical/u);
 });
 

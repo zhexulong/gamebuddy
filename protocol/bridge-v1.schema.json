@@ -2530,7 +2530,8 @@
         "facing",
         "heldQualifiedItemId",
         "heldDisplayName",
-        "doing"
+        "doing",
+        "emote"
       ],
       "properties": {
         "location": {
@@ -2581,6 +2582,12 @@
             "not_measured"
           ],
           "description": "The first of the engine's own action predicates that holds (`UsingTool`, `isEmoting`, `IsSitting()`, `isMoving()`), else a measured `idle`; `not_measured` when the engine holds no sprite for that farmer, so no animation state was asked."
+        },
+        "emote": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64,
+          "description": "Active emote word (e.g. `heart`, `happy`, `question`), `none` when `!isEmoting`, or `not_measured` when the engine holds no farmer animation sprite."
         }
       }
     },

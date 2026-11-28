@@ -1111,7 +1111,9 @@ test("round80_tilled_tile: the tile her own receipt turned under leaves the row 
       actionId: "till_soil",
       state: "succeeded",
       reasonCode: "soil_tilled",
-      evidence: { detail: soilTilledDetail(62, 19) },
+      // THE TILE TRAVELS TYPED: `till_soil` addresses no row id, so its footprint is the address list, in the Mod's own
+      // `x:y` spelling. The detail beside it is the run's log line and no longer an input of this block.
+      evidence: { detail: soilTilledDetail(62, 19), evicted: ["62:19"] },
     } as never,
   });
   const proved = provedGoneTargets([receipt]);

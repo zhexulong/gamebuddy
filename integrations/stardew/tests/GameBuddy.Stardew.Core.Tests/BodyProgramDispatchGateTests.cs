@@ -75,7 +75,7 @@ public sealed class BodyProgramDispatchGateTests
         population.Should().NotBeEmpty("the family is declared by the catalog; an empty population agrees with itself");
 
         foreach (string actionId in population)
-            foreach (BodyProgramModalKind kind in MountedKinds())
+            foreach (BodyProgramModalKind kind in AllMountedKinds())
                 BodyProgramDispatchGate.HoldOf(
                         actionId,
                         cutsceneUp: false,
@@ -83,7 +83,7 @@ public sealed class BodyProgramDispatchGateTests
                         actorCanMove: false)
                     .Should().BeNull($"modal_resolving_member_held_by_its_own_precondition:{actionId}:{kind}");
 
-        this.output.WriteLine($"examined {population.Length} modal-resolving members");
+        this.output.WriteLine($"examined {population.Length} modal-resolving members across {AllMountedKinds().Length} modal kinds");
     }
 
     [Fact]
@@ -150,10 +150,8 @@ public sealed class BodyProgramDispatchGateTests
             .Should().BeNull(
                 $"a hold whose owner is the thing it holds is a deadlock, not a guard: the prompt IS this action's working precondition (owner='{owner}')");
 
-        string[] others = FarmhandActionCatalog.Registrations
-            .Select(registration => registration.ActionId)
+        string[] others = BodyOwningActions()
             .Where(actionId => actionId != owner)
-            .OrderBy(actionId => actionId, StringComparer.Ordinal)
             .ToArray();
         others.Should().NotBeEmpty("the catalog declares the population; an empty one agrees with itself");
         foreach (string actionId in others)
@@ -166,13 +164,32 @@ public sealed class BodyProgramDispatchGateTests
                 $"one hold one spelling: the advice must name the owner, and every other action reads the same box:{actionId}");
         }
 
-        this.output.WriteLine($"examined {others.Length + 1} catalog actions against the standing bed prompt: released 1 ({owner}), held {others.Length}");
+        this.output.WriteLine($"examined {others.Length + 1} body-owning actions against the standing bed prompt: released 1 ({owner}), held {others.Length}");
+    }
+
+    [Fact]
+    public void ACutsceneWithAMountedDialogueReleasesEventActingActionsOnly()
+    {
+        foreach (BodyProgramModalKind kind in new[] { BodyProgramModalKind.PlainDialogue, BodyProgramModalKind.Question })
+        {
+            var cutsceneModal = new BodyProgramModalFact(kind, "DialogueBox");
+            foreach (string actionId in FarmhandActionCatalog.EventActingActionIds.OrderBy(id => id, StringComparer.Ordinal))
+                BodyProgramDispatchGate.HoldOf(actionId, cutsceneUp: true, modal: cutsceneModal, actorCanMove: false)
+                    .Should().BeNull($"cutscene event-acting action '{actionId}' must dispatch when {kind} is mounted");
+
+            foreach (string actionId in FarmhandActionCatalog.ModalFamilyActionsWithoutAnEventPath.Keys.OrderBy(id => id, StringComparer.Ordinal))
+                BodyProgramDispatchGate.HoldOf(actionId, cutsceneUp: true, modal: cutsceneModal, actorCanMove: false)
+                    .Should().Be(
+                        new BodyProgramHold(BodyProgramModalKind.None, "held_by=cutscene_active;next_step=wait_for_event_to_end", BodyHoldWait.RequestDeadline),
+                        $"modal action '{actionId}' has no event path and must wait out the cutscene");
+        }
     }
 
     /// <summary>Every kind a live menu can be, which is the population the two faces of this defect share.</summary>
     private static BodyProgramModalKind[] MountedKinds() => new[]
     {
         BodyProgramModalKind.Question,
+        BodyProgramModalKind.LevelUp,
         BodyProgramModalKind.PlainDialogue,
         BodyProgramModalKind.Shop,
         BodyProgramModalKind.OperationMenu,

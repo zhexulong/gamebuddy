@@ -18,6 +18,7 @@ internal sealed partial class ExecutionManager
         this.disposition = WorldModel.ComputeDisposition(Game1.player);
         this.UpdateActiveDayAdvance();
         this.UpdateBusRide();
+        this.SettleCompletedClientWarp();
         this.PumpHeldRequests();
         if (this.activeNavigate is not null)
             this.LogNavigationDiagnostic("tick", $"destination={this.activeNavigate.CanonicalDestinationIdentity}");
@@ -361,6 +362,30 @@ internal sealed partial class ExecutionManager
         this.ledger.DrainPendingIdleAfterRelease();
 
         this.ArbitrateWorldChangeInterruptions();
+    }
+
+    private void SettleCompletedClientWarp()
+    {
+        if (!Game1.IsClient
+            || Game1.locationRequest is not null
+            || Game1.currentLocation is null
+            || Game1.player?.currentLocation is null
+            || !ReferenceEquals(Game1.player.currentLocation, Game1.currentLocation))
+            return;
+
+        string currentName = Game1.currentLocation.NameOrUniqueName;
+        if (this.activeNavigate is { Phase: LocalNavigatePhase.AwaitingWarp } nav
+            && !string.Equals(currentName, nav.ExpectedSourceLocation, StringComparison.Ordinal))
+        {
+            this.CompleteNavigationAfterWarp(
+                isLocalPlayer: true,
+                nav.ExpectedSourceLocation,
+                currentName,
+                Game1.player.TilePoint.X,
+                Game1.player.TilePoint.Y);
+        }
+        if (this.activeTravel is { } travel && this.TravelOriginHasBeenLeft(travel))
+            this.CompleteTravelAfterWarp();
     }
 
     private bool TravelOriginHasBeenLeft(LocalTravelSpec travel)

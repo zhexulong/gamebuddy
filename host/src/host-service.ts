@@ -530,6 +530,7 @@ export class CompanionHostService {
    */
   #idleSpan: RunTraceSpanHandle | undefined;
   #staleSnapshotSpan: RunTraceSpanHandle | undefined;
+  #concurrentFlushSignal = 0;
 
   public constructor(
     private readonly loop: CompanionLoop,
@@ -1280,6 +1281,7 @@ export class CompanionHostService {
     // the model, because `flushSoon` returned on `#flushScheduled` and the steer branch inside `flush` was never
     // reached - a turn-scoped lock guarding a turn-internal event.
     if (this.#flushScheduled) {
+      this.#concurrentFlushSignal += 1;
       const pump = this.loop.pump;
       // TWO QUESTIONS, TWO NAMES, and the second one is why a blocked step no longer waits out the turn: a milestone
       // expires against the world's own clock, while a receipt that STOPS the plan is already worth nothing to a turn
@@ -1289,6 +1291,7 @@ export class CompanionHostService {
       return;
     }
     this.#flushScheduled = true;
+    let flushAdvanced = false;
     try {
       // A microtask coalesces bursts of Mod receipts/snapshots without adding
       // an intent layer or holding game-thread/pipe work open.
@@ -1297,6 +1300,8 @@ export class CompanionHostService {
       // Host-owned cancellation fence for scheduled and retry flushes.
       if (!this.#closed && this.#integrationAdmissionOpen) {
         this.#restateWorldSnapshot();
+        const signalBefore = this.#concurrentFlushSignal;
+        const pendingBefore = this.loop.pump.pendingCount;
         // Before the request, never after: this is the moment the wait begins, and the only
         // moment the Host knows the bridge is up and the model has been asked for nothing yet.
         this.#announceProviderWait();
@@ -1304,6 +1309,10 @@ export class CompanionHostService {
         // Retained so a caller that awaits player input can report it instead of guessing from silence.
         const outcome = await this.#flushTurn();
         this.#lastTurnOutcome = outcome ?? "unobserved";
+        flushAdvanced =
+          outcome !== undefined ||
+          this.#concurrentFlushSignal !== signalBefore ||
+          this.loop.pump.pendingCount !== pendingBefore;
       }
       this.#retryDelayMs = this.#baseRetryDelayMs;
       // The provider answered, so the last recorded environment failure no longer describes the session.
@@ -1349,7 +1358,7 @@ export class CompanionHostService {
           // scheduleRetry owns the next attempt, so a rejected provider turn does not recurse in this finally. A provider
           // failure deliberately keeps `#retryDelayMs` untouched, so this branch cannot fire after one: the pump holds
           // the facts and waits for a real trigger rather than us spinning at the provider.
-          if (this.#retryDelayMs === this.#baseRetryDelayMs && this.#lastProviderFailure === undefined)
+          if (flushAdvanced && this.#retryDelayMs === this.#baseRetryDelayMs && this.#lastProviderFailure === undefined)
             void this.flushSoon().catch(() => undefined);
         } else if (reason === HOST_WAKE_REASON.narrationWithoutWork) {
           // The FACT is the wake: it travels `acceptHostMintedFact`, which enqueues it and flushes, so the turn is created
@@ -1476,6 +1485,7 @@ export class CompanionHostService {
    */
   public get wakeReason(): HostWakeReason | undefined {
     if (this.#closed || !this.#integrationAdmissionOpen || this.#runTermination !== undefined) return undefined;
+    if (this.loop.pump.isWorldTransition === true) return undefined;
     if (this.loop.pump.hasPendingDelivery) return HOST_WAKE_REASON.pendingDelivery;
     // `?.` for the same reason `narrationWithoutWork` is read that way: the Host's own test doubles provide a partial pump,
     // while the TYPE still requires the getter - so a real pump that loses it fails the build instead of quietly going

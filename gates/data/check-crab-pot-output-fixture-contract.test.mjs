@@ -35,6 +35,8 @@ test("checked-in example is explicitly unprovisioned and passes as non-closure m
     targetVersion: "1.6.15.24356",
     provisioningState: "unprovisioned",
     templateValidated: false,
+    fieldsExamined: 15,
+    arrayMembersExamined: 25,
   });
 });
 

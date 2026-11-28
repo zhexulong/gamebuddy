@@ -5,48 +5,55 @@ import test from "node:test";
 import { fileURLToPath } from "node:url";
 
 import { STARDEW_ACTION_ADAPTERS, STARDEW_DESCRIPTOR_DERIVED_ACTION_IDS } from "./action-registry.js";
-import { createStardewActionTools, type MoveCapableIntegration } from "./game-tools.js";
+import {
+  createStardewActionTools,
+  DECLARED_ACTION_TOOL_DESCRIPTIONS,
+  type MoveCapableIntegration,
+} from "./game-tools.js";
 import type { ActionRegistration, ActionRegistrationDescriptor, Scope, Snapshot } from "./protocol.js";
 import { STARDEW_GAME_INTEGRATION_ADAPTER } from "./stardew-game-integration-adapter.js";
 import { readSourceShape } from "./test-support/source-shape.test-support.js";
 
 /**
- * `a_tool_states_its_own_declaration` — a mounted tool's label and the sentence a model reads are the Mod's declaration,
- * not a name in a Host file.
+ * `a_tool_states_its_own_declaration` — a mounted tool's LABEL is the Mod's declaration, and the SENTENCE a model reads
+ * is the Host's own table.
  *
  * <p>
- * THE DEFECT THIS EXISTS FOR. Both facts lived in `game-tools.ts`'s `DECLARED_ACTION_TOOL_PRESENTATION`, a table of
- * forty-eight rows keyed by action id, and that table was the whole reason a generic tool factory could not be written
- * there: the mount loop could project an action's arguments, its domains and its name out of the descriptor, and then had
- * to stop and look the tool's own two sentences up by name. The three facts are published now
- * (`FarmhandActionPresentation.cs` on the Mod side), the table is deleted, and this gate holds the two sides to each
- * other so the table cannot come back as a copy: an action whose tool says something its declaration does not is a row
- * nobody can see.
+ * THE BOUNDARY THIS HOLDS. The Mod publishes the facts an action owns - the name it is called, the kinds of thing it acts
+ * on, its argument schema and their bounds; the Host owns every sentence a model reads. Measured 2026-11-24 the three
+ * facts all lived in Host tables keyed by action id; measured 2026-11-24 (later) all three moved to the Mod; measured
+ * 2026-11-25 the sentence came back, because prose about a model's experience of a tool is not a fact about the action
+ * and moves for reasons the game knows nothing about (ADR-0014). The two facts the loop reads are still the
+ * declaration's, and the sentence is `DECLARED_ACTION_TOOL_DESCRIPTIONS` beside the loop.
  * </p>
  *
  * <p>
  * THE POPULATION IS THE ARTIFACT, read as data: every action in `action-surface.v1.json`, with the mounted tool set built
  * by the product's own `createStardewActionTools` over registrations made from that same artifact. The reading is exact in
  * BOTH directions, which is what makes it a gate rather than a checklist: an action on
- * `STARDEW_DESCRIPTOR_DERIVED_ACTION_IDS` that publishes no presentation fails by name (the loop has nothing to say about
- * it), and an action that publishes one without being on that list fails too (a fact on the wire that no mount reads is
- * the same defect from the other side).
+ * `STARDEW_DESCRIPTOR_DERIVED_ACTION_IDS` that publishes no label fails by name (the loop has nothing to say about it),
+ * and an action that publishes one without being on that list fails too (a fact on the wire that no mount reads is the
+ * same defect from the other side). The mounted sentence is compared BYTE-EQUAL to the Host's row, which is what keeps
+ * the sentence from drifting away from the table that is now its only authority.
  * </p>
  *
  * <p>
  * WHAT IT CANNOT SEE, SAID HERE. The adapter table (`action-registry.ts` `STARDEW_ACTION_ADAPTERS`) still declares a
  * label, a description and a `targetKinds` for every action, because `stardew_interaction_catalog` and
- * `stardew_search_interactions` print them and the text differs from the tool's own sentence. For the forty-eight actions
- * that now publish their own, that adapter entry is a COPY, so the target kinds it declares are compared with the
- * published set here and a drift names both sides: the copy may not disagree with the authority while it exists. Deleting
- * it is the unit that gives the catalog its text from the same declaration.
+ * `stardew_search_interactions` print them and the text differs from the tool's own sentence. That is a named debt in
+ * `action-registry.ts`, untouched here; for the forty-eight actions that publish their own kinds, the adapter entry is a
+ * COPY, so the kinds it declares are compared with the published set here and a drift names both sides: the copy may not
+ * disagree with the authority while it exists.
  * </p>
  *
  * red-proof: change one letter of a published label in `FarmhandActionPresentation.cs` and regenerate the artifact ->
- *   the mounted tool still says the old sentence, and this gate names that action and both readings.
+ *   the mounted tool still says the old label, and this gate names that action and both readings.
+ * red-proof: change one character of a sentence in `DECLARED_ACTION_TOOL_DESCRIPTIONS` -> the mounted tool carries the
+ *   table's row byte-equal, so the drift is caught between the table and the declaration's mounted projection.
  * red-proof: delete one action's row from `FarmhandActionPresentation.cs` and regenerate -> the action is on the derived
  *   list and publishes nothing, so the gate names it instead of the loop quietly mounting nothing.
- * red-proof: restore `DECLARED_ACTION_TOOL_PRESENTATION` in `game-tools.ts` -> `the_deleted_table_is_gone` fails.
+ * red-proof: give a descriptor a `description` member again -> the artifact derives it and this gate names the action,
+ *   because an action-level sentence is what `action-publication-carries-facts-not-prose.test.ts` refuses outright.
  */
 
 const HERE = dirname(fileURLToPath(import.meta.url));
@@ -74,7 +81,7 @@ const SURFACE_PATH = join(
 );
 const GAME_TOOLS_PATH = join(ROOT, "host", "src", "game-tools.ts");
 
-/** One action as the artifact publishes it, with the three presentation members the Mod may omit. */
+/** One action as the artifact publishes it, with the two fact members the Mod may omit. */
 type SurfaceAction = Readonly<{
   actionId: string;
   identityVersion: number;
@@ -85,8 +92,9 @@ type SurfaceAction = Readonly<{
   postcondition?: Readonly<{ name?: string }>;
   nativeBinding?: string;
   label?: string;
-  description?: string;
   targetKinds?: readonly string[];
+  /** Read only to REFUSE it: an action-level sentence is what this boundary moved out of the Mod's publication. */
+  description?: string;
 }>;
 
 function publishedSurface(): readonly SurfaceAction[] {
@@ -111,7 +119,6 @@ function publishedDescriptor(action: SurfaceAction): ActionRegistrationDescripto
     ...(action.postcondition?.name === undefined ? {} : { postcondition: { name: action.postcondition.name } }),
     ...(action.nativeBinding === undefined ? {} : { nativeBinding: action.nativeBinding }),
     ...(action.label === undefined ? {} : { label: action.label }),
-    ...(action.description === undefined ? {} : { description: action.description }),
     ...(action.targetKinds === undefined ? {} : { targetKinds: action.targetKinds }),
   };
 }
@@ -221,26 +228,33 @@ function presentationReading(
   adapterTargetKinds: ReadonlyMap<string, readonly string[]> = new Map(
     STARDEW_ACTION_ADAPTERS.map((adapter) => [adapter.actionId, adapter.targetKinds]),
   ),
+  sentences: Readonly<Record<string, string>> = DECLARED_ACTION_TOOL_DESCRIPTIONS,
 ): PresentationReading {
   const derived = new Set(derivedIds);
   const findings: string[] = [];
   let publishing = 0;
   for (const action of published) {
-    const declared = action.label !== undefined || action.description !== undefined || action.targetKinds !== undefined;
+    // A sentence is not a member of the publication any more, so a published one is the boundary being crossed rather
+    // than a field this gate would compare.
+    if (action.description !== undefined)
+      findings.push(
+        `${action.actionId}: the publication carries an action-level \`description\`, which is the Host's prose - the ` +
+          `Mod publishes the action's name and its target kinds and no sentence a model reads`,
+      );
+    const declared = action.label !== undefined || action.targetKinds !== undefined;
     if (!declared) {
       if (derived.has(action.actionId))
         findings.push(
-          `${action.actionId}: on STARDEW_DESCRIPTOR_DERIVED_ACTION_IDS and publishes no label/description/targetKinds, ` +
+          `${action.actionId}: on STARDEW_DESCRIPTOR_DERIVED_ACTION_IDS and publishes no label/targetKinds, ` +
             `so the one mount that projects its declaration has nothing to say about it`,
         );
       continue;
     }
     publishing += 1;
-    if (action.label === undefined || action.description === undefined || action.targetKinds === undefined) {
+    if (action.label === undefined || action.targetKinds === undefined) {
       findings.push(
-        `${action.actionId}: publishes part of its presentation (label=${String(action.label !== undefined)}, ` +
-          `description=${String(action.description !== undefined)}, targetKinds=${String(action.targetKinds !== undefined)}) ` +
-          `- the three are one declaration and travel together`,
+        `${action.actionId}: publishes part of its facts (label=${String(action.label !== undefined)}, ` +
+          `targetKinds=${String(action.targetKinds !== undefined)}) - the two are one declaration and travel together`,
       );
       continue;
     }
@@ -262,14 +276,23 @@ function presentationReading(
         `${action.actionId}: the mounted tool's label is ${JSON.stringify(tool.label)} while the declaration publishes ` +
           `${JSON.stringify(action.label)}`,
       );
-    if (tool.description !== action.description)
+    // The sentence is the HOST's now, so the mounted tool must carry the Host's row byte-equal: a description that drifted
+    // from the table would be a second sentence about the same action with no authority behind it.
+    const sentence = sentences[action.actionId];
+    if (sentence === undefined) {
+      findings.push(`${action.actionId}: mounts a tool and the Host's sentence table has no row for it`);
+      continue;
+    }
+    if (tool.description !== sentence)
       findings.push(
-        `${action.actionId}: the mounted tool's description is not the declaration's ` +
-          `(${String(tool.description.length)} characters mounted, ${String(action.description.length)} published)`,
+        `${action.actionId}: the mounted tool's description is not the Host table's row ` +
+          `(${String(tool.description.length)} characters mounted, ${String(sentence.length)} in the table)`,
       );
     const adapterKinds = adapterTargetKinds.get(action.actionId);
     if (adapterKinds === undefined) {
-      findings.push(`${action.actionId}: publishes targetKinds and the Host adapter table has no entry to compare with`);
+      findings.push(
+        `${action.actionId}: publishes targetKinds and the Host adapter table has no entry to compare with`,
+      );
       continue;
     }
     if (adapterKinds.join(",") !== action.targetKinds.join(","))
@@ -314,23 +337,24 @@ test("a_tool_states_its_own_declaration: its label and sentence are the descript
 
   t.diagnostic(
     `descriptor-derived actions: ${String(STARDEW_DESCRIPTOR_DERIVED_ACTION_IDS.length)} · ` +
-      `actions that publish no presentation: ${String(reading.examined - reading.publishing)} (their tool text is still ` +
+      `actions that publish no label: ${String(reading.examined - reading.publishing)} (their tool is still ` +
       `written in its own mount block)`,
   );
 });
 
-test("a_tool_states_its_own_declaration: the deleted Host table is gone", (t) => {
-  // The other half of "not from a name in a Host file": the table that held the label and the sentence is deleted, so the
-  // only way to state them is the declaration. A token read, on the collapsed shape, because the formatter may break the
-  // line this name sits on and the claim is about the name rather than the layout.
+test("a_tool_states_its_own_declaration: the deleted Host table is gone and the sentence is the Host's", (t) => {
+  // The other half of "not from a name in a Host file": the table that held the label AND the sentence is deleted, and the
+  // two halves now come from where they are owned. A token read, on the collapsed shape, because the formatter may break
+  // the line a name sits on and the claim is about the name rather than the layout.
   const shape = readSourceShape(GAME_TOOLS_PATH).shape;
   assert.equal(
     shape.includes("DECLARED_ACTION_TOOL_PRESENTATION"),
     false,
-    "DECLARED_ACTION_TOOL_PRESENTATION is back in game-tools.ts: the label and the sentence are the Mod's declaration " +
-      "now (`FarmhandActionPresentation.cs`), and a second table keyed by action id is the copy this unit deleted",
+    "DECLARED_ACTION_TOOL_PRESENTATION is back in game-tools.ts: the label is the Mod's declaration now " +
+      "(`FarmhandActionPresentation.cs`) and the sentence is `DECLARED_ACTION_TOOL_DESCRIPTIONS`, so a third table keyed " +
+      "by action id is a copy",
   );
-  // The mount reads the declaration: the label is the descriptor's member, not a literal. Named as the one line the loop
+  // The mount reads the declaration for the FACT and the Host's table for the SENTENCE. Named as the two lines the loop
   // must carry, so a mount that reintroduces its own text fails here by name.
   assert.ok(
     shape.includes("label: descriptor.label"),
@@ -338,10 +362,21 @@ test("a_tool_states_its_own_declaration: the deleted Host table is gone", (t) =>
       "not declare",
   );
   assert.ok(
-    shape.includes("description: descriptor.description"),
-    "the descriptor-derived mount loop no longer reads `description: descriptor.description`",
+    shape.includes("description: DECLARED_ACTION_TOOL_DESCRIPTIONS[actionId]"),
+    "the descriptor-derived mount loop no longer reads its sentence from `DECLARED_ACTION_TOOL_DESCRIPTIONS`, so the " +
+      "one place a model-facing sentence is written is no longer the one place the loop reads",
   );
-  t.diagnostic("game-tools.ts: DECLARED_ACTION_TOOL_PRESENTATION absent · the loop reads label and description from the descriptor");
+  // And the member that left may not come back through the descriptor: a loop that read `descriptor.description` again
+  // would make the Mod's publication carry prose, which is the defect this boundary exists to prevent.
+  assert.equal(
+    shape.includes("descriptor.description"),
+    false,
+    "game-tools.ts reads `descriptor.description` again: the Mod's publication carries FACTS, and a sentence a model reads " +
+      "is the Host's table",
+  );
+  t.diagnostic(
+    "game-tools.ts: DECLARED_ACTION_TOOL_PRESENTATION absent · label from the descriptor · sentence from the Host table",
+  );
 });
 
 test("a_tool_states_its_own_declaration: falsifier — a moved label, a missing row, an unread family", () => {
@@ -358,22 +393,51 @@ test("a_tool_states_its_own_declaration: falsifier — a moved label, a missing 
   const drifted = new Map(mounted);
   const sample = published.find((action) => action.label !== undefined);
   assert.ok(sample !== undefined, "the control must have a publishing action to drift");
-  drifted.set(sample.actionId, { label: `${sample.label}x`, description: sample.description ?? "" });
+  assert.ok(sample.label !== undefined, "the control's sample must publish a label");
+  const sampleSentence =
+    DECLARED_ACTION_TOOL_DESCRIPTIONS[sample.actionId as keyof typeof DECLARED_ACTION_TOOL_DESCRIPTIONS];
+  drifted.set(sample.actionId, {
+    label: `${sample.label}x`,
+    description: sampleSentence,
+  });
   const driftedReading = presentationReading(published, drifted);
   assert.equal(driftedReading.findings.length, 1);
   assert.match(driftedReading.findings[0] ?? "", new RegExp(`^${sample.actionId}: the mounted tool's label`, "u"));
 
+  // A sentence that drifted from the Host's table: the table is the sentence's only authority, so a mounted tool that
+  // says something else is a second sentence nobody declared.
+  const sentenceDrift = new Map(mounted);
+  sentenceDrift.set(sample.actionId, {
+    label: sample.label,
+    description: `${sampleSentence}x`,
+  });
+  const sentenceReading = presentationReading(published, sentenceDrift);
+  assert.equal(sentenceReading.findings.length, 1);
+  assert.match(sentenceReading.findings[0] ?? "", /the mounted tool's description is not the Host table's row/u);
+
+  // A sentence published on the MOD side again: the member this boundary removed, injected into the artifact.
+  const proseDrift = published.map((action) =>
+    action.actionId === sample.actionId ? { ...action, description: "a sentence a model reads" } : action,
+  );
+  const proseReading = presentationReading(proseDrift, mounted);
+  assert.equal(proseReading.findings.length, 1);
+  assert.match(proseReading.findings[0] ?? "", /carries an action-level `description`/u);
+
   // A row the Mod forgot: the action is on the derived list, publishes nothing, and the loop mounts nothing for it.
   const withoutRow = published.map((action) =>
     action.actionId === sample.actionId
-      ? { actionId: action.actionId, identityVersion: action.identityVersion, lifecycle: action.lifecycle, kind: action.kind }
+      ? {
+          actionId: action.actionId,
+          identityVersion: action.identityVersion,
+          lifecycle: action.lifecycle,
+          kind: action.kind,
+        }
       : action,
   );
   const missingReading = presentationReading(withoutRow, mounted);
-  assert.deepEqual(
-    missingReading.findings,
-    [`${sample.actionId}: on STARDEW_DESCRIPTOR_DERIVED_ACTION_IDS and publishes no label/description/targetKinds, so the one mount that projects its declaration has nothing to say about it`],
-  );
+  assert.deepEqual(missingReading.findings, [
+    `${sample.actionId}: on STARDEW_DESCRIPTOR_DERIVED_ACTION_IDS and publishes no label/targetKinds, so the one mount that projects its declaration has nothing to say about it`,
+  ]);
 
   // A fact on the wire that no mount reads: publish a label for an action nobody mounts, and the claim is called what it
   // is rather than passing because the tool happens to exist elsewhere.

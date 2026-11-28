@@ -207,6 +207,29 @@ public sealed class WaterTargetApproachTests
         receipt.Evidence.Should().Contain("approach=adjacent;stand_at=", "the receipt names the shore tile she walks to");
     }
 
+    [Fact]
+    public void ActivePathControllerDoesNotBypassBuildingsLayerInDiscoveryOrWalkability()
+    {
+        using TargetFamilyWorld world = TargetFamilyWorld.Create();
+        BuildPonds(world);
+
+        HashSet<(int X, int Y)> idle = Tiles(FarmhandTargetDiscovery.DiscoverWaterTargets(world.Actor));
+        idle.Should().NotContain((IslandWaterX, IslandWaterY), "the walled island pond is unreachable when idle");
+
+        var inFlight = new StardewValley.Pathfinding.PathFindController(
+            new Stack<Point>(),
+            world.Farm,
+            world.Actor,
+            new Point(3, 5));
+        world.Actor.controller = inFlight;
+
+        StardewBodyController.IsWalkableTile(world.Farm, world.Actor, new Vector2(IslandGateX, IslandGateY))
+            .Should().BeFalse("a Buildings-layer wall stays impassable even while PathFindController is attached");
+        HashSet<(int X, int Y)> moving = Tiles(FarmhandTargetDiscovery.DiscoverWaterTargets(world.Actor));
+        moving.Should().BeEquivalentTo(idle, "moving must not invent castable water targets across Buildings walls");
+        world.Actor.controller.Should().BeSameAs(inFlight, "observing walkability must not disturb the active controller");
+    }
+
     // ---------------------------------------------------------------------------------------------------------------
     // The gate itself, and the fixture it reads.
     // ---------------------------------------------------------------------------------------------------------------

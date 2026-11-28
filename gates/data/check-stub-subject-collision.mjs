@@ -175,10 +175,12 @@ export function auditStubSubjectCollisions({ root = REPOSITORY_ROOT } = {}) {
 }
 
 function report(reading) {
+  const testsExamined = reading.specs.reduce((total, spec) => total + spec.tests.length, 0);
   process.stdout.write(
-    `stub_subject_collision specs=${reading.specs.length} stubbed_routes=${reading.stubbedRoutes} ` +
+    `stub_subject_collision specs examined ${reading.specs.length} stubbed_routes=${reading.stubbedRoutes} ` +
       `collisions=${reading.collisions.length} decides_nothing=${reading.decidesNothing.length} ` +
-      `probe_mounted=${reading.probeMounted.length} unresolved_route_names=${reading.unresolved.length}\n`,
+      `probe_mounted=${reading.probeMounted.length} unresolved_route_names=${reading.unresolved.length} ` +
+      `titles examined ${testsExamined}\n`,
   );
   for (const line of reading.unassessed) process.stdout.write(`  ${line}\n`);
   // The specs that decide nothing come first: one that stubs nothing is the shape that produced

@@ -12,6 +12,11 @@
  *   M1  a LevelUpMenu must NEVER be dismissed (its close writes saved state);
  *   M2  the engine-owned menus must be waited for, not treated as a decision;
  *   M3  the receipt's day claim must be cross-checked against the world.
+ *
+ * red-proof: inject  each mutation is its own falsifier - M1 lets the runner dismiss a LevelUpMenu, M2 treats an
+ * engine-owned menu as a decision, M3 accepts a receipt's day claim without the world's - and the runner's own suite
+ * must go RED for the mutation and GREEN once `finally` restores the file. A mutation that stays green means the rule it
+ * targets is not load-bearing, which is the only claim this file makes.
  */
 import { execFile } from "node:child_process";
 import { readFile, writeFile } from "node:fs/promises";

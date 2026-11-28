@@ -11,6 +11,7 @@ import {
   type ActionExecutionCoordinator,
   createActionExecutionCoordinator,
 } from "../action-execution-coordinator.internal.js";
+import { PLAN_SELF_WAIT_BUDGET_MS, PLAN_SELF_WAIT_HOLD_MS } from "../body-program-script.js";
 import {
   brandRuntimeOwnerIdentity,
   drainBindingMaterializations,
@@ -31,7 +32,6 @@ import { createIntegrationActionCatalog, type GameIntegrationAdapter } from "../
 import type { ConfigurableIntegrationLauncher } from "../integration-catalog.js";
 import { type IntegrationLaunchHandle, RECEIPT_BACKED_INTEGRATION_AUTHORITY } from "../integration-launcher.js";
 import { bindWindowsStaleLockReclaimer } from "../path-lock.js";
-import { PLAN_SELF_WAIT_BUDGET_MS, PLAN_SELF_WAIT_HOLD_MS } from "../body-program-script.js";
 import { MAX_PROGRAM_STATUS_WAIT_MS } from "../program-status-wait.js";
 import { StardewExecutionRecoverySupervisor } from "../stardew-execution-recovery-supervisor.js";
 import { StardewLogicalActionRecoveryJournal } from "../stardew-logical-action-recovery-journal.js";
@@ -860,11 +860,7 @@ test("Game materializer assembles canonical Game context through the tested asse
   // System assembly, not caller/script injection: the materializer delegates to
   // the shared seam inside the runtime constructor and forwards both resolved
   // values to the runtime core.
-  assert.match(
-    materializerSource,
-    /const context = await tracedStep\(runTrace, RUN_SPAN_NAMES\.promptContext, \{ surface: "game" \}, \(\) => assembleGameRuntimeContext\(\{/,
-    "the seam that answers `context` is the shared assembly, awaited inside the prompt-context span",
-  );
+  assert.match(materializerSource, /const context = await assembleGameRuntimeContext\(\{/);
   assert.match(materializerSource, /const assembledProfile = context\.profile/);
   assert.match(materializerSource, /const assembledWorldBook = context\.worldBook/);
   assert.match(materializerSource, /const assembledScenario = context\.scenario/);
@@ -1098,8 +1094,6 @@ const FAMILIES_NOT_IN_PLAN_PARAMETERS: Readonly<Record<string, string>> = Object
   wateringCanFacts: "named beside `toolSlots` as the held can's own water facts",
   lanternSlots: "the pack's lantern slots; light_lantern names a tile",
   villagerWhereabouts: "a roster of where villagers are, addressed through npcRelationshipTargets",
-  otherFarmers:
-    "the other human players this observation can see - a perception fact whose rows carry no address, and no published action takes a human player as its target",
   wateringWhereabouts:
     "a per-location summary of how thirsty each map is, read by the fact line and addressed through cropTargets",
   harvestWhereabouts: "a per-location summary, addressed through harvestTargets",
@@ -1113,44 +1107,64 @@ const FAMILIES_NOT_IN_PLAN_PARAMETERS: Readonly<Record<string, string>> = Object
     "why a family came back empty this turn - a diagnostic roster the fact line reads, never a target any action addresses",
 });
 
-test("a plan's hold is the producer's silence window under its total, and a caller's own bound wins in both directions", async () => {
+test("every plan is held, on the plan's own silence - there is no node count it can outgrow", async () => {
   // THE CORRECTION STAYS AND BECOMES A MEASUREMENT. `plan_work` first blocked until the program settled, which saved
   // one model round trip (polling fell 48 -> 4) and took away the control points that make a body program usable: while
   // the call is held the model cannot `stop`, `append` or redirect, so `program_stop` is unreachable exactly when a
   // player needs it. Waiting then became opt-in - and a plan measured `round84` (33 of 59 programmes are 1-3 nodes, a
   // plan executes in 1-4 s) paid 10.1 s of delivery to learn what the call it had already made would have answered.
   //
-  // WHAT BOUNDS THE HOLD IS THE PRODUCER'S TWO NUMBERS, NOT A THRESHOLD DERIVED HERE. The node-count threshold this
-  // file used to derive (`MAX_PLAN_SELF_WAIT_NODES = budget / pace`, and the `plan_outlasts_the_wait_bound` arm that
-  // declined past it) is gone from `body-program-script.ts`: the decision cannot see the plan any more, so nothing here
-  // can derive an answer about the plan's size. Every plan is held, under a silence window every finished step renews
-  // and a total no renewal crosses, and both numbers are read from the producer rather than written here.
+  // THE ARM THAT IS GONE, and why: a plan of ten nodes or more used to be answered on acceptance, because the rule
+  // predicted `nodes x 629 ms` against a 6,000 ms budget. Measured `round94`/`round95`, that prediction was wrong in the
+  // direction that matters - nine holds spent the whole budget on one-node plans whose own action was still running (6.9 s
+  // to 328 s) - so nothing about the plan's size decides a wait today. What decides it is the plan's own silence, inside
+  // a total: `PLAN_SELF_WAIT_HOLD_MS`, which no node count shrinks.
   assert.deepEqual(
     planSelfWaitDecision(undefined),
     { wait: true, bound: { silenceMs: PLAN_SELF_WAIT_BUDGET_MS, holdMs: PLAN_SELF_WAIT_HOLD_MS } },
-    "every plan is held, for the silence window, under the total - a re-measurement moves the producer, not this file",
+    "an omitted bound is the silence window, renewed by finished steps, inside a total of its own",
+  );
+  assert.ok(
+    PLAN_SELF_WAIT_HOLD_MS > 60_000,
+    `the total is ${String(PLAN_SELF_WAIT_HOLD_MS)} ms: a well-behaved plan must not be able to reach it ` +
+      "(`round99`: a 26-node programme ran 21.4 s)",
   );
   // A CALLER'S OWN BOUND WINS IN BOTH DIRECTIONS: `0` is how a caller about to stop or redirect keeps the turn free,
-  // and a named bound is obeyed, capped by the same maximum the status tool obeys.
+  // and a named duration is obeyed (capped by the same maximum the status tool obeys) whatever the plan is doing. It is
+  // a NUMBER, so nothing renews it and it has no ceiling to report.
   const neverAsked = planSelfWaitDecision(0);
   assert.ok(!neverAsked.wait, "`waitMs: 0` never holds the turn");
   assert.equal(neverAsked.reasonCode, "caller_asked_never", "and the answer says the caller asked for that");
-  assert.deepEqual(planSelfWaitDecision(250), { wait: true, bound: 250 }, "a named bound is that many milliseconds");
-  assert.deepEqual(
-    planSelfWaitDecision(90_000),
-    { wait: true, bound: MAX_PROGRAM_STATUS_WAIT_MS },
+  const named = planSelfWaitDecision(250);
+  assert.deepEqual(named, { wait: true, bound: 250 }, "a named bound is that many milliseconds, and that is all");
+  const capped = planSelfWaitDecision(90_000);
+  assert.equal(
+    capped.wait ? capped.bound : null,
+    MAX_PROGRAM_STATUS_WAIT_MS,
     "a caller cannot ask for more than the wire's own maximum",
   );
-
-  // The declined arm AWAITS NOTHING: it answers from the journal the submit already carried, so it cannot hold the turn
-  // while a player's steering message waits behind it. Read out of the normalised source rather than one line's spelling.
+  // THE NODE COUNT IS NOT AN INPUT. The plan tool decides with the caller's bound alone, so a plan's size cannot be
+  // consulted here without changing the call this line reads.
   const root = resolve(dirname(fileURLToPath(import.meta.url)), "../../src");
   const { shape: source } = readSourceShape(
     join(root, "continuity-semantic-game-runtime-materializer/continuity-semantic-game-runtime-materializer.ts"),
   );
+  assert.match(
+    source,
+    /const selfWait = planSelfWaitDecision\(waitMs\);/u,
+    "the plan tool hands the rule the caller's bound and not the plan's node count",
+  );
+  assert.doesNotMatch(
+    source,
+    /MAX_PLAN_SELF_WAIT_NODES|PLAN_NODE_PACE_MS|plan_outlasts_the_wait_bound/u,
+    "the node-count threshold, the pace it divided by and the refusal it minted are gone rather than kept beside the rule",
+  );
+
+  // The declined arm AWAITS NOTHING: it answers from the journal the submit already carried, so it cannot hold the turn
+  // while a player's steering message waits behind it. Read out of the normalised source rather than one line's spelling.
   const plan = source.slice(source.indexOf("const selfWait = planSelfWaitDecision(waitMs);"));
   const declined = plan.indexOf("if (!selfWait.wait) {");
-  assert.ok(declined > 0, "the plan tool decides with the producer's rule before it reads anything");
+  assert.ok(declined > 0, "the plan tool decides with the rule before it reads anything");
   const heldAt = plan.indexOf("const startedAtMs =");
   assert.ok(heldAt > declined, "and the held arm begins after the declined one");
   assert.doesNotMatch(
@@ -1175,7 +1189,13 @@ test("a plan's hold is the producer's silence window under its total, and a call
   assert.match(
     source,
     /await waitForTerminalProgramStatus\(readStatus, first, selfWait\.bound\)/u,
-    "by WAITING for it with the one waiter and the decision's own bound",
+    "by WAITING for it with the one waiter and the rule's own bound",
+  );
+  // AND A HOLD THAT ENDED ON ITS TOTAL SAYS SO, beside the progress it carries.
+  assert.match(
+    source,
+    /waitReason: PLAN_SELF_WAIT_REASON\.holdCeiling/u,
+    "a hold cut at the total names its reason rather than handing back a bare `settled: false`",
   );
 });
 
@@ -1199,7 +1219,7 @@ test("the plan tool hands its compiled program to the one submission path a mode
     source,
     /execute: async \(_toolCallId, params\) => \{\s+if \(!isBodyProgramCandidateRequest\(params\)\) throw new Error\("invalid_body_program_tool_arguments"\);\s+return submitProgram\(params\);/u,
   );
-  assert.match(source, /const submitted = await submitProgram\(\{ programId, nodes \}\);/u);
+  assert.match(source, /const submitted = await submitProgram\(\{\s*programId,\s*nodes,/u);
   // The plan is compiled and submitted in the same call, inside the same frozen closure as the raw program tool.
   assert.match(
     source,

@@ -122,6 +122,34 @@ const SIBLING_FALSIFIER = /\.(?:test\.mjs|mutation\.mjs)$/u;
 /** The one reason a baseline entry may carry. Anything else is a silencer with a nicer name. */
 export const BASELINE_REASON = "predates_the_template";
 
+/**
+ * RUNNERS THAT DRIVE A SESSION, NOT ONE ACTION.
+ *
+ * The template defines a single-action smoke scenario (observe, cap-check, request, terminal, evidence, postcondition).
+ * A runner that drives a whole live session - several model turns, several dispatch streams, several slices - cannot
+ * supply a `defineSmokeScenario` definition without inventing an action that is not the thing under test, so judging it
+ * by that shape answers a question nobody asked and its only remedy would be a lie.
+ *
+ * DECLARED, EXPIRING, AND NOT A SECOND BASELINE: a row here is a statement about the ARTEFACT'S KIND with the reason
+ * beside it, it must name a file the scan really carries (`session_driver_row_expired` otherwise), and it must NOT
+ * name a runner that now conforms (`session_driver_row_unnecessary`) - a declaration that outlives its subject is an
+ * allow-list wearing a reason. The sibling contract test declares the same set for the same reason
+ * (`tools/stardew-native-local-runner-fixture-contract.test.mjs:SESSION_DRIVER_RUNNERS`), and that duplication is
+ * deliberate: each reader must be able to answer alone, and neither may point at a list it does not carry.
+ */
+export const SESSION_DRIVER_RUNNERS = Object.freeze([
+  Object.freeze({
+    file: "tools/run-stardew-native-local-player-multiplayer-live-loop-smoke.mjs",
+    reason:
+      "drives a whole multiplayer session - one allocation, many dispatches, a rubric - and defines no single action",
+  }),
+  Object.freeze({
+    file: "tools/run-stardew-native-local-player-paired-companion-live-run.mjs",
+    reason:
+      "drives four paired live slices with a player-side probe and a real companion's own turns; the unit under test is a session",
+  }),
+]);
+
 export const BASELINE_PATH = "tools/baselines/native-local-runner-scaffold.json";
 
 /** The scan's root, relative to the repository, and the prefix every runner path is published under. */
@@ -486,10 +514,34 @@ export function checkRunnerScaffold({
   templateSource,
   primitiveCopies = [],
   primitivesSource = null,
+  sessionDrivers = SESSION_DRIVER_RUNNERS,
+  sessionDriverPresence = null,
 }) {
   const template = readTemplateExports(templateSource);
   if (!template.ok) return blocked(`template_export_missing:${template.missing.join(",")}`);
   if (runners.length === 0) return blocked("runner_population_empty");
+
+  const declared = new Map(sessionDrivers.map((row) => [row.file, row]));
+  const judged = runners.filter((runner) => !declared.has(runner.file));
+  // PRESENCE IS READ FROM THE SCAN, never from the judged set: a declared row whose runner is merely UNTRACKED today
+  // must not read as expired, because "not in the index yet" and "not in the tree" are different facts. A caller that
+  // supplies no scan (`null`) is a SYNTHETIC tree, where presence is not the question being asked.
+  const present = sessionDriverPresence === null ? null : new Set(sessionDriverPresence);
+  const byFile = new Map(runners.map((runner) => [runner.file, runner]));
+  const declarationFindings = [];
+  for (const row of declared.values()) {
+    if (present !== null && !present.has(row.file)) {
+      declarationFindings.push(`session_driver_row_expired:${row.file}: no runner of that name is in the tree`);
+      continue;
+    }
+    const declaredRunner = byFile.get(row.file);
+    if (declaredRunner === undefined) continue;
+    if (readRunner(declaredRunner.source).conforming)
+      declarationFindings.push(
+        `session_driver_row_unnecessary:${row.file}: it imports the template and defines a scenario now - delete the row`,
+      );
+  }
+  if (judged.length === 0 && present === null) return blocked("runner_population_empty");
 
   const recorded = new Map();
   const findings = [];
@@ -508,7 +560,7 @@ export function checkRunnerScaffold({
   const rows = [];
   const stale = [];
   const live = new Set();
-  for (const runner of runners) {
+  for (const runner of judged) {
     live.add(runner.file);
     const reading = readRunner(runner.source);
     const entry = recorded.get(runner.file);
@@ -532,7 +584,7 @@ export function checkRunnerScaffold({
   const census =
     primitivesSource === null
       ? { blocked: "primitives_source_absent", findings: [], stale: [], copies: [], rows: [] }
-      : countPrimitiveCopies({ runners, primitiveCopies, primitivesSource });
+      : countPrimitiveCopies({ runners: judged, primitiveCopies, primitivesSource });
   if (census.blocked !== null) return blocked(census.blocked);
 
   return Object.freeze({
@@ -543,14 +595,20 @@ export function checkRunnerScaffold({
     handWritten: rows.filter((row) => !row.conforming).length,
     baselined: rows.filter((row) => row.baselined).length,
     untracked: Object.freeze([]),
+    sessionDrivers: Object.freeze([...declared.keys()]),
     rows: Object.freeze(rows.map((row) => Object.freeze(row))),
     primitiveCopies: Object.freeze(census.copies),
     primitiveRows: Object.freeze(census.rows),
     privateCopies: census.copies.length,
     importing: census.importing,
-    findings: Object.freeze([...findings, ...stale, ...census.findings, ...census.stale]),
+    findings: Object.freeze([...findings, ...stale, ...census.findings, ...census.stale, ...declarationFindings]),
     stale: Object.freeze([...stale, ...census.stale]),
-    ok: findings.length === 0 && stale.length === 0 && census.findings.length === 0 && census.stale.length === 0,
+    ok:
+      findings.length === 0 &&
+      stale.length === 0 &&
+      census.findings.length === 0 &&
+      census.stale.length === 0 &&
+      declarationFindings.length === 0,
   });
 }
 
@@ -671,7 +729,14 @@ export function runScaffoldGate({ root = ROOT, withIndex = true } = {}) {
   } catch (error) {
     return { report: blocked(`primitive_baseline_unreadable:${String(error?.message ?? error)}`), untracked: [] };
   }
-  const report = checkRunnerScaffold({ runners, baseline, templateSource, primitiveCopies, primitivesSource });
+  const report = checkRunnerScaffold({
+    runners,
+    baseline,
+    templateSource,
+    primitiveCopies,
+    primitivesSource,
+    sessionDriverPresence: onDisk,
+  });
   return { report: Object.freeze({ ...report, untracked: Object.freeze(untracked) }), untracked };
 }
 

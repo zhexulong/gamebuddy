@@ -59,7 +59,7 @@ import { parseKnownFixtureScenarios } from "../../tools/prelive.mjs";
  */
 
 const here = path.dirname(fileURLToPath(import.meta.url));
-const repositoryRoot = path.resolve(here, "..");
+const repositoryRoot = path.resolve(here, "..", "..");
 const MOD_CONFIG = path.join(repositoryRoot, "integrations/stardew/ModConfig.cs");
 /**
  * ModEntry is a partial class: the row table lives in ModEntry.Fixtures.ScenarioInitializers.cs and the dispatch that
@@ -258,6 +258,9 @@ export function checkStardewFixtureScenarioWiring({ modEntrySource, modConfigSou
 
 if (import.meta.main) {
   const report = checkStardewFixtureScenarioWiring();
+  console.log(
+    `scenarios examined ${report.counts.known} · armed ${report.counts.armed} · host-automation ${report.counts.hostAutomation} · dispatcher rows ${report.counts.rows} · tools-side ${report.counts.tools}`,
+  );
   console.log(JSON.stringify(report, null, 2));
   if (report.state !== "passed") process.exitCode = 1;
 }

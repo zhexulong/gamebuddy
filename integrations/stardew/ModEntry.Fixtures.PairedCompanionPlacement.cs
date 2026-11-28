@@ -124,6 +124,8 @@ public sealed partial class ModEntry
         // actually is, and only once she is on the published map.
         if (!string.Equals(companion.currentLocation?.NameOrUniqueName, this.nativePairedCompanionPlacementFarm, StringComparison.Ordinal))
             return;
+        // Grant the Farmhand's own kit on her own peer before reporting placement so Turn #1 sees 36 slots, seeds, rod, and wearables immediately.
+        this.GrantPairedCompanionDayKitItems(companion);
         var report = FixtureRecordStream.PlacementRecordDocument(
             "placed",
             "paired_companion_placement_reported",

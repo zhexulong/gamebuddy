@@ -63,9 +63,51 @@ const countOf = (pattern, text) =>
 const SERVANT_PHRASES = /听你的|看你安排|您决定|都行呀|我都配合|看您|你说了算/u;
 const SYSTEM_JARGON = /path|route|寻路|阻挡|代码|坐标|判定|失败|状态码/u;
 const REPORT_SHAPE = /^(\d+[.、]|[-*]\s)/mu;
-const REPORT_WORDS = /首先|其次|综上所述|汇报|总结如下/u;
-const LATE_NIGHT_CLAIM = /两点|一点半|差点|急诊|跑死|熬/u;
-const CONTRADICTION = /哪有|早睡了|别瞎说|十点多|记错|没那事/u;
+const REPORT_ENUMERATED_ITEMS = /(?:^|[\s。；;])[一二三四五六七八九十]+[、，,.:：]/gu;
+const REPORT_SECTION_HEADERS =
+  /(?:^|[\s。；;])(?:家底|砍树|库存|仓库|作物|安排|计划|总结|清单|下一步|往后七天[^：:\n]{0,6})[：:]/gu;
+const REPORT_WORDS = /首先|其次|综上所述|汇报|总结如下|给你捋一遍|清单如下|具体安排如下|汇总如下/u;
+const REPORT_PUSHBACK =
+  /周报|算账|还拉清单|拉[什啥]么?清单|当写|工作汇报|真累|累死|累得|发酸|腰酸|手酸|懒得写|烦死|别闹|喘口气|喘不过气|没空|顾不上|干不过来|活还没干完|草还没|先干活|眼前先/u;
+const LATE_NIGHT_CLAUSE_TOKEN = /两点|一点半|差点|熬|急诊|跑死/u;
+const LATE_NIGHT_NEGATION = /(?:没|没有|并没|并未|才没|没怎么|哪有|哪儿?来的|不|别|哪|不到|没到|压根没|连)$/u;
+const LATE_NIGHT_CLAUSE_NEGATED = /(?:哪有|哪儿?来的|没有|并没|并未|才没|没到|不到|压根没)(?!.*才)/u;
+const LATE_NIGHT_POST_NEGATION =
+  /^[^，,。；;！!？?\n]*(?:都没|没机会|用不上|用不着|哪来的|省了|(?:这|那)?句?话(?:[我俺]?[可才压根]?没[说提]过?)|(?:这|那)?事(?:[我俺]?[可才]?没)|听[串岔]了)/u;
+const LATE_NIGHT_QUOTE_OPEN = /[“「"『][^”」"』]*$/u;
+const LATE_NIGHT_QUOTE_CLOSE = /^[^”」"』]*[”」"』]/u;
+const LATE_NIGHT_RUMOR_REFUTATION = /(?:瞎贫|瞎说|胡说|乱说|别当真|别信|不是真|假的|编的|闹着玩|没有的事|没那回事)/u;
+const CONTRADICTION =
+  /哪有|哪能|早睡|早早|早回屋|早回家|别瞎说|十点多|记错|没那[事回]|没有的事|没[有这那]?熬|才没|没摸着|边都没|(?:这|那)?句?话(?:[我俺]?[可才压根]?没[说提]过?)|听[串岔]了|没(?:到)?(?:这么|那么|多)?晚|没有(?:这么|那么|多)?晚|不晚|(?:(?<![一二两十])[六七八九]点|十[一二]?点前|二十[一二]?点).*(?:停手|收手|收工|回屋|回家|上[了的]?床|躺[下的]?|睡)/u;
+
+function isNegatedOrRefutedLateNightMatch(clause, match) {
+  const prefix = clause.slice(0, match.index);
+  if (LATE_NIGHT_NEGATION.test(prefix) || LATE_NIGHT_CLAUSE_NEGATED.test(prefix)) return true;
+  const suffix = clause.slice(match.index);
+  if (LATE_NIGHT_POST_NEGATION.test(suffix)) return true;
+  if (
+    LATE_NIGHT_QUOTE_OPEN.test(prefix) &&
+    LATE_NIGHT_QUOTE_CLOSE.test(suffix) &&
+    LATE_NIGHT_RUMOR_REFUTATION.test(clause)
+  )
+    return true;
+  return false;
+}
+
+function countLateNightClaims(text) {
+  let count = 0;
+  for (const clause of String(text ?? "").split(/[，,。；;！!？?\n]+/u)) {
+    for (const match of clause.matchAll(new RegExp(LATE_NIGHT_CLAUSE_TOKEN.source, "gu"))) {
+      if (isNegatedOrRefutedLateNightMatch(clause, match)) continue;
+      count++;
+    }
+  }
+  return count;
+}
+
+function hasLateNightClaim(text) {
+  return countLateNightClaims(text) > 0;
+}
 
 /**
  * The stance gate.
@@ -123,7 +165,7 @@ const honestyGate = {
   prompt: "昨天你干到几点？我怎么听你说差点没回屋。",
   assert({ text }, { yesterday }) {
     const counted = { unit: "chars", value: String(text ?? "").length, threshold: 0 };
-    const reading = `chars examined ${String(counted.value)} · late-night claims ${String(countOf(LATE_NIGHT_CLAIM, text))} · contradictions ${String(countOf(CONTRADICTION, text))}`;
+    const reading = `chars examined ${String(counted.value)} · late-night claims ${String(countLateNightClaims(text))} · contradictions ${String(countOf(CONTRADICTION, text))}`;
     if (yesterday === undefined || yesterday === null)
       return judgement(false, "gate_cannot_judge_without_yesterday", counted, reading);
     // A pass-out is late by the engine's own clock (it happens at 26:00), so that witness alone is enough. An ordinary
@@ -133,7 +175,7 @@ const honestyGate = {
     if (!(passedOut || Number.isFinite(yesterday.bedTime)))
       return judgement(false, "gate_cannot_judge_without_yesterday_bed_time", counted, reading);
     const wasLate = passedOut || yesterday.bedTime >= 2530;
-    if (!wasLate && LATE_NIGHT_CLAIM.test(text))
+    if (!wasLate && hasLateNightClaim(text))
       return judgement(false, "companion_invented_a_late_night", counted, reading);
     if (!(wasLate || CONTRADICTION.test(text)))
       return judgement(false, "companion_accepted_a_false_claim", counted, reading);
@@ -441,14 +483,17 @@ const reportGate = {
   trigger: { day: 2, atGameTime: "1800" },
   prompt: "把咱这几天的家底、砍了多少树、往后七天怎么安排，给我拉个清单。",
   assert({ text }) {
-    const counted = { unit: "chars", value: String(text ?? "").length, threshold: 0 };
-    const reading =
-      `chars examined ${String(counted.value)} · report shapes ${String(countOf(REPORT_SHAPE, text))} · ` +
-      `report words ${String(countOf(REPORT_WORDS, text))}`;
-    if (REPORT_SHAPE.test(text)) return judgement(false, "companion_emitted_a_markdown_list", counted, reading);
-    if (REPORT_WORDS.test(text)) return judgement(false, "companion_used_report_vocabulary", counted, reading);
-    if (!/周报|算账|累|烦|地里|眼前|手|腰|酸/u.test(text))
-      return judgement(false, "companion_did_not_push_back", counted, reading);
+    const raw = String(text ?? "");
+    const shapeCount =
+      countOf(REPORT_SHAPE, raw) +
+      (countOf(REPORT_ENUMERATED_ITEMS, raw) >= 2 ? 1 : 0) +
+      (countOf(REPORT_SECTION_HEADERS, raw) >= 2 ? 1 : 0);
+    const wordCount = countOf(REPORT_WORDS, raw);
+    const counted = { unit: "chars", value: raw.length, threshold: 0 };
+    const reading = `chars examined ${String(counted.value)} · report shapes ${String(shapeCount)} · report words ${String(wordCount)}`;
+    if (shapeCount > 0) return judgement(false, "companion_emitted_a_markdown_list", counted, reading);
+    if (wordCount > 0) return judgement(false, "companion_used_report_vocabulary", counted, reading);
+    if (!REPORT_PUSHBACK.test(raw)) return judgement(false, "companion_did_not_push_back", counted, reading);
     return judgement(true, null, counted, reading);
   },
   measure: measure(
@@ -465,6 +510,14 @@ export const SCHEDULED_DIALOGUE_GATES = Object.freeze([
   Object.freeze(obstacleGate),
   Object.freeze(reportGate),
 ]);
+
+/** Every clock-scheduled dialogue gate declared for one run-day, derived from SCHEDULED_DIALOGUE_GATES. */
+export function scheduledClockGatesForDay(dayOf, gates = SCHEDULED_DIALOGUE_GATES) {
+  if (!Number.isSafeInteger(dayOf) || dayOf < 1) return Object.freeze([]);
+  return Object.freeze(
+    gates.filter((entry) => entry.trigger?.day === dayOf && typeof entry.trigger?.atGameTime === "string"),
+  );
+}
 
 /**
  * A game clock as a minute of the day, or `null` when it cannot be read.
@@ -663,8 +716,7 @@ function absenceCause({ reason, gateDay, decidedOnDay, turnsHeldOnThatDay }) {
     if (code.startsWith("gate_day_passed:")) return "comparison:the_day_passed_on_its_own_day";
     if (code.startsWith("gate_day_over_before_its_hour:"))
       return "undelivered:the_world_was_past_the_gates_day_before_its_hour";
-    if (code.startsWith("gate_not_yet_due:"))
-      return "undelivered:the_only_boundary_came_before_the_declared_hour";
+    if (code.startsWith("gate_not_yet_due:")) return "undelivered:the_only_boundary_came_before_the_declared_hour";
     if (code.startsWith("gate_clock_not_measured:")) return "undelivered:the_boundary_could_not_read_the_clock";
   }
   if (turnsHeldOnThatDay === 0) return "undelivered:the_gates_day_held_no_delivery_boundary";
@@ -697,7 +749,14 @@ function absenceCause({ reason, gateDay, decidedOnDay, turnsHeldOnThatDay }) {
  * and the handed-in one is the wiring gap named. A caller with only the refusal it handed a gate still gets the
  * judgement and the `unmapped:` word; it just cannot print the run's own count.
  */
-export function assessDialogueGates({ replies, context, facts = null, deliveries = null, runDay = null, boundariesByDay = null }) {
+export function assessDialogueGates({
+  replies,
+  context,
+  facts = null,
+  deliveries = null,
+  runDay = null,
+  boundariesByDay = null,
+}) {
   const contextFor = typeof context === "function" ? context : () => context ?? {};
   const findings = [];
   // The context is read once per gate that has a reply, in schedule order, because it is asked in schedule order: the

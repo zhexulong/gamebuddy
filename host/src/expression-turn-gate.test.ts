@@ -69,6 +69,8 @@ type SurfaceAction = Readonly<{
   identityVersion: number;
   lifecycle: string;
   kind: string;
+  label?: string;
+  targetKinds?: readonly string[];
   argumentSchema?: Readonly<Record<string, Readonly<{ type: string; enum?: readonly string[] }>>>;
   effect?: "read" | "write";
   postcondition?: Readonly<{ name?: string }>;
@@ -103,6 +105,8 @@ function registrationOf(action: SurfaceAction): ActionRegistration {
         };
       }),
       ...(action.effect === undefined ? {} : { effect: action.effect }),
+      ...(action.label === undefined ? {} : { label: action.label }),
+      ...(action.targetKinds === undefined ? {} : { targetKinds: action.targetKinds }),
       ...(action.postcondition?.name === undefined ? {} : { postcondition: { name: action.postcondition.name } }),
       ...(action.nativeBinding === undefined ? {} : { nativeBinding: action.nativeBinding }),
     }) as ActionRegistrationDescriptor,
@@ -210,7 +214,13 @@ async function runToolWithGate(
     gate,
   ).find((candidate) => candidate.name === toolName);
   assert.ok(tool, `the Host must mount ${toolName} over the Mod's published descriptor`);
-  const result = (await tool!.execute("call_01", args as never, new AbortController().signal, () => {}, {} as never)) as {
+  const result = (await tool!.execute(
+    "call_01",
+    args as never,
+    new AbortController().signal,
+    () => {},
+    {} as never,
+  )) as {
     terminate?: boolean;
   };
   return Object.freeze({ terminate: result.terminate, result });
@@ -229,7 +239,10 @@ test("the expression result carries the early-termination hint exactly when the 
       STARDEW_ACTION_TOOL_NAMES[action.actionId as StardewActionId] !== undefined &&
       Object.values(action.argumentSchema ?? {}).some((schema) => (schema.enum ?? []).length > 0),
   );
-  assert.ok(workAction, "blocked: the Mod's surface publishes no callable work action, so the negative case cannot run");
+  assert.ok(
+    workAction,
+    "blocked: the Mod's surface publishes no callable work action, so the negative case cannot run",
+  );
   const registrations = Object.freeze([
     ...surface.filter((action) => expressionIds.includes(action.actionId as StardewActionId)).map(registrationOf),
     registrationOf(workAction!),
@@ -285,4 +298,38 @@ test("the expression result carries the early-termination hint exactly when the 
   const line = `results examined ${String(examined)} · expression ended the turn ${String(terminated)} · expression ids ${String(expressionIds.length)}`;
   assert.deepEqual(findings, [], `${line}\n${findings.join("\n")}`);
   assert.equal(terminated, expressionIds.length, `${line}: every expression action must end a world-opened turn`);
+});
+
+test("repeated consecutive expression calls end a player-opened turn while intermediate work resets the streak", async () => {
+  const surface = await publishedSurface();
+  const expressionIds = [...EXPRESSION_ONLY_ACTION_IDS] as readonly StardewActionId[];
+  const workAction = surface.find(
+    (action) =>
+      !isExpressionOnlyAction(action.actionId) &&
+      STARDEW_ACTION_TOOL_NAMES[action.actionId as StardewActionId] !== undefined &&
+      Object.values(action.argumentSchema ?? {}).some((schema) => (schema.enum ?? []).length > 0),
+  );
+  assert.ok(workAction, "blocked: Mod surface publishes no callable work action");
+  const registrations = Object.freeze([
+    ...surface.filter((action) => expressionIds.includes(action.actionId as StardewActionId)).map(registrationOf),
+    registrationOf(workAction!),
+  ]);
+  const live = liveIntegration(registrations, [...expressionIds, workAction!.actionId]);
+  const gate = createExpressionTurnGate();
+  const emoteToolName = STARDEW_ACTION_TOOL_NAMES[expressionIds[0]!];
+  const emoteArgs = declaredArgs(registrations.find((entry) => entry.actionId === expressionIds[0]!)!);
+  const workToolName = STARDEW_ACTION_TOOL_NAMES[workAction!.actionId as StardewActionId];
+  const workArgs = declaredArgs(registrationOf(workAction!));
+
+  const first = await runToolWithGate(live, emoteToolName, emoteArgs, gate);
+  assert.equal(first.terminate, undefined, "first expression on a player-opened turn leaves room to speak");
+
+  const work = await runToolWithGate(live, workToolName, workArgs, gate);
+  assert.equal(work.terminate, undefined, "work resets consecutive expression streak");
+
+  const afterWork = await runToolWithGate(live, emoteToolName, emoteArgs, gate);
+  assert.equal(afterWork.terminate, undefined, "first expression after work keeps turn open");
+
+  const repeated = await runToolWithGate(live, emoteToolName, emoteArgs, gate);
+  assert.equal(repeated.terminate, true, "second consecutive expression terminates player-opened turn");
 });

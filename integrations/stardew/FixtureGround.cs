@@ -119,4 +119,32 @@ internal static class FixtureGround
         return $"{ClearedLogPrefix}: tiles={cleared.Count};crops_removed={cropsRemoved};predicate={predicateText};"
             + $"cleared={(cleared.Count == 0 ? "none" : string.Join("|", cleared))};location={location.NameOrUniqueName}";
     }
+
+    /// <summary>
+    /// Plants and grows ONE ordinary grab-harvest crop on real Farm soil at <paramref name="tile"/>, leaving the rest of
+    /// the Farm untouched and untilled.
+    /// </summary>
+    internal static StardewValley.TerrainFeatures.HoeDirt PlantSingleReadyGrabCrop(
+        GameLocation farm,
+        Vector2 tile,
+        string seedItemId)
+    {
+        RequireSoil(farm, (int)tile.X, (int)tile.Y);
+        StardewValley.TerrainFeatures.HoeDirt dirt = farm.terrainFeatures.TryGetValue(tile, out StardewValley.TerrainFeatures.TerrainFeature? existing)
+            ? (StardewValley.TerrainFeatures.HoeDirt)existing
+            : new StardewValley.TerrainFeatures.HoeDirt();
+        if (!farm.terrainFeatures.ContainsKey(tile))
+            farm.terrainFeatures.Add(tile, dirt);
+        StardewValley.Crop crop = new(seedItemId, (int)tile.X, (int)tile.Y, farm);
+        dirt.crop = crop;
+        crop.growCompletely();
+        crop.currentPhase.Value = crop.phaseDays.Count - 1;
+        crop.dayOfCurrentPhase.Value = 0;
+        if (!dirt.readyForHarvest()
+            || crop.GetHarvestMethod() != StardewValley.GameData.Crops.HarvestMethod.Grab
+            || string.IsNullOrWhiteSpace(crop.indexOfHarvest.Value))
+            throw new InvalidOperationException("fixture_native_local_ready_grab_crop_missing");
+        farm.objects.Remove(tile);
+        return dirt;
+    }
 }

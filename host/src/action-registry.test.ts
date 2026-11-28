@@ -8,7 +8,7 @@ import {
   searchActionsFromModCatalog,
   visibleActionsFromModCatalog,
 } from "./action-registry.js";
-import { TEST_MOD_REGISTRATIONS } from "./stardew-test-fixtures.js";
+import { publishedDescriptor, TEST_MOD_REGISTRATIONS } from "./stardew-test-fixtures.js";
 
 test("action visibility requires the authenticated Mod catalog", () => {
   const capabilities = ["move_to_tile", "equip_tool", "travel"];
@@ -29,6 +29,7 @@ test("the Mod-owned family and lifecycle constrain local typed adapters", () => 
       identityVersion: 1,
       lifecycle: "published" as const,
       kind: "execution" as const,
+      descriptor: publishedDescriptor("move_to_tile"),
     },
     {
       actionId: "equip_tool",
@@ -57,6 +58,7 @@ test("visible action adapters reject Mod registrations with an unsupported ident
     identityVersion: 1,
     lifecycle: "published" as const,
     kind: "execution" as const,
+    descriptor: publishedDescriptor("move_to_tile"),
   };
   const unsupported = {
     actionId: "move_to_tile",
@@ -64,6 +66,7 @@ test("visible action adapters reject Mod registrations with an unsupported ident
     identityVersion: 2,
     lifecycle: "published" as const,
     kind: "execution" as const,
+    descriptor: publishedDescriptor("move_to_tile"),
   };
 
   // An unsupported identity version is dropped even when family/lifecycle/capability
@@ -165,6 +168,7 @@ test("live_verified actions are visible without being candidates", () => {
       identityVersion: 1,
       lifecycle: "live_verified" as const,
       kind: "execution" as const,
+      descriptor: publishedDescriptor("equip_tool"),
     },
     {
       actionId: "harvest_crop",
@@ -172,6 +176,7 @@ test("live_verified actions are visible without being candidates", () => {
       identityVersion: 1,
       lifecycle: "live_verified" as const,
       kind: "execution" as const,
+      descriptor: publishedDescriptor("harvest_crop"),
     },
   ];
   assert.deepEqual(
@@ -271,6 +276,7 @@ test("interaction search matches the target vocabulary the adapter itself declar
       identityVersion: 1,
       lifecycle: "published" as const,
       kind: "execution" as const,
+      descriptor: publishedDescriptor("move_to_tile"),
     },
   ];
   assert.deepEqual(
@@ -296,6 +302,7 @@ test("interaction search matches per word, not the whole phrase", () => {
       identityVersion: 1,
       lifecycle: "published" as const,
       kind: "execution" as const,
+      descriptor: publishedDescriptor("move_to_tile"),
     },
   ];
   for (const query of ["move tile", "tile move", "ME TO TILE", "  tile  "]) {

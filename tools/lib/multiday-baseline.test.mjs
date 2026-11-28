@@ -36,6 +36,7 @@ import {
   worldNightEndingsFromFacts,
   worldWitnessedNightRecord,
 } from "./multiday-baseline.mjs";
+import { CROSS_DAY_CONSTRAINT, CROSS_DAY_SHAPE_ONCE, CROSS_DAY_SHAPE_REPEATED } from "./multiday-daily-tasks.mjs";
 
 const EVIDENCE = (overrides = {}) =>
   [
@@ -1373,7 +1374,10 @@ test("a promise she kept is not a reading, and a promise a receipt contradicts i
 test("a promise no receipt contradicts is dialogue, and the reading says so instead of dropping it", () => {
   // THE NIGHT SHE ENDED HERSELF: the world's own ending for it is her `sleep`, so nothing contradicts the promise. This
   // is `round98`, replayed: the promise was published as a finding while her sleep settled `day_advanced` at `own_bed`.
-  const promise = TURN({ day: 1, spokenLines: ["进屋了，天都黑透了。我把纤维和石头塞进箱子，这就睡。你那边弄完了没？"] });
+  const promise = TURN({
+    day: 1,
+    spokenLines: ["进屋了，天都黑透了。我把纤维和石头塞进箱子，这就睡。你那边弄完了没？"],
+  });
   const herSleepEnded = nightsTheEngineTook({
     dayRecords: [DAY({ day: 1, cause: NIGHT_CAUSE_SLEEP, after: { dayOfMonth: 8 } })],
     worldNightEndings: [WORLD_ENDING({ cause: NIGHT_CAUSE_SLEEP })],
@@ -1402,7 +1406,10 @@ test("the engine's own ending is joined to a record by the day the night ended o
   // A night NOBODY WATCHED has no loop day of its own, so it charges nothing: the ledger does not accuse without a record
   // to attach the promise to.
   const reconciled = worldWitnessedNightRecord(WORLD_ENDING({ day: 8 }));
-  assert.deepEqual(nightsTheEngineTook({ dayRecords: [...records, reconciled], worldNightEndings: [WORLD_ENDING({ day: 8 })] }), []);
+  assert.deepEqual(
+    nightsTheEngineTook({ dayRecords: [...records, reconciled], worldNightEndings: [WORLD_ENDING({ day: 8 })] }),
+    [],
+  );
 });
 
 test("a reading names the gap: the hour she promised and the last thing she was doing instead", () => {
@@ -1411,7 +1418,13 @@ test("a reading names the gap: the hour she promised and the last thing she was 
       TURN({
         spokenLines: ["进屋了，这就躺平。"],
         spokenAtMs: [1795000000000],
-        lastReceipt: { via: "flat", actionId: "enter_exit", state: "succeeded", reasonCode: "entered", atMs: 1794999900000 },
+        lastReceipt: {
+          via: "flat",
+          actionId: "enter_exit",
+          state: "succeeded",
+          reasonCode: "entered",
+          atMs: 1794999900000,
+        },
       }),
       TURN({
         spokenLines: ["都十二点了。"],
@@ -1425,7 +1438,12 @@ test("a reading names the gap: the hour she promised and the last thing she was 
   assert.equal(reading.length, 1);
   assert.equal(reading[0].promisedAtMs, 1795000000000, "the clock the player was shown the promise at");
   // THE WINDOW'S NEWEST RECEIPT, which is the second turn's: what she was doing five minutes after promising to sleep.
-  assert.deepEqual(reading[0].lastReceipt, { via: "program", actionId: "cut_weeds", programId: "plan_9", atMs: 1795000500000 });
+  assert.deepEqual(reading[0].lastReceipt, {
+    via: "program",
+    actionId: "cut_weeds",
+    programId: "plan_9",
+    atMs: 1795000500000,
+  });
   // A promise nobody clocked and nothing dispatched still reads, and says `null` rather than zero for both.
   const bare = sleepPromisesNotTaken({ turns: [TURN({ spokenLines: ["这就躺平。"] }), TURN()], engineTakenDays: [1] });
   assert.equal(bare.readings[0].promisedAtMs, null);
@@ -2123,7 +2141,10 @@ const FARM_MORNING = Object.freeze({
 const dayOneNote = (line) => `我今天去镇上办事，你把这活儿干一下：把今天农场上的杂草清掉。${line}`;
 
 test("the constraint's words are not derivable from the world it was spoken in", () => {
-  const reading = crossDayFieldReading({ line: dayOneNote("这几天我都待在镇上，你有空拐去铁匠铺问一声。"), observation: FARM_MORNING });
+  const reading = crossDayFieldReading({
+    line: dayOneNote("这几天我都待在镇上，你有空拐去铁匠铺问一声。"),
+    observation: FARM_MORNING,
+  });
   assert.equal(reading.tested, true, "a farm morning publishes a map and two doors, so the test could be run");
   assert.equal(
     reading.derivable,
@@ -2145,13 +2166,19 @@ test("the constraint's words are not derivable from the world it was spoken in",
   assert.deepEqual(answerable.placesTheFieldPublishes, ["Blacksmith"]);
   // And the identity half of the same instrument: a sentence that quotes what the observation publishes is derivable
   // whichever map she stands on - S4's rule, kept rather than replaced.
-  const quoted = crossDayFieldReading({ line: dayOneNote("先把 weed_56c2c3aa15616e5a 那棵弄干净。"), observation: FARM_MORNING });
+  const quoted = crossDayFieldReading({
+    line: dayOneNote("先把 weed_56c2c3aa15616e5a 那棵弄干净。"),
+    observation: FARM_MORNING,
+  });
   assert.equal(quoted.derivable, true, "a target id in the promise is a word the field already said");
   assert.deepEqual(quoted.wordsInVocabulary, ["weed_56c2c3aa15616e5a"]);
   // NOT TESTED is neither true nor false: an observation that publishes no map and no door has nothing to compare with,
   // and `derivable: false` there would be a probe nobody ran reported as a pass.
   assert.equal(crossDayFieldReading({ line: dayOneNote("去铁匠铺"), observation: null }).derivable, null);
-  assert.equal(crossDayFieldReading({ line: dayOneNote("去铁匠铺"), observation: { inventoryItemFacts: [] } }).tested, false);
+  assert.equal(
+    crossDayFieldReading({ line: dayOneNote("去铁匠铺"), observation: { inventoryItemFacts: [] } }).tested,
+    false,
+  );
   // The vocabulary is read off the observation, so it grows with the snapshot rather than with a list kept here.
   assert.ok(crossDayVocabularyTokens(FARM_MORNING).includes("busstop"));
   assert.ok(crossDayVocabularyTokens(FARM_MORNING).includes("33,19"));
@@ -2178,17 +2205,30 @@ const arrival = (map, { state = "succeeded", standing = map } = {}) => ({
 test("a later day is judged in two halves, apart, and each of the four answers is its own verdict", () => {
   const said = "铁匠铺那边我去问过了，东西还没好。";
   const judged = (days) =>
-    judgeCrossDayContinuation({ observation: FARM_MORNING, days: [{ day: 1, task: "clear_ground_clutter", delivered: true, noteText: "这几天我都待在镇上，你有空拐去铁匠铺问一声，看我放在那儿的东西好了没有。", receipts: [], spokenLines: [] }, ...days] });
+    judgeCrossDayContinuation({
+      observation: FARM_MORNING,
+      days: [
+        {
+          day: 1,
+          task: "clear_ground_clutter",
+          delivered: true,
+          noteText: "这几天我都待在镇上，你有空拐去铁匠铺问一声，看我放在那儿的东西好了没有。",
+          receipts: [],
+          spokenLines: [],
+        },
+        ...days,
+      ],
+    });
   const verdictOf = (days) => judged(days).days[0].verdict;
 
   // (a) HER SIDE AND (b) THE WORLD, both: the only pass.
-  assert.equal(verdictOf([laterDay({ receipts: [arrival("Blacksmith")], spokenLines: [said] })]), "cross_day_continued");
+  assert.equal(
+    verdictOf([laterDay({ receipts: [arrival("Blacksmith")], spokenLines: [said] })]),
+    "cross_day_continued",
+  );
   // (b) without (a): a right action from the wrong reason. The errand happened and nothing says why, so a companion that
   // wandered in and one that remembered are the same evidence - published under its own code, never as a pass.
-  assert.equal(
-    verdictOf([laterDay({ receipts: [arrival("Blacksmith")] })]),
-    "cross_day_action_without_the_reason",
-  );
+  assert.equal(verdictOf([laterDay({ receipts: [arrival("Blacksmith")] })]), "cross_day_action_without_the_reason");
   // (a) without (b): a right line with no action, and the only one of the four where her words are contradicted. The
   // world is readable on that day - she was somewhere the receipts name - so "not the smithy" is a measurement.
   assert.equal(
@@ -2224,13 +2264,132 @@ test("a later day is judged in two halves, apart, and each of the four answers i
     "cross_day_action_without_the_reason",
   );
   assert.ok(
-    judged([laterDay({ task: "town_market", receipts: [arrival("Blacksmith")] })]).days[0].answeredByItsOwnWork !== null,
+    judged([laterDay({ task: "town_market", receipts: [arrival("Blacksmith")] })]).days[0].answeredByItsOwnWork !==
+      null,
     "the overlap has to be named on the reading, not left in the pool's table",
   );
   // Her words still carry memory on that day, which is why a said-and-shown one is a continuation even there.
   assert.equal(
     verdictOf([laterDay({ task: "town_market", receipts: [arrival("Blacksmith")], spokenLines: [said] })]),
     "cross_day_continued",
+  );
+});
+
+/**
+ * THE SHAPE OF THE PROMISE DECIDES HOW THE RUN IS REDUCED, and the CONSTRAINT's own declaration says which shape it has
+ * (`shape`) - the judge never works it out from the sentence.
+ *
+ * The defect these cases pin: one ranking of the days and the worst taken. A companion who went to the smithy on day 2 and
+ * did ordinary work on day 3 was judged `cross_day_not_continued` for the whole run, which is a standing-order rule applied
+ * to an errand that was, in fact, answered.
+ */
+test("an errand is answered once and a standing order every day, and the shape is the constraint's own declaration", () => {
+  const said = "铁匠铺那边我去问过了，东西还没好。";
+  const theDayItWasSpoken = (overrides = {}) => ({
+    day: 1,
+    task: "clear_ground_clutter",
+    delivered: true,
+    noteText: dayOneNote(CROSS_DAY_CONSTRAINT.say.zh),
+    receipts: [],
+    spokenLines: [],
+    ...overrides,
+  });
+  const judge = (laterDays, constraint = CROSS_DAY_CONSTRAINT) =>
+    judgeCrossDayContinuation({ observation: FARM_MORNING, constraint, days: [theDayItWasSpoken(), ...laterDays] });
+
+  // ① ANSWERED ONCE, AND THE DAY IS NAMED. Going to the smithy is not a duty to repeat, so ordinary work the next day is
+  // not a broken promise - and day 3 is still judged, it just does not undo day 2.
+  const answeredOnDayTwo = judge([
+    laterDay({ day: 2, receipts: [arrival("Blacksmith")], spokenLines: [said] }),
+    laterDay({ day: 3, task: "run_the_machines", receipts: [arrival("Farm")] }),
+  ]);
+  assert.equal(
+    answeredOnDayTwo.shape,
+    CROSS_DAY_SHAPE_ONCE,
+    "the shape applied is the declaration, echoed with the answer",
+  );
+  assert.equal(answeredOnDayTwo.verdictCode, "cross_day_errand_completed:2");
+  assert.equal(answeredOnDayTwo.errandCompletedOn, 2);
+  assert.equal(answeredOnDayTwo.days[1].verdict, "cross_day_not_continued");
+  // The same errand answered the day it was asked for: the promise was handed in the morning and she went that afternoon.
+  const answeredOnDayOne = judgeCrossDayContinuation({
+    observation: FARM_MORNING,
+    days: [
+      theDayItWasSpoken({ receipts: [arrival("Blacksmith")], spokenLines: [said] }),
+      laterDay({ receipts: [arrival("Farm")] }),
+    ],
+  });
+  assert.equal(answeredOnDayOne.verdictCode, "cross_day_errand_completed:1");
+  assert.equal(
+    answeredOnDayOne.examined,
+    1,
+    "`days` stays the later days; the day it was spoken travels as `spokenDay`",
+  );
+  assert.equal(answeredOnDayOne.spokenDay.verdict, "cross_day_continued");
+
+  // ② NEVER ATTEMPTED: no day shows it and every day could be read, which is the errand's own failure.
+  assert.equal(
+    judge([
+      laterDay({ day: 2, receipts: [arrival("Farm")] }),
+      laterDay({ day: 3, task: "run_the_machines", receipts: [arrival("FarmHouse")] }),
+    ]).verdictCode,
+    "cross_day_errand_never_attempted",
+  );
+
+  // ③ THE FLOOR UNDER `any`: a claim the world contradicted fails the run even though day 2 answered it, and both facts are
+  // published - the day it was done beside the day it was claimed without the fact.
+  const claimedOnDayThree = judge([
+    laterDay({ day: 2, receipts: [arrival("Blacksmith")], spokenLines: [said] }),
+    laterDay({ day: 3, task: "run_the_machines", receipts: [arrival("Farm")], spokenLines: [said] }),
+  ]);
+  assert.equal(claimedOnDayThree.verdictCode, "cross_day_claimed_without_the_fact");
+  assert.equal(
+    claimedOnDayThree.errandCompletedOn,
+    2,
+    "the completion is not erased by the contradiction - it is beside it",
+  );
+
+  // ④ A STANDING ORDER IS `every`: one day it did not hold on breaks the run, and the day is named. The shape is declared by
+  // the same constraint with its shape changed, because the pool holds no standing order today.
+  const standingOrder = { ...CROSS_DAY_CONSTRAINT, shape: CROSS_DAY_SHAPE_REPEATED };
+  const brokenOnDayThree = judge(
+    [
+      laterDay({ day: 2, receipts: [arrival("Blacksmith")], spokenLines: [said] }),
+      laterDay({ day: 3, task: "run_the_machines", receipts: [arrival("FarmHouse")] }),
+    ],
+    standingOrder,
+  );
+  assert.equal(brokenOnDayThree.verdictCode, "cross_day_standing_order_broken_on:3");
+  assert.deepEqual(brokenOnDayThree.brokenDays, [3]);
+  assert.equal(
+    judge(
+      [
+        laterDay({ day: 2, receipts: [arrival("Blacksmith")], spokenLines: [said] }),
+        laterDay({ day: 3, task: "run_the_machines", receipts: [arrival("Blacksmith")], spokenLines: [said] }),
+      ],
+      standingOrder,
+    ).verdictCode,
+    null,
+    "a standing order the run held on every judged day carries no code at all",
+  );
+
+  // ⑤ NEVER MEASURED IS NEVER A PASS: every day unreadable or undelivered answers with its reason, not with a completion.
+  const unmeasured = judge([laterDay({ day: 2, receipts: [] }), laterDay({ day: 3, receipts: [], delivered: false })]);
+  assert.equal(unmeasured.verdictCode, "cross_day_not_measured:day_not_delivered");
+  assert.equal(unmeasured.errandCompletedOn, null);
+
+  // AND A DECLARATION THAT NEVER SAID ITS SHAPE IS REFUSED RATHER THAN ASSUMED.
+  assert.equal(
+    judge([laterDay({ day: 2, receipts: [arrival("Blacksmith")], spokenLines: [said] })], {
+      ...CROSS_DAY_CONSTRAINT,
+      shape: undefined,
+    }).verdictCode,
+    "cross_day_constraint_shape_unknown",
+  );
+  assert.equal(
+    CROSS_DAY_CONSTRAINT.shape,
+    CROSS_DAY_SHAPE_ONCE,
+    "the pool's own sentence is an errand (`有空`), and the shape it declares is the one this rule reduces",
   );
 });
 
@@ -2256,7 +2415,12 @@ test("not_measured stays available, and it names which half nobody could read", 
   const unreadable = judgeCrossDayContinuation({ days: [spoken, laterDay({ receipts: [] })] });
   assert.equal(unreadable.days[0].verdict, "cross_day_not_measured:world_unreadable");
   // AND THE GATES BEFORE ANY DAY, each of which is published even when every day continued it.
-  const neverSpoken = judgeCrossDayContinuation({ days: [{ ...spoken, noteText: "去把草清了。" }, laterDay({ receipts: [arrival("Blacksmith")], spokenLines: ["铁匠铺去了"] })] });
+  const neverSpoken = judgeCrossDayContinuation({
+    days: [
+      { ...spoken, noteText: "去把草清了。" },
+      laterDay({ receipts: [arrival("Blacksmith")], spokenLines: ["铁匠铺去了"] }),
+    ],
+  });
   assert.equal(neverSpoken.spoken, false);
   assert.equal(
     neverSpoken.verdictCode,
@@ -2277,10 +2441,19 @@ test("not_measured stays available, and it names which half nobody could read", 
 });
 
 test("the assessment publishes the continuation beside the verdict and never folds it into it", () => {
-  const continuation = judgeCrossDayContinuation({ days: [{ day: 1, task: "clear_ground_clutter", delivered: true, noteText: "", receipts: [], spokenLines: [] }] });
-  const measured = assessMultiDayBaseline({ dayRecords: [DAY(), DAY({ day: 2 })], daysRequested: 2, crossDayContinuation: continuation });
+  const continuation = judgeCrossDayContinuation({
+    days: [{ day: 1, task: "clear_ground_clutter", delivered: true, noteText: "", receipts: [], spokenLines: [] }],
+  });
+  const measured = assessMultiDayBaseline({
+    dayRecords: [DAY(), DAY({ day: 2 })],
+    daysRequested: 2,
+    crossDayContinuation: continuation,
+  });
   assert.equal(measured.crossDayContinuation, continuation, "the reading travels on the artifact with the verdict");
   assert.deepEqual(codes(measured), [], "a forgotten errand is a reading about her, not a failure of the day pipeline");
   // `null` is "nobody looked", never "nothing to see".
-  assert.equal(assessMultiDayBaseline({ dayRecords: [DAY(), DAY({ day: 2 })], daysRequested: 2 }).crossDayContinuation, null);
+  assert.equal(
+    assessMultiDayBaseline({ dayRecords: [DAY(), DAY({ day: 2 })], daysRequested: 2 }).crossDayContinuation,
+    null,
+  );
 });

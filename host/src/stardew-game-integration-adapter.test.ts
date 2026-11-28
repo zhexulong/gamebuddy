@@ -1482,9 +1482,9 @@ test("a connection no launch minted is served while its liveness fence is open",
  *
  * A COMPLETE DESCRIPTOR IS NOT AN OPT-IN (measured 2026-11-20). The `experimental` row below read `admitted`, because the
  * visibility gate used to admit any descriptor-derived action whose descriptor was complete. That predicate admitted
- * exactly the two actions `UNPROVEN_VISIBILITY_DECLARATIONS` already named, so it was a second answer to a question that
- * had one; the row now reads `refused`, and the declared row is what an action without its own proof needs in order to be
- * visible at all.
+ * exactly the two actions that declare themselves experimental on their own adapters (`declaredExperimental`), so it was a
+ * second answer to a question that had one; the row now reads `refused`, and the action's own declaration is what an
+ * action without its own proof needs in order to be visible at all.
  *
  * Each case asserts BOTH that the two definitions agree AND what they agree on, so the table cannot be
  * satisfied by making both refuse everything.

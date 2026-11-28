@@ -278,7 +278,7 @@ test("an undeclared task and an orphaned signature both fail by name", () => {
   const reading = estimateTaskPoolAtOpening({
     snapshot: satisfiedWorld(),
     rotation: [...DAILY_TASK_ROTATION, "a_task_nobody_declared"],
-    signatures: { ...TASK_PRECONDITIONS, another_task_the_pool_lost: TASK_PRECONDITIONS.clear_east_patch },
+    signatures: { ...TASK_PRECONDITIONS, another_task_the_pool_lost: TASK_PRECONDITIONS.clear_ground_clutter },
   });
   assert.ok(reading.findings.includes("task_precondition_undeclared:a_task_nobody_declared"));
   assert.equal(reading.blocked, "task_precondition_orphaned:another_task_the_pool_lost");
@@ -467,7 +467,12 @@ test("the_day_re_asks_its_seed_counter_where_the_market_changes", (t) => {
 
   // A MARKET THAT MOVED AND STILL HOLDS says so, and does not fail the day: three shops became one, and that one sells it.
   const thinner = satisfiedWorld();
-  const moved = rereadDaySeedMarket({ taskId: "buy_seeds_and_expand_plot", snapshot: thinner, gameMinutes: 600, rowsAtOpen: 3 });
+  const moved = rereadDaySeedMarket({
+    taskId: "buy_seeds_and_expand_plot",
+    snapshot: thinner,
+    gameMinutes: 600,
+    rowsAtOpen: 3,
+  });
   assert.equal(moved.broken, false, moved.detail);
   assert.equal(moved.code, "seed_market_changed:600:3->1");
 

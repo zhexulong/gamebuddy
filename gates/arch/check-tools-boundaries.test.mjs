@@ -1,3 +1,8 @@
+#!/usr/bin/env node
+// red-proof: inject  replaying a depcruise report that adds a game-named import edge and a `host/dist-test` error ->
+//   `newViolations` is 2 naming each edge, and a report with no modules -> blocked on `zero_modules_examined`; ordering
+//   both sides by `violationKey` is what keeps the same report reading the same on every run (measured 2026-11-25)
+
 import assert from "node:assert/strict";
 import test from "node:test";
 import { evaluateToolsBoundaries, loadBaseline, runDepcruiseJson } from "./check-tools-boundaries.mjs";

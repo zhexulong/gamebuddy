@@ -308,6 +308,9 @@ async function main() {
         result.details,
       );
     process.stdout.write(
+      `ingress roots examined ${result.details.ingressRoots} · reachable edges examined ${result.details.reachableEdges} · command paths examined ${result.details.commandPaths}\n`,
+    );
+    process.stdout.write(
       `${JSON.stringify({ state: "passed", diagnosticState: "bounded_native_audit_complete", capabilitySetDecision: "not_decided_by_this_diagnostic", ...result.details })}\n`,
     );
     return 0;

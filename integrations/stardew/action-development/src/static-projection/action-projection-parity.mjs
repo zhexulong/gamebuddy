@@ -43,10 +43,13 @@ const PROJECTION_PARITY_ACTION_REQUIRED_KEYS = Object.freeze([
  *
  * Spelling it again is therefore deliberate, and the cost of that is that it can drift from
  * `ACTION_SURFACE_OPTIONAL_ACTION_KEYS` in `action-surface.mjs` - which is exactly how this list stayed
- * at the original nine while 80 of 95 published actions grew `targetFamily`. The drift is now watched by
- * `action-projection-parity-drift.test.mjs`, which CAN import both and asserts the two lists are equal.
+ * at the original nine while 80 of 95 published actions grew `targetFamily`, and how it kept
+ * `description` after 2026-11-25 moved that sentence to the Host (an action descriptor publishes its
+ * name and the kinds it acts on, and no prose a model reads: see `action-surface.mjs`). The drift is now
+ * watched by `action-projection-parity-drift.test.mjs`, which CAN import both and asserts the two lists
+ * are equal.
  */
-const PROJECTION_PARITY_ACTION_OPTIONAL_KEYS = Object.freeze(["approach", "targetFamily", "nativeBinding", "synthetic", "effects", "label", "description", "targetKinds"]);
+const PROJECTION_PARITY_ACTION_OPTIONAL_KEYS = Object.freeze(["approach", "targetFamily", "nativeBinding", "synthetic", "effects", "label", "targetKinds"]);
 const PROJECTION_PARITY_LIFECYCLE_KEYS = Object.freeze([
   "admittedLifecycles",
   "executableActionIds",

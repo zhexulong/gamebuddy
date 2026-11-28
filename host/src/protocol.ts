@@ -1057,6 +1057,8 @@ export type Snapshot = Readonly<{
     heldDisplayName: string;
     /** The first of the engine's own action predicates that holds, else a measured `idle`. */
     doing: FarmerDoing;
+    /** Active emote word when emoting, `none` when idle/other action, or `not_measured`. */
+    emote?: string;
   }>[];
   /**
    * The other farmers the window withheld - on another map, or on this one past the radius - so a session whose other
@@ -2114,6 +2116,7 @@ export type {
   BodyProgramCandidateRequest,
   BodyProgramEventsRequest,
   BodyProgramEventsResult,
+  BodyProgramPriority,
   BodyProgramStatusRequest,
   BodyProgramStatusResult,
   BodyProgramStatusSnapshot,
@@ -4382,7 +4385,17 @@ function isDiscoveryExclusionFact(entry: unknown): boolean {
 function isOtherFarmerFact(value: unknown): boolean {
   return (
     isRecord(value) &&
-    hasExactKeys(value, ["location", "x", "y", "name", "facing", "heldQualifiedItemId", "heldDisplayName", "doing"]) &&
+    hasExactKeys(value, [
+      "location",
+      "x",
+      "y",
+      "name",
+      "facing",
+      "heldQualifiedItemId",
+      "heldDisplayName",
+      "doing",
+      "emote",
+    ]) &&
     typeof value.location === "string" &&
     value.location.length > 0 &&
     value.location.length <= 256 &&
@@ -4403,7 +4416,10 @@ function isOtherFarmerFact(value: unknown): boolean {
       value.doing === "sitting" ||
       value.doing === "walking" ||
       value.doing === "idle" ||
-      value.doing === "not_measured")
+      value.doing === "not_measured") &&
+    typeof value.emote === "string" &&
+    value.emote.length > 0 &&
+    value.emote.length <= 64
   );
 }
 
@@ -5105,7 +5121,7 @@ export function validateBodyProgramVerificationResult(value: Record<string, unkn
 export function validateBodyProgramSubmitResult(value: Record<string, unknown>): string | null {
   return validateBodyProgramSubmit(value, BODY_PROGRAM_VALIDATION_RULES);
 }
-function validateBodyProgramStopResult(payload: Record<string, unknown>): string | null {
+export function validateBodyProgramStopResult(payload: Record<string, unknown>): string | null {
   return validateBodyProgramStop(payload, BODY_PROGRAM_VALIDATION_RULES);
 }
 export function validateBodyProgramStatusResult(value: Record<string, unknown>): string | null {

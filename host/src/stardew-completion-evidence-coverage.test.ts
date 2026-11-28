@@ -2616,9 +2616,86 @@ test("use_mine_ladder: the asynchronous exit names the decision beside the arriv
 });
 
 /**
+ * `use_mine_ladder`'s EXECUTED IDENTITY, and the receipts that predate it.
+ *
+ * <p>
+ * The exit's ladder is no longer something the caller has to name: the floor she stands on carries one
+ * (`MineShaft.findLadder` keeps a single `tileBeneathLadder`, nothing at run time writes tile 115, and `ExitMine_Leave`
+ * is a pure function of `mineLevel`), so the Mod counts that floor's ladders and writes `targetId_source` +
+ * `targetId_kind` beside the exit it performed. A success that names no ladder proves less than a refusal that does.
+ * </p>
+ *
+ * <p>
+ * THE OLDER SHAPE IS THE FIRST CASE ON PURPOSE. Receipts recorded before the Mod could resolve this action's ladder
+ * carry five fields and no pair; they still settle, because the pair is DECLARED and not REQUIRED
+ * (`hasTargetIdentitySourceEvidence` accepts an absent pair and judges a present one). There is no migration because
+ * there is nothing to migrate: the receipt records a run, and the run it recorded is still a run that left the mine.
+ * </p>
+ *
+ * <p>
+ * AND THE SHAPES ARE CHOSEN BY THEIR OWN ANCHORS, not by a key count. The arms compared `keys.length` against 5 and 4,
+ * which is the defect that retired `length === 7`: declaring one more field on this rule left both arms rejecting a
+ * receipt the declared set allows - which is exactly what the pair would have done.
+ * </p>
+ */
+test("use_mine_ladder: the exit names which half answered for its ladder, and a receipt without the pair still settles", () => {
+  const synchronous = "from=UndergroundMine1:1;question=ExitMine;response=Leave;ladder=10,3;actual=Mine:23,8";
+  assert.equal(
+    completionEvidence("use_mine_ladder", "mine_left", synchronous),
+    true,
+    "the shape the Mod wrote before it could resolve the ladder: five fields, no identity pair, still an exit",
+  );
+  assert.equal(
+    completionEvidence(
+      "use_mine_ladder",
+      "mine_left",
+      `${synchronous};targetId_source=resolved_at_execution;targetId_kind=mineEntranceTargets`,
+    ),
+    true,
+    "the omission, resolved: the body counted the floor's ladders and the receipt names the family that identity is",
+  );
+  assert.equal(
+    completionEvidence(
+      "use_mine_ladder",
+      "mine_left",
+      "expected=Mine:23,8;actual=Mine:23,8;question=ExitMine;response=Leave;targetId_source=caller;targetId_kind=mineEntranceTargets",
+    ),
+    true,
+    "the asynchronous arm reads the pair too: the caller named the ladder and the live one was compared against it",
+  );
+  assert.equal(
+    completionEvidence("use_mine_ladder", "mine_left", `${synchronous};targetId_source=resolved_at_execution`),
+    false,
+    "a source with no kind names no family, and a receipt that claims one half answered has to say what it named",
+  );
+  assert.equal(
+    completionEvidence(
+      "use_mine_ladder",
+      "mine_left",
+      `${synchronous};targetId_source=guessed;targetId_kind=mineEntranceTargets`,
+    ),
+    false,
+    "there are two halves that can answer for an identity, and a third word would be one nothing produces",
+  );
+  assert.equal(
+    completionEvidence(
+      "use_mine_ladder",
+      "mine_left",
+      `${synchronous};targetId_source=resolved_at_execution;targetId_kind=none`,
+    ),
+    false,
+    "`none` is how a refusal spells 'no kind'; a completion that resolved a ladder has one",
+  );
+  assert.equal(
+    completionEvidence("use_mine_ladder", "mine_left", `${synchronous};facility=mine_exit_ladder@10,3`),
+    false,
+    "a field the declared union does not name is refused BY NAME rather than tolerated beside an otherwise good receipt",
+  );
+});
+
+/**
  * `break_rock`'s ONE SWING, read twice: as the source transformed, and as the swing that landed on a stone still
  * standing.
- *
  * `resourcetoolactions.cs` grades the dispatch with `RockSourceSwing.MadeProgress` and names it
  * `removed ? "rock_source_broken" : "rock_source_damaged"`. Only the first is this action's declared postcondition
  * (`Finishes` over `rockSourceTargets`), and the second is declared unfinished rather than unreadable - the difference

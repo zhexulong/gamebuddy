@@ -23,7 +23,9 @@ function option(name) {
 
 const sessionDirectory = option("--session-directory");
 const hostConfigPath = option("--host-config");
-const expectedFarmhandId = option("--expected-farmhand-id");
+const expectedFarmhandId = process.argv.includes("--expected-farmhand-id")
+  ? option("--expected-farmhand-id")
+  : undefined;
 const timeoutMs = Number(option("--timeout-ms"));
 const hostConfig = JSON.parse((await readFile(hostConfigPath, "utf8")).replace(/^\uFEFF/, ""));
 const hostProvisioning = hostConfig.HostFarmhandProvisioning;
@@ -109,9 +111,17 @@ async function readLiveSessionWithRetry() {
 }
 
 function findCabinId(session, farmhandId) {
-  const matches = Array.isArray(session.cabins)
-    ? session.cabins.filter((cabin) => cabin.ownerFarmhandId === farmhandId)
-    : [];
+  const cabins = Array.isArray(session.cabins) ? session.cabins : [];
+  // A FRESH SAVE HAS NO BINDING YET, and every paired entry point used to require an id that only one join can mint - so a clean, correct
+  // world could never be used (measured 2026-11-27: the host built the Cabin, the LAN server was up, and no attachment request was ever
+  // made because no cabin could match an id the save did not hold). With no expected id the run names the cabin the host built and
+  // admission mints the farmhand; the manifest then carries the id this run reports.
+  if (farmhandId === null || farmhandId === undefined || farmhandId === "") {
+    const ownerless = cabins.filter((cabin) => !cabin.ownerFarmhandId);
+    if (ownerless.length !== 1) throw new Error(ownerless.length === 0 ? "cabin_missing" : "target_cabin_not_unique");
+    return ownerless[0].cabinId;
+  }
+  const matches = cabins.filter((cabin) => cabin.ownerFarmhandId === farmhandId);
   if (matches.length !== 1) throw new Error("target_cabin_not_unique");
   return matches[0].cabinId;
 }

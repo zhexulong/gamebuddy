@@ -12,10 +12,14 @@
         "kind": "execution",
         "argumentSchema": {
           "x": {
-            "type": "integer"
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 1000
           },
           "y": {
-            "type": "integer"
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 1000
           }
         },
         "outputFacts": {},
@@ -93,11 +97,15 @@
         "argumentSchema": {
           "x": {
             "type": "integer",
-            "description": "The SOURCE tile of the transition - the door or warp tile you must already be standing next to. This is NOT the destination: which map and tile you arrive at is decided by the warp itself, and `snapshot.warps[]` lists each one as `{sourceX, sourceY, target, accessible}` with the source side matching these coordinates."
+            "description": "The SOURCE tile of the transition - the door or warp tile you must already be standing next to. This is NOT the destination: which map and tile you arrive at is decided by the warp itself, and `snapshot.warps[]` lists each one as `{sourceX, sourceY, target, accessible}` with the source side matching these coordinates.",
+            "minimum": -1,
+            "maximum": 1000
           },
           "y": {
             "type": "integer",
-            "description": "The SOURCE tile of the transition - the door or warp tile you must already be standing next to. This is NOT the destination: which map and tile you arrive at is decided by the warp itself, and `snapshot.warps[]` lists each one as `{sourceX, sourceY, target, accessible}` with the source side matching these coordinates."
+            "description": "The SOURCE tile of the transition - the door or warp tile you must already be standing next to. This is NOT the destination: which map and tile you arrive at is decided by the warp itself, and `snapshot.warps[]` lists each one as `{sourceX, sourceY, target, accessible}` with the source side matching these coordinates.",
+            "minimum": -1,
+            "maximum": 1000
           }
         },
         "outputFacts": {},
@@ -131,13 +139,19 @@
         "kind": "execution",
         "argumentSchema": {
           "x": {
-            "type": "integer"
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 1000
           },
           "y": {
-            "type": "integer"
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 1000
           },
           "expectedTargetId": {
-            "type": "string"
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 128
           }
         },
         "outputFacts": {},
@@ -162,7 +176,11 @@
               "observedBy": "MinecartWarp"
             }
           ]
-        }
+        },
+        "label": "Ride a Native Minecart",
+        "targetKinds": [
+          "minecart_station"
+        ]
       },
       {
         "actionId": "ride_bus",
@@ -192,7 +210,11 @@
               "observedBy": "answerDialogue"
             }
           ]
-        }
+        },
+        "label": "Ride the Bus",
+        "targetKinds": [
+          "bus_ticket_machine"
+        ]
       },
       {
         "actionId": "select_mine_elevator_floor",
@@ -201,7 +223,9 @@
         "kind": "execution",
         "argumentSchema": {
           "expectedTargetId": {
-            "type": "string"
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 128
           }
         },
         "outputFacts": {},
@@ -226,7 +250,11 @@
               "observedBy": "warpFarmer"
             }
           ]
-        }
+        },
+        "label": "Use the Mine Elevator",
+        "targetKinds": [
+          "mine_elevator_floor"
+        ]
       },
       {
         "actionId": "use_raft",
@@ -237,13 +265,19 @@
           "slot": {
             "type": "integer",
             "description": "The TOOL's backpack slot, copied from `snapshot.toolSlots`. The action selects the tool its `tool:` claim declares and restores the selection afterwards, so it need NOT be `snapshot.currentToolSlot` - the number is reported in the receipt. Omitted (`resolvedAtExecution`), the body takes the slot the claim selects, which is what lets a plan name a tile the submit-time snapshot lacks, and refuses `tool_not_owned:<claim>` or `tool_upgrade_insufficient`/`tool_being_upgraded` by name.",
-            "resolvedAtExecution": true
+            "resolvedAtExecution": true,
+            "minimum": 0,
+            "maximum": 36
           },
           "x": {
-            "type": "integer"
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 1000
           },
           "y": {
-            "type": "integer"
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 1000
           }
         },
         "outputFacts": {},
@@ -272,7 +306,12 @@
               "observedBy": "isRafting"
             }
           ]
-        }
+        },
+        "label": "Launch Stardew Raft",
+        "targetKinds": [
+          "raft",
+          "water_tile"
+        ]
       },
       {
         "actionId": "mount_transport",
@@ -281,13 +320,19 @@
         "kind": "execution",
         "argumentSchema": {
           "x": {
-            "type": "integer"
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 1000
           },
           "y": {
-            "type": "integer"
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 1000
           },
           "expectedTargetId": {
-            "type": "string"
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 128
           }
         },
         "outputFacts": {},
@@ -307,7 +352,11 @@
         "effects": {
           "declared": [],
           "none": "actor_body_only"
-        }
+        },
+        "label": "Mount a Native Horse",
+        "targetKinds": [
+          "horse"
+        ]
       },
       {
         "actionId": "enter_mine",
@@ -316,13 +365,19 @@
         "kind": "execution",
         "argumentSchema": {
           "x": {
-            "type": "integer"
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 1000
           },
           "y": {
-            "type": "integer"
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 1000
           },
           "expectedTargetId": {
-            "type": "string"
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 128
           }
         },
         "outputFacts": {},
@@ -347,7 +402,11 @@
               "observedBy": "Game1.enterMine"
             }
           ]
-        }
+        },
+        "label": "Enter the Mine",
+        "targetKinds": [
+          "mine_entrance"
+        ]
       },
       {
         "actionId": "use_mine_ladder",
@@ -356,13 +415,21 @@
         "kind": "execution",
         "argumentSchema": {
           "x": {
-            "type": "integer"
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 1000
           },
           "y": {
-            "type": "integer"
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 1000
           },
           "expectedTargetId": {
-            "type": "string"
+            "type": "string",
+            "description": "The way out of this mine floor. OMIT IT: the body resolves the level's own exit ladder on the game thread (`resolvedAtExecution`); the receipt states `targetId_source=resolved_at_execution` with the ladder it used. Refused `facility_absent:mine_exit_ladder:<location>` when the floor carries none and `facility_ambiguous:mine_exit_ladder:<location>:count=<n>` when it carries several. Sent anyway, it is compared against the live ladder and a different one answers `mine_exit_ladder_target_unavailable`.",
+            "resolvedAtExecution": true,
+            "minLength": 1,
+            "maxLength": 128
           }
         },
         "outputFacts": {},
@@ -387,7 +454,11 @@
               "observedBy": "TryAnswerLocationQuestion"
             }
           ]
-        }
+        },
+        "label": "Leave the mine by its ladder",
+        "targetKinds": [
+          "mine_entrance"
+        ]
       },
       {
         "actionId": "enter_exit",
@@ -397,11 +468,15 @@
         "argumentSchema": {
           "x": {
             "type": "integer",
-            "description": "The SOURCE tile of the transition - the door or warp tile you must already be standing next to. This is NOT the destination: which map and tile you arrive at is decided by the warp itself, and `snapshot.warps[]` lists each one as `{sourceX, sourceY, target, accessible}` with the source side matching these coordinates."
+            "description": "The SOURCE tile of the transition - the door or warp tile you must already be standing next to. This is NOT the destination: which map and tile you arrive at is decided by the warp itself, and `snapshot.warps[]` lists each one as `{sourceX, sourceY, target, accessible}` with the source side matching these coordinates.",
+            "minimum": -1,
+            "maximum": 1000
           },
           "y": {
             "type": "integer",
-            "description": "The SOURCE tile of the transition - the door or warp tile you must already be standing next to. This is NOT the destination: which map and tile you arrive at is decided by the warp itself, and `snapshot.warps[]` lists each one as `{sourceX, sourceY, target, accessible}` with the source side matching these coordinates."
+            "description": "The SOURCE tile of the transition - the door or warp tile you must already be standing next to. This is NOT the destination: which map and tile you arrive at is decided by the warp itself, and `snapshot.warps[]` lists each one as `{sourceX, sourceY, target, accessible}` with the source side matching these coordinates.",
+            "minimum": -1,
+            "maximum": 1000
           }
         },
         "outputFacts": {},
@@ -426,7 +501,12 @@
               "observedBy": "RequestLocalDoorTransition"
             }
           ]
-        }
+        },
+        "label": "Enter or Exit Stardew Location",
+        "targetKinds": [
+          "door",
+          "building_entrance"
+        ]
       },
       {
         "actionId": "till_soil",
@@ -435,13 +515,19 @@
         "kind": "execution",
         "argumentSchema": {
           "x": {
-            "type": "integer"
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 1000
           },
           "y": {
-            "type": "integer"
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 1000
           },
           "charge": {
-            "type": "integer"
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 5
           }
         },
         "outputFacts": {},
@@ -474,16 +560,26 @@
         "kind": "execution",
         "argumentSchema": {
           "x": {
-            "type": "integer"
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 1000
           },
           "y": {
-            "type": "integer"
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 1000
           },
           "expectedQualifiedItemId": {
-            "type": "string"
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 128
           },
           "expectedTargetId": {
-            "type": "string"
+            "type": "string",
+            "description": "The identity of the object on this tile. OMIT IT: the body mints it from the LIVE tile at execution (`resolvedAtExecution`), by the family this action's own row declares, and the receipt states `targetId_source=resolved_at_execution` with the identity and kind it used. Sent anyway, it is compared against what the tile holds now and a different object answers `<action>_target_changed:<expected>:<found>`.",
+            "resolvedAtExecution": true,
+            "minLength": 1,
+            "maxLength": 128
           }
         },
         "outputFacts": {},
@@ -508,7 +604,11 @@
               "observedBy": "postcondition"
             }
           ]
-        }
+        },
+        "label": "Pick Up Stardew Forage",
+        "targetKinds": [
+          "forage"
+        ]
       },
       {
         "actionId": "pickup_item",
@@ -517,16 +617,26 @@
         "kind": "execution",
         "argumentSchema": {
           "x": {
-            "type": "integer"
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 1000
           },
           "y": {
-            "type": "integer"
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 1000
           },
           "expectedQualifiedItemId": {
-            "type": "string"
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 128
           },
           "expectedTargetId": {
-            "type": "string"
+            "type": "string",
+            "description": "The identity of the object on this tile. OMIT IT: the body mints it from the LIVE tile at execution (`resolvedAtExecution`), by the family this action's own row declares, and the receipt states `targetId_source=resolved_at_execution` with the identity and kind it used. Sent anyway, it is compared against what the tile holds now and a different object answers `<action>_target_changed:<expected>:<found>`.",
+            "resolvedAtExecution": true,
+            "minLength": 1,
+            "maxLength": 128
           }
         },
         "outputFacts": {},
@@ -551,7 +661,11 @@
               "observedBy": "postcondition"
             }
           ]
-        }
+        },
+        "label": "Pick Up Stardew Item Drop",
+        "targetKinds": [
+          "item_drop"
+        ]
       },
       {
         "actionId": "water_crop",
@@ -560,16 +674,26 @@
         "kind": "execution",
         "argumentSchema": {
           "x": {
-            "type": "integer"
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 1000
           },
           "y": {
-            "type": "integer"
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 1000
           },
           "expectedTargetId": {
-            "type": "string"
+            "type": "string",
+            "description": "The identity of the object on this tile. OMIT IT: the body mints it from the LIVE tile at execution (`resolvedAtExecution`), by the family this action's own row declares, and the receipt states `targetId_source=resolved_at_execution` with the identity and kind it used. Sent anyway, it is compared against what the tile holds now and a different object answers `<action>_target_changed:<expected>:<found>`.",
+            "resolvedAtExecution": true,
+            "minLength": 1,
+            "maxLength": 128
           },
           "charge": {
-            "type": "integer"
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 5
           }
         },
         "outputFacts": {},
@@ -607,22 +731,32 @@
         "kind": "execution",
         "argumentSchema": {
           "x": {
-            "type": "integer"
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 1000
           },
           "y": {
-            "type": "integer"
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 1000
           },
           "slot": {
             "type": "integer",
             "description": "The item's backpack slot. Unlike a tool action's slot this need not be the held one - `snapshot.toolSlots` lists tools only, so an item's slot is never published there.",
-            "resolvedAtExecution": true
+            "resolvedAtExecution": true,
+            "minimum": 0,
+            "maximum": 36
           },
           "expectedQualifiedItemId": {
-            "type": "string"
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 128
           },
           "expectedTargetId": {
             "type": "string",
-            "resolvedAtExecution": true
+            "resolvedAtExecution": true,
+            "minLength": 1,
+            "maxLength": 128
           }
         },
         "outputFacts": {},
@@ -647,7 +781,12 @@
               "observedBy": "seed_not_owned_in_pack"
             }
           ]
-        }
+        },
+        "label": "Plant Stardew Seed",
+        "targetKinds": [
+          "soil_tile",
+          "inventory_slot"
+        ]
       },
       {
         "actionId": "fertilize_tile",
@@ -656,20 +795,30 @@
         "kind": "execution",
         "argumentSchema": {
           "x": {
-            "type": "integer"
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 1000
           },
           "y": {
-            "type": "integer"
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 1000
           },
           "slot": {
             "type": "integer",
-            "description": "The item's backpack slot. Unlike a tool action's slot this need not be the held one - `snapshot.toolSlots` lists tools only, so an item's slot is never published there."
+            "description": "The item's backpack slot. Unlike a tool action's slot this need not be the held one - `snapshot.toolSlots` lists tools only, so an item's slot is never published there.",
+            "minimum": 0,
+            "maximum": 36
           },
           "expectedQualifiedItemId": {
-            "type": "string"
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 128
           },
           "expectedTargetId": {
-            "type": "string"
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 128
           }
         },
         "outputFacts": {},
@@ -694,7 +843,12 @@
               "observedBy": "fertilizer_not_owned_in_slot"
             }
           ]
-        }
+        },
+        "label": "Fertilize Stardew Soil",
+        "targetKinds": [
+          "soil_tile",
+          "inventory_slot"
+        ]
       },
       {
         "actionId": "machine_inspect",
@@ -703,13 +857,19 @@
         "kind": "execution",
         "argumentSchema": {
           "x": {
-            "type": "integer"
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 1000
           },
           "y": {
-            "type": "integer"
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 1000
           },
           "expectedTargetId": {
-            "type": "string"
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 128
           }
         },
         "outputFacts": {
@@ -731,7 +891,11 @@
         "effects": {
           "declared": [],
           "none": "observation_only"
-        }
+        },
+        "label": "Inspect Stardew Machine",
+        "targetKinds": [
+          "machine"
+        ]
       },
       {
         "actionId": "machine_load",
@@ -740,21 +904,31 @@
         "kind": "execution",
         "argumentSchema": {
           "x": {
-            "type": "integer"
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 1000
           },
           "y": {
-            "type": "integer"
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 1000
           },
           "slot": {
             "type": "integer",
-            "description": "The item's backpack slot. Unlike a tool action's slot this need not be the held one - `snapshot.toolSlots` lists tools only, so an item's slot is never published there."
+            "description": "The item's backpack slot. Unlike a tool action's slot this need not be the held one - `snapshot.toolSlots` lists tools only, so an item's slot is never published there.",
+            "minimum": 0,
+            "maximum": 36
           },
           "expectedQualifiedItemId": {
             "type": "string",
-            "description": "The item to load into the machine, copied from `loadInputQualifiedItemId` of the machineTargets row. The machine's own Data/Machines rows decide which inputs it accepts and how many it consumes; the row publishes the item that machine takes. An input its data does not accept is refused `machine_load_unsupported_input`, and that refusal names the inputs the machine does take."
+            "description": "The item to load into the machine, copied from `loadInputQualifiedItemId` of the machineTargets row. The machine's own Data/Machines rows decide which inputs it accepts and how many it consumes; the row publishes the item that machine takes. An input its data does not accept is refused `machine_load_unsupported_input`, and that refusal names the inputs the machine does take.",
+            "minLength": 1,
+            "maxLength": 128
           },
           "expectedTargetId": {
-            "type": "string"
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 128
           }
         },
         "outputFacts": {},
@@ -788,13 +962,19 @@
         "kind": "execution",
         "argumentSchema": {
           "x": {
-            "type": "integer"
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 1000
           },
           "y": {
-            "type": "integer"
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 1000
           },
           "expectedTargetId": {
-            "type": "string"
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 128
           }
         },
         "outputFacts": {},
@@ -814,7 +994,12 @@
         "effects": {
           "declared": [],
           "none": "resource_unproven_by_the_receipt:machine_output"
-        }
+        },
+        "label": "Collect Machine Output",
+        "targetKinds": [
+          "machine",
+          "inventory"
+        ]
       },
       {
         "actionId": "collect_animal_product",
@@ -823,17 +1008,25 @@
         "kind": "execution",
         "argumentSchema": {
           "x": {
-            "type": "integer"
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 1000
           },
           "y": {
-            "type": "integer"
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 1000
           },
           "slot": {
             "type": "integer",
-            "description": "The item's backpack slot. Unlike a tool action's slot this need not be the held one - `snapshot.toolSlots` lists tools only, so an item's slot is never published there."
+            "description": "The item's backpack slot. Unlike a tool action's slot this need not be the held one - `snapshot.toolSlots` lists tools only, so an item's slot is never published there.",
+            "minimum": 0,
+            "maximum": 36
           },
           "expectedTargetId": {
-            "type": "string"
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 128
           }
         },
         "outputFacts": {},
@@ -853,7 +1046,14 @@
         "effects": {
           "declared": [],
           "none": "resource_unproven_by_the_receipt:animal_product"
-        }
+        },
+        "label": "Collect Stardew Animal Product",
+        "targetKinds": [
+          "animal",
+          "animal_product",
+          "tool",
+          "inventory"
+        ]
       },
       {
         "actionId": "feed_animal",
@@ -862,17 +1062,25 @@
         "kind": "execution",
         "argumentSchema": {
           "x": {
-            "type": "integer"
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 1000
           },
           "y": {
-            "type": "integer"
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 1000
           },
           "slot": {
             "type": "integer",
-            "description": "The item's backpack slot. Unlike a tool action's slot this need not be the held one - `snapshot.toolSlots` lists tools only, so an item's slot is never published there."
+            "description": "The item's backpack slot. Unlike a tool action's slot this need not be the held one - `snapshot.toolSlots` lists tools only, so an item's slot is never published there.",
+            "minimum": 0,
+            "maximum": 36
           },
           "expectedTargetId": {
-            "type": "string"
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 128
           }
         },
         "outputFacts": {},
@@ -897,7 +1105,12 @@
               "observedBy": "hay_not_owned_in_slot"
             }
           ]
-        }
+        },
+        "label": "Place Hay in Stardew Trough",
+        "targetKinds": [
+          "feed_trough",
+          "inventory_slot"
+        ]
       },
       {
         "actionId": "use_item",
@@ -907,10 +1120,14 @@
         "argumentSchema": {
           "slot": {
             "type": "integer",
-            "description": "The item's backpack slot. Unlike a tool action's slot this need not be the held one - `snapshot.toolSlots` lists tools only, so an item's slot is never published there."
+            "description": "The item's backpack slot. Unlike a tool action's slot this need not be the held one - `snapshot.toolSlots` lists tools only, so an item's slot is never published there.",
+            "minimum": 0,
+            "maximum": 36
           },
           "expectedQualifiedItemId": {
-            "type": "string"
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 128
           }
         },
         "outputFacts": {},
@@ -935,7 +1152,12 @@
               "observedBy": "item_not_owned_in_pack"
             }
           ]
-        }
+        },
+        "label": "Consume Held Stardew Food Item",
+        "targetKinds": [
+          "inventory_slot",
+          "food"
+        ]
       },
       {
         "actionId": "harvest_crop",
@@ -944,16 +1166,26 @@
         "kind": "execution",
         "argumentSchema": {
           "x": {
-            "type": "integer"
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 1000
           },
           "y": {
-            "type": "integer"
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 1000
           },
           "expectedQualifiedItemId": {
-            "type": "string"
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 128
           },
           "expectedTargetId": {
-            "type": "string"
+            "type": "string",
+            "description": "The identity of the object on this tile. OMIT IT: the body mints it from the LIVE tile at execution (`resolvedAtExecution`), by the family this action's own row declares, and the receipt states `targetId_source=resolved_at_execution` with the identity and kind it used. Sent anyway, it is compared against what the tile holds now and a different object answers `<action>_target_changed:<expected>:<found>`.",
+            "resolvedAtExecution": true,
+            "minLength": 1,
+            "maxLength": 128
           }
         },
         "outputFacts": {},
@@ -982,21 +1214,29 @@
         "kind": "execution",
         "argumentSchema": {
           "x": {
-            "type": "integer"
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 1000
           },
           "y": {
-            "type": "integer"
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 1000
           },
           "slot": {
             "type": "integer",
-            "description": "The item's backpack slot. Unlike a tool action's slot this need not be the held one - `snapshot.toolSlots` lists tools only, so an item's slot is never published there."
+            "description": "The item's backpack slot. Unlike a tool action's slot this need not be the held one - `snapshot.toolSlots` lists tools only, so an item's slot is never published there.",
+            "minimum": 0,
+            "maximum": 36
           },
           "expectedQualifiedItemId": {
             "type": "string",
             "description": "Exactly (O)322, and no other qualified item id: this action's acceptance refuses every other value on this argument before any native call runs. Copy the id from the target's own published field instead of substituting the item you would rather use."
           },
           "expectedTargetId": {
-            "type": "string"
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 128
           }
         },
         "outputFacts": {},
@@ -1030,21 +1270,29 @@
         "kind": "execution",
         "argumentSchema": {
           "x": {
-            "type": "integer"
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 1000
           },
           "y": {
-            "type": "integer"
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 1000
           },
           "slot": {
             "type": "integer",
-            "description": "The item's backpack slot. Unlike a tool action's slot this need not be the held one - `snapshot.toolSlots` lists tools only, so an item's slot is never published there."
+            "description": "The item's backpack slot. Unlike a tool action's slot this need not be the held one - `snapshot.toolSlots` lists tools only, so an item's slot is never published there.",
+            "minimum": 0,
+            "maximum": 36
           },
           "expectedQualifiedItemId": {
             "type": "string",
             "description": "Exactly (O)710, and no other qualified item id: this action's acceptance refuses every other value on this argument before any native call runs. Copy the id from the target's own published field instead of substituting the item you would rather use."
           },
           "expectedTargetId": {
-            "type": "string"
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 128
           }
         },
         "outputFacts": {},
@@ -1078,21 +1326,29 @@
         "kind": "execution",
         "argumentSchema": {
           "x": {
-            "type": "integer"
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 1000
           },
           "y": {
-            "type": "integer"
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 1000
           },
           "slot": {
             "type": "integer",
-            "description": "The item's backpack slot. Unlike a tool action's slot this need not be the held one - `snapshot.toolSlots` lists tools only, so an item's slot is never published there."
+            "description": "The item's backpack slot. Unlike a tool action's slot this need not be the held one - `snapshot.toolSlots` lists tools only, so an item's slot is never published there.",
+            "minimum": 0,
+            "maximum": 36
           },
           "expectedQualifiedItemId": {
             "type": "string",
             "description": "Exactly (O)685, and no other qualified item id: this action's acceptance refuses every other value on this argument before any native call runs. Copy the id from the target's own published field instead of substituting the item you would rather use."
           },
           "expectedTargetId": {
-            "type": "string"
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 128
           }
         },
         "outputFacts": {},
@@ -1126,20 +1382,30 @@
         "kind": "execution",
         "argumentSchema": {
           "x": {
-            "type": "integer"
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 1000
           },
           "y": {
-            "type": "integer"
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 1000
           },
           "slot": {
             "type": "integer",
-            "description": "The item's backpack slot. Unlike a tool action's slot this need not be the held one - `snapshot.toolSlots` lists tools only, so an item's slot is never published there."
+            "description": "The item's backpack slot. Unlike a tool action's slot this need not be the held one - `snapshot.toolSlots` lists tools only, so an item's slot is never published there.",
+            "minimum": 0,
+            "maximum": 36
           },
           "expectedQualifiedItemId": {
-            "type": "string"
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 128
           },
           "expectedTargetId": {
-            "type": "string"
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 128
           }
         },
         "outputFacts": {},
@@ -1165,7 +1431,11 @@
               "observedBy": "place_owned_object_not_owned_in_slot"
             }
           ]
-        }
+        },
+        "label": "Place an owned object",
+        "targetKinds": [
+          "world_object"
+        ]
       },
       {
         "actionId": "remove_placed_item",
@@ -1174,18 +1444,26 @@
         "kind": "execution",
         "argumentSchema": {
           "x": {
-            "type": "integer"
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 1000
           },
           "y": {
-            "type": "integer"
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 1000
           },
           "slot": {
             "type": "integer",
             "description": "The TOOL's backpack slot, copied from `snapshot.toolSlots`. The action selects the tool its `tool:` claim declares and restores the selection afterwards, so it need NOT be `snapshot.currentToolSlot` - the number is reported in the receipt. Omitted (`resolvedAtExecution`), the body takes the slot the claim selects, which is what lets a plan name a tile the submit-time snapshot lacks, and refuses `tool_not_owned:<claim>` or `tool_upgrade_insufficient`/`tool_being_upgraded` by name.",
-            "resolvedAtExecution": true
+            "resolvedAtExecution": true,
+            "minimum": 0,
+            "maximum": 36
           },
           "expectedTargetId": {
-            "type": "string"
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 128
           }
         },
         "outputFacts": {},
@@ -1210,7 +1488,11 @@
         "effects": {
           "declared": [],
           "none": "addressed_row_only"
-        }
+        },
+        "label": "Remove a placed object",
+        "targetKinds": [
+          "world_object"
+        ]
       },
       {
         "actionId": "move_placed_furniture",
@@ -1219,14 +1501,20 @@
         "kind": "execution",
         "argumentSchema": {
           "x": {
-            "type": "integer"
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 1000
           },
           "y": {
-            "type": "integer"
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 1000
           },
           "expectedTargetId": {
             "type": "string",
-            "description": "The opaque `placed_furniture` target id of the piece standing on this tile, copied from the `worldObjectTargets` entry of the MOST RECENT observe result. It binds the location, the tile and the item, so it is also what proves the piece is still the one you saw."
+            "description": "The opaque `placed_furniture` target id of the piece standing on this tile, copied from the `worldObjectTargets` entry of the MOST RECENT observe result. It binds the location, the tile and the item, so it is also what proves the piece is still the one you saw.",
+            "minLength": 1,
+            "maxLength": 128
           }
         },
         "outputFacts": {},
@@ -1252,7 +1540,11 @@
               "observedBy": "postcondition"
             }
           ]
-        }
+        },
+        "label": "Pick up placed furniture",
+        "targetKinds": [
+          "world_object"
+        ]
       },
       {
         "actionId": "break_container",
@@ -1261,18 +1553,26 @@
         "kind": "execution",
         "argumentSchema": {
           "x": {
-            "type": "integer"
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 1000
           },
           "y": {
-            "type": "integer"
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 1000
           },
           "slot": {
             "type": "integer",
             "description": "The TOOL's backpack slot, copied from `snapshot.toolSlots`. The action selects the tool its `tool:` claim declares and restores the selection afterwards, so it need NOT be `snapshot.currentToolSlot` - the number is reported in the receipt. Omitted (`resolvedAtExecution`), the body takes the slot the claim selects, which is what lets a plan name a tile the submit-time snapshot lacks, and refuses `tool_not_owned:<claim>` or `tool_upgrade_insufficient`/`tool_being_upgraded` by name.",
-            "resolvedAtExecution": true
+            "resolvedAtExecution": true,
+            "minimum": 0,
+            "maximum": 36
           },
           "expectedTargetId": {
-            "type": "string"
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 128
           }
         },
         "outputFacts": {},
@@ -1297,7 +1597,11 @@
         "effects": {
           "declared": [],
           "none": "resource_unproven_by_the_receipt:container_loot"
-        }
+        },
+        "label": "Break a container",
+        "targetKinds": [
+          "world_object"
+        ]
       },
       {
         "actionId": "rotate_furniture",
@@ -1306,14 +1610,20 @@
         "kind": "execution",
         "argumentSchema": {
           "x": {
-            "type": "integer"
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 1000
           },
           "y": {
-            "type": "integer"
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 1000
           },
           "expectedTargetId": {
             "type": "string",
-            "description": "The opaque `placed_furniture` target id of the piece standing on this tile, copied from the `worldObjectTargets` entry of the MOST RECENT observe result. It binds the location, the tile and the item, so it is also what proves the piece is still the one you saw."
+            "description": "The opaque `placed_furniture` target id of the piece standing on this tile, copied from the `worldObjectTargets` entry of the MOST RECENT observe result. It binds the location, the tile and the item, so it is also what proves the piece is still the one you saw.",
+            "minLength": 1,
+            "maxLength": 128
           }
         },
         "outputFacts": {},
@@ -1334,7 +1644,11 @@
         "effects": {
           "declared": [],
           "none": "addressed_row_only"
-        }
+        },
+        "label": "Rotate placed furniture",
+        "targetKinds": [
+          "world_object"
+        ]
       },
       {
         "actionId": "remove_fence",
@@ -1343,18 +1657,26 @@
         "kind": "execution",
         "argumentSchema": {
           "x": {
-            "type": "integer"
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 1000
           },
           "y": {
-            "type": "integer"
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 1000
           },
           "slot": {
             "type": "integer",
-            "description": "The TOOL's backpack slot, which must also be `snapshot.currentToolSlot`: the tool family validates `CurrentToolIndex == slot` and the tool's own type. `equipFor` writes the equip step and answers this slot for you."
+            "description": "The TOOL's backpack slot, which must also be `snapshot.currentToolSlot`: the tool family validates `CurrentToolIndex == slot` and the tool's own type. `equipFor` writes the equip step and answers this slot for you.",
+            "minimum": 0,
+            "maximum": 36
           },
           "expectedTargetId": {
             "type": "string",
-            "description": "The opaque object target id of the fence on this tile, copied from the `worldObjectTargets` entry of the MOST RECENT observe result."
+            "description": "The opaque object target id of the fence on this tile, copied from the `worldObjectTargets` entry of the MOST RECENT observe result.",
+            "minLength": 1,
+            "maxLength": 128
           }
         },
         "outputFacts": {},
@@ -1375,7 +1697,11 @@
         "effects": {
           "declared": [],
           "none": "addressed_row_only"
-        }
+        },
+        "label": "Remove a placed fence",
+        "targetKinds": [
+          "world_object"
+        ]
       },
       {
         "actionId": "put_item_in_fish_tank",
@@ -1384,21 +1710,31 @@
         "kind": "execution",
         "argumentSchema": {
           "x": {
-            "type": "integer"
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 1000
           },
           "y": {
-            "type": "integer"
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 1000
           },
           "slot": {
             "type": "integer",
-            "description": "The item's backpack slot. Unlike a tool action's slot this need not be the held one - `snapshot.toolSlots` lists tools only, so an item's slot is never published there."
+            "description": "The item's backpack slot. Unlike a tool action's slot this need not be the held one - `snapshot.toolSlots` lists tools only, so an item's slot is never published there.",
+            "minimum": 0,
+            "maximum": 36
           },
           "expectedQualifiedItemId": {
-            "type": "string"
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 128
           },
           "expectedTargetId": {
             "type": "string",
-            "description": "The opaque `placed_furniture` target id of the tank standing on this tile, copied from the `worldObjectTargets` entry of the MOST RECENT observe result."
+            "description": "The opaque `placed_furniture` target id of the tank standing on this tile, copied from the `worldObjectTargets` entry of the MOST RECENT observe result.",
+            "minLength": 1,
+            "maxLength": 128
           }
         },
         "outputFacts": {},
@@ -1424,7 +1760,11 @@
               "observedBy": "fish_tank_item_not_owned_in_slot"
             }
           ]
-        }
+        },
+        "label": "Put an item in a fish tank",
+        "targetKinds": [
+          "world_object"
+        ]
       },
       {
         "actionId": "place_item_on_pedestal",
@@ -1433,21 +1773,31 @@
         "kind": "execution",
         "argumentSchema": {
           "x": {
-            "type": "integer"
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 1000
           },
           "y": {
-            "type": "integer"
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 1000
           },
           "slot": {
             "type": "integer",
-            "description": "The item's backpack slot. Unlike a tool action's slot this need not be the held one - `snapshot.toolSlots` lists tools only, so an item's slot is never published there."
+            "description": "The item's backpack slot. Unlike a tool action's slot this need not be the held one - `snapshot.toolSlots` lists tools only, so an item's slot is never published there.",
+            "minimum": 0,
+            "maximum": 36
           },
           "expectedQualifiedItemId": {
-            "type": "string"
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 128
           },
           "expectedTargetId": {
             "type": "string",
-            "description": "The opaque `empty_pedestal` target id of the pedestal on this tile, copied from the `worldObjectTargets` entry of the MOST RECENT observe result. It binds the location, the tile and the pedestal itself."
+            "description": "The opaque `empty_pedestal` target id of the pedestal on this tile, copied from the `worldObjectTargets` entry of the MOST RECENT observe result. It binds the location, the tile and the pedestal itself.",
+            "minLength": 1,
+            "maxLength": 128
           }
         },
         "outputFacts": {},
@@ -1473,7 +1823,11 @@
               "observedBy": "pedestal_item_not_owned_in_slot"
             }
           ]
-        }
+        },
+        "label": "Place an item on a pedestal",
+        "targetKinds": [
+          "world_object"
+        ]
       },
       {
         "actionId": "chop_tree",
@@ -1482,19 +1836,28 @@
         "kind": "execution",
         "argumentSchema": {
           "x": {
-            "type": "integer"
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 1000
           },
           "y": {
-            "type": "integer"
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 1000
           },
           "slot": {
             "type": "integer",
             "description": "The TOOL's backpack slot, copied from `snapshot.toolSlots`. The action selects the tool its `tool:` claim declares and restores the selection afterwards, so it need NOT be `snapshot.currentToolSlot` - the number is reported in the receipt. Omitted (`resolvedAtExecution`), the body takes the slot the claim selects, which is what lets a plan name a tile the submit-time snapshot lacks, and refuses `tool_not_owned:<claim>` or `tool_upgrade_insufficient`/`tool_being_upgraded` by name.",
-            "resolvedAtExecution": true
+            "resolvedAtExecution": true,
+            "minimum": 0,
+            "maximum": 36
           },
           "expectedTargetId": {
             "type": "string",
-            "resolvedAtExecution": true
+            "description": "The identity of the object on this tile. OMIT IT: the body mints it from the LIVE tile at execution (`resolvedAtExecution`), by the family this action's own row declares, and the receipt states `targetId_source=resolved_at_execution` with the identity and kind it used. Sent anyway, it is compared against what the tile holds now and a different object answers `<action>_target_changed:<expected>:<found>`.",
+            "resolvedAtExecution": true,
+            "minLength": 1,
+            "maxLength": 128
           }
         },
         "outputFacts": {},
@@ -1518,7 +1881,12 @@
         "effects": {
           "declared": [],
           "none": "resource_unproven_by_the_receipt:wood"
-        }
+        },
+        "label": "Chop Stardew Tree",
+        "targetKinds": [
+          "tree_source",
+          "tool"
+        ]
       },
       {
         "actionId": "break_rock",
@@ -1527,19 +1895,28 @@
         "kind": "execution",
         "argumentSchema": {
           "x": {
-            "type": "integer"
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 1000
           },
           "y": {
-            "type": "integer"
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 1000
           },
           "slot": {
             "type": "integer",
             "description": "The TOOL's backpack slot, copied from `snapshot.toolSlots`. The action selects the tool its `tool:` claim declares and restores the selection afterwards, so it need NOT be `snapshot.currentToolSlot` - the number is reported in the receipt. Omitted (`resolvedAtExecution`), the body takes the slot the claim selects, which is what lets a plan name a tile the submit-time snapshot lacks, and refuses `tool_not_owned:<claim>` or `tool_upgrade_insufficient`/`tool_being_upgraded` by name.",
-            "resolvedAtExecution": true
+            "resolvedAtExecution": true,
+            "minimum": 0,
+            "maximum": 36
           },
           "expectedTargetId": {
             "type": "string",
-            "resolvedAtExecution": true
+            "description": "The identity of the object on this tile. OMIT IT: the body mints it from the LIVE tile at execution (`resolvedAtExecution`), by the family this action's own row declares, and the receipt states `targetId_source=resolved_at_execution` with the identity and kind it used. Sent anyway, it is compared against what the tile holds now and a different object answers `<action>_target_changed:<expected>:<found>`.",
+            "resolvedAtExecution": true,
+            "minLength": 1,
+            "maxLength": 128
           }
         },
         "outputFacts": {},
@@ -1563,7 +1940,12 @@
         "effects": {
           "declared": [],
           "none": "resource_unproven_by_the_receipt:stone"
-        }
+        },
+        "label": "Break Stardew Rock",
+        "targetKinds": [
+          "rock_source",
+          "tool"
+        ]
       },
       {
         "actionId": "clear_hoedirt",
@@ -1572,18 +1954,26 @@
         "kind": "execution",
         "argumentSchema": {
           "x": {
-            "type": "integer"
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 1000
           },
           "y": {
-            "type": "integer"
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 1000
           },
           "slot": {
             "type": "integer",
             "description": "The TOOL's backpack slot, copied from `snapshot.toolSlots`. The action selects the tool its `tool:` claim declares and restores the selection afterwards, so it need NOT be `snapshot.currentToolSlot` - the number is reported in the receipt. Omitted (`resolvedAtExecution`), the body takes the slot the claim selects, which is what lets a plan name a tile the submit-time snapshot lacks, and refuses `tool_not_owned:<claim>` or `tool_upgrade_insufficient`/`tool_being_upgraded` by name.",
-            "resolvedAtExecution": true
+            "resolvedAtExecution": true,
+            "minimum": 0,
+            "maximum": 36
           },
           "expectedTargetId": {
-            "type": "string"
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 128
           }
         },
         "outputFacts": {},
@@ -1607,7 +1997,12 @@
         "effects": {
           "declared": [],
           "none": "addressed_row_only"
-        }
+        },
+        "label": "Clear Stardew HoeDirt",
+        "targetKinds": [
+          "soil_tile",
+          "tool"
+        ]
       },
       {
         "actionId": "dig_artifact_spot",
@@ -1616,18 +2011,26 @@
         "kind": "execution",
         "argumentSchema": {
           "x": {
-            "type": "integer"
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 1000
           },
           "y": {
-            "type": "integer"
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 1000
           },
           "slot": {
             "type": "integer",
             "description": "The TOOL's backpack slot, copied from `snapshot.toolSlots`. The action selects the tool its `tool:` claim declares and restores the selection afterwards, so it need NOT be `snapshot.currentToolSlot` - the number is reported in the receipt. Omitted (`resolvedAtExecution`), the body takes the slot the claim selects, which is what lets a plan name a tile the submit-time snapshot lacks, and refuses `tool_not_owned:<claim>` or `tool_upgrade_insufficient`/`tool_being_upgraded` by name.",
-            "resolvedAtExecution": true
+            "resolvedAtExecution": true,
+            "minimum": 0,
+            "maximum": 36
           },
           "expectedTargetId": {
-            "type": "string"
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 128
           }
         },
         "outputFacts": {},
@@ -1651,7 +2054,12 @@
         "effects": {
           "declared": [],
           "none": "resource_unproven_by_the_receipt:artifact"
-        }
+        },
+        "label": "Dig Stardew Artifact Spot",
+        "targetKinds": [
+          "artifact_spot",
+          "tool"
+        ]
       },
       {
         "actionId": "refill_watering_can",
@@ -1660,18 +2068,26 @@
         "kind": "execution",
         "argumentSchema": {
           "x": {
-            "type": "integer"
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 1000
           },
           "y": {
-            "type": "integer"
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 1000
           },
           "slot": {
             "type": "integer",
             "description": "The TOOL's backpack slot, copied from `snapshot.toolSlots`. The action selects the tool its `tool:` claim declares and restores the selection afterwards, so it need NOT be `snapshot.currentToolSlot` - the number is reported in the receipt. Omitted (`resolvedAtExecution`), the body takes the slot the claim selects, which is what lets a plan name a tile the submit-time snapshot lacks, and refuses `tool_not_owned:<claim>` or `tool_upgrade_insufficient`/`tool_being_upgraded` by name.",
-            "resolvedAtExecution": true
+            "resolvedAtExecution": true,
+            "minimum": 0,
+            "maximum": 36
           },
           "expectedTargetId": {
-            "type": "string"
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 128
           }
         },
         "outputFacts": {},
@@ -1695,7 +2111,13 @@
         "effects": {
           "declared": [],
           "none": "resource_unproven_by_the_receipt:watering_can_water"
-        }
+        },
+        "label": "Refill Stardew Watering Can",
+        "targetKinds": [
+          "watering_can",
+          "water_source",
+          "inventory_slot"
+        ]
       },
       {
         "actionId": "inspect_world_map",
@@ -1796,18 +2218,27 @@
         "kind": "execution",
         "argumentSchema": {
           "x": {
-            "type": "integer"
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 1000
           },
           "y": {
-            "type": "integer"
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 1000
           },
           "slot": {
             "type": "integer",
-            "description": "The TOOL's backpack slot, copied from `snapshot.toolSlots`. The slot must hold a tool this action can use, but it need not be `snapshot.currentToolSlot`: the handler takes the tool from the named slot directly."
+            "description": "The TOOL's backpack slot, copied from `snapshot.toolSlots`. The slot must hold a tool this action can use, but it need not be `snapshot.currentToolSlot`: the handler takes the tool from the named slot directly.",
+            "minimum": 0,
+            "maximum": 36
           },
           "expectedTargetId": {
             "type": "string",
-            "resolvedAtExecution": true
+            "description": "The identity of the object on this tile. OMIT IT: the body mints it from the LIVE tile at execution (`resolvedAtExecution`), by the family this action's own row declares, and the receipt states `targetId_source=resolved_at_execution` with the identity and kind it used. Sent anyway, it is compared against what the tile holds now and a different object answers `<action>_target_changed:<expected>:<found>`.",
+            "resolvedAtExecution": true,
+            "minLength": 1,
+            "maxLength": 128
           }
         },
         "outputFacts": {},
@@ -1827,7 +2258,12 @@
         "effects": {
           "declared": [],
           "none": "resource_unproven_by_the_receipt:resource_clump_drop"
-        }
+        },
+        "label": "Clear Stardew Debris",
+        "targetKinds": [
+          "debris",
+          "tool"
+        ]
       },
       {
         "actionId": "break_resource_clump",
@@ -1836,14 +2272,21 @@
         "kind": "execution",
         "argumentSchema": {
           "x": {
-            "type": "integer"
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 1000
           },
           "y": {
-            "type": "integer"
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 1000
           },
           "expectedTargetId": {
             "type": "string",
-            "resolvedAtExecution": true
+            "description": "The identity of the object on this tile. OMIT IT: the body mints it from the LIVE tile at execution (`resolvedAtExecution`), by the family this action's own row declares, and the receipt states `targetId_source=resolved_at_execution` with the identity and kind it used. Sent anyway, it is compared against what the tile holds now and a different object answers `<action>_target_changed:<expected>:<found>`.",
+            "resolvedAtExecution": true,
+            "minLength": 1,
+            "maxLength": 128
           }
         },
         "outputFacts": {},
@@ -1863,7 +2306,12 @@
         "effects": {
           "declared": [],
           "none": "resource_unproven_by_the_receipt:resource_clump_drop"
-        }
+        },
+        "label": "Break a large stump, log or boulder",
+        "targetKinds": [
+          "debris",
+          "tool"
+        ]
       },
       {
         "actionId": "fish_here",
@@ -1872,13 +2320,19 @@
         "kind": "execution",
         "argumentSchema": {
           "x": {
-            "type": "integer"
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 1000
           },
           "y": {
-            "type": "integer"
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 1000
           },
           "expectedTargetId": {
-            "type": "string"
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 128
           }
         },
         "outputFacts": {},
@@ -1902,7 +2356,11 @@
         "effects": {
           "declared": [],
           "none": "resource_unproven_by_the_receipt:fish"
-        }
+        },
+        "label": "Fish Stardew Water Tile",
+        "targetKinds": [
+          "water_source"
+        ]
       },
       {
         "actionId": "npc_relationship",
@@ -1911,13 +2369,19 @@
         "kind": "execution",
         "argumentSchema": {
           "x": {
-            "type": "integer"
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 1000
           },
           "y": {
-            "type": "integer"
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 1000
           },
           "expectedTargetId": {
-            "type": "string"
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 128
           }
         },
         "outputFacts": {},
@@ -1937,7 +2401,11 @@
         "effects": {
           "declared": [],
           "none": "addressed_row_only"
-        }
+        },
+        "label": "Inspect NPC Relationship",
+        "targetKinds": [
+          "npc"
+        ]
       },
       {
         "actionId": "pet_animal",
@@ -1946,13 +2414,19 @@
         "kind": "execution",
         "argumentSchema": {
           "x": {
-            "type": "integer"
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 1000
           },
           "y": {
-            "type": "integer"
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 1000
           },
           "expectedTargetId": {
-            "type": "string"
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 128
           }
         },
         "outputFacts": {},
@@ -1972,7 +2446,11 @@
         "effects": {
           "declared": [],
           "none": "addressed_row_only"
-        }
+        },
+        "label": "Pet Animal",
+        "targetKinds": [
+          "pet"
+        ]
       },
       {
         "actionId": "pet_farm_animal",
@@ -1981,13 +2459,19 @@
         "kind": "execution",
         "argumentSchema": {
           "x": {
-            "type": "integer"
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 1000
           },
           "y": {
-            "type": "integer"
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 1000
           },
           "expectedTargetId": {
-            "type": "string"
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 128
           }
         },
         "outputFacts": {},
@@ -2007,7 +2491,11 @@
         "effects": {
           "declared": [],
           "none": "addressed_row_only"
-        }
+        },
+        "label": "Pet Farm Animal",
+        "targetKinds": [
+          "farm_animal"
+        ]
       },
       {
         "actionId": "water_pet_bowl",
@@ -2016,13 +2504,19 @@
         "kind": "execution",
         "argumentSchema": {
           "x": {
-            "type": "integer"
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 1000
           },
           "y": {
-            "type": "integer"
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 1000
           },
           "expectedTargetId": {
-            "type": "string"
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 128
           }
         },
         "outputFacts": {},
@@ -2051,7 +2545,12 @@
               "observedBy": "watering_can_empty"
             }
           ]
-        }
+        },
+        "label": "Water the Pet Bowl",
+        "targetKinds": [
+          "pet_bowl",
+          "watering_can"
+        ]
       },
       {
         "actionId": "water_slime_hutch_trough",
@@ -2060,13 +2559,19 @@
         "kind": "execution",
         "argumentSchema": {
           "x": {
-            "type": "integer"
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 1000
           },
           "y": {
-            "type": "integer"
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 1000
           },
           "expectedTargetId": {
-            "type": "string"
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 128
           }
         },
         "outputFacts": {},
@@ -2095,7 +2600,12 @@
               "observedBy": "watering_can_empty"
             }
           ]
-        }
+        },
+        "label": "Water a Slime Hutch Trough",
+        "targetKinds": [
+          "slime_hutch_trough",
+          "watering_can"
+        ]
       },
       {
         "actionId": "interact_npc_with_item",
@@ -2104,20 +2614,30 @@
         "kind": "execution",
         "argumentSchema": {
           "x": {
-            "type": "integer"
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 1000
           },
           "y": {
-            "type": "integer"
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 1000
           },
           "slot": {
             "type": "integer",
-            "description": "The item's backpack slot. Unlike a tool action's slot this need not be the held one - `snapshot.toolSlots` lists tools only, so an item's slot is never published there."
+            "description": "The item's backpack slot. Unlike a tool action's slot this need not be the held one - `snapshot.toolSlots` lists tools only, so an item's slot is never published there.",
+            "minimum": 0,
+            "maximum": 36
           },
           "expectedQualifiedItemId": {
-            "type": "string"
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 128
           },
           "expectedTargetId": {
-            "type": "string"
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 128
           }
         },
         "outputFacts": {},
@@ -2142,7 +2662,12 @@
               "observedBy": "item_not_owned_in_pack"
             }
           ]
-        }
+        },
+        "label": "Offer Item to NPC",
+        "targetKinds": [
+          "npc",
+          "inventory_slot"
+        ]
       },
       {
         "actionId": "talk_to_npc",
@@ -2151,13 +2676,19 @@
         "kind": "execution",
         "argumentSchema": {
           "x": {
-            "type": "integer"
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 1000
           },
           "y": {
-            "type": "integer"
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 1000
           },
           "expectedTargetId": {
-            "type": "string"
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 128
           }
         },
         "outputFacts": {},
@@ -2177,7 +2708,12 @@
         "effects": {
           "declared": [],
           "none": "addressed_row_only"
-        }
+        },
+        "label": "Talk to Villager",
+        "targetKinds": [
+          "npc",
+          "dialogue"
+        ]
       },
       {
         "actionId": "express_emote",
@@ -2209,7 +2745,8 @@
               "taunt",
               "uh",
               "music"
-            ]
+            ],
+            "description": "The emote word from the closed set. The Mod refuses rather than queues, because `Farmer.doEmote` keeps no pending gesture: `cutscene_active` while a cutscene holds the actor (`snapshot.actorDispositionKind` is `event`), and `emote_busy` while a balloon is still playing, which reports `retry_window_ms` and clears by itself. The game also emotes the avatar ITSELF at 24:00 and 25:00 (the sleepy balloon), so a gesture sent in those two minutes waits about two seconds for a balloon this tool never sent."
           }
         },
         "outputFacts": {},
@@ -2229,7 +2766,11 @@
         "effects": {
           "declared": [],
           "none": "actor_body_only"
-        }
+        },
+        "label": "Express Stardew Emote",
+        "targetKinds": [
+          "character_emote"
+        ]
       },
       {
         "actionId": "face_direction",
@@ -2264,7 +2805,11 @@
         "effects": {
           "declared": [],
           "none": "actor_body_only"
-        }
+        },
+        "label": "Face Stardew Direction",
+        "targetKinds": [
+          "character_facing"
+        ]
       },
       {
         "actionId": "chest_store",
@@ -2274,11 +2819,15 @@
         "argumentSchema": {
           "chestId": {
             "type": "string",
-            "description": "The container's published id, copied from `targetId` of the chestStoreTargets / chestRetrieveTargets row you mean. It already names the location, the tile and the chest type, so there is no separate `x`/`y` argument: the body re-derives the tile from this id and refuses `chest_target_changed` when no live container answers to it (removed, moved, or replaced by another chest type). A fridge is named by the same kind of id."
+            "description": "The container's published id, copied from `targetId` of the chestStoreTargets / chestRetrieveTargets row you mean. It already names the location, the tile and the chest type, so there is no separate `x`/`y` argument: the body re-derives the tile from this id and refuses `chest_target_changed` when no live container answers to it (removed, moved, or replaced by another chest type). A fridge is named by the same kind of id.",
+            "minLength": 1,
+            "maxLength": 128
           },
           "expectedQualifiedItemId": {
             "type": "string",
-            "description": "The item id to move, copied from `qualifiedItemId` of the chestStoreTargets row. There is no `slot`: the body takes the FIRST stack of this item id in the backpack and releases exactly that stack, and the receipt's `source_slot` names which one moved. Refused `item_not_owned_in_slot` when the backpack holds none of it by then."
+            "description": "The item id to move, copied from `qualifiedItemId` of the chestStoreTargets row. There is no `slot`: the body takes the FIRST stack of this item id in the backpack and releases exactly that stack, and the receipt's `source_slot` names which one moved. Refused `item_not_owned_in_slot` when the backpack holds none of it by then.",
+            "minLength": 1,
+            "maxLength": 128
           }
         },
         "outputFacts": {},
@@ -2303,7 +2852,12 @@
               "observedBy": "item_not_owned"
             }
           ]
-        }
+        },
+        "label": "Store Item in Chest",
+        "targetKinds": [
+          "chest",
+          "inventory_slot"
+        ]
       },
       {
         "actionId": "chest_retrieve",
@@ -2313,11 +2867,15 @@
         "argumentSchema": {
           "chestId": {
             "type": "string",
-            "description": "The container's published id, copied from `targetId` of the chestStoreTargets / chestRetrieveTargets row you mean. It already names the location, the tile and the chest type, so there is no separate `x`/`y` argument: the body re-derives the tile from this id and refuses `chest_target_changed` when no live container answers to it (removed, moved, or replaced by another chest type). A fridge is named by the same kind of id."
+            "description": "The container's published id, copied from `targetId` of the chestStoreTargets / chestRetrieveTargets row you mean. It already names the location, the tile and the chest type, so there is no separate `x`/`y` argument: the body re-derives the tile from this id and refuses `chest_target_changed` when no live container answers to it (removed, moved, or replaced by another chest type). A fridge is named by the same kind of id.",
+            "minLength": 1,
+            "maxLength": 128
           },
           "expectedQualifiedItemId": {
             "type": "string",
-            "description": "The item id to move, copied from `qualifiedItemId` of the chestRetrieveTargets row. There is no `slot`: the body takes the FIRST stack in the container holding this item id, so the item id is the whole address on the container's side too. Refused `chest_empty` when nothing there still holds it."
+            "description": "The item id to move, copied from `qualifiedItemId` of the chestRetrieveTargets row. There is no `slot`: the body takes the FIRST stack in the container holding this item id, so the item id is the whole address on the container's side too. Refused `chest_empty` when nothing there still holds it.",
+            "minLength": 1,
+            "maxLength": 128
           }
         },
         "outputFacts": {},
@@ -2337,7 +2895,12 @@
         "effects": {
           "declared": [],
           "none": "resource_unproven_by_the_receipt:pack_item"
-        }
+        },
+        "label": "Take Item From Chest",
+        "targetKinds": [
+          "chest",
+          "inventory"
+        ]
       },
       {
         "actionId": "chop_stump",
@@ -2346,19 +2909,28 @@
         "kind": "execution",
         "argumentSchema": {
           "x": {
-            "type": "integer"
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 1000
           },
           "y": {
-            "type": "integer"
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 1000
           },
           "slot": {
             "type": "integer",
             "description": "The TOOL's backpack slot, copied from `snapshot.toolSlots`. The action selects the tool its `tool:` claim declares and restores the selection afterwards, so it need NOT be `snapshot.currentToolSlot` - the number is reported in the receipt. Omitted (`resolvedAtExecution`), the body takes the slot the claim selects, which is what lets a plan name a tile the submit-time snapshot lacks, and refuses `tool_not_owned:<claim>` or `tool_upgrade_insufficient`/`tool_being_upgraded` by name.",
-            "resolvedAtExecution": true
+            "resolvedAtExecution": true,
+            "minimum": 0,
+            "maximum": 36
           },
           "expectedTargetId": {
             "type": "string",
-            "resolvedAtExecution": true
+            "description": "The identity of the object on this tile. OMIT IT: the body mints it from the LIVE tile at execution (`resolvedAtExecution`), by the family this action's own row declares, and the receipt states `targetId_source=resolved_at_execution` with the identity and kind it used. Sent anyway, it is compared against what the tile holds now and a different object answers `<action>_target_changed:<expected>:<found>`.",
+            "resolvedAtExecution": true,
+            "minLength": 1,
+            "maxLength": 128
           }
         },
         "outputFacts": {},
@@ -2382,7 +2954,12 @@
         "effects": {
           "declared": [],
           "none": "resource_unproven_by_the_receipt:wood"
-        }
+        },
+        "label": "Chop Tree Stump",
+        "targetKinds": [
+          "tree_stump",
+          "tool"
+        ]
       },
       {
         "actionId": "plant_sapling",
@@ -2391,22 +2968,32 @@
         "kind": "execution",
         "argumentSchema": {
           "x": {
-            "type": "integer"
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 1000
           },
           "y": {
-            "type": "integer"
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 1000
           },
           "slot": {
             "type": "integer",
             "description": "The item's backpack slot. Unlike a tool action's slot this need not be the held one - `snapshot.toolSlots` lists tools only, so an item's slot is never published there.",
-            "resolvedAtExecution": true
+            "resolvedAtExecution": true,
+            "minimum": 0,
+            "maximum": 36
           },
           "expectedQualifiedItemId": {
-            "type": "string"
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 128
           },
           "expectedTargetId": {
             "type": "string",
-            "resolvedAtExecution": true
+            "resolvedAtExecution": true,
+            "minLength": 1,
+            "maxLength": 128
           }
         },
         "outputFacts": {},
@@ -2431,7 +3018,12 @@
               "observedBy": "sapling_not_owned_in_pack"
             }
           ]
-        }
+        },
+        "label": "Plant Tree Sapling",
+        "targetKinds": [
+          "farm_tile",
+          "inventory_slot"
+        ]
       },
       {
         "actionId": "cut_weeds",
@@ -2440,19 +3032,28 @@
         "kind": "execution",
         "argumentSchema": {
           "x": {
-            "type": "integer"
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 1000
           },
           "y": {
-            "type": "integer"
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 1000
           },
           "slot": {
             "type": "integer",
             "description": "The TOOL's backpack slot, copied from `snapshot.toolSlots`. The action selects the tool its `tool:` claim declares and restores the selection afterwards, so it need NOT be `snapshot.currentToolSlot` - the number is reported in the receipt. Omitted (`resolvedAtExecution`), the body takes the slot the claim selects, which is what lets a plan name a tile the submit-time snapshot lacks, and refuses `tool_not_owned:<claim>` or `tool_upgrade_insufficient`/`tool_being_upgraded` by name.",
-            "resolvedAtExecution": true
+            "resolvedAtExecution": true,
+            "minimum": 0,
+            "maximum": 36
           },
           "expectedTargetId": {
             "type": "string",
-            "resolvedAtExecution": true
+            "description": "The identity of the object on this tile. OMIT IT: the body mints it from the LIVE tile at execution (`resolvedAtExecution`), by the family this action's own row declares, and the receipt states `targetId_source=resolved_at_execution` with the identity and kind it used. Sent anyway, it is compared against what the tile holds now and a different object answers `<action>_target_changed:<expected>:<found>`.",
+            "resolvedAtExecution": true,
+            "minLength": 1,
+            "maxLength": 128
           }
         },
         "outputFacts": {},
@@ -2476,7 +3077,12 @@
         "effects": {
           "declared": [],
           "none": "resource_unproven_by_the_receipt:weed_fiber"
-        }
+        },
+        "label": "Cut Weeds",
+        "targetKinds": [
+          "weed",
+          "tool"
+        ]
       },
       {
         "actionId": "cut_grass",
@@ -2485,19 +3091,28 @@
         "kind": "execution",
         "argumentSchema": {
           "x": {
-            "type": "integer"
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 1000
           },
           "y": {
-            "type": "integer"
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 1000
           },
           "slot": {
             "type": "integer",
             "description": "The TOOL's backpack slot, copied from `snapshot.toolSlots`. The action selects the tool its `tool:` claim declares and restores the selection afterwards, so it need NOT be `snapshot.currentToolSlot` - the number is reported in the receipt. Omitted (`resolvedAtExecution`), the body takes the slot the claim selects, which is what lets a plan name a tile the submit-time snapshot lacks, and refuses `tool_not_owned:<claim>` or `tool_upgrade_insufficient`/`tool_being_upgraded` by name.",
-            "resolvedAtExecution": true
+            "resolvedAtExecution": true,
+            "minimum": 0,
+            "maximum": 36
           },
           "expectedTargetId": {
             "type": "string",
-            "resolvedAtExecution": true
+            "description": "The identity of the object on this tile. OMIT IT: the body mints it from the LIVE tile at execution (`resolvedAtExecution`), by the family this action's own row declares, and the receipt states `targetId_source=resolved_at_execution` with the identity and kind it used. Sent anyway, it is compared against what the tile holds now and a different object answers `<action>_target_changed:<expected>:<found>`.",
+            "resolvedAtExecution": true,
+            "minLength": 1,
+            "maxLength": 128
           }
         },
         "outputFacts": {},
@@ -2521,7 +3136,12 @@
         "effects": {
           "declared": [],
           "none": "resource_unproven_by_the_receipt:grass_fiber"
-        }
+        },
+        "label": "Cut Grass",
+        "targetKinds": [
+          "grass",
+          "tool"
+        ]
       },
       {
         "actionId": "clear_cask",
@@ -2530,18 +3150,26 @@
         "kind": "execution",
         "argumentSchema": {
           "x": {
-            "type": "integer"
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 1000
           },
           "y": {
-            "type": "integer"
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 1000
           },
           "slot": {
             "type": "integer",
             "description": "The TOOL's backpack slot, copied from `snapshot.toolSlots`. The action selects the tool its `tool:` claim declares and restores the selection afterwards, so it need NOT be `snapshot.currentToolSlot` - the number is reported in the receipt. Omitted (`resolvedAtExecution`), the body takes the slot the claim selects, which is what lets a plan name a tile the submit-time snapshot lacks, and refuses `tool_not_owned:<claim>` or `tool_upgrade_insufficient`/`tool_being_upgraded` by name.",
-            "resolvedAtExecution": true
+            "resolvedAtExecution": true,
+            "minimum": 0,
+            "maximum": 36
           },
           "expectedTargetId": {
-            "type": "string"
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 128
           }
         },
         "outputFacts": {},
@@ -2566,7 +3194,12 @@
         "effects": {
           "declared": [],
           "none": "resource_unproven_by_the_receipt:cask_product"
-        }
+        },
+        "label": "Clear Cask",
+        "targetKinds": [
+          "cask",
+          "tool"
+        ]
       },
       {
         "actionId": "dress_mannequin",
@@ -2575,17 +3208,25 @@
         "kind": "execution",
         "argumentSchema": {
           "x": {
-            "type": "integer"
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 1000
           },
           "y": {
-            "type": "integer"
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 1000
           },
           "slot": {
             "type": "integer",
-            "description": "The backpack slot HOLDING the item this action consumes, which must also be `snapshot.currentToolSlot`: the handler reads `Items[CurrentToolIndex]` and refuses with a named `*_not_held_in_requested_slot` code when the named slot is not the held one. `snapshot.currentToolSlotItem` names what that slot holds."
+            "description": "The backpack slot HOLDING the item this action consumes, which must also be `snapshot.currentToolSlot`: the handler reads `Items[CurrentToolIndex]` and refuses with a named `*_not_held_in_requested_slot` code when the named slot is not the held one. `snapshot.currentToolSlotItem` names what that slot holds.",
+            "minimum": 0,
+            "maximum": 36
           },
           "expectedTargetId": {
-            "type": "string"
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 128
           }
         },
         "outputFacts": {},
@@ -2611,7 +3252,12 @@
               "observedBy": "clothing_not_held_in_requested_slot"
             }
           ]
-        }
+        },
+        "label": "Dress Mannequin",
+        "targetKinds": [
+          "mannequin",
+          "inventory_slot"
+        ]
       },
       {
         "actionId": "set_sign_display",
@@ -2620,17 +3266,25 @@
         "kind": "execution",
         "argumentSchema": {
           "x": {
-            "type": "integer"
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 1000
           },
           "y": {
-            "type": "integer"
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 1000
           },
           "slot": {
             "type": "integer",
-            "description": "The backpack slot HOLDING the item this action consumes, which must also be `snapshot.currentToolSlot`: the handler reads `Items[CurrentToolIndex]` and refuses with a named `*_not_held_in_requested_slot` code when the named slot is not the held one. `snapshot.currentToolSlotItem` names what that slot holds."
+            "description": "The backpack slot HOLDING the item this action consumes, which must also be `snapshot.currentToolSlot`: the handler reads `Items[CurrentToolIndex]` and refuses with a named `*_not_held_in_requested_slot` code when the named slot is not the held one. `snapshot.currentToolSlotItem` names what that slot holds.",
+            "minimum": 0,
+            "maximum": 36
           },
           "expectedTargetId": {
-            "type": "string"
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 128
           }
         },
         "outputFacts": {},
@@ -2656,7 +3310,12 @@
               "observedBy": "item_not_held_in_requested_slot"
             }
           ]
-        }
+        },
+        "label": "Set Sign Display",
+        "targetKinds": [
+          "sign",
+          "inventory_slot"
+        ]
       },
       {
         "actionId": "deposit_silo_hay",
@@ -2665,17 +3324,25 @@
         "kind": "execution",
         "argumentSchema": {
           "x": {
-            "type": "integer"
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 1000
           },
           "y": {
-            "type": "integer"
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 1000
           },
           "slot": {
             "type": "integer",
-            "description": "The backpack slot HOLDING the item this action consumes, which must also be `snapshot.currentToolSlot`: the handler reads `Items[CurrentToolIndex]` and refuses with a named `*_not_held_in_requested_slot` code when the named slot is not the held one. `snapshot.currentToolSlotItem` names what that slot holds."
+            "description": "The backpack slot HOLDING the item this action consumes, which must also be `snapshot.currentToolSlot`: the handler reads `Items[CurrentToolIndex]` and refuses with a named `*_not_held_in_requested_slot` code when the named slot is not the held one. `snapshot.currentToolSlotItem` names what that slot holds.",
+            "minimum": 0,
+            "maximum": 36
           },
           "expectedTargetId": {
-            "type": "string"
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 128
           }
         },
         "outputFacts": {},
@@ -2701,7 +3368,12 @@
               "observedBy": "hay_not_held_in_requested_slot"
             }
           ]
-        }
+        },
+        "label": "Deposit Silo Hay",
+        "targetKinds": [
+          "silo",
+          "inventory_slot"
+        ]
       },
       {
         "actionId": "toggle_tool_light",
@@ -2712,13 +3384,19 @@
           "slot": {
             "type": "integer",
             "description": "The TOOL's backpack slot, copied from `snapshot.toolSlots`. The action selects the tool its `tool:` claim declares and restores the selection afterwards, so it need NOT be `snapshot.currentToolSlot` - the number is reported in the receipt. Omitted (`resolvedAtExecution`), the body takes the slot the claim selects, which is what lets a plan name a tile the submit-time snapshot lacks, and refuses `tool_not_owned:<claim>` or `tool_upgrade_insufficient`/`tool_being_upgraded` by name.",
-            "resolvedAtExecution": true
+            "resolvedAtExecution": true,
+            "minimum": 0,
+            "maximum": 36
           },
           "x": {
-            "type": "integer"
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 1000
           },
           "y": {
-            "type": "integer"
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 1000
           }
         },
         "outputFacts": {},
@@ -2743,7 +3421,11 @@
         "effects": {
           "declared": [],
           "none": "addressed_row_only"
-        }
+        },
+        "label": "Toggle Tool Light",
+        "targetKinds": [
+          "tool"
+        ]
       },
       {
         "actionId": "withdraw_silo_hay",
@@ -2752,13 +3434,19 @@
         "kind": "execution",
         "argumentSchema": {
           "x": {
-            "type": "integer"
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 1000
           },
           "y": {
-            "type": "integer"
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 1000
           },
           "expectedTargetId": {
-            "type": "string"
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 128
           }
         },
         "outputFacts": {},
@@ -2784,7 +3472,11 @@
               "observedBy": "postcondition"
             }
           ]
-        }
+        },
+        "label": "Take hay from a silo",
+        "targetKinds": [
+          "silo"
+        ]
       },
       {
         "actionId": "use_obelisk",
@@ -2793,13 +3485,19 @@
         "kind": "execution",
         "argumentSchema": {
           "x": {
-            "type": "integer"
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 1000
           },
           "y": {
-            "type": "integer"
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 1000
           },
           "expectedTargetId": {
-            "type": "string"
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 128
           }
         },
         "outputFacts": {},
@@ -2824,7 +3522,11 @@
               "observedBy": "PerformObeliskWarp"
             }
           ]
-        }
+        },
+        "label": "Use a warp obelisk",
+        "targetKinds": [
+          "obelisk"
+        ]
       },
       {
         "actionId": "toggle_animal_door",
@@ -2833,13 +3535,19 @@
         "kind": "execution",
         "argumentSchema": {
           "x": {
-            "type": "integer"
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 1000
           },
           "y": {
-            "type": "integer"
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 1000
           },
           "expectedTargetId": {
-            "type": "string"
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 128
           }
         },
         "outputFacts": {},
@@ -2860,7 +3568,11 @@
         "effects": {
           "declared": [],
           "none": "addressed_row_only"
-        }
+        },
+        "label": "Toggle an animal door",
+        "targetKinds": [
+          "animal_door"
+        ]
       },
       {
         "actionId": "use_warp_item",
@@ -2870,10 +3582,14 @@
         "argumentSchema": {
           "slot": {
             "type": "integer",
-            "description": "The item's backpack slot. Unlike a tool action's slot this need not be the held one - `snapshot.toolSlots` lists tools only, so an item's slot is never published there."
+            "description": "The item's backpack slot. Unlike a tool action's slot this need not be the held one - `snapshot.toolSlots` lists tools only, so an item's slot is never published there.",
+            "minimum": 0,
+            "maximum": 36
           },
           "expectedQualifiedItemId": {
-            "type": "string"
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 128
           }
         },
         "outputFacts": {},
@@ -2904,7 +3620,12 @@
               "observedBy": "performUseAction"
             }
           ]
-        }
+        },
+        "label": "Use a held warp totem",
+        "targetKinds": [
+          "totem",
+          "travel"
+        ]
       },
       {
         "actionId": "pan_ore",
@@ -2915,13 +3636,19 @@
           "slot": {
             "type": "integer",
             "description": "The TOOL's backpack slot, copied from `snapshot.toolSlots`. The action selects the tool its `tool:` claim declares and restores the selection afterwards, so it need NOT be `snapshot.currentToolSlot` - the number is reported in the receipt. Omitted (`resolvedAtExecution`), the body takes the slot the claim selects, which is what lets a plan name a tile the submit-time snapshot lacks, and refuses `tool_not_owned:<claim>` or `tool_upgrade_insufficient`/`tool_being_upgraded` by name.",
-            "resolvedAtExecution": true
+            "resolvedAtExecution": true,
+            "minimum": 0,
+            "maximum": 36
           },
           "x": {
-            "type": "integer"
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 1000
           },
           "y": {
-            "type": "integer"
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 1000
           }
         },
         "outputFacts": {},
@@ -2946,7 +3673,12 @@
         "effects": {
           "declared": [],
           "none": "resource_unproven_by_the_receipt:ore"
-        }
+        },
+        "label": "Pan the water for ore",
+        "targetKinds": [
+          "pan",
+          "ore"
+        ]
       },
       {
         "actionId": "claim_mail_attachment",
@@ -2955,13 +3687,19 @@
         "kind": "execution",
         "argumentSchema": {
           "x": {
-            "type": "integer"
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 1000
           },
           "y": {
-            "type": "integer"
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 1000
           },
           "expectedTargetId": {
-            "type": "string"
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 128
           }
         },
         "outputFacts": {},
@@ -2982,7 +3720,12 @@
         "effects": {
           "declared": [],
           "none": "resource_unproven_by_the_receipt:mail_attachment"
-        }
+        },
+        "label": "Claim a mailbox attachment",
+        "targetKinds": [
+          "mail",
+          "mailbox"
+        ]
       },
       {
         "actionId": "load_building_chest",
@@ -2991,17 +3734,25 @@
         "kind": "execution",
         "argumentSchema": {
           "x": {
-            "type": "integer"
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 1000
           },
           "y": {
-            "type": "integer"
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 1000
           },
           "slot": {
             "type": "integer",
-            "description": "The backpack slot holding the item to load. This action SELECTS that slot for the native call and restores the previous selection after, so it need not be the held one now - but it is not a tool slot."
+            "description": "The backpack slot holding the item to load. This action SELECTS that slot for the native call and restores the previous selection after, so it need not be the held one now - but it is not a tool slot.",
+            "minimum": 0,
+            "maximum": 36
           },
           "expectedTargetId": {
-            "type": "string"
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 128
           }
         },
         "outputFacts": {},
@@ -3027,7 +3778,11 @@
               "observedBy": "item_not_owned_in_slot"
             }
           ]
-        }
+        },
+        "label": "Load a building chest",
+        "targetKinds": [
+          "building_chest"
+        ]
       },
       {
         "actionId": "collect_building_chest_output",
@@ -3036,13 +3791,19 @@
         "kind": "execution",
         "argumentSchema": {
           "x": {
-            "type": "integer"
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 1000
           },
           "y": {
-            "type": "integer"
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 1000
           },
           "expectedTargetId": {
-            "type": "string"
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 128
           }
         },
         "outputFacts": {},
@@ -3063,7 +3824,11 @@
         "effects": {
           "declared": [],
           "none": "resource_unproven_by_the_receipt:building_chest_output"
-        }
+        },
+        "label": "Collect building chest output",
+        "targetKinds": [
+          "building_chest"
+        ]
       },
       {
         "actionId": "scythe_crop",
@@ -3072,19 +3837,28 @@
         "kind": "execution",
         "argumentSchema": {
           "x": {
-            "type": "integer"
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 1000
           },
           "y": {
-            "type": "integer"
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 1000
           },
           "slot": {
             "type": "integer",
             "description": "The TOOL's backpack slot, copied from `snapshot.toolSlots`. The action selects the tool its `tool:` claim declares and restores the selection afterwards, so it need NOT be `snapshot.currentToolSlot` - the number is reported in the receipt. Omitted (`resolvedAtExecution`), the body takes the slot the claim selects, which is what lets a plan name a tile the submit-time snapshot lacks, and refuses `tool_not_owned:<claim>` or `tool_upgrade_insufficient`/`tool_being_upgraded` by name.",
-            "resolvedAtExecution": true
+            "resolvedAtExecution": true,
+            "minimum": 0,
+            "maximum": 36
           },
           "expectedTargetId": {
             "type": "string",
-            "resolvedAtExecution": true
+            "description": "The identity of the object on this tile. OMIT IT: the body mints it from the LIVE tile at execution (`resolvedAtExecution`), by the family this action's own row declares, and the receipt states `targetId_source=resolved_at_execution` with the identity and kind it used. Sent anyway, it is compared against what the tile holds now and a different object answers `<action>_target_changed:<expected>:<found>`.",
+            "resolvedAtExecution": true,
+            "minLength": 1,
+            "maxLength": 128
           }
         },
         "outputFacts": {},
@@ -3108,7 +3882,12 @@
         "effects": {
           "declared": [],
           "none": "resource_unproven_by_the_receipt:crop_produce"
-        }
+        },
+        "label": "Scythe Crop",
+        "targetKinds": [
+          "crop",
+          "tool"
+        ]
       },
       {
         "actionId": "sweep_scythe",
@@ -3117,10 +3896,14 @@
         "kind": "execution",
         "argumentSchema": {
           "x": {
-            "type": "integer"
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 1000
           },
           "y": {
-            "type": "integer"
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 1000
           }
         },
         "outputFacts": {},
@@ -3144,7 +3927,13 @@
         "effects": {
           "declared": [],
           "none": "resource_unproven_by_the_receipt:swept_ground_item"
-        }
+        },
+        "label": "Sweep the Scythe Arc",
+        "targetKinds": [
+          "tool",
+          "weed",
+          "grass"
+        ]
       },
       {
         "actionId": "harvest_bush",
@@ -3153,13 +3942,19 @@
         "kind": "execution",
         "argumentSchema": {
           "x": {
-            "type": "integer"
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 1000
           },
           "y": {
-            "type": "integer"
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 1000
           },
           "expectedTargetId": {
-            "type": "string"
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 128
           }
         },
         "outputFacts": {},
@@ -3179,7 +3974,12 @@
         "effects": {
           "declared": [],
           "none": "resource_unproven_by_the_receipt:bush_produce"
-        }
+        },
+        "label": "Harvest Stardew Berry Bush",
+        "targetKinds": [
+          "bush",
+          "forage"
+        ]
       },
       {
         "actionId": "harvest_fruit_tree",
@@ -3188,13 +3988,19 @@
         "kind": "execution",
         "argumentSchema": {
           "x": {
-            "type": "integer"
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 1000
           },
           "y": {
-            "type": "integer"
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 1000
           },
           "expectedTargetId": {
-            "type": "string"
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 128
           }
         },
         "outputFacts": {},
@@ -3214,7 +4020,12 @@
         "effects": {
           "declared": [],
           "none": "resource_unproven_by_the_receipt:fruit"
-        }
+        },
+        "label": "Harvest Stardew Fruit Tree",
+        "targetKinds": [
+          "fruit_tree",
+          "forage"
+        ]
       },
       {
         "actionId": "shake_tree",
@@ -3223,13 +4034,19 @@
         "kind": "execution",
         "argumentSchema": {
           "x": {
-            "type": "integer"
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 1000
           },
           "y": {
-            "type": "integer"
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 1000
           },
           "expectedTargetId": {
-            "type": "string"
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 128
           }
         },
         "outputFacts": {},
@@ -3249,7 +4066,12 @@
         "effects": {
           "declared": [],
           "none": "resource_unproven_by_the_receipt:tree_seed"
-        }
+        },
+        "label": "Shake Stardew Tree",
+        "targetKinds": [
+          "tree",
+          "forage"
+        ]
       },
       {
         "actionId": "take_pedestal_item",
@@ -3258,13 +4080,19 @@
         "kind": "execution",
         "argumentSchema": {
           "x": {
-            "type": "integer"
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 1000
           },
           "y": {
-            "type": "integer"
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 1000
           },
           "expectedTargetId": {
-            "type": "string"
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 128
           }
         },
         "outputFacts": {},
@@ -3284,7 +4112,12 @@
         "effects": {
           "declared": [],
           "none": "resource_unproven_by_the_receipt:pedestal_item"
-        }
+        },
+        "label": "Take Stardew Pedestal Item",
+        "targetKinds": [
+          "pedestal",
+          "inventory"
+        ]
       },
       {
         "actionId": "toggle_fence_gate",
@@ -3293,13 +4126,19 @@
         "kind": "execution",
         "argumentSchema": {
           "x": {
-            "type": "integer"
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 1000
           },
           "y": {
-            "type": "integer"
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 1000
           },
           "expectedTargetId": {
-            "type": "string"
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 128
           }
         },
         "outputFacts": {},
@@ -3319,7 +4158,11 @@
         "effects": {
           "declared": [],
           "none": "addressed_row_only"
-        }
+        },
+        "label": "Toggle Stardew Fence Gate",
+        "targetKinds": [
+          "fence_gate"
+        ]
       },
       {
         "actionId": "craft_item",
@@ -3328,7 +4171,9 @@
         "kind": "execution",
         "argumentSchema": {
           "expectedTargetId": {
-            "type": "string"
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 128
           }
         },
         "outputFacts": {},
@@ -3353,7 +4198,12 @@
               "observedBy": "craft_ingredients_missing"
             }
           ]
-        }
+        },
+        "label": "Craft Item",
+        "targetKinds": [
+          "recipe",
+          "crafting"
+        ]
       },
       {
         "actionId": "cook_recipe",
@@ -3362,7 +4212,9 @@
         "kind": "execution",
         "argumentSchema": {
           "expectedTargetId": {
-            "type": "string"
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 128
           }
         },
         "outputFacts": {},
@@ -3387,7 +4239,12 @@
               "observedBy": "recipe_ingredients_unavailable"
             }
           ]
-        }
+        },
+        "label": "Cook Recipe",
+        "targetKinds": [
+          "recipe",
+          "cooking"
+        ]
       },
       {
         "actionId": "collect_crab_pot_output",
@@ -3396,13 +4253,19 @@
         "kind": "execution",
         "argumentSchema": {
           "x": {
-            "type": "integer"
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 1000
           },
           "y": {
-            "type": "integer"
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 1000
           },
           "expectedTargetId": {
-            "type": "string"
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 128
           }
         },
         "outputFacts": {},
@@ -3422,7 +4285,11 @@
         "effects": {
           "declared": [],
           "none": "resource_unproven_by_the_receipt:crab_pot_catch"
-        }
+        },
+        "label": "Collect Crab Pot Output",
+        "targetKinds": [
+          "crab_pot"
+        ]
       },
       {
         "actionId": "shop_purchase",
@@ -3431,13 +4298,19 @@
         "kind": "execution",
         "argumentSchema": {
           "expectedTargetId": {
-            "type": "string"
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 128
           },
           "expectedQualifiedItemId": {
-            "type": "string"
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 128
           },
           "quantity": {
-            "type": "integer"
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 9999
           }
         },
         "outputFacts": {},
@@ -3462,7 +4335,11 @@
               "observedBy": "postcondition"
             }
           ]
-        }
+        },
+        "label": "Buy from a shop",
+        "targetKinds": [
+          "shop"
+        ]
       },
       {
         "actionId": "ship_item",
@@ -3471,18 +4348,26 @@
         "kind": "execution",
         "argumentSchema": {
           "x": {
-            "type": "integer"
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 1000
           },
           "y": {
-            "type": "integer"
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 1000
           },
           "expectedQualifiedItemId": {
             "type": "string",
-            "description": "The item id to ship, copied from `qualifiedItemId` of the shippingBinTargets row. There is no `slot`: the body takes the FIRST carried stack of this item id on arrival and ships exactly that stack, because the walk to a bin takes many ticks and a magnet pickup or a stack merge shifts slots on the way. The receipt's `slot` names which stack actually moved."
+            "description": "The item id to ship, copied from `qualifiedItemId` of the shippingBinTargets row. There is no `slot`: the body takes the FIRST carried stack of this item id on arrival and ships exactly that stack, because the walk to a bin takes many ticks and a magnet pickup or a stack merge shifts slots on the way. The receipt's `slot` names which stack actually moved.",
+            "minLength": 1,
+            "maxLength": 128
           },
           "expectedTargetId": {
             "type": "string",
-            "description": "The bin's published id, copied from `targetId` of the shippingBinTargets row. It already names the location and the bin's footprint, so the body re-resolves the live bin from it; a bin that has moved or been replaced is refused `shipping_bin_target_changed` instead of being retargeted onto whatever now stands there."
+            "description": "The bin's published id, copied from `targetId` of the shippingBinTargets row. It already names the location and the bin's footprint, so the body re-resolves the live bin from it; a bin that has moved or been replaced is refused `shipping_bin_target_changed` instead of being retargeted onto whatever now stands there.",
+            "minLength": 1,
+            "maxLength": 128
           }
         },
         "outputFacts": {},
@@ -3507,7 +4392,12 @@
               "observedBy": "item_not_owned_in_slot"
             }
           ]
-        }
+        },
+        "label": "Ship Item",
+        "targetKinds": [
+          "shipping_bin",
+          "inventory_slot"
+        ]
       },
       {
         "actionId": "equip_wearable",
@@ -3517,13 +4407,19 @@
         "argumentSchema": {
           "slot": {
             "type": "integer",
-            "description": "Backpack slot HOLDING the wearable to equip. `snapshot.toolSlots` lists tools only, so this is NOT a tool slot."
+            "description": "Backpack slot HOLDING the wearable to equip. `snapshot.toolSlots` lists tools only, so this is NOT a tool slot.",
+            "minimum": 0,
+            "maximum": 36
           },
           "expectedQualifiedItemId": {
-            "type": "string"
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 128
           },
           "expectedTargetId": {
-            "type": "string"
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 128
           }
         },
         "outputFacts": {},
@@ -3544,7 +4440,11 @@
         "effects": {
           "declared": [],
           "none": "actor_body_only"
-        }
+        },
+        "label": "Equip a wearable",
+        "targetKinds": [
+          "wearable"
+        ]
       },
       {
         "actionId": "unequip_wearable",
@@ -3554,10 +4454,14 @@
         "argumentSchema": {
           "slot": {
             "type": "integer",
-            "description": "Backpack slot the wearable is taken OFF into. It must be EMPTY: an occupied destination is refused by name (`wearable_destination_slot_occupied`)."
+            "description": "Backpack slot the wearable is taken OFF into. It must be EMPTY: an occupied destination is refused by name (`wearable_destination_slot_occupied`).",
+            "minimum": 0,
+            "maximum": 36
           },
           "expectedTargetId": {
-            "type": "string"
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 128
           }
         },
         "outputFacts": {},
@@ -3578,7 +4482,11 @@
         "effects": {
           "declared": [],
           "none": "actor_body_only"
-        }
+        },
+        "label": "Unequip a wearable",
+        "targetKinds": [
+          "wearable"
+        ]
       },
       {
         "actionId": "dismount_transport",
@@ -3603,7 +4511,11 @@
         "effects": {
           "declared": [],
           "none": "actor_body_only"
-        }
+        },
+        "label": "Dismount the ridden transport",
+        "targetKinds": [
+          "horse"
+        ]
       },
       {
         "actionId": "dismiss_modal",
@@ -3628,7 +4540,12 @@
         "effects": {
           "declared": [],
           "none": "game_owned_ledger"
-        }
+        },
+        "label": "Dismiss a Dialog",
+        "targetKinds": [
+          "dialogue",
+          "modal"
+        ]
       },
       {
         "actionId": "answer_dialogue",
@@ -3657,7 +4574,12 @@
         "effects": {
           "declared": [],
           "none": "game_owned_ledger"
-        }
+        },
+        "label": "Answer a Dialogue",
+        "targetKinds": [
+          "dialogue",
+          "modal"
+        ]
       },
       {
         "actionId": "respond_level_up",
@@ -3674,10 +4596,14 @@
             ]
           },
           "expectedSkill": {
-            "type": "integer"
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 5
           },
           "expectedLevel": {
-            "type": "integer"
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 10
           }
         },
         "outputFacts": {},
@@ -3698,7 +4624,12 @@
         "effects": {
           "declared": [],
           "none": "game_owned_ledger"
-        }
+        },
+        "label": "Settle a Level-up",
+        "targetKinds": [
+          "modal",
+          "level_up"
+        ]
       },
       {
         "actionId": "sleep",
@@ -3727,7 +4658,12 @@
               "observedBy": "SleepAndAdvanceDayLifecycle.HomeOf"
             }
           ]
-        }
+        },
+        "label": "Sleep and Advance the Day",
+        "targetKinds": [
+          "own_bed",
+          "day_lifecycle"
+        ]
       },
       {
         "actionId": "send_multiplayer_chat",
@@ -3755,7 +4691,11 @@
         "effects": {
           "declared": [],
           "none": "game_owned_ledger"
-        }
+        },
+        "label": "Say one line to the lobby",
+        "targetKinds": [
+          "chat"
+        ]
       },
       {
         "actionId": "color_placed_object",
@@ -3764,16 +4704,23 @@
         "kind": "execution",
         "argumentSchema": {
           "x": {
-            "type": "integer"
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 1000
           },
           "y": {
-            "type": "integer"
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 1000
           },
           "expectedTargetId": {
-            "type": "string"
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 128
           },
           "colorSelection": {
-            "type": "integer"
+            "type": "integer",
+            "minimum": 0
           }
         },
         "outputFacts": {},
@@ -3794,7 +4741,12 @@
         "effects": {
           "declared": [],
           "none": "addressed_row_only"
-        }
+        },
+        "label": "Repaint a placed chest",
+        "targetKinds": [
+          "world_object",
+          "container"
+        ]
       },
       {
         "actionId": "clear_fish_pond",
@@ -3803,13 +4755,19 @@
         "kind": "execution",
         "argumentSchema": {
           "x": {
-            "type": "integer"
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 1000
           },
           "y": {
-            "type": "integer"
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 1000
           },
           "expectedTargetId": {
-            "type": "string"
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 128
           }
         },
         "outputFacts": {},
@@ -3830,7 +4788,11 @@
         "effects": {
           "declared": [],
           "none": "resource_unproven_by_the_receipt:pond_fish"
-        }
+        },
+        "label": "Empty a fish pond",
+        "targetKinds": [
+          "fish_pond"
+        ]
       },
       {
         "actionId": "build_farm_building",
@@ -3842,13 +4804,19 @@
             "type": "string"
           },
           "x": {
-            "type": "integer"
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 1000
           },
           "y": {
-            "type": "integer"
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 1000
           },
           "expectedTargetId": {
-            "type": "string"
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 128
           }
         },
         "outputFacts": {},
@@ -3875,7 +4843,11 @@
               "observedBy": "build_farm_building_insufficient_materials"
             }
           ]
-        }
+        },
+        "label": "Commission a farm building",
+        "targetKinds": [
+          "buildings"
+        ]
       },
       {
         "actionId": "accept_daily_quest",
@@ -3884,7 +4856,9 @@
         "kind": "execution",
         "argumentSchema": {
           "expectedTargetId": {
-            "type": "string"
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 128
           }
         },
         "outputFacts": {},
@@ -3905,7 +4879,11 @@
         "effects": {
           "declared": [],
           "none": "game_owned_ledger"
-        }
+        },
+        "label": "Accept the day's posted quest",
+        "targetKinds": [
+          "quests"
+        ]
       },
       {
         "actionId": "accept_special_order",
@@ -3914,7 +4892,9 @@
         "kind": "execution",
         "argumentSchema": {
           "expectedTargetId": {
-            "type": "string"
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 128
           }
         },
         "outputFacts": {},
@@ -3935,7 +4915,11 @@
         "effects": {
           "declared": [],
           "none": "game_owned_ledger"
-        }
+        },
+        "label": "Accept an offered special order",
+        "targetKinds": [
+          "quests"
+        ]
       },
       {
         "actionId": "claim_museum_reward",
@@ -3944,7 +4928,9 @@
         "kind": "execution",
         "argumentSchema": {
           "expectedTargetId": {
-            "type": "string"
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 128
           }
         },
         "outputFacts": {},
@@ -3970,7 +4956,12 @@
               "observedBy": "postcondition"
             }
           ]
-        }
+        },
+        "label": "Collect the museum rewards you are owed",
+        "targetKinds": [
+          "museum",
+          "rewards"
+        ]
       },
       {
         "actionId": "name_entity",
@@ -3998,7 +4989,12 @@
         "effects": {
           "declared": [],
           "none": "game_owned_ledger"
-        }
+        },
+        "label": "Name your horse",
+        "targetKinds": [
+          "horse",
+          "name"
+        ]
       },
       {
         "actionId": "redeem_prize_ticket",
@@ -4028,7 +5024,11 @@
               "observedBy": "prize_ticket_unavailable"
             }
           ]
-        }
+        },
+        "label": "Redeem a prize ticket",
+        "targetKinds": [
+          "prize_ticket"
+        ]
       },
       {
         "actionId": "tailor_clothing",
@@ -4037,13 +5037,19 @@
         "kind": "execution",
         "argumentSchema": {
           "leftSlot": {
-            "type": "integer"
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 36
           },
           "rightSlot": {
-            "type": "integer"
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 36
           },
           "expectedTargetId": {
-            "type": "string"
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 128
           }
         },
         "outputFacts": {},
@@ -4064,7 +5070,12 @@
         "effects": {
           "declared": [],
           "none": "resource_unproven_by_the_receipt:clothing"
-        }
+        },
+        "label": "Tailor clothing from a recipe pair",
+        "targetKinds": [
+          "tailoring",
+          "inventory_slot"
+        ]
       },
       {
         "actionId": "dye_clothing_with_item",
@@ -4073,13 +5084,19 @@
         "kind": "execution",
         "argumentSchema": {
           "leftSlot": {
-            "type": "integer"
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 36
           },
           "rightSlot": {
-            "type": "integer"
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 36
           },
           "expectedTargetId": {
-            "type": "string"
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 128
           }
         },
         "outputFacts": {},
@@ -4100,7 +5117,12 @@
         "effects": {
           "declared": [],
           "none": "resource_unproven_by_the_receipt:clothing"
-        }
+        },
+        "label": "Dye clothing with one item",
+        "targetKinds": [
+          "tailoring",
+          "inventory_slot"
+        ]
       },
       {
         "actionId": "open_geode",
@@ -4110,10 +5132,14 @@
         "argumentSchema": {
           "slot": {
             "type": "integer",
-            "description": "The backpack slot holding the geode, taken from the observation inventory row."
+            "description": "The backpack slot holding the geode, taken from the observation inventory row.",
+            "minimum": 0,
+            "maximum": 36
           },
           "expectedQualifiedItemId": {
-            "type": "string"
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 128
           }
         },
         "outputFacts": {},
@@ -4138,7 +5164,12 @@
               "observedBy": "geode_not_owned"
             }
           ]
-        }
+        },
+        "label": "Open a geode",
+        "targetKinds": [
+          "inventory_slot",
+          "geode"
+        ]
       }
     ]
   },

@@ -21,11 +21,17 @@ const vendorPluginDist = resolve(repoRoot, "vendor/magic-context/packages/pi-plu
 async function main() {
   console.log("Checking dist runtime exports...");
   const errors = [];
+  // What this run actually read: a barrel whose import threw contributed no export name, so the two counts are the
+  // measured ones rather than the declared list's length.
+  let barrelsExamined = 0;
+  let exportNamesExamined = 0;
 
   // 1. Check dist/index.js (Package Root)
   try {
     const rootUrl = pathToFileURL(resolve(vendorPluginDist, "index.js")).href;
     const rootModule = await import(rootUrl);
+    barrelsExamined += 1;
+    exportNamesExamined += 2;
     // Root must NOT leak Memory facade or capability minting
     if (typeof rootModule.createGameBuddyPlayerMemoryCrudFacade !== "undefined") {
       errors.push("root dist leaks createGameBuddyPlayerMemoryCrudFacade");
@@ -42,6 +48,7 @@ async function main() {
   try {
     const tavernUrl = pathToFileURL(resolve(vendorPluginDist, "tavern/index.js")).href;
     const tavernModule = await import(tavernUrl);
+    barrelsExamined += 1;
 
     // Required functions for Host construction and gate observation
     const requiredTavernFunctions = [
@@ -55,12 +62,14 @@ async function main() {
     ];
 
     for (const fnName of requiredTavernFunctions) {
+      exportNamesExamined += 1;
       if (typeof tavernModule[fnName] !== "function") {
         errors.push(`dist/tavern/index.js missing required export: ${fnName} (got ${typeof tavernModule[fnName]})`);
       }
     }
 
     // Prohibited: raw prompt renderers should stay engine-internal
+    exportNamesExamined += 2;
     if (typeof tavernModule.renderGameBuddyVolatileContextBlock !== "undefined") {
       errors.push("dist/tavern/index.js inappropriately exports raw renderer: renderGameBuddyVolatileContextBlock");
     }
@@ -79,6 +88,7 @@ async function main() {
   try {
     const memoryUrl = pathToFileURL(resolve(vendorPluginDist, "memory/index.js")).href;
     const memoryModule = await import(memoryUrl);
+    barrelsExamined += 1;
 
     const requiredMemoryFunctions = [
       "createGameBuddyPlayerMemoryCrudFacade",
@@ -89,6 +99,7 @@ async function main() {
     ];
 
     for (const fnName of requiredMemoryFunctions) {
+      exportNamesExamined += 1;
       if (typeof memoryModule[fnName] !== "function") {
         errors.push(`dist/memory/index.js missing required export: ${fnName} (got ${typeof memoryModule[fnName]})`);
       }
@@ -101,6 +112,9 @@ async function main() {
     errors.push(`failed to load memory dist: ${err.message}`);
   }
 
+  console.log(
+    `dist barrels examined ${barrelsExamined} · export names examined ${exportNamesExamined} · violations ${errors.length}`,
+  );
   if (errors.length > 0) {
     console.error("\n[FAIL] Dist runtime export checks failed with violations:");
     for (const err of errors) {

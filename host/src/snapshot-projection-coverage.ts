@@ -158,7 +158,6 @@ const UNPROJECTED_OBSERVED_FAMILIES = Object.freeze([
   "dailyQuestTargets",
   "specialOrderTargets",
   "activeSpecialOrderKeys",
-  "pendingLevelUps",
   "pendingLevelUpChoices",
   "professions",
   "museumRewardTargets",

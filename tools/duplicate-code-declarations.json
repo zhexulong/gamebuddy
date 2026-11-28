@@ -1,6 +1,6 @@
 {
   "schema": "gamebuddy-duplicate-code-declarations/v1",
-  "note": "Groups tools/check-code-duplication.mjs reads as STRUCTURAL duplication whose fix is owned by a lane this one may not edit. An entry is a HOLD WITH AN OWNER, not a claim that the copies should exist: it names the group by the hash of the text, the site count it was declared at, the lane that owns the fix, and why that fix is not here. Nothing writes this file but a hand editing it - the gate only reads it - and the gate fails an entry whose group GREW (a declaration never buys a new copy), whose group SHRANK, and whose group left the population (the fix landed: delete the entry). The declared groups stay in the census as duplication and are printed one per run, so the door cannot hide what walked through it. Do not declare a group this repository can fix here; that is what the rule and the baseline are for.",
+  "note": "Groups tools/check-code-duplication.mjs reads as STRUCTURAL duplication whose fix is owned by a lane this one may not edit. An entry is a HOLD WITH AN OWNER, not a claim that the copies should exist: it names the group by the hash of the text, the site count it was declared at, the lane that owns the fix, and why that fix is not here. Nothing writes this file but a hand editing it - the gate only reads it - and the gate fails an entry whose group GREW (a declaration never buys a new copy), whose group SHRANK, and whose group left the population (the fix landed: delete the entry). The declared groups stay in the census as duplication and are printed one per run, so the door cannot hide what walked through it. Do not declare a group this repository can fix here; that is what the rule and the baseline are for. A count that is RAISED states its measurement in the reason - which commit added the sites, and why they are new runner files rather than copies of an extracted slab - because a number a hand raises without one is a number the next reader cannot check.",
   "declarations": [
     {
       "hash": "b0f8d2962c80",
@@ -46,10 +46,10 @@
     },
     {
       "hash": "41b6a9a0ee14",
-      "sites": 12,
+      "sites": 14,
       "tokens": 52,
       "owner": "L1 runner extraction (tools/lib/native-local-runner-*)",
-      "reason": "the runner tail at `throw new Error(`break_container_source_evidence_${key}:${evidence[key] ?? \"missing\"}:$...` is the slab the L1 extraction is moving into tools/lib/native-local-runner-*; that module is the owner's file, and each runner stays an independent CLI entry until the extraction lands"
+      "reason": "the runner tail at `throw new Error(`break_container_source_evidence_${key}:${evidence[key] ?? \"missing\"}:$...` is the slab the L1 extraction is moving into tools/lib/native-local-runner-*; that module is the owner's file, and each runner stays an independent CLI entry until the extraction lands. Declared at 14, measured 2026-11-25: the two sites beyond the 12 declared before them arrived with `ab22d2d0`, which ADDED `run-stardew-native-local-player-place-item-on-pedestal-smoke.mjs` and `-put-item-in-fish-tank-smoke.mjs` - so the count follows the number of runner files that still hand-write this loop and does not follow the number converted, because a converted runner imports `runSmokeScenarioMain` and its copy is deleted rather than counted"
     },
     {
       "hash": "4979a64a0bf7",
@@ -116,10 +116,10 @@
     },
     {
       "hash": "a573ecdd12e1",
-      "sites": 79,
+      "sites": 81,
       "tokens": 49,
       "owner": "L1 runner extraction (tools/lib/native-local-runner-*)",
-      "reason": "the runner tail at `const result = await runAcceptSpecialOrderSmoke(session.client, session.receipts, config);` is the slab the L1 extraction is moving into tools/lib/native-local-runner-*; that module is the owner's file, and each runner stays an independent CLI entry until the extraction lands"
+      "reason": "the runner tail at `const result = await runAcceptSpecialOrderSmoke(session.client, session.receipts, config);` is the slab the L1 extraction is moving into tools/lib/native-local-runner-*; that module is the owner's file, and each runner stays an independent CLI entry until the extraction lands. Declared at 81, measured 2026-11-25: the two sites beyond the 79 declared before them arrived with `ab22d2d0`, which ADDED two runners, not converted two - and 81 is not derivable from the runner population: 119 runner files exist, 12 already run on the scaffold, and only 81 of the 107 that do not spell this window identically, so this is a reading of how many files agree today, not a count of a family"
     },
     {
       "hash": "abb765138e86",

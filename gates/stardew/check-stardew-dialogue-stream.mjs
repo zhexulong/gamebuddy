@@ -160,6 +160,10 @@ function main() {
     expectSpeaker: values.get("expect-speaker") ?? "Gus",
     sessionText: sessionPath === undefined ? null : readFileSync(sessionPath, "utf8"),
   });
+  // The judge's own subject is the bridge fact stream, and zero facts is a BLOCKED verdict rather than a pass - the
+  // count is printed on stderr because stdout is the verdict document a caller parses.
+  const facts = Array.isArray(result?.bridgeFacts) ? result.bridgeFacts : [];
+  console.error(`facts examined ${facts.length} · dialogue facts examined ${dialogueFacts(result).length}`);
   console.log(JSON.stringify(verdict, null, 2));
   return verdict.state === "passed" ? 0 : 2;
 }

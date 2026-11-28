@@ -595,16 +595,35 @@ public sealed class FarmhandBodyProgramController
     /// programme advancing?" answer would make two advancing programmes wait for each other for ever.
     /// </para>
     /// </summary>
+    /// <summary>
+    /// Selects the single active programme that owns the embodied actor on this scheduling pass.
+    ///
+    /// Two-stage safe-point arbitration:
+    /// 1. Any active programme with a physically in-flight node keeps the body until that single atomic node settles.
+    /// 2. At safe boundaries (nothing physically in flight), choose the highest-<see cref="BodyProgramPriority"/> advancing
+    ///    active programme, breaking ties by earliest submission order (preserving FIFO within a tier and modal yield).
+    /// </summary>
     internal string? ProgramHoldingTheBody(string? askingProgramId = null)
     {
         foreach (BodyProgramJournalProgram program in this.authority.Snapshot.Programs)
         {
             if (program.State != BodyProgramState.Active) continue;
+            if (!this.HasNodeInFlight(program)) continue;
             string programId = program.Program.ProgramId;
-            if (!this.HasNodeInFlight(program) && !this.IsAdvancing(programId)) continue;
             return string.Equals(programId, askingProgramId, StringComparison.Ordinal) ? null : programId;
         }
-        return null;
+
+        BodyProgramJournalProgram? winner = null;
+        foreach (BodyProgramJournalProgram program in this.authority.Snapshot.Programs)
+        {
+            if (program.State != BodyProgramState.Active) continue;
+            if (!this.IsAdvancing(program.Program.ProgramId)) continue;
+            if (winner is null || program.Program.Priority > winner.Program.Priority)
+                winner = program;
+        }
+
+        if (winner is null) return null;
+        return string.Equals(winner.Program.ProgramId, askingProgramId, StringComparison.Ordinal) ? null : winner.Program.ProgramId;
     }
 
     /// <summary>Is one of this programme's nodes using, or about to use, the actor right now?</summary>

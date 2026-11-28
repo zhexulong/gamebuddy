@@ -84,18 +84,16 @@ public sealed class RipeCropFieldSetupRefusalNamesTests
     {
         string source = ReadFixtureSource();
         var setups = SetupCalls.Matches(source).Select(match => match.Groups["args"].Value).ToList();
-        setups.Should().HaveCountGreaterThanOrEqualTo(5, "the fold this pins was made across five fixtures");
+        setups.Should().HaveCountGreaterThanOrEqualTo(4, "the shared ripe-field helper now serves the single-purpose harvest/deliver fixtures only");
         var codes = setups.Select(arguments => arguments.Split(',').Select(argument => argument.Trim()).Last()).ToList();
         codes.Should().OnlyHaveUniqueItems(
-            "two fixtures under one setup code is the fold reported as five and observed as one - a reader who sees it in "
+            "two fixtures under one setup code is the fold reported as four and observed as one - a reader who sees it in "
                 + "a launch log cannot tell which Given was missing");
     }
 
     [Theory]
     [InlineData("private void InitializeNativeLocalHarvestCropFixture(", "472", 6,
         "fixture_native_local_harvest_crop_setup_unavailable")]
-    [InlineData("private NativeLocalPairedCompanionWorld BuildNativeLocalPairedCompanionWorld(", "472", 6,
-        "fixture_native_paired_companion_setup_unavailable")]
     [InlineData("private void InitializeNativeLocalHarvestCropInventoryFullRecoveryFixture(", "472", 6,
         "fixture_native_local_harvest_full_bag_setup_unavailable")]
     [InlineData("private void InitializeNativeLocalJodiHarvestDeliverFixture(", "474", 12,

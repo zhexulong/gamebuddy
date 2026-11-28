@@ -9,7 +9,7 @@ import { auditSurfaceJourneys } from "./check-surface-journeys.mjs";
 import { repositoryRoot } from "../../tools/lib/repository-root.mjs";
 
 const REPOSITORY_ROOT = repositoryRoot(import.meta.url);
-const GATE = join(REPOSITORY_ROOT, "tools", "check-surface-journeys.mjs");
+const GATE = join(REPOSITORY_ROOT, "gates", "product", "check-surface-journeys.mjs");
 
 // red-proof: inject  a declared surface added to a synthetic tree's panel union that no journey asserts
 //            on -> `surface_without_journey` names it, while the same tree with one assertion on one of
@@ -367,8 +367,8 @@ test("the gate prints how many surfaces it examined, and never passes on none", 
   // A gate that says "0 violations" without "examined N" is a table, not a verdict: the reading is only as wide
   // as the population it printed. The empty union above is the other half of the same rule - it exits 1.
   const run = spawnSync(process.execPath, [GATE], { cwd: join(REPOSITORY_ROOT, "tools"), encoding: "utf8" });
-  assert.match(run.stdout, /^surface_journeys surfaces=\d+ reached=\d+ unreached=\d+ shared_ids=\d+$/mu);
-  const examined = Number(/^surface_journeys surfaces=(\d+)/mu.exec(run.stdout)[1]);
+  assert.match(run.stdout, /^surface_journeys surfaces examined \d+ reached=\d+ unreached=\d+ shared_ids=\d+$/mu);
+  const examined = Number(/^surface_journeys surfaces examined (\d+)/mu.exec(run.stdout)[1]);
   assert.ok(examined > 0, "the gate examined no surface, so its verdict is about nothing");
   assert.equal(run.status, 0, run.stderr);
 });

@@ -87,7 +87,7 @@ function worktreePaths(command) {
 
 const staged = stagedEntries();
 if (staged.length === 0) {
-  console.log("nothing is staged");
+  console.log("nothing is staged · staged paths examined 0");
   process.exit(0);
 }
 
@@ -102,7 +102,7 @@ function carriesNoContent(path) {
 }
 
 function report(headline) {
-  console.log(headline);
+  console.log(`${headline} · staged paths examined ${staged.length}`);
   for (const entry of staged) {
     const marks = [entry.status.padEnd(2)];
     if (entry.from !== undefined) marks.push(`from ${entry.from}`);

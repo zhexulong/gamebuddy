@@ -994,3 +994,40 @@ test("round77_replay: 34 planting refusals, one preemption per shape", async () 
     "the plan's own settlement is not a receipt, so it neither steers nor counts as one",
   );
 });
+
+test("no_reachable_approach across multiple targets with the same blocker steers once per blocker shape, not per tile", async () => {
+  const reader = (): InFlightProgrammeReading =>
+    planReading({
+      programId: "plan_sweep_01",
+      nodes: [
+        { nodeId: "plan_sweep_01_n0", actionId: "sweep_scythe", state: "pending" },
+        { nodeId: "plan_sweep_01_n1", actionId: "sweep_scythe", state: "pending" },
+        { nodeId: "plan_sweep_01_n2", actionId: "sweep_scythe", state: "pending" },
+      ],
+    });
+  const pump = new CompanionEventPump(reader);
+  const tiles: ReadonlyArray<readonly [number, number, string]> = [
+    [46, 17, "stone@42,9"],
+    [47, 17, "stone@42,9"],
+    [48, 17, "stone@42,9"],
+    [49, 17, "weed@55,15"],
+  ];
+  const steered: string[] = [];
+  for (let i = 0; i < tiles.length; i += 1) {
+    const [x, y, blocker] = tiles[i]!;
+    const fact = programmeReceipt(
+      `sweep_n${i}`,
+      {
+        state: "rejected",
+        actionId: "sweep_scythe",
+        reasonCode: `no_reachable_approach:${x}:${y}`,
+        evidence: { detail: `clear_step=${blocker};blocker_occupant=${blocker}` },
+      },
+      { programId: "plan_sweep_01", nodeId: `plan_sweep_01_n${i}` },
+    );
+    pump.enqueueFact(fact, FACT_PRODUCER.adapterIngress);
+    const batch = await steeredBatch(pump);
+    steered.push(...receiptIdentities(batch));
+  }
+  assert.deepEqual(steered, ["sweep_n0", "sweep_n3"]);
+});

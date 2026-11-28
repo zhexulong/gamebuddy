@@ -96,6 +96,8 @@ import path from "node:path";
 import process from "node:process";
 import { fileURLToPath } from "node:url";
 
+import { sortedDirents } from "../../tools/lib/directory-entries.mjs";
+
 const repositoryRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../..");
 
 /** The roots this checkout has. A root that is absent is reported, never silently skipped into a pass. */
@@ -126,13 +128,7 @@ export function jsonDocumentsUnder(root, { list = readdirSync, read = readFileSy
   const documents = [];
   const absolute = path.isAbsolute(root) ? root : path.join(repositoryRoot, root);
   const walk = (directory, prefix) => {
-    let entries;
-    try {
-      entries = list(directory, { withFileTypes: true });
-    } catch {
-      return;
-    }
-    for (const entry of entries.sort((left, right) => left.name.localeCompare(right.name))) {
+    for (const entry of sortedDirents(directory, { readdir: list })) {
       const child = `${prefix}/${entry.name}`;
       if (entry.isDirectory()) {
         if (SKIPPED_DIRECTORIES.includes(entry.name)) continue;

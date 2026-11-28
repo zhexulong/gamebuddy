@@ -16,6 +16,7 @@
  * </p>
  */
 
+import type { InFlightProgramme, InFlightProgrammeReading } from "./program-status-wait.js";
 import type { FarmerDoing, FarmerFacing, NpcMarker, Snapshot, TileAreaResult, TileAreaRow } from "./protocol.js";
 
 const SEASON_NAMES_ZH = ["春季", "夏季", "秋季", "冬季"] as const;
@@ -678,18 +679,15 @@ export function formatBodyState(
     >
   >,
   zh: boolean,
+  inFlight?: InFlightProgrammeReading,
 ): string {
   const disposition = source.actorDispositionKind;
   const named = disposition !== undefined && disposition !== "idle" ? disposition : undefined;
   const execution = source.activeExecution ?? null;
   if (named === undefined) {
-    // HER OWN EXECUTION IS NOT A HOLD, AND IT IS NOT FREE EITHER. `actionable` answers "may a command be admitted" and
-    // the disposition answers "what is holding the body"; a programme of hers holds neither. So a companion walking to a
-    // tile read `身体: 空闲` on every turn of a nine-node plan (measured 2026-11-18, `round76`, mid-`plan_319`) and drew
-    // the only conclusion the line allowed - that nothing was running - then submitted the same work a second time. The
-    // Mod publishes the in-flight execution on the snapshot itself (`activeExecution`, one row, `ownerKind` and
-    // `interruptible` included), so this line can say what she is doing WHILE SHE DOES IT instead of after the settlement.
-    if (execution !== null) return bodyExecutingLine(execution, zh);
+    if (execution !== null) return bodyExecutingLine(execution, zh, inFlight);
+    const ledgerLine = bodyLedgerOnlyLine(inFlight, zh);
+    if (ledgerLine !== "") return ledgerLine;
     if (source.actionable === undefined) return "";
     if (source.actionable) return zh ? "身体: 空闲" : "body: free";
     // THREE `未知` IN A ROW IS A FIELD READ THAT DOES NOT SAY WHY IT COULD NOT BE READ. The snapshot states that the
@@ -726,7 +724,45 @@ export function formatBodyState(
  * `committed` distinction where it names one, and `interruptible` is the Mod's answer to the takeover question - never
  * a guess from the action id, which is why an absent flag prints `未知` with its reason rather than `否`.
  */
-function bodyExecutingLine(execution: NonNullable<Snapshot["activeExecution"]>, zh: boolean): string {
+function formatProgramBadge(program: InFlightProgramme): string {
+  const ageSec = program.elapsedMs !== undefined ? Math.max(0, Math.round(program.elapsedMs / 1000)) : undefined;
+  const prioTag = program.priority === "foreground" ? "·fg" : program.priority === "background" ? "·bg" : "";
+  const header = ageSec === undefined ? `${program.programId}${prioTag}` : `${program.programId}·${ageSec}s${prioTag}`;
+  const intent = typeof program.intent === "string" && program.intent.length > 0 ? ` "${program.intent}"` : "";
+  const trunk = typeof program.trunkSummary === "string" && program.trunkSummary.length > 0 ? program.trunkSummary : "";
+  const head = `[${header}]${intent}`;
+  return trunk.length > 0 ? `${head} ${trunk}` : head;
+}
+
+function formatConcurrentProgramsClause(others: readonly InFlightProgramme[], omitted: number, zh: boolean): string {
+  const totalOther = others.length + omitted;
+  if (totalOther <= 0) return "";
+  const shown = others
+    .slice(0, 3)
+    .map((p) => `${formatProgramBadge(p)}(${p.remaining}/${p.total})`)
+    .join(", ");
+  const extra = omitted > 0 ? (zh ? ` +${omitted}个` : ` +${omitted} more`) : "";
+  return zh ? ` · 另在场程序(${totalOther}): ${shown}${extra}` : ` · other active(${totalOther}): ${shown}${extra}`;
+}
+
+function bodyLedgerOnlyLine(inFlight: InFlightProgrammeReading | undefined, zh: boolean): string {
+  if (inFlight === undefined) return "";
+  const active = inFlight.programmes.filter((p) => p.remaining > 0);
+  if (active.length === 0) return "";
+  const primary = active[0]!;
+  const others = active.slice(1);
+  const badge = formatProgramBadge(primary);
+  const otherClause = formatConcurrentProgramsClause(others, inFlight.omittedProgrammes, zh);
+  return zh
+    ? `身体: 推进程序 ${badge}（余 ${primary.remaining}/${primary.total} 步）${otherClause}`
+    : `body: advancing ${badge} (${primary.remaining}/${primary.total} left)${otherClause}`;
+}
+
+function bodyExecutingLine(
+  execution: NonNullable<Snapshot["activeExecution"]>,
+  zh: boolean,
+  inFlight?: InFlightProgrammeReading,
+): string {
   const phase = typeof execution.phase === "string" && execution.phase.length > 0 ? `/${execution.phase}` : "";
   const takeover = execution.interruptible === undefined ? "未知" : execution.interruptible ? "是" : "否";
   const why =
@@ -735,11 +771,22 @@ function bodyExecutingLine(execution: NonNullable<Snapshot["activeExecution"]>, 
         ? "（快照没发布 interruptible）"
         : " (the snapshot published no interruptible flag)"
       : "";
+  const active = inFlight?.programmes.filter((p) => p.remaining > 0) ?? [];
+  const primary = active.find((p) => p.nodes.some((n) => n.actionId === execution.action)) ?? active[0];
+  const others = primary === undefined ? [] : active.filter((p) => p !== primary);
+  const programClause =
+    primary === undefined
+      ? ""
+      : zh
+        ? ` · 所属程序 ${formatProgramBadge(primary)}（余 ${primary.remaining}/${primary.total} 步）`
+        : ` · program ${formatProgramBadge(primary)} (${primary.remaining}/${primary.total} left)`;
+  const otherClause =
+    primary === undefined ? "" : formatConcurrentProgramsClause(others, inFlight?.omittedProgrammes ?? 0, zh);
   return zh
-    ? `身体: 执行中 ${execution.action}（${execution.state}${phase}） · 可由指令接管: ${takeover}${why} · 下一步: ${
+    ? `身体: 执行中 ${execution.action}（${execution.state}${phase}）${programClause}${otherClause} · 可由指令接管: ${takeover}${why} · 下一步: ${
         execution.interruptible === true ? BODY_WAY_FORWARD_ZH.retry_now : BODY_WAY_FORWARD_ZH.await_settlement
       }`
-    : `body: running ${execution.action} (${execution.state}${phase}) · command can take over: ${
+    : `body: running ${execution.action} (${execution.state}${phase})${programClause}${otherClause} · command can take over: ${
         execution.interruptible === true ? BODY_WAY_FORWARD_EN.retry_now : BODY_WAY_FORWARD_EN.await_settlement
       }${why}`;
 }
@@ -1347,7 +1394,19 @@ function otherFarmerSuffix(candidate: Record<string, unknown>): string {
   if (held === FARMER_HELD_NONE) parts.push("空手");
   else if (held !== undefined) parts.push(`拿 ${held}`);
   const doing = farmerWord(FARMER_DOING_WORDS, candidate.doing);
-  if (doing !== "") parts.push(`在做 ${doing}`);
+  const emote = rowText(candidate.emote);
+  if (doing !== "") {
+    if (
+      candidate.doing === "emoting" &&
+      emote !== undefined &&
+      emote !== FARMER_HELD_NONE &&
+      emote !== "not_measured"
+    ) {
+      parts.push(`在做 ${doing}（${emote}）`);
+    } else {
+      parts.push(`在做 ${doing}`);
+    }
+  }
   return parts.length === 0 ? "" : ` ${parts.join(" · ")}`;
 }
 

@@ -207,6 +207,7 @@ function tokenize(source) {
 
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
   const report = await checkHostWindowsTestPreflight();
+  process.stdout.write(`test files examined ${report.inspectedFiles.length}\n`);
   process.stdout.write(`${JSON.stringify(report)}\n`);
   process.exitCode = report.blocked?.length > 0 ? 2 : report.verdict === "passed" ? 0 : 1;
 }

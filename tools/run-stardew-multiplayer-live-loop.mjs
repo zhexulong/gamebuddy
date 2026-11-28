@@ -21,7 +21,7 @@
  * It grants no capability, changes no action contract, and publishes no decision.
  */
 import { spawn, spawnSync } from "node:child_process";
-import { existsSync, readFileSync, unlinkSync, writeFileSync } from "node:fs";
+import { cpSync, existsSync, readFileSync, renameSync, rmSync, unlinkSync, writeFileSync } from "node:fs";
 import { mkdir } from "node:fs/promises";
 import { dirname, isAbsolute, join, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -34,6 +34,14 @@ import { armGateProfiles, parseDriverResult } from "./run-stardew-multiplayer-ga
 const REPOSITORY_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const DRIVER = join(REPOSITORY_ROOT, "tools", "run-stardew-shared-world-action.ps1");
 const LOOP_RUNNER = "run-stardew-native-local-player-multiplayer-live-loop-smoke.mjs";
+const PAIRED_TEMPLATE_SAVE_NAME = "GameBuddyFixtureNavigation_447088730";
+const DEFAULT_PAIRED_TEMPLATE_DIR = join(
+  REPOSITORY_ROOT,
+  "fixtures",
+  "stardew",
+  "templates",
+  PAIRED_TEMPLATE_SAVE_NAME,
+);
 /**
  * THE PAIRED COMPANION RUN, and the driver table row that names the world it arms.
  *
@@ -79,7 +87,7 @@ const LOOP_ACTION_IS_EXPERIMENTAL = false;
 // that list makes the Host log "rejected the HostAutomation fixture configuration" and never load the world.
 const LOOP_SCENARIO = "";
 
-const REQUIRED_ARGUMENTS = Object.freeze(["--game-path", "--expected-farmhand-id", "--save-name"]);
+const REQUIRED_ARGUMENTS = Object.freeze(["--game-path", "--save-name"]);
 const OPTIONAL_ARGUMENTS = Object.freeze([
   "--plan",
   "--trace-root",
@@ -90,6 +98,11 @@ const OPTIONAL_ARGUMENTS = Object.freeze([
   "--profile-root",
   "--run-root",
   "--timeout-seconds",
+  "--slices",
+  // OPTIONAL BECAUSE A FRESH WORLD HAS NOBODY TO NAME YET: the id is minted by the first join (`-ProvisionNewBinding`), and every later run
+  // passes the id that minting reported. Left out of this list it became an unknown argument and the loop refused the exact value it had
+  // just been asked to produce (measured 2026-11-27).
+  "--expected-farmhand-id",
 ]);
 
 /** Parse the CLI into the exact request shape; every refusal is a stable code. */
@@ -113,7 +126,8 @@ export function parseLoopArgs(argv = process.argv.slice(2)) {
   const expectedFarmhandId = values.get("--expected-farmhand-id");
   const saveName = values.get("--save-name");
   if (!isAbsolute(gamePath)) throw new Error("invalid_multiplayer_loop_game_path");
-  if (!/^[0-9]{6,20}$/u.test(expectedFarmhandId)) throw new Error("invalid_multiplayer_loop_expected_farmhand_id");
+  if (expectedFarmhandId !== undefined && !/^-?[0-9]{6,20}$/u.test(expectedFarmhandId))
+    throw new Error("invalid_multiplayer_loop_expected_farmhand_id");
   if (!/^GameBuddyFixture[A-Za-z0-9_-]{1,96}$/u.test(saveName)) throw new Error("invalid_multiplayer_loop_save_name");
 
   const plan = values.get("--plan") ?? null;
@@ -147,6 +161,7 @@ export function parseLoopArgs(argv = process.argv.slice(2)) {
     runRoot: values.get("--run-root") ?? null,
     traceRoot: values.get("--trace-root") ?? null,
     timeoutSeconds,
+    slices: values.get("--slices") ?? null,
   });
 }
 
@@ -243,17 +258,15 @@ async function ensureFreshArtifact() {
   const { assessLiveRunArtifactFreshness } = await import("./lib/live-run-artifact-freshness.mjs");
   const before = await assessLiveRunArtifactFreshness({ repositoryRoot: REPOSITORY_ROOT });
   if (before.stale === false) return { rebuilt: false, verdict: before };
-  const rebuild = spawnSync(
-    process.execPath,
-    [
-      join(REPOSITORY_ROOT, "host", "node_modules", "typescript", "bin", "tsc"),
-      "--project",
-      "tsconfig.test.json",
-      "--noEmitOnError",
-      "false",
-    ],
-    { cwd: join(REPOSITORY_ROOT, "host"), encoding: "utf8", windowsHide: true, maxBuffer: 64 * 1024 * 1024 },
-  );
+  const rebuild = spawnSync(process.execPath, [join(REPOSITORY_ROOT, "host", "scripts", "build-test-artifact.mjs")], {
+    cwd: join(REPOSITORY_ROOT, "host"),
+    encoding: "utf8",
+    windowsHide: true,
+    maxBuffer: 64 * 1024 * 1024,
+  });
+  // THE ARTIFACT ITSELF, NOT A BARE `tsc`. The freshness gate reads `host/dist-test/build-manifest.json`, which only the build
+  // script writes - so compiling without it left the gate's reading unchanged and every attempt reported
+  // `live_run_artifact_stale_after_rebuild` after paying for a compile (measured 2026-11-27, three attempts in an hour).
   const after = await assessLiveRunArtifactFreshness({ repositoryRoot: REPOSITORY_ROOT });
   if (after.stale === true)
     throw new Error(
@@ -354,6 +367,13 @@ export function readRunnerReportFile(path) {
   }
 }
 
+/** Driver outcome read from `-ResultFile` first, with stdout fallback when no file was written. */
+export function readDriverResult({ resultFile = null, stdout = "" } = {}) {
+  const fromFile = readRunnerReportFile(resultFile);
+  if (fromFile !== null && typeof fromFile.state === "string") return fromFile;
+  return parseDriverResult(stdout);
+}
+
 /** Every report file this entry can read, by the shape it carries and the runner that writes it. */
 export const RUNNER_REPORTS = Object.freeze([
   Object.freeze({ kind: "paired", file: PAIRED_REPORT_FILE }),
@@ -387,6 +407,31 @@ function readRunnerReportText(text) {
   const loop = parseLoopResult(text);
   if (loop !== null) return { kind: "loop", report: loop };
   return { kind: null, report: null };
+}
+
+/**
+ * Restore a disposable GameBuddyFixture save slot from the clean single-player template before a fresh paired run.
+ * Preserves any explicit slot when `--expected-farmhand-id` binds to an existing Farmhand, and resets clean when provisioning new.
+ */
+export function restoreCleanPairedFixtureSave({
+  saveName,
+  templateDir = DEFAULT_PAIRED_TEMPLATE_DIR,
+  savesRoot = join(process.env.APPDATA ?? "", "StardewValley", "Saves"),
+  templateSaveFileName = PAIRED_TEMPLATE_SAVE_NAME,
+} = {}) {
+  if (typeof saveName !== "string" || !/^GameBuddyFixture[A-Za-z0-9_-]{1,96}$/u.test(saveName))
+    throw new Error(`invalid_paired_save_name:${String(saveName)}`);
+  if (typeof savesRoot !== "string" || savesRoot.length === 0) throw new Error("paired_saves_root_missing");
+  if (!existsSync(templateDir)) throw new Error(`paired_template_save_missing:${templateDir}`);
+  const destination = join(savesRoot, saveName);
+  rmSync(destination, { recursive: true, force: true });
+  cpSync(templateDir, destination, { recursive: true, force: true });
+  const copiedMain = join(destination, templateSaveFileName);
+  const expectedMain = join(destination, saveName);
+  if (saveName !== templateSaveFileName && existsSync(copiedMain)) renameSync(copiedMain, expectedMain);
+  if (!existsSync(expectedMain) || !existsSync(join(destination, "SaveGameInfo")))
+    throw new Error(`paired_template_restore_incomplete:${destination}`);
+  return destination;
 }
 
 export async function main(argv) {
@@ -455,6 +500,7 @@ export async function main(argv) {
         // Absent is the desired state.
       }
     }
+    if (request.expectedFarmhandId === undefined) restoreCleanPairedFixtureSave({ saveName: request.saveName });
   }
   // The Mod reads only these two variables; the game instances are started by the
   // driver, so the loop runner gets its plan and trace directory by environment.
@@ -484,6 +530,12 @@ export async function main(argv) {
     GAMEBUDDY_LOOP_AI_LOG: aiLog,
   };
   if (request.plan !== null) childEnv.GAMEBUDDY_LOOP_PLAN = request.plan;
+  if (request.slices !== null) childEnv.GAMEBUDDY_PAIRED_SLICES = request.slices;
+  // ONE RUNTIME ROOT PER RUN, because the runtime pins the identity it was provisioned for and refuses to be reused for another
+  // (`runtime_root_principal_mismatch`, measured 2026-11-27: a run with a freshly minted farmhand id died in 28 s inside a root that
+  // still remembered the previous save). A caller that names one still wins; otherwise this run owns a root under its own run root.
+  childEnv.GAMEBUDDY_LOOP_RUNTIME_ROOT ??= join(runRoot, "runtime-root");
+  childEnv.GAMEBUDDY_RUNTIME_ROOT ??= childEnv.GAMEBUDDY_LOOP_RUNTIME_ROOT;
 
   const driverArgs = [
     "-GamePath",
@@ -500,8 +552,9 @@ export async function main(argv) {
     sessionDirectory,
     "-SaveName",
     request.saveName,
-    "-ExpectedFarmhandId",
-    request.expectedFarmhandId,
+    ...(request.expectedFarmhandId === undefined
+      ? ["-ProvisionNewBinding"]
+      : ["-ExpectedFarmhandId", request.expectedFarmhandId]),
     // `-SmokeScript` WITHOUT `-Action`: the armed Host scenario is the precondition,
     // and `-Action` would look the action up in the driver's own three-entry table.
     "-SmokeScript",
@@ -533,7 +586,7 @@ export async function main(argv) {
   // undiagnosable after the fact.
   writeFileSync(join(runRoot, "driver.stdout.txt"), run.stdout, "utf8");
   writeFileSync(join(runRoot, "driver.stderr.txt"), run.stderr, "utf8");
-  const driverResult = parseDriverResult(run.stdout);
+  const driverResult = readDriverResult({ resultFile, stdout: run.stdout });
   // THE RUNNER'S RECORD, read from its file first and its shape named - see `readRunnerReport` for why the pipeline is
   // shared and the verdicts are not. Measured: a real session's record could not be parsed out of the driver's stdout at
   // all, because the child's Chinese text reached it as replacement characters (`�`) and `JSON.parse` refused the line,

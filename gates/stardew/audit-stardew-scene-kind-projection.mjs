@@ -496,7 +496,7 @@ function main() {
     return report.findings.length === 0 ? 0 : 1;
   }
 
-  console.log(`scene affordance kinds: ${report.kindCount}`);
+  console.log(`scene affordance kinds examined ${report.kindCount}`);
   for (const row of report.perKind) {
     const flags = [row.densityCapped ? "dense" : "sparse", `priority=${row.priority}`].join(" ");
     console.log(

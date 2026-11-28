@@ -58,7 +58,22 @@ public sealed class OtherFarmerObservationTests
             "the row names the held item through the one seam every sibling family names an item with, so this asserts "
             + "the row against that seam rather than against a second copy of the answer");
         row.Doing.Should().Be("idle", "all four of the engine's action predicates answered no, which is a measurement");
+        row.Emote.Should().Be("none", "a farmer who is not emoting publishes `none` rather than leaving emote unmeasured");
         omitted.Should().Be(0, "the only other farmer was published, so nothing was withheld");
+    }
+
+    [Fact]
+    public void AFarmerShowingAnEmotePublishesTheDecodedEmoteWord()
+    {
+        using var world = TargetFamilyCompletenessTests.TargetFamilyWorld.Create();
+        world.StandAt(2, 2);
+        Farmer other = world.PlaceOtherFarmer(OtherFarmerName, x: 3, y: 2, id: OtherFarmerId);
+        other.isEmoting = true;
+        other.CurrentEmote = 20;
+
+        BridgeOtherFarmerTarget row = Single(world, out _);
+        row.Doing.Should().Be("emoting");
+        row.Emote.Should().Be("heart");
     }
 
     [Fact]

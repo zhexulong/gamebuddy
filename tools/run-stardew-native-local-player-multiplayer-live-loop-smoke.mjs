@@ -28,7 +28,7 @@ import { runAgentDrivenLoop } from "./lib/stardew-multiplayer-agent-runtime.mjs"
  * `equip_tool`, `move_to_tile`, `send_multiplayer_chat`, ...). A step names ONE of them with its typed args and is
  * dispatched over the same bridge protocol the Agent itself uses:
  *
- *     { "atSeconds": 90, "action": "harvest_crop", "args": { "targetRef": "sr1_..." } }
+ *     { "atSeconds": 90, "action": "harvest_crop", "args": { "x": 39, "y": 18, "expectedQualifiedItemId": "(O)24" } }
  *
  * An earlier version offered `say` / `move` / `observe` instead. Those were hand-picked aliases for two of the
  * dozens (`send_multiplayer_chat`, `move_to_tile`) plus a read that is not an action at all, so they made the plan

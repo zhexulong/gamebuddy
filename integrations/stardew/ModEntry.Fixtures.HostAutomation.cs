@@ -167,17 +167,25 @@ public sealed partial class ModEntry
             // SetupBigFarm's target-version ClearFarm clears spawned/object
             // contents only; it retains existing buildings, including Cabin.
             // It uses native Build/AnimalHouse.adoptAnimal/door lifecycle.
-            GameLocation? previousLocation = Game1.currentLocation;
-            try
+            // SETUPBIGFARM IS FOR A FIXTURE THAT OWNS THE WHOLE WORLD. It calls the engine`s ClearFarm first, so on a save that already
+            // has a farm it clears the fields and then fails to re-place the buildings it inherited (`Couldn't place a 'Deluxe Coop'
+            // building at (36, 11)` and a whole list of them) - which the player sees as a white screen and an empty map, and which took
+            // the paired run away from the single-player world it is supposed to share (measured 2026-11-27). The paired companion
+            // fixture builds its world from the single-player Givens instead, so it opts out of this command by name.
+            if (!string.Equals(automation.FixtureScenario, "native_paired_companion_v1", StringComparison.Ordinal))
             {
-                Game1.currentLocation = farm;
-                bool invoked = Game1.game1.parseDebugInput("SetupBigFarm", null);
-                if (!invoked)
-                    throw new InvalidOperationException("fixture_native_debug_command_unavailable");
-            }
-            finally
-            {
-                Game1.currentLocation = previousLocation;
+                GameLocation? previousLocation = Game1.currentLocation;
+                try
+                {
+                    Game1.currentLocation = farm;
+                    bool invoked = Game1.game1.parseDebugInput("SetupBigFarm", null);
+                    if (!invoked)
+                        throw new InvalidOperationException("fixture_native_debug_command_unavailable");
+                }
+                finally
+                {
+                    Game1.currentLocation = previousLocation;
+                }
             }
 
             scenario.PrepareBeforeSharedValidation?.Invoke(this, farm, Array.Empty<AnimalHouse>());
@@ -192,7 +200,11 @@ public sealed partial class ModEntry
                 .Select(building => building.GetIndoors())
                 .OfType<AnimalHouse>()
                 .ToArray();
-            if (houses.Length == 0)
+            // THE PAIRED WORLD HAS NO ANIMAL HOUSE BY DESIGN. Its building comes from the single-player Givens, and the paired fixture
+            // never consumes a house - it builds a crop, a chest and a standing tile. Demanding one here refused the whole fixture
+            // (`fixture_native_animal_house_missing`) on a save whose farm is the fresh template`s (measured 2026-11-27), which is a
+            // requirement of a scenario this is not.
+            if (houses.Length == 0 && !string.Equals(automation.FixtureScenario, "native_paired_companion_v1", StringComparison.Ordinal))
                 throw new InvalidOperationException("fixture_native_animal_house_missing");
             if (!farm.buildings.Any(building => building.GetIndoors() is StardewValley.Locations.Cabin))
                 throw new InvalidOperationException("fixture_cabin_missing_after_native_setup");

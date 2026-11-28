@@ -791,8 +791,16 @@ test("a dispatch deadline comes from the action's own published watchdog, not on
       kind: "execution",
       // `isModDescriptorComplete` is what gates sleep's mount, so this fixture has to satisfy it - and
       // then carry the watchdog this case is about. The night takes no arguments and publishes its own
-      // day-advanced postcondition, which is exactly what the gate checks.
-      descriptor: { arguments: [], effect: "write", postcondition: "day_advanced", watchdogMs: 600_000 },
+      // day-advanced postcondition, which is exactly what the gate checks; the label is the Mod's own, because a
+      // derived action whose descriptor omits it mounts no tool at all.
+      descriptor: {
+        arguments: [],
+        effect: "write",
+        postcondition: "day_advanced",
+        label: "Sleep and Advance the Day",
+        targetKinds: ["own_bed", "day_lifecycle"],
+        watchdogMs: 600_000,
+      },
     },
     { actionId: "till_soil", familyId: "farming_crops", identityVersion: 1, lifecycle: "published", kind: "execution" },
   ];

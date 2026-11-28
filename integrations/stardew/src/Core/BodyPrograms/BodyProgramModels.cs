@@ -79,8 +79,18 @@ public sealed record BodyProgramCanonicalValue(
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] BodyProgramDestinationSelector? Destination = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] BodyProgramDestinationArrival? Arrival = null);
 
+public enum BodyProgramPriority
+{
+    Background = 0,
+    Normal = 1,
+    Foreground = 2,
+}
+
 /// <summary>Strict Host transport candidate. Program-level deadline and resources are deliberately absent from the frozen wire contract.</summary>
-public sealed record ActionProgramCandidate(string ProgramId, IReadOnlyList<ActionProgramCandidateNode> Nodes);
+public sealed record ActionProgramCandidate(
+    string ProgramId,
+    IReadOnlyList<ActionProgramCandidateNode> Nodes,
+    BodyProgramPriority Priority = BodyProgramPriority.Normal);
 public sealed record ActionProgramCandidateNode(string NodeId, string ActionId, IReadOnlyDictionary<string, BodyProgramRuntimeValue> Arguments,
     IReadOnlyList<string> DependsOn, IReadOnlyDictionary<string, ActionProgramBinding> Bindings)
 {
@@ -331,7 +341,10 @@ public sealed record VerifiedBodyProgramNode(string NodeId, string ActionId, IRe
     /// </summary>
     public IReadOnlyList<string> OrderedAfter { get; init; } = Array.Empty<string>();
 }
-public sealed record VerifiedBodyProgram(string ProgramId, long CatalogRevision, IReadOnlyList<VerifiedBodyProgramNode> Nodes);
+public sealed record VerifiedBodyProgram(string ProgramId, long CatalogRevision, IReadOnlyList<VerifiedBodyProgramNode> Nodes)
+{
+    public BodyProgramPriority Priority { get; init; } = BodyProgramPriority.Normal;
+}
 
 /// <summary>Exact diagnostic projection for one accepted node attempt. Claim
 /// ownership records the Mod-owned fresh-acquire (HostAdmitted) and release

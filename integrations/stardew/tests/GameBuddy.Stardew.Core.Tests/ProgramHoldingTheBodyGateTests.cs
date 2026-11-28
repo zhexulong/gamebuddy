@@ -143,6 +143,78 @@ public sealed class ProgramHoldingTheBodyGateTests
         executor.Runs.Should().Equal(new[] { "plan_701/n01", "plan_700/n01" });
     }
 
+    [Fact]
+    public void ForegroundPreemptsBackgroundAtSafePointWithoutMidNodeAbortAndResumesAfter()
+    {
+        OpenBodyProgramJournalAuthority authority = Open();
+        var admission = new GrantingAdmissionTransport();
+        var executor = new SteppingExecutor(programId: "plan_bg", nodeId: "n01", terminalOnVisit: 3);
+        var controller = new FarmhandBodyProgramController(authority, admission, executor)
+        {
+            NowMs = () => 10,
+        };
+
+        authority.Submit(TwoNodeProgram("plan_bg") with { Priority = BodyProgramPriority.Background })
+            .Code.Should().Be(BodyProgramSubmitCode.Accepted);
+        controller.Update();
+        Node(authority, "plan_bg", "n01").State.Should().Be(BodyProgramNodeState.Running);
+
+        authority.Submit(SingleNodeProgram("plan_fg", "water_crop") with { Priority = BodyProgramPriority.Foreground })
+            .Code.Should().Be(BodyProgramSubmitCode.Accepted);
+
+        // Pass 2: plan_bg/n01 is still physically Running (visit 2/3), so plan_fg waits cleanly without mid-node abort.
+        controller.Update();
+        Node(authority, "plan_bg", "n01").State.Should().Be(BodyProgramNodeState.Running);
+        Node(authority, "plan_bg", "n02").State.Should().Be(BodyProgramNodeState.Pending);
+        Node(authority, "plan_fg", "n01").State.Should().Be(BodyProgramNodeState.Pending);
+
+        // Pass 3: plan_bg/n01 settles cleanly; at the safe point right after settlement, plan_fg immediately preempts
+        // BEFORE plan_bg/n02 mints, leaving plan_bg/n02 untouched at Pending.
+        controller.Update();
+        Node(authority, "plan_bg", "n01").State.Should().Be(BodyProgramNodeState.Succeeded);
+        authority.Status("plan_fg").Snapshot!.State.Should().Be(BodyProgramState.Succeeded);
+        Node(authority, "plan_bg", "n02").State.Should().Be(BodyProgramNodeState.Pending,
+            "lower-priority plan yields safely at Pending without wasting watchdog or losing remaining nodes");
+
+        // Pass 4: once plan_fg settled, plan_bg automatically resumes at n02 and finishes cleanly.
+        controller.Update();
+        authority.Status("plan_bg").Snapshot!.State.Should().Be(BodyProgramState.Succeeded);
+        executor.Runs.Should().Equal(new[] { "plan_bg/n01", "plan_bg/n01", "plan_bg/n01", "plan_fg/n01", "plan_bg/n02" });
+    }
+
+    [Fact]
+    public void BlockedForegroundYieldsToRunnableLowerPriorityAndReclaimsControlWhenUnblocked()
+    {
+        bool boxOpen = true;
+        OpenBodyProgramJournalAuthority authority = Open();
+        var admission = new GrantingAdmissionTransport();
+        var executor = new CountingExecutor();
+        var controller = new FarmhandBodyProgramController(authority, admission, executor)
+        {
+            NowMs = () => 10,
+            HoldOf = actionId => BodyProgramDispatchGate.HoldOf(
+                actionId,
+                cutsceneUp: false,
+                modal: boxOpen ? new BodyProgramModalFact(BodyProgramModalKind.Question, "DialogueBox") : BodyProgramModalFact.None,
+                actorCanMove: !boxOpen),
+        };
+
+        authority.Submit(SingleNodeProgram("plan_fg", "water_crop") with { Priority = BodyProgramPriority.Foreground })
+            .Code.Should().Be(BodyProgramSubmitCode.Accepted);
+        authority.Submit(SingleNodeProgram("plan_bg_resolver", "answer_dialogue") with { Priority = BodyProgramPriority.Background })
+            .Code.Should().Be(BodyProgramSubmitCode.Accepted);
+
+        controller.Update();
+        Node(authority, "plan_bg_resolver", "n01").State.Should().Be(BodyProgramNodeState.Succeeded,
+            "blocked foreground yields under work-conserving scheduling so modal resolver clears the block");
+        Node(authority, "plan_fg", "n01").State.Should().Be(BodyProgramNodeState.Pending);
+
+        boxOpen = false;
+        controller.Update();
+        authority.Status("plan_fg").Snapshot!.State.Should().Be(BodyProgramState.Succeeded);
+        executor.Runs.Should().Equal(new[] { "plan_bg_resolver/n01", "plan_fg/n01" });
+    }
+
     private static BodyProgramJournalNode Node(OpenBodyProgramJournalAuthority authority, string programId, string nodeId) =>
         authority.Status(programId).Snapshot!.Nodes.Single(node => node.NodeId == nodeId);
 

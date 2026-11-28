@@ -579,6 +579,12 @@ test("the Mod's descriptor record parses to exactly the member vocabulary it dec
   // `sceneTarget` left it in `0c7848cd` (with the observation binding's publication) and `synthetic` entered it in
   // `f1474cff`. Both were named by the drift checks below before they were named here - which is what those checks are
   // for, and why this list is not allowed to be the only reading.
+  //
+  // THE TWO FACT MEMBERS ENTERED TOGETHER (2026-11-24), when the Mod began publishing the label and the target kinds
+  // the Host had kept in tables keyed by action id (`FarmhandActionPresentation.cs`), and the SENTENCE that entered with
+  // them LEFT on 2026-11-25: prose about the model's experience of a tool is the Host's (`game-tools.ts`
+  // `DECLARED_ACTION_TOOL_DESCRIPTIONS`), so the record publishes facts and no description. The pair is OPTIONAL and
+  // travels as one: an action that publishes none omits both.
   const vocabulary = recordMemberVocabulary(sourceOf(SURFACE_PUBLICATION_PATH), "FarmhandActionDescriptorProjection");
   assert.deepEqual(vocabulary.members, [
     { name: "actionId", bucket: "required" },
@@ -595,6 +601,9 @@ test("the Mod's descriptor record parses to exactly the member vocabulary it dec
     { name: "targetFamily", bucket: "optional" },
     { name: "nativeBinding", bucket: "optional" },
     { name: "synthetic", bucket: "optional" },
+    { name: "effects", bucket: "optional" },
+    { name: "label", bucket: "optional" },
+    { name: "targetKinds", bucket: "optional" },
   ]);
   // The other record is parsed by the same reader and must not bleed into this one: `Enum` and `Description` also carry
   // `WhenWritingNull` and belong to FarmhandActionArgumentSchema.
@@ -602,6 +611,11 @@ test("the Mod's descriptor record parses to exactly the member vocabulary it dec
     { name: "type", bucket: "required" },
     { name: "enum", bucket: "optional" },
     { name: "description", bucket: "optional" },
+    { name: "resolvedAtExecution", bucket: "optional" },
+    { name: "minimum", bucket: "optional" },
+    { name: "maximum", bucket: "optional" },
+    { name: "minLength", bucket: "optional" },
+    { name: "maxLength", bucket: "optional" },
   ]);
 });
 

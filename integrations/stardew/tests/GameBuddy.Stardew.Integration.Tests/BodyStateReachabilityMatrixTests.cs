@@ -118,6 +118,34 @@ public sealed class BodyStateReachabilityMatrixTests
             + matrix.Line);
     }
 
+    [Fact]
+    public void ModalResolvingAndEventActingActionsAreNeverSilentlyHeldInPendingAcrossModalsAndCutscenes()
+    {
+        string[] modalActions = FarmhandActionCatalog.ModalResolvingActionIds.OrderBy(id => id, StringComparer.Ordinal).ToArray();
+        foreach (BodyProgramModalKind kind in MountedModalKinds().Append(BodyProgramModalKind.SleepPrompt))
+        {
+            var modal = new BodyProgramModalFact(kind, kind + "Menu");
+            foreach (string actionId in modalActions)
+            {
+                BodyProgramDispatchGate.IsDispatchable(actionId, cutsceneUp: false, modal: modal, actorCanMove: false)
+                    .Should().BeTrue($"wrong or right modal action '{actionId}' must reach its handler on {kind} instead of stalling Pending");
+            }
+        }
+
+        foreach (BodyProgramModalKind cutsceneBox in new[] { BodyProgramModalKind.PlainDialogue, BodyProgramModalKind.Question })
+        {
+            var modal = new BodyProgramModalFact(cutsceneBox, "DialogueBox");
+            foreach (string eventAction in FarmhandActionCatalog.EventActingActionIds.OrderBy(id => id, StringComparer.Ordinal))
+            {
+                BodyProgramDispatchGate.IsDispatchable(eventAction, cutsceneUp: true, modal: modal, actorCanMove: false)
+                    .Should().BeTrue($"event-acting modal action '{eventAction}' must dispatch during cutscene {cutsceneBox}");
+            }
+        }
+
+        ModalFamily.DecideDismissal(MountedLevelUpMenu(4, 5, asking: true), LevelUpActor(), actionOwned: false, ownerExecutionId: null)
+            .Should().BeOfType<ModalFamily.Dismissal.Unavailable>("LevelUpMenu must reject dismiss_modal cleanly via ModalFamily");
+    }
+
     /// <summary>
     /// THE NIGHT'S HALF. `round93` (a): `sleep()` submitted from Town reported `not_home` for 308 s and the engine's
     /// 2:00 AM pass-out ended the run, because the only bound on that wait was `EligibilityFrameBudget` frames of a

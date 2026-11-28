@@ -10,8 +10,18 @@
  *
  * WHAT IS NOT HERE. Nothing that reads the world - no census, no verdict, no format. Those are the parts a gate is
  * supposed to disagree about, and folding them together is how two gates stop being two checks.
+ *
+ * THE CLI BLOCK, measured 2026-11-25 at `5288b666`: three files - `gates/arch/check-head-build.mjs`,
+ * `gates/product/check-credential-export-isolation.mjs` and `host/scripts/check-staged-test-typecheck.mjs` - carried the
+ * same `process.argv[1]` / `fileURLToPath(import.meta.url)` comparison together with the `catch` under it, token for
+ * token, which made it a structural group (`clone_group:63tokens:3sites`). It is here as `runGateMain`, because whether a
+ * file was the one the operator named is a fact about the CALL, not about what the gate checks. The other ~120 gate files
+ * spell this guard in their own way (`path.resolve`, `pathToFileURL`, `main()` instead of an exit code) and are NOT one
+ * group: only three were identical, and those three are what this function was extracted from.
  */
 import { resolve } from "node:path";
+import process from "node:process";
+import { fileURLToPath } from "node:url";
 
 /** A rule violation with a code and details a caller can act on, thrown rather than returned so no reader ignores it. */
 export function fail(code, message, details = {}) {
@@ -66,4 +76,25 @@ export function braceEnd(source, open) {
 export function bracesFrom(source, open) {
   const end = braceEnd(source, open);
   return end < 0 ? null : source.slice(open, end + 1);
+}
+
+/**
+ * A gate's CLI block: run `main` on the arguments the operator typed when THIS file is the one they named, and turn a
+ * throw into exit code 2 so a crash reads as a failed gate rather than an uncaught exception.
+ *
+ * `moduleUrl` is the CALLER's `import.meta.url` and has to be passed - a helper comparing its own URL would answer "not
+ * the entry point" for every gate that imports it. `argv` is a parameter so both branches are provable without spawning
+ * a process. The return value says which branch ran, because "this file is not the entry point" and "it was, and the
+ * check passed" both leave exit code 0 behind - the one reading a batch cannot tell apart.
+ */
+export function runGateMain(main, moduleUrl, argv = process.argv) {
+  const entry = argv[1];
+  if (entry === undefined || entry === "" || resolve(entry) !== resolve(fileURLToPath(moduleUrl))) return false;
+  try {
+    process.exitCode = main(argv.slice(2));
+  } catch (error) {
+    process.stderr.write(`${error instanceof Error ? error.message : String(error)}\n`);
+    process.exitCode = 2;
+  }
+  return true;
 }

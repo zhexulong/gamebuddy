@@ -609,7 +609,9 @@ function declaresEvidenceKeys(
   expected: readonly string[],
   extraDeclared: readonly string[] = [],
 ): boolean {
-  return expected.every((key) => key in evidence) && hasOnlyDeclaredEvidenceFields(evidence, [...expected, ...extraDeclared]);
+  return (
+    expected.every((key) => key in evidence) && hasOnlyDeclaredEvidenceFields(evidence, [...expected, ...extraDeclared])
+  );
 }
 
 /**
@@ -903,10 +905,7 @@ const MINE_EXIT_EVIDENCE_KEYS = Object.freeze([
 ]);
 
 /** Whether every field a shape cannot be missing is present, whatever else the receipt carries. */
-function carriesEvidenceFields(
-  evidence: Readonly<Record<string, string>>,
-  required: readonly string[],
-): boolean {
+function carriesEvidenceFields(evidence: Readonly<Record<string, string>>, required: readonly string[]): boolean {
   return required.every((key) => key in evidence);
 }
 
@@ -1057,34 +1056,39 @@ function hasTilledSoilSettlementCompletionEvidence(detail: string, settledBy: st
 }
 
 function hasWaterCropCompletionEvidence(detail: string): boolean {
-  return declaredCompletionEvidence(detail, WATER_CROP_EVIDENCE_KEYS, (evidence) => {
-    const before = integerEvidenceValue(evidence.water_before);
-    const after = integerEvidenceValue(evidence.water_after);
-    const expected = integerEvidenceValue(evidence.water_expected_cost);
-    return (
-      hasBoundedNonemptyEvidenceValue(evidence.location) &&
-      evidence.location !== "none" &&
-      hasOpaqueIdEvidenceValue(evidence.target) &&
-      hasTileEvidenceValue(evidence.tile) &&
-      hasToolSelectionEvidence(evidence, "watering_can") &&
-      evidence.before_watered === "false" &&
-      evidence.after_watered === "true" &&
-      before !== null &&
-      after !== null &&
-      expected !== null &&
-      // THE ENGINE SPENDS WATER BY THE CHARGE, NOT BY THE TILE: `WaterLeft -= power + 1` (WateringCan.cs:189-191), so a
-      // charge-4 watering of eighteen tiles spends 5 units, and a bottomless can spends none. The Mod publishes the
-      // engine's own cost as `water_expected_cost` (`charge_applied + 1`, or 0 for a bottomless can) and this checks the
-      // measured drop against it exactly, rather than accepting a fixed one-unit window that was only ever right for an
-      // uncharged tap.
-      before - after === expected &&
-      evidence.water_consumed === "true" &&
-      hasToolChargeEvidence(evidence) &&
-      hasAreaFootprintEvidence(evidence) &&
-      hasTargetIdentitySourceEvidence(evidence) &&
-      hasStaminaConservationEvidence(evidence)
-    );
-  }, TARGET_IDENTITY_EVIDENCE_KEYS);
+  return declaredCompletionEvidence(
+    detail,
+    WATER_CROP_EVIDENCE_KEYS,
+    (evidence) => {
+      const before = integerEvidenceValue(evidence.water_before);
+      const after = integerEvidenceValue(evidence.water_after);
+      const expected = integerEvidenceValue(evidence.water_expected_cost);
+      return (
+        hasBoundedNonemptyEvidenceValue(evidence.location) &&
+        evidence.location !== "none" &&
+        hasOpaqueIdEvidenceValue(evidence.target) &&
+        hasTileEvidenceValue(evidence.tile) &&
+        hasToolSelectionEvidence(evidence, "watering_can") &&
+        evidence.before_watered === "false" &&
+        evidence.after_watered === "true" &&
+        before !== null &&
+        after !== null &&
+        expected !== null &&
+        // THE ENGINE SPENDS WATER BY THE CHARGE, NOT BY THE TILE: `WaterLeft -= power + 1` (WateringCan.cs:189-191), so a
+        // charge-4 watering of eighteen tiles spends 5 units, and a bottomless can spends none. The Mod publishes the
+        // engine's own cost as `water_expected_cost` (`charge_applied + 1`, or 0 for a bottomless can) and this checks the
+        // measured drop against it exactly, rather than accepting a fixed one-unit window that was only ever right for an
+        // uncharged tap.
+        before - after === expected &&
+        evidence.water_consumed === "true" &&
+        hasToolChargeEvidence(evidence) &&
+        hasAreaFootprintEvidence(evidence) &&
+        hasTargetIdentitySourceEvidence(evidence) &&
+        hasStaminaConservationEvidence(evidence)
+      );
+    },
+    TARGET_IDENTITY_EVIDENCE_KEYS,
+  );
 }
 
 /**
@@ -1820,7 +1824,15 @@ function hasPickupItemCompletionEvidence(detail: string): boolean {
   // carries them is readable, and checked when they are present - a pair that disagrees with `stack` is refused rather
   // than ignored. A receipt recorded before they existed still decides its own success, which is the same footing
   // `reason` has: the verdict is the world facts below.
-  if (!hasOnlyDeclaredEvidenceFields(evidence, [...expectedKeys, "reason", "object_consumed", "object_after", ...TARGET_IDENTITY_EVIDENCE_KEYS]))
+  if (
+    !hasOnlyDeclaredEvidenceFields(evidence, [
+      ...expectedKeys,
+      "reason",
+      "object_consumed",
+      "object_after",
+      ...TARGET_IDENTITY_EVIDENCE_KEYS,
+    ])
+  )
     return false;
   const stack = integerEvidenceValue(evidence.stack);
   const before = integerEvidenceValue(evidence.inventory_before);
@@ -1851,10 +1863,7 @@ function hasPickupItemCompletionEvidence(detail: string): boolean {
  * that claims a consumption larger than the stack, a negative count, or a remainder the subtraction does not reach is a
  * statement the receipt cannot be trusted to make.
  */
-function pickupMovementAccountedFor(
-  evidence: Readonly<Record<string, string>>,
-  stack: number,
-): boolean {
+function pickupMovementAccountedFor(evidence: Readonly<Record<string, string>>, stack: number): boolean {
   const consumedText = evidence.object_consumed;
   const remainderText = evidence.object_after;
   if (consumedText === undefined && remainderText === undefined) return true;
@@ -2771,16 +2780,21 @@ export const STARDEW_COMPLETION_CONTRACTS = Object.freeze({
     // fact, because the Mod cannot observe one (the chat box may not exist on a client at all).
     return (
       claim.reasonCode === "chat_message_sent" &&
-      declaredCompletionEvidence(claim.detail, ["recipient", "length", "role", "sent"], (e) => {
-        const length = integerEvidenceValue(e.length);
-        return (
-          e.sent === "true" &&
-          e.recipient === "all_players" &&
-          (e.role === "client" || e.role === "server") &&
-          length !== null &&
-          length > 0
-        );
-      })
+      declaredCompletionEvidence(
+        claim.detail,
+        ["recipient", "length", "role", "sent"],
+        (e) => {
+          const length = integerEvidenceValue(e.length);
+          return (
+            e.sent === "true" &&
+            e.recipient === "all_players" &&
+            (e.role === "client" || e.role === "server") &&
+            length !== null &&
+            length > 0
+          );
+        },
+        ["text"],
+      )
     );
   },
   clear_fish_pond: (claim) => {

@@ -44,7 +44,7 @@ public static class BodyProgramJournalPersistence
     /// the difference between "this build cannot use this data" and "this build may throw it away".
     /// </para>
     /// </summary>
-    public const int SchemaVersion = 7;
+    public const int SchemaVersion = 8;
     private static readonly JsonSerializerOptions WriteOptions = new() { PropertyNamingPolicy = JsonNamingPolicy.CamelCase };
 
     public static string Encode(BodyProgramJournalState state, BodyProgramActionCatalog? catalog = null, BridgeScope? expectedScope = null)
@@ -201,12 +201,15 @@ public static class BodyProgramJournalPersistence
         Array.AsReadOnly(program.Nodes.Select(node => new VerifiedBodyProgramNode(node.NodeId, node.ActionId, BodyProgramValidation.FreezeMap(node.CanonicalArguments), Array.AsReadOnly(node.DependsOn.ToArray()), BodyProgramValidation.FreezeMap(node.Bindings), BodyProgramValidation.FreezeMap(node.DerivedResourceClaims))
         {
             OrderedAfter = Array.AsReadOnly(node.OrderedAfter.ToArray()),
-        }).ToArray()));
+        }).ToArray()))
+    {
+        Priority = program.Priority,
+    };
 
     private static bool ValidateProgram(BodyProgramJournalProgram program, BodyProgramPolicyIdentity journalPolicy, out string? refusal)
     {
         refusal = null;
-        if (program.Program is null || !IsValidVerified(program.Program) || !Enum.IsDefined(program.State) || program.StopEpoch < 0
+        if (program.Program is null || !IsValidVerified(program.Program) || !Enum.IsDefined(program.Program.Priority) || !Enum.IsDefined(program.State) || program.StopEpoch < 0
             || program.Nodes is null || program.Facts is null || program.Nodes.Count != program.Program.Nodes.Count) { refusal = "program_header"; return false; }
         // The claim-ordering rule is the verifier's own rule (`BodyProgramGraphRules.UnorderedClaimPairs`), asked of the
         // same graph the wire candidate was judged on. It answers PAIRS rather than a bool so this reader can name the node
@@ -600,9 +603,10 @@ public static class BodyProgramJournalPersistence
     private static bool ReadVerified(JsonElement value, out VerifiedBodyProgram? program)
     {
         program = null;
-        if (!Exact(value, "programId", "catalogRevision", "nodes") || !ReadString(value.GetProperty("programId"), out string? id)
-            || !value.GetProperty("catalogRevision").TryGetInt64(out long revision) || !ReadArray(value.GetProperty("nodes"), ReadVerifiedNode, out VerifiedBodyProgramNode[] nodes)) return false;
-        program = new(id!, revision, nodes); return true;
+        if (!Exact(value, "programId", "catalogRevision", "nodes", "priority") || !ReadString(value.GetProperty("programId"), out string? id)
+            || !value.GetProperty("catalogRevision").TryGetInt64(out long revision) || !ReadArray(value.GetProperty("nodes"), ReadVerifiedNode, out VerifiedBodyProgramNode[] nodes)
+            || !ReadEnum<BodyProgramPriority>(value.GetProperty("priority"), out BodyProgramPriority priority)) return false;
+        program = new(id!, revision, nodes) { Priority = priority }; return true;
     }
 
     private static bool ReadVerifiedNode(JsonElement value, out VerifiedBodyProgramNode? node)

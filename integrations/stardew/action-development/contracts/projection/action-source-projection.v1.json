@@ -180,6 +180,10 @@
           "postcondition": {
             "name": "native_action_postcondition"
           },
+          "approach": {
+            "relation": "adjacent",
+            "withinTiles": 1
+          },
           "targetFamily": "warps",
           "effects": {
             "declared": [
@@ -251,7 +255,11 @@
                 "observedBy": "MinecartWarp"
               }
             ]
-          }
+          },
+          "label": "Ride a Native Minecart",
+          "targetKinds": [
+            "minecart_station"
+          ]
         },
         "handlerGroup": null
       },
@@ -288,7 +296,11 @@
                 "observedBy": "answerDialogue"
               }
             ]
-          }
+          },
+          "label": "Ride the Bus",
+          "targetKinds": [
+            "bus_ticket_machine"
+          ]
         },
         "handlerGroup": null
       },
@@ -331,7 +343,11 @@
                 "observedBy": "warpFarmer"
               }
             ]
-          }
+          },
+          "label": "Use the Mine Elevator",
+          "targetKinds": [
+            "mine_elevator_floor"
+          ]
         },
         "handlerGroup": null
       },
@@ -393,7 +409,12 @@
                 "observedBy": "isRafting"
               }
             ]
-          }
+          },
+          "label": "Launch Stardew Raft",
+          "targetKinds": [
+            "raft",
+            "water_tile"
+          ]
         },
         "handlerGroup": null
       },
@@ -444,7 +465,11 @@
           "effects": {
             "declared": [],
             "none": "actor_body_only"
-          }
+          },
+          "label": "Mount a Native Horse",
+          "targetKinds": [
+            "horse"
+          ]
         },
         "handlerGroup": null
       },
@@ -500,7 +525,11 @@
                 "observedBy": "Game1.enterMine"
               }
             ]
-          }
+          },
+          "label": "Enter the Mine",
+          "targetKinds": [
+            "mine_entrance"
+          ]
         },
         "handlerGroup": null
       },
@@ -527,6 +556,8 @@
             },
             "expectedTargetId": {
               "type": "string",
+              "description": "The way out of this mine floor. OMIT IT: the body resolves the level's own exit ladder on the game thread (`resolvedAtExecution`); the receipt states `targetId_source=resolved_at_execution` with the ladder it used. Refused `facility_absent:mine_exit_ladder:<location>` when the floor carries none and `facility_ambiguous:mine_exit_ladder:<location>:count=<n>` when it carries several. Sent anyway, it is compared against the live ladder and a different one answers `mine_exit_ladder_target_unavailable`.",
+              "resolvedAtExecution": true,
               "minLength": 1,
               "maxLength": 128
             }
@@ -556,7 +587,11 @@
                 "observedBy": "TryAnswerLocationQuestion"
               }
             ]
-          }
+          },
+          "label": "Leave the mine by its ladder",
+          "targetKinds": [
+            "mine_entrance"
+          ]
         },
         "handlerGroup": null
       },
@@ -610,7 +645,12 @@
                 "observedBy": "RequestLocalDoorTransition"
               }
             ]
-          }
+          },
+          "label": "Enter or Exit Stardew Location",
+          "targetKinds": [
+            "door",
+            "building_entrance"
+          ]
         },
         "handlerGroup": null
       },
@@ -728,7 +768,11 @@
                 "observedBy": "postcondition"
               }
             ]
-          }
+          },
+          "label": "Pick Up Stardew Forage",
+          "targetKinds": [
+            "forage"
+          ]
         },
         "handlerGroup": null
       },
@@ -791,7 +835,11 @@
                 "observedBy": "postcondition"
               }
             ]
-          }
+          },
+          "label": "Pick Up Stardew Item Drop",
+          "targetKinds": [
+            "item_drop"
+          ]
         },
         "handlerGroup": null
       },
@@ -927,7 +975,12 @@
                 "observedBy": "seed_not_owned_in_pack"
               }
             ]
-          }
+          },
+          "label": "Plant Stardew Seed",
+          "targetKinds": [
+            "soil_tile",
+            "inventory_slot"
+          ]
         },
         "handlerGroup": null
       },
@@ -994,7 +1047,12 @@
                 "observedBy": "fertilizer_not_owned_in_slot"
               }
             ]
-          }
+          },
+          "label": "Fertilize Stardew Soil",
+          "targetKinds": [
+            "soil_tile",
+            "inventory_slot"
+          ]
         },
         "handlerGroup": null
       },
@@ -1047,7 +1105,11 @@
           "effects": {
             "declared": [],
             "none": "observation_only"
-          }
+          },
+          "label": "Inspect Stardew Machine",
+          "targetKinds": [
+            "machine"
+          ]
         },
         "handlerGroup": null
       },
@@ -1166,7 +1228,12 @@
           "effects": {
             "declared": [],
             "none": "resource_unproven_by_the_receipt:machine_output"
-          }
+          },
+          "label": "Collect Machine Output",
+          "targetKinds": [
+            "machine",
+            "inventory"
+          ]
         },
         "handlerGroup": null
       },
@@ -1223,7 +1290,14 @@
           "effects": {
             "declared": [],
             "none": "resource_unproven_by_the_receipt:animal_product"
-          }
+          },
+          "label": "Collect Stardew Animal Product",
+          "targetKinds": [
+            "animal",
+            "animal_product",
+            "tool",
+            "inventory"
+          ]
         },
         "handlerGroup": null
       },
@@ -1285,7 +1359,12 @@
                 "observedBy": "hay_not_owned_in_slot"
               }
             ]
-          }
+          },
+          "label": "Place Hay in Stardew Trough",
+          "targetKinds": [
+            "feed_trough",
+            "inventory_slot"
+          ]
         },
         "handlerGroup": null
       },
@@ -1334,7 +1413,12 @@
                 "observedBy": "item_not_owned_in_pack"
               }
             ]
-          }
+          },
+          "label": "Consume Held Stardew Food Item",
+          "targetKinds": [
+            "inventory_slot",
+            "food"
+          ]
         },
         "handlerGroup": null
       },
@@ -1658,7 +1742,11 @@
                 "observedBy": "place_owned_object_not_owned_in_slot"
               }
             ]
-          }
+          },
+          "label": "Place an owned object",
+          "targetKinds": [
+            "world_object"
+          ]
         },
         "handlerGroup": null
       },
@@ -1721,7 +1809,11 @@
           "effects": {
             "declared": [],
             "none": "addressed_row_only"
-          }
+          },
+          "label": "Remove a placed object",
+          "targetKinds": [
+            "world_object"
+          ]
         },
         "handlerGroup": null
       },
@@ -1779,7 +1871,11 @@
                 "observedBy": "postcondition"
               }
             ]
-          }
+          },
+          "label": "Pick up placed furniture",
+          "targetKinds": [
+            "world_object"
+          ]
         },
         "handlerGroup": null
       },
@@ -1842,7 +1938,11 @@
           "effects": {
             "declared": [],
             "none": "resource_unproven_by_the_receipt:container_loot"
-          }
+          },
+          "label": "Break a container",
+          "targetKinds": [
+            "world_object"
+          ]
         },
         "handlerGroup": null
       },
@@ -1895,7 +1995,11 @@
           "effects": {
             "declared": [],
             "none": "addressed_row_only"
-          }
+          },
+          "label": "Rotate placed furniture",
+          "targetKinds": [
+            "world_object"
+          ]
         },
         "handlerGroup": null
       },
@@ -1954,7 +2058,11 @@
           "effects": {
             "declared": [],
             "none": "addressed_row_only"
-          }
+          },
+          "label": "Remove a placed fence",
+          "targetKinds": [
+            "world_object"
+          ]
         },
         "handlerGroup": null
       },
@@ -2023,7 +2131,11 @@
                 "observedBy": "fish_tank_item_not_owned_in_slot"
               }
             ]
-          }
+          },
+          "label": "Put an item in a fish tank",
+          "targetKinds": [
+            "world_object"
+          ]
         },
         "handlerGroup": null
       },
@@ -2092,7 +2204,11 @@
                 "observedBy": "pedestal_item_not_owned_in_slot"
               }
             ]
-          }
+          },
+          "label": "Place an item on a pedestal",
+          "targetKinds": [
+            "world_object"
+          ]
         },
         "handlerGroup": null
       },
@@ -2156,7 +2272,12 @@
           "effects": {
             "declared": [],
             "none": "resource_unproven_by_the_receipt:wood"
-          }
+          },
+          "label": "Chop Stardew Tree",
+          "targetKinds": [
+            "tree_source",
+            "tool"
+          ]
         },
         "handlerGroup": null
       },
@@ -2220,7 +2341,12 @@
           "effects": {
             "declared": [],
             "none": "resource_unproven_by_the_receipt:stone"
-          }
+          },
+          "label": "Break Stardew Rock",
+          "targetKinds": [
+            "rock_source",
+            "tool"
+          ]
         },
         "handlerGroup": null
       },
@@ -2282,7 +2408,12 @@
           "effects": {
             "declared": [],
             "none": "addressed_row_only"
-          }
+          },
+          "label": "Clear Stardew HoeDirt",
+          "targetKinds": [
+            "soil_tile",
+            "tool"
+          ]
         },
         "handlerGroup": null
       },
@@ -2344,7 +2475,12 @@
           "effects": {
             "declared": [],
             "none": "resource_unproven_by_the_receipt:artifact"
-          }
+          },
+          "label": "Dig Stardew Artifact Spot",
+          "targetKinds": [
+            "artifact_spot",
+            "tool"
+          ]
         },
         "handlerGroup": null
       },
@@ -2406,7 +2542,13 @@
           "effects": {
             "declared": [],
             "none": "resource_unproven_by_the_receipt:watering_can_water"
-          }
+          },
+          "label": "Refill Stardew Watering Can",
+          "targetKinds": [
+            "watering_can",
+            "water_source",
+            "inventory_slot"
+          ]
         },
         "handlerGroup": null
       },
@@ -2585,7 +2727,12 @@
           "effects": {
             "declared": [],
             "none": "resource_unproven_by_the_receipt:resource_clump_drop"
-          }
+          },
+          "label": "Clear Stardew Debris",
+          "targetKinds": [
+            "debris",
+            "tool"
+          ]
         },
         "handlerGroup": null
       },
@@ -2638,7 +2785,12 @@
           "effects": {
             "declared": [],
             "none": "resource_unproven_by_the_receipt:resource_clump_drop"
-          }
+          },
+          "label": "Break a large stump, log or boulder",
+          "targetKinds": [
+            "debris",
+            "tool"
+          ]
         },
         "handlerGroup": null
       },
@@ -2693,7 +2845,11 @@
           "effects": {
             "declared": [],
             "none": "resource_unproven_by_the_receipt:fish"
-          }
+          },
+          "label": "Fish Stardew Water Tile",
+          "targetKinds": [
+            "water_source"
+          ]
         },
         "handlerGroup": null
       },
@@ -2744,7 +2900,11 @@
           "effects": {
             "declared": [],
             "none": "addressed_row_only"
-          }
+          },
+          "label": "Inspect NPC Relationship",
+          "targetKinds": [
+            "npc"
+          ]
         },
         "handlerGroup": null
       },
@@ -2795,7 +2955,11 @@
           "effects": {
             "declared": [],
             "none": "addressed_row_only"
-          }
+          },
+          "label": "Pet Animal",
+          "targetKinds": [
+            "pet"
+          ]
         },
         "handlerGroup": null
       },
@@ -2846,7 +3010,11 @@
           "effects": {
             "declared": [],
             "none": "addressed_row_only"
-          }
+          },
+          "label": "Pet Farm Animal",
+          "targetKinds": [
+            "farm_animal"
+          ]
         },
         "handlerGroup": null
       },
@@ -2906,7 +3074,12 @@
                 "observedBy": "watering_can_empty"
               }
             ]
-          }
+          },
+          "label": "Water the Pet Bowl",
+          "targetKinds": [
+            "pet_bowl",
+            "watering_can"
+          ]
         },
         "handlerGroup": null
       },
@@ -2966,7 +3139,12 @@
                 "observedBy": "watering_can_empty"
               }
             ]
-          }
+          },
+          "label": "Water a Slime Hutch Trough",
+          "targetKinds": [
+            "slime_hutch_trough",
+            "watering_can"
+          ]
         },
         "handlerGroup": null
       },
@@ -3033,7 +3211,12 @@
                 "observedBy": "item_not_owned_in_pack"
               }
             ]
-          }
+          },
+          "label": "Offer Item to NPC",
+          "targetKinds": [
+            "npc",
+            "inventory_slot"
+          ]
         },
         "handlerGroup": null
       },
@@ -3084,7 +3267,12 @@
           "effects": {
             "declared": [],
             "none": "addressed_row_only"
-          }
+          },
+          "label": "Talk to Villager",
+          "targetKinds": [
+            "npc",
+            "dialogue"
+          ]
         },
         "handlerGroup": null
       },
@@ -3123,7 +3311,8 @@
                 "taunt",
                 "uh",
                 "music"
-              ]
+              ],
+              "description": "The emote word from the closed set. The Mod refuses rather than queues, because `Farmer.doEmote` keeps no pending gesture: `cutscene_active` while a cutscene holds the actor (`snapshot.actorDispositionKind` is `event`), and `emote_busy` while a balloon is still playing, which reports `retry_window_ms` and clears by itself. The game also emotes the avatar ITSELF at 24:00 and 25:00 (the sleepy balloon), so a gesture sent in those two minutes waits about two seconds for a balloon this tool never sent."
             }
           },
           "outputFacts": {},
@@ -3143,7 +3332,11 @@
           "effects": {
             "declared": [],
             "none": "actor_body_only"
-          }
+          },
+          "label": "Express Stardew Emote",
+          "targetKinds": [
+            "character_emote"
+          ]
         },
         "handlerGroup": null
       },
@@ -3185,7 +3378,11 @@
           "effects": {
             "declared": [],
             "none": "actor_body_only"
-          }
+          },
+          "label": "Face Stardew Direction",
+          "targetKinds": [
+            "character_facing"
+          ]
         },
         "handlerGroup": null
       },
@@ -3238,7 +3435,12 @@
                 "observedBy": "item_not_owned"
               }
             ]
-          }
+          },
+          "label": "Store Item in Chest",
+          "targetKinds": [
+            "chest",
+            "inventory_slot"
+          ]
         },
         "handlerGroup": null
       },
@@ -3286,7 +3488,12 @@
           "effects": {
             "declared": [],
             "none": "resource_unproven_by_the_receipt:pack_item"
-          }
+          },
+          "label": "Take Item From Chest",
+          "targetKinds": [
+            "chest",
+            "inventory"
+          ]
         },
         "handlerGroup": null
       },
@@ -3350,7 +3557,12 @@
           "effects": {
             "declared": [],
             "none": "resource_unproven_by_the_receipt:wood"
-          }
+          },
+          "label": "Chop Tree Stump",
+          "targetKinds": [
+            "tree_stump",
+            "tool"
+          ]
         },
         "handlerGroup": null
       },
@@ -3419,7 +3631,12 @@
                 "observedBy": "sapling_not_owned_in_pack"
               }
             ]
-          }
+          },
+          "label": "Plant Tree Sapling",
+          "targetKinds": [
+            "farm_tile",
+            "inventory_slot"
+          ]
         },
         "handlerGroup": null
       },
@@ -3483,7 +3700,12 @@
           "effects": {
             "declared": [],
             "none": "resource_unproven_by_the_receipt:weed_fiber"
-          }
+          },
+          "label": "Cut Weeds",
+          "targetKinds": [
+            "weed",
+            "tool"
+          ]
         },
         "handlerGroup": null
       },
@@ -3547,7 +3769,12 @@
           "effects": {
             "declared": [],
             "none": "resource_unproven_by_the_receipt:grass_fiber"
-          }
+          },
+          "label": "Cut Grass",
+          "targetKinds": [
+            "grass",
+            "tool"
+          ]
         },
         "handlerGroup": null
       },
@@ -3610,7 +3837,12 @@
           "effects": {
             "declared": [],
             "none": "resource_unproven_by_the_receipt:cask_product"
-          }
+          },
+          "label": "Clear Cask",
+          "targetKinds": [
+            "cask",
+            "tool"
+          ]
         },
         "handlerGroup": null
       },
@@ -3673,7 +3905,12 @@
                 "observedBy": "clothing_not_held_in_requested_slot"
               }
             ]
-          }
+          },
+          "label": "Dress Mannequin",
+          "targetKinds": [
+            "mannequin",
+            "inventory_slot"
+          ]
         },
         "handlerGroup": null
       },
@@ -3736,7 +3973,12 @@
                 "observedBy": "item_not_held_in_requested_slot"
               }
             ]
-          }
+          },
+          "label": "Set Sign Display",
+          "targetKinds": [
+            "sign",
+            "inventory_slot"
+          ]
         },
         "handlerGroup": null
       },
@@ -3799,7 +4041,12 @@
                 "observedBy": "hay_not_held_in_requested_slot"
               }
             ]
-          }
+          },
+          "label": "Deposit Silo Hay",
+          "targetKinds": [
+            "silo",
+            "inventory_slot"
+          ]
         },
         "handlerGroup": null
       },
@@ -3854,7 +4101,11 @@
           "effects": {
             "declared": [],
             "none": "addressed_row_only"
-          }
+          },
+          "label": "Toggle Tool Light",
+          "targetKinds": [
+            "tool"
+          ]
         },
         "handlerGroup": null
       },
@@ -3911,7 +4162,11 @@
                 "observedBy": "postcondition"
               }
             ]
-          }
+          },
+          "label": "Take hay from a silo",
+          "targetKinds": [
+            "silo"
+          ]
         },
         "handlerGroup": null
       },
@@ -3968,7 +4223,11 @@
                 "observedBy": "PerformObeliskWarp"
               }
             ]
-          }
+          },
+          "label": "Use a warp obelisk",
+          "targetKinds": [
+            "obelisk"
+          ]
         },
         "handlerGroup": null
       },
@@ -4020,7 +4279,11 @@
           "effects": {
             "declared": [],
             "none": "addressed_row_only"
-          }
+          },
+          "label": "Toggle an animal door",
+          "targetKinds": [
+            "animal_door"
+          ]
         },
         "handlerGroup": null
       },
@@ -4075,7 +4338,12 @@
                 "observedBy": "performUseAction"
               }
             ]
-          }
+          },
+          "label": "Use a held warp totem",
+          "targetKinds": [
+            "totem",
+            "travel"
+          ]
         },
         "handlerGroup": null
       },
@@ -4130,7 +4398,12 @@
           "effects": {
             "declared": [],
             "none": "resource_unproven_by_the_receipt:ore"
-          }
+          },
+          "label": "Pan the water for ore",
+          "targetKinds": [
+            "pan",
+            "ore"
+          ]
         },
         "handlerGroup": null
       },
@@ -4182,7 +4455,12 @@
           "effects": {
             "declared": [],
             "none": "resource_unproven_by_the_receipt:mail_attachment"
-          }
+          },
+          "label": "Claim a mailbox attachment",
+          "targetKinds": [
+            "mail",
+            "mailbox"
+          ]
         },
         "handlerGroup": null
       },
@@ -4245,7 +4523,11 @@
                 "observedBy": "item_not_owned_in_slot"
               }
             ]
-          }
+          },
+          "label": "Load a building chest",
+          "targetKinds": [
+            "building_chest"
+          ]
         },
         "handlerGroup": null
       },
@@ -4297,7 +4579,11 @@
           "effects": {
             "declared": [],
             "none": "resource_unproven_by_the_receipt:building_chest_output"
-          }
+          },
+          "label": "Collect building chest output",
+          "targetKinds": [
+            "building_chest"
+          ]
         },
         "handlerGroup": null
       },
@@ -4361,7 +4647,12 @@
           "effects": {
             "declared": [],
             "none": "resource_unproven_by_the_receipt:crop_produce"
-          }
+          },
+          "label": "Scythe Crop",
+          "targetKinds": [
+            "crop",
+            "tool"
+          ]
         },
         "handlerGroup": null
       },
@@ -4411,7 +4702,13 @@
           "effects": {
             "declared": [],
             "none": "resource_unproven_by_the_receipt:swept_ground_item"
-          }
+          },
+          "label": "Sweep the Scythe Arc",
+          "targetKinds": [
+            "tool",
+            "weed",
+            "grass"
+          ]
         },
         "handlerGroup": null
       },
@@ -4462,7 +4759,12 @@
           "effects": {
             "declared": [],
             "none": "resource_unproven_by_the_receipt:bush_produce"
-          }
+          },
+          "label": "Harvest Stardew Berry Bush",
+          "targetKinds": [
+            "bush",
+            "forage"
+          ]
         },
         "handlerGroup": null
       },
@@ -4513,7 +4815,12 @@
           "effects": {
             "declared": [],
             "none": "resource_unproven_by_the_receipt:fruit"
-          }
+          },
+          "label": "Harvest Stardew Fruit Tree",
+          "targetKinds": [
+            "fruit_tree",
+            "forage"
+          ]
         },
         "handlerGroup": null
       },
@@ -4564,7 +4871,12 @@
           "effects": {
             "declared": [],
             "none": "resource_unproven_by_the_receipt:tree_seed"
-          }
+          },
+          "label": "Shake Stardew Tree",
+          "targetKinds": [
+            "tree",
+            "forage"
+          ]
         },
         "handlerGroup": null
       },
@@ -4615,7 +4927,12 @@
           "effects": {
             "declared": [],
             "none": "resource_unproven_by_the_receipt:pedestal_item"
-          }
+          },
+          "label": "Take Stardew Pedestal Item",
+          "targetKinds": [
+            "pedestal",
+            "inventory"
+          ]
         },
         "handlerGroup": null
       },
@@ -4666,7 +4983,11 @@
           "effects": {
             "declared": [],
             "none": "addressed_row_only"
-          }
+          },
+          "label": "Toggle Stardew Fence Gate",
+          "targetKinds": [
+            "fence_gate"
+          ]
         },
         "handlerGroup": null
       },
@@ -4709,7 +5030,12 @@
                 "observedBy": "craft_ingredients_missing"
               }
             ]
-          }
+          },
+          "label": "Craft Item",
+          "targetKinds": [
+            "recipe",
+            "crafting"
+          ]
         },
         "handlerGroup": null
       },
@@ -4752,7 +5078,12 @@
                 "observedBy": "recipe_ingredients_unavailable"
               }
             ]
-          }
+          },
+          "label": "Cook Recipe",
+          "targetKinds": [
+            "recipe",
+            "cooking"
+          ]
         },
         "handlerGroup": null
       },
@@ -4803,7 +5134,11 @@
           "effects": {
             "declared": [],
             "none": "resource_unproven_by_the_receipt:crab_pot_catch"
-          }
+          },
+          "label": "Collect Crab Pot Output",
+          "targetKinds": [
+            "crab_pot"
+          ]
         },
         "handlerGroup": null
       },
@@ -4856,7 +5191,11 @@
                 "observedBy": "postcondition"
               }
             ]
-          }
+          },
+          "label": "Buy from a shop",
+          "targetKinds": [
+            "shop"
+          ]
         },
         "handlerGroup": null
       },
@@ -4919,7 +5258,12 @@
                 "observedBy": "item_not_owned_in_slot"
               }
             ]
-          }
+          },
+          "label": "Ship Item",
+          "targetKinds": [
+            "shipping_bin",
+            "inventory_slot"
+          ]
         },
         "handlerGroup": null
       },
@@ -4969,7 +5313,11 @@
           "effects": {
             "declared": [],
             "none": "actor_body_only"
-          }
+          },
+          "label": "Equip a wearable",
+          "targetKinds": [
+            "wearable"
+          ]
         },
         "handlerGroup": null
       },
@@ -5014,7 +5362,11 @@
           "effects": {
             "declared": [],
             "none": "actor_body_only"
-          }
+          },
+          "label": "Unequip a wearable",
+          "targetKinds": [
+            "wearable"
+          ]
         },
         "handlerGroup": null
       },
@@ -5046,7 +5398,11 @@
           "effects": {
             "declared": [],
             "none": "actor_body_only"
-          }
+          },
+          "label": "Dismount the ridden transport",
+          "targetKinds": [
+            "horse"
+          ]
         },
         "handlerGroup": null
       },
@@ -5078,7 +5434,12 @@
           "effects": {
             "declared": [],
             "none": "game_owned_ledger"
-          }
+          },
+          "label": "Dismiss a Dialog",
+          "targetKinds": [
+            "dialogue",
+            "modal"
+          ]
         },
         "handlerGroup": null
       },
@@ -5114,7 +5475,12 @@
           "effects": {
             "declared": [],
             "none": "game_owned_ledger"
-          }
+          },
+          "label": "Answer a Dialogue",
+          "targetKinds": [
+            "dialogue",
+            "modal"
+          ]
         },
         "handlerGroup": null
       },
@@ -5166,7 +5532,12 @@
           "effects": {
             "declared": [],
             "none": "game_owned_ledger"
-          }
+          },
+          "label": "Settle a Level-up",
+          "targetKinds": [
+            "modal",
+            "level_up"
+          ]
         },
         "handlerGroup": null
       },
@@ -5202,7 +5573,12 @@
                 "observedBy": "SleepAndAdvanceDayLifecycle.HomeOf"
               }
             ]
-          }
+          },
+          "label": "Sleep and Advance the Day",
+          "targetKinds": [
+            "own_bed",
+            "day_lifecycle"
+          ]
         },
         "handlerGroup": null
       },
@@ -5237,7 +5613,11 @@
           "effects": {
             "declared": [],
             "none": "game_owned_ledger"
-          }
+          },
+          "label": "Say one line to the lobby",
+          "targetKinds": [
+            "chat"
+          ]
         },
         "handlerGroup": null
       },
@@ -5293,7 +5673,12 @@
           "effects": {
             "declared": [],
             "none": "addressed_row_only"
-          }
+          },
+          "label": "Repaint a placed chest",
+          "targetKinds": [
+            "world_object",
+            "container"
+          ]
         },
         "handlerGroup": null
       },
@@ -5345,7 +5730,11 @@
           "effects": {
             "declared": [],
             "none": "resource_unproven_by_the_receipt:pond_fish"
-          }
+          },
+          "label": "Empty a fish pond",
+          "targetKinds": [
+            "fish_pond"
+          ]
         },
         "handlerGroup": null
       },
@@ -5406,7 +5795,11 @@
                 "observedBy": "build_farm_building_insufficient_materials"
               }
             ]
-          }
+          },
+          "label": "Commission a farm building",
+          "targetKinds": [
+            "buildings"
+          ]
         },
         "handlerGroup": null
       },
@@ -5445,7 +5838,11 @@
           "effects": {
             "declared": [],
             "none": "game_owned_ledger"
-          }
+          },
+          "label": "Accept the day's posted quest",
+          "targetKinds": [
+            "quests"
+          ]
         },
         "handlerGroup": null
       },
@@ -5484,7 +5881,11 @@
           "effects": {
             "declared": [],
             "none": "game_owned_ledger"
-          }
+          },
+          "label": "Accept an offered special order",
+          "targetKinds": [
+            "quests"
+          ]
         },
         "handlerGroup": null
       },
@@ -5528,7 +5929,12 @@
                 "observedBy": "postcondition"
               }
             ]
-          }
+          },
+          "label": "Collect the museum rewards you are owed",
+          "targetKinds": [
+            "museum",
+            "rewards"
+          ]
         },
         "handlerGroup": null
       },
@@ -5563,7 +5969,12 @@
           "effects": {
             "declared": [],
             "none": "game_owned_ledger"
-          }
+          },
+          "label": "Name your horse",
+          "targetKinds": [
+            "horse",
+            "name"
+          ]
         },
         "handlerGroup": null
       },
@@ -5600,7 +6011,11 @@
                 "observedBy": "prize_ticket_unavailable"
               }
             ]
-          }
+          },
+          "label": "Redeem a prize ticket",
+          "targetKinds": [
+            "prize_ticket"
+          ]
         },
         "handlerGroup": null
       },
@@ -5649,7 +6064,12 @@
           "effects": {
             "declared": [],
             "none": "resource_unproven_by_the_receipt:clothing"
-          }
+          },
+          "label": "Tailor clothing from a recipe pair",
+          "targetKinds": [
+            "tailoring",
+            "inventory_slot"
+          ]
         },
         "handlerGroup": null
       },
@@ -5698,7 +6118,12 @@
           "effects": {
             "declared": [],
             "none": "resource_unproven_by_the_receipt:clothing"
-          }
+          },
+          "label": "Dye clothing with one item",
+          "targetKinds": [
+            "tailoring",
+            "inventory_slot"
+          ]
         },
         "handlerGroup": null
       },
@@ -5747,7 +6172,12 @@
                 "observedBy": "geode_not_owned"
               }
             ]
-          }
+          },
+          "label": "Open a geode",
+          "targetKinds": [
+            "inventory_slot",
+            "geode"
+          ]
         },
         "handlerGroup": null
       }
@@ -6288,8 +6718,8 @@
       "withdraw_silo_hay"
     ],
     "toolRouteProvenance": {
-      "namedMounts": 55,
-      "descriptorDerived": 48
+      "namedMounts": 11,
+      "descriptorDerived": 92
     },
     "requestValidatorActionIds": [
       "accept_daily_quest",
@@ -6612,6 +7042,8 @@
       "observe_request",
       "navigation_read_request",
       "navigation_read_result",
+      "destination_index_request",
+      "destination_index_result",
       "data_query_request",
       "data_query_result",
       "tile_area_request",
@@ -6672,6 +7104,8 @@
       "observe_scene_result",
       "navigation_read_request",
       "navigation_read_result",
+      "destination_index_request",
+      "destination_index_result",
       "data_query_request",
       "data_query_result",
       "tile_area_request",
