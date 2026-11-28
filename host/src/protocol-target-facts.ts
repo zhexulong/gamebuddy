@@ -2493,3 +2493,30 @@ function isTileAddressHalf(value: string): boolean {
   if (digits.length > 1 && digits.startsWith("0")) return false;
   return /^\d+$/u.test(digits);
 }
+
+export function isPositiveSafeInteger(value: unknown): value is number {
+  return Number.isSafeInteger(value) && (value as number) > 0;
+}
+
+export function isNonNegativeInt32(value: unknown): value is number {
+  return typeof value === "number" && Number.isSafeInteger(value) && value >= 0 && value <= 2_147_483_647;
+}
+
+export function isReasonCode(value: unknown): value is string {
+  return typeof value === "string" && /^[a-z0-9_:-]{1,128}$/.test(value);
+}
+
+export function isUniqueOpaqueIdArray(value: unknown): value is readonly string[] {
+  return isStringArray(value) && value.every(isOpaqueId) && new Set(value).size === value.length;
+}
+
+/**
+ * Identifier-shaped list that may repeat a member.
+ *
+ * The action-policy frame carries the two denial lists verbatim from the player's record, and a record that names one
+ * family twice would be refused by a uniqueness rule the Mod itself does not impose (its own reader collapses the list
+ * into a set). Refusing here would make one of the two carriers stricter than the other for the same payload.
+ */
+export function isOpaqueIdList(value: unknown): value is readonly string[] {
+  return isStringArray(value) && value.every(isOpaqueId);
+}

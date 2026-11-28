@@ -118,7 +118,7 @@ export const gateDeclaration = {
   kind: "contract",
 };
 
-import { readdirSync, readFileSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import process from "node:process";
 import { fileURLToPath } from "node:url";
@@ -1175,6 +1175,15 @@ function readProtocolDirectory(root, overrides) {
  * Read both declarations and judge the three rules. Pure over its overrides, so a falsifier can hand it the tree that
  * drifted without touching a checkout.
  */
+function discoverHostProtocolModules(root, hostProtocol, overrides) {
+  const paths = new Set([HOST_FACTS_PATH]);
+  for (const match of hostProtocol.matchAll(/from\s+"(\.\/protocol-[^"]+\.js)"/gu)) {
+    const candidate = `host/src/${match[1].slice(2, -3)}.ts`;
+    if (overrides[candidate] !== undefined || existsSync(join(root, candidate))) paths.add(candidate);
+  }
+  return [...paths].sort();
+}
+
 export function checkCrossLanguageWireParity({
   root = REPOSITORY_ROOT,
   overrides = {},
@@ -1187,8 +1196,11 @@ export function checkCrossLanguageWireParity({
   const session = read(MOD_SESSION_PATH);
   const dispatch = read(MOD_DISPATCH_PATH);
   const hostProtocol = withoutComments(read(HOST_PROTOCOL_PATH));
-  const hostFacts = withoutComments(read(HOST_FACTS_PATH));
-  const hostSource = `${hostProtocol}\n${hostFacts}`;
+  const hostModuleSources = discoverHostProtocolModules(root, hostProtocol, overrides).map((path) =>
+    withoutComments(read(path)),
+  );
+  const hostFiles = [hostProtocol, ...hostModuleSources];
+  const hostSource = hostFiles.join("\n");
 
   const blocked = (reason, extra = {}) =>
     Object.freeze({
@@ -1227,7 +1239,12 @@ export function checkCrossLanguageWireParity({
   const arms = hostFrameArms(hostProtocol);
   if (arms.size === 0)
     return blocked(`no \`case "<frame>":\` arm in \`validateBridgeMessage\` (${HOST_PROTOCOL_PATH})`);
-  const bodies = hostFunctionBodies(hostSource);
+  const bodies = new Map();
+  for (const fileSource of hostFiles) {
+    for (const [name, body] of hostFunctionBodies(fileSource)) {
+      if (!bodies.has(name)) bodies.set(name, body);
+    }
+  }
   const declared = `${readModSourceTree(root, overrides).join("\n")}\n${session}`;
   const records = modRecords(declared);
   if (records.size === 0) return blocked(`no type declaration under ${MOD_SOURCE_ROOT}`);
@@ -1365,7 +1382,11 @@ export function checkCrossLanguageWireParity({
     // A declaration this reader does not hold is the population check's finding, never an agreement: comparing against an
     // empty field list would report every key the Host writes as unreadable.
     if (!records.has(pair.inbound)) continue;
-    const properties = hostTypeProperties(hostProtocol, hostType);
+    let properties = null;
+    for (const fileSource of hostFiles) {
+      properties = hostTypeProperties(fileSource, hostType);
+      if (properties !== null) break;
+    }
     if (properties === null) continue;
     // A UNION payload names an abstract base whose fields live on the records that derive from it - the same shape the
     // walk above unions, and `body_node_admission_result` is the frame that caught this reader reading only the base: its

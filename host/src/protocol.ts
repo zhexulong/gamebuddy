@@ -9,6 +9,57 @@ import {
   type ObserveSceneTruncationReason,
 } from "./observe-scene-truncation-reasons.generated.js";
 import {
+  isFarmhandPolicyIdentity,
+  validateBodyNodeAdmissionChallenge,
+  validateBodyNodeAdmissionGrant,
+  validateBodyNodeAdmissionPayload,
+  validateBodyNodeAdmissionResult,
+  type BodyNodeAdmissionChallenge,
+  type BodyNodeAdmissionGrant,
+  type BodyNodeAdmissionResult,
+  type FarmhandPolicyIdentity,
+} from "./protocol-body-admission.js";
+import {
+  validateBodyProgramCandidate,
+  validateBodyProgramEvents,
+  validateBodyProgramStatus,
+  validateBodyProgramStop,
+  validateBodyProgramSubmit,
+  validateBodyProgramVerification,
+  type BodyProgramCandidateRequest,
+  type BodyProgramEventsRequest,
+  type BodyProgramEventsResult,
+  type BodyProgramStatusRequest,
+  type BodyProgramStatusResult,
+  type BodyProgramStopRequest,
+  type BodyProgramStopResult,
+  type BodyProgramSubmitResult,
+  type BodyProgramValidationRules,
+} from "./protocol-body-program.js";
+import {
+  readDestinationSelector,
+  validateDataQueryRequest,
+  validateDataQueryResult,
+  validateDestinationIndexRequest,
+  validateDestinationIndexResult,
+  validateNavigationReadRequest,
+  validateNavigationReadResult,
+  validateObserveSceneRequest,
+  validateObserveSceneResultWithRules,
+  validateTileAreaRequest,
+  validateTileAreaResult,
+  type DataQueryRequest,
+  type DataQueryResult,
+  type DestinationIndexRequest,
+  type DestinationIndexResult,
+  type NavigationReadRequest,
+  type NavigationReadResult,
+  type ObserveSceneRequest,
+  type ObserveSceneVocabularyRules,
+  type TileAreaRequest,
+  type TileAreaResult,
+} from "./protocol-observe-navigation.js";
+import {
   EXECUTION_ENVELOPE_REQUEST_KEYS,
   hasExactKeys,
   hasExactKeysOrOptional,
@@ -34,7 +85,6 @@ import {
   isDailyQuestTargetFact,
   isDebrisTargetFact,
   isDeclaredWindow,
-  isEvictedAddress,
   isFacilityTargetFact,
   isFarmAnimalPetTargetFact,
   isFarmBuildingTargetFact,
@@ -65,12 +115,14 @@ import {
   isNpcRelationshipTargetFact,
   isObeliskTargetFact,
   isOpaqueId,
+  isOpaqueIdList,
   isPanSiteFact,
   isPedestalTargetFact,
   isPetBowlTargetFact,
   isPetTargetFact,
   isQualifiedItemId,
   isRaftTargetFact,
+  isReasonCode,
   isRecipeTargetFact,
   isRecord,
   isRefillWateringCanTargetFact,
@@ -93,6 +145,7 @@ import {
   isToolSlot,
   isToolSlotFact,
   isTreeChopResultTargetFact,
+  isUniqueOpaqueIdArray,
   isTreeChopSourceTargetFact,
   isTreeSaplingTargetFact,
   isTreeStumpTargetFact,
@@ -136,51 +189,16 @@ export type Scope = Readonly<{
   companionId: string;
 }>;
 
-export type BodyCanonicalValue = Readonly<
-  | { type: "integer" | "string" | "boolean"; canonicalValue: string }
-  | {
-      type: "destination_selector";
-      destination: Readonly<{ kind: "label"; label: string } | { kind: "ref"; ref: string }>;
-    }
->;
-export type FarmhandPolicyIdentity = Readonly<{ value: string; capabilityRevision: number }>;
-export type BodyPolicyIdentity = Readonly<{ value: string; capabilityRevision: number }>;
-export type BodyExecutionBinding = Readonly<{
-  programId: string;
-  nodeId: string;
-  nodeAttempt: number;
-  requestId: string;
-  idempotencyKey: string;
-  executionId: string;
-}>;
-export type BodyNodeAdmissionChallenge = Readonly<{
-  programId: string;
-  nodeId: string;
-  nodeAttempt: number;
-  admissionAttempt: number;
-  stopEpoch: number;
-  catalogRevision: number;
-  policyIdentity: BodyPolicyIdentity;
-  actionId: string;
-  canonicalBoundArgs: Readonly<Record<string, BodyCanonicalValue>>;
-  derivedResourceClaims: Readonly<Record<string, string>>;
-  deadlineMs: number;
-}>;
-export type BodyNodeAdmissionGrant = BodyNodeAdmissionChallenge &
-  Readonly<{
-    grantId: string;
-    attachmentGeneration: string;
-    policyRevision: string;
-    executionBinding: BodyExecutionBinding | null;
-  }>;
-export type BodyNodeAdmissionResult =
-  | (BodyNodeAdmissionGrant & Readonly<{ result: "granted" }>)
-  | (BodyNodeAdmissionChallenge & Readonly<{ result: "rejected"; code: string }>)
-  | (BodyNodeAdmissionChallenge & Readonly<{ result: "unavailable"; code: string }>);
-
-export type BodyNodeAdmissionChallengeHandler = (
-  challenge: BodyNodeAdmissionChallenge,
-) => Promise<BodyNodeAdmissionResult> | BodyNodeAdmissionResult;
+export type {
+  BodyCanonicalValue,
+  BodyExecutionBinding,
+  BodyNodeAdmissionChallenge,
+  BodyNodeAdmissionChallengeHandler,
+  BodyNodeAdmissionGrant,
+  BodyNodeAdmissionResult,
+  BodyPolicyIdentity,
+  FarmhandPolicyIdentity,
+} from "./protocol-body-admission.js";
 
 export type Envelope<TType extends string, TPayload> = Readonly<{
   protocolVersion: number;
@@ -1637,127 +1655,29 @@ export type ExecutionReceiptQuery = Readonly<{
   idempotencyKey: string;
 }>;
 
-type NavigationSelector = Readonly<{
-  kind: "label" | "ref";
-  label: string | null;
-  ref: string | null;
-}>;
-
-/**
- * One engine content-table query: a table name, and optionally one row of it.
- *
- * `table` is an ENGINE table name (`FarmAnimals`, `Shops`, `Machines`, ...), resolved by the Mod against its own
- * registry. It is a free string here on purpose: the Mod is the authority on which tables exist, so a table added to
- * a future game version needs no Host edit, and a name the engine does not have comes back as a named `unknown_table`
- * rather than as an empty answer.
- */
-export type DataQueryRequest = Readonly<{ table: string; key: string | null }>;
-
-/**
- * A projected field value. Scalars, string arrays and null only: a row is never a nested document.
- *
- * `null` is a real answer - `FarmAnimalData.HarvestTool` is null for a hen - and it is distinct from an ABSENT key,
- * which means the projection does not carry that field at all. Two different facts must not share one spelling.
- */
-export type DataQueryFieldValue = string | number | boolean | null | readonly (string | number | boolean)[];
-
-/** One content-table row, projected by the Mod to the fields that decide an action. */
-export type DataQueryRow = Readonly<{ id: string; fields: Readonly<Record<string, DataQueryFieldValue>> }>;
-
-/**
- * The answer to one content-table query.
- *
- * `population` is how many rows the table has, and it is -1 exactly when no table was found to count. That is what
- * keeps "the table is empty", "the table has no such row" and "there is no such table" three different answers.
- */
-export type DataQueryResult =
-  | Readonly<{
-      status: "index";
-      table: string;
-      population: number;
-      ids: readonly string[];
-      row: null;
-      detail: null;
-    }>
-  | Readonly<{
-      status: "row";
-      table: string;
-      population: number;
-      ids: null;
-      row: DataQueryRow;
-      detail: null;
-    }>
-  | Readonly<{
-      status: "absent_row" | "unknown_table" | "not_projectable";
-      table: string;
-      population: number;
-      ids: null;
-      row: null;
-      detail: string;
-    }>;
-
-/**
- * One rectangle question: the tiles `x..x+w-1` by `y..y+h-1` of the actor's current location.
- *
- * The four numbers are bounded by the wire's own corruption bound on both sides; the AREA bound belongs to the Mod's
- * answer (`area_too_large`), not to this frame, because a caller that asks for 11x10 must be told the limit rather than
- * have its request rejected with no statement of it.
- */
-export type TileAreaRequest = Readonly<{ x: number; y: number; w: number; h: number }>;
-
-/**
- * One tile of a rectangle: the facts a planner decides from, each owned by one function on the Mod.
- *
- * `tillable` is the Hoe's own admission predicate, `passable` the planner's own step test, and `occupant` the engine's
- * stored thing on the tile (`none` when free). There is no `fixture` field: a fixture plants real engine entities, so
- * the occupant and soil facts already carry it.
- *
- * TWO OCCUPANT FIELDS, TWO VOCABULARIES: `occupant` names the engine's runtime TYPE, and `occupantKind` names what
- * stands there in the words a `for_each` `where: [{ occupant: ... }]` filter uses (`TileOccupancy.Of`, the function the
- * pass's own row reads). A weed is `object` in the first and `weed` in the second; a crop tile is `none` in the first
- * and `crop` in the second, so a filter written against `occupant` claims nothing.
- */
-export type TileAreaRow = Readonly<{
-  x: number;
-  y: number;
-  tillable: boolean;
-  occupant: string;
-  occupantKind: string;
-  hoed: boolean;
-  watered: boolean;
-  crop: boolean;
-  passable: boolean;
-}>;
-
-/**
- * The answer to one rectangle question.
- *
- * `status` is the Mod's own closed vocabulary and `detail` names the refusal in full
- * (`inspect_tiles_area_too_large:100:11x10`). `omitted` is what the answer dropped for any reason OTHER than the area
- * bound, so an answered rectangle satisfies `rows.length + omitted === w * h` - a bound can never truncate in silence.
- */
-export type TileAreaResult = Readonly<{
-  status: "answered" | "area_too_large" | "invalid_rectangle" | "off_map" | "world_unavailable";
-  detail: string | null;
-  x: number;
-  y: number;
-  w: number;
-  h: number;
-  location: string | null;
-  revision: number;
-  areaLimit: number;
-  rows: readonly TileAreaRow[] | null;
-  omitted: number;
-}>;
-
-export type NavigationReadRequest =
-  | Readonly<{ operation: "inspect_world_map"; args: Readonly<Record<string, never>> }>
-  | Readonly<{ operation: "inspect_world_map"; args: Readonly<{ nodeRef: string }> }>
-  | Readonly<{ operation: "inspect_world_map"; args: Readonly<{ cursor: string }> }>
-  | Readonly<{ operation: "find_destination"; args: Readonly<{ query: string }> }>;
-
-/** Typed, read-only scene observation request. The Mod applies the default radius when omitted. */
-export type ObserveSceneRequest = Readonly<{ radius?: number }>;
+export type {
+  DataQueryFieldValue,
+  DataQueryRequest,
+  DataQueryResult,
+  DataQueryRow,
+  DestinationIndexRequest,
+  DestinationIndexResult,
+  DestinationIndexRow,
+  DestinationMatchReason,
+  DestinationSelectorPosition,
+  NamedDestinationSelector,
+  NavigationReadRequest,
+  NavigationReadResult,
+  ObserveSceneRequest,
+  TileAreaRequest,
+  TileAreaResult,
+  TileAreaRow,
+} from "./protocol-observe-navigation.js";
+export {
+  isValidNavigationReadRequest,
+  isValidObserveSceneRequest,
+  readDestinationSelector,
+} from "./protocol-observe-navigation.js";
 
 export type ObserveSceneAffordance = Readonly<{
   ref: string;
@@ -1829,122 +1749,6 @@ export type ObserveSceneGround = Readonly<{
   exceptions: readonly ObserveSceneGroundTile[];
   omittedExceptionTileCount: number;
 }>;
-
-type NavigationWorldMapEntry = Readonly<{
-  label: string;
-  contextLabel: string | null;
-  nodeRef: string | null;
-  destination: NavigationSelector | null;
-}>;
-
-type NavigationSearchCandidate = Readonly<{
-  label: string;
-  contextLabel: string | null;
-  destination: NavigationSelector;
-  unlockState: "unknown";
-}>;
-
-export type DestinationMatchReason = "exact_current_locale" | "exact_fallback_locale" | "exact_alias";
-export type NavigationReadResult =
-  | Readonly<{
-      status: "succeeded";
-      reason: "world_map_observed";
-      entries: readonly NavigationWorldMapEntry[];
-      nextCursor: string | null;
-      candidates: null;
-      destination: null;
-      unlockState: null;
-    }>
-  | Readonly<{
-      status: "resolved";
-      reason: DestinationMatchReason;
-      entries: null;
-      nextCursor: null;
-      candidates: null;
-      destination: NavigationSelector;
-      unlockState: "unknown";
-    }>
-  | Readonly<{
-      status: "candidates";
-      reason: "ambiguous_exact" | "fuzzy_match";
-      entries: null;
-      nextCursor: null;
-      candidates: readonly NavigationSearchCandidate[];
-      destination: null;
-      unlockState: null;
-    }>
-  | Readonly<{
-      status: "not_found" | "invalid" | "blocked";
-      reason: string;
-      entries: null;
-      nextCursor: null;
-      candidates: null;
-      destination: null;
-      unlockState: null;
-    }>;
-
-/**
- * One destination's published names: every spelling this generation's directory DECLARES for one place, and the opaque
- * handle that names the place itself.
- *
- * <p>
- * WHY THE FIELDS ARE SPLIT BY WHERE A NAME CAME FROM. The Mod is the only side that can read `Data/Locations`, the
- * world-map area labels, `Data/Characters` and `Data/Shops`, so it publishes what each name IS - the place's own label in
- * this locale and in the fallback locale, the other spellings it declares, the residents that live there, the goods its
- * shop sells. How much each of those counts towards a match is a ranking decision, and ranking is the Host's business
- * (`design/adr/0014-thin-stardew-mod.md`: the Mod does not interpret, sort or compose), so the weights are not published
- * and are not the Mod's to state.
- * </p>
- * <p>
- * `ref` is the place's `dr1_` handle, minted once per destination identity for this publication and bound to the same
- * runtime, scope and source generation as every other Navigation handle. A caller who copies one into the next call is
- * held to the handle's own five-minute life, exactly as it was held to the one `find_destination` used to mint per query.
- * Two rows may share one handle: the farm's water landmark declares the farm's identity on purpose so arrival semantics
- * keep working, and a handle names the IDENTITY, not a spelling.
- * </p>
- */
-export type DestinationIndexRow = Readonly<{
-  label: string;
-  contextLabel: string | null;
-  fallbackLabel: string | null;
-  aliases: readonly string[];
-  relatedNpcs: readonly string[];
-  serviceTerms: readonly string[];
-  ref: string;
-}>;
-
-/** One destination-name publication request: the whole directory of the current generation, and nothing else. */
-export type DestinationIndexRequest = Readonly<Record<string, never>>;
-
-/**
- * One generation's flat destination-name directory.
- *
- * <p>
- * `blocked` is the Mod's own named refusal to publish at all (`world_map_unavailable`, `destination_index_too_large`), and
- * it carries no half list: a directory the Mod could not publish completely is not a directory the Host may match against,
- * because a missing row would silently turn "that place does not exist" into a true answer.
- * </p>
- * <p>
- * The Host holds no copy between calls. Each `find_destination` asks for the directory again, so the publication is read
- * as the fresh fact it is: two answers for one `generation` cannot disagree about anything a caller sees, because the
- * generation is derived from the destination identities themselves (`DerivedDestinationSet.ComputeGeneration`) and the
- * names are re-read from the live world with it. That is the whole of the staleness rule - there is no cached list to
- * replace and no revision to compare.
- * </p>
- */
-export type DestinationIndexResult =
-  | Readonly<{
-      status: "index";
-      reason: "destination_index_published";
-      generation: string;
-      destinations: readonly DestinationIndexRow[];
-    }>
-  | Readonly<{
-      status: "blocked";
-      reason: string;
-      generation: null;
-      destinations: null;
-    }>;
 
 export type LocalObservation = Readonly<{
   location: string;
@@ -2306,58 +2110,23 @@ export type ActionRegistration = Readonly<{
   descriptor?: ActionRegistrationDescriptor;
 }>;
 
-/** Typed destination selector accepted by the C# Body Program wire contract. */
-type BodyProgramDestinationSelector = Readonly<{ kind: "label"; label: string } | { kind: "ref"; ref: string }>;
-/**
- * Exact Host runtime value. Scalar kinds retain canonicalValue; destination_selector retains its typed object payload.
- *
- * THERE IS NO DECLARATIVE KIND. `loop` used to be one: the `for_each` plan form carried whole, because expansion happened
- * on the game thread against live state. The script is JavaScript, so a batch is a `for` over a snapshot family and every
- * node this compiler writes is an ordinary action with scalar arguments - which is also what makes the program readable
- * on the way back in.
- */
-type BodyProgramRuntimeValue =
-  | Readonly<{ type: "integer" | "string" | "boolean"; canonicalValue: string }>
-  | Readonly<{ type: "destination_selector"; destination: BodyProgramDestinationSelector }>;
-type BodyProgramFactReference = Readonly<{ nodeId: string; factName: string }>;
-type BodyProgramNode = Readonly<{
-  nodeId: string;
-  actionId: string;
-  arguments: Readonly<Record<string, BodyProgramRuntimeValue>>;
-  /** The CONSUMPTION edge: not startable until these succeeded, and skipped when one fails. */
-  dependsOn: readonly string[];
-  /**
-   * The ORDERING edge: not startable until these are terminal, and never skipped. Absent means no such edge - the
-   * meaning the field has had since it reached the wire (`isBodyProgramNode` reads absent and empty alike).
-   */
-  orderedAfter?: readonly string[];
-  bindings: Readonly<Record<string, BodyProgramFactReference>>;
-}>;
-/**
- * Frozen maximum Body Program node count on the WIRE, shared with C# `BodyProgramValidation.MaximumNodes`.
- *
- * A corruption bound like `MAX_NATIVE_NOTICES` below it, not a budget: a 16-node program is ordinary, so this refuses a
- * peer that could not have written this journal rather than limiting what one plan may do. It was 16, which meant the
- * reader enforced the writer's policy - see the C# declaration for the measurement (8 of 26 programs sat exactly on it).
- */
+export type {
+  BodyProgramCandidateRequest,
+  BodyProgramEventsRequest,
+  BodyProgramEventsResult,
+  BodyProgramStatusRequest,
+  BodyProgramStatusResult,
+  BodyProgramStatusSnapshot,
+  BodyProgramStopRequest,
+  BodyProgramStopResult,
+  BodyProgramSubmitResult,
+} from "./protocol-body-program.js";
 export const MAX_BODY_PROGRAM_NODES = 256;
 /** Frozen native-notice bounds, shared with the C# NativeNoticeObserver. */
 const MAX_NATIVE_NOTICES = 8;
 const MAX_NATIVE_NOTICE_CHARS = 512;
 /** Frozen per-node binding-map bound, aligned with the existing C# Core verifier bound of 4. */
 export const MAX_BODY_PROGRAM_BINDINGS_PER_NODE = 4;
-export type BodyProgramCandidateRequest = Readonly<{ programId: string; nodes: readonly BodyProgramNode[] }>;
-export type BodyProgramStatusRequest = Readonly<{ programId?: string }>;
-
-/**
- * A stop, fenced by the caller's STOP epoch.
- *
- * `stopEpoch` is not a timestamp and not a retry counter: the Mod refuses a stop whose epoch is not strictly greater than
- * the one already recorded for that program, which is what makes a replayed or reordered stop harmless. It has to travel
- * over the wire because only the Mod's journal can decide whether an intent is newer than the one that produced the
- * program.
- */
-export type BodyProgramStopRequest = Readonly<{ programId: string; stopEpoch: number }>;
 
 /**
  * Every node state the Mod's journal can settle a node in, in ONE declaration that also says what each one OWES a reader.
@@ -2469,164 +2238,6 @@ export const BODY_PROGRAM_PROOF_NODE_STATES: ReadonlySet<BodyProgramNodeState> =
  * here would truncate a table that is already whole, which is the drop this field exists to stop.
  */
 export const MAX_BODY_PROGRAM_PROOF_LENGTH = 4096;
-export type BodyProgramEventsRequest = Readonly<{ programId: string; cursor: number; pageSize: number }>;
-type BodyProgramDiagnostic = Readonly<{
-  severity: string;
-  code: string;
-  nodeId: string | null;
-  path: string;
-  message: string;
-}>;
-type BodyProgramVerification = Readonly<{
-  accepted: boolean;
-  catalogRevision: number;
-  diagnostics: readonly BodyProgramDiagnostic[];
-}>;
-type BodyProgramNodeStatus = Readonly<{
-  nodeId: string;
-  state: string;
-  nodeAttempt: number;
-  admissionAttempt: number;
-  /** Why the node holds this state, when the Mod recorded a reason. Absent when there is none. */
-  rejectionCode?: string | null;
-  /**
-   * Why a dispatched node settled without succeeding, in the action-owned receipt's own words
-   * (`door_out_of_range`, `player_not_actionable`). Only on `failed`/`cancelled`, absent otherwise.
-   *
-   * A cause, never proof of an effect: those states still carry no receipt, evidence, postcondition or facts.
-   */
-  failureCode?: string | null;
-  /**
-   * Where the caller can go instead, when the reason is that the target has no route.
-   *
-   * A hint, not evidence: it claims nothing happened and proves no effect, which is why it can ride beside `failureCode`
-   * on a node whose evidence is deliberately absent (ADR-006). `closest=49,14;closest_distance=1` is the shape.
-   */
-  hint?: string | null;
-  /**
-   * WHY a node settled without succeeding, in the refusing layer's own words - e.g.
-   * `owner=Pierre;owner_tile=4,17;actor_tile=4,19;radius=1`.
-   *
-   * A reason detail, never proof of an effect: it is legal exactly on the states the declaration
-   * `BODY_PROGRAM_REFUSAL_DETAIL_NODE_STATES` names and never on `succeeded`, which is the same footing `failureCode`
-   * has. Absent when the Mod had nothing more to say than the code, and the plan answer then says so instead of staying
-   * silent (`program-status-wait.ts:planNodeReasonDetail`).
-   */
-  refusalDetail?: string | null;
-  /**
-   * The journal's own diagnostic for a node whose outcome cannot be determined (`execution_uncertain`).
-   *
-   * Only on `recovery_required`. Without it that state reaches a caller as a state with no reason at all, and a reader
-   * that then has to say "no reason" would be saying something it already knew to be false.
-   */
-  recoveryDiagnostic?: string | null;
-  /**
-   * The pass's own row table - the Mod's `BodyProgramJournalNode.Evidence`, verbatim.
-   *
-   * One `for_each` node settles sixty tiles, and this is the sixty rows: which tile, which action, which state, which
-   * reason, and what was on it. A node that proved an effect carries it and no other state may; `round63`'s
-   * `plan_239_2793c52c60b8cadf` node `n02` settled `succeeded` and its own bundle kept `{nodeId, actionId, state}` and
-   * none of the table.
-   */
-  evidence?: string | null;
-  /**
-   * The pass's own verdict line - the Mod's `BodyProgramJournalNode.PostconditionVerification`, verbatim:
-   * `for_each_pass:decided=60:succeeded=45:left_alone=0:omitted=0`.
-   *
-   * The only field that says how many of the rows in `evidence` did the thing, and the only place a `partially_succeeded`
-   * batch says so on the row itself.
-   */
-  postconditionVerification?: string | null;
-  /**
-   * The action this node runs, from the journal's own compiled descriptor.
-   *
-   * REQUIRED, unlike every other addition here, because the whole point of it is that a reader that has lost its
-   * `programId` can still say what it did: a frame without it is one this Host refuses rather than one it reports as
-   * "an action that is not named".
-   */
-  actionId: string;
-  /**
-   * The tile this node addressed, read from the canonical arguments the Mod bound at admission. `x` and `y` travel
-   * together, and both are null for a node whose arguments name no tile - which is a fact, not a missing value.
-   */
-  x?: number | null;
-  y?: number | null;
-}>;
-export type BodyProgramStatusSnapshot = Readonly<{
-  programId: string;
-  state: string;
-  catalogRevision: number;
-  stopEpoch: number;
-  eventHighWater: number;
-  nodes: readonly BodyProgramNodeStatus[];
-}>;
-export type BodyProgramSubmitResult = Readonly<{
-  code: "accepted" | "rejected" | "idempotent" | "conflict" | "persistence_failure" | "quarantined";
-  verification: BodyProgramVerification;
-  snapshot: BodyProgramStatusSnapshot | null;
-}>;
-/**
- * One query answer: by id (`snapshot`) or, when the caller named no id, the journal's newest programs (`programs`).
- *
- * `programCount` is the journal's TOTAL on both paths, so a bounded page can be reported as "read 8 of 143" instead of
- * reading as a short history. Exactly one of the two paths is populated on a `found` answer; both are null when the query
- * did not succeed.
- */
-export type BodyProgramStatusResult = Readonly<{
-  code: "found" | "not_found" | "invalid_input";
-  snapshot: BodyProgramStatusSnapshot | null;
-  programs: readonly BodyProgramStatusSnapshot[] | null;
-  programCount: number;
-}>;
-/**
- * What a stop answers: the controller's own vocabulary, verbatim.
- *
- * The three codes a caller must be able to tell apart are `program_not_active` (nothing to stop - retrying is pointless),
- * `invalid_input` (the epoch was not newer than the one on record - retrying with the same epoch is wrong) and
- * `persistence_write_failed` (the journal could not record the cancellation - retrying is dangerous until that resolves).
- * Folding them into a boolean would collapse all three into "no".
- */
-export type BodyProgramStopResult = Readonly<{
-  code:
-    | "succeeded"
-    | "not_found"
-    | "invalid_input"
-    | "program_not_active"
-    | "node_not_eligible"
-    | "policy_identity_stale"
-    | "grant_mismatch"
-    | "execution_binding_mismatch"
-    | "fact_provenance_mismatch"
-    | "invalid_fact"
-    | "terminal_proof_missing"
-    | "recovery_required"
-    | "persistence_write_failed"
-    | "deadline_expired";
-  snapshot: BodyProgramStatusSnapshot | null;
-}>;
-/**
- * One addressed journal event.
- *
- * `atMs` is the Mod's own monotonic stamp of the moment it appended this event - the native dispatch on
- * `native_dispatch`, the action's settlement on `node_completed`/`node_settled` - carried verbatim so no reader has to
- * substitute the moment it received the frame for the moment the game acted.
- */
-type BodyProgramEvent = Readonly<{
-  cursor: number;
-  programId: string;
-  kind: string;
-  catalogRevision: number;
-  nodeId: string | null;
-  nodeAttempt: number | null;
-  atMs: number;
-}>;
-export type BodyProgramEventsResult = Readonly<{
-  programId: string;
-  code: "found" | "not_found" | "invalid_input";
-  events: readonly BodyProgramEvent[];
-  nextCursor: number;
-  highWater: number;
-}>;
 
 /**
  * The player's action policy, pushed to a RUNNING Mod.
@@ -3213,232 +2824,7 @@ export function validateBridgeMessage(value: unknown, expectedScope: Scope, nowM
   }
 }
 
-export function validateBodyNodeAdmissionPayload(value: unknown, grant = false): string | null {
-  if (!isRecord(value)) return grant ? "invalid_body_node_admission_grant" : "invalid_body_node_admission_challenge";
-  return grant ? validateBodyNodeAdmissionGrant(value) : validateBodyNodeAdmissionChallenge(value);
-}
-
-function validateBodyNodeAdmissionResult(value: Record<string, unknown>): string | null {
-  if (value.result === "granted") {
-    if (
-      !hasExactKeys(value, [
-        "result",
-        "programId",
-        "nodeId",
-        "nodeAttempt",
-        "admissionAttempt",
-        "stopEpoch",
-        "catalogRevision",
-        "policyIdentity",
-        "actionId",
-        "canonicalBoundArgs",
-        "derivedResourceClaims",
-        "deadlineMs",
-        "grantId",
-        "attachmentGeneration",
-        "policyRevision",
-        "executionBinding",
-      ])
-    )
-      return "invalid_body_node_admission_result";
-    const { result: _result, ...grant } = value;
-    return validateBodyNodeAdmissionGrant(grant);
-  }
-  if (value.result === "rejected" || value.result === "unavailable") {
-    if (
-      !hasExactKeys(value, [
-        "result",
-        "code",
-        "programId",
-        "nodeId",
-        "nodeAttempt",
-        "admissionAttempt",
-        "stopEpoch",
-        "catalogRevision",
-        "policyIdentity",
-        "actionId",
-        "canonicalBoundArgs",
-        "derivedResourceClaims",
-        "deadlineMs",
-      ])
-    )
-      return "invalid_body_node_admission_result";
-    if (
-      typeof value.code !== "string" ||
-      !isReasonCode(value.code) ||
-      (value.result === "unavailable" && !value.code.startsWith("admission_unavailable"))
-    )
-      return "invalid_body_node_admission_result";
-    const { result: _result, code: _code, ...challenge } = value;
-    return validateBodyNodeAdmissionChallenge(challenge);
-  }
-  return "invalid_body_node_admission_result";
-}
-
-function validateBodyNodeAdmissionChallenge(value: Record<string, unknown>, grant = false): string | null {
-  const base = [
-    "programId",
-    "nodeId",
-    "nodeAttempt",
-    "admissionAttempt",
-    "stopEpoch",
-    "catalogRevision",
-    "policyIdentity",
-    "actionId",
-    "canonicalBoundArgs",
-    "derivedResourceClaims",
-    "deadlineMs",
-  ];
-  if (grant) base.push("grantId", "attachmentGeneration", "policyRevision", "executionBinding");
-  if (
-    !hasExactKeys(value, base) ||
-    !isOpaqueId(value.programId) ||
-    !isOpaqueId(value.nodeId) ||
-    !isOpaqueId(value.actionId)
-  )
-    return "invalid_body_node_admission_challenge";
-  if (
-    !["nodeAttempt", "admissionAttempt"].every(
-      (k) => isPositiveSafeInteger(value[k]) && (value[k] as number) <= 2_147_483_647,
-    ) ||
-    !["stopEpoch", "catalogRevision"].every((k) => isNonNegativeSafeInteger(value[k])) ||
-    !isPositiveSafeInteger(value.deadlineMs)
-  )
-    return "invalid_body_node_admission_challenge";
-  if (
-    !isRecord(value.policyIdentity) ||
-    !hasExactKeys(value.policyIdentity, ["value", "capabilityRevision"]) ||
-    !isAdmissionOpaque(value.policyIdentity.value) ||
-    !isNonNegativeSafeInteger(value.policyIdentity.capabilityRevision) ||
-    !isRecord(value.canonicalBoundArgs) ||
-    !isRecord(value.derivedResourceClaims)
-  )
-    return "invalid_body_node_admission_challenge";
-  return Object.keys(value.derivedResourceClaims).length <= 16 &&
-    Object.keys(value.canonicalBoundArgs).length <= 32 &&
-    Object.entries(value.derivedResourceClaims).every(
-      ([k, v]) => isResourceClaimKey(k) && isDerivedResourceClaimValue(v),
-    ) &&
-    Object.entries(value.canonicalBoundArgs).every(([k, v]) => isAdmissionMapKey(k) && isBodyCanonicalValue(v))
-    ? null
-    : "invalid_body_node_admission_challenge";
-}
-function validateBodyNodeAdmissionGrant(value: Record<string, unknown>): string | null {
-  const err = validateBodyNodeAdmissionChallenge(value, true);
-  if (err) return "invalid_body_node_admission_grant";
-  if (
-    !hasExactKeys(value, [
-      "programId",
-      "nodeId",
-      "nodeAttempt",
-      "admissionAttempt",
-      "stopEpoch",
-      "catalogRevision",
-      "policyIdentity",
-      "actionId",
-      "canonicalBoundArgs",
-      "derivedResourceClaims",
-      "deadlineMs",
-      "grantId",
-      "attachmentGeneration",
-      "policyRevision",
-      "executionBinding",
-    ]) ||
-    !isOpaqueId(value.grantId) ||
-    !isAdmissionOpaque(value.attachmentGeneration) ||
-    !isAdmissionOpaque(value.policyRevision)
-  )
-    return "invalid_body_node_admission_grant";
-  const binding = value.executionBinding;
-  return binding === null ||
-    (isRecord(binding) &&
-      hasExactKeys(binding, ["programId", "nodeId", "nodeAttempt", "requestId", "idempotencyKey", "executionId"]) &&
-      binding.programId === value.programId &&
-      binding.nodeId === value.nodeId &&
-      binding.nodeAttempt === value.nodeAttempt &&
-      isOpaqueId(binding.requestId) &&
-      isOpaqueId(binding.idempotencyKey) &&
-      isOpaqueId(binding.executionId))
-    ? null
-    : "invalid_body_node_admission_grant";
-}
-function isFarmhandPolicyIdentity(value: unknown): value is FarmhandPolicyIdentity {
-  return (
-    isRecord(value) &&
-    hasExactKeys(value, ["value", "capabilityRevision"]) &&
-    typeof value.value === "string" &&
-    /^[0-9a-f]{32}$/iu.test(value.value) &&
-    isPositiveSafeInteger(value.capabilityRevision)
-  );
-}
-
-function isAdmissionMapKey(value: unknown): value is string {
-  return isOpaqueId(value) && value !== "__proto__";
-}
-
-/** A resource-claim key's length bound, mirroring the Mod's `BodyProgramValidation.IsResourceClaimKey`. */
-const MAX_RESOURCE_CLAIM_KEY_LENGTH = 128;
-/**
- * The resource-claim key's segment bound. N segments need at least `2N - 1` characters, so 64 is the largest
- * count the length bound already allows; it is kept explicit because the contract names the bound, not to add
- * a second restriction on top of the length.
- */
-const MAX_RESOURCE_CLAIM_KEY_SEGMENTS = 64;
-
-/**
- * A derived resource claim's KEY: one or more lowercase identifier segments joined by `:`, so `embodied_actor`
- * and `tool:scythe` are the same shape. This is the Mod's own rule (`BodyProgramValidation.IsResourceClaimKey`)
- * and the reason the claim map cannot reuse `isAdmissionMapKey`: the key IS the resource identity the Mod
- * derives, persists and conflicts on, so it is admitted by name or refused, never re-spelled. The `__proto__`
- * refusal is kept from the old key rule so a JSON-owned key cannot be mistaken for an own property.
- * `canonicalBoundArgs` is a different map and keeps the bare rule, because the Mod parses those names with
- * `IsOpaqueId` (BridgeProtocol) and `IsIdentifier` (journal) and can never carry a colon.
- */
-function isResourceClaimKey(value: unknown): value is string {
-  if (typeof value !== "string" || value.length < 1 || value.length > MAX_RESOURCE_CLAIM_KEY_LENGTH) return false;
-  if (value === "__proto__") return false;
-  const segments = value.split(":");
-  if (segments.length > MAX_RESOURCE_CLAIM_KEY_SEGMENTS) return false;
-  return segments.every((segment) => /^[a-z0-9_]+$/u.test(segment));
-}
-
-/**
- * A derived resource claim's VALUE: an opaque id (a scoped player, an action identity) or the claim-key form
- * the Mod publishes verbatim for a tool-family claim (`tool:scythe` names itself on both sides of the map).
- * Mirrors the Mod's `ReadResourceClaimValue`.
- */
-function isDerivedResourceClaimValue(value: unknown): value is string {
-  return isOpaqueId(value) || isResourceClaimKey(value);
-}
-function isAdmissionOpaque(value: unknown): value is string {
-  return (
-    typeof value === "string" &&
-    value.length >= 1 &&
-    value.length <= 4096 &&
-    !/[\u0000-\u001f\u007f-\u009f]/u.test(value)
-  );
-}
-function isBodyCanonicalValue(value: unknown): boolean {
-  if (!isRecord(value)) return false;
-  if (value.type === "destination_selector")
-    return (
-      hasExactKeys(value, ["type", "destination"]) && readDestinationSelector(value.destination, "argument") !== null
-    );
-  if (
-    !hasExactKeys(value, ["type", "canonicalValue"]) ||
-    typeof value.canonicalValue !== "string" ||
-    value.canonicalValue.length > 512
-  )
-    return false;
-  if (value.type === "string") return true;
-  if (value.type === "boolean") return value.canonicalValue === "true" || value.canonicalValue === "false";
-  if (value.type !== "integer" || !/^(?:0|-?[1-9][0-9]*)$/u.test(value.canonicalValue)) return false;
-  const integer = BigInt(value.canonicalValue);
-  return integer >= -9223372036854775808n && integer <= 9223372036854775807n;
-}
-function isPositiveSafeInteger(value: unknown): value is number {
-  return Number.isSafeInteger(value) && (value as number) > 0;
-}
+export { validateBodyNodeAdmissionPayload };
 
 const OBSERVE_SCENE_KINDS = new Set([
   "npc",
@@ -3456,546 +2842,20 @@ const OBSERVE_SCENE_KINDS = new Set([
   "artifact_spot",
 ]);
 const OBSERVE_SCENE_DIRECTIONS = new Set(["North", "South", "East", "West", "CurrentTile"]);
-const OBSERVE_SCENE_TRUNCATION_REASON_SET = new Set<string>(OBSERVE_SCENE_TRUNCATION_REASON_VALUES);
 const SCENE_GROUND_KINDS = new Set(["grass", "dirt", "stone", "wood", "other"]);
-const MAXIMUM_SCENE_GROUND_EXCEPTIONS = 12;
+const OBSERVE_SCENE_VOCABULARY_RULES: ObserveSceneVocabularyRules = Object.freeze({
+  kinds: OBSERVE_SCENE_KINDS,
+  directions: OBSERVE_SCENE_DIRECTIONS,
+  groundKinds: SCENE_GROUND_KINDS,
+  truncationReasons: new Set<string>(OBSERVE_SCENE_TRUNCATION_REASON_VALUES),
+});
 
-/**
- * Validate the ground summary. `null` means the Mod did not scan tiles, which is
- * different from "scanned and found nothing"; the counts must otherwise stay
- * self-consistent so the Agent can trust `dominantTileCount`.
- */
-function validateObserveSceneGround(value: unknown): boolean {
-  if (value === null) return true;
-  if (
-    !isRecord(value) ||
-    !hasExactKeys(value, [
-      "dominantKind",
-      "dominantTileCount",
-      "scannedTileCount",
-      "exceptions",
-      "omittedExceptionTileCount",
-    ])
-  )
-    return false;
-  if (typeof value.dominantKind !== "string" || !SCENE_GROUND_KINDS.has(value.dominantKind)) return false;
-  if (!Number.isSafeInteger(value.dominantTileCount) || (value.dominantTileCount as number) < 0) return false;
-  if (!Number.isSafeInteger(value.scannedTileCount) || (value.scannedTileCount as number) < 0) return false;
-  if ((value.dominantTileCount as number) > (value.scannedTileCount as number)) return false;
-  if (!Number.isSafeInteger(value.omittedExceptionTileCount) || (value.omittedExceptionTileCount as number) < 0)
-    return false;
-  if (!Array.isArray(value.exceptions) || value.exceptions.length > MAXIMUM_SCENE_GROUND_EXCEPTIONS) return false;
-  return value.exceptions.every(
-    (tile) =>
-      isRecord(tile) &&
-      hasExactKeys(tile, ["tileX", "tileY", "kind"]) &&
-      Number.isSafeInteger(tile.tileX) &&
-      Number.isSafeInteger(tile.tileY) &&
-      typeof tile.kind === "string" &&
-      SCENE_GROUND_KINDS.has(tile.kind),
-  );
-}
-
-export function isValidObserveSceneRequest(value: unknown): value is ObserveSceneRequest {
-  return isRecord(value) && validateObserveSceneRequest(value) === null;
+export function validateObserveSceneResult(value: Record<string, unknown>): string | null {
+  return validateObserveSceneResultWithRules(value, OBSERVE_SCENE_VOCABULARY_RULES);
 }
 
 export function isValidObserveSceneResult(value: unknown): value is ObserveSceneResult {
   return isRecord(value) && validateObserveSceneResult(value) === null;
-}
-
-function validateObserveSceneRequest(value: Record<string, unknown>): string | null {
-  if (hasExactKeys(value, [])) return null;
-  return hasExactKeys(value, ["radius"]) &&
-    Number.isSafeInteger(value.radius) &&
-    (value.radius as number) >= 0 &&
-    (value.radius as number) <= 30
-    ? null
-    : "invalid_observe_scene_request";
-}
-
-function validateObserveSceneResult(value: Record<string, unknown>): string | null {
-  if (
-    !hasExactKeys(value, [
-      "observationId",
-      "currentLocation",
-      "currentRegion",
-      "affordances",
-      "summary",
-      "partial",
-      "truncatedReason",
-      "ground",
-    ]) ||
-    !isOpaqueId(value.observationId) ||
-    !boundedSceneText(value.currentLocation, 128) ||
-    !boundedSceneText(value.currentRegion, 128) ||
-    !boundedSceneText(value.summary, 512) ||
-    typeof value.partial !== "boolean" ||
-    !Array.isArray(value.affordances) ||
-    value.affordances.length > 20 ||
-    (value.partial
-      ? typeof value.truncatedReason !== "string" || !OBSERVE_SCENE_TRUNCATION_REASON_SET.has(value.truncatedReason)
-      : value.truncatedReason !== null) ||
-    !validateObserveSceneGround(value.ground)
-  )
-    return "invalid_observe_scene_result";
-  const refs = new Set<string>();
-  return value.affordances.every((affordance) => {
-    // `reachable` and `identity` are OPTIONAL and independent.
-    //
-    // `reachable` is tri-state: `false` is a measured no, ABSENT or null is undecided (nobody checked), and a `null` may
-    // never read as `false`. `identity` is the id the advertised action validates - published only for the kinds whose
-    // action has one, because the payload is measured against a byte ceiling.
-    //
-    // Both are decided BEFORE the exact-key check: a key set that does not name every field the Mod may send refuses
-    // every observation that uses one, and that closed the bridge at `round16` (`invalid_observe_scene_result`) exactly as
-    // it did when `sceneTarget` was added to the catalog and `chest_retrieve`'s host branch still expected the old shape.
-    const allowReachable = affordance.reachable !== undefined;
-    const allowIdentity = affordance.identity !== undefined;
-    const expectedKeys = ["ref", "kind", "name", "distance", "direction", "actionHint"];
-    if (allowReachable) expectedKeys.push("reachable");
-    if (allowIdentity) expectedKeys.push("identity");
-    if (
-      !isRecord(affordance) ||
-      !hasExactKeys(affordance, expectedKeys) ||
-      (allowIdentity && !boundedSceneText(affordance.identity, 128)) ||
-      !isSceneReference(affordance.ref) ||
-      typeof affordance.kind !== "string" ||
-      !OBSERVE_SCENE_KINDS.has(affordance.kind) ||
-      !boundedSceneText(affordance.name, 128) ||
-      !Number.isSafeInteger(affordance.distance) ||
-      (affordance.distance as number) < 0 ||
-      (affordance.distance as number) > 30 ||
-      typeof affordance.direction !== "string" ||
-      !OBSERVE_SCENE_DIRECTIONS.has(affordance.direction) ||
-      (affordance.actionHint !== null && !boundedSceneText(affordance.actionHint, 160)) ||
-      (allowReachable && affordance.reachable !== null && typeof affordance.reachable !== "boolean") ||
-      refs.has(affordance.ref)
-    )
-      return false;
-    refs.add(affordance.ref as string);
-    return true;
-  })
-    ? null
-    : "invalid_observe_scene_result";
-}
-
-function boundedSceneText(value: unknown, maximumLength: number): value is string {
-  return (
-    typeof value === "string" &&
-    value.length >= 1 &&
-    value.length <= maximumLength &&
-    !/[\u0000-\u001f\u007f\u0080-\u009f]/u.test(value)
-  );
-}
-
-function isSceneReference(value: unknown): value is string {
-  return typeof value === "string" && /^sr1_[A-Za-z0-9_-]{16}$/.test(value);
-}
-
-function validateDataQueryRequest(value: Record<string, unknown>): string | null {
-  if (!hasExactKeys(value, ["table", "key"])) return "invalid_data_query_request";
-  if (!isBoundedNonEmptyString(value.table, 64)) return "invalid_data_query_request";
-  if (value.key !== null && !isBoundedNonEmptyString(value.key, 128)) return "invalid_data_query_request";
-  return null;
-}
-
-/**
- * A content-table answer, in the Mod's own closed vocabulary.
- *
- * `population` is -1 exactly when no table was found to count, and every status that carries no rows says why in
- * `detail`: an answer that names nothing is the defect this shape exists to prevent.
- */
-function validateDataQueryResult(value: Record<string, unknown>): string | null {
-  if (!hasExactKeys(value, ["status", "table", "population", "ids", "row", "detail"]))
-    return "invalid_data_query_result";
-  if (!isBoundedNonEmptyString(value.table, 64)) return "invalid_data_query_result";
-  if (typeof value.population !== "number" || !Number.isSafeInteger(value.population))
-    return "invalid_data_query_result";
-  if (value.status === "index")
-    return value.population >= 0 && isDataQueryIds(value.ids) && value.row === null && value.detail === null
-      ? null
-      : "invalid_data_query_result";
-  if (value.status === "row")
-    return value.population >= 0 && value.ids === null && isDataQueryRow(value.row) && value.detail === null
-      ? null
-      : "invalid_data_query_result";
-  if (value.status === "absent_row" || value.status === "unknown_table" || value.status === "not_projectable")
-    return value.population >= -1 &&
-      value.ids === null &&
-      value.row === null &&
-      isBoundedNonEmptyString(value.detail, 512)
-      ? null
-      : "invalid_data_query_result";
-  return "invalid_data_query_result";
-}
-
-/** The wire's own bound on one rectangle coordinate and one side, mirrored by the Mod's request parser. */
-const TILE_AREA_COORDINATE_LIMIT = 1000;
-const TILE_AREA_SIDE_LIMIT = 1000;
-/** The Mod's own area bound (`TileAreaQuery.AreaLimit`), which is also the widest row list one answer can carry. */
-const TILE_AREA_ROW_LIMIT = 100;
-
-/**
- * One rectangle question.
- *
- * The AREA bound is deliberately absent here: a request for 11x10 must reach the Mod, whose answer names the limit and
- * the requested size. Refusing it at this layer would turn a stated bound into a schema error that states nothing.
- */
-function validateTileAreaRequest(value: Record<string, unknown>): string | null {
-  if (!hasExactKeys(value, ["x", "y", "w", "h"])) return "invalid_tile_area_request";
-  const coordinate = (entry: unknown): boolean =>
-    Number.isSafeInteger(entry) && Math.abs(entry as number) <= TILE_AREA_COORDINATE_LIMIT;
-  const side = (entry: unknown): boolean =>
-    Number.isSafeInteger(entry) && (entry as number) >= 1 && (entry as number) <= TILE_AREA_SIDE_LIMIT;
-  return coordinate(value.x) && coordinate(value.y) && side(value.w) && side(value.h)
-    ? null
-    : "invalid_tile_area_request";
-}
-
-/**
- * One rectangle answer, in the Mod's own closed vocabulary.
- *
- * The rectangle is echoed on every status so a refusal names the question it refused, and the answered arm carries the
- * population invariant that makes a silent truncation impossible: `rows.length + omitted === w * h`.
- */
-function validateTileAreaResult(value: Record<string, unknown>): string | null {
-  if (
-    !hasExactKeys(value, [
-      "status",
-      "detail",
-      "x",
-      "y",
-      "w",
-      "h",
-      "location",
-      "revision",
-      "areaLimit",
-      "rows",
-      "omitted",
-    ])
-  )
-    return "invalid_tile_area_result";
-  if (!["x", "y", "w", "h"].every((key) => Number.isSafeInteger(value[key]))) return "invalid_tile_area_result";
-  if (!isNonNegativeSafeInteger(value.revision) || !isPositiveSafeInteger(value.areaLimit))
-    return "invalid_tile_area_result";
-  if (!isNonNegativeSafeInteger(value.omitted)) return "invalid_tile_area_result";
-  if (value.status === "answered") {
-    if (!boundedSceneText(value.location, 128) || value.detail !== null) return "invalid_tile_area_result";
-    const rows = value.rows;
-    if (
-      !Array.isArray(rows) ||
-      rows.length > TILE_AREA_ROW_LIMIT ||
-      (value.w as number) * (value.h as number) !== rows.length + (value.omitted as number)
-    )
-      return "invalid_tile_area_result";
-    return rows.every((row) => isTileAreaRow(row)) ? null : "invalid_tile_area_result";
-  }
-  if (
-    value.status === "area_too_large" ||
-    value.status === "invalid_rectangle" ||
-    value.status === "off_map" ||
-    value.status === "world_unavailable"
-  )
-    return value.rows === null && value.location === null && isBoundedNonEmptyString(value.detail, 512)
-      ? null
-      : "invalid_tile_area_result";
-  return "invalid_tile_area_result";
-}
-
-function isTileAreaRow(value: unknown): value is TileAreaRow {
-  return (
-    isRecord(value) &&
-    hasExactKeys(value, ["x", "y", "tillable", "occupant", "occupantKind", "hoed", "watered", "crop", "passable"]) &&
-    Number.isSafeInteger(value.x) &&
-    Number.isSafeInteger(value.y) &&
-    typeof value.tillable === "boolean" &&
-    isBoundedNonEmptyString(value.occupant, 64) &&
-    isBoundedNonEmptyString(value.occupantKind, 64) &&
-    typeof value.hoed === "boolean" &&
-    typeof value.watered === "boolean" &&
-    typeof value.crop === "boolean" &&
-    typeof value.passable === "boolean"
-  );
-}
-
-function isDataQueryIds(value: unknown): value is readonly string[] {
-  return Array.isArray(value) && value.length <= 4096 && value.every((id) => isBoundedNonEmptyString(id, 128));
-}
-
-/** One projected row: an id, and the fields the Mod kept - scalars and string arrays only, never a nested document. */
-function isDataQueryRow(value: unknown): value is DataQueryRow {
-  if (!isRecord(value) || !hasExactKeys(value, ["id", "fields"]) || !isBoundedNonEmptyString(value.id, 128))
-    return false;
-  if (!isRecord(value.fields)) return false;
-  const fields = Object.entries(value.fields);
-  if (fields.length > 32) return false;
-  return fields.every(([, field]) => isDataQueryFieldValue(field));
-}
-
-function isDataQueryFieldValue(value: unknown): value is DataQueryFieldValue {
-  if (value === null) return true;
-  if (typeof value === "string") return value.length <= 256;
-  if (typeof value === "number") return Number.isFinite(value);
-  if (typeof value === "boolean") return true;
-  return (
-    Array.isArray(value) &&
-    value.length <= 16 &&
-    value.every(
-      (entry) =>
-        (typeof entry === "string" && entry.length <= 256) ||
-        (typeof entry === "number" && Number.isFinite(entry)) ||
-        typeof entry === "boolean",
-    )
-  );
-}
-
-export function isValidNavigationReadRequest(value: unknown): boolean {
-  return isRecord(value) && validateNavigationReadRequest(value) === null;
-}
-
-function validateNavigationReadRequest(value: Record<string, unknown>): string | null {
-  if (!hasExactKeys(value, ["operation", "args"]) || !isRecord(value.args)) return "invalid_navigation_read_request";
-  if (value.operation === "inspect_world_map") {
-    if (hasExactKeys(value.args, [])) return null;
-    if (hasExactKeys(value.args, ["nodeRef"]) && isOpaqueId(value.args.nodeRef)) return null;
-    if (hasExactKeys(value.args, ["cursor"]) && isOpaqueId(value.args.cursor)) return null;
-  } else if (
-    value.operation === "find_destination" &&
-    hasExactKeys(value.args, ["query"]) &&
-    isBoundedNonEmptyString(value.args.query, 128)
-  ) {
-    return null;
-  }
-  return "invalid_navigation_read_request";
-}
-
-function validateNavigationReadResult(value: Record<string, unknown>): string | null {
-  const keys = ["status", "reason", "entries", "nextCursor", "candidates", "destination", "unlockState"];
-  if (!hasExactKeys(value, keys) || !isReasonCode(value.reason)) return "invalid_navigation_read_result";
-  if (value.status === "succeeded") {
-    return value.reason === "world_map_observed" &&
-      Array.isArray(value.entries) &&
-      value.entries.length <= 20 &&
-      value.entries.every(isNavigationWorldMapEntry) &&
-      (value.nextCursor === null || isOpaqueId(value.nextCursor)) &&
-      value.candidates === null &&
-      value.destination === null &&
-      value.unlockState === null
-      ? null
-      : "invalid_navigation_read_result";
-  }
-  if (value.status === "resolved") {
-    return (value.reason === "exact_current_locale" ||
-      value.reason === "exact_fallback_locale" ||
-      value.reason === "exact_alias") &&
-      value.entries === null &&
-      value.nextCursor === null &&
-      value.candidates === null &&
-      readDestinationSelector(value.destination, "result") !== null &&
-      value.unlockState === "unknown"
-      ? null
-      : "invalid_navigation_read_result";
-  }
-  if (value.status === "candidates") {
-    return (value.reason === "ambiguous_exact" || value.reason === "fuzzy_match") &&
-      value.entries === null &&
-      value.nextCursor === null &&
-      Array.isArray(value.candidates) &&
-      value.candidates.length >= 1 &&
-      value.candidates.length <= 3 &&
-      value.candidates.every(isNavigationSearchCandidate) &&
-      value.destination === null &&
-      value.unlockState === null
-      ? null
-      : "invalid_navigation_read_result";
-  }
-  const validTerminal =
-    (value.status === "not_found" && value.reason === "destination_not_found") ||
-    (value.status === "invalid" && value.reason === "destination_search_invalid") ||
-    (value.status === "blocked" && isReasonCode(value.reason));
-  return validTerminal &&
-    value.entries === null &&
-    value.nextCursor === null &&
-    value.candidates === null &&
-    value.destination === null &&
-    value.unlockState === null
-    ? null
-    : "invalid_navigation_read_result";
-}
-
-/**
- * One generation's destination directory, refused at the element: a name the wire cannot bound, a handle that is not a
- * `dr1_` one, and a directory with no rows are all corrupt frames rather than empty answers.
- */
-function validateDestinationIndexRequest(value: Record<string, unknown>): string | null {
-  return hasExactKeys(value, []) ? null : "invalid_destination_index_request";
-}
-
-function validateDestinationIndexResult(value: Record<string, unknown>): string | null {
-  if (!hasExactKeys(value, ["status", "reason", "generation", "destinations"]) || !isReasonCode(value.reason))
-    return "invalid_destination_index_result";
-  if (value.status === "blocked")
-    return value.generation === null && value.destinations === null ? null : "invalid_destination_index_result";
-  if (value.status !== "index" || value.reason !== "destination_index_published")
-    return "invalid_destination_index_result";
-  return isOpaqueId(value.generation) &&
-    Array.isArray(value.destinations) &&
-    value.destinations.length >= 1 &&
-    value.destinations.length <= DESTINATION_INDEX_ROW_LIMIT &&
-    value.destinations.every(isDestinationIndexRow)
-    ? null
-    : "invalid_destination_index_result";
-}
-
-/**
- * Rows one publication may carry, and names one row's list may carry.
- *
- * <p>
- * Both mirror the Mod's own bound (`DestinationIndexPublication.MaximumDestinations`, which answers
- * `destination_index_too_large` rather than sending a partial list). The row count is the engine's loaded-location count,
- * which a real world holds in the tens; a modded world can raise it, and past this ceiling the publication is refused by
- * name instead of being truncated into a directory that denies places it holds. The per-list ceiling is a shop's stock
- * length - the largest `Data/Shops` row in 1.6 is under fifty entries - and exists so one frame stays bounded.
- * </p>
- */
-const DESTINATION_INDEX_ROW_LIMIT = 512;
-const DESTINATION_INDEX_NAME_LIMIT = 256;
-
-function isDestinationIndexRow(value: unknown): value is DestinationIndexRow {
-  return (
-    isRecord(value) &&
-    hasExactKeys(value, ["label", "contextLabel", "fallbackLabel", "aliases", "relatedNpcs", "serviceTerms", "ref"]) &&
-    isBoundedNonEmptyString(value.label, 128) &&
-    (value.contextLabel === null || isBoundedNonEmptyString(value.contextLabel, 128)) &&
-    (value.fallbackLabel === null || isBoundedNonEmptyString(value.fallbackLabel, 128)) &&
-    isDestinationNameList(value.aliases) &&
-    isDestinationNameList(value.relatedNpcs) &&
-    isDestinationNameList(value.serviceTerms) &&
-    // The same grammar a selector's `ref` arm is held to (`readDestinationSelector`, `argument`): one handle, one reader.
-    typeof value.ref === "string" &&
-    NAVIGATION_RUN_REF.test(value.ref)
-  );
-}
-
-function isDestinationNameList(value: unknown): value is readonly string[] {
-  return (
-    Array.isArray(value) &&
-    value.length <= DESTINATION_INDEX_NAME_LIMIT &&
-    value.every((name) => isBoundedNonEmptyString(name, 128))
-  );
-}
-
-/**
- * Where a destination selector is being read: the two doors whose CONTENT rules differ, and nothing else.
- *
- * `argument` is a value the companion NAMES a destination with - an `execution_request` argument, a body-program runtime
- * value, the canonical argument a plan node carries - and `result` is a value the Mod REPORTS in a
- * `navigation_read_result`.
- */
-export type DestinationSelectorPosition = "argument" | "result";
-
-/** A selector that NAMES one destination: the arm it names carries the value an actor can be sent to. */
-export type NamedDestinationSelector =
-  | Readonly<{ kind: "label"; label: string; ref: null }>
-  | Readonly<{ kind: "ref"; label: null; ref: string }>;
-
-/** The Mod's canonical navigation run handle (`BridgeProtocol.IsNavigationHandle`, `dr1_` plus 22 base64url characters). */
-const NAVIGATION_RUN_REF = /^dr1_[A-Za-z0-9_-]{21}[AQgw]$/u;
-
-/**
- * The Mod's ONE label rule (`BodyProgramValidation.IsPlayerText`): a bounded, self-trimmed, NFC name.
- *
- * A label that does not equal its own `Trim()` is not a location name - `find_destination` normalizes its query, so the
- * name it resolves is not the one written here - and a label that is not NFC has two byte sequences for one name in an
- * ordinal comparison. The Mod refuses both at its authoring door, so accepting them here would only move the refusal to
- * a later round trip.
- */
-function isPlayerText(value: unknown): value is string {
-  return (
-    typeof value === "string" &&
-    value.length >= 1 &&
-    value.length <= 128 &&
-    value.trim().length > 0 &&
-    value === value.trim() &&
-    value.normalize("NFC") === value
-  );
-}
-
-/**
- * The ONE reading of a destination selector: `kind` plus the arm it names.
- *
- * <p>
- * WHY ONE READER. `find_destination` answers with a selector whose absent arm is on the wire as `null` - the Mod writes
- * both arms of `BridgeNavigationDestinationSelector` (`JsonIgnoreCondition.Never`), so a label selector arrives as
- * `{"kind":"label","label":"Mine","ref":null}` - and the companion copies that object straight back into the next
- * call. The Host read the same closed shape three times with two different arities: the result door demanded all three
- * keys, the argument doors demanded exactly the two of the arm that is present. So the object a tool had just handed the
- * model was refused by the Host's own reader (`invalid_navigation_destination`, `invalid_body_program_request`) while the
- * Mod's one reader had accepted it since `TryReadSelectorShape`. The absent arm's SPELLING is not a fact any reader may
- * key on: absent and `null` mean the same thing, they are stated once here, and a door with its own rule is a second
- * spelling of the same fact.
- * </p>
- * <p>
- * WHAT THE SHAPE IS. `kind` and the arm it names are required; the arm it does not name may be absent OR `null`; no other
- * key is admitted (a selector never carries `route`, `tile` or `x`, and a duplicate key is refused where the envelope is
- * parsed, before any reader sees the object); and both arms present is refused, because a selector names one destination
- * one way.
- * </p>
- * <p>
- * THE ONE FIELD WHOSE RULE DIFFERS BY POSITION IS `ref`, and the reason is what each door is FOR. An ARGUMENT must name
- * a destination the actor can be sent to, so `kind: "ref"` requires the canonical run handle (the Mod's
- * `IsValidSelector` -> `IsNavigationRef`). A RESULT may say "this is a place, and I have no run handle for it": the wire
- * admits `ref: null` there (`$defs/navigationSelector`) and the Mod's own result door admits it
- * (`BridgeProtocol.IsValidNavigationDestinationSelector`), so refusing it would close the bridge on a document the Mod is
- * entitled to send. The same asymmetry exists for a label's text - the Mod's authoring door requires player text while
- * its result door checks the bound alone (`isPlayerText` above, `isBoundedNonEmptyString` below) - and each of those is
- * stated once, here.
- * </p>
- */
-export function readDestinationSelector(value: unknown, position: "argument"): NamedDestinationSelector | null;
-export function readDestinationSelector(value: unknown, position: "result"): NavigationSelector | null;
-export function readDestinationSelector(
-  value: unknown,
-  position: DestinationSelectorPosition,
-): NavigationSelector | null {
-  if (!isRecord(value) || typeof value.kind !== "string") return null;
-  if (!hasOnlyKeys(value, ["kind", "label", "ref"])) return null;
-  // An absent arm and a `null` arm are the same fact; the only value the wire admits for either is a string.
-  const label = value.label ?? null;
-  const ref = value.ref ?? null;
-  if ((label !== null && typeof label !== "string") || (ref !== null && typeof ref !== "string")) return null;
-  if (value.kind === "label") {
-    if (label === null || ref !== null) return null;
-    const accepted = position === "argument" ? isPlayerText(label) : isBoundedNonEmptyString(label, 128);
-    return accepted ? { kind: "label", label, ref: null } : null;
-  }
-  if (value.kind !== "ref" || label !== null) return null;
-  if (ref === null) return position === "result" ? { kind: "ref", label: null, ref: null } : null;
-  const accepted = position === "argument" ? NAVIGATION_RUN_REF.test(ref) : isOpaqueId(ref);
-  return accepted ? { kind: "ref", label: null, ref } : null;
-}
-
-function isNavigationWorldMapEntry(value: unknown): value is NavigationWorldMapEntry {
-  return (
-    isRecord(value) &&
-    hasExactKeys(value, ["label", "contextLabel", "nodeRef", "destination"]) &&
-    isBoundedNonEmptyString(value.label, 128) &&
-    (value.contextLabel === null || isBoundedNonEmptyString(value.contextLabel, 128)) &&
-    (value.nodeRef === null || isOpaqueId(value.nodeRef)) &&
-    (value.destination === null || readDestinationSelector(value.destination, "result") !== null)
-  );
-}
-
-function isNavigationSearchCandidate(value: unknown): value is NavigationSearchCandidate {
-  return (
-    isRecord(value) &&
-    hasExactKeys(value, ["label", "contextLabel", "destination", "unlockState"]) &&
-    isBoundedNonEmptyString(value.label, 128) &&
-    (value.contextLabel === null || isBoundedNonEmptyString(value.contextLabel, 128)) &&
-    readDestinationSelector(value.destination, "result") !== null &&
-    value.unlockState === "unknown"
-  );
 }
 
 /**
@@ -6220,346 +5080,38 @@ export function isWorldFactMessage(value: unknown): value is Envelope<"world_fac
   return isRecord(value) && value.type === "world_fact" && isWorldFactPayload(value.payload);
 }
 
+export const MAX_BODY_PROGRAM_RECENT_PROGRAMS = 8;
+
+const BODY_PROGRAM_VALIDATION_RULES: BodyProgramValidationRules = Object.freeze({
+  maxNodes: MAX_BODY_PROGRAM_NODES,
+  maxBindingsPerNode: MAX_BODY_PROGRAM_BINDINGS_PER_NODE,
+  maxRecentPrograms: MAX_BODY_PROGRAM_RECENT_PROGRAMS,
+  maxRefusalDetailLength: MAX_BODY_PROGRAM_REFUSAL_DETAIL_LENGTH,
+  maxRecoveryDiagnosticLength: MAX_BODY_PROGRAM_RECOVERY_DIAGNOSTIC_LENGTH,
+  maxProofLength: MAX_BODY_PROGRAM_PROOF_LENGTH,
+  isValidNodeState: (state) =>
+    typeof state === "string" && (BODY_PROGRAM_NODE_STATES as readonly string[]).includes(state),
+  allowsRefusalDetail: (state) => BODY_PROGRAM_REFUSAL_DETAIL_NODE_STATES.has(state as BodyProgramNodeState),
+  allowsProof: (state) => BODY_PROGRAM_PROOF_NODE_STATES.has(state as BodyProgramNodeState),
+});
+
 export function validateBodyProgramCandidateRequest(value: Record<string, unknown>): string | null {
-  if (
-    !hasExactKeys(value, ["programId", "nodes"]) ||
-    !isOpaqueId(value.programId) ||
-    !Array.isArray(value.nodes) ||
-    value.nodes.length < 1 ||
-    value.nodes.length > MAX_BODY_PROGRAM_NODES
-  )
-    return "invalid_body_program_request";
-  return value.nodes.every(isBodyProgramNode) ? null : "invalid_body_program_request";
-}
-
-function isBodyProgramNode(value: unknown): boolean {
-  if (
-    !isRecord(value) ||
-    // `orderedAfter` is the SECOND, ordering-only edge: "do not start before these predecessors are terminal, do not skip me
-    // if one fails". It is optional because absent is exactly what a node said before the edge existed - nothing is
-    // reinterpreted - and it is named here so a frame carrying it is not refused as an unknown key.
-    !hasExactKeysOrOptional(value, ["nodeId", "actionId", "arguments", "dependsOn", "bindings"], ["orderedAfter"]) ||
-    !isOpaqueId(value.nodeId) ||
-    !isOpaqueId(value.actionId) ||
-    !isRecord(value.arguments) ||
-    !hasUniqueKeys(value.arguments) ||
-    !Array.isArray(value.dependsOn) ||
-    value.dependsOn.length > 8 ||
-    !value.dependsOn.every(isOpaqueId) ||
-    !isOrderingPredecessors(value.orderedAfter) ||
-    !isRecord(value.bindings) ||
-    !hasUniqueKeys(value.bindings) ||
-    Object.keys(value.bindings).length > MAX_BODY_PROGRAM_BINDINGS_PER_NODE
-  )
-    return false;
-  return (
-    Object.entries(value.arguments).every(
-      ([name, argument]) => isOpaqueId(name) && isBodyProgramRuntimeValue(argument),
-    ) &&
-    Object.entries(value.bindings).every(([name, binding]) => isOpaqueId(name) && isBodyProgramFactReference(binding))
-  );
-}
-
-/** An absent `orderedAfter` is an empty edge; a present one is bounded exactly like `dependsOn`. */
-function isOrderingPredecessors(value: unknown): boolean {
-  if (value === undefined) return true;
-  return Array.isArray(value) && value.length <= 8 && value.every(isOpaqueId);
-}
-function isBodyProgramRuntimeValue(value: unknown): boolean {
-  if (!isRecord(value) || typeof value.type !== "string") return false;
-  if (value.type === "destination_selector")
-    return (
-      hasExactKeys(value, ["type", "destination"]) && readDestinationSelector(value.destination, "argument") !== null
-    );
-  return (
-    (value.type === "integer" || value.type === "string" || value.type === "boolean") &&
-    hasExactKeys(value, ["type", "canonicalValue"]) &&
-    typeof value.canonicalValue === "string" &&
-    value.canonicalValue.length <= 512
-  );
-}
-function isBodyProgramFactReference(value: unknown): boolean {
-  return (
-    isRecord(value) &&
-    hasExactKeys(value, ["nodeId", "factName"]) &&
-    isOpaqueId(value.nodeId) &&
-    isOpaqueId(value.factName)
-  );
+  return validateBodyProgramCandidate(value, BODY_PROGRAM_VALIDATION_RULES);
 }
 export function validateBodyProgramVerificationResult(value: Record<string, unknown>): string | null {
-  return hasExactKeys(value, ["accepted", "catalogRevision", "diagnostics"]) &&
-    typeof value.accepted === "boolean" &&
-    isNonNegativeSafeInteger(value.catalogRevision) &&
-    Array.isArray(value.diagnostics) &&
-    value.diagnostics.length <= 64 &&
-    value.diagnostics.every(isBodyProgramDiagnostic)
-    ? null
-    : "invalid_body_program_result";
+  return validateBodyProgramVerification(value);
 }
 export function validateBodyProgramSubmitResult(value: Record<string, unknown>): string | null {
-  if (
-    !hasExactKeys(value, ["code", "verification", "snapshot"]) ||
-    !isBodyProgramSubmitCode(value.code) ||
-    validateBodyProgramVerificationResult(value.verification as Record<string, unknown>) !== null
-  )
-    return "invalid_body_program_result";
-  const code = value.code;
-  const verification = value.verification as Readonly<{ accepted: boolean }>;
-  const snapshot = value.snapshot;
-  if (code === "accepted" || code === "idempotent" || code === "conflict") {
-    if (!verification.accepted || !isBodyProgramStatusSnapshot(snapshot)) return "invalid_body_program_result";
-  } else if (code === "rejected" || code === "quarantined") {
-    if (verification.accepted || !(snapshot === null)) return "invalid_body_program_result";
-  } else if (code === "persistence_failure") {
-    if (!verification.accepted || !(snapshot === null)) return "invalid_body_program_result";
-  }
-  return null;
+  return validateBodyProgramSubmit(value, BODY_PROGRAM_VALIDATION_RULES);
 }
-const BODY_PROGRAM_STOP_CODES = new Set([
-  "succeeded",
-  "not_found",
-  "invalid_input",
-  "program_not_active",
-  "node_not_eligible",
-  "policy_identity_stale",
-  "grant_mismatch",
-  "execution_binding_mismatch",
-  "fact_provenance_mismatch",
-  "invalid_fact",
-  "terminal_proof_missing",
-  "recovery_required",
-  "persistence_write_failed",
-  "deadline_expired",
-]);
-
-/**
- * A stop answers in the CONTROLLER vocabulary, so its validator cannot reuse the query result's three codes.
- *
- * The snapshot is accepted on success only: a refused stop has no state to report, and a payload that carried one would be
- * claiming the program changed when the refusal says it did not.
- */
 function validateBodyProgramStopResult(payload: Record<string, unknown>): string | null {
-  if (!hasExactKeys(payload, ["code", "snapshot"])) return "invalid_body_program_stop_result";
-  if (typeof payload.code !== "string" || !BODY_PROGRAM_STOP_CODES.has(payload.code))
-    return "invalid_body_program_stop_result";
-  if (payload.snapshot === null) return payload.code === "succeeded" ? "invalid_body_program_stop_result" : null;
-  const snapshotError = isBodyProgramStatusSnapshot(payload.snapshot) ? null : "invalid_body_program_stop_result";
-  if (snapshotError !== null) return snapshotError;
-  return payload.code === "succeeded" ? null : "invalid_body_program_stop_result";
+  return validateBodyProgramStop(payload, BODY_PROGRAM_VALIDATION_RULES);
 }
-
-export const MAX_BODY_PROGRAM_RECENT_PROGRAMS = 8;
 export function validateBodyProgramStatusResult(value: Record<string, unknown>): string | null {
-  if (
-    !hasExactKeys(value, ["code", "snapshot", "programs", "programCount"]) ||
-    !isBodyProgramQueryCode(value.code) ||
-    !isNonNegativeSafeInteger(value.programCount)
-  )
-    return "invalid_body_program_result";
-  if (value.snapshot !== null && !isBodyProgramStatusSnapshot(value.snapshot)) return "invalid_body_program_result";
-  if (value.programs !== null) {
-    if (
-      !Array.isArray(value.programs) ||
-      value.programs.length > MAX_BODY_PROGRAM_RECENT_PROGRAMS ||
-      !value.programs.every(isBodyProgramStatusSnapshot) ||
-      // A page cannot be longer than the journal it came from. The two numbers are printed side by side, so a page that
-      // outgrew its own total would be a contradiction the reader cannot resolve.
-      value.programs.length > (value.programCount as number)
-    )
-      return "invalid_body_program_result";
-  }
-  if (value.code !== "found")
-    return value.snapshot === null && value.programs === null ? null : "invalid_body_program_result";
-  // A `found` answer is exactly one of the two paths. "The program does not exist" is `not_found`; "the journal has
-  // nothing to list" is `found` with an EMPTY page. Collapsing those into one empty list would lose one of them.
-  return (value.snapshot === null) !== (value.programs === null) ? null : "invalid_body_program_result";
+  return validateBodyProgramStatus(value, BODY_PROGRAM_VALIDATION_RULES);
 }
 export function validateBodyProgramEventsResult(value: Record<string, unknown>): string | null {
-  if (
-    !hasExactKeys(value, ["programId", "code", "events", "nextCursor", "highWater"]) ||
-    !isOpaqueId(value.programId) ||
-    !isBodyProgramQueryCode(value.code) ||
-    !Array.isArray(value.events) ||
-    value.events.length > 32 ||
-    !isNonNegativeSafeInteger(value.nextCursor) ||
-    !isNonNegativeSafeInteger(value.highWater) ||
-    (value.code !== "found" && value.events.length !== 0)
-  )
-    return "invalid_body_program_result";
-  return value.events.every(isBodyProgramEvent) &&
-    value.events.every((event) => event.programId === value.programId && event.cursor <= (value.highWater as number)) &&
-    (value.events.length === 0 || hasExactPageContinuation(value.events as unknown[], value.nextCursor as number))
-    ? null
-    : "invalid_body_program_result";
-}
-function hasExactPageContinuation(events: readonly unknown[], nextCursor: number): boolean {
-  if (events.length === 0) return true;
-  for (let index = 1; index < events.length; index += 1) {
-    const prior = (events[index - 1] as BodyProgramEvent).cursor;
-    const current = (events[index] as BodyProgramEvent).cursor;
-    if (current <= prior) return false;
-  }
-  return nextCursor === (events[events.length - 1] as BodyProgramEvent).cursor;
-}
-function isBodyProgramEvent(value: unknown): boolean {
-  return (
-    isRecord(value) &&
-    hasExactKeys(value, ["cursor", "programId", "kind", "catalogRevision", "nodeId", "nodeAttempt", "atMs"]) &&
-    isNonNegativeSafeInteger(value.cursor) &&
-    isOpaqueId(value.programId) &&
-    isReasonCode(value.kind) &&
-    isNonNegativeSafeInteger(value.catalogRevision) &&
-    (value.nodeId === null || isOpaqueId(value.nodeId)) &&
-    (value.nodeAttempt === null || isNonNegativeInt32(value.nodeAttempt)) &&
-    isNonNegativeSafeInteger(value.atMs)
-  );
-}
-function isBodyProgramSubmitCode(value: unknown): boolean {
-  return (
-    value === "accepted" ||
-    value === "rejected" ||
-    value === "idempotent" ||
-    value === "conflict" ||
-    value === "persistence_failure" ||
-    value === "quarantined"
-  );
-}
-function isBodyProgramQueryCode(value: unknown): boolean {
-  return value === "found" || value === "not_found" || value === "invalid_input";
-}
-function isBodyProgramDiagnostic(value: unknown): boolean {
-  return (
-    isRecord(value) &&
-    hasExactKeys(value, ["severity", "code", "nodeId", "path", "message"]) &&
-    value.severity === "error" &&
-    isReasonCode(value.code) &&
-    (value.nodeId === null || isOpaqueId(value.nodeId)) &&
-    typeof value.path === "string" &&
-    typeof value.message === "string"
-  );
-}
-function isBodyProgramStatusSnapshot(value: unknown): boolean {
-  return (
-    isRecord(value) &&
-    hasExactKeys(value, ["programId", "state", "catalogRevision", "stopEpoch", "eventHighWater", "nodes"]) &&
-    isOpaqueId(value.programId) &&
-    isBodyProgramState(value.state) &&
-    isNonNegativeSafeInteger(value.catalogRevision) &&
-    isNonNegativeSafeInteger(value.stopEpoch) &&
-    isNonNegativeSafeInteger(value.eventHighWater) &&
-    Array.isArray(value.nodes) &&
-    value.nodes.length <= MAX_BODY_PROGRAM_NODES &&
-    value.nodes.every(isBodyProgramNodeStatus)
-  );
-}
-function isBodyProgramNodeStatus(value: unknown): boolean {
-  return (
-    isRecord(value) &&
-    // The exact set is asserted as before, plus the keys the Mod may add. `actionId` is in the REQUIRED half: every node
-    // the Mod publishes names its action, and a frame that dropped it would be exactly the defect this projection exists
-    // to end. `x`/`y` stay optional because a node that names no tile has none - a null, not an absence.
-    hasExactKeysOrOptional(
-      value,
-      ["nodeId", "state", "nodeAttempt", "admissionAttempt", "actionId"],
-      [
-        "rejectionCode",
-        "failureCode",
-        "hint",
-        "refusalDetail",
-        "recoveryDiagnostic",
-        "evidence",
-        "postconditionVerification",
-        "chore",
-        "evicted",
-        "x",
-        "y",
-      ],
-    ) &&
-    isOpaqueId(value.nodeId) &&
-    isOpaqueId(value.actionId) &&
-    isCoordinateOrAbsent(value.x) &&
-    isCoordinateOrAbsent(value.y) &&
-    // One half of a coordinate is not a coordinate: the two travel together or not at all.
-    isAbsentCoordinate(value.x) === isAbsentCoordinate(value.y) &&
-    (value.rejectionCode === undefined || value.rejectionCode === null || isReasonCode(value.rejectionCode)) &&
-    (value.failureCode === undefined || value.failureCode === null || isReasonCode(value.failureCode)) &&
-    // A hint is not a reason code - `closest=49,14;closest_distance=1` is outside that grammar - so it carries its own
-    // bound. It is the same 256 the Mod's journal enforces, so a frame the wire accepts cannot be one the journal refuses.
-    (value.hint === undefined || value.hint === null || (typeof value.hint === "string" && value.hint.length <= 256)) &&
-    // The two reasons whose legality depends on the STATE they ride. The bound is the Mod's own declaration
-    // (`BodyProgramValidation.MaximumNodeRefusalDetailLength`, `MaximumRecoveryDiagnosticLength`), and the state rule is
-    // the same one the journal enforces: a node that proved an effect can never also describe its absence, and an
-    // undetermined outcome is the only state whose reason is a diagnostic.
-    isOptionalBoundedReason(value.refusalDetail, MAX_BODY_PROGRAM_REFUSAL_DETAIL_LENGTH) &&
-    (value.refusalDetail === undefined ||
-      value.refusalDetail === null ||
-      BODY_PROGRAM_REFUSAL_DETAIL_NODE_STATES.has(value.state as BodyProgramNodeState)) &&
-    isOptionalBoundedReason(value.recoveryDiagnostic, MAX_BODY_PROGRAM_RECOVERY_DIAGNOSTIC_LENGTH) &&
-    (value.recoveryDiagnostic === undefined ||
-      value.recoveryDiagnostic === null ||
-      value.state === "recovery_required") &&
-    // The two PROOF fields a batch node carries, on the same footing: the Mod's own bound and the Mod's own state rule
-    // (`BODY_PROGRAM_PROOF_NODE_STATES`). Admitting the keys without the rule would let a `rejected` node present a row
-    // table it never produced - the one reading ADR-006 forbids - and refusing the keys is what made this field
-    // unreachable in the first place (`hasExactKeysOrOptional` refuses an unlisted key, and
-    // `local-stardew-bridge.ts` answers that refusal by closing the transport).
-    isOptionalBoundedReason(value.evidence, MAX_BODY_PROGRAM_PROOF_LENGTH) &&
-    (value.evidence === undefined ||
-      value.evidence === null ||
-      BODY_PROGRAM_PROOF_NODE_STATES.has(value.state as BodyProgramNodeState)) &&
-    isOptionalBoundedReason(value.postconditionVerification, MAX_BODY_PROGRAM_PROOF_LENGTH) &&
-    (value.postconditionVerification === undefined ||
-      value.postconditionVerification === null ||
-      BODY_PROGRAM_PROOF_NODE_STATES.has(value.state as BodyProgramNodeState)) &&
-    // The family the node's work CONSUMED, typed. Not a proof and not a reason: it names which family the work finished,
-    // so the settlement can count what is left of it from the reading already in hand. It rides the states that proved an
-    // effect for the same reason `evidence` does - a node that proved nothing finished no chore.
-    (value.chore === undefined ||
-      value.chore === null ||
-      (typeof value.chore === "string" && BODY_PROGRAM_PROOF_NODE_STATES.has(value.state as BodyProgramNodeState))) &&
-    // The pair with `chore`, and the same kind of fact: `chore` says what the step's work CONSUMED, `evicted` says what
-    // it INVALIDATED. Same states, for the same reason - a node that proved nothing took nothing out of the world - and
-    // the entries are the Mod's own address union (`BodyProgramValidation.IsEvictedAddress`), checked HERE rather than
-    // left to a reader: `fact-brief.ts#provedGoneTargets` answers a value that is not an address by throwing
-    // `evidence_evicted_not_an_address:<value>`, so a frame this validator refuses never reaches a renderer and one it
-    // admits is one that reader can subtract. Admitting the key alone is what closed the transport in the first place
-    // (`hasExactKeysOrOptional` refuses an unlisted key, and `local-stardew-bridge.ts` answers that refusal by closing).
-    (value.evicted === undefined ||
-      value.evicted === null ||
-      (Array.isArray(value.evicted) &&
-        value.evicted.every(isEvictedAddress) &&
-        BODY_PROGRAM_PROOF_NODE_STATES.has(value.state as BodyProgramNodeState))) &&
-    isBodyProgramNodeState(value.state) &&
-    isNonNegativeInt32(value.nodeAttempt) &&
-    isNonNegativeInt32(value.admissionAttempt)
-  );
-}
-function isAbsentCoordinate(value: unknown): boolean {
-  return value === undefined || value === null;
-}
-function isCoordinateOrAbsent(value: unknown): boolean {
-  return isAbsentCoordinate(value) || isNonNegativeInt32(value);
-}
-/** An optional bounded, control-character-free string: the shape both MOD state reasons use. */
-function isOptionalBoundedReason(value: unknown, maximum: number): boolean {
-  if (value === undefined || value === null) return true;
-  return typeof value === "string" && value.length >= 1 && value.length <= maximum && !/\p{Cc}/u.test(value);
-}
-function isBodyProgramState(value: unknown): boolean {
-  return (
-    value === "active" ||
-    value === "succeeded" ||
-    value === "failed" ||
-    value === "cancelled" ||
-    value === "recovery_required" ||
-    value === "quarantined"
-  );
-}
-function isBodyProgramNodeState(value: unknown): boolean {
-  return typeof value === "string" && (BODY_PROGRAM_NODE_STATES as readonly string[]).includes(value);
-}
-function hasUniqueKeys(value: Record<string, unknown>): boolean {
-  return Object.keys(value).length <= 32;
+  return validateBodyProgramEvents(value);
 }
 
 function validateSemanticEvent(value: Record<string, unknown>): string | null {
@@ -6807,9 +5359,6 @@ function isScope(value: unknown): value is Scope {
 }
 function isBcp47Locale(value: unknown): value is string {
   return typeof value === "string" && /^[A-Za-z]{2,8}(?:-[A-Za-z0-9]{2,16}){0,3}$/.test(value);
-}
-function isReasonCode(value: unknown): value is string {
-  return typeof value === "string" && /^[a-z0-9_:-]{1,128}$/.test(value);
 }
 function validToken(value: unknown): value is string {
   return typeof value === "string" && /^[A-Za-z0-9_-]{16,256}$/.test(value);
@@ -7090,22 +5639,6 @@ function isValidActionRegistration(item: unknown): item is Readonly<Record<strin
   if ("descriptor" in item && (item.descriptor === undefined || !isValidActionDescriptor(item.descriptor)))
     return false;
   return true;
-}
-function isNonNegativeInt32(value: unknown): value is number {
-  return typeof value === "number" && Number.isSafeInteger(value) && value >= 0 && value <= 2_147_483_647;
-}
-function isUniqueOpaqueIdArray(value: unknown): value is readonly string[] {
-  return isStringArray(value) && value.every(isOpaqueId) && new Set(value).size === value.length;
-}
-/**
- * Identifier-shaped list that may repeat a member.
- *
- * The action-policy frame carries the two denial lists verbatim from the player's record, and a record that names one
- * family twice would be refused by a uniqueness rule the Mod itself does not impose (its own reader collapses the list
- * into a set). Refusing here would make one of the two carriers stricter than the other for the same payload.
- */
-function isOpaqueIdList(value: unknown): value is readonly string[] {
-  return isStringArray(value) && value.every(isOpaqueId);
 }
 function isValidRuntimeAttestation(role: unknown, generation: unknown): boolean {
   return role === "farmhand_client"

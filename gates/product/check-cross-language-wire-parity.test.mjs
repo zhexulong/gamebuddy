@@ -25,7 +25,6 @@ import {
   EXIT,
   extractNamingPolicy,
   formatWireParity,
-  HOST_FACTS_PATH,
   HOST_PROTOCOL_PATH,
   hostFrameArms,
   MOD_DISPATCH_PATH,
@@ -45,6 +44,8 @@ const GATE = join(REPOSITORY_ROOT, "gates/product/check-cross-language-wire-pari
 const MODELS_FILE = `${MODELS_DIRECTORY}/BridgeProtocolModels.cs`;
 const PROTOCOL_FILE = `${MOD_PROTOCOL_DIRECTORY}/BridgeProtocol.cs`;
 const SESSION_FILE = MOD_SESSION_PATH;
+const HOST_BODY_PROGRAM_PATH = "host/src/protocol-body-program.ts";
+const HOST_OBSERVE_NAV_PATH = "host/src/protocol-observe-navigation.ts";
 
 const real = (relativePath) => readFileSync(join(REPOSITORY_ROOT, relativePath), "utf8");
 const realHostProtocol = () => real(HOST_PROTOCOL_PATH);
@@ -150,13 +151,13 @@ test("a field the Mod adds one record down the payload is named too", () => {
 test("the field the incident carried is named when the Host's own key list loses it", () => {
   // The field-level sibling of `tools/check-refusal-detail-state-parity.mjs`: `refusalDetail` rides the
   // `program_status_result` frame, and the frame is refused the moment the Host's optional-key list stops naming it.
-  const protocol = realHostProtocol().replace('        "refusalDetail",\n', "");
+  const bodyProgram = real(HOST_BODY_PROGRAM_PATH).replace('        "refusalDetail",\n', "");
   assert.notEqual(
-    protocol,
-    realHostProtocol(),
+    bodyProgram,
+    real(HOST_BODY_PROGRAM_PATH),
     "the injection must remove the key it names from isBodyProgramNodeStatus",
   );
-  const report = checkCrossLanguageWireParity({ overrides: { [HOST_PROTOCOL_PATH]: protocol } });
+  const report = checkCrossLanguageWireParity({ overrides: { [HOST_BODY_PROGRAM_PATH]: bodyProgram } });
   assert.ok(
     codes(report).includes("wire_field_unaccepted:program_status_result:refusalDetail:BridgeBodyProgramNodeStatus"),
     `the refused field must be named:\n${codes(report).join("\n")}`,
@@ -386,12 +387,12 @@ test("an empty frame is declared, and deleting the row blocks it by name again",
 });
 
 test("an empty-frame row does not excuse a field the Host declares on the frame", () => {
-  const protocol = realHostProtocol().replace(
+  const observeNav = real(HOST_OBSERVE_NAV_PATH).replace(
     "export type DestinationIndexRequest = Readonly<Record<string, never>>;",
     "export type DestinationIndexRequest = Readonly<{ redProofProbe?: string }>;",
   );
-  assert.notEqual(protocol, realHostProtocol(), "the injection must change the Host declaration");
-  const report = checkCrossLanguageWireParity({ overrides: { [HOST_PROTOCOL_PATH]: protocol } });
+  assert.notEqual(observeNav, real(HOST_OBSERVE_NAV_PATH), "the injection must change the Host declaration");
+  const report = checkCrossLanguageWireParity({ overrides: { [HOST_OBSERVE_NAV_PATH]: observeNav } });
   assert.equal(report.status, "failed", `a key on an empty payload is a crossing, not a declaration: ${report.status}`);
   assert.ok(
     codes(report).includes("wire_field_unknown_to_mod:destination_index_request:redProofProbe"),
@@ -457,13 +458,10 @@ test("the CLI exits 0 on this tree and 2 on a tree it cannot read", () => {
   try {
     // The gate reads the Mod's whole `src` tree for declarations, so the copy is the tree: a checkout that carried only
     // `Core/Models` would answer a question about a tree nobody builds.
-    for (const relativePath of [
-      MOD_SOURCE_ROOT,
-      MOD_DISPATCH_PATH,
-      SESSION_FILE,
-      HOST_PROTOCOL_PATH,
-      HOST_FACTS_PATH,
-    ]) {
+    const hostProtocolFiles = readdirSync(join(REPOSITORY_ROOT, "host/src"))
+      .filter((name) => /^protocol.*\.ts$/u.test(name))
+      .map((name) => `host/src/${name}`);
+    for (const relativePath of [MOD_SOURCE_ROOT, MOD_DISPATCH_PATH, SESSION_FILE, ...hostProtocolFiles]) {
       cpSync(join(REPOSITORY_ROOT, relativePath), join(root, relativePath), {
         recursive: true,
         filter: (source) => !/[\\/](?:bin|obj)$/u.test(source),

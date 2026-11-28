@@ -73,7 +73,7 @@
       "key": "actionHint|direction|distance|kind|name|ref",
       "count": 6,
       "files": [
-        "host/src/protocol.ts",
+        "host/src/protocol-observe-navigation.ts",
         "integrations/stardew/src/Core/Protocol/BridgeProtocol.cs"
       ]
     },
@@ -81,7 +81,7 @@
       "key": "actionId|arguments|bindings|dependsOn|nodeId",
       "count": 5,
       "files": [
-        "host/src/protocol.ts",
+        "host/src/protocol-body-program.ts",
         "integrations/stardew/src/Core/BodyPrograms/OpenBodyProgramJournalAuthority.cs",
         "integrations/stardew/src/Core/Protocol/BridgeProtocol.cs"
       ]
