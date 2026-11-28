@@ -1,6 +1,6 @@
 {
   "name": "琥珀 · DeepSeek-V4.1 星露谷伴侣预设",
-  "description": "专为琥珀（星露谷物语发小搭档）与 DeepSeek V4.1 Flash 打造的沉浸陪伴预设。符合 SillyTavern A4 规范与 CCv2 标准。纯粹游戏开黑搭子定位，大白话自然交流，不堆砌冗余模式约束。",
+  "description": "专为琥珀（星露谷物语发小合伙人）与 DeepSeek V4.1 Flash 打造的沉浸陪伴预设。符合 SillyTavern A4 规范与 CCv2 标准。同农场在场搭子定位，大白话自然交流，不堆砌冗余模式约束。",
   "temperature": 1,
   "top_p": 1,
   "top_k": 0,

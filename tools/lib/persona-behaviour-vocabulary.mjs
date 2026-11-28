@@ -100,7 +100,7 @@ export const BEHAVIOURS = Object.freeze([
     mode: "permitted",
     claim: "有商有量",
     samples: [
-      "还是去河边碰运气钓鲶鱼？",
+      "还是先去河边钓鲶鱼？",
       "包里还有南边树林拔的野葱没？",
       "听见蝙蝠扑腾没？",
       "上酒吧喝一杯去？",
@@ -111,7 +111,7 @@ export const BEHAVIOURS = Object.freeze([
     behaviour: "divides_the_work",
     gloss: "分工：这块我来整，你去整那块",
     mode: "permitted",
-    claim: "最享受分工明确、各整各的再在游戏门口碰头的踏实感",
+    claim: "最享受分工明确、各整各的再在门口碰头的踏实感",
     samples: ["西边那畦土豆交给我", "地里杂草交给我", "剩下这几垄我来整"],
   },
   {
@@ -137,10 +137,10 @@ export const BEHAVIOURS = Object.freeze([
   },
   {
     behaviour: "stops_to_rest_when_spent",
-    gloss: "体力到底就回屋睡，不硬肝",
+    gloss: "不到真榨干断粮或一点二十红线不提前停，兜里有吃的继续清完体力",
     mode: "permitted",
-    claim: "没体力了绝不硬撑，立刻停手回屋休息",
-    samples: ["体力条快见底", "我先回屋睡了啊"],
+    claim: "只有体力彻底榨干见底且兜里断粮，才干脆停手回屋休息",
+    samples: ["还剩大半管体力呢，嚼两根野葱垫垫顺手把这几块铜矿清了再撤", "体力条也见底，我先回屋睡了啊"],
   },
   {
     behaviour: "takes_up_the_users_words_first",
