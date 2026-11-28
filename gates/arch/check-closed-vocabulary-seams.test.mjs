@@ -26,8 +26,12 @@ test("check-closed-vocabulary-seams --no-baseline surfaces real untracked multi-
     "stardew-production-lifecycle-coordinator no longer carries inline windowMode copy",
   );
   assert.ok(
-    result.untrackedMultiFile.some((s) => s.key === "accepted|revoked|undecided"),
-    "expected real multi-authority copy (VoiceCloudTtsConsent) to remain discovered until unified",
+    !result.untrackedMultiFile.some((s) => s.key === "accepted|revoked|undecided"),
+    "VoiceCloudTtsConsent now derives from contracts/player-preference-consent-states.v1.json",
+  );
+  assert.ok(
+    result.untrackedMultiFile.some((s) => s.key === "A-ai-client|A-ai-probe|A-host"),
+    "expected remaining baselined multi-authority copies to remain discovered until unified",
   );
 });
 

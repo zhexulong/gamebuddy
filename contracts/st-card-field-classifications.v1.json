@@ -1,0 +1,21 @@
+{
+  "schema": "gamebuddy-st-card-field-classifications/v1",
+  "purpose": "How the inert ST-card importer and compatibility manifest classify each incoming raw card field.",
+  "members": ["accepted_typed", "preserved_opaque", "dropped_unsupported", "rejected_invalid"],
+  "outputs": {
+    "ts": {
+      "path": "dialogue-web/src/st-card-field-classifications.generated.ts",
+      "symbol": "ST_CARD_FIELD_CLASSIFICATIONS",
+      "type": "StCardFieldClassification"
+    },
+    "host": {
+      "path": "host/src/st-card-field-classifications.generated.ts",
+      "symbol": "ST_CARD_FIELD_CLASSIFICATIONS",
+      "type": "StCardFieldClassification"
+    },
+    "mjs": {
+      "path": "tools/st-card-field-classifications.generated.mjs",
+      "symbol": "ST_CARD_FIELD_CLASSIFICATIONS"
+    }
+  }
+}

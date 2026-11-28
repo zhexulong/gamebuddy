@@ -40,6 +40,7 @@ const COMPANION_LOCALE_PATTERN = /^[A-Za-z]{2,8}(?:-[A-Za-z0-9]{2,16}){0,3}$/;
 import { launchDesktopCompositionGateChild } from "./desktop-composition-launch.mjs";
 import { readMountedTavernManagementProfile } from "./lib/tavern-mounted-operation-vocabulary.mjs";
 import { OPERATOR_GATEWAY_PROVIDER_ID } from "./lib/operator-gateway.mjs";
+import { ST_CARD_FIELD_CLASSIFICATIONS } from "./st-card-field-classifications.generated.mjs";
 import { ST_CARD_PERSONA_FIELDS } from "./st-card-persona-fields.generated.mjs";
 
 const HOST_ROOT = resolve(fileURLToPath(new URL("../host/", import.meta.url)));
@@ -1431,7 +1432,7 @@ async function exerciseOperations(origin, client) {
     // classified: a record written with an empty report would still be listed,
     // so an all-zero row would report a pass for evidence that says nothing.
     let classified = 0;
-    for (const classification of ["accepted_typed", "preserved_opaque", "dropped_unsupported", "rejected_invalid"]) {
+    for (const classification of ST_CARD_FIELD_CLASSIFICATIONS) {
       const count = counts[classification];
       if (!Number.isSafeInteger(count) || count < 0) throw new Error("character_import_history_count_invalid");
       classified += count;

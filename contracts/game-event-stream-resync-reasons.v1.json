@@ -1,0 +1,17 @@
+{
+  "schema": "gamebuddy-game-event-stream-resync-reasons/v1",
+  "purpose": "The three closed reasons the Game browser SSE channel emits a stream_resync_required frame.",
+  "members": ["gap", "epoch_changed", "ambiguous_cursor"],
+  "outputs": {
+    "ts": {
+      "path": "dialogue-web/src/game-event-stream-resync-reasons.generated.ts",
+      "symbol": "GAME_RESYNC_REASONS",
+      "type": "GameResyncReasonV1"
+    },
+    "host": {
+      "path": "host/src/game-event-stream-resync-reasons.generated.ts",
+      "symbol": "GAME_EVENT_STREAM_RESYNC_REASONS",
+      "type": "GameResyncReason"
+    }
+  }
+}

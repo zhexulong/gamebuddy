@@ -5,6 +5,7 @@ import { ST_CARD_DECODER_LIMITS_V1 } from "./tavern/compatibility-manifest.v1.js
 import { isCompletePngFile } from "./tavern/companion-avatar/index.js";
 import { MAX_WORLDBOOK_SCAN_DEPTH, type WorldBookEntry } from "./worldbook.js";
 import type { StCardImportOmittedMacro } from "./tavern/types.js";
+import type { StCardFieldClassification } from "./st-card-field-classifications.generated.js";
 import type { StCardPersonaField } from "./st-card-persona-fields.generated.js";
 
 const MAX_JSON_DEPTH = ST_CARD_DECODER_LIMITS_V1.jsonDepth;
@@ -142,7 +143,7 @@ function createLossLedger(): StCardImportLossLedger {
   });
 }
 
-type StCardImportClassification = "accepted_typed" | "preserved_opaque" | "dropped_unsupported" | "rejected_invalid";
+type StCardImportClassification = StCardFieldClassification;
 export type StCardImportDisposition = Readonly<{
   field: string;
   classification: StCardImportClassification;
@@ -245,18 +246,18 @@ export function decodeStCard(input: string | Uint8Array): StCardImportReport {
   const source = isPng(bytes) ? "png" : "json";
   const maxInputBytes =
     source === "png" ? ST_CARD_DECODER_LIMITS_V1.inputBytesPng : ST_CARD_DECODER_LIMITS_V1.inputBytesJson;
-  if (bytes.byteLength > maxInputBytes) return rejected(source, "input", "input_too_large");
+  if (bytes.byteLength > maxInputBytes) return rejectedStCardImport(source, "input", "input_too_large");
   const json = source === "png" ? extractPngCardJson(bytes) : decodeUtf8(bytes);
   if (json === undefined)
-    return rejected(source, source === "png" ? "png_metadata" : "input", "missing_or_invalid_card_payload");
-  if (!hasSafeJsonShape(json)) return rejected(source, "input", "json_limits_exceeded");
+    return rejectedStCardImport(source, source === "png" ? "png_metadata" : "input", "missing_or_invalid_card_payload");
+  if (!hasSafeJsonShape(json)) return rejectedStCardImport(source, "input", "json_limits_exceeded");
   let value: unknown;
   try {
     value = JSON.parse(json);
   } catch {
-    return rejected(source, "input", "invalid_json");
+    return rejectedStCardImport(source, "input", "invalid_json");
   }
-  if (!isRecord(value)) return rejected(source, "root", "card_must_be_an_object");
+  if (!isRecord(value)) return rejectedStCardImport(source, "root", "card_must_be_an_object");
   return reportFromValue(value, source);
 }
 
@@ -378,7 +379,7 @@ function reportFromValue(value: Record<string, unknown>, source: "json" | "png")
     // A malformed alternates entry rejects the whole decode with one bounded
     // code: a partial variant list would be a half-written greeting record.
     if (error instanceof Error && error.message === INVALID_ALTERNATE_GREETINGS)
-      return rejected(source, "alternate_greetings", INVALID_ALTERNATE_GREETINGS);
+      return rejectedStCardImport(source, "alternate_greetings", INVALID_ALTERNATE_GREETINGS);
     throw error;
   }
   const data = isRecord(value.data) ? value.data : value;
@@ -705,7 +706,7 @@ function hasSafeJsonShape(text: string): boolean {
   }
   return !quoted && depth === 0;
 }
-function rejected(source: "json" | "png", field: string, reason: string): StCardImportReport {
+function rejectedStCardImport(source: "json" | "png", field: string, reason: string): StCardImportReport {
   return Object.freeze({
     source,
     softHints: Object.freeze([]),

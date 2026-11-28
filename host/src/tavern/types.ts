@@ -1,4 +1,9 @@
 /** Pure Tavern artifact schemas. These values are inert product data, never prompts or executable imports. */
+import { ST_CARD_ADMISSION_TIERS, type StCardAdmissionTier } from "../st-card-admission-tiers.generated.js";
+import {
+  ST_CARD_FIELD_CLASSIFICATIONS,
+  type StCardFieldClassification,
+} from "../st-card-field-classifications.generated.js";
 import {
   WORLDBOOK_PROVENANCES,
   WORLDBOOK_SCOPES,
@@ -13,7 +18,7 @@ const TEXT = /[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F-\u009F]/u;
 const SINGLE_LINE = /[\u0000-\u001F\u007F-\u009F]/u;
 /** The same recent-message window bound the persisted `WorldBook` enforces. */
 const MAX_CANDIDATE_WORLDBOOK_SCAN_DEPTH = 64;
-type RuntimeEligibility = "candidate_only" | "profile_eligible_after_explicit_review" | "never_runtime";
+type RuntimeEligibility = StCardAdmissionTier;
 type ArtifactRevision = Readonly<{ schemaVersion: typeof TAVERN_SCHEMA_VERSION; revision: number }>;
 /**
  * One reviewed-card world-book entry: every member the persisted `WorldBookEntry` carries,
@@ -112,7 +117,7 @@ export type StCardImportRecord = ArtifactRevision &
     sourceHash: string;
     dispositions: readonly Readonly<{
       field: string;
-      classification: "accepted_typed" | "preserved_opaque" | "dropped_unsupported" | "rejected_invalid";
+      classification: StCardFieldClassification;
       reason: string;
     }>[];
     /**
@@ -534,11 +539,7 @@ function importRecord(v: Record<string, unknown>): StCardImportRecord {
 function importHistory(v: Record<string, unknown>): StCardImportHistoryRecord {
   if (!only(v, ["schemaVersion", "revision", "importId", "occurredAtMs", "cardName", "companionId", "counts"])) fail();
   const counts = v.counts;
-  if (
-    !record(counts) ||
-    !only(counts, ["accepted_typed", "preserved_opaque", "dropped_unsupported", "rejected_invalid"])
-  )
-    fail();
+  if (!record(counts) || !only(counts, ST_CARD_FIELD_CLASSIFICATIONS)) fail();
   return freeze({
     schemaVersion: TAVERN_SCHEMA_VERSION,
     revision: requiredRevision(v.revision),
@@ -721,10 +722,10 @@ function revision(v: unknown): v is number {
   return typeof v === "number" && Number.isSafeInteger(v) && v > 0;
 }
 function eligibility(v: unknown): v is RuntimeEligibility {
-  return v === "candidate_only" || v === "profile_eligible_after_explicit_review" || v === "never_runtime";
+  return typeof v === "string" && (ST_CARD_ADMISSION_TIERS as readonly string[]).includes(v);
 }
 function classification(v: unknown): v is StCardImportRecord["dispositions"][number]["classification"] {
-  return v === "accepted_typed" || v === "preserved_opaque" || v === "dropped_unsupported" || v === "rejected_invalid";
+  return typeof v === "string" && (ST_CARD_FIELD_CLASSIFICATIONS as readonly string[]).includes(v);
 }
 function requiredId(v: unknown): string {
   if (!id(v)) fail();

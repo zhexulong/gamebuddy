@@ -19,34 +19,6 @@
       ]
     },
     {
-      "key": "accepted_typed|dropped_unsupported|preserved_opaque|rejected_invalid",
-      "count": 4,
-      "files": [
-        "dialogue-web/src/management-pipeline-api.ts",
-        "host/src/st-card-import.ts",
-        "host/src/tavern-management-dialogue-web.ts",
-        "host/src/tavern/compatibility-manifest.v1.ts",
-        "host/src/tavern/types.ts",
-        "tools/run-tavern-management-operation-evidence.mjs"
-      ]
-    },
-    {
-      "key": "accepted_typed|dropped_unsupported|rejected_invalid",
-      "count": 3,
-      "files": [
-        "dialogue-web/src/management-pipeline-api.ts",
-        "host/src/tavern/interchange.ts"
-      ]
-    },
-    {
-      "key": "accepted|revoked|undecided",
-      "count": 3,
-      "files": [
-        "dialogue-web/src/management-pipeline-api.ts",
-        "host/src/settings/player-preference-store.ts"
-      ]
-    },
-    {
       "key": "action|actionId|capability|contract|evidence|intent|operation|operationId|playerOutcome|policy|primitive|primitiveId|projection|publicActionId|receipt|reuse|semanticFamily",
       "count": 17,
       "files": [
@@ -145,14 +117,6 @@
         "tools/run-stardew-native-local-player-water-crop-smoke.mjs",
         "tools/run-stardew-native-local-player-water-pet-bowl-smoke.mjs",
         "tools/run-stardew-native-local-player-water-slime-hutch-trough-smoke.mjs"
-      ]
-    },
-    {
-      "key": "ambiguous_cursor|epoch_changed|gap",
-      "count": 3,
-      "files": [
-        "dialogue-web/src/composed-reference-game-browser-api.ts",
-        "host/src/game-browser/game-event-stream.ts"
       ]
     },
     {
@@ -264,15 +228,6 @@
         "tools/run-stardew-native-local-player-wia-eat-interrupt-smoke.mjs",
         "tools/run-stardew-native-local-player-wia-item-pickup-smoke.mjs",
         "tools/run-stardew-native-local-player-wia-tool-approach-smoke.mjs"
-      ]
-    },
-    {
-      "key": "candidate_only|never_runtime|profile_eligible_after_explicit_review",
-      "count": 3,
-      "files": [
-        "dialogue-web/src/management-pipeline-api.ts",
-        "host/src/tavern-management-dialogue-web.ts",
-        "host/src/tavern/types.ts"
       ]
     },
     {

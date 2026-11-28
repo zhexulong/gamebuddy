@@ -2,6 +2,8 @@ import { randomBytes, timingSafeEqual } from "node:crypto";
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from "node:http";
 import type { TSchema } from "typebox";
 import { Compile } from "typebox/compile";
+import type { StCardAdmissionTier } from "./st-card-admission-tiers.generated.js";
+import type { StCardFieldClassification } from "./st-card-field-classifications.generated.js";
 import { ModelProfileRevisionConflict } from "./settings/model-profile-store.js";
 import type { ChatRetentionOperationId } from "./tavern/tavern-management-state.js";
 import {
@@ -803,7 +805,7 @@ export type TavernManagementDialogueWebOptions = Readonly<{
             fields: readonly Readonly<{
               field: string;
               text: string;
-              eligibility: "candidate_only" | "profile_eligible_after_explicit_review" | "never_runtime";
+              eligibility: StCardAdmissionTier;
             }>[];
           }>;
         }>;
@@ -811,7 +813,7 @@ export type TavernManagementDialogueWebOptions = Readonly<{
           artifact: Readonly<{
             dispositions: readonly Readonly<{
               field: string;
-              classification: "accepted_typed" | "preserved_opaque" | "dropped_unsupported" | "rejected_invalid";
+              classification: StCardFieldClassification;
               reason: string;
             }>[];
             losses?: readonly Readonly<{
@@ -837,7 +839,7 @@ export type TavernManagementDialogueWebOptions = Readonly<{
             fields: readonly Readonly<{
               field: string;
               text: string;
-              eligibility: "candidate_only" | "profile_eligible_after_explicit_review" | "never_runtime";
+              eligibility: StCardAdmissionTier;
             }>[];
           }>;
         }>;
@@ -845,7 +847,7 @@ export type TavernManagementDialogueWebOptions = Readonly<{
           artifact: Readonly<{
             dispositions: readonly Readonly<{
               field: string;
-              classification: "accepted_typed" | "preserved_opaque" | "dropped_unsupported" | "rejected_invalid";
+              classification: StCardFieldClassification;
               reason: string;
             }>[];
             losses?: readonly Readonly<{

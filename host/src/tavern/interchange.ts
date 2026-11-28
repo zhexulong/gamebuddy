@@ -1,4 +1,8 @@
 import { createHash } from "node:crypto";
+import {
+  ST_CARD_INTERCHANGE_CLASSIFICATIONS,
+  type StCardInterchangeClassification,
+} from "../st-card-interchange-classifications.generated.js";
 import { MAX_WORLDBOOK_SCAN_DEPTH, type WorldBook } from "../worldbook.js";
 import type { ChatThreadMessage } from "./chat-thread-store.js";
 
@@ -50,7 +54,7 @@ const SAFE_WORLDBOOK_KEYS = Object.freeze([
 ]);
 type InterchangeDisposition = Readonly<{
   field: string;
-  classification: "accepted_typed" | "dropped_unsupported" | "rejected_invalid";
+  classification: StCardInterchangeClassification;
   reason: string;
 }>;
 
@@ -406,9 +410,8 @@ function validDisposition(value: unknown): value is InterchangeDisposition {
     record(value) &&
     exactKeys(value, ["field", "classification", "reason"]) &&
     id(value.field) &&
-    (value.classification === "accepted_typed" ||
-      value.classification === "dropped_unsupported" ||
-      value.classification === "rejected_invalid") &&
+    typeof value.classification === "string" &&
+    (ST_CARD_INTERCHANGE_CLASSIFICATIONS as readonly string[]).includes(value.classification) &&
     typeof value.reason === "string" &&
     value.reason.length > 0 &&
     value.reason.length <= 128

@@ -134,6 +134,8 @@ const OBSERVE_SCENE_TRUNCATION_CONTRACT = "contracts/observe-scene-truncation-re
 const OBSERVE_SCENE_TRUNCATION_INPUTS = Object.freeze([OBSERVE_SCENE_TRUNCATION_CONTRACT, VOCABULARY_GENERATOR]);
 const CHAT_TURN_TERMINAL_CONTRACT = "contracts/chat-turn-terminal-states.v1.json";
 const CHAT_TURN_TERMINAL_INPUTS = Object.freeze([CHAT_TURN_TERMINAL_CONTRACT, VOCABULARY_GENERATOR]);
+const CHAT_LIFECYCLE_STATUSES_CONTRACT = "contracts/chat-lifecycle-statuses.v1.json";
+const CHAT_LIFECYCLE_STATUSES_INPUTS = Object.freeze([CHAT_LIFECYCLE_STATUSES_CONTRACT, VOCABULARY_GENERATOR]);
 const CABIN_OCCUPANCY_CONTRACT = "contracts/stardew-cabin-occupancy-unknown-reasons.v1.json";
 const CABIN_OCCUPANCY_INPUTS = Object.freeze([CABIN_OCCUPANCY_CONTRACT, VOCABULARY_GENERATOR]);
 const CABIN_RELEASES_CONTRACT = "contracts/stardew-cabin-quarantine-releases.v1.json";
@@ -157,6 +159,28 @@ const STARDEW_MATURITY_TIERS_CONTRACT = "contracts/stardew-maturity-tiers.v1.jso
 const STARDEW_MATURITY_TIERS_INPUTS = Object.freeze([STARDEW_MATURITY_TIERS_CONTRACT, VOCABULARY_GENERATOR]);
 const ST_CARD_PERSONA_FIELDS_CONTRACT = "contracts/st-card-persona-fields.v1.json";
 const ST_CARD_PERSONA_FIELDS_INPUTS = Object.freeze([ST_CARD_PERSONA_FIELDS_CONTRACT, VOCABULARY_GENERATOR]);
+const ST_CARD_FIELD_CLASSIFICATIONS_CONTRACT = "contracts/st-card-field-classifications.v1.json";
+const ST_CARD_FIELD_CLASSIFICATIONS_INPUTS = Object.freeze([
+  ST_CARD_FIELD_CLASSIFICATIONS_CONTRACT,
+  VOCABULARY_GENERATOR,
+]);
+const ST_CARD_INTERCHANGE_CLASSIFICATIONS_CONTRACT = "contracts/st-card-interchange-classifications.v1.json";
+const ST_CARD_INTERCHANGE_CLASSIFICATIONS_INPUTS = Object.freeze([
+  ST_CARD_INTERCHANGE_CLASSIFICATIONS_CONTRACT,
+  VOCABULARY_GENERATOR,
+]);
+const ST_CARD_ADMISSION_TIERS_CONTRACT = "contracts/st-card-admission-tiers.v1.json";
+const ST_CARD_ADMISSION_TIERS_INPUTS = Object.freeze([ST_CARD_ADMISSION_TIERS_CONTRACT, VOCABULARY_GENERATOR]);
+const PLAYER_PREFERENCE_CONSENT_STATES_CONTRACT = "contracts/player-preference-consent-states.v1.json";
+const PLAYER_PREFERENCE_CONSENT_STATES_INPUTS = Object.freeze([
+  PLAYER_PREFERENCE_CONSENT_STATES_CONTRACT,
+  VOCABULARY_GENERATOR,
+]);
+const GAME_EVENT_STREAM_RESYNC_REASONS_CONTRACT = "contracts/game-event-stream-resync-reasons.v1.json";
+const GAME_EVENT_STREAM_RESYNC_REASONS_INPUTS = Object.freeze([
+  GAME_EVENT_STREAM_RESYNC_REASONS_CONTRACT,
+  VOCABULARY_GENERATOR,
+]);
 const GAME_OPERATIONAL_GATE_EVIDENCE_CONTRACT = "contracts/game-operational-gate-evidence-keys.v1.json";
 const GAME_OPERATIONAL_GATE_EVIDENCE_INPUTS = Object.freeze([
   GAME_OPERATIONAL_GATE_EVIDENCE_CONTRACT,
@@ -267,6 +291,160 @@ export const ARTEFACT_PRODUCERS = Object.freeze([
     },
     requires: { commands: [], paths: [...CHAT_TURN_TERMINAL_INPUTS] },
     inputs: [...CHAT_TURN_TERMINAL_INPUTS],
+  },
+  {
+    artefact: "host/src/chat-turn-terminal-states.generated.ts",
+    producer: `node ${VOCABULARY_GENERATOR} --contract ${CHAT_TURN_TERMINAL_CONTRACT} --target host`,
+    run: {
+      kind: "stdout",
+      command: process.execPath,
+      args: [VOCABULARY_GENERATOR, "--contract", CHAT_TURN_TERMINAL_CONTRACT, "--target", "host"],
+    },
+    requires: { commands: [], paths: [...CHAT_TURN_TERMINAL_INPUTS] },
+    inputs: [...CHAT_TURN_TERMINAL_INPUTS],
+  },
+  {
+    artefact: "dialogue-web/src/chat-lifecycle-statuses.generated.ts",
+    producer: `node ${VOCABULARY_GENERATOR} --contract ${CHAT_LIFECYCLE_STATUSES_CONTRACT} --target ts`,
+    run: {
+      kind: "stdout",
+      command: process.execPath,
+      args: [VOCABULARY_GENERATOR, "--contract", CHAT_LIFECYCLE_STATUSES_CONTRACT, "--target", "ts"],
+    },
+    requires: { commands: [], paths: [...CHAT_LIFECYCLE_STATUSES_INPUTS] },
+    inputs: [...CHAT_LIFECYCLE_STATUSES_INPUTS],
+  },
+  {
+    artefact: "host/src/chat-lifecycle-statuses.generated.ts",
+    producer: `node ${VOCABULARY_GENERATOR} --contract ${CHAT_LIFECYCLE_STATUSES_CONTRACT} --target host`,
+    run: {
+      kind: "stdout",
+      command: process.execPath,
+      args: [VOCABULARY_GENERATOR, "--contract", CHAT_LIFECYCLE_STATUSES_CONTRACT, "--target", "host"],
+    },
+    requires: { commands: [], paths: [...CHAT_LIFECYCLE_STATUSES_INPUTS] },
+    inputs: [...CHAT_LIFECYCLE_STATUSES_INPUTS],
+  },
+  {
+    artefact: "dialogue-web/src/st-card-field-classifications.generated.ts",
+    producer: `node ${VOCABULARY_GENERATOR} --contract ${ST_CARD_FIELD_CLASSIFICATIONS_CONTRACT} --target ts`,
+    run: {
+      kind: "stdout",
+      command: process.execPath,
+      args: [VOCABULARY_GENERATOR, "--contract", ST_CARD_FIELD_CLASSIFICATIONS_CONTRACT, "--target", "ts"],
+    },
+    requires: { commands: [], paths: [...ST_CARD_FIELD_CLASSIFICATIONS_INPUTS] },
+    inputs: [...ST_CARD_FIELD_CLASSIFICATIONS_INPUTS],
+  },
+  {
+    artefact: "host/src/st-card-field-classifications.generated.ts",
+    producer: `node ${VOCABULARY_GENERATOR} --contract ${ST_CARD_FIELD_CLASSIFICATIONS_CONTRACT} --target host`,
+    run: {
+      kind: "stdout",
+      command: process.execPath,
+      args: [VOCABULARY_GENERATOR, "--contract", ST_CARD_FIELD_CLASSIFICATIONS_CONTRACT, "--target", "host"],
+    },
+    requires: { commands: [], paths: [...ST_CARD_FIELD_CLASSIFICATIONS_INPUTS] },
+    inputs: [...ST_CARD_FIELD_CLASSIFICATIONS_INPUTS],
+  },
+  {
+    artefact: "tools/st-card-field-classifications.generated.mjs",
+    producer: `node ${VOCABULARY_GENERATOR} --contract ${ST_CARD_FIELD_CLASSIFICATIONS_CONTRACT} --target mjs`,
+    run: {
+      kind: "stdout",
+      command: process.execPath,
+      args: [VOCABULARY_GENERATOR, "--contract", ST_CARD_FIELD_CLASSIFICATIONS_CONTRACT, "--target", "mjs"],
+    },
+    requires: { commands: [], paths: [...ST_CARD_FIELD_CLASSIFICATIONS_INPUTS] },
+    inputs: [...ST_CARD_FIELD_CLASSIFICATIONS_INPUTS],
+  },
+  {
+    artefact: "dialogue-web/src/st-card-interchange-classifications.generated.ts",
+    producer: `node ${VOCABULARY_GENERATOR} --contract ${ST_CARD_INTERCHANGE_CLASSIFICATIONS_CONTRACT} --target ts`,
+    run: {
+      kind: "stdout",
+      command: process.execPath,
+      args: [VOCABULARY_GENERATOR, "--contract", ST_CARD_INTERCHANGE_CLASSIFICATIONS_CONTRACT, "--target", "ts"],
+    },
+    requires: { commands: [], paths: [...ST_CARD_INTERCHANGE_CLASSIFICATIONS_INPUTS] },
+    inputs: [...ST_CARD_INTERCHANGE_CLASSIFICATIONS_INPUTS],
+  },
+  {
+    artefact: "host/src/st-card-interchange-classifications.generated.ts",
+    producer: `node ${VOCABULARY_GENERATOR} --contract ${ST_CARD_INTERCHANGE_CLASSIFICATIONS_CONTRACT} --target host`,
+    run: {
+      kind: "stdout",
+      command: process.execPath,
+      args: [VOCABULARY_GENERATOR, "--contract", ST_CARD_INTERCHANGE_CLASSIFICATIONS_CONTRACT, "--target", "host"],
+    },
+    requires: { commands: [], paths: [...ST_CARD_INTERCHANGE_CLASSIFICATIONS_INPUTS] },
+    inputs: [...ST_CARD_INTERCHANGE_CLASSIFICATIONS_INPUTS],
+  },
+  {
+    artefact: "dialogue-web/src/st-card-admission-tiers.generated.ts",
+    producer: `node ${VOCABULARY_GENERATOR} --contract ${ST_CARD_ADMISSION_TIERS_CONTRACT} --target ts`,
+    run: {
+      kind: "stdout",
+      command: process.execPath,
+      args: [VOCABULARY_GENERATOR, "--contract", ST_CARD_ADMISSION_TIERS_CONTRACT, "--target", "ts"],
+    },
+    requires: { commands: [], paths: [...ST_CARD_ADMISSION_TIERS_INPUTS] },
+    inputs: [...ST_CARD_ADMISSION_TIERS_INPUTS],
+  },
+  {
+    artefact: "host/src/st-card-admission-tiers.generated.ts",
+    producer: `node ${VOCABULARY_GENERATOR} --contract ${ST_CARD_ADMISSION_TIERS_CONTRACT} --target host`,
+    run: {
+      kind: "stdout",
+      command: process.execPath,
+      args: [VOCABULARY_GENERATOR, "--contract", ST_CARD_ADMISSION_TIERS_CONTRACT, "--target", "host"],
+    },
+    requires: { commands: [], paths: [...ST_CARD_ADMISSION_TIERS_INPUTS] },
+    inputs: [...ST_CARD_ADMISSION_TIERS_INPUTS],
+  },
+  {
+    artefact: "dialogue-web/src/player-preference-consent-states.generated.ts",
+    producer: `node ${VOCABULARY_GENERATOR} --contract ${PLAYER_PREFERENCE_CONSENT_STATES_CONTRACT} --target ts`,
+    run: {
+      kind: "stdout",
+      command: process.execPath,
+      args: [VOCABULARY_GENERATOR, "--contract", PLAYER_PREFERENCE_CONSENT_STATES_CONTRACT, "--target", "ts"],
+    },
+    requires: { commands: [], paths: [...PLAYER_PREFERENCE_CONSENT_STATES_INPUTS] },
+    inputs: [...PLAYER_PREFERENCE_CONSENT_STATES_INPUTS],
+  },
+  {
+    artefact: "host/src/player-preference-consent-states.generated.ts",
+    producer: `node ${VOCABULARY_GENERATOR} --contract ${PLAYER_PREFERENCE_CONSENT_STATES_CONTRACT} --target host`,
+    run: {
+      kind: "stdout",
+      command: process.execPath,
+      args: [VOCABULARY_GENERATOR, "--contract", PLAYER_PREFERENCE_CONSENT_STATES_CONTRACT, "--target", "host"],
+    },
+    requires: { commands: [], paths: [...PLAYER_PREFERENCE_CONSENT_STATES_INPUTS] },
+    inputs: [...PLAYER_PREFERENCE_CONSENT_STATES_INPUTS],
+  },
+  {
+    artefact: "dialogue-web/src/game-event-stream-resync-reasons.generated.ts",
+    producer: `node ${VOCABULARY_GENERATOR} --contract ${GAME_EVENT_STREAM_RESYNC_REASONS_CONTRACT} --target ts`,
+    run: {
+      kind: "stdout",
+      command: process.execPath,
+      args: [VOCABULARY_GENERATOR, "--contract", GAME_EVENT_STREAM_RESYNC_REASONS_CONTRACT, "--target", "ts"],
+    },
+    requires: { commands: [], paths: [...GAME_EVENT_STREAM_RESYNC_REASONS_INPUTS] },
+    inputs: [...GAME_EVENT_STREAM_RESYNC_REASONS_INPUTS],
+  },
+  {
+    artefact: "host/src/game-event-stream-resync-reasons.generated.ts",
+    producer: `node ${VOCABULARY_GENERATOR} --contract ${GAME_EVENT_STREAM_RESYNC_REASONS_CONTRACT} --target host`,
+    run: {
+      kind: "stdout",
+      command: process.execPath,
+      args: [VOCABULARY_GENERATOR, "--contract", GAME_EVENT_STREAM_RESYNC_REASONS_CONTRACT, "--target", "host"],
+    },
+    requires: { commands: [], paths: [...GAME_EVENT_STREAM_RESYNC_REASONS_INPUTS] },
+    inputs: [...GAME_EVENT_STREAM_RESYNC_REASONS_INPUTS],
   },
   {
     artefact: "host/src/live-run/live-run-window-modes.generated.ts",

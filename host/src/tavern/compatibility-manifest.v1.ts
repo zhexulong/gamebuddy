@@ -1,4 +1,7 @@
-export type CompatibilityDecision = "accepted_typed" | "preserved_opaque" | "dropped_unsupported" | "rejected_invalid";
+import type { StCardAdmissionTier } from "../st-card-admission-tiers.generated.js";
+import type { StCardFieldClassification } from "../st-card-field-classifications.generated.js";
+
+export type CompatibilityDecision = StCardFieldClassification;
 
 /** Exact UTF-8 limits enforced by the inert ST-card decoder. */
 export const ST_CARD_DECODER_LIMITS_V1 = Object.freeze({
@@ -199,9 +202,7 @@ export const COMPATIBILITY_MANIFEST_V1 = Object.freeze({
 function entry(
   decision: CompatibilityDecision,
   eligibility:
-    | "candidate_only"
-    | "profile_eligible_after_explicit_review"
-    | "never_runtime"
+    | StCardAdmissionTier
     /** Preserved as the companion's own durable artifact; never a profile field. */
     | "companion_artifact",
   maxBytes: number,

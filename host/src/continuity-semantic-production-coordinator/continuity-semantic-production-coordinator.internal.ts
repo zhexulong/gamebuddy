@@ -1,4 +1,6 @@
 import { createHash, createHmac, randomBytes, randomUUID } from "node:crypto";
+import type { ChatLifecycleStatus } from "../chat-lifecycle-statuses.generated.js";
+import { TERMINAL_TURN_STATES, type ChatTurnTerminalState } from "../chat-turn-terminal-states.generated.js";
 import { type CompanionInterruption, createCompanionInterruption } from "../companion-interruption.js";
 import {
   type OpaqueChatRuntimeBindingToken,
@@ -261,7 +263,7 @@ export type SemanticChatSelectionCapability = Readonly<{
 export type DurableChatLiveness = Readonly<{
   chatThreadId: string;
   chatSurfaceSessionId: string;
-  lifecycle: "active" | "archived" | "trashed";
+  lifecycle: ChatLifecycleStatus;
   updatedAtMs: number;
 }>;
 /** What the reconciliation did, so a caller does not write a second successor bridge. */
@@ -834,13 +836,9 @@ async function ensureCurrentAuthoredContext(
  * startup settlement's per-state decision cannot drift apart: a status that is not here is a status the
  * settlement has to give a forward path.
  */
-const TERMINAL_TURN_STATUSES = [
-  "completed",
-  "cancelled",
-  "failed",
-] as const satisfies readonly ChatTurnLedger["status"][];
+const TERMINAL_TURN_STATUSES = TERMINAL_TURN_STATES satisfies readonly ChatTurnLedger["status"][];
 
-function isTerminalTurnStatusForCoordinator(status: string): status is (typeof TERMINAL_TURN_STATUSES)[number] {
+function isTerminalTurnStatusForCoordinator(status: string): status is ChatTurnTerminalState {
   return (TERMINAL_TURN_STATUSES as readonly string[]).includes(status);
 }
 

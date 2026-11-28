@@ -61,6 +61,7 @@ const SELF = "tools/generate-vocabulary.mjs";
 const TARGETS = Object.freeze({
   mjs: { typed: false, namespaced: false },
   ts: { typed: true, namespaced: false },
+  host: { typed: true, namespaced: false },
   typebox: { typed: true, namespaced: false },
   cs: { typed: true, namespaced: true },
 });
@@ -205,7 +206,7 @@ function renderCs(contract, output) {
   ].join("\n");
 }
 
-const RENDERERS = Object.freeze({ cs: renderCs, mjs: renderMjs, ts: renderTs, typebox: renderTypebox });
+const RENDERERS = Object.freeze({ cs: renderCs, host: renderTs, mjs: renderMjs, ts: renderTs, typebox: renderTypebox });
 
 export function render(contract, target) {
   const output = contract.outputs[target];
@@ -225,7 +226,7 @@ export function writeOutputs(contract) {
 function main(argv) {
   const contractFlag = argv.indexOf("--contract");
   if (contractFlag < 0 || argv[contractFlag + 1] === undefined)
-    throw new Error(`usage: node ${SELF} --contract <path> [--target typebox|ts|mjs|cs | --write]`);
+    throw new Error(`usage: node ${SELF} --contract <path> [--target typebox|ts|host|mjs|cs | --write]`);
   const contract = readContract(argv[contractFlag + 1]);
   if (argv.includes("--write")) {
     writeOutputs(contract);

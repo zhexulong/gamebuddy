@@ -2,6 +2,7 @@ import { createHash, randomUUID } from "node:crypto";
 import { mkdirSync } from "node:fs";
 import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
+import { CHAT_LIFECYCLE_STATUSES, type ChatLifecycleStatus } from "../chat-lifecycle-statuses.generated.js";
 import { isProviderFailureClass, type ProviderFailureClass } from "../provider-failure-classification.js";
 import { isWorldBookProvenance, type WorldBookProvenance } from "../worldbook.js";
 import {
@@ -106,7 +107,7 @@ export type ChatThread = Readonly<{
   /** Player-authored display metadata only; it never derives from transcript content. */
   title?: string | null;
   /** Lifecycle metadata is independent from content revision/timestamps. */
-  lifecycleStatus?: "active" | "archived" | "trashed";
+  lifecycleStatus?: ChatLifecycleStatus;
   /** Monotonically increasing durable lifecycle-management revision. */
   managementRevision?: number;
   /** Exact durable pre-trash state; present only while lifecycleStatus is trashed. */
@@ -6307,8 +6308,9 @@ function isThreadTitle(value: unknown): value is string {
   );
 }
 
-function validateLifecycleStatus(value: unknown): "active" | "archived" | "trashed" {
-  if (value === "active" || value === "archived" || value === "trashed") return value;
+function validateLifecycleStatus(value: unknown): ChatLifecycleStatus {
+  if (typeof value === "string" && (CHAT_LIFECYCLE_STATUSES as readonly string[]).includes(value))
+    return value as ChatLifecycleStatus;
   throw new Error("invalid_chat_thread_lifecycle_status");
 }
 
@@ -6337,13 +6339,10 @@ function validateTrashRestoreStatus(value: unknown): "active" | "archived" {
 }
 
 function resolveLifecycleTransition(
-  status: "active" | "archived" | "trashed",
+  status: ChatLifecycleStatus,
   restoreStatus: "active" | "archived" | undefined,
   operation: "archive" | "restore" | "trash",
-): Readonly<{
-  status: "active" | "archived" | "trashed";
-  trashRestoreStatus?: "active" | "archived";
-}> {
+): Readonly<{ status: ChatLifecycleStatus; trashRestoreStatus?: "active" | "archived" }> {
   if (operation === "archive" && status === "active") return Object.freeze({ status: "archived" });
   if (operation === "restore" && status === "archived") return Object.freeze({ status: "active" });
   if (operation === "trash" && (status === "active" || status === "archived"))

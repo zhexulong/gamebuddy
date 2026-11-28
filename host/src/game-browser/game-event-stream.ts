@@ -1,4 +1,5 @@
 import { randomBytes } from "node:crypto";
+import type { GameResyncReason } from "../game-event-stream-resync-reasons.generated.js";
 import { GameBrowserValidatorsV1, type GameEventV1, type GameFactPatchV1 } from "../game-browser-contract/index.js";
 
 const HANDLE_PATTERN = /^[A-Za-z0-9_-]{22,128}$/u;
@@ -17,7 +18,7 @@ const HANDLE_PATTERN = /^[A-Za-z0-9_-]{22,128}$/u;
  */
 const DEFAULT_WINDOW = 64;
 
-export type GameResyncReason = "gap" | "epoch_changed" | "ambiguous_cursor";
+export type { GameResyncReason };
 export type GameEventStreamCursor = Readonly<{ epoch: string; sequence: number }>;
 export type GameEventStreamSubscription = Readonly<{ epoch: string; after: number }>;
 export type GameEventStreamResult = Readonly<{

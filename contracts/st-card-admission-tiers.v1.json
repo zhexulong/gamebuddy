@@ -1,0 +1,17 @@
+{
+  "schema": "gamebuddy-st-card-admission-tiers/v1",
+  "purpose": "The three admission eligibility tiers classifying how ST-card fields enter candidate vs explicit-review profile state.",
+  "members": ["candidate_only", "profile_eligible_after_explicit_review", "never_runtime"],
+  "outputs": {
+    "ts": {
+      "path": "dialogue-web/src/st-card-admission-tiers.generated.ts",
+      "symbol": "ST_CARD_ADMISSION_TIERS",
+      "type": "StCardAdmissionTier"
+    },
+    "host": {
+      "path": "host/src/st-card-admission-tiers.generated.ts",
+      "symbol": "ST_CARD_ADMISSION_TIERS",
+      "type": "StCardAdmissionTier"
+    }
+  }
+}

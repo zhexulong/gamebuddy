@@ -1,0 +1,17 @@
+{
+  "schema": "gamebuddy-player-preference-consent-states/v1",
+  "purpose": "The three persisted consent states for cloud TTS disclosure across the preference store and browser management surface.",
+  "members": ["undecided", "accepted", "revoked"],
+  "outputs": {
+    "ts": {
+      "path": "dialogue-web/src/player-preference-consent-states.generated.ts",
+      "symbol": "PLAYER_PREFERENCE_CONSENT_STATES",
+      "type": "PlayerPreferenceConsentState"
+    },
+    "host": {
+      "path": "host/src/player-preference-consent-states.generated.ts",
+      "symbol": "PLAYER_PREFERENCE_CONSENT_STATES",
+      "type": "PlayerPreferenceConsentState"
+    }
+  }
+}

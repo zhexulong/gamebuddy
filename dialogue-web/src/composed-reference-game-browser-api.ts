@@ -4,6 +4,7 @@ import { assertNever } from "./assert-never.js";
 // reason `management-pipeline-api.ts` imports them: this module emits nothing for either, and the guard beside the
 // platform member re-spells the members the Host contract declares.
 import { APPEARANCE_CHOICES, type AppearanceChoice } from "./appearance.js";
+import { GAME_RESYNC_REASONS, type GameResyncReasonV1 } from "./game-event-stream-resync-reasons.generated.js";
 import type { Locale } from "./i18n.js";
 import { type TavernStateSnapshotV1, validateSnapshot } from "./reference-pipeline-api.js";
 import {
@@ -223,7 +224,6 @@ const GAME_FACT_KEYS = Object.freeze({
 });
 const GAME_FACTS = ["instance", "attachment", "selectedWorld"] as const;
 const GAME_EVENT_TYPES = ["game.fact_changed", "game.stream_resync_required"] as const;
-const GAME_RESYNC_REASONS = ["gap", "epoch_changed", "ambiguous_cursor"] as const;
 const GAME_BUILD_KEYS = ["browserContract", "profileId"] as const;
 const GAME_PREREQUISITES_KEYS = ["status", "detectedGame"] as const;
 const GAME_INSTANCE_REQUIRED_KEYS = ["status", "gameTitle", "generation"] as const;
@@ -326,7 +326,7 @@ export type GameBrowserStateV1 = Readonly<{
 
 /** One member of the wire's closed fact union, named by its own `fact` tag. */
 export type GameFactKindV1 = (typeof GAME_FACTS)[number];
-export type GameResyncReasonV1 = (typeof GAME_RESYNC_REASONS)[number];
+export type { GameResyncReasonV1 };
 
 /**
  * One fact group, as the push channel publishes it.

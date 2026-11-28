@@ -172,12 +172,18 @@ export const SEAMS = Object.freeze([
     ["deployment principal keys", "deployment-principal", "the deployment identity lane"],
     ["observe-scene truncation reasons", "observe-scene-truncation-reasons", "the stardew harness lane"],
     ["chat turn terminal states", "chat-turn-terminal-states", "the chat live-run lane"],
+    ["chat lifecycle statuses", "chat-lifecycle-statuses", "the tavern chat management lane"],
     ["stardew facing directions", "stardew-facing-directions", "the stardew action contract lane"],
     ["terminal execution states", "terminal-execution-states", "the stardew harness lane"],
     ["live-source attestation kinds", "live-source-attestation-kinds", "the stardew harness lane"],
     ["stardew maturity tiers", "stardew-maturity-tiers", "the stardew action contract lane"],
     ["live-run window modes", "live-run-window-modes", "the stardew harness lane"],
     ["st-card persona fields", "st-card-persona-fields", "the tavern card import lane"],
+    ["st-card field classifications", "st-card-field-classifications", "the tavern card import lane"],
+    ["st-card interchange classifications", "st-card-interchange-classifications", "the tavern interchange lane"],
+    ["st-card admission tiers", "st-card-admission-tiers", "the tavern card import lane"],
+    ["player preference consent states", "player-preference-consent-states", "the player preference lane"],
+    ["game event stream resync reasons", "game-event-stream-resync-reasons", "the game browser stream lane"],
     ["game operational gate evidence keys", "game-operational-gate-evidence-keys", "the operational game gate lane"],
     [
       "game operational gate transition keys",
@@ -565,25 +571,6 @@ export const DEBT = Object.freeze([
         "the generated contract now governs the Host, Mod, and failure-dump runtime; only the test fixture in " +
         "host/src/stardew-humanlike-action-projection.test.ts still spells the four literals inline",
       owner: "the stardew action contract lane",
-    },
-  ),
-  // The contract generates a PAIR (`dialogue-web/src` and `tools/`), and the Host keeps a third spelling by hand: the
-  // list `isTerminalTurnStatusForCoordinator` asks and the startup settlement's per-state decision reads. It is not a
-  // `generated` record because the Host is not one of the contract's outputs - paying it is what makes it one.
-  mirrorDebt(
-    "the coordinator's terminal turn statuses",
-    "dialogue-web/src/chat-turn-terminal-states.generated.ts:TERMINAL_TURN_STATES",
-    [
-      "host/src/continuity-semantic-production-coordinator/continuity-semantic-production-coordinator.internal.ts:TERMINAL_TURN_STATUSES",
-    ],
-    {
-      reason:
-        "the coordinator's own list is the third spelling of a fact the contract generates twice; its members are " +
-        'constrained by `ChatTurnLedger["status"]`, so it cannot be DERIVED from that type alone. Paying this is not an ' +
-        "import: `contracts/chat-turn-terminal-states.v1.json` names two outputs and neither is the Host, so the contract " +
-        "must gain a `host/src` output (`node tools/generate-vocabulary.mjs --contract ... --write`) and the coordinator " +
-        "must import it - a host/src edit, which is the only reason this is recorded rather than resolved",
-      owner: "the chat live-run lane",
     },
   ),
 ]);

@@ -1,0 +1,23 @@
+{
+  "schema": "vocabulary-contract/v1",
+  "fact": "Chat lifecycle statuses",
+  "description": "Durable lifecycle states of a tavern chat thread across management UI, browser pipeline validation, coordinator liveness, and thread persistence.",
+  "owner": "the tavern chat management lane",
+  "members": [
+    "active",
+    "archived",
+    "trashed"
+  ],
+  "outputs": {
+    "ts": {
+      "path": "dialogue-web/src/chat-lifecycle-statuses.generated.ts",
+      "symbol": "CHAT_LIFECYCLE_STATUSES",
+      "type": "ChatLifecycleStatus"
+    },
+    "host": {
+      "path": "host/src/chat-lifecycle-statuses.generated.ts",
+      "symbol": "CHAT_LIFECYCLE_STATUSES",
+      "type": "ChatLifecycleStatus"
+    }
+  }
+}

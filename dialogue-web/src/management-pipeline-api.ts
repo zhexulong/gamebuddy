@@ -46,10 +46,24 @@
 // re-spells every other frozen union. The authority is the Host contract's `TavernAppearanceChoiceV1Schema`, and a
 // test in this package holds the guard to the members that schema declares.
 import type { AppearanceChoice } from "./appearance";
+import { CHAT_LIFECYCLE_STATUSES, type ChatLifecycleStatus } from "./chat-lifecycle-statuses.generated";
 // The interface language is the catalogue's own union, imported as a TYPE for the same reason the appearance is: this
 // module emits nothing for it and keeps its runtime closure. The guard below re-spells the members the catalogue
 // declares, and `i18n-parity-gate` holds the two to each other.
 import type { Locale } from "./i18n";
+import {
+  PLAYER_PREFERENCE_CONSENT_STATES,
+  type PlayerPreferenceConsentState,
+} from "./player-preference-consent-states.generated";
+import { ST_CARD_ADMISSION_TIERS, type StCardAdmissionTier } from "./st-card-admission-tiers.generated";
+import {
+  ST_CARD_FIELD_CLASSIFICATIONS,
+  type StCardFieldClassification,
+} from "./st-card-field-classifications.generated";
+import {
+  ST_CARD_INTERCHANGE_CLASSIFICATIONS,
+  type StCardInterchangeClassification,
+} from "./st-card-interchange-classifications.generated";
 import {
   CHAT_COMPANION_KEYS,
   CHAT_DRAFT_KEYS,
@@ -359,7 +373,7 @@ export type WorldInfoExportV1 = Readonly<{
  */
 export type ChatExportDispositionV1 = Readonly<{
   field: string;
-  classification: "accepted_typed" | "dropped_unsupported" | "rejected_invalid";
+  classification: StCardInterchangeClassification;
   reason: string;
 }>;
 export type ChatExportV1 = Readonly<{
@@ -643,12 +657,12 @@ export type StageStCardImportCommandV1 =
 
 export type StCardImportFieldSummaryV1 = Readonly<{
   field: string;
-  eligibility: "candidate_only" | "profile_eligible_after_explicit_review" | "never_runtime";
+  eligibility: StCardAdmissionTier;
   chars: number;
 }>;
 export type StCardImportDispositionV1 = Readonly<{
   field: string;
-  classification: "accepted_typed" | "preserved_opaque" | "dropped_unsupported" | "rejected_invalid";
+  classification: StCardFieldClassification;
   reason: string;
 }>;
 export type StCardImportOmittedMacroV1 = Readonly<{
@@ -758,14 +772,14 @@ export type GreetingV1 = Readonly<{
 export type ChatRetentionResultV1 = Readonly<{
   apiVersion: 1;
   handle: string;
-  status: "active" | "archived" | "trashed";
+  status: ChatLifecycleStatus;
   managementRevision: number;
 }>;
 
 export type TavernVoicePreferenceV1 = Readonly<{
   revision: number;
   disclosureVersion: "mimo-cloud-tts-v1" | null;
-  consent: "undecided" | "accepted" | "revoked";
+  consent: PlayerPreferenceConsentState;
   decidedAtMs: number | null;
   /** `null` = Windows default output; `waveout:N` pins one enumerated endpoint. */
   outputDevice: string | null;
@@ -946,13 +960,13 @@ type SaveDraftCommandV1 = Readonly<{
   text: string;
 }>;
 type DiscardDraftCommandV1 = Readonly<{ apiVersion: 1; selectionGeneration: number; expectedRevision: number }>;
-type ChatListQueryV1 = Readonly<{ apiVersion: 1; state?: "active" | "archived" | "trashed" }>;
+type ChatListQueryV1 = Readonly<{ apiVersion: 1; state?: ChatLifecycleStatus }>;
 
 /** Metadata-only Chat list entry: no durable identifier ever appears. */
 type ChatListEntryV1 = Readonly<{
   handle: string;
   title: string | null;
-  status: "active" | "archived" | "trashed";
+  status: ChatLifecycleStatus;
   managementRevision: number;
   isSelected: boolean;
   /** The Host's durable last-activity time for the thread. */
@@ -1489,7 +1503,6 @@ const NAVIGATION_ITEM_IDS = ["chat", "memory", "characters"] as const;
 const NAVIGATION_AVAILABILITY = ["available", "unavailable"] as const;
 const WORLD_INFO_STATES = ["none", "selected", "pending", "unavailable"] as const;
 const VOICE_DISCLOSURE_VERSIONS = ["mimo-cloud-tts-v1"] as const;
-const VOICE_CONSENTS = ["undecided", "accepted", "revoked"] as const;
 // The MIMO voice persona id shape, mirroring the Host store's VOICE_PERSONA_PATTERN.
 const VOICE_PERSONA_PATTERN = /^[a-z][a-z0-9_]{0,31}$/;
 const VOICE_PERSONA_MAX_LENGTH = 32;
@@ -2160,7 +2173,6 @@ const CHAT_EXPORT_KEYS = [
   "jsonl",
 ] as const;
 const CHAT_EXPORT_DISPOSITION_KEYS = ["field", "classification", "reason"] as const;
-const CHAT_EXPORT_DISPOSITION_CLASSES = ["accepted_typed", "dropped_unsupported", "rejected_invalid"] as const;
 // Mirrors the contract's own `CHAT_EXPORT_JSONL_MAX_LENGTH`: 256 bubbles of at most 4 000 bytes plus their JSON.
 const CHAT_EXPORT_JSONL_MAX_LENGTH = 1_048_576;
 const CHAT_EXPORT_HASH_PATTERN = /^[0-9a-f]{64}$/;
@@ -2462,29 +2474,16 @@ const IMPORT_READ_KEYS = [
 const IMPORT_READ_KEYS_WITH_LOSSES = [...IMPORT_READ_KEYS, "losses"] as const;
 const IMPORT_REVIEW_KEYS = ["apiVersion", "importId", "reviewedFields", "approvedAtMs"] as const;
 const IMPORT_CONFIRM_KEYS = ["apiVersion", "name"] as const;
-const IMPORT_HISTORY_COUNTS_KEYS = [
-  "accepted_typed",
-  "preserved_opaque",
-  "dropped_unsupported",
-  "rejected_invalid",
-] as const;
+const IMPORT_HISTORY_COUNTS_KEYS = ST_CARD_FIELD_CLASSIFICATIONS;
 const IMPORT_HISTORY_ENTRY_KEYS = ["importId", "occurredAtMs", "cardName", "counts"] as const;
 const IMPORT_HISTORY_KEYS = ["apiVersion", "entries"] as const;
-const IMPORT_ELIGIBILITY = new Set(["candidate_only", "profile_eligible_after_explicit_review", "never_runtime"]);
-const IMPORT_CLASSIFICATION = new Set([
-  "accepted_typed",
-  "preserved_opaque",
-  "dropped_unsupported",
-  "rejected_invalid",
-]);
 
 function isImportField(value: unknown): value is StCardImportFieldSummaryV1 {
   return (
     isRecord(value) &&
     hasExactKeys(value, IMPORT_FIELD_KEYS) &&
     isLengthBoundedString(value.field, 1, 64) &&
-    typeof value.eligibility === "string" &&
-    IMPORT_ELIGIBILITY.has(value.eligibility) &&
+    isOneOf(value.eligibility, ST_CARD_ADMISSION_TIERS) &&
     isNonNegativeSafeInteger(value.chars)
   );
 }
@@ -2494,8 +2493,7 @@ function isImportDisposition(value: unknown): value is StCardImportDispositionV1
     isRecord(value) &&
     hasExactKeys(value, IMPORT_DISPOSITION_KEYS) &&
     isLengthBoundedString(value.field, 1, 128) &&
-    typeof value.classification === "string" &&
-    IMPORT_CLASSIFICATION.has(value.classification) &&
+    isOneOf(value.classification, ST_CARD_FIELD_CLASSIFICATIONS) &&
     isLengthBoundedString(value.reason, 1, 128)
   );
 }
@@ -2694,7 +2692,7 @@ function isChatRetentionResult(value: unknown): value is ChatRetentionResultV1 {
   return (
     value.apiVersion === TAVERN_BROWSER_API_VERSION &&
     isOpaqueHandle(value.handle) &&
-    isOneOf(value.status, ["active", "archived", "trashed"]) &&
+    isOneOf(value.status, CHAT_LIFECYCLE_STATUSES) &&
     isNonNegativeSafeInteger(value.managementRevision)
   );
 }
@@ -2718,7 +2716,7 @@ function isChatExport(value: unknown): value is ChatExportV1 {
         isRecord(disposition) &&
         hasExactKeys(disposition, CHAT_EXPORT_DISPOSITION_KEYS) &&
         isLengthBoundedString(disposition.field, 1, 128) &&
-        isOneOf(disposition.classification, CHAT_EXPORT_DISPOSITION_CLASSES) &&
+        isOneOf(disposition.classification, ST_CARD_INTERCHANGE_CLASSIFICATIONS) &&
         isLengthBoundedString(disposition.reason, 1, 128),
     ) &&
     typeof value.canonicalHash === "string" &&
@@ -2881,7 +2879,7 @@ function isChatListQuery(value: unknown): value is ChatListQueryV1 {
   if (keys.length !== 1 && keys.length !== 2) return false;
   if (!keys.includes("apiVersion") || (keys.length === 2 && !keys.includes("state"))) return false;
   if (value.apiVersion !== TAVERN_BROWSER_API_VERSION) return false;
-  return keys.length === 1 || value.state === "active" || value.state === "archived" || value.state === "trashed";
+  return keys.length === 1 || isOneOf(value.state, CHAT_LIFECYCLE_STATUSES);
 }
 
 function isChatListEntry(value: unknown): value is ChatListEntryV1 {
@@ -2890,7 +2888,7 @@ function isChatListEntry(value: unknown): value is ChatListEntryV1 {
     hasExactKeys(value, CHAT_LIST_ENTRY_KEYS) &&
     isOpaqueHandle(value.handle) &&
     (value.title === null || isLengthBoundedString(value.title, 0, 256)) &&
-    (value.status === "active" || value.status === "archived" || value.status === "trashed") &&
+    isOneOf(value.status, CHAT_LIFECYCLE_STATUSES) &&
     isNonNegativeSafeInteger(value.managementRevision) &&
     typeof value.isSelected === "boolean" &&
     isNonNegativeSafeInteger(value.updatedAtMs) &&
@@ -3052,7 +3050,7 @@ function isVoicePreference(value: unknown): value is TavernVoicePreferenceV1 {
     hasExactKeys(value, VOICE_PREFERENCE_KEYS) &&
     isNonNegativeSafeInteger(value.revision) &&
     (value.disclosureVersion === null || isOneOf(value.disclosureVersion, VOICE_DISCLOSURE_VERSIONS)) &&
-    isOneOf(value.consent, VOICE_CONSENTS) &&
+    isOneOf(value.consent, PLAYER_PREFERENCE_CONSENT_STATES) &&
     (value.decidedAtMs === null || isNonNegativeSafeInteger(value.decidedAtMs)) &&
     (value.outputDevice === null ||
       (typeof value.outputDevice === "string" && /^waveout:[0-9]{1,4}$/.test(value.outputDevice))) &&

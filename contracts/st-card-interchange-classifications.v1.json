@@ -1,0 +1,17 @@
+{
+  "schema": "gamebuddy-st-card-interchange-classifications/v1",
+  "purpose": "How Tavern interchange import/export classifies each field in chat JSONL and world-book interchange payloads.",
+  "members": ["accepted_typed", "dropped_unsupported", "rejected_invalid"],
+  "outputs": {
+    "ts": {
+      "path": "dialogue-web/src/st-card-interchange-classifications.generated.ts",
+      "symbol": "ST_CARD_INTERCHANGE_CLASSIFICATIONS",
+      "type": "StCardInterchangeClassification"
+    },
+    "host": {
+      "path": "host/src/st-card-interchange-classifications.generated.ts",
+      "symbol": "ST_CARD_INTERCHANGE_CLASSIFICATIONS",
+      "type": "StCardInterchangeClassification"
+    }
+  }
+}

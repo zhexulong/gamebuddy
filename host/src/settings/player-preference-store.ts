@@ -1,3 +1,7 @@
+import {
+  PLAYER_PREFERENCE_CONSENT_STATES,
+  type PlayerPreferenceConsentState,
+} from "../player-preference-consent-states.generated.js";
 import { atomicWriteFile, withPathLock } from "../path-lock.js";
 import { readStrictJsonFile } from "../strict-json-reader.js";
 import { MAX_GAME_PROMPT_ADDITION_CHARS } from "../tavern/browser-contract/index.js";
@@ -70,7 +74,7 @@ export const VOICE_PERSONA_MAX_LENGTH = 32;
 /** A named MIMO voice persona the player selected, or null for none. */
 export type VoicePersona = string | null;
 
-export type VoiceCloudTtsConsent = "undecided" | "accepted" | "revoked";
+export type VoiceCloudTtsConsent = PlayerPreferenceConsentState;
 
 /**
  * Whether the player chose short paced Chat replies instead of one whole
@@ -554,7 +558,7 @@ function isGamePromptAddition(value: unknown): value is GamePromptAddition {
 }
 
 function isConsent(value: unknown): value is VoiceCloudTtsConsent {
-  return value === "undecided" || value === "accepted" || value === "revoked";
+  return typeof value === "string" && (PLAYER_PREFERENCE_CONSENT_STATES as readonly string[]).includes(value);
 }
 
 function isDisclosureVersionOrNull(value: unknown): value is string | null {

@@ -44,6 +44,7 @@ import type { Locale, Messages } from "../i18n";
 import { problemTextWithCode } from "../composed-problem-view";
 import { useArmedConfirmation } from "./armed-confirmation";
 import type { AppearanceChoice } from "../appearance";
+import type { ChatLifecycleStatus } from "../chat-lifecycle-statuses.generated";
 import { ContextDrawer } from "./ContextDrawer";
 import { isImeProcessingKey } from "./ime-composition";
 import { MarkdownMessage } from "./MarkdownMessage";
@@ -137,7 +138,7 @@ function SurfaceNotice({ notice }: Readonly<{ notice: ManagementSurfaceNotice | 
 type ChatListEntry = Readonly<{
   handle: string;
   title: string | null;
-  status: "active" | "archived" | "trashed";
+  status: ChatLifecycleStatus;
   managementRevision: number;
   isSelected: boolean;
   /** The Host's durable last-activity time for the thread. */
@@ -310,7 +311,7 @@ export function ChatsSurfacePanel({
   onNotice?: (notice: ManagementSurfaceNotice) => void;
 }>): ReactElement {
   const [list, setList] = useState<ChatListView>("loading");
-  const [chatFilter, setChatFilter] = useState<"active" | "archived" | "trashed">("active");
+  const [chatFilter, setChatFilter] = useState<ChatLifecycleStatus>("active");
   const [busy, setBusy] = useState(false);
   /**
    * The rename editor's two facts, in the shelf's own store rather than in this panel.
@@ -445,9 +446,7 @@ export function ChatsSurfacePanel({
    * caller may treat an unreadable list as an empty one - the empty list is the fact
    * `applyChatRemoval` acts on.
    */
-  const reread = async (
-    stateFilter: "active" | "archived" | "trashed" = chatFilter,
-  ): Promise<readonly ChatListEntry[] | null> => {
+  const reread = async (stateFilter: ChatLifecycleStatus = chatFilter): Promise<readonly ChatListEntry[] | null> => {
     try {
       const read =
         stateFilter === "active" ? await api.listChats() : await api.listChats({ apiVersion: 1, state: stateFilter });

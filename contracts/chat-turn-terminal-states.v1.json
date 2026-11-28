@@ -8,6 +8,11 @@
       "symbol": "TERMINAL_TURN_STATES",
       "type": "ChatTurnTerminalState"
     },
+    "host": {
+      "path": "host/src/chat-turn-terminal-states.generated.ts",
+      "symbol": "TERMINAL_TURN_STATES",
+      "type": "ChatTurnTerminalState"
+    },
     "mjs": {
       "path": "tools/chat-turn-terminal-states.generated.mjs",
       "symbol": "TERMINAL_TURN_STATES"
