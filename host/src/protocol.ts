@@ -5089,6 +5089,7 @@ const BODY_PROGRAM_VALIDATION_RULES: BodyProgramValidationRules = Object.freeze(
   maxRefusalDetailLength: MAX_BODY_PROGRAM_REFUSAL_DETAIL_LENGTH,
   maxRecoveryDiagnosticLength: MAX_BODY_PROGRAM_RECOVERY_DIAGNOSTIC_LENGTH,
   maxProofLength: MAX_BODY_PROGRAM_PROOF_LENGTH,
+  isHintWithinBound: (value: { readonly hint: string }) => value.hint.length <= 256,
   isValidNodeState: (state) =>
     typeof state === "string" && (BODY_PROGRAM_NODE_STATES as readonly string[]).includes(state),
   allowsRefusalDetail: (state) => BODY_PROGRAM_REFUSAL_DETAIL_NODE_STATES.has(state as BodyProgramNodeState),

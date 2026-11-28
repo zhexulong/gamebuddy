@@ -123,6 +123,7 @@ export type BodyProgramValidationRules = Readonly<{
   maxRefusalDetailLength: number;
   maxRecoveryDiagnosticLength: number;
   maxProofLength: number;
+  isHintWithinBound: (value: { readonly hint: string }) => boolean;
   isValidNodeState: (value: unknown) => boolean;
   allowsRefusalDetail: (state: unknown) => boolean;
   allowsProof: (state: unknown) => boolean;
@@ -402,7 +403,9 @@ function isBodyProgramNodeStatus(value: unknown, rules: BodyProgramValidationRul
     isAbsentCoordinate(value.x) === isAbsentCoordinate(value.y) &&
     (value.rejectionCode === undefined || value.rejectionCode === null || isReasonCode(value.rejectionCode)) &&
     (value.failureCode === undefined || value.failureCode === null || isReasonCode(value.failureCode)) &&
-    (value.hint === undefined || value.hint === null || (typeof value.hint === "string" && value.hint.length <= 256)) &&
+    (value.hint === undefined ||
+      value.hint === null ||
+      (typeof value.hint === "string" && rules.isHintWithinBound({ hint: value.hint }))) &&
     isOptionalBoundedReason(value.refusalDetail, rules.maxRefusalDetailLength) &&
     (value.refusalDetail === undefined || value.refusalDetail === null || rules.allowsRefusalDetail(value.state)) &&
     isOptionalBoundedReason(value.recoveryDiagnostic, rules.maxRecoveryDiagnosticLength) &&
