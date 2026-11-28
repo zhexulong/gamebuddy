@@ -1,5 +1,4 @@
 import { randomUUID } from "node:crypto";
-import type { StopOutcome } from "./system-notices.js";
 import { companionArrivalFact } from "./companion-arrival-fact.js";
 import type { CompanionInterruption, StopAdmission } from "./companion-interruption.js";
 import type { CompanionLiveSourceEvidenceSink } from "./companion-live-source-attestation.js";
@@ -36,6 +35,7 @@ import {
 } from "./provider-failure-classification.js";
 import type { RunTrace, RunTraceSpanHandle } from "./run-trace.js";
 import { RUN_WAIT_NAMES } from "./run-trace-budget.js";
+import type { StopOutcome } from "./system-notices.js";
 import {
   resolveProviderFailureSystemNotice,
   resolveProviderWaitSystemNotice,
@@ -553,6 +553,8 @@ export class CompanionHostService {
     private readonly stopBodyProgram?: (stopEpoch: number, reasonCode: string) => Promise<unknown>,
     /** This run's span recorder: the Host's own idle and stale-snapshot waits land in it. */
     private readonly runTrace?: RunTrace,
+    /** Detach any blocking plan-wait when player input/urgent steer interrupts the running turn. */
+    private readonly detachPlanWaits?: () => void,
   ) {
     this.#unsubscribe = events.onFact((fact) => this.acceptIntegrationFact(fact));
     this.#unsubscribeConnection = events.onLifecycle((event) => this.acceptLifecycleEvent(event));
@@ -674,6 +676,10 @@ export class CompanionHostService {
       locale: input.locale,
       timestampMs: input.timestampMs ?? Date.now(),
     });
+    if (this.#flushScheduled) {
+      this.loop.notePlayerSteer();
+      this.detachPlanWaits?.();
+    }
     await this.flushSoon();
     return Object.freeze({ accepted: true, turnOutcome: this.#lastTurnOutcome });
   }
@@ -863,6 +869,10 @@ export class CompanionHostService {
             locale: final.locale,
             timestampMs: final.timestampMs,
           });
+          if (this.#flushScheduled) {
+            this.loop.notePlayerSteer();
+            this.detachPlanWaits?.();
+          }
           await this.flushSoon();
         },
       },
@@ -1269,6 +1279,14 @@ export class CompanionHostService {
     if (snapshot !== undefined) this.loop.pump.enqueueFact(snapshot, FACT_PRODUCER.snapshotRestate);
   }
 
+  #handleConcurrentFlush(): void {
+    this.#concurrentFlushSignal += 1;
+    const pump = this.loop.pump;
+    if (!(pump.hasExpiringFact || pump.hasPreemptingFact)) return;
+    if (pump.hasPreemptingFact) this.detachPlanWaits?.();
+    void this.#steer().catch(() => undefined);
+  }
+
   private async flushSoon(): Promise<void> {
     if (this.#closed || !this.#integrationAdmissionOpen || this.#runTermination !== undefined) return;
     // A flush is about to run, so whatever the Host was waiting for has arrived; the wait is measured up to here.
@@ -1281,13 +1299,7 @@ export class CompanionHostService {
     // the model, because `flushSoon` returned on `#flushScheduled` and the steer branch inside `flush` was never
     // reached - a turn-scoped lock guarding a turn-internal event.
     if (this.#flushScheduled) {
-      this.#concurrentFlushSignal += 1;
-      const pump = this.loop.pump;
-      // TWO QUESTIONS, TWO NAMES, and the second one is why a blocked step no longer waits out the turn: a milestone
-      // expires against the world's own clock, while a receipt that STOPS the plan is already worth nothing to a turn
-      // that keeps thinking about a body that has stopped. `hasExpiringFact` alone is the defect this line replaces -
-      // measured `round66`, a 26 s turn spent on a step that had been rejected seconds into it.
-      if (pump.hasExpiringFact || pump.hasPreemptingFact) void this.#steer().catch(() => undefined);
+      this.#handleConcurrentFlush();
       return;
     }
     this.#flushScheduled = true;

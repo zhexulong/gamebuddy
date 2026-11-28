@@ -12,6 +12,7 @@ import {
   planNodeReasonDetail,
   programStatusTerminality,
   waitForTerminalProgramStatus,
+  withProgramStatusWaitSignal,
 } from "./program-status-wait.js";
 import {
   BODY_PROGRAM_NODE_STATE_VERDICTS,
@@ -1282,4 +1283,50 @@ test("a reason detail answers for every state that stopped short, and for no oth
   assert.equal(planNodeReasonDetail("pending", false, null, null), null);
   assert.equal(planNodeReasonDetail("running", false, "a detail through the wrong door", null), null);
   assert.equal(planNodeReasonDetail("unknown", false, null, null), null, "an unread row is not a settlement either");
+});
+
+test("an active plan wait detaches immediately on abort signal and performs one fresh final read", async () => {
+  const clock = fakeTime();
+  const controller = new AbortController();
+  let reads = 0;
+  let sleeps = 0;
+  const outcome = await withProgramStatusWaitSignal(controller.signal, () =>
+    waitForTerminalProgramStatus(
+      async () => {
+        reads += 1;
+        return active(["running"]);
+      },
+      active(["running"]),
+      { silenceMs: 6_000, holdMs: 90_000 },
+      clock.now,
+      async (milliseconds) => {
+        sleeps += 1;
+        clock.advance(milliseconds);
+        controller.abort("player_interruption");
+      },
+    ),
+  );
+  assert.equal(sleeps, 1, "aborted during first sleep rather than waiting out the 6s/90s window");
+  assert.equal(reads, 1, "one fresh final read upon detach");
+  assert.equal(outcome.waited.terminality, "active");
+  assert.equal(outcome.waited.detached, true, "detached signal marks waited.detached");
+
+  // If the final fresh read at detach time proves the plan actually settled, terminality stays honest.
+  const settledController = new AbortController();
+  const settledOnDetach = await waitForTerminalProgramStatus(
+    async () => ({
+      code: "found",
+      snapshot: { programId: "p1", state: "succeeded", nodes: [{ nodeId: "n1", state: "succeeded" }] },
+    }),
+    active(["running"]),
+    30_000,
+    clock.now,
+    async (milliseconds) => {
+      clock.advance(milliseconds);
+      settledController.abort("player_interruption");
+    },
+    settledController.signal,
+  );
+  assert.equal(settledOnDetach.waited.terminality, "terminal");
+  assert.equal(settledOnDetach.waited.detached, false);
 });

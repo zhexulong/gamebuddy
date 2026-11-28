@@ -87,6 +87,7 @@ import {
   programStatusProgress,
   readInFlightProgrammes,
   waitForTerminalProgramStatus,
+  withProgramStatusWaitSignal,
 } from "../program-status-wait.js";
 import {
   type ActionRegistration,
@@ -195,6 +196,10 @@ function createBodyProgramTools(
    * the snapshot, because `snapshotRevision` restarts at 0 in every session. See `planProgramId`.
    */
   sessionToken: string,
+  waitControl: Readonly<{
+    activePlanWaitDetachers: Set<() => void>;
+    isPlayerInterruptionTurn: () => boolean;
+  }> = { activePlanWaitDetachers: new Set(), isPlayerInterruptionTurn: () => false },
 ): readonly ToolDefinition[] {
   const withPort = async <TResult>(
     request: Record<string, unknown>,
@@ -402,53 +407,19 @@ function createBodyProgramTools(
           // behind it.
           if (compiled.status === "refused") {
             span.end({ reasonCode: compiled.reasonCode });
-            // The compiler's own name for the refusal, unchanged and with no plan behind it. A name the builder does not
-            // have also gets the ids it DOES have, so a wrong guess teaches instead of blocking the turn.
-            return planDetails({
-              planStatus: "refused",
-              accepted: false,
-              nodeCount: 0,
-              reasonCode: compiled.reasonCode,
-              ...(compiled.requirement === undefined
-                ? {}
-                : {
-                    actionId: compiled.requirement.actionId,
-                    requiredArguments: compiled.requirement.requiredArguments,
-                    resourceClaims: compiled.requirement.resourceClaims,
-                  }),
-              // A script that threw is the one refusal no builder call explains, so the engine's own words and the
-              // line they name travel with the refusal: `plan_script_threw:SyntaxError` alone leaves the companion
-              // holding eight kilobytes of its own text with nowhere to look.
-              ...(compiled.threw === undefined ? {} : { threw: compiled.threw }),
-              ...(compiled.reasonCode.startsWith("plan_script_unknown_action:")
-                ? { legalActionIds: legalPlanActionIds(actions) }
-                : {}),
-              // WHAT BECAME OF EVERY CALL SHE WROTE. A refusal that only says "no plan" leaves her guessing which of her
-              // steps was the one that broke it; `dropped` names the calls that will not run and `acceptedSteps` the ones
-              // that compiled, so the correction is one edit and one resubmission. `rejected` is the same refusals with
-              // the action each call named and every argument it omitted - the detail a correction is written from.
-              dropped: compiled.dropped,
-              droppedCount: compiled.droppedCount,
-              droppedTruncated: compiled.droppedCount > compiled.dropped.length,
-              acceptedSteps: compiled.acceptedSteps,
-              acceptedStepsCount: compiled.acceptedStepsCount,
-              ...(compiled.noStepNeededCount === 0
-                ? {}
-                : { noStepNeeded: compiled.noStepNeeded, noStepNeededCount: compiled.noStepNeededCount }),
-              rejected: compiled.rejected,
-            });
+            return planRefusalResponse(compiled, actions);
           }
           const nodes = compiled.program.nodes;
           const programId = planProgramId(sessionToken, compiled.snapshotRevision, nodes);
           const intent = readPlanIntent(params);
-          const priority = readPlanPriority(params);
+          const effectivePriority = resolveSubmittedPriority(params, waitControl, programId);
           try {
             if (isRecord(params) && params.stopActive === true)
               await stopMountedBodyProgram(nextLocalProgramStopEpoch + 1);
             const submitted = await submitProgram({
               programId,
               nodes,
-              ...(priority === undefined || priority === "normal" ? {} : { priority }),
+              ...(effectivePriority === "normal" ? {} : { priority: effectivePriority }),
             });
             const code = submitted.details.code;
             if (typeof code !== "string") throw new Error("body_program_protocol_invalid");
@@ -460,7 +431,7 @@ function createBodyProgramTools(
                 intent,
                 nodes.map((node) => ({ nodeId: node.nodeId, actionId: node.actionId })),
                 undefined,
-                priority,
+                effectivePriority,
               );
             }
             // The Mod refused the candidate outright: nothing of this plan is in the world, so there is no program
@@ -566,6 +537,14 @@ function createBodyProgramTools(
             // still running when the hold ends returns exactly what a status call would have - `waited.settled: false`,
             // the node it is on, and the publication that ends it.
             const { waitMs } = params as { waitMs?: number };
+            if (effectivePriority === "background" && typeof waitMs !== "number") {
+              const recorded = submitted.details.snapshot;
+              return answerOf(planBatchAnswer(nodes, recorded, recordedNodesProgress(recorded)), {
+                waited: false,
+                waitReason: PLAN_SELF_WAIT_REASON.backgroundRequested,
+                priority: effectivePriority,
+              });
+            }
             const selfWait = planSelfWaitDecision(waitMs);
             if (!selfWait.wait) {
               // The submit already carries the Mod's journal as the Mod recorded it, so the non-waiting answer needs no
@@ -595,24 +574,30 @@ function createBodyProgramTools(
             // `submitProgram` cannot help seeing the terminal state this call is waiting for, so while the hold is out it
             // keeps polling and announces nothing (`ProgramSettlementHold`): one settlement, one turn.
             const delivery = settlement.holdDelivery(programId);
+            const waitDetachController = new AbortController();
+            const detachWait = () => waitDetachController.abort("player_interruption");
+            waitControl.activePlanWaitDetachers.add(detachWait);
             try {
               const first = await readStatus();
-              const settled = isTerminalProgramStatus(first)
-                ? Object.freeze({
-                    result: first,
-                    waited: Object.freeze({
-                      terminality: "terminal" as const,
-                      unreadable: null,
-                      snapshotChanged: false,
-                      // The first read already proved the plan stopped, so there is nothing left to wait on - the same
-                      // `null` the wait's own derivation answers for every terminal read.
-                      unsettled: null,
-                    } satisfies ProgramStatusWaitFacts),
-                  })
-                : await waitForTerminalProgramStatus(readStatus, first, selfWait.bound);
+              const settled = await withProgramStatusWaitSignal(waitDetachController.signal, async () =>
+                isTerminalProgramStatus(first)
+                  ? Object.freeze({
+                      result: first,
+                      waited: Object.freeze({
+                        terminality: "terminal" as const,
+                        unreadable: null,
+                        snapshotChanged: false,
+                        // The first read already proved the plan stopped, so there is nothing left to wait on - the same
+                        // `null` the wait's own derivation answers for every terminal read.
+                        unsettled: null,
+                      } satisfies ProgramStatusWaitFacts),
+                    })
+                  : await waitForTerminalProgramStatus(readStatus, first, selfWait.bound),
+              );
               // The model is being handed this settlement in the result of this call, so the pump owes no fact for it.
               // A wait that gave up claims nothing and the watch delivers the plan when it does settle.
               if (settled.waited.terminality === "terminal") delivery.answerInTool();
+              const extras = await settleWaitExtras(consumer, programId, effectivePriority, settled.waited);
               // AND THE WORLD THE WORK LEFT BEHIND. A model that reads `settled: true` carries on in THIS turn, and a
               // node list cannot say that the crops are in the bag or that the hoed tile is now a seed target: this is
               // the observation `stardew_observe` would have made in its place (`readPlanWorldSnapshot`).
@@ -641,17 +626,12 @@ function createBodyProgramTools(
                   // The same fields a status call carries, so a plan that outlived the bound needs no second call to learn
                   // what is left and whether anything moved while this one held the turn.
                   status: settled.result,
-                  // A hold that ended on its TOTAL says so in the words the caller reads, because "nothing settled for a
-                  // window" and "it is still working and we stopped anyway" are two facts it decides differently on. The
-                  // progress travels with it - `settledWhileHeld`, `unsettled`, every node's `elapsedMs` - so a cut hold is
-                  // never a bare word.
-                  ...("cutByHoldCeiling" in settled.waited && settled.waited.cutByHoldCeiling
-                    ? { waitReason: PLAN_SELF_WAIT_REASON.holdCeiling }
-                    : {}),
+                  ...extras,
                   ...world,
                 },
               );
             } finally {
+              waitControl.activePlanWaitDetachers.delete(detachWait);
               delivery.release();
             }
           } catch (error) {
@@ -1339,11 +1319,141 @@ const PLAN_UNIDENTIFIED_FAMILIES: readonly string[] = Object.freeze([
 export const PLAN_SELF_WAIT_REASON = Object.freeze({
   /** The caller said so (`waitMs: 0`): it is about to stop, append to or redirect the plan, and that is the point of the call. */
   callerAskedNever: "caller_asked_never",
+  /** Caller marked the plan `background` without requesting a synchronous wait: returned immediately so background work does not block dialogue or reactive plans. */
+  backgroundRequested: "background_requested",
+  /** Player speech or an urgent interruption detached an active wait so the turn can respond immediately; the plan continues in background. */
+  detachedForInterruption: "detached_for_interruption",
   /** The hold reached its total while the plan was still moving: the answer carries the progress, not a failure. */
   holdCeiling: "plan_still_running_at_the_hold_ceiling",
 });
 
 export type PlanSelfWaitReason = (typeof PLAN_SELF_WAIT_REASON)[keyof typeof PLAN_SELF_WAIT_REASON];
+
+export function resolvePlanSubmissionPriority(
+  requested: BodyProgramPriority | undefined,
+  context: Readonly<{ isPlayerInterruptionTurn: boolean; activeProgramCount: number }>,
+): BodyProgramPriority {
+  if (requested !== undefined) return requested;
+  if (context.isPlayerInterruptionTurn && context.activeProgramCount > 0) return "foreground";
+  return "normal";
+}
+
+export function shouldAutoDemotePlanToBackground(submittedPriority: BodyProgramPriority, terminality: string): boolean {
+  return submittedPriority === "normal" && terminality !== "terminal";
+}
+
+function activePlanProgramCount(excludingProgramId: string): number {
+  const activeIds = new Set<string>();
+  for (const id of activeSubmittedProgramIds) if (id !== excludingProgramId) activeIds.add(id);
+  for (const entry of programStatusProgress.inFlight().programmes)
+    if (entry.programId !== excludingProgramId) activeIds.add(entry.programId);
+  return activeIds.size;
+}
+
+function recordedNodesProgress(recorded: BodyProgramStatusResult["snapshot"]) {
+  if (recorded === null) return [];
+  const reading: BodyProgramStatusResult = Object.freeze({
+    code: "found",
+    snapshot: recorded,
+    programs: null,
+    programCount: 0,
+  });
+  return programStatusProgress.observe(reading)?.nodes ?? [];
+}
+
+async function maybeAutoDemotePlanToBackground(
+  consumer: BodyProgramConsumer,
+  programId: string,
+  submittedPriority: BodyProgramPriority,
+  terminality: string,
+): Promise<Readonly<{ priority: "background"; autoBackgrounded: true }> | undefined> {
+  if (!shouldAutoDemotePlanToBackground(submittedPriority, terminality)) return undefined;
+  const record = bodyProgramConsumers.get(consumer);
+  await record?.port.reprioritize?.({ programId, priority: "background" }).catch(() => undefined);
+  programStatusProgress.annotateProgram(programId, undefined, undefined, undefined, "background");
+  return Object.freeze({ priority: "background" as const, autoBackgrounded: true as const });
+}
+
+async function settleWaitExtras(
+  consumer: BodyProgramConsumer,
+  programId: string,
+  submittedPriority: BodyProgramPriority,
+  waited: ProgramStatusWaitFacts & { cutByHoldCeiling?: boolean },
+): Promise<Readonly<Record<string, unknown>>> {
+  const demotionFields = await maybeAutoDemotePlanToBackground(
+    consumer,
+    programId,
+    submittedPriority,
+    waited.terminality,
+  );
+  const priorityFields = demotionFields ?? (submittedPriority === "normal" ? {} : { priority: submittedPriority });
+  if (waited.detached === true) {
+    return { waitReason: PLAN_SELF_WAIT_REASON.detachedForInterruption, ...priorityFields };
+  }
+  if (waited.cutByHoldCeiling) {
+    return { waitReason: PLAN_SELF_WAIT_REASON.holdCeiling, ...priorityFields };
+  }
+  return priorityFields;
+}
+
+function planRefusalResponse(
+  compiled: Extract<ReturnType<typeof compilePlanScript>, { status: "refused" }>,
+  actions: readonly PublishedPlanAction[],
+) {
+  return planDetails({
+    planStatus: "refused",
+    accepted: false,
+    nodeCount: 0,
+    reasonCode: compiled.reasonCode,
+    ...(compiled.requirement === undefined
+      ? {}
+      : {
+          actionId: compiled.requirement.actionId,
+          requiredArguments: compiled.requirement.requiredArguments,
+          resourceClaims: compiled.requirement.resourceClaims,
+        }),
+    ...(compiled.threw === undefined ? {} : { threw: compiled.threw }),
+    ...(compiled.reasonCode.startsWith("plan_script_unknown_action:")
+      ? { legalActionIds: legalPlanActionIds(actions) }
+      : {}),
+    dropped: compiled.dropped,
+    droppedCount: compiled.droppedCount,
+    droppedTruncated: compiled.droppedCount > compiled.dropped.length,
+    acceptedSteps: compiled.acceptedSteps,
+    acceptedStepsCount: compiled.acceptedStepsCount,
+    ...(compiled.noStepNeededCount === 0
+      ? {}
+      : { noStepNeeded: compiled.noStepNeeded, noStepNeededCount: compiled.noStepNeededCount }),
+    rejected: compiled.rejected,
+  });
+}
+
+function resolveSubmittedPriority(
+  params: unknown,
+  waitControl: Readonly<{ isPlayerInterruptionTurn: () => boolean }>,
+  programId: string,
+): BodyProgramPriority {
+  return resolvePlanSubmissionPriority(readPlanPriority(params), {
+    isPlayerInterruptionTurn: waitControl.isPlayerInterruptionTurn(),
+    activeProgramCount: activePlanProgramCount(programId),
+  });
+}
+
+function createPlanWaitController(activePlanWaitDetachers: Set<() => void>) {
+  let boundLoop: CompanionLoop | undefined;
+  return {
+    waitControl: {
+      activePlanWaitDetachers,
+      isPlayerInterruptionTurn: () => boundLoop?.isPlayerInterruptionTurn ?? false,
+    },
+    bindLoop: (loop: CompanionLoop) => {
+      boundLoop = loop;
+    },
+    detachAll: () => {
+      for (const detach of activePlanWaitDetachers) detach();
+    },
+  };
+}
 
 /**
  * Whether `stardew_plan_work` holds its turn for the settlement of the plan it just submitted, and how it is bounded.
@@ -1398,7 +1508,7 @@ function planToolParameters() {
       priority: Type.Optional(
         Type.Union([Type.Literal("background"), Type.Literal("normal"), Type.Literal("foreground")], {
           description:
-            "Optional scheduling priority: 'foreground' safely preempts lower-priority plans at the next completed node boundary (resuming them afterward), 'background' yields cleanly to higher-priority work, default is 'normal'.",
+            "Optional scheduling priority: 'foreground' safely preempts lower-priority plans at the next completed node boundary (resuming them afterward) — use for urgent responses or rescues; 'background' returns immediately without blocking so chores run alongside chat/other work; default 'normal' waits briefly for short steps and shifts to 'background' automatically if it outlives the wait or is interrupted.",
         }),
       ),
       stopActive: Type.Optional(
@@ -2328,6 +2438,7 @@ export function createHostGameRuntimeMaterializer(
         // that arrives before then (it cannot: nothing has been submitted and no turn has been opened) is dropped by the
         // no-op rather than queued somewhere else.
         let announceHostFact: (fact: WorldFact, producedBy: FactProducer) => void = () => {};
+        const planWaitController = createPlanWaitController(new Set());
         const fixedTools = bodyProgramMounted
           ? createBodyProgramTools(
               bodyProgramConsumer,
@@ -2338,6 +2449,7 @@ export function createHostGameRuntimeMaterializer(
               runTrace,
               (fact) => announceHostFact(fact, FACT_PRODUCER.programSettlement),
               permit.gameSessionId,
+              planWaitController.waitControl,
             )
           : Object.freeze([]);
         const recovery = tracedStep(runTrace, RUN_SPAN_NAMES.journalRead, { journal: "recovery", at: "binding" }, () =>
@@ -2420,6 +2532,7 @@ export function createHostGameRuntimeMaterializer(
           // service exists, and unreachable before then because the Host is what drives a stale reading's measurement.
           publish: (fact) => announceHostFact(fact, FACT_PRODUCER.worldStateRefreshRefused),
         });
+        planWaitController.bindLoop(loop);
         const lifecycle = new IntegrationLifecycleSnapshot(execution.connection.module, execution.connection);
         const host = new CompanionHostService(
           loop,
@@ -2474,6 +2587,7 @@ export function createHostGameRuntimeMaterializer(
                   );
                 }),
           runTrace,
+          planWaitController.detachAll,
         );
         // The settled digest rides the pump from here on. `host` is the only layer that owns it, which is why the
         // tools' sink was left unbound until this line.

@@ -2,13 +2,21 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import test from "node:test";
-
 import { PLAN_SELF_WAIT_BUDGET_MS, PLAN_SELF_WAIT_HOLD_MS } from "./body-program-script.js";
+import { CompanionLoop } from "./companion-loop.js";
 import {
   PLAN_SELF_WAIT_REASON,
   planSelfWaitDecision,
+  resolvePlanSubmissionPriority,
+  shouldAutoDemotePlanToBackground,
 } from "./continuity-semantic-game-runtime-materializer/continuity-semantic-game-runtime-materializer.js";
-import { MAX_PROGRAM_STATUS_WAIT_MS, waitForTerminalProgramStatus } from "./program-status-wait.js";
+import type { WorldFact } from "./event-pump.js";
+import { CompanionHostService } from "./host-service.js";
+import {
+  MAX_PROGRAM_STATUS_WAIT_MS,
+  waitForTerminalProgramStatus,
+  withProgramStatusWaitSignal,
+} from "./program-status-wait.js";
 import { readSourceShape } from "./test-support/source-shape.test-support.js";
 import { ROOT } from "./wire-declaration.test-support.js";
 
@@ -460,4 +468,148 @@ test("a plan silent past the window ends inside it and names the step it is on",
     },
     "the answer names the plan, the step it is on and the receipt that would have ended it",
   );
+});
+
+test("background skips wait by default, player interruption promotes omitted priority, and unfinished normal waits auto-demote", () => {
+  assert.equal(PLAN_SELF_WAIT_REASON.backgroundRequested, "background_requested");
+  assert.equal(PLAN_SELF_WAIT_REASON.detachedForInterruption, "detached_for_interruption");
+
+  // Explicit caller choice is never overridden.
+  assert.equal(
+    resolvePlanSubmissionPriority("background", { isPlayerInterruptionTurn: true, activeProgramCount: 2 }),
+    "background",
+  );
+  assert.equal(
+    resolvePlanSubmissionPriority("normal", { isPlayerInterruptionTurn: true, activeProgramCount: 2 }),
+    "normal",
+  );
+
+  // Player-interruption turn + active program in flight auto-promotes omitted priority to foreground.
+  assert.equal(
+    resolvePlanSubmissionPriority(undefined, { isPlayerInterruptionTurn: true, activeProgramCount: 1 }),
+    "foreground",
+  );
+  // Without an active program to preempt, or without a player interruption, omitted stays normal.
+  assert.equal(
+    resolvePlanSubmissionPriority(undefined, { isPlayerInterruptionTurn: true, activeProgramCount: 0 }),
+    "normal",
+  );
+  assert.equal(
+    resolvePlanSubmissionPriority(undefined, { isPlayerInterruptionTurn: false, activeProgramCount: 1 }),
+    "normal",
+  );
+
+  // Normal plans that outlive the wait or detach auto-demote to background; explicit foreground never does.
+  assert.equal(shouldAutoDemotePlanToBackground("normal", "active"), true);
+  assert.equal(shouldAutoDemotePlanToBackground("normal", "unknown"), true);
+  assert.equal(shouldAutoDemotePlanToBackground("normal", "terminal"), false);
+  assert.equal(shouldAutoDemotePlanToBackground("foreground", "active"), false);
+  assert.equal(shouldAutoDemotePlanToBackground("background", "active"), false);
+});
+
+test("HostService detaches an active plan wait when player input arrives mid-turn and marks interruption turn", async () => {
+  let turn1StartedResolve!: () => void;
+  const turn1Started = new Promise<void>((resolve) => {
+    turn1StartedResolve = resolve;
+  });
+  let turn2StartedResolve!: () => void;
+  const turn2Started = new Promise<void>((resolve) => {
+    turn2StartedResolve = resolve;
+  });
+  let waitFinished!: Promise<unknown>;
+  let turnCount = 0;
+  let turn1StartInterruptionFlag: boolean | undefined;
+  let turn1AfterDetachInterruptionFlag: boolean | undefined;
+  let turn2StartInterruptionFlag: boolean | undefined;
+  const activeDetachers = new Set<() => void>();
+  // Start a non-player turn carrying an active plan wait inside sendUserMessage.
+  const detachController = new AbortController();
+  const detach = () => detachController.abort("player_interruption");
+  activeDetachers.add(detach);
+  waitFinished = Promise.resolve(undefined);
+  const startWait = () => {
+    waitFinished = withProgramStatusWaitSignal(detachController.signal, () =>
+      waitForTerminalProgramStatus(
+        async () => ({
+          code: "found",
+          snapshot: { programId: "plan_long", state: "active", nodes: [{ nodeId: "n1", state: "running" }] },
+        }),
+        {
+          code: "found",
+          snapshot: { programId: "plan_long", state: "active", nodes: [{ nodeId: "n1", state: "running" }] },
+        },
+        { silenceMs: 6_000, holdMs: 90_000 },
+      ),
+    );
+    return waitFinished;
+  };
+  let loopRef!: CompanionLoop;
+  const loop = new CompanionLoop({
+    sendUserMessage: async () => {
+      turnCount += 1;
+      if (turnCount === 1) {
+        turn1StartInterruptionFlag = loopRef.isPlayerInterruptionTurn;
+        const activeWait = startWait();
+        turn1StartedResolve();
+        await activeWait;
+        turn1AfterDetachInterruptionFlag = loopRef.isPlayerInterruptionTurn;
+      } else {
+        turn2StartInterruptionFlag = loopRef.isPlayerInterruptionTurn;
+        turn2StartedResolve();
+      }
+    },
+    abort: async () => undefined,
+    clearQueue: () => undefined,
+    waitForIdle: async () => undefined,
+  } as never);
+  loopRef = loop;
+  let factListener: ((fact: WorldFact) => void) | undefined;
+  const service = new CompanionHostService(
+    loop,
+    {
+      onFact(next) {
+        factListener = next;
+        return () => {
+          factListener = undefined;
+        };
+      },
+      onLifecycle() {
+        return () => undefined;
+      },
+    },
+    undefined,
+    undefined,
+    undefined,
+    undefined,
+    undefined,
+    undefined,
+    undefined,
+    undefined,
+    undefined,
+    () => {
+      for (const detachFn of activeDetachers) detachFn();
+    },
+  );
+  factListener?.({
+    source: "stardew_mod",
+    kind: "world_fact",
+    revision: 1,
+    occurredAtMs: Date.now(),
+    eventId: "milestone_1200",
+    sourceEventId: "milestone_1200",
+    correlationId: "milestone_1200",
+    semanticKind: "time_milestone",
+    payload: { kind: "time_milestone", milestone: "1200" },
+  });
+  await turn1Started;
+  assert.equal(turn1StartInterruptionFlag, false);
+  await service.acceptPlayerInput({ sourceEventId: "p_1", text: "Come here!", locale: "en-US" });
+  const waitedOutcome = (await waitFinished) as { waited: { detached?: boolean; terminality: string } };
+  activeDetachers.delete(detach);
+  await turn2Started;
+  assert.equal(turn1AfterDetachInterruptionFlag, true);
+  assert.equal(turn2StartInterruptionFlag, true);
+  assert.equal(waitedOutcome.waited.detached, true);
+  assert.equal(waitedOutcome.waited.terminality, "active");
+  service.close();
 });

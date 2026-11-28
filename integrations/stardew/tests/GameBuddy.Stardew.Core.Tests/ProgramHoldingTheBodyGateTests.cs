@@ -215,6 +215,42 @@ public sealed class ProgramHoldingTheBodyGateTests
         executor.Runs.Should().Equal(new[] { "plan_bg_resolver/n01", "plan_fg/n01" });
     }
 
+    [Fact]
+    public void ActiveNormalPlanDemotedToBackgroundYieldsToSubsequentNormalPlanAtSafePointAndResumes()
+    {
+        OpenBodyProgramJournalAuthority authority = Open();
+        var admission = new GrantingAdmissionTransport();
+        var executor = new SteppingExecutor(programId: "plan_long", nodeId: "n01", terminalOnVisit: 2);
+        var controller = new FarmhandBodyProgramController(authority, admission, executor)
+        {
+            NowMs = () => 10,
+        };
+
+        authority.Submit(TwoNodeProgram("plan_long"))
+            .Code.Should().Be(BodyProgramSubmitCode.Accepted);
+        controller.Update();
+        Node(authority, "plan_long", "n01").State.Should().Be(BodyProgramNodeState.Running);
+
+        // Simulate host auto-demoting an unattended/detached Normal plan to Background mid-flight.
+        var reprioritized = controller.TryReprioritize("plan_long", BodyProgramPriority.Background);
+        reprioritized.IsSuccess.Should().BeTrue();
+
+        // Next default-priority Normal plan arrives while plan_long/n01 is still mid-execution.
+        authority.Submit(SingleNodeProgram("plan_reactive", "water_crop"))
+            .Code.Should().Be(BodyProgramSubmitCode.Accepted);
+
+        // Once plan_long/n01 finishes its physical tick, plan_reactive (Normal > Background) safely preempts before n02.
+        controller.Update();
+        Node(authority, "plan_long", "n01").State.Should().Be(BodyProgramNodeState.Succeeded);
+        authority.Status("plan_reactive").Snapshot!.State.Should().Be(BodyProgramState.Succeeded);
+        Node(authority, "plan_long", "n02").State.Should().Be(BodyProgramNodeState.Pending);
+
+        // Next Update cleanly resumes plan_long/n02 without losing progress.
+        controller.Update();
+        authority.Status("plan_long").Snapshot!.State.Should().Be(BodyProgramState.Succeeded);
+        executor.Runs.Should().Equal(new[] { "plan_long/n01", "plan_long/n01", "plan_reactive/n01", "plan_long/n02" });
+    }
+
     private static BodyProgramJournalNode Node(OpenBodyProgramJournalAuthority authority, string programId, string nodeId) =>
         authority.Status(programId).Snapshot!.Nodes.Single(node => node.NodeId == nodeId);
 

@@ -495,7 +495,7 @@ public static class BodyProgramJournalPersistence
           BodyProgramNodeState.Rejected or BodyProgramNodeState.Cancelled => ownership is BodyProgramClaimOwnershipState.NotAcquired or BodyProgramClaimOwnershipState.Released,
           _ => ownership == BodyProgramClaimOwnershipState.NotAcquired,
       };
-      private static bool IsValidEventKind(string? kind) => kind is "accepted" or "stopped" or "admission_challenge" or "admission_rejected"
+      private static bool IsValidEventKind(string? kind) => kind is "accepted" or "stopped" or "reprioritized" or "admission_challenge" or "admission_rejected"
           or "node_skipped" or "host_admitted" or "native_dispatch" or "node_completed" or "node_settled" or "abandoned";
 
     internal static bool IsValidVerified(VerifiedBodyProgram? program) => program is not null && BodyProgramValidation.IsIdentifier(program.ProgramId) && program.CatalogRevision >= 0

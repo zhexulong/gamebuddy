@@ -14,8 +14,8 @@ import {
   turnProductionOf,
 } from "./event-pump.js";
 import {
-  type ExpressionTurnGate,
   EXPRESSION_ONLY_TOOL_NAMES,
+  type ExpressionTurnGate,
   resetExpressionTurnGate,
 } from "./expression-turn-gate.js";
 import {
@@ -202,6 +202,8 @@ export class CompanionLoop {
    * </p>
    */
   #expressionTurnGate: ExpressionTurnGate | undefined;
+  #activeOpener: TurnOpening | undefined;
+  #steeredByPlayerThisTurn = false;
   #inFlight: Promise<CompanionTurnOutcome> | undefined;
   #cancelQueuedDelivery: (() => void) | undefined;
   #queuedPlayerDelivery = false;
@@ -416,6 +418,26 @@ export class CompanionLoop {
    * tool calls"), so it does not preempt a token stream in flight.
    * </p>
    */
+  /** Whether the currently running turn was opened or steered by direct player input. */
+  public get isPlayerInterruptionTurn(): boolean {
+    return this.#activeOpener === TURN_OPENING.playerInput || this.#steeredByPlayerThisTurn;
+  }
+
+  /** Record that a player-input steer arrived while the current turn was executing. */
+  public notePlayerSteer(): void {
+    if (this.#inFlight !== undefined || this.#activeOpener !== undefined) this.#steeredByPlayerThisTurn = true;
+  }
+
+  #bindTurnOpener(opener: TurnOpening | undefined): boolean {
+    if (opener !== undefined) {
+      this.#activeOpener = opener;
+      this.#steeredByPlayerThisTurn = false;
+    }
+    const gateBound = opener !== undefined && this.#expressionTurnGate !== undefined;
+    if (gateBound) resetExpressionTurnGate(this.#expressionTurnGate!, opener !== TURN_OPENING.playerInput);
+    return gateBound;
+  }
+
   public async steer(): Promise<boolean> {
     return await this.#pump.steer({
       deliver: async (batch) => {
@@ -613,8 +635,7 @@ export class CompanionLoop {
     // THE OPENER REACHES THE TOOLS, for the length of this turn and no longer. A batch with no opener is a STEER into a
     // turn already running (`takeSteerableOnly`): it opens nothing, so it neither binds nor clears the gate. A turn the
     // person opened binds it CLOSED, which is the answer the guard depends on - `player_input` is never world-opened.
-    const gateBound = opener !== undefined && this.#expressionTurnGate !== undefined;
-    if (gateBound) resetExpressionTurnGate(this.#expressionTurnGate!, opener !== TURN_OPENING.playerInput);
+    const gateBound = this.#bindTurnOpener(opener);
     try {
       if (tracksPlayerDelivery) this.#queuedPlayerDelivery = true;
       this.#cancelQueuedDelivery = resolveCancelled;
@@ -1019,6 +1040,8 @@ export class CompanionLoop {
       // the turn completed. `unobserved` is impossible here — reaching this point means the turn ran.
       return turnOutcome ?? "completed";
     } finally {
+      this.#activeOpener = undefined;
+      this.#steeredByPlayerThisTurn = false;
       // The gate answers for ONE turn, so it closes with it: a tool that runs while no turn is in flight (a steer, an
       // after-settle callback) must never read the previous turn's opener and end something that is not its own.
       if (gateBound) resetExpressionTurnGate(this.#expressionTurnGate!, false);

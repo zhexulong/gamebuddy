@@ -443,6 +443,21 @@ public sealed class OpenBodyProgramJournalAuthority
         return BodyProgramControllerResult.Success(SnapshotFor(this.state.Programs.Single(item => item.Program.ProgramId == programId)));
     }
 
+    public BodyProgramControllerResult<BodyProgramStatusSnapshot> TryReprioritize(string programId, BodyProgramPriority priority)
+    {
+        if (!MayOperateOnPrograms) return BodyProgramControllerResult.Failure<BodyProgramStatusSnapshot>(BodyProgramControllerResultCode.RecoveryRequired);
+        if (!PolicyMatches(ObservePolicy(), this.state.PolicyIdentity)) return BodyProgramControllerResult.Failure<BodyProgramStatusSnapshot>(BodyProgramControllerResultCode.PolicyIdentityStale);
+        if (!Enum.IsDefined(priority)) return BodyProgramControllerResult.Failure<BodyProgramStatusSnapshot>(BodyProgramControllerResultCode.InvalidInput);
+        BodyProgramJournalProgram? program = this.state.Programs.SingleOrDefault(item => item.Program.ProgramId == programId);
+        if (program is null) return BodyProgramControllerResult.Failure<BodyProgramStatusSnapshot>(BodyProgramControllerResultCode.NotFound);
+        if (program.State != BodyProgramState.Active) return BodyProgramControllerResult.Failure<BodyProgramStatusSnapshot>(BodyProgramControllerResultCode.ProgramNotActive);
+        if (program.Program.Priority == priority) return BodyProgramControllerResult.Success(SnapshotFor(program));
+        BodyProgramJournalProgram updated = program with { Program = program.Program with { Priority = priority } };
+        if (!TryPersist(AppendEvent(ReplaceProgram(this.state, updated), program.Program.ProgramId, "reprioritized", null, null)))
+            return BodyProgramControllerResult.Failure<BodyProgramStatusSnapshot>(BodyProgramControllerResultCode.PersistenceWriteFailed);
+        return BodyProgramControllerResult.Success(SnapshotFor(this.state.Programs.Single(item => item.Program.ProgramId == programId)));
+    }
+
     public BodyProgramControllerResult<NodeAdmissionChallenge> TryCreateAdmissionChallenge(string programId)
     {
         BodyProgramControllerResult<BodyProgramStartCandidate> selected = this.SelectStartCandidate(programId);

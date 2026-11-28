@@ -1828,4 +1828,37 @@ public void BodyProgramNodeStatusCarriesItsReasonDetailAndRecoveryDiagnosticAndR
     BridgeProtocol.TrySerialize(BridgeProtocol.ProjectBodyProgramStatusResult(new BodyProgramStatusResult(BodyProgramQueryCode.Found, failedWithDiagnostic)), out _, out reason).Should().BeFalse();
     reason.Should().Be("invalid_body_program_result");
     }
+
+    [Fact]
+    public void TryDeserializeBodyProgramReprioritizeRequest_ValidAndMalformedPayloads()
+    {
+        BridgeProtocol
+            .TryDeserializeBodyProgramReprioritizeRequest(
+                ResultEnvelope("program_reprioritize", "{\"programId\":\"program_1\",\"priority\":\"background\"}"),
+                out BridgeEnvelope<BridgeBodyProgramReprioritizeRequest>? envelope,
+                out string reason)
+            .Should()
+            .BeTrue(reason);
+
+        reason.Should().Be("accepted");
+        envelope!.Payload.ProgramId.Should().Be("program_1");
+        envelope!.Payload.Priority.Should().Be("background");
+
+        foreach (string bad in new[]
+                 {
+                     "{}",
+                     "{\"programId\":\"program_1\"}",
+                     "{\"programId\":\"program_1\",\"priority\":\"urgent\"}",
+                     "{\"programId\":1,\"priority\":\"background\"}",
+                     "{\"programId\":\"\",\"priority\":\"background\"}",
+                     "{\"programId\":\"program_1\",\"priority\":\"background\",\"extra\":true}",
+                 })
+        {
+            BridgeProtocol
+                .TryDeserializeBodyProgramReprioritizeRequest(ResultEnvelope("program_reprioritize", bad), out _, out string badReason)
+                .Should()
+                .BeFalse(bad);
+            badReason.Should().Be("invalid_body_program_reprioritize_request");
+        }
+    }
 }

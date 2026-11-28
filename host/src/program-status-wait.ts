@@ -43,12 +43,22 @@
  * nothing in between.
  */
 
+import { AsyncLocalStorage } from "node:async_hooks";
+
 import {
   BODY_PROGRAM_NODE_STATE_VERDICTS,
   BODY_PROGRAM_NODE_STATES,
   type BodyProgramPriority,
   bodyProgramNodeStateVerdict,
 } from "./protocol.js";
+
+const waitSignalStorage = new AsyncLocalStorage<AbortSignal>();
+
+/** Run an async wait scope under an interruption/detach signal without changing caller wait bounds. */
+export function withProgramStatusWaitSignal<T>(signal: AbortSignal | undefined, fn: () => Promise<T>): Promise<T> {
+  if (signal === undefined) return fn();
+  return waitSignalStorage.run(signal, fn);
+}
 
 /** The only non-terminal program state (`BodyProgramState`, `BodyProgramModels.cs:144`). */
 const ACTIVE_PROGRAM_STATE = "active";
@@ -165,6 +175,7 @@ export interface ProgramStatusWaitUnsettled {
 export interface ProgramStatusWaitFacts extends ProgramStatusReadTerminality {
   readonly snapshotChanged: boolean;
   readonly unsettled: ProgramStatusWaitUnsettled | null;
+  readonly detached?: boolean;
 }
 
 export interface ProgramStatusWaitOutcome<TResult> {
@@ -1412,6 +1423,7 @@ export function waitForTerminalProgramStatus<TResult>(
   bound: number,
   now?: () => number,
   sleep?: (milliseconds: number) => Promise<void>,
+  signal?: AbortSignal,
 ): Promise<ProgramStatusWaitOutcome<TResult>>;
 export function waitForTerminalProgramStatus<TResult>(
   read: () => Promise<TResult>,
@@ -1419,6 +1431,7 @@ export function waitForTerminalProgramStatus<TResult>(
   bound: ProgramStatusSilenceBound,
   now?: () => number,
   sleep?: (milliseconds: number) => Promise<void>,
+  signal?: AbortSignal,
 ): Promise<PlanSettlementWaitOutcome<TResult>>;
 /**
  * The two above, for a caller whose bound is a value of BOTH kinds - `stardew_plan_work` takes a duration the caller named
@@ -1431,6 +1444,7 @@ export function waitForTerminalProgramStatus<TResult>(
   bound: ProgramStatusWaitBound,
   now?: () => number,
   sleep?: (milliseconds: number) => Promise<void>,
+  signal?: AbortSignal,
 ): Promise<ProgramStatusWaitOutcome<TResult> | PlanSettlementWaitOutcome<TResult>>;
 export async function waitForTerminalProgramStatus<TResult>(
   read: () => Promise<TResult>,
@@ -1438,7 +1452,28 @@ export async function waitForTerminalProgramStatus<TResult>(
   bound: ProgramStatusWaitBound,
   now: () => number = Date.now,
   sleep: (milliseconds: number) => Promise<void> = defaultSleep,
+  signal?: AbortSignal,
 ): Promise<ProgramStatusWaitOutcome<TResult> | PlanSettlementWaitOutcome<TResult>> {
+  const effectiveSignal = signal ?? waitSignalStorage.getStore();
+  const sleepOrDetach = async (milliseconds: number): Promise<void> => {
+    if (effectiveSignal === undefined) {
+      await sleep(milliseconds);
+      return;
+    }
+    if (effectiveSignal.aborted) return;
+    let onAbort: (() => void) | undefined;
+    try {
+      await Promise.race([
+        sleep(milliseconds),
+        new Promise<void>((resolve) => {
+          onAbort = () => resolve();
+          effectiveSignal.addEventListener("abort", onAbort, { once: true });
+        }),
+      ]);
+    } finally {
+      if (onAbort !== undefined) effectiveSignal.removeEventListener("abort", onAbort);
+    }
+  };
   const windowMs = Math.max(
     0,
     Math.min(MAX_PROGRAM_STATUS_WAIT_MS, Math.trunc(typeof bound === "number" ? bound : bound.silenceMs)),
@@ -1470,6 +1505,9 @@ export async function waitForTerminalProgramStatus<TResult>(
         unreadable: readTerminality.unreadable,
         snapshotChanged,
         unsettled: unsettledProgramme(result),
+        ...(effectiveSignal === undefined
+          ? {}
+          : { detached: effectiveSignal.aborted && readTerminality.terminality !== "terminal" }),
         ...(settledNodes === null
           ? {}
           : {
@@ -1506,23 +1544,23 @@ export async function waitForTerminalProgramStatus<TResult>(
     return result;
   };
   for (;;) {
-    const remaining = deadline - now();
+    const remaining = effectiveSignal?.aborted ? 0 : deadline - now();
     if (remaining <= 0) {
       const result = await readOnce();
       // The read that ended the window may be the one that carried a settlement, and then it has just been replaced.
       // Returning here would abandon a plan that is visibly working, which is the whole defect this bound closes.
-      if (deadline - now() > 0) continue;
+      if (deadline - now() > 0 && effectiveSignal?.aborted !== true) continue;
       return settle(result);
     }
     // Nothing has moved for a while: hand back what is known NOW rather than what will still be known at the deadline.
     // `snapshotChanged` tells the caller the same thing it would have told it thirty seconds later, and the run keeps
     // its turn. The read is fresh, so the caller never receives a stale payload for this decision.
     if (unchangedPolls >= UNCHANGED_POLLS_BEFORE_EARLY_RETURN) return settle(await readOnce());
-    await sleep(Math.min(remaining, PROGRAM_STATUS_POLL_INTERVAL_MS));
+    await sleepOrDetach(Math.min(remaining, PROGRAM_STATUS_POLL_INTERVAL_MS));
     const result = await readOnce();
     const answer = settle(result);
     if (answer.waited.terminality === "terminal") return answer;
-    if (now() >= deadline) return answer;
+    if (now() >= deadline || effectiveSignal?.aborted === true) return answer;
   }
 }
 

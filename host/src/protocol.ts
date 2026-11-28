@@ -21,7 +21,9 @@ import {
 } from "./protocol-body-admission.js";
 import {
   validateBodyProgramCandidate,
+  validateBodyProgramControlRequest,
   validateBodyProgramEvents,
+  validateBodyProgramReprioritize,
   validateBodyProgramStatus,
   validateBodyProgramStop,
   validateBodyProgramSubmit,
@@ -29,6 +31,8 @@ import {
   type BodyProgramCandidateRequest,
   type BodyProgramEventsRequest,
   type BodyProgramEventsResult,
+  type BodyProgramReprioritizeRequest,
+  type BodyProgramReprioritizeResult,
   type BodyProgramStatusRequest,
   type BodyProgramStatusResult,
   type BodyProgramStopRequest,
@@ -2117,6 +2121,8 @@ export type {
   BodyProgramEventsRequest,
   BodyProgramEventsResult,
   BodyProgramPriority,
+  BodyProgramReprioritizeRequest,
+  BodyProgramReprioritizeResult,
   BodyProgramStatusRequest,
   BodyProgramStatusResult,
   BodyProgramStatusSnapshot,
@@ -2317,6 +2323,8 @@ export type BridgeMessage =
   | Envelope<"program_status_result", BodyProgramStatusResult>
   | Envelope<"program_stop", BodyProgramStopRequest>
   | Envelope<"program_stop_result", BodyProgramStopResult>
+  | Envelope<"program_reprioritize", BodyProgramReprioritizeRequest>
+  | Envelope<"program_reprioritize_result", BodyProgramReprioritizeResult>
   | Envelope<"program_events", BodyProgramEventsRequest>
   | Envelope<"program_events_result", BodyProgramEventsResult>
   | Envelope<"error", Readonly<{ reasonCode: string }>>
@@ -2359,6 +2367,8 @@ const BRIDGE_MESSAGE_TYPES = [
   "program_status_result",
   "program_stop",
   "program_stop_result",
+  "program_reprioritize",
+  "program_reprioritize_result",
   "program_events",
   "program_events_result",
   "error",
@@ -2792,15 +2802,12 @@ export function validateBridgeMessage(value: unknown, expectedScope: Scope, nowM
     case "program_status_result":
       return validateBodyProgramStatusResult(payload);
     case "program_stop":
-      // Both fields required, and the epoch must be a non-negative safe integer: a stop without a fence would be a cancel
-      // any replay could re-issue.
-      return hasExactKeys(payload, ["programId", "stopEpoch"]) &&
-        isOpaqueId(payload.programId) &&
-        isNonNegativeSafeInteger(payload.stopEpoch)
-        ? null
-        : "invalid_body_program_stop_request";
+    case "program_reprioritize":
+      return validateBodyProgramControlRequest(message.type, payload);
     case "program_stop_result":
       return validateBodyProgramStopResult(payload);
+    case "program_reprioritize_result":
+      return validateBodyProgramReprioritizeResult(payload);
     case "program_events":
       return hasExactKeys(payload, ["programId", "cursor", "pageSize"]) &&
         isOpaqueId(payload.programId) &&
@@ -5013,8 +5020,7 @@ export function validateLocalObservation(value: unknown): string | null {
     typeof value.inGameTime === "string" &&
     value.inGameTime.length <= 64 &&
     typeof value.playerNearby === "boolean" &&
-    Number.isSafeInteger(value.revision) &&
-    (value.revision as number) >= 0
+    isNonNegativeSafeInteger(value.revision)
     ? null
     : "invalid_local_observation";
 }
@@ -5032,13 +5038,7 @@ export function validateWorldFact(value: Record<string, unknown>): string | null
     "payloadJson",
   ];
   if (!hasOnlyKeys(value, allowedKeys)) return "invalid_world_fact";
-  if (
-    !("eventId" in value) ||
-    !("sourceEventId" in value) ||
-    !("kind" in value) ||
-    !("observedTick" in value) ||
-    !("revision" in value)
-  ) {
+  if (!["eventId", "sourceEventId", "kind", "observedTick", "revision"].every((k) => k in value)) {
     return "invalid_world_fact";
   }
   if (
@@ -5048,12 +5048,8 @@ export function validateWorldFact(value: Record<string, unknown>): string | null
     value.kind.length === 0 ||
     value.kind.length > 128 ||
     !isReasonCode(value.kind) ||
-    typeof value.observedTick !== "number" ||
-    !Number.isSafeInteger(value.observedTick) ||
-    value.observedTick < 0 ||
-    typeof value.revision !== "number" ||
-    !Number.isSafeInteger(value.revision) ||
-    value.revision < 0
+    !isNonNegativeSafeInteger(value.observedTick) ||
+    !isNonNegativeSafeInteger(value.revision)
   ) {
     return "invalid_world_fact";
   }
@@ -5077,13 +5073,11 @@ export function validateWorldFact(value: Record<string, unknown>): string | null
       Buffer.byteLength(value.payloadJson, "utf8") > MAX_WORLD_FACT_PAYLOAD_JSON_BYTES
     )
       return "invalid_world_fact";
-    let parsed: unknown;
     try {
-      parsed = JSON.parse(value.payloadJson);
+      if (!isRecord(JSON.parse(value.payloadJson))) return "invalid_world_fact";
     } catch {
       return "invalid_world_fact";
     }
-    if (!isRecord(parsed)) return "invalid_world_fact";
   }
   return null;
 }
@@ -5111,24 +5105,26 @@ const BODY_PROGRAM_VALIDATION_RULES: BodyProgramValidationRules = Object.freeze(
   allowsRefusalDetail: (state) => BODY_PROGRAM_REFUSAL_DETAIL_NODE_STATES.has(state as BodyProgramNodeState),
   allowsProof: (state) => BODY_PROGRAM_PROOF_NODE_STATES.has(state as BodyProgramNodeState),
 });
-
-export function validateBodyProgramCandidateRequest(value: Record<string, unknown>): string | null {
-  return validateBodyProgramCandidate(value, BODY_PROGRAM_VALIDATION_RULES);
+export function validateBodyProgramCandidateRequest(v: Record<string, unknown>): string | null {
+  return validateBodyProgramCandidate(v, BODY_PROGRAM_VALIDATION_RULES);
 }
-export function validateBodyProgramVerificationResult(value: Record<string, unknown>): string | null {
-  return validateBodyProgramVerification(value);
+export function validateBodyProgramVerificationResult(v: Record<string, unknown>): string | null {
+  return validateBodyProgramVerification(v);
 }
-export function validateBodyProgramSubmitResult(value: Record<string, unknown>): string | null {
-  return validateBodyProgramSubmit(value, BODY_PROGRAM_VALIDATION_RULES);
+export function validateBodyProgramSubmitResult(v: Record<string, unknown>): string | null {
+  return validateBodyProgramSubmit(v, BODY_PROGRAM_VALIDATION_RULES);
 }
-export function validateBodyProgramStopResult(payload: Record<string, unknown>): string | null {
-  return validateBodyProgramStop(payload, BODY_PROGRAM_VALIDATION_RULES);
+export function validateBodyProgramStopResult(p: Record<string, unknown>): string | null {
+  return validateBodyProgramStop(p, BODY_PROGRAM_VALIDATION_RULES);
 }
-export function validateBodyProgramStatusResult(value: Record<string, unknown>): string | null {
-  return validateBodyProgramStatus(value, BODY_PROGRAM_VALIDATION_RULES);
+export function validateBodyProgramReprioritizeResult(p: Record<string, unknown>): string | null {
+  return validateBodyProgramReprioritize(p, BODY_PROGRAM_VALIDATION_RULES);
 }
-export function validateBodyProgramEventsResult(value: Record<string, unknown>): string | null {
-  return validateBodyProgramEvents(value);
+export function validateBodyProgramStatusResult(v: Record<string, unknown>): string | null {
+  return validateBodyProgramStatus(v, BODY_PROGRAM_VALIDATION_RULES);
+}
+export function validateBodyProgramEventsResult(v: Record<string, unknown>): string | null {
+  return validateBodyProgramEvents(v);
 }
 
 function validateSemanticEvent(value: Record<string, unknown>): string | null {

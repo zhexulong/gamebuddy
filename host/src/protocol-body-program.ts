@@ -38,6 +38,7 @@ export type BodyProgramCandidateRequest = Readonly<{
 }>;
 export type BodyProgramStatusRequest = Readonly<{ programId?: string }>;
 export type BodyProgramStopRequest = Readonly<{ programId: string; stopEpoch: number }>;
+export type BodyProgramReprioritizeRequest = Readonly<{ programId: string; priority: BodyProgramPriority }>;
 export type BodyProgramEventsRequest = Readonly<{ programId: string; cursor: number; pageSize: number }>;
 export type BodyProgramDiagnostic = Readonly<{
   severity: string;
@@ -104,6 +105,7 @@ export type BodyProgramStopResult = Readonly<{
     | "deadline_expired";
   snapshot: BodyProgramStatusSnapshot | null;
 }>;
+export type BodyProgramReprioritizeResult = BodyProgramStopResult;
 export type BodyProgramEvent = Readonly<{
   cursor: number;
   programId: string;
@@ -151,7 +153,7 @@ const BODY_PROGRAM_STOP_CODES = new Set([
   "deadline_expired",
 ]);
 
-function isBodyProgramPriority(value: unknown): value is BodyProgramPriority {
+export function isBodyProgramPriority(value: unknown): value is BodyProgramPriority {
   return value === "background" || value === "normal" || value === "foreground";
 }
 
@@ -160,8 +162,7 @@ export function validateBodyProgramCandidate(
   rules: Pick<BodyProgramValidationRules, "maxNodes" | "maxBindingsPerNode">,
 ): string | null {
   if (
-    !hasExactKeysOrOptional(value, ["programId", "nodes"], ["priority"]) ||
-    !isOpaqueId(value.programId) ||
+    !(hasExactKeysOrOptional(value, ["programId", "nodes"], ["priority"]) && isOpaqueId(value.programId)) ||
     (value.priority !== undefined && !isBodyProgramPriority(value.priority)) ||
     !Array.isArray(value.nodes) ||
     value.nodes.length < 1 ||
@@ -175,13 +176,15 @@ export function validateBodyProgramCandidate(
 
 function isBodyProgramNode(value: unknown, maxBindingsPerNode: number): boolean {
   if (
-    !isRecord(value) ||
-    !hasExactKeysOrOptional(value, ["nodeId", "actionId", "arguments", "dependsOn", "bindings"], ["orderedAfter"]) ||
-    !isOpaqueId(value.nodeId) ||
-    !isOpaqueId(value.actionId) ||
-    !isRecord(value.arguments) ||
-    !hasUniqueKeys(value.arguments) ||
-    !Array.isArray(value.dependsOn) ||
+    !(
+      isRecord(value) &&
+      hasExactKeysOrOptional(value, ["nodeId", "actionId", "arguments", "dependsOn", "bindings"], ["orderedAfter"]) &&
+      isOpaqueId(value.nodeId) &&
+      isOpaqueId(value.actionId) &&
+      isRecord(value.arguments) &&
+      hasUniqueKeys(value.arguments) &&
+      Array.isArray(value.dependsOn)
+    ) ||
     value.dependsOn.length > 8 ||
     !value.dependsOn.every(isOpaqueId) ||
     !isOrderingPredecessors(value.orderedAfter) ||
@@ -242,8 +245,7 @@ export function validateBodyProgramSubmit(
   rules: BodyProgramValidationRules,
 ): string | null {
   if (
-    !hasExactKeys(value, ["code", "verification", "snapshot"]) ||
-    !isBodyProgramSubmitCode(value.code) ||
+    !(hasExactKeys(value, ["code", "verification", "snapshot"]) && isBodyProgramSubmitCode(value.code)) ||
     validateBodyProgramVerification(value.verification as Record<string, unknown>) !== null
   )
     return "invalid_body_program_result";
@@ -251,28 +253,67 @@ export function validateBodyProgramSubmit(
   const verification = value.verification as Readonly<{ accepted: boolean }>;
   const snapshot = value.snapshot;
   if (code === "accepted" || code === "idempotent" || code === "conflict") {
-    if (!verification.accepted || !isBodyProgramStatusSnapshot(snapshot, rules)) return "invalid_body_program_result";
+    if (!(verification.accepted && isBodyProgramStatusSnapshot(snapshot, rules))) return "invalid_body_program_result";
   } else if (code === "rejected" || code === "quarantined") {
     if (verification.accepted || !(snapshot === null)) return "invalid_body_program_result";
   } else if (code === "persistence_failure") {
-    if (!verification.accepted || !(snapshot === null)) return "invalid_body_program_result";
+    if (!(verification.accepted && snapshot === null)) return "invalid_body_program_result";
   }
   return null;
+}
+
+function validateBodyProgramControlResult(
+  payload: Record<string, unknown>,
+  rules: BodyProgramValidationRules,
+  errorCode: string,
+): string | null {
+  if (!hasExactKeys(payload, ["code", "snapshot"])) return errorCode;
+  if (typeof payload.code !== "string" || !BODY_PROGRAM_STOP_CODES.has(payload.code)) return errorCode;
+  if (payload.snapshot === null) return payload.code === "succeeded" ? errorCode : null;
+  if (!isBodyProgramStatusSnapshot(payload.snapshot, rules)) return errorCode;
+  return payload.code === "succeeded" ? null : errorCode;
+}
+
+export function validateBodyProgramReprioritize(
+  payload: Record<string, unknown>,
+  rules: BodyProgramValidationRules,
+): string | null {
+  return validateBodyProgramControlResult(payload, rules, "invalid_body_program_reprioritize_result");
+}
+
+export function validateBodyProgramControlRequest(
+  type: "program_stop" | "program_reprioritize",
+  payload: Record<string, unknown>,
+): string | null {
+  if (type === "program_stop") {
+    return hasExactKeys(payload, ["programId", "stopEpoch"]) &&
+      isOpaqueId(payload.programId) &&
+      isNonNegativeSafeInteger(payload.stopEpoch)
+      ? null
+      : "invalid_body_program_stop_request";
+  }
+  return hasExactKeys(payload, ["programId", "priority"]) &&
+    isOpaqueId(payload.programId) &&
+    isBodyProgramPriority(payload.priority)
+    ? null
+    : "invalid_body_program_reprioritize_request";
+}
+
+export function validateBodyProgramControlResultEnvelope(
+  type: "program_stop_result" | "program_reprioritize_result",
+  payload: Record<string, unknown>,
+  rules: BodyProgramValidationRules,
+): string | null {
+  return type === "program_stop_result"
+    ? validateBodyProgramStop(payload, rules)
+    : validateBodyProgramReprioritize(payload, rules);
 }
 
 export function validateBodyProgramStop(
   payload: Record<string, unknown>,
   rules: BodyProgramValidationRules,
 ): string | null {
-  if (!hasExactKeys(payload, ["code", "snapshot"])) return "invalid_body_program_stop_result";
-  if (typeof payload.code !== "string" || !BODY_PROGRAM_STOP_CODES.has(payload.code))
-    return "invalid_body_program_stop_result";
-  if (payload.snapshot === null) return payload.code === "succeeded" ? "invalid_body_program_stop_result" : null;
-  const snapshotError = isBodyProgramStatusSnapshot(payload.snapshot, rules)
-    ? null
-    : "invalid_body_program_stop_result";
-  if (snapshotError !== null) return snapshotError;
-  return payload.code === "succeeded" ? null : "invalid_body_program_stop_result";
+  return validateBodyProgramControlResult(payload, rules, "invalid_body_program_stop_result");
 }
 
 export function validateBodyProgramStatus(
@@ -280,9 +321,11 @@ export function validateBodyProgramStatus(
   rules: BodyProgramValidationRules,
 ): string | null {
   if (
-    !hasExactKeys(value, ["code", "snapshot", "programs", "programCount"]) ||
-    !isBodyProgramQueryCode(value.code) ||
-    !isNonNegativeSafeInteger(value.programCount)
+    !(
+      hasExactKeys(value, ["code", "snapshot", "programs", "programCount"]) &&
+      isBodyProgramQueryCode(value.code) &&
+      isNonNegativeSafeInteger(value.programCount)
+    )
   )
     return "invalid_body_program_result";
   if (value.snapshot !== null && !isBodyProgramStatusSnapshot(value.snapshot, rules))
@@ -303,10 +346,12 @@ export function validateBodyProgramStatus(
 
 export function validateBodyProgramEvents(value: Record<string, unknown>): string | null {
   if (
-    !hasExactKeys(value, ["programId", "code", "events", "nextCursor", "highWater"]) ||
-    !isOpaqueId(value.programId) ||
-    !isBodyProgramQueryCode(value.code) ||
-    !Array.isArray(value.events) ||
+    !(
+      hasExactKeys(value, ["programId", "code", "events", "nextCursor", "highWater"]) &&
+      isOpaqueId(value.programId) &&
+      isBodyProgramQueryCode(value.code) &&
+      Array.isArray(value.events)
+    ) ||
     value.events.length > 32 ||
     !isNonNegativeSafeInteger(value.nextCursor) ||
     !isNonNegativeSafeInteger(value.highWater) ||

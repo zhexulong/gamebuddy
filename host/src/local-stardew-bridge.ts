@@ -1,42 +1,43 @@
-import { describeReceiptRefusalClause } from "./protocol.js";
 import { randomUUID } from "node:crypto";
-import type { GameIntegrationAdapter } from "./game-integration-adapter.js";
 import type { StardewBridgeConnection, StardewBridgeConnectionState } from "./game-connection.js";
+import type { GameIntegrationAdapter } from "./game-integration-adapter.js";
 import type { KnowledgeBundle } from "./knowledge.js";
 import { NamedPipeTransport } from "./named-pipe.js";
-import { findDestination } from "./stardew-destination-search.js";
 import {
   type ActionRegistration,
+  type BodyNodeAdmissionChallenge,
+  type BodyNodeAdmissionResult,
   type BodyProgramCandidateRequest,
   type BodyProgramEventsRequest,
   type BodyProgramEventsResult,
+  type BodyProgramReprioritizeRequest,
+  type BodyProgramReprioritizeResult,
   type BodyProgramStatusRequest,
   type BodyProgramStatusResult,
   type BodyProgramStopRequest,
   type BodyProgramStopResult,
   type BodyProgramSubmitResult,
-  type BodyNodeAdmissionChallenge,
-  type BodyNodeAdmissionResult,
   type BridgeMessage,
   type CancelIdentity,
   type CompanionPresentationRequest,
-  diagnoseBridgeMessage,
   type DataQueryRequest,
   type DataQueryResult,
   type DestinationIndexRequest,
   type DestinationIndexResult,
+  describeReceiptRefusalClause,
+  diagnoseBridgeMessage,
   type ExecutionReceipt,
-  type FarmhandPolicyIdentity,
   type ExecutionReceiptQuery,
   type ExecutionRequest,
   type FactKind,
   type FarmhandActionPolicyRequest,
+  type FarmhandPolicyIdentity,
   type NavigationReadRequest,
   type NavigationReadResult,
-  type ObserveSceneRequest,
-  type ObserveSceneResult,
   newEnvelope,
   nextCancelIdentity,
+  type ObserveSceneRequest,
+  type ObserveSceneResult,
   type Scope,
   type Snapshot,
   type SystemNoticeRequest,
@@ -44,6 +45,7 @@ import {
   type TileAreaResult,
   validateBridgeMessage,
 } from "./protocol.js";
+import { findDestination } from "./stardew-destination-search.js";
 
 export type LocalStardewBridgeState = StardewBridgeConnectionState &
   Readonly<{
@@ -231,6 +233,7 @@ type OutboundRequestType =
   | "program_submit"
   | "program_status"
   | "program_stop"
+  | "program_reprioritize"
   | "program_events";
 
 /**
@@ -510,10 +513,10 @@ export class LocalStardewBridgeClient implements StardewBridgeConnection {
         // observe() rejects a stale solicited snapshot fail-closed. Never fall
         // through to an un-admitted payload: only a current-generation response
         // may resolve the refresh, so retry the current generation.
-        if (!this.transport.connected || !this.#authenticated) throw new Error("bridge_not_authenticated");
+        if (!(this.transport.connected && this.#authenticated)) throw new Error("bridge_not_authenticated");
         continue;
       }
-      if (!this.transport.connected || !this.#authenticated) throw new Error("bridge_not_authenticated");
+      if (!(this.transport.connected && this.#authenticated)) throw new Error("bridge_not_authenticated");
       if (generation !== this.#catalogRefreshGeneration || targetRevision !== this.#catalogRevision) continue;
       if (snapshot.catalogRevision !== targetRevision) throw new Error("catalog_refresh_stale_snapshot");
       return snapshot;
@@ -764,7 +767,7 @@ export class LocalStardewBridgeClient implements StardewBridgeConnection {
    * `config.json`, which is the half of this payload that a pipe cannot deliver.
    */
   public pushActionPolicy(policy: FarmhandActionPolicyRequest): boolean {
-    if (!this.transport.connected || !this.#authenticated) return false;
+    if (!(this.transport.connected && this.#authenticated)) return false;
     try {
       this.transport.send(newEnvelope("farmhand_action_policy_request", this.scope, policy, randomUUID()));
       return true;
@@ -869,6 +872,20 @@ export class LocalStardewBridgeClient implements StardewBridgeConnection {
     )
       return this.rejectBodyProgramProtocol(
         `program_stop:expected=program_stop_result;got=${String(response.type)};requested=${request.programId};returned=${String(response.type === "program_stop_result" ? response.payload.snapshot?.programId : "-")}`,
+      );
+    return response.payload;
+  }
+
+  public async programReprioritize(request: BodyProgramReprioritizeRequest): Promise<BodyProgramReprioritizeResult> {
+    this.requireAuthenticated();
+    const response = await this.request("program_reprioritize", request);
+    if (response.type === "error") throw new Error(`bridge_rejected:${response.payload.reasonCode}`);
+    if (
+      response.type !== "program_reprioritize_result" ||
+      (response.payload.snapshot !== null && response.payload.snapshot.programId !== request.programId)
+    )
+      return this.rejectBodyProgramProtocol(
+        `program_reprioritize:expected=program_reprioritize_result;got=${String(response.type)};requested=${request.programId};returned=${String(response.type === "program_reprioritize_result" ? response.payload.snapshot?.programId : "-")}`,
       );
     return response.payload;
   }
@@ -1239,7 +1256,7 @@ export class LocalStardewBridgeClient implements StardewBridgeConnection {
       this.#bodyNodeAdmissionCorrelations.add(message.correlationId);
       void bodyNodeAdmissionHandler(message.payload).then(
         (result) => {
-          if (!this.transport.connected || !this.#authenticated) return;
+          if (!(this.transport.connected && this.#authenticated)) return;
           if (!this.#bodyNodeAdmissionCorrelations.has(message.correlationId)) return;
           const response = newEnvelope("body_node_admission_result", this.scope, result, message.correlationId);
           try {
@@ -1405,7 +1422,7 @@ export class LocalStardewBridgeClient implements StardewBridgeConnection {
   }
 
   private requireAuthenticated(): void {
-    if (!this.transport.connected || !this.#authenticated) throw new Error("bridge_not_authenticated");
+    if (!(this.transport.connected && this.#authenticated)) throw new Error("bridge_not_authenticated");
   }
 }
 
@@ -1455,6 +1472,8 @@ function isExpectedResponse(requestType: OutboundRequestType, responseType: Brid
       return responseType === "program_status_result";
     case "program_stop":
       return responseType === "program_stop_result";
+    case "program_reprioritize":
+      return responseType === "program_reprioritize_result";
     case "program_events":
       return responseType === "program_events_result";
   }

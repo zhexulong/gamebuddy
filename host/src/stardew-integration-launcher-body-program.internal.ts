@@ -1,7 +1,14 @@
+import type { GameRuntimeBindingExecution } from "./continuity-semantic-game-runtime-binding/continuity-semantic-game-runtime-binding.internal.js";
+import { createStableGameRuntimeBindingIdentity } from "./continuity-semantic-game-runtime-binding/continuity-semantic-game-runtime-binding.js";
+import {
+  assertActiveS4cMaterializationAdmission,
+  type OpaqueS4cMaterializationAdmission,
+} from "./continuity-semantic-game-runtime-materializer/continuity-semantic-game-runtime-materializer.internal.js";
 import type { WorldFact } from "./event-pump.js";
-import { projectGameSnapshotContext } from "./snapshot-projection.js";
-import { factListenerFailureReasonCode } from "./local-stardew-bridge.js";
 import { isTerminalExecutionState } from "./execution-correlation-ledger.js";
+import type { FarmhandPresentationBridge } from "./farmhand-companion-presentation.js";
+import type { GameConnection, StardewBridgeConnection } from "./game-connection.js";
+import type { GameIntegrationAdapter } from "./game-integration-adapter.js";
 import {
   type ExecutionWake,
   type IntegrationEventSource,
@@ -9,37 +16,32 @@ import {
   type IntegrationLifecycleEvent,
   RECEIPT_BACKED_INTEGRATION_AUTHORITY,
 } from "./integration-launcher.js";
-import type { ExactReceiptRecoveryPort } from "./stardew-execution-recovery-supervisor.js";
 import {
   bindLocalStardewBridgeBodyNodeAdmission,
+  factListenerFailureReasonCode,
   LocalStardewBridgeClient,
   type LocalStardewBridgeFact,
 } from "./local-stardew-bridge.js";
-import type { GameConnection, StardewBridgeConnection } from "./game-connection.js";
-import type { GameIntegrationAdapter } from "./game-integration-adapter.js";
-import { createStableGameRuntimeBindingIdentity } from "./continuity-semantic-game-runtime-binding/continuity-semantic-game-runtime-binding.js";
-import type { GameRuntimeBindingExecution } from "./continuity-semantic-game-runtime-binding/continuity-semantic-game-runtime-binding.internal.js";
-import {
-  assertActiveS4cMaterializationAdmission,
-  type OpaqueS4cMaterializationAdmission,
-} from "./continuity-semantic-game-runtime-materializer/continuity-semantic-game-runtime-materializer.internal.js";
-import type { FarmhandPresentationBridge } from "./farmhand-companion-presentation.js";
 import type {
+  BodyNodeAdmissionChallenge,
+  BodyNodeAdmissionResult,
   BodyProgramCandidateRequest,
   BodyProgramEventsRequest,
   BodyProgramEventsResult,
+  BodyProgramReprioritizeRequest,
+  BodyProgramReprioritizeResult,
   BodyProgramStatusRequest,
+  BodyProgramStatusResult,
   BodyProgramStopRequest,
   BodyProgramStopResult,
-  BodyProgramStatusResult,
   BodyProgramSubmitResult,
-  BodyNodeAdmissionChallenge,
-  BodyNodeAdmissionResult,
   DataQueryRequest,
   NavigationReadRequest,
   ObserveSceneRequest,
   TileAreaRequest,
 } from "./protocol.js";
+import { projectGameSnapshotContext } from "./snapshot-projection.js";
+import type { ExactReceiptRecoveryPort } from "./stardew-execution-recovery-supervisor.js";
 
 /**
  * The one liveness fact the Stardew adapter checks: this launcher-owned connection may still be used.
@@ -61,6 +63,7 @@ export type StardewAuthenticatedBodyProgramPort = Readonly<{
   submit(request: BodyProgramCandidateRequest): Promise<BodyProgramSubmitResult>;
   status(request: BodyProgramStatusRequest): Promise<BodyProgramStatusResult>;
   stop(request: BodyProgramStopRequest): Promise<BodyProgramStopResult>;
+  reprioritize?(request: BodyProgramReprioritizeRequest): Promise<BodyProgramReprioritizeResult>;
   events(request: BodyProgramEventsRequest): Promise<BodyProgramEventsResult>;
 }>;
 
@@ -400,6 +403,10 @@ export async function createStardewIntegrationLaunchHandleFromAuthenticatedBridg
           stop: (request: BodyProgramStopRequest): Promise<BodyProgramStopResult> => {
             assertProgramPortsLive();
             return bridge.programStop(request);
+          },
+          reprioritize: (request: BodyProgramReprioritizeRequest): Promise<BodyProgramReprioritizeResult> => {
+            assertProgramPortsLive();
+            return bridge.programReprioritize(request);
           },
           events: (request: BodyProgramEventsRequest): Promise<BodyProgramEventsResult> => {
             assertProgramPortsLive();

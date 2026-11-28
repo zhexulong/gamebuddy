@@ -2361,27 +2361,31 @@ public sealed partial class ModEntry : Mod
                     continue;
                 }
 
-                string? response = requestType switch
+                string? response;
+                if (this.TryHandleLocalBridgeControlRequest(state, inbound.Generation, requestType, inbound.Json, correlationId, out string? programResponse))
                 {
-                    "hello" => this.HandleHello(state, inbound.Generation, inbound.Json),
-                    "observe_request" => this.HandleObserve(state, inbound.Generation, inbound.Json),
-                    "observe_scene_request" => this.HandleObserveScene(state, inbound.Generation, inbound.Json, correlationId),
-                    "navigation_read_request" => this.HandleNavigationRead(state, inbound.Generation, inbound.Json, correlationId),
-                    "destination_index_request" => this.HandleDestinationIndex(state, inbound.Generation, inbound.Json, correlationId),
-                    "data_query_request" => this.HandleDataQuery(state, inbound.Generation, inbound.Json, correlationId),
-                    "tile_area_request" => this.HandleTileAreaQuery(state, inbound.Generation, inbound.Json, correlationId),
-                    "execution_request" => this.HandleExecute(state, inbound.Generation, inbound.Json),
-                    "cancel_request" => this.HandleCancel(state, inbound.Generation, inbound.Json),
-                    "execution_receipt_query" => this.HandleExecutionReceiptQuery(state, inbound.Generation, inbound.Json, correlationId),
-                    "program_submit" => this.HandleProgramSubmit(state, inbound.Generation, inbound.Json, correlationId),
-                    "program_status" => this.HandleProgramStatus(state, inbound.Generation, inbound.Json, correlationId),
-                    "program_stop" => this.HandleProgramStop(state, inbound.Generation, inbound.Json, correlationId),
-                    "program_events" => this.HandleProgramEvents(state, inbound.Generation, inbound.Json, correlationId),
-                    "companion_presentation_request" => this.HandleCompanionPresentation(state, inbound.Generation, inbound.Json),
-                    "system_notice_request" => this.HandleSystemNotice(state, inbound.Generation, inbound.Json),
-                    "farmhand_action_policy_request" => this.HandleFarmhandActionPolicy(state, inbound.Json, correlationId),
-                    _ => this.SerializeError(state, correlationId, "unknown_message_type"),
-                };
+                    response = programResponse;
+                }
+                else
+                {
+                    response = requestType switch
+                    {
+                        "hello" => this.HandleHello(state, inbound.Generation, inbound.Json),
+                        "observe_request" => this.HandleObserve(state, inbound.Generation, inbound.Json),
+                        "observe_scene_request" => this.HandleObserveScene(state, inbound.Generation, inbound.Json, correlationId),
+                        "navigation_read_request" => this.HandleNavigationRead(state, inbound.Generation, inbound.Json, correlationId),
+                        "destination_index_request" => this.HandleDestinationIndex(state, inbound.Generation, inbound.Json, correlationId),
+                        "data_query_request" => this.HandleDataQuery(state, inbound.Generation, inbound.Json, correlationId),
+                        "tile_area_request" => this.HandleTileAreaQuery(state, inbound.Generation, inbound.Json, correlationId),
+                        "execution_request" => this.HandleExecute(state, inbound.Generation, inbound.Json),
+                        "cancel_request" => this.HandleCancel(state, inbound.Generation, inbound.Json),
+                        "execution_receipt_query" => this.HandleExecutionReceiptQuery(state, inbound.Generation, inbound.Json, correlationId),
+                        "companion_presentation_request" => this.HandleCompanionPresentation(state, inbound.Generation, inbound.Json),
+                        "system_notice_request" => this.HandleSystemNotice(state, inbound.Generation, inbound.Json),
+                        "farmhand_action_policy_request" => this.HandleFarmhandActionPolicy(state, inbound.Json, correlationId),
+                        _ => this.SerializeError(state, correlationId, "unknown_message_type"),
+                    };
+                }
 
                 if (response is null)
                 {
@@ -2793,38 +2797,6 @@ public sealed partial class ModEntry : Mod
             return this.SerializeError(state, correlationId, parseReason);
         return this.SerializeBridgeResponse<BridgeExecutionReceiptQuery, BridgeReceipt>(state, request,
             (BridgeEnvelope<BridgeExecutionReceiptQuery> r, out BridgeEnvelope<BridgeReceipt>? response, out string reason) => state.BridgeSession!.TryQueryExecutionReceipt(generation, r, out response, out reason), out _);
-    }
-
-    private string? HandleProgramSubmit(ScreenEmbodimentState state, long generation, string json, string? correlationId)
-    {
-        if (!BridgeProtocol.TryDeserializeBodyProgramSubmitRequest(json, out BridgeEnvelope<ActionProgramCandidate>? request, out string parseReason) || request is null)
-            return this.SerializeError(state, correlationId, parseReason);
-        return this.SerializeBridgeResponse<ActionProgramCandidate, BridgeBodyProgramSubmitResult>(state, request,
-            (BridgeEnvelope<ActionProgramCandidate> r, out BridgeEnvelope<BridgeBodyProgramSubmitResult>? response, out string reason) => state.BridgeSession!.TryProgramSubmit(generation, r, out response, out reason), out _);
-    }
-
-    private string? HandleProgramStatus(ScreenEmbodimentState state, long generation, string json, string? correlationId)
-    {
-        if (!BridgeProtocol.TryDeserializeBodyProgramStatusRequest(json, out BridgeEnvelope<BridgeBodyProgramStatusRequest>? request, out string parseReason) || request is null)
-            return this.SerializeError(state, correlationId, parseReason);
-        return this.SerializeBridgeResponse<BridgeBodyProgramStatusRequest, BridgeBodyProgramStatusResult>(state, request,
-            (BridgeEnvelope<BridgeBodyProgramStatusRequest> r, out BridgeEnvelope<BridgeBodyProgramStatusResult>? response, out string reason) => state.BridgeSession!.TryProgramStatus(generation, r, out response, out reason), out _);
-    }
-
-    private string? HandleProgramStop(ScreenEmbodimentState state, long generation, string json, string? correlationId)
-    {
-        if (!BridgeProtocol.TryDeserializeBodyProgramStopRequest(json, out BridgeEnvelope<BridgeBodyProgramStopRequest>? request, out string parseReason) || request is null)
-            return this.SerializeError(state, correlationId, parseReason);
-        return this.SerializeBridgeResponse<BridgeBodyProgramStopRequest, BridgeBodyProgramStopResult>(state, request,
-            (BridgeEnvelope<BridgeBodyProgramStopRequest> r, out BridgeEnvelope<BridgeBodyProgramStopResult>? response, out string reason) => state.BridgeSession!.TryProgramStop(generation, r, out response, out reason), out _);
-    }
-
-    private string? HandleProgramEvents(ScreenEmbodimentState state, long generation, string json, string? correlationId)
-    {
-        if (!BridgeProtocol.TryDeserializeBodyProgramEventsRequest(json, out BridgeEnvelope<BridgeBodyProgramEventsRequest>? request, out string parseReason) || request is null)
-            return this.SerializeError(state, correlationId, parseReason);
-        return this.SerializeBridgeResponse<BridgeBodyProgramEventsRequest, BridgeBodyProgramEventsResult>(state, request,
-            (BridgeEnvelope<BridgeBodyProgramEventsRequest> r, out BridgeEnvelope<BridgeBodyProgramEventsResult>? response, out string reason) => state.BridgeSession!.TryProgramEvents(generation, r, out response, out reason), out _);
     }
 
     private string? HandleBodyNodeAdmissionResult(ScreenEmbodimentState state, long generation, string json)

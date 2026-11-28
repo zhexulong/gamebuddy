@@ -7071,6 +7071,8 @@
       "program_status_result",
       "program_stop",
       "program_stop_result",
+      "program_reprioritize",
+      "program_reprioritize_result",
       "program_events",
       "program_events_result",
       "error",

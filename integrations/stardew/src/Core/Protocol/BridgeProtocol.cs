@@ -10,7 +10,7 @@ namespace GameBuddy.Stardew.Core.Protocol;
 /// Transport-neutral wire serialization and framing protocol.
 /// Matches host protocol and schema in protocol/bridge-v1.schema.json.
 /// </summary>
-public static class BridgeProtocol
+public static partial class BridgeProtocol
 {
     public const int Version = 1;
     // hello_ack carries the complete published action catalog (every registered
@@ -555,22 +555,7 @@ public static class BridgeProtocol
                 reasonCode = "invalid_envelope";
                 return false;
             }
-            try
-            {
-                envelope = JsonSerializer.Deserialize<BridgeEnvelope<TPayload>>(parsedDocument.RootElement.GetRawText(), JsonOptions);
-                if (envelope is null)
-                {
-                    reasonCode = "invalid_envelope";
-                    return false;
-                }
-                reasonCode = "accepted";
-                return true;
-            }
-            catch (JsonException)
-            {
-                reasonCode = "invalid_json";
-                return false;
-            }
+            return TryDeserializeEnvelope(parsedDocument, out envelope, out reasonCode);
         }
     }
 
@@ -644,22 +629,7 @@ public static class BridgeProtocol
                 reasonCode = "invalid_body_program_stop_request";
                 return false;
             }
-            try
-            {
-                envelope = JsonSerializer.Deserialize<BridgeEnvelope<BridgeBodyProgramStopRequest>>(parsedDocument.RootElement.GetRawText(), JsonOptions);
-                if (envelope is null)
-                {
-                    reasonCode = "invalid_envelope";
-                    return false;
-                }
-                reasonCode = "accepted";
-                return true;
-            }
-            catch (JsonException)
-            {
-                reasonCode = "invalid_json";
-                return false;
-            }
+            return TryDeserializeEnvelope(parsedDocument, out envelope, out reasonCode);
         }
     }
 
@@ -685,22 +655,7 @@ public static class BridgeProtocol
                 reasonCode = "invalid_body_program_request";
                 return false;
             }
-            try
-            {
-                envelope = JsonSerializer.Deserialize<BridgeEnvelope<BridgeBodyProgramStatusRequest>>(parsedDocument.RootElement.GetRawText(), JsonOptions);
-                if (envelope is null)
-                {
-                    reasonCode = "invalid_envelope";
-                    return false;
-                }
-                reasonCode = "accepted";
-                return true;
-            }
-            catch (JsonException)
-            {
-                reasonCode = "invalid_json";
-                return false;
-            }
+            return TryDeserializeEnvelope(parsedDocument, out envelope, out reasonCode);
         }
     }
 
@@ -732,22 +687,7 @@ public static class BridgeProtocol
                 reasonCode = "invalid_body_program_request";
                 return false;
             }
-            try
-            {
-                envelope = JsonSerializer.Deserialize<BridgeEnvelope<BridgeBodyProgramEventsRequest>>(parsedDocument.RootElement.GetRawText(), JsonOptions);
-                if (envelope is null)
-                {
-                    reasonCode = "invalid_envelope";
-                    return false;
-                }
-                reasonCode = "accepted";
-                return true;
-            }
-            catch (JsonException)
-            {
-                reasonCode = "invalid_json";
-                return false;
-            }
+            return TryDeserializeEnvelope(parsedDocument, out envelope, out reasonCode);
         }
     }
 
@@ -1589,22 +1529,7 @@ private static bool IsValidBodyProgramEvent(BridgeBodyProgramEvent? @event) => @
                 reasonCode = "invalid_envelope";
                 return false;
             }
-            try
-            {
-                envelope = JsonSerializer.Deserialize<BridgeEnvelope<BridgeExecutionRequest>>(parsedDocument.RootElement.GetRawText(), JsonOptions);
-                if (envelope is null)
-                {
-                    reasonCode = "invalid_envelope";
-                    return false;
-                }
-                reasonCode = "accepted";
-                return true;
-            }
-            catch (JsonException)
-            {
-                reasonCode = "invalid_json";
-                return false;
-            }
+            return TryDeserializeEnvelope(parsedDocument, out envelope, out reasonCode);
         }
     }
 
@@ -2282,22 +2207,7 @@ private static bool IsValidBodyProgramEvent(BridgeBodyProgramEvent? @event) => @
                 reasonCode = "invalid_execution_receipt_query";
                 return false;
             }
-            try
-            {
-                envelope = JsonSerializer.Deserialize<BridgeEnvelope<BridgeExecutionReceiptQuery>>(parsedDocument.RootElement.GetRawText(), JsonOptions);
-                if (envelope is null)
-                {
-                    reasonCode = "invalid_envelope";
-                    return false;
-                }
-                reasonCode = "accepted";
-                return true;
-            }
-            catch (JsonException)
-            {
-                reasonCode = "invalid_json";
-                return false;
-            }
+            return TryDeserializeEnvelope(parsedDocument, out envelope, out reasonCode);
         }
     }
 
@@ -2323,22 +2233,7 @@ private static bool IsValidBodyProgramEvent(BridgeBodyProgramEvent? @event) => @
                 reasonCode = "invalid_envelope";
                 return false;
             }
-            try
-            {
-                envelope = JsonSerializer.Deserialize<BridgeEnvelope<BridgeReceipt>>(parsedDocument.RootElement.GetRawText(), JsonOptions);
-                if (envelope is null)
-                {
-                    reasonCode = "invalid_envelope";
-                    return false;
-                }
-                reasonCode = "accepted";
-                return true;
-            }
-            catch (JsonException)
-            {
-                reasonCode = "invalid_json";
-                return false;
-            }
+            return TryDeserializeEnvelope(parsedDocument, out envelope, out reasonCode);
         }
     }
 
@@ -2363,22 +2258,7 @@ private static bool IsValidBodyProgramEvent(BridgeBodyProgramEvent? @event) => @
                 reasonCode = "invalid_envelope";
                 return false;
             }
-            try
-            {
-                envelope = JsonSerializer.Deserialize<BridgeEnvelope<BridgeWorldFact>>(parsedDocument.RootElement.GetRawText(), JsonOptions);
-                if (envelope is null)
-                {
-                    reasonCode = "invalid_envelope";
-                    return false;
-                }
-                reasonCode = "accepted";
-                return true;
-            }
-            catch (JsonException)
-            {
-                reasonCode = "invalid_json";
-                return false;
-            }
+            return TryDeserializeEnvelope(parsedDocument, out envelope, out reasonCode);
         }
     }
 

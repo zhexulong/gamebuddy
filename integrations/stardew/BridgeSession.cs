@@ -957,6 +957,27 @@ string? bodyProgramUnavailableReason = null,
         return true;
     }
 
+    internal bool TryReprioritizeProgram(long generation, BridgeEnvelope<BridgeBodyProgramReprioritizeRequest>? envelope, out BridgeEnvelope<BridgeBodyProgramReprioritizeResult>? response, out string reasonCode)
+    {
+        response = null;
+        if (!IsAuthenticated(generation, out reasonCode) || !IsValidEnvelope(envelope, "program_reprioritize", out reasonCode)) return false;
+        if (!this.actionRouter.IsOnOwnerThread) { reasonCode = "game_thread_required"; return false; }
+        if (this.bodyProgramAuthority is null) { reasonCode = this.bodyProgramUnavailableReason ?? "body_program_unavailable"; return false; }
+        BridgeBodyProgramReprioritizeRequest request = envelope!.Payload;
+        BodyProgramPriority priority = request.Priority switch
+        {
+            "background" => BodyProgramPriority.Background,
+            "normal" => BodyProgramPriority.Normal,
+            "foreground" => BodyProgramPriority.Foreground,
+            _ => (BodyProgramPriority)(-1),
+        };
+        BodyProgramControllerResult<BodyProgramStatusSnapshot> result = this.bodyProgramAuthority.TryReprioritize(request.ProgramId, priority);
+        response = Reply("program_reprioritize_result", envelope.CorrelationId,
+            new BridgeBodyProgramReprioritizeResult(ToWire(result.Code), result.IsSuccess ? ToBridgeSnapshot(result.Value!) : null));
+        reasonCode = "accepted";
+        return true;
+    }
+
     /// <summary>Authenticated read-only cursor-addressed event projection from the Mod journal authority.</summary>
     internal bool TryProgramEvents(long generation, BridgeEnvelope<BridgeBodyProgramEventsRequest>? envelope, out BridgeEnvelope<BridgeBodyProgramEventsResult>? response, out string reasonCode)
     {
