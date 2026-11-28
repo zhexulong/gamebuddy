@@ -48,8 +48,13 @@
  * </p>
  */
 
-import type { PlayerInput, WorldFact } from "./event-pump.js";
-import { CARRIED_BACKLOG_SEMANTIC_KIND, type HeldWorldDeclaration, heldWorldOf } from "./event-pump.js";
+import {
+  CARRIED_BACKLOG_SEMANTIC_KIND,
+  type HeldWorldDeclaration,
+  heldWorldOf,
+  type PlayerInput,
+  type WorldFact,
+} from "./event-pump-contracts.js";
 import {
   COUNTED_AFTER_THE_STEP,
   formatBodyState,
@@ -1255,7 +1260,9 @@ function worldFactLine(fact: WorldFact, at: string): FactRendering | null {
     }
     case "time_milestone": {
       const milestone = fact.payload.milestone;
-      return sentence(`- ${at}又过了一个时辰${typeof milestone === "string" || typeof milestone === "number" ? `：${milestone}` : ""}`);
+      return sentence(
+        `- ${at}又过了一个时辰${typeof milestone === "string" || typeof milestone === "number" ? `：${milestone}` : ""}`,
+      );
     }
     // THE ONE FACT THAT SAYS THE WORLD IS WAITING ON HER, and the line `round76` needed and did not have: the account
     // counted 37 of these in ten minutes, not one opened a turn, and the model-facing text for one was the literal word
@@ -1276,7 +1283,9 @@ function worldFactLine(fact: WorldFact, at: string): FactRendering | null {
         ...heldWorldOf(fact).map((declaration) => HELD_WORLD_ZH[declaration]),
         ...(keys.length === 0 ? [] : [`可以答：${keys.join(" / ")}`]),
       ].join("，");
-      return sentence(`- ${at}${modal} 挡在面前${prose === "" ? "" : `：「${prose}」`}${state === "" ? "" : `（${state}）`}`);
+      return sentence(
+        `- ${at}${modal} 挡在面前${prose === "" ? "" : `：「${prose}」`}${state === "" ? "" : `（${state}）`}`,
+      );
     }
     case "npc_dialogue_presented": {
       const speaker = typeof fact.payload.speaker === "string" ? fact.payload.speaker : "有人";
@@ -1313,13 +1322,17 @@ function worldFactLine(fact: WorldFact, at: string): FactRendering | null {
       const notice = typeof fact.payload.notice === "string" ? fact.payload.notice : undefined;
       const clock =
         typeof fact.payload.inGameTime === "string" ? formatGameClock(Number(fact.payload.inGameTime), true) : "";
-      return sentence(`- ${at}游戏里冒出个提示：${notice === undefined ? "（没有文字）" : `「${notice}」`}${clock === "" ? "" : `（${clock}）`}`);
+      return sentence(
+        `- ${at}游戏里冒出个提示：${notice === undefined ? "（没有文字）" : `「${notice}」`}${clock === "" ? "" : `（${clock}）`}`,
+      );
     }
     case "world_state_stale": {
       // The token is the whole fact, and it is printed VERBATIM: the pump minted it from the one function that spells it
       // (`worldStateStaleCode`), so re-deriving it here would be a second rendering of one number.
       const code = typeof fact.payload.code === "string" ? fact.payload.code : "";
-      return sentence(`- ${at}${WORLD_FACT_KIND_ZH.world_state_stale ?? "世界观察旧了"}${code === "" ? "" : `：${code}`}`);
+      return sentence(
+        `- ${at}${WORLD_FACT_KIND_ZH.world_state_stale ?? "世界观察旧了"}${code === "" ? "" : `：${code}`}`,
+      );
     }
     case "execution_stalled": {
       // WHICH execution, WHY the body is waiting, and FOR HOW LONG are all the Mod's own statements (`reason=
@@ -1399,7 +1412,9 @@ const LINE_BREAK_RUN = /\s+/gu;
  */
 function multiplayerChatLine(fact: WorldFact, at: string): FactRendering {
   const named =
-    typeof fact.payload.speaker === "string" && fact.payload.speaker !== "" && fact.payload.speaker !== SPEAKER_NOT_MEASURED
+    typeof fact.payload.speaker === "string" &&
+    fact.payload.speaker !== "" &&
+    fact.payload.speaker !== SPEAKER_NOT_MEASURED
       ? fact.payload.speaker
       : null;
   const who = named === null ? "有人" : `玩家「${named}」`;
@@ -1408,7 +1423,10 @@ function multiplayerChatLine(fact: WorldFact, at: string): FactRendering {
   const said = typeof fact.payload.text === "string" ? fact.payload.text.replace(LINE_BREAK_RUN, " ").trim() : "";
   const toHer = fact.payload.addressedToThisPlayer === true ? "只对你说" : "说";
   const cut = fact.payload.textTruncated === true ? "（原话更长，这里只有前面一段）" : "";
-  const day = typeof fact.payload.day === "number" && Number.isFinite(fact.payload.day) ? `第 ${String(fact.payload.day)} 天 ` : "";
+  const day =
+    typeof fact.payload.day === "number" && Number.isFinite(fact.payload.day)
+      ? `第 ${String(fact.payload.day)} 天 `
+      : "";
   const unread = Object.keys(fact.payload)
     .filter((field) => !MULTIPLAYER_CHAT_FIELDS.includes(field))
     .sort();

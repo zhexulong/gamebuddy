@@ -1,0 +1,111 @@
+/**
+ * Shared leaf contracts between `event-pump.ts`, `fact-brief.ts`, and `model-field-budget.ts`.
+ *
+ * Isolates these types, bounds, and predicate helpers in a zero-upstream leaf module so the event pump,
+ * brief formatter, and field-budget table form a strict DAG without circular imports.
+ */
+
+import type { FactKind } from "./protocol.js";
+
+export type WorldFact = Readonly<{
+  /** Adapter-owned source label, or Host's explicitly non-world transport label. */
+  source: string;
+  kind: FactKind;
+  eventId?: string;
+  occurredAtMs?: number;
+  correlationId: string;
+  revision: number;
+  executionId?: string;
+  requestId?: string;
+  sourceEventId?: string;
+  observedTick?: number;
+  gameTime?: string | null;
+  payload: Readonly<Record<string, unknown>>;
+  /** Bounded model-facing context; the authoritative payload stays Host-owned. */
+  contextProjection?: Readonly<Record<string, unknown>>;
+  /**
+   * Mod-owned semantic identity of a world_fact (day_started, time_milestone,
+   * …). The Host keeps it only as an opaque label for bounded sensory
+   * presentation leases; it never interprets the payload.
+   */
+  semanticKind?: string;
+}>;
+
+export type PlayerInput = Readonly<{
+  source: "player_text" | "voice_final";
+  inputId: string;
+  eventId?: string;
+  text: string;
+  locale: string;
+  timestampMs: number;
+}>;
+
+export type DeliveryDisposition = "steer" | "follow_up" | "hold";
+
+/**
+ * The semantic kind of the pump's own backlog fact: not what the world did, but what is waiting to be read.
+ *
+ * <p>
+ * A KIND OF ITS OWN, rather than a sentence inside a settlement, because the statement is about the HOST's ledger: `held: N`
+ * and the families of the facts nobody carried. It is classified `decision` (`PUMP_OWNED_WAKE_KINDS`) and it is the ONE
+ * thing this pump may raise after a silence - it is what makes her look, and what she then reads is the facts themselves.
+ * </p>
+ */
+export const CARRIED_BACKLOG_SEMANTIC_KIND = "carried_backlog";
+
+export const HISTORIAN_CHUNK_FALLBACK_TOKENS = 22_879;
+
+/**
+ * Share of one fold chunk a single delivered batch may occupy.
+ *
+ * Below a half on purpose: at half, a fold pass spends its entire budget on one delivery and the protected
+ * tail cannot shrink at all. A third leaves room for two more batches per pass.
+ */
+export const FACT_BATCH_SHARE_OF_CHUNK = 0.32;
+
+/**
+ * Mean characters per token measured on real fact batches.
+ *
+ * 4 (the usual English approximation) is wrong for this product by a factor of 1.5, which is exactly how
+ * 60,000 characters came to be believed a 15k-token batch. Measured 2.47-2.76 across 22 batches from
+ * `2026-10-31T19-26-54`; the low end is used in the derivation so the bound errs small.
+ */
+export const FACT_BATCH_CHARS_PER_TOKEN_MIN = 2.47;
+
+/**
+ * Size one batch against the chunk that consumes it.
+ *
+ * @param foldChunkTokens Tokens one fold pass can absorb; Magic Context's `deriveHistorianChunkTokens` is the
+ * authority for this when it is reachable.
+ * @returns The character bound for one delivery.
+ */
+export function deriveMaxBatchBytes(foldChunkTokens: number): number {
+  const usable =
+    Number.isFinite(foldChunkTokens) && foldChunkTokens > 0 ? foldChunkTokens : HISTORIAN_CHUNK_FALLBACK_TOKENS;
+  return Math.floor(usable * FACT_BATCH_SHARE_OF_CHUNK * FACT_BATCH_CHARS_PER_TOKEN_MIN);
+}
+
+/**
+ * How many characters one delivered batch may serialize to.
+ *
+ * THE BOUND IS DERIVED, NOT CHOSEN. `deriveMaxBatchBytes` applies the same shape Magic Context uses for its
+ * own budgets (`derive-budgets.ts`: a percentage of the consumer's context, clamped): a share of the fold
+ * chunk, converted at the measured characters-per-token ratio.
+ */
+export const MAX_BATCH_BYTES = deriveMaxBatchBytes(HISTORIAN_CHUNK_FALLBACK_TOKENS);
+
+/**
+ * The fields by which a fact's PRODUCER declares that the world is waiting on it, declared once, in the producer's own
+ * spelling.
+ */
+export const HELD_WORLD_DECLARATIONS = Object.freeze(["isQuestion", "blocksTimePass"] as const);
+
+export type HeldWorldDeclaration = (typeof HELD_WORLD_DECLARATIONS)[number];
+
+/**
+ * Which held-world declarations this fact affirmatively carries (`=== true`).
+ */
+export function heldWorldOf(fact: WorldFact): readonly HeldWorldDeclaration[] {
+  if (fact.kind !== "world_fact") return [];
+  return HELD_WORLD_DECLARATIONS.filter((declaration) => fact.payload?.[declaration] === true);
+}

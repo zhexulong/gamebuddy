@@ -28,7 +28,7 @@
  * </p>
  */
 
-import { MAX_BATCH_BYTES } from "./event-pump.js";
+import { MAX_BATCH_BYTES } from "./event-pump-contracts.js";
 import { MAX_BODY_PROGRAM_REFUSAL_DETAIL_LENGTH } from "./protocol.js";
 
 /**

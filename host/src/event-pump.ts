@@ -34,40 +34,28 @@ import {
 // it names inside it. Reusing that reader is what keeps the pump and the Agent's refusal guidance from disagreeing
 // about who holds the body.
 import { evidenceDetailOf, evidenceField } from "./stardew-action-remedy.js";
+import {
+  CARRIED_BACKLOG_SEMANTIC_KIND,
+  type DeliveryDisposition,
+  HELD_WORLD_DECLARATIONS,
+  type HeldWorldDeclaration,
+  heldWorldOf,
+  MAX_BATCH_BYTES,
+  type PlayerInput,
+  type WorldFact,
+} from "./event-pump-contracts.js";
 export type { FactKind };
-export type WorldFact = Readonly<{
-  /** Adapter-owned source label, or Host's explicitly non-world transport label. */
-  source: string;
-  kind: FactKind;
-  eventId?: string;
-  occurredAtMs?: number;
-  correlationId: string;
-  revision: number;
-  executionId?: string;
-  requestId?: string;
-  sourceEventId?: string;
-  observedTick?: number;
-  gameTime?: string | null;
-  payload: Readonly<Record<string, unknown>>;
-  /** Bounded model-facing context; the authoritative payload stays Host-owned. */
-  contextProjection?: Readonly<Record<string, unknown>>;
-  /**
-   * Mod-owned semantic identity of a world_fact (day_started, time_milestone,
-   * …). The Host keeps it only as an opaque label for bounded sensory
-   * presentation leases; it never interprets the payload.
-   */
-  semanticKind?: string;
-}>;
-export type PlayerInput = Readonly<{
-  source: "player_text" | "voice_final";
-  inputId: string;
-  eventId?: string;
-  text: string;
-  locale: string;
-  timestampMs: number;
-}>;
-
-export type DeliveryDisposition = "steer" | "follow_up" | "hold";
+export type { DeliveryDisposition, HeldWorldDeclaration, PlayerInput, WorldFact } from "./event-pump-contracts.js";
+export {
+  CARRIED_BACKLOG_SEMANTIC_KIND,
+  deriveMaxBatchBytes,
+  FACT_BATCH_CHARS_PER_TOKEN_MIN,
+  FACT_BATCH_SHARE_OF_CHUNK,
+  HELD_WORLD_DECLARATIONS,
+  HISTORIAN_CHUNK_FALLBACK_TOKENS,
+  heldWorldOf,
+  MAX_BATCH_BYTES,
+} from "./event-pump-contracts.js";
 
 /** The Mod's own word for a speaker the engine could not name (`MultiplayerChatPayload.SpeakerNotMeasured`). */
 const CHAT_SPEAKER_NOT_MEASURED = "not_measured";
@@ -1975,17 +1963,6 @@ export const CARRY_HOLD_BOUND_MS = MEASURED_TURN_CADENCE_MS * 2;
  */
 export const CARRIED_BACKLOG_BOUND_MS = MEASURED_TURN_CADENCE_MS;
 
-/**
- * The semantic kind of the pump's own backlog fact: not what the world did, but what is waiting to be read.
- *
- * <p>
- * A KIND OF ITS OWN, rather than a sentence inside a settlement, because the statement is about the HOST's ledger: `held: N`
- * and the families of the facts nobody carried. It is classified `decision` (`PUMP_OWNED_WAKE_KINDS`) and it is the ONE
- * thing this pump may raise after a silence - it is what makes her look, and what she then reads is the facts themselves.
- * </p>
- */
-export const CARRIED_BACKLOG_SEMANTIC_KIND = "carried_backlog";
-
 /** How many families a backlog fact names before it counts the rest (`held: N` is always the whole population). */
 const MAX_CARRIED_BACKLOG_FAMILIES = 4;
 
@@ -2012,77 +1989,6 @@ export const NARRATION_WITHOUT_WORK_TURNS = 3;
  * every turn.
  */
 export const NARRATION_REARM_MULTIPLE = 4;
-
-export const HISTORIAN_CHUNK_FALLBACK_TOKENS = 22_879;
-
-/**
- * Share of one fold chunk a single delivered batch may occupy.
- *
- * Below a half on purpose: at half, a fold pass spends its entire budget on one delivery and the protected
- * tail cannot shrink at all. A third leaves room for two more batches per pass.
- */
-export const FACT_BATCH_SHARE_OF_CHUNK = 0.32;
-
-/**
- * Mean characters per token measured on real fact batches.
- *
- * 4 (the usual English approximation) is wrong for this product by a factor of 1.5, which is exactly how
- * 60,000 characters came to be believed a 15k-token batch. Measured 2.47-2.76 across 22 batches from
- * `2026-10-31T19-26-54`; the low end is used in the derivation so the bound errs small.
- */
-export const FACT_BATCH_CHARS_PER_TOKEN_MIN = 2.47;
-
-/**
- * Size one batch against the chunk that consumes it.
- *
- * @param foldChunkTokens Tokens one fold pass can absorb; Magic Context's `deriveHistorianChunkTokens` is the
- * authority for this when it is reachable.
- * @returns The character bound for one delivery.
- */
-export function deriveMaxBatchBytes(foldChunkTokens: number): number {
-  const usable =
-    Number.isFinite(foldChunkTokens) && foldChunkTokens > 0 ? foldChunkTokens : HISTORIAN_CHUNK_FALLBACK_TOKENS;
-  return Math.floor(usable * FACT_BATCH_SHARE_OF_CHUNK * FACT_BATCH_CHARS_PER_TOKEN_MIN);
-}
-
-/**
- * How many characters one delivered batch may serialize to.
- *
- * The windows above bound the COUNT of pending facts. They do not bound the SIZE, and the two are not the
- * same constraint: on 2026-10-27 a twelve-minute multiday run accumulated 685 facts - 417 semantic events
- * and 260 execution receipts, comfortably inside the 512-entry windows - which serialized to 1,037,822
- * characters. The model answered `input: 373915, output: 1, stopReason: "length"` and then produced no
- * further action for the rest of the run, while the companion stood in the farmhouse with
- * `can_move=True; navigate=idle`.
- *
- * A batch must be a FRACTION of the fold chunk that consumes it, so one fold pass drains several batches
- * instead of barely one. Two earlier values got that wrong in the same direction:
- *
- *   - 120,000 characters was half a fold at best, measured 2026-10-29 (`round7`): 29 fold runs, ten
- *     messages each, three `gamebuddy_fact_batch` messages still uncleared - 104,972 of 123,130 input
- *     tokens (85%).
- *   - 60,000 characters was chosen as "roughly 15k tokens", assuming ~4 characters per token. These
- *     batches are JSON of Chinese prose beside English keys and measure 2.47-2.76 chars/token across 22
- *     of them (`2026-10-31T19-26-54`), mean 2.66. So 60,000 was 22,534 tokens against a 22,879-token
- *     chunk: 98-106% of a whole one.
- *
- * The consequence of the second: 22 uncleared batches held 434,021 tokens - 96% of all active message
- * tokens - while folding had already run 86 times. Five deliveries in 28 seconds then filled a
- * 200,000-token window (203,926) and the model answered `stopReason: "length"`.
- *
- * THE BOUND IS DERIVED, NOT CHOSEN. `deriveMaxBatchBytes` applies the same shape Magic Context uses for its
- * own budgets (`derive-budgets.ts`: a percentage of the consumer's context, clamped): a share of the fold
- * chunk, converted at the measured characters-per-token ratio.
- *
- * THE TRADE THIS MAKES, stated rather than hidden: a smaller bound means more deliveries, so one burst
- * becomes several batches instead of one. That is the direction the fold wants - it drains a fixed token
- * budget per pass, so more, smaller items drain where fewer, larger ones stall - but it is not free: each
- * delivery is a model turn. If a future measurement shows turn count rising faster than the tail shrinks,
- * the fraction is what to revisit, not the principle.
- *
- * Overflow is not dropped: `takeBatch` puts it back and the next flush delivers it.
- */
-export const MAX_BATCH_BYTES = deriveMaxBatchBytes(HISTORIAN_CHUNK_FALLBACK_TOKENS);
 
 /**
  * The language the brief is composed in when no player input rides the batch.
@@ -2220,28 +2126,6 @@ export interface CompanionTurnSink {
 }
 
 /** Product-neutral Host event pump. It forwards labelled facts; it never plans or interprets receipts. */
-/**
- * The fields by which a fact's PRODUCER declares that the world is waiting on it, declared once, in the producer's own
- * spelling.
- *
- * <p>
- * THE DECLARATION, NOT THE KIND NAME. A `modal_presented` is not what holds a world: the payload says so, in two
- * statements with different meanings. `blocksTimePass` is the engine's own `Game1.shouldTimePass()` inverted, read at
- * the mount - while it is true the clock does not move, and every plan she dispatched is stalled behind a menu. `isQuestion`
- * is the world asking for an answer, which she can give with the keys the same payload publishes. A kind added tomorrow
- * that declares either one is covered by this table without a second list to extend, and a fact that declares nothing -
- * `modal_dismissed`, a clock mark, a receipt - is not held whatever it is called.
- * </p>
- * <p>
- * THE NAMES ARE THE WIRE'S, deliberately, and in this order: they are the keys a reader greps in the Mod's payload records
- * (`ModalPresentedPayload`), the account prints them verbatim, and `isQuestion` comes first because it is the narrower
- * statement - when a fact says both, what the turn has to produce is an ANSWER, and the stopped clock is the consequence
- * of it. Nothing here translates them into a second vocabulary.
- * </p>
- */
-export const HELD_WORLD_DECLARATIONS = Object.freeze(["isQuestion", "blocksTimePass"] as const);
-
-export type HeldWorldDeclaration = (typeof HELD_WORLD_DECLARATIONS)[number];
 
 export class CompanionEventPump {
   public constructor(
@@ -5843,11 +5727,6 @@ export function factTurnConsequence(fact: WorldFact): FactTurnConsequence {
  * cannot be read as a world that started moving.
  * </p>
  */
-export function heldWorldOf(fact: WorldFact): readonly HeldWorldDeclaration[] {
-  if (fact.kind !== "world_fact") return [];
-  return HELD_WORLD_DECLARATIONS.filter((declaration) => fact.payload?.[declaration] === true);
-}
-
 /**
  * Which programme the fact's execution belongs to, as the MOD's OWN JOURNAL stated it on the wire.
  *
