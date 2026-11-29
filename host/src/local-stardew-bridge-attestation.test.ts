@@ -32,6 +32,7 @@ import {
   planProgramId,
   planSettlementNote,
 } from "./body-program-script.js";
+import { planExecutionPhase } from "./continuity-semantic-game-runtime-materializer/continuity-semantic-game-runtime-materializer.js";
 import { createHostGameRuntimeMaterializer } from "./continuity-semantic-game-runtime-materializer/continuity-semantic-game-runtime-materializer.js";
 import { observeMaterializedProductionRuntimeForTest } from "./continuity-semantic-game-runtime-materializer/continuity-semantic-game-runtime-materializer.test-support.js";
 import { assertReceiptBackedLaunch } from "./integration-launcher.js";
@@ -820,6 +821,10 @@ test("a plan compiled against the live catalog reaches the Mod by the same submi
         assert.deepEqual(plannedBatch, {
           accepted: true,
           planStatus: "compiled",
+          // THE PHASE AND ITS SENTENCE, from the same two helpers the answer is built from: a not-settled compiled plan
+          // is `in_flight_not_done`, and its note states how many of how many are still running.
+          executionPhase: planExecutionPhase(false, "compiled"),
+          executionStateNote: "In flight: 1/1 still running, not completed.",
           nodeCount: 1,
           programId: payload.programId,
           submitted: "accepted",
@@ -883,7 +888,9 @@ test("a plan compiled against the live catalog reaches the Mod by the same submi
             {
               actionId: "move_to_tile",
               familyId: "movement_navigation",
-              lifecycle: "published",
+              // The shape publishes the action's EFFECTS (what it changes) and not its admission lifecycle: a plan
+              // shape answers what a step does, and every action it can answer for is already admitted.
+              effects: [],
               arguments: [
                 { name: "x", type: "integer", required: true },
                 { name: "y", type: "integer", required: true },
