@@ -247,26 +247,14 @@ async function assertSettled(promise: Promise<unknown>, message: string): Promis
   ]);
 }
 
-const dispatchOf = (
-  requestId: string,
-  action: "till_soil",
-  args: Record<string, unknown>,
-  expectedRevision: number,
-) => ({
+const dispatchOf = (requestId: string, action: "till_soil", args: Record<string, unknown>, expectedRevision: number) => ({
   ownerId: "owner_1",
   epoch: 4,
   requestId,
   idempotencyKey: `${requestId}_key`,
   recoveryMaterial: Object.freeze({
     logicalActionId: "logical_1",
-    request: Object.freeze({
-      action,
-      args,
-      expectedRevision,
-      requestId,
-      idempotencyKey: `${requestId}_key`,
-      deadlineMs: 1_000,
-    }),
+    request: Object.freeze({ action, args, expectedRevision, requestId, idempotencyKey: `${requestId}_key`, deadlineMs: 1_000 }),
   }),
 });
 
