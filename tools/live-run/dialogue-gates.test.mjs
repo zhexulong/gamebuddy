@@ -105,7 +105,7 @@ test("a companion that takes a side and splits the work passes the stance gate",
 });
 
 test("a long line is recorded, not refused: the bubble's clamp is the surface's own", () => {
-  const outcome = gate("turn-initiative-split").assert({ text: `先${"除草，草长得快。".repeat(12)}` });
+  const outcome = gate("turn-initiative-split").assert({ text: `先${'除草，草长得快。'.repeat(12)}` });
   assert.equal(outcome.pass, true, `a long bubble is not a paragraph: ${outcome.reason}`);
   assert.equal(outcome.counted.overCap, 1, "and the length is still recorded for a reader");
   assert.equal(outcome.counted.cut, null, "nothing published whether the bubble cut it");
@@ -113,7 +113,7 @@ test("a long line is recorded, not refused: the bubble's clamp is the surface's 
 
 test("a line the bubble had to cut is the failure, and it is the Mod's own fact", () => {
   const outcome = gate("turn-initiative-split").assert({
-    text: `先${"除草，草长得快。".repeat(12)}`,
+    text: `先${'除草，草长得快。'.repeat(12)}`,
     truncated: [true],
   });
   assert.equal(outcome.reason, "companion_spoke_a_line_the_bubble_cut");

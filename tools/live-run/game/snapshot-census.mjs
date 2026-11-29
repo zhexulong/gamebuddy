@@ -38,8 +38,7 @@ export function appendSnapshotSample({ samples = [], atMs, revision = null, loca
  */
 export function summarizeSnapshotCensus(samples) {
   const list = Array.isArray(samples) ? samples : [];
-  if (list.length === 0)
-    return Object.freeze({ state: "not_measured", reason: "no_snapshot_was_recorded", examined: 0 });
+  if (list.length === 0) return Object.freeze({ state: "not_measured", reason: "no_snapshot_was_recorded", examined: 0 });
   const seen = new Map();
   for (const sample of list) {
     for (const [family, rows] of Object.entries(sample?.familyRows ?? {})) {
@@ -68,8 +67,6 @@ export function summarizeSnapshotCensus(samples) {
     examined: list.length,
     families: Object.freeze(families),
     // The families that were published at least once: the population a breadth reading can be checked against.
-    publishedFamilies: Object.freeze(
-      families.filter((entry) => entry.maxRows !== null && entry.maxRows > 0).map((entry) => entry.family),
-    ),
+    publishedFamilies: Object.freeze(families.filter((entry) => entry.maxRows !== null && entry.maxRows > 0).map((entry) => entry.family)),
   });
 }

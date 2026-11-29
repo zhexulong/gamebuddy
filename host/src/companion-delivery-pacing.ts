@@ -150,8 +150,7 @@ export function deliveryPacingFor(
   // (`CompanionBubble.CapacityChars`), so the split is decided from the font in use rather than from a guess.
   if (surface === "game") {
     const pacing = pacedChosenByPlayer ? GAME_DELIVERY_PACING : CHAT_DELIVERY_PACING;
-    if (bubbleCapacityChars === null || !Number.isInteger(bubbleCapacityChars) || bubbleCapacityChars <= 0)
-      return pacing;
+    if (bubbleCapacityChars === null || !Number.isInteger(bubbleCapacityChars) || bubbleCapacityChars <= 0) return pacing;
     if (pacing.lengthBudget === null) return pacing;
     return Object.freeze({
       ...pacing,

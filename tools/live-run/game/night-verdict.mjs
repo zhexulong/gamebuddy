@@ -122,11 +122,7 @@ export function judgeUncrossedNight({ witnesses = [] } = {}) {
   // answered rather than read: every witness crossed, `find` returned undefined, and reading `.terminal` off it threw
   // `TypeError: Cannot read properties of undefined` - the one good night was the one that crashed the run.
   if (other === undefined) {
-    return Object.freeze({
-      reasonCode: null,
-      sleepReceipt: sleepReceiptOf(witnesses[witnesses.length - 1]),
-      refusal: null,
-    });
+    return Object.freeze({ reasonCode: null, sleepReceipt: sleepReceiptOf(witnesses[witnesses.length - 1]), refusal: null });
   }
   const state = other.terminal === null ? "in_flight" : `${other.terminal.state}/${other.terminal.reasonCode}`;
   return Object.freeze({
