@@ -469,20 +469,26 @@ export function estimateTaskPoolAtOpening({
       ` · seed_market rows ${seedRows} · purse ${purse}`,
     blocked,
     evaluationMs,
-    // The verdict code is the first DECISIVE failure - blocking first, then an unmet requirement. An out-of-view finding
-    // is reported and never fails a boot: it says what the gate could not see, not what the world cannot do.
+    // THE BOOT IS REFUSED FOR A POOL WITH NOTHING TO DO, NOT FOR ONE BLOCKED TASK OUT OF TWENTY-ONE.
+    //
+    // A refusal used to fire on the first decisive finding, so a single `dress_and_display` she could not dress for
+    // (`pack:wearable`, nothing wearable in the pack) vetoed a world holding seven feasible tasks - measured 2026-11-29,
+    // twice, where the pool printed `feasible 7 · infeasible 1 (dress_and_display)` and the day never opened. The
+    // findings still name every blocked task; what changes is that they are work the day can carry past, unless the
+    // whole pool is blocked.
     verdictCode:
       blocked ??
-      findings.find(
-        (code) =>
-          !code.startsWith("task_precondition_out_of_view:") &&
-          !code.startsWith("task_precondition_not_measured:") &&
-          // A purse shortfall has a remedy inside the world (sell something), so it names work and does not refuse a boot.
-          !code.startsWith("task_precondition_needs_income:") &&
-          // A seed counter has the same remedy (walk to the shop and buy), so it names work and does not refuse a boot.
-          !code.startsWith("task_precondition_needs_stock:"),
-      ) ??
-      null,
+      (feasible === 0
+        ? (findings.find(
+            (code) =>
+              !code.startsWith("task_precondition_out_of_view:") &&
+              !code.startsWith("task_precondition_not_measured:") &&
+              // A purse or a seed counter has a remedy inside the world (sell something, walk to the shop), so it names
+              // work to do and does not refuse a boot even then.
+              !code.startsWith("task_precondition_needs_income:") &&
+              !code.startsWith("task_precondition_needs_stock:"),
+          ) ?? `task_pool_blocked:${inVerdict("infeasible").join(",")}`)
+        : null),
   });
 }
 

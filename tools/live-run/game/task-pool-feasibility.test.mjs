@@ -524,10 +524,16 @@ test("a re-ask with no clock still publishes, and says the minute was unknown", 
 test("a purse shortfall names the income it needs instead of refusing the world", () => {
   const reading = estimateTaskPoolAtOpening({
     snapshot: { revision: 7, location: "Farm", money: 500, seedSupplyTargets: [] },
-    rotation: ["buy_seeds_and_expand_plot"],
-    signatures: { buy_seeds_and_expand_plot: [{ fact: "money", atLeast: 9000, because: "45 parsnip seeds" }] },
+    // Two entries, because a pool with nothing left to do is refused on purpose: the money-blocked task is the one under
+    // test, and the second is an ordinary task the day can still hand her.
+    rotation: ["buy_seeds_and_expand_plot", "forage_and_trees"],
+    signatures: {
+      buy_seeds_and_expand_plot: [{ fact: "money", atLeast: 9000, because: "45 parsnip seeds" }],
+      forage_and_trees: [{ fact: "money", atLeast: 0, because: "no cost" }],
+    },
   });
   assert.equal(reading.readings[0].verdict, "undecided", "money alone never makes a task impossible");
+  assert.equal(reading.readings[1].verdict, "feasible");
   assert.match(reading.readings[0].findings[0], /^task_precondition_needs_income:/u);
   assert.equal(reading.infeasible, 0);
   assert.equal(reading.verdictCode, null, "a boot is not refused for a balance");
