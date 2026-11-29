@@ -253,3 +253,16 @@ test("a harness reason is not mistaken for a sleep verdict", () => {
   });
   assert.match(line, /the run stopped before the night it was on had ended/u, line);
 });
+
+test("a night where every dispatch crossed has no reason to give, and does not throw", () => {
+  // Measured paired-verify-40: the one good night was the one that crashed the run, because `find` had nothing left to
+  // return and the code read `.terminal` off it.
+  const crossed = Object.freeze({
+    requestId: "sleep-ok",
+    accepted: Object.freeze({ state: "accepted" }),
+    terminal: Object.freeze({ state: "succeeded", reasonCode: "day_advanced", evidence: "target=x" }),
+  });
+  const verdict = judgeUncrossedNight({ witnesses: [crossed] });
+  assert.equal(verdict.reasonCode, null, "a crossed night is not an unresolved one");
+  assert.equal(verdict.sleepReceipt?.requestId, "sleep-ok");
+});

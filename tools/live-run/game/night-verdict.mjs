@@ -118,6 +118,16 @@ export function judgeUncrossedNight({ witnesses = [] } = {}) {
   }
 
   const other = witnesses.find((witness) => witness.terminal === null || !isCrossing(witness.terminal));
+  // A NIGHT WHERE EVERY DISPATCH CROSSED HAS NO REASON TO GIVE, and measured `paired-verify-40` is why the absence is
+  // answered rather than read: every witness crossed, `find` returned undefined, and reading `.terminal` off it threw
+  // `TypeError: Cannot read properties of undefined` - the one good night was the one that crashed the run.
+  if (other === undefined) {
+    return Object.freeze({
+      reasonCode: null,
+      sleepReceipt: sleepReceiptOf(witnesses[witnesses.length - 1]),
+      refusal: null,
+    });
+  }
   const state = other.terminal === null ? "in_flight" : `${other.terminal.state}/${other.terminal.reasonCode}`;
   return Object.freeze({
     reasonCode: `${COMPANION_SLEEP_UNRESOLVED}:${state}`,
