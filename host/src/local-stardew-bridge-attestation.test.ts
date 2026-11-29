@@ -3261,7 +3261,13 @@ test("authenticated launch handle forwards the Mod-published read-only routes so
         await read.execute("read_scene_01", {}, signal, () => {}, {} as never);
         await map.execute("inspect_map_01", {}, signal, () => {}, {} as never);
         await find.execute("find_destination_01", { query: "mine" }, signal, () => {}, {} as never);
-        assert.deepEqual(readRequests, ["observe_scene_request", "navigation_read_request", "navigation_read_request"]);
+        // THE ROUTES THE SURFACE ACTUALLY FORWARDS, in order: the scene read, the map read, and the destination index
+        // `find_destination` resolves its query against (one index read answers it, so it sends no navigation read).
+        assert.deepEqual(readRequests, [
+          "observe_scene_request",
+          "navigation_read_request",
+          "destination_index_request",
+        ]);
       } finally {
         launch.close();
       }
@@ -3283,6 +3289,36 @@ test("authenticated launch handle forwards the Mod-published read-only routes so
               partial: false,
               truncatedReason: null,
               ground: null,
+            },
+          }),
+        );
+        return true;
+      }
+      if (request.type === "destination_index_request") {
+        readRequests.push(request.type);
+        // `find_destination` resolves its query against the published index first, so the index is part of the
+        // read-only surface this test forwards: without an answer the client waits for one that never comes
+        // (`bridge_response_timeout`).
+        socket.write(
+          frame({
+            ...request,
+            messageId: "mod_destination_index_attestation",
+            type: "destination_index_result",
+            payload: {
+              status: "index",
+              reason: "destination_index_published",
+              generation: "a".repeat(64),
+              destinations: [
+                {
+                  label: "Mine",
+                  contextLabel: null,
+                  fallbackLabel: null,
+                  aliases: [],
+                  relatedNpcs: [],
+                  serviceTerms: [],
+                  ref: `dr1_${"A".repeat(21)}A`,
+                },
+              ],
             },
           }),
         );
