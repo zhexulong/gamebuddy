@@ -2912,8 +2912,11 @@ public sealed partial class ModEntry : Mod
             // than the text - the line is already in the chat log, and repeating it here would log the companion's
             // speech twice.
             Point standing = farmhand.StandingPixel;
+            // THE LAST FACT THIS MOD OWNS ABOUT THE BROADCAST: whether the bubble it just queued can show all of the
+            // text. The gate that judges her line length reads this instead of counting characters.
+            bool truncated = CompanionBubble.Truncates(text, farmhand.Sprite.SpriteHeight);
             this.Monitor.Log(
-                $"[companion-bubble] broadcast;location={location.NameOrUniqueName};tile={standing.X},{standing.Y};chars={text.Length};duration_ms={CompanionBubble.DurationMs}",
+                $"[companion-bubble] broadcast;location={location.NameOrUniqueName};tile={standing.X},{standing.Y};chars={text.Length};truncated={truncated};duration_ms={CompanionBubble.DurationMs}",
                 LogLevel.Trace);
         }
         catch (Exception exception)

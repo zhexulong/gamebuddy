@@ -136,6 +136,23 @@ internal static class CompanionBubble
     /// The lines a bubble can actually show: the engine wraps the text, and anything past the height budget is cut with
     /// <see cref="Ellipsis"/> rather than allowed to grow a box taller than the space she stands in.
     /// </summary>
+    /// <summary>
+    /// Whether the bubble this bubble box would draw shows ALL of the text, or has to cut it with <see cref="Ellipsis"/>.
+    ///
+    /// <p>
+    /// THE PRODUCT'S OWN ANSWER TO "DID IT FIT", published rather than guessed: the live-run gate that decides whether a
+    /// line was too long has been counting characters against 80, a number no product rule named (measured 2026-11-30:
+    /// an 86-character line failed while the bubble it was drawn in holds <see cref="MaxWidth"/> pixels of dialogue face
+    /// across the lines the speaker's own sprite height allows). The measured fact is here, next to the code that does the
+    /// clamping, so a reader compares against this instead of inventing a threshold.
+    /// </p>
+    /// </summary>
+    internal static bool Truncates(string text, int spriteHeight)
+    {
+        string wrapped = Game1.parseText(text, Game1.dialogueFont, MaxWidth - BubbleLayout.BoxPaddingX);
+        return ClampToLines(wrapped, LinesThatFit(Game1.dialogueFont.LineSpacing, spriteHeight)) != wrapped.Trim();
+    }
+
     internal static string ClampToLines(string wrapped, int maxLines)
     {
         string[] lines = wrapped.Replace("\r\n", "\n").Split('\n');
