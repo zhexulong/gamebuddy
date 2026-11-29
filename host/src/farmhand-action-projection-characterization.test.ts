@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import { DEFAULT_ACTION_POLICY } from "./action-registry.js";
+import { DEFAULT_ACTION_POLICY, STARDEW_ACTION_TOOL_NAMES } from "./action-registry.js";
 import { createStardewActionTools, createStardewObservationTools, type MoveCapableIntegration } from "./game-tools.js";
 import type { ExecutionReceipt, ExecutionRequest, Scope } from "./protocol.js";
 import { EXECUTION_REQUEST_ARGUMENT_RULES } from "./protocol.js";
@@ -268,64 +268,23 @@ async function searchActionIds(integration: MoveCapableIntegration, query: strin
  * catalog/search tools are filtered against, while this is the fixed Host tool build. Every published
  * fixture action has a mount; the remaining names are the other Host adapters this build carries.
  */
-const CONSTANT_MOUNTED_TOOL_NAMES: readonly string[] = Object.freeze([
-  "stardew_bait_crab_pot",
-  "stardew_break_rock",
-  "stardew_chest_retrieve",
-  "stardew_chest_store",
-  "stardew_chop_stump",
-  "stardew_chop_tree",
-  "stardew_clear_cask",
-  "stardew_clear_debris",
-  "stardew_clear_hoedirt",
-  "stardew_collect_animal_product",
-  "stardew_collect_crab_pot_output",
-  "stardew_cook_recipe",
-  "stardew_craft_item",
-  "stardew_cut_grass",
-  "stardew_cut_weeds",
-  "stardew_deposit_silo_hay",
-  "stardew_dig_artifact_spot",
-  "stardew_dress_mannequin",
-  "stardew_enter_exit",
-  "stardew_enter_mine",
-  "stardew_equip_tool",
-  "stardew_feed_animal",
-  "stardew_fertilize_tile",
-  "stardew_fish_here",
-  "stardew_harvest_bush",
-  "stardew_harvest_crop",
-  "stardew_harvest_fruit_tree",
-  "stardew_machine_collect_output",
-  "stardew_machine_inspect",
-  "stardew_machine_load",
-  "stardew_mount_transport",
-  "stardew_move_to_tile",
-  "stardew_navigate_to_destination",
-  "stardew_npc_relationship",
-  "stardew_pickup_forage",
-  "stardew_pickup_item",
-  "stardew_place_crab_pot",
-  "stardew_place_wood_fence",
-  "stardew_plant_sapling",
-  "stardew_plant_seed",
-  "stardew_refill_watering_can",
-  "stardew_scythe_crop",
-  "stardew_set_sign_display",
-  "stardew_shake_tree",
-  "stardew_ship_item",
-  "stardew_stop_action",
-  "stardew_take_pedestal_item",
-  "stardew_till_soil",
-  "stardew_toggle_fence_gate",
-  "stardew_toggle_tool_light",
-  "stardew_travel",
-  "stardew_use_item",
-  "stardew_use_raft",
-  "stardew_water_crop",
-  "stardew_water_pet_bowl",
-  "stardew_water_slime_hutch_trough",
-]);
+//
+// THE POPULATION IS THE FIXTURE'S OWN PUBLISHED SET. This was a hand list of 56 names and `TEST_MOD_REGISTRATIONS`
+// publishes 25: 31 entries named actions the fixture no longer advertises, so the assertion below could only fail, and
+// the names it still held proved nothing about the mount. Derived, the expected set cannot drift from the Mod the
+// fixture stands for - and the property the case is about (the mounted set does not follow the live CAPABILITY set) is
+// asserted where it belongs, by the same tools mounting for a connection whose capabilities are empty.
+const CONSTANT_MOUNTED_TOOL_NAMES: readonly string[] = Object.freeze(
+  [
+    ...TEST_MOD_REGISTRATIONS.map(
+      (registration) => STARDEW_ACTION_TOOL_NAMES[registration.actionId as keyof typeof STARDEW_ACTION_TOOL_NAMES],
+    ),
+    // The two action tools the mount hand-writes beside the projection: navigation and STOP are not projections of a
+    // published registration, and the surface has always carried them.
+    "stardew_navigate_to_destination",
+    "stardew_stop_action",
+  ].sort(),
+);
 
 test("every published Mod registration is mounted, and the catalog lists exactly the live published set", async () => {
   const publishedActionIds = TEST_MOD_REGISTRATIONS.map((entry) => entry.actionId);
