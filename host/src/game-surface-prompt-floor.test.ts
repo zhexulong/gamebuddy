@@ -3,9 +3,14 @@ import { existsSync, readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
-import { EXPRESSION_ONLY_ACTION_IDS, STARDEW_ACTION_TOOL_NAMES, STEP_UNDONE_ACTION_IDS } from "./action-registry.js";
+import { EXPRESSION_ONLY_ACTION_IDS, STARDEW_ACTION_TOOL_NAMES } from "./action-registry.js";
 import { presentationSentence } from "./action-tool-sentence.test-support.js";
-import { PLAN_ACTION_LIFECYCLES, planActionsFromRegistrations, planWorkDescription } from "./body-program-script.js";
+import {
+  PLAN_ACTION_LIFECYCLES,
+  planActionsFromRegistrations,
+  planWorkDescription,
+  STEP_UNDONE_ACTION_IDS,
+} from "./body-program-script.js";
 import { composeFactBrief, FACT_BRIEF_BLOCKS } from "./fact-brief.js";
 import {
   buildGameCompanionSystemPrompt,

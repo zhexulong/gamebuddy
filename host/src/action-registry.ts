@@ -678,9 +678,6 @@ export type StardewActionId = (typeof STARDEW_ACTION_ADAPTERS)[number]["actionId
  * action - `action-route-gate.test.ts` fails by name when an action has two or none.
  * </p>
  */
-/** The published execution actions a plan deliberately does not carry, because the step after them undoes them. */
-export const STEP_UNDONE_ACTION_IDS = Object.freeze(["equip_tool"]);
-
 export const EXPRESSION_ONLY_ACTION_IDS = Object.freeze([
   "express_emote",
   "face_direction",

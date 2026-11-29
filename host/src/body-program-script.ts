@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto";
 import { createContext, runInContext } from "node:vm";
-import { isExpressionOnlyAction, STEP_UNDONE_ACTION_IDS } from "./action-registry.js";
+import { isExpressionOnlyAction } from "./action-registry.js";
 import {
   footprintTiles,
   type PackingResult,
@@ -591,6 +591,8 @@ export const PLAN_FORM_ACTION_IDS: readonly string[] = Object.freeze([]);
  * and it is reachable outside a plan; what it is not is a step a plan can contain.
  */
 const EQUIP_TOOL_ACTION_ID = "equip_tool";
+/** The actions a plan deliberately does not carry: the step after them undoes them. */
+export const STEP_UNDONE_ACTION_IDS: readonly string[] = Object.freeze([EQUIP_TOOL_ACTION_ID]);
 
 /** The published action whose one job is putting the body on (or beside) a tile; a transition's approach step uses it. */
 const MOVE_TO_TILE_ACTION_ID = "move_to_tile";
@@ -1081,9 +1083,7 @@ const PLAN_MATH_MEMBERS: ReadonlySet<string> = new Set(Object.keys(PLAN_MATH));
  * plan step it never wrote.
  * </p>
  * <p>
- * AND MINUS THE ACTION A STEP WOULD UNDO (`STEP_UNDONE_ACTION_IDS`). It is published and mounted, and its effect lasts
- * exactly until the next step runs, so a plan has no use for it: excluded here rather than refused later, because the
- * builder, the description and `plan_shape` all read this one list and an action left in it would be taught as a step.
+ * AND MINUS THE ACTION A STEP WOULD UNDO (`STEP_UNDONE_ACTION_IDS`): its effect lasts until the next step runs.
  * </p>
  */
 export function planActionsFromRegistrations(
@@ -1093,7 +1093,7 @@ export function planActionsFromRegistrations(
   for (const registration of registrations) {
     if (!PLAN_ACTION_LIFECYCLES.includes(registration.lifecycle) || registration.kind !== "execution") continue;
     if (isExpressionOnlyAction(registration.actionId)) continue;
-    if (STEP_UNDONE_ACTION_IDS.includes(registration.actionId)) continue;
+    if (registration.actionId === EQUIP_TOOL_ACTION_ID) continue;
     const declared = declaredArgumentsOf(registration);
     if (declared === undefined || !declared.every((argument) => PLAN_ARGUMENT_TYPES.includes(argument.type))) continue;
     actions.push(

@@ -6,8 +6,8 @@ import { dirname, join } from "node:path";
 import test, { before } from "node:test";
 import { fileURLToPath } from "node:url";
 
-import { EXPRESSION_ONLY_ACTION_IDS, STEP_UNDONE_ACTION_IDS, visibleActionsFromModCatalog } from "./action-registry.js";
-import { PLAN_ACTION_LIFECYCLES, planActionsFromRegistrations } from "./body-program-script.js";
+import { EXPRESSION_ONLY_ACTION_IDS, visibleActionsFromModCatalog } from "./action-registry.js";
+import { PLAN_ACTION_LIFECYCLES, planActionsFromRegistrations, STEP_UNDONE_ACTION_IDS } from "./body-program-script.js";
 import type { GameConnection } from "./game-connection.js";
 import { createStardewActionTools, createStardewObservationTools, type MoveCapableIntegration } from "./game-tools.js";
 import { createMaterializedGameCompanionRuntime } from "./game-runtime-fixed-tools.internal.js";
