@@ -187,14 +187,38 @@ internal static class CompanionBubble
         string wrapped = Game1.parseText(text, Game1.dialogueFont, MaxWidth - BubbleLayout.BoxPaddingX);
         int maxLines = LinesThatFit(Game1.dialogueFont.LineSpacing, spriteHeight);
         string[] lines = wrapped.Split('\n');
-        if (maxLines <= 0 || lines.Length <= maxLines) return new[] { text };
-        List<string> pieces = new();
+        if (maxLines <= 0 || lines.Length <= maxLines) return Fitted(text, spriteHeight);
+        List<string> seeds = new();
         for (int start = 0; start < lines.Length; start += maxLines)
         {
             string piece = string.Join(" ", lines, start, System.Math.Min(maxLines, lines.Length - start)).Trim();
-            if (piece.Length > 0) pieces.Add(piece);
+            if (piece.Length > 0) seeds.Add(piece);
         }
-        return pieces.Count == 0 ? new[] { text } : pieces;
+        if (seeds.Count == 0) return Fitted(text, spriteHeight);
+        List<string> pieces = new();
+        foreach (string seed in seeds) Fitted(seed, spriteHeight, pieces);
+        return pieces;
+    }
+
+    /// <summary>
+    /// A PIECE IS KEPT ONLY IF THE BUBBLE WOULD NOT CLIP IT, and measured 2026-11-30 (`paired-verify-36`) showed why that
+    /// has to be checked rather than assumed: the line-budget split produced `piece=1/2;chars=65;truncated=True`, so the
+    /// geometry the split used and the geometry the draw clamps with were not the same answer. Bisecting the piece until
+    /// the bubble itself agrees it fits cannot disagree with the draw, because it asks the draw's own question.
+    /// </summary>
+    private static IReadOnlyList<string> Fitted(string piece, int spriteHeight, List<string>? pieces = null)
+    {
+        bool own = pieces is null;
+        pieces ??= new List<string>();
+        if (piece.Length <= 1 || !Truncates(piece, spriteHeight))
+        {
+            if (piece.Length > 0) pieces.Add(piece);
+            return own ? pieces : pieces;
+        }
+        int middle = piece.Length / 2;
+        Fitted(piece[..middle].Trim(), spriteHeight, pieces);
+        Fitted(piece[middle..].Trim(), spriteHeight, pieces);
+        return pieces;
     }
 
     internal static string ClampToLines(string wrapped, int maxLines)
