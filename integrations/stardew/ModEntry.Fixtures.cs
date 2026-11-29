@@ -1059,23 +1059,42 @@ public sealed partial class ModEntry : Mod
             refusal = null;
             (Vector2 TargetTile, Vector2 StandingTile)? spot = FindNativeLocalPlaySessionSpot(
                 farm, startTile, requiredReachable, clearance, animalHouseHeldTiles);
-            if (spot is not { } chosen)
+            if (spot is not { } first)
             {
                 refusal = "no_free_tile";
                 return false;
             }
-            target = chosen.TargetTile;
+            target = first.TargetTile;
+            Vector2 chosenStanding = first.StandingTile;
             // THE FAMILY'S OWN NATIVE ADMISSION IS THE SECOND HALF of the question: a spot the search likes can still be
-            // a tile the engine refuses the item on, and that is the ground's answer rather than a defect.
-            if (!LayPlaySessionProp(farm, target, family))
+            // a tile the engine refuses the item on, and that is the ground's answer rather than a defect. Measured
+            // 2026-11-30 (`paired-verify-38`): asked once, refused once, `crop>cropTargets` named unplaceable while free
+            // tiles stood empty, because a search that may not try the next answer cannot report anything but "no".
+            HashSet<Point> excluded = new(animalHouseHeldTiles);
+            while (true)
             {
-                refusal = "native_placement_refused";
-                return false;
+                if (LayPlaySessionProp(farm, target, family))
+                {
+                    placedProps.Add((target, family));
+                    provisionedTiles.Add(target);
+                    standingTile ??= chosenStanding;
+                    return true;
+                }
+                excluded.Add(new Point((int)target.X, (int)target.Y));
+                if (excluded.Count - animalHouseHeldTiles.Count >= 8)
+                {
+                    refusal = $"native_placement_refused:examined={excluded.Count - animalHouseHeldTiles.Count}";
+                    return false;
+                }
+                spot = FindNativeLocalPlaySessionSpot(farm, startTile, requiredReachable, clearance, excluded);
+                if (spot is not { } next)
+                {
+                    refusal = $"no_free_tile:examined={excluded.Count - animalHouseHeldTiles.Count}";
+                    return false;
+                }
+                target = next.TargetTile;
+                chosenStanding = next.StandingTile;
             }
-            placedProps.Add((target, family));
-            provisionedTiles.Add(target);
-            standingTile ??= chosen.StandingTile;
-            return true;
         }
     }
 
