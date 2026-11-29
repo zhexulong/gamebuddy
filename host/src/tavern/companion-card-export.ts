@@ -63,6 +63,19 @@ type TavernCardBookEntry = Readonly<{
   /** The author-facing title (the durable entry's `title`). */
   comment: string;
   content: string;
+  /**
+   * Where this entry sits in the book. The spec requires the field, and this product's book is an ordered list, so the
+   * number is the entry's POSITION in that list: a fact the book already states, never an authored default.
+   */
+  insertion_order: number;
+  /**
+   * SillyTavern's own settings, and the only place it reads them from (`world-info.js:5626-5670`). `position` is the
+   * placement this product has - every entry joins the book's single background block, which ST calls `before_char` -
+   * and `selectiveLogic` rides here because a top-level copy is a field no ST reader ever looks at.
+   */
+  extensions: Readonly<{ position: number; selectiveLogic?: 0 | 1 | 2 | 3 }>;
+  /** The spec's coarse placement, consistent with `extensions.position` above. */
+  position: "before_char" | "after_char";
   /** The card's own trigger words; absent when the entry carries none. */
   keys?: readonly string[];
   /**
@@ -77,14 +90,13 @@ type TavernCardBookEntry = Readonly<{
    */
   selective?: boolean;
   /** SillyTavern's mode for the secondary words: 0 AND ANY, 1 NOT ALL, 2 NOT ANY, 3 AND ALL. */
-  selectiveLogic?: 0 | 1 | 2 | 3;
   /** Always-on membership; absent when the entry is keyword-gated. */
   constant?: boolean;
   /**
-   * The spec's switch for this entry. Written only for an entry that is OFF: absent means the
-   * entry ships, which is what every live entry is.
+   * The spec's switch for this entry. Required by the spec (`CharacterBookEntry.enabled: boolean`, which ST always
+   * writes), and derived from the durable entry: absent there means enabled.
    */
-  enabled?: boolean;
+  enabled: boolean;
 }>;
 
 /** The V2/V3 `character_book`: the entries plus the book's declared scan depth. */
@@ -285,49 +297,48 @@ function examplesToMesExample(examples: readonly Readonly<{ user: string; compan
 }
 
 /**
- * The card's `character_book`, or absent when the companion has no book (or an
- * empty one). A book's `alwaysOnPremise` has no V2/V3 field and is not invented;
- * the entries and the declared scan depth are the facts the format carries, and
- * the durable entry's trigger words, its secondary gate (the words, the flag that
- * applies them and the mode that combines them) and its always-on flag all
- * round-trip.
+ * The card's `character_book`, or absent when the companion has no book (or an empty one). A book's `alwaysOnPremise`
+ * has no V2/V3 field and is not invented; the entries and the declared scan depth are the facts the format carries, and
+ * the durable entry's trigger words, its secondary gate (the words, the flag that applies them and the mode that
+ * combines them) and its always-on flag all round-trip.
  *
- * The entry fields this product has no fact for are left out rather than defaulted,
- * because a default is an authorial claim: `insertion_order` and `position` (where
- * in the prompt the entry goes: `WorldBookEntry` has no placement, and its trigger
- * words are matched per turn instead) and `extensions.depth`/`role` (the same, for a
- * depth-injected entry).
+ * THE PLACEMENT IS THE BOOK'S, NOT A DEFAULT. `insertion_order` is mandatory in the spec and ST orders entries by it, so
+ * it is the entry's POSITION in the durable list - a fact the book already holds. `position`/`extensions.position` state
+ * the one placement this product has (every entry joins the book's single background block, ST's `before_char`), and
+ * `extensions` is written because the spec requires it and because it is the ONLY place ST reads its own settings from
+ * (`ref/external/SillyTavern/public/scripts/world-info.js:5626-5670`) - a top-level `selectiveLogic` is a field no ST
+ * reader ever looks at, so this builder writes it where it is read.
  *
- * `enabled` IS written, and only when it is false. A durable entry may now be one the player
- * switched off (`worldbook.ts`), so exporting it without the switch would hand the card back as a
- * book where that entry ships - a re-import would then carry a setting she had parked. The live
- * entry writes nothing, because "absent" is exactly what the spec means by enabled.
+ * `enabled` is written on every entry, because the spec declares it required and ST writes it on every export. The
+ * durable entry's absence means enabled, so the field is derived rather than invented.
  */
 function bookOf(book: WorldBook | null | undefined): TavernCardBook | undefined {
   if (book === null || book === undefined || book.entries.length === 0) return undefined;
   return Object.freeze({
     ...(book.scanDepth === undefined ? {} : { scan_depth: book.scanDepth }),
     entries: Object.freeze(
-      book.entries.map((entry) =>
+      book.entries.map((entry, index) =>
         Object.freeze({
           comment: entry.title,
           content: entry.content,
+          insertion_order: index + 1,
+          position: "before_char" as const,
+          extensions: Object.freeze({
+            position: 0,
+            ...(entry.selectiveLogic === undefined ? {} : { selectiveLogic: entry.selectiveLogic }),
+          }),
           ...(entry.keys === undefined || entry.keys.length === 0 ? {} : { keys: Object.freeze([...entry.keys]) }),
           ...(entry.secondaryKeys === undefined || entry.secondaryKeys.length === 0
             ? {}
             : {
                 secondary_keys: Object.freeze([...entry.secondaryKeys]),
-                // The spec's own gate flag: `secondary_keys` is "ignored if selective == false", and
-                // `selective: true` means "require a key from both `keys` and `secondary_keys`".
-                // This product states that rule as the entry simply carrying secondary words (the
-                // per-turn selector applies them whenever `secondaryKeys` is present), so the flag is
-                // entailed by the field beside it, not a separate fact - and it is written exactly
-                // when the words are, never on an entry that has no gate.
+                // The spec's own gate flag: `secondary_keys` is ignored unless `selective` is true. This product states
+                // that rule as the entry simply carrying secondary words (the per-turn selector applies them whenever
+                // `secondaryKeys` is present), so the flag is entailed by the field beside it, not a separate fact.
                 selective: true,
               }),
-          ...(entry.selectiveLogic === undefined ? {} : { selectiveLogic: entry.selectiveLogic }),
           ...(entry.constant === true ? { constant: true } : {}),
-          ...(entry.enabled === false ? { enabled: false } : {}),
+          enabled: entry.enabled !== false,
         }),
       ),
     ),

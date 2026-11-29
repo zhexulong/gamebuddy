@@ -259,9 +259,16 @@ test("a companion's card round-trips through the real import path to the same ef
       }
     ).data.character_book.entries;
     assert.deepEqual(exportedEntries[0]?.secondary_keys, ["mood:quiet"]);
-    assert.equal(exportedEntries[0]?.selectiveLogic, 1);
+    // ST reads its own settings from `entry.extensions` only (`world-info.js:5626-5670`), so that is where the mode is
+    // written; a top-level copy would be a field no ST reader ever looks at.
+    assert.equal((exportedEntries[0]?.extensions as Record<string, unknown>).selectiveLogic, 1);
+    assert.equal(
+      Object.hasOwn(exportedEntries[0]!, "selectiveLogic"),
+      false,
+      "no top-level copy of an extension field",
+    );
     assert.equal(Object.hasOwn(exportedEntries[1]!, "secondary_keys"), false);
-    assert.equal(Object.hasOwn(exportedEntries[1]!, "selectiveLogic"), false);
+    assert.equal(Object.hasOwn(exportedEntries[1]?.extensions as Record<string, unknown>, "selectiveLogic"), false);
   } finally {
     threads?.close?.();
     await cleanupTestRoot(root);
@@ -602,7 +609,7 @@ test("an entry with a secondary gate exports the flag that makes another client 
   assert.equal(entries[0]?.selective, true);
   assert.deepEqual(entries[1]?.secondary_keys, ["雨"]);
   assert.equal(entries[1]?.selective, true);
-  assert.equal(entries[1]?.selectiveLogic, 3);
+  assert.equal((entries[1]?.extensions as Record<string, unknown>).selectiveLogic, 3);
   // ...and no entry without them claims one.
   for (const index of [2, 3]) {
     assert.equal(Object.hasOwn(entries[index]!, "secondary_keys"), false, `entry ${index} grew a gate`);
@@ -611,13 +618,14 @@ test("an entry with a secondary gate exports the flag that makes another client 
 });
 
 /**
- * The card export carries the switch too, and only when it is off.
+ * The card export carries the switch with every entry, because the spec requires the field.
  *
- * A durable entry may be one the player switched off, so a card written without the switch would
- * bring that entry back LIVE on any re-import - her parked setting silently shipping again. The live
- * entry writes nothing at all, because "absent" is what the spec means by enabled.
+ * A durable entry may be one the player switched off, so a card written WITHOUT the switch would bring that entry back
+ * LIVE on any re-import - her parked setting silently shipping again. `CharacterBookEntry.enabled` is a required member
+ * of the spec (`ref/external/SillyTavern/src/types/spec-v2.d.ts`) and ST writes it on every export, so "absent means
+ * enabled" is a habit of hand-written cards, not something this builder may rely on.
  */
-test("a switched-off world-book entry exports `enabled: false`, and a live one writes no flag", () => {
+test("a switched-off world-book entry exports `enabled: false`, and a live one says it is enabled", () => {
   const entryOf = (value: Partial<WorldBook["entries"][number]>) =>
     Object.freeze({
       entryId: value.entryId ?? "e1",
@@ -637,11 +645,7 @@ test("a switched-off world-book entry exports `enabled: false`, and a live one w
   });
   const entries = buildCompanionCard({ name: "Amber", worldBook: book }).data.character_book!.entries;
   assert.equal(entries[0]?.enabled, false, "the parked entry says it is parked");
-  assert.equal(
-    Object.hasOwn(entries[1]!, "enabled"),
-    false,
-    "a live entry states nothing, which is what enabled means",
-  );
+  assert.equal(entries[1]?.enabled, true, "the live entry states the spec's required field");
 });
 
 test("an export refuses by name when a record will not fit the importer's own card bounds", () => {
@@ -1042,11 +1046,12 @@ test("an edited second condition is what the exported card carries", async () =>
       }
     ).data.character_book.entries;
     assert.deepEqual(entries[0]?.secondary_keys, ["mood:loud"]);
-    assert.equal(entries[0]?.selectiveLogic, 3);
+    assert.equal((entries[0]?.extensions as Record<string, unknown>).selectiveLogic, 3);
     assert.equal(entries[0]?.selective, true);
     // The entry the player never gated still writes no gate field at all: a save is not a licence
     // for the export to mint one.
     assert.equal(Object.hasOwn(entries[1]!, "secondary_keys"), false);
+    assert.equal(Object.hasOwn(entries[1]?.extensions as Record<string, unknown>, "selectiveLogic"), false);
     assert.equal(Object.hasOwn(entries[1]!, "selectiveLogic"), false);
     assert.equal(Object.hasOwn(entries[1]!, "selective"), false);
   } finally {
