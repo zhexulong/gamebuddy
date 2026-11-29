@@ -2901,9 +2901,13 @@ public sealed partial class ModEntry : Mod
 
         try
         {
+            // THE LAST FACT THIS MOD OWNS ABOUT THE BROADCAST: whether the bubble it is about to queue can show all of the
+            // text. The gate that judges her line length reads this instead of counting characters, and it travels with
+            // the message so the Host never has to guess.
+            bool truncated = CompanionBubble.Truncates(text, farmhand.Sprite.SpriteHeight);
             this.companionBubbles.Show(farmhand.UniqueMultiplayerID, text, CompanionBubbleNowMs(), enqueueWhenActive: true);
             this.Helper.Multiplayer.SendMessage(
-                new CompanionBubbleMessage(farmhand.UniqueMultiplayerID, text),
+                new CompanionBubbleMessage(farmhand.UniqueMultiplayerID, text, truncated),
                 CompanionBubble.MessageType,
                 new[] { this.ModManifest.UniqueID },
                 playerIDs: null);
@@ -2912,9 +2916,6 @@ public sealed partial class ModEntry : Mod
             // than the text - the line is already in the chat log, and repeating it here would log the companion's
             // speech twice.
             Point standing = farmhand.StandingPixel;
-            // THE LAST FACT THIS MOD OWNS ABOUT THE BROADCAST: whether the bubble it just queued can show all of the
-            // text. The gate that judges her line length reads this instead of counting characters.
-            bool truncated = CompanionBubble.Truncates(text, farmhand.Sprite.SpriteHeight);
             this.Monitor.Log(
                 $"[companion-bubble] broadcast;location={location.NameOrUniqueName};tile={standing.X},{standing.Y};chars={text.Length};truncated={truncated};duration_ms={CompanionBubble.DurationMs}",
                 LogLevel.Trace);

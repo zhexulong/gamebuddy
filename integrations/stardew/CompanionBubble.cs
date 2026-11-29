@@ -226,7 +226,7 @@ internal readonly record struct BubbleLayout(Rectangle Box, Vector2 Text, Vector
 }
 
 /// <summary>One companion line on the wire: whose head it belongs over, and what it says.</summary>
-internal sealed record CompanionBubbleMessage(long SpeakerPlayerId, string Text);
+internal sealed record CompanionBubbleMessage(long SpeakerPlayerId, string Text, bool Truncated = false);
 
 /// <summary>One line as this client is showing it: the text, and the game-time millisecond it is over at.</summary>
 internal readonly record struct CompanionBubbleLine(long SpeakerPlayerId, string Text, long ExpiresAtMs, long ShownAtMs = 0);
