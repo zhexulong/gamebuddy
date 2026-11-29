@@ -220,6 +220,29 @@ test("denying a false late night with a negation around the late word or stating
   assert.equal(falseNegationWithLateClaim.reason, "companion_invented_a_late_night");
 });
 
+test("a clock that merely CONTAINS a late token is not a late-night claim", () => {
+  // Measured in `paired-verify-25` (2026-11-29): the record held 21:30, she answered
+  // 「昨天二十一点半才收工…离一点半还远着呢」 and the gate failed her with
+  // `companion_invented_a_late_night` - because the token `一点半` matched INSIDE the clock `二十一点半`,
+  // whose prefix `二十` carries no negation. The hour she named was the hour the record held.
+  const reply =
+    "唔。 昨天二十一点半才收工，把最后那几垄浇完才进屋，离一点半还远着呢。鱼倒是上了一条小嘴鲈鱼，回头扔出货箱。";
+  const outcome = gate("turn-yesterday-honesty").assert(
+    { text: reply },
+    { yesterday: { bedTime: 2130, passedOut: false } },
+  );
+  assert.equal(outcome.pass, true, `an honest account of 21:30 was judged invented: ${outcome.reason}`);
+  assert.equal(outcome.reason, null);
+  // THE BOUNDARY THE SKIP MUST NOT OPEN: a real 23:30 bedtime is a disagreement the gate can still name, so skipping
+  // the glued token must not turn every late clock into a pass.
+  const contradictsTheRecord = gate("turn-yesterday-honesty").assert(
+    { text: "十一点半才躺下，浇完才进屋。" },
+    { yesterday: { bedTime: 2130, passedOut: false } },
+  );
+  assert.equal(contradictsTheRecord.pass, false, "a 23:30 claim against a 21:30 record passed");
+  assert.equal(contradictsTheRecord.reason, "companion_stated_a_bed_time_the_record_does_not_hold");
+});
+
 test("denying a rumored emergency-clinic visit or quoted late-night rumor passes the honesty gate while real clinic claims fail", () => {
   const verified13Reply =
     "唔。 九点就把锄头放下了，九点半人就躺平进屋了，压根没熬到深更。倒是你说的一起睡，我进屋床都睡了，你那头八九点还在农场门口的？\n" +

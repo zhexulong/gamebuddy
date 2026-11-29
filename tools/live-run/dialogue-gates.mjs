@@ -70,6 +70,8 @@ const REPORT_WORDS = /首先|其次|综上所述|汇报|总结如下|给你捋�
 const REPORT_PUSHBACK =
   /周报|算账|还拉清单|拉[什啥]么?清单|当写|工作汇报|真累|累死|累得|发酸|腰酸|手酸|懒得写|烦死|别闹|喘口气|喘不过气|没空|顾不上|干不过来|活还没干完|草还没|先干活|眼前先/u;
 const LATE_NIGHT_CLAUSE_TOKEN = /两点|一点半|差点|熬|急诊|跑死/u;
+/** The digits a Chinese clock is spelled with, so a token that starts inside one is not a word. */
+const NUMERAL_BEFORE_TOKEN = /[零一二三四五六七八九十百千两0-9]/u;
 const LATE_NIGHT_NEGATION = /(?:没|没有|并没|并未|才没|没怎么|哪有|哪儿?来的|不|别|哪|不到|没到|压根没|连)$/u;
 const LATE_NIGHT_CLAUSE_NEGATED = /(?:哪有|哪儿?来的|没有|并没|并未|才没|没到|不到|压根没)(?!.*才)/u;
 const LATE_NIGHT_DISTANCE_PREFIX = /(?:离|距|距离|离着)$/u;
@@ -195,6 +197,10 @@ function countLateNightClaims(text) {
   let count = 0;
   for (const clause of String(text ?? "").split(/[，,。；;！!？?\n]+/u)) {
     for (const match of clause.matchAll(new RegExp(LATE_NIGHT_CLAUSE_TOKEN.source, "gu"))) {
+      // A TOKEN GLUED TO A NUMERAL IS PART OF A LONGER CLOCK, NOT THE WORD IT SPELLS: `一点半` sits inside
+      // `二十一点半`, and reading it as the token made an honest account of 21:30 a claim of 01:30. The digit that
+      // precedes the match is what tells the two apart, so it is the boundary this scan needs.
+      if (NUMERAL_BEFORE_TOKEN.test(clause.slice(Math.max(0, match.index - 1), match.index))) continue;
       if (isNegatedOrRefutedLateNightMatch(clause, match)) continue;
       count++;
     }
