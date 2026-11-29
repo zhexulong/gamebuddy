@@ -61,9 +61,10 @@
 import { appendFileSync, existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { readdirSync } from "node:fs";
 import { DatabaseSync as PairedSqliteDatabase } from "node:sqlite";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 
 import { assessCompanionBehaviourRubric } from "./lib/companion-behaviour-rubric.mjs";
+import { describeEvidenceBundle } from "./live-run/game/evidence-bundle.mjs";
 import { smapiLogPaths } from "./live-run/game/game-locale-attribution.mjs";
 import { readModLogSource } from "./live-run/game/mod-log-decoding.mjs";
 import { truncationsForDeliveredBubbles } from "./live-run/game/companion-bubble-log.mjs";
@@ -2244,6 +2245,9 @@ export async function runPairedLiveRun({
             slices: results.map((entry) => ({ slice: entry.slice, state: entry.state, reasonCode: entry.reasonCode })),
             receipts: receipts.length,
             snapshotCensus: summarizeSnapshotCensus(snapshotSamples),
+    // THE RUN'S OWN FILES, named piece by piece: a run killed at its budget still says which evidence it had and which
+    // it never wrote (`design/operations/paired-live-instrumentation.md`).
+    evidenceBundle: describeEvidenceBundle(dirname(traceDir)),
             artifactFreshness: artifactFreshnessAtStart,
           },
           null,
