@@ -115,6 +115,9 @@ import { readDeliveredBubbles } from "./live-run/game/turn-speech.mjs";
 // obligations (no role labels, no transcript references, a title and a p1 present). The paired lane stored the
 // compartments and never read them, so a chapter that named the player by role read exactly like a good one.
 import { checkHistorianRubric } from "./lib/historian-rubric.mjs";
+// WAS THE FAMILY EVER PUBLISHED? Recorded at every observation, because the question is about the world the run was
+// given - and a companion who walks around an obstacle reads the same whether the target existed or not.
+import { appendSnapshotSample, summarizeSnapshotCensus } from "./live-run/game/snapshot-census.mjs";
 import { summarizeHostLogAccounts } from "./lib/host-log-accounts.mjs";
 import { assessMorningLiveness } from "./lib/morning-liveness.mjs";
 import { summarizeRunCost } from "./lib/run-cost-account.mjs";
@@ -2166,7 +2169,23 @@ export async function runPairedLiveRun({
   // `ENOENT \\.\pipe\<name>` - which reads like a wrong name but is a wrong moment. Waiting for the name this run
   // already published (`config.PipeName`, the same string the Mod reads) is the only wait, and it is bounded.
   const session = await openSessionWhenThePipeExists(openSession, { now, pollMs });
-  const observeFn = observe ?? (() => observeFresh(session.client));
+  const rawObserve = observe ?? (() => observeFresh(session.client));
+  // EVERY OBSERVATION BECOMES A SAMPLE, from one wrapper rather than at the seven call sites: the census is a fact
+  // about the run, and a call site that forgot to record would silently shrink its population.
+  let snapshotSamples = [];
+  const observeFn = async () => {
+    const reading = await rawObserve();
+    snapshotSamples = appendSnapshotSample({
+      samples: snapshotSamples,
+      atMs: now() - startedAtMs,
+      revision: reading?.revision ?? null,
+      location: reading?.location ?? null,
+      families: Object.fromEntries(
+        Object.entries(reading ?? {}).filter(([, value]) => Array.isArray(value)),
+      ),
+    });
+    return reading;
+  };
   const clockOf = (snapshot) => snapshotClock(snapshot);
   const dayStartsAtStart = worldDayStartsFromFacts(worldFacts).length;
   const results = [];
@@ -3123,6 +3142,7 @@ export async function runPairedLiveRun({
     // The bubble population the run presented, and the pieces the assembler refused as speech (named by index and code
     // rather than dropped), so a delivery reading and a speech reading share one denominator.
     historianRubric,
+    snapshotCensus: summarizeSnapshotCensus(snapshotSamples),
     presentationDelivery: Object.freeze({
       ...readDeliveredBubbles(presentationPieces),
       turnsSeen: turnsSeen.length,
