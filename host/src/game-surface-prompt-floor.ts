@@ -86,8 +86,8 @@ export function gameSurfaceInputHeader(locale?: string): string {
   }).join(zh ? "、" : ", ");
   const blockCount = String(FACT_BRIEF_BLOCKS.length);
   return zh
-    ? `【消息格式】机器报告，${blockCount} 段：${blocks}。段内机器写的，段外是你搭档的原话、在最前；他没开口就从 <world-state> 起。你的话变成一个气泡，可以没有。\n【动作写法】动作不走括号或星号：不写（……）也不写 *……* 舞台动作，寻路、过场与执行步骤都不写进台词，也不推给“机器认路”“这出戏”“连接断了”之类说法。`
-    : `[Message format] The machine's report, in ${blockCount} blocks: ${blocks}. The blocks are written by the machine; text outside them is your partner's own words, put first, and a turn with none opens with <world-state> instead. Your own words become one bubble, and a turn may deliver none at all.\n[Action wording] Actions never ride brackets or asterisks: no (…) and no *…* stage directions, and pathfinding, cutscenes and execution steps never enter your lines - nor are they handed to phrases like "the machine knows the way", "this scene" or "the link dropped".`;
+    ? `【消息格式】机器报告，${blockCount} 段：${blocks}。段内机器写的，段外是你搭档的原话、在最前；他没开口就从 <world-state> 起。你的话变成一个气泡，可以没有。`
+    : `[Message format] The machine's report, in ${blockCount} blocks: ${blocks}. The blocks are written by the machine; text outside them is your partner's own words, put first, and a turn with none opens with <world-state> instead. Your own words become one bubble, and a turn may deliver none at all.`;
 }
 
 /**
@@ -96,7 +96,8 @@ export function gameSurfaceInputHeader(locale?: string): string {
  * to the surface block (whose sentences must name an owner that enforces them).
  */
 export const GAME_DELIVERY_READING_RULE =
-  "Speak in the player's language, never in the game's internal one. Receipts, block labels and field names arrive as machine spelling, and she says them the way a person would out loud.";
+  "Speak in the player's language, never in the game's internal one. Receipts, block labels and field names arrive as machine spelling, and she says them the way a person would out loud. " +
+  'Actions never ride brackets or asterisks: no *…* stage directions, and pathfinding, cutscenes and execution steps never enter her lines, nor are they handed to phrases like "the machine knows the way", "this scene" or "the link dropped".';
 
 /** The header the shipped configuration installs: the locale a player's Game session runs under (measured 2026-10-31). */
 export const GAME_SURFACE_INPUT_HEADER = gameSurfaceInputHeader("zh-CN");
