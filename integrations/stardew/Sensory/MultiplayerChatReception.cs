@@ -53,35 +53,51 @@ namespace GameBuddy.Stardew.Sensory;
 internal static class MultiplayerChatReception
 {
     /// <summary>
-    /// The Mod-owned tiebreaker in the identity, for the same reason the modal observer carries one: <c>Game1.ticks</c> is
+    /// The reception's own tiebreaker in the identity, for the same reason the modal observer carries one: <c>Game1.ticks</c> is
     /// unique per <c>Update</c> only while the game is not loading incrementally (<c>Game1.cs:3911-3914</c>), and two lines
     /// can arrive inside one tick.
     /// </summary>
     private static long sequence;
 
-    [ThreadStatic]
+    /// <summary>
+    /// The state of the ONE incoming chat dispatch in flight, owned here rather than borrowed from the Mod.
+    ///
+    /// <para>
+    /// Both hooks are patches on the same method, <c>Multiplayer.processIncomingMessage</c>, on the game thread: the prefix
+    /// notes that a chat packet arrived and where the engine's sink ended, and the postfix reads the line the engine appended
+    /// for it. That is one fact with three moments, so it is one object with three fields - not a <c>pending</c> flag in
+    /// <c>ModEntry</c> beside a <see langword="static"/> here, which is how two owners grew for one fact. The previous shape
+    /// also marked <c>published</c> as <c>[ThreadStatic]</c>, which expressed nothing: there is no nesting to isolate (a flag,
+    /// not a stack) and both hooks are the same method on the same thread, so the attribute only suggested an isolation it
+    /// never provided.
+    /// </para>
+    /// </summary>
+    private static bool pending;
     private static bool publishedInIncomingDispatch;
+    private static int sinkMessageCount;
 
-    internal static void BeginIncomingDispatch(ref bool pending)
+    /// <summary>The prefix: a chat packet arrived, before the engine has appended its line to the sink.</summary>
+    internal static void BeginIncomingDispatch(int sinkMessages)
     {
         pending = true;
         publishedInIncomingDispatch = false;
+        sinkMessageCount = sinkMessages;
     }
 
-    internal static void BeginIncomingDispatch()
+    /// <summary>
+    /// The postfix: whether the fallback still has to publish this dispatch, and where the sink stood when it began.
+    ///
+    /// <para>
+    /// <c>false</c> means either that no packet arrived (nothing to do) or that the direct <c>receiveChatMessage</c> path
+    /// already published it - both are "the postfix adds nothing", and the dispatch state is cleared either way so the next
+    /// packet starts from empty.
+    /// </para>
+    /// </summary>
+    internal static bool TryConsumeIncomingFallback(out int sinkBaseline)
     {
-        publishedInIncomingDispatch = false;
-    }
-
-    internal static bool TryConsumeIncomingFallback(ref bool pending)
-    {
+        sinkBaseline = sinkMessageCount;
         if (!pending) return false;
         pending = false;
-        return EndIncomingDispatchAndConsumeFallback();
-    }
-
-    internal static bool EndIncomingDispatchAndConsumeFallback()
-    {
         bool shouldFallback = !publishedInIncomingDispatch;
         publishedInIncomingDispatch = false;
         return shouldFallback;

@@ -159,14 +159,11 @@ public sealed partial class ModEntry : Mod
     /// no context; the funnel re-checks that the screen it lands on is the configured AI Farmhand.
     /// </summary>
     private static ModEntry? multiplayerChatReceptionOwner;
-    private static int multiplayerChatReceptionBaseline;
     private static long multiplayerChatReceptionSourceId;
 
     /// <summary>The Harmony instance that owns the chat patches, kept alive for the process's life.</summary>
     private static Harmony? chatReceptionHarmony;
 
-    /// <summary>Set by the dispatcher prefix, read by its postfix: one line arrived and the sink now holds it.</summary>
-    private static bool multiplayerChatReceptionPending;
     // Presentation only: a client shows the companion's lines it has heard about, and forgets them on their own clock.
     private readonly CompanionBubbleBoard companionBubbles = new();
     private StardewSalientEventHooks? salientEventHooks;
@@ -442,8 +439,8 @@ public sealed partial class ModEntry : Mod
             // ONE LINE SAYS THE PACKET ARRIVED. Without it a run cannot tell "she never heard the human" from "her client never received it": runs 29-30 spoke three times
             // (`chat_sent` three times on the Host) and nothing on her side could confirm or deny arrival, because the only chat diagnostic was a state flag.
             multiplayerChatReceptionOwner?.Monitor.Log("GameBuddy chat packet arrived on this client (messageType=10).", LogLevel.Info);
-            MultiplayerChatReception.BeginIncomingDispatch(ref multiplayerChatReceptionPending);
-            multiplayerChatReceptionBaseline = Game1.chatBox?.messages?.Count ?? 0;
+            // The reception owns this dispatch's state; the Mod only tells it where the engine's sink stands right now.
+            MultiplayerChatReception.BeginIncomingDispatch(Game1.chatBox?.messages?.Count ?? 0);
             // THE SENDER TRAVELS IN THE PACKET, and the sink line does not: measured 2026-11-26 (runs 76-77), every line read from
             // `ChatBox.messages` answered `sourceFarmerID=0` while two farmers were visible, so the speaker has to come from the
             // packet the engine is about to read - the presence layer's line is what a player sees, not what the wire said.
@@ -465,7 +462,7 @@ public sealed partial class ModEntry : Mod
     /// <summary>Read the line the engine just appended, and publish it.</summary>
     private static void NativeMultiplayerIncomingMessagePostfix()
     {
-        if (!MultiplayerChatReception.TryConsumeIncomingFallback(ref multiplayerChatReceptionPending)) return;
+        if (!MultiplayerChatReception.TryConsumeIncomingFallback(out int sinkBaseline)) return;
         try
         {
             System.Collections.IList? messages = Game1.chatBox?.messages;
@@ -473,7 +470,7 @@ public sealed partial class ModEntry : Mod
             // THE LINE THE ENGINE APPENDED FOR THIS PACKET, out of everything it appended since the prefix: a line the engine
             // wrote itself carries no `sourceFarmerID`, and taking it as the speaker's line published `not_measured`.
             object? appended = null;
-            for (int index = messages.Count - 1; index >= multiplayerChatReceptionBaseline && index >= 0; index--)
+            for (int index = messages.Count - 1; index >= sinkBaseline && index >= 0; index--)
             {
                 object candidate = messages[index]!;
                 long candidateId = Convert.ToInt64(candidate.GetType().GetField("sourceFarmerID")?.GetValue(candidate) ?? 0L);

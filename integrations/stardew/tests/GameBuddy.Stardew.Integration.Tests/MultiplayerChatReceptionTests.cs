@@ -138,15 +138,38 @@ public sealed class MultiplayerChatReceptionTests
         BridgeSession session = ModalFactProbe.CreateAuthenticatedSession(out ModalFactProbe.RecordingSink sink);
         Farmer speaker = world.PlaceOtherFarmer(SpeakerName, x: 20, y: 2, id: 1002);
 
-        MultiplayerChatReception.BeginIncomingDispatch();
+        MultiplayerChatReception.BeginIncomingDispatch(0);
         MultiplayerChatReception.PublishReceived(session, speaker, Multiplayer.AllPlayers, "hello once", null)
             .Should().BeTrue();
-        MultiplayerChatReception.EndIncomingDispatchAndConsumeFallback()
+        MultiplayerChatReception.TryConsumeIncomingFallback(out _)
             .Should().BeFalse("direct receiveChatMessage already published for this incoming packet, so postfix fallback must not duplicate it");
 
-        MultiplayerChatReception.BeginIncomingDispatch();
-        MultiplayerChatReception.EndIncomingDispatchAndConsumeFallback()
+        MultiplayerChatReception.BeginIncomingDispatch(0);
+        MultiplayerChatReception.TryConsumeIncomingFallback(out _)
             .Should().BeTrue("when receiveChatMessage never fired in the incoming packet, postfix fallback must still recover it");
+        sink.Emissions.Should().Be(1);
+    }
+
+    [Fact]
+    public void TheDispatchStateIsOneOwnersAndClearsWhetherOrNotItFellBack()
+    {
+        using var world = TargetFamilyCompletenessTests.TargetFamilyWorld.Create();
+        using var game = new ModalFactProbe.GameStateScope();
+        BridgeSession session = ModalFactProbe.CreateAuthenticatedSession(out ModalFactProbe.RecordingSink sink);
+        Farmer speaker = world.PlaceOtherFarmer(SpeakerName, x: 20, y: 2, id: 1002);
+
+        // The postfix is not the only way a dispatch ends. A packet whose prefix ran and whose postfix never did (an engine
+        // exception between them) must not leave the next dispatch answered with the previous one's `published` flag: the
+        // next packet begins by clearing it, and that is what the begin/consume pair below proves.
+        MultiplayerChatReception.BeginIncomingDispatch(5);
+        MultiplayerChatReception.TryConsumeIncomingFallback(out int baseline).Should().BeTrue();
+        baseline.Should().Be(5, "the postfix reads the sink where the prefix saw it, not where the last packet left it");
+
+        MultiplayerChatReception.PublishReceived(session, speaker, Multiplayer.AllPlayers, "direct", null).Should().BeTrue();
+        MultiplayerChatReception.BeginIncomingDispatch(9);
+        MultiplayerChatReception.TryConsumeIncomingFallback(out int nextBaseline).Should().BeTrue(
+            "a new packet starts a new dispatch: the previous direct publish says nothing about this one");
+        nextBaseline.Should().Be(9);
         sink.Emissions.Should().Be(1);
     }
 }
