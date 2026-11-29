@@ -80,20 +80,29 @@ const changedCharacter = (before, after) => {
   return null;
 };
 
-const formatMirroredFile = (mirrored, path, scratch) => {
+// THE PATH IS THE CONFIG, SO THE PATH HAS TO BE THE REAL ONE. This used to format a copy under the OS temp root with
+// `--config-path` pointing at a scratch copy of `biome.json`; `files.includes` names repo-relative globs (`tools/**/*.mjs`),
+// which match nothing under `/tmp`, so biome fell back to its defaults and produced a DIFFERENT layout than the same file
+// gets at its own path. Every commit that touched a formattable file therefore wrote a blob the project's own formatter
+// disagrees with, and the worktree drifted back on the next touch - `import { a, b, }` with a trailing comma, objects
+// collapsed or expanded the other way. Reading the blob on stdin under its real relative path makes the hook produce what
+// an editor and `biome format --write` produce, from the same `biome.json`.
+const formatMirroredFile = (blob, path) => {
+  let formatted;
   try {
-    execFileSync(
-      "node",
-      [BIOME, "format", "--write", "--max-diagnostics=none", `--config-path=${join(scratch, "biome.json")}`, mirrored],
-      { encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] },
-    );
+    formatted = execFileSync("node", [BIOME, "format", "--stdin-file-path", path, "--max-diagnostics=none"], {
+      encoding: "utf8",
+      input: blob,
+      stdio: ["pipe", "pipe", "pipe"],
+      maxBuffer: 1 << 26,
+    });
   } catch (error) {
     const detail = `${error.stdout ?? ""}${error.stderr ?? ""}`;
     if (/were provided but ignored|No files were processed/i.test(detail)) return null;
     console.error(`pre-commit: the formatter failed on ${path}\n${detail}`);
     process.exit(1);
   }
-  return readFileSync(mirrored);
+  return Buffer.from(formatted, "utf8");
 };
 
 const readStagedTexts = (entries) => {
@@ -127,7 +136,7 @@ const formatStagedBlobs = (entries, stagedTexts, scratch) => {
     const mirrored = join(scratch, entry.path);
     mkdirSync(dirname(mirrored), { recursive: true });
     writeFileSync(mirrored, record.raw);
-    const formatted = formatMirroredFile(mirrored, entry.path, scratch);
+    const formatted = formatMirroredFile(record.raw, entry.path);
     if (formatted === null) {
       excluded.push(entry.path);
       continue;
