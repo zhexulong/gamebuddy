@@ -28,9 +28,11 @@ import {
   MAX_PLAN_NODES,
   PLAN_ACTION_LIFECYCLES,
   PLAN_TOOL_SLOT_MEANING,
+  legalPlanActionIds,
   planActionsFromRegistrations,
   planProgramId,
   planSettlementNote,
+  STEP_UNDONE_ACTION_IDS,
 } from "./body-program-script.js";
 import { planExecutionPhase } from "./continuity-semantic-game-runtime-materializer/continuity-semantic-game-runtime-materializer.js";
 import { createHostGameRuntimeMaterializer } from "./continuity-semantic-game-runtime-materializer/continuity-semantic-game-runtime-materializer.js";
@@ -1487,6 +1489,7 @@ function snapshotShape(protocol: string): Readonly<{
 
 test("the Game surface offers one plan tool instead of the flat per-action tools, and a wrong builder name lists the legal ids", async () => {
   const repositoryRoot = join(dirname(fileURLToPath(import.meta.url)), "..", "..");
+  const registrations = publishedSurfaceRegistrations();
   await withHelloAck(
     "farmhand_client",
     generation,
@@ -1525,12 +1528,18 @@ test("the Game surface offers one plan tool instead of the flat per-action tools
         );
         const tools = observeMaterializedProductionRuntimeForTest(materialized).session.agent.state.tools;
         const mounted = tools.map((tool) => tool.name).sort();
-        // Nothing on the surface is a per-action tool, and the plan tool, the observation and the stop tool (which is
-        // deliberately NOT an action) are all still there.
+        // NO ACTION THE PLAN CARRIES HAS A TOOL OF ITS OWN: that is the rule the composition declares (`planActionSurface`
+        // -> `keepsOwnToolOnPlanSurface`), and it is about the plan vocabulary rather than about per-action tools as a
+        // class - an action the plan CANNOT carry keeps its own tool on purpose, because a one-step request ("take out
+        // your axe") has no other route (`action-registry.ts`, `body-program-script.ts` `STEP_UNDONE_ACTION_IDS`).
+        const planActionIds = new Set(planActionsFromRegistrations(registrations).map((action) => action.actionId));
         assert.deepEqual(
-          mounted.filter((name) => testAdapter.actionIdForToolName(name) !== null),
+          mounted.filter((name) => {
+            const actionId = testAdapter.actionIdForToolName(name);
+            return actionId !== null && planActionIds.has(actionId);
+          }),
           [],
-          "no mounted tool is a per-action tool",
+          "an action the plan builder carries has no per-action tool beside it",
         );
         assert.ok(mounted.includes("stardew_plan_work"), "the plan tool is mounted");
         assert.ok(mounted.includes("stardew_observe"), "the observation stays");
@@ -1580,25 +1589,14 @@ test("the Game surface offers one plan tool instead of the flat per-action tools
         );
         const details = refused.details as { reasonCode?: string; legalActionIds?: readonly string[] };
         assert.equal(details.reasonCode, "plan_script_unknown_action:brew_potion");
-        assert.deepEqual(details.legalActionIds, ["move_to_tile"]);
+        assert.deepEqual(details.legalActionIds, legalPlanActionIds(planActionsFromRegistrations(registrations)));
       } finally {
         await materialized?.close();
         await binding.close();
       }
     },
     undefined,
-    {
-      registrations: [
-        {
-          actionId: "move_to_tile",
-          familyId: "movement_navigation",
-          identityVersion: 1,
-          lifecycle: "published",
-          kind: "execution",
-          descriptor: { argumentSchema: { x: { type: "integer" }, y: { type: "integer" } } },
-        },
-      ],
-    },
+    { registrations, capabilities: registrations.map((registration) => registration.actionId) },
   );
 });
 
@@ -1666,10 +1664,13 @@ test("over the published catalog the mounted Game surface carries no per-action 
         // The only per-action tools a plan surface keeps are the ones the registry declares expression-only: a gesture is
         // one step by nature, so it reaches the actor through its own tool instead of queuing as a plan step
         // (`action-route-gate.test.ts` holds the same property against this surface's own assembled set).
+        // The per-action tools a plan surface keeps are the ones its builder cannot carry: a gesture is one step by nature
+        // (`EXPRESSION_ONLY_ACTION_IDS`), and `equip_tool` is a step the next one undoes - so both reach the actor through
+        // their own tool instead of queueing as a plan step, which is `keepsOwnToolOnPlanSurface`'s whole answer.
         assert.deepEqual(
           perActionTools.sort(),
-          [...expressionOnly].map((actionId) => `stardew_${actionId}`).sort(),
-          "the mounted per-action tools are exactly the declared expression exception, and nothing else",
+          ["equip_tool", ...expressionOnly].map((actionId) => `stardew_${actionId}`).sort(),
+          "the mounted per-action tools are exactly the ones the plan builder cannot carry",
         );
         t.diagnostic(
           `assembled Game surface: ${String(mounted.length)} mounted tools · ${String(perActionTools.length)} per-action ` +
@@ -1688,8 +1689,12 @@ test("over the published catalog the mounted Game surface carries no per-action 
           planActionsFromRegistrations(registrations)
             .map((action) => action.actionId)
             .sort(),
-          executableActionIds.filter((actionId) => !expressionOnly.has(actionId)).sort(),
-          "the plan builder carries every executable published action except the declared expression exception",
+          // THE SAME TWO DECLARATIONS THE BUILDER ITSELF APPLIES: a gesture is one step by nature, and a step the next one
+          // undoes is not a plan step (`STEP_UNDONE_ACTION_IDS`) - so neither is one of the builder's methods.
+          executableActionIds
+            .filter((actionId) => !expressionOnly.has(actionId) && !STEP_UNDONE_ACTION_IDS.includes(actionId))
+            .sort(),
+          "the plan builder carries every executable published action except the declared exceptions",
         );
       } finally {
         await materialized?.close();
