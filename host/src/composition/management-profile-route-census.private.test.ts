@@ -112,6 +112,10 @@ async function withProductionSurface(run: (origin: string) => Promise<void>): Pr
     stCardImportService: unusedService,
     confirmStCardImport: unusedService,
     stCardImportHistoryService: unusedService,
+    // The production profile advertises the preset-management routes, and the surface refuses to mount them without the
+    // service that answers them (tavern_management_composition_unavailable). The census asks whether EVERY advertised route
+    // is answered, so the fixture supplies what the composition requires - this is the option it was missing.
+    presetManagementService: unusedService,
   } as unknown as ServerOptions;
   const server = await startTavernManagementDialogueWebServer(options);
   try {
