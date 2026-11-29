@@ -5,6 +5,7 @@ import {
   CHAT_DELIVERY_PACING,
   GAME_DELIVERY_PACING,
   budgetedSpeechPieces,
+  deliveryPacingFor,
   selectReactionSound,
   typingDurationMs,
 } from "./companion-delivery-pacing.js";
@@ -86,4 +87,22 @@ test("a piece never exceeds the budget unless a single sentence does", () => {
 test("text within the budget is delivered as one piece, unchanged", () => {
   const text = "种子买好了。";
   assert.deepEqual(budgetedSpeechPieces(text, GAME_DELIVERY_PACING.lengthBudget!), [text]);
+});
+
+test("the game surface splits on the bubble's own capacity when the Mod published one", () => {
+  // `paired-verify-34` shipped a 108-character line that the bubble clamped with a `…`: the budget was the transport's
+  // ceiling (fifty times the bubble), so passing it said nothing about what the player could read.
+  const published = 40;
+  const paced = deliveryPacingFor("game", true, published);
+  assert.equal(paced.lengthBudget?.maxChars, published);
+  const said = `${"先".repeat(20)}。${"先".repeat(20)}。${"先".repeat(20)}。`;
+  const pieces = budgetedSpeechPieces(said, paced.lengthBudget);
+  for (const piece of pieces) assert.ok(piece.length <= published, `${piece.length} > ${published}`);
+  assert.equal(pieces.join("").replace(/。/gu, ""), said.replace(/。/gu, ""), "splitting loses nothing");
+});
+
+test("a caller that knows no capacity keeps the pacing it had", () => {
+  const withoutCapacity = deliveryPacingFor("game", true);
+  const withZero = deliveryPacingFor("game", true, 0);
+  assert.deepEqual(withZero, withoutCapacity);
 });

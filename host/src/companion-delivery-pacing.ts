@@ -139,8 +139,25 @@ export const CHAT_DELIVERY_PACING: CompanionDeliveryPacing = Object.freeze({
  * Chat is paced only if the player turned it on: the transcript is durable and
  * read back, so changing its delivery is the player's call, not our default.
  */
-export function deliveryPacingFor(surface: "game" | "chat", pacedChosenByPlayer: boolean): CompanionDeliveryPacing {
-  if (surface === "game") return pacedChosenByPlayer ? GAME_DELIVERY_PACING : CHAT_DELIVERY_PACING;
+export function deliveryPacingFor(
+  surface: "game" | "chat",
+  pacedChosenByPlayer: boolean,
+  bubbleCapacityChars: number | null = null,
+): CompanionDeliveryPacing {
+  // THE GAME BUBBLE'S OWN CAPACITY, when the Mod published it. The budget here used to be the TRANSPORT's ceiling -
+  // fifty times what a two-line bubble holds - so a piece that passed the budget was still clamped on screen with a `…`
+  // (measured 2026-11-30: a 108-character line, `paired-verify-34`). `capacity` arrives on every broadcast
+  // (`CompanionBubble.CapacityChars`), so the split is decided from the font in use rather than from a guess.
+  if (surface === "game") {
+    const pacing = pacedChosenByPlayer ? GAME_DELIVERY_PACING : CHAT_DELIVERY_PACING;
+    if (bubbleCapacityChars === null || !Number.isInteger(bubbleCapacityChars) || bubbleCapacityChars <= 0)
+      return pacing;
+    if (pacing.lengthBudget === null) return pacing;
+    return Object.freeze({
+      ...pacing,
+      lengthBudget: Object.freeze({ maxChars: Math.min(pacing.lengthBudget.maxChars, bubbleCapacityChars) }),
+    });
+  }
   return pacedChosenByPlayer ? CHAT_PACED_DELIVERY : CHAT_DELIVERY_PACING;
 }
 
