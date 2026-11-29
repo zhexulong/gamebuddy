@@ -9,6 +9,7 @@ import {
   planSelfWaitDecision,
   resolvePlanSubmissionPriority,
   shouldAutoDemotePlanToBackground,
+  shouldTerminateAsyncPlanTurn,
 } from "./continuity-semantic-game-runtime-materializer/continuity-semantic-game-runtime-materializer.js";
 import type { WorldFact } from "./event-pump.js";
 import { CompanionHostService } from "./host-service.js";
@@ -498,6 +499,25 @@ test("background skips wait by default, player interruption promotes omitted pri
     resolvePlanSubmissionPriority(undefined, { isPlayerInterruptionTurn: false, activeProgramCount: 1 }),
     "normal",
   );
+  // Explicit async multi-step handoff (`waitMs: 0`, nodeCount > 1) defaults to background; single-node stays normal.
+  assert.equal(
+    resolvePlanSubmissionPriority(undefined, {
+      isPlayerInterruptionTurn: false,
+      activeProgramCount: 0,
+      requestedWaitMs: 0,
+      nodeCount: 4,
+    }),
+    "background",
+  );
+  assert.equal(
+    resolvePlanSubmissionPriority(undefined, {
+      isPlayerInterruptionTurn: false,
+      activeProgramCount: 0,
+      requestedWaitMs: 0,
+      nodeCount: 1,
+    }),
+    "normal",
+  );
 
   // Normal plans that outlive the wait or detach auto-demote to background; explicit foreground never does.
   assert.equal(shouldAutoDemotePlanToBackground("normal", "active"), true);
@@ -505,6 +525,29 @@ test("background skips wait by default, player interruption promotes omitted pri
   assert.equal(shouldAutoDemotePlanToBackground("normal", "terminal"), false);
   assert.equal(shouldAutoDemotePlanToBackground("foreground", "active"), false);
   assert.equal(shouldAutoDemotePlanToBackground("background", "active"), false);
+
+  // World-opened non-blocking compiled submissions terminate the turn early to avoid wasted filler/emote rounds;
+  // player turns, partial plans, waited plans, and refused submissions never auto-terminate.
+  assert.equal(
+    shouldTerminateAsyncPlanTurn({ accepted: true, planStatus: "compiled", waited: false, isWorldOpenedTurn: true }),
+    true,
+  );
+  assert.equal(
+    shouldTerminateAsyncPlanTurn({ accepted: true, planStatus: "compiled", waited: false, isWorldOpenedTurn: false }),
+    false,
+  );
+  assert.equal(
+    shouldTerminateAsyncPlanTurn({ accepted: true, planStatus: "partial", waited: false, isWorldOpenedTurn: true }),
+    false,
+  );
+  assert.equal(
+    shouldTerminateAsyncPlanTurn({ accepted: true, planStatus: "compiled", waited: true, isWorldOpenedTurn: true }),
+    false,
+  );
+  assert.equal(
+    shouldTerminateAsyncPlanTurn({ accepted: false, planStatus: "compiled", waited: false, isWorldOpenedTurn: true }),
+    false,
+  );
 });
 
 test("HostService detaches an active plan wait when player input arrives mid-turn and marks interruption turn", async () => {
@@ -521,6 +564,9 @@ test("HostService detaches an active plan wait when player input arrives mid-tur
   let turn1StartInterruptionFlag: boolean | undefined;
   let turn1AfterDetachInterruptionFlag: boolean | undefined;
   let turn2StartInterruptionFlag: boolean | undefined;
+  let turn1StartWorldOpenedFlag: boolean | undefined;
+  let turn1AfterDetachWorldOpenedFlag: boolean | undefined;
+  let turn2StartWorldOpenedFlag: boolean | undefined;
   const activeDetachers = new Set<() => void>();
   // Start a non-player turn carrying an active plan wait inside sendUserMessage.
   const detachController = new AbortController();
@@ -549,12 +595,15 @@ test("HostService detaches an active plan wait when player input arrives mid-tur
       turnCount += 1;
       if (turnCount === 1) {
         turn1StartInterruptionFlag = loopRef.isPlayerInterruptionTurn;
+        turn1StartWorldOpenedFlag = loopRef.isWorldOpenedTurn;
         const activeWait = startWait();
         turn1StartedResolve();
         await activeWait;
         turn1AfterDetachInterruptionFlag = loopRef.isPlayerInterruptionTurn;
+        turn1AfterDetachWorldOpenedFlag = loopRef.isWorldOpenedTurn;
       } else {
         turn2StartInterruptionFlag = loopRef.isPlayerInterruptionTurn;
+        turn2StartWorldOpenedFlag = loopRef.isWorldOpenedTurn;
         turn2StartedResolve();
       }
     },
@@ -603,12 +652,15 @@ test("HostService detaches an active plan wait when player input arrives mid-tur
   });
   await turn1Started;
   assert.equal(turn1StartInterruptionFlag, false);
+  assert.equal(turn1StartWorldOpenedFlag, true);
   await service.acceptPlayerInput({ sourceEventId: "p_1", text: "Come here!", locale: "en-US" });
   const waitedOutcome = (await waitFinished) as { waited: { detached?: boolean; terminality: string } };
   activeDetachers.delete(detach);
   await turn2Started;
   assert.equal(turn1AfterDetachInterruptionFlag, true);
   assert.equal(turn2StartInterruptionFlag, true);
+  assert.equal(turn1AfterDetachWorldOpenedFlag, false);
+  assert.equal(turn2StartWorldOpenedFlag, false);
   assert.equal(waitedOutcome.waited.detached, true);
   assert.equal(waitedOutcome.waited.terminality, "active");
   service.close();

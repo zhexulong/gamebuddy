@@ -72,19 +72,22 @@ const REPORT_PUSHBACK =
 const LATE_NIGHT_CLAUSE_TOKEN = /两点|一点半|差点|熬|急诊|跑死/u;
 const LATE_NIGHT_NEGATION = /(?:没|没有|并没|并未|才没|没怎么|哪有|哪儿?来的|不|别|哪|不到|没到|压根没|连)$/u;
 const LATE_NIGHT_CLAUSE_NEGATED = /(?:哪有|哪儿?来的|没有|并没|并未|才没|没到|不到|压根没)(?!.*才)/u;
+const LATE_NIGHT_DISTANCE_PREFIX = /(?:离|距|距离|离着)$/u;
+const LATE_NIGHT_DISTANCE_EARLY_SUFFIX = /(?:还?早着?呢?|早得很|早着|差得?远|差远着?呢?|远着呢)/u;
 const LATE_NIGHT_POST_NEGATION =
   /^[^，,。；;！!？?\n]*(?:都没|没机会|用不上|用不着|哪来的|省了|(?:这|那)?句?话(?:[我俺]?[可才压根]?没[说提]过?)|(?:这|那)?事(?:[我俺]?[可才]?没)|听[串岔]了)/u;
 const LATE_NIGHT_QUOTE_OPEN = /[“「"『][^”」"』]*$/u;
 const LATE_NIGHT_QUOTE_CLOSE = /^[^”」"』]*[”」"』]/u;
 const LATE_NIGHT_RUMOR_REFUTATION = /(?:瞎贫|瞎说|胡说|乱说|别当真|别信|不是真|假的|编的|闹着玩|没有的事|没那回事)/u;
 const CONTRADICTION =
-  /哪有|哪能|早睡|早早|早回屋|早回家|别瞎说|十点多|记错|没那[事回]|没有的事|没[有这那]?熬|才没|没摸着|边都没|(?:这|那)?句?话(?:[我俺]?[可才压根]?没[说提]过?)|听[串岔]了|没(?:到)?(?:这么|那么|多)?晚|没有(?:这么|那么|多)?晚|不晚|(?:(?<![一二两十])[六七八九]点|十[一二]?点前|二十[一二]?点).*(?:停手|收手|收工|回屋|回家|上[了的]?床|躺[下的]?|睡)/u;
+  /哪有|哪能|早睡|早早|早回屋|早回家|别瞎说|十点多|记错|没那[事回]|没有的事|没[有这那]?熬|才没|没摸着|边都没|(?:这|那)?句?话(?:[我俺]?[可才压根]?没[说提]过?)|听[串岔]了|没(?:到)?(?:这么|那么|多)?晚|没有(?:这么|那么|多)?晚|不晚|(?:离|距|距离|离着)[^，,。；;！!？?\n]*(?:还?早着?呢?|早得很|差得?远|差远着?呢?|远着呢)|(?:(?<![一二两十])[六七八九]点|十[一二]?点前|二十[一二]?点).*(?:停手|收手|收工|回屋|回家|上[了的]?床|躺[下的]?|睡)/u;
 
 function isNegatedOrRefutedLateNightMatch(clause, match) {
   const prefix = clause.slice(0, match.index);
   if (LATE_NIGHT_NEGATION.test(prefix) || LATE_NIGHT_CLAUSE_NEGATED.test(prefix)) return true;
   const suffix = clause.slice(match.index);
   if (LATE_NIGHT_POST_NEGATION.test(suffix)) return true;
+  if (LATE_NIGHT_DISTANCE_PREFIX.test(prefix) && LATE_NIGHT_DISTANCE_EARLY_SUFFIX.test(suffix)) return true;
   if (
     LATE_NIGHT_QUOTE_OPEN.test(prefix) &&
     LATE_NIGHT_QUOTE_CLOSE.test(suffix) &&

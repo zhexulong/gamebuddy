@@ -423,6 +423,15 @@ export class CompanionLoop {
     return this.#activeOpener === TURN_OPENING.playerInput || this.#steeredByPlayerThisTurn;
   }
 
+  /** Whether the current turn was opened by a world/system fact and has not been steered by the player. */
+  public get isWorldOpenedTurn(): boolean {
+    return (
+      this.#activeOpener !== undefined &&
+      this.#activeOpener !== TURN_OPENING.playerInput &&
+      !this.#steeredByPlayerThisTurn
+    );
+  }
+
   /** Record that a player-input steer arrived while the current turn was executing. */
   public notePlayerSteer(): void {
     if (this.#inFlight !== undefined || this.#activeOpener !== undefined) this.#steeredByPlayerThisTurn = true;

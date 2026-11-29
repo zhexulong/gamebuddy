@@ -59,6 +59,34 @@ internal static class MultiplayerChatReception
     /// </summary>
     private static long sequence;
 
+    [ThreadStatic]
+    private static bool publishedInIncomingDispatch;
+
+    internal static void BeginIncomingDispatch(ref bool pending)
+    {
+        pending = true;
+        publishedInIncomingDispatch = false;
+    }
+
+    internal static void BeginIncomingDispatch()
+    {
+        publishedInIncomingDispatch = false;
+    }
+
+    internal static bool TryConsumeIncomingFallback(ref bool pending)
+    {
+        if (!pending) return false;
+        pending = false;
+        return EndIncomingDispatchAndConsumeFallback();
+    }
+
+    internal static bool EndIncomingDispatchAndConsumeFallback()
+    {
+        bool shouldFallback = !publishedInIncomingDispatch;
+        publishedInIncomingDispatch = false;
+        return shouldFallback;
+    }
+
     /// <summary>
     /// Publish one received line on the authenticated bridge, or nothing when there is no session to publish on.
     ///
@@ -118,7 +146,10 @@ internal static class MultiplayerChatReception
             eventId);
 
         if (session is not null && session.TryCreateWorldFactEvent(fact))
+        {
+            publishedInIncomingDispatch = true;
             return true;
+        }
         monitor?.Log($"GameBuddy multiplayer_chat was not deliverable: eventId={eventId};speaker={speaker}.", LogLevel.Trace);
         return false;
     }

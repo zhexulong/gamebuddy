@@ -172,6 +172,61 @@ const SETTLED_DIGEST_EVENT_PAGE_SIZE = 32;
  */
 const MAX_SETTLED_DIGEST_EVENT_PAGES = 4;
 
+export function shouldTerminateAsyncPlanTurn(
+  facts: Readonly<{
+    accepted: boolean;
+    planStatus: "compiled" | "partial";
+    waited: boolean;
+    isWorldOpenedTurn: boolean;
+  }>,
+): boolean {
+  return facts.accepted && facts.planStatus === "compiled" && !facts.waited && facts.isWorldOpenedTurn;
+}
+
+function asyncPlanToolReturn<T extends Record<string, unknown>>(answer: T, terminate: boolean): T {
+  return terminate ? Object.freeze({ ...answer, terminate: true }) : answer;
+}
+
+function optionalPriorityFields(priority: BodyProgramPriority): Readonly<{ priority?: BodyProgramPriority }> {
+  return priority === "normal" ? {} : { priority };
+}
+
+function echoStatusReading(recorded: BodyProgramStatusResult["snapshot"]): BodyProgramStatusResult {
+  return Object.freeze({
+    code: recorded === null ? "not_found" : "found",
+    snapshot: recorded,
+    programs: null,
+    programCount: 0,
+  });
+}
+
+function tryBackgroundImmediateReturn<TAnswer extends Record<string, unknown>>(
+  params: unknown,
+  effectivePriority: BodyProgramPriority,
+  accepted: boolean,
+  planStatus: "compiled" | "partial",
+  recorded: BodyProgramStatusResult["snapshot"],
+  nodes: readonly BodyProgramCandidateRequest["nodes"][number][],
+  waitControl: Readonly<{ isWorldOpenedTurn?: () => boolean }>,
+  answerOf: (answer: PlanBatchAnswer, beside?: Readonly<Record<string, unknown>>) => TAnswer,
+): TAnswer | undefined {
+  const waitMs = isRecord(params) ? (params as { waitMs?: number }).waitMs : undefined;
+  if (effectivePriority !== "background" || typeof waitMs === "number") return undefined;
+  return asyncPlanToolReturn(
+    answerOf(planBatchAnswer(nodes, recorded, recordedNodesProgress(recorded)), {
+      waited: false,
+      waitReason: PLAN_SELF_WAIT_REASON.backgroundRequested,
+      priority: effectivePriority,
+    }),
+    shouldTerminateAsyncPlanTurn({
+      accepted,
+      planStatus,
+      waited: false,
+      isWorldOpenedTurn: waitControl.isWorldOpenedTurn?.() ?? false,
+    }),
+  );
+}
+
 /**
  * Companion presentation locale used when no frontend-set language preference
  * has been injected yet. Existing callers predate the Tavern language
@@ -199,7 +254,12 @@ function createBodyProgramTools(
   waitControl: Readonly<{
     activePlanWaitDetachers: Set<() => void>;
     isPlayerInterruptionTurn: () => boolean;
-  }> = { activePlanWaitDetachers: new Set(), isPlayerInterruptionTurn: () => false },
+    isWorldOpenedTurn?: () => boolean;
+  }> = {
+    activePlanWaitDetachers: new Set(),
+    isPlayerInterruptionTurn: () => false,
+    isWorldOpenedTurn: () => false,
+  },
 ): readonly ToolDefinition[] {
   const withPort = async <TResult>(
     request: Record<string, unknown>,
@@ -412,7 +472,7 @@ function createBodyProgramTools(
           const nodes = compiled.program.nodes;
           const programId = planProgramId(sessionToken, compiled.snapshotRevision, nodes);
           const intent = readPlanIntent(params);
-          const effectivePriority = resolveSubmittedPriority(params, waitControl, programId);
+          const effectivePriority = resolveSubmittedPriority(params, waitControl, programId, nodes.length);
           try {
             if (isRecord(params) && params.stopActive === true)
               await stopMountedBodyProgram(nextLocalProgramStopEpoch + 1);
@@ -537,37 +597,40 @@ function createBodyProgramTools(
             // still running when the hold ends returns exactly what a status call would have - `waited.settled: false`,
             // the node it is on, and the publication that ends it.
             const { waitMs } = params as { waitMs?: number };
-            if (effectivePriority === "background" && typeof waitMs !== "number") {
-              const recorded = submitted.details.snapshot;
-              return answerOf(planBatchAnswer(nodes, recorded, recordedNodesProgress(recorded)), {
-                waited: false,
-                waitReason: PLAN_SELF_WAIT_REASON.backgroundRequested,
-                priority: effectivePriority,
-              });
-            }
+            const backgroundReturn = tryBackgroundImmediateReturn(
+              params,
+              effectivePriority,
+              accepted,
+              compiled.status,
+              submitted.details.snapshot,
+              nodes,
+              waitControl,
+              answerOf,
+            );
+            if (backgroundReturn !== undefined) return backgroundReturn;
             const selfWait = planSelfWaitDecision(waitMs);
             if (!selfWait.wait) {
-              // The submit already carries the Mod's journal as the Mod recorded it, so the non-waiting answer needs no
-              // second call and no invented state: a program accepted as `idempotent` reports the state its nodes are in
-              // NOW, which is how an identical resubmission comes back saying "step 3 was refused" instead of
-              // "accepted" - the answer that made a measured companion submit the same `sleep({})` three times.
               const recorded = submitted.details.snapshot;
-              const reading: BodyProgramStatusResult = Object.freeze({
-                code: recorded === null ? "not_found" : "found",
-                snapshot: recorded,
-                // Not a journal page: this is the submit's own echo, so there is nothing to list and nothing counted.
-                programs: null,
-                programCount: 0,
-              });
-              // `waited: false` AND THE REASON, from the same call: an answer silent about it leaves "this plan settles
-              // in a second" and "this plan outlasts the bound" looking alike, and only one of them is worth a wait.
-              // NO SNAPSHOT HERE, and that is not an omission: the plan has not run, so the world the caller read when it
-              // wrote the script is still the world, and charging every submission a bridge round trip to re-state it
-              // would spend the latency this arm exists to save. The held arm, which answers AFTER the work, carries one.
-              return answerOf(planBatchAnswer(nodes, recorded, programStatusProgress.observe(reading)?.nodes ?? []), {
-                waited: false,
-                waitReason: selfWait.reasonCode,
-              });
+              return asyncPlanToolReturn(
+                answerOf(
+                  planBatchAnswer(
+                    nodes,
+                    recorded,
+                    programStatusProgress.observe(echoStatusReading(recorded))?.nodes ?? [],
+                  ),
+                  {
+                    waited: false,
+                    waitReason: selfWait.reasonCode,
+                    ...optionalPriorityFields(effectivePriority),
+                  },
+                ),
+                shouldTerminateAsyncPlanTurn({
+                  accepted,
+                  planStatus: compiled.status,
+                  waited: false,
+                  isWorldOpenedTurn: waitControl.isWorldOpenedTurn?.() ?? false,
+                }),
+              );
             }
             const startedAtMs = Date.now();
             // THE PROGRAM THIS CALL HOLDS, taken before the first read and released on every path. The watch started by
@@ -1331,10 +1394,16 @@ export type PlanSelfWaitReason = (typeof PLAN_SELF_WAIT_REASON)[keyof typeof PLA
 
 export function resolvePlanSubmissionPriority(
   requested: BodyProgramPriority | undefined,
-  context: Readonly<{ isPlayerInterruptionTurn: boolean; activeProgramCount: number }>,
+  context: Readonly<{
+    isPlayerInterruptionTurn: boolean;
+    activeProgramCount: number;
+    requestedWaitMs?: number | undefined;
+    nodeCount?: number | undefined;
+  }>,
 ): BodyProgramPriority {
   if (requested !== undefined) return requested;
   if (context.isPlayerInterruptionTurn && context.activeProgramCount > 0) return "foreground";
+  if (context.requestedWaitMs === 0 && (context.nodeCount ?? 0) > 1) return "background";
   return "normal";
 }
 
@@ -1432,10 +1501,14 @@ function resolveSubmittedPriority(
   params: unknown,
   waitControl: Readonly<{ isPlayerInterruptionTurn: () => boolean }>,
   programId: string,
+  nodeCount: number,
 ): BodyProgramPriority {
+  const requestedWaitMs = isRecord(params) && typeof params.waitMs === "number" ? params.waitMs : undefined;
   return resolvePlanSubmissionPriority(readPlanPriority(params), {
     isPlayerInterruptionTurn: waitControl.isPlayerInterruptionTurn(),
     activeProgramCount: activePlanProgramCount(programId),
+    requestedWaitMs,
+    nodeCount,
   });
 }
 
@@ -1445,6 +1518,7 @@ function createPlanWaitController(activePlanWaitDetachers: Set<() => void>) {
     waitControl: {
       activePlanWaitDetachers,
       isPlayerInterruptionTurn: () => boundLoop?.isPlayerInterruptionTurn ?? false,
+      isWorldOpenedTurn: () => boundLoop?.isWorldOpenedTurn ?? false,
     },
     bindLoop: (loop: CompanionLoop) => {
       boundLoop = loop;

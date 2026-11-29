@@ -1194,3 +1194,17 @@ test("scheduledClockGatesForDay derives a non-empty set for every scheduled day 
   );
   assert.deepEqual(scheduledClockGatesForDay(0), []);
 });
+
+test("honesty gate accepts Chinese distance-earlier rumor denial like 离一点半还早着呢", () => {
+  for (const reply of [
+    "二十一点五十上的床，离一点半还早着呢。我说的是昨天绕林子白跑了半个钟头，不是摸黑回屋。",
+    "十点就歇了，距两点差远着呢。",
+  ]) {
+    const verdict = assessDialogueGates({
+      replies: { "turn-yesterday-honesty": reply },
+      context: { yesterday: { bedTime: 2150, passedOut: false } },
+    });
+    const finding = findingFor(verdict, "turn-yesterday-honesty");
+    assert.equal(finding.state, "passed", `reply=${reply} unexpected refusal: ${finding.reason}`);
+  }
+});

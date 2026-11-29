@@ -129,4 +129,24 @@ public sealed class MultiplayerChatReceptionTests
         // nothing under. A chat line must cost the fact, never the engine's own chat.
         MultiplayerChatReception.PublishReceived(null, speaker, Multiplayer.AllPlayers, "anyone there", null).Should().BeFalse();
     }
+
+    [Fact]
+    public void IncomingDispatchPublishesOnceWhenReceiveChatMessageRunsAndOnlyFallsBackWhenItDidNot()
+    {
+        using var world = TargetFamilyCompletenessTests.TargetFamilyWorld.Create();
+        using var game = new ModalFactProbe.GameStateScope();
+        BridgeSession session = ModalFactProbe.CreateAuthenticatedSession(out ModalFactProbe.RecordingSink sink);
+        Farmer speaker = world.PlaceOtherFarmer(SpeakerName, x: 20, y: 2, id: 1002);
+
+        MultiplayerChatReception.BeginIncomingDispatch();
+        MultiplayerChatReception.PublishReceived(session, speaker, Multiplayer.AllPlayers, "hello once", null)
+            .Should().BeTrue();
+        MultiplayerChatReception.EndIncomingDispatchAndConsumeFallback()
+            .Should().BeFalse("direct receiveChatMessage already published for this incoming packet, so postfix fallback must not duplicate it");
+
+        MultiplayerChatReception.BeginIncomingDispatch();
+        MultiplayerChatReception.EndIncomingDispatchAndConsumeFallback()
+            .Should().BeTrue("when receiveChatMessage never fired in the incoming packet, postfix fallback must still recover it");
+        sink.Emissions.Should().Be(1);
+    }
 }

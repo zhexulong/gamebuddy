@@ -442,7 +442,7 @@ public sealed partial class ModEntry : Mod
             // ONE LINE SAYS THE PACKET ARRIVED. Without it a run cannot tell "she never heard the human" from "her client never received it": runs 29-30 spoke three times
             // (`chat_sent` three times on the Host) and nothing on her side could confirm or deny arrival, because the only chat diagnostic was a state flag.
             multiplayerChatReceptionOwner?.Monitor.Log("GameBuddy chat packet arrived on this client (messageType=10).", LogLevel.Info);
-            multiplayerChatReceptionPending = true;
+            MultiplayerChatReception.BeginIncomingDispatch(ref multiplayerChatReceptionPending);
             multiplayerChatReceptionBaseline = Game1.chatBox?.messages?.Count ?? 0;
             // THE SENDER TRAVELS IN THE PACKET, and the sink line does not: measured 2026-11-26 (runs 76-77), every line read from
             // `ChatBox.messages` answered `sourceFarmerID=0` while two farmers were visible, so the speaker has to come from the
@@ -465,8 +465,7 @@ public sealed partial class ModEntry : Mod
     /// <summary>Read the line the engine just appended, and publish it.</summary>
     private static void NativeMultiplayerIncomingMessagePostfix()
     {
-        if (!multiplayerChatReceptionPending) return;
-        multiplayerChatReceptionPending = false;
+        if (!MultiplayerChatReception.TryConsumeIncomingFallback(ref multiplayerChatReceptionPending)) return;
         try
         {
             System.Collections.IList? messages = Game1.chatBox?.messages;
