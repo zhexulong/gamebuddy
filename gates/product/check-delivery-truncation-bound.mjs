@@ -184,6 +184,13 @@ const BUDGET_SITE = /lengthBudget:\s*Object\.freeze\(\{\s*maxChars:\s*([^\n}]+?)
 /** Any other `maxChars:` value site, so a second ceiling anywhere in the Host is a site this gate examines. */
 const BOUND_VALUE_SITE = /\bmaxChars:\s*([^\n,}]+)/gu;
 
+/**
+ * A budget whose value is `Math.min(<the budget's own maxChars read>, <the Mod's published capacity>)`: the one bound capped by
+ * a wire fact, which is what the bubble's own `CapacityChars` makes possible. Deliberately narrow: the read must be a
+ * `...maxChars` member and no numeric literal may appear, so a number written beside it cannot hide here.
+ */
+const DERIVED_CLAMP = /^Math\.min\([^,]*\.maxChars,\s*[A-Za-z_$][\w$]*\)$/u;
+
 /** A type declaration of the field, not a value: counted aside rather than judged. */
 const TYPE_DECLARATION = /^(?:number|integer)$/u;
 
@@ -253,6 +260,7 @@ function census(root) {
   const files = hostSourceFiles(root);
   const sources = files.map((file) => withoutComments(readFileSync(join(root, file), "utf8")));
   const budgets = [];
+  const clamps = [];
   const stray = [];
   let shapes = 0;
   for (const [index, file] of files.entries()) {
@@ -260,11 +268,27 @@ function census(root) {
     const budgetValues = new Set();
     for (const match of source.matchAll(BUDGET_SITE)) {
       budgetValues.add(match.index);
+      const written = match[1].trim();
+      // A CLAMP OVER THE ONE BUDGET IS NOT A SECOND BUDGET. The Mod publishes the bubble's capacity on every broadcast
+      // (`CompanionBubble.CapacityChars`, 2026-11-30), so the Host's delivery may cap a line at what the bubble really holds -
+      // that is a DERIVED VIEW of the single bound, not a second authority. The shape is narrow on purpose: it must read the
+      // budget's own `maxChars` through `Math.min`, so a number written anywhere still classifies as hand-picked and still
+      // fails (see the suite's injected `maxChars: 80`).
+      if (DERIVED_CLAMP.test(written)) {
+        clamps.push(
+          Object.freeze({
+            site: `${file}:${lineOf(source, match.index)}`,
+            written: `maxChars: ${written}`,
+            ...classifyValue(written, sources),
+          }),
+        );
+        continue;
+      }
       budgets.push(
         Object.freeze({
           site: `${file}:${lineOf(source, match.index)}`,
-          written: `maxChars: ${match[1].trim()}`,
-          ...classifyValue(match[1], sources),
+          written: `maxChars: ${written}`,
+          ...classifyValue(written, sources),
         }),
       );
     }
@@ -291,7 +315,13 @@ function census(root) {
       );
     }
   }
-  return Object.freeze({ files: files.length, budgets: Object.freeze(budgets), stray: Object.freeze(stray), shapes });
+  return Object.freeze({
+    files: files.length,
+    budgets: Object.freeze(budgets),
+    clamps: Object.freeze(clamps),
+    stray: Object.freeze(stray),
+    shapes,
+  });
 }
 
 function lineOf(source, index) {
