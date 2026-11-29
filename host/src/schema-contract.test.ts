@@ -450,6 +450,10 @@ test("language-neutral schema and Host share closed shapes for every published s
         talkedToToday: false,
         giftsToday: 0,
         giftsThisWeek: 0,
+        // The row grew a marker (`BridgeNpcRelationshipTarget.Marker`, written by `DescribeNpcMarker`): this sample is a
+        // payload the schema validates, so a member the producer sends and the schema requires belongs here - without it
+        // the case failed about its own fixture and named `required: marker`.
+        marker: "none",
       },
     ],
     [
