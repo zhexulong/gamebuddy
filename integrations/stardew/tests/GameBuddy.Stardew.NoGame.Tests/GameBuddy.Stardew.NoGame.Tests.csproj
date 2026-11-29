@@ -57,19 +57,28 @@
   </ItemGroup>
 
   <ItemGroup>
+    <Compile Include="..\GameBuddy.Stardew.Integration.Tests\AParameterTheAgentSuppliesHasAProducerGateTests.cs" Link="AParameterTheAgentSuppliesHasAProducerGateTests.cs" />
+    <Compile Include="..\GameBuddy.Stardew.Integration.Tests\ActionEffectDeclarationCoverageTests.cs" Link="ActionEffectDeclarationCoverageTests.cs" />
+    <Compile Include="..\GameBuddy.Stardew.Integration.Tests\BodyHoldLedgerGates.cs" Link="BodyHoldLedgerGates.cs" />
+    <Compile Include="..\GameBuddy.Stardew.Integration.Tests\EntryDoesNotWaitForTheEngineSaveSourceShapeTests.cs" Link="EntryDoesNotWaitForTheEngineSaveSourceShapeTests.cs" />
+    <Compile Include="..\GameBuddy.Stardew.Integration.Tests\FixtureForageIsSpawnedTests.cs" Link="FixtureForageIsSpawnedTests.cs" />
+    <Compile Include="..\GameBuddy.Stardew.Integration.Tests\FurnitureIdentityGateTests.cs" Link="FurnitureIdentityGateTests.cs" />
+    <Compile Include="..\GameBuddy.Stardew.Integration.Tests\PendingSaveIsTheEnginesAnswerSourceShapeTests.cs" Link="PendingSaveIsTheEnginesAnswerSourceShapeTests.cs" />
+    <Compile Include="..\GameBuddy.Stardew.Integration.Tests\PlacementJudgedWhereTheThingLandsSourceShapeTests.cs" Link="PlacementJudgedWhereTheThingLandsSourceShapeTests.cs" />
+    <Compile Include="..\GameBuddy.Stardew.Integration.Tests\ReachRefusalOffersItsTileTests.cs" Link="ReachRefusalOffersItsTileTests.cs" />
+    <Compile Include="..\GameBuddy.Stardew.Integration.Tests\RefusalNamesWhereReachIsTests.cs" Link="RefusalNamesWhereReachIsTests.cs" />
+    <Compile Include="..\GameBuddy.Stardew.Integration.Tests\TargetThatMovedIsNotARefusalGateTests.cs" Link="TargetThatMovedIsNotARefusalGateTests.cs" />
+    <Compile Include="..\GameBuddy.Stardew.Integration.Tests\WaitIsNotAnOutcomeGateTests.cs" Link="WaitIsNotAnOutcomeGateTests.cs" />
     <Compile Include="..\GameBuddy.Stardew.Integration.Tests\AcceptDailyQuestActionTests.cs" Link="AcceptDailyQuestActionTests.cs" />
     <Compile Include="..\GameBuddy.Stardew.Integration.Tests\ActionDeadlineAuthoritySourceShapeTests.cs" Link="ActionDeadlineAuthoritySourceShapeTests.cs" />
     <Compile Include="..\GameBuddy.Stardew.Integration.Tests\ActionExecutionCapabilityMatrixTests.cs" Link="ActionExecutionCapabilityMatrixTests.cs" />
-    <Compile Include="..\GameBuddy.Stardew.Integration.Tests\ActiveExecutionProjectionSourceShapeTests.cs" Link="ActiveExecutionProjectionSourceShapeTests.cs" />
     <Compile Include="..\GameBuddy.Stardew.Integration.Tests\AnswerDialogueNpcQuestionDispatchSourceShapeTests.cs" Link="AnswerDialogueNpcQuestionDispatchSourceShapeTests.cs" />
     <Compile Include="..\GameBuddy.Stardew.Integration.Tests\AssemblyInfo.cs" Link="AssemblyInfo.cs" />
     <Compile Include="..\GameBuddy.Stardew.Integration.Tests\AttachPreconditionOwnershipSourceShapeTests.cs" Link="AttachPreconditionOwnershipSourceShapeTests.cs" />
     <Compile Include="..\GameBuddy.Stardew.Integration.Tests\BodyProgramJournalSchemaTests.cs" Link="BodyProgramJournalSchemaTests.cs" />
-    <Compile Include="..\GameBuddy.Stardew.Integration.Tests\BodySettledOwnershipSourceShapeTests.cs" Link="BodySettledOwnershipSourceShapeTests.cs" />
     <Compile Include="..\GameBuddy.Stardew.Integration.Tests\BuildFarmBuildingActionSourceShapeTests.cs" Link="BuildFarmBuildingActionSourceShapeTests.cs" />
     <Compile Include="..\GameBuddy.Stardew.Integration.Tests\BuildFarmBuildingPreconditionOrderTests.cs" Link="BuildFarmBuildingPreconditionOrderTests.cs" />
     <Compile Include="..\GameBuddy.Stardew.Integration.Tests\BuildingContactWiringTests.cs" Link="BuildingContactWiringTests.cs" />
-    <Compile Include="..\GameBuddy.Stardew.Integration.Tests\ChargedFootprintDeclarationTests.cs" Link="ChargedFootprintDeclarationTests.cs" />
     <Compile Include="..\GameBuddy.Stardew.Integration.Tests\ControllerPartials.cs" Link="ControllerPartials.cs" />
     <Compile Include="..\GameBuddy.Stardew.Integration.Tests\ChestRetrieveRollbackActionSourceShapeTests.cs" Link="ChestRetrieveRollbackActionSourceShapeTests.cs" />
     <Compile Include="..\GameBuddy.Stardew.Integration.Tests\ChestSeamProbe.cs" Link="ChestSeamProbe.cs" />
@@ -78,7 +87,6 @@
     <Compile Include="..\GameBuddy.Stardew.Integration.Tests\ClearanceLeaseWiringTests.cs" Link="ClearanceLeaseWiringTests.cs" />
     <Compile Include="..\GameBuddy.Stardew.Integration.Tests\ClearFishPondActionSourceShapeTests.cs" Link="ClearFishPondActionSourceShapeTests.cs" />
     <Compile Include="..\GameBuddy.Stardew.Integration.Tests\CropApproachWiringTests.cs" Link="CropApproachWiringTests.cs" />
-    <Compile Include="..\GameBuddy.Stardew.Integration.Tests\DispositionProjectionSourceShapeTests.cs" Link="DispositionProjectionSourceShapeTests.cs" />
     <Compile Include="..\GameBuddy.Stardew.Integration.Tests\EnterExitWarpActionSourceShapeTests.cs" Link="EnterExitWarpActionSourceShapeTests.cs" />
     <Compile Include="..\GameBuddy.Stardew.Integration.Tests\EnterMineLadderSourceShapeTests.cs" Link="EnterMineLadderSourceShapeTests.cs" />
     <Compile Include="..\GameBuddy.Stardew.Integration.Tests\EngineParityHarness.cs" Link="EngineParityHarness.cs" />
@@ -116,10 +124,6 @@
     <Compile Include="..\GameBuddy.Stardew.Integration.Tests\TargetBaitRowComparisonSourceShapeTests.cs" Link="TargetBaitRowComparisonSourceShapeTests.cs" />
     <Compile Include="..\GameBuddy.Stardew.Integration.Tests\TargetPublicationOrderTests.cs" Link="TargetPublicationOrderTests.cs" />
     <Compile Include="..\GameBuddy.Stardew.Integration.Tests\TerminalStateDeclarationTests.cs" Link="TerminalStateDeclarationTests.cs" />
-    <Compile Include="..\GameBuddy.Stardew.Integration.Tests\TileTargetRequestSeamTests.cs" Link="TileTargetRequestSeamTests.cs" />
-    <Compile Include="..\GameBuddy.Stardew.Integration.Tests\ToolApproachContractSourceShapeTests.cs" Link="ToolApproachContractSourceShapeTests.cs" />
-    <Compile Include="..\GameBuddy.Stardew.Integration.Tests\ToolLightActionTests.cs" Link="ToolLightActionTests.cs" />
-    <Compile Include="..\GameBuddy.Stardew.Integration.Tests\ToolPreconditionUniformityTests.cs" Link="ToolPreconditionUniformityTests.cs" />
     <Compile Include="..\GameBuddy.Stardew.Integration.Tests\TransportApproachWiringTests.cs" Link="TransportApproachWiringTests.cs" />
     <Compile Include="..\GameBuddy.Stardew.Integration.Tests\UseMineLadderExitTests.cs" Link="UseMineLadderExitTests.cs" />
     <Compile Include="..\GameBuddy.Stardew.Integration.Tests\VerdictConstructionTests.cs" Link="VerdictConstructionTests.cs" />
