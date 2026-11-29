@@ -32,7 +32,19 @@
  *      `file:`;
  *   2. each such target's own `package.json` contributes its `exports` map, and for every subpath the `types` and
  *      `import`/`require`/`default` targets are resolved relative to that directory;
- *   3. each resolved path must be a file with a non-zero size.
+ *   3. each resolved path must be a file with a non-zero size;
+ *   4. every file the consumer's installed copy ships must equal the build's bytes for that path, and must have a
+ *      counterpart in the build at all - the barrel names seven entry points, which is the one part of a chunked build
+ *      a code change touches least (`vendor_artifact_stale:<manifest>:<package>:<first drifting file>`, with
+ *      `detail.differing`, `detail.absentFromBuild` and `detail.examined` so a reviewer can tell a rebuild from a
+ *      rename).
+ *
+ * WHY (4) EXISTS, measured 2026-11-29: `ceiling_nudge` was in `vendor/magic-context/packages/pi-plugin/dist` and absent
+ * from `node_modules/@cortexkit/pi-magic-context/dist`, because pnpm's `file:` protocol snapshots the package at install
+ * time and never re-copies a rebuilt `dist`. Every check above passed, a 25-minute paired live run reported readings for
+ * the old build, and the switch that run was supposed to exercise had never entered the process. The supported repair is
+ * the one `tools/vendor-link.mjs` states: `bun run --cwd vendor/magic-context/packages/pi-plugin build` followed by
+ * `node host/scripts/sync-declared-magic-context-artifact.mjs`.
  *
  * A missing one is `vendor_artifact_missing:<package>:<subpath>:<file>`, and the message carries the command that
  * produces it plus the dependency that needs it, because "cannot find module" at compile time names neither.
@@ -54,6 +66,9 @@
  *            `vendor_artifact_missing:@cortexkit/pi-magic-context:./tavern:dist/tavern/index.d.ts` (and the `.js`),
  *            exit 1; moving it back reports `examined 2, violations []`
  *            (tools/check-vendor-build-artifacts.test.mjs drives the same function over a fixture tree).
+ * red-proof (content): rebuild the vendor dist without the sync -> `vendor_artifact_stale:<manifest>:<package>:<file>`;
+ *            the same fixture case asserts it, and the real reading was taken 2026-11-29 (`ceiling_nudge` in the build,
+ *            absent from the installed copy).
  */
 
 export const gateDeclaration = {
@@ -64,6 +79,7 @@ export const gateDeclaration = {
 };
 
 import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
+import { createHash } from "node:crypto";
 import { join, relative, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 import { repositoryRoot } from "../../tools/lib/repository-root.mjs";
@@ -173,6 +189,62 @@ function promisedFiles(manifest, packageDirectory) {
 function installedPath(declaringDirectory, name) {
   const candidate = join(declaringDirectory, "node_modules", ...name.split("/"));
   return existsSync(candidate) ? candidate : null;
+}
+
+/**
+ * The content of one promised path, as a digest, because "the file is there" and "the file is the one that was built"
+ * are different facts and only the second one decides what the runtime loads.
+ */
+function digestOf(path) {
+  return createHash("sha256").update(readFileSync(path)).digest("hex");
+}
+
+/** Every file under a directory, relative to it, skipping installed trees inside it. */
+function filesUnder(directory, base = directory, found = []) {
+  for (const entry of readdirSync(directory, { withFileTypes: true })) {
+    if (entry.name === "node_modules") continue;
+    const absolute = join(directory, entry.name);
+    if (entry.isDirectory()) filesUnder(absolute, base, found);
+    else found.push(relative(base, absolute));
+  }
+  return found;
+}
+
+/**
+ * The files the consumer resolves that are not the bytes the build produced.
+ *
+ * <p>
+ * THE POPULATION IS THE INSTALLED TREE, NOT THE EXPORT LIST. `exports` names seven barrel files, and a barrel is the
+ * one file a chunked build rewrites least: the code that changed lives in a content-named chunk beside it. Reading only
+ * the promises answers "is there an entry point", which is a different question from "is this the build".
+ * </p>
+ * <p>
+ * A vendor file the install does not ship (source, docs, configs) is not a mismatch - pnpm copies what the package
+ * publishes, and the instal is the narrower tree. Only paths present on both sides are compared, and that is measured
+ * to be exact: after a real sync, 229 installed files matched their vendor originals byte for byte and 0 differed.
+ * </p>
+ */
+function staleAgainstBuild(packageDirectory, installed) {
+  let examined = 0;
+  const differing = [];
+  const orphans = [];
+  for (const file of filesUnder(installed)) {
+    const built = join(packageDirectory, file);
+    // A SHIPPED FILE THE CURRENT BUILD DOES NOT HAVE is the same defect from the other side: a rebuild that renamed
+    // every content-hashed chunk leaves the consumer on files whose names the build no longer produces, and no shared
+    // path needs to differ for that to be wrong. Measured on the real package after a sync: 229 installed files, 0
+    // without a vendor counterpart, so the direction is exact rather than approximate.
+    if (!existsSync(built)) {
+      orphans.push(file.split(sep).join("/"));
+      continue;
+    }
+    examined += 1;
+    if (digestOf(built) !== digestOf(join(installed, file))) differing.push(file.split(sep).join("/"));
+  }
+  if (differing.length === 0 && orphans.length === 0) return null;
+  differing.sort();
+  orphans.sort();
+  return { examined, differing, orphans };
 }
 
 /**
@@ -286,6 +358,33 @@ export function checkVendorBuildArtifacts({ root = REPOSITORY_ROOT } = {}) {
           produce:
             `the output exists under ${relative(root, packageDirectory).split(sep).join("/")} but not under the copy ` +
             "the consumer resolves: install after the build (`pnpm install --force`)",
+        });
+      }
+      // SAME PATH, DIFFERENT BUILD: pnpm snapshots a `file:` dependency at install time, so a rebuild in `vendor/`
+      // leaves the consumer on the old bytes with nothing to notice it. Measured 2026-11-29: the vendor dist carried
+      // `ceiling_nudge` and the installed copy did not, so a 25-minute paired live run reported readings for a build
+      // nobody was looking at, and the switch was never in the process at all.
+      const stale = staleAgainstBuild(packageDirectory, installed);
+      if (stale !== null) {
+        const first = [...stale.differing, ...stale.orphans][0];
+        const drifted = stale.differing.length + stale.orphans.length;
+        violations.push({
+          code: `vendor_artifact_stale:${consumer.manifest}:${dependency.name}:${first}`,
+          dependency: dependency.name,
+          declaredBy: [consumer.manifest],
+          expected: join(installed, first),
+          detail: {
+            differing: stale.differing.length,
+            absentFromBuild: stale.orphans.length,
+            examined: stale.examined,
+            first: [...stale.differing, ...stale.orphans].slice(0, 5),
+          },
+          produce:
+            `${String(drifted)} shipped file(s) are not the build in ` +
+            `${relative(root, packageDirectory).split(sep).join("/")} ` +
+            `(${String(stale.differing.length)} differ, ${String(stale.orphans.length)} no longer produced): ` +
+            "rebuild it, then copy the build into the declared package " +
+            "(`node host/scripts/sync-declared-magic-context-artifact.mjs` for Magic Context)",
         });
       }
     }

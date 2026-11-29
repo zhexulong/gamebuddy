@@ -63,6 +63,50 @@ test("a built package whose consumer resolves every promised path passes, and th
   }
 });
 
+test("an installed copy the rebuild never reached fails by name, even though both files exist", () => {
+  const root = workspace({ exports: conditionalExports, files: everythingBuilt, link: "copy" });
+  try {
+    // pnpm's `file:` protocol snapshots the package at INSTALL time and never re-copies a rebuilt `dist`, so the
+    // source tree and the copy the consumer resolves can hold the same path with different bytes. Measured
+    // 2026-11-29: `ceiling_nudge` was in the vendor dist and absent from the installed copy, and a 25-minute
+    // paired live run then reported readings for a build nobody had changed.
+    writeFileSync(join(root, "vendor/plugin/dist/index.js"), "export const shipped = 'rebuilt';\n", "utf8");
+    const result = checkVendorBuildArtifacts({ root });
+    assert.equal(result.status, "failed", "a stale installed copy passed");
+    assert.deepEqual(
+      result.violations.map((violation) => violation.code),
+      ["vendor_artifact_stale:host/package.json:@scope/plugin:dist/index.js"],
+    );
+    assert.equal(result.violations[0].detail.differing, 1, "one shipped file differs, and the count is published");
+    assert.equal(result.violations[0].detail.examined, 5, "four built paths and the manifest, not the export list");
+    assert.match(result.violations[0].produce, /sync-declared-magic-context-artifact/u);
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test("a shipped file the current build no longer produces fails by name", () => {
+  const root = workspace({ exports: conditionalExports, files: everythingBuilt, link: "copy" });
+  try {
+    // A rebuild that renamed every content-hashed chunk leaves the consumer holding files the build does not produce,
+    // and no shared path has to differ for that to be the wrong build.
+    writeFileSync(
+      join(root, "host/node_modules/@scope/plugin/dist/index-OLDHASH.js"),
+      "export const stale = true;\n",
+      "utf8",
+    );
+    const result = checkVendorBuildArtifacts({ root });
+    assert.equal(result.status, "failed");
+    assert.equal(result.violations[0].detail.absentFromBuild, 1);
+    assert.equal(
+      result.violations[0].code,
+      "vendor_artifact_stale:host/package.json:@scope/plugin:dist/index-OLDHASH.js",
+    );
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
 test("a subpath whose build output is absent fails by name, naming the file and the command that produces it", () => {
   const root = workspace({
     exports: conditionalExports,
