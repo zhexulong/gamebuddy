@@ -1,5 +1,5 @@
-import type { CompanionThinkingLevel } from "../runtime-identity.js";
-import { COMPANION_THINKING_LEVELS } from "../runtime-identity.js";
+import type { CompanionThinkingLevel } from "../model-thinking-levels.generated.js";
+import { COMPANION_THINKING_LEVELS } from "../model-thinking-levels.generated.js";
 import {
   type TavernConnectionProbeResult,
   TavernConnectionStore,

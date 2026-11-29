@@ -68,11 +68,11 @@ import { RUN_SPAN_NAMES, type RunTrace, tracedStep } from "./run-trace.js";
 import {
   type CompanionIdentity,
   type CompanionModelConfig,
-  type CompanionThinkingLevel,
   identityKey,
   type RuntimePaths,
   resolveRuntimePaths,
 } from "./runtime-identity.js";
+import type { CompanionThinkingLevel } from "./model-thinking-levels.generated.js";
 import {
   resolveCompanionLocale,
   resolveGamePromptAddition,

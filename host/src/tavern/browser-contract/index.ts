@@ -5,7 +5,7 @@ import { Format } from "typebox/format";
 import { ST_CARD_DECODER_LIMITS_V1 } from "../compatibility-manifest.v1.js";
 import { PRESET_NOT_APPLIED_CODES } from "../../tavern/preset-sampling.js";
 import { PROVIDER_FAILURE_CLASSES, type ProviderFailureClass } from "../../provider-failure-classification.js";
-import { COMPANION_THINKING_LEVELS, type CompanionThinkingLevel } from "../../runtime-identity.js";
+import { COMPANION_THINKING_LEVELS, type CompanionThinkingLevel } from "../../model-thinking-levels.generated.js";
 import {
   TavernAppearanceChoiceV1Schema,
   type TavernAppearanceChoiceV1,

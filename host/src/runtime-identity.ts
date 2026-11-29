@@ -31,9 +31,6 @@ export type RuntimePaths = Readonly<{
   surfaceSessionId?: string;
 }>;
 
-import { COMPANION_THINKING_LEVELS, type CompanionThinkingLevel } from "./model-thinking-levels.generated.js";
-export { COMPANION_THINKING_LEVELS, type CompanionThinkingLevel };
-
 /**
  * Bounded player-supplied model id. One spelling for every store that accepts a
  * player's own model id: the connection record's endpoint model and the Chat /

@@ -17,7 +17,7 @@ import {
 } from "./connection-store.js";
 import { TAVERN_MODEL_LISTING_LIMIT } from "./browser-contract/index.js";
 import { TAVERN_ESCAPE_HATCH_PROVIDER_ID } from "./provider-catalog.js";
-import { COMPANION_THINKING_LEVELS, type CompanionThinkingLevel } from "../runtime-identity.js";
+import { COMPANION_THINKING_LEVELS, type CompanionThinkingLevel } from "../model-thinking-levels.generated.js";
 
 // The store takes a durable path lock, so the tests need the same test-only
 // reclaimer binding every other path-lock consumer's test uses. Without it the

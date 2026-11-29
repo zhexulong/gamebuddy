@@ -1,4 +1,4 @@
-import type { CompanionThinkingLevel } from "../runtime-identity.js";
+import type { CompanionThinkingLevel } from "../model-thinking-levels.generated.js";
 
 /**
  * Host-owned provider and model catalog for the player-facing dialogue role

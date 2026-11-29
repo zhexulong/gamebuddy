@@ -2,8 +2,9 @@ import { randomBytes } from "node:crypto";
 import { join } from "node:path";
 import { atomicWriteFile, withPathLock } from "../path-lock.js";
 import { readStrictJsonFile } from "../strict-json-reader.js";
-import type { CompanionThinkingLevel } from "../runtime-identity.js";
-import { COMPANION_THINKING_LEVELS, PLAYER_MODEL_ID_PATTERN } from "../runtime-identity.js";
+import type { CompanionThinkingLevel } from "../model-thinking-levels.generated.js";
+import { COMPANION_THINKING_LEVELS } from "../model-thinking-levels.generated.js";
+import { PLAYER_MODEL_ID_PATTERN } from "../runtime-identity.js";
 import {
   TAVERN_MODEL_LISTING_LIMIT,
   TavernConnectionReadinessV1Schema,
