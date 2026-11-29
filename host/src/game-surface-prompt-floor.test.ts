@@ -3,7 +3,8 @@ import { existsSync, readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
-import { EXPRESSION_ONLY_ACTION_IDS, STARDEW_ACTION_TOOL_NAMES } from "./action-registry.js";
+import { EXPRESSION_ONLY_ACTION_IDS, STARDEW_ACTION_TOOL_NAMES, STEP_UNDONE_ACTION_IDS } from "./action-registry.js";
+import { presentationSentence } from "./action-tool-sentence.test-support.js";
 import { PLAN_ACTION_LIFECYCLES, planActionsFromRegistrations, planWorkDescription } from "./body-program-script.js";
 import { composeFactBrief, FACT_BRIEF_BLOCKS } from "./fact-brief.js";
 import {
@@ -239,15 +240,19 @@ test("every action the surface admits to a plan is a builder method the prompt n
   // The other side of the same property: a surface action the plan form does not admit is a capability with no route
   // left at all once the flat tools are dropped. Two stated reasons exist and they are different questions - the
   // `experimental` lifecycle, which the plan form does not publish, and the expression declaration, whose actions reach
-  // the actor through their own mounted tool instead. Anything else is named, so a widened argument-type filter cannot
-  // silently withdraw an action.
+  // the actor through their own mounted tool instead, and `STEP_UNDONE_ACTION_IDS`, whose actions last exactly until the
+  // next step runs and so reach the actor through their own mounted tool. Anything else is named, so a widened
+  // argument-type filter cannot silently withdraw an action. Each of the three is READ from the product's declaration, so
+  // the reasons this check allows cannot drift from the reasons the code applies.
   const plannableLifecycles = new Set(PLAN_ACTION_LIFECYCLES);
   const expressionOnly = new Set<string>(EXPRESSION_ONLY_ACTION_IDS);
+  const stepUndone = new Set<string>(STEP_UNDONE_ACTION_IDS);
   const wrongfullyExcluded = SURFACE.filter(
     (action) =>
       action.kind === "execution" &&
       plannableLifecycles.has(action.lifecycle) &&
       !expressionOnly.has(action.actionId) &&
+      !stepUndone.has(action.actionId) &&
       !BUILDER_METHODS.includes(action.actionId),
   ).map((action) => `${action.actionId} (${action.lifecycle})`);
   assert.deepEqual(
@@ -326,11 +331,7 @@ test("the recorded denominator is the geometry function's own arithmetic, not a 
  * </p>
  */
 function presentationOf(source: string, actionId: string): string {
-  const at = source.indexOf(`  ${actionId}: Object.freeze({`);
-  assert.notEqual(at, -1, `game-tools.ts declares no presentation for ${actionId}, so its tool mounts with no words`);
-  const end = source.indexOf("\n  }),", at);
-  assert.notEqual(end, -1, `the ${actionId} presentation is not closed where this reader expects it`);
-  return source.slice(at, end);
+  return presentationSentence(source, actionId);
 }
 
 test("the two expression tools' own descriptions carry the route the floor used to teach", () => {
@@ -1293,9 +1294,7 @@ test("a_rule_the_prompt_states_has_an_owner: no sentence of the surface block st
   const behaviour = sentences.filter((sentence) => STATES_BEHAVIOUR.test(sentence));
   const enforced = behaviour.filter((sentence) => ENFORCED_ELSEWHERE.some((entry) => entry.reads.test(sentence)));
   const unmovable = behaviour.filter((sentence) => CANNOT_BE_MOVED.some((entry) => entry.reads.test(sentence)));
-  const unnamed = behaviour.filter(
-    (sentence) => !enforced.includes(sentence) && !unmovable.includes(sentence),
-  );
+  const unnamed = behaviour.filter((sentence) => !enforced.includes(sentence) && !unmovable.includes(sentence));
   const stale = [...ENFORCED_ELSEWHERE, ...CANNOT_BE_MOVED].filter(
     (entry) => !sentences.some((sentence) => entry.reads.test(sentence)),
   );
@@ -1348,9 +1347,16 @@ test("the surface block's share of the Game prompt is printed, before and after 
     "the surface block grew: this unit replaced a rule list with a header, and a header larger than the list it replaced " +
       "is the list coming back",
   );
-  assert.ok(share < 0.15, `the surface block is ${(share * 100).toFixed(1)}% of the prompt, which is a rule list's share`);
+  assert.ok(
+    share < 0.15,
+    `the surface block is ${(share * 100).toFixed(1)}% of the prompt, which is a rule list's share`,
+  );
   // The block is in the run's locale, and the English half exists because `locale` is a runtime fact on both surfaces.
   const english = gameSurfaceInputHeader("en-US");
-  assert.notEqual(english, GAME_SURFACE_INPUT_HEADER, "the header renders in the run's own locale, not in one language");
+  assert.notEqual(
+    english,
+    GAME_SURFACE_INPUT_HEADER,
+    "the header renders in the run's own locale, not in one language",
+  );
   assert.doesNotMatch(GAME_SURFACE_INPUT_HEADER, /[A-Za-z]{4,} [A-Za-z]{4,} [A-Za-z]{4,} [A-Za-z]{4,}/u);
 });

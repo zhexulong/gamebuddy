@@ -1,0 +1,25 @@
+import assert from "node:assert/strict";
+
+/**
+ * One action's own sentence in `game-tools.ts`, as source.
+ *
+ * <p>
+ * THE SENTENCE TABLE IS WHERE A TOOL'S WORDS LIVE NOW. `createStardewActionTools` used to carry a per-action presentation
+ * object (`  express_emote: Object.freeze({ label: …, description: … })`), and two readings sliced that object out of the
+ * declaration: `game-surface-prompt-floor.test.ts` for the route the floor has to state, `identity-profile.test.ts` for the
+ * tool names a description mentions. `DECLARED_ACTION_TOOL_DESCRIPTIONS` replaced the objects, and both readers kept
+ * looking for a shape that no longer existed, so each reported "game-tools.ts declares no presentation for express_emote"
+ * about a sentence sitting a few hundred lines away. One reader, one place: the declared sentence is what the mount
+ * passes, and `action-tool-presentation-derivation.test.ts` holds the two byte-equal.
+ * </p>
+ */
+export function presentationSentence(source: string, actionId: string): string {
+  const table = source.indexOf("DECLARED_ACTION_TOOL_DESCRIPTIONS");
+  assert.notEqual(table, -1, "game-tools.ts declares no sentence table, so no tool can mount with words");
+  const escaped = actionId.replaceAll(/[.*+?^${}()|[\]\\]/gu, "\\$&");
+  const row = new RegExp(`\\n {4}${escaped}:\\n {6}"((?:[^"\\\\]|\\\\.)*)"`, "u").exec(source.slice(table));
+  assert.ok(row !== null, `game-tools.ts declares no presentation for ${actionId}, so its tool mounts with no words`);
+  const sentence = row[1];
+  assert.ok(sentence !== undefined, `the ${actionId} row carries words`);
+  return sentence;
+}

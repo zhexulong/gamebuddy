@@ -678,6 +678,9 @@ export type StardewActionId = (typeof STARDEW_ACTION_ADAPTERS)[number]["actionId
  * action - `action-route-gate.test.ts` fails by name when an action has two or none.
  * </p>
  */
+/** The published execution actions a plan deliberately does not carry, because the step after them undoes them. */
+export const STEP_UNDONE_ACTION_IDS = Object.freeze(["equip_tool"]);
+
 export const EXPRESSION_ONLY_ACTION_IDS = Object.freeze([
   "express_emote",
   "face_direction",
@@ -1468,26 +1471,10 @@ export const MOD_DESCRIPTOR_REQUIREMENTS = Object.freeze({
   // The same three facts the mount blocks below spelled: the exact published argument names, the write it performs,
   // and the receipt the Mod mints. Read here so the projection loop can mount the action without a Host copy of any
   // of them.
-  use_raft: [
-    publishesArguments("slot", "x", "y"),
-    WRITES_EFFECT,
-    mintsPostcondition("raft_launched"),
-  ],
-  mount_transport: [
-    TILE_AND_TARGET,
-    WRITES_EFFECT,
-    mintsPostcondition("horse_mounted"),
-  ],
-  enter_mine: [
-    TILE_AND_TARGET,
-    WRITES_EFFECT,
-    mintsPostcondition("mine_entered"),
-  ],
-  enter_exit: [
-    publishesArguments("x", "y"),
-    WRITES_EFFECT,
-    mintsPostcondition("native_action_postcondition"),
-  ],
+  use_raft: [publishesArguments("slot", "x", "y"), WRITES_EFFECT, mintsPostcondition("raft_launched")],
+  mount_transport: [TILE_AND_TARGET, WRITES_EFFECT, mintsPostcondition("horse_mounted")],
+  enter_mine: [TILE_AND_TARGET, WRITES_EFFECT, mintsPostcondition("mine_entered")],
+  enter_exit: [publishesArguments("x", "y"), WRITES_EFFECT, mintsPostcondition("native_action_postcondition")],
   pickup_forage: [
     publishesArguments("x", "y", "expectedQualifiedItemId", "expectedTargetId"),
     WRITES_EFFECT,
@@ -1498,96 +1485,28 @@ export const MOD_DESCRIPTOR_REQUIREMENTS = Object.freeze({
     WRITES_EFFECT,
     mintsPostcondition("item_picked_up"),
   ],
-  refill_watering_can: [
-    TILE_SLOT_AND_TARGET,
-    WRITES_EFFECT,
-    mintsPostcondition("native_action_postcondition"),
-  ],
-  plant_seed: [
-    TILE_ITEM_AND_TARGET,
-    WRITES_EFFECT,
-    mintsPostcondition("native_action_postcondition"),
-  ],
-  harvest_bush: [
-    TILE_AND_TARGET,
-    WRITES_EFFECT,
-    mintsPostcondition("native_action_postcondition"),
-  ],
-  fish_here: [
-    TILE_AND_TARGET,
-    WRITES_EFFECT,
-    mintsPostcondition("fish_caught"),
-  ],
-  fertilize_tile: [
-    TILE_ITEM_AND_TARGET,
-    WRITES_EFFECT,
-    mintsPostcondition("native_action_postcondition"),
-  ],
-  machine_inspect: [
-    TILE_AND_TARGET,
-    READS_EFFECT,
-    mintsPostcondition("native_action_postcondition"),
-  ],
-  machine_collect_output: [
-    TILE_AND_TARGET,
-    WRITES_EFFECT,
-    mintsPostcondition("native_action_postcondition"),
-  ],
-  collect_animal_product: [
-    TILE_SLOT_AND_TARGET,
-    WRITES_EFFECT,
-    mintsPostcondition("native_action_postcondition"),
-  ],
-  feed_animal: [
-    TILE_SLOT_AND_TARGET,
-    WRITES_EFFECT,
-    mintsPostcondition("native_action_postcondition"),
-  ],
+  refill_watering_can: [TILE_SLOT_AND_TARGET, WRITES_EFFECT, mintsPostcondition("native_action_postcondition")],
+  plant_seed: [TILE_ITEM_AND_TARGET, WRITES_EFFECT, mintsPostcondition("native_action_postcondition")],
+  harvest_bush: [TILE_AND_TARGET, WRITES_EFFECT, mintsPostcondition("native_action_postcondition")],
+  fish_here: [TILE_AND_TARGET, WRITES_EFFECT, mintsPostcondition("fish_caught")],
+  fertilize_tile: [TILE_ITEM_AND_TARGET, WRITES_EFFECT, mintsPostcondition("native_action_postcondition")],
+  machine_inspect: [TILE_AND_TARGET, READS_EFFECT, mintsPostcondition("native_action_postcondition")],
+  machine_collect_output: [TILE_AND_TARGET, WRITES_EFFECT, mintsPostcondition("native_action_postcondition")],
+  collect_animal_product: [TILE_SLOT_AND_TARGET, WRITES_EFFECT, mintsPostcondition("native_action_postcondition")],
+  feed_animal: [TILE_SLOT_AND_TARGET, WRITES_EFFECT, mintsPostcondition("native_action_postcondition")],
   use_item: [
     publishesArguments("slot", "expectedQualifiedItemId"),
     WRITES_EFFECT,
     mintsPostcondition("native_action_postcondition"),
   ],
-  chop_tree: [
-    TILE_SLOT_AND_TARGET,
-    WRITES_EFFECT,
-    mintsPostcondition("native_action_postcondition"),
-  ],
-  dig_artifact_spot: [
-    TILE_SLOT_AND_TARGET,
-    WRITES_EFFECT,
-    mintsPostcondition("native_action_postcondition"),
-  ],
-  clear_hoedirt: [
-    TILE_SLOT_AND_TARGET,
-    WRITES_EFFECT,
-    mintsPostcondition("native_action_postcondition"),
-  ],
-  break_rock: [
-    TILE_SLOT_AND_TARGET,
-    WRITES_EFFECT,
-    mintsPostcondition("native_action_postcondition"),
-  ],
-  clear_debris: [
-    TILE_SLOT_AND_TARGET,
-    WRITES_EFFECT,
-    mintsPostcondition("native_action_postcondition"),
-  ],
-  npc_relationship: [
-    TILE_AND_TARGET,
-    WRITES_EFFECT,
-    mintsPostcondition("native_action_postcondition"),
-  ],
-  water_pet_bowl: [
-    TILE_AND_TARGET,
-    WRITES_EFFECT,
-    mintsPostcondition("native_action_postcondition"),
-  ],
-  water_slime_hutch_trough: [
-    TILE_AND_TARGET,
-    WRITES_EFFECT,
-    mintsPostcondition("native_action_postcondition"),
-  ],
+  chop_tree: [TILE_SLOT_AND_TARGET, WRITES_EFFECT, mintsPostcondition("native_action_postcondition")],
+  dig_artifact_spot: [TILE_SLOT_AND_TARGET, WRITES_EFFECT, mintsPostcondition("native_action_postcondition")],
+  clear_hoedirt: [TILE_SLOT_AND_TARGET, WRITES_EFFECT, mintsPostcondition("native_action_postcondition")],
+  break_rock: [TILE_SLOT_AND_TARGET, WRITES_EFFECT, mintsPostcondition("native_action_postcondition")],
+  clear_debris: [TILE_SLOT_AND_TARGET, WRITES_EFFECT, mintsPostcondition("native_action_postcondition")],
+  npc_relationship: [TILE_AND_TARGET, WRITES_EFFECT, mintsPostcondition("native_action_postcondition")],
+  water_pet_bowl: [TILE_AND_TARGET, WRITES_EFFECT, mintsPostcondition("native_action_postcondition")],
+  water_slime_hutch_trough: [TILE_AND_TARGET, WRITES_EFFECT, mintsPostcondition("native_action_postcondition")],
   chest_store: [
     publishesArguments("chestId", "expectedQualifiedItemId"),
     WRITES_EFFECT,
@@ -1598,76 +1517,20 @@ export const MOD_DESCRIPTOR_REQUIREMENTS = Object.freeze({
     WRITES_EFFECT,
     mintsPostcondition("native_action_postcondition"),
   ],
-  chop_stump: [
-    TILE_SLOT_AND_TARGET,
-    WRITES_EFFECT,
-    mintsPostcondition("native_action_postcondition"),
-  ],
-  plant_sapling: [
-    TILE_ITEM_AND_TARGET,
-    WRITES_EFFECT,
-    mintsPostcondition("native_action_postcondition"),
-  ],
-  cut_weeds: [
-    TILE_SLOT_AND_TARGET,
-    WRITES_EFFECT,
-    mintsPostcondition("native_action_postcondition"),
-  ],
-  cut_grass: [
-    TILE_SLOT_AND_TARGET,
-    WRITES_EFFECT,
-    mintsPostcondition("native_action_postcondition"),
-  ],
-  clear_cask: [
-    TILE_SLOT_AND_TARGET,
-    WRITES_EFFECT,
-    mintsPostcondition("cask_cleared"),
-  ],
-  dress_mannequin: [
-    TILE_SLOT_AND_TARGET,
-    WRITES_EFFECT,
-    mintsPostcondition("mannequin_dressed"),
-  ],
-  set_sign_display: [
-    TILE_SLOT_AND_TARGET,
-    WRITES_EFFECT,
-    mintsPostcondition("sign_display_set"),
-  ],
-  deposit_silo_hay: [
-    TILE_SLOT_AND_TARGET,
-    WRITES_EFFECT,
-    mintsPostcondition("silo_hay_deposited"),
-  ],
-  toggle_tool_light: [
-    publishesArguments("slot", "x", "y"),
-    WRITES_EFFECT,
-    mintsPostcondition("tool_light_toggled"),
-  ],
-  scythe_crop: [
-    TILE_SLOT_AND_TARGET,
-    WRITES_EFFECT,
-    mintsPostcondition("native_action_postcondition"),
-  ],
-  harvest_fruit_tree: [
-    TILE_AND_TARGET,
-    WRITES_EFFECT,
-    mintsPostcondition("native_action_postcondition"),
-  ],
-  shake_tree: [
-    TILE_AND_TARGET,
-    WRITES_EFFECT,
-    mintsPostcondition("native_action_postcondition"),
-  ],
-  take_pedestal_item: [
-    TILE_AND_TARGET,
-    WRITES_EFFECT,
-    mintsPostcondition("native_action_postcondition"),
-  ],
-  toggle_fence_gate: [
-    TILE_AND_TARGET,
-    WRITES_EFFECT,
-    mintsPostcondition("native_action_postcondition"),
-  ],
+  chop_stump: [TILE_SLOT_AND_TARGET, WRITES_EFFECT, mintsPostcondition("native_action_postcondition")],
+  plant_sapling: [TILE_ITEM_AND_TARGET, WRITES_EFFECT, mintsPostcondition("native_action_postcondition")],
+  cut_weeds: [TILE_SLOT_AND_TARGET, WRITES_EFFECT, mintsPostcondition("native_action_postcondition")],
+  cut_grass: [TILE_SLOT_AND_TARGET, WRITES_EFFECT, mintsPostcondition("native_action_postcondition")],
+  clear_cask: [TILE_SLOT_AND_TARGET, WRITES_EFFECT, mintsPostcondition("cask_cleared")],
+  dress_mannequin: [TILE_SLOT_AND_TARGET, WRITES_EFFECT, mintsPostcondition("mannequin_dressed")],
+  set_sign_display: [TILE_SLOT_AND_TARGET, WRITES_EFFECT, mintsPostcondition("sign_display_set")],
+  deposit_silo_hay: [TILE_SLOT_AND_TARGET, WRITES_EFFECT, mintsPostcondition("silo_hay_deposited")],
+  toggle_tool_light: [publishesArguments("slot", "x", "y"), WRITES_EFFECT, mintsPostcondition("tool_light_toggled")],
+  scythe_crop: [TILE_SLOT_AND_TARGET, WRITES_EFFECT, mintsPostcondition("native_action_postcondition")],
+  harvest_fruit_tree: [TILE_AND_TARGET, WRITES_EFFECT, mintsPostcondition("native_action_postcondition")],
+  shake_tree: [TILE_AND_TARGET, WRITES_EFFECT, mintsPostcondition("native_action_postcondition")],
+  take_pedestal_item: [TILE_AND_TARGET, WRITES_EFFECT, mintsPostcondition("native_action_postcondition")],
+  toggle_fence_gate: [TILE_AND_TARGET, WRITES_EFFECT, mintsPostcondition("native_action_postcondition")],
   craft_item: [
     publishesArguments("expectedTargetId"),
     WRITES_EFFECT,
@@ -1678,11 +1541,7 @@ export const MOD_DESCRIPTOR_REQUIREMENTS = Object.freeze({
     WRITES_EFFECT,
     mintsPostcondition("native_action_postcondition"),
   ],
-  collect_crab_pot_output: [
-    TILE_AND_TARGET,
-    WRITES_EFFECT,
-    mintsPostcondition("native_action_postcondition"),
-  ],
+  collect_crab_pot_output: [TILE_AND_TARGET, WRITES_EFFECT, mintsPostcondition("native_action_postcondition")],
   ship_item: [
     publishesArguments("x", "y", "expectedQualifiedItemId", "expectedTargetId"),
     WRITES_EFFECT,

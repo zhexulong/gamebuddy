@@ -6,6 +6,7 @@ import test from "node:test";
 import { fileURLToPath } from "node:url";
 
 import { EXPRESSION_ONLY_ACTION_IDS, STARDEW_ACTION_TOOL_NAMES } from "./action-registry.js";
+import { presentationSentence } from "./action-tool-sentence.test-support.js";
 import { GAME_DELIVERY_PACING } from "./companion-delivery-pacing.js";
 import { buildGameCompanionSystemPrompt, gameSurfaceInputHeader } from "./game-surface-prompt-floor.js";
 import { MOUNTED_GAME_SURFACE_TOOL_NAMES } from "./game-surface-prompt-floor.test-support.js";
@@ -184,7 +185,11 @@ test("the Game floor carries no rule about speaking while she works, and the car
     /audio tag the voice channel performs/u,
     /Never narrate your own actions step by step/u,
   ])
-    assert.doesNotMatch(game, gone, `${String(gone)} is a conduct rule, and the surface block is the message's syntax now`);
+    assert.doesNotMatch(
+      game,
+      gone,
+      `${String(gone)} is a conduct rule, and the surface block is the message's syntax now`,
+    );
   for (const actionId of EXPRESSION_ONLY_ACTION_IDS)
     assert.ok(
       mounted.has(STARDEW_ACTION_TOOL_NAMES[actionId]),
@@ -344,11 +349,7 @@ test("the system prompt states the action syntax and no longer prescribes the tu
  * words from this entry - `game-surface-prompt-floor.test.ts` reads the same entry for the route it has to state.
  */
 function toolPresentationSource(source: string, actionId: string): string {
-  const at = source.indexOf(`  ${actionId}: Object.freeze({`);
-  assert.notEqual(at, -1, `game-tools.ts declares no presentation for ${actionId}, so its tool mounts with no words`);
-  const end = source.indexOf("\n  }),", at);
-  assert.notEqual(end, -1, `the ${actionId} presentation is not closed where this reader expects it`);
-  return source.slice(at, end);
+  return presentationSentence(source, actionId);
 }
 
 test("every tool name the prompt tells the companion to call is a mounted tool name", () => {
@@ -397,7 +398,10 @@ test("every tool name the prompt tells the companion to call is a mounted tool n
 
   const presentation = readFileSync(join(REPOSITORY_ROOT, "host", "src", "game-tools.ts"), "utf8");
   const named = EXPRESSION_ONLY_ACTION_IDS.flatMap((actionId) =>
-    (toolPresentationSource(presentation, actionId).match(/stardew_[a-z_]+/gu) ?? []).map((name) => ({ actionId, name })),
+    (toolPresentationSource(presentation, actionId).match(/stardew_[a-z_]+/gu) ?? []).map((name) => ({
+      actionId,
+      name,
+    })),
   );
   assert.ok(
     named.length > 0,
@@ -409,7 +413,10 @@ test("every tool name the prompt tells the companion to call is a mounted tool n
       `the ${actionId} description names ${name}, a per-action tool the plan surface drops: the Agent is handed ` +
         `${MOUNTED_GAME_SURFACE_TOOL_NAMES.join(", ")} instead`,
     );
-    assert.ok(mounted.has(name), `the ${actionId} description names a tool the live Game surface does not mount: ${name}`);
+    assert.ok(
+      mounted.has(name),
+      `the ${actionId} description names a tool the live Game surface does not mount: ${name}`,
+    );
   }
 
   // Chat mounts no game tool at all, so its prompt may name none of them.
@@ -469,12 +476,12 @@ test("the Game floor states no bubble ceiling, because it describes no surface",
   // nobody followed. What holds the fact now is the renderer, which really does strip a stage direction
   // (`native-companion-content.ts`, `native-companion-content.test.ts`), so what this test holds is the way back: any of
   // the three sentences returning to the surface block is a rule about a reply's shape.
-  for (const gone of [
-    /Write no bracketed stage direction at all/u,
-    /\*a sigh\*/u,
-    /dropped from the bubble entirely/u,
-  ])
-    assert.doesNotMatch(game, gone, `${String(gone)} states the shape of a reply, and this block is the message's syntax`);
+  for (const gone of [/Write no bracketed stage direction at all/u, /\*a sigh\*/u, /dropped from the bubble entirely/u])
+    assert.doesNotMatch(
+      game,
+      gone,
+      `${String(gone)} states the shape of a reply, and this block is the message's syntax`,
+    );
 });
 
 test("the Game surface hands her no id at all, so there is nothing for her to say out loud", () => {
@@ -578,7 +585,11 @@ test("the Game floor no longer puts a line in a refusal, and the register is the
   // names a tool she has.
   assert.doesNotMatch(game, /never claim an NPC smiled, beamed, was delighted, or said something on your account/);
   assert.match(presetMainText("amber-game.json"), /没真的看到|别替人家编/u);
-  assert.doesNotMatch(game, /Body language has its own tool/u, "the emote channel is the tool descriptions' sentence now");
+  assert.doesNotMatch(
+    game,
+    /Body language has its own tool/u,
+    "the emote channel is the tool descriptions' sentence now",
+  );
   const mounted = new Set<string>(MOUNTED_GAME_SURFACE_TOOL_NAMES);
   for (const actionId of EXPRESSION_ONLY_ACTION_IDS)
     assert.ok(
