@@ -352,9 +352,10 @@ test("a_sowing_day_is_refused_on_the_world_that_holds_no_seed", (t) => {
         `stay that reading - the defect is the moment, not the answer`,
     );
 
-  // THE DAY-2 WORLD: she holds no plantable seed at all, so the family is measured and EMPTY, and the purse is 1060.
-  // The ground is the farm's own, so the only refused half is the seed - otherwise this test would pass for the wrong
-  // reason on a world with no field in it.
+  // THE DAY-2 WORLD: she holds no plantable seed at all, so the supply family is measured and EMPTY, and the purse is 1060.
+  // AN EMPTY PACK IS NOT EVIDENCE ABOUT THE SHOPS: the family's population is the seeds she HOLDS, so it cannot answer
+  // "does Pierre stock parsnip seed today" - and a companion with 1060 gold can walk over and buy. The world therefore
+  // opens, the task names the counter it has to fill (`needs_stock`), and the day re-asks the counter below at 14:00.
   const sownDay = satisfiedWorld();
   sownDay.revision = 178;
   sownDay.money = 1060;
@@ -363,19 +364,19 @@ test("a_sowing_day_is_refused_on_the_world_that_holds_no_seed", (t) => {
   const examined = [];
   for (const task of sowingTasks) {
     examined.push(task);
-    t.diagnostic(`a_sowing_day_is_refused_on_the_world_that_holds_no_seed:${task}`);
+    t.diagnostic(`a_sowing_day_names_the_seed_counter_it_lacks:${task}`);
     assert.deepEqual(
       findingsFor(onTheDay, task),
-      [`task_precondition_unmet:${task}:a_seed_counter_she_can_buy_or_already_holds`],
-      `${task}: with no seed held and nothing named that stocks one, this day cannot be held - and the finding has to ` +
-        `name the seed counter rather than the ground`,
+      [`task_precondition_needs_stock:${task}:a_seed_counter_she_can_buy_or_already_holds`],
+      `${task}: with no seed held the finding has to name the seed counter to fill, not the ground and not a refusal`,
     );
   }
   assert.deepEqual(
     onTheDay.infeasibleTasks.filter((task) => sowingTasks.includes(task)),
-    sowingTasks,
-    "both sowing days are infeasible on that world, and neither is silently undecided",
+    [],
+    "a world she can still buy seed in is not a world to refuse",
   );
+  assert.equal(onTheDay.verdictCode, null, "an empty seed counter does not refuse the boot");
   // The ground half is still satisfied on the day-2 world: the strip and the plot both have their tiles, so the seed is
   // the only thing that failed.
   for (const task of sowingTasks)

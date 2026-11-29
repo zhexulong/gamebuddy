@@ -353,13 +353,22 @@ function readMoney(snapshot, requirement) {
  * Whether an unmet requirement can be met from inside the world rather than being refused by it.
  *
  * <p>
- * MONEY IS NOT A WORLD FACT, IT IS A MOMENT'S BALANCE: a farmer short of gold sells a crop and has it. Measuring 500
- * gold as "this day cannot happen" refused the whole opening after one planting day (`paired-verify-28`), so a purse
- * shortfall names the income it needs and never marks the task impossible.
+ * MONEY IS NOT A WORLD FACT, IT IS A MOMENT'S BALANCE: a farmer short of gold sells a crop and has it. The same holds
+ * for seed: a pack emptied by yesterday's planting says nothing about what Pierre stocks today, and the supply family's
+ * population is the seeds she HOLDS, so it cannot answer the question the requirement is asking. Measuring either as
+ * "this day cannot happen" refused the whole opening after one planting day (`paired-verify-28`: 500 gold, no seed in
+ * the pack, `paired_opening_task_pool_infeasible`), so both now name the work they need and never mark a task
+ * impossible.
  * </p>
  */
-function isSoftRequirement(requirement) {
-  return requirement?.fact === "money";
+function softRequirementKind(requirement) {
+  if (requirement?.fact === "money") return "needs_income";
+  // THE SAME FACT CAN BE SPELLED AS A ROW COUNT: `town_market` asks for `seedSupplyTargets>=1`, which is the seed counter
+  // again under another name, so it is soft wherever it is written rather than only in the `seed_market` shape.
+  if (requirement?.fact === "seed_market") return "needs_stock";
+  if (requirement?.fact === "family_rows" && Array.isArray(requirement.families))
+    return requirement.families.includes("seedSupplyTargets") ? "needs_stock" : null;
+  return null;
 }
 
 /**
@@ -395,8 +404,9 @@ export function estimateTaskPoolAtOpening({
     for (const requirement of signature) {
       const read = readRequirement(snapshot, requirement);
       if (read.satisfied === true) continue;
-      const prefix = isSoftRequirement(requirement)
-        ? "task_precondition_needs_income"
+      const softKind = softRequirementKind(requirement);
+      const prefix = softKind
+        ? `task_precondition_${softKind}`
         : read.measured !== true
           ? "task_precondition_not_measured"
           : read.outOfView === true
@@ -468,7 +478,9 @@ export function estimateTaskPoolAtOpening({
           !code.startsWith("task_precondition_out_of_view:") &&
           !code.startsWith("task_precondition_not_measured:") &&
           // A purse shortfall has a remedy inside the world (sell something), so it names work and does not refuse a boot.
-          !code.startsWith("task_precondition_needs_income:"),
+          !code.startsWith("task_precondition_needs_income:") &&
+          // A seed counter has the same remedy (walk to the shop and buy), so it names work and does not refuse a boot.
+          !code.startsWith("task_precondition_needs_stock:"),
       ) ??
       null,
   });
