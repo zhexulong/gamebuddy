@@ -410,7 +410,9 @@ test("the digest is wired to the pump on the one path every program takes", asyn
   assert.match(materializer, /const settlement = createProgramSettlementReporter\(announceSettledFact\);/u);
   assert.match(
     materializer,
-    /if \(code === "accepted" \|\| code === "idempotent"\) \{\s+revealReaders\(\);\s+startSettlementWatch\(request\.programId, request\.nodes\);/u,
+    // The two effects stay in THIS block, in this order - a statement may join them (the recorded-program set does), and
+    // `[^}]*` keeps the match inside the block rather than anywhere in the file.
+    /if \(code === "accepted" \|\| code === "idempotent"\) \{[^}]*revealReaders\(\);[^}]*startSettlementWatch\(request\.programId, request\.nodes\);/u,
   );
   assert.match(
     materializer,
