@@ -105,6 +105,10 @@ import { executionTraceInvariant } from "./live-run/game/execution-trace.mjs";
 // added). The single-player lane has asked this question since `live-run-artifact-freshness.mjs`; the answer travels
 // with the report now, so a reading can be discounted on sight instead of after an investigation.
 import { assessLiveRunArtifactFreshness } from "./lib/live-run-artifact-freshness.mjs";
+// WHAT REACHED THE PLAYER, and what the assembler refused to read as her speech. The single-player lane has published
+// this since `turn-speech.mjs`; without it a run cannot tell "she said one long paragraph" from "the bubble was never
+// delivered", and the paired stance gate reads the same text either way.
+import { readDeliveredBubbles } from "./live-run/game/turn-speech.mjs";
 import { summarizeHostLogAccounts } from "./lib/host-log-accounts.mjs";
 import { assessMorningLiveness } from "./lib/morning-liveness.mjs";
 import { summarizeRunCost } from "./lib/run-cost-account.mjs";
@@ -3066,6 +3070,13 @@ export async function runPairedLiveRun({
     actionBreadth,
     executionTrace,
     artifactFreshness,
+    // The bubble population the run presented, and the pieces the assembler refused as speech (named by index and code
+    // rather than dropped), so a delivery reading and a speech reading share one denominator.
+    presentationDelivery: Object.freeze({
+      ...readDeliveredBubbles(presentationPieces),
+      turnsSeen: turnsSeen.length,
+      chatReceipts: receipts.filter((receipt) => receipt?.actionId === "send_multiplayer_chat").length,
+    }),
   });
   const report = Object.freeze({
     state,
