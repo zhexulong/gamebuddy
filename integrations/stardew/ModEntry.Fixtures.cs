@@ -1122,7 +1122,10 @@ public sealed partial class ModEntry : Mod
                 // is one of several things to do instead of the only thing in sight. The tile must be SOIL first: this
                 // branch used to hand-make a `HoeDirt` wherever the search pointed, and the search pointed at the
                 // greenhouse's stone doorstep (`crop=29,17` in the `round98` arm log, harvested by `plan_506`).
-                StardewValley.TerrainFeatures.HoeDirt dirt = FixtureGround.RequireOrMakeSoil(farm, tile);
+                // A TILE THE ENGINE REFUSES IS A CANDIDATE THAT DID NOT FIT, not a world that cannot be built: the caller
+                // is a search, so it moves to the next tile (`paired-verify-36` failed the whole run on one refusal).
+                StardewValley.TerrainFeatures.HoeDirt? dirt = FixtureGround.TryRequireOrMakeSoil(farm, tile);
+                if (dirt is null) return false;
                 StardewValley.Crop crop = new("474", (int)tile.X, (int)tile.Y, farm);
                 dirt.crop = crop;
                 crop.growCompletely();

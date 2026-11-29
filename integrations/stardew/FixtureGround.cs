@@ -145,6 +145,29 @@ internal static class FixtureGround
     }
 
     /// <summary>
+    /// The same soil, or `null` when THIS TILE is what the engine refused.
+    ///
+    /// <para>
+    /// A caller that is SEARCHING for a tile to put a prop on must be able to skip a candidate, and measured 2026-11-30
+    /// (`paired-verify-36`) is why: the play-session Given pointed at a fixed tile 64,17, `makeHoeDirt` refused it, and the
+    /// refusal took the whole world with it - `paired_companion_world_givens_unavailable;single-player Givens refused this
+    /// save (fixture_soil_not_admitted:64,17)` - so a save the previous runs had changed became a run that could not
+    /// start. A search that cannot try the next tile is the defect; this is the answer to it.
+    /// </para>
+    /// </summary>
+    internal static StardewValley.TerrainFeatures.HoeDirt? TryRequireOrMakeSoil(GameLocation farm, Vector2 tile)
+    {
+        try
+        {
+            return RequireOrMakeSoil(farm, tile);
+        }
+        catch (InvalidOperationException)
+        {
+            return null;
+        }
+    }
+
+    /// <summary>
     /// Plants and grows ONE ordinary grab-harvest crop on real Farm soil at <paramref name="tile"/>, leaving the rest of
     /// the Farm untouched and untilled.
     /// </summary>
