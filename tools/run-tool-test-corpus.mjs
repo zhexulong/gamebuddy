@@ -63,7 +63,7 @@ const QUARANTINE_PATH = "tools/tool-test-corpus-quarantine.json";
 /** The `package.json` scripts treated as entry points: a script they name is a run that already happens. */
 const ENTRY_POINT_SCRIPTS = Object.freeze(["test", "test:all", "test:dialogue-web", "typecheck"]);
 /** The date the `untaken` exemption was recorded. Its EXPIRY is not the date: it is the claim, read on every run. */
-const _UNCLAIMED_EXEMPTION_DATED = "2026-11-14";
+const UNCLAIMED_EXEMPTION_DATED = "2026-11-14";
 const ENTRY_POINT_FILES = Object.freeze([".github/workflows/ci.yml", ".github/workflows/release-windows.yml"]);
 // A member is run, not reported to a test runner: a `node --test` child that inherits `NODE_TEST_CONTEXT` writes
 // nothing and exits 0, so a red member read from inside a suite would look green.
@@ -74,9 +74,9 @@ const MEMBER_ENV = Object.fromEntries(
 /** A script whose NAME claims it runs something: the corpus's population, whatever its command looks like. */
 const TEST_NAMESPACE = /^(?:test|suite):/u;
 /** A repo-relative file a command names: what `packageSuiteOwner` resolves an owner from. */
-const _COMMAND_FILE = /[\w.-]+(?:\/[\w.-]+)+\.(?:mjs|cjs|js|tsx|ts|py|ps1)/gu;
+const COMMAND_FILE = /[\w.-]+(?:\/[\w.-]+)+\.(?:mjs|cjs|js|tsx|ts|py|ps1)/gu;
 /** The file shape a package's own test runner walks: `<package>/tests/<name>.test.mjs`. */
-const _PACKAGE_SUITE_FILE = /(?:^|\/)tests\/[a-z0-9][a-z0-9-]*\.test\.mjs$/u;
+const PACKAGE_SUITE_FILE = /(?:^|\/)tests\/[a-z0-9][a-z0-9-]*\.test\.mjs$/u;
 
 function invokedByAnEntryPoint(scriptName, entryPointBlob) {
   const escaped = scriptName.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
@@ -135,14 +135,41 @@ export function corpusMembers({ root = ROOT } = {}) {
     ...ENTRY_POINT_SCRIPTS.map((name) => pkg.scripts[name]),
   ].join("\n");
   const members = [];
-  const _elsewhere = [];
-  const _packages = [];
+  const elsewhere = [];
+  const packages = [];
   const notTaken = [];
   const unrooted = [];
   for (const [name, command] of Object.entries(pkg.scripts)) {
     const named = TEST_NAMESPACE.test(name);
     const run = memberCommand(command);
-    if (run === null) continue;
+    // Neither a `test:`/`suite:` name nor a `tools/` suite run: not this corpus's business at all.
+    if (run === null && !named) continue;
+    if (invokedByAnEntryPoint(name, entryPoints)) {
+      elsewhere.push({ name, command });
+      continue;
+    }
+    if (run === null) {
+      const owner = packageSuiteOwner({ root, command, entryPoints });
+      if (owner !== null) {
+        packages.push({ name, command, owner });
+        continue;
+      }
+      // A `node --test` over files no gate root covers is another job's suite (a domain package's own tests, a vendored
+      // runner): this derivation does not take it, and its absence is not a coverage gap. A script that runs something
+      // ELSE - playwright, a package runner, a shell driver - is named with the run that takes it, because that one is a
+      // candidate this rule deliberately does not walk.
+      if (/^node\s+--test\b/u.test(command.trim())) {
+        elsewhere.push({
+          name,
+          command,
+          why: "it runs `node --test` over files outside every gate root, which another job owns",
+        });
+        continue;
+      }
+      // Filled in below, once every bucket is known: a home is a run that exists, not a run declared later.
+      notTaken.push({ name, command, why: null, kind: "not-a-node-suite" });
+      continue;
+    }
     if (run.unrooted !== undefined) {
       unrooted.push({ name, command, files: run.unrooted });
       continue;
@@ -154,14 +181,120 @@ export function corpusMembers({ root = ROOT } = {}) {
       notTaken.push({
         name,
         command,
-        why: "it runs a `tools/` suite but is not a `test:`/`suite:` script",
+        why: "runs a gate suite but is neither a `test:`/`suite:` script nor run by an entry point",
         kind: "suite-outside-namespace",
       });
       continue;
     }
     members.push({ name, flags: run.flags, files: run.files });
   }
-  return { members, notTaken, unrooted };
+  const reachable = new Set([...members, ...elsewhere, ...packages].map((entry) => entry.name));
+  for (const entry of notTaken)
+    if (entry.why === null) entry.why = untakenReason({ entry, pkg, reachable, workflowTexts });
+  return { members, elsewhere, packages, notTaken, unrooted };
+}
+
+const NODE_TEST_ELSEWHERE = "`node --test` over files outside `tools/`";
+
+/**
+ * What a script that is not a corpus member actually runs, in the words of the thing that runs it.
+ *
+ * Derived from the command line, never from a list of script names: a new `test:` script over playwright, python,
+ * powershell or a vendored package joins this reading by existing, which is the same rule the members follow.
+ */
+function commandRunner(command) {
+  if (/\bplaywright\b/u.test(command)) return "playwright";
+  if (/(?:^|[\s/\\])(?:powershell|pwsh)(?:\.exe)?\b/iu.test(command)) return "powershell";
+  if (/(?:^|[\s/\\])python3?\b/u.test(command)) return "python";
+  if (/(?:^|\s)pnpm\s+--dir\s+\S+\s+(?:run\s+)?\S+/u.test(command)) return "a vendored package's own script";
+  if (/^node\s+--test\b/u.test(command.trim())) return NODE_TEST_ELSEWHERE;
+  if (/^node\s+\S+/u.test(command.trim())) return "a node driver";
+  return "a shell command line";
+}
+
+/**
+ * The runs that name every file a command names, or `null` when some named file has no run at all.
+ *
+ * A HOME HAS TO BE A RUN SOMEONE MAKES. A claimant is a workflow file that names the path, or a package.json script
+ * that an entry point invokes (members, `elsewhere`, `package`) - a script no one runs is not a home, which is the
+ * whole defect this bucket exists for. `null` therefore means "this tree runs nothing that touches the file", not
+ * "I could not find it": the files are printed either way.
+ */
+function commandOwners({ command, self, pkg, reachable, workflowTexts }) {
+  const files = [...new Set(command.match(COMMAND_FILE) ?? [])];
+  if (files.length === 0) return { files, owners: [] };
+  const owners = new Set();
+  for (const file of files) {
+    const claimants = [
+      ...workflowTexts.filter(([, text]) => text.includes(file)).map(([path]) => path),
+      ...Object.entries(pkg.scripts)
+        .filter(([name, text]) => name !== self && reachable.has(name) && text.includes(file))
+        .map(([name]) => `scripts.${name}`),
+    ];
+    if (claimants.length === 0) return { files, owners: null };
+    for (const claimant of claimants) owners.add(claimant);
+  }
+  return { files, owners: [...owners] };
+}
+
+/**
+ * Why one script is in `untaken`, and what would run it.
+ *
+ * Two halves, because "not a corpus member" and "nobody runs it" are different findings with different owners: the
+ * first is a fact about the command's runner and never a defect, the second is a coverage gap. A gap is recorded as
+ * an exemption with a DATE and an expiry condition that is re-read on every run - the condition is the claim itself,
+ * so the moment an entry point or a run script names the file the exemption text is replaced by that owner's name,
+ * and there is nothing left to remember. No clock is consulted, so the reading repeats.
+ */
+function untakenReason({ entry, pkg, reachable, workflowTexts }) {
+  const { files, owners } = commandOwners({
+    command: entry.command,
+    self: entry.name,
+    pkg,
+    reachable,
+    workflowTexts,
+  });
+  const runner = commandRunner(entry.command);
+  const statement =
+    runner === NODE_TEST_ELSEWHERE ? `it runs ${runner}` : `it runs ${runner}, not \`node --test\` over tools/ files`;
+  if (owners === null)
+    return (
+      `${statement}; home: none - nothing this tree's CI runs names ${files.join(", ")} ` +
+      `(exemption dated ${UNCLAIMED_EXEMPTION_DATED}, expiring when an entry point or a run script names it)`
+    );
+  if (owners.length === 0) return `${statement}; home: none - its command names no file in this tree`;
+  return `${statement}; home: ${owners.join(" and ")} runs ${files.join(", ")}`;
+}
+
+/**
+ * The package whose own runner covers every file a script names, or `null`.
+ *
+ * `test:stardew-action-candidates` runs one suite file out of
+ * `integrations/stardew/action-development/tests/`, and `ci.yml` runs that package's `test` script, which walks that
+ * directory - so the named file is covered by a run this step would only duplicate. The claim is checked in both
+ * halves: the package has to DECLARE a `test` script, and an entry point has to invoke it.
+ */
+function packageSuiteOwner({ root, command, entryPoints }) {
+  const files = command.match(COMMAND_FILE) ?? [];
+  if (files.length === 0) return null;
+  // A package's own runner walks `tests/*.test.mjs`; a script naming any other shape of file (a `.mutation.mjs`
+  // driver, a `.ps1`) is not covered by running that package and is reported as untaken instead of excused.
+  if (!files.every((file) => PACKAGE_SUITE_FILE.test(file))) return null;
+  const owner = files[0].replace(/\/tests\/[^/]+$/u, "");
+  if (owner === files[0]) return null;
+  let declared;
+  try {
+    declared = JSON.parse(readFileSync(resolve(root, owner, "package.json"), "utf8"));
+  } catch {
+    return null;
+  }
+  if (typeof declared.scripts?.test !== "string") return null;
+  const runsPackageTest = new RegExp(
+    `\\S*${owner.replace(/[.*+?^${}()|[\]\\]/gu, "\\$&")}\\s+(?:run\\s+)?test\\b`,
+    "u",
+  );
+  if (!runsPackageTest.test(entryPoints)) return null;
+  return owner;
 }
 
 /**
@@ -245,7 +378,25 @@ const detail = (run) =>
 async function main(argv) {
   const rootIndex = argv.indexOf("--root");
   const root = rootIndex >= 0 && typeof argv[rootIndex + 1] === "string" ? resolve(argv[rootIndex + 1]) : ROOT;
-  const { members, notTaken, unrooted } = corpusMembers({ root });
+  const { members, elsewhere, packages, notTaken, unrooted } = corpusMembers({ root });
+  // The buckets the printed line adds up: a count without its population is a number nobody can check, so every
+  // `test:`/`suite:` script package.json declares has to land in exactly one of them, and the ones that land nowhere are
+  // named (`dropped`) instead of folding into a total.
+  const namespace = Object.keys(JSON.parse(readFileSync(resolve(root, "package.json"), "utf8")).scripts).filter(
+    (name) => TEST_NAMESPACE.test(name),
+  );
+  const namespaced = new Set(namespace);
+  const inNamespace = (entries) => entries.filter((entry) => namespaced.has(entry.name)).length;
+  const taken = inNamespace(members) + inNamespace(elsewhere) + inNamespace(packages) + inNamespace(notTaken);
+  const accounted = new Set(
+    [...members, ...elsewhere, ...packages, ...notTaken, ...unrooted].map((entry) => entry.name),
+  );
+  const dropped = namespace.filter((name) => !accounted.has(name));
+  const outside = [
+    ...new Set(
+      [...elsewhere, ...packages, ...notTaken].map((entry) => entry.name).filter((name) => !namespaced.has(name)),
+    ),
+  ];
   const quarantine = JSON.parse(readFileSync(resolve(root, QUARANTINE_PATH), "utf8")).exclusions;
   const corpus = [...new Set(members.flatMap((member) => member.files))].sort();
   const quarantined = new Set(quarantine.map((entry) => entry.file));
@@ -263,9 +414,13 @@ async function main(argv) {
       "no members: no `test:`/`suite:` script in package.json runs `node --test` over a gate directory's files",
     );
   for (const script of notTaken)
-    derivation.push(
-      `untaken ${script.name}: runs a gate suite but is neither a \`test:\`/\`suite:\` script nor run by an entry point (${script.command})`,
-    );
+    if (script.kind === "suite-outside-namespace")
+      derivation.push(`untaken ${script.name}: ${script.why} (${script.command})`);
+  for (const name of dropped)
+    derivation.push(`dropped ${name}: a \`test:\`/\`suite:\` script this derivation classified nowhere`);
+  // A `test:`/`suite:` script whose command is not `node --test` at all is not a defect of the rule: it is a run this
+  // tree makes through playwright, a package's own runner or a shell driver, and it is named with the run that takes it.
+  const excused = notTaken.filter((script) => script.kind === "not-a-node-suite");
   for (const script of unrooted)
     derivation.push(
       `unrooted ${script.name}: names a gate falsifier that no \`GATE_DIRECTORIES\` entry covers, so no command takes it (${script.files.join(", ")})`,
@@ -289,7 +444,9 @@ async function main(argv) {
         `\`test:\`/\`suite:\` scripts: ${outside.join(",")}\n`,
     );
   for (const script of elsewhere)
-    process.stdout.write(`corpus_elsewhere:${script.name}: an entry point names it, so this step would duplicate it\n`);
+    process.stdout.write(
+      `corpus_elsewhere:${script.name}: ${script.why ?? "an entry point names it, so this step would duplicate it"}\n`,
+    );
   for (const script of packages)
     process.stdout.write(`corpus_package:${script.name}: ${script.owner}'s own test script runs its files\n`);
   if (derivation.length === 0) process.stdout.write("corpus_derivation:ok\n");
