@@ -461,6 +461,21 @@ test("with no turn running a stopped-plan receipt is delivered as that turn's ow
     return await originalSteer();
   };
   const service = new CompanionHostService(loop, adapter.events);
+  // THE RECEIPT CARRIES NO EVENT IDENTITY, so a turn opened on it alone attaches no projection (`round66`: twelve
+  // such turns, not one of the words visible). It waits - `not_owed: no_surface_for` - and the next fact the surface
+  // CAN show states it, which is the pump's own recorded rule (`event-pump.test.ts`, "a blocked terminal receipt is
+  // carried, and the next turn that can present states it"). The day-start below is that fact.
+  adapter.emit({
+    source: "stardew_mod",
+    kind: "semantic_event",
+    eventId: "day_started_7",
+    sourceEventId: "day_started_7",
+    correlationId: "day_started_7",
+    occurredAtMs: Date.now(),
+    semanticKind: "day_started",
+    revision: 1,
+    payload: { day: 7 },
+  } as never);
   adapter.emit({
     source: "stardew_mod",
     kind: "execution_receipt",
@@ -472,10 +487,11 @@ test("with no turn running a stopped-plan receipt is delivered as that turn's ow
   } as WorldFact);
   await new Promise<void>((resolvePromise) => setTimeout(resolvePromise, 10));
 
-  // A preempting fact must never be a way to OPEN a turn: with nothing in flight the ordinary flush opens it.
-  assert.equal(steers, 0, "no steer without a turn to steer");
-  assert.equal(texts.length, 1, "the receipt is delivered, as the turn's own content");
-  assert.match(texts[0] ?? "", /native_path_ended/u);
+  // A preempting fact must never be a way to OPEN a turn: the day-start opens it, and the receipt is delivered into
+  // the turn that is already running - one steer, not a second turn.
+  assert.equal(steers, 1, "the receipt steers the turn the surface opened");
+  assert.equal(texts.length, 1, "one turn, opened by the fact the surface can show");
+  assert.match(texts[0] ?? "", /native_path_ended/u, "and it states the receipt, as that turn's own content");
   service.close();
 });
 
