@@ -1032,14 +1032,7 @@ public sealed partial class ModEntry
         if (spot is null) throw new InvalidOperationException("fixture_native_local_scythe_crop_target_missing");
         // A HAND-MADE `HoeDirt` goes only where the world calls the ground soil: a building's doorstep is paved ground and
         // the search that chose this spot never asked.
-        FixtureGround.RequireSoil(farm, (int)spot.Value.TargetTile.X, (int)spot.Value.TargetTile.Y);
-        StardewValley.TerrainFeatures.HoeDirt dirt = farm.terrainFeatures.TryGetValue(spot.Value.TargetTile, out var maybeDirt)
-            ? (StardewValley.TerrainFeatures.HoeDirt)maybeDirt!
-            : new StardewValley.TerrainFeatures.HoeDirt();
-        if (!farm.terrainFeatures.ContainsKey(spot.Value.TargetTile))
-        {
-            farm.terrainFeatures.Add(spot.Value.TargetTile, dirt);
-        }
+        StardewValley.TerrainFeatures.HoeDirt dirt = FixtureGround.RequireOrMakeSoil(farm, spot.Value.TargetTile);
         StardewValley.Crop wheat = new("483", (int)spot.Value.TargetTile.X, (int)spot.Value.TargetTile.Y, farm);
         dirt.crop = wheat;
         wheat.growCompletely();

@@ -121,6 +121,30 @@ internal static class FixtureGround
     }
 
     /// <summary>
+    /// The tilled dirt on <paramref name="tile"/>, made the way the ENGINE makes one, or a named refusal.
+    ///
+    /// <para>
+    /// A HAND-MADE `HoeDirt` IS A WORLD NO ENGINE PATH PRODUCES. The engine creates a tilled tile only through
+    /// <c>GameLocation.makeHoeDirt</c>, which admits it with <c>doesTileHaveProperty(x, y, "Diggable", "Back") != null &amp;&amp;
+    /// !IsTileBlockedBy(...)</c> and then constructs the feature WITH its location (`new HoeDirt(rainy ? 1 : 0, this)`).
+    /// `new HoeDirt()` skips both: no admission, and no location on the feature the engine later reads through. Three
+    /// fixture paths did that, and `check-stardew-observation-gap` reported it as the world it is -
+    /// <c>observed_state_the_engine_could_not_have_made</c>. One helper is the authority now, so a fourth cannot be added
+    /// quietly.
+    /// </para>
+    /// </summary>
+    internal static StardewValley.TerrainFeatures.HoeDirt RequireOrMakeSoil(GameLocation farm, Vector2 tile)
+    {
+        if (farm.terrainFeatures.TryGetValue(tile, out StardewValley.TerrainFeatures.TerrainFeature? existing))
+            return existing as StardewValley.TerrainFeatures.HoeDirt
+                ?? throw new InvalidOperationException($"fixture_soil_is_not_dirt:{tile.X},{tile.Y}");
+        RequireSoil(farm, (int)tile.X, (int)tile.Y);
+        if (!farm.makeHoeDirt(tile) || !farm.terrainFeatures.TryGetValue(tile, out StardewValley.TerrainFeatures.TerrainFeature? made))
+            throw new InvalidOperationException($"fixture_soil_not_admitted:{tile.X},{tile.Y}");
+        return (StardewValley.TerrainFeatures.HoeDirt)made;
+    }
+
+    /// <summary>
     /// Plants and grows ONE ordinary grab-harvest crop on real Farm soil at <paramref name="tile"/>, leaving the rest of
     /// the Farm untouched and untilled.
     /// </summary>
@@ -129,12 +153,7 @@ internal static class FixtureGround
         Vector2 tile,
         string seedItemId)
     {
-        RequireSoil(farm, (int)tile.X, (int)tile.Y);
-        StardewValley.TerrainFeatures.HoeDirt dirt = farm.terrainFeatures.TryGetValue(tile, out StardewValley.TerrainFeatures.TerrainFeature? existing)
-            ? (StardewValley.TerrainFeatures.HoeDirt)existing
-            : new StardewValley.TerrainFeatures.HoeDirt();
-        if (!farm.terrainFeatures.ContainsKey(tile))
-            farm.terrainFeatures.Add(tile, dirt);
+        StardewValley.TerrainFeatures.HoeDirt dirt = RequireOrMakeSoil(farm, tile);
         StardewValley.Crop crop = new(seedItemId, (int)tile.X, (int)tile.Y, farm);
         dirt.crop = crop;
         crop.growCompletely();

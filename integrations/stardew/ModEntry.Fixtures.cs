@@ -1122,12 +1122,7 @@ public sealed partial class ModEntry : Mod
                 // is one of several things to do instead of the only thing in sight. The tile must be SOIL first: this
                 // branch used to hand-make a `HoeDirt` wherever the search pointed, and the search pointed at the
                 // greenhouse's stone doorstep (`crop=29,17` in the `round98` arm log, harvested by `plan_506`).
-                FixtureGround.RequireSoil(farm, (int)tile.X, (int)tile.Y);
-                StardewValley.TerrainFeatures.HoeDirt dirt = farm.terrainFeatures.TryGetValue(tile, out StardewValley.TerrainFeatures.TerrainFeature? maybeDirt)
-                    ? (StardewValley.TerrainFeatures.HoeDirt)maybeDirt!
-                    : new StardewValley.TerrainFeatures.HoeDirt();
-                if (!farm.terrainFeatures.ContainsKey(tile))
-                    farm.terrainFeatures.Add(tile, dirt);
+                StardewValley.TerrainFeatures.HoeDirt dirt = FixtureGround.RequireOrMakeSoil(farm, tile);
                 StardewValley.Crop crop = new("474", (int)tile.X, (int)tile.Y, farm);
                 dirt.crop = crop;
                 crop.growCompletely();
