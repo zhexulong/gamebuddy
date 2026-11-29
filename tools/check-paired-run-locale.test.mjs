@@ -1,3 +1,7 @@
+// red-proof: fixture  `paired-verify-26`/`-27`'s two client logs beside a run root naming slot `_447088730` ->
+//   `paired_client_ran_in_another_locale:SMAPI-latest.txt:expected zh-CN, saw en-US`, exit 1
+// red-proof: fixture  the same tree with both clients in `zh-CN` has no finding, and a run whose manifest carries no
+//   `observedSaveSlot` (or whose log directory holds nothing) is `not_measured` exit 2 rather than a pass
 // The gate that turns "this run's client spoke another language" into a red reading, and its falsifiers.
 //
 // Every fixture here is a run directory tree plus the SMAPI logs its two clients wrote, because the property is about what
