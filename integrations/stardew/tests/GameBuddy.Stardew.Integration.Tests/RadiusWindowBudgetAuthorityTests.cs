@@ -40,6 +40,7 @@ namespace GameBuddy.Stardew.Integration.Tests;
 /// bound.
 /// </para>
 /// </summary>
+[Collection(HeadlessGameWorld.Collection)]
 public sealed class RadiusWindowBudgetAuthorityTests
 {
     /// <summary>

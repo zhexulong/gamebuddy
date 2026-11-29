@@ -46,6 +46,7 @@ namespace GameBuddy.Stardew.Integration.Tests;
 /// say what it examined cannot be told from a reading that stopped working. `O &gt; 0` fails naming the action.
 /// </para>
 /// </summary>
+[Collection(HeadlessGameWorld.Collection)]
 public sealed class AdvertisedActionReachabilityTests
 {
     private const string Gate = "an_advertised_action_is_one_a_frame_can_reach";

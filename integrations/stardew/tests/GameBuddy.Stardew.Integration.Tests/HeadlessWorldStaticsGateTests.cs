@@ -203,6 +203,67 @@ public sealed class HeadlessWorldStaticsGateTests
             + $"(examined {testClasses.Count} test classes across {worldTypes.Count} world fixture types)");
     }
 
+    /// <summary>
+    /// The reachability the gate rests on, falsified with types this test owns.
+    ///
+    /// <para>
+    /// `Client` never names the world type. It calls `Helper.Build`, and the world reference lives inside the helper - the
+    /// shape the first version of this gate could not see: a test class that shares process-wide `Game1` statics with every
+    /// other test while its own IL mentions no fixture. A fixture that deliberately built a world this way cannot live in the
+    /// real assembly (the gate above would be permanently red), so the walk is driven directly.
+    /// </para>
+    /// </summary>
+    [Fact]
+    public void AWorldBuiltOneCallAwayIsStillThisClasssWorld()
+    {
+        HashSet<Type> worldTypes = new HashSet<Type> { typeof(IndirectWorldFixture) };
+
+        // The class's OWN methods reference no world type: the old rule answered null here.
+        typeof(IndirectClient)
+            .GetMethod(nameof(IndirectClient.Run), BindingFlags.Public | BindingFlags.Static)!
+            .GetMethodBody()!
+            .GetILAsByteArray()
+            .Should()
+            .NotBeEmpty();
+        IndirectWorldFixture.Created.Should().Be(0, "naming a world type must not build one");
+
+        HeadlessWorldStaticsGateTests.WorldReferencePath(new[] { typeof(IndirectClient) }, worldTypes)
+            .Should()
+            .NotBeNull("the world is built inside the helper this class calls");
+        IndirectWorldFixture.Created.Should().Be(0, "the analysis reads IL; it never runs the fixture");
+
+        HeadlessWorldStaticsGateTests.WorldReferencePath(new[] { typeof(IndirectUnrelated) }, worldTypes)
+            .Should()
+            .BeNull("a class that reaches no world is not this gate's business");
+    }
+
+    /// <summary>A world-shaped disposable fixture, counted so the analysis can be shown to never construct it.</summary>
+    private sealed class IndirectWorldFixture : IDisposable
+    {
+        internal static int Created;
+
+        internal IndirectWorldFixture() => Created += 1;
+
+        public void Dispose() { }
+    }
+
+    /// <summary>The helper the client calls: this is where the world reference lives.</summary>
+    private static class IndirectHelper
+    {
+        public static object Build() => new IndirectWorldFixture();
+    }
+
+    /// <summary>A test-shaped class whose only world connection is the helper it calls.</summary>
+    private static class IndirectClient
+    {
+        public static object Run() => IndirectHelper.Build();
+    }
+
+    private static class IndirectUnrelated
+    {
+        public static int Run() => 1;
+    }
+
     private static HashSet<Type> WorldFixtureTypes()
     {
         var result = new HashSet<Type> { typeof(HeadlessGameWorld) };
@@ -247,12 +308,39 @@ public sealed class HeadlessWorldStaticsGateTests
         return false;
     }
 
+    /// <summary>
+    /// The path from a test class to a headless-world fixture, or <see langword="null"/> when it cannot reach one.
+    ///
+    /// <para>
+    /// ONE CALL AWAY IS STILL A WORLD. The first version checked the class's own methods for a member of a world type, which
+    /// misses the shape that actually breaks: `class X { void Test() => Helper.BuildAndRead(); }`, where the fixture is built
+    /// inside `Helper`. That class shares process-wide `Game1` statics with every other test and was invisible to the gate.
+    /// So a called method's declaring type IN THIS ASSEMBLY is followed too, transitively - the question is not "does the
+    /// class name a world", it is "can the class reach one". Field references are not followed: a field's static
+    /// constructor is not this class's call.
+    /// </para>
+    /// </summary>
     private static string? FirstWorldReference(Type testClass, HashSet<Type> worldTypes)
     {
         if (worldTypes.Contains(testClass)) return testClass.Name;
+        return WorldReferencePath(new[] { testClass }, worldTypes);
+    }
+
+    /// <summary>
+    /// The first path from any of <paramref name="roots"/> to a world type, over own methods, nested types and CALLED
+    /// methods of this assembly - or <see langword="null"/> when there is none.
+    ///
+    /// <para>
+    /// Exposed so the reachability itself can be falsified with types the test owns: the gate's own population is the real
+    /// assembly, and a fixture that deliberately builds a world without the collection would make the suite permanently red.
+    /// </para>
+    /// </summary>
+    internal static string? WorldReferencePath(IEnumerable<Type> roots, HashSet<Type> worldTypes)
+    {
         var queue = new Queue<Type>();
         var visited = new HashSet<Type>();
-        queue.Enqueue(testClass);
+        var rootSet = new HashSet<Type>(roots);
+        foreach (Type root in rootSet) queue.Enqueue(root);
         while (queue.Count > 0)
         {
             Type current = queue.Dequeue();
@@ -260,7 +348,7 @@ public sealed class HeadlessWorldStaticsGateTests
             foreach (Type nested in current.GetNestedTypes(BindingFlags.Public | BindingFlags.NonPublic))
                 queue.Enqueue(nested);
 
-            if (worldTypes.Contains(current) && current != testClass)
+            if (worldTypes.Contains(current) && !rootSet.Contains(current))
                 return current.Name;
 
             foreach (MethodBase method in OwnMethodsAndConstructors(current))
@@ -268,8 +356,12 @@ public sealed class HeadlessWorldStaticsGateTests
                 foreach (MemberInfo member in ReferencedMembers(method))
                 {
                     Type? declaring = member.DeclaringType;
-                    if (declaring is not null && worldTypes.Contains(declaring))
+                    if (declaring is null) continue;
+                    if (worldTypes.Contains(declaring))
                         return $"{method.Name} -> {declaring.Name}.{member.Name}";
+                    // A called helper in this assembly is walked: the fixture may be built inside it.
+                    if (member is MethodBase && declaring.Assembly == typeof(HeadlessGameWorld).Assembly)
+                        queue.Enqueue(declaring);
                 }
             }
         }
