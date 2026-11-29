@@ -65,6 +65,8 @@ import { dirname, join } from "node:path";
 
 import { assessCompanionBehaviourRubric } from "./lib/companion-behaviour-rubric.mjs";
 import { describeEvidenceBundle } from "./live-run/game/evidence-bundle.mjs";
+import { judgeUncrossedNight } from "./live-run/game/night-verdict.mjs";
+import { sleepWitnessesFromReceipts } from "./live-run/game/night-witness.mjs";
 import { smapiLogPaths } from "./live-run/game/game-locale-attribution.mjs";
 import { readModLogSource } from "./live-run/game/mod-log-decoding.mjs";
 import { truncationsForDeliveredBubbles } from "./live-run/game/companion-bubble-log.mjs";
@@ -3232,6 +3234,9 @@ export async function runPairedLiveRun({
     // rather than dropped), so a delivery reading and a speech reading share one denominator.
     historianRubric,
     snapshotCensus: summarizeSnapshotCensus(snapshotSamples),
+    // DID THE NIGHT CROSS, from her own sleep dispatches: the witness is the pair's receipts, not a script's watch
+    // (`design/operations/paired-live-instrumentation.md`). No sleep dispatch is a named answer, not a missing reading.
+    nightVerdict: judgeUncrossedNight({ witnesses: sleepWitnessesFromReceipts(receipts) }),
     // THE WAITS, in the shape the single-player lane publishes: the provider's three boundaries are recorded as
     // unavailable rather than as zero (this runner has no provider callback either), and the world wait is the
     // dispatch-to-settle time the cadence account already measures - one derivation, published where a reader
