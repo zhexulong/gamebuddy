@@ -91,6 +91,11 @@ import { programExecutionRows } from "./live-run/game/execution-trace.mjs";
 import { describePresentationPiece } from "./live-run/game/presentation-piece-time.mjs";
 import { executionsFromJournalEvents } from "./lib/stardew-body-program-journal.mjs";
 import { summarizeActionCadence } from "./lib/action-cadence.mjs";
+// WHICH ACTIONS THE DAY WAS MADE OF, not only how many: the single-player lane has measured this since
+// `lib/action-breadth.mjs` existed, and the paired lane never called it - so a companion who spent her day on one action
+// read exactly like a rich day (measured 2026-11-29: `paired-verify-29` was 99 scythe swings, 29 rock breaks and one
+// till/plant/water pass, and no reading named the concentration).
+import { measureActionBreadth, unmeasuredActionBreadth } from "./lib/action-breadth.mjs";
 import { summarizeHostLogAccounts } from "./lib/host-log-accounts.mjs";
 import { assessMorningLiveness } from "./lib/morning-liveness.mjs";
 import { summarizeRunCost } from "./lib/run-cost-account.mjs";
@@ -3015,6 +3020,28 @@ export async function runPairedLiveRun({
     programExecutions,
     endedAtMs: now() - startedAtMs,
   });
+  // THE ACTION MIX, THROUGH THE LANE'S OWN MODULE.
+  const actionBreadth = await measureActionBreadth({
+    scenario: null,
+    attempted: receipts.map((receipt) => receipt?.actionId).filter((id) => typeof id === "string"),
+    succeeded: receipts
+      .filter((receipt) => receipt?.state === "succeeded")
+      .map((receipt) => receipt?.actionId)
+      .filter((id) => typeof id === "string"),
+    executions: receipts.length,
+    actionRows: receipts.map((receipt) => ({ action: receipt?.actionId ?? null, state: receipt?.state ?? null })),
+    programRows: programExecutions,
+  }).catch((error) =>
+    unmeasuredActionBreadth({
+      scenario: null,
+      code: `action_breadth_unreadable:${error instanceof Error ? error.message : String(error)}`,
+      attempted: new Set(receipts.map((receipt) => receipt?.actionId).filter(Boolean)).size,
+      succeeded: receipts.filter((receipt) => receipt?.state === "succeeded").length,
+    }),
+  );
+  if (String(actionBreadth?.verdict ?? "").startsWith("narrow:"))
+    print(`PAIRED_ACTION_BREADTH ${JSON.stringify({ verdict: actionBreadth.verdict, families: actionBreadth.families })}`);
+  const readingsWithBreadth = Object.freeze({ ...sharedReadings, actionBreadth });
   const report = Object.freeze({
     state,
     reasonCode:
@@ -3051,7 +3078,7 @@ export async function runPairedLiveRun({
     memoryLedger,
     // THE READINGS THE SINGLE-PLAYER RUN ALREADY PUBLISHES, from the shared modules (`tools/lib/host-log-accounts.mjs`,
     // `tool-timing.mjs`, `action-cadence.mjs`, `run-cost-account.mjs`, `morning-liveness.mjs`, `system-findings.mjs`).
-    readings: sharedReadings,
+    readings: readingsWithBreadth,
     // THE TWO FACTS A CO-OP RUN ADDS BESIDE THE SINGLE-PLAYER ONES, each read from records this run already keeps:
     // every line spoken through the Host player's own script, and whether the Host lay down after HER night began
     // (the follow) rather than before it (the race).

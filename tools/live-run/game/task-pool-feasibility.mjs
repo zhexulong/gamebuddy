@@ -478,7 +478,11 @@ export function estimateTaskPoolAtOpening({
     // whole pool is blocked.
     verdictCode:
       blocked ??
-      (feasible === 0
+      // THE DAY'S OWN TASK IS THE ONE THAT HAS TO BE POSSIBLE. A pool is not refused for a blocked task the schedule will
+      // not ask for (`paired-verify-29` opened a Farm holding seven feasible tasks with `dress_and_display` blocked), but a
+      // first task whose ground cannot exist - a carpet-tilled Farm, `paired-verify-17` - still refuses the boot, because
+      // that is the day this run would spend.
+      (rows[0]?.verdict === "infeasible" || feasible === 0
         ? (findings.find(
             (code) =>
               !code.startsWith("task_precondition_out_of_view:") &&
@@ -487,7 +491,7 @@ export function estimateTaskPoolAtOpening({
               // work to do and does not refuse a boot even then.
               !code.startsWith("task_precondition_needs_income:") &&
               !code.startsWith("task_precondition_needs_stock:"),
-          ) ?? `task_pool_blocked:${inVerdict("infeasible").join(",")}`)
+          ) ?? null)
         : null),
   });
 }
