@@ -205,9 +205,13 @@ function readFamilyRows(snapshot, requirement) {
     (family) => WHOLE_WORLD_FAMILIES.has(family) && Array.isArray(snapshot?.[family]),
   );
   if (decisive) return { satisfied: false, measured: true, detail };
-  if (unmeasured.length === requirement.families.length)
-    return { satisfied: false, measured: false, detail };
-  return { satisfied: false, measured: true, outOfView: true, detail: `${detail}; a target family is a window on the map` };
+  if (unmeasured.length === requirement.families.length) return { satisfied: false, measured: false, detail };
+  return {
+    satisfied: false,
+    measured: true,
+    outOfView: true,
+    detail: `${detail}; a target family is a window on the map`,
+  };
 }
 
 /**
@@ -326,7 +330,8 @@ function readPackKind(snapshot, requirement) {
       typeof row?.qualifiedItemId === "string" &&
       WEARABLE_ITEM_PREFIXES.some((prefix) => row.qualifiedItemId.startsWith(prefix)),
   );
-  if (matching.length > 0) return { satisfied: true, measured: true, detail: `${String(matching.length)} ${requirement.kind} rows` };
+  if (matching.length > 0)
+    return { satisfied: true, measured: true, detail: `${String(matching.length)} ${requirement.kind} rows` };
   return {
     satisfied: false,
     measured: true,
@@ -342,6 +347,19 @@ function readMoney(snapshot, requirement) {
     measured: true,
     detail: `${String(money)} of ${String(requirement.atLeast)} gold (${requirement.because})`,
   };
+}
+
+/**
+ * Whether an unmet requirement can be met from inside the world rather than being refused by it.
+ *
+ * <p>
+ * MONEY IS NOT A WORLD FACT, IT IS A MOMENT'S BALANCE: a farmer short of gold sells a crop and has it. Measuring 500
+ * gold as "this day cannot happen" refused the whole opening after one planting day (`paired-verify-28`), so a purse
+ * shortfall names the income it needs and never marks the task impossible.
+ * </p>
+ */
+function isSoftRequirement(requirement) {
+  return requirement?.fact === "money";
 }
 
 /**
@@ -377,8 +395,9 @@ export function estimateTaskPoolAtOpening({
     for (const requirement of signature) {
       const read = readRequirement(snapshot, requirement);
       if (read.satisfied === true) continue;
-      const prefix =
-        read.measured !== true
+      const prefix = isSoftRequirement(requirement)
+        ? "task_precondition_needs_income"
+        : read.measured !== true
           ? "task_precondition_not_measured"
           : read.outOfView === true
             ? "task_precondition_out_of_view"
@@ -388,8 +407,7 @@ export function estimateTaskPoolAtOpening({
       findings.push(code);
     }
     const verdict = codes.some(
-      (code) =>
-        code.startsWith("task_precondition_unmet:") || code.startsWith("task_precondition_undeclared:"),
+      (code) => code.startsWith("task_precondition_unmet:") || code.startsWith("task_precondition_undeclared:"),
     )
       ? "infeasible"
       : codes.length > 0
@@ -447,7 +465,10 @@ export function estimateTaskPoolAtOpening({
       blocked ??
       findings.find(
         (code) =>
-          !code.startsWith("task_precondition_out_of_view:") && !code.startsWith("task_precondition_not_measured:"),
+          !code.startsWith("task_precondition_out_of_view:") &&
+          !code.startsWith("task_precondition_not_measured:") &&
+          // A purse shortfall has a remedy inside the world (sell something), so it names work and does not refuse a boot.
+          !code.startsWith("task_precondition_needs_income:"),
       ) ??
       null,
   });
@@ -514,7 +535,9 @@ export function rereadDaySeedMarket({
   signatures = TASK_PRECONDITIONS,
 } = {}) {
   const signature = signatures?.[taskId];
-  const declared = Array.isArray(signature) ? signature.some((requirement) => requirement?.fact === "seed_market") : false;
+  const declared = Array.isArray(signature)
+    ? signature.some((requirement) => requirement?.fact === "seed_market")
+    : false;
   // A day whose declared world holds no seed counter has nothing to re-ask, and asking anyway would publish a fact about a
   // task nobody was given.
   if (!declared) return null;

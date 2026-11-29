@@ -508,3 +508,26 @@ test("a re-ask with no clock still publishes, and says the minute was unknown", 
   assert.equal(broke.gameMinutes, null);
   assert.equal(broke.code, "task_precondition_broken_at:unknown:seed_market:0");
 });
+
+/**
+ * A purse is a moment, not a world fact.
+ *
+ * <p>
+ * `paired-verify-28` refused to open a world with
+ * `paired_opening_task_pool_infeasible:…buy_seeds_and_expand_plot,town_market…` on a snapshot holding 500 gold, after a
+ * day in which she had spent it on seed. Money is not a capability the world withholds: a farmer short of coin sells a
+ * crop. The requirement now names the income it needs and leaves the task undecided, so the world opens and the day can
+ * ask her for it.
+ * </p>
+ */
+test("a purse shortfall names the income it needs instead of refusing the world", () => {
+  const reading = estimateTaskPoolAtOpening({
+    snapshot: { revision: 7, location: "Farm", money: 500, seedSupplyTargets: [] },
+    rotation: ["buy_seeds_and_expand_plot"],
+    signatures: { buy_seeds_and_expand_plot: [{ fact: "money", atLeast: 9000, because: "45 parsnip seeds" }] },
+  });
+  assert.equal(reading.readings[0].verdict, "undecided", "money alone never makes a task impossible");
+  assert.match(reading.readings[0].findings[0], /^task_precondition_needs_income:/u);
+  assert.equal(reading.infeasible, 0);
+  assert.equal(reading.verdictCode, null, "a boot is not refused for a balance");
+});
