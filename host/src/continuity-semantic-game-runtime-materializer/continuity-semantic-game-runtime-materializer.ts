@@ -200,9 +200,25 @@ function echoStatusReading(recorded: BodyProgramStatusResult["snapshot"]): BodyP
   });
 }
 
+/**
+ * The immediate return a background submission gets, or `undefined` when this call does not take that arm.
+ *
+ * `whyBackground` is which fact made the priority `background`: the caller asked for it, or this layer inferred it from
+ * `waitMs: 0` on a multi-node plan. The answer's `waitReason` names that fact instead of always saying
+ * `background_requested`, because a reader (and the model) cannot tell a request it made from one made for it, and the
+ * two differ in exactly the thing the reason code is for.
+ *
+ * THE `terminate` HINT IS THE BATCH'S DECISION, NOT THIS TOOL'S. Pi ends a turn early only when EVERY finalized result
+ * in the batch carries `terminate` (`@earendil-works/pi-agent-core` `types.d.ts`: "Early termination only happens when
+ * every finalized tool result in the batch sets this to true"), so a plan submitted beside another call keeps the turn
+ * running - which is the safe direction: a turn that does not end shows up in the next answer, while a turn this tool
+ * cannot end must never be treated as ended. The world fact that opens the next turn is published by the settlement
+ * path, so nothing is lost when the hint does not take effect here.
+ */
 function tryBackgroundImmediateReturn<TAnswer extends Record<string, unknown>>(
   params: unknown,
   effectivePriority: BodyProgramPriority,
+  whyBackground: PlanSelfWaitReason,
   accepted: boolean,
   planStatus: "compiled" | "partial",
   recorded: BodyProgramStatusResult["snapshot"],
@@ -215,7 +231,7 @@ function tryBackgroundImmediateReturn<TAnswer extends Record<string, unknown>>(
   return asyncPlanToolReturn(
     answerOf(planBatchAnswer(nodes, recorded, recordedNodesProgress(recorded)), {
       waited: false,
-      waitReason: PLAN_SELF_WAIT_REASON.backgroundRequested,
+      waitReason: whyBackground,
       priority: effectivePriority,
     }),
     shouldTerminateAsyncPlanTurn({
@@ -600,6 +616,8 @@ function createBodyProgramTools(
             const backgroundReturn = tryBackgroundImmediateReturn(
               params,
               effectivePriority,
+              // WHICH FACT MADE IT BACKGROUND: the caller's own `priority`, or the inference below it.
+              planSelfWaitReasonForBackground(readPlanPriority(params)),
               accepted,
               compiled.status,
               submitted.details.snapshot,
@@ -1384,6 +1402,12 @@ export const PLAN_SELF_WAIT_REASON = Object.freeze({
   callerAskedNever: "caller_asked_never",
   /** Caller marked the plan `background` without requesting a synchronous wait: returned immediately so background work does not block dialogue or reactive plans. */
   backgroundRequested: "background_requested",
+  /**
+   * THIS LAYER chose `background` for a submission that named none: a multi-node plan sent with `waitMs: 0` is
+   * "start it and let me know", and holding the turn for it would spend the wait the caller declined. Named apart from
+   * `backgroundRequested` because a reader cannot otherwise tell a request it made from one made for it.
+   */
+  backgroundInferred: "background_inferred",
   /** Player speech or an urgent interruption detached an active wait so the turn can respond immediately; the plan continues in background. */
   detachedForInterruption: "detached_for_interruption",
   /** The hold reached its total while the plan was still moving: the answer carries the progress, not a failure. */
@@ -1391,6 +1415,21 @@ export const PLAN_SELF_WAIT_REASON = Object.freeze({
 });
 
 export type PlanSelfWaitReason = (typeof PLAN_SELF_WAIT_REASON)[keyof typeof PLAN_SELF_WAIT_REASON];
+
+/**
+ * Which fact made a background submission background, in the words its answer carries.
+ *
+ * The caller's own `priority` and this layer's inference from `waitMs: 0` on a multi-node plan are two different facts,
+ * and the answer has to say which one it was: `background_requested` describes a request the model made, and telling it
+ * that when nobody asked is the answer overstating its own instruction.
+ */
+export function planSelfWaitReasonForBackground(
+  requestedPriority: BodyProgramPriority | undefined,
+): PlanSelfWaitReason {
+  return requestedPriority === undefined
+    ? PLAN_SELF_WAIT_REASON.backgroundInferred
+    : PLAN_SELF_WAIT_REASON.backgroundRequested;
+}
 
 export function resolvePlanSubmissionPriority(
   requested: BodyProgramPriority | undefined,

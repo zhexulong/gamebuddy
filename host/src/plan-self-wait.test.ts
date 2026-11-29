@@ -7,6 +7,7 @@ import { CompanionLoop } from "./companion-loop.js";
 import {
   PLAN_SELF_WAIT_REASON,
   planSelfWaitDecision,
+  planSelfWaitReasonForBackground,
   resolvePlanSubmissionPriority,
   shouldAutoDemotePlanToBackground,
   shouldTerminateAsyncPlanTurn,
@@ -473,7 +474,12 @@ test("a plan silent past the window ends inside it and names the step it is on",
 
 test("background skips wait by default, player interruption promotes omitted priority, and unfinished normal waits auto-demote", () => {
   assert.equal(PLAN_SELF_WAIT_REASON.backgroundRequested, "background_requested");
+  assert.equal(PLAN_SELF_WAIT_REASON.backgroundInferred, "background_inferred");
   assert.equal(PLAN_SELF_WAIT_REASON.detachedForInterruption, "detached_for_interruption");
+  // THE ANSWER NAMES WHICH FACT MADE IT BACKGROUND. `background_requested` describes a request the model made; when the
+  // priority came from this layer's own inference (a multi-node `waitMs: 0`), the answer must not claim the model asked.
+  assert.equal(planSelfWaitReasonForBackground("background"), PLAN_SELF_WAIT_REASON.backgroundRequested);
+  assert.equal(planSelfWaitReasonForBackground(undefined), PLAN_SELF_WAIT_REASON.backgroundInferred);
 
   // Explicit caller choice is never overridden.
   assert.equal(
