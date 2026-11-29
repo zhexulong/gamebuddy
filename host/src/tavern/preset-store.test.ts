@@ -7,7 +7,7 @@ import { canonicalHash } from "./artifact-store.js";
 import { bindWindowsStaleLockReclaimer } from "../path-lock.js";
 import { createBuildWindowsStaleLockReclaimer } from "../windows-stale-lock-reclaimer/index.js";
 import { type PresetDocument, validatePresetDocument, withPromptEnabled } from "./preset-document.js";
-import { PRESET_NAME_CHARS } from "./browser-contract/index.js";
+import { MAX_PRESET_ENTRY_IDENTIFIER_LENGTH, PRESET_NAME_CHARS } from "./browser-contract/index.js";
 import { createPresetStore, type PresetStore } from "./preset-store.js";
 
 // The store writes and deletes through the Host's path lock, whose release needs the reclaimer the runtime binds.
@@ -260,6 +260,17 @@ test("setEnabled refuses an identifier the preset does not carry, by name", asyn
       message: "preset_prompt_not_found:nope",
     });
     await assert.rejects(store.setEnabled("fixture", "", true), { message: "invalid_preset_request" });
+    // THE WRITER STOPS WHERE THE WIRE STOPS. The browser contract caps an entry identifier at
+    // `MAX_PRESET_ENTRY_IDENTIFIER_LENGTH`; this store used to accept any non-empty string, so the wire's cap had no
+    // writer bound to agree with (and `audit-totality`'s `bounds` class read the cap as governed by an unrelated module's
+    // constant instead). One character past the cap is refused here, with the same name an empty identifier gets - the
+    // request is malformed, not a missing entry - and one character inside it is still a lookup.
+    await assert.rejects(store.setEnabled("fixture", "x".repeat(MAX_PRESET_ENTRY_IDENTIFIER_LENGTH + 1), true), {
+      message: "invalid_preset_request",
+    });
+    await assert.rejects(store.setEnabled("fixture", "x".repeat(MAX_PRESET_ENTRY_IDENTIFIER_LENGTH), true), {
+      message: `preset_prompt_not_found:${`x`.repeat(MAX_PRESET_ENTRY_IDENTIFIER_LENGTH)}`,
+    });
   });
 });
 

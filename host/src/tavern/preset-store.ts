@@ -24,6 +24,9 @@ import {
   withPathLock,
 } from "../path-lock.js";
 import { readStrictJsonFile, STRICT_JSON_READER_MAX_BUDGET_BYTES } from "../strict-json-reader.js";
+// The wire's own ceiling for one entry identifier, so the writer stops where the browser boundary stops: a longer
+// identifier is refused HERE, by name, instead of travelling to a schema that would truncate it.
+import { MAX_PRESET_ENTRY_IDENTIFIER_LENGTH } from "./browser-contract/index.js";
 import { canonicalHash, canonicalJson } from "./artifact-store.js";
 import {
   type PresetDocument,
@@ -193,7 +196,12 @@ export function createPresetStore(paths: PresetStorePaths): PresetStore {
     },
 
     async setEnabled(presetId, identifier, enabled) {
-      if (typeof identifier !== "string" || identifier.length === 0 || typeof enabled !== "boolean")
+      if (
+        typeof identifier !== "string" ||
+        identifier.length === 0 ||
+        identifier.length > MAX_PRESET_ENTRY_IDENTIFIER_LENGTH ||
+        typeof enabled !== "boolean"
+      )
         throw new Error("invalid_preset_request");
       const id = validPresetId(presetId);
       const path = presetPath(id);
