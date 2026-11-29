@@ -60,22 +60,35 @@ const NOT_A_ROW = new Set(["suite_needs_restore"]);
 /** How short a statement is too short to name anything: an `owner` and a `detail` are both prose a reader acts on. */
 const STATEMENT_FLOOR = 12;
 
-/** The baseline as `Map<path, row>`, or `null` when this checkout carries none. */
+/**
+ * The baseline as `Map<path, row>` when this checkout carries one, or the reason it does not.
+ *
+ * ABSENT, EMPTY AND UNREADABLE ARE THREE DIFFERENT ANSWERS, which is the whole point of this shape: "nobody has recorded
+ * any debt yet" (absent - a red is a failure and the report says the mechanism is unfed), "a reading recorded that no
+ * suite is red" (empty - the normal state after the debt is paid), and "this file is not the document this reader
+ * accepts" (unreadable - a measurement gap, never a silent empty baseline). `null` used to stand for all three, so a
+ * corrupted baseline read as "no debt" and a dormant mechanism looked exactly like a clean one.
+ */
 export function readHeadTestsBaseline({ root }) {
   let text;
   try {
     text = readFileSync(join(root, HEAD_TESTS_BASELINE_PATH), "utf8");
-  } catch {
-    return null;
+  } catch (error) {
+    const code = error?.code;
+    return code === "ENOENT" ? { status: "absent" } : { status: "unreadable", detail: String(code ?? error) };
   }
   let document;
   try {
     document = JSON.parse(text);
   } catch {
-    return null;
+    return { status: "unreadable", detail: "not_json" };
   }
-  if (document?.schema !== HEAD_TESTS_BASELINE_SCHEMA || !Array.isArray(document.rows)) return null;
-  return new Map(document.rows.filter((row) => typeof row?.path === "string").map((row) => [row.path, row]));
+  if (document?.schema !== HEAD_TESTS_BASELINE_SCHEMA) return { status: "unreadable", detail: "schema_mismatch" };
+  if (!Array.isArray(document.rows)) return { status: "unreadable", detail: "rows_not_an_array" };
+  return {
+    status: "read",
+    rows: new Map(document.rows.filter((row) => typeof row?.path === "string").map((row) => [row.path, row])),
+  };
 }
 
 /** Why one row is not a row a reader can act on, or `null` when it is. */

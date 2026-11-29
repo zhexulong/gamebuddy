@@ -126,7 +126,14 @@
  *     silence;
  *   * a skipped test read as a passed one: `head_tests_skipped:` is its own word and is NOT counted in `files=`; a derived
  *     population whose every file was skipped is `head_tests_nothing_measured` (exit 2), because a suite that ran nothing
- *     agrees with itself;
+ *     agrees with itself. A skip has to be EARNED by the prerequisite, not by a word in the child's output: the only
+ *     environment skip is dotnet's own `NETSDK1004` naming a file this gate then checks is really absent, in a worktree
+ *     that holds no `project.assets.json` at all (`missingRestoreAssets`); a failing child that merely mentions the assets
+ *     file is a red;
+ *   * a baseline read as three different answers: `tools/head-tests-baseline.json` absent means no debt is recorded (the
+ *     report says so on its own `head_tests_baseline_absent:` line and every red stays a failure), a document the reader
+ *     does not accept is `head_tests_baseline_unreadable` (exit 2, never an empty baseline), and a recorded red is the
+ *     `baselined=` count that is neither a pass nor a failure;
  *   * a population derived from the WORKING TREE: the file list is `git diff-tree <rev>` and the tests, their import
  *     specifiers and their bytes are read from the worktree this gate proved is the commit - so a lane's uncommitted test
  *     cannot enter the population it is being judged by.
@@ -194,6 +201,7 @@ import {
   closeSync,
   copyFileSync,
   existsSync,
+  globSync,
   linkSync,
   mkdirSync,
   openSync,
@@ -671,9 +679,15 @@ export function runTestFile({
       reason:
         "windows_reclaimer_unavailable - this checkout has no verified native helper pair to bind, so the invocation refused rather than the commit",
     };
-  // A suite that shells out to `dotnet test --no-restore` cannot run in a bare worktree, and says so with the missing
-  // prerequisite's own code. That is an environment fact and never a row: CI restores the solution before its suite.
-  if (/stardew_receipt_parity_dotnet_failed|error NETSDK1004|project\.assets\.json/u.test(text))
+  // A SUITE WHOSE PREREQUISITE IS MISSING IS NOT A RED, and the proof is the prerequisite itself rather than a word in the
+  // child's output. The rule this replaces matched three substrings of the combined text
+  // (`stardew_receipt_parity_dotnet_failed|error NETSDK1004|project\.assets\.json`), so a failing test that merely
+  // MENTIONED the assets file - in an assertion message, a fixture path, a temp directory name - was recorded as skipped:
+  // a red turned green by a word. Now the diagnostic is parsed (`NETSDK1004` names the file it could not find), that file
+  // is checked against the filesystem, and the skip additionally requires the tree-derived fact that made it possible - a
+  // worktree with no NuGet restore at all.
+  const missingAssets = missingRestoreAssets(lines, { worktree });
+  if (missingAssets !== null)
     return {
       path: test.path,
       outcome: "skipped",
@@ -684,10 +698,43 @@ export function runTestFile({
       failure: null,
       owner: null,
       reason:
-        "suite_needs_restore - the suite runs `dotnet test --no-restore` over a project this worktree has not restored " +
-        "(`project.assets.json` absent); CI runs `dotnet restore GameBuddy.sln --locked-mode` before its suite",
+        `suite_needs_restore - dotnet reported NETSDK1004 for ${missingAssets}, which does not exist in this worktree ` +
+        "and no `project.assets.json` does either; CI runs `dotnet restore GameBuddy.sln --locked-mode` before its suite",
     };
   return { path: test.path, outcome: "failed", exitCode, ms, counts, tail, failure, owner };
+}
+
+/** Every `project.assets.json` this worktree holds: what a restore leaves behind, and what a bare checkout has none of. */
+export function restoredProjectAssets(worktree) {
+  try {
+    return globSync("**/obj/project.assets.json", {
+      cwd: worktree,
+      exclude: ["**/node_modules/**", ".git/**"],
+    });
+  } catch {
+    return [];
+  }
+}
+
+/**
+ * The assets file dotnet itself named and could not find, or `null` when the child did not report that at all.
+ *
+ * Three facts, each read from where it is authored: dotnet's own `NETSDK1004` line (stdout, sometimes prefixed by the
+ * project the error belongs to), the path that line names, and whether that path is really absent. The last one is what
+ * turns a diagnostic into a measurement: a stale message over a file that exists is not a missing prerequisite, and a
+ * worktree that carries restores is not a worktree whose suite cannot be measured.
+ */
+export function missingRestoreAssets(lines, { worktree, root = worktree }) {
+  const named = [];
+  for (const line of lines) {
+    const match = /error NETSDK1004: Assets file '([^']+)' not found/u.exec(line);
+    if (match !== null) named.push(match[1]);
+  }
+  if (named.length === 0) return null;
+  const absent = named.filter((path) => !existsSync(resolve(worktree, path)) && !existsSync(resolve(root, path)));
+  if (absent.length === 0) return null;
+  if (restoredProjectAssets(worktree).length > 0) return null;
+  return absent[0];
 }
 
 /**
@@ -809,11 +856,24 @@ export function measureHeadTests({
   // THE DEBT THIS GATE DOES NOT OWN. The reds that predate this reading are recorded by name; a red that is not recorded a
   // failure (this commit made it red, or it is new), and a row that turned green is a failure too - a row nobody removes
   // is how a baseline becomes a silence.
+  const baseline = readHeadTestsBaseline({ root });
+  // A BASELINE THAT CANNOT BE READ IS A GAP IN THE MEASUREMENT, not an empty one: the reader accepted nothing, so nothing
+  // here says which reds are the recorded debt. Blocked, with the reason the reader gave, and no row absorbed.
+  if (baseline.status === "unreadable")
+    return {
+      ...base,
+      outcome: "blocked",
+      code: "head_tests_baseline_unreadable",
+      detail:
+        `${HEAD_TESTS_BASELINE_PATH} is not the document this reader accepts (${baseline.detail}), so the reds this ` +
+        "commit's own files run cannot be told apart from recorded debt",
+    };
   const judged = judgeHeadTests({
     red: new Set(base.rows.filter((row) => row.outcome === "failed").map((row) => row.path)),
     ran: new Set(base.rows.map((row) => row.path)),
-    baseline: readHeadTestsBaseline({ root }),
+    baseline: baseline.status === "read" ? baseline.rows : new Map(),
   });
+  base.baselineAbsent = baseline.status === "absent";
   base.baselined = judged.baselined;
   base.findings = judged.findings;
   // `failed` is the UNRECORDED reds, because a recorded one is `baselined=` - the split the report has to keep apart.
@@ -1107,6 +1167,14 @@ export function headTestsLines(tests) {
     );
   for (const path of tests.baselined ?? [])
     lines.push(`head_tests_baselined:${path} recorded in ${HEAD_TESTS_BASELINE_PATH}`);
+  // THE MECHANISM SAYS WHETHER IT IS BEING FED. A checkout with no baseline document has no recorded debt, which is a legal
+  // state but not a silent one: the line names it, because "nothing is recorded" and "everything is recorded" read the
+  // same in `baselined=0` and only one of them means the reading is unfed.
+  if (tests.baselineAbsent === true)
+    lines.push(
+      `head_tests_baseline_absent:${HEAD_TESTS_BASELINE_PATH} - no debt is recorded, so every red file above is a failure; ` +
+        "a reading that measures real debt records it with `--update-head-tests-baseline`",
+    );
   for (const finding of tests.findings ?? [])
     if (finding.code !== "head_tests_failed_file")
       lines.push(`head_tests_baseline_stale:${finding.path} - ${finding.detail}`);

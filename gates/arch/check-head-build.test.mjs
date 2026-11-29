@@ -46,11 +46,19 @@ import test from "node:test";
 import {
   headTestsLines,
   measureHeadTests,
+  missingRestoreAssets,
   renderReport,
   runHeadBuild,
   runTestFile,
   worktreeBlockedReason,
 } from "./check-head-build.mjs";
+import {
+  HEAD_TESTS_BASELINE_PATH,
+  headTestsBaselineDocument,
+  headTestsBaselineRow,
+  judgeHeadTests,
+  readHeadTestsBaseline,
+} from "./head-tests-baseline.mjs";
 
 const roots = [];
 
@@ -392,7 +400,10 @@ test("a commit whose own test is red is a red reading, and it names the file", (
   assert.equal(reading.passed, 0);
   assert.equal(reading.failed, 1);
   assert.equal(reading.rows[0].counts.fail, 1);
-  assert.equal(headTestsLines(reading)[0], "head_tests files=1 passed=0 failed=1 [file: host/src/hello.test.ts]");
+  assert.equal(
+    headTestsLines(reading)[0],
+    "head_tests files=1 passed=0 failed=1 baselined=0 skipped=0 [file: host/src/hello.test.ts]",
+  );
 });
 
 test("a commit whose own test passes is one file, one exit code, no failure", () => {
@@ -401,7 +412,7 @@ test("a commit whose own test passes is one file, one exit code, no failure", ()
     run: testChildren({ child: { exit: 0, output: "ℹ tests 3\nℹ pass 3\nℹ fail 0\n" } }),
   });
   assert.equal(reading.outcome, "passed");
-  assert.match(headTestsLines(reading)[0], /^head_tests files=1 passed=1 failed=0$/u);
+  assert.match(headTestsLines(reading)[0], /^head_tests files=1 passed=1 failed=0 baselined=0 skipped=0$/u);
 });
 
 test("a commit that touched no test file is a population of zero, and that is a reading rather than a gap", () => {
@@ -485,7 +496,10 @@ test("a red test of the commit's own fails the run its two layers passed", () =>
   assert.equal(report.status, "failed");
   const text = rendered.lines.join("\n");
   assert.match(text, /host=0 mod=0 errors=0/u);
-  assert.match(text, /head_tests files=1 passed=0 failed=1 \[file: host\/src\/hello\.test\.ts\]/u);
+  assert.match(
+    text,
+    /head_tests files=1 passed=0 failed=1 baselined=0 skipped=0 \[file: host\/src\/hello\.test\.ts\]/u,
+  );
   assert.match(text, /a commit that compiles is not a commit whose own tests pass/u);
   assert.equal(rendered.exitCode, 1);
   assert.equal(existsSync(worktree), false);
@@ -498,4 +512,115 @@ test("the report says so when no test file was derived", () => {
   assert.match(text, /head_tests population=0 reason=<derived: the commit touched no test file> examined=1/u);
   assert.match(text, /no test file was derived from it, so no test of it was run/u);
   assert.equal(rendered.exitCode, 0);
+});
+
+/**
+ * THE PREREQUISITE IS READ, NOT GUESSED FROM A WORD.
+ *
+ * The classification this replaces matched three substrings of a child's combined output
+ * (`stardew_receipt_parity_dotnet_failed|error NETSDK1004|project\.assets\.json`), so a test that failed for a product
+ * reason while merely MENTIONING the assets file was recorded as skipped. Each case below is one of those words with the
+ * fact behind it missing, present, or verified.
+ */
+test("a failure that only mentions the assets file is a red, not a skip", () => {
+  const root = scratch("head-build-restore");
+  const testPath = "host/src/stardew-receipt-wire-parity.test.ts";
+  const reading = runTestFile({
+    worktree: root,
+    test: { path: testPath, runner: "ts" },
+    index: 0,
+    run: testChildren({
+      child: {
+        exit: 1,
+        output:
+          "✖ the parity suite names the file it could not read\nSillyTavern parity: project.assets.json missing?\n" +
+          "ℹ tests 1\nℹ pass 0\nℹ fail 1\n",
+      },
+    }),
+  });
+  assert.equal(reading.outcome, "failed", "a mention is not a diagnostic");
+  assert.equal(reading.failure, "✖ the parity suite names the file it could not read");
+});
+
+test("dotnet's own NETSDK1004 over a file that exists is not a missing prerequisite", () => {
+  const root = scratch("head-build-restore");
+  const assets = join(root, "integrations", "stardew", "tests", "Sample.Tests", "obj", "project.assets.json");
+  mkdirSync(dirname(assets), { recursive: true });
+  writeFileSync(assets, "{}\n");
+  const lines = [`  ${join(root, "Sample.Tests.csproj")} : error NETSDK1004: Assets file '${assets}' not found.`];
+  assert.equal(
+    missingRestoreAssets(lines, { worktree: root }),
+    null,
+    "a stale message over a real file proves nothing",
+  );
+  const absent = join(root, "integrations", "stardew", "tests", "Sample.Tests", "obj", "gone.json");
+  // The file really is absent, but this worktree HAS a restore, so the suite was not blocked by the environment.
+  assert.equal(
+    missingRestoreAssets([`error NETSDK1004: Assets file '${absent}' not found.`], { worktree: root }),
+    null,
+    "a worktree that carries restores is not a worktree whose suite cannot be measured",
+  );
+});
+
+test("a verified NETSDK1004 in a worktree with no restore at all is the one skip", () => {
+  const root = scratch("head-build-restore");
+  const absent = join(root, "integrations", "stardew", "tests", "Sample.Tests", "obj", "project.assets.json");
+  const lines = [`  ${join(root, "Sample.Tests.csproj")} : error NETSDK1004: Assets file '${absent}' not found.`];
+  assert.equal(missingRestoreAssets(lines, { worktree: root }), absent);
+  const reading = runTestFile({
+    worktree: root,
+    test: { path: "host/src/stardew-receipt-wire-parity.test.ts", runner: "ts" },
+    index: 0,
+    run: testChildren({ child: { exit: 1, output: `${lines[0]}\nℹ tests 0\nℹ pass 0\nℹ fail 1\n` } }),
+  });
+  assert.equal(reading.outcome, "skipped");
+  assert.match(reading.reason, /^suite_needs_restore - dotnet reported NETSDK1004 for /u);
+});
+
+/**
+ * THREE ANSWERS FROM THE BASELINE READER, and the third one is why this test exists: `null` used to stand for "absent",
+ * "empty" and "unreadable" at once, so a corrupted document read exactly like a clean one.
+ */
+test("the head-tests baseline separates absent, read and unreadable", () => {
+  const root = scratch("head-build-baseline");
+  assert.deepEqual(readHeadTestsBaseline({ root }), { status: "absent" });
+  const target = join(root, HEAD_TESTS_BASELINE_PATH);
+  mkdirSync(dirname(target), { recursive: true });
+  writeFileSync(target, "{ this is not json");
+  assert.equal(readHeadTestsBaseline({ root }).status, "unreadable");
+  writeFileSync(target, `${JSON.stringify({ schema: "wrong/v1", rows: [] }, null, 2)}\n`);
+  assert.equal(readHeadTestsBaseline({ root }).status, "unreadable");
+  writeFileSync(
+    target,
+    `${JSON.stringify(
+      headTestsBaselineDocument([
+        headTestsBaselineRow({
+          path: "host/src/x.test.ts",
+          detail: "✖ the suite disagrees with the product it covers",
+          owner: "host/src/product.ts:12",
+        }),
+      ]),
+      null,
+      2,
+    )}\n`,
+  );
+  const read = readHeadTestsBaseline({ root });
+  assert.equal(read.status, "read");
+  assert.equal(read.rows.size, 1);
+  // A recorded red is baselined, an unrecorded one is a finding, and a row that turned green is a finding too.
+  const judged = judgeHeadTests({
+    red: new Set(["host/src/x.test.ts", "host/src/y.test.ts"]),
+    ran: new Set(["host/src/x.test.ts", "host/src/y.test.ts"]),
+    baseline: read.rows,
+  });
+  assert.deepEqual(judged.baselined, ["host/src/x.test.ts"]);
+  assert.deepEqual(
+    judged.findings.map((finding) => `${finding.code}:${finding.path}`),
+    ["head_tests_failed_file:host/src/y.test.ts"],
+  );
+  const stale = judgeHeadTests({ red: new Set(), ran: new Set(["host/src/x.test.ts"]), baseline: read.rows });
+  assert.deepEqual(
+    stale.findings.map((finding) => finding.code),
+    ["head_tests_baseline_stale"],
+  );
 });
