@@ -56,10 +56,19 @@ const DERIVED_REGISTRY = [
   "] as const);",
 ].join("\n");
 function PROJECTION_TOOLS(sentence) {
+  // THE REAL SHAPE, INDENTED: the committed table is `export const … =
+  //   Object.freeze({
+  //     harvest_crop: "…",
+  //   });`
+  // and this fixture used to be written at column zero with two-space rows. That is why the suite was green while the
+  // committed tree was not: the reader matched an unindented close and exactly two spaces, so on the real file it read
+  // ZERO rows and the audit reported every descriptor-derived action as naming no target field (79 gaps, 2026-11-29).
   return [
-    "export const DECLARED_ACTION_TOOL_DESCRIPTIONS: Readonly<Record<string, string>> = Object.freeze({",
-    `  harvest_crop: "${sentence}",`,
-    "});",
+    "export const DECLARED_ACTION_TOOL_DESCRIPTIONS: Readonly<Record<string, string>> =",
+    "  Object.freeze({",
+    `    harvest_crop:
+      "${sentence}",`,
+    "  });",
     "for (const actionId of STARDEW_DESCRIPTOR_DERIVED_ACTION_IDS) {",
     "  tools.push(",
     "    makeGameActionTool({",
@@ -694,4 +703,38 @@ test("a tillability population of zero is blocked with its reason", () => {
     "zero population is blocked, never green",
   );
   assert.equal(report.tillability.examined, 0);
+});
+
+test("a mount whose sentence table cannot be read is one instrument gap, not one gap per action", () => {
+  // The family this closes: a reader that finds nothing used to look exactly like a tree whose every sentence is silent.
+  // Measured 2026-11-29 - an indented close brace made the locator answer `null` and 79 actions were reported as naming no
+  // target field, while each of those sentences names one. A zero-row reading now names the table the mount asked for and
+  // suppresses the per-action gaps it would otherwise manufacture.
+  const audit = (gameTools) =>
+    auditDiscoveryChannels({
+      surface: surface(),
+      models: MODEL,
+      protocol: PROTOCOL,
+      schema: schemaWith({ [FIELD]: {} }),
+      gameTools,
+      actionRegistry: DERIVED_REGISTRY,
+    });
+  const readable = PROJECTION_TOOLS(TOOL_DESC_OK);
+  assert.deepEqual(audit(readable).gaps, [], "the indented table is read, which is the shape the tree ships");
+
+  // A table the mount names but whose rows cannot be read: the mount's expression still resolves, the rows do not. This is
+  // the shape the pre-fix reader produced on the real file - the table found, zero rows - and it is written as a table whose
+  // only row is gone rather than as a reformat, so the arm is exercised for the reason it exists.
+  const unreadable = readable.replace(`    harvest_crop:\n      "${TOOL_DESC_OK}",\n`, "");
+  assert.notEqual(unreadable, readable, "the fixture must actually lose its row");
+  const gaps = audit(unreadable).gaps;
+  assert.ok(
+    gaps.some((gap) => gap.gap === "descriptor_sentence_table_unreadable:DECLARED_ACTION_TOOL_DESCRIPTIONS"),
+    `the unreadable table must be named once: ${JSON.stringify(gaps)}`,
+  );
+  assert.equal(
+    gaps.filter((gap) => gap.gap === "tool_does_not_name_target_field").length,
+    0,
+    "and it must not become one prose gap per action",
+  );
 });

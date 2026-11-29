@@ -839,7 +839,9 @@ export function declaredToolPresentation(source) {
   const described = new Map();
   const table = descriptorDerivedSentenceTable(String(source));
   if (table === null) return described;
-  for (const row of table.matchAll(/^ {2}([a-z0-9_]+):\s*"((?:[^"\\]|\\.)*)"/gmu)) described.set(row[1], row[2]);
+  // THE INDENT IS NOT A FACT. This read `^ {2}` - exactly two spaces - while the table's rows are indented four, so the
+  // table was found and every row was skipped, which is the same silent zero the close-brace bug produced one layer down.
+  for (const row of table.matchAll(/^\s+([a-z0-9_]+):\s*"((?:[^"\\]|\\.)*)",?$/gmu)) described.set(row[1], row[2]);
   return described;
 }
 
@@ -852,6 +854,18 @@ export function declaredToolPresentation(source) {
  * the per-mount reader above is the one that answers it.
  * </p>
  */
+/**
+ * The sentence table a mount reads, located by the mount's own expression.
+ *
+ * <p>
+ * THE CLOSE IS MATCHED BY BRACES, NOT BY A SPELLING. It was `text.indexOf("\n});")`, which is only true while the table
+ * declaration sits at column zero; once it became `export const …` closing with an indented `  });`, the locator returned
+ * `null` and `declaredToolPresentation` answered ZERO rows - and this audit then reported every descriptor-derived action as
+ * naming no target field (79 gaps, measured 2026-11-29) while every one of those sentences names its field. A reader that
+ * found nothing must say so, which is what `auditDiscoveryChannels` now does with `descriptor_sentence_table_unreadable`;
+ * this function's job is to not be that reader.
+ * </p>
+ */
 function descriptorDerivedSentenceTable(text) {
   const mount = /for \(const \w+ of STARDEW_DESCRIPTOR_DERIVED_ACTION_IDS\) \{/u.exec(text);
   if (mount === null) return null;
@@ -859,8 +873,26 @@ function descriptorDerivedSentenceTable(text) {
   if (read === null) return null;
   const at = text.indexOf(`const ${read[1]}`);
   if (at < 0) return null;
-  const end = text.indexOf("\n});", at);
-  return end < 0 ? null : text.slice(at, end);
+  const open = text.indexOf("{", at);
+  if (open < 0) return null;
+  let depth = 0;
+  for (let index = open; index < text.length; index += 1) {
+    const character = text[index];
+    if (character === "{") depth += 1;
+    else if (character === "}") {
+      depth -= 1;
+      if (depth === 0) return text.slice(at, index + 1);
+    }
+  }
+  return null;
+}
+
+/** The expression a derived mount reads its sentence from, or `null` when that block reads none. */
+export function descriptorSentenceTableName(source) {
+  const mount = /for \(const \w+ of STARDEW_DESCRIPTOR_DERIVED_ACTION_IDS\) \{/u.exec(String(source));
+  if (mount === null) return null;
+  const read = /description:\s*([A-Za-z_$][\w$]*)\[/u.exec(String(source).slice(mount.index));
+  return read === null ? null : read[1];
 }
 
 export function auditDiscoveryChannels({
@@ -923,6 +955,14 @@ export function auditDiscoveryChannels({
   // pattern anchored on tools.push would silently skip them and report a
   // "does not name its field" gap that is not real.
   const describedFields = new Map();
+  // A MOUNT THAT NAMES A TABLE THIS READING CANNOT RESOLVE IS A GAP IN THE INSTRUMENT, NOT 79 DEFECTS IN THE PROSE.
+  // Measured 2026-11-29: the locator looked for an unindented `\n});` and the row reader for exactly two spaces of
+  // indent, so `declaredToolPresentation` answered zero rows and every descriptor-derived action was reported as naming no
+  // target field - while every one of those sentences names its field. The population is derived here, so an empty one is
+  // named with the table the mount asked for and the audit stops saying "no action names its target".
+  const sentenceTable = descriptorSentenceTableName(gameTools);
+  const sentenceRows = sentenceTable === null ? null : declaredToolPresentation(gameTools);
+  const sentenceTableUnreadable = sentenceTable !== null && (sentenceRows === null || sentenceRows.size === 0);
   const chunks = gameTools.split(/makeGameActionTool\(\{/).slice(1);
   for (const chunk of chunks) {
     const visible = chunk.match(/\n\s*action: "([a-z0-9_]+)",/);
@@ -1003,7 +1043,13 @@ export function auditDiscoveryChannels({
       subject: ACTION_REGISTRY,
       gap: "descriptor_derived_action_ids_unreadable:STARDEW_DESCRIPTOR_DERIVED_ACTION_IDS",
     });
+  // Same discipline one hop over: a mount that names a sentence table, read as zero rows, cannot support any finding about
+  // the sentence - so the reading is named and the per-action gaps it would generate are suppressed (they are one defect,
+  // the instrument, repeated 79 times).
+  if (sentenceTableUnreadable)
+    gaps.push({ subject: TOOLS, gap: `descriptor_sentence_table_unreadable:${String(sentenceTable)}` });
   for (const row of rows) {
+    if (sentenceTableUnreadable) break;
     if (row.kind === "read_only") continue;
     if (
       planDeclaration !== null &&
