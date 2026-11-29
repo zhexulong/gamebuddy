@@ -163,7 +163,22 @@ internal static class FixtureGround
         }
         catch (InvalidOperationException)
         {
-            return null;
+            // A CANDIDATE COVERED IN GRASS OR WEEDS IS NOT A REFUSED WORLD, it is a tile the fixture may clear: the farm this
+            // fixture builds has been walked over by every run before it, so "some feature is already here" describes the
+            // grass those runs left, not a tile the engine cannot till (measured `paired-verify-37`:
+            // `props_wanted=12;props_placed=5;free_after_reservations=276` with the crop family placing nothing).
+            if (!farm.terrainFeatures.TryGetValue(tile, out StardewValley.TerrainFeatures.TerrainFeature? existing))
+                return null;
+            if (existing is not StardewValley.TerrainFeatures.Grass) return null;
+            farm.terrainFeatures.Remove(tile);
+            try
+            {
+                return RequireOrMakeSoil(farm, tile);
+            }
+            catch (InvalidOperationException)
+            {
+                return null;
+            }
         }
     }
 
