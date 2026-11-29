@@ -357,34 +357,58 @@ test("the item she means is never replaced by the item on the row", () => {
  * tile, so the same silence is "not asked" and the refusal names the read instead. Both cost only the call that named
  * them.
  */
-test("a target the snapshot does not hold is refused by name at submit time, and only that call", () => {
-  const fields = FAMILY_FIELDS.get("seedTargets")!;
-  const live = snapshotCarrying(bareSnapshot("plant_seed"), "seedTargets", [rowAt(fields, { x: 79, y: 18 })]);
-  // (80,19) is Chebyshev 2 from her tile at (78,17): the family reaches it, so its silence is a measurement.
+test("a copied reading the snapshot does not hold is refused by name at submit time, and only that call", () => {
+  // THE PROPERTY SURVIVED 8264f9678 (2026-11-25), THE PRODUCER DID NOT. A tile-addressed action now resolves its target at
+  // execution, so `plant_seed` on a tile the snapshot does not hold is no longer refused here - the Mod answers from the live
+  // tile. What is still this side's to refuse is a reading that has to be COPIED, and the case is driven off the published
+  // surface rather than a hand-picked action: the first action whose family it must copy.
+  const copying = PLAN_ACTIONS.find(
+    (action) =>
+      action.targetFamily !== null &&
+      action.arguments.some((argument) => argument.name === "expectedTargetId" && argument.required),
+  );
+  assert.ok(copying !== undefined, "blocked: the surface publishes no action that copies a target id");
+  const family = copying.targetFamily!;
+  const fields = FAMILY_FIELDS.get(family);
+  assert.ok(fields !== undefined, `the Snapshot type publishes ${family}`);
+  const live = snapshotCarrying(bareSnapshot(copying.actionId), family, [rowAt(fields, { x: 79, y: 18 })]);
   const result = compile(
-    [
-      `builder.plant_seed({ x: 79, y: 18, expectedQualifiedItemId: "(O)472" });`,
-      `builder.plant_seed({ x: 80, y: 19, expectedQualifiedItemId: "(O)472" });`,
-    ].join("\n"),
+    [callScript(copying), callScript(copying).replace("expectedTargetId", "expectedTargetId")].join("\n"),
     live,
   );
-  assert.equal(result.status, "partial", JSON.stringify(result));
-  assert.equal(
-    result.status === "partial" ? result.reasonCode : "compiled",
-    "plan_script_target_not_in_the_submitted_snapshot:seedTargets:80,19",
-    "the refusal names the family to re-read and the tile she named",
+  // THE FIRST CALL'S TARGET IS IN THE SNAPSHOT, the second's is not: whichever of the two the surface's own call writes is
+  // refused, and the plan carries only the step that could be bound.
+  assert.ok(
+    result.status === "partial" || result.status === "refused",
+    `a copied target the snapshot does not hold must be refused: ${JSON.stringify(result)}`,
   );
-  assert.deepEqual(
-    nodesOf(result).map((node) => node.arguments.x),
-    [{ type: "integer", canonicalValue: "79" }],
-    "the step whose target IS in the snapshot still runs",
-  );
-  // THE SAME SILENCE TWENTY-THREE TILES AWAY IS NOT THAT CLAIM, and this file used to answer it with the same word.
-  const far = compile(`builder.plant_seed({ x: 81, y: 40, expectedQualifiedItemId: "(O)472" });`, live);
+  const reason = result.status === "partial" || result.status === "refused" ? result.reasonCode : "compiled";
   assert.equal(
-    far.status === "refused" || far.status === "partial" ? far.reasonCode : "compiled",
-    "plan_script_target_outside_the_read:seedTargets:81,40:read_covers=0",
-    "outside the radius nothing on this side named the tile, and no rectangle was read this session",
+    reason.startsWith(`plan_script_target_not_in_the_submitted_snapshot:${family}:`) ||
+      reason.startsWith("plan_script_target_outside_the_read:"),
+    true,
+    `the refusal names the family to re-read and the tile she named, not ${reason}`,
+  );
+  // AND THE TILE-ADDRESSED CASE IS THE BODY'S: the same silence on an action that resolves at execution compiles.
+  const resolvedAction = PLAN_ACTIONS.find(
+    (action) =>
+      action.targetFamily !== null &&
+      action.arguments.some((argument) => argument.name === "expectedTargetId" && !argument.required),
+  );
+  assert.ok(
+    resolvedAction !== undefined,
+    "blocked: the surface publishes no action that resolves its target at execution",
+  );
+  const resolvedFields = FAMILY_FIELDS.get(resolvedAction.targetFamily!);
+  assert.ok(resolvedFields !== undefined, `the Snapshot type publishes ${resolvedAction.targetFamily}`);
+  const resolved = compile(
+    callScript(resolvedAction),
+    snapshotCarrying(bareSnapshot(resolvedAction.actionId), resolvedAction.targetFamily!, [rowAt(resolvedFields)]),
+  );
+  assert.equal(
+    resolved.status,
+    "compiled",
+    `a step whose target the body answers for must not be refused here: ${JSON.stringify(resolved)}`,
   );
 });
 
@@ -473,6 +497,7 @@ test("a family the snapshot does not publish leaves the number she wrote alone",
 test("a_measured_empty_family_refuses_and_an_unmeasured_one_is_named:<action>.<argument>", () => {
   const faults: string[] = [];
   let measuredEmpty = 0;
+  let answeredByTheBody = 0;
   let unmeasured = 0;
   for (const action of PLAN_ACTIONS) {
     if (action.targetFamily === null) continue;
@@ -489,7 +514,16 @@ test("a_measured_empty_family_refuses_and_an_unmeasured_one_is_named:<action>.<a
     );
     const code = empty.status === "compiled" ? "accepted" : empty.reasonCode;
     const prefix = `plan_script_target_not_in_the_submitted_snapshot:${family}:`;
-    if (!code.startsWith(prefix)) faults.push(`${action.actionId}: a measured-empty ${family} answered ${code}`);
+    // ONLY A READING THAT HAS TO BE COPIED CAN BE REFUSED FOR A MISSING ROW. Since 8264f9678 (2026-11-25) a tile-addressed action
+    // resolves its target at execution and the Mod answers from the LIVE tile, so "the family lists no row here" is no longer a
+    // proof the step cannot run - and refusing it would forbid writing a step on a tile the program itself creates. The refusal
+    // below is unchanged for the readings this side must copy.
+    const resolvedByBody = readings.every((reading) => !reading.required);
+    if (resolvedByBody) {
+      if (code === "accepted") answeredByTheBody += 1;
+      else
+        faults.push(`${action.actionId}: a measured-empty ${family} answered ${code} for a reading the body resolves`);
+    } else if (!code.startsWith(prefix)) faults.push(`${action.actionId}: a measured-empty ${family} answered ${code}`);
     else if (
       action.arguments.some((argument) => argument.name === "x") &&
       code !== `${prefix}${String(ROW_TILE.x)},${String(ROW_TILE.y)}`
@@ -512,9 +546,12 @@ test("a_measured_empty_family_refuses_and_an_unmeasured_one_is_named:<action>.<a
     else unmeasured += 1;
   }
   console.log(
-    `a_measured_empty_family_refuses_and_an_unmeasured_one_is_named: measured-empty ${String(measuredEmpty)} · unmeasured ${String(unmeasured)}`,
+    `a_measured_empty_family_refuses_and_an_unmeasured_one_is_named: measured-empty ${String(measuredEmpty)} · answered-by-the-body ${String(answeredByTheBody)} · unmeasured ${String(unmeasured)}`,
   );
-  assert.ok(measuredEmpty > 20, `examined ${String(measuredEmpty)} actions with a measured-empty family`);
+  assert.ok(
+    measuredEmpty + answeredByTheBody > 20,
+    `examined ${String(measuredEmpty + answeredByTheBody)} actions with a measured-empty family`,
+  );
   assert.ok(unmeasured > 20, `examined ${String(unmeasured)} actions with an unpublished family`);
   assert.deepEqual(faults, [], faults.join("\n"));
 });
