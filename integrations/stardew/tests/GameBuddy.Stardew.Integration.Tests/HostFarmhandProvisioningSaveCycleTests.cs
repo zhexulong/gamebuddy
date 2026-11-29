@@ -97,7 +97,10 @@ public sealed class HostFarmhandProvisioningSaveCycleTests : IDisposable
         binding.CabinId.Should().Be(CabinId);
         written.ConsumedRequestIds.Should().Contain(RequestId, "a replayed request must not be answered twice after a relaunch");
         Owed(this.world.Provisioner).Should().BeEmpty("the write is owed once; the next save has nothing to write");
-        IsQuarantined(this.world.Provisioner).Should().BeFalse();
+        IsQuarantined(this.world.Provisioner)
+            .Should()
+            .BeFalse(
+                $"a save that landed quarantines nothing; the Mod said: {string.Join(" | ", this.world.Monitor.Lines)}");
     }
 
     /// <summary>
@@ -177,6 +180,36 @@ public sealed class HostFarmhandProvisioningSaveCycleTests : IDisposable
     }
 
     /// <summary>
+    /// A WRITE THAT LANDS AND A HEARTBEAT THAT CANNOT ARE TWO DIFFERENT OUTCOMES.
+    ///
+    /// <para>
+    /// The advertisement used to ride the write's <c>try</c>, so an exception from the state read was reported as
+    /// <c>could not write Farmhand bindings into the native save</c> and quarantined with <c>save_persistence_failed</c>
+    /// while the store already held the binding and the obligation was already retired - a diagnosis that named the one
+    /// act which had succeeded. The fixture here makes the state read throw (a world with no options object, which is the
+    /// shape a partially loaded world has), and the assertions are the split: the row is in the store, the log says the
+    /// write landed and names the heartbeat, and the quarantine reason is the heartbeat's own.
+    /// </para>
+    /// </summary>
+    [Fact]
+    public void AWriteThatLandsButAHeartbeatThatCannot_KeepsTheWriteAndNamesTheHeartbeat()
+    {
+        Expect(this.world.Provisioner, Owed());
+        this.world.WithoutEngineOptions();
+
+        this.world.Invoke("OnSaving");
+
+        this.world.Data.Written.Should().NotBeNull("the durable write is the act that was owed, and it succeeded");
+        this.world.Data.Written!.Bindings.Should().ContainSingle().Which.CompanionId.Should().Be(CompanionId);
+        Owed(this.world.Provisioner).Should().BeEmpty("the obligation was retired by the write, not by the heartbeat");
+        IsQuarantined(this.world.Provisioner).Should().BeTrue("a heartbeat that cannot publish is terminal, but it is its own answer");
+        string log = string.Join(" | ", this.world.Monitor.Lines);
+        log.Should().Contain("could not publish the ready advertisement", "the failure must name the act that failed");
+        log.Should().NotContain("could not write Farmhand bindings", "the write succeeded; saying otherwise is a false diagnosis");
+        log.Should().Contain("advertisement_publication_failed");
+    }
+
+    /// <summary>
     /// A session that returns to the title screen owes nothing to a world that no longer exists, and the next launch
     /// reads the save on disk.
     /// </summary>
@@ -228,7 +261,6 @@ public sealed class HostFarmhandProvisioningSaveCycleTests : IDisposable
 
     private static bool IsQuarantined(object provisioner) =>
         (bool)typeof(HostFarmhandProvisioner).GetField("quarantined", BindingFlags.Instance | BindingFlags.NonPublic)!.GetValue(provisioner)!;
-
     /// <summary>
     /// A world with a Cabin that owns its Farmhand, the <c>Game1</c> statics <c>Context.IsWorldReady</c> and
     /// <c>Game1.IsMasterGame</c> dereference, and a provisioner whose only platform boundary - SMAPI's save data - is a
@@ -245,6 +277,13 @@ public sealed class HostFarmhandProvisioningSaveCycleTests : IDisposable
 
         internal RecordingSaveData Data { get; }
 
+        /// <summary>
+        /// WHAT THE MOD SAID. A swallowing monitor turns every refusal in this file into "the assertion failed", and the
+        /// reason - which of the save cycle's obligations the world could not carry - is exactly what a reader needs. The
+        /// fixture therefore keeps the lines, and a failing assertion quotes them.
+        /// </summary>
+        internal RecordingMonitor Monitor { get; } = new();
+
         internal Cabin Cabin { get; }
 
         private SaveCycleWorld()
@@ -257,6 +296,13 @@ public sealed class HostFarmhandProvisioningSaveCycleTests : IDisposable
             Game1.multiplayerMode = 0;
 
             Game1.game1 = (Game1)FormatterServices.GetUninitializedObject(typeof(Game1));
+            // `Game1.options` is a property over `game1.instanceOptions`, and the provisioning heartbeat's state read
+            // dereferences it (`HostFarmhandProvisioner.GetHostState` asks `options.enableServer`). A headless world has no
+            // options object at all, so the fixture gives the one the engine reads - an uninitialized `Options`, whose own
+            // default is `enableServer: false`. The result is the answer a single-player host gives: `host_not_ready`, so
+            // the advertisement is withdrawn, which is exactly what a save cycle does to a heartbeat.
+            var options = (Options)FormatterServices.GetUninitializedObject(typeof(Options));
+            SetInstanceField(Game1.game1, "instanceOptions", options);
             var worldState = (NetRoot<NetWorldState>)FormatterServices.GetUninitializedObject(typeof(NetRoot<NetWorldState>));
             worldState.Value = new NetWorldState();
             WorldStateField.SetValue(null, worldState);
@@ -272,7 +318,7 @@ public sealed class HostFarmhandProvisioningSaveCycleTests : IDisposable
             string directory = Path.Combine(Path.GetTempPath(), $"gamebuddy-save-cycle-{Guid.NewGuid():N}");
             Directory.CreateDirectory(directory);
             object provisioner = RuntimeHelpers.GetUninitializedObject(typeof(HostFarmhandProvisioner));
-            SetField(provisioner, "monitor", new DummyMonitor());
+            SetField(provisioner, "monitor", this.Monitor);
             SetField(provisioner, "config", new HostFarmhandProvisioningConfig { SessionToken = new string('a', 16) });
             SetField(provisioner, "sessionDirectory", directory);
             SetField(provisioner, "sessionNonce", "session_01");
@@ -299,6 +345,9 @@ public sealed class HostFarmhandProvisioningSaveCycleTests : IDisposable
         }
 
         internal static SaveCycleWorld Create() => new();
+
+        /// <summary>The state the heartbeat reads through <c>Game1.options</c>, removed: a world that cannot describe itself.</summary>
+        internal void WithoutEngineOptions() => SetInstanceField(Game1.game1, "instanceOptions", null);
 
         /// <summary>The Mod's own save-cycle handler, and the private body it calls, by the names they are declared with.</summary>
         internal void Invoke(string name) =>

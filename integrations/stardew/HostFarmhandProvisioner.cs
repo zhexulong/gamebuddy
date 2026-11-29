@@ -210,15 +210,12 @@ internal sealed class HostFarmhandProvisioner
             }
             this.helper.Data.WriteSaveData(FarmhandProvisioningProtocol.SaveDataKey, bindings);
             this.bindingsWrittenByThisProcess = bindings;
-            // A NEW BINDING IS ONLY USABLE IF THE NEXT ADVERTISEMENT CARRIES IT. The attachment flow refuses a manifest whose cabin row is
-            // older than the manifest itself (`stardew_manifest_binding_not_yet_published`), so the writer publishes the row it just wrote
-            // instead of waiting for the next tick - measured 2026-11-27 on a fresh save, where the first binding ever written was exactly the
-            // one the advertisement had not seen yet.
-            this.PublishAdvertisement(DateTimeOffset.UtcNow.ToUnixTimeMilliseconds());
+            int written = owed.Count;
             this.monitor.Log(
-                $"GameBuddy wrote {owed.Count.ToString(System.Globalization.CultureInfo.InvariantCulture)} Farmhand binding(s) into the engine's save cycle; the next launch finds them instead of provisioning the Cabin again.",
+                $"GameBuddy wrote {written.ToString(System.Globalization.CultureInfo.InvariantCulture)} Farmhand binding(s) into the engine's save cycle; the next launch finds them instead of provisioning the Cabin again.",
                 LogLevel.Info);
             owed.Clear();
+            this.PublishAdvertisementAfterSave(written);
         }
         catch (Exception exception)
         {
@@ -235,6 +232,40 @@ internal sealed class HostFarmhandProvisioner
                 $"GameBuddy could not write Farmhand bindings into the native save: {exception.GetType().Name}; the Farmhand stays in this world unrecorded for later launches, and provisioning is quarantined.",
                 LogLevel.Error);
             this.EnterQuarantine("save_persistence_failed");
+            return;
+        }
+    }
+
+    /// <summary>
+    /// The advertisement that follows a write, under its OWN handler.
+    ///
+    /// <para>
+    /// THE TWO ACTS ARE NOT ONE. The write above is durable - it records the binding the next launch finds - while the
+    /// advertisement is a heartbeat that is allowed to be absent for a beat (the Host treats its absence as "wait").
+    /// Both used to sit in one <c>try</c>, so an exception from the advertisement was caught by the writer's handler and
+    /// reported as <c>could not write Farmhand bindings into the native save</c>: a false diagnosis of an act that had
+    /// already succeeded, with the write's evidence (the store, the retired obligation) still on disk. Measured
+    /// 2026-11-29 in this file's own fixture, where the state read threw and the log claimed the write had failed.
+    /// </para>
+    /// <para>
+    /// A NEW BINDING IS ONLY USABLE IF THE NEXT ADVERTISEMENT CARRIES IT. The attachment flow refuses a manifest whose
+    /// cabin row is older than the manifest itself (<c>stardew_manifest_binding_not_yet_published</c>), so the writer
+    /// publishes the row it just wrote instead of waiting for the next tick - measured 2026-11-27 on a fresh save, where
+    /// the first binding ever written was exactly the one the advertisement had not seen yet.
+    /// </para>
+    /// </summary>
+    private void PublishAdvertisementAfterSave(int written)
+    {
+        try
+        {
+            this.PublishAdvertisement(DateTimeOffset.UtcNow.ToUnixTimeMilliseconds());
+        }
+        catch (Exception exception)
+        {
+            this.monitor.Log(
+                $"GameBuddy wrote {written.ToString(System.Globalization.CultureInfo.InvariantCulture)} Farmhand binding(s) into the native save, but could not publish the ready advertisement: {exception.GetType().Name}/{exception.Message}; provisioning is quarantined.",
+                LogLevel.Error);
+            this.EnterQuarantine("advertisement_publication_failed");
         }
     }
 
