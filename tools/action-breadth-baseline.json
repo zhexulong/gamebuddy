@@ -119,6 +119,24 @@
       "recordedOn": "2026-11-07",
       "measured": "24 distinct actions in 11 families over 379 executions, largest single action 22% (break_rock) - the widest multiday day on this machine out of the 172 multiday bundles that carry an attempted list",
       "addressableNotRecorded": "this bundle predates `snapshotCensus`, so the gate measures it as not_measured:no_snapshot_census and records no width for it; the coverage dimension is compared against `coverageFloor` instead, and the first census-bearing multiday run that beats the floor re-records the floor's action ids"
+    },
+    "paired_live": {
+      "label": "paired-verify-34",
+      "attempted": 19,
+      "addressable": null,
+      "families": 10,
+      "familiesAttempted": {
+        "resource_gathering": 5,
+        "modal_handling": 1,
+        "movement_navigation": 3,
+        "expression": 1,
+        "world_navigation": 1,
+        "inventory_items": 1,
+        "farming_crops": 4,
+        "shops_economy": 1,
+        "world_lifecycle": 1,
+        "npc_social": 1
+      }
     }
   },
   "exclusions": [
