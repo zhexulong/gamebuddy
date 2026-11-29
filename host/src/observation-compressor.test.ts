@@ -253,3 +253,32 @@ test("switching held item while stationary idle does not fragment State-Key RLE 
   const digest = compressor.formatDigest(baseMs + 90_000);
   assert.ok(digest.includes("MockPlayer@Farm(53,13) idle 2m"), `unexpected digest: ${digest}`);
 });
+
+test("re-reading the same snapshot revision does not extend the span's measured duration", () => {
+  // The digest prints a span's DURATION (`formatAgeShort(span.endMs - span.startMs)`), so a poll that hands back the
+  // snapshot it already read used to measure the poll rate: five reads of ONE revision a minute apart printed "1m" for a
+  // span in which nothing in the world had happened.
+  const compressor = createObservationCompressor();
+  const baseMs = 5_000_000;
+  const row = {
+    location: "Farm",
+    x: 40,
+    y: 9,
+    name: "HostPlayer",
+    facing: "down",
+    heldQualifiedItemId: "(T)Hoe",
+    heldDisplayName: "Hoe",
+    doing: "using_tool",
+    emote: "none",
+  } as const;
+  compressor.observeSnapshot(farmerSnapshot(7, [row], 900), baseMs);
+  compressor.observeSnapshot(farmerSnapshot(7, [row], 900), baseMs + 30_000);
+  compressor.observeSnapshot(farmerSnapshot(7, [row], 900), baseMs + 60_000);
+  // Nothing in the world changed between those three reads, so there is no multi-frame history to describe - and, the
+  // point of the fix, no "1m" duration claim manufactured out of the poll rate.
+  assert.equal(compressor.formatDigest(baseMs + 60_000), "", "three reads of one revision must not become a duration");
+  // A new revision IS a new observation, and the span grows by exactly that gap (90 s -> "2m" at this rounding).
+  compressor.observeSnapshot(farmerSnapshot(8, [row], 900), baseMs + 90_000);
+  const grew = compressor.formatDigest(baseMs + 90_000);
+  assert.ok(grew.includes("using_tool 2m"), `a new revision must extend the span: ${grew}`);
+});

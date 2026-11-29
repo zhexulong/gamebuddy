@@ -250,8 +250,14 @@ export function createObservationCompressor(
     },
     observeSnapshot(snapshot: Snapshot, nowMs: number = Date.now()): void {
       if (snapshot === null || typeof snapshot !== "object") return;
-      if (typeof snapshot.revision === "number" && snapshot.revision < lastRevision) return;
-      if (typeof snapshot.revision === "number") lastRevision = snapshot.revision;
+      const revision = typeof snapshot.revision === "number" ? snapshot.revision : undefined;
+      if (revision !== undefined && revision < lastRevision) return;
+      // THE SAME REVISION IS THE SAME OBSERVATION, and re-reading it must not extend anything. `endMs` is printed as the
+      // span's DURATION, so a poll that hands back the snapshot it already read would otherwise measure the poll rate:
+      // a span observed every 10 s for a minute printed "1m" while nothing in the world had changed. Only a new revision
+      // is a new sample; a label-only snapshot (no revision) keeps the old behaviour because nothing can be deduped there.
+      if (revision !== undefined && revision === lastRevision) return;
+      if (revision !== undefined) lastRevision = revision;
 
       const rows = snapshot.otherFarmers;
       if (rows === undefined) return;
