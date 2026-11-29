@@ -130,6 +130,13 @@ export const L0_GATES = Object.freeze([
   // `assets/tavern/presets/PERSONA-REVISION.md` in the same commit. 2.0 s here (three git spawns, batched), and it
   // names the drifting field rather than a file.
   "gates/product/check-persona-prose.mjs",
+  // The sleep mechanic is one set of numbers taught by four presets in four voices, and nothing compared them: the curfew
+  // hour is the ENGINE's (`Game1.cs` passes the player out at `timeOfDay >= 2600`), the stopping hour is the product's
+  // margin, and each preset wrote its own copy. Measured 2026-11-29: three books and two cards carried 39 claims, and a
+  // single edited preset could have taught 03:00 with nothing red. This rung reads the engine's own line for the curfew
+  // (blocked, never green, when that line is gone) and judges each claim by its OWN span - a pass-out hour must equal the
+  // engine's, a stopping hour must not be past the margin, a bed time must not be past the curfew. Pure file reads.
+  "gates/product/check-curfew-mechanism-agreement.mjs",
   // Where a delivered line's CEILING comes from. The delivery cut every turn's speech at 80 characters - 77 with the
   // reaction sound - while the presentation transport carries 4,000 and the bubble clamps its own two lines with `…`;
   // measured on `round62` (90 turns carried text, 70 delivered a bubble), 18 turns lost their tails for it: 533 characters,
