@@ -771,6 +771,66 @@ export function remedyForRefusal(reasonCode: string | null, detail: string | nul
     // at all can move the scene along. One sentence covered both, so a run that met a box it could have advanced read
     // "no action can run" and retried until it gave up - measured: four retries over twenty minutes, then
     // "Persistent cutscene ... I just wait."
+    // CODES THE MOD DECLARES THAT HAD NO SENTENCE. Each of these reached the Agent as a bare token. Some are also
+    // rendered by the body-hold or journal path; a sentence here is that floor, not a second authority on the fact.
+    case "native_body_timer":
+      return {
+        action: "stardew_observe",
+        guidance:
+          "The body is still finishing a native timer (a tool swing or an action animation). Observe once more " +
+          "instead of re-sending the request; the timer ends on a game frame, not on a retry.",
+      };
+    case "native_world_transient":
+      return {
+        action: "stardew_observe",
+        guidance:
+          "The world was mid-update when this request arrived, so it was refused before anything happened. " +
+          "Observe again and send against the fresh revision rather than repeating the same request.",
+      };
+    case "navigation_warp_arrived_on_another_map":
+      return {
+        action: "stardew_read_scene",
+        guidance:
+          "The walk ended on a different map than the one the destination was named in (a warp fired on the way). " +
+          "Read the scene to learn where she stands now, then plan from there instead of re-sending the walk.",
+      };
+    case "navigation_warp_not_local_player":
+      return {
+        action: "stardew_plan_work",
+        guidance:
+          "A warp fired but it moved another player, not her, so her body never travelled. Name a destination she " +
+          "can walk to on this map in the plan; the same walk request cannot move her.",
+      };
+    case "not_home":
+      return {
+        action: "stardew_plan_work",
+        guidance:
+          "This action only runs at home and she is elsewhere. Walk home first, or choose the action that does this " +
+          "from where she stands; repeating it here cannot change where she is.",
+      };
+    case "program_stopped_with_unknown_dispatch":
+      return {
+        action: "stardew_observe",
+        guidance:
+          "A program stopped while it still had a dispatch whose native outcome was never read. Read the program " +
+          "status before submitting anything new: the action may already have happened, and sending it again would " +
+          "repeat an unknown side effect.",
+      };
+    case "target_off_map":
+      return {
+        action: "stardew_plan_work",
+        guidance:
+          "The named target stands on a map she is not in, so the request can never be admitted from here. Name a " +
+          "target on the current map, or travel there first.",
+      };
+    case "undeclared_native_writer":
+      return {
+        action: "stardew_observe",
+        guidance:
+          "Nothing this session published writes to that target, so the action was refused before dispatch. Observe " +
+          "and pick a target the world actually offered; the same request has no writer to land on.",
+      };
+
     case "cutscene_active": {
       const dialogueBox = evidenceField(detail, "dialogue_box");
       const isQuestion = evidenceField(detail, "is_question");
