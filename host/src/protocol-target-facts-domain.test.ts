@@ -213,7 +213,7 @@ const DECLARED_NARROWINGS: readonly DeclaredNarrowing[] = [
   {
     declaredType: "int",
     accepts: "[0, 1000]",
-    count: 109,
+    count: 113,
     reason:
       "a tile coordinate. `isTileCoordinate` bounds every one of them, and the Mod's own discovery clamps to the same " +
       "range before publishing - `DiscoverWeedTargets` and `DiscoverGrassTargets` both spell out `>= 0 && <= 1000`. A " +
@@ -228,7 +228,10 @@ const DECLARED_NARROWINGS: readonly DeclaredNarrowing[] = [
       "pass-through to `isRefillWateringCanTargetFact` that neither gate could follow until this change - the family was " +
       "invisible to BOTH, so its two coordinates are counted here for the first time). Neither of those two families " +
       "applies a discovery clamp: a map wider or taller than 1000 tiles would publish a coordinate the Host refuses, " +
-      "which is the residual risk this entry records rather than hides.",
+      "which is the residual risk this entry records rather than hides. Two families joined since, each carrying the " +
+      "tile it sits on: `animalProductTargets` (`BridgeAnimalProductTarget`'s `int X, int Y`, " +
+      "BridgeProtocolModels.cs:930) and `artifactSpotResultTargets` (`BridgeArtifactSpotResultTarget`'s `int X, int Y`, " +
+      "BridgeProtocolModels.cs:674-678).",
   },
   {
     declaredType: "int",
@@ -498,8 +501,13 @@ const DECLARED_NARROWINGS: readonly DeclaredNarrowing[] = [
   {
     declaredType: "int",
     accepts: "[1, int.MaxValue+)",
-    count: 1,
-    reason: "a positive stack the Host floors at 1; a collected crab pot's `outputStack` is never zero.",
+    count: 3,
+    reason:
+      "a positive quantity: a collected crab pot's `outputStack` (`BridgeCrabPotCollectTarget.OutputStack`, " +
+      "BridgeProtocolModels.cs:652 - the pot holds it, so a published row never carries zero), and " +
+      "`soilTiles.blockW`/`blockH`, the WIDTH and HEIGHT of the connected strip that tile belongs to " +
+      "(BridgeProtocolModels.cs:283-297: the axis-aligned box of every tile reachable by a cardinal step over ground a " +
+      "patch can be opened in, measured over the whole map) - a strip is at least the one tile it was measured from.",
   },
   {
     declaredType: "int",
@@ -742,5 +750,14 @@ function parseInterval(text: string): Interval {
  * Each row above carries its reason in `DECLARED_NARROWINGS`, and each of those reasons names the code that writes the
  * field. Declaring 183 would have encoded the hole this change closes: a family invisible to BOTH censuses is not a
  * family with no narrowings, it is one nobody measured.
+ *
+ * RAISED FROM 185 TO 191, row by row again:
+ *
+ * <pre>
+ *   185
+ *   + 4   `int [0, 1000]`            109 -> 113  animalProductTargets' and artifactSpotResultTargets' tile pairs
+ *   + 2   `int [1, int.MaxValue+)`     1 -> 3    soilTiles.blockW/blockH, the connected strip's own dimensions
+ *   = 191
+ * </pre>
  */
-const NARROWING_CEILING = 185;
+const NARROWING_CEILING = 191;
