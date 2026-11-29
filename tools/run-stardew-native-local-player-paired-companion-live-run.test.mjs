@@ -2140,6 +2140,50 @@ test("waitForCompanionSpeech recognizes presented companion chat bubbles as well
   assert.deepEqual(result.bubbles, ["先割草，再搬石头。"]);
 });
 
+test("a reply she said in the game's chat arrives even when the session file never shows the question", async () => {
+  // Measured in `paired-verify-27`: the stance gate recorded `companion_never_answered:150000` for a farmer who had
+  // answered in the game's own chat 77 s earlier, because the reply search was gated on finding the question in a
+  // session file that is rewritten as history folds. The mark and this process's clock are what order the turn.
+  const { waitForCompanionSpeech } = await import("./run-stardew-native-local-player-paired-companion-live-run.mjs");
+  const { mkdtempSync, writeFileSync, rmSync } = await import("node:fs");
+  const { join } = await import("node:path");
+  const { tmpdir } = await import("node:os");
+  const dir = mkdtempSync(join(tmpdir(), "paired-chat-reply-"));
+  try {
+    const sessionPath = join(dir, "session.jsonl");
+    writeFileSync(
+      sessionPath,
+      `${JSON.stringify({ type: "message", timestamp: "2026-11-29T14:15:53.896Z", message: { role: "user", content: "门前那条长地里大半土铲不动" } })}\n`,
+      "utf8",
+    );
+    let t = 0;
+    const result = await waitForCompanionSpeech({
+      receipts: [
+        Object.freeze({
+          actionId: "send_multiplayer_chat",
+          payload: { text: "门前那条长地里大半土铲不动，能下锄的就零散几块，我先把翻出来的那批种上。" },
+          atEpochMs: 500,
+        }),
+      ],
+      fromIndex: 0,
+      sessionJsonlPath: sessionPath,
+      fromSessionLineIndex: 0,
+      promptText: "东头那地儿，先弄草还是先搬石头？我有选择恐惧症，你定。",
+      dispatchedAtMs: 400,
+      timeoutMs: 1_000,
+      now: () => {
+        t += 100;
+        return t;
+      },
+      pollMs: 1,
+    });
+    assert.equal(result.arrived, true, `her chat reply was not read: ${result.reasonCode ?? ""}`);
+    assert.match(result.text, /大半土铲不动/u);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
 test("runPairedLiveRun stages morningLines inside onLaunchCreated before materialize finishes and does not double-speak", async () => {
   const { runPairedLiveRun } = await import("./run-stardew-native-local-player-paired-companion-live-run.mjs");
   const { mkdtempSync, readFileSync, rmSync, writeFileSync } = await import("node:fs");
@@ -2285,6 +2329,7 @@ test("waitForCompanionSpeech skips pre-gate presentation pieces emitted before t
       sessionJsonlPath: sessionPath,
       fromSessionLineIndex: 0,
       promptText: gatePrompt,
+      dispatchedAtMs: Date.parse(gateUserAt),
       timeoutMs: 1_000,
       now: () => {
         t += 100;
@@ -2307,6 +2352,7 @@ test("waitForCompanionSpeech skips pre-gate presentation pieces emitted before t
       sessionJsonlPath: sessionPath,
       fromSessionLineIndex: 0,
       promptText: gatePrompt,
+      dispatchedAtMs: Date.parse(gateUserAt),
       timeoutMs: 1_000,
       now: () => {
         t += 100;

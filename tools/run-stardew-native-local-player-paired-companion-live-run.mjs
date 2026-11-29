@@ -2350,6 +2350,9 @@ export async function runPairedLiveRun({
       const fromSessionLineIndex = sessionLineCount(currentSessionPath);
       const mark = receipts.length;
       const presentationMark = presentationPieces.length;
+      // THE MOMENT THE QUESTION LEFT, from this process's clock: the reply is matched by "after this mark", not by what
+      // the rewritable session file says about when it was written.
+      const dispatchedAtMs = now();
       const spoken = await askCompanion([entry.gate.prompt]);
       const resolvedSessionPath =
         typeof session?.artifacts?.sessionJsonlPath === "function"
@@ -2363,6 +2366,7 @@ export async function runPairedLiveRun({
         sessionJsonlPath: resolvedSessionPath,
         fromSessionLineIndex,
         promptText: entry.gate.prompt,
+        dispatchedAtMs,
         timeoutMs: COMPANION_TURN_WAIT_MS,
         now,
         pollMs,
@@ -3156,51 +3160,54 @@ export async function waitForCompanionSpeech({
   sessionJsonlPath = null,
   fromSessionLineIndex = 0,
   promptText = null,
+  dispatchedAtMs = null,
   timeoutMs,
   now,
   pollMs,
 }) {
   const deadline = now() + timeoutMs;
+  // THE ORDER IS THE MARK, NOT THE FILE. `fromIndex` is taken before the question is sent, so any receipt or bubble after
+  // it belongs to this turn; the probe below only says whether the question reached her. It used to GATE the search, and
+  // when the prompt was not found from the recorded line index - the session file is rewritten as history folds - the
+  // loop never looked at her reply at all. `paired-verify-27` recorded `companion_never_answered:150000` for a farmer who
+  // had answered in the game's own chat 77 s earlier, so the ordering authority is this process's clock.
+  const deliveredAtMs = promptDeliveredAtFromSessionJsonl({
+    sessionJsonlPath,
+    fromLineIndex: fromSessionLineIndex,
+    promptText,
+  }).deliveredAtMs;
+  const since = Number.isFinite(dispatchedAtMs) ? dispatchedAtMs : -Infinity;
   while (now() < deadline) {
-    const gate = promptDeliveredAtFromSessionJsonl({
-      sessionJsonlPath,
-      fromLineIndex: fromSessionLineIndex,
-      promptText,
-    });
-    if (!gate.gated || gate.deliveredAtMs !== null) {
-      const said = receipts
-        .slice(fromIndex)
-        .find(
-          (receipt) =>
-            receipt.actionId === "send_multiplayer_chat" &&
-            (gate.deliveredAtMs === null || !Number.isFinite(receipt?.atEpochMs)
-              ? true
-              : receipt.atEpochMs >= gate.deliveredAtMs),
-        );
-      if (said !== undefined) {
-        const text = chatTextOfReceipt(said);
-        return Object.freeze({
-          arrived: true,
-          text,
-          bubbles: text ? Object.freeze([text]) : undefined,
-          actionId: said.actionId,
-        });
-      }
-      const presented = presentationPieces
-        .slice(fromPresentationIndex)
-        .filter((piece) =>
-          gate.deliveredAtMs === null || !Number.isFinite(piece?.atMs) ? true : piece.atMs >= gate.deliveredAtMs,
-        )
-        .map((piece) => String(piece?.text ?? "").trim())
-        .filter((text) => text.length > 0);
-      if (presented.length > 0) {
-        return Object.freeze({
-          arrived: true,
-          text: presented.join("\n"),
-          bubbles: Object.freeze(presented),
-          actionId: "companion_presentation",
-        });
-      }
+    const said = receipts
+      .slice(fromIndex)
+      .find(
+        (receipt) =>
+          receipt.actionId === "send_multiplayer_chat" &&
+          (!Number.isFinite(receipt?.atEpochMs) || receipt.atEpochMs >= since),
+      );
+    if (said !== undefined) {
+      const text = chatTextOfReceipt(said);
+      return Object.freeze({
+        arrived: true,
+        text,
+        bubbles: text ? Object.freeze([text]) : undefined,
+        actionId: said.actionId,
+        deliveredAtMs,
+      });
+    }
+    const presented = presentationPieces
+      .slice(fromPresentationIndex)
+      .filter((piece) => !Number.isFinite(piece?.atMs) || piece.atMs >= since)
+      .map((piece) => String(piece?.text ?? "").trim())
+      .filter((text) => text.length > 0);
+    if (presented.length > 0) {
+      return Object.freeze({
+        arrived: true,
+        text: presented.join("\n"),
+        bubbles: Object.freeze(presented),
+        actionId: "companion_presentation",
+        deliveredAtMs,
+      });
     }
     await new Promise((resolveDelay) => setTimeout(resolveDelay, pollMs));
   }
