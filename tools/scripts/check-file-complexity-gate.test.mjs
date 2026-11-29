@@ -98,7 +98,7 @@ const commit = (root) => {
 };
 
 /** 一个 git 工作树：样本由 git 自己回答，所以 fixture 必须是一个仓库。 */
-const fixture = ({ files = {}, baseline = {}, reasons = null } = {}) => {
+const fixture = ({ files = {}, baseline = {}, reasons = null, revision = "HEAD" } = {}) => {
   const root = mkdtempSync(join(tmpdir(), "gb-complexity-ratchet-"));
   for (const [file, path] of Object.entries({ "src/keep.ts": 10, ...files })) {
     mkdirSync(dirname(join(root, file)), { recursive: true });
@@ -107,7 +107,7 @@ const fixture = ({ files = {}, baseline = {}, reasons = null } = {}) => {
   mkdirSync(dirname(join(root, ...BASELINE)), { recursive: true });
   writeFileSync(
     join(root, ...BASELINE),
-    `${JSON.stringify({ note: "fixture", revision: "0000000", sizes: baseline, ...(reasons === null ? {} : { reasons }) }, null, 2)}\n`,
+    `${JSON.stringify({ note: "fixture", revision, sizes: baseline, ...(reasons === null ? {} : { reasons }) }, null, 2)}\n`,
   );
   execFileSync("git", ["init", "--initial-branch=main"], { cwd: root, windowsHide: true, stdio: "ignore" });
   commit(root);
@@ -146,9 +146,16 @@ test("planted.B: --update 记下它之后通过，再长一行就红在 baseline
   withFixture((root) => {
     writeLines(join(root, "src", "giant.mjs"), 3000);
     assert.equal(runGate(root).status, 1);
+    // 一份基准是某棵树的读数：没提交的行不记，而且它仍以 `file_over_ceiling` 红着，不会被静默地“通过了”。
+    const premature = runGate(root, "--update");
+    assert.equal(premature.status, 0, premature.stdout + premature.stderr);
+    assert.match(premature.stderr, /baseline_update_skipped_uncommitted:src\/giant\.mjs:3000:absent/u);
+    assert.equal(runGate(root).status, 1, "没提交的行不记，于是它仍然超限且未登记");
+    commit(root);
     const updated = runGate(root, "--update");
     assert.equal(updated.status, 0, updated.stdout + updated.stderr);
-    assert.match(updated.stdout, /complexity_ratchet_recorded files=1/u);
+    assert.match(updated.stdout, /complexity_ratchet_recorded files=1 skipped=0/u);
+    commit(root);
     assert.equal(runGate(root).status, 0);
     writeFileSync(join(root, "src", "giant.mjs"), `${readFileSync(join(root, "src", "giant.mjs"), "utf8")}// grows\n`);
     const grown = runGate(root);
@@ -242,4 +249,37 @@ test("planted.G: 样式表也有上限 - .css 不再落在「未设上限」那�
       `planted.G: 400/${CSS_CEILING} .css -> ${cleanOutputLines(result.stderr).find((line) => line.startsWith("file_over_ceiling"))}\n`,
     );
   });
+});
+
+test("planted.I: 记录的数字与它自己的 revision 对不上就红 - 基准是某棵树的读数", () => {
+  withFixture(
+    (root) => {
+      const drift = runGate(root);
+      assert.equal(drift.status, 1, drift.stdout + drift.stderr);
+      assert.match(drift.stderr, /baseline_revision_mismatch:src\/giant\.mjs:3000:2999:HEAD/u);
+      // 同一棵树、同一个数字：绿。
+      const baseline = JSON.parse(readFileSync(join(root, ...BASELINE), "utf8"));
+      writeFileSync(
+        join(root, ...BASELINE),
+        `${JSON.stringify({ ...baseline, sizes: { "src/giant.mjs": 2999 } }, null, 2)}\n`,
+      );
+      const agreed = runGate(root);
+      assert.equal(agreed.status, 0, agreed.stdout + agreed.stderr);
+      process.stdout.write(
+        `planted.I: recorded 3000 vs tree 2999 -> ${cleanOutputLines(drift.stderr).find((line) => line.startsWith("baseline_revision_mismatch"))}\n`,
+      );
+    },
+    { files: { "src/giant.mjs": 2999 }, baseline: { "src/giant.mjs": 3000 } },
+  );
+});
+
+test("planted.J: 读不到的 revision 是 blocked，不是通过也不是失败", () => {
+  withFixture(
+    (root) => {
+      const result = runGate(root);
+      assert.equal(result.status, 2, result.stdout + result.stderr);
+      assert.match(result.stderr, /status=blocked baseline_revision_unreadable:0000000/u);
+    },
+    { files: { "src/giant.mjs": 3000 }, baseline: { "src/giant.mjs": 3000 }, revision: "0000000" },
+  );
 });

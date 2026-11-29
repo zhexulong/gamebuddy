@@ -37,7 +37,18 @@
  *   record_probably_moved:<from>-><to>                  记录的那条路径没了，而同一个行数出现在没登记的超限文件上 - 记录没失效，
  *                                                      它需要换个路径（按路径记账看不见移动）
  *   expired_file_ceiling_extension:<ext>                上限还在，树里已经没有这种文件
+ *   baseline_revision_mismatch:<path>:<recorded>:<at>:<rev> 记录的行数在它自己的 `revision` 里重读不出来
+ *   status=blocked baseline_revision_missing:<path>     基准没有 `revision`，任何数字的出处都不存在
+ *   status=blocked baseline_revision_unreadable:<rev>   读不到 revision（不是失败，是没量到）
  *   status=blocked file_complexity_population_empty     一个文件都没量到（exit 2，绝不当通过）
+ *
+ * 一份基准是**某棵树的读数**，`revision` 是那棵树的句柄，所以每个数字必须能在那里重读出来。只比较工作树与记录、
+ * 不比较记录与 `revision` 的话，这个句柄什么也没承诺：2026-11-29 实测，`8cc90fca7` 的基准写 `revision:
+ * bb9fee71d`，却把十六行记成另一条 lane 的未提交工作树的数字（例如
+ * `tools/run-stardew-native-local-player-paired-companion-live-run.mjs` 记为 3259 行，而那个 revision 的 tree
+ * 里是 2678 行，包含基准的提交里是 3156 行）。棘轮从此允许那个文件静默长 581 行。所以：判定时重读 revision；
+ * `--update` 只记那些「工作树与 HEAD 一致」的行，未提交的行走 `baseline_update_skipped_uncommitted:...` 不记，
+ * 它们继续以 `file_over_ceiling` 红着，直到这次改动提交后再单独重新记录。
  *
  * 用法：
  *   node tools/scripts/check-file-complexity-gate.mjs              # 棘轮
@@ -48,6 +59,9 @@
  * 提交信息里，因为读这个数字的下一双眼睛看的是文件。`--update` 会保住仍然被记录的那些理由（行消失则理由一起过期），
  * 否则一次重新记录就把“为什么是这个数字”抹掉了，剩下的只是一个没人能审的数字。
  *
+ * red-proof: history  `8cc90fca7` 的基准叠回当前门禁 ->
+ *                    `baseline_revision_mismatch:tools/run-stardew-native-local-player-paired-companion-live-run.mjs:3259:2678:bb9fee71d`
+ *                    等十六行，exit 1；按当前提交重新记录后 exit 0（真树，2026-11-29）
  * red-proof: inject  一个 351 行的 `.py` 新文件（上限 300）进 git 工作树 ->
  *                    `file_over_ceiling:src/wide.py:351:300`、`files examined 9 · over ceiling 1 · baselined 0`，exit 1；
  *                    同一工作树在加这个文件之前打印「复杂度棘轮通过」，exit 0（tools/scripts/check-file-complexity-gate.mjs）
@@ -78,6 +92,71 @@ export const CEILINGS_BY_EXTENSION = new Map([
 ]);
 
 const baselineFor = (root) => join(root, "tools", "scripts", "file-complexity-baseline.json");
+
+/**
+ * `revision:path` 的行数，交给 git 自己回答。
+ *
+ * 基准里的每个数字都声称是「从某棵树读来的」，而 `revision` 就是那棵树的句柄。只比较工作树与记录、不比较记录与
+ * `revision` 的话，这个句柄什么也没承诺：2026-11-29 实测，`8cc90fca7` 的基准写 `revision: bb9fee71d`，却把
+ * `tools/run-stardew-native-local-player-paired-companion-live-run.mjs` 记成 3259 行 - 那个 revision 的 tree
+ * 里它是 2594 行，包含基准的那个提交里它是 3156 行。3259 只可能来自另一条 lane 的未提交工作树，而棘轮从此就
+ * 允许这个文件静默长 103 行。数字的出处必须能被重读，否则它只是一个没人能审的数字。
+ */
+export function committedSizes(root, revision, paths) {
+  try {
+    execFileSync("git", ["rev-parse", "--verify", "--quiet", `${revision}^{commit}`], {
+      cwd: root,
+      stdio: ["ignore", "ignore", "ignore"],
+      windowsHide: true,
+    });
+  } catch {
+    throw new Error(`baseline_revision_unreadable:${revision}`);
+  }
+  if (paths.length === 0) return new Map();
+  const batch = execFileSync("git", ["cat-file", "--batch"], {
+    cwd: root,
+    input: `${paths.map((path) => `${revision}:${path}`).join("\n")}\n`,
+    maxBuffer: 256 * 1024 * 1024,
+    windowsHide: true,
+  });
+  const sizes = new Map();
+  let offset = 0;
+  for (const path of paths) {
+    const headerEnd = batch.indexOf(0x0a, offset);
+    if (headerEnd < 0) throw new Error(`baseline_revision_unreadable:${revision}:${path}`);
+    const header = batch.toString("utf8", offset, headerEnd);
+    if (header.endsWith(" missing")) {
+      sizes.set(path, null);
+      offset = headerEnd + 1;
+      continue;
+    }
+    const size = Number(header.split(" ")[2]);
+    if (!Number.isFinite(size)) throw new Error(`baseline_revision_unreadable:${revision}:${path}`);
+    const start = headerEnd + 1;
+    const end = start + size;
+    let lines = 1;
+    for (let index = start; index < end; index += 1) if (batch[index] === 0x0a) lines += 1;
+    sizes.set(path, lines);
+    offset = end + 1;
+  }
+  return sizes;
+}
+
+/**
+ * 记录与它自己的 `revision` 对不上的那些行。
+ *
+ * 只判「那棵树里有这个文件」的行：一个在 `revision` 里根本不存在的路径已经是 `stale_file_ceiling_baseline`，
+ * 归 stale 管，不在这里重复报一次。
+ */
+export function revisionDrift({ recorded, atRevision }) {
+  const drift = [];
+  for (const [file, lines] of Object.entries(recorded)) {
+    const at = atRevision.get(file);
+    if (at === undefined || at === null) continue;
+    if (at !== lines) drift.push({ file, recorded: lines, at });
+  }
+  return drift.sort(byPath);
+}
 
 const valueOf = (argv, name) => {
   const index = argv.indexOf(name);
@@ -212,31 +291,64 @@ function main(argv) {
   }
 
   if (update) {
+    const revision = execFileSync("git", ["rev-parse", "--short", "HEAD"], {
+      cwd: root,
+      encoding: "utf8",
+      windowsHide: true,
+    }).trim();
+    const overCeiling = [...sizes]
+      .filter(([file, lines]) => lines > CEILINGS_BY_EXTENSION.get(extname(file)))
+      .sort(([left], [right]) => left.localeCompare(right));
+    // 一份基准是某棵树的读数，所以它只能记那棵树里已经有的行数。改了文件还没提交就 `--update`，记录下来的是工作树的
+    // 数字加一个不相干的 `revision` - 上面写的那次 3259 事故就是这么来的（十六行全部来自另一条 lane 的未提交工作树，
+    // `revision` 是它自己的 HEAD）。未提交的行因此不记：它们在 `file_over_ceiling` 下继续是红的，直到这次改动提交
+    // 后再单独重新记录。不直接拒绝整个运行，是因为别条 lane 的 WIP 不该让本 lane 的记录一步也走不了。
+    const committed = committedSizes(
+      root,
+      "HEAD",
+      overCeiling.map(([file]) => file),
+    );
     const recorded = {};
-    for (const [file, lines] of [...sizes].sort(([left], [right]) => left.localeCompare(right))) {
-      if (lines > CEILINGS_BY_EXTENSION.get(extname(file))) recorded[file] = lines;
+    const skipped = [];
+    for (const [file, lines] of overCeiling) {
+      if (committed.get(file) === lines) recorded[file] = lines;
+      else skipped.push({ file, lines, at: committed.get(file) });
     }
     const baseline = {
       note: "已在上限之上的文件及其当前行数，记录自提交树。棘轮以它作为比较基准：只有比记录更大才失败；文件回到上限之内或消失时必须删掉对应条目。扩展名上限见 check-file-complexity-gate.mjs 的 CEILINGS_BY_EXTENSION。请在单独提交里重新记录。",
-      revision: execFileSync("git", ["rev-parse", "--short", "HEAD"], {
-        cwd: root,
-        encoding: "utf8",
-        windowsHide: true,
-      }).trim(),
+      revision,
       sizes: recorded,
       // 一行自己的算法必须跟着这一行走：`--update` 重写 `sizes`，如果它顺手抹掉 `reasons`，"为什么是这个
       // 数字"就只剩提交信息里的一句，而下次重新记录的人看不到它。仍然被记录的行保留，行消失则理由一起过期。
       ...reasonsOf(recordedReasons(baselineFor(root)), recorded),
     };
     writeFileSync(baselineFor(root), `${JSON.stringify(baseline, null, 2)}\n`);
+    for (const entry of skipped)
+      process.stderr.write(
+        `baseline_update_skipped_uncommitted:${entry.file}:${entry.lines}:${entry.at ?? "absent"}\n`,
+      );
     process.stdout.write(
-      `complexity_ratchet_recorded files=${Object.keys(recorded).length} revision=${baseline.revision}\n`,
+      `complexity_ratchet_recorded files=${Object.keys(recorded).length} skipped=${skipped.length} revision=${revision}\n`,
     );
     return 0;
   }
 
-  const { sizes: recorded } = JSON.parse(readFileSync(baselineFor(root), "utf8"));
+  const baseline = JSON.parse(readFileSync(baselineFor(root), "utf8"));
+  const recorded = baseline.sizes;
   const { overCeiling, grew, stale, moved } = verdict({ recorded, sizes });
+  // 记录与它自己的 `revision` 对不对得上：这是「数字从哪棵树读的」唯一能被重读的地方。
+  if (typeof baseline.revision !== "string" || baseline.revision.trim() === "") {
+    console.error(`status=blocked baseline_revision_missing:${baselineFor(root)}`);
+    console.error("  没有 revision 的基准不说明任何数字的出处；请在当前提交上重新记录。");
+    return 2;
+  }
+  let drift;
+  try {
+    drift = revisionDrift({ recorded, atRevision: committedSizes(root, baseline.revision, Object.keys(recorded)) });
+  } catch (error) {
+    console.error(`status=blocked ${error instanceof Error ? error.message : String(error)}`);
+    return 2;
+  }
   // 失效的上限只有本仓库自己的树能判：fixture 是仓库的一个样本，它没有 .cs 文件不代表这个仓库不再写 C#。
   const expiredExtensions = root === repositoryRoot ? expired({ extensions }) : [];
 
@@ -268,8 +380,14 @@ function main(argv) {
   for (const { file } of stale) console.error(`stale_file_ceiling_baseline:${file}`);
   for (const { from, to } of moved) console.error(`record_probably_moved:${from}->${to}`);
   for (const extension of expiredExtensions) console.error(`expired_file_ceiling_extension:${extension}`);
+  for (const { file, recorded: atRecord, at } of drift)
+    console.error(`baseline_revision_mismatch:${file}:${atRecord}:${at}:${baseline.revision}`);
+  if (drift.length > 0)
+    console.error(
+      `  以上 ${drift.length} 条记录与它自己的 revision 对不上：基准是某棵树的读数，数字必须能在那里重读出来。`,
+    );
 
-  if (overCeiling.length + grew.length + stale.length + moved.length + expiredExtensions.length > 0) {
+  if (overCeiling.length + grew.length + stale.length + moved.length + expiredExtensions.length + drift.length > 0) {
     console.error(
       "\n复杂度棘轮失败：只允许瘦身。新文件超上限请拆开；已登记文件回到上限之内请删掉该条目；文件移动了请把那条记录换到新路径。",
     );
