@@ -255,7 +255,18 @@ function runDriver({ powerShell, args, timeoutSeconds, sessionSeconds, cwd, env 
  * re-verifies; if the artifact is STILL stale the run fails with the gate's message rather than racing again.
  */
 async function ensureFreshArtifact() {
-  const { assessLiveRunArtifactFreshness } = await import("./lib/live-run-artifact-freshness.mjs");
+  const { assessLiveRunArtifactFreshness, assessDeployedModFreshness } = await import(
+    "./lib/live-run-artifact-freshness.mjs"
+  );
+  // THE GAME'S OWN ARTIFACT, BEFORE ANYTHING ELSE: `host/dist-test` is what this lane executes, but the Mod is what
+  // the GAME executes, and `pnpm build:stardew` writes it into `integrations/stardew/bin` without copying it into the
+  // Mods folder. Measured 2026-11-30: a run played a Mod dated two days before the build in tree, so every Mod-side
+  // change those runs "verified" had never loaded. A stale deploy is reported here, loudly, before the world opens.
+  const modsDirectory = process.env.GAMEBUDDY_STARDEW_MODS_DIR
+    ? join(process.env.GAMEBUDDY_STARDEW_MODS_DIR, "GameBuddy")
+    : null;
+  const deployedMod = await assessDeployedModFreshness({ repositoryRoot: REPOSITORY_ROOT, modsDirectory });
+  if (deployedMod.stale === true) console.error(`MOD_STALE ${deployedMod.reason}: ${deployedMod.detail}`);
   const before = await assessLiveRunArtifactFreshness({ repositoryRoot: REPOSITORY_ROOT });
   if (before.stale === false) return { rebuilt: false, verdict: before };
   const rebuild = spawnSync(process.execPath, [join(REPOSITORY_ROOT, "host", "scripts", "build-test-artifact.mjs")], {
