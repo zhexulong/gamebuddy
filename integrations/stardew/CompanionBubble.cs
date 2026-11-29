@@ -172,6 +172,31 @@ internal static class CompanionBubble
         return Math.Max(0, perLine * 2);
     }
 
+    /// <summary>
+    /// THE LINES THE BUBBLE WOULD HAVE CLIPPED, TURNED INTO BUBBLES OF THEIR OWN.
+    ///
+    /// <p>
+    /// A long answer was drawn as two lines and a `…`, so the player read a sentence that stopped mid-way
+    /// (`paired-verify-34`: a 108-character line, `truncated=True`). The Mod is the only side that knows the geometry, and
+    /// it already wraps the text; splitting at the line boundaries it computed turns one clipped bubble into several whole
+    /// ones, in the order she said them. Nothing is dropped and nothing is guessed from a character count.
+    /// </p>
+    /// </summary>
+    internal static IReadOnlyList<string> SplitForBubbles(string text, int spriteHeight)
+    {
+        string wrapped = Game1.parseText(text, Game1.dialogueFont, MaxWidth - BubbleLayout.BoxPaddingX);
+        int maxLines = LinesThatFit(Game1.dialogueFont.LineSpacing, spriteHeight);
+        string[] lines = wrapped.Split('\n');
+        if (maxLines <= 0 || lines.Length <= maxLines) return new[] { text };
+        List<string> pieces = new();
+        for (int start = 0; start < lines.Length; start += maxLines)
+        {
+            string piece = string.Join(" ", lines, start, System.Math.Min(maxLines, lines.Length - start)).Trim();
+            if (piece.Length > 0) pieces.Add(piece);
+        }
+        return pieces.Count == 0 ? new[] { text } : pieces;
+    }
+
     internal static string ClampToLines(string wrapped, int maxLines)
     {
         string[] lines = wrapped.Replace("\r\n", "\n").Split('\n');

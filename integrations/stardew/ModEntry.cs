@@ -2904,13 +2904,20 @@ public sealed partial class ModEntry : Mod
             // THE LAST FACT THIS MOD OWNS ABOUT THE BROADCAST: whether the bubble it is about to queue can show all of the
             // text. The gate that judges her line length reads this instead of counting characters, and it travels with
             // the message so the Host never has to guess.
-            bool truncated = CompanionBubble.Truncates(text, farmhand.Sprite.SpriteHeight);
-            this.companionBubbles.Show(farmhand.UniqueMultiplayerID, text, CompanionBubbleNowMs(), enqueueWhenActive: true);
-            this.Helper.Multiplayer.SendMessage(
-                new CompanionBubbleMessage(farmhand.UniqueMultiplayerID, text, truncated),
-                CompanionBubble.MessageType,
-                new[] { this.ModManifest.UniqueID },
-                playerIDs: null);
+            // ONE CLIPPED BUBBLE BECOMES SEVERAL WHOLE ONES. The Mod knows the geometry, so the split happens here, at the
+            // line boundaries it already computed: the player reads every sentence she said instead of a `…`
+            // (`paired-verify-34`: a 108-character line was clamped). `truncated` stays on each piece as the fact it is.
+            int spriteHeight = farmhand.Sprite.SpriteHeight;
+            bool truncated = CompanionBubble.Truncates(text, spriteHeight);
+            foreach (string piece in CompanionBubble.SplitForBubbles(text, spriteHeight))
+            {
+                this.companionBubbles.Show(farmhand.UniqueMultiplayerID, piece, CompanionBubbleNowMs(), enqueueWhenActive: true);
+                this.Helper.Multiplayer.SendMessage(
+                    new CompanionBubbleMessage(farmhand.UniqueMultiplayerID, piece, CompanionBubble.Truncates(piece, spriteHeight)),
+                    CompanionBubble.MessageType,
+                    new[] { this.ModManifest.UniqueID },
+                    playerIDs: null);
+            }
             // This line is the last fact the Mod owns about the broadcast: SMAPI reports nothing about delivery, and
             // what each client does with it is that client's own draw. It names the tile and the text length rather
             // than the text - the line is already in the chat log, and repeating it here would log the companion's
