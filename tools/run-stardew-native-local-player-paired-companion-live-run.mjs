@@ -3424,7 +3424,10 @@ export function judgeDeliveredDialogueReply(gate, reply, context) {
       reason: reply?.reasonCode ?? "companion_never_answered",
     });
   }
-  return gate.assert({ text: reply.text ?? "", bubbles: reply.bubbles }, context);
+  return gate.assert(
+    { text: reply.text ?? "", bubbles: reply.bubbles, ...(Array.isArray(reply.truncated) ? { truncated: reply.truncated } : {}) },
+    context,
+  );
 }
 
 /** The words one `send_multiplayer_chat` receipt carried, or null when the receipt kept none. */
