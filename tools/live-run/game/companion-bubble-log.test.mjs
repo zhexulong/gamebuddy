@@ -3,15 +3,20 @@ import test from "node:test";
 
 import { readBubbleBroadcasts, truncationsForDeliveredBubbles } from "./companion-bubble-log.mjs";
 
-const LOG = [
+const BROADCAST_LINES = [
   "[10:00:00 TRACE SMAPI] GameBuddy: [companion-bubble] broadcast;location=Farm;tile=52,12;chars=86;truncated=false;duration_ms=4200",
   "[10:00:09 TRACE SMAPI] GameBuddy: [companion-bubble] broadcast;location=Farm;tile=52,12;chars=141;truncated=true;duration_ms=4200",
   "[10:00:20 TRACE SMAPI] GameBuddy: [companion-bubble] broadcast;location=Pierre's;tile=8,4;chars=40;duration_ms=4200",
-].join("\r\n");
+];
+const LOG = BROADCAST_LINES.join("\r\n");
 
 test("every broadcast the Mod wrote is read, in order, with its own numbers", () => {
   const broadcasts = readBubbleBroadcasts(LOG);
-  assert.equal(broadcasts.length, 3);
+  assert.equal(
+    broadcasts.length,
+    BROADCAST_LINES.length,
+    "every broadcast line the fixture wrote is read: a literal here counts a population the fixture already states",
+  );
   assert.deepEqual(broadcasts[0], { location: "Farm", tile: "52,12", chars: 86, truncated: false });
   assert.deepEqual(broadcasts[1], { location: "Farm", tile: "52,12", chars: 141, truncated: true });
 });
