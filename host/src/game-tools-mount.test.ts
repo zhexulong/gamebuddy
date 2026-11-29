@@ -49,19 +49,23 @@ function catalogArguments(id: string) {
   const at = CATALOG.indexOf(`E("${id}"`);
   assert.notEqual(at, -1, `${id} has a mount block but is not in the Mod catalog`);
   const segment = CATALOG.slice(at, at + 800);
-  const args = [...segment.matchAll(/new FarmhandActionArgument\("([A-Za-z]+)",\s*"([a-z]+)"(,\s*[A-Za-z]+)?\)/g)].map(
-    (m) => {
-      const name = m[1];
-      const type = m[2];
-      assert.ok(name !== undefined, "a catalog argument match carries a name");
-      assert.ok(type !== undefined, "a catalog argument match carries a type");
-      return {
-        name,
-        type,
-        constrained: m[3] !== undefined,
-      };
-    },
-  );
+  // THE ENUM IS ONE POSITIONAL AMONG OTHERS, NOT A TRAILING ONE. This read `("name", "type", Enum)` with the argument
+  // constructor closed right there, so `new FarmhandActionArgument("emote", "string", EmoteEnum, EmoteMeaning)` - the
+  // Mod's real shape, a third positional enum plus a fourth meaning - matched nothing, `constrained` stayed false, and the
+  // two expression actions were reported as unable to build a tool they build from the enum the catalog does declare.
+  const args = [
+    ...segment.matchAll(/new FarmhandActionArgument\("([A-Za-z]+)",\s*"([a-z]+)"(?:,\s*([A-Za-z_][\w.]*))?/g),
+  ].map((m) => {
+    const name = m[1];
+    const type = m[2];
+    assert.ok(name !== undefined, "a catalog argument match carries a name");
+    assert.ok(type !== undefined, "a catalog argument match carries a type");
+    return {
+      name,
+      type,
+      constrained: m[3] !== undefined,
+    };
+  });
   const postcondition = (segment.replace(/\s+/g, " ").match(/,\s*"([a-z_]+)",\s*"/) ?? [])[1] ?? "unknown";
   return { args, postcondition };
 }

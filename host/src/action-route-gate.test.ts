@@ -6,7 +6,7 @@ import { dirname, join } from "node:path";
 import test, { before } from "node:test";
 import { fileURLToPath } from "node:url";
 
-import { EXPRESSION_ONLY_ACTION_IDS, visibleActionsFromModCatalog } from "./action-registry.js";
+import { EXPRESSION_ONLY_ACTION_IDS, STEP_UNDONE_ACTION_IDS, visibleActionsFromModCatalog } from "./action-registry.js";
 import { PLAN_ACTION_LIFECYCLES, planActionsFromRegistrations } from "./body-program-script.js";
 import type { GameConnection } from "./game-connection.js";
 import { createStardewActionTools, createStardewObservationTools, type MoveCapableIntegration } from "./game-tools.js";
@@ -329,19 +329,25 @@ function publishedLifecycles(registrations: readonly ActionRegistration[]): Read
 /**
  * Which admitted actions the plan may NOT carry, in the registry's own words.
  *
- * An action whose route must be its own tool is declared in one of two places, and neither is a list here: expression
- * (`EXPRESSION_ONLY_ACTION_IDS` - one step by nature) or a lifecycle the Mod's Body Program catalog refuses a node for
- * (`PLAN_ACTION_LIFECYCLES`, bound to that Mod source by `body-program-script.test.ts`).
+ * An action whose route must be its own tool is declared in one of three places, and none is a list here: expression
+ * (`EXPRESSION_ONLY_ACTION_IDS` - one step by nature), a step the next step would undo (`STEP_UNDONE_ACTION_IDS` -
+ * `equip_tool`, whose effect lasts exactly until the node after it runs), or a lifecycle the Mod's Body Program catalog
+ * refuses a node for (`PLAN_ACTION_LIFECYCLES`, bound to that Mod source by `body-program-script.test.ts`).
  */
 function routeExpectation(actionIds: readonly string[], lifecycles: ReadonlyMap<string, string>): RouteExpectation {
   const expressionOnly = new Set<string>(EXPRESSION_ONLY_ACTION_IDS);
+  const stepUndone = new Set<string>(STEP_UNDONE_ACTION_IDS);
   const plannableLifecycles = new Set<string>(PLAN_ACTION_LIFECYCLES);
   const lifecycleOf = (actionId: string): string => lifecycles.get(actionId) ?? "unpublished";
   return Object.freeze({
     toolOnly: new Set(
-      actionIds.filter((actionId) => expressionOnly.has(actionId) || !plannableLifecycles.has(lifecycleOf(actionId))),
+      actionIds.filter(
+        (actionId) =>
+          expressionOnly.has(actionId) || stepUndone.has(actionId) || !plannableLifecycles.has(lifecycleOf(actionId)),
+      ),
     ),
-    cannotCarry: (actionId: string) => `lifecycle=${lifecycleOf(actionId)}`,
+    cannotCarry: (actionId: string) =>
+      stepUndone.has(actionId) ? "step_undone_by_the_next_one" : `lifecycle=${lifecycleOf(actionId)}`,
   });
 }
 
