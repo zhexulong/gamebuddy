@@ -96,6 +96,10 @@ import { summarizeActionCadence } from "./lib/action-cadence.mjs";
 // read exactly like a rich day (measured 2026-11-29: `paired-verify-29` was 99 scythe swings, 29 rock breaks and one
 // till/plant/water pass, and no reading named the concentration).
 import { measureActionBreadth, unmeasuredActionBreadth } from "./lib/action-breadth.mjs";
+// THE RECORD HAS TO BE COMPLETE, not only present: the single-player lane has published this identity since
+// execution-trace.mjs existed, and the paired lane published neither half, so a run whose program journal went
+// unread looked exactly like a run that did nothing.
+import { executionTraceInvariant } from "./live-run/game/execution-trace.mjs";
 import { summarizeHostLogAccounts } from "./lib/host-log-accounts.mjs";
 import { assessMorningLiveness } from "./lib/morning-liveness.mjs";
 import { summarizeRunCost } from "./lib/run-cost-account.mjs";
@@ -3041,7 +3045,14 @@ export async function runPairedLiveRun({
   );
   if (String(actionBreadth?.verdict ?? "").startsWith("narrow:"))
     print(`PAIRED_ACTION_BREADTH ${JSON.stringify({ verdict: actionBreadth.verdict, families: actionBreadth.families })}`);
-  const readingsWithBreadth = Object.freeze({ ...sharedReadings, actionBreadth });
+  // BOTH HALVES OF THE EXECUTION RECORD: this run's flat receipts and the journal rows its own programs produced,
+  // against the dispatch counts the Mod reported. ok: false means the bundle is missing executions it claimed.
+  const executionTrace = executionTraceInvariant({
+    actionTrace: receipts.map((receipt) => ({ action: receipt?.actionId ?? null, state: receipt?.state ?? null })),
+    programOutcomes: programExecutions,
+    programRows: programExecutions,
+  });
+  const readingsWithBreadth = Object.freeze({ ...sharedReadings, actionBreadth, executionTrace });
   const report = Object.freeze({
     state,
     reasonCode:
