@@ -465,6 +465,17 @@ export const GATES_WITH_FALSIFIER = Object.freeze([
 
 export const GATES_WITHOUT_FALSIFIER = Object.freeze([
   {
+    gate: "check-paired-run-locale.mjs",
+    reason:
+      "its rule is about ONE finished run, so its default run has nothing to examine: it says `status: not_measured`" +
+      " and exits 2, which is not a report a conformance run can read as a proof. That is carried by" +
+      " `tools/check-paired-run-locale.test.mjs` (`test:paired-run-locale`), whose fixtures are a run root plus the two" +
+      " SMAPI logs its clients wrote: the `paired-verify-26`/`-27` shape where the host loaded the save in English" +
+      " beside a Chinese farmhand (red, naming `SMAPI-latest.txt`), the same tree with both clients agreeing (exit 0), a" +
+      " run with no attributed log and a manifest carrying no `observedSaveSlot` (both `not_measured`, exit 2), and an" +
+      " English log that loaded another run save (read, not attributed to this one)",
+  },
+  {
     gate: "check-companion-observability-parity.mjs",
     reason:
       "prints its reading as lines (`states examined N · carried M · in debt K · at the boundary B …`) rather than a " +

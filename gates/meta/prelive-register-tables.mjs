@@ -102,6 +102,18 @@ export const EXEMPTIONS = Object.freeze([
     runsIn: "suite:test:live-run-closures",
   },
   {
+    path: "tools/check-paired-run-locale.mjs",
+    reason:
+      "arguments: it answers which locale each client of ONE paired run applied, and takes that run root" +
+      " (`--run-root DIR`); before a pair has run there is nothing to attribute, and it says so with" +
+      ' `status: "not_measured"` (exit 2) rather than passing on an empty population. Its red proof is a run' +
+      " directory plus the two SMAPI logs its clients wrote - the shape `paired-verify-26`/`-27` left behind, where" +
+      " the host spoke English beside a Chinese farmhand and no report carried a line about it - so `--smapi-dir`" +
+      " exists to let `tools/check-paired-run-locale.test.mjs` write them. Those falsifiers run through" +
+      " `pnpm test:paired-run-locale`.",
+    runsIn: "suite:test:paired-run-locale",
+  },
+  {
     path: "gates/data/check-presentation-delivery-account.mjs",
     reason:
       "arguments: it reconciles ONE finished run's bundle - `--run-dir DIR` or the newest under `.live-runs` - so before a" +

@@ -52,7 +52,11 @@ test("the client that drifted is named, and the one that agrees is not", () => {
       log(directory, "SMAPI-latest.player-2.txt", FARMHAND_CHINESE),
     ];
     const findings = localeMismatchesForRun({ paths, saveName: SAVE, expected: "zh-CN" });
-    assert.equal(findings.length, 1, "one client ran in another locale");
+    assert.deepEqual(
+      findings.map((finding) => finding.log),
+      ["SMAPI-latest.txt"],
+      "one client ran in another locale, and it is the host's own log",
+    );
     assert.equal(findings[0].code, "paired_client_ran_in_another_locale:SMAPI-latest.txt:expected zh-CN, saw en-US");
     assert.match(findings[0].line, /locale set to \./u);
   } finally {
