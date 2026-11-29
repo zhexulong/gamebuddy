@@ -261,7 +261,7 @@ export function countedGateChecks({ dialogueGates = SCHEDULED_DIALOGUE_GATES, ru
     const unit = entry.declaration?.unit ?? null;
     const bound = entry.declaration?.threshold;
     const stated = bound !== undefined && bound !== null && bound !== "";
-    const status = !stated ? "failed" : COUNT_UNITS.includes(unit) ? "passed" : "unmeasured";
+    const status = stated ? (COUNT_UNITS.includes(unit) ? "passed" : "unmeasured") : "failed";
     return {
       id: `a_speech_gate_names_what_it_counted:${entry.id}`,
       status,
@@ -538,7 +538,7 @@ export function rulesChecks({ root = REPOSITORY_ROOT } = {}) {
 
 /** One real run: its own `result.json` and the card the run was handed. */
 export function runDirChecks(runDir, { root = REPOSITORY_ROOT } = {}) {
-  const checks = [];
+  const _checks = [];
   const resultPath = join(runDir, "result.json");
   let result = null;
   try {

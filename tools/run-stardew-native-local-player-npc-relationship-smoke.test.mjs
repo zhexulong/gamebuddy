@@ -33,7 +33,6 @@ function fixtureConfig(overrides = {}) {
     FarmhandProvisioner: { Enable: false },
     DeniedActions: [],
     DeniedActionFamilies: [],
-    ExperimentalActions: [],
     ExperimentalActions: ["npc_relationship"],
     SaveId: "save",
     WorldId: "world",

@@ -10,14 +10,9 @@ import {
   waitForFreshSnapshot,
   waitForStableRevision,
   waitForTerminal,
-  validateNativeLocalFixturePolicy,
 } from "./lib/stardew-native-smoke-harness-v1.mjs";
 import { loadHostTestModule } from "./lib/host-test-module.mjs";
-import {
-  sameTile,
-  validFixtureSlotRelationship,
-  validateNativeLocalFixtureConfig,
-} from "./lib/native-local-runner-primitives.mjs";
+import { sameTile, validateNativeLocalFixtureConfig } from "./lib/native-local-runner-primitives.mjs";
 
 const EXPECTED_ACTIONS = ["move_to_tile", "travel", "equip_tool", "till_soil"];
 const REQUIRED_CAPABILITIES = [
@@ -186,7 +181,7 @@ async function moveToReachableSoil(client, receipts, snapshot, trace, stabilizeT
         snapshot = moved;
       } catch (error) {
         const reason = String(error instanceof Error ? error.message : error);
-        if (!reason.endsWith("_not_accepted:no_native_path") && !reason.startsWith("navigation_failed:no_native_path"))
+        if (!(reason.endsWith("_not_accepted:no_native_path") || reason.startsWith("navigation_failed:no_native_path")))
           throw error;
         // A rejected request advances the bridge observation revision. Refresh
         // before considering another native waypoint; reuse of the rejected

@@ -63,7 +63,7 @@ const QUARANTINE_PATH = "tools/tool-test-corpus-quarantine.json";
 /** The `package.json` scripts treated as entry points: a script they name is a run that already happens. */
 const ENTRY_POINT_SCRIPTS = Object.freeze(["test", "test:all", "test:dialogue-web", "typecheck"]);
 /** The date the `untaken` exemption was recorded. Its EXPIRY is not the date: it is the claim, read on every run. */
-const UNCLAIMED_EXEMPTION_DATED = "2026-11-14";
+const _UNCLAIMED_EXEMPTION_DATED = "2026-11-14";
 const ENTRY_POINT_FILES = Object.freeze([".github/workflows/ci.yml", ".github/workflows/release-windows.yml"]);
 // A member is run, not reported to a test runner: a `node --test` child that inherits `NODE_TEST_CONTEXT` writes
 // nothing and exits 0, so a red member read from inside a suite would look green.
@@ -74,9 +74,9 @@ const MEMBER_ENV = Object.fromEntries(
 /** A script whose NAME claims it runs something: the corpus's population, whatever its command looks like. */
 const TEST_NAMESPACE = /^(?:test|suite):/u;
 /** A repo-relative file a command names: what `packageSuiteOwner` resolves an owner from. */
-const COMMAND_FILE = /[\w.-]+(?:\/[\w.-]+)+\.(?:mjs|cjs|js|tsx|ts|py|ps1)/gu;
+const _COMMAND_FILE = /[\w.-]+(?:\/[\w.-]+)+\.(?:mjs|cjs|js|tsx|ts|py|ps1)/gu;
 /** The file shape a package's own test runner walks: `<package>/tests/<name>.test.mjs`. */
-const PACKAGE_SUITE_FILE = /(?:^|\/)tests\/[a-z0-9][a-z0-9-]*\.test\.mjs$/u;
+const _PACKAGE_SUITE_FILE = /(?:^|\/)tests\/[a-z0-9][a-z0-9-]*\.test\.mjs$/u;
 
 function invokedByAnEntryPoint(scriptName, entryPointBlob) {
   const escaped = scriptName.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
@@ -135,8 +135,8 @@ export function corpusMembers({ root = ROOT } = {}) {
     ...ENTRY_POINT_SCRIPTS.map((name) => pkg.scripts[name]),
   ].join("\n");
   const members = [];
-  const elsewhere = [];
-  const packages = [];
+  const _elsewhere = [];
+  const _packages = [];
   const notTaken = [];
   const unrooted = [];
   for (const [name, command] of Object.entries(pkg.scripts)) {

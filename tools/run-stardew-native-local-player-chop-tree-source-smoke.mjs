@@ -10,13 +10,9 @@ import {
   waitForFreshSnapshot,
   waitForStableRevision,
   waitForTerminal,
-  validateNativeLocalFixturePolicy,
 } from "./lib/stardew-native-smoke-harness-v1.mjs";
 import { loadHostTestModule } from "./lib/host-test-module.mjs";
-import {
-  validFixtureSlotRelationship,
-  validateNativeLocalFixtureConfig,
-} from "./lib/native-local-runner-primitives.mjs";
+import { validateNativeLocalFixtureConfig } from "./lib/native-local-runner-primitives.mjs";
 
 const EXPECTED_ACTIONS = ["move_to_tile", "travel", "equip_tool", "chop_tree"];
 const REQUIRED_CAPABILITIES = [
@@ -181,7 +177,7 @@ async function moveToReachableChopTree(client, receipts, snapshot, trace, stabil
       for (let dy = -radius; dy <= radius; dy++) {
         if (Math.max(Math.abs(dx), Math.abs(dy)) !== radius) continue;
         const target = { x: snapshot.tile.x + dx, y: snapshot.tile.y + dy };
-        if (!validTile(target.x) || !validTile(target.y)) continue;
+        if (!(validTile(target.x) && validTile(target.y))) continue;
         try {
           snapshot = await moveToTile(
             client,
@@ -196,7 +192,7 @@ async function moveToReachableChopTree(client, receipts, snapshot, trace, stabil
           if (chopTreeCandidates(snapshot).length === 1) return snapshot;
         } catch (error) {
           const reason = String(error instanceof Error ? error.message : error);
-          if (!reason.endsWith("_not_accepted:no_native_path") && !reason.startsWith("move_failed:no_native_path"))
+          if (!(reason.endsWith("_not_accepted:no_native_path") || reason.startsWith("move_failed:no_native_path")))
             throw error;
           snapshot = await observeFresh(client, { actionable: true });
           if (chopTreeCandidates(snapshot).length === 1) return snapshot;

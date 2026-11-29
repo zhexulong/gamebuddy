@@ -16,24 +16,6 @@
     {
       "rule": "generic-tools-must-not-depend-on-game-tools",
       "severity": "warn",
-      "from": "tools/.soft-suite.tmp.test.mjs",
-      "to": "tools/lib/stardew-mod-folder.mjs"
-    },
-    {
-      "rule": "generic-tools-must-not-depend-on-game-tools",
-      "severity": "warn",
-      "from": "tools/.soft-suite.tmp.test.mjs",
-      "to": "tools/lib/stardew-native-local-player-fixture.mjs"
-    },
-    {
-      "rule": "generic-tools-must-not-depend-on-game-tools",
-      "severity": "warn",
-      "from": "tools/.soft-suite.tmp.test.mjs",
-      "to": "tools/resolve-stardew-action-gate-runner.mjs"
-    },
-    {
-      "rule": "generic-tools-must-not-depend-on-game-tools",
-      "severity": "warn",
       "from": "tools/assertions/clear_fish_pond.test.mjs",
       "to": "tools/lib/stardew-action-smoke-contract.mjs"
     },

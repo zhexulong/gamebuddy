@@ -1,5 +1,5 @@
 import { FACT_BRIEF_BLOCKS, type FactBriefBlock } from "./fact-brief.js";
-import { type IdentityProfile } from "./identity-profile.js";
+import type { IdentityProfile } from "./identity-profile.js";
 import { buildCompanionSystemPrompt } from "./companion-prompt-assembly.js";
 import type { GamePromptAddition } from "./settings/player-preference-store.js";
 

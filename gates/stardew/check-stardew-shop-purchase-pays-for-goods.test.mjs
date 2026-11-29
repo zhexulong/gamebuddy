@@ -8,7 +8,6 @@ import {
   CORPUS_RELATIVE_PATH,
   GATE,
   judgeCorpus,
-  judgeReceipt,
   readCorpus,
   run,
   verdictLine,

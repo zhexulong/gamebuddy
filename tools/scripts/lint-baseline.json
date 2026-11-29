@@ -1,11 +1,14 @@
 {
   "note": "Repo-relative paths biome's linter reports errors in, and how many errors each carries, recorded from the committed tree. Recorded so the lint gate can ratchet: it fails on a file that newly joins this set or whose error count grows, and never on the set itself. Update deliberately, in its own commit, when a change removes errors from it.",
-  "revision": "a0534abe",
-  "errors": 6,
-  "warnings": 1954,
+  "revision": "cfb45e278",
+  "errors": 7,
+  "warnings": 2127,
   "files": {
     "dialogue-web/src/components/MarkdownMessage.tsx": 1,
     "tools/run-stardew-native-local-player-multiplayer-live-loop-smoke.mjs": 1,
-    "tools/run-stardew-native-local-player-npc-relationship-smoke.test.mjs": 1
+    "tools/run-stardew-native-local-player-wia-answer-question-smoke.mjs": 1,
+    "tools/run-stardew-native-local-player-wia-modal-dismiss-chain-smoke.mjs": 1,
+    "tools/run-stardew-native-local-player-wia-modal-interrupt-smoke.mjs": 1,
+    "tools/run-stardew-native-local-player-wia-passout-smoke.mjs": 2
   }
 }

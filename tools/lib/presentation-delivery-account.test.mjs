@@ -11,7 +11,6 @@ import {
   readTurnDeliveryRecords,
   readWorldStateStaleFacts,
   summarizeDeliveryAccount,
-  summarizeSpeechFrequency,
   TURN_DELIVERY_PREFIX,
   WORLD_STATE_STALE_PREFIX,
 } from "./presentation-delivery-account.mjs";

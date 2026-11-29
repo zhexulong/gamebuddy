@@ -70,7 +70,7 @@ export const gateDeclaration = {
   kind: "contract",
 };
 
-import { existsSync, readFileSync, readdirSync, statSync } from "node:fs";
+import { existsSync, readFileSync, readdirSync } from "node:fs";
 import {
   ACTOR_ADMISSIBILITY_CONTRACT,
   readActorAdmissibilityContract,
@@ -105,7 +105,7 @@ if (!existsSync(GAME_ROOT)) {
   process.exit(2);
 }
 const worldModel = readFileSync(join(ROOT, WORLD_MODEL), "utf8");
-const worldModelLines = worldModel.split("\n");
+const _worldModelLines = worldModel.split("\n");
 
 const results = [];
 const record = (id, ok, headline, rows = []) => results.push({ id, ok, headline, rows });

@@ -414,7 +414,6 @@ function readToolDescriptions(
     }
   }
   return Object.freeze(findings);
-  return Object.freeze(findings);
 }
 
 // ---------------------------------------------------------------------------------------------------------------
@@ -693,7 +692,7 @@ function readFactText(sources: ReadonlyMap<string, string> = productionSourceTex
         );
         continue;
       }
-      if (!isProse || !FORM_SHAPES.test(literal.text)) continue;
+      if (!(isProse && FORM_SHAPES.test(literal.text))) continue;
       formFindings.push(
         Object.freeze({
           code: `fact_block_shapes_the_delivery:${entry.file}:${String(literal.line)}:form`,
@@ -964,7 +963,7 @@ test("the fact-text reader names the paragraph that shipped, and passes the sent
     [
       "host/src/planted-others.ts",
       [
-        "export const NOTICE = 'The game\'s own notice: It\'s getting late...';",
+        "export const NOTICE = 'The game's own notice: It's getting late...';",
         "export const VOICE = '上一句语音在播放中被玩家打断（玩家后来开口说话），玩家没有听到那句话的结尾。';",
         "export const DISPATCHED = '上面这些只是派出去了：还没结算，就等于一步都还没做成。';",
         "export const STALE = '（world_state_stale:5;352;900000（这块世界观察停在 5 轮之前，世界已经不是这样了））';",

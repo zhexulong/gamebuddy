@@ -22,7 +22,7 @@ function validConfig() {
   };
 }
 
-const scope = {
+const _scope = {
   integrationId: "stardew",
   saveId: "save",
   worldId: "world",

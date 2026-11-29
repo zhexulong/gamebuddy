@@ -1,7 +1,5 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { readFileSync } from "node:fs";
-import { resolve } from "node:path";
 
 import test from "node:test";
 
@@ -67,7 +65,9 @@ const sourceOf = (text) => [{ path: "host/src/a-claim.ts", text }];
 
 test("a line range over our own source is refused at the site that writes it", () => {
   const reading = citationReading({
-    sources: sourceOf(` * every row the patch holds is thirsty (${range(MOD, 12, 40)}), so the family is the condition`),
+    sources: sourceOf(
+      ` * every row the patch holds is thirsty (${range(MOD, 12, 40)}), so the family is the condition`,
+    ),
     ...WORLD,
   });
   assert.deepEqual(
@@ -256,7 +256,11 @@ test("the baseline is content-keyed: a row survives its claim moving down the fi
     ...WORLD,
     baseline: rows,
   });
-  assert.deepEqual(moved.findings, [], "a line number is not part of the identity, so moving the claim changes nothing");
+  assert.deepEqual(
+    moved.findings,
+    [],
+    "a line number is not part of the identity, so moving the claim changes nothing",
+  );
   const document = baselineDocument(moved.recorded);
   assert.deepEqual(
     readBaseline({ root: REPO, path: ".unused" }),
