@@ -14,7 +14,6 @@
 //                    `幽灵脚本入口` naming `.:check:tavern-references -> tools/verify-tavern-semantic-references.mjs`, exit 1
 //                    (tools/scripts/check-script-entry-existence.mjs, this gate)
 import { execFileSync } from "node:child_process";
-import { existsSync, readFileSync } from "node:fs";
 import { dirname, join, relative, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -85,10 +84,8 @@ function trackedPaths(fromIndex = USE_INDEX) {
 }
 
 function readPackageManifest(pkgRel, { fromIndex, fromGitHead }) {
-  if (!(fromIndex || fromGitHead)) {
-    const pkgPath = join(root, pkgRel);
-    return existsSync(pkgPath) ? JSON.parse(readFileSync(pkgPath, "utf8")) : null;
-  }
+  // Reads the COMMITTED copy, always: both callers pass a git mode, and the worktree copy this used to fall back to could only
+  // hand a manifest to a scan that says it measured the commit.
   const ref = fromIndex ? `:${pkgRel}` : `HEAD:${pkgRel}`;
   try {
     const raw = execFileSync("git", ["show", ref], {
