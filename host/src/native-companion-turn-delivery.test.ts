@@ -618,20 +618,23 @@ test("turn_withheld_entirely_never_settles: every delivery names what reached th
       });
     }),
   );
-  // A turn opened by a world fact that opens NO presentation lease - the shape `round64` recorded as a bubble nobody saw.
-  // The loop has no projection to ask, so it is the loop that must name the withholding.
+  // A turn the WORLD asked for that opens NO presentation lease - the shape `round64` recorded as a bubble nobody saw.
+  // ONLY A HELD WORLD OPENS A TURN WITHOUT A LEASE: a lease needs a presentable world fact (`presentationSourceOf`), and a
+  // fact that is neither presentable nor holding the clock buys no turn at all. So the fixture is a modal that stopped
+  // time, and the loop - which has no projection to ask - must name the withholding.
   observations.push(
     await pumpAfter("no_lease", ["我回来了。"], function world_fact(loop) {
       loop.pump.enqueueFact(
         {
           source: "stardew_mod",
-          kind: "semantic_event",
+          kind: "world_fact",
           eventId: "no_lease_event",
           sourceEventId: "no_lease_event",
           correlationId: "no_lease_event",
           revision: 2,
           occurredAtMs: 2,
-          payload: { kind: "warped" },
+          semanticKind: "modal_presented",
+          payload: { kind: "modal_presented", modal: "DialogueBox", isQuestion: false, blocksTimePass: true },
         },
         FACT_PRODUCER.adapterIngress,
       );
@@ -858,8 +861,12 @@ const WITHHELD_CASES: Record<WithheldKind, KindCase> = Object.freeze({
   blank_text: { drives: { site: "blank_text", said: ["   "] } },
   empty_after_projection: { drives: { site: "empty_after_projection", said: ["*转过身微笑*"] } },
   undrawable_text: { drives: { site: "undrawable_text", said: ["嗯\u0007"] } },
-  unstreamed_text: { drives: { site: "unstreamed_text", said: ["我回来了。"], deltas: false, unit: "message", incremental: true } },
-  intermediate_message: { drives: { site: "intermediate_message", said: ["先出门。"], stopReason: "toolUse", unit: "message" } },
+  unstreamed_text: {
+    drives: { site: "unstreamed_text", said: ["我回来了。"], deltas: false, unit: "message", incremental: true },
+  },
+  intermediate_message: {
+    drives: { site: "intermediate_message", said: ["先出门。"], stopReason: "toolUse", unit: "message" },
+  },
   provider_error: { drives: { site: "provider_error", said: ["我回来了。"], stopReason: "error" } },
   aborted: { drives: { site: "aborted", said: ["我回来了。"], stopReason: "aborted" } },
   // THE TURN'S OWN ANSWERS.
@@ -893,9 +900,7 @@ const WITHHELD_CASES: Record<WithheldKind, KindCase> = Object.freeze({
 
 /** Every text made only of silence markers, derived from the register itself: each marker, doubled, and spaced. */
 function markerOnlyTexts(): readonly string[] {
-  return Object.freeze(
-    [...SILENCE_MARKERS].flatMap((marker) => [marker, marker.repeat(2), `${marker} ${marker}`]),
-  );
+  return Object.freeze([...SILENCE_MARKERS].flatMap((marker) => [marker, marker.repeat(2), `${marker} ${marker}`]));
 }
 
 /**
@@ -915,7 +920,8 @@ function speechOf(bubble: string, sound: string): string {
 test("a bubble is a thing said: a turn of dots delivers nothing and says why, and a dotted sentence still speaks", async () => {
   // `round79`'s own three deliveries, replayed: `chars 5 / 5 / 2`, every one of them ellipses.
   const replayed = [];
-  for (const said of ["…… ……", "…… ……", "……"]) replayed.push(await driveTurn({ site: `round79:${said}`, said: [said] }));
+  for (const said of ["…… ……", "…… ……", "……"])
+    replayed.push(await driveTurn({ site: `round79:${said}`, said: [said] }));
 
   for (const [index, turn] of replayed.entries()) {
     const said = ["…… ……", "…… ……", "……"][index]!;
