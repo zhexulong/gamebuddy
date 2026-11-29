@@ -386,17 +386,30 @@ test("the shipped preset's `main` entry reaches the compiled Game prompt ahead o
     game.indexOf("<<<PRESET MAIN>>>") < game.indexOf("<<<END PRESET MAIN>>>"),
     "the delimiter must open before it closes",
   );
+  // ORDER IS ONLY MEANINGFUL OVER BLOCKS THAT ARE THERE, and the message has to say which one is missing: `-1 < -1` and
+  // `500 < -1` both read as "wrong order" when the real finding is "this block never arrived".
+  // This fixture mounts the shipped GENERATION preset over a bare identity (`IDENTITY` carries no profile), so no card voice
+  // is mounted and there is no `<<<CARD DIRECTIVES` block in this prompt at all - the card-directive ordering belongs to a
+  // case that mounts a card (`default-card-voice`, `identity-profile`). Asserted rather than skipped, so a prompt that
+  // suddenly grows card directives here fails and says so.
+  const orderOf = (marker: string): number => game.indexOf(marker);
+  for (const marker of ["<<<END PRESET MAIN>>>", "<world-state>", "<<<PLAYER DIRECTIVES"])
+    assert.ok(
+      orderOf(marker) >= 0,
+      `the mounted Game prompt carries no ${marker}: ${JSON.stringify(game.slice(0, 400))}`,
+    );
+  assert.equal(
+    orderOf("<<<CARD DIRECTIVES"),
+    -1,
+    "this fixture mounts no card voice, so the mounted Game prompt cannot carry card directives",
+  );
   assert.ok(
-    game.indexOf("<<<END PRESET MAIN>>>") < game.indexOf("<world-state>"),
+    orderOf("<<<END PRESET MAIN>>>") < orderOf("<world-state>"),
     "the preset main block must precede the Game surface floor",
   );
   assert.ok(
-    game.indexOf("<world-state>") < game.indexOf("<<<CARD DIRECTIVES"),
-    "the Game surface floor must precede the card directives",
-  );
-  assert.ok(
-    game.indexOf("<<<CARD DIRECTIVES") < game.indexOf("<<<PLAYER DIRECTIVES"),
-    "the card directives must precede the player's own addition",
+    orderOf("<world-state>") < orderOf("<<<PLAYER DIRECTIVES"),
+    "the Game surface floor must precede the player's own addition",
   );
 
   const chat = await mountedSystemPrompt("chat", addition, { mountPreset: true });
