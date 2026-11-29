@@ -100,6 +100,11 @@ import { measureActionBreadth, unmeasuredActionBreadth } from "./lib/action-brea
 // execution-trace.mjs existed, and the paired lane published neither half, so a run whose program journal went
 // unread looked exactly like a run that did nothing.
 import { executionTraceInvariant } from "./live-run/game/execution-trace.mjs";
+// IS THE RUNTIME THE TREE? The paired lane executes `host/dist-test`, and this session has already read three builds
+// that were not the source it believed it was testing (a stale installed copy, a bundle missing the very field just
+// added). The single-player lane has asked this question since `live-run-artifact-freshness.mjs`; the answer travels
+// with the report now, so a reading can be discounted on sight instead of after an investigation.
+import { assessLiveRunArtifactFreshness } from "./lib/live-run-artifact-freshness.mjs";
 import { summarizeHostLogAccounts } from "./lib/host-log-accounts.mjs";
 import { assessMorningLiveness } from "./lib/morning-liveness.mjs";
 import { summarizeRunCost } from "./lib/run-cost-account.mjs";
@@ -3052,7 +3057,16 @@ export async function runPairedLiveRun({
     programOutcomes: programExecutions,
     programRows: programExecutions,
   });
-  const readingsWithBreadth = Object.freeze({ ...sharedReadings, actionBreadth, executionTrace });
+  // The artifact the run executed, checked against the tree that produced it.
+  const artifactFreshness = await assessLiveRunArtifactFreshness({ repositoryRoot: join(process.cwd()) });
+  if (artifactFreshness.stale === true)
+    print(`PAIRED_ARTIFACT_STALE ${JSON.stringify({ rule: artifactFreshness.rule, reason: artifactFreshness.reason })}`);
+  const readingsWithBreadth = Object.freeze({
+    ...sharedReadings,
+    actionBreadth,
+    executionTrace,
+    artifactFreshness,
+  });
   const report = Object.freeze({
     state,
     reasonCode:
