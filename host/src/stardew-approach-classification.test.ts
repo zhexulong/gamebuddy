@@ -85,8 +85,10 @@ test("the artifact declares the two relations, and each states exactly what its 
   // any action fails here by name. The two relations answer the same question from opposite sides, and the set below
   // is split by WHICH answer the handler gives:
   //
-  //   `adjacent`    - the handler refuses from a distance and never walks: `enter_exit` and `ride_minecart` (cross-map /
-  //                   a warp resolved from the source tile), and `use_obelisk` (the obelisk's own warp).
+  //   `adjacent`    - the handler refuses from a distance and never walks: `enter_exit`, `ride_minecart` and `travel`
+  //                   (cross-map / a warp resolved from the source tile - `Transition()` in
+  //                   FarmhandActionDefinitions.cs declares `Approach = FarmhandActionApproachRequirement.Adjacent` for all
+  //                   three), and `use_obelisk` (the obelisk's own warp).
   //   `self_walked` - the handler closes the distance itself, so there is nothing to stand beside first.
   //
   // The coverage half - that every action whose handler walks declares it, and that nothing declares it without the leg
@@ -97,7 +99,7 @@ test("the artifact declares the two relations, and each states exactly what its 
     .filter((action) => action.approach?.relation === "adjacent")
     .map((action) => action.actionId)
     .sort();
-  assert.deepEqual(adjacent, ["enter_exit", "ride_minecart", "use_obelisk"]);
+  assert.deepEqual(adjacent, ["enter_exit", "ride_minecart", "travel", "use_obelisk"]);
 
   const selfWalked = declaring.filter((action) => action.approach?.relation === "self_walked");
   assert.ok(selfWalked.length > 0, "the handlers that walk the actor in must declare it");
