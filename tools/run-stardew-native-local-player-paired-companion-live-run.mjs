@@ -3136,6 +3136,17 @@ export async function runPairedLiveRun({
     executions: receipts.length,
     actionRows: receipts.map((receipt) => ({ action: receipt?.actionId ?? null, state: receipt?.state ?? null })),
     programRows: programExecutions,
+    // THE DENOMINATOR, from this run's own observations: without a census the breadth reading is
+    // `not_measured:no_snapshot_census`, so the one number that answers "was this family ever offered" never reaches
+    // a reader. The shape is the module's own (`snapshots`, `families`, `source`).
+    census: (() => {
+      const census = summarizeSnapshotCensus(snapshotSamples);
+      return {
+        snapshots: census.examined,
+        families: [...(census.publishedFamilies ?? [])],
+        source: "paired-snapshot-census",
+      };
+    })(),
   }).catch((error) =>
     unmeasuredActionBreadth({
       scenario: null,
