@@ -1118,11 +1118,79 @@ function composeWorldFacts(events: readonly WorldFact[], world: number | undefin
   const rest = rendered.length - shown.length;
   const lines = shown.map((entry) => `${entry.rendering.narration}${worldMark(entry.fact.revision, world)}`);
   if (rest > 0) lines.push(`其余 ${rest} 条未列出`);
-  const addresses = shown
-    .map((entry) => entry.rendering.address)
-    .filter((address): address is string => address !== null);
+  const addresses = addressPartsFor(shown);
   if (addresses.length > 0) lines.push(`${ADDRESSABLE_FACTS_HEAD}${addresses.join("；")}`);
   return block("world-facts", lines.join("\n"));
+}
+
+/** How many tiles one aggregated family may name before the remainder is counted. */
+const MAX_AGGREGATED_FAMILY_TILES = 24;
+
+/**
+ * The block's address line: one part per receipt, EXCEPT a family of succeeded receipts that all name a tile.
+ *
+ * <p>
+ * MEASURED (`paired-verify-24`): thirteen watered tiles produced a 5,476-character address line, because each entry
+ * reprinted the Mod's whole evidence (18 fields: `window=`, `stamina_before=`, `water_before=`, `changed=`) for a step
+ * that had already succeeded. Every entry was already under its own 376-character ceiling; the cost was the POPULATION.
+ * </p>
+ * <p>
+ * WHAT IS GROUPED AND WHAT IS NOT. A group is one family - same action, same code, every member `succeeded` and every
+ * member naming a tile - and it prints the tile list plus ONE member's evidence verbatim, so the field vocabulary a
+ * reader learns from the delivery is unchanged. A REFUSAL is never grouped: its code, its tile and its detail are what a
+ * retry copies, and two different refusal codes must not share one line. A family whose members do not all name a tile
+ * (a `pickup_item` that succeeded into a `slot=`) is left verbatim, because the field that would be lost there is the one
+ * a later argument copies.
+ * </p>
+ * <p>
+ * WHY NO FIELD ALLOWLIST. Which evidence fields are forensic is the Mod's business, not this file's: a list here would be
+ * a mirror of a declaration we do not own, and it would go stale in silence. The rule above names no field - it groups by
+ * the fact's own identity (action + code + state) and keeps the first member's detail whole.
+ * </p>
+ */
+function addressPartsFor(shown: readonly Readonly<{ fact: WorldFact; rendering: FactRendering }>[]): string[] {
+  const parts: string[] = [];
+  const groups = new Map<string, Readonly<{ fact: WorldFact; rendering: FactRendering }>[]>();
+  for (const entry of shown) {
+    const receipt = entry.rendering.receipt;
+    if (entry.rendering.address === null) continue;
+    if (receipt === undefined || !receipt.succeeded || receipt.tile === null) {
+      parts.push(entry.rendering.address);
+      continue;
+    }
+    const key = `${receipt.label}|${receipt.reasonCode ?? ""}`;
+    const group = groups.get(key);
+    if (group === undefined) {
+      groups.set(key, [entry]);
+      continue;
+    }
+    group.push(entry);
+  }
+  // Emitted in the order the first member appeared, so the block's reading order is the batch's own.
+  for (const entry of shown) {
+    const receipt = entry.rendering.receipt;
+    if (entry.rendering.address === null || receipt === undefined) continue;
+    if (!receipt.succeeded || receipt.tile === null) continue;
+    const group = groups.get(`${receipt.label}|${receipt.reasonCode ?? ""}`);
+    if (group === undefined || group[0] !== entry) continue;
+    parts.push(group.length === 1 ? entry.rendering.address : aggregatedFamilyAddress(group));
+  }
+  return parts;
+}
+
+/** One family's address: its code, its exact count, every tile it worked, then one member's evidence verbatim. */
+function aggregatedFamilyAddress(group: readonly Readonly<{ fact: WorldFact; rendering: FactRendering }>[]): string {
+  const first = group[0]?.rendering.receipt;
+  if (first === undefined) return "";
+  const tiles = group.map((entry) => entry.rendering.receipt?.tile ?? "").filter((tile) => tile !== "");
+  const shownTiles = tiles.slice(0, MAX_AGGREGATED_FAMILY_TILES);
+  const omitted = tiles.length - shownTiles.length;
+  const code = first.reasonCode === null ? "" : ` reasonCode=${first.reasonCode}`;
+  const rest = omitted > 0 ? ` 等 ${String(omitted)} 格` : "";
+  return (
+    `${first.label}${code} ×${String(group.length)}；tiles=${shownTiles.join(" ")}${rest}` +
+    `${first.detail === "" ? "" : `；${first.detail}`}`
+  );
 }
 
 /**
@@ -1192,7 +1260,27 @@ function factLine(fact: WorldFact): FactRendering | null {
  * block's prose, the address on the line that says it is an address - and a renderer that could return only one string
  * would have to choose which of the two facts to drop.
  */
-type FactRendering = Readonly<{ narration: string; address: string | null }>;
+type FactRendering = Readonly<{
+  narration: string;
+  address: string | null;
+  /**
+   * The address's own halves, for a block that must state one family ONCE rather than once per receipt.
+   *
+   * <p>
+   * `address` stays the spelling a single entry prints; this is what lets `composeWorldFacts` group the members of one
+   * family without re-parsing the string back into fields it just composed. Only a receipt sets it.
+   * </p>
+   */
+  receipt?: Readonly<{
+    label: string;
+    reasonCode: string | null;
+    detail: string;
+    /** The tile the receipt's own evidence names, or null when this family names none. */
+    tile: string | null;
+    /** Whether the step actually happened. A refusal is never aggregated: its address is what a retry copies. */
+    succeeded: boolean;
+  }>;
+}>;
 
 /** A fact that is prose only, or nothing at all. */
 function sentence(narration: string): FactRendering | null {
@@ -1240,7 +1328,19 @@ function receiptLine(fact: WorldFact, at: string): FactRendering {
   return {
     narration: `- ${at}${action}${said}${remedy === null ? "" : `。${remedy.guidance}`}`,
     address: addressOf(`${at}${action}`, reasonCode, detail),
+    receipt: {
+      label: `${at}${action}`,
+      reasonCode,
+      detail,
+      tile: tileField(detail),
+      succeeded: state === "succeeded",
+    },
   };
+}
+
+/** The tile a receipt's evidence names (`tile=57,24`), which is the one address a bulk family spends its line on. */
+function tileField(detail: string): string | null {
+  return /(?:^|;)tile=(-?\d+,-?\d+)(?:;|$)/u.exec(detail)?.[1] ?? null;
 }
 
 /** The Mod's own evidence detail for a receipt, bounded; never a Host paraphrase of it. */
