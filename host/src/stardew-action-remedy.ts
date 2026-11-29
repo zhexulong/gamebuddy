@@ -382,7 +382,11 @@ const REFUSAL_ANSWERS: readonly RefusalAnswer[] = Object.freeze([
       "the walk itself is not what failed.",
   }),
   Object.freeze({
-    codes: Object.freeze(["destination_selector_invalid", "destination_selector_ambiguous", "destination_selector_stale"]),
+    codes: Object.freeze([
+      "destination_selector_invalid",
+      "destination_selector_ambiguous",
+      "destination_selector_stale",
+    ]),
     action: null,
     guidance: () =>
       "The destination that request named is not one the world currently publishes - it was spelled wrongly, matches more than one, or the list changed under it. " +
@@ -510,7 +514,10 @@ function answeredRefusal(reasonCode: string, detail: string | null): StardewActi
   return null;
 }
 
-/** One `code:parameter` split into its parts, in the order the code carries them. */function codeParts(reasonCode: string, prefix: string): readonly string[] {
+/** One `code:parameter` split into its parts, in the order the code carries them. */ function codeParts(
+  reasonCode: string,
+  prefix: string,
+): readonly string[] {
   return reasonCode.slice(prefix.length).split(":");
 }
 
@@ -602,6 +609,100 @@ function transientBusyGuidance(detail: string | null): StardewActionRemedy {
 }
 
 /**
+ * The hoe's and the body's own refusals: what stands on the tile, and whether any ground near it would take the hoe.
+ *
+ * <p>
+ * MEASURED (`paired-verify-24`): 21 of 341 actions were refused and 19 of those were this family - `soil_not_diggable:
+ * occupied:object` x5, `occupied:grass` x5, `not_map_diggable` x4, `no_standing_tile:unreachable` x4, `occupied:tree`
+ * x1 - and EVERY one of them answered `null` here, so the refusal she read carried the Mod's code and its address fields
+ * and no countermeasure. She re-issued four of them byte-identically, and the day's declared 3x20 strip ended as a 5x2
+ * rectangle: the family that cost the task was the one family this table had no sentence for. The Mod had already
+ * published the fact that ends the search (`diggable_tiles` / `diggable_nearest`); it reached her as an unread field
+ * because nothing here printed it.
+ * </p>
+ * <p>
+ * THE TWO ANSWERS ARE DIFFERENT QUESTIONS. `occupied:<kind>` is about the thing standing there, and whether an action
+ * takes it away; the ground codes (`not_map_diggable`, `water`, `impassable`) say the tile will never admit the hoe, so
+ * no amount of clearing changes it and the only move is another tile - which the Mod already named when it found one.
+ * </p>
+ */
+const SOIL_REFUSAL_PREFIX = "soil_not_diggable:";
+/** Occupants an action in the plan library takes away, so the tile becomes workable once the step is done. */
+const CLEARABLE_SOIL_OCCUPANTS: ReadonlySet<string> = new Set([
+  "grass",
+  "weeds",
+  "weed",
+  "twig",
+  "twigs",
+  "stone",
+  "rock",
+  "tree",
+  "stump",
+  "log",
+  "bush",
+  "sapling",
+]);
+
+function soilRefusalGuidance(reasonCode: string, detail: string | null): StardewActionRemedy {
+  const suffix = reasonCode.slice(SOIL_REFUSAL_PREFIX.length);
+  const diggableTiles = evidenceField(detail, "diggable_tiles");
+  const nearest = tileOf(evidenceField(detail, "diggable_nearest"));
+  const radius = evidenceField(detail, "search_radius");
+  const nearby =
+    diggableTiles === null
+      ? ""
+      : diggableTiles === "0"
+        ? ` The world found no farmable ground within ${radius ?? "a few"} tiles of it, so this whole patch is dead:`
+        : ` The world found ${diggableTiles} farmable tile(s) nearby${nearest === null ? "" : `, the closest at ${nearest}`}:`;
+  if (suffix.startsWith("occupied:")) {
+    const occupant = suffix.slice("occupied:".length);
+    if (CLEARABLE_SOIL_OCCUPANTS.has(occupant))
+      return {
+        action: "stardew_plan_work",
+        guidance:
+          `A ${occupant} stands on the tile the request named, and the hoe does not go through it. Clear it as ` +
+          `a step of its own in the plan you submit with stardew_plan_work, then till the same tile in that plan ` +
+          `rather than asking for it again.${nearby}${nearest === null ? "" : ` ${nearest} needs no clearing if you would rather move.`}`,
+      };
+    return {
+      action: null,
+      guidance:
+        `A ${occupant} stands on the tile and is not something the plan library clears, so re-issuing this request ` +
+        `cannot change it. Work a different tile.${nearby}${nearest === null ? "" : ` ${nearest} is the closest one the hoe would take.`}`,
+    };
+  }
+  // The ground itself: water, a map with no `Diggable` property here, or a tile the map will not let her stand on.
+  return {
+    action: null,
+    guidance:
+      (suffix === "water"
+        ? "The tile is water and no tool tills water, so this request cannot succeed however often it is sent. "
+        : suffix === "impassable"
+          ? "The map does not let her stand on this tile, so the hoe never reaches it. "
+          : "The map's own ground here carries no `Diggable` property, so the hoe refuses it for ever whatever stands on it. ") +
+      `Work a different tile instead of re-issuing this one.${nearby}${nearest === null ? "" : ` The nearest tile the hoe would take is ${nearest}; name it as the target.`}`,
+  };
+}
+
+/**
+ * The families whose answer is decided by their own PREFIX rather than by the whole code: the hoe's ground and the
+ * body's standing tile. Called beside `answeredRefusal`, so `remedyForRefusal`'s own dispatch stays one branch long.
+ */
+function prefixedRefusalFamily(reasonCode: string, detail: string | null): StardewActionRemedy | null {
+  if (reasonCode.startsWith(SOIL_REFUSAL_PREFIX)) return soilRefusalGuidance(reasonCode, detail);
+  if (!reasonCode.startsWith("no_standing_tile:")) return null;
+  const blocker = evidenceField(detail, "blocker_occupant");
+  return {
+    action: "stardew_plan_work",
+    guidance:
+      `There is no tile beside the target that the body can stand on${blocker === null ? "" : ` (${blocker} holds the one it found)`}, ` +
+      `so the tool never reaches it however many times the request is sent. Clear or step around that blocker as a ` +
+      `step of the plan you submit with stardew_plan_work, or name a target with ground beside it; re-issuing this ` +
+      `request cannot change the answer.`,
+  };
+}
+
+/**
  * The countermeasure for a refusal, or null when this reason code is not one this module knows.
  *
  * Returning null matters: a remedy attached to a code it does not understand would tell the Agent to close a
@@ -610,6 +711,8 @@ function transientBusyGuidance(detail: string | null): StardewActionRemedy {
 export function remedyForRefusal(reasonCode: string | null, detail: string | null): StardewActionRemedy | null {
   const answered = reasonCode === null ? null : answeredRefusal(reasonCode, detail);
   if (answered !== null) return answered;
+  const prefixed = reasonCode === null ? null : prefixedRefusalFamily(reasonCode, detail);
+  if (prefixed !== null) return prefixed;
   switch (reasonCode) {
     case "actor_held_by_modal": {
       const modalType = evidenceField(detail, "modal_type") ?? "a menu";

@@ -85,7 +85,11 @@ test("a door that is not on this map says so, and a repeated refusal says how of
   );
   assert.match(repeated?.guidance ?? "", /7 time\(s\)/, "the count travels into the sentence");
   assert.match(repeated?.guidance ?? "", /do something else/, "and so does the instruction it exists for");
-  assert.doesNotMatch(absent?.guidance ?? "", /time\(s\)/, "a first refusal is a new fact and says nothing about repeats");
+  assert.doesNotMatch(
+    absent?.guidance ?? "",
+    /time\(s\)/,
+    "a first refusal is a new fact and says nothing about repeats",
+  );
 });
 
 test("a modal points at the plan step that matches whether an answer is owed", () => {
@@ -294,6 +298,61 @@ test("a queued request that outlived its wait names the owner it waited for", ()
   // Evidence is optional: without it the code itself still says which owner the wait was for.
   const withoutDetail = remedyForRefusal("waiting_for_body:body_owned_by_movement", null);
   assert.match(withoutDetail?.guidance ?? "", /body_owned_by_movement/);
+});
+
+test("every refusal the paired run measured carries a countermeasure, and none of them says to re-send the same request", () => {
+  // THE CENSUS IS THAT RUN'S OWN: `.tmp/paired-verify-24/trace/paired-report.json`, `systemFindings.reasonSummaries` -
+  // 21 of 341 actions refused, and these are the seven distinct codes. BEFORE THIS LANE all four soil codes and
+  // `no_standing_tile:unreachable` answered null here, so the refusal the Agent read carried the Mod's code, the tile
+  // and no countermeasure: she re-issued four of them byte-identically and the declared 3x20 strip closed as a 5x2
+  // rectangle. "Re-issue the same request" is asserted AGAINST because that sentence is the information-free retry this
+  // census measured - a remedy for a refused tile must change the plan, never repeat it.
+  const census: ReadonlyArray<readonly [string, string]> = [
+    ["soil_not_diggable:occupied:object", "target=42,17;diggable_tiles=0;search_radius=3"],
+    ["soil_not_diggable:occupied:grass", "target=46,17;diggable_tiles=1;diggable_nearest=46,18;search_radius=3"],
+    ["soil_not_diggable:not_map_diggable", "target=58,17;diggable_tiles=12;diggable_nearest=60,20;search_radius=3"],
+    ["soil_not_diggable:occupied:tree", "target=45,17;diggable_tiles=3;diggable_nearest=45,18;search_radius=3"],
+    ["soil_not_diggable:water", "target=40,2;diggable_tiles=0;search_radius=3"],
+    ["no_standing_tile:unreachable", "blocker_occupant=weed@44,17;target=44,16"],
+    ["cutscene_active", "dialog=Abigail"],
+    ["no_native_path", "closest=60,20"],
+  ];
+  for (const [code, detail] of census) {
+    const remedy = remedyForRefusal(code, detail);
+    assert.ok(remedy !== null, `${code} must carry a countermeasure: it is a refusal the Agent reads`);
+    assert.doesNotMatch(
+      remedy.guidance,
+      /re-issue the same request/i,
+      `${code} must change the plan rather than repeat it: ${remedy.guidance}`,
+    );
+    assert.ok(remedy.guidance.length > 40, `${code}'s countermeasure must be a sentence, not a token`);
+  }
+});
+
+test("a soil refusal tells her which land would take the hoe, from the Mod's own nearest reading", () => {
+  const ground = remedyForRefusal("soil_not_diggable:not_map_diggable", "diggable_tiles=12;diggable_nearest=60,20");
+  // The tile is printed the way `<world-state>` prints every other one, so the reader is not given two spellings of a place.
+  assert.match(ground?.guidance ?? "", /\(60,20\)/);
+  assert.equal(
+    ground?.action,
+    null,
+    "the ground never admits the hoe, so there is no step to plan - only another tile",
+  );
+
+  const clearable = remedyForRefusal("soil_not_diggable:occupied:grass", "diggable_tiles=0;search_radius=3");
+  assert.equal(clearable?.action, "stardew_plan_work", "a clearable occupant is a step, so the plan is the route");
+  assert.match(clearable?.guidance ?? "", /stardew_plan_work/);
+
+  const deadPatch = remedyForRefusal("soil_not_diggable:occupied:object", "diggable_tiles=0;search_radius=3");
+  assert.match(
+    deadPatch?.guidance ?? "",
+    /whole patch is dead/,
+    "no farmable ground nearby is the fact that ends the search",
+  );
+
+  const unreachable = remedyForRefusal("no_standing_tile:unreachable", "blocker_occupant=weed@44,17");
+  assert.equal(unreachable?.action, "stardew_plan_work");
+  assert.match(unreachable?.guidance ?? "", /weed@44,17/, "the blocker the Mod named is the one thing to act on");
 });
 
 test("a code outside every refusal family still gets no remedy", () => {
@@ -587,7 +646,9 @@ function codesARealRunDelivered(): readonly Readonly<{ code: string; count: numb
     if (typeof record.reasonCode !== "string" || record.reasonCode === "") continue;
     counts.set(record.reasonCode, (counts.get(record.reasonCode) ?? 0) + 1);
   }
-  return [...counts].map(([code, count]) => ({ code, count })).sort((left, right) => right.count - left.count || left.code.localeCompare(right.code));
+  return [...counts]
+    .map(([code, count]) => ({ code, count }))
+    .sort((left, right) => right.count - left.count || left.code.localeCompare(right.code));
 }
 
 /** The receipt states in which a fact is a refusal rather than a step that happened. */
@@ -658,7 +719,9 @@ function refusalPopulation(delivered: readonly Readonly<{ code: string; count: n
   for (const code of clearingRefusalCodes()) if (!byCode.has(code)) byCode.set(code, "clearing");
   for (const code of declaredReasonCodes(shippedModSources())) if (!byCode.has(code)) byCode.set(code, "declared");
   for (const entry of delivered ?? []) if (!byCode.has(entry.code)) byCode.set(entry.code, "delivered");
-  return [...byCode].map(([code, source]) => ({ code, source })).sort((left, right) => left.code.localeCompare(right.code));
+  return [...byCode]
+    .map(([code, source]) => ({ code, source }))
+    .sort((left, right) => left.code.localeCompare(right.code));
 }
 
 type RefusalCoverage = Readonly<{
@@ -758,7 +821,9 @@ test("a_refusal_she_reads_is_a_sentence: every code the Mod declares or a real r
   process.stdout.write(
     `  refused-as-receipt ${String(REFUSED_AS_RECEIPT_MEASURED)} (a different family, rendered by the receipt line)\n`,
   );
-  t.diagnostic(`codes examined ${String(verdict.examined)} · rendered ${String(verdict.rendered)} · machine-only ${String(verdict.machineOnly)}`);
+  t.diagnostic(
+    `codes examined ${String(verdict.examined)} · rendered ${String(verdict.rendered)} · machine-only ${String(verdict.machineOnly)}`,
+  );
 
   assert.deepEqual(
     verdict.findings,
