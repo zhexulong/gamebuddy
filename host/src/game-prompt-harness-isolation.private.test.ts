@@ -186,7 +186,11 @@ test("the archive claim is the two mounted readers' own, and no coding-agent exa
           `${name}'s mounted description is not this surface's: the projection did not reach the definition the session carries`,
         );
         const developer = CODING_AGENT_WORDS.filter((word) => mounted.description.toLowerCase().includes(word));
-        assert.deepEqual(developer, [], `${name}'s description still reads as a coding agent's: ${developer.join(", ")}`);
+        assert.deepEqual(
+          developer,
+          [],
+          `${name}'s description still reads as a coding agent's: ${developer.join(", ")}`,
+        );
       }
       // AND THE SURFACE BLOCK SAYS NONE OF IT: the claim has one writer, and it is the description that hands her the call.
       assert.doesNotMatch(
@@ -203,7 +207,13 @@ test("the Chat prompt states none of it: the archive is not a Chat surface's cap
   assert.doesNotMatch(chatPrompt, /ctx_[a-z_]+/u, "the Chat prompt must name no archive tool, mounted or not");
   assert.doesNotMatch(chatPrompt, /§N§/u, "the Chat prompt must not describe a tag order it has no archive for");
   const gamePrompt = buildGameCompanionSystemPrompt(DEFAULT_COMPANION_PRESET.profile, LOCALE);
-  assert.match(gamePrompt, /这条消息是机器的报告/u);
+  // THE MARK IS THE SURFACE BLOCK'S OWN SENTENCE, derived rather than re-spelled: it is written once, in
+  // `game-surface-prompt-floor.ts`, and this assertion is about the Game prompt CARRYING it while the Chat prompt does not -
+  // copying its wording here is how the check went stale when the block was reworded (`这条消息是机器的报告` -> `机器报告，N 段`).
+  const machineReportMark = GAME_SURFACE_INPUT_HEADER.split("。")[0]?.split("：")[0] ?? "";
+  assert.ok(machineReportMark.length > 0, "the surface block states its machine-report sentence");
+  assert.ok(gamePrompt.includes(machineReportMark), "the Game prompt carries the surface block's machine-report mark");
+  assert.equal(chatPrompt.includes(machineReportMark), false, "and the Chat prompt states none of it");
 });
 
 /**
