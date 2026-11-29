@@ -187,7 +187,11 @@ test("a third caller, a literal choice, a missing scaffolding name, or a flipped
     ...allowed,
     { path: "somewhere-else.ts", text: `attachNativeCompanionContent(session, sinks, ${chatOptions});` },
   ]);
-  assert.deepEqual(thirdCaller, ["somewhere-else.ts calls attachNativeCompanionContent"]);
+  // THE MESSAGE NAMES THE ALLOWED SET, so the reading says who may present beside who did: a bare "someone else called it"
+  // would leave the next reader to find the list.
+  assert.deepEqual(thirdCaller, [
+    "somewhere-else.ts calls attachNativeCompanionContent: only companion-loop.ts, tavern/p4-provider-start-execution.ts may present native companion content",
+  ]);
 
   const literalChoice = auditPresentationCallSites(
     allowed.map((file) =>
