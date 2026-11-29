@@ -688,8 +688,28 @@ function soilRefusalGuidance(reasonCode: string, detail: string | null): Stardew
  * The families whose answer is decided by their own PREFIX rather than by the whole code: the hoe's ground and the
  * body's standing tile. Called beside `answeredRefusal`, so `remedyForRefusal`'s own dispatch stays one branch long.
  */
+// A SWING AT SOMETHING THE SCYTHE DOES NOT OWN. The Mod refuses before swinging and names the occupant; the answer is
+// the action that owns that occupant, never another swing. Measured on `paired-verify-30`: thirty-nine swings at tiles
+// holding nothing a scythe can cut, each refused as `sweep_target_not_scythe_work:none`, and each re-issued.
+const SWEEP_NOT_SCYTHE_PREFIX = "sweep_target_not_scythe_work:";
+
 function prefixedRefusalFamily(reasonCode: string, detail: string | null): StardewActionRemedy | null {
   if (reasonCode.startsWith(SOIL_REFUSAL_PREFIX)) return soilRefusalGuidance(reasonCode, detail);
+  if (reasonCode.startsWith(SWEEP_NOT_SCYTHE_PREFIX)) {
+    const occupant = reasonCode.slice(SWEEP_NOT_SCYTHE_PREFIX.length);
+    const clears = evidenceField(detail, "clears_with");
+    const nothing = occupant.length === 0 || occupant === "none";
+    return {
+      action: "stardew_plan_work",
+      guidance:
+        (nothing
+          ? "Nothing on this tile is work for a scythe, so the swing was refused before it happened. "
+          : `This tile holds ${occupant}, which the scythe does not clear, so the swing was refused before it happened. `) +
+        (clears === null ? "" : `The Mod names ${clears} as the action that clears it. `) +
+        "Name that step in the plan (till_soil, chop_tree, break_rock, clear_debris) instead of swinging again: the " +
+        "tile's occupant decides which action is admitted, and a second swing cannot change it.",
+    };
+  }
   if (!reasonCode.startsWith("no_standing_tile:")) return null;
   const blocker = evidenceField(detail, "blocker_occupant");
   return {

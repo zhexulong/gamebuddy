@@ -863,6 +863,20 @@ test("the clearing refusal names the occupant, the swing that was withheld, and 
   assert.doesNotMatch(remedy?.guidance ?? "", /no safe clear/i, "a restatement of the code is not a sentence");
 });
 
+test("a swing at something the scythe does not own names the action that does", () => {
+  // Measured on `paired-verify-30`: thirty-nine swings at tiles holding nothing a scythe can cut, each refused as
+  // `sweep_target_not_scythe_work:none` and each re-issued, while the trees the Mod had published stood untouched.
+  const nothing = remedyForRefusal("sweep_target_not_scythe_work:none", null);
+  assert.ok(nothing !== null, "an empty tile still has an answer");
+  assert.match(nothing.guidance, /Nothing on this tile is work for a scythe/u);
+  assert.match(nothing.guidance, /till_soil, chop_tree, break_rock, clear_debris/u);
+  assert.doesNotMatch(nothing.guidance, /re-issue the same request/u);
+  const tree = remedyForRefusal("sweep_target_not_scythe_work:tree", "clears_with=chop_tree");
+  assert.ok(tree !== null, "a tree is not left without a countermeasure");
+  assert.match(tree.guidance, /holds tree/u);
+  assert.match(tree.guidance, /chop_tree/u);
+});
+
 test("a tile nothing published clears says to stop asking it", () => {
   const remedy = describeRefusalRemedy("no_published_action_clears:object", null);
   assert.equal(remedy?.action, null, "no tool changes it, so none may be named");
