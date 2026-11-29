@@ -59,6 +59,8 @@
  */
 
 import { appendFileSync, existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
+import { readdirSync } from "node:fs";
+import { DatabaseSync as PairedSqliteDatabase } from "node:sqlite";
 import { join } from "node:path";
 
 import { assessCompanionBehaviourRubric } from "./lib/companion-behaviour-rubric.mjs";
@@ -109,6 +111,10 @@ import { assessLiveRunArtifactFreshness } from "./lib/live-run-artifact-freshnes
 // this since `turn-speech.mjs`; without it a run cannot tell "she said one long paragraph" from "the bubble was never
 // delivered", and the paired stance gate reads the same text either way.
 import { readDeliveredBubbles } from "./live-run/game/turn-speech.mjs";
+// IS THE NARRATIVE WORTH KEEPING? The single-player lane judges every compartment against the historian's own
+// obligations (no role labels, no transcript references, a title and a p1 present). The paired lane stored the
+// compartments and never read them, so a chapter that named the player by role read exactly like a good one.
+import { checkHistorianRubric } from "./lib/historian-rubric.mjs";
 import { summarizeHostLogAccounts } from "./lib/host-log-accounts.mjs";
 import { assessMorningLiveness } from "./lib/morning-liveness.mjs";
 import { summarizeRunCost } from "./lib/run-cost-account.mjs";
@@ -1838,6 +1844,26 @@ async function collectPairedProgramExecutions(client, sessionJsonlPath) {
   return programExecutionRows(outcomes);
 }
 
+/** The Magic Context store this run wrote, wherever its context put it. */
+function findContextDatabase(contextsRoot) {
+  const queue = [contextsRoot];
+  while (queue.length > 0) {
+    const current = queue.shift();
+    let entries;
+    try {
+      entries = readdirSync(current, { withFileTypes: true });
+    } catch {
+      continue;
+    }
+    for (const entry of entries) {
+      const absolute = join(current, entry.name);
+      if (entry.isDirectory()) queue.push(absolute);
+      else if (entry.name === "context.db") return absolute;
+    }
+  }
+  return null;
+}
+
 function collectPairedSharedReadings({
   hostLog,
   presentationPieces = [],
@@ -3065,6 +3091,30 @@ export async function runPairedLiveRun({
   const artifactFreshness = await assessLiveRunArtifactFreshness({ repositoryRoot: join(process.cwd()) });
   if (artifactFreshness.stale === true)
     print(`PAIRED_ARTIFACT_STALE ${JSON.stringify({ rule: artifactFreshness.rule, reason: artifactFreshness.reason })}`);
+  // Every compartment this run sealed, judged by the historian's own obligations. A corpus with nothing in it is
+  // reported as such (checkHistorianRubric states the verdict itself) rather than as a silent pass.
+  const historianRubric = (() => {
+    try {
+      const found = findContextDatabase(join(runtimeRoot, "contexts"));
+      if (found === null) return Object.freeze({ state: "not_measured", reason: "context_db_not_found" });
+      const database = new PairedSqliteDatabase(found, { readOnly: true });
+      const rows = database.prepare("SELECT sequence, title, p1, p2, p3, p4 FROM compartments ORDER BY sequence").all();
+      database.close();
+      const verdict = checkHistorianRubric(
+        rows.map((row) => ({
+          sequence: row.sequence,
+          title: typeof row.title === "string" ? row.title : "",
+          tiers: [row.p1, row.p2, row.p3, row.p4].map((tier) => (typeof tier === "string" ? tier : "")),
+        })),
+      );
+      return Object.freeze({ state: "measured", ...verdict });
+    } catch (error) {
+      return Object.freeze({
+        state: "not_measured",
+        reason: `historian_rubric_unreadable:${error instanceof Error ? error.message : String(error)}`,
+      });
+    }
+  })();
   const readingsWithBreadth = Object.freeze({
     ...sharedReadings,
     actionBreadth,
@@ -3072,6 +3122,7 @@ export async function runPairedLiveRun({
     artifactFreshness,
     // The bubble population the run presented, and the pieces the assembler refused as speech (named by index and code
     // rather than dropped), so a delivery reading and a speech reading share one denominator.
+    historianRubric,
     presentationDelivery: Object.freeze({
       ...readDeliveredBubbles(presentationPieces),
       turnsSeen: turnsSeen.length,
