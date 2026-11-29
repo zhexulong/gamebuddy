@@ -2917,7 +2917,7 @@ public sealed partial class ModEntry : Mod
             // speech twice.
             Point standing = farmhand.StandingPixel;
             this.Monitor.Log(
-                $"[companion-bubble] broadcast;location={location.NameOrUniqueName};tile={standing.X},{standing.Y};chars={text.Length};truncated={truncated};duration_ms={CompanionBubble.DurationMs}",
+                $"[companion-bubble] broadcast;location={location.NameOrUniqueName};tile={standing.X},{standing.Y};chars={text.Length};truncated={truncated};capacity={CompanionBubble.CapacityChars()};duration_ms={CompanionBubble.DurationMs}",
                 LogLevel.Trace);
         }
         catch (Exception exception)

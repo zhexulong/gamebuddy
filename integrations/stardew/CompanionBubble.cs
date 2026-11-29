@@ -153,6 +153,25 @@ internal static class CompanionBubble
         return ClampToLines(wrapped, LinesThatFit(Game1.dialogueFont.LineSpacing, spriteHeight)) != wrapped.Trim();
     }
 
+    /// <summary>
+    /// How many CJK glyphs the bubble's two lines hold at the current font, which is the number a sender needs before it
+    /// hands over a line that will be clamped.
+    ///
+    /// <p>
+    /// THE HOST CANNOT COMPUTE THIS. It has no glyph metrics; the Mod does, because it draws the bubble. Measured
+    /// 2026-11-30 (`paired-verify-34`): a 108-character line was clamped and the gate could only report that it happened,
+    /// after the player had already read a `…`. Published once per session, so splitting is decided from the font in use
+    /// rather than from a character count somebody guessed.
+    /// </p>
+    /// </summary>
+    internal static int CapacityChars()
+    {
+        float glyphWidth = Game1.dialogueFont.MeasureString("\u4e2d").X;
+        if (glyphWidth <= 0f) return 0;
+        int perLine = (int)Math.Floor((MaxWidth - BubbleLayout.BoxPaddingX) / glyphWidth);
+        return Math.Max(0, perLine * 2);
+    }
+
     internal static string ClampToLines(string wrapped, int maxLines)
     {
         string[] lines = wrapped.Replace("\r\n", "\n").Split('\n');
