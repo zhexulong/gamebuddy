@@ -3391,6 +3391,7 @@ test("invalidated execution receipt immediately closes launcher-owned preview an
                 // replayed, retried, or closed (the pipe stays connected).
                 socket.write(
                   receiptFrame({
+                    origin: { kind: "standalone" },
                     executionId: "exec_invalidated_01",
                     requestId: "req_invalidated_01",
                     actionId: "move_to_tile",
