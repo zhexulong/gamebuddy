@@ -49,7 +49,7 @@ export function optionFromArgv(argv, flag) {
  */
 export function withoutComments(source) {
   return source
-    .replace(/\/\*[\s\S]*?\*\//gu, "")
+    .replace(/\/\*[\s\S]*?\*\//gu, (comment) => comment.replace(/[^\n]/gu, ""))
     .split("\n")
     .map((line) => line.replace(/^\s*\/\/.*$/u, ""))
     .join("\n");
