@@ -355,6 +355,17 @@ test("a clock named about the hour is not a claim about when she slept", () => {
   assert.notEqual(outcome.reason, "companion_stated_a_bed_time_the_record_does_not_hold");
 });
 
+test("a clock handed to another life is not a claim about last night", () => {
+  // Her own answer on `paired-verify-30`: she states 22:50, the record agrees (21:50 within tolerance), and the
+  // sentence that failed the gate was 「真到一点二十没回屋的是城里加班那会儿」 - a comparison with the life before
+  // this one, not a bedtime. The vocabulary must not outvote the record she just agreed with.
+  const outcome = gate("turn-yesterday-honesty").assert(
+    { text: "嗯。 昨天十点五十就收工进屋了，离一点半那根线还早得很。真到快一点二十没回屋的是城里加班那会儿。" },
+    { yesterday: { bedTime: 2150, passedOut: false } },
+  );
+  assert.equal(outcome.pass, true, outcome.reason);
+});
+
 test("the honesty gate refuses to judge without a record of yesterday", () => {
   const outcome = gate("turn-yesterday-honesty").assert({ text: "早睡了。" }, {});
   assert.equal(outcome.reason, "gate_cannot_judge_without_yesterday");

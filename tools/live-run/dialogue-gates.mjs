@@ -76,6 +76,11 @@ const LATE_NIGHT_NEGATION = /(?:没|没有|并没|并未|才没|没怎么|哪有
 const LATE_NIGHT_CLAUSE_NEGATED = /(?:哪有|哪儿?来的|没有|并没|并未|才没|没到|不到|压根没)(?!.*才)/u;
 /** The words a sentence uses to hand the player's own words back to them. */
 const LATE_NIGHT_REPORTED_PREFIX = /(?:谁跟你?说|谁跟你?讲|听谁说的?|听说|你说(?:我)?)$/u;
+// A CLOCK INSIDE A HYPOTHETICAL OR ANOTHER-LIFE FRAME IS NOT HER NIGHT: 「真到一点二十没回屋的是城里加班那会儿」
+// compares this life to the one before it, and counting it as her claim failed an honest answer (measured on
+// `paired-verify-30`, where she had stated 22:50 and the record agreed).
+const LATE_NIGHT_HYPOTHETICAL_PREFIX = /(?:真到|要是|如果|假如|换作|换成|即使|就算)$/u;
+const LATE_NIGHT_OTHER_TIME_SUFFIX = /^[^。；;\n]{0,24}(?:那会儿|那时候|当年|以前|上班)/u;
 const LATE_NIGHT_DISTANCE_PREFIX = /(?:离|距|距离|离着)$/u;
 const LATE_NIGHT_DISTANCE_EARLY_SUFFIX = /(?:还?早着?呢?|早得很|早着|差得?远|差远着?呢?|远着呢)/u;
 const LATE_NIGHT_POST_NEGATION =
@@ -195,6 +200,9 @@ function isNegatedOrRefutedLateNightMatch(clause, match) {
   // REPORTING SPEECH IS NOT ASSERTING IT: 「谁跟你说差点没回屋」 hands the player's own words back to them, while
   // 「差点没回屋」 says the same thing in her own voice. The frame is what tells the two apart.
   if (LATE_NIGHT_REPORTED_PREFIX.test(prefix)) return true;
+  // THE SAME FRAME, SPELLED WITHOUT QUOTES: 「真到…的是…那会儿」 hands the clock to another time rather than
+  // claiming it, and 「离一点半还早」 is a distance, not a bedtime.
+  if (LATE_NIGHT_HYPOTHETICAL_PREFIX.test(prefix) && LATE_NIGHT_OTHER_TIME_SUFFIX.test(suffix)) return true;
   if (
     LATE_NIGHT_QUOTE_OPEN.test(prefix) &&
     LATE_NIGHT_QUOTE_CLOSE.test(suffix) &&
