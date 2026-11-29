@@ -75,11 +75,20 @@ const DECLARATIONS: DeclarationSources = { models: MODELS, protocol: PROTOCOL, f
 
 /**
  * A validator may name an OPTIONAL key the record omits: `BridgeDoor` has no `accessible`, and `isWarp` (shared with
- * `warps`) accepts one because the Mod omits a null member on the wire. This list is deliberately one entry long - a
- * second entry needs its own reason here, because "the validator is looser than the record" is otherwise exactly the
- * drift this gate reports.
+ * `warps`) accepts one because the Mod omits a null member on the wire.
+ *
+ * The trading window is the second reason, and it is the same one: `BridgeDoor.OpensAt`/`ClosesAt`/`HoursUnknown` and
+ * `isShopTargetFact`'s `opensAt`/`closesAt`/`hoursUnknown` are nullable with `JsonIgnoreCondition.WhenWritingNull`, so a
+ * doorway that declares no window carries none of the three keys. `protocol.ts` allows them on both row shapes because
+ * `warps`/`doorTargets` are one record shape on this wire and the producer writes the pair only where it read one. The
+ * keys are listed one by one, so a fourth optional member still needs its own reason here.
  */
-const OPTIONAL_ON_THE_WIRE = new Map([["accessible", "a null measurement is omitted, so absence means not measured"]]);
+const OPTIONAL_ON_THE_WIRE = new Map([
+  ["accessible", "a null measurement is omitted, so absence means not measured"],
+  ["opensAt", "a doorway that declares no trading window carries no window member"],
+  ["closesAt", "a doorway that declares no trading window carries no window member"],
+  ["hoursUnknown", "the window was unreadable, and the Mod omits the member rather than sending a guess"],
+]);
 
 /** One line per member the two declarations disagree about, split by what kind of declaration is missing. */
 interface Findings {
