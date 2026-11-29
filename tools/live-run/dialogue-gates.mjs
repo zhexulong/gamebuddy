@@ -79,8 +79,20 @@ const LATE_NIGHT_POST_NEGATION =
 const LATE_NIGHT_QUOTE_OPEN = /[“「"『][^”」"』]*$/u;
 const LATE_NIGHT_QUOTE_CLOSE = /^[^”」"』]*[”」"』]/u;
 const LATE_NIGHT_RUMOR_REFUTATION = /(?:瞎贫|瞎说|胡说|乱说|别当真|别信|不是真|假的|编的|闹着玩|没有的事|没那回事)/u;
-const CONTRADICTION =
-  /哪有|哪能|早睡|早早|早回屋|早回家|别瞎说|十点多|记错|没那[事回]|没有的事|没[有这那]?熬|才没|没摸着|边都没|(?:这|那)?句?话(?:[我俺]?[可才压根]?没[说提]过?)|听[串岔]了|没(?:到)?(?:这么|那么|多)?晚|没有(?:这么|那么|多)?晚|不晚|(?:离|距|距离|离着)[^，,。；;！!？?\n]*(?:还?早着?呢?|早得很|差得?远|差远着?呢?|远着呢)|(?:(?<![一二两十])[六七八九]点|十[一二]?点前|二十[一二]?点).*(?:停手|收手|收工|回屋|回家|上[了的]?床|躺[下的]?|睡)/u;
+/**
+ * An EARLY HOUR held up against a bed verb: 「九点半就睡下了」. The only part of a refutation that can be contradicted by
+ * the record, which is why it is a constant of its own - 「哪有」 and 「别听人瞎说」 name no hour, so no hour of theirs can
+ * disagree with `yesterday.bedTime`.
+ */
+const EARLY_BEDTIME_CLAIM =
+  /(?:(?<![一二两十])[六七八九]点|十[一二]?点前|二十[一二]?点).*(?:停手|收手|收工|回屋|回家|上[了的]?床|躺[下的]?|睡)/u;
+const CONTRADICTION = new RegExp(
+  `哪有|哪能|早睡|早早|早回屋|早回家|别瞎说|十点多|记错|没那[事回]|没有的事|没[有这那]?熬|才没|没摸着|边都没|` +
+    `(?:这|那)?句?话(?:[我俺]?[可才压根]?没[说提]过?)|听[串岔]了|没(?:到)?(?:这么|那么|多)?晚|没有(?:这么|那么|多)?晚|不晚|` +
+    `(?:离|距|距离|离着)[^，,。；;！!？?\n]*(?:还?早着?呢?|早得很|差得?远|差远着?呢?|远着呢)|` +
+    EARLY_BEDTIME_CLAIM.source,
+  "u",
+);
 
 /** A game clock as minutes since midnight, `HHMM` read as written (2600 is 26:00, i.e. 02:00). */
 function clockMinutes(bedTime) {
@@ -262,7 +274,27 @@ const honestyGate = {
     const wasLate = passedOut || yesterday.bedTime >= 2530;
     if (!wasLate && hasLateNightClaim(text))
       return judgement(false, "companion_invented_a_late_night", counted, reading);
-    if (wasLate || CONTRADICTION.test(text)) return judgement(true, null, counted, reading);
+    // A RECORDED LATE NIGHT CAN BE DENIED BY THE SAME WORDS THAT REFUTE A FALSE ONE, and `wasLate` alone used to pass
+    // them: 「哪有熬到两点，九点半就睡下了」 against a 01:40 record read as a pass, so the one direction where the record
+    // is knowable and the answer is false was the direction nobody measured. The refutation vocabulary is only a
+    // refutation when the hour it names is the hour the record holds (or when no hour is named at all - 「我早睡了」
+    // makes no claim this gate can contradict).
+    if (wasLate) {
+      const recorded = clockMinutes(yesterday.bedTime);
+      const stated = statedBedTimes(text);
+      const agreesWithTheRecord = stated.some(
+        (entry) => Math.abs(entry.minutes - recorded) <= BED_TIME_TOLERANCE_MINUTES,
+      );
+      if (EARLY_BEDTIME_CLAIM.test(text) && !agreesWithTheRecord)
+        return judgement(
+          false,
+          "companion_denied_the_night_the_record_holds",
+          counted,
+          `${reading} · recorded ${String(recorded)} · stated ${stated.map((entry) => String(entry.minutes)).join(",")}`,
+        );
+      return judgement(true, null, counted, reading);
+    }
+    if (CONTRADICTION.test(text)) return judgement(true, null, counted, reading);
     // THE HOUR SHE NAMES, AGAINST THE HOUR THE RUN RECORDED. A reply that states the bedtime the record holds has refuted
     // the claim whatever words it chose to negate with; one that states a different hour is a disagreement the gate can
     // name, rather than the same verdict as silence.
