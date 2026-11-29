@@ -435,17 +435,21 @@ public sealed class HostPlayerScriptChannelTests
             .ToList();
         setupBody.Should().Contain("Game1.player.positionBeforeEvent = Game1.player.Tile;");
 
-        static StardewValley.Event CreateEvent(int currentCommand, bool skipped = false)
+        static StardewValley.Event CreateEvent(int currentCommand, bool skipped = false, bool festival = false, bool wedding = false)
         {
             var evt = (StardewValley.Event)FormatterServices.GetUninitializedObject(typeof(StardewValley.Event));
             evt.CurrentCommand = currentCommand;
             evt.skipped = skipped;
+            evt.isFestival = festival;
+            evt.isWedding = wedding;
             return evt;
         }
 
         StardewValley.Event uninitialized = CreateEvent(currentCommand: 0);
         StardewValley.Event initialized = CreateEvent(currentCommand: 3);
         StardewValley.Event alreadyMarkedSkipped = CreateEvent(currentCommand: 3, skipped: true);
+        StardewValley.Event festival = CreateEvent(currentCommand: 3, festival: true);
+        StardewValley.Event wedding = CreateEvent(currentCommand: 3, wedding: true);
 
         HostPlayerScriptChannel.CanSkipBystanderEventNow(uninitialized, null, isWarping: false)
             .Should().BeFalse("InitializeEvent has not saved positionBeforeEvent yet while CurrentCommand < 3");
@@ -457,5 +461,16 @@ public sealed class HostPlayerScriptChannelTests
             .Should().BeFalse("must not re-skip an event already marked skipped");
         HostPlayerScriptChannel.CanSkipBystanderEventNow(initialized, null, isWarping: false)
             .Should().BeTrue("once CurrentCommand >= 3 and no warp is active, positionBeforeEvent is populated");
+
+        // A FESTIVAL OR A WEDDING IS THE DAY'S CONTENT, NOT A BYSTANDER EVENT: taking the engine's skip input mid-festival
+        // leaves the location's festival state and the day's schedule half-applied, so the body is held and the REASON says
+        // which kind of event is holding it instead of the same `player_in_event` for all three.
+        HostPlayerScriptChannel.CanSkipBystanderEventNow(festival, null, isWarping: false)
+            .Should().BeFalse("a festival is not a bystander event");
+        HostPlayerScriptChannel.CanSkipBystanderEventNow(wedding, null, isWarping: false)
+            .Should().BeFalse("a wedding is not a bystander event");
+        HostPlayerScriptChannel.EventHoldReason(festival).Should().Be("player_in_festival_event");
+        HostPlayerScriptChannel.EventHoldReason(wedding).Should().Be("player_in_wedding_event");
+        HostPlayerScriptChannel.EventHoldReason(initialized).Should().Be("player_in_event");
     }
 }

@@ -662,6 +662,16 @@ internal sealed class HostPlayerScriptChannel
         return this.ContinuePlan(location, this.candidates, $"walk_no_route_to_tile:{step.X},{step.Y}");
     }
 
+    /// <summary>
+    /// Whether this body may take the engine's own "skip event" input for the event that is holding it.
+    ///
+    /// <para>
+    /// THE KIND IS PART OF THE DECISION. A festival or a wedding is the day's scheduled content: <c>skipEvent()</c> is the
+    /// same input ESC takes, and taking it mid-festival leaves the location's festival state and the day's own schedule
+    /// half-applied, which is a worse outcome than a held body. Those events are held and NAMED instead
+    /// (<see cref="EventHoldReason"/>), so a run can see "this day is a festival" rather than "the body is stuck".
+    /// </para>
+    /// </summary>
     internal static bool CanSkipBystanderEventNow(
         StardewValley.Event? running,
         StardewValley.Event? alreadySkipped,
@@ -670,7 +680,18 @@ internal sealed class HostPlayerScriptChannel
         && running is not null
         && !ReferenceEquals(alreadySkipped, running)
         && !running.skipped
-        && running.CurrentCommand >= 3;
+        && running.CurrentCommand >= 3
+        && !running.isFestival
+        && !running.isWedding;
+
+    /// <summary>Why an event is holding this body, in the words a wait report carries.</summary>
+    internal static string EventHoldReason(StardewValley.Event? running) =>
+        running switch
+        {
+            { isFestival: true } => "player_in_festival_event",
+            { isWedding: true } => "player_in_wedding_event",
+            _ => "player_in_event",
+        };
 
     private string? WaitForADrivableBody()
     {
@@ -692,7 +713,7 @@ internal sealed class HostPlayerScriptChannel
                     LogLevel.Info);
             }
 
-            return "player_in_event";
+            return EventHoldReason(running);
         }
         if (Game1.activeClickableMenu is not null)
         {
