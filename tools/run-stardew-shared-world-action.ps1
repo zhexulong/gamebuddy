@@ -45,6 +45,16 @@ param(
     # paired run died in the driver's own parameter validation while the loop reported `no_driver_result`. One cap now:
     # the loop's.
     [ValidateRange(30, 7200)][int]$TimeoutSeconds = 180,
+    # WHICH LANGUAGE THE HOST CLIENT MUST BE RUNNING IN, as a native BCP-47 tag.
+    #
+    # The engine applies `startup_preferences.languageCode` asynchronously from the title-menu update, and a world entry
+    # driven before that locks the whole session into the default locale. Measured 2026-11-29 on four consecutive paired
+    # runs: `SMAPI-latest.txt` said `loaded save '…', locale set to .` (English) while the farmhand beside it said
+    # `locale set to zh-CN`, so the player's chat drew Chinese through the Latin font and the companion mirrored English
+    # world text (`player_language_consistency` broke in run 28's rubric). The Mod already waits for this at the title
+    # menu and blocks with `fixture_live_locale_unavailable` when it expires; the Preview launcher passed the requirement
+    # and this driver never did, so the wait was inert on the game path.
+    [ValidatePattern('^(zh-CN|en-US)?$')][string]$RequireFixtureLiveLocale = "zh-CN",
     [switch]$AttachOnly,
     # One-time binding provision: attach into the world's EMPTY cabin, let the Host persist the binding through
     # its own native save, and stop at the manifest that save produced. The AI client is not started: nothing
@@ -325,6 +335,9 @@ try {
     $hostConfig.HostFarmhandProvisioning.SessionToken = $sessionToken
     $hostConfig.HostAutomation.SaveName = $SaveName
     $hostConfig.HostAutomation.Enable = $true
+    if (-not [string]::IsNullOrWhiteSpace($RequireFixtureLiveLocale)) {
+        $hostConfig.HostAutomation | Add-Member -NotePropertyName RequireFixtureLiveLocale -NotePropertyValue $RequireFixtureLiveLocale -Force
+    }
     $setup = $null
     if (-not [string]::IsNullOrWhiteSpace($Action)) {
         if (-not $ACTION_SETUP.ContainsKey($Action)) { throw "shared_world_action_not_wired:$Action" }
