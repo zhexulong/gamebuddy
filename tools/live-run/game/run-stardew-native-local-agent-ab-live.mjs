@@ -2076,7 +2076,11 @@ async function deliverDialogueGatesForDay(day, tools, dayScope = null) {
       .map((path) => readModLogSource(path).text)
       .filter((text) => text.length > 0)
       .join("\n");
-    const truncations = truncationsForDeliveredBubbles(modLogText, answered.length);
+    const truncations = truncationsForDeliveredBubbles(
+      modLogText,
+      answered.length,
+      answered.map((bubble) => bubble.length),
+    );
     dialogueReplies.set(gate.id, truncations === null ? answered : { bubbles: answered, truncated: truncations });
   }
 }

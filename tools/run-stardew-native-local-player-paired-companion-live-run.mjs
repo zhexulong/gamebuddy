@@ -3444,7 +3444,11 @@ export function judgeDeliveredDialogueReply(gate, reply, context) {
     .join("\n");
   const counted = Array.isArray(reply.truncated)
     ? reply.truncated
-    : truncationsForDeliveredBubbles(modLogText, Array.isArray(reply.bubbles) ? reply.bubbles.length : 0);
+    : truncationsForDeliveredBubbles(
+        modLogText,
+        Array.isArray(reply.bubbles) ? reply.bubbles.length : 0,
+        Array.isArray(reply.bubbles) ? reply.bubbles.map((bubble) => bubble.length) : null,
+      );
   return gate.assert(
     {
       text: reply.text ?? "",

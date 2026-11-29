@@ -59,10 +59,24 @@ export function readBubbleBroadcasts(logText) {
  * `cut not_measured`) rather than a guess.
  * </p>
  */
-export function truncationsForDeliveredBubbles(logText, deliveredCount) {
+export function truncationsForDeliveredBubbles(logText, deliveredCount, bubbleLengths = null) {
   const broadcasts = readBubbleBroadcasts(logText);
   if (!Number.isInteger(deliveredCount) || deliveredCount <= 0) return null;
-  if (broadcasts.length !== deliveredCount) return null;
-  const facts = broadcasts.map((broadcast) => broadcast.truncated);
-  return facts.includes(null) ? null : facts;
+  if (broadcasts.length === deliveredCount) {
+    const facts = broadcasts.map((broadcast) => broadcast.truncated);
+    return facts.includes(null) ? null : facts;
+  }
+  // A GATE JUDGES ONE REPLY, NOT THE RUN: the log holds every bubble the game drew, so a count mismatch is the normal
+  // case and returning null alone threw the fact away on runs that had it. When the caller can name each bubble's
+  // character count, a broadcast whose own count matches UNIQUELY is that bubble - and anything less unique is still
+  // `null`, because a wrong fact is worse than a missing one (measured 2026-11-30, `paired-verify-33`: 23/108/46
+  // character broadcasts against one 23-character bubble).
+  if (!Array.isArray(bubbleLengths) || bubbleLengths.length !== deliveredCount) return null;
+  const facts = [];
+  for (const length of bubbleLengths) {
+    const candidates = broadcasts.filter((broadcast) => broadcast.chars === length);
+    if (candidates.length !== 1 || candidates[0].truncated === null) return null;
+    facts.push(candidates[0].truncated);
+  }
+  return facts;
 }
