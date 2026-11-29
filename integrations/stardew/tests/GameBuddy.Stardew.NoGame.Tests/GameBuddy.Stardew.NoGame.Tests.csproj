@@ -39,6 +39,10 @@
   </PropertyGroup>
 
   <ItemGroup>
+    <!-- The suite's own namespace as a global using, as Core.Tests and Integration.Tests take it: the linked suite
+         files call `TestRepositoryPaths` unqualified, and a linked file brings its type, not its namespace. -->
+    <Using Include="GameBuddy.Stardew.Tests" />
+    <Compile Include="..\GameBuddy.Stardew.Integration.Tests\TestRepositoryPaths.cs" Link="TestRepositoryPaths.cs" />
     <PackageReference Include="Microsoft.NET.Test.Sdk" Version="17.11.1" />
     <PackageReference Include="xunit" Version="2.9.2" />
     <PackageReference Include="xunit.runner.visualstudio" Version="2.8.2">

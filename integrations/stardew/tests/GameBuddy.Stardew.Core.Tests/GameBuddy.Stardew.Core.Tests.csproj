@@ -24,7 +24,7 @@
     <ProjectReference Include="..\..\src\Core\GameBuddy.Stardew.Core.csproj" />
   </ItemGroup>
   <ItemGroup>
-    <Compile Include="..\TestRepositoryPaths.cs" Link="TestRepositoryPaths.cs" />
+    <Compile Include="..\GameBuddy.Stardew.Integration.Tests\TestRepositoryPaths.cs" Link="TestRepositoryPaths.cs" />
     <Compile Include="..\..\Sensory\ISalientEventFilter.cs" Link="Sensory\ISalientEventFilter.cs" />
     <Using Include="GameBuddy.Stardew.Tests" />
   </ItemGroup>
