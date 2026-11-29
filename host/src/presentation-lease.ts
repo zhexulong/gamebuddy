@@ -39,6 +39,12 @@
  * it is deliberately NOT held); without a lease the answer to that news was counted - and lost - as text
  * nobody was shown. An outcome is not progress, so its volume is one per program, never one per tile.
  *
+ * SOCIAL. `multiplayer_chat` is a line someone typed to her in the game's own lobby chat
+ * (`Sensory/MultiplayerChatReception.cs` publishes it, `event-pump.ts:playerInputFromLobbyLine` turns it into player text).
+ * It opens a turn by design - measured 2026-11-26, the Host's own `say` reached her prompt as scenery and she answered
+ * with an emote because no turn was ever opened - so without a lease the answer to a teammate would be the one reply the
+ * player never saw. It is the only kind here whose volume is the player's typing, not the world's per-tile traffic.
+ *
  * Progress and every other world fact keep today's silence: the per-tile traffic (`route_progress`, the
  * receipt states) is what fills a session, and a bubble per harvested crop is not a companion.
  */
@@ -49,6 +55,7 @@ export const PRESENTATION_LEASE_KINDS = Object.freeze([
   "native_notice",
   "night_ended_pass_out",
   "program_settled",
+  "multiplayer_chat",
 ] as const);
 
 /** Does a fact of this kind open a bounded presentation lease? The ONE reading of the list above. */
