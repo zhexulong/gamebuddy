@@ -331,13 +331,34 @@ const RECORDED: readonly Readonly<{
   blockedBy?: string;
 }>[] = Object.freeze([
   Object.freeze({
-    slug: "反全知与元语言禁用-anti-omniscience-只说你自己的",
+    slug: "反全知与元语言边界-只说你自己的-user-的反应和选择都留给他自己",
     first: "assets/tavern/presets/amber-chat.json:prompts.content",
     second: "assets/tavern/presets/amber-game.json:prompts.content",
     kind: "distinct",
     why:
       "these are two ALTERNATIVE Main Prompts, never both mounted: a session binds exactly one preset, so the rule is the " +
       "preset's once and each document has to state it or a session on the other surface loses it.",
+  }),
+  Object.freeze({
+    slug: "你跟-user-双双辞掉大厂后在鹈鹕镇的老农场扎下来过日子-手头精打细算",
+    first: "assets/tavern/presets/amber-chat.json:prompts.content",
+    second: "assets/tavern/presets/amber-game.json:prompts.content",
+    kind: "distinct",
+    why:
+      "the shared PREMISE of two alternative Main Prompts, the same mechanism as the rule above: `amber-chat` and " +
+      "`amber-game` are the same companion on two surfaces, and a session binds exactly one of them - the premise has to " +
+      "be in whichever document that session mounts.",
+  }),
+  Object.freeze({
+    slug: "use-notes-something-bring",
+    first: "companion-archive-tool-descriptions.ts:ctx_note.description",
+    second: "companion-archive-tool-descriptions.ts:ctx_reduce.description",
+    kind: "distinct",
+    why:
+      "a note-taking rule and a desk-clearing rule. The three words they share - `player`, `keep`, `world` - are the " +
+      "vocabulary both instructions need, and neither sentence states the other's fact: `ctx_note` says what a note is FOR " +
+      "(a follow-up to bring up later), `ctx_reduce` says what may be stamped away (spent output). Deleting either would " +
+      "leave one tool unexplained to save three common words.",
   }),
 ]);
 
