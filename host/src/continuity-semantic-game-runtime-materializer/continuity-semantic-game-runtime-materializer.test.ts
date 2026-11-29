@@ -860,7 +860,11 @@ test("Game materializer assembles canonical Game context through the tested asse
   // System assembly, not caller/script injection: the materializer delegates to
   // the shared seam inside the runtime constructor and forwards both resolved
   // values to the runtime core.
-  assert.match(materializerSource, /const context = await assembleGameRuntimeContext\(\{/);
+  assert.match(
+    materializerSource,
+    /const context = await [\s\S]{0,160}?assembleGameRuntimeContext\(\{/u,
+    "the materializer must still assemble the Game context through the shared seam, whatever step wraps the call",
+  );
   assert.match(materializerSource, /const assembledProfile = context\.profile/);
   assert.match(materializerSource, /const assembledWorldBook = context\.worldBook/);
   assert.match(materializerSource, /const assembledScenario = context\.scenario/);
@@ -1223,7 +1227,7 @@ test("the plan tool hands its compiled program to the one submission path a mode
   // The plan is compiled and submitted in the same call, inside the same frozen closure as the raw program tool.
   assert.match(
     source,
-    /return Object\.freeze\(\[\s*submitTool\(\),\s*Object\.freeze\(\s*defineTool\(\{\s+name: "stardew_plan_work",/u,
+    /return Object\.freeze\(\[\s*submitTool\(\),\s*Object\.freeze\(\s*defineTool\(\{\s+name: (?:STARDEW_PLAN_WORK_TOOL_NAME|"stardew_plan_work"),/u,
   );
   assert.match(source, /compilePlanScript\(readPlanScriptRequest\(params\), \{/u);
   // It carries the companion's own plan in its own words, and the description says what the Mod does with it.
