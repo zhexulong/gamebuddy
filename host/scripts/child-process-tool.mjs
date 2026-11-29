@@ -20,20 +20,47 @@ function validationError(code) {
   return new Error(code);
 }
 
+/**
+ * Decode a UTF-8 slice that may begin or end inside a multi-byte codepoint: shrink from the offending side until it decodes.
+ * `fromEnd` decides which side is trimmed, so a tail keeps its LAST characters rather than losing them to a split rune.
+ */
+function decodeUtf8Slice(bytes, fromEnd) {
+  const decoder = new TextDecoder("utf-8", { fatal: true });
+  let edge = bytes.byteLength;
+  while (edge > 0) {
+    const slice = fromEnd ? bytes.subarray(bytes.byteLength - edge) : bytes.subarray(0, edge);
+    try {
+      return decoder.decode(slice);
+    } catch {
+      edge -= 1;
+    }
+  }
+  return "";
+}
+
+/**
+ * The child's text, bounded to `maxBytes` by keeping BOTH ENDS.
+ *
+ * <p>
+ * The head is where a failure names itself; the tail is where node's own summary (`tests N`, `pass N`, `fail N`) lives, and
+ * the suite reads its totals from that summary. Keeping only the head made a file that printed 78 KiB - a `.private` suite with
+ * diagnostics - read as "printed no readable test summary" while it had passed 47/47, which fails a run for a measurement the
+ * supervisor itself truncated. The middle is what a reader can afford to lose; each end is what a verdict is built from.
+ * </p>
+ */
 function appendUtf8Bounded(current, incoming, maxBytes = MAX_CAPTURE_BYTES) {
   if (!incoming) return current;
   const bytes = Buffer.concat([Buffer.from(current, "utf8"), Buffer.from(incoming, "utf8")]);
   if (bytes.byteLength <= maxBytes) return bytes.toString("utf8");
-  let end = maxBytes;
-  const decoder = new TextDecoder("utf-8", { fatal: true });
-  while (end > 0) {
-    try {
-      return decoder.decode(bytes.subarray(0, end));
-    } catch {
-      end -= 1;
-    }
-  }
-  return "";
+  // The marker is part of the answer, so it is part of the budget: the capture stays inside `maxBytes`, and a reader can see
+  // that the middle was dropped rather than believing the child printed a contiguous run.
+  const dropped = bytes.byteLength;
+  const marker = `\n…[${dropped} bytes dropped from the middle]…\n`;
+  const keep = Math.max(0, maxBytes - Buffer.byteLength(marker, "utf8"));
+  const half = Math.floor(keep / 2);
+  const head = decodeUtf8Slice(bytes.subarray(0, half), false);
+  const tail = decodeUtf8Slice(bytes.subarray(bytes.byteLength - half), true);
+  return `${head}${marker}${tail}`;
 }
 
 function boundedOutput({ stdout, stderr }) {

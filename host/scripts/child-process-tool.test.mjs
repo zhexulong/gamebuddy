@@ -94,6 +94,23 @@ test("bounds public output at 64 KiB without splitting UTF-8", async () => {
   assert.ok(!result.output.endsWith("\uFFFD"));
 });
 
+test("keeps the tail, because the summary node prints LAST is what the suite counts", async () => {
+  // Measured on `dist-test/companion-loop.private.test.js`: 78 856 characters of diagnostics, so the old head-only bound cut
+  // node's own `tests/pass/fail` lines off the end and the run failed with "printed no readable test summary" for a file that
+  // had passed 47/47. The head still carries a failure's name; both ends are what a verdict is built from.
+  const result = await runBoundedChild({
+    command: nodeCommand,
+    args: childScript(
+      "process.stdout.write('d'.repeat(70000));" +
+        "process.stdout.write('\\nℹ tests 1\\nℹ pass 1\\nℹ fail 0\\nℹ cancelled 0\\nℹ skipped 0\\nℹ todo 0\\n');",
+    ),
+    timeoutMs: 5000,
+  });
+  assert.ok(Buffer.byteLength(result.output, "utf8") <= 64 * 1024, "the bound still holds");
+  assert.match(result.output, /ℹ tests 1/u, "the tail is where node's summary lives, so it must survive the bound");
+  assert.match(result.output, /bytes dropped from the middle/u, "and the reader is told the middle went missing");
+});
+
 test("retains the full 64 KiB generic capture budget independently of control lines", async () => {
   const result = await runBoundedChild({
     command: nodeCommand,
