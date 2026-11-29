@@ -2908,24 +2908,29 @@ public sealed partial class ModEntry : Mod
             // line boundaries it already computed: the player reads every sentence she said instead of a `…`
             // (`paired-verify-34`: a 108-character line was clamped). `truncated` stays on each piece as the fact it is.
             int spriteHeight = farmhand.Sprite.SpriteHeight;
-            bool truncated = CompanionBubble.Truncates(text, spriteHeight);
-            foreach (string piece in CompanionBubble.SplitForBubbles(text, spriteHeight))
+            IReadOnlyList<string> pieces = CompanionBubble.SplitForBubbles(text, spriteHeight);
+            Point standing = farmhand.StandingPixel;
+            // ONE LINE PER BUBBLE DRAWN, because the bubble is the unit a client clamps. Logging the original text said
+            // `truncated=True` for a 198-character line whose pieces were all drawn whole (measured `paired-verify-35`,
+            // `chars=198;truncated=True;capacity=34`), which is an instrument describing something the player never saw.
+            for (int index = 0; index < pieces.Count; index++)
             {
+                string piece = pieces[index];
+                bool pieceTruncated = CompanionBubble.Truncates(piece, spriteHeight);
                 this.companionBubbles.Show(farmhand.UniqueMultiplayerID, piece, CompanionBubbleNowMs(), enqueueWhenActive: true);
                 this.Helper.Multiplayer.SendMessage(
-                    new CompanionBubbleMessage(farmhand.UniqueMultiplayerID, piece, CompanionBubble.Truncates(piece, spriteHeight)),
+                    new CompanionBubbleMessage(farmhand.UniqueMultiplayerID, piece, pieceTruncated),
                     CompanionBubble.MessageType,
                     new[] { this.ModManifest.UniqueID },
                     playerIDs: null);
+                // This line is the last fact the Mod owns about each bubble: SMAPI reports nothing about delivery, and
+                // what each client does with it is that client's own draw. It names the tile and the text length rather
+                // than the text - the line is already in the chat log, and repeating it here would log the companion's
+                // speech twice.
+                this.Monitor.Log(
+                    $"[companion-bubble] broadcast;location={location.NameOrUniqueName};tile={standing.X},{standing.Y};piece={index + 1}/{pieces.Count};chars={piece.Length};truncated={pieceTruncated};capacity={CompanionBubble.CapacityChars()};duration_ms={CompanionBubble.DurationMs}",
+                    LogLevel.Trace);
             }
-            // This line is the last fact the Mod owns about the broadcast: SMAPI reports nothing about delivery, and
-            // what each client does with it is that client's own draw. It names the tile and the text length rather
-            // than the text - the line is already in the chat log, and repeating it here would log the companion's
-            // speech twice.
-            Point standing = farmhand.StandingPixel;
-            this.Monitor.Log(
-                $"[companion-bubble] broadcast;location={location.NameOrUniqueName};tile={standing.X},{standing.Y};chars={text.Length};truncated={truncated};capacity={CompanionBubble.CapacityChars()};duration_ms={CompanionBubble.DurationMs}",
-                LogLevel.Trace);
         }
         catch (Exception exception)
         {
