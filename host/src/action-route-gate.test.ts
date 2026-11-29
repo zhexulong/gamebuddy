@@ -84,6 +84,8 @@ type SurfaceAction = Readonly<{
   effect?: "read" | "write";
   postcondition?: Readonly<{ name?: string }>;
   nativeBinding?: string;
+  label?: string;
+  targetKinds?: readonly string[];
 }>;
 
 async function publishedSurface(): Promise<readonly SurfaceAction[]> {
@@ -107,6 +109,12 @@ function publishedDescriptor(action: SurfaceAction): ActionRegistrationDescripto
     ...(action.effect === undefined ? {} : { effect: action.effect }),
     ...(action.postcondition?.name === undefined ? {} : { postcondition: { name: action.postcondition.name } }),
     ...(action.nativeBinding === undefined ? {} : { nativeBinding: action.nativeBinding }),
+    // THE LABEL AND ITS KINDS ARE DESCRIPTOR MEMBERS, and the mount loop refuses an action whose descriptor publishes
+    // none ("a descriptor that cannot open its own arm means the tool is not mounted") - while the pair rule refuses one
+    // without the other. The artifact publishes both for every descriptor-derived action, so a fixture that drops them
+    // reports a surface mounting nothing but the hand-written blocks, which is exactly what this gate measured first.
+    ...(action.label === undefined ? {} : { label: action.label }),
+    ...(action.targetKinds === undefined ? {} : { targetKinds: action.targetKinds }),
   };
 }
 

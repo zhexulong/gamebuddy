@@ -110,6 +110,9 @@ type SurfaceAction = Readonly<{
   identityVersion: number;
   lifecycle: string;
   kind: string;
+  /** The declaration's own label and kinds, which the artifact publishes and the mount requires as a pair. */
+  label?: string;
+  targetKinds?: readonly string[];
   argumentSchema?: Readonly<
     Record<
       string,
@@ -163,6 +166,12 @@ function registrationFor(action: SurfaceAction): ActionRegistration {
     arguments: arguments_,
     effect: (action.effect ?? "write") as "read" | "write",
     nativeBinding: "Fixture.Binding",
+    // THE LABEL IS PART OF THE DESCRIPTOR the mount reads: `createStardewActionTools` skips an action whose descriptor
+    // publishes none ("a descriptor that cannot open its own arm means the tool is not mounted"), and the artifact carries
+    // one for every descriptor-derived action. Leaving it out here made the fixture report a mounted surface of 11 - the
+    // twelve hand-mounted blocks minus one - while the real catalog mounts the loop's whole vocabulary.
+    ...(action.label === undefined ? {} : { label: action.label }),
+    ...(action.targetKinds === undefined ? {} : { targetKinds: action.targetKinds }),
     ...(postconditionName === undefined ? {} : { postcondition: { name: postconditionName } }),
   };
   return {
@@ -920,7 +929,11 @@ test("every whole-number range a mounted tool states is the range the Mod declar
     examined.length >= 10,
     `blocked: ${String(examined.length)} declared whole-number ranges reached a mounted tool, so the join is wrong`,
   );
-  assert.deepEqual(findings, [], `a tool that states a range the Mod does not declare is a second authority: ${findings.join(" | ")}`);
+  assert.deepEqual(
+    findings,
+    [],
+    `a tool that states a range the Mod does not declare is a second authority: ${findings.join(" | ")}`,
+  );
 });
 
 /**
@@ -945,7 +958,12 @@ test("the range constants ARE the predicates' own bounds, and nothing probes a p
     );
 
   const domains = [
-    { name: "tile coordinate", accepts: isTileCoordinate, minimum: TILE_COORDINATE_MINIMUM, maximum: TILE_COORDINATE_MAXIMUM },
+    {
+      name: "tile coordinate",
+      accepts: isTileCoordinate,
+      minimum: TILE_COORDINATE_MINIMUM,
+      maximum: TILE_COORDINATE_MAXIMUM,
+    },
     {
       name: "warp source coordinate",
       accepts: isWarpSourceCoordinate,
@@ -955,16 +973,40 @@ test("the range constants ARE the predicates' own bounds, and nothing probes a p
     { name: "tool slot", accepts: isToolSlot, minimum: TOOL_SLOT_MINIMUM, maximum: TOOL_SLOT_MAXIMUM },
   ];
   for (const domain of domains) {
-    assert.equal(domain.accepts(domain.minimum), true, `${domain.name}: the declared floor must be a value the predicate accepts`);
-    assert.equal(domain.accepts(domain.minimum - 1), false, `${domain.name}: one below the declared floor must be refused`);
-    assert.equal(domain.accepts(domain.maximum), true, `${domain.name}: the declared ceiling must be a value the predicate accepts`);
-    assert.equal(domain.accepts(domain.maximum + 1), false, `${domain.name}: one above the declared ceiling must be refused`);
+    assert.equal(
+      domain.accepts(domain.minimum),
+      true,
+      `${domain.name}: the declared floor must be a value the predicate accepts`,
+    );
+    assert.equal(
+      domain.accepts(domain.minimum - 1),
+      false,
+      `${domain.name}: one below the declared floor must be refused`,
+    );
+    assert.equal(
+      domain.accepts(domain.maximum),
+      true,
+      `${domain.name}: the declared ceiling must be a value the predicate accepts`,
+    );
+    assert.equal(
+      domain.accepts(domain.maximum + 1),
+      false,
+      `${domain.name}: one above the declared ceiling must be refused`,
+    );
   }
   for (const length of [OPAQUE_ID_MINIMUM_LENGTH, OPAQUE_ID_MAXIMUM_LENGTH]) {
     assert.equal(isOpaqueId("a".repeat(length)), true, `opaque id: length ${String(length)} must be accepted`);
   }
-  assert.equal(isOpaqueId("a".repeat(OPAQUE_ID_MINIMUM_LENGTH - 1)), false, "opaque id: one below the declared floor must be refused");
-  assert.equal(isOpaqueId("a".repeat(OPAQUE_ID_MAXIMUM_LENGTH + 1)), false, "opaque id: one above the declared ceiling must be refused");
+  assert.equal(
+    isOpaqueId("a".repeat(OPAQUE_ID_MINIMUM_LENGTH - 1)),
+    false,
+    "opaque id: one below the declared floor must be refused",
+  );
+  assert.equal(
+    isOpaqueId("a".repeat(OPAQUE_ID_MAXIMUM_LENGTH + 1)),
+    false,
+    "opaque id: one above the declared ceiling must be refused",
+  );
 });
 
 /**
