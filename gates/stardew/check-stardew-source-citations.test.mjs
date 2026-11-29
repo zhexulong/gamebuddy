@@ -1,5 +1,7 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
+import { existsSync } from "node:fs";
+import { join } from "node:path";
 
 import test from "node:test";
 
@@ -287,6 +289,13 @@ test("the baseline is content-keyed: a row survives its claim moving down the fi
 
 test("the population is the tree's own text, with the baseline skipped and every tracked .cs a member", (t) => {
   const listed = trackedTextFiles({ root: REPO });
+  // A GIT ARCHIVE IS NOT A CHECKOUT. `git archive` extracts a tree with no `.git`, so "the population" has no source at
+  // all there - and the size assertion below would then read a listing that degrades to a directory walk. The absence of
+  // `.git` is the checkable fact that says which of the two this is.
+  if (!existsSync(join(REPO, ".git"))) {
+    t.skip("blocked: this tree is a git archive (no .git), so no tracked population can be listed");
+    return;
+  }
   if (listed === null) {
     t.skip("blocked: citation_population_not_measured - this checkout has no repository to list");
     return;
