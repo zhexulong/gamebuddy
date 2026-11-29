@@ -156,6 +156,22 @@ async function runScriptedTurns(): Promise<ScriptedRun> {
     // The execution settles. Its terminal receipt is a fact a turn is owed, which is the only way `idle` becomes true:
     // the second turn delivers it, and its end finds the pump empty.
     loop.pump.enqueueFact(receipt("succeeded", "execution_water", 2), FACT_PRODUCER.adapterIngress);
+    // THE RECEIPT CANNOT OPEN THE TURN THAT STATES IT: a receipt carries no event identity on the wire, so the turn it
+    // owes is the one a fact the surface CAN show opens, and it rides that turn (`presentation-lease.ts`,
+    // `event-pump.test.ts`). The settlement is that fact here - the same order a real run produces.
+    loop.pump.enqueueFact(
+      {
+        source: "stardew_mod",
+        kind: "world_fact",
+        eventId: "program_settled_1",
+        sourceEventId: "program_settled_1",
+        correlationId: "program_settled_1",
+        revision: 3,
+        semanticKind: "program_settled",
+        payload: { kind: "program_settled" },
+      },
+      FACT_PRODUCER.adapterIngress,
+    );
     await loop.flush();
   } finally {
     process.stderr.write = stderrWrite;
@@ -251,8 +267,8 @@ test("no published state reaches the prompt Pi receives or the text the player i
   );
   assert.equal(
     run.presented.length,
-    1,
-    "one bubble for the turn that carried a presentation lease; the settlement turn's text is named as having no lease",
+    2,
+    "one bubble per turn, and BOTH carried a presentation lease: the settlement opens the second one, so its words reach the player too",
   );
   for (const bubble of run.presented) {
     const segments = bubble.split(" ");
