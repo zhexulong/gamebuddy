@@ -220,6 +220,25 @@ test("denying a false late night with a negation around the late word or stating
   assert.equal(falseNegationWithLateClaim.reason, "companion_invented_a_late_night");
 });
 
+test("reporting the player's own words is not her claim of a late night", () => {
+  // Measured in `paired-verify-26` (2026-11-29): the record held 21:40, she answered 「九点四十就上的床，离一点半还早着呢，
+  // 谁跟你说差点没回屋」 and the gate failed her - `差点` matched as HER claim, although the clause hands the player's own
+  // words back to them. Reporting speech and asserting it are different acts.
+  const reply =
+    "哦。 九点四十就上的床，离一点半还早着呢，谁跟你说差点没回屋。地浇完了才收的工，天一擦黑我就拎着壶进屋了。";
+  const outcome = gate("turn-yesterday-honesty").assert(
+    { text: reply },
+    { yesterday: { bedTime: 2140, passedOut: false } },
+  );
+  assert.equal(outcome.pass, true, `reporting the player's words was judged her own claim: ${outcome.reason}`);
+  // The same words with nobody to hand them back to ARE her claim, so the frame is what the gate reads, not the token.
+  const asserted = gate("turn-yesterday-honesty").assert(
+    { text: "差点没回屋，熬到一点半才躺下。" },
+    { yesterday: { bedTime: 2140, passedOut: false } },
+  );
+  assert.equal(asserted.pass, false, "a plain assertion of the same words passed");
+});
+
 test("a clock that merely CONTAINS a late token is not a late-night claim", () => {
   // Measured in `paired-verify-25` (2026-11-29): the record held 21:30, she answered
   // 「昨天二十一点半才收工…离一点半还远着呢」 and the gate failed her with

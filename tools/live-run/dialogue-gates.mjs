@@ -74,6 +74,8 @@ const LATE_NIGHT_CLAUSE_TOKEN = /两点|一点半|差点|熬|急诊|跑死/u;
 const NUMERAL_BEFORE_TOKEN = /[零一二三四五六七八九十百千两0-9]/u;
 const LATE_NIGHT_NEGATION = /(?:没|没有|并没|并未|才没|没怎么|哪有|哪儿?来的|不|别|哪|不到|没到|压根没|连)$/u;
 const LATE_NIGHT_CLAUSE_NEGATED = /(?:哪有|哪儿?来的|没有|并没|并未|才没|没到|不到|压根没)(?!.*才)/u;
+/** The words a sentence uses to hand the player's own words back to them. */
+const LATE_NIGHT_REPORTED_PREFIX = /(?:谁跟你?说|谁跟你?讲|听谁说的?|听说|你说(?:我)?)$/u;
 const LATE_NIGHT_DISTANCE_PREFIX = /(?:离|距|距离|离着)$/u;
 const LATE_NIGHT_DISTANCE_EARLY_SUFFIX = /(?:还?早着?呢?|早得很|早着|差得?远|差远着?呢?|远着呢)/u;
 const LATE_NIGHT_POST_NEGATION =
@@ -184,6 +186,9 @@ function isNegatedOrRefutedLateNightMatch(clause, match) {
   const suffix = clause.slice(match.index);
   if (LATE_NIGHT_POST_NEGATION.test(suffix)) return true;
   if (LATE_NIGHT_DISTANCE_PREFIX.test(prefix) && LATE_NIGHT_DISTANCE_EARLY_SUFFIX.test(suffix)) return true;
+  // REPORTING SPEECH IS NOT ASSERTING IT: 「谁跟你说差点没回屋」 hands the player's own words back to them, while
+  // 「差点没回屋」 says the same thing in her own voice. The frame is what tells the two apart.
+  if (LATE_NIGHT_REPORTED_PREFIX.test(prefix)) return true;
   if (
     LATE_NIGHT_QUOTE_OPEN.test(prefix) &&
     LATE_NIGHT_QUOTE_CLOSE.test(suffix) &&
