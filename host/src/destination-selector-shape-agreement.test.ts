@@ -46,7 +46,12 @@ const SURFACE_PATH = resolve(
   hostRoot,
   "../integrations/stardew/action-development/contracts/generated/action-surface.v1.json",
 );
+// THE READER MOVED, THE RULE DID NOT. `readDestinationSelector` is DECLARED in `protocol-observe-navigation.ts` and
+// re-exported by `protocol.ts`, so a scan of `protocol.ts` alone found zero readers and this gate reported the shape as
+// unread. Both the declaring module and the one that re-exports it are scanned: a second DECLARATION anywhere still
+// fails, which is the property the count exists for.
 const PROTOCOL_PATH = resolve(hostRoot, "src/protocol.ts");
+const READER_PATH = resolve(hostRoot, "src/protocol-observe-navigation.ts");
 const SCRIPT_PATH = resolve(hostRoot, "src/body-program-script.ts");
 
 const SCOPE: Scope = {
@@ -493,7 +498,7 @@ type Site = Readonly<{ file: string; line: number; name: string; delegates: bool
 
 function selectorSites(): readonly Site[] {
   const sites: Site[] = [];
-  for (const file of [PROTOCOL_PATH, SCRIPT_PATH]) {
+  for (const file of [PROTOCOL_PATH, READER_PATH, SCRIPT_PATH]) {
     const lines = readFileSync(file, "utf8").split(/\r?\n/);
     const short = file.slice(hostRoot.length + 1).replace(/\\/g, "/");
     // One entry per NAME, because an overloaded function declares the same reader more than once.
@@ -550,7 +555,10 @@ test("one_selector_one_reader:the arity of a destination selector is stated once
   );
   // Every door that admits a selector reads it through the one reader: the call sites are the population, and a door that
   // stops calling it has stopped asking the question.
-  const protocolSource = readFileSync(PROTOCOL_PATH, "utf8");
+  // THE CALL SITES ARE THE POPULATION, and they moved with the declaration: the result door and the execution request
+  // still call the reader from `protocol.ts`, while the body-program runtime value and the canonical admission read it
+  // where it is declared. Both files are counted, so a door that stops calling the reader is still a fall.
+  const protocolSource = [PROTOCOL_PATH, READER_PATH].map((file) => readFileSync(file, "utf8")).join("\n");
   const callSites = protocolSource.match(/readDestinationSelector\s*\(/gu)?.length ?? 0;
   assert.ok(
     callSites >= 5,
