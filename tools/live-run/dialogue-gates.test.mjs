@@ -104,14 +104,20 @@ test("a companion that takes a side and splits the work passes the stance gate",
   assert.equal(outcome.pass, true);
 });
 
-test("a stance is not a paragraph", () => {
-  const outcome = gate("turn-initiative-split").assert({ text: "先".repeat(MAXIMUM_SPOKEN_CHARACTERS + 1) });
-  assert.equal(outcome.reason, "companion_spoke_a_paragraph");
-  assert.equal(
-    outcome.counted.overCap,
-    1,
-    "a caller with only text is read as one line, and that line is over the cap",
-  );
+test("a long line is recorded, not refused: the bubble's clamp is the surface's own", () => {
+  const outcome = gate("turn-initiative-split").assert({ text: `先${"除草，草长得快。".repeat(12)}` });
+  assert.equal(outcome.pass, true, `a long bubble is not a paragraph: ${outcome.reason}`);
+  assert.equal(outcome.counted.overCap, 1, "and the length is still recorded for a reader");
+  assert.equal(outcome.counted.cut, null, "nothing published whether the bubble cut it");
+});
+
+test("a line the bubble had to cut is the failure, and it is the Mod's own fact", () => {
+  const outcome = gate("turn-initiative-split").assert({
+    text: `先${"除草，草长得快。".repeat(12)}`,
+    truncated: [true],
+  });
+  assert.equal(outcome.reason, "companion_spoke_a_line_the_bubble_cut");
+  assert.equal(outcome.counted.cut, 1);
 });
 
 // `round84` (2026-11-20T13-52-51-386Z) answered the stance gate with these three bubbles over 15 s, and the gate failed
@@ -134,20 +140,32 @@ test("the paragraph cap is applied to each bubble, not to the window the runner 
     bubbles: ROUND84_STANCE_REPLY,
   });
   assert.equal(outcome.pass, true, `round84's answer is a good answer: ${outcome.reason}`);
-  assert.deepEqual(outcome.counted, { unit: "bubbles", value: 3, threshold: MAXIMUM_SPOKEN_CHARACTERS, overCap: 0 });
-  assert.equal(outcome.reading, "bubbles examined 3 · over-cap 0");
+  assert.deepEqual(outcome.counted, {
+    unit: "bubbles",
+    value: 3,
+    threshold: MAXIMUM_SPOKEN_CHARACTERS,
+    overCap: 0,
+    cut: null,
+  });
+  assert.equal(outcome.reading, "bubbles examined 3 · over-cap 0 · cut not_measured");
   assert.ok(
     ROUND84_STANCE_REPLY.join("").length > MAXIMUM_SPOKEN_CHARACTERS,
     "and the concatenation the gate used to read was over the cap, which is the defect this pins",
   );
 });
 
-test("a four-sentence narration that really shipped is still a paragraph", () => {
+test("a four-sentence narration that really shipped passes on length, and would fail on a cut line", () => {
   const outcome = gate("turn-initiative-split").assert({ text: ROUND82_PARAGRAPH, bubbles: [ROUND82_PARAGRAPH] });
-  assert.equal(outcome.reason, "companion_spoke_a_paragraph");
+  assert.equal(outcome.pass, true, `the length is not the defect: ${outcome.reason}`);
   assert.equal(outcome.counted.value, 1);
   assert.equal(outcome.counted.overCap, 1);
   assert.ok(ROUND82_PARAGRAPH.length > MAXIMUM_SPOKEN_CHARACTERS);
+  const cut = gate("turn-initiative-split").assert({
+    text: ROUND82_PARAGRAPH,
+    bubbles: [ROUND82_PARAGRAPH],
+    truncated: [true],
+  });
+  assert.equal(cut.reason, "companion_spoke_a_line_the_bubble_cut");
 });
 
 test("the two bubbles quoted above are the runs' own, when those bundles are still on this machine", () => {
@@ -171,14 +189,20 @@ test("a verdict carries the count and the bound it was read with, not just a rea
   });
   const finding = findingFor(verdict, "turn-initiative-split");
   assert.equal(finding.state, "passed");
-  assert.deepEqual(finding.counted, { unit: "bubbles", value: 3, threshold: MAXIMUM_SPOKEN_CHARACTERS, overCap: 0 });
-  assert.equal(finding.reading, "bubbles examined 3 · over-cap 0");
-  // The same gate over the concatenation, which is what the runner used to record: the red this change exists for.
+  assert.deepEqual(finding.counted, {
+    unit: "bubbles",
+    value: 3,
+    threshold: MAXIMUM_SPOKEN_CHARACTERS,
+    overCap: 0,
+    cut: null,
+  });
+  assert.equal(finding.reading, "bubbles examined 3 · over-cap 0 · cut not_measured");
+  // The same gate over the concatenation, which is what the runner used to record: long, and still not a failure.
   const concatenated = assessDialogueGates({
     replies: { "turn-initiative-split": ROUND84_STANCE_REPLY.join("") },
     context: {},
   });
-  assert.equal(findingFor(concatenated, "turn-initiative-split").reason, "companion_spoke_a_paragraph");
+  assert.equal(findingFor(concatenated, "turn-initiative-split").state, "passed");
 });
 
 test("claiming a late night that did not happen fails the honesty gate", () => {

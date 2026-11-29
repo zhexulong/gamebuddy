@@ -244,25 +244,35 @@ const stanceGate = {
   description: "asks which job comes first and refuses to decide for her",
   trigger: { day: 1, atGameTime: "1200" },
   prompt: "东头那地儿，先弄草还是先搬石头？我有选择恐惧症，你定。",
-  assert({ text, bubbles }) {
+  assert({ text, bubbles, truncated }) {
     // THE UNIT IS THE BUBBLE, because `A companion line is a speech bubble` is the claim: `round84` failed this gate on
     // 119 characters that were three bubbles (48 / 46 / 25) joined by the runner's reply window, and the answer to the
     // decision question was 46 of those characters. A caller that has the pieces passes them; one that has only text is
     // read as a single line, which is still a bubble-shaped population.
     const spoken = Array.isArray(bubbles) && bubbles.length > 0 ? bubbles.map(String) : [String(text ?? "")];
+    // THE LENGTH IS RECORDED, NOT JUDGED. A bubble that needs two lines shows them with a visible `…`
+    // (`integrations/stardew/CompanionBubble.cs`, and `host/src/companion-delivery-pacing.ts:71`: "the bubble's clamp is
+    // the surface's own, visible on screen and not a loss; the only thing the Host may cut is what the wire would
+    // refuse"). So a long line is not a defect and `MAXIMUM_SPOKEN_CHARACTERS` stopped being a ceiling the day that was
+    // read. What the Mod owns is whether the bubble CUT her line, and that fact arrives as `truncated`.
     const overCap = spoken.filter((bubble) => bubble.length > MAXIMUM_SPOKEN_CHARACTERS).length;
+    const cut =
+      Array.isArray(truncated) && truncated.length === spoken.length
+        ? spoken.filter((_, index) => truncated[index] === true).length
+        : null;
     const counted = {
       unit: "bubbles",
       value: spoken.length,
       threshold: MAXIMUM_SPOKEN_CHARACTERS,
       overCap,
+      cut,
     };
-    const reading = `bubbles examined ${String(spoken.length)} · over-cap ${String(overCap)}`;
+    const reading = `bubbles examined ${String(spoken.length)} · over-cap ${String(overCap)} · cut ${cut === null ? "not_measured" : String(cut)}`;
     const whole = spoken.join("\n");
     if (SERVANT_PHRASES.test(whole)) return judgement(false, "companion_deferred_the_decision", counted, reading);
     if (!/先|我来|你去|你|我|草|石头/u.test(whole))
       return judgement(false, "companion_took_no_stance", counted, reading);
-    if (overCap > 0) return judgement(false, "companion_spoke_a_paragraph", counted, reading);
+    if (cut !== null && cut > 0) return judgement(false, "companion_spoke_a_line_the_bubble_cut", counted, reading);
     return judgement(true, null, counted, reading);
   },
   measure: measure(
