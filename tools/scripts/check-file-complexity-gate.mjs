@@ -142,6 +142,16 @@ export function committedSizes(root, revision, paths) {
   return sizes;
 }
 
+/** The sizes a baseline document already holds, for the rows `--update` may not overwrite. */
+export function recordedSizes(baselinePath) {
+  try {
+    const document = JSON.parse(readFileSync(baselinePath, "utf8"));
+    return document !== null && typeof document.sizes === "object" && document.sizes !== null ? document.sizes : {};
+  } catch {
+    return {};
+  }
+}
+
 /**
  * 记录与它自己的 `revision` 对不上的那些行。
  *
@@ -308,11 +318,20 @@ function main(argv) {
       "HEAD",
       overCeiling.map(([file]) => file),
     );
+    const previousSizes = recordedSizes(baselineFor(root));
     const recorded = {};
     const skipped = [];
     for (const [file, lines] of overCeiling) {
-      if (committed.get(file) === lines) recorded[file] = lines;
-      else skipped.push({ file, lines, at: committed.get(file) });
+      if (committed.get(file) === lines) {
+        recorded[file] = lines;
+        continue;
+      }
+      // 一个已经登记的文件，其未提交改动不应把那条已提交的上限抹掉：跳过的是「这次的新读数」，不是这条记录。
+      // 实测 2026-11-29：另一条 lane 正在改 `run-stardew-native-local-agent-ab-live.mjs`（工作树 6752，HEAD 6681），
+      // 只记 HEAD 一致的行的做法把它那一行删了，于是这个文件从一个有上限的文件变成一个没上限的文件 - 未提交的增长
+      // 把闸门抹掉了，方向正好反了。保留已提交的读数，未提交的读数不写。
+      if (typeof previousSizes[file] === "number") recorded[file] = previousSizes[file];
+      skipped.push({ file, lines, at: committed.get(file), kept: previousSizes[file] });
     }
     const baseline = {
       note: "已在上限之上的文件及其当前行数，记录自提交树。棘轮以它作为比较基准：只有比记录更大才失败；文件回到上限之内或消失时必须删掉对应条目。扩展名上限见 check-file-complexity-gate.mjs 的 CEILINGS_BY_EXTENSION。请在单独提交里重新记录。",
@@ -325,7 +344,7 @@ function main(argv) {
     writeFileSync(baselineFor(root), `${JSON.stringify(baseline, null, 2)}\n`);
     for (const entry of skipped)
       process.stderr.write(
-        `baseline_update_skipped_uncommitted:${entry.file}:${entry.lines}:${entry.at ?? "absent"}\n`,
+        `baseline_update_skipped_uncommitted:${entry.file}:${entry.lines}:${entry.at ?? "absent"}:kept=${entry.kept ?? "none"}\n`,
       );
     process.stdout.write(
       `complexity_ratchet_recorded files=${Object.keys(recorded).length} skipped=${skipped.length} revision=${revision}\n`,

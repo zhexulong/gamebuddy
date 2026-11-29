@@ -283,3 +283,29 @@ test("planted.J: 读不到的 revision 是 blocked，不是通过也不是失败
     { files: { "src/giant.mjs": 3000 }, baseline: { "src/giant.mjs": 3000 }, revision: "0000000" },
   );
 });
+
+test("planted.K: 只记录已提交的读数，但已登记的文件不因未提交增长而丢掉自己那条上限", () => {
+  // 两条规则在同一次 `--update` 里：一个新超限的、未提交的文件不记（否则基准会把另一条 lane 的 WIP 当成读数）；
+  // 一个**已经登记**的文件，其未提交改动也不能把那条已提交的上限删掉 - 那是把闸门自己抹了，方向正好反了。
+  withFixture((root) => {
+    writeLines(join(root, "src", "giant.mjs"), 3000);
+    commit(root);
+    assert.equal(runGate(root, "--update").status, 0);
+    commit(root);
+    assert.equal(runGate(root).status, 0);
+    // 已登记，然后在工作树里再长 2 行但**不提交**。
+    const path = join(root, "src", "giant.mjs");
+    writeFileSync(path, `${readFileSync(path, "utf8")}// grows\n// grows again\n`);
+    const grown = runGate(root);
+    assert.equal(grown.status, 1);
+    assert.match(grown.stderr, /baselined_file_grew:src\/giant\.mjs:3002:3000/u);
+    const updated = runGate(root, "--update");
+    assert.equal(updated.status, 0, updated.stdout + updated.stderr);
+    assert.match(updated.stderr, /baseline_update_skipped_uncommitted:src\/giant\.mjs:3002:3000:kept=3000/u);
+    const baseline = JSON.parse(readFileSync(join(root, ...BASELINE), "utf8"));
+    assert.equal(baseline.sizes["src/giant.mjs"], 3000, "已提交的上限必须留在基准里");
+    // 而未提交的增长仍旧红着：记录没有把它吸收掉。
+    assert.equal(runGate(root).status, 1);
+    process.stdout.write("planted.K: uncommitted growth keeps the committed ceiling and stays red\n");
+  });
+});

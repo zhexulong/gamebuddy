@@ -21,6 +21,7 @@ import { dirname, join } from "node:path";
 import test from "node:test";
 
 import {
+  CURFEW_CHECKS,
   ENGINE_SOURCE,
   claimsOf,
   clockTokens,
@@ -36,7 +37,7 @@ test.after(() => {
 });
 
 const ENGINE_FRAGMENT =
-  "\t\tif (timeOfDay >= 2600 || player.stamina <= -15f)\n\t\t{\n\t\t\tplayer.startToPassOut();\n\t\t}\n";
+  "    /// <summary>The engine's own pass-out threshold (`Farmer.cs:3408`).</summary>\n    public const int PassOutThreshold = 2600;\n";
 
 /** A root with the engine fragment and one preset document per entry of `presets`. */
 function fixture(presets, { engine = ENGINE_FRAGMENT } = {}) {
@@ -55,10 +56,10 @@ function fixture(presets, { engine = ENGINE_FRAGMENT } = {}) {
 
 const book = (content) => ({ entries: [{ title: "深夜作息", content }] });
 
-test("the engine's own pass-out line is the curfew, and the gate reads it rather than guessing", () => {
+test("the curfew is this product's own declaration of the engine's pass-out hour", () => {
   assert.equal(engineCurfewMinutes(ENGINE_FRAGMENT), 26 * 60);
-  assert.equal(engineCurfewMinutes("\t\tif (timeOfDay >= 2500 || player.stamina <= -15f)\n"), 25 * 60);
-  assert.equal(engineCurfewMinutes("nothing like the engine here"), null);
+  assert.equal(engineCurfewMinutes("public const int PassOutThreshold = 2500;\n"), 25 * 60);
+  assert.equal(engineCurfewMinutes("nothing like the declaration here"), null);
 });
 
 test("a clock is read as the night hour it means, including the minutes spoken without 「分」", () => {
@@ -138,4 +139,36 @@ test("an engine source the gate cannot read is blocked, never green", () => {
   });
   assert.equal(withoutTheLine.code, "engine_curfew_declaration_not_found");
   assert.match(renderReport(withoutTheLine).join("\n"), /status=blocked engine_curfew_declaration_not_found/u);
+});
+
+test("the gate prints a self-verification report the meta gates can read, one check per rule", () => {
+  // `check-harness-conformance` reads `{gate, checks[]}` to tell a gate that asserted something from one that only
+  // printed a table. Emitting it here is what keeps this gate out of `GATES_WITHOUT_FALSIFIER`, so the report is part of
+  // the contract rather than a nicety: a red run must name which rule produced it.
+  const report = judgeCurfewAgreement({ root: fixture({ "book.json": book("一到01:45就得收手回屋。") }) });
+  const printed = renderReport(report);
+  const self = JSON.parse(printed.at(-1));
+  assert.equal(self.gate, "check-curfew-mechanism-agreement");
+  assert.deepEqual(
+    self.checks.map((check) => `${check.id}:${check.status}`),
+    [
+      "pass_out_hour_disagrees_with_the_engine:passed",
+      "stop_work_after_the_deadline:failed",
+      "bed_time_after_the_curfew:passed",
+    ],
+    "the failing rule is named by its own id, and the two that passed say so",
+  );
+  assert.equal(self.claims, report.claims);
+  assert.equal(self.status, "failed");
+
+  // A blocked run states `blocked` on every rule rather than inventing verdicts for rules it never reached, and it still
+  // prints the report: a reader that runs the gate once to ask "can this fail" must not get silence.
+  const blockedLines = renderReport(judgeCurfewAgreement({ root: fixture({}, { engine: null }) }));
+  assert.match(blockedLines[0], /^status=blocked engine_source_unreadable/u);
+  const blockedSelf = JSON.parse(blockedLines.at(-1));
+  assert.equal(blockedSelf.status, "blocked");
+  assert.deepEqual(
+    blockedSelf.checks.map((check) => `${check.id}:${check.status}`),
+    CURFEW_CHECKS.map((id) => `${id}:blocked`),
+  );
 });
