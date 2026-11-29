@@ -3268,6 +3268,20 @@ export async function runPairedLiveRun({
     topology: topologyFacts(),
     counts: Object.freeze({
       receipts: receipts.length,
+      // THE ACTION MIX, ARCHIVED. Every reading that compares this run against a baseline (breadth, family coverage)
+      // is computed from the receipts, and they were never written down - so after a run finished nothing could be
+      // recomputed or used to record a reference (measured 2026-11-30: `paired-verify-33`'s breadth reading ended at
+      // `no_baseline_for_scenario` and its receipts were gone).
+      byAction: Object.freeze(
+        Object.fromEntries(
+          [...
+            receipts
+              .map((receipt) => receipt?.actionId)
+              .filter((actionId) => typeof actionId === "string")
+              .reduce((tally, actionId) => tally.set(actionId, (tally.get(actionId) ?? 0) + 1), new Map())]
+            .sort(([left], [right]) => left.localeCompare(right)),
+        ),
+      ),
       worldFacts: worldFacts.length,
       dayStarts: worldDayStartsFromFacts(worldFacts).length,
       contendedTile: tileKey(contendedTile),
