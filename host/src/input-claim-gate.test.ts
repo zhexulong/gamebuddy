@@ -345,9 +345,30 @@ const RECORDED: readonly Readonly<{
     second: "assets/tavern/presets/amber-game.json:prompts.content",
     kind: "distinct",
     why:
-      "the shared PREMISE of two alternative Main Prompts, the same mechanism as the rule above: `amber-chat` and " +
-      "`amber-game` are the same companion on two surfaces, and a session binds exactly one of them - the premise has to " +
-      "be in whichever document that session mounts.",
+      "the shared PREMISE of two ALTERNATIVE Main Prompts: `amber-chat` and `amber-game` are the same companion on two " +
+      "surfaces and a session binds exactly one, so the premise has to be in whichever document that session mounts.",
+  }),
+  Object.freeze({
+    slug: "你和发小-user-正同在-星露谷物语",
+    first: "assets/tavern/presets/amber-game.json:prompts.content",
+    second: "assets/tavern/presets/worldbook-chat.json:alwaysOnPremise",
+    kind: "distinct",
+    why:
+      "CROSS-SURFACE: the Game preset and the Chat worldbook are never mounted together - a Game session binds " +
+      "`amber-game` with `worldbook-game`, a Chat session binds `amber-chat` with `worldbook-chat` - so the premise has to " +
+      "exist on each surface or that surface's session has no premise at all.",
+  }),
+  Object.freeze({
+    slug: "你跟-user-双双辞掉大厂后在鹈鹕镇的老农场扎下来过日子-手头精打细算",
+    first: "assets/tavern/presets/amber-chat.json:prompts.content",
+    second: "assets/tavern/presets/worldbook-chat.json:alwaysOnPremise",
+    kind: "distinct",
+    why:
+      "the preset states the PREMISE in one clause (we quit the big-city jobs and settled on the old farm in Pelican Town, " +
+      "tight budget, sharp tongue); the worldbook entry states the BACKSTORY behind it (four years of studio deadlines and " +
+      "sick days in a shared flat, how she talks about it, what she does when the nightmares wake her). Same subject, two " +
+      "facts - deleting either leaves the reader with an assertion she cannot explain or an explanation of an assertion " +
+      "nobody made.",
   }),
   Object.freeze({
     slug: "use-notes-something-bring",
