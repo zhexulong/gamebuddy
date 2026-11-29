@@ -2200,6 +2200,23 @@ export async function runPairedLiveRun({
   // `taskkill /T /F`, so a `finally` never runs and a timed-out run used to leave no `paired-report.json` at all -
   // the exact runs worth diagnosing were the ones with no evidence (measured `paired-verify-30`). This checkpoint is
   // written atomically from the same values the report will carry, and it is what survives a hard kill.
+  // IS THE RUNTIME THE TREE? Asked WITHOUT awaiting: the day's first slice must not be delayed by a filesystem read,
+  // because the slices order themselves against the receipts a fake session publishes on its own clock (measured:
+  // awaiting here moved an S1 refusal). The answer lands in milliseconds and every checkpoint after the first carries
+  // it, which is what a run killed at its budget needs.
+  let artifactFreshnessAtStart = Object.freeze({ stale: null, rule: "none", reason: "not_yet_read" });
+  void assessLiveRunArtifactFreshness({ repositoryRoot: join(process.cwd()) })
+    .then((reading) => {
+      artifactFreshnessAtStart = reading;
+    })
+    .catch((error) => {
+      artifactFreshnessAtStart = Object.freeze({
+        stale: null,
+        rule: "none",
+        reason: `artifact_freshness_unreadable:${error instanceof Error ? error.message : String(error)}`,
+      });
+    });
+
   const writeReadingsCheckpoint = () => {
     try {
       const target = join(traceDir, "readings.partial.json");
@@ -2212,6 +2229,7 @@ export async function runPairedLiveRun({
             slices: results.map((entry) => ({ slice: entry.slice, state: entry.state, reasonCode: entry.reasonCode })),
             receipts: receipts.length,
             snapshotCensus: summarizeSnapshotCensus(snapshotSamples),
+            artifactFreshness: artifactFreshnessAtStart,
           },
           null,
           2,
