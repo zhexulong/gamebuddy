@@ -3741,9 +3741,9 @@ export const EXECUTION_REQUEST_ARGUMENT_RULES = Object.freeze({
   // rows of one family and the Mod is the side that can tell the kinds apart: `ResolveMineLadderTarget` re-scans the
   // level's Buildings layer, and a row of the other kind comes back refused by name with the action that owns it.
   use_mine_ladder: [
-    exactArgs(["x", "y", "expectedTargetId"], "invalid_args"),
+    exactArgsExceptResolved(["x", "y", "expectedTargetId"], ExecutorResolvesTargetIdentity, "invalid_args"),
     tileRow("invalid_mine_exit_ladder"),
-    opaqueArgRow("expectedTargetId", "invalid_mine_exit_ladder"),
+    targetRow("invalid_mine_exit_ladder", ExecutorResolvesTargetIdentity),
   ],
   // The same WARP SOURCE range as `travel`: `enter_exit` resolves the door or warp from this tile, and an edge exit lives
   // at `-1` on the axis it is the boundary of. The in-map floor belongs to the walk targets, not to the tile a transition

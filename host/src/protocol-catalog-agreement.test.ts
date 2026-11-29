@@ -209,6 +209,12 @@ test("every action addressed by a copied id has a family that publishes it", () 
           property !== "surface" &&
           property !== "x" &&
           property !== "y" &&
+          // A `name` is a LABEL, not a subject: `otherFarmers.name` is a player and `horseTargets.name` is a horse, so
+          // reading the shared property as one entity demanded that the roster publish a horse's id. Only these two
+          // families publish a `name` at all (measured on the schema), and the one an action addresses - `horseTargets` -
+          // carries `targetId` itself, so nothing this gate protects is lost by leaving the label out. The identifying
+          // property a villager family shares is `npcName`, and that one stays.
+          property !== "name" &&
           !/Id$/u.test(property) &&
           // A closed vocabulary names a CATEGORY (`kind`, `branch`, `status`), not one entity: it cannot be the
           // subject two families share, because two rows of different families routinely share the category.
@@ -306,11 +312,9 @@ test("every action addressed by a copied id has a family that publishes it", () 
 test("every action whose row resolves the target identity accepts the omission on the Host's wire", () => {
   const identity = "expectedTargetId";
   const published = new Map<
-  string,
-  { argumentSchema?: Record<string, { type?: string; enum?: readonly string[]; resolvedAtExecution?: boolean }> }
->(
-    (CATALOG.actions ?? []).map((action) => [action.actionId, action]),
-  );
+    string,
+    { argumentSchema?: Record<string, { type?: string; enum?: readonly string[]; resolvedAtExecution?: boolean }> }
+  >((CATALOG.actions ?? []).map((action) => [action.actionId, action]));
   assert.ok(published.size > 50, `the catalog must have been read (found ${published.size} actions)`);
 
   const population = [...published]
@@ -338,7 +342,9 @@ test("every action whose row resolves the target identity accepts the omission o
       continue;
     }
     if (!(row.resolvableArguments ?? []).includes(identity))
-      findings.push(`${actionId}: the Mod resolves \`${identity}\` and the Host still demands it, so the call its own description teaches is refused \`${row.refusal}\``);
+      findings.push(
+        `${actionId}: the Mod resolves \`${identity}\` and the Host still demands it, so the call its own description teaches is refused \`${row.refusal}\``,
+      );
     if (!(row.argumentNames ?? []).includes(identity))
       findings.push(`${actionId}: \`${identity}\` is not one of the arguments this row names, so nothing can omit it`);
   }
@@ -369,9 +375,7 @@ test("every action whose row resolves the target identity accepts the omission o
  * </p>
  */
 test("the validator accepts exactly the omissions the rows declare, and refuses every other one", () => {
-  const catalogActions = new Set(
-    (CATALOG.actions ?? []).map((action: { actionId: string }) => action.actionId),
-  );
+  const catalogActions = new Set((CATALOG.actions ?? []).map((action: { actionId: string }) => action.actionId));
   const capability = [...Object.keys(EXECUTION_REQUEST_ARGUMENT_RULES)].filter((actionId) =>
     catalogActions.has(actionId),
   );
