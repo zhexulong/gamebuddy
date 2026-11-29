@@ -303,8 +303,20 @@ export async function readStoredCompanionLocale(runtimeRoot: string): Promise<Co
   return preference.locale ?? undefined;
 }
 
-/** The effective companion language: the player's choice, else the default. */
-export async function resolveCompanionLocale(runtimeRoot: string): Promise<CompanionLocale> {
+/**
+ * The effective companion language: the surface's own admitted locale, else the player's choice, else the default.
+ *
+ * ONE SPELLING OF THE RULE, because the surfaces had three. A Game run whose desktop presentation was never admitted read
+ * `presentation?.profile.locale` and got nothing, while the same runtime's Magic Context config took the fallback below
+ * and wrote `language: zh` - one session, two answers to "which language", and the prompt lost:
+ * `{{user}}` rendered as `User` and the Game input header arrived in English (measured in `paired-verify-24`). The
+ * admitted locale is a parameter rather than a second function so that every caller resolves through this one line.
+ */
+export async function resolveCompanionLocale(
+  runtimeRoot: string,
+  admittedLocale?: CompanionLocale,
+): Promise<CompanionLocale> {
+  if (admittedLocale !== undefined) return admittedLocale;
   return (await readStoredCompanionLocale(runtimeRoot)) ?? DEFAULT_COMPANION_LOCALE;
 }
 

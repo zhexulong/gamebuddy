@@ -360,6 +360,25 @@ test("the runtime-facing reader resolves the player's choice from the one root p
   await rm(root, { recursive: true, force: true });
 });
 
+test("an admitted surface locale wins, and its absence falls back to the player's choice", async () => {
+  // ONE ANSWER TO "WHICH LANGUAGE". `paired-verify-24` ran a Game session whose desktop presentation was never admitted:
+  // the prompt asked `presentation?.profile.locale` directly and got nothing, so `{{user}}` rendered as `User` and the
+  // Game input header arrived in English, while the same runtime's Magic Context config went through the fallback and
+  // wrote `language: zh`. Both consumers now resolve through this one function, and this is the rule they share.
+  const root = await mkdtemp(join(await canonicalTemporaryRoot(), "player-preference-admitted-"));
+  await mkdir(root, { recursive: true });
+  const store = new PlayerPreferenceStore(playerPreferencePath(root));
+
+  // No preference and no presentation: the shipped default, not an empty prompt.
+  assert.equal(await resolveCompanionLocale(root, undefined), "zh-CN");
+  // The player's stored choice is the fallback when no surface named one.
+  await store.update(0, { action: "setLocale", locale: "en-US" });
+  assert.equal(await resolveCompanionLocale(root, undefined), "en-US");
+  // An admitted presentation locale is the run's own fact and outranks the stored preference.
+  assert.equal(await resolveCompanionLocale(root, "ja-JP"), "ja-JP");
+  await rm(root, { recursive: true, force: true });
+});
+
 test("the companion language is the player's own bounded tag, not a closed pair", async () => {
   const root = await mkdtemp(join(await canonicalTemporaryRoot(), "player-preference-locale-"));
   await mkdir(root, { recursive: true });

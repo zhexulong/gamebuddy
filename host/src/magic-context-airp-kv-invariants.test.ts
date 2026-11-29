@@ -664,6 +664,7 @@ test("AIRP host-vendor boundary: written magic-context config, protected tools, 
       dreamer?: { inject_docs?: boolean; tasks?: Record<string, { schedule?: string }> };
       protected_tools?: Record<string, number>;
       temporal_awareness?: boolean;
+      ceiling_nudge?: boolean;
     };
     const userConfig = JSON.parse(await readFile(userConfigPath, "utf8")) as {
       embedding?: { provider?: string };
@@ -682,6 +683,14 @@ test("AIRP host-vendor boundary: written magic-context config, protected tools, 
     assert.equal(config.system_prompt_injection?.enabled, false);
     assert.equal(config.dreamer?.inject_docs, false);
     assert.equal(config.temporal_awareness, false);
+    // The harness may not open a turn on a surface that owns its own turns: Channel 2 is delivered as a custom message and
+    // starts one on Pi, and `paired-verify-24` spent four Game turns on `ctx_reduce` because of it (see
+    // `runtime-core.internal.ts`). The tool itself stays mounted, asserted right below with the other ADR-0014 projections.
+    assert.equal(
+      config.ceiling_nudge,
+      false,
+      "the Game runtime must write ceiling_nudge=false so Magic Context cannot steer a turn toward ctx_reduce",
+    );
     assert.deepEqual(config.protected_tools, GAMEBUDDY_PROTECTED_TOOLS);
 
     // ADR-0014 Host projection holds on ctx_search, ctx_expand, ctx_memory, ctx_note, and ctx_reduce mounted on Game surface.

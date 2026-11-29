@@ -1142,12 +1142,31 @@ export async function createRuntimeWithFixedToolsCore(
           // the paired live measurement that policy owes - see protectedToolsForRun.
           protected_tools: protectedToolsForRun(protectedToolsChannel.protectGameTools === false),
           temporal_awareness: false,
+          // THE HARNESS MAY INFORM A TURN; IT MAY NOT OPEN ONE. Magic Context's Channel 2 ceiling nudge is delivered as a
+          // custom message and, on Pi, starts a turn of its own (`ctx-reduce-nudge-pi.ts`, `triggerTurn: true`). A Game
+          // turn is the companion's - the player's task, her own judgement of what to do next - and a turn whose only act
+          // is the harness's bookkeeping is a turn taken from the product. Measured in `paired-verify-24`: four
+          // `magic-context:ceiling-nudge` messages, four turns that ran `ctx_reduce` and nothing else, each re-sending a
+          // ~50k-token context to do it. Automatic reclaim and the fold already own the window (that run folded four
+          // times), so the reminder buys nothing here and costs turns. `ctx_reduce` itself STAYS mounted (ADR-0014): the
+          // companion may still clear her own desk when she decides to; only the harness stops asking.
+          ceiling_nudge: false,
         },
         null,
         2,
       ),
       "utf8",
     );
+
+  // THE RUN'S ONE SPELLING OF THE COMPANION'S LANGUAGE. It is resolved here, once, and every consumer below reads this
+  // value: the prompt the model receives, the preset's macro table, and Magic Context's own content language. It used to
+  // be spelled twice - `resolveCompanionLocale` for Magic Context and the admitted presentation locale read directly for
+  // the prompt - and a Game run with no admitted desktop presentation took the second spelling, so the same session wrote
+  // `language: zh` into its Magic Context config while its prompt rendered `{{user}}` as `User` and installed the English
+  // input header (measured in `paired-verify-24`). The Chat construction has always resolved it from the preference store
+  // (`continuity-semantic-chat-runtime-construction.internal.ts`), so this is the Game path agreeing with that one.
+  // `companion-locale-authority.test.ts` holds the count of readers, which is why the admitted value is named once here.
+  const companionLocale = await resolveCompanionLocale(paths.root, presentation?.profile.locale);
 
   // Magic Context treats a few keys as USER-scope trust decisions, not project ones - by its own
   // security rule, "a repository may only RAISE execute_threshold_tokens …" and "historian model
@@ -1162,11 +1181,9 @@ export async function createRuntimeWithFixedToolsCore(
     await mkdir(join(magicContextUserConfigDir, "cortexkit"), { recursive: true });
     // Magic Context writes its own prose - the fold's `<new-compartments>` summaries and their one-line titles, the
     // guidance block - from ITS `language` setting, not from the companion prompt, so leaving it unset is what made
-    // a Chinese session's own memories arrive in English. The value is the player's companion locale: the surface's
-    // own already-resolved presentation locale where it carries one, and otherwise the stored preference the Game
-    // core call resolves for itself (it passes no presentation). See magic-context-content-language.ts for the shape
-    // the vendor accepts and why an unusable locale is refused rather than written.
-    const companionLocale = presentation?.profile.locale ?? (await resolveCompanionLocale(paths.root));
+    // a Chinese session's own memories arrive in English. The value is the run's ONE resolved companion locale above.
+    // See magic-context-content-language.ts for the shape the vendor accepts and why an unusable locale is refused
+    // rather than written.
     const contentLanguage = magicContextContentLanguage(companionLocale);
     await writeFile(
       join(magicContextUserConfigDir, "cortexkit", "magic-context.jsonc"),
@@ -1276,7 +1293,7 @@ export async function createRuntimeWithFixedToolsCore(
     runtimeSurface === "game"
       ? await readGameSessionPreset(paths.runtimeCwd, {
           profile,
-          ...(presentation?.profile.locale === undefined ? {} : { locale: presentation.profile.locale }),
+          locale: companionLocale,
         })
       : null;
   // The preset in force on the CHAT surface: the durable player-scoped binding (`tavern/preset-binding.ts`) over the
@@ -1312,7 +1329,7 @@ export async function createRuntimeWithFixedToolsCore(
           // first and only then asks for the context.
           const macroSources = {
             profile,
-            ...(presentation?.profile.locale === undefined ? {} : { locale: presentation.profile.locale }),
+            locale: companionLocale,
             // The chat thread's bound persona and scenario. Only the Chat construction holds them
             // (`PresetThreadSources`), and a Game runtime passes none, so its preset's `{{persona}}` and
             // `{{scenario}}` keep their token and are reported.
@@ -1331,13 +1348,10 @@ export async function createRuntimeWithFixedToolsCore(
   // system prompt and both guards that used to read it are gone with the substring mechanism they guarded.
   const buildCompanionSystemPrompt = (): string =>
     runtimeSurface === "chat"
-      ? buildChatCompanionSystemPrompt(profile, presentation?.profile.locale, {
+      ? buildChatCompanionSystemPrompt(profile, companionLocale, {
           omitPresetMarkerFields: chatPresetSampling !== null,
         })
-      : withPresetMain(
-          buildGameCompanionSystemPrompt(profile, presentation?.profile.locale, gamePromptAddition),
-          gameSessionPreset,
-        );
+      : withPresetMain(buildGameCompanionSystemPrompt(profile, companionLocale, gamePromptAddition), gameSessionPreset);
   const companionSystemPrompt = tracedStep(
     runTrace,
     RUN_SPAN_NAMES.promptSystem,
