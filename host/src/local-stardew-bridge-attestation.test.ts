@@ -2852,6 +2852,9 @@ test("a closed launch connection is refused by the liveness check and by every a
 
 test("exact authenticated launch handle projects a Mod receipt through readState byte-for-byte", async () => {
   const receipt: ExecutionReceipt = {
+    // The wire receipt names the execution it settles (`validateExecutionOrigin`); a fixture without it is refused as
+    // `invalid_receipt` and never reaches `state.latestReceipt`.
+    origin: { kind: "standalone" },
     executionId: "exec_water_07",
     requestId: "req_water_07",
     actionId: "water_crop",
