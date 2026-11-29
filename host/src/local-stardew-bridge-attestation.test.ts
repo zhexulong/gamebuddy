@@ -1315,7 +1315,7 @@ test(
           const long = await execute("stardew_plan_work", { script: longScript });
           assert.equal(long.accepted, true, "the Mod accepts the plan");
           const longWait = long.waited as
-            | Readonly<{ settled: boolean; terminality: string; settledWhileHeld: number; cutByHoldCeiling: boolean }>
+            | Readonly<{ settled: boolean; terminality: string; settledWhileHeld: number; cutByHoldCeiling?: boolean }>
             | false;
           assert.notEqual(
             longWait,
@@ -1325,7 +1325,9 @@ test(
           assert.equal((longWait as Readonly<{ settled: boolean }>).settled, true, "and it settled inside the call");
           assert.equal((longWait as Readonly<{ terminality: string }>).terminality, "terminal");
           assert.equal(
-            (longWait as Readonly<{ cutByHoldCeiling: boolean }>).cutByHoldCeiling,
+            // ABSENT IS "NOT CUT": the wait publishes `cutByHoldCeiling` only when the ceiling is what ended it
+            // (`?.` reads the missing member as not-true, which is the same fact the true value would state).
+            (longWait as Readonly<{ cutByHoldCeiling?: boolean }>).cutByHoldCeiling ?? false,
             false,
             "the hold ended on the settlement, not on the total",
           );
