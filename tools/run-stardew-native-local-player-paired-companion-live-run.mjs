@@ -1489,6 +1489,18 @@ const S2_DISPATCH_WAIT_MS = 150_000;
 const COMPANION_TURN_WAIT_MS = 150_000;
 
 /**
+ * THE NAME THIS LANE'S BASELINE IS KEYED UNDER.
+ *
+ * <p>
+ * `measureActionBreadth` compares a run's action mix against a reference recorded under a scenario name, and this lane
+ * was passing `null` - which matched no entry, so the reading stopped at `not_measured:no_baseline_for_scenario:none`
+ * even after the census was accepted (measured 2026-11-30, `paired-verify-33`). `multiday_routine` is the single-player
+ * lane's reference and is not borrowed here: it answers a different task set.
+ * </p>
+ */
+const PAIRED_BREADTH_SCENARIO = "paired_live";
+
+/**
  * Wait for HER OWN request to reach the wire before the other side is released. A model-bound turn takes seconds to
  * dispatch while a file step takes milliseconds, so arming both together guaranteed the step won and the slice reported
  * `one_side_never_dispatched`. This stops waiting at the first receipt of the action under test, and never invents one.
@@ -3130,7 +3142,11 @@ export async function runPairedLiveRun({
   });
   // THE ACTION MIX, THROUGH THE LANE'S OWN MODULE.
   const actionBreadth = await measureActionBreadth({
-    scenario: null,
+    // THE PAIRED LANE'S OWN SCENARIO NAME. The baseline table is keyed by scenario and `null` matched no entry, so the
+    // reading stopped at `not_measured:no_baseline_for_scenario:none` on a run whose census had already been accepted
+    // (measured 2026-11-30, `paired-verify-33`). `multiday_routine` is the single-player lane's reference and must not
+    // be borrowed: it is a different task set, so a comparison against it would be a verdict about nothing.
+    scenario: PAIRED_BREADTH_SCENARIO,
     attempted: receipts.map((receipt) => receipt?.actionId).filter((id) => typeof id === "string"),
     succeeded: receipts
       .filter((receipt) => receipt?.state === "succeeded")
@@ -3160,7 +3176,7 @@ export async function runPairedLiveRun({
     })(),
   }).catch((error) =>
     unmeasuredActionBreadth({
-      scenario: null,
+      scenario: PAIRED_BREADTH_SCENARIO,
       code: `action_breadth_unreadable:${error instanceof Error ? error.message : String(error)}`,
       attempted: new Set(receipts.map((receipt) => receipt?.actionId).filter(Boolean)).size,
       succeeded: receipts.filter((receipt) => receipt?.state === "succeeded").length,
