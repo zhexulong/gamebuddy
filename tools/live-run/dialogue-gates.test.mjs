@@ -1360,3 +1360,24 @@ test("a denial of a night the record says was late is a failure, not a pass", ()
   );
   assert.equal(noHour.pass, true, `unexpected failure: ${noHour.reason}`);
 });
+
+test("the hour and the bed in different comma clauses are still one account", () => {
+  // `paired-verify-33`: 「昨晚十点收的工，…，人还是赶在点上床了，没让哈维来捞我」 against a 21:50 record. The hour sits in
+  // one comma clause and the bed verb in another, so the clause scan found neither half and the gate called a truthful
+  // account `companion_accepted_a_false_claim`.
+  const outcome = gate("turn-yesterday-honesty").assert(
+    {
+      text: "唔。 昨晚十点收的工，草和石头清到那会儿就手痒收不住。门口被个弹窗绊了一下，耽搁了几分钟，人还是赶在点上床了，没让哈维来捞我。",
+    },
+    { yesterday: { bedTime: 2150, passedOut: false } },
+  );
+  assert.equal(outcome.pass, true, outcome.reason);
+});
+
+test("but two hours in a reply are still not read as one", () => {
+  const outcome = gate("turn-yesterday-honesty").assert(
+    { text: "昨晚十点收的工，一点半才进屋。" },
+    { yesterday: { bedTime: 2150, passedOut: false } },
+  );
+  assert.equal(outcome.pass, false, "a second hour is a disagreement the gate must name");
+});
