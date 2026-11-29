@@ -36,11 +36,15 @@ export function readBubbleBroadcasts(logText) {
     const fields = match.groups?.fields ?? "";
     const chars = field(fields, "chars");
     const truncated = field(fields, "truncated");
+    // C# WRITES `bool.ToString()`: `True` / `False`, capitals and all (`ModEntry.cs`). Reading only lower case answered
+    // `null` for every broadcast the Mod ever made, so the gate reported `cut not_measured` on a run whose log said
+    // `truncated=False` (measured 2026-11-30, `paired-verify-33`).
+    const truncatedWord = truncated === null ? null : truncated.trim().toLowerCase();
     broadcasts.push({
       location: field(fields, "location"),
       tile: field(fields, "tile"),
       chars: chars === null || !/^\d+$/u.test(chars) ? null : Number(chars),
-      truncated: truncated === "true" ? true : truncated === "false" ? false : null,
+      truncated: truncatedWord === "true" ? true : truncatedWord === "false" ? false : null,
     });
   }
   return broadcasts;
