@@ -103,8 +103,11 @@ const REGEX_FACT_PATTERN =
 /** The gate spells fact names, model ids and the owner path on purpose. */
 const SELF = "tools/lib/catalog-fact-ownership.mjs";
 const SELF_TESTS = "tools/lib/catalog-fact-ownership.test.mjs";
-const GATE = "tools/check-catalog-fact-ownership.mjs";
-const GATE_TESTS = "tools/check-catalog-fact-ownership.test.mjs";
+// THE PATH IS THE MOVED ONE. The gates moved under `gates/` and this exemption kept naming `tools/`, so the real gate file
+// was scanned as an ordinary file while two entries exempted paths that no longer exist - an exemption that outlives its
+// target reads as coverage and is not. `catalog-fact-ownership.test.mjs` now asserts every entry exists, so the next move
+// fails there instead of here.
+const GATE = "gates/product/check-catalog-fact-ownership.mjs";
 
 /**
  * Files this gate does not scan: its own two, their tests, and the OWNER itself.
@@ -114,7 +117,7 @@ const GATE_TESTS = "tools/check-catalog-fact-ownership.test.mjs";
  * against itself and calling the agreement a defect. The gate files are exempt because
  * they have to spell the fact names and the owner path to look for them.
  */
-export const GATE_PATHS = Object.freeze([SELF, SELF_TESTS, GATE, GATE_TESTS, CATALOG_MODULE_PATH]);
+export const GATE_PATHS = Object.freeze([SELF, SELF_TESTS, GATE, CATALOG_MODULE_PATH]);
 
 /**
  * A second spelling that is not a second owner, each with the reason it is not.

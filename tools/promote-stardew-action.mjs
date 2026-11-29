@@ -116,7 +116,10 @@ export const PROMOTION_RESPONSIBILITIES = Object.freeze([
  * need the decompiled source root.
  */
 export const PROMOTION_GATES = Object.freeze([
-  Object.freeze({ label: "check:stardew-action-promotion", args: ["tools/check-stardew-action-promotion.mjs"] }),
+  Object.freeze({
+    label: "check:stardew-action-promotion",
+    args: ["gates/stardew/check-stardew-action-promotion.mjs"],
+  }),
   Object.freeze({
     label: "test:stardew-action-gate-descriptors",
     args: ["--test", "tools/stardew-action-gate-descriptors.test.mjs"],
@@ -129,7 +132,10 @@ export const PROMOTION_GATES = Object.freeze([
     label: "test:stardew-native-local-runner-fixture-contract",
     args: ["--test", "tools/stardew-native-local-runner-fixture-contract.test.mjs"],
   }),
-  Object.freeze({ label: "audit:stardew-discovery-channels", args: ["gates/stardew/audit-stardew-discovery-channels.mjs"] }),
+  Object.freeze({
+    label: "audit:stardew-discovery-channels",
+    args: ["gates/stardew/audit-stardew-discovery-channels.mjs"],
+  }),
 ]);
 
 const ACTION_ID = /^[a-z][a-z0-9_]{1,127}$/;

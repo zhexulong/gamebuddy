@@ -26,7 +26,7 @@ const LOCKFILES = new Set([
   "vendor/magic-context/bun.lock",
   "integrations/stardew/packages.lock.json",
 ]);
-const GATE = "tools/check-dependency-risk.mjs";
+const GATE = "gates/arch/check-dependency-risk.mjs";
 
 let staged;
 try {

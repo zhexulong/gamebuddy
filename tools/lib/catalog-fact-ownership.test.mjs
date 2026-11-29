@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import test from "node:test";
@@ -389,4 +389,13 @@ test("the gate's own files are exempt, so it can spell the names it looks for", 
       DECLARED_EXEMPTIONS.some((entry) => entry.path === path),
       path,
     );
+});
+
+test("every path this gate exempts exists, so an exemption cannot outlive the file it names", () => {
+  // The family: an exemption keyed on a path that has moved or disappeared reads as coverage and is not. The gates moved
+  // under `gates/` and the two entries here kept naming `tools/`, so the real gate file was being scanned as an ordinary
+  // file while nothing was exempting it - and a green run said the gate had no second spellings. This assertion is what
+  // makes the next move fail HERE, by name, instead of silently widening the scan.
+  const missing = GATE_PATHS.filter((path) => !existsSync(join(repoRoot, path)));
+  assert.deepEqual(missing, [], `GATE_PATHS names files that do not exist: ${missing.join(", ")}`);
 });

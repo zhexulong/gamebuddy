@@ -704,9 +704,9 @@ if (
 const stardewTouched = staged.filter((path) => STARDEW_TASK_AUTHORITIES.has(path));
 if (
   stardewTouched.length > 0 &&
-  existsSync("tools/check-stardew-task-action-coverage.mjs") &&
-  existsSync("tools/check-stardew-multiday-task-families.mjs") &&
-  existsSync("tools/check-stardew-task-gap-reasons.mjs")
+  existsSync("gates/stardew/check-stardew-task-action-coverage.mjs") &&
+  existsSync("gates/stardew/check-stardew-multiday-task-families.mjs") &&
+  existsSync("gates/stardew/check-stardew-task-gap-reasons.mjs")
 ) {
   const unstaged = git(["diff", "--name-only", "--ignore-submodules=all", "--", ...stardewTouched]);
   if (unstaged.length > 0) {
@@ -714,8 +714,8 @@ if (
       `pre-commit: skipping stardew task-consistency checks because worktree holds unstaged edits to ${unstaged.split(/\r?\n/u).join(", ")}`,
     );
   } else {
-    runBlockingStep("stardew task-action coverage", ["tools/check-stardew-task-action-coverage.mjs"]);
-    runBlockingStep("stardew multiday task families", ["tools/check-stardew-multiday-task-families.mjs"]);
-    runBlockingStep("stardew task gap reasons", ["tools/check-stardew-task-gap-reasons.mjs"]);
+    runBlockingStep("stardew task-action coverage", ["gates/stardew/check-stardew-task-action-coverage.mjs"]);
+    runBlockingStep("stardew multiday task families", ["gates/stardew/check-stardew-multiday-task-families.mjs"]);
+    runBlockingStep("stardew task gap reasons", ["gates/stardew/check-stardew-task-gap-reasons.mjs"]);
   }
 }

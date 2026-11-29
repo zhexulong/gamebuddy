@@ -91,7 +91,7 @@ const ARGUMENTS = Object.freeze([
 export const RUNNER_CAN_OPEN_GATES = Object.freeze([
   Object.freeze({
     name: "runner_contract_audit",
-    nodeArguments: Object.freeze(["tools/audit-stardew-native-local-runner-contract.mjs"]),
+    nodeArguments: Object.freeze(["gates/stardew/audit-stardew-native-local-runner-contract.mjs"]),
   }),
   Object.freeze({
     name: "runner_fixture_contract",
