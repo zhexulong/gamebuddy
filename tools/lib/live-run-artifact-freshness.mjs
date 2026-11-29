@@ -1,4 +1,4 @@
-import { existsSync } from "node:fs";
+import { existsSync, readFileSync, statSync } from "node:fs";
 import { readdir, stat } from "node:fs/promises";
 import { dirname, join, relative, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -298,4 +298,80 @@ if (isDirectRun) {
   for (const entry of (verdict.drift ?? []).slice(0, MAX_LISTED_DRIFT)) console.error(`  ${entry.code}: ${entry.path}`);
   console.error(`  rebuild with : ${REBUILD_COMMAND}`);
   process.exit(1);
+}
+
+/**
+ * IS THE MOD THE GAME LOADS THE ONE THIS TREE JUST BUILT?
+ *
+ * <p>
+ * `assessLiveRunArtifactFreshness` answers that question for `host/dist-test`, the code the lane executes. It says
+ * nothing about `Mods/GameBuddy/GameBuddy.Stardew.dll`, which the GAME executes - and that is a different artifact with a
+ * different way of going stale: `pnpm build:stardew` writes `integrations/stardew/bin/...`, and nothing in this
+ * repository copies it into the Mods folder. Measured 2026-11-30: `paired-verify-32` ran a Mod dated 11-28 12:26 while
+ * the tree held a build from 11-30 01:57, so every Mod-side change those two days of runs "verified" had never loaded.
+ * The bubble's `truncated=` fact was the tell: zero hits in both clients' SMAPI logs.
+ * </p>
+ *
+ * <p>
+ * CONTENT, NOT CLOCK: the two files are compared by size and digest. A copy that was made from an older build and then
+ * touched would pass a timestamp check and fail this one.
+ * </p>
+ *
+ * @param {{ repositoryRoot: string, modsDirectory?: string | null, builtAt?: string | null }} input
+ * @returns {Promise<{stale: boolean, reason: string, detail: string, built: string | null, deployed: string | null}>}
+ */
+export async function assessDeployedModFreshness({ repositoryRoot, modsDirectory = null, builtAt = null }) {
+  const root = repositoryRoot;
+  const builtDirectory = join(root, "integrations", "stardew", "bin", builtAt ?? "Debug", "net6.0");
+  const deployedDirectory = modsDirectory ?? null;
+  const names = ["GameBuddy.Stardew.dll", "GameBuddy.Stardew.Core.dll"];
+  if (!existsSync(join(builtDirectory, names[0])))
+    return {
+      stale: false,
+      reason: "no_build_output",
+      detail: `no Mod build at ${builtDirectory}, so there is nothing this tree could have deployed`,
+      built: null,
+      deployed: null,
+    };
+  if (deployedDirectory === null || !existsSync(deployedDirectory))
+    return {
+      stale: false,
+      reason: "no_mods_directory",
+      detail: "this caller named no Mods directory, so no deployment could be read",
+      built: builtDirectory,
+      deployed: null,
+    };
+  for (const name of names) {
+    const built = join(builtDirectory, name);
+    const deployed = join(deployedDirectory, name);
+    if (!existsSync(built)) continue;
+    if (!existsSync(deployed))
+      return {
+        stale: true,
+        reason: `deployed_mod_missing:${name}`,
+        detail: `${deployed} does not exist, so the game would not load this tree's Mod at all`,
+        built: builtDirectory,
+        deployed: deployedDirectory,
+      };
+    const builtBytes = readFileSync(built);
+    const deployedBytes = readFileSync(deployed);
+    if (builtBytes.length !== deployedBytes.length || !builtBytes.equals(deployedBytes))
+      return {
+        stale: true,
+        reason: `deployed_mod_is_not_the_build:${name}`,
+        detail:
+          `the game would load ${deployedBytes.length} bytes built ${String(statSync(deployed).mtime.toISOString())}, ` +
+          `but this tree built ${builtBytes.length} bytes ${String(statSync(built).mtime.toISOString())}; copy ` +
+          `${builtDirectory} into ${deployedDirectory}`,
+        built: builtDirectory,
+        deployed: deployedDirectory,
+      };
+  }
+  return {
+    stale: false,
+    reason: "deployed_matches_build",
+    detail: `${deployedDirectory} carries this tree's Mod byte for byte`,
+    built: builtDirectory,
+    deployed: deployedDirectory,
+  };
 }
