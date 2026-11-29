@@ -3143,6 +3143,15 @@ export async function runPairedLiveRun({
     // rather than dropped), so a delivery reading and a speech reading share one denominator.
     historianRubric,
     snapshotCensus: summarizeSnapshotCensus(snapshotSamples),
+    // THE WAITS, in the shape the single-player lane publishes: the provider's three boundaries are recorded as
+    // unavailable rather than as zero (this runner has no provider callback either), and the world wait is the
+    // dispatch-to-settle time the cadence account already measures - one derivation, published where a reader
+    // comparing the two lanes expects it.
+    waits: Object.freeze({
+      unavailable: Object.freeze(["provider.request", "provider.first_token", "provider.done"]),
+      world: sharedReadings.actionCadence?.execMs ?? null,
+      tool: null,
+    }),
     presentationDelivery: Object.freeze({
       ...readDeliveredBubbles(presentationPieces),
       turnsSeen: turnsSeen.length,
