@@ -2196,6 +2196,35 @@ export async function runPairedLiveRun({
   let contendedTile = null;
 
   const selected = new Set(slices);
+  // THE RUN LEAVES ITS READINGS BEHIND AS IT GOES. The driver's budget kills this process with
+  // `taskkill /T /F`, so a `finally` never runs and a timed-out run used to leave no `paired-report.json` at all -
+  // the exact runs worth diagnosing were the ones with no evidence (measured `paired-verify-30`). This checkpoint is
+  // written atomically from the same values the report will carry, and it is what survives a hard kill.
+  const writeReadingsCheckpoint = () => {
+    try {
+      const target = join(traceDir, "readings.partial.json");
+      const temporary = `${target}.tmp`;
+      writeFileSync(
+        temporary,
+        `${JSON.stringify(
+          {
+            atMs: now() - startedAtMs,
+            slices: results.map((entry) => ({ slice: entry.slice, state: entry.state, reasonCode: entry.reasonCode })),
+            receipts: receipts.length,
+            snapshotCensus: summarizeSnapshotCensus(snapshotSamples),
+          },
+          null,
+          2,
+        )}\n`,
+      );
+      renameSync(temporary, target);
+    } catch {
+      // A checkpoint that cannot be written is not a reason to stop the run; the report still is the final word.
+    }
+  };
+  const readingsCheckpoint = setInterval(writeReadingsCheckpoint, 60_000);
+  if (typeof readingsCheckpoint.unref === "function") readingsCheckpoint.unref();
+
   const runSlice = async (sliceId, body) => {
     // A SLICE THE RUN WAS NOT ASKED FOR IS NOT MEASURED AND DOES NOT PRINT: a `not_measured` line for it would read
     // like a failure of this world rather than a choice this run made.
@@ -3211,6 +3240,8 @@ export async function runPairedLiveRun({
       }),
     }),
   });
+  clearInterval(readingsCheckpoint);
+  writeReadingsCheckpoint();
   writeFileSync(join(traceDir, "paired-report.json"), `${JSON.stringify(report, null, 2)}\n`);
   console.log(`PAIRED_TOPOLOGY ${JSON.stringify(report.topology)}`);
   console.log(`PAIRED_RESULT ${JSON.stringify(report)}`);
