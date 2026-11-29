@@ -6,7 +6,7 @@ import { dirname, join } from "node:path";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
 
-import { buildGameCompanionSystemPrompt } from "./game-surface-prompt-floor.js";
+import { buildGameCompanionSystemPrompt, GAME_SURFACE_INPUT_HEADER } from "./game-surface-prompt-floor.js";
 import { MOUNTED_GAME_SURFACE_TOOL_NAMES } from "./game-surface-prompt-floor.test-support.js";
 import { buildChatCompanionSystemPrompt } from "./companion-prompt-assembly.js";
 import { CHAT_SURFACE_DIVERGENCE, COMPANION_ACTION_SYNTAX } from "./chat-surface-block.js";
@@ -192,22 +192,18 @@ const GAME_CHANNEL_SENTENCES: readonly string[] = Object.freeze(
 );
 
 test("the Game prompt states its channel protocol, so there is a rule to isolate", () => {
-  // The population this gate isolates is non-empty, and it is derived rather than listed. If the
-  // Game prompt stops naming its body-language channel the game-side rule disappears, and every
-  // assertion below would then guard nothing while staying green - which is exactly how an
-  // isolation gate stops working.
-  const named = toolNamesIn(GAME_PROMPT);
+  // THE POPULATION IS THE SURFACE'S OWN SYNTAX BLOCK. It used to be "the Game prompt names a mounted tool", which the tree
+  // retired on 2026-11-24 when the body-language route moved to the two tools' descriptions
+  // (`game-surface-prompt-floor.test.ts`); the Game prompt still owns the MESSAGE SYNTAX, and that is the surface rule this
+  // gate isolates against Chat. A prompt that loses it would leave every assertion below guarding nothing while green.
+  const syntaxSentences = sentences(GAME_PROMPT).filter((sentence) => sentence.includes(STAGE_DIRECTION_MARK));
   assert.ok(
-    named.length > 0,
-    `the Game prompt must name at least one of the ${MOUNTED_GAME_TOOL_NAMES.length} mounted Game tools, or there is no surface rule to isolate`,
+    GAME_SURFACE_INPUT_HEADER.length > 0 && GAME_PROMPT.includes(GAME_SURFACE_INPUT_HEADER.split("。")[0] ?? ""),
+    "the Game prompt must carry the surface block it is written around, or there is no surface rule to isolate",
   );
   assert.ok(
-    GAME_CHANNEL_SENTENCES.some((sentence) => toolNamesIn(sentence).length > 0),
-    `the mounted names ${named.join(", ")} must appear inside a rule sentence, not as a stray token`,
-  );
-  assert.ok(
-    GAME_CHANNEL_SENTENCES.some((sentence) => sentence.includes(STAGE_DIRECTION_MARK)),
-    `the Game prompt must also state what happens to a ${STAGE_DIRECTION_MARK}-delimited beat, or that half of the protocol is unheld`,
+    syntaxSentences.length > 0,
+    `the Game prompt must state what happens to a ${STAGE_DIRECTION_MARK}-delimited beat, or that half of the protocol is unheld`,
   );
 });
 

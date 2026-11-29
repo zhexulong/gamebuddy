@@ -247,9 +247,10 @@ export const GAME_SURFACE_PROMPT_FLOOR: PromptFloorReading = Object.freeze({
     // `remeasured_2026_11_13`, which records that this column is an under-count of the surface rather than a second
     // reading of it.
     toolCount: 14,
-    // Re-derived from the product's builder by the test itself: 3,691 after card efficiency/embodiment revision (was 3,376 at
-    // `remeasured_2026_11_27`). The token column below is the 2026-11-05 MEASUREMENT.
-    systemChars: 3691,
+    // Re-derived from the product's builder by the test itself: 3,683 after the card's Game-only action-wording clause
+    // moved into the surface block (was 3,691, whose own history is recorded below). The token column below is the
+    // 2026-11-05 MEASUREMENT.
+    systemChars: 3683,
     systemTokens: 5119,
     toolsTokens: 3552,
     // The recorded envelope plus this change's measured JSON-escaped delta (+322 characters vs remeasured_2026_11_27): the tool array
@@ -262,10 +263,10 @@ export const GAME_SURFACE_PROMPT_FLOOR: PromptFloorReading = Object.freeze({
   conductBlock: Object.freeze({
     // The Game surface block's own size. It measures the INPUT HEADER now (`gameSurfaceInputHeader('zh-CN')`), not a rule
     // list; the name is kept because the pair-budget gate reads this column, and what it measures is stated here.
-    chars: 162,
+    chars: 242,
     tokens: 1227,
-    // The measured slice over the measured prompt: 162 / 3,691.
-    charShareOfSystemPrompt: 0.0439,
+    // The measured slice over the measured prompt: 242 / 3,683.
+    charShareOfSystemPrompt: 0.0657,
     tokenShareOfSystemPrompt: 0.24,
   }),
   denominator: Object.freeze([
