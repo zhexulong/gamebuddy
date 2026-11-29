@@ -1504,6 +1504,10 @@ const COMPANION_TURN_WAIT_MS = 150_000;
  */
 const PAIRED_BREADTH_SCENARIO = "paired_live";
 
+// WHAT SHE SAID IS NOT WHAT SHE DID: the breadth ruler measures gameplay, and the single-player lane's receipts never carry
+// a chat line. These ids leave the mix so the reading describes her day rather than the booth she spoke from.
+const PAIRED_DIALOGUE_ACTIONS = new Set(["send_multiplayer_chat"]);
+
 /**
  * Wait for HER OWN request to reach the wire before the other side is released. A model-bound turn takes seconds to
  * dispatch while a file step takes milliseconds, so arming both together guaranteed the step won and the slice reported
@@ -3168,13 +3172,20 @@ export async function runPairedLiveRun({
     // (measured 2026-11-30, `paired-verify-33`). `multiday_routine` is the single-player lane's reference and must not
     // be borrowed: it is a different task set, so a comparison against it would be a verdict about nothing.
     scenario: PAIRED_BREADTH_SCENARIO,
-    attempted: receipts.map((receipt) => receipt?.actionId).filter((id) => typeof id === "string"),
+    attempted: receipts
+      .map((receipt) => receipt?.actionId)
+      // A LINE SHE SAID IS NOT A GAMEPLAY ACTION: the single-player lane's receipts never carry chat, so counting it here
+      // made every run that answered a player `narrow:excluded_action_attempted:send_multiplayer_chat` (measured
+      // `paired-verify-41`) - a verdict about the ruler, not about her day.
+      .filter((id) => typeof id === "string" && !PAIRED_DIALOGUE_ACTIONS.has(id)),
     succeeded: receipts
       .filter((receipt) => receipt?.state === "succeeded")
       .map((receipt) => receipt?.actionId)
-      .filter((id) => typeof id === "string"),
+      .filter((id) => typeof id === "string" && !PAIRED_DIALOGUE_ACTIONS.has(id)),
     executions: receipts.length,
-    actionRows: receipts.map((receipt) => ({ action: receipt?.actionId ?? null, state: receipt?.state ?? null })),
+    actionRows: receipts
+      .filter((receipt) => !PAIRED_DIALOGUE_ACTIONS.has(receipt?.actionId))
+      .map((receipt) => ({ action: receipt?.actionId ?? null, state: receipt?.state ?? null })),
     programRows: programExecutions,
     // THE DENOMINATOR, from this run's own observations: without a census the breadth reading is
     // `not_measured:no_snapshot_census`, so the one number that answers "was this family ever offered" never reaches
