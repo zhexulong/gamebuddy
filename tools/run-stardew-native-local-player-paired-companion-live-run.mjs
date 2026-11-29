@@ -3145,8 +3145,16 @@ export async function runPairedLiveRun({
     census: (() => {
       const census = summarizeSnapshotCensus(snapshotSamples);
       return {
-        snapshots: census.examined,
-        families: [...(census.publishedFamilies ?? [])],
+        // The module counts SNAPSHOTS it was handed; `summarizeSnapshotCensus` reports its own tallies, and passing one
+        // of those as the population left `measureActionBreadth` answering `not_measured:no_snapshot_census` on a run
+        // that had recorded 1484109ms of them (measured 2026-11-30, `paired-verify-32`).
+        snapshots: snapshotSamples.length,
+        // The module reads OBJECTS (`{ family, rows }`), not family names: handed `publishedFamilies` it rejected the
+        // census and answered `not_measured:no_snapshot_census` on a run that had recorded hundreds of them (measured
+        // 2026-11-30, `paired-verify-32`). `rows` is the largest population the family was ever seen with.
+        families: (census.families ?? [])
+          .filter((entry) => typeof entry?.family === "string" && Number.isInteger(entry?.maxRows))
+          .map((entry) => ({ family: entry.family, rows: entry.maxRows })),
         source: "paired-snapshot-census",
       };
     })(),
