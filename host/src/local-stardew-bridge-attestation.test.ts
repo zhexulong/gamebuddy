@@ -98,6 +98,13 @@ type PublishedSurfaceAction = Readonly<{
   postcondition?: Readonly<{ name?: string }>;
   /** The engine member an action drives. Its own mount arm requires it, so a fixture that omits it shuts that arm. */
   nativeBinding?: string;
+  /**
+   * The pair the descriptor completeness rule reads. `label` and `targetKinds` are only accepted TOGETHER
+   * (`isValidActionDescriptor`), and the plan grammar derives one method per complete descriptor - so a fixture that drops
+   * them turns every action into "no method for it" and a plan script compiles to `plan_script_empty_no_builder_call`.
+   */
+  label?: string;
+  targetKinds?: readonly string[];
 }>;
 
 /**
@@ -143,6 +150,10 @@ function publishedSurfaceRegistrations(): readonly ActionRegistration[] {
                   ? {}
                   : { postcondition: { name: action.postcondition.name } }),
                 ...(action.nativeBinding === undefined ? {} : { nativeBinding: action.nativeBinding }),
+                // The descriptor completeness pair, carried as the artifact publishes them: without both, no action has a
+                // plan method and every script in this file refuses as empty.
+                ...(action.label === undefined ? {} : { label: action.label }),
+                ...(action.targetKinds === undefined ? {} : { targetKinds: action.targetKinds }),
               },
             }),
       }),
@@ -670,6 +681,7 @@ test("actual attested pipe mounts only the program submit tool until a submissio
         });
         assert.deepEqual(emptyPlan.details, {
           accepted: false,
+          planStatus: "refused",
           nodeCount: 0,
           reasonCode: "plan_script_empty_no_builder_call",
           // WHAT BECAME OF EVERY CALL SHE WROTE: the four lists partition the calls the script reached and the counts
@@ -686,6 +698,7 @@ test("actual attested pipe mounts only the program submit tool until a submissio
         });
         assert.deepEqual(unpublishedPlan.details, {
           accepted: false,
+          planStatus: "refused",
           nodeCount: 0,
           reasonCode: "plan_script_unknown_action:move_to_tile",
           // Nothing was published for programs on this bridge, so the refusal lists no legal id - but it always
@@ -701,6 +714,7 @@ test("actual attested pipe mounts only the program submit tool until a submissio
         const forbiddenPlan = await execute("stardew_plan_work", { script: 'const fs = require("node:fs");' });
         assert.deepEqual(forbiddenPlan.details, {
           accepted: false,
+          planStatus: "refused",
           nodeCount: 0,
           reasonCode: "plan_script_uses_forbidden:require",
           dropped: [],
@@ -805,6 +819,7 @@ test("a plan compiled against the live catalog reaches the Mod by the same submi
         } & Record<string, unknown>;
         assert.deepEqual(plannedBatch, {
           accepted: true,
+          planStatus: "compiled",
           nodeCount: 1,
           programId: payload.programId,
           submitted: "accepted",
@@ -839,6 +854,7 @@ test("a plan compiled against the live catalog reaches the Mod by the same submi
         // that died is named in `dropped` and spelled out again in `rejected`.
         assert.deepEqual(await execute("stardew_plan_work", { script: "builder.move_to_tile({ x: 5 });" }), {
           accepted: false,
+          planStatus: "refused",
           nodeCount: 0,
           reasonCode: "plan_script_missing_argument:move_to_tile.y:integer[whole]:snapshot.tile.y",
           actionId: "move_to_tile",
@@ -905,6 +921,7 @@ test("a plan compiled against the live catalog reaches the Mod by the same submi
         const refusedAtCap = await execute("stardew_plan_work", { script: overCap });
         assert.deepEqual(refusedAtCap, {
           accepted: false,
+          planStatus: "refused",
           nodeCount: 0,
           reasonCode: `plan_cap_exceeded:${String(MAX_PLAN_NODES + 1)}`,
           dropped: [],
@@ -922,6 +939,7 @@ test("a plan compiled against the live catalog reaches the Mod by the same submi
         });
         assert.deepEqual(refusedAtAwait, {
           accepted: false,
+          planStatus: "refused",
           nodeCount: 0,
           reasonCode: "plan_script_uses_forbidden:await",
           dropped: [],
