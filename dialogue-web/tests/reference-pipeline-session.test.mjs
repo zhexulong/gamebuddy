@@ -425,9 +425,13 @@ test("every value and output is frozen and immutable", () => {
   }, TypeError);
 });
 
-test("the reducer module is self-contained: no imports, network, storage, timers or host references", async () => {
+test("the reducer module is self-contained: no runtime imports, network, storage, timers or host references", async () => {
   const source = await readFile(new URL("../src/reference-pipeline-session.ts", import.meta.url), "utf8");
-  assert.doesNotMatch(source, /\bimport\b/, "module must not import anything");
+  // A TYPE-ONLY IMPORT IS ERASED, so it carries nothing the reducer could depend on at runtime. The vocabulary
+  // unification (76511d79a) made this module read two closed vocabularies with `import type` instead of re-declaring them
+  // locally - one spelling instead of two - and this rule said `no imports at all`, which would have forced the copy back.
+  // The rule the test protects is "no RUNTIME dependency", and the predicate below says exactly that.
+  assert.deepEqual(runtimeImports(source), [], "module must not import a runtime binding (a rename or a call would ship)");
   assert.doesNotMatch(source, /from\s+["']host\//, "module must not reference host modules");
   assert.doesNotMatch(source, /\bfetch\s*\(/, "no network");
   assert.doesNotMatch(
@@ -435,4 +439,32 @@ test("the reducer module is self-contained: no imports, network, storage, timers
     /sessionStorage|localStorage|EventSource|XMLHttpRequest|WebSocket|setTimeout|setInterval|crypto\./,
     "no storage, SSE, timers or crypto",
   );
+});
+
+/**
+ * Every import statement that would survive compilation into a runtime binding.
+ *
+ * `import type { X } from …` and `import { type X } from …` are erased by the TypeScript compiler, so neither is a
+ * runtime dependency; a default, namespace or value import is. The predicate is driven on both shapes below, because a
+ * rule that cannot tell them apart is the rule that forces a vocabulary to be re-declared verbatim.
+ */
+function runtimeImports(source) {
+  return (source.match(/^import[^;]*;/gmu) ?? []).filter((statement) => {
+    if (/^import\s+type\b/u.test(statement)) return false;
+    if (!statement.includes("{")) return true;
+    const specifiers = statement
+      .slice(statement.indexOf("{") + 1, statement.lastIndexOf("}"))
+      .split(",")
+      .map((specifier) => specifier.trim())
+      .filter((specifier) => specifier.length > 0);
+    return specifiers.some((specifier) => !specifier.startsWith("type "));
+  });
+}
+
+test("the runtime-import predicate separates a type-only import from a binding one", () => {
+  assert.deepEqual(runtimeImports('import type { A } from "./a";\n'), [], "a type-only import is erased");
+  assert.deepEqual(runtimeImports('import { type A, type B } from "./a";\n'), [], "inline type specifiers are erased");
+  assert.equal(runtimeImports('import { a } from "./a";\n').length, 1, "a value import is a runtime dependency");
+  assert.equal(runtimeImports('import { type A, b } from "./a";\n').length, 1, "one value among types still ships");
+  assert.equal(runtimeImports('import assert from "node:assert/strict";\n').length, 1, "a default import ships");
 });

@@ -164,7 +164,7 @@ async function prepareTestDependencies() {
  * turning a missing capability into a pile of confusing phase failures.
  */
 async function runTestPreflight() {
-  await execFileAsync(process.execPath, [resolve(repositoryRoot, "tools", "check-host-windows-test-preflight.mjs")], {
+  await execFileAsync(process.execPath, [resolve(repositoryRoot, "gates", "product", "check-host-windows-test-preflight.mjs")], {
     cwd: repositoryRoot,
     windowsHide: true,
   });
