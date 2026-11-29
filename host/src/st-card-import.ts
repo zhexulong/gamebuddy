@@ -94,6 +94,13 @@ const ST_CARD_IMPORT_LOSS_REASONS = [
    * can never be activated at all.
    */
   "worldbook_recursion_only_entry_unreachable",
+  /**
+   * The card asked for CASE-SENSITIVE trigger matching (`extensions.case_sensitive: true`, which is the only
+   * spelling SillyTavern reads): this product selects an entry with `corpus.includes(key)` against the transcript
+   * text it is handed, and has no case-sensitivity setting to honour in either direction. The trigger words are
+   * carried verbatim and stay readable and exportable; the matching RULE is what is lost.
+   */
+  "worldbook_case_sensitivity_unsupported",
   "character_voice_too_long",
   "post_history_instructions_too_long",
   "unrenderable_post_history_instructions",
@@ -748,6 +755,24 @@ function readSelectiveLogic(value: unknown): 0 | 1 | 2 | 3 | undefined {
 }
 
 /**
+ * The entry's `extensions` object, which is where SillyTavern keeps its OWN settings.
+ *
+ * A card written by SillyTavern carries `position` (numeric), `depth`, `role`, `selectiveLogic`,
+ * `case_sensitive`, `delay_until_recursion` and the recursion flags inside `entry.extensions`, and reads them back from
+ * there (`ref/external/SillyTavern/public/scripts/world-info.js:5626-5670`); the spec's top-level `case_sensitive` is
+ * ignored by that reader entirely. Reading only the top level therefore imported every ST-authored card with those
+ * settings silently flattened - and recorded not one ledger row, which is the part that made it a lie rather than a
+ * limitation. Top-level values are still accepted as a fallback, because cards written by other tools (and this
+ * product's own earlier exports) put them there.
+ */
+function entryExtensions(raw: Readonly<Record<string, unknown>>): Readonly<Record<string, unknown>> {
+  const value = raw.extensions;
+  return isRecord(value) ? value : {};
+}
+
+/** The first value an entry declares for one setting, from ST's own location and then from the spec's top level. */
+
+/**
  * Whether the card placed this entry AT A DEPTH in the message history, which is a different mechanism
  * from "somewhere in her background".
  *
@@ -763,8 +788,20 @@ function readSelectiveLogic(value: unknown): 0 | 1 | 2 | 3 | undefined {
  * every entry joins the book's one background block, so there is no choice there to lose. `depth` and
  * `role` alone are reported because neither means anything outside an at-depth entry.
  */
-function declaresDepthPlacement(raw: Readonly<Record<string, unknown>>): boolean {
-  return raw.position === "at_depth" || raw.position === 4 || raw.depth !== undefined || raw.role !== undefined;
+function declaresDepthPlacement(
+  raw: Readonly<Record<string, unknown>>,
+  extensions: Readonly<Record<string, unknown>>,
+): boolean {
+  return (
+    raw.position === "at_depth" ||
+    raw.position === 4 ||
+    raw.depth !== undefined ||
+    raw.role !== undefined ||
+    // ST's own spelling of the same placement, read from where ST writes it (`world-info.js:5626-5670`).
+    extensions.position === 4 ||
+    extensions.depth !== undefined ||
+    extensions.role !== undefined
+  );
 }
 
 /** One book's at-depth placements, counted as each is decided: how many were placed, and where each went. */
@@ -792,9 +829,10 @@ function depthRemapRegion(raw: Readonly<Record<string, unknown>>, keys: readonly
 function tallyDepthPlacement(
   tally: DepthPlacementTally,
   raw: Readonly<Record<string, unknown>>,
+  extensions: Readonly<Record<string, unknown>>,
   keys: readonly string[],
 ): "prefix" | "per_turn" | undefined {
-  if (!declaresDepthPlacement(raw)) return undefined;
+  if (!declaresDepthPlacement(raw, extensions)) return undefined;
   tally.placed += 1;
   const region = depthRemapRegion(raw, keys);
   if (region === "prefix") tally.prefix += 1;
@@ -835,6 +873,7 @@ function extractCharacterBook(
   const depthPlacement: DepthPlacementTally = { placed: 0, prefix: 0, perTurn: 0 };
   let regexKeyEntries = 0;
   let recursionOnlyEntries = 0;
+  let caseSensitiveEntries = 0;
   entries.forEach((raw, index) => {
     if (!isRecord(raw)) return;
     // The card's own `enabled: false` is the author switching one entry off. That is a state
@@ -889,7 +928,12 @@ function extractCharacterBook(
     // ever reached it with a secondary gate.
     const { keys: secondaryKeys, dropped: droppedSecondaryKeys } = playableKeys(raw.secondary_keys);
     truncatedSecondaryKeys += droppedSecondaryKeys;
-    const selectiveLogic = readSelectiveLogic(raw.selectiveLogic);
+    // SillyTavern's own settings, read from where SillyTavern writes them: `entry.extensions`
+    // (`ref/external/SillyTavern/public/scripts/world-info.js:5626-5670`). A top-level value is still honoured, because
+    // cards written by other tools put it there, and ST's own `originalData` round trip can leave both spellings on one
+    // entry; the `extensions` copy wins because that is the one ST itself reads back.
+    const extensions = entryExtensions(raw);
+    const selectiveLogic = readSelectiveLogic(extensions.selectiveLogic) ?? readSelectiveLogic(raw.selectiveLogic);
     // Three SETTINGS of this entry that no member of `WorldBookEntry` can hold, each counted so the ledger
     // names it instead of the entry arriving flattened. They are counted, not resolved: the entry is the
     // player's either way, and none of these is a reason to lose it.
@@ -903,9 +947,14 @@ function extractCharacterBook(
     // An at-depth entry is remapped into the region its own fields choose: standing background rides the
     // stable prefix, a triggered one stays a per-turn candidate. `depth` and `role` are still named as a
     // loss of their own below - the entry is delivered, just not where the card put it.
-    const depthRemap = tallyDepthPlacement(depthPlacement, raw, keys);
+    const depthRemap = tallyDepthPlacement(depthPlacement, raw, extensions, keys);
     if (raw.use_regex === true) regexKeyEntries += 1;
-    if (raw.delay_until_recursion === true) recursionOnlyEntries += 1;
+    if (extensions.delay_until_recursion === true || raw.delay_until_recursion === true) recursionOnlyEntries += 1;
+    // CASE-SENSITIVE MATCHING IS THE ONE SETTING WITH NO MEMBER IN `WorldBookEntry` AND NO SUBSTITUTE: this product's
+    // selection is `corpus.includes(key)`, which is case-sensitive by accident of the corpus it is handed and case-blind
+    // by every other measure. A card that asked for either polarity is therefore counted here under the field ST itself
+    // reads (the spec's top-level `case_sensitive` is ignored by ST, so a card writing only that one asked for nothing).
+    if (extensions.case_sensitive === true) caseSensitiveEntries += 1;
     candidates.push(
       Object.freeze({
         entryId: `st-${format}-${index + 1}`,
@@ -943,6 +992,7 @@ function extractCharacterBook(
     "worldbook_recursion_only_entry_unreachable",
     recursionOnlyEntries,
   );
+  losses.record("character_book.case_sensitive", "worldbook_case_sensitivity_unsupported", caseSensitiveEntries);
   return Object.freeze({
     entries: Object.freeze(candidates),
     ...(scanDepth === undefined ? {} : { scanDepth }),

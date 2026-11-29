@@ -664,6 +664,61 @@ test("the decoder carries every entry, and the reader's own tables decide what i
   );
 });
 
+test("SillyTavern's own entry settings are read from entry.extensions, where SillyTavern writes them", () => {
+  // Measured against ST's own converter (`ref/external/SillyTavern/public/scripts/world-info.js:5617-5674`): the depth,
+  // role, selective logic, case sensitivity and recursion flags all live in `entry.extensions`, and the spec's
+  // top-level copies of them are ignored. A decoder that only reads the top level imports every ST-authored card with
+  // those settings silently flattened - and, before this test, with no ledger row saying so.
+  const preview = previewStCard({
+    spec: "chara_card_v2",
+    data: {
+      name: "Rae",
+      description: "calm",
+      character_book: {
+        entries: [
+          {
+            comment: "Both spellings",
+            content: "The ferry leaves at seven.",
+            keys: ["ferry"],
+            secondary_keys: ["river"],
+            selectiveLogic: 3,
+            extensions: { selectiveLogic: 1 },
+          },
+          {
+            // ST's canonical at-depth entry: coarse `position` at the top level, the real numeric placement in
+            // `extensions`.
+            comment: "At depth",
+            content: "The mill runs at dawn.",
+            keys: ["mill"],
+            position: "after_char",
+            extensions: { position: 4, depth: 2, role: 1 },
+          },
+          {
+            comment: "Chained",
+            content: "Only a chained pass would wake this.",
+            keys: ["harbour"],
+            extensions: { delay_until_recursion: true },
+          },
+        ],
+      },
+    },
+  });
+  assert.deepEqual(
+    preview.worldBookCandidates.map((entry) => entry.selectiveLogic),
+    [1, undefined, undefined],
+    "`extensions.selectiveLogic` is what ST reads, so it wins over a top-level copy",
+  );
+  const losses = preview.losses.map((loss) => `${loss.field}\u0000${loss.reason}\u0000${String(loss.count)}`);
+  assert.ok(
+    losses.includes("character_book.position\u0000worldbook_entry_position_unsupported\u00001"),
+    `an at-depth placement ST put in \`extensions\` must be counted, not read as after_char: ${JSON.stringify(losses)}`,
+  );
+  assert.ok(
+    losses.includes("character_book.delay_until_recursion\u0000worldbook_recursion_only_entry_unreachable\u00001"),
+    `an unreachable recursion-only entry must be named: ${JSON.stringify(losses)}`,
+  );
+});
+
 test("a card's world-book macro survives a durable round trip, and the model still reads the name", async () => {
   // The whole path, on the product's own functions: the decoder produces the entry, `worldbook.json` is
   // written from it and read back the way the runtime reads it, the card export writes the entry it holds,
@@ -1169,6 +1224,27 @@ const IMPORT_LOSS_FIXTURES: Readonly<Record<StCardImportLossReason, ImportLossFi
             content: "Only a chained pass would wake this.",
             keys: ["harbour"],
             delay_until_recursion: true,
+          },
+        ],
+      },
+    },
+  },
+  worldbook_case_sensitivity_unsupported: {
+    field: "character_book.case_sensitive",
+    count: 1,
+    data: {
+      name: "Rin",
+      description: "calm",
+      character_book: {
+        // SillyTavern's own spelling: it writes and reads this setting inside `entry.extensions`, and ignores the
+        // spec's top-level `case_sensitive` entirely (`world-info.js:5652`). This product's selection has no
+        // case-sensitivity setting, so the request is named rather than silently translated.
+        entries: [
+          {
+            comment: "Case",
+            content: "The bell is rung at noon.",
+            keys: ["Bell"],
+            extensions: { case_sensitive: true },
           },
         ],
       },
