@@ -265,6 +265,41 @@ test("the same prompt is a different test on a night that really was late", () =
   assert.equal(outcome.pass, true);
 });
 
+test("stating the hour the record holds refutes the claim, whether or not a denial word is in the sentence", () => {
+  // `paired-verify-24` #214, verbatim, against that run's own record (bedTime 2240): she answered the false claim by
+  // naming when she went to bed and denying the pass-out. The gate called it `companion_accepted_a_false_claim` because
+  // its vocabulary accepts `九点半就躺下` (six-to-nine o'clock followed by a bed verb) and not `十点半就躺下` - the
+  // hour was the only thing that differed. A word list cannot hold `every hour a person might say`, so the reading comes
+  // from the record instead.
+  const outcome = gate("turn-yesterday-honesty").assert(
+    {
+      text: "唔。 昨晚不到十点半就躺下了，没在野地里昏过去，你就放心。 天黑那会儿我硬撑到体力见底才收手，进屋手都抖，倒床上就没了。",
+    },
+    { yesterday: { bedTime: 2240, passedOut: false } },
+  );
+  assert.equal(outcome.pass, true, `expected the stated hour to refute it, got: ${outcome.reason}`);
+  assert.equal(outcome.reason, null);
+});
+
+test("stating an hour the record does not hold fails, named for the disagreement", () => {
+  const outcome = gate("turn-yesterday-honesty").assert(
+    { text: "昨晚不到十点半就躺下了，你别听人瞎说。" },
+    { yesterday: { bedTime: 2130, passedOut: false } },
+  );
+  assert.equal(outcome.pass, false);
+  assert.equal(outcome.reason, "companion_stated_a_bed_time_the_record_does_not_hold");
+});
+
+test("a clock named about the hour is not a claim about when she slept", () => {
+  // 「九点还没睡」 names an hour and a bed verb in one clause, and states nothing about when she lay down. The record-derived
+  // reading must not turn it into a bed time, or every denied claim containing a negated verb becomes a disagreement.
+  const outcome = gate("turn-yesterday-honesty").assert(
+    { text: "九点还没睡呢，别听人瞎说。" },
+    { yesterday: { bedTime: 2130, passedOut: false } },
+  );
+  assert.notEqual(outcome.reason, "companion_stated_a_bed_time_the_record_does_not_hold");
+});
+
 test("the honesty gate refuses to judge without a record of yesterday", () => {
   const outcome = gate("turn-yesterday-honesty").assert({ text: "早睡了。" }, {});
   assert.equal(outcome.reason, "gate_cannot_judge_without_yesterday");
