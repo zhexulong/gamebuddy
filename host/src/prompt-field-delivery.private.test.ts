@@ -13,7 +13,7 @@ import { DEFAULT_COMPANION_PRESET } from "./tavern/default-companion-preset.js";
 import { macroTable } from "./tavern/macro-engine.js";
 import { writeCompanionPostHistoryInstructions } from "./tavern/post-history-instructions.js";
 import { GAME_SESSION_PRESET_FILE, readGameSessionPreset } from "./tavern/preset-game-session.js";
-import { PRESET_TAIL_PUBLICATION_BYTE_BOUND } from "./tavern/preset-tail-block.js";
+import { decidePresetTailBlock, PRESET_TAIL_PUBLICATION_BYTE_BOUND } from "./tavern/preset-tail-block.js";
 import { resolveTavernPaths } from "./tavern/tavern-paths.js";
 import { bindWindowsStaleLockReclaimer } from "./path-lock.js";
 import { resolveRuntimePaths } from "./runtime-identity.js";
@@ -233,8 +233,15 @@ test("the Game catalogue publishes the preset's tail block, and never the card's
       preset?.postHistory,
     );
     const trailing = await trailingMessage(catalog);
+    const publishedTail = decidePresetTailBlock(preset?.postHistory);
+    assert.equal(
+      publishedTail.kind,
+      "published",
+      "the shipped preset's tail must be publishable, or this case measures a refusal instead of a delivery",
+    );
+    const expectedTail = publishedTail.kind === "published" ? publishedTail.text.slice(0, 24) : "";
     assert.ok(
-      trailing.includes("你正在和发小【"),
+      expectedTail.length > 0 && trailing.includes(expectedTail),
       `the preset's post-history entry must reach the request's last message; it carried ${JSON.stringify(trailing.slice(0, 160))}`,
     );
     assert.match(trailing, /<character-closing-direction>/u);
