@@ -1330,3 +1330,44 @@ test("an active plan wait detaches immediately on abort signal and performs one 
   assert.equal(settledOnDetach.waited.terminality, "terminal");
   assert.equal(settledOnDetach.waited.detached, false);
 });
+
+test("an explicit signal wins over the scope's, so a nested wait names its own interruption", async () => {
+  // `signal ?? waitSignalStorage.getStore()`: the scope is the DEFAULT, not the authority. A caller waiting on a plan other
+  // than the one the enclosing turn detached must pass its own signal, and that signal - not the turn's - is the one whose
+  // abort is reported. Nothing pinned this precedence before, so a refactor to `store ?? signal` would have silently made
+  // every nested wait detachable by whichever turn happened to be running.
+  const clock = fakeTime();
+  const scope = new AbortController();
+  const own = new AbortController();
+  const outcome = await withProgramStatusWaitSignal(scope.signal, () =>
+    waitForTerminalProgramStatus(
+      async () => active(["running"]),
+      active(["running"]),
+      { silenceMs: 6_000, holdMs: 90_000 },
+      clock.now,
+      async (milliseconds) => {
+        clock.advance(milliseconds);
+        scope.abort("the turn, not this wait");
+        own.abort("this wait's own interruption");
+      },
+      own.signal,
+    ),
+  );
+  assert.equal(outcome.waited.detached, true, "the wait reports ITS signal, and its signal was aborted");
+
+  // And the scope alone still detaches a wait that named none - the default a turn relies on.
+  const scoped = new AbortController();
+  const byScope = await withProgramStatusWaitSignal(scoped.signal, () =>
+    waitForTerminalProgramStatus(
+      async () => active(["running"]),
+      active(["running"]),
+      { silenceMs: 6_000, holdMs: 90_000 },
+      clock.now,
+      async (milliseconds) => {
+        clock.advance(milliseconds);
+        scoped.abort("player_interruption");
+      },
+    ),
+  );
+  assert.equal(byScope.waited.detached, true, "a wait with no signal of its own inherits the scope's");
+});
