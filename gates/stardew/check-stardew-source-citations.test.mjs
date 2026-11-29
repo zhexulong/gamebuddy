@@ -202,8 +202,23 @@ test("THE ROUND99 DEFECT, REPLAYED ON REAL HISTORY: the reason before the fix ci
   assert.equal(reading.counts.debt, 0, "and nothing records it, because a range is not an anchor");
 });
 
-test("the real tree is green, and the verdict line is the two populations", () => {
+/**
+ * THE ARCHIVE HAS NO GIT AND NO DECOMPILED MOUNT. `git archive` - which `gates/arch/check-head-build.mjs` builds to test
+ * HEAD's own bytes - carries neither a repository nor `ref/external/StardewValleyDecompiled` (both are ignored, the mount
+ * because it is a pinned third-party copy). The audit answers with a named BLOCK in that state instead of a tree it never
+ * measured, and these two readings skip on exactly those codes, by name: every other block still reds, so an unreadable
+ * baseline or an empty population cannot pass as "the archive cannot see it".
+ */
+function skipWhenTheArchiveCannotSee(t, result) {
+  const archiveBlocks = new Set(["citation_population_not_measured", "stardew_decompile_root_missing"]);
+  if (result.blocked === null || !archiveBlocks.has(result.blocked)) return false;
+  t.skip(`blocked: ${result.blocked} - this checkout has no repository or no decompiled engine mount to read`);
+  return true;
+}
+
+test("the real tree is green, and the verdict line is the two populations", (t) => {
   const result = auditCitations({ root: REPO });
+  if (skipWhenTheArchiveCannotSee(t, result)) return;
   assert.equal(result.blocked, null, "this checkout has git, the decompiled mount and a readable baseline");
   assert.deepEqual(
     result.reading.findings,
@@ -270,9 +285,12 @@ test("the baseline is content-keyed: a row survives its claim moving down the fi
   assert.deepEqual(document.rows, [{ path: "host/src/a-claim.ts", cited }]);
 });
 
-test("the population is the tree's own text, with the baseline skipped and every tracked .cs a member", () => {
+test("the population is the tree's own text, with the baseline skipped and every tracked .cs a member", (t) => {
   const listed = trackedTextFiles({ root: REPO });
-  assert.ok(listed !== null, "git must answer in this checkout");
+  if (listed === null) {
+    t.skip("blocked: citation_population_not_measured - this checkout has no repository to list");
+    return;
+  }
   assert.ok(listed.sources.length > 100, "a population of nothing would agree with every assertion above");
   assert.ok(
     listed.sources.some((source) => source.path.endsWith(".cs")),
