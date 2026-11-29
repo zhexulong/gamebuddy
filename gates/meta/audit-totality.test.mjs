@@ -1348,3 +1348,51 @@ test("the real tree is audited without throwing, and its findings are reported",
   const duplication = results.find((result) => result.id === "duplication");
   assert.ok(duplication.declared > 10, "the duplication class walks the tree's own decision-verb functions");
 });
+
+test("bounds: a cap that names its own constant is not re-paired with an unrelated same-named one", (t) => {
+  // Measured 2026-11-29 on the real tree: `PresetEntrySetEnabledCommandV1Schema.identifier` capped at 256 through its own
+  // constant was scored against `MAX_IDENTIFIER_LENGTH` (128) in `companion-interruption.ts` - a STOP/source-event id in a
+  // module that has nothing to do with a Tavern world-book entry - and the false pair decided the whole audit as a blocking
+  // `bounds` disagreement. A cap that names a constant IS the declaration; nothing may overrule it by name affinity.
+  const root = fixture();
+  try {
+    // The unrelated constant a name-affinity pairing would choose for `identifier`, in a module of its own.
+    write(root, "host/src/interruption-ids.ts", "const MAX_IDENTIFIER_LENGTH = 128;\n");
+    const contractPath = "host/src/tavern/browser-contract/index.ts";
+    const contract = read(root, contractPath);
+    write(
+      root,
+      contractPath,
+      contract.replace(
+        "const NoteV1Schema = strictObject({",
+        [
+          "const MAX_ENTRY_IDENTIFIER_LENGTH = 256;",
+          "const EntryV1Schema = strictObject({",
+          "  identifier: Type.String({ minLength: 1, maxLength: MAX_ENTRY_IDENTIFIER_LENGTH }),",
+          "});",
+          "const NoteV1Schema = strictObject({",
+        ].join("\n"),
+      ),
+    );
+    const named = violationsOf(root, "bounds");
+    assert.deepEqual(
+      named.violations,
+      [],
+      `a cap naming its own constant must not be compared with another module's constant:\n${named.notes.join("\n")}`,
+    );
+    // The same cap as a bare literal IS paired by name - which is the reading this exception is narrow to.
+    write(
+      root,
+      contractPath,
+      read(root, contractPath).replace("maxLength: MAX_ENTRY_IDENTIFIER_LENGTH", "maxLength: 256"),
+    );
+    const bare = violationsOf(root, "bounds");
+    assert.ok(
+      bare.violations.some((violation) => violation.where.includes("interruption-ids.ts")),
+      `a bare literal is still paired by name, got ${bare.violations.map((violation) => violation.where).join(", ")}`,
+    );
+    t.diagnostic("named cap: no pair; bare literal: paired with the same-named constant");
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});

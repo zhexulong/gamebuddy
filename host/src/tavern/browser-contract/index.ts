@@ -47,6 +47,24 @@ export const MAX_TEXT_UTF8_BYTES = 16_384;
  * `MAX_GAME_PROMPT_ADDITION_CHARS`; a test there pins the two to one value.
  */
 export const MAX_GAME_PROMPT_ADDITION_CHARS = 2000;
+/**
+ * The longest identifier this contract accepts for one world-book entry a player may switch on or off.
+ *
+ * <p>
+ * IT IS NAMED BECAUSE THE FIELD'S CEILING IS A FACT OF THIS FIELD. A bare `maxLength: 256` in the schema below was paired by
+ * `gates/meta/audit-totality.mjs` with the nearest writer constant that named an "identifier" by its own name - which is
+ * `MAX_IDENTIFIER_LENGTH = 128` in `host/src/companion-interruption.ts`, a STOP/source-event id. That pairing was a false
+ * one (two different identifiers in two unrelated modules), and it read as a blocking `bounds` disagreement: "the wire can
+ * only truncate what the writer allows". Naming the cap here states the fact in the module that owns it, so the audit's
+ * survey classifies it as a cap whose declaration exists rather than as one an unrelated constant governs.
+ * </p>
+ * <p>
+ * The NUMBER IS UNCHANGED - a Tavern world-book entry's own id is well under it - and a test pins the two mirrors of this
+ * field to one value.
+ * </p>
+ */
+export const MAX_PRESET_ENTRY_IDENTIFIER_LENGTH = 256;
+
 const BASE64URL_ALPHABET = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_";
 const OPAQUE_HANDLE_PATTERN = "^[A-Za-z0-9_-]{22,128}$";
 // A model id and a thinking level are the player's own input (design/28 §2.3.1):
@@ -2149,7 +2167,7 @@ export const PresetBindCommandV1Schema = strictObject({
 export const PresetEntrySetEnabledCommandV1Schema = strictObject({
   apiVersion: ApiVersion,
   presetId: PresetIdSchema,
-  identifier: Type.String({ minLength: 1, maxLength: 256 }),
+  identifier: Type.String({ minLength: 1, maxLength: MAX_PRESET_ENTRY_IDENTIFIER_LENGTH }),
   enabled: Type.Boolean(),
 });
 

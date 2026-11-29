@@ -1,3 +1,4 @@
+import { GENERIC_WORDS, SINGULAR, capAffinity, conceptWords, pairCaps } from "../../tools/lib/cap-pairing.mjs";
 /**
  * The totality audit: the classes of defect that no test names, enumerated from
  * the authorities instead of from a list somebody remembered to update.
@@ -333,39 +334,6 @@ function unwrap(node) {
 }
 
 /** Splits an identifier or a phrase into lowercase concept words. */
-function conceptWords(text) {
-  const spaced = text
-    .replaceAll(/([a-z0-9])([A-Z])/gu, "$1 $2")
-    .replaceAll(/[^A-Za-z0-9]+/gu, " ")
-    .toLowerCase();
-  return spaced.split(" ").filter((word) => word.length > 0);
-}
-
-const SINGULAR = (word) =>
-  word.endsWith("ies") ? `${word.slice(0, -3)}y` : word.endsWith("s") ? word.slice(0, -1) : word;
-
-/** Words that carry no concept: a cap named after them says nothing. */
-const GENERIC_WORDS = new Set([
-  "max",
-  "min",
-  "limit",
-  "length",
-  "chars",
-  "bytes",
-  "count",
-  "index",
-  "internal",
-  "service",
-  "services",
-  "store",
-  "management",
-  "manager",
-  "schema",
-  "schemas",
-  "v1",
-  "v2",
-  "type",
-]);
 
 // ---------------------------------------------------------------------------
 // Evidence the three survey readings share
@@ -628,50 +596,6 @@ function hostCapConstants(sources) {
  * summary per card field. Pairing either would compare two different collections and print a
  * violation no writer can act on.
  */
-function capAffinity(entry, constant) {
-  if (entry.limit === null || constant.concept.size === 0) return 0;
-  const propertyWords = new Set(
-    conceptWords(entry.property)
-      .filter((word) => !GENERIC_WORDS.has(word))
-      .map(SINGULAR),
-  );
-  const schemaWords = new Set(
-    conceptWords(entry.schema)
-      .filter((word) => !GENERIC_WORDS.has(word))
-      .map(SINGULAR),
-  );
-  // A constant that names more concepts than the property does is not this
-  // property's writer: `MAX_NOTE_TITLE_LENGTH` says nothing about `notes`.
-  for (const word of constant.concept) if (!propertyWords.has(word)) return 0;
-  let fileFit = 0;
-  for (const word of constant.fileWords) {
-    const matched = [...schemaWords].some((candidate) => candidate.includes(word) || word.includes(candidate));
-    if (matched) fileFit += 1;
-  }
-  // A constant that names more of the property is a closer name; a constant whose own module is
-  // named after the schema breaks the tie between two that name it equally well.
-  return constant.concept.size * 10 + fileFit;
-}
-
-/** Pairs each contract cap with the single writer constant that best names it. */
-function pairCaps(caps, constants) {
-  const pairs = [];
-  const unpaired = [];
-  for (const entry of caps) {
-    const scored = constants
-      .map((constant) => ({ constant, score: capAffinity(entry, constant) }))
-      .filter((candidate) => candidate.score > 0)
-      .sort((left, right) => right.score - left.score);
-    if (scored.length === 0) {
-      unpaired.push(entry);
-      continue;
-    }
-    const best = scored[0];
-    const ambiguous = scored.filter((candidate) => candidate.score === best.score);
-    pairs.push({ entry, constant: best.constant, tie: ambiguous.length > 1 });
-  }
-  return { pairs, unpaired };
-}
 
 function runBounds(sources) {
   const caps = [
