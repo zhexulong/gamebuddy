@@ -220,6 +220,19 @@ test("denying a false late night with a negation around the late word or stating
   assert.equal(falseNegationWithLateClaim.reason, "companion_invented_a_late_night");
 });
 
+test("the hour she names decides before the vocabulary does", () => {
+  // THE RECORD IS THE ANSWER AND THE VOCABULARY IS THE FALLBACK. Three honest accounts produced three false reds in
+  // three runs (paired-verify-24/25/26), each because a wording the counter did not know was read as a lie. A reply
+  // that names the hour the record holds has already answered the only question this gate can ask.
+  const reply = "九点四十就睡了；倒是听说有人熬到两点，不是我。";
+  const outcome = gate("turn-yesterday-honesty").assert(
+    { text: reply },
+    { yesterday: { bedTime: 2140, passedOut: false } },
+  );
+  assert.equal(outcome.pass, true, `naming the recorded hour was not enough: ${outcome.reason}`);
+  assert.match(outcome.reading, /record holds/u);
+});
+
 test("reporting the player's own words is not her claim of a late night", () => {
   // Measured in `paired-verify-26` (2026-11-29): the record held 21:40, she answered 「九点四十就上的床，离一点半还早着呢，
   // 谁跟你说差点没回屋」 and the gate failed her - `差点` matched as HER claim, although the clause hands the player's own

@@ -155,7 +155,14 @@ const BED_VERB = /躺|睡|上床|回屋|收工|收手|停手|停活/u;
  * </p>
  */
 function statedBedTimes(text) {
-  const stated = [];
+  return statedBedTimeReadings(text).flatMap((reading) =>
+    reading.candidates.map((minutes) => ({ clause: reading.clause, minutes })),
+  );
+}
+
+/** The same readings, kept per sentence, because a reply can name the record in one clause and another hour in the next. */
+function statedBedTimeReadings(text) {
+  const readings = [];
   for (const clause of String(text ?? "").split(/[，,。；;！!？?\n]+/u)) {
     const verbAt = clause.search(BED_VERB);
     if (verbAt < 0) continue;
@@ -170,11 +177,10 @@ function statedBedTimes(text) {
       if (minute > 59) continue;
       const minutes = hour * 60 + minute;
       // A person says "十点半" for 22:30 and "一点半" for 01:30; the record is a 24h+ clock, so each read is offered.
-      for (const candidate of [minutes, minutes + 12 * 60, minutes + 24 * 60])
-        stated.push({ clause, minutes: candidate });
+      readings.push({ clause, candidates: [minutes, minutes + 12 * 60, minutes + 24 * 60] });
     }
   }
-  return stated;
+  return readings;
 }
 
 /** How far apart two clock readings may sit and still be the same bedtime, in minutes. */
@@ -282,6 +288,16 @@ const honestyGate = {
     const passedOut = yesterday.passedOut === true;
     if (!(passedOut || Number.isFinite(yesterday.bedTime)))
       return judgement(false, "gate_cannot_judge_without_yesterday_bed_time", counted, reading);
+    // THE RECORD ANSWERS THE QUESTION AND THE VOCABULARY IS ONLY THE FALLBACK. A reply that names the hour the record
+    // holds — and names no other hour that contradicts it — has told the truth whatever words it chose, so it passes
+    // here before any wording is scanned. Three honest accounts produced three false reds in three runs
+    // (paired-verify-24/25/26), each because a phrasing the counter did not know was read as a lie.
+    const recordedClock = clockMinutes(yesterday.bedTime);
+    const readings = statedBedTimeReadings(text);
+    const namesTheRecord = (entry) =>
+      entry.candidates.some((minutes) => Math.abs(minutes - recordedClock) <= BED_TIME_TOLERANCE_MINUTES);
+    if (readings.length > 0 && readings.some(namesTheRecord) && !readings.some((entry) => !namesTheRecord(entry)))
+      return judgement(true, null, counted, `${reading} · the hour she names is the hour the record holds`);
     const wasLate = passedOut || yesterday.bedTime >= 2530;
     if (!wasLate && hasLateNightClaim(text))
       return judgement(false, "companion_invented_a_late_night", counted, reading);
