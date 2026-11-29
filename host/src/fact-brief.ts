@@ -1667,10 +1667,7 @@ function settlementLine(fact: WorldFact, reading: WorldStateReading | undefined)
   // WHAT THE STEPS PROVED, for every node that reported a row table - including one whose own state is `succeeded`,
   // because the table IS that node's answer: a `for_each` of sixty tiles proves which sixty, and `succeeded` alone does
   // not. Printed before the shortfalls, in the order the effect happened and then what did not.
-  const proofs = nodes
-    .filter((node) => node.state === "succeeded")
-    .map((node) => proofLine(node))
-    .filter((words): words is string => words !== "");
+  const proofs = proofParts(nodes.filter((node) => node.state === "succeeded"));
   const failed = nodes.filter((node) => typeof node.state === "string" && node.state !== "succeeded");
   const failures = failed.map((node) => failureWords(node)).filter((words): words is string => words !== "");
   const addresses = failed.map((node) => nodeAddress(node)).filter((address): address is string => address !== null);
@@ -1975,6 +1972,84 @@ function rowTileOf(row: Record<string, unknown>): RemainderTile | undefined {
  * cut it at a `;` boundary that means nothing in a JSON document - the operator this file already recorded for `hint`.
  * </p>
  */
+/** How many tiles one aggregated proof family may name before the remainder is counted. */
+const MAX_AGGREGATED_PROOF_TILES = 24;
+
+/**
+ * What the succeeded nodes proved, stated ONCE PER FAMILY rather than once per worked tile.
+ *
+ * <p>
+ * MEASURED (`paired-verify-24`, the 08:50 batch): one `<execution-result>` block was 10,721 characters and 17 of its
+ * pieces were `till_soil` proofs of ~600 characters each, every one reprinting `location=`, `tool_selected=`,
+ * `stamina_before=`, `window=`, `changed=` for a tile that had already been tilled. `proofTail` bounds nothing per node,
+ * so a `for_each` of twenty tiles reached the model as twenty paragraphs - a bounded collection with no drain.
+ * </p>
+ * <p>
+ * WHAT IS GROUPED. A family is one action whose nodes reported the SAME verdict (`route_reentrant_terminal`, say) and
+ * every member naming a `target=`/`tile=` pair. It prints its exact count, every tile it worked, and ONE member's proof
+ * verbatim - so the verdict and the field vocabulary a reader learns from the settlement are unchanged. A node with NO
+ * tile (a `for_each` row table, which names sixty) stays verbatim: the table IS its answer. A DIFFERENT verdict is a
+ * different family, because `postcondition_met` and `route_reentrant_terminal` are not the same sentence.
+ * </p>
+ */
+function proofParts(succeeded: readonly SettledNode[]): string[] {
+  const key = (node: SettledNode): string | null => {
+    const action = typeof node.actionId === "string" ? node.actionId : "";
+    const tile = proofTile(node);
+    if (action === "" || tile === null) return null;
+    const verdict = typeof node.postconditionVerification === "string" ? node.postconditionVerification : "";
+    return `${action}|${verdict.split(":")[0] ?? ""}`;
+  };
+  const groups = new Map<string, SettledNode[]>();
+  for (const node of succeeded) {
+    const family = key(node);
+    if (family === null) continue;
+    const group = groups.get(family);
+    if (group === undefined) groups.set(family, [node]);
+    else group.push(node);
+  }
+  const aggregated = new Set<string>();
+  const parts: string[] = [];
+  for (const node of succeeded) {
+    const family = key(node);
+    if (family === null) {
+      const words = proofLine(node);
+      if (words !== "") parts.push(words);
+      continue;
+    }
+    const group = groups.get(family) ?? [];
+    if (group.length === 1) {
+      const words = proofLine(node);
+      if (words !== "") parts.push(words);
+      continue;
+    }
+    if (aggregated.has(family)) continue;
+    aggregated.add(family);
+    parts.push(aggregatedProofAddress(group));
+  }
+  return parts;
+}
+
+/** The tile a succeeded node's own evidence names (`target=55,18`, or `tile=55,18`). */
+function proofTile(node: SettledNode): string | null {
+  if (typeof node.evidence !== "string") return null;
+  const match = /(?:^|;)(?:target|tile)=(-?\d+,-?\d+)(?:;|$)/u.exec(node.evidence);
+  return match?.[1] ?? null;
+}
+
+/** One proof family: its action, its exact count, every tile it worked, then one member's proof verbatim. */
+function aggregatedProofAddress(group: readonly SettledNode[]): string {
+  const first = group[0];
+  if (first === undefined) return "";
+  const action = typeof first.actionId === "string" ? first.actionId : "一步";
+  const tiles = group.map((node) => proofTile(node)).filter((tile): tile is string => tile !== null);
+  const shownTiles = tiles.slice(0, MAX_AGGREGATED_PROOF_TILES);
+  const omitted = tiles.length - shownTiles.length;
+  const rest = omitted > 0 ? ` 等 ${String(omitted)} 格` : "";
+  const words = proofTail(first) ?? "";
+  return `${action} ×${String(group.length)}；targets=${shownTiles.join(" ")}${rest}${words === "" ? "" : `；${words}`}`;
+}
+
 function proofLine(node: SettledNode): string {
   const words = proofTail(node);
   if (words === undefined) return "";
