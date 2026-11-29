@@ -66,6 +66,7 @@ import { dirname, join } from "node:path";
 import { assessCompanionBehaviourRubric } from "./lib/companion-behaviour-rubric.mjs";
 import { describeEvidenceBundle } from "./live-run/game/evidence-bundle.mjs";
 import { judgeUncrossedNight } from "./live-run/game/night-verdict.mjs";
+import { describeTurnSettled } from "./live-run/game/turn-settled.mjs";
 import { sleepWitnessesFromReceipts } from "./live-run/game/night-witness.mjs";
 import { smapiLogPaths } from "./live-run/game/game-locale-attribution.mjs";
 import { readModLogSource } from "./live-run/game/mod-log-decoding.mjs";
@@ -2512,7 +2513,21 @@ export async function runPairedLiveRun({
       // A PASS HAS NO REASON BY DESIGN, so the printed reason is `ok` rather than a phrase that reads like a defect.
       const gateReason =
         judged.pass === true ? "ok" : (judged.reason ?? judged.reasonCode ?? "gate_answered_without_a_reason");
-      const recorded = Object.freeze({ gateId: entry.gate.id, spoken: spoken.speak ?? null, reply, judged });
+      const recorded = Object.freeze({
+        gateId: entry.gate.id,
+        spoken: spoken.speak ?? null,
+        reply,
+        judged,
+        // THE WINDOW THIS LINE OPENED, closed by her first delivered answer: `turnSettled` reads this, and silence is
+        // the named `companion_never_answered:<timeoutMs>` rather than a reading nobody took.
+        turn: describeTurnSettled({
+          gateId: entry.gate.id,
+          prompt: entry.gate.prompt ?? null,
+          dispatchedAtMs,
+          reply,
+          timeoutMs: COMPANION_TURN_WAIT_MS,
+        }),
+      });
       dialogueResults.push(recorded);
       timeline({ atMs: now() - startedAtMs, type: "dialogue_gate", payload: recorded });
       print(`PAIRED_DIALOGUE ${entry.gate.id} ${gatePassed ? "passed" : "failed"} ${String(gateReason)}`);
@@ -3237,6 +3252,9 @@ export async function runPairedLiveRun({
     // DID THE NIGHT CROSS, from her own sleep dispatches: the witness is the pair's receipts, not a script's watch
     // (`design/operations/paired-live-instrumentation.md`). No sleep dispatch is a named answer, not a missing reading.
     nightVerdict: judgeUncrossedNight({ witnesses: sleepWitnessesFromReceipts(receipts) }),
+    // ONE ENTRY PER PLAYER LINE: the window it opened and the answer that closed it, from `dialogueResults` rather than
+    // recomputed, so the report cannot disagree with the gate it judged.
+    turnSettled: Object.freeze(dialogueResults.map((entry) => entry.turn).filter((turn) => turn !== undefined)),
     // THE WAITS, in the shape the single-player lane publishes: the provider's three boundaries are recorded as
     // unavailable rather than as zero (this runner has no provider callback either), and the world wait is the
     // dispatch-to-settle time the cadence account already measures - one derivation, published where a reader
