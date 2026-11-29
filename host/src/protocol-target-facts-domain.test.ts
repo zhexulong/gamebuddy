@@ -231,7 +231,7 @@ const DECLARED_NARROWINGS: readonly DeclaredNarrowing[] = [
       "which is the residual risk this entry records rather than hides. Two families joined since, each carrying the " +
       "tile it sits on: `animalProductTargets` (`BridgeAnimalProductTarget`'s `int X, int Y`, " +
       "BridgeProtocolModels.cs:930) and `artifactSpotResultTargets` (`BridgeArtifactSpotResultTarget`'s `int X, int Y`, " +
-      "BridgeProtocolModels.cs:674-678).",
+      "`BridgeArtifactSpotResultTarget.X`/`.Y`).",
   },
   {
     declaredType: "int",
@@ -506,7 +506,7 @@ const DECLARED_NARROWINGS: readonly DeclaredNarrowing[] = [
       "a positive quantity: a collected crab pot's `outputStack` (`BridgeCrabPotCollectTarget.OutputStack`, " +
       "BridgeProtocolModels.cs:652 - the pot holds it, so a published row never carries zero), and " +
       "`soilTiles.blockW`/`blockH`, the WIDTH and HEIGHT of the connected strip that tile belongs to " +
-      "(BridgeProtocolModels.cs:283-297: the axis-aligned box of every tile reachable by a cardinal step over ground a " +
+      "(\`BridgeSoilTile.BlockX\`/\`.BlockY\`/\`.BlockW\`/\`.BlockH\`: the axis-aligned box of every tile reachable by a cardinal step over ground a " +
       "patch can be opened in, measured over the whole map) - a strip is at least the one tile it was measured from.",
   },
   {
