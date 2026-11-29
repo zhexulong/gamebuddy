@@ -114,6 +114,10 @@ const milestone = (index: number): WorldFact => ({
   source: "arcade_adapter",
   kind: "world_fact",
   eventId: `time_milestone_${index}`,
+  // THE LEASE NEEDS A SOURCE IDENTITY: a world fact can only open a turn when it carries an opaque
+  // `sourceEventId` (`presentation-lease.ts#presentationSourceOf`), so a fixture without one is a fact nothing can
+  // show - it is carried, and `wakeReason` correctly says nothing about it.
+  sourceEventId: `time_milestone_${index}`,
   occurredAtMs: Date.now(),
   correlationId: `time_milestone_${index}`,
   revision: 400 + index,
@@ -305,18 +309,16 @@ test("a turn that carried no assistant text is not narration, and neither is a t
   for (let index = 0; index < 3; index += 1) await deliverTurn(pump, TURN_PRODUCTION.spoke, 10 + index);
   assert.equal(pump.narrationWithoutWork.turns, 3);
   pump.turnProduction = TURN_PRODUCTION.spoke;
-  pump.enqueueFact(
-    {
-      source: "arcade_adapter",
-      kind: "lifecycle",
-      eventId: "lifecycle_aborted",
-      occurredAtMs: Date.now(),
-      correlationId: "lifecycle_aborted",
-      revision: 99,
-      payload: { state: "connected" },
-    },
-    FACT_PRODUCER.narrationWithoutWork,
-  );
+  // A PLAYER TURN, because the turn has to be DELIVERED for its outcome to exist: a lifecycle fact is neither due nor
+  // presentable, so it buys no turn and the flush would answer before any outcome was produced.
+  pump.enqueuePlayerInput({
+    source: "player_text",
+    inputId: "input_after_narration",
+    eventId: "player_source_after_narration",
+    text: "接着说。",
+    locale: "zh-CN",
+    timestampMs: 99,
+  });
   await pump.flush({ deliver: async (): Promise<CompanionTurnOutcome> => "aborted" });
   assert.equal(pump.narrationWithoutWork.turns, 0, "an aborted turn is the player's or the provider's own decision");
 });
