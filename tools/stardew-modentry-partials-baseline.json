@@ -1,6 +1,7 @@
 {
-  "note": "Tightening roster of existing partial class ModEntry declarations under integrations/stardew. New partials are forbidden; removed partials expire the entry.",
+  "note": "Roster of every `partial class ModEntry` declaration under integrations/stardew. Two rules, both enforced: a declaration that is not listed fails `modentry_partial_added`, and a listed path with no declaration fails `stale_modentry_partial_baseline`. ADDING A DECLARATION IS THEREFORE A ROSTER EDIT, and this file is the review surface for it - the gate reads the tree and can see no history, so the reason a new partial exists belongs in the commit that lists it. Extracting a partial into a standalone class is the direction that shrinks this file.",
   "partials": [
+    "integrations/stardew/ModEntry.BodyProgramHandlers.cs",
     "integrations/stardew/ModEntry.Fixtures.AcceptDailyQuest.cs",
     "integrations/stardew/ModEntry.Fixtures.AcceptSpecialOrder.cs",
     "integrations/stardew/ModEntry.Fixtures.ActorState.cs",

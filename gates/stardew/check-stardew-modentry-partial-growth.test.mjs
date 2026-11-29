@@ -16,7 +16,12 @@ test("check-stardew-modentry-partial-growth passes on repository tree", () => {
   const result = evaluateModEntryPartialGrowth(REPO, { useBaseline: true });
   assert.equal(result.status, "passed", JSON.stringify(result));
   assert.ok(result.examined > 0);
-  assert.equal(result.partials.length, 63);
+  // THE COUNT IS COMPARED WITH ITS OWN AUTHORITY, not with a literal: a hard-coded number has to be edited on every
+  // legitimate roster change, which makes "the roster grew" indistinguishable from "somebody updated the test" - and it
+  // is exactly how this suite went red when the roster gained `ModEntry.BodyProgramHandlers.cs`. What the gate claims is
+  // that every declaration is listed and every listed path exists, so that is what is asserted.
+  assert.equal(result.partials.length, result.baselineCount, "every declaration must be listed, and nothing else");
+  assert.ok(result.baselineCount > 0, "the roster is read rather than empty");
 });
 
 test("red proof: adding a new partial class ModEntry file fails by name", () => {

@@ -81,6 +81,14 @@ const main = (argv = process.argv) =>
     failureLines: (r) => [
       ...r.addedPartials.map((f) => `modentry_partial_added:${f}`),
       ...r.staleBaseline.map((f) => `stale_modentry_partial_baseline:${f}`),
+      // A new declaration is admitted by LISTING it, so the refusal says where the decision belongs: an operator reading
+      // `modentry_partial_added` alone edits the file without saying why, and the next reader sees a roster that grew
+      // with no reason beside it.
+      ...(r.addedPartials.length === 0
+        ? []
+        : [
+            "  adding one is a roster edit: list the path in tools/stardew-modentry-partials-baseline.json in the same commit, and say why the behaviour cannot live in a standalone class",
+          ]),
     ],
     gate: gateDeclaration.id,
     mode: gateDeclaration.kind,
