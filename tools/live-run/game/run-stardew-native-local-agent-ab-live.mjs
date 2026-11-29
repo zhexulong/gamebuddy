@@ -161,7 +161,11 @@ import {
   unmeasuredActionBreadth,
 } from "../../lib/action-breadth.mjs";
 import { EVIDENCE_BUNDLE_FILES, writeEvidenceBundle } from "../../lib/evidence-bundle.mjs";
-import { buildFailureSnapshot, buildReproPlan, classifyFailure } from "../../lib/failure-dump.mjs";
+import {
+  buildReproPlan,
+  buildStardewFailureSnapshot as buildFailureSnapshot,
+  classifyFailure,
+} from "./failure-dump-stardew.mjs";
 import { appendTurnMemory, summarizeHostMemory, turnMemoryPoint } from "../../lib/live-run-memory.mjs";
 // Whether the provider answers at all, resolved from the same files the runtime reads (the Game model profile, Pi's
 // `models.json`, the credential beside it) and asked BEFORE the first model turn: two runs spent their whole budget on
@@ -234,6 +238,7 @@ import {
 import { assessPauseOnUnfocus, createGameClock, GAME_CLOCK_HEARTBEAT_MS } from "./game-clock.mjs";
 import { sampleGameProcess, sampleGameThreads } from "./game-process-samplers.mjs";
 import { captureModLogFacts, readModLogSource } from "./mod-log-decoding.mjs";
+import { truncationsForDeliveredBubbles } from "./companion-bubble-log.mjs";
 import {
   LATE_DAY_MINUTES,
   MAX_TURNS_PER_DAY,
@@ -2058,13 +2063,21 @@ async function deliverDialogueGatesForDay(day, tools, dayScope = null) {
       gate.id,
       Object.freeze({ ...claimed, admission: "accepted", ...(refusedBubbles.length > 0 ? { refusedBubbles } : {}) }),
     );
-    dialogueReplies.set(
-      gate.id,
-      spoken
-        .filter((bubble) => bubble.code === null)
-        .map((bubble) => bubble.text.replace(/\s+/gu, " ").trim())
-        .filter((text) => text.length > 0),
-    );
+    // THE MOD'S OWN ANSWER TO "DID THE BUBBLE CUT HER LINE" travels beside the text: the Mod writes `truncated=` on
+    // every broadcast (`CompanionBubble.Truncates`, `ModEntry.cs`), and the gate stopped counting characters the day the
+    // product's own comment said a clamped bubble "is not a loss" (`host/src/companion-delivery-pacing.ts:71`). The
+    // population must line up - a log that recorded a different number of broadcasts is not evidence about these bubbles
+    // - so a mismatch hands the gate a plain array and it reports `cut not_measured`.
+    const answered = spoken
+      .filter((bubble) => bubble.code === null)
+      .map((bubble) => bubble.text.replace(/\s+/gu, " ").trim())
+      .filter((text) => text.length > 0);
+    const modLogText = MOD_LOG_PATHS()
+      .map((path) => readModLogSource(path).text)
+      .filter((text) => text.length > 0)
+      .join("\n");
+    const truncations = truncationsForDeliveredBubbles(modLogText, answered.length);
+    dialogueReplies.set(gate.id, truncations === null ? answered : { bubbles: answered, truncated: truncations });
   }
 }
 
