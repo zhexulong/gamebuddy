@@ -9,6 +9,7 @@
   "files": [
     "src/st-card-import.ts",
     "src/identity-profile.ts",
+    "src/tavern/preset-artifacts.ts",
     "src/worldbook.ts"
   ]
 }

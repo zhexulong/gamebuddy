@@ -13,13 +13,15 @@
  * is the product", so nothing refused the edit. This gate is that refusal.
  *
  * POPULATION (derived from the presets directory on every run, never listed). Every `*.json` under
- * `assets/tavern/presets/**`, in one of two shapes chosen by file name:
- *   - `card.json` / `worldbook.json`: every scalar leaf of the document, keyed by its JSON path, so
- *     `data.system_prompt`, `entries.3.content` and `entries.3.keys.2` are all prose. One subtree is excluded and the
- *     exclusion is declared below: `data.extensions.*` is the Host binding and the farmer's gameplay preferences
- *     (appearance, loved items, stamina threshold, curfew), which is a different decision from her words.
- *   - any other preset document: `prompts[<i>].name` and `prompts[<i>].content`, i.e. the words and the headings the
- *     assembly mounts. `temperature` and the sampler block are not prose and are not read here.
+ * `assets/tavern/presets/**`, in one of two shapes chosen by the DOCUMENT'S OWN shape (never by its file name, which is
+ * how `worldbook-game.json` used to contribute zero prose fields while standing in the population):
+ *   - a card, a world book or a project document (anything that is not an assembly preset): every scalar leaf, keyed by
+ *     its JSON path, so `data.system_prompt`, `entries.3.content` and `entries.3.keys.2` are all prose. Three subtrees
+ *     are excluded and each exclusion is declared below: `data.extensions.*` is the Host binding and the farmer's
+ *     gameplay preferences (appearance, loved items, stamina threshold, curfew), which is a different decision from her
+ *     words, and the preset project's own wiring (which artifact is written where) is not words at all.
+ *   - an assembly preset (`prompts[]`, and no `data`/`entries`): `prompts[<i>].name` and `prompts[<i>].content`, i.e. the
+ *     words and the headings the assembly mounts. `temperature` and the sampler block are not prose and are not read.
  * `files examined N · prose fields M` opens every run, followed by one line per file with its field count, because the
  * population is the reading: a file contributing 0 fields is visible rather than absent.
  *
@@ -91,11 +93,30 @@ const DELIBERATE_CHANGE_MARKER = "[persona]";
 /** The finding every red prints, in the format this gate is read by. */
 export const VIOLATION = "persona_prose_changed_without_decision";
 
-/** Documents whose every scalar leaf is persona prose, by file name; every other preset document carries `prompts`. */
-const DOCUMENT_PRESETS = new Set(["card.json", "worldbook.json"]);
-
 /** The one card subtree that is not prose: the Host binding and the farmer's gameplay preferences. */
-const NON_PROSE_PATHS = new Set(["data.extensions"]);
+const NON_PROSE_PATHS = new Set([
+  "data.extensions",
+  // The project file's wiring, not its words: which artifact is written where, and which file is the source of which.
+  "form",
+  "artifact",
+  "worldbookArtifact",
+  "cardSource",
+  "worldbookSource",
+]);
+
+/**
+ * Whether this preset document carries a card, a book or an assembly - read from its shape, not its file name.
+ *
+ * A name allow-list is the reason `worldbook-game.json` and the generated flat world book used to contribute zero prose
+ * fields while looking present in the population: they are books under names nobody listed. Everything that is not one
+ * of the assembly presets (`prompts[]`, and no `data`/`entries`) is prose, whatever the file is called.
+ */
+function isDocumentOfProse(document) {
+  if (document === null || typeof document !== "object") return false;
+  const assemblyShaped =
+    Array.isArray(document.prompts) && document.data === undefined && document.entries === undefined;
+  return !assemblyShaped;
+}
 
 const childPath = (path, key) => (path === "" ? String(key) : `${path}.${key}`);
 const fieldKey = (path, field) => `${path}\u0000${field}`;
@@ -144,9 +165,8 @@ export function presetPromptLeaves(document, leaves = new Map()) {
 
 /** The persona prose one file carries, as `field -> text`. Throws on a document that is not JSON. */
 function proseFieldsOfPath(path, text) {
-  const name = path.slice(path.lastIndexOf("/") + 1);
   const document = JSON.parse(text);
-  return DOCUMENT_PRESETS.has(name) ? documentLeaves(document) : presetPromptLeaves(document);
+  return isDocumentOfProse(document) ? documentLeaves(document) : presetPromptLeaves(document);
 }
 
 /** One side of a comparison: `Map<file\0field, { path, field, text }>`, plus the files that could not be read. */

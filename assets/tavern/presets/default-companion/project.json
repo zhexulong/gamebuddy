@@ -1,0 +1,9 @@
+{
+  "form": "charactercard",
+  "worldbookName": "琥珀的星露谷农场世界书",
+  "worldbookDescription": "星露谷开荒生活与日常羁绊的世界书条目",
+  "artifact": "card.json",
+  "worldbookArtifact": "琥珀的星露谷农场世界书.json",
+  "cardSource": "card-source.json",
+  "worldbookSource": "worldbook.json"
+}
