@@ -196,8 +196,29 @@ test("the arrival rides world_fact with semanticKind companion_arrival, and the 
     FACT_PRODUCER.companionArrival,
   );
   await unlisted.flush();
-  assert.equal(unlistedDelivered.length, 1);
+  // CARRIED, NOT DELIVERED. A delivered batch IS a turn (`CompanionLoop.flush`), and a kind nobody can show buys none -
+  // the pump states it in the next turn a presentable fact opens (`event-pump.test.ts`, "a blocked terminal receipt is
+  // carried, and the next turn that can present states it"). So the reading here is the refusal, not a quiet delivery.
+  assert.equal(unlistedDelivered.length, 0, "a kind nothing can show is carried, not turned into a turn");
   assert.deepEqual(unlistedOpened, [], "an unlisted world-fact kind does not open a turn");
+
+  // AND IT RIDES THE NEXT TURN THAT CAN SHOW IT: one presentable fact opens a turn, and the carried kind is stated in it.
+  unlisted.pump.enqueueFact(
+    {
+      source: COMPANION_ARRIVAL_SOURCE,
+      kind: "world_fact",
+      eventId: "day_started_01",
+      sourceEventId: "day_started_01",
+      correlationId: "day_started_01",
+      revision: 1,
+      semanticKind: "day_started",
+      payload: Object.freeze({ kind: "day_started" }),
+    },
+    FACT_PRODUCER.companionArrival,
+  );
+  await unlisted.flush();
+  assert.equal(unlistedDelivered.length, 1, "the presentable fact opens the turn the carried one rides");
+  assert.match(unlistedDelivered[0] ?? "", /weather_changed|天气|weather/u, "and the carried kind is stated in it");
 });
 
 // ---------------------------------------------------------------------------------------------------------------
