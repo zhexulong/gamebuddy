@@ -246,3 +246,62 @@ async function assertSettled(promise: Promise<unknown>, message: string): Promis
     new Promise<undefined>((_, reject) => setTimeout(() => reject(new Error(message)), 1_000)),
   ]);
 }
+
+const dispatchOf = (
+  requestId: string,
+  action: "till_soil",
+  args: Record<string, unknown>,
+  expectedRevision: number,
+) => ({
+  ownerId: "owner_1",
+  epoch: 4,
+  requestId,
+  idempotencyKey: `${requestId}_key`,
+  recoveryMaterial: Object.freeze({
+    logicalActionId: "logical_1",
+    request: Object.freeze({
+      action,
+      args,
+      expectedRevision,
+      requestId,
+      idempotencyKey: `${requestId}_key`,
+      deadlineMs: 1_000,
+    }),
+  }),
+});
+
+const refusedReceipt = (requestId: string, action: string, reasonCode: string) => ({
+  requestId,
+  executionId: `execution_${requestId}`,
+  actionId: action,
+  state: "rejected" as ExecutionState,
+  reasonCode,
+  revision: 1,
+  evidence: null,
+});
+
+test("a refusal in the same world is not dispatched a second time, and names the action that was refused", () => {
+  const ledger = new ExecutionCorrelationLedger(async () => receipt());
+  ledger.beforeWrite(dispatchOf("request_1", "till_soil", { x: 64, y: 17 }, 7));
+  ledger.bindReceipt(refusedReceipt("request_1", "till_soil", "soil_not_diggable:not_map_diggable"));
+  assert.throws(
+    () => ledger.beforeWrite(dispatchOf("request_2", "till_soil", { x: 64, y: 17 }, 7)),
+    /repeated_refused_request:till_soil:soil_not_diggable:not_map_diggable/,
+  );
+});
+
+test("a world that moved forgets the refusal, so the tile that became tillable is tried again", () => {
+  const ledger = new ExecutionCorrelationLedger(async () => receipt());
+  ledger.beforeWrite(dispatchOf("request_1", "till_soil", { x: 64, y: 17 }, 7));
+  ledger.bindReceipt(refusedReceipt("request_1", "till_soil", "soil_not_diggable:not_map_diggable"));
+  // The same tile, one revision later: clearing a rock changes what the ground admits, and a guard that ignored that
+  // would trade a repeated request for a tile she never gets to work again.
+  assert.doesNotThrow(() => ledger.beforeWrite(dispatchOf("request_2", "till_soil", { x: 64, y: 17 }, 8)));
+});
+
+test("a different target is not collateral damage of one refused tile", () => {
+  const ledger = new ExecutionCorrelationLedger(async () => receipt());
+  ledger.beforeWrite(dispatchOf("request_1", "till_soil", { x: 64, y: 17 }, 7));
+  ledger.bindReceipt(refusedReceipt("request_1", "till_soil", "soil_not_diggable:not_map_diggable"));
+  assert.doesNotThrow(() => ledger.beforeWrite(dispatchOf("request_2", "till_soil", { x: 64, y: 18 }, 7)));
+});

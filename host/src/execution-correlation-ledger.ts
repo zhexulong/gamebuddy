@@ -94,6 +94,15 @@ export function isTerminalExecutionState(state: ExecutionState): boolean {
  * authority from a receipt; it records dispatches and sends each exact cancel
  * request at most once after the Mod has supplied an execution id.
  */
+const refusalKeyOf = (
+  request:
+    | Readonly<{ action: string; args?: Readonly<Record<string, unknown>>; expectedRevision?: number }>
+    | undefined,
+): string =>
+  request === undefined
+    ? ""
+    : `${request.action}|${JSON.stringify(request.args ?? {})}|${request.expectedRevision ?? "none"}`;
+
 export class ExecutionCorrelationLedger implements ExecutionDispatchObserver {
   readonly #byRequestId = new Map<string, Correlation>();
   readonly #tombstones = new Map<string, true>();
@@ -102,6 +111,11 @@ export class ExecutionCorrelationLedger implements ExecutionDispatchObserver {
   readonly #recoveryJournal: StardewLogicalActionRecoveryJournal | undefined;
   readonly #trace: RunTrace | undefined;
   readonly #preparingRequestIds = new Set<string>();
+  // A REFUSAL IS REMEMBERED FOR THE WORLD IT WAS REFUSED IN. Measured across `paired-verify-32/34/41`: 13 identical
+  // `soil_not_diggable:not_map_diggable` and 28 `sweep_target_not_scythe_work:none` come back for the same tile in the
+  // same world, while a tile that BECOMES valid (grass cleared) must still be retried - so the key carries the revision
+  // the request expected, and a world that moved forgets the refusal with it.
+  readonly #refused = new Map<string, string>();
 
   constructor(
     sendCancel: ExecutionCancelSender,
@@ -127,6 +141,10 @@ export class ExecutionCorrelationLedger implements ExecutionDispatchObserver {
       this.#preparingRequestIds.has(dispatch.requestId)
     )
       throw new Error("duplicate_execution_correlation");
+
+    const repeated = this.#refused.get(refusalKeyOf(dispatch.recoveryMaterial?.request));
+    if (repeated !== undefined)
+      throw new Error(`repeated_refused_request:${dispatch.recoveryMaterial?.request.action}:${repeated}`);
 
     if (this.#recoveryJournal === undefined) {
       this.#insert(dispatch);
@@ -203,6 +221,17 @@ export class ExecutionCorrelationLedger implements ExecutionDispatchObserver {
     correlation.cancelUnproducible = false;
     correlation.uncertain = false;
     if (isTerminalExecutionState(receipt.state)) {
+      if (receipt.state === "rejected" && typeof receipt.reasonCode === "string" && material !== undefined) {
+        const key = refusalKeyOf(material.request);
+        if (!this.#refused.has(key)) {
+          this.#refused.set(key, receipt.reasonCode);
+          while (this.#refused.size > this.#maxTombstones) {
+            const oldest = this.#refused.keys().next().value;
+            if (oldest === undefined) break;
+            this.#refused.delete(oldest);
+          }
+        }
+      }
       const settle =
         this.#recoveryJournal === undefined || material === undefined
           ? undefined
