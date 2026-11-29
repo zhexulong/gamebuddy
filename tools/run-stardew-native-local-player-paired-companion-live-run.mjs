@@ -64,6 +64,9 @@ import { DatabaseSync as PairedSqliteDatabase } from "node:sqlite";
 import { join } from "node:path";
 
 import { assessCompanionBehaviourRubric } from "./lib/companion-behaviour-rubric.mjs";
+import { smapiLogPaths } from "./live-run/game/game-locale-attribution.mjs";
+import { readModLogSource } from "./live-run/game/mod-log-decoding.mjs";
+import { truncationsForDeliveredBubbles } from "./live-run/game/companion-bubble-log.mjs";
 import { collectMemoryCacheLedger, describeMemoryCacheLedger } from "./lib/memory-cache-ledger.mjs";
 import {
   NIGHT_CAUSE_SLEEP,
@@ -3424,8 +3427,22 @@ export function judgeDeliveredDialogueReply(gate, reply, context) {
       reason: reply?.reasonCode ?? "companion_never_answered",
     });
   }
+  // THE BUBBLE'S OWN TRUNCATION FACT, from the Mod log this run wrote (`CompanionBubble.Truncates`,
+  // `[companion-bubble] broadcast;…;truncated=<bool>`). Absent stays absent: the gate then reports `cut not_measured`
+  // rather than counting characters against a number no product rule named.
+  const modLogText = smapiLogPaths()
+    .map((path) => readModLogSource(path).text)
+    .filter((text) => text.length > 0)
+    .join("\n");
+  const counted = Array.isArray(reply.truncated)
+    ? reply.truncated
+    : truncationsForDeliveredBubbles(modLogText, Array.isArray(reply.bubbles) ? reply.bubbles.length : 0);
   return gate.assert(
-    { text: reply.text ?? "", bubbles: reply.bubbles, ...(Array.isArray(reply.truncated) ? { truncated: reply.truncated } : {}) },
+    {
+      text: reply.text ?? "",
+      bubbles: reply.bubbles,
+      ...(Array.isArray(counted) ? { truncated: counted } : {}),
+    },
     context,
   );
 }
