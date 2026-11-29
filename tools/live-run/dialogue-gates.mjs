@@ -967,8 +967,13 @@ export function assessDialogueGates({
         continue;
       }
     }
-    const bubbles = Array.isArray(reply) ? reply.map(String) : [String(reply)];
-    const outcome = gate.assert({ text: bubbles.join("\n"), bubbles }, gateContext);
+    // A REPLY MAY CARRY THE MOD'S OWN FACT BESIDE THE TEXT: `{ bubbles, truncated }`. Absent stays absent, so a caller
+    // that only has text is read exactly as before and the gate says `cut not_measured` rather than guessing.
+    const carried = reply !== null && typeof reply === "object" && !Array.isArray(reply) ? reply : null;
+    const bubbles =
+      carried === null ? (Array.isArray(reply) ? reply.map(String) : [String(reply)]) : carried.bubbles.map(String);
+    const truncated = carried === null || !Array.isArray(carried.truncated) ? undefined : carried.truncated;
+    const outcome = gate.assert({ text: bubbles.join("\n"), bubbles, truncated }, gateContext);
     // Three states, not two. "The companion did the wrong thing" and "this run cannot answer the question" are different
     // findings, and collapsing them would either blame her for a missing instrument or hide a missing instrument behind a
     // pass. The second is the one this repository keeps paying for.
