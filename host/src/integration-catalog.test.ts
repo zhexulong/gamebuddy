@@ -191,7 +191,15 @@ test("game presentation projection is the generic seam a provider exposes withou
   };
 
   assert.deepEqual(Object.keys(capability).sort(), ["close", "presentation"]);
-  assert.deepEqual(Object.keys(projection).sort(), ["gameProfile", "lifecycleActivationBindingSink", "readGame"]);
+  // THE FIVE KEYS THE TYPE ABOVE DECLARES, not three of them: the projection grew `close` (a presentation that holds no
+  // push channel still owes its producer's end) and this literal kept the old list, so the runtime reading disagreed with
+  // the compile-time `HasExactKeys` assertion three lines up - one fact, two spellings, one of them stale.
+  assert.deepEqual(Object.keys(projection).sort(), [
+    "close",
+    "gameProfile",
+    "lifecycleActivationBindingSink",
+    "readGame",
+  ]);
   assert.equal(capability.presentation, projection);
   assert.equal(capabilityHasOnlyCloseAndPresentation && projectionHasOnlyTheGameSeams, true);
   const state = await projection.readGame({ csrfToken: "A".repeat(43), browserSessionExpiresAtMs: 1 });
