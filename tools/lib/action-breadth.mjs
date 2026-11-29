@@ -1083,3 +1083,27 @@ export function formatActionBreadth(breadth) {
     `action_breadth: verdict ${breadth.verdict}`,
   ]);
 }
+
+/**
+ * THE REFERENCE A RUN WOULD BE MEASURED AGAINST, computed from its own action ids.
+ *
+ * <p>
+ * A lane with no baseline entry gets `not_measured:no_baseline_for_scenario:<name>`, and until this existed the numbers
+ * that would have become that entry died with the process - so the reading could never move past `not_measured` and the
+ * only way to invent a floor was to guess one (measured 2026-11-30: `paired-verify-33`). This returns the same shape the
+ * baseline table holds, so recording a reference is a copy of a measured run rather than an author's estimate.
+ * </p>
+ */
+export async function describeActionBreadthCandidate({ attempted = [] } = {}) {
+  const surface = await readActionBreadthSurface();
+  const familiesAttempted = Object.create(null);
+  for (const actionId of new Set(attempted.filter((id) => typeof id === "string"))) {
+    const family = surface.families.get(actionId) ?? UNMAPPED_FAMILY;
+    familiesAttempted[family] = (familiesAttempted[family] ?? 0) + 1;
+  }
+  return Object.freeze({
+    attempted: new Set(attempted.filter((id) => typeof id === "string")).size,
+    families: Object.keys(familiesAttempted).length,
+    familiesAttempted: Object.freeze({ ...familiesAttempted }),
+  });
+}
