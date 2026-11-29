@@ -234,8 +234,10 @@ test("the failure snapshot is the bridge's own facts, with nothing invented", ()
   assert.equal(snapshot.season, SEASON_NAMES[0]);
   assert.deepEqual(snapshot.playerTile, { x: 12, y: 8 });
   // The wire numbers facing (protocol.ts:2998-3000) and 0 is `up` in the engine's own mapping
-  // (StardewBodyController.cs:1120-1126). Reporting "0" would lose the direction, so it is named.
-  assert.equal(snapshot.playerFacing, "up");
+  // (StardewBodyController.cs:1120-1126). The vocabulary is a DECLARATION THE CALLER HOLDS - this producer is generic and
+  // takes it as an argument (`check-tools-boundaries`: `generic-tools-must-not-depend-on-game-tools`), so the fixture
+  // passes the engine's mapping explicitly and the assertion is about the producer naming what its caller declared.
+  assert.equal(snapshot.playerFacing, "0", "with no vocabulary the face is the number the wire carried, not lost");
   assert.equal(snapshot.poseSource, "execution_receipt_observation");
   // A `Snapshot` carries location + `tile: {x,y}` and NO facing (protocol.ts:108-111): the other real shape. Reading
   // only the observation shape made a real dump all-null and the contract refused it (measured 2026-10-16).
@@ -251,6 +253,45 @@ test("the failure snapshot is the bridge's own facts, with nothing invented", ()
   // The two shapes genuinely differ: a snapshot has no facing, and the absence is NAMED rather than a silent null.
   assert.equal(fromSnapshotShape.playerFacing, null);
   assert.equal(fromSnapshotShape.poseSource, "snapshot_only");
+  // NAMING THE FACE IS THE CALLER'S VOCABULARY, and these are the two shapes a caller holds: the generated list is a
+  // frozen ARRAY (`STARDEW_FACING_DIRECTIONS`), and a record keyed by number is what a hand-written fixture passes. Both
+  // are read - the first draft read only the record and the shipped array silently fell back to the number.
+  const named = buildFailureSnapshot({
+    reasonCode: "native_door_locked",
+    component: "native-state",
+    step: 30,
+    snapshot: {
+      timeOfDay: 900,
+      dayOfMonth: 5,
+      seasonIndex: 0,
+      year: 1,
+      location: "Town",
+      tileX: 12,
+      tileY: 8,
+      facing: 0,
+    },
+    atMs: 1_700_000_500_000,
+    facingNames: ["up", "right", "down", "left"],
+  });
+  assert.equal(named.playerFacing, "up", "the generated array shape names the face the wire numbered");
+  const namedFromRecord = buildFailureSnapshot({
+    reasonCode: "native_door_locked",
+    component: "native-state",
+    step: 30,
+    snapshot: {
+      timeOfDay: 900,
+      dayOfMonth: 5,
+      seasonIndex: 0,
+      year: 1,
+      location: "Town",
+      tileX: 12,
+      tileY: 8,
+      facing: 2,
+    },
+    atMs: 1_700_000_500_000,
+    facingNames: { 0: "up", 1: "right", 2: "down", 3: "left" },
+  });
+  assert.equal(namedFromRecord.playerFacing, "down", "and so does the record shape");
   // A snapshot the world did not have leaves null, which the bundle contract then reports as missing.
   const empty = buildFailureSnapshot({ reasonCode: "x", component: "y", step: 0, snapshot: null });
   assert.equal(empty.playerTile, null);

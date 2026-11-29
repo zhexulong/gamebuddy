@@ -12,13 +12,21 @@
  * usable is `evidence-bundle.mjs`'s job, in one place.
  */
 
-import { STARDEW_FACING_DIRECTIONS } from "../stardew-facing-directions.generated.mjs";
 import { expectedReplayWallClockMs } from "./replay-clock.mjs";
 import { POSE_SOURCES, SEASON_NAMES } from "./evidence-bundle.mjs";
 
 export { SEASON_NAMES };
-/** Facing as the wire numbers it (`host/src/protocol.ts:2998-3000`: 0..3). */
-export const FACING_NAMES = STARDEW_FACING_DIRECTIONS;
+/**
+ * Facing as the wire numbers it (`host/src/protocol.ts:2998-3000`: 0..3), when a caller has the vocabulary to name it.
+ *
+ * <p>
+ * THIS MODULE IS GENERIC AND DOES NOT OWN A GAME VOCABULARY. It used to import the generated Stardew facing list, which
+ * `check-tools-boundaries` refuses (`generic-tools-must-not-depend-on-game-tools`): a `tools/lib/` module that reaches
+ * into a game-facing generated module makes the generic library depend on the product it is supposed to serve anything.
+ * The list is a DECLARATION the caller holds, so `buildFailureSnapshot` takes it as an argument and a game-facing runner
+ * passes its own; without one the face is printed as the number the wire carried, which is still the fact.
+ * </p>
+ */
 
 /** The single-step replay entry point, relative to the repository root. */
 export const SINGLE_STEP_ENTRY = "tools/live-run/game/run-single-step.mjs";
@@ -58,6 +66,20 @@ const STACK_LOCATION = /(?:file:\/\/\/)?\(?([^()\s]+?):(\d+):(\d+)\)?$/;
 
 const isFiniteNumber = (value) => typeof value === "number" && Number.isFinite(value);
 const isPlainObject = (value) => typeof value === "object" && value !== null && !Array.isArray(value);
+
+/**
+ * The caller's name for one wire number, from EITHER shape a vocabulary takes in this tree.
+ *
+ * The generated Stardew list is a frozen ARRAY (`STARDEW_FACING_DIRECTIONS = Object.freeze(["up", …])`), and a record
+ * keyed by number is the other spelling a caller may hold. Reading only the record shape returned `undefined` for the one
+ * caller that exists and fell back to the number - the wrapper's own probe caught it, which is why both shapes are read
+ * here instead of one being assumed.
+ */
+const vocabularyName = (vocabulary, index) => {
+  if (Array.isArray(vocabulary)) return typeof vocabulary[index] === "string" ? vocabulary[index] : undefined;
+  if (isPlainObject(vocabulary) && typeof vocabulary[index] === "string") return vocabulary[index];
+  return undefined;
+};
 
 function stackFrames(stack) {
   if (typeof stack !== "string") return Object.freeze([]);
@@ -145,6 +167,9 @@ export function buildFailureSnapshot({
   // The classified thrown error, when the run ended on one (`classifyFailure`). Its `reasonCode` IS the failure's code,
   // and the class/message/stack beside it are what make the site nameable from the artifact alone.
   thrown = null,
+  // The caller's facing vocabulary, keyed by the wire number. Absent means "print the number": a generic producer must
+  // not carry a game's declaration, and a dump that names `2` still repositions the actor exactly as `down` does.
+  facingNames = null,
 } = {}) {
   const observed = isPlainObject(snapshot) ? snapshot : null;
   const tile = (() => {
@@ -158,7 +183,7 @@ export function buildFailureSnapshot({
     return null;
   })();
   const facing = isFiniteNumber(observed?.facing)
-    ? (FACING_NAMES[observed.facing] ?? String(observed.facing))
+    ? (vocabularyName(facingNames, observed.facing) ?? String(observed.facing))
     : typeof observed?.facing === "string" && observed.facing.length > 0
       ? observed.facing
       : null;

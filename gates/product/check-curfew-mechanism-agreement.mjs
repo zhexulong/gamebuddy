@@ -10,10 +10,12 @@
  * </p>
  *
  * <p>
- * WHERE THE NUMBER COMES FROM. The engine enforces it itself - `Game1.cs`: `if (timeOfDay >= 2600 …) player.startToPassOut()`
- * - so the expected curfew is READ from that line and never typed into this gate. The decompiled tree is third-party code
- * this product cannot change, which is exactly the case where reading source text is allowed; the gate names its
- * invariant and its expiry below, and answers `blocked` (exit 2, never green) when the line is gone.
+ * WHERE THE NUMBER COMES FROM. The engine enforces it itself (`Farmer.cs:3408`: `timeOfDay >= 2600 … startToPassOut`), and
+ * THIS PRODUCT ALREADY DECLARES IT: `StardewSalientEventHooks.PassOutThreshold` is the Mod's own constant for that engine
+ * fact, tracked in this repository and cited in its own doc comment. The gate reads that constant - not the decompiled
+ * tree, which is an untracked local mount (`/ref/` is gitignored) and would make this gate exit 2 on every other checkout,
+ * including the harness run that asks whether the gate can fail at all. A missing or moved constant is `blocked` (exit 2,
+ * never green), and the declaration is named below so the reading outlives today's constant.
  * </p>
  *
  * <p>
@@ -37,23 +39,24 @@
  * the two vocabularies. A new preset is therefore covered the moment it is added, and a preset that teaches nothing about
  * the night contributes nothing - with the count printed, so "examined N" is the reading rather than an assumption.
  * </p>
- *
- * // source-invariant: `Game1.cs` passes the player out at `timeOfDay >= 2600`; the curfew hour is derived from that line
- * // source-expiry: re-derive when the decompiled tree is replaced by a different game version
- *
- * USAGE:
- *   node gates/product/check-curfew-mechanism-agreement.mjs            # the shipped presets
- *   node gates/product/check-curfew-mechanism-agreement.mjs --root D:/scratch/fixture
  */
+// source-invariant: `StardewSalientEventHooks.PassOutThreshold` is the value the engine passes a player out at (`Farmer.cs:3408`: `timeOfDay >= 2600`), and the curfew this gate asserts is read from that constant rather than typed here
+// source-expiry: when the Mod's pass-out handling moves off `PassOutThreshold`, re-derive `ENGINE_CURFEW_LINE` against its new declaration; the reading expires 2027-03-01
+//
+// USAGE:
+//   node gates/product/check-curfew-mechanism-agreement.mjs            # the shipped presets
+//   node gates/product/check-curfew-mechanism-agreement.mjs --root D:/scratch/fixture
 import { readdirSync, readFileSync, statSync } from "node:fs";
 import { join, relative, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 
-/** The decompiled source the curfew is read from, relative to the repository root. */
-export const ENGINE_SOURCE = "ref/external/StardewValleyDecompiled/Stardew Valley/StardewValley/Game1.cs";
+import { repositoryRoot } from "../../tools/lib/repository-root.mjs";
 
-/** The engine's own pass-out condition. Reading it is reading a declaration of third-party, unchangeable code. */
-const ENGINE_CURFEW_LINE = /if \(timeOfDay >= (\d{4}) \|\| player\.stamina <= -?\d+f\)/u;
+/** The product's own declaration of the engine's pass-out hour: the Mod constant, tracked, with the engine cite beside it. */
+export const ENGINE_SOURCE = "integrations/stardew/Sensory/StardewSalientEventHooks.cs";
+
+/** The engine's own pass-out condition, as this product declares it (`public const int PassOutThreshold = 2600;`). */
+const ENGINE_CURFEW_LINE = /PassOutThreshold\s*=\s*(\d{4});/u;
 
 /** The hour a companion must have stopped working, as the product states it. A STOP-CLAIM may be earlier, never later. */
 export const STOP_DEADLINE_CLOCK = "01:30";
@@ -280,7 +283,17 @@ export function renderReport(report) {
   if (report.code === "engine_source_unreadable" || report.code === "engine_curfew_declaration_not_found")
     return [
       `status=blocked ${report.code}: ${String(report.detail)}`,
-      "  the curfew is the engine's own declaration; nothing was judged",
+      "  the curfew is this product's own declaration of the engine fact; nothing was judged",
+      // A BLOCKED RUN STILL PRINTS THE REPORT, because a reader that asks "can this gate fail" runs it once and reads the
+      // shape: a gate that said nothing here would be indistinguishable from one that printed a table.
+      JSON.stringify({
+        gate: "check-curfew-mechanism-agreement",
+        examined: 0,
+        claims: 0,
+        violations: [],
+        status: "blocked",
+        checks: CURFEW_CHECKS.map((id) => ({ id, status: "blocked" })),
+      }),
     ];
   const lines = [
     `curfew_mechanism examined ${String(report.examined)} file(s) · ${String(report.claims)} claim(s) · ` +
@@ -296,10 +309,37 @@ export function renderReport(report) {
     lines.push(
       "  the numbers are one fact taught by several presets: change the engine's hour, not one surface's copy",
     );
+  // THE SELF-VERIFICATION REPORT, in the shape `check-harness-conformance` reads (`{gate, checks[]}`), one check per rule.
+  // A gate that only prints a table cannot say whether it asserts anything; these three ids are the rules, a red run names
+  // which one produced it, and the report is what makes this gate readable by the meta gate without a hand-written
+  // `GATES_WITHOUT_FALSIFIER` entry.
+  lines.push(
+    JSON.stringify({
+      gate: "check-curfew-mechanism-agreement",
+      examined: report.examined,
+      claims: report.claims,
+      violations: report.findings,
+      status: report.code,
+      checks: CURFEW_CHECKS.map((id) => ({ id, status: checkStatus(report, id) })),
+    }),
+  );
   return lines;
 }
 
-export function main(argv, { root = process.cwd() } = {}) {
+/** The three rules, as the ids a red run and the meta gate both use. */
+export const CURFEW_CHECKS = Object.freeze([
+  "pass_out_hour_disagrees_with_the_engine",
+  "stop_work_after_the_deadline",
+  "bed_time_after_the_curfew",
+]);
+
+/** One rule's own verdict: `failed` only when a finding carries its code. */
+function checkStatus(report, id) {
+  if (report.code === "blocked") return "blocked";
+  return report.findings.some((finding) => finding.code === id) ? "failed" : "passed";
+}
+
+export function main(argv, { root = repositoryRoot(import.meta.url) } = {}) {
   const rootIndex = argv.indexOf("--root");
   const resolvedRoot = rootIndex >= 0 ? resolve(argv[rootIndex + 1]) : resolve(root);
   const report = judgeCurfewAgreement({ root: resolvedRoot });

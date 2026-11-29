@@ -48,6 +48,20 @@ const diff = (left, right) => ({
   extra: [...right].filter((member) => !left.has(member)).sort(),
 });
 
+/**
+ * Every double-quoted token of a generated vocabulary module, whichever shape it was generated in.
+ *
+ * The contract's arm is a TypeBox union (`Type.Literal("token")`) and the two mirrors are `as const` lists of the same
+ * tokens; both are declarations of one closed set, so one reader answers both and a new member is picked up without a
+ * second spelling of the extraction here.
+ */
+function literalTokens(source) {
+  const tokens = new Set();
+  for (const match of source.matchAll(/Type\.Literal\("([^"\n]+)"\)/gu)) tokens.add(match[1]);
+  for (const match of source.matchAll(/^ {2}"([^"\n]+)",$/gmu)) tokens.add(match[1]);
+  return tokens;
+}
+
 /** The two-sided assertion, so both schemas are checked by one rule rather than two copies of it. */
 function assertMirrorMatchesContract({ label, schemaName, contract, mirror, requiredList, optionalList, consequence }) {
   const schema = contractMembers(contract, schemaName);
@@ -127,23 +141,36 @@ const DEPLOYMENT = "host/src/stardew-game-install/desktop-entry-mod-deployment.t
  * The population is the contract's own list, and the drift is reported by token rather than by count, so the next
  * member fails here in milliseconds instead of in a live run.
  */
-test("the companion Mod's outcomes are one list: the contract, the browser mirror, and the launcher that produces them", async () => {
+test("the companion Mod's outcomes are one list: the contract, the browser mirror, and the launcher that produces them", () => {
   const { members } = JSON.parse(readFileSync("contracts/companion-mod-deployment-outcomes.v1.json", "utf8"));
   const declared = new Set(members);
-  const { CompanionModOutcome } = await import(
-    "../../host/src/game-browser-contract/companion-mod-outcomes.generated.ts"
+  // THE THREE SPELLINGS ARE READ AS TEXT, NOT IMPORTED. This file is a `tools/` module, and the boundary rule
+  // `tools-must-not-import-host-production-sources` refuses an import of a Host or browser production source from here
+  // (`check-tools-boundaries`, measured 2026-11-29 with three new error-level violations from exactly these imports). Each
+  // counterpart is a GENERATED declaration - a TypeBox union of literals and two `as const` lists - so reading it is
+  // reading a declaration, which is what the rest of this file already does for the contract and the mirror.
+  const contractSchemaTokens = literalTokens(
+    readFileSync("host/src/game-browser-contract/companion-mod-outcomes.generated.ts", "utf8"),
   );
-  const { COMPANION_GAME_MOD_DEPLOYMENT_OUTCOMES } = await import("../../host/src/companion-mod-outcomes.generated.ts");
-  const { COMPANION_MOD_OUTCOMES } = await import("../../dialogue-web/src/companion-mod-outcomes.generated.ts");
-  const { COMPANION_MOD_OUTCOMES: presentationOutcomes } = await import("../../dialogue-web/src/game-presentation.ts");
-
-  const contractSchemaTokens = new Set(CompanionModOutcome.anyOf.map((arm) => arm.const));
+  const launcherTokens = literalTokens(readFileSync("host/src/companion-mod-outcomes.generated.ts", "utf8"));
+  const mirrorTokens = literalTokens(readFileSync("dialogue-web/src/companion-mod-outcomes.generated.ts", "utf8"));
+  // THE PRESENTATION MAPPER HAS NO SPELLING OF ITS OWN, and asserting that is stronger than comparing a list with itself:
+  // it re-exports the mirror's generated list, so its counterpart was the mirror's set under a second name. What can
+  // drift is a copy appearing there, which the source read below refuses.
+  const presentation = readFileSync("dialogue-web/src/game-presentation.ts", "utf8");
+  assert.ok(
+    presentation.includes('from "./companion-mod-outcomes.generated.js"'),
+    "the presentation mapper must take the outcome list from the generated module rather than carrying its own copy",
+  );
   for (const [label, counterpart] of [
     ["the TypeBox wire schema", contractSchemaTokens],
-    ["the browser mirror", new Set(COMPANION_MOD_OUTCOMES)],
-    ["the presentation mapper", new Set(presentationOutcomes)],
-    ["the launcher generated list", new Set(COMPANION_GAME_MOD_DEPLOYMENT_OUTCOMES)],
+    ["the browser mirror", mirrorTokens],
+    ["the launcher generated list", launcherTokens],
   ]) {
+    // A READER THAT FOUND NOTHING IS NOT A PASS: a reformatted generated file would make every comparison
+    // `{missing: [...], extra: []}` against an empty set, which fails - but it would fail for the wrong reason, so the
+    // population is named here rather than inferred from the diff.
+    assert.ok(counterpart.size > 0, `examined 0 token(s) in ${label}`);
     const tokens = diff(declared, counterpart);
     assert.deepEqual(
       tokens,
