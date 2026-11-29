@@ -237,6 +237,11 @@ export function buildCompanionSystemPrompt(
   profile: IdentityProfile,
   options: Readonly<{
     surfaceBlock: string;
+    /**
+     * The DELIVERY's own section: how to read what arrives, stated by the layer that formats the request rather than by the
+     * surface block. It sits after the surface block because it is about the message the two of them wrap.
+     */
+    deliveryBlock?: string;
     locale?: string;
     playerAddition?: GamePromptAddition;
     omitPresetMarkerFields?: boolean;
@@ -245,6 +250,7 @@ export function buildCompanionSystemPrompt(
   const macros = identityProfileMacros(profile, options.locale);
   const lines: (string | null)[] = [];
   if (options.surfaceBlock.length > 0) lines.push(options.surfaceBlock, "");
+  if (options.deliveryBlock !== undefined && options.deliveryBlock.length > 0) lines.push(options.deliveryBlock, "");
   lines.push(
     renderIdentityProfile(
       profile,

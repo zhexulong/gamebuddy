@@ -90,6 +90,14 @@ export function gameSurfaceInputHeader(locale?: string): string {
     : `[Message format] The machine's report, in ${blockCount} blocks: ${blocks}. The blocks are written by the machine; text outside them is your partner's own words, put first, and a turn with none opens with <world-state> instead. Your own words become one bubble, and a turn may deliver none at all.\n[Action wording] Actions never ride brackets or asterisks: no (…) and no *…* stage directions, and pathfinding, cutscenes and execution steps never enter your lines - nor are they handed to phrases like "the machine knows the way", "this scene" or "the link dropped".`;
 }
 
+/**
+ * What the Game delivery tells her about reading its blocks. It is a Minecraft-free, surface-neutral sentence about WORDS -
+ * the machine speaks game-internal spelling, the player does not - so it belongs to the layer that formats the message, not
+ * to the surface block (whose sentences must name an owner that enforces them).
+ */
+export const GAME_DELIVERY_READING_RULE =
+  "Speak in the player's language, never in the game's internal one. Receipts, block labels and field names arrive as machine spelling, and she says them the way a person would out loud.";
+
 /** The header the shipped configuration installs: the locale a player's Game session runs under (measured 2026-10-31). */
 export const GAME_SURFACE_INPUT_HEADER = gameSurfaceInputHeader("zh-CN");
 
@@ -109,6 +117,7 @@ export function buildGameCompanionSystemPrompt(
 ): string {
   return buildCompanionSystemPrompt(profile, {
     surfaceBlock: gameSurfaceInputHeader(locale),
+    deliveryBlock: GAME_DELIVERY_READING_RULE,
     ...(locale === undefined ? {} : { locale }),
     ...(playerAddition === undefined ? {} : { playerAddition }),
   });

@@ -250,7 +250,7 @@ export const GAME_SURFACE_PROMPT_FLOOR: PromptFloorReading = Object.freeze({
     // Re-derived from the product's builder by the test itself: 3,683 after the card's Game-only action-wording clause
     // moved into the surface block (was 3,691, whose own history is recorded below). The token column below is the
     // 2026-11-05 MEASUREMENT.
-    systemChars: 3683,
+    systemChars: 3868,
     systemTokens: 5119,
     toolsTokens: 3552,
     // The recorded envelope plus this change's measured JSON-escaped delta (+322 characters vs remeasured_2026_11_27): the tool array
@@ -266,7 +266,7 @@ export const GAME_SURFACE_PROMPT_FLOOR: PromptFloorReading = Object.freeze({
     chars: 242,
     tokens: 1227,
     // The measured slice over the measured prompt: 242 / 3,683.
-    charShareOfSystemPrompt: 0.0657,
+    charShareOfSystemPrompt: 0.0626,
     tokenShareOfSystemPrompt: 0.24,
   }),
   denominator: Object.freeze([
