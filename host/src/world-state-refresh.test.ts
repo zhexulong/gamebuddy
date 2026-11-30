@@ -82,6 +82,8 @@ function worldFact(semanticKind: string, gameTime: string, index: number): World
     source: "stardew_mod",
     kind: "world_fact" as const,
     eventId: `${semanticKind}_${String(index)}`,
+    // THE LEASE READS AN OPAQUE SOURCE IDENTITY: a world fact without one is carried, never presented.
+    sourceEventId: `${semanticKind}_${String(index)}`,
     correlationId: `${semanticKind}_${String(index)}`,
     revision: 400,
     observedTick: index,
