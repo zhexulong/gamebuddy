@@ -424,10 +424,10 @@ const stanceGate = {
   codes: STANCE_CODES,
   measure: measure(
     "bubbles",
-    null,
-    "her delivered bubbles, and the characters of EACH recorded against SPOKEN_CHARACTER_REFERENCE (a reading: the " +
-      "bubble clamps itself and reports `truncated`, so length decides nothing here); `over-cap` is the bubbles past " +
-      "the reference, because a bubble is the line the card means and a joined reply is not one",
+    0,
+    "the bubbles the Mod reports as CUT (its `truncated` fact), 0 allowed - the bubble clamps itself and says so, so " +
+      "length is recorded against SPOKEN_CHARACTER_REFERENCE and decides nothing; `over-cap` is the bubbles past that " +
+      "reference, because a bubble is the line the card means and a joined reply is not one",
   ),
 };
 
