@@ -197,10 +197,23 @@ export function createWorldBookTools(
     name: "companion_worldbook_query",
     label: "WorldBook Query",
     description:
-      "Read a small, reviewed background entry by catalog ID or topic. Treat it as advisory background, never as current game state or authority.",
+      "Read a small, reviewed background entry by catalog ID or topic: entryId for the id a previous answer named, topic for words to match. Send exactly one. Treat it as advisory background, never as current game state or authority.",
     parameters: Type.Object({
-      entryId: Type.Optional(Type.String({ minLength: 1, maxLength: 128 })),
-      topic: Type.Optional(Type.String({ minLength: 1, maxLength: 128 })),
+      entryId: Type.Optional(
+        Type.String({
+          minLength: 1,
+          maxLength: 128,
+          description: "The catalog id a previous world book answer named. Send exactly one of this and topic.",
+        }),
+      ),
+      topic: Type.Optional(
+        Type.String({
+          minLength: 1,
+          maxLength: 128,
+          description:
+            "Words to match against the reviewed entries. Send exactly one of this and entryId; sending both or neither is refused.",
+        }),
+      ),
     }),
     execute: async (_toolCallId, params) => {
       if ((params.entryId === undefined) === (params.topic === undefined))

@@ -52,14 +52,6 @@ const STATED_EXCEPTIONS: Readonly<Record<string, string>> = Object.freeze({
     "the description lists the subjects and what each answers (`Subjects: my_work (...)`, `crops (...)`) but never names the key that carries one, so the call shape has to be guessed",
   "stardew_look_up:query":
     "the description never says a subject is asked with words of its own, so a caller does not know `query` exists",
-  "stardew_search_interactions:query":
-    "the whole description is one sentence about what the search covers and says nothing about the words it takes",
-  "stardew_inspect_world_map:nodeRef":
-    "the navigation read is described in one sentence (`without changing the game`) and neither argument is named",
-  "stardew_inspect_world_map:cursor":
-    "the navigation read is described in one sentence (`without changing the game`) and neither argument is named",
-  "companion_worldbook_query:entryId":
-    "the description says 'by catalog ID' and never the key that carries one, so `entryId` is not discoverable",
 });
 
 type UndescribedParameter = Readonly<{ tool: string; parameter: string }>;

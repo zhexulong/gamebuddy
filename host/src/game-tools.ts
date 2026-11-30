@@ -1181,9 +1181,14 @@ export function createStardewObservationTools(
     name: "stardew_search_interactions",
     label: "Search Stardew Interactions",
     description:
-      "Search the currently published and live Stardew interaction surface without revealing denied or unpublished actions.",
+      "Search the currently published and live Stardew interaction surface without revealing denied or unpublished actions. `query` holds the words to match; an empty query lists the whole surface.",
     parameters: Type.Object({
-      query: Type.String({ minLength: 0, maxLength: 128 }),
+      query: Type.String({
+        minLength: 0,
+        maxLength: 128,
+        description:
+          "Words to match against the published actions' own labels and families; an empty query lists the whole surface.",
+      }),
     }),
     execute: async (_toolCallId, params) => {
       const state = integration.state;
@@ -1339,11 +1344,26 @@ export function createStardewObservationTools(
       defineTool({
         name: "stardew_inspect_world_map",
         label: "Inspect Stardew World Map",
-        description: "Read the authoritative Stardew navigation map without changing the game.",
+        description:
+          "Read the authoritative Stardew navigation map without changing the game. `nodeRef` reads one node's edges, the reference the map's own answer gave it; `cursor` reads the next page, the continuation the previous answer ended with. Omit both to read the map's entry points.",
         parameters: Type.Object(
           {
-            nodeRef: Type.Optional(Type.String({ minLength: 1, maxLength: 128 })),
-            cursor: Type.Optional(Type.String({ minLength: 1, maxLength: 128 })),
+            nodeRef: Type.Optional(
+              Type.String({
+                minLength: 1,
+                maxLength: 128,
+                description:
+                  "The reference this map's own answer gave a node. Read one node's edges; omit it to read the map's entry points.",
+              }),
+            ),
+            cursor: Type.Optional(
+              Type.String({
+                minLength: 1,
+                maxLength: 128,
+                description:
+                  "The continuation the previous answer ended with. Send it to read the next page; omit it for the first.",
+              }),
+            ),
           },
           { additionalProperties: false },
         ),
