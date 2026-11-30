@@ -180,6 +180,54 @@ export const EXPLICIT_CLASSES = Object.freeze(
     ["missing_expected_target_id", "argument"],
     ["missing_expected_item", "argument"],
     ["invalid_deadline", "state"],
+    // THE GUARD IS ABOUT THE TILE IT REFUSES TO LOSE, not about the tool that would have swung: the scythe is in hand
+    // and the argument is right, and what stops it is an immature crop or a placed thing standing there
+    // (`farmhandexecutioncontroller.resourcetoolactions.cs:1516` names the tiles it protects). Its remedy is the same
+    // as every other target refusal: pick another tile.
+    ["sweep_would_destroy", "target"],
+    // THE ACTION'S OWN DECLARATION IS WHAT IS MISSING, so this is the program class: the body wrote natively without the
+    // action having declared it (`BodyHold.cs:107`), and the fix is in the action's registration, not in the caller's
+    // arguments or in the world.
+    ["undeclared_native_writer", "program"],
+    // THE WATER THIS CAST NAMED CANNOT BE FISHED FROM (`farmhandexecutioncontroller.fishingactions.cs:85`,
+    // `:233` both carry the reason and the tile), so it is a target refusal: another spot, not another rod.
+    ["water_not_fishable", "target"],
+    // THE REST OF THE REGISTERED DEBT (`gates/meta/prelive-register-tables.mjs:796-805`: 29 unclassified codes at
+    // `449f0fb0`, expiring when the count reaches zero). Each entry is decided by what the code is ABOUT, not by the
+    // words it happens to use, and the table in `design/operations/paired-live-instrumentation.md` carries the same
+    // decision beside the site that emits it:
+    //   argument - the caller's item or argument is not what the receiver accepts (a pot, a pedestal, a machine, the pack);
+    //   target   - the named place is gone, unreachable, occupied, protected, or refuses what was put on it;
+    //   state    - the world or the lifecycle is not in a state this action can run in;
+    //   body     - the actor is held by the game;
+    //   tool     - the thing the action needs is not in hand;
+    //   program  - the action's own declaration or dispatch is what is missing.
+    ["bait_not_accepted_by_pot", "argument"],
+    ["building_unreachable", "target"],
+    ["charged_use_would_destroy", "target"],
+    ["fish_tank_rejects_item", "argument"],
+    ["geode_menu_not_opened", "state"],
+    ["geode_spot_not_reached", "target"],
+    ["hollow_ring_no_step_out", "target"],
+    ["hollow_ring_step_out_failed", "target"],
+    ["item_not_owned_in_pack", "argument"],
+    ["item_sold_by_another_counter", "state"],
+    ["machine_load_input_not_owned_in_pack", "argument"],
+    ["machine_load_unsupported_input", "argument"],
+    ["native_body_timer", "body"],
+    ["native_sleep_prompt_owned_by_sleep", "state"],
+    ["native_world_transient", "state"],
+    ["no_bait_available", "tool"],
+    ["not_home", "state"],
+    ["npc_interaction_out_of_reach_after_approach", "target"],
+    ["npc_relationship_out_of_reach_after_approach", "target"],
+    ["out_of_stamina", "state"],
+    ["pedestal_occupied", "target"],
+    ["pedestal_rejects_item", "argument"],
+    ["program_stopped_with_unknown_dispatch", "program"],
+    ["sapling_not_owned_in_pack", "argument"],
+    ["shop_item_absent_from_sale", "target"],
+    ["sweep_needs_cardinal_stance", "target"],
   ]),
 );
 
@@ -432,8 +480,8 @@ function isCallParenthesis(tokens, open) {
 }
 
 /**
- * Every place the Mod answers with a rejected receipt: the reason code it names, and the evidence
- * it carries. An evidence argument of `null` is the shape that cost a live run to discover.
+ * Every place the Mod answers with a rejected receipt: the reason code it names, the evidence it carries, and the
+ * member it is HANDED to. An evidence argument of `null` is the shape that cost a live run to discover.
  */
 export function extractModReceiptSites(sources) {
   const sites = [];
@@ -467,11 +515,16 @@ export function extractModReceiptSites(sources) {
       const codeGroup = args[stateAt + 1] ?? [];
       const evidenceGroup = args[stateAt + 2] ?? [];
       const location = { path: relativePath, line: lineAt(source, token.offset) };
+      // WHICH MEMBER RECEIVES THE CODE, read from the call whose argument list holds the refusal: the ledger funnel
+      // (`RememberTerminal`) writes the receipt, while a decision record (`new ShopPurchaseOutcome(...)`) returns a value
+      // its consumer settles. A bare token means different things in those two places, so the site says which it is.
+      const enclosingCallee = tokens[open - 1]?.type === "word" ? tokens[open - 1].value : null;
       const evidence = evidenceText(evidenceGroup, memberLiterals);
       const literal = codeGroup.length === 1 ? literalCodeOf(codeGroup[0]) : null;
       if (literal !== null) {
         sites.push({
           ...location,
+          enclosingCallee,
           code: literal.code,
           codeExpression: literal.code,
           parameterised: literal.parameterised,
@@ -484,7 +537,7 @@ export function extractModReceiptSites(sources) {
         .filter((item) => item.type === "word")
         .map((item) => item.value)
         .at(-1);
-      perFile.push({ location, evidence, name, expression: expressionText(codeGroup) });
+      perFile.push({ location, enclosingCallee, evidence, name, expression: expressionText(codeGroup) });
     }
     // Only the names a site actually uses as a reason code are followed, one hop, in this file.
     const literalsByName = resolveCodeNames(
@@ -499,6 +552,7 @@ export function extractModReceiptSites(sources) {
       if (resolved === undefined || resolved.size === 0) {
         unattributed.push({
           ...entry.location,
+          enclosingCallee: entry.enclosingCallee,
           expression: entry.expression,
           codeExpression: entry.expression,
           evidence: entry.evidence,
@@ -508,6 +562,7 @@ export function extractModReceiptSites(sources) {
       for (const code of resolved)
         sites.push({
           ...entry.location,
+          enclosingCallee: entry.enclosingCallee,
           code,
           // The expression the site SPELLS, which is what a bare-evidence ledger classifies on: a
           // carrier such as `scopeReason` is one decision even when it resolves to six literals.
@@ -1189,6 +1244,11 @@ function checkReceiptFacts({ sites, classOf, classNeeds, argumentNames }) {
  * The list EXPIRES: an entry whose expression no bare site uses any more fails as
  * `refusal_allow_list_entry_expired`, so a family that gets fixed cannot leave its excuse behind, and an entry cannot rot
  * into a blanket permission nobody re-read.
+ *
+ * An entry that names the member the code is handed to (`handedTo`) is SCOPED: it excuses only a site whose own call hands
+ * the code to that member, so the same token written to the ledger funnel beside no evidence is still
+ * `refusal_drops_a_fact_it_read`. That is the shape of a DECISION record - a value its consumer settles - and it is the
+ * only shape a scope may name.
  */
 export const BARE_REFUSALS_WITH_NOTHING_TO_SAY = Object.freeze([
   Object.freeze({
@@ -1228,6 +1288,15 @@ export const BARE_REFUSALS_WITH_NOTHING_TO_SAY = Object.freeze([
     code: "location_unavailable",
     why: "the actor's currentLocation is null, so there is no location to name",
   }),
+  Object.freeze({
+    code: "purchaseRefusal",
+    handedTo: "ShopPurchaseOutcome",
+    why:
+      "the code is handed to the ONE record that decides a purchase's state, whose consumer writes the receipt at the " +
+      "ledger funnel with the purchase receipt beside it (shopactions.cs RequestLocalShopPurchase: money_before/after, " +
+      "owned_before/after, stock, clicks, drops), and the code itself names what refused it - the engine's own reason or " +
+      "the item id",
+  }),
 ]);
 
 /**
@@ -1238,6 +1307,9 @@ export const BARE_REFUSALS_WITH_NOTHING_TO_SAY = Object.freeze([
  * for by {@link BARE_REFUSALS_WITH_NOTHING_TO_SAY}; one that is not read a value and then refused anyway. The failure
  * names the exact site as `refusal_drops_a_fact_it_read:<file>:<line>:<code>`, which is a one-line change while the
  * handler is still open.
+ *
+ * A scoped entry excuses only the member it names: a site that hands the same code to anything else - the ledger funnel
+ * above all - is still a finding, so adding an entry for a decision seam cannot excuse a receipt written with no fact.
  */
 export function checkBareRefusals({ sites, unattributed }) {
   const findings = [];
@@ -1249,13 +1321,18 @@ export function checkBareRefusals({ sites, unattributed }) {
     if (site.evidence?.kind !== "absent") continue;
     const expression = site.codeExpression ?? site.code;
     const entry = allowed.get(expression);
-    if (entry === undefined) {
+    // A scoped exemption covers the member it names and nothing else: the same token at the funnel is a receipt with no
+    // fact, which is exactly what this rule exists to catch.
+    const covered = entry !== undefined && (entry.handedTo === undefined || entry.handedTo === site.enclosingCallee);
+    if (!covered) {
       unaccounted.push({ path: site.path, line: site.line, code: expression });
       findings.push(
         finding(
           "refusal_drops_a_fact_it_read",
           `${site.path}:${site.line}:${expression}`,
-          `${expression} refuses with no evidence and is not on the list of codes that ARE the fact: publish what the guard read as bounded key=value fields, or state here why there is nothing to say`,
+          entry === undefined
+            ? `${expression} refuses with no evidence and is not on the list of codes that ARE the fact: publish what the guard read as bounded key=value fields, or state here why there is nothing to say`
+            : `${expression} is exempt only where it is handed to ${entry.handedTo}, and this site hands it to ${site.enclosingCallee ?? "no member"}: publish what the guard read as bounded key=value fields`,
         ),
       );
       continue;
@@ -1275,7 +1352,7 @@ export function checkBareRefusals({ sites, unattributed }) {
       );
       continue;
     }
-    bareAllowed.push({ code: entry.code, sites: count, why: entry.why });
+    bareAllowed.push({ code: entry.code, handedTo: entry.handedTo ?? null, sites: count, why: entry.why });
   }
   const allowedSites = [...used.values()].reduce((total, count) => total + count, 0);
   return {
@@ -1715,7 +1792,10 @@ export function renderReport(report) {
       .map(([kind, count]) => `${kind}:${count}`)
       .join(",")}`,
   );
-  for (const entry of report.bareAllowed) lines.push(`  allowed ${entry.code} x${entry.sites} - ${entry.why}`);
+  for (const entry of report.bareAllowed)
+    lines.push(
+      `  allowed ${entry.code} x${entry.sites}${entry.handedTo === null ? "" : ` only-where-handed-to ${entry.handedTo}`} - ${entry.why}`,
+    );
   for (const site of report.bareUnaccounted)
     lines.push(`  refusal_drops_a_fact_it_read:${site.path}:${site.line}:${site.code}`);
   const classColumns = REFUSAL_CLASSES.map((entry) => entry.id);

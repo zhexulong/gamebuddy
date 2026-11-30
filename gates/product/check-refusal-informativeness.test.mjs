@@ -578,6 +578,45 @@ test("FALSIFIER: an exemption with no bare site left expires instead of granting
   assert.deepEqual(dropped.unaccounted, [{ path: "b.cs", line: 7, code: "farm_required" }]);
 });
 
+test("FALSIFIER: a scoped exemption does not cover the same token at the receipt funnel", () => {
+  // `purchaseRefusal` is bare where the purchase's STATE is decided: `ShopPurchaseOutcomeFor` returns the record and its
+  // consumer writes the receipt at the ledger funnel with the purchase receipt beside it. The exemption therefore names
+  // the member the code is handed to, and the same token written to the funnel - a refusal the companion reads with
+  // nothing beside it - is still a finding. Both directions are anchored on the shipped site below.
+  const shippedFile = "integrations/stardew/farmhandexecutioncontroller.shoppurchasereceipt.cs";
+  const shipped = extractModReceiptSites({ [shippedFile]: read(shippedFile) }).unattributed.filter(
+    (entry) => entry.codeExpression === "purchaseRefusal",
+  );
+  assert.equal(shipped.length > 0, true, "the bare purchase refusal must still be read from its own site");
+  assert.deepEqual(
+    [...new Set(shipped.map((entry) => entry.enclosingCallee))],
+    ["ShopPurchaseOutcome"],
+    "every bare purchase refusal in that file is handed to the member this exemption names",
+  );
+
+  const site = (callee) => ({
+    path: "integrations/stardew/probe.cs",
+    line: 61,
+    code: "purchaseRefusal",
+    codeExpression: "purchaseRefusal",
+    evidence: { kind: "absent" },
+    enclosingCallee: callee,
+  });
+  const dropsAFact = (report) => report.findings.filter((item) => item.id === "refusal_drops_a_fact_it_read");
+  assert.deepEqual(
+    dropsAFact(checkBareRefusals({ sites: [], unattributed: [site("ShopPurchaseOutcome")] })),
+    [],
+    "the decision seam the exemption names keeps its exemption",
+  );
+  const atTheFunnel = dropsAFact(checkBareRefusals({ sites: [], unattributed: [site("RememberTerminal")] }));
+  assert.deepEqual(
+    atTheFunnel.map((item) => item.subject),
+    ["integrations/stardew/probe.cs:61:purchaseRefusal"],
+    "the same token written to the funnel is a receipt with no fact",
+  );
+  assert.match(atTheFunnel[0].detail, /exempt only where it is handed to ShopPurchaseOutcome/u);
+});
+
 test("an unattributed receipt site is judged on its evidence like any other", () => {
   // The resolver stops at codes it cannot follow, and those sites used to be judged by nothing at all: a bare
   // `null` behind an unresolvable carrier was invisible. An unattributed `null` must still be a finding.

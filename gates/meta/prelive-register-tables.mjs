@@ -795,14 +795,16 @@ export const EXEMPTIONS = Object.freeze([
   {
     path: "gates/product/check-refusal-informativeness.mjs",
     reason:
-      "debt: measured red at HEAD (exit 1, `unclassified_reason_code " +
-      "remove_placed_item_furniture_move_unsupported - no declared family matches it`), so wiring it into a rung " +
-      "would only stop the ladder on a defect this register is meant to report · measured 29 unclassified_reason_code " +
-      "findings at 449f0fb0",
+      "debt: measured red at HEAD (exit 1). The 29 unclassified_reason_code findings it was registered for at " +
+      "449f0fb0 are decided and applied - every family the tree emits now classifies, and the decisions sit beside " +
+      "their sites in design/operations/paired-live-instrumentation.md - so the first failure is now the next layer " +
+      "the gate asks for: refusal_target_kind_undeclared (a target refusal must say what its target IS) and " +
+      "target_remediation_absent (117 of 175 target refusals name the target and stop). Wiring it into a rung would " +
+      "still stop the ladder on those, which this register is meant to report.",
     runsIn: "on-demand",
     expires:
-      "expires with the gate's own debt: when the 29 unclassified_reason_code findings at 449f0fb0 are zero it belongs " +
-      "in a rung, and the row is deleted with its adoption",
+      "expires with the gate's own debt: when target-kind declarations and target remediation are carried by every " +
+      "target refusal it belongs in a rung, and the row is deleted with its adoption",
   },
   {
     path: "gates/data/check-release-live-evidence.mjs",
