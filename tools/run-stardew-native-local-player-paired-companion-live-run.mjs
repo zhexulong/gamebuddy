@@ -1500,7 +1500,7 @@ function runIdentity(startedAtMs) {
  * fresh game runtime session gets a fresh Pi session under the identity's own paths. That is the strongest boundary the
  * harness supports, and it is stated in the trace (`session_boundary`) rather than implied.
  */
-const S2_DISPATCH_WAIT_MS = 150_000;
+const S2_DISPATCH_WAIT_MS = DIALOGUE_REPLY_WINDOW_MS;
 
 /** How long a spoken line may take to become an execution. Her own turn has to reach the bridge, which is measured at
  * 40-120 s on this machine; a slice's 180 s budget is the ceiling, so this sits under it rather than over it. */
