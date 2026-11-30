@@ -65,7 +65,6 @@ import { dirname, join } from "node:path";
 
 import { installLiveRunInterrupt, killedReasonCode, reclamationRecord, writeKilledRunRecord } from "./lib/live-run-teardown.mjs";
 import { appendTurnMemory, summarizeHostMemory, turnMemoryPoint } from "./lib/live-run-memory.mjs";
-import { probeProviderReadiness, providerReadinessRefusal } from "./lib/live-run-preflight.mjs";
 import { assessCompanionBehaviourRubric } from "./lib/companion-behaviour-rubric.mjs";
 import { describeEvidenceBundle } from "./live-run/game/evidence-bundle.mjs";
 import { DIALOGUE_REPLY_WINDOW_MS } from "./live-run/game/dialogue-reply-window.mjs";
@@ -1993,9 +1992,6 @@ export async function runPairedLiveRun({
   hostPlayerScriptRecords = null,
   sliceSeconds = null,
   sessionFactory = openAgentDrivenSession,
-  // THE SAME PROBE THE SINGLE LANE RUNS, injected so a fixture can answer it without a provider catalog on disk: a test
-  // that had to materialize a real catalog to reach the first slice would be testing the catalog, not the run.
-  probeReadiness = probeProviderReadiness,
   now = () => Date.now(),
   observe = null,
   runTurn = null,
@@ -2239,12 +2235,6 @@ export async function runPairedLiveRun({
   // needs its own world load before it starts listening, so a single `connect` raced it and died with
   // `ENOENT \\.\pipe\<name>` - which reads like a wrong name but is a wrong moment. Waiting for the name this run
   // already published (`config.PipeName`, the same string the Mod reads) is the only wait, and it is bounded.
-  // THE PROVIDER IS PROVED READY BEFORE HER SESSION IS OPENED, with the single lane's own probe rather than a second guess:
-  // otherwise a paired run can spend a day of game time and then fail inside a turn, where the failure reads as her silence
-  // instead of a provider that was never up. This line sits in the async body that already awaits the pipe, so it slows
-  // only the moment before the session is opened.
-  const providerReadiness = await probeReadiness({ runtimeRoot });
-  if (!providerReadiness.ok) throw new Error(providerReadinessRefusal(providerReadiness));
   const session = await openSessionWhenThePipeExists(openSession, { now, pollMs });
   const rawObserve = observe ?? (() => observeFresh(session.client));
   // EVERY OBSERVATION BECOMES A SAMPLE, from one wrapper rather than at the seven call sites: the census is a fact
