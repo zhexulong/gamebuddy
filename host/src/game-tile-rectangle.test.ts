@@ -69,18 +69,27 @@ const snapshot: Snapshot = {
 function answered(x: number, y: number, w: number, h: number): TileAreaResult {
   const rows = [];
   for (let tileY = y; tileY < y + h; tileY += 1)
-    for (let tileX = x; tileX < x + w; tileX += 1)
+    for (let tileX = x; tileX < x + w; tileX += 1) {
+      const tree = tileY % 7 === 0;
       rows.push({
         x: tileX,
         y: tileY,
-        tillable: tileY % 7 !== 0,
-        occupant: tileY % 7 !== 0 ? "none" : "tree",
-        occupantKind: tileY % 7 !== 0 ? "none" : "tree",
+        tillable: !tree,
+        occupant: tree ? "tree" : "none",
+        occupantKind: tree ? "tree" : "none",
         hoed: false,
         watered: false,
         crop: false,
-        passable: tileY % 7 !== 0,
+        passable: !tree,
+        // A TREELESS TILE PUBLISHES NULL, not false: the five tree facts are the tree's own state, and "no tree here"
+        // is a different fact from "a tree without moss".
+        treeSpecies: tree ? "Oak" : null,
+        treeGrowthStage: tree ? 5 : null,
+        treeMoss: tree ? tileX % 2 === 0 : null,
+        treeStump: tree ? false : null,
+        treeTapped: tree ? false : null,
       });
+    }
   return {
     status: "answered",
     detail: null,

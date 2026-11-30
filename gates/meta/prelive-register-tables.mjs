@@ -651,6 +651,12 @@ export const EXEMPTIONS = Object.freeze([
     runsIn: "pnpm check:inventory-row-field-rendering",
   },
   {
+    path: "gates/product/check-observation-not-pinned.mjs",
+    reason:
+      "elsewhere: reads the wire schema's row types and consts beside the Mod's own record constructions and discovery predicates, which exist before any install, build or run; runs on every push in the CI gates job through `check:observation-not-pinned`, and its falsifiers through `test:observation-not-pinned` in the derived tool-test corpus",
+    runsIn: "pnpm check:observation-not-pinned",
+  },
+  {
     path: "gates/data/check-live-run-failure-dump.mjs",
     reason: "elsewhere: static scan of the live-run failure dump, runs on every push in the CI gates job",
     runsIn: "pnpm check:live-run-failure-dump",

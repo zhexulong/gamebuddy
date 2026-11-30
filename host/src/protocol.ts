@@ -870,7 +870,7 @@ export type Snapshot = Readonly<{
   }>[];
   /** Global Farm source count, published only while dig_artifact_spot is capable. */
   artifactSpotFarmSourceCount?: number | null;
-  /** Ordinary mature untapped non-moss trees that are still standing (`health > 0`), with the durability that is left. */
+  /** Mature untapped non-stump trees still standing (`health > 0`), with the durability left; `moss` is a reading, not a disposition. */
   treeChopSourceTargets?: readonly Readonly<{
     targetId: string;
     location: string;
@@ -881,7 +881,7 @@ export type Snapshot = Readonly<{
     /** Durability remaining out of a mature tree's 10. An axe swing removes 1, so this is 10 on a fresh tree. */
     health: number;
     stump: false;
-    moss: false;
+    moss: boolean;
     tapped: false;
   }>[];
   /** Same-location native stump results after a terminal chop-tree-source strike. */
@@ -893,8 +893,8 @@ export type Snapshot = Readonly<{
     treeType: string;
     health: number;
     stump: true;
-    moss: false;
-    tapped: false;
+    moss: boolean;
+    tapped: boolean;
   }>[];
   /** Nearby TerrainFeature Tree stumps (stump.Value == true) chippable by chop_stump; ResourceClumps stay in debrisTargets. */
   treeStumpTargets?: readonly Readonly<{

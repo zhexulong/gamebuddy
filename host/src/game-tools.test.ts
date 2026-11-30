@@ -2354,6 +2354,11 @@ test("the rectangle key is what sends a selection to the world; a kind filter re
       watered: false,
       crop: false,
       passable: true,
+      treeSpecies: null,
+      treeGrowthStage: null,
+      treeMoss: null,
+      treeStump: null,
+      treeTapped: null,
     })),
     omitted: 0,
   });

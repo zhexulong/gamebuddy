@@ -1223,11 +1223,21 @@ test("language-neutral schema validates strict chop-tree result snapshot facts",
   assert.equal(validate(snapshot), true, JSON.stringify(validate.errors));
   const payload = snapshot.payload as Record<string, unknown>;
   const target = (payload.treeChopResultTargets as Record<string, unknown>[])[0]!;
+  // A FELLED TREE CAN STILL BE MOSSY, and the schema now says so. This case used to list `moss: true` and `tapped: true`
+  // as invalid, which pinned a VARIABLE engine fact to one value: the Mod publishes `tree.hasMoss.Value`, and the engine
+  // clears moss for a stump on the next day update rather than on the felling swing, so a tree felled while mossy is a
+  // truthful row the contract refused. `tools/check-observation-not-pinned.mjs` judges that class.
+  assert.equal(
+    validate({
+      ...snapshot,
+      payload: { ...payload, treeChopResultTargets: [{ ...target, moss: true }] },
+    }),
+    true,
+    "a felled tree that still carries moss is a reading of the engine's field, not an impossible row",
+  );
   for (const invalid of [
     { ...target, health: 4 },
     { ...target, stump: false },
-    { ...target, moss: true },
-    { ...target, tapped: true },
     { ...target, unexpected: true },
   ])
     assert.equal(validate({ ...snapshot, payload: { ...payload, treeChopResultTargets: [invalid] } }), false);

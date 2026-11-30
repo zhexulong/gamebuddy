@@ -944,7 +944,11 @@ export function isTreeChopSourceTargetFact(value: unknown): boolean {
     value.health > 0 &&
     value.health <= 10 &&
     value.stump === false &&
-    value.moss === false &&
+    // MOSS IS NOT PART OF WHAT MAKES A CHOICE OF TREE: the Mod's chop-source exclusion drops stumps, saplings, tapped
+    // trees and felled ones, and never looked at `hasMoss` - a mossy tree is an ordinary tree to an axe. Pinned to
+    // `false` here, this predicate refused the truthful row the Mod publishes for it (`invalid_snapshot:
+    // treeChopSourceTargets`, the bridge closes), which is the same defect the health comment above records.
+    typeof value.moss === "boolean" &&
     value.tapped === false
   );
 }
@@ -964,8 +968,10 @@ export function isTreeChopResultTargetFact(value: unknown): boolean {
     value.treeType.length <= 32 &&
     value.health === 5 &&
     value.stump === true &&
-    value.moss === false &&
-    value.tapped === false
+    // READ, NOT PINNED: the engine clears a tap on the felling swing but clears moss for a stump on the next day
+    // update, so a tree felled while mossy is a truthful row this family must be able to carry.
+    typeof value.moss === "boolean" &&
+    typeof value.tapped === "boolean"
   );
 }
 
