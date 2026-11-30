@@ -2523,8 +2523,20 @@ export function selectObservedRows(
   for (const key of named) {
     const [x, y] = key.split(",").map((part) => Number(part)) as [number, number];
     if (tilesWithRows.has(key)) continue;
-    const measured = extent !== undefined && x >= extent.x0 && x <= extent.x1 && y >= extent.y0 && y <= extent.y1;
-    if (!measured) tilesUnreadable.add(key);
+    // THE EXTENT IS NOT A COVERAGE MAP. It is the bounding box of the rows this snapshot happened to publish, and
+    // those rows are cut to the actor's own publication window (`FAMILY_LOCAL_RADIUS`, six tiles - the Mod's
+    // `TargetDiscoveryRadius`). So a tile can sit inside the box and still never have been looked at: measured
+    // 2026-11-30, `paired-verify-48`, her own call - `select: [{x:42..61, y:17..19, kinds:[weedTargets,
+    // debrisTargets, rockSourceTargets, treeChopSourceTargets, ...]}]` from (45,9) - answered `0 格有行 · 60 格测过
+    // 是空的 · 0 格未覆盖` and "选中范围确实是空的" about a strip that held weeds, a twig, a tree at 45,17 and a
+    // cabin build site. A zero inside the box is a MEASURED zero only when the window that produces rows also
+    // reached that tile.
+    const insideExtent = extent !== undefined && x >= extent.x0 && x <= extent.x1 && y >= extent.y0 && y <= extent.y1;
+    const insidePublicationWindow =
+      readableActor &&
+      Math.max(Math.abs(x - (actor as Readonly<{ x: number; y: number }>).x), Math.abs(y - (actor as Readonly<{ x: number; y: number }>).y)) <=
+        TARGET_DISCOVERY_RADIUS_TILES;
+    if (!insideExtent || !insidePublicationWindow) tilesUnreadable.add(key);
   }
   const unreadableNamed = [...tilesUnreadable]
     .sort((left, right) => left.localeCompare(right, "en", { numeric: true }))

@@ -416,7 +416,12 @@ test("selection counts every kind the strip holds, and the omission is counted",
     answer.tiles.withRows + answer.tiles.empty + answer.tiles.unreadable,
     "every named tile is in exactly one bucket",
   );
-  assert.equal(answer.tiles.unreadable, 0, "the whole strip lies inside the observation's published extent");
+  // THE STRIP IS LONGER THAN THE WINDOW THAT PRODUCES ROWS. The snapshot's rows reach y=29 while the actor stands at
+  // y=19 and families are cut to six tiles, so the far end has no published row for a reason that is not "nothing is
+  // there". Those tiles are UNREADABLE and named, not counted as measured zeroes (defect measured 2026-11-30 in
+  // `paired-verify-48`: a 42..61 x 17..19 selection answered "60 格测过是空的" over weeds, a twig and a tree).
+  assert.ok(answer.tiles.unreadable > 0, `the strip reaches past the publication window: ${answer.text}`);
+  assert.match(answer.text, /未覆盖/u, `the far end is named as unmeasured: ${answer.text}`);
   const weeds = answer.kinds.find((entry) => entry.kind === "weedTargets");
   assert.ok(weeds !== undefined);
   assert.equal(weeds.shown.length, 6, "the limit names six rows of the twelve");
@@ -431,7 +436,7 @@ test("the three zeroes stay apart: empty, unreadable, and not measured", () => {
   // (1) A rectangle inside the observation's published extent that holds no row is EMPTY, and says so.
   const empty = selectObservedRows(
     snapshot,
-    { predicates: [{ x: { from: 100, to: 101 }, y: { from: 20, to: 21 } }], tiles: [] },
+    { predicates: [{ x: { from: 63, to: 63 }, y: { from: 19, to: 20 } }], tiles: [] },
     6,
   );
   assert.equal(empty.verdict, "empty", `a measured zero is empty, not unreadable: ${empty.text}`);
@@ -450,6 +455,41 @@ test("the three zeroes stay apart: empty, unreadable, and not measured", () => {
   assert.equal(absent.verdict, "not_measured");
   assert.match(absent.text, /未测/u);
   assert.match(absent.text, /不是 0/u);
+});
+
+// MEASURED 2026-11-30 (`paired-verify-48`), from her own transcript. She asked for the strip she was told to make -
+// `select: [{x:42..61, y:17..19, kinds:[weedTargets, debrisTargets, rockSourceTargets, treeChopSourceTargets,
+// treeStumpTargets, grassTargets, soilTiles]}]` while standing at (45,9) - and the answer said `0 格有行 · 60 格测过
+// 是空的 · 0 格未覆盖`, then "选中范围确实是空的". The strip held weeds, a twig, a tree at 45,17 and a cabin build site.
+// The publication window is six tiles (`TargetDiscoveryRadius`), so every one of those 60 tiles was never looked at.
+test("a selection past the publication window is not a measured zero", () => {
+  const snapshot = {
+    revision: 9,
+    location: "Farm",
+    tile: { x: 45, y: 9 },
+    soilTiles: [{ x: 45, y: 10, tillable: true }],
+    minecartTargets: [{ targetId: "cart", x: 60, y: 19 }],
+  } as unknown as Snapshot;
+  const answer = selectObservedRows(
+    snapshot,
+    {
+      predicates: [
+        {
+          x: { from: 42, to: 61 },
+          y: { from: 17, to: 19 },
+          kinds: ["weedTargets", "treeChopSourceTargets", "soilTiles"],
+        },
+      ],
+      tiles: [],
+    },
+    24,
+  );
+  assert.equal(answer.tiles.named, 60);
+  assert.equal(answer.tiles.withRows, 0);
+  assert.equal(answer.tiles.empty, 0, "not one tile of it was measured, so none of it is a measured zero");
+  assert.equal(answer.tiles.unreadable, 60, "the whole selection lies outside the window that produces rows");
+  assert.equal(answer.verdict, "beyond_extent");
+  assert.doesNotMatch(answer.text, /确实是空的/u, `it must not claim certainty: ${answer.text}`);
 });
 
 test("a stride is counted from the tiles it names, not divided somewhere else", () => {
