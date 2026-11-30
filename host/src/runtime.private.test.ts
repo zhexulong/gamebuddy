@@ -949,10 +949,21 @@ test("a Game surface that declares the plan action surface mounts no per-action 
       }),
     );
   const policy = Object.freeze({ policyVersion: 1 as const, deniedActions: [], deniedFamilies: [] });
+  // THE PLAN VOCABULARY IS READ FROM THIS FIELD, and only a registration with a DESCRIPTOR is one the plan can carry: the interface's
+  // `readState().registrations` is narrower and has no argument contract, so an action published only there keeps its own tool and
+  // nothing about the plan form is exercised.
+  const planRegistration = Object.freeze({
+    actionId: "activate_console",
+    familyId: "arcade",
+    identityVersion: 1,
+    lifecycle: "published" as const,
+    kind: "execution" as const,
+    descriptor: { arguments: [] },
+  });
   const connection = {
     scope: Object.freeze({ integrationId: "test-arcade" }),
     executionGate: { executable: true },
-    state: Object.freeze({}),
+    state: Object.freeze({ catalogRegistrations: Object.freeze([planRegistration]) }),
     module: {
       descriptor: Object.freeze({ integrationId: "test-arcade", version: "fixture-v1", toolNamePrefix: "arcade_" }),
       actionCatalog: createIntegrationActionCatalog([{ actionId: "activate_console" }]),
