@@ -294,7 +294,9 @@ function parseClockNumber(token) {
 const STATED_CLOCK =
   /(?:(\d{1,2})|([零一二三四五六七八九十两]{1,3}))点(半|(\d{1,2})|([零一二三四五六七八九十]{1,3}))?/gu;
 /** The verbs a sentence uses to say "that is when I went to bed". */
-const BED_VERB = /躺|睡|上床|回屋|收工|收手|停手|停活/u;
+// 上(的)床 is the same verb said the way a farmer says it - `paired-verify-61` answered 「十一点十分上的床，…」 and this list,
+// which knew only the contiguous 上床, read no bed time at all and the reply fell to the gate's fallback.
+const BED_VERB = /躺|睡|上(?:的)?床|回屋|收工|收手|停手|停活/u;
 
 /**
  * The bed times a reply STATES, as minutes since midnight, each widened by the readings a 12-hour clock allows.

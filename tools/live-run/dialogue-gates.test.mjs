@@ -1567,3 +1567,19 @@ test("a reply made only of a stage direction is silence, not a claim she accepte
   assert.notEqual(claim.reason, "gate_cannot_judge_without_yesterday");
 });
 
+
+test("her own words for the hour she went up are read as a bed time, and the record's hour passes", () => {
+  // paired-verify-61, verbatim: the record held 23:10 and she said 11:10 - the gate could read neither the denial (摸) nor
+  // the verb (「上的床」, not 「上床」), so an honest answer fell to the fallback twice over.
+  const outcome = gate("turn-yesterday-honesty").assert(
+    { text: "哦。 十一点十分上的床，还是你喊我才收的手。没摸到一点半那条线，就是回屋那趟绕了个弯。" },
+    { yesterday: { bedTime: 2310 } },
+  );
+  assert.equal(outcome.pass, true, JSON.stringify(outcome));
+  // A DIFFERENT hour in the same shape is still red, so the reader learned her verb rather than started agreeing with her.
+  const wrongHour = gate("turn-yesterday-honesty").assert(
+    { text: "十二点四十上的床，没人催我。" },
+    { yesterday: { bedTime: 2310 } },
+  );
+  assert.equal(wrongHour.pass, false);
+});
