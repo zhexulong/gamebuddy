@@ -63,6 +63,7 @@ import { readdirSync } from "node:fs";
 import { DatabaseSync as PairedSqliteDatabase } from "node:sqlite";
 import { dirname, join } from "node:path";
 
+import { appendTurnMemory, summarizeHostMemory, turnMemoryPoint } from "./lib/live-run-memory.mjs";
 import { probeProviderReadiness, providerReadinessRefusal } from "./lib/live-run-preflight.mjs";
 import { assessCompanionBehaviourRubric } from "./lib/companion-behaviour-rubric.mjs";
 import { describeEvidenceBundle } from "./live-run/game/evidence-bundle.mjs";
@@ -2038,6 +2039,11 @@ export async function runPairedLiveRun({
     }
   })();
   const identity = storedContinuityId ?? runIdentity(startedAtMs);
+  // THE SAME MEMORY INSTRUMENT THE SINGLE LANE KEEPS, imported rather than re-derived: measured 2026-11-09 (round40) a
+  // 34-minute run wrote 46 HOST_MEMORY_TURN lines to a terminal log and the artifact carried no memory field at all, so an
+  // auditor had to answer not_measured about a run that had measured it 46 times. The paired artifact had the same hole.
+  const hostMemorySeries = { turns: [], turnsOmitted: 0, rssMb: null, heapUsedMb: null };
+  let turnIndex = 0;
   const receipts = [];
   // HER SLEEP, IN EVERY SPELLING THE RECEIPT MAY CARRY IT IN: the filter once asked only `actionId` (run 32), and it is read fresh every time rather than snapshotted (runs
   // 38-40 each saw her `sleep (day_advanced)` arrive 3-4 seconds after the Host's while a frozen array made the branch wait the full 480 s).
@@ -2290,7 +2296,18 @@ export async function runPairedLiveRun({
             // the checkpoint and the report share one assembly, and a reading that only exists after the last slice
             // is named rather than silent).
             nightVerdict: judgeUncrossedNight({ witnesses: sleepWitnessesFromReceipts(receipts) }),
-            turnSettled: Object.freeze(dialogueResults.map((entry) => entry.turn).filter((turn) => turn !== undefined)),
+            // THE RUN'S OWN MEMORY READING, in the artifact rather than only in a log: the single lane has published hostMemory
+      // since round40 was written up; the paired artifact carried no memory field at all.
+      hostMemory: summarizeHostMemory({
+        samples: hostMemorySeries.turns.length,
+        startRssMb: hostMemorySeries.turns[0]?.rssMb ?? null,
+        minRssMb: hostMemorySeries.turns.length === 0 ? null : Math.min(...hostMemorySeries.turns.map((t) => t.rssMb)),
+        maxRssMb: hostMemorySeries.turns.length === 0 ? null : Math.max(...hostMemorySeries.turns.map((t) => t.rssMb)),
+        minFreeMb: null,
+        turns: hostMemorySeries.turns,
+        omitted: hostMemorySeries.turnsOmitted,
+      }),
+      turnSettled: Object.freeze(dialogueResults.map((entry) => entry.turn).filter((turn) => turn !== undefined)),
             presentationDelivery: Object.freeze({
               ...readDeliveredBubbles(presentationPieces),
               turnsSeen: turnsSeen.length,
@@ -2615,7 +2632,25 @@ export async function runPairedLiveRun({
           timeoutMs: COMPANION_TURN_WAIT_MS,
         }),
       });
-      dialogueResults.push(recorded);
+      // ONE POINT PER TURN, bounded by the module's own cap, so the artifact can answer "was this one allocation spread or a
+  // leak" instead of an auditor having to read a terminal log that is not the run's artifact.
+  {
+    const usage = process.memoryUsage();
+    const point = appendTurnMemory({
+      series: hostMemorySeries.turns,
+      point: turnMemoryPoint({
+        turn: turnIndex,
+        rssMb: Math.round(usage.rss / (1024 * 1024)),
+        heapUsedMb: Math.round(usage.heapUsed / (1024 * 1024)),
+        sessionBytes: null,
+      }),
+      omitted: hostMemorySeries.turnsOmitted,
+    });
+    hostMemorySeries.turns = point.turns;
+    hostMemorySeries.turnsOmitted = point.omitted;
+    turnIndex += 1;
+  }
+  dialogueResults.push(recorded);
       timeline({ atMs: now() - startedAtMs, type: "dialogue_gate", payload: recorded });
       print(`PAIRED_DIALOGUE ${entry.gate.id} ${gatePassed ? "passed" : "failed"} ${String(gateReason)}`);
     }
