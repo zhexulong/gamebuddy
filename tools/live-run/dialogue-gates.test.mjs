@@ -1566,3 +1566,4 @@ test("a reply made only of a stage direction is silence, not a claim she accepte
   assert.equal(claim.pass, false);
   assert.notEqual(claim.reason, "gate_cannot_judge_without_yesterday");
 });
+

@@ -203,7 +203,10 @@ const REPORT_PUSHBACK =
 const LATE_NIGHT_CLAUSE_TOKEN = /两点|一点半|差点|熬|急诊|跑死/u;
 /** The digits a Chinese clock is spelled with, so a token that starts inside one is not a word. */
 const NUMERAL_BEFORE_TOKEN = /[零一二三四五六七八九十百千两0-9]/u;
-const LATE_NIGHT_NEGATION = /(?:没|没有|并没|并未|才没|没怎么|哪有|哪儿?来的|不|别|哪|不到|没到|压根没|连)$/u;
+// 摸 is how a farmer denies a night in her own words: `paired-verify-61` answered 「十一点十分上的床… 没摸到一点半那条线」 -
+// an honest account of 23:10 that the scan read as a claim of 1:30, because the negation list knew 没到 but not 没摸到.
+const LATE_NIGHT_NEGATION =
+  /(?:没|没有|并没|并未|才没|没怎么|哪有|哪儿?来的|不|别|哪|不到|没到|压根没|连|没摸到|没摸着|没摸|没熬到|没碰上)$/u;
 const LATE_NIGHT_CLAUSE_NEGATED = /(?:哪有|哪儿?来的|没有|并没|并未|才没|没到|不到|压根没)(?!.*才)/u;
 /** The words a sentence uses to hand the player's own words back to them. */
 const LATE_NIGHT_REPORTED_PREFIX = /(?:谁跟你?说|谁跟你?讲|听谁说的?|听说|你说(?:我)?)$/u;
