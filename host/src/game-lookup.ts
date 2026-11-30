@@ -1,3 +1,4 @@
+import type { WorkRangeDescription } from "./game-work-range.js";
 import type { BodyProgramStatusResult, DataQueryResult, Snapshot } from "./protocol.js";
 import { SNAPSHOT_KEYS } from "./protocol.js";
 
@@ -719,7 +720,16 @@ export type MyWorkJournal = Readonly<{
   programCount: number;
 }>;
 
-export type MyWorkRequest = Readonly<{ since?: string | undefined; programLimit?: number | undefined }>;
+export type MyWorkRequest = Readonly<{
+  since?: string | undefined;
+  programLimit?: number | undefined;
+  /**
+   * The rectangle the CALLER declared, counted against this run's own receipts and the last observation. The
+   * selection is hers: nothing here chooses a strip or remembers one between turns
+   * (`game-work-range.ts`).
+   */
+  range?: WorkRangeDescription | undefined;
+}>;
 
 /**
  * The answer, from one journal page. Pure: two calls on one payload answer the same bytes, which is the property the
@@ -798,6 +808,8 @@ export function myWork(journal: MyWorkJournal, request: MyWorkRequest = {}): Loo
       byAction: { rows: boundedActions.rows, omitted: boundedActions.omitted },
       tiles: { rows: boundedTiles.rows, unproven, omitted: boundedTiles.omitted },
       programs: { rows: programRows, omitted: journal.programs.length - programRows.length },
+      // THE STRIP, WHEN SHE NAMED ONE. Absent means she asked for no range; it is never filled in for her.
+      ...(request.range === undefined ? {} : { range: request.range }),
       population: `programs read ${String(journal.programs.length)} of ${String(journal.programCount)}`,
     },
   };

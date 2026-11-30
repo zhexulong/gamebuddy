@@ -308,3 +308,20 @@ test("an addressed journal answer is not treated as the recent-program page", as
   assert.equal(body.missingField, "BodyProgramJournal.programs");
   assert.match(body.unknown, /no recent-program page:found/u);
 });
+
+// SHE NAMES THE STRIP, THE ANSWER COUNTS IT. Absent a rectangle the answer is byte-for-byte what it was: nothing
+// here chooses a range, and a caller that declared none must not be handed one (\`game-work-range.ts\`).
+test("the range she declared is counted beside the totals, and only when she declared one", async () => {
+  const rect = { x: { from: 41, to: 46 }, y: { from: 9, to: 12 } };
+  const { body } = await ask("my_work", { rect });
+  const range = body.answer.range;
+  assert.ok(range !== undefined, "a declared rectangle is answered");
+  assert.deepEqual(range.rect, rect, "the rectangle is answered back as she wrote it");
+  assert.equal(range.tiles, 24, "6 wide by 4 tall");
+  assert.equal(range.shape.length, 4, "one line per y");
+  assert.equal(range.shape[0].length, 6, "one mark per x");
+  assert.ok(range.worked >= 0 && range.worked <= 24, "worked is a count of tiles inside the rectangle");
+  assert.equal(typeof range.population, "string");
+  const { body: without } = await ask("my_work");
+  assert.equal(without.answer.range, undefined, "no rectangle declared means no range in the answer");
+});
