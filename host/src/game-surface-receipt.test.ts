@@ -17,7 +17,7 @@ import {
   planWorkAnswer,
 } from "./continuity-semantic-game-runtime-materializer/continuity-semantic-game-runtime-materializer.js";
 import { MAX_GAME_SNAPSHOT_PROJECTION_BYTES } from "./snapshot-projection.js";
-import { MY_WORK_NODE_BUCKETS } from "./game-lookup.js";
+import { LOOKUP_SUBJECTS, MY_WORK_NODE_BUCKETS } from "./game-lookup.js";
 import { settledProgramAnswer, MAX_SETTLED_FAILURE_CHARS } from "./program-settlement-digest.js";
 import { type PlanAnswerNode, planBatchAnswer } from "./program-status-wait.js";
 import {
@@ -899,3 +899,223 @@ test("the plan answer that carried the program back is RED on this gate's own pr
   process.stdout.write(`\npre-change answers: ${over.map((entry) => `${entry.site}=${String(entry.before)}B`).join(" · ")}\n`);
 });
 
+
+/**
+ * `the_work_left_read_is_named_only_where_a_tile_did_not_land:<site>` - the pointer to the one reader that can say how
+ * much of a rectangle is left, produced on exactly the arm where that is the open question.
+ *
+ * <p>
+ * THE FACT HAS ONE OWNER AND IT IS NOT THIS ANSWER. The plan answer states counts over the whole program and at most four
+ * tiles per failed action; the tiles left with `nodes[]`, and the world is `stardew_observe`'s. The join - her own receipts
+ * against the world, tile by tile, for a rectangle she names: worked, already tilled, blocked, not soil, never read, and
+ * the shape those make - is produced by `describeWorkRange` and reached only through
+ * `stardew_look_up {subject: "my_work", rect}` (`game-work-range.ts`, `game-lookup.ts`). The per-turn world line carries
+ * `SoilTiles=<count>` and no rectangle, and `my_work` without a `rect` lists the tiles she worked and never the ones she
+ * did not, so nothing else can say it.
+ * </p>
+ *
+ * <p>
+ * WHY THE ANSWER POINTS. The tool description is the only thing that tells her the read exists, and it was called ZERO
+ * times in runs 53, 54 and 55 - while batches were aimed at a strip whose shape had been folded out of her context. The
+ * notice therefore rides the call that makes the question live: a step that NAMED a tile and stopped short of it. That is
+ * a handle to what this answer left out, not a second next step - `nextStep` owns the reason code's remedy, this owns the
+ * geometry.
+ * </p>
+ *
+ * <p>
+ * THE POPULATION IS THE WIRE'S OWN DECLARATION. One arm per node state `BODY_PROGRAM_NODE_STATE_VERDICTS` declares - every
+ * state that stopped short must point, every state still moving must not - plus the four arms the declaration cannot
+ * enumerate: all tile steps landed, a failure that NAMED no tile (nothing to count), a row the journal never listed (not
+ * shown to have stopped), and a batch still running. A state added on the game side arrives here with its verdict instead
+ * of needing this frame edited.
+ * </p>
+ */
+
+/** What one arm answered, and whether the answer owes the pointer. */
+type WorkLeftArm = Readonly<{
+  /** `<what the plan did>:<the node state or shape>` - the name a failure prints. */
+  site: string;
+  answer: Readonly<Record<string, unknown>>;
+  /** True when some step that named a tile stopped short of it. */
+  points: boolean;
+}>;
+
+/** The plan answer for one script and one journal, built by the compiler and the batch reader the tool itself uses. */
+function workLeftAnswer(
+  site: string,
+  options: Readonly<{
+    script: string;
+    snapshot?: Readonly<Record<string, unknown>>;
+    rowsOf: (
+      nodes: readonly Readonly<{ nodeId: string; actionId: string }>[],
+    ) => readonly Readonly<Record<string, unknown>>[];
+    state?: string;
+  }>,
+): Readonly<Record<string, unknown>> {
+  const compiled: CompiledPlan = compilePlanScript(
+    { script: options.script },
+    { snapshot: planSnapshot(options.snapshot), actions: PLAN_ACTIONS },
+  );
+  if (compiled.status === "refused") assert.fail(`${site}: the surface refused the script - ${compiled.reasonCode}`);
+  const nodes = compiled.program.nodes;
+  const programId = planProgramId("plan_work_left_gate", compiled.snapshotRevision, nodes);
+  const journal = journalFor(programId, options.state ?? "succeeded", options.rowsOf(nodes));
+  const batch = planBatchAnswer(nodes, journal.snapshot);
+  return planWorkAnswer({ compiled, programId, submitted: "accepted", accepted: true, answer: batch });
+}
+
+/** The node states the wire declares, by the verdict it declares for each: no list of states is written here. */
+const STOPPED_SHORT_STATES: readonly string[] = Object.freeze(
+  Object.entries(BODY_PROGRAM_NODE_STATE_VERDICTS)
+    .filter(([, verdict]) => verdict === "stopped_without_success")
+    .map(([state]) => state),
+);
+
+const MOVING_STATES: readonly string[] = Object.freeze(
+  Object.entries(BODY_PROGRAM_NODE_STATE_VERDICTS)
+    .filter(([, verdict]) => verdict === "moving")
+    .map(([state]) => state),
+);
+
+/** Every submission this gate examines. */
+function workLeftArms(): readonly WorkLeftArm[] {
+  const tilesOnly = { soilTiles: soilPatch(2, 2) };
+  /** One tile-bearing plan whose FIRST step is in `state`, every other step succeeded. */
+  const firstStepIn = (state: string, points: boolean): WorkLeftArm => ({
+    site: `stardew_plan_work:tile_step_${state}`,
+    answer: workLeftAnswer(`tile_step_${state}`, {
+      script: SOIL_LOOP,
+      snapshot: tilesOnly,
+      state: MOVING_STATES.includes(state) ? "active" : "succeeded",
+      rowsOf: (nodes) =>
+        nodes.map((node, index) => journalRow(node, index === 0 ? state : "succeeded")),
+    }),
+    points,
+  });
+  return Object.freeze([
+    ...STOPPED_SHORT_STATES.map((state) => firstStepIn(state, true)),
+    ...MOVING_STATES.map((state) => firstStepIn(state, false)),
+    // EVERY TILE STEP LANDED: nothing was left undone, so there is no rectangle to account for.
+    {
+      site: "stardew_plan_work:every_tile_step_succeeded",
+      answer: workLeftAnswer("every_tile_step_succeeded", {
+        script: SOIL_LOOP,
+        snapshot: tilesOnly,
+        rowsOf: (nodes) => nodes.map((node) => journalRow(node, "succeeded")),
+      }),
+      points: false,
+    },
+    // A FAILURE THAT NAMED NO TILE, beside a step that did: `equip_tool` addresses a tool, and a rectangle answers nothing
+    // about it. The pointer must follow the TILE that did not land, not the failure.
+    {
+      site: "stardew_plan_work:failure_that_named_no_tile",
+      answer: workLeftAnswer("failure_that_named_no_tile", {
+        script: "builder.till_soil({ x: 58, y: 18, charge: 0 });\nbuilder.equip_tool({ tool: 'scythe' });",
+        state: "failed",
+        rowsOf: (nodes) =>
+          nodes.map((node, index) =>
+            index === 0
+              ? journalRow(node, "succeeded")
+              : journalRow(node, "failed", { failureCode: "tool_not_held" }),
+          ),
+      }),
+      points: false,
+    },
+    // A ROW THE JOURNAL NEVER LISTED: the Host's own `unknown`, which has not been shown to have stopped at all.
+    {
+      site: "stardew_plan_work:row_the_journal_never_listed",
+      answer: workLeftAnswer("row_the_journal_never_listed", {
+        script: SOIL_LOOP,
+        snapshot: tilesOnly,
+        rowsOf: (nodes) => nodes.slice(1).map((node) => journalRow(node, "succeeded")),
+      }),
+      points: false,
+    },
+  ]);
+}
+
+type WorkLeftVerdict = Readonly<{
+  examined: number;
+  points: number;
+  silent: number;
+  owed: number;
+  findings: readonly string[];
+  report: string;
+}>;
+
+/** What the pointer must name for a reader to be able to act on it: the tool, the subject and the parameter. */
+const WORK_LEFT_READ_NAMES = Object.freeze(["stardew_look_up", "my_work", "rect"]);
+
+function workLeftVerdict(arms: readonly WorkLeftArm[] = workLeftArms()): WorkLeftVerdict {
+  const findings: string[] = [];
+  const gate = "the_work_left_read_is_named_only_where_a_tile_did_not_land";
+  let points = 0;
+  let silent = 0;
+  let owed = 0;
+  for (const arm of arms) {
+    if (arm.points) owed += 1;
+    const pointer = arm.answer.workLeftRead;
+    if (!arm.points) {
+      if (pointer === undefined) silent += 1;
+      else findings.push(`${gate}:${arm.site} - it names the rectangle read on an answer that had no tile left to count`);
+      continue;
+    }
+    if (typeof pointer !== "string") {
+      findings.push(`${gate}:${arm.site} - a step that named a tile did not land, and no read is named`);
+      continue;
+    }
+    const missing = WORK_LEFT_READ_NAMES.filter((name) => !pointer.includes(name));
+    if (missing.length > 0) {
+      findings.push(`${gate}:${arm.site} - the pointer does not name ${missing.join(", ")}: ${pointer}`);
+      continue;
+    }
+    if (pointer.includes("\n")) {
+      findings.push(`${gate}:${arm.site} - the pointer is a paragraph`);
+      continue;
+    }
+    points += 1;
+  }
+  return Object.freeze({
+    examined: arms.length,
+    points,
+    silent,
+    owed,
+    findings: Object.freeze(findings),
+    report:
+      `${gate}: arms examined ${String(arms.length)} · points ${String(points)} · silent ${String(silent)} · ` +
+      `owes-the-pointer ${String(owed)}`,
+  });
+}
+
+test("the_work_left_read_is_named_only_where_a_tile_did_not_land: a tile step that stopped short names the read that counts a rectangle, and nothing else does", () => {
+  const verdict = workLeftVerdict();
+  // BOTH ZEROES ARE BLOCKERS: four states declare `stopped_without_success` and four declare `moving` today, so either
+  // count at zero means the derivation broke rather than that there was nothing to examine.
+  assert.ok(verdict.owed > 0 && verdict.examined > verdict.owed, `blocked: ${verdict.report}`);
+  assert.deepEqual(verdict.findings, [], verdict.report);
+  assert.equal(verdict.points, verdict.owed, verdict.report);
+  assert.equal(verdict.silent, verdict.examined - verdict.owed, verdict.report);
+  assert.match(
+    verdict.report,
+    /^the_work_left_read_is_named_only_where_a_tile_did_not_land: arms examined \d+ · points \d+ · silent \d+ · owes-the-pointer \d+$/u,
+  );
+  // THE POINTER NAMES A SUBJECT THAT EXISTS: the read it sends her to is answered by this vocabulary, not by a name this
+  // gate invented.
+  assert.ok(LOOKUP_SUBJECTS.includes("my_work"), `the pointer names my_work; the subject table is ${LOOKUP_SUBJECTS.join(", ")}`);
+  process.stdout.write(`\n${verdict.report}\n`);
+});
+
+test("an answer that counts the tiles that did not land without naming their reader is RED, naming the arm", () => {
+  const pointing = workLeftArms().find((arm) => arm.points);
+  assert.ok(pointing !== undefined, "blocked: no arm owes the pointer, so this falsifier measures nothing");
+  // The pre-change answer, on the same program: every field but the pointer.
+  const withoutPointer = Object.fromEntries(
+    Object.entries(pointing.answer).filter(([field]) => field !== "workLeftRead"),
+  );
+  const verdict = workLeftVerdict([Object.freeze({ ...pointing, answer: Object.freeze(withoutPointer) })]);
+  assert.equal(verdict.points, 0, verdict.report);
+  assert.equal(verdict.owed, 1, verdict.report);
+  assert.deepEqual(verdict.findings, [
+    `the_work_left_read_is_named_only_where_a_tile_did_not_land:${pointing.site} - a step that named a tile did not land, and no read is named`,
+  ]);
+});
