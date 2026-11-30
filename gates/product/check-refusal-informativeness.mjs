@@ -1260,10 +1260,6 @@ export const BARE_REFUSALS_WITH_NOTHING_TO_SAY = Object.freeze([
     why: "the same carrier on the request-shaped handlers: the code names the identity fact and the failing branch holds no value to publish",
   }),
   Object.freeze({
-    code: "toolRefusalCode",
-    why: "the declared-tool selection's refusal word: the selection never happened, so there are no selection facts, and the code names the claim or the failed postcondition",
-  }),
-  Object.freeze({
     code: "world_not_ready",
     why: "the save is not loaded: there is no world value in scope to publish, and the code is the entire fact",
   }),

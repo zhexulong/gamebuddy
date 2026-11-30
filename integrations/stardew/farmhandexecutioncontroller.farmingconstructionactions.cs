@@ -238,7 +238,7 @@ internal sealed partial class ExecutionManager
             return this.RememberTerminal(requestId, executionId, ExecutionState.Rejected, refusal.ReasonCode, refusal.Evidence);
         StardewValley.TerrainFeatures.HoeDirt dirt = resolved!;
         if (!TrySelectDeclaredTool(Game1.player, "water_crop", out DeclaredToolSelection selection, out string toolRefusalCode))
-            return this.RememberTerminal(requestId, executionId, ExecutionState.Rejected, toolRefusalCode, null);
+            return this.RememberTerminal(requestId, executionId, ExecutionState.Rejected, toolRefusalCode, DescribeDeclaredToolRefusal(Game1.player.Items, "water_crop", toolRefusalCode));
         Dictionary<string, string> evidence = ToolActionEvidence.SelectionFacts(selection);
         ExecutionState state;
         string reasonCode;

@@ -357,8 +357,9 @@ test("a soil refusal tells her which land would take the hoe, from the Mod's own
 
 test("a code outside every refusal family still gets no remedy", () => {
   // Attaching a remedy here would tell the Agent to close a dialogue that is not open. `no_native_path` used to sit in
-  // this list; it has a sentence now (the movement family), which is the change this suite's coverage gate measures.
-  for (const code of ["player_not_actionable", "invalid_target_tile", "body_owned", "accepted", null]) {
+  // this list and left it when it got a sentence (the movement family); `player_not_actionable` left the same way, which is
+  // the change this suite's coverage gate measures.
+  for (const code of ["invalid_target_tile", "body_owned", "accepted", null]) {
     assert.equal(remedyForRefusal(code, "modal_type=DialogueBox"), null, `${String(code)} is not a refusal this owns`);
   }
 });

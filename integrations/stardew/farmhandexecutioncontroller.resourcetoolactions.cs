@@ -1603,7 +1603,7 @@ internal sealed partial class ExecutionManager
                     requestId,
                     executionId,
                     ExecutionState.Rejected,
-                    $"{MeleeSweepOccupancy.TargetNotScytheWork}:{namedTile.Occupant}",
+                    $"sweep_target_not_scythe_work:{namedTile.Occupant}",
                     MeleeSweepOccupancy.DescribeTargetNotScytheWork(namedTile.Occupant, named)
                         + $";blocked_by={new RefusalLayerToken(RefusalLayerKind.Terrain, namedTile.Occupant).Format()}");
             }

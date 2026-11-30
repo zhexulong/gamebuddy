@@ -114,7 +114,7 @@ internal sealed partial class ExecutionManager
             gate: location =>
             {
                 if (!TryDescribeTurnableFurniture(location, targetX, targetY, expectedTargetId, out Furniture? resolved, out string refusalCode, out string refusalEvidence))
-                    return TileTargetGate.Refused(new TileTargetRefusal(refusalCode, refusalEvidence));
+                    return TileTargetGate.Refused(new TileTargetRefusal(refusalCode, $"{refusalEvidence};{DescribePlacedIdentity(location, targetX, targetY, expectedTargetId)}"));
                 piece = resolved;
                 return TileTargetGate.Resolved(targetX, targetY, FurnitureFootprint(resolved!));
             },
@@ -135,7 +135,7 @@ internal sealed partial class ExecutionManager
         // still the piece the caller saw, and the engine's own rotation guard is read from it again rather than trusted
         // from the request that armed the walk.
         if (!TryDescribeTurnableFurniture(location, targetX, targetY, expectedTargetId, out Furniture? resolved, out string refusalCode, out string refusalEvidence))
-            return this.RememberTerminal(requestId, executionId, ExecutionState.Rejected, refusalCode, refusalEvidence);
+            return this.RememberTerminal(requestId, executionId, ExecutionState.Rejected, refusalCode, $"{refusalEvidence};{DescribePlacedIdentity(location, targetX, targetY, expectedTargetId)}");
         Furniture piece = resolved!;
         // THE ARRIVAL RE-ASKS THE ENGINE'S GUARD, and `approach=arrived` is the fact that separates it from the request's
         // own question: the body was entered and the piece is still outside the box it stands in front of. A walk that
@@ -344,7 +344,7 @@ internal sealed partial class ExecutionManager
         {
             bool ambiguous = lookup.MatchingPieces > 1;
             reasonCode = ambiguous ? ambiguousCode : changedCode;
-            evidence = $"target={x},{y};location={location.NameOrUniqueName};published={expectedTargetId};standing={lookup.DescribeStanding()};matching_pieces={lookup.MatchingPieces};blocked_by={RefusalProbe.ObjectOn(location, new Vector2(x, y)).Format()}";
+            evidence = $"target={x},{y};location={location.NameOrUniqueName};published={expectedTargetId};blocked_by={RefusalProbe.ObjectOn(location, new Vector2(x, y)).Format()}";
             return false;
         }
         piece = lookup.Piece;
@@ -368,6 +368,25 @@ internal sealed partial class ExecutionManager
             matched = candidate;
         }
         return new PlacedFurnitureLookup(standing, matching, matching == 1 ? matched : null);
+    }
+
+    /// <summary>
+    /// WHAT STANDS ON THE NAMED TILE AND HOW MANY PIECES ANSWER THE ID THE CALLER PUBLISHED: the one spelling of the
+    /// identity facts a placed-piece refusal carries.
+    ///
+    /// <para>
+    /// THE COUNT IS THE ANSWER, not decoration: the id is a hash of location, tile and item
+    /// (<see cref="BuildPlacedFurnitureTargetId"/>), so two pieces of one item id on one tile mint one id for two pieces -
+    /// and `matching_pieces=0` (nothing there answers it), `1` (a different piece stands there) and `2` (this Mod cannot tell
+    /// the two apart) are three different next steps for a caller. It is rendered HERE rather than inside each describer
+    /// because the pre-walk gate and the arrival that re-proves the same piece both publish it, and a field written by
+    /// either half instead of both would leave one of the two receipts silent about the identity it refused.
+    /// </para>
+    /// </summary>
+    private static string DescribePlacedIdentity(GameLocation location, int x, int y, string published)
+    {
+        PlacedFurnitureLookup lookup = FindPlacedFurniture(location, x, y, published);
+        return $"standing={lookup.DescribeStanding()};matching_pieces={lookup.MatchingPieces}";
     }
 
     private static bool RestoreFurnitureRotation(Furniture piece, int rotation)
@@ -703,7 +722,7 @@ internal sealed partial class ExecutionManager
             gate: location =>
             {
                 if (!TryDescribeFishTank(location, targetX, targetY, expectedTargetId, out FishTankFurniture? resolved, out string refusalCode, out string refusalEvidence))
-                    return TileTargetGate.Refused(new TileTargetRefusal(refusalCode, refusalEvidence));
+                    return TileTargetGate.Refused(new TileTargetRefusal(refusalCode, $"{refusalEvidence};{DescribePlacedIdentity(location, targetX, targetY, expectedTargetId)}"));
                 tank = resolved;
                 return TileTargetGate.Resolved(targetX, targetY, FurnitureFootprint(resolved!));
             },
@@ -726,7 +745,7 @@ internal sealed partial class ExecutionManager
         // in `location.furniture`, never in `location.objects` (GameLocation.cs:452). The id is what proves it is still
         // the piece the caller saw.
         if (!TryDescribeFishTank(location, targetX, targetY, expectedTargetId, out FishTankFurniture? resolved, out string refusalCode, out string refusalEvidence))
-            return this.RememberTerminal(requestId, executionId, ExecutionState.Rejected, refusalCode, refusalEvidence);
+            return this.RememberTerminal(requestId, executionId, ExecutionState.Rejected, refusalCode, $"{refusalEvidence};{DescribePlacedIdentity(location, targetX, targetY, expectedTargetId)}");
         FishTankFurniture tank = resolved!;
         int liveSlot = NamedSlotStillHolds(slot, expectedQualifiedItemId)
             ? slot
@@ -876,7 +895,7 @@ internal sealed partial class ExecutionManager
         if (lookup.Piece is null)
         {
             reasonCode = lookup.MatchingPieces > 1 ? "fish_tank_target_identity_ambiguous" : "fish_tank_target_changed";
-            evidence = $"target={x},{y};location={location.NameOrUniqueName};published={expectedTargetId};standing={lookup.DescribeStanding()};matching_pieces={lookup.MatchingPieces};blocked_by={RefusalProbe.ObjectOn(location, new Vector2(x, y)).Format()}";
+            evidence = $"target={x},{y};location={location.NameOrUniqueName};published={expectedTargetId};blocked_by={RefusalProbe.ObjectOn(location, new Vector2(x, y)).Format()}";
             return false;
         }
         tank = candidate;

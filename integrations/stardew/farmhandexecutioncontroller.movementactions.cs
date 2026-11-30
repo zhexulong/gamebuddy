@@ -153,7 +153,7 @@ internal sealed partial class ExecutionManager
                     requestId,
                     executionId,
                     ExecutionState.Rejected,
-                    $"{StardewBodyController.TargetTileOccupiedReasonCode}:{RefusalProbe.ReasonCodeToken(stoodAsideFor)}",
+                    $"target_tile_occupied:{RefusalProbe.ReasonCodeToken(stoodAsideFor)}",
                     $"target={FormatTile(targetTile)};actor={FormatTile(Game1.player.Tile)};reach=1;approach=none;blocked_by={stoodAsideFor.Format()};standable_neighbour=none");
             }
         }

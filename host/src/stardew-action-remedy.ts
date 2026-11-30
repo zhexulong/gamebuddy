@@ -877,6 +877,20 @@ export function remedyForRefusal(reasonCode: string | null, detail: string | nul
           "The farmhand is unconscious (exhausted or past the forced end of day), so nothing can be done " +
           "until the next in-game day begins. Do not retry the request.",
       };
+    // THE GAME'S OWN CANNOT-ACT FLAG, which is the code's whole meaning: `RefusalFacts` declares it for `move_to_tile`
+    // (the walk's `CanMove` went false mid-step) and `cookingactions.cs` mints it for the cookout kit a carried object
+    // blocks. The holder differs per producer and each one publishes it as `held_by=`, so the sentence reads the holder
+    // rather than assuming one.
+    case "player_not_actionable": {
+      const holder = evidenceField(detail, "held_by");
+      return {
+        action: "stardew_observe",
+        guidance:
+          "The game itself reports the farmhand as unable to act, so nothing about this request ran" +
+          `${holder === null ? "" : `, and the holder it names is ${holder}`}. Observe once with stardew_observe and ` +
+          "re-issue the request after that hold has ended: sending it again while the flag is set answers the same refusal.",
+      };
+    }
     // A named `body_owned_by_*` code says WHICH in-flight execution holds the body. The Mod's frozen table
     // fixes whether that owner can be superseded: only an in-flight local movement yields to a newer command,
     // so only that one is told to re-issue now; every other owner has to settle on its own first.

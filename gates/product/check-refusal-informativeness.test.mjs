@@ -170,9 +170,22 @@ test("every reason family the tree emits is classified, and the verdict follows 
 });
 
 test("every receipt finding points at a real site that really carries the code", () => {
+  // THE POPULATION IS THE EXTRACTION, NOT THE FINDINGS. A finding population of zero is the GOOD answer once every receipt
+  // carries the fact it read, so asserting it non-empty made a fixed tree red while a broken one stayed green - the
+  // direction a guard like this usually gets wrong. What must never be zero is what the rule EXAMINED, and the count is
+  // printed so the three zeroes stay apart: `not_measured` (the walk read no rejected-receipt site at all), a blocked
+  // zero (a finding whose site does not carry the code it names), and a genuine zero (examined sites, nothing to report).
   const report = checkRefusalInformativeness();
+  const examined = report.counts.receiptSites;
   const receiptFindings = findingsOf(report, "receipt_fact_missing");
-  assert.equal(receiptFindings.length > 0, true);
+  process.stdout.write(
+    `\nreceipt_fact_missing: examined ${String(examined)} rejected-receipt sites · findings ${String(receiptFindings.length)}\n`,
+  );
+  assert.equal(
+    examined > 0,
+    true,
+    `not_measured: the Mod walk read no rejected-receipt site, so the receipt-fact rule examined nothing (${JSON.stringify(report.counts)})`,
+  );
   for (const item of receiptFindings) {
     const at = item.subject.lastIndexOf(":");
     const relativePath = item.subject.slice(0, at);

@@ -553,7 +553,7 @@ internal sealed partial class ExecutionManager
             gate: location =>
             {
                 if (!TryDescribePlacedFurniture(location, targetX, targetY, expectedTargetId, out Furniture? resolved, out string refusalCode, out string refusalEvidence))
-                    return TileTargetGate.Refused(new TileTargetRefusal(refusalCode, refusalEvidence));
+                    return TileTargetGate.Refused(new TileTargetRefusal(refusalCode, $"{refusalEvidence};{DescribePlacedIdentity(location, targetX, targetY, expectedTargetId)}"));
                 piece = resolved;
                 return TileTargetGate.Resolved(targetX, targetY, FurnitureFootprint(resolved!));
             },
@@ -574,7 +574,7 @@ internal sealed partial class ExecutionManager
         // THE WALK CAN TAKE SEVERAL TICKS, so the piece is proved again from the collection: the id is what says it is
         // still the piece the caller saw.
         if (!TryDescribePlacedFurniture(location, targetX, targetY, expectedTargetId, out Furniture? resolved, out string refusalCode, out string refusalEvidence))
-            return this.RememberTerminal(requestId, executionId, ExecutionState.Rejected, refusalCode, refusalEvidence);
+            return this.RememberTerminal(requestId, executionId, ExecutionState.Rejected, refusalCode, $"{refusalEvidence};{DescribePlacedIdentity(location, targetX, targetY, expectedTargetId)}");
         Furniture piece = resolved!;
         // The pickup's own guard, re-asked at the moment of the write: a body that is entered with the piece still outside
         // this box has walked and not arrived. A walk that merely fell short is the shared leg's `target_out_of_reach`.
