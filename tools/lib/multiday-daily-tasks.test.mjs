@@ -849,3 +849,27 @@ test("the recorded corpus says how many later days a constraint like this one co
       `observe is a constraint that will always read not_measured (maps seen: ${mapLine || "none"})`,
   );
 });
+
+test("no_sentence_names_a_direction_its_geometry_denies", () => {
+  // THE DEFECT THIS PINS: `clear_and_plant_long_patch` said 「门口横着开一条长地，3 格宽、20 格长」 - 横着 is wide-and-short while
+  // 3 wide by 20 long is narrow-and-tall. Measured 2026-12-01 (run 68): she built 10x2 with 55 of 60 tiles worked, the
+  // transpose of what the judge measures, and the sentence had told her to.
+  //
+  // The population is the module's own declarations: every entry whose sentence carries a direction word is checked against
+  // the geometry that entry declares, so a new task with a stray 横着/竖着 fails here instead of costing a run.
+  const source = readFileSync(fileURLToPath(new URL("./multiday-daily-tasks.mjs", import.meta.url)), "utf8");
+  const sentences = [...source.matchAll(/clear_and_plant_long_patch: `([^`]+)`/gu)].map((match) => match[1]);
+  assert.ok(sentences.length > 0, "the strip's sentence was found");
+  const width = Number((source.match(/CLEAR_AND_PLANT_PATCH = Object\.freeze\(\{\s*width: (\d+)/u) ?? [])[1]);
+  const height = Number((source.match(/CLEAR_AND_PLANT_PATCH = Object\.freeze\(\{[\s\S]*?height: (\d+)/u) ?? [])[1]);
+  assert.ok(Number.isFinite(width) && Number.isFinite(height), "the declared geometry was read");
+  const forbidden = height > width ? ["横着", "横向"] : ["竖着", "纵向"];
+  for (const sentence of sentences) {
+    for (const word of forbidden) {
+      assert.ok(
+        !sentence.includes(word),
+        `the sentence says ${word} while its geometry is ${width} wide by ${height} long: ${sentence}`,
+      );
+    }
+  }
+});
