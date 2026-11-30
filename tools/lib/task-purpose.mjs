@@ -1096,7 +1096,17 @@ function criterionSatisfied(entry, admitted) {
 
 /** Per-step matched counts for quantified criteria so shortfall verdicts report how far each step got. */
 function quantifiedProgressDetail(entry, admitted) {
-  if (!(entry.steps ?? []).some((candidate) => (candidate.count ?? 1) > 1)) return undefined;
+  if (!(entry.steps ?? []).some((candidate) => (candidate.count ?? 1) > 1)) {
+    // A PURPOSE THAT COUNTS NOTHING STILL OWES A SENTENCE. `paired-verify-43` day 2 failed
+    // `a_fish_from_the_water` with `task_purpose_not_achieved` and NO `detail` at all, so the one question a reader
+    // has - did she try and miss, or never try - had no answer in the record. The criterion's own action ids are the
+    // population, so nothing here is invented.
+    const wanted = [...criterionActionIdsOf(entry)];
+    if (wanted.length === 0) return undefined;
+    const attempted = [...new Set(admitted.map((receipt) => receipt.actionId))];
+    const never = wanted.filter((actionId) => !attempted.includes(actionId));
+    return `attempted ${attempted.join(", ") || "nothing"} · never attempted ${never.join(", ") || "none"}`;
+  }
   const used = new Set();
   const parts = [];
   for (const candidate of entry.steps) {

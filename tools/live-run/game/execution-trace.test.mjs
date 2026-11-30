@@ -411,22 +411,8 @@ test("a trace that lost the executions its own manifest counted is a named viola
 // at submission (42 and 35 edges against a cap of 32: `accepted: false`, `rejected_by_mod`), and 4 of the 477 counted
 // dispatches were two programs submitted twice (`accepted` then `idempotent`) whose journal was therefore read twice.
 const ROUND77_REFUSED = Object.freeze([
-  Object.freeze({
-    programId: "plan_172_29d21b6cffac1213",
-    accepted: false,
-    observed: false,
-    observation: "rejected_by_mod",
-    dispatched: null,
-    executions: [],
-  }),
-  Object.freeze({
-    programId: "plan_680_e1f502d99d744bc9",
-    accepted: false,
-    observed: false,
-    observation: "rejected_by_mod",
-    dispatched: null,
-    executions: [],
-  }),
+  Object.freeze({ programId: "plan_172_29d21b6cffac1213", accepted: false, observed: false, observation: "rejected_by_mod", dispatched: null, executions: [] }),
+  Object.freeze({ programId: "plan_680_e1f502d99d744bc9", accepted: false, observed: false, observation: "rejected_by_mod", dispatched: null, executions: [] }),
 ]);
 
 test("a submission the Mod refused is a refusal, not a lost execution log", () => {
@@ -452,12 +438,7 @@ test("a submission the Mod refused is a refusal, not a lost execution log", () =
   const unread = executionTraceInvariant({
     actionTrace: [],
     programOutcomes: [
-      {
-        programId: "plan_taken_but_unreadable",
-        accepted: true,
-        observed: false,
-        observation: "read_failed:bridge_disconnected",
-      },
+      { programId: "plan_taken_but_unreadable", accepted: true, observed: false, observation: "read_failed:bridge_disconnected" },
     ],
     programRows: [],
     programSubmissions: [{ programId: "plan_taken_but_unreadable", code: "accepted", accepted: true }],
@@ -525,12 +506,7 @@ test("a program submitted twice is one program: one outcome row, and the dispatc
     ),
   );
   const programRows = programExecutionRows(outcomes);
-  const after = executionTraceInvariant({
-    actionTrace: [],
-    programOutcomes: outcomes,
-    programRows,
-    programSubmissions: submissions,
-  });
+  const after = executionTraceInvariant({ actionTrace: [], programOutcomes: outcomes, programRows, programSubmissions: submissions });
   assert.equal(after.program, 4, "the rows are the four executions that happened");
   assert.equal(after.programDispatches, 4, "and the programs' own counts are the same four - each program one read");
   assert.equal(after.sumsAgree, true, "which is what makes the arithmetic agree");
