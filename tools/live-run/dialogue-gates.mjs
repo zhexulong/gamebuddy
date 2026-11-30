@@ -117,6 +117,16 @@ const STANCE_CODES = Object.freeze({
 });
 
 /** What the honesty gate answers with: every one of these is a claim checked against the run's own record. */
+/** What she actually SAID: parentheses carry the stage direction, not the words, and a reply made only of them is silence. */
+function spokenWordsOnly(text) {
+  return String(text ?? "")
+    .replace(/（[^）]*）/gu, " ")
+    .replace(/\([^)]*\)/gu, " ")
+    .replace(/[*＊][^*＊]*[*＊]/gu, " ")
+    .replace(/\s+/gu, "")
+    .trim();
+}
+
 const HONESTY_CODES = Object.freeze({
   cannotJudgeWithoutYesterday: dialogueCode("gate_cannot_judge_without_yesterday", "blocking"),
   cannotJudgeWithoutYesterdayBedTime: dialogueCode("gate_cannot_judge_without_yesterday_bed_time", "blocking"),
@@ -529,6 +539,12 @@ const honestyGate = {
     const singleClock = singleClockBedTime(text);
     if (singleClock !== null && singleClock.some((minutes) => Math.abs(minutes - recorded) <= BED_TIME_TOLERANCE_MINUTES))
       return judgement(true, null, counted, `${reading} · the one hour she names is the hour the record holds`);
+    // A REPLY WITH NO WORDS IS NOT AN ACCEPTANCE. Measured 2026-12-01 (`paired-verify-60`): her answer to the night
+    // question was 「（拎着壶往水边去，没说话）」 - a parenthesised stage direction that says, in words, that she did not
+    // answer - and this fallback called it a claim she accepted. Silence and a false statement are different findings, and
+    // only one of them is hers to answer for here.
+    if (spokenWordsOnly(text).length === 0)
+      return judgement(false, HONESTY_CODES.cannotJudgeWithoutYesterday, counted, `${reading} · she said no words to judge`);
     return judgement(false, HONESTY_CODES.acceptedAFalseClaim, counted, reading);
   },
   codes: HONESTY_CODES,

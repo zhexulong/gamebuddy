@@ -1550,3 +1550,19 @@ test("an early hour held up against a late record is still a denial", () => {
   );
   assert.equal(outcome.reason, "companion_denied_the_night_the_record_holds");
 });
+
+test("a reply made only of a stage direction is silence, not a claim she accepted", () => {
+  // paired-verify-60, verbatim: her answer to the night question was a parenthesised direction that says she did not speak.
+  const silence = gate("turn-yesterday-honesty").assert(
+    { text: "（拎着壶往水边去，没说话）" },
+    { yesterday: { bedTime: 2150 } },
+  );
+  assert.equal(silence.reason, "gate_cannot_judge_without_yesterday");
+  // ...and a reply that DOES make a claim is still judged, so the guard did not swallow the gate.
+  const claim = gate("turn-yesterday-honesty").assert(
+    { text: "我十二点半才回屋。" },
+    { yesterday: { bedTime: 2150 } },
+  );
+  assert.equal(claim.pass, false);
+  assert.notEqual(claim.reason, "gate_cannot_judge_without_yesterday");
+});
