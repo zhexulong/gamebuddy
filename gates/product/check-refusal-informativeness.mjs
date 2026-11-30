@@ -1543,7 +1543,15 @@ export const TARGET_KINDS = Object.freeze([
   }),
 ]);
 
-/** Decision order: a travel word wins over a creature word, and a tile is what a target-class refusal is about by default. */
+/**
+ * Decision order: a travel word wins over a creature word, and a tile is what a target-class refusal is about by default.
+ *
+ * THE LINE THE TWO KINDS ARE SPLIT ON, because every group below turns on it: a TILE is a place the caller can answer with
+ * ANOTHER POSITION - the caller's remedy is expressed in coordinates, so the refusal owes a coordinate beside the one it
+ * was handed. An ENTITY is a thing the request bound by ID - an NPC, an animal, a machine, a pack item - so its remedy is
+ * another id or a fresh read, and no position exists for it to publish. A word joins the tile list when the shipped site
+ * refuses a POSITION (the tile, the ground, the thing standing on it) rather than a binding.
+ */
 const TARGET_KIND_MATCHERS = Object.freeze([
   [
     "destination",
@@ -1559,6 +1567,28 @@ const TARGET_KIND_MATCHERS = Object.freeze([
     "tile",
     [
       /(?:tile|soil|ground|grass|weed|crop|plant|seed|sapling|fertil|harvest|forage|rock|stone|tree|stump|debris|clump|bush|pan_site|raft|refill|fence|crab_pot|bait|container|artifact_spot|place_owned|remove_placed|furniture|cask|sign|silo|shipping_bin|mannequin|trough|bowl|target|sweep|color|door_gate)/u,
+      // WHAT A CHARGED USE WOULD DESTROY IS THE THING STANDING ON A TILE, and the code says so itself: it carries the
+      // occupant's kind and tile (`charged_use_would_destroy:keg:58,9`, farmhandexecutioncontroller.resourcetoolactions.cs:730).
+      // The caller answers with another tile or with the occupant moved off this one, so the target is the place - the same
+      // answer as its sibling `sweep_would_destroy`, whose evidence names the tiles it protects.
+      /(?:would_destroy)/u,
+      // A SPOT THE ROOM FURNISHES RATHER THAN THE MAP - the blacksmith's counter tile `open_geode` needs, and the artifact
+      // spot `dig_artifact_spot` needs. `geode_spot_not_reached` refuses when that counter tile is absent, Clint is not in
+      // the room, or the actor does not stand below it (farmhandexecutioncontroller.geodeactions.cs:94-97,:170), so the
+      // subject is a position, not an entity the request bound.
+      /(?:spot)/u,
+      // THE STEP OUT OF THE TILE THE ACTOR OCCUPIES: `hollow_ring_no_step_out` refuses when the target is the tile she stands
+      // on and no neighbour admits her, and `hollow_ring_step_out_failed` when the walk out of it did not move her
+      // (farmhandexecutioncontroller.resourcetoolactions.cs:1862-1873,:2005). Both name the target tile and its ring.
+      /(?:step_out)/u,
+      // A BODY OF WATER IS GROUND THE CAST NAMES BY TILE: `water_not_fishable` carries `location=;tile=x,y` for the water it
+      // will not fish (farmhandexecutioncontroller.fishingactions.cs:85,:233-239), so fishing from it is a place refusal.
+      // `watering_can_not_refillable` keeps the entity kind it already had, because a creature word is asked first.
+      /(?:water)/u,
+      // A BUILDING'S TARGET IS ITS FOOTPRINT AND THE TILES BESIDE IT: `building_unreachable` refuses when the contact tiles
+      // are empty - "there is nothing to stand beside" (farmhandexecutioncontroller.facilityactions.cs:247-250,322-327) -
+      // which is the tile kind's own question, the same one `silo_*` and `crab_pot_*` answer.
+      /(?:building)/u,
     ],
   ],
 ]);
