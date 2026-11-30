@@ -2165,6 +2165,7 @@ export async function runPairedLiveRun({
     return { armed, stepId, textLength: text.length, mark };
   };
   const askCompanion = async (allocation) => {
+    const presentationMarkAtAsk = presentationPieces.length;
     const { armed, stepId, textLength, mark } = armCompanionSpeech(allocation);
     if (!armed.ok)
       return { turns: [], produced: [], timedOut: true, speak: Object.freeze({ ok: false, reason: armed.reason }) };
@@ -2181,10 +2182,17 @@ export async function runPairedLiveRun({
       type: "companion_voice",
       payload: { stepId, seqs: armed.seqs, settled, textLength },
     });
+    // WHAT CAME BACK, not what we sent. This returned hardcoded `turns: []`/`produced: []`, so a caller could only ever see
+    // that the line was dispatched - and `paired-verify-66` day two used that as "spoken" for a fishing task she never heard.
+    // The evidence the dialogue gates already read is read here too: her chat receipts and her delivered bubbles after `mark`.
+    const chatsAfter = receipts
+      .slice(mark)
+      .filter((receipt) => receipt?.actionId === "send_multiplayer_chat" && receipt?.state === "succeeded");
+    const bubblesAfter = presentationPieces.slice(presentationMarkAtAsk);
     return {
-      turns: [],
-      produced: [],
-      timedOut: settled.dispatched !== true,
+      turns: chatsAfter,
+      produced: bubblesAfter,
+      timedOut: settled.dispatched !== true && chatsAfter.length === 0 && bubblesAfter.length === 0,
       speak: Object.freeze({ ok: true, stepId, seqs: armed.seqs, settled }),
     };
   };
