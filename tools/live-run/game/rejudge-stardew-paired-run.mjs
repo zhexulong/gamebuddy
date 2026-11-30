@@ -122,6 +122,30 @@ function readPublishedReadings(root) {
   return { state: "measured", computed: computed.length, published: published.size, missing };
 }
 
+/**
+ * WHAT THE RUN CLAIMS IT SAID, AGAINST WHAT ITS OWN DELIVERY CARRIES.
+ *
+ * <p>
+ * `paired-verify-66` day two published `taskSpoken.spoken: true` beside a delivery of `turns: [] produced: [] timedOut: false`,
+ * and the day was then judged on a fishing task she has no evidence of receiving. A claim and its evidence are two facts;
+ * this reads both and names any day where the claim outruns the evidence.
+ * </p>
+ */
+function readSpokenClaims(report) {
+  const days = Array.isArray(report?.days) ? report.days : null;
+  if (days === null) return notMeasured("days_missing");
+  const rows = [];
+  for (const day of days) {
+    const spoken = day?.taskSpoken ?? null;
+    if (spoken === null || spoken.spoken !== true) continue;
+    const delivery = spoken.delivery ?? {};
+    const turns = Array.isArray(delivery.turns) ? delivery.turns.length : 0;
+    const produced = Array.isArray(delivery.produced) ? delivery.produced.length : 0;
+    if (turns + produced === 0) rows.push({ dayOf: day?.dayOf ?? null, taskId: day?.taskId ?? null });
+  }
+  return { state: "measured", daysExamined: days.length, claimed: rows.length, unsupported: rows };
+}
+
 export function rejudgeStardewPairedRun(root) {
   const { report, ...missing } = readReport(root);
   if (report === undefined) return { original: missing };
@@ -130,6 +154,7 @@ export function rejudgeStardewPairedRun(root) {
     dialogue: readDialogue(root, report),
     observation: readObservation(root, report),
     readings: readPublishedReadings(root),
+    spokenClaims: readSpokenClaims(report),
   };
 }
 
@@ -145,4 +170,6 @@ if (!invokedDirectly) {
   if (result.dialogue?.state !== "measured" || result.observation?.state !== "measured") process.exitCode = 2;
   // A reading that reached the checkpoint and not the artifact is a defect in the report, not a quiet omission.
   if ((result.readings?.missing ?? []).length > 0) process.exitCode = 1;
+  // A day that says it spoke her task while its delivery carries no turn is a claim without evidence.
+  if ((result.spokenClaims?.unsupported ?? []).length > 0) process.exitCode = 1;
 }
