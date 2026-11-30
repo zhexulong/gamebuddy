@@ -92,6 +92,8 @@ function worldFact(semanticKind: string, gameTime: string, index: number): World
     source: "stardew_mod",
     kind: "world_fact" as const,
     eventId: `${semanticKind}_${String(index)}`,
+    // THE LEASE READS AN OPAQUE SOURCE IDENTITY: a world fact without one is carried, never presented.
+    sourceEventId: `${semanticKind}_${String(index)}`,
     correlationId: `${semanticKind}_${String(index)}`,
     revision: 400,
     observedTick: index,
@@ -116,6 +118,7 @@ function warpFact(revision: number): WorldFact {
     source: "stardew_mod",
     kind: "semantic_event" as const,
     eventId: `warp_${String(revision)}`,
+    sourceEventId: `warp_${String(revision)}`,
     correlationId: `warp_${String(revision)}`,
     revision,
     payload: Object.freeze({
@@ -134,6 +137,7 @@ function bodyTrace(location: string, x: number, y: number, index: number): World
     source: "stardew_mod",
     kind: "semantic_event" as const,
     eventId: `trace_${String(index)}`,
+    sourceEventId: `trace_${String(index)}`,
     correlationId: `trace_transport_${String(index)}`,
     executionId: "exec_route",
     revision,
@@ -286,7 +290,8 @@ test("the world saying it moved is the other half of the claim: a warp alone mak
   // facts, which never start a turn of their own (that is the pump's contract), so the turn cadence is the player
   // checking in - and each of those turns carries one more proof that her body is on the Farm.
   seen.push(...staleFactsOf(await deliverTurn(pump, warpFact(364))));
-  for (let turn = 1; turn <= WORLD_STATE_STALE_TURNS; turn++) {
+  // The reading's own turn is one of the five: the check runs before the turn it opens, so the sixth is where the age lands.
+  for (let turn = 1; turn <= WORLD_STATE_STALE_TURNS + 1; turn++) {
     pump.enqueueFact(bodyTrace("Farm", 39, 15, turn), FACT_PRODUCER.worldStateStale);
     pump.enqueuePlayerInput({
       source: "player_text",
