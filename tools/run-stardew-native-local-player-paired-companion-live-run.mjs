@@ -58,7 +58,7 @@
  * either side is `not_measured`: a fabricated 0 compares equal to another fabricated 0 and would read as "same tick".
  */
 
-import { appendFileSync, existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
+import { appendFileSync, existsSync, mkdirSync, readFileSync, renameSync, statSync, writeFileSync } from "node:fs";
 import { readdirSync } from "node:fs";
 import { DatabaseSync as PairedSqliteDatabase } from "node:sqlite";
 import { dirname, join } from "node:path";
@@ -263,6 +263,11 @@ export const DAY_ONE_CLAIM_MARKERS = Object.freeze([
  */
 // Allow enough time for multi-rectangle morning Farm surveys and plan retries before declaring silence.
 const MORNING_DISPATCH_WAIT_MS = 180_000;
+/**
+ * The wall this guard may never exceed, however alive she looks: a wedged runtime must still end the day.
+ * Fifteen minutes is five times the silence window, which is the length of a full morning survey here.
+ */
+const MORNING_DISPATCH_CEILING_MS = 900_000;
 const MORNING_SETTLE_MS = 60_000;
 /**
  * The wall-clock budget for the day itself: about 09:00 to 18:00 at the engine's 10-minutes-per-7-seconds.
@@ -2345,15 +2350,40 @@ export async function runPairedLiveRun({
       const morningLines = buildMorningLines(openingReading);
       spokenTaskPromise = askCompanion(morningLines);
     }
-    const morningDeadline = now() + MORNING_DISPATCH_WAIT_MS;
-    while (now() < morningDeadline && receipts.length <= taskMark) {
+    // SILENCE IS THE FINDING, NOT THE CLOCK. A model that is still surveying the farm is alive: measured
+    // 2026-11-30 (`paired-verify-49`), she was mid-survey at 169.5 s with tool results still landing when the
+    // 180 s wall declared her silent and killed the run before her first dispatch. The guard now asks "has her
+    // session stopped advancing for MORNING_DISPATCH_WAIT_MS", which still catches a dead runtime, and a hard
+    // ceiling keeps a wedged run from hanging the day.
+    const morningActivityAtMs = () => {
+      const sessionPath =
+        typeof session?.artifacts?.sessionJsonlPath === "function" ? session.artifacts.sessionJsonlPath() : null;
+      if (typeof sessionPath !== "string" || sessionPath.length === 0) return null;
+      try {
+        return statSync(sessionPath).mtimeMs;
+      } catch {
+        return null;
+      }
+    };
+    const morningStartedAt = now();
+    let lastMorningActivityAt = morningStartedAt;
+    let lastSeenActivityMs = morningActivityAtMs();
+    const morningCeiling = morningStartedAt + MORNING_DISPATCH_CEILING_MS;
+    while (now() < morningCeiling && receipts.length <= taskMark) {
+      const activity = morningActivityAtMs();
+      if (activity !== null && activity !== lastSeenActivityMs) {
+        lastSeenActivityMs = activity;
+        lastMorningActivityAt = now();
+      }
+      if (now() - lastMorningActivityAt >= MORNING_DISPATCH_WAIT_MS) break;
       await new Promise((resolveDelay) => setTimeout(resolveDelay, pollMs));
     }
     const dispatchedInTheMorning = receipts.length > taskMark;
     if (!dispatchedInTheMorning) {
+      const silentMs = now() - lastMorningActivityAt;
       await withBudget(spokenTaskPromise, MORNING_SETTLE_MS).catch(() => null);
       throw new Error(
-        `companion_dispatched_nothing_in_the_morning:waited=${MORNING_DISPATCH_WAIT_MS}ms;task=${dayTaskId}`,
+        `companion_dispatched_nothing_in_the_morning:silent=${String(silentMs)}ms;waited=${String(now() - morningStartedAt)}ms;task=${dayTaskId}`,
       );
     }
     const spokenTask = await withBudget(spokenTaskPromise, MORNING_SETTLE_MS).catch(() => ({ speak: null }));
