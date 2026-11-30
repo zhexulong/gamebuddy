@@ -2644,6 +2644,15 @@ function renderSelectionAnswer(answer: FamilySelectionAnswer, revision: number):
         answer.tiles.unreadable,
       )} 格未覆盖${answer.tiles.unreadableNamed.length === 0 ? "" : `（这次观察没有发布到那里：${answer.tiles.unreadableNamed.join("、")}）`}`,
     );
+  // UNCOVERED TILES ARE AN ANSWER WITH A NEXT STEP, and the step is the surface's own: a selection that names
+  // no `kinds` is answered by the Mod PER TILE (`stardew_observe {select:[{x,y}]}`), so a reader who asked for
+  // families over a far rectangle can ask the same rectangle again and be told what is on each tile. Measured
+  // 2026-11-30 (`paired-verify-51`): she asked 42..61 x 17..19 from (45,9) with kinds and got `59 格未覆盖`; the
+  // honest zero alone left her with nothing to act on.
+  if (answer.tiles.unreadable > 0)
+    lines.push(
+      "未覆盖的格这次没有看过，不等于空：去掉 kinds 重问这块矩形（select 只给 x、y），Mod 会逐格重读。",
+    );
   const measured = answer.kinds.filter((kind) => kind.count > 0);
   const totalRows = measured.reduce((total, kind) => total + kind.count, 0);
   const totalShown = measured.reduce((total, kind) => total + kind.shown.length, 0);

@@ -1278,3 +1278,24 @@ test("a_building_she_stands_against_prints_its_footprint_and_one_across_the_farm
     `a bounded building list states the rows that never arrived: ${JSON.stringify(capped)}`,
   );
 });
+
+// THE HONEST ZERO NEEDS A NEXT STEP. paired-verify-51 asked 42..61 x 17..19 from (45,9) with kinds and was told
+// `59 格未覆盖` - true, and useless without the surface's own way to answer those tiles: the same rectangle
+// without `kinds` is read per tile by the Mod.
+test("an uncovered selection names the way to cover it", () => {
+  const snapshot = {
+    revision: 9,
+    location: "Farm",
+    tile: { x: 45, y: 9 },
+    soilTiles: [{ x: 45, y: 10, tillable: true }],
+    minecartTargets: [{ targetId: "cart", x: 60, y: 19 }],
+  } as unknown as Snapshot;
+  const answer = selectObservedRows(
+    snapshot,
+    { predicates: [{ x: { from: 42, to: 61 }, y: { from: 17, to: 19 }, kinds: ["soilTiles"] }], tiles: [] },
+    24,
+  );
+  assert.equal(answer.tiles.unreadable, 60);
+  assert.match(answer.text, /未覆盖的格这次没有看过，不等于空/u, `it must not read as absence: ${answer.text}`);
+  assert.match(answer.text, /去掉 kinds/u, `it must name the step that would answer them: ${answer.text}`);
+});
