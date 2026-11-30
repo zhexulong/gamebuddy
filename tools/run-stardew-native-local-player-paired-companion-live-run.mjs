@@ -2295,19 +2295,7 @@ export async function runPairedLiveRun({
             atMs: now() - startedAtMs,
             slices: results.map((entry) => ({ slice: entry.slice, state: entry.state, reasonCode: entry.reasonCode })),
             receipts: receipts.length,
-            // THE TWO READINGS THE SINGLE LANE HAS HAD SINCE round40, in the FINISHED artifact as well as the checkpoint: a
-    // memory series read only when a run was killed would be a reading that exists exactly when nobody can act on it.
-    hostMemory: summarizeHostMemory({
-      samples: hostMemorySeries.turns.length,
-      startRssMb: hostMemorySeries.turns[0]?.rssMb ?? null,
-      minRssMb: hostMemorySeries.turns.length === 0 ? null : Math.min(...hostMemorySeries.turns.map((t) => t.rssMb)),
-      maxRssMb: hostMemorySeries.turns.length === 0 ? null : Math.max(...hostMemorySeries.turns.map((t) => t.rssMb)),
-      minFreeMb: null,
-      turns: hostMemorySeries.turns,
-      omitted: hostMemorySeries.turnsOmitted,
-    }),
-    reclamation: reclamationRecord({}),
-    snapshotCensus: summarizeSnapshotCensus(snapshotSamples),
+            snapshotCensus: summarizeSnapshotCensus(snapshotSamples),
     // THE RUN'S OWN FILES, named piece by piece: a run killed at its budget still says which evidence it had and which
     // it never wrote (`design/operations/paired-live-instrumentation.md`).
     evidenceBundle: describeEvidenceBundle(dirname(traceDir)),
@@ -3440,6 +3428,18 @@ export async function runPairedLiveRun({
     // The bubble population the run presented, and the pieces the assembler refused as speech (named by index and code
     // rather than dropped), so a delivery reading and a speech reading share one denominator.
     historianRubric,
+    // THE TWO READINGS THE SINGLE LANE HAS HAD SINCE round40, in the FINISHED artifact as well as the checkpoint: a
+    // memory series read only when a run was killed would be a reading that exists exactly when nobody can act on it.
+    hostMemory: summarizeHostMemory({
+      samples: hostMemorySeries.turns.length,
+      startRssMb: hostMemorySeries.turns[0]?.rssMb ?? null,
+      minRssMb: hostMemorySeries.turns.length === 0 ? null : Math.min(...hostMemorySeries.turns.map((t) => t.rssMb)),
+      maxRssMb: hostMemorySeries.turns.length === 0 ? null : Math.max(...hostMemorySeries.turns.map((t) => t.rssMb)),
+      minFreeMb: null,
+      turns: hostMemorySeries.turns,
+      omitted: hostMemorySeries.turnsOmitted,
+    }),
+    reclamation: reclamationRecord({}),
     snapshotCensus: summarizeSnapshotCensus(snapshotSamples),
     // DID THE NIGHT CROSS, from her own sleep dispatches: the witness is the pair's receipts, not a script's watch
     // (`design/operations/paired-live-instrumentation.md`). No sleep dispatch is a named answer, not a missing reading.
