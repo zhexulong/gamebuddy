@@ -3502,6 +3502,31 @@ export async function waitForCompanionSpeech({
     }
     await new Promise((resolveDelay) => setTimeout(resolveDelay, pollMs));
   }
+  // THE LAST SWEEP, BEFORE CALLING IT SILENCE. A companion mid-program can answer after the window, and the bare
+  // `never_answered` reads the same whether she said nothing at all or spoke a minute too late - two different facts
+  // for the next reader (`paired-verify-45`: `arrived: false` on a run whose own SMAPI log carries 14 bubbles). The
+  // window stays the window; what changes is that silence and lateness stop sharing one word.
+  const lateSaid = receipts
+    .slice(fromIndex)
+    .find(
+      (receipt) =>
+        receipt.actionId === "send_multiplayer_chat" &&
+        (!Number.isFinite(receipt?.atEpochMs) || receipt.atEpochMs >= since),
+    );
+  const lateBubbles = presentationPieces
+    .slice(fromPresentationIndex)
+    .filter((piece) => !Number.isFinite(piece?.atMs) || piece.atMs >= since)
+    .map((piece) => String(piece?.text ?? "").trim())
+    .filter((text) => text.length > 0);
+  if (lateSaid !== undefined || lateBubbles.length > 0) {
+    const lateText = lateSaid === undefined ? null : chatTextOfReceipt(lateSaid);
+    return Object.freeze({
+      arrived: false,
+      text: lateText ?? (lateBubbles.length > 0 ? lateBubbles.join("\n") : null),
+      bubbles: lateBubbles.length > 0 ? Object.freeze(lateBubbles) : undefined,
+      reasonCode: `companion_answered_late:${timeoutMs}`,
+    });
+  }
   return Object.freeze({ arrived: false, text: null, reasonCode: `companion_never_answered:${timeoutMs}` });
 }
 
