@@ -2574,6 +2574,9 @@ export async function runPairedLiveRun({
   // save is already on day 4 - reading `dayOfMonth` straight into the schedule meant no gate was ever due (measured
   // 2026-11-27: `gates=[]` after a full day).
   /** Every gate the clock has made due on this run-day and this run has not spoken yet, in the schedule's order. */
+  // WHAT THE THREE SCHEDULED TURNS COST, per run-day. A day's wall clock is otherwise one number with no owners, and
+  // `paired-verify-65` published 634s / 657s against the single lane's ~354s with nothing saying where they went.
+  const gateCosts = [];
   const deliverDueGates = async (dayOf, worldDay, yesterday = null) => {
     const reading = await observeFn().catch(() => null);
     const clock = reading === null ? null : clockOf(reading);
@@ -2664,6 +2667,7 @@ export async function runPairedLiveRun({
     hostMemorySeries.turnsOmitted = point.omitted;
     turnIndex += 1;
   }
+  gateCosts.push(Object.freeze({ dayOf, gateId: entry.gate.id, ms: now() - receivedAtMs }));
   dialogueResults.push(recorded);
       timeline({ atMs: now() - startedAtMs, type: "dialogue_gate", payload: recorded });
       print(`PAIRED_DIALOGUE ${entry.gate.id} ${gatePassed ? "passed" : "failed"} ${String(gateReason)}`);
@@ -2854,6 +2858,9 @@ export async function runPairedLiveRun({
       // bedtime wait, three dialogue turns), and until this number existed nobody could say whether the extra
       // minutes were arriving late or being waited out.
       dayWallClockMs: now() - dayOpenedAtMs,
+      // The scheduled turns inside that wall clock, named so the rest of the day has a measured owner.
+      gatesWallClockMs: gateCosts.filter((cost) => cost.dayOf === dayOf).reduce((total, cost) => total + cost.ms, 0),
+      gateCount: gateCosts.filter((cost) => cost.dayOf === dayOf).length,
       // WHICH RECEIPT THIS DAY'S WINDOW OPENED AT. The span a day is judged over is this mark to the next day's mark,
       // not this mark to the evening close: measured 2026-11-30, `paired-verify-53`'s day one closed in the evening and nineteen tills plus twenty-nine sows landed before the
       // crossing - counted by no day, so the strip read `0/60` while the receipts held 25 sown-and-tilled tiles.
@@ -3492,6 +3499,8 @@ export async function runPairedLiveRun({
           // THE PROJECTION IS THE ARTIFACT: a field added to the day record and not listed here never reaches the
           // report (measured in paired-verify-64, which carried no dayWallClockMs while the day objects did).
           dayWallClockMs: entry.dayWallClockMs,
+          gatesWallClockMs: entry.gatesWallClockMs,
+          gateCount: entry.gateCount,
           accepted: entry.purpose?.state === "achieved",
           purpose: entry.purpose,
           endedBy: entry.endedBy,
