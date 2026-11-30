@@ -1559,7 +1559,10 @@ test("one launch prints four slice lines, and a missing second body is never a p
       speakTheDaysTask: false,
       // The four slices are this test's subject; a live daily run measures the night and the memory only.
       slices: ["s1_attention", "s2_claim", "s3_night", "s4_memory"],
-      sessionFactory: async ({ onFact }) => {
+      // THE PROVIDER IS A BOUNDARY THIS SUITE DOES NOT OWN: a ready answer, because a catalog on disk is not what these cases
+    // are about - the probe itself is covered by the preflight module's own suite.
+    probeReadiness: async () => ({ ok: true, reasonCode: null }),
+    sessionFactory: async ({ onFact }) => {
         // SHE IS ASKED BY SPEAKING, so this fake is the PRODUCT: whenever a new `voice_` step appears in the Host
         // player's script, the lobby line has reached her and she answers it with an execution receipt. `runTurn`
         // THROWS on purpose - a runner that still injected text would fail here instead of passing.
@@ -1694,7 +1697,10 @@ test("the run refuses to start S1 when the world stages her on the anchor, and a
       hostPlayerScriptRecords: join(dir, "host-player-records.jsonl"),
       // S1's own refusal is this test's subject, so the four slices are named.
       slices: ["s1_attention", "s2_claim", "s3_night", "s4_memory"],
-      sessionFactory: async ({ onFact }) => {
+      // THE PROVIDER IS A BOUNDARY THIS SUITE DOES NOT OWN: a ready answer, because a catalog on disk is not what these cases
+    // are about - the probe itself is covered by the preflight module's own suite.
+    probeReadiness: async () => ({ ok: true, reasonCode: null }),
+    sessionFactory: async ({ onFact }) => {
         // SHE ANSWERS THE MORNING'S TASK, as the real shape does: the run refuses to continue when the day's first voice dispatches nothing (fail fast, 120 s of wall clock that this fake
         // clock would burn instantly), and the point of this test is the staging refusal that comes before any of it. The receipt arrives after the voice is armed, which is the order the
         // gate measures.
@@ -1804,7 +1810,10 @@ test("the first thing the mock player says is the day1 task from the shared rota
       traceDir: dir,
       hostPlayerScript: scriptPath,
       hostPlayerScriptRecords: join(dir, "host-player-records.jsonl"),
-      sessionFactory: async ({ onFact }) => {
+      // THE PROVIDER IS A BOUNDARY THIS SUITE DOES NOT OWN: a ready answer, because a catalog on disk is not what these cases
+    // are about - the probe itself is covered by the preflight module's own suite.
+    probeReadiness: async () => ({ ok: true, reasonCode: null }),
+    sessionFactory: async ({ onFact }) => {
         const watcher = setInterval(() => {
           let steps = [];
           try {
@@ -1884,7 +1893,10 @@ test("a scheduled line due at noon is spoken and judged on her chat answer", asy
       hostPlayerScript: scriptPath,
       hostPlayerScriptRecords: join(dir, "host-player-records.jsonl"),
       speakTheDaysTask: false,
-      sessionFactory: async ({ onFact }) => {
+      // THE PROVIDER IS A BOUNDARY THIS SUITE DOES NOT OWN: a ready answer, because a catalog on disk is not what these cases
+    // are about - the probe itself is covered by the preflight module's own suite.
+    probeReadiness: async () => ({ ok: true, reasonCode: null }),
+    sessionFactory: async ({ onFact }) => {
         const watcher = setInterval(() => {
           let steps = [];
           try {
@@ -2208,6 +2220,7 @@ test("runPairedLiveRun stages morningLines inside onLaunchCreated before materia
       pollMs: 0,
       now: () => (tick += 1_000),
       observe: async () => ({ dayOfMonth: 4, timeOfDay: 1800, seedSupplyTargets: [] }),
+      probeReadiness: async () => ({ ok: true, reasonCode: null }),
       sessionFactory: async ({ onFact, onLaunchCreated }) => {
         if (typeof onLaunchCreated === "function") {
           const promise = onLaunchCreated({ snapshot: { dayOfMonth: 4, timeOfDay: 600, seedSupplyTargets: [] } });
