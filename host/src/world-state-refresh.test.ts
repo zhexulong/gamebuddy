@@ -100,17 +100,6 @@ function worldFact(semanticKind: string, gameTime: string, index: number): World
  * clock, the day, a pass-out and a warp are `DAY_BOUNDARY_SEMANTIC_KINDS` or `snapshot_changed` and are the world MOVING,
  * while `route_progress`, `body_idle` and `execution_started` open no turn at all (`HELD_SEMANTIC_PROGRESS_KINDS`).
  */
-function silentFact(index: number): WorldFact {
-  return Object.freeze({
-    source: "stardew_mod",
-    kind: "semantic_event" as const,
-    eventId: `modal_presented_${String(index)}`,
-    correlationId: `modal_presented_${String(index)}`,
-    revision: 400,
-    observedTick: index,
-    payload: Object.freeze({ kind: "modal_presented", index }),
-  });
-}
 
 /**
  * The facts the Mod published after the reading froze (22:26:19 - 22:55:40 in the bundle): the clock walking 12:00 ->
@@ -129,6 +118,24 @@ const FROZEN_WINDOW: readonly WorldFact[] = Object.freeze([
 ]);
 
 /** One delivered turn, admitted in the order the Host admits it: the fact, then whatever the pump minted for it. */
+/** One turn the harness opens by asking her to carry on: `player_input` is the opener that needs no lease. */
+async function deliverPlayerTurn(pump: CompanionEventPump, index: number): Promise<PendingBatch | undefined> {
+  pump.enqueuePlayerInput({
+    source: "player_text",
+    inputId: `carry_on_${String(index)}`,
+    text: "接着做。",
+    locale: "zh-CN",
+    timestampMs: 1_790_000_000_000 + index,
+  });
+  const batches: PendingBatch[] = [];
+  await pump.flush({
+    async deliver(batch) {
+      batches.push(batch);
+    },
+  });
+  return batches.at(0);
+}
+
 async function deliverTurn(pump: CompanionEventPump, fact: WorldFact): Promise<PendingBatch | undefined> {
   const batches: PendingBatch[] = [];
   pump.enqueueFact(fact, FACT_PRODUCER.worldStateRefreshRefused);
@@ -260,7 +267,7 @@ test("refresh_loop_without_progress: a frozen reading is asked about at most WOR
     }),
   );
   await deliverTurn(pump, snapshotFact(352));
-  for (let turn = 1; turn <= 50; turn += 1) await deliverTurn(pump, silentFact(turn));
+  for (let turn = 1; turn <= 50; turn += 1) await deliverPlayerTurn(pump, turn);
   await drained();
 
   assert.equal(
@@ -506,7 +513,7 @@ test("a reading that actually moves re-arms the refresh, so one transient refusa
     }),
   );
   await deliverTurn(pump, snapshotFact(352));
-  for (let turn = 1; turn <= WORLD_STATE_STALE_TURNS + 1; turn += 1) await deliverTurn(pump, silentFact(turn));
+  for (let turn = 1; turn <= WORLD_STATE_STALE_TURNS + 1; turn += 1) await deliverPlayerTurn(pump, turn);
   assert.equal(
     probes,
     WORLD_STATE_REFRESH_ATTEMPTS,
@@ -519,7 +526,7 @@ test("a reading that actually moves re-arms the refresh, so one transient refusa
   // is over - so the next reading gets its own budget rather than inheriting a spent one. The reading moves its CLOCK,
   // because that is what makes it a new reading: the revision alone is the Mod's action echo (`readingContentIdentity`).
   await deliverTurn(pump, snapshotFact(400, { ...STUCK_READING, revision: 400, timeOfDay: 640 } as Snapshot));
-  for (let turn = 1; turn <= WORLD_STATE_STALE_TURNS + 1; turn += 1) await deliverTurn(pump, silentFact(100 + turn));
+  for (let turn = 1; turn <= WORLD_STATE_STALE_TURNS + 1; turn += 1) await deliverPlayerTurn(pump, 100 + turn);
   assert.equal(
     probes,
     2 * WORLD_STATE_REFRESH_ATTEMPTS,
@@ -629,7 +636,7 @@ test("a refused refresh reaches a turn on the Host's own Host-minted-fact route"
     // Turns the world did NOT move in: the reading is a turn old when the first fact after it arrives (the snapshot rides
     // that batch), so the budget is spent on the turn after `WORLD_STATE_STALE_TURNS` and nothing earns it back.
     for (let turn = 1; turn <= WORLD_STATE_STALE_TURNS + 2; turn += 1) {
-      adapter.emit(silentFact(turn));
+      await host.acceptPlayerText("接着做。", "zh-CN", turn);
       await settle();
     }
     // ONE clock mark, and it arrives AFTER the budget is spent: that is what makes the stale notice due

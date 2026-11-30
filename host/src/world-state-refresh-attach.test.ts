@@ -231,7 +231,8 @@ test("one crossed reading spends its bounded probes and is refused once; the nex
   const readings = [352, 400, 448];
   for (const [index, revision] of readings.entries()) {
     await deliverTurn(loop.pump, snapshotFact(revision), index === 0);
-    for (let turn = 1; turn <= LAST_PROBE_TURN; turn += 1) await deliverTurn(loop.pump, silentFact(index * 100 + turn));
+    for (let turn = 1; turn <= LAST_PROBE_TURN; turn += 1)
+      await deliverTurn(loop.pump, silentFact(index * 100 + turn), true);
     await drained();
   }
 
