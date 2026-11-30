@@ -2683,6 +2683,7 @@ export async function runPairedLiveRun({
    * and not a repeat of day one.
    */
   const runADayOfTheRotation = async ({ dayOf, budgetMs, speakTheTask = false }) => {
+    const dayOpenedAtMs = now();
     const taskId = dayTaskSchedule({ runOffset, judgesAPublishedFact: () => true })(dayOf);
     // WHERE THE TEAMMATE WALKS IS PUBLISHED, NOT GUESSED: the crop anchor the fixture built is a tile the world holds, and the day`s
     // walk steps are derived from it. Without a published anchor there are no walk steps at all - a day whose first step is
@@ -2849,6 +2850,10 @@ export async function runPairedLiveRun({
     const report = Object.freeze({
       dayOf,
       taskId,
+      // HOW LONG THIS DAY COST IN WALL CLOCK. The paired lane pays slices the single lane does not have (a night
+      // bedtime wait, three dialogue turns), and until this number existed nobody could say whether the extra
+      // minutes were arriving late or being waited out.
+      dayWallClockMs: now() - dayOpenedAtMs,
       // WHICH RECEIPT THIS DAY'S WINDOW OPENED AT. The span a day is judged over is this mark to the next day's mark,
       // not this mark to the evening close: measured 2026-11-30, `paired-verify-53`'s day one closed in the evening and nineteen tills plus twenty-nine sows landed before the
       // crossing - counted by no day, so the strip read `0/60` while the receipts held 25 sown-and-tilled tiles.
