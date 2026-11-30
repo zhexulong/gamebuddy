@@ -268,7 +268,13 @@ async function main(): Promise<void> {
     });
   const worldInfoState = async () =>
     Object.freeze({ state: "none" as const, revision: `${"E".repeat(42)}A`, items: Object.freeze([]) });
-  const memoryState = async () => Object.freeze({ revision: `${`F`.repeat(42)}A`, entries: Object.freeze([]) });
+  // The memory service's own read publishes the content-fingerprint revision the snapshot's `memory` member carries.
+  const memoryState = async () =>
+    Object.freeze({
+      revision: `${`F`.repeat(42)}A`,
+      projectionRevision: `${`F`.repeat(42)}A`,
+      entries: Object.freeze([]),
+    });
   const connectionState = async () =>
     Object.freeze({ active: null, connections: Object.freeze([]), revision: `${"G".repeat(42)}A` });
 
