@@ -47,6 +47,20 @@ internal static class PlaySessionPropFamilies
     internal static readonly IReadOnlyList<string> All = new[] { Tree, Forage, Weed, Grass, Stone, Crop };
 
     /// <summary>
+    /// The order the RESERVATION pass asks in: the family with the narrowest ground first.
+    ///
+    /// <para>
+    /// A crop needs soil nothing else has taken; a tree needs any free tile. Asking in <see cref="All"/>'s order spent the
+    /// farm on scenery first, and on a world whose soil had not been worked yet the crop reservation found eight candidate
+    /// tiles and placed five of twelve - which refused the whole paired world
+    /// (<c>fixture_native_local_play_session_reserved_prop_unplaceable:family=crop&gt;cropTargets</c>, measured
+    /// 2026-12-01, six launches in a row). The sweep still runs in <see cref="All"/>'s order, because a tree placed last
+    /// walls off props already accepted.
+    /// </para>
+    /// </summary>
+    internal static readonly IReadOnlyList<string> ReservationOrder = new[] { Crop, Tree, Forage, Weed, Grass, Stone };
+
+    /// <summary>
     /// The published target family one prop family puts rows in - the family the rotation's actions address.
     ///
     /// A word no family lays is refused BY NAME rather than answered null: a family the drop report cannot classify is a

@@ -926,7 +926,9 @@ public sealed partial class ModEntry : Mod
         // day, so a reservation takes one prop out of its OWN family's count and never out of the total.
         var reserved = new List<string>();
         IReadOnlyDictionary<Point, int> clearance = PlaySessionFixturePlacement.ClearanceFromPieceEdge(walkablePiece);
-        foreach (string family in PlaySessionPropFamilies.All)
+        // CROPS BEFORE THE SCENERY: a crop needs soil nothing has taken, so a reservation that asks for it last finds the
+        // farm already spent and refuses the whole world (measured 2026-12-01).
+        foreach (string family in PlaySessionPropFamilies.ReservationOrder)
         {
             if (!wantedByFamily.TryGetValue(family, out int wanted))
                 throw new InvalidOperationException($"fixture_native_local_play_session_prop_family_unbudgeted:{family}");
