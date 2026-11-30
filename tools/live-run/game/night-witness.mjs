@@ -28,5 +28,17 @@ export function sleepWitnessesFromReceipts(receipts = []) {
     if (TERMINAL_STATES.has(receipt?.state)) grouped.terminal = receipt;
     byRequest.set(requestId, grouped);
   }
-  return Object.freeze([...byRequest.values()].map((entry) => Object.freeze(entry)));
+  // WHICH NIGHT A DISPATCH BELONGS TO. A crossing closes the night it crossed (`day_before` in its own
+  // evidence), and every dispatch that came before it - including the ones a modal refused - belongs to that
+  // night. Without this, a run that crossed on time still reported "sleep refused" from an earlier attempt of the
+  // same night (measured 2026-11-30: `paired-verify-50`'s S3 crossed at 21:40 and the report also carried
+  // `actor_held_by_modal`).
+  let night = 1;
+  const nights = [];
+  for (const entry of byRequest.values()) {
+    const crossed = entry.terminal?.state === "succeeded" && entry.terminal?.reasonCode === "day_advanced";
+    nights.push(Object.freeze({ ...entry, night }));
+    if (crossed) night += 1;
+  }
+  return Object.freeze(nights);
 }

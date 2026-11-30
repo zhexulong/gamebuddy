@@ -93,7 +93,46 @@ export function sleepReceiptOf(witness) {
  */
 export function judgeUncrossedNight({ witnesses = [] } = {}) {
   if (witnesses.length === 0)
-    return Object.freeze({ reasonCode: COMPANION_DID_NOT_SLEEP, sleepReceipt: null, refusal: null });
+    return Object.freeze({ reasonCode: COMPANION_DID_NOT_SLEEP, sleepReceipt: null, refusal: null, nights: Object.freeze([]) });
+
+  // ONE QUESTION PER NIGHT, AND ONLY FOR A NIGHT THAT DID NOT CROSS. A refusal on a night that later crossed is
+  // evidence about how the night went, not a verdict about it: measured 2026-11-30 (`paired-verify-50`), the S3
+  // crossing at 21:40 was reported beside `actor_held_by_modal` from an earlier attempt of the same night, so
+  // the run said both "crossed" and "refused". The nights are grouped here and the LAST one is judged; every
+  // earlier night's refusal is published as evidence.
+  const groups = new Map();
+  for (const witness of witnesses) {
+    const night = Number.isInteger(witness.night) ? witness.night : 1;
+    const bucket = groups.get(night) ?? [];
+    bucket.push(witness);
+    groups.set(night, bucket);
+  }
+  const nights = Object.freeze(
+    [...groups.entries()]
+      .sort((left, right) => left[0] - right[0])
+      .map(([night, bucket]) =>
+        Object.freeze({
+          night,
+          crossed: bucket.some((witness) => witness.terminal !== null && isCrossing(witness.terminal)),
+          refusals: Object.freeze(
+            bucket
+              .filter((witness) => witness.terminal !== null && REFUSAL_STATES.has(witness.terminal.state))
+              .map((witness) => Object.freeze({ code: witness.terminal.reasonCode, target: targetOf(witness) })),
+          ),
+        }),
+      ),
+  );
+  const lastNight = nights[nights.length - 1]?.night ?? 1;
+  witnesses = witnesses.filter((witness) => (Number.isInteger(witness.night) ? witness.night : 1) === lastNight);
+  if (witnesses.length === 0)
+    return Object.freeze({ reasonCode: COMPANION_DID_NOT_SLEEP, sleepReceipt: null, refusal: null, nights });
+  if (nights[nights.length - 1]?.crossed === true)
+    return Object.freeze({
+      reasonCode: null,
+      sleepReceipt: sleepReceiptOf(witnesses[witnesses.length - 1]),
+      refusal: null,
+      nights,
+    });
 
   const waiting = witnesses.find((witness) => witness.terminal?.reasonCode === OTHER_PLAYER_OWNS_THE_BARRIER);
   if (waiting !== undefined) {
@@ -101,6 +140,7 @@ export function judgeUncrossedNight({ witnesses = [] } = {}) {
       reasonCode: COMPANION_SLEPT_HOST_PLAYER_DID_NOT,
       sleepReceipt: sleepReceiptOf(waiting),
       refusal: null,
+      nights,
     });
   }
 
@@ -114,6 +154,7 @@ export function judgeUncrossedNight({ witnesses = [] } = {}) {
       reasonCode: `${COMPANION_SLEEP_REFUSED}:${code}`,
       sleepReceipt: sleepReceiptOf(declined),
       refusal: Object.freeze({ code, target: targetOf(declined) }),
+      nights,
     });
   }
 
@@ -122,13 +163,14 @@ export function judgeUncrossedNight({ witnesses = [] } = {}) {
   // answered rather than read: every witness crossed, `find` returned undefined, and reading `.terminal` off it threw
   // `TypeError: Cannot read properties of undefined` - the one good night was the one that crashed the run.
   if (other === undefined) {
-    return Object.freeze({ reasonCode: null, sleepReceipt: sleepReceiptOf(witnesses[witnesses.length - 1]), refusal: null });
+    return Object.freeze({ reasonCode: null, sleepReceipt: sleepReceiptOf(witnesses[witnesses.length - 1]), refusal: null, nights });
   }
   const state = other.terminal === null ? "in_flight" : `${other.terminal.state}/${other.terminal.reasonCode}`;
   return Object.freeze({
     reasonCode: `${COMPANION_SLEEP_UNRESOLVED}:${state}`,
     sleepReceipt: sleepReceiptOf(other),
     refusal: null,
+    nights,
   });
 }
 

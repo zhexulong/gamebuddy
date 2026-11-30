@@ -266,3 +266,34 @@ test("a night where every dispatch crossed has no reason to give, and does not t
   assert.equal(verdict.reasonCode, null, "a crossed night is not an unresolved one");
   assert.equal(verdict.sleepReceipt?.requestId, "sleep-ok");
 });
+
+// MEASURED 2026-11-30 (`paired-verify-50`). The S3 night crossed at 21:40, and an EARLIER attempt of that same
+// night had come back `actor_held_by_modal` (a level-up menu). The report carried both facts as if they were one
+// verdict: "crossed" from the slice and "sleep refused" from the judge. A night that crossed has no uncrossed
+// verdict to give; the refusal is evidence about how it went.
+test("a refusal on a night that later crossed is evidence, not a verdict", () => {
+  const witnesses = [
+    { requestId: "r1", night: 1, accepted: null, terminal: { state: "rejected", reasonCode: "actor_held_by_modal" } },
+    { requestId: "r2", night: 1, accepted: null, terminal: { state: "succeeded", reasonCode: "day_advanced" } },
+    { requestId: "r3", night: 2, accepted: null, terminal: { state: "succeeded", reasonCode: "day_advanced" } },
+  ];
+  const verdict = judgeUncrossedNight({ witnesses });
+  assert.equal(verdict.reasonCode, null, "the last night crossed, so there is no uncrossed night to explain");
+  assert.deepEqual(
+    verdict.nights.map((night) => ({ night: night.night, crossed: night.crossed, refused: night.refusals.map((r) => r.code) })),
+    [
+      { night: 1, crossed: true, refused: ["actor_held_by_modal"] },
+      { night: 2, crossed: true, refused: [] },
+    ],
+    "the modal refusal is still named, on the night it happened",
+  );
+});
+
+test("a refused last night is still a refusal, and the nights before it say nothing", () => {
+  const witnesses = [
+    { requestId: "r1", night: 1, accepted: null, terminal: { state: "succeeded", reasonCode: "day_advanced" } },
+    { requestId: "r2", night: 2, accepted: null, terminal: { state: "rejected", reasonCode: "actor_held_by_modal" } },
+  ];
+  const verdict = judgeUncrossedNight({ witnesses });
+  assert.equal(verdict.reasonCode, "companion_sleep_refused:actor_held_by_modal");
+});
