@@ -4,7 +4,7 @@ import { dirname, join, resolve } from "node:path";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
 
-import { attributeTurnSpeech, bubbleFragment } from "./turn-speech.mjs";
+import { attributeTurnSpeech, bubbleFragment, readBubbleCadence } from "./turn-speech.mjs";
 
 const piece = (text) => Object.freeze({ text });
 
@@ -142,4 +142,20 @@ test("the refused bubble is round89's own, when that bundle is still on this mac
   // The window it was attributed to is the bundle's own turn record: day 2's turn, index 17 in its 11..25 range.
   const turn = bundle.sessionTurns.find((entry) => entry.spokenFromIndex <= 17 && entry.spokenToIndex > 17);
   assert.equal(turn.day, 2);
+});
+
+test("a cadence says how close together the bubbles came", () => {
+  // paired-verify-66 delivered 13 bubbles whose shortest gap was 6,681 ms while the single lane's was 47,360 ms, and no
+  // reading in the report could say so: the count was there, the spacing was not.
+  const measured = readBubbleCadence([{ atMs: 1_000 }, { atMs: 7_681 }, { atMs: 200_000 }]);
+  assert.equal(measured.state, "measured");
+  assert.equal(measured.shortestGapMs, 6_681);
+  assert.equal(measured.bubbles, 3);
+});
+
+test("a cadence nobody could measure is not a passing one", () => {
+  assert.equal(readBubbleCadence([]).state, "not_measured");
+  assert.equal(readBubbleCadence([{ atMs: 5 }]).state, "not_measured");
+  // Two bubbles sharing one instant have no gap to grade; that is an absent reading, not a perfect cadence.
+  assert.equal(readBubbleCadence([{ atMs: 5 }, { atMs: 5 }]).state, "not_measured");
 });

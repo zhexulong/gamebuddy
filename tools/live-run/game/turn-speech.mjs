@@ -77,6 +77,43 @@ export function bubbleFragment(text, locale = null) {
  * position, so a refusal can be found in the artifact it came from.
  * </p>
  */
+/**
+ * HOW CLOSE TOGETHER SHE SPOKE.
+ *
+ * <p>
+ * The bubble count says she talked; it does not say whether she talked twice a second. The single lane's speech gate
+ * already owns that judgement (`a_seven_second_gap_is_a_metronome`, floor ten seconds), and it had nothing to read on
+ * a paired artifact: `paired-verify-66` delivered 13 bubbles whose shortest gap was 6,681 ms against the single lane's
+ * 47,360 ms, and no reading in the report could have shown it.
+ * </p>
+ *
+ * <p>
+ * A cadence needs two absolute moments. Fewer than two is `not_measured`, never a passing zero.
+ * </p>
+ */
+export function readBubbleCadence(pieces) {
+  const list = Array.isArray(pieces) ? pieces : [];
+  const marks = list
+    .map((piece) => (Number.isFinite(piece?.atMs) ? piece.atMs : null))
+    .filter((value) => value !== null)
+    .sort((left, right) => left - right);
+  if (marks.length < 2) {
+    return Object.freeze({ state: "not_measured", reason: "fewer_than_two_absolute_moments", bubbles: marks.length });
+  }
+  const gaps = marks.slice(1).map((mark, position) => mark - marks[position]).filter((gap) => gap > 0);
+  if (gaps.length === 0) {
+    return Object.freeze({ state: "not_measured", reason: "no_positive_gap", bubbles: marks.length });
+  }
+  const sorted = [...gaps].sort((left, right) => left - right);
+  return Object.freeze({
+    state: "measured",
+    bubbles: marks.length,
+    shortestGapMs: sorted[0],
+    medianGapMs: sorted[Math.floor(sorted.length / 2)],
+    gaps: gaps.length,
+  });
+}
+
 export function readDeliveredBubbles(pieces) {
   const list = Array.isArray(pieces) ? pieces : [];
   const refused = [];

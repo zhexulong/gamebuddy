@@ -122,7 +122,7 @@ import { assessLiveRunArtifactFreshness } from "./lib/live-run-artifact-freshnes
 // WHAT REACHED THE PLAYER, and what the assembler refused to read as her speech. The single-player lane has published
 // this since `turn-speech.mjs`; without it a run cannot tell "she said one long paragraph" from "the bubble was never
 // delivered", and the paired stance gate reads the same text either way.
-import { readDeliveredBubbles } from "./live-run/game/turn-speech.mjs";
+import { readBubbleCadence, readDeliveredBubbles } from "./live-run/game/turn-speech.mjs";
 // IS THE NARRATIVE WORTH KEEPING? The single-player lane judges every compartment against the historian's own
 // obligations (no role labels, no transcript references, a title and a p1 present). The paired lane stored the
 // compartments and never read them, so a chapter that named the player by role read exactly like a good one.
@@ -3470,6 +3470,8 @@ export async function runPairedLiveRun({
     }),
     presentationDelivery: Object.freeze({
       ...readDeliveredBubbles(presentationPieces),
+      // HOW CLOSE TOGETHER, not only how many: the single lane's metronome gate needs this and had nothing to read here.
+      cadence: readBubbleCadence(presentationPieces),
       turnsSeen: turnsSeen.length,
       chatReceipts: receipts.filter((receipt) => receipt?.actionId === "send_multiplayer_chat").length,
     }),
