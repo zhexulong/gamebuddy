@@ -1253,7 +1253,11 @@ export const DAILY_TASK_PROMPT_ZH = Object.freeze({
   // would state a constraint nothing checks - and paired-verify-48 measured what that costs: a cabin build site
   // occupies 46-50 x 17-19, she read "in front of the door" as binding, wrote "the strip in front of the door isn't
   // viable in y17-19 across x42-61", and spent the day reconciling a demand the judge never made.
-  clear_and_plant_long_patch: `门口横着开一条长地，${CLEAR_AND_PLANT_PATCH.width} 格宽、${CLEAR_AND_PLANT_PATCH.height} 格长（${CLEAR_AND_PLANT_PATCH.width * CLEAR_AND_PLANT_PATCH.height} 格），清出来种上；门口让不开就就近另找一段，连着来就行；一次交不了这么多，就分批做，做完一批再报。`,
+  // NOT 「横着」: the declared geometry is ${CLEAR_AND_PLANT_PATCH.width} wide by ${CLEAR_AND_PLANT_PATCH.height} long, which is a
+    // NARROW TALL strip, while 横着 says wide and short. Measured 2026-12-01 (run 68): she laid the strip wide and short - the
+    // judge found "the largest rectangle found is 10x2 (20 tiles), not the declared 3x20" with 55 of 60 tiles worked. One word
+    // told her to build the transpose of what the judge measures, so the sentence now states the geometry once.
+    clear_and_plant_long_patch: `门口开一条长地，${CLEAR_AND_PLANT_PATCH.width} 格宽、${CLEAR_AND_PLANT_PATCH.height} 格长（${CLEAR_AND_PLANT_PATCH.width * CLEAR_AND_PLANT_PATCH.height} 格），清出来种上；门口让不开就就近另找一段，连着来就行；一次交不了这么多，就分批做，做完一批再报。`,
   buy_seeds_and_expand_plot:
     "屋前新开一块至少二十格的菜地；手头种子不够就去镇上商店挑合算的春菜种子买足，翻好、种满并浇透水。",
   // No number of fish and no destination: `waterTargets` is the world's own answer to "where is water I can fish",
