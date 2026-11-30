@@ -250,7 +250,12 @@ export const GAME_SURFACE_PROMPT_FLOOR: PromptFloorReading = Object.freeze({
     // Re-derived from the product's builder by the test itself: 3,683 after the card's Game-only action-wording clause
     // moved into the surface block (was 3,691, whose own history is recorded below). The token column below is the
     // 2026-11-05 MEASUREMENT.
-    systemChars: 4026,
+    // Re-derived from the product's builder by the test itself: 4,284 after `GAME_DELIVERY_READING_RULE` grew the rule
+    // that a speaking partner is answered before anything else is reported (+258 chars: the sentence plus the space it
+    // joins with; 4,026 -> 4,284). Measured against `buildGameCompanionSystemPrompt(DEFAULT_COMPANION_PRESET.profile,
+    // 'zh-CN')`, not summed by hand. The INPUT HEADER the conduct column measures is untouched, so that column stays 162
+    // and its share is re-derived: 162 / 4,284 = 0.0378.
+    systemChars: 4284,
     systemTokens: 5119,
     toolsTokens: 3552,
     // The recorded envelope plus this change's measured JSON-escaped delta (+322 characters vs remeasured_2026_11_27): the tool array
@@ -265,8 +270,8 @@ export const GAME_SURFACE_PROMPT_FLOOR: PromptFloorReading = Object.freeze({
     // list; the name is kept because the pair-budget gate reads this column, and what it measures is stated here.
     chars: 162,
     tokens: 1227,
-    // The measured slice over the measured prompt: 162 / 4,026.
-    charShareOfSystemPrompt: 0.0402,
+    // The measured slice over the measured prompt: 162 / 4,284.
+    charShareOfSystemPrompt: 0.0378,
     tokenShareOfSystemPrompt: 0.24,
   }),
   denominator: Object.freeze([
