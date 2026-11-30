@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import test from "node:test";
@@ -324,3 +324,27 @@ test("a real run dir: a clean bundle passes, round73's bundle fails, and a bundl
 //   `a_turn_reports_progress` fails quoting the bubble it read (`in 「掰下来了。这边草和石头我接着往西捋。」`); two
 //   bubbles closer than SHORTEST_BUBBLE_GAP_MS -> `speech_is_not_a_metronome:<gapMs>`; and a run directory whose
 //   bundle presented no bubble -> blocked `run_presented_no_bubble` (tools/check-live-run-speech.test.mjs)
+
+test("a paired run is graded by the cadence its own report publishes", () => {
+  const root = mkdtempSync(join(tmpdir(), "speech-paired-"));
+  mkdirSync(join(root, "trace"), { recursive: true });
+  const write = (cadence) =>
+    writeFileSync(
+      join(root, "trace", "paired-report.json"),
+      JSON.stringify({ readings: { presentationDelivery: { examined: 13, cadence } } }),
+    );
+
+  // paired-verify-66's own numbers: 13 bubbles, shortest gap 6,681 ms, under the card's 10,000 ms floor.
+  write({ state: "measured", bubbles: 13, shortestGapMs: 6_681, medianGapMs: 73_000, gaps: 12 });
+  const red = runDirChecks(root);
+  assert.equal(red.checks.find((entry) => entry.id.startsWith("speech_is_not_a_metronome:")).status, "failed");
+
+  // The single lane's own cadence on the same rule: 47,360 ms is not a metronome.
+  write({ state: "measured", bubbles: 14, shortestGapMs: 47_360, medianGapMs: 123_000, gaps: 13 });
+  const green = runDirChecks(root);
+  assert.equal(green.checks.find((entry) => entry.id.startsWith("speech_is_not_a_metronome:")).status, "passed");
+
+  // A report written before the reading existed is BLOCKED by name, never passed by absence.
+  write({ state: "not_measured", reason: "fewer_than_two_absolute_moments", bubbles: 1 });
+  assert.equal(runDirChecks(root).blocked, "paired_report_carries_no_measured_cadence");
+});

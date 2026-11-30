@@ -536,6 +536,69 @@ export function rulesChecks({ root = REPOSITORY_ROOT } = {}) {
   };
 }
 
+/**
+ * A PAIRED RUN, READ FOR THE ONE THING ITS ARTIFACT CAN ANSWER.
+ *
+ * <p>
+ * The paired lane's bundle is `trace/paired-report.json`, not `result.json`, so every paired run fell through to
+ * `result_json_unreadable` and the metronome rule graded nothing there. Measured between lanes: single 14 bubbles at a
+ * 47,360 ms shortest gap, `paired-verify-66` 13 bubbles at 6,681 ms - under the 10,000 ms floor the card's own
+ * `不报进度` family implies, with no gate able to say so.
+ * </p>
+ *
+ * <p>
+ * Only the cadence is graded here: the report publishes `presentationDelivery.cadence` and does NOT carry bubble text,
+ * so the text rules are `unmeasured` by name rather than passed by absence.
+ * </p>
+ */
+function pairedRunChecks(runDir) {
+  const reportPath = join(runDir, "trace", "paired-report.json");
+  let report = null;
+  try {
+    report = JSON.parse(readFileSync(reportPath, "utf8"));
+  } catch {
+    report = null;
+  }
+  if (report === null)
+    return {
+      checks: [{ id: "result_json_readable", status: "failed", detail: join(runDir, "result.json") }],
+      blocked: "result_json_unreadable",
+    };
+  const cadence = report?.readings?.presentationDelivery?.cadence ?? null;
+  if (cadence === null || cadence.state !== "measured")
+    return {
+      checks: [
+        {
+          id: "bubbles_delivered",
+          status: "failed",
+          detail: `${reportPath}: presentationDelivery.cadence is ${String(cadence?.state ?? "absent")} (${String(cadence?.reason ?? "no_reason")})`,
+        },
+      ],
+      blocked: "paired_report_carries_no_measured_cadence",
+    };
+  // The report publishes the SHORTEST gap rather than every gap, so that one gap is what the floor grades.
+  const metronome = readMetronome({
+    gaps: [cadence.shortestGapMs],
+    bubbles: cadence.bubbles,
+    published: cadence.shortestGapMs,
+  });
+  return {
+    checks: [
+      metronome,
+      {
+        id: "paired_report_carries_no_bubble_text",
+        status: "unmeasured",
+        detail: "the paired report publishes counts and gaps, not her lines: the text rules are not measured here",
+      },
+    ],
+    examined: cadence.bubbles,
+    bubbles: cadence.bubbles,
+    gaps: cadence.gaps,
+    gapMs: cadence.shortestGapMs,
+    gapsUnderFloor: metronome.gapsUnderFloor,
+  };
+}
+
 /** One real run: its own `result.json` and the card the run was handed. */
 export function runDirChecks(runDir, { root = REPOSITORY_ROOT } = {}) {
   const _checks = [];
@@ -546,11 +609,7 @@ export function runDirChecks(runDir, { root = REPOSITORY_ROOT } = {}) {
   } catch {
     result = null;
   }
-  if (result === null)
-    return {
-      checks: [{ id: "result_json_readable", status: "failed", detail: resultPath }],
-      blocked: "result_json_unreadable",
-    };
+  if (result === null) return pairedRunChecks(runDir);
   const card = readCard({ root, cardPath: CARD_PATH });
   const { rules, bindings } = rulesUnderTest(card);
   if (rules.length === 0)
