@@ -2686,6 +2686,27 @@ export async function runPairedLiveRun({
    * inside it are judged by `judgeTaskPurpose` - the single-player acceptance. Called once per run-day, so day two is a day
    * and not a repeat of day one.
    */
+  const dayMaxLineArmed = [];
+  const dayTaskArrivals = [];
+  const dayLineArrivalCount = () => dayTaskArrivals.filter((arrived) => arrived === true).length;
+  /**
+   * ARMED IS NOT SPOKEN. `paired-verify-66` day two recorded `spoken: true` with a dispatched voice step and no turn at
+   * all (`turns: []`, `produced: []`, `timedOut: false`), then judged her on a fishing task that never reached her.
+   * We can always say a line was handed over; "she heard it" needs a turn to have come back.
+   */
+  const describeTaskSpoken = async (lines) => {
+    const delivery = await askCompanion(lines);
+    const arrived =
+      (Array.isArray(delivery?.turns) ? delivery.turns.length : 0) > 0 ||
+      (Array.isArray(delivery?.produced) ? delivery.produced.length : 0) > 0;
+    const base = { armed: true, sentence: lines.join(" "), delivery };
+    if (arrived) return Object.freeze({ ...base, spoken: true });
+    return Object.freeze({
+      ...base,
+      spoken: false,
+      reason: delivery?.timedOut === true ? "armed_but_no_turn_arrived_before_the_window" : "armed_but_no_turn_arrived",
+    });
+  };
   const runADayOfTheRotation = async ({ dayOf, budgetMs, speakTheTask = false }) => {
     const dayOpenedAtMs = now();
     const taskId = dayTaskSchedule({ runOffset, judgesAPublishedFact: () => true })(dayOf);
@@ -2715,7 +2736,7 @@ export async function runPairedLiveRun({
           });
     const saidIt = speakTheTask === true && dayLines.length > 0;
     const taskSpoken = saidIt
-      ? Object.freeze({ spoken: true, sentence: dayLines.join(" "), delivery: await askCompanion(dayLines) })
+      ? await describeTaskSpoken(dayLines)
       : Object.freeze({
           spoken: false,
           reason: speakTheTask === true ? "task_has_no_sentence" : "spoken_by_the_morning_intro",
@@ -2884,6 +2905,8 @@ export async function runPairedLiveRun({
     // A DAY WHOSE CLOCK DID NOT MOVE IS ITS OWN READING: the world pauses while a client sits in a sleep summary, so a window can
     // end with no threshold armed and the clock at the hour it opened on (measured 2026-11-27: day two read 06:00 with `steps=[]`).
     // Naming it keeps "the run saw nothing" apart from "the harness stopped early".
+    dayMaxLineArmed.push(report.taskSpoken?.armed === true);
+    dayTaskArrivals.push(report.taskSpoken?.spoken === true);
     dayReports.push(report);
     timeline({ atMs: now() - startedAtMs, type: "day_report", payload: report });
     print(
@@ -3549,7 +3572,13 @@ export async function runPairedLiveRun({
     // every line spoken through the Host player's own script, and whether the Host lay down after HER night began
     // (the follow) rather than before it (the race).
     multiplayer: Object.freeze({
-      spokenLines: spokeCount,
+      // ARMED IS NOT ARRIVED. `spokeCount` counts the lines handed to the Host to say; a line can be armed and produce no
+    // turn at all (`paired-verify-66` day two: voice_6 dispatched, `turns: []`, `produced: []`, no timeout). They were
+    // published under one name, `spokenLines`, so "we said it" and "she heard it" could not be told apart.
+    armedLines: spokeCount,
+    arrivedLines: dialogueResults.filter((entry) => entry?.reply?.arrived === true).length,
+    taskLinesArmed: dayMaxLineArmed.filter((armed) => armed === true).length,
+    taskLinesArrived: dayLineArrivalCount(),
       askedGates: dialogueResults.length,
       answeredGates: dialogueResults.filter((entry) => entry.reply?.arrived === true).length,
       herBedtime: s3HerBedtime,

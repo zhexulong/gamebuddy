@@ -1953,7 +1953,13 @@ test("a scheduled line due at noon is spoken and judged on her chat answer", asy
     // The daily set is the night and the memory, so two slice lines and the gate`s travel through his mouth - PLUS one line per
     // later day that had to STATE ITS OWN TASK (`taskSpoken.spoken`), which is why the count is derived and not a constant.
     const statedTaskDays = (report.days ?? []).filter((day) => day.taskSpoken?.spoken === true).length;
-    assert.equal(report.multiplayer.spokenLines, 3 + statedTaskDays);
+    // ARMED, not arrived: the count is lines handed to the Host, and a day that states its own task arms one more.
+  assert.equal(report.multiplayer.armedLines, 3 + report.multiplayer.taskLinesArmed);
+  // ARRIVED is its own count, and in this fixture the two never coincide: three lines were armed, one gate was answered by
+  // a chat receipt, and the rest are the "never_answered" case this world is built to produce.
+  assert.equal(report.multiplayer.arrivedLines, 1, "one gate reply arrived");
+  assert.equal(report.multiplayer.taskLinesArrived, statedTaskDays, "a day's own line arrived when its task says so");
+  assert.ok(report.multiplayer.taskLinesArmed >= report.multiplayer.taskLinesArrived, "armed is not smaller than arrived");
     assert.equal(report.multiplayer.askedGates, 1);
     assert.equal(report.multiplayer.answeredGates, 1, "her chat receipt answered the gate");
     assert.equal(report.multiplayer.hostSleptAfterHerBedtime, false, "this world never began a night");
