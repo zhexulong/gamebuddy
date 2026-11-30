@@ -2266,6 +2266,18 @@ export async function runPairedLiveRun({
     // it never wrote (`design/operations/paired-live-instrumentation.md`).
     evidenceBundle: describeEvidenceBundle(dirname(traceDir)),
             artifactFreshness: artifactFreshnessAtStart,
+            // THE ONES THAT COST NOTHING ARE TAKEN EVERY TIME. These three read what the run already holds - her own
+            // sleep receipts, the turns it recorded, the bubbles it presented - so a run killed at its budget still
+            // says how the night went and whether she answered (`design/operations/paired-live-instrumentation.md`:
+            // the checkpoint and the report share one assembly, and a reading that only exists after the last slice
+            // is named rather than silent).
+            nightVerdict: judgeUncrossedNight({ witnesses: sleepWitnessesFromReceipts(receipts) }),
+            turnSettled: Object.freeze(dialogueResults.map((entry) => entry.turn).filter((turn) => turn !== undefined)),
+            presentationDelivery: Object.freeze({
+              ...readDeliveredBubbles(presentationPieces),
+              turnsSeen: turnsSeen.length,
+              chatReceipts: receipts.filter((receipt) => receipt?.actionId === "send_multiplayer_chat").length,
+            }),
             // THE ONES THAT NEED THE RUN TO END SAY SO. A checkpoint that simply omitted them let a killed run look
             // as if four readings did not exist, when in fact they are assembled after the last slice (breadth
             // needs the baseline read and the whole receipt set; the rubric opens the context database).
