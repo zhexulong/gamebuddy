@@ -3489,6 +3489,9 @@ export async function runPairedLiveRun({
         Object.freeze({
           dayOf: entry.dayOf,
           taskId: entry.taskId,
+          // THE PROJECTION IS THE ARTIFACT: a field added to the day record and not listed here never reaches the
+          // report (measured in paired-verify-64, which carried no dayWallClockMs while the day objects did).
+          dayWallClockMs: entry.dayWallClockMs,
           accepted: entry.purpose?.state === "achieved",
           purpose: entry.purpose,
           endedBy: entry.endedBy,
