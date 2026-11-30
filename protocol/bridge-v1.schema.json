@@ -2316,13 +2316,16 @@
           "maximum": 20
         },
         "health": {
-          "const": 1
+          "description": "Durability left out of a mature tree's 10. A tree is felled at <= 0, and an axe swing removes 1 or more, so this is a reading of one tree rather than a flag.",
+          "type": "number",
+          "exclusiveMinimum": 0,
+          "maximum": 10
         },
         "stump": {
           "const": false
         },
         "moss": {
-          "const": false
+          "type": "boolean"
         },
         "tapped": {
           "const": false
@@ -2370,10 +2373,12 @@
           "const": true
         },
         "moss": {
-          "const": false
+          "type": "boolean",
+          "description": "Whether the felled tree still carries moss. Published rather than pinned: the engine clears a tap on the felling swing but clears moss for a stump on the next day update, so this is a reading."
         },
         "tapped": {
-          "const": false
+          "type": "boolean",
+          "description": "Whether a tapper stands on this felled tree. The felling swing clears the tap (`Tree.cs:1488`) and a tapper cannot be placed on a stump, so this reads false today - and it is a reading of the engine's own field, not a constant the contract can only ever repeat."
         }
       }
     },
@@ -6270,7 +6275,12 @@
         "hoed",
         "watered",
         "crop",
-        "passable"
+        "passable",
+        "treeSpecies",
+        "treeGrowthStage",
+        "treeMoss",
+        "treeStump",
+        "treeTapped"
       ],
       "properties": {
         "x": {
@@ -6303,6 +6313,27 @@
         },
         "crop": {
           "type": "boolean"
+        },
+        "treeSpecies": {
+          "type": ["string", "null"],
+          "maxLength": 32,
+          "description": "Species of the tree standing on this tile, in the engine id; null when no tree stands here. Added because occupantKind - tree is a category, not a fact: a promise about one tree could not be answered by any channel while this row published only the category."
+        },
+        "treeGrowthStage": {
+          "type": ["integer", "null"],
+          "minimum": 0,
+          "maximum": 20
+        },
+        "treeMoss": {
+          "type": ["boolean", "null"],
+          "description": "True when the tree on this tile carries moss - a fact a player sees and the game acts on. The five `tree*` fields are why this row can answer about ONE tree: `occupantKind` says a tree stands here, and a promise about a mossy, tapped or felled tree needs the tree's own state."
+        },
+        "treeStump": {
+          "type": ["boolean", "null"]
+        },
+        "treeTapped": {
+          "type": ["boolean", "null"],
+          "description": "True when a tapper stands on this tree. Null on a tile with no tree, never false."
         },
         "passable": {
           "description": "Whether the native planner would step onto this tile now - `StardewBodyController.IsWalkableTile`, the wrapper over the admission test `PathFindController.cs:222` makes. A reading of one instant.",

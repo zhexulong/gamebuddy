@@ -2534,8 +2534,10 @@ export function selectObservedRows(
     const insideExtent = extent !== undefined && x >= extent.x0 && x <= extent.x1 && y >= extent.y0 && y <= extent.y1;
     const insidePublicationWindow =
       readableActor &&
-      Math.max(Math.abs(x - (actor as Readonly<{ x: number; y: number }>).x), Math.abs(y - (actor as Readonly<{ x: number; y: number }>).y)) <=
-        TARGET_DISCOVERY_RADIUS_TILES;
+      Math.max(
+        Math.abs(x - (actor as Readonly<{ x: number; y: number }>).x),
+        Math.abs(y - (actor as Readonly<{ x: number; y: number }>).y),
+      ) <= TARGET_DISCOVERY_RADIUS_TILES;
     if (!insideExtent || !insidePublicationWindow) tilesUnreadable.add(key);
   }
   const unreadableNamed = [...tilesUnreadable]
@@ -2650,9 +2652,7 @@ function renderSelectionAnswer(answer: FamilySelectionAnswer, revision: number):
   // 2026-11-30 (`paired-verify-51`): she asked 42..61 x 17..19 from (45,9) with kinds and got `59 格未覆盖`; the
   // honest zero alone left her with nothing to act on.
   if (answer.tiles.unreadable > 0)
-    lines.push(
-      "未覆盖的格这次没有看过，不等于空：去掉 kinds 重问这块矩形（select 只给 x、y），Mod 会逐格重读。",
-    );
+    lines.push("未覆盖的格这次没有看过，不等于空：去掉 kinds 重问这块矩形（select 只给 x、y），Mod 会逐格重读。");
   const measured = answer.kinds.filter((kind) => kind.count > 0);
   const totalRows = measured.reduce((total, kind) => total + kind.count, 0);
   const totalShown = measured.reduce((total, kind) => total + kind.shown.length, 0);
@@ -2761,11 +2761,55 @@ export function selectionRectangle(selection: ObservationSelection): SelectionRe
 /** `yes`/`no`, so a row reads as a sentence rather than as a number a caller has to interpret. */
 const yesNo = (value: boolean): string => (value ? "yes" : "no");
 
+/**
+ * THE WORDS A TREE'S OWN FACTS ARE SAID IN, one presence word per fact that is TRUE and NOTHING for a fact that is
+ * false.
+ *
+ * A presence word is the shape the owner asked for: `(62,18) 青苔` says a mossy tree stands there and `(62,18)` says one
+ * stands there without moss - never `moss true` / `moss false`, because a false flag spends the line on the common case
+ * and reads as a fact when it is an absence. `treeSpecies` is printed as the engine's own id (`Oak`), which is the only
+ * species word the Mod has: a translation table here would be a second vocabulary for one fact.
+ */
+const TREE_MOSS_WORD = "青苔";
+const TREE_STUMP_WORD = "树桩";
+const TREE_TAPPED_WORD = "取汁器";
+const TREE_STAGE_WORD = "成长";
+
+/**
+ * One tree's true facts as presence words, or `null` when the row carries no tree.
+ *
+ * NULL IS NOT FALSE, and that is the whole point of the five fields: a tile no tree stands on publishes `null` for each
+ * of them, and a tile a tree stands on publishes `false` for the states it does not have. Only the second case can reach
+ * this function, so a grass tile never reads as a felled tree.
+ */
+function treePresenceWords(row: TileAreaRow): readonly string[] | null {
+  if (
+    row.treeSpecies === null &&
+    row.treeGrowthStage === null &&
+    row.treeMoss === null &&
+    row.treeStump === null &&
+    row.treeTapped === null
+  )
+    return null;
+  const words: string[] = [];
+  if (row.treeMoss === true) words.push(TREE_MOSS_WORD);
+  if (row.treeStump === true) words.push(TREE_STUMP_WORD);
+  if (row.treeTapped === true) words.push(TREE_TAPPED_WORD);
+  // THE STAGE IS A VALUE, NOT A PRESENCE: 5 and up is a mature tree and below it is a sapling, which is why it prints
+  // its number instead of a word - a caller deciding whether a tree can be chopped needs the reading, not the label.
+  if (row.treeGrowthStage !== null) words.push(`${TREE_STAGE_WORD}${String(row.treeGrowthStage)}`);
+  if (row.treeSpecies !== null) words.push(row.treeSpecies);
+  return words;
+}
+
 /** One tile row as the block prints it: the occupant word first, because that is the word a filter takes. */
 function tileRowText(row: TileAreaRow): string {
+  const tree = treePresenceWords(row);
   return `(${String(row.x)},${String(row.y)}) ${row.occupantKind} occupant=${row.occupant} tillable=${yesNo(
     row.tillable,
-  )} hoed=${yesNo(row.hoed)} watered=${yesNo(row.watered)} crop=${yesNo(row.crop)} passable=${yesNo(row.passable)}`;
+  )} hoed=${yesNo(row.hoed)} watered=${yesNo(row.watered)} crop=${yesNo(row.crop)} passable=${yesNo(row.passable)}${
+    tree === null || tree.length === 0 ? "" : ` ${tree.join(" ")}`
+  }`;
 }
 
 /**

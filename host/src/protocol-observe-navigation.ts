@@ -101,6 +101,11 @@ export type TileAreaRequest = Readonly<{ x: number; y: number; w: number; h: num
  * stands there in the words a `for_each` `where: [{ occupant: ... }]` filter uses (`TileOccupancy.Of`, the function the
  * pass's own row reads). A weed is `object` in the first and `weed` in the second; a crop tile is `none` in the first
  * and `crop` in the second, so a filter written against `occupant` claims nothing.
+ *
+ * AND THE OBJECT BEHIND THE WORD: `occupantKind: tree` is a category, so a tree's own state travels beside it - species,
+ * growth stage, moss, stump and tap. They are NULL on a tile no tree stands on, which is why they are `| null` rather
+ * than optional: the wire always writes the five keys (`JsonIgnoreCondition.Never`), and "there is no tree here" must
+ * never be spelled the same way as "a tree without moss".
  */
 export type TileAreaRow = Readonly<{
   x: number;
@@ -112,6 +117,11 @@ export type TileAreaRow = Readonly<{
   watered: boolean;
   crop: boolean;
   passable: boolean;
+  treeSpecies: string | null;
+  treeGrowthStage: number | null;
+  treeMoss: boolean | null;
+  treeStump: boolean | null;
+  treeTapped: boolean | null;
 }>;
 
 /**
@@ -448,7 +458,22 @@ export function validateTileAreaResult(value: Record<string, unknown>): string |
 function isTileAreaRow(value: unknown): value is TileAreaRow {
   return (
     isRecord(value) &&
-    hasExactKeys(value, ["x", "y", "tillable", "occupant", "occupantKind", "hoed", "watered", "crop", "passable"]) &&
+    hasExactKeys(value, [
+      "x",
+      "y",
+      "tillable",
+      "occupant",
+      "occupantKind",
+      "hoed",
+      "watered",
+      "crop",
+      "passable",
+      "treeSpecies",
+      "treeGrowthStage",
+      "treeMoss",
+      "treeStump",
+      "treeTapped",
+    ]) &&
     Number.isSafeInteger(value.x) &&
     Number.isSafeInteger(value.y) &&
     typeof value.tillable === "boolean" &&
@@ -457,7 +482,18 @@ function isTileAreaRow(value: unknown): value is TileAreaRow {
     typeof value.hoed === "boolean" &&
     typeof value.watered === "boolean" &&
     typeof value.crop === "boolean" &&
-    typeof value.passable === "boolean"
+    typeof value.passable === "boolean" &&
+    (value.treeSpecies === null || isBoundedNonEmptyString(value.treeSpecies, 32)) &&
+    (value.treeGrowthStage === null ||
+      (typeof value.treeGrowthStage === "number" &&
+        Number.isSafeInteger(value.treeGrowthStage) &&
+        value.treeGrowthStage >= 0 &&
+        value.treeGrowthStage <= 20)) &&
+    // ABSENT IS NOT FALSE. The five tree facts are `null` on a tile no tree stands on, and `false` only when a tree is
+    // there without that state; a validator that coerced one into the other is the defect this row was grown to fix.
+    (value.treeMoss === null || typeof value.treeMoss === "boolean") &&
+    (value.treeStump === null || typeof value.treeStump === "boolean") &&
+    (value.treeTapped === null || typeof value.treeTapped === "boolean")
   );
 }
 

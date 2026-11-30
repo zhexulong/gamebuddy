@@ -338,6 +338,11 @@ test("a rectangle read that did not read every tile reports the gap and does not
     watered: false,
     crop: false,
     passable: true,
+    treeSpecies: null,
+    treeGrowthStage: null,
+    treeMoss: null,
+    treeStump: null,
+    treeTapped: null,
   });
   const result: TileAreaResult = {
     status: "answered",
@@ -364,6 +369,161 @@ test("a rectangle read that did not read every tile reports the gap and does not
     `the block names what is missing rather than staying silent: ${answer.text}`,
   );
   assertReportsWithoutInstructing(answer.text, "the rectangle answer");
+});
+
+/**
+ * `a_row_states_the_state_its_producer_carries:<row>:<field>`, the PRESENCE-WORD half.
+ *
+ * A tree's own state is not printed as a value. The owner's shape is a presence word: `(62,18) 青苔` says a mossy tree
+ * stands there, and `(62,18)` says one stands there without moss - never `moss true` / `moss false`, because the false
+ * flag spends the line on the common case and reads as a fact when it is an absence. The Shipped Defect is the same one
+ * this file's other gate covers, one layer down: `tileAreaRow` carried `occupantKind: tree` and no tree fact at all, so
+ * the surface answered a question about ONE tree with a category.
+ *
+ * THE POPULATION IS THE WIRE'S (`$defs.tileAreaRow`'s fields declared with a `null` alternative), and the verdict is
+ * read off the renderer: a field that carries a value must change the line, and a boolean that is FALSE must not.
+ */
+function nullableTileRowFields(): readonly Readonly<{ field: string; type: string }>[] {
+  const schema = JSON.parse(readFileSync(WIRE_SCHEMA_PATH, "utf8")) as {
+    $defs?: Record<string, { properties?: Record<string, { type?: unknown }> }>;
+  };
+  const properties = schema.$defs?.tileAreaRow?.properties;
+  assert.ok(
+    properties !== undefined,
+    "blocked: the wire declares no `$defs.tileAreaRow.properties`, so no tile fact can be judged",
+  );
+  const fields: { field: string; type: string }[] = [];
+  for (const [field, declaration] of Object.entries(properties)) {
+    const types = declaration?.type;
+    if (!Array.isArray(types) || !types.includes("null")) continue;
+    const type = types.find((candidate) => candidate !== "null");
+    if (typeof type === "string") fields.push({ field, type });
+  }
+  return fields;
+}
+
+/** A value distinctive enough that finding it is the line printing THAT fact. */
+const PRESENCE_PROBE: Readonly<Record<string, unknown>> = Object.freeze({
+  boolean: true,
+  integer: 7,
+  number: 7.5,
+  string: "presence_probe",
+});
+
+/** One tile row of a 1x1 rectangle, rendered by the real composer; the tree facts absent unless overridden. */
+function tileRowLine(overrides: Readonly<Record<string, unknown>>): string {
+  const row = {
+    x: 62,
+    y: 18,
+    tillable: false,
+    occupant: "tree",
+    occupantKind: "tree",
+    hoed: false,
+    watered: false,
+    crop: false,
+    passable: false,
+    treeSpecies: null,
+    treeGrowthStage: null,
+    treeMoss: null,
+    treeStump: null,
+    treeTapped: null,
+    ...overrides,
+  };
+  const result = {
+    status: "answered",
+    detail: null,
+    x: 62,
+    y: 18,
+    w: 1,
+    h: 1,
+    location: "Farm",
+    revision: 383,
+    areaLimit: 100,
+    rows: [row],
+    omitted: 0,
+  } as unknown as TileAreaResult;
+  const answer = selectTileAreaRows(
+    result,
+    { predicates: [{ x: { from: 62, to: 62 }, y: { from: 18, to: 18 } }], tiles: [] },
+    6,
+    { x: 62, y: 18 },
+  );
+  const line = answer.text.split("\n").find((candidate) => candidate.includes("(62,18)")) ?? "";
+  // The block prefixes each kind's rows with the kind and its count (`grass 1 格：`); the ROW starts at its coordinate.
+  const at = line.indexOf("(62,18)");
+  return at < 0 ? "" : line.slice(at);
+}
+
+test("a_row_states_the_state_its_producer_carries: a presence word prints when the fact is true and says nothing when it is false", () => {
+  const fields = nullableTileRowFields();
+  // Refuse to pass on nothing: a crossing that examined no field agrees with every assertion below.
+  assert.ok(
+    fields.length > 0,
+    "blocked: the tile row declares no fact that is present-or-absent, so nothing is judged",
+  );
+  const absent = tileRowLine({});
+  const judged: string[] = [];
+  const bothWays: string[] = [];
+  for (const { field, type } of fields) {
+    const present = tileRowLine({ [field]: PRESENCE_PROBE[type] });
+    assert.notEqual(
+      present,
+      absent,
+      `a_row_states_the_state_its_producer_carries:tileAreaRow:${field}: the row carries a value and the line prints nothing (${JSON.stringify(absent)})`,
+    );
+    judged.push(field);
+    if (type !== "boolean") continue;
+    // THE OTHER DIRECTION, and the one the defect lives in: `false` is an ABSENCE here, so it must print nothing at all.
+    const falsy = tileRowLine({ [field]: false });
+    assert.equal(
+      falsy,
+      absent,
+      `a_row_states_the_state_its_producer_carries:tileAreaRow:${field}: a false fact printed something (${JSON.stringify(falsy)}); a presence word says nothing when it is false`,
+    );
+    bothWays.push(field);
+  }
+  assert.ok(
+    bothWays.length > 0,
+    `blocked: no boolean presence word was checked in both directions (judged ${judged.join(", ")})`,
+  );
+});
+
+test("a tile row states a tree's own state as presence words beside its coordinate, never as a flag", () => {
+  const mossy = tileRowLine({
+    treeSpecies: "Oak",
+    treeGrowthStage: 5,
+    treeMoss: true,
+    treeStump: false,
+    treeTapped: false,
+  });
+  assert.match(mossy, /\(62,18\)[^\n]*青苔/u, `a mossy tree says so beside its coordinate: ${mossy}`);
+  assert.match(mossy, /\(62,18\)[^\n]*Oak/u, `and the species is the engine's own word: ${mossy}`);
+  const inverse = tileRowLine({
+    treeSpecies: "Oak",
+    treeGrowthStage: 5,
+    treeMoss: false,
+    treeStump: true,
+    treeTapped: true,
+  });
+  assert.equal(inverse.includes("青苔"), false, `a tree without moss says nothing about moss: ${inverse}`);
+  assert.match(inverse, /树桩/u, `a stump says so: ${inverse}`);
+  assert.match(
+    inverse,
+    /\(62,18\)[^\n]*树桩[^\n]*取汁器[^\n]*Oak/u,
+    `several features print as a run of words: ${inverse}`,
+  );
+  for (const line of [mossy, inverse])
+    assert.equal(
+      /(?:moss|treeMoss|stump|treeStump|tapped|treeTapped)\s*[=:]\s*(?:true|false)/u.test(line),
+      false,
+      `a fact is never printed as a flag: ${line}`,
+    );
+  // A TILE NO TREE STANDS ON keeps every word it had and gains none: the presence words are the tree's, not the row's.
+  assert.equal(
+    tileRowLine({ occupant: "grass", occupantKind: "grass", tillable: true, passable: true }),
+    "(62,18) grass occupant=grass tillable=yes hoed=no watered=no crop=no passable=yes",
+    "a treeless tile reads exactly as it did before the tree facts existed",
+  );
 });
 
 // ---------------------------------------------------------------------------------------------------------------
@@ -981,12 +1141,8 @@ test("every tilled-tile family prints its ground, not only the two that carried 
         ...doorstep,
       },
     ],
-    clearHoeDirtTargets: [
-      { targetId: "clear_1", location: "Farm", crop: false, ground: true, ...doorstep },
-    ],
-    artifactSpotResultTargets: [
-      { targetId: "dug_1", location: "Farm", crop: false, ground: true, ...doorstep },
-    ],
+    clearHoeDirtTargets: [{ targetId: "clear_1", location: "Farm", crop: false, ground: true, ...doorstep }],
+    artifactSpotResultTargets: [{ targetId: "dug_1", location: "Farm", crop: false, ground: true, ...doorstep }],
   } as unknown as Snapshot);
   const rendered = new Map(families.map((entry) => [entry.family, entry.rendered]));
   assert.deepEqual(
@@ -1244,7 +1400,16 @@ test("a_building_she_stands_against_prints_its_footprint_and_one_across_the_farm
   // read as a structure whose porch is exactly those tiles.
   const longPorch = lineOf({
     tile: { x: 29, y: 24 },
-    farmBuildingTargets: [{ ...silo, ownTiles: [{ x: 27, y: 25 }, { x: 28, y: 25 }], ownTilesOmitted: 2 }],
+    farmBuildingTargets: [
+      {
+        ...silo,
+        ownTiles: [
+          { x: 27, y: 25 },
+          { x: 28, y: 25 },
+        ],
+        ownTilesOmitted: 2,
+      },
+    ],
   });
   assert.ok(
     longPorch.includes("脚前石阶 27,25 到 28,25（另有 2 格没列）"),

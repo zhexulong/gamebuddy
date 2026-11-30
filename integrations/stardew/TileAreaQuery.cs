@@ -114,6 +114,15 @@ internal static class TileAreaQuery
     private static BridgeTileAreaRow DescribeTile(GameLocation location, Farmer actor, int x, int y)
     {
         HoeDirt? soil = location.GetHoeDirtAtTile(new Vector2(x, y));
+        // THE TREE IS READ ONCE, the same way the soil is, so the five facts below cannot describe five different readings
+        // of one tile. A tile with no tree publishes NULL rather than false: "there is no tree here" and "a tree without
+        // moss" are two facts, and the row that conflated them would make every grass tile look like a felled tree.
+        var tile = new Vector2(x, y);
+        StardewValley.TerrainFeatures.Tree? tree =
+            location.terrainFeatures.TryGetValue(tile, out StardewValley.TerrainFeatures.TerrainFeature feature)
+                && feature is StardewValley.TerrainFeatures.Tree found
+                ? found
+                : null;
         return new BridgeTileAreaRow(
             X: x,
             Y: y,
@@ -123,7 +132,12 @@ internal static class TileAreaQuery
             Hoed: soil is not null,
             Watered: soil is not null && soil.state.Value == HoeDirt.watered,
             Crop: soil?.crop is not null,
-            Passable: StardewBodyController.IsWalkableTile(location, actor, new Vector2(x, y)));
+            Passable: StardewBodyController.IsWalkableTile(location, actor, tile),
+            TreeSpecies: tree?.treeType.Value,
+            TreeGrowthStage: tree?.growthStage.Value,
+            TreeMoss: tree?.hasMoss.Value,
+            TreeStump: tree?.stump.Value,
+            TreeTapped: tree?.tapped.Value);
     }
 
     /// <summary>
