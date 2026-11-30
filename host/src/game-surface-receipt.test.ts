@@ -575,11 +575,13 @@ function journalRow(
 }
 
 /** A `BodyProgramStatusResult` the wire accepts: the payload `stardew_action_program_status` answers by id. */
+type JournalPayload = Readonly<{ code: "found"; snapshot: Readonly<Record<string, unknown>> }>;
+
 function journalFor(
   programId: string,
   state: string,
   rows: readonly Readonly<Record<string, unknown>>[],
-): Readonly<{ code: "found"; snapshot: Readonly<Record<string, unknown>> }> {
+): JournalPayload {
   const payload = {
     code: "found",
     snapshot: {
@@ -598,21 +600,21 @@ function journalFor(
     null,
     `${programId}: the payload this gate reads must be one the wire accepts`,
   );
-  return payload as unknown as Readonly<{ code: "found"; snapshot: Readonly<Record<string, unknown>> }>;
+  return payload as unknown as JournalPayload;
 }
 
 /** What one submission answered, and the numbers the three properties are read from. */
 type PlanAnswerCase = Readonly<{
   /** `<tool>:<what the plan is>` - the name a failure prints. */
   site: string;
-  /** The nodes the submitted program carries, from the compiler's own program. */
-  nodes: number;
+  /** The nodes the submitted program carries, by id, from the compiler's own program. */
+  nodeIds: readonly string[];
   /** The bytes of the text the model reads (`planDetails` serialises this object). */
   bytes: number;
   answer: Readonly<Record<string, unknown>>;
   counts: Readonly<Record<string, number>>;
-  /** The journal payload the same `programId` answers with. */
-  journalNodes: readonly Readonly<Record<string, unknown>>[];
+  /** The journal payload the same `programId` answers with: the handle `stardew_action_program_status` reads. */
+  journal: JournalPayload;
   /** What the answer was composed FROM, so the falsifier below measures the same program rather than a different one. */
   before: Readonly<Record<string, unknown>>;
 }>;
@@ -641,11 +643,11 @@ function planAnswerCase(
   const published = planWorkAnswer({ compiled, programId, submitted: "accepted", accepted: true, answer: batch, beside });
   return Object.freeze({
     site,
-    nodes: nodes.length,
+    nodeIds: Object.freeze(nodes.map((node) => node.nodeId)),
     bytes: Buffer.byteLength(JSON.stringify(published), "utf8"),
     answer: published,
     counts: (published.counts as Readonly<Record<string, number>> | undefined) ?? EMPTY_COUNTS,
-    journalNodes: rows,
+    journal,
     before: planWorkAnswer({
       compiled,
       programId,
@@ -778,12 +780,12 @@ function planAnswerVerdict(cases: readonly PlanAnswerCase[] = planAnswerCases())
     const unreadable = entry.counts.unreadable ?? 0;
     // THE COUNTS COVER THE WHOLE PROGRAM: every submitted node lands in exactly one bucket, or is the Host's own
     // unreadable row, and the total is the program's size whatever the lists were cut to.
-    if (counted + unreadable === entry.counts.total && entry.counts.total === entry.nodes) countsCoverTotal += 1;
+    if (counted + unreadable === entry.counts.total && entry.counts.total === entry.nodeIds.length) countsCoverTotal += 1;
     else
       findings.push(
         `a_plan_answer_is_a_bounded_slice:${entry.site} - the buckets count ${String(counted)}+${String(
           unreadable,
-        )} of a stated ${String(entry.counts.total)} over a program of ${String(entry.nodes)} nodes`,
+        )} of a stated ${String(entry.counts.total)} over a program of ${String(entry.nodeIds.length)} nodes`,
       );
     const unpopulated = unpopulatedLists(entry.answer);
     const failures = entry.answer.failures;
@@ -811,11 +813,12 @@ function planAnswerVerdict(cases: readonly PlanAnswerCase[] = planAnswerCases())
     if (carried.length > 0)
       findings.push(`a_plan_answer_is_a_bounded_slice:${entry.site} - it still carries ${carried.join(", ")}`);
     // And the same facts are on the journal payload the same id answers with, so "moved" is not "lost".
-    const readableById = entry.journalNodes.length === entry.counts.total;
+    const journalRows = (entry.journal.snapshot.nodes ?? []) as readonly unknown[];
+    const readableById = journalRows.length === entry.counts.total;
     if (!readableById)
       findings.push(
         `a_plan_answer_is_a_bounded_slice:${entry.site} - the journal the id reads holds ${String(
-          entry.journalNodes.length,
+          journalRows.length,
         )} rows against a stated total of ${String(entry.counts.total)}`,
       );
     if (carried.length === 0 && readableById) carriesTheProgram += 1;
@@ -852,7 +855,7 @@ function planAnswerVerdict(cases: readonly PlanAnswerCase[] = planAnswerCases())
  */
 function preChangeBeside(
   batch: ReturnType<typeof planBatchAnswer>,
-  journal: Readonly<{ code: "found"; snapshot: Readonly<Record<string, unknown>> }>,
+  journal: JournalPayload,
 ): Readonly<Record<string, unknown>> {
   return { ...HELD_BESIDE, nodes: batch.nodes, status: journal, ...boundObservedSnapshot(planSnapshot()) };
 }
@@ -899,6 +902,190 @@ test("the plan answer that carried the program back is RED on this gate's own pr
   process.stdout.write(`\npre-change answers: ${over.map((entry) => `${entry.site}=${String(entry.before)}B`).join(" · ")}\n`);
 });
 
+/**
+ * `a_plan_answer_names_a_handle_that_still_holds_the_program:<site>` - the id the answer states is a handle that opens.
+ *
+ * <p>
+ * THE OTHER HALF OF THE CEILING, and the half a trim breaks in silence. The gate above proves the answer is a bounded
+ * slice and that the program is no longer in its text; a future trim that ALSO emptied the reader it points at passes it
+ * unchanged, because a bounded answer looks the same whether or not the program behind it can still be read. What is gone
+ * then is the only copy. MEASURED in `paired-verify-57`: five plan answers, 16 KB in total, ZERO of them carrying a
+ * `nodes` array - `stardew_plan_work` is a receipt and `stardew_action_program_status` is her program (36 KB on the same
+ * run, by design: it is the handle).
+ * </p>
+ *
+ * <p>
+ * THE PROPERTY IS TWO-SIDED. For every program an answer named, reading the id THE ANSWER STATES - not a variable kept
+ * beside it - must answer a payload the wire accepts, and that payload must hold every node of the compiled program at
+ * exactly the count `counts.total` stated. A handle counted short leaves her a number and no program; a handle answering a
+ * DIFFERENT program pairs real rows with the wrong count, so the node ids are compared and not only how many there are.
+ * And an id no program was submitted under must answer nothing, or "the read" is whatever the journal last held.
+ * </p>
+ *
+ * <p>
+ * THE POPULATION IS THE GATE ABOVE'S (`planAnswerCases`), so the two halves of one contract cannot drift onto different
+ * programs: the 3x20 patch, the plan inside the recipe's step count, the plan whose rows carry the 4,096-character proof
+ * fields, and the one that bound every reading the snapshot could answer.
+ * </p>
+ *
+ * <p>
+ * WHAT IT DOES NOT DRIVE, said rather than implied: the Mod's journal itself. The payload is built by the reader the
+ * answer was composed from (`planBatchAnswer`) and accepted by the wire validator the tool applies to what the Mod
+ * answers (`validateBodyProgramStatusResult`), and the tool hands that payload on unchanged - `toolResult(tracked.result,
+ * ...)`, pinned by "plan answers are still the ones the mounted tools return" - so what is read here by id is what
+ * `stardew_action_program_status { programId }` answers.
+ * </p>
+ */
+
+const PROGRAM_HANDLE_GATE = "a_plan_answer_names_a_handle_that_still_holds_the_program";
+
+/** The handle, keyed the way the Mod keys its journal: the program id the caller was handed, and what it answers. */
+function programJournalById(cases: readonly PlanAnswerCase[]): Map<string, JournalPayload> {
+  const journal = new Map<string, JournalPayload>();
+  for (const entry of cases) {
+    const programId = entry.journal.snapshot.programId;
+    assert.equal(typeof programId, "string", `${entry.site}: the journal payload this gate reads states no programId`);
+    journal.set(programId as string, entry.journal);
+  }
+  return journal;
+}
+
+/** One read of the handle: the payload that id answers, validated by the wire before any row of it is believed. */
+type ProgramRead = Readonly<{
+  found: boolean;
+  /** What `validateBodyProgramStatusResult` said about the payload, or `null` when the id answered nothing. */
+  refusal: string | null;
+  nodeIds: readonly string[];
+  bytes: number;
+}>;
+
+function readProgramById(journal: ReadonlyMap<string, JournalPayload>, programId: string): ProgramRead {
+  const payload = journal.get(programId);
+  if (payload === undefined) return Object.freeze({ found: false, refusal: null, nodeIds: [], bytes: 0 });
+  const refusal = validateBodyProgramStatusResult(payload as unknown as Record<string, unknown>);
+  const rows = refusal === null ? ((payload.snapshot.nodes ?? []) as readonly Readonly<Record<string, unknown>>[]) : [];
+  return Object.freeze({
+    found: true,
+    refusal,
+    nodeIds: Object.freeze(rows.map((row) => String(row.nodeId))),
+    bytes: Buffer.byteLength(JSON.stringify(payload), "utf8"),
+  });
+}
+
+type ProgramHandleVerdict = Readonly<{
+  examined: number;
+  heldByTheHandle: number;
+  keyedById: boolean;
+  /** The bytes the handle answers with, and the bytes the answer to the same program spent. */
+  handleBytes: readonly number[];
+  answerBytes: readonly number[];
+  findings: readonly string[];
+  report: string;
+}>;
+
+function programHandleVerdict(
+  cases: readonly PlanAnswerCase[] = planAnswerCases(),
+  journal: ReadonlyMap<string, JournalPayload> = programJournalById(cases),
+): ProgramHandleVerdict {
+  const findings: string[] = [];
+  const handleBytes: number[] = [];
+  const answerBytes: number[] = [];
+  let heldByTheHandle = 0;
+  for (const entry of cases) {
+    const programId = entry.answer.programId;
+    if (typeof programId !== "string" || programId.length === 0) {
+      findings.push(`${PROGRAM_HANDLE_GATE}:${entry.site} - the answer states no programId, so she has no handle to read`);
+      continue;
+    }
+    const read = readProgramById(journal, programId);
+    if (!read.found) {
+      findings.push(`${PROGRAM_HANDLE_GATE}:${entry.site} - the id the answer states (${programId}) answers nothing`);
+      continue;
+    }
+    if (read.refusal !== null) {
+      findings.push(`${PROGRAM_HANDLE_GATE}:${entry.site} - the handle answers a payload the wire refuses: ${read.refusal}`);
+      continue;
+    }
+    if (read.nodeIds.length !== entry.counts.total) {
+      findings.push(
+        `${PROGRAM_HANDLE_GATE}:${entry.site} - the handle answers ${String(read.nodeIds.length)} nodes against the ` +
+          `${String(entry.counts.total)} counts.total the answer stated`,
+      );
+      continue;
+    }
+    const missing = entry.nodeIds.filter((nodeId) => !read.nodeIds.includes(nodeId));
+    const extra = read.nodeIds.filter((nodeId) => !entry.nodeIds.includes(nodeId));
+    if (missing.length > 0 || extra.length > 0) {
+      findings.push(
+        `${PROGRAM_HANDLE_GATE}:${entry.site} - the handle answers another program: ${missing.join(",") || "no"} of hers ` +
+          `missing, ${extra.join(",") || "no"} not hers`,
+      );
+      continue;
+    }
+    heldByTheHandle += 1;
+    handleBytes.push(read.bytes);
+    answerBytes.push(entry.bytes);
+  }
+  // AN ID NOTHING WAS SUBMITTED UNDER MUST ANSWER NOTHING: otherwise the read is whatever the journal last held, and every
+  // assertion above would pass while the id in her hand meant nothing.
+  const absent = planProgramId("plan_answer_gate_absent", 0, []);
+  const keyedById = !readProgramById(journal, absent).found;
+  if (!keyedById) findings.push(`${PROGRAM_HANDLE_GATE}: an id no program was submitted under (${absent}) answered a program`);
+  return Object.freeze({
+    examined: cases.length,
+    heldByTheHandle,
+    keyedById,
+    handleBytes: Object.freeze(handleBytes),
+    answerBytes: Object.freeze(answerBytes),
+    findings: Object.freeze(findings),
+    report:
+      `${PROGRAM_HANDLE_GATE}: programs examined ${String(cases.length)} · ` +
+      `held-by-the-handle ${String(heldByTheHandle)} · keyed-by-id ${keyedById ? "yes" : "no"} · ` +
+      `handle ${handleBytes.join("/")} bytes · answer ${answerBytes.join("/")} bytes`,
+  });
+}
+
+test("a_plan_answer_names_a_handle_that_still_holds_the_program: the id the answer states reads back every node, at the count counts.total stated", () => {
+  const verdict = programHandleVerdict();
+  // The same four derived shapes the ceiling is measured on, so a zero here is a broken derivation and not a quiet tree.
+  assert.ok(verdict.examined >= 4, `blocked: ${verdict.report}`);
+  assert.deepEqual(verdict.findings, [], verdict.report);
+  assert.equal(verdict.heldByTheHandle, verdict.examined, verdict.report);
+  assert.ok(verdict.keyedById, verdict.report);
+  assert.match(
+    verdict.report,
+    /^a_plan_answer_names_a_handle_that_still_holds_the_program: programs examined \d+ · held-by-the-handle \d+ · keyed-by-id (?:yes|no) · handle \d+(\/\d+)* bytes · answer \d+(\/\d+)* bytes$/u,
+  );
+  process.stdout.write(`\n${verdict.report}\n`);
+});
+
+/**
+ * THE RED CASE, KEPT: the handle trimmed to nothing for the program the answer named.
+ *
+ * This is the trim the gate above cannot see. The plan answer is untouched and still bounded - it would pass every one of
+ * that gate's assertions - while the id it hands over answers an empty node list. The failure it must name is the program,
+ * so a reader can tell which submission lost its handle.
+ */
+test("a handle that answers no nodes for the id the answer states is RED, naming the program", () => {
+  const cases = planAnswerCases();
+  const biggest = cases.reduce((left, right) => ((right.counts.total ?? 0) > (left.counts.total ?? 0) ? right : left));
+  // The same payload, with the rows the handle was holding dropped - accepted by the wire, and empty.
+  const emptied = new Map(programJournalById(cases));
+  const withheld = emptied.get(String(biggest.answer.programId));
+  assert.ok(withheld !== undefined, `blocked: ${biggest.site} is not a key of the journal this test withholds`);
+  emptied.set(String(biggest.answer.programId), {
+    ...withheld,
+    snapshot: { ...withheld.snapshot, nodes: [] },
+  });
+  const verdict = programHandleVerdict(cases, emptied);
+  assert.equal(verdict.heldByTheHandle, cases.length - 1, verdict.report);
+  assert.equal(verdict.findings.length, 1, verdict.report);
+  assert.ok(
+    verdict.findings[0]?.startsWith(`${PROGRAM_HANDLE_GATE}:${biggest.site} - the handle answers 0 nodes`),
+    `the failure must name the program whose handle went empty, and what it answered: ${String(verdict.findings[0])}`,
+  );
+  process.stdout.write(`\n${verdict.findings[0]}\n`);
+});
 
 /**
  * `the_work_left_read_is_named_only_where_a_tile_did_not_land:<site>` - the pointer to the one reader that can say how
