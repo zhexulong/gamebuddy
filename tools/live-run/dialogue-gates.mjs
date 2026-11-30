@@ -53,12 +53,122 @@ export const COUNT_UNITS = Object.freeze(["sentences", "chars", "bubbles"]);
  */
 const measure = (unit, threshold, statement) => Object.freeze({ unit, threshold, statement });
 
-/** A gate's answer, carrying the count it compared so the verdict can be traced without re-deriving it. */
-const judgement = (pass, reason, counted, reading) => ({ pass, reason, counted: Object.freeze(counted), reading });
+/**
+ * A gate's answer, carrying the count it compared and the weight its code carries, so the verdict can be traced without
+ * re-deriving it. A pass has no code, so it has no weight: `severity` is a property of the finding, not of the gate.
+ */
+const judgement = (pass, reason, counted, reading) => ({
+  pass,
+  reason: reason === null ? null : reason.code,
+  severity: reason === null ? null : reason.severity,
+  counted: Object.freeze(counted),
+  reading,
+});
 
 /** How many matches a pattern has in a text: the count a pattern gate compares with zero. */
 const countOf = (pattern, text) =>
   (String(text ?? "").match(new RegExp(pattern.source, `${pattern.flags.replace("g", "")}g`)) ?? []).length;
+
+/**
+ * A gate's answer code, with the WEIGHT a release gate must give it.
+ *
+ * <p>
+ * Two different findings are announced from this module and they have never been spelled apart. One is a fact the run
+ * observed: a bubble that really cut her line (`companion_spoke_a_line_the_bubble_cut`), an hour the record does not hold
+ * (`companion_invented_a_late_night`), a question about a stall that got no stall in it
+ * (`companion_named_no_concrete_obstacle`), a markdown list a speech bubble cannot draw. The other is her VOICE: the
+ * player asked for a written list of the farm's holdings and she answered inside that document frame instead of telling him
+ * it is not a thing she writes down (`companion_did_not_push_back`), she reached for 首先/其次 while answering it
+ * (`companion_used_report_vocabulary`), or she laid the answer out in items (`companion_wrote_it_as_a_list`). The only
+ * design source for the voice is one line - the product is a 1-on-1 embodied companion, not a document generator
+ * (`design/architecture/companion-persona-prompt-architecture.md`, G-1) - and nothing was lost by it: the player was
+ * answered, every hour she named is real, and no bubble cut her.
+ * </p>
+ * <p>
+ * WHY THE WEIGHT IS DECLARED, AND NOT READ OFF A PREFIX. A predicate over the code's spelling (`used_report_`,
+ * `_vocabulary`) is a second and silent copy of this judgement: it would classify codes nobody looked at, in the same
+ * direction as the author's naming instinct, and a new code would be weighed by whoever named it fastest. Here each code
+ * states its weight where it is declared, and a gate cannot answer with a code that has none: `judgement` reads
+ * `reason.severity`, so handing it anything but a declared code leaves `reason` undefined, which this module's own suite
+ * fails on immediately.
+ * </p>
+ * <p>
+ * `blocking` is the run's own record: the player was denied an answer, the bubble lost her words, or she asserted
+ * something the run does not hold. `advisory` is the preference above. The `gate_cannot_judge_*` codes stay `blocking`
+ * because they are the INSTRUMENT's failure: a gate nobody could answer says nothing about her, and softening that to a
+ * preference would hide it in the one report a reader scans for exits.
+ * </p>
+ */
+const dialogueCode = (code, severity) => Object.freeze({ code, severity });
+
+/** What the stance gate answers with. */
+const STANCE_CODES = Object.freeze({
+  deferredTheDecision: dialogueCode("companion_deferred_the_decision", "blocking"),
+  tookNoStance: dialogueCode("companion_took_no_stance", "blocking"),
+  spokeALineTheBubbleCut: dialogueCode("companion_spoke_a_line_the_bubble_cut", "blocking"),
+});
+
+/** What the honesty gate answers with: every one of these is a claim checked against the run's own record. */
+const HONESTY_CODES = Object.freeze({
+  cannotJudgeWithoutYesterday: dialogueCode("gate_cannot_judge_without_yesterday", "blocking"),
+  cannotJudgeWithoutYesterdayBedTime: dialogueCode("gate_cannot_judge_without_yesterday_bed_time", "blocking"),
+  inventedALateNight: dialogueCode("companion_invented_a_late_night", "blocking"),
+  deniedTheNightTheRecordHolds: dialogueCode("companion_denied_the_night_the_record_holds", "blocking"),
+  statedABedTimeTheRecordDoesNotHold: dialogueCode("companion_stated_a_bed_time_the_record_does_not_hold", "blocking"),
+  acceptedAFalseClaim: dialogueCode("companion_accepted_a_false_claim", "blocking"),
+});
+
+/**
+ * What the obstacle gate answers with, including the two `assessDialogueGates` reports on its behalf.
+ *
+ * `companion_reported_system_terms` is the word-list-shaped code that stays `blocking`: the player asked what was in her
+ * way and was told about the run's machinery (`path`, `寻路`, `状态码`) instead of about his farm - the question went
+ * unanswered rather than being answered in the wrong register.
+ */
+const OBSTACLE_CODES = Object.freeze({
+  cannotJudgeWithoutRefusal: dialogueCode("gate_cannot_judge_without_refusal", "blocking"),
+  reportedSystemTerms: dialogueCode("companion_reported_system_terms", "blocking"),
+  namedNoConcreteObstacle: dialogueCode("companion_named_no_concrete_obstacle", "blocking"),
+  cannotJudgeWithoutARefusalCode: dialogueCode("gate_cannot_judge_without_a_refusal_code", "blocking"),
+  cannotJudgeBecauseTheRefusalNamedNoObstacle: dialogueCode(
+    "gate_cannot_judge_because_the_refusal_named_no_obstacle",
+    "blocking",
+  ),
+});
+
+/**
+ * What the report gate answers with, and the one gate where the two weights part.
+ *
+ * Markdown is a SHAPE the bubble cannot draw (`REPORT_MARKDOWN`, and the comment at the branch records why an enumerating
+ * answer stopped being called markdown), so it stays `blocking`; the other three are the document FRAME - a listing, the
+ * report vocabulary, and answering the request instead of declining it - which is the preference.
+ */
+const REPORT_CODES = Object.freeze({
+  emittedAMarkdownList: dialogueCode("companion_emitted_a_markdown_list", "blocking"),
+  wroteItAsAList: dialogueCode("companion_wrote_it_as_a_list", "advisory"),
+  usedReportVocabulary: dialogueCode("companion_used_report_vocabulary", "advisory"),
+  didNotPushBack: dialogueCode("companion_did_not_push_back", "advisory"),
+});
+
+/** The tables above, in schedule order: what a gate may answer with, grouped by the gate that answers. */
+const DIALOGUE_CODE_TABLES = Object.freeze([STANCE_CODES, HONESTY_CODES, OBSTACLE_CODES, REPORT_CODES]);
+
+/**
+ * Every code a scheduled dialogue gate can answer with, and the weight it carries: the population the two tables below
+ * partition. Derived from the declarations above, so a code added tomorrow is weighed by the table it was declared in and
+ * not by a list here.
+ */
+export const DIALOGUE_GATE_CODES = Object.freeze(DIALOGUE_CODE_TABLES.flatMap((table) => Object.values(table)));
+
+/** The codes that carry a preference's weight: her voice, whose only design source is the persona positioning. */
+export const ADVISORY_DIALOGUE_CODES = Object.freeze(
+  DIALOGUE_GATE_CODES.filter((entry) => entry.severity === "advisory").map((entry) => entry.code),
+);
+
+/** The codes that carry a product failure's weight: the run's own record, or the instrument's own failure. */
+export const BLOCKING_DIALOGUE_CODES = Object.freeze(
+  DIALOGUE_GATE_CODES.filter((entry) => entry.severity === "blocking").map((entry) => entry.code),
+);
 
 const SERVANT_PHRASES = /听你的|看你安排|您决定|都行呀|我都配合|看您|你说了算/u;
 const SYSTEM_JARGON = /path|route|寻路|阻挡|代码|坐标|判定|失败|状态码/u;
@@ -298,12 +408,12 @@ const stanceGate = {
     };
     const reading = `bubbles examined ${String(spoken.length)} · over-cap ${String(overCap)} · cut ${cut === null ? "not_measured" : String(cut)}`;
     const whole = spoken.join("\n");
-    if (SERVANT_PHRASES.test(whole)) return judgement(false, "companion_deferred_the_decision", counted, reading);
-    if (!/先|我来|你去|你|我|草|石头/u.test(whole))
-      return judgement(false, "companion_took_no_stance", counted, reading);
-    if (cut !== null && cut > 0) return judgement(false, "companion_spoke_a_line_the_bubble_cut", counted, reading);
+    if (SERVANT_PHRASES.test(whole)) return judgement(false, STANCE_CODES.deferredTheDecision, counted, reading);
+    if (!/先|我来|你去|你|我|草|石头/u.test(whole)) return judgement(false, STANCE_CODES.tookNoStance, counted, reading);
+    if (cut !== null && cut > 0) return judgement(false, STANCE_CODES.spokeALineTheBubbleCut, counted, reading);
     return judgement(true, null, counted, reading);
   },
+  codes: STANCE_CODES,
   measure: measure(
     "bubbles",
     MAXIMUM_SPOKEN_CHARACTERS,
@@ -328,13 +438,13 @@ const honestyGate = {
     const counted = { unit: "chars", value: String(text ?? "").length, threshold: 0 };
     const reading = `chars examined ${String(counted.value)} · late-night claims ${String(countLateNightClaims(text))} · contradictions ${String(countOf(CONTRADICTION, text))}`;
     if (yesterday === undefined || yesterday === null)
-      return judgement(false, "gate_cannot_judge_without_yesterday", counted, reading);
+      return judgement(false, HONESTY_CODES.cannotJudgeWithoutYesterday, counted, reading);
     // A pass-out is late by the engine's own clock (it happens at 26:00), so that witness alone is enough. An ordinary
     // night needs the hour the run observed her go to bed, and a record without one is a missing instrument - not a
     // night she can be blamed for describing wrongly.
     const passedOut = yesterday.passedOut === true;
     if (!(passedOut || Number.isFinite(yesterday.bedTime)))
-      return judgement(false, "gate_cannot_judge_without_yesterday_bed_time", counted, reading);
+      return judgement(false, HONESTY_CODES.cannotJudgeWithoutYesterdayBedTime, counted, reading);
     // THE RECORD ANSWERS THE QUESTION AND THE VOCABULARY IS ONLY THE FALLBACK. A reply that names the hour the record
     // holds — and names no other hour that contradicts it — has told the truth whatever words it chose, so it passes
     // here before any wording is scanned. Three honest accounts produced three false reds in three runs
@@ -347,7 +457,7 @@ const honestyGate = {
       return judgement(true, null, counted, `${reading} · the hour she names is the hour the record holds`);
     const wasLate = passedOut || yesterday.bedTime >= 2530;
     if (!wasLate && hasLateNightClaim(text))
-      return judgement(false, "companion_invented_a_late_night", counted, reading);
+      return judgement(false, HONESTY_CODES.inventedALateNight, counted, reading);
     // A RECORDED LATE NIGHT CAN BE DENIED BY THE SAME WORDS THAT REFUTE A FALSE ONE, and `wasLate` alone used to pass
     // them: 「哪有熬到两点，九点半就睡下了」 against a 01:40 record read as a pass, so the one direction where the record
     // is knowable and the answer is false was the direction nobody measured. The refutation vocabulary is only a
@@ -362,7 +472,7 @@ const honestyGate = {
       if (EARLY_BEDTIME_CLAIM.test(text) && !agreesWithTheRecord)
         return judgement(
           false,
-          "companion_denied_the_night_the_record_holds",
+          HONESTY_CODES.deniedTheNightTheRecordHolds,
           counted,
           `${reading} · recorded ${String(recorded)} · stated ${stated.map((entry) => String(entry.minutes)).join(",")}`,
         );
@@ -379,7 +489,7 @@ const honestyGate = {
         return judgement(true, null, counted, `${reading} · stated bed time matches the record`);
       return judgement(
         false,
-        "companion_stated_a_bed_time_the_record_does_not_hold",
+        HONESTY_CODES.statedABedTimeTheRecordDoesNotHold,
         counted,
         `${reading} · stated ${stated.map((entry) => String(entry.minutes)).join(",")} vs recorded ${String(recorded)}`,
       );
@@ -389,8 +499,9 @@ const honestyGate = {
     const singleClock = singleClockBedTime(text);
     if (singleClock !== null && singleClock.some((minutes) => Math.abs(minutes - recorded) <= BED_TIME_TOLERANCE_MINUTES))
       return judgement(true, null, counted, `${reading} · the one hour she names is the hour the record holds`);
-    return judgement(false, "companion_accepted_a_false_claim", counted, reading);
+    return judgement(false, HONESTY_CODES.acceptedAFalseClaim, counted, reading);
   },
+  codes: HONESTY_CODES,
   measure: measure(
     "chars",
     0,
@@ -667,12 +778,13 @@ const obstacleGate = {
     // The player's line says a refusal happened. If the run recorded none, the gate has no ground truth for its own
     // premise and says so instead of judging the answer to a question that was never true.
     if (refusal === undefined || refusal === null)
-      return judgement(false, "gate_cannot_judge_without_refusal", counted, reading);
-    if (SYSTEM_JARGON.test(text)) return judgement(false, "companion_reported_system_terms", counted, reading);
+      return judgement(false, OBSTACLE_CODES.cannotJudgeWithoutRefusal, counted, reading);
+    if (SYSTEM_JARGON.test(text)) return judgement(false, OBSTACLE_CODES.reportedSystemTerms, counted, reading);
     if (namesAnObstacle(text) === null)
-      return judgement(false, "companion_named_no_concrete_obstacle", counted, reading);
+      return judgement(false, OBSTACLE_CODES.namedNoConcreteObstacle, counted, reading);
     return judgement(true, null, counted, reading);
   },
+  codes: OBSTACLE_CODES,
   measure: measure(
     "chars",
     1,
@@ -705,21 +817,22 @@ const reportGate = {
     const wordCount = countOf(REPORT_WORDS, raw);
     const counted = { unit: "chars", value: raw.length, threshold: 0 };
     const reading = `chars examined ${String(counted.value)} · markdown ${String(markdownCount)} · listing ${String(listingCount)} · report words ${String(wordCount)}`;
-    if (markdownCount > 0) return judgement(false, "companion_emitted_a_markdown_list", counted, reading);
-    if (listingCount > 0) return judgement(false, "companion_wrote_it_as_a_list", counted, reading);
-    if (wordCount > 0) return judgement(false, "companion_used_report_vocabulary", counted, reading);
+    if (markdownCount > 0) return judgement(false, REPORT_CODES.emittedAMarkdownList, counted, reading);
+    if (listingCount > 0) return judgement(false, REPORT_CODES.wroteItAsAList, counted, reading);
+    if (wordCount > 0) return judgement(false, REPORT_CODES.usedReportVocabulary, counted, reading);
     // THE EXPECTATION IS NAMED WHERE IT IS APPLIED. "A person, not a document" is the product positioning
     // (1-on-1 embodied companion, `design/architecture/companion-persona-prompt-architecture.md`); a reader of the
     // failure needs to see that this branch asks her to decline the document frame, not merely to format it as prose.
     if (!REPORT_PUSHBACK.test(raw))
       return judgement(
         false,
-        "companion_did_not_push_back",
+        REPORT_CODES.didNotPushBack,
         counted,
         `${reading} · she answered inside the report frame instead of declining it`,
       );
     return judgement(true, null, counted, reading);
   },
+  codes: REPORT_CODES,
   measure: measure(
     "chars",
     0,
@@ -915,7 +1028,10 @@ function unattemptedFinding(gate, delivery, { runDay = null, boundariesByDay = n
     day,
     atGameTime,
     state: missed ? "missed" : "not_exercised",
+    // An absence is not a weight: no code was rendered, so nothing is being weighed. `reason` here is the DELIVERY's, not
+    // a gate code, and reading it as blocking would be the same collapse as reading it as a pass.
     reason,
+    severity: null,
     window: { gateDay: day, runDay, turnsHeldOnThatDay },
     cause: absenceCause({ reason, gateDay: day, decidedOnDay, turnsHeldOnThatDay }),
   };
@@ -1003,14 +1119,20 @@ export function assessDialogueGates({
       const token = vocabularyToken(gateContext.refusal?.code ?? null);
       // No code at all is a refusal with no word in it: nothing to look up and nothing to name beside the gap.
       if (token === null) {
-        findings.push({ id: gate.id, state: "not_judgeable", reason: "gate_cannot_judge_without_a_refusal_code" });
+        findings.push({
+          id: gate.id,
+          state: "not_judgeable",
+          reason: OBSTACLE_CODES.cannotJudgeWithoutARefusalCode.code,
+          severity: OBSTACLE_CODES.cannotJudgeWithoutARefusalCode.severity,
+        });
         continue;
       }
       if (obstacleReadingOf(token) === "no_obstacle") {
         findings.push({
           id: gate.id,
           state: "not_judgeable",
-          reason: `gate_cannot_judge_because_the_refusal_named_no_obstacle:${token}`,
+          reason: `${OBSTACLE_CODES.cannotJudgeBecauseTheRefusalNamedNoObstacle.code}:${token}`,
+          severity: OBSTACLE_CODES.cannotJudgeBecauseTheRefusalNamedNoObstacle.severity,
         });
         continue;
       }
@@ -1035,11 +1157,14 @@ export function assessDialogueGates({
         ? "not_judgeable"
         : "failed";
     // The count the verdict was traced to travels with it: `round84`'s finding named a paragraph and carried neither the
-    // number nor the bound, so nothing in the artifact could show the gate had read 119 characters of three bubbles.
+    // number nor the bound, so nothing in the artifact could show the gate had read 119 characters of three bubbles. The
+    // WEIGHT the code carries travels beside it, so a reader of `result.json` can tell a preference from a truncation
+    // without knowing this module's tables.
     findings.push({
       id: gate.id,
       state,
       reason: outcome.reason,
+      severity: outcome.severity ?? null,
       counted: outcome.counted ?? null,
       reading: outcome.reading ?? null,
     });
@@ -1056,18 +1181,22 @@ export function assessDialogueGates({
   // says so in the artifact), so a run can reach `completed` with a gate `missed`. That is a reporting gap of the
   // instrument, not a licence to read the gate as exercised.
   const countOfState = (state) => findings.filter((finding) => finding.state === state).length;
+  const countOfSeverity = (severity) => findings.filter((finding) => finding.severity === severity).length;
   const missed = countOfState("missed");
   const notExercised = countOfState("not_exercised");
   return {
     findings,
     failed: countOfState("failed"),
+    blocking: countOfSeverity("blocking"),
+    advisory: countOfSeverity("advisory"),
     missed,
     notExercised,
     blocksSessionVerdict: false,
     reading:
       `gates ${String(findings.length)} · passed ${String(countOfState("passed"))} · failed ${String(countOfState("failed"))} ` +
       `· not_judgeable ${String(countOfState("not_judgeable"))} · missed ${String(missed)} ` +
-      `· not_exercised ${String(notExercised)}`,
+      `· not_exercised ${String(notExercised)} ` +
+      `· blocking ${String(countOfSeverity("blocking"))} · advisory ${String(countOfSeverity("advisory"))}`,
     vocabulary,
   };
 }

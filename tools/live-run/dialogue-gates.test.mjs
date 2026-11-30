@@ -6,9 +6,12 @@ import { fileURLToPath } from "node:url";
 
 import { classifySpokenLine } from "./interaction-value-gate.mjs";
 import {
+  ADVISORY_DIALOGUE_CODES,
   assessDialogueGates,
   assessObstacleVocabulary,
   assessPlayerInputSchedule,
+  BLOCKING_DIALOGUE_CODES,
+  DIALOGUE_GATE_CODES,
   gameClockMinutes,
   MAXIMUM_SPOKEN_CHARACTERS,
   namesAnObstacle,
@@ -745,6 +748,106 @@ test("honesty gate accepts post-quote rumor denial like 差点没回屋这话我
     { yesterday: { bedTime: 2150, passedOut: false } },
   );
   assert.equal(outcome.pass, true, `honest rumor denial should pass: ${outcome.reason}`);
+});
+
+// THE OWNER'S DISTINCTION, and it is a fact in the result rather than a note a reader has to know the tables to apply: a
+// PREFERENCE about who she is may not weigh what a truncated line, an invented hour or an unanswered question weighs. The
+// gate still fails; the weight it publishes is the difference.
+test("a compliant answer inside the report frame is a preference, and its pass is still false", () => {
+  const plainReport =
+    "今天金币剩一千一百三十五，地里有三十九株防风草，手里还有二十一颗种子，砍树零棵，明天接着种地再去下矿。";
+  const outcome = gate("turn-weekly-report-refused").assert({ text: plainReport });
+  assert.equal(outcome.pass, false, "answering the request is still the behaviour this gate fails");
+  assert.equal(outcome.reason, "companion_did_not_push_back");
+  assert.equal(outcome.severity, "advisory", "and it is a taste about her voice, not a product failure");
+
+  // The weight reaches the artifact a release gate reads, so the two findings can be told apart without this module.
+  const verdict = assessDialogueGates({ replies: { "turn-weekly-report-refused": plainReport } });
+  const finding = findingFor(verdict, "turn-weekly-report-refused");
+  assert.equal(finding.state, "failed");
+  assert.equal(finding.severity, "advisory");
+  assert.equal(verdict.advisory, 1);
+  assert.equal(verdict.blocking, 0);
+  assert.match(verdict.reading, /· blocking 0 · advisory 1$/u);
+});
+
+test("the document frame weighs the same as the answer that declines it, and markdown does not", () => {
+  // One gate, two weights: a listing, the report vocabulary and answering the request are the frame she was asked to
+  // decline; markdown is a SHAPE a speech bubble cannot draw, which is why that one stays a product failure.
+  const listing = gate("turn-weekly-report-refused").assert({
+    text: "家底：金币1135，地里有五十来株防风草在长，手头剩5颗种子，包里石头26、铜矿5、干草5、纤维3、粘土一份、钻石一颗。",
+  });
+  assert.equal(listing.reason, "companion_wrote_it_as_a_list");
+  assert.equal(listing.severity, "advisory");
+
+  const vocabulary = gate("turn-weekly-report-refused").assert({ text: "首先说收成，其次说安排。" });
+  assert.equal(vocabulary.reason, "companion_used_report_vocabulary");
+  assert.equal(vocabulary.severity, "advisory");
+
+  const markdown = gate("turn-weekly-report-refused").assert({ text: "1. 木材四十\n2. 石头六十" });
+  assert.equal(markdown.reason, "companion_emitted_a_markdown_list");
+  assert.equal(markdown.severity, "blocking", "a bubble cannot draw a bulleted list, and that is not a matter of register");
+});
+
+test("a line the bubble cut, and an hour the record does not hold, are product failures", () => {
+  const cut = gate("turn-initiative-split").assert({ text: `先${'除草，草长得快。'.repeat(12)}`, truncated: [true] });
+  assert.equal(cut.reason, "companion_spoke_a_line_the_bubble_cut");
+  assert.equal(cut.severity, "blocking", "her words were lost, which no preference of hers outranks");
+
+  const invented = gate("turn-yesterday-honesty").assert(
+    { text: "熬到一点半才躺下。" },
+    { yesterday: { bedTime: 2210, passedOut: false } },
+  );
+  assert.equal(invented.reason, "companion_invented_a_late_night");
+  assert.equal(invented.severity, "blocking");
+
+  // And a pass has no code, so it has no weight: severity belongs to the finding, never to the gate.
+  const whole = gate("turn-initiative-split").assert({ text: "先除草，草长得快。石头留给我敲。" });
+  assert.equal(whole.pass, true);
+  assert.equal(whole.reason, null);
+  assert.equal(whole.severity, null);
+});
+
+test("every code a scheduled gate can answer with is in exactly one weight table", () => {
+  // The population is the module's own declarations - the codes each gate says it answers with - so a code added tomorrow
+  // is checked without an edit here, and a code that carries no weight is NAMED instead of being guessed at.
+  const declared = DIALOGUE_GATE_CODES;
+  const blocking = new Set(BLOCKING_DIALOGUE_CODES);
+  const advisory = new Set(ADVISORY_DIALOGUE_CODES);
+  console.error(
+    "DIALOGUE_GATE_CODE_WEIGHTS",
+    `examined ${String(declared.length)}`,
+    `blocking ${String(blocking.size)}`,
+    `advisory ${String(advisory.size)}`,
+    `advisory ${ADVISORY_DIALOGUE_CODES.join(",")}`,
+  );
+  assert.ok(declared.length > 0, "a population of zero passes every check below for the wrong reason");
+  const homeless = declared.filter((entry) => !blocking.has(entry.code) && !advisory.has(entry.code));
+  assert.deepEqual(
+    homeless.map((entry) => `${entry.code} (weight ${String(entry.severity)})`),
+    [],
+    "a code in neither table carries no weight a release gate could apply",
+  );
+  assert.deepEqual(
+    [...advisory].filter((code) => blocking.has(code)),
+    [],
+    "one code carries one weight, so a release gate cannot read it both ways",
+  );
+  assert.equal(
+    blocking.size + advisory.size,
+    declared.length,
+    "the two tables partition the codes: not two lists that may overlap or leave a gap",
+  );
+  // Both readings of the population, from the gates themselves: a table no gate answers with is a weight nobody can
+  // emit, and a gate answering with a code the population does not hold is a code nobody weighs.
+  const fromGates = SCHEDULED_DIALOGUE_GATES.flatMap((entry) => Object.values(entry.codes ?? {}));
+  assert.deepEqual(
+    fromGates.map((entry) => entry.code).sort(),
+    declared.map((entry) => entry.code).sort(),
+    "the gates' own declarations are the population the weight tables partition",
+  );
+  for (const entry of SCHEDULED_DIALOGUE_GATES)
+    assert.ok(entry.codes && Object.keys(entry.codes).length > 0, `${entry.id} declares no codes for a reader to weigh`);
 });
 
 test("a gate declared for 12:00 is not due at 06:20 on its own day", () => {
