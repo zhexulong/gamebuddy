@@ -2554,6 +2554,9 @@ export async function runPairedLiveRun({
       // the rewritable session file says about when it was written.
       const dispatchedAtMs = now();
       const spoken = await askCompanion([entry.gate.prompt]);
+      // Pi TOOK THE LINE. The session record can be folded away before the turn closes (measured 2026-11-30), so the
+      // acknowledgement is kept as the entered-Pi witness and named as such when it is the one that spoke.
+      const enteredPiAtMs = now();
       const resolvedSessionPath =
         typeof session?.artifacts?.sessionJsonlPath === "function" ? session.artifacts.sessionJsonlPath() : currentSessionPath;
       const reply = await waitForCompanionSpeech({
@@ -2591,7 +2594,7 @@ export async function runPairedLiveRun({
           prompt: entry.gate.prompt ?? null,
           receivedAtMs,
           dispatchedAtMs,
-          reply,
+          reply: reply === null ? null : Object.freeze({ ...reply, enteredPiAtMs }),
           timeoutMs: COMPANION_TURN_WAIT_MS,
         }),
       });

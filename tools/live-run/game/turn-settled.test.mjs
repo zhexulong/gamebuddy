@@ -185,3 +185,34 @@ test("a leg whose two moments are on different clocks is refused by name, not su
   );
   assert.deepEqual(turn.segments.unnamed, [], "no moment was missing; two of them were on the wrong clock");
 });
+
+// MEASURED 2026-11-30 (paired-verify-54). The turn was answered 62.163 s after the player's line and every leg read
+// null, because the session record no longer carried the prompt: the one number a reader needed was the one
+// unmeasurable. The runner's write acknowledgement is a real witness to "Pi took the line", and it says which witness
+// spoke so a reader can weigh it.
+test("when the session record is gone, the runner's acknowledgement measures the queue", () => {
+  const turn = describeTurnSettled({
+    gateId: "turn-yesterday-honesty",
+    receivedAtMs: 1_000,
+    dispatchedAtMs: 1_004,
+    reply: { arrived: true, enteredPiAtMs: 3_000, answerPresentedAtMs: 65_000, questionDeliveredAtMs: null },
+  });
+  assert.equal(turn.questionDeliveredVia, "runner_ack", "the acknowledgement says it is the one that spoke");
+  assert.equal(turn.segments.queuedBeforePi.ms, 2_000);
+  assert.equal(turn.segments.insidePi.ms, null, "an unstamped world moment is not a zero-length leg");
+  assert.ok(
+    turn.segments.unnamed.includes("answerDeliveredAtMs"),
+    "an unstamped world moment is named in the turn's own list, not silently dropped",
+  );
+});
+
+test("the session record outranks the acknowledgement and the acknowledgement is then ignored", () => {
+  const turn = describeTurnSettled({
+    gateId: "turn-initiative-split",
+    receivedAtMs: 1_000,
+    dispatchedAtMs: 1_001,
+    reply: { arrived: true, questionDeliveredAtMs: 1_500, enteredPiAtMs: 9_999, answerPresentedAtMs: 5_000 },
+  });
+  assert.equal(turn.questionDeliveredVia, "session_record");
+  assert.equal(turn.segments.queuedBeforePi.ms, 500);
+});

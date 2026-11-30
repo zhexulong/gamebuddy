@@ -89,7 +89,14 @@ export function describeTurnSettled({
   // latency read question-delivered minus dispatch (12.245 s on one turn) while the same answer's presentation record
   // sat 20.695 s from dispatch.
   const received = momentOf(receivedAtMs);
-  const enteredPi = momentOf(reply?.questionDeliveredAtMs);
+  // WHERE THE LINE ENTERED Pi: the session record when a fold has not rewritten it away, otherwise the runner's own
+  // write acknowledgement, which is the moment Pi took the line at all. Measured 2026-11-30 (`paired-verify-54`): the
+  // session prompt line was gone, so every leg read null while the answer itself was stamped 62.163 s after the
+  // player's line - the one number a reader needed was the one unmeasurable. `enteredVia` says which witness spoke.
+  const enteredFromSession = momentOf(reply?.questionDeliveredAtMs);
+  const enteredFromAck = enteredFromSession === null ? momentOf(reply?.enteredPiAtMs) : null;
+  const enteredPi = enteredFromSession ?? enteredFromAck;
+  const enteredVia = enteredFromSession === null ? (enteredFromAck === null ? null : "runner_ack") : "session_record";
   const reachedWorld = momentOf(reply?.answerDeliveredAtMs);
   const presented = momentOf(reply?.answerPresentedAtMs);
   const dispatched = momentOf(dispatchedAtMs);
@@ -118,6 +125,7 @@ export function describeTurnSettled({
     dispatchedAtMs: dispatched,
     answered,
     questionDeliveredAtMs: enteredPi,
+    questionDeliveredVia: enteredVia,
     answerDeliveredAtMs: reachedWorld,
     answerPresentedAtMs: presented,
     latencyMs: answered && dispatched !== null && presented !== null ? presented - dispatched : null,
