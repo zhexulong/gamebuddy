@@ -1578,11 +1578,15 @@ export function nearbyTargetFamilies(
     const omitted = standing.length - shown.length - distant;
     const nearest = shown[0] === undefined ? undefined : { x: shown[0].x, y: shown[0].y, distance: distance(shown[0]) };
     const proved: TargetLineProof = Object.freeze({ removed, inFlight, ageTurns: freshness.ageTurns });
+    // AN ENVELOPE IS NOT ONLY A RADIUS. `otherFarmers` publishes a WITHHELD count and no radius of its own, and gating the
+    // envelope on the radius alone dropped that count: a family with no row and one withheld farmer then reached the
+    // "这一带没有" line as if nobody were there. The envelope exists whenever the family declares anything about what its own
+    // window left out, and its radius-only fields stay `undefined`/`0` for a family that has none.
     const envelope: LocalEnvelope | undefined =
-      bounds?.radius === undefined
+      bounds === undefined
         ? undefined
         : Object.freeze({
-            radius: bounds.radius,
+            ...(bounds.radius === undefined ? {} : { radius: bounds.radius }),
             distant,
             standing: standing.length,
             unpublished: bounds.unpublished(snapshot),

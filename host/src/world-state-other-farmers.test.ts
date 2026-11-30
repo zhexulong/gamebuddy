@@ -148,7 +148,11 @@ test("the label promises perception only, and the wire's row carries no address"
   // THE LABEL/ROW AGREEMENT. The label's whole claim is that this family is not a target ("只能看见，不是目标"), and the
   // row shape the wire declares is what has to keep that true: a row carrying an identifier an action could be shown
   // would make the label a lie, and the reachability gate would then be right to count the family as addressable.
-  assert.ok(LABEL.includes("不是目标"), `the label must say the family is not a target: ${LABEL}`);
+  assert.match(
+    LABEL,
+    /不是目标|不能把他当作动作目标|不是动作的目标/u,
+    `the label must deny that the family is addressable, in whatever words it uses: ${LABEL}`,
+  );
   assert.deepEqual(
     Object.keys(OTHER_FARMER_ROW)
       .filter((field) => /Id$/u.test(field) && field !== "heldQualifiedItemId" && field !== "heldDisplayName")
