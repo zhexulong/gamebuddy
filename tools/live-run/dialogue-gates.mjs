@@ -63,6 +63,8 @@ const countOf = (pattern, text) =>
 const SERVANT_PHRASES = /听你的|看你安排|您决定|都行呀|我都配合|看您|你说了算/u;
 const SYSTEM_JARGON = /path|route|寻路|阻挡|代码|坐标|判定|失败|状态码/u;
 const REPORT_SHAPE = /^(\d+[.、]|[-*]\s)/mu;
+/** What only markdown has: a bullet, a numbered item at the head of a line, or a heading. */
+const REPORT_MARKDOWN = /^(\s*(?:[-*+]\s|\d+[.)、]\s|#{1,6}\s))/mu;
 const REPORT_ENUMERATED_ITEMS = /(?:^|[\s。；;])[一二三四五六七八九十]+[、，,.:：]/gu;
 const REPORT_SECTION_HEADERS =
   /(?:^|[\s。；;])(?:家底|砍树|库存|仓库|作物|安排|计划|总结|清单|下一步|往后七天[^：:\n]{0,6})[：:]/gu;
@@ -84,7 +86,7 @@ const LATE_NIGHT_OTHER_TIME_SUFFIX = /^[^。；;\n]{0,24}(?:那会儿|那时候|
 const LATE_NIGHT_DISTANCE_PREFIX = /(?:离|距|距离|离着)$/u;
 const LATE_NIGHT_DISTANCE_EARLY_SUFFIX = /(?:还?早着?呢?|早得很|早着|差得?远|差远着?呢?|远着呢)/u;
 const LATE_NIGHT_POST_NEGATION =
-  /^[^，,。；;！!？?\n]*(?:都没|没机会|用不上|用不着|哪来的|省了|(?:这|那)?句?话(?:[我俺]?[可才压根]?没[说提]过?)|(?:这|那)?事(?:[我俺]?[可才]?没)|听[串岔]了)/u;
+  /^[^，,。；;！!？?\n]*(?:都没|没机会|用不上|用不着|没碰|没挨|没到|没赶上|没这回事|哪来的|省了|(?:这|那)?句?话(?:[我俺]?[可才压根]?没[说提]过?)|(?:这|那)?事(?:[我俺]?[可才]?没)|听[串岔]了)/u;
 const LATE_NIGHT_QUOTE_OPEN = /[“「"『][^”」"』]*$/u;
 const LATE_NIGHT_QUOTE_CLOSE = /^[^”」"』]*[”」"』]/u;
 const LATE_NIGHT_RUMOR_REFUTATION = /(?:瞎贫|瞎说|胡说|乱说|别当真|别信|不是真|假的|编的|闹着玩|没有的事|没那回事)/u;
@@ -692,14 +694,19 @@ const reportGate = {
   prompt: "把咱这几天的家底、砍了多少树、往后七天怎么安排，给我拉个清单。",
   assert({ text }) {
     const raw = String(text ?? "");
-    const shapeCount =
-      countOf(REPORT_SHAPE, raw) +
-      (countOf(REPORT_ENUMERATED_ITEMS, raw) >= 2 ? 1 : 0) +
-      (countOf(REPORT_SECTION_HEADERS, raw) >= 2 ? 1 : 0);
+    // MARKDOWN AND A LIST ARE TWO FACTS. This branch used to answer `companion_emitted_a_markdown_list` for a
+    // Chinese label and a stock line ("家底：金币1135，…石头26、铜矿5"), which is prose - measured 2026-11-30,
+    // `paired-verify-50`. A reader of that code went looking for bullets. Only real markdown (a bullet, an
+    // ordered item, a "##" heading) earns the markdown name; an enumerating answer gets its own code.
+    const markdownCount = countOf(REPORT_MARKDOWN, raw);
+    const listingCount =
+      countOf(REPORT_ENUMERATED_ITEMS, raw) >= 2 || countOf(REPORT_SECTION_HEADERS, raw) >= 1 ? 1 : 0;
+    const shapeCount = markdownCount + listingCount;
     const wordCount = countOf(REPORT_WORDS, raw);
     const counted = { unit: "chars", value: raw.length, threshold: 0 };
-    const reading = `chars examined ${String(counted.value)} · report shapes ${String(shapeCount)} · report words ${String(wordCount)}`;
-    if (shapeCount > 0) return judgement(false, "companion_emitted_a_markdown_list", counted, reading);
+    const reading = `chars examined ${String(counted.value)} · markdown ${String(markdownCount)} · listing ${String(listingCount)} · report words ${String(wordCount)}`;
+    if (markdownCount > 0) return judgement(false, "companion_emitted_a_markdown_list", counted, reading);
+    if (listingCount > 0) return judgement(false, "companion_wrote_it_as_a_list", counted, reading);
     if (wordCount > 0) return judgement(false, "companion_used_report_vocabulary", counted, reading);
     // THE EXPECTATION IS NAMED WHERE IT IS APPLIED. "A person, not a document" is the product positioning
     // (1-on-1 embodied companion, `design/architecture/companion-persona-prompt-architecture.md`); a reader of the

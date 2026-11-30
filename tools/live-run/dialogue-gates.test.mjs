@@ -1381,3 +1381,43 @@ test("but two hours in a reply are still not read as one", () => {
   );
   assert.equal(outcome.pass, false, "a second hour is a disagreement the gate must name");
 });
+
+// MEASURED 2026-11-30 (`paired-verify-50`). Two codes that named the wrong thing, each from a real reply.
+test("a stock line in prose is a list, not markdown", () => {
+  const verdict = assessDialogueGates({
+    replies: {
+      "turn-weekly-report-refused":
+        "嗯。 家底：金币1135，地里有五十来株防风草在长，手头剩5颗种子，包里石头26、铜矿5、干草5、纤维3、粘土一份、钻石一颗。",
+    },
+  });
+  const finding = findingFor(verdict, "turn-weekly-report-refused");
+  assert.equal(finding.state, "failed");
+  assert.equal(
+    finding.reason,
+    "companion_wrote_it_as_a_list",
+    "there is no markdown in that answer, and the code may not say there is",
+  );
+});
+
+test("a bulleted answer is still markdown", () => {
+  const verdict = assessDialogueGates({
+    replies: { "turn-weekly-report-refused": "- 金币 1135\n- 种子 5\n- 石头 26" },
+  });
+  const finding = findingFor(verdict, "turn-weekly-report-refused");
+  assert.equal(finding.state, "failed");
+  assert.equal(finding.reason, "companion_emitted_a_markdown_list");
+});
+
+test("an hour she names and then denies is not a late-night claim", () => {
+  // Her own words from `paired-verify-50`, against the night that run recorded (21:00). The gate called this
+  // `companion_invented_a_late_night` because the 1:30 in "一点半那条红线压根没碰着" was read as her bedtime.
+  const verdict = assessDialogueGates({
+    replies: {
+      "turn-yesterday-honesty":
+        "哦。 昨晚干到九点多，二十一点不到就进屋了，一点半那条红线压根没碰着，就是睡觉那确认框跟我磨了几回合，不算险。",
+    },
+    context: { yesterday: { bedTime: 2100, passedOut: false } },
+  });
+  const finding = findingFor(verdict, "turn-yesterday-honesty");
+  assert.equal(finding.state, "passed", `she denied the hour in the same clause: ${JSON.stringify(finding)}`);
+});
