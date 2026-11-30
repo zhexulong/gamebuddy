@@ -237,6 +237,8 @@ test("event pump keeps one world fact per stable eventId even when the transport
     {
       source: "stardew_mod",
       kind: "world_fact",
+      semanticKind: "time_milestone",
+      occurredAtMs: 1_700_000_000_000,
       eventId,
       sourceEventId: eventId,
       correlationId: "transport_a",
@@ -251,6 +253,8 @@ test("event pump keeps one world fact per stable eventId even when the transport
     {
       source: "stardew_mod",
       kind: "world_fact",
+      semanticKind: "time_milestone",
+      occurredAtMs: 1_700_000_000_000,
       eventId,
       sourceEventId: eventId,
       correlationId: "transport_b",
@@ -287,6 +291,8 @@ test("event pump preserves stable event ID across repeated frames and reconnects
     {
       source: "stardew_mod",
       kind: "world_fact",
+      semanticKind: "time_milestone",
+      occurredAtMs: 1_700_000_000_000,
       eventId,
       sourceEventId: eventId,
       correlationId: eventId,
@@ -303,6 +309,8 @@ test("event pump preserves stable event ID across repeated frames and reconnects
     {
       source: "stardew_mod",
       kind: "world_fact",
+      semanticKind: "time_milestone",
+      occurredAtMs: 1_700_000_000_000,
       eventId,
       sourceEventId: eventId,
       correlationId: eventId,
@@ -319,6 +327,8 @@ test("event pump preserves stable event ID across repeated frames and reconnects
     {
       source: "stardew_mod",
       kind: "world_fact",
+      semanticKind: "time_milestone",
+      occurredAtMs: 1_700_000_000_000,
       eventId,
       sourceEventId: eventId,
       correlationId: eventId,
@@ -340,6 +350,8 @@ test("event pump keeps the world-fact window bounded by shedding the oldest obse
       {
         source: "stardew_mod",
         kind: "world_fact",
+        semanticKind: "time_milestone",
+        occurredAtMs: 1_700_000_000_000,
         eventId: `fact_${i}`,
         correlationId: `fact_${i}`,
         observedTick: i * 10,
@@ -356,7 +368,10 @@ test("event pump keeps the world-fact window bounded by shedding the oldest obse
     {
       source: "stardew_mod",
       kind: "world_fact",
+      semanticKind: "time_milestone",
+      occurredAtMs: 1_700_000_000_000,
       eventId: "fact_0",
+      sourceEventId: "fact_0",
       correlationId: "fact_0",
       observedTick: 0,
       revision: 2,
@@ -373,7 +388,10 @@ test("event pump keeps the world-fact window bounded by shedding the oldest obse
     {
       source: "stardew_mod",
       kind: "world_fact",
+      semanticKind: "time_milestone",
+      occurredAtMs: 1_700_000_000_000,
       eventId: "fact_32",
+      sourceEventId: "fact_32",
       correlationId: "fact_32",
       observedTick: 320,
       revision: 1,
@@ -393,7 +411,9 @@ test("event pump sorts world facts deterministically by observedTick -> revision
     {
       source: "stardew_mod",
       kind: "world_fact",
+      semanticKind: "time_milestone",
       eventId: "fact_c",
+      sourceEventId: "fact_c",
       correlationId: "c",
       observedTick: 300,
       revision: 1,
@@ -406,7 +426,9 @@ test("event pump sorts world facts deterministically by observedTick -> revision
     {
       source: "stardew_mod",
       kind: "world_fact",
+      semanticKind: "time_milestone",
       eventId: "fact_a",
+      sourceEventId: "fact_a",
       correlationId: "a",
       observedTick: 100,
       revision: 1,
@@ -419,7 +441,9 @@ test("event pump sorts world facts deterministically by observedTick -> revision
     {
       source: "stardew_mod",
       kind: "world_fact",
+      semanticKind: "time_milestone",
       eventId: "fact_b_rev2",
+      sourceEventId: "fact_b_rev2",
       correlationId: "b2",
       observedTick: 200,
       revision: 2,
@@ -432,7 +456,9 @@ test("event pump sorts world facts deterministically by observedTick -> revision
     {
       source: "stardew_mod",
       kind: "world_fact",
+      semanticKind: "time_milestone",
       eventId: "fact_b_rev1",
+      sourceEventId: "fact_b_rev1",
       correlationId: "b1",
       observedTick: 200,
       revision: 1,
@@ -445,7 +471,9 @@ test("event pump sorts world facts deterministically by observedTick -> revision
     {
       source: "stardew_mod",
       kind: "world_fact",
+      semanticKind: "time_milestone",
       eventId: "fact_d_2",
+      sourceEventId: "fact_d_2",
       correlationId: "d2",
       observedTick: 400,
       revision: 1,
@@ -458,7 +486,9 @@ test("event pump sorts world facts deterministically by observedTick -> revision
     {
       source: "stardew_mod",
       kind: "world_fact",
+      semanticKind: "time_milestone",
       eventId: "fact_d_1",
+      sourceEventId: "fact_d_1",
       correlationId: "d1",
       observedTick: 400,
       revision: 1,
@@ -541,7 +571,10 @@ test("world-only fact triggers follow_up disposition and held snapshot/progress 
     {
       source: "stardew_mod",
       kind: "world_fact",
+      semanticKind: "time_milestone",
+      occurredAtMs: 1_700_000_000_000,
       eventId: "day_started_day_1",
+      sourceEventId: "day_started_day_1",
       correlationId: "day_started_day_1",
       observedTick: 1,
       revision: 1,
@@ -578,7 +611,10 @@ test("player input elevates batch disposition to steer with world facts present"
     {
       source: "stardew_mod",
       kind: "world_fact",
+      semanticKind: "time_milestone",
+      occurredAtMs: 1_700_000_000_000,
       eventId: "day_started_day_2",
+      sourceEventId: "day_started_day_2",
       correlationId: "day_started_day_2",
       observedTick: 10,
       revision: 1,
@@ -612,7 +648,10 @@ test("pump clear flushes all pending world facts", () => {
     {
       source: "stardew_mod",
       kind: "world_fact",
+      semanticKind: "time_milestone",
+      occurredAtMs: 1_700_000_000_000,
       eventId: "wf_1",
+      sourceEventId: "wf_1",
       correlationId: "wf_1",
       observedTick: 1,
       revision: 1,
