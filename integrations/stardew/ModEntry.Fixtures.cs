@@ -826,7 +826,6 @@ public sealed partial class ModEntry : Mod
         // inside it makes that strip unmakeable through no act of hers. Measured 2026-12-01 (paired-verify-60/61):
         // `excluded_by_occupant` named ten to fourteen objects INSIDE the band she chose, and every one of them was a
         // fixture prop - the day was decided at world-arm time rather than by her playing.
-        HashSet<Point> workStripHeldTiles = new();
         {
             Point door = farm.GetMainFarmHouseEntry();
             for (int x = -10; x < 10; x += 1)
@@ -837,16 +836,10 @@ public sealed partial class ModEntry : Mod
                     int heldY = (int)door.Y + y;
                     if (!farm.isTileOnMap(new Vector2(heldX, heldY)))
                         continue;
-                    workStripHeldTiles.Add(new Point(heldX, heldY));
+                    animalHouseHeldTiles.Add(new Point(heldX, heldY));
                 }
             }
         }
-        // THE STRIP IS HELD FROM PLACEMENT, NOT FROM THE BUDGET. Holding it out of `free_after_reservations` too shrank the
-        // prop budget by sixty tiles and measured `feasible 14 -> 7` in the very next arm (`paired-verify-62`), because
-        // props are the substrate the other tasks address. So the budget keeps asking the house's own list, and only the
-        // search that places a prop is told the strip is taken.
-        HashSet<Point> placementHeldTiles = new(animalHouseHeldTiles);
-        placementHeldTiles.UnionWith(workStripHeldTiles);
         Vector2? standingTile = null;
         // The prop counts come from the ground, not from a literal. On the multi-day farm the walkable piece around the
         // start is 123 tiles, not the 5200-tile map, and every literal count tried against it either starved the day or
@@ -1137,7 +1130,7 @@ public sealed partial class ModEntry : Mod
             target = default;
             refusal = null;
             (Vector2 TargetTile, Vector2 StandingTile)? spot = FindNativeLocalPlaySessionSpot(
-                farm, startTile, requiredReachable, clearance, placementHeldTiles);
+                farm, startTile, requiredReachable, clearance, animalHouseHeldTiles);
             if (spot is not { } first)
             {
                 refusal = "no_free_tile";
@@ -1149,7 +1142,7 @@ public sealed partial class ModEntry : Mod
             // a tile the engine refuses the item on, and that is the ground's answer rather than a defect. Measured
             // 2026-11-30 (`paired-verify-38`): asked once, refused once, `crop>cropTargets` named unplaceable while free
             // tiles stood empty, because a search that may not try the next answer cannot report anything but "no".
-            HashSet<Point> excluded = new(placementHeldTiles);
+            HashSet<Point> excluded = new(animalHouseHeldTiles);
             while (true)
             {
                 if (LayPlaySessionProp(farm, target, family))
@@ -1160,15 +1153,15 @@ public sealed partial class ModEntry : Mod
                     return true;
                 }
                 excluded.Add(new Point((int)target.X, (int)target.Y));
-                if (excluded.Count - placementHeldTiles.Count >= 8)
+                if (excluded.Count - animalHouseHeldTiles.Count >= 8)
                 {
-                    refusal = $"native_placement_refused:examined={excluded.Count - placementHeldTiles.Count}";
+                    refusal = $"native_placement_refused:examined={excluded.Count - animalHouseHeldTiles.Count}";
                     return false;
                 }
                 spot = FindNativeLocalPlaySessionSpot(farm, startTile, requiredReachable, clearance, excluded);
                 if (spot is not { } next)
                 {
-                    refusal = $"no_free_tile:examined={excluded.Count - placementHeldTiles.Count}";
+                    refusal = $"no_free_tile:examined={excluded.Count - animalHouseHeldTiles.Count}";
                     return false;
                 }
                 target = next.TargetTile;
