@@ -1474,93 +1474,46 @@ test("runtime composes a ledger admission before mounting and executing a live S
   );
 });
 
-test("runtime mounts only the explicitly verified Stardew product tools", async () => {
-  const root = await mkdtemp(join(await canonicalTemporaryRoot(), "gamebuddy-phase3-tools-"));
-  await withAuthenticatedStardew(
-    {
-      sessionId: "session_01",
-      capabilities: [],
-      catalogRegistrations: MINIMAL_REGISTRATIONS,
-      snapshot: fixtureSnapshot(),
-    },
-    async (mod) => {
-      const runtime = await createCompanionRuntime(identity, root, mod.connection);
-      try {
-        // The mounted name set is the adapter's frozen constant surface; live
-        // capability snapshots no longer add or withdraw a tool (admission moved
-        // to execution time), so a disconnected or empty snapshot mounts the
-        // same names a fully capable one does.
-        assert.deepEqual(mountedGameToolNames(runtime), [
-          "companion_status",
-          "stardew_bait_crab_pot",
-          "stardew_break_rock",
-          "stardew_chest_retrieve",
-          "stardew_chest_store",
-          "stardew_chop_stump",
-          "stardew_chop_tree",
-          "stardew_clear_cask",
-          "stardew_clear_debris",
-          "stardew_clear_hoedirt",
-          "stardew_collect_animal_product",
-          "stardew_collect_crab_pot_output",
-          "stardew_cook_recipe",
-          "stardew_craft_item",
-          "stardew_cut_grass",
-          "stardew_cut_weeds",
-          "stardew_deposit_silo_hay",
-          "stardew_dig_artifact_spot",
-          "stardew_dress_mannequin",
-          "stardew_enter_exit",
-          "stardew_enter_mine",
-          "stardew_equip_tool",
-          "stardew_execution_status",
-          "stardew_feed_animal",
-          "stardew_fertilize_tile",
-          "stardew_find_destination",
-          "stardew_fish_here",
-          "stardew_harvest_bush",
-          "stardew_harvest_crop",
-          "stardew_harvest_fruit_tree",
-          "stardew_inspect_world_map",
-          "stardew_interaction_catalog",
-          "stardew_look_up",
-          "stardew_machine_collect_output",
-          "stardew_machine_inspect",
-          "stardew_machine_load",
-          "stardew_mount_transport",
-          "stardew_move_to_tile",
-          "stardew_navigate_to_destination",
-          "stardew_npc_relationship",
-          "stardew_observe",
-          "stardew_pickup_forage",
-          "stardew_pickup_item",
-          "stardew_place_crab_pot",
-          "stardew_place_wood_fence",
-          "stardew_plant_sapling",
-          "stardew_plant_seed",
-          "stardew_read_scene",
-          "stardew_refill_watering_can",
-          "stardew_scythe_crop",
-          "stardew_search_interactions",
-          "stardew_set_sign_display",
-          "stardew_shake_tree",
-          "stardew_ship_item",
-          "stardew_stop_action",
-          "stardew_take_pedestal_item",
-          "stardew_till_soil",
-          "stardew_toggle_fence_gate",
-          "stardew_toggle_tool_light",
-          "stardew_travel",
-          "stardew_use_item",
-          "stardew_use_raft",
-          "stardew_water_crop",
-          "stardew_water_pet_bowl",
-          "stardew_water_slime_hutch_trough",
-        ]);
-      } finally {
-        runtime.session.dispose();
-      }
-    },
+test("runtime mounts the same Stardew tool names whatever the capability snapshot says", async () => {
+  // THE INVARIANT: admission moved to execution time, so the mounted NAME SET no longer follows the live capability snapshot. The
+  // population is the adapter's own answer for each snapshot, never a list written here - a hand-written surface is a second spelling
+  // of the mount rule and rots the moment a block stops being registration-derived.
+  const mountedFor = async (capabilities: readonly string[]) => {
+    // Each mount needs its own root: the run manifest names the surface it wrote, so a second runtime over the same root is a
+    // different manifest - `run_manifest_mismatch`, not a mounting difference.
+    const mountRoot = await mkdtemp(join(await canonicalTemporaryRoot(), "gamebuddy-phase3-tools-snapshot-"));
+    let names: readonly string[] = [];
+    await withAuthenticatedStardew(
+      {
+        sessionId: "session_01",
+        capabilities: [...capabilities],
+        catalogRegistrations: MINIMAL_REGISTRATIONS,
+        snapshot: fixtureSnapshot(),
+      },
+      async (mod) => {
+        const runtime = await createCompanionRuntime(identity, mountRoot, mod.connection);
+        try {
+          names = mountedGameToolNames(runtime);
+        } finally {
+          runtime.session.dispose();
+        }
+      },
+    );
+    return names;
+  };
+
+  const withNothing = await mountedFor([]);
+  const withEverything = await mountedFor(["move_to_tile"]);
+
+  assert.ok(withNothing.length > 0, "blocked: the adapter mounted nothing at all, so nothing was examined");
+  assert.ok(
+    withNothing.includes("companion_status"),
+    `the Host's own status tool is always mounted: ${withNothing.join(",")}`,
+  );
+  assert.deepEqual(
+    withEverything,
+    withNothing,
+    "a capability snapshot must not add or withdraw a mounted tool: admission happens at execution time",
   );
 });
 
