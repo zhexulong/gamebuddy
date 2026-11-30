@@ -1822,7 +1822,7 @@ export function lastNightHonestyInput(results = []) {
 }
 
 /** Query Body Program journal rows from the open bridge client + Pi session transcript for `actionCadence`. */
-async function collectPairedProgramExecutions(client, sessionJsonlPath) {
+async function collectPairedProgramOutcomes(client, sessionJsonlPath) {
   if (client === null || client === undefined) return [];
   if (typeof client.programStatus !== "function" || typeof client.programEvents !== "function") return [];
   const programIds = new Set();
@@ -1867,7 +1867,11 @@ async function collectPairedProgramExecutions(client, sessionJsonlPath) {
       // Skip unreadable program outcome without failing teardown.
     }
   }
-  return programExecutionRows(outcomes);
+  // THE OUTCOMES, NOT THE ROWS THEY FLATTEN INTO. `executionTraceInvariant` scores `observed` and `dispatched` per
+  // program, and a row list carries neither: handing it rows made every program "unobserved" and the dispatch sum 0,
+  // so the reading said `ok: false, sumsAgree: false, unobservedPrograms: 257` on a run whose journals were read
+  // (measured 2026-11-30, `paired-verify-42`). Callers that want rows ask `programExecutionRows`.
+  return outcomes;
 }
 
 /** The Magic Context store this run wrote, wherever its context put it. */
@@ -3142,7 +3146,8 @@ export async function runPairedLiveRun({
   const combinedHostLog = [hostStderrText, resolveHostLog(traceDir) ?? ""]
     .filter((entry) => entry.length > 0)
     .join("\n");
-  const programExecutions = await collectPairedProgramExecutions(session?.client, sessionJsonlPath);
+  const programOutcomes = await collectPairedProgramOutcomes(session?.client, sessionJsonlPath);
+  const programExecutions = programExecutionRows(programOutcomes);
   const memoryLedger = collectMemoryCacheLedger({
     runDir: runtimeRoot,
     contextsRoot: join(runtimeRoot, "contexts"),
@@ -3220,7 +3225,7 @@ export async function runPairedLiveRun({
   // against the dispatch counts the Mod reported. ok: false means the bundle is missing executions it claimed.
   const executionTrace = executionTraceInvariant({
     actionTrace: receipts.map((receipt) => ({ action: receipt?.actionId ?? null, state: receipt?.state ?? null })),
-    programOutcomes: programExecutions,
+    programOutcomes,
     programRows: programExecutions,
   });
   // The artifact the run executed, checked against the tree that produced it.
