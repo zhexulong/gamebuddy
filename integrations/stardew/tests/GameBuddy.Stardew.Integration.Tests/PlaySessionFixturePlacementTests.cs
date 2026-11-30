@@ -19,6 +19,24 @@ public sealed class PlaySessionFixturePlacementTests
             .SelectMany(x => Enumerable.Range(0, height).Select(y => new Point(x, y)))
             .ToList();
 
+    /// <summary>
+    /// THE RESERVATION ASKS FOR THE NARROWEST GROUND FIRST. A crop needs soil nothing has taken; a tree needs any free
+    /// tile. Measured 2026-12-01: asking in `All`'s order spent the farm on scenery first and six paired launches in a row
+    /// refused with `fixture_native_local_play_session_reserved_prop_unplaceable:family=crop>cropTargets`,
+    /// `examined=8;props_wanted=12;props_placed=5` - no world at all, from a clean template.
+    /// </summary>
+    [Fact]
+    public void TheReservationAsksForTheNarrowestGroundFirst()
+    {
+        PlaySessionPropFamilies.ReservationOrder[0].Should().Be(
+            PlaySessionPropFamilies.Crop,
+            "a crop is the one family that cannot be laid on ground another family already took");
+
+        // The order is a PERMUTATION of the families the world lays: a family missing here is a family never reserved,
+        // and one that is new to `All` must be given a place in this order rather than silently skipped.
+        PlaySessionPropFamilies.ReservationOrder.Should().BeEquivalentTo(PlaySessionPropFamilies.All);
+    }
+
     [Fact]
     public void CandidatesAreNearestTheStartFirst()
     {
