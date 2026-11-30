@@ -1275,7 +1275,6 @@ export const BARE_REFUSALS_WITH_NOTHING_TO_SAY = Object.freeze([
     code: "missing_expected_item",
     why: "the same for the item argument: nothing was named, so there is nothing to quote back",
   }),
-  Object.freeze({ code: "emote_busy", why: "the actor is emoting: a single boolean state behind the code" }),
   Object.freeze({
     code: "vault_not_completed",
     why: "the save's own mail flag ccVault is absent, and the code names the missing flag",
