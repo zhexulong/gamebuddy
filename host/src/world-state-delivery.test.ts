@@ -124,10 +124,13 @@ function worldStateOf(batch: PendingBatch | undefined): string {
 
 /**
  * The block with BOTH age statements removed: a re-statement may state its age and nothing else differently, and the age travels on the
- * world block's own clause and on each target line's counted marker.
+ * world block's own clause and on each target line's counted marker. The marker has two spellings (`（N 轮前数的）`, and
+ * `（其余是 N 轮前数的）` when a receipt accounted for some of the rows), so both are the age and both come off.
  */
 function withoutAge(state: string): string {
-  return state.replace(/（这是 \d+ 轮之前看到的，世界已经不一样了）(；)?/gu, "").replace(/（\d+ 轮前数的）/gu, "");
+  return state
+    .replace(/（这是 \d+ 轮之前看到的，世界已经不一样了）(；)?/gu, "")
+    .replace(/（(?:其余是 )?\d+ 轮前数的）/gu, "");
 }
 
 /** The block's BODY: everything after the first line, which names the revision and the freshness. */
