@@ -8,8 +8,17 @@ description: How to iterate on the Stardew game path — turn a live failure int
 One loop, in order. Skipping a step has always cost more than the step.
 
 ```
-source-gap census → slice (≤60 s) → fix + gate + perf → ladder → A/B & eval → game live run + analysis
+classify → cheapest falsifier → fix + gate → verify → live only for a remaining live question
 ```
+
+| Question | First check |
+| --- | --- |
+| Did the paired judge or observation reading get the evidence right? | `node tools/live-run/game/rejudge-stardew-paired-run.mjs <run-root>` |
+| Does the actual receiver admit what the compiler sends? | Replay the original input through the real compiler and admission gate. |
+| Does the action settle in the engine? | Use the action or program slice in §2. |
+| Does behaviour hold across two bodies, days, or autonomous decisions? | Run the smallest live scenario that can falsify that claim. |
+
+Offline rejudging compares recorded and current dialogue judgments and recounts rectangle requests and results. It never changes the original verdict. Exit 0 means the replay produced both readings, not that the game passed. Treat `partial` and `not_measured` as evidence gaps, not reasons to patch product behaviour.
 
 ## 0. Source-gap discovery (find missing affordances & drifted constants)
 
@@ -27,8 +36,7 @@ Measured 2026-11-10 (one 21-minute run, stopped): `door_not_available` ×6, `row
 `plan_script_action_after_body_yield` ×4, `insufficient_money` ×2 — every one reproducible outside the run, three of
 them without a game at all. The run produced no new verdict after minute 10.
 
-Stop the run (exact PID, then teardown), write the reproducer, fix it there, and only then run long again. Before you
-do, write down **which question the run exists to answer**; a run that answers none is a random sample.
+If this failure invalidates the question and no independent question remains, stop the owned run and verify teardown. Otherwise preserve the remaining evidence. Route the failure through the table above before changing code. Before another long run, write down **which question remains that only the live run can answer**.
 
 ## 2. The slice is 40 seconds, not 40 minutes
 

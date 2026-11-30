@@ -9,9 +9,7 @@ const call = (argumentsJson) =>
     type: "message",
     message: {
       role: "assistant",
-      content: [
-        { type: "toolCall", toolName: "stardew_observe", toolCallId: "call_1", arguments: asObject(argumentsJson) },
-      ],
+      content: [{ type: "toolCall", name: "stardew_observe", id: "call_1", arguments: asObject(argumentsJson) }],
     },
   });
 
@@ -24,9 +22,10 @@ test("a bare observe is an observe, not a rectangle question", () => {
 });
 
 test("a rectangle select is counted with the tiles it named", () => {
-  // paired-verify-48's own call: the strip she was told to lay, asked as one rectangle.
   const usage = readObservationUsage(
-    [call({ select: [{ x: { from: 42, to: 61 }, y: { from: 17, to: 19 }, kinds: ["soilTiles"] }], limit: 24 })].join("\n"),
+    [call({ select: [{ x: { from: 42, to: 61 }, y: { from: 17, to: 19 }, kinds: ["soilTiles"] }], limit: 24 })].join(
+      "\n",
+    ),
   );
   assert.equal(usage.selectCalls, 1);
   assert.equal(usage.selectTiles, 60);
@@ -52,7 +51,9 @@ test("the tool result is not counted as a second call", () => {
       content: [{ type: "text", text: "选中（revision 1）：命名 60 格。" }],
     },
   });
-  const usage = readObservationUsage([call({ select: [{ x: { from: 1, to: 2 }, y: { from: 1, to: 2 } }] }), result].join("\n"));
+  const usage = readObservationUsage(
+    [call({ select: [{ x: { from: 1, to: 2 }, y: { from: 1, to: 2 } }] }), result].join("\n"),
+  );
   assert.equal(usage.observeCalls, 1);
   assert.equal(usage.selectCalls, 1);
 });

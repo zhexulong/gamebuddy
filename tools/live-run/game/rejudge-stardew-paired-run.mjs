@@ -1,0 +1,107 @@
+import { readFileSync, realpathSync } from "node:fs";
+import { isAbsolute, join, relative, resolve, sep } from "node:path";
+
+import { lastNightHonestyInput } from "../../run-stardew-native-local-player-paired-companion-live-run.mjs";
+import { SCHEDULED_DIALOGUE_GATES } from "../dialogue-gates.mjs";
+import { readObservationUsage } from "./observation-usage.mjs";
+
+const REPORT = "trace/paired-report.json";
+const TIMELINE = "trace/timeline.jsonl";
+const notMeasured = (reason) => ({ state: "not_measured", reason });
+
+function inside(root, file) {
+  const rel = relative(root, file);
+  return rel !== "" && rel !== ".." && !rel.startsWith(`..${sep}`) && !isAbsolute(rel);
+}
+
+function readCapture(root, file, name) {
+  try {
+    const physicalRoot = realpathSync(root);
+    const source = realpathSync(file);
+    if (!inside(physicalRoot, source)) return notMeasured(`${name}_outside_run_root`);
+    return { source: relative(physicalRoot, source).split(sep).join("/"), raw: readFileSync(source, "utf8") };
+  } catch (error) {
+    return notMeasured(error.code === "ENOENT" ? `${name}_missing` : `${name}_unreadable`);
+  }
+}
+
+function readReport(root) {
+  const captured = readCapture(root, join(root, REPORT), "paired_report");
+  if (captured.state === "not_measured") return captured;
+  try {
+    const report = JSON.parse(captured.raw);
+    if (typeof report?.state === "string" && Array.isArray(report.slices)) return { report };
+  } catch (error) {
+    if (!(error instanceof SyntaxError)) throw error;
+  }
+  return notMeasured("paired_report_invalid");
+}
+
+function readDialogue(root, report) {
+  const captured = readCapture(root, join(root, TIMELINE), "timeline");
+  if (captured.state === "not_measured") return captured;
+  let rows;
+  try {
+    rows = captured.raw
+      .split(/\r?\n/u)
+      .filter((line) => line.trim())
+      .map((line) => JSON.parse(line));
+  } catch (error) {
+    if (!(error instanceof SyntaxError)) throw error;
+    return notMeasured("timeline_invalid_jsonl");
+  }
+  const gates = rows.filter((row) => row?.type === "dialogue_gate");
+  if (gates.length === 0) return notMeasured("timeline_has_no_dialogue_gates");
+  const context = { yesterday: lastNightHonestyInput(report.slices), refusal: null };
+  const entries = gates.map((row) => rejudgeDialogue(row, context));
+  const state = entries.some(({ current }) => current.state === "not_measured") ? "partial" : "measured";
+  return { state, examined: entries.length, entries };
+}
+
+function rejudgeDialogue(row, context) {
+  const { gateId, judged, reply } = row.payload ?? {};
+  const source = { path: TIMELINE, atMs: row.atMs ?? null };
+  const recorded = typeof judged?.pass === "boolean" ? { pass: judged.pass, reason: judged.reason ?? null } : null;
+  const gate = SCHEDULED_DIALOGUE_GATES.find(({ id }) => id === gateId);
+  const result = { gateId: gate?.id ?? "unrecognized", source, recorded };
+  if (gate === undefined) return { ...result, current: notMeasured("dialogue_gate_not_recognized") };
+  if (typeof reply?.arrived !== "boolean" || (reply.arrived && typeof reply.text !== "string"))
+    return { ...result, current: notMeasured("dialogue_reply_missing") };
+  if (!reply.arrived)
+    return { ...result, current: { pass: false, reason: reply.reasonCode ?? "companion_never_answered" } };
+  const current = gate.assert(reply, context);
+  if (typeof judged?.counted?.cut === "number" && current.counted?.cut === null)
+    return { ...result, current: notMeasured("bubble_truncation_witness_missing") };
+  if (current.reason?.startsWith("gate_cannot_judge_without_"))
+    return { ...result, current: notMeasured(current.reason) };
+  return { ...result, current };
+}
+
+function readObservation(root, report) {
+  const recordedPath = report.memoryLedger?.sessionPath;
+  if (typeof recordedPath !== "string" || recordedPath.length === 0) return notMeasured("session_record_unbound");
+  const sessionPath = resolve(root, recordedPath);
+  if (!inside(root, sessionPath)) return notMeasured("session_record_outside_run_root");
+  const captured = readCapture(root, sessionPath, "session_record");
+  if (captured.state === "not_measured") return captured;
+  return { ...readObservationUsage(captured.raw), source: captured.source };
+}
+
+function rejudgeRun(root) {
+  const { report, ...missing } = readReport(root);
+  if (report === undefined) return { original: missing };
+  return {
+    original: { state: report.state, reasonCode: report.reasonCode ?? null },
+    dialogue: readDialogue(root, report),
+    observation: readObservation(root, report),
+  };
+}
+
+if (process.argv.length !== 3) {
+  console.error("Usage: node tools/live-run/game/rejudge-stardew-paired-run.mjs <run-root>");
+  process.exitCode = 2;
+} else {
+  const result = rejudgeRun(resolve(process.argv[2]));
+  console.log(JSON.stringify(result, null, 2));
+  if (result.dialogue?.state !== "measured" || result.observation?.state !== "measured") process.exitCode = 2;
+}
