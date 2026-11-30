@@ -12,7 +12,6 @@ import {
   FIXED_INTERACTION_POINT_ACTION_IDS,
   GAME_PROSE_PAIR_BUDGET_CHARS,
   MAX_PLAN_NODES,
-  MAX_SERIALIZED_PROGRAM_STEPS,
   MAX_REPORTED_PLAN_READINGS,
   MODAL_CLEARING_PLAN_ACTION_IDS,
   PLAN_FORM_ACTION_IDS,
@@ -639,7 +638,11 @@ test("a plan that waters more than its can holds is refused, naming what it plan
  * refused at the same node it would have died at - and `held` says twenty, which is the water that ran out.
  */
 test("a refill in the plan tops the can up, and one written after the dry point does not", () => {
-  const rows = cropRows(30);
+  // FORTY WATERINGS, WHICH IS WHAT THIS CASE IS ABOUT: forty steps against a can of twenty, refilled once. The fixture
+  // was cut to thirty while the receiver refused a program above 32 edges (`too_many_edges`), which is 33 steps - a
+  // disguised action-count budget, not a fact about forty waterings. The plan bound is the node count now, so the
+  // fixture states the plan its own sentence describes.
+  const rows = cropRows(40);
   const refill = 'builder.refill_watering_can({ x: 60, y: 20, slot: 4, expectedTargetId: "refill_1" });\n';
   const can = {
     toolSlots: WATERING_CAN_PACK,
@@ -649,7 +652,7 @@ test("a refill in the plan tops the can up, and one written after the dry point 
   };
   const refillsFirst = compile(refill + WATERING_STEPS, can);
   assert.equal(refillsFirst.status, "compiled", "a refill before the work is a plan of forty waterings");
-  assert.equal(nodesOf(refillsFirst).length, 31, "the refill and the thirty waterings are all in the program");
+  assert.equal(nodesOf(refillsFirst).length, 41, "the refill and the forty waterings are all in the program");
   const refillsLate = compile(
     "for (const tile of (snapshot.cropTargets ?? []).slice(0, 21)) builder.water_crop({ x: tile.x, y: tile.y, expectedTargetId: tile.targetId, charge: 0 });\n" +
       refill +
@@ -658,7 +661,7 @@ test("a refill in the plan tops the can up, and one written after the dry point 
   );
   assert.equal(
     refusalOf(refillsLate),
-    "plan_script_not_enough_water:planned=30:held=20",
+    "plan_script_not_enough_water:planned=40:held=20",
     "the twenty-first watering is already past a can that is only refilled afterwards",
   );
 });
@@ -1927,10 +1930,13 @@ for (let index = 0; index < ${MAX_PLAN_NODES + 1}; index++) builder.move_to_tile
   assert.equal(refusalOf(result), `plan_cap_exceeded:${MAX_PLAN_NODES + 1}`);
 });
 
-test("isFull() stops the script at the bound instead of being refused", () => {
-  // `isFull` still exists - a script may legitimately want to stop - but it now answers a bound no ordinary plan reaches,
-  // and the tool description no longer shows it, so a model writing a batch does not learn to police itself. Measured
-  // 2026-10-31: 31 of 117 historical `plan_work` calls used it, because the only worked example in the description did.
+test("isFull() stops the script at the plan's node bound instead of being refused", () => {
+  // `isFull` still exists - a script may legitimately want to stop - but it answers the node bound the receiver itself
+  // enforces (256, the read-back corruption bound pinned by `plan-node-bound-agreement.test.ts`), so a batch that stops
+  // here stops one node before a program the Mod would throw away. It answered 33 for one revision, the step count the
+  // receiver's `too_many_edges` bound worked out to; that clause is gone, and this fixture states the bound that remains.
+  // The tool description no longer shows the guard, so a model writing a batch does not learn to police itself: measured
+  // 2026-10-31, 31 of 117 historical `plan_work` calls used it, because the only worked example in the description did.
   const nodes = nodesOf(
     compile(
       `
@@ -1941,7 +1947,7 @@ for (let index = 0; index < ${MAX_PLAN_NODES + 40}; index++) {
 `,
     ),
   );
-  assert.equal(nodes.length, MAX_SERIALIZED_PROGRAM_STEPS);
+  assert.equal(nodes.length, MAX_PLAN_NODES);
 });
 
 /**
@@ -3356,7 +3362,10 @@ for (const chest of (snapshot.chests ?? []).slice(0, 1)) {
             y: 10,
             displayName: "Chest",
             isFridge: false,
-            items: Array.from({ length: MAX_SERIALIZED_PROGRAM_STEPS }, (_, slot) => ({
+            // THE WHOLE CONTAINER, UP TO THE PLAN'S OWN NODE BOUND. This was 33 - the step count the receiver's
+            // `too_many_edges` bound worked out to - because a 256-item fixture could not be a program. That clause is
+            // gone, so the fixture reads `MAX_PLAN_NODES` again and this case is about the mirror, not about a bound.
+            items: Array.from({ length: MAX_PLAN_NODES }, (_, slot) => ({
               slot,
               qualifiedItemId: `(O)${100 + slot}`,
               displayName: `Item ${slot}`,
@@ -3367,10 +3376,10 @@ for (const chest of (snapshot.chests ?? []).slice(0, 1)) {
       },
     ),
   );
-  assert.equal(everyItem.length, MAX_SERIALIZED_PROGRAM_STEPS, "every item of a container is visible to the script up to the published ceiling");
+  assert.equal(everyItem.length, MAX_PLAN_NODES, "every item of a container is visible to the script up to the plan's node bound");
   assert.equal(
-    JSON.stringify(everyItem[MAX_SERIALIZED_PROGRAM_STEPS - 1]!.arguments.x),
-    JSON.stringify({ type: "integer", canonicalValue: String(9 + MAX_SERIALIZED_PROGRAM_STEPS - 1) }),
+    JSON.stringify(everyItem[MAX_PLAN_NODES - 1]!.arguments.x),
+    JSON.stringify({ type: "integer", canonicalValue: String(9 + MAX_PLAN_NODES - 1) }),
     "the last item of the container is reachable, so the mirror was not shortened",
   );
 });
@@ -5228,8 +5237,11 @@ function loopSourceOf(description: string, family: string): string {
  */
 test("round81_composition: the recipe's own soil loop writes no till node over a patch already under the Hoe", () => {
   const loop = loopSourceOf(planWorkDescription(CATALOG_ACTIONS), "soilTiles");
+  // THE PATCH `plan_35` WAS WRITTEN FOR: 39 tiles, 13 by 3. It was cut to ten while the receiver refused a program above
+  // 32 edges (`too_many_edges`), and ten short rows kept the fixture under a bound that has nothing to do with how much
+  // ground a plan may work. The patch is the measurement's own size again.
   const patch = (hoeDirt: boolean) =>
-    Array.from({ length: 10 }, (_, index) => ({
+    Array.from({ length: 39 }, (_, index) => ({
       x: 58 + (index % 13),
       y: 18 + Math.floor(index / 13),
       hoeDirt,
@@ -5677,21 +5689,53 @@ test("the window the compiler splits the silence on is the Mod's TargetDiscovery
 });
 
 /**
- * MEASURED 2026-11-30 (`paired-verify-50`, her own session). Two programs of 57 and 58 steps were compiled, sent,
- * and refused whole by the receiver: `too_many_edges: expected <=32_edges, actual 56_edges`. After that she
- * shrank batches and the day drifted from a planned strip to scattered tilling. A compiler that hands over a
- * program the receiver refuses costs a round trip and answers with a code that names no line of hers.
+ * A PROGRAM IS BOUNDED BY ITS NODES, NEVER BY A DISGUISED STEP COUNT.
+ *
+ * <p>
+ * The receiver summed every node's `dependsOn` and `orderedAfter` and refused a candidate above 32 edges
+ * (`too_many_edges` at `BodyProgramVerifier.Verify`), and `planPathOrderedProgram` writes ONE ordering edge per step -
+ * so 32 edges is 33 steps, an action-count budget wearing a graph's clothes. Measured 2026-11-30 (`paired-verify-50`):
+ * two programs of 57 and 58 steps were compiled, sent, and refused whole with
+ * `too_many_edges: expected <=32_edges, actual 56_edges`, after which the day drifted from a planned strip to
+ * scattered tilling. A 3x20 field is sixty tiles, so no plan could hold the work that patch was written for.
+ * </p>
+ * <p>
+ * The bound is now a NODE count, declared once on each side - the read-back corruption bound 256, which is not a
+ * budget either. This is the program the old number made impossible: sixty tills down a 3x20 strip, one `orderedAfter`
+ * per step, fifty-nine edges.
+ * </p>
  */
-test("a program past the receiver's edge bound is refused by name, before it is sent", () => {
-  const refusedPlan = compile(
-    `
-for (let index = 0; index < 40; index++) builder.move_to_tile({ x: 10 + (index % 50), y: 10 });
-`,
+test("a sixty-node program over a 3x20 field compiles, so a plan is bounded by its nodes and not by its edges", () => {
+  const field = Array.from({ length: 60 }, (_, index) => ({
+    x: 58 + (index % 3),
+    y: 18 + Math.floor(index / 3),
+    hoeDirt: false,
+    blockX: 58,
+    blockY: 18,
+    blockW: 3,
+    blockH: 20,
+  }));
+  const result = compile(
+    "for (const soil of snapshot.soilTiles ?? []) builder.till_soil({ x: soil.x, y: soil.y, charge: 0 });",
+    { enabledActionIds: ["till_soil"], soilTiles: field },
   );
-  assert.equal(refusedPlan.status, "refused", "the receiver would refuse it, so the compiler answers first");
   assert.equal(
-    refusalOf(refusedPlan),
-    "plan_edges_over_the_receiver_bound:39>32",
-    "39 edges is what 40 ordered moves carry, and the bound is the receiver's own number",
+    result.status,
+    "compiled",
+    JSON.stringify(result.status === "refused" ? result.reasonCode : result.dropped),
+  );
+  const nodes = nodesOf(result);
+  assert.equal(nodes.length, 60, "sixty tiles of the field, sixty swings");
+  assert.equal(
+    nodes.slice(1).filter((node) => (node.orderedAfter ?? []).length === 1).length,
+    59,
+    "every step after the first carries the one ordering edge that made the old 32-edge bound a 33-step budget",
+  );
+  // AND IT IS A PROGRAM THE WIRE ADMITS: sixty nodes is under the 256-node bound on both sides, which is the only bound
+  // left, so nothing but the deleted edge count was ever refusing this field.
+  assert.equal(
+    validateBodyProgramCandidateRequest({ programId: planProgramId("session_a", 11, nodes), nodes }),
+    null,
+    "the sixty-node program is one the real Body Program validator accepts",
   );
 });

@@ -134,7 +134,7 @@ const FAMILY_MATCHERS = Object.freeze([
     "program",
     [
       /^(?:plan_|policy_identity_)/u,
-      /^(?:authority_unavailable|invalid_program|invalid_node|invalid_dependency|cycle|too_many_edges|invalid_binding|resource_conflict|tool_requirement_undeclared|execution_mismatch|no_matching_execution)$/u,
+      /^(?:authority_unavailable|invalid_program|invalid_node|invalid_dependency|cycle|invalid_binding|resource_conflict|tool_requirement_undeclared|execution_mismatch|no_matching_execution)$/u,
       /^(?:unknown_action|action_not_enabled|invalid_arguments)/u,
     ],
   ],

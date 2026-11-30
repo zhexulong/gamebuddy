@@ -590,7 +590,8 @@ public sealed record BodyProgramNextNode(string NodeId, string ActionId);
 internal static class BodyProgramValidation
 {
     /// <summary>
-    /// The largest node count a journal this product could have written may declare.
+    /// The largest node count a journal this product could have written may declare, and the ONLY bound on how much
+    /// work one program may carry.
     ///
     /// <para>
     /// A CORRUPTION BOUND, in the same class as `state.Programs.Count > 128` and `state.Events.Count > 4096` beside it in
@@ -598,9 +599,17 @@ internal static class BodyProgramValidation
     /// corruption bound at all - a 16-node program is perfectly ordinary, so the reader was enforcing the writer's policy.
     /// </para>
     /// <para>
-    /// MEASURED 2026-10-31: of 26 programs in one run, **eight were exactly 16 and none was larger**, and over 117
-    /// historical `plan_work` calls 31 used `builder.isFull()` - the guard this number publishes to the model. A companion
-    /// that can see 16 weeds and can only act on 16 of them never learns the field is bigger.
+    /// NOT A GAMEPLAY BUDGET. The Host declares the same number for the same reason - `MAX_PLAN_NODES` in
+    /// `host/src/body-program-script.ts` - and `host/src/plan-node-bound-agreement.test.ts` fails if the two ever differ.
+    /// A program's size is the task's, so no count of nodes, steps or edges may bound what a companion is allowed to try.
+    /// </para>
+    /// <para>
+    /// WHY THE EDGE COUNT IS NOT BESIDE IT. `BodyProgramVerifier.Verify` used to sum every node's
+    /// `DependsOn.Count + OrderedAfter.Count` and refuse above 32 edges (`too_many_edges`). The Host writes one ordering
+    /// edge per step, so 32 edges is 33 steps - an action-count budget wearing a graph's clothes. MEASURED 2026-11-30
+    /// (`paired-verify-50`): two programs of 57 and 58 steps were refused whole with
+    /// `too_many_edges: expected <=32_edges, actual 56_edges`, and a 3x20 field of sixty tiles is fifty-nine edges, so no
+    /// program could hold the work a patch that size needs. The node count is the bound that remains.
     /// </para>
     /// </summary>
     internal const int MaximumNodes = 256;

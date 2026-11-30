@@ -545,10 +545,12 @@ type RunnablePlan = Readonly<{
 export const TARGETS_NAMED_PER_PLAN = 16;
 
 /**
+ * The largest node array a plan this product writes may declare: a READ-BACK CORRUPTION BOUND, not a budget.
  *
  * <p>
  * 256 IS A CORRUPTION BOUND, NOT A BUDGET. The same number is checked on the READ-BACK path
- * (`BodyProgramJournalPersistence.TryDecode` -> `TryValidate`), where it sits beside `Programs.Count > 128` and
+ * (`BodyProgramJournalPersistence.TryDecode` -> `TryValidate`) and by the receiver (`BodyProgramValidation.MaximumNodes`,
+ * `host/src/plan-node-bound-agreement.test.ts` pins the two together), where it sits beside `Programs.Count > 128` and
  * `Events.Count > 4096` and does what those do: refuse a file that cannot be a journal this product wrote. A plan of 16
  * nodes is not a corrupt journal, so a reader-side bound of 16 was never protecting anything - it was the WRITER's policy
  * leaking into the reader.
@@ -561,39 +563,15 @@ export const TARGETS_NAMED_PER_PLAN = 16;
  * already publishes its own `WatchdogMs` (60 s ordinary, 600 s navigation/lifecycle), and that is what a total budget
  * should be built from when there is measured per-action latency to build it on.
  * </p>
+ * <p>
+ * NO COUNT OF EDGES BOUNDS A PROGRAM EITHER. The receiver used to sum every node's `DependsOn.Count + OrderedAfter.Count`
+ * and refuse above 32 edges (`too_many_edges`); `planPathOrderedProgram` writes one ordering edge per step, so that was 33
+ * steps - this bound in disguise, and a smaller one. Measured 2026-11-30 (`paired-verify-50`): programs of 57 and 58 steps
+ * were refused whole with `too_many_edges: expected <=32_edges, actual 56_edges`, and a 3x20 field of sixty tiles is
+ * fifty-nine edges. The node count is the bound that remains, and it is the same number on both sides of the bridge.
+ * </p>
  */
 export const MAX_PLAN_NODES = 256;
-
-/**
- * The edge total the RECEIVER admits in one candidate program.
- *
- * <p>
- * `OpenBodyProgramJournalAuthority.Verify` (integrations/stardew/src/Core/BodyPrograms) sums every node's
- * `DependsOn.Count + OrderedAfter.Count` and answers `too_many_edges: expected <=32_edges, actual N_edges`
- * above this number. Measured 2026-11-30 (`paired-verify-50`): her first two programs were 56 and 57 edges and
- * both were refused whole AFTER submission, after which the day drifted from a plan to scattered tilling.
- * </p>
- */
-export const MAX_PROGRAM_EDGES = 32;
-
-/**
- * The step count at which a plan reaches that edge bound, and what `builder.isFull()` answers.
- *
- * <p>
- * `planPathOrderedProgram` writes ONE ordering edge per step after the first - every published action claims the
- * one body, so two steps ordered by neither are refused as `resource_conflict` - which makes a serialized plan's
- * edge count at least steps-1. A bound published as `MAX_PLAN_NODES` therefore told the caller there was room for
- * 256 steps when the receiver refused at 33. The published ceiling is now the one that binds.
- * </p>
- */
-export const MAX_SERIALIZED_PROGRAM_STEPS = MAX_PROGRAM_EDGES + 1;
-
-/** Every edge the receiver counts: both relations, because its rule sums the union of them. */
-export function programEdgeCount(nodes: readonly PlanOrderingNode[]): number {
-  let total = 0;
-  for (const node of nodes) total += node.dependsOn.length + (node.orderedAfter?.length ?? 0);
-  return total;
-}
 
 /**
  * Every node action id this compiler can produce that is a HOST plan FORM rather than a published Mod action.
@@ -2055,18 +2033,6 @@ export function compilePlanScript(
   // The id a node has in the program that runs, for the account below: a reorder renumbers, so the ids the compiler
   // recorded as it wrote them are looked up rather than printed straight.
   const programNodeId = (nodeId: string): string => ordered.renamed.get(nodeId) ?? nodeId;
-  // THE CANDIDATE THE RECEIVER WOULD REFUSE IS REFUSED HERE. Its "too_many_edges" arrives after a full round trip
-  // and names no line she can look at; this answers the same fact in the same turn, with the count and the bound.
-  const programEdges = programEdgeCount(ordered.nodes);
-  if (programEdges > MAX_PROGRAM_EDGES)
-    return refused(
-      `plan_edges_over_the_receiver_bound:${String(programEdges)}>${String(MAX_PROGRAM_EDGES)}`,
-      scriptSource,
-      snapshotRevision,
-      undefined,
-      undefined,
-      state,
-    );
   const conflicts = planResourceConflictCodes(ordered.nodes, dependencies.actions);
   if (conflicts.length > 0)
     return refused(
@@ -2604,10 +2570,11 @@ function createPlanBuilder(
       get(_target, property) {
         if (typeof property !== "string") return undefined;
         if (property === "nodeCount") return state.nodes.length;
-        // THE PUBLISHED CEILING IS THE ONE THAT BINDS. It used to answer MAX_PLAN_NODES (256), a read-back
-        // corruption bound the receiver refused at 33 serialized steps (too_many_edges), so a script chaining steps
-        // was told there was room and then had the whole program rejected.
-        if (property === "isFull") return () => state.nodes.length >= MAX_SERIALIZED_PROGRAM_STEPS;
+        // THE PUBLISHED CEILING IS THE ONE THAT BINDS, and it is the node count both sides declare: the receiver refuses
+        // a candidate above `BodyProgramValidation.MaximumNodes` (256) and this guard answers the same number, so a script
+        // that stops here stops one node before a program the Mod would throw away. It answered 33 for one revision, the
+        // step count the receiver's `too_many_edges` bound worked out to - a disguised action-count budget.
+        if (property === "isFull") return () => state.nodes.length >= MAX_PLAN_NODES;
         if (property === "equipFor") return equipFor;
         // A STEP THAT IS UNDONE BY THE STEP IT PRECEDES IS NOT A STEP (see `EQUIP_TOOL_ACTION_ID`). Refused by name,
         // and refused as one call rather than as the whole script, so the plan's other steps are still enumerated beside

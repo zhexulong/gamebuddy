@@ -1498,8 +1498,8 @@ internal static class BodyProgramVerifier
     {
         List<BodyProgramDiagnostic> diagnostics = new();
         if (candidate is null || !BodyProgramValidation.IsIdentifier(candidate.ProgramId) || !Enum.IsDefined(candidate.Priority) || candidate.Nodes is not { Count: >= 1 and <= BodyProgramValidation.MaximumNodes })
-            return Reject(catalog, diagnostics, "invalid_program", null, "/", "program_id_and_1..16_nodes", candidate is null ? "null" : $"programId={candidate.ProgramId};nodes={candidate.Nodes?.Count}");
-        Dictionary<string, ActionProgramCandidateNode> nodes = new(StringComparer.Ordinal); int edges = 0;
+            return Reject(catalog, diagnostics, "invalid_program", null, "/", $"program_id_and_1..{BodyProgramValidation.MaximumNodes}_nodes", candidate is null ? "null" : $"programId={candidate.ProgramId};nodes={candidate.Nodes?.Count}");
+        Dictionary<string, ActionProgramCandidateNode> nodes = new(StringComparer.Ordinal);
         foreach (ActionProgramCandidateNode node in candidate.Nodes)
         {
             string path = $"/nodes/{nodes.Count}";
@@ -1508,7 +1508,6 @@ internal static class BodyProgramVerifier
                 diagnostics.Add(Error("invalid_node", node?.NodeId, path, "node_id,action_id,arguments,dependsOn<=8,orderedAfter<=8,bindings<=4", node?.NodeId ?? "unnamed"));
                 continue;
             }
-            edges += node.DependsOn.Count + node.OrderedAfter.Count;
             if (!catalog.TryGetAction(node.ActionId, out BodyProgramActionDescriptor? action))
                 diagnostics.Add(Error(Named("unknown_action", node.ActionId), node.NodeId, path + "/actionId",
                     $"'{node.ActionId}' cannot be a Body Program node: only published or live-verified execution actions with a scalar value contract are projected. Dispatch it as a single action instead.",
@@ -1525,7 +1524,6 @@ internal static class BodyProgramVerifier
                     BodyProgramFailedPrecondition.LiveActionPolicy, "enabled_by_live_action_policy", node.ActionId));
             else ValidateArguments(node, action!, diagnostics, path);
         }
-        if (edges > 32) diagnostics.Add(Error("too_many_edges", null, "/nodes", "<=32_edges", $"{edges}_edges"));
         foreach (ActionProgramCandidateNode node in nodes.Values)
             if (node.DependsOn.Distinct(StringComparer.Ordinal).Count() != node.DependsOn.Count || node.DependsOn.Any(dependency => !nodes.ContainsKey(dependency) || dependency == node.NodeId))
                 diagnostics.Add(Error("invalid_dependency", node.NodeId, "/nodes", "dependencies_exist_and_are_not_the_node_itself", string.Join(",", node.DependsOn)));
@@ -1617,7 +1615,7 @@ internal static class BodyProgramVerifier
     {
         "invalid_node" or "invalid_program" => BodyProgramFailedPrecondition.ProgramShape,
         "authority_unavailable" or "policy_identity_invalid" or "policy_identity_stale" => BodyProgramFailedPrecondition.AuthorityState,
-        "too_many_edges" or "invalid_dependency" or "cycle" => BodyProgramFailedPrecondition.DependencyGraph,
+        "invalid_dependency" or "cycle" => BodyProgramFailedPrecondition.DependencyGraph,
         "invalid_binding" => BodyProgramFailedPrecondition.FactBinding,
         "resource_conflict" => BodyProgramFailedPrecondition.ResourceClaim,
         _ => code.StartsWith("unknown_action", StringComparison.Ordinal) ? BodyProgramFailedPrecondition.ActionRegistration
