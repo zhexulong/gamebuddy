@@ -2773,7 +2773,9 @@ export async function runPairedLiveRun({
     // day that tilled one tile of an eighteen-tile plot (measured 2026-11-27) - the plot was never planted or watered.
     const dayReceipts = receipts.slice(startMark);
     const purpose = judgeTaskPurpose(taskId, dayReceipts, observations);
-    dayObservations.set(dayOf, observations.length > 0 ? observations[observations.length - 1] : null);
+    // THE DAY'S OWN OBSERVATION LIST, copied: it is what the day-end judgement was handed, and the copy is what keeps
+    // the assembled report judging the same day against the same world instead of against whatever the loop holds.
+    dayObservations.set(dayOf, Object.freeze([...observations]));
     // A DAY WHOSE CLOCK DID NOT MOVE IS ITS OWN READING, and it is computed BEFORE the report is frozen: a frozen field reassigned
     // afterwards is a field nobody wrote (measured by review 2026-11-27: `endedBy` stayed `"budget"` while the local said otherwise).
     const endedByTheClock = endedBy === "budget" && armed.size === 0 && finalGameTime === openedGameTime;
@@ -3386,7 +3388,7 @@ export async function runPairedLiveRun({
       judgeDaysOverTheirSpans({
         days: dayReports,
         receipts,
-        judge: (taskId, own, day) => judgeTaskPurpose(taskId, own, dayObservations.get(day.dayOf) ?? null),
+        judge: (taskId, own, day) => judgeTaskPurpose(taskId, own, dayObservations.get(day.dayOf)),
       }).map((entry) =>
         Object.freeze({
           dayOf: entry.dayOf,
