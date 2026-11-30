@@ -3521,7 +3521,8 @@ export async function waitForCompanionSpeech({
   // when the prompt was not found from the recorded line index - the session file is rewritten as history folds - the
   // loop never looked at her reply at all. `paired-verify-27` recorded `companion_never_answered:150000` for a farmer who
   // had answered in the game's own chat 77 s earlier, so the ordering authority is this process's clock.
-  const deliveredAtMs = promptDeliveredAtFromSessionJsonl({
+  // WHEN THE LINE REACHED HER, which is a different question from when her answer arrived.
+  const questionDeliveredAtMs = promptDeliveredAtFromSessionJsonl({
     sessionJsonlPath,
     fromLineIndex: fromSessionLineIndex,
     promptText,
@@ -3542,7 +3543,8 @@ export async function waitForCompanionSpeech({
         text,
         bubbles: text ? Object.freeze([text]) : undefined,
         actionId: said.actionId,
-        deliveredAtMs,
+        questionDeliveredAtMs,
+        answerPresentedAtMs: now(),
       });
     }
     const presented = presentationPieces
@@ -3556,7 +3558,8 @@ export async function waitForCompanionSpeech({
         text: presented.join("\n"),
         bubbles: Object.freeze(presented),
         actionId: "companion_presentation",
-        deliveredAtMs,
+        questionDeliveredAtMs,
+        answerPresentedAtMs: now(),
       });
     }
     await new Promise((resolveDelay) => setTimeout(resolveDelay, pollMs));
