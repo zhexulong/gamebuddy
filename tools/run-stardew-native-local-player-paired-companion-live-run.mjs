@@ -63,6 +63,7 @@ import { readdirSync } from "node:fs";
 import { DatabaseSync as PairedSqliteDatabase } from "node:sqlite";
 import { dirname, join } from "node:path";
 
+import { installLiveRunInterrupt, killedReasonCode, reclamationRecord, writeKilledRunRecord } from "./lib/live-run-teardown.mjs";
 import { appendTurnMemory, summarizeHostMemory, turnMemoryPoint } from "./lib/live-run-memory.mjs";
 import { probeProviderReadiness, providerReadinessRefusal } from "./lib/live-run-preflight.mjs";
 import { assessCompanionBehaviourRubric } from "./lib/companion-behaviour-rubric.mjs";
@@ -2042,6 +2043,25 @@ export async function runPairedLiveRun({
   // THE SAME MEMORY INSTRUMENT THE SINGLE LANE KEEPS, imported rather than re-derived: measured 2026-11-09 (round40) a
   // 34-minute run wrote 46 HOST_MEMORY_TURN lines to a terminal log and the artifact carried no memory field at all, so an
   // auditor had to answer not_measured about a run that had measured it 46 times. The paired artifact had the same hole.
+  // A KILLED RUN LEAVES A NAMED RECORD, with the single lane's own trap rather than a second one: measured 2026-11-06, a
+  // run killed at 19:37 left its directory holding `launch.json` and nothing else, so a day's records existed only in the
+  // memory of a process that was gone. The path is the same shape the lane publishes at the end, so a killed run and a
+  // finished one are read by the same reader; `writeKilledRunRecord` refuses to overwrite a bundle the run already wrote.
+  const killedRecordPath = join(traceDir, "paired-run-killed.json");
+  installLiveRunInterrupt({
+    onInterrupt: (signal) =>
+      writeKilledRunRecord({
+        resultPath: killedRecordPath,
+        record: {
+          schema: "gamebuddy-paired-run-killed/v1",
+          state: "killed",
+          reasonCode: killedReasonCode(signal),
+          signal,
+          exercises: { slices: dailySlices.length, receipts: receipts.length },
+          endedAtMs: now() - startedAtMs,
+        },
+      }),
+  });
   const hostMemorySeries = { turns: [], turnsOmitted: 0, rssMb: null, heapUsedMb: null };
   let turnIndex = 0;
   const receipts = [];
@@ -2298,6 +2318,7 @@ export async function runPairedLiveRun({
             nightVerdict: judgeUncrossedNight({ witnesses: sleepWitnessesFromReceipts(receipts) }),
             // THE RUN'S OWN MEMORY READING, in the artifact rather than only in a log: the single lane has published hostMemory
       // since round40 was written up; the paired artifact carried no memory field at all.
+      reclamation: reclamationRecord({ exitReason: verdictState }),
       hostMemory: summarizeHostMemory({
         samples: hostMemorySeries.turns.length,
         startRssMb: hostMemorySeries.turns[0]?.rssMb ?? null,
