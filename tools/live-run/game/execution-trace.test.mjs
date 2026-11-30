@@ -411,8 +411,22 @@ test("a trace that lost the executions its own manifest counted is a named viola
 // at submission (42 and 35 edges against a cap of 32: `accepted: false`, `rejected_by_mod`), and 4 of the 477 counted
 // dispatches were two programs submitted twice (`accepted` then `idempotent`) whose journal was therefore read twice.
 const ROUND77_REFUSED = Object.freeze([
-  Object.freeze({ programId: "plan_172_29d21b6cffac1213", accepted: false, observed: false, observation: "rejected_by_mod", dispatched: null, executions: [] }),
-  Object.freeze({ programId: "plan_680_e1f502d99d744bc9", accepted: false, observed: false, observation: "rejected_by_mod", dispatched: null, executions: [] }),
+  Object.freeze({
+    programId: "plan_172_29d21b6cffac1213",
+    accepted: false,
+    observed: false,
+    observation: "rejected_by_mod",
+    dispatched: null,
+    executions: [],
+  }),
+  Object.freeze({
+    programId: "plan_680_e1f502d99d744bc9",
+    accepted: false,
+    observed: false,
+    observation: "rejected_by_mod",
+    dispatched: null,
+    executions: [],
+  }),
 ]);
 
 test("a submission the Mod refused is a refusal, not a lost execution log", () => {
@@ -438,7 +452,12 @@ test("a submission the Mod refused is a refusal, not a lost execution log", () =
   const unread = executionTraceInvariant({
     actionTrace: [],
     programOutcomes: [
-      { programId: "plan_taken_but_unreadable", accepted: true, observed: false, observation: "read_failed:bridge_disconnected" },
+      {
+        programId: "plan_taken_but_unreadable",
+        accepted: true,
+        observed: false,
+        observation: "read_failed:bridge_disconnected",
+      },
     ],
     programRows: [],
     programSubmissions: [{ programId: "plan_taken_but_unreadable", code: "accepted", accepted: true }],
@@ -506,10 +525,36 @@ test("a program submitted twice is one program: one outcome row, and the dispatc
     ),
   );
   const programRows = programExecutionRows(outcomes);
-  const after = executionTraceInvariant({ actionTrace: [], programOutcomes: outcomes, programRows, programSubmissions: submissions });
+  const after = executionTraceInvariant({
+    actionTrace: [],
+    programOutcomes: outcomes,
+    programRows,
+    programSubmissions: submissions,
+  });
   assert.equal(after.program, 4, "the rows are the four executions that happened");
   assert.equal(after.programDispatches, 4, "and the programs' own counts are the same four - each program one read");
   assert.equal(after.sumsAgree, true, "which is what makes the arithmetic agree");
   assert.equal(after.ok, true);
   assert.equal(after.oneRow.line, "submissions 4 · programs 2 · rows 2 · duplicated 0");
+});
+
+test("a row list is not an outcome list: flattened rows must not read as agreement", () => {
+  // source-invariant: `programExecutionRows` and the outcomes it flattens are declared in this file, and the
+  // pair is the whole subject of the assertion.
+  const outcomes = [
+    { programId: "plan_a", observed: true, dispatched: 1, executions: [{ requestId: "a1" }] },
+    { programId: "plan_b", observed: true, dispatched: 1, executions: [{ requestId: "b1" }] },
+  ];
+  const rows = programExecutionRows(outcomes);
+  const fromOutcomes = executionTraceInvariant({ actionTrace: [], programOutcomes: outcomes, programRows: rows });
+  assert.equal(fromOutcomes.sumsAgree, true);
+  assert.equal(fromOutcomes.unobservedPrograms, 0);
+
+  // The paired lane handed the invariant a row list for both arguments (measured 2026-11-30, `paired-verify-42`:
+  // program 257, programDispatches 0, unobservedPrograms 257 on a run whose journals were read). A row carries
+  // neither `observed` nor `dispatched`, so the same journals must then read as "nothing was observed" - that is
+  // the shape being caught, not a smaller run.
+  const fromRows = executionTraceInvariant({ actionTrace: [], programOutcomes: rows, programRows: rows });
+  assert.equal(fromRows.sumsAgree, false);
+  assert.equal(fromRows.unobservedPrograms, fromRows.program);
 });
