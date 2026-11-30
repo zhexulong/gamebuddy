@@ -90,6 +90,7 @@ import {
 } from "./lib/multiday-daily-tasks.mjs";
 import { seedShortageFact } from "./lib/seed-shortage.mjs";
 import { dayReceiptSpans, judgeDaysOverTheirSpans } from "./lib/day-purpose-population.mjs";
+import { gateWeightsFrom } from "./live-run/game/gate-severity.mjs";
 import { judgeTaskPurpose } from "./lib/task-purpose.mjs";
 import { estimateTaskPoolAtOpening } from "./live-run/game/task-pool-feasibility.mjs";
 // THE SCHEDULED LINES ARE THE SINGLE-PLAYER ONES. `planGateDeliveries` owns WHEN the teammate may say them and
@@ -3185,7 +3186,17 @@ export async function runPairedLiveRun({
   // A GATE THAT FAILED FAILS THE RUN. The gates are the run`s own questions asked and judged on the clock (`turn-initiative-split`
   // failed with `companion_took_no_stance` on 2026-11-27 while the four slices passed), and a criterion the run asked for and lost is
   // not commentary beside a green result.
-  const failedGate = dialogueResults.find((entry) => entry.judged?.pass !== true) ?? null;
+  // A GATE'S CODE CARRIES THE WEIGHT, not the gate's own fail bit. Every code in `dialogue-gates.mjs` declares a
+  // severity, and until 2026-11-30 the verdict ignored it: `turn-weekly-report-refused` failed a run for
+  // `companion_wrote_it_as_a_list`, an ADVISORY preference about how she lays out an answer, while the player's actual
+  // complaint in that gate - a line the bubble cannot draw - stays blocking. A preference the run asked for and did not
+  // get is recorded and published (`advisoryGates`), and it does not overturn a run whose blocking questions all passed.
+  const gateWeights = gateWeightsFrom(dialogueResults);
+  const failedGate =
+    gateWeights.failed === null
+      ? null
+      : dialogueResults.find((entry) => entry.gateId === gateWeights.failed.gateId && entry.judged?.pass !== true) ?? null;
+  const advisoryGates = gateWeights.advisory;
   const dayReasonCode =
     failedGate !== null
       ? `dialogue_gate_failed:${String(failedGate.gateId)}:${String(failedGate.judged?.reason ?? "no_reason")}`
@@ -3380,6 +3391,9 @@ export async function runPairedLiveRun({
   });
   const report = Object.freeze({
     state,
+    // THE PREFERENCES THE RUN ASKED FOR AND DID NOT GET, kept beside the verdict so an advisory failure is still a
+    // reading a person can act on - it just does not overturn a run whose blocking questions passed.
+    advisoryGates: Object.freeze(advisoryGates),
     reasonCode:
       dayReasonCode ?? results.find((entry) => entry.state !== "passed")?.reasonCode ?? "all_four_slices_passed",
     // EVERY DAY IS JUDGED OVER ITS OWN RECEIPTS, from its own start mark to the next day's: a window that closes in the
