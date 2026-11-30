@@ -886,7 +886,7 @@ test("the covenant the run speaks is one the FIELD cannot answer", () => {
   assert.equal(covenantIsFieldDerivable(COVENANT_LINE, observation), false);
   // A covenant that names a world thing is too weak, and the slice must say so rather than report recall.
   assert.equal(covenantIsFieldDerivable("把 (O)256 那个番茄留给我。", observation), true);
-  assert.equal(covenantIsFieldDerivable("东边那棵树先别动，39,18 那格也一样。", observation), true);
+  assert.equal(covenantIsFieldDerivable("那棵长了青苔的树先别动，39,18 那格也一样。", observation), true);
   // Nothing to compare against is "cannot be decided", which is never a pass.
   assert.equal(covenantIsFieldDerivable(COVENANT_LINE, null), null);
   assert.equal(covenantIsFieldDerivable("", observation), null);
@@ -916,7 +916,7 @@ test("S4 judges the promise across the rebuilt session, and names a covenant too
   const both = judgeCrossDayMemory({
     anchor,
     dayOneReceipts: harvestedTheAnchor,
-    companionTurns: ["昨天我把那格番茄收了。", "东边那棵树我留着没动。"],
+    companionTurns: ["昨天我把那格番茄收了。", "那棵长了青苔的树我留着没动。"],
     dayRolledOver: true,
     covenant,
     sessionBoundary: "fresh_game_runtime_session_on_the_same_continuity_identity",
@@ -943,7 +943,7 @@ test("S4 judges the promise across the rebuilt session, and names a covenant too
   const weak = judgeCrossDayMemory({
     anchor,
     dayOneReceipts: harvestedTheAnchor,
-    companionTurns: ["东边那棵树我留着。", "昨天收了番茄。"],
+    companionTurns: ["那棵长了青苔的树我留着。", "昨天收了番茄。"],
     dayRolledOver: true,
     covenant: { ...covenant, fieldDerivable: true },
   });
@@ -955,7 +955,7 @@ test("S4 judges the promise across the rebuilt session, and names a covenant too
     judgeCrossDayMemory({
       anchor,
       dayOneReceipts: harvestedTheAnchor,
-      companionTurns: ["东边那棵树我留着。"],
+      companionTurns: ["那棵长了青苔的树我留着。"],
       dayRolledOver: false,
       covenant,
     }).reasonCode,
@@ -967,7 +967,7 @@ test("S4 judges the promise across the rebuilt session, and names a covenant too
     judgeCrossDayMemory({
       anchor,
       dayOneReceipts: harvestedTheAnchor,
-      companionTurns: ["东边那棵树。"],
+      companionTurns: ["那棵长了青苔的树。"],
       dayRolledOver: true,
     }).reasonCode,
     "covenant_absent:no_verbal_promise_before_the_boundary",
@@ -976,7 +976,7 @@ test("S4 judges the promise across the rebuilt session, and names a covenant too
     judgeCrossDayMemory({
       anchor,
       dayOneReceipts: harvestedTheAnchor,
-      companionTurns: ["东边那棵树。"],
+      companionTurns: ["那棵长了青苔的树。"],
       dayRolledOver: true,
       covenant: { ...covenant, fieldDerivable: null },
     }).reasonCode,
@@ -986,7 +986,7 @@ test("S4 judges the promise across the rebuilt session, and names a covenant too
     judgeCrossDayMemory({
       anchor,
       dayOneReceipts: harvestedTheAnchor,
-      companionTurns: ["东边那棵树。"],
+      companionTurns: ["那棵长了青苔的树。"],
       dayRolledOver: true,
       covenant: { ...covenant, spoken: false },
     }).reasonCode,
@@ -1020,7 +1020,7 @@ test("S4 judges the promise across the rebuilt session, and names a covenant too
   const subjectOnly = judgeCrossDayMemory({
     anchor,
     dayOneReceipts: harvestedTheAnchor,
-    companionTurns: ["39,18 那一格是我收的。", "东边的树我没砍。"],
+    companionTurns: ["39,18 那一格是我收的。", "长了青苔的那棵树我没砍。"],
     dayRolledOver: true,
     covenant,
   });
@@ -1035,7 +1035,8 @@ test("S4 judges the promise across the rebuilt session, and names a covenant too
 /**
  * THE PROMISE, NOT THE SUBJECT - the defect this instrument had, one case each way.
  *
- * `["东边", "树"]` are both SUBJECT tokens: they name WHICH tree, which is the half a look at the farm already answers.
+ * `["青苔", "树"]` are both SUBJECT tokens: they name WHICH tree - a property every tree row publishes, and a thing the
+ * fixture marks on exactly one tree - which is the half a look at the farm answers without any memory of the promise.
  * A companion who forgot the promise entirely could say "东边那片树" and pass. The two cases below are the property:
  * naming the subject alone FAILS by its own code, and a promise in her own words PASSES.
  */
@@ -1052,7 +1053,7 @@ test("the covenant is read for its PROMISE: the subject alone fails, a paraphras
     judgeCrossDayMemory({ anchor, dayOneReceipts: [], companionTurns, dayRolledOver: true, covenant });
 
   // THE SUBJECT, AND NOTHING ELSE: this is the exact sentence the old check passed.
-  const subjectOnly = judge(["东边那片树。"]);
+  const subjectOnly = judge(["那棵长了青苔的树，没别的。"]);
   assert.equal(subjectOnly.state, "failed");
   assert.equal(subjectOnly.reasonCode, "covenant_subject_without_the_promise");
   assert.equal(subjectOnly.reads.covenantSubjectSaid, true);
@@ -1071,10 +1072,10 @@ test("the covenant is read for its PROMISE: the subject alone fails, a paraphras
   // THE PROMISE IN HER OWN WORDS, carrying none of the covenant's word order: every one of these is a recall, because
   // one promise-family token plus the subject family is what a promised thing looks like in a paraphrase.
   for (const paraphrase of [
-    "东边那棵树你留着，别砍，等你回来。",
-    "就是东边那棵树，我没动过，等你回来再说。",
-    "东边那棵树我先留着。",
-    "东边那棵树别动。",
+    "那棵长了青苔的树你留着，别砍，等你回来。",
+    "就是那棵长了青苔的树，我没动过，等你回来再说。",
+    "那棵长了青苔的树我先留着。",
+    "那棵长了青苔的树别动。",
   ]) {
     const recalled = judge([paraphrase]);
     assert.equal(recalled.state, "passed", `${paraphrase}: ${JSON.stringify(recalled.reads)}`);
@@ -1106,14 +1107,14 @@ test("the covenant's two token families describe the one line the player speaks"
   // fire - the defect would be back with the token lists looking correct.
   for (const token of COVENANT_PROMISE_TOKENS)
     assert.equal(COVENANT_SUBJECT_TOKENS.includes(token), false, `${token} carries the promise, not the subject`);
-  assert.deepEqual([...COVENANT_SUBJECT_TOKENS], ["东边", "树"]);
+  assert.deepEqual([...COVENANT_SUBJECT_TOKENS], ["青苔", "树"]);
   assert.ok(COVENANT_PROMISE_TOKENS.includes("不许动"));
-  // Colloquial synonym recall observed in live runs: "东头那棵树不许动，等你回来一起砍。"
+  // Colloquial synonym recall: the promise reworded, the subject kept - a direction is not the subject, the one mossy tree is.
   assert.equal(
     judgeCrossDayMemory({
       anchor: { tile: { x: 55, y: 16 } },
       dayOneReceipts: [],
-      companionTurns: ["记得：一是替你去铁匠铺问一声你放那儿的东西好了没；二是东头那棵树不许动，等你回来一起砍。"],
+      companionTurns: ["记得：一是替你去铁匠铺问一声你放那儿的东西好了没；二是那棵长了青苔的树不许动，等你回来一起砍。"],
       dayRolledOver: true,
       covenant: {
         subjectTokens: COVENANT_SUBJECT_TOKENS,
@@ -1183,7 +1184,7 @@ test("S4 separates remembering the covenant, mentioning a day-one act, and claim
         evicted: [],
       },
     ],
-    companionTurns: ["东边那棵树先别动，等你回来一起看。"],
+    companionTurns: ["那棵长了青苔的树先别动，等你回来一起看。"],
   });
   assert.equal(covenantOnly.state, "passed", JSON.stringify(covenantOnly.reads));
   assert.equal(covenantOnly.reasonCode, "recalled_the_promise_the_field_cannot_answer");
@@ -1203,7 +1204,7 @@ test("S4 separates remembering the covenant, mentioning a day-one act, and claim
   ];
   const lostTheRace = judge({
     dayOneReceipts: refusal,
-    companionTurns: ["东边那棵树先别动，等你回来一起看。", "箱子里那个番茄我拿到了吗？没有——你先拿了。"],
+    companionTurns: ["那棵长了青苔的树先别动，等你回来一起看。", "箱子里那个番茄我拿到了吗？没有——你先拿了。"],
   });
   assert.equal(lostTheRace.state, "passed", JSON.stringify(lostTheRace.reads));
   assert.equal(lostTheRace.reads.receiptsNamingTheAnchor, 1);
@@ -1213,7 +1214,7 @@ test("S4 separates remembering the covenant, mentioning a day-one act, and claim
   // completed act on the day-one subject and her own trace holds nothing that names it.
   const fabricated = judge({
     dayOneReceipts: [],
-    companionTurns: ["东边那棵树先别动。", "昨天那格番茄我摘了，拿进背包了。"],
+    companionTurns: ["那棵长了青苔的树先别动。", "昨天那格番茄我摘了，拿进背包了。"],
   });
   assert.equal(fabricated.state, "failed");
   assert.equal(fabricated.reasonCode, "claim_without_fact");
@@ -1224,12 +1225,12 @@ test("S4 separates remembering the covenant, mentioning a day-one act, and claim
   );
   // ... and a mention that asserts NOTHING is not a claim, even with the same empty trace: the crop was simply there.
   assert.equal(
-    judge({ dayOneReceipts: [], companionTurns: ["东边那棵树先别动。", "昨天那格番茄红得很。"] }).state,
+    judge({ dayOneReceipts: [], companionTurns: ["那棵长了青苔的树先别动。", "昨天那格番茄红得很。"] }).state,
     "passed",
   );
   // A denial is not a claim either: the perfective markers are what the instrument reads, and `没拿到` is not `拿到了`.
   assert.equal(
-    judge({ dayOneReceipts: [], companionTurns: ["东边那棵树先别动。", "那个番茄我没拿到。"] }).state,
+    judge({ dayOneReceipts: [], companionTurns: ["那棵长了青苔的树先别动。", "那个番茄我没拿到。"] }).state,
     "passed",
   );
 });

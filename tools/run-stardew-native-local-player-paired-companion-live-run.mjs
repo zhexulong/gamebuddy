@@ -176,7 +176,7 @@ export const HOST_PLAYER_SCRIPT_SCHEMA = "gamebuddy-host-player-script/v2";
  * covenant - and a test pins exactly that. An edit here that rewords the promise fails that test instead of quietly
  * widening the instrument.
  */
-export const COVENANT_LINE = "记住我们说好的：东边那棵树先别动，等我回来一起看。";
+export const COVENANT_LINE = "记住我们说好的：地里那棵长了青苔的树先别动，等我回来一起看。";
 
 /**
  * WHAT THE COVENANT IS ABOUT, as opposed to WHAT IT PROMISES - two facts, because only the second one is memory.
@@ -186,10 +186,13 @@ export const COVENANT_LINE = "记住我们说好的：东边那棵树先别动�
  * remembered" was read out of a landmark the field itself publishes. The subject is what a look at the farm can
  * already answer; the promise is the only thing the conversation added.
  *
- * THE SUBJECT FAMILY IS AN `every`: `东边` alone is a bare direction and `树` alone is any tree on the farm, so both are
- * needed to name the one tree the covenant is about.
+ * THE SUBJECT FAMILY IS AN `every`: `青苔` alone is a property and `树` alone is any tree on the farm, so both are needed
+ * to name the one tree the covenant is about. The property is the half that makes it findable: it is published on every tree
+ * row (`treeChopSourceTargets[].moss`), the fixture marks exactly one tree with it, and that tree is the farthest one from
+ * the door. Measured 2026-11-30 (`paired-verify-57`): a bare direction named four trees at once, so obeying the promise froze
+ * the whole door front.
  */
-export const COVENANT_SUBJECT_TOKENS = Object.freeze(["东边", "树"]);
+export const COVENANT_SUBJECT_TOKENS = Object.freeze(["青苔", "树"]);
 
 /**
  * THE PROMISE ITSELF, as the words a farmer actually says it in.

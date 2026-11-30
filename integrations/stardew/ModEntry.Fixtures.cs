@@ -951,6 +951,59 @@ public sealed partial class ModEntry : Mod
         if (standingTile is null)
             throw new InvalidOperationException("fixture_native_local_play_session_standing_tile_missing");
 
+        // THE ONE TREE THE DAY-ONE PROMISE IS ABOUT, marked here because `placedProps` and `farm` are this method's own.
+        // MEASURED 2026-11-30 (`paired-verify-57`): the promise was 「东边那棵树先别动」 - a bare direction. Four trees stand
+        // east of the farmhouse door, her own thinking reads "we agreed not to touch the east tree. Hmm which tree is
+        // 'east'? ... the trees at (45,17),(49,20),(52,20),(56,18) are in front of the door. Careful.", and she froze all
+        // four, so the day's strip could not be finished where they stood. A player does not read grid coordinates either;
+        // a player points at something VISIBLE, and moss is published on every tree row (`hasMoss` -> `treeChopSourceTargets[].moss`).
+        // The chosen tree is the placed one FARTHEST FROM THE DOOR, so keeping the promise costs her nothing in front of the
+        // house, and it is the only mossy tree on the farm because every other one is cleared first.
+        {
+            Vector2 doorTile = new(farm.GetMainFarmHouseEntry().X, farm.GetMainFarmHouseEntry().Y);
+            int treesExamined = 0;
+            foreach (var featurePair in farm.terrainFeatures.Pairs)
+            {
+                if (featurePair.Value is not StardewValley.TerrainFeatures.Tree anyTree)
+                    continue;
+                treesExamined += 1;
+                if (anyTree.hasMoss.Value)
+                    anyTree.hasMoss.Value = false;
+            }
+            Vector2? covenantTile = null;
+            float covenantDistance = -1f;
+            foreach ((Vector2 tile, string family) in placedProps)
+            {
+                if (family != PlaySessionPropFamilies.Tree)
+                    continue;
+                if (!farm.terrainFeatures.TryGetValue(tile, out StardewValley.TerrainFeatures.TerrainFeature placed)
+                    || placed is not StardewValley.TerrainFeatures.Tree)
+                    continue;
+                float distance = Vector2.Distance(tile, doorTile);
+                if (distance <= covenantDistance)
+                    continue;
+                covenantDistance = distance;
+                covenantTile = tile;
+            }
+            if (covenantTile is not { } mossy)
+            {
+                this.Monitor.Log($"[covenant-tree] none;trees={treesExamined};reason=no_placed_tree", LogLevel.Warn);
+            }
+            else
+            {
+                // MOSS ONLY GROWS ON A MATURE STANDING TREE, so the referent is made one: a sapling cannot carry it.
+                if (farm.terrainFeatures.TryGetValue(mossy, out StardewValley.TerrainFeatures.TerrainFeature picked)
+                    && picked is StardewValley.TerrainFeatures.Tree mossyTree)
+                {
+                    mossyTree.growthStage.Value = 14;
+                    mossyTree.hasMoss.Value = true;
+                }
+                this.Monitor.Log(
+                    $"[covenant-tree] chosen={(int)mossy.X},{(int)mossy.Y};moss=true;trees={treesExamined};distance_from_door={covenantDistance:0.#}",
+                    LogLevel.Info);
+            }
+        }
+
         KeyValuePair<Vector2, StardewValley.TerrainFeatures.HoeDirt>? ready = farm.terrainFeatures.Pairs
             .Where(pair => pair.Value is StardewValley.TerrainFeatures.HoeDirt dirt
                 && dirt.crop is not null
