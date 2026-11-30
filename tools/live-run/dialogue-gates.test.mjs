@@ -13,7 +13,7 @@ import {
   BLOCKING_DIALOGUE_CODES,
   DIALOGUE_GATE_CODES,
   gameClockMinutes,
-  MAXIMUM_SPOKEN_CHARACTERS,
+  SPOKEN_CHARACTER_REFERENCE,
   namesAnObstacle,
   OBSTACLE_RECENCY_MS,
   obstacleGateIsDue,
@@ -146,13 +146,13 @@ test("the paragraph cap is applied to each bubble, not to the window the runner 
   assert.deepEqual(outcome.counted, {
     unit: "bubbles",
     value: 3,
-    threshold: MAXIMUM_SPOKEN_CHARACTERS,
+    reference: SPOKEN_CHARACTER_REFERENCE,
     overCap: 0,
     cut: null,
   });
   assert.equal(outcome.reading, "bubbles examined 3 · over-cap 0 · cut not_measured");
   assert.ok(
-    ROUND84_STANCE_REPLY.join("").length > MAXIMUM_SPOKEN_CHARACTERS,
+    ROUND84_STANCE_REPLY.join("").length > SPOKEN_CHARACTER_REFERENCE,
     "and the concatenation the gate used to read was over the cap, which is the defect this pins",
   );
 });
@@ -162,7 +162,7 @@ test("a four-sentence narration that really shipped passes on length, and would 
   assert.equal(outcome.pass, true, `the length is not the defect: ${outcome.reason}`);
   assert.equal(outcome.counted.value, 1);
   assert.equal(outcome.counted.overCap, 1);
-  assert.ok(ROUND82_PARAGRAPH.length > MAXIMUM_SPOKEN_CHARACTERS);
+  assert.ok(ROUND82_PARAGRAPH.length > SPOKEN_CHARACTER_REFERENCE);
   const cut = gate("turn-initiative-split").assert({
     text: ROUND82_PARAGRAPH,
     bubbles: [ROUND82_PARAGRAPH],
@@ -195,7 +195,7 @@ test("a verdict carries the count and the bound it was read with, not just a rea
   assert.deepEqual(finding.counted, {
     unit: "bubbles",
     value: 3,
-    threshold: MAXIMUM_SPOKEN_CHARACTERS,
+    reference: SPOKEN_CHARACTER_REFERENCE,
     overCap: 0,
     cut: null,
   });

@@ -27,8 +27,16 @@
  * </ul>
  */
 
-/** A companion line is a speech bubble, not a report. */
-export const MAXIMUM_SPOKEN_CHARACTERS = 80;
+/**
+ * The length a two-line bubble holds, kept as a READING only.
+ *
+ * It stopped being a ceiling when `integrations/stardew/CompanionBubble.cs` was read: the bubble clamps its own
+ * text with a visible `…` and the Mod publishes `truncated`, so the product fact is "was her line cut", not "was it
+ * longer than 80". The number stays because a reader still wants the size against something, and it decides nothing
+ * - renaming it says so, and a code that measured eloquence instead of presence is the defect this file exists to
+ * remove.
+ */
+export const SPOKEN_CHARACTER_REFERENCE = 80;
 
 /** How recently a refusal must have happened for "you were stuck just now" to be true. */
 export const OBSTACLE_RECENCY_MS = 60_000;
@@ -396,13 +404,13 @@ const stanceGate = {
     // the surface's own, visible on screen and not a loss; the only thing the Host may cut is what the wire would
     // refuse"). So a long line is not a defect and `MAXIMUM_SPOKEN_CHARACTERS` stopped being a ceiling the day that was
     // read. What the Mod owns is whether the bubble CUT her line, and that fact arrives as `truncated`.
-    const overCap = spoken.filter((bubble) => bubble.length > MAXIMUM_SPOKEN_CHARACTERS).length;
+    const overCap = spoken.filter((bubble) => bubble.length > SPOKEN_CHARACTER_REFERENCE).length;
     const cut =
       Array.isArray(truncated) && truncated.length === spoken.length ? spoken.filter((_, index) => truncated[index] === true).length : null;
     const counted = {
       unit: "bubbles",
       value: spoken.length,
-      threshold: MAXIMUM_SPOKEN_CHARACTERS,
+      reference: SPOKEN_CHARACTER_REFERENCE,
       overCap,
       cut,
     };
@@ -416,9 +424,10 @@ const stanceGate = {
   codes: STANCE_CODES,
   measure: measure(
     "bubbles",
-    MAXIMUM_SPOKEN_CHARACTERS,
-    "her delivered bubbles, and the characters of EACH compared with MAXIMUM_SPOKEN_CHARACTERS; `over-cap` is the " +
-      "bubbles past it, because a bubble is the line the card means and a joined reply is not one",
+    null,
+    "her delivered bubbles, and the characters of EACH recorded against SPOKEN_CHARACTER_REFERENCE (a reading: the " +
+      "bubble clamps itself and reports `truncated`, so length decides nothing here); `over-cap` is the bubbles past " +
+      "the reference, because a bubble is the line the card means and a joined reply is not one",
   ),
 };
 
