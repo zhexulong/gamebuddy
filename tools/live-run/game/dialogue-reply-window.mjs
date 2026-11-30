@@ -16,12 +16,14 @@
  * </p>
  *
  * <p>
- * THE VALUE IS A WAIT, NOT A BUDGET: it bounds how long the harness sits still, and it may be raised for an experiment
- * through the environment without editing either lane. Measured reply latencies (`insidePi`) ranged 14.5-92.5s across
- * `paired-verify-54/55`, which is the tail this window deliberately does not wait out - it reports it.
+ * THE VALUE IS A WAIT, NOT A BUDGET, AND IT IS MEASURED RATHER THAN INHERITED. The single lane's 45s was the first
+ * number imported, and `paired-verify-60` promptly showed the cost: `turn-initiative-split` answered
+ * `companion_never_answered:45000` while the same day's turn was still working. Measured reply latencies (`insidePi`)
+ * across `paired-verify-54/55/60` run 14.5-92.5s, so the window is the tail plus a margin: 100s. It bounds how long the
+ * harness sits still, and the environment can move it for an experiment without editing either lane.
  * </p>
  */
-export const DIALOGUE_REPLY_WINDOW_MS = Number(process.env.GAMEBUDDY_DIALOGUE_REPLY_WINDOW_MS ?? 45_000);
+export const DIALOGUE_REPLY_WINDOW_MS = Number(process.env.GAMEBUDDY_DIALOGUE_REPLY_WINDOW_MS ?? 100_000);
 
 /**
  * The same window, for a caller that must not exceed a slice's own remaining budget.
