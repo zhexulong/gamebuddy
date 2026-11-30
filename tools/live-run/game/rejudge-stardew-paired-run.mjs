@@ -7,6 +7,7 @@ import { readObservationUsage } from "./observation-usage.mjs";
 
 const REPORT = "trace/paired-report.json";
 const TIMELINE = "trace/timeline.jsonl";
+const CHECKPOINT = "trace/readings.partial.json";
 const notMeasured = (reason) => ({ state: "not_measured", reason });
 
 function inside(root, file) {
@@ -87,21 +88,61 @@ function readObservation(root, report) {
   return { ...readObservationUsage(captured.raw), source: captured.source };
 }
 
-function rejudgeRun(root) {
+/**
+ * EVERY READING THE CHECKPOINT COMPUTED MUST REACH THE ARTIFACT.
+ *
+ * <p>
+ * The checkpoint writes the reading object straight to disk; the finished report passes the same facts through a
+ * projection that lists the fields it publishes. Three readings died exactly there — \`hostMemory\`, \`reclamation\`
+ * (\`paired-verify-62\`) and \`dayWallClockMs\` (\`paired-verify-64\`) — and each was found by a person reading a report
+ * that was quietly short a field. This compares the two lists, so the fourth one is found by the tool.
+ * </p>
+ */
+function readPublishedReadings(root) {
+  const reportFile = join(root, REPORT);
+  const checkpointFile = join(root, CHECKPOINT);
+  let report;
+  let checkpoint;
+  try {
+    report = JSON.parse(readFileSync(reportFile, "utf8"));
+  } catch (error) {
+    return notMeasured(error.code === "ENOENT" ? "paired_report_missing" : "paired_report_unreadable");
+  }
+  try {
+    checkpoint = JSON.parse(readFileSync(checkpointFile, "utf8"));
+  } catch (error) {
+    return notMeasured(error.code === "ENOENT" ? "checkpoint_missing" : "checkpoint_unreadable");
+  }
+  const published = new Set(Object.keys(report?.readings ?? {}));
+  // The checkpoint file mixes three envelope facts in with the readings; the rest of its keys ARE the readings.
+  const ENVELOPE = ["notMeasuredHere", "atMs", "receipts", "slices"];
+  const computed = Object.keys(checkpoint ?? {}).filter((key) => !ENVELOPE.includes(key));
+  if (published.size === 0) return notMeasured("report_publishes_no_readings");
+  const missing = computed.filter((key) => !published.has(key));
+  return { state: "measured", computed: computed.length, published: published.size, missing };
+}
+
+export function rejudgeStardewPairedRun(root) {
   const { report, ...missing } = readReport(root);
   if (report === undefined) return { original: missing };
   return {
     original: { state: report.state, reasonCode: report.reasonCode ?? null },
     dialogue: readDialogue(root, report),
     observation: readObservation(root, report),
+    readings: readPublishedReadings(root),
   };
 }
 
-if (process.argv.length !== 3) {
+const invokedDirectly = process.argv[1] !== undefined && realpathSync(process.argv[1]) === realpathSync(new URL(import.meta.url));
+if (!invokedDirectly) {
+  // imported by a test: nothing to run
+} else if (process.argv.length !== 3) {
   console.error("Usage: node tools/live-run/game/rejudge-stardew-paired-run.mjs <run-root>");
   process.exitCode = 2;
 } else {
-  const result = rejudgeRun(resolve(process.argv[2]));
+  const result = rejudgeStardewPairedRun(resolve(process.argv[2]));
   console.log(JSON.stringify(result, null, 2));
   if (result.dialogue?.state !== "measured" || result.observation?.state !== "measured") process.exitCode = 2;
+  // A reading that reached the checkpoint and not the artifact is a defect in the report, not a quiet omission.
+  if ((result.readings?.missing ?? []).length > 0) process.exitCode = 1;
 }
