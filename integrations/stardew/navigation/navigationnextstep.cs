@@ -99,6 +99,7 @@ internal readonly record struct NavigationNextStep(NavigationExit Exit, string? 
         "navigation_warp_not_local_player" => Action("observe_before_acting"),
         "navigation_warp_arrived_on_another_map" => Action("observe_before_acting"),
         "navigation_warp_source_mismatch" => Action("observe_before_acting"),
+        "navigation_warp_phase_mismatch" => Action("observe_before_acting"),
         "navigation_commit_exception" => Action("observe_before_acting"),
         "navigation_deadline_expired_after_warp" => Action("observe_before_acting"),
         "navigation_cancelled_after_warp_child" => Action("observe_before_acting"),

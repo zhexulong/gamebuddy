@@ -146,7 +146,7 @@ public sealed class CharacterBlockedWalkTests
         asked.Should().BeGreaterThanOrEqualTo(0);
         selected.Should().BeGreaterThan(asked, "the occupant is read before the standing tile is chosen");
         walked.Should().BeGreaterThan(selected, "the substitution is decided before any walk is committed");
-        moveBody.Should().Contain("TargetTileOccupiedReasonCode",
+        moveBody.Should().Contain("target_tile_occupied",
             "with no free neighbour the refusal names the occupant rather than the map");
         moveBody.Should().Contain("stood_aside_for=",
             "a substituted walk must publish the body it stood aside for");

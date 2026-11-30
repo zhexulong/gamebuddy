@@ -90,6 +90,7 @@ internal static class RefusalFacts
         Row(NavigateToDestination, "navigation_warp_not_local_player", "the arrival event was not this actor's warp"),
         Row(NavigateToDestination, "navigation_warp_arrived_on_another_map", "the arrival map is not the leg's target map"),
         Row(NavigateToDestination, "navigation_warp_source_mismatch", "the warp came from a map other than the leg's source"),
+        Row(NavigateToDestination, "navigation_warp_phase_mismatch", "the engine moved her while the navigation was still walking to its leg, so no arrival postcondition was measured on it"),
         Row(NavigateToDestination, "navigation_deadline_expired_after_warp", "the deadline passed after the warp, so the arrival cannot be judged"),
         Row(NavigateToDestination, "destination_access_indeterminate", "the destination runtime or its transition decision could not be read this frame"),
         Row(NavigateToDestination, "destination_closed_hours", "the destination is shut at this hour, per the world's own schedule"),

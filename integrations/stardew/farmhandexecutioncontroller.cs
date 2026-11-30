@@ -3588,6 +3588,7 @@ this.navigationApproachNative is null && this.navigationLifecycleTestAuthorizati
         if (navigation is null || navigation.Phase != LocalNavigatePhase.AwaitingWarp)
         {
             this.LogNavigationWarpDiagnostic("warp_phase_mismatch", $"phase={navigation?.Phase.ToString() ?? "none"};expected=AwaitingWarp;old={oldLocation};new={newLocation}:{newTileX},{newTileY}");
+            this.SettleUnarmedNavigationWarp(navigation, isLocalPlayer, oldLocation, newLocation, newTileX, newTileY);
             return;
         }
         if (DateTimeOffset.UtcNow.ToUnixTimeMilliseconds() > navigation.DeadlineMs)
@@ -3631,6 +3632,59 @@ this.navigationApproachNative is null && this.navigationLifecycleTestAuthorizati
         this.slots.ClearWarpReplan();
         this.LogNavigationWarpDiagnostic("warp_confirmed", $"old={oldLocation};new={newLocation}:{newTileX},{newTileY}");
         this.TryContinueNavigationAfterWarp(navigation);
+    }
+
+    /// <summary>
+    /// AN ARRIVAL THIS EXECUTION DID NOT ARM STILL ENDS IT.
+    ///
+    /// <para>
+    /// MEASURED `paired-verify-58`: `Warping to FarmHouse&lt;id&gt;` arrived while the plan's one `navigate_to_destination`
+    /// node was on its way to that house's door, this funnel answered `phase=warp_phase_mismatch`, and the plan then
+    /// answered `in_flight_not_done` for the rest of the run with no receipt behind it. The engine warps a WALKING player
+    /// itself whenever the tile she steps into is a location warp (<c>Farmer.MovePositionImpl</c> ->
+    /// <c>GameLocation.isCollidingWithWarp</c>, the mechanism stated at
+    /// <see cref="InvalidateLocalMoveAfterLocationChange"/>), so an arrival at <see cref="LocalNavigatePhase.Approaching"/>
+    /// is the world crossing the very transition this leg was walking to. The move's own release declines that case by
+    /// design - "a navigation whose warp this is" keeps ownership and mints the terminal - so the two answers together
+    /// left a node nothing would ever settle: the funnel returned before minting, and the release returned because the
+    /// funnel was supposed to have.
+    /// </para>
+    ///
+    /// <para>
+    /// THE TERMINAL IS THE REJECTION, NEVER A GUESSED SUCCESS. `navigate_to_destination` succeeds on the coordinator's
+    /// own MEASURED arrival (<c>arrived=true;postcondition=true</c>, see <see cref="IsNavigationCompletedEvidence"/>),
+    /// and a leg this execution never committed has measured nothing - the engine adapts landing tiles and this leg's
+    /// target is one hop rather than the destination. The evidence therefore reports where she really stands, which is
+    /// the same arrangement every other uncorrelated arrival gets (<c>navigation_warp_arrived_on_another_map</c>,
+    /// <c>navigation_warp_source_mismatch</c>), and the caller replans from a fact instead of waiting on a word.
+    /// </para>
+    ///
+    /// <para>
+    /// NO NAVIGATION IS NO NODE: with the slot empty this manager owes no terminal, and the arrival is a fact about the
+    /// world that the diagnostic above names. An arrival that is not this actor's says nothing about an execution that
+    /// was not even waiting for a warp, so it is left alone as well.
+    /// </para>
+    /// </summary>
+    private void SettleUnarmedNavigationWarp(LocalNavigateSpec? navigation, bool isLocalPlayer, string? oldLocation, string? newLocation, int newTileX, int newTileY)
+    {
+        if (navigation is null || !isLocalPlayer)
+            return;
+
+        LocalMoveSpec? walking = this.active;
+        string phase = navigation.Phase.ToString();
+        this.SettleNavigationTerminal(
+            navigation,
+            ExecutionState.Rejected,
+            "navigation_warp_phase_mismatch",
+            $"phase={phase};expected_phase=awaiting_warp;from={oldLocation ?? "none"};to={newLocation ?? "none"};tile={newTileX},{newTileY};destination={navigation.CanonicalDestinationIdentity};never_retry=true");
+        // The walk underneath captured the map it was planned against (`PathFindController.cs:126`) and the release that
+        // exists for that fact (`InvalidateLocalMoveAfterLocationChange`) declines while a navigation owns the warp. This
+        // settlement just released the ownership, so the walk is released here, in the one place that knows the leg it
+        // belonged to; the controller's own transition is inert because the body slot is already clear.
+        if (walking is not null
+            && string.Equals(walking.ExecutionId, navigation.ExecutionId, StringComparison.Ordinal)
+            && this.controller.HasActiveExecution)
+            this.controller.Invalidate("move_location_changed", $"location={oldLocation ?? "none"}->{newLocation ?? "none"};target={FormatTile(walking.TargetTile)};path_controller_location=stale");
     }
 
     private void TryContinueNavigationAfterWarp(LocalNavigateSpec navigation)
