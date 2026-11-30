@@ -89,6 +89,7 @@ import {
   dayTaskSchedule,
 } from "./lib/multiday-daily-tasks.mjs";
 import { seedShortageFact } from "./lib/seed-shortage.mjs";
+import { dayReceiptSpans, judgeDaysOverTheirSpans } from "./lib/day-purpose-population.mjs";
 import { judgeTaskPurpose } from "./lib/task-purpose.mjs";
 import { estimateTaskPoolAtOpening } from "./live-run/game/task-pool-feasibility.mjs";
 // THE SCHEDULED LINES ARE THE SINGLE-PLAYER ONES. `planGateDeliveries` owns WHEN the teammate may say them and
@@ -2515,6 +2516,10 @@ export async function runPairedLiveRun({
   const deliveredGateIds = new Set();
   const dialogueResults = [];
   const dayReports = [];
+  // EACH DAY'S OWN LAST OBSERVATION, keyed by run day: the purpose judge reads soil and crop facts from it, and the
+  // day-end call is deep inside the day window while the assembled report is outside it. The map is what carries
+  // the fact across that boundary; without it the same day is judged against a different world.
+  const dayObservations = new Map();
   /** The world day the last run day opened on, so a run day that did not cross cannot pretend to be a new day. */
   let lastWorldDaySeen = null;
   // THE RUN'S OWN DAY, not the save's: the schedule's gates and tasks are declared for day 1, 2, 3 of a RUN, while this
@@ -2765,6 +2770,7 @@ export async function runPairedLiveRun({
     // day that tilled one tile of an eighteen-tile plot (measured 2026-11-27) - the plot was never planted or watered.
     const dayReceipts = receipts.slice(startMark);
     const purpose = judgeTaskPurpose(taskId, dayReceipts, observations);
+    dayObservations.set(dayOf, observations.length > 0 ? observations[observations.length - 1] : null);
     // A DAY WHOSE CLOCK DID NOT MOVE IS ITS OWN READING, and it is computed BEFORE the report is frozen: a frozen field reassigned
     // afterwards is a field nobody wrote (measured by review 2026-11-27: `endedBy` stayed `"budget"` while the local said otherwise).
     const endedByTheClock = endedBy === "budget" && armed.size === 0 && finalGameTime === openedGameTime;
@@ -2772,6 +2778,10 @@ export async function runPairedLiveRun({
     const report = Object.freeze({
       dayOf,
       taskId,
+      // WHICH RECEIPT THIS DAY'S WINDOW OPENED AT. The span a day is judged over is this mark to the next day's mark,
+      // not this mark to the evening close: measured 2026-11-30, `paired-verify-53`'s day one closed in the evening and nineteen tills plus twenty-nine sows landed before the
+      // crossing - counted by no day, so the strip read `0/60` while the receipts held 25 sown-and-tilled tiles.
+      receiptMark: startMark,
       expectedActions: DAILY_TASK_ACTION_HINTS[taskId] ?? [],
       accepted: purpose.state === "achieved",
       purpose,
@@ -3367,12 +3377,18 @@ export async function runPairedLiveRun({
     state,
     reasonCode:
       dayReasonCode ?? results.find((entry) => entry.state !== "passed")?.reasonCode ?? "all_four_slices_passed",
+    // EVERY DAY IS JUDGED OVER ITS OWN RECEIPTS, from its own start mark to the next day's: a window that closes in the
+    // evening does not end her day, and the work between that close and the crossing belongs to the day it finished.
     days: Object.freeze(
-      dayReports.map((entry) =>
+      judgeDaysOverTheirSpans({
+        days: dayReports,
+        receipts,
+        judge: (taskId, own, day) => judgeTaskPurpose(taskId, own, dayObservations.get(day.dayOf) ?? null),
+      }).map((entry) =>
         Object.freeze({
           dayOf: entry.dayOf,
           taskId: entry.taskId,
-          accepted: entry.accepted,
+          accepted: entry.purpose?.state === "achieved",
           purpose: entry.purpose,
           endedBy: entry.endedBy,
           gates: entry.gates,
