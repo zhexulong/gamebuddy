@@ -359,3 +359,20 @@ test("readDriverResult prefers driver-result.json over corrupted stdout and fall
     rmSync(dir, { recursive: true, force: true });
   }
 });
+
+test("a_finished_run_is_judged_by_its_report_and_not_by_the_driver_exit_code", () => {
+  // Run 68 wrote a complete report and the loop still answered `multiplayer_loop_failed:action_failed`: the driver exits
+  // non-zero whenever the runner's own verdict is `failed`, so checking the driver first blames the action for the verdict.
+  const report = {
+    state: "failed",
+    reasonCode: "day_purpose_not_achieved:1:not_achieved:tiles_do_not_form_the_declared_patch",
+    slices: [{ slice: "day1", state: "failed", reasonCode: "not_achieved" }],
+  };
+  const verdict = derivePairedVerdict({ timedOut: false, exitCode: 2, driverState: "action_failed", pairedReport: report });
+  assert.equal(verdict.state, "failed");
+  assert.match(verdict.reasonCode, /^paired_slice_failed:day1:/u);
+
+  // With no report, the driver's exit code is the only thing left to read - that is the case it is for.
+  const missing = derivePairedVerdict({ timedOut: false, exitCode: 2, driverState: "action_failed", pairedReport: null });
+  assert.equal(missing.reasonCode, "multiplayer_loop_failed:action_failed");
+});

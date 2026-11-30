@@ -345,10 +345,15 @@ export function deriveLoopVerdict({ timedOut, exitCode, driverState, loopResult 
  */
 export function derivePairedVerdict({ timedOut, exitCode, driverState, pairedReport }) {
   if (timedOut === true) return { state: "blocked", reasonCode: "multiplayer_loop_timeout" };
-  if (driverState !== "action_passed" || exitCode !== 0)
-    return { state: "failed", reasonCode: `multiplayer_loop_failed:${driverState ?? "no_driver_result"}` };
+  // THE REPORT IS THE AUTHORITY WHEN THERE IS ONE. The driver exits non-zero whenever the RUNNER's own verdict is
+  // `failed`, so checking the driver first labelled every finished run "action_failed" - measured 2026-12-01: run 68 wrote
+  // a complete report (`day_purpose_not_achieved:tiles_do_not_form_the_declared_patch`) and the loop still said
+  // `multiplayer_loop_failed:action_failed`, blaming the action for the verdict. The driver's exit code decides only when
+  // no report exists, which is the case it was written for.
   if (pairedReport === null || pairedReport === undefined)
-    return { state: "blocked", reasonCode: "paired_runner_report_missing" };
+    return driverState !== "action_passed" || exitCode !== 0
+      ? { state: "failed", reasonCode: `multiplayer_loop_failed:${driverState ?? "no_driver_result"}` }
+      : { state: "blocked", reasonCode: "paired_runner_report_missing" };
   const slices = Array.isArray(pairedReport.slices) ? pairedReport.slices : [];
   if (slices.length === 0) return { state: "blocked", reasonCode: "paired_runner_report_has_no_slices" };
   const notPassed = slices.find((entry) => entry?.state !== "passed") ?? null;
