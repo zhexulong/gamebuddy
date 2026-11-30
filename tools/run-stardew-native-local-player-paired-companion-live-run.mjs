@@ -2260,6 +2260,15 @@ export async function runPairedLiveRun({
     // it never wrote (`design/operations/paired-live-instrumentation.md`).
     evidenceBundle: describeEvidenceBundle(dirname(traceDir)),
             artifactFreshness: artifactFreshnessAtStart,
+            // THE ONES THAT NEED THE RUN TO END SAY SO. A checkpoint that simply omitted them let a killed run look
+            // as if four readings did not exist, when in fact they are assembled after the last slice (breadth
+            // needs the baseline read and the whole receipt set; the rubric opens the context database).
+            notMeasuredHere: Object.freeze({
+              actionBreadth: "checkpoint_before_report:baseline_and_receipt_set",
+              executionTrace: "checkpoint_before_report:program_journal",
+              historianRubric: "checkpoint_before_report:context_database",
+              waits: "checkpoint_before_report:cadence_totals",
+            }),
           },
           null,
           2,
