@@ -66,7 +66,7 @@ import { dirname, join } from "node:path";
 import { assessCompanionBehaviourRubric } from "./lib/companion-behaviour-rubric.mjs";
 import { describeEvidenceBundle } from "./live-run/game/evidence-bundle.mjs";
 import { judgeUncrossedNight } from "./live-run/game/night-verdict.mjs";
-import { describeTurnSettled } from "./live-run/game/turn-settled.mjs";
+import { describeTurnSettled, presentedReplyOf } from "./live-run/game/turn-settled.mjs";
 import { sleepWitnessesFromReceipts } from "./live-run/game/night-witness.mjs";
 import { smapiLogPaths } from "./live-run/game/game-locale-attribution.mjs";
 import { readModLogSource } from "./live-run/game/mod-log-decoding.mjs";
@@ -2537,6 +2537,9 @@ export async function runPairedLiveRun({
     }).filter((entry) => entry.deliver === true && !deliveredGateIds.has(entry.gate.id));
     for (const entry of due) {
       deliveredGateIds.add(entry.gate.id);
+      // WHEN THIS LANE RECEIVED THE PLAYER'S LINE, the first leg `describeTurnSettled` measures: the schedule hands it
+      // over here, so the mark bookkeeping and the Mock Player's chat to Pi's ingress are queueing a reader can see named.
+      const receivedAtMs = now();
       const currentSessionPath =
         typeof session?.artifacts?.sessionJsonlPath === "function" ? session.artifacts.sessionJsonlPath() : null;
       const fromSessionLineIndex = sessionLineCount(currentSessionPath);
@@ -2547,9 +2550,7 @@ export async function runPairedLiveRun({
       const dispatchedAtMs = now();
       const spoken = await askCompanion([entry.gate.prompt]);
       const resolvedSessionPath =
-        typeof session?.artifacts?.sessionJsonlPath === "function"
-          ? session.artifacts.sessionJsonlPath()
-          : currentSessionPath;
+        typeof session?.artifacts?.sessionJsonlPath === "function" ? session.artifacts.sessionJsonlPath() : currentSessionPath;
       const reply = await waitForCompanionSpeech({
         receipts,
         fromIndex: mark,
@@ -2583,6 +2584,7 @@ export async function runPairedLiveRun({
         turn: describeTurnSettled({
           gateId: entry.gate.id,
           prompt: entry.gate.prompt ?? null,
+          receivedAtMs,
           dispatchedAtMs,
           reply,
           timeoutMs: COMPANION_TURN_WAIT_MS,
@@ -3556,21 +3558,19 @@ export async function waitForCompanionSpeech({
         bubbles: text ? Object.freeze([text]) : undefined,
         actionId: said.actionId,
         questionDeliveredAtMs,
+        answerDeliveredAtMs: Number.isFinite(said?.atEpochMs) ? said.atEpochMs : null,
         answerPresentedAtMs: now(),
       });
     }
-    const presented = presentationPieces
-      .slice(fromPresentationIndex)
-      .filter((piece) => !Number.isFinite(piece?.atMs) || piece.atMs >= since)
-      .map((piece) => String(piece?.text ?? "").trim())
-      .filter((text) => text.length > 0);
-    if (presented.length > 0) {
+    const presentedReply = presentedReplyOf({ presentationPieces, fromPresentationIndex, sinceMs: since });
+    if (presentedReply !== null) {
       return Object.freeze({
         arrived: true,
-        text: presented.join("\n"),
-        bubbles: Object.freeze(presented),
+        text: presentedReply.text,
+        bubbles: presentedReply.bubbles,
         actionId: "companion_presentation",
         questionDeliveredAtMs,
+        answerDeliveredAtMs: presentedReply.answerDeliveredAtMs,
         answerPresentedAtMs: now(),
       });
     }
