@@ -58,6 +58,7 @@ import type {
   IntegrationActionRegistration,
   IntegrationStateView,
 } from "../game-integration-adapter.js";
+import { MY_WORK_NODE_BUCKETS } from "../game-lookup.js";
 import { createGameOperationalGateEvidenceProjection } from "../game-operational-gate-evidence.js";
 import { createMaterializedGameCompanionRuntime } from "../game-runtime-fixed-tools.internal.js";
 import type { HostGameLifecycleSnapshot } from "../game-status/game-status.js";
@@ -71,6 +72,7 @@ import { identityProfileMetadata } from "../identity-profile.js";
 import { createProgramEventDeliveryLedger, type ProgramSnapshotStaleness } from "../program-event-delivery.js";
 import {
   createProgramSettlementReporter,
+  MAX_SETTLED_FAILURE_CHARS,
   type SettledProgramAnswer,
   watchProgramSettlement,
 } from "../program-settlement-digest.js";
@@ -91,6 +93,7 @@ import {
 } from "../program-status-wait.js";
 import {
   type ActionRegistration,
+  bodyProgramNodeStateVerdict,
   type BodyNodeAdmissionChallenge,
   type BodyNodeAdmissionResult,
   type BodyProgramCandidateRequest,
@@ -120,8 +123,8 @@ import type { RuntimeSession } from "../runtime.js";
 import { resolveRuntimePaths } from "../runtime-identity.js";
 import { type CompanionLocale, resolveCompanionLocale } from "../settings/player-preference-store.js";
 import { materializeAuthenticatedStardewLaunchPorts } from "../stardew-integration-launcher-body-program.internal.js";
+import { describeRefusalRemedy } from "../stardew-action-remedy.js";
 import { StardewLogicalActionRecoveryJournal } from "../stardew-logical-action-recovery-journal.js";
-import { boundObservedSnapshot } from "../stardew-observation-budget.js";
 import { buildGameSurfaceAuthoredCatalog } from "../tavern/catalog-service.js";
 import type { ChatVoiceSpeechPublisher } from "../voice.js";
 import {
@@ -516,9 +519,10 @@ function createBodyProgramTools(
             if (!accepted)
               return planDetails({
                 accepted,
-                nodeCount: nodes.length,
-                programId,
                 submitted: code,
+                planStatus: compiled.status,
+                programId,
+                snapshotRevision: compiled.snapshotRevision,
                 // WHY, in the Mod's own words. Without it the answer is one word - `rejected` - and the node, the rule
                 // and the detail that would let her fix the plan are all on the other side of the bridge.
                 ...planRefusalAnswer(submitted.details.verification, code),
@@ -550,31 +554,9 @@ function createBodyProgramTools(
              * became of step 3.
              */
             const answerOf = (answer: PlanBatchAnswer, beside: Readonly<Record<string, unknown>> = {}) =>
-              planDetails({
-                executionPhase: planExecutionPhase(answer.settled, compiled.status),
-                settled: answer.settled,
-                remaining: answer.remaining,
-                ...(!answer.settled || compiled.status === "partial"
-                  ? { executionStateNote: planStateNote(answer, compiled) }
-                  : {}),
-                ...stepAccountNote(compiled),
-                accepted,
-                nodeCount: nodes.length,
-                programId,
-                submitted: code,
-                nodes: answer.nodes,
-                // ONE LINE, IN THE HARNESS'S REGISTER: what was accepted, how much, and as which program. Measured
-                // `round43`: 29 of 96 turns were `stardew_action_program_status` calls, and the paragraph that used to
-                // sit here answered them with a description of a message that would arrive instead of the outcome of
-                // the call she made (`planSettlementNote`).
-                settlementNote: planSettlementNote(nodes.length, programId),
-                // What the plan assumed that the snapshot it was compiled against could not answer. Beside the plan rather
-                // than in front of it: the warning is a fact the companion learns from, and a plan that blocked on it would
-                // leave her no way to say "water them anyway".
-                ...layoutFactsNote(compiled),
-                ...autoWalkNote(compiled),
-                ...beside,
-              });
+              planDetails(
+                planWorkAnswer({ compiled, programId, submitted: code, accepted, answer, beside }),
+              );
             /**
              * The clock for the read that produced this answer. `observe` is the ledger `stardew_action_program_status`
              * reports from, so a node cannot have one elapsed time in this answer and another in that one; a second
@@ -679,15 +661,6 @@ function createBodyProgramTools(
               // A wait that gave up claims nothing and the watch delivers the plan when it does settle.
               if (settled.waited.terminality === "terminal") delivery.answerInTool();
               const extras = await settleWaitExtras(consumer, programId, effectivePriority, settled.waited);
-              // AND THE WORLD THE WORK LEFT BEHIND. A model that reads `settled: true` carries on in THIS turn, and a
-              // node list cannot say that the crops are in the bag or that the hoed tile is now a seed target: this is
-              // the observation `stardew_observe` would have made in its place (`readPlanWorldSnapshot`).
-              const world = await tracedStep(
-                runTrace,
-                RUN_SPAN_NAMES.snapshotObserve,
-                { surface: "game", ask: "plan_wait" },
-                () => readPlanWorldSnapshot(connection),
-              );
               return answerOf(
                 planBatchAnswer(
                   nodes,
@@ -704,11 +677,7 @@ function createBodyProgramTools(
                     settled: settled.waited.terminality === "terminal",
                     waitedMs: Math.max(0, Date.now() - startedAtMs),
                   }),
-                  // The same fields a status call carries, so a plan that outlived the bound needs no second call to learn
-                  // what is left and whether anything moved while this one held the turn.
-                  status: settled.result,
                   ...extras,
-                  ...world,
                 },
               );
             } finally {
@@ -943,47 +912,6 @@ function readLiveTileRead(connection: GameConnection): StardewTileRead | null {
   return state?.tileRead ?? null;
 }
 
-/**
- * The world as the Mod publishes it right now, for a plan answer that held its turn for that plan's own settlement.
- *
- * <p>
- * THE LEDGER IS NOT THE WORLD. `waited.terminality: terminal` says what the journal thinks of the nodes; it says nothing
- * about the bag or the soil the nodes just changed. Measured `round84`: a `harvest_crop` plan put the crops in the
- * backpack and a `till_soil` plan made the tile at 70,18 a seed target (`plan_137` plants there next), and neither fact
- * is in any node row - so a model that read `settled: true` and carried on had to spend a `stardew_observe` to learn
- * what it had just done. This is that observation, taken inside the same call.
- * </p>
- *
- * <p>
- * THE SAME ROUTE AND THE SAME BOUND AS `stardew_observe`: the connection's own `observe` (the Mod's fresh observation,
- * not the cached state a previous turn left) and `boundObservedSnapshot`, so the two answers carry one shape and cannot
- * disagree about which rows a caller is handed. Where it could not be read the answer SAYS SO with a
- * `snapshot_unavailable:<reason>` code - a cached snapshot served as though it were fresh is the exact defect
- * `describeObservationAbsence` documents, so a failed refresh carries no `snapshot` at all: "no change" and "not read"
- * are different facts and only one of them is safe to plan from.
- * </p>
- */
-export async function readPlanWorldSnapshot(connection: GameConnection): Promise<Readonly<Record<string, unknown>>> {
-  const observe = (connection as { observe?: () => Promise<Snapshot> }).observe;
-  if (typeof observe !== "function")
-    return Object.freeze({ snapshotUnavailable: "snapshot_unavailable:observation_route_unavailable" });
-  try {
-    await observe.call(connection);
-  } catch {
-    return Object.freeze({ snapshotUnavailable: "snapshot_unavailable:observe_failed" });
-  }
-  const observed = readLiveSnapshot(connection);
-  if (observed === null) return Object.freeze({ snapshotUnavailable: "snapshot_unavailable:no_snapshot_published" });
-  const bounded = boundObservedSnapshot(observed);
-  return Object.freeze({
-    snapshot: bounded.snapshot,
-    snapshotRevision: observed.revision,
-    // WHERE IT CAME FROM: the Mod's answer to this call, not the state the previous turn left behind.
-    snapshotSource: "stardew_bridge_observe",
-    observationBudget: bounded.budget,
-  });
-}
-
 function readPlanScriptRequest(value: unknown): PlanScriptRequest {
   if (!isRecord(value) || typeof value.script !== "string" || value.script.trim().length === 0)
     throw new Error("invalid_body_program_tool_arguments");
@@ -1042,6 +970,222 @@ function planDetails(details: Readonly<Record<string, unknown>>) {
   });
 }
 
+/**
+ * The most bytes one `stardew_plan_work` answer may spend: `MAX_GAME_SNAPSHOT_PROJECTION_BYTES`, the ceiling the Game
+ * surface's own per-turn block has, because it is the same kind of text - a block the model re-reads inside one turn.
+ *
+ * <p>
+ * MEASURED IN RUN 55: 49 submissions produced about 2 MB of tool-result text - 46% of a 4,314,999-byte session - in 43
+ * results over 20 KB, the four largest 76, 64, 61 and 56 KB. Every one of them was the program echoed back, and the plan's
+ * own shape (`3 wide by 20 long, 60 tiles`) was folded out of the session inside five minutes. There is no alias constant
+ * here on purpose: the design names that ceiling, so a second name for it would be a second place to raise.
+ * </p>
+ */
+
+/**
+ * How many tiles one failure group names before `shown N of M` starts counting the rest.
+ *
+ * A receipt names where the work started, not every tile it did not reach: four coordinates plus the population are enough
+ * to recognise the patch, and the rows are readable by id (`stardew_action_program_status`). The bound is inside the line,
+ * so the population is never what gets cut.
+ */
+const MAX_PLAN_FAILURE_TILES = 4;
+
+/** One row of the batch answer: the step's own state, its code, its tile and the proof the Mod attached to it. */
+type PlanAnswerNodeRow = PlanBatchAnswer["nodes"][number];
+
+/** What one `stardew_plan_work` submission answers, from the batch's own rows and the compiler's own account. */
+export type PlanWorkAnswerInput = Readonly<{
+  compiled: Extract<CompiledPlan, { status: "compiled" | "partial" }>;
+  programId: string;
+  /** The Mod's own code for the submission (`accepted`, `idempotent`, ...). */
+  submitted: string;
+  accepted: boolean;
+  answer: PlanBatchAnswer;
+  /** The caller's own additions on the arm it took: `waited`, `waitReason`, `priority`, and the held read's facts. */
+  beside?: Readonly<Record<string, unknown>> | undefined;
+}>;
+
+/**
+ * THE ANSWER TO ONE SUBMISSION, composed in one place so its size is a property of one function.
+ *
+ * <p>
+ * IT ANSWERS FOUR QUESTIONS AND NOTHING ELSE: was this accepted, what settled, what failed and why, and what is the one
+ * next step. It is not a copy of the program - `nodes[]`, the Mod's status snapshot and the world it changed are what
+ * `stardew_action_program_status`, `stardew_action_program_events` and `stardew_observe` are for, and the id it carries is
+ * what those readers are keyed by. MEASURED IN RUN 55: 49 of these answers were about 2 MB, 46% of the session, and the
+ * plan's own shape was folded out of it within five minutes.
+ * </p>
+ */
+export function planWorkAnswer(input: PlanWorkAnswerInput): Readonly<Record<string, unknown>> {
+  const { compiled, programId, submitted, accepted, answer } = input;
+  const nodeCount = answer.nodes.length;
+  const counts = planNodeCounts(answer.nodes);
+  const failures = planFailureGroups(answer.nodes);
+  const nextStep = planNextStep(answer.nodes);
+  return Object.freeze({
+    accepted,
+    submitted,
+    // THE STATE OF THE COMPILE, beside the Mod's code for the submission: `planStatus` says whether every call she wrote
+    // became a step, `submitted` says what the Mod answered.
+    planStatus: compiled.status,
+    programId,
+    // The world her plan was compiled against. A revision she cannot see is a stale coordinate she will act on, and it is
+    // the ONE thing the observation block used to carry that cost 24,758 bytes to say.
+    snapshotRevision: compiled.snapshotRevision,
+    executionPhase: planExecutionPhase(answer.settled, compiled.status),
+    settled: answer.settled,
+    remaining: answer.remaining,
+    ...(!answer.settled || compiled.status === "partial"
+      ? { executionStateNote: planStateNote(answer, compiled) }
+      : {}),
+    // ONE LINE, IN THE HARNESS'S REGISTER: what was accepted, how much, and as which program. Measured `round43`: 29 of
+    // 96 turns were `stardew_action_program_status` calls, and the paragraph that used to sit here answered them with a
+    // description of a message that would arrive instead of the outcome of the call she made (`planSettlementNote`).
+    settlementNote: planSettlementNote(nodeCount, programId),
+    counts,
+    failures: failures.lines,
+    failuresCount: failures.total,
+    failuresOmitted: failures.total - failures.lines.length,
+    // AN EMPTY LIST IS ONE OF THREE ZEROS, and this answer names which: every step succeeded, nothing has stopped yet, or
+    // the journal did not list the rows. A bare `[]` would make the three read the same.
+    ...(failures.lines.length === 0 ? { noFailures: planNoFailures(counts, answer.remaining) } : {}),
+    // ONE next step, from the one table that answers "what can she do about this code" - and `null` when the table knows
+    // no countermeasure, which is the same silence `failureWords` keeps rather than an invented instruction.
+    ...(failures.total === 0 ? {} : { nextStep }),
+    ...stepAccountNote(compiled),
+    // What the plan assumed that the snapshot it was compiled against could not answer. Beside the plan rather
+    // than in front of it: the warning is a fact the companion learns from, and a plan that blocked on it would
+    // leave her no way to say "water them anyway".
+    ...layoutFactsNote(compiled),
+    ...autoWalkNote(compiled),
+    ...input.beside,
+  });
+}
+
+/**
+ * The nodes of one submitted program, counted over ALL of them, in the buckets `myWork` counts a journal with.
+ *
+ * <p>
+ * ONE TABLE, TWO ANSWERS (`game-lookup.ts` `MY_WORK_NODE_BUCKETS`): a state cannot be counted one way here and another
+ * way in the answer to "what have I done". `total` is the program's own size - the count every list in this answer may be
+ * a slice of - and the buckets sum to it. `unreadable` is the Host's own `unknown` for a row the journal did not list
+ * (`PLAN_NODE_STATE_UNREADABLE`): it is not a wire state, so no bucket may hold it, and a total that could not be reached
+ * from its own parts is a count nobody can check.
+ * </p>
+ */
+function planNodeCounts(nodes: readonly PlanAnswerNodeRow[]): Readonly<Record<string, number>> {
+  const counts: Record<string, number> = { total: nodes.length };
+  for (const [bucket] of MY_WORK_NODE_BUCKETS) counts[bucket] = 0;
+  counts.unreadable = 0;
+  for (const node of nodes) {
+    const bucket = MY_WORK_NODE_BUCKETS.find(([, states]) => states.includes(node.state));
+    if (bucket === undefined) counts.unreadable = (counts.unreadable ?? 0) + 1;
+    else counts[bucket[0]] = (counts[bucket[0]] ?? 0) + 1;
+  }
+  return Object.freeze(counts);
+}
+
+/** Which of the three zeros an empty failure list is. */
+function planNoFailures(
+  counts: Readonly<Record<string, number>>,
+  remaining: number,
+): "all_succeeded" | "nothing_settled_yet" | "rows_unreadable" {
+  if ((counts.unreadable ?? 0) > 0) return "rows_unreadable";
+  if (remaining > 0) return "nothing_settled_yet";
+  return "all_succeeded";
+}
+
+/**
+ * The steps that stopped without doing what they were told, one bounded line per ACTION rather than per node.
+ *
+ * <p>
+ * GROUPED, because a loop over sixty tiles that refused refuses the same way sixty times and sixty lines say one thing.
+ * The population is every group the program has (`total`); what does not fit is counted (`failures.length + omitted =
+ * total`), and each line states ITS OWN window over its tiles, so a group of six tiles that shows four says `shown 4 of
+ * 6` in the line that shows them.
+ * </p>
+ * <p>
+ * WHICH STEPS ARE LISTED is the wire's own declaration and not a state list written here
+ * (`BODY_PROGRAM_NODE_STATE_VERDICTS`): a step that STOPPED without succeeding. A step still moving has not failed, and
+ * the Host's `unknown` is not a failure either - it is `noFailures: rows_unreadable`.
+ * </p>
+ */
+function planFailureGroups(nodes: readonly PlanAnswerNodeRow[]): Readonly<{ lines: readonly string[]; total: number }> {
+  const groups = new Map<string, { actionId: string; count: number; tiles: readonly (readonly [number, number])[] }>();
+  for (const node of nodes) {
+    if (bodyProgramNodeStateVerdict(node.state) !== "stopped_without_success") continue;
+    const group = groups.get(node.actionId) ?? { actionId: node.actionId, count: 0, tiles: [] };
+    groups.set(node.actionId, {
+      actionId: group.actionId,
+      count: group.count + 1,
+      tiles: node.tile === undefined ? group.tiles : [...group.tiles, [node.tile.x, node.tile.y] as const],
+    });
+  }
+  const all = [...groups.values()];
+  return Object.freeze({
+    lines: Object.freeze(all.slice(0, MAX_PLAN_VERIFICATION_DIAGNOSTICS).map(planFailureLine)),
+    total: all.length,
+  });
+}
+
+/**
+ * One failure group as one bounded line: `<actionId> × <count> (60,18)(61,18)… shown 4 of 6`.
+ *
+ * The tile window is chosen so the POPULATION always fits: the suffix is built first, then as many tiles as the line's
+ * own bound (`MAX_SETTLED_FAILURE_CHARS`) allows are printed. A line that lost its `shown N of M` to the cut would be a
+ * list claiming to be the whole of it.
+ */
+function planFailureLine(group: Readonly<{
+  actionId: string;
+  count: number;
+  tiles: readonly (readonly [number, number])[];
+}>): string {
+  const head = `${group.actionId} × ${String(group.count)}`;
+  if (group.tiles.length === 0) return boundedPlanLine(`${head} (no tile)`);
+  const tilesText = (shown: number): string =>
+    group.tiles
+      .slice(0, shown)
+      .map(([x, y]) => `(${String(x)},${String(y)})`)
+      .join("");
+  const suffix = (shown: number): string => ` shown ${String(shown)} of ${String(group.tiles.length)}`;
+  let shown = Math.min(group.tiles.length, MAX_PLAN_FAILURE_TILES);
+  while (shown > 0 && `${head} ${tilesText(shown)}…${suffix(shown)}`.length > MAX_SETTLED_FAILURE_CHARS) shown -= 1;
+  const cut = shown < group.tiles.length ? "…" : "";
+  return boundedPlanLine(`${head} ${tilesText(shown)}${cut}${suffix(shown)}`);
+}
+
+/**
+ * One line of this answer, cut at `MAX_SETTLED_FAILURE_CHARS` with the cut marked rather than silent - the digest's own
+ * bound, because a plan answer is tool-result text the model re-reads every turn and a line past it is a paragraph.
+ */
+function boundedPlanLine(line: string): string {
+  return line.length > MAX_SETTLED_FAILURE_CHARS ? `${line.slice(0, MAX_SETTLED_FAILURE_CHARS)}\u2026` : line;
+}
+
+/**
+ * THE ONE THING TO DO NEXT, or `null` when the table has no countermeasure for the first failure's code.
+ *
+ * `describeRefusalRemedy` is the product's single authority for "what can she do about this code" - the tool layer and the
+ * live probe both read it (`stardew-action-remedy.ts`) - so this answer may not write a second sentence beside it. The
+ * FIRST failure is the one it names, because an answer with two next steps has none.
+ */
+function planNextStep(
+  nodes: readonly PlanAnswerNodeRow[],
+): Readonly<{ action: string | null; guidance: string }> | null {
+  const first = nodes.find((node) => bodyProgramNodeStateVerdict(node.state) === "stopped_without_success");
+  if (first === undefined) return null;
+  const remedy = describeRefusalRemedy(first.reasonCode ?? null, first.evidence ?? null);
+  if (remedy === null) return null;
+  return Object.freeze({
+    action: remedy.action,
+    guidance:
+      remedy.guidance.length > MAX_PLAN_NEXT_STEP_CHARS
+        ? `${remedy.guidance.slice(0, MAX_PLAN_NEXT_STEP_CHARS)}\u2026`
+        : remedy.guidance,
+  });
+}
+
 /** How many of the Mod's diagnostics a refusal repeats; its wire bound allows 64, a plan answer is re-read every turn. */
 export const STARDEW_PLAN_WORK_TOOL_NAME = "stardew_plan_work";
 export const MAX_PLAN_VERIFICATION_DIAGNOSTICS = 8;
@@ -1049,7 +1193,14 @@ export const MAX_PLAN_VERIFICATION_DIAGNOSTICS = 8;
 /** How much of one diagnostic's own text a refusal repeats before the cut is marked. */
 export const MAX_PLAN_VERIFICATION_TEXT_CHARS = 240;
 
-/** One of the Mod's own diagnostic messages, verbatim, cut at the bound with the cut marked rather than silent. */
+/** How much of the one next-step sentence a plan answer repeats before the cut is marked. */
+export const MAX_PLAN_NEXT_STEP_CHARS = MAX_PLAN_VERIFICATION_TEXT_CHARS;
+
+/**
+ * One of the Mod's own diagnostic messages, verbatim, cut at ITS bound (`MAX_PLAN_VERIFICATION_TEXT_CHARS` - wider than a
+ * failure line, because the rule's own sentence is the whole of what a refusal can tell her) with the cut marked rather
+ * than silent.
+ */
 function boundedPlanDiagnosticText(value: string): string {
   return value.length > MAX_PLAN_VERIFICATION_TEXT_CHARS
     ? `${value.slice(0, MAX_PLAN_VERIFICATION_TEXT_CHARS)}\u2026`
@@ -1096,17 +1247,21 @@ export function planRefusalAnswer(verification: unknown, submitted: string): Rea
     .filter((row) => row.code !== "");
   if (diagnostics.length === 0) return Object.freeze({ verificationAbsent: `verification_absent:${submitted}` });
   const shown = Object.freeze(diagnostics.slice(0, MAX_PLAN_VERIFICATION_DIAGNOSTICS));
+  // The ids she has to look at, in the Mod's order and without repeats. An empty list is the true answer for a refusal the
+  // Mod did not scope to a node, and it sits beside diagnostics that still name the rule. Complete by construction (one
+  // entry per distinct rejected node), so its `omitted` is `0` as a measurement rather than a cut.
+  const rejectedNodeIds = Object.freeze([
+    ...new Set(diagnostics.map((row) => row.nodeId).filter((nodeId): nodeId is string => nodeId !== null)),
+  ]);
   return Object.freeze({
     verification: Object.freeze({
       catalogRevision: Number.isSafeInteger(record?.catalogRevision) ? (record?.catalogRevision as number) : null,
-      // The ids she has to look at, in the Mod's order and without repeats. An empty list is the true answer for a
-      // refusal the Mod did not scope to a node, and it sits beside diagnostics that still name the rule.
-      rejectedNodeIds: Object.freeze([
-        ...new Set(diagnostics.map((row) => row.nodeId).filter((nodeId): nodeId is string => nodeId !== null)),
-      ]),
+      rejectedNodeIds,
+      rejectedNodeIdsCount: rejectedNodeIds.length,
+      rejectedNodeIdsOmitted: 0,
       diagnostics: shown,
       diagnosticsCount: diagnostics.length,
-      diagnosticsTruncated: diagnostics.length > shown.length,
+      diagnosticsOmitted: diagnostics.length - shown.length,
     }),
   });
 }
@@ -1124,8 +1279,8 @@ export function planRefusalAnswer(verification: unknown, submitted: string): Rea
  * not in the program at all because the BODY answers for it once the node a plan wrote before it has made the target.
  * </p>
  * <p>
- * Both are windows: the count travels beside the list, and `*Truncated` states the cut rather than leaving a reader to
- * compare two lengths.
+ * Both are windows: the list, the population it was cut from, and how many did not fit (`*Omitted`) - `0` there is a
+ * measurement, never an absent key, so a reader does not have to compare two lengths to learn the list is whole.
  * </p>
  */
 function planReadingsNote(compiled: CompiledPlan): Readonly<Record<string, unknown>> {
@@ -1136,7 +1291,7 @@ function planReadingsNote(compiled: CompiledPlan): Readonly<Record<string, unkno
       : {
           boundFromSnapshot: compiled.boundFromSnapshot,
           boundFromSnapshotCount: compiled.boundFromSnapshotCount,
-          boundFromSnapshotTruncated: compiled.boundFromSnapshotCount > compiled.boundFromSnapshot.length,
+          boundFromSnapshotOmitted: compiled.boundFromSnapshotCount - compiled.boundFromSnapshot.length,
         };
   const unmeasured =
     compiled.readingsUnmeasuredCount === 0
@@ -1144,7 +1299,7 @@ function planReadingsNote(compiled: CompiledPlan): Readonly<Record<string, unkno
       : {
           readingsUnmeasured: compiled.readingsUnmeasured,
           readingsUnmeasuredCount: compiled.readingsUnmeasuredCount,
-          readingsUnmeasuredTruncated: compiled.readingsUnmeasuredCount > compiled.readingsUnmeasured.length,
+          readingsUnmeasuredOmitted: compiled.readingsUnmeasuredCount - compiled.readingsUnmeasured.length,
         };
   const resolved =
     compiled.resolvedAfterCount === 0
@@ -1152,7 +1307,7 @@ function planReadingsNote(compiled: CompiledPlan): Readonly<Record<string, unkno
       : {
           resolvedAfter: compiled.resolvedAfter,
           resolvedAfterCount: compiled.resolvedAfterCount,
-          resolvedAfterTruncated: compiled.resolvedAfterCount > compiled.resolvedAfter.length,
+          resolvedAfterOmitted: compiled.resolvedAfterCount - compiled.resolvedAfter.length,
         };
   const observed =
     compiled.resolvedFromObservationCount === 0
@@ -1160,8 +1315,8 @@ function planReadingsNote(compiled: CompiledPlan): Readonly<Record<string, unkno
       : {
           resolvedFromObservation: compiled.resolvedFromObservation,
           resolvedFromObservationCount: compiled.resolvedFromObservationCount,
-          resolvedFromObservationTruncated:
-            compiled.resolvedFromObservationCount > compiled.resolvedFromObservation.length,
+          resolvedFromObservationOmitted:
+            compiled.resolvedFromObservationCount - compiled.resolvedFromObservation.length,
         };
   return Object.freeze({ ...bound, ...unmeasured, ...resolved, ...observed });
 }
@@ -1187,7 +1342,7 @@ function autoWalkNote(compiled: CompiledPlan): Readonly<Record<string, unknown>>
   return Object.freeze({
     autoWalkRefused: compiled.autoWalkRefused,
     autoWalkRefusedCount: compiled.autoWalkRefusedCount,
-    autoWalkRefusedTruncated: compiled.autoWalkRefusedCount > compiled.autoWalkRefused.length,
+    autoWalkRefusedOmitted: compiled.autoWalkRefusedCount - compiled.autoWalkRefused.length,
   });
 }
 
@@ -1207,7 +1362,7 @@ function heldSeedsNote(compiled: CompiledPlan): Readonly<Record<string, unknown>
   return Object.freeze({
     heldSeedsUnmeasured: compiled.heldSeedsUnmeasured,
     heldSeedsUnmeasuredCount: compiled.heldSeedsUnmeasuredCount,
-    heldSeedsUnmeasuredTruncated: compiled.heldSeedsUnmeasuredCount > compiled.heldSeedsUnmeasured.length,
+    heldSeedsUnmeasuredOmitted: compiled.heldSeedsUnmeasuredCount - compiled.heldSeedsUnmeasured.length,
   });
 }
 
@@ -1226,7 +1381,7 @@ function heldWaterNote(compiled: CompiledPlan): Readonly<Record<string, unknown>
   return Object.freeze({
     heldWaterUnmeasured: compiled.heldWaterUnmeasured,
     heldWaterUnmeasuredCount: compiled.heldWaterUnmeasuredCount,
-    heldWaterUnmeasuredTruncated: compiled.heldWaterUnmeasuredCount > compiled.heldWaterUnmeasured.length,
+    heldWaterUnmeasuredOmitted: compiled.heldWaterUnmeasuredCount - compiled.heldWaterUnmeasured.length,
   });
 }
 
@@ -1276,7 +1431,6 @@ export function planStateNote(
 function stepAccountNote(compiled: CompiledPlan): Readonly<Record<string, unknown>> {
   if (compiled.status === "refused") return {};
   return Object.freeze({
-    planStatus: compiled.status,
     ...(compiled.status === "compiled"
       ? {}
       : {
@@ -1285,7 +1439,7 @@ function stepAccountNote(compiled: CompiledPlan): Readonly<Record<string, unknow
           reasonCode: compiled.reasonCode,
           dropped: compiled.dropped,
           droppedCount: compiled.droppedCount,
-          droppedTruncated: compiled.droppedCount > compiled.dropped.length,
+          droppedOmitted: compiled.droppedCount - compiled.dropped.length,
           rejected: compiled.rejected,
           ...(compiled.requirement === undefined
             ? {}
@@ -1300,14 +1454,21 @@ function stepAccountNote(compiled: CompiledPlan): Readonly<Record<string, unknow
       : {
           inserted: compiled.inserted,
           insertedCount: compiled.insertedCount,
-          insertedTruncated: compiled.insertedCount > compiled.inserted.length,
+          insertedOmitted: compiled.insertedCount - compiled.inserted.length,
           // WHICH NODES ARE THE COMPILER'S, exactly. The words beside it say what was written; this says where, so a
-          // reading over the run's node outcomes can join on it without matching a node-id prefix.
+          // reading over the run's node outcomes can join on it without matching a node-id prefix. Complete by the
+          // compiler's own statement, so its `omitted` is `0` as a measurement rather than a cut.
           insertedNodeIds: compiled.insertedNodeIds,
+          insertedNodeIdsCount: compiled.insertedNodeIds.length,
+          insertedNodeIdsOmitted: 0,
         }),
     ...(compiled.noStepNeededCount === 0
       ? {}
-      : { noStepNeeded: compiled.noStepNeeded, noStepNeededCount: compiled.noStepNeededCount }),
+      : {
+          noStepNeeded: compiled.noStepNeeded,
+          noStepNeededCount: compiled.noStepNeededCount,
+          noStepNeededOmitted: compiled.noStepNeededCount - compiled.noStepNeeded.length,
+        }),
     ...planReadingsNote(compiled),
     ...heldSeedsNote(compiled),
     ...heldWaterNote(compiled),
@@ -1319,7 +1480,7 @@ function stepAccountNote(compiled: CompiledPlan): Readonly<Record<string, unknow
  *
  * <p>
  * Absent when the plan asked nothing the snapshot could not answer - a block saying "nothing was missing" spends payload
- * on every ordinary plan to say nothing. `layoutFactsAbsentTruncated` is present for the same reason `droppedTruncated`
+ * on every ordinary plan to say nothing. `layoutFactsAbsentOmitted` is present for the same reason `droppedOmitted`
  * is: a reader must not have to compare two lengths to learn that the list is a window.
  * </p>
  */
@@ -1328,7 +1489,7 @@ function layoutFactsNote(compiled: CompiledPlan): Readonly<Record<string, unknow
   return Object.freeze({
     layoutFactsAbsent: compiled.layoutFactsAbsent,
     layoutFactsAbsentCount: compiled.layoutFactsAbsentCount,
-    layoutFactsAbsentTruncated: compiled.layoutFactsAbsentCount > compiled.layoutFactsAbsent.length,
+    layoutFactsAbsentOmitted: compiled.layoutFactsAbsentCount - compiled.layoutFactsAbsent.length,
   });
 }
 
@@ -1514,7 +1675,6 @@ function planRefusalResponse(
   return planDetails({
     planStatus: "refused",
     accepted: false,
-    nodeCount: 0,
     reasonCode: compiled.reasonCode,
     ...(compiled.requirement === undefined
       ? {}
@@ -1529,13 +1689,20 @@ function planRefusalResponse(
       : {}),
     dropped: compiled.dropped,
     droppedCount: compiled.droppedCount,
-    droppedTruncated: compiled.droppedCount > compiled.dropped.length,
+    droppedOmitted: compiled.droppedCount - compiled.dropped.length,
     acceptedSteps: compiled.acceptedSteps,
     acceptedStepsCount: compiled.acceptedStepsCount,
+    acceptedStepsOmitted: compiled.acceptedStepsCount - compiled.acceptedSteps.length,
     ...(compiled.noStepNeededCount === 0
       ? {}
-      : { noStepNeeded: compiled.noStepNeeded, noStepNeededCount: compiled.noStepNeededCount }),
+      : {
+          noStepNeeded: compiled.noStepNeeded,
+          noStepNeededCount: compiled.noStepNeededCount,
+          noStepNeededOmitted: compiled.noStepNeededCount - compiled.noStepNeeded.length,
+        }),
     rejected: compiled.rejected,
+    rejectedCount: compiled.rejectedCount,
+    rejectedOmitted: compiled.rejectedCount - compiled.rejected.length,
   });
 }
 

@@ -585,8 +585,9 @@ function planAnswers(turns) {
       }
       const entry = {
         programId: typeof answer.programId === "string" ? answer.programId : null,
-        nodeCount: typeof answer.nodeCount === "number" ? answer.nodeCount : null,
-        actionIds: (Array.isArray(answer.nodes) ? answer.nodes : []).map((node) => node?.actionId ?? null),
+        // THE PLAN'S SIZE, from the count the answer states over the whole program: the node array left this answer for
+        // `stardew_action_program_status`, so a plan nothing polled contributes its size and no family below.
+        nodeCount: typeof answer.counts?.total === "number" ? answer.counts.total : null,
         reasonCode: typeof answer.reasonCode === "string" ? answer.reasonCode : null,
       };
       if (answer.accepted) accepted.push(entry);
@@ -662,9 +663,8 @@ function measureWork(result, turns) {
     if (nodes === null) {
       unmeasuredPrograms += 1;
       unmeasuredNodes += plan.nodeCount ?? 0;
-      // Nothing answered for this plan: its scale is known from the plan itself, its per-node outcome is not. The
-      // families it named ARE known - that is what was dispatched - so they are counted and the states are not.
-      for (const actionId of plan.actionIds) if (typeof actionId === "string") families.add(actionId);
+      // Its scale is known (`counts.total`), its per-node outcome is not - and neither are the families it named, because
+      // the program is read by id now rather than echoed here. `unmeasuredNodes` and `unmeasuredPrograms` say so.
       continue;
     }
     dispatched += nodes.length;
@@ -1210,7 +1210,7 @@ function formatEfficiency(report) {
   }
   if (work.unmeasuredPrograms > 0)
     push(
-      `  ${label("")} not_measured: ${work.unmeasuredPrograms} accepted plan(s) (${work.unmeasuredNodes} nodes) were never polled, so their node states are unknown - not zero`,
+      `  ${label("")} not_measured: ${work.unmeasuredPrograms} accepted plan(s) (${work.unmeasuredNodes} nodes) were never polled, so their node states are unknown - not zero - and the target families they named are not in this session either: a plan answer states the program's SIZE and its failures, and the program itself is read by id (\`stardew_action_program_status\`)`,
     );
   push(
     `  ${label("objectives_done")} ${objectives} = ${playerTasks.distinct} declared player task(s) (${playerTasks.events} player_input event(s), ${playerTasks.events - playerTasks.distinct} repeat(s) collapsed by text) + ${families.length} target families (${families.join(", ") || "none"})`,

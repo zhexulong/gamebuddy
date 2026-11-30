@@ -1361,7 +1361,7 @@ test("the plan tool hands its compiled program to the one submission path a mode
   // the partial plan, where the rest of the batch does. `planStatus` is the field that says which of the two this answer is.
   assert.match(source, /droppedCount: compiled\.droppedCount,/u);
   assert.match(source, /acceptedSteps: compiled\.acceptedSteps,/u);
-  assert.match(source, /droppedTruncated: compiled\.droppedCount > compiled\.dropped\.length,/u);
+  assert.match(source, /droppedOmitted: compiled\.droppedCount - compiled\.dropped\.length,/u);
   assert.match(
     source,
     /\.\.\.stepAccountNote\(compiled\),/u,
@@ -1409,7 +1409,7 @@ test("the plan tool hands its compiled program to the one submission path a mode
   // state that says nothing ran.
   assert.match(
     source,
-    /return planDetails\(\{\s+planStatus: "refused",\s+accepted: false,\s+nodeCount: 0,\s+reasonCode: compiled\.reasonCode,/u,
+    /return planDetails\(\{\s+planStatus: "refused",\s+accepted: false,\s+reasonCode: compiled\.reasonCode,/u,
   );
   // What the accepted plan ANSWERS, as a property rather than as one line of source: it must name the program, it must
   // say whether the plan settled, and it must carry the same status payload a status call would have - because the
@@ -1431,15 +1431,20 @@ test("the plan tool hands its compiled program to the one submission path a mode
   // shape there are no line breaks, so each names the field and the value it is handed - which is what the sentences
   // beside them always said.
   assert.match(source, /accepted,/, "and every branch reports that same fact");
-  assert.match(source, /nodeCount: nodes\.length,/, "the plan reports how many steps it carries");
+  // THE PROGRAM'S SIZE IS `counts.total` AND NOTHING ELSE. `nodeCount` was a second spelling of it - a number a caller
+  // had to add up from the buckets beside it - so the answer states the population once.
+  assert.match(source, /counts,/, "the answer counts the whole program, in the buckets `my_work` counts with");
+  assert.ok(!source.includes("nodeCount: nodes.length,"), "one node count, and it is `counts.total`");
   assert.match(
     source,
     /settled: answer\.settled,/,
     "the plan reports whether the BATCH settled, not whether this call waited",
   );
   assert.match(source, /remaining: answer\.remaining,/, "and how many nodes have not stopped yet");
-  assert.match(source, /nodes: answer\.nodes,/, "with one row per node, at the index the caller wrote it");
-  assert.match(source, /status: settled\.result,/, "and carries the status a second call would have fetched");
+  // WHAT LEFT THE ANSWER, asserted where the answer used to be asserted for PRESENCE: the node rows, the Mod's status
+  // snapshot and the observation are three readers' work, all reached by the `programId` this answer carries.
+  assert.ok(!source.includes("nodes: answer.nodes,"), "the node array left the answer");
+  assert.ok(!source.includes("status: settled.result,"), "the Mod's status snapshot is a second spelling of those rows");
   assert.match(
     source,
     /await waitForTerminalProgramStatus\(readStatus, first, selfWait\.bound\)/u,
@@ -1470,7 +1475,7 @@ test("a refused plan carries the rejected node and the Mod's own reason, and nam
     rejectedNodeIds: readonly string[];
     diagnostics: readonly Readonly<{ code: string; nodeId: string | null; message: string }>[];
     diagnosticsCount: number;
-    diagnosticsTruncated: boolean;
+    diagnosticsOmitted: number;
   }>;
   const verificationOf = (answer: Readonly<Record<string, unknown>>): VerificationAnswer => {
     assert.ok(
@@ -1523,7 +1528,11 @@ test("a refused plan carries the rejected node and the Mod's own reason, and nam
   );
   assert.equal(bounded.diagnostics.length, MAX_PLAN_VERIFICATION_DIAGNOSTICS);
   assert.equal(bounded.diagnosticsCount, many.length, "the population stays whole beside the rows that fit");
-  assert.equal(bounded.diagnosticsTruncated, true);
+  assert.equal(
+    bounded.diagnosticsOmitted,
+    many.length - MAX_PLAN_VERIFICATION_DIAGNOSTICS,
+    "and how many did not fit is a count",
+  );
   assert.equal(
     bounded.diagnostics[0]?.message,
     `${"x".repeat(MAX_PLAN_VERIFICATION_TEXT_CHARS)}…`,

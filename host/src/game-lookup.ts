@@ -669,8 +669,12 @@ export function journalUnavailable(reason: string, missingField = "BodyProgramJo
  * state added to the Mod cannot arrive uncounted. `unsettled` is the four states that mean "not finished": pending, awaiting
  * admission, admitted and running. The two skip words share one bucket because this answer counts WORK, and neither ran:
  * which of the two causes is the plan's own node row (`planBatchAnswer`), never a total that would have to pick one.
+ *
+ * ONE TABLE, TWO ANSWERS. `myWork` counts a run's journal with it, and `planWorkAnswer` counts one plan's program with it
+ * (`continuity-semantic-game-runtime-materializer.ts`), so a state cannot be bucketed one way in one answer and another
+ * way in the other.
  */
-const MY_WORK_NODE_BUCKETS: readonly (readonly [string, readonly string[]])[] = Object.freeze([
+export const MY_WORK_NODE_BUCKETS: readonly (readonly [string, readonly string[]])[] = Object.freeze([
   ["succeeded", ["succeeded"]],
   ["partiallySucceeded", ["partially_succeeded"]],
   ["failed", ["failed"]],

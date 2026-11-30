@@ -1,16 +1,31 @@
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
 
-import { planSettlementNote } from "./body-program-script.js";
+import {
+  type CompiledPlan,
+  compilePlanScript,
+  planActionsFromRegistrations,
+  planProgramId,
+  planSettlementNote,
+} from "./body-program-script.js";
 import {
   planExecutionPhase,
   planStateNote,
+  planWorkAnswer,
 } from "./continuity-semantic-game-runtime-materializer/continuity-semantic-game-runtime-materializer.js";
+import { MAX_GAME_SNAPSHOT_PROJECTION_BYTES } from "./snapshot-projection.js";
+import { MY_WORK_NODE_BUCKETS } from "./game-lookup.js";
 import { settledProgramAnswer, MAX_SETTLED_FAILURE_CHARS } from "./program-settlement-digest.js";
 import { type PlanAnswerNode, planBatchAnswer } from "./program-status-wait.js";
-import { BODY_PROGRAM_NODE_STATE_VERDICTS } from "./protocol.js";
+import {
+  BODY_PROGRAM_NODE_STATE_VERDICTS,
+  type Snapshot,
+  validateBodyProgramStatusResult,
+} from "./protocol.js";
+import { boundObservedSnapshot } from "./stardew-observation-budget.js";
 import { readSourceShape } from "./test-support/source-shape.test-support.js";
 
 /**
@@ -54,6 +69,10 @@ import { readSourceShape } from "./test-support/source-shape.test-support.js";
 const hostRoot = resolve(fileURLToPath(new URL("..", import.meta.url)));
 const materializerPath =
   "continuity-semantic-game-runtime-materializer/continuity-semantic-game-runtime-materializer.ts";
+const SURFACE_PATH = resolve(
+  hostRoot,
+  "../integrations/stardew/action-development/contracts/generated/action-surface.v1.json",
+);
 
 /** What a receipt may never say: a sentence about the future, about a message, about a turn, or about waiting. */
 const TELLS_HER_TO_WAIT =
@@ -350,18 +369,49 @@ test("a settled answer that re-learns to describe the future is RED", () => {
  * THE SUBJECT IS STILL ON THE SURFACE.
  *
  * A gate that passes because the answer it watches disappeared is the failure mode it exists to prevent: the accepted
- * answer must still carry `planSettlementNote`, and a stopped programme must still be answered from the ledger the
- * digest minted (`settledProgramAnswer`), not from a second rendering written at the tool.
+ * answer must still be built by `planWorkAnswer` from the compiler's own program, must still carry `planSettlementNote`,
+ * and a stopped programme must still be answered from the ledger the digest minted (`settledProgramAnswer`), not from a
+ * second rendering written at the tool. The fields the answer may NOT carry are named too, because "it is bounded" is
+ * also a statement about what left it.
  */
 test("plan answers are still the ones the mounted tools return", () => {
   const { shape } = readSourceShape(resolve(hostRoot, "src", materializerPath));
-  assert.match(shape, /settlementNote: planSettlementNote\(nodes\.length, programId\)/u);
+  assert.match(shape, /settlementNote: planSettlementNote\(nodeCount, programId\)/u);
   assert.match(shape, /settlement\.settled\(params\.programId\)/u);
+  // The tool composes the answer from the compiler's own program and the batch's own rows, in one function, so the size
+  // of what the model reads is a property of `planWorkAnswer` and not of a call site's mood.
+  assert.match(shape, /planDetails\(\s*planWorkAnswer\(\{ compiled, programId, submitted: code, accepted, answer, beside \}\)/u);
+  // WHAT IT SAYS: the acceptance, the program, the state of the compile, the counts over the whole program, the failures
+  // with their population, the one next step, and the settlement in the harness's register.
+  for (const field of [
+    "accepted,",
+    "submitted,",
+    "planStatus: compiled.status,",
+    "programId,",
+    "snapshotRevision: compiled.snapshotRevision,",
+    "counts,",
+    "failures: failures.lines,",
+    "failuresCount: failures.total,",
+    "failuresOmitted: failures.total - failures.lines.length,",
+    "executionPhase: planExecutionPhase(answer.settled, compiled.status),",
+    "settled: answer.settled,",
+    "remaining: answer.remaining,",
+  ])
+    assert.ok(shape.includes(field), `the plan answer must state ${field}`);
   assert.match(
     shape,
-    /executionPhase: planExecutionPhase\(answer\.settled, compiled\.status\),\s*settled: answer\.settled,\s*remaining: answer\.remaining,[\s\S]{0,200}\.\.\.stepAccountNote\(compiled\),\s*accepted,/u,
-    "unsettled/partial status fields must precede accepted in stardew_plan_work answers",
+    /\.\.\.\(failures\.total === 0 \? \{\} : \{ nextStep \}\)/u,
+    "exactly one next step, and only when there is a failure to take it from",
   );
+  // AND WHAT IT MAY NOT: the node array, the Mod's status snapshot and the observation are three readers' work, reached by
+  // the `programId` this answer carries.
+  assert.ok(!shape.includes("nodes: answer.nodes,"), "the node array left the answer for `stardew_action_program_status`");
+  assert.ok(!shape.includes("status: settled.result,"), "the Mod's status snapshot is a second spelling of those rows");
+  assert.ok(!shape.includes("writePlanWorldSnapshot") && !shape.includes("readPlanWorldSnapshot"), "the observation left the answer for `stardew_observe`, reader and all");
+  assert.ok(!shape.includes("observationBudget"), "and so did the budget block that observation carried");
+  // THE ID IS THE HANDLE, so the reader it names must still be keyed by it.
+  assert.match(shape, /const request = \{ programId: params\.programId \};/u);
+  assert.match(shape, /toolResult\(\s*tracked\.result,/u);
 });
 
 test("in-flight and partial plan state notes are one-line, never tell her to wait, and distinguish execution phases", () => {
@@ -409,3 +459,443 @@ test("in-flight and partial plan state notes are one-line, never tell her to wai
   assert.equal(verdict.tellsHerToWait, 0, verdict.report);
   assert.equal(verdict.oneLine, 3, verdict.report);
 });
+
+/**
+ * `a_plan_answer_is_a_bounded_slice:<site>` - the answer to one submission, held to its own ceiling.
+ *
+ * <p>
+ * MEASURED IN RUN 55, from that run's artifacts: `stardew_plan_work` answered 49 submissions with about 2 MB of tool-result
+ * text - 46% of a 4,314,999-byte session - in 43 results over 20 KB, the four largest 76, 64, 61 and 56 KB. Every byte of
+ * it was the program the caller had just written, echoed back: `nodes[]` with each row's `evidence` and
+ * `postconditionVerification` (two fields whose producer bound is 4,096 characters each), the Mod's whole status snapshot
+ * beside the same rows again, and a fresh observation of the world. Magic Context then folded that mass and kept a title,
+ * so the one thing the run needed to remember - `3 wide by 20 long, 60 tiles` - was gone inside five minutes.
+ * </p>
+ *
+ * <p>
+ * THE THREE PROPERTIES, one per question the answer is for. It answers "was this accepted, what settled, what failed and
+ * why, what next" and nothing about the program's own shape; every list it does carry states the population it came from;
+ * and what it leaves out is still readable by id, because the Mod's journal is keyed by `programId` and
+ * `stardew_action_program_status` answers that key verbatim.
+ * </p>
+ *
+ * <p>
+ * THE POPULATION IS THE PRODUCER'S. Each case is a script compiled by `compilePlanScript` against the surface's own
+ * generated declaration, read by the real `planBatchAnswer` over a journal payload that `validateBodyProgramStatusResult`
+ * accepts, and identified by the real `planProgramId`. The cases are the shapes run 55 actually carried: the 3x20 soil
+ * patch the plan wrote (60 nodes), a plan inside the recipe's own step count, a plan whose journal rows carry the
+ * 4,096-character proof fields, and a plan that bound every reading it could from the submit-moment snapshot.
+ * </p>
+ *
+ * <p>
+ * WHAT IT DOES NOT DRIVE, said rather than implied: the tool's own port call. `stardew_action_program_status` answers
+ * `port.status({ programId })` unchanged - pinned by "plan answers are still the ones the mounted tools return" below - so
+ * the journal payload this file validates IS what that tool returns, and reading it here is reading the same bytes.
+ * </p>
+ */
+
+const SURFACE = (
+  JSON.parse(readFileSync(SURFACE_PATH, "utf8")) as {
+    actions: readonly Readonly<{
+      actionId: string;
+      lifecycle: string;
+      kind: string;
+      argumentSchema?: Readonly<Record<string, { type: string; enum?: readonly string[] }>>;
+      outputFacts?: Readonly<Record<string, string>>;
+    }>[];
+  }
+).actions;
+
+const PLAN_ACTIONS = planActionsFromRegistrations(
+  SURFACE.map((action) =>
+    Object.freeze({
+      actionId: action.actionId,
+      familyId: "fixture_family",
+      identityVersion: 1,
+      lifecycle: action.lifecycle as Parameters<typeof planActionsFromRegistrations>[0][number]["lifecycle"],
+      kind: action.kind as Parameters<typeof planActionsFromRegistrations>[0][number]["kind"],
+      ...(action.argumentSchema === undefined
+        ? {}
+        : { descriptor: { argumentSchema: action.argumentSchema, outputFacts: action.outputFacts ?? {} } }),
+    }),
+  ),
+);
+
+/** The world a plan reads: the farm, standing at the corner of the patch. Nothing here is a plan's own fact. */
+function planSnapshot(overrides: Readonly<Record<string, unknown>> = {}): Snapshot {
+  return {
+    revision: 52,
+    location: "Farm",
+    tile: { x: 58, y: 18 },
+    stamina: 100,
+    health: 100,
+    actionable: true,
+    exhausted: false,
+    capabilities: [],
+    catalogRevision: 1,
+    enabledActionIds: ["till_soil", "plant_seed"],
+    presentationLocale: "en-US",
+    timeOfDay: 600,
+    dayOfMonth: 1,
+    seasonIndex: 0,
+    year: 1,
+    weather: "sunny",
+    ...overrides,
+  } as unknown as Snapshot;
+}
+
+/**
+ * The 3x20 patch `plan_35`-shaped work is written for: three tiles wide, twenty long, and nothing already under the Hoe.
+ *
+ * Derived from two numbers rather than listed, so the plan's own size is the product's statement about it and the row set
+ * cannot be short of it: a row the loop does not see is a step no compiler could write.
+ */
+function soilPatch(width: number, length: number): readonly Readonly<Record<string, unknown>>[] {
+  return Array.from({ length: width * length }, (_unused, index) => ({
+    x: 58 + (index % width),
+    y: 18 + Math.floor(index / width),
+    hoeDirt: false,
+    blockX: 58,
+    blockY: 18,
+    blockW: width,
+    blockH: length,
+  }));
+}
+
+/** The loop the recipe teaches, over the family it teaches it over. */
+const SOIL_LOOP = "for (const tile of snapshot.soilTiles ?? []) builder.till_soil({ x: tile.x, y: tile.y, charge: 0 });";
+
+/** One journal row for one compiled node: the Mod's own state, and the proof fields it may carry. */
+function journalRow(
+  node: Readonly<{ nodeId: string; actionId: string }>,
+  state: string,
+  extra: Readonly<Record<string, unknown>> = {},
+): Readonly<Record<string, unknown>> {
+  return { nodeId: node.nodeId, actionId: node.actionId, state, nodeAttempt: 1, admissionAttempt: 1, ...extra };
+}
+
+/** A `BodyProgramStatusResult` the wire accepts: the payload `stardew_action_program_status` answers by id. */
+function journalFor(
+  programId: string,
+  state: string,
+  rows: readonly Readonly<Record<string, unknown>>[],
+): Readonly<{ code: "found"; snapshot: Readonly<Record<string, unknown>> }> {
+  const payload = {
+    code: "found",
+    snapshot: {
+      programId,
+      state,
+      catalogRevision: 1,
+      stopEpoch: 0,
+      eventHighWater: rows.length * 4,
+      nodes: rows,
+    },
+    programs: null,
+    programCount: 1,
+  };
+  assert.equal(
+    validateBodyProgramStatusResult(payload),
+    null,
+    `${programId}: the payload this gate reads must be one the wire accepts`,
+  );
+  return payload as unknown as Readonly<{ code: "found"; snapshot: Readonly<Record<string, unknown>> }>;
+}
+
+/** What one submission answered, and the numbers the three properties are read from. */
+type PlanAnswerCase = Readonly<{
+  /** `<tool>:<what the plan is>` - the name a failure prints. */
+  site: string;
+  /** The nodes the submitted program carries, from the compiler's own program. */
+  nodes: number;
+  /** The bytes of the text the model reads (`planDetails` serialises this object). */
+  bytes: number;
+  answer: Readonly<Record<string, unknown>>;
+  counts: Readonly<Record<string, number>>;
+  /** The journal payload the same `programId` answers with. */
+  journalNodes: readonly Readonly<Record<string, unknown>>[];
+  /** What the answer was composed FROM, so the falsifier below measures the same program rather than a different one. */
+  before: Readonly<Record<string, unknown>>;
+}>;
+
+function planAnswerCase(
+  site: string,
+  options: Readonly<{
+    script: string;
+    snapshot?: Readonly<Record<string, unknown>>;
+    rowOf: (node: Readonly<{ nodeId: string; actionId: string }>, index: number) => Readonly<Record<string, unknown>>;
+    state?: string;
+    beside?: Readonly<Record<string, unknown>>;
+  }>,
+): PlanAnswerCase {
+  const compiled: CompiledPlan = compilePlanScript(
+    { script: options.script },
+    { snapshot: planSnapshot(options.snapshot), actions: PLAN_ACTIONS },
+  );
+  if (compiled.status === "refused") assert.fail(`${site}: the surface refused the script - ${compiled.reasonCode}`);
+  const nodes = compiled.program.nodes;
+  const programId = planProgramId("plan_answer_gate", compiled.snapshotRevision, nodes);
+  const rows = nodes.map((node, index) => options.rowOf(node, index));
+  const journal = journalFor(programId, options.state ?? "succeeded", rows);
+  const batch = planBatchAnswer(nodes, journal.snapshot);
+  const beside = options.beside ?? { waited: false };
+  const published = planWorkAnswer({ compiled, programId, submitted: "accepted", accepted: true, answer: batch, beside });
+  return Object.freeze({
+    site,
+    nodes: nodes.length,
+    bytes: Buffer.byteLength(JSON.stringify(published), "utf8"),
+    answer: published,
+    counts: (published.counts as Readonly<Record<string, number>> | undefined) ?? EMPTY_COUNTS,
+    journalNodes: rows,
+    before: planWorkAnswer({
+      compiled,
+      programId,
+      submitted: "accepted",
+      accepted: true,
+      answer: batch,
+      beside: preChangeBeside(batch, journal),
+    }),
+  });
+}
+
+/** The `beside` the held arm passes today: what the wait proved, and nothing about the program. */
+const HELD_BESIDE = Object.freeze({
+  waited: Object.freeze({
+    terminality: "active",
+    unreadable: null,
+    snapshotChanged: true,
+    unsettled: null,
+    settled: false,
+    waitedMs: 6_000,
+  }),
+  waitReason: "hold_ceiling",
+});
+
+/** The proof fields' producer bound (`MAX_BODY_PROGRAM_PROOF_LENGTH`): the size a journal row really may carry. */
+const PROOF_FIELD_CHARS = 4_096;
+
+/** One proof field at that bound, spelled the way the Mod writes one: a table, not a sentence. */
+const AT_THE_PROOF_BOUND = `tile=58,18;${"proved_effect;".repeat(PROOF_FIELD_CHARS / 14).slice(0, PROOF_FIELD_CHARS - 11)}`;
+
+/** Every submission this gate examines. */
+function planAnswerCases(): readonly PlanAnswerCase[] {
+  const allSucceeded = (node: Readonly<{ nodeId: string; actionId: string }>): Readonly<Record<string, unknown>> =>
+    journalRow(node, "succeeded");
+  return Object.freeze([
+    // RUN 55'S OWN SHAPE: the 3x20 patch - sixty tiles, sixty steps, one program.
+    planAnswerCase("stardew_plan_work:3x20_soil_patch", {
+      script: SOIL_LOOP,
+      snapshot: { soilTiles: soilPatch(3, 20) },
+      rowOf: allSucceeded,
+    }),
+    // A plan inside the recipe's own step count, settled: the ordinary answer.
+    planAnswerCase("stardew_plan_work:16_nodes_settled", {
+      script: SOIL_LOOP,
+      snapshot: { soilTiles: soilPatch(2, 8) },
+      rowOf: allSucceeded,
+    }),
+    // THE PROOF FIELDS AT THEIR PRODUCER BOUND, on a plan that stopped short: the two fields the old answer echoed
+    // verbatim, at the length the wire really permits (`MAX_BODY_PROGRAM_PROOF_LENGTH`).
+    planAnswerCase("stardew_plan_work:proof_fields_at_the_wire_bound", {
+      script: SOIL_LOOP,
+      snapshot: { soilTiles: soilPatch(2, 8) },
+      state: "failed",
+      rowOf: (node, index) =>
+        journalRow(node, index === 0 ? "partially_succeeded" : "succeeded", {
+          ...(index === 0 ? { failureCode: "aggregate_rows_unfit" } : {}),
+          evidence: AT_THE_PROOF_BOUND,
+          postconditionVerification: AT_THE_PROOF_BOUND,
+        }),
+    }),
+    // EVERY READING THE SNAPSHOT COULD ANSWER, bound for her: sixteen rows, two arguments each.
+    planAnswerCase("stardew_plan_work:every_reading_bound", {
+      script: "for (const row of snapshot.seedTargets ?? [])\n  builder.plant_seed({ x: row.x, y: row.y, expectedQualifiedItemId: \"(O)472\" });",
+      snapshot: {
+        seedTargets: Array.from({ length: 16 }, (_unused, index) => ({
+          targetId: `seed_${String(index).padStart(16, "0")}`,
+          slot: 11,
+          x: 60 + index,
+          y: 20,
+          qualifiedItemId: "(O)472",
+        })),
+      },
+      rowOf: allSucceeded,
+    }),
+  ]);
+}
+
+/** The buckets the counts are read in, from the one table both answers count with. */
+const COUNT_BUCKETS: readonly string[] = Object.freeze(MY_WORK_NODE_BUCKETS.map(([bucket]) => bucket));
+
+/** What an answer with no counts at all reads as: the gate then names it instead of throwing on its own subject. */
+const EMPTY_COUNTS: Readonly<Record<string, number>> = Object.freeze({});
+
+type PlanAnswerVerdict = Readonly<{
+  examined: number;
+  withinCeiling: number;
+  countsCoverTotal: number;
+  listsStatePopulation: number;
+  carriesTheProgram: number;
+  biggest: number;
+  /** The same answers with `nodes[]`, the Mod's status snapshot and the observation put back: the pre-change shape. */
+  beforeBytes: readonly number[];
+  findings: readonly string[];
+  report: string;
+}>;
+
+/** The array-valued fields an answer may carry, and the count each of them owes. */
+function unpopulatedLists(answer: Readonly<Record<string, unknown>>): string[] {
+  const missing: string[] = [];
+  for (const [key, value] of Object.entries(answer)) {
+    if (!Array.isArray(value)) continue;
+    const count = answer[`${key}Count`];
+    const omitted = answer[`${key}Omitted`];
+    if (typeof count !== "number" || typeof omitted !== "number")
+      missing.push(`${key} carries ${String(value.length)} entries and no population (needs ${key}Count + ${key}Omitted)`);
+    else if (omitted !== count - value.length)
+      missing.push(`${key}: ${String(count)} entries, ${String(value.length)} shown, ${String(omitted)} omitted is not the difference`);
+  }
+  return missing;
+}
+
+function planAnswerVerdict(cases: readonly PlanAnswerCase[] = planAnswerCases()): PlanAnswerVerdict {
+  const findings: string[] = [];
+  let withinCeiling = 0;
+  let countsCoverTotal = 0;
+  let listsStatePopulation = 0;
+  let carriesTheProgram = 0;
+  let biggest = 0;
+  const beforeBytes: number[] = [];
+  for (const entry of cases) {
+    biggest = Math.max(biggest, entry.bytes);
+    if (entry.bytes <= MAX_GAME_SNAPSHOT_PROJECTION_BYTES) withinCeiling += 1;
+    else
+      findings.push(
+        `a_plan_answer_is_a_bounded_slice:${entry.site} - ${String(entry.bytes)} bytes over a ${String(
+          MAX_GAME_SNAPSHOT_PROJECTION_BYTES,
+        )}-byte ceiling`,
+      );
+    const counted = COUNT_BUCKETS.reduce((total, bucket) => total + (entry.counts[bucket] ?? 0), 0);
+    const unreadable = entry.counts.unreadable ?? 0;
+    // THE COUNTS COVER THE WHOLE PROGRAM: every submitted node lands in exactly one bucket, or is the Host's own
+    // unreadable row, and the total is the program's size whatever the lists were cut to.
+    if (counted + unreadable === entry.counts.total && entry.counts.total === entry.nodes) countsCoverTotal += 1;
+    else
+      findings.push(
+        `a_plan_answer_is_a_bounded_slice:${entry.site} - the buckets count ${String(counted)}+${String(
+          unreadable,
+        )} of a stated ${String(entry.counts.total)} over a program of ${String(entry.nodes)} nodes`,
+      );
+    const unpopulated = unpopulatedLists(entry.answer);
+    const failures = entry.answer.failures;
+    if (Array.isArray(failures)) {
+      const total = entry.answer.failuresCount;
+      const omitted = entry.answer.failuresOmitted;
+      if (typeof total !== "number" || typeof omitted !== "number" || total !== failures.length + omitted)
+        unpopulated.push("failures states no population it was cut from (needs failuresTotal + failuresOmitted)");
+      if (failures.length > 0 && typeof entry.answer.noFailures === "string")
+        unpopulated.push(`noFailures is stated beside ${String(failures.length)} failures`);
+      if (failures.length === 0 && typeof entry.answer.noFailures !== "string")
+        unpopulated.push("an empty failure list does not say which zero it is");
+      for (const line of failures)
+        if (/\(\d+,/u.test(line) && !/shown \d+ of \d+$/u.test(line))
+          unpopulated.push(`a failure line names tiles without stating the window it was cut to: ${line}`);
+    }
+    if (unpopulated.length === 0) listsStatePopulation += 1;
+    else findings.push(`a_plan_answer_is_a_bounded_slice:${entry.site} - ${unpopulated.join("; ")}`);
+    // THE PROGRAM LEFT THE ANSWER AND DID NOT LEAVE THE BUILDING: no node array, no status snapshot, no observation,
+    // and no per-node proof field anywhere in the text.
+    const text = JSON.stringify(entry.answer);
+    const carried = ["nodes", "status", "world", "scriptSource"].filter((key) => key in entry.answer);
+    for (const field of ["evidence", "postconditionVerification", "evicted", "observationBudget"])
+      if (text.includes(field)) carried.push(field);
+    if (carried.length > 0)
+      findings.push(`a_plan_answer_is_a_bounded_slice:${entry.site} - it still carries ${carried.join(", ")}`);
+    // And the same facts are on the journal payload the same id answers with, so "moved" is not "lost".
+    const readableById = entry.journalNodes.length === entry.counts.total;
+    if (!readableById)
+      findings.push(
+        `a_plan_answer_is_a_bounded_slice:${entry.site} - the journal the id reads holds ${String(
+          entry.journalNodes.length,
+        )} rows against a stated total of ${String(entry.counts.total)}`,
+      );
+    if (carried.length === 0 && readableById) carriesTheProgram += 1;
+    beforeBytes.push(Buffer.byteLength(JSON.stringify(entry.before), "utf8"));
+  }
+  return Object.freeze({
+    examined: cases.length,
+    withinCeiling,
+    countsCoverTotal,
+    listsStatePopulation,
+    carriesTheProgram,
+    biggest,
+    beforeBytes: Object.freeze(beforeBytes),
+    findings: Object.freeze(findings),
+    report:
+      `a_plan_answer_is_a_bounded_slice: answers examined ${String(cases.length)} · ` +
+      `within-${String(MAX_GAME_SNAPSHOT_PROJECTION_BYTES)}-bytes ${String(withinCeiling)} · ` +
+      `counts-cover-the-program ${String(countsCoverTotal)} · lists-state-population ${String(listsStatePopulation)} · ` +
+      `program-readable-by-id ${String(carriesTheProgram)} · biggest ${String(biggest)} bytes · ` +
+      `before ${beforeBytes.join("/")} bytes`,
+  });
+}
+
+/**
+ * THE SAME ANSWER AS IT CAME BACK BEFORE THIS CHANGE, on the same program: `nodes[]`, the Mod's whole status snapshot and
+ * a fresh bounded observation put back through the production projection's own `beside`.
+ *
+ * <p>
+ * A falsifier, kept the way `THE_PARAGRAPH_THIS_REPLACED` is kept: if "this answer is bounded" stops being falsifiable on
+ * run 55's own shape, the ceiling has stopped measuring anything. `boundObservedSnapshot` is the real producer of the
+ * observation's bound, so what is added here is the exact block the call site used to spread - and it is kept out of the
+ * production projection, which no longer has a field for any of it.
+ * </p>
+ */
+function preChangeBeside(
+  batch: ReturnType<typeof planBatchAnswer>,
+  journal: Readonly<{ code: "found"; snapshot: Readonly<Record<string, unknown>> }>,
+): Readonly<Record<string, unknown>> {
+  return { ...HELD_BESIDE, nodes: batch.nodes, status: journal, ...boundObservedSnapshot(planSnapshot()) };
+}
+
+test("a_plan_answer_is_a_bounded_slice: 1 submission = at most 4096 bytes, counts over the whole program, and the program still readable by id", () => {
+  const verdict = planAnswerVerdict();
+  // A GATE WHOSE POPULATION IS EMPTY AGREES WITH ITSELF: four derived shapes, so zero here is a broken derivation.
+  assert.ok(verdict.examined >= 4, `blocked: ${verdict.report}`);
+  assert.deepEqual(verdict.findings, [], verdict.report);
+  assert.equal(verdict.withinCeiling, verdict.examined, verdict.report);
+  assert.equal(verdict.countsCoverTotal, verdict.examined, verdict.report);
+  assert.equal(verdict.listsStatePopulation, verdict.examined, verdict.report);
+  assert.equal(verdict.carriesTheProgram, verdict.examined, verdict.report);
+  assert.match(
+    verdict.report,
+    /^a_plan_answer_is_a_bounded_slice: answers examined \d+ · within-\d+-bytes \d+ · counts-cover-the-program \d+ · lists-state-population \d+ · program-readable-by-id \d+ · biggest \d+ bytes · before \d+(\/\d+)* bytes$/u,
+  );
+  process.stdout.write(`\n${verdict.report}\n`);
+});
+
+/**
+ * THE RED CASE, KEPT: the answer run 55 measured, on this gate's own programs.
+ *
+ * The falsifier the ceiling needs, in the shape `THE_PARAGRAPH_THIS_REPLACED` keeps for the receipt gate: if putting the
+ * program back into the answer stops making the assertion above red, the ceiling has stopped measuring anything. It is the
+ * pre-change call site - `nodes[]`, the Mod's status snapshot and a bounded observation spread beside the answer - and it
+ * fails by name on the 3x20 patch as well as on the plan whose journal rows carry the 4,096-character proof fields.
+ */
+test("the plan answer that carried the program back is RED on this gate's own programs", () => {
+  const over = planAnswerCases()
+    .map((entry) => ({ site: entry.site, before: Buffer.byteLength(JSON.stringify(entry.before), "utf8") }))
+    .filter((entry) => entry.before > MAX_GAME_SNAPSHOT_PROJECTION_BYTES);
+  assert.ok(
+    over.length > 0,
+    `blocked: no program here came back over ${String(MAX_GAME_SNAPSHOT_PROJECTION_BYTES)} bytes with its own nodes put back, so the ` +
+      "answer this replaced cannot be re-measured on this population",
+  );
+  for (const entry of over)
+    assert.ok(
+      entry.before > MAX_GAME_SNAPSHOT_PROJECTION_BYTES,
+      `a_plan_answer_is_a_bounded_slice:${entry.site} - the pre-change answer is ${String(entry.before)} bytes against a ` +
+        `${String(MAX_GAME_SNAPSHOT_PROJECTION_BYTES)}-byte ceiling, so the assertion above is not vacuous`,
+    );
+  process.stdout.write(`\npre-change answers: ${over.map((entry) => `${entry.site}=${String(entry.before)}B`).join(" · ")}\n`);
+});
+

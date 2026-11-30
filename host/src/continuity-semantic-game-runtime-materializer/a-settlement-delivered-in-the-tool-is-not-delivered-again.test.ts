@@ -4,7 +4,6 @@ import { join } from "node:path";
 import test from "node:test";
 
 import { PLAN_SELF_WAIT_BUDGET_MS } from "../body-program-script.js";
-import type { GameConnection } from "../game-connection.js";
 import {
   createProgramSettlementReporter,
   PROGRAM_SETTLEMENT_WATCH_INTERVAL_MS,
@@ -13,9 +12,8 @@ import {
   watchProgramSettlement,
 } from "../program-settlement-digest.js";
 import { isTerminalProgramStatus, type PlanAnswerNode, waitForTerminalProgramStatus } from "../program-status-wait.js";
-import type { Snapshot } from "../protocol.js";
 import { ROOT } from "../wire-declaration.test-support.js";
-import { planSelfWaitDecision, readPlanWorldSnapshot } from "./continuity-semantic-game-runtime-materializer.js";
+import { planSelfWaitDecision } from "./continuity-semantic-game-runtime-materializer.js";
 
 /**
  * `a_settlement_delivered_in_the_tool_is_not_delivered_again:<program>` - one settlement, one delivery, whichever path
@@ -26,25 +24,29 @@ import { planSelfWaitDecision, readPlanWorldSnapshot } from "./continuity-semant
  * `stardew_plan_work` then holds its own turn for a short plan's settlement (`planSelfWaitDecision`). Both paths read the
  * same terminal journal, so a plan answered INSIDE the tool call was announced again by the watch up to a second later -
  * a `program_settled` fact with a presentation lease, waking a second turn to re-read an outcome the model already held.
- * Measured `round84`: 40 of its 57 programmes fit one wait, so most of the run's settlements were delivered twice. The
- * second half of the same reading: the answer that came back first was a node LEDGER, so a model that read
- * `settled: true` and carried on was holding the world from before the work - `plan_5` had harvested the ripe crops into
- * the bag and `plan_127` had hoed the tile at 70,18 that `plan_137` plants on next, and neither fact is in a node row.
+ * Measured `round84`: 40 of its 57 programmes fit one wait, so most of the run's settlements were delivered twice.
  * </p>
  *
  * <p>
  * POPULATION AND MECHANISM, BOTH FROM THE PRODUCT. It is every programme `round84` submitted (`plan-self-wait-round84`,
  * the same fixture `plan-self-wait.test.ts` reads, so the two gates cannot disagree about the run). Each one is replayed
  * through the REAL machinery: `createProgramSettlementReporter` (the claim), `watchProgramSettlement` (the unprompted
- * delivery), `waitForTerminalProgramStatus` (the turn-holding wait) and `readPlanWorldSnapshot` (the observation). The
- * hold is the product's own (`ProgramSettlementHold`), and so is the wait's bound; only the clock is virtual.
+ * delivery) and `waitForTerminalProgramStatus` (the turn-holding wait). The hold is the product's own
+ * (`ProgramSettlementHold`), and so is the wait's bound; only the clock is virtual.
  * </p>
  *
  * <p>
  * WHAT FAILS. `reported-again` counts programmes with BOTH deliveries - a fact announced AND the settlement in a tool
- * result - and must be `0`, naming the programme and both paths when it is not. `snapshot-carried` must equal the
- * programmes whose held answer came back settled: a ledger-only return carries the node rows and nothing about the
- * world, which is the falsifier the third arm drives.
+ * result - and must be `0`, naming the programme and both paths when it is not.
+ * </p>
+ *
+ * <p>
+ * WHAT THIS FILE NO LONGER MEASURES, and where that reading went. The same unit used to assert a second half: that the
+ * held answer carried a fresh observation of the world, because a node list cannot say the crops are in the bag. That
+ * block was 24,758 bytes of the same answer whose 76 KB is the defect `game-surface-receipt.test.ts` now owns
+ * (`a_plan_answer_is_a_bounded_slice`) - so the world left `stardew_plan_work` for `stardew_observe`, and the property
+ * that replaced it (a bounded answer, with the program still readable by id) lives there, on that gate's own population.
+ * An assertion on a field the answer no longer has would be a green line about nothing.
  * </p>
  *
  * <p>
@@ -102,26 +104,6 @@ function journalAt(programme: Programme, clockMs: number): unknown {
 }
 
 /**
- * A connection whose `observe` publishes `after` and whose held state is `before`.
- *
- * The same route `stardew_observe` calls, so the answer this gate measures is produced by the product's own reading
- * rather than a fixture's idea of it. `before: null` is the ordinary case (nothing was cached yet); the harvest case
- * passes the pre-work world to prove the answer is the FRESH one.
- */
-function worldConnection(after: Snapshot, before: Snapshot | null = null): GameConnection {
-  const state: { snapshot: Snapshot | null } = { snapshot: before };
-  return {
-    scope: { integrationId: "stardew" },
-    module: {} as never,
-    state,
-    observe: async () => {
-      state.snapshot = after;
-      return after;
-    },
-  } as unknown as GameConnection;
-}
-
-/**
  * A virtual clock two loops can share without either one starving the other.
  *
  * <p>
@@ -159,12 +141,10 @@ function virtualClock(): Readonly<{ now: () => number; sleep: (milliseconds: num
   });
 }
 
-/** Which of the two halves of the contract a replay is driven with. Both `false` is the code this unit replaces. */
+/** Which half of the delivery contract a replay is driven with. `false` is the code this unit replaces. */
 type Protocol = Readonly<{
   /** The waiting call takes `holdDelivery`, claims what it answers, and releases what it did not. */
   tellsTheWatch: boolean;
-  /** The held answer carries `readPlanWorldSnapshot`'s reading of the world. */
-  carriesTheWorld: boolean;
 }>;
 
 type Replay = Readonly<{
@@ -175,8 +155,6 @@ type Replay = Readonly<{
   settledInTheCall: boolean;
   /** How many `program_settled` facts reached the pump for this programme. */
   announced: number;
-  /** The tool result carried an observation of the world. */
-  snapshotCarried: boolean;
 }>;
 
 /** One programme through the real machinery: the watch the submit starts, and the turn the plan tool holds. */
@@ -207,7 +185,6 @@ async function replay(programme: Programme, protocol: Protocol): Promise<Replay>
     maxMs: PROGRAM_SETTLEMENT_WATCH_MAX_MS,
   });
   let settledInTheCall = false;
-  let snapshotCarried = false;
   if (decision.wait) {
     const delivery = protocol.tellsTheWatch ? reporter.holdDelivery(programme.programId) : undefined;
     try {
@@ -219,10 +196,6 @@ async function replay(programme: Programme, protocol: Protocol): Promise<Replay>
         : await waitForTerminalProgramStatus(read, first, decision.bound, clock.now, clock.sleep);
       settledInTheCall = outcome.waited.terminality === "terminal";
       if (settledInTheCall) delivery?.answerInTool();
-      if (protocol.carriesTheWorld) {
-        const reading = await readPlanWorldSnapshot(worldConnection(worldSnapshot(programme)));
-        snapshotCarried = reading.snapshot !== undefined;
-      }
     } finally {
       delivery?.release();
     }
@@ -233,21 +206,7 @@ async function replay(programme: Programme, protocol: Protocol): Promise<Replay>
     held: decision.wait,
     settledInTheCall,
     announced: announced.length,
-    snapshotCarried,
   });
-}
-
-/** The world a held answer carries in this replay: a fresh reading, with the actor on the farm. */
-function worldSnapshot(programme: Programme): Snapshot {
-  return {
-    revision: 1,
-    catalogRevision: 1,
-    location: "Farm",
-    tile: { x: 69, y: 18 },
-    inventoryItemFacts: [],
-    seedTargets: [],
-    note: programme.programId,
-  } as unknown as Snapshot;
 }
 
 type Verdict = Readonly<{
@@ -258,8 +217,6 @@ type Verdict = Readonly<{
   waitedAndSettled: number;
   /** Programmes with BOTH deliveries: the fact, and the tool result. Must be empty. */
   reportedAgain: readonly string[];
-  /** Programmes whose tool answer carried an observation of the world. */
-  snapshotCarried: number;
   /** Programmes whose hold gave up and whose settlement the watch then announced: the watch still has a job. */
   expiredAndDelivered: readonly string[];
   report: string;
@@ -271,26 +228,24 @@ async function verdictOver(programmes: readonly Programme[], protocol: Protocol)
   const waited = replays.filter((entry) => entry.held);
   const waitedAndSettled = waited.filter((entry) => entry.settledInTheCall);
   const reportedAgain = replays.filter((entry) => entry.announced > 0 && entry.settledInTheCall);
-  const snapshotCarried = waited.filter((entry) => entry.snapshotCarried);
   const expiredAndDelivered = replays.filter((entry) => entry.held && !entry.settledInTheCall && entry.announced > 0);
   return Object.freeze({
     programmes: Object.freeze(replays),
     waited: waited.length,
     waitedAndSettled: waitedAndSettled.length,
     reportedAgain: Object.freeze(reportedAgain.map((entry) => entry.programId)),
-    snapshotCarried: snapshotCarried.length,
     expiredAndDelivered: Object.freeze(expiredAndDelivered.map((entry) => entry.programId)),
     report:
       `a_settlement_delivered_in_the_tool_is_not_delivered_again: source ${ROUND84.run} · ` +
       `programs ${String(replays.length)} · held ${String(waited.length)} · ` +
       `waited-and-settled ${String(waitedAndSettled.length)} · ` +
-      `reported-again ${String(reportedAgain.length)} · snapshot-carried ${String(snapshotCarried.length)} · ` +
+      `reported-again ${String(reportedAgain.length)} · ` +
       `expired-and-delivered ${String(expiredAndDelivered.length)}`,
   });
 }
 
 test("a_settlement_delivered_in_the_tool_is_not_delivered_again", async () => {
-  const verdict = await verdictOver(ROUND84.programmes, { tellsTheWatch: true, carriesTheWorld: true });
+  const verdict = await verdictOver(ROUND84.programmes, { tellsTheWatch: true });
   assert.equal(
     verdict.programmes.length,
     ROUND84.programmes.length,
@@ -311,14 +266,6 @@ test("a_settlement_delivered_in_the_tool_is_not_delivered_again", async () => {
       `the settlement watch announced <= ${String(PROGRAM_SETTLEMENT_WATCH_INTERVAL_MS)} ms later: ` +
       `${verdict.reportedAgain.join(", ")} · ${verdict.report}`,
   );
-  // AND THE WORLD CAME WITH IT: an answer that holds the turn for the work it did and then returns only the node ledger
-  // sends the model into its next decision holding the bag and the soil of before.
-  assert.equal(
-    verdict.snapshotCarried,
-    verdict.waited,
-    `every answer that held the turn for its own settlement must carry the observation \`stardew_observe\` would have ` +
-      `made - the settled ones and the ones whose wait gave up alike: ${verdict.report}`,
-  );
   // The watch still has a job: a hold whose wait gave up is released unclaimed, and the watch delivers that settlement.
   assert.ok(
     verdict.expiredAndDelivered.length > 0,
@@ -329,11 +276,10 @@ test("a_settlement_delivered_in_the_tool_is_not_delivered_again", async () => {
 
 /**
  * THE FALSIFIER, on this run's own programmes: the code this unit replaced - a wait that answers the settlement and
- * tells the watch nothing. Every held-and-settled programme is then delivered twice, and the ledger-only answer carries
- * no snapshot, so the same counting that reads green above reads red here.
+ * tells the watch nothing. Every held-and-settled programme is then delivered twice.
  */
 test("the pre-change delivery - a wait that does not tell the watch - is red on this run's own programmes", async () => {
-  const before = await verdictOver(ROUND84.programmes, { tellsTheWatch: false, carriesTheWorld: false });
+  const before = await verdictOver(ROUND84.programmes, { tellsTheWatch: false });
   assert.ok(
     before.waitedAndSettled > 0,
     `blocked: nothing was held, so nothing could be delivered twice: ${before.report}`,
@@ -342,31 +288,6 @@ test("the pre-change delivery - a wait that does not tell the watch - is red on 
     before.reportedAgain.length,
     before.waitedAndSettled,
     `every settlement the tool answered in-call must also be announced by the watch once nobody claims it: ${before.report}`,
-  );
-  assert.equal(before.snapshotCarried, 0, "a ledger-only return carries no observation at all");
-});
-
-/**
- * THE SECOND FALSIFIER, with the delivery half already fixed: the claim is taken, the fact is silent, and the answer
- * still hands back a node ledger. `snapshot-carried` is what goes red - the line that says "I did the work" is not the
- * world it did the work to.
- */
-test("a ledger-only answer is red on the snapshot line, with the delivery already fixed", async () => {
-  const ledgerOnly = await verdictOver(ROUND84.programmes, { tellsTheWatch: true, carriesTheWorld: false });
-  assert.deepEqual(ledgerOnly.reportedAgain, [], `the delivery half stays fixed: ${ledgerOnly.report}`);
-  assert.ok(
-    ledgerOnly.waited > 0,
-    `blocked: nothing held the turn, so nothing could carry a reading: ${ledgerOnly.report}`,
-  );
-  assert.equal(
-    ledgerOnly.snapshotCarried,
-    0,
-    "a ledger-only return carries no snapshot, and the gate's `snapshot-carried == held` line fails on it",
-  );
-  assert.notEqual(
-    ledgerOnly.waited,
-    ledgerOnly.snapshotCarried,
-    `this is the assertion the gate makes, and a ledger-only return is what makes it red: ${ledgerOnly.report}`,
   );
 });
 
@@ -403,74 +324,6 @@ test("one settlement, one delivery, whichever path takes it first", () => {
   const settled: SettledProgramAnswer | null = giving.settled("plan_once");
   assert.equal(settled, null);
   assert.ok(giving.report(input) !== undefined, "so the watch announces it when the plan does settle");
-});
-
-/**
- * THE CONTENT PROOF FOR THE SNAPSHOT LINE, on `round84`'s own harvest-and-till pair.
- *
- * `plan_5` harvested the ripe crops into the bag (`harvestTargets` → `inventoryItemFacts`), `plan_127` hoed the tile at
- * 70,18 (`till_soil`), and `plan_137` then planted there - which the Mod can only offer as a `seedTargets` row once the
- * soil is hoed. So "I did the work" and "here is the world that work left" differ by exactly two rows, and a return that
- * carries neither is a return the model has to spend a `stardew_observe` to make sense of.
- */
-test("the harvest-and-till pair comes back with a snapshot that shows the bag and the soil", async () => {
-  const before = {
-    revision: 12,
-    catalogRevision: 1,
-    location: "Farm",
-    tile: { x: 69, y: 18 },
-    inventoryItemFacts: [{ slot: 11, qualifiedItemId: "(O)472", displayName: "Parsnip Seeds", stack: 5 }],
-    harvestTargets: [{ targetId: "crop_69_18", x: 69, y: 18, qualifiedItemId: "(O)24" }],
-    seedTargets: [],
-  } as unknown as Snapshot;
-  const after = {
-    revision: 13,
-    catalogRevision: 1,
-    location: "Farm",
-    tile: { x: 69, y: 18 },
-    inventoryItemFacts: [
-      { slot: 3, qualifiedItemId: "(O)24", displayName: "Parsnip", stack: 3 },
-      { slot: 11, qualifiedItemId: "(O)472", displayName: "Parsnip Seeds", stack: 5 },
-    ],
-    harvestTargets: [],
-    seedTargets: [{ targetId: "seed_70_18", slot: 11, x: 70, y: 18, qualifiedItemId: "(O)472" }],
-  } as unknown as Snapshot;
-  const reading = await readPlanWorldSnapshot(worldConnection(after, before));
-  // What the answer must SHOW: the harvested crop in the bag, and the hoed tile offered as a seed target.
-  const shows = (answer: Readonly<Record<string, unknown>>): boolean => {
-    const snapshot = answer.snapshot as
-      | Readonly<{
-          inventoryItemFacts?: readonly Readonly<{ qualifiedItemId: string }>[];
-          seedTargets?: readonly Readonly<{ x: number; y: number }>[];
-        }>
-      | undefined;
-    const inTheBag = (snapshot?.inventoryItemFacts ?? []).some((row) => row.qualifiedItemId === "(O)24");
-    const soilReady = (snapshot?.seedTargets ?? []).some((row) => row.x === 70 && row.y === 18);
-    return inTheBag && soilReady;
-  };
-  assert.equal(shows(reading), true, `the answer must carry both rows: ${JSON.stringify(reading)}`);
-  assert.equal(reading.snapshotRevision, 13, "and it is the FRESH reading, not the pre-work one it replaced");
-  assert.equal(reading.snapshotSource, "stardew_bridge_observe", "and it says where it came from");
-  // The falsifier: the ledger-only return this unit replaces.
-  assert.equal(shows({}), false, "a ledger-only return shows neither, so the assertion above is not vacuous");
-
-  // A FAILED OBSERVATION IS NOT A CACHED ONE. The pre-work world is still in the connection and must not be handed over
-  // as though it were current: what the model gets is the reason it has no reading.
-  const stale = worldConnection(after, before);
-  (stale as unknown as { observe: () => Promise<Snapshot> }).observe = async () => {
-    throw new Error("bridge_response_timeout");
-  };
-  const failed = await readPlanWorldSnapshot(stale);
-  assert.deepEqual(
-    failed,
-    { snapshotUnavailable: "snapshot_unavailable:observe_failed" },
-    "a stale world is never the answer",
-  );
-  // And a connection with no observation route at all says that, rather than omitting the field: "no change" and "not
-  // read" are different facts.
-  assert.deepEqual(await readPlanWorldSnapshot({} as GameConnection), {
-    snapshotUnavailable: "snapshot_unavailable:observation_route_unavailable",
-  });
-  // The bound the plan answer's turn and its observation share, stated once so the replay's bound is the product's.
+  // The bound the held turn obeys, stated once so the replay's bound is the product's.
   assert.ok(PLAN_SELF_WAIT_BUDGET_MS > 0, "the held turn has a bound, and it is the one the wait above used");
 });

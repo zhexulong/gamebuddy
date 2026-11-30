@@ -57,9 +57,8 @@ const planCall = (id, nodes, actionId, insertedNodeIds = []) => ({
   arguments: { script: `builder.${actionId}({});` },
   answer: {
     accepted: true,
-    nodeCount: nodes,
+    counts: { total: nodes },
     programId: `plan_${id}`,
-    nodes: Array.from({ length: nodes }, () => ({ actionId })),
     ...(insertedNodeIds.length === 0 ? {} : { insertedNodeIds }),
   },
 });
@@ -67,7 +66,7 @@ const refusedPlanCall = (id) => ({
   id,
   name: "stardew_plan_work",
   arguments: { script: "builder.nope();" },
-  answer: { accepted: false, nodeCount: 0, reasonCode: "plan_script_unknown_action" },
+  answer: { accepted: false, planStatus: "refused", reasonCode: "plan_script_unknown_action" },
 });
 const statusCall = (id, programme, states) => ({
   id,
@@ -488,14 +487,18 @@ test("a stopped run prints the buckets it can measure and not_measured for what 
       );
       assert.match(
         block,
-        /not_measured: 1 accepted plan\(s\) \(5 nodes\) were never polled, so their node states are unknown - not zero/u,
+        /not_measured: 1 accepted plan\(s\) \(5 nodes\) were never polled, so their node states are unknown - not zero - and the target families they named are not in this session either: a plan answer states the program's SIZE and its failures, and the program itself is read by id \(`stardew_action_program_status`\)/u,
       );
-      assert.match(block, /floor_turns\s+2 = ceil\(0\/5\) \+ 2/u);
+      // THE FLOOR MAY ONLY FALL. `floor_turns` is `ceil(succeeded / largest) + objectives`, and one of those objectives used
+      // to be the family this unpolled plan named in its echoed node array - which the answer no longer carries. A floor is a
+      // lower bound, so a smaller one is still a bound: what changed is that this reading can no longer count a family it
+      // cannot read, and the line above says so.
+      assert.match(block, /floor_turns\s+1 = ceil\(0\/5\) \+ 1/u);
       assert.match(
         block,
         /floor_native\s+not_measured\s+<- not_measured: neither result\.json programOutcomes\[\]\.executions\[\]\.atMs\/settledAtMs nor a status-call wait exists in this session/u,
       );
-      assert.match(block, /floor_wall\s+not_measured = 2 turns x 2\.0s \+ not_measured/u);
+      assert.match(block, /floor_wall\s+not_measured = 1 turns x 2\.0s \+ not_measured/u);
     },
   ));
 
