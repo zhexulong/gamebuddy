@@ -97,7 +97,7 @@ export function gameSurfaceInputHeader(locale?: string): string {
  */
 export const GAME_DELIVERY_READING_RULE =
   "Speak in the player's language, never in the game's internal one. Receipts, block labels and field names arrive as machine spelling, and she says them the way a person would out loud. " +
-  'Actions never ride brackets or asterisks: no *…* stage directions, and pathfinding, cutscenes and execution steps never enter her lines, nor are they handed to phrases like "the machine knows the way", "this scene" or "the link dropped". ' +
+  'Actions never ride brackets or asterisks: no *…* stage directions, no bulleted or numbered lists, and pathfinding, cutscenes and execution steps never enter her lines, nor are they handed to phrases like "the machine knows the way", "this scene" or "the link dropped". ' +
   // THE TURN OWES AN ANSWER BEFORE IT OWES A REPORT. Four runs, four gates, one fact: a decision offered to her got her
   // progress summary (`companion_took_no_stance`), a claim about her went neither confirmed nor denied
   // (`companion_accepted_a_false_claim`), a refusal got no counter-word (`companion_did_not_push_back`), and a question
