@@ -821,6 +821,25 @@ public sealed partial class ModEntry : Mod
         // without it would be a search that does not know the house is there, and that is the defect one layer down.
         HashSet<Point> animalHouseHeldTiles = this.nativeLocalPlaySessionAnimalHeldTiles
             ?? throw new InvalidOperationException("fixture_native_local_play_session_animal_house_tiles_unrecorded");
+        // THE DAY'S WORKING STRIP IN FRONT OF THE HOUSE IS HELD TOO, for the same reason the house's own ring is: the
+        // day-one task asks for a strip twenty tiles long and three wide in front of the door, and a prop that lands
+        // inside it makes that strip unmakeable through no act of hers. Measured 2026-12-01 (paired-verify-60/61):
+        // `excluded_by_occupant` named ten to fourteen objects INSIDE the band she chose, and every one of them was a
+        // fixture prop - the day was decided at world-arm time rather than by her playing.
+        {
+            Point door = farm.GetMainFarmHouseEntry();
+            for (int x = -10; x < 10; x += 1)
+            {
+                for (int y = 1; y <= 3; y += 1)
+                {
+                    int heldX = (int)door.X + x;
+                    int heldY = (int)door.Y + y;
+                    if (!farm.isTileOnMap(new Vector2(heldX, heldY)))
+                        continue;
+                    animalHouseHeldTiles.Add(new Point(heldX, heldY));
+                }
+            }
+        }
         Vector2? standingTile = null;
         // The prop counts come from the ground, not from a literal. On the multi-day farm the walkable piece around the
         // start is 123 tiles, not the 5200-tile map, and every literal count tried against it either starved the day or
