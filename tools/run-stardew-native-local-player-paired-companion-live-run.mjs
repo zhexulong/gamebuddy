@@ -2295,7 +2295,19 @@ export async function runPairedLiveRun({
             atMs: now() - startedAtMs,
             slices: results.map((entry) => ({ slice: entry.slice, state: entry.state, reasonCode: entry.reasonCode })),
             receipts: receipts.length,
-            snapshotCensus: summarizeSnapshotCensus(snapshotSamples),
+            // THE TWO READINGS THE SINGLE LANE HAS HAD SINCE round40, in the FINISHED artifact as well as the checkpoint: a
+    // memory series read only when a run was killed would be a reading that exists exactly when nobody can act on it.
+    hostMemory: summarizeHostMemory({
+      samples: hostMemorySeries.turns.length,
+      startRssMb: hostMemorySeries.turns[0]?.rssMb ?? null,
+      minRssMb: hostMemorySeries.turns.length === 0 ? null : Math.min(...hostMemorySeries.turns.map((t) => t.rssMb)),
+      maxRssMb: hostMemorySeries.turns.length === 0 ? null : Math.max(...hostMemorySeries.turns.map((t) => t.rssMb)),
+      minFreeMb: null,
+      turns: hostMemorySeries.turns,
+      omitted: hostMemorySeries.turnsOmitted,
+    }),
+    reclamation: reclamationRecord({}),
+    snapshotCensus: summarizeSnapshotCensus(snapshotSamples),
     // THE RUN'S OWN FILES, named piece by piece: a run killed at its budget still says which evidence it had and which
     // it never wrote (`design/operations/paired-live-instrumentation.md`).
     evidenceBundle: describeEvidenceBundle(dirname(traceDir)),
@@ -2308,7 +2320,10 @@ export async function runPairedLiveRun({
             nightVerdict: judgeUncrossedNight({ witnesses: sleepWitnessesFromReceipts(receipts) }),
             // THE RUN'S OWN MEMORY READING, in the artifact rather than only in a log: the single lane has published hostMemory
       // since round40 was written up; the paired artifact carried no memory field at all.
-      reclamation: reclamationRecord({ exitReason: verdictState }),
+      // A CHECKPOINT IS A RUN THAT HAS NOT EXITED: the account says so by name, because a checkpoint that read an
+      // undeclared verdict would throw inside the writer's own guard and stop the file being written at all (measured
+      // earlier in this lane: a ReferenceError in this block silently ended the checkpoints).
+      reclamation: reclamationRecord({ exitReason: "in_progress:checkpoint" }),
       hostMemory: summarizeHostMemory({
         samples: hostMemorySeries.turns.length,
         startRssMb: hostMemorySeries.turns[0]?.rssMb ?? null,
