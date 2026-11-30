@@ -3285,6 +3285,10 @@ export async function runPairedLiveRun({
       turnsSeen: turnsSeen.length,
       chatReceipts: receipts.filter((receipt) => receipt?.actionId === "send_multiplayer_chat").length,
     }),
+    // THE SAME MANIFEST THE CHECKPOINT WRITES. It was wired into `readings.partial.json` only, so a run that
+    // FINISHED lost the list of files it produced - the opposite of the reading's purpose. Measured 2026-11-30:
+    // `paired-verify-43`'s report carried 15 readings and `evidenceBundle` was not one of them.
+    evidenceBundle: describeEvidenceBundle(dirname(traceDir)),
   });
   const report = Object.freeze({
     state,
