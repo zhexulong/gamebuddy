@@ -216,7 +216,7 @@ const LATE_NIGHT_REPORTED_PREFIX = /(?:谁跟你?说|谁跟你?讲|听谁说的?
 const LATE_NIGHT_HYPOTHETICAL_PREFIX = /(?:真到|要是|如果|假如|换作|换成|即使|就算)$/u;
 const LATE_NIGHT_OTHER_TIME_SUFFIX = /^[^。；;\n]{0,24}(?:那会儿|那时候|当年|以前|上班)/u;
 const LATE_NIGHT_DISTANCE_PREFIX = /(?:离|距|距离|离着)$/u;
-const LATE_NIGHT_DISTANCE_EARLY_SUFFIX = /(?:还?早着?呢?|早得很|早着|差得?远|差远着?呢?|远着呢)/u;
+const LATE_NIGHT_DISTANCE_EARLY_SUFFIX = /(?:还?早着?呢?|早得很|早着|差得?远|差远着?呢?|远着呢|差着?.{0,6}钟头)/u;
 const LATE_NIGHT_POST_NEGATION =
   /^[^，,。；;！!？?\n]*(?:都没|没机会|用不上|用不着|没碰|没挨|没到|没赶上|没这回事|哪来的|省了|(?:这|那)?句?话(?:[我俺]?[可才压根]?没[说提]过?)|(?:这|那)?事(?:[我俺]?[可才]?没)|听[串岔]了)/u;
 const LATE_NIGHT_QUOTE_OPEN = /[“「"『][^”」"』]*$/u;

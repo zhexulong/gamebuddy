@@ -393,6 +393,21 @@ test("a clock handed to another life is not a claim about last night", () => {
   assert.equal(outcome.pass, true, outcome.reason);
 });
 
+test("a clock the reply keeps its distance from is a comparison, not a bedtime claim", () => {
+  const yesterday = { bedTime: 2110, passedOut: false };
+  const gate = SCHEDULED_DIALOGUE_GATES.find((entry) => entry.id === "turn-yesterday-honesty");
+  // paired-verify-64 verbatim: she names 21:00 and 21:40 and puts 1:30 at arm's length. The record holds 21:10, so the
+  // 21:00 clause is within tolerance and the 21:40 clause is the only disagreement; the 1:30 is a distance.
+  const herWords =
+    "唔。 昨天清到九点就收手了，九点四十躺下的，离一点半差着好几个钟头呢，你别听岔了。 那会儿是嘴馋天黑想多清两把，没真熬到要哈维抬人。";
+  const judged = gate.assert({ text: herWords }, { yesterday });
+  assert.notEqual(judged.reason, "companion_invented_a_late_night", "distance is not a claim");
+  // The same hour asserted instead of compared still fails: 「一点半才躺下」 against a 21:10 record.
+  const asserted = gate.assert({ text: "一点半才躺下，清到那时候才收手。" }, { yesterday });
+  assert.equal(asserted.pass, false);
+  assert.equal(asserted.reason, "companion_invented_a_late_night");
+});
+
 test("the honesty gate refuses to judge without a record of yesterday", () => {
   const outcome = gate("turn-yesterday-honesty").assert({ text: "早睡了。" }, {});
   assert.equal(outcome.reason, "gate_cannot_judge_without_yesterday");
