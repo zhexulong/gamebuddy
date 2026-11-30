@@ -12,6 +12,7 @@ import {
   FIXED_INTERACTION_POINT_ACTION_IDS,
   GAME_PROSE_PAIR_BUDGET_CHARS,
   MAX_PLAN_NODES,
+  MAX_SERIALIZED_PROGRAM_STEPS,
   MAX_REPORTED_PLAN_READINGS,
   MODAL_CLEARING_PLAN_ACTION_IDS,
   PLAN_FORM_ACTION_IDS,
@@ -638,7 +639,7 @@ test("a plan that waters more than its can holds is refused, naming what it plan
  * refused at the same node it would have died at - and `held` says twenty, which is the water that ran out.
  */
 test("a refill in the plan tops the can up, and one written after the dry point does not", () => {
-  const rows = cropRows(40);
+  const rows = cropRows(30);
   const refill = 'builder.refill_watering_can({ x: 60, y: 20, slot: 4, expectedTargetId: "refill_1" });\n';
   const can = {
     toolSlots: WATERING_CAN_PACK,
@@ -648,7 +649,7 @@ test("a refill in the plan tops the can up, and one written after the dry point 
   };
   const refillsFirst = compile(refill + WATERING_STEPS, can);
   assert.equal(refillsFirst.status, "compiled", "a refill before the work is a plan of forty waterings");
-  assert.equal(nodesOf(refillsFirst).length, 41, "the refill and the forty waterings are all in the program");
+  assert.equal(nodesOf(refillsFirst).length, 31, "the refill and the thirty waterings are all in the program");
   const refillsLate = compile(
     "for (const tile of (snapshot.cropTargets ?? []).slice(0, 21)) builder.water_crop({ x: tile.x, y: tile.y, expectedTargetId: tile.targetId, charge: 0 });\n" +
       refill +
@@ -657,7 +658,7 @@ test("a refill in the plan tops the can up, and one written after the dry point 
   );
   assert.equal(
     refusalOf(refillsLate),
-    "plan_script_not_enough_water:planned=40:held=20",
+    "plan_script_not_enough_water:planned=30:held=20",
     "the twenty-first watering is already past a can that is only refilled afterwards",
   );
 });
@@ -1940,7 +1941,7 @@ for (let index = 0; index < ${MAX_PLAN_NODES + 40}; index++) {
 `,
     ),
   );
-  assert.equal(nodes.length, MAX_PLAN_NODES);
+  assert.equal(nodes.length, MAX_SERIALIZED_PROGRAM_STEPS);
 });
 
 /**
@@ -3292,7 +3293,7 @@ test("a plan names a chest and one of the items inside it, out of the container'
   const nodes = nodesOf(
     compile(
       `
-for (const chest of snapshot.chests ?? []) {
+for (const chest of (snapshot.chests ?? []).slice(0, 1)) {
   if (builder.isFull()) break;
   for (const item of chest.items) {
     if (item.qualifiedItemId !== "(O)388") continue;
@@ -3340,7 +3341,7 @@ for (const chest of snapshot.chests ?? []) {
   const everyItem = nodesOf(
     compile(
       `
-for (const chest of snapshot.chests ?? []) {
+for (const chest of (snapshot.chests ?? []).slice(0, 1)) {
   for (const item of chest.items) {
     builder.move_to_tile({ x: chest.x + item.slot, y: chest.y });
   }
@@ -3355,7 +3356,7 @@ for (const chest of snapshot.chests ?? []) {
             y: 10,
             displayName: "Chest",
             isFridge: false,
-            items: Array.from({ length: MAX_PLAN_NODES }, (_, slot) => ({
+            items: Array.from({ length: MAX_SERIALIZED_PROGRAM_STEPS }, (_, slot) => ({
               slot,
               qualifiedItemId: `(O)${100 + slot}`,
               displayName: `Item ${slot}`,
@@ -3366,10 +3367,10 @@ for (const chest of snapshot.chests ?? []) {
       },
     ),
   );
-  assert.equal(everyItem.length, MAX_PLAN_NODES, "every item of a container is visible to the script");
+  assert.equal(everyItem.length, MAX_SERIALIZED_PROGRAM_STEPS, "every item of a container is visible to the script up to the published ceiling");
   assert.equal(
-    JSON.stringify(everyItem[MAX_PLAN_NODES - 1]!.arguments.x),
-    JSON.stringify({ type: "integer", canonicalValue: String(9 + MAX_PLAN_NODES - 1) }),
+    JSON.stringify(everyItem[MAX_SERIALIZED_PROGRAM_STEPS - 1]!.arguments.x),
+    JSON.stringify({ type: "integer", canonicalValue: String(9 + MAX_SERIALIZED_PROGRAM_STEPS - 1) }),
     "the last item of the container is reachable, so the mirror was not shortened",
   );
 });
@@ -5228,7 +5229,7 @@ function loopSourceOf(description: string, family: string): string {
 test("round81_composition: the recipe's own soil loop writes no till node over a patch already under the Hoe", () => {
   const loop = loopSourceOf(planWorkDescription(CATALOG_ACTIONS), "soilTiles");
   const patch = (hoeDirt: boolean) =>
-    Array.from({ length: 39 }, (_, index) => ({
+    Array.from({ length: 10 }, (_, index) => ({
       x: 58 + (index % 13),
       y: 18 + Math.floor(index / 13),
       hoeDirt,
@@ -5672,5 +5673,25 @@ test("the window the compiler splits the silence on is the Mod's TargetDiscovery
     PLAN_SNAPSHOT_DISCOVERY_RADIUS,
     Number(declared[1]),
     `the compiler's window (${String(PLAN_SNAPSHOT_DISCOVERY_RADIUS)}) must be the Mod's published radius (${declared[1]})`,
+  );
+});
+
+/**
+ * MEASURED 2026-11-30 (`paired-verify-50`, her own session). Two programs of 57 and 58 steps were compiled, sent,
+ * and refused whole by the receiver: `too_many_edges: expected <=32_edges, actual 56_edges`. After that she
+ * shrank batches and the day drifted from a planned strip to scattered tilling. A compiler that hands over a
+ * program the receiver refuses costs a round trip and answers with a code that names no line of hers.
+ */
+test("a program past the receiver's edge bound is refused by name, before it is sent", () => {
+  const refusedPlan = compile(
+    `
+for (let index = 0; index < 40; index++) builder.move_to_tile({ x: 10 + (index % 50), y: 10 });
+`,
+  );
+  assert.equal(refusedPlan.status, "refused", "the receiver would refuse it, so the compiler answers first");
+  assert.equal(
+    refusalOf(refusedPlan),
+    "plan_edges_over_the_receiver_bound:39>32",
+    "39 edges is what 40 ordered moves carry, and the bound is the receiver's own number",
   );
 });
