@@ -125,6 +125,7 @@ import { checkHistorianRubric } from "./lib/historian-rubric.mjs";
 // WAS THE FAMILY EVER PUBLISHED? Recorded at every observation, because the question is about the world the run was
 // given - and a companion who walks around an obstacle reads the same whether the target existed or not.
 import { appendSnapshotSample, summarizeSnapshotCensus } from "./live-run/game/snapshot-census.mjs";
+import { readObservationUsage } from "./live-run/game/observation-usage.mjs";
 import { summarizeHostLogAccounts } from "./lib/host-log-accounts.mjs";
 import { assessMorningLiveness } from "./lib/morning-liveness.mjs";
 import { summarizeRunCost } from "./lib/run-cost-account.mjs";
@@ -3295,7 +3296,26 @@ export async function runPairedLiveRun({
       });
     }
   })();
+  // DID SHE ASK ABOUT A RECTANGLE? The day names a shape (three wide, twenty long) and the observation surface
+  // can answer any rectangle tile by tile, so this reading is the difference between planning the strip and
+  // tilling whatever the neighbourhood list offered. Measured 2026-11-30: the run that asked once got a false
+  // zero, and the next run never asked again and tilled a 15x9 blob.
+  const observationUsage = (() => {
+    const sessionPath =
+      typeof session?.artifacts?.sessionJsonlPath === "function" ? session.artifacts.sessionJsonlPath() : null;
+    if (typeof sessionPath !== "string" || sessionPath.length === 0)
+      return Object.freeze({ state: "not_measured", reason: "session_file_absent" });
+    try {
+      return readObservationUsage(readFileSync(sessionPath, "utf8"));
+    } catch (error) {
+      return Object.freeze({
+        state: "not_measured",
+        reason: `session_unreadable:${error instanceof Error ? error.message : String(error)}`,
+      });
+    }
+  })();
   const readingsWithBreadth = Object.freeze({
+    observationUsage,
     ...sharedReadings,
     actionBreadth,
     executionTrace,
