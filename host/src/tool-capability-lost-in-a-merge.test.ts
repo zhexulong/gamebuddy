@@ -72,9 +72,18 @@ const snapshot: Snapshot = {
  * whole reason the population is derived instead of listed.
  */
 function wireRowFields(): readonly string[] {
-  const source = read("protocol.ts");
+  // THE DECLARATION MAY LIVE IN A MODULE `protocol.ts` RE-EXPORTS. It moved to `protocol-observe-navigation.ts` in the observe
+  // split, and a reader that only opened `protocol.ts` then reported a missing wire row that the wire still declares. Both
+  // modules are read, and the gate asserts what it is really about: exactly one declaration.
+  const modules = ["protocol.ts", "protocol-observe-navigation.ts"].map((module) => ({ module, source: read(module) }));
+  const declaring = modules.filter(({ source }) => source.includes("function isTileAreaRow("));
+  assert.equal(
+    declaring.length,
+    1,
+    `isTileAreaRow must be declared once; this gate reads the row from it and found it in: ${declaring.map(({ module }) => module).join(", ") || "no module"}`,
+  );
+  const source = declaring[0]!.source;
   const declaration = source.indexOf("function isTileAreaRow(");
-  assert.notEqual(declaration, -1, "the wire must still declare isTileAreaRow; this gate reads the row from it");
   const keys = /hasExactKeys\(value, \[([^\]]*)\]\)/u.exec(source.slice(declaration));
   assert.ok(
     keys?.[1] !== undefined,
@@ -417,9 +426,7 @@ test("the gate is red on an occupant word the Mod's vocabulary does not have", a
   assert.ok(verdict.lost > 0, "an invented occupant word must be red: a filter written on it matches nothing");
   assert.ok(
     verdict.findings.some((finding) =>
-      finding.startsWith(
-        "tool_capability_lost_in_a_merge:occupant_kind_word:stardew_observe:occupantKind",
-      ),
+      finding.startsWith("tool_capability_lost_in_a_merge:occupant_kind_word:stardew_observe:occupantKind"),
     ),
     verdict.report,
   );
