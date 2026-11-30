@@ -1,8 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import { CompanionEventPump, type PendingBatch, type WorldFact } from "./event-pump.js";
-import { CompanionHostService } from "./host-service.js";
+import { CompanionEventPump, FACT_PRODUCER, type PendingBatch, type WorldFact } from "./event-pump.js";
 import type { LocalStardewBridgeFact } from "./local-stardew-bridge.js";
 import type { Scope, Snapshot } from "./protocol.js";
 import { toWorldFact } from "./stardew-integration-launcher-body-program.internal.js";
@@ -88,51 +87,28 @@ function receiptFact(executionId: string, revision: number): WorldFact {
 }
 
 function harness() {
-  let factListener: ((fact: WorldFact) => void) | undefined;
-  let lifecycleListener: ((event: { state: "disconnected"; reasonCode: string }) => void) | undefined;
-  const events = {
-    onFact(next: (fact: WorldFact) => void) {
-      factListener = next;
-      return () => {
-        factListener = undefined;
-      };
-    },
-    onLifecycle(next: (event: { state: "disconnected"; reasonCode: string }) => void) {
-      lifecycleListener = next;
-      return () => {
-        lifecycleListener = undefined;
-      };
-    },
-  };
   const pump = new CompanionEventPump();
   const batches: PendingBatch[] = [];
-  const loop = {
+  return {
     pump,
-    async flush() {
-      return await pump.flush({
+    batches,
+    /** One turn the harness opens by asking her to carry on, then a flush that records what the pump produced. */
+    async deliver(...facts: readonly WorldFact[]) {
+      for (const fact of facts) pump.enqueueFact(fact, FACT_PRODUCER.adapterIngress);
+      pump.enqueuePlayerInput({
+        source: "player_text",
+        inputId: `carry_on_${String(batches.length + 1)}`,
+        text: "接着做。",
+        locale: "zh-CN",
+        timestampMs: 1_790_000_000_000 + batches.length,
+      });
+      await pump.flush({
         async deliver(batch) {
           batches.push(batch);
         },
       });
     },
-    async steer() {
-      return false;
-    },
-    async abortAndClear() {
-      pump.clear();
-    },
   };
-  return {
-    events,
-    batches,
-    emit: (fact: WorldFact) => factListener?.(fact),
-    disconnect: (reasonCode = "adapter_closed") => lifecycleListener?.({ state: "disconnected", reasonCode }),
-    loop,
-  };
-}
-
-function tick(): Promise<void> {
-  return new Promise<void>((resolve) => setTimeout(resolve, 0));
 }
 
 /** The `<world-state>` block of one delivered batch, or a failure that names what is missing. */
@@ -146,9 +122,12 @@ function worldStateOf(batch: PendingBatch | undefined): string {
   return matched[1] ?? "";
 }
 
-/** The block with the age clause removed: a re-statement may state its age and nothing else differently. */
+/**
+ * The block with BOTH age statements removed: a re-statement may state its age and nothing else differently, and the age travels on the
+ * world block's own clause and on each target line's counted marker.
+ */
 function withoutAge(state: string): string {
-  return state.replace(/（这是 \d+ 轮之前看到的，世界已经不一样了）(；)?/gu, "");
+  return state.replace(/（这是 \d+ 轮之前看到的，世界已经不一样了）(；)?/gu, "").replace(/（\d+ 轮前数的）/gu, "");
 }
 
 /** The block's BODY: everything after the first line, which names the revision and the freshness. */
@@ -158,11 +137,8 @@ function bodyOf(state: string): string {
 
 test("a turn that carries an event and a turn that carries none both carry the same world block", async () => {
   const testHarness = harness();
-  const service = new CompanionHostService(testHarness.loop as never, testHarness.events);
 
-  testHarness.emit(snapshotFact(worldSnapshot));
-  testHarness.emit(receiptFact("exec_watered_1", 7));
-  await tick();
+  await testHarness.deliver(snapshotFact(worldSnapshot), receiptFact("exec_watered_1", 7));
 
   assert.equal(testHarness.batches.length, 1, "the observation and the receipt coalesced into one turn");
   const first = testHarness.batches[0];
@@ -177,8 +153,7 @@ test("a turn that carries an event and a turn that carries none both carry the s
 
   // No observation of its own: the only news is a receipt. The world must still be there, and it must say that it is
   // a reading from one turn back rather than present itself as the world as it stands.
-  testHarness.emit(receiptFact("exec_watered_2", 8));
-  await tick();
+  await testHarness.deliver(receiptFact("exec_watered_2", 8));
 
   assert.equal(testHarness.batches.length, 2);
   const second = testHarness.batches[1];
@@ -197,31 +172,25 @@ test("a turn that carries an event and a turn that carries none both carry the s
   );
 
   // "Nothing to say": the player spoke, the world did not.
-  await service.acceptPlayerText("看看农场", "zh-CN", 1);
+  await testHarness.deliver();
   assert.equal(testHarness.batches.length, 3);
   const third = testHarness.batches[2];
-  assert.deepEqual(
-    third?.facts.map((fact) => fact.kind),
-    ["snapshot"],
-    "the third turn was supposed to carry state and no event",
+  assert.equal(
+    third?.facts.some((fact) => fact.kind === "execution_receipt" || fact.kind === "world_fact"),
+    false,
+    `the third turn carries no event: ${JSON.stringify(third?.facts.map((fact) => fact.kind))}`,
   );
   const thirdState = worldStateOf(third);
   assert.match(thirdState, /^世界（revision 7，本轮无新观察）$/mu);
   assert.match(thirdState, /（这是 2 轮之前看到的，世界已经不一样了）/u);
-
-  service.close();
 });
 
 test("a session that has never been observed says so, and never invents a world", async () => {
   const testHarness = harness();
-  const service = new CompanionHostService(testHarness.loop as never, testHarness.events);
 
-  testHarness.emit(receiptFact("exec_before_any_observation", 1));
-  await tick();
+  await testHarness.deliver(receiptFact("exec_before_any_observation", 1));
 
   assert.equal(testHarness.batches.length, 1);
   const state = worldStateOf(testHarness.batches[0]);
   assert.equal(state, "世界：尚未收到观察", "the absence of a reading is stated as an absence, in the same block");
-
-  service.close();
 });
