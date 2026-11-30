@@ -65,6 +65,7 @@ import { dirname, join } from "node:path";
 
 import { assessCompanionBehaviourRubric } from "./lib/companion-behaviour-rubric.mjs";
 import { describeEvidenceBundle } from "./live-run/game/evidence-bundle.mjs";
+import { DIALOGUE_REPLY_WINDOW_MS } from "./live-run/game/dialogue-reply-window.mjs";
 import { judgeUncrossedNight } from "./live-run/game/night-verdict.mjs";
 import { describeTurnSettled, presentedReplyOf } from "./live-run/game/turn-settled.mjs";
 import { sleepWitnessesFromReceipts } from "./live-run/game/night-witness.mjs";
@@ -1501,7 +1502,9 @@ const S2_DISPATCH_WAIT_MS = 150_000;
 
 /** How long a spoken line may take to become an execution. Her own turn has to reach the bridge, which is measured at
  * 40-120 s on this machine; a slice's 180 s budget is the ceiling, so this sits under it rather than over it. */
-const COMPANION_TURN_WAIT_MS = 150_000;
+// THE TURN WINDOW IS THE OTHER LANE'S, imported rather than re-chosen: two harnesses asking one model the same question
+// with two numbers makes the runs incomparable, and a late answer is reported rather than lost (see the module).
+const COMPANION_TURN_WAIT_MS = DIALOGUE_REPLY_WINDOW_MS;
 
 /**
  * THE NAME THIS LANE'S BASELINE IS KEYED UNDER.

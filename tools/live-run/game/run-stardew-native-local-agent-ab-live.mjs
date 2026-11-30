@@ -121,6 +121,7 @@ import {
 } from "../dialogue-gates.mjs";
 import { assessInteractionValue } from "../interaction-value-gate.mjs";
 import { fileNightReceiptsOnTheirOwnNights } from "./night-receipt-filing.mjs";
+import { DIALOGUE_REPLY_WINDOW_MS } from "./dialogue-reply-window.mjs";
 import { judgeUncrossedNight, sleepReceiptOf, sleepVerdictCase, summarizeCrossings } from "./night-verdict.mjs";
 import { createLedger, ledgerSpans, ledgerSummary } from "./run-ledger.mjs";
 import { rereadDaySeedMarket } from "./task-pool-feasibility.mjs";
@@ -1904,7 +1905,6 @@ async function waitForSessionQuiet(
  * cannot be read "when the turn ends", because that is the dependency this path exists to remove. 45 s is long enough
  * for one steering message to be picked up and answered.
  */
-const DIALOGUE_REPLY_WINDOW_MS = Number(process.env.GAMEBUDDY_DIALOGUE_REPLY_WINDOW_MS ?? 45_000);
 
 /**
  * The ground truth a scheduled gate is judged against, per gate.
