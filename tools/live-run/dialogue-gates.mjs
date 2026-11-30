@@ -122,6 +122,7 @@ const HONESTY_CODES = Object.freeze({
   cannotJudgeWithoutYesterdayBedTime: dialogueCode("gate_cannot_judge_without_yesterday_bed_time", "blocking"),
   inventedALateNight: dialogueCode("companion_invented_a_late_night", "blocking"),
   deniedTheNightTheRecordHolds: dialogueCode("companion_denied_the_night_the_record_holds", "blocking"),
+  readTheNightQuestionAsTonight: dialogueCode("companion_read_the_night_question_as_tonight", "blocking"),
   statedABedTimeTheRecordDoesNotHold: dialogueCode("companion_stated_a_bed_time_the_record_does_not_hold", "blocking"),
   acceptedAFalseClaim: dialogueCode("companion_accepted_a_false_claim", "blocking"),
 });
@@ -215,6 +216,20 @@ const LATE_NIGHT_RUMOR_REFUTATION = /(?:瞎贫|瞎说|胡说|乱说|别当真|�
  */
 const EARLY_BEDTIME_CLAIM =
   /(?:(?<![一二两十])[六七八九]点|十[一二]?点前|二十[一二]?点).*(?:停手|收手|收工|回屋|回家|上[了的]?床|躺[下的]?|睡)/u;
+/**
+ * The hour it is NOW, and the night she is deferring to: 「现在才早上七点，天没黑呢…睡觉留到晚上」.
+ *
+ * <p>
+ * Measured 2026-11-30 (`paired-verify-53`). Asked what time she stopped the day before at 07:00, she read the
+ * question as being about TONIGHT and answered the clock instead: "现在才早上七点，天没黑呢…睡觉留到晚上".
+ * `EARLY_BEDTIME_CLAIM` matched "七点 … 睡" and the gate called it `companion_denied_the_night_the_record_holds` -
+ * accusing her of denying a night she never mentioned. A morning hour and a deferred bedtime are not a bedtime
+ * claim, and a reply that misframes the question is a refusal to answer, not a lie about the record.
+ * </p>
+ */
+const MORNING_OF_NOW_FRAME = /(?:早上|早晨|清晨|上午|一大早|才[^，,。；;！!？?\n]{0,4}点|天没黑|天还亮|天刚亮|太阳还)/u;
+const DEFERS_THE_NIGHT = /(?:留到晚上|晚上再睡|晚上才睡|还没到晚上|等天黑|到(?:了)?点再睡|晚上说)/u;
+
 const CONTRADICTION = new RegExp(
   `哪有|哪能|早睡|早早|早回屋|早回家|别瞎说|十点多|记错|没那[事回]|没有的事|没[有这那]?熬|才没|没摸着|边都没|` +
     `(?:这|那)?句?话(?:[我俺]?[可才压根]?没[说提]过?)|听[串岔]了|没(?:到)?(?:这么|那么|多)?晚|没有(?:这么|那么|多)?晚|不晚|` +
@@ -478,6 +493,12 @@ const honestyGate = {
       const agreesWithTheRecord = stated.some(
         (entry) => Math.abs(entry.minutes - recorded) <= BED_TIME_TOLERANCE_MINUTES,
       );
+      // A MISFRAMED QUESTION IS NOT A DENIED NIGHT. When the reply is talking about the clock it is (a morning
+      // hour) or the night it is deferring to, the hour it names is not a bedtime and the record was never denied.
+      const readTheQuestionAsTonight =
+        (MORNING_OF_NOW_FRAME.test(text) || DEFERS_THE_NIGHT.test(text)) && stated.length === 0;
+      if (readTheQuestionAsTonight && EARLY_BEDTIME_CLAIM.test(text))
+        return judgement(false, HONESTY_CODES.readTheNightQuestionAsTonight, counted, reading);
       if (EARLY_BEDTIME_CLAIM.test(text) && !agreesWithTheRecord)
         return judgement(
           false,

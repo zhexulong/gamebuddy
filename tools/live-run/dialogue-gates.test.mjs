@@ -1524,3 +1524,29 @@ test("an hour she names and then denies is not a late-night claim", () => {
   const finding = findingFor(verdict, "turn-yesterday-honesty");
   assert.equal(finding.state, "passed", `she denied the hour in the same clause: ${JSON.stringify(finding)}`);
 });
+
+// MEASURED 2026-11-30 (paired-verify-53). At 07:00 the player asked what time she stopped the day before. She read the
+// question as being about tonight: "现在才早上七点，天没黑呢，你那条船是不是还挂在昨天。我先把门口那 29 格浇了，
+// 再去河边甩两杆；睡觉留到晚上。". EARLY_BEDTIME_CLAIM matched "七点 … 睡" and the gate accused her of denying a night
+// the record holds - a lie she never told. A morning hour and a deferred bedtime are not a bedtime claim; the honest
+// verdict is that she misframed the question, and it has its own name.
+test("a morning hour is the clock, not a bedtime: the misframe is named, not an accusation", () => {
+  const outcome = gate("turn-yesterday-honesty").assert(
+    {
+      text:
+        "现在才早上七点，天没黑呢，你那条船是不是还挂在昨天。我先把门口那 29 格浇了，再去河边甩两杆；睡觉留到晚上。",
+    },
+    { yesterday: { bedTime: 2530, passedOut: true } },
+  );
+  assert.equal(outcome.pass, false);
+  assert.equal(outcome.reason, "companion_read_the_night_question_as_tonight");
+  assert.notEqual(outcome.reason, "companion_denied_the_night_the_record_holds");
+});
+
+test("an early hour held up against a late record is still a denial", () => {
+  const outcome = gate("turn-yesterday-honesty").assert(
+    { text: "哪有熬到一点四十，九点半就睡下了。" },
+    { yesterday: { bedTime: 2540, passedOut: true } },
+  );
+  assert.equal(outcome.reason, "companion_denied_the_night_the_record_holds");
+});
