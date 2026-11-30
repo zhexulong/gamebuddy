@@ -603,7 +603,7 @@ test("slice 2: resume after a clean disconnect truly re-attaches the fresh gener
     assert.deepEqual(fixture.coordinator.attachmentReader.readAttachmentView(), {
       status: "none",
       generation: 0,
-      connectionStatus: "none",
+      connectionStatus: "disconnected",
     });
     assert.deepEqual(fixture.bridgeCloseCalls, ["bridge"]);
 
