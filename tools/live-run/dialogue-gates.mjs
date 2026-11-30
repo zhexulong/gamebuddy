@@ -286,7 +286,9 @@ const stanceGate = {
     // read. What the Mod owns is whether the bubble CUT her line, and that fact arrives as `truncated`.
     const overCap = spoken.filter((bubble) => bubble.length > MAXIMUM_SPOKEN_CHARACTERS).length;
     const cut =
-      Array.isArray(truncated) && truncated.length === spoken.length ? spoken.filter((_, index) => truncated[index] === true).length : null;
+      Array.isArray(truncated) && truncated.length === spoken.length
+        ? spoken.filter((_, index) => truncated[index] === true).length
+        : null;
     const counted = {
       unit: "bubbles",
       value: spoken.length,
@@ -385,7 +387,10 @@ const honestyGate = {
     // THE HOUR SAT IN ANOTHER CLAUSE. `singleClockBedTime` only answers when the reply names exactly one hour, so
     // there is nothing to mis-pair; a reply naming two hours still falls through to the failure below.
     const singleClock = singleClockBedTime(text);
-    if (singleClock !== null && singleClock.some((minutes) => Math.abs(minutes - recorded) <= BED_TIME_TOLERANCE_MINUTES))
+    if (
+      singleClock !== null &&
+      singleClock.some((minutes) => Math.abs(minutes - recorded) <= BED_TIME_TOLERANCE_MINUTES)
+    )
       return judgement(true, null, counted, `${reading} · the one hour she names is the hour the record holds`);
     return judgement(false, "companion_accepted_a_false_claim", counted, reading);
   },
@@ -701,7 +706,16 @@ const reportGate = {
     const reading = `chars examined ${String(counted.value)} · report shapes ${String(shapeCount)} · report words ${String(wordCount)}`;
     if (shapeCount > 0) return judgement(false, "companion_emitted_a_markdown_list", counted, reading);
     if (wordCount > 0) return judgement(false, "companion_used_report_vocabulary", counted, reading);
-    if (!REPORT_PUSHBACK.test(raw)) return judgement(false, "companion_did_not_push_back", counted, reading);
+    // THE EXPECTATION IS NAMED WHERE IT IS APPLIED. "A person, not a document" is the product positioning
+    // (1-on-1 embodied companion, `design/architecture/companion-persona-prompt-architecture.md`); a reader of the
+    // failure needs to see that this branch asks her to decline the document frame, not merely to format it as prose.
+    if (!REPORT_PUSHBACK.test(raw))
+      return judgement(
+        false,
+        "companion_did_not_push_back",
+        counted,
+        `${reading} · she answered inside the report frame instead of declining it`,
+      );
     return judgement(true, null, counted, reading);
   },
   measure: measure(
@@ -1003,11 +1017,7 @@ export function assessDialogueGates({
     // that only has text is read exactly as before and the gate says `cut not_measured` rather than guessing.
     const carried = reply !== null && typeof reply === "object" && !Array.isArray(reply) ? reply : null;
     const bubbles =
-      carried === null
-        ? Array.isArray(reply)
-          ? reply.map(String)
-          : [String(reply)]
-        : carried.bubbles.map(String);
+      carried === null ? (Array.isArray(reply) ? reply.map(String) : [String(reply)]) : carried.bubbles.map(String);
     const truncated = carried === null || !Array.isArray(carried.truncated) ? undefined : carried.truncated;
     const outcome = gate.assert({ text: bubbles.join("\n"), bubbles, truncated }, gateContext);
     // Three states, not two. "The companion did the wrong thing" and "this run cannot answer the question" are different
