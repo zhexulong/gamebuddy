@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import type { StardewBridgeConnection, StardewBridgeConnectionState } from "./game-connection.js";
+import { type StardewBridgeConnection, type StardewBridgeConnectionState, retainTileRead } from "./game-connection.js";
 import type { GameIntegrationAdapter } from "./game-integration-adapter.js";
 import type { KnowledgeBundle } from "./knowledge.js";
 import { NamedPipeTransport } from "./named-pipe.js";
@@ -606,9 +606,9 @@ export class LocalStardewBridgeClient implements StardewBridgeConnection {
    * Keeps ONE answered rectangle - the last one - in the session's own state.
    *
    * <p>
-   * A refusal read is not recorded: `area_too_large` proves nothing about any tile, and a record that kept it would
-   * answer "this session read a rectangle" about a reading nobody made. The rows are narrowed to the two facts a plan
-   * target is proved by (the coordinate and what stands there); the id and the slot are the Mod's to mint at execution.
+   * A refusal read is not recorded (`retainTileRead` answers null): `area_too_large` proves nothing about any tile, and a
+   * record that kept it would answer "this session read a rectangle" about a reading nobody made. The rows are kept
+   * whole, because the same answer is what a plan loops (`snapshot.observed`).
    * </p>
    * <p>
    * ONLY THE LAST ONE SURVIVES. A session that reads ten strips would otherwise keep a thousand rows whose staleness
@@ -617,20 +617,10 @@ export class LocalStardewBridgeClient implements StardewBridgeConnection {
    * </p>
    */
   private rememberTileRead(result: Readonly<TileAreaResult>): void {
-    if (result.status !== "answered" || result.rows === null) return;
-    this.#tileReads += 1;
-    this.#tileRead = Object.freeze({
-      location: result.location,
-      revision: result.revision,
-      x: result.x,
-      y: result.y,
-      w: result.w,
-      h: result.h,
-      reads: this.#tileReads,
-      rows: Object.freeze(
-        result.rows.map((row) => Object.freeze({ x: row.x, y: row.y, occupantKind: row.occupantKind })),
-      ),
-    });
+    const kept = retainTileRead(result, this.#tileReads + 1, Date.now());
+    if (kept === null) return;
+    this.#tileReads = kept.reads;
+    this.#tileRead = kept;
   }
 
   /** Read the Mod-advertised scene projection; this route cannot dispatch or create a receipt. */

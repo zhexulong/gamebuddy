@@ -19,6 +19,7 @@ import {
   executionRequestIntegerBounds,
   readDestinationSelector,
   type Snapshot,
+  type TileAreaRow,
 } from "./protocol.js";
 import { isNonNegativeSafeInteger, isRecord, isTileCoordinate } from "./protocol-target-facts.js";
 
@@ -1514,7 +1515,7 @@ export function planWorkDescription(actions: readonly PublishedPlanAction[]): st
   return (
     "Write one script over the current snapshot and the builder, one builder.<actionId>({...}) call per step; the host compiles it into a single plan the Mod runs in the game and advances itself. A plan is held until it settles, so its outcome is in this answer; a finished step renews it, up to " +
     String(PLAN_SELF_WAIT_HOLD_MS / 1_000) +
-    " s; one still running then names the step it is on - do NOT poll it, each step's receipt arrives later as a new message. THE CLOCK RUNS WHILE YOU THINK: one program costs one turn whatever its node count, so plan it all in ONE script. Keep composing; end the turn only when you have nothing more to plan. Every answer carries `counts` over the WHOLE program - `total` plus a bucket per state - `failures` (`actionId x count` and the tiles that failed), one `nextStep` when something did, `settled` and `remaining`; each step's own `state`, `reasonCode` and evidence are `stardew_action_program_status`'s answer for this `programId`. stardew_action_program_status is for a plan that is not moving, not a progress bar. Every action below is a builder method, grouped by family and printing its declared arguments - `sleep()` takes none, and ends the day only from inside your own farmhouse or cabin (`not_home` outdoors) - so one line is the whole call; ask stardew_plan_shape for their types and closed sets, once for every action the script will call. A SHAPE - a 3-wide 20-long strip, the strip along a fence - is one RECTANGLE to query, not a reason to observe again and guess the tiles in between: stardew_observe takes it as `select: [{ x: { from, to }, y: { from, to } }]` and answers every tile of it - `occupantKind`, `tillable`, `passable` - and stardew_look_up answers what the session holds; all cost the plan no node. A call the compiler refuses costs only that call: the rest run, the answer says `planStatus: partial` and names the dropped calls, so fix and resend. When `builder.isFull()` is true, plan the rest in the next script of this same turn:\n" +
+    " s; one still running then names the step it is on - do NOT poll it, each step's receipt arrives later as a new message. THE CLOCK RUNS WHILE YOU THINK: one program costs one turn whatever its node count, so plan it all in ONE script. Keep composing; end the turn only when you have nothing more to plan. Every answer carries `counts` over the WHOLE program - `total` plus a bucket per state - `failures` (`actionId x count` and the tiles that failed), one `nextStep` when something did, `settled` and `remaining`; each step's own `state`, `reasonCode` and evidence are `stardew_action_program_status`'s answer for this `programId`. stardew_action_program_status is for a plan that is not moving, not a progress bar. Every action below is a builder method, grouped by family and printing its declared arguments - `sleep()` takes none, and ends the day only from inside your own farmhouse or cabin (`not_home` outdoors) - so one line is the whole call; ask stardew_plan_shape for their types and closed sets, once for every action the script will call. ONE RECTANGLE IS THE WHOLE STRIP: `stardew_observe` reads it as `select: [{ x: { from, to }, y: { from, to } }]`, its last answer is `snapshot.observed` - a tile each with `tillable`, `hoed`/`hoeDirt`, `watered`, `occupantKind`, `passable` - so looping it costs no node, guarded on what each tile says. Empty means nobody read yet: observe first, or the plan is refused. A call the compiler refuses costs only that call: the rest run, the answer says `planStatus: partial` and names the dropped calls, so fix and resend. When `builder.isFull()` is true, plan the rest in the next script of this same turn:\n" +
     `${planActionVocabularyText(actions)}\n` +
     "The script is ordinary JavaScript over `snapshot` and `builder`: `for`, `if`, `.filter`, `.sort` run; timers,\n" +
     "randomness, the network and eval are refused by name.\n" +
@@ -2135,6 +2136,102 @@ export function compilePlanScript(
   }>;
 
 /**
+ * One tile of `snapshot.observed`: the rectangle answer's own facts for it, plus the two the plan needs beside them.
+ *
+ * <p>
+ * `hoeDirt` IS THE WIRE'S `hoed` UNDER THE NAME THE OTHER SOIL FAMILY USES. Two facts were already spelled twice on this
+ * wire - `soilTiles[].hoeDirt` and `tileAreaRow.hoed` are one boolean about one tile - and the measured plan guards a loop
+ * with `s.hoeDirt !== true` because that is the family it was written against. Carrying only the rectangle's spelling
+ * would make that guard true for an already-hoed tile (a till bought for nothing) or false for a bare one (the tile
+ * dropped), so the name travels derived rather than re-spelled, and `body-program-script.test.ts` refuses an entry whose
+ * two spellings disagree.
+ * </p>
+ * <p>
+ * `observedAtRevision` and `observedAtMs` are the answer's world revision and the Host clock it was recorded at, PUBLISHED
+ * AND NEVER COMPARED. Staleness is refused by the Mod at dispatch, which re-reads the tile every action needs; a
+ * comparison here would refuse a plan whose steps the game would run. What they buy is the one thing this side can state:
+ * how old the reading a plan was written from already was.
+ * </p>
+ */
+export type PlanObservedTile = Readonly<
+  TileAreaRow & {
+    readonly hoeDirt: boolean;
+    readonly observedAtRevision: number;
+    readonly observedAtMs: number;
+  }
+>;
+
+/**
+ * What the plan script's `snapshot` is: the submit-moment snapshot, plus `observed` - the one family the Host binds.
+ *
+ * <p>
+ * `observed` IS NOT ON THE WIRE AND MUST NOT BE. It is the session's own rectangle answer, materialised HERE, where the
+ * script is evaluated, so the model's context does not grow by sixty tile rows it may never loop: the observe answer she
+ * already read says what it says, and this is the same answer in a form a program can `for` over.
+ * </p>
+ */
+export type PlanScriptSnapshot = Snapshot & Readonly<{ observed: readonly PlanObservedTile[] }>;
+
+/**
+ * The tiles the script may loop: the LAST rectangle this session read, one entry per tile, or nothing.
+ *
+ * The rows are the Mod's own, bounded where they are published (`TileAreaQuery.AreaLimit` caps one answer at 100), so
+ * this is a retention and never a second bound. The ambient radius families are NOT read here even when they publish
+ * rows for the same tiles: `DiscoverSoilTiles` reaches six tiles from the actor, and a twenty-tile strip it truncated is
+ * exactly the answer that must not be mistaken for the one she asked for.
+ */
+function planObservedTiles(read: StardewTileRead | null): readonly PlanObservedTile[] {
+  if (read === null) return Object.freeze([]);
+  return Object.freeze(
+    read.rows.map((row) =>
+      Object.freeze({
+        ...row,
+        hoeDirt: row.hoed,
+        observedAtRevision: read.revision,
+        observedAtMs: read.atMs,
+      }),
+    ),
+  );
+}
+
+/**
+ * The frozen `snapshot` one run hands its script, with `observed` bound to the session's own rectangle answer.
+ *
+ * <p>
+ * THE VALUE IS A LOOKUP, NOT A FIELD, because an empty observation must not be a loop that runs zero times and answers
+ * nothing. A script that reads `snapshot.observed` before this session has read a rectangle is refused BY NAME
+ * (`plan_reads_an_empty_observation`) with the remedy the tool's description states - observe the rectangle first - and
+ * the refusal is raised at the read so no node can be written from a list that was never there. A getter is how the read
+ * is observed at all: the property is touched by exactly the script that means to loop it.
+ * </p>
+ * <p>
+ * AND IT IS NOT ENUMERABLE, which is two rules in one. This side's own walkers (`planSnapshotRowFamilies`,
+ * `planSnapshotScalarPath`) answer "where could this argument be read from" over the WIRE's families, and `observed` is
+ * the session's, not the Mod's - enumerable, it became a family the refusal text offered and a `Object.entries` read that
+ * fired the getter for every plan that never mentioned it. For the script it is the same rule from the other side: an
+ * enumerable `observed` would put sixty tile entries into `JSON.stringify(snapshot)`, which is the context growth this
+ * binding exists to avoid.
+ * </p>
+ * <p>
+ * THE VALUES ARE FROZEN BEFORE THE PROPERTY EXISTS. `deepFreeze` walks what it is given, so freezing after the getter was
+ * installed would READ it - this side reading an observation the script never asked for, and refusing a plan for it.
+ * </p>
+ */
+function planScriptSnapshot(snapshot: Snapshot, state: PlanScriptState): PlanScriptSnapshot {
+  const observed = planObservedTiles(state.tileRead);
+  const clone = structuredClone(snapshot) as Record<string, unknown>;
+  for (const value of Object.values(clone)) deepFreeze(value);
+  Object.defineProperty(clone, "observed", {
+    enumerable: false,
+    get() {
+      if (observed.length === 0) refusePlan("plan_reads_an_empty_observation", state);
+      return observed;
+    },
+  });
+  return Object.freeze(clone) as PlanScriptSnapshot;
+}
+
+/**
  * Runs the script once, in a context of its own, under one window.
  *
  * The `vm` timeout is wall clock, so an `expired` outcome says only that the window went; whether that was the script or
@@ -2144,15 +2241,15 @@ export function compilePlanScript(
  */
 function runPlanScriptAttempt(
   source: string,
-  frozenSnapshot: Snapshot,
+  scriptSnapshot: PlanScriptSnapshot,
   actions: readonly PublishedPlanAction[],
   budgetMs: number,
   state: PlanScriptState,
 ): PlanScriptAttempt {
   const context = createContext(
     Object.freeze({
-      snapshot: frozenSnapshot,
-      builder: createPlanBuilder(actions, frozenSnapshot, state),
+      snapshot: scriptSnapshot,
+      builder: createPlanBuilder(actions, scriptSnapshot, state),
       Math: PLAN_MATH,
     }),
     { name: "gamebuddy-plan-script", codeGeneration: { strings: false, wasm: false } },
@@ -2197,12 +2294,23 @@ function runPlanScriptWindows(
   actions: readonly PublishedPlanAction[],
   tileRead: StardewTileRead | null,
 ): Readonly<{ state: PlanScriptState; attempt: PlanScriptAttempt }> {
-  const frozenSnapshot = deepFreeze(structuredClone(snapshot));
   let state = newPlanScriptState(actions, tileRead);
-  let attempt = runPlanScriptAttempt(source, frozenSnapshot, actions, PLAN_SCRIPT_BUDGET_MS[0]!, state);
+  let attempt = runPlanScriptAttempt(
+    source,
+    planScriptSnapshot(snapshot, state),
+    actions,
+    PLAN_SCRIPT_BUDGET_MS[0]!,
+    state,
+  );
   for (let index = 1; index < PLAN_SCRIPT_BUDGET_MS.length && attempt.outcome === "expired"; index += 1) {
     state = newPlanScriptState(actions, tileRead);
-    attempt = runPlanScriptAttempt(source, frozenSnapshot, actions, PLAN_SCRIPT_BUDGET_MS[index]!, state);
+    attempt = runPlanScriptAttempt(
+      source,
+      planScriptSnapshot(snapshot, state),
+      actions,
+      PLAN_SCRIPT_BUDGET_MS[index]!,
+      state,
+    );
   }
   return { state, attempt };
 }

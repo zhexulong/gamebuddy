@@ -14,6 +14,7 @@ import type {
   Snapshot,
   TileAreaRequest,
   TileAreaResult,
+  TileAreaRow,
 } from "./protocol.js";
 
 /**
@@ -67,22 +68,49 @@ export type StardewBridgeConnectionState = Readonly<{
  * One answered rectangle read, as the session keeps it: which tiles, what stood on them, and how many reads came
  * before.
  *
- * The row carries the coordinate and the occupant kind because that is the whole of what a plan target needs to be
- * proved: the id and the slot are not the reader's to mint - the Mod mints them at the moment it acts, or refuses.
+ * The rows are the Mod's own `TileAreaRow`s, kept whole rather than narrowed to the coordinate and the occupant kind: the
+ * same answer is what a plan LOOPS (`snapshot.observed`), and a loop chooses between tiles on `tillable`, `hoed`,
+ * `passable` and the occupant - so a row narrowed to what the single-tile proof needed is an answer the plan cannot use.
+ * The id and the slot are still not the reader's to mint: the Mod mints them at the moment it acts, or refuses.
  */
 export type StardewTileRead = Readonly<{
   /** The map the rectangle was read on, or null when the Mod's answer did not state it. */
   location: string | null;
   /** The world revision it was read at. RECORDED, never compared: a stale read is a permission, not a promise. */
   revision: number;
+  /** Host wall clock when the answer arrived. Published so the age of a reading is readable; never a bound on it. */
+  atMs: number;
   x: number;
   y: number;
   w: number;
   h: number;
   /** How many rectangle reads this session has made, this one included. Two means an earlier read's rows are gone. */
   reads: number;
-  rows: readonly Readonly<{ x: number; y: number; occupantKind: string }>[];
+  rows: readonly TileAreaRow[];
 }>;
+
+/**
+ * ONE ANSWERED RECTANGLE, KEPT: the retention `LocalStardewBridge.tileArea` applies and `snapshot.observed` is bound
+ * from, in the one place both halves can be read together.
+ *
+ * `null` is a refusal rather than an empty read: `area_too_large` proves nothing about any tile, and a record that kept
+ * it would answer "this session read a rectangle" about a reading nobody made. `reads` is passed in because it is the
+ * session's own count - the loss of the earlier reads is carried forward by the number, not by the rows.
+ */
+export function retainTileRead(result: Readonly<TileAreaResult>, reads: number, atMs: number): StardewTileRead | null {
+  if (result.status !== "answered" || result.rows === null) return null;
+  return Object.freeze({
+    location: result.location,
+    revision: result.revision,
+    atMs,
+    x: result.x,
+    y: result.y,
+    w: result.w,
+    h: result.h,
+    reads,
+    rows: Object.freeze(result.rows.map((row) => Object.freeze({ ...row }))),
+  });
+}
 
 /**
  * Host-neutral integration identity. Any save/world/player binding remains

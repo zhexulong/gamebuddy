@@ -12,7 +12,8 @@ import {
   planActionsFromRegistrations,
 } from "./body-program-script.js";
 import type { StardewTileRead } from "./game-connection.js";
-import type { ActionRegistration, Snapshot } from "./protocol.js";
+import { retainTileRead } from "./game-connection.js";
+import type { ActionRegistration, Snapshot, TileAreaRow } from "./protocol.js";
 
 /**
  * ONE CROP PER TILE: a plan that sows a tile twice buys a dispatch the engine can only refuse.
@@ -142,22 +143,51 @@ function seedRows(rectangle: Readonly<{ x: number; y: number; w: number; h: numb
   return rows;
 }
 
-/** One answered rectangle of a session's tile read: the tiles, and what the Mod's classifier found standing on them. */
+/**
+ * One answered rectangle as this session keeps it: the strip's tiles, in the wire's own row shape, kept by the
+ * PRODUCTION retention (`retainTileRead`) so no test can hand-write a retention the product would not.
+ */
 function readOf(rectangle: Readonly<{ x: number; y: number; w: number; h: number }>): StardewTileRead {
-  const rows: { x: number; y: number; occupantKind: string }[] = [];
+  const rows: TileAreaRow[] = [];
   for (let offsetY = 0; offsetY < rectangle.h; offsetY += 1)
     for (let offsetX = 0; offsetX < rectangle.w; offsetX += 1)
-      rows.push({ x: rectangle.x + offsetX, y: rectangle.y + offsetY, occupantKind: "none" });
-  return Object.freeze({
-    location: "Farm",
-    revision: 11,
-    x: rectangle.x,
-    y: rectangle.y,
-    w: rectangle.w,
-    h: rectangle.h,
-    reads: 1,
-    rows: Object.freeze(rows.map((row) => Object.freeze(row))),
-  });
+      rows.push(
+        Object.freeze({
+          x: rectangle.x + offsetX,
+          y: rectangle.y + offsetY,
+          tillable: true,
+          occupant: "none",
+          occupantKind: "none",
+          hoed: false,
+          watered: false,
+          crop: false,
+          passable: true,
+          treeSpecies: null,
+          treeGrowthStage: null,
+          treeMoss: null,
+          treeStump: null,
+          treeTapped: null,
+        }),
+      );
+  const retained = retainTileRead(
+    {
+      status: "answered",
+      detail: null,
+      x: rectangle.x,
+      y: rectangle.y,
+      w: rectangle.w,
+      h: rectangle.h,
+      location: "Farm",
+      revision: 11,
+      areaLimit: 100,
+      rows: Object.freeze(rows),
+      omitted: 0,
+    },
+    1,
+    1_700_000_000_000,
+  );
+  assert.ok(retained !== null, "an answered rectangle is what the retention keeps");
+  return retained;
 }
 
 /** The tile one node addresses, in the spelling every receipt uses. */
