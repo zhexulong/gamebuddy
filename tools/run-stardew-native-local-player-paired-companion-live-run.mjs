@@ -2094,6 +2094,15 @@ export async function runPairedLiveRun({
   const hostMemorySeries = { turns: [], turnsOmitted: 0, rssMb: null, heapUsedMb: null };
   let turnIndex = 0;
   const receipts = [];
+  // THE PROVIDER, NAMED AS NOTHING THIS LANE MEASURED. The single lane probes readiness before it opens her session
+  // (probeProviderReadiness({ runtimeRoot, agentDir })), and this lane cannot: its profile is resolved inside the agent runtime
+  // when the session factory builds the paths, so a probe here read a root that carries no profile and refused a run that works
+  // (measured 2026-12-01, provider_not_ready:cpa-oai:unknown:profile-invalid, twelve seconds in). One producer, both artifacts:
+  // the checkpoint and the report say the same thing, so a killed run and a finished one cannot disagree about it.
+  const providerPreflightReading = Object.freeze({
+    state: "not_measured",
+    reason: "the_paired_lane_resolves_the_profile_inside_the_agent_runtime",
+  });
   const killedRecordPath = join(traceDir, "paired-run-killed.json");
   installLiveRunInterrupt({
     onInterrupt: (signal) =>
@@ -2353,6 +2362,7 @@ export async function runPairedLiveRun({
     // it never wrote (`design/operations/paired-live-instrumentation.md`).
     evidenceBundle: describeEvidenceBundle(dirname(traceDir)),
             artifactFreshness: artifactFreshnessAtStart,
+            providerPreflight: providerPreflightReading,
             // THE ONES THAT COST NOTHING ARE TAKEN EVERY TIME. These three read what the run already holds - her own
             // sleep receipts, the turns it recorded, the bubbles it presented - so a run killed at its budget still
             // says how the night went and whether she answered (`design/operations/paired-live-instrumentation.md`:
@@ -3528,15 +3538,7 @@ export async function runPairedLiveRun({
       omitted: hostMemorySeries.turnsOmitted,
     }),
     reclamation: reclamationRecord({}),
-    // THE PROVIDER, NAMED AS NOTHING THIS LANE MEASURED. The single lane probes readiness before it opens her session
-    // (`probeProviderReadiness({ runtimeRoot, agentDir })`), and this lane cannot: its profile is resolved inside the agent
-    // runtime when the session factory builds the paths, so a probe here would read a root that carries no profile and refuse a
-    // run that works (measured 2026-12-01, `provider_not_ready:cpa-oai:unknown:profile-invalid`, twelve seconds in). The absence
-    // is a reading rather than a silence, so a finished-or-killed artifact says which of the two lanes proved it.
-    providerPreflight: Object.freeze({
-      state: "not_measured",
-      reason: "the_paired_lane_resolves_the_profile_inside_the_agent_runtime",
-    }),
+    providerPreflight: providerPreflightReading,
     snapshotCensus: summarizeSnapshotCensus(snapshotSamples),
     // DID THE NIGHT CROSS, from her own sleep dispatches: the witness is the pair's receipts, not a script's watch
     // (`design/operations/paired-live-instrumentation.md`). No sleep dispatch is a named answer, not a missing reading.
