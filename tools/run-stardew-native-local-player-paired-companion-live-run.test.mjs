@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { spawn } from "node:child_process";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
@@ -2517,4 +2518,33 @@ test("readPairedOptions parses --slices and GAMEBUDDY_PAIRED_SLICES cleanly and 
     if (prevEnv === undefined) delete process.env.GAMEBUDDY_PAIRED_SLICES;
     else process.env.GAMEBUDDY_PAIRED_SLICES = prevEnv;
   }
+});
+
+
+test("a killed paired run writes its record, and the trap body cannot hide a free variable", async () => {
+  const module = await import("./run-stardew-native-local-player-paired-companion-live-run.mjs");
+  const dir = mkdtempSync(join(tmpdir(), "paired-killed-"));
+  const recordPath = join(dir, "paired-run-killed.json");
+
+  // THE BODY IS CALLED, not only imported. A name it reads without being given one is a name this module does not have
+  // either, so it throws here instead of inside a signal handler. Measured 2026-12-01: the handler read dailySlices, which
+  // the run never bound, so every SIGINT lost the one artifact the trap exists to write while every suite stayed green.
+  await module.writeKilledRunForSignal({
+    resultPath: recordPath,
+    signal: "SIGINT",
+    plannedSlices: 2,
+    receiptsSoFar: 37,
+    hostMemorySamples: 3,
+    endedAtMs: 1234,
+  });
+
+  assert.ok(existsSync(recordPath), "the trap wrote no record");
+  const written = JSON.parse(readFileSync(recordPath, "utf8"));
+  assert.equal(written.schema, "gamebuddy-paired-run-killed/v1");
+  assert.equal(written.state, "killed");
+  assert.equal(written.signal, "SIGINT");
+  assert.equal(written.reasonCode, "run_killed_by_signal:SIGINT");
+  assert.deepEqual(written.exercises, { plannedSlices: 2, receipts: 37, hostMemorySamples: 3 });
+  assert.equal(written.endedAtMs, 1234);
+  rmSync(dir, { recursive: true, force: true });
 });

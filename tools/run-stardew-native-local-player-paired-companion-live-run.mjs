@@ -1985,6 +1985,51 @@ function pairedToolTimingCategory(toolName) {
   return undefined;
 }
 
+/**
+ * WHAT A KILLED RUN LEAVES BEHIND.
+ *
+ * Every field is a parameter, because the handler runs after the run has stopped producing them: measured 2026-12-01, the
+ * handler read a name the function never bound (`dailySlices`), so a SIGINT threw `ReferenceError` out of the trap and the one
+ * artifact this trap exists to write was never written. A producer with explicit inputs cannot hide that: a name it does not
+ * receive is a name the module does not have either, so `killedRunRecord` throws in the caller's own test instead of inside a
+ * signal handler where nobody sees it.
+ */
+export const killedRunRecord = ({ signal, plannedSlices, receiptsSoFar, hostMemorySamples, endedAtMs }) =>
+  Object.freeze({
+    schema: "gamebuddy-paired-run-killed/v1",
+    state: "killed",
+    reasonCode: killedReasonCode(signal),
+    signal,
+    exercises: Object.freeze({
+      plannedSlices: Number(plannedSlices) || 0,
+      receipts: Number(receiptsSoFar) || 0,
+      hostMemorySamples: Number(hostMemorySamples) || 0,
+    }),
+    endedAtMs,
+  });
+
+/**
+ * THE TRAP'S WHOLE BODY, exported so it is reachable without a signal.
+ *
+ * A signal handler is the one place a mistake is invisible: measured 2026-12-01, the handler read `dailySlices` (a name the run
+ * never bound) and `receipts` (declared after the trap was armed), so a SIGINT threw `ReferenceError` out of `onInterrupt` and
+ * the record was never written - while every suite stayed green, because no test could call this path. Windows cannot deliver
+ * SIGINT to a child through `kill`, so the portable way to prove the body works is to call it: whatever it reads and was not
+ * given throws here, in a test, instead of inside a handler where only a killed run's missing file would show it.
+ */
+export const writeKilledRunForSignal = ({
+  resultPath,
+  signal,
+  plannedSlices,
+  receiptsSoFar,
+  hostMemorySamples,
+  endedAtMs,
+}) =>
+  writeKilledRunRecord({
+    resultPath,
+    record: killedRunRecord({ signal, plannedSlices, receiptsSoFar, hostMemorySamples, endedAtMs }),
+  });
+
 export async function runPairedLiveRun({
   config,
   traceDir,
@@ -2043,24 +2088,21 @@ export async function runPairedLiveRun({
   // run killed at 19:37 left its directory holding `launch.json` and nothing else, so a day's records existed only in the
   // memory of a process that was gone. The path is the same shape the lane publishes at the end, so a killed run and a
   // finished one are read by the same reader; `writeKilledRunRecord` refuses to overwrite a bundle the run already wrote.
-  const killedRecordPath = join(traceDir, "paired-run-killed.json");
-  installLiveRunInterrupt({
-    onInterrupt: (signal) =>
-      writeKilledRunRecord({
-        resultPath: killedRecordPath,
-        record: {
-          schema: "gamebuddy-paired-run-killed/v1",
-          state: "killed",
-          reasonCode: killedReasonCode(signal),
-          signal,
-          exercises: { slices: dailySlices.length, receipts: receipts.length },
-          endedAtMs: now() - startedAtMs,
-        },
-      }),
-  });
   const hostMemorySeries = { turns: [], turnsOmitted: 0, rssMb: null, heapUsedMb: null };
   let turnIndex = 0;
   const receipts = [];
+  const killedRecordPath = join(traceDir, "paired-run-killed.json");
+  installLiveRunInterrupt({
+    onInterrupt: (signal) =>
+      writeKilledRunForSignal({
+        resultPath: killedRecordPath,
+        signal,
+        plannedSlices: slices.length,
+        receiptsSoFar: receipts.length,
+        hostMemorySamples: hostMemorySeries.turns.length,
+        endedAtMs: now() - startedAtMs,
+      }),
+  });
   // HER SLEEP, IN EVERY SPELLING THE RECEIPT MAY CARRY IT IN: the filter once asked only `actionId` (run 32), and it is read fresh every time rather than snapshotted (runs
   // 38-40 each saw her `sleep (day_advanced)` arrive 3-4 seconds after the Host's while a frozen array made the branch wait the full 480 s).
   const sleepSettlementReceipts = () =>
