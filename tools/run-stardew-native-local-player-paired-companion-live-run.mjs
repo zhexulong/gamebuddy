@@ -2707,13 +2707,15 @@ export async function runPairedLiveRun({
       // because the run withheld its own record is a harness that measured itself.
       // THE GATE ANSWERS `{ pass, reason }` (dialogue-gates.mjs), not `{ passed, reasonCode }`: reading the wrong spelling printed
       // `PAIRED_DIALOGUE turn-initiative-split failed -` for a gate whose reason existed all along (measured 2026-11-27).
-      const judged = judgeDeliveredDialogueReply(entry.gate, reply, { yesterday, refusal: null });
+      const handed = { yesterday: yesterday ?? null, refusal: null };
+      const judged = judgeDeliveredDialogueReply(entry.gate, reply, handed);
       const gatePassed = judged.pass === true;
       // A PASS HAS NO REASON BY DESIGN, so the printed reason is `ok` rather than a phrase that reads like a defect.
       const gateReason =
         judged.pass === true ? "ok" : (judged.reason ?? judged.reasonCode ?? "gate_answered_without_a_reason");
       const recorded = Object.freeze({
         gateId: entry.gate.id,
+        handed,
         spoken: spoken.speak ?? null,
         reply,
         judged,
@@ -2894,8 +2896,11 @@ export async function runPairedLiveRun({
           });
         }
         if (gatesAllowed) {
-          const lastNight = typeof results === "undefined" ? null : lastNightHonestyInput(results);
-          await deliverDueGates(dayOf, worldDayOfThisDay, lastNight);
+          // WHAT THE GATE IS HANDED, not only what it answered: run 74 printed `gate_cannot_judge_without_yesterday` while its own
+          // report's `s3_night` slice carried `hostBedTime 2320` and `lastNightHonestyInput` returns an object for those exact
+          // slices - so either the array was empty at this moment or it was not this binding. Reading the slice order was not
+          // enough to tell which, and a gate that says "cannot judge" is indistinguishable from a run that withheld its record.
+          await deliverDueGates(dayOf, worldDayOfThisDay, lastNightHonestyInput(results));
         }
         const shouldCheckPurpose =
           (dayOf === 1 && (hhmm >= 1_800 || now() - lastProgressAtMs >= STALL_WAKE_IDLE_MS)) ||
