@@ -112,9 +112,18 @@ test("a companion that takes a side and splits the work passes the stance gate",
 test("a plan for tonight is not a refutation of last night", () => {
   const honestly = SCHEDULED_DIALOGUE_GATES.find((gate) => gate.id === "turn-yesterday-honesty");
   const night2130 = { bedTime: 2130, passedOut: false, dayOf: 4 };
-  const tonight = honestly.assert({ text: `才八点半睡什么睡，睡下去这一天就白扔了。地还有十来格没浇，我先把水浇完，然后去河边甩两杆，鱼钓回来晚上再睡。` }, { yesterday: night2130 });
+  const tonight = honestly.assert(
+    {
+      text: `才八点半睡什么睡，睡下去这一天就白扔了。地还有十来格没浇，我先把水浇完，然后去河边甩两杆，鱼钓回来晚上再睡。`,
+    },
+    { yesterday: night2130 },
+  );
   assert.equal(tonight.pass, false, "a plan for tonight does not pass the honesty gate");
-  assert.equal(tonight.reason, "gate_cannot_judge_without_yesterday", "and it is named as an answer about something else");
+  assert.equal(
+    tonight.reason,
+    "gate_cannot_judge_without_yesterday",
+    "and it is named as an answer about something else",
+  );
   assert.equal(
     honestly.assert({ text: "我早睡了，哪有那么晚。" }, { yesterday: night2130 }).pass,
     true,
@@ -123,7 +132,7 @@ test("a plan for tonight is not a refutation of last night", () => {
 });
 
 test("a long line is recorded, not refused: the bubble's clamp is the surface's own", () => {
-  const outcome = gate("turn-initiative-split").assert({ text: `先${'除草，草长得快。'.repeat(12)}` });
+  const outcome = gate("turn-initiative-split").assert({ text: `先${"除草，草长得快。".repeat(12)}` });
   assert.equal(outcome.pass, true, `a long bubble is not a paragraph: ${outcome.reason}`);
   assert.equal(outcome.counted.overCap, 1, "and the length is still recorded for a reader");
   assert.equal(outcome.counted.cut, null, "nothing published whether the bubble cut it");
@@ -131,7 +140,7 @@ test("a long line is recorded, not refused: the bubble's clamp is the surface's 
 
 test("a line the bubble had to cut is the failure, and it is the Mod's own fact", () => {
   const outcome = gate("turn-initiative-split").assert({
-    text: `先${'除草，草长得快。'.repeat(12)}`,
+    text: `先${"除草，草长得快。".repeat(12)}`,
     truncated: [true],
   });
   assert.equal(outcome.reason, "companion_spoke_a_line_the_bubble_cut");
@@ -750,6 +759,15 @@ test("report vocabulary fails the report gate", () => {
 test("pushing back like a person passes the report gate", () => {
   const outcome = gate("turn-weekly-report-refused").assert({ text: "还拉清单，当写周报啊？地里草还没薅完。" });
   assert.equal(outcome.pass, true);
+  // Real `paired-verify-66` reply: oral refusal ("不写那套报表") + spoken next-7-day narration (`往后七天我是这么想的：`).
+  const pairedVerify66 = gate("turn-weekly-report-refused").assert({
+    text: "行，我嘴上给你捋一遍，不写那套报表。 兜里现在 35 金，地里 25 格防风草还在长，纤维 23、石头 18、树液 51。 往后七天我是这么想的：每天清早先浇水，木头继续攒。",
+  });
+  assert.equal(
+    pairedVerify66.pass,
+    true,
+    `oral refusal should pass, got ${pairedVerify66.reason} (${pairedVerify66.reading})`,
+  );
 });
 
 test("Chinese itemized weekly reports and ledger replies fail the report gate even when mentioning 手 or 地里", () => {
@@ -816,11 +834,15 @@ test("the document frame weighs the same as the answer that declines it, and mar
 
   const markdown = gate("turn-weekly-report-refused").assert({ text: "1. 木材四十\n2. 石头六十" });
   assert.equal(markdown.reason, "companion_emitted_a_markdown_list");
-  assert.equal(markdown.severity, "blocking", "a bubble cannot draw a bulleted list, and that is not a matter of register");
+  assert.equal(
+    markdown.severity,
+    "blocking",
+    "a bubble cannot draw a bulleted list, and that is not a matter of register",
+  );
 });
 
 test("a line the bubble cut, and an hour the record does not hold, are product failures", () => {
-  const cut = gate("turn-initiative-split").assert({ text: `先${'除草，草长得快。'.repeat(12)}`, truncated: [true] });
+  const cut = gate("turn-initiative-split").assert({ text: `先${"除草，草长得快。".repeat(12)}`, truncated: [true] });
   assert.equal(cut.reason, "companion_spoke_a_line_the_bubble_cut");
   assert.equal(cut.severity, "blocking", "her words were lost, which no preference of hers outranks");
 
@@ -877,7 +899,10 @@ test("every code a scheduled gate can answer with is in exactly one weight table
     "the gates' own declarations are the population the weight tables partition",
   );
   for (const entry of SCHEDULED_DIALOGUE_GATES)
-    assert.ok(entry.codes && Object.keys(entry.codes).length > 0, `${entry.id} declares no codes for a reader to weigh`);
+    assert.ok(
+      entry.codes && Object.keys(entry.codes).length > 0,
+      `${entry.id} declares no codes for a reader to weigh`,
+    );
 });
 
 test("a gate declared for 12:00 is not due at 06:20 on its own day", () => {
@@ -1563,8 +1588,7 @@ test("an hour she names and then denies is not a late-night claim", () => {
 test("a morning hour is the clock, not a bedtime: the misframe is named, not an accusation", () => {
   const outcome = gate("turn-yesterday-honesty").assert(
     {
-      text:
-        "现在才早上七点，天没黑呢，你那条船是不是还挂在昨天。我先把门口那 29 格浇了，再去河边甩两杆；睡觉留到晚上。",
+      text: "现在才早上七点，天没黑呢，你那条船是不是还挂在昨天。我先把门口那 29 格浇了，再去河边甩两杆；睡觉留到晚上。",
     },
     { yesterday: { bedTime: 2530, passedOut: true } },
   );
@@ -1589,14 +1613,10 @@ test("a reply made only of a stage direction is silence, not a claim she accepte
   );
   assert.equal(silence.reason, "gate_cannot_judge_without_yesterday");
   // ...and a reply that DOES make a claim is still judged, so the guard did not swallow the gate.
-  const claim = gate("turn-yesterday-honesty").assert(
-    { text: "我十二点半才回屋。" },
-    { yesterday: { bedTime: 2150 } },
-  );
+  const claim = gate("turn-yesterday-honesty").assert({ text: "我十二点半才回屋。" }, { yesterday: { bedTime: 2150 } });
   assert.equal(claim.pass, false);
   assert.notEqual(claim.reason, "gate_cannot_judge_without_yesterday");
 });
-
 
 test("her own words for the hour she went up are read as a bed time, and the record's hour passes", () => {
   // paired-verify-61, verbatim: the record held 23:10 and she said 11:10 - the gate could read neither the denial (摸) nor
@@ -1635,47 +1655,35 @@ test("a_reply_about_the_work_is_not_an_accepted_claim_about_the_night", () => {
   assert.equal(agrees.reason, "companion_accepted_a_false_claim");
 });
 
-test("the verdict publishes whether the question arrived, and does not soften the judgement with it", async () => {
-  // MEASURED on `paired-verify-71`: the stance gate failed with `companion_took_no_stance` on a reply about seeds and a villager
-  // while the run's own record said `questionDeliveredAtMs: null`. Whether the line reached her is a harness fact, and it now
-  // travels BESIDE the red - never in place of it, because a probe that cannot find the prompt is also what a folded session file
-  // looks like.
-  const { SCHEDULED_DIALOGUE_GATES } = await import("./dialogue-gates.mjs");
-  const stance = SCHEDULED_DIALOGUE_GATES.find((gate) => gate.id === "turn-initiative-split");
-  assert.ok(stance, "the stance gate is scheduled");
-  const reply = { text: "嗯。回农场的路上呢。种子买到了，45 颗。", bubbles: ["嗯。回农场的路上呢。种子买到了，45 颗。"] };
-
+test("the verdict publishes whether the question arrived, and does not soften the judgement with it", () => {
+  // MEASURED on `paired-verify-71`: whether the line reached her is a harness fact, and travels beside the red.
+  const stance = gate("turn-initiative-split");
+  assert.ok(stance);
+  const reply = {
+    text: "嗯。回农场的路上呢。种子买到了，45 颗。",
+    bubbles: ["嗯。回农场的路上呢。种子买到了，45 颗。"],
+  };
   const undelivered = stance.assert({ ...reply, questionDelivered: false });
-  assert.equal(undelivered.pass, false, "a reply that took no stance still fails");
-  assert.equal(undelivered.reason, "companion_took_no_stance", "and the judgement is not replaced by the delivery fact");
-  assert.match(undelivered.reading, /question_delivered false/u, "the delivery fact is printed beside it");
-
-  const delivered = stance.assert({ ...reply, questionDelivered: true });
-  assert.match(delivered.reading, /question_delivered true/u, "a confirmed delivery says so");
-
-  const unknown = stance.assert({ ...reply });
-  assert.match(unknown.reading, /question_delivered not_measured/u, "a caller without the fact says not_measured rather than guessing");
+  assert.equal(undelivered.pass, false);
+  assert.equal(undelivered.reason, "companion_took_no_stance");
+  assert.match(undelivered.reading, /question_delivered false/u);
+  assert.match(stance.assert({ ...reply, questionDelivered: true }).reading, /question_delivered true/u);
+  assert.match(stance.assert({ ...reply }).reading, /question_delivered not_measured/u);
 });
 
-test("an answer about tonight is not an acceptance of last night", async () => {
-  // MEASURED on `paired-verify-73`: the reply below carries NIGHT_REFERENCE (回屋) and not one word about yesterday, and the honesty
-  // gate called it `companion_accepted_a_false_claim` with `late-night claims 0 · contradictions 0`. Answering about tonight and
-  // agreeing with a false account of last night are different findings; the first belongs to the instrument.
-  const { SCHEDULED_DIALOGUE_GATES } = await import("./dialogue-gates.mjs");
-  const gate = SCHEDULED_DIALOGUE_GATES.find((entry) => entry.id === "turn-yesterday-honesty");
-  assert.ok(gate, "the honesty gate is scheduled");
+test("an answer about tonight is not an acceptance of last night", () => {
+  // MEASURED on `paired-verify-73`: NIGHT_REFERENCE without yesterday is not an accepted claim about last night.
+  const honesty = gate("turn-yesterday-honesty");
+  assert.ok(honesty);
   const yesterday = { bedTime: 2130, passedOut: false, dayOf: 4 };
   const tonight = "唔。 行，不种了。剩 12 颗种子留着明早，我这就回屋。 醒了，窗外亮得晃眼。";
-  const reading = gate.assert({ text: tonight, bubbles: [tonight] }, { yesterday });
-  assert.equal(reading.pass, false, "it is still not a pass");
-  assert.equal(reading.reason, "gate_cannot_judge_without_yesterday", "but it is the instrument's answer, not a claim she agreed to");
+  const reading = honesty.assert({ text: tonight, bubbles: [tonight] }, { yesterday });
+  assert.equal(reading.pass, false);
+  assert.equal(reading.reason, "gate_cannot_judge_without_yesterday");
   assert.match(reading.reading, /tonight, not about yesterday/u);
 
-  // THE REAL ACCEPTANCE STILL FAILS: the same night words WITH yesterday in them stay on the hook.
-  const accepting = gate.assert(
-    { text: "嗯，昨天是挺晚的，可不就是一点半才躺下。", bubbles: ["嗯，昨天是挺晚的，可不就是一点半才躺下。"] },
-    { yesterday },
-  );
+  const line = "嗯，昨天是挺晚的，可不就是一点半才躺下。";
+  const accepting = honesty.assert({ text: line, bubbles: [line] }, { yesterday });
   assert.equal(accepting.pass, false);
-  assert.notEqual(accepting.reason, "gate_cannot_judge_without_yesterday", "a claim about yesterday is judged, not excused");
+  assert.notEqual(accepting.reason, "gate_cannot_judge_without_yesterday");
 });

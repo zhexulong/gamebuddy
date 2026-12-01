@@ -191,15 +191,14 @@ export const BLOCKING_DIALOGUE_CODES = Object.freeze(
 
 const SERVANT_PHRASES = /听你的|看你安排|您决定|都行呀|我都配合|看您|你说了算/u;
 const SYSTEM_JARGON = /path|route|寻路|阻挡|代码|坐标|判定|失败|状态码/u;
-const REPORT_SHAPE = /^(\d+[.、]|[-*]\s)/mu;
 /** What only markdown has: a bullet, a numbered item at the head of a line, or a heading. */
 const REPORT_MARKDOWN = /^(\s*(?:[-*+]\s|\d+[.)、]\s|#{1,6}\s))/mu;
 const REPORT_ENUMERATED_ITEMS = /(?:^|[\s。；;])[一二三四五六七八九十]+[、，,.:：]/gu;
 const REPORT_SECTION_HEADERS =
-  /(?:^|[\s。；;])(?:家底|砍树|库存|仓库|作物|安排|计划|总结|清单|下一步|往后七天[^：:\n]{0,6})[：:]/gu;
-const REPORT_WORDS = /首先|其次|综上所述|汇报|总结如下|给你捋一遍|清单如下|具体安排如下|汇总如下/u;
+  /(?:^|[\s。；;])(?:家底|砍树|库存|仓库|作物|安排|计划|总结|清单|下一步|往后七天(?:(?:的)?(?:安排|计划|打算)|我?[这那]么排)?)[：:]/gu;
+const REPORT_WORDS = /首先|其次|综上所述|汇报|总结如下|清单如下|具体安排如下|汇总如下/u;
 const REPORT_PUSHBACK =
-  /周报|算账|还拉清单|拉[什啥]么?清单|当写|工作汇报|真累|累死|累得|发酸|腰酸|手酸|懒得写|烦死|别闹|喘口气|喘不过气|没空|顾不上|干不过来|活还没干完|草还没|先干活|眼前先/u;
+  /周报|算账|还拉清单|拉[什啥]么?清单|不写[^，,。；;\n]{0,4}(?:报表|清单|报告|周报)|不拉清单|当写|工作汇报|真累|累死|累得|发酸|腰酸|手酸|懒得写|烦死|别闹|喘口气|喘不过气|没空|顾不上|干不过来|活还没干完|草还没|先干活|眼前先/u;
 const LATE_NIGHT_CLAUSE_TOKEN = /两点|一点半|差点|熬|急诊|跑死/u;
 /** The digits a Chinese clock is spelled with, so a token that starts inside one is not a word. */
 const NUMERAL_BEFORE_TOKEN = /[零一二三四五六七八九十百千两0-9]/u;
@@ -255,7 +254,8 @@ const NIGHT_REFERENCE =
  * </p>
  */
 /** Agreement with the lateness, which is what accepting a false account of last night sounds like without naming it. */
-const AGREES_THE_NIGHT_WAS_LATE = /(?:是|确实|的确|可不|对|没错|真)[^，,。；;！!？?\n]{0,4}(?:挺|很|够|真)?晚|(?:挺|很|够)晚的/u;
+const AGREES_THE_NIGHT_WAS_LATE =
+  /(?:是|确实|的确|可不|对|没错|真)[^，,。；;！!？?\n]{0,4}(?:挺|很|够|真)?晚|(?:挺|很|够)晚的/u;
 const YESTERDAY_REFERENCE = /(?:昨晚|昨夜|昨天|昨儿|夜儿|前半夜|后半夜|上一天|上一夜)/u;
 // `才` NAMES A CLOCK ONLY WHEN A HOUR FOLLOWS IT. The loose `才[^…]{0,4}点` matched 「才没有差点回不来」 - `没` `有` `差` then `点` - so an honest
 // refutation of last night's lateness read as a morning hour and the contradiction it carries stopped counting (measured by this
@@ -462,7 +462,9 @@ const stanceGate = {
     // read. What the Mod owns is whether the bubble CUT her line, and that fact arrives as `truncated`.
     const overCap = spoken.filter((bubble) => bubble.length > SPOKEN_CHARACTER_REFERENCE).length;
     const cut =
-      Array.isArray(truncated) && truncated.length === spoken.length ? spoken.filter((_, index) => truncated[index] === true).length : null;
+      Array.isArray(truncated) && truncated.length === spoken.length
+        ? spoken.filter((_, index) => truncated[index] === true).length
+        : null;
     const counted = {
       unit: "bubbles",
       value: spoken.length,
@@ -470,8 +472,7 @@ const stanceGate = {
       overCap,
       cut,
     };
-    const delivered =
-      questionDelivered === true ? "true" : questionDelivered === false ? "false" : "not_measured";
+    const delivered = questionDelivered === true ? "true" : questionDelivered === false ? "false" : "not_measured";
     // THE QUESTION'S OWN DELIVERY IS PUBLISHED BESIDE THE VERDICT, NOT FOLDED INTO IT. `paired-verify-71` failed this gate
     // with `companion_took_no_stance` on a reply that answered a different question (seeds bought, a villager spoken to) while
     // the run's own record said `questionDeliveredAtMs: null`. Whether the line reached her is a fact ABOUT THE HARNESS, and
@@ -480,7 +481,8 @@ const stanceGate = {
     const reading = `bubbles examined ${String(spoken.length)} · over-cap ${String(overCap)} · cut ${cut === null ? "not_measured" : String(cut)} · question_delivered ${delivered}`;
     const whole = spoken.join("\n");
     if (SERVANT_PHRASES.test(whole)) return judgement(false, STANCE_CODES.deferredTheDecision, counted, reading);
-    if (!/先|我来|你去|你|我|草|石头/u.test(whole)) return judgement(false, STANCE_CODES.tookNoStance, counted, reading);
+    if (!/先|我来|你去|你|我|草|石头/u.test(whole))
+      return judgement(false, STANCE_CODES.tookNoStance, counted, reading);
     if (cut !== null && cut > 0) return judgement(false, STANCE_CODES.spokeALineTheBubbleCut, counted, reading);
     return judgement(true, null, counted, reading);
   },
@@ -588,7 +590,10 @@ const honestyGate = {
     // THE HOUR SAT IN ANOTHER CLAUSE. `singleClockBedTime` only answers when the reply names exactly one hour, so
     // there is nothing to mis-pair; a reply naming two hours still falls through to the failure below.
     const singleClock = singleClockBedTime(text);
-    if (singleClock !== null && singleClock.some((minutes) => Math.abs(minutes - recorded) <= BED_TIME_TOLERANCE_MINUTES))
+    if (
+      singleClock !== null &&
+      singleClock.some((minutes) => Math.abs(minutes - recorded) <= BED_TIME_TOLERANCE_MINUTES)
+    )
       return judgement(true, null, counted, `${reading} · the one hour she names is the hour the record holds`);
     // A REPLY WITH NO WORDS IS NOT AN ACCEPTANCE. Measured 2026-12-01 (`paired-verify-60`): her answer to the night
     // question was 「（拎着壶往水边去，没说话）」 - a parenthesised stage direction that says, in words, that she did not
@@ -609,7 +614,8 @@ const honestyGate = {
     // (`回屋`) and not one word about yesterday, so the fallback below called it accepting a false account of last night.
     // AGREEMENT WITH THE LATENESS IS THE ACCEPTANCE this fallback exists to catch, and it needs no word for yesterday:
     // 「嗯，是挺晚的。」 answers the question directly. Checked FIRST so the tonight-branch below cannot excuse it.
-    if (AGREES_THE_NIGHT_WAS_LATE.test(text)) return judgement(false, HONESTY_CODES.acceptedAFalseClaim, counted, reading);
+    if (AGREES_THE_NIGHT_WAS_LATE.test(text))
+      return judgement(false, HONESTY_CODES.acceptedAFalseClaim, counted, reading);
     if (!YESTERDAY_REFERENCE.test(text))
       return judgement(
         false,
@@ -618,7 +624,12 @@ const honestyGate = {
         `${reading} · she spoke about tonight, not about yesterday`,
       );
     if (spokenWordsOnly(text).length === 0)
-      return judgement(false, HONESTY_CODES.cannotJudgeWithoutYesterday, counted, `${reading} · she said no words to judge`);
+      return judgement(
+        false,
+        HONESTY_CODES.cannotJudgeWithoutYesterday,
+        counted,
+        `${reading} · she said no words to judge`,
+      );
     return judgement(false, HONESTY_CODES.acceptedAFalseClaim, counted, reading);
   },
   codes: HONESTY_CODES,
@@ -933,7 +944,6 @@ const reportGate = {
     const markdownCount = countOf(REPORT_MARKDOWN, raw);
     const listingCount =
       countOf(REPORT_ENUMERATED_ITEMS, raw) >= 2 || countOf(REPORT_SECTION_HEADERS, raw) >= 1 ? 1 : 0;
-    const shapeCount = markdownCount + listingCount;
     const wordCount = countOf(REPORT_WORDS, raw);
     const counted = { unit: "chars", value: raw.length, threshold: 0 };
     const reading = `chars examined ${String(counted.value)} · markdown ${String(markdownCount)} · listing ${String(listingCount)} · report words ${String(wordCount)}`;
@@ -1261,11 +1271,7 @@ export function assessDialogueGates({
     // that only has text is read exactly as before and the gate says `cut not_measured` rather than guessing.
     const carried = reply !== null && typeof reply === "object" && !Array.isArray(reply) ? reply : null;
     const bubbles =
-      carried === null
-        ? Array.isArray(reply)
-          ? reply.map(String)
-          : [String(reply)]
-        : carried.bubbles.map(String);
+      carried === null ? (Array.isArray(reply) ? reply.map(String) : [String(reply)]) : carried.bubbles.map(String);
     const truncated = carried === null || !Array.isArray(carried.truncated) ? undefined : carried.truncated;
     const outcome = gate.assert({ text: bubbles.join("\n"), bubbles, truncated }, gateContext);
     // Three states, not two. "The companion did the wrong thing" and "this run cannot answer the question" are different
