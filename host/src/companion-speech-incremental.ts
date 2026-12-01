@@ -42,6 +42,13 @@ export class IncrementalSpeechAccumulator {
   }
 
   #emitComplete(): string[] {
+    // A TOOL INVOCATION IS NOT SPEECH. Measured 2026-12-01 (`paired-verify-73`): one presented bubble read
+    // `<stardew_express_emote> <parameter name="emote">sleep</parameter> </stardew_express_emote>` - the model wrote the call as
+    // text, this accumulator treated it as dialogue, and the player was shown XML in a speech bubble. Complete blocks are dropped
+    // here; an unterminated one holds the buffer back until its closer arrives, exactly as an open <thinking> block does.
+    this.#buffer = stripToolInvocationBlocks(this.#buffer);
+    const open = unterminatedToolInvocationAt(this.#buffer);
+    if (open >= 0) this.#buffer = this.#buffer.slice(0, open);
     const completed: string[] = [];
     // Scan left to right for a valid sentence end; move the cursor past each
     // completed unit so lookahead is bounded and O(n) overall. findSentenceEnd
@@ -66,6 +73,28 @@ export class IncrementalSpeechAccumulator {
     if (emitted > 0) this.#buffer = this.#buffer.slice(emitted);
     return completed;
   }
+}
+
+/**
+ * The shape a tool invocation takes when the model writes it as text: an opening tag whose name is a tool id, up to the matching
+ * closer. The name pattern is the tool-id alphabet, so ordinary dialogue containing `<` is untouched.
+ */
+// Scaffolding is excluded here for the same reason it is excluded from the open pattern: the accumulator has its own, older
+  // handling for `<thinking>`/`<thought>`, and an existing case pins that it still reaches the presenter's text.
+  const TOOL_INVOCATION_BLOCK = /<(?!thinking\b|thought\b)([a-z][a-z0-9_]*)\b[^>]*>[\s\S]*?<\/\1>/gu;
+// `<thinking>` and `<thought>` are scaffolding with their own handling below; they are NOT tool ids, and matching them here truncated
+  // the buffer at the first block (measured: the suite's own "does not close a sentence inside an open thinking block" went red).
+  const TOOL_INVOCATION_OPEN = /<(?!thinking\b|thought\b)[a-z][a-z0-9_]*\b[^>]*>/u;
+
+/** Removes every complete tool-invocation block: those bytes are a call, never a line the player should read. */
+export function stripToolInvocationBlocks(text: string): string {
+  return text.replace(TOOL_INVOCATION_BLOCK, "");
+}
+
+/** Where an UNTERMINATED tool invocation starts, or -1: its bytes stay buffered until the closer arrives. */
+export function unterminatedToolInvocationAt(text: string): number {
+  const open = TOOL_INVOCATION_OPEN.exec(text);
+  return open === null ? -1 : open.index;
 }
 
 const THINK_OPEN = "<thinking>";

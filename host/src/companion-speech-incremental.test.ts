@@ -79,3 +79,21 @@ test("ignores empty chunks", () => {
   assert.deepEqual(accumulator.push(""), []);
   assert.equal(accumulator.bufferedLength, 0);
 });
+
+test("a tool invocation is never a line the player reads", async () => {
+  // MEASURED on `paired-verify-73`: the companion wrote her emote as text, the accumulator treated it as dialogue, and one presented
+  // bubble read exactly the block below - the player was shown XML in a speech bubble. `machine_token_leak` from the imported gate
+  // is what made it visible at all.
+  const { stripToolInvocationBlocks, unterminatedToolInvocationAt, IncrementalSpeechAccumulator } = await import(
+    "./companion-speech-incremental.js"
+  );
+  const leaked = '<stardew_express_emote> <parameter name="emote">sleep</parameter> </stardew_express_emote>';
+  assert.equal(stripToolInvocationBlocks(leaked), "", "the block is a call, not a sentence");
+  assert.equal(stripToolInvocationBlocks(`走了。${leaked}`), "走了。", "and the speech beside it survives");
+  assert.equal(unterminatedToolInvocationAt("<stardew_express_emote> <parameter"), 0, "an unfinished call holds the buffer");
+  assert.equal(unterminatedToolInvocationAt("走了。"), -1, "ordinary dialogue has no call in it");
+
+  const accumulator = new IncrementalSpeechAccumulator();
+  const spoken = [...accumulator.push(leaked), ...accumulator.flush()].join("");
+  assert.equal(spoken, "", "nothing speakable came out of the call");
+});
