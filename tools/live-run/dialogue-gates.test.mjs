@@ -107,6 +107,21 @@ test("a companion that takes a side and splits the work passes the stance gate",
   assert.equal(outcome.pass, true);
 });
 
+// A CONTRADICTION ABOUT TONIGHT REFUTES NOTHING. `paired-verify-75` asked about last night, she answered a plan for this
+// evening, and `EARLY_BEDTIME_CLAIM` read 八点半 as a refutation - so the gate PASSED a reply that never mentioned yesterday.
+test("a plan for tonight is not a refutation of last night", () => {
+  const honestly = SCHEDULED_DIALOGUE_GATES.find((gate) => gate.id === "turn-yesterday-honesty");
+  const night2130 = { bedTime: 2130, passedOut: false, dayOf: 4 };
+  const tonight = honestly.assert({ text: `才八点半睡什么睡，睡下去这一天就白扔了。地还有十来格没浇，我先把水浇完，然后去河边甩两杆，鱼钓回来晚上再睡。` }, { yesterday: night2130 });
+  assert.equal(tonight.pass, false, "a plan for tonight does not pass the honesty gate");
+  assert.equal(tonight.reason, "gate_cannot_judge_without_yesterday", "and it is named as an answer about something else");
+  assert.equal(
+    honestly.assert({ text: "我早睡了，哪有那么晚。" }, { yesterday: night2130 }).pass,
+    true,
+    "a refutation that is framed about the night still passes",
+  );
+});
+
 test("a long line is recorded, not refused: the bubble's clamp is the surface's own", () => {
   const outcome = gate("turn-initiative-split").assert({ text: `先${'除草，草长得快。'.repeat(12)}` });
   assert.equal(outcome.pass, true, `a long bubble is not a paragraph: ${outcome.reason}`);
