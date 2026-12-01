@@ -3878,7 +3878,12 @@ export function judgeDeliveredDialogueReply(gate, reply, context) {
       text: reply.text ?? "",
       bubbles: reply.bubbles,
       ...(Array.isArray(counted) ? { truncated: counted } : {}),
-      ...(reply.questionDeliveredAtMs === undefined ? {} : { questionDelivered: reply.questionDeliveredAtMs !== null }),
+      // NULL IS NOT FALSE. The probe answers `null` when it cannot find the prompt from the recorded line index, and on
+      // `paired-verify-71` it did exactly that for a prompt the session holds (选择恐惧症 appears twice in it): the gate was
+      // told "not delivered" about a line she had received. A reading that turns "I could not find it" into "it was not
+      // there" is the same lie as printing not_measured for a judged day, so only a CONFIRMED delivery travels; the rest
+      // stays not_measured.
+      ...(Number.isFinite(reply.questionDeliveredAtMs) ? { questionDelivered: true } : {}),
     },
     context,
   );
