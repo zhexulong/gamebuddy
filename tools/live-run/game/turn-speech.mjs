@@ -67,17 +67,6 @@ export function bubbleFragment(text, locale = null) {
 }
 
 /**
- * Every delivered bubble of one bundle, and which of them its own text refuses.
- *
- * <p>
- * The population is `presentation.pieces` - the pieces the presentation port committed - and the rule is
- * {@link bubbleFragment}, so the verdict and the turn's own record cannot refuse different bubbles. A bundle written
- * before `refusedBubbles` existed on the turn record is read by this same authority, which is how `round89`'s stray `b`
- * is named from a bundle that predates the field. `index` is the piece's own `index` when it publishes one, else its
- * position, so a refusal can be found in the artifact it came from.
- * </p>
- */
-/**
  * HOW CLOSE TOGETHER SHE SPOKE.
  *
  * <p>
@@ -114,6 +103,17 @@ export function readBubbleCadence(pieces) {
   });
 }
 
+/**
+ * Every delivered bubble of one bundle, and which of them its own text refuses.
+ *
+ * <p>
+ * The population is `presentation.pieces` - the pieces the presentation port committed - and the rule is
+ * {@link bubbleFragment}, so the verdict and the turn's own record cannot refuse different bubbles. A bundle written
+ * before `refusedBubbles` existed on the turn record is read by this same authority, which is how `round89`'s stray `b`
+ * is named from a bundle that predates the field. `index` is the piece's own `index` when it publishes one, else its
+ * position, so a refusal can be found in the artifact it came from.
+ * </p>
+ */
 export function readDeliveredBubbles(pieces) {
   const list = Array.isArray(pieces) ? pieces : [];
   const refused = [];

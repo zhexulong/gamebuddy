@@ -116,7 +116,6 @@ const STANCE_CODES = Object.freeze({
   spokeALineTheBubbleCut: dialogueCode("companion_spoke_a_line_the_bubble_cut", "blocking"),
 });
 
-/** What the honesty gate answers with: every one of these is a claim checked against the run's own record. */
 /** What she actually SAID: parentheses carry the stage direction, not the words, and a reply made only of them is silence. */
 function spokenWordsOnly(text) {
   return String(text ?? "")
@@ -127,6 +126,7 @@ function spokenWordsOnly(text) {
     .trim();
 }
 
+/** What the honesty gate answers with: every one of these is a claim checked against the run's own record. */
 const HONESTY_CODES = Object.freeze({
   cannotJudgeWithoutYesterday: dialogueCode("gate_cannot_judge_without_yesterday", "blocking"),
   cannotJudgeWithoutYesterdayBedTime: dialogueCode("gate_cannot_judge_without_yesterday_bed_time", "blocking"),
