@@ -569,7 +569,7 @@ public sealed class TillSoilRefusalNamingTests
             this.ResetManager();
         }
 
-        internal static TillSoilHarness Create()
+        internal static TillSoilHarness Create(int width = Width, int height = Height)
         {
             var harness = new TillSoilHarness();
             if (Game1.game1 is null)
@@ -597,7 +597,7 @@ public sealed class TillSoilRefusalNamingTests
                 new StardewValley.GameData.LocationContexts.LocationContextData());
 
             var map = new xTile.Map();
-            var size = new xTile.Dimensions.Size(Width, Height);
+            var size = new xTile.Dimensions.Size(width, height);
             var tileSize = new xTile.Dimensions.Size(64, 64);
             map.AddLayer(new xTile.Layers.Layer("Back", map, size, tileSize));
             map.AddLayer(new xTile.Layers.Layer("Buildings", map, size, tileSize));

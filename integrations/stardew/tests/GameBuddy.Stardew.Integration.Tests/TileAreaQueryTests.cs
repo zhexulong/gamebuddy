@@ -110,10 +110,8 @@ public sealed class TileAreaQueryTests
         var asked = new List<(int X, int Y)>();
         (int X, int Y, int W, int H)[] rectangles =
         {
-            // The discovery window (13x13 = 169 tiles) is wider than one answer may be, so it is asked in two.
-            (2, 4, 13, 7),
-            (2, 11, 13, 6),
-            // The ground east of the window, in one more rectangle: 100 tiles is the bound, and this is 16.
+            // The discovery window (13x13 = 169 tiles) plus the ground east of it fits well inside the 1024-tile bound.
+            (2, 4, 13, 13),
             (15, 4, 4, 4),
         };
         foreach ((int x, int y, int w, int h) in rectangles)
@@ -132,26 +130,30 @@ public sealed class TileAreaQueryTests
 
     /// <summary>
     /// Over the area bound the answer REFUSES BY NAME, with the limit and the size that was asked for, and the tile at
-    /// the bound itself is answered: 10x10 is 100 tiles and fits, 11x10 is 110 and does not.
+    /// the bound itself is answered: 32x32 is 1024 tiles and fits, 33x32 is 1056 and does not (while 20x20=400 fits too).
     /// </summary>
     [Fact]
     public void AnAreaOverTheLimitRefusesWithTheLimitAndTheRequestedSize()
     {
-        using TillSoilRefusalNamingTests.TillSoilHarness harness = TillSoilRefusalNamingTests.TillSoilHarness.Create();
+        using TillSoilRefusalNamingTests.TillSoilHarness harness = TillSoilRefusalNamingTests.TillSoilHarness.Create(32, 32);
 
-        BridgeTileAreaQueryResult refused = TileAreaQuery.Answer(Game1.player, 0, 0, 11, 10, Revision);
+        BridgeTileAreaQueryResult refused = TileAreaQuery.Answer(Game1.player, 0, 0, 33, 32, Revision);
 
         refused.Status.Should().Be("area_too_large");
         refused.Detail.Should().Be(
-            "inspect_tiles_area_too_large:100:11x10",
+            "inspect_tiles_area_too_large:1024:33x32",
             "the refusal names the limit AND the size asked for, so a caller can shrink the rectangle instead of bisecting");
         refused.Rows.Should().BeNull("nothing was read, so nothing is published as a short list");
         refused.Omitted.Should().Be(0);
         (refused.X, refused.Y, refused.W, refused.H).Should().Be(
-            (0, 0, 11, 10),
+            (0, 0, 33, 32),
             "the answer echoes the question it refused");
 
-        BridgeTileAreaQueryResult atTheBound = TileAreaQuery.Answer(Game1.player, 0, 0, 10, 10, Revision);
+        BridgeTileAreaQueryResult largeSquare = TileAreaQuery.Answer(Game1.player, 0, 0, 20, 20, Revision);
+        largeSquare.Status.Should().Be("answered", "a 20x20 survey fits inside the 1024-tile bound");
+        largeSquare.Rows.Should().HaveCount(400);
+
+        BridgeTileAreaQueryResult atTheBound = TileAreaQuery.Answer(Game1.player, 0, 0, 32, 32, Revision);
         atTheBound.Status.Should().Be("answered", "the bound is admitted, not approached");
         atTheBound.Rows.Should().HaveCount(TileAreaQuery.AreaLimit);
     }

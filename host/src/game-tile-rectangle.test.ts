@@ -99,7 +99,7 @@ function answered(x: number, y: number, w: number, h: number): TileAreaResult {
     h,
     location: "Farm",
     revision: snapshot.revision,
-    areaLimit: 100,
+    areaLimit: 1024,
     rows,
     omitted: 0,
   };
@@ -109,14 +109,14 @@ function answered(x: number, y: number, w: number, h: number): TileAreaResult {
 function overTheArea(x: number, y: number, w: number, h: number): TileAreaResult {
   return {
     status: "area_too_large",
-    detail: `inspect_tiles_area_too_large:100:${String(w)}x${String(h)}`,
+    detail: `inspect_tiles_area_too_large:1024:${String(w)}x${String(h)}`,
     x,
     y,
     w,
     h,
     location: null,
     revision: snapshot.revision,
-    areaLimit: 100,
+    areaLimit: 1024,
     rows: null,
     omitted: 0,
   };
@@ -182,11 +182,11 @@ test("an over-area answer is the MOD's refusal, delivered with the limit and the
     return overTheArea(request.x, request.y, request.w, request.h);
   });
 
-  const { text, details } = await ask(connection, strip(0, 0, 11, 10));
+  const { text, details } = await ask(connection, strip(0, 0, 33, 32));
 
   assert.equal(asked.length, 1, "the bound is the Mod's to enforce; the Host must not pre-empt it with a schema error");
-  assert.match(text, /11×10/u, `the refusal names the size that was asked for: ${text}`);
-  assert.match(text, /100 格/u, `and the limit it broke: ${text}`);
+  assert.match(text, /33×32/u, `the refusal names the size that was asked for: ${text}`);
+  assert.match(text, /1024 格/u, `and the limit it broke: ${text}`);
   assert.equal((details as unknown as { selection: unknown }).selection, null, "a refusal publishes no rows");
 });
 

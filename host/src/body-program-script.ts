@@ -2175,7 +2175,7 @@ export type PlanScriptSnapshot = Snapshot & Readonly<{ observed: readonly PlanOb
 /**
  * The tiles the script may loop: the LAST rectangle this session read, one entry per tile, or nothing.
  *
- * The rows are the Mod's own, bounded where they are published (`TileAreaQuery.AreaLimit` caps one answer at 100), so
+ * The rows are the Mod's own, bounded where they are published (`TileAreaQuery.AreaLimit` caps one answer at 1024), so
  * this is a retention and never a second bound. The ambient radius families are NOT read here even when they publish
  * rows for the same tiles: `DiscoverSoilTiles` reaches six tiles from the actor, and a twenty-tile strip it truncated is
  * exactly the answer that must not be mistaken for the one she asked for.

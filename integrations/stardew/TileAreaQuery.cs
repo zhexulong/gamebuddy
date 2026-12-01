@@ -27,11 +27,10 @@ namespace GameBuddy.Stardew;
 internal static class TileAreaQuery
 {
     /// <summary>
-    /// The largest rectangle one answer carries, in tiles, and the only bound this query has: over it the answer REFUSES
-    /// by name rather than truncating, because a 3x20 strip is 60 tiles and a bound that silently cut it would be the
-    /// same defect one layer down.
+    /// The largest rectangle one answer carries, in tiles, as a defensive payload bound: large farm surveys (e.g. 20x20
+    /// or 32x32) fit in one trip while whole-map/malformed queries over 1024 REFUSE by name rather than truncating.
     /// </summary>
-    internal const int AreaLimit = 100;
+    internal const int AreaLimit = 1024;
 
     /// <summary>The bound on one coordinate and one side of the rectangle, shared with the wire validators on both sides.</summary>
     internal const int CoordinateLimit = 1000;
