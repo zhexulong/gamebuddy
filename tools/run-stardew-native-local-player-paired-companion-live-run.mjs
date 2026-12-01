@@ -3588,6 +3588,15 @@ export async function runPairedLiveRun({
           dayWallClockMs: entry.dayWallClockMs,
           gatesWallClockMs: entry.gatesWallClockMs,
           gateCount: entry.gateCount,
+          // THE PATCH FACTS, STRUCTURED. Every day verdict computes them, and until now only the prose in purpose.detail carried
+          // them - so run 69's seven occupied band tiles could be quoted but not counted by a reader of the artifact. Same
+          // family as hostMemory and dayWallClockMs before it: a fact recorded and not projected is a fact the report lacks.
+          patchTiles: entry.patchTiles ?? null,
+          patchSownTiles: entry.patchSownTiles ?? null,
+          patchTilledTiles: entry.patchTilledTiles ?? null,
+          patchExcludedTiles: entry.patchExcludedTiles ?? null,
+          largestRectangle: entry.largestRectangle ?? null,
+          patchWindow: entry.patchWindow ?? null,
           accepted: entry.purpose?.state === "achieved",
           purpose: entry.purpose,
           endedBy: entry.endedBy,
