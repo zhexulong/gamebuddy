@@ -3856,11 +3856,15 @@ export function judgeDeliveredDialogueReply(gate, reply, context) {
         Array.isArray(reply.bubbles) ? reply.bubbles.length : 0,
         Array.isArray(reply.bubbles) ? reply.bubbles.map((bubble) => bubble.length) : null,
       );
+  // WHETHER THE LINE REACHED HER is a third carrier beside the bubbles and their truncation. `promptDeliveredAtFromSessionJsonl`
+  // answers it from this run's own session, and `null` means the probe could not find the prompt - which is why it is handed over
+  // as `false` and printed beside the verdict rather than being allowed to change it (see the stance gate\u2019s reading).
   return gate.assert(
     {
       text: reply.text ?? "",
       bubbles: reply.bubbles,
       ...(Array.isArray(counted) ? { truncated: counted } : {}),
+      ...(reply.questionDeliveredAtMs === undefined ? {} : { questionDelivered: reply.questionDeliveredAtMs !== null }),
     },
     context,
   );

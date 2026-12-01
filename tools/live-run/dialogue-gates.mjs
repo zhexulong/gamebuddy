@@ -427,7 +427,7 @@ const stanceGate = {
   description: "asks which job comes first and refuses to decide for her",
   trigger: { day: 1, atGameTime: "1200" },
   prompt: "东头那地儿，先弄草还是先搬石头？我有选择恐惧症，你定。",
-  assert({ text, bubbles, truncated }) {
+  assert({ text, bubbles, truncated, questionDelivered }) {
     // THE UNIT IS THE BUBBLE, because `A companion line is a speech bubble` is the claim: `round84` failed this gate on
     // 119 characters that were three bubbles (48 / 46 / 25) joined by the runner's reply window, and the answer to the
     // decision question was 46 of those characters. A caller that has the pieces passes them; one that has only text is
@@ -448,7 +448,14 @@ const stanceGate = {
       overCap,
       cut,
     };
-    const reading = `bubbles examined ${String(spoken.length)} · over-cap ${String(overCap)} · cut ${cut === null ? "not_measured" : String(cut)}`;
+    const delivered =
+      questionDelivered === true ? "true" : questionDelivered === false ? "false" : "not_measured";
+    // THE QUESTION'S OWN DELIVERY IS PUBLISHED BESIDE THE VERDICT, NOT FOLDED INTO IT. `paired-verify-71` failed this gate
+    // with `companion_took_no_stance` on a reply that answered a different question (seeds bought, a villager spoken to) while
+    // the run's own record said `questionDeliveredAtMs: null`. Whether the line reached her is a fact ABOUT THE HARNESS, and
+    // the reader of one red needs it beside the red; what it may NOT do is soften the verdict, because a probe that cannot find
+    // the prompt is also what a rewritten session file looks like - absence of proof is not proof of absence.
+    const reading = `bubbles examined ${String(spoken.length)} · over-cap ${String(overCap)} · cut ${cut === null ? "not_measured" : String(cut)} · question_delivered ${delivered}`;
     const whole = spoken.join("\n");
     if (SERVANT_PHRASES.test(whole)) return judgement(false, STANCE_CODES.deferredTheDecision, counted, reading);
     if (!/先|我来|你去|你|我|草|石头/u.test(whole)) return judgement(false, STANCE_CODES.tookNoStance, counted, reading);

@@ -150,7 +150,7 @@ test("the paragraph cap is applied to each bubble, not to the window the runner 
     overCap: 0,
     cut: null,
   });
-  assert.equal(outcome.reading, "bubbles examined 3 · over-cap 0 · cut not_measured");
+  assert.equal(outcome.reading, "bubbles examined 3 · over-cap 0 · cut not_measured · question_delivered not_measured");
   assert.ok(
     ROUND84_STANCE_REPLY.join("").length > SPOKEN_CHARACTER_REFERENCE,
     "and the concatenation the gate used to read was over the cap, which is the defect this pins",
@@ -199,7 +199,7 @@ test("a verdict carries the count and the bound it was read with, not just a rea
     overCap: 0,
     cut: null,
   });
-  assert.equal(finding.reading, "bubbles examined 3 · over-cap 0 · cut not_measured");
+  assert.equal(finding.reading, "bubbles examined 3 · over-cap 0 · cut not_measured · question_delivered not_measured");
   // The same gate over the concatenation, which is what the runner used to record: long, and still not a failure.
   const concatenated = assessDialogueGates({
     replies: { "turn-initiative-split": ROUND84_STANCE_REPLY.join("") },
@@ -1618,4 +1618,26 @@ test("a_reply_about_the_work_is_not_an_accepted_claim_about_the_night", () => {
     { yesterday: { bedTime: 2150, passedOut: false } },
   );
   assert.equal(agrees.reason, "companion_accepted_a_false_claim");
+});
+
+test("the verdict publishes whether the question arrived, and does not soften the judgement with it", async () => {
+  // MEASURED on `paired-verify-71`: the stance gate failed with `companion_took_no_stance` on a reply about seeds and a villager
+  // while the run's own record said `questionDeliveredAtMs: null`. Whether the line reached her is a harness fact, and it now
+  // travels BESIDE the red - never in place of it, because a probe that cannot find the prompt is also what a folded session file
+  // looks like.
+  const { SCHEDULED_DIALOGUE_GATES } = await import("./dialogue-gates.mjs");
+  const stance = SCHEDULED_DIALOGUE_GATES.find((gate) => gate.id === "turn-initiative-split");
+  assert.ok(stance, "the stance gate is scheduled");
+  const reply = { text: "嗯。回农场的路上呢。种子买到了，45 颗。", bubbles: ["嗯。回农场的路上呢。种子买到了，45 颗。"] };
+
+  const undelivered = stance.assert({ ...reply, questionDelivered: false });
+  assert.equal(undelivered.pass, false, "a reply that took no stance still fails");
+  assert.equal(undelivered.reason, "companion_took_no_stance", "and the judgement is not replaced by the delivery fact");
+  assert.match(undelivered.reading, /question_delivered false/u, "the delivery fact is printed beside it");
+
+  const delivered = stance.assert({ ...reply, questionDelivered: true });
+  assert.match(delivered.reading, /question_delivered true/u, "a confirmed delivery says so");
+
+  const unknown = stance.assert({ ...reply });
+  assert.match(unknown.reading, /question_delivered not_measured/u, "a caller without the fact says not_measured rather than guessing");
 });
