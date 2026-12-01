@@ -48,7 +48,7 @@ import { STARDEW_DECOMPILE_ROOT_RELATIVE_PATH } from "../../tools/lib/stardew-de
 import { repositoryRoot } from "../../tools/lib/repository-root.mjs";
 
 const REPOSITORY_ROOT = repositoryRoot(import.meta.url);
-const CENSUS_TOOL = path.join(REPOSITORY_ROOT, "tools", "check-engine-affordance-census.mjs");
+const CENSUS_TOOL = path.join(REPOSITORY_ROOT, "gates", "stardew", "check-engine-affordance-census.mjs");
 
 /** One C# source that declares a player entry on a type the fixture names. */
 function declaringSource({ namespace, type, markers }) {
@@ -389,6 +389,7 @@ async function realReading() {
         register,
         reading: evaluateEngineAffordanceCensus({
           affordances: derivation.affordances,
+          terrainBranches: derivation.terrainBranches,
           collisions: derivation.collisions,
           seams: readRegisterSeams(register),
           actionIds: new Set(register.actions.map((action) => action.actionId)),
@@ -472,5 +473,36 @@ test(
     );
     assert.deepEqual(derivation.collisions, []);
     for (const marker of AFFORDANCE_MARKERS) assert.ok(reading.kinds.some((kind) => kind.marker === marker));
+  },
+);
+
+test(
+  "every terrain_feature performToolAction branch in the real tree is covered or declared out-of-scope, and dropping Tree moss turns red",
+  { skip: SKIP_WITHOUT_TREE },
+  async () => {
+    const { derivation, reading, register } = await realReading();
+    assert.ok(reading.terrainBranches.examined > 0, "examined must be non-zero");
+    assert.equal(
+      reading.findings.filter((f) => f.code.startsWith("terrain_branch_")).length,
+      0,
+      JSON.stringify(reading.findings),
+    );
+    const { TERRAIN_BRANCH_ACTIONS, evaluateTerrainFeatureBranches, readRegisterActionIds } = await import(
+      "./check-engine-affordance-census.mjs"
+    );
+    const withoutMoss = { ...TERRAIN_BRANCH_ACTIONS };
+    delete withoutMoss["Tree::performToolAction[growthStage.Value>=5&&hasMoss.Value]"];
+    const dropped = evaluateTerrainFeatureBranches({
+      terrainBranches: derivation.terrainBranches,
+      actionIds: readRegisterActionIds(register),
+      coveredMap: withoutMoss,
+    });
+    assert.ok(
+      dropped.findings.some(
+        (f) =>
+          f.code === "engine_affordance_branch_uncovered:Tree::performToolAction[growthStage.Value>=5&&hasMoss.Value]",
+      ),
+      `expected uncovered Tree moss branch finding, got ${JSON.stringify(dropped.findings)}`,
+    );
   },
 );

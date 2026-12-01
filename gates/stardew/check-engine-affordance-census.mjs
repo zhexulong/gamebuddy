@@ -250,6 +250,54 @@ export const AFFORDANCE_DECLARATIONS = Object.freeze([
   }),
 ]);
 
+/**
+ * Interactive sub-branches inside `StardewValley.TerrainFeatures/*.cs :: performToolAction` covered by published actions.
+ * Every action named here must exist in the sensitivity register; removing an action or adding a new engine branch turns
+ * the census red instead of hiding inside a flat `<Type>::performToolAction` baseline entry.
+ */
+export const TERRAIN_BRANCH_ACTIONS = Object.freeze({
+  "Grass::performToolAction[(meleeWeapon!=null&&meleeWeapon.type.Value!=2)||explosion>0]": ["cut_grass"],
+  "HoeDirt::performToolAction[t is Hoe]": ["till_soil"],
+  "HoeDirt::performToolAction[t is Pickaxe]": ["clear_hoedirt"],
+  "HoeDirt::performToolAction[t is WateringCan]": ["water_crop"],
+  "HoeDirt::performToolAction[t.isScythe()]": ["scythe_crop"],
+  "ResourceClump::performToolAction[health.Value<=0f]": ["clear_debris", "break_resource_clump"],
+  "Tree::performToolAction[else(!growthStage.Value>=1)]": ["clear_tree_sapling"],
+  "Tree::performToolAction[growthStage.Value>=1&&t is Axe||t is Pickaxe||t is Hoe||t is MeleeWeapon]": [
+    "clear_tree_sapling",
+  ],
+  "Tree::performToolAction[growthStage.Value>=3]": ["clear_tree_sapling"],
+  "Tree::performToolAction[growthStage.Value>=5&&hasMoss.Value]": ["harvest_tree_moss"],
+  "Tree::performToolAction[growthStage.Value>=5&&t is Axe]": ["chop_tree"],
+});
+
+/**
+ * Non-Tree TerrainFeature sub-branches explicitly deferred out of current demo scope (or not yet implemented).
+ * `Tree` sub-branches are intentionally NOT listed here: every Tree stage/state branch must be covered by an action.
+ */
+export const TERRAIN_BRANCH_OUT_OF_SCOPE = Object.freeze({
+  "Bush::performToolAction[explosion>0]": "explosion/bomb clearing on bushes is out of farm companion scope",
+  'Bush::performToolAction[size.Value==3&&t is MeleeWeapon { ItemId: "66" }]':
+    "iridium scythe cut on tea bush is out of farm companion scope",
+  "Bush::performToolAction[t is Axe axe&&isDestroyable()]":
+    "destroyable bush chopping is not yet an exposed companion action",
+  "CosmeticPlant::performToolAction[(t is MeleeWeapon meleeWeapon&&meleeWeapon.type.Value!=2)||explosion>0]":
+    "cosmetic plant clearing is out of farm companion scope",
+  "Flooring::performToolAction[(t!=null||damage>0)&&(damage>0||t is Pickaxe||t is Axe)]":
+    "placed flooring removal is deferred until path building edits are supported",
+  "FruitTree::performToolAction[growthStage.Value>=4&&t is Axe]":
+    "fruit tree felling/removal is deferred out of current companion scope",
+  "FruitTree::performToolAction[growthStage.Value>=3]":
+    "fruit tree sapling clearing is deferred out of current companion scope",
+  "FruitTree::performToolAction[growthStage.Value>=1&&t is Axe||t is Pickaxe||t is Hoe||t is MeleeWeapon]":
+    "fruit tree sprout clearing is deferred out of current companion scope",
+  "FruitTree::performToolAction[else(!growthStage.Value>=1)]":
+    "fruit tree seed clearing is deferred out of current companion scope",
+  "GiantCrop::performToolAction[shakeTimer<=0f]": "giant crop shake effect is deferred with giant crop chopping",
+  "GiantCrop::performToolAction[health.Value<=0f]": "giant crop chopping is deferred out of current companion scope",
+  "Tent::performToolAction[invincTimer<=0]": "tent destruction is not yet an exposed companion action",
+});
+
 const OWNER_KINDS = new Set(["class_declaration", "struct_declaration", "record_declaration", "interface_declaration"]);
 const MENU_ASSIGNMENT = /activeClickableMenu\s*=\s*new\s+(?:StardewValley(?:\.Menus)?\.)?([A-Za-z_][\w.]*)/g;
 const SELECTOR_LABEL = /case\s+"([^"\n]+)"\s*:/g;
@@ -343,6 +391,133 @@ function freezeUnits(units, menuTypes) {
     .sort((left, right) => left.key.localeCompare(right.key));
 }
 
+/** Normalize a C# AST condition expression into a compact stable branch token. */
+function normalizeBranchCondition(text) {
+  return String(text ?? "")
+    .replace(/\s*([<>!=&|]+)\s*/gu, "$1")
+    .replace(/\s+/gu, " ")
+    .trim();
+}
+
+function isPureReturnFalse(node) {
+  if (!node) return false;
+  const compact = node.text.replace(/\s+/gu, " ").trim();
+  return compact === "{ return false; }" || compact === "return false;";
+}
+
+function directChildIfStatements(blockNode) {
+  if (!blockNode) return [];
+  const items = blockNode.type === "block" ? blockNode.namedChildren : [blockNode];
+  return items.filter((child) => child.type === "if_statement");
+}
+
+function nonGuardToolSubBranches(consequence, outerCond) {
+  const subs = [];
+  for (const sub of directChildIfStatements(consequence)) {
+    const cond = normalizeBranchCondition(sub.childForFieldName("condition")?.text);
+    const body = sub.childForFieldName("consequence");
+    if (cond === "" || isPureReturnFalse(body)) continue;
+    if (
+      /^(?:explosion>0|t==null|t!=null|health\.Value<=0f|shaving|lastPlayerToHit)/iu.test(cond) ||
+      cond.includes("hasEnchantmentOfType")
+    )
+      continue;
+    if (
+      cond === "hasMoss.Value" ||
+      cond.includes("is Axe") ||
+      cond.includes("isScythe") ||
+      cond.includes("WateringCan")
+    )
+      subs.push({ cond: `${outerCond}&&${cond}`, site: sub.startPosition.row + 1 });
+  }
+  return subs;
+}
+
+/**
+ * Derive sub-branches of `StardewValley.TerrainFeatures/*.cs :: performToolAction` from the C# AST.
+ * Ensures multi-stage or multi-tool engine methods (`Tree`, `HoeDirt`, etc.) cannot hide missing gameplay
+ * affordances behind a single baseline method key.
+ */
+function collectTerrainFeatureBranches({ tree, relativePath, terrainBranches }) {
+  if (!/(?:^|\/)StardewValley\.TerrainFeatures\/[^/]+\.cs$/u.test(relativePath)) return;
+  const stack = [tree.rootNode];
+  while (stack.length > 0) {
+    const node = stack.pop();
+    for (const child of node.children) if (child.isNamed) stack.push(child);
+    if (node.type !== "method_declaration") continue;
+    const marker = node.childForFieldName("name")?.text;
+    if (marker !== "performToolAction") continue;
+    const owner = ownerOf(node);
+    const type = owner?.childForFieldName("name")?.text ?? "<no-owner>";
+    if (type === "TerrainFeature" || type === "LargeTerrainFeature") continue;
+    const body = node.childForFieldName("body");
+    if (!body) continue;
+
+    const addBranch = (label, site) => {
+      terrainBranches.push(
+        Object.freeze({
+          key: `${type}::${marker}[${label}]`,
+          type,
+          marker,
+          branch: label,
+          file: relativePath,
+          site,
+        }),
+      );
+    };
+
+    if (type === "Tree" || type === "FruitTree") {
+      // Walk the outer `growthStage` `if / else if / else` ladder and any nested tool/state sub-guards inside it.
+      const visitStageChain = (ifNode) => {
+        if (!ifNode || ifNode.type !== "if_statement") return;
+        const cond = normalizeBranchCondition(ifNode.childForFieldName("condition")?.text);
+        const cons = ifNode.childForFieldName("consequence");
+        const alt = ifNode.childForFieldName("alternative");
+        if (cond.includes("growthStage")) {
+          const subs = nonGuardToolSubBranches(cons, cond);
+          if (subs.length > 0) for (const sub of subs) addBranch(sub.cond, sub.site);
+          else if (!isPureReturnFalse(cons)) addBranch(cond, ifNode.startPosition.row + 1);
+        }
+        if (!alt) return;
+        if (alt.type === "if_statement") visitStageChain(alt);
+        else if (!isPureReturnFalse(alt)) addBranch(`else(!${cond})`, alt.startPosition.row + 1);
+      };
+      for (const stmt of directChildIfStatements(body)) visitStageChain(stmt);
+      continue;
+    }
+
+    if (type === "HoeDirt") {
+      const bodyText = body.text;
+      if (bodyText.includes("t is Hoe")) addBranch("t is Hoe", node.startPosition.row + 1);
+      if (bodyText.includes("t is Pickaxe")) addBranch("t is Pickaxe", node.startPosition.row + 1);
+      if (bodyText.includes("t is WateringCan")) addBranch("t is WateringCan", node.startPosition.row + 1);
+      if (bodyText.includes("isScythe()")) addBranch("t.isScythe()", node.startPosition.row + 1);
+      continue;
+    }
+
+    // Other concrete TerrainFeatures (`Bush`, `CosmeticPlant`, `Flooring`, `GiantCrop`, `Grass`, `ResourceClump`, `Tent`)
+    let emitted = 0;
+    const visitChain = (stmt) => {
+      if (!stmt) return;
+      if (stmt.type === "if_statement") {
+        const cond = normalizeBranchCondition(stmt.childForFieldName("condition")?.text);
+        const cons = stmt.childForFieldName("consequence");
+        const alt = stmt.childForFieldName("alternative");
+        if (cond !== "" && !isPureReturnFalse(cons) && !cond.includes("hasEnchantmentOfType")) {
+          addBranch(cond, stmt.startPosition.row + 1);
+          emitted += 1;
+        }
+        if (alt) visitChain(alt);
+      } else if (!isPureReturnFalse(stmt)) {
+        addBranch("default", stmt.startPosition.row + 1);
+        emitted += 1;
+      }
+    };
+    for (const stmt of directChildIfStatements(body)) visitChain(stmt);
+    if (emitted === 0) addBranch("body", node.startPosition.row + 1);
+  }
+}
+
 /**
  * The population: one row per (owner type, marker), with every declaration site that produced it.
  *
@@ -354,12 +529,15 @@ export async function deriveEngineAffordances({ sourceRoot }) {
   const units = new Map();
   const collisions = [];
   const menuTypes = new Set();
+  const terrainBranches = [];
   const files = await listSources(sourceRoot);
 
   for (const relativePath of files) {
     const source = await readFile(path.join(sourceRoot, relativePath), "utf8");
     for (const match of source.matchAll(MENU_ASSIGNMENT)) menuTypes.add(match[1]);
-    collectMarkerUnits({ tree: parser.parse(source), source, relativePath, units, collisions });
+    const tree = parser.parse(source);
+    collectMarkerUnits({ tree, source, relativePath, units, collisions });
+    collectTerrainFeatureBranches({ tree, relativePath, terrainBranches });
   }
 
   const affordances = freezeUnits(units, menuTypes);
@@ -368,6 +546,7 @@ export async function deriveEngineAffordances({ sourceRoot }) {
   return Object.freeze({
     filesExamined: files.length,
     affordances: Object.freeze(affordances),
+    terrainBranches: Object.freeze(terrainBranches.sort((a, b) => a.key.localeCompare(b.key))),
     collisions: Object.freeze(collisions),
     menusWithoutAnEntry: Object.freeze([...menuTypes].filter((type) => !typed.has(type)).sort()),
   });
@@ -614,8 +793,73 @@ function populationShape({ affordances, rows }) {
  * Pure, so the falsifier can hand it a population the repository does not have. `affordances` is the derivation's
  * output; `seams` is `readRegisterSeams`'s map; `baseline` is `{ unreachable: [keys] }` or null.
  */
+/**
+ * Evaluate sub-branches derived from `StardewValley.TerrainFeatures/*.cs :: performToolAction`.
+ * Every branch must either be claimed by a registered action in `TERRAIN_BRANCH_ACTIONS`, declared in
+ * `TERRAIN_BRANCH_OUT_OF_SCOPE` (for non-Tree deferred terrain features), or else it fails by name.
+ * Stale keys in either table also fail so the mapping cannot rot when game source changes.
+ */
+export function evaluateTerrainFeatureBranches({
+  terrainBranches = [],
+  actionIds = new Set(),
+  coveredMap = TERRAIN_BRANCH_ACTIONS,
+  outOfScopeMap = TERRAIN_BRANCH_OUT_OF_SCOPE,
+}) {
+  const findings = [];
+  const seenKeys = new Set();
+  let coveredCount = 0;
+  let outOfScopeCount = 0;
+  for (const branch of terrainBranches) {
+    seenKeys.add(branch.key);
+    const coveredActions = coveredMap[branch.key];
+    if (Array.isArray(coveredActions) && coveredActions.length > 0) {
+      const missingActions = coveredActions.filter((actionId) => !actionIds.has(actionId));
+      if (missingActions.length > 0) {
+        findings.push({
+          code: `engine_affordance_branch_action_missing:${branch.key}`,
+          detail: `${branch.file}:${branch.site} references unregistered action(s): ${missingActions.join(", ")}`,
+        });
+      } else {
+        coveredCount += 1;
+      }
+      continue;
+    }
+    if (typeof outOfScopeMap[branch.key] === "string" && outOfScopeMap[branch.key].trim().length > 0) {
+      outOfScopeCount += 1;
+      continue;
+    }
+    findings.push({
+      code: `engine_affordance_branch_uncovered:${branch.key}`,
+      detail: `${branch.file}:${branch.site} has no covering action in TERRAIN_BRANCH_ACTIONS and no out-of-scope declaration`,
+    });
+  }
+  if (terrainBranches.length > 0) {
+    for (const key of Object.keys(coveredMap)) {
+      if (!seenKeys.has(key))
+        findings.push({
+          code: `engine_affordance_branch_stale:${key}`,
+          detail: "Branch key in TERRAIN_BRANCH_ACTIONS was not found in StardewValley.TerrainFeatures AST.",
+        });
+    }
+    for (const key of Object.keys(outOfScopeMap)) {
+      if (!seenKeys.has(key))
+        findings.push({
+          code: `engine_affordance_branch_stale:${key}`,
+          detail: "Branch key in TERRAIN_BRANCH_OUT_OF_SCOPE was not found in StardewValley.TerrainFeatures AST.",
+        });
+    }
+  }
+  return Object.freeze({
+    examined: terrainBranches.length,
+    covered: coveredCount,
+    outOfScope: outOfScopeCount,
+    findings: Object.freeze(findings),
+  });
+}
+
 export function evaluateEngineAffordanceCensus({
   affordances,
+  terrainBranches = [],
   collisions = [],
   seams,
   actionIds = new Set(),
@@ -638,6 +882,8 @@ export function evaluateEngineAffordanceCensus({
     findings,
   });
   const currentKinds = ratchetFindings({ unreachableKeys, byKey, baseline, findings });
+  const branchReading = evaluateTerrainFeatureBranches({ terrainBranches, actionIds });
+  findings.push(...branchReading.findings);
 
   const rows = unreachable.map((affordance) =>
     Object.freeze({ ...affordance, declaration: declaredByKey.get(affordance.key) ?? null }),
@@ -649,6 +895,7 @@ export function evaluateEngineAffordanceCensus({
     unreachable: Object.freeze(rows),
     declared: rows.filter((row) => row.declaration !== null).length,
     coveredRows: Object.freeze(covered),
+    terrainBranches: branchReading,
     kinds: kindRows({ affordances, currentKinds, rows }),
     ownerGroups: groupUnreachableByType(rows),
     population: populationShape({ affordances, rows }),
@@ -875,6 +1122,7 @@ async function main() {
 
   const reading = evaluateEngineAffordanceCensus({
     affordances: derivation.affordances,
+    terrainBranches: derivation.terrainBranches,
     collisions: derivation.collisions,
     seams: readRegisterSeams(register),
     actionIds: readRegisterActionIds(register),
@@ -882,7 +1130,12 @@ async function main() {
     declarations,
   });
 
-  const lines = [censusLine(reading), ...kindLines(reading), ...populationLines(reading)];
+  const lines = [
+    censusLine(reading),
+    `terrain_feature_branches: examined ${String(reading.terrainBranches.examined)} · covered ${String(reading.terrainBranches.covered)} · out-of-scope ${String(reading.terrainBranches.outOfScope)}`,
+    ...kindLines(reading),
+    ...populationLines(reading),
+  ];
   lines.push(...groupLines(reading, { top: args.report ? null : 10 }));
   if (args.report) lines.push(...reportBody({ reading, derivation }));
   for (const finding of reading.findings)

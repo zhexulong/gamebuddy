@@ -305,3 +305,31 @@ test("a parse that read no declaration is BLOCKED, not a catalogue finding for e
     "and it does not accuse the catalogue of a defect the parser invented",
   );
 });
+
+test("partitioned clearing exclusions fail red when clear_tree_sapling is absent", () => {
+  const result = checkStardewClearingVocabulary({
+    read: (relative) => {
+      if (relative === "integrations/stardew/farmhandtargetdiscovery.cs") {
+        return readFileSync(path.join(ROOT, relative), "utf8");
+      }
+      if (relative === "integrations/stardew/farmhandexecutioncontroller.cs") {
+        return readFileSync(path.join(ROOT, relative), "utf8");
+      }
+      if (relative === "integrations/stardew/src/Core/Policy/DiscoveryExclusionReasons.cs") {
+        return readFileSync(path.join(ROOT, relative), "utf8");
+      }
+      if (relative === "integrations/stardew/src/Core/Policy/FarmhandActionDefinitions.cs") {
+        return REAL[relative]
+          .replace('E("clear_tree_sapling",', '// removed clear_tree_sapling\n        E("disabled_clear_tree_sapling",')
+          .replace('"tree_sapling"', '"disabled_tree_sapling"');
+      }
+      return REAL[relative] ?? readFileSync(path.join(ROOT, relative), "utf8");
+    },
+  });
+
+  assert.equal(result.verdict, "failed");
+  assert.ok(
+    result.findings.includes("clearing_kind_withholds_substate:tree:not_grown"),
+    `expected clearing_kind_withholds_substate:tree:not_grown, got ${result.findings.join(", ")}`,
+  );
+});

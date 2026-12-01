@@ -72,7 +72,42 @@ export const SOURCES = Object.freeze({
   catalog: "integrations/stardew/src/Core/Policy/FarmhandActionDefinitions.cs",
   /** The free-tile word, resolved rather than restated. */
   noOccupant: "integrations/stardew/src/Core/Policy/FarmhandForEachHealing.cs",
+  /** The target discovery families whose exclusions can withhold part of a cleared kind. */
+  discovery: "integrations/stardew/farmhandtargetdiscovery.cs",
+  /** The controller helpers that return named exclusion reasons for a discovery family. */
+  controller: "integrations/stardew/farmhandexecutioncontroller.cs",
+  /** The closed exclusion reason constants. */
+  exclusionReasons: "integrations/stardew/src/Core/Policy/DiscoveryExclusionReasons.cs",
 });
+
+/**
+ * Substates excluded by one `Clears(kind)` family because `TileOccupancy.Of` routes that substate to its own
+ * separate occupant kind, which must itself be published AND cleared by an action in `Clears(...)`.
+ */
+export const PARTITIONED_CLEARING_EXCLUSIONS = Object.freeze({
+  "tree:stump": "tree_stump",
+  "tree:not_grown": "tree_sapling",
+});
+
+/**
+ * Exclusions on a `Clears(kind)` target family that do NOT leave a clearable substate unaddressed:
+ *   - `already_tapped` on `tree`: `Tree.performToolAction` natively returns `false` while tapped (`Tree.cs:1116`).
+ *   - `dead` on `tree`: `Tree.performToolAction` natively returns `false` at `health <= 0` (`Tree.cs:1081`).
+ *   - `tool_insufficient` on resource clumps: actor lacks the upgrade tier required to swing.
+ */
+export const ALLOWED_CLEARING_EXCLUSIONS = Object.freeze([
+  "tree:already_tapped",
+  "tree:dead",
+  "stump:tool_insufficient",
+  "hollow_log:tool_insufficient",
+  "meteorite:tool_insufficient",
+  "boulder:tool_insufficient",
+  "quarry_boulder:tool_insufficient",
+  "mine_rock_1:tool_insufficient",
+  "mine_rock_2:tool_insufficient",
+  "mine_rock_3:tool_insufficient",
+  "mine_rock_4:tool_insufficient",
+]);
 
 /** Comments are not code; a word quoted in a doc comment is not published. */
 export function stripComments(source) {
@@ -247,6 +282,102 @@ export function enclosingActionId(code, at) {
 }
 
 /**
+ * Every `E("<actionId>", ...)` target family in `FarmhandActionDefinitions.cs` (`actionId -> targetFamily`).
+ * Reads parameter position from `E(...)` (`targetFamily` literal when present).
+ */
+export function actionTargetFamilies(catalogSource) {
+  const code = stripComments(catalogSource);
+  const families = new Map();
+  for (let index = 0; ; ) {
+    const call = nextCallArguments(code, "E(", index);
+    if (call === null) break;
+    index = call.next;
+    const idMatch = /^"([a-z0-9_]+)"$/u.exec(call.arguments[0] ?? "");
+    if (idMatch === null) continue;
+    const familyArg = call.arguments[5];
+    const familyMatch = /^"([A-Za-z0-9_]+)"$/u.exec(familyArg ?? "");
+    if (familyMatch !== null) families.set(idMatch[1], familyMatch[1]);
+  }
+  return families;
+}
+
+/**
+ * Every `DiscoveryExclusionReasons.<Name>` recorded for each target family in discovery/controller sources.
+ * Handles both direct `exclusions.Record("family", DiscoveryExclusionReasons.X)` and helper calls
+ * `string? x = ExecutionManager.Helper(...); ... exclusions.Record("family", x);`.
+ */
+export function familyExclusionReasons({ discoverySource, controllerSource = "", exclusionSource = "" }) {
+  const reasonsByConst = constantsIn(exclusionSource);
+  const resolveConst = (name) => reasonsByConst.get(name) ?? name;
+  const discoveryCode = stripComments(discoverySource);
+  const controllerCode = stripComments(controllerSource);
+  const byFamily = new Map();
+  const add = (family, reason) => {
+    const list = byFamily.get(family) ?? [];
+    if (!list.includes(reason)) list.push(reason);
+    byFamily.set(family, list);
+  };
+  for (const match of discoveryCode.matchAll(/exclusions\.Record\(\s*"([A-Za-z0-9_]+)"\s*,\s*([^)]+)\)/gu)) {
+    const family = match[1];
+    const expr = match[2].trim();
+    const direct = /^DiscoveryExclusionReasons\.([A-Za-z0-9_]+)$/u.exec(expr);
+    if (direct !== null) {
+      add(family, resolveConst(direct[1]));
+      continue;
+    }
+    const helperScopeStart = Math.max(0, match.index - 400);
+    const localContext = discoveryCode.slice(helperScopeStart, match.index);
+    const helperPattern = new RegExp(`\\b${expr}\\s*=\\s*(?:[A-Za-z0-9_]+\\.)?([A-Za-z0-9_]+)\\s*\\(`, "gu");
+    const helperMatches = [...localContext.matchAll(helperPattern)];
+    const helperName = helperMatches[helperMatches.length - 1]?.[1] ?? null;
+    if (helperName === null) continue;
+    const helperBody = memberBody(controllerCode, helperName, `${helperName}(`);
+    if (helperBody === null) continue;
+    for (const ret of helperBody.matchAll(/DiscoveryExclusionReasons\.([A-Za-z0-9_]+)/gu))
+      add(family, resolveConst(ret[1]));
+  }
+  return byFamily;
+}
+
+/** Every `Clears(...)` kind whose entire action set excludes a substate without splitting `TileOccupancy` or explaining why. */
+export function clearingExclusionFindings({
+  cleared,
+  published = null,
+  actionFamilies,
+  familyExclusions,
+  allowed = ALLOWED_CLEARING_EXCLUSIONS,
+  partitioned = PARTITIONED_CLEARING_EXCLUSIONS,
+}) {
+  if (!cleared || !actionFamilies || !familyExclusions) return [];
+  const findings = [];
+  const observedPairs = new Set();
+  for (const [kind, actions] of cleared.entries()) {
+    if (actions.length === 0) continue;
+    const perActionReasons = actions.map((actionId) => {
+      const family = actionFamilies.get(actionId);
+      return new Set(family ? (familyExclusions.get(family) ?? []) : []);
+    });
+    const sharedReasons = [...perActionReasons[0]].filter((reason) => perActionReasons.every((set) => set.has(reason)));
+    for (const reason of sharedReasons) {
+      const pair = `${kind}:${reason}`;
+      observedPairs.add(pair);
+      if (Object.hasOwn(partitioned, pair)) {
+        const partitionedKind = partitioned[pair];
+        const isPublished = published === null || published.has(partitionedKind);
+        const isCleared = (cleared.get(partitionedKind)?.length ?? 0) > 0;
+        if (!isPublished || !isCleared) findings.push(`clearing_kind_withholds_substate:${pair}`);
+        continue;
+      }
+      if (!allowed.includes(pair)) findings.push(`clearing_kind_withholds_substate:${pair}`);
+    }
+  }
+  for (const pair of allowed) {
+    if (!observedPairs.has(pair)) findings.push(`partial_clearing_exclusion_stale:${pair}`);
+  }
+  return findings;
+}
+
+/**
  * Every occupant a `Clears(...)` declaration names, in catalog order.
  *
  * The read itself is <see cref="clearingDeclarations"/>: this is the word map alone, for the callers that only need the
@@ -409,7 +540,8 @@ export function checkStardewClearingVocabulary({
   const clumpWords = clumpWordsOf(read(SOURCES.clumps), constants);
   for (const [kind, from] of clumpWords.words) if (!published.words.has(kind)) published.words.set(kind, from);
 
-  const clearing = clearingDeclarations(read(SOURCES.catalog), constants);
+  const catalogSource = read(SOURCES.catalog);
+  const clearing = clearingDeclarations(catalogSource, constants);
   const cleared = clearing.cleared;
   const unclearable = vocabulary === "" ? null : unclearableKinds(vocabulary, constants);
   const declared = vocabulary === "" ? null : declaredKinds(vocabulary, constants);
@@ -427,6 +559,32 @@ export function checkStardewClearingVocabulary({
       `clearing_declarations_unparsed:blocks=${clearing.blocks};declarations=${cleared.size};position=${clearing.position}`,
     ];
     return result;
+  }
+  const optionalRead = (relative) => {
+    try {
+      return read(relative);
+    } catch {
+      return "";
+    }
+  };
+  const discoverySource = optionalRead(SOURCES.discovery);
+  if (discoverySource !== "") {
+    const actionFamilies = actionTargetFamilies(catalogSource);
+    const familyExclusions = familyExclusionReasons({
+      discoverySource,
+      controllerSource: optionalRead(SOURCES.controller),
+      exclusionSource: optionalRead(SOURCES.exclusionReasons),
+    });
+    const exclusionFindings = clearingExclusionFindings({
+      cleared,
+      published: published.words,
+      actionFamilies,
+      familyExclusions,
+    });
+    if (exclusionFindings.length > 0) {
+      result.findings.push(...exclusionFindings);
+      result.verdict = "failed";
+    }
   }
   result.unresolved = [...published.unresolved, ...clumpWords.unresolved];
   if (result.unresolved.length > 0) {

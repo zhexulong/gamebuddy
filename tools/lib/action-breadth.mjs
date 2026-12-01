@@ -1,6 +1,10 @@
 /**
  * How much of the action surface one run COULD address did it actually use.
  *
+ * PRODUCT PURPOSE. Breadth here is NOT about penalizing a companion for spending most of a day on one main chore
+ * when the day calls for it; rather, `actionBreadth` exists primarily to constrain live-run task design so that every
+ * published action actually gets exercised and verified in live-run scenarios instead of remaining untested dead code.
+ *
  * WHY THIS EXISTS. Measured 2026-11-07 on `round39`: the bundle reported `executionTrace: { ok: true, rows: 124 }`
  * and a session verdict of `completed`, and the run was judged on its other clauses. Those 124 executions were 15
  * distinct actions, one (`cut_weeds`, 32 executions) held a quarter of them - and nothing in the artifact said so.
