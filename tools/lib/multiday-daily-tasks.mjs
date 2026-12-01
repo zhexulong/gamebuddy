@@ -1227,6 +1227,27 @@ export function countPriorMultidayRuns(root) {
  * single-player runner until the co-op runner needed to say the same sentence through the teammate's mouth - two copies
  * of one table is how `town_errand` came to hand a day the literal string "undefined" instead of a task.
  */
+/**
+ * WHICH PUBLISHED SENTENCES NAME AN ORIENTATION.
+ *
+ * No task declares an orientation as a public fact: the judge measures width by height, so a sentence that says 「横着」 makes a
+ * claim nothing can contradict. Measured 2026-12-01 (run 68): clear_and_plant_long_patch said 「门口横着开一条长地，3 格宽、20 格
+ * 长」, she built 10x2 with 55 of 60 tiles worked - the transpose of the judged patch - and the sentence had told her to.
+ *
+ * The population is every entry of this map, and it is a parameter so a test can hand it a bad sentence and watch the rule fire
+ * without editing a task. A caller that passes nothing checks what the module actually publishes.
+ */
+export const ORIENTATION_WORDS = Object.freeze(["横着", "横向", "竖着", "纵向"]);
+
+export function orientationWordsInPrompts(prompts = DAILY_TASK_PROMPT_ZH) {
+  const named = [];
+  for (const [taskId, sentence] of Object.entries(prompts ?? {})) {
+    const said = ORIENTATION_WORDS.filter((word) => String(sentence).includes(word));
+    if (said.length > 0) named.push(Object.freeze({ taskId, words: Object.freeze(said), sentence: String(sentence) }));
+  }
+  return Object.freeze(named);
+}
+
 export const DAILY_TASK_PROMPT_ZH = Object.freeze({
   // A QUANTITY, NOT A PART OF THE FARM. This day used to say 「东头那片地该收拾了」 - a compass end of a farm whose
   // partition no published family states, so she was asked to hold a place the world never gave her. What a clearing

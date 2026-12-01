@@ -850,26 +850,29 @@ test("the recorded corpus says how many later days a constraint like this one co
   );
 });
 
-test("no_sentence_names_a_direction_its_geometry_denies", () => {
-  // THE DEFECT THIS PINS: `clear_and_plant_long_patch` said 「门口横着开一条长地，3 格宽、20 格长」 - 横着 is wide-and-short while
+test("no_sentence_names_a_direction_its_geometry_denies", async () => {
+  // THE DEFECT THIS PINS: clear_and_plant_long_patch said 「门口横着开一条长地，3 格宽、20 格长」 - 横着 is wide-and-short while
   // 3 wide by 20 long is narrow-and-tall. Measured 2026-12-01 (run 68): she built 10x2 with 55 of 60 tiles worked, the
   // transpose of what the judge measures, and the sentence had told her to.
   //
-  // The population is the module's own declarations: every entry whose sentence carries a direction word is checked against
-  // the geometry that entry declares, so a new task with a stray 横着/竖着 fails here instead of costing a run.
-  const source = readFileSync(fileURLToPath(new URL("./multiday-daily-tasks.mjs", import.meta.url)), "utf8");
-  const sentences = [...source.matchAll(/clear_and_plant_long_patch: `([^`]+)`/gu)].map((match) => match[1]);
-  assert.ok(sentences.length > 0, "the strip's sentence was found");
-  const width = Number((source.match(/CLEAR_AND_PLANT_PATCH = Object\.freeze\(\{\s*width: (\d+)/u) ?? [])[1]);
-  const height = Number((source.match(/CLEAR_AND_PLANT_PATCH = Object\.freeze\(\{[\s\S]*?height: (\d+)/u) ?? [])[1]);
-  assert.ok(Number.isFinite(width) && Number.isFinite(height), "the declared geometry was read");
-  const forbidden = height > width ? ["横着", "横向"] : ["竖着", "纵向"];
-  for (const sentence of sentences) {
-    for (const word of forbidden) {
-      assert.ok(
-        !sentence.includes(word),
-        `the sentence says ${word} while its geometry is ${width} wide by ${height} long: ${sentence}`,
-      );
-    }
-  }
+  // TWO DIRECTIONS, because a rule that only reads today's tree proves nothing: the module's own population must be clean, and
+  // a synthetic sentence that names an orientation must be caught. The second one is why this rule is written as a population
+  // over every published task rather than over the one key that failed.
+  const module = await import("./multiday-daily-tasks.mjs");
+  assert.deepEqual(
+    module.orientationWordsInPrompts(),
+    [],
+    "a published task sentence names an orientation the judge cannot contradict",
+  );
+
+  const caught = module.orientationWordsInPrompts({
+    clear_and_plant_long_patch: "门口横着开一条长地，3 格宽、20 格长",
+    tend_the_animals: "去看看牲口。",
+  });
+  assert.equal(caught.length, 1, "exactly the offending task is named");
+  assert.equal(caught[0].taskId, "clear_and_plant_long_patch");
+  assert.deepEqual([...caught[0].words], ["横着"]);
+
+  const otherTask = module.orientationWordsInPrompts({ buy_seeds_and_expand_plot: "往南边竖着再开一列" });
+  assert.equal(otherTask[0]?.taskId, "buy_seeds_and_expand_plot", "the rule is not limited to the task that failed");
 });
