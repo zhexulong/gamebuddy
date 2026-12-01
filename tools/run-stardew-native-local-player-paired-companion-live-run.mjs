@@ -58,41 +58,52 @@
  * either side is `not_measured`: a fabricated 0 compares equal to another fabricated 0 and would read as "same tick".
  */
 
-import { appendFileSync, existsSync, mkdirSync, readFileSync, renameSync, statSync, writeFileSync } from "node:fs";
-import { readdirSync } from "node:fs";
-import { DatabaseSync as PairedSqliteDatabase } from "node:sqlite";
+import {
+  appendFileSync,
+  existsSync,
+  mkdirSync,
+  readdirSync,
+  readFileSync,
+  renameSync,
+  statSync,
+  writeFileSync,
+} from "node:fs";
 import { dirname, join } from "node:path";
-
+import { DatabaseSync as PairedSqliteDatabase } from "node:sqlite";
+// WHICH ACTIONS THE DAY WAS MADE OF, not only how many: the single-player lane has measured this since
+// `lib/action-breadth.mjs` existed, and the paired lane never called it - so a companion who spent her day on one action
+// read exactly like a rich day (measured 2026-11-29: `paired-verify-29` was 99 scythe swings, 29 rock breaks and one
+// till/plant/water pass, and no reading named the concentration).
+import { measureActionBreadth, unmeasuredActionBreadth } from "./lib/action-breadth.mjs";
+import { summarizeActionCadence } from "./lib/action-cadence.mjs";
+import { assessCompanionBehaviourRubric } from "./lib/companion-behaviour-rubric.mjs";
+import { assessCompanionInteraction } from "./lib/companion-interaction-gate.mjs";
+import { judgeDaysOverTheirSpans } from "./lib/day-purpose-population.mjs";
+// IS THE NARRATIVE WORTH KEEPING? The single-player lane judges every compartment against the historian's own
+// obligations (no role labels, no transcript references, a title and a p1 present). The paired lane stored the
+// compartments and never read them, so a chapter that named the player by role read exactly like a good one.
+import { checkHistorianRubric } from "./lib/historian-rubric.mjs";
+import { summarizeHostLogAccounts } from "./lib/host-log-accounts.mjs";
+// IS THE RUNTIME THE TREE? The paired lane executes `host/dist-test`, and this session has already read three builds
+// that were not the source it believed it was testing (a stale installed copy, a bundle missing the very field just
+// added). The single-player lane has asked this question since `live-run-artifact-freshness.mjs`; the answer travels
+// with the report now, so a reading can be discounted on sight instead of after an investigation.
+import { assessLiveRunArtifactFreshness } from "./lib/live-run-artifact-freshness.mjs";
+import { appendTurnMemory, summarizeHostMemory, turnMemoryPoint } from "./lib/live-run-memory.mjs";
 import {
   installLiveRunInterrupt,
   killedReasonCode,
   reclamationRecord,
   writeKilledRunRecord,
 } from "./lib/live-run-teardown.mjs";
-import { appendTurnMemory, summarizeHostMemory, turnMemoryPoint } from "./lib/live-run-memory.mjs";
-import { assessCompanionBehaviourRubric } from "./lib/companion-behaviour-rubric.mjs";
-import { describeEvidenceBundle } from "./live-run/game/evidence-bundle.mjs";
-import { DIALOGUE_REPLY_WINDOW_MS } from "./live-run/game/dialogue-reply-window.mjs";
-import { assessCompanionInteraction } from "./lib/companion-interaction-gate.mjs";
-import { judgeUncrossedNight } from "./live-run/game/night-verdict.mjs";
-import { describeTurnSettled, presentedReplyOf } from "./live-run/game/turn-settled.mjs";
-import { sleepWitnessesFromReceipts } from "./live-run/game/night-witness.mjs";
-import { smapiLogPaths } from "./live-run/game/game-locale-attribution.mjs";
-import { readModLogSource } from "./live-run/game/mod-log-decoding.mjs";
-import { truncationsForDeliveredBubbles } from "./live-run/game/companion-bubble-log.mjs";
 import { collectMemoryCacheLedger, describeMemoryCacheLedger } from "./lib/memory-cache-ledger.mjs";
+import { assessMorningLiveness } from "./lib/morning-liveness.mjs";
 import {
   NIGHT_CAUSE_SLEEP,
   parseReceiptEvidence,
   worldDayStartsFromFacts,
   worldNightEndingsFromFacts,
 } from "./lib/multiday-baseline.mjs";
-import {
-  awaitCompanionPlacement,
-  readPlacementHandshake,
-  readPlacementRecords,
-  tileKey,
-} from "./lib/paired-companion-placement.mjs";
 // THE DAY'S WORK IS THE SINGLE-PLAYER ROTATION, not four micro-actions invented here: `dayTaskSchedule` already owns
 // what a day asks for and which of its days the evidence can decide, and a co-op day has no reason to ask something else.
 import {
@@ -102,57 +113,16 @@ import {
   DAILY_TASK_ROTATION,
   dayTaskSchedule,
 } from "./lib/multiday-daily-tasks.mjs";
-import { seedShortageFact } from "./lib/seed-shortage.mjs";
-import { judgeDaysOverTheirSpans } from "./lib/day-purpose-population.mjs";
-import { gateWeightsFrom } from "./live-run/game/gate-severity.mjs";
-import { judgeTaskPurpose } from "./lib/task-purpose.mjs";
-import { estimateTaskPoolAtOpening } from "./live-run/game/task-pool-feasibility.mjs";
-// THE SCHEDULED LINES ARE THE SINGLE-PLAYER ONES. `planGateDeliveries` owns WHEN the teammate may say them and
-// `gate.assert` owns whether her answer was the one the gate exists for; a co-op session has no reason to ask different
-// questions at the same hours.
-import { SCHEDULED_DIALOGUE_GATES, planGateDeliveries, scheduledClockGatesForDay } from "./live-run/dialogue-gates.mjs";
-import { sessionIdFromSessionRecord } from "./live-run/game/agent-session-record.mjs";
-import { programExecutionRows } from "./live-run/game/execution-trace.mjs";
-import { describePresentationPiece } from "./live-run/game/presentation-piece-time.mjs";
-import { executionsFromJournalEvents } from "./lib/stardew-body-program-journal.mjs";
-import { summarizeActionCadence } from "./lib/action-cadence.mjs";
-// WHICH ACTIONS THE DAY WAS MADE OF, not only how many: the single-player lane has measured this since
-// `lib/action-breadth.mjs` existed, and the paired lane never called it - so a companion who spent her day on one action
-// read exactly like a rich day (measured 2026-11-29: `paired-verify-29` was 99 scythe swings, 29 rock breaks and one
-// till/plant/water pass, and no reading named the concentration).
-import { measureActionBreadth, unmeasuredActionBreadth } from "./lib/action-breadth.mjs";
-// THE RECORD HAS TO BE COMPLETE, not only present: the single-player lane has published this identity since
-// execution-trace.mjs existed, and the paired lane published neither half, so a run whose program journal went
-// unread looked exactly like a run that did nothing.
-import { executionTraceInvariant } from "./live-run/game/execution-trace.mjs";
-// IS THE RUNTIME THE TREE? The paired lane executes `host/dist-test`, and this session has already read three builds
-// that were not the source it believed it was testing (a stale installed copy, a bundle missing the very field just
-// added). The single-player lane has asked this question since `live-run-artifact-freshness.mjs`; the answer travels
-// with the report now, so a reading can be discounted on sight instead of after an investigation.
-import { assessLiveRunArtifactFreshness } from "./lib/live-run-artifact-freshness.mjs";
-// WHAT REACHED THE PLAYER, and what the assembler refused to read as her speech. The single-player lane has published
-// this since `turn-speech.mjs`; without it a run cannot tell "she said one long paragraph" from "the bubble was never
-// delivered", and the paired stance gate reads the same text either way.
-import { readBubbleCadence, readDeliveredBubbles } from "./live-run/game/turn-speech.mjs";
-// IS THE NARRATIVE WORTH KEEPING? The single-player lane judges every compartment against the historian's own
-// obligations (no role labels, no transcript references, a title and a p1 present). The paired lane stored the
-// compartments and never read them, so a chapter that named the player by role read exactly like a good one.
-import { checkHistorianRubric } from "./lib/historian-rubric.mjs";
-// WAS THE FAMILY EVER PUBLISHED? Recorded at every observation, because the question is about the world the run was
-// given - and a companion who walks around an obstacle reads the same whether the target existed or not.
-import { appendSnapshotSample, summarizeSnapshotCensus } from "./live-run/game/snapshot-census.mjs";
-import { readObservationUsage } from "./live-run/game/observation-usage.mjs";
-import { summarizeHostLogAccounts } from "./lib/host-log-accounts.mjs";
-import { assessMorningLiveness } from "./lib/morning-liveness.mjs";
-import { summarizeRunCost } from "./lib/run-cost-account.mjs";
-import { openAgentDrivenSession } from "./lib/stardew-multiplayer-agent-runtime.mjs";
-import { summarizeSystemFindings } from "./lib/system-findings.mjs";
 import {
-  planPollCount,
-  readToolTiming,
-  TOOL_TIMING_CATEGORIES as PAIRED_TOOL_TIMING_CATEGORIES,
-} from "./lib/tool-timing.mjs";
-import { publishCadence } from "./live-run/game/action-cadence-reading.mjs";
+  awaitCompanionPlacement,
+  readPlacementHandshake,
+  readPlacementRecords,
+  tileKey,
+} from "./lib/paired-companion-placement.mjs";
+import { summarizeRunCost } from "./lib/run-cost-account.mjs";
+import { seedShortageFact } from "./lib/seed-shortage.mjs";
+import { executionsFromJournalEvents } from "./lib/stardew-body-program-journal.mjs";
+import { openAgentDrivenSession } from "./lib/stardew-multiplayer-agent-runtime.mjs";
 import { observeFresh, readNativeClientConfig } from "./lib/stardew-native-smoke-harness-v1.mjs";
 import {
   gameClockHhmmFromMs,
@@ -162,6 +132,46 @@ import {
   receiptTargetTile,
   snapshotClock,
 } from "./lib/stardew-player-probe-driver.mjs";
+import { summarizeSystemFindings } from "./lib/system-findings.mjs";
+import { judgeTaskPurpose } from "./lib/task-purpose.mjs";
+import {
+  TOOL_TIMING_CATEGORIES as PAIRED_TOOL_TIMING_CATEGORIES,
+  planPollCount,
+  readToolTiming,
+} from "./lib/tool-timing.mjs";
+// THE SCHEDULED LINES ARE THE SINGLE-PLAYER ONES. `planGateDeliveries` owns WHEN the teammate may say them and
+// `gate.assert` owns whether her answer was the one the gate exists for; a co-op session has no reason to ask different
+// questions at the same hours.
+import { planGateDeliveries, SCHEDULED_DIALOGUE_GATES, scheduledClockGatesForDay } from "./live-run/dialogue-gates.mjs";
+import { publishCadence } from "./live-run/game/action-cadence-reading.mjs";
+import { sessionIdFromSessionRecord } from "./live-run/game/agent-session-record.mjs";
+import { truncationsForDeliveredBubbles } from "./live-run/game/companion-bubble-log.mjs";
+import { DIALOGUE_REPLY_WINDOW_MS } from "./live-run/game/dialogue-reply-window.mjs";
+import { describeEvidenceBundle } from "./live-run/game/evidence-bundle.mjs";
+// THE RECORD HAS TO BE COMPLETE, not only present: the single-player lane has published this identity since
+// execution-trace.mjs existed, and the paired lane published neither half, so a run whose program journal went
+// unread looked exactly like a run that did nothing.
+import { executionTraceInvariant, programExecutionRows } from "./live-run/game/execution-trace.mjs";
+import { smapiLogPaths } from "./live-run/game/game-locale-attribution.mjs";
+import { gateWeightsFrom } from "./live-run/game/gate-severity.mjs";
+import { readModLogSource } from "./live-run/game/mod-log-decoding.mjs";
+import { judgeUncrossedNight } from "./live-run/game/night-verdict.mjs";
+import { sleepWitnessesFromReceipts } from "./live-run/game/night-witness.mjs";
+import { readObservationUsage } from "./live-run/game/observation-usage.mjs";
+import {
+  promptDeliveredAtFromSessionJsonl,
+  waitForCompanionSpeech,
+} from "./live-run/game/paired-session-speech-gate.mjs";
+import { describePresentationPiece } from "./live-run/game/presentation-piece-time.mjs";
+// WAS THE FAMILY EVER PUBLISHED? Recorded at every observation, because the question is about the world the run was
+// given - and a companion who walks around an obstacle reads the same whether the target existed or not.
+import { appendSnapshotSample, summarizeSnapshotCensus } from "./live-run/game/snapshot-census.mjs";
+import { estimateTaskPoolAtOpening } from "./live-run/game/task-pool-feasibility.mjs";
+import { describeTurnSettled } from "./live-run/game/turn-settled.mjs";
+// WHAT REACHED THE PLAYER, and what the assembler refused to read as her speech. The single-player lane has published
+// this since `turn-speech.mjs`; without it a run cannot tell "she said one long paragraph" from "the bubble was never
+// delivered", and the paired stance gate reads the same text either way.
+import { readBubbleCadence, readDeliveredBubbles } from "./live-run/game/turn-speech.mjs";
 
 /**
  * The Host player's script wire (`integrations/stardew/HostPlayerScript.cs`). The run writes this schema and the Mod
@@ -1629,9 +1639,7 @@ function resolveHostLog(traceDir) {
   for (const path of candidates) {
     try {
       return readFileSync(path, "utf8");
-    } catch {
-      continue;
-    }
+    } catch {}
   }
   return null;
 }
@@ -2189,7 +2197,7 @@ export async function runPairedLiveRun({
       payload: { ...described.line, locale: locale ?? null },
     });
   };
-  let sessionGeneration = 0;
+  const sessionGeneration = 0;
   const factsByGeneration = new Map();
   const onFact = (fact) => {
     const currentNow = now();
@@ -3760,151 +3768,7 @@ function sessionLineCount(sessionJsonlPath) {
   }
 }
 
-export function promptDeliveredAtFromSessionJsonl({ sessionJsonlPath, fromLineIndex = 0, promptText }) {
-  if (
-    typeof sessionJsonlPath !== "string" ||
-    sessionJsonlPath.length === 0 ||
-    typeof promptText !== "string" ||
-    promptText.length === 0 ||
-    !existsSync(sessionJsonlPath)
-  )
-    return { gated: false, deliveredAtMs: null };
-  let lines;
-  try {
-    lines = readFileSync(sessionJsonlPath, "utf8")
-      .split(/\r?\n/u)
-      .filter((line) => line.length > 0);
-  } catch {
-    return { gated: false, deliveredAtMs: null };
-  }
-  for (let i = Math.max(0, fromLineIndex); i < lines.length; i += 1) {
-    let record;
-    try {
-      record = JSON.parse(lines[i]);
-    } catch {
-      continue;
-    }
-    const message = record?.message ?? record;
-    if (record?.type !== "message" || message?.role !== "user") continue;
-    const text = Array.isArray(message.content)
-      ? message.content.map((part) => (typeof part?.text === "string" ? part.text : "")).join("\n")
-      : String(message.content ?? "");
-    if (!text.includes(promptText)) continue;
-    const parsed = Date.parse(record?.timestamp ?? "");
-    const fallbackMs = Number.isFinite(message?.timestamp) ? message.timestamp : null;
-    return { gated: true, deliveredAtMs: Number.isFinite(parsed) ? parsed : fallbackMs };
-  }
-  // THE LINE INDEX IS A HINT, NOT A FACT: the session file is REWRITTEN as history folds, so a prompt delivered before the
-  // recorded mark can sit behind it. `paired-verify-71` answered null for a prompt its own session held (选择恐惧症 twice),
-  // and the stance reading then said the question never arrived. The whole file is scanned once as the fallback, and the answer
-  // says which search found it so a stale index is visible rather than silent.
-  for (let i = 0; i < Math.min(Math.max(0, fromLineIndex), lines.length); i += 1) {
-    let record;
-    try {
-      record = JSON.parse(lines[i]);
-    } catch {
-      continue;
-    }
-    const message = record?.message ?? record;
-    if (record?.type !== "message" || message?.role !== "user") continue;
-    const text = Array.isArray(message.content)
-      ? message.content.map((part) => (typeof part?.text === "string" ? part.text : "")).join("\n")
-      : String(message.content ?? "");
-    if (!text.includes(promptText)) continue;
-    const parsed = Date.parse(record?.timestamp ?? "");
-    const fallbackMs = Number.isFinite(message?.timestamp) ? message.timestamp : null;
-    return { gated: true, deliveredAtMs: Number.isFinite(parsed) ? parsed : fallbackMs, foundFromHead: true };
-  }
-  return { gated: true, deliveredAtMs: null };
-}
-
-export async function waitForCompanionSpeech({
-  receipts = [],
-  fromIndex = 0,
-  presentationPieces = [],
-  fromPresentationIndex = 0,
-  sessionJsonlPath = null,
-  fromSessionLineIndex = 0,
-  promptText = null,
-  dispatchedAtMs = null,
-  timeoutMs,
-  now,
-  pollMs,
-}) {
-  const deadline = now() + timeoutMs;
-  // THE ORDER IS THE MARK, NOT THE FILE. `fromIndex` is taken before the question is sent, so any receipt or bubble after
-  // it belongs to this turn; the probe below only says whether the question reached her. It used to GATE the search, and
-  // when the prompt was not found from the recorded line index - the session file is rewritten as history folds - the
-  // loop never looked at her reply at all. `paired-verify-27` recorded `companion_never_answered:150000` for a farmer who
-  // had answered in the game's own chat 77 s earlier, so the ordering authority is this process's clock.
-  // WHEN THE LINE REACHED HER, which is a different question from when her answer arrived.
-  const questionDeliveredAtMs = promptDeliveredAtFromSessionJsonl({
-    sessionJsonlPath,
-    fromLineIndex: fromSessionLineIndex,
-    promptText,
-  }).deliveredAtMs;
-  const since = Number.isFinite(dispatchedAtMs) ? dispatchedAtMs : -Infinity;
-  while (now() < deadline) {
-    const said = receipts
-      .slice(fromIndex)
-      .find(
-        (receipt) =>
-          receipt.actionId === "send_multiplayer_chat" &&
-          (!Number.isFinite(receipt?.atEpochMs) || receipt.atEpochMs >= since),
-      );
-    if (said !== undefined) {
-      const text = chatTextOfReceipt(said);
-      return Object.freeze({
-        arrived: true,
-        text,
-        bubbles: text ? Object.freeze([text]) : undefined,
-        actionId: said.actionId,
-        questionDeliveredAtMs,
-        answerDeliveredAtMs: Number.isFinite(said?.atEpochMs) ? said.atEpochMs : null,
-        answerPresentedAtMs: now(),
-      });
-    }
-    const presentedReply = presentedReplyOf({ presentationPieces, fromPresentationIndex, sinceMs: since });
-    if (presentedReply !== null) {
-      return Object.freeze({
-        arrived: true,
-        text: presentedReply.text,
-        bubbles: presentedReply.bubbles,
-        actionId: "companion_presentation",
-        questionDeliveredAtMs,
-        answerDeliveredAtMs: presentedReply.answerDeliveredAtMs,
-        answerPresentedAtMs: now(),
-      });
-    }
-    await new Promise((resolveDelay) => setTimeout(resolveDelay, pollMs));
-  }
-  // THE LAST SWEEP, BEFORE CALLING IT SILENCE. A companion mid-program can answer after the window, and the bare
-  // `never_answered` reads the same whether she said nothing at all or spoke a minute too late - two different facts
-  // for the next reader (`paired-verify-45`: `arrived: false` on a run whose own SMAPI log carries 14 bubbles). The
-  // window stays the window; what changes is that silence and lateness stop sharing one word.
-  const lateSaid = receipts
-    .slice(fromIndex)
-    .find(
-      (receipt) =>
-        receipt.actionId === "send_multiplayer_chat" &&
-        (!Number.isFinite(receipt?.atEpochMs) || receipt.atEpochMs >= since),
-    );
-  const lateBubbles = presentationPieces
-    .slice(fromPresentationIndex)
-    .filter((piece) => !Number.isFinite(piece?.atMs) || piece.atMs >= since)
-    .map((piece) => String(piece?.text ?? "").trim())
-    .filter((text) => text.length > 0);
-  if (lateSaid !== undefined || lateBubbles.length > 0) {
-    const lateText = lateSaid === undefined ? null : chatTextOfReceipt(lateSaid);
-    return Object.freeze({
-      arrived: false,
-      text: lateText ?? (lateBubbles.length > 0 ? lateBubbles.join("\n") : null),
-      bubbles: lateBubbles.length > 0 ? Object.freeze(lateBubbles) : undefined,
-      reasonCode: `companion_answered_late:${timeoutMs}`,
-    });
-  }
-  return Object.freeze({ arrived: false, text: null, reasonCode: `companion_never_answered:${timeoutMs}` });
-}
+export { promptDeliveredAtFromSessionJsonl, waitForCompanionSpeech };
 
 /**
  * The single lane's own assessment of what she said, imported rather than re-derived.
