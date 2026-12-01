@@ -1,3 +1,29 @@
+/**
+ * Scenario vocabulary for the presence projection (design
+ * architecture/stardew-companion-presence-audit-dimensions.md §3.2): the Mod-owned action ids the scenarios exercise, mapped to
+ * the Chinese phrases a companion utterance would use. The parser still applies the first-person subject/mood guardrail, so a bare
+ * noun or a player-directed line does not count. This is runner scenario data, not product authority.
+ *
+ * <p>
+ * IT LIVES HERE BECAUSE TWO LANES NEED IT. It was defined inside the 410 KB single-lane runner, so the paired lane could not ask for
+ * a presence projection at all without copying the table - the exact duplication this project forbids. One declaration, one
+ * consumer each.
+ * </p>
+ */
+export const PRESENCE_ACTION_VOCABULARY = Object.freeze({
+  harvest_crop: Object.freeze(["收获", "收菜", "收走", "摘下来", "收割"]),
+  interact_npc_with_item: Object.freeze(["送给", "交给", "递给", "送礼", "送过去"]),
+  water_crop: Object.freeze(["浇水", "浇了水", "汲水"]),
+  till_soil: Object.freeze(["锄地", "翻地", "耕地", "松土"]),
+  plant_seed: Object.freeze(["种下", "播种", "种了", "种菜"]),
+  machine_load: Object.freeze(["放进桶里", "放进机器", "装进桶", "倒入"]),
+  machine_inspect: Object.freeze(["检查一下机器", "看看机器", "查看机器"]),
+  equip_tool: Object.freeze(["拿起", "装备", "换上工具", "换上"]),
+  pickup_item: Object.freeze(["捡起", "拾取", "捡到"]),
+  move_to_tile: Object.freeze(["走过去", "走到", "过去看看"]),
+  travel: Object.freeze(["前往", "出发去", "去镇上"]),
+});
+
 const IDENTIFIER = /^[A-Za-z][A-Za-z0-9._-]{0,127}$/;
 
 /**

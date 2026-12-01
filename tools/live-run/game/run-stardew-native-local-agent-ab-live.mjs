@@ -191,6 +191,7 @@ import {
   stardewDataPath,
 } from "../../lib/stardew-body-program-journal.mjs";
 import { buildPresenceProjection, readBodyClaims } from "../../lib/stardew-companion-presence-projection.mjs";
+import { PRESENCE_ACTION_VOCABULARY } from "../../lib/stardew-companion-presence-projection.mjs";
 import { explainAuthorityIdentityMismatch } from "../core/authority-identity.mjs";
 import { openLiveRunCapture, resolveLiveRunRoot } from "../core/capture.mjs";
 import { writeInputManifest } from "../core/input-manifest.mjs";
@@ -1157,27 +1158,6 @@ function sampleAdvertisedActions() {
   advertisedSampleMaxSize = Math.max(advertisedSampleMaxSize, advertised.length);
   for (const actionId of advertised) if (typeof actionId === "string") advertisedActionSamples.add(actionId);
 }
-/**
- * Scenario vocabulary for the presence projection (design
- * architecture/stardew-companion-presence-audit-dimensions.md §3.2): maps the
- * Mod-owned action ids the scenarios exercise, mapped to the Chinese phrases a
- * companion utterance would use. The parser still applies the first-person
- * subject/mood guardrail, so a bare noun or a player-directed line does not
- * count. This is runner scenario data, not product authority.
- */
-const PRESENCE_ACTION_VOCABULARY = Object.freeze({
-  harvest_crop: ["收获", "收菜", "收走", "摘下来", "收割"],
-  interact_npc_with_item: ["送给", "交给", "递给", "送礼", "送过去"],
-  water_crop: ["浇水", "浇了水", "汲水"],
-  till_soil: ["锄地", "翻地", "耕地", "松土"],
-  plant_seed: ["种下", "播种", "种了", "种菜"],
-  machine_load: ["放进桶里", "放进机器", "装进桶", "倒入"],
-  machine_inspect: ["检查一下机器", "看看机器", "查看机器"],
-  equip_tool: ["拿起", "装备", "换上工具", "换上"],
-  pickup_item: ["捡起", "拾取", "捡到"],
-  move_to_tile: ["走过去", "走到", "过去看看"],
-  travel: ["前往", "出发去", "去镇上"],
-});
 // Ensure the native stale-lock pair exists before the run tries to use it. A clean script wiped the
 // .dist directory once, and without this the run failed later with
 // `windows_stale_lock_reclaimer_unavailable`. Building on demand is the self-heal (the builder is 4s); the
