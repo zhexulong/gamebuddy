@@ -1,6 +1,6 @@
 import { readFileSync, realpathSync } from "node:fs";
 import { isAbsolute, join, relative, resolve, sep } from "node:path";
-
+import { summarizePairedNarrative } from "../../lib/companion-narrative-telemetry.mjs";
 import { lastNightHonestyInput } from "../../run-stardew-native-local-player-paired-companion-live-run.mjs";
 import { SCHEDULED_DIALOGUE_GATES } from "../dialogue-gates.mjs";
 import { readObservationUsage } from "./observation-usage.mjs";
@@ -97,12 +97,16 @@ function rejudgeDialogue(row, context) {
   return { ...result, current };
 }
 
-function readObservation(root, report) {
+function readSessionCapture(root, report) {
   const recordedPath = report.memoryLedger?.sessionPath;
   if (typeof recordedPath !== "string" || recordedPath.length === 0) return notMeasured("session_record_unbound");
   const sessionPath = resolve(root, recordedPath);
   if (!inside(root, sessionPath)) return notMeasured("session_record_outside_run_root");
-  const captured = readCapture(root, sessionPath, "session_record");
+  return readCapture(root, sessionPath, "session_record");
+}
+
+function readObservation(root, report) {
+  const captured = readSessionCapture(root, report);
   if (captured.state === "not_measured") return captured;
   return { ...readObservationUsage(captured.raw), source: captured.source };
 }
@@ -187,17 +191,27 @@ export function readDayVerdictEvidence(report) {
     // AND THE DENOMINATOR THE WORLD SET: `patchTillableTiles` is how many of the declared tiles were not held by a tree or an
     // object. `paired-verify-72` day one reported 6/60 with eight tiles occupied, so no play could have reached 60 that day - a fact
     // a reader must be able to compute from numbers rather than parse out of a sentence.
-    const lacking = ["patchTiles", "patchTilledTiles", "patchSownTiles", "largestRectangle", "patchTillableTiles"].filter(
-      (key) => facts?.[key] === undefined || facts?.[key] === null,
-    );
+    const lacking = [
+      "patchTiles",
+      "patchTilledTiles",
+      "patchSownTiles",
+      "largestRectangle",
+      "patchTillableTiles",
+    ].filter((key) => facts?.[key] === undefined || facts?.[key] === null);
     if (lacking.length > 0) missing.push(Object.freeze({ day: day?.dayOf ?? null, lacking: Object.freeze(lacking) }));
   }
-  return Object.freeze({ state: days.length === 0 ? "not_measured" : "measured", days: days.length, missing: Object.freeze(missing) });
+  return Object.freeze({
+    state: days.length === 0 ? "not_measured" : "measured",
+    days: days.length,
+    missing: Object.freeze(missing),
+  });
 }
 
 export function rejudgeStardewPairedRun(root) {
   const { report, ...missing } = readReport(root);
   if (report === undefined) return { original: missing };
+  const sessionCaptured = readSessionCapture(root, report);
+  const sessionRaw = sessionCaptured.state === "not_measured" ? null : sessionCaptured.raw;
   return {
     original: { state: report.state, reasonCode: report.reasonCode ?? null },
     dialogue: readDialogue(root, report),
@@ -205,6 +219,7 @@ export function rejudgeStardewPairedRun(root) {
     readings: readPublishedReadings(root),
     spokenClaims: readSpokenClaims(report),
     dayVerdictEvidence: readDayVerdictEvidence(report),
+    narrative: summarizePairedNarrative(report, sessionRaw),
   };
 }
 
@@ -218,7 +233,7 @@ export function rejudgeStardewPairedRun(root) {
 export function exitCodeFor(result) {
   // A DISAGREEMENT BETWEEN THE ARTIFACT AND THE GATE IS A FAILURE, checked before the blocked state: filing it as blocked would let
   // "the report claims a pass the code denies" exit with the code that means "we could not look".
-  if (((result?.dialogue?.disagreements ?? []).length) > 0) return 1;
+  if ((result?.dialogue?.disagreements ?? []).length > 0) return 1;
   if (result?.dialogue?.state !== "measured" || result?.observation?.state !== "measured") return 2;
   // A reading that reached the checkpoint and not the artifact is a defect in the report, not a quiet omission.
   if ((result?.readings?.missing ?? []).length > 0) return 1;
@@ -229,7 +244,8 @@ export function exitCodeFor(result) {
   return 0;
 }
 
-const invokedDirectly = process.argv[1] !== undefined && realpathSync(process.argv[1]) === realpathSync(new URL(import.meta.url));
+const invokedDirectly =
+  process.argv[1] !== undefined && realpathSync(process.argv[1]) === realpathSync(new URL(import.meta.url));
 if (!invokedDirectly) {
   // imported by a test: nothing to run
 } else if (process.argv.length !== 3) {

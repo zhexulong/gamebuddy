@@ -20,26 +20,60 @@
  *   - the terminal verdict, per-stage receipts, and interaction-gate result
  * and classifies each difference as an improvement, a regression, or neutral.
  */
-import { existsSync, readFileSync } from "node:fs";
+import { existsSync, readFileSync, statSync } from "node:fs";
+import { join } from "node:path";
+import { summarizePairedNarrative } from "./lib/companion-narrative-telemetry.mjs";
 
 const [baselinePath, afterPath] = process.argv.slice(2);
-if (!baselinePath || !afterPath || !existsSync(baselinePath) || !existsSync(afterPath)) {
-  console.error("usage: node tools/compare-live-run-findings.mjs <baseline.result.json> <after.result.json>");
+if (!(baselinePath && afterPath && existsSync(baselinePath) && existsSync(afterPath))) {
+  console.error(
+    "usage: node tools/compare-live-run-findings.mjs <baseline.result.json|runDir> <after.result.json|runDir>",
+  );
   process.exit(2);
+}
+
+function readOptionalSession(runDir, report) {
+  const rel = report?.memoryLedger?.sessionPath;
+  if (typeof rel !== "string" || rel.length === 0) return null;
+  const candidate = runDir ? join(runDir, rel) : rel;
+  if (existsSync(candidate) && statSync(candidate).isFile()) return readFileSync(candidate, "utf8");
+  if (existsSync(rel) && statSync(rel).isFile()) return readFileSync(rel, "utf8");
+  return null;
 }
 
 /** @param {string} p */
 function load(p) {
-  const parsed = JSON.parse(readFileSync(p, "utf8"));
+  const isDir = statSync(p).isDirectory();
+  const reportFile = isDir ? join(p, "trace", "paired-report.json") : p;
+  if (!existsSync(reportFile)) {
+    console.error(
+      "usage: node tools/compare-live-run-findings.mjs <baseline.result.json|runDir> <after.result.json|runDir>",
+    );
+    process.exit(2);
+  }
+  const parsed = JSON.parse(readFileSync(reportFile, "utf8"));
+  const isRejudge = Boolean(parsed?.original && parsed?.narrative);
+  const isPaired = isRejudge || (Array.isArray(parsed?.days) && Array.isArray(parsed?.slices));
+  const systemFindings = parsed.systemFindings ?? parsed.readings?.systemFindings ?? {};
+  let narrative = null;
+  if (isRejudge) narrative = parsed.narrative;
+  else if (isPaired) narrative = summarizePairedNarrative(parsed, readOptionalSession(isDir ? p : null, parsed));
+  const sliceState = (name) =>
+    Array.isArray(parsed.slices) ? (parsed.slices.find((s) => s?.slice === name)?.state ?? null) : null;
   return {
     path: p,
-    state: parsed.state ?? "unknown",
+    kind: isPaired ? "paired" : "single",
+    state: parsed.original?.state ?? parsed.state ?? "unknown",
     ladder: parsed.ladder ?? null,
-    findings: parsed.systemFindings ?? {},
-    reasons: parsed.systemFindings?.reasonSummaries ?? {},
+    findings: systemFindings,
+    reasons: systemFindings?.reasonSummaries ?? {},
     interaction: parsed.interactionAssessment ?? null,
     agentTurn: parsed.agentTurn ?? null,
     voice: parsed.voiceResult ?? null,
+    s3Night: sliceState("s3_night"),
+    s4Memory: sliceState("s4_memory"),
+    dialogueDisagreements: Array.isArray(parsed.dialogue?.disagreements) ? parsed.dialogue.disagreements.length : null,
+    narrative,
     receipts: {
       walk: parsed.walkReceipt?.reasonCode ?? null,
       inspect: parsed.inspectReceipt?.reasonCode ?? null,
@@ -178,6 +212,116 @@ compareStage("voice.state", base.voice?.state ?? null, after.voice?.state ?? nul
 
 for (const stage of Object.keys(base.receipts)) {
   compareStage(`receipt.${stage}`, base.receipts[stage], after.receipts[stage], "stage receipt reason code");
+}
+
+function compareMetric(name, before, after, direction, detail) {
+  if (typeof before !== "number" || typeof after !== "number" || Number.isNaN(before) || Number.isNaN(after)) return;
+  if (before === after) return;
+  const improved = direction === "up" ? after > before : after < before;
+  rows.push({
+    kind: "narrative",
+    name,
+    before,
+    after,
+    verdict: improved ? "improvement" : "regression",
+    detail,
+  });
+}
+
+if (base.kind === "paired" || after.kind === "paired") {
+  for (const [label, bVal, aVal] of [
+    ["slice.s3_night", base.s3Night, after.s3Night],
+    ["slice.s4_memory", base.s4Memory, after.s4Memory],
+  ]) {
+    if (bVal !== aVal && bVal !== null && aVal !== null) {
+      let sliceVerdict = "neutral";
+      if (aVal === "passed") sliceVerdict = "improvement";
+      else if (bVal === "passed") sliceVerdict = "regression";
+      rows.push({
+        kind: "stage",
+        name: label,
+        before: bVal,
+        after: aVal,
+        verdict: sliceVerdict,
+        detail: "paired continuity slice verdict",
+      });
+    }
+  }
+  if (base.dialogueDisagreements !== null && after.dialogueDisagreements !== null) {
+    compareCounter(
+      "dialogue.disagreements",
+      base.dialogueDisagreements,
+      after.dialogueDisagreements,
+      "rejudge disagreements against recorded dialogue verdicts",
+    );
+  }
+  const bn = base.narrative;
+  const an = after.narrative;
+  if (bn && an && bn.state === "measured" && an.state === "measured") {
+    compareMetric(
+      "narrative.firstPieceTtfbMs",
+      bn.timing?.firstPieceTtfbMs,
+      an.timing?.firstPieceTtfbMs,
+      "down",
+      "time until first companion bubble",
+    );
+    compareMetric(
+      "narrative.thinkZhShare",
+      bn.thinkLanguages?.zhShare,
+      an.thinkLanguages?.zhShare,
+      "up",
+      "share of pure Chinese first-person thinking",
+    );
+    compareMetric(
+      "narrative.memoriesPromoted",
+      bn.memoryActivity?.memoriesPromoted,
+      an.memoryActivity?.memoriesPromoted,
+      "up",
+      "memories promoted to durable store",
+    );
+    compareMetric(
+      "narrative.readerCalls",
+      bn.memoryActivity?.readerCalls,
+      an.memoryActivity?.readerCalls,
+      "up",
+      "active memory reader calls",
+    );
+    compareMetric(
+      "narrative.overlapShare",
+      bn.presenceAndBreadth?.overlapShare,
+      an.presenceAndBreadth?.overlapShare,
+      "up",
+      "host/companion game-clock overlap",
+    );
+    compareMetric(
+      "narrative.actionCoverage",
+      bn.presenceAndBreadth?.actionCoverage,
+      an.presenceAndBreadth?.actionCoverage,
+      "up",
+      "addressable action breadth coverage",
+    );
+    compareMetric(
+      "narrative.npcSocialExecutions",
+      bn.presenceAndBreadth?.npcSocialExecutions,
+      an.presenceAndBreadth?.npcSocialExecutions,
+      "up",
+      "npc_social interactions",
+    );
+    compareMetric(
+      "narrative.openHookShare",
+      bn.spokenSignals?.openHookShare,
+      an.spokenSignals?.openHookShare,
+      "up",
+      "share of bubbles leaving an open curiosity hook or surprise",
+    );
+    compareMetric(
+      "narrative.over120Count",
+      bn.spokenSignals?.over120Count,
+      an.spokenSignals?.over120Count,
+      "down",
+      "spoken bubbles exceeding 120 chars",
+    );
+  }
 }
 
 const regressions = rows.filter((row) => row.verdict === "regression");

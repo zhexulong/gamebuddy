@@ -1,9 +1,9 @@
 import assert from "node:assert/strict";
+import { spawnSync } from "node:child_process";
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
-import { spawnSync } from "node:child_process";
 
 import { exitCodeFor, rejudgeStardewPairedRun } from "./rejudge-stardew-paired-run.mjs";
 
@@ -74,7 +74,10 @@ test("a claimed pass the gate denies is a disagreement, not a missing prerequisi
 test("a run with no checkpoint is not measured rather than clean", () => {
   const root = mkdtempSync(join(tmpdir(), "rejudge-readings-"));
   mkdirSync(join(root, "trace"), { recursive: true });
-  writeFileSync(join(root, "trace", "paired-report.json"), JSON.stringify({ state: "passed", slices: [], readings: {} }));
+  writeFileSync(
+    join(root, "trace", "paired-report.json"),
+    JSON.stringify({ state: "passed", slices: [], readings: {} }),
+  );
   assert.equal(rejudgeStardewPairedRun(root).readings.state, "not_measured");
 });
 
@@ -87,7 +90,11 @@ test("a day cannot claim it spoke her task while its delivery carries no turn", 
     writeFileSync(join(root, "trace", "paired-report.json"), JSON.stringify({ state: "failed", slices: [], days }));
 
   write([
-    { dayOf: 1, taskId: "clear_and_plant_long_patch", taskSpoken: { spoken: true, delivery: { turns: [{ id: 1 }], produced: [] } } },
+    {
+      dayOf: 1,
+      taskId: "clear_and_plant_long_patch",
+      taskSpoken: { spoken: true, delivery: { turns: [{ id: 1 }], produced: [] } },
+    },
     { dayOf: 2, taskId: "a_fish_from_the_water", taskSpoken: { spoken: true, delivery: { turns: [], produced: [] } } },
   ]);
   const red = rejudgeStardewPairedRun(root).spokenClaims;
@@ -100,7 +107,11 @@ test("a day cannot claim it spoke her task while its delivery carries no turn", 
 
   // After the fix, the same day carries the receipt or the bubbles it produced, so the claim is supported.
   write([
-    { dayOf: 1, taskId: "clear_and_plant_long_patch", taskSpoken: { spoken: true, delivery: { turns: [], produced: [{ index: 0 }] } } },
+    {
+      dayOf: 1,
+      taskId: "clear_and_plant_long_patch",
+      taskSpoken: { spoken: true, delivery: { turns: [], produced: [{ index: 0 }] } },
+    },
     { dayOf: 2, taskId: "a_fish_from_the_water", taskSpoken: { spoken: false, reason: "armed_but_no_turn_arrived" } },
   ]);
   assert.equal(rejudgeStardewPairedRun(root).spokenClaims.claimed, 0);
@@ -109,7 +120,12 @@ test("a day cannot claim it spoke her task while its delivery carries no turn", 
 test("the CLI's exit code names each reason, and a complete artifact is not a failure", async () => {
   const { exitCodeFor } = await import("./rejudge-stardew-paired-run.mjs");
   const measured = { state: "measured" };
-  const base = { dialogue: measured, observation: measured, readings: { missing: [] }, spokenClaims: { unsupported: [] } };
+  const base = {
+    dialogue: measured,
+    observation: measured,
+    readings: { missing: [] },
+    spokenClaims: { unsupported: [] },
+  };
 
   assert.equal(
     exitCodeFor({ ...base, readings: { missing: ["hostMemory"] } }),
@@ -130,7 +146,10 @@ test("the CLI still refuses a directory it cannot read, and never rewrites the r
   const trace = join(dir, "trace");
   mkdirSync(trace, { recursive: true });
   const reportPath = join(trace, "paired-report.json");
-  writeFileSync(reportPath, JSON.stringify({ state: "failed", reasonCode: "x", days: [], readings: {}, multiplayer: {} }));
+  writeFileSync(
+    reportPath,
+    JSON.stringify({ state: "failed", reasonCode: "x", days: [], readings: {}, multiplayer: {} }),
+  );
   const before = readFileSync(reportPath, "utf8");
   const run = spawnSync(process.execPath, [join("tools", "live-run", "game", "rejudge-stardew-paired-run.mjs"), dir], {
     encoding: "utf8",
@@ -152,13 +171,10 @@ test("a patch verdict that carries no patch facts fails the rejudge", async () =
   });
   assert.equal(before.missing.length, 1);
   assert.equal(before.missing[0].day, 1);
-  assert.deepEqual([...before.missing[0].lacking], [
-    "patchTiles",
-    "patchTilledTiles",
-    "patchSownTiles",
-    "largestRectangle",
-    "patchTillableTiles",
-  ]);
+  assert.deepEqual(
+    [...before.missing[0].lacking],
+    ["patchTiles", "patchTilledTiles", "patchSownTiles", "largestRectangle", "patchTillableTiles"],
+  );
 
   const after = readDayVerdictEvidence({
     days: [
@@ -197,7 +213,11 @@ test("a patch verdict that carries no patch facts fails the rejudge", async () =
       },
     ],
   });
-  assert.deepEqual([...withoutTillable.missing[0].lacking], ["patchTillableTiles"], "the day is named for the one number it lacks");
+  assert.deepEqual(
+    [...withoutTillable.missing[0].lacking],
+    ["patchTillableTiles"],
+    "the day is named for the one number it lacks",
+  );
 
   assert.equal(
     exitCodeFor({
@@ -210,4 +230,75 @@ test("a patch verdict that carries no patch facts fails the rejudge", async () =
     1,
     "the CLI fails a report whose verdict has no evidence behind it",
   );
+});
+
+test("rejudge reports narrative, thinking-language, memory-activity, and open-hook telemetry from paired artifacts", () => {
+  const root = mkdtempSync(join(tmpdir(), "rejudge-narrative-"));
+  try {
+    mkdirSync(join(root, "trace"), { recursive: true });
+    mkdirSync(join(root, "sessions"), { recursive: true });
+    const sessionFile = join(root, "sessions", "s1.jsonl");
+    writeFileSync(
+      sessionFile,
+      [
+        JSON.stringify({
+          type: "message",
+          message: { role: "assistant", content: [{ type: "thinking", thinking: "Let me plan the day carefully." }] },
+        }),
+        JSON.stringify({
+          type: "message",
+          message: {
+            role: "assistant",
+            content: [{ type: "thinking", thinking: "威利店里居然空的？我先去码头看看。" }],
+          },
+        }),
+      ].join("\n"),
+    );
+    writeFileSync(
+      join(root, "trace", "paired-report.json"),
+      JSON.stringify({
+        state: "failed",
+        slices: [],
+        counts: { receipts: 20 },
+        multiplayer: { concurrentOnTheGameClock: { overlapShare: 0.25 } },
+        memoryLedger: {
+          sessionPath: "sessions/s1.jsonl",
+          rows: [
+            { id: "memories_promoted", status: "measured", value: 1 },
+            { id: "reader_calls", status: "measured", value: 2 },
+          ],
+        },
+        readings: {
+          accounts: {
+            firstPieceTtfbMs: 12000,
+            pieces: [{ text: "威利店里居然空的，你猜他溜哪钓鱼去了？" }, { text: "门口这片清完了，我去浇水。" }],
+          },
+          speechFrequency: { bubbles: 2, spanMs: 40000, oneEveryMs: 20000, shortestGapMs: 15000 },
+          actionBreadth: {
+            coverage: 0.4,
+            families: 5,
+            executions: 20,
+            perAction: [{ actionId: "talk_to_npc", family: "npc_social", executions: 2 }],
+            baselineMissedFamilies: [],
+          },
+        },
+      }),
+    );
+    const result = rejudgeStardewPairedRun(root);
+    assert.equal(result.narrative.state, "measured");
+    assert.equal(result.narrative.timing.firstPieceTtfbMs, 12000);
+    assert.equal(result.narrative.thinkLanguages.total, 2);
+    assert.equal(result.narrative.thinkLanguages.zh, 1);
+    assert.equal(result.narrative.thinkLanguages.en, 1);
+    assert.equal(result.narrative.thinkLanguages.zhShare, 0.5);
+    assert.equal(result.narrative.memoryActivity.memoriesPromoted, 1);
+    assert.equal(result.narrative.memoryActivity.readerCalls, 2);
+    assert.equal(result.narrative.presenceAndBreadth.overlapShare, 0.25);
+    assert.equal(result.narrative.presenceAndBreadth.npcSocialExecutions, 2);
+    assert.equal(result.narrative.spokenSignals.examined, 2);
+    assert.equal(result.narrative.spokenSignals.openHookCount, 1);
+    assert.equal(result.narrative.spokenSignals.openHookShare, 0.5);
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
 });

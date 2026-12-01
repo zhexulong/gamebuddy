@@ -127,6 +127,72 @@ test("a newly settled agent turn is an improvement, not a regression", () => {
   assert.equal(row.verdict, "improvement");
 });
 
+test("comparing two paired reports surfaces narrative, thinking-language, memory, and social improvements", () => {
+  const dir = mkdtempSync(join(tmpdir(), "findings-paired-cmp-"));
+  const a = write(dir, "a.json", {
+    state: "failed",
+    days: [{ dayOf: 1 }],
+    slices: [
+      { slice: "s3_night", state: "passed" },
+      { slice: "s4_memory", state: "failed" },
+    ],
+    memoryLedger: {
+      rows: [
+        { id: "memories_promoted", status: "measured", value: 0 },
+        { id: "reader_calls", status: "measured", value: 0 },
+      ],
+    },
+    multiplayer: { concurrentOnTheGameClock: { overlapShare: 0.05 } },
+    readings: {
+      systemFindings: { findings: [], reasonSummaries: {}, rejectedCount: 10 },
+      accounts: { firstPieceTtfbMs: 164000, pieces: [{ text: "清完二十格地了，接下来去浇水。" }] },
+      actionBreadth: { coverage: 0.22, families: 6, executions: 100, perAction: [] },
+    },
+  });
+  const b = write(dir, "b.json", {
+    state: "failed",
+    days: [{ dayOf: 1 }],
+    slices: [
+      { slice: "s3_night", state: "passed" },
+      { slice: "s4_memory", state: "passed" },
+    ],
+    memoryLedger: {
+      rows: [
+        { id: "memories_promoted", status: "measured", value: 2 },
+        { id: "reader_calls", status: "measured", value: 1 },
+      ],
+    },
+    multiplayer: { concurrentOnTheGameClock: { overlapShare: 0.25 } },
+    readings: {
+      systemFindings: { findings: [], reasonSummaries: {}, rejectedCount: 4 },
+      accounts: { firstPieceTtfbMs: 18000, pieces: [{ text: "威利店里居然没人！你猜他偷摸跑哪个码头钓鱼去了？" }] },
+      actionBreadth: {
+        coverage: 0.45,
+        families: 8,
+        executions: 100,
+        perAction: [{ actionId: "talk_to_npc", family: "npc_social", executions: 3 }],
+      },
+    },
+  });
+  const { code, stdout } = compare(a, b);
+  assert.equal(code, 0, "pure improvements must exit 0");
+  const parsed = JSON.parse(stdout);
+  assert.equal(parsed.summary.regressions, 0);
+  const improvedNames = parsed.rows.filter((r) => r.verdict === "improvement").map((r) => r.name);
+  for (const name of [
+    "rejectedCount",
+    "slice.s4_memory",
+    "narrative.firstPieceTtfbMs",
+    "narrative.memoriesPromoted",
+    "narrative.readerCalls",
+    "narrative.overlapShare",
+    "narrative.npcSocialExecutions",
+    "narrative.openHookShare",
+  ]) {
+    assert.ok(improvedNames.includes(name), `expected improvement on ${name}, got ${improvedNames.join(",")}`);
+  }
+});
+
 test("usage error exits 2 when a file is missing", () => {
   const dir = mkdtempSync(join(tmpdir(), "findings-cmp-"));
   const a = write(dir, "a.json", runFile());
