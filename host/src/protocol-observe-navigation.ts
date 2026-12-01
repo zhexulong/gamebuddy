@@ -398,7 +398,9 @@ export function validateDataQueryResult(value: Record<string, unknown>): string 
 
 const TILE_AREA_COORDINATE_LIMIT = 1000;
 const TILE_AREA_SIDE_LIMIT = 1000;
-const TILE_AREA_ROW_LIMIT = 100;
+// THE MOD'S NUMBER, mirrored: `TileAreaQuery.AreaLimit` (1024, raised from 100 on 2026-12-01 so a 32x32 patch can be
+// asked about in one call). `tile-area-bound-agreement.test.ts` fails if the three declarations ever differ.
+const TILE_AREA_ROW_LIMIT = 1024;
 
 export function validateTileAreaRequest(value: Record<string, unknown>): string | null {
   if (!hasExactKeys(value, ["x", "y", "w", "h"])) return "invalid_tile_area_request";
