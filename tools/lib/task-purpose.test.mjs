@@ -1473,7 +1473,7 @@ test("37 of the sixty tiles is a patch that is not finished, and the count says 
   assert.equal(judged.state, "not_achieved");
   assert.equal(judged.reasonCode, "task_purpose_not_achieved");
   assert.equal(judged.patchTiles, 37, "the verdict names how many of the sixty it got");
-  assert.match(judged.detail ?? "", /37\/60 tiles tilled and sown/u);
+  assert.match(judged.detail ?? "", /37\/60 tiles in the window tilled and sown/u);
 });
 
 test("sixty tiles in another shape are named as another shape, not as a short patch", () => {
@@ -1893,7 +1893,7 @@ test("round38's patch day is 3/60 of the declared strip, not `unproven`", () => 
   );
   assert.match(
     judged.detail ?? "",
-    /^13\/60 tiles tilled and sown \(sown 13, tilled 20\)/u,
+    /^13\/60 tiles in the window tilled and sown \(sown 13, tilled 20 anywhere that day\)/u,
     `the count and its components, in the day's own numbers; got ${String(judged.detail)}`,
   );
 });
