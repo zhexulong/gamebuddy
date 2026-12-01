@@ -596,9 +596,24 @@ function pairedRunChecks(runDir) {
     published: cadence.shortestGapMs,
     gapsArePopulation: false,
   });
+  // TWO DENOMINATORS, CROSS-CHECKED. `cadence.bubbles` counts every piece that carries an absolute moment, and
+  // `presentationDelivery.examined` counts the pieces the presentation port committed; a refused fragment can make them differ.
+  // Measured 2026-12-01 (reviewer on 8300dcdbb): the gate graded one number and never asked whether the other agreed, so a report
+  // whose cadence spoke about a different population than its own delivery would have passed unremarked.
+  const delivery = report?.readings?.presentationDelivery ?? {};
+  const delivered = Number(delivery.examined);
+  const populationDisagrees =
+    Number.isFinite(delivered) && Number.isFinite(Number(cadence.bubbles)) && delivered !== Number(cadence.bubbles)
+      ? Object.freeze({
+          id: "paired_cadence_population_disagrees",
+          status: "unmeasured",
+          detail: `cadence speaks about ${String(cadence.bubbles)} bubbles while the delivery examined ${String(delivered)}: the two denominators are different facts and this gate cannot choose between them`,
+        })
+      : null;
   return {
     checks: [
       metronome,
+      ...(populationDisagrees === null ? [] : [populationDisagrees]),
       {
         id: "paired_report_carries_no_bubble_text",
         status: "unmeasured",

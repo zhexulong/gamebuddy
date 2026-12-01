@@ -386,3 +386,31 @@ test("a paired artifact's single gap is not a population", async () => {
   const bundle = readMetronome({ gaps: [5_048, 9_000], bubbles: 20, published: 5_048 });
   assert.match(bundle.detail, /2 of 2 gaps under the floor/u, "a bundle that measured every gap still prints them");
 });
+
+test("the gate names a cadence that speaks about a different population", () => {
+  // Two denominators, one fact each: cadence.bubbles counts every piece with an absolute moment, presentationDelivery.examined
+  // counts the committed pieces. A report whose two numbers disagree cannot be graded as if they were the same population.
+  const dir = mkdtempSync(join(tmpdir(), "speech-denominators-"));
+  mkdirSync(join(dir, "trace"), { recursive: true });
+  writeFileSync(
+    join(dir, "trace", "paired-report.json"),
+    JSON.stringify({
+      readings: {
+        presentationDelivery: {
+          examined: 17,
+          cadence: { state: "measured", bubbles: 20, shortestGapMs: 30_000, gaps: [30_000] },
+        },
+      },
+      multiplayer: {},
+    }),
+  );
+  const run = spawnSync(process.execPath, [join("gates", "data", "check-live-run-speech.mjs"), "--run-dir", dir], {
+    encoding: "utf8",
+  });
+  const printed = JSON.parse(run.stdout.trim().split(/\r?\n/u).pop());
+  const named = printed.checks.find((entry) => entry.id === "paired_cadence_population_disagrees");
+  assert.ok(named, "the disagreement is a named check, not a silent pass");
+  assert.match(named.detail, /20 bubbles while the delivery examined 17/u);
+  assert.equal(printed.status, "unmeasured", "and it keeps the gate from claiming green");
+  rmSync(dir, { recursive: true, force: true });
+});
