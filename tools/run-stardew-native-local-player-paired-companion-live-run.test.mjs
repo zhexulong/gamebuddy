@@ -2560,3 +2560,15 @@ test("the paired artifact grades what she said with the single lane's own gate",
   assert.equal(leaking.passed, false, "reading a wire code aloud does not");
   assert.ok(leaking.reasons.length > 0, "and the reason is named");
 });
+
+test("a judged day is not an unmeasured one", async () => {
+  // MEASURED on `paired-verify-71`: the slice line printed `PAIRED_DAY not_measured day=1` beside `purpose=not_achieved` -
+  // the run had just judged that day. Absence and refusal are different answers and now have different words.
+  const { dayAcceptanceReading } = await import(
+    "./run-stardew-native-local-player-paired-companion-live-run.mjs"
+  );
+  assert.equal(dayAcceptanceReading(true), "accepted", "a day that achieved its purpose");
+  assert.equal(dayAcceptanceReading(false), "not_accepted", "a day that was judged and did not - the case run 71 printed");
+  assert.equal(dayAcceptanceReading(undefined), "not_measured", "a day with no judgement keeps the absence word");
+  assert.equal(dayAcceptanceReading(null), "not_measured", "and so does a null");
+});

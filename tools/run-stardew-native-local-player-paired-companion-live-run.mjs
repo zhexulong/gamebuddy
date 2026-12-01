@@ -2987,7 +2987,7 @@ export async function runPairedLiveRun({
     dayReports.push(report);
     timeline({ atMs: now() - startedAtMs, type: "day_report", payload: report });
     print(
-      `PAIRED_DAY ${report.accepted === true ? "passed" : "not_measured"} day=${dayOf} saveDay=${report.saveDayOfMonth} task=${String(taskId)} ` +
+      `PAIRED_DAY ${dayAcceptanceReading(report.accepted)} day=${dayOf} saveDay=${report.saveDayOfMonth} task=${String(taskId)} ` +
         `purpose=${String(purpose.state)}:${String(purpose.reasonCode ?? "-")} ` +
         `gameTime=${String(finalGameTime)} steps=[${report.timelineSteps.join(",")}] gates=[${report.gates.join(",")}] ` +
         `actions=[${report.actions.join(",")}] observations=${report.observations}`,
@@ -3833,6 +3833,20 @@ export async function waitForCompanionSpeech({
     });
   }
   return Object.freeze({ arrived: false, text: null, reasonCode: `companion_never_answered:${timeoutMs}` });
+}
+
+/**
+ * What one day's acceptance says, in three spellings rather than two.
+ *
+ * `accepted` is `purpose.state === "achieved"`, so `false` is a MEASURED answer: the day was judged and it did not achieve its
+ * purpose. The slice line used to print `not_measured` for it, which is the one thing it is not - `paired-verify-71` announced
+ * `PAIRED_DAY not_measured day=1` beside `purpose=not_achieved`, telling a reader the run could not measure a day it had just
+ * judged. Absence keeps its own word.
+ */
+export function dayAcceptanceReading(accepted) {
+  if (accepted === true) return "accepted";
+  if (accepted === false) return "not_accepted";
+  return "not_measured";
 }
 
 export function judgeDeliveredDialogueReply(gate, reply, context) {
