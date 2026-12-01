@@ -2547,3 +2547,16 @@ test("a killed paired run writes its record, and the trap body cannot hide a fre
   assert.equal(written.endedAtMs, 1234);
   rmSync(dir, { recursive: true, force: true });
 });
+
+test("the paired artifact grades what she said with the single lane's own gate", async () => {
+  // THE IMPORT THIS PINS: assessCompanionInteraction is the single lane's reading of a player-facing summary, and the paired
+  // artifact had none - so the lane that speaks most could not be asked whether its speech was readable. The two texts below are
+  // that gate's own populations: a clean Chinese line, and one that reads a receipt's wire format out loud.
+  const { assessCompanionInteraction } = await import("./lib/companion-interaction-gate.mjs");
+  const clean = assessCompanionInteraction("今天把门口那条地翻完了，种子也埋下去了。");
+  assert.equal(clean.passed, true, "ordinary speech passes");
+
+  const leaking = assessCompanionInteraction("回执显示 gift_given，quest_25_completed 还是 false。");
+  assert.equal(leaking.passed, false, "reading a wire code aloud does not");
+  assert.ok(leaking.reasons.length > 0, "and the reason is named");
+});

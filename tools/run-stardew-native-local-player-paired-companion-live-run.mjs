@@ -68,6 +68,7 @@ import { appendTurnMemory, summarizeHostMemory, turnMemoryPoint } from "./lib/li
 import { assessCompanionBehaviourRubric } from "./lib/companion-behaviour-rubric.mjs";
 import { describeEvidenceBundle } from "./live-run/game/evidence-bundle.mjs";
 import { DIALOGUE_REPLY_WINDOW_MS } from "./live-run/game/dialogue-reply-window.mjs";
+import { assessCompanionInteraction } from "./lib/companion-interaction-gate.mjs";
 import { judgeUncrossedNight } from "./live-run/game/night-verdict.mjs";
 import { describeTurnSettled, presentedReplyOf } from "./live-run/game/turn-settled.mjs";
 import { sleepWitnessesFromReceipts } from "./live-run/game/night-witness.mjs";
@@ -2363,6 +2364,19 @@ export async function runPairedLiveRun({
     evidenceBundle: describeEvidenceBundle(dirname(traceDir)),
             artifactFreshness: artifactFreshnessAtStart,
             providerPreflight: providerPreflightReading,
+    // THE SINGLE LANE'S OWN ASSESSMENT OF WHAT SHE SAID, imported rather than re-derived: `assessCompanionInteraction` is the
+    // gate that grades a player-facing summary (empty, too long, machine identifiers read aloud), and the paired artifact had no
+    // such reading at all - so the lane that speaks more than the single one could not be asked whether its speech was more or
+    // less readable. One reading over one text: her bubbles, joined in the order the presentation port committed them.
+    interactionValue: (() => {
+      const said = presentationPieces
+        .map((piece) => (typeof piece?.text === "string" ? piece.text : null))
+        .filter((text) => typeof text === "string" && text.trim().length > 0)
+        .join("");
+      if (said.length === 0)
+        return Object.freeze({ state: "not_measured", reason: "no_bubble_text_presented" });
+      return Object.freeze({ state: "measured", ...assessCompanionInteraction(said) });
+    })(),
             // THE ONES THAT COST NOTHING ARE TAKEN EVERY TIME. These three read what the run already holds - her own
             // sleep receipts, the turns it recorded, the bubbles it presented - so a run killed at its budget still
             // says how the night went and whether she answered (`design/operations/paired-live-instrumentation.md`:
