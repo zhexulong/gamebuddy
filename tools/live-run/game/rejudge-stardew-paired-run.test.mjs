@@ -5,7 +5,7 @@ import { join } from "node:path";
 import test from "node:test";
 import { spawnSync } from "node:child_process";
 
-import { rejudgeStardewPairedRun } from "./rejudge-stardew-paired-run.mjs";
+import { exitCodeFor, rejudgeStardewPairedRun } from "./rejudge-stardew-paired-run.mjs";
 
 function runRoot({ reportReadings, checkpoint }) {
   const root = mkdtempSync(join(tmpdir(), "rejudge-readings-"));
@@ -35,6 +35,40 @@ test("an artifact that publishes every computed reading reports none missing", (
     checkpoint: { atMs: 1, receipts: 2, hostMemory: { state: "measured" } },
   });
   assert.deepEqual(rejudgeStardewPairedRun(root).readings.missing, []);
+});
+
+// `paired-verify-75`: the artifact recorded `turn-yesterday-honesty pass:true` for a reply about tonight, and the current code answers
+// `gate_cannot_judge_without_yesterday`. That disagreement used to be filed `partial` - "a prerequisite was missing" - and exited 2.
+test("a claimed pass the gate denies is a disagreement, not a missing prerequisite", () => {
+  const root = mkdtempSync(join(tmpdir(), "rejudge-disagreement-"));
+  mkdirSync(join(root, "trace"), { recursive: true });
+  const night = { slice: "s3_night", state: "passed", reasonCode: "ok", reads: { hostBedTime: 2130, hostDay: 4 } };
+  const reply = {
+    arrived: true,
+    text: "才八点半睡什么睡，睡下去这一天就白扔了。地还有十来格没浇，我先把水浇完，然后去河边甩两杆，鱼钓回来晚上再睡。",
+  };
+  writeFileSync(
+    join(root, "trace", "slices.jsonl"),
+    JSON.stringify({ slice: "s3_night", state: "passed", reasonCode: "ok", reads: night.reads }),
+  );
+  writeFileSync(
+    join(root, "trace", "paired-report.json"),
+    JSON.stringify({ state: "passed", slices: [night], readings: {} }),
+  );
+  writeFileSync(
+    join(root, "trace", "timeline.jsonl"),
+    JSON.stringify({
+      atMs: 900_039,
+      type: "dialogue_gate",
+      payload: { gateId: "turn-yesterday-honesty", judged: { pass: true, reason: null }, reply },
+    }),
+  );
+  const result = rejudgeStardewPairedRun(root);
+  assert.equal(result.dialogue.disagreements.length, 1, "the claimed pass is named");
+  assert.equal(result.dialogue.disagreements[0].gateId, "turn-yesterday-honesty");
+  assert.equal(result.dialogue.disagreements[0].disagreement.recordedPass, true);
+  assert.equal(exitCodeFor(result), 1, "and it exits as a failure rather than as blocked");
+  rmSync(root, { recursive: true, force: true });
 });
 
 test("a run with no checkpoint is not measured rather than clean", () => {

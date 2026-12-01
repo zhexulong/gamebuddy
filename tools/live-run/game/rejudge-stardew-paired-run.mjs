@@ -55,8 +55,13 @@ function readDialogue(root, report) {
   if (gates.length === 0) return notMeasured("timeline_has_no_dialogue_gates");
   const context = { yesterday: lastNightHonestyInput(report.slices), refusal: null };
   const entries = gates.map((row) => rejudgeDialogue(row, context));
+  // A CLAIMED PASS THE GATE NO LONGER GIVES IS THE FINDING THIS REJUDGE EXISTS FOR, not an instrument gap. `paired-verify-75` recorded
+  // `turn-yesterday-honesty pass:true` and the current code answers `gate_cannot_judge_without_yesterday` - the recorded pass was a
+  // false green (she answered a plan for tonight). That was classified `partial`, i.e. "a prerequisite was missing", which is the one
+  // reading nobody investigates.
+  const disagreements = entries.filter((entry) => entry.disagreement !== undefined);
   const state = entries.some(({ current }) => current.state === "not_measured") ? "partial" : "measured";
-  return { state, examined: entries.length, entries };
+  return { state, examined: entries.length, entries, disagreements };
 }
 
 function rejudgeDialogue(row, context) {
@@ -73,8 +78,22 @@ function rejudgeDialogue(row, context) {
   const current = gate.assert(reply, context);
   if (typeof judged?.counted?.cut === "number" && current.counted?.cut === null)
     return { ...result, current: notMeasured("bubble_truncation_witness_missing") };
-  if (current.reason?.startsWith("gate_cannot_judge_without_"))
-    return { ...result, current: notMeasured(current.reason) };
+  // A GATE'S OWN "CANNOT JUDGE" IS NOT A MISSING PREREQUISITE when the artifact recorded a verdict: the two answers are compared
+  // rather than the second one being filed as unmeasurable.
+  if (current.reason?.startsWith("gate_cannot_judge_without_")) {
+    const claimed = recorded?.pass === true;
+    return {
+      ...result,
+      current: notMeasured(current.reason),
+      ...(claimed ? { disagreement: { recordedPass: true, currentReason: current.reason } } : {}),
+    };
+  }
+  if (typeof recorded?.pass === "boolean" && recorded.pass !== current.pass)
+    return {
+      ...result,
+      current,
+      disagreement: { recordedPass: recorded.pass, currentPass: current.pass, currentReason: current.reason ?? null },
+    };
   return { ...result, current };
 }
 
@@ -197,6 +216,9 @@ export function rejudgeStardewPairedRun(root) {
  * Returning the code instead lets each reason be asserted on its own, while the CLI stays a caller of it.
  */
 export function exitCodeFor(result) {
+  // A DISAGREEMENT BETWEEN THE ARTIFACT AND THE GATE IS A FAILURE, checked before the blocked state: filing it as blocked would let
+  // "the report claims a pass the code denies" exit with the code that means "we could not look".
+  if (((result?.dialogue?.disagreements ?? []).length) > 0) return 1;
   if (result?.dialogue?.state !== "measured" || result?.observation?.state !== "measured") return 2;
   // A reading that reached the checkpoint and not the artifact is a defect in the report, not a quiet omission.
   if ((result?.readings?.missing ?? []).length > 0) return 1;
