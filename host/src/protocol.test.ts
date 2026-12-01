@@ -845,7 +845,6 @@ test("bridge message payloads fail closed", () => {
         tick: 12,
         revision: 8,
         location: "Farm",
-        discoveryRadius: 6,
         tile: { x: 10, y: 12 },
         // A body trace states the same provenance its receipt does (`validateBodyTrace` refuses a frame without it).
         origin: { kind: "programme", programId: "plan_trace_01", nodeId: "n01" },
