@@ -2572,3 +2572,48 @@ test("a judged day is not an unmeasured one", async () => {
   assert.equal(dayAcceptanceReading(undefined), "not_measured", "a day with no judgement keeps the absence word");
   assert.equal(dayAcceptanceReading(null), "not_measured", "and so does a null");
 });
+
+test("a stale line index does not hide a delivered prompt", async () => {
+  // MEASURED on `paired-verify-71`: the stance gate recorded `questionDeliveredAtMs: null` for a prompt the session held twice,
+  // because the prompt sat behind the recorded line index (the session file is rewritten as history folds). The probe now scans
+  // from the head as a fallback and says which search found it.
+  const { mkdtempSync, writeFileSync: write } = await import("node:fs");
+  const { tmpdir } = await import("node:os");
+  const { join } = await import("node:path");
+  const { promptDeliveredAtFromSessionJsonl } = await import(
+    "./run-stardew-native-local-player-paired-companion-live-run.mjs"
+  );
+  const dir = mkdtempSync(join(tmpdir(), "paired-prompt-probe-"));
+  const session = join(dir, "session.jsonl");
+  const userMessage = (text, timestamp) =>
+    JSON.stringify({ type: "message", timestamp, message: { role: "user", content: [{ type: "text", text }] } });
+  write(
+    session,
+    [
+      userMessage("东头那地儿，先弄草还是先搬石头？我有选择恐惧症，你定。", "2026-12-01T00:00:00.000Z"),
+      userMessage("后来的一段无关的话。", "2026-12-01T00:05:00.000Z"),
+      "",
+    ].join("\n"),
+  );
+  const stale = promptDeliveredAtFromSessionJsonl({
+    sessionJsonlPath: session,
+    fromLineIndex: 2,
+    promptText: "选择恐惧症",
+  });
+  assert.equal(stale.deliveredAtMs, Date.parse("2026-12-01T00:00:00.000Z"), "the prompt behind the mark is still found");
+  assert.equal(stale.foundFromHead, true, "and the answer says the index was stale");
+
+  const fresh = promptDeliveredAtFromSessionJsonl({
+    sessionJsonlPath: session,
+    fromLineIndex: 0,
+    promptText: "选择恐惧症",
+  });
+  assert.equal(fresh.foundFromHead, undefined, "an index that works is not reported as stale");
+
+  const absent = promptDeliveredAtFromSessionJsonl({
+    sessionJsonlPath: session,
+    fromLineIndex: 0,
+    promptText: "从来没说过的一句话",
+  });
+  assert.equal(absent.deliveredAtMs, null, "a prompt the session does not hold stays unmeasured");
+});

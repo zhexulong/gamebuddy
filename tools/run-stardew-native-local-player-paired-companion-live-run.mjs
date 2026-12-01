@@ -3710,7 +3710,7 @@ function sessionLineCount(sessionJsonlPath) {
   }
 }
 
-function promptDeliveredAtFromSessionJsonl({ sessionJsonlPath, fromLineIndex = 0, promptText }) {
+export function promptDeliveredAtFromSessionJsonl({ sessionJsonlPath, fromLineIndex = 0, promptText }) {
   if (
     typeof sessionJsonlPath !== "string" ||
     sessionJsonlPath.length === 0 ||
@@ -3743,6 +3743,27 @@ function promptDeliveredAtFromSessionJsonl({ sessionJsonlPath, fromLineIndex = 0
     const parsed = Date.parse(record?.timestamp ?? "");
     const fallbackMs = Number.isFinite(message?.timestamp) ? message.timestamp : null;
     return { gated: true, deliveredAtMs: Number.isFinite(parsed) ? parsed : fallbackMs };
+  }
+  // THE LINE INDEX IS A HINT, NOT A FACT: the session file is REWRITTEN as history folds, so a prompt delivered before the
+  // recorded mark can sit behind it. `paired-verify-71` answered null for a prompt its own session held (选择恐惧症 twice),
+  // and the stance reading then said the question never arrived. The whole file is scanned once as the fallback, and the answer
+  // says which search found it so a stale index is visible rather than silent.
+  for (let i = 0; i < Math.min(Math.max(0, fromLineIndex), lines.length); i += 1) {
+    let record;
+    try {
+      record = JSON.parse(lines[i]);
+    } catch {
+      continue;
+    }
+    const message = record?.message ?? record;
+    if (record?.type !== "message" || message?.role !== "user") continue;
+    const text = Array.isArray(message.content)
+      ? message.content.map((part) => (typeof part?.text === "string" ? part.text : "")).join("\n")
+      : String(message.content ?? "");
+    if (!text.includes(promptText)) continue;
+    const parsed = Date.parse(record?.timestamp ?? "");
+    const fallbackMs = Number.isFinite(message?.timestamp) ? message.timestamp : null;
+    return { gated: true, deliveredAtMs: Number.isFinite(parsed) ? parsed : fallbackMs, foundFromHead: true };
   }
   return { gated: true, deliveredAtMs: null };
 }
