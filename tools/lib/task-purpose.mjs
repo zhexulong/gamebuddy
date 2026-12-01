@@ -1472,15 +1472,12 @@ function judgePatch(taskId, entry, admitted, refused, receipts, observations) {
         left.location.localeCompare(right.location),
     )[0] ?? null;
   const tally = patchTally(entry, admitted, refusedTileProofs, best, area);
-  const counted = {
-    patchTiles: tally.patchTiles,
-    patchSownTiles: tally.patchSownTiles,
-    patchTilledTiles: tally.patchTilledTiles,
-    // The tiles the day was NOT asked for, named in every branch that has a window: a short reading that printed only
-    // the count would leave "two tiles stand under a tree" and "two tiles she never reached" reading the same.
-    patchExcludedTiles: tally.patchExcludedTiles,
-    limitingFactors: tally.limitingFactors,
-  };
+  // EVERY FIELD THE TALLY CARRIES, SPREAD RATHER THAN RELISTED. `paired-verify-73` reported `48/60` with `tillable=57/60` in prose
+  // while the artifact carried no `patchTillableTiles` at all: the tally computed it and this object, written as a whitelist,
+  // dropped it - the same record-not-published shape this lane keeps finding, one layer down.
+  const counted = Object.freeze({
+    ...tally,
+  });
   if (refusedTileProofs > 0) {
     return Object.freeze({
       ...counted,
