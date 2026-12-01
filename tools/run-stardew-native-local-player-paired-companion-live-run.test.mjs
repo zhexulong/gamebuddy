@@ -2260,19 +2260,20 @@ test("runPairedLiveRun stages morningLines inside onLaunchCreated before materia
   }
 });
 
-test("shouldEndPairedDayWindow gives unachieved work the game's own night, and still ends promptly once the work is done", async () => {
+test("shouldEndPairedDayWindow closes an unachieved day at 21:00 and ends promptly once the work is done", async () => {
   // MEASURED on `paired-verify-71`: an unachieved day 1 was cut at 21:00 with 50 of the strip's 60 tiles tilled and
   // `excluded: []`. The single lane has no such cutoff - its recorded 2026-11-24 routine crossed at 24:20 - so the paired lane was
   // taking three in-game hours of work away from her. The cap now sits at the game's own night (2400), and the two hours between
   // 21:00 and midnight are hers.
   const { shouldEndPairedDayWindow } = await import("./run-stardew-native-local-player-paired-companion-live-run.mjs");
   assert.equal(shouldEndPairedDayWindow({ dayOf: 1, hhmm: 1800, achieved: false }), false, "field work at 18:00");
-  assert.equal(shouldEndPairedDayWindow({ dayOf: 1, hhmm: 2100, achieved: false }), false, "21:00 is no longer the end - run 71 lost three hours here");
-  assert.equal(shouldEndPairedDayWindow({ dayOf: 1, hhmm: 2350, achieved: false }), false, "and neither is a quarter to midnight");
-  assert.equal(shouldEndPairedDayWindow({ dayOf: 1, hhmm: 2400, achieved: false }), true, "the game's own night closes it");
+  // THE LONGER DAY WAS TRIED AND WITHDRAWN. Run 72 closed day one at 24:10 and the day got worse, not better - 6 of 60 tiles worked
+  // and `tilled_not_sown: 24` - because the extra hours went into tilling rather than sowing. 21:00 is the cap again.
+  assert.equal(shouldEndPairedDayWindow({ dayOf: 1, hhmm: 2100, achieved: false }), true, "21:00 closes an unachieved day");
+  assert.equal(shouldEndPairedDayWindow({ dayOf: 1, hhmm: 2350, achieved: false }), true, "and so does any later hour");
   assert.equal(shouldEndPairedDayWindow({ dayOf: 1, hhmm: 1800, achieved: true }), true, "a finished day still closes at 18:00");
   assert.equal(shouldEndPairedDayWindow({ dayOf: 2, hhmm: 2000, achieved: false }), false, "day 2 keeps the same cap");
-  assert.equal(shouldEndPairedDayWindow({ dayOf: 2, hhmm: 2400, achieved: false }), true);
+  assert.equal(shouldEndPairedDayWindow({ dayOf: 2, hhmm: 2100, achieved: false }), true);
   assert.equal(shouldEndPairedDayWindow({ dayOf: 2, hhmm: 1300, achieved: true, gatesDone: true }), true, "achieved + gates done ends early");
   assert.equal(shouldEndPairedDayWindow({ dayOf: 2, hhmm: 1300, achieved: true, gatesDone: false }), false, "achieved but a gate still owed");
 });

@@ -1818,19 +1818,15 @@ const MAX_DAY_STALL_WAKES = 2;
  * WHEN THE PAIRED DAY STOPS BEING THE COMPANION'S TO WORK.
  *
  * <p>
- * THE SINGLE LANE HAS NO SUCH CUTOFF: a day there ends when she walks to bed, and the recorded 2026-11-24 routine crossed at
- * 24:20. The paired lane ended an unachieved day at 21:00, which is three in-game hours of work taken away by the harness and
- * charged to her - `paired-verify-71` tilled 50 of the 60 tiles in the day's strip and ran out of clock at exactly 21:00, with
- * `excluded: []` proving nothing blocked it. That is the multi-person lane being worse than the single one for a reason that is
- * ours, not hers.
- * </p>
- * <p>
- * The cap stays a cap - a run has to terminate - but it now sits where the game's own night does (`2_400` = 24:00, the hour after
- * which Stardew's forced sleep takes over at 02:00 and the fixture's own night slice has nothing left to wait for). The ACHIEVED
- * early exits are unchanged, so a day that has done its work still closes on time.
+ * IT IS 21:00, AND THE THREE IN-GAME HOURS BEYOND IT WERE TRIED AND TAKEN BACK. `paired-verify-71` tilled 50 of the day's 60 tiles
+ * and ran out of clock at exactly 21:00, which looked like the harness charging her for its own cut-off; the single lane's own
+ * record, however, shows it does not work that late either (`multiday.dayRecords`: bed at 19:10 by the pre-crossing clock), so the
+ * comparison that justified a longer day never held. `paired-verify-72` then closed day one at 24:10 and the day got WORSE, not
+ * better: 6 of 60 tiles worked, `tilled_not_sown: 24`, and 674 s of wall clock against run 71's 576 s. More hours moved her toward
+ * more tilling and less sowing, so the cap is back where it was and the cost is hers to spend inside a normal farm day.
  * </p>
  */
-const PAIRED_DAY_CLOSE_HHMM = 2_400;
+const PAIRED_DAY_CLOSE_HHMM = 2_100;
 
 export function shouldEndPairedDayWindow({ dayOf, hhmm, achieved, gatesDone = false }) {
   if (!Number.isFinite(hhmm)) return false;
