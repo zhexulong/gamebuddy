@@ -203,6 +203,208 @@ test("local Stardew bridge sends typed observe_scene requests only for Mod-publi
   }
 });
 
+/**
+ * THE LAST ANSWERED RECTANGLE IS THE ONE A PLAN LOOPS, and this is the only place that fact is pinned against the real
+ * bridge rather than a hand-built record.
+ *
+ * <p>
+ * `snapshot.observed` (the plan's iterable view of the strip she asked about) is bound from `state.tileRead`, which
+ * `tileArea` fills through `retainTileRead`. Nothing else exercises that wiring: the plan suite feeds `retainTileRead`
+ * directly, so a bridge that stopped recording - or recorded a refusal as if it were a reading - would leave every
+ * historical assertion green while `observed` stayed empty forever. Measured 2026-12-01: this path had no test at all.
+ * </p>
+ */
+test("the last answered rectangle is the session's tile read, and a refusal is not a read", async () => {
+  const pipeName = `gamebuddy_tile_read_${process.pid}_${Date.now()}`;
+  let peer: Socket | undefined;
+  let requests = 0;
+  const server = createServer((socket: Socket) => {
+    peer = socket;
+    let buffer = Buffer.alloc(0);
+    socket.on("data", (chunk: Buffer) => {
+      buffer = Buffer.concat([buffer, chunk]);
+      while (buffer.byteLength >= 4) {
+        const length = buffer.readInt32LE(0);
+        if (buffer.byteLength < 4 + length) return;
+        const request = JSON.parse(buffer.subarray(4, 4 + length).toString("utf8")) as BridgeMessage;
+        buffer = buffer.subarray(4 + length);
+        if (request.type === "hello") {
+          socket.write(
+            frame({
+              ...request,
+              messageId: "tile_read_hello",
+              type: "hello_ack",
+              payload: {
+                sessionId: "tile_read_session",
+                capabilities: ["observe_scene"],
+                catalogRevision: 1,
+                policyIdentity: mockPolicyIdentity,
+                enabledActionIds: [],
+                presentationLocale: "en-US",
+                // The wire refuses a hello with an empty registration list; the rectangle route itself is not
+                // capability-gated, so one read-only row is enough to authenticate.
+                registrations: [
+                  {
+                    actionId: "observe_scene",
+                    familyId: "world_perception",
+                    identityVersion: 1,
+                    lifecycle: "published",
+                    kind: "read_only",
+                  },
+                ],
+                runtimeRole: "native_local_fixture",
+                launchGeneration: null,
+              },
+            }),
+          );
+          socket.write(
+            frame({
+              ...request,
+              messageId: "tile_read_snapshot",
+              type: "snapshot",
+              correlationId: "tile_read_snapshot",
+              payload: {
+                revision: 7,
+                location: "Farm",
+                tile: { x: 62, y: 18 },
+                stamina: 100,
+                exhausted: false,
+                health: 100,
+                actionable: true,
+                capabilities: ["observe_scene"],
+                catalogRevision: 1,
+                enabledActionIds: [],
+                presentationLocale: "en-US",
+                activeExecution: null,
+                timeOfDay: 600,
+                dayOfMonth: 1,
+                seasonIndex: 0,
+                year: 1,
+              },
+            }),
+          );
+        } else if (request.type === "tile_area_request") {
+          requests += 1;
+          // 1st: a two-row strip. 2nd: the Mod's own refusal. 3rd: one different tile.
+          const answered = requests !== 2;
+          socket.write(
+            frame({
+              ...request,
+              messageId: `tile_read_${String(requests)}`,
+              type: "tile_area_result",
+              payload: answered
+                ? {
+                    status: "answered",
+                    detail: null,
+                    x: 62,
+                    y: requests === 1 ? 18 : 19,
+                    // published + omitted === w * h, so the wire can verify the answer is whole.
+                    w: requests === 1 ? 2 : 1,
+                    h: 1,
+                    location: "Farm",
+                    revision: 7,
+                    areaLimit: 100,
+                    rows: requests === 1 ? [{
+                    x: 62,
+                    y: 18,
+                    tillable: true,
+                    occupant: "none",
+                    occupantKind: "none",
+                    hoed: false,
+                    watered: false,
+                    crop: false,
+                    passable: true,
+                    treeSpecies: null,
+                    treeGrowthStage: null,
+                    treeMoss: null,
+                    treeStump: null,
+                    treeTapped: null,
+                  }, {
+                    x: 63,
+                    y: 18,
+                    tillable: true,
+                    occupant: "none",
+                    occupantKind: "none",
+                    hoed: false,
+                    watered: false,
+                    crop: false,
+                    passable: true,
+                    treeSpecies: null,
+                    treeGrowthStage: null,
+                    treeMoss: null,
+                    treeStump: null,
+                    treeTapped: null,
+                  }] : [{
+                    x: 62,
+                    y: 19,
+                    tillable: true,
+                    occupant: "none",
+                    occupantKind: "none",
+                    hoed: false,
+                    watered: false,
+                    crop: false,
+                    passable: true,
+                    treeSpecies: null,
+                    treeGrowthStage: null,
+                    treeMoss: null,
+                    treeStump: null,
+                    treeTapped: null,
+                  }],
+                    omitted: 0,
+                  }
+                : {
+                    status: "area_too_large",
+                    detail: "inspect_tiles_area_too_large:100:11x10",
+                    x: 0,
+                    y: 0,
+                    w: 11,
+                    h: 10,
+                    // a refusal describes no location: the wire requires null, not the map it never read.
+                    location: null,
+                    revision: 7,
+                    areaLimit: 100,
+                    rows: null,
+                    omitted: 0,
+                  },
+            }),
+          );
+        }
+      }
+    });
+  });
+  await new Promise<void>((resolvePromise, reject) =>
+    server.listen(`\\\\.\\pipe\\${pipeName}`, () => resolvePromise()).once("error", reject),
+  );
+  try {
+    const client = await LocalStardewBridgeClient.connect(scope, pipeName, token, testAdapter);
+    for (let attempt = 0; attempt < 20 && client.state.snapshot === null; attempt++)
+      await new Promise<void>((resolvePromise) => setTimeout(resolvePromise, 5));
+    // Read through a call: an assertion on the property narrows it to `undefined` for the rest of the test, and the
+    // later reads are the ones under test.
+    const tileRead = () => client.state.tileRead;
+    assert.equal(tileRead(), undefined, "a session that read no rectangle holds none");
+    const first = await client.tileArea({ x: 62, y: 18, w: 3, h: 1 });
+    assert.equal(first.status, "answered");
+    assert.equal(tileRead()?.rows.length, 2, "the answered rectangle is kept whole");
+    assert.equal(tileRead()?.reads, 1, "and it is the session's first read");
+    assert.ok((tileRead()?.atMs ?? 0) > 0, "the answer carries when it arrived");
+    await client.tileArea({ x: 0, y: 0, w: 11, h: 10 });
+    assert.equal(tileRead()?.reads, 1, "a refusal is not a reading");
+    assert.equal(tileRead()?.rows.length, 2, "and it does not erase the rectangle that was read");
+    await client.tileArea({ x: 62, y: 19, w: 1, h: 1 });
+    assert.equal(tileRead()?.reads, 2, "the session's count is carried forward, not recomputed");
+    assert.deepEqual(
+      tileRead()?.rows.map((row) => [row.x, row.y]),
+      [[62, 19]],
+      "only the last answered rectangle survives, so a stale tile cannot read as read",
+    );
+    client.close();
+  } finally {
+    peer?.destroy();
+    await close(server);
+  }
+});
+
 test("local Stardew bridge keeps the newest snapshot revision from a delayed response", async () => {
   const pipeName = `gamebuddy_phase2_monotonic_${process.pid}_${Date.now()}`;
   let peer: Socket | undefined;
