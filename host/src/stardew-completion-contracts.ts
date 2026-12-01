@@ -1,6 +1,21 @@
 import type { IntegrationReceiptEvidence } from "./game-integration-adapter.js";
 import type { ExecutionRequest } from "./protocol.js";
 import { isQualifiedItemId } from "./protocol-target-facts.js";
+import {
+  finiteEvidenceValue,
+  hasBoundedNonemptyEvidenceValue,
+  hasFootprintEvidenceValue,
+  hasModalOwnerEvidenceValue,
+  hasOpaqueEvidenceValue,
+  hasOpaqueIdEvidenceValue,
+  hasTileEvidenceValue,
+  integerEvidenceValue,
+  isNoneOrOpaqueEvidenceValue,
+  isToolSelectionBeforeValue,
+  positiveIntegerEvidence,
+  signedIntegerEvidenceValue,
+} from "./stardew-completion-evidence-primitives.js";
+import { buildTreeSaplingAndMossContracts } from "./stardew-completion-tree-contracts.js";
 
 /**
  * THE COMPLETION CONTRACTS: what a `succeeded` receipt must prove before the Host records a typed transition.
@@ -969,6 +984,49 @@ const SWEEP_SCYTHE_EVIDENCE_KEYS = Object.freeze([
   "expected_stamina_cost",
   "tool_restored",
 ]);
+
+export const CLEAR_TREE_SAPLING_EVIDENCE_KEYS = Object.freeze([
+  "target",
+  "type",
+  "tree",
+  "growth_stage",
+  "tool",
+  "tool_level",
+  "tool_selected",
+  "slot",
+  "tool_before",
+  "slot_before",
+  "health_before",
+  "health_after",
+  "swings",
+  "sapling_removed",
+  "stamina_before",
+  "stamina_after",
+  "stamina_delta",
+  "expected_stamina_cost",
+  "tool_restored",
+] as const);
+
+export const HARVEST_TREE_MOSS_EVIDENCE_KEYS = Object.freeze([
+  "target",
+  "type",
+  "tree",
+  "growth_stage_before",
+  "growth_stage_after",
+  "moss_before",
+  "moss_after",
+  "moss_harvested",
+  "tool",
+  "tool_selected",
+  "slot",
+  "tool_before",
+  "slot_before",
+  "stamina_before",
+  "stamina_after",
+  "stamina_delta",
+  "expected_stamina_cost",
+  "tool_restored",
+] as const);
 
 /** The tool-charge facts both generated-tool rows publish, read as one shape. */
 function hasToolChargeEvidence(evidence: Readonly<Record<string, string>>): boolean {
@@ -2375,50 +2433,6 @@ function hasCollectAnimalProductCompletionEvidence(detail: string): boolean {
   );
 }
 
-function integerEvidenceValue(value: string | undefined): number | null {
-  if (value === undefined || !/^(?:0|[1-9][0-9]*)$/.test(value)) return null;
-  const number = Number(value);
-  return Number.isSafeInteger(number) ? number : null;
-}
-
-function finiteEvidenceValue(value: string | undefined): number | null {
-  if (value === undefined || !/^-?(?:0|[1-9][0-9]*)(?:\.[0-9]+)?$/.test(value)) return null;
-  const number = Number(value);
-  return Number.isFinite(number) ? number : null;
-}
-
-function isNoneOrOpaqueEvidenceValue(value: string | undefined): value is string {
-  return value === "none" || hasOpaqueEvidenceValue(value);
-}
-
-function signedIntegerEvidenceValue(value: string | undefined): number | null {
-  if (value === undefined || !/^-?(?:0|[1-9][0-9]*)$/.test(value)) return null;
-  const number = Number(value);
-  return Number.isSafeInteger(number) ? number : null;
-}
-
-/** A canonical positive integer: the machine is in a running processing window. */
-function positiveIntegerEvidence(value: string | undefined): number | null {
-  const number = integerEvidenceValue(value);
-  return number !== null && number > 0 ? number : null;
-}
-
-function hasBoundedNonemptyEvidenceValue(value: string | undefined): value is string {
-  return hasOpaqueEvidenceValue(value);
-}
-
-/** `none` is an explicit producer literal only for the absent equipped tool. */
-function isToolSelectionBeforeValue(value: string | undefined): value is string {
-  return value === "none" || hasOpaqueEvidenceValue(value);
-}
-
-/**
- * The tool-selection half of a tool action, which the Mod states from the side that performed each fact: the tool its
- * own registration claimed (`tool_selected`, equals the category the action drives), the slot that tool came from, the
- * tool and slot the actor held beforehand, and `tool_restored` - written only after the handler put the actor's own
- * selection back, so it must name what the actor held before. A receipt missing either half, or claiming a restore
- * that leaves a different tool in hand, is not a completed action.
- */
 function hasToolSelectionEvidence(evidence: Readonly<Record<string, string>>, selectedCategory: string): boolean {
   return (
     evidence.tool_selected === selectedCategory &&
@@ -2428,49 +2442,6 @@ function hasToolSelectionEvidence(evidence: Readonly<Record<string, string>>, se
     isToolSelectionBeforeValue(evidence.tool_restored) &&
     evidence.tool_restored === evidence.tool_before
   );
-}
-
-function hasTileEvidenceValue(value: string | undefined): boolean {
-  if (value === undefined) return false;
-  const match = /^(0|[1-9][0-9]*),(0|[1-9][0-9]*)$/.exec(value);
-  return match !== null && Number(match[1]) <= 1000 && Number(match[2]) <= 1000;
-}
-
-/**
- * A furniture footprint as the rotation handler spells it (`FormatFootprint`): `x,y:WxH`, one tile rectangle derived
- * from the piece's own `boundingBox`. Only the SHAPE is checked here; whether the box moved is the rule's business.
- */
-function hasFootprintEvidenceValue(value: string | undefined): boolean {
-  return value !== undefined && /^(?:0|[1-9][0-9]*),(?:0|[1-9][0-9]*):[1-9][0-9]*x[1-9][0-9]*$/.test(value);
-}
-
-function hasOpaqueEvidenceValue(value: string | undefined): value is string {
-  // Opaque native values may have game-specific grammar, but protocol scalar
-  // sentinels are never meaningful evidence of a materialized object.
-  return (
-    typeof value === "string" &&
-    value.length > 0 &&
-    value.length <= 256 &&
-    !["none", "null", "undefined", "true", "false", "nan", "infinity"].includes(value.toLowerCase())
-  );
-}
-
-/**
- * WHO held the modal a dismissal closed, in the Mod's one spelling (`ModalFamily.OwnedByFact`): `none` when no
- * execution held the modal lease, or `execution:<token>` naming the lease that did.
- *
- * `none` is deliberately accepted here even though no other opaque field takes it: this field never claims a
- * materialized object, it answers "whose state did the close touch" - and `none` is the answer that makes the
- * dismissal safe to have asked for.
- */
-function hasModalOwnerEvidenceValue(value: string | undefined): boolean {
-  return value === "none" || (value !== undefined && /^execution:[A-Za-z0-9_-]{1,128}$/.test(value));
-}
-
-function hasOpaqueIdEvidenceValue(value: string | undefined): value is string {
-  // Preserve the stricter identity grammar, while rejecting every protocol
-  // scalar/sentinel spelling already rejected for opaque non-ID evidence.
-  return hasOpaqueEvidenceValue(value) && /^[A-Za-z0-9_-]{1,128}$/.test(value);
 }
 
 /**
@@ -4438,6 +4409,11 @@ export const STARDEW_COMPLETION_CONTRACTS = Object.freeze({
       )
     );
   },
+  ...buildTreeSaplingAndMossContracts({
+    declaredCompletionEvidence,
+    hasToolSelectionEvidence,
+    hasStaminaConservationEvidence,
+  }),
   chop_stump: (claim) => {
     // farmhandexecutioncontroller.resourcetoolactions.cs:575-584: the native stump fell
     // (health marker -100) or its terrain feature is gone.

@@ -1311,6 +1311,8 @@ namespace GameBuddy.Stardew.Integration.Tests;
             this.Farm.terrainFeatures[new Vector2(x, y)] = tree;
         }
 
+        internal void PlaceWildTreeSapling(int x, int y) => this.Farm.terrainFeatures[new Vector2(x, y)] = new StardewValley.TerrainFeatures.Tree("1", 0);
+
         /// <summary>
         /// A weed in the object layer. `Object.IsWeeds()` is `Category == -999 && Name.ContainsIgnoreCase("weeds")`
         /// (Object.cs:6117), so the object is built from exactly those two facts and the projection's own predicate
@@ -1858,20 +1860,10 @@ namespace GameBuddy.Stardew.Integration.Tests;
                     this.PutToolInPackSlot(0, typeof(StardewValley.Tools.Axe), "(T)Axe", upgradeLevel: 0);
                     this.StandAt(2, 2);
                     break;
-                case "clearHoeDirtTargets":
-                    this.PutToolInPackSlot(0, typeof(StardewValley.Tools.Pickaxe), "(T)Pickaxe", upgradeLevel: 0);
-                    this.PlaceEmptyHoeDirt(x: 3, y: 2);
-                    this.StandAt(2, 2);
-                    break;
-                case "scytheCropTargets":
-                    this.PutToolInPackSlot(0, typeof(StardewValley.Tools.MeleeWeapon), "(W)47", upgradeLevel: 0);
-                    this.PlaceDeadCrop(x: 3, y: 2);
-                    this.StandAt(2, 2);
-                    break;
-                case "shakeTreeTargets":
-                    this.PlaceSeededTree(x: 3, y: 2);
-                    this.StandAt(2, 2);
-                    break;
+                case "clearHoeDirtTargets": this.PutToolInPackSlot(0, typeof(StardewValley.Tools.Pickaxe), "(T)Pickaxe", upgradeLevel: 0); this.PlaceEmptyHoeDirt(x: 3, y: 2); this.StandAt(2, 2); break;
+                case "scytheCropTargets": this.PutToolInPackSlot(0, typeof(StardewValley.Tools.MeleeWeapon), "(W)47", upgradeLevel: 0); this.PlaceDeadCrop(x: 3, y: 2); this.StandAt(2, 2); break;
+                case "shakeTreeTargets": this.PlaceSeededTree(x: 3, y: 2); this.StandAt(2, 2); break;
+                case "wildTreeSaplingTargets": this.Farm.terrainFeatures[new Vector2(3, 2)] = new StardewValley.TerrainFeatures.Tree("1", 0); this.StandAt(2, 2); break;
                 case "bushTargets":
                     this.PlaceHarvestableBush(x: 3, y: 2);
                     this.StandAt(2, 2);
@@ -1919,6 +1911,7 @@ namespace GameBuddy.Stardew.Integration.Tests;
         {
             "treeChopSourceTargets" => "DiscoverTreeChopSourceTargets",
             "treeStumpTargets" => "DiscoverTreeStumpTargets",
+            "wildTreeSaplingTargets" => "DiscoverWildTreeSaplingTargets",
             "weedTargets" => "DiscoverWeedTargets",
             "rockSourceTargets" => "DiscoverRockSourceTargets",
             "debrisTargets" => "DiscoverDebrisTargets",

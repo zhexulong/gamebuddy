@@ -1,33 +1,22 @@
 import { randomUUID } from "node:crypto";
 import { MAX_COMPANION_PRESENTATION_TEXT_CHARS } from "./companion-presentation-transport.js";
 import { LEVEL_UP_CHOICES } from "./level-up-choices.generated.js";
-import { STARDEW_FACING_DIRECTIONS, type StardewFacingDirection } from "./stardew-facing-directions.generated.js";
-import { STARDEW_MATURITY_TIERS, type StardewMaturityTier } from "./stardew-maturity-tiers.generated.js";
-import type { SystemNoticeKey } from "./system-notices.js";
 import {
   OBSERVE_SCENE_TRUNCATION_REASONS as OBSERVE_SCENE_TRUNCATION_REASON_VALUES,
   type ObserveSceneTruncationReason,
 } from "./observe-scene-truncation-reasons.generated.js";
 import {
+  type BodyNodeAdmissionChallenge,
+  type BodyNodeAdmissionGrant,
+  type BodyNodeAdmissionResult,
+  type FarmhandPolicyIdentity,
   isFarmhandPolicyIdentity,
   validateBodyNodeAdmissionChallenge,
   validateBodyNodeAdmissionGrant,
   validateBodyNodeAdmissionPayload,
   validateBodyNodeAdmissionResult,
-  type BodyNodeAdmissionChallenge,
-  type BodyNodeAdmissionGrant,
-  type BodyNodeAdmissionResult,
-  type FarmhandPolicyIdentity,
 } from "./protocol-body-admission.js";
 import {
-  validateBodyProgramCandidate,
-  validateBodyProgramControlRequest,
-  validateBodyProgramEvents,
-  validateBodyProgramReprioritize,
-  validateBodyProgramStatus,
-  validateBodyProgramStop,
-  validateBodyProgramSubmit,
-  validateBodyProgramVerification,
   type BodyProgramCandidateRequest,
   type BodyProgramEventsRequest,
   type BodyProgramEventsResult,
@@ -39,9 +28,27 @@ import {
   type BodyProgramStopResult,
   type BodyProgramSubmitResult,
   type BodyProgramValidationRules,
+  validateBodyProgramCandidate,
+  validateBodyProgramControlRequest,
+  validateBodyProgramEvents,
+  validateBodyProgramReprioritize,
+  validateBodyProgramStatus,
+  validateBodyProgramStop,
+  validateBodyProgramSubmit,
+  validateBodyProgramVerification,
 } from "./protocol-body-program.js";
 import {
+  type DataQueryRequest,
+  type DataQueryResult,
+  type DestinationIndexRequest,
+  type DestinationIndexResult,
+  type NavigationReadRequest,
+  type NavigationReadResult,
+  type ObserveSceneRequest,
+  type ObserveSceneVocabularyRules,
   readDestinationSelector,
+  type TileAreaRequest,
+  type TileAreaResult,
   validateDataQueryRequest,
   validateDataQueryResult,
   validateDestinationIndexRequest,
@@ -52,16 +59,6 @@ import {
   validateObserveSceneResultWithRules,
   validateTileAreaRequest,
   validateTileAreaResult,
-  type DataQueryRequest,
-  type DataQueryResult,
-  type DestinationIndexRequest,
-  type DestinationIndexResult,
-  type NavigationReadRequest,
-  type NavigationReadResult,
-  type ObserveSceneRequest,
-  type ObserveSceneVocabularyRules,
-  type TileAreaRequest,
-  type TileAreaResult,
 } from "./protocol-observe-navigation.js";
 import {
   EXECUTION_ENVELOPE_REQUEST_KEYS,
@@ -103,7 +100,6 @@ import {
   isGrassTargetFact,
   isHarvestTargetFact,
   isHarvestWhereaboutsFact,
-  isWateringWhereaboutsFact,
   isHorseTargetFact,
   isInventoryItemFact,
   isItemTargetFact,
@@ -111,9 +107,10 @@ import {
   isLevelUpChoiceFact,
   isMachineTargetFact,
   isMailboxTargetFact,
+  isMinecartTargetFact,
   isMineElevatorFloorFact,
   isMineEntranceTargetFact,
-  isMinecartTargetFact,
+  isMossyTreeTargetFact,
   isMuseumRewardTargetFact,
   isNonNegativeSafeInteger,
   isNpcRelationshipTargetFact,
@@ -130,7 +127,6 @@ import {
   isRecipeTargetFact,
   isRecord,
   isRefillWateringCanTargetFact,
-  isWaterTargetFact,
   isRockSourceTargetFact,
   isScytheCropTargetFact,
   isSeedSupplyTargetFact,
@@ -149,22 +145,28 @@ import {
   isToolSlot,
   isToolSlotFact,
   isTreeChopResultTargetFact,
-  isUniqueOpaqueIdArray,
   isTreeChopSourceTargetFact,
   isTreeSaplingTargetFact,
   isTreeStumpTargetFact,
+  isUniqueOpaqueIdArray,
   isVillagerWhereaboutsFact,
   isWarpItemTargetFact,
   isWarpSourceCoordinate,
   isWateringCanFact,
+  isWateringWhereaboutsFact,
+  isWaterTargetFact,
   isWearableTargetFact,
   isWeedTargetFact,
+  isWildTreeSaplingTargetFact,
   isWoodFenceResultTargetFact,
   isWoodFenceTargetFact,
   isWorldObjectTargetFact,
   TILE_COORDINATE_MAXIMUM,
   TOOL_CATEGORY_VALUES,
 } from "./protocol-target-facts.js";
+import { STARDEW_FACING_DIRECTIONS, type StardewFacingDirection } from "./stardew-facing-directions.generated.js";
+import { STARDEW_MATURITY_TIERS, type StardewMaturityTier } from "./stardew-maturity-tiers.generated.js";
+import type { SystemNoticeKey } from "./system-notices.js";
 
 const PROTOCOL_VERSION = 1;
 // Mirrors BridgeProtocol.MaximumMessageBytes (C#): hello_ack carries the
@@ -918,6 +920,27 @@ export type Snapshot = Readonly<{
     treeType: string;
     health: number;
   }>[];
+  /** Nearby growing wild Tree saplings/seeds (growthStage < 5, !stump) clearable by clear_tree_sapling. */
+  wildTreeSaplingTargets?: readonly Readonly<{
+    targetId: string;
+    location: string;
+    x: number;
+    y: number;
+    treeType: string;
+    growthStage: number;
+    health: number;
+  }>[];
+  /** Nearby mature trees (growthStage >= 5, hasMoss == true) harvestable by harvest_tree_moss. */
+  mossyTreeTargets?: readonly Readonly<{
+    targetId: string;
+    location: string;
+    x: number;
+    y: number;
+    treeType: string;
+    growthStage: number;
+    hasMoss: boolean;
+    tapped: boolean;
+  }>[];
   /** Nearby open plantable tiles paired with an owned wild-tree sapling slot (plant_sapling). */
   treeSaplingTargets?: readonly Readonly<{
     targetId: string;
@@ -1635,6 +1658,8 @@ export type ExecutionRequest = Readonly<{
     | "chest_store"
     | "chest_retrieve"
     | "chop_stump"
+    | "clear_tree_sapling"
+    | "harvest_tree_moss"
     | "plant_sapling"
     | "cut_weeds"
     | "cut_grass"
@@ -2462,6 +2487,8 @@ export const SNAPSHOT_KEYS = [
   "treeChopSourceTargets",
   "treeChopResultTargets",
   "treeStumpTargets",
+  "wildTreeSaplingTargets",
+  "mossyTreeTargets",
   "treeSaplingTargets",
   "weedTargets",
   "grassTargets",
@@ -2569,8 +2596,10 @@ function validateScope(expected: Scope, actual: Scope): string | null {
 
 export function validateEnvelope(value: unknown, expectedScope: Scope, nowMs = Date.now()): string | null {
   if (
-    !isRecord(value) ||
-    !hasExactKeys(value, ["protocolVersion", "messageId", "correlationId", "timestampMs", "scope", "type", "payload"])
+    !(
+      isRecord(value) &&
+      hasExactKeys(value, ["protocolVersion", "messageId", "correlationId", "timestampMs", "scope", "type", "payload"])
+    )
   )
     return "invalid_envelope";
   if (value.protocolVersion !== PROTOCOL_VERSION) return "unsupported_protocol_version";
@@ -2588,7 +2617,7 @@ export function validateEnvelope(value: unknown, expectedScope: Scope, nowMs = D
     !BRIDGE_MESSAGE_TYPES.includes(value.type as (typeof BRIDGE_MESSAGE_TYPES)[number])
   )
     return "unknown_message_type";
-  if (!("payload" in value) || !isRecord(value.payload)) return "invalid_payload";
+  if (!("payload" in value && isRecord(value.payload))) return "invalid_payload";
   return validateScope(expectedScope, value.scope);
 }
 
@@ -2652,8 +2681,10 @@ function helloAckMemberFaults(payload: Readonly<Record<string, unknown>>): reado
       faults.push("registrations.actionId");
   }
   if (
-    !hasExactKeys(payload, [...HELLO_ACK_KEYS]) &&
-    !hasExactKeys(payload, [...HELLO_ACK_KEYS, "bodyProgramUnavailableReason"])
+    !(
+      hasExactKeys(payload, [...HELLO_ACK_KEYS]) ||
+      hasExactKeys(payload, [...HELLO_ACK_KEYS, "bodyProgramUnavailableReason"])
+    )
   )
     faults.push("keySet");
   return faults;
@@ -3371,6 +3402,8 @@ export const EXECUTION_REQUEST_DEADLINE_WINDOWS: Readonly<Record<ExecutionReques
   chest_store: 60_000,
   chest_retrieve: 60_000,
   chop_stump: 60_000,
+  clear_tree_sapling: 60_000,
+  harvest_tree_moss: 60_000,
   plant_sapling: 60_000,
   cut_weeds: 60_000,
   cut_grass: 60_000,
@@ -3960,6 +3993,14 @@ export const EXECUTION_REQUEST_ARGUMENT_RULES = Object.freeze({
     exactArgsExceptResolved(["slot", "x", "y", "expectedTargetId"], ExecutorResolvesTargetIdentity, "invalid_args"),
     ...toolTileAndTarget("invalid_tool_target", ExecutorResolvesTargetIdentity),
   ],
+  clear_tree_sapling: [
+    exactArgsExceptResolved(["slot", "x", "y", "expectedTargetId"], ExecutorResolvesTargetIdentity, "invalid_args"),
+    ...toolTileAndTarget("invalid_tool_target", ExecutorResolvesTargetIdentity),
+  ],
+  harvest_tree_moss: [
+    exactArgs(["slot", "x", "y", "expectedTargetId"], "invalid_args"),
+    ...toolTileAndTarget("invalid_tool_target"),
+  ],
   plant_sapling: [
     exactArgsExceptResolved(
       ["slot", "x", "y", "expectedQualifiedItemId", "expectedTargetId"],
@@ -4298,13 +4339,13 @@ export function serializeBounded(value: unknown): string {
   ) {
     const serialized = JSON.parse(json) as Record<string, unknown>;
     const envelopeError = validateEnvelope(serialized, serialized.scope as Scope, serialized.timestampMs as number);
-    const payloadError = !isRecord(serialized.payload)
-      ? "invalid_payload"
-      : serialized.type === "body_node_admission_grant"
+    const payloadError = isRecord(serialized.payload)
+      ? serialized.type === "body_node_admission_grant"
         ? validateBodyNodeAdmissionGrant(serialized.payload)
         : serialized.type === "body_node_admission_result"
           ? validateBodyNodeAdmissionResult(serialized.payload)
-          : validateBodyNodeAdmissionChallenge(serialized.payload);
+          : validateBodyNodeAdmissionChallenge(serialized.payload)
+      : "invalid_payload";
     if (envelopeError || payloadError) throw new Error(envelopeError ?? payloadError!);
   }
   return json;
@@ -4384,7 +4425,7 @@ export const DISCOVERY_EXCLUSION_REASONS = Object.freeze([
  * exclusion.
  */
 function isDiscoveryExclusionFact(entry: unknown): boolean {
-  if (!isRecord(entry) || !hasExactKeys(entry, ["family", "reason", "count"])) return false;
+  if (!(isRecord(entry) && hasExactKeys(entry, ["family", "reason", "count"]))) return false;
   if (typeof entry.family !== "string" || !(SNAPSHOT_KEYS as readonly string[]).includes(entry.family)) return false;
   if (typeof entry.reason !== "string" || !(DISCOVERY_EXCLUSION_REASONS as readonly string[]).includes(entry.reason))
     return false;
@@ -4502,6 +4543,8 @@ export const SNAPSHOT_FAMILY_RULES: readonly SnapshotFamilyRule[] = Object.freez
   { field: "treeChopSourceTargets", maxItems: 64, accepts: isTreeChopSourceTargetFact },
   { field: "treeChopResultTargets", maxItems: 64, accepts: isTreeChopResultTargetFact },
   { field: "treeStumpTargets", maxItems: 16, accepts: isTreeStumpTargetFact },
+  { field: "wildTreeSaplingTargets", maxItems: 16, accepts: isWildTreeSaplingTargetFact },
+  { field: "mossyTreeTargets", maxItems: 16, accepts: isMossyTreeTargetFact },
   { field: "treeSaplingTargets", maxItems: 64, accepts: isTreeSaplingTargetFact },
   { field: "weedTargets", maxItems: 16, accepts: isWeedTargetFact },
   { field: "grassTargets", maxItems: 16, accepts: isGrassTargetFact },
@@ -4626,7 +4669,7 @@ function diagnoseSnapshot(value: Record<string, unknown>): string {
   if (dailyQuestVerdict !== null) return dailyQuestVerdict;
   if (!Number.isSafeInteger(value.revision)) return "invalid_snapshot:revision";
   if (typeof value.location !== "string") return "invalid_snapshot:location";
-  if (!isRecord(value.tile) || !isFiniteNumber(value.tile.x) || !isFiniteNumber(value.tile.y))
+  if (!(isRecord(value.tile) && isFiniteNumber(value.tile.x) && isFiniteNumber(value.tile.y)))
     return "invalid_snapshot:tile";
   if (!isFiniteNumber(value.stamina)) return "invalid_snapshot:stamina";
   // The wallet the affordability refusal reads. A balance that is a string or a negative is a number nobody can
@@ -4913,7 +4956,7 @@ function validateSnapshot(value: Record<string, unknown>): string | null {
  */
 function validateExecutionRequestEnvelope(value: Record<string, unknown>): string | null {
   if (!hasExactKeys(value, EXECUTION_ENVELOPE_REQUEST_KEYS)) return "invalid_request";
-  if (!isOpaqueId(value.requestId) || !isOpaqueId(value.idempotencyKey)) return "invalid_request_id";
+  if (!(isOpaqueId(value.requestId) && isOpaqueId(value.idempotencyKey))) return "invalid_request_id";
   if (!isExecutionAction(value.action)) return "unknown_action";
   if (!isRecord(value.args) || Object.keys(value.args).length > EXECUTION_REQUEST_ARGUMENT_CEILING)
     return "invalid_args";
@@ -5022,8 +5065,10 @@ export function validateExecutionOrigin(value: unknown): string | null {
 
 export function validateLocalObservation(value: unknown): string | null {
   if (
-    !isRecord(value) ||
-    !hasExactKeys(value, ["location", "tileX", "tileY", "facing", "inGameTime", "playerNearby", "revision"])
+    !(
+      isRecord(value) &&
+      hasExactKeys(value, ["location", "tileX", "tileY", "facing", "inGameTime", "playerNearby", "revision"])
+    )
   ) {
     return "invalid_local_observation";
   }
@@ -5060,8 +5105,7 @@ export function validateWorldFact(value: Record<string, unknown>): string | null
     return "invalid_world_fact";
   }
   if (
-    !isOpaqueId(value.eventId) ||
-    !isOpaqueId(value.sourceEventId) ||
+    !(isOpaqueId(value.eventId) && isOpaqueId(value.sourceEventId)) ||
     typeof value.kind !== "string" ||
     value.kind.length === 0 ||
     value.kind.length > 128 ||
@@ -5307,18 +5351,20 @@ function isWarp(value: unknown): boolean {
   // because `warps` and `doorTargets` are one row shape on this wire, and the producer (`DiscoverDoorTargets`) only
   // ever writes them on a door row.
   if (
-    !isRecord(value) ||
-    !hasOnlyKeys(value, [
-      "sourceX",
-      "sourceY",
-      "targetLocation",
-      "targetX",
-      "targetY",
-      "accessible",
-      "opensAt",
-      "closesAt",
-      "hoursUnknown",
-    ])
+    !(
+      isRecord(value) &&
+      hasOnlyKeys(value, [
+        "sourceX",
+        "sourceY",
+        "targetLocation",
+        "targetX",
+        "targetY",
+        "accessible",
+        "opensAt",
+        "closesAt",
+        "hoursUnknown",
+      ])
+    )
   )
     return false;
   return (
@@ -5395,255 +5441,9 @@ function validToken(value: unknown): value is string {
   return typeof value === "string" && /^[A-Za-z0-9_-]{16,256}$/.test(value);
 }
 
-const KNOWN_ACTION_DESCRIPTOR_KEYS = [
-  "arguments",
-  "argumentSchema",
-  "outputFacts",
-  "resourceTemplate",
-  "effect",
-  "evidenceSchema",
-  "nativeBinding",
-  "canonicalCodec",
-  "watchdogMs",
-  "approach",
-  "postcondition",
-  "targetFamily",
-  // The one fact that separates a counter purchase from an effect the Mod performs on its own
-  // (`build_farm_building`). It has to be admitted here because this list is the exact-key gate over the descriptor the
-  // hello_ack publishes: a member the Mod starts sending and this list lacks refuses the WHOLE registration list as
-  // `invalid_hello_ack`.
-  "synthetic",
-  // The observation binding an action declares. It was in this list when `sceneTarget` entered the catalog (see the
-  // note at line 2555), and it went missing while three action lanes merged - which the Mod experiences as
-  // `invalid_hello_ack` for the WHOLE registration list, because `hasOnlyKeys` refuses the ack rather than the one
-  // descriptor. The derived test beside this file now reads the Mod's own record, so a key this list lacks fails in
-  // the Host's own suite instead of after a game launch (measured 2026-11-06: four live runs died at hello).
-  "sceneTarget",
-  // What the action REQUIRES of the world and what it CHANGES, in the four classes a cross-tile dependency is built from
-  // (`FarmhandActionEffectClass`). The Mod publishes it on the STATIC surface artifact, which is what the script compiler
-  // reads; the hello_ack wire descriptor does not carry it. It is listed here because this array is the member vocabulary
-  // over one descriptor shape, and the published projection and this list are asserted equal (`audit-stardew-decision-
-  // closure`), so a member the artifact carries and this list lacks reports `host_whitelist_missing_member` - the same
-  // drift `arguments`, `watchdogMs`, `evidenceSchema` and `canonicalCodec` sit in this list from the other direction.
-  "effects",
-  // What the action is called and the kinds it acts on (`FarmhandActionPresentation` on the Mod side). Read by the
-  // descriptor-derived mount loop, which is the reason they are on the wire at all: without the label that loop had to
-  // look the name up in a Host table keyed by action id. The SENTENCE a model reads is not a member: the Host owns it.
-  "label",
-  "targetKinds",
-] as const;
+import { isValidActionDescriptor } from "./protocol-action-descriptor.js";
 
-/**
- * The value range a published argument may carry, as the Mod declares it.
- *
- * Each member is optional and each is ONE number, so an argument whose value is a closed set or an exact id carries no
- * range rather than a guessed one. A range that is present but malformed is refused here: the tool schema is BUILT from
- * these members, so a string where a number belongs would put a non-number into the schema the model reads.
- */
-function isDeclaredArgumentRange(argument: Readonly<Record<string, unknown>>): boolean {
-  for (const key of ["minimum", "maximum", "minLength", "maxLength"])
-    if (key in argument && argument[key] !== undefined && !Number.isSafeInteger(argument[key])) return false;
-  return true;
-}
-
-export function isValidActionDescriptor(value: unknown): value is ActionRegistrationDescriptor {
-  if (!isRecord(value)) return false;
-  if (!hasOnlyKeys(value, KNOWN_ACTION_DESCRIPTOR_KEYS)) return false;
-
-  if ("arguments" in value && value.arguments !== undefined) {
-    if (!Array.isArray(value.arguments) || value.arguments.length > 32) return false;
-    for (const arg of value.arguments) {
-      if (!isRecord(arg)) return false;
-      if (
-        !hasOnlyKeys(arg, [
-          "name",
-          "type",
-          "enum",
-          "boundedEnumValues",
-          "description",
-          "resolvedAtExecution",
-          "minimum",
-          "maximum",
-          "minLength",
-          "maxLength",
-        ])
-      )
-        return false;
-      if (typeof arg.name !== "string" || !/^[a-z][a-zA-Z0-9_]{0,63}$/.test(arg.name)) return false;
-      if (typeof arg.type !== "string" || arg.type.length === 0 || arg.type.length > 64) return false;
-      if (!isDeclaredArgumentRange(arg)) return false;
-      if ("description" in arg && arg.description !== undefined) {
-        // Bounded like every other published string; empty is refused because a present-but-empty description is a
-        // label that says nothing, and an ABSENT one is how the surface says "the name is the whole story".
-        if (typeof arg.description !== "string" || arg.description.length === 0) return false;
-        if (arg.description.length > MAX_ARGUMENT_DESCRIPTION_LENGTH) return false;
-      }
-      if ("enum" in arg && arg.enum !== undefined) {
-        if (!Array.isArray(arg.enum) || arg.enum.length === 0 || arg.enum.length > 128) return false;
-        if (!arg.enum.every((item) => typeof item === "string" && item.length > 0 && item.length <= 64)) return false;
-      }
-      if ("resolvedAtExecution" in arg && arg.resolvedAtExecution !== undefined && arg.resolvedAtExecution !== true)
-        return false;
-      if ("boundedEnumValues" in arg && arg.boundedEnumValues !== undefined) {
-        if (
-          !Array.isArray(arg.boundedEnumValues) ||
-          arg.boundedEnumValues.length === 0 ||
-          arg.boundedEnumValues.length > 128
-        )
-          return false;
-        if (!arg.boundedEnumValues.every((item) => typeof item === "string" && item.length > 0 && item.length <= 64))
-          return false;
-      }
-    }
-  }
-
-  if ("argumentSchema" in value && value.argumentSchema !== undefined) {
-    if (!isRecord(value.argumentSchema)) return false;
-    for (const [key, prop] of Object.entries(value.argumentSchema)) {
-      if (!/^[a-z][a-zA-Z0-9_]{0,63}$/.test(key)) return false;
-      if (!isRecord(prop) || typeof prop.type !== "string") return false;
-      if (!isDeclaredArgumentRange(prop)) return false;
-      if ("resolvedAtExecution" in prop && prop.resolvedAtExecution !== undefined && prop.resolvedAtExecution !== true)
-        return false;
-      if ("enum" in prop && prop.enum !== undefined) {
-        if (!Array.isArray(prop.enum) || prop.enum.length === 0 || prop.enum.length > 128) return false;
-        if (!prop.enum.every((item) => typeof item === "string" && item.length > 0 && item.length <= 64)) return false;
-      }
-    }
-  }
-
-  if ("outputFacts" in value && value.outputFacts !== undefined) {
-    if (!isRecord(value.outputFacts)) return false;
-    for (const [k, v] of Object.entries(value.outputFacts)) {
-      if (typeof k !== "string" || typeof v !== "string") return false;
-    }
-  }
-
-  if ("resourceTemplate" in value && value.resourceTemplate !== undefined) {
-    if (typeof value.resourceTemplate === "string") {
-      if (value.resourceTemplate.length > 128) return false;
-    } else if (isRecord(value.resourceTemplate)) {
-      if (!("claims" in value.resourceTemplate) || !Array.isArray(value.resourceTemplate.claims)) return false;
-      for (const claim of value.resourceTemplate.claims) {
-        if (!isRecord(claim) || typeof claim.key !== "string" || typeof claim.value !== "string") return false;
-      }
-    } else {
-      return false;
-    }
-  }
-
-  if ("effect" in value && value.effect !== undefined) {
-    if (value.effect !== "read" && value.effect !== "write") return false;
-  }
-
-  if ("evidenceSchema" in value && value.evidenceSchema !== undefined) {
-    if (typeof value.evidenceSchema !== "string" && !isRecord(value.evidenceSchema)) return false;
-  }
-
-  if ("nativeBinding" in value && value.nativeBinding !== undefined) {
-    if (typeof value.nativeBinding !== "string" || value.nativeBinding.length === 0 || value.nativeBinding.length > 128)
-      return false;
-  }
-
-  if ("canonicalCodec" in value && value.canonicalCodec !== undefined) {
-    if (
-      typeof value.canonicalCodec !== "string" ||
-      value.canonicalCodec.length === 0 ||
-      value.canonicalCodec.length > 128
-    )
-      return false;
-  }
-
-  if ("postcondition" in value && value.postcondition !== undefined) {
-    if (typeof value.postcondition === "string") {
-      if (value.postcondition.length === 0 || value.postcondition.length > 128) return false;
-    } else if (isRecord(value.postcondition)) {
-      if (
-        typeof value.postcondition.name !== "string" ||
-        value.postcondition.name.length === 0 ||
-        value.postcondition.name.length > 128
-      )
-        return false;
-    } else {
-      return false;
-    }
-  }
-
-  if ("watchdogMs" in value && value.watchdogMs !== undefined) {
-    // A positive, JavaScript-safe integer: the value becomes a deadline, so a negative or fractional one would be a
-    // request that can never be waited on.
-    if (!Number.isSafeInteger(value.watchdogMs) || (value.watchdogMs as number) <= 0) return false;
-  }
-
-  if ("approach" in value && value.approach !== undefined) {
-    // A relation word plus an optional distance. `withinTiles` is absent when the Mod states no distance (its
-    // serializer omits nulls), so a reader must never read absent as "zero tiles"; a third field beside them would be
-    // a precondition nobody enforces.
-    if (
-      !isRecord(value.approach) ||
-      !hasExactKeysOrOptional(value.approach, ["relation"], ["withinTiles"]) ||
-      typeof value.approach.relation !== "string" ||
-      value.approach.relation.length === 0 ||
-      value.approach.relation.length > 64
-    )
-      return false;
-    if (
-      "withinTiles" in value.approach &&
-      !(Number.isSafeInteger(value.approach.withinTiles) && (value.approach.withinTiles as number) > 0)
-    )
-      return false;
-  }
-
-  if ("targetFamily" in value && value.targetFamily !== undefined) {
-    // The snapshot family this action's targets come from: an identifier naming a snapshot FIELD, so the same shape a
-    // family id is held to. Empty is refused because a present-but-empty family says nothing while an ABSENT one means
-    // "this action addresses no published family".
-    if (
-      typeof value.targetFamily !== "string" ||
-      value.targetFamily.length === 0 ||
-      value.targetFamily.length > 64 ||
-      !/^[a-z][a-zA-Z0-9]{0,63}$/.test(value.targetFamily)
-    )
-      return false;
-  }
-
-  if (value.label !== undefined || value.targetKinds !== undefined) {
-    // The two facts travel together or not at all: a kinds list with no label is a fact about an action nothing can name.
-    // Blank is refused as well, because ABSENCE is how an action says it publishes no label - and a present-but-empty
-    // label would read on this side exactly like one that is there. The sentence a model reads about the tool is not
-    // here at all: it is the Host's, so a descriptor carrying `description` is refused by the exact-key gate above, where
-    // the member is named, rather than silently dropped here.
-    if (typeof value.label !== "string" || value.label.length === 0 || value.label.length > 128) return false;
-    if (value.label.trim().length === 0) return false;
-    if (!Array.isArray(value.targetKinds) || value.targetKinds.length === 0 || value.targetKinds.length > 8)
-      return false;
-    if (!value.targetKinds.every((kind) => typeof kind === "string" && /^[a-z][a-z0-9_]{0,63}$/.test(kind)))
-      return false;
-  }
-
-  if ("synthetic" in value && value.synthetic !== undefined) {
-    // Only ever `true`. The Mod omits the member on every action that goes through its counter, so a published `false`
-    // would be a second spelling of "absent" - and a second spelling is how a descriptor outlives the fact it named.
-    if (value.synthetic !== true) return false;
-  }
-
-  if ("sceneTarget" in value && value.sceneTarget !== undefined) {
-    // The observation binding the action declares (`pickup_forage` names one): a version on the binding, whether it is
-    // REQUIRED, and the properties the binding needs. Read as a shape rather than passed through, because the one reader
-    // this member has (`lookaheadIneligibility`) treats presence as a statement - an unread shape would let a mangled
-    // binding read as no binding at all.
-    const scene = value.sceneTarget;
-    if (!isRecord(scene) || !hasOnlyKeys(scene, ["type", "version", "required", "requiredProperties"])) return false;
-    if (typeof scene.type !== "string" || scene.type.length === 0 || scene.type.length > 128) return false;
-    if (!Number.isSafeInteger(scene.version) || (scene.version as number) < 0) return false;
-    if (typeof scene.required !== "boolean") return false;
-    if (!Array.isArray(scene.requiredProperties)) return false;
-    if (!scene.requiredProperties.every((name) => typeof name === "string" && name.length > 0 && name.length <= 64))
-      return false;
-  }
-
-  return true;
-}
+export { isValidActionDescriptor };
 
 /**
  * One registration of the list `hello_ack` publishes, in the Mod's own declaration.
@@ -5658,7 +5458,7 @@ function isValidActionRegistration(item: unknown): item is Readonly<Record<strin
       ? ["actionId", "familyId", "identityVersion", "lifecycle", "kind", "descriptor"]
       : ["actionId", "familyId", "identityVersion", "lifecycle", "kind"];
   if (!hasExactKeys(item, allowedKeys)) return false;
-  if (!isOpaqueId(item.actionId) || !isOpaqueId(item.familyId)) return false;
+  if (!(isOpaqueId(item.actionId) && isOpaqueId(item.familyId))) return false;
   if (
     typeof item.identityVersion !== "number" ||
     !Number.isSafeInteger(item.identityVersion) ||

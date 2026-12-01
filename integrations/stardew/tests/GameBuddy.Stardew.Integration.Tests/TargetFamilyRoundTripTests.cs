@@ -166,6 +166,8 @@ public sealed class TargetFamilyRoundTripTests
     private static readonly IReadOnlyDictionary<string, string> UnmeasuredFamilies = new Dictionary<string, string>(StringComparer.Ordinal)
     {
         ["waterTargets"] = "newer than the recorded measurement: no live run has published it yet, so its share of the observation payload is not measured",
+        ["wildTreeSaplingTargets"] = "newer than the recorded measurement: no live run has published it yet, so its share of the observation payload is not measured",
+        ["mossyTreeTargets"] = "newer than the recorded measurement: no live run has published it yet, so its share of the observation payload is not measured",
     };
 
     internal static readonly IReadOnlyDictionary<string, string> Undriven = new Dictionary<string, string>(StringComparer.Ordinal)
@@ -237,6 +239,8 @@ public sealed class TargetFamilyRoundTripTests
         // entries still here were re-run against the repaired world and each now names the surface it really reaches.
         ["treeChopSourceTargets"] = "a chop that fells a tree reaches Tree._LoadWildTreeData -> DataLoader.Load(Data/WildTrees) and this process has no content manager; measured 2026-11-08 as ContentLoadException, after the target check",
         ["treeStumpTargets"] = "a stump chop reaches the same Tree._LoadWildTreeData content load; measured 2026-11-08 as ContentLoadException, after the target check",
+        ["wildTreeSaplingTargets"] = "a sapling clear reaches the same Tree._LoadWildTreeData / TemporaryAnimatedSprite content load in Tree.performToolAction; blocker after the target check",
+        ["mossyTreeTargets"] = "harvesting moss calls Tree.performToolAction -> CreateMossItem / ItemRegistry.Create(Data/Objects) and TemporaryAnimatedSprite, which this headless process does not load",
         ["weedTargets"] = "Object.cutWeed spawns a TemporaryAnimatedSprite from a game texture; measured 2026-11-08 as NullReferenceException in TemporaryAnimatedSprite.loadTexture, after the target check",
         ["grassTargets"] = "a scythe swing spawns the same TemporaryAnimatedSprite texture; measured 2026-11-08 as NullReferenceException in TemporaryAnimatedSprite.loadTexture, after the target check",
         ["scytheCropTargets"] = "the scythe body calls ItemRegistry.Create for the harvest id, which needs Data/Objects; measured 2026-11-08 as KeyNotFoundException in ItemRegistry.RequireTypeDefinition, after the target check",
@@ -362,11 +366,11 @@ public sealed class TargetFamilyRoundTripTests
             + "floor of 5 was the honest reading of 2026-11-01, and `break_rock`/`clear_hoedirt` joined it on 2026-11-08 "
             + "when four missing facts on the probe farmer were fixed");
         undriven.Should().BeLessThanOrEqualTo(
-            64,
+            66,
             "the undriven count may not rise without a new named blocker: the eleven families this file used to call "
             + "driven moved here when the probe stopped counting refusals as passes, and each one names the native "
-            + "surface its handler reaches after the target check - `waterTargets` is the one rise, added with "
-            + "`fish_here` and blocked by the harness map declaring no tile properties");
+            + "surface its handler reaches after the target check - `waterTargets`, `wildTreeSaplingTargets`, and "
+            + "`mossyTreeTargets` are the three added since the baseline, blocked on headless Data/content or map tile properties");
 
         // Printed so the gap is a NUMBER on every run rather than an absence a reader has to reconstruct. The two
         // counts are of DIFFERENT things and are labelled as such: a pair is an (action, family) row this file drives,
@@ -379,7 +383,7 @@ public sealed class TargetFamilyRoundTripTests
             + $"known-drift {knownDrift}, undriven {undriven} families, undriven pairs {UndrivenPairs.Count}";
         report.Should().Be(
             $"driven 7 pairs over {drivenFamilies} of {declaredFamilies.Count} families, known-drift 0, "
-            + "undriven 64 families, undriven pairs 2",
+            + "undriven 66 families, undriven pairs 2",
             "the counts are the ratchet; a change here is a change to what this gate covers");
     }
 

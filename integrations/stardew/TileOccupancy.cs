@@ -54,7 +54,11 @@ internal static class TileOccupancy
             {
                 Grass => TileOccupantKind.Grass,
                 HoeDirt dirt => dirt.crop is null ? TileOccupantKind.None : TileOccupantKind.Crop,
-                Tree tree => tree.stump.Value ? TileOccupantKind.TreeStump : TileOccupantKind.Tree,
+                Tree tree => tree.stump.Value
+                    ? TileOccupantKind.TreeStump
+                    : tree.growthStage is { Value: < Tree.treeStage }
+                        ? TileOccupantKind.TreeSapling
+                        : TileOccupantKind.Tree,
                 FruitTree => TileOccupantKind.FruitTree,
                 _ => TileOccupantKind.Terrain,
             };

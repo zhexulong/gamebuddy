@@ -3377,6 +3377,20 @@
           },
           "maxItems": 16
         },
+        "wildTreeSaplingTargets": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/wildTreeSaplingTarget"
+          },
+          "maxItems": 16
+        },
+        "mossyTreeTargets": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/mossyTreeTarget"
+          },
+          "maxItems": 16
+        },
         "treeSaplingTargets": {
           "type": "array",
           "items": {
@@ -4687,6 +4701,96 @@
           "type": "number",
           "minimum": 0,
           "maximum": 1000
+        }
+      }
+    },
+    "wildTreeSaplingTarget": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "targetId",
+        "location",
+        "x",
+        "y",
+        "treeType",
+        "growthStage",
+        "health"
+      ],
+      "properties": {
+        "targetId": {
+          "$ref": "#/$defs/opaqueId"
+        },
+        "location": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256
+        },
+        "x": {
+          "$ref": "#/$defs/tile"
+        },
+        "y": {
+          "$ref": "#/$defs/tile"
+        },
+        "treeType": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128
+        },
+        "growthStage": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 4
+        },
+        "health": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1000
+        }
+      }
+    },
+    "mossyTreeTarget": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "targetId",
+        "location",
+        "x",
+        "y",
+        "treeType",
+        "growthStage",
+        "hasMoss",
+        "tapped"
+      ],
+      "properties": {
+        "targetId": {
+          "$ref": "#/$defs/opaqueId"
+        },
+        "location": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256
+        },
+        "x": {
+          "$ref": "#/$defs/tile"
+        },
+        "y": {
+          "$ref": "#/$defs/tile"
+        },
+        "treeType": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128
+        },
+        "growthStage": {
+          "type": "integer",
+          "minimum": 5,
+          "maximum": 20
+        },
+        "hasMoss": {
+          "type": "boolean"
+        },
+        "tapped": {
+          "type": "boolean"
         }
       }
     },
@@ -7378,6 +7482,8 @@
               "action": {
                 "enum": [
                   "chop_stump",
+                  "clear_tree_sapling",
+                  "harvest_tree_moss",
                   "cut_weeds",
                   "cut_grass",
                   "scythe_crop"
@@ -7806,6 +7912,8 @@
             "chest_store",
             "chest_retrieve",
             "chop_stump",
+            "clear_tree_sapling",
+            "harvest_tree_moss",
             "plant_sapling",
             "cut_weeds",
             "cut_grass",

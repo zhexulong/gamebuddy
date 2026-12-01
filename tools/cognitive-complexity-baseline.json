@@ -1,6 +1,6 @@
 {
   "note": "Cognitive complexity and class size recorded from the commit named in `revision`: per member, per class and per type size. Members are keyed by qualified signature (not file:line, so moving a method between the partials of its class is not a new offender, and a lambda by its nearest named owner plus its ordinal, so inserting lines above it is not one either); `file` and `line` are recorded for the reader. A ts member that reads at Biome's ceiling carries `saturated: true`, because 255 is that producer's floor and not a count - it cannot be grown past and it cannot be verified to have held still. An entry may carry a `reason` naming the commit that bought its growth, and `--update` keeps it. Re-record with `node tools/check-cognitive-complexity.mjs --update` in its own commit. The ts numbers come from Biome's complexity/noExcessiveCognitiveComplexity and the cs numbers from this gate's own S3776 implementation over tree-sitter-c-sharp; the two are never compared or summed, so each carries its own `producer`. Every entry here is debt measured on the tree at `revision`, not an accepted value: a recorded value may only shrink, a member that falls to its bound leaves this file, and a class whose structure moved is stale rather than grown. Recorded: 83 ts member(s) over 30 (2 at Biome's ceiling), 59 cs member(s) over 30, 11 class(es) over 200, 26 type(s) over 1000 lines / 40 members. Worst: ts host/src/reference-pipeline-dialogue-web.delegated.ts#dispatch = >=255 (biome saturates at 255), cs ExecutionManager.Update() = 113, class ExecutionManager = 4109, largest ExecutionManager at 26073 lines / 872 members across 54 partial(s).",
-  "revision": "883888343",
+  "revision": "9470cb964",
   "producers": {
     "ts": "biome 2.2.4 complexity/noExcessiveCognitiveComplexity (maxAllowedComplexity 30 from biome.json)",
     "cs": "SonarSource S3776 over @vscode/tree-sitter-wasm 0.3.1 tree-sitter-c-sharp.wasm, implemented by tools/check-cognitive-complexity.mjs"
@@ -118,7 +118,7 @@
       "name": "ExecutionManager.CreateBridgeSnapshot()",
       "file": "integrations/stardew/farmhandexecutioncontroller.cs",
       "line": 1197,
-      "value": 112
+      "value": 114
     },
     {
       "id": "cs:ExecutionManager.CreateSnapshot()",
@@ -133,7 +133,7 @@
       "language": "cs",
       "name": "ExecutionManager.DescribeActiveExecution()",
       "file": "integrations/stardew/farmhandexecutioncontroller.cs",
-      "line": 1437,
+      "line": 1440,
       "value": 99
     },
     {
@@ -404,7 +404,7 @@
       "name": "ResourceToolActionHandler.Execute(BridgeExecutionRequest,IExecutionLedger)",
       "file": "integrations/stardew/Handlers/ResourceToolActionHandler.cs",
       "line": 37,
-      "value": 45,
+      "value": 47,
       "reason": "192 -> 44 in cd9af513, then 44 -> 45 by 604844a6. 44 was 1 for the switch plus 43 for its arms (42 actions and the fail-closed default); the 45th is the arm `5a068fa9` added (sweep_scythe) on the same flat dispatch, so 45 is still one point per action with nothing else in the method. Going below it means moving the dispatch out of the method, which is the family topology - the number is a ceiling that means \"exactly its arms and nothing else\"."
     },
     {
@@ -437,8 +437,8 @@
       "language": "cs",
       "name": "ScopeBoundActorAdmissionTests.Args(string)",
       "file": "integrations/stardew/tests/GameBuddy.Stardew.Integration.Tests/ScopeBoundActorAdmissionTests.cs",
-      "line": 406,
-      "value": 46,
+      "line": 413,
+      "value": 48,
       "reason": "recorded at 604844a6: 45 -> 46. The same test-side args builder as `WarpSourceAdmissionTests.Args`: one arm per argument the catalogue declares, and the catalogue gained one. 46 is the ceiling now."
     },
     {
@@ -478,8 +478,8 @@
       "language": "cs",
       "name": "TileTargetMint.AtExecution(GameLocation,int,int,string,IReadOnlyDictionary<string, string>?)",
       "file": "integrations/stardew/TileTargetMint.cs",
-      "line": 195,
-      "value": 48
+      "line": 198,
+      "value": 54
     },
     {
       "id": "cs:WarpSourceAdmissionTests.Args(FarmhandActionDescriptor,int,int)",
@@ -756,7 +756,7 @@
       "language": "ts",
       "name": "host/src/native-companion-content.ts#onEvent",
       "file": "host/src/native-companion-content.ts",
-      "line": 728,
+      "line": 729,
       "value": 129
     },
     {
@@ -764,25 +764,16 @@
       "language": "ts",
       "name": "host/src/protocol.ts#diagnoseSnapshot",
       "file": "host/src/protocol.ts",
-      "line": 4608,
+      "line": 4665,
       "value": 71,
       "reason": "63 -> 65 in `251b0da0`: the one added arm is the optional `sleepAdmitsHere` guard (`!== undefined && !== null && typeof !== \\\"boolean\\\"`), which refuses a non-boolean night verdict by name (`invalid_snapshot:sleepAdmitsHere`). Not extracted: folding that test into a shared `isBooleanOrAbsent` helper is a change to protocol.ts's guard set, outside this unit's bounds, and doing it for this one field while the neighbouring optional-field guards stay inline would be a second spelling of one rule rather than one. 65 -> 67 here: the wallet's arm is the same three-part optional scalar test (`value.money !== undefined && value.money !== null && !isNonNegativeSafeInteger(value.money)`), inline for the same reason - a balance the diagnostic cannot name is a refusal that prints the bare `invalid_snapshot` the rest of this function exists to replace. Two points for one field, measured by the gate's own biome reading."
-    },
-    {
-      "id": "ts:host/src/protocol.ts#isValidActionDescriptor",
-      "language": "ts",
-      "name": "host/src/protocol.ts#isValidActionDescriptor",
-      "file": "host/src/protocol.ts",
-      "line": 5431,
-      "value": 221,
-      "reason": "recorded at 9afad727: 199 -> 217 (+18), and this entry had no reason before - the fit was recorded, the arithmetic was not. One addition and one deletion in the same unit: the presentation pair (`label` + `targetKinds`) is validated on the descriptor now (they travel together, the label is refused blank, the kinds list is bounded - four arms and the return that closes them), and the `description` sentence left this surface for the Host's own tool descriptions, taking its three-part string check with it. WHAT BELONGS ELSEWHERE: the pair is one member's contract, the same shape `isValidActionRegistration` beside it already has, so it is a candidate for its own predicate rather than eighteen points inside a 195-line chain; the extraction is a host/src edit and this record is the gate's own reading of the tree, so it is measured here instead of paid here. RE-RECORDED at 3d704e26: 217 -> 224, the HIGHER of the two readings this pass measured, because a recorded value may only shrink and the lower one would red a tree nobody committed. MEASURED, not inferred: 220 for this member at `9afad727` and at `dcb28769` (`cc3469a8`'s parent), 224 at `cc3469a8` and 224 at `3d704e26`; `git log -L` says only four commits after `ec01f5c3` touch this member at all - `76c79a98`, `fb1b8f53`, `cc3469a8`, `3d704e26`. THE +4 IS `cc3469a8`'s and it is one edit: the argument `description` refusal, one `if` of three conditions, became `if (typeof arg.description !== \"string\" || arg.description.length === 0) return false;` and `if (arg.description.length > MAX_ARGUMENT_DESCRIPTION_LENGTH) return false;`, with an unconditional `return false;` left behind the second. `3d704e26` deletes that stray statement and Biome charges nothing for it - 224 on both sides of that commit. WHY 217 WAS NEVER THE TREE: it was taken in a worktree carrying the co-worker lane's uncommitted removal of the descriptor-level `description` check, worth -3, so no committed tree of this member has read 217. This worktree reads 221 for that same uncommitted hunk, and 221 is not recorded here because that number is theirs to land or drop."
     },
     {
       "id": "ts:host/src/protocol.ts#receiptRefusalClause",
       "language": "ts",
       "name": "host/src/protocol.ts#receiptRefusalClause",
       "file": "host/src/protocol.ts",
-      "line": 4913,
+      "line": 4974,
       "value": 32
     },
     {
@@ -790,7 +781,7 @@
       "language": "ts",
       "name": "host/src/protocol.ts#validateBridgeMessage",
       "file": "host/src/protocol.ts",
-      "line": 2655,
+      "line": 2700,
       "value": 63,
       "reason": "recorded at 11e7cc9b: 66 -> 69, in `51ccae18` (a policy change reaches a running world as a message, not a poll). Measured 66 at 83ae46f0, 69 at that commit and at every commit after it."
     },
@@ -1200,10 +1191,10 @@
     {
       "id": "cs:ExecutionManager",
       "name": "ExecutionManager",
-      "parts": 54,
+      "parts": 55,
       "file": "integrations/stardew/ExecutionEvidence.cs",
       "line": 106,
-      "value": 4109,
+      "value": 4134,
       "reason": "4078 -> 4062 across the same 54 partials, recorded by the same pass that read `cs:FarmhandTargetDiscovery` at 811 -> 827. The two totals are 4889 in both readings, so the 16 points left for the split's new type rather than being refactored away here: a number that fell by leaving is not debt retired, and 4062 is still against a 200 class bound."
     },
     {
@@ -1217,10 +1208,10 @@
     {
       "id": "cs:FarmhandTargetDiscovery",
       "name": "FarmhandTargetDiscovery",
-      "parts": 1,
+      "parts": 2,
       "file": "integrations/stardew/farmhandtargetdiscovery.cs",
       "line": 25,
-      "value": 886,
+      "value": 890,
       "reason": "811 -> 827 points while `cs:ExecutionManager` read 4078 -> 4062: the same 16 points on the other side of a move (pair total 4889 in both readings), not growth in decisions. 827 against the 200 class bound, and it will keep climbing as the split's remaining discovery code arrives, so this number is the split arriving rather than a budget being spent."
     },
     {
@@ -1229,7 +1220,7 @@
       "parts": 64,
       "file": "integrations/stardew/ModEntry.BodyProgramHandlers.cs",
       "line": 7,
-      "value": 3050,
+      "value": 3058,
       "reason": "Re-recorded at b47f4dd6: 2861 -> 2870 (+9). The arithmetic is one unit - the animal house's site search judged the farm's CURRENT ground and called it the only possible one (`object=2332` of 5195 candidates on `round93`), so a tile is now classified by `TileOccupancy.Of` and cleared when a published `Clears` declaration opens it. `ModEntry.Fixtures.PlaySessionAnimal.cs` +241/-43 (four new members: `PlaySessionAnimalFootprintWall`, `ClearPlaySessionAnimalFootprint`, `PlaySessionAnimalFootprintFirstWall`, `ProbePlaySessionAnimalFootprint`; the search keeps only its loop and its reading, and its own complexity FELL 54 -> 42) and `ModEntry.Fixtures.cs` +5 (the comment that names the new rule). Nothing else in this type moved. THEN AT THIS COMMIT: value 2943 -> 2950 (+7) and methods 371 -> 374 (+3), lines 17274 -> 17368 (+94), all of it `ModEntry.cs` in the multiplayer_chat unit - `InstallMultiplayerChatReception` (the Harmony install, which is two `try`/`catch` pairs and the engine's four parameter names), `NativeMultiplayerReceiveChatPrefix` and `PublishReceivedMultiplayerChat`; the fact's own rule lives in `Sensory/MultiplayerChatReception.cs`, a new type. THEN AT THIS COMMIT: value 2950 -> 2970, the number the pre-commit hook measured on this commit's index tree; the growth is NOT this commit's - `bf765fee` added `InitializeNativeLocalPairedCompanionFixture` and `FindNativeLocalPairedChestTile` and left the row unrecorded, so this commit assumes that debt, and the ripe-crop setup fold below is net -8 into it. THEN AT THIS COMMIT: value 2970 -> 2996 (+26), parts 61 -> 63, from the paired companion world's two halves: `ModEntry.Fixtures.HostAutomation.PairedCompanion.cs` (the registry row, `InitializeNativePairedCompanionFixture`, `TryVerifyNativePairedCompanionPlacement`, `RefuseNativePairedCompanionPlacement`) and `ModEntry.Fixtures.PairedCompanionPlacement.cs` (her own process's `TryPlaceNativePairedCompanionFixture` and `RefuseNativePairedCompanionStanding`), plus `BuildNativeLocalPairedCompanionWorld` and `NativeLocalPairedCompanionWorldLine` in the crops partial - the same world, built once for two lanes. The engine forbids the Host from moving a remote farmer (`Farmer.warpFarmer` warps `Game1.player` of the calling process, Farmer.cs:5753 -> Game1.cs:10019-10032), so the placement is a record handshake and each half is small; no member of this type was touched otherwise. THEN AT THIS COMMIT: value 3038 -> 3051 (+13) for headless background render-skip Harmony hooks in `integrations/stardew/WindowModeManagement.cs`. THEN AT THIS COMMIT: value 3058 -> 2981 (-77), exact conservation as `WindowModeController` (complexity 77, under the 200 class bound) was extracted out of `ModEntry` in `integrations/stardew/WindowModeManagement.cs`."
     },
     {
@@ -1306,7 +1297,7 @@
       "parts": 1,
       "files": 1,
       "file": "integrations/stardew/tests/GameBuddy.Stardew.Core.Tests/BridgeProtocolSerializationTests.cs",
-      "line": 1002,
+      "line": 1004,
       "lines": 863,
       "methods": 58
     },
@@ -1328,7 +1319,7 @@
       "files": 1,
       "file": "integrations/stardew/tests/GameBuddy.Stardew.Core.Tests/BridgeProtocolSerializationTests.cs",
       "line": 11,
-      "lines": 989,
+      "lines": 991,
       "methods": 54,
       "reason": "lines 967 -> 968 at 604844a6 over the same 54 methods; one line of assertion, no structural change."
     },
@@ -1346,12 +1337,12 @@
     {
       "id": "cs:ExecutionManager",
       "name": "ExecutionManager",
-      "parts": 54,
-      "files": 53,
+      "parts": 55,
+      "files": 54,
       "file": "integrations/stardew/ExecutionEvidence.cs",
       "line": 106,
-      "lines": 26073,
-      "methods": 872,
+      "lines": 26289,
+      "methods": 885,
       "reason": "Re-recorded at e8e7c7e1's tree, which moved while it was being read: the first reading of this pass was 25623 -> 25577 lines and 858 -> 857 methods, and this second one - the recorded one - is 25584 lines / 858 methods at the same 54 parts, because a method arrived in the type while the gate ran (this worktree is shared and the Mod is being edited in it). THE SPLIT'S ARITHMETIC IS THEREFORE IN THE PAIR, not in this entry alone: `cs:FarmhandTargetDiscovery` read 2531 lines / 90 methods / 811 points -> 2579 / 91 / 827 while this type went 25623 / 858 / 4078 -> 25577 / 857 / 4062, so one method and its 16 points moved with both totals constant (948 methods and 4889 points in both readings); a record reshuffle would have moved the file and kept the counts, and a new method would have raised them. THE CODE IS THERE AND NOT COPIED: `DiscoverWearableTargets`, `DiscoverAnimalDoorTargets`, `DiscoverBuildFarmBuildingTargets`, `DiscoverBuildingChestTargets`, `DiscoverWorldObjectTargets` and `NearestFirstRadiusWindowRows` are declared in `integrations/stardew/farmhandtargetdiscovery.cs` and this type reaches every one of them through `FarmhandTargetDiscovery.` (farmhandexecutioncontroller.cs:1199, 1219, 1339, 1346, 1348, 1903). NOT VERIFIED: WHICH method crossed, because the members list holds only the over-bound ones and `farmhandtargetdiscovery.cs` is untracked. Read 858 -> 858 here as the split starting and being interrupted, never as this debt shrinking: 25584 lines is still 25 times the 1000-line ceiling and no partial has left the type (54 -> 54)."
     },
     {
@@ -1389,12 +1380,12 @@
     {
       "id": "cs:FarmhandTargetDiscovery",
       "name": "FarmhandTargetDiscovery",
-      "parts": 1,
-      "files": 1,
+      "parts": 2,
+      "files": 2,
       "file": "integrations/stardew/farmhandtargetdiscovery.cs",
       "line": 25,
-      "lines": 2856,
-      "methods": 98,
+      "lines": 2892,
+      "methods": 101,
       "reason": "Recorded by the pass that read `cs:ExecutionManager` at 25623 -> 25577 lines / 858 -> 857 methods: this type went 90 -> 91 methods and 2531 -> 2579 lines at 1 part. It is the discovery split's other half - the six discovery methods listed on that entry are declared HERE and `ExecutionManager` only calls them - so the +1 method and the lines that came with it are the moved unit plus this file's own usings, not new behaviour. Over the ceiling on its own now (2579 lines / 91 methods), which is where the rest of the split should keep arriving. THEN AT THIS COMMIT: lines 2819 -> 2833, the number the pre-commit hook measured on this commit's index tree; not this commit's change - `628c0967` moved `farmhandtargetdiscovery.cs` and left this row at 2819, so this commit assumes that debt."
     },
     {
@@ -1415,7 +1406,7 @@
       "files": 1,
       "file": "integrations/stardew/tests/GameBuddy.Stardew.Integration.Tests/ForEachNodeExecutionTests.cs",
       "line": 40,
-      "lines": 1097,
+      "lines": 1099,
       "methods": 21,
       "reason": "newly over the 1000-line ceiling at `e0a3cb31` (`tillable` has one authority and the loop row asks it), which took it from 977 lines / 19 methods to 1082 / 21, and `55e4a27e` added 13 more lines. A test type whose rows are cases rather than branches - its complexity is 42 - so the ceiling it crossed is a length ceiling and not a complaint about the code being hard to follow."
     },
@@ -1457,8 +1448,8 @@
       "files": 64,
       "file": "integrations/stardew/ModEntry.BodyProgramHandlers.cs",
       "line": 7,
-      "lines": 17972,
-      "methods": 378,
+      "lines": 18017,
+      "methods": 380,
       "reason": "Re-recorded at b47f4dd6: lines 16423 -> 16643 (+220), methods 357 -> 361 (+4), parts 60 -> 60. The +4 methods and the file-level lines are the animal-house site-ground unit: `ModEntry.Fixtures.PlaySessionAnimal.cs` +241/-43 (`PlaySessionAnimalFootprintWall`, `ClearPlaySessionAnimalFootprint`, `PlaySessionAnimalFootprintFirstWall`, `ProbePlaySessionAnimalFootprint`, and the site search rewritten to use them) and `ModEntry.Fixtures.cs` +5. The file arithmetic is +246 lines while the record moves +220, and the 26-line difference is not attributable to this unit: the observed diff against the stitched type is what the gate measured, and `git diff --numstat -- 'integrations/stardew/ModEntry*.cs'` names these two files and no others, so nothing else in this type changed here. THEN, in the same worktree and not yet committed: the play-session world's load-bearing reservation, methods 361 -> 363 (+2: the placement seam `LayPlaySessionProp` and the local function `TryPlacePlaySessionProp` that the reservation and the sweep both call in place of the six per-family loops, so the initializer's own complexity FELL 64 -> 63) and lines measured, not added up: the arithmetic in the sentence above is not the gate's span. `integrations/stardew/ModEntry*.cs` totals 16815 file lines at HEAD and the stitched struct measures 16782 there, so the recorded 16643 was 139 lines LOW before this unit touched anything. This unit adds 20 file lines - `ModEntry.Fixtures.cs` +166/-151 and `ModEntry.Fixtures.PlaySessionProps.cs` +27/-22 - and 16835 - 33 = 16802 is the span measured on this tree. THEN AT THIS COMMIT: value 2943 -> 2950 (+7) and methods 371 -> 374 (+3), lines 17274 -> 17368 (+94), all of it `ModEntry.cs` in the multiplayer_chat unit - `InstallMultiplayerChatReception` (the Harmony install, which is two `try`/`catch` pairs and the engine's four parameter names), `NativeMultiplayerReceiveChatPrefix` and `PublishReceivedMultiplayerChat`; the fact's own rule lives in `Sensory/MultiplayerChatReception.cs`, a new type. THEN AT THIS COMMIT: methods 376 -> 377 (+1), taken from the gate's own `class_size_record_stale` finding, and `lines` left at 17556 because the gate reported no growth above the record: the ripe-crop setup fold: the five Givens that grow a ripe crop now share one helper, so this type is +1 method (`GrowRipeCropFieldOnTheFarm(Farm,string,int,string)`; `ModEntry.Fixtures.ScenarioInitializers.Crops.cs` +36/-34 and `ModEntry.Fixtures.cs` +4/-35, so the fold nets 29 lines out of the type). THEN AT THIS COMMIT: parts 61 -> 63, files 61 -> 63, methods 377 -> 384 (+7), lines 17556 -> 17887 (+331), measured on the stitched type and not added up from the two new files: +2 partials (`ModEntry.Fixtures.HostAutomation.PairedCompanion.cs`, `ModEntry.Fixtures.PairedCompanionPlacement.cs`) and +7 members across three files (`InitializeNativePairedCompanionFixture`, `TryVerifyNativePairedCompanionPlacement`, `RefuseNativePairedCompanionPlacement`, `TryPlaceNativePairedCompanionFixture`, `RefuseNativePairedCompanionStanding`, `BuildNativeLocalPairedCompanionWorld`, `NativeLocalPairedCompanionWorldLine`), with `ModEntry.Fixtures.ScenarioInitializers.Crops.cs` NET SHRINKING as the paired world's builder moved out of the initializer. The record is the gate's own reading of this tree; the +331 is the two new partials, whose only non-comment content is the handshake and the world builder. THEN AT THIS COMMIT: lines 17934 -> 17949 (+15), methods 384 -> 384 (no member of this type was added). Measured on the stitched type in a worktree holding only this commit's bytes (HEAD + ModEntry.cs, ModTrace.cs, ModTraceRecorder.cs, ModTraceExportTests.cs), not added up from the diff: the instrument is the tick-gate close moved out of the native-local fixture branch to the one point both lanes pass, plus the four instant lifecycle edges (SaveLoaded/Saving/Saved/ReturnedToTitle), all inside `ModEntry.cs` (+15 file lines). Nothing else in this type changed here, so the type's +15 is the file delta exactly. THEN AT THIS COMMIT: lines 18233 -> 18342 (+109), methods 386 -> 395 (+9) for headless background render-skip Harmony hooks in `integrations/stardew/WindowModeManagement.cs`. THEN AT THIS COMMIT: lines 18389 -> 17657 (-732), methods 396 -> 373 (-23) on `parts: 63` after extracting window-mode state, Harmony render-skip hooks, audio silencing, and Win32 activation into `WindowModeController` (757 lines / 27 methods, under ceilings)."
     },
     {
@@ -1533,7 +1524,7 @@
       "files": 1,
       "file": "integrations/stardew/tests/GameBuddy.Stardew.Integration.Tests/TargetFamilyCompletenessTests.cs",
       "line": 35,
-      "lines": 2030,
+      "lines": 2023,
       "methods": 19,
       "reason": "lines 1547 -> 1590 in `664224bb` (+45/-2 in the file) at the same 12 methods and the same one part: the enclosing test type grew with the nested `TargetFamilyWorld` fixture it builds, whose own five new helpers are the row below. Length is the whole fact - the type declares cases, not branches."
     },
@@ -1544,8 +1535,8 @@
       "files": 1,
       "file": "integrations/stardew/tests/GameBuddy.Stardew.Integration.Tests/TargetFamilyCompletenessTests.cs",
       "line": 630,
-      "lines": 1434,
-      "methods": 76,
+      "lines": 1427,
+      "methods": 77,
       "reason": "methods 65 -> 70 and lines 1228 -> 1271 in `664224bb`, which added five fixture helpers: `TileSheet()`, `MakeWater(int,int)`, `MakeWall(int,int)`, `ClearWall(int,int)` and `RemoveResourceClump(int,int)`. `TileSheet()` is the tile-sheet setup extracted out of `MakeDiggable`, so it is a move plus four new fixture verbs; the nested type's complexity is unchanged at 82."
     }
   ]

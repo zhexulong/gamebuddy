@@ -1,0 +1,53 @@
+{
+  "schema": "gamebuddy-stardew-native-local-live-run-evidence/v1",
+  "action": "harvest_tree_moss",
+  "fixtureScenario": "native_harvest_tree_moss_v1",
+  "resolvedRunner": "run-stardew-native-local-player-harvest-tree-moss-smoke.mjs",
+  "recordedFrom": {
+    "artifact": "tools/live-action.mjs --action harvest_tree_moss --held pickaxe --save-name GameBuddyFixtureStable2_453048112",
+    "durable": false,
+    "note": "Captured verbatim from one disposable native-local-player live run driven by tools/live-action.mjs over Farm."
+  },
+  "run": {
+    "state": "passed",
+    "topology": "native_local_player_fixture",
+    "reasonCode": "tree_moss_harvested",
+    "receipt": {
+      "state": "succeeded",
+      "reasonCode": "tree_moss_harvested",
+      "revision": 2,
+      "hasEvidence": true
+    },
+    "evidence": {
+      "target": "mossy_tree_88d6c1b3d360b81c",
+      "type": "mossy_tree",
+      "tree": "1",
+      "growth_stage_before": "5",
+      "growth_stage_after": "11",
+      "moss_before": "true",
+      "moss_after": "false",
+      "moss_harvested": "true",
+      "tool": "scythe",
+      "tool_selected": "scythe",
+      "slot": "4",
+      "tool_before": "pickaxe",
+      "slot_before": "3",
+      "stamina_before": "270",
+      "stamina_after": "270",
+      "stamina_delta": "0",
+      "expected_stamina_cost": "0",
+      "tool_restored": "pickaxe"
+    },
+    "perturbation": {
+      "tool": "pickaxe",
+      "state": "passed",
+      "reasonCode": "tool_equipped",
+      "answer": {
+        "answer": "selected_and_restored",
+        "ok": true,
+        "selected": "scythe",
+        "restored": "pickaxe"
+      }
+    }
+  }
+}

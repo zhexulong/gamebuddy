@@ -123,6 +123,7 @@ internal sealed class FarmhandForEachFarmWorld : IFarmhandForEachWorld
         ["bushTargets"] = ReaderAbsentRefusal,
         ["fruitTreeTargets"] = ReaderAbsentRefusal,
         ["shakeTreeTargets"] = ReaderAbsentRefusal,
+        ["mossyTreeTargets"] = ReaderAbsentRefusal,
         ["pedestalTargets"] = ReaderAbsentRefusal,
         ["fenceGateTargets"] = ReaderAbsentRefusal,
     };
@@ -231,8 +232,12 @@ internal sealed class FarmhandForEachFarmWorld : IFarmhandForEachWorld
                         ? FarmhandForEachKindActions.SoilKind
                         : ClearableKind.Map("terrain", "crop") ?? FarmhandForEachKindActions.GroundKind;
                     break;
-                // Every other feature stands on the tile - a tree's two phases (a standing tree and its stump) are the
-                // classifier's two words - and `occupied` is all this pass needs from them.
+                case StardewValley.TerrainFeatures.Tree tree when !tree.stump.Value && tree.growthStage.Value < StardewValley.TerrainFeatures.Tree.treeStage:
+                    occupied = true;
+                    kind = TileOccupantKind.TreeSapling;
+                    break;
+                // Every other feature stands on the tile - a mature standing tree and its stump stay classified by
+                // TileOccupancy, and a stage 0-4 tree sapling is named above so `by_kind` clears it directly.
                 default:
                     occupied = true;
                     break;

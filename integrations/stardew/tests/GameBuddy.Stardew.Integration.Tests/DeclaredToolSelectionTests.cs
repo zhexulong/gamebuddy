@@ -349,6 +349,10 @@ public sealed class DeclaredToolSelectionTests
         // one edit apart for the same reason: the Host recognises `scythe_sweep_cut` only against its own declared key set.
         ToolActionEvidence.SweepScythe.Should().BeEquivalentTo(
             DeclaredEvidenceKeys(adapter, "const SWEEP_SCYTHE_EVIDENCE_KEYS = Object.freeze(["));
+        ToolActionEvidence.ClearTreeSapling.Should().BeEquivalentTo(
+            DeclaredEvidenceKeys(adapter, "const CLEAR_TREE_SAPLING_EVIDENCE_KEYS = Object.freeze(["));
+        ToolActionEvidence.HarvestTreeMoss.Should().BeEquivalentTo(
+            DeclaredEvidenceKeys(adapter, "const HARVEST_TREE_MOSS_EVIDENCE_KEYS = Object.freeze(["));
     }
 
     [Fact]

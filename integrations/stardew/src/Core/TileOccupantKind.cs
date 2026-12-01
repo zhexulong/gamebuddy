@@ -49,8 +49,11 @@ public static class TileOccupantKind
     /// <summary>A <c>HoeDirt</c> carrying a crop, the kind `scythe_crop` removes (and `harvest_crop` resolves).</summary>
     public const string Crop = "crop";
 
-    /// <summary>A standing <c>Tree</c>, the kind `chop_tree` removes.</summary>
+    /// <summary>A standing <c>Tree</c> at or above mature chop stage (`Tree.treeStage`), the kind `chop_tree` removes.</summary>
     public const string Tree = "tree";
+
+    /// <summary>A growing wild <c>Tree</c> (`growthStage` 0 to 4, not a stump), the kind `clear_tree_sapling` removes.</summary>
+    public const string TreeSapling = "tree_sapling";
 
     /// <summary>A felled <c>Tree</c> (`stump` true), the kind `chop_stump` removes.</summary>
     public const string TreeStump = "tree_stump";
@@ -108,7 +111,7 @@ public static class TileOccupantKind
     public static readonly IReadOnlyList<string> Published = new[]
     {
         Stone, Weed, Twig, OtherObject,
-        Grass, Crop, Tree, TreeStump, FruitTree, Terrain,
+        Grass, Crop, Tree, TreeSapling, TreeStump, FruitTree, Terrain,
         Bush,
         ClumpStump, HollowLog, Meteorite, Boulder, QuarryBoulder,
         MineRock1, MineRock2, MineRock3, MineRock4, ResourceClump,

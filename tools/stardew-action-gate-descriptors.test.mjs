@@ -232,6 +232,8 @@ test("fixture-backed descriptor coverage is explicit rather than inferred", () =
       "chest_store",
       "chest_retrieve",
       "chop_stump",
+      "clear_tree_sapling",
+      "harvest_tree_moss",
       "plant_sapling",
       "cut_weeds",
       "scythe_crop",

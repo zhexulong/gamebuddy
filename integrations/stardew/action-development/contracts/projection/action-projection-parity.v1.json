@@ -1889,6 +1889,123 @@
         ]
       },
       {
+        "actionId": "clear_tree_sapling",
+        "identityVersion": 1,
+        "lifecycle": "live_verified",
+        "kind": "execution",
+        "argumentSchema": {
+          "x": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 1000
+          },
+          "y": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 1000
+          },
+          "slot": {
+            "type": "integer",
+            "description": "The TOOL's backpack slot, copied from `snapshot.toolSlots`. The action selects the tool its `tool:` claim declares and restores the selection afterwards, so it need NOT be `snapshot.currentToolSlot` - the number is reported in the receipt. Omitted (`resolvedAtExecution`), the body takes the slot the claim selects, which is what lets a plan name a tile the submit-time snapshot lacks, and refuses `tool_not_owned:<claim>` or `tool_upgrade_insufficient`/`tool_being_upgraded` by name.",
+            "resolvedAtExecution": true,
+            "minimum": 0,
+            "maximum": 36
+          },
+          "expectedTargetId": {
+            "type": "string",
+            "description": "The identity of the object on this tile. OMIT IT: the body mints it from the LIVE tile at execution (`resolvedAtExecution`), by the family this action's own row declares, and the receipt states `targetId_source=resolved_at_execution` with the identity and kind it used. Sent anyway, it is compared against what the tile holds now and a different object answers `<action>_target_changed:<expected>:<found>`.",
+            "resolvedAtExecution": true,
+            "minLength": 1,
+            "maxLength": 128
+          }
+        },
+        "outputFacts": {},
+        "resourceTemplate": {
+          "claims": [
+            {
+              "key": "embodied_actor",
+              "value": "ScopePlayer"
+            },
+            {
+              "key": "tool:axe",
+              "value": "AnyUpgrade"
+            }
+          ]
+        },
+        "effect": "write",
+        "postcondition": {
+          "name": "tree_sapling_cleared"
+        },
+        "targetFamily": "wildTreeSaplingTargets",
+        "effects": {
+          "declared": [],
+          "none": "resource_unproven_by_the_receipt:tree_seed"
+        },
+        "label": "Clear Tree Sapling",
+        "targetKinds": [
+          "tree_sapling",
+          "tool"
+        ]
+      },
+      {
+        "actionId": "harvest_tree_moss",
+        "identityVersion": 1,
+        "lifecycle": "live_verified",
+        "kind": "execution",
+        "argumentSchema": {
+          "x": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 1000
+          },
+          "y": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 1000
+          },
+          "slot": {
+            "type": "integer",
+            "description": "The TOOL's backpack slot, copied from `snapshot.toolSlots`. The action selects the tool its `tool:` claim declares and restores the selection afterwards, so it need NOT be `snapshot.currentToolSlot` - the number is reported in the receipt. Omitted (`resolvedAtExecution`), the body takes the slot the claim selects, which is what lets a plan name a tile the submit-time snapshot lacks, and refuses `tool_not_owned:<claim>` or `tool_upgrade_insufficient`/`tool_being_upgraded` by name.",
+            "resolvedAtExecution": true,
+            "minimum": 0,
+            "maximum": 36
+          },
+          "expectedTargetId": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 128
+          }
+        },
+        "outputFacts": {},
+        "resourceTemplate": {
+          "claims": [
+            {
+              "key": "embodied_actor",
+              "value": "ScopePlayer"
+            },
+            {
+              "key": "tool:scythe",
+              "value": "AnyUpgrade"
+            }
+          ]
+        },
+        "effect": "write",
+        "postcondition": {
+          "name": "tree_moss_harvested"
+        },
+        "targetFamily": "mossyTreeTargets",
+        "effects": {
+          "declared": [],
+          "none": "resource_unproven_by_the_receipt:moss"
+        },
+        "label": "Harvest Tree Moss",
+        "targetKinds": [
+          "tree",
+          "moss",
+          "tool"
+        ]
+      },
+      {
         "actionId": "break_rock",
         "identityVersion": 1,
         "lifecycle": "published",
@@ -5214,6 +5331,8 @@
       "rotate_furniture",
       "remove_fence",
       "chop_tree",
+      "clear_tree_sapling",
+      "harvest_tree_moss",
       "break_rock",
       "clear_hoedirt",
       "dig_artifact_spot",
@@ -5344,6 +5463,8 @@
       "rotate_furniture",
       "remove_fence",
       "chop_tree",
+      "clear_tree_sapling",
+      "harvest_tree_moss",
       "break_rock",
       "clear_hoedirt",
       "dig_artifact_spot",

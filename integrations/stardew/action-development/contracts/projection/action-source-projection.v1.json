@@ -2282,6 +2282,143 @@
         "handlerGroup": null
       },
       {
+        "actionId": "clear_tree_sapling",
+        "identityVersion": 1,
+        "lifecycle": "live_verified",
+        "kind": "execution",
+        "descriptor": {
+          "actionId": "clear_tree_sapling",
+          "identityVersion": 1,
+          "lifecycle": "live_verified",
+          "kind": "execution",
+          "argumentSchema": {
+            "x": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 1000
+            },
+            "y": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 1000
+            },
+            "slot": {
+              "type": "integer",
+              "description": "The TOOL's backpack slot, copied from `snapshot.toolSlots`. The action selects the tool its `tool:` claim declares and restores the selection afterwards, so it need NOT be `snapshot.currentToolSlot` - the number is reported in the receipt. Omitted (`resolvedAtExecution`), the body takes the slot the claim selects, which is what lets a plan name a tile the submit-time snapshot lacks, and refuses `tool_not_owned:<claim>` or `tool_upgrade_insufficient`/`tool_being_upgraded` by name.",
+              "resolvedAtExecution": true,
+              "minimum": 0,
+              "maximum": 36
+            },
+            "expectedTargetId": {
+              "type": "string",
+              "description": "The identity of the object on this tile. OMIT IT: the body mints it from the LIVE tile at execution (`resolvedAtExecution`), by the family this action's own row declares, and the receipt states `targetId_source=resolved_at_execution` with the identity and kind it used. Sent anyway, it is compared against what the tile holds now and a different object answers `<action>_target_changed:<expected>:<found>`.",
+              "resolvedAtExecution": true,
+              "minLength": 1,
+              "maxLength": 128
+            }
+          },
+          "outputFacts": {},
+          "resourceTemplate": {
+            "claims": [
+              {
+                "key": "embodied_actor",
+                "value": "ScopePlayer"
+              },
+              {
+                "key": "tool:axe",
+                "value": "AnyUpgrade"
+              }
+            ]
+          },
+          "effect": "write",
+          "postcondition": {
+            "name": "tree_sapling_cleared"
+          },
+          "approach": {
+            "relation": "self_walked"
+          },
+          "targetFamily": "wildTreeSaplingTargets",
+          "effects": {
+            "declared": [],
+            "none": "resource_unproven_by_the_receipt:tree_seed"
+          },
+          "label": "Clear Tree Sapling",
+          "targetKinds": [
+            "tree_sapling",
+            "tool"
+          ]
+        },
+        "handlerGroup": null
+      },
+      {
+        "actionId": "harvest_tree_moss",
+        "identityVersion": 1,
+        "lifecycle": "live_verified",
+        "kind": "execution",
+        "descriptor": {
+          "actionId": "harvest_tree_moss",
+          "identityVersion": 1,
+          "lifecycle": "live_verified",
+          "kind": "execution",
+          "argumentSchema": {
+            "x": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 1000
+            },
+            "y": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 1000
+            },
+            "slot": {
+              "type": "integer",
+              "description": "The TOOL's backpack slot, copied from `snapshot.toolSlots`. The action selects the tool its `tool:` claim declares and restores the selection afterwards, so it need NOT be `snapshot.currentToolSlot` - the number is reported in the receipt. Omitted (`resolvedAtExecution`), the body takes the slot the claim selects, which is what lets a plan name a tile the submit-time snapshot lacks, and refuses `tool_not_owned:<claim>` or `tool_upgrade_insufficient`/`tool_being_upgraded` by name.",
+              "resolvedAtExecution": true,
+              "minimum": 0,
+              "maximum": 36
+            },
+            "expectedTargetId": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 128
+            }
+          },
+          "outputFacts": {},
+          "resourceTemplate": {
+            "claims": [
+              {
+                "key": "embodied_actor",
+                "value": "ScopePlayer"
+              },
+              {
+                "key": "tool:scythe",
+                "value": "AnyUpgrade"
+              }
+            ]
+          },
+          "effect": "write",
+          "postcondition": {
+            "name": "tree_moss_harvested"
+          },
+          "approach": {
+            "relation": "self_walked"
+          },
+          "targetFamily": "mossyTreeTargets",
+          "effects": {
+            "declared": [],
+            "none": "resource_unproven_by_the_receipt:moss"
+          },
+          "label": "Harvest Tree Moss",
+          "targetKinds": [
+            "tree",
+            "moss",
+            "tool"
+          ]
+        },
+        "handlerGroup": null
+      },
+      {
         "actionId": "break_rock",
         "identityVersion": 1,
         "lifecycle": "published",
@@ -6217,6 +6354,8 @@
       "rotate_furniture",
       "remove_fence",
       "chop_tree",
+      "clear_tree_sapling",
+      "harvest_tree_moss",
       "break_rock",
       "clear_hoedirt",
       "dig_artifact_spot",
@@ -6318,6 +6457,8 @@
       "rotate_furniture",
       "remove_fence",
       "chop_tree",
+      "clear_tree_sapling",
+      "harvest_tree_moss",
       "break_rock",
       "clear_hoedirt",
       "dig_artifact_spot",
@@ -6421,6 +6562,7 @@
       "clear_debris",
       "clear_fish_pond",
       "clear_hoedirt",
+      "clear_tree_sapling",
       "collect_animal_product",
       "collect_building_chest_output",
       "collect_crab_pot_output",
@@ -6447,6 +6589,7 @@
       "harvest_bush",
       "harvest_crop",
       "harvest_fruit_tree",
+      "harvest_tree_moss",
       "interact_npc_with_item",
       "load_building_chest",
       "machine_collect_output",
@@ -6526,6 +6669,7 @@
       "clear_debris",
       "clear_fish_pond",
       "clear_hoedirt",
+      "clear_tree_sapling",
       "collect_animal_product",
       "collect_building_chest_output",
       "collect_crab_pot_output",
@@ -6552,6 +6696,7 @@
       "harvest_bush",
       "harvest_crop",
       "harvest_fruit_tree",
+      "harvest_tree_moss",
       "interact_npc_with_item",
       "load_building_chest",
       "machine_collect_output",
@@ -6631,6 +6776,7 @@
       "clear_debris",
       "clear_fish_pond",
       "clear_hoedirt",
+      "clear_tree_sapling",
       "collect_animal_product",
       "collect_building_chest_output",
       "collect_crab_pot_output",
@@ -6657,6 +6803,7 @@
       "harvest_bush",
       "harvest_crop",
       "harvest_fruit_tree",
+      "harvest_tree_moss",
       "interact_npc_with_item",
       "load_building_chest",
       "machine_collect_output",
@@ -6719,7 +6866,7 @@
     ],
     "toolRouteProvenance": {
       "namedMounts": 11,
-      "descriptorDerived": 92
+      "descriptorDerived": 94
     },
     "requestValidatorActionIds": [
       "accept_daily_quest",
@@ -6740,6 +6887,7 @@
       "clear_debris",
       "clear_fish_pond",
       "clear_hoedirt",
+      "clear_tree_sapling",
       "collect_animal_product",
       "collect_building_chest_output",
       "collect_crab_pot_output",
@@ -6766,6 +6914,7 @@
       "harvest_bush",
       "harvest_crop",
       "harvest_fruit_tree",
+      "harvest_tree_moss",
       "interact_npc_with_item",
       "load_building_chest",
       "machine_collect_output",
@@ -6845,6 +6994,7 @@
       "clear_debris",
       "clear_fish_pond",
       "clear_hoedirt",
+      "clear_tree_sapling",
       "collect_animal_product",
       "collect_building_chest_output",
       "collect_crab_pot_output",
@@ -6871,6 +7021,7 @@
       "harvest_bush",
       "harvest_crop",
       "harvest_fruit_tree",
+      "harvest_tree_moss",
       "interact_npc_with_item",
       "load_building_chest",
       "machine_collect_output",
@@ -6950,6 +7101,7 @@
       "clear_debris",
       "clear_fish_pond",
       "clear_hoedirt",
+      "clear_tree_sapling",
       "collect_animal_product",
       "collect_building_chest_output",
       "collect_crab_pot_output",
@@ -6976,6 +7128,7 @@
       "harvest_bush",
       "harvest_crop",
       "harvest_fruit_tree",
+      "harvest_tree_moss",
       "interact_npc_with_item",
       "load_building_chest",
       "machine_collect_output",
@@ -7167,6 +7320,7 @@
       "clear_debris",
       "clear_fish_pond",
       "clear_hoedirt",
+      "clear_tree_sapling",
       "collect_animal_product",
       "collect_building_chest_output",
       "collect_crab_pot_output",
@@ -7193,6 +7347,7 @@
       "harvest_bush",
       "harvest_crop",
       "harvest_fruit_tree",
+      "harvest_tree_moss",
       "interact_npc_with_item",
       "load_building_chest",
       "machine_collect_output",
@@ -7570,6 +7725,16 @@
         "fixtureScenario": "native_chop_stump_v1"
       },
       {
+        "actionId": "clear_tree_sapling",
+        "runner": "run-stardew-native-local-player-clear-tree-sapling-smoke.mjs",
+        "fixtureScenario": "native_clear_tree_sapling_v1"
+      },
+      {
+        "actionId": "harvest_tree_moss",
+        "runner": "run-stardew-native-local-player-harvest-tree-moss-smoke.mjs",
+        "fixtureScenario": "native_harvest_tree_moss_v1"
+      },
+      {
         "actionId": "plant_sapling",
         "runner": "run-stardew-native-local-player-plant-sapling-smoke.mjs",
         "fixtureScenario": "native_plant_sapling_v1"
@@ -7882,9 +8047,9 @@
     ],
     "sharedHarnessModule": "lib/stardew-native-smoke-harness-v1.mjs",
     "sharing": {
-      "examined": 100,
-      "runnerFound": 91,
-      "sharesHarness": 91,
+      "examined": 102,
+      "runnerFound": 93,
+      "sharesHarness": 93,
       "missing": 0,
       "contractRoute": 9
     },

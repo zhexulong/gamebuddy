@@ -22,7 +22,7 @@ using StardewValley.Tools;
 
 namespace GameBuddy.Stardew;
 
-internal sealed class FarmhandTargetDiscovery
+internal sealed partial class FarmhandTargetDiscovery
 {
     private readonly IMonitor monitor;
     private readonly GroundItemPickupLedger groundItemTargets;

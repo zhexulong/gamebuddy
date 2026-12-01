@@ -121,6 +121,8 @@ internal static class TileTargetMint
 
     internal const string TreeStumpTargets = "treeStumpTargets";
 
+    internal const string WildTreeSaplingTargets = "wildTreeSaplingTargets";
+
     internal const string DebrisTargets = "debrisTargets";
 
     internal const string ItemTargets = "itemTargets";
@@ -165,6 +167,7 @@ internal static class TileTargetMint
         RockSourceTargets,
         TreeChopSourceTargets,
         TreeStumpTargets,
+        WildTreeSaplingTargets,
         DebrisTargets,
         ItemTargets,
         ForageTargets,
@@ -267,6 +270,12 @@ internal static class TileTargetMint
                     && stumpFeature is Tree { stump.Value: true } stump
                         ? TileTargetMintResolution.Minted(ExecutionManager.BuildTreeStumpTargetId(location, x, y, stump), occupant)
                         : TileTargetMintResolution.Unminted(occupant);
+            case WildTreeSaplingTargets:
+                if (!location.terrainFeatures.TryGetValue(tile, out TerrainFeature? saplingFeature) || saplingFeature is not Tree wildSapling)
+                    return TileTargetMintResolution.Unminted(occupant);
+                return !wildSapling.stump.Value && wildSapling.growthStage.Value < Tree.treeStage
+                    ? TileTargetMintResolution.Minted(ExecutionManager.BuildWildTreeSaplingTargetId(location, x, y, wildSapling), occupant)
+                    : TileTargetMintResolution.Unminted(occupant);
             case GrassTargets:
                 if (!location.terrainFeatures.TryGetValue(tile, out TerrainFeature? grassFeature) || grassFeature is not Grass grass)
                     return TileTargetMintResolution.Unminted(occupant);

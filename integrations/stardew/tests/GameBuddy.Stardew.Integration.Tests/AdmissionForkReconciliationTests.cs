@@ -62,6 +62,7 @@ public sealed class AdmissionForkReconciliationTests
         ["farmhandexecutioncontroller.pedestalfenceactions.cs"] = 2,
         ["farmhandexecutioncontroller.petbowlactions.cs"] = 1,
         ["farmhandexecutioncontroller.resourcetoolactions.cs"] = 10,
+        ["farmhandexecutioncontroller.treesaplingmossactions.cs"] = 2,
         ["farmhandexecutioncontroller.shippingactions.cs"] = 1,
         ["farmhandexecutioncontroller.silohaywithdrawactions.cs"] = 1,
         ["farmhandexecutioncontroller.slimehutchtroughactions.cs"] = 1,

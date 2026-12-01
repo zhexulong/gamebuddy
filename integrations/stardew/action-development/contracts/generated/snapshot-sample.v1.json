@@ -367,6 +367,18 @@
         "y": 3
       }
     ],
+    "mossyTreeTargets": [
+      {
+        "growthStage": 5,
+        "hasMoss": true,
+        "location": "ProbeFarm",
+        "tapped": false,
+        "targetId": "mossy_tree_a08fa60c679db3dd",
+        "treeType": "1",
+        "x": 1,
+        "y": 3
+      }
+    ],
     "npcRelationshipTargets": [
       {
         "friendshipPoints": 0,
@@ -429,6 +441,18 @@
         "growthStage": 5,
         "health": 10,
         "location": "ProbeFarm",
+        "moss": true,
+        "stump": false,
+        "tapped": false,
+        "targetId": "tree_chop_source_8bb562f267f042eb",
+        "treeType": "1",
+        "x": 1,
+        "y": 3
+      },
+      {
+        "growthStage": 5,
+        "health": 10,
+        "location": "ProbeFarm",
         "moss": false,
         "stump": false,
         "tapped": false,
@@ -456,6 +480,17 @@
         "targetId": "weed_84be135c2673ee17",
         "x": 2,
         "y": 3
+      }
+    ],
+    "wildTreeSaplingTargets": [
+      {
+        "growthStage": 0,
+        "health": 10,
+        "location": "ProbeFarm",
+        "targetId": "wild_tree_sapling_42080e6cda26809b",
+        "treeType": "1",
+        "x": 1,
+        "y": 2
       }
     ]
   },

@@ -85,6 +85,8 @@
     "put_item_in_fish_tank",
     "place_item_on_pedestal",
     "chop_tree",
+    "clear_tree_sapling",
+    "harvest_tree_moss",
     "break_rock",
     "clear_hoedirt",
     "dig_artifact_spot",
@@ -769,6 +771,39 @@
           "file": "StardewValley.Tools/Axe.cs",
           "signature": "public override void DoFunction(GameLocation location, int x, int y, int power, Farmer who)",
           "sensitivity": "mp-insensitive"
+        }
+      ],
+      "admission": {
+        "verdict": "admits_multiplayer"
+      },
+      "requiredLiveTopology": "single_player_native_companion"
+    },
+    {
+      "actionId": "clear_tree_sapling",
+      "lifecycle": "experimental",
+      "seams": [
+        {
+          "kind": "native",
+          "file": "StardewValley.Tools/Axe.cs",
+          "signature": "public override void DoFunction(GameLocation location, int x, int y, int power, Farmer who)",
+          "sensitivity": "mp-insensitive"
+        }
+      ],
+      "admission": {
+        "verdict": "admits_multiplayer"
+      },
+      "requiredLiveTopology": "single_player_native_companion"
+    },
+    {
+      "actionId": "harvest_tree_moss",
+      "lifecycle": "experimental",
+      "seams": [
+        {
+          "kind": "native",
+          "file": "StardewValley.TerrainFeatures/Tree.cs",
+          "signature": "public override bool performToolAction(Tool t, int explosion, Vector2 tileLocation)",
+          "sensitivity": "mp-observational",
+          "observedEffect": "moss harvesting calls Tree.performToolAction which uses multiplayer.broadcastSprites for moss visuals; moss removal and drop state are mode-independent"
         }
       ],
       "admission": {

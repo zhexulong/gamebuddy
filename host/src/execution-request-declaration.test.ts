@@ -199,6 +199,8 @@ const VALID_ARGS: Readonly<Record<ExecutionRequest["action"], Readonly<Record<st
   chest_store: { chestId: "chest_1", expectedQualifiedItemId: ITEM_ID },
   chest_retrieve: { chestId: "chest_1", expectedQualifiedItemId: ITEM_ID },
   chop_stump: SLOT_AND_TARGET,
+  clear_tree_sapling: SLOT_AND_TARGET,
+  harvest_tree_moss: SLOT_AND_TARGET,
   plant_sapling: SLOT_ITEM_AND_TARGET,
   cut_weeds: SLOT_AND_TARGET,
   cut_grass: SLOT_AND_TARGET,

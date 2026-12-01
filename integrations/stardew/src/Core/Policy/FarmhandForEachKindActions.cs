@@ -57,6 +57,7 @@ public static class FarmhandForEachKindActions
         "grass" => "cut_grass",
         "crop" => "scythe_crop",
         "stump" => "chop_stump",
+        "tree_sapling" => "clear_tree_sapling",
         _ => null,
     };
 }

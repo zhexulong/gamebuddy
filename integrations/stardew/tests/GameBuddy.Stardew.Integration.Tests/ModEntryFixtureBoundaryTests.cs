@@ -215,6 +215,8 @@ public sealed class ModEntryFixtureBoundaryTests
         "InitializeNativeLocalChestRetrieveFixture",
         "InitializeNativeLocalChestStoreFixture",
         "InitializeNativeLocalChopStumpFixture",
+        "InitializeNativeLocalClearTreeSaplingFixture",
+        "InitializeNativeLocalHarvestTreeMossFixture",
         "InitializeNativeLocalChopTreeSourceFixture",
         "InitializeNativeLocalClearCaskFixture",
         "InitializeNativeLocalClearDebrisResourceClumpFixture",

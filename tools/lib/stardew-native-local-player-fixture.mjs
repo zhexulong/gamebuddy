@@ -689,7 +689,7 @@ export function fixtureActions(action) {
   // places the actor beside the bin.
   if (action === "ship_item_island") return ["ship_item"];
   if (action === "chop_stump") return ["equip_tool", "chop_stump"];
-  if (action === "plant_sapling") return ["plant_sapling"];
+  if (action === "clear_tree_sapling" || action === "harvest_tree_moss" || action === "plant_sapling") return [action];
   if (action === "cut_weeds") return ["equip_tool", "cut_weeds"];
   if (action === "play_session")
     return [
@@ -1095,9 +1095,9 @@ export function fixtureScenario(actions, action) {
   if (actions.includes("chest_store")) return "native_chest_store_v1";
   if (actions.includes("chest_retrieve")) return "native_chest_retrieve_v1";
   if (actions.includes("chop_stump")) return "native_chop_stump_v1";
-  if (actions.includes("plant_sapling")) return "native_plant_sapling_v1";
-  if (actions.includes("cut_weeds")) return "native_cut_weeds_v1";
-  if (actions.includes("cut_grass")) return "native_cut_grass_v1";
+  if (actions.includes("clear_tree_sapling")) return "native_clear_tree_sapling_v1";
+  if (actions.includes("harvest_tree_moss")) return "native_harvest_tree_moss_v1";
+  for (const id of ["plant_sapling", "cut_weeds", "cut_grass"]) if (actions.includes(id)) return `native_${id}_v1`;
   // Loop-closure wave (2026-10-04): one scenario per lane action, mirroring
   // the fixture branch names in ModEntry.Fixtures.cs.
   if (actions.includes("clear_cask")) return "native_clear_cask_v1";

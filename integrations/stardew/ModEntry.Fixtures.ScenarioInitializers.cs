@@ -163,6 +163,8 @@ public sealed partial class ModEntry
         NativeLocalFixtureScenarioRow.ActorPrepared("native_water_slime_hutch_trough_v1", static (mod, player, farm, _) => mod.InitializeNativeLocalWaterSlimeHutchTroughFixture(player, farm)),
         NativeLocalFixtureScenarioRow.ActorPrepared("native_ship_item_island_v1", static (mod, player, farm, _) => mod.InitializeNativeLocalShipItemIslandFixture(player, farm)),
         NativeLocalFixtureScenarioRow.ActorPrepared("native_chop_stump_v1", static (mod, player, farm, _) => mod.InitializeNativeLocalChopStumpFixture(player, farm)),
+        NativeLocalFixtureScenarioRow.ActorPrepared("native_clear_tree_sapling_v1", static (mod, player, farm, _) => mod.InitializeNativeLocalClearTreeSaplingFixture(player, farm)),
+        NativeLocalFixtureScenarioRow.ActorPrepared("native_harvest_tree_moss_v1", static (mod, player, farm, _) => mod.InitializeNativeLocalHarvestTreeMossFixture(player, farm)),
         NativeLocalFixtureScenarioRow.ActorPrepared("native_plant_sapling_v1", static (mod, player, farm, _) => mod.InitializeNativeLocalPlantSaplingFixture(player, farm)),
         NativeLocalFixtureScenarioRow.ActorPrepared("native_harvest_bush_v1", static (mod, player, farm, _) => mod.InitializeNativeLocalHarvestBushFixture(player, farm)),
         NativeLocalFixtureScenarioRow.ActorPrepared("native_harvest_fruit_tree_v1", static (mod, player, farm, _) => mod.InitializeNativeLocalHarvestFruitTreeFixture(player, farm)),

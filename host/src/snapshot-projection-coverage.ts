@@ -124,6 +124,8 @@ const UNPROJECTED_OBSERVED_FAMILIES = Object.freeze([
   "inventoryItemFacts",
   "foodTargets",
   "treeStumpTargets",
+  "wildTreeSaplingTargets",
+  "mossyTreeTargets",
   "weedTargets",
   "grassTargets",
   "caskTargets",

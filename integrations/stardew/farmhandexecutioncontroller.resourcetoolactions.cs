@@ -2068,7 +2068,7 @@ internal static class RockSourceSwing
 /// `RestoreToolSelection` has actually run. A run that dies between the two emits no `tool_restored` rather than
 /// claiming a restore it did not perform.
 /// </summary>
-internal static class ToolActionEvidence
+internal static partial class ToolActionEvidence
 {
     internal static readonly IReadOnlyList<string> CutWeeds = Array.AsReadOnly(new[]
     {

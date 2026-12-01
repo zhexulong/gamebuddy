@@ -42,6 +42,8 @@ internal sealed class ResourceToolActionHandler : IFarmhandActionHandler
             "clear_debris" => this.executions.RequestLocalClearDebris(call.RequestId, call.Slot, call.X, call.Y, call.TargetId, call.DeadlineMs),
             "break_resource_clump" => this.executions.RequestLocalBreakResourceClump(call.RequestId, call.X, call.Y, call.TargetId, call.DeadlineMs),
             "chop_tree" => this.executions.RequestLocalChopTreeSource(call.RequestId, call.Slot, call.X, call.Y, call.TargetId, call.DeadlineMs),
+            "clear_tree_sapling" => this.executions.RequestLocalClearTreeSapling(call.RequestId, call.Slot, call.X, call.Y, call.TargetId, call.DeadlineMs),
+            "harvest_tree_moss" => this.executions.RequestLocalHarvestTreeMoss(call.RequestId, call.Slot, call.X, call.Y, call.TargetId, call.DeadlineMs),
             "chop_stump" => this.executions.RequestLocalChopStump(call.RequestId, call.Slot, call.X, call.Y, call.TargetId, call.DeadlineMs),
             "cut_weeds" => this.executions.RequestLocalCutWeeds(call.RequestId, call.Slot, call.X, call.Y, call.TargetId, call.DeadlineMs),
             "cut_grass" => this.executions.RequestLocalCutGrass(call.RequestId, call.Slot, call.X, call.Y, call.TargetId, call.DeadlineMs),

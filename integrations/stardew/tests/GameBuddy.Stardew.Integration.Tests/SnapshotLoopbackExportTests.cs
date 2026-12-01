@@ -424,6 +424,8 @@ public sealed class SnapshotLoopbackExportTests
             sample.world.PlaceTree(x: 3, y: 2);
             // A stump at the value the engine writes when a tree falls (`stump = true; health = 5f`).
             sample.world.PlaceStump(x: 4, y: 2);
+            sample.world.PlaceWildTreeSapling(x: 1, y: 2);
+            sample.world.PlaceMossyTree(x: 1, y: 3);
             sample.world.PlaceWeed(x: 2, y: 3);
             // A mine node's durability, so the rock family is published at something other than the one-hit value.
             sample.world.PlaceRock(x: 3, y: 3, durability: 3);
@@ -461,6 +463,8 @@ public sealed class SnapshotLoopbackExportTests
         {
             ("treeChopSourceTargets", "DiscoverTreeChopSourceTargets"),
             ("treeStumpTargets", "DiscoverTreeStumpTargets"),
+            ("wildTreeSaplingTargets", "DiscoverWildTreeSaplingTargets"),
+            ("mossyTreeTargets", "DiscoverMossyTreeTargets"),
             ("weedTargets", "DiscoverWeedTargets"),
             ("rockSourceTargets", "DiscoverRockSourceTargets"),
             ("grassTargets", "DiscoverGrassTargets"),

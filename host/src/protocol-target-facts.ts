@@ -995,6 +995,52 @@ export function isTreeStumpTargetFact(value: unknown): boolean {
   );
 }
 
+export function isWildTreeSaplingTargetFact(value: unknown): boolean {
+  return (
+    isRecord(value) &&
+    hasExactKeys(value, ["targetId", "location", "x", "y", "treeType", "growthStage", "health"]) &&
+    isOpaqueId(value.targetId) &&
+    typeof value.location === "string" &&
+    value.location.length > 0 &&
+    value.location.length <= 256 &&
+    isTileCoordinate(value.x) &&
+    isTileCoordinate(value.y) &&
+    typeof value.treeType === "string" &&
+    value.treeType.length > 0 &&
+    value.treeType.length <= 128 &&
+    typeof value.growthStage === "number" &&
+    Number.isInteger(value.growthStage) &&
+    value.growthStage >= 0 &&
+    value.growthStage <= 4 &&
+    typeof value.health === "number" &&
+    Number.isFinite(value.health) &&
+    value.health >= 0 &&
+    value.health <= 1000
+  );
+}
+
+export function isMossyTreeTargetFact(value: unknown): boolean {
+  return (
+    isRecord(value) &&
+    hasExactKeys(value, ["targetId", "location", "x", "y", "treeType", "growthStage", "hasMoss", "tapped"]) &&
+    isOpaqueId(value.targetId) &&
+    typeof value.location === "string" &&
+    value.location.length > 0 &&
+    value.location.length <= 256 &&
+    isTileCoordinate(value.x) &&
+    isTileCoordinate(value.y) &&
+    typeof value.treeType === "string" &&
+    value.treeType.length > 0 &&
+    value.treeType.length <= 128 &&
+    typeof value.growthStage === "number" &&
+    Number.isInteger(value.growthStage) &&
+    value.growthStage >= 5 &&
+    value.growthStage <= 20 &&
+    typeof value.hasMoss === "boolean" &&
+    typeof value.tapped === "boolean"
+  );
+}
+
 export function isTreeSaplingTargetFact(value: unknown): boolean {
   return (
     isRecord(value) &&

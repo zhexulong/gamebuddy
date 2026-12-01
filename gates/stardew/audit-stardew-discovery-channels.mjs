@@ -124,6 +124,8 @@ export const TARGET_FIELD = Object.freeze({
   chest_store: "Chests",
   chest_retrieve: "Chests",
   chop_stump: "TreeStumpTargets",
+  clear_tree_sapling: "WildTreeSaplingTargets",
+  harvest_tree_moss: "MossyTreeTargets",
   plant_sapling: "TreeSaplingTargets",
   cut_weeds: "WeedTargets",
   scythe_crop: "ScytheCropTargets",

@@ -1405,7 +1405,7 @@ this.navigationApproachNative is null && this.navigationLifecycleTestAuthorizati
             SleepAdmitsHere: SleepAndAdvanceDayLifecycle.HomeOf(player.currentLocation) is not null,
             // The wallet every price on this wire is denominated in, read where the other native player facts above are
             // read. One field, one reader: nothing derives a balance from receipts or from the pack.
-            Money: player.Money
+            Money: player.Money, WildTreeSaplingTargets: advertisedCapabilities.Contains("clear_tree_sapling", StringComparer.Ordinal) ? FarmhandTargetDiscovery.DiscoverWildTreeSaplingTargets(player) : null, MossyTreeTargets: advertisedCapabilities.Contains("harvest_tree_moss", StringComparer.Ordinal) ? FarmhandTargetDiscovery.DiscoverMossyTreeTargets(player) : null
         );
         // ONE LINE PER OBSERVATION, and only when the ground was actually asked: the price of a lookup nobody used is a
         // number about nothing. `TilesMeasured` counts every tile any family asked about, cache hits included.
@@ -1942,6 +1942,7 @@ this.navigationApproachNative is null && this.navigationLifecycleTestAuthorizati
             // rather than for a caller that reaches them: a map total over the declarations is what the gate is FOR.
             ["treeChopSourceTargets"] = (player, x, y) => FarmhandTargetDiscovery.DiscoverTreeChopSourceTargets(player, new DiscoveryExclusionRecorder()).FirstOrDefault(row => row.X == x && row.Y == y)?.TargetId,
             ["treeStumpTargets"] = (player, x, y) => FarmhandTargetDiscovery.DiscoverTreeStumpTargets(player).FirstOrDefault(row => row.X == x && row.Y == y)?.TargetId,
+            ["wildTreeSaplingTargets"] = (player, x, y) => FarmhandTargetDiscovery.DiscoverWildTreeSaplingTargets(player).FirstOrDefault(row => row.X == x && row.Y == y)?.TargetId,
         };
 
     /// <summary>The families this blocker read can ask, as data, so a gate can compare them with the catalogue's own.</summary>
@@ -2854,9 +2855,7 @@ this.navigationApproachNative is null && this.navigationLifecycleTestAuthorizati
     /// </summary>
     private static void UseNativeToolOnTile(Tool tool, GameLocation location, int tileX, int tileY, Farmer who, float staminaBefore, int charge = 0)
     {
-        int? facing = SwingFacing.For(((int)who.Tile.X, (int)who.Tile.Y), (tileX, tileY));
-        if (facing is { } direction)
-            who.FacingDirection = direction;
+        FaceTileForToolSwing(who, tileX, tileY);
 
         try
         {

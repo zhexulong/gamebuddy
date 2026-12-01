@@ -1,0 +1,54 @@
+{
+  "schema": "gamebuddy-stardew-native-local-live-run-evidence/v1",
+  "action": "clear_tree_sapling",
+  "fixtureScenario": "native_clear_tree_sapling_v1",
+  "resolvedRunner": "run-stardew-native-local-player-clear-tree-sapling-smoke.mjs",
+  "recordedFrom": {
+    "artifact": "tools/live-action.mjs --action clear_tree_sapling --held pickaxe --save-name GameBuddyFixtureStable2_453048112",
+    "durable": false,
+    "note": "Captured verbatim from one disposable native-local-player live run driven by tools/live-action.mjs over Farm."
+  },
+  "run": {
+    "state": "passed",
+    "topology": "native_local_player_fixture",
+    "reasonCode": "tree_sapling_cleared",
+    "receipt": {
+      "state": "succeeded",
+      "reasonCode": "tree_sapling_cleared",
+      "revision": 2,
+      "hasEvidence": true
+    },
+    "evidence": {
+      "target": "wild_tree_sapling_44edc200420a1747",
+      "type": "tree_sapling",
+      "tree": "1",
+      "growth_stage": "3",
+      "tool": "axe",
+      "tool_level": "0",
+      "tool_selected": "axe",
+      "slot": "0",
+      "tool_before": "pickaxe",
+      "slot_before": "3",
+      "health_before": "10",
+      "health_after": "destroyed",
+      "swings": "5",
+      "sapling_removed": "true",
+      "stamina_before": "270",
+      "stamina_after": "260",
+      "stamina_delta": "-10",
+      "expected_stamina_cost": "10",
+      "tool_restored": "pickaxe"
+    },
+    "perturbation": {
+      "tool": "pickaxe",
+      "state": "passed",
+      "reasonCode": "tool_equipped",
+      "answer": {
+        "answer": "selected_and_restored",
+        "ok": true,
+        "selected": "axe",
+        "restored": "pickaxe"
+      }
+    }
+  }
+}

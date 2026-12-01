@@ -407,8 +407,7 @@ function formatNearbyVillagers(source: GameEnvironmentFactsSource, zh: boolean):
   if (tile === undefined || !Number.isFinite(tile.x) || !Number.isFinite(tile.y)) return "";
   const here = (source.villagerWhereabouts ?? []).filter((villager) => villager.inCurrentLocation === true);
   if (here.length === 0) return "";
-  const distance = (villager: { readonly x: number; readonly y: number }): number =>
-    discoveryDistance(tile, villager);
+  const distance = (villager: { readonly x: number; readonly y: number }): number => discoveryDistance(tile, villager);
   const ordered = here.sort((left, right) => distance(left) - distance(right));
   // The marker lives on the radius-bounded family, and the three names this line prints are all inside the window this
   // observation published (`source.discoveryRadius`, the Mod's own envelope). Joined by name, so the two families
@@ -1066,6 +1065,8 @@ export const TARGET_FAMILY_LABELS: Readonly<Record<string, string>> = Object.fre
   treeChopSourceTargets: "可砍的树",
   treeChopResultTargets: "砍倒的树",
   treeStumpTargets: "树桩",
+  wildTreeSaplingTargets: "地上的小树苗",
+  mossyTreeTargets: "带青苔的树",
   treeSaplingTargets: "小树苗",
   weedTargets: "杂草",
   grassTargets: "草丛",
@@ -2555,7 +2556,8 @@ export function selectObservedRows(
     // reached that tile.
     const insideExtent = extent !== undefined && x >= extent.x0 && x <= extent.x1 && y >= extent.y0 && y <= extent.y1;
     const insidePublicationWindow =
-      readableActor && withinDiscoveryWindow(actor as Readonly<{ x: number; y: number }>, { x, y }, snapshot.discoveryRadius);
+      readableActor &&
+      withinDiscoveryWindow(actor as Readonly<{ x: number; y: number }>, { x, y }, snapshot.discoveryRadius);
     if (!insideExtent || !insidePublicationWindow) tilesUnreadable.add(key);
   }
   const unreadableNamed = [...tilesUnreadable]
@@ -2945,6 +2947,11 @@ function renderTileAnswer(answer: TileSelectionAnswer, result: Readonly<TileArea
       }`,
     );
   if (answer.tiles.unreadable > 0) lines.push("没读到的格子不是空的：那几格的 occupant 和 tillable 这次没有人回答。");
+  const observedCount = (result.rows ?? []).length;
+  if (observedCount > 0)
+    lines.push(
+      `以上全量 ${String(observedCount)} 格已写入本次 snapshot.observed（含 occupantKind、hoed；stardew_plan_work 遍历它即可直接执行 cut_weeds、break_rock、cut_grass、till_soil、plant_seed，不受 6 格半径限制）。`,
+    );
   if (total === 0) lines.push(verdictSentence(answer));
   return lines.join("\n");
 }

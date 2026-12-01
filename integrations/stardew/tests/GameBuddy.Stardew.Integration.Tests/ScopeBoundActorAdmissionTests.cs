@@ -55,6 +55,7 @@ public sealed class ScopeBoundActorAdmissionTests
         "farmhandexecutioncontroller.farmingconstructionactions.cs",
         "farmhandexecutioncontroller.machinesanimalsitemsactions.cs",
         "farmhandexecutioncontroller.resourcetoolactions.cs",
+        "farmhandexecutioncontroller.treesaplingmossactions.cs",
         "farmhandexecutioncontroller.gatheringactions.cs",
         "farmhandexecutioncontroller.movementactions.cs",
         "farmhandexecutioncontroller.shippingactions.cs",
@@ -67,6 +68,8 @@ public sealed class ScopeBoundActorAdmissionTests
     [InlineData("chest_store")]
     [InlineData("chop_stump")]
     [InlineData("chop_tree")]
+    [InlineData("clear_tree_sapling")]
+    [InlineData("harvest_tree_moss")]
     [InlineData("clear_hoedirt")]
     [InlineData("collect_crab_pot_output")]
     [InlineData("cook_recipe")]
@@ -135,6 +138,8 @@ public sealed class ScopeBoundActorAdmissionTests
     [InlineData("chest_store")]
     [InlineData("chop_stump")]
     [InlineData("chop_tree")]
+    [InlineData("clear_tree_sapling")]
+    [InlineData("harvest_tree_moss")]
     [InlineData("clear_debris")]
     [InlineData("clear_hoedirt")]
     [InlineData("collect_animal_product")]
@@ -185,6 +190,8 @@ public sealed class ScopeBoundActorAdmissionTests
     [InlineData("chest_store")]
     [InlineData("chop_stump")]
     [InlineData("chop_tree")]
+    [InlineData("clear_tree_sapling")]
+    [InlineData("harvest_tree_moss")]
     [InlineData("clear_debris")]
     [InlineData("clear_hoedirt")]
     [InlineData("collect_animal_product")]
@@ -230,7 +237,7 @@ public sealed class ScopeBoundActorAdmissionTests
     [Fact]
     public void Admission_DoesNotConsultTheRetiredSinglePlayerTopologyGuard()
     {
-        MigratedControllerPartials.Should().HaveCount(10,
+        MigratedControllerPartials.Should().HaveCount(11,
             "the retired-token scan must keep covering every controller partial that carries a scope-bound admission site");
 
         foreach (string partial in MigratedControllerPartials)
@@ -422,6 +429,8 @@ public sealed class ScopeBoundActorAdmissionTests
         "dig_artifact_spot" => new BridgeExecutionArgs { X = 5, Y = 5, Slot = 0, ExpectedTargetId = "artifact_target_1" },
         "clear_hoedirt" => new BridgeExecutionArgs { X = 5, Y = 5, Slot = 0, ExpectedTargetId = "hoedirt_target_1" },
         "chop_stump" => new BridgeExecutionArgs { X = 5, Y = 5, Slot = 0, ExpectedTargetId = "stump_target_1" },
+        "clear_tree_sapling" => new BridgeExecutionArgs { X = 5, Y = 5, Slot = 0, ExpectedTargetId = "wild_tree_sapling_target_1" },
+        "harvest_tree_moss" => new BridgeExecutionArgs { X = 5, Y = 5, Slot = 0, ExpectedTargetId = "mossy_tree_target_1" },
         "cut_weeds" => new BridgeExecutionArgs { X = 5, Y = 5, Slot = 0, ExpectedTargetId = "weed_target_1" },
         "cut_grass" => new BridgeExecutionArgs { X = 5, Y = 5, Slot = 0, ExpectedTargetId = "grass_target_1" },
         // No `slot` and no target id: the scythe comes from the action's own claim, and the arc covers a SET of

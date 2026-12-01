@@ -216,7 +216,7 @@ public sealed record FarmhandActionArgumentWire(
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] int? Minimum = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] int? Maximum = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] int? MinLength = null,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] int? MaxLength = null);
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] int? MaxLength = null, [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] bool? ResolvedAtExecution = null);
 public sealed record FarmhandActionResourceTemplateClaimWire(string Key, string Value);
 public sealed record FarmhandActionResourceTemplateWire(IReadOnlyList<FarmhandActionResourceTemplateClaimWire> Claims);
 public sealed record FarmhandActionPostconditionWire(string Name);
@@ -970,7 +970,6 @@ public sealed record BridgeChestsSummary(int ChestCount, int ItemCount, int Full
 // the client may use to retarget the native call.
 public sealed record BridgeShippingBinTarget(string TargetId, int X, int Y, int Slot, string QualifiedItemId, string DisplayName, int Stack);
 public sealed record BridgeTreeStumpTarget(string TargetId, string Location, int X, int Y, string TreeType, float Health);
-public sealed record BridgeTreeSaplingTarget(string TargetId, int Slot, int X, int Y, string QualifiedItemId, string DisplayName);
 public sealed record BridgeWeedTarget(string TargetId, string Location, int X, int Y, int Health, bool IsWeeds);
 
 /// <summary>
@@ -1372,7 +1371,8 @@ public sealed record BridgeSnapshot(
     // budget (`ExecutionManager.OtherFarmerLimit`). The list is not radius-bounded any more - a person across the farm is
     // on this map and is published - so this count is the row budget and the location bound, and nothing else. Null when
     // the family was not measured, an empty array's count being the measured zero.
-    int? OtherFarmersOmitted = null);
+    int? OtherFarmersOmitted = null,
+    IReadOnlyList<BridgeWildTreeSaplingTarget>? WildTreeSaplingTargets = null, IReadOnlyList<BridgeMossyTreeTarget>? MossyTreeTargets = null);
 
 public sealed record BridgeActiveExecution(
     string ExecutionId,

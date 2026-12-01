@@ -943,6 +943,49 @@ public sealed partial class ModEntry
         this.Monitor.Log($"GameBuddy native-local-player initialized chop-stump precondition before bridge attachment: stump={stumpTree.treeType.Value}; standing={spot.Value.StandingTile.X},{spot.Value.StandingTile.Y}; production alone swings the Axe and emits receipt.", LogLevel.Info);
     }
 
+    private void InitializeNativeLocalClearTreeSaplingFixture(Farmer player, Farm farm)
+    {
+        StardewValley.TerrainFeatures.Tree saplingTree = new("1", 3);
+        (Vector2 TargetTile, Vector2 StandingTile)? spot = FindNativeLocalTreeStumpFixtureSpot(farm);
+        if (spot is null) throw new InvalidOperationException("fixture_native_local_clear_tree_sapling_target_missing");
+        if (farm.terrainFeatures.ContainsKey(spot.Value.TargetTile))
+            throw new InvalidOperationException("fixture_native_local_clear_tree_sapling_occupied");
+        farm.terrainFeatures.Add(spot.Value.TargetTile, saplingTree);
+        if (!farm.terrainFeatures.TryGetValue(spot.Value.TargetTile, out StardewValley.TerrainFeatures.TerrainFeature? placed)
+            || !ReferenceEquals(placed, saplingTree)
+            || saplingTree.stump.Value
+            || saplingTree.growthStage.Value >= StardewValley.TerrainFeatures.Tree.treeStage)
+            throw new InvalidOperationException("fixture_native_local_clear_tree_sapling_placement_failed");
+        if (!player.Items.OfType<StardewValley.Tools.Axe>().Any()
+            && player.addItemToInventory(ItemRegistry.Create("(T)Axe", 1)) is not null)
+            throw new InvalidOperationException("fixture_native_local_clear_tree_sapling_axe_inventory_full");
+        player.warpFarmer(new StardewValley.Warp(0, 0, farm.NameOrUniqueName, (int)spot.Value.StandingTile.X, (int)spot.Value.StandingTile.Y, false));
+        this.nativeLocalPlayerFixtureInitialized = true;
+        this.Monitor.Log($"GameBuddy native-local-player initialized clear-tree-sapling precondition before bridge attachment: tree={saplingTree.treeType.Value}; stage={saplingTree.growthStage.Value}; standing={spot.Value.StandingTile.X},{spot.Value.StandingTile.Y}; production alone invokes the Axe and emits receipt.", LogLevel.Info);
+    }
+
+    private void InitializeNativeLocalHarvestTreeMossFixture(Farmer player, Farm farm)
+    {
+        const string scytheId = "(W)47";
+        StardewValley.TerrainFeatures.Tree mossyTree = new("1", StardewValley.TerrainFeatures.Tree.treeStage);
+        mossyTree.hasMoss.Value = true;
+        (Vector2 TargetTile, Vector2 StandingTile)? spot = FindNativeLocalTreeStumpFixtureSpot(farm);
+        if (spot is null) throw new InvalidOperationException("fixture_native_local_harvest_tree_moss_target_missing");
+        if (farm.terrainFeatures.ContainsKey(spot.Value.TargetTile))
+            throw new InvalidOperationException("fixture_native_local_harvest_tree_moss_occupied");
+        farm.terrainFeatures.Add(spot.Value.TargetTile, mossyTree);
+        if (!farm.terrainFeatures.TryGetValue(spot.Value.TargetTile, out StardewValley.TerrainFeatures.TerrainFeature? placed)
+            || !ReferenceEquals(placed, mossyTree)
+            || !mossyTree.hasMoss.Value)
+            throw new InvalidOperationException("fixture_native_local_harvest_tree_moss_placement_failed");
+        if (!player.Items.OfType<StardewValley.Tool>().Any(tool => tool.QualifiedItemId == scytheId)
+            && player.addItemToInventory(ItemRegistry.Create(scytheId, 1)) is not null)
+            throw new InvalidOperationException("fixture_native_local_harvest_tree_moss_scythe_inventory_full");
+        player.warpFarmer(new StardewValley.Warp(0, 0, farm.NameOrUniqueName, (int)spot.Value.StandingTile.X, (int)spot.Value.StandingTile.Y, false));
+        this.nativeLocalPlayerFixtureInitialized = true;
+        this.Monitor.Log($"GameBuddy native-local-player initialized harvest-tree-moss precondition before bridge attachment: tree={mossyTree.treeType.Value}; moss=true; scythe={scytheId}; standing={spot.Value.StandingTile.X},{spot.Value.StandingTile.Y}; production alone invokes Tree.performToolAction and emits receipt.", LogLevel.Info);
+    }
+
     private void InitializeNativeLocalPlantSaplingFixture(Farmer player, Farm farm)
     {
         // Pre-attachment fixture only: one wild-tree sapling item

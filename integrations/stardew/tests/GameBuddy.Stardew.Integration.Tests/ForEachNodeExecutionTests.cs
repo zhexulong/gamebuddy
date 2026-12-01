@@ -595,6 +595,7 @@ namespace GameBuddy.Stardew.Integration.Tests;
             ["mine_rock_3"] = (x, y) => harness.PlaceClump(x, y, ResourceClump.mineRock3Index),
             ["mine_rock_4"] = (x, y) => harness.PlaceClump(x, y, ResourceClump.mineRock4Index),
             ["tree"] = (x, y) => harness.PlaceTree(x, y, stump: false),
+            ["tree_sapling"] = (x, y) => harness.PlaceTree(x, y, stump: false, growthStage: 0),
             ["tree_stump"] = (x, y) => harness.PlaceTree(x, y, stump: true),
             ["stone"] = harness.PlaceStone,
             ["twig"] = harness.PlaceTwig,
@@ -942,10 +943,11 @@ namespace GameBuddy.Stardew.Integration.Tests;
         /// A tree in either phase. `Tree`'s constructor reads game data this process never loads, so the fixture seeds the
         /// one field the row reader asks about - the phase - and nothing else.
         /// </summary>
-        internal void PlaceTree(int x, int y, bool stump)
+        internal void PlaceTree(int x, int y, bool stump, int growthStage = Tree.treeStage)
         {
             var tree = (Tree)FormatterServices.GetUninitializedObject(typeof(Tree));
             SetInstanceField(tree, "stump", new NetBool(stump));
+            SetInstanceField(tree, "growthStage", new NetInt(growthStage));
             this.Farm.terrainFeatures[new Vector2(x, y)] = tree;
         }
 

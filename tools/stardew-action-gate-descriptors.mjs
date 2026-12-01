@@ -249,6 +249,20 @@ export const STARDEW_PUBLISHED_ACTION_GATES = Object.freeze([
     "native_chop_stump_v1",
   ),
   gate(
+    "clear_tree_sapling",
+    1,
+    "run-stardew-native-local-player-clear-tree-sapling-smoke.mjs",
+    "tree_sapling_cleared",
+    "native_clear_tree_sapling_v1",
+  ),
+  gate(
+    "harvest_tree_moss",
+    1,
+    "run-stardew-native-local-player-harvest-tree-moss-smoke.mjs",
+    "tree_moss_harvested",
+    "native_harvest_tree_moss_v1",
+  ),
+  gate(
     "plant_sapling",
     1,
     "run-stardew-native-local-player-plant-sapling-smoke.mjs",

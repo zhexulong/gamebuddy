@@ -300,6 +300,12 @@ public static class FarmhandActionPresentationCatalog
             ["chop_stump"] = new FarmhandActionPresentation(
                 @"Chop Tree Stump",
                 ["tree_stump", "tool"]),
+            ["clear_tree_sapling"] = new FarmhandActionPresentation(
+                @"Clear Tree Sapling",
+                ["tree_sapling", "tool"]),
+            ["harvest_tree_moss"] = new FarmhandActionPresentation(
+                @"Harvest Tree Moss",
+                ["tree", "moss", "tool"]),
             ["plant_sapling"] = new FarmhandActionPresentation(
                 @"Plant Tree Sapling",
                 ["farm_tile", "inventory_slot"]),
