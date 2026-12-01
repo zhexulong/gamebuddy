@@ -667,7 +667,12 @@ const blocked = reading.blocked ?? null;
 const checks = reading.checks.map((entry) => ({ ...entry, status: checkStatus(entry.status) }));
 const failed = checks.filter((entry) => entry.status === "failed");
 const unmeasured = checks.filter((entry) => entry.status === "unmeasured");
-const status = blocked !== null ? "blocked" : failed.length > 0 ? "failed" : "passed";
+// A RULE NOBODY COULD JUDGE IS NOT A PASS. Measured 2026-12-01 (reviewer on 8300dcdbb): a paired artifact whose bubble text is not
+// published makes the text rules `unmeasured` by name, and this line still called the whole gate `passed` - so a CI consumer
+// reading `status` alone read "never judged" as green. The three zeroes stay distinct: blocked (prerequisite missing), failed
+// (a rule broke), unmeasured (the reading exists but this artifact cannot answer), passed (every rule answered).
+const status =
+  blocked !== null ? "blocked" : failed.length > 0 ? "failed" : unmeasured.length > 0 ? "unmeasured" : "passed";
 const report = {
   gate: "live_run_speech/v1",
   mode: runDir === null ? "rules" : "run-dir",
@@ -689,4 +694,5 @@ const population =
 process.stdout.write(`${population}\n`);
 process.stdout.write(`${JSON.stringify(report)}\n`);
 if (status === "blocked") process.exitCode = 2;
+else if (status === "unmeasured") process.exitCode = 3;
 else if (status === "failed") process.exitCode = 1;

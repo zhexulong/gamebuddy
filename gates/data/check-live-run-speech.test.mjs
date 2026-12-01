@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
+import { spawnSync } from "node:child_process";
 import test from "node:test";
 
 import {
@@ -347,4 +348,27 @@ test("a paired run is graded by the cadence its own report publishes", () => {
   // A report written before the reading existed is BLOCKED by name, never passed by absence.
   write({ state: "not_measured", reason: "fewer_than_two_absolute_moments", bubbles: 1 });
   assert.equal(runDirChecks(root).blocked, "paired_report_carries_no_measured_cadence");
+});
+
+test("a rule nobody could judge is not a green gate", () => {
+  // Measured 2026-12-01 (reviewer on 8300dcdbb): a paired artifact that publishes no bubble text leaves the text rules
+  // `unmeasured` by name, and the gate's own status still read `passed`, so a CI consumer reading status alone read
+  // "never judged" as green. The status now names the third answer, and the exit code distinguishes it from both others.
+  const dir = mkdtempSync(join(tmpdir(), "speech-unmeasured-"));
+  mkdirSync(join(dir, "trace"), { recursive: true });
+  writeFileSync(
+    join(dir, "trace", "paired-report.json"),
+    JSON.stringify({
+      readings: { presentationDelivery: { cadence: { state: "measured", bubbles: 4, shortestGapMs: 30_000, gaps: [30_000] } } },
+      multiplayer: {},
+    }),
+  );
+  const run = spawnSync(process.execPath, [join("gates", "data", "check-live-run-speech.mjs"), "--run-dir", dir], {
+    encoding: "utf8",
+  });
+  const printed = JSON.parse(run.stdout.trim().split(/\r?\n/u).pop());
+  assert.equal(printed.status, "unmeasured", "a rule this artifact cannot answer is neither passed nor failed");
+  assert.ok((printed.unmeasured ?? []).length > 0, "and the unanswered rules are named");
+  assert.equal(run.status, 3, "the third answer has its own exit code");
+  rmSync(dir, { recursive: true, force: true });
 });
