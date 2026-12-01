@@ -381,7 +381,13 @@ export function readProgressReports({ bindings, bubbles }) {
  * eleven of its sixty-one gaps under 10 000 ms; `round82` carried eleven of forty-seven. A verdict about a cadence has to
  * say how much of the run the cadence covers, or the next reader either dismisses it as a fluke or raises the floor.
  */
-export function readMetronome({ gaps = null, floorMs = SHORTEST_BUBBLE_GAP_MS, bubbles, published = null }) {
+export function readMetronome({
+  gaps = null,
+  floorMs = SHORTEST_BUBBLE_GAP_MS,
+  bubbles,
+  published = null,
+  gapsArePopulation = true,
+}) {
   if (gaps === null || gaps.length === 0)
     return {
       id: "speech_is_not_a_metronome:unmeasured",
@@ -405,7 +411,13 @@ export function readMetronome({ gaps = null, floorMs = SHORTEST_BUBBLE_GAP_MS, b
     status: shortest < floorMs ? "failed" : "passed",
     detail:
       `shortest gap ${String(shortest)} ms between two of ${String(bubbles)} bubbles; floor ${String(floorMs)} ms; ` +
-      `${String(under)} of ${String(gaps.length)} gaps under the floor` +
+      (gapsArePopulation
+        ? `${String(under)} of ${String(gaps.length)} gaps under the floor`
+        : // A PAIRED ARTIFACT PUBLISHES ONE NUMBER. Measured 2026-12-01 (reviewer on 8300dcdbb): the paired branch handed this
+          // function a one-element `gaps` holding the shortest gap, so the sentence said "1 of 1 gaps under the floor" about a
+          // run with nineteen gaps. The verdict is unchanged - the shortest gap is what the floor is about - but the population
+          // is now named as what it is rather than as a measurement this artifact never made.
+          `the artifact publishes only its shortest gap, so the population of gaps under the floor is not measured here`) +
       (under === 0
         ? " - no two bubbles arrived closer than the floor"
         : ` - ${String(under)} of this run's bubbles arrived less than ${String(floorMs)} ms after the one before: the ` +
@@ -576,11 +588,13 @@ function pairedRunChecks(runDir) {
       ],
       blocked: "paired_report_carries_no_measured_cadence",
     };
-  // The report publishes the SHORTEST gap rather than every gap, so that one gap is what the floor grades.
+  // The report publishes the SHORTEST gap rather than every gap, so that one gap is what the floor grades - and the sentence
+  // says so, because "1 of 1 gaps" described a run with nineteen.
   const metronome = readMetronome({
     gaps: [cadence.shortestGapMs],
     bubbles: cadence.bubbles,
     published: cadence.shortestGapMs,
+    gapsArePopulation: false,
   });
   return {
     checks: [

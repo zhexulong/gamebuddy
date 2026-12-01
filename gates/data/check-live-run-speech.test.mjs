@@ -372,3 +372,17 @@ test("a rule nobody could judge is not a green gate", () => {
   assert.equal(run.status, 3, "the third answer has its own exit code");
   rmSync(dir, { recursive: true, force: true });
 });
+
+test("a paired artifact's single gap is not a population", async () => {
+  // Measured 2026-12-01 (reviewer on 8300dcdbb): the paired branch handed readMetronome a one-element gaps array holding the
+  // shortest gap, so the detail read "1 of 1 gaps under the floor" about a run with nineteen gaps.
+  const { readMetronome } = await import("./check-live-run-speech.mjs");
+  const paired = readMetronome({ gaps: [5_048], bubbles: 20, published: 5_048, gapsArePopulation: false });
+  assert.equal(paired.status, "failed", "the shortest gap still decides the verdict");
+  assert.match(paired.detail, /only its shortest gap/u, "the population is named as unknown, not invented");
+  assert.equal(paired.gapsUnderFloor, 1);
+  assert.equal(paired.gapsMeasured, 1);
+
+  const bundle = readMetronome({ gaps: [5_048, 9_000], bubbles: 20, published: 5_048 });
+  assert.match(bundle.detail, /2 of 2 gaps under the floor/u, "a bundle that measured every gap still prints them");
+});
