@@ -161,8 +161,12 @@ export function readDayVerdictEvidence(report) {
   for (const day of days) {
     const says = String(day?.purpose?.reasonCode ?? "");
     if (!says.includes("tiles_do_not_form_the_declared_patch")) continue;
+    // THE FACTS LIVE IN THE VERDICT, which is where the judge put them: a day-level duplicate would be a second spelling of
+    // the same numbers, and run 70 proved the difference (its day-level keys were null while purpose carried 53 tiles, 72
+    // tilled, 5 occupied and a 3x3 largest rectangle).
+    const facts = day?.purpose ?? {};
     const lacking = ["patchTiles", "patchTilledTiles", "patchSownTiles", "largestRectangle"].filter(
-      (key) => day?.[key] === undefined || day?.[key] === null,
+      (key) => facts?.[key] === undefined || facts?.[key] === null,
     );
     if (lacking.length > 0) missing.push(Object.freeze({ day: day?.dayOf ?? null, lacking: Object.freeze(lacking) }));
   }

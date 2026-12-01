@@ -114,7 +114,7 @@ test("a patch verdict that carries no patch facts fails the rejudge", async () =
 
   // run 69's own shape before 2f2031676: the verdict said "the largest rectangle found is 7x1" and the artifact carried no numbers.
   const before = readDayVerdictEvidence({
-    days: [{ dayOf: 1, purpose: { reasonCode: "tiles_do_not_form_the_declared_patch" }, purposeDetail: "7x1" }],
+    days: [{ dayOf: 1, purpose: { reasonCode: "tiles_do_not_form_the_declared_patch" } }],
   });
   assert.equal(before.missing.length, 1);
   assert.equal(before.missing[0].day, 1);
@@ -124,11 +124,13 @@ test("a patch verdict that carries no patch facts fails the rejudge", async () =
     days: [
       {
         dayOf: 1,
-        purpose: { reasonCode: "tiles_do_not_form_the_declared_patch" },
-        patchTiles: 46,
-        patchTilledTiles: 46,
-        patchSownTiles: 46,
-        largestRectangle: { width: 7, height: 1, area: 7 },
+        purpose: {
+          reasonCode: "tiles_do_not_form_the_declared_patch",
+          patchTiles: 46,
+          patchTilledTiles: 46,
+          patchSownTiles: 46,
+          largestRectangle: { width: 7, height: 1, area: 7 },
+        },
       },
     ],
   });
