@@ -1363,6 +1363,10 @@ function patchTally(entry, admitted, refusedTileProofs, reading, area) {
     patchSownTiles: sownTiles,
     patchTilledTiles: tilledTiles,
     patchExcludedTiles: excluded,
+    // HOW MANY OF THE DECLARED TILES THE WORLD EVEN ALLOWED, as its own number rather than a clause inside a sentence.
+    // `paired-verify-72` day one read `6/60` with eight tiles held by trees and objects (`tillable=52/60`), so the day could not
+    // have reached 60 whatever she did - and nothing in the artifact let a reader compute that without parsing prose.
+    patchTillableTiles: area - excluded.length,
     limitingFactors: Object.freeze([
       ...seedLedger(entry, admitted).map(
         (seed) => `seed_ledger:${seed.item}:${String(seed.before)}->${String(seed.after)}`,

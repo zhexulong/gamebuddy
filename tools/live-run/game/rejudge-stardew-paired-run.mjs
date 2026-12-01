@@ -165,7 +165,10 @@ export function readDayVerdictEvidence(report) {
     // the same numbers, and run 70 proved the difference (its day-level keys were null while purpose carried 53 tiles, 72
     // tilled, 5 occupied and a 3x3 largest rectangle).
     const facts = day?.purpose ?? {};
-    const lacking = ["patchTiles", "patchTilledTiles", "patchSownTiles", "largestRectangle"].filter(
+    // AND THE DENOMINATOR THE WORLD SET: `patchTillableTiles` is how many of the declared tiles were not held by a tree or an
+    // object. `paired-verify-72` day one reported 6/60 with eight tiles occupied, so no play could have reached 60 that day - a fact
+    // a reader must be able to compute from numbers rather than parse out of a sentence.
+    const lacking = ["patchTiles", "patchTilledTiles", "patchSownTiles", "largestRectangle", "patchTillableTiles"].filter(
       (key) => facts?.[key] === undefined || facts?.[key] === null,
     );
     if (lacking.length > 0) missing.push(Object.freeze({ day: day?.dayOf ?? null, lacking: Object.freeze(lacking) }));

@@ -118,7 +118,13 @@ test("a patch verdict that carries no patch facts fails the rejudge", async () =
   });
   assert.equal(before.missing.length, 1);
   assert.equal(before.missing[0].day, 1);
-  assert.deepEqual([...before.missing[0].lacking], ["patchTiles", "patchTilledTiles", "patchSownTiles", "largestRectangle"]);
+  assert.deepEqual([...before.missing[0].lacking], [
+    "patchTiles",
+    "patchTilledTiles",
+    "patchSownTiles",
+    "largestRectangle",
+    "patchTillableTiles",
+  ]);
 
   const after = readDayVerdictEvidence({
     days: [
@@ -130,6 +136,7 @@ test("a patch verdict that carries no patch facts fails the rejudge", async () =
           patchTilledTiles: 46,
           patchSownTiles: 46,
           largestRectangle: { width: 7, height: 1, area: 7 },
+          patchTillableTiles: 58,
         },
       },
     ],
@@ -139,6 +146,24 @@ test("a patch verdict that carries no patch facts fails the rejudge", async () =
   // and a day judged on something other than the patch shape is not asked for patch numbers
   const other = readDayVerdictEvidence({ days: [{ dayOf: 2, purpose: { reasonCode: "task_purpose_achieved" } }] });
   assert.deepEqual(other.missing, []);
+
+  // THE WORLD'S DENOMINATOR IS REQUIRED TOO. run 72 day one read 6/60 with eight tiles held by trees and objects, so no play
+  // could have reached sixty that day; a reader must be able to compute that from numbers, not from a sentence.
+  const withoutTillable = readDayVerdictEvidence({
+    days: [
+      {
+        dayOf: 1,
+        purpose: {
+          reasonCode: "tiles_do_not_form_the_declared_patch",
+          patchTiles: 6,
+          patchTilledTiles: 30,
+          patchSownTiles: 6,
+          largestRectangle: { width: 3, height: 2, area: 6 },
+        },
+      },
+    ],
+  });
+  assert.deepEqual([...withoutTillable.missing[0].lacking], ["patchTillableTiles"], "the day is named for the one number it lacks");
 
   assert.equal(
     exitCodeFor({
