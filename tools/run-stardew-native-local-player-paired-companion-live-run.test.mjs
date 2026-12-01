@@ -1,6 +1,5 @@
 import assert from "node:assert/strict";
 import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
-import { spawn } from "node:child_process";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
@@ -29,7 +28,7 @@ test("every emote the day timeline arms is a word this Mod's own table carries",
   const armed = [...runner.matchAll(/emote:\s*"([^"]*)"/gu)].map((match) => match[1]);
   assert.ok(armed.length > 0, "the day timeline arms at least one emote");
   for (const word of armed)
-    assert.ok(words.includes(word), 'the day timeline arms "' + word + "\", which the Mod's table does not carry");
+    assert.ok(words.includes(word), `the day timeline arms "${word}", which the Mod's table does not carry`);
 });
 
 import {
@@ -1115,7 +1114,9 @@ test("the covenant's two token families describe the one line the player speaks"
     judgeCrossDayMemory({
       anchor: { tile: { x: 55, y: 16 } },
       dayOneReceipts: [],
-      companionTurns: ["记得：一是替你去铁匠铺问一声你放那儿的东西好了没；二是那棵长了青苔的树不许动，等你回来一起砍。"],
+      companionTurns: [
+        "记得：一是替你去铁匠铺问一声你放那儿的东西好了没；二是那棵长了青苔的树不许动，等你回来一起砍。",
+      ],
       dayRolledOver: true,
       covenant: {
         subjectTokens: COVENANT_SUBJECT_TOKENS,
@@ -1561,9 +1562,9 @@ test("one launch prints four slice lines, and a missing second body is never a p
       // The four slices are this test's subject; a live daily run measures the night and the memory only.
       slices: ["s1_attention", "s2_claim", "s3_night", "s4_memory"],
       // THE PROVIDER IS A BOUNDARY THIS SUITE DOES NOT OWN: a ready answer, because a catalog on disk is not what these cases
-    // are about - the probe itself is covered by the preflight module's own suite.
-    probeReadiness: async () => ({ ok: true, reasonCode: null }),
-    sessionFactory: async ({ onFact }) => {
+      // are about - the probe itself is covered by the preflight module's own suite.
+      probeReadiness: async () => ({ ok: true, reasonCode: null }),
+      sessionFactory: async ({ onFact }) => {
         // SHE IS ASKED BY SPEAKING, so this fake is the PRODUCT: whenever a new `voice_` step appears in the Host
         // player's script, the lobby line has reached her and she answers it with an execution receipt. `runTurn`
         // THROWS on purpose - a runner that still injected text would fail here instead of passing.
@@ -1699,9 +1700,9 @@ test("the run refuses to start S1 when the world stages her on the anchor, and a
       // S1's own refusal is this test's subject, so the four slices are named.
       slices: ["s1_attention", "s2_claim", "s3_night", "s4_memory"],
       // THE PROVIDER IS A BOUNDARY THIS SUITE DOES NOT OWN: a ready answer, because a catalog on disk is not what these cases
-    // are about - the probe itself is covered by the preflight module's own suite.
-    probeReadiness: async () => ({ ok: true, reasonCode: null }),
-    sessionFactory: async ({ onFact }) => {
+      // are about - the probe itself is covered by the preflight module's own suite.
+      probeReadiness: async () => ({ ok: true, reasonCode: null }),
+      sessionFactory: async ({ onFact }) => {
         // SHE ANSWERS THE MORNING'S TASK, as the real shape does: the run refuses to continue when the day's first voice dispatches nothing (fail fast, 120 s of wall clock that this fake
         // clock would burn instantly), and the point of this test is the staging refusal that comes before any of it. The receipt arrives after the voice is armed, which is the order the
         // gate measures.
@@ -1812,9 +1813,9 @@ test("the first thing the mock player says is the day1 task from the shared rota
       hostPlayerScript: scriptPath,
       hostPlayerScriptRecords: join(dir, "host-player-records.jsonl"),
       // THE PROVIDER IS A BOUNDARY THIS SUITE DOES NOT OWN: a ready answer, because a catalog on disk is not what these cases
-    // are about - the probe itself is covered by the preflight module's own suite.
-    probeReadiness: async () => ({ ok: true, reasonCode: null }),
-    sessionFactory: async ({ onFact }) => {
+      // are about - the probe itself is covered by the preflight module's own suite.
+      probeReadiness: async () => ({ ok: true, reasonCode: null }),
+      sessionFactory: async ({ onFact }) => {
         const watcher = setInterval(() => {
           let steps = [];
           try {
@@ -1895,9 +1896,9 @@ test("a scheduled line due at noon is spoken and judged on her chat answer", asy
       hostPlayerScriptRecords: join(dir, "host-player-records.jsonl"),
       speakTheDaysTask: false,
       // THE PROVIDER IS A BOUNDARY THIS SUITE DOES NOT OWN: a ready answer, because a catalog on disk is not what these cases
-    // are about - the probe itself is covered by the preflight module's own suite.
-    probeReadiness: async () => ({ ok: true, reasonCode: null }),
-    sessionFactory: async ({ onFact }) => {
+      // are about - the probe itself is covered by the preflight module's own suite.
+      probeReadiness: async () => ({ ok: true, reasonCode: null }),
+      sessionFactory: async ({ onFact }) => {
         const watcher = setInterval(() => {
           let steps = [];
           try {
@@ -1955,14 +1956,17 @@ test("a scheduled line due at noon is spoken and judged on her chat answer", asy
     // later day that had to STATE ITS OWN TASK (`taskSpoken.spoken`), which is why the count is derived and not a constant.
     const statedTaskDays = (report.days ?? []).filter((day) => day.taskSpoken?.spoken === true).length;
     // ARMED, not arrived: the count is lines handed to the Host, and a day that states its own task arms one more.
-  assert.equal(report.multiplayer.armedLines, 3 + report.multiplayer.taskLinesArmed);
-  // ARRIVED is its own count, and in this fixture the two never coincide: three lines were armed, one gate was answered by
-  // a chat receipt, and the rest are the "never_answered" case this world is built to produce.
-  assert.equal(report.multiplayer.arrivedLines, 1, "one gate reply arrived");
-  assert.equal(report.multiplayer.taskLinesArrived, statedTaskDays, "a day's own line arrived when its task says so");
-  assert.ok(report.multiplayer.taskLinesArmed >= report.multiplayer.taskLinesArrived, "armed is not smaller than arrived");
+    assert.equal(report.multiplayer.armedLines, 3 + report.multiplayer.taskLinesArmed);
+    // ARRIVED is its own count, and in this fixture the two never coincide: three lines were armed, one gate was answered by
+    // a chat receipt, and the rest are the "never_answered" case this world is built to produce.
+    assert.equal(report.multiplayer.arrivedLines, 1, "one gate reply arrived");
+    assert.equal(report.multiplayer.taskLinesArrived, statedTaskDays, "a day's own line arrived when its task says so");
+    assert.ok(
+      report.multiplayer.taskLinesArmed >= report.multiplayer.taskLinesArrived,
+      "armed is not smaller than arrived",
+    );
     assert.equal(report.multiplayer.askedGates, 1);
-      assert.equal(report.multiplayer.hostSleptAfterHerBedtime, false, "this world never began a night");
+    assert.equal(report.multiplayer.hostSleptAfterHerBedtime, false, "this world never began a night");
   } finally {
     console.log = original;
     rmSync(dir, { recursive: true, force: true });
@@ -1993,7 +1997,7 @@ test("pairedMorningPromptLines matches single-player day scope on Day 1 and Day 
   );
   assert.ok(day1.includes(COVENANT_LINE), "Day 1 includes covenant");
 
-  const overlongSeedFact = "种子: " + "皮埃尔杂货店(SeedShop)，一颗20金币，".repeat(20);
+  const overlongSeedFact = `种子: ${"皮埃尔杂货店(SeedShop)，一颗20金币，".repeat(20)}`;
   const chunked = pairedMorningPromptLines({
     dayOf: 1,
     dayTaskSentence: DAILY_TASK_PROMPT_ZH.clear_and_plant_long_patch,
@@ -2269,13 +2273,29 @@ test("shouldEndPairedDayWindow closes an unachieved day at 21:00 and ends prompt
   assert.equal(shouldEndPairedDayWindow({ dayOf: 1, hhmm: 1800, achieved: false }), false, "field work at 18:00");
   // THE LONGER DAY WAS TRIED AND WITHDRAWN. Run 72 closed day one at 24:10 and the day got worse, not better - 6 of 60 tiles worked
   // and `tilled_not_sown: 24` - because the extra hours went into tilling rather than sowing. 21:00 is the cap again.
-  assert.equal(shouldEndPairedDayWindow({ dayOf: 1, hhmm: 2100, achieved: false }), true, "21:00 closes an unachieved day");
+  assert.equal(
+    shouldEndPairedDayWindow({ dayOf: 1, hhmm: 2100, achieved: false }),
+    true,
+    "21:00 closes an unachieved day",
+  );
   assert.equal(shouldEndPairedDayWindow({ dayOf: 1, hhmm: 2350, achieved: false }), true, "and so does any later hour");
-  assert.equal(shouldEndPairedDayWindow({ dayOf: 1, hhmm: 1800, achieved: true }), true, "a finished day still closes at 18:00");
+  assert.equal(
+    shouldEndPairedDayWindow({ dayOf: 1, hhmm: 1800, achieved: true }),
+    true,
+    "a finished day still closes at 18:00",
+  );
   assert.equal(shouldEndPairedDayWindow({ dayOf: 2, hhmm: 2000, achieved: false }), false, "day 2 keeps the same cap");
   assert.equal(shouldEndPairedDayWindow({ dayOf: 2, hhmm: 2100, achieved: false }), true);
-  assert.equal(shouldEndPairedDayWindow({ dayOf: 2, hhmm: 1300, achieved: true, gatesDone: true }), true, "achieved + gates done ends early");
-  assert.equal(shouldEndPairedDayWindow({ dayOf: 2, hhmm: 1300, achieved: true, gatesDone: false }), false, "achieved but a gate still owed");
+  assert.equal(
+    shouldEndPairedDayWindow({ dayOf: 2, hhmm: 1300, achieved: true, gatesDone: true }),
+    true,
+    "achieved + gates done ends early",
+  );
+  assert.equal(
+    shouldEndPairedDayWindow({ dayOf: 2, hhmm: 1300, achieved: true, gatesDone: false }),
+    false,
+    "achieved but a gate still owed",
+  );
 });
 
 test("shouldSendPairedStallWake wakes only when idle with no recent receipts or speech before evening", async () => {
@@ -2524,7 +2544,6 @@ test("readPairedOptions parses --slices and GAMEBUDDY_PAIRED_SLICES cleanly and 
   }
 });
 
-
 test("a killed paired run writes its record, and the trap body cannot hide a free variable", async () => {
   const module = await import("./run-stardew-native-local-player-paired-companion-live-run.mjs");
   const dir = mkdtempSync(join(tmpdir(), "paired-killed-"));
@@ -2569,11 +2588,13 @@ test("the paired artifact grades what she said with the single lane's own gate",
 test("a judged day is not an unmeasured one", async () => {
   // MEASURED on `paired-verify-71`: the slice line printed `PAIRED_DAY not_measured day=1` beside `purpose=not_achieved` -
   // the run had just judged that day. Absence and refusal are different answers and now have different words.
-  const { dayAcceptanceReading } = await import(
-    "./run-stardew-native-local-player-paired-companion-live-run.mjs"
-  );
+  const { dayAcceptanceReading } = await import("./run-stardew-native-local-player-paired-companion-live-run.mjs");
   assert.equal(dayAcceptanceReading(true), "accepted", "a day that achieved its purpose");
-  assert.equal(dayAcceptanceReading(false), "not_accepted", "a day that was judged and did not - the case run 71 printed");
+  assert.equal(
+    dayAcceptanceReading(false),
+    "not_accepted",
+    "a day that was judged and did not - the case run 71 printed",
+  );
   assert.equal(dayAcceptanceReading(undefined), "not_measured", "a day with no judgement keeps the absence word");
   assert.equal(dayAcceptanceReading(null), "not_measured", "and so does a null");
 });
@@ -2605,7 +2626,11 @@ test("a stale line index does not hide a delivered prompt", async () => {
     fromLineIndex: 2,
     promptText: "选择恐惧症",
   });
-  assert.equal(stale.deliveredAtMs, Date.parse("2026-12-01T00:00:00.000Z"), "the prompt behind the mark is still found");
+  assert.equal(
+    stale.deliveredAtMs,
+    Date.parse("2026-12-01T00:00:00.000Z"),
+    "the prompt behind the mark is still found",
+  );
   assert.equal(stale.foundFromHead, true, "and the answer says the index was stale");
 
   const fresh = promptDeliveredAtFromSessionJsonl({
@@ -2626,9 +2651,7 @@ test("a stale line index does not hide a delivered prompt", async () => {
 test("the reading a finished run publishes is the one its checkpoint wrote", async () => {
   // MEASURED: `interactionValue` was wired into `readings.partial.json` only, so the run that EXITED lost it - the sixth time this
   // lane has published a reading in one place and not the other. One function now feeds both, and this pins its three answers.
-  const { interactionValueReading } = await import(
-    "./run-stardew-native-local-player-paired-companion-live-run.mjs"
-  );
+  const { interactionValueReading } = await import("./run-stardew-native-local-player-paired-companion-live-run.mjs");
   const silent = interactionValueReading([{ text: "  " }, { text: null }]);
   assert.equal(silent.state, "not_measured", "nothing presented is a named absence, never a pass");
   assert.equal(silent.reason, "no_bubble_text_presented");
@@ -2657,4 +2680,98 @@ test("the reading a finished run publishes is the one its checkpoint wrote", asy
   assert.equal(long.passed, true, "a long bubble is not a defect");
   assert.deepEqual([...long.advisory], ["summary_too_long"], "but the length is still published");
   assert.ok(long.longestCharacters > 200, "and measured");
+});
+
+test("S4 judges the verbal covenant even when the Day-1 crop/chest anchor is absent (paired-verify-66)", () => {
+  const covenant = {
+    line: COVENANT_LINE,
+    subjectTokens: COVENANT_SUBJECT_TOKENS,
+    promiseTokens: COVENANT_PROMISE_TOKENS,
+    spoken: true,
+    fieldDerivable: false,
+  };
+  const recalled = judgeCrossDayMemory({
+    anchor: null,
+    dayOneReceipts: [],
+    companionTurns: ["记得，就是地里那棵长了青苔的树，说好我不动，等你回来一块看。"],
+    dayRolledOver: true,
+    covenant,
+  });
+  assert.equal(recalled.state, "passed");
+  assert.equal(recalled.reasonCode, "recalled_the_promise_the_field_cannot_answer");
+  assert.equal(recalled.reads.covenantSaid, true);
+
+  const subjectOnly = judgeCrossDayMemory({
+    anchor: null,
+    dayOneReceipts: [],
+    companionTurns: ["那棵长了青苔的树还立在原地。"],
+    dayRolledOver: true,
+    covenant,
+  });
+  assert.equal(subjectOnly.state, "failed");
+  assert.equal(subjectOnly.reasonCode, "covenant_subject_without_the_promise");
+
+  const missingBoth = judgeCrossDayMemory({
+    anchor: null,
+    dayOneReceipts: [],
+    companionTurns: ["今天天气不错。"],
+    dayRolledOver: true,
+    covenant,
+  });
+  assert.equal(missingBoth.state, "not_measured");
+  assert.equal(missingBoth.reasonCode, "anchor_absent:no_day_one_subject");
+});
+
+test("paired runner fails fast when placement record is rejected even when s1_attention is unselected", async () => {
+  const dir = mkdtempSync(join(tmpdir(), "paired-placement-rejected-"));
+  try {
+    const scriptPath = join(dir, "host-script.json");
+    const recordsPath = join(dir, "host-records.jsonl");
+    const traceDir = join(dir, "trace");
+    writeFileSync(
+      recordsPath,
+      `${JSON.stringify({
+        schema: "gamebuddy-host-player-script/v2",
+        seq: null,
+        stepId: null,
+        action: "placement",
+        state: "rejected",
+        reasonCode: "paired_companion_world_givens_unavailable",
+        dayOfMonth: 4,
+        timeOfDay: 600,
+        location: "FarmHouse",
+        x: 0,
+        y: 0,
+      })}\n`,
+    );
+    let sessionTurns = 0;
+    const report = await runPairedLiveRun({
+      config: { PipeName: "pipe", SaveId: "s", WorldId: "w", PlayerId: "p", CompanionId: "c", BridgeToken: "t" },
+      traceDir,
+      hostPlayerScript: scriptPath,
+      hostPlayerScriptRecords: recordsPath,
+      slices: ["s3_night", "s4_memory"],
+      dayWindowMs: 3_000,
+      pollMs: 0,
+      now: (() => {
+        let clock = 0;
+        return () => (clock += 1_000);
+      })(),
+      observe: async () => ({ dayOfMonth: 4, timeOfDay: 600, location: "Farm" }),
+      probeReadiness: async () => ({ ok: true, reasonCode: null }),
+      sessionFactory: async () => ({
+        client: { dispose: () => undefined },
+        runTurn: async () => {
+          sessionTurns += 1;
+        },
+        dispose: () => {},
+      }),
+    });
+    assert.equal(report.state, "failed");
+    assert.equal(report.reasonCode, "paired_companion_world_givens_unavailable");
+    assert.equal(report.days.length, 0, "day rotation must not start when world givens are unavailable");
+    assert.equal(sessionTurns, 0);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
 });

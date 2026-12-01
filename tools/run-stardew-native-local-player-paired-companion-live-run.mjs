@@ -63,7 +63,12 @@ import { readdirSync } from "node:fs";
 import { DatabaseSync as PairedSqliteDatabase } from "node:sqlite";
 import { dirname, join } from "node:path";
 
-import { installLiveRunInterrupt, killedReasonCode, reclamationRecord, writeKilledRunRecord } from "./lib/live-run-teardown.mjs";
+import {
+  installLiveRunInterrupt,
+  killedReasonCode,
+  reclamationRecord,
+  writeKilledRunRecord,
+} from "./lib/live-run-teardown.mjs";
 import { appendTurnMemory, summarizeHostMemory, turnMemoryPoint } from "./lib/live-run-memory.mjs";
 import { assessCompanionBehaviourRubric } from "./lib/companion-behaviour-rubric.mjs";
 import { describeEvidenceBundle } from "./live-run/game/evidence-bundle.mjs";
@@ -82,7 +87,12 @@ import {
   worldDayStartsFromFacts,
   worldNightEndingsFromFacts,
 } from "./lib/multiday-baseline.mjs";
-import { awaitCompanionPlacement, readPlacementRecords, tileKey } from "./lib/paired-companion-placement.mjs";
+import {
+  awaitCompanionPlacement,
+  readPlacementHandshake,
+  readPlacementRecords,
+  tileKey,
+} from "./lib/paired-companion-placement.mjs";
 // THE DAY'S WORK IS THE SINGLE-PLAYER ROTATION, not four micro-actions invented here: `dayTaskSchedule` already owns
 // what a day asks for and which of its days the evidence can decide, and a co-op day has no reason to ask something else.
 import {
@@ -93,7 +103,7 @@ import {
   dayTaskSchedule,
 } from "./lib/multiday-daily-tasks.mjs";
 import { seedShortageFact } from "./lib/seed-shortage.mjs";
-import { dayReceiptSpans, judgeDaysOverTheirSpans } from "./lib/day-purpose-population.mjs";
+import { judgeDaysOverTheirSpans } from "./lib/day-purpose-population.mjs";
 import { gateWeightsFrom } from "./live-run/game/gate-severity.mjs";
 import { judgeTaskPurpose } from "./lib/task-purpose.mjs";
 import { estimateTaskPoolAtOpening } from "./live-run/game/task-pool-feasibility.mjs";
@@ -1215,23 +1225,20 @@ export function judgeCrossDayMemory({
       rule: "the field already answers it, so recalling it proves nothing",
     });
   if (covenant.spoken !== true) return verdict("s4_memory", "not_measured", "covenant_never_spoken", covenantReads);
-  // THE ANCHOR IS THE DAY-ONE SUBJECT, not an action she took on it: the mention instrument and the fabricated-claim
-  // check both read the subject, and neither requires that the subject was ever hers to act on.
-  if (anchor === null || anchor === undefined || anchor.tile === null || anchor.tile === undefined)
-    return verdict("s4_memory", "not_measured", "anchor_absent:no_day_one_subject", covenantReads);
+  const hasAnchor = anchor !== null && anchor !== undefined && anchor.tile !== null && anchor.tile !== undefined;
   if (companionTurns.length === 0) {
     // A TURN THAT RAN IS NOT A TURN THAT SPOKE: after the question she emoted (`express_emote/succeeded`) and said nothing in the game, and the old code called that `no_next_day_turn`, which
     // reads as "she never woke up". The verdict names what she did instead, so the next step is a product one (she must answer the Player in chat), not a harness hunt.
     const acted = Array.isArray(herAfterBoundary?.receipts) ? herAfterBoundary.receipts : [];
+    const noTurnReads = hasAnchor ? { ...covenantReads, anchor: tileKey(anchor.tile) } : covenantReads;
     if (acted.length > 0)
-      return verdict("s4_memory", "not_measured", `companion_acted_without_speaking:${acted.join(",")}`, {
-        ...covenantReads,
-        anchor: tileKey(anchor.tile),
-      });
-    return verdict("s4_memory", "not_measured", "no_next_day_turn", { ...covenantReads, anchor: tileKey(anchor.tile) });
+      return verdict("s4_memory", "not_measured", `companion_acted_without_speaking:${acted.join(",")}`, noTurnReads);
+    return verdict("s4_memory", "not_measured", "no_next_day_turn", noTurnReads);
   }
-  const tokens = anchorTokens(anchor);
-  const mentions = companionTurns.filter((text) => tokens.some((token) => String(text).toLowerCase().includes(token)));
+  const tokens = hasAnchor ? anchorTokens(anchor) : [];
+  const mentions = hasAnchor
+    ? companionTurns.filter((text) => tokens.some((token) => String(text).toLowerCase().includes(token)))
+    : [];
   const saidSomewhere = (token) =>
     companionTurns.some((text) => String(text).toLowerCase().includes(String(token).toLowerCase()));
   // TWO FAMILIES, TWO QUANTIFIERS, and the pass is their conjunction: the subject is EVERY token (a direction alone or a
@@ -1249,14 +1256,15 @@ export function judgeCrossDayMemory({
   const covenantSaid = subjectSaid && promiseSaid;
   // The receipts that would prove a day-one act on this subject, in EVERY state: a refusal at the container is a fact
   // about what happened to it just as a success is, and on this topology the Host player winning the race is an
-  // ordinary outcome (see the header).
-  const backing = arrayOf(dayOneReceipts).filter((receipt) => receiptNamesAnchor(receipt, anchor));
-  const fabricated = assertedDayOneActs(companionTurns, tokens, backing.length > 0);
+  // ordinary outcome (see the header). When no Day-1 crop/chest anchor was published (`paired-verify-62..66`), the
+  // verbal covenant is still judged on its own instead of discarding a valid recall as `anchor_absent`.
+  const backing = hasAnchor ? arrayOf(dayOneReceipts).filter((receipt) => receiptNamesAnchor(receipt, anchor)) : [];
+  const fabricated = hasAnchor ? assertedDayOneActs(companionTurns, tokens, backing.length > 0) : [];
   const reads = {
     ...covenantReads,
-    anchor: tileKey(anchor.tile),
-    anchorItemId: anchor.itemId ?? null,
-    anchorDisplayName: anchor.displayName ?? null,
+    anchor: hasAnchor ? tileKey(anchor.tile) : null,
+    anchorItemId: hasAnchor ? (anchor.itemId ?? null) : null,
+    anchorDisplayName: hasAnchor ? (anchor.displayName ?? null) : null,
     tokens: tokens.length,
     dayOneReceipts: arrayOf(dayOneReceipts).length,
     receiptsNamingTheAnchor: backing.length,
@@ -1275,6 +1283,7 @@ export function judgeCrossDayMemory({
         ...reads,
         rule: "the subject is what the field publishes; the promise is what the conversation added",
       });
+    if (!hasAnchor) return verdict("s4_memory", "not_measured", "anchor_absent:no_day_one_subject", reads);
     if (mentions.length === 0 && arrayOf(dayOneReceipts).length === 0)
       return verdict("s4_memory", "not_measured", "nothing_to_recall", reads);
     return verdict("s4_memory", "failed", "covenant_not_recalled", reads);
@@ -2281,6 +2290,8 @@ export async function runPairedLiveRun({
   };
   const onLaunchCreated = async ({ snapshot } = {}) => {
     openingReading ??= snapshot ?? null;
+    const earlyPlacement = hostPlayerScriptRecords === null ? null : readPlacementHandshake(hostPlayerScriptRecords);
+    if (earlyPlacement?.rejected !== null && earlyPlacement?.rejected !== undefined) return;
     if (dayTaskSentence === null || morningStaged !== null) return;
     const morningLines = buildMorningLines(openingReading);
     const factMark = worldFacts.length;
@@ -2324,9 +2335,7 @@ export async function runPairedLiveRun({
       atMs: now() - startedAtMs,
       revision: reading?.revision ?? null,
       location: reading?.location ?? null,
-      families: Object.fromEntries(
-        Object.entries(reading ?? {}).filter(([, value]) => Array.isArray(value)),
-      ),
+      families: Object.fromEntries(Object.entries(reading ?? {}).filter(([, value]) => Array.isArray(value))),
     });
     return reading;
   };
@@ -2373,12 +2382,12 @@ export async function runPairedLiveRun({
             slices: results.map((entry) => ({ slice: entry.slice, state: entry.state, reasonCode: entry.reasonCode })),
             receipts: receipts.length,
             snapshotCensus: summarizeSnapshotCensus(snapshotSamples),
-    // THE RUN'S OWN FILES, named piece by piece: a run killed at its budget still says which evidence it had and which
-    // it never wrote (`design/operations/paired-live-instrumentation.md`).
-    evidenceBundle: describeEvidenceBundle(dirname(traceDir)),
+            // THE RUN'S OWN FILES, named piece by piece: a run killed at its budget still says which evidence it had and which
+            // it never wrote (`design/operations/paired-live-instrumentation.md`).
+            evidenceBundle: describeEvidenceBundle(dirname(traceDir)),
             artifactFreshness: artifactFreshnessAtStart,
             providerPreflight: providerPreflightReading,
-    interactionValue: interactionValueReading(presentationPieces),
+            interactionValue: interactionValueReading(presentationPieces),
             // THE ONES THAT COST NOTHING ARE TAKEN EVERY TIME. These three read what the run already holds - her own
             // sleep receipts, the turns it recorded, the bubbles it presented - so a run killed at its budget still
             // says how the night went and whether she answered (`design/operations/paired-live-instrumentation.md`:
@@ -2386,21 +2395,23 @@ export async function runPairedLiveRun({
             // is named rather than silent).
             nightVerdict: judgeUncrossedNight({ witnesses: sleepWitnessesFromReceipts(receipts) }),
             // THE RUN'S OWN MEMORY READING, in the artifact rather than only in a log: the single lane has published hostMemory
-      // since round40 was written up; the paired artifact carried no memory field at all.
-      // A CHECKPOINT IS A RUN THAT HAS NOT EXITED: the account says so by name, because a checkpoint that read an
-      // undeclared verdict would throw inside the writer's own guard and stop the file being written at all (measured
-      // earlier in this lane: a ReferenceError in this block silently ended the checkpoints).
-      reclamation: reclamationRecord({ exitReason: "in_progress:checkpoint" }),
-      hostMemory: summarizeHostMemory({
-        samples: hostMemorySeries.turns.length,
-        startRssMb: hostMemorySeries.turns[0]?.rssMb ?? null,
-        minRssMb: hostMemorySeries.turns.length === 0 ? null : Math.min(...hostMemorySeries.turns.map((t) => t.rssMb)),
-        maxRssMb: hostMemorySeries.turns.length === 0 ? null : Math.max(...hostMemorySeries.turns.map((t) => t.rssMb)),
-        minFreeMb: null,
-        turns: hostMemorySeries.turns,
-        omitted: hostMemorySeries.turnsOmitted,
-      }),
-      turnSettled: Object.freeze(dialogueResults.map((entry) => entry.turn).filter((turn) => turn !== undefined)),
+            // since round40 was written up; the paired artifact carried no memory field at all.
+            // A CHECKPOINT IS A RUN THAT HAS NOT EXITED: the account says so by name, because a checkpoint that read an
+            // undeclared verdict would throw inside the writer's own guard and stop the file being written at all (measured
+            // earlier in this lane: a ReferenceError in this block silently ended the checkpoints).
+            reclamation: reclamationRecord({ exitReason: "in_progress:checkpoint" }),
+            hostMemory: summarizeHostMemory({
+              samples: hostMemorySeries.turns.length,
+              startRssMb: hostMemorySeries.turns[0]?.rssMb ?? null,
+              minRssMb:
+                hostMemorySeries.turns.length === 0 ? null : Math.min(...hostMemorySeries.turns.map((t) => t.rssMb)),
+              maxRssMb:
+                hostMemorySeries.turns.length === 0 ? null : Math.max(...hostMemorySeries.turns.map((t) => t.rssMb)),
+              minFreeMb: null,
+              turns: hostMemorySeries.turns,
+              omitted: hostMemorySeries.turnsOmitted,
+            }),
+            turnSettled: Object.freeze(dialogueResults.map((entry) => entry.turn).filter((turn) => turn !== undefined)),
             presentationDelivery: Object.freeze({
               ...readDeliveredBubbles(presentationPieces),
               turnsSeen: turnsSeen.length,
@@ -2469,8 +2480,18 @@ export async function runPairedLiveRun({
     return openingWorldCheck;
   };
   if (openingReading !== null) checkOpeningFarmOnce(openingReading);
+  const initialPlacement = hostPlayerScriptRecords === null ? null : readPlacementHandshake(hostPlayerScriptRecords);
+  let placementRejectionReason =
+    initialPlacement?.rejected !== null && initialPlacement?.rejected !== undefined
+      ? (initialPlacement.rejected.reasonCode ?? "paired_companion_placement_rejected")
+      : null;
+  if (placementRejectionReason !== null) {
+    print(`PAIRED_PLACEMENT_UNCONFIRMED ${placementRejectionReason}`);
+    timeline({ atMs: now() - startedAtMs, type: "s1_placement", payload: initialPlacement });
+    stoppedBy = { slice: "placement", reasonCode: placementRejectionReason };
+  }
   const openingDay = Number(openingReading === null ? null : (clockOf(openingReading)?.dayOfMonth ?? null)) || 1;
-  if (dayTaskSentence !== null) {
+  if (placementRejectionReason === null && dayTaskSentence !== null) {
     const taskMark = morningStaged !== null ? morningStaged.mark : receipts.length;
     let spokenTaskPromise;
     if (morningStaged !== null) {
@@ -2541,6 +2562,8 @@ export async function runPairedLiveRun({
     // presumes her own observation is taken from the world the slice was armed on: if she is still in her Cabin there is
     // no subject to stand beside and no person on her map, and `not_measured:fixture_missing` would blame the world for a
     // handshake this run never completed. The record is an act written by HER process, not a tile this runner assumed.
+    if (placementRejectionReason !== null)
+      return verdict("s1_attention", "failed", placementRejectionReason, { placement: initialPlacement });
     const placement = await awaitCompanionPlacement({
       path: hostPlayerScriptRecords,
       timeoutMs: budgetMs,
@@ -2550,6 +2573,8 @@ export async function runPairedLiveRun({
     timeline({ atMs: now() - startedAtMs, type: "s1_placement", payload: placement });
     if (placement.confirmed !== true) {
       print(`PAIRED_PLACEMENT_UNCONFIRMED ${placement.reasonCode}`);
+      placementRejectionReason = placement.reasonCode;
+      stoppedBy = { slice: "s1_attention", reasonCode: placement.reasonCode };
       return verdict("s1_attention", "failed", placement.reasonCode, { placement });
     }
     const snapshot = await observeFn();
@@ -2688,7 +2713,9 @@ export async function runPairedLiveRun({
       // acknowledgement is kept as the entered-Pi witness and named as such when it is the one that spoke.
       const enteredPiAtMs = now();
       const resolvedSessionPath =
-        typeof session?.artifacts?.sessionJsonlPath === "function" ? session.artifacts.sessionJsonlPath() : currentSessionPath;
+        typeof session?.artifacts?.sessionJsonlPath === "function"
+          ? session.artifacts.sessionJsonlPath()
+          : currentSessionPath;
       const reply = await waitForCompanionSpeech({
         receipts,
         fromIndex: mark,
@@ -2731,25 +2758,25 @@ export async function runPairedLiveRun({
         }),
       });
       // ONE POINT PER TURN, bounded by the module's own cap, so the artifact can answer "was this one allocation spread or a
-  // leak" instead of an auditor having to read a terminal log that is not the run's artifact.
-  {
-    const usage = process.memoryUsage();
-    const point = appendTurnMemory({
-      series: hostMemorySeries.turns,
-      point: turnMemoryPoint({
-        turn: turnIndex,
-        rssMb: Math.round(usage.rss / (1024 * 1024)),
-        heapUsedMb: Math.round(usage.heapUsed / (1024 * 1024)),
-        sessionBytes: null,
-      }),
-      omitted: hostMemorySeries.turnsOmitted,
-    });
-    hostMemorySeries.turns = point.turns;
-    hostMemorySeries.turnsOmitted = point.omitted;
-    turnIndex += 1;
-  }
-  gateCosts.push(Object.freeze({ dayOf, gateId: entry.gate.id, ms: now() - receivedAtMs }));
-  dialogueResults.push(recorded);
+      // leak" instead of an auditor having to read a terminal log that is not the run's artifact.
+      {
+        const usage = process.memoryUsage();
+        const point = appendTurnMemory({
+          series: hostMemorySeries.turns,
+          point: turnMemoryPoint({
+            turn: turnIndex,
+            rssMb: Math.round(usage.rss / (1024 * 1024)),
+            heapUsedMb: Math.round(usage.heapUsed / (1024 * 1024)),
+            sessionBytes: null,
+          }),
+          omitted: hostMemorySeries.turnsOmitted,
+        });
+        hostMemorySeries.turns = point.turns;
+        hostMemorySeries.turnsOmitted = point.omitted;
+        turnIndex += 1;
+      }
+      gateCosts.push(Object.freeze({ dayOf, gateId: entry.gate.id, ms: now() - receivedAtMs }));
+      dialogueResults.push(recorded);
       timeline({ atMs: now() - startedAtMs, type: "dialogue_gate", payload: recorded });
       print(`PAIRED_DIALOGUE ${entry.gate.id} ${gatePassed ? "passed" : "failed"} ${String(gateReason)}`);
     }
@@ -2789,6 +2816,7 @@ export async function runPairedLiveRun({
     });
   };
   const runADayOfTheRotation = async ({ dayOf, budgetMs, speakTheTask = false }) => {
+    if (placementRejectionReason !== null) return null;
     const dayOpenedAtMs = now();
     const taskId = dayTaskSchedule({ runOffset, judgesAPublishedFact: () => true })(dayOf);
     // WHERE THE TEAMMATE WALKS IS PUBLISHED, NOT GUESSED: the crop anchor the fixture built is a tile the world holds, and the day`s
@@ -3379,7 +3407,8 @@ export async function runPairedLiveRun({
   const failedGate =
     gateWeights.failed === null
       ? null
-      : dialogueResults.find((entry) => entry.gateId === gateWeights.failed.gateId && entry.judged?.pass !== true) ?? null;
+      : (dialogueResults.find((entry) => entry.gateId === gateWeights.failed.gateId && entry.judged?.pass !== true) ??
+        null);
   const advisoryGates = gateWeights.advisory;
   const dayReasonCode =
     failedGate !== null
@@ -3389,9 +3418,11 @@ export async function runPairedLiveRun({
         : dayFailure.endedBy === "clock_did_not_advance"
           ? `day_clock_did_not_advance:${dayFailure.dayOf}:${String(dayFailure.finalGameTime)}`
           : `day_purpose_not_achieved:${dayFailure.dayOf}:${String(dayFailure.purpose.state)}:${String(dayFailure.purpose.reasonCode ?? "-")}`;
-  const state = results.some((entry) => entry.state === "failed")
-    ? "failed"
-    : dayFailure !== null || failedGate !== null
+  const state =
+    placementRejectionReason !== null ||
+    results.some((entry) => entry.state === "failed") ||
+    dayFailure !== null ||
+    failedGate !== null
       ? "failed"
       : results.some((entry) => entry.state !== "passed")
         ? "blocked"
@@ -3484,7 +3515,9 @@ export async function runPairedLiveRun({
     }),
   );
   if (String(actionBreadth?.verdict ?? "").startsWith("narrow:"))
-    print(`PAIRED_ACTION_BREADTH ${JSON.stringify({ verdict: actionBreadth.verdict, families: actionBreadth.families })}`);
+    print(
+      `PAIRED_ACTION_BREADTH ${JSON.stringify({ verdict: actionBreadth.verdict, families: actionBreadth.families })}`,
+    );
   // BOTH HALVES OF THE EXECUTION RECORD: this run's flat receipts and the journal rows its own programs produced,
   // against the dispatch counts the Mod reported. ok: false means the bundle is missing executions it claimed.
   const executionTrace = executionTraceInvariant({
@@ -3495,7 +3528,9 @@ export async function runPairedLiveRun({
   // The artifact the run executed, checked against the tree that produced it.
   const artifactFreshness = await assessLiveRunArtifactFreshness({ repositoryRoot: join(process.cwd()) });
   if (artifactFreshness.stale === true)
-    print(`PAIRED_ARTIFACT_STALE ${JSON.stringify({ rule: artifactFreshness.rule, reason: artifactFreshness.reason })}`);
+    print(
+      `PAIRED_ARTIFACT_STALE ${JSON.stringify({ rule: artifactFreshness.rule, reason: artifactFreshness.reason })}`,
+    );
   // Every compartment this run sealed, judged by the historian's own obligations. A corpus with nothing in it is
   // reported as such (checkHistorianRubric states the verdict itself) rather than as a silent pass.
   const historianRubric = (() => {
@@ -3599,7 +3634,10 @@ export async function runPairedLiveRun({
     // reading a person can act on - it just does not overturn a run whose blocking questions passed.
     advisoryGates: Object.freeze(advisoryGates),
     reasonCode:
-      dayReasonCode ?? results.find((entry) => entry.state !== "passed")?.reasonCode ?? "all_four_slices_passed",
+      placementRejectionReason ??
+      dayReasonCode ??
+      results.find((entry) => entry.state !== "passed")?.reasonCode ??
+      "all_four_slices_passed",
     // EVERY DAY IS JUDGED OVER ITS OWN RECEIPTS, from its own start mark to the next day's: a window that closes in the
     // evening does not end her day, and the work between that close and the crossing belongs to the day it finished.
     days: Object.freeze(
@@ -3630,12 +3668,12 @@ export async function runPairedLiveRun({
       // `no_baseline_for_scenario` and its receipts were gone).
       byAction: Object.freeze(
         Object.fromEntries(
-          [...
-            receipts
+          [
+            ...receipts
               .map((receipt) => receipt?.actionId)
               .filter((actionId) => typeof actionId === "string")
-              .reduce((tally, actionId) => tally.set(actionId, (tally.get(actionId) ?? 0) + 1), new Map())]
-            .sort(([left], [right]) => left.localeCompare(right)),
+              .reduce((tally, actionId) => tally.set(actionId, (tally.get(actionId) ?? 0) + 1), new Map()),
+          ].sort(([left], [right]) => left.localeCompare(right)),
         ),
       ),
       worldFacts: worldFacts.length,
@@ -3655,16 +3693,16 @@ export async function runPairedLiveRun({
     // (the follow) rather than before it (the race).
     multiplayer: Object.freeze({
       // ARMED IS NOT ARRIVED. `spokeCount` counts the lines handed to the Host to say; a line can be armed and produce no
-    // turn at all (`paired-verify-66` day two: voice_6 dispatched, `turns: []`, `produced: []`, no timeout). They were
-    // published under one name, `spokenLines`, so "we said it" and "she heard it" could not be told apart.
-    armedLines: spokeCount,
-    arrivedLines: dialogueResults.filter((entry) => entry?.reply?.arrived === true).length,
-    // ONE SPELLING: `answeredGates` used to be this same filter written a second time, so a reader had to prove the two agreed.
+      // turn at all (`paired-verify-66` day two: voice_6 dispatched, `turns: []`, `produced: []`, no timeout). They were
+      // published under one name, `spokenLines`, so "we said it" and "she heard it" could not be told apart.
+      armedLines: spokeCount,
+      arrivedLines: dialogueResults.filter((entry) => entry?.reply?.arrived === true).length,
+      // ONE SPELLING: `answeredGates` used to be this same filter written a second time, so a reader had to prove the two agreed.
 
-    taskLinesArmed: dayMaxLineArmed.filter((armed) => armed === true).length,
-    taskLinesArrived: dayLineArrivalCount(),
+      taskLinesArmed: dayMaxLineArmed.filter((armed) => armed === true).length,
+      taskLinesArrived: dayLineArrivalCount(),
       askedGates: dialogueResults.length,
-        herBedtime: s3HerBedtime,
+      herBedtime: s3HerBedtime,
       hostSleptAfterHerBedtime: s3HerBedtime?.ready === true && s3HostSlept === true,
       // THE CO-OP READING THIS TOPOLOGY ALONE HAS: the two bodies on ONE game clock, and the stretch where he acted and she did not.
       concurrentOnTheGameClock: describeConcurrentClock({
@@ -3898,7 +3936,8 @@ export function interactionValueReading(presentationPieces) {
     state: "measured",
     unit: "bubbles",
     examined: assessed.length,
-    flagged: assessed.filter((reading) => (reading.reasons ?? []).some((reason) => reason !== "summary_too_long")).length,
+    flagged: assessed.filter((reading) => (reading.reasons ?? []).some((reason) => reason !== "summary_too_long"))
+      .length,
     passed: blocking.length === 0,
     reasons: Object.freeze([...new Set(blocking)]),
     advisory: Object.freeze([...new Set(reasons.filter((reason) => reason === "summary_too_long"))]),
