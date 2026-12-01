@@ -324,8 +324,20 @@ test("every rotation task declares a purpose or names the fact that is missing",
 });
 
 test("no purpose is declared for a task the rotation never asks for", () => {
-  const orphans = Object.keys(TASK_PURPOSE_CRITERIA).filter((task) => !ROTATION.includes(task));
-  assert.deepEqual(orphans, [], `these criteria describe tasks no run asks for: ${orphans.join(", ")}`);
+  // A GAP IS NOT AN ORPHAN CLAIM. `home_upgrade` is out of the rotation on purpose (`multiday-daily-tasks`: "not here, and not
+  // anywhere"), and its entry is a `gap(...)` - a declaration that no producer can answer it. Keeping that entry is how the tree
+  // says why the task is unscheduled; an entry that CLAIMS a reading for a task nothing schedules is the defect this test names.
+  const orphans = Object.entries(TASK_PURPOSE_CRITERIA)
+    .filter(([task]) => !ROTATION.includes(task))
+    .filter(([, criterion]) => typeof criterion?.missingFact !== "string" || criterion.missingFact.length === 0)
+    .map(([task]) => task);
+  assert.deepEqual(orphans, [], `these criteria claim a reading for tasks no run asks for: ${orphans.join(", ")}`);
+  const gaps = Object.keys(TASK_PURPOSE_CRITERIA).filter((task) => !ROTATION.includes(task));
+  assert.deepEqual(
+    gaps,
+    ["home_upgrade"],
+    "the only unscheduled task with a criterion is the one whose entry names the missing fact",
+  );
 });
 
 /**
