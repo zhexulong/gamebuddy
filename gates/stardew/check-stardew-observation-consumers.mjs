@@ -127,8 +127,8 @@ export function lookupChannels(source) {
       continue;
     }
     // A subject whose arm HANDS the snapshot to a function that then reads no family of it is the defect this check is
-    // for. A subject that reads a different source altogether is a channel of its own kind: `my_work` answers from the
-    // Mod's Body Program journal, so it has no snapshot family to read and reporting it as a gap would be asking it to
+    // for. A subject that reads a different source altogether is a channel of its own kind: `data` answers from the
+    // game's own content tables, so it has no snapshot family to read and reporting it as a gap would be asking it to
     // become something it is not. Which of the two it is comes from the arm's own arguments, not from a list here.
     if (/\bsnapshot\b/u.test(entry.args)) {
       problems.push(`lookup_subject_reads_nothing:${subject}(${entry.fn})`);

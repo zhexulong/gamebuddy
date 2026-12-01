@@ -476,7 +476,6 @@ const HOUSEKEEPING_TOOLS = new Set([
   "stardew_action_program_events",
   "ctx_reduce",
   "ctx_search",
-  "my_work",
 ]);
 // Walking to a target is how an objective is reached, not an objective of its own: counted as a family it would add one
 // to every run's objective count whatever the companion was asked to do.
@@ -1915,7 +1914,8 @@ if (pointedAtABundle)
 process.stdout.write(`state ${result.state ?? "?"}  verdict ${result.sessionVerdict ?? "?"}\n`);
 // THE REASON TRAVELS WITH THE VERDICT. A clause that can fail prints the fact that failed it in the block it appears in, above
 // the rows, so the first screen cannot read as an all-green run that is somehow blocked.
-for (const line of multidayBlockedLines({ assessment, source: resultPath, field: assessmentField })) process.stdout.write(`${line}\n`);
+for (const line of multidayBlockedLines({ assessment, source: resultPath, field: assessmentField }))
+  process.stdout.write(`${line}\n`);
 // THE FIRST SCREEN CARRIES THE WRITER. A reader who stops after two lines has to know that this run left a body locked
 // and, when the log names one, which frame took it - the block below is the derivation, not the finding.
 const bodyHeadline =

@@ -1433,7 +1433,11 @@ test("the plan tool hands its compiled program to the one submission path a mode
   assert.match(source, /accepted,/, "and every branch reports that same fact");
   // THE PROGRAM'S SIZE IS `counts.total` AND NOTHING ELSE. `nodeCount` was a second spelling of it - a number a caller
   // had to add up from the buckets beside it - so the answer states the population once.
-  assert.match(source, /counts,/, "the answer counts the whole program, in the buckets `my_work` counts with");
+  assert.match(
+    source,
+    /counts,/,
+    "the answer counts the whole program, in the buckets `MY_WORK_NODE_BUCKETS` declares",
+  );
   assert.ok(!source.includes("nodeCount: nodes.length,"), "one node count, and it is `counts.total`");
   assert.match(
     source,
@@ -1444,7 +1448,10 @@ test("the plan tool hands its compiled program to the one submission path a mode
   // WHAT LEFT THE ANSWER, asserted where the answer used to be asserted for PRESENCE: the node rows, the Mod's status
   // snapshot and the observation are three readers' work, all reached by the `programId` this answer carries.
   assert.ok(!source.includes("nodes: answer.nodes,"), "the node array left the answer");
-  assert.ok(!source.includes("status: settled.result,"), "the Mod's status snapshot is a second spelling of those rows");
+  assert.ok(
+    !source.includes("status: settled.result,"),
+    "the Mod's status snapshot is a second spelling of those rows",
+  );
   assert.match(
     source,
     /await waitForTerminalProgramStatus\(readStatus, first, selfWait\.bound\)/u,

@@ -22,13 +22,9 @@ import {
   type AffordanceAction,
   dataQueryUnavailable,
   dataTable,
-  journalUnavailable,
   lookUp,
-  myWorkFromJournal,
   noSnapshot,
 } from "./game-lookup.js";
-import { describeWorkRange, type WorkRange, type WorkRangeBlocker } from "./game-work-range.js";
-import { TARGET_DISCOVERY_RADIUS_TILES } from "./game-world-vocabulary.js";
 import { describeBodyHoldRefusal } from "./stardew-action-remedy.js";
 import {
   OPAQUE_ID_MAXIMUM_LENGTH,
@@ -65,7 +61,6 @@ import type { StardewBridgeConnection } from "./game-connection.js";
 import { RUN_SPAN_NAMES, type RunTrace, describeTraceFailure } from "./run-trace.js";
 import {
   type ActionRegistrationDescriptor,
-  type BodyProgramStatusResult,
   type DataQueryRequest,
   type DataQueryResult,
   type ActionDescriptorArgument,
@@ -175,15 +170,6 @@ function callerRequestIds(params: unknown): Readonly<{ requestId?: string; idemp
 }
 
 type NavigationActionId = "inspect_world_map" | "find_destination";
-/**
- * The Mod's Body Program journal, read through the bridge.
- *
- * Narrow on purpose, and duck-typed the way `navigationRead` is: `stardew_look_up` is a read-only question, and the only
- * thing it needs from the journal is one bounded page of it.
- */
-type ProgramJournalReadIntegration = {
-  programStatus(request: Readonly<{ programId?: string }>): Promise<BodyProgramStatusResult>;
-};
 type NavigationReadIntegration = StardewBridgeConnection & {
   navigationRead(
     request: Readonly<{
@@ -1028,8 +1014,8 @@ export function createStardewObservationTools(
   /**
    * One answer shape for every lookup path: the payload, whether anything was read, and the revision the answer describes.
    *
-   * `snapshotRevision` is read from the answer's own `source`, so an answer that names no snapshot (`my_work` reads the
-   * journal, `noSnapshot` reads nothing) cannot inherit a revision from the session's last observation.
+   * `snapshotRevision` is read from the answer's own `source`, so an answer that names no snapshot (`noSnapshot`
+   * reads nothing) cannot inherit a revision from the session's last observation.
    */
   const lookupResult = (
     answer: Readonly<{ source: Readonly<{ snapshotRevision: number | null }> }>,
@@ -1042,31 +1028,16 @@ export function createStardewObservationTools(
     name: "stardew_look_up",
     label: "Look Up Stardew",
     description:
-      "Answer a question about the Stardew state this session already holds, without asking the Mod again. Subjects: my_work (WHAT HAVE I ACTUALLY DONE: totals of programs submitted/settled/running, of nodes by terminal state and of `executions` - the actions that really reached the game; `byAction` with succeeded/failed/rejected per action; the distinct `tiles` your succeeded receipts addressed, with `unproven` for those that named none; and the newest `programs` ids with their state, so one can be passed to stardew_action_program_status. It needs no id and reads the Mod's durable journal, so it answers the same after any number of context folds and with no prior tool result in scope; `population` says \"programs read N of M\" when the journal is longer than one answer. `since` is NOT available: the journal records no day boundary, and the answer says so rather than guessing), affordances (WHAT CAN BE DONE HERE, NOW: one group per kind of target already in the snapshot, each naming the `family` it counts, the `action` every consumer would use, and the nearest target's id and tile; `count` is how many of that kind are in view, and the action's own preconditions still apply. A SHOP group also names the counters themselves in `counters`: pass one's `targetId` (the opaque `shop_<16 hex>`) as `expectedTargetId`, NEVER the `shopId` beside it - that is a shop, not a counter, and it is refused `shop_target_is_a_shop_id_not_a_counter`. Each counter carries the `x`/`y` to walk to, `ownerInReach`, `stockCount` and `sells` (item id and the price the menu charges for one unit), nearest first and bounded with `countersOmitted`. `notMeasured` names the families the live action surface declares and this snapshot does NOT carry: their absence is not measured, which is not the same as zero - `stardew_observe` before acting on one), crops (tiles that need water or are ready to harvest, per location), chests (which chest holds an item), inventory (items held), npcs (where a villager is), calendar (day, time, weather), data (THE GAME'S OWN CONTENT TABLES, which no observation carries: pass `table` and, for one row, `key`. `table` is an engine table name - FarmAnimals, Buildings, Shops, Machines, Crops, Objects, BigCraftables, Tools, CraftingRecipes and CookingRecipes (WHAT ONE RECIPE COSTS, which no observation carries: pass `key` = the recipe's own name, e.g. Furnace, or the `targetId` a recipe row shows, e.g. Wood_Fence, and the answer is its `ingredients` with the amount of each, what it `produces` and how many per craft. `craftingRecipeTargets` says whether a recipe can be made from what you hold, and this says what making it would take), and LocationFish (WHAT MAY BE CAUGHT IN ONE PLACE, NOW: pass `key` = a location name, or `here` for the place you are standing. It joins the game's own two fish tables - the location's spawn rows and each species' row - and answers per species its difficulty, the fishing level it needs, its time-of-day `window` and the `weather` it requires, plus, for a blocked species, a `blocked_by` code naming the fact that would have to change (time_outside_window, season_mismatch, skill_too_low, weather_mismatch, needs_deeper_water, ...). Read it as MAY, never WILL: the game rolls for every species, so a listed one can still fail to bite. `status: not_measured` means the place could not be read - that is not an empty pond) - read through the engine's own loaders, so it answers what a chicken costs, how many days until it matures, what it produces and from what, what a shop sells it for, and what a machine accepts and how long it takes. Without `key` the answer is a bounded index of the row ids with `population` beside `matched` and `omitted`; with `key` it is that one row projected to the fields that decide an action. The outcome is named: `data_table_unknown:<table>` (no such table), `data_row_absent:<table>:<key>` (the table has no such row), `data_row_found:<table>:<key>`, `data_table_not_projectable:<table>:<why>`. A table with zero rows answers `population: 0`, never unknown). Every answer names `source.family` and the `source.snapshotRevision` it describes; `source.family: null` means the snapshot does not carry that fact - that is not an empty world, and `missingField` names what the Mod would have to publish. Lists are bounded and report `omitted`. For `my_work`, pass `rect` ({x:{from,to},y:{from,to}}) and the answer counts that rectangle tile by tile: worked (from your own receipts), already tilled, what something stands on, what is not soil, what this observation never read, the connected soil blocks it touches (a 3x20 is a fact, not arithmetic), and a one-character-per-tile shape. The rectangle is yours to name - nothing here picks one. This never refreshes the world: call stardew_observe first if it may have moved.",
+      "Answer a question about the Stardew state this session already holds, without asking the Mod again. Subjects: affordances (WHAT CAN BE DONE HERE, NOW: one group per kind of target already in the snapshot, each naming the `family` it counts, the `action` every consumer would use, and the nearest target's id and tile; `count` is how many of that kind are in view, and the action's own preconditions still apply. A SHOP group also names the counters themselves in `counters`: pass one's `targetId` (the opaque `shop_<16 hex>`) as `expectedTargetId`, NEVER the `shopId` beside it - that is a shop, not a counter, and it is refused `shop_target_is_a_shop_id_not_a_counter`. Each counter carries the `x`/`y` to walk to, `ownerInReach`, `stockCount` and `sells` (item id and the price the menu charges for one unit), nearest first and bounded with `countersOmitted`. `notMeasured` names the families the live action surface declares and this snapshot does NOT carry: their absence is not measured, which is not the same as zero - `stardew_observe` before acting on one), crops (tiles that need water or are ready to harvest, per location), chests (which chest holds an item), inventory (items held), npcs (where a villager is), calendar (day, time, weather), data (THE GAME'S OWN CONTENT TABLES, which no observation carries: pass `table` and, for one row, `key`. `table` is an engine table name - FarmAnimals, Buildings, Shops, Machines, Crops, Objects, BigCraftables, Tools, CraftingRecipes and CookingRecipes (WHAT ONE RECIPE COSTS, which no observation carries: pass `key` = the recipe's own name, e.g. Furnace, or the `targetId` a recipe row shows, e.g. Wood_Fence, and the answer is its `ingredients` with the amount of each, what it `produces` and how many per craft. `craftingRecipeTargets` says whether a recipe can be made from what you hold, and this says what making it would take), and LocationFish (WHAT MAY BE CAUGHT IN ONE PLACE, NOW: pass `key` = a location name, or `here` for the place you are standing. It joins the game's own two fish tables - the location's spawn rows and each species' row - and answers per species its difficulty, the fishing level it needs, its time-of-day `window` and the `weather` it requires, plus, for a blocked species, a `blocked_by` code naming the fact that would have to change (time_outside_window, season_mismatch, skill_too_low, weather_mismatch, needs_deeper_water, ...). Read it as MAY, never WILL: the game rolls for every species, so a listed one can still fail to bite. `status: not_measured` means the place could not be read - that is not an empty pond) - read through the engine's own loaders, so it answers what a chicken costs, how many days until it matures, what it produces and from what, what a shop sells it for, and what a machine accepts and how long it takes. Without `key` the answer is a bounded index of the row ids with `population` beside `matched` and `omitted`; with `key` it is that one row projected to the fields that decide an action. The outcome is named: `data_table_unknown:<table>` (no such table), `data_row_absent:<table>:<key>` (the table has no such row), `data_row_found:<table>:<key>`, `data_table_not_projectable:<table>:<why>`. A table with zero rows answers `population: 0`, never unknown). Every answer names `source.family` and the `source.snapshotRevision` it describes; `source.family: null` means the snapshot does not carry that fact - that is not an empty world, and `missingField` names what the Mod would have to publish. Lists are bounded and report `omitted`. This never refreshes the world: call stardew_observe first if it may have moved.",
     parameters: Type.Object(
       {
         // The subject vocabulary is the module's own table, so a subject cannot be advertised here and refused there.
         subject: literalUnionSchema(LOOKUP_SUBJECTS.map((subject) => Type.Literal(subject))),
         query: Type.Optional(Type.String({ minLength: 0, maxLength: 64 })),
-        // Accepted so a caller that asks for a day scope is TOLD the journal has none, instead of silently getting the
-        // whole journal under a heading it did not earn.
-        since: Type.Optional(Type.String({ minLength: 1, maxLength: 32 })),
         // `subject: "data"` only. The table vocabulary belongs to the Mod's own registry, so this is a free name and an
         // unknown one comes back as `data_table_unknown:<table>` rather than being rejected here.
         table: Type.Optional(Type.String({ minLength: 1, maxLength: 64 })),
         key: Type.Optional(Type.String({ minLength: 1, maxLength: 128 })),
-        // `subject: "my_work"` only. The rectangle SHE declared, counted against her own receipts and the last
-        // observation: which tiles she worked, which are already tilled, which something stands on, which are not
-        // soil, and which this run never read. Nothing here picks a strip.
-        rect: Type.Optional(
-          Type.Object(
-            {
-              x: Type.Object({ from: Type.Number(), to: Type.Number() }, { additionalProperties: false }),
-              y: Type.Object({ from: Type.Number(), to: Type.Number() }, { additionalProperties: false }),
-            },
-            { additionalProperties: false },
-          ),
-        ),
       },
       { additionalProperties: false },
     ),
@@ -1074,36 +1045,10 @@ export function createStardewObservationTools(
       const asked = params as Readonly<{
         subject?: unknown;
         query?: unknown;
-        since?: unknown;
         table?: unknown;
         key?: unknown;
-        rect?: unknown;
       }>;
       const state = integration.state;
-      const since = typeof asked.since === "string" ? asked.since : undefined;
-      // `my_work` is answered from the Mod's journal, not from the snapshot in `state`, so it is resolved before the
-      // snapshot check: the whole point of the subject is that it works when the world has moved on or was never observed,
-      // and that it depends on nothing the transcript holds.
-      if (String(asked.subject) === "my_work") {
-        const reader = (integration as Partial<ProgramJournalReadIntegration>).programStatus;
-        if (typeof reader !== "function")
-          return lookupResult(journalUnavailable("this session has no Body Program journal reader"), state.connected);
-        let journal: BodyProgramStatusResult;
-        try {
-          // No program id: the journal's own newest-programs page. The Mod remains the one authority, and this is the same
-          // query `stardew_action_program_status` makes, asked the only way a reader without an id can ask it.
-          journal = await (integration as unknown as ProgramJournalReadIntegration).programStatus({});
-        } catch (error) {
-          return lookupResult(
-            journalUnavailable(
-              `the Body Program journal could not be read: ${error instanceof Error ? error.message : String(error)}`,
-            ),
-            state.connected,
-          );
-        }
-        const range = workRangeOf(asked.rect, journal, state.connected ? state.snapshot : null);
-        return lookupResult(myWorkFromJournal(journal, { since, range }), state.connected);
-      }
       const snapshot = state.connected ? state.snapshot : null;
       // `data` is answered by the game's own content tables, which no snapshot carries: the tables are engine state and
       // publishing them in every observation would turn an observation into a dump.
@@ -2487,84 +2432,4 @@ function receiptResult(
       ...(remedy === null ? {} : { remedy }),
     },
   };
-}
-
-// THE FAMILIES THAT MEAN SOMETHING STANDS ON THE TILE, with the word a reader needs. Every one of these is a
-// published row family whose `x`/`y` is the tile the occupant is on, so this names no new fact - it gives the
-// existing rows the word the ledger's `B` mark stands for.
-const RANGE_BLOCKER_FAMILIES: readonly (readonly [string, string])[] = Object.freeze([
-  Object.freeze(["treeChopSourceTargets", "tree"] as const),
-  Object.freeze(["treeStumpTargets", "stump"] as const),
-  Object.freeze(["fruitTreeTargets", "fruit tree"] as const),
-  Object.freeze(["rockSourceTargets", "rock"] as const),
-  Object.freeze(["weedTargets", "weed"] as const),
-  Object.freeze(["debrisTargets", "debris"] as const),
-  Object.freeze(["grassTargets", "grass"] as const),
-]);
-
-function readableRect(value: unknown): WorkRange | null {
-  if (value === null || typeof value !== "object") return null;
-  const rect = value as { x?: unknown; y?: unknown };
-  const axis = (candidate: unknown): { from: number; to: number } | null => {
-    if (candidate === null || typeof candidate !== "object") return null;
-    const { from, to } = candidate as { from?: unknown; to?: unknown };
-    if (!Number.isFinite(from as number) || !Number.isFinite(to as number)) return null;
-    return { from: from as number, to: to as number };
-  };
-  const x = axis(rect.x);
-  const y = axis(rect.y);
-  return x === null || y === null ? null : { x, y };
-}
-
-/**
- * The range ledger for the rectangle the CALLER declared, or undefined when it declared none.
- *
- * <p>
- * `worked` is the run's own receipts; `soil`, the blocker rows and the publication window all come from the last
- * observation, so a tile the observation never covered reads as unread rather than empty. The rectangle is never
- * chosen here - a request without one answers exactly what `my_work` answered before (`game-work-range.ts`).
- * </p>
- */
-function workRangeOf(
-  value: unknown,
-  journal: Readonly<{
-    programs: readonly Readonly<{
-      nodes: readonly Readonly<{ actionId: string; state: string; x?: number | null; y?: number | null }>[];
-    }>[] | null;
-  }>,
-  snapshot: Snapshot | null,
-): ReturnType<typeof describeWorkRange> | undefined {
-  const rect = readableRect(value);
-  if (rect === null) return undefined;
-  const worked: string[] = [];
-  for (const program of journal.programs ?? [])
-    for (const node of program.nodes)
-      if (node.state === "succeeded" && Number.isFinite(node.x) && Number.isFinite(node.y))
-        worked.push(`${String(node.x)},${String(node.y)}`);
-  const soil = snapshot?.soilTiles ?? [];
-  const blockers: WorkRangeBlocker[] = [];
-  const published = new Set<string>();
-  for (const [family, occupant] of RANGE_BLOCKER_FAMILIES) {
-    const rows = (snapshot as unknown as Record<string, unknown> | null)?.[family];
-    if (!Array.isArray(rows)) continue;
-    for (const row of rows) {
-      const tile = row as { x?: unknown; y?: unknown };
-      if (!Number.isFinite(tile.x as number) || !Number.isFinite(tile.y as number)) continue;
-      published.add(`${String(tile.x)},${String(tile.y)}`);
-      blockers.push({ x: tile.x as number, y: tile.y as number, occupant });
-    }
-  }
-  for (const tile of soil) published.add(`${String(tile.x)},${String(tile.y)}`);
-  // EVERYTHING INSIDE THE PUBLICATION WINDOW WAS READ by this observation, whether or not a family names it: the
-  // radius is the same bound the discovery uses, so a tile inside it with no row was read and holds no soil.
-  const actor = snapshot === null ? null : (snapshot.tile as { x?: number; y?: number } | undefined) ?? null;
-  if (actor !== null && Number.isFinite(actor.x) && Number.isFinite(actor.y)) {
-    const read: string[] = [...published];
-    for (let y = Math.min(rect.y.from, rect.y.to); y <= Math.max(rect.y.from, rect.y.to); y += 1)
-      for (let x = Math.min(rect.x.from, rect.x.to); x <= Math.max(rect.x.from, rect.x.to); x += 1)
-        if (Math.max(Math.abs(x - (actor.x as number)), Math.abs(y - (actor.y as number))) <= TARGET_DISCOVERY_RADIUS_TILES)
-          read.push(`${String(x)},${String(y)}`);
-    return describeWorkRange({ rect, worked, soil, blockers, read });
-  }
-  return describeWorkRange({ rect, worked, soil, blockers, read: published });
 }

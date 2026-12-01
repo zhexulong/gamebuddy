@@ -142,10 +142,6 @@ test("every subject answers through the tool and names the family it read", asyn
   const connection = integration({ ...snapshot, capabilities }, { count: 0 }, { registrations, capabilities });
   const filters: Record<string, unknown> = { chests: "iron", inventory: "iron", npcs: "abi" };
   for (const subject of LOOKUP_SUBJECTS) {
-    // `my_work` is the one subject that does not read a snapshot family at all: it reads the Mod's Body Program journal
-    // through a port this fixture does not carry, so its source is `BodyProgramJournal` and its revision is null by design.
-    // It has its own file (`game-lookup-my-work.test.ts`), which asserts exactly that.
-    if (subject === "my_work") continue;
     // `data` reads the game's own content tables through the bridge rather than this snapshot, and this fixture carries no
     // content-data reader; `game-lookup-data.test.ts` drives it end to end.
     if (subject === "data") continue;
@@ -153,6 +149,50 @@ test("every subject answers through the tool and names the family it read", asyn
     assert.ok(typeof body.source?.family === "string", `${subject} must name its source family`);
     assert.equal(body.source.snapshotRevision, snapshot.revision, `${subject} must name the revision it describes`);
   }
+});
+
+/**
+ * THE SUBJECT THE OWNER REMOVED STAYS REMOVED, AND THE SCHEMA IS WHERE THAT IS DECIDED.
+ *
+ * <p>
+ * `my_work` answered "what have I done" from the Mod's Body Program journal and was called 8 times against 8,185
+ * `stardew_plan_work` calls: when a plan enumerates a rectangle by coordinate, every tile answers `succeeded` or a
+ * refusal by name, so her own plan and her own receipts already say which tiles are left. The subject answered that
+ * question a third time, from three disagreeing sources (`worked` from the journal, `soil`/`blockers` from the last
+ * snapshot, `unread` from a six-tile radius that ignored the rectangle she had just read).
+ * </p>
+ * <p>
+ * The assertion is on the schema's OWN vocabulary rather than on a list written here, because the union is what the
+ * provider validates a call against: a subject that survives in the union is one the model can still ask for and the
+ * tool still has to answer. `since` goes with it - it scoped this subject's journal by day and nothing else reads
+ * it, so leaving it in the schema would advertise a parameter no arm consumes.
+ * </p>
+ */
+test("my_work is not in the subject vocabulary the schema admits, and the tool refuses it by name", async () => {
+  const tool = lookupTool(integration());
+  const schema = tool.parameters as {
+    properties?: Record<string, { anyOf?: readonly { const?: string }[] }>;
+  };
+  const advertised = (schema.properties?.subject?.anyOf ?? []).map((member) => member.const);
+  assert.equal(
+    advertised.includes("my_work"),
+    false,
+    `the schema still admits my_work, so the tool must still answer it: the vocabulary is ${advertised.join(", ")}`,
+  );
+  assert.equal(
+    schema.properties?.since,
+    undefined,
+    "`since` scoped this subject's journal by day and has no other reader, so the schema may not advertise it",
+  );
+  // The refusal comes from the vocabulary's own fallthrough, so a call the schema no longer admits is refused by name
+  // rather than silently degraded into another subject.
+  const { body } = await ask(integration(), { subject: "my_work" });
+  assert.equal(
+    body.refused,
+    "unknown_subject:my_work",
+    `the removed subject must be refused by name: ${JSON.stringify(body)}`,
+  );
+  assert.equal("answer" in body, false, "a removed subject cannot answer");
 });
 
 test("a lookup answers from the snapshot the session holds and never solicits a fresh observation", async () => {

@@ -49,7 +49,7 @@ import { createWorldBookTools, validateWorldBook, worldBookMetadata } from "./wo
  */
 const STATED_EXCEPTIONS: Readonly<Record<string, string>> = Object.freeze({
   "stardew_look_up:subject":
-    "the description lists the subjects and what each answers (`Subjects: my_work (...)`, `crops (...)`) but never names the key that carries one, so the call shape has to be guessed",
+    "the description lists the subjects and what each answers (`Subjects: affordances (...)`, `crops (...)`) but never names the key that carries one, so the call shape has to be guessed",
   "stardew_look_up:query":
     "the description never says a subject is asked with words of its own, so a caller does not know `query` exists",
 });

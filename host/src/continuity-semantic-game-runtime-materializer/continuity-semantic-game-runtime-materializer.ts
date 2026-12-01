@@ -554,9 +554,7 @@ function createBodyProgramTools(
              * became of step 3.
              */
             const answerOf = (answer: PlanBatchAnswer, beside: Readonly<Record<string, unknown>> = {}) =>
-              planDetails(
-                planWorkAnswer({ compiled, programId, submitted: code, accepted, answer, beside }),
-              );
+              planDetails(planWorkAnswer({ compiled, programId, submitted: code, accepted, answer, beside }));
             /**
              * The clock for the read that produced this answer. `observe` is the ledger `stardew_action_program_status`
              * reports from, so a node cannot have one elapsed time in this answer and another in that one; a second
@@ -1050,8 +1048,6 @@ export function planWorkAnswer(input: PlanWorkAnswerInput): Readonly<Record<stri
     // AN EMPTY LIST IS ONE OF THREE ZEROS, and this answer names which: every step succeeded, nothing has stopped yet, or
     // the journal did not list the rows. A bare `[]` would make the three read the same.
     ...(failures.lines.length === 0 ? { noFailures: planNoFailures(counts, answer.remaining) } : {}),
-    // THE HANDLE TO THE GEOMETRY THIS ANSWER DOES NOT CARRY, on the one arm where the caller needs it.
-    ...workLeftReadNote(answer.nodes),
     // ONE next step, from the one table that answers "what can she do about this code" - and `null` when the table knows
     // no countermeasure, which is the same silence `failureWords` keeps rather than an invented instruction.
     ...(failures.total === 0 ? {} : { nextStep }),
@@ -1066,11 +1062,11 @@ export function planWorkAnswer(input: PlanWorkAnswerInput): Readonly<Record<stri
 }
 
 /**
- * The nodes of one submitted program, counted over ALL of them, in the buckets `myWork` counts a journal with.
+ * The nodes of one submitted program, counted over ALL of them, in the buckets `MY_WORK_NODE_BUCKETS` declares.
  *
  * <p>
- * ONE TABLE, TWO ANSWERS (`game-lookup.ts` `MY_WORK_NODE_BUCKETS`): a state cannot be counted one way here and another
- * way in the answer to "what have I done". `total` is the program's own size - the count every list in this answer may be
+ * THE BUCKET TABLE IS `game-lookup.ts`'s (`MY_WORK_NODE_BUCKETS`), so a state cannot be counted one way here and another
+ * way by a reader of the same table. `total` is the program's own size - the count every list in this answer may be
  * a slice of - and the buckets sum to it. `unreadable` is the Host's own `unknown` for a row the journal did not list
  * (`PLAN_NODE_STATE_UNREADABLE`): it is not a wire state, so no bucket may hold it, and a total that could not be reached
  * from its own parts is a count nobody can check.
@@ -1097,43 +1093,6 @@ function planNoFailures(
   if (remaining > 0) return "nothing_settled_yet";
   return "all_succeeded";
 }
-
-/**
- * THE ONE ANSWER TO "how much of that rectangle is left, and what is in the way", named rather than described.
- *
- * <p>
- * THIS ANSWER CANNOT SAY IT AND IS NOT SUPPOSED TO. It states counts over the whole program and at most four tiles per
- * failed action; the tiles themselves left it with `nodes[]`, and the world it changed is `stardew_observe`'s. So a
- * caller whose steps named tiles has no way, from this answer, to learn that the rest of the rectangle she aimed at is
- * blocked, already tilled, standing on something, not soil, or simply never read - and that join (her own receipts
- * against the world, tile by tile, for a rectangle SHE names) is owned by exactly one reader:
- * `stardew_look_up {subject: "my_work", rect}` (`game-work-range.ts`). Nothing else can produce it: the per-turn world
- * line carries `SoilTiles=<count>` and no rectangle, `my_work` without a `rect` lists the tiles she worked and not the ones
- * she did not, and `stardew_observe` reads the world again rather than counting her claims against it.
- * </p>
- * <p>
- * WHY IT POINTS RATHER THAN SPEAKS, and why only here. The tool description is the only thing that tells her the read
- * exists, and in runs 53, 54 and 55 she called it zero times while aiming batches at a strip whose shape had been folded
- * out of her context - so the notice has to arrive after the call that makes the question live: a step that NAMED a tile
- * and did not land. That is a handle to what this answer left out, not a second next step: `nextStep` owns the reason
- * code's own remedy (`describeRefusalRemedy`), and this owns the geometry, which is a different fact about a different
- * layer. Silent on every other arm - a batch that landed, a batch still running, and a failure that named no tile (a shop
- * counter refused has no rectangle to count) all say nothing here, because a pointer on every answer is a line she reads
- * past.
- * </p>
- */
-function workLeftReadNote(nodes: readonly PlanAnswerNodeRow[]): Readonly<Record<string, unknown>> {
-  const missedTile = nodes.some(
-    (node) => node.tile !== undefined && bodyProgramNodeStateVerdict(node.state) === "stopped_without_success",
-  );
-  return missedTile ? Object.freeze({ workLeftRead: WORK_LEFT_READ }) : {};
-}
-
-/** The pointer itself: the read, the parameter that makes it a rectangle, and the facts it answers. */
-const WORK_LEFT_READ =
-  "a step that named a tile did not land; the rest of that rectangle - still to work, already tilled, stood on, not " +
-  "soil, never read, one character per tile - is counted by stardew_look_up({subject:'my_work', " +
-  "rect:{x:{from,to},y:{from,to}}}), which counts the rectangle YOU name and picks none for you.";
 
 /**
  * The steps that stopped without doing what they were told, one bounded line per ACTION rather than per node.
@@ -1175,11 +1134,13 @@ function planFailureGroups(nodes: readonly PlanAnswerNodeRow[]): Readonly<{ line
  * own bound (`MAX_SETTLED_FAILURE_CHARS`) allows are printed. A line that lost its `shown N of M` to the cut would be a
  * list claiming to be the whole of it.
  */
-function planFailureLine(group: Readonly<{
-  actionId: string;
-  count: number;
-  tiles: readonly (readonly [number, number])[];
-}>): string {
+function planFailureLine(
+  group: Readonly<{
+    actionId: string;
+    count: number;
+    tiles: readonly (readonly [number, number])[];
+  }>,
+): string {
   const head = `${group.actionId} × ${String(group.count)}`;
   if (group.tiles.length === 0) return boundedPlanLine(`${head} (no tile)`);
   const tilesText = (shown: number): string =>
