@@ -2639,4 +2639,13 @@ test("the reading a finished run publishes is the one its checkpoint wrote", asy
   const leaking = interactionValueReading([{ text: "回执显示 gift_given。" }]);
   assert.equal(leaking.state, "measured");
   assert.equal(leaking.passed, false, "a wire code read aloud does not");
+
+  // THE UNIT IS THE BUBBLE. `paired-verify-72`'s checkpoint read `summary_too_long` at 147 characters because a whole run's
+  // bubbles were joined; twelve short bubbles are twelve lines, not one long one.
+  const manyShort = interactionValueReading(
+    Array.from({ length: 12 }, (_, index) => ({ text: `第 ${String(index)} 句：地里浇完了，我这就回屋。` })),
+  );
+  assert.equal(manyShort.examined, 12, "each bubble is examined");
+  assert.equal(manyShort.passed, true, "twelve short lines are not one long summary");
+  assert.ok(manyShort.longestCharacters < 120, "and the longest is measured, not summed");
 });

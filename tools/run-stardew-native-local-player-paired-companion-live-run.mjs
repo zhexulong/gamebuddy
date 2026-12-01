@@ -3877,12 +3877,26 @@ export async function waitForCompanionSpeech({
  * </p>
  */
 export function interactionValueReading(presentationPieces) {
-  const said = (Array.isArray(presentationPieces) ? presentationPieces : [])
+  // THE UNIT IS THE BUBBLE, NOT THE RUN. The single lane hands this gate ONE turn's summary, and its cap is about a
+  // player-facing line; joining a whole run's bubbles made a normal run read `summary_too_long` at 147 characters across many
+  // lines (measured on `paired-verify-72`'s own checkpoint, before this was read). A bubble is the paired lane's unit of speech.
+  const bubbles = (Array.isArray(presentationPieces) ? presentationPieces : [])
     .map((piece) => (typeof piece?.text === "string" ? piece.text : null))
-    .filter((text) => typeof text === "string" && text.trim().length > 0)
-    .join("");
-  if (said.length === 0) return Object.freeze({ state: "not_measured", reason: "no_bubble_text_presented" });
-  return Object.freeze({ state: "measured", ...assessCompanionInteraction(said) });
+    .filter((text) => typeof text === "string" && text.trim().length > 0);
+  if (bubbles.length === 0) return Object.freeze({ state: "not_measured", reason: "no_bubble_text_presented" });
+  const assessed = bubbles.map((text) => assessCompanionInteraction(text));
+  const reasons = assessed.flatMap((reading) => reading.reasons ?? []);
+  const counts = reasons.reduce((tally, reason) => ({ ...tally, [reason]: (tally[reason] ?? 0) + 1 }), {});
+  return Object.freeze({
+    state: "measured",
+    unit: "bubbles",
+    examined: assessed.length,
+    flagged: assessed.filter((reading) => reading.passed !== true).length,
+    passed: assessed.every((reading) => reading.passed === true),
+    reasons: Object.freeze([...new Set(reasons)]),
+    counts: Object.freeze(counts),
+    longestCharacters: Math.max(...bubbles.map((text) => [...text].length)),
+  });
 }
 
 /**
