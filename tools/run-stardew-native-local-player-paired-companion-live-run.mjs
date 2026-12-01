@@ -3581,30 +3581,13 @@ export async function runPairedLiveRun({
         judge: (taskId, own, day) => judgeTaskPurpose(taskId, own, dayObservations.get(day.dayOf)),
       }).map((entry) =>
         Object.freeze({
-          dayOf: entry.dayOf,
-          taskId: entry.taskId,
-          // THE PROJECTION IS THE ARTIFACT: a field added to the day record and not listed here never reaches the
-          // report (measured in paired-verify-64, which carried no dayWallClockMs while the day objects did).
-          dayWallClockMs: entry.dayWallClockMs,
-          gatesWallClockMs: entry.gatesWallClockMs,
-          gateCount: entry.gateCount,
-          // THE PATCH FACTS, STRUCTURED. Every day verdict computes them, and until now only the prose in purpose.detail carried
-          // them - so run 69's seven occupied band tiles could be quoted but not counted by a reader of the artifact. Same
-          // family as hostMemory and dayWallClockMs before it: a fact recorded and not projected is a fact the report lacks.
-          patchTiles: entry.patchTiles ?? null,
-          patchSownTiles: entry.patchSownTiles ?? null,
-          patchTilledTiles: entry.patchTilledTiles ?? null,
-          patchExcludedTiles: entry.patchExcludedTiles ?? null,
-          largestRectangle: entry.largestRectangle ?? null,
-          patchWindow: entry.patchWindow ?? null,
+          // EVERY FIELD THE DAY JUDGE PRODUCED, and nothing it did not. This was an allow-list, and it lost a fact four times:
+          // hostMemory and reclamation (044777ce0), dayWallClockMs (78a3b3b85), and the patch facts themselves (run 69: seven
+          // occupied band tiles that a reader could quote from purpose.detail but not count). An allow-list of fields that must
+          // mirror another object's fields is a rule nobody can keep, so the projection is the day record itself: a field the
+          // judge grows reaches the artifact by existing, and there is no second list to forget it in.
+          ...entry,
           accepted: entry.purpose?.state === "achieved",
-          purpose: entry.purpose,
-          endedBy: entry.endedBy,
-          gates: entry.gates,
-          // WHETHER THE DAY WAS SAID OUT LOUD, beside what it was judged on: a criterion the day was never handed is a
-          // harness defect, and the report has to carry both halves.
-          taskSentence: entry.taskSentence ?? null,
-          taskSpoken: entry.taskSpoken ?? null,
         }),
       ),
     ),
