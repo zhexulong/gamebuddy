@@ -107,3 +107,46 @@ test("the CLI still refuses a directory it cannot read, and never rewrites the r
   assert.equal(readFileSync(reportPath, "utf8"), before, "a rejudge never rewrites the artifact it reads");
   rmSync(dir, { recursive: true, force: true });
 });
+
+test("a patch verdict that carries no patch facts fails the rejudge", async () => {
+  const { readDayVerdictEvidence, exitCodeFor } = await import("./rejudge-stardew-paired-run.mjs");
+  const measured = { state: "measured" };
+
+  // run 69's own shape before 2f2031676: the verdict said "the largest rectangle found is 7x1" and the artifact carried no numbers.
+  const before = readDayVerdictEvidence({
+    days: [{ dayOf: 1, purpose: { reasonCode: "tiles_do_not_form_the_declared_patch" }, purposeDetail: "7x1" }],
+  });
+  assert.equal(before.missing.length, 1);
+  assert.equal(before.missing[0].day, 1);
+  assert.deepEqual([...before.missing[0].lacking], ["patchTiles", "patchTilledTiles", "patchSownTiles", "largestRectangle"]);
+
+  const after = readDayVerdictEvidence({
+    days: [
+      {
+        dayOf: 1,
+        purpose: { reasonCode: "tiles_do_not_form_the_declared_patch" },
+        patchTiles: 46,
+        patchTilledTiles: 46,
+        patchSownTiles: 46,
+        largestRectangle: { width: 7, height: 1, area: 7 },
+      },
+    ],
+  });
+  assert.deepEqual(after.missing, []);
+
+  // and a day judged on something other than the patch shape is not asked for patch numbers
+  const other = readDayVerdictEvidence({ days: [{ dayOf: 2, purpose: { reasonCode: "task_purpose_achieved" } }] });
+  assert.deepEqual(other.missing, []);
+
+  assert.equal(
+    exitCodeFor({
+      dialogue: measured,
+      observation: measured,
+      readings: { missing: [] },
+      spokenClaims: { unsupported: [] },
+      dayVerdictEvidence: before,
+    }),
+    1,
+    "the CLI fails a report whose verdict has no evidence behind it",
+  );
+});

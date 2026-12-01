@@ -146,6 +146,29 @@ function readSpokenClaims(report) {
   return { state: "measured", daysExamined: days.length, claimed: rows.length, unsupported: rows };
 }
 
+/**
+ * DOES A DAY'S VERDICT CARRY THE FACTS IT WAS JUDGED ON?
+ *
+ * The patch verdict names a shape ("the largest rectangle found is 7x1") and the report used to carry that sentence without the
+ * numbers: run 69 named seven occupied band tiles in prose that no reader could count. A verdict whose evidence is only inside its
+ * own sentence cannot be re-read, so a day that says its tiles do not form the patch must also publish the patch facts.
+ *
+ * Offline and historical: it reads only what the artifact published, so older runs fail it by name and a fresh run passes.
+ */
+export function readDayVerdictEvidence(report) {
+  const days = Array.isArray(report?.days) ? report.days : [];
+  const missing = [];
+  for (const day of days) {
+    const says = String(day?.purpose?.reasonCode ?? "");
+    if (!says.includes("tiles_do_not_form_the_declared_patch")) continue;
+    const lacking = ["patchTiles", "patchTilledTiles", "patchSownTiles", "largestRectangle"].filter(
+      (key) => day?.[key] === undefined || day?.[key] === null,
+    );
+    if (lacking.length > 0) missing.push(Object.freeze({ day: day?.dayOf ?? null, lacking: Object.freeze(lacking) }));
+  }
+  return Object.freeze({ state: days.length === 0 ? "not_measured" : "measured", days: days.length, missing: Object.freeze(missing) });
+}
+
 export function rejudgeStardewPairedRun(root) {
   const { report, ...missing } = readReport(root);
   if (report === undefined) return { original: missing };
@@ -155,6 +178,7 @@ export function rejudgeStardewPairedRun(root) {
     observation: readObservation(root, report),
     readings: readPublishedReadings(root),
     spokenClaims: readSpokenClaims(report),
+    dayVerdictEvidence: readDayVerdictEvidence(report),
   };
 }
 
@@ -171,6 +195,8 @@ export function exitCodeFor(result) {
   if ((result?.readings?.missing ?? []).length > 0) return 1;
   // A day that says it spoke her task while its delivery carries no turn is a claim without evidence.
   if ((result?.spokenClaims?.unsupported ?? []).length > 0) return 1;
+  // A verdict whose numbers never reached the artifact is the same defect as a reading that stopped at the checkpoint.
+  if ((result?.dayVerdictEvidence?.missing ?? []).length > 0) return 1;
   return 0;
 }
 
