@@ -8,6 +8,7 @@ import { type Snapshot, validateBodyProgramCandidateRequest } from "./protocol.j
 const BASE_SNAPSHOT = {
   revision: 42,
   location: "Farm",
+  discoveryRadius: 6,
   tile: { x: 52, y: 12 },
   stamina: 250,
   health: 100,

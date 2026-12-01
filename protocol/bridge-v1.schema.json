@@ -2851,7 +2851,8 @@
         "dayOfMonth",
         "seasonIndex",
         "year",
-        "weather"
+        "weather",
+        "discoveryRadius"
       ],
       "properties": {
         "revision": {
@@ -2996,6 +2997,11 @@
             "debris",
             "unknown"
           ]
+        },
+        "discoveryRadius": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 1000
         },
         "activeExecution": {
           "anyOf": [

@@ -189,6 +189,7 @@ function buildSnapshot(capabilities: readonly string[]): Snapshot {
     revision: 7,
     location: "Farm",
     tile: { x: 0, y: 0 },
+    discoveryRadius: 6,
     stamina: 100,
     health: 100,
     actionable: true,

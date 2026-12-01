@@ -187,6 +187,7 @@ const SOURCE: Snapshot = {
   revision: 1_019,
   location: "Farm",
   tile: { x: 12, y: 7 },
+  discoveryRadius: 6,
   stamina: 240,
   exhausted: false,
   health: 100,

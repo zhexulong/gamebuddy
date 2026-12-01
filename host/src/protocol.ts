@@ -162,6 +162,7 @@ import {
   isWoodFenceResultTargetFact,
   isWoodFenceTargetFact,
   isWorldObjectTargetFact,
+  TILE_COORDINATE_MAXIMUM,
   TOOL_CATEGORY_VALUES,
 } from "./protocol-target-facts.js";
 
@@ -324,6 +325,18 @@ export type Snapshot = Readonly<{
   revision: number;
   location: string;
   tile: Readonly<{ x: number; y: number }>;
+  /**
+   * THE WINDOW THIS OBSERVATION LOOKED THROUGH, in tiles, as the Mod that produced it enforces it.
+   *
+   * Every row family is Chebyshev-bounded to this radius around the actor, so a tile INSIDE it that carries no row was
+   * read and holds nothing, while a tile outside it was never looked at. The Host used to keep its own copy of the number
+   * (`TARGET_DISCOVERY_RADIUS_TILES`), which nothing tied to the Mod's: `paired-verify-48` answered "60 tiles measured,
+   * empty" about a strip that held weeds, a twig and a tree, because a stale 6 said the window had covered it.
+   *
+   * Required, not optional: an observation is the only thing that can know its own window, so a snapshot without it is a
+   * frame this Host does not support (`validateSnapshot` refuses it) rather than one it fills in.
+   */
+  discoveryRadius: number;
   stamina: number;
   /**
    * The actor's wallet (`Farmer.Money`), the denomination every published price is stated in.
@@ -2385,6 +2398,7 @@ export const SNAPSHOT_KEYS = [
   "revision",
   "location",
   "tile",
+  "discoveryRadius",
   "stamina",
   "money",
   "exhausted",
@@ -4787,6 +4801,10 @@ function snapshotDecisionScalarsAccepted(value: Record<string, unknown>): boolea
     isFiniteNumber(value.tile.x) &&
     isFiniteNumber(value.tile.y) &&
     isFiniteNumber(value.stamina) &&
+    // The window the observation looked through. A frame without it reads as "every tile was looked at" to the selection
+    // answer, which is the one direction that turns "never read" into "measured empty".
+    isNonNegativeSafeInteger(value.discoveryRadius) &&
+    value.discoveryRadius <= TILE_COORDINATE_MAXIMUM &&
     // The wallet a price is compared with. Absent is the unmeasured state (`no world was ready`), so only a present
     // value has to be a non-negative integer: a string here would be read as "she can afford it" by every `>` test.
     (value.money === undefined || value.money === null || isNonNegativeSafeInteger(value.money)) &&

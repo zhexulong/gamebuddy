@@ -538,7 +538,9 @@ public sealed class BridgeProtocolSerializationTests
             SeasonIndex: 0,
             Year: 1,
             Weather: "sunny",
-            PresentationLocale: "en-US");
+            PresentationLocale: "en-US",
+            // The window this snapshot was produced with: every family below is Chebyshev-bounded to it.
+            DiscoveryRadius: 6);
         var envelope = new BridgeEnvelope<BridgeSnapshot>(
             BridgeProtocol.Version,
             "snapshot_wire_parity_message",

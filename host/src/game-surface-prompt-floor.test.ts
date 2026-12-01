@@ -424,6 +424,7 @@ function headClaims(conduct: string): readonly Readonly<{ sentence: string; clai
 const DELIVERY_WORLD = Object.freeze({
   revision: 1205,
   location: "Farm",
+  discoveryRadius: 6,
   tile: { x: 64, y: 15 },
   stamina: 82,
   health: 100,

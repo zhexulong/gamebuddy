@@ -36,6 +36,7 @@ const snapshot: Snapshot = {
   revision: 7,
   location: "Farm",
   tile: { x: 5, y: 10 },
+  discoveryRadius: 6,
   stamina: 268,
   health: 100,
   actionable: true,

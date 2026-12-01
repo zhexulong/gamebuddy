@@ -38,6 +38,7 @@ function stardewConnection(): StardewBridgeConnection {
         revision: 1,
         location: "Farm",
         tile: { x: 1, y: 1 },
+        discoveryRadius: 6,
         stamina: 100,
         exhausted: false,
         health: 100,

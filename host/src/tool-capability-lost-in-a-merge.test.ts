@@ -49,6 +49,7 @@ const scope: Scope = {
 const snapshot: Snapshot = {
   revision: 412,
   location: "Farm",
+  discoveryRadius: 6,
   tile: { x: 44, y: 12 },
   stamina: 270,
   health: 100,

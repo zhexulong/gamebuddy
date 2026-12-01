@@ -97,6 +97,7 @@ function snapshotWith(stamina: number): Snapshot {
   return {
     revision: 771,
     location: "Farm",
+    discoveryRadius: 6,
     tile: { x: 65, y: 20 },
     stamina,
     health: 100,

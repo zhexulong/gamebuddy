@@ -530,6 +530,7 @@ function planSnapshot(overrides: Readonly<Record<string, unknown>> = {}): Snapsh
   return {
     revision: 52,
     location: "Farm",
+    discoveryRadius: 6,
     tile: { x: 58, y: 18 },
     stamina: 100,
     health: 100,

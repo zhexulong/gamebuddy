@@ -39,6 +39,7 @@ function snapshotWith(seedSupplyTargets: unknown, extra: Record<string, unknown>
     payload: {
       revision: 1,
       location: "Farm",
+      discoveryRadius: 6,
       tile: { x: 1, y: 1 },
       stamina: 100,
       exhausted: false,

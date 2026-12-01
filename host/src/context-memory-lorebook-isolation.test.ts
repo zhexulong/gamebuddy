@@ -49,6 +49,7 @@ test("Game Snapshot crosses the boundary only as a bounded frozen advisory proje
   const snapshot = {
     revision: 7,
     location: "Farm",
+    discoveryRadius: 6,
     tile: { x: 5, y: 10 },
     stamina: 80,
     exhausted: false,

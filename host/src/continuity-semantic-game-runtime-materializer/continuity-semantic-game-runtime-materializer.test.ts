@@ -1018,6 +1018,7 @@ test("the Game channel's per-turn world-state corpus is the line Magic Context i
       snapshot: {
         revision: 3,
         location: "Farm",
+        discoveryRadius: 6,
         tile: { x: 1, y: 2 },
         stamina: 20,
         exhausted: true,

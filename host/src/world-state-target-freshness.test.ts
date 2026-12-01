@@ -68,6 +68,7 @@ const BROKEN_BY_PLAN_108: readonly RockRow[] = Object.freeze([
 const MINE_108: Snapshot = {
   revision: 108,
   location: "UndergroundMine1",
+  discoveryRadius: 6,
   tile: { x: 8, y: 5 },
   stamina: 254,
   health: 100,

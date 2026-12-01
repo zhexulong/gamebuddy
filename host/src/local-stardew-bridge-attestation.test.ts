@@ -313,6 +313,7 @@ async function withHelloAck<T>(
               payload: {
                 revision: 1,
                 location: "Farm",
+                discoveryRadius: 6,
                 tile: { x: 5, y: 8 },
                 stamina: 250,
                 exhausted: false,
@@ -1968,6 +1969,7 @@ test("attested fixed body-program closures recheck restrictive live policy witho
             payload: {
               revision: 2,
               location: "Farm",
+              discoveryRadius: 6,
               tile: { x: 5, y: 8 },
               stamina: 250,
               exhausted: false,
@@ -3003,6 +3005,7 @@ test("exact authenticated launch handle keeps catalog capabilityRevision indepen
             revision: 2,
             location: "Farm",
             tile: { x: 6, y: 9 },
+            discoveryRadius: 6,
             stamina: 240,
             exhausted: false,
             health: 100,
@@ -3055,6 +3058,7 @@ test("exact authenticated launch handle projects an in-flight snapshot execution
             revision: 2,
             location: "Farm",
             tile: { x: 5, y: 8 },
+            discoveryRadius: 6,
             stamina: 250,
             exhausted: false,
             health: 100,

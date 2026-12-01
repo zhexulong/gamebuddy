@@ -132,6 +132,7 @@ function narrationLines(text: string): readonly string[] {
 const world: Snapshot = {
   revision: 108,
   location: "Mine",
+  discoveryRadius: 6,
   tile: { x: 64, y: 15 },
   stamina: 82,
   health: 100,

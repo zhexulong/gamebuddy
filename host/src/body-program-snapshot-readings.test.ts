@@ -183,6 +183,7 @@ function bareSnapshot(actionId: string): Snapshot {
     revision: 52,
     location: "Farm",
     tile: { x: 78, y: 17 },
+    discoveryRadius: 6,
     stamina: 270,
     exhausted: false,
     health: 100,

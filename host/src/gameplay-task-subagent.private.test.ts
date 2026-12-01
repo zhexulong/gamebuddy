@@ -478,6 +478,7 @@ async function withScriptedMod(
     };
   };
   const snapshotPayload = () => ({
+    discoveryRadius: 6,
     ...state.snapshot,
     revision,
     capabilities: [...state.capabilities],
@@ -702,6 +703,7 @@ function liveSnapshot(capabilities: string[]) {
   return {
     revision: 7,
     location: "Farm",
+    discoveryRadius: 6,
     tile: { x: 1, y: 2 },
     stamina: 100,
     exhausted: false,

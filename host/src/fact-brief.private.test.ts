@@ -54,6 +54,7 @@ import { EXECUTION_REQUEST_ARGUMENT_RULES, SNAPSHOT_KEYS, type Snapshot } from "
 const world: Snapshot = {
   revision: 1205,
   location: "Farm",
+  discoveryRadius: 6,
   tile: { x: 64, y: 15 },
   stamina: 82,
   health: 100,
@@ -2268,6 +2269,7 @@ test("a_settlement_does_not_say_what_is_left: every settlement states its own re
     snapshot: {
       revision: 7,
       location: "Farm",
+      discoveryRadius: 6,
       tile: { x: 80, y: 40 },
       [family]: Array.from({ length: rows }, (_, index) => ({
         targetId: `${family}_${String(index)}`,
@@ -2464,6 +2466,7 @@ test("a_chore_is_read_from_its_field: a settlement names its chore without any s
     snapshot: {
       revision: 7,
       location: "Farm",
+      discoveryRadius: 6,
       tile: { x: 80, y: 40 },
       [family]: Array.from({ length: ROWS }, (_, index) => ({
         targetId: `${family}_${String(index)}`,

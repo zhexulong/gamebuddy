@@ -174,6 +174,7 @@ test("language-neutral schema and Host share closed shapes for every published s
     payload: {
       revision: 2,
       location: "Farm",
+      discoveryRadius: 6,
       tile: { x: 10, y: 11 },
       stamina: 100,
       exhausted: false,
@@ -718,6 +719,7 @@ test("language-neutral schema requires positive ResourceClump health in debris s
     payload: {
       revision: 2,
       location: "Farm",
+      discoveryRadius: 6,
       tile: { x: 10, y: 11 },
       stamina: 100,
       exhausted: false,
@@ -801,6 +803,7 @@ test("language-neutral schema validates exact Wood Fence request and result targ
       ...(snapshotMessage.payload as Record<string, unknown>),
       revision: 2,
       location: "Farm",
+      discoveryRadius: 6,
       tile: { x: 10, y: 11 },
       stamina: 100,
       exhausted: false,
@@ -941,6 +944,7 @@ test("language-neutral schema validates exact dig_artifact_spot request argument
     payload: {
       revision: 2,
       location: "Farm",
+      discoveryRadius: 6,
       tile: { x: 10, y: 11 },
       stamina: 100,
       exhausted: false,
@@ -1033,6 +1037,7 @@ test("language-neutral schema validates exact dig_artifact_spot request argument
     payload: {
       revision: 2,
       location: "Farm",
+      discoveryRadius: 6,
       tile: { x: 10, y: 11 },
       stamina: 100,
       exhausted: false,
@@ -1109,6 +1114,7 @@ test("language-neutral schema validates exact clear_hoedirt request arguments an
     payload: {
       revision: 2,
       location: "Farm",
+      discoveryRadius: 6,
       tile: { x: 10, y: 11 },
       stamina: 100,
       exhausted: false,
@@ -1191,6 +1197,7 @@ test("language-neutral schema validates strict chop-tree result snapshot facts",
     payload: {
       revision: 2,
       location: "Farm",
+      discoveryRadius: 6,
       tile: { x: 10, y: 11 },
       stamina: 100,
       exhausted: false,
@@ -1804,6 +1811,7 @@ const schemaContractScope: Scope = {
 const schemaContractBase = Object.freeze({
   revision: 2,
   location: "Farm",
+  discoveryRadius: 6,
   tile: { x: 10, y: 11 },
   stamina: 100,
   exhausted: false,

@@ -113,6 +113,7 @@ const FAMILIES_THAT_MUST_STAY_REAL: ReadonlyMap<string, string> = new Map([
 
 /** The scalar members a snapshot payload must carry before any family is even read. */
 const SNAPSHOT_SCALARS = Object.freeze({
+  discoveryRadius: 6,
   revision: 7,
   location: "ProbeFarm",
   tile: { x: 2, y: 2 },

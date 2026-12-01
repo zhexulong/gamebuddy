@@ -98,6 +98,7 @@
       "payload": {
         "revision": 7,
         "location": "Farm",
+        "discoveryRadius": 6,
         "tile": {
           "x": 4,
           "y": 8

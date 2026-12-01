@@ -153,6 +153,7 @@ function fixtureSnapshot(overrides: Partial<Snapshot> = {}): Snapshot {
   return {
     revision: 1,
     location: "Farm",
+    discoveryRadius: 6,
     tile: { x: 1, y: 2 },
     stamina: 100,
     health: 100,

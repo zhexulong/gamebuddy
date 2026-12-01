@@ -68,6 +68,7 @@ function fact(overrides: Partial<WorldFact> & Pick<WorldFact, "kind">): WorldFac
 const world = {
   revision: 1205,
   location: "Farm",
+  discoveryRadius: 6,
   tile: { x: 64, y: 15 },
   stamina: 82,
   health: 100,

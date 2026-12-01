@@ -208,6 +208,7 @@ function createIntegration(options: {
               revision,
               location: "Farm",
               tile: { x: 10, y: 15 },
+              discoveryRadius: 6,
               stamina: 100,
               exhausted: false,
               health: 100,
@@ -792,6 +793,7 @@ test("pre-dispatch recheck: disconnected integration fails closed at execution t
               revision: 1,
               location: "Farm",
               tile: { x: 10, y: 15 },
+              discoveryRadius: 6,
               stamina: 100,
               exhausted: false,
               health: 100,
@@ -889,6 +891,7 @@ test("validateExecutionRequest validates candidate actions and preserves equip_t
   const snapshot = {
     revision: 5,
     location: "Farm",
+    discoveryRadius: 6,
     tile: { x: 1, y: 1 },
     stamina: 100,
     exhausted: false,

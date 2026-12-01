@@ -247,6 +247,7 @@ function frame(value: unknown): Buffer {
 
 function snapshotPayload(revision: number) {
   return {
+    discoveryRadius: 6,
     revision,
     location: "Farm",
     tile: { x: 5, y: 8 },

@@ -41,6 +41,7 @@ async function close(server: { close(callback: (error?: Error) => void): unknown
 
 function snapshotPayload(revision: number) {
   return {
+    discoveryRadius: 6,
     revision,
     location: "Farm",
     tile: { x: 3, y: 9 },

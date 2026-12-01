@@ -129,6 +129,7 @@ test("a launcher-owned listener failure publishes a disconnect reason naming the
               payload: {
                 revision: 1,
                 location: "Farm",
+                discoveryRadius: 6,
                 tile: { x: 5, y: 8 },
                 stamina: 250,
                 exhausted: false,

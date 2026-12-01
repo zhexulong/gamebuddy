@@ -244,6 +244,7 @@ test("the shipped book answers a green-rain day, which the rendered weather fact
     weather: "green_rain",
     location: "Farm",
     tile: { x: 64, y: 15 },
+    discoveryRadius: 6,
     stamina: 270,
     exhausted: false,
   };
@@ -327,6 +328,7 @@ test("formatGameEnvironmentFacts carries the actor's current stamina, verbatim",
       weather: "sunny",
       location: "Farm",
       tile: { x: 64, y: 15 },
+      discoveryRadius: 6,
       stamina: 270,
       exhausted: false,
     },
@@ -355,6 +357,7 @@ test("formatGameEnvironmentFacts carries the actor's own tile and the tool she i
     weather: "sunny",
     location: "Farm",
     tile: { x: 64, y: 15 },
+    discoveryRadius: 6,
     stamina: 270,
     exhausted: false,
     currentTool: "(T)Hoe",
@@ -391,6 +394,7 @@ test("a turn's environment line names the tool in words while the observation ke
     weather: "sunny",
     location: "Farm",
     tile: { x: 64, y: 15 },
+    discoveryRadius: 6,
     stamina: 270,
     exhausted: false,
     currentTool: "(T)Hoe",
@@ -456,6 +460,7 @@ test("a tool the wire publishes no word for is still reported, and never as its 
       weather: "sunny",
       location: "Farm",
       tile: { x: 64, y: 15 },
+      discoveryRadius: 6,
       currentTool: "(T)Hoe",
       currentToolSlot: 2,
       toolSlots: [{ slot: 2, label: "(T)Hoe", upgradeLevel: 0 }],
@@ -482,6 +487,7 @@ test("formatGameEnvironmentFacts keeps the held tool's fact when its slot is unk
     weather: "sunny",
     location: "Farm",
     tile: { x: 64, y: 15 },
+    discoveryRadius: 6,
   };
 
   const unmatched = formatGameEnvironmentFacts(
@@ -539,6 +545,7 @@ test("formatGameEnvironmentFacts names the villagers near her and the coordinate
     weather: "sunny",
     location: "Farm",
     tile: { x: 50, y: 50 },
+    discoveryRadius: 6,
     villagerWhereabouts: villagers,
   };
 
@@ -597,6 +604,7 @@ test("formatGameEnvironmentFacts prints the marker over a villager's head, and s
         weather: "sunny",
         location: "Farm",
         tile: { x: 50, y: 50 },
+        discoveryRadius: 6,
         villagerWhereabouts: [villager],
         npcRelationshipTargets: [relationship(marker)],
       },
@@ -637,6 +645,7 @@ test("formatGameEnvironmentFacts keeps a villager across the map out of `nearby`
       weather: "sunny",
       location: "Farm",
       tile: { x: 10, y: 10 },
+      discoveryRadius: 6,
       villagerWhereabouts: [
         {
           targetId: "npc_relationship_haley",
@@ -681,6 +690,7 @@ test("formatGameEnvironmentFacts stays a bounded line even with pathological nam
       weather: "sunny",
       location: "Farm",
       tile: { x: 50, y: 50 },
+      discoveryRadius: 6,
       stamina: 270,
       exhausted: false,
       currentTool: "(T)Hoe",
@@ -805,6 +815,7 @@ test("formatGameEnvironmentFacts counts unwatered crops nearby, and tells an unm
     weather: "sunny",
     location: "Farm",
     tile: { x: 50, y: 50 },
+    discoveryRadius: 6,
   };
   const crop = (targetId: string, x: number, y: number) => ({
     targetId,
@@ -847,6 +858,7 @@ test("formatGameEnvironmentFacts counts the location's chests, says which locati
     weather: "sunny",
     location: "Farm",
     tile: { x: 50, y: 50 },
+    discoveryRadius: 6,
   };
 
   // Three chests holding 2, 1 and 0 items: the counts the summary carries, rendered.
@@ -901,6 +913,7 @@ test("the environment line says whether there is a kitchen here, and follows the
     weather: "sunny",
     location: "FarmHouse",
     tile: { x: 5, y: 5 },
+    discoveryRadius: 6,
   };
   const station = (stationKind: "kitchen" | "cookout_kit", location: string) => ({
     targetId: `cooking_station_${stationKind}`,
@@ -947,6 +960,7 @@ test("formatGameEnvironmentFacts localizes stamina and marks persistent fatigue"
       weather: "rain",
       location: "Farm",
       tile: { x: 64, y: 15 },
+      discoveryRadius: 6,
       stamina: 12,
       exhausted: true,
     },
@@ -965,6 +979,7 @@ test("formatGameEnvironmentFacts omits stamina when the snapshot does not carry 
       weather: "sunny",
       location: "Farm",
       tile: { x: 5, y: 10 },
+      discoveryRadius: 6,
     },
     false,
   );
@@ -982,6 +997,7 @@ test("formatGameEnvironmentFacts omits stamina rather than defaulting a non-fini
       weather: "sunny",
       location: "Farm",
       tile: { x: 5, y: 10 },
+      discoveryRadius: 6,
       stamina: Number.NaN,
       exhausted: false,
     },
@@ -1025,6 +1041,7 @@ function sampleSnapshot(revision: number, overrides: Partial<FakeSnapshot> = {})
     weather: "sunny",
     location: "Farm",
     tile: { x: 60, y: 20 },
+    discoveryRadius: 6,
     revision,
     presentationLocale: "zh-CN",
     ...overrides,

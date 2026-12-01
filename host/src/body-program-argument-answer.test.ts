@@ -108,6 +108,7 @@ function snapshotFor(actionId: string): Snapshot {
     revision: 4,
     location: "Farm",
     tile: { ...SCOPE_SNAPSHOT_TILE },
+    discoveryRadius: 6,
     stamina: 270,
     exhausted: false,
     health: 100,

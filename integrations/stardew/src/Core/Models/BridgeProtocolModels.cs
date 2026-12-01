@@ -1195,6 +1195,13 @@ public sealed record BridgeSnapshot(
     // rule as the date fields: plain native reads, no interpretation.
     string Weather,
     string PresentationLocale,
+    // THE WINDOW THIS OBSERVATION LOOKED THROUGH, published so the reader never has to guess it. Every family below is
+    // Chebyshev-bounded to it (`TargetDiscoveryRadius`) around the actor, so a tile inside it that carries no row was READ
+    // and holds nothing, while a tile outside it was never looked at. Without the number on the wire the Host kept its own
+    // copy, and a stale copy turns "never read" into "measured empty": `paired-verify-48` had a strip holding weeds, a twig
+    // and a tree answered "60 tiles measured, empty". Positional and required here rather than defaulted, because the
+    // window is a fact every observation states (an older Mod that omits it is not supported).
+    int DiscoveryRadius,
     IReadOnlyList<BridgeRaftTarget>? RaftTargets = null,
     IReadOnlyList<BridgeHorseTarget>? HorseTargets = null,
     IReadOnlyList<BridgeMineEntranceTarget>? MineEntranceTargets = null,

@@ -1354,6 +1354,9 @@ this.navigationApproachNative is null && this.navigationLifecycleTestAuthorizati
             Year: Game1.Date?.Year ?? 0,
             Weather: ProjectWeather(),
             PresentationLocale: string.Empty,
+            // THE WINDOW THIS OBSERVATION LOOKED THROUGH, from the constant discovery itself enforces - one expression,
+            // so the published number cannot disagree with the radius the families were cut to.
+            DiscoveryRadius: TargetDiscoveryRadius,
             RaftTargets: advertisedCapabilities.Contains("use_raft", StringComparer.Ordinal) ? FarmhandTargetDiscovery.DiscoverRaftTargets(player) : null,
             HorseTargets: advertisedCapabilities.Contains("mount_transport", StringComparer.Ordinal) ? FarmhandTargetDiscovery.DiscoverHorseTargets(player) : null,
             MineEntranceTargets: advertisedCapabilities.Contains("enter_mine", StringComparer.Ordinal) || advertisedCapabilities.Contains("use_mine_ladder", StringComparer.Ordinal) ? FarmhandTargetDiscovery.DiscoverMineEntranceTargets(player) : null,
@@ -1656,7 +1659,7 @@ this.navigationApproachNative is null && this.navigationLifecycleTestAuthorizati
         ShippingBinTargets: null, CraftingRecipeTargets: null, CookingRecipeTargets: null, CookingStationTargets: null, MinecartTargets: null, ObeliskTargets: null, MineElevatorFloorTargets: null, ShopTargets: null, RaftTargets: null,
         TimeOfDay: 0, DayOfMonth: 0, SeasonIndex: 0, Year: 0,
         Weather: "unknown",
-        PresentationLocale: string.Empty, HorseTargets: null, MineEntranceTargets: null, WorldObjectTargets: null, ActorDispositionKind: "idle", DailyQuestTargets: null, AcceptedDailyQuest: null, PendingLevelUps: null, PendingLevelUpChoices: null, Professions: null);
+        PresentationLocale: string.Empty, DiscoveryRadius: TargetDiscoveryRadius, HorseTargets: null, MineEntranceTargets: null, WorldObjectTargets: null, ActorDispositionKind: "idle", DailyQuestTargets: null, AcceptedDailyQuest: null, PendingLevelUps: null, PendingLevelUpChoices: null, Professions: null);
     }
 
     private static StardewValley.Warp? ResolveLocationWarp(StardewValley.GameLocation location, int sourceX, int sourceY)

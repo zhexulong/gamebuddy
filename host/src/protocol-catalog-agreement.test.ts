@@ -382,6 +382,7 @@ test("the validator accepts exactly the omissions the rows declare, and refuses 
   const snapshot = {
     revision: 11,
     location: "Farm",
+    discoveryRadius: 6,
     tile: { x: 10, y: 10 },
     stamina: 100,
     health: 100,

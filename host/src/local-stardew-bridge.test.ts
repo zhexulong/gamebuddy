@@ -131,6 +131,7 @@ test("local Stardew bridge sends typed observe_scene requests only for Mod-publi
               payload: {
                 revision: 1,
                 location: "Farm",
+                discoveryRadius: 6,
                 tile: { x: 1, y: 1 },
                 stamina: 100,
                 exhausted: false,
@@ -266,6 +267,7 @@ test("the last answered rectangle is the session's tile read, and a refusal is n
               payload: {
                 revision: 7,
                 location: "Farm",
+                discoveryRadius: 6,
                 tile: { x: 62, y: 18 },
                 stamina: 100,
                 exhausted: false,
@@ -459,6 +461,7 @@ test("local Stardew bridge keeps the newest snapshot revision from a delayed res
           payload: {
             revision: 8,
             location: "Farm",
+            discoveryRadius: 6,
             tile: { x: 5, y: 8 },
             stamina: 250,
             exhausted: false,
@@ -485,6 +488,7 @@ test("local Stardew bridge keeps the newest snapshot revision from a delayed res
           payload: {
             revision: 7,
             location: "Farm",
+            discoveryRadius: 6,
             tile: { x: 4, y: 8 },
             stamina: 250,
             exhausted: false,
@@ -811,6 +815,7 @@ test("local Stardew bridge refuses a solicited snapshot whose catalogRevision wa
               payload: {
                 revision: 1,
                 location: "Farm",
+                discoveryRadius: 6,
                 tile: { x: 0, y: 0 },
                 stamina: 100,
                 exhausted: false,
@@ -911,6 +916,7 @@ test("local Stardew bridge coalesces catalog refreshes and rejects stale authori
                 payload: {
                   revision: snapshotRevision,
                   location: "Farm",
+                  discoveryRadius: 6,
                   tile: { x: 5, y: 8 },
                   stamina: 250,
                   exhausted: false,
@@ -1003,6 +1009,7 @@ test("local Stardew bridge coalesces catalog refreshes and rejects stale authori
         payload: {
           revision: 22,
           location: "Farm",
+          discoveryRadius: 6,
           tile: { x: 1, y: 1 },
           stamina: 1,
           exhausted: false,
@@ -1169,6 +1176,7 @@ test("local Stardew bridge forwards a validated player_input semantic event", as
                   payload: {
                     revision: 7,
                     location: "Farm",
+                    discoveryRadius: 6,
                     tile: { x: 4, y: 8 },
                     stamina: 250,
                     exhausted: false,
@@ -1797,6 +1805,7 @@ test("local Stardew bridge authenticates and observes Mod-declared capabilities"
                 payload: {
                   revision: 7,
                   location: "Farm",
+                  discoveryRadius: 6,
                   tile: { x: 4, y: 8 },
                   stamina: 250,
                   exhausted: false,
@@ -2120,6 +2129,7 @@ test("navigationRead rejects a wrong correlated response type without admitting 
           payload: {
             revision: 99,
             location: "Farm",
+            discoveryRadius: 6,
             tile: { x: 1, y: 1 },
             stamina: 1,
             exhausted: false,
@@ -3220,6 +3230,7 @@ test("a pending observe rejects through the normal close path when a fact listen
               payload: {
                 revision: 1,
                 location: "Farm",
+                discoveryRadius: 6,
                 tile: { x: 0, y: 0 },
                 stamina: 100,
                 exhausted: false,

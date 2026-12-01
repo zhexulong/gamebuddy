@@ -543,6 +543,8 @@ function selectionSnapshot(): Snapshot {
   return {
     revision: 383,
     location: "Farm",
+    // The window this observation was produced with: the same number the Mod cuts its families to.
+    discoveryRadius: 6,
     tile: { x: 61, y: 19 },
     weedTargets: weeds,
     grassTargets: twigs,
@@ -626,6 +628,7 @@ test("a selection past the publication window is not a measured zero", () => {
   const snapshot = {
     revision: 9,
     location: "Farm",
+    discoveryRadius: 6,
     tile: { x: 45, y: 9 },
     soilTiles: [{ x: 45, y: 10, tillable: true }],
     minecartTargets: [{ targetId: "cart", x: 60, y: 19 }],
@@ -1354,6 +1357,7 @@ test("a_building_she_stands_against_prints_its_footprint_and_one_across_the_farm
   // (30,18): the footprint reaches to y=15, so the greenhouse is three tiles from her and the barn twenty-nine.
   const here = lineOf({
     tile: { x: 30, y: 18 },
+    discoveryRadius: 6,
     farmBuildingTargets: [greenhouse, barn, site],
   });
   assert.ok(
@@ -1381,7 +1385,7 @@ test("a_building_she_stands_against_prints_its_footprint_and_one_across_the_farm
     `a building's own door and its own rows must be printed beside its footprint: ${JSON.stringify(here)}`,
   );
   // THE DOOR IS THE ROW'S OWN FACT, NOT A JOIN: the barn carries `humanDoor` and prints it, whatever `doorTargets` says.
-  const withBarn = lineOf({ tile: { x: 68, y: 20 }, farmBuildingTargets: [barn] });
+  const withBarn = lineOf({ tile: { x: 68, y: 20 }, discoveryRadius: 6, farmBuildingTargets: [barn] });
   assert.ok(
     withBarn.includes("谷仓 (67,18 到 73,21) 门 (70,21)"),
     `a building's own door must be printed beside its footprint: ${JSON.stringify(withBarn)}`,
@@ -1391,7 +1395,7 @@ test("a_building_she_stands_against_prints_its_footprint_and_one_across_the_farm
   // declares no door (`humanDoor` is a `NetPoint` starting at `0,0`), and `Building.isActionableTile` acts on exactly that
   // tile (Building.cs:1088), so this branch is for the member the Mod did not send - not for a building type the engine
   // has no door for.
-  const noDoor = lineOf({ tile: { x: 29, y: 24 }, farmBuildingTargets: [silo] });
+  const noDoor = lineOf({ tile: { x: 29, y: 24 }, discoveryRadius: 6, farmBuildingTargets: [silo] });
   assert.ok(
     noDoor.includes("筒仓 (28,22 到 30,24) 没有门"),
     `a building with no door must say so on its own row: ${JSON.stringify(noDoor)}`,
@@ -1420,6 +1424,7 @@ test("a_building_she_stands_against_prints_its_footprint_and_one_across_the_farm
   // says which absence this is rather than staying silent about a family that published three rows.
   const far = lineOf({
     tile: { x: 45, y: 34 },
+    discoveryRadius: 6,
     farmBuildingTargets: [greenhouse, barn, site],
   });
   for (const name of ["温室", "谷仓", "鸡舍"])
@@ -1451,6 +1456,7 @@ test("an uncovered selection names the way to cover it", () => {
   const snapshot = {
     revision: 9,
     location: "Farm",
+    discoveryRadius: 6,
     tile: { x: 45, y: 9 },
     soilTiles: [{ x: 45, y: 10, tillable: true }],
     minecartTargets: [{ targetId: "cart", x: 60, y: 19 }],

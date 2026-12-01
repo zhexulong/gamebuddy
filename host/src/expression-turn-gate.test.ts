@@ -141,6 +141,7 @@ function liveIntegration(registrations: readonly ActionRegistration[], capabilit
         revision: 7,
         location: "Farm",
         tile: { x: 64, y: 15 },
+        discoveryRadius: 6,
         stamina: 270,
         exhausted: false,
         health: 100,

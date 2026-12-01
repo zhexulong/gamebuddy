@@ -44,6 +44,7 @@ import type { Snapshot } from "./protocol.js";
 const STUCK_READING = {
   revision: 352,
   location: "FarmHouse",
+  discoveryRadius: 6,
   tile: { x: 9, y: 9 },
   stamina: 270,
   health: 100,

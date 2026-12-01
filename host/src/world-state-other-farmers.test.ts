@@ -54,6 +54,7 @@ const BESIDE_HER = Object.freeze({
 const BASE: Snapshot = {
   revision: 12,
   location: "Farm",
+  discoveryRadius: 6,
   tile: { x: 32, y: 17 },
   stamina: 250,
   health: 100,

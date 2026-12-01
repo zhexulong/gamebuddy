@@ -90,6 +90,7 @@ const BASE_SNAPSHOT: Snapshot = {
   revision: 11,
   location: "Farm",
   tile: { x: 10, y: 10 },
+  discoveryRadius: 6,
   stamina: 100,
   health: 100,
   actionable: true,

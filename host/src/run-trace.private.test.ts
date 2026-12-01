@@ -162,6 +162,7 @@ function moveIntegration(execute: MoveCapableIntegration["execute"]): MoveCapabl
       revision: 3,
       location: "Farm",
       tile: { x: 1, y: 2 },
+      discoveryRadius: 6,
       stamina: 100,
       exhausted: false,
       health: 100,

@@ -63,6 +63,7 @@ const readingOver = (tiles: readonly string[]): WorldStateReading => {
   const snapshot = {
     revision: 7,
     location: "Farm",
+    discoveryRadius: 6,
     tile: { x: 40, y: 10 },
     stamina: 254,
     health: 100,

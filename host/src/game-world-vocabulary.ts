@@ -268,6 +268,7 @@ export type GameEnvironmentFactsSource = Pick<
   | "toolSlots"
   | "villagerWhereabouts"
   | "npcRelationshipTargets"
+  | "discoveryRadius"
   | "wateringWhereabouts"
   | "chestsSummary"
   | "chests"
@@ -286,15 +287,32 @@ export const MAX_GAME_ENVIRONMENT_FACTS_BYTES = 512;
 /** A town square reaches further than three, and the rest is a count anyway. */
 const MAX_NEARBY_VILLAGER_NAMES = 3;
 /**
- * "Nearby" is the Mod's own discovery envelope (6 tiles, Chebyshev). A villager
- * across the farm is not next to her, however few others are in the map.
+ * How many tiles apart two tiles are, Chebyshev - the distance every published family is bounded by.
  *
- * THE NUMBER IS THE MOD'S (`ExecutionManager.TargetDiscoveryRadius`, `farmhandexecutioncontroller.cs:27`), and it is
- * spelled once here because two lines ask the same question: the villager fact splits at it, and the families the Mod
- * publishes for a whole location are cut to it (`FAMILY_LOCAL_RADIUS`).
+ * The one spelling of that arithmetic: the window test below derives from it, and the lines that ORDER rows by nearness
+ * call it instead of writing the Chebyshev expression out again.
  */
-export const TARGET_DISCOVERY_RADIUS_TILES = 6;
-const MAX_NEARBY_VILLAGER_TILES = TARGET_DISCOVERY_RADIUS_TILES;
+export function discoveryDistance(
+  actor: Readonly<{ x: number; y: number }>,
+  tile: Readonly<{ x: number; y: number }>,
+): number {
+  return Math.max(Math.abs(tile.x - actor.x), Math.abs(tile.y - actor.y));
+}
+
+/**
+ * Whether one tile lies inside the window an observation looked through, from that observation's own radius.
+ *
+ * THE ONE SPELLING OF THE PREDICATE. It was written twice over a number the Host owned and the Mod enforced, which is how
+ * a drift survives: one copy answers "read, and empty", the other "never read". `snapshot.discoveryRadius` is the Mod's
+ * own number, published with every observation, so every reader asks the producer.
+ */
+export function withinDiscoveryWindow(
+  actor: Readonly<{ x: number; y: number }>,
+  tile: Readonly<{ x: number; y: number }>,
+  radius: number,
+): boolean {
+  return discoveryDistance(actor, tile) <= radius;
+}
 /**
  * The villager fact's own share of the line, so it can never crowd another fact out of it.
  *
@@ -390,23 +408,25 @@ function formatNearbyVillagers(source: GameEnvironmentFactsSource, zh: boolean):
   const here = (source.villagerWhereabouts ?? []).filter((villager) => villager.inCurrentLocation === true);
   if (here.length === 0) return "";
   const distance = (villager: { readonly x: number; readonly y: number }): number =>
-    Math.max(Math.abs(villager.x - tile.x), Math.abs(villager.y - tile.y));
+    discoveryDistance(tile, villager);
   const ordered = here.sort((left, right) => distance(left) - distance(right));
-  // The marker lives on the radius-bounded family, and the three names this line prints are all inside that radius by
-  // construction (`MAX_NEARBY_VILLAGER_TILES` is the Mod's own discovery envelope). Joined by name, so the two families
+  // The marker lives on the radius-bounded family, and the three names this line prints are all inside the window this
+  // observation published (`source.discoveryRadius`, the Mod's own envelope). Joined by name, so the two families
   // cannot disagree about who carries a marker - they publish the same string under `npcName`.
   const markers = new Map((source.npcRelationshipTargets ?? []).map((row) => [row.npcName, row.marker] as const));
   const name = (villager: { readonly npcName: string; readonly displayName: string }): string =>
     `${boundedName(zh ? villager.displayName : villager.npcName)}${markerSuffix(markers.get(villager.npcName), zh)}`;
   const named = ordered
-    .filter((villager) => distance(villager) <= MAX_NEARBY_VILLAGER_TILES)
+    .filter((villager) => withinDiscoveryWindow(tile, villager, source.discoveryRadius))
     .slice(0, MAX_NEARBY_VILLAGER_NAMES)
     .map(name);
   // An unreadable tile cannot be a destination: `NaN` in a coordinate is not an address, so such a row stays
   // inside the count rather than being published as somewhere to walk.
   const reachable = ordered.filter(
     (villager) =>
-      distance(villager) > MAX_NEARBY_VILLAGER_TILES && Number.isFinite(villager.x) && Number.isFinite(villager.y),
+      !withinDiscoveryWindow(tile, villager, source.discoveryRadius) &&
+      Number.isFinite(villager.x) &&
+      Number.isFinite(villager.y),
   );
   const destinations: string[] = [];
   const compose = (): string => {
@@ -1185,11 +1205,13 @@ export const NON_ROW_FAMILIES: Readonly<Record<string, string>> = Object.freeze(
  * `unpublished` is the rows the MOD's own window or cap left out of the family altogether, and a bounded list has to state
  * it beside itself or a farm at the cap reads as a farm with exactly that many subjects.
  */
-type LocalBounds = Readonly<{ radius?: number; unpublished: (snapshot: Snapshot) => number }>;
+type LocalBounds = Readonly<{ radius?: (snapshot: Snapshot) => number; unpublished: (snapshot: Snapshot) => number }>;
 
 const FAMILY_LOCAL_BOUNDS: Readonly<Record<string, LocalBounds>> = Object.freeze({
   farmBuildingTargets: Object.freeze({
-    radius: TARGET_DISCOVERY_RADIUS_TILES,
+    // THE WINDOW THE OBSERVATION LOOKED THROUGH, from the observation: this family is the one the Mod publishes for the
+    // whole location, so the cut is this line's own and the number must be the one the Mod's other families were cut to.
+    radius: (snapshot: Snapshot): number => snapshot.discoveryRadius,
     unpublished: (snapshot: Snapshot): number => {
       const count = snapshot.farmBuildingTargetsOmitted;
       return typeof count === "number" && Number.isSafeInteger(count) && count > 0 ? count : 0;
@@ -1571,7 +1593,7 @@ export function nearbyTargetFamilies(
     // THE MOD'S OWN ENVELOPE, where the family does not have one of its own: a row past it is a place she cannot see
     // from here, counted on the line rather than printed as if it were beside her.
     const bounds = FAMILY_LOCAL_BOUNDS[family];
-    const radius = bounds?.radius;
+    const radius = bounds?.radius?.(snapshot);
     const local = radius === undefined ? tiles : tiles.filter((tile) => distance(tile) <= radius);
     const distant = tiles.length - local.length;
     const shown = local.slice(0, MAX_TARGET_TILES_SHOWN);
@@ -1586,7 +1608,7 @@ export function nearbyTargetFamilies(
       bounds === undefined
         ? undefined
         : Object.freeze({
-            ...(bounds.radius === undefined ? {} : { radius: bounds.radius }),
+            ...(radius === undefined ? {} : { radius }),
             distant,
             standing: standing.length,
             unpublished: bounds.unpublished(snapshot),
@@ -2456,7 +2478,7 @@ export function selectObservedRows(
   const actor = snapshot.tile;
   const readableActor = Number.isFinite(actor?.x) && Number.isFinite(actor?.y);
   const distance = (tile: Readonly<{ x: number; y: number }>): number =>
-    readableActor ? Math.max(Math.abs(tile.x - actor.x), Math.abs(tile.y - actor.y)) : 0;
+    readableActor ? discoveryDistance(actor, tile) : 0;
   const admits = (family: string, tile: Readonly<{ x: number; y: number }>): boolean =>
     named.has(tileKey(tile.x, tile.y)) ||
     selection.predicates.some((predicate) => predicateAdmitsRow(predicate, family, tile));
@@ -2524,8 +2546,8 @@ export function selectObservedRows(
     const [x, y] = key.split(",").map((part) => Number(part)) as [number, number];
     if (tilesWithRows.has(key)) continue;
     // THE EXTENT IS NOT A COVERAGE MAP. It is the bounding box of the rows this snapshot happened to publish, and
-    // those rows are cut to the actor's own publication window (`FAMILY_LOCAL_RADIUS`, six tiles - the Mod's
-    // `TargetDiscoveryRadius`). So a tile can sit inside the box and still never have been looked at: measured
+    // those rows are cut to the actor's own publication window - the `discoveryRadius` THIS snapshot published. So a tile
+    // can sit inside the box and still never have been looked at: measured
     // 2026-11-30, `paired-verify-48`, her own call - `select: [{x:42..61, y:17..19, kinds:[weedTargets,
     // debrisTargets, rockSourceTargets, treeChopSourceTargets, ...]}]` from (45,9) - answered `0 格有行 · 60 格测过
     // 是空的 · 0 格未覆盖` and "选中范围确实是空的" about a strip that held weeds, a twig, a tree at 45,17 and a
@@ -2533,11 +2555,7 @@ export function selectObservedRows(
     // reached that tile.
     const insideExtent = extent !== undefined && x >= extent.x0 && x <= extent.x1 && y >= extent.y0 && y <= extent.y1;
     const insidePublicationWindow =
-      readableActor &&
-      Math.max(
-        Math.abs(x - (actor as Readonly<{ x: number; y: number }>).x),
-        Math.abs(y - (actor as Readonly<{ x: number; y: number }>).y),
-      ) <= TARGET_DISCOVERY_RADIUS_TILES;
+      readableActor && withinDiscoveryWindow(actor as Readonly<{ x: number; y: number }>, { x, y }, snapshot.discoveryRadius);
     if (!insideExtent || !insidePublicationWindow) tilesUnreadable.add(key);
   }
   const unreadableNamed = [...tilesUnreadable]
@@ -2832,7 +2850,7 @@ export function selectTileAreaRows(
   const named = namedSelectionTiles(selection);
   const readableActor = actor !== undefined && Number.isFinite(actor.x) && Number.isFinite(actor.y);
   const distance = (tile: Readonly<{ x: number; y: number }>): number =>
-    readableActor ? Math.max(Math.abs(tile.x - actor.x), Math.abs(tile.y - actor.y)) : 0;
+    readableActor ? discoveryDistance(actor, tile) : 0;
   const ordered = (result.rows ?? [])
     .filter((row) => named.has(tileKey(row.x, row.y)))
     .sort((left, right) => distance(left) - distance(right) || left.x - right.x || left.y - right.y);

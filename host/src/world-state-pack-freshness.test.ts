@@ -40,6 +40,7 @@ const CAULIFLOWER_SEED = "(O)472";
 const world: Snapshot = {
   revision: 14,
   location: "Farm",
+  discoveryRadius: 6,
   tile: { x: 62, y: 15 },
   stamina: 82,
   health: 100,

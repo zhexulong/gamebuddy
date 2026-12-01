@@ -69,6 +69,7 @@ function farmhouseWithAGiftChest(): Snapshot {
   return {
     revision: 631,
     location: "FarmHouse",
+    discoveryRadius: 6,
     tile: { x: 3, y: 11 },
     stamina: 196,
     health: 100,
@@ -163,6 +164,7 @@ function freshlyTilledFarm(): Snapshot {
   return {
     revision: 46,
     location: "Farm",
+    discoveryRadius: 6,
     tile: { x: 65, y: 20 },
     stamina: 270,
     health: 100,

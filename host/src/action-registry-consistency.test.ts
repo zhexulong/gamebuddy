@@ -354,6 +354,7 @@ function mountedToolNames(published: readonly SurfaceAction[]): readonly string[
         revision: 1,
         location: "Farm",
         tile: { x: 10, y: 15 },
+        discoveryRadius: 6,
         stamina: 100,
         exhausted: false,
         health: 100,

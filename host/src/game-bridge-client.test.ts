@@ -28,6 +28,7 @@ function snapshot(revision = 3) {
     revision,
     location: "Farm",
     tile: { x: 10, y: 11 },
+    discoveryRadius: 6,
     stamina: 270,
     exhausted: false,
     health: 100,
