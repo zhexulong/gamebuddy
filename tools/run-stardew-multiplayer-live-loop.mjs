@@ -354,12 +354,19 @@ export function derivePairedVerdict({ timedOut, exitCode, driverState, pairedRep
     return driverState !== "action_passed" || exitCode !== 0
       ? { state: "failed", reasonCode: `multiplayer_loop_failed:${driverState ?? "no_driver_result"}` }
       : { state: "blocked", reasonCode: "paired_runner_report_missing" };
+  // THE DRIVER'S OWN OUTCOME SURVIVES THE REPORT. The report is the authority on the run's verdict, and the driver exits
+  // non-zero whenever that verdict is `failed` - but a driver that broke AFTER writing the report (teardown, teardown's
+  // reclamation, the process exiting on its own) used to leave no trace at all, because this function stopped reading those
+  // two facts the moment a report existed. They are carried beside the verdict rather than deciding it.
+  const driver = Object.freeze({ state: driverState ?? null, exitCode: exitCode ?? null });
+  const withDriver = (verdict) => Object.freeze({ ...verdict, driver });
   const slices = Array.isArray(pairedReport.slices) ? pairedReport.slices : [];
-  if (slices.length === 0) return { state: "blocked", reasonCode: "paired_runner_report_has_no_slices" };
+  if (slices.length === 0)
+    return withDriver({ state: "blocked", reasonCode: "paired_runner_report_has_no_slices" });
   const notPassed = slices.find((entry) => entry?.state !== "passed") ?? null;
   if (pairedReport.state === "passed")
     return notPassed === null
-      ? { state: "passed", reasonCode: "paired_slices_passed" }
+      ? withDriver({ state: "passed", reasonCode: "paired_slices_passed" })
       : {
           state: "blocked",
           reasonCode: `paired_runner_report_ignores_a_slice:${notPassed.slice}:${notPassed.reasonCode}`,
@@ -368,8 +375,8 @@ export function derivePairedVerdict({ timedOut, exitCode, driverState, pairedRep
   // own name plus its own reason is the whole of what a reader needs to open the right part of the trace.
   const named = `${notPassed?.slice ?? "none"}:${notPassed?.reasonCode ?? pairedReport.reasonCode ?? "unknown"}`;
   return pairedReport.state === "failed"
-    ? { state: "failed", reasonCode: `paired_slice_failed:${named}` }
-    : { state: "blocked", reasonCode: `paired_slice_not_measured:${named}` };
+    ? withDriver({ state: "failed", reasonCode: `paired_slice_failed:${named}` })
+    : withDriver({ state: "blocked", reasonCode: `paired_slice_not_measured:${named}` });
 }
 
 /** One JSON object from one report file, or null. A missing file and an unreadable one are both "no record here". */

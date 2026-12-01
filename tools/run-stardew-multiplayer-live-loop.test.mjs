@@ -376,3 +376,18 @@ test("a_finished_run_is_judged_by_its_report_and_not_by_the_driver_exit_code", (
   const missing = derivePairedVerdict({ timedOut: false, exitCode: 2, driverState: "action_failed", pairedReport: null });
   assert.equal(missing.reasonCode, "multiplayer_loop_failed:action_failed");
 });
+
+test("a driver that breaks after the report still says so, without changing the verdict", async () => {
+  const { derivePairedVerdict } = await import("./run-stardew-multiplayer-live-loop.mjs");
+  const report = { state: "passed", reasonCode: null, slices: [{ slice: "day1", state: "passed" }] };
+
+  // THE DEFECT THIS PINS: once a report exists, the driver's state and exit code stopped being read at all, so a driver that
+  // exploded after writing the report - teardown, reclamation, its own exit path - left no trace anywhere in the artifact.
+  const broken = derivePairedVerdict({ timedOut: false, exitCode: 1, driverState: "action_failed", pairedReport: report });
+  assert.equal(broken.state, "passed", "the report still decides the run's verdict");
+  assert.deepEqual(broken.driver, { state: "action_failed", exitCode: 1 }, "and the driver's own failure is carried beside it");
+
+  const healthy = derivePairedVerdict({ timedOut: false, exitCode: 0, driverState: "action_passed", pairedReport: report });
+  assert.deepEqual(healthy.driver, { state: "action_passed", exitCode: 0 });
+  assert.equal(healthy.state, "passed");
+});
