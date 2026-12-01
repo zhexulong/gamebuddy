@@ -72,7 +72,6 @@ import { fileURLToPath } from "node:url";
 import { repositoryRoot } from "../../tools/lib/repository-root.mjs";
 
 const SCHEMA_PATH = "protocol/bridge-v1.schema.json";
-const RECORD_MODELS = "integrations/stardew/src/Core/Models/BridgeProtocolModels.cs";
 const MOD_ROOT = "integrations/stardew";
 /** Directories under the Mod that hold no producer: build output, the Mod's own tests, and a separate project. */
 const NOT_PRODUCERS = new Set(["bin", "obj", "tests", "action-development", "node_modules"]);
