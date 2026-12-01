@@ -6,26 +6,62 @@ import {
   getArgumentEnum,
   getDescriptorArgument,
   isModDescriptorComplete,
-  STARDEW_DESCRIPTOR_DERIVED_ACTION_IDS,
   STARDEW_ACTION_TOOL_NAMES,
+  STARDEW_DESCRIPTOR_DERIVED_ACTION_IDS,
   type StardewActionId,
   type StardewDescriptorDerivedActionId,
   searchActionsFromModCatalog,
   visibleActionsFromModCatalog,
 } from "./action-registry.js";
-import type { IntegrationDispatchAdmission } from "./game-integration-adapter.js";
+import { MODEL_STOP_REASON_CODE } from "./event-pump.js";
 import { type ExpressionTurnGate, noteExpressionGateToolResult } from "./expression-turn-gate.js";
 import { composeWorldState, unchangedWorldAnswer } from "./fact-brief.js";
-import { MODEL_STOP_REASON_CODE } from "./event-pump.js";
+import type { StardewBridgeConnection } from "./game-connection.js";
+import type { IntegrationDispatchAdmission } from "./game-integration-adapter.js";
 import {
-  LOOKUP_SUBJECTS,
   type AffordanceAction,
   dataQueryUnavailable,
   dataTable,
+  LOOKUP_SUBJECTS,
   lookUp,
   noSnapshot,
 } from "./game-lookup.js";
-import { describeBodyHoldRefusal } from "./stardew-action-remedy.js";
+import {
+  axisTileCount,
+  MAX_TARGET_TILES_SHOWN,
+  OBSERVATION_ENUMERATED_TILE_LIMIT,
+  OBSERVATION_SELECTION_RANGE_LIMIT,
+  OBSERVATION_SELECTION_ROWS_LIMIT_MAX,
+  OBSERVATION_SELECTION_TILE_LIMIT,
+  type ObservationSelection,
+  type SelectionAnswer,
+  type SelectionAxis,
+  type SelectionPredicate,
+  type SelectionRectangle,
+  selectionDisagreements,
+  selectionGateReport,
+  selectionRectangle,
+  selectObservedRows,
+  selectTileAreaRows,
+  TARGET_FAMILY_LABELS,
+  tileSelectionDisagreements,
+  withoutRowFamilies,
+} from "./game-world-vocabulary.js";
+import {
+  type ActionDescriptorArgument,
+  type ActionRegistrationDescriptor,
+  type DataQueryRequest,
+  type DataQueryResult,
+  type ExecutionReceipt,
+  type ExecutionRequest,
+  executionRequestIntegerBounds,
+  isValidObserveSceneResult,
+  type Snapshot,
+  type TileAreaRequest,
+  type TileAreaResult,
+  TOOL_SELECTOR_VALUES,
+  validateExecutionRequest,
+} from "./protocol.js";
 import {
   OPAQUE_ID_MAXIMUM_LENGTH,
   OPAQUE_ID_MINIMUM_LENGTH,
@@ -35,45 +71,9 @@ import {
   TOOL_SLOT_MINIMUM,
   WARP_SOURCE_COORDINATE_MINIMUM,
 } from "./protocol-target-facts.js";
-import {
-  type ObservationSelection,
-  type SelectionAnswer,
-  type SelectionAxis,
-  type SelectionPredicate,
-  type SelectionRectangle,
-  MAX_TARGET_TILES_SHOWN,
-  OBSERVATION_ENUMERATED_TILE_LIMIT,
-  OBSERVATION_SELECTION_RANGE_LIMIT,
-  OBSERVATION_SELECTION_ROWS_LIMIT_MAX,
-  OBSERVATION_SELECTION_TILE_LIMIT,
-  TARGET_FAMILY_LABELS,
-  axisTileCount,
-  selectObservedRows,
-  selectTileAreaRows,
-  selectionDisagreements,
-  selectionGateReport,
-  selectionRectangle,
-  tileSelectionDisagreements,
-  withoutRowFamilies,
-} from "./game-world-vocabulary.js";
-import { type ObservationBudget, boundObservedSnapshot } from "./stardew-observation-budget.js";
-import type { StardewBridgeConnection } from "./game-connection.js";
-import { RUN_SPAN_NAMES, type RunTrace, describeTraceFailure } from "./run-trace.js";
-import {
-  type ActionRegistrationDescriptor,
-  type DataQueryRequest,
-  type DataQueryResult,
-  type ActionDescriptorArgument,
-  type ExecutionReceipt,
-  type ExecutionRequest,
-  type Snapshot,
-  TOOL_SELECTOR_VALUES,
-  type TileAreaRequest,
-  type TileAreaResult,
-  executionRequestIntegerBounds,
-  isValidObserveSceneResult,
-  validateExecutionRequest,
-} from "./protocol.js";
+import { describeTraceFailure, RUN_SPAN_NAMES, type RunTrace } from "./run-trace.js";
+import { describeBodyHoldRefusal } from "./stardew-action-remedy.js";
+import { boundObservedSnapshot, type ObservationBudget } from "./stardew-observation-budget.js";
 
 type IntegrationDispatchAdmissionFactory = () => IntegrationDispatchAdmission;
 
@@ -844,7 +844,7 @@ export function createStardewObservationTools(
       "Read the latest authoritative Stardew Farmhand snapshot by asking the Mod for a fresh observation. This never changes the game. Always call this again after any action that changes location or world state; the previous result may describe a location you have already left. " +
       "With NO argument you get the whole bounded world. To ask about a SHAPE instead - 'the 3-wide, 20-long strip', 'the row along the fence', 'what is on these three tiles' - pass a SELECTION and the answer is about that shape: " +
       "`select` is a union of conditions, each { x?: {from,to,step?}, y?: {from,to,step?}, kinds?: [family,...] } - a rectangle, a stride (`step: 2` is every other tile), or kinds alone (every published row of those families wherever it stands); `tiles` is a union of explicit [x,y] tiles for any shape a rectangle cannot say. Both are unioned when both are given. " +
-      "ONE `select` entry that gives `x` and `y` and no `kinds` IS a RECTANGLE, and it is answered PER TILE in ONE round trip: the Mod reads every tile of it, and each row carries tillable (would the Hoe admit this tile), occupant (the engine's own name for what is stored on it, 'none' when it is free), occupantKind (what stands there, in the same words an action's `Clears` declaration uses, so the word that names what removes a tile is the word the row carries), hoed / watered / crop (the soil's state), and passable (would the pathfinder step onto it now). The answer states the rectangle's size and how many of its tiles were read, counted apart: tiles with something on them, tiles measured empty, and tiles it could not read. Ask for the rectangle whenever the task has a shape instead of observing again and guessing the tiles in between: the observation's own families are only a square window around you, so a long strip is not in them. A rectangle has a SIZE limit, and a bigger one is REFUSED by name with the limit and the size you asked for. " +
+      "ONE `select` entry that gives `x` and `y` and no `kinds` IS a RECTANGLE, and it is answered PER TILE in ONE round trip: the Mod reads every tile of it, and each row carries tillable (would the Hoe admit this tile), occupant (the engine's own name for what is stored on it, 'none' when it is free), occupantKind (what stands there, in the same words an action's `Clears` declaration uses, so the word that names what removes a tile is the word the row carries), hoed / watered / crop (the soil's state), passable (would the pathfinder step onto it now), and for trees `treeMoss` (listed as `青苔` only when mossy, absent when not mossy). This rectangle answer populates `snapshot.observed` directly for `stardew_plan_work` across the whole strip. The answer states the rectangle's size and how many of its tiles were read, counted apart: tiles with something on them, tiles measured empty, and tiles it could not read. Ask for the rectangle whenever the task has a shape instead of observing again and guessing the tiles in between: the observation's own families are only a square window around you, so a long strip is not in them. A rectangle has a SIZE limit, and a bigger one is REFUSED by name with the limit and the size you asked for. " +
       "`kinds` are the family names the observation already publishes (weedTargets, treeStumpTargets, soilTiles, debrisTargets, ...), and a condition that names them is filtered over the rows this snapshot ALREADY published - a family row says where something stands and nothing about the tiles between them, so name `kinds` only when that is the question. An unknown one is refused by name. " +
       "`limit` (1-" +
       String(OBSERVATION_SELECTION_ROWS_LIMIT_MAX) +
@@ -874,10 +874,12 @@ export function createStardewObservationTools(
         ),
         tiles: Type.Optional(
           Type.Array(
-            Type.Tuple([
-              Type.Integer({ minimum: -SELECTION_COORDINATE_LIMIT, maximum: SELECTION_COORDINATE_LIMIT }),
-              Type.Integer({ minimum: -SELECTION_COORDINATE_LIMIT, maximum: SELECTION_COORDINATE_LIMIT }),
-            ]),
+            // Use a homogeneous 2-element array rather than Type.Tuple: Draft-07 tuple schemas
+            // (`items: [...]`, `additionalItems: false`) fail OpenAI-compatible tool parameter validation (code 11129).
+            Type.Array(Type.Integer({ minimum: -SELECTION_COORDINATE_LIMIT, maximum: SELECTION_COORDINATE_LIMIT }), {
+              minItems: 2,
+              maxItems: 2,
+            }),
             { minItems: 1, maxItems: OBSERVATION_ENUMERATED_TILE_LIMIT },
           ),
         ),
@@ -1249,142 +1251,134 @@ export function createStardewObservationTools(
   };
 
   const tools: Array<ReturnType<typeof defineTool>> = [observe, lookup, execution, catalog, search];
-  {
-    // constant mount; readiness re-checked at execution
-    tools.push(
-      defineTool({
-        // Renamed from stardew_observe_scene: sharing the stardew_observe prefix with the per-turn
-        // context tool made two different observations look like one family at selection time. The
-        // wire action id is unchanged.
-        name: "stardew_read_scene",
-        label: "Observe Stardew Scene",
-        description:
-          "Read the Mod-advertised live Stardew scene projection. Scene references are observational only " +
-          "and never authorize mutation. Each affordance may carry `reachable` (true, false, or ABSENT): true means the " +
-          "companion can act on it from where it stands (walk onto the tile or stand beside it), false means a measured no, " +
-          "and ABSENT means undecided -- nobody measured it, which is not a denial. Prefer acting on reachable targets; " +
-          "a refusal is the fallback, not the plan. " +
-          "`radius` is how many tiles around the actor the scan covers, 0 to 30; omit it for the Mod's own default of 15.",
-        // The wire's own payload is `{radius?: 0..30}` (`protocol.ts` `validateObserveSceneRequest`) and the Mod scans
-        // with it (`BridgeSession.TryObserveScene` -> `SceneObservationProjection.Observe`, default 15, maximum 30), so
-        // the schema states exactly that range instead of a Host guess. It is OPTIONAL, and an omitted radius is omitted
-        // from the request rather than written as 15 here: the default is the Mod's fact.
-        parameters: Type.Object(
-          {
-            radius: Type.Optional(Type.Integer({ minimum: 0, maximum: OBSERVE_SCENE_MAXIMUM_RADIUS })),
-          },
-          { additionalProperties: false },
-        ),
-        execute: async (_toolCallId, params) => {
-          const args = requireStrictObject(params);
-          const keys = Object.keys(args);
-          if (keys.length > 1 || keys.some((key) => key !== "radius")) throw new Error("invalid_tool_parameters");
-          const radius = args.radius;
-          if (
-            radius !== undefined &&
-            (!Number.isSafeInteger(radius) ||
-              (radius as number) < 0 ||
-              (radius as number) > OBSERVE_SCENE_MAXIMUM_RADIUS)
-          )
-            throw new Error("invalid_tool_parameters");
-          if (!sceneCapabilityReady()) throw new Error(readOnlyRefusal("observe_scene"));
-          const result = await (
-            integration as StardewBridgeConnection & {
-              observeScene: (request: { radius?: number }) => Promise<unknown>;
-            }
-          ).observeScene(radius === undefined ? {} : { radius: radius as number });
-          if (!isValidObserveSceneResult(result)) throw new Error("invalid_observe_scene_result");
-          return navigationResult(result);
+  // constant mount; readiness re-checked at execution
+  tools.push(
+    defineTool({
+      // Renamed from stardew_observe_scene: sharing the stardew_observe prefix with the per-turn
+      // context tool made two different observations look like one family at selection time. The
+      // wire action id is unchanged.
+      name: "stardew_read_scene",
+      label: "Observe Stardew Scene",
+      description:
+        "Read the Mod-advertised live Stardew scene projection. Scene references are observational only " +
+        "and never authorize mutation. Each affordance may carry `reachable` (true, false, or ABSENT): true means the " +
+        "companion can act on it from where it stands (walk onto the tile or stand beside it), false means a measured no, " +
+        "and ABSENT means undecided -- nobody measured it, which is not a denial. Prefer acting on reachable targets; " +
+        "a refusal is the fallback, not the plan. " +
+        "`radius` is how many tiles around the actor the scan covers, 0 to 30; omit it for the Mod's own default of 15.",
+      // The wire's own payload is `{radius?: 0..30}` (`protocol.ts` `validateObserveSceneRequest`) and the Mod scans
+      // with it (`BridgeSession.TryObserveScene` -> `SceneObservationProjection.Observe`, default 15, maximum 30), so
+      // the schema states exactly that range instead of a Host guess. It is OPTIONAL, and an omitted radius is omitted
+      // from the request rather than written as 15 here: the default is the Mod's fact.
+      parameters: Type.Object(
+        {
+          radius: Type.Optional(Type.Integer({ minimum: 0, maximum: OBSERVE_SCENE_MAXIMUM_RADIUS })),
         },
-      }),
-    );
-  }
-  {
-    // constant mount; readiness re-checked at execution
-    tools.push(
-      defineTool({
-        name: "stardew_inspect_world_map",
-        label: "Inspect Stardew World Map",
-        description:
-          "Read the authoritative Stardew navigation map without changing the game. `nodeRef` reads one node's edges, the reference the map's own answer gave it; `cursor` reads the next page, the continuation the previous answer ended with. Omit both to read the map's entry points.",
-        parameters: Type.Object(
-          {
-            nodeRef: Type.Optional(
-              Type.String({
-                minLength: 1,
-                maxLength: 128,
-                description:
-                  "The reference this map's own answer gave a node. Read one node's edges; omit it to read the map's entry points.",
-              }),
-            ),
-            cursor: Type.Optional(
-              Type.String({
-                minLength: 1,
-                maxLength: 128,
-                description:
-                  "The continuation the previous answer ended with. Send it to read the next page; omit it for the first.",
-              }),
-            ),
-          },
-          { additionalProperties: false },
-        ),
-        execute: async (_toolCallId, params) => {
-          const args = requireStrictObject(params);
-          const keys = Object.keys(args);
-          if (
-            keys.length > 1 ||
-            keys.some((key) => key !== "nodeRef" && key !== "cursor") ||
-            (keys.length === 1 &&
-              (typeof args[keys[0]!] !== "string" ||
-                (args[keys[0]!] as string).length < 1 ||
-                (args[keys[0]!] as string).length > 128))
-          )
-            throw new Error("invalid_tool_parameters");
-          if (!navigationCapabilityReady("inspect_world_map")) throw new Error(readOnlyRefusal("inspect_world_map"));
-          return navigationResult(
-            await (integration as NavigationReadIntegration).navigationRead({
-              operation: "inspect_world_map",
-              args: keys.length === 0 ? {} : { [keys[0]!]: args[keys[0]!] },
+        { additionalProperties: false },
+      ),
+      execute: async (_toolCallId, params) => {
+        const args = requireStrictObject(params);
+        const keys = Object.keys(args);
+        if (keys.length > 1 || keys.some((key) => key !== "radius")) throw new Error("invalid_tool_parameters");
+        const radius = args.radius;
+        if (
+          radius !== undefined &&
+          (!Number.isSafeInteger(radius) || (radius as number) < 0 || (radius as number) > OBSERVE_SCENE_MAXIMUM_RADIUS)
+        )
+          throw new Error("invalid_tool_parameters");
+        if (!sceneCapabilityReady()) throw new Error(readOnlyRefusal("observe_scene"));
+        const result = await (
+          integration as StardewBridgeConnection & {
+            observeScene: (request: { radius?: number }) => Promise<unknown>;
+          }
+        ).observeScene(radius === undefined ? {} : { radius: radius as number });
+        if (!isValidObserveSceneResult(result)) throw new Error("invalid_observe_scene_result");
+        return navigationResult(result);
+      },
+    }),
+  );
+  // constant mount; readiness re-checked at execution
+  tools.push(
+    defineTool({
+      name: "stardew_inspect_world_map",
+      label: "Inspect Stardew World Map",
+      description:
+        "Read the authoritative Stardew navigation map without changing the game. `nodeRef` reads one node's edges, the reference the map's own answer gave it; `cursor` reads the next page, the continuation the previous answer ended with. Omit both to read the map's entry points.",
+      parameters: Type.Object(
+        {
+          nodeRef: Type.Optional(
+            Type.String({
+              minLength: 1,
+              maxLength: 128,
+              description:
+                "The reference this map's own answer gave a node. Read one node's edges; omit it to read the map's entry points.",
             }),
-          );
-        },
-      }),
-    );
-  }
-  {
-    // constant mount; readiness re-checked at execution
-    tools.push(
-      defineTool({
-        name: "stardew_find_destination",
-        label: "Find Stardew Destination",
-        description:
-          "Resolve a destination query from the authoritative Stardew world map without choosing or changing a destination.",
-        parameters: Type.Object(
-          { query: Type.String({ minLength: 1, maxLength: 128 }) },
-          { additionalProperties: false },
-        ),
-        execute: async (_toolCallId, params) => {
-          const args = requireStrictObject(params);
-          const keys = Object.keys(args);
-          if (
-            keys.length !== 1 ||
-            keys[0] !== "query" ||
-            typeof args.query !== "string" ||
-            args.query.length < 1 ||
-            args.query.length > 128
-          )
-            throw new Error("invalid_tool_parameters");
-          if (!navigationCapabilityReady("find_destination")) throw new Error(readOnlyRefusal("find_destination"));
-          return navigationResult(
-            await (integration as NavigationReadIntegration).navigationRead({
-              operation: "find_destination",
-              args: { query: args.query },
+          ),
+          cursor: Type.Optional(
+            Type.String({
+              minLength: 1,
+              maxLength: 128,
+              description:
+                "The continuation the previous answer ended with. Send it to read the next page; omit it for the first.",
             }),
-          );
+          ),
         },
-      }),
-    );
-  }
+        { additionalProperties: false },
+      ),
+      execute: async (_toolCallId, params) => {
+        const args = requireStrictObject(params);
+        const keys = Object.keys(args);
+        if (
+          keys.length > 1 ||
+          keys.some((key) => key !== "nodeRef" && key !== "cursor") ||
+          (keys.length === 1 &&
+            (typeof args[keys[0]!] !== "string" ||
+              (args[keys[0]!] as string).length < 1 ||
+              (args[keys[0]!] as string).length > 128))
+        )
+          throw new Error("invalid_tool_parameters");
+        if (!navigationCapabilityReady("inspect_world_map")) throw new Error(readOnlyRefusal("inspect_world_map"));
+        return navigationResult(
+          await (integration as NavigationReadIntegration).navigationRead({
+            operation: "inspect_world_map",
+            args: keys.length === 0 ? {} : { [keys[0]!]: args[keys[0]!] },
+          }),
+        );
+      },
+    }),
+  );
+  // constant mount; readiness re-checked at execution
+  tools.push(
+    defineTool({
+      name: "stardew_find_destination",
+      label: "Find Stardew Destination",
+      description:
+        "Resolve a destination query from the authoritative Stardew world map without choosing or changing a destination.",
+      parameters: Type.Object(
+        { query: Type.String({ minLength: 1, maxLength: 128 }) },
+        { additionalProperties: false },
+      ),
+      execute: async (_toolCallId, params) => {
+        const args = requireStrictObject(params);
+        const keys = Object.keys(args);
+        if (
+          keys.length !== 1 ||
+          keys[0] !== "query" ||
+          typeof args.query !== "string" ||
+          args.query.length < 1 ||
+          args.query.length > 128
+        )
+          throw new Error("invalid_tool_parameters");
+        if (!navigationCapabilityReady("find_destination")) throw new Error(readOnlyRefusal("find_destination"));
+        return navigationResult(
+          await (integration as NavigationReadIntegration).navigationRead({
+            operation: "find_destination",
+            args: { query: args.query },
+          }),
+        );
+      },
+    }),
+  );
   return tools;
 }
 
@@ -1728,7 +1722,7 @@ export const DECLARED_ACTION_TOOL_DESCRIPTIONS: Readonly<Record<StardewDescripto
     equip_wearable:
       "Put a wearable Farmhand inventory item into the body slot it belongs to. expectedTargetId must be copied exactly from the wearableTargets entry of the MOST RECENT observe result: it names the BODY slot (hat, shirt, pants, boots, left_ring, right_ring), so a stale id is refused. slot and expectedQualifiedItemId must be copied from the inventoryItemFacts entry of that same result: that is the pack slot holding the item to wear. A repeat of the same equip is an idempotent success, not an error.",
     express_emote:
-      "Show a native overhead emote balloon for the companion actor. A gesture is one step by nature, so this tool is mounted on its own beside the plan builder and is NOT a step inside `stardew_plan_work`: one call is the whole gesture, it never queues behind the work in front of it, and its settlement is its own. It takes exactly one `emote` word, and this parameter list carries the closed set of words the Mod accepts.",
+      "Show a native overhead emote balloon for the companion actor. A gesture is one step by nature, so this tool is mounted on its own beside the plan builder and is NOT a step inside `stardew_plan_work`: one call is the whole gesture, it never queues behind the work in front of it, its settlement is its own, and calling it never cancels or interrupts an in-flight `stardew_plan_work` program. It takes exactly one `emote` word, and this parameter list carries the closed set of words the Mod accepts.",
     face_direction:
       "Turn the companion actor to face a cardinal direction (up, right, down, left). Mounted on its own beside the plan builder for the same reason as `stardew_express_emote` - a turn is one step by nature and is NOT a step inside `stardew_plan_work` - and it takes exactly one `direction` word, whose closed set this parameter list carries.",
     feed_animal:
@@ -1920,291 +1914,268 @@ export function createStardewActionTools(
       }),
     );
   }
-
-  {
-    // constant mount; per-action admission at execution
-    tools.push(
-      makeGameActionTool({
-        name: STARDEW_ACTION_TOOL_NAMES.move_to_tile,
-        label: "Move Farmhand to Tile",
-        description:
-          "Request the player-enabled stardew_move_to_tile capability. Inspect its authoritative receipt before saying movement succeeded. " +
-          "A tile that holds an object (crop, weed, chest, machine) is approached from a standable neighbouring tile: the receipt then reports target_reached with adjacent_arrival=true and names the requested tile. " +
-          "If the actor is already at the destination (or already within the approach ring of a substituted one), the receipt reports target_reached with already_at_target=true — nothing moved because nothing needed to. " +
-          "A refusal (no_native_path) names the cause: blocked_by=<item>@x,y, target_standable, and probe_says_reachable.",
-        parameters: Type.Object({
-          x: TILE_COORDINATE_SCHEMA,
-          y: TILE_COORDINATE_SCHEMA,
+  // constant mount; per-action admission at execution
+  tools.push(
+    makeGameActionTool({
+      name: STARDEW_ACTION_TOOL_NAMES.move_to_tile,
+      label: "Move Farmhand to Tile",
+      description:
+        "Request the player-enabled stardew_move_to_tile capability. Inspect its authoritative receipt before saying movement succeeded. " +
+        "A tile that holds an object (crop, weed, chest, machine) is approached from a standable neighbouring tile: the receipt then reports target_reached with adjacent_arrival=true and names the requested tile. " +
+        "If the actor is already at the destination (or already within the approach ring of a substituted one), the receipt reports target_reached with already_at_target=true — nothing moved because nothing needed to. " +
+        "A refusal (no_native_path) names the cause: blocked_by=<item>@x,y, target_standable, and probe_says_reachable.",
+      parameters: Type.Object({
+        x: TILE_COORDINATE_SCHEMA,
+        y: TILE_COORDINATE_SCHEMA,
+        requestId: CALLER_REQUEST_SCHEMA,
+        idempotencyKey: CALLER_REQUEST_SCHEMA,
+      }),
+      action: "move_to_tile",
+      toArgs: (params) => ({ x: params.x, y: params.y }),
+    }),
+  );
+  // constant mount; per-action admission at execution
+  tools.push(
+    makeGameActionTool({
+      name: STARDEW_ACTION_TOOL_NAMES.travel,
+      label: "Travel Through a Stardew Warp",
+      description:
+        "Use a live native warp at the source tile x, y. The Mod resolves the destination and only a Warped postcondition can report success; a named minecart ride is the separate stardew_ride_minecart action.",
+      parameters: Type.Object({
+        x: WARP_SOURCE_COORDINATE_SCHEMA,
+        y: WARP_SOURCE_COORDINATE_SCHEMA,
+        requestId: CALLER_REQUEST_SCHEMA,
+        idempotencyKey: CALLER_REQUEST_SCHEMA,
+      }),
+      action: "travel",
+      toArgs: (params) => ({ x: params.x, y: params.y }),
+    }),
+  );
+  // constant mount; per-action admission at execution
+  tools.push(
+    makeGameActionTool({
+      name: STARDEW_ACTION_TOOL_NAMES.till_soil,
+      label: "Till Stardew Soil",
+      description:
+        "Use a live native Hoe on a soil tile. charge is the tool charge ONE native use covers: 0 tills the named tile alone, and a wider charge tills the box the held hoe's own level reaches - a charge the held tool cannot reach is refused by name, never clamped. The row's surface is part of the choice: a soilTiles row whose surface is stone, wood or path, or whose surfaceOwner names a building, is a porch or a deck and not field ground - the map's own Diggable property is the Hoe's admission, not a statement that the tile is a plot - and a row whose surface reads not_measured is a tile nobody measured rather than ordinary soil. Only a Mod receipt with soil_tilled evidence reports completion.",
+      parameters: Type.Object({
+        x: TILE_COORDINATE_SCHEMA,
+        y: TILE_COORDINATE_SCHEMA,
+        charge: declaredIntegerArgument("till_soil", "charge"),
+        requestId: CALLER_REQUEST_SCHEMA,
+        idempotencyKey: CALLER_REQUEST_SCHEMA,
+      }),
+      action: "till_soil",
+      toArgs: (params) => ({ x: params.x, y: params.y, charge: params.charge }),
+    }),
+  );
+  // constant mount; per-action admission at execution
+  tools.push(
+    makeGameActionTool({
+      name: STARDEW_ACTION_TOOL_NAMES.water_crop,
+      label: "Water Stardew Crop",
+      description:
+        "Water a live unwatered crop target. x, y and expectedTargetId must be copied exactly from the cropTargets entries of the MOST RECENT observe result for the current location (never invent or guess coordinates). charge is the watering can's charge for ONE native use: 0 waters the named tile alone, and a wider charge waters the box the can's own level reaches - a charge the held can cannot reach is refused by name, never clamped. Only the authoritative native receipt can report completion.",
+      parameters: Type.Object({
+        x: TILE_COORDINATE_SCHEMA,
+        y: TILE_COORDINATE_SCHEMA,
+        expectedTargetId: OPAQUE_ID_SCHEMA,
+        charge: declaredIntegerArgument("water_crop", "charge"),
+        requestId: CALLER_REQUEST_SCHEMA,
+        idempotencyKey: CALLER_REQUEST_SCHEMA,
+      }),
+      action: "water_crop",
+      toArgs: (params) => ({
+        x: params.x,
+        y: params.y,
+        expectedTargetId: params.expectedTargetId,
+        charge: params.charge,
+      }),
+    }),
+  );
+  // constant mount; per-action admission at execution
+  tools.push(
+    makeGameActionTool({
+      name: STARDEW_ACTION_TOOL_NAMES.harvest_crop,
+      label: "Harvest Stardew Crop",
+      description:
+        "Harvest a live ready ordinary crop. x, y, expectedQualifiedItemId and expectedTargetId must be copied exactly from the harvestTargets entries of the MOST RECENT observe result for the current location (never invent or guess coordinates). Only the native harvest receipt and inventory/regrow postcondition determine completion.",
+      parameters: Type.Object({
+        x: TILE_COORDINATE_SCHEMA,
+        y: TILE_COORDINATE_SCHEMA,
+        expectedQualifiedItemId: ITEM_ID_SCHEMA,
+        expectedTargetId: OPAQUE_ID_SCHEMA,
+        requestId: CALLER_REQUEST_SCHEMA,
+        idempotencyKey: CALLER_REQUEST_SCHEMA,
+      }),
+      action: "harvest_crop",
+      toArgs: (params) => ({
+        x: params.x,
+        y: params.y,
+        expectedQualifiedItemId: params.expectedQualifiedItemId,
+        expectedTargetId: params.expectedTargetId,
+      }),
+    }),
+  );
+  // constant mount; per-action admission at execution
+  tools.push(
+    makeGameActionTool({
+      name: STARDEW_ACTION_TOOL_NAMES.navigate_to_destination,
+      label: "Navigate Farmhand to Destination",
+      description:
+        "Navigate to exactly one destination selected by a label or canonical destination reference. Only the authoritative Mod receipt can report completion.",
+      parameters: Type.Object(
+        {
+          destination: Type.Union([
+            Type.Object(
+              {
+                kind: Type.Literal("label"),
+                label: Type.String({ minLength: 1, maxLength: 128 }),
+              },
+              { additionalProperties: false },
+            ),
+            Type.Object(
+              {
+                kind: Type.Literal("ref"),
+                ref: Type.String({ pattern: "^dr1_[A-Za-z0-9_-]{21}[AQgw]$" }),
+              },
+              { additionalProperties: false },
+            ),
+          ]),
           requestId: CALLER_REQUEST_SCHEMA,
           idempotencyKey: CALLER_REQUEST_SCHEMA,
-        }),
-        action: "move_to_tile",
-        toArgs: (params) => ({ x: params.x, y: params.y }),
+        },
+        { additionalProperties: false },
+      ),
+      action: "navigate_to_destination",
+      toArgs: (params) => ({ destination: params.destination }),
+    }),
+  );
+  // constant mount; per-action admission at execution
+  tools.push(
+    makeGameActionTool({
+      name: STARDEW_ACTION_TOOL_NAMES.place_wood_fence,
+      label: "Place Stardew Wood Fence",
+      description:
+        "Place only a qualified (O)322 Wood Fence on a fresh empty Farm tile. slot, x, y, expectedQualifiedItemId and expectedTargetId must be copied exactly from the woodFenceTargets entries of the MOST RECENT observe result for the current location (never invent or guess coordinates). Native Fence evidence determines completion.",
+      parameters: Type.Object({
+        slot: TOOL_SLOT_SCHEMA,
+        x: TILE_COORDINATE_SCHEMA,
+        y: TILE_COORDINATE_SCHEMA,
+        expectedQualifiedItemId: Type.Literal("(O)322"),
+        expectedTargetId: OPAQUE_ID_SCHEMA,
+        requestId: CALLER_REQUEST_SCHEMA,
+        idempotencyKey: CALLER_REQUEST_SCHEMA,
       }),
-    );
-  }
-  {
-    // constant mount; per-action admission at execution
-    tools.push(
-      makeGameActionTool({
-        name: STARDEW_ACTION_TOOL_NAMES.travel,
-        label: "Travel Through a Stardew Warp",
-        description:
-          "Use a live native warp at the source tile x, y. The Mod resolves the destination and only a Warped postcondition can report success; a named minecart ride is the separate stardew_ride_minecart action.",
-        parameters: Type.Object({
-          x: WARP_SOURCE_COORDINATE_SCHEMA,
-          y: WARP_SOURCE_COORDINATE_SCHEMA,
-          requestId: CALLER_REQUEST_SCHEMA,
-          idempotencyKey: CALLER_REQUEST_SCHEMA,
-        }),
-        action: "travel",
-        toArgs: (params) => ({ x: params.x, y: params.y }),
+      action: "place_wood_fence",
+      toArgs: (params) => ({
+        slot: params.slot,
+        x: params.x,
+        y: params.y,
+        expectedQualifiedItemId: params.expectedQualifiedItemId,
+        expectedTargetId: params.expectedTargetId,
       }),
-    );
-  }
-  {
-    // constant mount; per-action admission at execution
-    tools.push(
-      makeGameActionTool({
-        name: STARDEW_ACTION_TOOL_NAMES.till_soil,
-        label: "Till Stardew Soil",
-        description:
-          "Use a live native Hoe on a soil tile. charge is the tool charge ONE native use covers: 0 tills the named tile alone, and a wider charge tills the box the held hoe's own level reaches - a charge the held tool cannot reach is refused by name, never clamped. The row's surface is part of the choice: a soilTiles row whose surface is stone, wood or path, or whose surfaceOwner names a building, is a porch or a deck and not field ground - the map's own Diggable property is the Hoe's admission, not a statement that the tile is a plot - and a row whose surface reads not_measured is a tile nobody measured rather than ordinary soil. Only a Mod receipt with soil_tilled evidence reports completion.",
-        parameters: Type.Object({
-          x: TILE_COORDINATE_SCHEMA,
-          y: TILE_COORDINATE_SCHEMA,
-          charge: declaredIntegerArgument("till_soil", "charge"),
-          requestId: CALLER_REQUEST_SCHEMA,
-          idempotencyKey: CALLER_REQUEST_SCHEMA,
-        }),
-        action: "till_soil",
-        toArgs: (params) => ({ x: params.x, y: params.y, charge: params.charge }),
+    }),
+  );
+  // constant mount; per-action admission at execution
+  tools.push(
+    makeGameActionTool({
+      name: STARDEW_ACTION_TOOL_NAMES.place_crab_pot,
+      label: "Place Stardew Crab Pot",
+      description:
+        "Place only a qualified (O)710 Crab Pot on a fresh valid Farm water tile. slot, x, y, expectedQualifiedItemId and expectedTargetId must be copied exactly from the crabPotTargets entries of the MOST RECENT observe result for the current location (never invent or guess coordinates). Native Crab Pot evidence determines completion.",
+      parameters: Type.Object({
+        slot: TOOL_SLOT_SCHEMA,
+        x: TILE_COORDINATE_SCHEMA,
+        y: TILE_COORDINATE_SCHEMA,
+        expectedQualifiedItemId: Type.Literal("(O)710"),
+        expectedTargetId: OPAQUE_ID_SCHEMA,
+        requestId: CALLER_REQUEST_SCHEMA,
+        idempotencyKey: CALLER_REQUEST_SCHEMA,
       }),
-    );
-  }
-  {
-    // constant mount; per-action admission at execution
-    tools.push(
-      makeGameActionTool({
-        name: STARDEW_ACTION_TOOL_NAMES.water_crop,
-        label: "Water Stardew Crop",
-        description:
-          "Water a live unwatered crop target. x, y and expectedTargetId must be copied exactly from the cropTargets entries of the MOST RECENT observe result for the current location (never invent or guess coordinates). charge is the watering can's charge for ONE native use: 0 waters the named tile alone, and a wider charge waters the box the can's own level reaches - a charge the held can cannot reach is refused by name, never clamped. Only the authoritative native receipt can report completion.",
-        parameters: Type.Object({
-          x: TILE_COORDINATE_SCHEMA,
-          y: TILE_COORDINATE_SCHEMA,
-          expectedTargetId: OPAQUE_ID_SCHEMA,
-          charge: declaredIntegerArgument("water_crop", "charge"),
-          requestId: CALLER_REQUEST_SCHEMA,
-          idempotencyKey: CALLER_REQUEST_SCHEMA,
-        }),
-        action: "water_crop",
-        toArgs: (params) => ({
-          x: params.x,
-          y: params.y,
-          expectedTargetId: params.expectedTargetId,
-          charge: params.charge,
-        }),
+      action: "place_crab_pot",
+      toArgs: (params) => ({
+        slot: params.slot,
+        x: params.x,
+        y: params.y,
+        expectedQualifiedItemId: params.expectedQualifiedItemId,
+        expectedTargetId: params.expectedTargetId,
       }),
-    );
-  }
-  {
-    // constant mount; per-action admission at execution
-    tools.push(
-      makeGameActionTool({
-        name: STARDEW_ACTION_TOOL_NAMES.harvest_crop,
-        label: "Harvest Stardew Crop",
-        description:
-          "Harvest a live ready ordinary crop. x, y, expectedQualifiedItemId and expectedTargetId must be copied exactly from the harvestTargets entries of the MOST RECENT observe result for the current location (never invent or guess coordinates). Only the native harvest receipt and inventory/regrow postcondition determine completion.",
-        parameters: Type.Object({
-          x: TILE_COORDINATE_SCHEMA,
-          y: TILE_COORDINATE_SCHEMA,
-          expectedQualifiedItemId: ITEM_ID_SCHEMA,
-          expectedTargetId: OPAQUE_ID_SCHEMA,
-          requestId: CALLER_REQUEST_SCHEMA,
-          idempotencyKey: CALLER_REQUEST_SCHEMA,
-        }),
-        action: "harvest_crop",
-        toArgs: (params) => ({
-          x: params.x,
-          y: params.y,
-          expectedQualifiedItemId: params.expectedQualifiedItemId,
-          expectedTargetId: params.expectedTargetId,
-        }),
+    }),
+  );
+  // constant mount; per-action admission at execution
+  tools.push(
+    makeGameActionTool({
+      name: STARDEW_ACTION_TOOL_NAMES.bait_crab_pot,
+      label: "Bait Stardew Crab Pot",
+      description:
+        "Attach exactly one live owned (O)685 Bait to a fresh adjacent unbaited current-player-owned (O)710 Crab Pot. slot, x, y, expectedQualifiedItemId and expectedTargetId must be copied exactly from the baitCrabPotTargets entries of the MOST RECENT observe result for the current location (never invent or guess coordinates). The native interaction and authoritative receipt determine completion.",
+      parameters: Type.Object({
+        slot: TOOL_SLOT_SCHEMA,
+        x: TILE_COORDINATE_SCHEMA,
+        y: TILE_COORDINATE_SCHEMA,
+        expectedQualifiedItemId: Type.Literal("(O)685"),
+        expectedTargetId: OPAQUE_ID_SCHEMA,
+        requestId: CALLER_REQUEST_SCHEMA,
+        idempotencyKey: CALLER_REQUEST_SCHEMA,
       }),
-    );
-  }
-  {
-    // constant mount; per-action admission at execution
-    tools.push(
-      makeGameActionTool({
-        name: STARDEW_ACTION_TOOL_NAMES.navigate_to_destination,
-        label: "Navigate Farmhand to Destination",
-        description:
-          "Navigate to exactly one destination selected by a label or canonical destination reference. Only the authoritative Mod receipt can report completion.",
-        parameters: Type.Object(
-          {
-            destination: Type.Union([
-              Type.Object(
-                {
-                  kind: Type.Literal("label"),
-                  label: Type.String({ minLength: 1, maxLength: 128 }),
-                },
-                { additionalProperties: false },
-              ),
-              Type.Object(
-                {
-                  kind: Type.Literal("ref"),
-                  ref: Type.String({ pattern: "^dr1_[A-Za-z0-9_-]{21}[AQgw]$" }),
-                },
-                { additionalProperties: false },
-              ),
-            ]),
-            requestId: CALLER_REQUEST_SCHEMA,
-            idempotencyKey: CALLER_REQUEST_SCHEMA,
-          },
-          { additionalProperties: false },
-        ),
-        action: "navigate_to_destination",
-        toArgs: (params) => ({ destination: params.destination }),
+      action: "bait_crab_pot",
+      toArgs: (params) => ({
+        slot: params.slot,
+        x: params.x,
+        y: params.y,
+        expectedQualifiedItemId: params.expectedQualifiedItemId,
+        expectedTargetId: params.expectedTargetId,
       }),
-    );
-  }
-  {
-    // constant mount; per-action admission at execution
-    tools.push(
-      makeGameActionTool({
-        name: STARDEW_ACTION_TOOL_NAMES.place_wood_fence,
-        label: "Place Stardew Wood Fence",
-        description:
-          "Place only a qualified (O)322 Wood Fence on a fresh empty Farm tile. slot, x, y, expectedQualifiedItemId and expectedTargetId must be copied exactly from the woodFenceTargets entries of the MOST RECENT observe result for the current location (never invent or guess coordinates). Native Fence evidence determines completion.",
-        parameters: Type.Object({
-          slot: TOOL_SLOT_SCHEMA,
-          x: TILE_COORDINATE_SCHEMA,
-          y: TILE_COORDINATE_SCHEMA,
-          expectedQualifiedItemId: Type.Literal("(O)322"),
-          expectedTargetId: OPAQUE_ID_SCHEMA,
-          requestId: CALLER_REQUEST_SCHEMA,
-          idempotencyKey: CALLER_REQUEST_SCHEMA,
+    }),
+  );
+  // constant mount; per-action admission at execution
+  tools.push(
+    makeGameActionTool({
+      name: STARDEW_ACTION_TOOL_NAMES.machine_load,
+      label: "Load Machine Input",
+      description:
+        "Load a carried item into a live idle machine through the normal native machine interaction. slot, x, y, expectedQualifiedItemId and expectedTargetId must be copied exactly from the machineTargets entry of the MOST RECENT observe result for the current location (use that row's loadInputSlot/loadInputQualifiedItemId, never invent or guess coordinates, never reuse coordinates observed in a different location). Which inputs a machine takes, and how many it consumes, is that machine's own game data: the row only publishes a load when the machine accepts the stack the actor carries. A receipt proves native input consumption and the processing window the machine's data declares. requestId/idempotencyKey are optional request metadata, not ActionProgram node arguments; execution deadlines are absolute Unix epoch milliseconds, not durations.",
+      parameters: Type.Object({
+        slot: TOOL_SLOT_SCHEMA,
+        x: TILE_COORDINATE_SCHEMA,
+        y: TILE_COORDINATE_SCHEMA,
+        expectedQualifiedItemId: Type.String({
+          pattern: "^\\([^()\\s]+\\)[^()\\s]+$",
+          minLength: 1,
+          maxLength: 128,
+          description:
+            "The machine's own accepted input, copied from loadInputQualifiedItemId on the same machineTargets row.",
         }),
-        action: "place_wood_fence",
-        toArgs: (params) => ({
-          slot: params.slot,
-          x: params.x,
-          y: params.y,
-          expectedQualifiedItemId: params.expectedQualifiedItemId,
-          expectedTargetId: params.expectedTargetId,
-        }),
+        expectedTargetId: OPAQUE_ID_SCHEMA,
+        requestId: CALLER_REQUEST_SCHEMA,
+        idempotencyKey: CALLER_REQUEST_SCHEMA,
       }),
-    );
-  }
-  {
-    // constant mount; per-action admission at execution
-    tools.push(
-      makeGameActionTool({
-        name: STARDEW_ACTION_TOOL_NAMES.place_crab_pot,
-        label: "Place Stardew Crab Pot",
-        description:
-          "Place only a qualified (O)710 Crab Pot on a fresh valid Farm water tile. slot, x, y, expectedQualifiedItemId and expectedTargetId must be copied exactly from the crabPotTargets entries of the MOST RECENT observe result for the current location (never invent or guess coordinates). Native Crab Pot evidence determines completion.",
-        parameters: Type.Object({
-          slot: TOOL_SLOT_SCHEMA,
-          x: TILE_COORDINATE_SCHEMA,
-          y: TILE_COORDINATE_SCHEMA,
-          expectedQualifiedItemId: Type.Literal("(O)710"),
-          expectedTargetId: OPAQUE_ID_SCHEMA,
-          requestId: CALLER_REQUEST_SCHEMA,
-          idempotencyKey: CALLER_REQUEST_SCHEMA,
-        }),
-        action: "place_crab_pot",
-        toArgs: (params) => ({
-          slot: params.slot,
-          x: params.x,
-          y: params.y,
-          expectedQualifiedItemId: params.expectedQualifiedItemId,
-          expectedTargetId: params.expectedTargetId,
-        }),
+      action: "machine_load",
+      toArgs: (params) => ({
+        slot: params.slot,
+        x: params.x,
+        y: params.y,
+        expectedQualifiedItemId: params.expectedQualifiedItemId,
+        expectedTargetId: params.expectedTargetId,
       }),
-    );
-  }
-  {
-    // constant mount; per-action admission at execution
-    tools.push(
-      makeGameActionTool({
-        name: STARDEW_ACTION_TOOL_NAMES.bait_crab_pot,
-        label: "Bait Stardew Crab Pot",
-        description:
-          "Attach exactly one live owned (O)685 Bait to a fresh adjacent unbaited current-player-owned (O)710 Crab Pot. slot, x, y, expectedQualifiedItemId and expectedTargetId must be copied exactly from the baitCrabPotTargets entries of the MOST RECENT observe result for the current location (never invent or guess coordinates). The native interaction and authoritative receipt determine completion.",
-        parameters: Type.Object({
-          slot: TOOL_SLOT_SCHEMA,
-          x: TILE_COORDINATE_SCHEMA,
-          y: TILE_COORDINATE_SCHEMA,
-          expectedQualifiedItemId: Type.Literal("(O)685"),
-          expectedTargetId: OPAQUE_ID_SCHEMA,
-          requestId: CALLER_REQUEST_SCHEMA,
-          idempotencyKey: CALLER_REQUEST_SCHEMA,
-        }),
-        action: "bait_crab_pot",
-        toArgs: (params) => ({
-          slot: params.slot,
-          x: params.x,
-          y: params.y,
-          expectedQualifiedItemId: params.expectedQualifiedItemId,
-          expectedTargetId: params.expectedTargetId,
-        }),
+    }),
+  );
+  // constant mount; per-action admission at execution
+  tools.push(
+    makeGameActionTool({
+      name: STARDEW_ACTION_TOOL_NAMES.equip_tool,
+      label: "Equip Stardew Tool",
+      description: `Select a Tool already owned by the AI Farmhand by semantic category (${[...TOOL_SELECTOR_VALUES].join(", ")}). The Mod receipt reports the authoritative before/after CurrentTool state.`,
+      parameters: Type.Object({
+        tool: Type.Union([...TOOL_SELECTOR_VALUES].map((selector) => Type.Literal(selector))),
+        requestId: CALLER_REQUEST_SCHEMA,
+        idempotencyKey: CALLER_REQUEST_SCHEMA,
       }),
-    );
-  }
-  {
-    // constant mount; per-action admission at execution
-    tools.push(
-      makeGameActionTool({
-        name: STARDEW_ACTION_TOOL_NAMES.machine_load,
-        label: "Load Machine Input",
-        description:
-          "Load a carried item into a live idle machine through the normal native machine interaction. slot, x, y, expectedQualifiedItemId and expectedTargetId must be copied exactly from the machineTargets entry of the MOST RECENT observe result for the current location (use that row's loadInputSlot/loadInputQualifiedItemId, never invent or guess coordinates, never reuse coordinates observed in a different location). Which inputs a machine takes, and how many it consumes, is that machine's own game data: the row only publishes a load when the machine accepts the stack the actor carries. A receipt proves native input consumption and the processing window the machine's data declares. requestId/idempotencyKey are optional request metadata, not ActionProgram node arguments; execution deadlines are absolute Unix epoch milliseconds, not durations.",
-        parameters: Type.Object({
-          slot: TOOL_SLOT_SCHEMA,
-          x: TILE_COORDINATE_SCHEMA,
-          y: TILE_COORDINATE_SCHEMA,
-          expectedQualifiedItemId: Type.String({
-            pattern: "^\\([^()\\s]+\\)[^()\\s]+$",
-            minLength: 1,
-            maxLength: 128,
-            description:
-              "The machine's own accepted input, copied from loadInputQualifiedItemId on the same machineTargets row.",
-          }),
-          expectedTargetId: OPAQUE_ID_SCHEMA,
-          requestId: CALLER_REQUEST_SCHEMA,
-          idempotencyKey: CALLER_REQUEST_SCHEMA,
-        }),
-        action: "machine_load",
-        toArgs: (params) => ({
-          slot: params.slot,
-          x: params.x,
-          y: params.y,
-          expectedQualifiedItemId: params.expectedQualifiedItemId,
-          expectedTargetId: params.expectedTargetId,
-        }),
-      }),
-    );
-  }
-  {
-    // constant mount; per-action admission at execution
-    tools.push(
-      makeGameActionTool({
-        name: STARDEW_ACTION_TOOL_NAMES.equip_tool,
-        label: "Equip Stardew Tool",
-        description: `Select a Tool already owned by the AI Farmhand by semantic category (${[...TOOL_SELECTOR_VALUES].join(", ")}). The Mod receipt reports the authoritative before/after CurrentTool state.`,
-        parameters: Type.Object({
-          tool: Type.Union([...TOOL_SELECTOR_VALUES].map((selector) => Type.Literal(selector))),
-          requestId: CALLER_REQUEST_SCHEMA,
-          idempotencyKey: CALLER_REQUEST_SCHEMA,
-        }),
-        action: "equip_tool",
-        toArgs: (params) => ({ tool: params.tool }),
-      }),
-    );
-  }
+      action: "equip_tool",
+      toArgs: (params) => ({ tool: params.tool }),
+    }),
+  );
 
   // THE ONE cancellation the model may use, and it is deliberately NOT an action: it is absent from the action
   // registry, carries no game semantics of its own, and can only stop the execution the LATEST observation named.
@@ -2379,10 +2350,10 @@ async function executeBridge(
     // provably-unstarted action into a recovery obligation and invite a replay
     // the authority never asked for. Only a failure that leaves the write
     // outcome genuinely unknown becomes uncertain.
-    if (!isAuthoritativeRejection(error)) {
-      await admission.observer.markUncertain(dispatch);
-    } else {
+    if (isAuthoritativeRejection(error)) {
       await admission.observer.markAuthoritativelyRejected(dispatch);
+    } else {
+      await admission.observer.markUncertain(dispatch);
     }
     // Tag the failure with the phase so the caller can say which it was. A
     // refusal carries bridge_rejected:* and proves no write; anything else

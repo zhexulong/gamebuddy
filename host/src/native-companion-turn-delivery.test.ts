@@ -2,8 +2,8 @@ import assert from "node:assert/strict";
 import test from "node:test";
 
 import { GAME_DELIVERY_PACING, selectReactionSound } from "./companion-delivery-pacing.js";
-import { MAX_COMPANION_PRESENTATION_TEXT_CHARS } from "./companion-presentation-transport.js";
 import { CompanionLoop, NO_PRESENTATION_LEASE, SILENT_TERMINATOR, silentTerminatorReason } from "./companion-loop.js";
+import { MAX_COMPANION_PRESENTATION_TEXT_CHARS } from "./companion-presentation-transport.js";
 import { FACT_PRODUCER, TURN_OPENINGS } from "./event-pump.js";
 import {
   attachNativeCompanionContent,
@@ -13,16 +13,16 @@ import {
   NATIVE_BUBBLE_SCAFFOLDING,
   NATIVE_BUBBLE_STAGE_DIRECTION,
   NATIVE_COMPANION_PART_SUPPRESSIONS,
-  PUNCTUATION_ONLY,
-  punctuationOnlyReason,
-  SILENCE_MARKERS,
-  TURN_WITHHELD,
-  TURN_WITHHELD_REASONS,
   type NativeCompanionContentEvent,
   type NativeCompanionContentSinks,
   type NativeCompanionMessageText,
   type NativeCompanionTurnBubble,
   type NativeCompanionTurnDelivery,
+  PUNCTUATION_ONLY,
+  punctuationOnlyReason,
+  SILENCE_MARKERS,
+  TURN_WITHHELD,
+  TURN_WITHHELD_REASONS,
 } from "./native-companion-content.js";
 
 /**
@@ -967,6 +967,19 @@ test("a bubble is a thing said: a turn of dots delivers nothing and says why, an
   ]);
 });
 
+test("deliverTurn omits the reaction interjection on bracket-only text so stripInlineAudioTags leaves no lone sound bubble", async () => {
+  const { stripInlineAudioTags } = await import("./companion-speech-dehydration.js");
+  for (const paren of ["（蹲在地头等锄头过完这一截，没吭声）", "（水壶灌满了，一垄一垄往下浇）"]) {
+    const turn = await driveTurn({ site: `paren:${paren}`, said: [paren] });
+    assert.deepEqual(turn.bubbles, [paren], `${turn.site}: must not prepend a reaction sound to bracket-only text`);
+    assert.equal(stripInlineAudioTags(turn.bubbles[0]!), "", `${turn.site}: bubble projection must collapse to empty`);
+  }
+  const mixed = await driveTurn({ site: "mixed_tag", said: ["（轻声）种子我已经帮你种好啦。"] });
+  assert.equal(mixed.bubbles.length, 1);
+  assert.ok(mixed.bubbles[0]!.startsWith(`${soundOf()} `));
+  assert.equal(stripInlineAudioTags(mixed.bubbles[0]!), `${soundOf()} 种子我已经帮你种好啦。`);
+});
+
 test("a_bubble_is_a_thing_said: every withheld name is examined, and no delivered bubble lacks a word", async () => {
   const sound = soundOf();
   const observations: BubbleObservation[] = [];
@@ -997,7 +1010,7 @@ test("a_bubble_is_a_thing_said: every withheld name is examined, and no delivere
   // THE POPULATION IS THE AUTHORITY. Every derived kind is either driven above or named with its suite, and the count of
   // the two must be the whole list - a member that drifted out of this table would otherwise pass as "not examined".
   const unaccounted = WITHHELD_KINDS.filter(
-    (kind) => !examined.includes(kind) && !elsewhere.some((line) => line.startsWith(`${kind}:`)),
+    (kind) => !(examined.includes(kind) || elsewhere.some((line) => line.startsWith(`${kind}:`))),
   );
   for (const kind of unaccounted) findings.push(`reason_not_examined:${kind}`);
 

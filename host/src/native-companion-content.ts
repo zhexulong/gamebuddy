@@ -522,7 +522,7 @@ export function attachNativeCompanionContent(
   // The bubble lane's turn: every message's presented text in arrival order, and the stop reason of the
   // last one. Holding it is the whole point - a bubble cannot be retracted, so a turn's later text
   // belongs in the same bubble as its earlier text, which means the bubble leaves when the turn ends.
-  let turnParagraphs: string[] = [];
+  const turnParagraphs: string[] = [];
   let turnStopReason: NativeAssistantStopReason = "stop";
   let turnDelivered = false;
   let reactionReleased = false;
@@ -655,8 +655,9 @@ export function attachNativeCompanionContent(
     turnDelivered = true;
     const speech = turnParagraphs.join(" ");
     // The sound is spent from the same ceiling: a bubble that is nothing but the interjection would spend the player's
-    // whole glance on "欸。" and say none of what she actually said.
-    const sound = reactionSound();
+    // whole glance on "欸。" and say none of what she actually said — and when `speech` carries only inline bracket tags,
+    // prepending a sound would turn a direction-only reply into a bare interjection bubble after `stripInlineAudioTags`.
+    const sound = isEmptyAfterDehydration(speech) ? null : reactionSound();
     const soundChars = sound === null ? 0 : sound.length + 1;
     const head =
       lengthBudget === null
