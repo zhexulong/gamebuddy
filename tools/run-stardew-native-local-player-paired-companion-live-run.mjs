@@ -2382,19 +2382,7 @@ export async function runPairedLiveRun({
     evidenceBundle: describeEvidenceBundle(dirname(traceDir)),
             artifactFreshness: artifactFreshnessAtStart,
             providerPreflight: providerPreflightReading,
-    // THE SINGLE LANE'S OWN ASSESSMENT OF WHAT SHE SAID, imported rather than re-derived: `assessCompanionInteraction` is the
-    // gate that grades a player-facing summary (empty, too long, machine identifiers read aloud), and the paired artifact had no
-    // such reading at all - so the lane that speaks more than the single one could not be asked whether its speech was more or
-    // less readable. One reading over one text: her bubbles, joined in the order the presentation port committed them.
-    interactionValue: (() => {
-      const said = presentationPieces
-        .map((piece) => (typeof piece?.text === "string" ? piece.text : null))
-        .filter((text) => typeof text === "string" && text.trim().length > 0)
-        .join("");
-      if (said.length === 0)
-        return Object.freeze({ state: "not_measured", reason: "no_bubble_text_presented" });
-      return Object.freeze({ state: "measured", ...assessCompanionInteraction(said) });
-    })(),
+    interactionValue: interactionValueReading(presentationPieces),
             // THE ONES THAT COST NOTHING ARE TAKEN EVERY TIME. These three read what the run already holds - her own
             // sleep receipts, the turns it recorded, the bubbles it presented - so a run killed at its budget still
             // says how the night went and whether she answered (`design/operations/paired-live-instrumentation.md`:
@@ -3571,6 +3559,11 @@ export async function runPairedLiveRun({
     }),
     reclamation: reclamationRecord({}),
     providerPreflight: providerPreflightReading,
+    // THE FINISHED REPORT PUBLISHES IT TOO. It was wired into the checkpoint only, so a run that EXITED lost the reading it had
+    // been writing every minute - the same record-not-published defect this lane has now closed six times (`hostMemory`,
+    // `reclamation`, `dayWallClockMs`, the patch facts, `armed`/`spoken`, and this one). Measured on the run that started
+    // before the fix: the checkpoint carried `interactionValue` and `readings` did not.
+    interactionValue: interactionValueReading(presentationPieces),
     snapshotCensus: summarizeSnapshotCensus(snapshotSamples),
     // DID THE NIGHT CROSS, from her own sleep dispatches: the witness is the pair's receipts, not a script's watch
     // (`design/operations/paired-live-instrumentation.md`). No sleep dispatch is a named answer, not a missing reading.
@@ -3872,6 +3865,24 @@ export async function waitForCompanionSpeech({
     });
   }
   return Object.freeze({ arrived: false, text: null, reasonCode: `companion_never_answered:${timeoutMs}` });
+}
+
+/**
+ * The single lane's own assessment of what she said, imported rather than re-derived.
+ *
+ * <p>
+ * `assessCompanionInteraction` grades a player-facing summary (empty, too long, a receipt's wire format read aloud) and the paired
+ * artifact carried no such reading at all - so the lane that speaks more than the single one could not be asked whether its speech
+ * was MORE readable. One function, so the checkpoint and the finished report cannot disagree about it.
+ * </p>
+ */
+export function interactionValueReading(presentationPieces) {
+  const said = (Array.isArray(presentationPieces) ? presentationPieces : [])
+    .map((piece) => (typeof piece?.text === "string" ? piece.text : null))
+    .filter((text) => typeof text === "string" && text.trim().length > 0)
+    .join("");
+  if (said.length === 0) return Object.freeze({ state: "not_measured", reason: "no_bubble_text_presented" });
+  return Object.freeze({ state: "measured", ...assessCompanionInteraction(said) });
 }
 
 /**

@@ -2621,3 +2621,22 @@ test("a stale line index does not hide a delivered prompt", async () => {
   });
   assert.equal(absent.deliveredAtMs, null, "a prompt the session does not hold stays unmeasured");
 });
+
+test("the reading a finished run publishes is the one its checkpoint wrote", async () => {
+  // MEASURED: `interactionValue` was wired into `readings.partial.json` only, so the run that EXITED lost it - the sixth time this
+  // lane has published a reading in one place and not the other. One function now feeds both, and this pins its three answers.
+  const { interactionValueReading } = await import(
+    "./run-stardew-native-local-player-paired-companion-live-run.mjs"
+  );
+  const silent = interactionValueReading([{ text: "  " }, { text: null }]);
+  assert.equal(silent.state, "not_measured", "nothing presented is a named absence, never a pass");
+  assert.equal(silent.reason, "no_bubble_text_presented");
+
+  const clean = interactionValueReading([{ text: "今天把门口那条地翻完了。" }]);
+  assert.equal(clean.state, "measured");
+  assert.equal(clean.passed, true, "ordinary speech passes");
+
+  const leaking = interactionValueReading([{ text: "回执显示 gift_given。" }]);
+  assert.equal(leaking.state, "measured");
+  assert.equal(leaking.passed, false, "a wire code read aloud does not");
+});
