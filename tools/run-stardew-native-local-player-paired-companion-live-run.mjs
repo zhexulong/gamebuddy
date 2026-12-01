@@ -1814,10 +1814,28 @@ const STALL_WAKE_IDLE_MS = 45_000;
 const STALL_WAKE_COOLDOWN_MS = 90_000;
 const MAX_DAY_STALL_WAKES = 2;
 
+/**
+ * WHEN THE PAIRED DAY STOPS BEING THE COMPANION'S TO WORK.
+ *
+ * <p>
+ * THE SINGLE LANE HAS NO SUCH CUTOFF: a day there ends when she walks to bed, and the recorded 2026-11-24 routine crossed at
+ * 24:20. The paired lane ended an unachieved day at 21:00, which is three in-game hours of work taken away by the harness and
+ * charged to her - `paired-verify-71` tilled 50 of the 60 tiles in the day's strip and ran out of clock at exactly 21:00, with
+ * `excluded: []` proving nothing blocked it. That is the multi-person lane being worse than the single one for a reason that is
+ * ours, not hers.
+ * </p>
+ * <p>
+ * The cap stays a cap - a run has to terminate - but it now sits where the game's own night does (`2_400` = 24:00, the hour after
+ * which Stardew's forced sleep takes over at 02:00 and the fixture's own night slice has nothing left to wait for). The ACHIEVED
+ * early exits are unchanged, so a day that has done its work still closes on time.
+ * </p>
+ */
+const PAIRED_DAY_CLOSE_HHMM = 2_400;
+
 export function shouldEndPairedDayWindow({ dayOf, hhmm, achieved, gatesDone = false }) {
   if (!Number.isFinite(hhmm)) return false;
-  if (dayOf === 1) return hhmm >= 2_100 || (hhmm >= 1_800 && achieved === true);
-  return hhmm >= 2_100 || (hhmm >= 1_200 && achieved === true && gatesDone === true);
+  if (dayOf === 1) return hhmm >= PAIRED_DAY_CLOSE_HHMM || (hhmm >= 1_800 && achieved === true);
+  return hhmm >= PAIRED_DAY_CLOSE_HHMM || (hhmm >= 1_200 && achieved === true && gatesDone === true);
 }
 
 export function shouldSendPairedStallWake({ dayOf, hhmm, achieved, idleMs, cooldownElapsedMs, wakeCount, reading }) {
