@@ -51,6 +51,28 @@ import {
 } from "./protocol.js";
 import { STARDEW_GAME_INTEGRATION_ADAPTER } from "./stardew-game-integration-adapter.js";
 
+/**
+ * The plan answer's node buckets, zero-filled. `counts` replaced `nodeCount`: one number said how many nodes the program
+ * HOLDS, the buckets say what became of each, and a refusal still states all of them. Written once because six copies of
+ * this list is what made the last shape change break four tests.
+ */
+function planCounts(total: number, overrides: Readonly<Record<string, number>> = {}): Readonly<Record<string, number>> {
+  return {
+    total,
+    succeeded: 0,
+    partiallySucceeded: 0,
+    failed: 0,
+    cancelled: 0,
+    rejected: 0,
+    skipped: 0,
+    abandoned: 0,
+    recoveryRequired: 0,
+    unsettled: 0,
+    unreadable: 0,
+    ...overrides,
+  };
+}
+
 const testAdapter = STARDEW_GAME_INTEGRATION_ADAPTER;
 import {
   createStardewIntegrationLaunchHandleFromAuthenticatedBridge,
@@ -685,16 +707,18 @@ test("actual attested pipe mounts only the program submit tool until a submissio
         assert.deepEqual(emptyPlan.details, {
           accepted: false,
           planStatus: "refused",
-          nodeCount: 0,
           reasonCode: "plan_script_empty_no_builder_call",
           // WHAT BECAME OF EVERY CALL SHE WROTE: the four lists partition the calls the script reached and the counts
           // are the population, so a refusal that compiled nothing still says so instead of leaving the reader to guess.
           dropped: [],
           droppedCount: 0,
-          droppedTruncated: false,
+          droppedOmitted: 0,
           acceptedSteps: [],
           acceptedStepsCount: 0,
+          acceptedStepsOmitted: 0,
           rejected: [],
+          rejectedCount: 0,
+          rejectedOmitted: 0,
         });
         const unpublishedPlan = await execute("stardew_plan_work", {
           script: "builder.move_to_tile({ x: 5, y: 8 });",
@@ -702,30 +726,34 @@ test("actual attested pipe mounts only the program submit tool until a submissio
         assert.deepEqual(unpublishedPlan.details, {
           accepted: false,
           planStatus: "refused",
-          nodeCount: 0,
           reasonCode: "plan_script_unknown_action:move_to_tile",
           // Nothing was published for programs on this bridge, so the refusal lists no legal id - but it always
           // answers with the list, so a model reading it never has to guess whether an empty answer means "none".
           legalActionIds: [],
           dropped: [],
           droppedCount: 0,
-          droppedTruncated: false,
+          droppedOmitted: 0,
           acceptedSteps: [],
           acceptedStepsCount: 0,
+          acceptedStepsOmitted: 0,
           rejected: [],
+          rejectedCount: 0,
+          rejectedOmitted: 0,
         });
         const forbiddenPlan = await execute("stardew_plan_work", { script: 'const fs = require("node:fs");' });
         assert.deepEqual(forbiddenPlan.details, {
           accepted: false,
           planStatus: "refused",
-          nodeCount: 0,
           reasonCode: "plan_script_uses_forbidden:require",
           dropped: [],
           droppedCount: 0,
-          droppedTruncated: false,
+          droppedOmitted: 0,
           acceptedSteps: [],
           acceptedStepsCount: 0,
+          acceptedStepsOmitted: 0,
           rejected: [],
+          rejectedCount: 0,
+          rejectedOmitted: 0,
         });
         await assert.rejects(() => execute("stardew_plan_work", {}), /invalid_body_program_tool_arguments/);
         assert.equal(
@@ -817,21 +845,24 @@ test("a plan compiled against the live catalog reaches the Mod by the same submi
         // The accepted answer, as a caller reads it: the batch is NOT settled (the Mod has just recorded it), and the
         // one node the script wrote is answered at its own index with the state the Mod recorded. The clock is asserted
         // separately - it is a reading, not a constant.
-        const { nodes: plannedNodes, ...plannedBatch } = planned as {
-          nodes: readonly Record<string, unknown>[];
-        } & Record<string, unknown>;
+        const plannedBatch = planned;
         assert.deepEqual(plannedBatch, {
           accepted: true,
+          submitted: "accepted",
+          snapshotRevision: 1,
           planStatus: "compiled",
           // THE PHASE AND ITS SENTENCE, from the same two helpers the answer is built from: a not-settled compiled plan
           // is `in_flight_not_done`, and its note states how many of how many are still running.
           executionPhase: planExecutionPhase(false, "compiled"),
           executionStateNote: "In flight: 1/1 still running, not completed.",
-          nodeCount: 1,
           programId: payload.programId,
-          submitted: "accepted",
           settled: false,
           remaining: 1,
+          counts: planCounts(1, { unsettled: 1 }),
+          failures: [],
+          failuresCount: 0,
+          failuresOmitted: 0,
+          noFailures: "nothing_settled_yet",
           // THE OUTCOME OF THE CALL, in the register `edit` uses: what was accepted, how much, and as which program.
           // Measured `round43`: 29 of 96 turns were status polls; the paragraph that used to sit here answered them with
           // a description of a message that would arrive later.
@@ -840,12 +871,14 @@ test("a plan compiled against the live catalog reaches the Mod by the same submi
           waited: false,
           waitReason: "caller_asked_never",
         });
-        assert.deepEqual(
-          plannedNodes.map(({ elapsedMs: _clock, ...rest }) => rest),
-          [{ index: 0, actionId: "move_to_tile", state: "pending", tile: { x: 6, y: 8 } }],
-          "one row per node, at the index the caller wrote it, in the Mod's own state vocabulary",
+        // THE ANSWER IS NOT A COPY OF THE PROGRAM. Per-node rows (index, tile, elapsed clock) left it when 49 answers of
+        // about 2 MB - 46% of run 55 session - were measured; the rows are what stardew_action_program_status answers,
+        // keyed by the id this answer carries, and what remains here is the batch: accepted, counted, and named.
+        assert.equal(
+          (planned as Record<string, unknown>).nodes,
+          undefined,
+          "a plan answer that carried the program rows again would be the 2 MB answer this replaced",
         );
-        assert.equal(typeof plannedNodes[0]?.elapsedMs, "number", "and how long this Host has watched it there");
         // A hand-written program with this same body reaches the Mod as the identical frame: the two tools share one
         // submission, so a plan cannot take a route the raw program tool cannot.
         await execute("stardew_submit_action_program", payload);
@@ -862,7 +895,6 @@ test("a plan compiled against the live catalog reaches the Mod by the same submi
         assert.deepEqual(await execute("stardew_plan_work", { script: "builder.move_to_tile({ x: 5 });" }), {
           accepted: false,
           planStatus: "refused",
-          nodeCount: 0,
           reasonCode: "plan_script_missing_argument:move_to_tile.y:integer[whole]:snapshot.tile.y",
           actionId: "move_to_tile",
           requiredArguments: [
@@ -872,9 +904,10 @@ test("a plan compiled against the live catalog reaches the Mod by the same submi
           resourceClaims: [],
           dropped: ["n01:plan_script_missing_argument:move_to_tile.y:integer[whole]:snapshot.tile.y"],
           droppedCount: 1,
-          droppedTruncated: false,
+          droppedOmitted: 0,
           acceptedSteps: [],
           acceptedStepsCount: 0,
+          acceptedStepsOmitted: 0,
           rejected: [
             {
               call: 1,
@@ -883,6 +916,8 @@ test("a plan compiled against the live catalog reaches the Mod by the same submi
               missingArguments: ["y"],
             },
           ],
+          rejectedCount: 1,
+          rejectedOmitted: 0,
         });
         // ...and the same declaration is reachable without writing a script, for one action or a whole family.
         assert.deepEqual(await execute("stardew_plan_shape", { actionId: "move_to_tile" }), {
@@ -931,16 +966,20 @@ test("a plan compiled against the live catalog reaches the Mod by the same submi
         assert.deepEqual(refusedAtCap, {
           accepted: false,
           planStatus: "refused",
-          nodeCount: 0,
           reasonCode: `plan_cap_exceeded:${String(MAX_PLAN_NODES + 1)}`,
           dropped: [],
           droppedCount: 0,
-          droppedTruncated: false,
+          droppedOmitted: 0,
           // The list is bounded by the compiler's own MAX_REPORTED_PLAN_CALLS (16) while the count is the population,
           // so the answer states 256 accepted calls without spelling every one of them.
           acceptedSteps: Array.from({ length: 16 }, (_, index) => `n${String(index + 1).padStart(2, "0")}`),
           acceptedStepsCount: MAX_PLAN_NODES,
+          // The list is bounded by MAX_REPORTED_PLAN_CALLS (16) while the count is the population, so the answer states
+          // 256 accepted calls and says how many the list could not spell.
+          acceptedStepsOmitted: MAX_PLAN_NODES - 16,
           rejected: [],
+          rejectedCount: 0,
+          rejectedOmitted: 0,
         });
         // A script that awaits is refused by the name of what it reached for, before it runs a single node.
         const refusedAtAwait = await execute("stardew_plan_work", {
@@ -949,14 +988,16 @@ test("a plan compiled against the live catalog reaches the Mod by the same submi
         assert.deepEqual(refusedAtAwait, {
           accepted: false,
           planStatus: "refused",
-          nodeCount: 0,
           reasonCode: "plan_script_uses_forbidden:await",
           dropped: [],
           droppedCount: 0,
-          droppedTruncated: false,
+          droppedOmitted: 0,
           acceptedSteps: [],
           acceptedStepsCount: 0,
+          acceptedStepsOmitted: 0,
           rejected: [],
+          rejectedCount: 0,
+          rejectedOmitted: 0,
         });
         assert.equal(submissions().length, 2, "a refused plan submits nothing");
       } finally {
@@ -1119,29 +1160,20 @@ test("a plan answers each node's own state by index, so a refusal cannot be read
           { state: "succeeded" },
         ];
         const answered = await execute("stardew_plan_work", { script, waitMs: 1_000 });
+        // THE THIRD STEP REFUSAL IS READABLE WITHOUT THE PER-NODE ROWS: the buckets count it and the failure line names
+        // the action and the tile, so "still running" cannot read the same as "was refused".
         assert.deepEqual(
-          (answered.nodes as readonly Record<string, unknown>[]).map(({ elapsedMs: _clock, ...rest }) => rest),
-          [
-            { index: 0, actionId: "move_to_tile", state: "succeeded", tile: { x: 5, y: 8 } },
-            { index: 1, actionId: "move_to_tile", state: "succeeded", tile: { x: 6, y: 8 } },
-            {
-              index: 2,
-              actionId: "move_to_tile",
-              state: "rejected",
-              reasonCode: "actor_held_by_modal",
-              tile: { x: 7, y: 8 },
-            },
-            { index: 3, actionId: "move_to_tile", state: "succeeded", tile: { x: 8, y: 8 } },
-          ],
-          "every node's own terminal state, at the index the caller wrote it",
+          answered.counts,
+          planCounts(4, { succeeded: 3, rejected: 1 }),
+          "four steps, three of them through and one refused",
         );
         assert.equal(answered.settled, true, "four terminal nodes are a settled batch");
         assert.equal(answered.remaining, 0);
-        // A terminal node carries no clock: nothing is still being watched.
+        assert.equal(answered.failuresCount, 1, "one refusal, grouped by the action it was written for");
         assert.deepEqual(
-          (answered.nodes as readonly Record<string, unknown>[]).filter((node) => "elapsedMs" in node),
-          [],
-          "a node that has stopped is not timed",
+          answered.failures,
+          ["move_to_tile × 1 (7,8) shown 1 of 1"],
+          "and the line names the tile she wrote, and says how much of the list it had room for",
         );
 
         // (2) The same four steps with the second one executing when the bound expires: the answer says HOW MANY are
@@ -1151,20 +1183,13 @@ test("a plan answers each node's own state by index, so a refusal cannot be read
         const running = await execute("stardew_plan_work", { script, waitMs: 250 });
         assert.equal(running.settled, false, "a batch still in the world has not settled");
         assert.equal(running.remaining, 3, "and says how many steps are still to get through");
-        const runningNodes = running.nodes as readonly Record<string, unknown>[];
+        // NOTHING IS COUNTED AS DONE THAT IS NOT: one succeeded, three still unsettled - which is what keeps "still
+        // running" distinguishable from "never started" without the rows.
         assert.deepEqual(
-          runningNodes.map((node) => node.state),
-          ["succeeded", "running", "pending", "pending"],
-          "each node keeps its own state: nothing is reported as done that is not",
+          running.counts,
+          planCounts(4, { succeeded: 1, unsettled: 3 }),
+          "each step keeps its own state, in the buckets",
         );
-        const clock = runningNodes[1]?.elapsedMs;
-        assert.equal(
-          typeof clock,
-          "number",
-          'the node the plan is on is timed, so "still running" is distinguishable from "stopped moving"',
-        );
-        assert.ok((clock as number) >= 0);
-        assert.equal("elapsedMs" in (runningNodes[0] as object), false, "the finished node carries no clock");
 
         // (3) An identical resubmission: the Mod answers `idempotent` with the journal it already has, so the refusal
         // comes back as a refusal. A caller that read only `accepted` would submit the same work a fourth time.
@@ -1179,8 +1204,8 @@ test("a plan answers each node's own state by index, so a refusal cannot be read
         const resubmitted = await execute("stardew_plan_work", { script, waitMs: 1_000 });
         assert.equal(resubmitted.accepted, true, "the Mod did accept the program the first time");
         assert.equal(resubmitted.submitted, "idempotent", "and says the second submission was the same program");
-        assert.equal((resubmitted.nodes as readonly Record<string, unknown>[])[2]?.state, "rejected");
-        assert.equal((resubmitted.nodes as readonly Record<string, unknown>[])[2]?.reasonCode, "actor_held_by_modal");
+        assert.equal((resubmitted.counts as Record<string, number>).rejected, 1, "the journal refusal is still counted");
+        assert.equal(resubmitted.failuresCount, 1, "and still named");
         assert.equal(resubmitted.remaining, 0);
       } finally {
         await materialized?.close();
@@ -1366,17 +1391,16 @@ test(
           assert.equal(short.settled, true, "so the batch is answered terminal, in this answer");
           assert.equal(short.remaining, 0);
           assert.deepEqual(
-            (short.nodes as readonly Record<string, unknown>[]).map(({ elapsedMs: _clock, ...rest }) => rest),
-            [
-              { index: 0, actionId: "move_to_tile", state: "succeeded", tile: { x: 5, y: 8 } },
-              { index: 1, actionId: "move_to_tile", state: "succeeded", tile: { x: 6, y: 8 } },
-            ],
-            "every step at the index the caller wrote it, in the Mod's own terminal state",
+            short.counts,
+            planCounts(2, { succeeded: 2 }),
+            "every step is terminal, and the buckets say which",
           );
+          // THE HELD READ IS NOT REPUBLISHED beside the answer: what the wait PROVED is published (settled, waitedMs,
+          // snapshotChanged), and the program itself is what stardew_action_program_status is for.
           assert.equal(
-            (short.status as Readonly<{ code: string }>).code,
-            "found",
-            "and the observation a status call would have fetched",
+            (short.waited as Readonly<{ settled: boolean }>).settled,
+            true,
+            "the held read proved the plan stopped, in the answer that held it",
           );
           // (3) THE ESCAPE HATCH: `waitMs: 0` keeps the turn free even for a plan that would have been held - the caller that
           // is about to stop or steer says so.
