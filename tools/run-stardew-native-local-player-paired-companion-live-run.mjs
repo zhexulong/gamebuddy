@@ -1500,7 +1500,10 @@ function runIdentity(startedAtMs) {
  * fresh game runtime session gets a fresh Pi session under the identity's own paths. That is the strongest boundary the
  * harness supports, and it is stated in the trace (`session_boundary`) rather than implied.
  */
-const S2_DISPATCH_WAIT_MS = DIALOGUE_REPLY_WINDOW_MS;
+// S2'S OWN BUDGET, and not the dialogue window: her turn has to reach the bridge, which this file measures at 40-120 s, so
+// reusing the 100 s reply window here would refuse a legitimate slow dispatch. Measured 2026-12-01: the commit that pointed
+// this constant at the shared window called it one fact with two spellings, but 150 s and 100 s are different budgets.
+const S2_DISPATCH_WAIT_MS = Number(process.env.GAMEBUDDY_S2_DISPATCH_WAIT_MS ?? 150_000);
 
 /** How long a spoken line may take to become an execution. Her own turn has to reach the bridge, which is measured at
  * 40-120 s on this machine; a slice's 180 s budget is the ceiling, so this sits under it rather than over it. */
@@ -3627,11 +3630,12 @@ export async function runPairedLiveRun({
     // published under one name, `spokenLines`, so "we said it" and "she heard it" could not be told apart.
     armedLines: spokeCount,
     arrivedLines: dialogueResults.filter((entry) => entry?.reply?.arrived === true).length,
+    // ONE SPELLING: `answeredGates` used to be this same filter written a second time, so a reader had to prove the two agreed.
+
     taskLinesArmed: dayMaxLineArmed.filter((armed) => armed === true).length,
     taskLinesArrived: dayLineArrivalCount(),
       askedGates: dialogueResults.length,
-      answeredGates: dialogueResults.filter((entry) => entry.reply?.arrived === true).length,
-      herBedtime: s3HerBedtime,
+        herBedtime: s3HerBedtime,
       hostSleptAfterHerBedtime: s3HerBedtime?.ready === true && s3HostSlept === true,
       // THE CO-OP READING THIS TOPOLOGY ALONE HAS: the two bodies on ONE game clock, and the stretch where he acted and she did not.
       concurrentOnTheGameClock: describeConcurrentClock({
