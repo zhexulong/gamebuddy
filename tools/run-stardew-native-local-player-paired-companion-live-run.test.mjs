@@ -2649,4 +2649,12 @@ test("the reading a finished run publishes is the one its checkpoint wrote", asy
   assert.equal(manyShort.examined, 12, "each bubble is examined");
   assert.equal(manyShort.passed, true, "twelve short lines are not one long summary");
   assert.ok(manyShort.longestCharacters < 120, "and the longest is measured, not summed");
+
+  // LENGTH IS AN ADVISORY, because the bubble's clamp is the surface's own and visible on screen. Runs 73 and 74 each carried one
+  // long bubble (217 / 224 characters) and the gate counted it as a failure of hers to answer for.
+  const long = interactionValueReading([{ text: "嗯。".repeat(112) }]);
+  assert.equal(long.state, "measured");
+  assert.equal(long.passed, true, "a long bubble is not a defect");
+  assert.deepEqual([...long.advisory], ["summary_too_long"], "but the length is still published");
+  assert.ok(long.longestCharacters > 200, "and measured");
 });

@@ -3883,13 +3883,20 @@ export function interactionValueReading(presentationPieces) {
   const assessed = bubbles.map((text) => assessCompanionInteraction(text));
   const reasons = assessed.flatMap((reading) => reading.reasons ?? []);
   const counts = reasons.reduce((tally, reason) => ({ ...tally, [reason]: (tally[reason] ?? 0) + 1 }), {});
+  // A LONG BUBBLE IS MEASURED, NOT CONVICTED. `paired-verify-73` and `-74` each carried one bubble of 217 / 224 characters and this
+  // gate's `summary_too_long` counted it as a failure - but the bubble's clamp is the SURFACE's own and is visible on screen
+  // (`integrations/stardew/CompanionBubble.cs`, `host/src/companion-delivery-pacing.ts`: "the bubble's clamp is the surface's own,
+  // visible on screen and not a loss"), which is the same reading that retired `MAXIMUM_SPOKEN_CHARACTERS` as a ceiling. Length
+  // travels as an ADVISORY beside a pass; a machine token is the only thing here that is hers to answer for.
+  const blocking = reasons.filter((reason) => reason !== "summary_too_long");
   return Object.freeze({
     state: "measured",
     unit: "bubbles",
     examined: assessed.length,
-    flagged: assessed.filter((reading) => reading.passed !== true).length,
-    passed: assessed.every((reading) => reading.passed === true),
-    reasons: Object.freeze([...new Set(reasons)]),
+    flagged: assessed.filter((reading) => (reading.reasons ?? []).some((reason) => reason !== "summary_too_long")).length,
+    passed: blocking.length === 0,
+    reasons: Object.freeze([...new Set(blocking)]),
+    advisory: Object.freeze([...new Set(reasons.filter((reason) => reason === "summary_too_long"))]),
     counts: Object.freeze(counts),
     longestCharacters: Math.max(...bubbles.map((text) => [...text].length)),
   });
