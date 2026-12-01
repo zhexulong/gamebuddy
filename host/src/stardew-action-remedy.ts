@@ -363,6 +363,9 @@ const REFUSAL_ANSWERS: readonly RefusalAnswer[] = Object.freeze([
       "native_transition_uncertain",
       "navigation_warp_postcondition_mismatch",
       "navigation_warp_source_mismatch",
+      // The engine moved her mid-leg: the same answer as a mismatched postcondition - nothing was measured on the arrival,
+      // so re-issuing it could move her twice.
+      "navigation_warp_phase_mismatch",
       "navigation_commit_exception",
       "navigation_deadline_expired_after_warp",
       "navigation_cancelled_after_warp_child",
