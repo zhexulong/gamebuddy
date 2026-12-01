@@ -60,6 +60,11 @@ internal static class TileAreaQuery
         ("watered", "TileAreaQuery.DescribeTile", null),
         ("crop", "TileAreaQuery.DescribeTile", null),
         ("passable", "StardewBodyController.IsWalkableTile", null),
+        ("treeSpecies", "TileAreaQuery.DescribeTile", null),
+        ("treeGrowthStage", "TileAreaQuery.DescribeTile", null),
+        ("treeMoss", "TileAreaQuery.DescribeTile", null),
+        ("treeStump", "TileAreaQuery.DescribeTile", null),
+        ("treeTapped", "TileAreaQuery.DescribeTile", null),
     };
 
     /// <summary>
