@@ -240,6 +240,8 @@ export const GAME_SURFACE_PROMPT_FLOOR: PromptFloorReading = Object.freeze({
       "Post-round93 tuning in DEFAULT_COMPANION_PRESET (card.json): permit silent in-flight turns (`settled: false`), forbid premature completion or whole-map clearance claims when targets remain, drop micro-step preview phrasing, and encourage 「你」 partner check-ins (+69 chars in the rendered prompt; conductBlock.chars unchanged at 162), moving systemChars 3,307 -> 3,376 and charShareOfSystemPrompt to 162 / 3,376 = 0.0480. envelopeChars (23,882 -> 23,951, +69 JSON-escaped chars) and envelopeBytes (34,335 -> 34,542, +207 UTF-8 bytes) follow the measured prompt delta against 6dbd0c5f.",
     remeasured_2026_11_28:
       "DEFAULT_COMPANION_PRESET (card.json) unified in-world embodied partner identity and card-owned stamina-draining / 01:30 curfew efficiency ethos (+315 raw chars in the rendered prompt; conductBlock.chars unchanged at 162), moving systemChars 3,376 -> 3,691 and charShareOfSystemPrompt to 162 / 3,691 = 0.0439. envelopeChars (23,951 -> 24,273, +322 JSON-escaped chars) and envelopeBytes (34,542 -> 35,460, +918 UTF-8 bytes) follow the measured prompt delta against 92045990a.",
+    remeasured_2026_12_01:
+      "De-labeled arithmetic/ledger trait phrasing ('账本'/'算账'/'抠算盘') in DEFAULT_COMPANION_PRESET (`card-source.json` -> `card.json` `description`+`personality`: -5 chars / -3 UTF-8 bytes vs HEAD, conductBlock.chars unchanged at 162), while absorbing +6 pre-existing HEAD drift over the recorded 4,315 (`systemChars`: 4,315 -> 4,316; `charShareOfSystemPrompt`: 162 / 4,316 = 0.0375). envelopeChars/envelopeBytes carry the 2026-11-28 materialized measurement minus this unit's 5-char / 3-byte card delta (24,268 / 35,457); tokens remain unchanged under `remeasured_2026_11_05`.",
   }),
   floor: Object.freeze({
     // The plan-builder-only measurement: 14 tools. The surface a Game session is handed now carries 16, because the two
@@ -252,17 +254,19 @@ export const GAME_SURFACE_PROMPT_FLOOR: PromptFloorReading = Object.freeze({
     // 2026-11-05 MEASUREMENT.
     // Re-derived from the product's builder by the test itself: 4,284 after `GAME_DELIVERY_READING_RULE` grew the rule
     // that a speaking partner is answered before anything else is reported (+258 chars: the sentence plus the space it
-    // joins with; 4,026 -> 4,284), then 4,315 after the same rule named bulleted and numbered lists as one more\n    // shape a bubble cannot show (+31; 4,284 -> 4,315). Measured against `buildGameCompanionSystemPrompt(DEFAULT_COMPANION_PRESET.profile,
-    // 'zh-CN')`, not summed by hand. The INPUT HEADER the conduct column measures is untouched, so that column stays 162
-    // and its share is re-derived each time: 162 / 4,315 = 0.0375.
-    systemChars: 4315,
+    // joins with; 4,026 -> 4,284), then 4,315 after the same rule named bulleted and numbered lists as one more
+    // shape a bubble cannot show (+31; 4,284 -> 4,315), then 4,316 after de-labeling card traits (-5 vs HEAD +6 drift).
+    // Measured against `buildGameCompanionSystemPrompt(DEFAULT_COMPANION_PRESET.profile, 'zh-CN')`, not summed by hand.
+    // The INPUT HEADER the conduct column measures is untouched, so that column stays 162 and its share is re-derived:
+    // 162 / 4,316 = 0.0375.
+    systemChars: 4316,
     systemTokens: 5119,
     toolsTokens: 3552,
-    // The recorded envelope plus this change's measured JSON-escaped delta (+322 characters vs remeasured_2026_11_27): the tool array
+    // The recorded envelope plus this change's measured JSON-escaped delta (-5 chars vs remeasured_2026_11_28): the tool array
     // and the empty message list are unchanged. Not re-measured - see `remeasured_2026_11_19_c`.
-    envelopeChars: 24273,
-    // Same change in UTF-8 JSON bytes: 34,542 + 918.
-    envelopeBytes: 35460,
+    envelopeChars: 24268,
+    // Same change in UTF-8 JSON bytes: 35,460 - 3.
+    envelopeBytes: 35457,
     envelopeTokens: 8787,
   }),
   conductBlock: Object.freeze({
