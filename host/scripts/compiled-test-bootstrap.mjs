@@ -1,3 +1,7 @@
+import { readFileSync } from "node:fs";
+import { dirname, resolve } from "node:path";
+import { fileURLToPath } from "node:url";
+
 import { bindWindowsStaleLockReclaimer } from "../dist-test/path-lock.js";
 import { createBuildWindowsStaleLockReclaimer } from "../dist-test/windows-stale-lock-reclaimer/index.js";
 
@@ -10,6 +14,40 @@ import { createBuildWindowsStaleLockReclaimer } from "../dist-test/windows-stale
  * sha256, and no `.build-test-*-aside` leftover beside them. Only the shape of the refusal changes: one named blocker
  * the phase runner can report, instead of the same import failure in every compiled test file.
  */
+/**
+ * The parked hold: `dist-test` is not a test artifact unless the test-only overlay was applied to it.
+ *
+ * <p>
+ * The overlay injects one import into the materializer's emitted copy, and nothing else in the tree produces that line.
+ * So its ABSENCE is proof that this tree came from a compiler rather than from `build-test-artifact-locked.mjs` - which
+ * is what a bare `tsc`, a recovery build, or a partially published artifact looks like. Measured 2026-12-01: such a tree
+ * answers 15 of the attestation tests with `materialized_runtime_test_observation_unavailable`, one per test that mounts
+ * a materialized runtime, and reads as a code regression rather than as the build it is.
+ * </p>
+ *
+ * <p>
+ * It is a CONTENT check and not a marker file: a marker left by an earlier build would still be there after a bare `tsc`
+ * overwrote the tree, and would vouch for an artifact nobody built.
+ * </p>
+ */
+const OVERLAY_IMPORT = "./continuity-semantic-game-runtime-materializer.test-support.js";
+
+export const testArtifactOverlayRequirement = Object.freeze({
+  code: "test_artifact_built_without_overlay",
+  requirement: `dist-test/continuity-semantic-game-runtime-materializer/continuity-semantic-game-runtime-materializer.js imports ${OVERLAY_IMPORT} (the test-only overlay's own edge; no compiler emits it)`,
+  publish: "pnpm --filter @gamebuddy/companion-host build:test (the overlay is applied by build-test-artifact-locked.mjs, which also holds the artifact lock)",
+});
+
+export function assertTestArtifactCarriesOverlay(root = resolve(dirname(fileURLToPath(import.meta.url)), "..", "dist-test")) {
+  const module = resolve(root, "continuity-semantic-game-runtime-materializer", "continuity-semantic-game-runtime-materializer.js");
+  const source = readFileSync(module, "utf8");
+  if (!source.includes(OVERLAY_IMPORT))
+    throw new Error(
+      `${testArtifactOverlayRequirement.code}: ${module} does not import ${OVERLAY_IMPORT}; ${testArtifactOverlayRequirement.publish}`,
+    );
+  return source.length;
+}
+
 export const reclaimerHelperPairRequirement = Object.freeze({
   code: "windows_stale_lock_reclaimer_unavailable",
   requirement:

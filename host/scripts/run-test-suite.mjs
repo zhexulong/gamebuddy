@@ -181,7 +181,11 @@ async function runTestPreflight() {
  * carries `.blocker`, which is what makes the phase `blocked` rather than `fail`.
  */
 async function assertBoundTestChildPreload() {
-  await import("./compiled-test-bootstrap.mjs");
+  const bootstrap = await import("./compiled-test-bootstrap.mjs");
+  // A TREE COMPILED WITHOUT THE OVERLAY IS NOT A TEST ARTIFACT, and it must say so once instead of failing fifteen tests
+  // whose only symptom is a missing observation (measured 2026-12-01 after a bare `tsc` rebuilt dist-test).
+  bootstrap.assertTestArtifactCarriesOverlay();
+  return bootstrap;
 }
 
 /**
