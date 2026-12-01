@@ -1,8 +1,9 @@
 import assert from "node:assert/strict";
-import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
+import { spawnSync } from "node:child_process";
 
 import { rejudgeStardewPairedRun } from "./rejudge-stardew-paired-run.mjs";
 
@@ -69,4 +70,40 @@ test("a day cannot claim it spoke her task while its delivery carries no turn", 
     { dayOf: 2, taskId: "a_fish_from_the_water", taskSpoken: { spoken: false, reason: "armed_but_no_turn_arrived" } },
   ]);
   assert.equal(rejudgeStardewPairedRun(root).spokenClaims.claimed, 0);
+});
+
+test("the CLI's exit code names each reason, and a complete artifact is not a failure", async () => {
+  const { exitCodeFor } = await import("./rejudge-stardew-paired-run.mjs");
+  const measured = { state: "measured" };
+  const base = { dialogue: measured, observation: measured, readings: { missing: [] }, spokenClaims: { unsupported: [] } };
+
+  assert.equal(
+    exitCodeFor({ ...base, readings: { missing: ["hostMemory"] } }),
+    1,
+    "a reading that reached the checkpoint and not the artifact has to fail the CLI, not pass quietly",
+  );
+  assert.equal(
+    exitCodeFor({ ...base, spokenClaims: { unsupported: [{ day: 2 }] } }),
+    1,
+    "a day that says it spoke her task with nothing coming back is a claim without evidence",
+  );
+  assert.equal(exitCodeFor({ ...base, dialogue: { state: "missing" } }), 2, "an unreadable run is not a verdict");
+  assert.equal(exitCodeFor(base), 0, "a complete artifact is not a failure");
+});
+
+test("the CLI still refuses a directory it cannot read, and never rewrites the report", () => {
+  const dir = mkdtempSync(join(tmpdir(), "rejudge-cli-"));
+  const trace = join(dir, "trace");
+  mkdirSync(trace, { recursive: true });
+  const reportPath = join(trace, "paired-report.json");
+  writeFileSync(reportPath, JSON.stringify({ state: "failed", reasonCode: "x", days: [], readings: {}, multiplayer: {} }));
+  const before = readFileSync(reportPath, "utf8");
+  const run = spawnSync(process.execPath, [join("tools", "live-run", "game", "rejudge-stardew-paired-run.mjs"), dir], {
+    encoding: "utf8",
+  });
+  assert.equal(run.status, 2, "a run whose dialogue and observation cannot be read is not_measured, exit 2");
+  const printed = JSON.parse(run.stdout);
+  assert.notEqual(printed.dialogue?.state, "measured");
+  assert.equal(readFileSync(reportPath, "utf8"), before, "a rejudge never rewrites the artifact it reads");
+  rmSync(dir, { recursive: true, force: true });
 });

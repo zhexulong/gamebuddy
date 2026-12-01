@@ -158,6 +158,22 @@ export function rejudgeStardewPairedRun(root) {
   };
 }
 
+/**
+ * WHAT THE CLI'S EXIT CODE MEANS, in one place a test can read.
+ *
+ * The code was inline in the `else` branch, so the only way to observe it was to build a run directory complete enough for the
+ * dialogue and observation readers - and the branch that names a missing published reading was therefore never exercised.
+ * Returning the code instead lets each reason be asserted on its own, while the CLI stays a caller of it.
+ */
+export function exitCodeFor(result) {
+  if (result?.dialogue?.state !== "measured" || result?.observation?.state !== "measured") return 2;
+  // A reading that reached the checkpoint and not the artifact is a defect in the report, not a quiet omission.
+  if ((result?.readings?.missing ?? []).length > 0) return 1;
+  // A day that says it spoke her task while its delivery carries no turn is a claim without evidence.
+  if ((result?.spokenClaims?.unsupported ?? []).length > 0) return 1;
+  return 0;
+}
+
 const invokedDirectly = process.argv[1] !== undefined && realpathSync(process.argv[1]) === realpathSync(new URL(import.meta.url));
 if (!invokedDirectly) {
   // imported by a test: nothing to run
@@ -167,9 +183,5 @@ if (!invokedDirectly) {
 } else {
   const result = rejudgeStardewPairedRun(resolve(process.argv[2]));
   console.log(JSON.stringify(result, null, 2));
-  if (result.dialogue?.state !== "measured" || result.observation?.state !== "measured") process.exitCode = 2;
-  // A reading that reached the checkpoint and not the artifact is a defect in the report, not a quiet omission.
-  if ((result.readings?.missing ?? []).length > 0) process.exitCode = 1;
-  // A day that says it spoke her task while its delivery carries no turn is a claim without evidence.
-  if ((result.spokenClaims?.unsupported ?? []).length > 0) process.exitCode = 1;
+  process.exitCode = exitCodeFor(result);
 }
