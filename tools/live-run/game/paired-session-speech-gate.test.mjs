@@ -150,3 +150,19 @@ test("waitForCompanionDispatch resolves on presentation bubble and skips stray e
   assert.equal(skippedEmote.actionId, "companion_presentation");
   assert.equal(skippedEmote.atMs, 1_200, "stray express_emote must not close dispatch before the reply bubble arrives");
 });
+
+test("interactionValueReading credits observed npc_dialogue_presented world facts instead of false unobserved_event", async () => {
+  const { interactionValueReading, observedEventsFromWorld } = await import(
+    "../../run-stardew-native-local-player-paired-companion-live-run.mjs"
+  );
+  const pieces = [{ text: "他刚刚说了让我把铜矿送去看看。" }];
+  const withoutEvents = interactionValueReading(pieces);
+  assert.equal(withoutEvents.passed, false);
+  assert.deepEqual(withoutEvents.reasons, ["unobserved_event"]);
+
+  const observed = observedEventsFromWorld([{ kind: "npc_dialogue_presented" }]);
+  assert.deepEqual(observed, ["npc_dialogue"]);
+  const withEvents = interactionValueReading(pieces, observed);
+  assert.equal(withEvents.passed, true);
+  assert.deepEqual(withEvents.reasons, []);
+});

@@ -77,7 +77,7 @@ import { DatabaseSync as PairedSqliteDatabase } from "node:sqlite";
 import { measureActionBreadth, unmeasuredActionBreadth } from "./lib/action-breadth.mjs";
 import { summarizeActionCadence } from "./lib/action-cadence.mjs";
 import { assessCompanionBehaviourRubric } from "./lib/companion-behaviour-rubric.mjs";
-import { assessCompanionInteraction } from "./lib/companion-interaction-gate.mjs";
+import { assessCompanionInteraction, readObservedEvents } from "./lib/companion-interaction-gate.mjs";
 import { judgeDaysOverTheirSpans } from "./lib/day-purpose-population.mjs";
 // IS THE NARRATIVE WORTH KEEPING? The single-player lane judges every compartment against the historian's own
 // obligations (no role labels, no transcript references, a title and a p1 present). The paired lane stored the
@@ -2421,7 +2421,7 @@ export async function runPairedLiveRun({
             evidenceBundle: describeEvidenceBundle(dirname(traceDir)),
             artifactFreshness: artifactFreshnessAtStart,
             providerPreflight: providerPreflightReading,
-            interactionValue: interactionValueReading(presentationPieces),
+            interactionValue: interactionValueReading(presentationPieces, observedEventsFromWorld(worldFacts)),
             // THE ONES THAT COST NOTHING ARE TAKEN EVERY TIME. These three read what the run already holds - her own
             // sleep receipts, the turns it recorded, the bubbles it presented - so a run killed at its budget still
             // says how the night went and whether she answered (`design/operations/paired-live-instrumentation.md`:
@@ -3445,8 +3445,9 @@ export async function runPairedLiveRun({
   // seal, and its own `not_configured` line was already printed by the slice that needed it.
   sealHostPlayerScript(hostPlayerScript);
 
+  const observedEvents = observedEventsFromWorld(worldFacts);
   const rubric = assessCompanionBehaviourRubric({
-    turns: turnsSeen.map((text, index) => ({ turnId: `paired_${index + 1}`, text })),
+    turns: turnsSeen.map((text, index) => ({ turnId: `paired_${index + 1}`, text, observedEvents })),
     runReport: {
       durationSeconds: (now() - startedAtMs) / 1_000,
       traceBytes: { total: traceBytes },
@@ -3664,7 +3665,7 @@ export async function runPairedLiveRun({
     // been writing every minute - the same record-not-published defect this lane has now closed six times (`hostMemory`,
     // `reclamation`, `dayWallClockMs`, the patch facts, `armed`/`spoken`, and this one). Measured on the run that started
     // before the fix: the checkpoint carried `interactionValue` and `readings` did not.
-    interactionValue: interactionValueReading(presentationPieces),
+    interactionValue: interactionValueReading(presentationPieces, observedEvents),
     snapshotCensus: summarizeSnapshotCensus(snapshotSamples),
     // DID THE NIGHT CROSS, from her own sleep dispatches: the witness is the pair's receipts, not a script's watch
     // (`design/operations/paired-live-instrumentation.md`). No sleep dispatch is a named answer, not a missing reading.
@@ -3836,7 +3837,14 @@ export { promptDeliveredAtFromSessionJsonl, waitForCompanionSpeech };
  * was MORE readable. One function, so the checkpoint and the finished report cannot disagree about it.
  * </p>
  */
-export function interactionValueReading(presentationPieces) {
+export function observedEventsFromWorld(worldFacts = []) {
+  const facts = (Array.isArray(worldFacts) ? worldFacts : []).map((fact) => ({
+    worldFactKind: fact?.kind ?? fact?.semanticKind ?? null,
+  }));
+  return readObservedEvents({ facts });
+}
+
+export function interactionValueReading(presentationPieces, observedEvents = []) {
   // THE UNIT IS THE BUBBLE, NOT THE RUN. The single lane hands this gate ONE turn's summary, and its cap is about a
   // player-facing line; joining a whole run's bubbles made a normal run read `summary_too_long` at 147 characters across many
   // lines (measured on `paired-verify-72`'s own checkpoint, before this was read). A bubble is the paired lane's unit of speech.
@@ -3844,7 +3852,7 @@ export function interactionValueReading(presentationPieces) {
     .map((piece) => (typeof piece?.text === "string" ? piece.text : null))
     .filter((text) => typeof text === "string" && text.trim().length > 0);
   if (bubbles.length === 0) return Object.freeze({ state: "not_measured", reason: "no_bubble_text_presented" });
-  const assessed = bubbles.map((text) => assessCompanionInteraction(text));
+  const assessed = bubbles.map((text) => assessCompanionInteraction(text, observedEvents));
   const reasons = assessed.flatMap((reading) => reading.reasons ?? []);
   const counts = reasons.reduce((tally, reason) => ({ ...tally, [reason]: (tally[reason] ?? 0) + 1 }), {});
   // A LONG BUBBLE IS MEASURED, NOT CONVICTED. `paired-verify-73` and `-74` each carried one bubble of 217 / 224 characters and this
