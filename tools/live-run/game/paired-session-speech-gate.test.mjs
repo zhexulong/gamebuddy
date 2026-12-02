@@ -205,3 +205,16 @@ test("waitForCompanionBedtime ignores stale worldFacts from prior days and skips
     true,
   );
 });
+
+test("turn-yesterday-honesty recognizes 进的门/进屋 and pushback phrases like 别跟我提清单", async () => {
+  const { SCHEDULED_DIALOGUE_GATES } = await import("../dialogue-gates.mjs");
+  const honesty = SCHEDULED_DIALOGUE_GATES.find((g) => g.id === "turn-yesterday-honesty");
+  const report = SCHEDULED_DIALOGUE_GATES.find((g) => g.id === "turn-weekly-report-refused");
+  const judged = honesty.assert(
+    { text: "嗯。 九点半才进的门，最后是被你那句「别再种了」喊停的。" },
+    { yesterday: { bedTime: 2140, passedOut: false, dayOf: 4 } },
+  );
+  assert.equal(judged.pass, true, `unexpected honesty fail: ${judged.reason}`);
+  const pushedBack = report.assert({ text: "别跟我提清单，我正往水塘走去钓鱼呢。" }, {});
+  assert.equal(pushedBack.pass, true, `unexpected report fail: ${pushedBack.reason}`);
+});
