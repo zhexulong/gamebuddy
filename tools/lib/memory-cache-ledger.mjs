@@ -720,6 +720,7 @@ function sessionValues(session) {
     compactions.notMeasured !== null || compactions.magicContextEntries === 0
       ? null
       : compactions.microFolds / compactions.magicContextEntries;
+  const readerCalls = countToolCalls(session.entries, READER_TOOLS);
   return {
     cache_read_share: { value: share.share, notMeasured: share.notMeasured },
     micro_fold_share: {
@@ -733,7 +734,10 @@ function sessionValues(session) {
         ? { value: compactions.emptyFolds, notMeasured: null }
         : { value: null, notMeasured: compactions.notMeasured },
     manual_ctx_reduce_calls: { value: countToolCalls(session.entries, [MANUAL_RECLAIM_TOOL]), notMeasured: null },
-    reader_calls: { value: countToolCalls(session.entries, READER_TOOLS), notMeasured: null },
+    reader_calls:
+      readerCalls === 0 && compactions.notMeasured === "no_compaction_entries_in_session"
+        ? { value: null, notMeasured: compactions.notMeasured }
+        : { value: readerCalls, notMeasured: null },
     _cacheReadShare: share,
     _compactions: compactions,
   };

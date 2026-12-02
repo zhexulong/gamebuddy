@@ -473,6 +473,40 @@ test("a session that never folded reports no micro-fold share rather than a zero
   );
 });
 
+test("a session with no compaction entries reports reader_calls as not_measured rather than below threshold", () => {
+  const runDir = tempDir();
+  const uncompactedSession = writeSession(join(runDir, "uncompacted.jsonl"), [
+    assistantToolCall("ctx_reduce"),
+    {
+      type: "message",
+      message: { role: "assistant", content: [{ type: "text", text: "好。" }], usage: { input: 10, cacheRead: 90 } },
+    },
+  ]);
+  const uncompactedLedger = collectMemoryCacheLedger({
+    runDir,
+    sessionPath: uncompactedSession,
+    sessionId: SESSION_ID,
+  });
+  const uncompactedReader = uncompactedLedger.rows.find((row) => row.id === "reader_calls");
+  assert.equal(uncompactedReader.status, NOT_MEASURED);
+  assert.equal(uncompactedReader.value, null);
+  assert.equal(uncompactedReader.notMeasured, "no_compaction_entries_in_session");
+  assert.equal(
+    uncompactedLedger.findings.some((finding) => finding.code === "reader_calls_below_threshold"),
+    false,
+  );
+
+  const compactedSession = writeSession(join(runDir, "compacted.jsonl"), [
+    assistantToolCall("ctx_reduce"),
+    fold(600, "magic-context"),
+  ]);
+  const compactedLedger = collectMemoryCacheLedger({ runDir, sessionPath: compactedSession, sessionId: SESSION_ID });
+  const compactedReader = compactedLedger.rows.find((row) => row.id === "reader_calls");
+  assert.equal(compactedReader.status, "finding");
+  assert.equal(compactedReader.value, 0);
+  assert.equal(compactedReader.violation.code, "reader_calls_below_threshold");
+});
+
 test("every row in the artifact table is a declared row, so no metric can be dropped silently", () => {
   const ledger = collectMemoryCacheLedger({});
   assert.equal(ledger.rows.length, MEASURED_ROWS.length);
