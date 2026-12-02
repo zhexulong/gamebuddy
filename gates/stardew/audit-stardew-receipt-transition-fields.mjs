@@ -114,19 +114,6 @@ export const LITERAL_TRANSITION_ALLOWANCES = Object.freeze(
       reason: "the request path admits a crab pot only while it carries no bait, so the pot was unbaited by admission",
     },
     {
-      file: "integrations/stardew/farmhandexecutioncontroller.farmingconstructionactions.cs",
-      field: "clump_removed",
-      value: "true",
-      reason:
-        "the success half of a ternary on `cleared`; the literal restates the branch the postcondition already decided",
-    },
-    {
-      file: "integrations/stardew/farmhandexecutioncontroller.farmingconstructionactions.cs",
-      field: "clump_removed",
-      value: "false",
-      reason: "the failure half of the same ternary on `cleared`; the branch condition is the measurement",
-    },
-    {
       file: "integrations/stardew/farmhandexecutioncontroller.gatheringactions.cs",
       field: "chunk_removed",
       value: "true",

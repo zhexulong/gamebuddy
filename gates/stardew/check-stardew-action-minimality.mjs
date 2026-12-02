@@ -51,7 +51,7 @@ function canonicalEffectsKey(effects) {
 }
 
 // source-invariant: Handler switch arms and FarmhandActionDefinitions.cs are the declarative routing/clearing authorities; no regex matches whitespace layout across lines of implementation logic.
-// source-expiry: Expires if handler routing and Clears metadata are both emitted directly into `action-surface.v1.json`.
+// source-expiry: when handler routing and Clears metadata are both emitted directly into `action-surface.v1.json`.
 export function parseInspectDispatchesFromHandlers(handlerFiles) {
   const inspected = new Map();
   for (const { file, text } of handlerFiles) {
@@ -66,7 +66,7 @@ export function parseInspectDispatchesFromHandlers(handlerFiles) {
 }
 
 // source-invariant: Parses only `E("<actionId>", ..., Clears(..., <occupantExpr>), ..., "<targetFamily>")` catalog declarations from `FarmhandActionDefinitions.cs`.
-// source-expiry: Expires if `Clears` occupants are serialized in `action-surface.v1.json`.
+// source-expiry: when `Clears` occupants are serialized in `action-surface.v1.json`.
 export function parseClearingDeclarations(definitionsText) {
   const declarations = new Map();
   const lines = definitionsText.split(/\r?\n/u);

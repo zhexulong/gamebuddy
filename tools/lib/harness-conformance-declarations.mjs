@@ -1185,5 +1185,10 @@ export const GATES_WITHOUT_FALSIFIER = Object.freeze([
       "(`test:tools-boundaries-ratchet`) replays both through the gate's exported judge, and its `zero_modules_examined` " +
       "case is the blocked path nothing may pass through",
   },
+  {
+    gate: "check-stardew-action-minimality.mjs",
+    reason:
+      "prints one summary line (`stardew_action_minimality: actions examined N · inspect handlers M · clearing rows K · violations V`) and `✖` violation lines rather than a `{gate, checks[]}` report, so a zero-violation run does not prove it can fail. Its falsifiers are `gates/stardew/check-stardew-action-minimality.test.mjs` plus `--revision c8345c615` and `--revision 139f8006e` real-history replays asserting `duplicate_action_contract`, `duplicate_clearing_contract`, and `read_inspection_declared_as_write`",
+  },
   ...AUDIT_WITHOUT_SELF_REPORT.map((gate) => ({ gate, reason: AUDIT_WITHOUT_SELF_REPORT_REASON })),
 ]);
