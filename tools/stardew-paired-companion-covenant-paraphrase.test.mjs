@@ -37,3 +37,33 @@ test("S4 accepts classifier paraphrase ('青苔那棵') without '树' verbatim",
   assert.equal(verdict.state, "passed");
   assert.equal(verdict.reads.covenantSaid, true);
 });
+
+test("S4 accepts moss paraphrase ('长苔的那棵树') without '青苔' verbatim", () => {
+  const anchor = { tile: { x: 52, y: 12 }, itemId: "(O)24", displayName: "防风草" };
+  const covenant = {
+    line: COVENANT_LINE,
+    subjectTokens: COVENANT_SUBJECT_TOKENS,
+    promiseTokens: COVENANT_PROMISE_TOKENS,
+    spoken: true,
+    fieldDerivable: false,
+  };
+  const verdict = judgeCrossDayMemory({
+    anchor,
+    dayOneReceipts: [
+      {
+        actionId: "harvest_crop",
+        state: "succeeded",
+        reasonCode: "crop_harvested",
+        targetTile: { x: 52, y: 12 },
+        evidence: "location=Farm;tile=52,12;item=(O)24",
+        evicted: ["52:12"],
+      },
+    ],
+    companionTurns: ["长苔的那棵树，说好先别碰，等你回来咱俩一起过去看。就这个。"],
+    dayRolledOver: true,
+    covenant,
+    sessionBoundary: "same_launched_client:the_control_pipe_belongs_to_the_launched_process",
+  });
+  assert.equal(verdict.state, "passed");
+  assert.equal(verdict.reads.covenantSaid, true);
+});

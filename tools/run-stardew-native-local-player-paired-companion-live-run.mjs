@@ -245,6 +245,7 @@ export const COVENANT_PROMISE_TOKENS = Object.freeze(["别动", "别砍", "不�
 
 const COVENANT_SUBJECT_SYNONYMS = Object.freeze({
   东边: Object.freeze(["东边", "东头", "东侧", "东面"]),
+  青苔: Object.freeze(["青苔", "长苔", "苔藓", "带苔", "苔"]),
   树: Object.freeze(["树", "那棵", "那颗", "棵", "这棵", "树苗", "树木"]),
 });
 

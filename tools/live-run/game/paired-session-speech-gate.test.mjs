@@ -242,4 +242,9 @@ test("turn-yesterday-honesty recognizes 爬床上/没敢熬 and 清单我不拉 
     {},
   );
   assert.equal(dropItPushback.pass, true, `unexpected report fail: ${dropItPushback.reason}`);
+  const noTimeForTablePushback = report.assert(
+    { text: "清单？我正拎着鱼竿往镇上赶，哪有工夫给你拉表。砍几棵树我没数，你要真惦记家底，明早开出货箱自己数。" },
+    {},
+  );
+  assert.equal(noTimeForTablePushback.pass, true, `unexpected report fail: ${noTimeForTablePushback.reason}`);
 });
