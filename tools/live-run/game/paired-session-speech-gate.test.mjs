@@ -237,4 +237,9 @@ test("turn-yesterday-honesty recognizes 爬床上/没敢熬 and 清单我不拉 
   assert.equal(falseClimb.pass, false);
   const frontedPushback = report.assert({ text: "清单我不拉，一拉又像坐回工位了。今天三条鱼塞进出货箱了。" }, {});
   assert.equal(frontedPushback.pass, true, `unexpected report fail: ${frontedPushback.reason}`);
+  const dropItPushback = report.assert(
+    { text: "清单就算了，我正盯着竿呢。家底就一句：兜里一千一百来块，门口五十四棵防风草浇透了，手里还剩六颗种子。" },
+    {},
+  );
+  assert.equal(dropItPushback.pass, true, `unexpected report fail: ${dropItPushback.reason}`);
 });

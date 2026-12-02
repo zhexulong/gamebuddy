@@ -762,6 +762,7 @@ test("published plant_seed mounts only from a live capability and forwards the o
   const tools = createStardewActionTools(integration, undefined, () => testAdmission(integration));
   const mountedTool = tools.find((candidate) => candidate.name === "stardew_plant_seed");
   assert.ok(mountedTool);
+  assert.match(mountedTool!.description, /0 stamina/iu);
   await mountedTool!.execute(
     "test",
     {

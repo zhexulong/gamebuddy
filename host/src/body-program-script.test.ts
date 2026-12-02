@@ -5971,4 +5971,5 @@ test("the description names the family the compiler binds, and the read that fil
     /stardew_observe[^;]*select:/u,
     "the read that fills it is the rectangle query, named in the same breath as the family it fills",
   );
+  assert.match(description, /sowing costs 0 stamina/u);
 });
