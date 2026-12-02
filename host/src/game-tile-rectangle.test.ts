@@ -90,6 +90,7 @@ function answered(x: number, y: number, w: number, h: number): TileAreaResult {
         treeMoss: tree ? tileX % 2 === 0 : null,
         treeStump: tree ? false : null,
         treeTapped: tree ? false : null,
+        detail: null,
       });
     }
   return {

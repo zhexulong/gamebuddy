@@ -90,6 +90,7 @@ function rowsFor(y: number, occupantKind: TileAreaRow["occupantKind"]): TileArea
       treeMoss: null,
       treeStump: null,
       treeTapped: null,
+      detail: null,
     }),
   );
 }

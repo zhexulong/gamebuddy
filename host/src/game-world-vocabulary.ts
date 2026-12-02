@@ -1442,8 +1442,25 @@ function otherFarmerSuffix(candidate: Record<string, unknown>): string {
  * answerable facts. Declared as a table so a second such family arrives without a second branch in the sentence, and so the
  * gate that reads this file by family name can see which families are worded where.
  */
+function machineTargetSuffix(candidate: Record<string, unknown>): string {
+  const parts: string[] = [];
+  const name = rowText(candidate.displayName);
+  if (name !== undefined) parts.push(boundedName(name));
+  if (candidate.collectOutputReady === true || candidate.readyForHarvest === true) {
+    parts.push("可收");
+  } else if (typeof candidate.minutesUntilReady === "number" && candidate.minutesUntilReady > 0) {
+    parts.push(`加工剩${String(candidate.minutesUntilReady)}分`);
+  } else if (typeof candidate.loadInputSlot === "number") {
+    parts.push("空闲(可投料)");
+  } else {
+    parts.push("空闲");
+  }
+  return parts.length === 0 ? "" : ` ${parts.join(" · ")}`;
+}
+
 const ROW_FAMILY_SUFFIXES: Readonly<Record<string, (row: Record<string, unknown>) => string>> = Object.freeze({
   otherFarmers: otherFarmerSuffix,
+  machineTargets: machineTargetSuffix,
 });
 
 /**
@@ -2834,6 +2851,8 @@ const IMPASSABLE_DEFAULT_KINDS: ReadonlySet<string> = new Set([
   "fence",
   "bush",
   "building",
+  "furniture",
+  "map_building",
   "resourceclump",
   "boulder",
   "log",
@@ -2872,6 +2891,8 @@ function tileOccupantWord(row: TileAreaRow): string | null {
     row.occupant === TILE_OCCUPANT_NONE ||
     row.occupant === "object" ||
     row.occupant === "resourceclump" ||
+    row.occupant === "map_buildings" ||
+    row.occupantKind === "building" ||
     row.occupant === row.occupantKind
   )
     return null;
@@ -2922,6 +2943,7 @@ function tileRowText(row: TileAreaRow, includeSurface: boolean): string {
   }
   const tree = treePresenceWords(row);
   if (tree !== null) words.push(...tree);
+  if (typeof row.detail === "string" && row.detail.trim().length > 0) words.push(row.detail.trim());
   return formatObservedEntry(`(${String(row.x)},${String(row.y)})`, words);
 }
 

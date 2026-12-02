@@ -68,6 +68,7 @@ function defaultTileRow(overrides: Readonly<Record<string, unknown>> = {}): Reco
     treeMoss: null,
     treeStump: null,
     treeTapped: null,
+    detail: null,
     ...overrides,
   };
 }
@@ -179,6 +180,7 @@ test("observation formatting standard: anti-redundancy baseline silence and conc
         treeMoss: null,
         treeStump: null,
         treeTapped: null,
+        detail: null,
       });
       const falseTree = renderOneTile({
         occupant: "tree",
@@ -340,4 +342,135 @@ test("observation formatting standard: unified single-path rendering, zero true/
   );
   assert.equal(BOOLEAN_NOISE_RE.test(kindSelect.text), false, kindSelect.text);
   assert.match(kindSelect.text, /地块 \(46,11\) 土地 \(46,12\) 泥地 已锄/u);
+});
+
+test("rectangle and target-family rendering expose Buildings, Front, furniture, counters, and machine details cleanly", () => {
+  const result = {
+    status: "answered",
+    detail: null,
+    x: 4,
+    y: 10,
+    w: 4,
+    h: 1,
+    location: "SeedShop",
+    revision: 600,
+    areaLimit: 1024,
+    rows: [
+      defaultTileRow({
+        x: 4,
+        y: 10,
+        tillable: false,
+        occupant: "tile_map_buildings",
+        occupantKind: "map_building",
+        passable: false,
+        surface: "wood",
+        detail: "交互:Buy · 前景(Front)",
+      }),
+      defaultTileRow({
+        x: 5,
+        y: 10,
+        tillable: false,
+        occupant: "furniture",
+        occupantKind: "furniture",
+        passable: true,
+        surface: "wood",
+        detail: "红色木屋地毯",
+      }),
+      defaultTileRow({
+        x: 6,
+        y: 10,
+        tillable: false,
+        occupant: "barn",
+        occupantKind: "building",
+        passable: false,
+        surface: "dirt",
+        detail: "Barn(门)",
+      }),
+      defaultTileRow({
+        x: 7,
+        y: 10,
+        tillable: false,
+        occupant: "object",
+        occupantKind: "object",
+        passable: false,
+        surface: "wood",
+        detail: "小桶 可收:咖啡",
+      }),
+    ],
+    omitted: 0,
+  } as unknown as TileAreaResult;
+
+  const answer = selectTileAreaRows(
+    result,
+    { predicates: [{ x: { from: 4, to: 7 }, y: { from: 10, to: 10 } }], tiles: [] },
+    64,
+    { x: 4, y: 10 },
+  );
+  assert.equal(BOOLEAN_NOISE_RE.test(answer.text), false, answer.text);
+  assert.match(answer.text, /map_building 1 格：\(4,10\)[^\n]*木地 交互:Buy · 前景\(Front\)(?! .*不可过)/u);
+  assert.match(answer.text, /furniture 1 格：\(5,10\) 木地 可过 红色木屋地毯/u);
+  assert.match(answer.text, /building 1 格：\(6,10\) 泥地 Barn\(门\)(?! .*不可过)/u);
+  assert.match(answer.text, /object 1 格：\(7,10\) 木地 小桶 可收:咖啡(?! .*不可过)/u);
+
+  const worldState = composeWorldState({
+    revision: 601,
+    ageTurns: 0,
+    ageMs: 0,
+    contentAgeMs: 0,
+    snapshot: {
+      schema: "gamebuddy-bridge/v1",
+      revision: 601,
+      location: "Farm",
+      tile: { x: 40, y: 12 },
+      discoveryRadius: 6,
+      stamina: 200,
+      exhausted: false,
+      health: 100,
+      actionable: true,
+      capabilities: ["machine_load", "machine_collect_output", "harvest_crop"],
+      catalogRevision: 1,
+      enabledActionIds: ["machine_load", "machine_collect_output", "harvest_crop"],
+      presentationLocale: "zh-CN",
+      timeOfDay: 900,
+      dayOfMonth: 5,
+      seasonIndex: 0,
+      year: 1,
+      machineTargets: [
+        {
+          targetId: "m1",
+          x: 41,
+          y: 12,
+          qualifiedItemId: "(BC)12",
+          displayName: "小桶",
+          readyForHarvest: true,
+          minutesUntilReady: 0,
+          collectOutputReady: true,
+        },
+        {
+          targetId: "m2",
+          x: 42,
+          y: 12,
+          qualifiedItemId: "(BC)12",
+          displayName: "小桶",
+          readyForHarvest: false,
+          minutesUntilReady: 90,
+          collectOutputReady: false,
+        },
+      ],
+      harvestTargets: [
+        {
+          targetId: "h1",
+          x: 43,
+          y: 12,
+          cropId: "24",
+          qualifiedHarvestItemId: "(O)190",
+          displayName: "花椰菜",
+          regrowsAfterHarvest: false,
+          readyForHarvest: true,
+        },
+      ],
+    } as unknown as Snapshot,
+  });
+  assert.match(worldState, /机器 \(41,12\) 小桶 · 可收 \(42,12\) 小桶 · 加工剩90分/u);
+  assert.match(worldState, /可收的作物 \(43,12\)/u);
 });

@@ -97,6 +97,15 @@ public static class TileOccupantKind
     /// <summary>A clump whose parent index the engine's own constants do not name.</summary>
     public const string ResourceClump = "resource_clump";
 
+    /// <summary>A constructed farm building footprint in <c>location.buildings</c>.</summary>
+    public const string Building = "building";
+
+    /// <summary>A placed furniture piece in <c>location.furniture</c>.</summary>
+    public const string Furniture = "furniture";
+
+    /// <summary>A fixed tile on the map's <c>Buildings</c> layer (wall, fence, counter, fixture).</summary>
+    public const string MapBuilding = "map_building";
+
     /// <summary>
     /// Every kind this vocabulary publishes for an OCCUPIED tile, and the population of
     /// <c>published_kind_no_action_clears</c>.
@@ -115,6 +124,7 @@ public static class TileOccupantKind
         Bush,
         ClumpStump, HollowLog, Meteorite, Boulder, QuarryBoulder,
         MineRock1, MineRock2, MineRock3, MineRock4, ResourceClump,
+        Building, Furniture, MapBuilding,
     };
 
     /// <summary>
@@ -142,6 +152,12 @@ public static class TileOccupantKind
             "harvest_bush harvests a bush; that is not a way through one, and nothing published opens it."),
         (ResourceClump,
             "a clump whose parent index the engine's own constants do not name; it is named rather than guessed at a tool."),
+        (Building,
+            "a farm building footprint cannot be cleared with a hand tool; walk around it or enter its door."),
+        (Furniture,
+            "furniture is picked up or moved with furniture actions rather than cleared with a tool."),
+        (MapBuilding,
+            "a fixed map wall, fence, or counter on the Buildings layer; inspect its Action or route around it."),
     };
 
     /// <summary>The reason <paramref name="kind"/> is not clearable, or null for a kind some action declares it clears.</summary>
@@ -180,6 +196,9 @@ public static class TileOccupantKind
         (FruitTree, "no_action_fells_a_fruit_tree"),
         (Bush, "engine_keeps_it_standing"),
         (ResourceClump, "engine_names_no_tool_for_it"),
+        (Building, "farm_building_footprint"),
+        (Furniture, "furniture_requires_move_action"),
+        (MapBuilding, "map_buildings_layer_fixture"),
     };
 
     /// <summary>The token for why <paramref name="kind"/> is not clearable, or null when no reason is declared for it.</summary>

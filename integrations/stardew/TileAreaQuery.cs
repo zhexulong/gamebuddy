@@ -1,7 +1,12 @@
+using System;
+using System.Collections.Generic;
 using System.Globalization;
+using System.Linq;
 using GameBuddy.Stardew.Core.Models;
 using Microsoft.Xna.Framework;
 using StardewValley;
+using StardewValley.Buildings;
+using StardewValley.Objects;
 using StardewValley.TerrainFeatures;
 
 namespace GameBuddy.Stardew;
@@ -65,6 +70,7 @@ internal static class TileAreaQuery
         ("treeMoss", "TileAreaQuery.DescribeTile", null),
         ("treeStump", "TileAreaQuery.DescribeTile", null),
         ("treeTapped", "TileAreaQuery.DescribeTile", null),
+        ("detail", "TileAreaQuery.DescribeTileDetail", null),
     };
 
     /// <summary>
@@ -144,7 +150,140 @@ internal static class TileAreaQuery
             TreeGrowthStage: tree?.growthStage.Value,
             TreeMoss: tree?.hasMoss.Value,
             TreeStump: tree?.stump.Value,
-            TreeTapped: tree?.tapped.Value);
+            TreeTapped: tree?.tapped.Value,
+            Detail: DescribeTileDetail(location, x, y, tile, soil));
+    }
+
+    internal static string? DescribeTileDetail(GameLocation location, int x, int y, Vector2 tile, HoeDirt? soil)
+    {
+        List<string> parts = new();
+        AddCropDetail(soil, parts);
+        if (location.objects.TryGetValue(tile, out StardewValley.Object? obj) && obj is not null
+            && DescribeObjectDetail(obj) is string objDetail)
+            parts.Add(objDetail);
+        AddStructureDetail(location, x, y, tile, parts);
+
+        string? action = location.doesTileHaveProperty(x, y, "Action", "Buildings");
+        if (!string.IsNullOrWhiteSpace(action))
+            parts.Add($"交互:{action.Trim()}");
+        if (location.hasTileAt(x, y, "Front"))
+            parts.Add("前景(Front)");
+
+        if (parts.Count == 0)
+            return null;
+        string joined = string.Join(" · ", parts);
+        return joined.Length <= 192 ? joined : joined[..192];
+    }
+
+    private static void AddCropDetail(HoeDirt? soil, List<string> parts)
+    {
+        if (soil?.crop is not Crop crop)
+            return;
+        string? cropName = SafeCropDisplayName(crop);
+        string growth = crop.dead.Value
+            ? "枯萎"
+            : IsCropReady(crop)
+                ? "可收"
+                : $"阶段{crop.currentPhase.Value}/{Math.Max(1, crop.phaseDays.Count - 1)}";
+        parts.Add(string.IsNullOrWhiteSpace(cropName) ? growth : $"{cropName} {growth}");
+    }
+
+    private static void AddStructureDetail(GameLocation location, int x, int y, Vector2 tile, List<string> parts)
+    {
+        if (TileOccupancy.FindFurnitureAt(location, x, y) is Furniture piece)
+        {
+            string label = SafeItemDisplayName(piece);
+            parts.Add(piece.rotations.Value > 1 ? $"{label}(朝向{piece.currentRotation.Value})" : label);
+        }
+        if (TileOccupancy.FindBuildingAt(location, tile) is Building building)
+        {
+            string name = string.IsNullOrWhiteSpace(building.buildingType.Value) ? "建筑" : building.buildingType.Value;
+            string doorTag = building.humanDoor.X + building.tileX.Value == x && building.humanDoor.Y + building.tileY.Value == y
+                ? "(门)"
+                : string.Empty;
+            string buildTag = building.daysOfConstructionLeft.Value > 0
+                ? $"(在建{building.daysOfConstructionLeft.Value}天)"
+                : string.Empty;
+            parts.Add($"{name}{doorTag}{buildTag}");
+        }
+    }
+
+    private static string? DescribeObjectDetail(StardewValley.Object obj)
+    {
+        if (obj.IsBreakableStone() || obj.IsWeeds() || obj.IsTwig())
+            return null;
+
+        string name = SafeItemDisplayName(obj);
+        bool isMachine = false;
+        try
+        {
+            isMachine = Game1.content is not null && obj.GetMachineData() is not null;
+        }
+        catch
+        {
+            isMachine = false;
+        }
+        if (isMachine)
+        {
+            if (obj.readyForHarvest.Value && obj.heldObject.Value is not null)
+                return $"{name} 可收:{SafeItemDisplayName(obj.heldObject.Value)}";
+            if (obj.heldObject.Value is not null && obj.MinutesUntilReady > 0)
+                return $"{name} 加工:{SafeItemDisplayName(obj.heldObject.Value)}(剩{obj.MinutesUntilReady}分)";
+            return $"{name} 空闲";
+        }
+
+        if (obj is Chest chest)
+        {
+            int itemCount = chest.Items.Count(item => item is not null);
+            return $"{name}({itemCount}件)";
+        }
+
+        if (obj is Sign sign && sign.displayItem.Value is not null)
+            return $"{name}:{SafeItemDisplayName(sign.displayItem.Value)}";
+
+        return name;
+    }
+
+    private static bool IsCropReady(Crop crop) =>
+        crop.currentPhase.Value >= crop.phaseDays.Count - 1
+        && (!crop.fullyGrown.Value || crop.dayOfCurrentPhase.Value <= 0);
+
+    private static string? SafeCropDisplayName(Crop crop)
+    {
+        string harvestId = crop.indexOfHarvest.Value;
+        if (string.IsNullOrWhiteSpace(harvestId))
+            return null;
+        try
+        {
+            if (Game1.objectData is not null)
+            {
+                string qualifiedId = harvestId.StartsWith("(", StringComparison.Ordinal)
+                    ? harvestId
+                    : ItemRegistry.type_object + harvestId;
+                var data = ItemRegistry.GetData(qualifiedId);
+                if (data is not null && !string.IsNullOrWhiteSpace(data.DisplayName))
+                    return data.DisplayName;
+            }
+        }
+        catch
+        {
+            // Headless fixtures without loaded content data fall back to harvest item id.
+        }
+        return harvestId;
+    }
+
+    private static string SafeItemDisplayName(Item item)
+    {
+        try
+        {
+            if (Game1.content is not null && !string.IsNullOrWhiteSpace(item.DisplayName))
+                return item.DisplayName;
+        }
+        catch
+        {
+            // Headless mocks without localized content fall back to raw Name / QualifiedItemId.
+        }
+        return !string.IsNullOrWhiteSpace(item.Name) ? item.Name : item.QualifiedItemId;
     }
 
     /// <summary>

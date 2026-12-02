@@ -5418,6 +5418,7 @@ function tileAreaRow(x: number, y: number, occupantKind: string): TileAreaRow {
     treeMoss: null,
     treeStump: null,
     treeTapped: null,
+    detail: null,
   });
 }
 

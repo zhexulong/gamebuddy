@@ -194,6 +194,7 @@ function modAnswer(request: TileAreaRequest, areaLimit: number, violation: Viola
         treeMoss: tree ? (x + y) % 3 === 0 : null,
         treeStump: tree ? facts.occupantKind === "tree_stump" : null,
         treeTapped: tree ? false : null,
+        detail: null,
       };
       if (violation?.drop !== undefined) delete row[violation.drop];
       rows.push(row as unknown as TileAreaRow);

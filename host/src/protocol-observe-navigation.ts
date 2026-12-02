@@ -123,6 +123,7 @@ export type TileAreaRow = Readonly<{
   treeMoss: boolean | null;
   treeStump: boolean | null;
   treeTapped: boolean | null;
+  detail: string | null;
 }>;
 
 /**
@@ -480,6 +481,7 @@ function isTileAreaRow(value: unknown): value is TileAreaRow {
       "treeMoss",
       "treeStump",
       "treeTapped",
+      "detail",
     ]) &&
     Number.isSafeInteger(value.x) &&
     Number.isSafeInteger(value.y) &&
@@ -501,7 +503,8 @@ function isTileAreaRow(value: unknown): value is TileAreaRow {
     // there without that state; a validator that coerced one into the other is the defect this row was grown to fix.
     (value.treeMoss === null || typeof value.treeMoss === "boolean") &&
     (value.treeStump === null || typeof value.treeStump === "boolean") &&
-    (value.treeTapped === null || typeof value.treeTapped === "boolean")
+    (value.treeTapped === null || typeof value.treeTapped === "boolean") &&
+    (value.detail === null || isBoundedNonEmptyString(value.detail, 256))
   );
 }
 

@@ -49,5 +49,6 @@ public sealed record BridgeTileAreaRow(
     [property: JsonIgnore(Condition = JsonIgnoreCondition.Never)] int? TreeGrowthStage,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.Never)] bool? TreeMoss,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.Never)] bool? TreeStump,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.Never)] bool? TreeTapped
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.Never)] bool? TreeTapped,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.Never)] string? Detail
 );

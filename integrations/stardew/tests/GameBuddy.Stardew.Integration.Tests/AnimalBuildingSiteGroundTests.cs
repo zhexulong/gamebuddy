@@ -214,7 +214,7 @@ public sealed class AnimalBuildingSiteGroundTests
         ModEntry.PlaySessionAnimalFootprintWall(world.Farm, new Vector2(2, 0), out _, out _)
             .Should().Be(ModEntry.PlaySessionAnimalNotPlaceableRefusal, "water is not ground a house stands on");
         ModEntry.PlaySessionAnimalFootprintWall(world.Farm, new Vector2(3, 0), out _, out _)
-            .Should().Be(ModEntry.PlaySessionAnimalNotPlaceableRefusal, "a Buildings-layer wall is the map's own refusal");
+            .Should().Be(TileOccupantKind.MapBuilding, "a Buildings-layer wall is classified as map_building");
         ModEntry.PlaySessionAnimalFootprintWall(world.Farm, new Vector2(16, 0), out _, out _)
             .Should().Be(ModEntry.PlaySessionAnimalOffMapRefusal, "a tile the map does not hold names the map, not the ground");
     }

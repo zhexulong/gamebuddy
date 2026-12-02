@@ -6397,7 +6397,8 @@
         "treeGrowthStage",
         "treeMoss",
         "treeStump",
-        "treeTapped"
+        "treeTapped",
+        "detail"
       ],
       "properties": {
         "x": {
@@ -6461,6 +6462,11 @@
           "minLength": 1,
           "maxLength": 96,
           "description": "Concrete ground surface classification from `GroundSurface` (`soil`, `dirt`, `grass`, `stone`, `wood`, `path`, `water`, or `not_measured:<x>,<y>:<why>`), shared with `soilTiles[].surface`."
+        },
+        "detail": {
+          "type": ["string", "null"],
+          "maxLength": 256,
+          "description": "Concise visual and functional detail at this tile: crop name and growth/readiness, machine status/held product, chest item count, furniture/building identity, Buildings-layer Action (e.g. shop counter Buy), or Front-layer overhang."
         }
       }
     },

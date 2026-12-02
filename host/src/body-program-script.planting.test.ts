@@ -169,6 +169,7 @@ function readOf(rectangle: Readonly<{ x: number; y: number; w: number; h: number
           treeMoss: null,
           treeStump: null,
           treeTapped: null,
+          detail: null,
         }),
       );
   const retained = retainTileRead(

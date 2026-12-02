@@ -246,6 +246,49 @@ public sealed class TileAreaQueryTests
     }
 
     /// <summary>
+    /// <c>Buildings</c>/<c>Front</c> map layers, placed furniture/buildings, and rich tile detail
+    /// (<c>Chest</c>, shop counter <c>Action:Buy</c>, <c>Front</c> overhang) all travel in the rectangle answer.
+    /// </summary>
+    [Fact]
+    public void LayerChannelsFurnitureBuildingsAndDetailsArePublished()
+    {
+        using TillSoilRefusalNamingTests.TillSoilHarness harness = TillSoilRefusalNamingTests.TillSoilHarness.Create();
+        harness.PlaceObject(10, 5, new StardewValley.Objects.Chest());
+        var furniture = new StardewValley.Objects.Furniture { ItemId = "1226", Name = "Oak Chair" };
+        typeof(StardewValley.Item).GetField("_qualifiedItemId", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Public)!
+            .SetValue(furniture, "(F)1226");
+        typeof(StardewValley.Item).GetField("_contextTags", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)!
+            .SetValue(furniture, new HashSet<string>(System.StringComparer.OrdinalIgnoreCase));
+        typeof(StardewValley.Item).GetField("_contextTagsDirty", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)!
+            .SetValue(furniture, false);
+        ((Netcode.NetVector2)typeof(StardewValley.Object).GetField("tileLocation")!.GetValue(furniture)!).Value = new Vector2(11, 5);
+        furniture.boundingBox.Value = new Rectangle(11 * 64, 5 * 64, 64, 64);
+        furniture.HasBeenInInventory = true;
+        harness.Location.furniture.Add(furniture);
+        xTile.Layers.Layer buildingsLayer = harness.Location.map.GetLayer("Buildings");
+        xTile.Tiles.TileSheet? sheet = harness.Location.map.TileSheets.FirstOrDefault();
+        if (sheet is not null)
+        {
+            buildingsLayer.Tiles[12, 5] = new xTile.Tiles.StaticTile(buildingsLayer, sheet, xTile.Tiles.BlendMode.Alpha, 1);
+            harness.Location.setTileProperty(12, 5, "Buildings", "Action", "Buy");
+            xTile.Layers.Layer frontLayer = harness.Location.map.GetLayer("Front");
+            frontLayer.Tiles[13, 5] = new xTile.Tiles.StaticTile(frontLayer, sheet, xTile.Tiles.BlendMode.Alpha, 2);
+        }
+
+        BridgeTileAreaQueryResult answer = TileAreaQuery.Answer(Game1.player, 10, 5, 4, 1, Revision);
+        answer.Rows![0].Detail.Should().Contain("(0件)");
+        answer.Rows![1].OccupantKind.Should().Be("furniture");
+        answer.Rows![1].Detail.Should().NotBeNullOrWhiteSpace();
+        if (sheet is not null)
+        {
+            answer.Rows![2].OccupantKind.Should().Be("map_building");
+            answer.Rows![2].Detail.Should().Contain("交互:Buy");
+            answer.Rows![3].OccupantKind.Should().Be("none");
+            answer.Rows![3].Detail.Should().Contain("前景(Front)");
+        }
+    }
+
+    /// <summary>
     /// No world, no rectangle: a query that cannot read the world says so instead of answering an empty list, because
     /// "these sixty tiles hold nothing" and "I could not look" are different facts.
     /// </summary>

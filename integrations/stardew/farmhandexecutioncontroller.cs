@@ -2562,7 +2562,7 @@ this.navigationApproachNative is null && this.navigationLifecycleTestAuthorizati
         foreach (StardewValley.NPC character in location.characters)
             if (character.TilePoint.X == x && character.TilePoint.Y == y)
                 return DescribeOccupantKind(character);
-        return "none";
+        return TileOccupancy.DescribeRuntimeStructureOccupant(location, x, y, tile, DescribeOccupantKind);
     }
 
     /// <summary>

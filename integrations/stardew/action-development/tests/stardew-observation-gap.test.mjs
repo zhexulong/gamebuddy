@@ -330,14 +330,10 @@ test("a source that reads the tile Action property does not report that channel"
   const coverage = tileChannelCoverage({ sources: readBoth, decompiled: DECOMPILED });
   assert.deepEqual(
     coverage.rows.map((row) => [row.id, row.readBy]),
-    [
-      ["Action", 1],
-      ["TouchAction", 0],
-      ["Buildings", 1],
-    ],
+    [["Action", 1], ["TouchAction", 0], ["Buildings", 1], ["Front", 0]],
   );
   const report = observe({ sources: readBoth });
-  assert.deepEqual(report.tileChannels.neverRead, ["TouchAction"]);
+  assert.deepEqual(report.tileChannels.neverRead, ["TouchAction", "Front"]);
   assert.ok(report.findings.some((finding) => finding.code === "tile_channel_never_read:TouchAction"));
   assert.ok(!report.findings.some((finding) => finding.code === "tile_channel_never_read:Action"));
 });
@@ -348,7 +344,7 @@ test("a channel named only in a comment is not a read, and a channel the engine 
     `    private static string? Nothing(GameLocation location) => null;`,
   ]);
   const report = observe({ sources: commented });
-  assert.deepEqual(report.tileChannels.neverRead, ["Action", "TouchAction", "Buildings"]);
+  assert.deepEqual(report.tileChannels.neverRead, ["Action", "TouchAction", "Buildings", "Front"]);
 
   const drifted = observe({
     decompiled: { ...DECOMPILED, "MineShaft.cs": "public class MineShaft { }" },
@@ -476,6 +472,7 @@ test("a handler mutation no published row carries is reported, and the ratchet r
     "tile_channel_never_read:Action",
     "tile_channel_never_read:TouchAction",
     "tile_channel_never_read:Buildings",
+    "tile_channel_never_read:Front",
     "mutation_not_observable:rotate_furniture:rotation",
     ],
   );
@@ -729,7 +726,7 @@ test("the human summary names each section and every ungranted gap, on the same 
 
   assert.match(text, /observation gaps: 5 engine collections/);
   assert.match(text, /A collections\s+1 read, 4 never read \(buildings, furniture, animals, Game1\.locations\)/);
-  assert.match(text, /B tile channels\s+0 read, 3 never read/);
+  assert.match(text, /B tile channels\s+0 read, 4 never read/);
   assert.match(text, /C addressability\s+1 target-bearing actions, 0 without a published family/);
   assert.match(text, /D postconditions\s+0 handlers/);
   assert.match(text, /E publication\s+0 advertisement gates over 0 families, 0 family\/action pair\(s\) gated off/);
@@ -2126,8 +2123,8 @@ test("the scene layer on the real tree: the engine's own questions, and the reds
   // than only that the count moved.
   const vocabulary = report.scene.tileVocabulary;
   assert.equal(vocabulary.rows.length, 27);
-  assert.equal(vocabulary.asked.length, 17);
-  assert.equal(vocabulary.withheld.length, 10);
+  assert.equal(vocabulary.asked.length, 18);
+  assert.equal(vocabulary.withheld.length, 9);
   assert.deepEqual(
     vocabulary.undecided,
     [],

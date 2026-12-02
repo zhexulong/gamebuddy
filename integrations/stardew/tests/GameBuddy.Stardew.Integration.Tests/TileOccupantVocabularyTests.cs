@@ -175,7 +175,17 @@ public sealed class TileOccupantVocabularyTests
     [Fact]
     public void TheKindsNothingClearsCarryAReason()
     {
-        foreach (string kind in new[] { TileOccupantKind.OtherObject, TileOccupantKind.Bush, TileOccupantKind.Terrain, TileOccupantKind.FruitTree, TileOccupantKind.ResourceClump })
+        foreach (string kind in new[]
+        {
+            TileOccupantKind.OtherObject,
+            TileOccupantKind.Bush,
+            TileOccupantKind.Terrain,
+            TileOccupantKind.FruitTree,
+            TileOccupantKind.ResourceClump,
+            TileOccupantKind.Building,
+            TileOccupantKind.Furniture,
+            TileOccupantKind.MapBuilding,
+        })
         {
             ClearingActionSurface.ClearersOf(kind, FarmhandActionCatalog.Registrations).Should().BeEmpty(
                 $"{kind} is declared unclearable, so no declaration may name it");

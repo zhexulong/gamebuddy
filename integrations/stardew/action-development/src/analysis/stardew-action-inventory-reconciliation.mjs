@@ -1637,45 +1637,23 @@ export function collectionCoverage({ discoveries, population }) {
 export const TILE_CHANNELS = Object.freeze([
   Object.freeze({
     id: "Action",
-    engine: {
-      file: "GameLocation.cs",
-      site: "GameLocation.checkAction (doesTileHaveProperty(..., \"Action\", \"Buildings\"))",
-      evidence: /doesTileHaveProperty\([^;\n]{0,120}?"Action"/u,
-    },
-    reads: Object.freeze([
-      /(?:Properties|properties)\s*\??\s*\[\s*"Action"\s*\]\s*(?!=[^=])/u,
-      /\.\s*TryGetValue\(\s*"Action"/u,
-      /\.\s*ContainsKey\(\s*"Action"/u,
-      /doesTileHaveProperty\([^;\n]{0,160}?"Action"/u,
-    ]),
+    engine: { file: "GameLocation.cs", site: 'GameLocation.checkAction (doesTileHaveProperty(..., "Action", "Buildings"))', evidence: /doesTileHaveProperty\([^;\n]{0,120}?"Action"/u },
+    reads: Object.freeze([/(?:Properties|properties)\s*\??\s*\[\s*"Action"\s*\]\s*(?!=[^=])/u, /\.\s*TryGetValue\(\s*"Action"/u, /\.\s*ContainsKey\(\s*"Action"/u, /doesTileHaveProperty\([^;\n]{0,160}?"Action"/u]),
   }),
   Object.freeze({
     id: "TouchAction",
-    engine: {
-      file: "GameLocation.cs",
-      site: "GameLocation.performTouchAction (doesTileHaveProperty(..., \"TouchAction\", \"Back\"))",
-      evidence: /doesTileHaveProperty\([^;\n]{0,120}?"TouchAction"/u,
-    },
-    reads: Object.freeze([
-      /(?:Properties|properties)\s*\??\s*\[\s*"TouchAction"\s*\]\s*(?!=[^=])/u,
-      /\.\s*TryGetValue\(\s*"TouchAction"/u,
-      /\.\s*ContainsKey\(\s*"TouchAction"/u,
-      /doesTileHaveProperty\([^;\n]{0,160}?"TouchAction"/u,
-    ]),
+    engine: { file: "GameLocation.cs", site: 'GameLocation.performTouchAction (doesTileHaveProperty(..., "TouchAction", "Back"))', evidence: /doesTileHaveProperty\([^;\n]{0,120}?"TouchAction"/u },
+    reads: Object.freeze([/(?:Properties|properties)\s*\??\s*\[\s*"TouchAction"\s*\]\s*(?!=[^=])/u, /\.\s*TryGetValue\(\s*"TouchAction"/u, /\.\s*ContainsKey\(\s*"TouchAction"/u, /doesTileHaveProperty\([^;\n]{0,160}?"TouchAction"/u]),
   }),
   Object.freeze({
     id: "Buildings",
-    engine: {
-      file: "MineShaft.cs",
-      site: 'MineShaft.checkAction (switch (getTileIndexAt(tileLocation, "Buildings", "mine")))',
-      evidence: /getTileIndexAt\([^;\n]{0,80}?"Buildings"/u,
-    },
-    reads: Object.freeze([
-      /GetLayer\(\s*"Buildings"\s*\)/u,
-      /getTileIndexAt\([^;\n]{0,120}?"Buildings"/u,
-      /doesTileHaveProperty\([^;\n]{0,160}?"Buildings"/u,
-      /GetTilePropertySplitBySpaces\([^;\n]{0,120}?"Buildings"/u,
-    ]),
+    engine: { file: "MineShaft.cs", site: 'MineShaft.checkAction (switch (getTileIndexAt(tileLocation, "Buildings", "mine")))', evidence: /getTileIndexAt\([^;\n]{0,80}?"Buildings"/u },
+    reads: Object.freeze([/GetLayer\(\s*"Buildings"\s*\)/u, /getTileIndexAt\([^;\n]{0,120}?"Buildings"/u, /doesTileHaveProperty\([^;\n]{0,160}?"Buildings"/u, /GetTilePropertySplitBySpaces\([^;\n]{0,120}?"Buildings"/u]),
+  }),
+  Object.freeze({
+    id: "Front",
+    engine: { file: "GameLocation.cs", site: 'GameLocation.hasTileAt (layer "Front" foreground draw/occlusion)', evidence: /hasTileAt\([^;\n]{0,120}?"Front"/u },
+    reads: Object.freeze([/GetLayer\(\s*"Front"\s*\)/u, /hasTileAt\([^;\n]{0,120}?"Front"/u, /doesTileHaveProperty\([^;\n]{0,160}?"Front"/u]),
   }),
 ]);
 
@@ -3172,7 +3150,6 @@ export const SCENE_WITHHELD_TILES = Object.freeze({
     'draw order: hasTileAt("AlwaysFront") asks whether the overlay layer holds anything so the engine can order sprites, and no action, target or legality rule reads it - the layer is presentation, not a fact she acts on',
   alwaysfront2: 'the same draw-order question on the second overlay layer (hasTileAt("AlwaysFront2"))',
   alwaysfront3: 'the same draw-order question on the third overlay layer (hasTileAt("AlwaysFront3"))',
-  front: 'draw order: hasTileAt("Front") asks whether anything is drawn in front of the actor on this tile',
   "paths.order":
     'draw order for the Paths layer (doesTileHaveProperty(..., "Order", "Paths")): the value is a sort key the renderer consumes, so publishing it would publish the painter\'s index rather than a world fact',
   "back.lockeddoormessage":

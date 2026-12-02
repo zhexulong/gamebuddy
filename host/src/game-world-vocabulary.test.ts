@@ -345,6 +345,7 @@ test("a rectangle read that did not read every tile reports the gap and does not
     treeMoss: null,
     treeStump: null,
     treeTapped: null,
+    detail: null,
   });
   const result: TileAreaResult = {
     status: "answered",
@@ -430,6 +431,7 @@ function tileRowLine(overrides: Readonly<Record<string, unknown>>): string {
     treeMoss: null,
     treeStump: null,
     treeTapped: null,
+    detail: null,
     ...overrides,
   };
   const result = {
@@ -1517,6 +1519,7 @@ test("rectangle summary distinguishes concrete ground surface and soil exception
     treeMoss: null,
     treeStump: null,
     treeTapped: null,
+    detail: null,
   });
   const result = {
     status: "answered",

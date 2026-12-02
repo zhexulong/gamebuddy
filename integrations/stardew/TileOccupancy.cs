@@ -1,7 +1,10 @@
+using System;
 using GameBuddy.Stardew.Core;
 using GameBuddy.Stardew.Core.Policy;
 using Microsoft.Xna.Framework;
 using StardewValley;
+using StardewValley.Buildings;
+using StardewValley.Objects;
 using StardewValley.TerrainFeatures;
 
 namespace GameBuddy.Stardew;
@@ -71,7 +74,52 @@ internal static class TileOccupancy
             if (large.getBoundingBox().Contains(x * 64 + 32, y * 64 + 32))
                 return large is Bush ? TileOccupantKind.Bush : TileOccupantKind.Terrain;
 
-        return TileOccupantKind.None;
+        return StructureOccupant(location, x, y, tile);
+    }
+
+    internal static Furniture? FindFurnitureAt(GameLocation location, int x, int y)
+    {
+        foreach (Furniture piece in location.furniture)
+        {
+            if (piece is null) continue;
+            int px = (int)piece.TileLocation.X;
+            int py = (int)piece.TileLocation.Y;
+            if (x >= px && x < px + Math.Max(1, piece.getTilesWide())
+                && y >= py && y < py + Math.Max(1, piece.getTilesHigh()))
+                return piece;
+        }
+        return null;
+    }
+
+    internal static Building? FindBuildingAt(GameLocation location, Vector2 tile)
+    {
+        foreach (Building building in location.buildings)
+            if (building is not null && building.occupiesTile(tile))
+                return building;
+        return null;
+    }
+
+    private static string StructureOccupant(GameLocation location, int x, int y, Vector2 tile)
+    {
+        if (FindFurnitureAt(location, x, y) is not null)
+            return TileOccupantKind.Furniture;
+        if (FindBuildingAt(location, tile) is not null)
+            return TileOccupantKind.Building;
+        return location.hasTileAt(x, y, "Buildings") ? TileOccupantKind.MapBuilding : TileOccupantKind.None;
+    }
+
+    internal static string DescribeRuntimeStructureOccupant(
+        GameLocation location,
+        int x,
+        int y,
+        Vector2 tile,
+        System.Func<object, string> describeType)
+    {
+        if (FindFurnitureAt(location, x, y) is Furniture piece)
+            return describeType(piece);
+        if (FindBuildingAt(location, tile) is Building building)
+            return describeType(building);
+        return location.hasTileAt(x, y, "Buildings") ? "map_buildings" : "none";
     }
 
     /// <summary>

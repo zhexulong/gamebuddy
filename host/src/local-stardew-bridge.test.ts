@@ -325,6 +325,7 @@ test("the last answered rectangle is the session's tile read, and a refusal is n
                               treeMoss: null,
                               treeStump: null,
                               treeTapped: null,
+                              detail: null,
                             },
                             {
                               x: 63,
@@ -342,6 +343,7 @@ test("the last answered rectangle is the session's tile read, and a refusal is n
                               treeMoss: null,
                               treeStump: null,
                               treeTapped: null,
+                              detail: null,
                             },
                           ]
                         : [
@@ -361,6 +363,7 @@ test("the last answered rectangle is the session's tile read, and a refusal is n
                               treeMoss: null,
                               treeStump: null,
                               treeTapped: null,
+                              detail: null,
                             },
                           ],
                     omitted: 0,
