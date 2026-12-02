@@ -1194,8 +1194,8 @@
       "parts": 55,
       "file": "integrations/stardew/ExecutionEvidence.cs",
       "line": 106,
-      "value": 4133,
-      "reason": "4134 -> 4133 across the same 55 partials: deleted `RememberComposedTreeAction` wrapper in `farmhandexecutioncontroller.treesaplingmossactions.cs` and kept inline evidence composition."
+      "value": 4134,
+      "reason": "4133 -> 4134 across the same 55 partials: mint empty expectedTargetId at execution in RequestLocalRemovePlacedItem."
     },
     {
       "id": "cs:FarmhandBodyProgramController",
@@ -1341,9 +1341,9 @@
       "files": 54,
       "file": "integrations/stardew/ExecutionEvidence.cs",
       "line": 106,
-      "lines": 26276,
+      "lines": 26279,
       "methods": 883,
-      "reason": "885 -> 883 methods and 26289 -> 26276 lines across 55 partials / 54 files: deleted `RememberComposedTreeAction` and `RecordStaminaEvidence` from `farmhandexecutioncontroller.treesaplingmossactions.cs`."
+      "reason": "26276 -> 26279 lines across 55 partials / 54 files: mint empty expectedTargetId at execution in RequestLocalRemovePlacedItem."
     },
     {
       "id": "cs:FarmhandActionCatalog",

@@ -3,6 +3,8 @@ using System.Collections.Generic;
 using System.Linq;
 using FluentAssertions;
 using GameBuddy.Stardew.Core.Models;
+using GameBuddy.Stardew.Core.Policy;
+using GameBuddy.Stardew.Core.Protocol;
 using StardewValley;
 using StardewValley.Tools;
 using Xunit;
@@ -192,6 +194,42 @@ public sealed class WorldObjectRowExistenceTests
         rows.Should().NotContain(row => row.X == 11 && row.Y == 8,
             $"the farthest ring loses its tail to the budget, and the row dropped is the one the ORDER puts last, "
                 + $"not the one the dictionary enumerated last: {published}");
+    }
+
+    [Fact]
+    public void AnUnnamedRemovePlacedItemResolvesAtExecutionAndReachesRemovabilityAndToolChecks()
+    {
+        FarmhandActionDescriptor descriptor = FarmhandActionCatalog.Registrations
+            .Single(registration => string.Equals(registration.ActionId, "remove_placed_item", StringComparison.Ordinal))
+            .Descriptor!;
+        FarmhandExecutionAcceptance.TryValidate(descriptor, new BridgeExecutionArgs { X = 8, Y = 7 }, out string validationReason)
+            .Should().BeTrue($"remove_placed_item resolves target at execution, so omitting expectedTargetId must be accepted (answered {validationReason})");
+
+        using TargetFamilyWorld world = TargetFamilyWorld.Create();
+        world.StandAt(8, 8);
+        world.PlaceObjectAt(8, 7, TwigQualifiedItemId, "Twig", category: -999);
+
+        LocalExecutionReceipt twigWithoutAxe = world.NewExecutionManager("remove_placed_item").RequestLocalRemovePlacedItem(
+            "unnamed_twig_no_axe",
+            slot: -1,
+            8,
+            7,
+            expectedTargetId: string.Empty,
+            DateTimeOffset.UtcNow.ToUnixTimeMilliseconds() + 60_000);
+        twigWithoutAxe.State.Should().Be(ExecutionState.Rejected, twigWithoutAxe.Evidence);
+        twigWithoutAxe.ReasonCode.Should().Be("tool_not_owned:axe_or_pickaxe");
+
+        world.PutToolInPackSlot(0, typeof(Axe), "(T)Axe", upgradeLevel: 0);
+        world.PlaceObjectAt(7, 8, GiftQualifiedItemId, "Parsnip Seeds", StardewValley.Object.SeedsCategory);
+        LocalExecutionReceipt unnamedGift = world.NewExecutionManager("remove_placed_item").RequestLocalRemovePlacedItem(
+            "unnamed_gift",
+            slot: -1,
+            7,
+            8,
+            expectedTargetId: string.Empty,
+            DateTimeOffset.UtcNow.ToUnixTimeMilliseconds() + 60_000);
+        unnamedGift.State.Should().Be(ExecutionState.Rejected, unnamedGift.Evidence);
+        unnamedGift.ReasonCode.Should().Be("remove_placed_item_target_not_removable");
     }
 
     private static int Distance(BridgeWorldObjectTarget row) => Math.Max(Math.Abs(row.X - 8), Math.Abs(row.Y - 8));

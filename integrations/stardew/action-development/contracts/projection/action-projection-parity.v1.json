@@ -1462,6 +1462,8 @@
           },
           "expectedTargetId": {
             "type": "string",
+            "description": "The identity of the object on this tile. OMIT IT: the body mints it from the LIVE tile at execution (`resolvedAtExecution`), by the family this action's own row declares, and the receipt states `targetId_source=resolved_at_execution` with the identity and kind it used. Sent anyway, it is compared against what the tile holds now and a different object answers `<action>_target_changed:<expected>:<found>`.",
+            "resolvedAtExecution": true,
             "minLength": 1,
             "maxLength": 128
           }

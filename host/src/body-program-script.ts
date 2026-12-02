@@ -1513,17 +1513,13 @@ export const PLAN_SELF_WAIT_HOLD_MS = 3 * MAX_PROGRAM_STATUS_WAIT_MS;
  */
 export function planWorkDescription(actions: readonly PublishedPlanAction[]): string {
   return (
-    "Write one script over the current snapshot and the builder, one builder.<actionId>({...}) call per step; the host compiles it into a single plan the Mod runs in the game and advances itself. A plan is held until it settles, so its outcome is in this answer; a finished step renews it, up to " +
-    String(PLAN_SELF_WAIT_HOLD_MS / 1_000) +
-    " s; one still running then names the step it is on - do NOT poll it, each step's receipt arrives later as a new message. THE CLOCK RUNS WHILE YOU THINK: one program costs one turn whatever its node count, so plan it all in ONE script. Keep composing; end the turn only when you have nothing more to plan. Every answer carries `counts` over the WHOLE program - `total` plus a bucket per state - `failures` (`actionId x count` and the tiles that failed), one `nextStep` when something did, `settled` and `remaining`; each step's own `state`, `reasonCode` and evidence are `stardew_action_program_status`'s answer for this `programId`. stardew_action_program_status is for a plan that is not moving, not a progress bar. Every action below is a builder method, grouped by family and printing its declared arguments - `sleep()` takes none, and ends the day only from inside your own farmhouse or cabin (`not_home` outdoors) - so one line is the whole call; ask stardew_plan_shape for their types and closed sets, once for every action the script will call. ONE RECTANGLE IS THE WHOLE STRIP: `stardew_observe` reads it as `select: [{ x: { from, to }, y: { from, to } }]`, its last answer is `snapshot.observed` - a tile each with `tillable`, `hoed`/`hoeDirt`, `watered`, `occupantKind`, `passable` - so looping it costs no node, guarded on what each tile says. Empty means nobody read yet: observe first, or the plan is refused. A call the compiler refuses costs only that call: the rest run, the answer says `planStatus: partial` and names the dropped calls, so fix and resend. When `builder.isFull()` is true, plan the rest in the next script of this same turn:\n" +
+    `Write one script over \`snapshot\` and \`builder\` (one \`builder.<actionId>({...})\` per step); the host compiles and runs it in the game. A plan is held until it settles, so its outcome is in this answer; a finished step renews it, up to ${String(PLAN_SELF_WAIT_HOLD_MS / 1_000)} s; one still running then names the step it is on - do NOT poll, each step's receipt arrives later as a new message. Keep composing; end the turn only when you have nothing more to plan. Answers carry \`counts\`, \`failures\`, \`nextStep\`, \`settled\` and \`remaining\`; stardew_action_program_status is for a plan that is not moving, not a progress bar. Each method below prints its arguments - \`sleep()\` takes none, and ends the day only from inside your own farmhouse or cabin (\`not_home\` outdoors); ask \`stardew_plan_shape\` for types and closed sets. ONE RECTANGLE IS THE WHOLE STRIP: \`stardew_observe\` reads it as \`select: [{ x: { from, to }, y: { from, to } }]\`, and its last answer is \`snapshot.observed\` (\`tillable\`, \`hoed\`/\`hoeDirt\`, \`watered\`, \`occupantKind\`, \`passable\`). Never use radius-6 \`weedTargets\`/\`debrisTargets\`/\`soilTiles\` for a distant strip; loop \`const clear={weed:"cut_weeds",stone:"break_rock",grass:"cut_grass",twig:"remove_placed_item",tree_sapling:"clear_tree_sapling",stump:"chop_stump",tree:"chop_tree"}; const strip = snapshot.observed; for (const t of strip) { const c=clear[t.occupantKind]; if (c) builder[c]({x:t.x,y:t.y}); if (t.occupantKind!=="clump"&&t.hoeDirt!==true) builder.till_soil({x:t.x,y:t.y,${planExampleCharge("till_soil").replace(/:\s+/gu, ":")}}); }\` (\`clear_debris\` is 2x2 \`clump\`s only; spare protected trees; cleared tiles can be tilled and planted with \`builder.plant_seed({x:t.x,y:t.y,expectedQualifiedItemId:"(O)472"})\` in the same script). Empty \`snapshot.observed\` means observe first. Invalid calls drop individually (\`planStatus: partial\`) while the rest run. When \`builder.isFull()\` is true, plan the rest next in this turn:\n` +
     `${planActionVocabularyText(actions)}\n` +
-    "The script is ordinary JavaScript over `snapshot` and `builder`: `for`, `if`, `.filter`, `.sort` run; timers,\n" +
-    "randomness, the network and eval are refused by name.\n" +
+    "The script is ordinary JavaScript over `snapshot` and `builder`: `for`, `if`, `.filter`, `.sort` run; timers, randomness, network and eval are refused.\n" +
     "// In order:\n" +
     "const door = (snapshot.warps ?? [])[0];\n" +
     "if (door) builder.enter_exit({ x: door.sourceX, y: door.sourceY });\n" +
-    "// A BATCH IS A LOOP: twenty tiles in ONE call are twenty actions for one turn, and the `if` is what leaves out\n" +
-    "// the tiles you do not mean to touch:\n" +
+    "// A BATCH IS A LOOP: guard each step on the tile's state:\n" +
     "for (const soil of snapshot.soilTiles) {\n" +
     "  if (soil.hoeDirt !== true) builder.till_soil({ x: soil.x, y: soil.y, " +
     planExampleCharge("till_soil") +
@@ -1534,8 +1530,7 @@ export function planWorkDescription(actions: readonly PublishedPlanAction[]): st
     planExampleCharge("water_crop") +
     " }); // tile and charge only - the executor mints the id\n" +
     "}\n" +
-    "// A solid rectangle written one tile per call is PACKED for you: a 3x20 patch at that charge is the few native\n" +
-    "// uses whose footprints cover it, not sixty taps, so name the tiles and let the compiler choose the use."
+    "// A solid rectangle is PACKED for you (a 3x20 patch becomes the few native uses covering it), so loop every tile."
   );
 }
 
@@ -2735,9 +2730,12 @@ function createPlanBuilder(
   const category = requirement.declared ? requirement.category : fromTarget?.toolKind;
   if (category === undefined)
     rejectPlanCall(`plan_script_tool_requirement_undeclared:${action.actionId}`, state, requirementOf(action));
+  const accepted = category.split("_or_");
+  const preferred = fromTarget !== undefined && accepted.includes(fromTarget.toolKind) ? fromTarget : undefined;
   const slot =
+    (preferred ? publishedSlotOfCategory(snapshot, preferred.toolKind, requirement) : null) ??
     publishedSlotOfCategory(snapshot, category, requirement) ??
-    (fromTarget !== undefined && fromTarget.toolKind === category ? fromTarget.slot : null);
+    (preferred ? preferred.slot : null);
   if (slot === null)
     rejectPlanCall(
       `plan_script_${toolRefusalReason(snapshot)}:${action.actionId}:${category}`,
@@ -2776,15 +2774,14 @@ function publishedSlotOfCategory(
   category: string,
   requirement: PublishedPlanToolRequirement,
 ): number | null {
-  const matches = (snapshot.toolSlots ?? []).filter((entry) => entry.category === category);
+  const accepted = category.split("_or_");
+  const matches = (snapshot.toolSlots ?? []).filter((e) => e.category !== undefined && accepted.includes(e.category));
   if (matches.length === 0) return null;
-  const withinRequirement = matches.filter((entry) =>
-    satisfiesUpgradeRequirement(entry.upgradeLevel ?? 0, requirement),
-  );
+  const withinRequirement = matches.filter((e) => satisfiesUpgradeRequirement(e.upgradeLevel ?? 0, requirement));
   // A tool of the right category that is the WRONG upgrade level is not a candidate. Choosing one made the plan
   // compile and the Mod refuse the node later with `tool_upgrade_insufficient` - a compile-time fact spent as a
   // runtime round trip. The caller reports it by name instead (see `publishedSlotOfCategory` callers).
-  if (withinRequirement.length === 0 && matches.length > 0) return null;
+  if (withinRequirement.length === 0) return null;
   const ranked = withinRequirement;
   let best: Readonly<{ slot: number; upgradeLevel: number }> | undefined;
   for (const entry of ranked) {

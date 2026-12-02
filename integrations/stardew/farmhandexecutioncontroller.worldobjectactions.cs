@@ -381,7 +381,8 @@ internal sealed partial class ExecutionManager
                 "remove_placed_item_target_not_found",
                 $"target={targetX},{targetY};location={location.NameOrUniqueName};published={expectedTargetId};slot={slot}");
         }
-        if (!string.Equals(BuildPlacedItemTargetId(location, targetX, targetY, target), expectedTargetId, StringComparison.Ordinal))
+        if (!string.IsNullOrWhiteSpace(expectedTargetId)
+            && !string.Equals(BuildPlacedItemTargetId(location, targetX, targetY, target), expectedTargetId, StringComparison.Ordinal))
             return this.RememberTerminal(
                 requestId,
                 executionId,
@@ -399,6 +400,8 @@ internal sealed partial class ExecutionManager
                 ExecutionState.Rejected,
                 "remove_placed_item_target_not_removable",
                 $"target={targetX},{targetY};location={location.NameOrUniqueName};item={target.QualifiedItemId};type={target.Type ?? "none"};fragility={target.Fragility};big_craftable={target.bigCraftable.Value.ToString().ToLowerInvariant()};slot={slot}");
+        if (string.IsNullOrWhiteSpace(expectedTargetId))
+            expectedTargetId = BuildPlacedItemTargetId(location, targetX, targetY, target);
         if (ResolveDeclaredTool(Game1.player.Items, "remove_placed_item").RefusalCode is { } toolRefusal)
             return this.RememberTerminal(requestId, executionId, ExecutionState.Rejected, toolRefusal, $"slot={slot}");
         if (!IsTileWithinChebyshevRadius(Game1.player, targetX, targetY, 1))

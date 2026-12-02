@@ -3023,17 +3023,20 @@ test("an empty plan says whether the script never asked for a step or asked and 
   );
   // A swallowed refusal is still the refusal, and it names more than the count would: the call, the argument and
   // where a legal value comes from. The split must not hide it behind `no_node_added`. The argument is
-  // `remove_placed_item`'s and not one the Mod mints at execution: a reading the MOD answers for
+  // `remove_fence`'s and not one the Mod mints at execution: a reading the MOD answers for
   // (`ResolvedAtExecution`) is no longer a refusal at all, and pinning this rule on one would pin the product's
   // declaration instead of the compiler's.
   assert.match(
     refusalOf(
-      compile("try { builder.remove_placed_item({ x: 5, y: 6 }); } catch (error) {}\nbuilder.equipFor('cut_weeds');", {
-        currentToolSlot: 3,
-        toolSlots: [{ slot: 3, label: "(W)47", upgradeLevel: 0, category: "scythe" }],
-      }),
+      compile(
+        "try { builder.remove_fence({ x: 5, y: 6, slot: 0 }); } catch (error) {}\nbuilder.equipFor('cut_weeds');",
+        {
+          currentToolSlot: 3,
+          toolSlots: [{ slot: 3, label: "(W)47", upgradeLevel: 0, category: "scythe" }],
+        },
+      ),
     ),
-    /^plan_script_missing_argument:remove_placed_item\.expectedTargetId:/u,
+    /^plan_script_missing_argument:remove_fence\.expectedTargetId:/u,
   );
   // And the split does not touch the happy path: one added node is a plan.
   assert.equal(nodesOf(compile("builder.move_to_tile({ x: 4, y: 9 });")).length, 1);
@@ -5489,9 +5492,9 @@ function stripCalls(actionId: string, extra: string, tiles = 30): string {
 
 test("inside the window a family that lists nothing for her tile measures it, and refuses only the reading that must be copied", () => {
   // (8,8) is Chebyshev 2 from her tile at (10,10): the published families reach it, so `worldObjectTargets: []` is the
-  // snapshot MEASURING the tile. `remove_placed_item`'s identity has to be COPIED - `worldObjectTargets` has no arm in
+  // snapshot MEASURING the tile. `remove_fence`'s identity has to be COPIED - `worldObjectTargets` has no arm in
   // `TileTargetMint` - so the measurement refuses the step, with the code and the words it always had.
-  const copying = `builder.remove_placed_item({ x: 8, y: 8, expectedTargetId: "twig_named_by_hand" });`;
+  const copying = `builder.remove_fence({ x: 8, y: 8, slot: 0, expectedTargetId: "fence_named_by_hand" });`;
   assert.equal(
     firstRefusalOf(compile(copying, { worldObjectTargets: [] })),
     "plan_script_target_not_in_the_submitted_snapshot:worldObjectTargets:8,8",
@@ -5515,7 +5518,7 @@ test("inside the window a family that lists nothing for her tile measures it, an
 });
 
 test("outside the window the refusal names the read, and says no reading was made", () => {
-  const result = compile(`builder.remove_placed_item({ x: 30, y: 4, expectedTargetId: "world_named_by_hand" });`, {
+  const result = compile(`builder.remove_fence({ x: 30, y: 4, slot: 0, expectedTargetId: "world_named_by_hand" });`, {
     worldObjectTargets: [],
   });
   assert.equal(firstRefusalOf(result), "plan_script_target_outside_the_read:worldObjectTargets:30,4:read_covers=0");
@@ -5526,7 +5529,7 @@ test("outside the window a read that does not name the tile covers a stated numb
   assert.equal(
     firstRefusalOf(
       compile(
-        `builder.remove_placed_item({ x: 30, y: 4, expectedTargetId: "world_named_by_hand" });`,
+        `builder.remove_fence({ x: 30, y: 4, slot: 0, expectedTargetId: "world_named_by_hand" });`,
         { worldObjectTargets: [] },
         elsewhere,
       ),
@@ -5542,7 +5545,7 @@ test("outside the window a session that read twice says replaced, never a count 
   assert.equal(
     firstRefusalOf(
       compile(
-        `builder.remove_placed_item({ x: 30, y: 4, expectedTargetId: "world_named_by_hand" });`,
+        `builder.remove_fence({ x: 30, y: 4, slot: 0, expectedTargetId: "world_named_by_hand" });`,
         { worldObjectTargets: [] },
         second,
       ),
@@ -5646,33 +5649,20 @@ test("a fifteen-node clear program over a three-wide strip compiles, each node p
 });
 
 /**
- * THE THIRD ACTION OF THE MEASURED PROGRAM IS STILL REFUSED, AND FOR A DIFFERENT READING.
+ * THE THIRD ACTION OF THE MEASURED PROGRAM NOW COMPILES OUTSIDE THE WINDOW TOO.
  *
- * `remove_placed_item` now resolves its SLOT like the other fourteen (`ResolvesToolSlotAtExecution`), and its
- * `expectedTargetId` is still the caller's: `worldObjectTargets` has no arm in `TileTargetMint`, so the Mod cannot mint a
- * twig's identity from a tile and the declaration that would let a plan omit it does not exist. The refusal therefore
- * names `expectedTargetId` rather than `slot`, which is the one fact a reader needs to know before writing the next node
- * - and it is pinned here so the day that mint learns the family, this line goes red and the test is re-read.
- * </p>
- *
- * <p>
- * AND IT IS NOT A PROMISE ABOUT THE WORLD, WHICH THIS SIDE STILL DOES NOT CHECK. A rectangle read proves what stood where
- * she looked, and the Mod refuses a tile that holds something else by name (`break_rock_target_changed:stone:tree`,
- * `named_tile=30,4`) - which
- * `WorkThatIsAlreadyDoneIsTheOutcomeTests.ABreakRockSwingGivenNoTargetOrSlotOverATreeRefusesAndNamesTheTile` drives. A
- * per-action occupant rule here would be a second spelling of the `Clears` declaration the Mod already enforces.
- * </p>
+ * `remove_placed_item` now resolves both its `slot` (`ResolvesToolSlotAtExecution`) and its `expectedTargetId`
+ * (`ResolvesTargetAtExecution`) on the game thread from the live `location.objects` tile, so an observed `twig` outside
+ * the 6-tile snapshot radius compiles like `cut_weeds` and `break_rock` instead of refusing.
  */
-test("the third action of the measured program is refused for the reading the mint still cannot name", () => {
+test("the third action of the measured program resolves its target at execution over an observed twig", () => {
   const result = compile(
     `builder.remove_placed_item({ x: 30, y: 9 });`,
     { worldObjectTargets: [] },
     readOf([...readRows({ x: 30, y: 9, w: 1, h: 1 }, "twig")]),
   );
-  assert.equal(
-    firstRefusalOf(result),
-    "plan_script_reading_outside_the_submitted_snapshot:remove_placed_item.expectedTargetId:worldObjectTargets:30,9",
-  );
+  assert.equal(result.status, "compiled", JSON.stringify(result.status === "refused" ? result.reasonCode : null));
+  assert.equal(result.status === "compiled" ? result.resolvedFromObservationCount : -1, 2);
 });
 
 test("a read of another map proves nothing about this one", () => {
