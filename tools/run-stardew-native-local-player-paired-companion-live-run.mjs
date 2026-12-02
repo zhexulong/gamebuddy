@@ -1581,14 +1581,36 @@ async function waitForCompanionBedtime({ receipts, worldFacts, fromIndex, timeou
   return Object.freeze({ ready: false, seenBy: null, reasonCode: `companion_night_never_began:${timeoutMs}` });
 }
 
-async function waitForCompanionDispatch({ receipts, fromIndex, actionId, timeoutMs, now, pollMs }) {
+export async function waitForCompanionDispatch({
+  receipts,
+  fromIndex,
+  actionId,
+  presentationPieces = null,
+  fromPresentationIndex = 0,
+  ignoreEmotes = false,
+  timeoutMs,
+  now,
+  pollMs,
+}) {
   const deadline = now() + timeoutMs;
   while (now() < deadline) {
-    // `actionId === null` means ANY execution: the callers that name an action are asserting that a particular one
-    // arrived, and the voice path only needs to know she acted at all.
+    // `actionId === null` means ANY turn response: a presented bubble, a chat receipt, or an execution receipt.
+    // Waiting only on receipts stalls for the full reply window when a dialogue gate answers with pure speech
+    // (`turn-yesterday-honesty`), and matching an in-flight `express_emote` closes `askCompanion` before her bubble
+    // reaches `presentationPieces`.
+    if (actionId === null && Array.isArray(presentationPieces) && presentationPieces.length > fromPresentationIndex) {
+      const presented = presentationPieces[fromPresentationIndex];
+      return Object.freeze({
+        dispatched: true,
+        actionId: "companion_presentation",
+        atMs: presented?.atMs ?? null,
+      });
+    }
     const found = receipts
       .slice(fromIndex)
-      .find((receipt) => (actionId === null ? true : receipt.actionId === actionId));
+      .find((receipt) =>
+        actionId === null ? !ignoreEmotes || receipt.actionId !== "express_emote" : receipt.actionId === actionId,
+      );
     if (found !== undefined) return Object.freeze({ dispatched: true, actionId, atMs: found.atMs ?? null });
     await new Promise((resolveDelay) => setTimeout(resolveDelay, pollMs));
   }
@@ -2260,6 +2282,9 @@ export async function runPairedLiveRun({
       receipts,
       fromIndex: mark,
       actionId: null,
+      presentationPieces,
+      fromPresentationIndex: presentationMarkAtAsk,
+      ignoreEmotes: true,
       timeoutMs: COMPANION_TURN_WAIT_MS,
       now,
       pollMs,
@@ -2812,10 +2837,41 @@ export async function runPairedLiveRun({
    * We can always say a line was handed over; "she heard it" needs a turn to have come back.
    */
   const describeTaskSpoken = async (lines) => {
-    const delivery = await askCompanion(lines);
-    const arrived =
+    const taskMark = receipts.length;
+    const taskPresentationMark = presentationPieces.length;
+    const currentSessionPath =
+      typeof session?.artifacts?.sessionJsonlPath === "function" ? session.artifacts.sessionJsonlPath() : null;
+    const fromSessionLineIndex = sessionLineCount(currentSessionPath);
+    const dispatchedAtMs = now();
+    let delivery = await askCompanion(lines);
+    let arrived =
       (Array.isArray(delivery?.turns) ? delivery.turns.length : 0) > 0 ||
       (Array.isArray(delivery?.produced) ? delivery.produced.length : 0) > 0;
+    if (!arrived && delivery?.speak?.ok === true) {
+      const resolvedSessionPath =
+        typeof session?.artifacts?.sessionJsonlPath === "function"
+          ? session.artifacts.sessionJsonlPath()
+          : currentSessionPath;
+      const reply = await waitForCompanionSpeech({
+        receipts,
+        fromIndex: taskMark,
+        presentationPieces,
+        fromPresentationIndex: taskPresentationMark,
+        sessionJsonlPath: resolvedSessionPath,
+        fromSessionLineIndex,
+        promptText: lines[lines.length - 1] ?? null,
+        dispatchedAtMs,
+        timeoutMs: COMPANION_TURN_WAIT_MS,
+        now,
+        pollMs,
+      });
+      const turns = receipts
+        .slice(taskMark)
+        .filter((receipt) => receipt?.actionId === "send_multiplayer_chat" && receipt?.state === "succeeded");
+      const produced = presentationPieces.slice(taskPresentationMark);
+      arrived = reply.arrived === true || turns.length > 0 || produced.length > 0;
+      delivery = { ...delivery, turns, produced, timedOut: !arrived && delivery.timedOut === true };
+    }
     const base = { armed: true, sentence: lines.join(" "), delivery };
     if (arrived) return Object.freeze({ ...base, spoken: true });
     return Object.freeze({

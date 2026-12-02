@@ -98,3 +98,55 @@ test("waitForCompanionSpeech skips an in-flight send_multiplayer_chat produced b
     rmSync(dir, { recursive: true, force: true });
   }
 });
+
+test("waitForCompanionDispatch resolves on presentation bubble and skips stray express_emote when ignoring emotes", async () => {
+  const { waitForCompanionDispatch } = await import(
+    "../../run-stardew-native-local-player-paired-companion-live-run.mjs"
+  );
+  const receipts = [{ actionId: "express_emote", atMs: 1_050 }];
+  const presentationPieces = [{ index: 0, text: "昨天十点出头睡的。", atMs: 1_100 }];
+  let tick = 1_000;
+  const bubbleOnly = await waitForCompanionDispatch({
+    receipts: [],
+    fromIndex: 0,
+    actionId: null,
+    presentationPieces,
+    fromPresentationIndex: 0,
+    ignoreEmotes: true,
+    timeoutMs: 90_000,
+    now: () => {
+      tick += 50;
+      return tick;
+    },
+    pollMs: 0,
+  });
+  assert.equal(
+    bubbleOnly.dispatched,
+    true,
+    "pure conversational bubble must resolve askCompanion without burning timeoutMs",
+  );
+  assert.equal(bubbleOnly.actionId, "companion_presentation");
+  assert.equal(bubbleOnly.atMs, 1_100);
+  assert.ok(tick < 2_000, "must not spin out the full 90s timeout when presentation already arrived");
+
+  const delayedBubble = [];
+  let emoteTick = 1_000;
+  const skippedEmote = await waitForCompanionDispatch({
+    receipts,
+    fromIndex: 0,
+    actionId: null,
+    presentationPieces: delayedBubble,
+    fromPresentationIndex: 0,
+    ignoreEmotes: true,
+    timeoutMs: 500,
+    now: () => {
+      emoteTick += 50;
+      if (emoteTick === 1_200) delayedBubble.push({ index: 1, text: "好，我这就去水边。", atMs: 1_200 });
+      return emoteTick;
+    },
+    pollMs: 0,
+  });
+  assert.equal(skippedEmote.dispatched, true);
+  assert.equal(skippedEmote.actionId, "companion_presentation");
+  assert.equal(skippedEmote.atMs, 1_200, "stray express_emote must not close dispatch before the reply bubble arrives");
+});
