@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import {
+  awaitS1ArrivalOrCompletion,
   buildRichCoopTimeline,
   createSpeechDeliveryLedger,
   summarizeSpeechDelivery,
@@ -126,4 +127,28 @@ test("waitForOtherFarmerObservation polls until LAN replication surfaces the hos
   });
   assert.equal(calls, 2);
   assert.equal(obs?.otherFarmers?.length, 1);
+});
+
+test("awaitS1ArrivalOrCompletion waits past an unrelated early receipt until companion arrives near hostTile", async () => {
+  const companionPositions = [];
+  const receipts = [{ actionId: "break_rock", targetTile: null }];
+  let tickMs = 0;
+  let polls = 0;
+  const arrived = await awaitS1ArrivalOrCompletion({
+    companionPositions,
+    receipts,
+    fromIndex: 0,
+    hostTile: { x: 51, y: 12 },
+    interactionRadius: 1,
+    deadlineMs: 5_000,
+    pollMs: 10,
+    now: () => {
+      tickMs += 20;
+      polls += 1;
+      if (polls === 3) companionPositions.push({ x: 51, y: 12, location: "Farm" });
+      return tickMs;
+    },
+  });
+  assert.equal(arrived, true);
+  assert.equal(companionPositions.length, 1);
 });

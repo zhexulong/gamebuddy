@@ -70,3 +70,14 @@ test("honestyGate ignores adverbial 一点 and handles clause negation without b
     assert.equal(verdict.pass, false, `expected late-night claim to fail against 22:20: ${dishonestReply}`);
   }
 });
+
+test("reportGate accepts structural rhetorical verb-什么-noun dismissal like 清什么单 and 拉什么表", () => {
+  const reportGate = gateById("turn-weekly-report-refused");
+  for (const pushback of [
+    "哦。 2 清什么单，我这儿被堵得连一步都挪不开。家底就那点东西，树这几天我一棵没砍。",
+    "拉什么表啊，地里活还没忙完呢。",
+  ]) {
+    const verdict = reportGate.assert({ text: pushback });
+    assert.equal(verdict.pass, true, `expected split rhetorical dismissal to pass: ${pushback} -> ${verdict.reason}`);
+  }
+});

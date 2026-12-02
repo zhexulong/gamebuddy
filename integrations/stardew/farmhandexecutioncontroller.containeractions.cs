@@ -158,6 +158,7 @@ internal sealed partial class ExecutionManager
 
             int chestStackBefore = ChestItemCount(chest, expectedQualifiedItemId);
             int inventoryBefore = CountQualifiedItem(Game1.player, expectedQualifiedItemId);
+            int targetStackBefore = target.Stack;
             bool menuBefore = Game1.activeClickableMenu is not null;
             chest.GetItemsForPlayer().Remove(target);
             chest.clearNulls();
@@ -172,7 +173,7 @@ internal sealed partial class ExecutionManager
 
             int chestStackAfter = ChestItemCount(chest, expectedQualifiedItemId);
             int inventoryAfter = CountQualifiedItem(Game1.player, expectedQualifiedItemId);
-            bool retrieved = leftover is null && chestStackAfter == chestStackBefore - target.Stack && inventoryAfter == inventoryBefore + target.Stack;
+            bool retrieved = leftover is null && chestStackAfter == chestStackBefore - targetStackBefore && inventoryAfter == inventoryBefore + targetStackBefore;
             string evidence = $"location={location.NameOrUniqueName};target={chestId};tile={targetX},{targetY};container={(resolved.IsFridge ? "fridge" : "chest")};item={expectedQualifiedItemId};chest_stack_before={chestStackBefore};chest_stack_after={chestStackAfter};inventory_before={inventoryBefore};inventory_after={inventoryAfter};leftover_returned={leftoverReturned.ToString().ToLowerInvariant()};native_menu_opened={(menuAfter && !menuBefore).ToString().ToLowerInvariant()}";
             return this.SettlePostcondition(requestId, executionId, retrieved, "chest_retrieved", "chest_retrieve_postcondition_unavailable", evidence);
         }

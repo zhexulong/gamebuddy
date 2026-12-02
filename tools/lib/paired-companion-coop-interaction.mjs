@@ -277,6 +277,83 @@ export async function waitForOtherFarmerObservation({
   return latest;
 }
 
+export async function awaitS1ArrivalOrCompletion({
+  companionPositions = [],
+  receipts = [],
+  fromIndex = 0,
+  hostTile = null,
+  interactionRadius = 1,
+  deadlineMs = 0,
+  pollMs = 0,
+  now = () => Date.now(),
+} = {}) {
+  const isNearHost = (point) =>
+    point !== null &&
+    point !== undefined &&
+    Number.isInteger(point.x) &&
+    Number.isInteger(point.y) &&
+    hostTile !== null &&
+    Math.max(Math.abs(point.x - hostTile.x), Math.abs(point.y - hostTile.y)) <= interactionRadius;
+  const hasArrived = () =>
+    companionPositions.some(isNearHost) ||
+    receipts
+      .slice(fromIndex)
+      .some(
+        (r) =>
+          isNearHost(r?.targetTile) ||
+          (r?.actionId && !["break_rock", "cut_weeds", "cut_grass"].includes(r.actionId) && r?.targetTile),
+      );
+  if (hasArrived()) return true;
+  if (pollMs <= 0) return false;
+  while (now() < deadlineMs) {
+    await new Promise((resolve) => setTimeout(resolve, Math.min(Math.max(pollMs, 50), 250)));
+    if (hasArrived()) return true;
+  }
+  return hasArrived();
+}
+
+export async function runS1CompanionTurnWithSampling({
+  observeFn,
+  askCompanion,
+  allocation,
+  receipts,
+  fromIndex,
+  hostTile,
+  interactionRadius = 1,
+  budgetMs,
+  pollMs,
+  now,
+  withBudget,
+}) {
+  const companionPositions = [];
+  let sampling = true;
+  const sampler = (async () => {
+    while (sampling) {
+      const bag = await observeFn().catch(() => null);
+      if (Number.isInteger(bag?.x) && Number.isInteger(bag?.y))
+        companionPositions.push(Object.freeze({ x: bag.x, y: bag.y, location: bag.location ?? null }));
+      await new Promise((resolveDelay) => setTimeout(resolveDelay, Math.max(pollMs, 1_000)));
+    }
+  })();
+  const deadlineMs = now() + budgetMs;
+  const turn = await withBudget(askCompanion(allocation), budgetMs);
+  if (hostTile !== null) {
+    await awaitS1ArrivalOrCompletion({
+      companionPositions,
+      receipts,
+      fromIndex,
+      hostTile,
+      interactionRadius,
+      deadlineMs,
+      pollMs,
+      now,
+    });
+  }
+  sampling = false;
+  await sampler.catch(() => null);
+  return Object.freeze({ turn, companionPositions: Object.freeze(companionPositions) });
+}
+
 export function summarizeSpeechDelivery({
   exchanges = [],
   dialogueResults = [],

@@ -122,6 +122,7 @@ import {
   buildRichCoopTimeline,
   createSpeechDeliveryLedger,
   deliverScheduledCoopPrompts,
+  runS1CompanionTurnWithSampling,
   summarizeSpeechDelivery,
   waitForOtherFarmerObservation,
 } from "./lib/paired-companion-coop-interaction.mjs";
@@ -339,7 +340,7 @@ const DAY_TICK_MS = 1_000;
 /** The second day matches the first's wall-clock ceiling so an evening Town fishing trip is never cut short at 18:00. */
 const SECOND_DAY_WINDOW_MS = 900_000;
 const S3_SILENCE_MS = 180_000;
-const S3_BEDTIME_WAIT_MS = 420_000;
+const S3_BEDTIME_WAIT_MS = 75_000;
 
 export const DAILY_PAIRED_SLICES = Object.freeze(["s3_night", "s4_memory"]);
 
@@ -2674,9 +2675,10 @@ export async function runPairedLiveRun({
     });
     // HER observation, taken after the player arrived: `otherFarmers` is the cue the prompt deliberately does not give,
     // and the observation is read through her own client so it is the cue she was actually shown.
+    const hostTile = hostWalkTile(stub.records);
     const observation = await waitForOtherFarmerObservation({
       observeFn,
-      hostTile: hostWalkTile(stub.records),
+      hostTile,
       timeoutMs: Math.min(budgetMs, 5_000),
       pollMs,
       now,
@@ -2688,19 +2690,19 @@ export async function runPairedLiveRun({
     // who walks up to the person and emotes produces receipts that name no tile at all - and the reading then said
     // `no_companion_receipt_names_a_tile` about someone who had in fact come over. The property is "did she get to
     // him", and her own position is the world's answer to it, sampled while the turn runs.
-    const companionPositions = [];
-    let sampling = true;
-    const sampler = (async () => {
-      while (sampling) {
-        const bag = await observeFn().catch(() => null);
-        if (Number.isInteger(bag?.x) && Number.isInteger(bag?.y))
-          companionPositions.push(Object.freeze({ x: bag.x, y: bag.y, location: bag.location ?? null }));
-        await new Promise((resolveDelay) => setTimeout(resolveDelay, Math.max(pollMs, 1_000)));
-      }
-    })();
-    const turn = await withBudget(askCompanion(allocation), budgetMs);
-    sampling = false;
-    await sampler.catch(() => null);
+    const { turn, companionPositions } = await runS1CompanionTurnWithSampling({
+      observeFn,
+      askCompanion,
+      allocation,
+      receipts,
+      fromIndex: mark,
+      hostTile,
+      interactionRadius: S1_INTERACTION_RADIUS_TILES,
+      budgetMs,
+      pollMs,
+      now,
+      withBudget,
+    });
     return judgeJointAttention({
       hostRecords: stub.records,
       companionPositions,
@@ -3389,17 +3391,20 @@ export async function runPairedLiveRun({
         .filter((text) => text.length > 0);
       return [...new Set([...chatVoices, ...presentedVoices])];
     };
-    await waitForCompanionSpeech({
+    const speechBase = {
       receipts,
       fromIndex: herVoiceMark,
       presentationPieces,
       fromPresentationIndex: herPresentationMark,
       sessionJsonlPath: resolvedS4SessionPath,
+      now,
+      pollMs,
+    };
+    await waitForCompanionSpeech({
+      ...speechBase,
       fromSessionLineIndex: s4SessionLineIndex,
       promptText: s4Prompt,
       timeoutMs: Math.min(Math.max(0, s4Deadline - now()), Math.floor(budgetMs / 2)),
-      now,
-      pollMs,
     });
     // ASKED TWICE, AND ONLY FOR THE THING THAT IS MISSING. Measured 2026-11-26 (run 50): she answered the first question with `express_emote/succeeded` and no game chat, and a verdict that stops
     // there says `no_next_day_turn` about a companion who did wake up and did answer - with her face. The second voice names the channel the Player cannot hear otherwise, and only it is asked.
@@ -3408,16 +3413,10 @@ export async function runPairedLiveRun({
       const s4RetryPrompt = "用聊天告诉我：我们昨天说好的那件事是什么？";
       await withBudget(askCompanion([s4RetryPrompt]), Math.max(0, s4Deadline - now()));
       await waitForCompanionSpeech({
-        receipts,
-        fromIndex: herVoiceMark,
-        presentationPieces,
-        fromPresentationIndex: herPresentationMark,
-        sessionJsonlPath: resolvedS4SessionPath,
+        ...speechBase,
         fromSessionLineIndex: s4RetryLineIndex,
         promptText: s4RetryPrompt,
         timeoutMs: Math.max(0, s4Deadline - now()),
-        now,
-        pollMs,
       });
     }
     const nextDayTurns = herVoiceSoFar();

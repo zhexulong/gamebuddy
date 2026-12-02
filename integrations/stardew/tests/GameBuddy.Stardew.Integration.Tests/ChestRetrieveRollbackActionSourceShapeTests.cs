@@ -86,6 +86,21 @@ public sealed class ChestRetrieveRollbackActionSourceShapeTests
             "the unobserved half of the verdict is Uncertain, derived from the same `retrieved` the gate above reads");
     }
 
+    [Fact]
+    public void Retrieve_CapturesTargetStackBeforeAddItemToInventoryCanZeroItOnMerge()
+    {
+        string source = ReadHandlerSource();
+        string executed = StripLineComments(MethodBody(source, "private LocalExecutionReceipt ExecuteChestRetrieve("));
+
+        executed.Should().Contain("int targetStackBefore = target.Stack;",
+            "addItemToInventory zeroes target.Stack when merging into an existing inventory stack");
+        int captureIndex = executed.IndexOf("int targetStackBefore = target.Stack;", StringComparison.Ordinal);
+        int addIndex = executed.IndexOf("Game1.player.addItemToInventory(target)", StringComparison.Ordinal);
+        captureIndex.Should().BeLessThan(addIndex);
+        executed.Should().NotContain("chestStackBefore - target.Stack");
+        executed.Should().NotContain("inventoryBefore + target.Stack");
+    }
+
     /// <summary>Extract one member body by brace balance from its declaration.</summary>
     private static string MethodBody(string source, string declaration)
     {
