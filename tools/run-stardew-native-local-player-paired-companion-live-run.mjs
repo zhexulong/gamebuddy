@@ -1561,24 +1561,37 @@ const PAIRED_DIALOGUE_ACTIONS = new Set(["send_multiplayer_chat"]);
  * her words are not a bedtime, and a run that followed her words instead of her body would put the Host to bed under a
  * promise rather than under a night.
  */
-async function waitForCompanionBedtime({ receipts, worldFacts, fromIndex, timeoutMs, now, pollMs }) {
+export async function waitForCompanionBedtime({
+  receipts,
+  worldFacts,
+  fromIndex,
+  fromFactIndex = 0,
+  timeoutMs,
+  now,
+  pollMs,
+}) {
   const deadline = now() + timeoutMs;
   while (now() < deadline) {
     const slept = receipts.slice(fromIndex).find((receipt) => receipt.actionId === "sleep");
     if (slept !== undefined) return Object.freeze({ ready: true, seenBy: "sleep_receipt", atMs: slept.atMs ?? null });
-    const readiness = arrayOf(worldFacts).find((fact) =>
-      /ReadyCheck|night_ended|day_start_pending/u.test(JSON.stringify(fact ?? null)),
-    );
+    const readiness = arrayOf(worldFacts)
+      .slice(fromFactIndex)
+      .find((fact) => /ReadyCheck|night_ended|day_start_pending/u.test(JSON.stringify(fact ?? null)));
     if (readiness !== undefined)
       return Object.freeze({
         ready: true,
         seenBy: "world_fact",
-        semanticKind: readiness.semanticKind ?? null,
+        semanticKind: readiness.semanticKind ?? readiness.kind ?? null,
         atMs: readiness.atMs ?? null,
       });
     await new Promise((resolveDelay) => setTimeout(resolveDelay, pollMs));
   }
   return Object.freeze({ ready: false, seenBy: null, reasonCode: `companion_night_never_began:${timeoutMs}` });
+}
+
+export function shouldArmHostNightAfterBedtime(bedtime) {
+  if (bedtime?.seenBy === "world_fact" && /^night_ended/u.test(String(bedtime.semanticKind ?? ""))) return false;
+  return true;
 }
 
 export async function waitForCompanionDispatch({
@@ -3170,6 +3183,7 @@ export async function runPairedLiveRun({
     const before = await observeFn().catch(() => null);
     const preCrossingClock = before === null ? null : clockOf(before).tGameMs;
     const mark = receipts.length;
+    const factMark = worldFacts.length;
     const turnPromise = askCompanion(sliceAllocation("s3_night"));
     // HER SILENCE IS THE FIRST THING TO MEASURE, NOT THE LAST. Measured 2026-11-26 (run 107): one turn spent six minutes answering `navigation_observe` (sixteen of them) and
     // dispatched nothing, while the Host waited in bed for a barrier she would never reach - so the slice burned its whole budget proving that nobody moved. A companion
@@ -3190,12 +3204,20 @@ export async function runPairedLiveRun({
       receipts,
       worldFacts,
       fromIndex: mark,
+      fromFactIndex: factMark,
       timeoutMs: Math.min(budgetMs, S3_BEDTIME_WAIT_MS),
       now,
       pollMs,
     });
     s3HerBedtime = herBedtime;
     timeline({ atMs: now() - startedAtMs, type: "s3_her_bedtime", payload: herBedtime });
+    if (!shouldArmHostNightAfterBedtime(herBedtime)) {
+      await withBudget(turnPromise, Math.min(budgetMs, 5_000)).catch(() => null);
+      return verdict("s3_night", "failed", "companion_never_slept", {
+        ...herBedtime,
+        note: "night_ended_before_host_sleep",
+      });
+    }
     const armed = appendHostPlayerScript(hostPlayerScript, planHostNightScript());
     const step = await awaitHostPlayerRecords({
       path: hostPlayerScriptRecords,
@@ -3255,11 +3277,12 @@ export async function runPairedLiveRun({
           .map(([action, count]) => `${action}x${count}`)
           .join(","),
       });
-    const nightDeadline = now() + budgetMs;
-    while (now() < nightDeadline) {
-      const hostReady = sleepRecord?.state === "succeeded";
-      if (hostReady && readCompanionNightRecord({ worldFacts, receipts: sleepReceipts(), hostDayHint }) !== null) break;
-      await new Promise((resolveDelay) => setTimeout(resolveDelay, pollMs));
+    if (sleepRecord?.state === "succeeded") {
+      const nightDeadline = now() + budgetMs;
+      while (now() < nightDeadline) {
+        if (readCompanionNightRecord({ worldFacts, receipts: sleepReceipts(), hostDayHint }) !== null) break;
+        await new Promise((resolveDelay) => setTimeout(resolveDelay, pollMs));
+      }
     }
     const companionNight = readCompanionNightRecord({
       worldFacts,

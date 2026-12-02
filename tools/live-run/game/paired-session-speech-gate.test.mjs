@@ -166,3 +166,42 @@ test("interactionValueReading credits observed npc_dialogue_presented world fact
   assert.equal(withEvents.passed, true);
   assert.deepEqual(withEvents.reasons, []);
 });
+
+test("waitForCompanionBedtime ignores stale worldFacts from prior days and skips post-passout sleep arm", async () => {
+  const { waitForCompanionBedtime, shouldArmHostNightAfterBedtime } = await import(
+    "../../run-stardew-native-local-player-paired-companion-live-run.mjs"
+  );
+  const worldFacts = [{ kind: "night_ended_pass_out", day: 4 }, { kind: "ReadyCheckDialog" }];
+  let tick = 0;
+  const timedOut = await waitForCompanionBedtime({
+    receipts: [],
+    worldFacts,
+    fromIndex: 0,
+    fromFactIndex: 2,
+    timeoutMs: 2,
+    now: () => ++tick,
+    pollMs: 0,
+  });
+  assert.equal(timedOut.ready, false);
+
+  worldFacts.push({ kind: "night_ended_pass_out", day: 5 });
+  const passOut = await waitForCompanionBedtime({
+    receipts: [],
+    worldFacts,
+    fromIndex: 0,
+    fromFactIndex: 2,
+    timeoutMs: 5,
+    now: () => ++tick,
+    pollMs: 0,
+  });
+  assert.equal(passOut.ready, true);
+  assert.equal(passOut.seenBy, "world_fact");
+  assert.equal(passOut.semanticKind, "night_ended_pass_out");
+  assert.equal(shouldArmHostNightAfterBedtime(timedOut), true);
+  assert.equal(shouldArmHostNightAfterBedtime(passOut), false);
+  assert.equal(shouldArmHostNightAfterBedtime({ ready: true, seenBy: "sleep_receipt", atMs: 100 }), true);
+  assert.equal(
+    shouldArmHostNightAfterBedtime({ ready: true, seenBy: "world_fact", semanticKind: "ReadyCheckDialog", atMs: 100 }),
+    true,
+  );
+});
