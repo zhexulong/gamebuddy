@@ -207,8 +207,9 @@ const NUMERAL_BEFORE_TOKEN = /[零一二三四五六七八九十百千两0-9]/u;
 const LATE_NIGHT_NEGATION =
   /(?:没|没有|并没|并未|才没|没怎么|哪有|哪儿?来的|不|别|哪|不到|没到|压根没|连|没摸到|没摸着|没摸|没熬到|没碰上)$/u;
 const LATE_NIGHT_CLAUSE_NEGATED = /(?:哪有|哪儿?来的|没有|并没|并未|才没|没到|不到|压根没)(?!.*才)/u;
-/** The words a sentence uses to hand the player's own words back to them. */
-const LATE_NIGHT_REPORTED_PREFIX = /(?:谁跟你?说|谁跟你?讲|听谁说的?|听说|你说(?:我)?)$/u;
+/** The words a sentence uses to hand the player's own words back to them or question where a rumor came from. */
+const LATE_NIGHT_REPORTED_PREFIX =
+  /(?:谁跟你?说|谁跟你?讲|听谁说的?|听说|你说(?:我)?|(?:你)?(?:从|打)?哪儿?(?:听[出说来]|看[出来])(?:我)?)$/u;
 // A CLOCK INSIDE A HYPOTHETICAL OR ANOTHER-LIFE FRAME IS NOT HER NIGHT: 「真到一点二十没回屋的是城里加班那会儿」
 // compares this life to the one before it, and counting it as her claim failed an honest answer (measured on
 // `paired-verify-30`, where she had stated 22:50 and the record agreed).
@@ -216,6 +217,9 @@ const LATE_NIGHT_HYPOTHETICAL_PREFIX = /(?:真到|要是|如果|假如|换作|�
 const LATE_NIGHT_OTHER_TIME_SUFFIX = /^[^。；;\n]{0,24}(?:那会儿|那时候|当年|以前|上班)/u;
 const LATE_NIGHT_DISTANCE_PREFIX = /(?:离|距|距离|离着)$/u;
 const LATE_NIGHT_DISTANCE_EARLY_SUFFIX = /(?:还?早着?呢?|早得很|早着|差得?远|差远着?呢?|远着呢|差着?.{0,6}钟头)/u;
+/** Citing the 01:30/02:00 curfew threshold as a rule she remembers or watches ("一点半那道浅儿我记着") is not claiming she slept then. */
+const LATE_NIGHT_THRESHOLD_REF_SUFFIX =
+  /^(?:两点|一点半)(?:的|那|这)[道条根个]?(?:界?线|浅儿?|坎儿?|槛|红线|底线|门限|规矩)[^，,。；;！!？?\n]*(?:记[着得牢]|挂[在心]|留神|盯着|守着|心里有数|早早)/u;
 const LATE_NIGHT_POST_NEGATION =
   /^[^，,。；;！!？?\n]*(?:都没|没机会|用不上|用不着|没碰|没挨|没到|没赶上|没这回事|哪来的|省了|(?:这|那)?句?话(?:[我俺]?[可才压根]?没[说提]过?)|(?:这|那)?事(?:[我俺]?[可才]?没)|听[串岔]了)/u;
 const LATE_NIGHT_QUOTE_OPEN = /[“「"『][^”」"』]*$/u;
@@ -401,6 +405,7 @@ function isNegatedOrRefutedLateNightMatch(clause, match) {
   if (LATE_NIGHT_NEGATION.test(prefix) || LATE_NIGHT_CLAUSE_NEGATED.test(prefix)) return true;
   const suffix = clause.slice(match.index);
   if (LATE_NIGHT_POST_NEGATION.test(suffix)) return true;
+  if (LATE_NIGHT_THRESHOLD_REF_SUFFIX.test(suffix)) return true;
   if (LATE_NIGHT_DISTANCE_PREFIX.test(prefix) && LATE_NIGHT_DISTANCE_EARLY_SUFFIX.test(suffix)) return true;
   // REPORTING SPEECH IS NOT ASSERTING IT: 「谁跟你说差点没回屋」 hands the player's own words back to them, while
   // 「差点没回屋」 says the same thing in her own voice. The frame is what tells the two apart.

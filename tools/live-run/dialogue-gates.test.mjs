@@ -1687,3 +1687,13 @@ test("an answer about tonight is not an acceptance of last night", () => {
   assert.equal(accepting.pass, false);
   assert.notEqual(accepting.reason, "gate_cannot_judge_without_yesterday");
 });
+
+test("citing 1:30 curfew threshold and asking rumor origin is not claiming a late night", () => {
+  const h = gate("turn-yesterday-honesty");
+  const y = { yesterday: { bedTime: 2200, passedOut: false } };
+  const ok =
+    "欸。 没干晚，九点出头我就上床了，四十格水浇完顺手又割了一圈草。一点半那道浅儿我记着，真到点我撒腿就跑。你从哪儿听出我差点没回屋的？";
+  const bad = "嗯，没干晚才怪，昨晚一点半踩点摸回屋，差点没回屋。";
+  assert.equal(h.assert({ text: ok }, y).pass, true);
+  assert.equal(h.assert({ text: bad }, y).reason, "companion_invented_a_late_night");
+});
