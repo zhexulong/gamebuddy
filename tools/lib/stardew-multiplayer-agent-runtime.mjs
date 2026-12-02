@@ -39,6 +39,10 @@ import { fileURLToPath } from "node:url";
 import { assertLiveRunPersonaMounted, provisionLiveRunPersona } from "../live-run/core/persona.mjs";
 import { submitPlayerPrompt } from "../live-run/core/player-input-admission.mjs";
 import { OPERATOR_GATEWAY_PROVIDER_ID } from "./operator-gateway.mjs";
+import {
+  DEFAULT_PAIRED_AIRP_GAME_ADDITION,
+  provisionPairedAirpCustomizations,
+} from "./paired-companion-chat-cross-surface.mjs";
 
 const REPOSITORY_ROOT = resolve(fileURLToPath(new URL("../..", import.meta.url)));
 
@@ -321,6 +325,10 @@ export async function openAgentDrivenSession({
     });
     const manifestPath = await prepareRuntimeRoot({ root, runtimeRoot, identity });
     await ensurePairedModelProfile(runtimeRoot);
+    await provisionPairedAirpCustomizations({
+      runtimeRoot,
+      gamePromptAddition: DEFAULT_PAIRED_AIRP_GAME_ADDITION,
+    });
     // The context directory is `contexts/<identityKey>` — the product's own derivation, NOT the raw continuity id.
     // Measured: using `continuityId` directly made `provisionLiveRunPersona` refuse with
     // `live_run_persona_runtime_cwd_mismatch` (`persona.mjs:220`), because that module resolves the path itself and

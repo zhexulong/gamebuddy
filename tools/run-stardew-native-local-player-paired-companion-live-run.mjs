@@ -3357,6 +3357,7 @@ export async function runPairedLiveRun({
       startedAtMs,
       now,
       print,
+      gameReplies: turnsSeen,
     });
     session = crossedBoundary.session;
     sessionGeneration += crossedBoundary.generationDelta;
@@ -3816,6 +3817,7 @@ export async function runPairedLiveRun({
     // Recorded, not blocking: the six §4 metrics and the three red lines this run's own store and session imply.
     memoryLedger,
     dreamerReflection,
+    chatCrossSurface: dreamerReflection?.chatCrossSurface ?? null,
     memoryRecall: collectMemoryRecallSpansFromRunTraces(runtimeRoot),
     personalAnecdote: personalAnecdoteResult,
     // THE READINGS THE SINGLE-PLAYER RUN ALREADY PUBLISHES, from the shared modules (`tools/lib/host-log-accounts.mjs`,

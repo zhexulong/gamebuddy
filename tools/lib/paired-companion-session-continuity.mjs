@@ -2,6 +2,7 @@ import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { POLLUTION_SHAPES } from "./memory-cache-ledger.mjs";
+import { runPairedChatCrossSurfaceSlice } from "./paired-companion-chat-cross-surface.mjs";
 
 const SYSTEM_TAG_POLLUTION =
   /<(?:world-state|world-facts|execution-result|system-reminder|ctx-search-hint|memory-recall)>/iu;
@@ -188,6 +189,8 @@ export async function rebuildPairedSessionAfterNight({
   reflectFn = null,
   waitMsBetweenCloseAndReopen = 600,
   pollHealth = null,
+  chatCrossSurfaceFn = null,
+  gameReplies = [],
 }) {
   const previousPiSessionId = session?.artifacts?.piSessionId ?? null;
   if (typeof session?.closeRuntime === "function") {
@@ -224,6 +227,25 @@ export async function rebuildPairedSessionAfterNight({
       : null);
   if (reflectRunner !== null) {
     reflectionOutcome = await reflectRunner({ runtimeCwd, timeoutMs: 60_000 });
+  }
+  const identityObj = Object.freeze({
+    playerId: config?.PlayerId ?? "",
+    companionId: config?.CompanionId ?? "",
+    continuityId,
+    saveId: config?.SaveId ?? "",
+    worldId: config?.WorldId ?? "",
+  });
+  let chatCrossSurface = null;
+  if (typeof chatCrossSurfaceFn === "function") {
+    chatCrossSurface = await chatCrossSurfaceFn({ runtimeRoot, identity: identityObj, gameReplies });
+  } else if (reflectFn === null) {
+    chatCrossSurface = await runPairedChatCrossSurfaceSlice({
+      runtimeRoot,
+      identity: identityObj,
+      gameReplies,
+    }).catch((err) =>
+      Object.freeze({ state: "failed", ok: false, error: err instanceof Error ? err.message : String(err) }),
+    );
   }
   if (waitMsBetweenCloseAndReopen > 0) {
     await new Promise((resolve) => setTimeout(resolve, waitMsBetweenCloseAndReopen));
@@ -271,6 +293,7 @@ export async function rebuildPairedSessionAfterNight({
     previousPiSessionId,
     nextPiSessionId: nextSession?.artifacts?.piSessionId ?? null,
     reflectionOutcome,
+    chatCrossSurface,
     ...health,
   });
   return Object.freeze({
@@ -303,7 +326,13 @@ export async function crossPairedS4SessionBoundary(ctx) {
       reason: dreamerReflection ? "cross_session_runtime_rebuild" : "control_pipe_belongs_to_the_launched_client",
     },
   });
-  return Object.freeze({ session, generationDelta, dreamerReflection, sessionBoundary });
+  return Object.freeze({
+    session,
+    generationDelta,
+    dreamerReflection,
+    sessionBoundary,
+    chatCrossSurface: dreamerReflection?.chatCrossSurface ?? null,
+  });
 }
 
 export async function runPersonalAnecdoteFollowUp({
