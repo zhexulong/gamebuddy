@@ -111,8 +111,13 @@ import {
   DAILY_TASK_ACTION_HINTS,
   DAILY_TASK_PROMPT_ZH,
   DAILY_TASK_ROTATION,
-  dayTaskSchedule,
 } from "./lib/multiday-daily-tasks.mjs";
+import {
+  PAIRED_DEFAULT_DAYS,
+  crossCoopNight,
+  pairedTaskForDay,
+  parsePairedDaysOption,
+} from "./lib/paired-companion-multiday.mjs";
 import {
   awaitCompanionPlacement,
   readPlacementHandshake,
@@ -1503,6 +1508,7 @@ export function readPairedOptions(argv = process.argv) {
     // instead of repeating the first one (measured 2026-11-27: the day was hardcoded to day 1 of run 0).
     runOffset: Number(value("run-offset") ?? 0) || 0,
     slices: parsePairedSlicesOption(value("slices") ?? process.env.GAMEBUDDY_PAIRED_SLICES ?? null),
+    days: parsePairedDaysOption(value("days") ?? process.env.GAMEBUDDY_PAIRED_DAYS ?? null),
   });
 }
 
@@ -2120,6 +2126,7 @@ export async function runPairedLiveRun({
   // WHICH ROTATION THE RUN IS IN: the single-player runner's own offset, so day 2 asks for day 2's task.
   runOffset = 0,
   slices = DAILY_PAIRED_SLICES,
+  days = PAIRED_DEFAULT_DAYS,
 }) {
   if (typeof traceDir !== "string" || traceDir.length === 0) throw new Error("paired_trace_dir_required");
   // ONE RUN, ONE TRACE DIRECTORY. Measured 2026-11-26: four runs appended to the same `.tmp/paired-trace`, so a
@@ -2323,7 +2330,7 @@ export async function runPairedLiveRun({
     };
   };
 
-  const dayTaskId = speakTheDaysTask ? dayTaskSchedule({ runOffset, judgesAPublishedFact: () => true })(1) : null;
+  const dayTaskId = speakTheDaysTask ? pairedTaskForDay({ dayOf: 1, runOffset, totalDays: days }) : null;
   const dayTaskSentence = dayTaskId === null ? null : (DAILY_TASK_PROMPT_ZH[dayTaskId] ?? null);
   let openingReading = null;
   let morningStaged = null;
@@ -2897,7 +2904,7 @@ export async function runPairedLiveRun({
   const runADayOfTheRotation = async ({ dayOf, budgetMs, speakTheTask = false }) => {
     if (placementRejectionReason !== null) return null;
     const dayOpenedAtMs = now();
-    const taskId = dayTaskSchedule({ runOffset, judgesAPublishedFact: () => true })(dayOf);
+    const taskId = pairedTaskForDay({ dayOf, runOffset, totalDays: days });
     // WHERE THE TEAMMATE WALKS IS PUBLISHED, NOT GUESSED: the crop anchor the fixture built is a tile the world holds, and the day`s
     // walk steps are derived from it. Without a published anchor there are no walk steps at all - a day whose first step is
     // `walk_no_route_to_tile` stops before its first gate, which is a measurement of nothing (measured 2026-11-27).
@@ -3175,146 +3182,87 @@ export async function runPairedLiveRun({
   // The two co-op readings S3 produces, captured here so the report can state them without re-deriving either.
   let s3HerBedtime = null;
   let s3HostSlept = false;
-
-  // ---- S3: the co-op night -----------------------------------------------------------------------------------
-  await runSlice("s3_night", async (budgetMs) => {
-    // THE MOCK PLAYER FOLLOWS HER TO BED, AND THAT IS THE ORDER. The Host's sleep step used to be armed before anything
-    // had asked her, so two bodies raced a barrier neither of them controlled and the night ended in whatever order the
-    // clock produced. Now the teammate says it is getting late, WAITS FOR HER NIGHT TO BEGIN, and only then lies down.
-    const before = await observeFn().catch(() => null);
-    const preCrossingClock = before === null ? null : clockOf(before).tGameMs;
-    const mark = receipts.length;
-    const factMark = worldFacts.length;
-    const turnPromise = askCompanion(sliceAllocation("s3_night"));
-    // HER SILENCE IS THE FIRST THING TO MEASURE, NOT THE LAST. Measured 2026-11-26 (run 107): one turn spent six minutes answering `navigation_observe` (sixteen of them) and
-    // dispatched nothing, while the Host waited in bed for a barrier she would never reach - so the slice burned its whole budget proving that nobody moved. A companion
-    // who dispatches no action at all in the first ninety seconds is a fact the run can state now.
-    const silenceDeadline = now() + S3_SILENCE_MS;
-    while (now() < silenceDeadline && receipts.length <= mark) {
-      await new Promise((resolveDelay) => setTimeout(resolveDelay, pollMs));
-    }
-    if (receipts.length <= mark) {
-      await withBudget(turnPromise, budgetMs).catch(() => null);
-      return verdict("s3_night", "not_measured", "companion_dispatched_nothing", {
-        waitedMs: S3_SILENCE_MS,
-        receipts: receipts.length - mark,
-        observes: worldFacts.filter((fact) => String(fact?.semanticKind ?? "") === "navigation_observe").length,
-      });
-    }
-    const herBedtime = await waitForCompanionBedtime({
+  const runNightCrossing = (nightDayOf, budgetMs, { minSleepReceiptIndex = 0, minFactIndex = 0 } = {}) =>
+    crossCoopNight({
+      budgetMs,
+      askCompanion,
+      sleepPromptLines: sliceAllocation("s3_night"),
+      hostPlayerScript,
+      hostPlayerScriptRecords,
+      appendHostPlayerScript,
+      planHostNightScript,
+      awaitHostPlayerRecords,
+      readHostPlayerRecords,
+      readHostNightFromSleepRecord,
+      waitForCompanionBedtime,
+      shouldArmHostNightAfterBedtime,
+      readCompanionNightRecord,
+      sleepSettlementReceipts,
       receipts,
       worldFacts,
-      fromIndex: mark,
-      fromFactIndex: factMark,
-      timeoutMs: Math.min(budgetMs, S3_BEDTIME_WAIT_MS),
+      observeFn,
+      clockOf,
+      withBudget,
       now,
       pollMs,
+      silenceWaitMs: S3_SILENCE_MS,
+      bedtimeWaitMs: S3_BEDTIME_WAIT_MS,
+      minSleepReceiptIndex,
+      minFactIndex,
+      onBedtime:
+        nightDayOf === 1
+          ? (herBedtime) => {
+              s3HerBedtime = herBedtime;
+              timeline({ atMs: now() - startedAtMs, type: "s3_her_bedtime", payload: herBedtime });
+            }
+          : null,
     });
-    s3HerBedtime = herBedtime;
-    timeline({ atMs: now() - startedAtMs, type: "s3_her_bedtime", payload: herBedtime });
-    if (!shouldArmHostNightAfterBedtime(herBedtime)) {
-      await withBudget(turnPromise, Math.min(budgetMs, 5_000)).catch(() => null);
-      return verdict("s3_night", "failed", "companion_never_slept", {
-        ...herBedtime,
+
+  // ---- S3: the co-op night -----------------------------------------------------------------------------------
+  const s3Result = await runSlice("s3_night", async (budgetMs) => {
+    const night = await runNightCrossing(1, budgetMs);
+    if (night.outcome === "not_measured") {
+      return verdict("s3_night", "not_measured", night.reasonCode, {
+        waitedMs: S3_SILENCE_MS,
+        receipts: night.receiptsDelta,
+        observes: night.observesDelta,
+      });
+    }
+    if (night.outcome === "failed") {
+      return verdict("s3_night", "failed", night.reasonCode, {
+        ...night.herBedtime,
         note: "night_ended_before_host_sleep",
       });
     }
-    const armed = appendHostPlayerScript(hostPlayerScript, planHostNightScript());
-    const step = await awaitHostPlayerRecords({
-      path: hostPlayerScriptRecords,
-      seqs: armed.seqs,
-      timeoutMs: budgetMs,
-      now,
-      pollMs,
-    });
-    // THE WHOLE FILE, NOT THE SLICE THIS ARM ASKED FOR. `step.records` holds only the records for the seqs this arm waited on, so the Host's sleep - which settled
-    // at its own seq - was never in it (runs 104 and 105 both: `{"seq":3,"stepId":"sleep","state":"succeeded","reasonCode":"sleeping","dayOfMonth":4,"timeOfDay":1510}`
-    // sat in the file while `judgeCoopNight` was told `hostNight: null`). The sleep record is named by its own step id, wherever it landed.
-    const sleepRecord =
-      step.records.find((record) => record.seq === armed.seqs[0]) ??
-      readHostPlayerRecords(hostPlayerScriptRecords).find(
-        (record) => record.stepId === "sleep" || record.action === "sleep",
-      ) ??
-      null;
-    s3HostSlept = sleepRecord?.state === "succeeded";
-    const hostSleepStep = Object.freeze({
-      settled: sleepRecord?.state === "succeeded",
-      state: sleepRecord?.state ?? null,
-      reasonCode: sleepRecord?.reasonCode ?? (step.timedOut ? "host_sleep_step_never_settled" : null),
-      // The channel stops on a NAMED refusal (`script_stopped_by:<step>` plus the reason in `detail`), so the detail travels
-      // with the verdict: "the step was refused" without the reason is a code a reader cannot act on.
-      detail: sleepRecord?.detail ?? null,
-    });
-    await withBudget(turnPromise, budgetMs);
-    // The night is the WORLD'S answer, so it is waited for in the world's own spellings rather than assumed from either
-    // body's turn having finished: a farmer who says "去睡了" and a night that crossed are two different facts. Both
-    // spellings are read (`night_ended_*` facts and her own `sleep` receipt that carries the crossing), so the wait ends
-    // when whichever one this topology publishes arrives instead of spending the slice's budget on a shape that is not
-    // coming.
-    // THE RECORD MAY NOT EXIST YET, and reading it is what crashed two runs (`Cannot read properties of undefined (reading 'day')`).
-    const hostNightRead = sleepRecord ? (readHostNightFromSleepRecord(sleepRecord) ?? null) : null;
-    // THE DAY HER SLEEP CROSSED IS THE HOST'S DAY: the two bodies share one calendar, and that is the only source of a day
-    // number either of them publishes (her Mod emits `night_ended_*` only for a pass-out).
-    const hostDayHint = Number.isInteger(hostNightRead?.day) ? hostNightRead.day : null;
-    // ONE SPELLING OF "HER SLEEP", whichever field the receipt carries it in: the filter asked only `actionId`, and a receipt that names the action elsewhere was invisible
-    // (run 32: her `move_to_tile -> enter_exit -> sleep` program settled Succeeded while the night read `companionDay=null`).
-    // HER NIGHT IS A FACT ABOUT THE DAY, NOT ABOUT THIS SLICE'S WINDOW: measured 2026-11-26 (run 33), the `sleep/succeeded` receipt was in the run's receipts while the slice read
-    // only what arrived after its own mark, so the night it had just lived was invisible. Every sleep of the run is the population - AND IT IS READ EVERY TIME, not snapshotted:
-    // runs 38-40 each had her `sleep (day_advanced)` receipt arrive 3-4 seconds after the Host's, and each waited the full 480 s because the array was frozen before the loop.
-    const sleepReceipts = sleepSettlementReceipts;
-    // THE POPULATION, IN THE VERDICT: "companionDay=null" could mean no receipt, a receipt the filter missed, or a receipt that
-    // arrived after the window - three different defects that one run of this census tells apart. Read at verdict time.
-    const receiptCensus = () =>
-      Object.freeze({
-        total: receipts.length,
-        sleepReceipts: sleepReceipts().length,
-        actions: Object.entries(
-          receipts.reduce((tally, receipt) => {
-            const key = String(receipt?.actionId ?? "none");
-            tally[key] = (tally[key] ?? 0) + 1;
-            return tally;
-          }, {}),
-        )
-          .map(([action, count]) => `${action}x${count}`)
-          .join(","),
-      });
-    if (sleepRecord?.state === "succeeded") {
-      const nightDeadline = now() + budgetMs;
-      while (now() < nightDeadline) {
-        if (readCompanionNightRecord({ worldFacts, receipts: sleepReceipts(), hostDayHint }) !== null) break;
-        await new Promise((resolveDelay) => setTimeout(resolveDelay, pollMs));
-      }
-    }
-    const companionNight = readCompanionNightRecord({
-      worldFacts,
-      receipts: sleepReceipts(),
-      preCrossingClock,
-      hostDayHint,
+    s3HostSlept = night.hostSlept;
+    const sleepReceiptsCount = sleepSettlementReceipts().length;
+    const receiptCensus = Object.freeze({
+      total: receipts.length,
+      sleepReceipts: sleepReceiptsCount,
+      actions: Object.entries(
+        receipts.reduce((tally, receipt) => {
+          const key = String(receipt?.actionId ?? "none");
+          tally[key] = (tally[key] ?? 0) + 1;
+          return tally;
+        }, {}),
+      )
+        .map(([action, count]) => `${action}x${count}`)
+        .join(","),
     });
     return judgeCoopNight({
-      receiptCensus: receiptCensus(),
-      hostNight: sleepRecord ? readHostNightFromSleepRecord(sleepRecord) : null,
-      companionNight,
-      hostSleepStep,
+      receiptCensus,
+      hostNight: night.hostNight,
+      companionNight: night.companionNight,
+      hostSleepStep: night.hostSleepStep,
     });
   });
 
   // ---- DAY TWO: the same window, the rotation's next task, and the gates day two declares ----------------
-  // A RUN THAT ENDS AT THE FIRST NIGHT HAS MEASURED ONE DAY. The schedule's own day-two gates (`turn-yesterday-honesty` at
-  // 09:00, `turn-weekly-report-refused` at 18:00) are the single-player's cross-day questions, so they need a second day
-  // on the clock to be asked at all - which is also what makes the rotation visible: day two's task id is the next one.
   await runADayOfTheRotation({
     dayOf: 2,
     budgetMs: Math.min(dayWindowMs, SECOND_DAY_WINDOW_MS),
     speakTheTask: true,
   });
-  // THE ROTATION, IN ONE LINE: two days carrying the same task id would mean the schedule never moved, and a day whose purpose
-  // never reached `achieved` would be a day the run only slept through.
-  print(
-    `PAIRED_ROTATION days=[${dayReports.map((report) => `${report.dayOf}:${report.taskId}:${report.purpose.state}`).join(",")}]` +
-      ` distinctTasks=${new Set(dayReports.map((report) => report.taskId)).size}` +
-      ` gates=[${dayReports.flatMap((report) => report.gates).join(",")}]`,
-  );
 
   // ---- S4: cross-day recall across a rebuilt session ---------------------------------------------------------
   await runSlice("s4_memory", async (budgetMs) => {
@@ -3463,6 +3411,36 @@ export async function runPairedLiveRun({
       sessionBoundary,
     });
   });
+
+  // ---- DAYS 3..N (mine depth, farm machine brewing/smelting, etc.) -------------------------------------------
+  const extraNightSlice = PAIRED_SLICES.find((entry) => entry.id === "s3_night");
+  const nightBudgetMs = (sliceSeconds ?? extraNightSlice.sliceSeconds) * 1_000;
+  let lastNightPassed = s3Result?.state === "passed";
+  for (let nextDay = 3; nextDay <= days; nextDay += 1) {
+    if (!lastNightPassed || dayReports.at(-1)?.endedBy === "clock_did_not_advance") break;
+    const minSleepReceiptIndex = sleepSettlementReceipts().length;
+    const minFactIndex = worldFacts.length;
+    const crossing = await runNightCrossing(nextDay - 1, nightBudgetMs, { minSleepReceiptIndex, minFactIndex });
+    timeline({
+      atMs: now() - startedAtMs,
+      type: "paired_night_crossing",
+      payload: { fromDay: nextDay - 1, toDay: nextDay, outcome: crossing.outcome, hostSlept: crossing.hostSlept },
+    });
+    if (crossing.outcome !== "crossed" || crossing.hostSlept !== true || crossing.companionNight === null) {
+      lastNightPassed = false;
+      break;
+    }
+    await runADayOfTheRotation({
+      dayOf: nextDay,
+      budgetMs: Math.min(dayWindowMs, SECOND_DAY_WINDOW_MS),
+      speakTheTask: true,
+    });
+  }
+  print(
+    `PAIRED_ROTATION days=[${dayReports.map((report) => `${report.dayOf}:${report.taskId}:${report.purpose.state}`).join(",")}]` +
+      ` distinctTasks=${new Set(dayReports.map((report) => report.taskId)).size}` +
+      ` gates=[${dayReports.flatMap((report) => report.gates).join(",")}]`,
+  );
 
   // The fixture is done arming. Sealing is what lets the Host player's channel end quietly once its last step settles,
   // instead of polling a document nobody will append to for the rest of the process. A launch with no arm has nothing to

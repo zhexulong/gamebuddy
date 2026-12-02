@@ -1290,7 +1290,7 @@ export const DAILY_TASK_PROMPT_ZH = Object.freeze({
   // Three ways the same world can be under-used, each with an action that had no task behind it.
   mine_ladder_to_depth: "下矿去看看，往深处走走，回来的时候自己找梯子上来。",
   furnish_and_arrange: "屋里东西摆得别扭。把家具挪一挪、换换颜色，重新归置一下。",
-  run_the_machines: "把机器都用起来：装料、等它出东西、收回来。",
+  run_the_machines: "把农场上的小桶和熔炉都用起来（比如往小桶放咖啡豆酿咖啡、往熔炉投铜矿和煤），等出成品再收回来。",
   // The sweep tasks' sentences are owned by the task definitions, not by this table: they are derived from the
   // published surface, and a second list of the same ids here would go stale the moment a group changed.
   ...sweepTaskPrompts().zh,

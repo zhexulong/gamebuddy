@@ -28,6 +28,7 @@ import { fileURLToPath } from "node:url";
 import { randomUUID } from "node:crypto";
 
 import { resolveStardewFixtureRoots } from "./lib/stardew-fixture-roots.mjs";
+import { parsePairedDaysOption } from "./lib/paired-companion-multiday.mjs";
 import { cleanOutputLines } from "./lib/subprocess-output.mjs";
 import { armGateProfiles, parseDriverResult } from "./run-stardew-multiplayer-gate.mjs";
 
@@ -99,6 +100,7 @@ const OPTIONAL_ARGUMENTS = Object.freeze([
   "--run-root",
   "--timeout-seconds",
   "--slices",
+  "--days",
   // OPTIONAL BECAUSE A FRESH WORLD HAS NOBODY TO NAME YET: the id is minted by the first join (`-ProvisionNewBinding`), and every later run
   // passes the id that minting reported. Left out of this list it became an unknown argument and the loop refused the exact value it had
   // just been asked to produce (measured 2026-11-27).
@@ -135,12 +137,13 @@ export function parseLoopArgs(argv = process.argv.slice(2)) {
   const durationSeconds = Number(values.get("--duration-seconds") ?? 0);
   if (!Number.isSafeInteger(durationSeconds) || durationSeconds < 0 || durationSeconds > 7_200)
     throw new Error("invalid_multiplayer_loop_duration_seconds");
-  const timeoutSeconds = Number(values.get("--timeout-seconds") ?? 900);
-  if (!Number.isSafeInteger(timeoutSeconds) || timeoutSeconds < 60 || timeoutSeconds > 7_200)
-    throw new Error("invalid_multiplayer_loop_timeout_seconds");
   const releaseDir = values.get("--release-dir") ?? DEFAULT_RELEASE_DIR;
   if (!isAbsolute(releaseDir)) throw new Error("invalid_multiplayer_loop_release_dir");
   const runner = values.get("--runner") ?? LOOP_RUNNER;
+  const timeoutSeconds = Number(values.get("--timeout-seconds") ?? (isPairedRunner(runner) ? 3_600 : 900));
+  if (!Number.isSafeInteger(timeoutSeconds) || timeoutSeconds < 60 || timeoutSeconds > 7_200)
+    throw new Error("invalid_multiplayer_loop_timeout_seconds");
+  const days = values.has("--days") ? parsePairedDaysOption(values.get("--days")) : null;
   const scenario = values.get("--scenario") ?? LOOP_SCENARIO;
   // THE PAIRED RUN NAMES ITS WORLD IN THE DRIVER'S TABLE. Accepting `--scenario` here as well would be a second
   // spelling of one fact, and the driver overrides the profile's value from the table anyway - so a flag that looked
@@ -162,6 +165,7 @@ export function parseLoopArgs(argv = process.argv.slice(2)) {
     traceRoot: values.get("--trace-root") ?? null,
     timeoutSeconds,
     slices: values.get("--slices") ?? null,
+    days,
   });
 }
 
@@ -361,8 +365,7 @@ export function derivePairedVerdict({ timedOut, exitCode, driverState, pairedRep
   const driver = Object.freeze({ state: driverState ?? null, exitCode: exitCode ?? null });
   const withDriver = (verdict) => Object.freeze({ ...verdict, driver });
   const slices = Array.isArray(pairedReport.slices) ? pairedReport.slices : [];
-  if (slices.length === 0)
-    return withDriver({ state: "blocked", reasonCode: "paired_runner_report_has_no_slices" });
+  if (slices.length === 0) return withDriver({ state: "blocked", reasonCode: "paired_runner_report_has_no_slices" });
   const notPassed = slices.find((entry) => entry?.state !== "passed") ?? null;
   if (pairedReport.state === "passed")
     return notPassed === null
@@ -554,6 +557,7 @@ export async function main(argv) {
   };
   if (request.plan !== null) childEnv.GAMEBUDDY_LOOP_PLAN = request.plan;
   if (request.slices !== null) childEnv.GAMEBUDDY_PAIRED_SLICES = request.slices;
+  if (request.days !== null) childEnv.GAMEBUDDY_PAIRED_DAYS = String(request.days);
   // ONE RUNTIME ROOT PER RUN, because the runtime pins the identity it was provisioned for and refuses to be reused for another
   // (`runtime_root_principal_mismatch`, measured 2026-11-27: a run with a freshly minted farmhand id died in 28 s inside a root that
   // still remembered the previous save). A caller that names one still wins; otherwise this run owns a root under its own run root.

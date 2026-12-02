@@ -1,0 +1,103 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+
+import {
+  PAIRED_DEFAULT_DAYS,
+  crossCoopNight,
+  pairedTaskForDay,
+  parsePairedDaysOption,
+} from "./paired-companion-multiday.mjs";
+
+test("parsePairedDaysOption defaults to 4 days and refuses out-of-range inputs", () => {
+  assert.equal(parsePairedDaysOption(null), PAIRED_DEFAULT_DAYS);
+  assert.equal(parsePairedDaysOption(undefined), 4);
+  assert.equal(parsePairedDaysOption("3"), 3);
+  assert.throws(() => parsePairedDaysOption("0"), /invalid_paired_days:0/u);
+  assert.throws(() => parsePairedDaysOption("9"), /invalid_paired_days:9/u);
+});
+
+test("readPairedOptions parses --days and GAMEBUDDY_PAIRED_DAYS", async () => {
+  const { readPairedOptions } = await import("../run-stardew-native-local-player-paired-companion-live-run.mjs");
+  const prev = process.env.GAMEBUDDY_PAIRED_DAYS;
+  try {
+    process.env.GAMEBUDDY_PAIRED_DAYS = "3";
+    assert.equal(readPairedOptions(["node", "runner.mjs"]).days, 3);
+    assert.equal(readPairedOptions(["node", "runner.mjs", "--days", "5"]).days, 5);
+  } finally {
+    if (prev === undefined) delete process.env.GAMEBUDDY_PAIRED_DAYS;
+    else process.env.GAMEBUDDY_PAIRED_DAYS = prev;
+  }
+});
+
+test("pairedTaskForDay schedules farm, water, mining, and machine brewing across 4 days", () => {
+  assert.equal(pairedTaskForDay({ dayOf: 1, runOffset: 0, totalDays: 4 }), "clear_and_plant_long_patch");
+  assert.equal(pairedTaskForDay({ dayOf: 2, runOffset: 0, totalDays: 4 }), "a_fish_from_the_water");
+  assert.equal(pairedTaskForDay({ dayOf: 3, runOffset: 0, totalDays: 4 }), "mine_ladder_to_depth");
+  assert.equal(pairedTaskForDay({ dayOf: 4, runOffset: 0, totalDays: 4 }), "run_the_machines");
+});
+
+test("crossCoopNight ignores earlier nights' sleep receipts and matches current seq", async () => {
+  const staleSleepReceipt = {
+    actionId: "sleep",
+    state: "succeeded",
+    reasonCode: "day_advanced",
+    day: 5,
+    bedTime: 2210,
+  };
+  const receipts = [staleSleepReceipt];
+  const worldFacts = [];
+  let hostRecordBySeq = null;
+  let clock = 0;
+
+  const result = await crossCoopNight({
+    budgetMs: 5_000,
+    askCompanion: async () => {
+      receipts.push({ actionId: "sleep", state: "succeeded", reasonCode: "day_advanced", day: 6, bedTime: 2230 });
+      return { timedOut: false };
+    },
+    sleepPromptLines: ["去睡吧"],
+    hostPlayerScript: "script.json",
+    hostPlayerScriptRecords: "records.jsonl",
+    appendHostPlayerScript: () => ({ ok: true, seqs: [7] }),
+    planHostNightScript: () => [{ stepId: "sleep", action: "sleep" }],
+    awaitHostPlayerRecords: async ({ seqs }) => {
+      hostRecordBySeq = {
+        seq: seqs[0],
+        stepId: "sleep",
+        action: "sleep",
+        state: "succeeded",
+        dayOfMonth: 5,
+        timeOfDay: 2240,
+      };
+      return { timedOut: false, records: [hostRecordBySeq] };
+    },
+    readHostPlayerRecords: () => [
+      { seq: 3, stepId: "sleep", action: "sleep", state: "succeeded", dayOfMonth: 4, timeOfDay: 2200 },
+      ...(hostRecordBySeq ? [hostRecordBySeq] : []),
+    ],
+    readHostNightFromSleepRecord: (rec) => ({ day: rec.dayOfMonth + 1, bedTime: rec.timeOfDay }),
+    waitForCompanionBedtime: async () => ({ bedTime: 2230, arrived: true }),
+    shouldArmHostNightAfterBedtime: () => true,
+    readCompanionNightRecord: ({ receipts: rs }) =>
+      rs.length === 0 ? null : { day: rs.at(-1).day, bedTime: rs.at(-1).bedTime },
+    sleepSettlementReceipts: () => receipts.filter((r) => r.actionId === "sleep"),
+    receipts,
+    worldFacts,
+    observeFn: async () => ({ timeOfDay: 2200, dayOfMonth: 5 }),
+    clockOf: (s) => ({ tGameMs: s.timeOfDay }),
+    withBudget: (p) => p,
+    now: () => (clock += 50),
+    pollMs: 0,
+    silenceWaitMs: 500,
+    bedtimeWaitMs: 500,
+    minSleepReceiptIndex: 1,
+    minFactIndex: 0,
+  });
+
+  assert.equal(result.outcome, "crossed");
+  assert.equal(result.hostSlept, true);
+  assert.equal(result.hostNight.day, 6);
+  assert.equal(result.companionNight.day, 6);
+  assert.equal(result.sleepReceipts.length, 1);
+  assert.equal(result.sleepReceipts[0].day, 6);
+});

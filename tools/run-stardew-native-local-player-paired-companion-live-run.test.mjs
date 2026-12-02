@@ -2515,9 +2515,10 @@ test("readPairedOptions parses --slices and GAMEBUDDY_PAIRED_SLICES cleanly and 
     "./run-stardew-native-local-player-paired-companion-live-run.mjs"
   );
 
-  const prevEnv = process.env.GAMEBUDDY_PAIRED_SLICES;
+  const prev = { slices: process.env.GAMEBUDDY_PAIRED_SLICES, days: process.env.GAMEBUDDY_PAIRED_DAYS };
   try {
     delete process.env.GAMEBUDDY_PAIRED_SLICES;
+    delete process.env.GAMEBUDDY_PAIRED_DAYS;
     assert.deepEqual(readPairedOptions(["node", "runner.mjs"]), {
       traceDir: null,
       hostPlayerScript: null,
@@ -2525,22 +2526,21 @@ test("readPairedOptions parses --slices and GAMEBUDDY_PAIRED_SLICES cleanly and 
       sliceSeconds: null,
       runOffset: 0,
       slices: DAILY_PAIRED_SLICES,
+      days: 4,
     });
-
     const fromCli = readPairedOptions(["node", "runner.mjs", "--slices", "s1_attention,s2_claim,s3_night,s4_memory"]);
     assert.deepEqual(fromCli.slices, ["s1_attention", "s2_claim", "s3_night", "s4_memory"]);
-
     process.env.GAMEBUDDY_PAIRED_SLICES = "s1_attention,s3_night";
-    const fromEnv = readPairedOptions(["node", "runner.mjs"]);
-    assert.deepEqual(fromEnv.slices, ["s1_attention", "s3_night"]);
-
+    assert.deepEqual(readPairedOptions(["node", "runner.mjs"]).slices, ["s1_attention", "s3_night"]);
     assert.throws(
       () => readPairedOptions(["node", "runner.mjs", "--slices", "s1_attention,unknown_slice"]),
       /invalid_paired_slices:unknown_slice/u,
     );
   } finally {
-    if (prevEnv === undefined) delete process.env.GAMEBUDDY_PAIRED_SLICES;
-    else process.env.GAMEBUDDY_PAIRED_SLICES = prevEnv;
+    if (prev.slices === undefined) delete process.env.GAMEBUDDY_PAIRED_SLICES;
+    else process.env.GAMEBUDDY_PAIRED_SLICES = prev.slices;
+    if (prev.days === undefined) delete process.env.GAMEBUDDY_PAIRED_DAYS;
+    else process.env.GAMEBUDDY_PAIRED_DAYS = prev.days;
   }
 });
 

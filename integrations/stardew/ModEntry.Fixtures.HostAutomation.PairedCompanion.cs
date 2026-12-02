@@ -310,6 +310,7 @@ public sealed partial class ModEntry
                 ? $"GameBuddy paired companion farm work seeded through the engine`s own SetupBigFarm: objects={farm.objects.Count()};buildings={farm.buildings.Count}."
                 : "GameBuddy paired companion farm work was not seeded: SetupBigFarm refused.",
             seeded ? LogLevel.Info : LogLevel.Warn);
+        PairedCompanionWorkshopSetup.PlaceFarmMachines(farm);
     }
 
     private void TryVerifyNativePairedCompanionPlacement()
@@ -391,12 +392,11 @@ public sealed partial class ModEntry
         if (!actor.Items.OfType<FishingRod>().Any()) Give("fishing_rod", ItemRegistry.Create("(T)BambooPole", 1));
         if (!actor.Items.OfType<StardewValley.Object>().Any(i => i.QualifiedItemId == "(O)390" && i.Stack >= 25))
             Give("stone", ItemRegistry.Create<StardewValley.Object>("(O)390", 25));
-        if (!actor.Items.OfType<StardewValley.Object>().Any(i => i.QualifiedItemId == "(O)378" && i.Stack >= 5))
-            Give("copper", ItemRegistry.Create<StardewValley.Object>("(O)378", 5));
         if (!actor.Items.OfType<StardewValley.Object>().Any(i => i.QualifiedItemId == "(O)472" && i.Stack >= 15))
             Give("parsnip_seeds", ItemRegistry.Create<StardewValley.Object>("(O)472", 15));
         if (!actor.Items.OfType<StardewValley.Object>().Any(i => i.QualifiedItemId == "(O)178" && i.Stack >= 5))
             Give("hay", ItemRegistry.Create<StardewValley.Object>("(O)178", 5));
+        PairedCompanionWorkshopSetup.GrantAdditionalDayKitItems(actor, Give);
         this.InstallNativeLocalPlaySessionWardrobeGiven(actor);
         this.Monitor.Log(
             "GameBuddy paired companion kit granted on farmer owner process: "
