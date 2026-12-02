@@ -514,12 +514,7 @@ export function fixtureActions(action) {
   // The elevator fixture already leaves the actor on a mine floor that carries the
   // elevator tile, so the whole contract is the floor selection.
   if (action === "select_mine_elevator_floor") return ["select_mine_elevator_floor"];
-  // The fixture supplies one intact target-version ResourceClump and a basic
-  // Pickaxe before attachment. Travel/movement/equipment and each hit remain
-  // independently typed production actions.
-  if (action === "clear_debris") return ["move_to_tile", "travel", "equip_tool", "clear_debris"];
-  // Same Given as `clear_debris` (one intact 2x2 `parentSheetIndex=752` ResourceClump on the Farm)
-  // because that is the only pre-attachment recipe that establishes a real clump. `equip_tool` is
+  // The fixture supplies one intact 2x2 `parentSheetIndex=752` ResourceClump on the Farm; `equip_tool` is
   // here for the action's own contract: it picks and restores the tool the CLUMP demands, so the
   // slice proves it works while the actor is deliberately holding a different one.
   if (action === "break_resource_clump") return ["move_to_tile", "travel", "equip_tool", "break_resource_clump"];
@@ -1085,8 +1080,7 @@ export function fixtureScenario(actions, action) {
   if (actions.includes("break_rock")) return "native_break_rock_source_v1";
   if (actions.includes("clear_hoedirt")) return "native_clear_hoedirt_v1";
   if (actions.includes("dig_artifact_spot")) return "native_dig_artifact_spot_v1";
-  if (actions.includes("clear_debris")) return "native_clear_debris_resource_clump_v1";
-  if (action === "break_resource_clump") return "native_clear_debris_resource_clump_v1";
+  if (actions.includes("break_resource_clump")) return "native_clear_debris_resource_clump_v1";
   if (actions.includes("refill_watering_can")) return "native_refill_watering_can_v1";
   if (actions.includes("water_pet_bowl")) return "native_water_pet_bowl_v1";
   if (actions.includes("water_slime_hutch_trough")) return "native_water_slime_hutch_trough_v1";

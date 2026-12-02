@@ -104,12 +104,6 @@
       "count": 1
     },
     {
-      "file": "GameBuddy.Stardew.Integration.Tests/ClearDebrisOrthogonalityTests.cs",
-      "actionId": "clear_debris",
-      "lifecycle": "LiveVerified",
-      "count": 1
-    },
-    {
       "file": "GameBuddy.Stardew.Integration.Tests/ContainerActionTests.cs",
       "actionId": "chest_retrieve",
       "lifecycle": "LiveVerified",

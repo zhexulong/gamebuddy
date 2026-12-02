@@ -75,7 +75,7 @@ public sealed class FarmhandBodyProgramCatalogProjectionTests
         FarmhandBodyProgramCatalogProjectionResult result = FarmhandBodyProgramCatalogProjection.Create();
 
         result.Rejections.Should().Contain(rejection => rejection.ActionId == "inspect_world_map" && rejection.Code == "read_only_not_execution");
-        result.Rejections.Should().NotContain(rejection => rejection.ActionId == "clear_debris");
+        result.Rejections.Should().NotContain(rejection => rejection.ActionId == "break_resource_clump");
     }
 
     [Fact]

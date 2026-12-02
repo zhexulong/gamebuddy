@@ -2812,70 +2812,6 @@
         "handlerGroup": null
       },
       {
-        "actionId": "clear_debris",
-        "identityVersion": 1,
-        "lifecycle": "live_verified",
-        "kind": "execution",
-        "descriptor": {
-          "actionId": "clear_debris",
-          "identityVersion": 1,
-          "lifecycle": "live_verified",
-          "kind": "execution",
-          "argumentSchema": {
-            "x": {
-              "type": "integer",
-              "minimum": 0,
-              "maximum": 1000
-            },
-            "y": {
-              "type": "integer",
-              "minimum": 0,
-              "maximum": 1000
-            },
-            "slot": {
-              "type": "integer",
-              "description": "The TOOL's backpack slot, copied from `snapshot.toolSlots`. The slot must hold a tool this action can use, but it need not be `snapshot.currentToolSlot`: the handler takes the tool from the named slot directly.",
-              "minimum": 0,
-              "maximum": 36
-            },
-            "expectedTargetId": {
-              "type": "string",
-              "description": "The identity of the object on this tile. OMIT IT: the body mints it from the LIVE tile at execution (`resolvedAtExecution`), by the family this action's own row declares, and the receipt states `targetId_source=resolved_at_execution` with the identity and kind it used. Sent anyway, it is compared against what the tile holds now and a different object answers `<action>_target_changed:<expected>:<found>`.",
-              "resolvedAtExecution": true,
-              "minLength": 1,
-              "maxLength": 128
-            }
-          },
-          "outputFacts": {},
-          "resourceTemplate": {
-            "claims": [
-              {
-                "key": "embodied_actor",
-                "value": "ScopePlayer"
-              }
-            ]
-          },
-          "effect": "write",
-          "postcondition": {
-            "name": "native_action_postcondition"
-          },
-          "approach": {
-            "relation": "self_walked"
-          },
-          "targetFamily": "debrisTargets",
-          "effects": {
-            "declared": [],
-            "none": "resource_unproven_by_the_receipt:resource_clump_drop"
-          },
-          "label": "Clear Stardew Debris",
-          "targetKinds": [
-            "debris",
-            "tool"
-          ]
-        },
-        "handlerGroup": null
-      },
-      {
         "actionId": "break_resource_clump",
         "identityVersion": 1,
         "lifecycle": "live_verified",
@@ -3028,7 +2964,7 @@
               }
             ]
           },
-          "effect": "write",
+          "effect": "read",
           "postcondition": {
             "name": "native_action_postcondition"
           },
@@ -3038,7 +2974,7 @@
           "targetFamily": "npcRelationshipTargets",
           "effects": {
             "declared": [],
-            "none": "addressed_row_only"
+            "none": "observation_only"
           },
           "label": "Inspect NPC Relationship",
           "targetKinds": [
@@ -6363,7 +6299,6 @@
       "dig_artifact_spot",
       "refill_watering_can",
       "navigate_to_destination",
-      "clear_debris",
       "break_resource_clump",
       "fish_here",
       "npc_relationship",
@@ -6466,7 +6401,6 @@
       "dig_artifact_spot",
       "refill_watering_can",
       "navigate_to_destination",
-      "clear_debris",
       "break_resource_clump",
       "fish_here",
       "npc_relationship",
@@ -6561,7 +6495,6 @@
       "claim_mail_attachment",
       "claim_museum_reward",
       "clear_cask",
-      "clear_debris",
       "clear_fish_pond",
       "clear_hoedirt",
       "clear_tree_sapling",
@@ -6668,7 +6601,6 @@
       "claim_mail_attachment",
       "claim_museum_reward",
       "clear_cask",
-      "clear_debris",
       "clear_fish_pond",
       "clear_hoedirt",
       "clear_tree_sapling",
@@ -6775,7 +6707,6 @@
       "claim_mail_attachment",
       "claim_museum_reward",
       "clear_cask",
-      "clear_debris",
       "clear_fish_pond",
       "clear_hoedirt",
       "clear_tree_sapling",
@@ -6868,7 +6799,7 @@
     ],
     "toolRouteProvenance": {
       "namedMounts": 11,
-      "descriptorDerived": 94
+      "descriptorDerived": 93
     },
     "requestValidatorActionIds": [
       "accept_daily_quest",
@@ -6886,7 +6817,6 @@
       "claim_mail_attachment",
       "claim_museum_reward",
       "clear_cask",
-      "clear_debris",
       "clear_fish_pond",
       "clear_hoedirt",
       "clear_tree_sapling",
@@ -6993,7 +6923,6 @@
       "claim_mail_attachment",
       "claim_museum_reward",
       "clear_cask",
-      "clear_debris",
       "clear_fish_pond",
       "clear_hoedirt",
       "clear_tree_sapling",
@@ -7100,7 +7029,6 @@
       "claim_mail_attachment",
       "claim_museum_reward",
       "clear_cask",
-      "clear_debris",
       "clear_fish_pond",
       "clear_hoedirt",
       "clear_tree_sapling",
@@ -7319,7 +7247,6 @@
       "claim_mail_attachment",
       "claim_museum_reward",
       "clear_cask",
-      "clear_debris",
       "clear_fish_pond",
       "clear_hoedirt",
       "clear_tree_sapling",
@@ -7498,7 +7425,6 @@
       "chop_tree",
       "claim_mail_attachment",
       "clear_cask",
-      "clear_debris",
       "clear_fish_pond",
       "clear_tree_sapling",
       "collect_building_chest_output",
@@ -7692,11 +7618,6 @@
         "actionId": "sleep",
         "runner": "run-stardew-native-local-player-advance-day-smoke.mjs",
         "fixtureScenario": null
-      },
-      {
-        "actionId": "clear_debris",
-        "runner": "run-stardew-native-local-player-clear-debris-smoke.mjs",
-        "fixtureScenario": "native_clear_debris_resource_clump_v1"
       },
       {
         "actionId": "npc_relationship",
@@ -8051,9 +7972,9 @@
     ],
     "sharedHarnessModule": "lib/stardew-native-smoke-harness-v1.mjs",
     "sharing": {
-      "examined": 102,
-      "runnerFound": 93,
-      "sharesHarness": 93,
+      "examined": 101,
+      "runnerFound": 92,
+      "sharesHarness": 92,
       "missing": 0,
       "contractRoute": 9
     },

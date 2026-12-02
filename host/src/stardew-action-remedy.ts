@@ -709,7 +709,7 @@ function prefixedRefusalFamily(reasonCode: string, detail: string | null): Stard
           ? "Nothing on this tile is work for a scythe, so the swing was refused before it happened. "
           : `This tile holds ${occupant}, which the scythe does not clear, so the swing was refused before it happened. `) +
         (clears === null ? "" : `The Mod names ${clears} as the action that clears it. `) +
-        "Name that step in the plan (till_soil, chop_tree, break_rock, clear_debris) instead of swinging again: the " +
+        "Name that step in the plan (till_soil, chop_tree, break_rock, break_resource_clump) instead of swinging again: the " +
         "tile's occupant decides which action is admitted, and a second swing cannot change it.",
     };
   }

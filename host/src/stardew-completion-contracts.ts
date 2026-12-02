@@ -3845,42 +3845,6 @@ export const STARDEW_COMPLETION_CONTRACTS = Object.freeze({
     // lifecycle gates the `passed` terminal on (DecideDayStart => Confirmed).
     return claim.reasonCode === "day_advanced" && hasDayAdvancedCompletionEvidence(claim.detail);
   },
-  clear_debris: (claim) => {
-    // farmhandexecutioncontroller.farmingconstructionactions.cs:847-856: the clump is
-    // re-resolved by its own opaque identity and `cleared` is exactly "the clump is gone".
-    return (
-      claim.reasonCode === "debris_cleared" &&
-      declaredCompletionEvidence(
-        claim.detail,
-        [
-          "location",
-          "target",
-          "tile",
-          "parent",
-          "tool",
-          "required_upgrade",
-          "health_before",
-          "health_after",
-          "clump_removed",
-          "stamina_before",
-          "stamina_after",
-          "stamina_delta",
-          "expected_stamina_cost",
-        ],
-        (e) =>
-          hasBoundedNonemptyEvidenceValue(e.location) &&
-          hasOpaqueIdEvidenceValue(e.target) &&
-          hasTileEvidenceValue(e.tile) &&
-          integerEvidenceValue(e.parent) !== null &&
-          (e.tool === "axe" || e.tool === "pickaxe") &&
-          integerEvidenceValue(e.required_upgrade) !== null &&
-          finiteEvidenceValue(e.health_before) !== null &&
-          finiteEvidenceValue(e.health_after) !== null &&
-          e.clump_removed === "true" &&
-          hasStaminaConservationEvidence(e),
-      )
-    );
-  },
   break_resource_clump: (claim) => {
     // farmhandexecutioncontroller.farmingconstructionactions.cs ExecuteBreakResourceClump: the clump is re-resolved by
     // its own opaque identity after the swings and `clump_removed` is exactly "it left location.resourceClumps";

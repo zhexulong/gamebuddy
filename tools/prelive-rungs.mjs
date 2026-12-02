@@ -90,6 +90,7 @@ export const L0_GATES = Object.freeze([
   // the real Host switch, so it costs a file read rather than a live run.
   "gates/stardew/check-stardew-postcondition-delta.mjs",
   "gates/stardew/check-stardew-promotion-parity.mjs",
+  "gates/stardew/check-stardew-action-minimality.mjs",
   // The refusal-detail state set: one fact owned by the Mod's `MayCarryRefusalDetail`, projected by
   // `BODY_PROGRAM_REFUSAL_DETAIL_NODE_STATES`. Measured 2026-11-11: the Host half of `15a3c57c` was never written, one
   // refused status frame closed the bridge, and the run's 7th turn was lost. Milliseconds, two file reads.

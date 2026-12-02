@@ -1187,9 +1187,8 @@ this.navigationApproachNative is null && this.navigationLifecycleTestAuthorizati
         // buy from - measured round41, two shops published on one tile on a festival day.
         ("shop_purchase", "shopTargets"),
         // A stump, boulder or meteorite whose tool the actor does not hold at the needed tier is withheld: the engine
-        // refuses that swing (`ResourceClump.performToolAction`, ResourceClump.cs:150-234). Either capability runs the
-        // family, and the row means "measured", not "one of the two was advertised".
-        ("clear_debris", "debrisTargets"),
+        // refuses that swing (`ResourceClump.performToolAction`, ResourceClump.cs:150-234).
+        ("break_resource_clump", "debrisTargets"),
     };
 
     /// <summary>Explicit Phase 2 wire DTO; call only on the SMAPI game thread while a world is ready.</summary>
@@ -1301,7 +1300,7 @@ this.navigationApproachNative is null && this.navigationLifecycleTestAuthorizati
             advertisedCapabilities.Contains("collect_crab_pot_output", StringComparer.Ordinal) ? FarmhandTargetDiscovery.DiscoverCrabPotCollectTargets(player) : null,
             advertisedCapabilities.Contains("bait_crab_pot", StringComparer.Ordinal) ? FarmhandTargetDiscovery.DiscoverBaitCrabPotTargets(player, discoveryExclusions) : null,
             advertisedCapabilities.Contains("bait_crab_pot", StringComparer.Ordinal) ? this.DiscoverBaitCrabPotResultTargets(player) : null,
-            (advertisedCapabilities.Contains("clear_debris", StringComparer.Ordinal) || advertisedCapabilities.Contains("break_resource_clump", StringComparer.Ordinal)) ? FarmhandTargetDiscovery.DiscoverDebrisTargets(player, discoveryExclusions) : null,
+            advertisedCapabilities.Contains("break_resource_clump", StringComparer.Ordinal) ? FarmhandTargetDiscovery.DiscoverDebrisTargets(player, discoveryExclusions) : null,
             advertisedCapabilities.Contains("break_rock", StringComparer.Ordinal) ? FarmhandTargetDiscovery.DiscoverRockSourceTargets(player) : null,
             advertisedCapabilities.Contains("clear_hoedirt", StringComparer.Ordinal) ? FarmhandTargetDiscovery.DiscoverClearHoeDirtTargets(player, groundSurface) : null,
             advertisedCapabilities.Contains("dig_artifact_spot", StringComparer.Ordinal) ? FarmhandTargetDiscovery.DiscoverArtifactSpotTargets(player) : null,

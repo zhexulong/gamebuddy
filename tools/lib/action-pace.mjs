@@ -340,7 +340,6 @@ const ACTION_ANIMATION_CLASS = Object.freeze({
     "break_container",
     "break_resource_clump",
     "remove_placed_item",
-    "clear_debris",
     "cut_weeds",
     "cut_grass",
     "scythe_crop",

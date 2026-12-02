@@ -101,7 +101,6 @@ public sealed class ScopeBoundActorAdmissionTests
     /// </summary>
     [Theory]
     [InlineData("bait_crab_pot", "world_not_ready")]
-    [InlineData("clear_debris", "world_not_ready")]
     [InlineData("collect_animal_product", "world_not_ready")]
     [InlineData("equip_tool", "world_not_ready")]
     [InlineData("feed_animal", "animal_house_not_available")]
@@ -140,7 +139,6 @@ public sealed class ScopeBoundActorAdmissionTests
     [InlineData("chop_tree")]
     [InlineData("clear_tree_sapling")]
     [InlineData("harvest_tree_moss")]
-    [InlineData("clear_debris")]
     [InlineData("clear_hoedirt")]
     [InlineData("collect_animal_product")]
     [InlineData("collect_crab_pot_output")]
@@ -192,7 +190,6 @@ public sealed class ScopeBoundActorAdmissionTests
     [InlineData("chop_tree")]
     [InlineData("clear_tree_sapling")]
     [InlineData("harvest_tree_moss")]
-    [InlineData("clear_debris")]
     [InlineData("clear_hoedirt")]
     [InlineData("collect_animal_product")]
     [InlineData("collect_crab_pot_output")]
@@ -445,7 +442,6 @@ public sealed class ScopeBoundActorAdmissionTests
         "plant_seed" => new BridgeExecutionArgs { X = 5, Y = 5, Slot = 2, ExpectedQualifiedItemId = "(O)472", ExpectedTargetId = "seed_target_1" },
         "fertilize_tile" => new BridgeExecutionArgs { X = 5, Y = 5, Slot = 2, ExpectedQualifiedItemId = "(O)368", ExpectedTargetId = "fertilizer_target_1" },
         "harvest_crop" => new BridgeExecutionArgs { X = 5, Y = 5, ExpectedQualifiedItemId = "(O)24", ExpectedTargetId = "harvest_target_1" },
-        "clear_debris" => new BridgeExecutionArgs { X = 5, Y = 5, Slot = 0, ExpectedTargetId = "debris_target_1" },
         // No `slot`: the clump's own native switch decides which tool the handler selects.
         "break_resource_clump" => new BridgeExecutionArgs { X = 5, Y = 5, ExpectedTargetId = "debris_target_1" },
         "place_wood_fence" => new BridgeExecutionArgs { X = 5, Y = 5, Slot = 0, ExpectedQualifiedItemId = "(O)322", ExpectedTargetId = "fence_target_1" },

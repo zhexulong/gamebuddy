@@ -211,7 +211,6 @@
         "tools/run-stardew-body-smoke.mjs",
         "tools/run-stardew-bridge-disconnect-smoke.mjs",
         "tools/run-stardew-lifecycle-cold-session.mjs",
-        "tools/run-stardew-native-local-player-clear-debris-probe.mjs",
         "tools/run-stardew-native-local-player-npc-relationship-smoke.mjs",
         "tools/run-stardew-native-local-player-pet-animal-smoke.mjs",
         "tools/run-stardew-native-local-player-use-item-smoke.mjs",
@@ -269,14 +268,6 @@
         "dialogue-web/src/management-pipeline-api.ts",
         "host/src/tavern/interchange.ts",
         "host/src/tavern/types.ts"
-      ]
-    },
-    {
-      "key": "clear_debris|equip_tool|move_to_tile|travel",
-      "count": 4,
-      "files": [
-        "tools/lib/stardew-native-local-player-fixture.mjs",
-        "tools/run-stardew-native-local-player-clear-debris-smoke.mjs"
       ]
     },
     {

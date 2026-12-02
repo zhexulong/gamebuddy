@@ -870,7 +870,7 @@ test("a swing at something the scythe does not own names the action that does", 
   const nothing = remedyForRefusal("sweep_target_not_scythe_work:none", null);
   assert.ok(nothing !== null, "an empty tile still has an answer");
   assert.match(nothing.guidance, /Nothing on this tile is work for a scythe/u);
-  assert.match(nothing.guidance, /till_soil, chop_tree, break_rock, clear_debris/u);
+  assert.match(nothing.guidance, /till_soil, chop_tree, break_rock, break_resource_clump/u);
   assert.doesNotMatch(nothing.guidance, /re-issue the same request/u);
   const tree = remedyForRefusal("sweep_target_not_scythe_work:tree", "clears_with=chop_tree");
   assert.ok(tree !== null, "a tree is not left without a countermeasure");

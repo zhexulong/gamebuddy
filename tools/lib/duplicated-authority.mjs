@@ -137,7 +137,6 @@ const PUBLISHED_ACTION_IDS = [
   "find_destination",
   "observe_scene",
   "navigate_to_destination",
-  "clear_debris",
   "npc_relationship",
   "pet_animal",
   "water_pet_bowl",

@@ -95,7 +95,6 @@
     "find_destination",
     "observe_scene",
     "navigate_to_destination",
-    "clear_debris",
     "break_resource_clump",
     "fish_here",
     "npc_relationship",
@@ -931,22 +930,6 @@
         {
           "kind": "mod_owned",
           "authority": "StardewBodyController",
-          "sensitivity": "mp-insensitive"
-        }
-      ],
-      "admission": {
-        "verdict": "admits_multiplayer"
-      },
-      "requiredLiveTopology": "single_player_native_companion"
-    },
-    {
-      "actionId": "clear_debris",
-      "lifecycle": "live_verified",
-      "seams": [
-        {
-          "kind": "native",
-          "file": "StardewValley/Tool.cs",
-          "signature": "public virtual void DoFunction(GameLocation location, int x, int y, int power, Farmer who)",
           "sensitivity": "mp-insensitive"
         }
       ],

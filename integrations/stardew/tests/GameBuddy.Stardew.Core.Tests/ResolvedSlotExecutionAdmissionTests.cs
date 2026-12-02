@@ -139,7 +139,6 @@ public sealed class ResolvedSlotExecutionAdmissionTests
     /// </summary>
     [Theory]
     [InlineData("fertilize_tile", "the caller chooses which fertilizer, so the slot names the stack")]
-    [InlineData("clear_debris", "the handler takes the tool from the named slot, and the clump decides whether it fits")]
     [InlineData("remove_fence", "the named slot must BE the held one (`CurrentToolIndex == slot`)")]
     [InlineData("open_geode", "the geode is named by the slot's live item")]
     public void AnActionWhoseSlotIsTheCallersChoiceRefusesAnAbsentOne(string actionId, string because)

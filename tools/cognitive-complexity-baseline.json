@@ -1194,8 +1194,8 @@
       "parts": 55,
       "file": "integrations/stardew/ExecutionEvidence.cs",
       "line": 106,
-      "value": 4134,
-      "reason": "4133 -> 4134 across the same 55 partials: mint empty expectedTargetId at execution in RequestLocalRemovePlacedItem."
+      "value": 4097,
+      "reason": "4134 -> 4097 across 55 partials: retire duplicate RequestLocalClearDebris / ExecuteClearDebris."
     },
     {
       "id": "cs:FarmhandBodyProgramController",
@@ -1341,9 +1341,9 @@
       "files": 54,
       "file": "integrations/stardew/ExecutionEvidence.cs",
       "line": 106,
-      "lines": 26279,
-      "methods": 883,
-      "reason": "26276 -> 26279 lines across 55 partials / 54 files: mint empty expectedTargetId at execution in RequestLocalRemovePlacedItem."
+      "lines": 26090,
+      "methods": 881,
+      "reason": "26279 -> 26090 lines and 883 -> 881 methods across 55 partials / 54 files: retire duplicate RequestLocalClearDebris / ExecuteClearDebris."
     },
     {
       "id": "cs:FarmhandActionCatalog",

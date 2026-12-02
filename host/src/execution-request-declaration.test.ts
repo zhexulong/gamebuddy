@@ -174,7 +174,6 @@ const VALID_ARGS: Readonly<Record<ExecutionRequest["action"], Readonly<Record<st
   place_wood_fence: SLOT_ITEM_AND_TARGET,
   place_crab_pot: { ...SLOT_ITEM_AND_TARGET, expectedQualifiedItemId: "(O)710" },
   bait_crab_pot: { ...SLOT_ITEM_AND_TARGET, expectedQualifiedItemId: "(O)685" },
-  clear_debris: SLOT_AND_TARGET,
   break_resource_clump: TARGET,
   fish_here: TARGET,
   machine_inspect: TARGET,

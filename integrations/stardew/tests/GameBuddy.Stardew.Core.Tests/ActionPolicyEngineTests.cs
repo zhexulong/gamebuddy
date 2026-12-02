@@ -20,7 +20,7 @@ public sealed class ActionPolicyEngineTests
         // live_verified actions are default-consent (design/10 3.1.1: the live run
         // on the required topology IS the visibility gate).
         enabled.Should().Contain("pet_animal");
-        enabled.Should().Contain("clear_debris");
+        enabled.Should().Contain("break_resource_clump");
         enabled.Should().Contain("sleep");
         // ride_minecart was promoted to live_verified with its native-local live
         // gate, so it is default-consent too.

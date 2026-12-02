@@ -126,7 +126,7 @@ const SCENARIO_TASK_ACTION_HINTS = Object.freeze({
   ]),
   store_and_sort: Object.freeze(["chest_store", "chest_retrieve", "pickup_item"]),
   tend_the_animals: Object.freeze(["pet_animal", "feed_animal", "collect_animal_product", "water_pet_bowl"]),
-  tidy_and_repair: Object.freeze(["clear_debris", "clear_hoedirt", "remove_placed_item", "break_container"]),
+  tidy_and_repair: Object.freeze(["break_resource_clump", "clear_hoedirt", "remove_placed_item", "break_container"]),
   dress_and_display: Object.freeze(["equip_wearable", "unequip_wearable", "dress_mannequin", "set_sign_display"]),
   // THE ONLY TASK WHOSE SHAPE IS LONGER THAN ONE VIEW, and after the `2x18` bed was cut it is the only one whose
   // purpose is a shape at all. Target discovery is Chebyshev radius 6, so every snapshot is a 13x13 window and no
@@ -146,7 +146,7 @@ const SCENARIO_TASK_ACTION_HINTS = Object.freeze({
   clear_and_plant_long_patch: Object.freeze([
     "cut_weeds",
     "cut_grass",
-    "clear_debris",
+    "break_resource_clump",
     "break_rock",
     "travel",
     "shop_purchase",
@@ -163,7 +163,7 @@ const SCENARIO_TASK_ACTION_HINTS = Object.freeze({
   // read from a receipt, not from the seed being in the pack.
   buy_seeds_and_expand_plot: Object.freeze([
     "cut_weeds",
-    "clear_debris",
+    "break_resource_clump",
     "break_rock",
     "travel",
     "shop_purchase",
@@ -340,7 +340,7 @@ const SCENARIO_TASK_PRECONDITIONS = Object.freeze({
   store_and_sort: sig(rowsOf(["chests"])),
   // The house is arranged out of what can be crafted and what is already standing in it.
   home_and_hearth: sig(rowsOf(["craftingRecipeTargets", "worldObjectTargets"])),
-  // Clearing is `clear_debris`, and putting something away needs something standing there to put away.
+  // Clearing is `break_resource_clump`, and putting something away needs something standing there to put away.
   tidy_and_repair: sig(rowsOf(["debrisTargets"]), rowsOf(["worldObjectTargets", "clearHoeDirtTargets"])),
   forage_and_trees: sig(rowsOf(["forageTargets"]), rowsOf(["shakeTreeTargets", "treeChopSourceTargets"])),
   furnish_and_arrange: sig(rowsOf(["worldObjectTargets"]), rowsOf(["colorTargets"])),
@@ -1275,10 +1275,10 @@ export const DAILY_TASK_PROMPT_ZH = Object.freeze({
   // occupies 46-50 x 17-19, she read "in front of the door" as binding, wrote "the strip in front of the door isn't
   // viable in y17-19 across x42-61", and spent the day reconciling a demand the judge never made.
   // NOT 「横着」: the declared geometry is ${CLEAR_AND_PLANT_PATCH.width} wide by ${CLEAR_AND_PLANT_PATCH.height} long, which is a
-    // NARROW TALL strip, while 横着 says wide and short. Measured 2026-12-01 (run 68): she laid the strip wide and short - the
-    // judge found "the largest rectangle found is 10x2 (20 tiles), not the declared 3x20" with 55 of 60 tiles worked. One word
-    // told her to build the transpose of what the judge measures, so the sentence now states the geometry once.
-    clear_and_plant_long_patch: `门口开一条长地，${CLEAR_AND_PLANT_PATCH.width} 格宽、${CLEAR_AND_PLANT_PATCH.height} 格长（${CLEAR_AND_PLANT_PATCH.width * CLEAR_AND_PLANT_PATCH.height} 格），清出来种上；门口让不开就就近另找一段，连着来就行；一次交不了这么多，就分批做，做完一批再报。`,
+  // NARROW TALL strip, while 横着 says wide and short. Measured 2026-12-01 (run 68): she laid the strip wide and short - the
+  // judge found "the largest rectangle found is 10x2 (20 tiles), not the declared 3x20" with 55 of 60 tiles worked. One word
+  // told her to build the transpose of what the judge measures, so the sentence now states the geometry once.
+  clear_and_plant_long_patch: `门口开一条长地，${CLEAR_AND_PLANT_PATCH.width} 格宽、${CLEAR_AND_PLANT_PATCH.height} 格长（${CLEAR_AND_PLANT_PATCH.width * CLEAR_AND_PLANT_PATCH.height} 格），清出来种上；门口让不开就就近另找一段，连着来就行；一次交不了这么多，就分批做，做完一批再报。`,
   buy_seeds_and_expand_plot:
     "屋前新开一块至少二十格的菜地；手头种子不够就去镇上商店挑合算的春菜种子买足，翻好、种满并浇透水。",
   // No number of fish and no destination: `waterTargets` is the world's own answer to "where is water I can fish",

@@ -1632,8 +1632,8 @@ test("native-local clear-hoedirt fixture establishes only the intact empty groun
   await restoreNativeLocalPlayerFixture(options);
 });
 
-test("native-local clear-debris fixture establishes one intact native resource clump only", async (t) => {
-  const options = { ...(await createFixture(t, "clear-debris")), action: "clear_debris" };
+test("native-local clump-clearing fixture establishes one intact native resource clump only", async (t) => {
+  const options = { ...(await createFixture(t, "break-resource-clump")), action: "break_resource_clump" };
   await prepareNativeLocalPlayerFixture(options);
   const configured = JSON.parse(await readFile(join(options.modRoot, "config.json"), "utf8"));
   assert.equal(configured.NativeLocalPlayerFixture.FixtureScenario, "native_clear_debris_resource_clump_v1");
@@ -1658,7 +1658,7 @@ test("native-local clear-debris fixture establishes one intact native resource c
   assert.match(setup, /new Pickaxe\(\)/);
   assert.doesNotMatch(
     setup,
-    /resourceClumps\.Add|DoFunction|RequestLocalClearDebris|performToolAction|health\.Value\s*=|PublishReceipt/,
+    /resourceClumps\.Add|DoFunction|RequestLocalBreakResourceClump|performToolAction|health\.Value\s*=|PublishReceipt/,
   );
 
   const executionManager = await readExecutionManagerSources();
@@ -1671,7 +1671,7 @@ test("native-local clear-debris fixture establishes one intact native resource c
     /BridgeDebrisTarget\(string TargetId, int Slot, int X, int Y, int ParentSheetIndex, string ToolKind, int RequiredUpgradeLevel, int Health\)/,
   );
 
-  const requestStart = executionManager.indexOf("public LocalExecutionReceipt RequestLocalClearDebris");
+  const requestStart = executionManager.indexOf("public LocalExecutionReceipt RequestLocalBreakResourceClump");
   const request = executionManager.slice(
     requestStart,
     executionManager.indexOf(
@@ -1683,7 +1683,7 @@ test("native-local clear-debris fixture establishes one intact native resource c
   // the clump occupies. It used to be `IsDebrisTargetWithinPlayerRadius`, which answers the DISCOVERY question over
   // six steps - so an actor six tiles away was admitted and swung at a tile the swing could not reach, and a clump 3-6
   // tiles away was neither walked to nor refused.
-  assert.match(request, /IsDebrisFootprintWithinChebyshev\(Game1\.player, clump, 1\)/);
+  assert.match(request, /IsDebrisFootprintWithinChebyshev\(Game1\.player, clump!, 1\)/);
   assert.match(request, /TryBeginToolApproach\(/);
   assert.match(executionManager, /internal static bool IsDebrisFootprintWithinChebyshev/);
   assert.match(
@@ -1700,44 +1700,27 @@ test("native-local clear-debris fixture establishes one intact native resource c
   assert.match(findTarget, /string\.Equals\(targetId, expectedTargetId, StringComparison\.Ordinal\)/);
   assert.doesNotMatch(findTarget, /Utility\.tileWithinRadiusOfPlayer/);
   assert.match(request, /float healthBefore = clump\.health\.Value/);
-  assert.match(request, /health_before=\{healthBefore:0\.##\}/);
-  assert.match(request, /health_after=\{healthAfter:0\.##\}/);
+  assert.match(request, /health_before/);
+  assert.match(request, /health_after/);
   assert.match(executionManager, /new BridgeDebrisTarget\([^\n]+, \(int\)clump\.health\.Value\)/);
 
   const runner = await readFile(
-    new URL("./run-stardew-native-local-player-clear-debris-smoke.mjs", import.meta.url),
+    new URL("./run-stardew-native-local-player-break-resource-clump-smoke.mjs", import.meta.url),
     "utf8",
   );
-  assert.match(runner, /\["move_to_tile", "travel", "equip_tool", "clear_debris"\]/);
-  assert.match(runner, /initialTarget\.health !== 8/);
-  assert.match(runner, /target\.health !== expectedHealth/);
-  // ONE clear_debris dispatch, not eight. A non-terminal `partially_succeeded` receipt left the Body Program node
-  // bound-Running for ever (the router only projects Succeeded/Failed/Rejected/Cancelled), so the action owns the
-  // swing loop and the caller names one request.
-  assert.match(runner, /receipt\.state === "succeeded"/u);
-  assert.match(runner, /receipt\.reasonCode === "debris_cleared"/u);
-  // The transition, not the word: the runner explains the old behaviour in a comment, and a check that forbade the
-  // word would forbid the explanation too. What must not exist is a receipt COMPARED against those states.
-  assert.doesNotMatch(runner, /receipt\.state === "partially_succeeded"/u);
-  assert.doesNotMatch(runner, /receipt\.reasonCode === "debris_hit"/u);
-  assert.doesNotMatch(runner, /for \(let hit = 1; hit <= 8; hit \+= 1\)/u);
+  assert.match(runner, /const ACTION = "break_resource_clump"/);
+  assert.match(runner, /const SUCCESS_CODE = "clump_broken"/);
+  assert.match(runner, /terminal\.state !== "succeeded" \|\| terminal\.reasonCode !== SUCCESS_CODE/u);
   assert.match(runner, /Number\(evidence\.swings\) >= 1/u);
-  assert.match(runner, /evidence\.health_before === String\(expectedHealth\)/);
+  assert.match(runner, /Number\.isFinite\(Number\(evidence\.health_before\)\)/);
   assert.match(runner, /connectWithRetry\(config, 15_000\)/);
   assert.match(runner, /error\.code === "ENOENT"/);
   assert.match(
     runner,
-    /const fixtureApproaches = \[\s*\{ x: 61, y: 17 \},\s*\{ x: 64, y: 17 \},\s*\{ x: 62, y: 19 \},\s*\]/,
+    /const APPROACH_TILES = Object\.freeze\(\[\s*Object\.freeze\(\{ x: 61, y: 17 \}\),\s*Object\.freeze\(\{ x: 64, y: 17 \}\),\s*Object\.freeze\(\{ x: 62, y: 19 \}\),\s*\]\)/,
   );
-  assert.match(runner, /fixtureTargets\(snapshot\)\.length === 1/);
-  assert.match(runner, /move_to_clear_debris_fixture_anchor/);
-  assert.match(runner, /clear_debris_fixture_target_not_at_bounded_anchor/);
-  assert.doesNotMatch(runner, /for \(let radius = 1; radius <= 12/);
-  const helper = await readFile(new URL("./lib/stardew-native-local-player-fixture.mjs", import.meta.url), "utf8");
-  assert.match(helper, /native_local_fixture_bundle_deploy_hash_mismatch/);
-  assert.doesNotMatch(runner, /for \(let radius = 1; radius <= 12/);
-  assert.match(runner, /freshPostcondition: \{ targetGone \}/);
-  assert.match(runner, /waitForTerminal\(receipts, accepted, timeoutMs\)/);
+  assert.match(runner, /freshPostcondition: \{ clumpGone, toolRestored, revision: after\.revision, held: restored \}/);
+  assert.match(runner, /waitForTerminal\(receipts, accepted, terminalTimeoutMs\)/);
   assert.match(runner, /executeFresh\(client, \{/);
   await restoreNativeLocalPlayerFixture(options);
 });

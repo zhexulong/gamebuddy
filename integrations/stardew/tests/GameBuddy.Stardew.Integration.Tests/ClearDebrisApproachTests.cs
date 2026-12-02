@@ -39,14 +39,14 @@ public sealed class ClearDebrisApproachTests
     [Fact]
     public void OutOfReachClump_AdmitsAnApproach_InsteadOfRefusing()
     {
-        string body = MethodBody(Read(FarmingConstructionActions), "public LocalExecutionReceipt RequestLocalClearDebris(");
+        string body = MethodBody(Read(FarmingConstructionActions), "public LocalExecutionReceipt RequestLocalBreakResourceClump(");
 
         // Every position-independent precondition is decided BEFORE the geometry: a clump that is already gone, holds a
         // different identity or needs a tool the actor does not own must be refused by name, not walked towards.
-        int targetCheck = body.IndexOf("debris_target_changed", StringComparison.Ordinal);
+        int targetCheck = body.IndexOf("clump_target_moved", StringComparison.Ordinal);
         int geometry = body.IndexOf("IsDebrisFootprintWithinChebyshev", StringComparison.Ordinal);
         int approach = body.IndexOf("TryBeginToolApproach", StringComparison.Ordinal);
-        int execute = body.IndexOf("return this.ExecuteClearDebris(executionId, requestId", StringComparison.Ordinal);
+        int execute = body.IndexOf("return this.ExecuteBreakResourceClump(executionId, requestId", StringComparison.Ordinal);
         targetCheck.Should().BeGreaterThanOrEqualTo(0);
         geometry.Should().BeGreaterThanOrEqualTo(0, "the geometry decision is the footprint reach test");
         approach.Should().BeGreaterThanOrEqualTo(0, "a clump out of reach must begin an approach leg");
@@ -55,29 +55,29 @@ public sealed class ClearDebrisApproachTests
         geometry.Should().BeLessThan(approach, "the approach is the out-of-reach branch");
         approach.Should().BeLessThan(execute, "the in-range return follows the approach branch");
 
-        body.Should().NotContain("\"target_out_of_range\"",
-            "the discovery radius is not a refusal: a clump 3-6 tiles away is walked to, and the failed-route refusal is `target_out_of_reach`");
+        body.Should().NotContain("\"clump_out_of_range\"",
+            "the discovery radius is not a refusal: a clump 3-6 tiles away is walked to, and the failed-route refusal is `clump_out_of_range`");
     }
 
     [Fact]
     public void TheExecutionGateIsToolReach_NotTheDiscoveryRadius()
     {
         string source = Read(FarmingConstructionActions);
-        string request = MethodBody(source, "public LocalExecutionReceipt RequestLocalClearDebris(");
-        string execute = MethodBody(source, "private LocalExecutionReceipt ExecuteClearDebris(");
+        string request = MethodBody(source, "public LocalExecutionReceipt RequestLocalBreakResourceClump(");
+        string execute = MethodBody(source, "private LocalExecutionReceipt ExecuteBreakResourceClump(");
 
         // Chebyshev-1 of a footprint tile is what a native swing reaches; the two bodies that decide execution must ask
         // for that radius explicitly, so re-widening it to the discovery radius fails here rather than in a live run.
-        request.Should().Contain("IsDebrisFootprintWithinChebyshev(Game1.player, clump, 1)");
-        execute.Should().Contain("IsDebrisFootprintWithinChebyshev(Game1.player, clump, 1)");
+        request.Should().Contain("IsDebrisFootprintWithinChebyshev(Game1.player, clump!, 1)");
+        execute.Should().Contain("IsDebrisFootprintWithinChebyshev(Game1.player, clump!, 1)");
         request.Should().NotContain("IsDebrisTargetWithinPlayerRadius(",
             "the discovery radius (6) admitted a swing at a tile no tool reaches from the actor's position");
         execute.Should().NotContain("IsDebrisTargetWithinPlayerRadius(");
 
-        // A failed route keeps the tool family's existing name for "reachable in principle, too far right now".
-        execute.Should().Contain("\"target_out_of_reach\"");
+        // A failed route keeps the clump family's refusal name for "reachable in principle, too far right now".
+        execute.Should().Contain("\"clump_out_of_range\"");
         // The arrival re-validates the clump: it can be felled or replaced while the actor walks.
-        execute.IndexOf("debris_target_changed", StringComparison.Ordinal)
+        execute.IndexOf("clump_target_moved", StringComparison.Ordinal)
             .Should().BeLessThan(execute.IndexOf("UseNativeToolOnTile(", StringComparison.Ordinal),
                 "the clump must be re-resolved before the native hit");
     }
@@ -105,12 +105,12 @@ public sealed class ClearDebrisApproachTests
     public void TheApproachIsDispatchedAgainstTheFootprint_NotTheAnchor()
     {
         string source = Read(FarmingConstructionActions);
-        string request = MethodBody(source, "public LocalExecutionReceipt RequestLocalClearDebris(");
+        string request = MethodBody(source, "public LocalExecutionReceipt RequestLocalBreakResourceClump(");
 
         request.Should().Contain("DebrisFootprint(clump)",
             "the selector needs every occupied tile, or the south and east faces are unreachable by construction");
         // The anchor stays the identity's coordinate, so the two facts are named separately and cannot be confused.
-        request.Should().Contain("((int)clump.Tile.X, (int)clump.Tile.Y)");
+        request.Should().Contain("((int)clump!.Tile.X, (int)clump.Tile.Y)");
 
         Read(ResourceToolActions)
             .Should().Contain("SelectToolApproachTile(\n            footprint,");

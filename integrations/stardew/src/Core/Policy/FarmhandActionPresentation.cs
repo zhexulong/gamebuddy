@@ -279,9 +279,6 @@ public static class FarmhandActionPresentationCatalog
             ["break_rock"] = new FarmhandActionPresentation(
                 @"Break Stardew Rock",
                 ["rock_source", "tool"]),
-            ["clear_debris"] = new FarmhandActionPresentation(
-                @"Clear Stardew Debris",
-                ["debris", "tool"]),
             ["npc_relationship"] = new FarmhandActionPresentation(
                 @"Inspect NPC Relationship",
                 ["npc"]),

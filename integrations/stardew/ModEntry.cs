@@ -3273,7 +3273,7 @@ public sealed partial class ModEntry : Mod
         }
         foreach (StardewValley.TerrainFeatures.ResourceClump clump in location.resourceClumps)
         {
-            // Debris are the ResourceClumps `clear_debris` clears (600/602 axe;
+            // Debris are the ResourceClumps `break_resource_clump` clears (600/602 axe;
             // 148/622/672/752/754/756/758 pickaxe). A boulder or log that no
             // registered action can clear must not become an Agent-visible affordance
             // with no way to act on it.
@@ -3289,7 +3289,7 @@ public sealed partial class ModEntry : Mod
                 clump is StardewValley.TerrainFeatures.GiantCrop ? "GiantCrop" : "Debris",
                 $"debris:{location.NameOrUniqueName}:{(int)clump.Tile.X},{(int)clump.Tile.Y}:{sheet}",
                 location.NameOrUniqueName,
-                (int)clump.Tile.X, (int)clump.Tile.Y, "clear_debris",
+                (int)clump.Tile.X, (int)clump.Tile.Y, "break_resource_clump",
                 SceneAffordanceKindWire.DefaultPriority(SceneAffordanceKind.Debris)));
         }
         // WaterSource affordance (A.2): project each refillable water tile's

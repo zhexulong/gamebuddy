@@ -227,11 +227,6 @@ const TABLE = {
       "mp-insensitive",
     ],
   ],
-  clear_debris: [
-    "StardewValley/Tool.cs",
-    "public virtual void DoFunction(GameLocation location, int x, int y, int power, Farmer who)",
-    "mp-insensitive",
-  ],
   // Outcome fork, not collateral: grantedFriendshipForPet is one NetBool per PET
   // (Pet.cs:70) and friendshipTowardFarmer one NetInt per PET (Pet.cs:73), while only
   // lastPetDay is keyed by UniqueMultiplayerID (:67). Once ANY farmer has petted the

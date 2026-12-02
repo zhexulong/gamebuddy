@@ -2331,60 +2331,6 @@
         }
       },
       {
-        "actionId": "clear_debris",
-        "identityVersion": 1,
-        "lifecycle": "live_verified",
-        "kind": "execution",
-        "argumentSchema": {
-          "x": {
-            "type": "integer",
-            "minimum": 0,
-            "maximum": 1000
-          },
-          "y": {
-            "type": "integer",
-            "minimum": 0,
-            "maximum": 1000
-          },
-          "slot": {
-            "type": "integer",
-            "description": "The TOOL's backpack slot, copied from `snapshot.toolSlots`. The slot must hold a tool this action can use, but it need not be `snapshot.currentToolSlot`: the handler takes the tool from the named slot directly.",
-            "minimum": 0,
-            "maximum": 36
-          },
-          "expectedTargetId": {
-            "type": "string",
-            "description": "The identity of the object on this tile. OMIT IT: the body mints it from the LIVE tile at execution (`resolvedAtExecution`), by the family this action's own row declares, and the receipt states `targetId_source=resolved_at_execution` with the identity and kind it used. Sent anyway, it is compared against what the tile holds now and a different object answers `<action>_target_changed:<expected>:<found>`.",
-            "resolvedAtExecution": true,
-            "minLength": 1,
-            "maxLength": 128
-          }
-        },
-        "outputFacts": {},
-        "resourceTemplate": {
-          "claims": [
-            {
-              "key": "embodied_actor",
-              "value": "ScopePlayer"
-            }
-          ]
-        },
-        "effect": "write",
-        "postcondition": {
-          "name": "native_action_postcondition"
-        },
-        "targetFamily": "debrisTargets",
-        "effects": {
-          "declared": [],
-          "none": "resource_unproven_by_the_receipt:resource_clump_drop"
-        },
-        "label": "Clear Stardew Debris",
-        "targetKinds": [
-          "debris",
-          "tool"
-        ]
-      },
-      {
         "actionId": "break_resource_clump",
         "identityVersion": 1,
         "lifecycle": "live_verified",
@@ -2512,14 +2458,14 @@
             }
           ]
         },
-        "effect": "write",
+        "effect": "read",
         "postcondition": {
           "name": "native_action_postcondition"
         },
         "targetFamily": "npcRelationshipTargets",
         "effects": {
           "declared": [],
-          "none": "addressed_row_only"
+          "none": "observation_only"
         },
         "label": "Inspect NPC Relationship",
         "targetKinds": [
@@ -5340,7 +5286,6 @@
       "dig_artifact_spot",
       "refill_watering_can",
       "navigate_to_destination",
-      "clear_debris",
       "break_resource_clump",
       "fish_here",
       "npc_relationship",
@@ -5472,7 +5417,6 @@
       "dig_artifact_spot",
       "refill_watering_can",
       "navigate_to_destination",
-      "clear_debris",
       "break_resource_clump",
       "fish_here",
       "npc_relationship",

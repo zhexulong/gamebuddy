@@ -536,7 +536,7 @@ test("hello-only capabilities absent from the fresh snapshot are not listed or s
 });
 
 test("Farmhand projection does not list legacy or experimental Mod capabilities, and retires their tool names", async () => {
-  const integration = integrationWithCapabilities(["clear_debris", "npc_relationship", "end_day", "collect_resource"]);
+  const integration = integrationWithCapabilities(["npc_relationship", "end_day", "collect_resource"]);
 
   assert.deepEqual(await catalogActionIds(integration), []);
   assert.deepEqual(await searchActionIds(integration, "resource"), []);

@@ -17,7 +17,7 @@ public sealed class NativeToolContractTests
             .Should().Contain(new[]
             {
                 "equip_tool",
-                "clear_debris",
+                "break_resource_clump",
                 "chop_tree",
                 "break_rock",
                 "dig_artifact_spot",

@@ -233,24 +233,6 @@ const completionFixtures: Readonly<Record<string, CompletionFixture>> = {
       ["readyCheckObserved", "false"],
     ],
   },
-  clear_debris: {
-    reasonCode: "debris_cleared",
-    fields: [
-      ["location", "Farm"],
-      ["target", "debris_0123456789abcdef"],
-      ["tile", "8,9"],
-      ["parent", "600"],
-      ["tool", "axe"],
-      ["required_upgrade", "1"],
-      ["health_before", "2"],
-      ["health_after", "0"],
-      ["clump_removed", "true"],
-      ["stamina_before", "100"],
-      ["stamina_after", "98"],
-      ["stamina_delta", "-2"],
-      ["expected_stamina_cost", "2"],
-    ],
-  },
   break_resource_clump: {
     // farmhandexecutioncontroller.farmingconstructionactions.cs ExecuteBreakResourceClump, composed from
     // ToolActionEvidence.BreakResourceClump: a 2x2 boulder (672) cleared with the steel pickaxe its own native branch

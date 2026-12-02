@@ -725,7 +725,7 @@ test("language-neutral schema requires positive ResourceClump health in debris s
       exhausted: false,
       health: 100,
       actionable: true,
-      capabilities: ["clear_debris"],
+      capabilities: ["break_resource_clump"],
       ...snapshotCatalogFacts,
       presentationLocale: "en-US",
       timeOfDay: 600,

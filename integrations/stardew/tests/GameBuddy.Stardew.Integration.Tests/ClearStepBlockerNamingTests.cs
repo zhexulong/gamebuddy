@@ -141,8 +141,8 @@ public sealed class ClearStepBlockerNamingTests
         harness.PlaceRock(6, 3);
 
         harness.BlindController().DescribeBlocker(harness.Actor, (6, 3)).Should().Be(
-            "blocker_occupant=quarry_boulder@6,3;clears_with=clear_debris(stamina:4,tool:target_requirement,turns:1),break_resource_clump(stamina:4,tool:target_requirement,turns:1);blocker_target=unpublished:debrisTargets",
-            "both clump actions declare it, at the engine's own pickaxe charge (2 * (power + 1) - MiningLevel * 0.1 = 4 at a bare pickaxe and Mining 0), and neither can address it by an id this frame never published - so the family that published nothing is named");
+            "blocker_occupant=quarry_boulder@6,3;clears_with=break_resource_clump(stamina:4,tool:target_requirement,turns:1);blocker_target=unpublished:debrisTargets",
+            "break_resource_clump declares it at the engine's own pickaxe charge (2 * (power + 1) - MiningLevel * 0.1 = 4 at a bare pickaxe and Mining 0), and cannot address it by an id this frame never published - so the family that published nothing is named");
     }
 
     /// <summary>
@@ -262,8 +262,8 @@ public sealed class ClearStepBlockerNamingTests
     [InlineData("stone", "break_rock")]
     [InlineData("grass", "cut_grass")]
     [InlineData("tree", "chop_tree")]
-    [InlineData("quarry_boulder", "clear_debris")]
-    [InlineData("stump", "clear_debris")]
+    [InlineData("quarry_boulder", "break_resource_clump")]
+    [InlineData("stump", "break_resource_clump")]
     public void ThePublishedSurfaceNamesTheActionThatClearsEachOccupant(string occupant, string actionId)
     {
         ClearingActionSurface.ClearersOf(occupant, FarmhandActionCatalog.Registrations)

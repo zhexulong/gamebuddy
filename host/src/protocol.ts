@@ -1633,7 +1633,6 @@ export type ExecutionRequest = Readonly<{
     | "place_wood_fence"
     | "place_crab_pot"
     | "bait_crab_pot"
-    | "clear_debris"
     | "break_resource_clump"
     | "fish_here"
     | "machine_inspect"
@@ -3387,7 +3386,6 @@ export const EXECUTION_REQUEST_DEADLINE_WINDOWS: Readonly<Record<ExecutionReques
   dig_artifact_spot: 60_000,
   refill_watering_can: 60_000,
   navigate_to_destination: 600_000,
-  clear_debris: 60_000,
   break_resource_clump: 60_000,
   fish_here: 60_000,
   npc_relationship: 60_000,
@@ -3655,7 +3653,12 @@ export const EXECUTION_REQUEST_ARGUMENT_RULES = Object.freeze({
     slotRow("invalid_placement_slot"),
     itemRow("invalid_placement_item"),
   ],
-  remove_placed_item: REMOVES_PLACED_OBJECT,
+  remove_placed_item: [
+    exactArgsExceptResolved(["x", "y", "slot", "expectedTargetId"], ExecutorResolvesTargetIdentity, "invalid_args"),
+    tileRow("invalid_world_object_tile"),
+    slotRow("invalid_world_object_slot"),
+    targetRow("invalid_world_object_target", ExecutorResolvesTargetIdentity),
+  ],
   // No slot: which backpack slot receives the piece is the game's own decision
   // (`GameLocation.removeQueuedFurniture`, GameLocation.cs:8084-8093), so a caller-supplied one would be a value nothing
   // reads. The id itself is re-derived by the Mod on the game thread and a stale one is refused there by name.
@@ -3882,12 +3885,6 @@ export const EXECUTION_REQUEST_ARGUMENT_RULES = Object.freeze({
   bait_crab_pot: [
     exactArgs(["slot", "x", "y", "expectedQualifiedItemId", "expectedTargetId"], "invalid_args"),
     ...toolTileItemAndTarget("invalid_bait_crab_pot_target", pinnedItemRow("invalid_bait_crab_pot_target", "(O)685")),
-  ],
-  // The clump's own native switch decides which tool it needs, so the wire carries no `slot`: the handler resolves,
-  // selects and restores the tool itself.
-  clear_debris: [
-    exactArgsExceptResolved(["slot", "x", "y", "expectedTargetId"], ExecutorResolvesTargetIdentity, "invalid_args"),
-    ...toolTileAndTarget("invalid_debris_target", ExecutorResolvesTargetIdentity),
   ],
   break_resource_clump: [
     exactArgsExceptResolved(["x", "y", "expectedTargetId"], ExecutorResolvesTargetIdentity, "invalid_args"),

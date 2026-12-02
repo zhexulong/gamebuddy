@@ -114,7 +114,7 @@ public sealed class AnimalBuildingSiteGroundTests
 
         wall.Should().BeNull("a boulder is debris a published action clears");
         occupant.Should().Be(TileOccupantKind.Boulder);
-        clearer.Should().BeOneOf("clear_debris", "break_resource_clump");
+        clearer.Should().Be("break_resource_clump");
         Dictionary<string, int> kinds = new(StringComparer.Ordinal);
         int cleared = ModEntry.ClearPlaySessionAnimalFootprint(world.Farm, new[] { new Vector2(1, 0) }, kinds, out string? failure);
 

@@ -102,7 +102,6 @@ public sealed class TargetThatMovedIsNotARefusalGateTests
     {
         ["break_resource_clump"] = "clump_target_gone",
         ["chop_stump"] = "stump_target_gone",
-        ["clear_debris"] = "debris_target_gone",
         ["clear_hoedirt"] = "clear_hoedirt_target_gone",
         ["collect_crab_pot_output"] = "crab_pot_output_gone",
         ["cut_grass"] = "grass_target_gone",

@@ -2792,7 +2792,7 @@ test("a builder method is generated for exactly the lifecycles the Mod's Body Pr
   // `live_verified` is an admission, not a draft: the action really ran on the target game version and produced a
   // native receipt, so the Mod accepts it as a node. A Host gate that dropped it refused plans the Mod accepts, and
   // the companion then had no way to name those actions except one flat tool call per step.
-  for (const actionId of ["clear_debris", "cut_weeds", "talk_to_npc"])
+  for (const actionId of ["break_resource_clump", "cut_weeds", "talk_to_npc"])
     assert.ok(generated.includes(actionId), `${actionId} is live-verified and must be callable from a plan`);
   // The one lifecycle-admitted action that is NOT here, and the reason is its kind rather than its rung: the registry
   // declares `express_emote` (and `face_direction`) expression-only, so a gesture reaches the actor through its own
@@ -3402,24 +3402,22 @@ for (const chest of (snapshot.chests ?? []).slice(0, 1)) {
 
 test("equipFor answers the slot the target declares and writes no step before the action", () => {
   const result = compile(
-    `
-for (const clump of snapshot.debrisTargets ?? []) {
-  const slot = builder.equipFor('clear_debris', clump);
-  builder.clear_debris({ slot, x: clump.x, y: clump.y, expectedTargetId: clump.targetId });
-}
-`,
+    `const slot = builder.equipFor('break_rock');
+builder.break_rock({ slot, x: 11, y: 12, expectedTargetId: 'rock_01' });`,
     {
       currentTool: "(T)Axe",
       currentToolSlot: 0,
-      toolSlots: TOOL_PACK,
-      debrisTargets: [debris("debris_01", 3, "pickaxe")],
+      toolSlots: [
+        { slot: 0, label: "(T)Axe", upgradeLevel: 0, category: "axe" },
+        { slot: 3, label: "(T)Pickaxe", upgradeLevel: 0, category: "pickaxe" },
+      ],
     },
   );
   // NO PRELUDE: the action takes the pickaxe its own claim declares when it runs and puts the axe back afterwards, so a
   // step written before it would be undone by it. The plan is the action alone.
   assert.deepEqual(
     nodesOf(result).map((node) => [node.nodeId, node.actionId, node.dependsOn]),
-    [["n01", "clear_debris", []]],
+    [["n01", "break_rock", []]],
   );
   // The action names the target's OWN slot, which is the value equipFor answered.
   assert.deepEqual(nodesOf(result)[0]!.arguments.slot, { type: "integer", canonicalValue: "3" });

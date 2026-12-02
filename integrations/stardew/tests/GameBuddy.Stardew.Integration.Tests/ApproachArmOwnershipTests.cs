@@ -75,7 +75,6 @@ public sealed class ApproachArmOwnershipTests
             ["RequestLocalClearFishPond"] = new(BuildingContact, "this.TryBeginBuildingApproach("),
             ["RequestLocalWithdrawSiloHay"] = new(BuildingContact, "this.TryBeginBuildingApproach("),
             ["RequestLocalShipItem"] = new(Footprint, "ShippingBinFootprintTiles("),
-            ["RequestLocalClearDebris"] = new(Footprint, "IsDebrisFootprintWithinChebyshev(Game1.player, clump, 1)"),
             ["RequestLocalBreakResourceClump"] = new(Footprint, "IsDebrisFootprintWithinChebyshev(Game1.player, clump!, 1)"),
             ["RequestLocalEnterMine"] = new(
                 "one request resolves to one of TWO executors (the level's ladder or the entrance map's door); the seam fixes the executor before the gate runs",

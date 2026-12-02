@@ -203,8 +203,7 @@ const tileProof = (actionId, tileField) => Object.freeze({ actionId, tileField }
  */
 const clearedPieces = (purpose, { atLeast, clearedBy }) => {
   if (!Number.isInteger(atLeast) || atLeast < 1) throw new Error("stardew_cleared_pieces_needs_its_count");
-  if (!Array.isArray(clearedBy) || clearedBy.length === 0)
-    throw new Error("stardew_cleared_pieces_needs_its_actions");
+  if (!Array.isArray(clearedBy) || clearedBy.length === 0) throw new Error("stardew_cleared_pieces_needs_its_actions");
   return Object.freeze({
     purpose,
     pieces: Object.freeze({ atLeast }),
@@ -631,7 +630,7 @@ export const TASK_PURPOSE_CRITERIA = Object.freeze({
   clear_ground_clutter: clearedPieces("twenty separate pieces of clutter were cleared off the ground", {
     atLeast: 20,
     // ALL FOUR ARE THE DAY'S OWN DECLARED ACTIONS (`DAILY_TASK_ACTION_HINTS.clear_ground_clutter`), and each names what it
-    // removed in `target`. `clear_debris` is deliberately NOT among them: its receipt names the debris it cleared, and the
+    // removed in `target`. `break_resource_clump` is deliberately NOT among them: its receipt names the clump it cleared, and the
     // day's own declaration does not offer it, so adding it here would widen a criterion past the work it asks for.
     clearedBy: [
       targetProof("cut_weeds", "target"),
@@ -750,7 +749,7 @@ export const TASK_PURPOSE_CRITERIA = Object.freeze({
   ),
   tidy_and_repair: criterion(
     "debris was cleared and something placed was put away",
-    [step("clear_debris"), step("remove_placed_item")],
+    [step("break_resource_clump"), step("remove_placed_item")],
     { ordered: false },
   ),
   tend_the_animals: criterion(
@@ -783,7 +782,7 @@ export const TASK_PURPOSE_CRITERIA = Object.freeze({
       height: 20,
       // `till_soil` proves the HoeDirt at the tile it turned (`before=none;after=HoeDirt`) and names that tile as its
       // `target`; `plant_seed` and `water_crop` each name the `tile` the crop is on. No other action a real patch day
-      // uses - `cut_weeds`, `break_rock`, `clear_debris` - publishes a tile, which is why clearing cannot prove a
+      // uses - `cut_weeds`, `break_rock`, `break_resource_clump` - publishes a tile, which is why clearing cannot prove a
       // shape and only the tilling and sowing can.
       tilledBy: [tileProof("till_soil", "target")],
       croppedBy: [tileProof("plant_seed", "tile"), tileProof("water_crop", "tile")],
@@ -1943,7 +1942,8 @@ function judgeTownVisit(entry, admitted, refused) {
  */
 function townVisitFinding({ arrival, conversations, townConversations, seen }) {
   if (arrival === null) return `she never entered a declared town map · ${seen}`;
-  if (conversations.length === 0) return `she arrived in ${arrival.map} (${arrival.actionId}) and spoke to nobody · ${seen}`;
+  if (conversations.length === 0)
+    return `she arrived in ${arrival.map} (${arrival.actionId}) and spoke to nobody · ${seen}`;
   if (townConversations.length > 0)
     return (
       `she arrived in ${arrival.map} (${arrival.actionId}) after the conversation: the words in ` +

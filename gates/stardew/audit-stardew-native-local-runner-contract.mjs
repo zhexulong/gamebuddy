@@ -58,7 +58,6 @@ const BASELINE_CONFORMING = new Set([
   "chest-store",
   "chop-stump",
   "chop-tree-source",
-  "clear-debris",
   "clear-hoedirt",
   "collect-animal-product",
   "cook-recipe",

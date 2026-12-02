@@ -225,7 +225,6 @@ test("fixture-backed descriptor coverage is explicit rather than inferred", () =
       "face_direction",
       "pet_animal",
       "interact_npc_with_item",
-      "clear_debris",
       "npc_relationship",
       "water_pet_bowl",
       "water_slime_hutch_trough",

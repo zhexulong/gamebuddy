@@ -7336,7 +7336,6 @@
             "properties": {
               "action": {
                 "enum": [
-                  "clear_debris",
                   "collect_animal_product",
                   "feed_animal"
                 ]
@@ -7889,7 +7888,6 @@
             "place_wood_fence",
             "place_crab_pot",
             "bait_crab_pot",
-            "clear_debris",
             "break_resource_clump",
             "fish_here",
             "machine_inspect",

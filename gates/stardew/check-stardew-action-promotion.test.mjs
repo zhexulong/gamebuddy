@@ -154,8 +154,8 @@ test("promotion checker rejects a duplicate or missing source-owned projection",
         // Constant mount (36608fa): the tool is mounted unconditionally and its
         // `action` id is the visible identity. Renaming it to another action
         // leaves move_to_tile with no tool, which is the drift this asserts.
-        '        action: "move_to_tile",',
-        '        action: "clear_debris",',
+        '      action: "move_to_tile",',
+        '      action: "break_resource_clump",',
       ),
     }).includes("host_tool_count:move_to_tile:0"),
   );

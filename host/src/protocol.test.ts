@@ -2037,11 +2037,6 @@ test("execution validation fails closed for stale, unknown, malformed, and unact
     ),
     "invalid_args",
   );
-  const clearDebris = {
-    ...valid,
-    action: "clear_debris",
-    args: { slot: 4, x: 10, y: 12, expectedTargetId: "debris_deadbeef" },
-  };
   const machineInspect = {
     ...valid,
     action: "machine_inspect",
@@ -2473,22 +2468,6 @@ test("execution validation fails closed for stale, unknown, malformed, and unact
       now,
     ),
     "invalid_fertilizer_target",
-  );
-  assert.equal(
-    validateExecutionRequest(
-      clearDebris,
-      { ...snapshot, capabilities: [...snapshot.capabilities, "clear_debris"] },
-      now,
-    ),
-    null,
-  );
-  assert.equal(
-    validateExecutionRequest(
-      { ...clearDebris, args: { ...clearDebris.args, expectedTargetId: "bad target" } },
-      { ...snapshot, capabilities: [...snapshot.capabilities, "clear_debris"] },
-      now,
-    ),
-    "invalid_debris_target",
   );
   assert.equal(
     validateExecutionRequest(

@@ -1091,11 +1091,8 @@ E("enter_exit", "movement_navigation", FarmhandActionHandlerGroup.Movement, Tran
             new Dictionary<string, string> { ["arrival"] = "destination_arrival" },
             EmbodiedActorResource, "write", "arrived_at_destination",
             WatchdogMs: NavigationWatchdogMs)),
-        E("clear_debris", "resource_gathering", FarmhandActionHandlerGroup.ResourceTools, ResolvesTargetAtExecution(Finishes(Clears(SelfWalked(SlotTarget(CarriedToolSlotMeaning)), FarmhandClearingCost.TargetDecidesTool, destructive: false, ClumpOccupants))), FarmhandActionLifecycle.LiveVerified, "debrisTargets"),
         // The same ResourceClumps, addressed the way every other tool action is now addressed: no `slot`, and the
-        // handler resolves, selects and restores the tool itself. `clear_debris` above still obeys the caller's slot
-        // and still needs the named slot to hold a usable tool, which is the contract that killed whole plan chains
-        // (4a4012db); this row is the shape those actions moved to.
+        // handler resolves, selects and restores the tool itself.
         //
         // It declares NO `tool:` claim, and that is the honest registration rather than an omission: WHICH tool a clump
         // needs is a property of the clump (`ResourceClump.performToolAction`, ResourceClump.cs:150-234 - 600 needs an
@@ -1117,7 +1114,7 @@ E("enter_exit", "movement_navigation", FarmhandActionHandlerGroup.Movement, Tran
         // missing half is the Host's, and it is the promotion gate that names it field by field; `LiveVerified` stays
         // for the run that proves the catch is credited by the engine.
         E("fish_here", "resource_gathering", FarmhandActionHandlerGroup.ResourceTools, SelfWalked(TileA(null, ToolResource("fishing_rod", FarmhandResourceTemplateValue.AnyUpgrade), "fish_caught", ("x", "integer"), ("y", "integer"), ("expectedTargetId", "string"))), FarmhandActionLifecycle.Published, "waterTargets"),
-        E("npc_relationship", "npc_social", FarmhandActionHandlerGroup.MachinesAndAnimals, SelfWalked(Target()), FarmhandActionLifecycle.LiveVerified, "npcRelationshipTargets"),
+        E("npc_relationship", "npc_social", FarmhandActionHandlerGroup.MachinesAndAnimals, SelfWalked(Target() with { Effect = "read" }), FarmhandActionLifecycle.LiveVerified, "npcRelationshipTargets"),
         E("pet_animal", "animals_pets", FarmhandActionHandlerGroup.MachinesAndAnimals, Finishes(SelfWalked(Target())), FarmhandActionLifecycle.LiveVerified, "petTargets"),
         E("pet_farm_animal", "animals_pets", FarmhandActionHandlerGroup.MachinesAndAnimals, Finishes(SelfWalked(Target())), FarmhandActionLifecycle.LiveVerified, "farmAnimalPetTargets"),
         E("water_pet_bowl", "animals_pets", FarmhandActionHandlerGroup.MachinesAndAnimals, Finishes(SelfWalked(TargetWith("watering_can", FarmhandResourceTemplateValue.AnyUpgrade))), FarmhandActionLifecycle.LiveVerified, "petBowlTargets"),
@@ -2315,10 +2312,9 @@ E("enter_exit", "movement_navigation", FarmhandActionHandlerGroup.Movement, Tran
             ["find_destination"] = None(FarmhandActionEffects.ObservationOnly),
             ["observe_scene"] = None(FarmhandActionEffects.ObservationOnly),
             ["navigate_to_destination"] = Effects(MovesActor("actor_position", "LocalMoveSpec")),
-            ["clear_debris"] = None(Unproven("resource_clump_drop")),
             ["break_resource_clump"] = None(Unproven("resource_clump_drop")),
             ["fish_here"] = None(Unproven("fish")),
-            ["npc_relationship"] = None(FarmhandActionEffects.AddressedRowOnly),
+            ["npc_relationship"] = None(FarmhandActionEffects.ObservationOnly),
             ["pet_animal"] = None(FarmhandActionEffects.AddressedRowOnly),
             ["pet_farm_animal"] = None(FarmhandActionEffects.AddressedRowOnly),
             ["water_pet_bowl"] = Effects(Consumes("watering_can_water", "watering_can_empty")),

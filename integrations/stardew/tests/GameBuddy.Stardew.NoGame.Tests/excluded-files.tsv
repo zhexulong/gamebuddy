@@ -48,7 +48,6 @@ CandidateActionLifecycleFixTests.cs	mod-assembly	Handlers, BridgeHello, BridgeSe
 ChestStoreCarriedItemTests.cs	mod-assembly	Netcode, StardewValley, Farmer, Item, ExecutionManager
 ClaimMuseumRewardActionTests.cs	mod-assembly	Handlers
 ClearDebrisApproachTests.cs	mod-assembly	ExecutionManager
-ClearDebrisOrthogonalityTests.cs	mod-assembly	Handlers
 ClearStepBlockerNamingTests.cs	game	HeadlessGameWorld@HeadlessGameWorld.cs
 CompanionBubbleTests.cs	game	Xna
 ContentDataQueryFarmAnimalsTests.cs	game	StardewValley, FarmAnimalData

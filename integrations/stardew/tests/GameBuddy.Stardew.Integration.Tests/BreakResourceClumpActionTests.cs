@@ -270,7 +270,6 @@ public sealed class BreakResourceClumpActionTests
         guard.Should().BeGreaterThanOrEqualTo(0, "the clump family must be projected into the snapshot");
         string window = controller[Math.Max(0, guard - 400)..guard];
         window.Should().Contain("\"break_resource_clump\"", "this action must publish the family it addresses");
-        window.Should().Contain("\"clear_debris\"", "and the sibling that shares the same rows must keep doing so");
     }
 
     [Fact]

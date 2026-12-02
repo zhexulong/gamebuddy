@@ -96,9 +96,7 @@ export const TARGET_FIELD = Object.freeze({
   clear_hoedirt: "ClearHoeDirtTargets",
   dig_artifact_spot: "ArtifactSpotTargets",
   refill_watering_can: "RefillWateringCanTargets",
-  clear_debris: "DebrisTargets",
-  // The same ResourceClump rows: this action reads the clump's own parentSheetIndex to decide which tool it
-  // demands, so its target is the clump entity exactly as clear_debris's is.
+  // This action reads the clump's own parentSheetIndex to decide which tool it demands, so its target is the clump entity.
   break_resource_clump: "DebrisTargets",
   npc_relationship: "NpcRelationshipTargets",
   interact_npc_with_item: "NpcRelationshipTargets",

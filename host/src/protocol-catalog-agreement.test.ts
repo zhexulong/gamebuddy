@@ -467,9 +467,9 @@ test("the validator accepts exactly the omissions the rows declare, and refuses 
 
   // THE ACTION THAT RESOLVES NO IDENTITY STILL DEMANDS ITS OWN, which is what keeps this a permission and not a habit.
   assert.equal(
-    verdict("remove_placed_item", { x: 5, y: 6, slot: 0 }),
+    verdict("remove_fence", { x: 5, y: 6, slot: 0 }),
     "invalid_args",
-    "`worldObjectTargets` is not a family the mint can name, so its id is still the caller's to send",
+    "`fenceTargets` is not a family the mint can name, so its id is still the caller's to send",
   );
   assert.equal(
     verdict("water_crop", { x: 5, y: 6, charge: 0, expectedQualifiedItemId: "(O)24" }),

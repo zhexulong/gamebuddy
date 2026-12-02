@@ -73,14 +73,6 @@
       "walkSource": "tile_advanced",
       "instances": 14
     },
-    "clear_debris": {
-      "ratio": 0.11,
-      "oursMs": 268,
-      "floorMs": 2500.2,
-      "walkTiles": 4,
-      "walkSource": "lattice",
-      "instances": 1
-    },
     "clear_hoedirt": {
       "ratio": 0.06,
       "oursMs": 92,

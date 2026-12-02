@@ -264,7 +264,7 @@ public sealed class FarmhandActionSurfaceExportTests
         actions.Should().Contain(action => action.ActionId == "inspect_world_map");
         // The publication is the whole catalog, not only the published rung: a
         // live_verified action is exported too, so promotion never removes an entry.
-        actions.Should().Contain(action => action.ActionId == "clear_debris");
+        actions.Should().Contain(action => action.ActionId == "break_resource_clump");
         actions.Select(action => action.ActionId).Should().BeEquivalentTo(
             FarmhandActionCatalog.Registrations.Select(registration => registration.ActionId));
     }
@@ -316,5 +316,28 @@ public sealed class FarmhandActionSurfaceExportTests
 
         load.ArgumentSchema["expectedTargetId"].Type.Should().Be("string");
         load.OutputFacts.Should().BeEmpty();
+    }
+
+    [Fact]
+    public void WireAndSurfaceAgreeOnResolvedAtExecutionForEveryArgument()
+    {
+        foreach (FarmhandActionRegistration registration in FarmhandActionCatalog.Registrations)
+        {
+            FarmhandActionDescriptor descriptor = registration.Descriptor
+                ?? throw new InvalidOperationException($"Descriptor missing for {registration.ActionId}");
+            foreach (FarmhandActionArgument argument in descriptor.Arguments)
+            {
+                var wire = FarmhandActionArgumentPublication.ToWire(descriptor, argument);
+                var surface = FarmhandActionArgumentPublication.ToSurface(descriptor, argument);
+                bool? expected = argument.ResolvedAtExecution ? true : null;
+
+                surface.ResolvedAtExecution.Should().Be(
+                    expected,
+                    $"{registration.ActionId}.{argument.Name} surface projection must match ResolvedAtExecution declaration");
+                wire.ResolvedAtExecution.Should().Be(
+                    expected,
+                    $"{registration.ActionId}.{argument.Name} hello_ack wire projection must carry the same ResolvedAtExecution flag as surface");
+            }
+        }
     }
 }

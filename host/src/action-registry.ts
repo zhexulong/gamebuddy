@@ -356,12 +356,6 @@ export const STARDEW_ACTION_ADAPTERS = Object.freeze([
     ["own_bed", "day_lifecycle"],
   ),
   actionAdapter(
-    "clear_debris",
-    "Clear a debris clump",
-    "Use the equipped Axe or Pickaxe on a live adjacent ResourceClump; each hit returns its own receipt and only clump removal completes the action.",
-    ["debris", "tool"],
-  ),
-  actionAdapter(
     "break_resource_clump",
     "Break a large stump, log or boulder",
     "Use the Axe or Pickaxe this clump's own native requirement demands on a live large stump, hollow log, boulder or meteorite. x, y and expectedTargetId must be copied exactly from the debrisTargets entries of the MOST RECENT observe result (never invent or guess coordinates). The handler selects that tool and restores the actor's own selection, so the request names no slot and the actor need not be holding it; a pack that cannot supply the level the clump needs is refused clump_tool_too_weak. One call swings until the clump is gone and returns succeeded/clump_broken, or uncertain/postcondition_not_observed when the clump survived.",
@@ -792,7 +786,6 @@ export const STARDEW_ACTION_TOOL_NAMES = {
   pet_animal: "stardew_pet_animal",
   pet_farm_animal: "stardew_pet_farm_animal",
   sleep: "stardew_sleep",
-  clear_debris: "stardew_clear_debris",
   break_resource_clump: "stardew_break_resource_clump",
   open_geode: "stardew_open_geode",
   npc_relationship: "stardew_npc_relationship",
@@ -1022,7 +1015,6 @@ export const STARDEW_DESCRIPTOR_DERIVED_ACTION_IDS = Object.freeze([
   "dig_artifact_spot",
   "clear_hoedirt",
   "break_rock",
-  "clear_debris",
   "npc_relationship",
   "water_pet_bowl",
   "water_slime_hutch_trough",
@@ -1516,8 +1508,7 @@ export const MOD_DESCRIPTOR_REQUIREMENTS = Object.freeze({
   dig_artifact_spot: [TILE_SLOT_AND_TARGET, WRITES_EFFECT, mintsPostcondition("native_action_postcondition")],
   clear_hoedirt: [TILE_SLOT_AND_TARGET, WRITES_EFFECT, mintsPostcondition("native_action_postcondition")],
   break_rock: [TILE_SLOT_AND_TARGET, WRITES_EFFECT, mintsPostcondition("native_action_postcondition")],
-  clear_debris: [TILE_SLOT_AND_TARGET, WRITES_EFFECT, mintsPostcondition("native_action_postcondition")],
-  npc_relationship: [TILE_AND_TARGET, WRITES_EFFECT, mintsPostcondition("native_action_postcondition")],
+  npc_relationship: [TILE_AND_TARGET, READS_EFFECT, mintsPostcondition("native_action_postcondition")],
   water_pet_bowl: [TILE_AND_TARGET, WRITES_EFFECT, mintsPostcondition("native_action_postcondition")],
   water_slime_hutch_trough: [TILE_AND_TARGET, WRITES_EFFECT, mintsPostcondition("native_action_postcondition")],
   chest_store: [

@@ -63,9 +63,9 @@ export async function runProbe(client, receipts) {
 
 const WITH_HELD_SLOT = HELD_SLOT({ action: "clear_cask", family: "caskTargets", successCode: "cask_cleared" });
 const WITH_HELD_SLOT_ELSEWHERE = HELD_SLOT({
-  action: "clear_debris",
-  family: "debrisTargets",
-  successCode: "debris_cleared",
+  action: "clear_hoedirt",
+  family: "clearHoeDirtTargets",
+  successCode: "hoedirt_cleared",
 });
 
 function toolsDirectory(files) {
@@ -173,7 +173,7 @@ test("a request a shared template builds is refused argument by argument, not re
 test("the frequency table counts a field once per runner that hit it, so one field can justify a schema kind", async () => {
   const toolsRoot = toolsDirectory({
     "run-stardew-native-local-player-clear-cask-smoke.mjs": WITH_HELD_SLOT,
-    "run-stardew-native-local-player-clear-debris-smoke.mjs": WITH_HELD_SLOT_ELSEWHERE,
+    "run-stardew-native-local-player-clear-hoedirt-smoke.mjs": WITH_HELD_SLOT_ELSEWHERE,
   });
   // Two RUNNERS that hit the same field, not one runner that mentions it twice: the count is the number of runners a
   // schema kind would unblock, and a converter that reports one field twice per runner doubles the evidence for it.

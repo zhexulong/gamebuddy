@@ -53,9 +53,6 @@
     "tools/run-stardew-native-local-player-chop-stump-smoke.mjs",
     "tools/run-stardew-native-local-player-chop-tree-source-smoke.mjs",
     "tools/run-stardew-native-local-player-chop-tree-source-smoke.test.mjs",
-    "tools/run-stardew-native-local-player-clear-debris-probe.mjs",
-    "tools/run-stardew-native-local-player-clear-debris-smoke.mjs",
-    "tools/run-stardew-native-local-player-clear-debris-smoke.test.mjs",
     "tools/run-stardew-native-local-player-clear-hoedirt-smoke.mjs",
     "tools/run-stardew-native-local-player-clear-hoedirt-smoke.test.mjs",
     "tools/run-stardew-native-local-player-collect-animal-product-smoke.mjs",
@@ -405,24 +402,6 @@
       "classification": "conformance-test",
       "disposition": "keep-project-local",
       "futureProjectPath": "tests/legacy/run-stardew-native-local-player-chop-tree-source-smoke.test.mjs"
-    },
-    {
-      "path": "tools/run-stardew-native-local-player-clear-debris-probe.mjs",
-      "classification": "canonical-scenario",
-      "disposition": "keep-project-local",
-      "futureProjectPath": "scenarios/run-stardew-native-local-player-clear-debris-probe.mjs"
-    },
-    {
-      "path": "tools/run-stardew-native-local-player-clear-debris-smoke.mjs",
-      "classification": "canonical-scenario",
-      "disposition": "keep-project-local",
-      "futureProjectPath": "scenarios/run-stardew-native-local-player-clear-debris-smoke.mjs"
-    },
-    {
-      "path": "tools/run-stardew-native-local-player-clear-debris-smoke.test.mjs",
-      "classification": "conformance-test",
-      "disposition": "keep-project-local",
-      "futureProjectPath": "tests/legacy/run-stardew-native-local-player-clear-debris-smoke.test.mjs"
     },
     {
       "path": "tools/run-stardew-native-local-player-clear-hoedirt-smoke.mjs",

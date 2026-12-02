@@ -73,7 +73,6 @@ const TOOL_FAMILY = Object.freeze({
   RequestLocalTillSoil: { tool: "hoe", dispatch: "DoFunction", terminal: "soil_tilled" },
   RequestLocalWaterCrop: { tool: "wateringCan", dispatch: "DoFunction", terminal: "crop_watered" },
   RequestLocalRefillWateringCan: { tool: "wateringCan", dispatch: "DoFunction", terminal: "watering_can_refilled" },
-  RequestLocalClearDebris: { tool: "activeTool", dispatch: "DoFunction", terminal: "debris_cleared" },
   RequestLocalScytheCrop: { tool: "scythe", dispatch: "performToolAction", terminal: "scythe_crops_harvested" },
   RequestLocalCutWeeds: { tool: "scythe", dispatch: "performToolAction", terminal: "weeds_cut" },
   RequestLocalCutGrass: { tool: "scythe", dispatch: "performToolAction", terminal: "grass_cut" },
@@ -121,7 +120,7 @@ export const STARDEW_EXHAUSTION_FAMILY = Object.freeze([
   "RequestLocalTillSoil",
   "RequestLocalWaterCrop",
   "RequestLocalRefillWateringCan",
-  "RequestLocalClearDebris",
+  "RequestLocalBreakResourceClump",
 ]);
 
 /**

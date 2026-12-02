@@ -65,14 +65,6 @@
       "reason": "predates_the_template"
     },
     {
-      "file": "tools/run-stardew-native-local-player-clear-debris-probe.mjs",
-      "reason": "predates_the_template"
-    },
-    {
-      "file": "tools/run-stardew-native-local-player-clear-debris-smoke.mjs",
-      "reason": "predates_the_template"
-    },
-    {
       "file": "tools/run-stardew-native-local-player-clear-hoedirt-smoke.mjs",
       "reason": "predates_the_template"
     },
@@ -526,41 +518,6 @@
     {
       "file": "tools/run-stardew-native-local-player-claim-museum-reward-smoke.mjs",
       "primitive": "parseEvidence",
-      "reason": "predates_the_primitives"
-    },
-    {
-      "file": "tools/run-stardew-native-local-player-clear-debris-probe.mjs",
-      "primitive": "validateNativeLocalFixtureConfig",
-      "reason": "predates_the_primitives"
-    },
-    {
-      "file": "tools/run-stardew-native-local-player-clear-debris-smoke.mjs",
-      "primitive": "connectWithRetry",
-      "reason": "predates_the_primitives"
-    },
-    {
-      "file": "tools/run-stardew-native-local-player-clear-debris-smoke.mjs",
-      "primitive": "validateNativeLocalFixtureConfig",
-      "reason": "predates_the_primitives"
-    },
-    {
-      "file": "tools/run-stardew-native-local-player-clear-debris-smoke.mjs",
-      "primitive": "waitForNavigationTerminal",
-      "reason": "predates_the_primitives"
-    },
-    {
-      "file": "tools/run-stardew-native-local-player-clear-debris-smoke.mjs",
-      "primitive": "parseEvidence",
-      "reason": "predates_the_primitives"
-    },
-    {
-      "file": "tools/run-stardew-native-local-player-clear-debris-smoke.mjs",
-      "primitive": "tilesAdjacent",
-      "reason": "predates_the_primitives"
-    },
-    {
-      "file": "tools/run-stardew-native-local-player-clear-debris-smoke.mjs",
-      "primitive": "sameTile",
       "reason": "predates_the_primitives"
     },
     {
