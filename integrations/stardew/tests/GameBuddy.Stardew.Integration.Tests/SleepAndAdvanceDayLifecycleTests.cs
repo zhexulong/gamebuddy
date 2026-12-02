@@ -538,6 +538,52 @@ public sealed class SleepAndAdvanceDayLifecycleTests
     }
 
     [Fact]
+    public void AwaitingModalWait_WaitsUnderBudgetThenReapproachesOnceThenFailsClosed()
+    {
+        SleepBedApproach.DecideAwaitingModalWait(
+                waitFrames: 119,
+                modalAppearBudget: 120,
+                reapproachAttempts: 0,
+                maxReapproaches: 1)
+            .Should().Be(SleepBedApproach.AwaitingModalWaitOutcome.Waiting);
+
+        SleepBedApproach.DecideAwaitingModalWait(
+                waitFrames: 120,
+                modalAppearBudget: 120,
+                reapproachAttempts: 0,
+                maxReapproaches: 1)
+            .Should().Be(SleepBedApproach.AwaitingModalWaitOutcome.ReapproachBed);
+
+        SleepBedApproach.DecideAwaitingModalWait(
+                waitFrames: 120,
+                modalAppearBudget: 120,
+                reapproachAttempts: 1,
+                maxReapproaches: 1)
+            .Should().Be(SleepBedApproach.AwaitingModalWaitOutcome.NeverAppeared);
+    }
+
+    [Fact]
+    public void AwaitingModalPhase_YieldsToPassOutAndDrivesReapproachDecision()
+    {
+        string source = LifecycleSource();
+        int awaitingModal = source.IndexOf("case Phase.AwaitingModal:", StringComparison.Ordinal);
+        int awaitingSettlement = source.IndexOf("case Phase.AwaitingSettlement:", awaitingModal, StringComparison.Ordinal);
+        awaitingModal.Should().BeGreaterThan(0);
+        awaitingSettlement.Should().BeGreaterThan(awaitingModal);
+        string branch = source[awaitingModal..awaitingSettlement];
+        string approachSource = File.ReadAllText(Path.Combine(TestRepositoryPaths.FindRepositoryRoot(), "integrations/stardew/SleepBedApproach.cs"));
+
+        branch.Should().Contain(
+            "this.YieldToNativePassOut",
+            "2:00 AM pass-out occurring while AwaitingModal waits for the sleep prompt must hand off to pass-out rather than stalling across midnight");
+        branch.Should().Contain(
+            "SleepBedApproach.StepAwaitingModal(",
+            "standing on the bed tile without a modal opening must re-approach once and fail bounded instead of spinning until the 540s deadline");
+        approachSource.Should().Contain("if (yieldToNativePassOut())");
+        approachSource.Should().Contain("DecideAwaitingModalWait(");
+    }
+
+    [Fact]
     public void FreshEdge_IsTrueOnlyAfterAnEdgeFiresPastTheBaseline()
     {
         // The night's own DayStarted: the baseline was 1 and the count is now 2.

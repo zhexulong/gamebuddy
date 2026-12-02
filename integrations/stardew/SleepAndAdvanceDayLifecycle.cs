@@ -143,6 +143,8 @@ internal sealed class SleepAndAdvanceDayLifecycle
     /// deadline still bounds this, so a night that genuinely never starts cannot spin.
     /// </summary>
     private const int DayStartFrameBudget = 540 * 60;
+    private const int ModalAppearFrameBudget = 120;
+    private const int MaxBedPromptReapproaches = 1;
 
     private readonly int minimumOnlineFarmers;
 
@@ -164,6 +166,9 @@ internal sealed class SleepAndAdvanceDayLifecycle
     private bool yieldedToPassOut;
     private string enteredVia = "native_sleep_prompt";
     private bool arrivalDispatched;
+    private int awaitingModalFrames;
+    private int bedPromptReapproachAttempts;
+    private bool stepOffBedPending;
     private bool answerDispatched;
     private bool savedTraceLogged;
     private int settleFrames;
@@ -600,32 +605,12 @@ internal sealed class SleepAndAdvanceDayLifecycle
                 return false;
 
             case Phase.AwaitingModal:
-                // The Sleep touch action creates the yes/no DialogueBox in BOTH
-                // topologies (GameLocation.cs:3763-3765). Only after it is
-                // answered does startSleep() install the multiplayer
-                // ReadyCheckDialog, so the no-question form does not exist.
-                //
-                // A ShippingMenu arriving here is not a question and not a surprise: the rollover pushes it BEFORE the
-                // sleep prompt is raised, so a night that begins with yesterday's takings on screen waited forever. It
-                // asks nothing - `okClicked` only starts the outro (ShippingMenu.cs:690-696) and the settlement itself
-                // happened before the menu existed - so the lifecycle advances it the same way `dismiss_modal` does, and
-                // for the same reason: leaving it standing makes the day-start budget expire and the night report
-                // `blocked/day_start_not_observed`, which reads like a hang.
-                //
-                // A LevelUpMenu is deliberately NOT handled here: closing one grants a perk, and on a milestone that
-                // grants whatever branch the closer happened to pick. That decision is the companion's, and a proxy
-                // taking it was measured to be the wrong division of labour.
-                if (this.AdvanceEngineCrossingMenu())
-                    return this.finished;
-                if (Game1.activeClickableMenu is not DialogueBox)
-                    return false;
-                this.CaptureDayBaseline();
-                this.trace.Add(
-                    $"modal_observed;menu={Game1.activeClickableMenu.GetType().Name};dialogueUp={Game1.dialogueUp};"
-                        + $"canMove={Game1.player.CanMove};hasMoved={Game1.player.hasMoved};"
-                        + $"isInBed={Game1.player.isInBed.Value};day_before={this.dayBefore}");
-                this.phase = Phase.AwaitingSettlement;
-                return false;
+                return SleepBedApproach.StepAwaitingModal(
+                    this.YieldToNativePassOut, this.AdvanceEngineCrossingMenu, () => this.finished, this.CaptureDayBaseline,
+                    () => this.dayBefore, () => { this.phase = Phase.AwaitingSettlement; }, () => { this.phase = Phase.WalkingToBed; },
+                    this.Topology, (s, r, e) => this.Finish(s, r, e), this.monitor, this.trace,
+                    ref this.awaitingModalFrames, ref this.bedPromptReapproachAttempts, ref this.arrivalDispatched, ref this.stepOffBedPending,
+                    ModalAppearFrameBudget, MaxBedPromptReapproaches);
 
             case Phase.AwaitingSettlement:
                 return this.AnswerSleepPrompt();
@@ -1023,6 +1008,9 @@ internal sealed class SleepAndAdvanceDayLifecycle
             return false;
         Point bedSpot = farmHouse.GetPlayerBedSpot();
         var bedTile = new Vector2(bedSpot.X, bedSpot.Y);
+
+        if (SleepBedApproach.TryHandleStepOff(farmHouse, bedSpot, bedTile, BedWalkNodeBudget, ref this.stepOffBedPending, ref this.arrivalDispatched, ref this.installedController, this.trace))
+            return false;
 
         if (Game1.player.Tile == bedTile)
         {
@@ -2295,40 +2283,4 @@ internal sealed class SleepAndAdvanceDayLifecycle
             this.monitor.Log($"GameBuddy sleep lifecycle could not write evidence: {error.GetType().Name}.", LogLevel.Error);
         }
     }
-}
-
-/// <summary>
-/// Opt-in, evidence-only configuration for <see cref="SleepAndAdvanceDayLifecycle"/>.
-/// It is never part of a user profile.
-/// </summary>
-public sealed class SleepAndAdvanceDayLifecycleConfig
-{
-    public bool Enable { get; init; }
-    public string EvidencePath { get; init; } = string.Empty;
-    public int TimeoutSeconds { get; init; } = 120;
-    public int SettleFrameBudget { get; init; } = 240;
-
-    /// <summary>
-    /// Frames to wait for other players to reach the native ready barrier before
-    /// reporting <c>requires_other_player</c>. Only used in multiplayer.
-    /// </summary>
-    public int ReadyBarrierFrameBudget { get; init; } = 3600;
-
-    /// <summary>
-    /// Farmers that must be online before a lifecycle may start. A co-op night
-    /// must not be advanced alone: the host would otherwise see a single-player
-    /// world while its partner is still connecting and roll the day over by
-    /// itself. Default 1 keeps an honest single-player run working; a co-op driver
-    /// declares 2.
-    /// </summary>
-    public int MinimumOnlineFarmers { get; init; } = 1;
-
-    internal bool IsValid => this.Enable
-        // The evidence file is optional: an execution-owned night is observable
-        // through its receipt, so requiring a path would reject every such night.
-        && (this.EvidencePath.Length == 0 || Path.IsPathFullyQualified(this.EvidencePath))
-        && this.TimeoutSeconds is >= 10 and <= 3600
-        && this.SettleFrameBudget is >= 1 and <= 600
-        && this.ReadyBarrierFrameBudget is >= 1 and <= 36000
-        && this.MinimumOnlineFarmers is >= 1 and <= 8;
 }
