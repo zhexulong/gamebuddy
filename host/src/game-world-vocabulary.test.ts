@@ -1517,6 +1517,7 @@ test("rectangle summary names empty tiles whose tillable flag is false", () => {
     false,
     "already-hoed tile must not be reported as untillable bare ground",
   );
+  assert.match(untillableLine, /最多可耕 2\/3 格/u);
   assertReportsWithoutInstructing(answer.text, "untillable empty summary");
 });
 

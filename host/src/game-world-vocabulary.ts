@@ -2961,7 +2961,9 @@ function renderTileAnswer(answer: TileSelectionAnswer, result: Readonly<TileArea
       }`,
     );
   if (answer.tiles.unreadable > 0) lines.push("没读到的格子不是空的：那几格的 occupant 和 tillable 这次没有人回答。");
-  const untillableEmpty = (result.rows ?? []).filter(
+  const rows = result.rows ?? [];
+  const observedCount = rows.length;
+  const untillableEmpty = rows.filter(
     (row) => row.occupantKind === TILE_OCCUPANT_NONE && row.tillable === false && row.hoed !== true,
   );
   if (untillableEmpty.length > 0) {
@@ -2969,11 +2971,11 @@ function renderTileAnswer(answer: TileSelectionAnswer, result: Readonly<TileArea
       .slice(0, MAX_COUNTED_FAMILIES_NAMED)
       .map((row) => `(${String(row.x)},${String(row.y)})`)
       .join("、");
+    const maxTillable = observedCount - untillableEmpty.length;
     lines.push(
-      `其中 ${String(untillableEmpty.length)} 格空地不可耕（tillable=no）：${named}${untillableEmpty.length > MAX_COUNTED_FAMILIES_NAMED ? " 等" : ""}`,
+      `其中 ${String(untillableEmpty.length)} 格空地不可耕（tillable=no）：${named}${untillableEmpty.length > MAX_COUNTED_FAMILIES_NAMED ? " 等" : ""}（此矩形最多可耕 ${String(maxTillable)}/${String(observedCount)} 格）`,
     );
   }
-  const observedCount = (result.rows ?? []).length;
   if (observedCount > 0)
     lines.push(
       `以上全量 ${String(observedCount)} 格已写入本次 snapshot.observed（含 occupantKind、hoed；stardew_plan_work 遍历它即可直接执行 cut_weeds、break_rock、cut_grass、remove_placed_item、clear_tree_sapling、chop_stump、chop_tree、till_soil、plant_seed，不受 6 格半径限制）。`,
