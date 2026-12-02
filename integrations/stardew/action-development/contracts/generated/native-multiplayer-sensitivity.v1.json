@@ -780,7 +780,7 @@
     },
     {
       "actionId": "clear_tree_sapling",
-      "lifecycle": "experimental",
+      "lifecycle": "live_verified",
       "seams": [
         {
           "kind": "native",
@@ -796,7 +796,7 @@
     },
     {
       "actionId": "harvest_tree_moss",
-      "lifecycle": "experimental",
+      "lifecycle": "live_verified",
       "seams": [
         {
           "kind": "native",

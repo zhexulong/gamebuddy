@@ -74,16 +74,16 @@ internal sealed partial class ExecutionManager
         int targetX,
         int targetY,
         string expectedTargetId,
-        IReadOnlyList<string> evidenceSchema,
         Func<GameLocation, int, int, string, TileTargetGate> answerTarget,
-        Func<TTool, GameLocation, Vector2, StardewValley.TerrainFeatures.Tree, Dictionary<string, string>, (ExecutionState State, string ReasonCode)> performAction)
+        Func<TTool, GameLocation, Vector2, StardewValley.TerrainFeatures.Tree, (ExecutionState State, string ReasonCode, string Evidence)> performAction)
         where TTool : Tool
     {
         if (!TrySelectDeclaredTool(Game1.player, actionId, out DeclaredToolSelection selection, out string toolRefusalCode))
             return this.RememberTerminal(requestId, executionId, ExecutionState.Rejected, toolRefusalCode, DescribeDeclaredToolRefusal(Game1.player.Items, actionId, toolRefusalCode, slot));
-        Dictionary<string, string> evidence = ToolActionEvidence.SelectionFacts(selection);
         ExecutionState state;
         string reasonCode;
+        string evidence;
+        string restoredCategory;
         try
         {
             if (selection.Tool is not TTool tool)
@@ -94,32 +94,28 @@ internal sealed partial class ExecutionManager
             if (live.Refusal is not null || live.Settlement is not null)
                 return this.RememberTileTargetAnswer(requestId, executionId, live);
             if (live.Settlement is null && live.Refusal is null && location.terrainFeatures[tile] is StardewValley.TerrainFeatures.Tree tree)
-                (state, reasonCode) = performAction(tool, location, tile, tree, evidence);
+                (state, reasonCode, evidence) = performAction(tool, location, tile, tree);
             else
                 return this.RememberTerminal(requestId, executionId, ExecutionState.Rejected, $"{actionId}_target_changed", $"target={targetX},{targetY}");
         }
         finally
         {
             RestoreToolSelection(Game1.player, selection);
-            evidence["tool_restored"] = DescribeToolCategory(Game1.player.CurrentTool);
+            restoredCategory = DescribeToolCategory(Game1.player.CurrentTool);
         }
-        return this.RememberComposedTreeAction(requestId, executionId, state, reasonCode, evidenceSchema, evidence);
+        return this.RememberTerminal(
+            requestId,
+            executionId,
+            state,
+            reasonCode,
+            $"{evidence};{ToolActionEvidence.SelectionSuffix(selection, restoredCategory)}");
     }
-
-    private LocalExecutionReceipt RememberComposedTreeAction(
-        string requestId,
-        string executionId,
-        ExecutionState state,
-        string reasonCode,
-        IReadOnlyList<string> evidenceSchema,
-        IReadOnlyDictionary<string, string> evidence) =>
-        this.RememberTerminal(requestId, executionId, state, reasonCode, ToolActionEvidence.Compose(evidenceSchema, evidence));
 
     private LocalExecutionReceipt ExecuteClearTreeSapling(string executionId, string requestId, int slot, int targetX, int targetY, string expectedTargetId) =>
         this.ExecuteDeclaredTreeToolAction<Axe>(
             "clear_tree_sapling", executionId, requestId, slot, targetX, targetY, expectedTargetId,
-            ToolActionEvidence.ClearTreeSapling, AnswerWildTreeSapling,
-            (axe, location, tile, tree, evidence) =>
+            AnswerWildTreeSapling,
+            (axe, location, tile, tree) =>
             {
                 float healthBefore = tree.health.Value;
                 int growthStage = tree.growthStage.Value;
@@ -127,7 +123,7 @@ internal sealed partial class ExecutionManager
                 int swingsWorstCase = growthStage < 3 ? 1 : Math.Max(1, (int)Math.Ceiling(healthBefore));
                 ToolStaminaVerdict stamina = ToolStaminaGuard.Check(Game1.player.Stamina, ToolStaminaGuard.EstimatedCost(swingsWorstCase, Game1.player.ForagingLevel, axe.IsEfficient));
                 if (!stamina.Allowed)
-                    return (ExecutionState.Rejected, stamina.ReasonCode);
+                    return (ExecutionState.Rejected, stamina.ReasonCode, string.Empty);
 
                 float staminaBefore = Game1.player.Stamina;
                 float perSwingStaminaCost = ToolStaminaGuard.PerSwingCharge(Game1.player.ForagingLevel, axe.IsEfficient);
@@ -144,18 +140,18 @@ internal sealed partial class ExecutionManager
                 }
                 float staminaAfter = Game1.player.Stamina;
                 bool removed = !location.terrainFeatures.TryGetValue(tile, out StardewValley.TerrainFeatures.TerrainFeature? afterFeature) || !ReferenceEquals(afterFeature, tree);
-                evidence["target"] = expectedTargetId;
-                evidence["type"] = TileOccupantKind.TreeSapling;
-                evidence["tree"] = treeType;
-                evidence["growth_stage"] = growthStage.ToString(CultureInfo.InvariantCulture);
-                evidence["tool"] = "axe";
-                evidence["tool_level"] = axe.UpgradeLevel.ToString(CultureInfo.InvariantCulture);
-                evidence["health_before"] = healthBefore.ToString("0.##", CultureInfo.InvariantCulture);
-                evidence["health_after"] = removed ? "destroyed" : afterFeature is StardewValley.TerrainFeatures.Tree afterTree ? afterTree.health.Value.ToString("0.##", CultureInfo.InvariantCulture) : "missing";
-                evidence["swings"] = swingCount.ToString(CultureInfo.InvariantCulture);
-                evidence["sapling_removed"] = removed.ToString().ToLowerInvariant();
-                RecordStaminaEvidence(evidence, staminaBefore, staminaAfter, perSwingStaminaCost * swingCount);
-                return PostconditionVerdict(removed, "tree_sapling_cleared", "tree_sapling_clear_postcondition_unavailable");
+                string healthAfter = !removed && afterFeature is StardewValley.TerrainFeatures.Tree afterTree
+                    ? afterTree.health.Value.ToString("0.##", CultureInfo.InvariantCulture)
+                    : "destroyed";
+                (ExecutionState verdictState, string verdictReason) = PostconditionVerdict(removed, "tree_sapling_cleared", "tree_sapling_clear_postcondition_unavailable");
+                string detail =
+                    $"target={expectedTargetId};type={TileOccupantKind.TreeSapling};tree={treeType};growth_stage={growthStage.ToString(CultureInfo.InvariantCulture)};" +
+                    $"tool=axe;tool_level={axe.UpgradeLevel.ToString(CultureInfo.InvariantCulture)};" +
+                    $"health_before={healthBefore.ToString("0.##", CultureInfo.InvariantCulture)};health_after={healthAfter};" +
+                    $"swings={swingCount.ToString(CultureInfo.InvariantCulture)};sapling_removed={removed.ToString().ToLowerInvariant()};" +
+                    $"stamina_before={staminaBefore.ToString("0.####", CultureInfo.InvariantCulture)};stamina_after={staminaAfter.ToString("0.####", CultureInfo.InvariantCulture)};" +
+                    $"stamina_delta={(staminaAfter - staminaBefore).ToString("0.####", CultureInfo.InvariantCulture)};expected_stamina_cost={(perSwingStaminaCost * swingCount).ToString("0.####", CultureInfo.InvariantCulture)}";
+                return (verdictState, verdictReason, detail);
             });
 
     public LocalExecutionReceipt RequestLocalHarvestTreeMoss(string requestId, int slot, int targetX, int targetY, string expectedTargetId, long requestedDeadlineMs) =>
@@ -187,8 +183,8 @@ internal sealed partial class ExecutionManager
     private LocalExecutionReceipt ExecuteHarvestTreeMoss(string executionId, string requestId, int slot, int targetX, int targetY, string expectedTargetId) =>
         this.ExecuteDeclaredTreeToolAction<MeleeWeapon>(
             "harvest_tree_moss", executionId, requestId, slot, targetX, targetY, expectedTargetId,
-            ToolActionEvidence.HarvestTreeMoss, AnswerMossyTree,
-            (weapon, _, tile, tree, evidence) =>
+            AnswerMossyTree,
+            (weapon, _, tile, tree) =>
             {
                 bool mossBefore = tree.hasMoss.Value;
                 int growthStageBefore = tree.growthStage.Value;
@@ -198,42 +194,16 @@ internal sealed partial class ExecutionManager
                 tree.performToolAction(weapon, 0, tile);
                 float staminaAfter = Game1.player.Stamina;
                 bool mossAfter = tree.hasMoss.Value;
+                int growthStageAfter = tree.growthStage.Value;
                 bool harvested = mossBefore && !mossAfter;
-                evidence["target"] = expectedTargetId;
-                evidence["type"] = "mossy_tree";
-                evidence["tree"] = treeType;
-                evidence["growth_stage_before"] = growthStageBefore.ToString(CultureInfo.InvariantCulture);
-                evidence["growth_stage_after"] = tree.growthStage.Value.ToString(CultureInfo.InvariantCulture);
-                evidence["moss_before"] = mossBefore.ToString().ToLowerInvariant();
-                evidence["moss_after"] = mossAfter.ToString().ToLowerInvariant();
-                evidence["moss_harvested"] = harvested.ToString().ToLowerInvariant();
-                evidence["tool"] = "scythe";
-                RecordStaminaEvidence(evidence, staminaBefore, staminaAfter, 0f);
-                return PostconditionVerdict(harvested, "tree_moss_harvested", "tree_moss_harvest_postcondition_unavailable");
+                (ExecutionState verdictState, string verdictReason) = PostconditionVerdict(harvested, "tree_moss_harvested", "tree_moss_harvest_postcondition_unavailable");
+                string detail =
+                    $"target={expectedTargetId};type=mossy_tree;tree={treeType};" +
+                    $"growth_stage_before={growthStageBefore.ToString(CultureInfo.InvariantCulture)};growth_stage_after={growthStageAfter.ToString(CultureInfo.InvariantCulture)};" +
+                    $"moss_before={mossBefore.ToString().ToLowerInvariant()};moss_after={mossAfter.ToString().ToLowerInvariant()};" +
+                    $"moss_harvested={harvested.ToString().ToLowerInvariant()};tool=scythe;" +
+                    $"stamina_before={staminaBefore.ToString("0.####", CultureInfo.InvariantCulture)};stamina_after={staminaAfter.ToString("0.####", CultureInfo.InvariantCulture)};" +
+                    $"stamina_delta={(staminaAfter - staminaBefore).ToString("0.####", CultureInfo.InvariantCulture)};expected_stamina_cost=0";
+                return (verdictState, verdictReason, detail);
             });
-
-    private static void RecordStaminaEvidence(Dictionary<string, string> evidence, float before, float after, float expectedCost)
-    {
-        evidence["stamina_before"] = before.ToString("0.####", CultureInfo.InvariantCulture);
-        evidence["stamina_after"] = after.ToString("0.####", CultureInfo.InvariantCulture);
-        evidence["stamina_delta"] = (after - before).ToString("0.####", CultureInfo.InvariantCulture);
-        evidence["expected_stamina_cost"] = expectedCost.ToString("0.####", CultureInfo.InvariantCulture);
-    }
-}
-
-internal static partial class ToolActionEvidence
-{
-    internal static readonly IReadOnlyList<string> ClearTreeSapling = Array.AsReadOnly(new[]
-    {
-        "target", "type", "tree", "growth_stage", "tool", "tool_level", "tool_selected", "slot", "tool_before", "slot_before",
-        "health_before", "health_after", "swings", "sapling_removed", "stamina_before", "stamina_after",
-        "stamina_delta", "expected_stamina_cost", "tool_restored",
-    });
-
-    internal static readonly IReadOnlyList<string> HarvestTreeMoss = Array.AsReadOnly(new[]
-    {
-        "target", "type", "tree", "growth_stage_before", "growth_stage_after", "moss_before", "moss_after",
-        "moss_harvested", "tool", "tool_selected", "slot", "tool_before", "slot_before",
-        "stamina_before", "stamina_after", "stamina_delta", "expected_stamina_cost", "tool_restored",
-    });
 }

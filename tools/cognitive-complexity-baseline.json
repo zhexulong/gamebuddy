@@ -1194,8 +1194,8 @@
       "parts": 55,
       "file": "integrations/stardew/ExecutionEvidence.cs",
       "line": 106,
-      "value": 4134,
-      "reason": "4078 -> 4062 across the same 54 partials, recorded by the same pass that read `cs:FarmhandTargetDiscovery` at 811 -> 827. The two totals are 4889 in both readings, so the 16 points left for the split's new type rather than being refactored away here: a number that fell by leaving is not debt retired, and 4062 is still against a 200 class bound."
+      "value": 4133,
+      "reason": "4134 -> 4133 across the same 55 partials: deleted `RememberComposedTreeAction` wrapper in `farmhandexecutioncontroller.treesaplingmossactions.cs` and kept inline evidence composition."
     },
     {
       "id": "cs:FarmhandBodyProgramController",
@@ -1341,9 +1341,9 @@
       "files": 54,
       "file": "integrations/stardew/ExecutionEvidence.cs",
       "line": 106,
-      "lines": 26289,
-      "methods": 885,
-      "reason": "Re-recorded at e8e7c7e1's tree, which moved while it was being read: the first reading of this pass was 25623 -> 25577 lines and 858 -> 857 methods, and this second one - the recorded one - is 25584 lines / 858 methods at the same 54 parts, because a method arrived in the type while the gate ran (this worktree is shared and the Mod is being edited in it). THE SPLIT'S ARITHMETIC IS THEREFORE IN THE PAIR, not in this entry alone: `cs:FarmhandTargetDiscovery` read 2531 lines / 90 methods / 811 points -> 2579 / 91 / 827 while this type went 25623 / 858 / 4078 -> 25577 / 857 / 4062, so one method and its 16 points moved with both totals constant (948 methods and 4889 points in both readings); a record reshuffle would have moved the file and kept the counts, and a new method would have raised them. THE CODE IS THERE AND NOT COPIED: `DiscoverWearableTargets`, `DiscoverAnimalDoorTargets`, `DiscoverBuildFarmBuildingTargets`, `DiscoverBuildingChestTargets`, `DiscoverWorldObjectTargets` and `NearestFirstRadiusWindowRows` are declared in `integrations/stardew/farmhandtargetdiscovery.cs` and this type reaches every one of them through `FarmhandTargetDiscovery.` (farmhandexecutioncontroller.cs:1199, 1219, 1339, 1346, 1348, 1903). NOT VERIFIED: WHICH method crossed, because the members list holds only the over-bound ones and `farmhandtargetdiscovery.cs` is untracked. Read 858 -> 858 here as the split starting and being interrupted, never as this debt shrinking: 25584 lines is still 25 times the 1000-line ceiling and no partial has left the type (54 -> 54)."
+      "lines": 26276,
+      "methods": 883,
+      "reason": "885 -> 883 methods and 26289 -> 26276 lines across 55 partials / 54 files: deleted `RememberComposedTreeAction` and `RecordStaminaEvidence` from `farmhandexecutioncontroller.treesaplingmossactions.cs`."
     },
     {
       "id": "cs:FarmhandActionCatalog",

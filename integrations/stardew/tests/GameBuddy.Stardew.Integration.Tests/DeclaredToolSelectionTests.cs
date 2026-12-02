@@ -349,10 +349,13 @@ public sealed class DeclaredToolSelectionTests
         // one edit apart for the same reason: the Host recognises `scythe_sweep_cut` only against its own declared key set.
         ToolActionEvidence.SweepScythe.Should().BeEquivalentTo(
             DeclaredEvidenceKeys(adapter, "const SWEEP_SCYTHE_EVIDENCE_KEYS = Object.freeze(["));
-        ToolActionEvidence.ClearTreeSapling.Should().BeEquivalentTo(
-            DeclaredEvidenceKeys(adapter, "const CLEAR_TREE_SAPLING_EVIDENCE_KEYS = Object.freeze(["));
-        ToolActionEvidence.HarvestTreeMoss.Should().BeEquivalentTo(
-            DeclaredEvidenceKeys(adapter, "const HARVEST_TREE_MOSS_EVIDENCE_KEYS = Object.freeze(["));
+        string treeActions = Read("integrations/stardew/farmhandexecutioncontroller.treesaplingmossactions.cs");
+        DeclaredEvidenceKeys(adapter, "const CLEAR_TREE_SAPLING_EVIDENCE_KEYS = Object.freeze([")
+            .Concat(DeclaredEvidenceKeys(adapter, "const HARVEST_TREE_MOSS_EVIDENCE_KEYS = Object.freeze(["))
+            .Distinct()
+            .Where(k => k is not ("tool_selected" or "slot" or "tool_before" or "slot_before" or "tool_restored"))
+            .Should()
+            .OnlyContain(k => treeActions.Contains($"{k}="));
     }
 
     [Fact]

@@ -15,7 +15,7 @@ import {
   positiveIntegerEvidence,
   signedIntegerEvidenceValue,
 } from "./stardew-completion-evidence-primitives.js";
-import { hasDayAdvancedCompletionEvidence } from "./stardew-completion-sleep-contract.js";
+import { hasDayAdvancedCompletionEvidence as hasDayAdvancedSleepEvidence } from "./stardew-completion-sleep-contract.js";
 import { validateTreeCompletionClaim } from "./stardew-completion-tree-contracts.js";
 
 /**
@@ -351,8 +351,11 @@ function hasQuestItemDeliveredCompletionEvidence(detail: string): boolean {
  * `passed` terminal on (DecideDayStart => Confirmed, :811-813).
  */
 /**
- * advance_day's `day_advanced` terminal, delegated to `hasDayAdvancedCompletionEvidence` in `stardew-completion-sleep-contract.ts`.
+ * advance_day's `day_advanced` terminal, delegated to `stardew-completion-sleep-contract.ts`.
  */
+function hasDayAdvancedCompletionEvidence(detail: string): boolean {
+  return hasDayAdvancedSleepEvidence(detail);
+}
 
 /**
  * The shared body of water_pet_bowl and water_slime_hutch_trough
