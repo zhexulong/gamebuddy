@@ -2382,6 +2382,7 @@ test("the rectangle key is what sends a selection to the world; a kind filter re
       watered: false,
       crop: false,
       passable: true,
+      surface: "soil",
       treeSpecies: null,
       treeGrowthStage: null,
       treeMoss: null,
@@ -2414,7 +2415,7 @@ test("the rectangle key is what sends a selection to the world; a kind filter re
     "a rectangle without limit defaults up to 64 rows without truncating a 9-tile box",
   );
   assert.equal(rectangleBucket?.omitted, 0);
-  assert.match(rectangle.text, /\(60,18\) 可锄/u);
+  assert.match(rectangle.text, /土地 9 格：\(61,19\).*\(60,18\)/u);
 
   const filtered = await selectionExecute(tools, {
     select: [{ x: { from: 60, to: 62 }, y: { from: 18, to: 20 }, kinds: ["weedTargets"] }],

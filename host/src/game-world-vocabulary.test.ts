@@ -339,6 +339,7 @@ test("a rectangle read that did not read every tile reports the gap and does not
     watered: false,
     crop: false,
     passable: true,
+    surface: "soil",
     treeSpecies: null,
     treeGrowthStage: null,
     treeMoss: null,
@@ -423,6 +424,7 @@ function tileRowLine(overrides: Readonly<Record<string, unknown>>): string {
     watered: false,
     crop: false,
     passable: false,
+    surface: "grass",
     treeSpecies: null,
     treeGrowthStage: null,
     treeMoss: null,
@@ -519,11 +521,10 @@ test("a tile row states a tree's own state as presence words beside its coordina
       false,
       `a fact is never printed as a flag: ${line}`,
     );
-  // Sparse presence-word output stays uniform across treeless and tree tiles.
   assert.equal(
-    tileRowLine({ occupant: "grass", occupantKind: "grass", tillable: true, passable: true }),
-    "(62,18) grass 可锄",
-    "a treeless tile uses sparse presence words without default k=v flags",
+    tileRowLine({ occupant: "grass", occupantKind: "grass", surface: "grass", tillable: true, passable: true }),
+    "(62,18) 草地 可锄",
+    "a treeless tile uses sparse context-baseline presence words without repeating header kind",
   );
 });
 
@@ -900,8 +901,33 @@ function probeAddress(family: string, fields: ReadonlyMap<string, string>): Read
  * and a claim checked against itself is the defect this gate exists for.
  */
 function stateIsStated(family: string, fields: ReadonlyMap<string, string>, field: string): boolean {
-  const probe = probeFor(field, fields.get(field) ?? "record");
-  const row = { ...probeAddress(family, fields), [field]: probe.value };
+  const fieldType = fields.get(field) ?? "record";
+  const addr = probeAddress(family, fields);
+  if (fieldType === "boolean") {
+    const bare =
+      nearbyTargetFamilies({ tile: { x: 90, y: 92 }, [family]: [addr] } as unknown as Snapshot).find(
+        (entry) => entry.family === family,
+      )?.rendered ?? "";
+    const truthy =
+      nearbyTargetFamilies({
+        tile: { x: 90, y: 92 },
+        [family]: [{ ...addr, [field]: true }],
+      } as unknown as Snapshot).find((entry) => entry.family === family)?.rendered ?? "";
+    const falsy =
+      nearbyTargetFamilies({
+        tile: { x: 90, y: 92 },
+        [family]: [{ ...addr, [field]: false }],
+      } as unknown as Snapshot).find((entry) => entry.family === family)?.rendered ?? "";
+    const label = ROW_STATE_FIELDS[family]?.label;
+    return (
+      truthy !== bare &&
+      falsy === bare &&
+      !/\b(?:true|false)\b/u.test(truthy) &&
+      (label === undefined || truthy.includes(label))
+    );
+  }
+  const probe = probeFor(field, fieldType);
+  const row = { ...addr, [field]: probe.value };
   const snapshot = { tile: { x: 90, y: 92 }, [family]: [row] } as unknown as Snapshot;
   const rendered = nearbyTargetFamilies(snapshot).find((entry) => entry.family === family)?.rendered ?? "";
   return new RegExp(`(?:^|[^A-Za-z0-9_])${probe.spelling}(?:$|[^A-Za-z0-9_])`, "u").test(rendered);
@@ -1009,8 +1035,8 @@ test("a_row_states_the_state_its_producer_carries: the soil family is the place-
   } as unknown as Snapshot).find((entry) => entry.family === "soilTiles");
   assert.equal(
     line?.rendered,
-    "地块 (62,18) 已锄 true (62,19) 已锄 false (62,20)",
-    "each row states its own hoeDirt, and a row that published none stays silent rather than reading as false",
+    "地块 (62,18) 已锄 (62,19) (62,20)",
+    "each hoed row prints its presence word while unhoed and unmeasured rows stay sparse",
   );
   assert.equal(
     line?.rendered?.includes("可锄"),
@@ -1038,7 +1064,7 @@ test("a soil row's connected strip prints once, and a one-tile strip stays silen
   } as unknown as Snapshot).find((entry) => entry.family === "soilTiles");
   assert.equal(
     strip?.rendered,
-    "地块 (62,18) 已锄 false (63,18) 已锄 false (64,18) 已锄 true 块 3×20@(62,17)",
+    "地块 (62,18) (63,18) (64,18) 已锄 块 3×20@(62,17)",
     `the strip prints once, after the tiles it contains: ${String(strip?.rendered)}`,
   );
   const single = nearbyTargetFamilies({
@@ -1047,7 +1073,7 @@ test("a soil row's connected strip prints once, and a one-tile strip stays silen
   } as unknown as Snapshot).find((entry) => entry.family === "soilTiles");
   assert.equal(
     single?.rendered,
-    "地块 (62,18) 已锄 false",
+    "地块 (62,18)",
     "a one-tile box is the row's own tile, and repeating it beside the coordinate would spend the line on the common case",
   );
 });
@@ -1075,7 +1101,7 @@ test("a soil row prints the ground it stands on before its state, and the buildi
   } as unknown as Snapshot).find((entry) => entry.family === "soilTiles");
   assert.equal(
     line?.rendered,
-    "地块 (29,17) 石地(温室) 已锄 true (29,20) 泥地 已锄 true (29,21) not_measured:29,21:off_map 已锄 false (29,22) 已锄 false",
+    "地块 (29,17) 石地(温室) 已锄 (29,20) 泥地 已锄 (29,21) not_measured:29,21:off_map (29,22)",
     `the surface decides, so it prints before the state it explains: ${String(line?.rendered)}`,
   );
   // THE PLANTING FAMILY CARRIES THE SAME WORD OFF THE SAME FIELD, family-neutrally: a suffix that needed a per-family
@@ -1474,8 +1500,8 @@ test("an uncovered selection names the way to cover it", () => {
   assert.match(answer.text, /去掉 kinds/u, `it must name the step that would answer them: ${answer.text}`);
 });
 
-test("rectangle summary names empty tiles whose tillable flag is false", () => {
-  const baseTile = (x: number, y: number, tillable: boolean, hoed = false) => ({
+test("rectangle summary distinguishes concrete ground surface and soil exceptions without derived caps", () => {
+  const baseTile = (x: number, y: number, tillable: boolean, hoed = false, surface = "soil") => ({
     x,
     y,
     occupant: "none",
@@ -1485,6 +1511,7 @@ test("rectangle summary names empty tiles whose tillable flag is false", () => {
     watered: false,
     crop: null,
     passable: true,
+    surface,
     treeSpecies: null,
     treeGrowthStage: null,
     treeMoss: null,
@@ -1501,7 +1528,11 @@ test("rectangle summary names empty tiles whose tillable flag is false", () => {
     location: "Farm",
     revision: 82,
     areaLimit: 1024,
-    rows: [baseTile(47, 7, true), baseTile(48, 7, false), baseTile(49, 7, false, true)],
+    rows: [
+      baseTile(47, 7, true, false, "soil"),
+      baseTile(48, 7, false, false, "grass"),
+      baseTile(49, 7, false, true, "soil"),
+    ],
     omitted: 0,
   } as unknown as TileAreaResult;
   const answer = selectTileAreaRows(
@@ -1510,9 +1541,8 @@ test("rectangle summary names empty tiles whose tillable flag is false", () => {
     64,
     { x: 48, y: 9 },
   );
-  assert.match(answer.text, /\(47,7\) 可锄/u);
-  assert.match(answer.text, /\(48,7\)(?! 可锄)/u);
-  assert.match(answer.text, /\(49,7\) 已锄/u);
+  assert.match(answer.text, /土地 2 格：\(47,7\) \(49,7\) 已锄/u);
+  assert.match(answer.text, /草地 1 格：\(48,7\)/u);
   assert.equal(
     answer.text.includes("最多可耕"),
     false,

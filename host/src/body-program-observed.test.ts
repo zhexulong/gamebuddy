@@ -84,6 +84,7 @@ function rowsFor(y: number, occupantKind: TileAreaRow["occupantKind"]): TileArea
       watered: false,
       crop: false,
       passable: clear,
+      surface: "soil",
       treeSpecies: null,
       treeGrowthStage: null,
       treeMoss: null,

@@ -41,6 +41,7 @@ public sealed record BridgeTileAreaRow(
     bool Watered,
     bool Crop,
     bool Passable,
+    string Surface,
     // WRITTEN OUT AS NULL, NEVER OMITTED (`JsonIgnoreCondition.Never`): the Host validates this row by its EXACT key set,
     // so a treeless tile whose five keys the wire's default `WhenWritingNull` dropped would fail validation and close the
     // transport on the commonest row a rectangle read returns.

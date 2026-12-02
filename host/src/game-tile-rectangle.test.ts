@@ -82,6 +82,7 @@ function answered(x: number, y: number, w: number, h: number): TileAreaResult {
         watered: false,
         crop: false,
         passable: !tree,
+        surface: tree ? "grass" : "soil",
         // A TREELESS TILE PUBLISHES NULL, not false: the five tree facts are the tree's own state, and "no tree here"
         // is a different fact from "a tree without moss".
         treeSpecies: tree ? "Oak" : null,

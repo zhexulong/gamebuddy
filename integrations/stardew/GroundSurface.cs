@@ -65,6 +65,9 @@ internal sealed class GroundSurface
     /// <summary>A <c>Flooring</c> terrain feature: ground the player paved.</summary>
     internal const string Path = "path";
 
+    /// <summary>A water tile (<c>GameLocation.isWaterTile</c>): pond, river, ocean, or farm trough water.</summary>
+    internal const string Water = "water";
+
     /// <summary>
     /// The prefix of an answer that is a REFUSAL TO GUESS: <c>not_measured:&lt;x&gt;,&lt;y&gt;:&lt;why&gt;</c>. It is a
     /// value of the same field rather than a missing field, so a tile nobody could measure reads as measured-and-blind
@@ -191,6 +194,8 @@ internal sealed class GroundSurface
             string owner = building.buildingType.Value;
             return new Reading(Word(value), owner, $"building_type:{value}@{owner}", PavedTypeWords.Contains(value));
         }
+        if (this.location.isWaterTile(x, y))
+            return new Reading(Water, null, "water", paved: true);
         if (this.location.doesTileHaveProperty(x, y, "Type", "Back") is { Length: > 0 } word)
             return new Reading(Word(word), null, $"back_type:{word}", PavedTypeWords.Contains(word));
         if (this.location.hasTileAt(x, y, "Buildings"))

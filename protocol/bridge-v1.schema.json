@@ -6392,6 +6392,7 @@
         "watered",
         "crop",
         "passable",
+        "surface",
         "treeSpecies",
         "treeGrowthStage",
         "treeMoss",
@@ -6454,6 +6455,12 @@
         "passable": {
           "description": "Whether the native planner would step onto this tile now - `StardewBodyController.IsWalkableTile`, the wrapper over the admission test `PathFindController.cs:222` makes. A reading of one instant.",
           "type": "boolean"
+        },
+        "surface": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 96,
+          "description": "Concrete ground surface classification from `GroundSurface` (`soil`, `dirt`, `grass`, `stone`, `wood`, `path`, `water`, or `not_measured:<x>,<y>:<why>`), shared with `soilTiles[].surface`."
         }
       }
     },

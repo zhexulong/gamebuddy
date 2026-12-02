@@ -1308,6 +1308,7 @@ export const SURFACE_LABELS: Readonly<Record<string, string>> = Object.freeze({
   stone: "石地",
   wood: "木地",
   path: "铺地",
+  water: "水面",
 });
 
 /**
@@ -1982,13 +1983,13 @@ function renderTargetFamily(
     return `${label} 都不在 ${String(local.radius)} 格内（${String(local.distant)} 处没列）${withheldTail(local)}`;
   if (shown.length === 0)
     return `${label} 其余 ${String(standing)} 格未列出（这些行没有坐标）${targetLineFreshness(proved)}`;
-  const tiles = shown
-    .map(
-      (tile) =>
-        `${tile.name === undefined ? "" : `${tile.name} `}(${tile.kindWord === undefined || tile.kindWord === "" ? "" : `${tile.kindWord} `}${tile.x},${tile.y}${footprintSuffix(tile)})${tile.person ?? ""}${tile.surface}${tile.state}${tile.scene}${tile.window}`,
-    )
-    .join(" ");
-  return `${label} ${tiles}${blockSuffix(shown)}${omitted > 0 ? ` 其余 ${String(omitted)} 格未列出` : ""}${localTail(local)}${targetLineFreshness(proved)}`;
+  const tiles = shown.map((tile) => {
+    const head = `${tile.name === undefined ? "" : `${tile.name} `}(${tile.kindWord === undefined || tile.kindWord === "" ? "" : `${tile.kindWord} `}${tile.x},${tile.y}${footprintSuffix(tile)})`;
+    const suffix = `${tile.person ?? ""}${tile.surface}${tile.state}${tile.scene}${tile.window}`.trim();
+    return formatObservedEntry(head, suffix === "" ? [] : [suffix]);
+  });
+  const tail = `${blockSuffix(shown)}${omitted > 0 ? ` 其余 ${String(omitted)} 格未列出` : ""}${localTail(local)}${targetLineFreshness(proved)}`;
+  return renderCategoryGroup(label, tiles, tail);
 }
 
 /**
@@ -2085,7 +2086,7 @@ function rowTile(row: Record<string, unknown>): { x: number; y: number } | undef
  * field holds rather than the decision that state happens to allow.
  */
 function stateSuffix(state: Readonly<{ field: string; label: string }>, value: unknown): string {
-  if (typeof value === "boolean") return ` ${state.label} ${value ? "true" : "false"}`;
+  if (typeof value === "boolean") return value ? ` ${state.label}` : "";
   if (typeof value === "number" && Number.isFinite(value)) return ` ${state.label} ${String(value)}`;
   if (typeof value === "string" && value.trim().length > 0) return ` ${state.label} ${value.trim()}`;
   return "";
@@ -2806,20 +2807,77 @@ const TREE_STUMP_WORD = "树桩";
 const TREE_TAPPED_WORD = "取汁器";
 const TREE_STAGE_WORD = "成长";
 
-/**
- * Single authority for sparse presence words emitted by `tileRowText` and cross-checked with `<world-state>`.
- */
 export const TILE_PRESENCE_WORDS = Object.freeze({
   tillable: "可锄",
+  untillable: "不可锄",
   hoed: ROW_STATE_FIELDS.soilTiles?.label ?? "已锄",
   watered: "已浇水",
   crop: "有作物",
+  passable: "可过",
   impassable: "不可过",
   treeMoss: TREE_MOSS_WORD,
   treeStump: TREE_STUMP_WORD,
   treeTapped: TREE_TAPPED_WORD,
   treeStage: TREE_STAGE_WORD,
 });
+
+const IMPASSABLE_DEFAULT_KINDS: ReadonlySet<string> = new Set([
+  "stone",
+  "tree",
+  "tree_stump",
+  "stump",
+  "weed",
+  "twig",
+  "wood",
+  "chest",
+  "machine",
+  "fence",
+  "bush",
+  "building",
+  "resourceclump",
+  "boulder",
+  "log",
+  "debris",
+  "object",
+]);
+
+function formatObservedEntry(head: string, attrs: readonly string[]): string {
+  return attrs.length === 0 ? head : `${head} ${attrs.join(" ")}`;
+}
+
+function renderCategoryGroup(header: string, entries: readonly string[], tail = ""): string {
+  if (entries.length === 0) return `${header}${tail}`;
+  const separator = header.endsWith("：") ? "" : " ";
+  return `${header}${separator}${entries.join(" ")}${tail}`;
+}
+
+function defaultPassableForTile(row: TileAreaRow): boolean {
+  if (row.occupantKind === TILE_OCCUPANT_NONE) return row.surface !== "water";
+  return !IMPASSABLE_DEFAULT_KINDS.has(row.occupantKind);
+}
+
+function tileSurfaceWord(surface: string): string {
+  return SURFACE_LABELS[surface] ?? surface;
+}
+
+function tileTillableWord(row: TileAreaRow): string | null {
+  if (row.occupantKind === TILE_OCCUPANT_NONE && (row.surface === "soil" || row.surface === "dirt")) {
+    return row.tillable === false && row.hoed !== true ? TILE_PRESENCE_WORDS.untillable : null;
+  }
+  return row.tillable === true ? TILE_PRESENCE_WORDS.tillable : null;
+}
+
+function tileOccupantWord(row: TileAreaRow): string | null {
+  if (
+    row.occupant === TILE_OCCUPANT_NONE ||
+    row.occupant === "object" ||
+    row.occupant === "resourceclump" ||
+    row.occupant === row.occupantKind
+  )
+    return null;
+  if (row.occupantKind === "tree_stump" && row.occupant === "stump") return null;
+  return row.occupant;
+}
 
 /**
  * One tree's true facts as presence words, or `null` when the row carries no tree.
@@ -2848,21 +2906,23 @@ function treePresenceWords(row: TileAreaRow): readonly string[] | null {
   return words;
 }
 
-/** One tile row as sparse coordinate-first presence words (`(x,y) <non-default facts>`). */
-function tileRowText(row: TileAreaRow): string {
+/** One tile row as coordinate-first sparse presence words (`(x,y) [non-default facts]`), never repeating the header kind. */
+function tileRowText(row: TileAreaRow, includeSurface: boolean): string {
   const words: string[] = [];
-  if (row.occupantKind !== TILE_OCCUPANT_NONE) words.push(row.occupantKind);
-  if (row.occupant !== TILE_OCCUPANT_NONE && row.occupant !== row.occupantKind) words.push(row.occupant);
-  if (row.tillable === true) words.push(TILE_PRESENCE_WORDS.tillable);
+  const occupantWord = tileOccupantWord(row);
+  if (occupantWord !== null) words.push(occupantWord);
+  if (includeSurface) words.push(tileSurfaceWord(row.surface));
+  const tillWord = tileTillableWord(row);
+  if (tillWord !== null) words.push(tillWord);
   if (row.hoed === true) words.push(TILE_PRESENCE_WORDS.hoed);
   if (row.watered === true) words.push(TILE_PRESENCE_WORDS.watered);
   if (row.crop === true) words.push(TILE_PRESENCE_WORDS.crop);
-  if (row.passable === false) words.push(TILE_PRESENCE_WORDS.impassable);
+  if (row.passable !== defaultPassableForTile(row)) {
+    words.push(row.passable ? TILE_PRESENCE_WORDS.passable : TILE_PRESENCE_WORDS.impassable);
+  }
   const tree = treePresenceWords(row);
   if (tree !== null) words.push(...tree);
-  return words.length === 0
-    ? `(${String(row.x)},${String(row.y)})`
-    : `(${String(row.x)},${String(row.y)}) ${words.join(" ")}`;
+  return formatObservedEntry(`(${String(row.x)},${String(row.y)})`, words);
 }
 
 /**
@@ -2967,18 +3027,44 @@ function renderTileAnswer(answer: TileSelectionAnswer, result: Readonly<TileArea
   const total = answer.kinds.reduce((sum, kind) => sum + kind.count, 0);
   const shown = answer.kinds.reduce((sum, kind) => sum + kind.shown.length, 0);
   const omitted = answer.kinds.reduce((sum, kind) => sum + kind.omitted, 0);
+  const buckets: { label: string; count: number; entries: readonly string[]; tail: string }[] = [];
+  for (const kind of answer.kinds) {
+    if (kind.kind !== TILE_OCCUPANT_NONE) {
+      buckets.push({
+        label: kind.label,
+        count: kind.count,
+        entries: kind.shown.map((row) => tileRowText(row, true)),
+        tail: kind.omitted > 0 ? ` 其余 ${String(kind.omitted)} 格未列出` : "",
+      });
+      continue;
+    }
+    const bySurface = new Map<string, TileAreaRow[]>();
+    for (const row of kind.shown) {
+      const surfaceLabel = tileSurfaceWord(row.surface);
+      const list = bySurface.get(surfaceLabel);
+      if (list === undefined) bySurface.set(surfaceLabel, [row]);
+      else list.push(row);
+    }
+    const entries = [...bySurface.entries()];
+    entries.forEach(([surfaceLabel, surfaceRows], index) => {
+      const isLast = index === entries.length - 1;
+      buckets.push({
+        label: surfaceLabel,
+        count: surfaceRows.length,
+        entries: surfaceRows.map((row) => tileRowText(row, false)),
+        tail: isLast && kind.omitted > 0 ? ` 其余空地 ${String(kind.omitted)} 格未列出` : "",
+      });
+    });
+  }
   if (total > 0)
     lines.push(
-      `这块里的格：${answer.kinds
-        .map((kind) => `${kind.label} ${String(kind.count)}`)
+      `这块里的格：${buckets
+        .map((bucket) => `${bucket.label} ${String(bucket.count)}`)
         .join(" · ")}（共 ${String(total)} 格；列出 ${String(shown)} 格，其余 ${String(omitted)} 格未列出）`,
     );
-  for (const kind of answer.kinds)
-    lines.push(
-      `${kind.label} ${String(kind.count)} 格：${kind.shown.map(tileRowText).join(" ")}${
-        kind.omitted > 0 ? ` 其余 ${String(kind.omitted)} 格未列出` : ""
-      }`,
-    );
+  for (const bucket of buckets) {
+    lines.push(renderCategoryGroup(`${bucket.label} ${String(bucket.count)} 格：`, bucket.entries, bucket.tail));
+  }
   if (answer.tiles.unreadable > 0) lines.push("没读到的格子不是空的：那几格的 occupant 和 tillable 这次没有人回答。");
   const rows = result.rows ?? [];
   const observedCount = rows.length;

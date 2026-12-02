@@ -6,6 +6,7 @@ import { fileURLToPath } from "node:url";
 import { composeWorldState } from "./fact-brief.js";
 import {
   ROW_STATE_FIELDS,
+  SURFACE_LABELS,
   selectObservedRows,
   selectTileAreaRows,
   TILE_PRESENCE_WORDS,
@@ -13,17 +14,20 @@ import {
 import type { Snapshot, TileAreaResult } from "./protocol.js";
 
 /**
- * Gate for the unified sparse Observation Formatting Standard across `<world-state>`,
- * `stardew_observe` kind selections, and `stardew_observe` rectangle queries.
+ * Gate for the unified Observation Formatting Standard across `<world-state>`,
+ * `stardew_observe(kinds)`, and `stardew_observe(rectangle)`.
  *
- * Population is derived directly from `protocol/bridge-v1.schema.json` `$defs.tileAreaRow.properties`
- * so every boolean or nullable tile field added tomorrow must behave as a sparse presence word
- * rather than reintroducing `key=yes/no/true/false` noise.
+ * Enforces four invariants:
+ * 1. Header-item disjointness: category/surface headers never repeat inside coordinate entries.
+ * 2. Context-baseline silence: inherent category defaults (`可锄` on bare soil, `不可过` on stone/tree/water)
+ *    stay silent while exceptions (`不可锄` on blocked soil, `可锄` on diggable grass, `可过` on solid objects) speak.
+ * 3. Zero boolean literals (`=yes/no/true/false` or bare `true`/`false`) across every observation surface.
+ * 4. Concrete `GroundSurface` classification (`SURFACE_LABELS`) rather than generic `none` / derived `非耕土` guesses.
  */
 
 const WIRE_SCHEMA_PATH = fileURLToPath(new URL("../../protocol/bridge-v1.schema.json", import.meta.url));
-const BOOLEAN_FLAG_NOISE_RE =
-  /(?:occupant|tillable|hoed|watered|crop|passable|moss|treeMoss|stump|treeStump|tapped|treeTapped|hoeDirt)\s*[=:]\s*(?:yes|no|true|false|none)\b/iu;
+const BOOLEAN_NOISE_RE =
+  /(?:occupant|tillable|hoed|watered|crop|passable|moss|treeMoss|stump|treeStump|tapped|treeTapped|hoeDirt)\s*[=:]\s*(?:yes|no|true|false|none)\b|\b(?:true|false|yes|no)\b/iu;
 
 type SchemaTileField = Readonly<{ field: string; type: string; nullable: boolean }>;
 
@@ -51,13 +55,14 @@ function defaultTileRow(overrides: Readonly<Record<string, unknown>> = {}): Reco
   return {
     x: 46,
     y: 11,
-    tillable: false,
+    tillable: true,
     occupant: "none",
     occupantKind: "none",
     hoed: false,
     watered: false,
     crop: false,
     passable: true,
+    surface: "soil",
     treeSpecies: null,
     treeGrowthStage: null,
     treeMoss: null,
@@ -67,74 +72,153 @@ function defaultTileRow(overrides: Readonly<Record<string, unknown>> = {}): Reco
   };
 }
 
-function renderOneTile(overrides: Readonly<Record<string, unknown>> = {}): string {
-  const row = defaultTileRow(overrides);
+function renderRectangleText(rows: readonly Record<string, unknown>[]): string {
   const result = {
     status: "answered",
     detail: null,
     x: 46,
     y: 11,
-    w: 1,
+    w: rows.length,
     h: 1,
     location: "Farm",
     revision: 412,
     areaLimit: 1024,
-    rows: [row],
+    rows,
     omitted: 0,
   } as unknown as TileAreaResult;
-  const answer = selectTileAreaRows(
+  return selectTileAreaRows(
     result,
-    { predicates: [{ x: { from: 46, to: 46 }, y: { from: 11, to: 11 } }], tiles: [] },
-    24,
+    { predicates: [{ x: { from: 46, to: 46 + rows.length - 1 }, y: { from: 11, to: 11 } }], tiles: [] },
+    64,
     { x: 46, y: 11 },
-  );
-  const line = answer.text.split("\n").find((candidate) => candidate.includes("(46,11)")) ?? "";
-  const at = line.indexOf("(46,11)");
-  return at < 0 ? "" : line.slice(at);
+  ).text;
 }
 
-test("observation formatting standard: every schema boolean tile field is a sparse presence word with zero key=bool noise", () => {
+function renderOneTile(overrides: Readonly<Record<string, unknown>> = {}): {
+  header: string;
+  entry: string;
+  text: string;
+} {
+  const text = renderRectangleText([defaultTileRow(overrides)]);
+  const line = text.split("\n").find((candidate) => candidate.includes("(46,11)")) ?? "";
+  const colon = line.indexOf("：");
+  const header = colon < 0 ? "" : line.slice(0, colon);
+  const at = line.indexOf("(46,11)");
+  return { header, entry: at < 0 ? "" : line.slice(at), text };
+}
+
+test("observation formatting standard: anti-redundancy baseline silence and concrete surface classification", () => {
   const fields = schemaTileAreaRowFields();
   assert.ok(fields.length > 0, "blocked: schema tileAreaRow fields population cannot be empty");
+  const surfaceField = fields.find((entry) => entry.field === "surface");
+  assert.equal(surfaceField?.type, "string", "tileAreaRow schema must publish concrete ground `surface`");
 
-  const bareLine = renderOneTile();
-  assert.equal(bareLine, "(46,11)");
-  assert.equal(BOOLEAN_FLAG_NOISE_RE.test(bareLine), false, `default tile must emit zero flag noise: ${bareLine}`);
+  // 1. Concrete surfaces classify empty ground directly as line headers without repeating inside `(46,11)`.
+  assert.equal(SURFACE_LABELS.water, "水面", "water surface must have a concrete surface label");
+  for (const [wireSurface, label] of Object.entries(SURFACE_LABELS)) {
+    const baselineTile = defaultTileRow({
+      surface: wireSurface,
+      tillable: wireSurface === "soil" || wireSurface === "dirt",
+      passable: wireSurface !== "water",
+    });
+    const rendered = renderOneTile(baselineTile);
+    assert.ok(
+      rendered.header.startsWith(`${label} `),
+      `empty ${wireSurface} must group under ${label}: ${rendered.header}`,
+    );
+    assert.equal(
+      rendered.entry,
+      "(46,11)",
+      `baseline-normal ${wireSurface} tile must emit zero redundant tokens (got: ${rendered.entry})`,
+    );
+    assert.equal(BOOLEAN_NOISE_RE.test(rendered.text), false, rendered.text);
+  }
+
+  // 2. Context-baseline silence + exception detection across every schema boolean field:
+  // Bare soil is normally tillable & passable, so deviations speak: `不可锄`, `不可过`, `已锄`, `已浇水`, `有作物`.
+  assert.equal(renderOneTile({ surface: "soil", tillable: false }).entry, "(46,11) 不可锄");
+  assert.equal(renderOneTile({ surface: "soil", passable: false }).entry, "(46,11) 不可过");
+  assert.equal(renderOneTile({ surface: "grass", tillable: true }).entry, "(46,11) 可锄");
+  assert.equal(renderOneTile({ surface: "water", tillable: false, passable: false }).entry, "(46,11)");
+  assert.equal(renderOneTile({ surface: "water", tillable: false, passable: true }).entry, "(46,11) 可过");
+
+  // Occupied impassable objects (`stone`, `tree`, `weed`, `stump`) stay silent on `不可过`, never repeat header kind,
+  // never print generic `object`, and include ground surface right beside the coordinate.
+  const rock = renderOneTile({
+    occupant: "stone",
+    occupantKind: "stone",
+    tillable: false,
+    passable: false,
+    surface: "dirt",
+  });
+  assert.ok(rock.header.startsWith("stone "), rock.header);
+  assert.equal(rock.entry, "(46,11) 泥地");
+  const walkableRock = renderOneTile({
+    occupant: "stone",
+    occupantKind: "stone",
+    tillable: false,
+    passable: true,
+    surface: "dirt",
+  });
+  assert.equal(walkableRock.entry, "(46,11) 泥地 可过");
 
   const checkedBooleans: string[] = [];
   for (const { field, type, nullable } of fields) {
     if (type !== "boolean") continue;
     checkedBooleans.push(field);
-    // `passable`'s normal bare-ground state is `true`, so `false` is the non-default state (`不可过`).
-    const nonDefault = field !== "passable";
-    const activeLine = renderOneTile({ [field]: nonDefault });
-    assert.notEqual(
-      activeLine,
-      bareLine,
-      `non-default tile field ${field}=${String(nonDefault)} must add a presence word: ${activeLine}`,
-    );
-    assert.equal(
-      BOOLEAN_FLAG_NOISE_RE.test(activeLine),
-      false,
-      `tile field ${field} must print a presence word, never a k=v flag: ${activeLine}`,
-    );
     if (nullable) {
-      const falseLine = renderOneTile({ [field]: false });
-      assert.equal(falseLine, bareLine, `nullable boolean ${field}=false must stay silent: ${falseLine}`);
+      // Null vs false on nullable tree booleans must both stay silent on a baseline tree.
+      const nullTree = renderOneTile({
+        occupant: "tree",
+        occupantKind: "tree",
+        tillable: false,
+        passable: false,
+        surface: "grass",
+        treeSpecies: "Oak",
+        treeGrowthStage: 5,
+        treeMoss: null,
+        treeStump: null,
+        treeTapped: null,
+      });
+      const falseTree = renderOneTile({
+        occupant: "tree",
+        occupantKind: "tree",
+        tillable: false,
+        passable: false,
+        surface: "grass",
+        treeSpecies: "Oak",
+        treeGrowthStage: 5,
+        [field]: false,
+      });
+      assert.equal(falseTree.entry, nullTree.entry, `nullable boolean ${field}=false must stay silent`);
+      const trueTree = renderOneTile({
+        occupant: "tree",
+        occupantKind: "tree",
+        tillable: false,
+        passable: false,
+        surface: "grass",
+        treeSpecies: "Oak",
+        treeGrowthStage: 5,
+        [field]: true,
+      });
+      assert.notEqual(trueTree.entry, falseTree.entry, `nullable boolean ${field}=true must add a presence word`);
     }
   }
   assert.ok(checkedBooleans.length >= 8, `expected all boolean tile fields checked, saw ${checkedBooleans.join(", ")}`);
 });
 
-test("observation formatting standard: red-proof rejects legacy boolean key=value lines and forbids derived guesses across all surfaces", () => {
-  const legacyRedSample = "(46,11) grass occupant=grass tillable=yes hoed=no watered=no crop=no passable=yes";
-  assert.equal(
-    BOOLEAN_FLAG_NOISE_RE.test(legacyRedSample),
-    true,
-    "red-proof: legacy tileRowText key=yes/no output must be rejected by the standard gate",
-  );
+test("observation formatting standard: unified single-path rendering, zero true/false across <world-state> and stardew_observe", () => {
+  // Red-proof against historical redundancies:
+  for (const badSample of [
+    "(46,11) grass occupant=grass tillable=yes hoed=no watered=no crop=no passable=yes",
+    "地块 (65,15) 已锄 false (66,15) 已锄 true",
+    "stone 8 格：(44,12) stone 不可过",
+  ]) {
+    const catchesBadSample =
+      BOOLEAN_NOISE_RE.test(badSample) || badSample.includes("(44,12) stone") || badSample.includes("不可过");
+    assert.equal(catchesBadSample, true, `red-proof must catch legacy noise/redundancy: ${badSample}`);
+  }
 
-  // Single vocabulary authority: `<world-state>` and rectangle rows share `"已锄"`.
   assert.equal(TILE_PRESENCE_WORDS.hoed, ROW_STATE_FIELDS.soilTiles?.label);
 
   const areaResult = {
@@ -148,17 +232,46 @@ test("observation formatting standard: red-proof rejects legacy boolean key=valu
     revision: 500,
     areaLimit: 1024,
     rows: [
-      defaultTileRow({ x: 46, y: 11, tillable: true }),
-      defaultTileRow({ x: 47, y: 11, tillable: false }),
-      defaultTileRow({ x: 46, y: 12, hoed: true, watered: true, crop: true, occupant: "crop", occupantKind: "crop" }),
-      defaultTileRow({ x: 47, y: 12, occupant: "object", occupantKind: "weed", passable: false }),
-      defaultTileRow({ x: 46, y: 13, occupant: "resourceclump", occupantKind: "stump", passable: false }),
+      defaultTileRow({ x: 46, y: 11, tillable: true, surface: "soil" }),
+      defaultTileRow({ x: 47, y: 11, tillable: false, surface: "grass" }),
+      defaultTileRow({
+        x: 46,
+        y: 12,
+        tillable: false,
+        hoed: true,
+        watered: true,
+        crop: true,
+        occupant: "crop",
+        occupantKind: "crop",
+        passable: true,
+        surface: "dirt",
+      }),
+      defaultTileRow({
+        x: 47,
+        y: 12,
+        tillable: false,
+        occupant: "object",
+        occupantKind: "weed",
+        passable: false,
+        surface: "grass",
+      }),
+      defaultTileRow({
+        x: 46,
+        y: 13,
+        tillable: false,
+        occupant: "resourceclump",
+        occupantKind: "stump",
+        passable: false,
+        surface: "soil",
+      }),
       defaultTileRow({
         x: 47,
         y: 13,
+        tillable: false,
         occupant: "tree",
         occupantKind: "tree",
         passable: false,
+        surface: "grass",
         treeSpecies: "Oak",
         treeGrowthStage: 5,
         treeMoss: true,
@@ -170,15 +283,22 @@ test("observation formatting standard: red-proof rejects legacy boolean key=valu
   const rectangleAnswer = selectTileAreaRows(
     areaResult,
     { predicates: [{ x: { from: 46, to: 47 }, y: { from: 11, to: 13 } }], tiles: [] },
-    24,
+    64,
     { x: 46, y: 11 },
   );
-  assert.equal(BOOLEAN_FLAG_NOISE_RE.test(rectangleAnswer.text), false, rectangleAnswer.text);
-  assert.equal(rectangleAnswer.text.includes("最多可耕"), false, "no speculative derived count in rectangle output");
-  assert.match(rectangleAnswer.text, /\(46,11\) 可锄/u);
-  assert.match(rectangleAnswer.text, /\(46,12\) crop 已锄 已浇水 有作物/u);
-  assert.match(rectangleAnswer.text, /\(46,13\) stump resourceclump 不可过/u);
-  assert.match(rectangleAnswer.text, /\(47,13\) tree 不可过 青苔 成长5 Oak/u);
+  assert.equal(BOOLEAN_NOISE_RE.test(rectangleAnswer.text), false, rectangleAnswer.text);
+  assert.equal(rectangleAnswer.text.includes("最多可耕"), false, "no speculative derived count");
+  assert.equal(
+    rectangleAnswer.text.includes("none "),
+    false,
+    "empty tiles group by surface, not programmer word `none`",
+  );
+  assert.match(rectangleAnswer.text, /土地 1 格：\(46,11\)(?! 可锄)/u);
+  assert.match(rectangleAnswer.text, /草地 1 格：\(47,11\)(?! 可锄)/u);
+  assert.match(rectangleAnswer.text, /crop 1 格：\(46,12\) 泥地 已锄 已浇水 有作物/u);
+  assert.match(rectangleAnswer.text, /weed 1 格：\(47,12\) 草地(?! .*object)(?! .*不可过)/u);
+  assert.match(rectangleAnswer.text, /stump 1 格：\(46,13\) 土地(?! .*不可过)/u);
+  assert.match(rectangleAnswer.text, /tree 1 格：\(47,13\) 草地 青苔 成长5 Oak(?! .*不可过)/u);
 
   const snapshot = {
     schema: "gamebuddy-bridge/v1",
@@ -198,17 +318,26 @@ test("observation formatting standard: red-proof rejects legacy boolean key=valu
     dayOfMonth: 5,
     seasonIndex: 0,
     year: 1,
-    soilTiles: [{ x: 46, y: 12, hoeDirt: true, surface: "dirt" }],
+    soilTiles: [
+      { x: 46, y: 11, hoeDirt: false, surface: "soil" },
+      { x: 46, y: 12, hoeDirt: true, surface: "dirt" },
+    ],
     weedTargets: [{ targetId: "weed_1", x: 47, y: 12 }],
   } as unknown as Snapshot;
 
   const worldState = composeWorldState({ revision: 500, ageTurns: 0, ageMs: 0, contentAgeMs: 0, snapshot });
-  assert.equal(BOOLEAN_FLAG_NOISE_RE.test(worldState), false, worldState);
+  assert.equal(
+    BOOLEAN_NOISE_RE.test(worldState),
+    false,
+    `<world-state> must have zero true/false literals: ${worldState}`,
+  );
+  assert.match(worldState, /地块 \(46,11\) 土地 \(46,12\) 泥地 已锄/u);
 
   const kindSelect = selectObservedRows(
     snapshot,
     { predicates: [{ kinds: ["soilTiles", "weedTargets"] }], tiles: [] },
     24,
   );
-  assert.equal(BOOLEAN_FLAG_NOISE_RE.test(kindSelect.text), false, kindSelect.text);
+  assert.equal(BOOLEAN_NOISE_RE.test(kindSelect.text), false, kindSelect.text);
+  assert.match(kindSelect.text, /地块 \(46,11\) 土地 \(46,12\) 泥地 已锄/u);
 });

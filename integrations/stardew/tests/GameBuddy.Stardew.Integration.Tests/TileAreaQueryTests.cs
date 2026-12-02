@@ -235,6 +235,14 @@ public sealed class TileAreaQueryTests
         BridgeTileAreaRow free = answer.Rows![2];
         free.Occupant.Should().Be("none");
         free.Tillable.Should().BeTrue();
+        free.Surface.Should().Be("soil");
+
+        harness.SetDiggable(13, 5);
+        harness.Location.setTileProperty(13, 5, "Back", "Type", "Grass");
+        harness.SetWater(14, 5);
+        BridgeTileAreaQueryResult surfaced = TileAreaQuery.Answer(Game1.player, 13, 5, 2, 1, Revision);
+        surfaced.Rows![0].Surface.Should().Be("grass");
+        surfaced.Rows![1].Surface.Should().Be("water");
     }
 
     /// <summary>

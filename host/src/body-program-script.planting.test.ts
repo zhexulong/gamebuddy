@@ -163,6 +163,7 @@ function readOf(rectangle: Readonly<{ x: number; y: number; w: number; h: number
           watered: false,
           crop: false,
           passable: true,
+          surface: "soil",
           treeSpecies: null,
           treeGrowthStage: null,
           treeMoss: null,

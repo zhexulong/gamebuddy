@@ -186,6 +186,7 @@ function modAnswer(request: TileAreaRequest, areaLimit: number, violation: Viola
         watered: false,
         crop: false,
         passable: facts.occupantKind === TILE_OCCUPANT_NONE,
+        surface: facts.occupantKind === TILE_OCCUPANT_NONE ? "soil" : "grass",
         // THE TREE'S OWN STATE, null where no tree stands: the row carries the object's facts beside the word that names
         // it, and the five keys are always present because the wire writes them out (`JsonIgnoreCondition.Never`).
         treeSpecies: tree ? "Oak" : null,
@@ -323,7 +324,7 @@ const MERGED_CAPABILITIES: readonly MergedCapability[] = Object.freeze([
       if (rows.length === 0) return "the answer carried no tile row, so no occupant word was examined";
       const allowed = new Set([...probe.occupantKinds, probe.noOccupant]);
       for (const row of rows) {
-        if (!answer.text.includes(row.occupantKind))
+        if (row.occupantKind !== probe.noOccupant && !answer.text.includes(row.occupantKind))
           return `the row's occupantKind ${row.occupantKind} is not printed, so the model never reads it`;
         if (!allowed.has(row.occupantKind))
           return `a row published occupantKind ${row.occupantKind}, which the Mod's vocabulary does not have`;
@@ -343,7 +344,12 @@ const MERGED_CAPABILITIES: readonly MergedCapability[] = Object.freeze([
       for (const row of rows) {
         if (typeof row.occupant !== "string")
           return `the row's occupant ${String(row.occupant)} is missing on the structured row`;
-        if (row.occupant !== probe.noOccupant && !answer.text.includes(row.occupant))
+        if (
+          row.occupant !== probe.noOccupant &&
+          row.occupant !== "object" &&
+          !(row.occupantKind === "tree_stump" && row.occupant === "stump") &&
+          !answer.text.includes(row.occupant)
+        )
           return `the non-empty row's occupant ${row.occupant} is not printed beside its tile`;
       }
       const free = rows.find((row) => row.occupantKind === probe.noOccupant);
@@ -485,7 +491,11 @@ test("a 3x20 strip answers per tile, and its kind is the word the observation pu
   for (const row of rows) {
     if (row.occupantKind === "none")
       assert.match(answer.text, new RegExp(`\\(${String(row.x)},${String(row.y)}\\)(?! none)`, "u"));
-    else assert.match(answer.text, new RegExp(`\\(${String(row.x)},${String(row.y)}\\) ${row.occupantKind}`, "u"));
+    else
+      assert.match(
+        answer.text,
+        new RegExp(`${row.occupantKind} \\d+ 格：[^\\n]*\\(${String(row.x)},${String(row.y)}\\)`, "u"),
+      );
   }
   // The three zeroes are per tile here: read and empty, and every tile accounted for.
   const tiles = answer.details.selection?.tiles;

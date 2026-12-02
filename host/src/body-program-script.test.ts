@@ -5412,6 +5412,7 @@ function tileAreaRow(x: number, y: number, occupantKind: string): TileAreaRow {
     watered: false,
     crop: false,
     passable: clear,
+    surface: "soil",
     treeSpecies: null,
     treeGrowthStage: null,
     treeMoss: null,

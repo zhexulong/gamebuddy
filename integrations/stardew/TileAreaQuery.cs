@@ -59,6 +59,7 @@ internal static class TileAreaQuery
         ("watered", "TileAreaQuery.DescribeTile", null),
         ("crop", "TileAreaQuery.DescribeTile", null),
         ("passable", "StardewBodyController.IsWalkableTile", null),
+        ("surface", "GroundSurface.At", "ExecutionManager.DiscoverSoilTiles"),
         ("treeSpecies", "TileAreaQuery.DescribeTile", null),
         ("treeGrowthStage", "TileAreaQuery.DescribeTile", null),
         ("treeMoss", "TileAreaQuery.DescribeTile", null),
@@ -92,10 +93,11 @@ internal static class TileAreaQuery
         if (outside.Count > 0)
             return Refused("off_map", $"inspect_tiles_off_map:{string.Join(",", outside)}:map={bounds}", x, y, w, h, revision);
 
+        GroundSurface surfaces = GroundSurface.Of(location);
         List<BridgeTileAreaRow> rows = new(w * h);
         for (int tileY = y; tileY < y + h; tileY++)
             for (int tileX = x; tileX < x + w; tileX++)
-                rows.Add(DescribeTile(location, actor, tileX, tileY));
+                rows.Add(DescribeTile(location, actor, surfaces, tileX, tileY));
 
         return new BridgeTileAreaQueryResult(
             "answered",
@@ -115,7 +117,7 @@ internal static class TileAreaQuery
     /// One tile's facts, read once each: the <c>HoeDirt</c> is fetched a single time so <c>hoed</c>, <c>watered</c> and
     /// <c>crop</c> cannot describe three different readings of one tile.
     /// </summary>
-    private static BridgeTileAreaRow DescribeTile(GameLocation location, Farmer actor, int x, int y)
+    private static BridgeTileAreaRow DescribeTile(GameLocation location, Farmer actor, GroundSurface surfaces, int x, int y)
     {
         HoeDirt? soil = location.GetHoeDirtAtTile(new Vector2(x, y));
         // THE TREE IS READ ONCE, the same way the soil is, so the five facts below cannot describe five different readings
@@ -137,6 +139,7 @@ internal static class TileAreaQuery
             Watered: soil is not null && soil.state.Value == HoeDirt.watered,
             Crop: soil?.crop is not null,
             Passable: StardewBodyController.IsWalkableTile(location, actor, tile),
+            Surface: surfaces.At(x, y).Surface,
             TreeSpecies: tree?.treeType.Value,
             TreeGrowthStage: tree?.growthStage.Value,
             TreeMoss: tree?.hasMoss.Value,

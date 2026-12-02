@@ -117,6 +117,7 @@ export type TileAreaRow = Readonly<{
   watered: boolean;
   crop: boolean;
   passable: boolean;
+  surface: string;
   treeSpecies: string | null;
   treeGrowthStage: number | null;
   treeMoss: boolean | null;
@@ -244,14 +245,16 @@ const MAXIMUM_SCENE_GROUND_EXCEPTIONS = 12;
 function validateObserveSceneGround(value: unknown, groundKinds: ReadonlySet<string>): boolean {
   if (value === null) return true;
   if (
-    !isRecord(value) ||
-    !hasExactKeys(value, [
-      "dominantKind",
-      "dominantTileCount",
-      "scannedTileCount",
-      "exceptions",
-      "omittedExceptionTileCount",
-    ])
+    !(
+      isRecord(value) &&
+      hasExactKeys(value, [
+        "dominantKind",
+        "dominantTileCount",
+        "scannedTileCount",
+        "exceptions",
+        "omittedExceptionTileCount",
+      ])
+    )
   )
     return false;
   if (typeof value.dominantKind !== "string" || !groundKinds.has(value.dominantKind)) return false;
@@ -291,20 +294,22 @@ export function validateObserveSceneResultWithRules(
   rules: ObserveSceneVocabularyRules,
 ): string | null {
   if (
-    !hasExactKeys(value, [
-      "observationId",
-      "currentLocation",
-      "currentRegion",
-      "affordances",
-      "summary",
-      "partial",
-      "truncatedReason",
-      "ground",
-    ]) ||
-    !isOpaqueId(value.observationId) ||
-    !boundedSceneText(value.currentLocation, 128) ||
-    !boundedSceneText(value.currentRegion, 128) ||
-    !boundedSceneText(value.summary, 512) ||
+    !(
+      hasExactKeys(value, [
+        "observationId",
+        "currentLocation",
+        "currentRegion",
+        "affordances",
+        "summary",
+        "partial",
+        "truncatedReason",
+        "ground",
+      ]) &&
+      isOpaqueId(value.observationId) &&
+      boundedSceneText(value.currentLocation, 128) &&
+      boundedSceneText(value.currentRegion, 128) &&
+      boundedSceneText(value.summary, 512)
+    ) ||
     typeof value.partial !== "boolean" ||
     !Array.isArray(value.affordances) ||
     value.affordances.length > 20 ||
@@ -322,8 +327,7 @@ export function validateObserveSceneResultWithRules(
     if (allowReachable) expectedKeys.push("reachable");
     if (allowIdentity) expectedKeys.push("identity");
     if (
-      !isRecord(affordance) ||
-      !hasExactKeys(affordance, expectedKeys) ||
+      !(isRecord(affordance) && hasExactKeys(affordance, expectedKeys)) ||
       (allowIdentity && !boundedSceneText(affordance.identity, 128)) ||
       !isSceneReference(affordance.ref) ||
       typeof affordance.kind !== "string" ||
@@ -431,7 +435,7 @@ export function validateTileAreaResult(value: Record<string, unknown>): string |
   )
     return "invalid_tile_area_result";
   if (!["x", "y", "w", "h"].every((key) => Number.isSafeInteger(value[key]))) return "invalid_tile_area_result";
-  if (!isNonNegativeSafeInteger(value.revision) || !isPositiveSafeInteger(value.areaLimit))
+  if (!(isNonNegativeSafeInteger(value.revision) && isPositiveSafeInteger(value.areaLimit)))
     return "invalid_tile_area_result";
   if (!isNonNegativeSafeInteger(value.omitted)) return "invalid_tile_area_result";
   if (value.status === "answered") {
@@ -470,6 +474,7 @@ function isTileAreaRow(value: unknown): value is TileAreaRow {
       "watered",
       "crop",
       "passable",
+      "surface",
       "treeSpecies",
       "treeGrowthStage",
       "treeMoss",
@@ -485,6 +490,7 @@ function isTileAreaRow(value: unknown): value is TileAreaRow {
     typeof value.watered === "boolean" &&
     typeof value.crop === "boolean" &&
     typeof value.passable === "boolean" &&
+    isBoundedNonEmptyString(value.surface, 96) &&
     (value.treeSpecies === null || isBoundedNonEmptyString(value.treeSpecies, 32)) &&
     (value.treeGrowthStage === null ||
       (typeof value.treeGrowthStage === "number" &&
@@ -504,7 +510,7 @@ function isDataQueryIds(value: unknown): value is readonly string[] {
 }
 
 function isDataQueryRow(value: unknown): value is DataQueryRow {
-  if (!isRecord(value) || !hasExactKeys(value, ["id", "fields"]) || !isBoundedNonEmptyString(value.id, 128))
+  if (!(isRecord(value) && hasExactKeys(value, ["id", "fields"]) && isBoundedNonEmptyString(value.id, 128)))
     return false;
   if (!isRecord(value.fields)) return false;
   const fields = Object.entries(value.fields);
@@ -534,7 +540,7 @@ export function isValidNavigationReadRequest(value: unknown): boolean {
 }
 
 export function validateNavigationReadRequest(value: Record<string, unknown>): string | null {
-  if (!hasExactKeys(value, ["operation", "args"]) || !isRecord(value.args)) return "invalid_navigation_read_request";
+  if (!(hasExactKeys(value, ["operation", "args"]) && isRecord(value.args))) return "invalid_navigation_read_request";
   if (value.operation === "inspect_world_map") {
     if (hasExactKeys(value.args, [])) return null;
     if (hasExactKeys(value.args, ["nodeRef"]) && isOpaqueId(value.args.nodeRef)) return null;
@@ -551,7 +557,7 @@ export function validateNavigationReadRequest(value: Record<string, unknown>): s
 
 export function validateNavigationReadResult(value: Record<string, unknown>): string | null {
   const keys = ["status", "reason", "entries", "nextCursor", "candidates", "destination", "unlockState"];
-  if (!hasExactKeys(value, keys) || !isReasonCode(value.reason)) return "invalid_navigation_read_result";
+  if (!(hasExactKeys(value, keys) && isReasonCode(value.reason))) return "invalid_navigation_read_result";
   if (value.status === "succeeded") {
     return value.reason === "world_map_observed" &&
       Array.isArray(value.entries) &&
@@ -608,7 +614,7 @@ export function validateDestinationIndexRequest(value: Record<string, unknown>):
 }
 
 export function validateDestinationIndexResult(value: Record<string, unknown>): string | null {
-  if (!hasExactKeys(value, ["status", "reason", "generation", "destinations"]) || !isReasonCode(value.reason))
+  if (!(hasExactKeys(value, ["status", "reason", "generation", "destinations"]) && isReasonCode(value.reason)))
     return "invalid_destination_index_result";
   if (value.status === "blocked")
     return value.generation === null && value.destinations === null ? null : "invalid_destination_index_result";
