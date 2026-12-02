@@ -584,6 +584,52 @@ public sealed class SleepAndAdvanceDayLifecycleTests
     }
 
     [Fact]
+    public void StepOffBed_FailsClosedWhenDispatchedControllerClearsOnBedTileAndValidatesPlannedPath()
+    {
+        SleepBedApproach.DecideStepOff(
+                stepOffBedPending: false,
+                onBedTile: true,
+                arrivalDispatched: false,
+                hasActiveController: false)
+            .Should().Be(SleepBedApproach.StepOffOutcome.Inactive);
+
+        SleepBedApproach.DecideStepOff(
+                stepOffBedPending: true,
+                onBedTile: false,
+                arrivalDispatched: true,
+                hasActiveController: false)
+            .Should().Be(SleepBedApproach.StepOffOutcome.Completed);
+
+        SleepBedApproach.DecideStepOff(
+                stepOffBedPending: true,
+                onBedTile: true,
+                arrivalDispatched: false,
+                hasActiveController: false)
+            .Should().Be(SleepBedApproach.StepOffOutcome.Dispatch);
+
+        SleepBedApproach.DecideStepOff(
+                stepOffBedPending: true,
+                onBedTile: true,
+                arrivalDispatched: true,
+                hasActiveController: true)
+            .Should().Be(SleepBedApproach.StepOffOutcome.Walking);
+
+        SleepBedApproach.DecideStepOff(
+                stepOffBedPending: true,
+                onBedTile: true,
+                arrivalDispatched: true,
+                hasActiveController: false)
+            .Should().Be(
+                SleepBedApproach.StepOffOutcome.ResetStalled,
+                "clearing or aborting the controller while still standing on bedTile must reset instead of blocking WalkToBed until timeout");
+
+        string approachSource = File.ReadAllText(Path.Combine(TestRepositoryPaths.FindRepositoryRoot(), "integrations/stardew/SleepBedApproach.cs"));
+        approachSource.Should().Contain(
+            "pathToEndPoint?.Count > 0",
+            "CreateStepOffController must skip step-off candidates whose PathFindController finds no path");
+    }
+
+    [Fact]
     public void FreshEdge_IsTrueOnlyAfterAnEdgeFiresPastTheBaseline()
     {
         // The night's own DayStarted: the baseline was 1 and the count is now 2.

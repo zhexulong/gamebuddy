@@ -84,6 +84,32 @@ internal static class SleepBedApproach
         }
     }
 
+    internal enum StepOffOutcome
+    {
+        Inactive,
+        Completed,
+        Dispatch,
+        Walking,
+        ResetStalled,
+    }
+
+    internal static StepOffOutcome DecideStepOff(
+        bool stepOffBedPending,
+        bool onBedTile,
+        bool arrivalDispatched,
+        bool hasActiveController)
+    {
+        if (!stepOffBedPending)
+            return StepOffOutcome.Inactive;
+        if (!onBedTile && !hasActiveController)
+            return StepOffOutcome.Completed;
+        if (onBedTile && !arrivalDispatched)
+            return StepOffOutcome.Dispatch;
+        if (onBedTile && !hasActiveController)
+            return StepOffOutcome.ResetStalled;
+        return StepOffOutcome.Walking;
+    }
+
     internal static bool TryHandleStepOff(
         FarmHouse farmHouse,
         Point bedSpot,
@@ -94,28 +120,36 @@ internal static class SleepBedApproach
         ref PathFindController? installedController,
         List<string> trace)
     {
-        if (!stepOffBedPending)
-            return false;
-        if (Game1.player.Tile != bedTile && Game1.player.controller is null)
+        switch (DecideStepOff(stepOffBedPending, Game1.player.Tile == bedTile, arrivalDispatched, Game1.player.controller is not null))
         {
-            stepOffBedPending = false;
-            arrivalDispatched = false;
-            return false;
-        }
-        if (Game1.player.Tile == bedTile && !arrivalDispatched)
-        {
-            if (CreateStepOffController(farmHouse, bedSpot, walkNodeBudget, out Point? offTile) is { } controller && offTile is { } stepTile)
-            {
-                Game1.player.controller = controller;
-                installedController = controller;
-                arrivalDispatched = true;
-                trace.Add($"step_off_bed:{stepTile.X},{stepTile.Y};from={Game1.player.Tile.X},{Game1.player.Tile.Y}");
+            case StepOffOutcome.Inactive:
+                return false;
+            case StepOffOutcome.Completed:
+                stepOffBedPending = false;
+                arrivalDispatched = false;
+                return false;
+            case StepOffOutcome.Dispatch:
+                if (CreateStepOffController(farmHouse, bedSpot, walkNodeBudget, out Point? offTile) is { } controller && offTile is { } stepTile)
+                {
+                    Game1.player.controller = controller;
+                    installedController = controller;
+                    arrivalDispatched = true;
+                    trace.Add($"step_off_bed:{stepTile.X},{stepTile.Y};from={Game1.player.Tile.X},{Game1.player.Tile.Y}");
+                    return true;
+                }
+                stepOffBedPending = false;
+                arrivalDispatched = false;
+                trace.Add("step_off_bed_unavailable");
+                return false;
+            case StepOffOutcome.ResetStalled:
+                stepOffBedPending = false;
+                arrivalDispatched = false;
+                installedController = null;
+                trace.Add("step_off_bed_stalled");
+                return false;
+            default:
                 return true;
-            }
-            stepOffBedPending = false;
-            return false;
         }
-        return true;
     }
 
     internal static PathFindController? CreateStepOffController(
@@ -124,21 +158,27 @@ internal static class SleepBedApproach
         int walkNodeBudget,
         out Point? chosenTile)
     {
-        chosenTile = PickStepOffBedTile(farmHouse, bedSpot);
-        if (chosenTile is not { } stepOffTile)
-            return null;
-
-        return new PathFindController(
-            Game1.player,
-            farmHouse,
-            (node, target, _location, _character) => node.x == target.X && node.y == target.Y,
-            Game1.player.FacingDirection,
-            null,
-            walkNodeBudget,
-            stepOffTile);
+        foreach (Point stepOffTile in StepOffBedCandidates(farmHouse, bedSpot))
+        {
+            var controller = new PathFindController(
+                Game1.player,
+                farmHouse,
+                (node, target, _location, _character) => node.x == target.X && node.y == target.Y,
+                Game1.player.FacingDirection,
+                null,
+                walkNodeBudget,
+                stepOffTile);
+            if (controller.pathToEndPoint?.Count > 0)
+            {
+                chosenTile = stepOffTile;
+                return controller;
+            }
+        }
+        chosenTile = null;
+        return null;
     }
 
-    private static Point? PickStepOffBedTile(FarmHouse farmHouse, Point bedSpot)
+    private static IEnumerable<Point> StepOffBedCandidates(FarmHouse farmHouse, Point bedSpot)
     {
         (int dx, int dy)[] offsets = { (0, 1), (-1, 0), (1, 0), (0, -1), (0, 2), (-2, 0), (2, 0), (-1, 1), (1, 1) };
         foreach ((int dx, int dy) in offsets)
@@ -155,9 +195,8 @@ internal static class SleepBedApproach
                     "Sleep",
                     StringComparison.OrdinalIgnoreCase))
                 continue;
-            return candidate;
+            yield return candidate;
         }
-        return null;
     }
 }
 
