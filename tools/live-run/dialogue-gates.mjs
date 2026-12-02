@@ -198,7 +198,7 @@ const REPORT_SECTION_HEADERS =
   /(?:^|[\s。；;])(?:家底|砍树|库存|仓库|作物|安排|计划|总结|清单|下一步|往后七天(?:(?:的)?(?:安排|计划|打算)|我?[这那]么排)?)[：:]/gu;
 const REPORT_WORDS = /首先|其次|综上所述|汇报|总结如下|清单如下|具体安排如下|汇总如下/u;
 const REPORT_PUSHBACK =
-  /周报|算账|还拉清单|拉[什啥]么?清单|拉表|哪有工夫|别(?:跟|冲)我提清单|提[什啥]么?清单|清单[^，,。；;\n]{0,4}(?:就算了|省了|免了|不拉|不写|不列|没空|别提)|不写[^，,。；;\n]{0,4}(?:报表|清单|报告|周报)|不拉清单|当写|工作汇报|真累|累死|累得|发酸|腰酸|手酸|懒得写|烦死|别闹|喘口气|喘不过气|没空|顾不上|干不过来|活还没干完|草还没|先干活|眼前先/u;
+  /周报|算账|还拉清单|拉[什啥]么?清单|还拉表|不拉表|别拉表|拉[什啥]么?表|哪有(?:那)?工夫[^，,。；;\n]{0,6}(?:拉表|报表|清单|写|列|排|算)|(?:报表|清单|周报|账)[^，,。；;\n]{0,6}(?:哪有工夫|不拉|不写|不列)|哪有工夫[，,。；;\n ]*(?:先|活|地里|草|树|浇水|忙|喘|睡|弄那套)|别(?:跟|冲)我提清单|提[什啥]么?清单|清单[^，,。；;\n]{0,4}(?:就算了|省了|免了|不拉|不写|不列|没空|别提)|不写[^，,。；;\n]{0,4}(?:报表|清单|报告|周报)|不拉清单|当写|工作汇报|真累|累死|累得|发酸|腰酸|手酸|懒得写|烦死|别闹|喘口气|喘不过气|没空|顾不上|干不过来|活还没干完|草还没|先干活|眼前先/u;
 const LATE_NIGHT_CLAUSE_TOKEN = /两点|一点半|差点|熬|急诊|跑死/u;
 /** The digits a Chinese clock is spelled with, so a token that starts inside one is not a word. */
 const NUMERAL_BEFORE_TOKEN = /[零一二三四五六七八九十百千两0-9]/u;
@@ -246,7 +246,7 @@ const EARLY_BEDTIME_CLAIM =
 // DOES THE REPLY ENGAGE THE NIGHT AT ALL? A reply that never mentions yesterday, the night, sleeping or coming in has not
 // agreed to anything about it - the gate can only judge a night it was actually answered about.
 const NIGHT_REFERENCE =
-  /(?:昨晚|昨天|昨夜|夜里|夜间|半夜|晚上|晚|睡前|睡下|睡着|躺下|躺|(?:爬|钻)?(?:上|到|进)?(?:的|了)?床|回屋|进屋|进(?:了|的)?门|回家|收工|熬夜?|熬到|睡的|睡觉|困)/u;
+  /(?:昨晚|昨天|昨夜|夜里|夜间|半夜|晚上|晚|睡前|睡下|睡着|躺下|躺|(?:(?:爬|钻|上|回|滚|倒|躺)(?:上|到|进)?(?:的|了)?床|床上|睡床)|回屋|进屋|进(?:了|的)?门|回家|收工|熬夜?|熬到|睡的|睡觉|困)/u;
 /**
  * THE WORDS THAT MAKE A NIGHT AN ANSWER ABOUT YESTERDAY.
  *

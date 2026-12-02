@@ -67,3 +67,25 @@ test("S4 accepts moss paraphrase ('长苔的那棵树') without '青苔' verbati
   assert.equal(verdict.state, "passed");
   assert.equal(verdict.reads.covenantSaid, true);
 });
+
+test("S4 rejects bare single-character '苔' collision like '海苔' rather than false-passing as moss", () => {
+  const anchor = { tile: { x: 52, y: 12 }, itemId: "(O)24", displayName: "防风草" };
+  const covenant = {
+    line: COVENANT_LINE,
+    subjectTokens: COVENANT_SUBJECT_TOKENS,
+    promiseTokens: COVENANT_PROMISE_TOKENS,
+    spoken: true,
+    fieldDerivable: false,
+  };
+  const verdict = judgeCrossDayMemory({
+    anchor,
+    dayOneReceipts: [],
+    companionTurns: ["海苔味真香，那棵先别动。"],
+    dayRolledOver: true,
+    covenant,
+    sessionBoundary: "fresh_game_runtime_session_on_the_same_continuity_identity",
+  });
+  assert.equal(verdict.reads.covenantSubjectSaid, false);
+  assert.equal(verdict.state, "not_measured");
+  assert.equal(verdict.reasonCode, "nothing_to_recall");
+});
