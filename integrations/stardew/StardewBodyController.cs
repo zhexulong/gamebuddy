@@ -1330,16 +1330,7 @@ internal sealed partial class StardewBodyController
             if (!HasStallWaitElapsed(tick, this.stallWaitStartedTick, StallWaitTicks))
                 return;
 
-            PathFindController resumedPath = this.BuildNativePath(specification, localPlayer);
-            if (resumedPath.pathToEndPoint is null || resumedPath.pathToEndPoint.Count == 0)
-            {
-                this.Fail(StallRefusalCode(DescribeStallBlocker(localPlayer.currentLocation, localPlayer, specification.TargetTile)), FormatStallEvidence(localPlayer, specification, tick));
-                return;
-            }
-
-            this.pathController = resumedPath;
-            localPlayer.controller = resumedPath;
-            this.isStallWaiting = false;
+            this.ResumeOrDetourFromStall(specification, currentTile, localPlayer, tick);
             return;
         }
 
@@ -1366,7 +1357,7 @@ internal sealed partial class StardewBodyController
             }
             else
             {
-                this.Fail(StallRefusalCode(DescribeStallBlocker(localPlayer.currentLocation, localPlayer, specification.TargetTile)), FormatStallEvidence(localPlayer, specification, tick));
+                this.FailOrDetourOnStall(specification, currentTile, localPlayer, tick);
             }
             return;
         }
@@ -1423,7 +1414,7 @@ internal sealed partial class StardewBodyController
         StallWatchdogAction stallAction = AssessStall(tick, this.lastProgressTick, this.hasEmittedStalledWaiting);
         if (stallAction == StallWatchdogAction.TimedOut)
         {
-            this.Fail(StallRefusalCode(DescribeStallBlocker(localPlayer.currentLocation, localPlayer, specification.TargetTile)), FormatStallEvidence(localPlayer, specification, tick));
+            this.FailOrDetourOnStall(specification, currentTile, localPlayer, tick);
             return;
         }
 
@@ -2624,6 +2615,11 @@ internal sealed partial class StardewBodyController
         evidence = string.Empty;
         if (specification is not { StagedApproach: true, RequestedTile: Vector2 requested })
             return false;
+        if (this.TryResumeGoalAfterCharacterDetour(specification, localPlayer, tick))
+        {
+            evidence = "resumed=after_character_detour";
+            return true;
+        }
         if (IsWithinRequestedReach(currentTile, requested))
             return false;
         if (!this.TryStageTowards(specification, requested, localPlayer, out LocalMoveSpec staged, out PathFindController path, out evidence))

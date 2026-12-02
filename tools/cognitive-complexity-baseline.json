@@ -471,7 +471,7 @@
       "name": "StardewBodyController.Update(int)",
       "file": "integrations/stardew/StardewBodyController.cs",
       "line": 1242,
-      "value": 44
+      "value": 42
     },
     {
       "id": "cs:TileTargetMint.AtExecution(GameLocation,int,int,string,IReadOnlyDictionary<string, string>?)",
@@ -1252,11 +1252,11 @@
     {
       "id": "cs:StardewBodyController",
       "name": "StardewBodyController",
-      "parts": 2,
-      "file": "integrations/stardew/StardewBodyController.cs",
-      "line": 45,
-      "value": 472,
-      "reason": "420 -> 407 in `55e4a27e` (a tile's kind names the action that clears it): the tile-kind vocabulary moved out to `TileOccupantKind` and took 13 points and one method with it. Recorded lower, not higher - 91 -> 90 methods and 2642 -> 2617 lines are the same move."
+      "parts": 3,
+      "file": "integrations/stardew/StardewBodyController.CharacterDetour.cs",
+      "line": 8,
+      "value": 509,
+      "reason": "472 -> 509 (+39 in `StardewBodyController.CharacterDetour.cs` across 9 methods for bounded NPC character-detour planning on stall, -2 in `Update(int)` by extracting stall-resumption helpers)."
     }
   ],
   "sizes": [
@@ -1509,13 +1509,13 @@
     {
       "id": "cs:StardewBodyController",
       "name": "StardewBodyController",
-      "parts": 2,
-      "files": 2,
-      "file": "integrations/stardew/StardewBodyController.cs",
-      "line": 45,
-      "lines": 3251,
-      "methods": 105,
-      "reason": "91 -> 90 methods and 2642 -> 2617 lines in `55e4a27e`, which moved the tile-kind vocabulary to `TileOccupantKind`. Re-recorded lower - the class shrank, so no growth needs a reason here."
+      "parts": 3,
+      "files": 3,
+      "file": "integrations/stardew/StardewBodyController.CharacterDetour.cs",
+      "line": 8,
+      "lines": 3436,
+      "methods": 114,
+      "reason": "105 -> 114 methods and 3251 -> 3436 lines (+1 partial file `StardewBodyController.CharacterDetour.cs`, +9 detour methods, -4 lines in `StardewBodyController.cs`)"
     },
     {
       "id": "cs:TargetFamilyCompletenessTests",

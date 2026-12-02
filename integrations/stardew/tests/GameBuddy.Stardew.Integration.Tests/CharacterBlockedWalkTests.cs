@@ -203,4 +203,47 @@ public sealed class CharacterBlockedWalkTests
         prefix.Success.Should().BeTrue("the parser names the vocabulary it splits on, and this test reads that constant");
         return prefix.Groups[1].Value;
     }
+
+    [Fact]
+    public void WhenAnNpcBlocksTheStraightPath_DetourRoutesAroundTheCharacterWithoutSteppingOnThem()
+    {
+        Point actor = new(74, 54);
+        Point goal = new(0, 53);
+        Point npc = new(73, 54);
+
+        bool found = StardewBodyController.TryPlanCharacterDetour(
+            actor,
+            goal,
+            isWalkable: tile => tile.X >= 0 && tile.X <= 80 && tile.Y >= 50 && tile.Y <= 60,
+            hasCharacter: tile => tile == npc,
+            maxVisited: 256,
+            out System.Collections.Generic.IReadOnlyList<Point> steps);
+
+        found.Should().BeTrue("there are open adjacent tiles beside the blocking NPC");
+        steps.Should().NotBeEmpty();
+        steps[0].Should().Be(actor);
+        steps.Should().NotContain(npc, "a character-avoidance detour must never step onto the blocking NPC tile");
+        Point end = steps[^1];
+        Math.Max(Math.Abs(end.X - goal.X), Math.Abs(end.Y - goal.Y))
+            .Should().BeLessThan(Math.Max(Math.Abs(actor.X - goal.X), Math.Abs(actor.Y - goal.Y)));
+    }
+
+    [Fact]
+    public void WhenAnNpcBlocksAOneTileCorridor_DetourReturnsFalseSoStallRefusesByName()
+    {
+        Point actor = new(4, 2);
+        Point goal = new(0, 2);
+        Point npc = new(3, 2);
+
+        bool found = StardewBodyController.TryPlanCharacterDetour(
+            actor,
+            goal,
+            isWalkable: tile => tile.Y == 2 && tile.X >= 0 && tile.X <= 4,
+            hasCharacter: tile => tile == npc,
+            maxVisited: 256,
+            out System.Collections.Generic.IReadOnlyList<Point> steps);
+
+        found.Should().BeFalse("no open path around the NPC exists in a one-tile corridor");
+        steps.Should().BeEmpty();
+    }
 }

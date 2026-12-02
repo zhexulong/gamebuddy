@@ -26,7 +26,8 @@ internal sealed record LocalMoveSpec(
     // How many single-tile steps this staged walk has already taken towards `RequestedTile`. Bounded so a
     // walk that cannot make progress stops instead of re-planning for ever, and reported so a receipt can
     // say how far the actor actually got.
-    int StagedSteps = 0);
+    int StagedSteps = 0,
+    int CharacterDetourAttempts = 0);
 
 internal sealed record LocalTravelSpec(
     string ExecutionId,
