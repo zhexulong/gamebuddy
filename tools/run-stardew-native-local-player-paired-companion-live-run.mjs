@@ -119,6 +119,12 @@ import {
   parsePairedDaysOption,
 } from "./lib/paired-companion-multiday.mjs";
 import {
+  collectMemoryRecallSpansFromRunTraces,
+  crossPairedS4SessionBoundary,
+  pickPersonalAnecdotePrompt,
+  runPersonalAnecdoteFollowUp,
+} from "./lib/paired-companion-session-continuity.mjs";
+import {
   awaitCompanionPlacement,
   readPlacementHandshake,
   readPlacementRecords,
@@ -2254,7 +2260,7 @@ export async function runPairedLiveRun({
       payload: { ...described.line, locale: locale ?? null },
     });
   };
-  const sessionGeneration = 0;
+  let sessionGeneration = 0;
   const factsByGeneration = new Map();
   const onFact = (fact) => {
     const currentNow = now();
@@ -2391,7 +2397,7 @@ export async function runPairedLiveRun({
   // needs its own world load before it starts listening, so a single `connect` raced it and died with
   // `ENOENT \\.\pipe\<name>` - which reads like a wrong name but is a wrong moment. Waiting for the name this run
   // already published (`config.PipeName`, the same string the Mod reads) is the only wait, and it is bounded.
-  const session = await openSessionWhenThePipeExists(openSession, { now, pollMs });
+  let session = await openSessionWhenThePipeExists(openSession, { now, pollMs });
   const rawObserve = observe ?? (() => observeFresh(session.client));
   // EVERY OBSERVATION BECOMES A SAMPLE, from one wrapper rather than at the seven call sites: the census is a fact
   // about the run, and a call site that forgot to record would silently shrink its population.
@@ -3231,6 +3237,21 @@ export async function runPairedLiveRun({
           : null,
     });
 
+  let dreamerReflection = null;
+  let personalAnecdoteResult = null;
+  const anecdote = pickPersonalAnecdotePrompt(openingDay);
+  let anecdoteSpoken = false;
+  if (
+    placementRejectionReason === null &&
+    hostPlayerScript !== null &&
+    selected.has("s4_memory") &&
+    typeof session?.closeRuntime === "function"
+  ) {
+    await withBudget(askCompanion([anecdote.day1Line]), 60_000).catch(() => null);
+    anecdoteSpoken = true;
+    timeline({ atMs: now() - startedAtMs, type: "anecdote_spoken", payload: { id: anecdote.id } });
+  }
+
   // ---- S3: the co-op night -----------------------------------------------------------------------------------
   const s3Result = await runSlice("s3_night", async (budgetMs) => {
     const night = await runNightCrossing(1, budgetMs);
@@ -3320,20 +3341,30 @@ export async function runPairedLiveRun({
     const herVoiceMark = receipts.length;
     const herPresentationMark = presentationPieces.length;
     const boundaryFactMark = worldFacts.length;
+    const s4Prompt = sliceAllocation("s4_memory")[0];
+    const crossedBoundary = await crossPairedS4SessionBoundary({
+      session,
+      sessionFactory,
+      config,
+      traceDir,
+      onFact,
+      onCompanionTextPresented,
+      onLaunchCreated,
+      runtimeRoot,
+      continuityId: identity,
+      dayRolledOver,
+      timeline,
+      startedAtMs,
+      now,
+      print,
+    });
+    session = crossedBoundary.session;
+    sessionGeneration += crossedBoundary.generationDelta;
+    dreamerReflection = crossedBoundary.dreamerReflection;
+    const sessionBoundary = crossedBoundary.sessionBoundary;
     const s4SessionPath =
       typeof session?.artifacts?.sessionJsonlPath === "function" ? session.artifacts.sessionJsonlPath() : null;
     const s4SessionLineIndex = sessionLineCount(s4SessionPath);
-    const s4Prompt = sliceAllocation("s4_memory")[0];
-    // THE BOUNDARY THIS TOPOLOGY CANNOT CROSS, NAMED RATHER THAN PASSED SILENTLY: her AI client takes player input over a control pipe owned by the launched process, and closing the session ends it -
-    // her Mod logs `native chat ingress stage=ai_player_control_pipe_reader_ended:EndOfStreamException` and `invalidated the local execution because the bridge disconnected` at each close, after which
-    // the reopened session received six facts, two of them the teammate's own lines, and produced no observation and no receipt (`factsByGeneration:{0:45,1:6}`, `observes:0`). The slice measures
-    // cross-day memory in the SAME launched client and says so; a fresh conversation that needs a fresh pipe is the launcher's unit, not this run's.
-    const sessionBoundary = "same_launched_client:the_control_pipe_belongs_to_the_launched_process";
-    timeline({
-      atMs: now() - startedAtMs,
-      type: "session_boundary",
-      payload: { sessionBoundary, reason: "control_pipe_belongs_to_the_launched_client" },
-    });
     const s4Deadline = now() + budgetMs;
     await withBudget(askCompanion([s4Prompt]), budgetMs);
     const resolvedS4SessionPath =
@@ -3394,6 +3425,24 @@ export async function runPairedLiveRun({
       });
     }
     const nextDayTurns = herVoiceSoFar();
+    if (anecdoteSpoken && now() < s4Deadline) {
+      personalAnecdoteResult = await runPersonalAnecdoteFollowUp({
+        anecdote,
+        askCompanion,
+        waitForCompanionSpeech,
+        receipts,
+        presentationPieces,
+        sessionJsonlPath: resolvedS4SessionPath,
+        sessionLineCount,
+        chatTextOfReceipt,
+        runtimeRoot,
+        deadlineMs: s4Deadline,
+        withBudget,
+        now,
+        pollMs,
+      });
+      timeline({ atMs: now() - startedAtMs, type: "anecdote_recall", payload: personalAnecdoteResult });
+    }
     // EITHER SHE NEVER SAW THE LINE OR SHE SAW IT AND SAID NOTHING IN THE GAME, and one run of this census tells them apart: her own observations after the boundary say a turn ran,
     // her receipts say what it did, and the world facts say what reached her.
     const herAfterBoundary = Object.freeze({
@@ -3766,6 +3815,9 @@ export async function runPairedLiveRun({
     rubric,
     // Recorded, not blocking: the six §4 metrics and the three red lines this run's own store and session imply.
     memoryLedger,
+    dreamerReflection,
+    memoryRecall: collectMemoryRecallSpansFromRunTraces(runtimeRoot),
+    personalAnecdote: personalAnecdoteResult,
     // THE READINGS THE SINGLE-PLAYER RUN ALREADY PUBLISHES, from the shared modules (`tools/lib/host-log-accounts.mjs`,
     // `tool-timing.mjs`, `action-cadence.mjs`, `run-cost-account.mjs`, `morning-liveness.mjs`, `system-findings.mjs`).
     readings: readingsWithBreadth,

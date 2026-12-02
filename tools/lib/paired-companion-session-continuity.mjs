@@ -1,0 +1,360 @@
+import { existsSync, readdirSync, readFileSync } from "node:fs";
+import { join } from "node:path";
+import { DatabaseSync } from "node:sqlite";
+import { POLLUTION_SHAPES } from "./memory-cache-ledger.mjs";
+
+const SYSTEM_TAG_POLLUTION =
+  /<(?:world-state|world-facts|execution-result|system-reminder|ctx-search-hint|memory-recall)>/iu;
+
+export const PERSONAL_ANECDOTE_PROMPTS = Object.freeze([
+  Object.freeze({
+    id: "coffee_preference",
+    day1Line: "对了，记一件我平时的小习惯：我喝咖啡最怕发酸，绝对不放酸浆果，只爱烤得焦一点、带点苦味的那种。",
+    day2Question: "对了，昨天我顺嘴提过喝咖啡的讲究，还记得我最忌讳什么味、喜欢哪种烘培吗？",
+    subjectPattern: /(?:咖啡|酸浆果|酸味|发酸|烘)/u,
+    detailPattern: /(?:酸|焦|苦|原味|不加)/u,
+  }),
+  Object.freeze({
+    id: "rainy_day_tea",
+    day1Line: "悄悄告诉你个个人偏好：一到下雨天我从不喝冰水，只喜欢泡一大杯热姜茶暖暖手。",
+    day2Question: "还记得我昨天跟你聊过，下雨天我一般不喝什么、独爱哪一口热饮吗？",
+    subjectPattern: /(?:下雨|雨天|姜茶|茶|冰水)/u,
+    detailPattern: /(?:姜|热|不喝冰|暖)/u,
+  }),
+]);
+
+export function pickPersonalAnecdotePrompt(seed = 0) {
+  const index = Math.abs(Number.isSafeInteger(seed) ? seed : 0) % PERSONAL_ANECDOTE_PROMPTS.length;
+  return PERSONAL_ANECDOTE_PROMPTS[index];
+}
+
+export function evaluatePersonalAnecdoteRecall({ anecdote, day2ReplyTexts = [], recallSpans = [] }) {
+  const texts = (Array.isArray(day2ReplyTexts) ? day2ReplyTexts : []).map((text) => String(text ?? ""));
+  const repliedSubject = texts.some((text) => anecdote.subjectPattern.test(text));
+  const repliedDetail = texts.some((text) => anecdote.detailPattern.test(text));
+  const recalledInSpeech = repliedSubject && repliedDetail;
+  const spans = Array.isArray(recallSpans) ? recallSpans : [];
+  const recallSpanMatched = spans.some((span) => {
+    const raw = String(span?.entriesJson ?? span?.preview ?? "");
+    return anecdote.subjectPattern.test(raw) || anecdote.detailPattern.test(raw);
+  });
+  return Object.freeze({
+    passed: recalledInSpeech,
+    reasonCode: recalledInSpeech ? "personal_anecdote_recalled" : "anecdote_not_recalled",
+    anecdoteId: anecdote.id,
+    recalledInSpeech,
+    recallSpanMatched,
+    recallSpansObserved: spans.length,
+  });
+}
+
+function findPollutionMatches(text) {
+  const matches = POLLUTION_SHAPES.filter((shape) => shape.matches(text)).map((shape) => shape.code);
+  if (SYSTEM_TAG_POLLUTION.test(text)) matches.push("system_tag_markup");
+  return matches;
+}
+
+export function assessDreamerReflectionHealth({ dbPath, projectPath }) {
+  if (!dbPath || !existsSync(dbPath)) {
+    return Object.freeze({
+      ok: false,
+      reasonCode: "context_db_missing",
+      dreamRuns: 0,
+      notesCount: 0,
+      primersCount: 0,
+      pollutionViolations: Object.freeze([]),
+    });
+  }
+  const db = new DatabaseSync(dbPath, { readOnly: true });
+  try {
+    const countOf = (table) => {
+      try {
+        const row = db.prepare(`SELECT COUNT(*) AS n FROM ${table} WHERE project_path = ?`).get(projectPath);
+        return Number(row?.n ?? 0);
+      } catch {
+        return 0;
+      }
+    };
+    const dreamRuns = countOf("dream_runs");
+    const notesCount = countOf("notes");
+    const primersCount = countOf("primers");
+    const pollutionViolations = [];
+    for (const table of ["notes", "primers"]) {
+      let rows = [];
+      try {
+        rows = db.prepare(`SELECT id, content FROM ${table} WHERE project_path = ?`).all(projectPath);
+      } catch {
+        rows = [];
+      }
+      for (const row of rows) {
+        const content = String(row?.content ?? "");
+        const codes = findPollutionMatches(content);
+        if (codes.length > 0) {
+          pollutionViolations.push(Object.freeze({ table, id: row?.id ?? null, codes, snippet: content.slice(0, 80) }));
+        }
+      }
+    }
+    const ok = dreamRuns >= 1 && pollutionViolations.length === 0;
+    return Object.freeze({
+      ok,
+      reasonCode:
+        dreamRuns < 1 ? "dreamer_did_not_run" : pollutionViolations.length > 0 ? "dreamer_pollution_detected" : null,
+      dreamRuns,
+      notesCount,
+      primersCount,
+      pollutionViolations: Object.freeze(pollutionViolations),
+    });
+  } finally {
+    db.close();
+  }
+}
+
+export function collectMemoryRecallSpansFromRunTraces(runtimeRoot) {
+  const contextsRoot = join(String(runtimeRoot ?? ""), "contexts");
+  const traceFiles = [];
+  const collect = (dir) => {
+    if (!existsSync(dir)) return;
+    let entries;
+    try {
+      entries = readdirSync(dir, { withFileTypes: true });
+    } catch {
+      return;
+    }
+    for (const entry of entries) {
+      const full = join(dir, entry.name);
+      if (entry.isDirectory()) collect(full);
+      else if (entry.name === "run-trace.json") traceFiles.push(full);
+    }
+  };
+  collect(contextsRoot);
+  const entries = [];
+  for (const file of traceFiles) {
+    let parsed;
+    try {
+      parsed = JSON.parse(readFileSync(file, "utf8"));
+    } catch {
+      continue;
+    }
+    for (const ev of Array.isArray(parsed?.traceEvents) ? parsed.traceEvents : []) {
+      if (ev?.name !== "memory.recall") continue;
+      entries.push(
+        Object.freeze({
+          traceFile: file,
+          ...(ev.args ?? {}),
+        }),
+      );
+    }
+  }
+  const totalFragments = entries.reduce((sum, entry) => sum + (Number(entry?.fragments ?? 0) || 0), 0);
+  return Object.freeze({
+    tracesExamined: traceFiles.length,
+    totalEvents: entries.length,
+    totalFragments,
+    entries: Object.freeze(entries),
+  });
+}
+
+function findLatestContextDb(runtimeCwd) {
+  if (!runtimeCwd || !existsSync(runtimeCwd)) return null;
+  let found = null;
+  const walk = (dir) => {
+    let entries;
+    try {
+      entries = readdirSync(dir, { withFileTypes: true });
+    } catch {
+      return;
+    }
+    for (const entry of entries) {
+      const full = join(dir, entry.name);
+      if (entry.isDirectory()) walk(full);
+      else if (entry.name === "context.db") found = full;
+    }
+  };
+  walk(runtimeCwd);
+  return found;
+}
+
+export async function rebuildPairedSessionAfterNight({
+  session,
+  sessionFactory,
+  config,
+  traceDir,
+  onFact,
+  onCompanionTextPresented,
+  onLaunchCreated = undefined,
+  runtimeRoot,
+  continuityId,
+  companionLocale = "zh-CN",
+  reflectFn = null,
+  waitMsBetweenCloseAndReopen = 600,
+  pollHealth = null,
+}) {
+  const previousPiSessionId = session?.artifacts?.piSessionId ?? null;
+  if (typeof session?.closeRuntime === "function") {
+    await session.closeRuntime();
+  }
+  if (typeof session?.dispose === "function") {
+    session.dispose();
+  }
+  let reflectionOutcome = "skipped";
+  let runtimeCwd = null;
+  const hostMod = reflectFn === null ? await import("../../host/dist/index.js").catch(() => null) : null;
+  const resolvedKey =
+    typeof hostMod?.identityKey === "function"
+      ? hostMod.identityKey({
+          playerId: config?.PlayerId ?? "",
+          companionId: config?.CompanionId ?? "",
+          continuityId,
+          saveId: config?.SaveId ?? "",
+          worldId: config?.WorldId ?? "",
+        })
+      : null;
+  if (resolvedKey !== null) {
+    runtimeCwd = join(runtimeRoot, "contexts", resolvedKey);
+  } else {
+    const ctxRoot = join(runtimeRoot, "contexts");
+    runtimeCwd = existsSync(ctxRoot)
+      ? join(ctxRoot, readdirSync(ctxRoot).find((name) => name.includes(continuityId)) ?? continuityId)
+      : join(runtimeRoot, "contexts", continuityId);
+  }
+  const reflectRunner =
+    reflectFn ??
+    (typeof hostMod?.reflectCompanionSessionOnce === "function"
+      ? (args) => hostMod.reflectCompanionSessionOnce(args)
+      : null);
+  if (reflectRunner !== null) {
+    reflectionOutcome = await reflectRunner({ runtimeCwd, timeoutMs: 60_000 });
+  }
+  if (waitMsBetweenCloseAndReopen > 0) {
+    await new Promise((resolve) => setTimeout(resolve, waitMsBetweenCloseAndReopen));
+  }
+  const dbPath = findLatestContextDb(runtimeCwd);
+  let projectPath = null;
+  if (dbPath !== null) {
+    try {
+      const db = new DatabaseSync(dbPath, { readOnly: true });
+      const row = db
+        .prepare("SELECT project_path FROM session_projects WHERE project_path LIKE ? ORDER BY rowid DESC LIMIT 1")
+        .get(`%${continuityId}%`);
+      projectPath = typeof row?.project_path === "string" ? row.project_path : null;
+      db.close();
+    } catch {
+      projectPath = null;
+    }
+  }
+  const health =
+    typeof pollHealth === "function"
+      ? pollHealth({ dbPath, projectPath })
+      : dbPath !== null && projectPath !== null
+        ? assessDreamerReflectionHealth({ dbPath, projectPath })
+        : Object.freeze({
+            ok: false,
+            reasonCode: "dreamer_project_unreadable",
+            dreamRuns: 0,
+            notesCount: 0,
+            primersCount: 0,
+            pollutionViolations: Object.freeze([]),
+          });
+
+  const nextSession = await sessionFactory({
+    config,
+    traceDir,
+    onFact,
+    onCompanionTextPresented,
+    onLaunchCreated,
+    runtimeRoot,
+    continuityId,
+    companionLocale,
+  });
+  const boundary = Object.freeze({
+    kind: "fresh_runtime_session_after_dreamer_reflection",
+    previousPiSessionId,
+    nextPiSessionId: nextSession?.artifacts?.piSessionId ?? null,
+    reflectionOutcome,
+    ...health,
+  });
+  return Object.freeze({
+    session: nextSession,
+    boundary,
+    sessionBoundary: `${boundary.kind}:prev=${String(boundary.previousPiSessionId ?? "-")}:next=${String(boundary.nextPiSessionId ?? "-")}:dreamRuns=${String(boundary.dreamRuns)}`,
+    logLine: `PAIRED_DREAMER_REFLECTION ok=${String(boundary.ok)} dreamRuns=${String(boundary.dreamRuns)} notes=${String(boundary.notesCount)} primers=${String(boundary.primersCount)} outcome=${String(boundary.reflectionOutcome)}`,
+  });
+}
+
+export async function crossPairedS4SessionBoundary(ctx) {
+  let sessionBoundary = "same_launched_client:the_control_pipe_belongs_to_the_launched_process";
+  let session = ctx.session;
+  let dreamerReflection = null;
+  let generationDelta = 0;
+  if (ctx.dayRolledOver && typeof session?.closeRuntime === "function") {
+    const rebuilt = await rebuildPairedSessionAfterNight(ctx);
+    session = rebuilt.session;
+    generationDelta = 1;
+    dreamerReflection = rebuilt.boundary;
+    sessionBoundary = rebuilt.sessionBoundary;
+    ctx.timeline?.({ atMs: ctx.now() - ctx.startedAtMs, type: "dreamer_reflection", payload: dreamerReflection });
+    ctx.print?.(rebuilt.logLine);
+  }
+  ctx.timeline?.({
+    atMs: ctx.now() - ctx.startedAtMs,
+    type: "session_boundary",
+    payload: {
+      sessionBoundary,
+      reason: dreamerReflection ? "cross_session_runtime_rebuild" : "control_pipe_belongs_to_the_launched_client",
+    },
+  });
+  return Object.freeze({ session, generationDelta, dreamerReflection, sessionBoundary });
+}
+
+export async function runPersonalAnecdoteFollowUp({
+  anecdote,
+  askCompanion,
+  waitForCompanionSpeech,
+  receipts,
+  presentationPieces,
+  sessionJsonlPath,
+  sessionLineCount,
+  chatTextOfReceipt,
+  runtimeRoot,
+  deadlineMs,
+  withBudget,
+  now,
+  pollMs,
+}) {
+  const qMark = receipts.length;
+  const qPresMark = presentationPieces.length;
+  const qLineIdx = sessionLineCount(sessionJsonlPath);
+  await withBudget(askCompanion([anecdote.day2Question]), Math.min(90_000, Math.max(20_000, deadlineMs - now()))).catch(
+    () => null,
+  );
+  await waitForCompanionSpeech({
+    receipts,
+    fromIndex: qMark,
+    presentationPieces,
+    fromPresentationIndex: qPresMark,
+    sessionJsonlPath,
+    fromSessionLineIndex: qLineIdx,
+    promptText: anecdote.day2Question,
+    timeoutMs: Math.min(45_000, Math.max(5_000, deadlineMs - now())),
+    now,
+    pollMs,
+  });
+  const day2ReplyTexts = [
+    ...new Set([
+      ...receipts
+        .slice(qMark)
+        .filter((receipt) => receipt.actionId === "send_multiplayer_chat")
+        .map(chatTextOfReceipt)
+        .filter(Boolean),
+      ...presentationPieces
+        .slice(qPresMark)
+        .map((piece) => String(piece?.text ?? "").trim())
+        .filter(Boolean),
+    ]),
+  ];
+  return evaluatePersonalAnecdoteRecall({
+    anecdote,
+    day2ReplyTexts,
+    recallSpans: collectMemoryRecallSpansFromRunTraces(runtimeRoot).entries,
+  });
+}

@@ -913,6 +913,51 @@ function withPresetMain(floor: string, preset: GameSessionPreset | null): string
   return segment.length === 0 ? floor : `${segment}\n\n${floor}`;
 }
 
+function installMemoryRecallObserverForTrace(
+  bridge: Readonly<{
+    registerMemoryRecallObserver?: (
+      sessionId: string,
+      onRecall: (
+        observation: Readonly<{
+          sessionId: string;
+          messageId: string;
+          mode: "ongoing_fts5" | "unified_hint";
+          memoryIds: readonly number[];
+          categories: readonly string[];
+          fragments: number;
+          chars: number;
+          entries: readonly Readonly<{ id: number; category: string; preview: string }>[];
+        }>,
+      ) => void,
+    ) => () => void;
+  }>,
+  piSessionId: string,
+  runtimeSurface: "chat" | "game",
+  runTrace: RunTrace | undefined,
+  session: RuntimeSessionResource,
+): void {
+  if (runTrace === undefined || typeof bridge.registerMemoryRecallObserver !== "function") return;
+  const unregister = bridge.registerMemoryRecallObserver(piSessionId, (observation) => {
+    runTrace
+      .begin(RUN_SPAN_NAMES.memoryRecall, {
+        surface: runtimeSurface,
+        mode: observation.mode,
+        messageId: observation.messageId,
+        fragments: observation.fragments,
+        memoryIds: observation.memoryIds.join(","),
+        categories: observation.categories.join(","),
+        chars: observation.chars,
+        entriesJson: JSON.stringify(observation.entries).slice(0, 500),
+      })
+      .end();
+  });
+  const originalDispose = session.dispose.bind(session);
+  session.dispose = () => {
+    unregister();
+    originalDispose();
+  };
+}
+
 /**
  * Create a Pi SDK session without coding-agent discovery. Only the installed,
  * pinned Magic Context extension can load; built-ins, project/user extensions,
@@ -1190,6 +1235,10 @@ export async function createRuntimeWithFixedToolsCore(
       JSON.stringify(
         {
           embedding: { provider: "off" },
+          // `smart_notes.enabled` is user-scope only (project-security ignores it at project tier);
+          // `evaluate-smart-notes` schedule is off, so switch `smart_notes.enabled` off here so
+          // `ctx_note` drops `surface_condition` and repo-checker copy natively.
+          smart_notes: { enabled: false },
           ...(contentLanguage === undefined ? {} : { language: contentLanguage }),
           ...(magicContextHistorianEnabled
             ? {
@@ -1748,11 +1797,27 @@ export async function createRuntimeWithFixedToolsCore(
             }>,
           ) => void,
         ) => () => void;
+        registerMemoryRecallObserver?: (
+          sessionId: string,
+          onRecall: (
+            observation: Readonly<{
+              sessionId: string;
+              messageId: string;
+              mode: "ongoing_fts5" | "unified_hint";
+              memoryIds: readonly number[];
+              categories: readonly string[];
+              fragments: number;
+              chars: number;
+              entries: readonly Readonly<{ id: number; category: string; preview: string }>[];
+            }>,
+          ) => void,
+        ) => () => void;
       };
       if (typeof bridge.registerTavernProviderStartObserver !== "function")
         throw new Error("tavern_provider_start_observer_bridge_unavailable");
       installTavernProviderStartObserver = (onStart) =>
         bridge.registerTavernProviderStartObserver(piSessionId, onStart);
+      installMemoryRecallObserverForTrace(bridge, piSessionId, runtimeSurface, runTrace, session);
     }
     await writeOrVerifyRunManifest(paths, {
       schemaVersion: 1,

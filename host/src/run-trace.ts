@@ -99,6 +99,8 @@ export const RUN_SPAN_NAMES = Object.freeze({
   promptBlocks: "prompt.blocks",
   /** Magic Context's extension bootstrap: the memory/recall capability becoming available. */
   memoryMount: "memory.mount",
+  /** Magic Context's `<memory-recall>` / search-hint injection recorded per prompt transform. */
+  memoryRecall: "memory.recall",
   /** Reading the recovery journal back: what a relaunch inherits. */
   journalRead: "journal.read",
   /** One pending batch reaching Pi: model reload, world-book bind, send, queue admission. */

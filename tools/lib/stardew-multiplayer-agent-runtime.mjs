@@ -384,6 +384,13 @@ export async function openAgentDrivenSession({
         unsubscribeFact();
         unsubscribeConnection();
       },
+      async closeRuntime() {
+        try {
+          await materialized?.runtime?.close?.();
+        } finally {
+          client?.close?.("paired_session_restart");
+        }
+      },
     });
   } catch (error) {
     restoreStderr();
@@ -454,7 +461,7 @@ async function materializeGameRuntime({
     await onLaunchCreated({ client, launch, snapshot: client?.state?.snapshot ?? null });
   }
   const deploymentManifest = await host.loadHostDeploymentManifest(manifestPath);
-  const gameSessionId = `game-${Date.now()}`;
+  const gameSessionId = `game-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
   const runtimePaths = host.resolveRuntimePaths(identity, runtimeRoot, gameSessionId);
   await mkdir(runtimePaths.agentDir, { recursive: true });
   await writeAgentCredential(runtimePaths);
