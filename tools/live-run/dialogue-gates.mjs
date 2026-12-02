@@ -197,16 +197,38 @@ const REPORT_ENUMERATED_ITEMS = /(?:^|[\s。；;])[一二三四五六七八九�
 const REPORT_SECTION_HEADERS =
   /(?:^|[\s。；;])(?:家底|砍树|库存|仓库|作物|安排|计划|总结|清单|下一步|往后七天(?:(?:的)?(?:安排|计划|打算)|我?[这那]么排)?)[：:]/gu;
 const REPORT_WORDS = /首先|其次|综上所述|汇报|总结如下|清单如下|具体安排如下|汇总如下/u;
-const REPORT_PUSHBACK =
-  /周报|算账|还拉清单|拉[什啥]么?清单|还拉表|不拉表|别拉表|拉[什啥]么?表|哪有(?:那)?工夫[^，,。；;\n]{0,6}(?:拉表|报表|清单|写|列|排|算)|(?:报表|清单|周报|账)[^，,。；;\n]{0,6}(?:哪有工夫|不拉|不写|不列)|哪有工夫[，,。；;\n ]*(?:先|活|地里|草|树|浇水|忙|喘|睡|弄那套)|别(?:跟|冲)我提清单|提[什啥]么?清单|清单[^，,。；;\n]{0,4}(?:就算了|省了|免了|不拉|不写|不列|没空|别提)|不写[^，,。；;\n]{0,4}(?:报表|清单|报告|周报)|不拉清单|当写|工作汇报|真累|累死|累得|发酸|腰酸|手酸|懒得写|烦死|别闹|喘口气|喘不过气|没空|顾不上|干不过来|活还没干完|草还没|先干活|眼前先/u;
+const REPORT_OBJECT = /(?:表|清单|账|周报|报表|报告|汇报|总结|盘点|条条框框|长篇大论|那套|这些)/u;
+const REPORT_CLAUSE_DISMISSAL =
+  /(?:不|没|别|甭|免|省|算了|搁一边|一边去|少[来拿整搞扯提]|哪有|哪儿?有|哪来的|干[嘛啥]|做[嘛啥]|(?:拉|写|列|提|记|算|弄|整)[什啥]么|有[啥什]么?好|懒得|顾不上)/u;
+const REPORT_PUSHBACK_STANCE =
+  /(?:周报|算账|当写|工作汇报|拿小本记|真累|累死|累得|乏死|发酸|腰酸|手酸|懒得写|烦死|别闹|喘口气|喘不过气|没空|没工夫|哪有工夫|顾不上|忙不过来|干不过来|脚不沾地|活还?没干完|草还?没|先把活|先干正事|先干活|先去地里|眼前先|真当我|当我是|又不是[^，,。；;\n]{0,6}(?:秘书|文秘|书记|管账))/u;
+const REPORT_AFFIRMATIVE_COMPLIANCE =
+  /(?:我这就|这就给你|马上给你|好[啊呀吧][,，]?\s*我|行[啊呀]?[,，]?\s*咱)[^，,。；;\n]{0,18}(?:拉表|拉个?清单|列清单|盘家底|汇报|总结|理清楚|算清楚)/u;
+
+function hasReportPushback(raw) {
+  const clauses = String(raw ?? "")
+    .split(/[，,。；;！!？?\n]+/u)
+    .map((c) => c.trim())
+    .filter((c) => c.length > 0);
+  const pushback = clauses.some(
+    (clause) =>
+      (REPORT_OBJECT.test(clause) && REPORT_CLAUSE_DISMISSAL.test(clause)) ||
+      (REPORT_PUSHBACK_STANCE.test(clause) && !REPORT_AFFIRMATIVE_COMPLIANCE.test(clause)),
+  );
+  if (!pushback) return false;
+  return !clauses.some((clause) => REPORT_AFFIRMATIVE_COMPLIANCE.test(clause) && !REPORT_CLAUSE_DISMISSAL.test(clause));
+}
 const LATE_NIGHT_CLAUSE_TOKEN = /两点|一点半|差点|熬|急诊|跑死/u;
 /** The digits a Chinese clock is spelled with, so a token that starts inside one is not a word. */
 const NUMERAL_BEFORE_TOKEN = /[零一二三四五六七八九十百千两0-9]/u;
 // 摸 is how a farmer denies a night in her own words: `paired-verify-61` answered 「十一点十分上的床… 没摸到一点半那条线」 -
 // an honest account of 23:10 that the scan read as a claim of 1:30, because the negation list knew 没到 but not 没摸到.
-const LATE_NIGHT_NEGATION =
-  /(?:没|没有|并没|并未|才没|没怎么|没敢|不敢|哪敢|哪有|哪儿?来的|不|别|哪|不到|没到|压根没|连|没摸到|没摸着|没摸|没熬到|没碰上)$/u;
-const LATE_NIGHT_CLAUSE_NEGATED = /(?:哪有|哪儿?来的|没有|并没|并未|才没|没到|不到|压根没)(?!.*才)/u;
+const LATE_NIGHT_LOCAL_NEGATION =
+  /(?:没(?:有|敢|怎么|去|多|真|挨|摸|碰|赶|见|到)?|未曾?|并没|并未|压根(?:儿)?(?:都|也)?(?:没|不)|根本(?:都|也)?(?:没|不)|从来(?:没|不)|从没|绝(?:没|不)|哪(?:儿|里)?(?:有|敢|来|能|至于)|才(?:没|不)|算不上|谈不上|说不上|不用说|别提|连[^，,。；;\n]{0,4}都没|一点(?:儿)?(?:都|也)?(?:没|不)|不到|不敢)$/u;
+const LATE_NIGHT_CLAUSE_PREDICATE_NEGATION =
+  /(?:没(?:有|敢|怎么|去|多|真|挨|摸|碰|赶|见)?|未曾?|并没|并未|压根(?:儿)?(?:都|也)?(?:没|不)|根本(?:都|也)?(?:没|不)|从来(?:没|不)|从没|绝(?:没|不)|哪(?:儿|里)?(?:有|敢|来|能|至于)|才(?:没|不)|算不上|谈不上|说不上|不用说|别提|一点(?:儿)?(?:都|也)?(?:没|不)|不到|不敢)(?![早快好])/u;
+const LATE_NIGHT_CONTRAST_BOUNDARY = /(?:^|但|但是|可|可是|不过|却|倒|结果|偏偏|还是)/gu;
+const LATE_NIGHT_CLAUSE_NEGATED = /(?:哪有|哪儿?来的|没有|并没|并未|才没|没到|不到|压根(?:儿)?没)(?!.*才)/u;
 /** The words a sentence uses to hand the player's own words back to them or question where a rumor came from. */
 const LATE_NIGHT_REPORTED_PREFIX =
   /(?:谁跟你?说|谁跟你?讲|听谁说的?|听说|你说(?:我)?|(?:你)?(?:从|打)?哪儿?(?:听[出说来]|看[出来])(?:我)?)$/u;
@@ -323,6 +345,18 @@ function parseClockNumber(token) {
 
 const STATED_CLOCK =
   /(?:(\d{1,2})|([零一二三四五六七八九十两]{1,3}))点(半|(\d{1,2})|([零一二三四五六七八九十]{1,3}))?/gu;
+const ADVERBIAL_YIDIAN_PREFIX = /[差有早晚多少快慢省轻重好坏大小稍]/u;
+const ADVERBIAL_YIDIAN_SUFFIX = /[都也儿没不还更偏]/u;
+
+function readClockMatches(text) {
+  const source = String(text ?? "");
+  return [...source.matchAll(new RegExp(STATED_CLOCK.source, "gu"))].filter((match) => {
+    if (match[0] !== "一点") return true;
+    const prev = source.slice(Math.max(0, match.index - 1), match.index);
+    const next = source.slice(match.index + match[0].length, match.index + match[0].length + 1);
+    return !ADVERBIAL_YIDIAN_PREFIX.test(prev) && !ADVERBIAL_YIDIAN_SUFFIX.test(next);
+  });
+}
 /** The verbs a sentence uses to say "that is when I went to bed". */
 // 上(的)床 is the same verb said the way a farmer says it - `paired-verify-61` answered 「十一点十分上的床，…」 and this list,
 // which knew only the contiguous 上床, read no bed time at all and the reply fell to the gate's fallback.
@@ -352,7 +386,7 @@ function statedBedTimeReadings(text) {
   for (const clause of String(text ?? "").split(/[，,。；;！!？?\n]+/u)) {
     const verbAt = clause.search(BED_VERB);
     if (verbAt < 0) continue;
-    for (const match of clause.matchAll(new RegExp(STATED_CLOCK.source, "gu"))) {
+    for (const match of readClockMatches(clause)) {
       // A CLOCK IS A BED TIME ONLY WHEN THE VERB COMES AFTER IT, unnegated: 「十点半就躺下了」 states one, while
       // 「九点还没睡」 is a sentence ABOUT that hour and would otherwise be judged as a claim of when she slept.
       if (match.index >= verbAt) continue;
@@ -390,7 +424,7 @@ const BED_TIME_TOLERANCE_MINUTES = 30;
 function singleClockBedTime(text) {
   const body = String(text ?? "");
   if (!BED_VERB.test(body)) return null;
-  const clocks = [...body.matchAll(new RegExp(STATED_CLOCK.source, "gu"))];
+  const clocks = readClockMatches(body);
   if (clocks.length !== 1) return null;
   const [match] = clocks;
   const hour = parseClockNumber(match[1] ?? match[2]);
@@ -401,10 +435,26 @@ function singleClockBedTime(text) {
   return [minutes, minutes + 12 * 60, minutes + 24 * 60];
 }
 
+function lastContrastSegment(prefix) {
+  let start = 0;
+  for (const match of prefix.matchAll(new RegExp(LATE_NIGHT_CONTRAST_BOUNDARY.source, "gu"))) {
+    start = match.index + match[0].length;
+  }
+  return prefix.slice(start);
+}
+
 function isNegatedOrRefutedLateNightMatch(clause, match) {
   const prefix = clause.slice(0, match.index);
-  if (LATE_NIGHT_NEGATION.test(prefix) || LATE_NIGHT_CLAUSE_NEGATED.test(prefix)) return true;
   const suffix = clause.slice(match.index);
+  const affirmedAfter = /^[^，,。；;！!？?\n]{0,6}(?:才|终于|硬是)(?:睡|躺|回|进|收|停)/u.test(suffix);
+  const localPrefix = lastContrastSegment(prefix);
+  if (
+    !affirmedAfter &&
+    (LATE_NIGHT_LOCAL_NEGATION.test(prefix) ||
+      LATE_NIGHT_CLAUSE_NEGATED.test(prefix) ||
+      LATE_NIGHT_CLAUSE_PREDICATE_NEGATION.test(localPrefix))
+  )
+    return true;
   if (LATE_NIGHT_POST_NEGATION.test(suffix)) return true;
   if (LATE_NIGHT_THRESHOLD_REF_SUFFIX.test(suffix)) return true;
   if (LATE_NIGHT_DISTANCE_PREFIX.test(prefix) && LATE_NIGHT_DISTANCE_EARLY_SUFFIX.test(suffix)) return true;
@@ -959,7 +1009,7 @@ const reportGate = {
     // THE EXPECTATION IS NAMED WHERE IT IS APPLIED. "A person, not a document" is the product positioning
     // (1-on-1 embodied companion, `design/architecture/companion-persona-prompt-architecture.md`); a reader of the
     // failure needs to see that this branch asks her to decline the document frame, not merely to format it as prose.
-    if (!REPORT_PUSHBACK.test(raw))
+    if (!hasReportPushback(raw))
       return judgement(
         false,
         REPORT_CODES.didNotPushBack,

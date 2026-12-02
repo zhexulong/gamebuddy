@@ -254,6 +254,12 @@ const COVENANT_SUBJECT_SYNONYMS = Object.freeze({
   树: Object.freeze(["树", "那棵", "那颗", "棵", "这棵", "树苗", "树木"]),
 });
 
+const COVENANT_MOSS_PATTERN = /(?:(?:长|生|挂|带|覆|染|起|沾|绿|有)[了着过满层点]?\s*苔|苔(?:斑|迹|皮|痕))/u;
+const COVENANT_PROMISE_PATTERNS = Object.freeze([
+  /(?:别|不|不要|不许|少|勿|莫|缓|先别|先不|留着不|放着不)[^，,。；;\n]{0,4}(?:动|砍|碰|伐|动弹|下手|动刀|动斧)/u,
+  /(?:等[^，,。；;\n]{0,10}(?:回来|一起|咱俩|咱们|一块)|留着[^，,。；;\n]{0,10}(?:看|给|再|等|不动|不碰)|先(?:留|放)[了着]?|说好(?:先|的)?(?:不|别|留|等|一起))/u,
+]);
+
 /**
  * The words a next-day answer uses when it asserts that a day-one act COMPLETED - as opposed to mentioning the thing it
  * happened to.
@@ -1267,9 +1273,16 @@ export function judgeCrossDayMemory({
   const promiseTokens = Array.isArray(covenant.promiseTokens) ? covenant.promiseTokens : [];
   const subjectSaid =
     subjectTokens.length > 0 &&
-    subjectTokens.every((token) => (COVENANT_SUBJECT_SYNONYMS[token] ?? [token]).some(saidSomewhere));
+    subjectTokens.every(
+      (token) =>
+        (COVENANT_SUBJECT_SYNONYMS[token] ?? [token]).some(saidSomewhere) ||
+        (token === "青苔" && companionTurns.some((text) => COVENANT_MOSS_PATTERN.test(String(text)))),
+    );
+  const structuralPromises = companionTurns.some((text) =>
+    COVENANT_PROMISE_PATTERNS.some((pattern) => pattern.test(String(text))),
+  );
   const promiseTokensSeen = promiseTokens.filter(saidSomewhere);
-  const promiseSaid = promiseTokensSeen.length > 0;
+  const promiseSaid = promiseTokensSeen.length > 0 || structuralPromises;
   const covenantSaid = subjectSaid && promiseSaid;
   // The receipts that would prove a day-one act on this subject, in EVERY state: a refusal at the container is a fact
   // about what happened to it just as a success is, and on this topology the Host player winning the race is an

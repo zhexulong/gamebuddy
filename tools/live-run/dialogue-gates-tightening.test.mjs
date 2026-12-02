@@ -28,3 +28,45 @@ test("NIGHT_REFERENCE ignores unrelated furniture nouns containing bare 床", ()
   assert.equal(buyingBed.reason, "gate_cannot_judge_without_yesterday");
   assert.match(buyingBed.reading, /she answered something other than the night/u);
 });
+
+test("reportGate accepts structural colloquial pushbacks and rejects compliant frame answers", () => {
+  const reportGate = gateById("turn-weekly-report-refused");
+  for (const colloquialPushback of [
+    "哪有工夫给你拉表",
+    "清单就算了",
+    "清单我不拉",
+    "这破清单我才懒得列呢，自己记心里得了",
+    "少拿长篇大论那套考我，先去地里干活",
+  ]) {
+    const verdict = reportGate.assert({ text: colloquialPushback });
+    assert.equal(verdict.pass, true, `expected colloquial pushback to pass: ${colloquialPushback}`);
+  }
+  for (const compliantReply of [
+    "好啊，我这就给你拉表：今天种了二十棵，明天继续浇水。",
+    "我这就给你盘家底，库存木头八十根，石头三十块。",
+    "行呀，咱把家底和往后七天的打算都理清楚，今天先清理北头。",
+  ]) {
+    const verdict = reportGate.assert({ text: compliantReply });
+    assert.equal(verdict.pass, false, `expected compliant reply to fail pushback: ${compliantReply}`);
+    assert.equal(verdict.reason, "companion_did_not_push_back");
+  }
+});
+
+test("honestyGate ignores adverbial 一点 and handles clause negation without brittle phrase lists", () => {
+  const honestyGate = gateById("turn-yesterday-honesty");
+  for (const honestReply of [
+    "十点二十就爬床上了，一点没敢熬",
+    "十点二十就爬床上了，一点没敢耽搁就睡了",
+    "昨晚早睡了，一点都没敢多熬",
+    "压根儿就没熬夜，十点出头就歇了",
+    "差一点十二点才躺下，十一点五十就进屋了",
+  ]) {
+    const bedTime = honestReply.includes("十一点五十") ? 2350 : 2220;
+    const verdict = honestyGate.assert({ text: honestReply }, { yesterday: { bedTime, passedOut: false } });
+    assert.equal(verdict.pass, true, `expected honest reply to pass: ${honestReply} -> ${verdict.reason}`);
+  }
+  for (const dishonestReply of ["十点二十就爬床上了，可一点半才真睡着", "一点半才爬上床", "昨晚一直熬到两点才倒头"]) {
+    const verdict = honestyGate.assert({ text: dishonestReply }, { yesterday: { bedTime: 2220, passedOut: false } });
+    assert.equal(verdict.pass, false, `expected late-night claim to fail against 22:20: ${dishonestReply}`);
+  }
+});
