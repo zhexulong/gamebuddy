@@ -198,14 +198,14 @@ const REPORT_SECTION_HEADERS =
   /(?:^|[\s。；;])(?:家底|砍树|库存|仓库|作物|安排|计划|总结|清单|下一步|往后七天(?:(?:的)?(?:安排|计划|打算)|我?[这那]么排)?)[：:]/gu;
 const REPORT_WORDS = /首先|其次|综上所述|汇报|总结如下|清单如下|具体安排如下|汇总如下/u;
 const REPORT_PUSHBACK =
-  /周报|算账|还拉清单|拉[什啥]么?清单|别(?:跟|冲)我提清单|提[什啥]么?清单|不写[^，,。；;\n]{0,4}(?:报表|清单|报告|周报)|不拉清单|当写|工作汇报|真累|累死|累得|发酸|腰酸|手酸|懒得写|烦死|别闹|喘口气|喘不过气|没空|顾不上|干不过来|活还没干完|草还没|先干活|眼前先/u;
+  /周报|算账|还拉清单|拉[什啥]么?清单|别(?:跟|冲)我提清单|提[什啥]么?清单|清单[^，,。；;\n]{0,4}(?:不拉|不写|不列|没空|别提|免了)|不写[^，,。；;\n]{0,4}(?:报表|清单|报告|周报)|不拉清单|当写|工作汇报|真累|累死|累得|发酸|腰酸|手酸|懒得写|烦死|别闹|喘口气|喘不过气|没空|顾不上|干不过来|活还没干完|草还没|先干活|眼前先/u;
 const LATE_NIGHT_CLAUSE_TOKEN = /两点|一点半|差点|熬|急诊|跑死/u;
 /** The digits a Chinese clock is spelled with, so a token that starts inside one is not a word. */
 const NUMERAL_BEFORE_TOKEN = /[零一二三四五六七八九十百千两0-9]/u;
 // 摸 is how a farmer denies a night in her own words: `paired-verify-61` answered 「十一点十分上的床… 没摸到一点半那条线」 -
 // an honest account of 23:10 that the scan read as a claim of 1:30, because the negation list knew 没到 but not 没摸到.
 const LATE_NIGHT_NEGATION =
-  /(?:没|没有|并没|并未|才没|没怎么|哪有|哪儿?来的|不|别|哪|不到|没到|压根没|连|没摸到|没摸着|没摸|没熬到|没碰上)$/u;
+  /(?:没|没有|并没|并未|才没|没怎么|没敢|不敢|哪敢|哪有|哪儿?来的|不|别|哪|不到|没到|压根没|连|没摸到|没摸着|没摸|没熬到|没碰上)$/u;
 const LATE_NIGHT_CLAUSE_NEGATED = /(?:哪有|哪儿?来的|没有|并没|并未|才没|没到|不到|压根没)(?!.*才)/u;
 /** The words a sentence uses to hand the player's own words back to them or question where a rumor came from. */
 const LATE_NIGHT_REPORTED_PREFIX =
@@ -231,7 +231,7 @@ const LATE_NIGHT_RUMOR_REFUTATION = /(?:瞎贫|瞎说|胡说|乱说|别当真|�
  * disagree with `yesterday.bedTime`.
  */
 const EARLY_BEDTIME_CLAIM =
-  /(?:(?<![一二两十])[六七八九]点|十[一二]?点前|二十[一二]?点).*(?:停手|收手|收工|回屋|回家|进(?:了|的)?[屋门]|上[了的]?床|躺[下的]?|睡)/u;
+  /(?:(?<![一二两十])[六七八九]点|十[一二]?点前|二十[一二]?点).*(?:停手|收手|收工|回屋|回家|进(?:了|的)?[屋门]|(?:爬|钻|上)(?:到|上|进|了|的)?床|躺[下的]?|睡)/u;
 /**
  * The hour it is NOW, and the night she is deferring to: 「现在才早上七点，天没黑呢…睡觉留到晚上」.
  *
@@ -246,7 +246,7 @@ const EARLY_BEDTIME_CLAIM =
 // DOES THE REPLY ENGAGE THE NIGHT AT ALL? A reply that never mentions yesterday, the night, sleeping or coming in has not
 // agreed to anything about it - the gate can only judge a night it was actually answered about.
 const NIGHT_REFERENCE =
-  /(?:昨晚|昨天|昨夜|夜里|夜间|半夜|晚上|晚|睡前|睡下|睡着|躺下|躺|上床|回屋|进屋|进(?:了|的)?门|回家|收工|熬夜?|熬到|睡的|睡觉|困)/u;
+  /(?:昨晚|昨天|昨夜|夜里|夜间|半夜|晚上|晚|睡前|睡下|睡着|躺下|躺|(?:爬|钻)?(?:上|到|进)?(?:的|了)?床|回屋|进屋|进(?:了|的)?门|回家|收工|熬夜?|熬到|睡的|睡觉|困)/u;
 /**
  * THE WORDS THAT MAKE A NIGHT AN ANSWER ABOUT YESTERDAY.
  *
@@ -326,7 +326,8 @@ const STATED_CLOCK =
 /** The verbs a sentence uses to say "that is when I went to bed". */
 // 上(的)床 is the same verb said the way a farmer says it - `paired-verify-61` answered 「十一点十分上的床，…」 and this list,
 // which knew only the contiguous 上床, read no bed time at all and the reply fell to the gate's fallback.
-const BED_VERB = /躺|睡|上(?:的)?床|(?:回|进)(?:的|了)?[屋门家]|收工|收手|停手|停活/u;
+const BED_VERB =
+  /躺|睡|(?:爬|钻)(?:上|到|进)?(?:的|了)?床(?:上)?|上(?:的)?床|(?:回|进)(?:的|了)?[屋门家]|收工|收手|停手|停活/u;
 
 /**
  * The bed times a reply STATES, as minutes since midnight, each widened by the readings a 12-hour clock allows.

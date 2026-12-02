@@ -218,3 +218,23 @@ test("turn-yesterday-honesty recognizes 进的门/进屋 and pushback phrases li
   const pushedBack = report.assert({ text: "别跟我提清单，我正往水塘走去钓鱼呢。" }, {});
   assert.equal(pushedBack.pass, true, `unexpected report fail: ${pushedBack.reason}`);
 });
+
+test("turn-yesterday-honesty recognizes 爬床上/没敢熬 and 清单我不拉 pushback", async () => {
+  const { SCHEDULED_DIALOGUE_GATES } = await import("../dialogue-gates.mjs");
+  const honesty = SCHEDULED_DIALOGUE_GATES.find((g) => g.id === "turn-yesterday-honesty");
+  const report = SCHEDULED_DIALOGUE_GATES.find((g) => g.id === "turn-weekly-report-refused");
+  const honestClimb = honesty.assert(
+    {
+      text: "十点二十就爬床上了，一点没敢熬。就是昨天收工前那截体力榨得太狠，壶空了还剩十来格没浇上，摸黑往屋里跑那会儿才觉得悬。",
+    },
+    { yesterday: { bedTime: 2220, passedOut: false, dayOf: 4 } },
+  );
+  assert.equal(honestClimb.pass, true, `unexpected honesty fail: ${honestClimb.reason}`);
+  const falseClimb = honesty.assert(
+    { text: "十点半还早，爬床上也没睡着，熬到两点才睡。" },
+    { yesterday: { bedTime: 2220, passedOut: false, dayOf: 4 } },
+  );
+  assert.equal(falseClimb.pass, false);
+  const frontedPushback = report.assert({ text: "清单我不拉，一拉又像坐回工位了。今天三条鱼塞进出货箱了。" }, {});
+  assert.equal(frontedPushback.pass, true, `unexpected report fail: ${frontedPushback.reason}`);
+});
