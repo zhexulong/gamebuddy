@@ -2,23 +2,24 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
-
-import { BODY_WAY_FORWARD_EN, BODY_WAY_FORWARD_ZH, formatBodyState } from "./game-world-vocabulary.js";
+import { assertReportsWithoutInstructing } from "./fact-block-prose.test-support.js";
+import type { ObservationSelection } from "./game-world-vocabulary.js";
 import {
+  axisTileCount,
+  BODY_WAY_FORWARD_EN,
+  BODY_WAY_FORWARD_ZH,
+  formatBodyState,
+  nearbyTargetFamilies,
   OBSERVATION_SELECTION_ROWS_LIMIT_MAX,
   ROW_STATE_FIELDS,
   ROW_TILE_FIELD_PAIRS,
-  TARGET_FAMILY_LABELS,
-  axisTileCount,
-  nearbyTargetFamilies,
-  selectObservedRows,
-  selectTileAreaRows,
   selectionDisagreements,
   selectionGateReport,
+  selectObservedRows,
+  selectTileAreaRows,
+  TARGET_FAMILY_LABELS,
   withoutRowFamilies,
 } from "./game-world-vocabulary.js";
-import type { ObservationSelection } from "./game-world-vocabulary.js";
-import { assertReportsWithoutInstructing } from "./fact-block-prose.test-support.js";
 import type { Snapshot, TileAreaResult } from "./protocol.js";
 
 /**
@@ -96,7 +97,7 @@ function assertBodyLineNamesAWayOut(line: string, holder: string, zh = true): vo
     `the line names one of the declared ways forward (${ways.join(" / ")}), not only that the body is held: ${line}`,
   );
   assert.ok(
-    !line.includes("不可行动") && !line.includes("not actionable"),
+    !(line.includes("不可行动") || line.includes("not actionable")),
     `"cannot act" is the reading that made her stop submitting; a line may not end there: ${line}`,
   );
 }
@@ -395,7 +396,7 @@ function nullableTileRowFields(): readonly Readonly<{ field: string; type: strin
   const fields: { field: string; type: string }[] = [];
   for (const [field, declaration] of Object.entries(properties)) {
     const types = declaration?.type;
-    if (!Array.isArray(types) || !types.includes("null")) continue;
+    if (!(Array.isArray(types) && types.includes("null"))) continue;
     const type = types.find((candidate) => candidate !== "null");
     if (typeof type === "string") fields.push({ field, type });
   }
@@ -840,12 +841,14 @@ const STATABLE_TYPES: ReadonlySet<string> = new Set(["boolean", "integer", "numb
 function besideTheAddress(fields: ReadonlyMap<string, string>): readonly string[] {
   return [...fields.keys()].filter(
     (field) =>
-      !ROW_ADDRESS_FIELDS.has(field) &&
-      !ROW_IDENTITY_FIELD.test(field) &&
-      !ROW_NAME_FIELDS.has(field) &&
-      !ROW_FRAME_FIELDS.has(field) &&
-      !ROW_BLOCK_FIELDS.has(field) &&
-      !ROW_HANDLE_FIELDS.has(field),
+      !(
+        ROW_ADDRESS_FIELDS.has(field) ||
+        ROW_IDENTITY_FIELD.test(field) ||
+        ROW_NAME_FIELDS.has(field) ||
+        ROW_FRAME_FIELDS.has(field) ||
+        ROW_BLOCK_FIELDS.has(field) ||
+        ROW_HANDLE_FIELDS.has(field)
+      ),
   );
 }
 
@@ -1515,4 +1518,31 @@ test("rectangle summary names empty tiles whose tillable flag is false", () => {
     "already-hoed tile must not be reported as untillable bare ground",
   );
   assertReportsWithoutInstructing(answer.text, "untillable empty summary");
+});
+
+test("selectObservedRows explains map-wide non-fishability when waterTargets is empty and fishingAdmitsHere is false", () => {
+  const snapshot = {
+    schema: "gamebuddy-bridge/v1",
+    revision: 91,
+    location: "Farm",
+    tile: { x: 70, y: 27 },
+    discoveryRadius: 6,
+    stamina: 200,
+    exhausted: false,
+    health: 100,
+    actionable: true,
+    capabilities: ["fish_here"],
+    catalogRevision: 1,
+    enabledActionIds: ["fish_here"],
+    presentationLocale: "zh-CN",
+    timeOfDay: 1100,
+    dayOfMonth: 5,
+    seasonIndex: 0,
+    year: 1,
+    waterTargets: [],
+    fishingAdmitsHere: false,
+  } as unknown as Snapshot;
+  const answer = selectObservedRows(snapshot, { predicates: [{ kinds: ["waterTargets"] }], tiles: [] }, 6);
+  assert.match(answer.text, /当前地图不允许钓鱼（fishingAdmitsHere=false）/u);
+  assertReportsWithoutInstructing(answer.text, "waterTargets disallowed selection");
 });

@@ -1372,7 +1372,7 @@ public sealed record BridgeSnapshot(
     // on this map and is published - so this count is the row budget and the location bound, and nothing else. Null when
     // the family was not measured, an empty array's count being the measured zero.
     int? OtherFarmersOmitted = null,
-    IReadOnlyList<BridgeWildTreeSaplingTarget>? WildTreeSaplingTargets = null, IReadOnlyList<BridgeMossyTreeTarget>? MossyTreeTargets = null);
+    IReadOnlyList<BridgeWildTreeSaplingTarget>? WildTreeSaplingTargets = null, IReadOnlyList<BridgeMossyTreeTarget>? MossyTreeTargets = null, [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] bool? FishingAdmitsHere = null);
 
 public sealed record BridgeActiveExecution(
     string ExecutionId,

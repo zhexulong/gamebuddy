@@ -1006,10 +1006,14 @@ function composeNearbyTargets(world: Snapshot, freshness: TargetFreshness = NO_T
     );
   }
   // A family the snapshot published as EMPTY belongs to the "nothing here" line - except the family whose emptiness is
-  // itself a statement about what was WITHHELD (`otherFarmersOmitted`): that one carries its own sentence above, and
-  // listing it here as well would say "there is nobody" about a count that says there is.
+  // itself a statement about what was WITHHELD (`otherFarmersOmitted`), or `waterTargets` when `fishingAdmitsHere` is
+  // explicitly `false` (the whole location forbids fishing, rather than nearby lacking shore tiles).
+  const fishingDisallowed = world.fishingAdmitsHere === false;
+  if (fishingDisallowed)
+    lines.push("钓鱼: 当前地图不允许钓鱼（这里的水域不能下竿，fish_here 在这张图上不会有可下竿的水面）");
   const empty = families
     .filter((family) => family.total === 0 && family.rendered === undefined)
+    .filter((family) => !(fishingDisallowed && family.family === "waterTargets"))
     .map((family) => family.label);
   if (empty.length > 0) {
     const named = empty.slice(0, MAX_COUNTED_FAMILIES_NAMED);

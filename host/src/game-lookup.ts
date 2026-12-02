@@ -567,6 +567,13 @@ function affordances(snapshot: Snapshot, surface: readonly AffordanceAction[]): 
       // answers. Bounded like the groups, and `notMeasuredOmitted` counts what the bound dropped.
       notMeasured: boundedNotMeasured.rows,
       notMeasuredOmitted: boundedNotMeasured.omitted,
+      ...(snapshot.fishingAdmitsHere === false
+        ? {
+            fishingAdmitsHere: false as const,
+            fishingNote:
+              "location_cannot_fish_here: this location does not allow fishing; waterTargets stays empty across the whole map and fish_here requires a location that admits fishing.",
+          }
+        : {}),
       ...(groups.length === 0
         ? {
             nothing_actionable_here: emptyAnswerReason(consumers.size, consumers.size - notMeasured.length),

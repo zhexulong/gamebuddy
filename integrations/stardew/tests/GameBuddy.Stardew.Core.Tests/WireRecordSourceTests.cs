@@ -124,6 +124,7 @@ public sealed class WireRecordSourceTests
             .ToArray();
 
         fields.Should().Contain("SleepAdmitsHere", "the field `251b0da0` published is a field of the record");
+        fields.Should().Contain("FishingAdmitsHere", "the map-level fishing admission flag must be published on BridgeSnapshot");
         fields.Should().NotContain(new[] { "Condition", "JsonIgnore", "JsonIgnoreCondition", "WhenWritingNull" });
         fields.Should().OnlyHaveUniqueItems("two members with one name would zip against the construction site twice");
     }

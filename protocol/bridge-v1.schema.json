@@ -2946,6 +2946,12 @@
             "null"
           ]
         },
+        "fishingAdmitsHere": {
+          "type": [
+            "boolean",
+            "null"
+          ]
+        },
         "capabilities": {
           "type": "array",
           "items": {

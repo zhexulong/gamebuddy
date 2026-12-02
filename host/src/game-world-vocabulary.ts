@@ -2558,7 +2558,7 @@ export function selectObservedRows(
     const insidePublicationWindow =
       readableActor &&
       withinDiscoveryWindow(actor as Readonly<{ x: number; y: number }>, { x, y }, snapshot.discoveryRadius);
-    if (!insideExtent || !insidePublicationWindow) tilesUnreadable.add(key);
+    if (!(insideExtent && insidePublicationWindow)) tilesUnreadable.add(key);
   }
   const unreadableNamed = [...tilesUnreadable]
     .sort((left, right) => left.localeCompare(right, "en", { numeric: true }))
@@ -2582,7 +2582,10 @@ export function selectObservedRows(
     spelling: selectionSpelling(selection, named.size),
     text: "",
   });
-  return Object.freeze({ ...answer, text: renderSelectionAnswer(answer, snapshot.revision) });
+  return Object.freeze({
+    ...answer,
+    text: renderSelectionAnswer(answer, snapshot.revision, snapshot.fishingAdmitsHere),
+  });
 }
 
 /** How one kind's picked rows are classified: the three zeroes, plus the one non-zero answer. */
@@ -2651,7 +2654,11 @@ function selectionSpelling(selection: ObservationSelection, namedTileCount: numb
  * family the request put in scope is accounted for: rows it picked, or the "nothing here" line, or `未测`, or the
  * extent sentence. A family that printed nothing would be the one omission this block cannot have.
  */
-function renderSelectionAnswer(answer: FamilySelectionAnswer, revision: number): string {
+function renderSelectionAnswer(
+  answer: FamilySelectionAnswer,
+  revision: number,
+  fishingAdmitsHere?: boolean | null,
+): string {
   const lines: string[] = [];
   const named = answer.tiles.named;
   const conditions = answer.tiles.kindOnlyConditions;
@@ -2712,6 +2719,13 @@ function renderSelectionAnswer(answer: FamilySelectionAnswer, revision: number):
   if (answer.kindsOutsideScope > 0)
     lines.push(`按 kind 过滤掉的还有 ${String(answer.kindsOutsideScope)} 类有行，不在本次选择里。`);
   if (totalRows === 0) lines.push(verdictSentence(answer));
+  if (
+    fishingAdmitsHere === false &&
+    answer.kinds.some((kind) => kind.kind === "waterTargets" && kind.coverage === "empty")
+  )
+    lines.push(
+      "说明：当前地图不允许钓鱼（fishingAdmitsHere=false），整张地图都不会发布可下竿的水面；这一类目标只会在允许钓鱼的户外水域出现。",
+    );
   return lines.join("\n");
 }
 

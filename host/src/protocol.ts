@@ -365,6 +365,13 @@ export type Snapshot = Readonly<{
    * snapshots omit it.
    */
   sleepAdmitsHere?: boolean | null;
+  /**
+   * Whether the engine admits fishing in the current location (`location.canFishHere()`).
+   *
+   * `DiscoverWaterTargets` returns `[]` when this is `false`, so without it Standard Farm ponds appear as an
+   * empty local search rather than a map that does not admit fishing. Absent when no world is ready.
+   */
+  fishingAdmitsHere?: boolean | null;
   capabilities: readonly string[];
   catalogRevision: number;
   enabledActionIds: readonly string[];
@@ -2436,6 +2443,7 @@ export const SNAPSHOT_KEYS = [
   "inventorySlots",
   "actionable",
   "sleepAdmitsHere",
+  "fishingAdmitsHere",
   "capabilities",
   "catalogRevision",
   "pendingLevelUps",
@@ -4659,6 +4667,10 @@ function acceptedDailyQuestVerdict(value: Record<string, unknown>): string | nul
     : null;
 }
 
+function isOptionalBoolean(value: unknown): boolean {
+  return value === undefined || value === null || typeof value === "boolean";
+}
+
 function diagnoseSnapshot(value: Record<string, unknown>): string {
   const familyVerdict = firstSnapshotFamilyVerdict(value);
   if (familyVerdict !== null) return familyVerdict;
@@ -4695,12 +4707,8 @@ function diagnoseSnapshot(value: Record<string, unknown>): string {
   if (typeof value.actionable !== "boolean") return "invalid_snapshot:actionable";
   // The night's location verdict, which the projection's Sleep line reads: a number here would be read as a verdict by
   // a `=== true` test and silently refuse a night the executor admits.
-  if (
-    value.sleepAdmitsHere !== undefined &&
-    value.sleepAdmitsHere !== null &&
-    typeof value.sleepAdmitsHere !== "boolean"
-  )
-    return "invalid_snapshot:sleepAdmitsHere";
+  if (!isOptionalBoolean(value.sleepAdmitsHere)) return "invalid_snapshot:sleepAdmitsHere";
+  if (!isOptionalBoolean(value.fishingAdmitsHere)) return "invalid_snapshot:fishingAdmitsHere";
   if (!isBcp47Locale(value.presentationLocale)) return "invalid_snapshot:presentationLocale";
   // Time context: bounded non-negative integers, so no consumer can be handed a
   // nonsense clock. Zero is the "unknown" value the Mod uses when the world is
@@ -4859,9 +4867,8 @@ function snapshotDecisionScalarsAccepted(value: Record<string, unknown>): boolea
     (value.actorDispositionActionOwned === undefined || typeof value.actorDispositionActionOwned === "boolean") &&
     isFiniteNumber(value.health) &&
     typeof value.actionable === "boolean" &&
-    (value.sleepAdmitsHere === undefined ||
-      value.sleepAdmitsHere === null ||
-      typeof value.sleepAdmitsHere === "boolean") &&
+    isOptionalBoolean(value.sleepAdmitsHere) &&
+    isOptionalBoolean(value.fishingAdmitsHere) &&
     (value.currentTool === undefined || value.currentTool === null || typeof value.currentTool === "string") &&
     // The tool slot and the item occupying it, the pair `currentTool` is answered with: a slot is a non-negative
     // integer and the occupant is a qualified id or absent. Both were named only by the diagnostic.

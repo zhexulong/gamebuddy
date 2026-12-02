@@ -4,7 +4,7 @@ import { dirname, join } from "node:path";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
 
-import { FACT_PRODUCER, CompanionEventPump, MAX_BATCH_BYTES, type WorldFact } from "./event-pump.js";
+import { CompanionEventPump, FACT_PRODUCER, MAX_BATCH_BYTES, type WorldFact } from "./event-pump.js";
 import { assertReportsWithoutInstructing } from "./fact-block-prose.test-support.js";
 import {
   ADDRESSABLE_FACTS_HEAD,
@@ -13,10 +13,11 @@ import {
   composeWorldState,
   FACT_BRIEF_BLOCKS,
   provedGoneTargets,
-  WORLD_STATE_STALE_TURNS,
   unchangedWorldAnswer,
+  WORLD_STATE_STALE_TURNS,
   worldStateStaleCode,
 } from "./fact-brief.js";
+import { buildGameCompanionSystemPrompt } from "./game-surface-prompt-floor.js";
 import { createStardewObservationTools } from "./game-tools.js";
 import {
   MAX_TARGET_FAMILIES_SHOWN,
@@ -24,15 +25,14 @@ import {
   nearbyTargetFamilies,
   TARGET_FAMILY_LABELS,
 } from "./game-world-vocabulary.js";
+import { DEFAULT_IDENTITY_PROFILE } from "./identity-profile.js";
 import {
   DECISION_FIELD_RANK,
+  derivedEvidenceCeiling,
   MAX_WORLD_FACT_LINES,
   MODEL_FIELD_CEILINGS,
-  derivedEvidenceCeiling,
   type ModelVisibleField,
 } from "./model-field-budget.js";
-import { buildGameCompanionSystemPrompt } from "./game-surface-prompt-floor.js";
-import { DEFAULT_IDENTITY_PROFILE } from "./identity-profile.js";
 import { EXECUTION_REQUEST_ARGUMENT_RULES, SNAPSHOT_KEYS, type Snapshot } from "./protocol.js";
 
 /**
@@ -2339,8 +2339,8 @@ test("a_settlement_does_not_say_what_is_left: every settlement states its own re
       return;
     }
     if (remaining === undefined) {
-      if (!clause.includes("未测")) silent.push(`${programId}:clause says nothing about what could not be measured`);
-      else saysUnmeasured.push(programId);
+      if (clause.includes("未测")) saysUnmeasured.push(programId);
+      else silent.push(`${programId}:clause says nothing about what could not be measured`);
       return;
     }
     if (remaining === 0) {
@@ -2511,9 +2511,8 @@ test("a_chore_is_read_from_its_field: a settlement names its chore without any s
 
     // (a) THE FIELD ALONE: the detail says nothing about a chore, and the settlement's remainder still names the family.
     const fieldOnly = clauseFor(`plan_field_${family}`, { ...named, evidence: HARVEST_DETAIL, chore: family }, family);
-    if (!fieldOnly.includes("2 处") || !fieldOnly.includes(label))
-      findings.push(`${family}:field-only ${JSON.stringify(fieldOnly)}`);
-    else read += 1;
+    if (fieldOnly.includes("2 处") && fieldOnly.includes(label)) read += 1;
+    else findings.push(`${family}:field-only ${JSON.stringify(fieldOnly)}`);
 
     // (b) AND THE STRINGS CANNOT MOVE IT. This detail has a space in the clause (`chore =`), its pairs are reordered, and
     // the family it names is a DIFFERENT one - the three shapes a scanning reader answered differently on.
@@ -2521,8 +2520,7 @@ test("a_chore_is_read_from_its_field: a settlement names its chore without any s
     const hostile = `tile = 60,9 ; chore = ${otherFamily} ; crop=474 ; chore=${otherFamily}`;
     const unscannable = clauseFor(`plan_hostile_${family}`, { ...named, evidence: hostile, chore: family }, family);
     if (
-      !unscannable.includes("2 处") ||
-      !unscannable.includes(label) ||
+      !(unscannable.includes("2 处") && unscannable.includes(label)) ||
       unscannable.includes(TARGET_FAMILY_LABELS[otherFamily] ?? otherFamily)
     )
       findings.push(`${family}:unscannable ${JSON.stringify(unscannable)}`);
@@ -2534,9 +2532,8 @@ test("a_chore_is_read_from_its_field: a settlement names its chore without any s
       { ...named, state: "partially_succeeded", evidence: HARVEST_DETAIL, chore: family },
       family,
     );
-    if (!partial.includes("2 处") || !partial.includes(label))
-      findings.push(`${family}:partial ${JSON.stringify(partial)}`);
-    else read += 1;
+    if (partial.includes("2 处") && partial.includes(label)) read += 1;
+    else findings.push(`${family}:partial ${JSON.stringify(partial)}`);
 
     // (d) NO FALLBACK: this node's strings name the family the old way, in both of the shapes a settlement can state it,
     // and carry no field. A reader that fell back to the string would count a family the Mod never typed.
@@ -2549,9 +2546,8 @@ test("a_chore_is_read_from_its_field: a settlement names its chore without any s
       },
       family,
     );
-    if (!stringsOnly.includes("未测（这一份结算没说是哪一类活）"))
-      findings.push(`${family}:strings-only ${JSON.stringify(stringsOnly)}`);
-    else honest += 1;
+    if (stringsOnly.includes("未测（这一份结算没说是哪一类活）")) honest += 1;
+    else findings.push(`${family}:strings-only ${JSON.stringify(stringsOnly)}`);
 
     // (e) THE STATE RULE SURVIVES THE FIELD: a step that proved no effect finished no chore, whatever the frame says.
     const unproved = clauseFor(
@@ -2559,9 +2555,8 @@ test("a_chore_is_read_from_its_field: a settlement names its chore without any s
       { ...named, state: "failed", evidence: HARVEST_DETAIL, chore: family },
       family,
     );
-    if (!unproved.includes("未测（这一份结算没说是哪一类活）"))
-      findings.push(`${family}:unproved ${JSON.stringify(unproved)}`);
-    else honest += 1;
+    if (unproved.includes("未测（这一份结算没说是哪一类活）")) honest += 1;
+    else findings.push(`${family}:unproved ${JSON.stringify(unproved)}`);
   }
 
   // (f) A REAL HARVEST IS COUNTED, not merely un-refused: one crop off a three-crop reading says TWO left.
@@ -2625,3 +2620,35 @@ function modSource(relative: string): string {
   );
   return readFileSync(path, "utf8");
 }
+
+test("fishingAdmitsHere=false explains map-wide non-fishability instead of listing waterTargets as locally absent", () => {
+  const disallowed = composeWorldState({
+    revision: 10,
+    ageTurns: 0,
+    ageMs: 0,
+    contentAgeMs: 0,
+    snapshot: {
+      ...seedWorld({ waterTargets: [], harvestTargets: [] }),
+      location: "Farm",
+      fishingAdmitsHere: false,
+    },
+  });
+  assert.match(disallowed, /钓鱼:\s*当前地图不允许钓鱼/u);
+  assert.doesNotMatch(disallowed, /这一带没有：[^\n]*可下竿的水面/u);
+  assert.match(disallowed, /这一带没有：[^\n]*可收的作物/u);
+  assertReportsWithoutInstructing(disallowed, "fishingAdmitsHere=false world-state");
+
+  const allowedButFar = composeWorldState({
+    revision: 11,
+    ageTurns: 0,
+    ageMs: 0,
+    contentAgeMs: 0,
+    snapshot: {
+      ...seedWorld({ waterTargets: [] }),
+      location: "Town",
+      fishingAdmitsHere: true,
+    },
+  });
+  assert.doesNotMatch(allowedButFar, /当前地图不允许钓鱼/u);
+  assert.match(allowedButFar, /这一带没有：[^\n]*可下竿的水面/u);
+});

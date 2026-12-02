@@ -567,3 +567,12 @@ test("the same snapshot and surface answer the same bytes twice", () => {
     JSON.stringify(lookUp(withTargets, "affordances", "", AFFORDANCE_SURFACE)),
   );
 });
+
+test("affordances reports fishingAdmitsHere=false when the current map forbids fishing", () => {
+  const disallowed = lookUp(farmWith({ waterTargets: [], fishingAdmitsHere: false }), "affordances", "fish", [
+    { actionId: "fish_here", targetFamily: "waterTargets" },
+  ]);
+  assert.ok("answer" in disallowed);
+  assert.equal(disallowed.answer.fishingAdmitsHere, false);
+  assert.match(String(disallowed.answer.fishingNote), /location_cannot_fish_here/u);
+});
