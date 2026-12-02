@@ -34,10 +34,12 @@ const TWIG_ITEM_ID = "(O)294";
  *   3. the removed object's own identity comes back as the drop the native path created
  *      for it (the axe/pickaxe drop the removed object), so the receipt reports what the
  *      game did with it;
- *   4. a WRONG TOOL is a named refusal, not a silent no-op: the native branch removes a
- *      twig only with an axe, so naming a pickaxe for that exact object must be refused
- *      and must leave the world untouched;
- *   5. a stale target and an empty tool slot are refused too, each with its own code.
+ *   4. a mismatched `expectedTargetId` on a live object refuses `remove_placed_item_target_changed`
+ *      and leaves the object untouched, and a stale target on an empty tile refuses
+ *      `remove_placed_item_target_not_found`;
+ *   5. omitting `expectedTargetId` on the twig (`IsTwig() && t is Axe`) while holding
+ *      the pickaxe resolves BOTH the live twig target (`twig.targetId`) and the axe
+ *      from the pack (`ResolvesToolSlotAtExecution`), removing the twig.
  */
 export async function runRemovePlacedItemSmoke(client, receipts, _config, { terminalTimeoutMs = 5_000 } = {}) {
   const trace = [];
@@ -47,41 +49,41 @@ export async function runRemovePlacedItemSmoke(client, receipts, _config, { term
     const target = chooseExistingObject(snapshot, PLACED_ITEM_ID, "remove_placed_item");
     const twig = chooseExistingObject(snapshot, TWIG_ITEM_ID, "remove_placed_item");
 
-    // Negative 1 first, because it must be refused BEFORE the removable object is gone.
+    // Negative 1 first: a wrong expectedTargetId on the live twig must be refused BEFORE either object is gone.
     const pickaxeSlot = (await equipTool(client, receipts, trace, "pickaxe", terminalTimeoutMs)).slot;
-    const wrongToolRequestId = `native_local_remove_placed_item_wrong_tool_${Date.now()}`;
-    const wrongToolAccepted = await executeFreshAfterReobserve(client, {
-      requestId: wrongToolRequestId,
-      idempotencyKey: `${wrongToolRequestId}_idem`,
+    const wrongTargetRequestId = `native_local_remove_placed_item_wrong_target_${Date.now()}`;
+    const wrongTargetAccepted = await executeFreshAfterReobserve(client, {
+      requestId: wrongTargetRequestId,
+      idempotencyKey: `${wrongTargetRequestId}_idem`,
       action: ACTION,
-      args: { x: twig.x, y: twig.y, slot: pickaxeSlot, expectedTargetId: twig.targetId },
+      args: { x: twig.x, y: twig.y, slot: pickaxeSlot, expectedTargetId: "placed_item_0000000000000000" },
       snapshot: await observeFresh(client, { actionable: true }),
       timeoutMs: 30_000,
     });
-    const wrongToolTerminal = await waitForTerminal(receipts, wrongToolAccepted, terminalTimeoutMs);
+    const wrongTargetTerminal = await waitForTerminal(receipts, wrongTargetAccepted, terminalTimeoutMs);
     trace.push({
-      step: "remove_wrong_tool",
+      step: "remove_wrong_target",
       action: ACTION,
       target: twig.targetId,
       tool: "pickaxe",
-      receipt: summarizeReceipt(wrongToolTerminal),
+      receipt: summarizeReceipt(wrongTargetTerminal),
     });
     if (
-      wrongToolTerminal.state !== "rejected" ||
-      wrongToolTerminal.reasonCode !== "remove_placed_item_tool_cannot_remove_target"
+      wrongTargetTerminal.state !== "rejected" ||
+      wrongTargetTerminal.reasonCode !== "remove_placed_item_target_changed"
     )
       throw new Error(
-        `remove_placed_item_wrong_tool_not_refused:${wrongToolTerminal.state}/${wrongToolTerminal.reasonCode};item=${twig.qualifiedItemId};tool=pickaxe;slot=${pickaxeSlot};tile=${twig.x},${twig.y}`,
+        `remove_placed_item_wrong_target_not_refused:${wrongTargetTerminal.state}/${wrongTargetTerminal.reasonCode};item=${twig.qualifiedItemId};slot=${pickaxeSlot};tile=${twig.x},${twig.y}`,
       );
 
-    const afterWrongTool = await observeFresh(client, { actionable: true });
-    assertRequiredCapabilities(afterWrongTool, REQUIRED_CAPABILITIES);
-    if (existingObjectAt(afterWrongTool, twig.x, twig.y)?.targetId !== twig.targetId)
-      throw new Error(`remove_placed_item_wrong_tool_moved_world:${twig.x},${twig.y}`);
+    const afterWrongTarget = await observeFresh(client, { actionable: true });
+    assertRequiredCapabilities(afterWrongTarget, REQUIRED_CAPABILITIES);
+    if (existingObjectAt(afterWrongTarget, twig.x, twig.y)?.targetId !== twig.targetId)
+      throw new Error(`remove_placed_item_wrong_target_moved_world:${twig.x},${twig.y}`);
 
     // The removable object itself, through the axe.
     const axeSlot = (await equipTool(client, receipts, trace, "axe", terminalTimeoutMs)).slot;
-    const freshTarget = chooseExistingObject(afterWrongTool, PLACED_ITEM_ID, "remove_placed_item");
+    const freshTarget = chooseExistingObject(afterWrongTarget, PLACED_ITEM_ID, "remove_placed_item");
     if (freshTarget.targetId !== target.targetId)
       throw new Error(`remove_placed_item_target_changed_before_request:${target.targetId}:${freshTarget.targetId}`);
     const requestId = `native_local_remove_placed_item_${Date.now()}`;
@@ -90,7 +92,7 @@ export async function runRemovePlacedItemSmoke(client, receipts, _config, { term
       idempotencyKey: `${requestId}_idem`,
       action: ACTION,
       args: { x: freshTarget.x, y: freshTarget.y, slot: axeSlot, expectedTargetId: freshTarget.targetId },
-      snapshot: afterWrongTool,
+      snapshot: afterWrongTarget,
       timeoutMs: 30_000,
     });
     const terminal = await waitForTerminal(receipts, accepted, terminalTimeoutMs);
@@ -150,39 +152,45 @@ export async function runRemovePlacedItemSmoke(client, receipts, _config, { term
         `remove_placed_item_stale_target_not_refused:${staleTerminal.state}/${staleTerminal.reasonCode};tile=${freshTarget.x},${freshTarget.y};slot=${axeSlot}`,
       );
 
-    // Negative 3: the still-present twig, named through a slot that holds no tool at all.
+    // Positive 2: omit expectedTargetId and hold Pickaxe while clearing the twig;
+    // the handler must mint the target identity on the live tile AND select the Axe from the pack.
+    await equipTool(client, receipts, trace, "pickaxe", terminalTimeoutMs);
     const unchanged = await observeFresh(client, { actionable: true });
     assertRequiredCapabilities(unchanged, REQUIRED_CAPABILITIES);
-    const emptySlot = firstNonToolSlot(unchanged);
-    const emptySlotRequestId = `native_local_remove_placed_item_empty_slot_${Date.now()}`;
-    const emptySlotAccepted = await executeFreshAfterReobserve(client, {
-      requestId: emptySlotRequestId,
-      idempotencyKey: `${emptySlotRequestId}_idem`,
+    const twigRequestId = `native_local_remove_placed_item_twig_auto_${Date.now()}`;
+    const twigAccepted = await executeFreshAfterReobserve(client, {
+      requestId: twigRequestId,
+      idempotencyKey: `${twigRequestId}_idem`,
       action: ACTION,
-      args: { x: twig.x, y: twig.y, slot: emptySlot, expectedTargetId: twig.targetId },
+      args: { x: twig.x, y: twig.y, slot: pickaxeSlot },
       snapshot: unchanged,
       timeoutMs: 30_000,
     });
-    const emptySlotTerminal = await waitForTerminal(receipts, emptySlotAccepted, terminalTimeoutMs);
+    const twigTerminal = await waitForTerminal(receipts, twigAccepted, terminalTimeoutMs);
     trace.push({
-      step: "remove_empty_slot",
+      step: "remove_twig_auto_resolved",
       action: ACTION,
       target: twig.targetId,
-      slot: emptySlot,
-      receipt: summarizeReceipt(emptySlotTerminal),
+      slot: pickaxeSlot,
+      receipt: summarizeReceipt(twigTerminal),
     });
-    if (
-      emptySlotTerminal.state !== "rejected" ||
-      emptySlotTerminal.reasonCode !== "remove_placed_item_tool_not_equipped_in_requested_slot"
-    )
+    if (twigTerminal.state !== "succeeded" || twigTerminal.reasonCode !== "placed_item_removed")
       throw new Error(
-        `remove_placed_item_empty_slot_not_refused:${emptySlotTerminal.state}/${emptySlotTerminal.reasonCode};slot=${emptySlot};slot_item=${describeSlot(unchanged, emptySlot)}`,
+        `remove_placed_item_twig_auto_failed:${twigTerminal.state}/${twigTerminal.reasonCode};tile=${twig.x},${twig.y};slot=${pickaxeSlot}`,
       );
+
+    const twigEvidence = parseEvidence(twigTerminal.evidence);
+    assertEvidence(twigEvidence, "item", twig.qualifiedItemId);
+    assertEvidence(twigEvidence, "tool_kind", "axe");
+    assertEvidence(twigEvidence, "removed", "true");
+    assertEvidence(twigEvidence, "tile_object_after", "none");
+    assertEvidence(twigEvidence, "target", twig.targetId);
 
     const final = await observeFresh(client, { actionable: true });
     assertRequiredCapabilities(final, REQUIRED_CAPABILITIES);
-    if (existingObjectAt(final, twig.x, twig.y)?.targetId !== twig.targetId)
-      throw new Error(`remove_placed_item_empty_slot_moved_world:${twig.x},${twig.y}`);
+    const twigAfter = existingObjectAt(final, twig.x, twig.y);
+    if (twigAfter != null)
+      throw new Error(`remove_placed_item_twig_world_unchanged:${twigAfter.targetId};tile=${twig.x},${twig.y}`);
 
     return {
       state: "passed",
@@ -194,9 +202,12 @@ export async function runRemovePlacedItemSmoke(client, receipts, _config, { term
       tool: { kind: "axe", slot: axeSlot },
       drops,
       negative: {
-        wrongTool: wrongToolTerminal.reasonCode,
+        wrongTarget: wrongTargetTerminal.reasonCode,
         staleTarget: staleTerminal.reasonCode,
-        emptySlot: emptySlotTerminal.reasonCode,
+      },
+      twigAutoResolved: {
+        target: twigEvidence.target,
+        toolKind: twigEvidence.tool_kind,
       },
       evidence,
       receipt: summarizeReceipt(terminal),
@@ -267,21 +278,6 @@ function existingObjectAt(snapshot, x, y) {
       (entry) => isProjectionEntry(entry) && entry.kind !== "placement_candidate" && entry.x === x && entry.y === y,
     ) ?? null
   );
-}
-
-/** The first backpack slot the Mod did not report as holding a tool. */
-function firstNonToolSlot(snapshot) {
-  const slots = Number.isSafeInteger(snapshot.inventorySlots) ? snapshot.inventorySlots : 0;
-  const toolSlots = new Set((snapshot.toolSlots ?? []).map((entry) => entry?.slot));
-  for (let slot = 0; slot < slots; slot += 1) if (!toolSlots.has(slot)) return slot;
-  throw new Error(
-    `remove_placed_item_no_non_tool_slot:inventorySlots=${slots};toolSlots=${describeToolSlots(snapshot)}`,
-  );
-}
-
-function describeSlot(snapshot, slot) {
-  const tool = (snapshot.toolSlots ?? []).find((entry) => entry?.slot === slot);
-  return tool?.label ?? "non_tool_or_empty";
 }
 
 function describeToolSlots(snapshot) {
