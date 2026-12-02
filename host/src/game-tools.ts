@@ -376,8 +376,8 @@ function readSelectionFields(params: unknown): Parsed<Readonly<Record<string, un
 }
 
 /** `limit`: how many rows of each kind are listed. The rest are counted, never dropped. */
-function readSelectionLimit(raw: unknown, defaultLimit = MAX_TARGET_TILES_SHOWN): Parsed<number> {
-  if (raw === undefined) return { ok: true, value: defaultLimit };
+function readSelectionLimit(raw: unknown): Parsed<number> {
+  if (raw === undefined) return { ok: true, value: MAX_TARGET_TILES_SHOWN };
   const asked = readSmallInteger(raw);
   if (asked === undefined || asked < 1 || asked > OBSERVATION_SELECTION_ROWS_LIMIT_MAX)
     return refused(
@@ -1671,7 +1671,7 @@ export const DECLARED_ACTION_TOOL_DESCRIPTIONS: Readonly<Record<StardewDescripto
     break_resource_clump:
       "Use the Axe or Pickaxe a large stump, hollow log, boulder or meteorite demands on it, one call swinging until the clump is gone. x, y and expectedTargetId must be copied exactly from the debrisTargets entries of the MOST RECENT observe result - never invent or guess coordinates. There is no slot to name: the handler selects the tool the clump's own switch requires and restores the previous selection, and a pack that cannot supply the level it needs is refused by name (`clump_tool_too_weak`). Success is the clump GONE, not the swing's return value.",
     break_rock:
-      "Use one equipped basic Pickaxe swing on a live ordinary breakable stone. slot, x, y and expectedTargetId must be copied exactly from the rockSourceTargets entries of the MOST RECENT observe result for the current location (never invent or guess coordinates). Drops and pickup are separate actions.",
+      "Swing a basic Pickaxe on a live ordinary breakable stone. The Mod selects a Pickaxe from the pack and restores the previous selection on exit, so slot is optional; x, y and expectedTargetId must be copied from rockSourceTargets of the MOST RECENT observe result. Drops and pickup are separate actions.",
     build_farm_building:
       "Commission a farm building at a site the game itself accepts. Read the opaque target id, its tile, the `buildingType`, the `buildCost` and the `buildDays` from the `farmBuildingTargets` entries of the most recent observation - the site carries the type, so name the site and never a bare structure. The commission charges the build cost and the materials the game declares, and the terminal is a building standing on that site with a durable id; a site the game no longer accepts, or that you cannot afford or supply, is refused by name rather than built.",
     chest_retrieve:
@@ -1679,13 +1679,13 @@ export const DECLARED_ACTION_TOOL_DESCRIPTIONS: Readonly<Record<StardewDescripto
     chest_store:
       "Move one carried inventory stack into a reachable chest. chestId and expectedQualifiedItemId must be copied from the MOST RECENT observe result for the current location: chestId is the `chestId` of one `chests` entry, which already names that container's location and tile, and expectedQualifiedItemId is the `qualifiedItemId` of the carried stack you mean. There is no x, y, expectedTargetId or slot to send - the container is the whole address, and the body takes the first stack of that item in the backpack and names the slot it moved in the receipt. No ItemGrabMenu is opened. Refused chest_target_changed when no live container answers to chestId, and item_not_owned_in_slot when the backpack holds none of that item by then. Returns chest_stored with the exact stack conservation evidence.",
     chop_stump:
-      "Chop one live ordinary tree that is already a stump with the equipped Axe. slot, x, y and expectedTargetId must be copied exactly from the treeStumpTargets entries of the MOST RECENT observe result for the current location (never invent or guess coordinates). The Mod swings the native axe until the stump is cleared. Returns stump_cleared. A mature standing tree is stardew_chop_tree, not this action.",
+      "Chop one live ordinary tree that is already a stump. The Mod selects an Axe from the pack, swings until the stump is cleared, and restores the previous selection (slot optional). x, y and expectedTargetId must be copied from treeStumpTargets of the MOST RECENT observe result. Returns stump_cleared. A mature standing tree is stardew_chop_tree, not this action.",
     clear_tree_sapling:
-      "Clear one live growing wild Tree seed or sapling (growthStage 0-4) with the equipped Axe. slot, x, y and expectedTargetId must be copied from the wildTreeSaplingTargets entries of the MOST RECENT observe result for the current location. The Mod swings the native axe until the sapling is removed. Returns tree_sapling_cleared. A mature standing tree is stardew_chop_tree.",
+      "Clear one live growing wild Tree seed or sapling (growthStage 0-4). The Mod selects an Axe from the pack, swings until removed, and restores the previous selection (slot optional). x, y and expectedTargetId must be copied from wildTreeSaplingTargets of the MOST RECENT observe result. Returns tree_sapling_cleared.",
     harvest_tree_moss:
-      "Harvest moss from one mature mossy tree with the equipped scythe without felling the tree (including tapped trees). slot, x, y and expectedTargetId must be copied exactly from the mossyTreeTargets entries of the MOST RECENT observe result for the current location. Returns tree_moss_harvested.",
+      "Harvest moss from one mature mossy tree without felling it (including tapped trees). The Mod selects a Scythe from the pack and restores the previous selection (slot optional); x, y and expectedTargetId must be copied from mossyTreeTargets of the MOST RECENT observe result. Returns tree_moss_harvested.",
     chop_tree:
-      "Chop one live ordinary mature tree. The Mod keeps swinging the equipped Axe until the tree is felled and reports how many swings it took, so one call completes the chop. slot, x, y and expectedTargetId must be copied exactly from the treeChopSourceTargets entries of the MOST RECENT observe result for the current location (never invent or guess coordinates). Only the felled tree in the authoritative receipt determines completion.",
+      "Chop one live ordinary mature tree. The Mod selects an Axe from the pack, keeps swinging until felled, and restores the previous selection (slot optional). x, y and expectedTargetId must be copied from treeChopSourceTargets of the MOST RECENT observe result. Only the felled tree in the receipt determines completion.",
     claim_mail_attachment:
       "Claim whatever is waiting in a mailbox. x, y and expectedTargetId must be copied exactly from the mailboxTargets entry of the MOST RECENT observe result; the target id binds the location, the tile and the pending letter, so a stale id is refused rather than claiming the next letter. A letter whose %item attachment has to be delivered is completed with the native letter exit, not discarded.",
     claim_museum_reward:
@@ -1695,7 +1695,7 @@ export const DECLARED_ACTION_TOOL_DESCRIPTIONS: Readonly<Record<StardewDescripto
     clear_fish_pond:
       "Empty a built fish pond of every occupant through the pond own clearing settlement. Read the opaque target id, its tile, the pond type, the occupant count and the fish type from the `fishPondTargets` projection. The fish are NOT destroyed: each one is put on the ground as debris for you to collect, and the pond itself is reset and must be restocked from scratch. An empty pond is never advertised, and one that was already emptied refuses by name (pond_already_empty) rather than clearing nothing and calling it a success.",
     clear_hoedirt:
-      "Use one equipped Basic Pickaxe hit on live adjacent empty ground HoeDirt. slot, x, y and expectedTargetId must be copied exactly from the clearHoeDirtTargets entries of the MOST RECENT observe result for the current location (never invent or guess coordinates). Crops, IndoorPots, drops, and pickup are excluded.",
+      "Use a Basic Pickaxe hit on live adjacent empty ground HoeDirt; the Mod selects a Pickaxe from the pack and restores the previous selection (slot optional). x, y and expectedTargetId must be copied from clearHoeDirtTargets of the MOST RECENT observe result. Crops, IndoorPots, drops, and pickup are excluded.",
     collect_animal_product:
       "Use the live compatible Farmhand-owned tool on a live ready animal-product target. slot, x, y and expectedTargetId must be copied exactly from the animalProductTargets entries of the MOST RECENT observe result for the current location (never invent or guess coordinates). Native animation and receipt determine completion.",
     collect_building_chest_output:
@@ -1709,13 +1709,13 @@ export const DECLARED_ACTION_TOOL_DESCRIPTIONS: Readonly<Record<StardewDescripto
     craft_item:
       "Craft one learned recipe from the Farmhand's own inventory. expectedTargetId must be copied exactly from the craftingRecipeTargets entries of the MOST RECENT observe result (never invent or guess a recipe). A targetId is the canonical recipe identity, not its display name. An unknown or unlearned recipe fails closed. Items that do not fit are dropped on the ground rather than lost, and the receipt reports the exact conservation evidence. Returns crafted_item_created.",
     cut_grass:
-      "Cut one live adjacent Grass tuft (a TerrainFeature, distinct from weeds) with the equipped scythe. slot, x, y and expectedTargetId must be copied exactly from the grassTargets entries of the MOST RECENT observe result for the current location (never invent or guess coordinates). The Mod swings the native scythe until the tuft is removed; grassType 1/7 feeds Hay into a silo (hay_unstored 0 = all stored) and grassType 6 drops rare items. Returns grass_cut.",
+      "Cut one live adjacent Grass tuft (TerrainFeature, distinct from weeds). The Mod selects a Scythe from the pack and restores the previous selection (slot optional); x, y and expectedTargetId must be copied from grassTargets of the MOST RECENT observe result. grassType 1/7 feeds Hay into a silo; grassType 6 drops rare items. Returns grass_cut.",
     cut_weeds:
-      "Cut one live adjacent Weed with the equipped scythe. slot, x, y and expectedTargetId must be copied exactly from the weedTargets entries of the MOST RECENT observe result for the current location (never invent or guess coordinates). The Mod swings the native scythe until the weed is removed; the family is free, so the stamina cost is an explicit zero. Returns weeds_cut. Standing crops are stardew_scythe_crop, not this action.",
+      "Cut one live adjacent Weed (0 stamina). The Mod selects a Scythe from the pack and restores the previous selection (slot optional); x, y and expectedTargetId must be copied from weedTargets of the MOST RECENT observe result. Returns weeds_cut. Standing crops are stardew_scythe_crop.",
     deposit_silo_hay:
       "Deposit Silo Hay using the held inventory item. slot, x, y and expectedTargetId must be copied exactly from the toolSlots and siloTargets in the MOST RECENT observe result for the current location; the target id names the exact object, so a stale id is refused rather than applied. The item must be the one that slot really holds, and a refusal names which precondition failed rather than reporting a generic failure.",
     dig_artifact_spot:
-      "Use one equipped Basic Hoe on a live adjacent diggable artifact spot. slot, x, y and expectedTargetId must be copied exactly from the artifactSpotTargets entries of the MOST RECENT observe result for the current location (never invent or guess coordinates). Source removal and native HoeDirt creation are required; rewards are excluded.",
+      "Dig a live adjacent artifact spot; the Mod selects a Basic Hoe from the pack and restores the previous selection (slot optional). x, y and expectedTargetId must be copied from artifactSpotTargets of the MOST RECENT observe result. Source removal and native HoeDirt creation are required; rewards are excluded.",
     dismiss_modal:
       "Close the informational native dialogue currently on screen (a DialogueBox with no pending question) through the native closeDialogue path. The dialog must have been opened by the world (a villager, a door gate, an event) and must not be a question that requires choosing an answer.",
     dismount_transport:
@@ -1789,7 +1789,7 @@ export const DECLARED_ACTION_TOOL_DESCRIPTIONS: Readonly<Record<StardewDescripto
     remove_fence:
       "Take one placed fence or fence gate off its tile with the tool the fence's own data accepts. x, y, expectedTargetId and the TOOL's slot must be copied exactly from the worldObjectTargets entry of the MOST RECENT observe result. Fence.performToolAction answers false on every branch, including the one that destroyed the fence, so success is the fence GONE from the location plus the drops it produced; a tool that cannot remove that exact fence is refused by name (`remove_fence_tool_cannot_remove_target`).",
     remove_placed_item:
-      "Remove a placed object from the world with the tool that can remove it: there is no slot argument because the handler picks an Axe or Pickaxe from the pack and puts the actor's previous selection back on exit. Pass x and y (and optionally expectedTargetId when known from worldObjectTargets, or omit expectedTargetId to resolve the live world object at (x, y) on execution). A pack with neither tool, or a tool that cannot remove THIS object, is refused by name rather than silently doing nothing, and success is the object being GONE from the tile.",
+      "Remove a placed object from the world: slot is optional because the handler picks an Axe or Pickaxe from the pack and restores the previous selection on exit (or pass a tool slot from toolSlots). Pass x and y (and optionally expectedTargetId from worldObjectTargets, or omit expectedTargetId to resolve the live object at (x, y) on execution). A pack with neither tool, or a tool that cannot remove THIS object, is refused by name, and success is the object GONE from the tile.",
     respond_level_up:
       'Settle the level-up the actor is being shown (do not use dismiss_modal on LevelUpMenu): choice "confirm" for an ordinary level, or "branch_a"/"branch_b" for one of the two professions a level-5 or level-10 menu offers. Copy expectedSkill (the skill index, e.g. 3) and expectedLevel (the level reached, e.g. 1) from pendingLevelUpChoices in the MOST RECENT observe result so a persistent choice can never be applied to the wrong level-up.',
     ride_bus:
@@ -1837,7 +1837,7 @@ export const DECLARED_ACTION_TOOL_DESCRIPTIONS: Readonly<Record<StardewDescripto
     use_obelisk:
       "Activate a discovered warp obelisk. Stand within reach of it first. Read the opaque target id, `route`, tile and `destination` from the `obeliskTargets` entries of the most recent observation. The Mod chooses the destination from the target itself (a Data/Buildings obelisk building, or the island farm obelisk tile), so name the structure and never a destination; the arrival is the terminal, not the dispatch.",
     use_raft:
-      "Launch the equipped Raft from an adjacent native water tile listed in raftTargets. This begins rafting; it does not steer to shore.",
+      "Launch a Raft from the pack (slot optional; the Mod restores the previous selection on exit) on an adjacent native water tile listed in raftTargets. This begins rafting; it does not steer to shore.",
     use_warp_item:
       "Use a held warp totem (farm, mountain, beach, desert or island) through the game's own object-use path, consuming the totem and warping the Farmhand. slot and expectedQualifiedItemId must be copied exactly from the warpItemTargets entry of the MOST RECENT observe result. The destination comes from the totem itself; only the arrival postcondition can report success.",
     water_pet_bowl:

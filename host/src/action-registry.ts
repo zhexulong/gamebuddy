@@ -55,7 +55,7 @@ export const STARDEW_ACTION_ADAPTERS = Object.freeze([
   actionAdapter(
     "remove_placed_item",
     "Remove a placed object",
-    "Remove one object occupying a world tile with the named axe or pickaxe. Read the opaque target id, its tile and the tool slot from the `worldObjectTargets` entry of the most recent observation, and equip that tool first. A tool that cannot remove that exact object is refused by name (`remove_placed_item_tool_cannot_remove_target`), never reported as a silent no-op, and the postcondition is the object being GONE from the tile.",
+    "Remove one object occupying a world tile with an axe or pickaxe from the pack (slot optional; the Mod selects the tool and restores the previous selection on exit). Read the opaque target id and its tile (and optionally tool slot) from `worldObjectTargets` of the most recent observation. A tool that cannot remove that exact object is refused by name (`remove_placed_item_tool_cannot_remove_target`), never reported as a silent no-op, and the postcondition is the object being GONE from the tile.",
     ["world_object"],
   ),
   actionAdapter(
@@ -113,7 +113,7 @@ export const STARDEW_ACTION_ADAPTERS = Object.freeze([
   actionAdapter(
     "break_container",
     "Break a container",
-    "Break one breakable container (a mine barrel or crate) with the equipped heavy hitter. Read the opaque target id and its tile from the `worldObjectTargets` entries of the most recent observation. The native call returns false even when it destroys the container, so the receipt's postcondition is the container being GONE plus the drops the game produced.",
+    "Break one breakable container (a mine barrel or crate) using a heavy hitter from the pack (slot optional; the Mod restores the previous selection on exit). Read the opaque target id and its tile from the `worldObjectTargets` entries of the most recent observation. The native call returns false even when it destroys the container, so the receipt's postcondition is the container being GONE plus the drops the game produced.",
     ["world_object"],
   ),
   actionAdapter(
@@ -183,7 +183,7 @@ export const STARDEW_ACTION_ADAPTERS = Object.freeze([
   actionAdapter(
     "use_raft",
     "Launch a raft",
-    "Use the equipped native Raft on an adjacent water tile to begin rafting.",
+    "Use a Raft from the pack (slot optional; the Mod restores the previous selection on exit) on an adjacent water tile to begin rafting.",
     ["raft", "water_tile"],
   ),
   actionAdapter("mount_transport", "Mount a named horse", "Mount one advertised named native horse.", ["horse"]),
@@ -304,25 +304,25 @@ export const STARDEW_ACTION_ADAPTERS = Object.freeze([
   actionAdapter(
     "break_rock",
     "Break a rock",
-    "Use one equipped basic Pickaxe swing on a live ordinary breakable stone; a rock that loses durability is progress, and drops/pickup are separate.",
+    "Use a basic Pickaxe from the pack (slot optional; the Mod restores the previous selection) on a live ordinary breakable stone; a rock that loses durability is progress, and drops/pickup are separate.",
     ["rock_source", "tool"],
   ),
   actionAdapter(
     "clear_hoedirt",
     "Clear empty HoeDirt",
-    "Use one equipped Basic Pickaxe hit on live adjacent empty ground HoeDirt; crops, pots, drops, and pickup are excluded.",
+    "Use a Basic Pickaxe from the pack (slot optional; the Mod restores the previous selection) on live adjacent empty ground HoeDirt; crops, pots, drops, and pickup are excluded.",
     ["soil_tile", "tool"],
   ),
   actionAdapter(
     "dig_artifact_spot",
     "Dig an artifact spot",
-    "Use one equipped Basic Hoe on a fresh adjacent diggable artifact spot; source removal and native HoeDirt creation are the completion boundary.",
+    "Use a Basic Hoe from the pack (slot optional; the Mod restores the previous selection) on a fresh adjacent diggable artifact spot; source removal and native HoeDirt creation are the completion boundary.",
     ["artifact_spot", "tool"],
   ),
   actionAdapter(
     "chop_tree",
     "Chop a tree",
-    "Chop one live ordinary mature tree: the Mod swings the equipped Axe until the tree is felled. Felling is the completion boundary, and the receipt names the health pair and the swing count.",
+    "Chop one live ordinary mature tree: the Mod selects an Axe from the pack (slot optional) and swings until the tree is felled, restoring the previous selection. Felling is the completion boundary, and the receipt names the health pair and the swing count.",
     ["tree_source", "tool"],
   ),
   actionAdapter("express_emote", "Express an emote", "Express a character emote in the game world.", [
@@ -497,19 +497,19 @@ export const STARDEW_ACTION_ADAPTERS = Object.freeze([
   actionAdapter(
     "chop_stump",
     "Chop a tree stump",
-    "Use the equipped Axe on a live ordinary mature tree that is already a stump until the native stump removal completes.",
+    "Select an Axe from the pack (slot optional; the Mod restores the previous selection) to chop a live ordinary mature tree that is already a stump until native stump removal completes.",
     ["tree_stump", "tool"],
   ),
   actionAdapter(
     "clear_tree_sapling",
     "Clear a wild tree sapling",
-    "Use the equipped Axe on a growing wild Tree seed or sapling (growthStage 0-4) until the sapling is removed.",
+    "Select an Axe from the pack (slot optional; the Mod restores the previous selection) on a growing wild Tree seed or sapling (growthStage 0-4) until the sapling is removed.",
     ["tree_sapling", "tool"],
   ),
   actionAdapter(
     "harvest_tree_moss",
     "Harvest moss from a tree",
-    "Use the equipped scythe on a mature mossy tree through Tree.performToolAction to strip moss while leaving the tree standing.",
+    "Select a Scythe from the pack (slot optional; the Mod restores the previous selection) on a mature mossy tree through Tree.performToolAction to strip moss while leaving the tree standing.",
     ["tree", "moss", "tool"],
   ),
   actionAdapter(
@@ -521,19 +521,19 @@ export const STARDEW_ACTION_ADAPTERS = Object.freeze([
   actionAdapter(
     "cut_weeds",
     "Cut a weed",
-    "Use the equipped scythe on a live adjacent Weed through its native tool action until the weed is removed.",
+    "Select a Scythe from the pack (slot optional; the Mod restores the previous selection) on a live adjacent Weed through its native tool action until the weed is removed.",
     ["weed", "tool"],
   ),
   actionAdapter(
     "cut_grass",
     "Cut grass",
-    "Use the equipped scythe on a live adjacent Grass tuft (a TerrainFeature, distinct from weeds) through its native tool action until the tuft is removed; grassType 1/7 feeds Hay into a silo, grassType 6 drops rare items.",
+    "Select a Scythe from the pack (slot optional; the Mod restores the previous selection) on a live adjacent Grass tuft (a TerrainFeature, distinct from weeds) until removed; grassType 1/7 feeds Hay into a silo, grassType 6 drops rare items.",
     ["grass", "tool"],
   ),
   actionAdapter(
     "clear_cask",
     "Clear a cask",
-    "Use an equipped Axe, Pickaxe, or Hoe on a live adjacent Cask, removing its held output or the empty Cask through the native tool path.",
+    "Select an Axe, Pickaxe, or Hoe from the pack (slot optional; the Mod restores the previous selection) on a live adjacent Cask, removing its held output or the empty Cask through the native tool path.",
     ["cask", "tool"],
   ),
   actionAdapter(
@@ -557,7 +557,7 @@ export const STARDEW_ACTION_ADAPTERS = Object.freeze([
   actionAdapter(
     "toggle_tool_light",
     "Toggle tool light",
-    "Toggle the currently equipped Lantern through its native DoFunction path.",
+    "Select a Lantern from the pack (slot optional; the Mod restores the previous selection) and toggle its light through its native DoFunction path.",
     ["tool"],
   ),
   actionAdapter(
@@ -593,7 +593,7 @@ export const STARDEW_ACTION_ADAPTERS = Object.freeze([
   actionAdapter(
     "scythe_crop",
     "Scythe a crop",
-    "Use the equipped scythe on a live ready Scythe-method crop; the native harvest leaves the crop removed and the produce on the ground.",
+    "Select a Scythe from the pack (slot optional; the Mod restores the previous selection) on a live ready Scythe-method crop; the native harvest leaves the crop removed and the produce on the ground.",
     ["crop", "tool"],
   ),
   actionAdapter(

@@ -41,6 +41,8 @@ import { fileURLToPath } from "node:url";
  * file.
  * </p>
  */
+import { STARDEW_ACTION_ADAPTERS } from "./action-registry.js";
+import { DECLARED_ACTION_TOOL_DESCRIPTIONS } from "./game-tools.js";
 import { EXECUTION_REQUEST_ARGUMENT_RULES, type Snapshot, validateExecutionRequest } from "./protocol.js";
 
 /**
@@ -479,4 +481,38 @@ test("the validator accepts exactly the omissions the rows declare, and refuses 
   assert.ok(omitted >= 13, `the permitted-omission population must have been walked (found ${omitted})`);
   assert.ok(refused > 40, `the required-argument population must have been walked (found ${refused})`);
   assert.deepEqual(findings, [], `the rows and the validator disagree:\n${findings.join("\n")}`);
+});
+
+test("auto-selected tool actions never contradict Mod slot resolution in game-tools or action-registry prose", () => {
+  const autoSlotActions = (CATALOG.actions ?? [])
+    .filter(
+      (action) =>
+        (action.argumentSchema?.slot as { resolvedAtExecution?: boolean } | undefined)?.resolvedAtExecution === true,
+    )
+    .map((action) => action.actionId);
+  assert.ok(
+    autoSlotActions.length >= 10,
+    `expected auto-selected slot actions in catalog, got ${autoSlotActions.length}`,
+  );
+
+  const adapterMap = new Map<string, string>(
+    STARDEW_ACTION_ADAPTERS.map((adapter) => [adapter.actionId, adapter.description]),
+  );
+  const forbiddenProseRe =
+    /\b(?:with|use|launch|swings?|toggle)\s+(?:an |one |the )?(?:currently )?equipped\b|\bequip that tool\b|\bthere is no slot argument\b/iu;
+
+  const findings: string[] = [];
+  for (const actionId of autoSlotActions) {
+    const toolText = DECLARED_ACTION_TOOL_DESCRIPTIONS[actionId as keyof typeof DECLARED_ACTION_TOOL_DESCRIPTIONS];
+    if (typeof toolText === "string" && forbiddenProseRe.test(toolText)) {
+      findings.push(`game-tools:${actionId} still contradicts resolvedAtExecution slot behavior: "${toolText}"`);
+    }
+    const adapterText = adapterMap.get(actionId);
+    if (typeof adapterText === "string" && forbiddenProseRe.test(adapterText)) {
+      findings.push(
+        `action-registry:${actionId} still contradicts resolvedAtExecution slot behavior: "${adapterText}"`,
+      );
+    }
+  }
+  assert.deepEqual(findings, [], `tool prose drifted from AutoSelectedToolSlotMeaning:\n${findings.join("\n")}`);
 });
