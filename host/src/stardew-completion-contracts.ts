@@ -15,7 +15,8 @@ import {
   positiveIntegerEvidence,
   signedIntegerEvidenceValue,
 } from "./stardew-completion-evidence-primitives.js";
-import { buildTreeSaplingAndMossContracts } from "./stardew-completion-tree-contracts.js";
+import { hasDayAdvancedCompletionEvidence } from "./stardew-completion-sleep-contract.js";
+import { validateTreeCompletionClaim } from "./stardew-completion-tree-contracts.js";
 
 /**
  * THE COMPLETION CONTRACTS: what a `succeeded` receipt must prove before the Host records a typed transition.
@@ -349,14 +350,9 @@ function hasQuestItemDeliveredCompletionEvidence(detail: string): boolean {
  * read the detail at all. `day_started_observed=true` is the marker the lifecycle gates the
  * `passed` terminal on (DecideDayStart => Confirmed, :811-813).
  */
-function hasDayAdvancedCompletionEvidence(detail: string): boolean {
-  const fields = detail.split(";");
-  return (
-    fields.includes("state=passed") &&
-    fields.includes("reason=day_advanced") &&
-    fields.includes("day_started_observed=true")
-  );
-}
+/**
+ * advance_day's `day_advanced` terminal, delegated to `hasDayAdvancedCompletionEvidence` in `stardew-completion-sleep-contract.ts`.
+ */
 
 /**
  * The shared body of water_pet_bowl and water_slime_hutch_trough
@@ -4409,11 +4405,26 @@ export const STARDEW_COMPLETION_CONTRACTS = Object.freeze({
       )
     );
   },
-  ...buildTreeSaplingAndMossContracts({
-    declaredCompletionEvidence,
-    hasToolSelectionEvidence,
-    hasStaminaConservationEvidence,
-  }),
+  clear_tree_sapling: (claim) => {
+    return (
+      (claim.reasonCode === "tree_sapling_cleared" || claim.reasonCode === "wild_tree_sapling_target_gone") &&
+      validateTreeCompletionClaim("clear_tree_sapling", claim, {
+        declaredCompletionEvidence,
+        hasToolSelectionEvidence,
+        hasStaminaConservationEvidence,
+      })
+    );
+  },
+  harvest_tree_moss: (claim) => {
+    return (
+      claim.reasonCode === "tree_moss_harvested" &&
+      validateTreeCompletionClaim("harvest_tree_moss", claim, {
+        declaredCompletionEvidence,
+        hasToolSelectionEvidence,
+        hasStaminaConservationEvidence,
+      })
+    );
+  },
   chop_stump: (claim) => {
     // farmhandexecutioncontroller.resourcetoolactions.cs:575-584: the native stump fell
     // (health marker -100) or its terrain feature is gone.

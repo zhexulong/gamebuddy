@@ -23,6 +23,14 @@ export interface TreeCompletionOps {
   hasStaminaConservationEvidence: (evidence: Readonly<Record<string, string>>) => boolean;
 }
 
+export function validateTreeCompletionClaim(
+  actionId: "clear_tree_sapling" | "harvest_tree_moss",
+  claim: Parameters<CompletionContract>[0],
+  ops: TreeCompletionOps,
+): boolean {
+  return buildTreeSaplingAndMossContracts(ops)[actionId](claim);
+}
+
 export function buildTreeSaplingAndMossContracts(
   ops: TreeCompletionOps,
 ): Readonly<Record<"clear_tree_sapling" | "harvest_tree_moss", CompletionContract>> {

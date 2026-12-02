@@ -2784,3 +2784,28 @@ test("break_rock: a swing that landed with the stone still standing is a reading
     "a swing that left the durability where it was made no progress, and `MadeProgress` would have refused it",
   );
 });
+
+test("sleep: multiplayer_client confirms day_advanced via counter authority even when DayStarted event did not fire", () => {
+  const clientReceipt =
+    "state=passed;reason=day_advanced;topology=multiplayer_client;entered_via=native_sleep_prompt;saving_observed=false;saved_observed=false;day_started_observed=false;save_boundary_not_observed=false;shipping_summary_settled=none;engine_crossing_menu=already_committed;overnight_menu_not_recognised=none;day_before=4;days_before=5;day_after=5;days_after=6;bed_time=2140;ready_check_observed=true;ready_at_completion=2;required_at_completion=2;enteredVia=native_sleep_prompt;topology=multiplayer_client;dayBefore=4;dayAfter=5;daysPlayedBefore=5;daysPlayedAfter=6;savingObserved=False;savedObserved=False;dayStartedObserved=False;saveBoundaryNotObserved=False;readyCheckObserved=True;bedTime=2140;bedTimeSource=pre_crossing_clock;readyAtCompletion=2;requiredAtCompletion=2;steps=1;folded=accepted@target=own_bed,never_direct_new_day=true";
+
+  assert.equal(completionEvidence("sleep", "day_advanced", clientReceipt), true);
+  assert.equal(
+    completionEvidence(
+      "sleep",
+      "day_advanced",
+      clientReceipt.replaceAll("topology=multiplayer_client", "topology=single_player"),
+    ),
+    false,
+    "single_player without day_started_observed=true must still be refused",
+  );
+  assert.equal(
+    completionEvidence(
+      "sleep",
+      "day_advanced",
+      clientReceipt.replace("day_after=5;days_after=6", "day_after=4;days_after=5"),
+    ),
+    false,
+    "multiplayer_client whose day/days counters did not advance by +1 must still be refused",
+  );
+});
