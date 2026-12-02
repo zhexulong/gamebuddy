@@ -2947,6 +2947,18 @@ function renderTileAnswer(answer: TileSelectionAnswer, result: Readonly<TileArea
       }`,
     );
   if (answer.tiles.unreadable > 0) lines.push("没读到的格子不是空的：那几格的 occupant 和 tillable 这次没有人回答。");
+  const untillableEmpty = (result.rows ?? []).filter(
+    (row) => row.occupantKind === TILE_OCCUPANT_NONE && row.tillable === false && row.hoed !== true,
+  );
+  if (untillableEmpty.length > 0) {
+    const named = untillableEmpty
+      .slice(0, MAX_COUNTED_FAMILIES_NAMED)
+      .map((row) => `(${String(row.x)},${String(row.y)})`)
+      .join("、");
+    lines.push(
+      `其中 ${String(untillableEmpty.length)} 格空地不可耕（tillable=no）：${named}${untillableEmpty.length > MAX_COUNTED_FAMILIES_NAMED ? " 等" : ""}`,
+    );
+  }
   const observedCount = (result.rows ?? []).length;
   if (observedCount > 0)
     lines.push(

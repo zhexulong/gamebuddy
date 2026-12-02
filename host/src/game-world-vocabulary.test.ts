@@ -1470,3 +1470,49 @@ test("an uncovered selection names the way to cover it", () => {
   assert.match(answer.text, /未覆盖的格这次没有看过，不等于空/u, `it must not read as absence: ${answer.text}`);
   assert.match(answer.text, /去掉 kinds/u, `it must name the step that would answer them: ${answer.text}`);
 });
+
+test("rectangle summary names empty tiles whose tillable flag is false", () => {
+  const baseTile = (x: number, y: number, tillable: boolean, hoed = false) => ({
+    x,
+    y,
+    occupant: "none",
+    occupantKind: "none",
+    tillable,
+    hoed,
+    watered: false,
+    crop: null,
+    passable: true,
+    treeSpecies: null,
+    treeGrowthStage: null,
+    treeMoss: null,
+    treeStump: null,
+    treeTapped: null,
+  });
+  const result = {
+    status: "answered",
+    detail: null,
+    x: 47,
+    y: 7,
+    w: 3,
+    h: 1,
+    location: "Farm",
+    revision: 82,
+    areaLimit: 1024,
+    rows: [baseTile(47, 7, true), baseTile(48, 7, false), baseTile(49, 7, false, true)],
+    omitted: 0,
+  } as unknown as TileAreaResult;
+  const answer = selectTileAreaRows(
+    result,
+    { predicates: [{ x: { from: 47, to: 49 }, y: { from: 7, to: 7 } }], tiles: [] },
+    6,
+    { x: 48, y: 9 },
+  );
+  const untillableLine = answer.text.split("\n").find((line) => line.includes("格空地不可耕")) ?? "";
+  assert.match(untillableLine, /其中 1 格空地不可耕（tillable=no）：\(48,7\)/u);
+  assert.equal(
+    untillableLine.includes("(49,7)"),
+    false,
+    "already-hoed tile must not be reported as untillable bare ground",
+  );
+  assertReportsWithoutInstructing(answer.text, "untillable empty summary");
+});
