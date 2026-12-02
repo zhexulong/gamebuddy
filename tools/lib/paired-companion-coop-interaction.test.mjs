@@ -4,6 +4,7 @@ import {
   buildRichCoopTimeline,
   createSpeechDeliveryLedger,
   summarizeSpeechDelivery,
+  waitForOtherFarmerObservation,
 } from "./paired-companion-coop-interaction.mjs";
 
 test("buildRichCoopTimeline spans daylight hours with clear_tile and chest_put co-op work while keeping 1000/1500 anchors", () => {
@@ -72,4 +73,57 @@ test("speech delivery ledger measures arrivedLines across all armed exchanges ra
   assert.equal(summary.deliveryRate, Number((2 / 3).toFixed(3)));
   assert.deepEqual(summary.droppedSteps, ["casual_chat"]);
   assert.equal(summary.bubbleBroadcastCount, 2);
+});
+
+test("speech delivery ledger credits async presentation replies that arrive after settleExchange before the next turn", () => {
+  const ledger = createSpeechDeliveryLedger();
+  const receipts = [];
+  const presentationPieces = [];
+
+  const firstId = ledger.beginExchange({
+    kind: "voice_4",
+    prompt: "先弄草还是先搬石头？",
+    receiptMark: 0,
+    presentationMark: 0,
+  });
+  ledger.settleExchange(firstId, { receipts, presentationPieces });
+  presentationPieces.push({ text: "先割草。" });
+
+  const secondId = ledger.beginExchange({
+    kind: "voice_5",
+    prompt: "先别管远处了。",
+    receiptMark: 0,
+    presentationMark: 1,
+  });
+  presentationPieces.push({ text: "好，先清门口。" });
+  ledger.settleExchange(secondId, { receipts, presentationPieces });
+
+  ledger.reconcileAll({ receipts, presentationPieces });
+  const list = ledger.list();
+  assert.equal(
+    list[0].arrived,
+    true,
+    "voice_4 settled before its async bubble arrived must still reconcile as arrived",
+  );
+  assert.equal(list[1].arrived, true);
+});
+
+test("waitForOtherFarmerObservation polls until LAN replication surfaces the host farmer on her map", async () => {
+  let calls = 0;
+  let tickMs = 0;
+  const obs = await waitForOtherFarmerObservation({
+    observeFn: async () => {
+      calls += 1;
+      return calls >= 2
+        ? { location: "Farm", otherFarmers: [{ name: "MockPlayer", x: 51, y: 12 }] }
+        : { location: "Farm", otherFarmers: [] };
+    },
+    hostTile: { x: 51, y: 12 },
+    interactionRadius: 1,
+    timeoutMs: 2_000,
+    pollMs: 0,
+    now: () => (tickMs += 100),
+  });
+  assert.equal(calls, 2);
+  assert.equal(obs?.otherFarmers?.length, 1);
 });

@@ -1,5 +1,5 @@
 import { existsSync, readdirSync, readFileSync } from "node:fs";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { POLLUTION_SHAPES } from "./memory-cache-ledger.mjs";
 import { runPairedChatCrossSurfaceSlice } from "./paired-companion-chat-cross-surface.mjs";
@@ -55,6 +55,32 @@ function findPollutionMatches(text) {
   return matches;
 }
 
+export function compactWindowsSpawnPath(pathValue, execDir = dirname(process.execPath)) {
+  const seen = new Set();
+  const kept = [];
+  const push = (seg) => {
+    const cleaned = String(seg ?? "")
+      .trim()
+      .replace(/[\\/]+$/u, "");
+    if (!cleaned) return;
+    const norm = cleaned.toLowerCase();
+    if (seen.has(norm)) return;
+    if (/\.tmp[\\/]+windows-/iu.test(cleaned)) return;
+    seen.add(norm);
+    kept.push(cleaned);
+  };
+  push(execDir);
+  for (const part of String(pathValue ?? "").split(";")) push(part);
+  return kept.join(";");
+}
+
+function applyCompactWindowsPath() {
+  if (process.platform !== "win32") return;
+  const compacted = compactWindowsSpawnPath(process.env.PATH ?? process.env.Path ?? "");
+  process.env.PATH = compacted;
+  if ("Path" in process.env) process.env.Path = compacted;
+}
+
 export function assessDreamerReflectionHealth({ dbPath, projectPath }) {
   if (!dbPath || !existsSync(dbPath)) {
     return Object.freeze({
@@ -68,22 +94,32 @@ export function assessDreamerReflectionHealth({ dbPath, projectPath }) {
   }
   const db = new DatabaseSync(dbPath, { readOnly: true });
   try {
-    const countOf = (table) => {
+    const scalar = (sql, fallback = 0) => {
       try {
-        const row = db.prepare(`SELECT COUNT(*) AS n FROM ${table} WHERE project_path = ?`).get(projectPath);
-        return Number(row?.n ?? 0);
+        const row = db.prepare(sql).get(projectPath);
+        return Number(row?.n ?? fallback);
       } catch {
-        return 0;
+        return fallback;
       }
     };
-    const dreamRuns = countOf("dream_runs");
-    const notesCount = countOf("notes");
-    const primersCount = countOf("primers");
+    const totalDreamRows = scalar("SELECT COUNT(*) AS n FROM dream_runs WHERE project_path = ?");
+    const dreamRuns = scalar(
+      "SELECT COUNT(*) AS n FROM dream_runs WHERE project_path = ? AND COALESCE(tasks_succeeded, 1) >= 1",
+    );
+    const notesCount = scalar("SELECT COUNT(*) AS n FROM notes WHERE project_path = ?");
+    const primersCount = scalar("SELECT COUNT(*) AS n FROM primers WHERE project_path = ?");
     const pollutionViolations = [];
-    for (const table of ["notes", "primers"]) {
+    const queries = [
+      ["notes", "SELECT id, content FROM notes WHERE project_path = ?"],
+      [
+        "primers",
+        "SELECT id, COALESCE(question, '') || char(10) || COALESCE(answer, '') AS content FROM primers WHERE project_path = ?",
+      ],
+    ];
+    for (const [table, sql] of queries) {
       let rows = [];
       try {
-        rows = db.prepare(`SELECT id, content FROM ${table} WHERE project_path = ?`).all(projectPath);
+        rows = db.prepare(sql).all(projectPath);
       } catch {
         rows = [];
       }
@@ -96,10 +132,17 @@ export function assessDreamerReflectionHealth({ dbPath, projectPath }) {
       }
     }
     const ok = dreamRuns >= 1 && pollutionViolations.length === 0;
+    const reasonCode =
+      dreamRuns < 1
+        ? totalDreamRows > 0
+          ? "dreamer_failed"
+          : "dreamer_did_not_run"
+        : pollutionViolations.length > 0
+          ? "dreamer_pollution_detected"
+          : null;
     return Object.freeze({
       ok,
-      reasonCode:
-        dreamRuns < 1 ? "dreamer_did_not_run" : pollutionViolations.length > 0 ? "dreamer_pollution_detected" : null,
+      reasonCode,
       dreamRuns,
       notesCount,
       primersCount,
@@ -175,6 +218,22 @@ function findLatestContextDb(runtimeCwd) {
   return found;
 }
 
+export async function resolveHostSessionContinuityBindings() {
+  const [reflectionMod, identityMod] = await Promise.all([
+    import("../../host/dist-test/composition/companion-session-reflection.js").catch(() => null),
+    import("../../host/dist-test/runtime-identity.js").catch(() => null),
+  ]);
+  const distIndex =
+    typeof reflectionMod?.reflectCompanionSessionOnce === "function" && typeof identityMod?.identityKey === "function"
+      ? null
+      : await import("../../host/dist/index.js").catch(() => null);
+  return Object.freeze({
+    reflectCompanionSessionOnce:
+      reflectionMod?.reflectCompanionSessionOnce ?? distIndex?.reflectCompanionSessionOnce ?? null,
+    identityKey: identityMod?.identityKey ?? distIndex?.identityKey ?? null,
+  });
+}
+
 export async function rebuildPairedSessionAfterNight({
   session,
   sessionFactory,
@@ -201,10 +260,10 @@ export async function rebuildPairedSessionAfterNight({
   }
   let reflectionOutcome = "skipped";
   let runtimeCwd = null;
-  const hostMod = reflectFn === null ? await import("../../host/dist/index.js").catch(() => null) : null;
+  const hostBindings = reflectFn === null ? await resolveHostSessionContinuityBindings() : null;
   const resolvedKey =
-    typeof hostMod?.identityKey === "function"
-      ? hostMod.identityKey({
+    typeof hostBindings?.identityKey === "function"
+      ? hostBindings.identityKey({
           playerId: config?.PlayerId ?? "",
           companionId: config?.CompanionId ?? "",
           continuityId,
@@ -222,10 +281,11 @@ export async function rebuildPairedSessionAfterNight({
   }
   const reflectRunner =
     reflectFn ??
-    (typeof hostMod?.reflectCompanionSessionOnce === "function"
-      ? (args) => hostMod.reflectCompanionSessionOnce(args)
+    (typeof hostBindings?.reflectCompanionSessionOnce === "function"
+      ? (args) => hostBindings.reflectCompanionSessionOnce(args)
       : null);
   if (reflectRunner !== null) {
+    applyCompactWindowsPath();
     reflectionOutcome = await reflectRunner({ runtimeCwd, timeoutMs: 60_000 });
   }
   const identityObj = Object.freeze({

@@ -229,16 +229,14 @@ export function createSpeechDeliveryLedger() {
       return target.arrived;
     },
     reconcileAll({ receipts = [], presentationPieces = [] } = {}) {
-      for (const entry of entries) {
+      for (let i = 0; i < entries.length; i += 1) {
+        const entry = entries[i];
         if (entry.arrived) continue;
-        const receiptSlice =
-          entry.nextReceiptMark !== null
-            ? receipts.slice(entry.receiptMark, entry.nextReceiptMark)
-            : receipts.slice(entry.receiptMark);
-        const presSlice =
-          entry.nextPresentationMark !== null
-            ? presentationPieces.slice(entry.presentationMark, entry.nextPresentationMark)
-            : presentationPieces.slice(entry.presentationMark);
+        const nextEntry = entries[i + 1] ?? null;
+        const receiptEnd = nextEntry ? nextEntry.receiptMark : receipts.length;
+        const presEnd = nextEntry ? nextEntry.presentationMark : presentationPieces.length;
+        const receiptSlice = receipts.slice(entry.receiptMark, receiptEnd);
+        const presSlice = presentationPieces.slice(entry.presentationMark, presEnd);
         entry.arrived =
           receiptSlice.some((r) => r?.actionId === "send_multiplayer_chat" && r?.state !== "rejected") ||
           presSlice.some((p) => typeof p?.text === "string" && p.text.trim().length > 0);
@@ -246,6 +244,37 @@ export function createSpeechDeliveryLedger() {
     },
     list: () => entries.map((entry) => Object.freeze({ ...entry })),
   });
+}
+
+export async function waitForOtherFarmerObservation({
+  observeFn,
+  hostTile,
+  interactionRadius = 1,
+  timeoutMs = 5_000,
+  pollMs = 200,
+  now = () => Date.now(),
+} = {}) {
+  const hasHostInObservation = (obs) => {
+    if (!obs || !Array.isArray(obs.otherFarmers) || !hostTile) return false;
+    return obs.otherFarmers.some(
+      (row) =>
+        row &&
+        Number.isInteger(row.x) &&
+        Number.isInteger(row.y) &&
+        Math.max(Math.abs(row.x - hostTile.x), Math.abs(row.y - hostTile.y)) <= interactionRadius,
+    );
+  };
+  let latest = await observeFn().catch(() => null);
+  if (hasHostInObservation(latest)) return latest;
+  const started = now();
+  const maxAttempts = pollMs <= 0 ? 3 : 50;
+  for (let attempt = 1; attempt < maxAttempts; attempt += 1) {
+    if (now() - started >= timeoutMs) break;
+    if (pollMs > 0) await new Promise((resolve) => setTimeout(resolve, Math.min(Math.max(pollMs, 100), 250)));
+    latest = await observeFn().catch(() => latest);
+    if (hasHostInObservation(latest)) return latest;
+  }
+  return latest;
 }
 
 export function summarizeSpeechDelivery({

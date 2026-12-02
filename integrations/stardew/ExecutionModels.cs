@@ -381,3 +381,25 @@ internal sealed record LocalFishingCastSpec(
     int CaughtFishSize = 0,
     int CaughtFishQuality = 0,
     int CaughtCountBefore = 0);
+
+internal sealed class ContainerMutexWaitState
+{
+    public bool Granted;
+    public bool Failed;
+    public bool Cancelled;
+}
+
+internal sealed record LocalContainerLockSpec(
+    string ExecutionId,
+    string RequestId,
+    string ActionId,
+    string Location,
+    string ChestId,
+    int TargetX,
+    int TargetY,
+    string ExpectedQualifiedItemId,
+    bool IsFridge,
+    int StartedTick,
+    long DeadlineMs,
+    ContainerMutexWaitState WaitState,
+    Func<string, string, LocalExecutionReceipt> CompleteAction);

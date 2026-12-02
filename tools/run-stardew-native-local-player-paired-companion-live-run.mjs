@@ -123,6 +123,7 @@ import {
   createSpeechDeliveryLedger,
   deliverScheduledCoopPrompts,
   summarizeSpeechDelivery,
+  waitForOtherFarmerObservation,
 } from "./lib/paired-companion-coop-interaction.mjs";
 import {
   collectMemoryRecallSpansFromRunTraces,
@@ -669,6 +670,7 @@ export function planHostClaimScript({ anchors }) {
         action: "chest_take",
         targetRef: contended.chestId,
         expectedQualifiedItemId: contended.itemId,
+        optional: true,
       }),
     ]),
     dropped: Object.freeze([]),
@@ -2672,7 +2674,13 @@ export async function runPairedLiveRun({
     });
     // HER observation, taken after the player arrived: `otherFarmers` is the cue the prompt deliberately does not give,
     // and the observation is read through her own client so it is the cue she was actually shown.
-    const observation = await observeFn().catch(() => null);
+    const observation = await waitForOtherFarmerObservation({
+      observeFn,
+      hostTile: hostWalkTile(stub.records),
+      timeoutMs: Math.min(budgetMs, 5_000),
+      pollMs,
+      now,
+    }).catch(() => null);
     s1Observation = observation ?? snapshot;
     const clock = clockOf(observation ?? snapshot);
     const mark = receipts.length;

@@ -63,9 +63,9 @@ internal sealed partial class ExecutionManager
                     ? TileTargetGate.Resolved(resolved.X, resolved.Y)
                     : TileTargetGate.Refused(new TileTargetRefusal(resolved.RefusalReasonCode!, $"target={chestId}"));
             },
-            execute: (executionId, admittedRequestId) => this.ExecuteChestStore(executionId, admittedRequestId, chestId, expectedQualifiedItemId));
+            execute: (executionId, admittedRequestId) => this.ExecuteChestStore(executionId, admittedRequestId, chestId, expectedQualifiedItemId, requestedDeadlineMs));
 
-    private LocalExecutionReceipt ExecuteChestStore(string executionId, string requestId, string chestId, string expectedQualifiedItemId)
+    private LocalExecutionReceipt ExecuteChestStore(string executionId, string requestId, string chestId, string expectedQualifiedItemId, long deadlineMs = long.MaxValue)
     {
         if (!TryFindCarriedStack(expectedQualifiedItemId, out int slot, out Item? storedItem) || storedItem is null)
         {
@@ -82,8 +82,8 @@ internal sealed partial class ExecutionManager
         int targetY = resolved.Y;
         if (ReadContainerContentionRefusal(chest) is string contentionRefusal)
             return this.RememberTerminal(requestId, executionId, ExecutionState.Rejected, contentionRefusal, $"location={location.NameOrUniqueName};target={chestId};tile={targetX},{targetY};container={(resolved.IsFridge ? "fridge" : "chest")};lock=held_by_other_player");
-        if (TakeContainerLock(chest, location) is string lockRefusal)
-            return this.RememberTerminal(requestId, executionId, ExecutionState.Rejected, lockRefusal, $"location={location.NameOrUniqueName};target={chestId};tile={targetX},{targetY};container={(resolved.IsFridge ? "fridge" : "chest")};lock=not_granted");
+        if (ContainerLockOperations.AcquireOrWait(this.slots.ContainerLock, "chest_store", requestId, executionId, location, chestId, targetX, targetY, expectedQualifiedItemId, resolved.IsFridge, chest, this.tick, deadlineMs, (execId, reqId) => this.ExecuteChestStore(execId, reqId, chestId, expectedQualifiedItemId, deadlineMs), (reqId, execId, state, rc, ev) => this.RememberTerminal(reqId, execId, state, rc, ev), (_, _) => TakeContainerLock(chest, location)) is { } lockOutcome)
+            return lockOutcome;
 
         int playerStackBefore = storedItem.Stack;
         int chestStackBefore = ChestItemCount(chest, expectedQualifiedItemId);
@@ -132,9 +132,9 @@ internal sealed partial class ExecutionManager
                     ? TileTargetGate.Resolved(resolved.X, resolved.Y)
                     : TileTargetGate.Refused(new TileTargetRefusal(resolved.RefusalReasonCode!, $"target={chestId}"));
             },
-            execute: (executionId, admittedRequestId) => this.ExecuteChestRetrieve(executionId, admittedRequestId, chestId, expectedQualifiedItemId));
+            execute: (executionId, admittedRequestId) => this.ExecuteChestRetrieve(executionId, admittedRequestId, chestId, expectedQualifiedItemId, requestedDeadlineMs));
 
-    private LocalExecutionReceipt ExecuteChestRetrieve(string executionId, string requestId, string chestId, string expectedQualifiedItemId)
+    private LocalExecutionReceipt ExecuteChestRetrieve(string executionId, string requestId, string chestId, string expectedQualifiedItemId, long deadlineMs = long.MaxValue)
     {
         GameLocation location = Game1.player.currentLocation;
         StorageContainerResolution resolved = ResolveStorageContainerById(location, chestId);
@@ -145,8 +145,8 @@ internal sealed partial class ExecutionManager
         int targetY = resolved.Y;
         if (ReadContainerContentionRefusal(chest) is string contentionRefusal)
             return this.RememberTerminal(requestId, executionId, ExecutionState.Rejected, contentionRefusal, $"location={location.NameOrUniqueName};target={chestId};tile={targetX},{targetY};container={(resolved.IsFridge ? "fridge" : "chest")};lock=held_by_other_player");
-        if (TakeContainerLock(chest, location) is string lockRefusal)
-            return this.RememberTerminal(requestId, executionId, ExecutionState.Rejected, lockRefusal, $"location={location.NameOrUniqueName};target={chestId};tile={targetX},{targetY};container={(resolved.IsFridge ? "fridge" : "chest")};lock=not_granted");
+        if (ContainerLockOperations.AcquireOrWait(this.slots.ContainerLock, "chest_retrieve", requestId, executionId, location, chestId, targetX, targetY, expectedQualifiedItemId, resolved.IsFridge, chest, this.tick, deadlineMs, (execId, reqId) => this.ExecuteChestRetrieve(execId, reqId, chestId, expectedQualifiedItemId, deadlineMs), (reqId, execId, state, rc, ev) => this.RememberTerminal(reqId, execId, state, rc, ev), (_, _) => TakeContainerLock(chest, location)) is { } lockOutcome)
+            return lockOutcome;
 
         try
         {
@@ -372,17 +372,6 @@ internal sealed partial class ExecutionManager
     /// UI, which the shared admission's non-Modal profiles refuse as a hold before the body runs.
     /// </para>
     /// </summary>
-    internal static string? TakeContainerLock(Chest chest, GameLocation location)
-    {
-        NetMutex mutex = chest.GetMutex();
-        bool granted = false;
-        mutex.RequestLock(() => granted = true);
-        if (!granted)
-            mutex.Update(location);
-        if (granted)
-            return null;
-
-        mutex.ReleaseLock();
-        return ContainerLockNotGranted;
-    }
+    internal static string? TakeContainerLock(Chest chest, GameLocation location) =>
+        ContainerLockOperations.TryLockSync(chest, location);
 }

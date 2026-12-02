@@ -785,6 +785,7 @@ this.navigationApproachNative is null && this.navigationLifecycleTestAuthorizati
         this.slots.ItemPickup.Clear();
         if (this.activePedestalTaking is not null)
             this.SettlePedestalTakingUncertain("pedestal_take_halted_after_native_start");
+        ContainerLockOperations.AbortActive(this.slots.ContainerLock, ExecutionState.Uncertain, "container_lock_halted", () => this.revision++, (reqId, execId, state, rc, ev) => this.RememberTerminal(reqId, execId, state, rc, ev));
         this.slots.ToolApproach.Clear();
     }
 
@@ -798,6 +799,7 @@ this.navigationApproachNative is null && this.navigationLifecycleTestAuthorizati
             || (this.activeItemUse is not null && (this.activeItemUse.RequestId != requestId || this.activeItemUse.ExecutionId != executionId))
             || (this.activeItemPickup is not null && (this.activeItemPickup.RequestId != requestId || this.activeItemPickup.ExecutionId != executionId))
             || (this.activePedestalTaking is not null && (this.activePedestalTaking.RequestId != requestId || this.activePedestalTaking.ExecutionId != executionId))
+            || ContainerLockOperations.ActiveMismatches(this.slots.ContainerLock, requestId, executionId)
             || (this.activeToolApproach is not null && (this.activeToolApproach.RequestId != requestId || this.activeToolApproach.ExecutionId != executionId))
             || (this.activeFishing is not null && (this.activeFishing.RequestId != requestId || this.activeFishing.ExecutionId != executionId))
             || (this.activeNavigate is not null && (this.activeNavigate.RequestId != requestId || this.activeNavigate.ExecutionId != executionId)))
@@ -935,6 +937,7 @@ this.navigationApproachNative is null && this.navigationLifecycleTestAuthorizati
                 : new(executionId, requestId, cancelledState, reasonCode, this.revision, null);
         }
 
+        ContainerLockOperations.AbortActive(this.slots.ContainerLock, ExecutionState.Cancelled, reasonCode, () => this.revision++, (reqId, execId, state, rc, ev) => this.RememberTerminal(reqId, execId, state, rc, ev));
         if (this.active is null)
         {
             if (this.receiptsByRequestId.TryGetValue(requestId, out LocalExecutionReceipt? terminal) && terminal.ExecutionId == executionId)
@@ -969,6 +972,7 @@ this.navigationApproachNative is null && this.navigationLifecycleTestAuthorizati
             return this.Cancel(this.activeFishing.RequestId, this.activeFishing.ExecutionId, reasonCode);
         if (this.activeItemPickup is not null)
             return this.Cancel(this.activeItemPickup.RequestId, this.activeItemPickup.ExecutionId, reasonCode);
+        ContainerLockOperations.AbortActive(this.slots.ContainerLock, ExecutionState.Cancelled, reasonCode, () => this.revision++, (reqId, execId, state, rc, ev) => this.RememberTerminal(reqId, execId, state, rc, ev));
         if (this.active is null)
             return new(string.Empty, string.Empty, ExecutionState.Cancelled, "no_active_execution", this.revision, null);
         return this.Cancel(this.active.RequestId, this.active.ExecutionId, reasonCode);
@@ -1078,6 +1082,7 @@ this.navigationApproachNative is null && this.navigationLifecycleTestAuthorizati
         }
         if (this.activePedestalTaking is not null)
             this.SettlePedestalTakingUncertain("pedestal_take_invalidated_after_native_start", reasonCode);
+        ContainerLockOperations.AbortActive(this.slots.ContainerLock, ExecutionState.Invalidated, reasonCode, () => this.revision++, (reqId, execId, state, rc, ev) => this.RememberTerminal(reqId, execId, state, rc, ev));
         if (this.activeItemPickup is not null)
         {
             LocalItemPickupSpec specification = this.activeItemPickup;
@@ -1509,13 +1514,7 @@ this.navigationApproachNative is null && this.navigationLifecycleTestAuthorizati
                             activeReceipt?.ReasonCode ?? "accepted",
                             new Dictionary<string, string> { ["slot"] = this.activeItemUse.Slot.ToString(), ["item"] = this.activeItemUse.QualifiedItemId }, activeOwner.Phase, activeOwner.CancelSafe)
                         : this.activeToolApproach is not null
-                            ? new(
-                                this.activeToolApproach.ExecutionId,
-                                this.activeToolApproach.RequestId,
-                                this.activeToolApproach.ActionId,
-                                (activeReceipt?.State ?? ExecutionState.Accepted).ToWireValue(),
-                                activeReceipt?.ReasonCode ?? "accepted",
-                                new Dictionary<string, string> { ["target"] = this.activeToolApproach.ExpectedTargetId, ["tile"] = $"{this.activeToolApproach.TargetX},{this.activeToolApproach.TargetY}", ["approach"] = "adjacent" }, activeOwner.Phase, activeOwner.CancelSafe)
+                            ? new(this.activeToolApproach.ExecutionId, this.activeToolApproach.RequestId, this.activeToolApproach.ActionId, (activeReceipt?.State ?? ExecutionState.Accepted).ToWireValue(), activeReceipt?.ReasonCode ?? "accepted", new Dictionary<string, string> { ["target"] = this.activeToolApproach.ExpectedTargetId, ["tile"] = $"{this.activeToolApproach.TargetX},{this.activeToolApproach.TargetY}", ["approach"] = "adjacent" }, activeOwner.Phase, activeOwner.CancelSafe)
                              : this.activeItemPickup is not null
                                  ? new(
                                      this.activeItemPickup.ExecutionId,
@@ -1528,11 +1527,11 @@ this.navigationApproachNative is null && this.navigationLifecycleTestAuthorizati
                                      ? new(this.activePedestalTaking.ExecutionId, this.activePedestalTaking.RequestId, "take_pedestal_item",
                                          (activeReceipt?.State ?? ExecutionState.Accepted).ToWireValue(), activeReceipt?.ReasonCode ?? "accepted",
                                          new Dictionary<string, string> { ["target"] = this.activePedestalTaking.TargetId, ["tile"] = $"{this.activePedestalTaking.TargetX},{this.activePedestalTaking.TargetY}" }, activeOwner.Phase, activeOwner.CancelSafe)
-                                 : this.activeFishing is not null
-                                     ? new(this.activeFishing.ExecutionId, this.activeFishing.RequestId, "fish_here",
-                                         (activeReceipt?.State ?? ExecutionState.Accepted).ToWireValue(), activeReceipt?.ReasonCode ?? "accepted",
-                                         new Dictionary<string, string> { ["target"] = this.activeFishing.TargetId, ["tile"] = $"{this.activeFishing.TargetX},{this.activeFishing.TargetY}", ["phase"] = this.activeFishing.Phase.ToString() }, activeOwner.Phase, activeOwner.CancelSafe)
-                                  : null;
+                                  : this.activeFishing is not null
+                                      ? new(this.activeFishing.ExecutionId, this.activeFishing.RequestId, "fish_here",
+                                          (activeReceipt?.State ?? ExecutionState.Accepted).ToWireValue(), activeReceipt?.ReasonCode ?? "accepted",
+                                          new Dictionary<string, string> { ["target"] = this.activeFishing.TargetId, ["tile"] = $"{this.activeFishing.TargetX},{this.activeFishing.TargetY}", ["phase"] = this.activeFishing.Phase.ToString() }, activeOwner.Phase, activeOwner.CancelSafe)
+                                  : ContainerLockOperations.DescribeActive(this.slots.ContainerLock, this.receiptsByRequestId);
         if (activeExecution is not null)
         {
             BodyOwner owner = this.DescribeBodyOwner();
@@ -3135,6 +3134,7 @@ this.navigationApproachNative is null && this.navigationLifecycleTestAuthorizati
 
     private void RecordControllerTransition(ExecutionState state, string reasonCode, string? evidence)
     {
+        ContainerLockOperations.AbortActive(this.slots.ContainerLock, ExecutionState.Cancelled, reasonCode, () => this.revision++, (reqId, execId, state, rc, ev) => this.RememberTerminal(reqId, execId, state, rc, ev));
         if (this.active is null)
             return;
 

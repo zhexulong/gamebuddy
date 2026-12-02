@@ -140,6 +140,7 @@ internal sealed partial class ExecutionManager
             }
         }
         this.UpdateFishingCast();
+        ContainerLockOperations.Advance(this.slots.ContainerLock, this.tick, DateTimeOffset.UtcNow.ToUnixTimeMilliseconds(), () => this.revision++, (reqId, execId, state, rc, ev) => this.RememberTerminal(reqId, execId, state, rc, ev));
         if (this.activePedestalTaking is not null)
         {
             LocalPedestalTakingSpec specification = this.activePedestalTaking;
@@ -399,7 +400,7 @@ internal sealed partial class ExecutionManager
     {
         if (this.active is not null || this.activeTravel is not null || this.activePet is not null
             || this.activeAnimalProduct is not null || this.activeItemUse is not null
-            || this.activeItemPickup is not null || this.activePedestalTaking is not null || this.activeToolApproach is not null)
+            || this.activeItemPickup is not null || this.activePedestalTaking is not null || this.slots.ContainerLock.Peek() is not null || this.activeToolApproach is not null)
         {
             if (this.disposition.Kind is ActorDispositionKind.Event or ActorDispositionKind.PassOut or ActorDispositionKind.Modal
                 && this.activeTravel is { } departedTravel

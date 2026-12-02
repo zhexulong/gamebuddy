@@ -644,11 +644,9 @@ test("S2's plan contends over the container the FIXTURE built, with one item in 
   assert.equal(plan.contended.itemId, "(O)24");
   assert.deepEqual(plan.contended.tile, { x: 30, y: 20 });
   assert.deepEqual(
-    plan.steps.map((step) => step.action),
-    ["walk_to_tile", "chest_take"],
+    [plan.steps[1].action, plan.steps[1].targetRef, plan.steps[1].expectedQualifiedItemId, plan.steps[1].optional],
+    ["chest_take", "chest_0123456789abcdef", "(O)24", true],
   );
-  assert.equal(plan.steps[1].targetRef, "chest_0123456789abcdef");
-  assert.equal(plan.steps[1].expectedQualifiedItemId, "(O)24");
   // The world S2 needs is a container WITH something in it, published as such: a record that carried no container item
   // is a fixture gap by name, not a plan to take nothing.
   const empty = planHostClaimScript({

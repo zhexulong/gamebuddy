@@ -83,6 +83,7 @@ internal sealed class ActiveBodySlots : IActiveBodyOwnership
         this.ItemUse = new BodySlot<LocalItemUseSpec>();
         this.ItemPickup = new BodySlot<LocalItemPickupSpec>();
         this.PedestalTaking = new BodySlot<LocalPedestalTakingSpec>();
+        this.ContainerLock = new BodySlot<LocalContainerLockSpec>();
         this.ToolApproach = new BodySlot<LocalApproachSpec>();
         this.Navigate = new BodySlot<LocalNavigateSpec>();
         this.NavigationCoordinator = new BodySlot<AcceptedNavigationExecution>();
@@ -200,6 +201,14 @@ internal sealed class ActiveBodySlots : IActiveBodyOwnership
                 HoldsIdle: true,
                 Code: ExecutionManager.BodyOwnedByActivity,
                 Owner: code => ActivityOwner(code, this.PedestalTaking.Peek()?.ExecutionId, "take_pedestal_item")),
+            new SlotRow(
+                nameof(this.ContainerLock),
+                () => this.ContainerLock.Peek() is not null,
+                executionId => this.ContainerLock.Peek() is { } containerLock && string.Equals(containerLock.ExecutionId, executionId, StringComparison.Ordinal),
+                Settled: true,
+                HoldsIdle: true,
+                Code: ExecutionManager.BodyOwnedByActivity,
+                Owner: code => ActivityOwner(code, this.ContainerLock.Peek()?.ExecutionId, this.ContainerLock.Peek()?.ActionId ?? "chest_store")),
         };
     }
 
@@ -218,6 +227,8 @@ internal sealed class ActiveBodySlots : IActiveBodyOwnership
     internal BodySlot<LocalItemPickupSpec> ItemPickup { get; }
 
     internal BodySlot<LocalPedestalTakingSpec> PedestalTaking { get; }
+
+    internal BodySlot<LocalContainerLockSpec> ContainerLock { get; }
 
     internal BodySlot<LocalApproachSpec> ToolApproach { get; }
 

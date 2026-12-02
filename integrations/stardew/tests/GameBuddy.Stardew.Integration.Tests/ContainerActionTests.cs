@@ -381,9 +381,24 @@ public sealed class ContainerActionTests
         chest.Observing = true;
         world.JoinAsFarmhand();
 
-        LocalExecutionReceipt receipt = world.Store("(O)24");
+        ExecutionManager manager = world.CreateManager();
+        LocalExecutionReceipt accepted = world.StoreWithManager(manager, "(O)24");
+        accepted.State.Should().Be(ExecutionState.Accepted, "farmhand waits for host grant across ticks rather than failing synchronously");
 
-        receipt.State.Should().Be(ExecutionState.Rejected);
+        LocalExecutionReceipt? receipt = null;
+        for (int tick = 0; tick < 120; tick++)
+        {
+            manager.Update();
+            LocalExecutionReceipt latest = world.StoreWithManager(manager, "(O)24");
+            if (latest.State != ExecutionState.Accepted)
+            {
+                receipt = latest;
+                break;
+            }
+        }
+
+        receipt.Should().NotBeNull();
+        receipt!.State.Should().Be(ExecutionState.Rejected);
         receipt.ReasonCode.Should().Be("container_lock_not_granted",
             "\"we could not get it\" is not \"someone else holds it\"");
         chest.WritesUnderTheLock.Should().Be(0);
@@ -391,6 +406,34 @@ public sealed class ContainerActionTests
         world.PackCount("(O)24").Should().Be(3);
         ContainerWorld.ChestCount(chest, "(O)24").Should().Be(0);
         chest.GetMutex().IsLocked().Should().BeFalse("an un-granted request is cancelled, not left held");
+    }
+
+    [Fact]
+    public void AFarmhandContainerLock_GrantedOnLaterTick_ExecutesAndReleasesLock()
+    {
+        using var world = ContainerWorld.Create();
+        LockObservingChest chest = world.PlaceChest(x: 2, y: 2);
+        world.Carry("(O)24", slot: 0, stack: 3);
+        world.StandAt(2, 3);
+        chest.Observing = true;
+        world.JoinAsFarmhand();
+
+        ExecutionManager manager = world.CreateManager();
+        LocalExecutionReceipt accepted = world.StoreWithManager(manager, "(O)24");
+        accepted.State.Should().Be(ExecutionState.Accepted);
+
+        manager.Update();
+        ContainerWorld.SimulateHostLockGrant(chest, Game1.player.UniqueMultiplayerID);
+        manager.Update();
+
+        LocalExecutionReceipt receipt = world.StoreWithManager(manager, "(O)24");
+        receipt.State.Should().Be(ExecutionState.Succeeded, receipt.Evidence);
+        receipt.ReasonCode.Should().Be("chest_stored");
+        ContainerWorld.ChestCount(chest, "(O)24").Should().Be(3);
+        world.PackCount("(O)24").Should().Be(0);
+        chest.WritesUnderTheLock.Should().BeGreaterThan(0);
+        chest.WritesWithoutTheLock.Should().Be(0);
+        chest.GetMutex().IsLocked().Should().BeFalse("lock must be released after completing the write");
     }
 
     /// <summary>
@@ -714,8 +757,13 @@ public sealed class ContainerActionTests
                 (StardewValley.Objects.Chest)this.Location.objects[new Vector2(x, y)],
                 isFridge: false);
 
+        internal ExecutionManager CreateManager() => this.Manager();
+
         internal LocalExecutionReceipt Store(string qualifiedItemId) =>
-            this.Manager().RequestLocalChestStore(
+            this.StoreWithManager(this.Manager(), qualifiedItemId);
+
+        internal LocalExecutionReceipt StoreWithManager(ExecutionManager manager, string qualifiedItemId) =>
+            manager.RequestLocalChestStore(
                 $"req_chest_store_{qualifiedItemId}",
                 this.ContainerIdAt(2, 2),
                 qualifiedItemId,
@@ -727,6 +775,9 @@ public sealed class ContainerActionTests
                 this.ContainerIdAt(2, 2),
                 qualifiedItemId,
                 DateTimeOffset.UtcNow.ToUnixTimeMilliseconds() + 30_000);
+
+        internal static void SimulateHostLockGrant(StardewValley.Objects.Chest chest, long farmerId) =>
+            OwnerField(chest).Value = farmerId;
 
         internal int PackCount(string qualifiedItemId)
         {

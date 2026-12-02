@@ -7,9 +7,11 @@ import test from "node:test";
 import {
   assessDreamerReflectionHealth,
   collectMemoryRecallSpansFromRunTraces,
+  compactWindowsSpawnPath,
   evaluatePersonalAnecdoteRecall,
   pickPersonalAnecdotePrompt,
   rebuildPairedSessionAfterNight,
+  resolveHostSessionContinuityBindings,
 } from "./paired-companion-session-continuity.mjs";
 
 test("rebuildPairedSessionAfterNight closes session, runs reflection, and reopens a distinct Pi session on shared continuity", async () => {
@@ -113,13 +115,29 @@ test("assessDreamerReflectionHealth validates dream_runs >= 1 and zero pollution
     const dbPath = join(root, "context.db");
     const db = new DatabaseSync(dbPath);
     db.exec(`
-      CREATE TABLE dream_runs (id INTEGER PRIMARY KEY AUTOINCREMENT, project_path TEXT NOT NULL);
+      CREATE TABLE dream_runs (id INTEGER PRIMARY KEY AUTOINCREMENT, project_path TEXT NOT NULL, tasks_succeeded INTEGER NOT NULL DEFAULT 0, tasks_failed INTEGER NOT NULL DEFAULT 0);
       CREATE TABLE notes (id INTEGER PRIMARY KEY AUTOINCREMENT, project_path TEXT NOT NULL, content TEXT NOT NULL);
-      CREATE TABLE primers (id INTEGER PRIMARY KEY AUTOINCREMENT, project_path TEXT NOT NULL, content TEXT NOT NULL);
+      CREATE TABLE primers (id INTEGER PRIMARY KEY AUTOINCREMENT, project_path TEXT NOT NULL, question TEXT NOT NULL, answer TEXT NOT NULL);
     `);
-    db.prepare("INSERT INTO dream_runs (project_path) VALUES (?)").run("proj-a");
+    db.prepare("INSERT INTO dream_runs (project_path, tasks_succeeded, tasks_failed) VALUES (?, ?, ?)").run(
+      "proj-fail",
+      0,
+      1,
+    );
+    const failedRun = assessDreamerReflectionHealth({ dbPath, projectPath: "proj-fail" });
+    assert.equal(failedRun.ok, false, "dream_runs row with tasks_succeeded=0 must not count as succeeded");
+
+    db.prepare("INSERT INTO dream_runs (project_path, tasks_succeeded, tasks_failed) VALUES (?, ?, ?)").run(
+      "proj-a",
+      1,
+      0,
+    );
     db.prepare("INSERT INTO notes (project_path, content) VALUES (?, ?)").run("proj-a", "玩家不喜欢酸味咖啡。");
-    db.prepare("INSERT INTO primers (project_path, content) VALUES (?, ?)").run("proj-a", "春季晨间先浇水再清杂草。");
+    db.prepare("INSERT INTO primers (project_path, question, answer) VALUES (?, ?, ?)").run(
+      "proj-a",
+      "春季晨间干嘛",
+      "春季晨间先浇水再清杂草。",
+    );
     db.close();
 
     const clean = assessDreamerReflectionHealth({ dbPath, projectPath: "proj-a" });
@@ -131,8 +149,8 @@ test("assessDreamerReflectionHealth validates dream_runs >= 1 and zero pollution
 
     const dbDirty = new DatabaseSync(dbPath);
     dbDirty
-      .prepare("INSERT INTO notes (project_path, content) VALUES (?, ?)")
-      .run("proj-a", "<world-state>06:00</world-state>");
+      .prepare("INSERT INTO primers (project_path, question, answer) VALUES (?, ?, ?)")
+      .run("proj-a", "坏条目", "<world-state>06:00</world-state>");
     dbDirty.close();
     const dirty = assessDreamerReflectionHealth({ dbPath, projectPath: "proj-a" });
     assert.equal(dirty.ok, false);
@@ -140,6 +158,20 @@ test("assessDreamerReflectionHealth validates dream_runs >= 1 and zero pollution
   } finally {
     rmSync(root, { recursive: true, force: true });
   }
+});
+
+test("compactWindowsSpawnPath puts node dir first and drops bloated .tmp/guardian entries", () => {
+  const raw = [
+    "C:\\Windows\\system32",
+    "E:\\projects\\foo\\.tmp\\windows-bootstrap-guardian\\dotnet-home\\.dotnet\\tools",
+    "D:\\gb-lanes\\a\\worktree\\.tmp\\windows-reparse-inspector\\dotnet-home\\.dotnet\\tools",
+    "C:\\Windows\\system32",
+    "D:\\Program Files\\nodejs\\",
+  ].join(";");
+  const compact = compactWindowsSpawnPath(raw, "D:\\Program Files\\nodejs");
+  assert.ok(compact.startsWith("D:\\Program Files\\nodejs;"));
+  assert.equal(compact.includes(".tmp\\windows-"), false);
+  assert.equal(compact.split(";").filter((x) => x === "C:\\Windows\\system32").length, 1);
 });
 
 test("evaluatePersonalAnecdoteRecall grades Day 2 mention alongside <memory-recall> spans", () => {
@@ -160,4 +192,10 @@ test("evaluatePersonalAnecdoteRecall grades Day 2 mention alongside <memory-reca
   });
   assert.equal(fail.passed, false);
   assert.equal(fail.reasonCode, "anecdote_not_recalled");
+});
+
+test("resolveHostSessionContinuityBindings resolves reflectCompanionSessionOnce and identityKey from host/dist-test", async () => {
+  const bindings = await resolveHostSessionContinuityBindings();
+  assert.equal(typeof bindings.reflectCompanionSessionOnce, "function");
+  assert.equal(typeof bindings.identityKey, "function");
 });
