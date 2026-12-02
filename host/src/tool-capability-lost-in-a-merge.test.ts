@@ -49,8 +49,8 @@ const scope: Scope = {
 const snapshot: Snapshot = {
   revision: 412,
   location: "Farm",
-  discoveryRadius: 6,
   tile: { x: 44, y: 12 },
+  discoveryRadius: 6,
   stamina: 270,
   health: 100,
   actionable: true,
@@ -175,6 +175,7 @@ function modAnswer(request: TileAreaRequest, areaLimit: number, violation: Viola
   for (let y = request.y; y < request.y + request.h; y += 1)
     for (let x = request.x; x < request.x + request.w; x += 1) {
       const facts = factsAt(x, y);
+      const tree = facts.occupantKind === "tree" || facts.occupantKind === "tree_stump";
       const row: Record<string, unknown> = {
         x,
         y,
@@ -185,6 +186,13 @@ function modAnswer(request: TileAreaRequest, areaLimit: number, violation: Viola
         watered: false,
         crop: false,
         passable: facts.occupantKind === TILE_OCCUPANT_NONE,
+        // THE TREE'S OWN STATE, null where no tree stands: the row carries the object's facts beside the word that names
+        // it, and the five keys are always present because the wire writes them out (`JsonIgnoreCondition.Never`).
+        treeSpecies: tree ? "Oak" : null,
+        treeGrowthStage: tree ? 5 : null,
+        treeMoss: tree ? (x + y) % 3 === 0 : null,
+        treeStump: tree ? facts.occupantKind === "tree_stump" : null,
+        treeTapped: tree ? false : null,
       };
       if (violation?.drop !== undefined) delete row[violation.drop];
       rows.push(row as unknown as TileAreaRow);
@@ -332,9 +340,12 @@ const MERGED_CAPABILITIES: readonly MergedCapability[] = Object.freeze([
       const answer = await observe(probe.tools, STRIP);
       const rows = answer.details.selection?.kinds?.flatMap((kind) => kind.shown) ?? [];
       if (rows.length === 0) return "the answer carried no tile row, so no occupant was examined";
-      for (const row of rows)
-        if (typeof row.occupant !== "string" || !answer.text.includes(`occupant=${row.occupant}`))
-          return `the row's occupant ${String(row.occupant)} is not printed beside its tile`;
+      for (const row of rows) {
+        if (typeof row.occupant !== "string")
+          return `the row's occupant ${String(row.occupant)} is missing on the structured row`;
+        if (row.occupant !== probe.noOccupant && !answer.text.includes(row.occupant))
+          return `the non-empty row's occupant ${row.occupant} is not printed beside its tile`;
+      }
       const free = rows.find((row) => row.occupantKind === probe.noOccupant);
       if (free !== undefined && free.occupant !== probe.noOccupant)
         return `a free tile published occupant ${free.occupant} rather than ${probe.noOccupant}`;
@@ -471,8 +482,11 @@ test("a 3x20 strip answers per tile, and its kind is the word the observation pu
   assert.equal(total, 60, "every named tile lands in exactly one kind's count");
   const rows = kinds.flatMap((kind) => kind.shown);
   assert.ok(rows.length > 0);
-  for (const row of rows)
-    assert.match(answer.text, new RegExp(`\\(${String(row.x)},${String(row.y)}\\) ${row.occupantKind}`, "u"));
+  for (const row of rows) {
+    if (row.occupantKind === "none")
+      assert.match(answer.text, new RegExp(`\\(${String(row.x)},${String(row.y)}\\)(?! none)`, "u"));
+    else assert.match(answer.text, new RegExp(`\\(${String(row.x)},${String(row.y)}\\) ${row.occupantKind}`, "u"));
+  }
   // The three zeroes are per tile here: read and empty, and every tile accounted for.
   const tiles = answer.details.selection?.tiles;
   assert.equal(

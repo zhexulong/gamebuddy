@@ -2248,8 +2248,8 @@ export const OBSERVATION_SELECTION_RANGE_LIMIT = 8;
  * as two rectangles overlap. Under this bound the named tiles are enumerated into one set and counted.
  */
 export const OBSERVATION_SELECTION_TILE_LIMIT = 4096;
-/** Rows one kind names before the answer counts the rest. Wider than `MAX_TARGET_TILES_SHOWN`: a strip needs its rows. */
-export const OBSERVATION_SELECTION_ROWS_LIMIT_MAX = 24;
+/** Rows one kind names before the answer counts the rest. Wider than `MAX_TARGET_TILES_SHOWN`: a 3x20 strip needs all 60 rows cleanly. */
+export const OBSERVATION_SELECTION_ROWS_LIMIT_MAX = 64;
 
 /** One axis of a rectangle: the tiles it names are `from`, `from + step`, … `to`. */
 export type SelectionAxis = Readonly<{ from: number; to: number; step?: number }>;
@@ -2792,9 +2792,6 @@ export function selectionRectangle(selection: ObservationSelection): SelectionRe
   });
 }
 
-/** `yes`/`no`, so a row reads as a sentence rather than as a number a caller has to interpret. */
-const yesNo = (value: boolean): string => (value ? "yes" : "no");
-
 /**
  * THE WORDS A TREE'S OWN FACTS ARE SAID IN, one presence word per fact that is TRUE and NOTHING for a fact that is
  * false.
@@ -2808,6 +2805,21 @@ const TREE_MOSS_WORD = "青苔";
 const TREE_STUMP_WORD = "树桩";
 const TREE_TAPPED_WORD = "取汁器";
 const TREE_STAGE_WORD = "成长";
+
+/**
+ * Single authority for sparse presence words emitted by `tileRowText` and cross-checked with `<world-state>`.
+ */
+export const TILE_PRESENCE_WORDS = Object.freeze({
+  tillable: "可锄",
+  hoed: ROW_STATE_FIELDS.soilTiles?.label ?? "已锄",
+  watered: "已浇水",
+  crop: "有作物",
+  impassable: "不可过",
+  treeMoss: TREE_MOSS_WORD,
+  treeStump: TREE_STUMP_WORD,
+  treeTapped: TREE_TAPPED_WORD,
+  treeStage: TREE_STAGE_WORD,
+});
 
 /**
  * One tree's true facts as presence words, or `null` when the row carries no tree.
@@ -2836,14 +2848,21 @@ function treePresenceWords(row: TileAreaRow): readonly string[] | null {
   return words;
 }
 
-/** One tile row as the block prints it: the occupant word first, because that is the word a filter takes. */
+/** One tile row as sparse coordinate-first presence words (`(x,y) <non-default facts>`). */
 function tileRowText(row: TileAreaRow): string {
+  const words: string[] = [];
+  if (row.occupantKind !== TILE_OCCUPANT_NONE) words.push(row.occupantKind);
+  if (row.occupant !== TILE_OCCUPANT_NONE && row.occupant !== row.occupantKind) words.push(row.occupant);
+  if (row.tillable === true) words.push(TILE_PRESENCE_WORDS.tillable);
+  if (row.hoed === true) words.push(TILE_PRESENCE_WORDS.hoed);
+  if (row.watered === true) words.push(TILE_PRESENCE_WORDS.watered);
+  if (row.crop === true) words.push(TILE_PRESENCE_WORDS.crop);
+  if (row.passable === false) words.push(TILE_PRESENCE_WORDS.impassable);
   const tree = treePresenceWords(row);
-  return `(${String(row.x)},${String(row.y)}) ${row.occupantKind} occupant=${row.occupant} tillable=${yesNo(
-    row.tillable,
-  )} hoed=${yesNo(row.hoed)} watered=${yesNo(row.watered)} crop=${yesNo(row.crop)} passable=${yesNo(row.passable)}${
-    tree === null || tree.length === 0 ? "" : ` ${tree.join(" ")}`
-  }`;
+  if (tree !== null) words.push(...tree);
+  return words.length === 0
+    ? `(${String(row.x)},${String(row.y)})`
+    : `(${String(row.x)},${String(row.y)}) ${words.join(" ")}`;
 }
 
 /**
@@ -2963,19 +2982,6 @@ function renderTileAnswer(answer: TileSelectionAnswer, result: Readonly<TileArea
   if (answer.tiles.unreadable > 0) lines.push("没读到的格子不是空的：那几格的 occupant 和 tillable 这次没有人回答。");
   const rows = result.rows ?? [];
   const observedCount = rows.length;
-  const untillableEmpty = rows.filter(
-    (row) => row.occupantKind === TILE_OCCUPANT_NONE && row.tillable === false && row.hoed !== true,
-  );
-  if (untillableEmpty.length > 0) {
-    const named = untillableEmpty
-      .slice(0, MAX_COUNTED_FAMILIES_NAMED)
-      .map((row) => `(${String(row.x)},${String(row.y)})`)
-      .join("、");
-    const maxTillable = observedCount - untillableEmpty.length;
-    lines.push(
-      `其中 ${String(untillableEmpty.length)} 格空地不可耕（tillable=no）：${named}${untillableEmpty.length > MAX_COUNTED_FAMILIES_NAMED ? " 等" : ""}（此矩形最多可耕 ${String(maxTillable)}/${String(observedCount)} 格）`,
-    );
-  }
   if (observedCount > 0)
     lines.push(
       `以上全量 ${String(observedCount)} 格已写入本次 snapshot.observed（含 occupantKind、hoed；stardew_plan_work 遍历它即可直接执行 cut_weeds、break_rock、cut_grass、remove_placed_item、clear_tree_sapling、chop_stump、chop_tree、till_soil、plant_seed，不受 6 格半径限制）。`,

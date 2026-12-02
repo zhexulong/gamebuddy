@@ -519,11 +519,11 @@ test("a tile row states a tree's own state as presence words beside its coordina
       false,
       `a fact is never printed as a flag: ${line}`,
     );
-  // A TILE NO TREE STANDS ON keeps every word it had and gains none: the presence words are the tree's, not the row's.
+  // Sparse presence-word output stays uniform across treeless and tree tiles.
   assert.equal(
     tileRowLine({ occupant: "grass", occupantKind: "grass", tillable: true, passable: true }),
-    "(62,18) grass occupant=grass tillable=yes hoed=no watered=no crop=no passable=yes",
-    "a treeless tile reads exactly as it did before the tree facts existed",
+    "(62,18) grass 可锄",
+    "a treeless tile uses sparse presence words without default k=v flags",
   );
 });
 
@@ -1507,18 +1507,18 @@ test("rectangle summary names empty tiles whose tillable flag is false", () => {
   const answer = selectTileAreaRows(
     result,
     { predicates: [{ x: { from: 47, to: 49 }, y: { from: 7, to: 7 } }], tiles: [] },
-    6,
+    64,
     { x: 48, y: 9 },
   );
-  const untillableLine = answer.text.split("\n").find((line) => line.includes("格空地不可耕")) ?? "";
-  assert.match(untillableLine, /其中 1 格空地不可耕（tillable=no）：\(48,7\)/u);
+  assert.match(answer.text, /\(47,7\) 可锄/u);
+  assert.match(answer.text, /\(48,7\)(?! 可锄)/u);
+  assert.match(answer.text, /\(49,7\) 已锄/u);
   assert.equal(
-    untillableLine.includes("(49,7)"),
+    answer.text.includes("最多可耕"),
     false,
-    "already-hoed tile must not be reported as untillable bare ground",
+    "rectangle answer reports raw facts without derived cap guesses",
   );
-  assert.match(untillableLine, /最多可耕 2\/3 格/u);
-  assertReportsWithoutInstructing(answer.text, "untillable empty summary");
+  assertReportsWithoutInstructing(answer.text, "sparse raw tile summary");
 });
 
 test("selectObservedRows explains map-wide non-fishability when waterTargets is empty and fishingAdmitsHere is false", () => {

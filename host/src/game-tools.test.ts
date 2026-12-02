@@ -1,21 +1,21 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-
-import { createDeterministicBridgePair } from "./test-support/deterministic-bridge.js";
 import { ExecutionCorrelationLedger } from "./execution-correlation-ledger.js";
 import type { StardewBridgeConnection } from "./game-connection.js";
 import { createStardewActionTools, createStardewObservationTools, type MoveCapableIntegration } from "./game-tools.js";
-import { GameConnectionTestClient } from "./test-support/game-connection-test-client.js";
+import { OBSERVATION_SELECTION_ROWS_LIMIT_MAX } from "./game-world-vocabulary.js";
 import {
-  newEnvelope,
-  validateExecutionRequest,
   type ActionRegistration,
+  newEnvelope,
   type Scope,
   type TileAreaRequest,
   type TileAreaResult,
+  validateExecutionRequest,
 } from "./protocol.js";
-import { TEST_MOD_REGISTRATIONS } from "./stardew-test-fixtures.js";
 import { STARDEW_GAME_INTEGRATION_ADAPTER } from "./stardew-game-integration-adapter.js";
+import { TEST_MOD_REGISTRATIONS } from "./stardew-test-fixtures.js";
+import { createDeterministicBridgePair } from "./test-support/deterministic-bridge.js";
+import { GameConnectionTestClient } from "./test-support/game-connection-test-client.js";
 
 const scope: Scope = {
   integrationId: "stardew",
@@ -2300,7 +2300,10 @@ test("a selection the rows do not have is refused BY NAME, before the bridge is 
     // Both halves wrong at once: this is the case that catches a reordering, because it names the arm the order
     // promises to reach FIRST.
     [{ limit: 0, select: [] }, "observation_selection_limit_invalid:0"],
-    [{ limit: 25 }, "observation_selection_limit_invalid:25"],
+    [
+      { limit: OBSERVATION_SELECTION_ROWS_LIMIT_MAX + 1 },
+      `observation_selection_limit_invalid:${String(OBSERVATION_SELECTION_ROWS_LIMIT_MAX + 1)}`,
+    ],
     [{ select: [{ kinds: ["weeds"] }] }, "observation_selection_unknown_kind:weeds"],
     [
       { select: [{ x: { from: 0, to: 1 }, y: { from: 0, to: 1 }, kinds: ["weedTargets", "nope"] }] },
@@ -2404,16 +2407,22 @@ test("the rectangle key is what sends a selection to the world; a kind filter re
     "a rectangle is one read of the world, of exactly that shape",
   );
   assert.equal(rectangle.details.selection?.tiles?.named, 9, "and it names the tiles it read");
+  const rectangleBucket = rectangle.details.selection?.kinds?.[0];
+  assert.equal(
+    rectangleBucket?.shown.length,
+    9,
+    "a rectangle without limit defaults up to 64 rows without truncating a 9-tile box",
+  );
+  assert.equal(rectangleBucket?.omitted, 0);
+  assert.match(rectangle.text, /\(60,18\) 可锄/u);
 
   const filtered = await selectionExecute(tools, {
     select: [{ x: { from: 60, to: 62 }, y: { from: 18, to: 20 }, kinds: ["weedTargets"] }],
   });
   assert.equal(reads.length, 1, "a kind filter re-reads no tile: the rows it answers are already in hand");
-  assert.equal(
-    filtered.details.selection?.kinds?.find((kind) => kind.kind === "weedTargets")?.count,
-    9,
-    "and the published rows still answer it",
-  );
+  const filteredWeeds = filtered.details.selection?.kinds?.find((kind) => kind.kind === "weedTargets");
+  assert.equal(filteredWeeds?.count, 9, "and the published rows still answer it");
+  assert.equal(filteredWeeds?.shown.length, 6, "kind filter without limit keeps the compact default");
   const enumerated = await selectionExecute(tools, { tiles: [[60, 18]] });
   assert.equal(reads.length, 1, "an enumerated tile names a place whose published row is the answer, not a new read");
   assert.equal(enumerated.details.selection?.tiles?.named, 1);

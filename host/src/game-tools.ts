@@ -376,8 +376,8 @@ function readSelectionFields(params: unknown): Parsed<Readonly<Record<string, un
 }
 
 /** `limit`: how many rows of each kind are listed. The rest are counted, never dropped. */
-function readSelectionLimit(raw: unknown): Parsed<number> {
-  if (raw === undefined) return { ok: true, value: MAX_TARGET_TILES_SHOWN };
+function readSelectionLimit(raw: unknown, defaultLimit = MAX_TARGET_TILES_SHOWN): Parsed<number> {
+  if (raw === undefined) return { ok: true, value: defaultLimit };
   const asked = readSmallInteger(raw);
   if (asked === undefined || asked < 1 || asked > OBSERVATION_SELECTION_ROWS_LIMIT_MAX)
     return refused(
@@ -549,10 +549,15 @@ function readObservationSelection(params: unknown): SelectionRead {
         OBSERVATION_SELECTION_TILE_LIMIT,
       )} 格；枚举最多 ${String(OBSERVATION_ENUMERATED_TILE_LIMIT)} 格，更大的范围请缩窄 x/y 或用 step 跳格。`,
     );
+  const selection = Object.freeze({ predicates: predicates.value, tiles: tiles.value });
+  const effectiveLimit =
+    fields.value.limit === undefined && selectionRectangle(selection) !== null
+      ? OBSERVATION_SELECTION_ROWS_LIMIT_MAX
+      : limit.value;
   return {
     ok: true,
-    selection: Object.freeze({ predicates: predicates.value, tiles: tiles.value }),
-    limit: limit.value,
+    selection,
+    limit: effectiveLimit,
   };
 }
 
@@ -844,13 +849,15 @@ export function createStardewObservationTools(
       "Read the latest authoritative Stardew Farmhand snapshot by asking the Mod for a fresh observation. This never changes the game. Always call this again after any action that changes location or world state; the previous result may describe a location you have already left. " +
       "With NO argument you get the whole bounded world. To ask about a SHAPE instead - 'the 3-wide, 20-long strip', 'the row along the fence', 'what is on these three tiles' - pass a SELECTION and the answer is about that shape: " +
       "`select` is a union of conditions, each { x?: {from,to,step?}, y?: {from,to,step?}, kinds?: [family,...] } - a rectangle, a stride (`step: 2` is every other tile), or kinds alone (every published row of those families wherever it stands); `tiles` is a union of explicit [x,y] tiles for any shape a rectangle cannot say. Both are unioned when both are given. " +
-      "ONE `select` entry that gives `x` and `y` and no `kinds` IS a RECTANGLE, and it is answered PER TILE in ONE round trip: the Mod reads every tile of it, and each row carries tillable (would the Hoe admit this tile), occupant (the engine's own name for what is stored on it, 'none' when it is free), occupantKind (what stands there, in the same words an action's `Clears` declaration uses, so the word that names what removes a tile is the word the row carries), hoed / watered / crop (the soil's state), passable (would the pathfinder step onto it now), and for trees `treeMoss` (listed as `青苔` only when mossy, absent when not mossy). This rectangle answer populates `snapshot.observed` directly for `stardew_plan_work` across the whole strip. The answer states the rectangle's size and how many of its tiles were read, counted apart: tiles with something on them, tiles measured empty, and tiles it could not read. Ask for the rectangle whenever the task has a shape instead of observing again and guessing the tiles in between: the observation's own families are only a square window around you, so a long strip is not in them. A rectangle has a SIZE limit, and a bigger one is REFUSED by name with the limit and the size you asked for. " +
+      "ONE `select` entry that gives `x` and `y` and no `kinds` IS a RECTANGLE, and it is answered PER TILE in ONE round trip: the Mod reads every tile of it (`tillable`, `occupant`, `occupantKind`, `hoed`, `watered`, `crop`, `passable`, and tree `treeSpecies`/`treeGrowthStage`/`treeMoss`/`treeStump`/`treeTapped`), and the text lists each tile as sparse `(x,y)` presence words (omitting default/false flags like bare `passable=true`, `hoed=false`, or `occupant=none`; showing `可锄`, `已锄`, `已浇水`, `有作物`, `不可过`, `青苔` only when present). This rectangle answer populates `snapshot.observed` directly for `stardew_plan_work` across the whole strip. The answer states the rectangle's size and how many of its tiles were read, counted apart: tiles with something on them, tiles measured empty, and tiles it could not read. Ask for the rectangle whenever the task has a shape instead of observing again and guessing the tiles in between: the observation's own families are only a square window around you, so a long strip is not in them. A rectangle has a SIZE limit, and a bigger one is REFUSED by name with the limit and the size you asked for. " +
       "`kinds` are the family names the observation already publishes (weedTargets, treeStumpTargets, soilTiles, debrisTargets, ...), and a condition that names them is filtered over the rows this snapshot ALREADY published - a family row says where something stands and nothing about the tiles between them, so name `kinds` only when that is the question. An unknown one is refused by name. " +
       "`limit` (1-" +
       String(OBSERVATION_SELECTION_ROWS_LIMIT_MAX) +
       ", default " +
       String(MAX_TARGET_TILES_SHOWN) +
-      ") is how many rows of each kind are listed; the rest are COUNTED, never dropped. " +
+      ", " +
+      String(OBSERVATION_SELECTION_ROWS_LIMIT_MAX) +
+      " for a rectangle) is how many rows of each kind are listed; the rest are COUNTED, never dropped. " +
       "The answer always has one shape: how many tiles the selection named (with rows / measured-empty / unreadable), then per kind its count, then the nearest rows. The three zeroes stay apart: a tile that was read and has nothing on it is EMPTY, a tile the answer carries no row for is named UNREADABLE, and a kind this observation never published is NOT MEASURED.",
     parameters: Type.Object(
       {
