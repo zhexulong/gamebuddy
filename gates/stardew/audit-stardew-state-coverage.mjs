@@ -69,7 +69,10 @@ import { readFileSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
-import { resolveStardewDecompileRoot, StardewDecompileRootMissingError } from "../../tools/lib/stardew-decompile-root.mjs";
+import {
+  resolveStardewDecompileRoot,
+  StardewDecompileRootMissingError,
+} from "../../tools/lib/stardew-decompile-root.mjs";
 
 export const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../..");
 
@@ -334,12 +337,11 @@ export const STATE_COVERAGE = Object.freeze([
   },
   {
     state: "money",
-    observable: false,
+    observable: true,
     member: "player.Money",
-    wired: [],
+    wired: [{ file: SNAPSHOT_FILE, fragment: "Money: player.Money," }],
     read: [],
-    note: "`Farmer.Money` is never in the snapshot. Death bills it (Event.cs:240-241 up to 1000g, Event.cs:221-227 a luck-scaled slice for a mine death) with no request from the Mod, so the companion can spend against a balance it cannot read and never learns it was charged. Money only ever appears inside individual receipts (`money_before`/`money_after` on a purchase), which is a fact about an action, not about the world.",
-    closesWith: "publish `money` as a snapshot field",
+    note: "`Farmer.Money` reaches every snapshot as `money`, so death bills, shop purchases, and purse balances are directly visible instead of inferred from purchase receipts.",
   },
   {
     state: "itemsLostLastDeath",
