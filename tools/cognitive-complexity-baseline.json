@@ -1428,7 +1428,7 @@
       "file": "integrations/stardew/HostPlayerScript.cs",
       "line": 135,
       "lines": 1080,
-      "methods": 37
+      "methods": 35
     },
     {
       "id": "cs:MagnetPickupItemTests",

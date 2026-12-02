@@ -119,6 +119,12 @@ import {
   parsePairedDaysOption,
 } from "./lib/paired-companion-multiday.mjs";
 import {
+  buildRichCoopTimeline,
+  createSpeechDeliveryLedger,
+  deliverScheduledCoopPrompts,
+  summarizeSpeechDelivery,
+} from "./lib/paired-companion-coop-interaction.mjs";
+import {
   collectMemoryRecallSpansFromRunTraces,
   crossPairedS4SessionBoundary,
   pickPersonalAnecdotePrompt,
@@ -1845,47 +1851,11 @@ export function pairedCropWalkAnchor({ pairedAnchors = null, hostPlayerScriptRec
   );
 }
 
-/** Build the Host player's optional daytime farm-walk and emote schedule around a published crop anchor. */
-export function pairedDayTimelineOf(anchor) {
-  return Object.freeze([
-    ...(anchor === null
-      ? []
-      : [
-          Object.freeze({
-            atHhmm: 1_000,
-            steps: [
-              {
-                stepId: "day_walk_field",
-                action: "walk_to_tile",
-                location: "Farm",
-                x: anchor.x + 1,
-                y: anchor.y,
-                nearby: true,
-                optional: true,
-              },
-            ],
-          }),
-        ]),
-    Object.freeze({ atHhmm: 1_200, steps: [{ stepId: "day_idle_emote", action: "emote", emote: "happy" }] }),
-    ...(anchor === null
-      ? []
-      : [
-          Object.freeze({
-            atHhmm: 1_500,
-            steps: [
-              {
-                stepId: "day_walk_back",
-                action: "walk_to_tile",
-                location: "Farm",
-                x: anchor.x + 2,
-                y: anchor.y + 1,
-                nearby: true,
-                optional: true,
-              },
-            ],
-          }),
-        ]),
-  ]);
+const DAY_TIMELINE_IDLE_EMOTE = Object.freeze({ stepId: "day_idle_emote", action: "emote", emote: "happy" });
+
+/** Build the Host player's rich co-op timeline around a published crop anchor (and optional shared chest). */
+export function pairedDayTimelineOf(anchor, sharedChest = null) {
+  return buildRichCoopTimeline(anchor, sharedChest, DAY_TIMELINE_IDLE_EMOTE);
 }
 
 const MORNING_LAUNCH_DELIVERY_WAIT_MS = 10_000;
@@ -2290,6 +2260,7 @@ export async function runPairedLiveRun({
 
   let spokeCount = 0;
   const covenantVoiceSeqs = new Set();
+  const speechLedger = createSpeechDeliveryLedger();
   const armCompanionSpeech = (allocation) => {
     lastTurnStartedAtMs = now();
     const sentences = (Array.isArray(allocation) ? allocation : [String(allocation ?? "")])
@@ -2306,16 +2277,20 @@ export async function runPairedLiveRun({
         text: sentence,
       }),
     );
+    const presentationMark = presentationPieces.length;
     const armed = appendHostPlayerScript(hostPlayerScript, steps);
     const mark = receipts.length;
+    const exchangeId = armed.ok
+      ? speechLedger.beginExchange({ kind: stepId, prompt: text, receiptMark: mark, presentationMark })
+      : null;
     if (armed.ok && text.includes(COVENANT_LINE)) {
       for (const seq of armed.seqs ?? []) covenantVoiceSeqs.add(seq);
     }
-    return { armed, stepId, textLength: text.length, mark };
+    return { armed, stepId, textLength: text.length, mark, exchangeId };
   };
   const askCompanion = async (allocation) => {
     const presentationMarkAtAsk = presentationPieces.length;
-    const { armed, stepId, textLength, mark } = armCompanionSpeech(allocation);
+    const { armed, stepId, textLength, mark, exchangeId } = armCompanionSpeech(allocation);
     if (!armed.ok)
       return { turns: [], produced: [], timedOut: true, speak: Object.freeze({ ok: false, reason: armed.reason }) };
     const settled = await waitForCompanionDispatch({
@@ -2329,6 +2304,7 @@ export async function runPairedLiveRun({
       now,
       pollMs,
     });
+    if (exchangeId !== null) speechLedger.settleExchange(exchangeId, { receipts, presentationPieces });
     timeline({
       atMs: now() - startedAtMs,
       type: "companion_voice",
@@ -3009,7 +2985,7 @@ export async function runPairedLiveRun({
           }),
         );
         if (observations.length > 8) observations.shift();
-        for (const entry of dayTimelineOf(hostWalkTile)) {
+        for (const entry of dayTimelineOf(hostWalkTile, pairedAnchors?.chest ?? null)) {
           if (hhmm < entry.atHhmm || armed.has(entry.atHhmm)) continue;
           armed.add(entry.atHhmm);
           const armedStep = appendHostPlayerScript(
@@ -3026,6 +3002,17 @@ export async function runPairedLiveRun({
               armed: armedStep.ok,
               reason: armedStep.reason ?? null,
             },
+          });
+        }
+        if (hostPlayerScript !== null && typeof session?.closeRuntime === "function") {
+          await deliverScheduledCoopPrompts({
+            dayOf,
+            hhmm,
+            armedSet: armed,
+            askCompanion,
+            timeline,
+            startedAtMs,
+            now,
           });
         }
         if (gatesAllowed) {
@@ -3826,25 +3813,32 @@ export async function runPairedLiveRun({
     // THE TWO FACTS A CO-OP RUN ADDS BESIDE THE SINGLE-PLAYER ONES, each read from records this run already keeps:
     // every line spoken through the Host player's own script, and whether the Host lay down after HER night began
     // (the follow) rather than before it (the race).
-    multiplayer: Object.freeze({
-      // ARMED IS NOT ARRIVED. `spokeCount` counts the lines handed to the Host to say; a line can be armed and produce no
-      // turn at all (`paired-verify-66` day two: voice_6 dispatched, `turns: []`, `produced: []`, no timeout). They were
-      // published under one name, `spokenLines`, so "we said it" and "she heard it" could not be told apart.
-      armedLines: spokeCount,
-      arrivedLines: dialogueResults.filter((entry) => entry?.reply?.arrived === true).length,
-      // ONE SPELLING: `answeredGates` used to be this same filter written a second time, so a reader had to prove the two agreed.
-
-      taskLinesArmed: dayMaxLineArmed.filter((armed) => armed === true).length,
-      taskLinesArrived: dayLineArrivalCount(),
-      askedGates: dialogueResults.length,
-      herBedtime: s3HerBedtime,
-      hostSleptAfterHerBedtime: s3HerBedtime?.ready === true && s3HostSlept === true,
-      // THE CO-OP READING THIS TOPOLOGY ALONE HAS: the two bodies on ONE game clock, and the stretch where he acted and she did not.
-      concurrentOnTheGameClock: describeConcurrentClock({
-        hostRecords: readHostPlayerRecords(hostPlayerScriptRecords),
-        receipts,
-      }),
-    }),
+    multiplayer: (() => {
+      speechLedger.reconcileAll({ receipts, presentationPieces });
+      const modLogText = smapiLogPaths()
+        .map((path) => readModLogSource(path).text)
+        .filter((text) => text.length > 0)
+        .join("\n");
+      const speechSummary = summarizeSpeechDelivery({
+        exchanges: speechLedger.list(),
+        presentationPieces,
+        modLogText,
+      });
+      return Object.freeze({
+        armedLines: spokeCount,
+        arrivedLines: dialogueResults.filter((entry) => entry?.reply?.arrived === true).length,
+        speechDelivery: speechSummary,
+        taskLinesArmed: dayMaxLineArmed.filter((armed) => armed === true).length,
+        taskLinesArrived: dayLineArrivalCount(),
+        askedGates: dialogueResults.length,
+        herBedtime: s3HerBedtime,
+        hostSleptAfterHerBedtime: s3HerBedtime?.ready === true && s3HostSlept === true,
+        concurrentOnTheGameClock: describeConcurrentClock({
+          hostRecords: readHostPlayerRecords(hostPlayerScriptRecords),
+          receipts,
+        }),
+      });
+    })(),
   });
   clearInterval(readingsCheckpoint);
   writeReadingsCheckpoint();

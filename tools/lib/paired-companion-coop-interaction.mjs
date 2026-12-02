@@ -1,0 +1,287 @@
+/**
+ * Co-op collaborative work timeline, mid-task live interruption, and end-to-end
+ * player-side speech delivery accounting for `run-stardew-native-local-player-paired-companion-live-run.mjs`.
+ */
+
+const CLEAR_OFFSETS = Object.freeze([
+  [1, 0],
+  [2, 0],
+  [1, 1],
+  [2, 1],
+  [-1, 0],
+  [0, 1],
+  [2, -1],
+  [-1, 1],
+  [0, -1],
+  [3, 0],
+]);
+
+/**
+ * Generates active daylight co-op beats (walking beside the patch, clearing adjacent debris tiles,
+ * interacting with the shared chest, and emoting) so the Host farmer stays engaged alongside the companion.
+ */
+export function buildRichCoopTimeline(
+  anchor,
+  sharedChest = null,
+  idleEmote = { stepId: "day_idle_emote", action: "emote", emote: "happy" },
+) {
+  const chestId = sharedChest?.address ?? sharedChest?.chestId ?? null;
+  const chestX = Number.isSafeInteger(sharedChest?.x)
+    ? sharedChest.x
+    : Number.isSafeInteger(sharedChest?.tile?.x)
+      ? sharedChest.tile.x
+      : null;
+  const chestY = Number.isSafeInteger(sharedChest?.y)
+    ? sharedChest.y
+    : Number.isSafeInteger(sharedChest?.tile?.y)
+      ? sharedChest.tile.y
+      : null;
+  const chestItem =
+    typeof sharedChest?.itemId === "string" && sharedChest.itemId.length > 0 ? sharedChest.itemId : "(O)388";
+
+  if (anchor === null || anchor === undefined) {
+    return Object.freeze([Object.freeze({ atHhmm: 1_200, steps: [idleEmote] })]);
+  }
+
+  const slotHours = [730, 815, 900, 1_000, 1_045, 1_130, 1_200, 1_245, 1_330, 1_415, 1_500, 1_545, 1_630, 1_715];
+  const slots = [];
+  for (let i = 0; i < slotHours.length; i += 1) {
+    const atHhmm = slotHours[i];
+    if (atHhmm === 1_000) {
+      slots.push(
+        Object.freeze({
+          atHhmm,
+          steps: [
+            {
+              stepId: "day_walk_field",
+              action: "walk_to_tile",
+              location: "Farm",
+              x: anchor.x + 1,
+              y: anchor.y,
+              nearby: true,
+              optional: true,
+            },
+            {
+              stepId: "day_clear_field_1000",
+              action: "clear_tile",
+              location: "Farm",
+              x: anchor.x + 1,
+              y: anchor.y,
+              optional: true,
+            },
+          ],
+        }),
+      );
+      continue;
+    }
+    if (atHhmm === 1_200) {
+      slots.push(Object.freeze({ atHhmm, steps: [idleEmote] }));
+      continue;
+    }
+    if (atHhmm === 1_500) {
+      slots.push(
+        Object.freeze({
+          atHhmm,
+          steps: [
+            {
+              stepId: "day_walk_back",
+              action: "walk_to_tile",
+              location: "Farm",
+              x: anchor.x + 2,
+              y: anchor.y + 1,
+              nearby: true,
+              optional: true,
+            },
+            {
+              stepId: "day_clear_field_1500",
+              action: "clear_tile",
+              location: "Farm",
+              x: anchor.x + 2,
+              y: anchor.y + 1,
+              optional: true,
+            },
+          ],
+        }),
+      );
+      continue;
+    }
+    if ((atHhmm === 1_330 || atHhmm === 1_630) && chestId !== null && chestX !== null && chestY !== null) {
+      slots.push(
+        Object.freeze({
+          atHhmm,
+          steps: [
+            {
+              stepId: `day_walk_chest_${atHhmm}`,
+              action: "walk_to_tile",
+              location: "Farm",
+              x: chestX,
+              y: chestY,
+              nearby: true,
+              optional: true,
+            },
+            {
+              stepId: `day_chest_put_${atHhmm}`,
+              action: "chest_put",
+              targetRef: chestId,
+              expectedQualifiedItemId: chestItem,
+              optional: true,
+            },
+          ],
+        }),
+      );
+      continue;
+    }
+    const [dx, dy] = CLEAR_OFFSETS[i % CLEAR_OFFSETS.length];
+    const tx = Math.max(0, anchor.x + dx);
+    const ty = Math.max(0, anchor.y + dy);
+    slots.push(
+      Object.freeze({
+        atHhmm,
+        steps: [
+          {
+            stepId: `day_walk_coop_${atHhmm}`,
+            action: "walk_to_tile",
+            location: "Farm",
+            x: tx,
+            y: ty,
+            nearby: true,
+            optional: true,
+          },
+          {
+            stepId: `day_clear_coop_${atHhmm}`,
+            action: "clear_tile",
+            location: "Farm",
+            x: tx,
+            y: ty,
+            optional: true,
+          },
+          ...(i >= 6 && i % 3 === 0 ? [{ stepId: `day_emote_coop_${atHhmm}`, action: "emote", emote: "heart" }] : []),
+        ],
+      }),
+    );
+  }
+  return Object.freeze(slots);
+}
+
+export function midDayCoopPromptsForDay(dayOf) {
+  if (dayOf === 1) {
+    return Object.freeze([
+      Object.freeze({
+        id: "coop_casual_chat_d1",
+        atHhmm: 1_110,
+        prompt: "我也在东头搭把手清杂物呢，你那边清得顺不顺？",
+        interruptive: false,
+      }),
+      Object.freeze({
+        id: "coop_live_interrupt_d1",
+        atHhmm: 1_345,
+        prompt: "先停一下！先别管远处那片了，先把门口最挡道的那块清出来，完事叫我一声。",
+        interruptive: true,
+      }),
+    ]);
+  }
+  if (dayOf === 2) {
+    return Object.freeze([
+      Object.freeze({
+        id: "coop_casual_chat_d2",
+        atHhmm: 1_120,
+        prompt: "今天活还顺手吗？待会儿咱们把工具和收的东西理进共用箱子。",
+        interruptive: false,
+      }),
+    ]);
+  }
+  return Object.freeze([]);
+}
+
+export function createSpeechDeliveryLedger() {
+  const entries = [];
+  let nextId = 1;
+  const hasDeliverySince = (entry, receipts, presentationPieces) => {
+    const newChat = (receipts ?? [])
+      .slice(entry.receiptMark)
+      .some((receipt) => receipt?.actionId === "send_multiplayer_chat" && receipt?.state !== "rejected");
+    const newBubble = (presentationPieces ?? [])
+      .slice(entry.presentationMark)
+      .some((piece) => typeof piece?.text === "string" && piece.text.trim().length > 0);
+    return newChat || newBubble;
+  };
+  return Object.freeze({
+    beginExchange({ kind = "prompt", prompt = "", receiptMark = 0, presentationMark = 0 } = {}) {
+      const id = nextId++;
+      entries.push({
+        id,
+        kind,
+        prompt: String(prompt ?? ""),
+        receiptMark,
+        presentationMark,
+        arrived: false,
+        nextReceiptMark: null,
+        nextPresentationMark: null,
+      });
+      return id;
+    },
+    settleExchange(id, { receipts = [], presentationPieces = [] } = {}) {
+      const target = entries.find((entry) => entry.id === id);
+      if (!target) return false;
+      target.nextReceiptMark = receipts.length;
+      target.nextPresentationMark = presentationPieces.length;
+      target.arrived = hasDeliverySince(target, receipts, presentationPieces);
+      return target.arrived;
+    },
+    reconcileAll({ receipts = [], presentationPieces = [] } = {}) {
+      for (const entry of entries) {
+        if (entry.arrived) continue;
+        const receiptSlice =
+          entry.nextReceiptMark !== null
+            ? receipts.slice(entry.receiptMark, entry.nextReceiptMark)
+            : receipts.slice(entry.receiptMark);
+        const presSlice =
+          entry.nextPresentationMark !== null
+            ? presentationPieces.slice(entry.presentationMark, entry.nextPresentationMark)
+            : presentationPieces.slice(entry.presentationMark);
+        entry.arrived =
+          receiptSlice.some((r) => r?.actionId === "send_multiplayer_chat" && r?.state !== "rejected") ||
+          presSlice.some((p) => typeof p?.text === "string" && p.text.trim().length > 0);
+      }
+    },
+    list: () => entries.map((entry) => Object.freeze({ ...entry })),
+  });
+}
+
+export function summarizeSpeechDelivery({
+  exchanges = [],
+  dialogueResults = [],
+  presentationPieces = [],
+  modLogText = "",
+} = {}) {
+  const armedLines = exchanges.length;
+  const arrivedLines = exchanges.filter((entry) => entry.arrived === true).length;
+  void dialogueResults;
+  const droppedSteps = exchanges.filter((entry) => entry.arrived !== true).map((entry) => entry.kind);
+  const broadcastMatches = String(modLogText ?? "").match(/\[companion-bubble\]\s+broadcast/gu) ?? [];
+  const deliveryRate = armedLines === 0 ? null : Number((arrivedLines / armedLines).toFixed(3));
+  return Object.freeze({
+    armedLines,
+    arrivedLines,
+    deliveryRate,
+    droppedSteps: Object.freeze(droppedSteps),
+    presentationPieceCount: Array.isArray(presentationPieces) ? presentationPieces.length : 0,
+    bubbleBroadcastCount: broadcastMatches.length,
+  });
+}
+
+export async function deliverScheduledCoopPrompts({ dayOf, hhmm, armedSet, askCompanion, timeline, startedAtMs, now }) {
+  for (const item of midDayCoopPromptsForDay(dayOf)) {
+    if (hhmm < item.atHhmm || armedSet.has(item.id)) continue;
+    armedSet.add(item.id);
+    const reply = await askCompanion([item.prompt]).catch(() => null);
+    const arrived =
+      (Array.isArray(reply?.turns) && reply.turns.length > 0) ||
+      (Array.isArray(reply?.produced) && reply.produced.length > 0);
+    timeline?.({
+      atMs: now() - startedAtMs,
+      type: item.interruptive ? "coop_live_interrupt" : "coop_casual_chat",
+      payload: { dayOf, id: item.id, atHhmm: item.atHhmm, gameTime: hhmm, arrived },
+    });
+  }
+}

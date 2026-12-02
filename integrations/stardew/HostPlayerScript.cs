@@ -29,6 +29,12 @@ internal enum HostPlayerScriptStepKind
     /// <summary>Say one line into the lobby's own chat egress.</summary>
     Say,
 
+    /// <summary>Clear one reachable weed, twig, or stone object on the player's current map.</summary>
+    ClearTile,
+
+    /// <summary>Deposit one unit of a named item into a shared storage container through its mutex lock.</summary>
+    ChestPut,
+
     /// <summary>Go to bed: into the player's own house, onto the engine's bed tile, through the engine's own prompts.</summary>
     Sleep,
 }
@@ -536,7 +542,10 @@ internal sealed class HostPlayerScriptChannel
                 reason = string.Empty;
                 return true;
             default:
-                reason = $"step={stepId};action={action}";
+                if (HostPlayerScriptCoopActions.TryParseStep(action, entry, seq, stepId, optional, StringOf, out step, out reason))
+                    return true;
+                if (reason.Length == 0)
+                    reason = $"step={stepId};action={action}";
                 return false;
         }
     }
@@ -571,6 +580,8 @@ internal sealed class HostPlayerScriptChannel
             HostPlayerScriptStepKind.Emote => this.PerformEmote(step),
             HostPlayerScriptStepKind.Say => this.PerformSay(step),
             HostPlayerScriptStepKind.ChestTake => this.PerformChestTake(step),
+            HostPlayerScriptStepKind.ChestPut or HostPlayerScriptStepKind.ClearTile =>
+                HostPlayerScriptCoopActions.TryPerformStep(step, this.WaitForADrivableBody, this.NoteWait, (settledStep, settledReason) => this.Settle(settledStep, settledReason)),
             HostPlayerScriptStepKind.Sleep => this.PerformSleep(step),
             _ => "script_step_unavailable",
         };
@@ -639,7 +650,7 @@ internal sealed class HostPlayerScriptChannel
         // wherever the farmer already is), and treating that as "wrong map" sent it looking for a warp to an empty name and
         // refusing with a route error - measured 2026-11-26, run 65: `step=sleep rejected: script_stopped_by:sleep` while he
         // stood in FarmHouse at 10,9 and the world was already entering `Game1.NewDay`.
-        if (!string.IsNullOrEmpty(step.Location) && !LocationMatches(location, step.Location))
+        if (!string.IsNullOrEmpty(step.Location) && !HostPlayerScriptCoopActions.LocationMatches(location, step.Location))
         {
             Warp? door = location.warps.FirstOrDefault(candidate =>
                 !candidate.npcOnly.Value && string.Equals(candidate.TargetName, step.Location, StringComparison.Ordinal));
@@ -1063,7 +1074,7 @@ internal sealed class HostPlayerScriptChannel
         ExecutionManager.StorageContainerResolution resolved = ExecutionManager.ResolveStorageContainerById(location, parts[0]);
         if (!resolved.Resolved)
             return resolved.RefusalReasonCode ?? "chest_target_changed";
-        if (ChebyshevDistance((int)Game1.player.Tile.X, (int)Game1.player.Tile.Y, resolved.X, resolved.Y) > 1)
+        if (HostPlayerScriptCoopActions.ChebyshevDistance((int)Game1.player.Tile.X, (int)Game1.player.Tile.Y, resolved.X, resolved.Y) > 1)
             return $"container_out_of_reach:{resolved.X},{resolved.Y}";
         Chest chest = resolved.Chest!;
         if (ExecutionManager.ReadContainerContentionRefusal(chest) is { } contention)
@@ -1108,18 +1119,13 @@ internal sealed class HostPlayerScriptChannel
             .Where(item => item is not null && string.Equals(ItemRegistry.QualifyItemId(item.QualifiedItemId), qualifiedItemId, StringComparison.Ordinal))
             .Sum(item => item.Stack);
 
-    private static int ChebyshevDistance(int x, int y, int otherX, int otherY) =>
-        Math.Max(Math.Abs(x - otherX), Math.Abs(y - otherY));
-
-    private static bool LocationMatches(GameLocation location, string expected) =>
-        string.Equals(location.NameOrUniqueName, expected, StringComparison.Ordinal)
-        || string.Equals(location.Name, expected, StringComparison.Ordinal);
-
     private static string ActionOf(HostPlayerScriptStep step) => step.Kind switch
     {
         HostPlayerScriptStepKind.WalkToTile => WalkStep,
         HostPlayerScriptStepKind.Emote => EmoteStep,
         HostPlayerScriptStepKind.ChestTake => ChestStep,
+        HostPlayerScriptStepKind.ChestPut => "chest_put",
+        HostPlayerScriptStepKind.ClearTile => "clear_tile",
         HostPlayerScriptStepKind.Say => SayStep,
         HostPlayerScriptStepKind.Sleep => SleepStep,
         _ => "unknown",
