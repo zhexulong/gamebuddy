@@ -7,6 +7,12 @@ test("one window serves both Game lanes, and it is a wait rather than a zero", (
   assert.equal(typeof DIALOGUE_REPLY_WINDOW_MS, "number");
   assert.ok(DIALOGUE_REPLY_WINDOW_MS > 0, "a zero window would call every turn silent before it was dispatched");
   assert.ok(Number.isFinite(DIALOGUE_REPLY_WINDOW_MS));
+  if (!process.env.GAMEBUDDY_DIALOGUE_REPLY_WINDOW_MS) {
+    assert.ok(
+      DIALOGUE_REPLY_WINDOW_MS >= 150_000,
+      `default window (${DIALOGUE_REPLY_WINDOW_MS}ms) must cover a multi-tool SeedShop turn + provider latency tail (128s measured)`,
+    );
+  }
 });
 
 test("a slice's remaining budget wins when it is smaller, and a spent budget waits not at all", () => {
