@@ -210,14 +210,14 @@ test("every receipt finding points at a real site that really carries the code",
 test("FALSIFIER: an informative tool refusal replaced by a bare `null` is named at its own line", () => {
   const relativePath = "integrations/stardew/farmhandexecutioncontroller.resourcetoolactions.cs";
   const source = read(relativePath);
-  const line = lineOf(source, '"basic_pickaxe_not_equipped_in_requested_slot", $"slot={slot}");');
+  const line = lineOf(source, "tool_not_selected:{selection.Category}");
   const baseline = findingsOf(checkRefusalInformativeness(), "receipt_fact_missing").length;
-  const mutated = mutateLine(relativePath, line, (text) => text.replace('$"slot={slot}"', "null"));
+  const mutated = mutateLine(relativePath, line, (text) => text.replace('$"slot={selection.Slot}"', "null"));
 
   const report = run({ [relativePath]: mutated });
   const finding = findingsOf(report, "receipt_fact_missing").find((item) => item.subject === `${relativePath}:${line}`);
   assert.notEqual(finding, undefined, `the gate did not name ${relativePath}:${line}`);
-  assert.match(finding.detail, /basic_pickaxe_not_equipped_in_requested_slot is a tool refusal with no evidence/u);
+  assert.match(finding.detail, /tool_not_selected:<param> is a tool refusal with no evidence/u);
   assert.equal(findingsOf(report, "receipt_fact_missing").length, baseline + 1);
   // Restoring the fact restores the baseline: the gate is about the refusal, not about the file.
   assert.equal(findingsOf(checkRefusalInformativeness(), "receipt_fact_missing").length, baseline);
@@ -226,9 +226,9 @@ test("FALSIFIER: an informative tool refusal replaced by a bare `null` is named 
 test("FALSIFIER: a bare prose reason code in the Mod source is a free-form finding", () => {
   const relativePath = "integrations/stardew/farmhandexecutioncontroller.resourcetoolactions.cs";
   const source = read(relativePath);
-  const line = lineOf(source, '"basic_pickaxe_not_equipped_in_requested_slot", $"slot={slot}");');
+  const line = lineOf(source, "tool_not_selected:{selection.Category}");
   const mutated = mutateLine(relativePath, line, (text) =>
-    text.replace('"basic_pickaxe_not_equipped_in_requested_slot"', '"the pickaxe was wrong"'),
+    text.replace('$\"tool_not_selected:{selection.Category}\"', '"the pickaxe was wrong"'),
   );
 
   const report = run({ [relativePath]: mutated });
@@ -270,18 +270,21 @@ test("FALSIFIER: a program diagnostic that loses its expected/actual pair is fla
   assert.match(finding.detail, /invalid_node/u);
 });
 
-test("FALSIFIER: a plan argument refusal that loses its requirement teaches nothing", () => {
-  const source = read(SOURCES.planScript);
-  const line = lineOf(source, "plan_script_missing_argument:");
-  const mutated = mutateLine(SOURCES.planScript, line, (text) => text.replace(", state, requirement);", ", state);"));
-  assert.match(mutated, /plan_script_missing_argument/u);
-
-  const report = run({ [SOURCES.planScript]: mutated });
-  const finding = findingsOf(report, "plan_remediation_missing").find(
-    (item) => item.subject === `${SOURCES.planScript}:${line}`,
+test("FALSIFIER: a plan shape refusal that loses its vocabulary teaches nothing", () => {
+  // The selector answer teaches what exists by naming the families beside the code. Take that away and the caller learns
+  // only that its selector was wrong - which is the finding this rule exists for.
+  const withVocabulary = `function planShape(actions, request) {
+    if (request.family === undefined)
+      return Object.freeze({ ok: false as const, reasonCode: "plan_shape_selector_invalid", legalFamilies: [] });
+    return Object.freeze({ ok: true as const });
+  }`;
+  const withoutVocabulary = withVocabulary.replace(", legalFamilies: []", "");
+  assert.equal(findingsOf(run({ [SOURCES.planScript]: withVocabulary }), "plan_remediation_missing").length, 0);
+  const report = run({ [SOURCES.planScript]: withoutVocabulary });
+  const finding = findingsOf(report, "plan_remediation_missing").find((item) =>
+    item.detail.includes("plan_shape_selector_invalid"),
   );
-  assert.notEqual(finding, undefined, `the gate did not name ${SOURCES.planScript}:${line}`);
-  assert.match(finding.detail, /plan_script_missing_argument/u);
+  assert.notEqual(finding, undefined, "the answer lost its vocabulary and the gate said nothing");
 });
 
 test("FALSIFIER: a hold with no remedy case and no prefix fallback is flagged", () => {
@@ -509,7 +512,7 @@ test("FALSIFIER: the measured soil verdict - evidence that repeats only the tile
   // tile the companion had just named, and 27 live refusals followed from that one missing half (run A6).
   const relativePath = "integrations/stardew/farmhandexecutioncontroller.resourcetoolactions.cs";
   const source = read(relativePath);
-  const published = "{DescribeSoilGuidance(distantLocation, targetX, targetY)}";
+  const published = "{DescribeSoilGuidance(location, targetX, targetY)}";
   assert.equal(source.includes(published), true, "the shipped site must publish where farmable ground is");
   const mutated = source.replace(published, "");
   assert.notEqual(mutated, source);
