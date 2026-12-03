@@ -190,3 +190,26 @@ test("exits 2 blocked when root contains no defineTool definitions", () => {
     },
   );
 });
+
+/**
+ * The falsifiers above prove the RULES; this proves the TREE.
+ *
+ * Every case before this one builds a synthetic root, so the whole suite could stay green while the real
+ * `host/src` grew a 4000-character description or dropped the `.slice` that bounds a catalog return: the gate
+ * would never have read the code it exists to judge. This is the reading that makes the gate's registration
+ * honest - `gates/meta/prelive-register-tables.mjs` files it as `elsewhere` because this suite runs on every
+ * push, and this assertion is what that reason means.
+ */
+test("the repository itself is clean: every mounted tool's text is inside the budget", () => {
+  const report = evaluateToolTextEfficiency();
+  // Fail on zero: an empty population agrees with every assertion below.
+  assert.ok(
+    report.toolsExamined > 0 && report.filesExamined > 0,
+    `blocked: examined ${String(report.filesExamined)} files and ${String(report.toolsExamined)} tools, which is not a population`,
+  );
+  assert.deepEqual(
+    report.findings.map((finding) => `${finding.code}:${String(finding.tool ?? finding.file)}`),
+    [],
+    `the mounted tools on this tree break the text budget the model pays for on every turn`,
+  );
+});
