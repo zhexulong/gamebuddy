@@ -267,7 +267,7 @@ export async function waitForOtherFarmerObservation({
   let latest = await observeFn().catch(() => null);
   if (hasHostInObservation(latest)) return latest;
   const started = now();
-  const maxAttempts = pollMs <= 0 ? 3 : 50;
+  const maxAttempts = pollMs <= 0 ? 3 : 120;
   for (let attempt = 1; attempt < maxAttempts; attempt += 1) {
     if (now() - started >= timeoutMs) break;
     if (pollMs > 0) await new Promise((resolve) => setTimeout(resolve, Math.min(Math.max(pollMs, 100), 250)));

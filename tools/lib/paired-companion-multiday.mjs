@@ -118,17 +118,52 @@ export async function crossCoopNight({
     });
   }
   const armed = appendHostPlayerScript(hostPlayerScript, planHostNightScript());
-  const step = await awaitHostPlayerRecords({
-    path: hostPlayerScriptRecords,
-    seqs: armed.seqs,
-    timeoutMs: budgetMs,
-    now,
-    pollMs,
-  });
-  const allSleepRecords = readHostPlayerRecords(hostPlayerScriptRecords).filter(
-    (record) => record.stepId === "sleep" || record.action === "sleep",
-  );
-  const sleepRecord = step.records.find((record) => record.seq === armed.seqs[0]) ?? allSleepRecords.at(-1) ?? null;
+  const allHostRecords = () => readHostPlayerRecords(hostPlayerScriptRecords);
+  const newSleepReceipts = () => receiptScope(sleepSettlementReceipts());
+  const newFacts = () => factScope(worldFacts);
+  const raceHostWaitWithRollover = async () => {
+    const seqSet = new Set(armed.seqs ?? []);
+    const hostWaitPromise = awaitHostPlayerRecords({
+      path: hostPlayerScriptRecords,
+      seqs: armed.seqs,
+      timeoutMs: budgetMs,
+      now,
+      pollMs,
+    });
+    if (pollMs <= 0) return hostWaitPromise;
+    let stopWatch = false;
+    const rolloverPromise = (async () => {
+      let rolloverGraceDeadline = null;
+      const deadline = now() + budgetMs;
+      while (!stopWatch && now() < deadline) {
+        const recs = allHostRecords();
+        if (recs.some((r) => seqSet.has(r.seq)) || recs.some((r) => r.action === "script" && r.state === "rejected")) {
+          return null;
+        }
+        const nightEnded =
+          readCompanionNightRecord({ worldFacts: newFacts(), receipts: newSleepReceipts(), preCrossingClock }) !== null;
+        if (nightEnded && rolloverGraceDeadline === null) {
+          rolloverGraceDeadline = now() + 8_000;
+        }
+        if (rolloverGraceDeadline !== null && now() >= rolloverGraceDeadline) {
+          return { records: recs.filter((r) => seqSet.has(r.seq)), timedOut: true };
+        }
+        await new Promise((resolveDelay) => setTimeout(resolveDelay, Math.min(pollMs, 500)));
+      }
+      return null;
+    })();
+    const winner = await Promise.race([hostWaitPromise, rolloverPromise.then((v) => v ?? hostWaitPromise)]);
+    stopWatch = true;
+    return winner;
+  };
+  const step = await raceHostWaitWithRollover();
+  const matchingSeq = armed.seqs[0];
+  const sleepRecord =
+    step.records.find((record) => record.seq === matchingSeq) ??
+    allHostRecords().find(
+      (record) => record.seq === matchingSeq && (record.stepId === "sleep" || record.action === "sleep"),
+    ) ??
+    null;
   const hostSlept = sleepRecord?.state === "succeeded";
   const hostSleepStep = Object.freeze({
     settled: hostSlept,
@@ -139,8 +174,6 @@ export async function crossCoopNight({
   await withBudget(turnPromise, budgetMs);
   const hostNight = sleepRecord ? (readHostNightFromSleepRecord(sleepRecord) ?? null) : null;
   const hostDayHint = Number.isInteger(hostNight?.day) ? hostNight.day : null;
-  const newSleepReceipts = () => receiptScope(sleepSettlementReceipts());
-  const newFacts = () => factScope(worldFacts);
   if (hostSlept) {
     const nightDeadline = now() + budgetMs;
     while (now() < nightDeadline) {

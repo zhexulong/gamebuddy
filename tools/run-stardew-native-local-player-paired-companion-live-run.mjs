@@ -2679,7 +2679,7 @@ export async function runPairedLiveRun({
     const observation = await waitForOtherFarmerObservation({
       observeFn,
       hostTile,
-      timeoutMs: Math.min(budgetMs, 5_000),
+      timeoutMs: Math.min(budgetMs, 15_000),
       pollMs,
       now,
     }).catch(() => null);

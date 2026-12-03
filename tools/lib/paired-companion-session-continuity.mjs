@@ -55,7 +55,11 @@ function findPollutionMatches(text) {
   return matches;
 }
 
-export function compactWindowsSpawnPath(pathValue, execDir = dirname(process.execPath)) {
+export function compactWindowsSpawnPath(
+  pathValue,
+  execDir = dirname(process.execPath),
+  appDataDir = process.env.APPDATA ?? "",
+) {
   const seen = new Set();
   const kept = [];
   const push = (seg) => {
@@ -70,6 +74,7 @@ export function compactWindowsSpawnPath(pathValue, execDir = dirname(process.exe
     kept.push(cleaned);
   };
   push(execDir);
+  if (appDataDir) push(join(appDataDir, "npm"));
   for (const part of String(pathValue ?? "").split(";")) push(part);
   return kept.join(";");
 }

@@ -167,3 +167,46 @@ test("crossCoopNight returns failed rather than crossed when host sleep fails an
   assert.equal(result.reasonCode, "script_stopped_by:sleep");
   assert.equal(result.hostSlept, false);
 });
+
+test("crossCoopNight never reuses an earlier night sleep record when current seq did not settle", async () => {
+  const receipts = [];
+  const worldFacts = [{ kind: "night_ended_pass_out", day: 6 }];
+  let clock = 0;
+
+  const result = await crossCoopNight({
+    budgetMs: 2_000,
+    askCompanion: async () => {
+      receipts.push({ actionId: "express_emote" });
+      return { timedOut: false };
+    },
+    sleepPromptLines: ["去睡吧"],
+    hostPlayerScript: "script.json",
+    hostPlayerScriptRecords: "records.jsonl",
+    appendHostPlayerScript: () => ({ ok: true, seqs: [119] }),
+    planHostNightScript: () => [{ stepId: "sleep", action: "sleep" }],
+    awaitHostPlayerRecords: async () => ({ timedOut: true, records: [] }),
+    readHostPlayerRecords: () => [
+      { seq: 86, stepId: "sleep", action: "sleep", state: "succeeded", dayOfMonth: 5, timeOfDay: 2210 },
+    ],
+    readHostNightFromSleepRecord: (rec) => ({ day: rec.dayOfMonth + 1, bedTime: rec.timeOfDay }),
+    waitForCompanionBedtime: async () => ({ ready: true, seenBy: "world_fact" }),
+    shouldArmHostNightAfterBedtime: () => true,
+    readCompanionNightRecord: () => ({ day: 7, bedTime: 2600 }),
+    sleepSettlementReceipts: () => receipts.filter((r) => r.actionId === "sleep"),
+    receipts,
+    worldFacts,
+    observeFn: async () => ({ timeOfDay: 600, dayOfMonth: 7 }),
+    clockOf: (s) => ({ dayOfMonth: s.dayOfMonth, tGameMs: s.timeOfDay }),
+    withBudget: (p) => p,
+    now: () => (clock += 500),
+    pollMs: 10,
+    silenceWaitMs: 100,
+    bedtimeWaitMs: 100,
+    minSleepReceiptIndex: 0,
+    minFactIndex: 0,
+  });
+
+  assert.equal(result.hostSlept, false, "old seq=86 record must never be read as seq=119 settling");
+  assert.equal(result.hostNight, null);
+  assert.equal(result.hostSleepStep?.reasonCode, "host_sleep_step_never_settled");
+});

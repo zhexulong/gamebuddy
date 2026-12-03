@@ -168,8 +168,8 @@ test("compactWindowsSpawnPath puts node dir first and drops bloated .tmp/guardia
     "C:\\Windows\\system32",
     "D:\\Program Files\\nodejs\\",
   ].join(";");
-  const compact = compactWindowsSpawnPath(raw, "D:\\Program Files\\nodejs");
-  assert.ok(compact.startsWith("D:\\Program Files\\nodejs;"));
+  const compact = compactWindowsSpawnPath(raw, "D:\\Program Files\\nodejs", "C:\\Users\\long\\AppData\\Roaming");
+  assert.ok(compact.startsWith("D:\\Program Files\\nodejs;C:\\Users\\long\\AppData\\Roaming\\npm;"));
   assert.equal(compact.includes(".tmp\\windows-"), false);
   assert.equal(compact.split(";").filter((x) => x === "C:\\Windows\\system32").length, 1);
 });

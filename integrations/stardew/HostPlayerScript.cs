@@ -161,6 +161,7 @@ internal sealed class HostPlayerScriptChannel
     /// rather than a second tuned number.
     /// </summary>
     private const int WalkNodeBudget = 10000;
+    private const int MaxWalkStallFrames = 180;
 
     private readonly IMonitor monitor;
     private readonly string scriptPath;
@@ -206,6 +207,8 @@ internal sealed class HostPlayerScriptChannel
     private int candidateIndex;
     private Vector2[] candidates = Array.Empty<Vector2>();
     private bool sleepPetBypassAttempted;
+    private Point walkLastTile;
+    private int walkStallFrames;
 
     internal HostPlayerScriptChannel(IMonitor monitor, HostPlayerScriptConfig config)
     {
@@ -795,7 +798,11 @@ internal sealed class HostPlayerScriptChannel
                 return null;
             }
             if (ReferenceEquals(Game1.player.controller, this.controller))
-                return null;
+            {
+                if (!ShouldAbortStalledWalk(Game1.player.TilePoint, ref this.walkLastTile, ref this.walkStallFrames))
+                    return null;
+                Game1.player.controller = null;
+            }
             this.controller = null;
             this.candidateIndex++;
         }
@@ -807,6 +814,20 @@ internal sealed class HostPlayerScriptChannel
             this.candidateIndex++;
         }
         return exhaustedReason;
+    }
+
+    internal static bool ShouldAbortStalledWalk(Point currentTile, ref Point lastTile, ref int stallFrames, int maxStallFrames = MaxWalkStallFrames)
+    {
+        if (currentTile != lastTile)
+        {
+            lastTile = currentTile;
+            stallFrames = 0;
+            return false;
+        }
+        if (++stallFrames < maxStallFrames)
+            return false;
+        stallFrames = 0;
+        return true;
     }
 
     /// <summary>Install one native path plan, or answer why it could not be planned.</summary>
@@ -825,6 +846,8 @@ internal sealed class HostPlayerScriptChannel
         Game1.player.controller = plan;
         this.controller = plan;
         this.controllerLocation = location.NameOrUniqueName;
+        this.walkLastTile = Game1.player.TilePoint;
+        this.walkStallFrames = 0;
         return null;
     }
 
@@ -1171,6 +1194,8 @@ internal sealed class HostPlayerScriptChannel
         this.candidateIndex = 0;
         this.candidates = Array.Empty<Vector2>();
         this.sleepPetBypassAttempted = false;
+        this.walkLastTile = default;
+        this.walkStallFrames = 0;
         this.sleepAnswerClock = null;
     }
 

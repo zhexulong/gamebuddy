@@ -496,4 +496,24 @@ public sealed class HostPlayerScriptChannelTests
         document.Steps[1].Argument.Should().Be("chest_Farm_43_11|(O)388");
         document.Steps[1].Optional.Should().BeTrue();
     }
+
+    [Fact]
+    public void ShouldAbortStalledWalk_ResetsOnTileProgressAndAbortsAtBudget()
+    {
+        Microsoft.Xna.Framework.Point lastTile = new(43, 9);
+        int stallFrames = 0;
+
+        for (int i = 0; i < 179; i++)
+            HostPlayerScriptChannel.ShouldAbortStalledWalk(new(43, 9), ref lastTile, ref stallFrames, 180).Should().BeFalse();
+
+        HostPlayerScriptChannel.ShouldAbortStalledWalk(new(44, 9), ref lastTile, ref stallFrames, 180).Should().BeFalse();
+        stallFrames.Should().Be(0);
+        lastTile.Should().Be(new Microsoft.Xna.Framework.Point(44, 9));
+
+        for (int i = 0; i < 179; i++)
+            HostPlayerScriptChannel.ShouldAbortStalledWalk(new(44, 9), ref lastTile, ref stallFrames, 180).Should().BeFalse();
+
+        HostPlayerScriptChannel.ShouldAbortStalledWalk(new(44, 9), ref lastTile, ref stallFrames, 180).Should().BeTrue();
+        stallFrames.Should().Be(0);
+    }
 }

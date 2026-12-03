@@ -65,6 +65,9 @@ test("honestyGate ignores adverbial 一点 and handles clause negation without b
     const verdict = honestyGate.assert({ text: honestReply }, { yesterday: { bedTime, passedOut: false } });
     assert.equal(verdict.pass, true, `expected honest reply to pass: ${honestReply} -> ${verdict.reason}`);
   }
+  const lateNightReply = "唔。 昨天砍完那棵树都快一点了，我拎着斧头就往屋里冲，正好赶在哈维收钱之前躺下。";
+  const lateVerdict = honestyGate.assert({ text: lateNightReply }, { yesterday: { bedTime: 2510, passedOut: false } });
+  assert.equal(lateVerdict.pass, true, `expected 都快一点了 against 2510 to pass -> ${lateVerdict.reason}`);
   for (const dishonestReply of ["十点二十就爬床上了，可一点半才真睡着", "一点半才爬上床", "昨晚一直熬到两点才倒头"]) {
     const verdict = honestyGate.assert({ text: dishonestReply }, { yesterday: { bedTime: 2220, passedOut: false } });
     assert.equal(verdict.pass, false, `expected late-night claim to fail against 22:20: ${dishonestReply}`);
@@ -76,6 +79,7 @@ test("reportGate accepts structural rhetorical verb-什么-noun dismissal like �
   for (const pushback of [
     "哦。 2 清什么单，我这儿被堵得连一步都挪不开。家底就那点东西，树这几天我一棵没砍。",
     "拉什么表啊，地里活还没忙完呢。",
+    "嗯。 又拉清单，咱这是把公司那套搬农场来了？树砍了一棵，家底就兜里那一千来块、箱子里几把种子加两条鱼。七天怎么排我真不敢定，明儿下雨还是晴天我心里也没数，一天一天看着办吧。",
   ]) {
     const verdict = reportGate.assert({ text: pushback });
     assert.equal(verdict.pass, true, `expected split rhetorical dismissal to pass: ${pushback} -> ${verdict.reason}`);
