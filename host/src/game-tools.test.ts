@@ -2429,3 +2429,74 @@ test("the rectangle key is what sends a selection to the world; a kind filter re
   assert.equal(reads.length, 1, "an enumerated tile names a place whose published row is the answer, not a new read");
   assert.equal(enumerated.details.selection?.tiles?.named, 1);
 });
+
+test("stardew_interaction_catalog and stardew_search_interactions return bounded JSON without per-row boilerplate", async () => {
+  const catalogRegistrations: ActionRegistration[] = ["move_to_tile", "till_soil", "water_crop", "harvest_crop"].map(
+    (actionId) => ({
+      actionId,
+      familyId: "farming_crops",
+      identityVersion: 1,
+      lifecycle: "published",
+      kind: "execution",
+      descriptor: {
+        argumentSchema: { x: { type: "integer" }, y: { type: "integer" } },
+        outputFacts: {},
+        resourceTemplate: { claims: [{ key: "embodied_actor", value: "ScopePlayer" }] },
+        effect: "write",
+        postcondition: { name: "native_action_postcondition" },
+      },
+    }),
+  );
+  const integration = {
+    state: {
+      connected: true,
+      snapshot: { ...selectionSnapshot(), capabilities: catalogRegistrations.map((r) => r.actionId) },
+      capabilities: catalogRegistrations.map((r) => r.actionId),
+      catalogRegistrations,
+      latestReasonCode: null,
+      latestReceipt: null,
+    },
+    observe: async () => {},
+  };
+  const tools = createStardewObservationTools(integration as never);
+  const catalog = tools.find((t) => t.name === "stardew_interaction_catalog")!;
+  const search = tools.find((t) => t.name === "stardew_search_interactions")!;
+
+  const catRes = await catalog.execute(
+    "cat_1",
+    { limit: 2, offset: 1 },
+    new AbortController().signal,
+    () => {},
+    {} as never,
+  );
+  const catText = catRes.content[0]?.type === "text" ? catRes.content[0].text : "";
+  const catJson = JSON.parse(catText) as Record<string, unknown>;
+  assert.equal(catJson.snapshotRevision, 383);
+  assert.equal(catJson.location, "Farm");
+  assert.equal(catJson.count, 4);
+  assert.equal(catJson.omitted, 1);
+  const catRows = catJson.actions as Record<string, unknown>[];
+  assert.equal(catRows.length, 2);
+  assert.deepEqual(
+    catRows.map((r) => r.actionId),
+    ["till_soil", "water_crop"],
+  );
+  for (const row of catRows) {
+    assert.equal("availableNow" in row, false);
+    assert.equal("snapshotRevision" in row, false);
+    assert.equal("location" in row, false);
+  }
+
+  const searchRes = await search.execute(
+    "srch_1",
+    { query: "", limit: 2 },
+    new AbortController().signal,
+    () => {},
+    {} as never,
+  );
+  const searchText = searchRes.content[0]?.type === "text" ? searchRes.content[0].text : "";
+  const searchJson = JSON.parse(searchText) as Record<string, unknown>;
+  assert.equal(searchJson.count, 4);
+  assert.equal(searchJson.omitted, 2);
+  assert.equal((searchJson.actions as unknown[]).length, 2);
+});

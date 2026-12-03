@@ -846,19 +846,15 @@ export function createStardewObservationTools(
     name: "stardew_observe",
     label: "Observe Stardew",
     description:
-      "Read the latest authoritative Stardew Farmhand snapshot by asking the Mod for a fresh observation. This never changes the game. Always call this again after any action that changes location or world state; the previous result may describe a location you have already left. " +
-      "With NO argument you get the whole bounded world. To ask about a SHAPE instead - 'the 3-wide, 20-long strip', 'the row along the fence', 'what is on these three tiles' - pass a SELECTION and the answer is about that shape: " +
-      "`select` is a union of conditions, each { x?: {from,to,step?}, y?: {from,to,step?}, kinds?: [family,...] } - a rectangle, a stride (`step: 2` is every other tile), or kinds alone (every published row of those families wherever it stands); `tiles` is a union of explicit [x,y] tiles for any shape a rectangle cannot say. Both are unioned when both are given. " +
-      "ONE `select` entry that gives `x` and `y` and no `kinds` IS a RECTANGLE, and it is answered PER TILE in ONE round trip: the Mod reads every tile of it (`tillable`, `occupant`, `occupantKind`, `hoed`, `watered`, `crop`, `passable`, `surface`, `detail` for crops/machines/chests/furniture/buildings/Buildings `Action` counters/`Front` overhang, and tree `treeSpecies`/`treeGrowthStage`/`treeMoss`/`treeStump`/`treeTapped`). The text groups empty tiles by concrete ground `surface` (`土地`/`泥地`/`草地`/`石地`/`木地`/`铺地`/`水面`) and occupied tiles by `occupantKind`, printing each coordinate with only its ground surface and deviations from that category's baseline (e.g. `不可锄`/`可锄`, `可过`/`不可过`, `已锄`, `已浇水`, `有作物`, `青苔`, without redundant `true`/`false` flags). This rectangle answer populates `snapshot.observed` directly for `stardew_plan_work` across the whole strip. The answer states the rectangle's size and how many of its tiles were read, counted apart: tiles with something on them, tiles measured empty, and tiles it could not read. Ask for the rectangle whenever the task has a shape instead of observing again and guessing the tiles in between: the observation's own families are only a square window around you, so a long strip is not in them. A rectangle has a SIZE limit, and a bigger one is REFUSED by name with the limit and the size you asked for. " +
-      "`kinds` are the family names the observation already publishes (weedTargets, treeStumpTargets, soilTiles, debrisTargets, ...), and a condition that names them is filtered over the rows this snapshot ALREADY published - a family row says where something stands and nothing about the tiles between them, so name `kinds` only when that is the question. An unknown one is refused by name. " +
+      "Observe live Stardew Farmhand state. Call again after actions that move or change the world. " +
+      "Without arguments returns the bounded local snapshot. Pass `select` (`{x?:{from,to,step?},y?:{from,to,step?},kinds?:[family,...]}`) or `tiles` (`[[x,y],...]`) to filter/query a shape (unioned when both are set). " +
+      "One `select` with `x` and `y` and no `kinds` reads a per-tile rectangle in one call (`tillable`, `occupant`, `occupantKind`, `hoed`, `watered`, `crop`, `passable`, `surface`, `detail`, and `treeSpecies`/`treeGrowthStage`/`treeMoss`/`treeStump`/`treeTapped`), grouping empty tiles by `surface` (`土地`/`泥地`/`草地`/`石地`/`木地`/`铺地`/`水面`) and state deviations (`不可锄`/`可过`/`不可过`/`已锄`/`已浇水`/`有作物`/`青苔`) and populating `snapshot.observed` for `stardew_plan_work` (oversized rectangles refuse with limit vs size). " +
+      "`kinds` filters already-published families (`weedTargets`, `soilTiles`, `debrisTargets`, ...); unknown names refuse. " +
       "`limit` (1-" +
       String(OBSERVATION_SELECTION_ROWS_LIMIT_MAX) +
       ", default " +
       String(MAX_TARGET_TILES_SHOWN) +
-      ", " +
-      String(OBSERVATION_SELECTION_ROWS_LIMIT_MAX) +
-      " for a rectangle) is how many rows of each kind are listed; the rest are COUNTED, never dropped. " +
-      "The answer always has one shape: how many tiles the selection named (with rows / measured-empty / unreadable), then per kind its count, then the nearest rows. The three zeroes stay apart: a tile that was read and has nothing on it is EMPTY, a tile the answer carries no row for is named UNREADABLE, and a kind this observation never published is NOT MEASURED.",
+      ") caps rows per kind, counting `omitted`. Answers distinguish empty (`EMPTY`), missing tiles (`UNREADABLE`), and unmeasured kinds (`NOT MEASURED`).",
     parameters: Type.Object(
       {
         select: Type.Optional(
@@ -1037,7 +1033,7 @@ export function createStardewObservationTools(
     name: "stardew_look_up",
     label: "Look Up Stardew",
     description:
-      "Answer a question about the Stardew state this session already holds, without asking the Mod again. Subjects: affordances (WHAT CAN BE DONE HERE, NOW: one group per kind of target already in the snapshot, each naming the `family` it counts, the `action` every consumer would use, and the nearest target's id and tile; `count` is how many of that kind are in view, and the action's own preconditions still apply. A SHOP group also names the counters themselves in `counters`: pass one's `targetId` (the opaque `shop_<16 hex>`) as `expectedTargetId`, NEVER the `shopId` beside it - that is a shop, not a counter, and it is refused `shop_target_is_a_shop_id_not_a_counter`. Each counter carries the `x`/`y` to walk to, `ownerInReach`, `stockCount` and `sells` (item id and the price the menu charges for one unit), nearest first and bounded with `countersOmitted`. `notMeasured` names the families the live action surface declares and this snapshot does NOT carry: their absence is not measured, which is not the same as zero - `stardew_observe` before acting on one), crops (tiles that need water or are ready to harvest, per location), chests (which chest holds an item), inventory (items held), npcs (where a villager is), calendar (day, time, weather), data (THE GAME'S OWN CONTENT TABLES, which no observation carries: pass `table` and, for one row, `key`. `table` is an engine table name - FarmAnimals, Buildings, Shops, Machines, Crops, Objects, BigCraftables, Tools, CraftingRecipes and CookingRecipes (WHAT ONE RECIPE COSTS, which no observation carries: pass `key` = the recipe's own name, e.g. Furnace, or the `targetId` a recipe row shows, e.g. Wood_Fence, and the answer is its `ingredients` with the amount of each, what it `produces` and how many per craft. `craftingRecipeTargets` says whether a recipe can be made from what you hold, and this says what making it would take), and LocationFish (WHAT MAY BE CAUGHT IN ONE PLACE, NOW: pass `key` = a location name, or `here` for the place you are standing. It joins the game's own two fish tables - the location's spawn rows and each species' row - and answers per species its difficulty, the fishing level it needs, its time-of-day `window` and the `weather` it requires, plus, for a blocked species, a `blocked_by` code naming the fact that would have to change (time_outside_window, season_mismatch, skill_too_low, weather_mismatch, needs_deeper_water, ...). Read it as MAY, never WILL: the game rolls for every species, so a listed one can still fail to bite. `status: not_measured` means the place could not be read - that is not an empty pond) - read through the engine's own loaders, so it answers what a chicken costs, how many days until it matures, what it produces and from what, what a shop sells it for, and what a machine accepts and how long it takes. Without `key` the answer is a bounded index of the row ids with `population` beside `matched` and `omitted`; with `key` it is that one row projected to the fields that decide an action. The outcome is named: `data_table_unknown:<table>` (no such table), `data_row_absent:<table>:<key>` (the table has no such row), `data_row_found:<table>:<key>`, `data_table_not_projectable:<table>:<why>`. A table with zero rows answers `population: 0`, never unknown). Every answer names `source.family` and the `source.snapshotRevision` it describes; `source.family: null` means the snapshot does not carry that fact - that is not an empty world, and `missingField` names what the Mod would have to publish. Lists are bounded and report `omitted`. This never refreshes the world: call stardew_observe first if it may have moved.",
+      "Query the current cached Stardew session state without refreshing (`stardew_observe` first if stale), or read engine content tables. Subjects: `affordances` (in-view target groups with `family`, `action`, `count`, nearest target, shop `counters` carrying counter `targetId` (`shop_<16 hex>`—pass as `expectedTargetId`, never `shopId`), `x`/`y`, `ownerInReach`, `stockCount`, `sells`, plus `notMeasured` missing snapshot families), `crops`, `chests`, `inventory`, `npcs`, `calendar`, and `data` (pass `table`: FarmAnimals, Buildings, Shops, Machines, Crops, Objects, BigCraftables, Tools, CraftingRecipes, CookingRecipes, or LocationFish with optional `key`; `LocationFish` takes a map name or `here` for difficulty/level/`window`/`weather`/`blocked_by` MAY-catch odds; recipes return `ingredients` and output; omit `key` for bounded index; outcomes `data_table_unknown:<table>`, `data_row_absent:<table>:<key>`, `data_row_found:<table>:<key>`, `data_table_not_projectable:<table>:<why>`). Answers include `source.family`, `source.snapshotRevision`, and `omitted` on bounded lists.",
     parameters: Type.Object(
       {
         // The subject vocabulary is the module's own table, so a subject cannot be advertised here and refused there.
@@ -1118,32 +1114,52 @@ export function createStardewObservationTools(
       };
     },
   });
+  const MAX_INTERACTION_RESULTS = 30;
+  const resolveListLimit = (raw: unknown): number =>
+    typeof raw === "number" && Number.isInteger(raw) && raw >= 1 && raw <= 50 ? raw : MAX_INTERACTION_RESULTS;
+  const resolveListOffset = (raw: unknown): number =>
+    typeof raw === "number" && Number.isInteger(raw) && raw >= 0 ? raw : 0;
+  const readCatalogContext = () => {
+    const state = integration.state;
+    const modRegistrations = state.catalogRegistrations ?? [];
+    const currentCapabilities =
+      state.connected && state.snapshot !== null
+        ? state.capabilities.filter((capability) => state.snapshot!.capabilities.includes(capability))
+        : [];
+    return { state, modRegistrations, currentCapabilities };
+  };
   const catalog = defineTool({
     name: "stardew_interaction_catalog",
     label: "Stardew Interaction Catalog",
     description:
-      "List published Stardew actions currently declared by the live Mod. Denied and unpublished actions are not represented.",
-    parameters: Type.Object({}),
-    execute: async () => {
-      const state = integration.state;
-      const modRegistrations = state.catalogRegistrations ?? [];
-      const currentCapabilities =
-        state.connected && state.snapshot !== null
-          ? state.capabilities.filter((capability) => state.snapshot!.capabilities.includes(capability))
-          : [];
-      const actions = visibleActionsFromModCatalog(modRegistrations, currentCapabilities, policy).map((entry) => ({
+      "List published Stardew actions currently declared by the live Mod (bounded, with `omitted` count). Denied and unpublished actions are excluded.",
+    parameters: Type.Object({
+      limit: Type.Optional(Type.Integer({ minimum: 1, maximum: 50 })),
+      offset: Type.Optional(Type.Integer({ minimum: 0 })),
+    }),
+    execute: async (_toolCallId, params) => {
+      const { state, modRegistrations, currentCapabilities } = readCatalogContext();
+      const limit = resolveListLimit((params as { limit?: unknown } | undefined)?.limit);
+      const offset = resolveListOffset((params as { offset?: unknown } | undefined)?.offset);
+      const allActions = visibleActionsFromModCatalog(modRegistrations, currentCapabilities, policy).map((entry) => ({
         actionId: entry.actionId,
         familyId: entry.familyId,
         label: entry.label,
         description: entry.description,
         targetKinds: entry.targetKinds,
-        availableNow: true,
+      }));
+      const actions = allActions.slice(offset, offset + limit);
+      const omitted = Math.max(0, allActions.length - (offset + actions.length));
+      const payload = {
         snapshotRevision: state.snapshot?.revision ?? null,
         location: state.snapshot?.location ?? null,
-      }));
+        count: allActions.length,
+        omitted,
+        actions,
+      };
       return {
-        content: [{ type: "text" as const, text: JSON.stringify(actions) }],
-        details: { actions },
+        content: [{ type: "text" as const, text: JSON.stringify(payload) }],
+        details: payload,
       };
     },
   });
@@ -1151,23 +1167,19 @@ export function createStardewObservationTools(
     name: "stardew_search_interactions",
     label: "Search Stardew Interactions",
     description:
-      "Search the currently published and live Stardew interaction surface without revealing denied or unpublished actions. `query` holds the words to match; an empty query lists the whole surface.",
+      "Search the live Stardew interaction surface by keyword (empty query lists up to `limit` entries with `omitted` count). Excludes denied/unpublished actions.",
     parameters: Type.Object({
       query: Type.String({
         minLength: 0,
         maxLength: 128,
-        description:
-          "Words to match against the published actions' own labels and families; an empty query lists the whole surface.",
+        description: "Words to match against published actions' labels and families; empty lists the top entries.",
       }),
+      limit: Type.Optional(Type.Integer({ minimum: 1, maximum: 50 })),
     }),
     execute: async (_toolCallId, params) => {
-      const state = integration.state;
-      const modRegistrations = state.catalogRegistrations ?? [];
-      const currentCapabilities =
-        state.connected && state.snapshot !== null
-          ? state.capabilities.filter((capability) => state.snapshot!.capabilities.includes(capability))
-          : [];
-      const actions = searchActionsFromModCatalog(modRegistrations, currentCapabilities, params.query, policy).map(
+      const { modRegistrations, currentCapabilities } = readCatalogContext();
+      const limit = resolveListLimit((params as { limit?: unknown } | undefined)?.limit);
+      const allActions = searchActionsFromModCatalog(modRegistrations, currentCapabilities, params.query, policy).map(
         (entry) => ({
           actionId: entry.actionId,
           familyId: entry.familyId,
@@ -1175,9 +1187,12 @@ export function createStardewObservationTools(
           targetKinds: entry.targetKinds,
         }),
       );
+      const actions = allActions.slice(0, limit);
+      const omitted = Math.max(0, allActions.length - actions.length);
+      const payload = { query: params.query, count: allActions.length, omitted, actions };
       return {
-        content: [{ type: "text" as const, text: JSON.stringify(actions) }],
-        details: { actions },
+        content: [{ type: "text" as const, text: JSON.stringify(payload) }],
+        details: payload,
       };
     },
   });

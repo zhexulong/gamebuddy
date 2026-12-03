@@ -1278,6 +1278,7 @@ export type PlanShape =
   | Readonly<{
       ok: true;
       actions: readonly PublishedPlanAction[];
+      omitted?: number;
       /** The ids that were asked for and are not plannable, named so the rest of the answer stays usable. */
       unknownActionIds?: readonly string[];
     }>
@@ -1288,18 +1289,11 @@ export type PlanShape =
       legalFamilies?: readonly string[];
     }>;
 
-/**
- * What a shape read asked about: any number of action ids, or one family.
- *
- * The ids are a LIST because the unit the companion writes is a whole piece of work: measured in
- * `.tmp/fork-why-slow.jsonl`, all six `stardew_plan_shape` calls in a session named one action each, and a companion
- * writing a batch over several families had to spend one round trip per action before it could write the script. One
- * call over the actions it is about to use is the shape that matches the unit.
- */
+/** Bounded so a wrong name teaches instead of spending the turn's context on the whole vocabulary. */
 export type PlanShapeRequest = Readonly<{ actionIds?: readonly string[]; family?: string }>;
 
-/** Bounded so a wrong name teaches instead of spending the turn's context on the whole vocabulary. */
 const MAX_LISTED_PLAN_IDS = 20;
+const MAX_PLAN_SHAPE_MEMBERS = 100;
 
 export function legalPlanActionIds(actions: readonly PublishedPlanAction[]): readonly string[] {
   return Object.freeze(actions.slice(0, MAX_LISTED_PLAN_IDS).map((action) => action.actionId));
@@ -1315,8 +1309,6 @@ function legalPlanFamilies(actions: readonly PublishedPlanAction[]): readonly st
  * answer as soon as the surface reaches the builder.
  */
 export function planShape(actions: readonly PublishedPlanAction[], request: PlanShapeRequest): PlanShape {
-  // A repeated id is answered once, and the ORDER the caller asked in is kept, so it can be read positionally against
-  // the script it is about to write.
   const actionIds = request.actionIds === undefined ? undefined : Object.freeze([...new Set(request.actionIds)]);
   const family = request.family;
   if ((actionIds === undefined) === (family === undefined) || actionIds?.length === 0)
@@ -1329,8 +1321,6 @@ export function planShape(actions: readonly PublishedPlanAction[], request: Plan
       if (action === undefined) unknown.push(actionId);
       else found.push(action);
     }
-    // A read that found nothing is the refusal, and it names the vocabulary: one typo beside eight good ids must not cost
-    // the whole answer, which is why only an EMPTY result reaches the `unknown_action` branch below.
     if (found.length === 0)
       return Object.freeze({
         ok: false as const,
@@ -1350,7 +1340,13 @@ export function planShape(actions: readonly PublishedPlanAction[], request: Plan
       reasonCode: `plan_shape_unknown_family:${family}`,
       legalFamilies: legalPlanFamilies(actions),
     });
-  return Object.freeze({ ok: true as const, actions: Object.freeze(members) });
+  const limited = members.slice(0, MAX_PLAN_SHAPE_MEMBERS);
+  const omitted = members.length - limited.length;
+  return Object.freeze({
+    ok: true as const,
+    actions: Object.freeze(limited),
+    ...(omitted > 0 ? { omitted } : {}),
+  });
 }
 
 /**
@@ -1513,13 +1509,13 @@ export const PLAN_SELF_WAIT_HOLD_MS = 3 * MAX_PROGRAM_STATUS_WAIT_MS;
  */
 export function planWorkDescription(actions: readonly PublishedPlanAction[]): string {
   return (
-    `Write one script over \`snapshot\` and \`builder\` (one \`builder.<actionId>({...})\` per step); the host compiles and runs it in the game. A plan is held until it settles, so its outcome is in this answer; a finished step renews it, up to ${String(PLAN_SELF_WAIT_HOLD_MS / 1_000)} s; one still running then names the step it is on - do NOT poll, each step's receipt arrives later as a new message. Keep composing; end the turn only when you have nothing more to plan. Answers carry \`counts\`, \`failures\`, \`nextStep\`, \`settled\` and \`remaining\`; stardew_action_program_status is for a plan that is not moving, not a progress bar. Each method below prints its arguments - \`sleep()\` takes none, and ends the day only from inside your own farmhouse or cabin (\`not_home\` outdoors); ask \`stardew_plan_shape\` for types and closed sets. ONE RECTANGLE IS THE WHOLE STRIP: \`stardew_observe\` reads it as \`select: [{ x: { from, to }, y: { from, to } }]\`, and its last answer is \`snapshot.observed\` (\`tillable\`, \`hoed\`/\`hoeDirt\`, \`watered\`, \`occupantKind\`, \`passable\`). Never use radius-6 \`weedTargets\`/\`debrisTargets\`/\`soilTiles\` for a distant strip; loop \`const clear={weed:"cut_weeds",stone:"break_rock",grass:"cut_grass",twig:"remove_placed_item",tree_sapling:"clear_tree_sapling",stump:"chop_stump",tree:"chop_tree"}; const strip = snapshot.observed; for (const t of strip) { const c=clear[t.occupantKind]; if (c) builder[c]({x:t.x,y:t.y}); if ((t.tillable===true||c)&&t.occupantKind!=="tree"&&t.occupantKind!=="stump"&&t.hoeDirt!==true) builder.till_soil({x:t.x,y:t.y,${planExampleCharge("till_soil").replace(/:\s+/gu, ":")}}); }\` (\`break_resource_clump\` is 2x2 \`clump\`s only; spare protected trees; cleared tiles can be tilled and planted with \`builder.plant_seed({x:t.x,y:t.y,expectedQualifiedItemId:"(O)472"})\` in the same script — sowing costs 0 stamina). Empty \`snapshot.observed\` means observe first. Invalid calls drop individually (\`planStatus: partial\`) while the rest run. When \`builder.isFull()\` is true, plan the rest next in this turn:\n` +
+    `Write a JS script over \`snapshot\` and \`builder\` (one \`builder.<actionId>({...})\` per step). A plan is held until it settles, so its outcome is in this answer; a finished step renews it, up to ${String(PLAN_SELF_WAIT_HOLD_MS / 1_000)} s; one still running then names the step it is on — do NOT poll, each step's receipt arrives later as a new message; stardew_action_program_status is for a plan that is not moving, not a progress bar. Keep composing; end the turn only when you have nothing more to plan. Outputs: \`counts\`, \`failures\`, \`nextStep\`, \`settled\`, \`remaining\`. Use \`stardew_plan_shape\`, \`stardew_look_up\`, and \`stardew_observe\` (\`select:[{x:{from,to},y:{from,to}}]\`) for \`snapshot.observed\` (\`tillable\`,\`hoeDirt\`,\`watered\`,\`occupantKind\`,\`passable\`): \`const strip = snapshot.observed; for (const t of strip) { /* cut_weeds, break_rock, cut_grass, remove_placed_item, clear_tree_sapling, chop_tree */ }\` (spare protected trees; sow with \`plant_seed\` — sowing costs 0 stamina). \`sleep()\` takes none, and ends the day only from inside your own farmhouse or cabin (\`not_home\` outdoors). Drops bad calls as \`planStatus: partial\`; continue if \`builder.isFull()\`. Empty \`snapshot.observed\` means observe first:\n` +
     `${planActionVocabularyText(actions)}\n` +
-    "The script is ordinary JavaScript over `snapshot` and `builder`: `for`, `if`, `.filter`, `.sort` run; timers, randomness, network and eval are refused.\n" +
+    "Plain JS (`for`, `if`, `.filter`, `.sort`; no timers, random, network, or eval).\n" +
     "// In order:\n" +
     "const door = (snapshot.warps ?? [])[0];\n" +
     "if (door) builder.enter_exit({ x: door.sourceX, y: door.sourceY });\n" +
-    "// A BATCH IS A LOOP: guard each step on the tile's state:\n" +
+    "// A BATCH IS A LOOP: guard each step on tile state:\n" +
     "for (const soil of snapshot.soilTiles) {\n" +
     "  if (soil.hoeDirt !== true) builder.till_soil({ x: soil.x, y: soil.y, " +
     planExampleCharge("till_soil") +
@@ -1528,9 +1524,8 @@ export function planWorkDescription(actions: readonly PublishedPlanAction[]): st
     "for (const crop of snapshot.cropTargets) {\n" +
     "  builder.water_crop({ x: crop.x, y: crop.y, " +
     planExampleCharge("water_crop") +
-    " }); // tile and charge only - the executor mints the id\n" +
-    "}\n" +
-    "// A solid rectangle is PACKED for you (a 3x20 patch becomes the few native uses covering it), so loop every tile."
+    " });\n" +
+    "}"
   );
 }
 

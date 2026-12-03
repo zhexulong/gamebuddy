@@ -1089,9 +1089,7 @@ export const EXEMPTIONS = Object.freeze([
   {
     path: "gates/product/check-model-tool-text-efficiency.mjs",
     reason:
-      "debt: measured red at HEAD (7 findings across 24 tools in host/src: unbounded catalog/planShape outputs, " +
-      "repeated per-row envelope metadata on interaction catalog, and oversized descriptions on stardew_plan_work / " +
-      "stardew_observe / stardew_look_up); falsifier suite runs via test:model-tool-text-efficiency",
+      "debt: measured red at HEAD (1 remaining finding across 24 tools in host/src: stardew_submit_action_program superseded by stardew_plan_work, kept only until machine-AB harnesses retire raw DAG submissions; all description budget, list bound, and row boilerplate findings are resolved); falsifier suite runs via test:model-tool-text-efficiency",
     runsIn: "suite:test:model-tool-text-efficiency",
   },
   {
@@ -1105,7 +1103,7 @@ export const EXEMPTIONS = Object.freeze([
   {
     path: "gates/product/check-observation-entity-fragmentation.mjs",
     reason:
-      "debt: measured red at HEAD (4 physical entities fragmented across action-affordance families including crop -> cropTargets,harvestTargets,scytheCropTargets; awaiting Step 2 C# Mod + bridge-v1.schema.json consolidation); falsifier suite runs via test:observation-entity-fragmentation",
+      "debt: measured red at HEAD (4 physical entities fragmented across action-affordance families: crop -> cropTargets,harvestTargets [scytheCropTargets retired], hoe_dirt, tree, crab_pot); falsifier suite runs via test:observation-entity-fragmentation",
     runsIn: "suite:test:observation-entity-fragmentation",
   },
 ]);
