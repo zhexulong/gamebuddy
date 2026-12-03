@@ -1168,10 +1168,10 @@ this.navigationApproachNative is null && this.navigationLifecycleTestAuthorizati
         };
     }
 
+    private static readonly string[] TreeActionCapabilities = ["chop_tree", "chop_stump", "harvest_tree_moss", "shake_tree", "clear_tree_sapling"];
     private static readonly string[] HoeDirtFamilyCapabilities = ["clear_hoedirt", "water_crop"];
     private static readonly (string Capability, string Family)[] ExclusionReportingCapabilities =
     {
-        ("chop_tree", "treeChopSourceTargets"),
         ("pet_animal", "petTargets"),
         ("pet_farm_animal", "farmAnimalPetTargets"),
         ("water_pet_bowl", "petBowlTargets"),
@@ -1214,6 +1214,8 @@ this.navigationApproachNative is null && this.navigationLifecycleTestAuthorizati
             || advertisedCapabilities.Contains("bait_crab_pot", StringComparer.Ordinal);
         bool containerActionsAdvertised = advertisedCapabilities.Contains("chest_store", StringComparer.Ordinal)
             || advertisedCapabilities.Contains("chest_retrieve", StringComparer.Ordinal);
+        // One tree, one family: every action that swings at, shakes or clears a tree reads the same rows.
+        bool treeActionsAdvertised = TreeActionCapabilities.Any(entry => advertisedCapabilities.Contains(entry, StringComparer.Ordinal));
         bool hoeDirtObjectAdvertised = HoeDirtFamilyCapabilities.Any(entry => advertisedCapabilities.Contains(entry, StringComparer.Ordinal));
         IReadOnlyList<BridgeChestState>? chests = containerActionsAdvertised ? FarmhandTargetDiscovery.DiscoverChestStates(player) : null;
         BridgeChestsSummary? chestsSummary = containerActionsAdvertised ? SummarizeChests(player) : null;
@@ -1312,9 +1314,8 @@ this.navigationApproachNative is null && this.navigationLifecycleTestAuthorizati
             advertisedCapabilities.Contains("dig_artifact_spot", StringComparer.Ordinal) ? this.DiscoverArtifactSpotResultTargets(player) : null,
             advertisedCapabilities.Contains("dig_artifact_spot", StringComparer.Ordinal) ? CountArtifactSpotFarmSources() : null,
             (advertisedCapabilities.Contains("machine_inspect", StringComparer.Ordinal) || advertisedCapabilities.Contains("machine_load", StringComparer.Ordinal) || advertisedCapabilities.Contains("machine_collect_output", StringComparer.Ordinal)) ? FarmhandTargetDiscovery.DiscoverMachineTargets(player) : null,
-            advertisedCapabilities.Contains("chop_tree", StringComparer.Ordinal) ? FarmhandTargetDiscovery.DiscoverTreeChopSourceTargets(player, discoveryExclusions) : null,
+            treeActionsAdvertised ? FarmhandTargetDiscovery.DiscoverTreeChopSourceTargets(player) : null,
             advertisedCapabilities.Contains("chop_tree", StringComparer.Ordinal) ? FarmhandTargetDiscovery.DiscoverTreeChopResultTargets(player) : null,
-            advertisedCapabilities.Contains("chop_stump", StringComparer.Ordinal) ? FarmhandTargetDiscovery.DiscoverTreeStumpTargets(player) : null,
             advertisedCapabilities.Contains("plant_sapling", StringComparer.Ordinal) ? FarmhandTargetDiscovery.DiscoverTreeSaplingTargets(player) : null,
             advertisedCapabilities.Contains("cut_weeds", StringComparer.Ordinal) ? FarmhandTargetDiscovery.DiscoverWeedTargets(player) : null,
             advertisedCapabilities.Contains("cut_grass", StringComparer.Ordinal) ? FarmhandTargetDiscovery.DiscoverGrassTargets(player) : null,
@@ -1344,7 +1345,6 @@ this.navigationApproachNative is null && this.navigationLifecycleTestAuthorizati
             advertisedCapabilities.Contains("shop_purchase", StringComparer.Ordinal) ? shopTargetsHere : null,
             advertisedCapabilities.Contains("harvest_bush", StringComparer.Ordinal) ? FarmhandTargetDiscovery.DiscoverBushTargets(player) : null,
             advertisedCapabilities.Contains("harvest_fruit_tree", StringComparer.Ordinal) ? FarmhandTargetDiscovery.DiscoverFruitTreeTargets(player) : null,
-            advertisedCapabilities.Contains("shake_tree", StringComparer.Ordinal) ? FarmhandTargetDiscovery.DiscoverShakeTreeTargets(player) : null,
             advertisedCapabilities.Contains("take_pedestal_item", StringComparer.Ordinal) ? FarmhandTargetDiscovery.DiscoverPedestalTargets(player) : null,
             advertisedCapabilities.Contains("toggle_fence_gate", StringComparer.Ordinal) ? FarmhandTargetDiscovery.DiscoverFenceGateTargets(player) : null,
 
@@ -1408,7 +1408,7 @@ this.navigationApproachNative is null && this.navigationLifecycleTestAuthorizati
             SleepAdmitsHere: SleepAndAdvanceDayLifecycle.HomeOf(player.currentLocation) is not null, FishingAdmitsHere: player.currentLocation?.canFishHere(),
             // The wallet every price on this wire is denominated in, read where the other native player facts above are
             // read. One field, one reader: nothing derives a balance from receipts or from the pack.
-            Money: player.Money, WildTreeSaplingTargets: advertisedCapabilities.Contains("clear_tree_sapling", StringComparer.Ordinal) ? FarmhandTargetDiscovery.DiscoverWildTreeSaplingTargets(player) : null, MossyTreeTargets: advertisedCapabilities.Contains("harvest_tree_moss", StringComparer.Ordinal) ? FarmhandTargetDiscovery.DiscoverMossyTreeTargets(player) : null
+            Money: player.Money
         );
         // ONE LINE PER OBSERVATION, and only when the ground was actually asked: the price of a lookup nobody used is a
         // number about nothing. `TilesMeasured` counts every tile any family asked about, cache hits included.
@@ -1651,7 +1651,7 @@ this.navigationApproachNative is null && this.navigationLifecycleTestAuthorizati
         CrabPotPlacementTargets: null, CrabPotResultTargets: null, CrabPotTargets: null, BaitCrabPotResultTargets: null,
         DebrisTargets: null, RockSourceTargets: null, HoeDirtTargets: null, ArtifactSpotTargets: null,
         ArtifactSpotResultTargets: null, ArtifactSpotFarmSourceCount: null, MachineTargets: null,
-        TreeChopSourceTargets: null, TreeChopResultTargets: null, TreeStumpTargets: null, TreeSaplingTargets: null, WeedTargets: null, GrassTargets: null, BushTargets: null, FruitTreeTargets: null, ShakeTreeTargets: null, PedestalTargets: null, FenceGateTargets: null, CaskTargets: null, MannequinTargets: null, SignTargets: null, SiloTargets: null, LanternSlots: null, NpcRelationshipTargets: null, VillagerWhereabouts: null, HarvestWhereabouts: null, WateringWhereabouts: null, PetTargets: null, FarmAnimalPetTargets: null,
+        TreeChopSourceTargets: null, TreeChopResultTargets: null, TreeSaplingTargets: null, WeedTargets: null, GrassTargets: null, BushTargets: null, FruitTreeTargets: null, PedestalTargets: null, FenceGateTargets: null, CaskTargets: null, MannequinTargets: null, SignTargets: null, SiloTargets: null, LanternSlots: null, NpcRelationshipTargets: null, VillagerWhereabouts: null, HarvestWhereabouts: null, WateringWhereabouts: null, PetTargets: null, FarmAnimalPetTargets: null,
         AnimalProductTargets: null, FeedTroughTargets: null, Chests: null, ChestsSummary: null, InventoryItemFacts: null, FoodTargets: null,
         ShippingBinTargets: null, CraftingRecipeTargets: null, CookingRecipeTargets: null, CookingStationTargets: null, MinecartTargets: null, ObeliskTargets: null, MineElevatorFloorTargets: null, ShopTargets: null, RaftTargets: null,
         TimeOfDay: 0, DayOfMonth: 0, SeasonIndex: 0, Year: 0,
@@ -1803,29 +1803,15 @@ this.navigationApproachNative is null && this.navigationLifecycleTestAuthorizati
     }
 
     /// <summary>
-    /// Whether a standing tree is a <c>chop_tree</c> source, as the reason it is not.
+    /// Why a TREE ROW cannot be minted at all - the one question the family answers, independent of which action asked.
     ///
-    /// <para>
-    /// The predicate and the reason are the SAME decision on purpose: a filter plus a separate "why" function that
-    /// re-derived it would be two spellings of one fact, and the reason would drift from the filter it explains. Every
-    /// branch is the engine's own refusal, cited on its token in <see cref="DiscoveryExclusionReasons"/>.
-    /// </para>
+    /// `chop_tree`, `chop_stump`, `harvest_tree_moss`, `shake_tree` and `clear_tree_sapling` address the same row, so a
+    /// phase is not a reason to withhold it: whether a stump is usable is `chop_stump`'s precondition, decided by that
+    /// action from `stump`. What is left here is a tree no tree action can address - a durability the engine reads as
+    /// already felled (`<= 0`, Tree.cs:587) - and the word is the row's own absence, not a family's.
     /// </summary>
-    internal static string? TreeChopSourceExclusion(StardewValley.TerrainFeatures.Tree tree)
-    {
-        if (tree.stump.Value) return DiscoveryExclusionReasons.Stump;
-        if (tree.growthStage.Value < StardewValley.TerrainFeatures.Tree.treeStage) return DiscoveryExclusionReasons.NotGrown;
-        if (tree.tapped.Value) return DiscoveryExclusionReasons.AlreadyTapped;
-        // HEALTH IS DURABILITY, NOT A FLAG. A mature tree starts at `health.Value = 10f`
-        // (Tree.cs:187/203) and is felled when it reaches `<= 0f` (Tree.cs:587). This read `== 1f`, which is a
-        // tree one axe swing from falling - so every living tree in the world was invisible to the discovery
-        // radar, while `observe_scene` still advertised it as choppable and the execution precheck refused. The
-        // value came from a unit test that stubbed a one-hit tree.
-        //
-        // `> 0f` is the same predicate the engine uses to decide the tree is still standing.
-        if (tree.health.Value <= 0f) return DiscoveryExclusionReasons.Dead;
-        return null;
-    }
+    internal static string? TreeRowRefusal(StardewValley.TerrainFeatures.Tree tree) =>
+        tree.health.Value <= 0f ? DiscoveryExclusionReasons.Dead : null;
 
     /// <summary>
     /// The identity of one live tree source: the location, the tile and the SPECIES - never the durability.
@@ -1847,7 +1833,7 @@ this.navigationApproachNative is null && this.navigationLifecycleTestAuthorizati
     ///
     /// `stump` is absent for the same reason as `health` - it flips on the very swing that fells the tree (Tree.cs:1495)
     /// - and it would be a second spelling of the family prefix anyway: the felled phase has its own family and its own
-    /// id (<see cref="BuildTreeStumpTargetId"/>, which has never hashed health). `growthStage` is absent because the
+    /// id (the one `BuildTreeChopSourceTargetId` builds, which has never hashed health). `growthStage` is absent because the
     /// engine advances it by itself across days (Tree.cs:916) while `chop_tree_source` admits every stage at or above
     /// `Tree.treeStage`; it is a precondition the execution side checks, not identity.
     ///
@@ -1938,9 +1924,7 @@ this.navigationApproachNative is null && this.navigationLifecycleTestAuthorizati
             // cleared by an action with a family of its own. `OccupantAt` names no tree today - a chop addresses the
             // trunk through its own family - so these two answer for the vocabulary the gate holds this map against
             // rather than for a caller that reaches them: a map total over the declarations is what the gate is FOR.
-            ["treeChopSourceTargets"] = (player, x, y) => FarmhandTargetDiscovery.DiscoverTreeChopSourceTargets(player, new DiscoveryExclusionRecorder()).FirstOrDefault(row => row.X == x && row.Y == y)?.TargetId,
-            ["treeStumpTargets"] = (player, x, y) => FarmhandTargetDiscovery.DiscoverTreeStumpTargets(player).FirstOrDefault(row => row.X == x && row.Y == y)?.TargetId,
-            ["wildTreeSaplingTargets"] = (player, x, y) => FarmhandTargetDiscovery.DiscoverWildTreeSaplingTargets(player).FirstOrDefault(row => row.X == x && row.Y == y)?.TargetId,
+            ["treeChopSourceTargets"] = (player, x, y) => FarmhandTargetDiscovery.DiscoverTreeChopSourceTargets(player).FirstOrDefault(row => row.X == x && row.Y == y)?.TargetId,
         };
 
     /// <summary>The families this blocker read can ask, as data, so a gate can compare them with the catalogue's own.</summary>
@@ -2024,12 +2008,6 @@ this.navigationApproachNative is null && this.navigationLifecycleTestAuthorizati
     {
         string raw = $"{location.NameOrUniqueName}:{x},{y}:{qualifiedItemId}";
         return $"tree_sapling_{Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(raw))).ToLowerInvariant()[..16]}";
-    }
-
-    internal static string BuildTreeStumpTargetId(StardewValley.GameLocation location, int x, int y, StardewValley.TerrainFeatures.Tree tree)
-    {
-        string raw = $"{location.NameOrUniqueName}:{x},{y}:tree-stump:{tree.treeType.Value}";
-        return $"tree_stump_{Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(raw))).ToLowerInvariant()[..16]}";
     }
 
     internal static string BuildTreeChopResultTargetId(StardewValley.GameLocation location, int x, int y, StardewValley.TerrainFeatures.Tree tree)

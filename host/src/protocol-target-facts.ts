@@ -940,6 +940,8 @@ export function isTreeChopSourceTargetFact(value: unknown): boolean {
       "stump",
       "moss",
       "tapped",
+      "hasSeed",
+      "shakenToday",
     ]) &&
     isOpaqueId(value.targetId) &&
     typeof value.location === "string" &&
@@ -952,7 +954,9 @@ export function isTreeChopSourceTargetFact(value: unknown): boolean {
     value.treeType.length <= 32 &&
     typeof value.growthStage === "number" &&
     Number.isSafeInteger(value.growthStage) &&
-    value.growthStage >= 5 &&
+    // A sapling is a tree at growth stage 0 and a stump is felled at any stage: the row states the phase, so the
+    // field's bounds are the engine's, not the standing phase's.
+    value.growthStage >= 0 &&
     value.growthStage <= 20 &&
     // HEALTH IS THE DURABILITY LEFT, NOT A FLAG, and this read `=== 1`.
     //
@@ -964,15 +968,17 @@ export function isTreeChopSourceTargetFact(value: unknown): boolean {
     //
     // The bound is the engine's: a tree is felled at `<= 0`, and 10 is a mature tree's starting value.
     typeof value.health === "number" &&
-    value.health > 0 &&
+    value.health >= 0 &&
     value.health <= 10 &&
-    value.stump === false &&
+    typeof value.stump === "boolean" &&
     // MOSS IS NOT PART OF WHAT MAKES A CHOICE OF TREE: the Mod's chop-source exclusion drops stumps, saplings, tapped
     // trees and felled ones, and never looked at `hasMoss` - a mossy tree is an ordinary tree to an axe. Pinned to
     // `false` here, this predicate refused the truthful row the Mod publishes for it (`invalid_snapshot:
     // treeChopSourceTargets`, the bridge closes), which is the same defect the health comment above records.
     typeof value.moss === "boolean" &&
-    value.tapped === false
+    typeof value.tapped === "boolean" &&
+    typeof value.hasSeed === "boolean" &&
+    typeof value.shakenToday === "boolean"
   );
 }
 
@@ -994,72 +1000,6 @@ export function isTreeChopResultTargetFact(value: unknown): boolean {
     // READ, NOT PINNED: the engine clears a tap on the felling swing but clears moss for a stump on the next day
     // update, so a tree felled while mossy is a truthful row this family must be able to carry.
     typeof value.moss === "boolean" &&
-    typeof value.tapped === "boolean"
-  );
-}
-
-export function isTreeStumpTargetFact(value: unknown): boolean {
-  return (
-    isRecord(value) &&
-    hasExactKeys(value, ["targetId", "location", "x", "y", "treeType", "health"]) &&
-    isOpaqueId(value.targetId) &&
-    typeof value.location === "string" &&
-    value.location.length > 0 &&
-    value.location.length <= 256 &&
-    isTileCoordinate(value.x) &&
-    isTileCoordinate(value.y) &&
-    typeof value.treeType === "string" &&
-    value.treeType.length > 0 &&
-    value.treeType.length <= 128 &&
-    typeof value.health === "number" &&
-    Number.isFinite(value.health) &&
-    value.health >= 0 &&
-    value.health <= 1000
-  );
-}
-
-export function isWildTreeSaplingTargetFact(value: unknown): boolean {
-  return (
-    isRecord(value) &&
-    hasExactKeys(value, ["targetId", "location", "x", "y", "treeType", "growthStage", "health"]) &&
-    isOpaqueId(value.targetId) &&
-    typeof value.location === "string" &&
-    value.location.length > 0 &&
-    value.location.length <= 256 &&
-    isTileCoordinate(value.x) &&
-    isTileCoordinate(value.y) &&
-    typeof value.treeType === "string" &&
-    value.treeType.length > 0 &&
-    value.treeType.length <= 128 &&
-    typeof value.growthStage === "number" &&
-    Number.isInteger(value.growthStage) &&
-    value.growthStage >= 0 &&
-    value.growthStage <= 4 &&
-    typeof value.health === "number" &&
-    Number.isFinite(value.health) &&
-    value.health >= 0 &&
-    value.health <= 1000
-  );
-}
-
-export function isMossyTreeTargetFact(value: unknown): boolean {
-  return (
-    isRecord(value) &&
-    hasExactKeys(value, ["targetId", "location", "x", "y", "treeType", "growthStage", "hasMoss", "tapped"]) &&
-    isOpaqueId(value.targetId) &&
-    typeof value.location === "string" &&
-    value.location.length > 0 &&
-    value.location.length <= 256 &&
-    isTileCoordinate(value.x) &&
-    isTileCoordinate(value.y) &&
-    typeof value.treeType === "string" &&
-    value.treeType.length > 0 &&
-    value.treeType.length <= 128 &&
-    typeof value.growthStage === "number" &&
-    Number.isInteger(value.growthStage) &&
-    value.growthStage >= 5 &&
-    value.growthStage <= 20 &&
-    typeof value.hasMoss === "boolean" &&
     typeof value.tapped === "boolean"
   );
 }

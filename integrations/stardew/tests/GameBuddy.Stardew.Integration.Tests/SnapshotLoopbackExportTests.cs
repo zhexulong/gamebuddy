@@ -419,10 +419,12 @@ public sealed class SnapshotLoopbackExportTests
         {
             var sample = new SnapshotSampleWorld { world = TargetFamilyWorld.Create() };
             sample.world.FreeOnePackSlot();
-            // A living tree at the durability the ENGINE assigns (`Tree.cs:181` sets `health.Value = 10f`), never the
-            // `1f` the chop fixture writes so one swing fells it. This is the entry the `=== 1` Host bound refused.
+            // One tree family, four STATES: a living tree at the durability the ENGINE assigns (`Tree.cs:181` sets
+            // `health.Value = 10f`), never the `1f` the chop fixture writes so one swing fells it - the entry the
+            // `=== 1` Host bound refused; the tree's felled phase (`stump = true; health = 5f`, the value the engine
+            // writes when it falls); a wild sapling; and a mossy tree. All four are `treeChopSourceTargets` rows, which
+            // is the point: the row states the phase rather than the family naming it.
             sample.world.PlaceTree(x: 3, y: 2);
-            // A stump at the value the engine writes when a tree falls (`stump = true; health = 5f`).
             sample.world.PlaceStump(x: 4, y: 2);
             sample.world.PlaceWildTreeSapling(x: 1, y: 2);
             sample.world.PlaceMossyTree(x: 1, y: 3);
@@ -462,9 +464,6 @@ public sealed class SnapshotLoopbackExportTests
         internal static readonly (string Field, string Discovery)[] Families =
         {
             ("treeChopSourceTargets", "DiscoverTreeChopSourceTargets"),
-            ("treeStumpTargets", "DiscoverTreeStumpTargets"),
-            ("wildTreeSaplingTargets", "DiscoverWildTreeSaplingTargets"),
-            ("mossyTreeTargets", "DiscoverMossyTreeTargets"),
             ("weedTargets", "DiscoverWeedTargets"),
             ("rockSourceTargets", "DiscoverRockSourceTargets"),
             ("grassTargets", "DiscoverGrassTargets"),

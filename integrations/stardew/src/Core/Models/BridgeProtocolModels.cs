@@ -697,7 +697,13 @@ public sealed record BridgeHoeDirtTarget(
 public sealed record BridgeMachineTarget(string TargetId, int X, int Y, string QualifiedItemId, string DisplayName, bool ReadyForHarvest, int MinutesUntilReady, string? HeldObjectQualifiedItemId, string? LastInputQualifiedItemId, int? LoadInputSlot, string? LoadInputQualifiedItemId, int? LoadInputStack, bool? CollectOutputReady, bool MachineData,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.Never)] MachineInputAcceptance? Accepts = null);
 
-public sealed record BridgeTreeChopSourceTarget(string TargetId, string Location, int X, int Y, string TreeType, int GrowthStage, float Health, bool Stump, bool Moss, bool Tapped);
+/// <summary>ONE TREE, one row: species, growth, durability, the three states an action branches on (stump, moss,
+/// tap) and the two the shake branch reads (HasSeed, ShakenToday). All five tree actions address it, so which phase is
+/// usable is the action's question rather than a family's - the split is how a tree this programme felled itself
+/// became invisible to the next step.</summary>
+public sealed record BridgeTreeChopSourceTarget(
+    string TargetId, string Location, int X, int Y, string TreeType, int GrowthStage, float Health,
+    bool Stump, bool Moss, bool Tapped, bool HasSeed, bool ShakenToday);
 
 public sealed record BridgeTreeChopResultTarget(string TargetId, string Location, int X, int Y, string TreeType, float Health, bool Stump, bool Moss, bool Tapped);
 
@@ -986,7 +992,6 @@ public sealed record BridgeChestsSummary(int ChestCount, int ItemCount, int Full
 // footprint tile (the actor must stand adjacent to the building), never a tile
 // the client may use to retarget the native call.
 public sealed record BridgeShippingBinTarget(string TargetId, int X, int Y, int Slot, string QualifiedItemId, string DisplayName, int Stack);
-public sealed record BridgeTreeStumpTarget(string TargetId, string Location, int X, int Y, string TreeType, float Health);
 public sealed record BridgeWeedTarget(string TargetId, string Location, int X, int Y, int Health, bool IsWeeds);
 
 /// <summary>
@@ -997,7 +1002,6 @@ public sealed record BridgeWeedTarget(string TargetId, string Location, int X, i
 public sealed record BridgeGrassTarget(string TargetId, string Location, int X, int Y, int GrassType, int NumberOfWeeds);
 public sealed record BridgeBushTarget(string TargetId, string Location, int X, int Y);
 public sealed record BridgeFruitTreeTarget(string TargetId, string Location, int X, int Y);
-public sealed record BridgeShakeTreeTarget(string TargetId, string Location, int X, int Y);
 public sealed record BridgePedestalTarget(string TargetId, string Location, int X, int Y, string QualifiedItemId, int Stack);
 public sealed record BridgeFenceGateTarget(string TargetId, string Location, int X, int Y, bool IsOpen);
 public sealed record BridgeCaskTarget(string TargetId, string Location, int X, int Y, bool HasHeldObject, [property: JsonIgnore(Condition = JsonIgnoreCondition.Never)] string? HeldQualifiedItemId);
@@ -1130,7 +1134,6 @@ public sealed record BridgeSnapshot(
     IReadOnlyList<BridgeMachineTarget>? MachineTargets,
     IReadOnlyList<BridgeTreeChopSourceTarget>? TreeChopSourceTargets,
     IReadOnlyList<BridgeTreeChopResultTarget>? TreeChopResultTargets,
-    IReadOnlyList<BridgeTreeStumpTarget>? TreeStumpTargets,
     IReadOnlyList<BridgeTreeSaplingTarget>? TreeSaplingTargets,
     IReadOnlyList<BridgeWeedTarget>? WeedTargets,
     IReadOnlyList<BridgeGrassTarget>? GrassTargets,
@@ -1175,7 +1178,6 @@ public sealed record BridgeSnapshot(
     IReadOnlyList<BridgeShopTarget>? ShopTargets,
     IReadOnlyList<BridgeBushTarget>? BushTargets,
     IReadOnlyList<BridgeFruitTreeTarget>? FruitTreeTargets,
-    IReadOnlyList<BridgeShakeTreeTarget>? ShakeTreeTargets,
     IReadOnlyList<BridgePedestalTarget>? PedestalTargets,
     IReadOnlyList<BridgeFenceGateTarget>? FenceGateTargets,
     // Macro time context. Native behaviour is time-driven -- a Pet sleeps from
@@ -1370,7 +1372,7 @@ public sealed record BridgeSnapshot(
     // on this map and is published - so this count is the row budget and the location bound, and nothing else. Null when
     // the family was not measured, an empty array's count being the measured zero.
     int? OtherFarmersOmitted = null,
-    IReadOnlyList<BridgeWildTreeSaplingTarget>? WildTreeSaplingTargets = null, IReadOnlyList<BridgeMossyTreeTarget>? MossyTreeTargets = null, [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] bool? FishingAdmitsHere = null);
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] bool? FishingAdmitsHere = null);
 
 public sealed record BridgeActiveExecution(
     string ExecutionId,

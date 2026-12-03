@@ -364,7 +364,6 @@ test("the real tree: a non-empty population, the recording families, and one voc
   assert.ok(methods.length > 40, `population was ${methods.length}`);
   const recording = methods.filter((entry) => /exclusions\.Record\(/u.test(entry.body)).map((entry) => entry.name);
   for (const expected of [
-    "DiscoverTreeChopSourceTargets",
     "DiscoverPetTargets",
     "DiscoverFarmAnimalPetTargets",
     "DiscoverPetBowlTargets",
@@ -381,6 +380,9 @@ test("the real tree: a non-empty population, the recording families, and one voc
     "a crop row states its state; withholding it was the defect",
   );
 
+  // `DiscoverTreeChopSourceTargets` is NOT in that list either, for the same reason as the crop family: one tree row
+  // publishes every phase (standing, felled, sapling, mossy), so nothing is withheld and the reasons its actions branch
+  // on are the row's own fields (`stump`, `growthStage`, `tapped`, `health`).
   assert.deepEqual([...vocabularyTokens()].sort(), [...hostTokens()].sort());
   for (const token of vocabularyTokens()) assert.ok(STATE_MEMBERS[token]?.length > 0, `${token} explains no member`);
 

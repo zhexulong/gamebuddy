@@ -1502,7 +1502,7 @@ internal sealed partial class FarmhandTargetDiscovery
             .ToArray();
     }
 
-    internal static IReadOnlyList<BridgeTreeChopSourceTarget> DiscoverTreeChopSourceTargets(Farmer player, DiscoveryExclusionRecorder exclusions)
+    internal static IReadOnlyList<BridgeTreeChopSourceTarget> DiscoverTreeChopSourceTargets(Farmer player)
     {
         StardewValley.GameLocation? location = player.currentLocation;
         if (location is null || string.IsNullOrEmpty(location.NameOrUniqueName) || location.NameOrUniqueName.Length > 256)
@@ -1515,12 +1515,6 @@ internal sealed partial class FarmhandTargetDiscovery
         {
             if (result.Count >= 64) break;
             StardewValley.TerrainFeatures.Tree tree = (StardewValley.TerrainFeatures.Tree)pair.Value;
-            string? exclusion = ExecutionManager.TreeChopSourceExclusion(tree);
-            if (exclusion is not null)
-            {
-                exclusions.Record("treeChopSourceTargets", exclusion);
-                continue;
-            }
             int x = (int)pair.Key.X;
             int y = (int)pair.Key.Y;
             result.Add(new BridgeTreeChopSourceTarget(
@@ -1533,7 +1527,9 @@ internal sealed partial class FarmhandTargetDiscovery
                 tree.health.Value,
                 tree.stump.Value,
                 tree.hasMoss.Value,
-                tree.tapped.Value));
+                tree.tapped.Value,
+                tree.hasSeed.Value,
+                tree.wasShakenToday.Value));
         }
         return result;
     }
@@ -1564,27 +1560,6 @@ internal sealed partial class FarmhandTargetDiscovery
                 return new BridgeTreeChopResultTarget(
                     ExecutionManager.BuildTreeChopResultTargetId(location, x, y, tree), location.NameOrUniqueName, x, y, tree.treeType.Value,
                     tree.health.Value, tree.stump.Value, tree.hasMoss.Value, tree.tapped.Value);
-            })
-            .ToArray();
-    }
-
-    internal static IReadOnlyList<BridgeTreeStumpTarget> DiscoverTreeStumpTargets(Farmer player)
-    {
-        StardewValley.GameLocation? location = player.currentLocation;
-        if (location is null || string.IsNullOrEmpty(location.NameOrUniqueName) || location.NameOrUniqueName.Length > 256)
-            return Array.Empty<BridgeTreeStumpTarget>();
-
-        return ExecutionManager.NearestFirst(location.terrainFeatures.Pairs
-            .Where(pair => pair.Value is StardewValley.TerrainFeatures.Tree tree
-                && tree.stump.Value
-                && IsPublishedTargetTileInRadius(player, (int)pair.Key.X, (int)pair.Key.Y, ExecutionManager.TargetDiscoveryRadius)), player)
-            .Take(16)
-            .Select(pair =>
-            {
-                StardewValley.TerrainFeatures.Tree tree = (StardewValley.TerrainFeatures.Tree)pair.Value;
-                int x = (int)pair.Key.X;
-                int y = (int)pair.Key.Y;
-                return new BridgeTreeStumpTarget(ExecutionManager.BuildTreeStumpTargetId(location, x, y, tree), location.NameOrUniqueName, x, y, tree.treeType.Value, tree.health.Value);
             })
             .ToArray();
     }
@@ -2589,22 +2564,6 @@ internal sealed partial class FarmhandTargetDiscovery
                 || (int)pair.Key.X < 0 || (int)pair.Key.X > 1000 || (int)pair.Key.Y < 0 || (int)pair.Key.Y > 1000
                 || !ExecutionManager.IsTileWithinChebyshevRadius(player, (int)pair.Key.X, (int)pair.Key.Y, ExecutionManager.TargetDiscoveryRadius)) continue;
             result.Add(new BridgeFruitTreeTarget(ExecutionManager.BuildFruitTreeTargetId(location, (int)pair.Key.X, (int)pair.Key.Y, fruitTree), location.NameOrUniqueName, (int)pair.Key.X, (int)pair.Key.Y));
-            if (result.Count >= 16) break;
-        }
-        return result;
-    }
-
-    internal static IReadOnlyList<BridgeShakeTreeTarget> DiscoverShakeTreeTargets(Farmer player)
-    {
-        GameLocation? location = player.currentLocation;
-        if (location is null) return Array.Empty<BridgeShakeTreeTarget>();
-        List<BridgeShakeTreeTarget> result = new();
-        foreach (KeyValuePair<Vector2, StardewValley.TerrainFeatures.TerrainFeature> pair in location.terrainFeatures.Pairs)
-        {
-            if (pair.Value is not StardewValley.TerrainFeatures.Tree tree || tree.stump.Value || !tree.hasSeed.Value || tree.wasShakenToday.Value
-                || (int)pair.Key.X < 0 || (int)pair.Key.X > 1000 || (int)pair.Key.Y < 0 || (int)pair.Key.Y > 1000
-                || !ExecutionManager.IsTileWithinChebyshevRadius(player, (int)pair.Key.X, (int)pair.Key.Y, ExecutionManager.TargetDiscoveryRadius)) continue;
-            result.Add(new BridgeShakeTreeTarget(ExecutionManager.BuildShakeTreeTargetId(location, (int)pair.Key.X, (int)pair.Key.Y, tree), location.NameOrUniqueName, (int)pair.Key.X, (int)pair.Key.Y));
             if (result.Count >= 16) break;
         }
         return result;

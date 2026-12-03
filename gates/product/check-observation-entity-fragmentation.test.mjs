@@ -33,11 +33,19 @@ test("detects hoe_dirt/tree action fragmentation on current schema, and crop is 
   const report = evaluateEntityFragmentation({ root: REPO_ROOT });
   assert.equal(report.blocked, null);
   const entities = new Set(report.findings.map((f) => f.entity));
-  // The crop group is resolved: one `HoeDirt`+`Crop` tile is one row, and the row's own fields say whether it is watered,
-  // ripe, dead or scythe-only. The two groups still open are named, so this reading cannot pass by measuring nothing.
+  // Every converged entity is closed: crop, hoe_dirt and tree are one row each, and each row's own fields state the phase
+  // or the state its actions branch on. The reading is asserted in both directions below, so it cannot pass by measuring
+  // nothing.
   assert.equal(entities.has("crop"), false, "crop is one family now; a finding here means it was split again");
   assert.equal(entities.has("hoe_dirt"), false, "one tilled tile is one family now");
-  assert.ok(entities.has("tree"));
+  assert.equal(entities.has("tree"), false, "one tree is one family now; a finding here means it was split again");
+  const treeGroup = ENTITY_ACTION_SPLIT_GROUPS.find((group) => group.entity === "tree");
+  assert.equal(treeGroup?.resolvedInto, "treeChopSourceTargets", "the closed group names the family that resolves it");
+  assert.deepEqual(
+    treeGroup?.families,
+    ["treeChopSourceTargets", "mossyTreeTargets", "shakeTreeTargets", "treeStumpTargets", "wildTreeSaplingTargets"],
+    "and still names the four families a returning split would arrive under",
+  );
   const cropGroup = ENTITY_ACTION_SPLIT_GROUPS.find((group) => group.entity === "crop");
   assert.equal(cropGroup?.resolvedInto, "cropTargets", "the closed group names the family that resolves it");
   assert.deepEqual(

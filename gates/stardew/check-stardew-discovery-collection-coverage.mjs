@@ -254,13 +254,9 @@ export const DISCOVERY_COLLECTIONS = Object.freeze({
   DiscoverHarvestWhereabouts: { mustRead: ["terrainFeatures"] },
   DiscoverTreeChopSourceTargets: { mustRead: ["terrainFeatures"] },
   DiscoverTreeChopResultTargets: { mustRead: ["terrainFeatures"] },
-  DiscoverTreeStumpTargets: { mustRead: ["terrainFeatures"] },
   DiscoverGrassTargets: { mustRead: ["terrainFeatures"] },
   DiscoverCropTargets: { mustRead: ["terrainFeatures"] },
   DiscoverFruitTreeTargets: { mustRead: ["terrainFeatures"] },
-  DiscoverShakeTreeTargets: { mustRead: ["terrainFeatures"] },
-  DiscoverWildTreeSaplingTargets: { mustRead: ["terrainFeatures"], via: ["DiscoverFilteredTreeTargets"] },
-  DiscoverMossyTreeTargets: { mustRead: ["terrainFeatures"], via: ["DiscoverFilteredTreeTargets"] },
   // A wild bush is `Bush : LargeTerrainFeature` and the game inserts it into
   // `location.largeTerrainFeatures`, never into `terrainFeatures` (GameLocation.cs:17403-17421).
   // `location.terrainFeatures` is read as well, because a world can hold a bush there and one bush must not

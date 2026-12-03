@@ -534,7 +534,7 @@ test("the answer is capped and reports the kinds it dropped", () => {
     "seedTargets",
     "grassTargets",
     "treeChopSourceTargets",
-    "treeStumpTargets",
+    "cropTargets",
     "treeSaplingTargets",
   ];
   const targets: Record<string, unknown> = {};

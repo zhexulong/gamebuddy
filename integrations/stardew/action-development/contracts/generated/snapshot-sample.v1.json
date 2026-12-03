@@ -189,10 +189,6 @@
       "reason": "the headless sample world does not construct this family"
     },
     {
-      "field": "shakeTreeTargets",
-      "reason": "the headless sample world does not construct this family"
-    },
-    {
       "field": "pedestalTargets",
       "reason": "the headless sample world does not construct this family"
     },
@@ -355,18 +351,6 @@
         "y": 3
       }
     ],
-    "mossyTreeTargets": [
-      {
-        "growthStage": 5,
-        "hasMoss": true,
-        "location": "ProbeFarm",
-        "tapped": false,
-        "targetId": "mossy_tree_a08fa60c679db3dd",
-        "treeType": "1",
-        "x": 1,
-        "y": 3
-      }
-    ],
     "npcRelationshipTargets": [
       {
         "friendshipPoints": 0,
@@ -426,10 +410,26 @@
     ],
     "treeChopSourceTargets": [
       {
+        "growthStage": 0,
+        "hasSeed": false,
+        "health": 10,
+        "location": "ProbeFarm",
+        "moss": false,
+        "shakenToday": false,
+        "stump": false,
+        "tapped": false,
+        "targetId": "tree_chop_source_5b1f8ea2a6335194",
+        "treeType": "1",
+        "x": 1,
+        "y": 2
+      },
+      {
         "growthStage": 5,
+        "hasSeed": false,
         "health": 10,
         "location": "ProbeFarm",
         "moss": true,
+        "shakenToday": false,
         "stump": false,
         "tapped": false,
         "targetId": "tree_chop_source_8bb562f267f042eb",
@@ -439,22 +439,28 @@
       },
       {
         "growthStage": 5,
+        "hasSeed": false,
         "health": 10,
         "location": "ProbeFarm",
         "moss": false,
+        "shakenToday": false,
         "stump": false,
         "tapped": false,
         "targetId": "tree_chop_source_03c10dd89cce9e22",
         "treeType": "1",
         "x": 3,
         "y": 2
-      }
-    ],
-    "treeStumpTargets": [
+      },
       {
+        "growthStage": 5,
+        "hasSeed": false,
         "health": 5,
         "location": "ProbeFarm",
-        "targetId": "tree_stump_b02e3b2b2aeb3fd1",
+        "moss": false,
+        "shakenToday": false,
+        "stump": true,
+        "tapped": false,
+        "targetId": "tree_chop_source_a4ab1df76b640a65",
         "treeType": "1",
         "x": 4,
         "y": 2
@@ -468,17 +474,6 @@
         "targetId": "weed_84be135c2673ee17",
         "x": 2,
         "y": 3
-      }
-    ],
-    "wildTreeSaplingTargets": [
-      {
-        "growthStage": 0,
-        "health": 10,
-        "location": "ProbeFarm",
-        "targetId": "wild_tree_sapling_42080e6cda26809b",
-        "treeType": "1",
-        "x": 1,
-        "y": 2
       }
     ]
   },

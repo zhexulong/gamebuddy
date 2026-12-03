@@ -213,7 +213,7 @@ const DECLARED_NARROWINGS: readonly DeclaredNarrowing[] = [
   {
     declaredType: "int",
     accepts: "[0, 1000]",
-    count: 115,
+    count: 107,
     reason:
       "a tile coordinate. `isTileCoordinate` bounds every one of them, and the Mod's own discovery clamps to the same " +
       "range before publishing - `DiscoverWeedTargets` and `DiscoverGrassTargets` both spell out `>= 0 && <= 1000`. A " +
@@ -297,38 +297,30 @@ const DECLARED_NARROWINGS: readonly DeclaredNarrowing[] = [
       "and discovery runs on the game thread, so 0 is never a discoverable stone.",
   },
   {
-    declaredType: "float",
-    accepts: "(0, 10]",
-    count: 1,
-    reason:
-      "a live tree's health. A mature tree starts at `startingHealth = 10` (Tree.cs:38, assigned :187 and :203) and the " +
-      "axe subtracts in place until it falls at `<= 0` (Tree.cs:1177-1200), so `> 0 && <= 10` is exactly the engine's " +
-      "population. This is the field the Host read as `=== 1` in `c66ad0eb`.",
-  },
-  {
     declaredType: "int",
-    accepts: "[5, 20]",
+    accepts: "[0, 20]",
     count: 2,
     reason:
-      "a choppable tree's growth stage. The floor of 5 is `Tree.treeStage` - the stage at which a tree can be chopped - " +
-      "and 20 is the ceiling the Mod's discovery applies before publishing.",
+      "two rows bounded by the same interval. `TreeChopSourceTargets.growthStage`: the tree family publishes every " +
+      "tree in reach, so a sapling is stage 0, a stump keeps the stage it was felled at, and 20 is the ceiling the Mod " +
+      "applies before publishing. `NpcRelationshipTargets.giftsThisWeek`: the engine's own per-week gift count.",
   },
   {
     declaredType: "float",
     accepts: "[5, 5]",
     count: 1,
     reason:
-      "a felled tree's stump health. `Tree.performToolAction` sets `health.Value = 5f` on the felling swing " +
-      "(Tree.cs:1496), so a stump IS the single value 5 and the Host's `=== 5` is the engine's constant, not a guess.",
+      "a felled tree's stump health on the RESULT row. `Tree.performToolAction` sets `health.Value = 5f` on the " +
+      "felling swing (Tree.cs:1496), so a stump IS the single value 5 and the Host's `=== 5` is the engine's constant.",
   },
   {
     declaredType: "float",
-    accepts: "[0, 1000]",
-    count: 2,
+    accepts: "[0, 10]",
+    count: 1,
     reason:
-      "a tree's health as the stump and sapling families publish it, bounded by the Host at 1000. Two records state it " +
-      "because a stump, a sapling and a mature tree are three families for one entity today; the merge that folds them " +
-      "into one tree row takes this back to one member. The count is stated as it is measured, not as it should be.",
+      "a tree row's health, the one family left after the stump and sapling families were folded into it. A sapling " +
+      "at stage 0 carries 0, a felled tree is set to exactly 5 (`Tree.cs:1496`), a mature one starts at 10 and falls " +
+      "at `<= 0` (`Tree.cs:1177-1200`), so `>= 0 && <= 10` is the engine's population for every phase of one subject.",
   },
   {
     declaredType: "int",
@@ -408,7 +400,7 @@ const DECLARED_NARROWINGS: readonly DeclaredNarrowing[] = [
   {
     declaredType: "int",
     accepts: "[0, 4]",
-    count: 2,
+    count: 1,
     reason:
       "a tool upgrade level. `Tool.upgradeLevel` is 0..4 (basic through iridium), the same closed set the Mod's " +
       "`FarmhandResourceTemplateValue.AnyUpgrade` admits.",
@@ -437,12 +429,6 @@ const DECLARED_NARROWINGS: readonly DeclaredNarrowing[] = [
       "the gifts given today and a skill's level. The gift count is bounded by the Host at 10 around the game's own " +
       "two-gift daily limit; the level is the `level` half of a pending level-up pair (`player.newLevels` in " +
       "farmhandexecutioncontroller.cs:2839) and 10 is the engine's own cap on every skill.",
-  },
-  {
-    declaredType: "int",
-    accepts: "[0, 20]",
-    count: 1,
-    reason: "the gifts given this week, bounded by the Host at 20.",
   },
   {
     declaredType: "int",

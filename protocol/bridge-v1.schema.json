@@ -1584,7 +1584,6 @@
       "properties": {
         "family": {
           "enum": [
-            "treeChopSourceTargets",
             "petTargets",
             "farmAnimalPetTargets",
             "petBowlTargets",
@@ -2236,7 +2235,9 @@
         "health",
         "stump",
         "moss",
-        "tapped"
+        "tapped",
+        "hasSeed",
+        "shakenToday"
       ],
       "properties": {
         "targetId": {
@@ -2260,23 +2261,32 @@
         },
         "growthStage": {
           "type": "integer",
-          "minimum": 5,
+          "minimum": 0,
           "maximum": 20
         },
         "health": {
           "description": "Durability left out of a mature tree's 10. A tree is felled at <= 0, and an axe swing removes 1 or more, so this is a reading of one tree rather than a flag.",
           "type": "number",
-          "exclusiveMinimum": 0,
+          "minimum": 0,
           "maximum": 10
         },
         "stump": {
-          "const": false
+          "description": "Whether the tree has been felled to a stump. chop_tree wants false and chop_stump wants true: the same subject, two phases.",
+          "type": "boolean"
         },
         "moss": {
           "type": "boolean"
         },
         "tapped": {
-          "const": false
+          "type": "boolean"
+        },
+        "hasSeed": {
+          "description": "Engine state shake_tree branches on: a tree that still holds seed to drop.",
+          "type": "boolean"
+        },
+        "shakenToday": {
+          "description": "Engine state shake_tree branches on: a tree already shaken today drops nothing more.",
+          "type": "boolean"
         }
       }
     },
@@ -3310,27 +3320,6 @@
           },
           "maxItems": 16
         },
-        "treeStumpTargets": {
-          "type": "array",
-          "items": {
-            "$ref": "#/$defs/treeStumpTarget"
-          },
-          "maxItems": 16
-        },
-        "wildTreeSaplingTargets": {
-          "type": "array",
-          "items": {
-            "$ref": "#/$defs/wildTreeSaplingTarget"
-          },
-          "maxItems": 16
-        },
-        "mossyTreeTargets": {
-          "type": "array",
-          "items": {
-            "$ref": "#/$defs/mossyTreeTarget"
-          },
-          "maxItems": 16
-        },
         "treeSaplingTargets": {
           "type": "array",
           "items": {
@@ -3420,13 +3409,6 @@
           "maxItems": 32
         },
         "fruitTreeTargets": {
-          "type": "array",
-          "items": {
-            "$ref": "#/$defs/bushTarget"
-          },
-          "maxItems": 16
-        },
-        "shakeTreeTargets": {
           "type": "array",
           "items": {
             "$ref": "#/$defs/bushTarget"
@@ -4624,134 +4606,6 @@
         },
         "baitStack": {
           "const": 1
-        }
-      }
-    },
-    "treeStumpTarget": {
-      "type": "object",
-      "additionalProperties": false,
-      "required": [
-        "targetId",
-        "location",
-        "x",
-        "y",
-        "treeType",
-        "health"
-      ],
-      "properties": {
-        "targetId": {
-          "$ref": "#/$defs/opaqueId"
-        },
-        "location": {
-          "type": "string",
-          "minLength": 1,
-          "maxLength": 256
-        },
-        "x": {
-          "$ref": "#/$defs/tile"
-        },
-        "y": {
-          "$ref": "#/$defs/tile"
-        },
-        "treeType": {
-          "type": "string",
-          "minLength": 1,
-          "maxLength": 128
-        },
-        "health": {
-          "type": "number",
-          "minimum": 0,
-          "maximum": 1000
-        }
-      }
-    },
-    "wildTreeSaplingTarget": {
-      "type": "object",
-      "additionalProperties": false,
-      "required": [
-        "targetId",
-        "location",
-        "x",
-        "y",
-        "treeType",
-        "growthStage",
-        "health"
-      ],
-      "properties": {
-        "targetId": {
-          "$ref": "#/$defs/opaqueId"
-        },
-        "location": {
-          "type": "string",
-          "minLength": 1,
-          "maxLength": 256
-        },
-        "x": {
-          "$ref": "#/$defs/tile"
-        },
-        "y": {
-          "$ref": "#/$defs/tile"
-        },
-        "treeType": {
-          "type": "string",
-          "minLength": 1,
-          "maxLength": 128
-        },
-        "growthStage": {
-          "type": "integer",
-          "minimum": 0,
-          "maximum": 4
-        },
-        "health": {
-          "type": "number",
-          "minimum": 0,
-          "maximum": 1000
-        }
-      }
-    },
-    "mossyTreeTarget": {
-      "type": "object",
-      "additionalProperties": false,
-      "required": [
-        "targetId",
-        "location",
-        "x",
-        "y",
-        "treeType",
-        "growthStage",
-        "hasMoss",
-        "tapped"
-      ],
-      "properties": {
-        "targetId": {
-          "$ref": "#/$defs/opaqueId"
-        },
-        "location": {
-          "type": "string",
-          "minLength": 1,
-          "maxLength": 256
-        },
-        "x": {
-          "$ref": "#/$defs/tile"
-        },
-        "y": {
-          "$ref": "#/$defs/tile"
-        },
-        "treeType": {
-          "type": "string",
-          "minLength": 1,
-          "maxLength": 128
-        },
-        "growthStage": {
-          "type": "integer",
-          "minimum": 5,
-          "maximum": 20
-        },
-        "hasMoss": {
-          "type": "boolean"
-        },
-        "tapped": {
-          "type": "boolean"
         }
       }
     },

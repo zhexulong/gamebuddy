@@ -55,11 +55,20 @@ export function buildTreeSaplingAndMossContracts(
             ops.hasStaminaConservationEvidence(e),
         )) ||
       (claim.reasonCode === "wild_tree_sapling_target_gone" &&
-        ops.declaredCompletionEvidence(
+        (ops.declaredCompletionEvidence(
           claim.detail,
-          ["target", "named_tile", "tile"],
-          (e) => hasOpaqueIdEvidenceValue(e.target) && hasTileEvidenceValue(e.named_tile) && e.tile === "none",
-        )),
+          ["target", "named_tile", "tile", "settled_by"],
+          (e) =>
+            hasOpaqueIdEvidenceValue(e.target) &&
+            hasTileEvidenceValue(e.named_tile) &&
+            e.tile === "none" &&
+            e.settled_by === "consumes:treeChopSourceTargets",
+        ) ||
+          ops.declaredCompletionEvidence(
+            claim.detail,
+            ["target", "named_tile", "tile"],
+            (e) => hasOpaqueIdEvidenceValue(e.target) && hasTileEvidenceValue(e.named_tile) && e.tile === "none",
+          ))),
     harvest_tree_moss: (claim) =>
       claim.reasonCode === "tree_moss_harvested" &&
       ops.declaredCompletionEvidence(

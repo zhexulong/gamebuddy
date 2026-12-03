@@ -422,6 +422,8 @@ test("language-neutral schema and Host share closed shapes for every published s
         stump: false,
         moss: false,
         tapped: false,
+        hasSeed: false,
+        shakenToday: false,
       },
     ],
     [
@@ -504,10 +506,6 @@ test("language-neutral schema and Host share closed shapes for every published s
     // The seven families below were live on the wire and validated by the Host
     // before the language-neutral schema declared them, so a promotion message
     // carrying one could not be admitted by the schema leg at all.
-    [
-      "treeStumpTargets",
-      { targetId: "tree_stump_deadbeef", location: "Farm", x: 10, y: 12, treeType: "Oak", health: 5 },
-    ],
     [
       "treeSaplingTargets",
       { targetId: "tree_sapling_deadbeef", slot: 2, x: 10, y: 12, qualifiedItemId: "(O)309", displayName: "Acorn" },

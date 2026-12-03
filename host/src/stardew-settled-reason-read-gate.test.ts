@@ -60,7 +60,6 @@ const MOD_ROOT = join(ROOT, "integrations", "stardew");
 const CONTRACTS_FILE = join(ROOT, "host", "src", "stardew-completion-contracts.ts");
 const SURFACE_FILE = join(MOD_ROOT, "action-development", "contracts", "generated", "action-surface.v1.json");
 
-
 /** One settlement the Mod can mint, with the facts the Host row must read back. */
 type SettlementMint = Readonly<{
   actionId: string;
@@ -97,7 +96,14 @@ function csharpSources(): Array<{ file: string; text: string }> {
   const files: string[] = [];
   const walk = (directory: string) => {
     for (const entry of readdirSync(directory)) {
-      if (entry === "obj" || entry === "bin" || entry === "tests" || entry === "action-development" || entry === "node_modules") continue;
+      if (
+        entry === "obj" ||
+        entry === "bin" ||
+        entry === "tests" ||
+        entry === "action-development" ||
+        entry === "node_modules"
+      )
+        continue;
       const path = join(directory, entry);
       if (statSync(path).isDirectory()) walk(path);
       else if (entry.endsWith(".cs")) files.push(path);
@@ -251,13 +257,15 @@ function actionOf(
   // 1. THE DISPATCH ARM that routes one action to a member calling this one.
   const armed = new Set<string>();
   const arm = new RegExp(`"(?<action>[a-z][a-z0-9_]*)"\\s*=>[^;]{0,200}?\\b${member.name}\\s*\\(`, "gu");
-  for (const source of sources) for (const match of source.text.matchAll(arm)) if (rowIds.has(match[1] as string)) armed.add(match[1] as string);
+  for (const source of sources)
+    for (const match of source.text.matchAll(arm)) if (rowIds.has(match[1] as string)) armed.add(match[1] as string);
   if (armed.size === 1) return { actionId: [...armed][0] as string };
   // 2. THE MEMBERS THAT CALL IT, when exactly one contract action id is named beside the call.
   const callers = new Set<string>();
   for (const caller of members)
     if (caller.name !== member.name && caller.text.includes(`${member.name}(`))
-      for (const match of caller.text.matchAll(/"([a-z][a-z0-9_]*)"/gu)) if (rowIds.has(match[1] as string)) callers.add(match[1] as string);
+      for (const match of caller.text.matchAll(/"([a-z][a-z0-9_]*)"/gu))
+        if (rowIds.has(match[1] as string)) callers.add(match[1] as string);
   return callers.size === 1
     ? { actionId: [...callers][0] as string }
     : {
@@ -282,7 +290,9 @@ function warrantOf(
   actionId: string,
   families: ReadonlyMap<string, string>,
 ): { warrant: string } | { blocked: string } {
-  const engineFlag = /TileTargetSettledBy\.EngineFlag\(\s*"(?<field>[^"]*)"\s*,\s*"(?<value>[^"]*)"\s*\)/u.exec(argument);
+  const engineFlag = /TileTargetSettledBy\.EngineFlag\(\s*"(?<field>[^"]*)"\s*,\s*"(?<value>[^"]*)"\s*\)/u.exec(
+    argument,
+  );
   if (engineFlag?.groups) return { warrant: `engine_flag:${engineFlag.groups.field}=${engineFlag.groups.value}` };
   if (/TileTargetSettledBy\.Consumes\b/u.test(argument)) return consumesFor(actionId, families);
   return { blocked: `the site's warrant argument names no readable form: ${argument.slice(0, 120) || "<none>"}` };
@@ -298,7 +308,10 @@ function measure(contractsText: string): Census {
   assert.ok(sources.length > 0, "blocked: no producer source was found, so no settlement could be read");
   const constants = stringConstants(sources);
   const families = declaredTargetFamilies();
-  assert.ok(families.size > 0, "blocked: the action surface declares no target family, so no consumes warrant can be read");
+  assert.ok(
+    families.size > 0,
+    "blocked: the action surface declares no target family, so no consumes warrant can be read",
+  );
   const members = membersOf(sources);
   const rowIds = new Set(Object.keys(STARDEW_COMPLETION_CONTRACTS));
   const arms = contractArms(contractsText);
@@ -388,7 +401,9 @@ function measure(contractsText: string): Census {
         blocked.push(`${site} prints the evidence field and cannot be attributed to one action: ${action.blocked}`);
         continue;
       }
-      const named = /TileTargetSettledBy\.EngineFlag\(\s*"(?<field>[^"]*)"\s*,\s*"(?<value>[^"]*)"\s*\)/u.exec(member.text);
+      const named = /TileTargetSettledBy\.EngineFlag\(\s*"(?<field>[^"]*)"\s*,\s*"(?<value>[^"]*)"\s*\)/u.exec(
+        member.text,
+      );
       if (named?.groups === undefined) {
         blocked.push(`${site} prints the evidence field from no engine flag this gate can read`);
         continue;
@@ -409,7 +424,9 @@ function measure(contractsText: string): Census {
     if (arm === null || !arm.includes(`"${mint.warrant}"`))
       unread.push(
         `${mint.actionId}:${mint.reasonCode} at ${mint.site} prints settled_by=${mint.warrant} - ${
-          row === undefined ? "the contract has no row for this action" : "the row refuses the code or demands another warrant"
+          row === undefined
+            ? "the contract has no row for this action"
+            : "the row refuses the code or demands another warrant"
         }`,
       );
   }
@@ -440,8 +457,8 @@ test("every_settled_reason_the_mod_mints_is_read_by_the_host_contract:<code>", (
   assert.deepEqual(
     census.unread,
     [],
-    "a_settled_receipt_is_not_a_success_until_its_row_reads_it: the Mod mints this terminal and the Host's row for the "
-      + "action does not read it, so a real success is a `succeeded_receipt_without_its_own_postcondition`",
+    "a_settled_receipt_is_not_a_success_until_its_row_reads_it: the Mod mints this terminal and the Host's row for the " +
+      "action does not read it, so a real success is a `succeeded_receipt_without_its_own_postcondition`",
   );
 });
 
@@ -455,6 +472,7 @@ test("TheGateIsRedOnTheSettlementsTheModAlreadyMinted", () => {
   const expected = [
     "break_rock:rock_source_gone",
     "chop_tree:tree_chop_source_gone",
+    "clear_tree_sapling:wild_tree_sapling_target_gone",
     "cut_weeds:weed_target_gone",
     "till_soil:soil_already_tilled",
   ];
@@ -465,7 +483,8 @@ test("TheGateIsRedOnTheSettlementsTheModAlreadyMinted", () => {
     .replace(/"soil_already_tilled"/gu, '"unread_settlement"')
     .replace(/"weed_target_gone"/gu, '"unread_settlement"')
     .replace(/"rock_source_gone"/gu, '"unread_settlement"')
-    .replace(/"tree_chop_source_gone"/gu, '"unread_settlement"');
+    .replace(/"tree_chop_source_gone"/gu, '"unread_settlement"')
+    .replace(/"wild_tree_sapling_target_gone"/gu, '"unread_settlement"');
   const missingArm = measure(withoutArms).unread.map((finding) => finding.slice(0, finding.indexOf(" at ")));
   assert.deepEqual(
     [...missingArm].sort(),
@@ -477,7 +496,10 @@ test("TheGateIsRedOnTheSettlementsTheModAlreadyMinted", () => {
   // prints. A row that reads the code but not the claim is the same failure one layer further in.
   const otherWarrant = shipped
     .replace(/"engine_flag:hoedirt=present"/gu, '"engine_flag:someone_elses_reading"')
-    .replace(/"consumes:(?:weedTargets|rockSourceTargets|treeChopSourceTargets)"/gu, '"consumes:someone_elses_reading"');
+    .replace(
+      /"consumes:(?:weedTargets|rockSourceTargets|treeChopSourceTargets)"/gu,
+      '"consumes:someone_elses_reading"',
+    );
   const misread = measure(otherWarrant).unread.map((finding) => finding.slice(0, finding.indexOf(" at ")));
   assert.deepEqual([...misread].sort(), expected, "the warrant is the whole content of the claim, not decoration");
 });

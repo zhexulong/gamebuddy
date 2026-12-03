@@ -121,9 +121,9 @@ export const TARGET_FIELD = Object.freeze({
   // actions could not yet name a container.
   chest_store: "Chests",
   chest_retrieve: "Chests",
-  chop_stump: "TreeStumpTargets",
-  clear_tree_sapling: "WildTreeSaplingTargets",
-  harvest_tree_moss: "MossyTreeTargets",
+  chop_stump: "TreeChopSourceTargets",
+  clear_tree_sapling: "TreeChopSourceTargets",
+  harvest_tree_moss: "TreeChopSourceTargets",
   plant_sapling: "TreeSaplingTargets",
   cut_weeds: "WeedTargets",
   scythe_crop: "CropTargets",
@@ -136,7 +136,7 @@ export const TARGET_FIELD = Object.freeze({
   // union + schema entry).
   harvest_bush: "BushTargets",
   harvest_fruit_tree: "FruitTreeTargets",
-  shake_tree: "ShakeTreeTargets",
+  shake_tree: "TreeChopSourceTargets",
   take_pedestal_item: "PedestalTargets",
   toggle_fence_gate: "FenceGateTargets",
   clear_cask: "CaskTargets",

@@ -51,7 +51,7 @@ public sealed class PublishedTargetTileAddressabilityTests
     /// </summary>
     private static readonly string[] OrdinaryFarmContents =
     {
-        "weedTargets", "rockSourceTargets", "treeChopSourceTargets", "treeStumpTargets", "grassTargets",
+        "weedTargets", "rockSourceTargets", "treeChopSourceTargets", "grassTargets",
         "cropTargets", "cropTargets", "seedTargets", "hoeDirtTargets",
         "forageTargets", "itemTargets", "chests", "npcRelationshipTargets", "treeSaplingTargets",
     };

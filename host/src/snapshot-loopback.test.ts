@@ -103,7 +103,6 @@ const ARTIFACT: Artifact = JSON.parse(readFileSync(fileURLToPath(ARTIFACT_URL), 
  */
 const FAMILIES_THAT_MUST_STAY_REAL: ReadonlyMap<string, string> = new Map([
   ["treeChopSourceTargets", "the family whose Host bound of `=== 1` closed the bridge on a real farm"],
-  ["treeStumpTargets", "the felled tree, published at the engine's own stump health"],
   ["weedTargets", "an object-layer weed, decided by the native `Object.IsWeeds()` category"],
   ["rockSourceTargets", "a multi-hit stone, which the old one-swing predicate hid entirely"],
   ["grassTargets", "a TerrainFeature tuft, the family distinct from the object-layer weeds"],
@@ -227,7 +226,7 @@ test("a family the Host refuses is NAMED, so the next reader knows which side mo
 
   for (const broken of [
     { ...first, unexpected: 1 },
-    { ...first, health: 0 },
+    { ...first, treeType: "" },
   ]) {
     const envelope = sampleEnvelope({ [field]: [broken] as readonly unknown[] }, "named");
     const diagnosis = diagnoseBridgeMessage(envelope, SCOPE);

@@ -117,10 +117,6 @@ internal static class TileTargetMint
 
     internal const string TreeChopSourceTargets = "treeChopSourceTargets";
 
-    internal const string TreeStumpTargets = "treeStumpTargets";
-
-    internal const string WildTreeSaplingTargets = "wildTreeSaplingTargets";
-
     internal const string DebrisTargets = "debrisTargets";
 
     internal const string ItemTargets = "itemTargets";
@@ -133,9 +129,8 @@ internal static class TileTargetMint
     ///
     /// <see cref="ExecutionManager.ScytheCropTarget"/> is the one such admission among the minted families: it answers
     /// whether a crop tile is the scythe's, from four engine reads at once, and names no member as the cause. A family
-    /// whose admission DOES name reasons (the tree chop family, through <see cref="ExecutionManager.TreeChopSourceExclusion"/>)
+    /// whose admission names its own reason (the tree family, through <see cref="ExecutionManager.TreeRowRefusal"/>)
     /// reports that member's own word instead.
-    /// </summary>
     internal const string RefusedByAdmission = "refused_by_admission";
 
     /// <summary>
@@ -161,8 +156,6 @@ internal static class TileTargetMint
         GrassTargets,
         RockSourceTargets,
         TreeChopSourceTargets,
-        TreeStumpTargets,
-        WildTreeSaplingTargets,
         DebrisTargets,
         ItemTargets,
         ForageTargets,
@@ -188,7 +181,8 @@ internal static class TileTargetMint
         int x,
         int y,
         string family,
-        IReadOnlyDictionary<string, string>? declaredArguments = null)
+        IReadOnlyDictionary<string, string>? declaredArguments = null,
+        string? actionId = null)
     {
         ArgumentNullException.ThrowIfNull(location);
         ArgumentNullException.ThrowIfNull(family);
@@ -248,27 +242,22 @@ internal static class TileTargetMint
                 return ExecutionManager.GroundItemTargetIdAt(location, x, y) is { } itemTargetId
                     ? TileTargetMintResolution.Minted(itemTargetId, occupant)
                     : TileTargetMintResolution.Unminted(occupant);
-            // THE TERRAIN LAYER. A tree family names the tree by location, tile and species, never by its durability: the
-            // swing that fells it changes the health, and `TreeChopSourceExclusion` is the same admission its discovery
-            // filters with, so a not-grown, tapped or dead tree is WITHHELD rather than unknown (the felled phase is
-            // `treeStumpTargets`, its own family with its own id).
+            // THE TERRAIN LAYER. A tree family names the tree by location, tile and species, never by its durability or its
+            // phase: the swing that fells it changes both, and the row itself states `stump`, `moss`, `tapped`,
+            // `growthStage` and `health`, so a phase is WITHHELD with the row's own word rather than by picking another
+            // family. A tree that is not a tree at all is unminted, which is a different answer from a tree the caller's
+            // action cannot use.
             case TreeChopSourceTargets:
                 if (!location.terrainFeatures.TryGetValue(tile, out TerrainFeature? treeFeature) || treeFeature is not Tree chopTree)
                     return TileTargetMintResolution.Unminted(occupant);
-                return ExecutionManager.TreeChopSourceExclusion(chopTree) is { } treeExclusion
-                    ? TileTargetMintResolution.Withheld(occupant, treeExclusion)
+                // WHICH PHASE IS USABLE IS THE ACTION'S QUESTION. A reader that asked for a family only (a for-each row) is
+                // told the identity, because the family publishes every phase; an action that named itself gets its own
+                // admission alongside the row's, so a tapped tree is `not_ready` for `chop_tree` alone.
+                string? treeRefusal = ExecutionManager.TreeRowRefusal(chopTree)
+                    ?? ExecutionManager.TreeRowRefusalFor(actionId, chopTree);
+                return treeRefusal is not null
+                    ? TileTargetMintResolution.Withheld(occupant, treeRefusal)
                     : TileTargetMintResolution.Minted(ExecutionManager.BuildTreeChopSourceTargetId(location, x, y, chopTree), occupant);
-            case TreeStumpTargets:
-                return location.terrainFeatures.TryGetValue(tile, out TerrainFeature? stumpFeature)
-                    && stumpFeature is Tree { stump.Value: true } stump
-                        ? TileTargetMintResolution.Minted(ExecutionManager.BuildTreeStumpTargetId(location, x, y, stump), occupant)
-                        : TileTargetMintResolution.Unminted(occupant);
-            case WildTreeSaplingTargets:
-                if (!location.terrainFeatures.TryGetValue(tile, out TerrainFeature? saplingFeature) || saplingFeature is not Tree wildSapling)
-                    return TileTargetMintResolution.Unminted(occupant);
-                return !wildSapling.stump.Value && wildSapling.growthStage.Value < Tree.treeStage
-                    ? TileTargetMintResolution.Minted(ExecutionManager.BuildWildTreeSaplingTargetId(location, x, y, wildSapling), occupant)
-                    : TileTargetMintResolution.Unminted(occupant);
             case GrassTargets:
                 if (!location.terrainFeatures.TryGetValue(tile, out TerrainFeature? grassFeature) || grassFeature is not Grass grass)
                     return TileTargetMintResolution.Unminted(occupant);

@@ -2339,7 +2339,7 @@
           "approach": {
             "relation": "self_walked"
           },
-          "targetFamily": "wildTreeSaplingTargets",
+          "targetFamily": "treeChopSourceTargets",
           "effects": {
             "declared": [],
             "none": "resource_unproven_by_the_receipt:tree_seed"
@@ -2406,7 +2406,7 @@
           "approach": {
             "relation": "self_walked"
           },
-          "targetFamily": "mossyTreeTargets",
+          "targetFamily": "treeChopSourceTargets",
           "effects": {
             "declared": [],
             "none": "resource_unproven_by_the_receipt:moss"
@@ -3628,7 +3628,7 @@
           "approach": {
             "relation": "self_walked"
           },
-          "targetFamily": "treeStumpTargets",
+          "targetFamily": "treeChopSourceTargets",
           "effects": {
             "declared": [],
             "none": "resource_unproven_by_the_receipt:wood"
@@ -4942,7 +4942,7 @@
           "approach": {
             "relation": "self_walked"
           },
-          "targetFamily": "shakeTreeTargets",
+          "targetFamily": "treeChopSourceTargets",
           "effects": {
             "declared": [],
             "none": "resource_unproven_by_the_receipt:tree_seed"

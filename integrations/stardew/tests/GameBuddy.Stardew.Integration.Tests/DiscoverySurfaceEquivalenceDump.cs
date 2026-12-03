@@ -29,7 +29,6 @@ public sealed class DiscoverySurfaceEquivalenceDump
     {
         "bare",
         "treeChopSourceTargets",
-        "treeStumpTargets",
         "weedTargets",
         "rockSourceTargets",
         "debrisTargets",
@@ -44,7 +43,6 @@ public sealed class DiscoverySurfaceEquivalenceDump
         "warps",
         "toolSlots",
         "hoeDirtTargets",
-        "shakeTreeTargets",
         "bushTargets",
         "petTargets",
     };

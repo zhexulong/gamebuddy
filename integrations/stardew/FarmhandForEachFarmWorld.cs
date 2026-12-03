@@ -121,8 +121,6 @@ internal sealed class FarmhandForEachFarmWorld : IFarmhandForEachWorld
         ["crabPotTargets"] = ReaderAbsentRefusal,
         ["bushTargets"] = ReaderAbsentRefusal,
         ["fruitTreeTargets"] = ReaderAbsentRefusal,
-        ["shakeTreeTargets"] = ReaderAbsentRefusal,
-        ["mossyTreeTargets"] = ReaderAbsentRefusal,
         ["pedestalTargets"] = ReaderAbsentRefusal,
         ["fenceGateTargets"] = ReaderAbsentRefusal,
     };

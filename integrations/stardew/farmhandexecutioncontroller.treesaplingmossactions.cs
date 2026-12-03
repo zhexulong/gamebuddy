@@ -15,17 +15,17 @@ internal sealed partial class ExecutionManager
             who.FacingDirection = direction;
     }
 
-    private static string BuildTreeActionTargetId(GameLocation location, int x, int y, string kindToken, string idPrefix, StardewValley.TerrainFeatures.Tree tree)
+    /// <summary>Why ONE tree action cannot use this row, in the vocabulary DiscoveryExclusionReasons publishes: the three
+    /// clauses the engine itself refuses a swing for (Tree.cs:1116 tapped, :1085 not grown, a felled trunk is the stump).
+    /// Everything else is that action's own precondition rather than a second admission table.</summary>
+    internal static string? TreeRowRefusalFor(string? actionId, StardewValley.TerrainFeatures.Tree tree)
     {
-        string raw = $"{location.NameOrUniqueName}:{x},{y}:{kindToken}:{tree.treeType.Value}";
-        return $"{idPrefix}_{Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(raw))).ToLowerInvariant()[..16]}";
+        if (!string.Equals(actionId, "chop_tree", StringComparison.Ordinal)) return null;
+        if (tree.stump.Value) return DiscoveryExclusionReasons.Stump;
+        if (tree.growthStage.Value < StardewValley.TerrainFeatures.Tree.treeStage) return DiscoveryExclusionReasons.NotGrown;
+        if (tree.tapped.Value) return DiscoveryExclusionReasons.AlreadyTapped;
+        return null;
     }
-
-    internal static string BuildWildTreeSaplingTargetId(GameLocation location, int x, int y, StardewValley.TerrainFeatures.Tree tree) =>
-        BuildTreeActionTargetId(location, x, y, "wild-tree-sapling", "wild_tree_sapling", tree);
-
-    internal static string BuildMossyTreeTargetId(GameLocation location, int x, int y, StardewValley.TerrainFeatures.Tree tree) =>
-        BuildTreeActionTargetId(location, x, y, "mossy-tree", "mossy_tree", tree);
 
     public LocalExecutionReceipt RequestLocalClearTreeSapling(string requestId, int slot, int targetX, int targetY, string expectedTargetId, long requestedDeadlineMs) =>
         this.RequestLocalTileTarget(
@@ -60,7 +60,7 @@ internal sealed partial class ExecutionManager
         }
         if (feature is not StardewValley.TerrainFeatures.Tree tree || tree.stump.Value || tree.growthStage.Value >= StardewValley.TerrainFeatures.Tree.treeStage)
             return TileTargetGate.Refused(new TileTargetRefusal("wild_tree_sapling_target_changed", $"target={expectedTargetId};named_tile={targetX},{targetY};actual={feature.GetType().Name}"));
-        string liveTargetId = BuildWildTreeSaplingTargetId(location, targetX, targetY, tree);
+        string liveTargetId = BuildTreeChopSourceTargetId(location, targetX, targetY, tree);
         return string.Equals(liveTargetId, expectedTargetId, StringComparison.Ordinal)
             ? TileTargetGate.Resolved(targetX, targetY)
             : TileTargetGate.Refused(new TileTargetRefusal("wild_tree_sapling_target_changed", $"target={expectedTargetId};named_tile={targetX},{targetY};actual={liveTargetId}"));
@@ -174,7 +174,7 @@ internal sealed partial class ExecutionManager
         {
             return TileTargetGate.Refused(new TileTargetRefusal("mossy_tree_target_gone", $"target={expectedTargetId};named_tile={targetX},{targetY}"));
         }
-        string liveTargetId = BuildMossyTreeTargetId(location, targetX, targetY, tree);
+        string liveTargetId = BuildTreeChopSourceTargetId(location, targetX, targetY, tree);
         return string.Equals(liveTargetId, expectedTargetId, StringComparison.Ordinal)
             ? TileTargetGate.Resolved(targetX, targetY)
             : TileTargetGate.Refused(new TileTargetRefusal("mossy_tree_target_changed", $"target={expectedTargetId};named_tile={targetX},{targetY};actual={liveTargetId}"));

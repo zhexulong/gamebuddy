@@ -1464,7 +1464,7 @@ test("snapshot target facts reject schema-forbidden extra keys before Host consu
         location: "Farm",
         x: 10,
         y: 12,
-        treeType: "Oak",
+        treeType: "",
         growthStage: 5,
         health: 1,
         stump: false,
@@ -2761,9 +2761,7 @@ test("execution validation fails closed for stale, unknown, malformed, and unact
     scope,
     {
       ...snapshot,
-      // A MATURE TREE AT ITS REAL STARTING DURABILITY. This read `health: 1`, the one-swing-from-falling stub, so the
-      // accepted case and the refused case together only ever said "1 is legal, anything else is not" - the shape a
-      // unit test invents, not the shape a farm has.
+      // A MATURE TREE AT TEN (Tree.cs:187/203), one point per swing: `health: 1` was a one-swing stub.
       treeChopSourceTargets: [
         {
           targetId: "tree_chop_01",
@@ -2776,6 +2774,8 @@ test("execution validation fails closed for stale, unknown, malformed, and unact
           stump: false,
           moss: false,
           tapped: false,
+          hasSeed: false,
+          shakenToday: false,
         },
       ],
     },
@@ -2795,16 +2795,13 @@ test("execution validation fails closed for stale, unknown, malformed, and unact
               location: "Farm",
               x: 10,
               y: 12,
-              treeType: "Oak",
+              treeType: "",
               growthStage: 5,
-              // A FELLED TREE IS THE ILLEGAL CASE, NOT A LIVING ONE.
-              //
-              // This read `health: 2` and asserted the snapshot was refused, which encoded the defect: a mature tree
-              // starts at 10 (`Tree.cs:187/203`) and one axe swing removes 1 (`Tree.cs:1177-1200`), so 2 is an ordinary
-              // standing tree. Refusing it is what closed the bridge on every real farm (measured 2026-10-31: six
-              // submissions, then `invalid_snapshot:treeChopSourceTargets`). 0 is the engine's felled state
-              // (`Tree.cs:587`) and the one value no `chop_tree_source` node can act on.
-              health: 0,
+              // THE ILLEGAL CASE IS A ROW THAT NAMES NO SPECIES. `health: 5` on a stump is a real reading now; an empty species
+              // is the shape the schema refuses.
+              // own reading - so the shape left to refuse is the one the schema refuses. Refusing 2 is what closed the
+              // bridge on a real farm (2026-10-31, `invalid_snapshot:treeChopSourceTargets`).
+              health: 10,
               stump: false,
               moss: false,
               tapped: false,
@@ -3735,28 +3732,29 @@ test("snapshot admits chest entity state and rejects malformed containers", () =
   assert.equal(refused({ chests: undefined }), "accepted");
 });
 
-test("snapshot admits treeStumpTargets and rejects malformed rows", () => {
+test("snapshot admits a felled tree in the one tree family and rejects malformed rows", () => {
   const basePayload: Snapshot = {
+    ...snapshot,
     revision: 6,
-    location: "Farm",
     tile: { x: 12, y: 13 },
-    discoveryRadius: 6,
-    stamina: 270,
-    exhausted: false,
-    health: 100,
-    actionable: true,
     capabilities: ["chop_stump"],
-    catalogRevision: 1,
     enabledActionIds: ["chop_stump"],
-    presentationLocale: "en-US",
-    timeOfDay: 600,
-    dayOfMonth: 1,
-    seasonIndex: 0,
-    year: 1,
-    weather: "sunny",
     activeExecution: null,
-    treeStumpTargets: [
-      { targetId: "tree_stump_0123456789abcdef", location: "Farm", x: 12, y: 13, treeType: "Tree", health: 5 },
+    treeChopSourceTargets: [
+      {
+        targetId: "tree_stump_0123456789abcdef",
+        location: "Farm",
+        x: 12,
+        y: 13,
+        treeType: "Tree",
+        growthStage: 5,
+        health: 5,
+        stump: true,
+        moss: false,
+        tapped: false,
+        hasSeed: false,
+        shakenToday: false,
+      },
     ],
   };
   const base = newEnvelope("snapshot", scope, basePayload, "stump_snapshot_01", now);
@@ -3767,18 +3765,20 @@ test("snapshot admits treeStumpTargets and rejects malformed rows", () => {
         ...base,
         payload: {
           ...basePayload,
-          treeStumpTargets: [
-            { targetId: "tree_stump_0123456789abcdef", location: "Farm", x: 12, y: 13, treeType: "", health: 5 },
+          // THE ILLEGAL CASE IS A ROW THAT NAMES NO SPECIES: `health: 5` on a stump is a real reading now, and the shape
+          // the schema refuses is an empty species.
+          treeChopSourceTargets: [
+            { ...(basePayload.treeChopSourceTargets as unknown as { treeType: string }[])[0]!, treeType: "" },
           ],
         },
       },
       scope,
       now,
     ),
-    "invalid_snapshot:treeStumpTargets",
+    "invalid_snapshot:treeChopSourceTargets",
   );
   assert.equal(
-    diagnoseBridgeMessage({ ...base, payload: { ...basePayload, treeStumpTargets: undefined } }, scope, now),
+    diagnoseBridgeMessage({ ...base, payload: { ...basePayload, treeChopSourceTargets: undefined } }, scope, now),
     "accepted",
   );
 });

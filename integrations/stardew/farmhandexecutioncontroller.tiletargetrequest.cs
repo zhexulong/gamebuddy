@@ -128,7 +128,12 @@ internal sealed partial class ExecutionManager
         out string targetId,
         out TileTargetRefusal refusal)
     {
-        TileTargetMintResolution mint = TileTargetMint.AtExecution(location, x, y, FarmhandActionCatalog.TargetFamilyOf(actionId) ?? string.Empty);
+        TileTargetMintResolution mint = TileTargetMint.AtExecution(
+            location,
+            x,
+            y,
+            FarmhandActionCatalog.TargetFamilyOf(actionId) ?? string.Empty,
+            actionId: actionId);
         if (mint.Resolved)
         {
             targetId = mint.TargetId!;

@@ -203,16 +203,11 @@ internal sealed partial class ExecutionManager
         if (!location.terrainFeatures.TryGetValue(tile, out StardewValley.TerrainFeatures.TerrainFeature? feature)
             || feature is not StardewValley.TerrainFeatures.Tree candidate || candidate.stump.Value
             || !candidate.hasSeed.Value || candidate.wasShakenToday.Value
-            || !string.Equals(BuildShakeTreeTargetId(location, x, y, candidate), expectedTargetId, StringComparison.Ordinal)) return false;
+            || !string.Equals(BuildTreeChopSourceTargetId(location, x, y, candidate), expectedTargetId, StringComparison.Ordinal)) return false;
         tree = candidate;
         return true;
     }
 
-    internal static string BuildShakeTreeTargetId(GameLocation location, int x, int y, StardewValley.TerrainFeatures.Tree tree)
-    {
-        string raw = $"{location.NameOrUniqueName}:{x},{y}:shake_tree:{tree.treeType.Value}:{tree.growthStage.Value}";
-        return $"shake_tree_{Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(raw))).ToLowerInvariant()[..16]}";
-    }
 
     internal static void PublishBushTarget(GameLocation location, Farmer player, Vector2 tile, StardewValley.TerrainFeatures.TerrainFeature feature, List<BridgeBushTarget> published)
     {

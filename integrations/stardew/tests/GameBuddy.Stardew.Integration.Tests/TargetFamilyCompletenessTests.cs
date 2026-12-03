@@ -1426,21 +1426,6 @@ namespace GameBuddy.Stardew.Integration.Tests;
         }
 
         /// <summary>
-        /// A living tree carrying a seed, which is the whole of `DiscoverShakeTreeTargets`'s predicate: a `Tree`, not a
-        /// stump, `hasSeed` true and not yet shaken today. All three are NetFields the tree owns; no `Data/WildTrees`
-        /// row is read to decide it.
-        /// </summary>
-        internal void PlaceSeededTree(int x, int y)
-        {
-            var tree = new StardewValley.TerrainFeatures.Tree("1", StardewValley.TerrainFeatures.Tree.treeStage)
-            {
-                hasSeed = { Value = true },
-                wasShakenToday = { Value = false },
-            };
-            this.Farm.terrainFeatures[new Vector2(x, y)] = tree;
-        }
-
-        /// <summary>
         /// A mature tree carrying MOSS. <c>Tree.performToolAction</c> strips it on the way through - it drops the moss
         /// item, sets <c>hasMoss = false</c> and falls into the axe branch in the SAME swing (Tree.cs:1087-1120) - so
         /// this is a tree an axe fells, and the fixture writes the state rather than deciding the answer.
@@ -1778,14 +1763,15 @@ namespace GameBuddy.Stardew.Integration.Tests;
             // never runs - the vacuous shape this gate exists for.
             switch (family)
             {
+                case "treeStumpTargets":
+                case "shakeTreeTargets":
+                case "mossyTreeTargets":
+                case "wildTreeSaplingTargets":
                 case "treeChopSourceTargets":
+                    // ONE family for every tree action: all five address this row and read their phase from it, so the
+                    // fixture builds the tree and never a family per phase.
                     this.PutToolInPackSlot(0, typeof(StardewValley.Tools.Axe), "(T)Axe", upgradeLevel: 0);
                     this.PlaceTree(x: 3, y: 2);
-                    this.StandAt(2, 2);
-                    break;
-                case "treeStumpTargets":
-                    this.PutToolInPackSlot(0, typeof(StardewValley.Tools.Axe), "(T)Axe", upgradeLevel: 0);
-                    this.PlaceStump(x: 3, y: 2);
                     this.StandAt(2, 2);
                     break;
                 case "weedTargets":
@@ -1858,8 +1844,6 @@ namespace GameBuddy.Stardew.Integration.Tests;
                     this.StandAt(2, 2);
                     break;
                 case "hoeDirtTargets": this.PutToolInPackSlot(0, typeof(StardewValley.Tools.Pickaxe), "(T)Pickaxe", upgradeLevel: 0); this.PlaceEmptyHoeDirt(x: 3, y: 2); this.StandAt(2, 2); break;
-                case "shakeTreeTargets": this.PlaceSeededTree(x: 3, y: 2); this.StandAt(2, 2); break;
-                case "wildTreeSaplingTargets": this.Farm.terrainFeatures[new Vector2(3, 2)] = new StardewValley.TerrainFeatures.Tree("1", 0); this.StandAt(2, 2); break;
                 case "bushTargets":
                     this.PlaceHarvestableBush(x: 3, y: 2);
                     this.StandAt(2, 2);
@@ -1906,8 +1890,7 @@ namespace GameBuddy.Stardew.Integration.Tests;
         private static string DiscoveryMethodFor(string family) => family switch
         {
             "treeChopSourceTargets" => "DiscoverTreeChopSourceTargets",
-            "treeStumpTargets" => "DiscoverTreeStumpTargets",
-            "wildTreeSaplingTargets" => "DiscoverWildTreeSaplingTargets",
+            "treeStumpTargets" or "shakeTreeTargets" or "mossyTreeTargets" or "wildTreeSaplingTargets" => "DiscoverTreeChopSourceTargets",
             "weedTargets" => "DiscoverWeedTargets",
             "rockSourceTargets" => "DiscoverRockSourceTargets",
             "debrisTargets" => "DiscoverDebrisTargets",
@@ -1919,7 +1902,6 @@ namespace GameBuddy.Stardew.Integration.Tests;
             "forageTargets" => "DiscoverForageTargets",
             "seedTargets" => "DiscoverSeedTargets",
             "hoeDirtTargets" => "DiscoverHoeDirtTargets",
-            "shakeTreeTargets" => "DiscoverShakeTreeTargets",
             "bushTargets" => "DiscoverBushTargets",
             "fruitTreeTargets" => "DiscoverFruitTreeTargets",
             "treeSaplingTargets" => "DiscoverTreeSaplingTargets",

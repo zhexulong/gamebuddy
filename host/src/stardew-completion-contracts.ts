@@ -4373,8 +4373,15 @@ export const STARDEW_COMPLETION_CONTRACTS = Object.freeze({
     );
   },
   clear_tree_sapling: (claim) => {
+    if (claim.reasonCode === "tree_sapling_cleared")
+      return validateTreeCompletionClaim("clear_tree_sapling", claim, {
+        declaredCompletionEvidence,
+        hasToolSelectionEvidence,
+        hasStaminaConservationEvidence,
+      });
     return (
-      (claim.reasonCode === "tree_sapling_cleared" || claim.reasonCode === "wild_tree_sapling_target_gone") &&
+      claim.reasonCode === "wild_tree_sapling_target_gone" &&
+      claim.detail.includes("consumes:treeChopSourceTargets") &&
       validateTreeCompletionClaim("clear_tree_sapling", claim, {
         declaredCompletionEvidence,
         hasToolSelectionEvidence,

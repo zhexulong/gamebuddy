@@ -184,7 +184,6 @@ test("the description shows how to clear obstacles, till, and plant a strip over
     rockSourceTargets: [],
     grassTargets: [],
     worldObjectTargets: [],
-    wildTreeSaplingTargets: [],
     treeChopSourceTargets: [],
     soilTiles: [],
     seedTargets: [],

@@ -587,7 +587,7 @@ function selectionSnapshot(): Snapshot {
     tile: { x: 61, y: 19 },
     weedTargets: weeds,
     grassTargets: twigs,
-    treeStumpTargets: [{ targetId: "stump_1", x: 60, y: 12 }],
+    treeChopSourceTargets: [{ targetId: "stump_1", x: 60, y: 12, stump: true }],
     soilTiles: soil,
     minecartTargets: [{ targetId: "cart_1", x: 200, y: 40 }],
   } as unknown as Snapshot;
@@ -604,7 +604,7 @@ test("selection counts every kind the strip holds, and the omission is counted",
   const countOf = (kind: string): number => answer.kinds.find((entry) => entry.kind === kind)?.count ?? -1;
   assert.equal(countOf("weedTargets"), 12, "the twelve rows inside the strip are all inside it");
   assert.equal(countOf("grassTargets"), 6);
-  assert.equal(countOf("treeStumpTargets"), 1);
+  assert.equal(countOf("treeChopSourceTargets"), 1);
   assert.equal(countOf("soilTiles"), 42);
   // The tiles are counted from the axes' own arithmetic, so a wrong stride or an off-by-one is a disagreement here.
   assert.equal(

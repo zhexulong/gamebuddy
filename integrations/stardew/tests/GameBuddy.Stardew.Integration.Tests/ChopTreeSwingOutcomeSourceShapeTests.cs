@@ -92,14 +92,15 @@ public sealed class ChopTreeSwingOutcomeSourceShapeTests
             "a tree one swing from falling is not the population, it is a fixture");
         // The standing-tree test moved into the ONE predicate that also names the reason a tree is not a source, so the
         // filter and the reason cannot disagree. The pin follows it: health is durability, and `> 0f` is the engine's
-        // own still-standing answer (Tree.cs:587), read here as its negation.
-        Match exclusion = Regex.Match(
+        // own still-standing answer (Tree.cs:587), read here as its negation. The predicate is the row's own - all five
+        // tree actions address `treeChopSourceTargets`, so a phase is not a reason to withhold the row.
+        Match refusal = Regex.Match(
             controller,
-            @"(?:private|internal) static string\? TreeChopSourceExclusion\([^)]*\)[\s\S]*?\n    \}",
+            @"internal static string\? TreeRowRefusal\([^)]*\) =>[^;]*;",
             RegexOptions.None,
             TimeSpan.FromSeconds(2));
-        exclusion.Success.Should().BeTrue("the chop-source predicate and its reason must be one decision");
-        exclusion.Value.Should().Contain(
+        refusal.Success.Should().BeTrue("the tree row's predicate and its reason must be one decision");
+        refusal.Value.Should().Contain(
             "tree.health.Value <= 0f",
             "health is durability: a standing tree is one with health above zero");
     }

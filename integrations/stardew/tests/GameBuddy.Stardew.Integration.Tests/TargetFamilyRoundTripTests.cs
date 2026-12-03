@@ -167,8 +167,6 @@ public sealed class TargetFamilyRoundTripTests
     {
         ["waterTargets"] = "newer than the recorded measurement: no live run has published it yet, so its share of the observation payload is not measured",
         ["crabPotPlacementTargets"] = "the crab-pot placement family was renamed from `crabPotTargets` when the pot OBJECT took that name back; the recorded measurement still carries the old row, so no share of the payload exists under this name yet",
-        ["wildTreeSaplingTargets"] = "newer than the recorded measurement: no live run has published it yet, so its share of the observation payload is not measured",
-        ["mossyTreeTargets"] = "newer than the recorded measurement: no live run has published it yet, so its share of the observation payload is not measured",
     };
 
     internal static readonly IReadOnlyDictionary<string, string> Undriven = new Dictionary<string, string>(StringComparer.Ordinal)
@@ -209,7 +207,6 @@ public sealed class TargetFamilyRoundTripTests
         ["raftTargets"] = "a raft on a water tile, which GameLocation creates from map tile properties",
         ["refillWateringCanTargets"] = "a water-source landmark, which GameLocation derives from map tile properties",
         ["seedTargets"] = "plant_seed is owed a driver: a seed stack plus a tillable tile (map `Diggable` property); the harness map declares none",
-        ["shakeTreeTargets"] = "Tree.shake() calls _LoadWildTreeData(), which loads Data/WildTrees from a content manager this process does not have; measured 2026-11-01 as a NullReferenceException inside DataLoader.Load, not a refusal",
         ["shippingBinTargets"] = "a Farm holding a ShippingBin building; TargetFamilyWorld builds a plain GameLocation",
         ["shopTargets"] = "Data/Shops plus an owner NPC whose eligibility condition the game evaluates; the asset is not loaded here",
         ["signTargets"] = "a Sign object whose display slot rules come from Data/Objects; the asset is not loaded here",
@@ -236,10 +233,11 @@ public sealed class TargetFamilyRoundTripTests
         // null `Game1.recentMultiplayerRandom`, null `Game1.currentLocation` and a zero-length `experiencePoints`.
         // `rockSourceTargets` and `hoeDirtTargets` were that shape and are now driven (see `DrivenFamilies`); the
         // entries still here were re-run against the repaired world and each now names the surface it really reaches.
-        ["treeChopSourceTargets"] = "a chop that fells a tree reaches Tree._LoadWildTreeData -> DataLoader.Load(Data/WildTrees) and this process has no content manager; measured 2026-11-08 as ContentLoadException, after the target check",
-        ["treeStumpTargets"] = "a stump chop reaches the same Tree._LoadWildTreeData content load; measured 2026-11-08 as ContentLoadException, after the target check",
-        ["wildTreeSaplingTargets"] = "a sapling clear reaches the same Tree._LoadWildTreeData / TemporaryAnimatedSprite content load in Tree.performToolAction; blocker after the target check",
-        ["mossyTreeTargets"] = "harvesting moss calls Tree.performToolAction -> CreateMossItem / ItemRegistry.Create(Data/Objects) and TemporaryAnimatedSprite, which this headless process does not load",
+        // ONE ENTRY FOR ONE FAMILY. `chop_tree`, `chop_stump`, `harvest_tree_moss`, `shake_tree` and
+        // `clear_tree_sapling` all address `treeChopSourceTargets` and read their phase from the row, so the four
+        // entries this list used to carry for the folded families are this one - a family-keyed blocker cannot say
+        // "the stump is blocked but the sapling is not" when they are the same row.
+        ["treeChopSourceTargets"] = "all five tree actions address this one row, and every native body behind it reaches content this process never loads: the axe and sapling swings go through Tree.performToolAction -> Tree._LoadWildTreeData -> DataLoader.Load(Data/WildTrees), the shake branch loads the same asset from Tree.shake, and the moss branch drops its item through ItemRegistry.Create(Data/Objects); measured 2026-11-08 as ContentLoadException after the target check, and 2026-11-01 for the shake branch as a NullReferenceException inside DataLoader.Load",
         ["weedTargets"] = "Object.cutWeed spawns a TemporaryAnimatedSprite from a game texture; measured 2026-11-08 as NullReferenceException in TemporaryAnimatedSprite.loadTexture, after the target check",
         ["grassTargets"] = "a scythe swing spawns the same TemporaryAnimatedSprite texture; measured 2026-11-08 as NullReferenceException in TemporaryAnimatedSprite.loadTexture, after the target check",
         ["cropTargets"] = "the watering swing ends in HoeDirt.shake, whose billboard is a TemporaryAnimatedSprite built from a game texture; measured 2026-11-08 as NullReferenceException in TemporaryAnimatedSprite.loadTexture, after the target check",
@@ -367,8 +365,8 @@ public sealed class TargetFamilyRoundTripTests
             64,
             "the undriven count may not rise without a new named blocker: the eleven families this file used to call "
             + "driven moved here when the probe stopped counting refusals as passes, and each one names the native "
-            + "surface its handler reaches after the target check - `waterTargets`, `wildTreeSaplingTargets`, and "
-            + "`mossyTreeTargets` are the three added since the baseline, blocked on headless Data/content or map tile properties");
+            + "surface its handler reaches after the target check - `waterTargets` is the family added since the "
+            + "baseline, blocked on a map tile property this harness cannot declare");
 
         // Printed so the gap is a NUMBER on every run rather than an absence a reader has to reconstruct. The two
         // counts are of DIFFERENT things and are labelled as such: a pair is an (action, family) row this file drives,
@@ -381,7 +379,7 @@ public sealed class TargetFamilyRoundTripTests
             + $"known-drift {knownDrift}, undriven {undriven} families, undriven pairs {UndrivenPairs.Count}";
         report.Should().Be(
             $"driven 7 pairs over {drivenFamilies} of {declaredFamilies.Count} families, known-drift 0, "
-            + "undriven 63 families, undriven pairs 2",
+            + "undriven 59 families, undriven pairs 2",
             "the counts are the ratchet; a change here is a change to what this gate covers");
     }
 

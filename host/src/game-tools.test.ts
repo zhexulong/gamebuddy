@@ -2180,7 +2180,7 @@ function selectionSnapshot(): Record<string, unknown> {
     activeExecution: null,
     weedTargets: weeds,
     grassTargets: twigs,
-    treeStumpTargets: [{ targetId: "stump_1", x: 60, y: 12 }],
+    treeChopSourceTargets: [{ targetId: "stump_1", x: 60, y: 12, stump: true }],
   };
 }
 

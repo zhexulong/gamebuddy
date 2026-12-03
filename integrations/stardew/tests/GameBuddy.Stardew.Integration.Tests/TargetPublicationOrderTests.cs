@@ -33,7 +33,6 @@ public sealed class TargetPublicationOrderTests
         "DiscoverCropTargets",
         "DiscoverForageTargets",
         "DiscoverTreeChopSourceTargets",
-        "DiscoverTreeStumpTargets",
     };
 
     // THE REST OF THE DISCOVERY LAYER IS DELIBERATELY ABSENT, and this is the record of the survey that decided

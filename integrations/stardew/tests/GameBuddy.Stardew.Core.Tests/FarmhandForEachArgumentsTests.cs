@@ -11,11 +11,11 @@ namespace GameBuddy.Stardew.Core.Tests;
 /// The grammar of one `for_each` node, as the MOD reads it off an admitted node.
 ///
 /// <para>
-/// WHY THE MOD PARSES THIS ITSELF. The Host's compiler already writes the loop document, but a program node can also be
-/// authored directly through `stardew_submit_action_program`, so the document a `for_each` node carries is untrusted input
-/// by the time it reaches the game thread. A reader that only handled the compiler's own output would refuse nothing and
-/// execute anything - and a source word the form does not have is refused BY NAME with the words it DOES have, rather than
-/// silently narrowed into an area.
+/// WHY THE MOD PARSES THIS ITSELF. The Host's compiler already writes the loop document, but a `program_submit` frame
+/// carries whatever node its producer wrote - the compiler is one producer of it, not its guarantee - so the document a
+/// `for_each` node carries is untrusted input at the game thread. A reader that only handled the compiler's own output
+/// would refuse nothing and execute anything - and a source word the form does not have is refused BY NAME with the words
+/// it DOES have, rather than silently narrowed into an area.
 /// </para>
 /// <para>
 /// EVERY BOUND AND EVERY SPELLING COMES FROM THE MODEL, never from this file: `FarmhandForEachSource.Kinds`,
@@ -218,7 +218,7 @@ public sealed class FarmhandForEachArgumentsTests
     /// <para>
     /// The population lives on the Host side, where it is a declaration (`PLAN_FOR_EACH_WITHDRAWN_PREDICATE_SPELLINGS`,
     /// `PLAN_FOR_EACH_WITHDRAWN_COMPARISONS`) and a gate walks it; this is the answer the GAME THREAD gives to a document
-    /// that carries one anyway, which is the one a program authored through `stardew_submit_action_program` actually meets.
+    /// that carries one anyway, which is the one an admitted `program_submit` node actually meets.
     /// The words are listed here because a `.cs` test file cannot read a TypeScript declaration, and each one is checked
     /// against the model first: a word the model re-accepts fails here rather than being refused by a stale test.
     /// </para>

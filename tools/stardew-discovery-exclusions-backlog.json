@@ -15,16 +15,6 @@
       "function": "DiscoverTreeChopResultTargets",
       "member": "health.Value",
       "disposition": "kind test: `health == 5f` selects the exact durability `Tree.performTreeFall` writes on the hit that fells a tree (`stump.Value = true; health.Value = 5f;`, Tree.cs:1495-1496) - a postcondition readback, not a target list that could withhold a subject."
-    },
-    {
-      "function": "DiscoverTreeStumpTargets",
-      "member": "stump.Value",
-      "disposition": "kind test: `chop_stump`'s subject IS the stump; the predicate selects it. The `stump` reason belongs to `chop_tree`, which excludes it."
-    },
-    {
-      "function": "DiscoverShakeTreeTargets",
-      "member": "stump.Value",
-      "disposition": "kind test: `shake_tree`'s subject is a standing tree; a felled one belongs to `chop_stump`, so nothing a shake could act on is withheld."
     }
   ]
 }

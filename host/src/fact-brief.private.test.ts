@@ -1345,7 +1345,7 @@ test("target_family_cap: with thirteen families in reach, the line names the one
     "fertilizerTargets",
     "debrisTargets",
     "rockSourceTargets",
-    "treeStumpTargets",
+    "treeChopSourceTargets",
     "weedTargets",
     "grassTargets",
     "bushTargets",

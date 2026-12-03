@@ -109,7 +109,6 @@ import {
   isMinecartTargetFact,
   isMineElevatorFloorFact,
   isMineEntranceTargetFact,
-  isMossyTreeTargetFact,
   isMuseumRewardTargetFact,
   isNonNegativeSafeInteger,
   isNpcRelationshipTargetFact,
@@ -145,7 +144,6 @@ import {
   isTreeChopResultTargetFact,
   isTreeChopSourceTargetFact,
   isTreeSaplingTargetFact,
-  isTreeStumpTargetFact,
   isUniqueOpaqueIdArray,
   isVillagerWhereaboutsFact,
   isWarpItemTargetFact,
@@ -155,7 +153,6 @@ import {
   isWaterTargetFact,
   isWearableTargetFact,
   isWeedTargetFact,
-  isWildTreeSaplingTargetFact,
   isWoodFenceResultTargetFact,
   isWoodFenceTargetFact,
   isWorldObjectTargetFact,
@@ -690,7 +687,6 @@ export type Snapshot = Readonly<{
   /** Current location's live, in-bloom berry bushes available to native shake. */
   bushTargets?: readonly Readonly<{ targetId: string; location: string; x: number; y: number }>[];
   fruitTreeTargets?: readonly Readonly<{ targetId: string; location: string; x: number; y: number }>[];
-  shakeTreeTargets?: readonly Readonly<{ targetId: string; location: string; x: number; y: number }>[];
   pedestalTargets?: readonly Readonly<{
     targetId: string;
     location: string;
@@ -899,9 +895,14 @@ export type Snapshot = Readonly<{
     growthStage: number;
     /** Durability remaining out of a mature tree's 10. An axe swing removes 1, so this is 10 on a fresh tree. */
     health: number;
-    stump: false;
+    /** Whether the tree has been felled to a stump: `chop_tree` wants false, `chop_stump` wants true. */
+    stump: boolean;
     moss: boolean;
-    tapped: false;
+    tapped: boolean;
+    /** Engine state `shake_tree` branches on: seed still to drop. */
+    hasSeed: boolean;
+    /** Engine state `shake_tree` branches on: a tree already shaken today drops nothing more. */
+    shakenToday: boolean;
   }>[];
   /** Same-location native stump results after a terminal chop-tree-source strike. */
   treeChopResultTargets?: readonly Readonly<{
@@ -913,36 +914,6 @@ export type Snapshot = Readonly<{
     health: number;
     stump: true;
     moss: boolean;
-    tapped: boolean;
-  }>[];
-  /** Nearby TerrainFeature Tree stumps (stump.Value == true) chippable by chop_stump; ResourceClumps stay in debrisTargets. */
-  treeStumpTargets?: readonly Readonly<{
-    targetId: string;
-    location: string;
-    x: number;
-    y: number;
-    treeType: string;
-    health: number;
-  }>[];
-  /** Nearby growing wild Tree saplings/seeds (growthStage < 5, !stump) clearable by clear_tree_sapling. */
-  wildTreeSaplingTargets?: readonly Readonly<{
-    targetId: string;
-    location: string;
-    x: number;
-    y: number;
-    treeType: string;
-    growthStage: number;
-    health: number;
-  }>[];
-  /** Nearby mature trees (growthStage >= 5, hasMoss == true) harvestable by harvest_tree_moss. */
-  mossyTreeTargets?: readonly Readonly<{
-    targetId: string;
-    location: string;
-    x: number;
-    y: number;
-    treeType: string;
-    growthStage: number;
-    hasMoss: boolean;
     tapped: boolean;
   }>[];
   /** Nearby open plantable tiles paired with an owned wild-tree sapling slot (plant_sapling). */
@@ -2471,9 +2442,6 @@ export const SNAPSHOT_KEYS = [
   "machineTargets",
   "treeChopSourceTargets",
   "treeChopResultTargets",
-  "treeStumpTargets",
-  "wildTreeSaplingTargets",
-  "mossyTreeTargets",
   "treeSaplingTargets",
   "weedTargets",
   "grassTargets",
@@ -2511,7 +2479,6 @@ export const SNAPSHOT_KEYS = [
   "minecartTargets",
   "bushTargets",
   "fruitTreeTargets",
-  "shakeTreeTargets",
   "pedestalTargets",
   "fenceGateTargets",
 
@@ -4508,7 +4475,6 @@ export const SNAPSHOT_FAMILY_RULES: readonly SnapshotFamilyRule[] = Object.freez
   { field: "slimeHutchTroughTargets", maxItems: 4, accepts: isSlimeHutchTroughTargetFact },
   { field: "bushTargets", maxItems: 32, accepts: isBushTargetFact },
   { field: "fruitTreeTargets", maxItems: 16, accepts: isBushTargetFact },
-  { field: "shakeTreeTargets", maxItems: 16, accepts: isBushTargetFact },
   { field: "pedestalTargets", maxItems: 16, accepts: isPedestalTargetFact },
   { field: "fenceGateTargets", maxItems: 16, accepts: isFenceGateTargetFact },
   { field: "seedTargets", maxItems: 64, accepts: isSeedTargetFact },
@@ -4521,9 +4487,6 @@ export const SNAPSHOT_FAMILY_RULES: readonly SnapshotFamilyRule[] = Object.freez
   { field: "machineTargets", maxItems: 64, accepts: isMachineTargetFact },
   { field: "treeChopSourceTargets", maxItems: 64, accepts: isTreeChopSourceTargetFact },
   { field: "treeChopResultTargets", maxItems: 64, accepts: isTreeChopResultTargetFact },
-  { field: "treeStumpTargets", maxItems: 16, accepts: isTreeStumpTargetFact },
-  { field: "wildTreeSaplingTargets", maxItems: 16, accepts: isWildTreeSaplingTargetFact },
-  { field: "mossyTreeTargets", maxItems: 16, accepts: isMossyTreeTargetFact },
   { field: "treeSaplingTargets", maxItems: 64, accepts: isTreeSaplingTargetFact },
   { field: "weedTargets", maxItems: 16, accepts: isWeedTargetFact },
   { field: "grassTargets", maxItems: 16, accepts: isGrassTargetFact },

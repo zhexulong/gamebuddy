@@ -67,6 +67,9 @@ export const ENTITY_ACTION_SPLIT_GROUPS = Object.freeze([
   },
   {
     entity: "tree",
+    // ONE TREE, ONE ROW. `treeChopSourceTargets` states the species, the growth, the durability and the three states the
+    // actions branch on (stump, moss, tap) plus the two the shake branch reads (seed, shaken today), and all five tree
+    // actions address it. The four families below are the names a returning split would arrive under.
     families: [
       "treeChopSourceTargets",
       "mossyTreeTargets",
@@ -74,7 +77,8 @@ export const ENTITY_ACTION_SPLIT_GROUPS = Object.freeze([
       "treeStumpTargets",
       "wildTreeSaplingTargets",
     ],
-    reason: "tree/sapling entities split by chop, collect moss, shake, stump, and clear sapling",
+    resolvedInto: "treeChopSourceTargets",
+    reason: "single Tree entity split by chop, collect moss, shake, stump, and clear sapling",
   },
   {
     entity: "crab_pot",

@@ -1217,7 +1217,7 @@ internal sealed partial class ExecutionManager
         location.terrainFeatures.TryGetValue(new Vector2(targetX, targetY), out StardewValley.TerrainFeatures.TerrainFeature? feature)
             && feature is StardewValley.TerrainFeatures.Tree tree
             && tree.stump.Value
-            && string.Equals(BuildTreeStumpTargetId(location, targetX, targetY, tree), expectedTargetId, StringComparison.Ordinal)
+            && string.Equals(BuildTreeChopSourceTargetId(location, targetX, targetY, tree), expectedTargetId, StringComparison.Ordinal)
                 ? null
                 : new TileTargetRefusal("stump_target_changed", $"target={targetX},{targetY}");
 
@@ -1236,7 +1236,7 @@ internal sealed partial class ExecutionManager
             Vector2 tile = new(targetX, targetY);
             if (!location.terrainFeatures.TryGetValue(tile, out StardewValley.TerrainFeatures.TerrainFeature? feature) || feature is not StardewValley.TerrainFeatures.Tree tree
                 || !tree.stump.Value
-                || !string.Equals(BuildTreeStumpTargetId(location, targetX, targetY, tree), expectedTargetId, StringComparison.Ordinal))
+                || !string.Equals(BuildTreeChopSourceTargetId(location, targetX, targetY, tree), expectedTargetId, StringComparison.Ordinal))
                 return this.RememberTerminal(requestId, executionId, ExecutionState.Rejected, "stump_target_changed", $"target={targetX},{targetY}");
             float before = tree.health.Value;
             string treeType = tree.treeType.Value;
