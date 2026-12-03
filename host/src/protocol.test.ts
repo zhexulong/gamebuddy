@@ -1334,13 +1334,26 @@ test("bridge message payloads fail closed", () => {
 });
 
 test("snapshot target facts reject schema-forbidden extra keys before Host consumers use them", () => {
-  const crabPot = {
-    targetId: "crab_pot_deadbeef",
+  const crabPotPlacement = {
+    targetId: "crab_pot_placement_0123456789abcdef",
     location: "Farm",
     slot: 4,
     x: 10,
     y: 12,
     qualifiedItemId: "(O)710",
+  };
+  const crabPot = {
+    targetId: "crab_pot_0123456789abcdef",
+    location: "Farm",
+    x: 10,
+    y: 12,
+    qualifiedItemId: "(O)710",
+    displayName: "Crab Pot",
+    ownerId: "1",
+    readyToCollect: true,
+    outputQualifiedItemId: "(O)715",
+    outputStack: 1,
+    needsBait: false,
   };
   const families: readonly [string, Record<string, unknown>][] = [
     ["toolSlots", { slot: 4, label: "Axe" }],
@@ -1393,10 +1406,16 @@ test("snapshot target facts reject schema-forbidden extra keys before Host consu
         maxHealth: 10,
       },
     ],
+    ["crabPotPlacementTargets", crabPotPlacement],
     ["crabPotTargets", crabPot],
-    ["crabPotResultTargets", { ...crabPot, ownerId: 1, offsetX: 0, offsetY: 0, overlayTiles: [] }],
-    ["baitCrabPotTargets", { ...crabPot, baitQualifiedItemId: "(O)685", ownerId: "1", baitStack: 1 }],
-    ["baitCrabPotResultTargets", { ...crabPot, baitQualifiedItemId: "(O)685", ownerId: "1", baitStack: 1 }],
+    [
+      "crabPotResultTargets",
+      { ...crabPotPlacement, ownerId: 1, offsetX: 0, offsetY: 0, overlayTiles: [], displayName: "Crab Pot" },
+    ],
+    [
+      "baitCrabPotResultTargets",
+      { ...crabPotPlacement, baitQualifiedItemId: "(O)685", ownerId: "1", baitStack: 1, displayName: "Crab Pot" },
+    ],
     [
       "seedTargets",
       { targetId: "seed_deadbeef", slot: 2, x: 10, y: 12, qualifiedItemId: "(O)472", displayName: "Parsnip Seeds" },

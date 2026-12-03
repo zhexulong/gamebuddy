@@ -1599,7 +1599,7 @@
           "approach": {
             "relation": "self_walked"
           },
-          "targetFamily": "crabPotTargets",
+          "targetFamily": "crabPotPlacementTargets",
           "effects": {
             "declared": [
               {
@@ -1665,7 +1665,7 @@
           "approach": {
             "relation": "self_walked"
           },
-          "targetFamily": "baitCrabPotTargets",
+          "targetFamily": "crabPotTargets",
           "effects": {
             "declared": [
               {
@@ -5205,7 +5205,7 @@
           "approach": {
             "relation": "self_walked"
           },
-          "targetFamily": "crabPotCollectTargets",
+          "targetFamily": "crabPotTargets",
           "effects": {
             "declared": [],
             "none": "resource_unproven_by_the_receipt:crab_pot_catch"

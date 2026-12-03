@@ -174,7 +174,7 @@
         "weedTargets",
         "artifactSpotTargets",
         "rockSourceTargets",
-        "crabPotTargets",
+        "crabPotPlacementTargets",
         "worldObjectTargets",
         "farmAnimalPetTargets",
         "villagerWhereabouts",
@@ -223,7 +223,7 @@
         "pedestalTargets",
         "warpItemTargets",
         "machineTargets",
-        "crabPotTargets",
+        "crabPotPlacementTargets",
         "worldObjectTargets"
       ]
     },

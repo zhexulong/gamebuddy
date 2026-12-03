@@ -213,7 +213,7 @@ const DECLARED_NARROWINGS: readonly DeclaredNarrowing[] = [
   {
     declaredType: "int",
     accepts: "[0, 1000]",
-    count: 113,
+    count: 117,
     reason:
       "a tile coordinate. `isTileCoordinate` bounds every one of them, and the Mod's own discovery clamps to the same " +
       "range before publishing - `DiscoverWeedTargets` and `DiscoverGrassTargets` both spell out `>= 0 && <= 1000`. A " +
@@ -231,12 +231,17 @@ const DECLARED_NARROWINGS: readonly DeclaredNarrowing[] = [
       "which is the residual risk this entry records rather than hides. Two families joined since, each carrying the " +
       "tile it sits on: `animalProductTargets` (`BridgeAnimalProductTarget`'s `int X, int Y`, " +
       "BridgeProtocolModels.cs:930) and `artifactSpotResultTargets` (`BridgeArtifactSpotResultTarget`'s `int X, int Y`, " +
-      "`BridgeArtifactSpotResultTarget.X`/`.Y`).",
+      "`BridgeArtifactSpotResultTarget.X`/`.Y`). THE CRAB-POT SPLIT MOVED FOUR MORE HERE and renamed one record: the " +
+      "placement site family kept its tile pair under its own record (`crabPotPlacementTarget`, " +
+      "`BridgeProtocolModels.cs:610) and the pot OBJECT family took the name back with its own (`crabPotTarget`, " +
+      "`BridgeProtocolModels.cs:633), so two records carry two coordinates each where one record did before. None of the " +
+      "four is a new fact - the tiles were already published - which is why the count moved and no new claim had to be " +
+      "made.",
   },
   {
     declaredType: "int",
     accepts: "[0, 36]",
-    count: 14,
+    count: 15,
     reason:
       "a backpack slot. The farmer's inventory is 36 slots, the same ceiling `isToolSlot` states and the same one the " +
       "Mod's `MaximumInventorySlot` names; a slot outside it indexes nothing.",
@@ -361,8 +366,11 @@ const DECLARED_NARROWINGS: readonly DeclaredNarrowing[] = [
   {
     declaredType: "int",
     accepts: "[1, 1]",
-    count: 2,
-    reason: "the single bait item a crab pot holds; the Mod writes the literal `1` at both publish sites.",
+    count: 1,
+    reason:
+      "the single bait item a crab pot holds; the Mod writes the literal `1` at the result publish site. It was two " +
+      "sites while `bait_crab_pot` had a target family of its own (the discovery row and the result row); the pot's ONE " +
+      "family publishes the pot's state now, so the only place the bait stack is stated is the result row.",
   },
   {
     declaredType: "int?",
@@ -501,10 +509,11 @@ const DECLARED_NARROWINGS: readonly DeclaredNarrowing[] = [
   {
     declaredType: "int",
     accepts: "[1, int.MaxValue+)",
-    count: 3,
+    count: 2,
     reason:
-      "a positive quantity: a collected crab pot's `outputStack` (`BridgeCrabPotCollectTarget.OutputStack`, " +
-      "BridgeProtocolModels.cs:652 - the pot holds it, so a published row never carries zero), and " +
+      "a positive quantity: a crab pot's `outputStack` (`BridgeCrabPotTarget.OutputStack`, " +
+      "BridgeProtocolModels.cs:633 - the pot holds it, so a published row never carries zero; it is `int?` now because the " +
+      "same row states whether a pot is collectable at all, and the field is absent on a pot that is soaking), and " +
       "`soilTiles.blockW`/`blockH`, the WIDTH and HEIGHT of the connected strip that tile belongs to " +
       "(\`BridgeSoilTile.BlockX\`/\`.BlockY\`/\`.BlockW\`/\`.BlockH\`: the axis-aligned box of every tile reachable by a cardinal step over ground a " +
       "patch can be opened in, measured over the whole map) - a strip is at least the one tile it was measured from.",
@@ -759,5 +768,17 @@ function parseInterval(text: string): Interval {
  *   + 2   `int [1, int.MaxValue+)`     1 -> 3    soilTiles.blockW/blockH, the connected strip's own dimensions
  *   = 191
  * </pre>
+ *
+ * RAISED FROM 191 TO 195 by the crab-pot split, which renamed one row record and gave the pot object a second:
+ *
+ * <pre>
+ *   191
+ *   + 4   `int [0, 1000]`            113 -> 117  `crabPotPlacementTarget`'s and `crabPotTarget`'s tile pairs, where one
+ *         record carried a pair before (the two families are one entity each now, not one family split two ways)
+ *   + 1   `int [0, 36]`               14 -> 15   the placement row's backpack slot, under its own record name
+ *   - 1   `int [1, 1]`                 2 -> 1    the bait stack's discovery site, which the object family no longer
+ *         needs: the pot's state says it needs bait, and the bait's slot is pack state
+ *   = 195
+ * </pre>
  */
-const NARROWING_CEILING = 191;
+const NARROWING_CEILING = 195;

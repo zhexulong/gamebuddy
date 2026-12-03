@@ -27,7 +27,7 @@ public sealed class DiscoveryExclusionVocabularyTests
     [Fact]
     public void EveryPublishedTokenIsAdmitted()
     {
-        DiscoveryExclusionReasons.All.Should().HaveCount(11);
+        DiscoveryExclusionReasons.All.Should().HaveCount(10);
         foreach (string token in DiscoveryExclusionReasons.All)
         {
             DiscoveryExclusionReasons.IsKnown(token).Should().BeTrue($"'{token}' is published by All");
@@ -50,7 +50,6 @@ public sealed class DiscoveryExclusionVocabularyTests
             DiscoveryExclusionReasons.AlreadyWatered,
             DiscoveryExclusionReasons.NotReady,
             DiscoveryExclusionReasons.WrongHarvestMethod,
-            DiscoveryExclusionReasons.AlreadyBaited,
             DiscoveryExclusionReasons.ShopClosedToday,
             DiscoveryExclusionReasons.ToolInsufficient,
         });

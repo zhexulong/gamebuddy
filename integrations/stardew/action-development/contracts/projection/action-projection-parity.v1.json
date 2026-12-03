@@ -1308,7 +1308,7 @@
         "postcondition": {
           "name": "native_action_postcondition"
         },
-        "targetFamily": "crabPotTargets",
+        "targetFamily": "crabPotPlacementTargets",
         "effects": {
           "declared": [
             {
@@ -1364,7 +1364,7 @@
         "postcondition": {
           "name": "native_action_postcondition"
         },
-        "targetFamily": "baitCrabPotTargets",
+        "targetFamily": "crabPotTargets",
         "effects": {
           "declared": [
             {
@@ -4346,7 +4346,7 @@
         "postcondition": {
           "name": "native_action_postcondition"
         },
-        "targetFamily": "crabPotCollectTargets",
+        "targetFamily": "crabPotTargets",
         "effects": {
           "declared": [],
           "none": "resource_unproven_by_the_receipt:crab_pot_catch"

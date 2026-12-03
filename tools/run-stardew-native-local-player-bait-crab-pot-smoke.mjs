@@ -29,22 +29,22 @@ const scenario = defineSmokeScenario({
   requiredCapabilities: REQUIRED_CAPABILITIES,
   requiredActions: [ACTION],
   experimentalActions: [ACTION],
-  projection: { collections: ["baitCrabPotTargets", "baitCrabPotResultTargets"] },
+  projection: { collections: ["crabPotTargets", "baitCrabPotResultTargets"] },
 
-  /** The one adjacent unbaited pot the fixture staged, with exactly one Bait for it. */
-  prepare: ({ snapshot }) => ({ snapshot, plan: { target: chooseAdjacentUnbaitedPot(snapshot) } }),
+  /** The one adjacent pot that needs bait, with exactly one Bait in the pack for it. */
+  prepare: ({ snapshot }) => ({ snapshot, plan: chooseAdjacentUnbaitedPot(snapshot) }),
 
-  describePlan: ({ target }) => ({
+  describePlan: ({ target, bait }) => ({
     target: target.targetId,
     tile: `${target.x},${target.y}`,
-    slot: target.slot,
-    bait: target.baitQualifiedItemId,
-    baitStack: target.baitStack,
+    slot: bait.slot,
+    bait: bait.qualifiedItemId,
+    baitStack: bait.stack,
   }),
 
-  request: ({ target }) => ({
+  request: ({ target, bait }) => ({
     args: {
-      slot: target.slot,
+      slot: bait.slot,
       x: target.x,
       y: target.y,
       expectedQualifiedItemId: BAIT_QUALIFIED_ITEM_ID,
@@ -59,8 +59,8 @@ const scenario = defineSmokeScenario({
    * (`FarmhandExecutionController.FarmingConstructionActions`).
    */
   negative: {
-    args: ({ target }) => ({
-      slot: target.slot,
+    args: ({ target, bait }) => ({
+      slot: bait.slot,
       x: target.x,
       y: target.y,
       expectedQualifiedItemId: BAIT_QUALIFIED_ITEM_ID,
@@ -68,9 +68,14 @@ const scenario = defineSmokeScenario({
     }),
     refusedCodes: ["bait_crab_pot_target_unavailable", "bait_not_owned_in_slot"],
     unchanged: ({ before, after }) => {
-      const bailable = (snapshot) =>
-        (snapshot.baitCrabPotTargets ?? []).map((entry) => `${entry?.targetId}@${entry?.x},${entry?.y}`).join("|");
-      if (bailable(before) !== bailable(after)) return `baitCrabPotTargets:${bailable(before)}->${bailable(after)}`;
+      // The pot STAYS in the family after a bait - one row per pot, whatever state it is in - so the signature is the
+      // state the row reports, not the row's presence: a family that dropped the pot would make "unchanged" true for the
+      // wrong reason.
+      const pots = (snapshot) =>
+        (snapshot.crabPotTargets ?? [])
+          .map((entry) => `${entry?.targetId}:${entry?.needsBait}:${entry?.readyToCollect}`)
+          .join("|");
+      if (pots(before) !== pots(after)) return `crabPotTargets:${pots(before)}->${pots(after)}`;
       const results = (snapshot) =>
         (snapshot.baitCrabPotResultTargets ?? [])
           .map((entry) => `${entry?.targetId}:${entry?.baitQualifiedItemId}:${entry?.baitStack}`)
@@ -88,10 +93,11 @@ const scenario = defineSmokeScenario({
    * only the receipt knows about is a bait nobody can use.
    */
   async assertPostcondition({ evidence, plan, after }) {
-    const { target } = plan;
-    if (!Array.isArray(after.baitCrabPotTargets)) throw new Error("bait_crab_pot_targets_not_published");
+    const { target, bait } = plan;
+    if (!Array.isArray(after.crabPotTargets)) throw new Error("crab_pot_targets_not_published");
     if (!Array.isArray(after.baitCrabPotResultTargets)) throw new Error("bait_crab_pot_result_targets_not_published");
     const result = after.baitCrabPotResultTargets.find((entry) => entry?.targetId === target.targetId);
+    const row = after.crabPotTargets.find((entry) => entry?.targetId === target.targetId);
 
     const failures = [];
     const check = (name, ok) => {
@@ -103,23 +109,25 @@ const scenario = defineSmokeScenario({
     check("pot_now_baited", evidence.bait_after === BAIT_QUALIFIED_ITEM_ID);
     check("tile_matches_request", Number(evidence.x) === target.x && Number(evidence.y) === target.y);
     check("target_matches_request", evidence.target === target.targetId);
-    check("slot_matches_request", Number(evidence.slot) === target.slot);
+    check("slot_matches_request", Number(evidence.slot) === bait.slot);
     check("one_bait_carried_before", Number(evidence.inventory_before) === 1);
     check("bait_consumed", Number(evidence.inventory_after) === 0);
-    check("owner_matches_request", evidence.owner === target.ownerId);
+    check("owner_matches_request", evidence.owner === String(target.ownerId));
     check("result_row_published", result !== undefined);
     check("result_names_the_same_tile", result?.x === target.x && result?.y === target.y);
-    check("result_names_the_same_slot", result?.slot === target.slot);
+    check("result_names_the_same_slot", result?.slot === bait.slot);
     check("result_names_the_pot", result?.qualifiedItemId === POT_QUALIFIED_ITEM_ID);
     check("result_names_the_bait", result?.baitQualifiedItemId === BAIT_QUALIFIED_ITEM_ID);
     check("result_names_the_owner", result?.ownerId === target.ownerId);
     check("result_names_the_stack", result?.baitStack === 1);
-    check("baitable_target_gone", !after.baitCrabPotTargets.some((entry) => entry?.targetId === target.targetId));
+    check("pot_row_published", row !== undefined);
+    check("pot_no_longer_needs_bait", row?.needsBait === false);
+    check("pot_row_names_the_owner", String(row?.ownerId) === String(target.ownerId));
 
     if (failures.length > 0)
       throw new Error(`bait_crab_pot live contract failed: ${failures.join(",")};evidence=${JSON.stringify(evidence)}`);
 
-    return { target, evidence, result, after: { baitCrabPotTargets: after.baitCrabPotTargets.length } };
+    return { target, evidence, result, after: { crabPotTargets: after.crabPotTargets.length } };
   },
 });
 
@@ -128,17 +136,22 @@ export const runBaitCrabPotSmoke = (client, receipts, config, options) =>
 
 if (import.meta.main) await runSmokeScenarioMain(scenario);
 
-/** The one adjacent unbaited pot that is exactly a Bait away from being baited. */
+/** The one adjacent pot that needs bait, with the pack slot holding exactly one Bait for it. */
 function chooseAdjacentUnbaitedPot(snapshot) {
-  const target = (snapshot.baitCrabPotTargets ?? []).find(
+  const target = (snapshot.crabPotTargets ?? []).find(
     (entry) =>
       entry !== undefined &&
+      entry.needsBait === true &&
       Math.abs(entry.x - snapshot.tile.x) <= 1 &&
       Math.abs(entry.y - snapshot.tile.y) <= 1 &&
-      entry.baitQualifiedItemId === BAIT_QUALIFIED_ITEM_ID &&
-      entry.qualifiedItemId === POT_QUALIFIED_ITEM_ID &&
-      entry.baitStack === 1,
+      entry.qualifiedItemId === POT_QUALIFIED_ITEM_ID,
   );
   if (target === undefined) throw new Error("no_adjacent_unbaited_crab_pot_target");
-  return target;
+  // The bait's slot is PACK state, which the pot row no longer claims: the row says the pot needs bait, and the pack says
+  // where the bait is. A pot's identity stops depending on an inventory slot moving.
+  const bait = (snapshot.inventoryItemFacts ?? []).find(
+    (entry) => entry?.qualifiedItemId === BAIT_QUALIFIED_ITEM_ID && entry?.stack === 1,
+  );
+  if (bait === undefined) throw new Error("no_single_bait_in_pack");
+  return { target, bait };
 }

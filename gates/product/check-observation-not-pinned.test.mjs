@@ -20,8 +20,8 @@
  *
  * red-proof: inject  `"health": {"const": 1}` on `treeChopSourceTarget` -> `observation_fact_pinned_to_a_constant`
  *   naming `treeChopSourceTargets:health` (this suite)
- * red-proof: inject  `crabPot.heldObject.Value.Stack` where the bait producer passes the literal `1` ->
- *   `observation_fact_pinned_to_a_constant` naming `baitCrabPotTargets/baitCrabPotResultTargets:baitStack` (this suite)
+ * red-proof: inject  `crabPot.bait.Value.Stack` where the bait RESULT producer passes the literal `1` ->
+ *   `observation_fact_pinned_to_a_constant` naming `baitCrabPotResultTargets:baitStack` (this suite)
  * red-proof: inject  the five `tree*` fields deleted from `$defs.tileAreaRow` -> `observation_row_reduces_an_object_to_a_category`
  *   naming `tileAreaRow:Tree:hasMoss`, `:stump` and `:tapped` (this suite)
  */
@@ -119,14 +119,14 @@ test("the literal half is checked: a const whose literal became a live read is n
   const root = fixtureTree(t);
   splice(
     root,
-    "integrations/stardew/farmhandtargetdiscovery.cs",
-    `"(O)685", crabPot.owner.Value.ToString(System.Globalization.CultureInfo.InvariantCulture), 1`,
-    `"(O)685", crabPot.owner.Value.ToString(System.Globalization.CultureInfo.InvariantCulture), crabPot.heldObject.Value.Stack`,
+    "integrations/stardew/farmhandexecutioncontroller.farmingconstructionactions.cs",
+    `crabPot.owner.Value.ToString(System.Globalization.CultureInfo.InvariantCulture), 1)`,
+    `crabPot.owner.Value.ToString(System.Globalization.CultureInfo.InvariantCulture), crabPot.bait.Value!.Stack)`,
   );
   const { violations } = auditObservationPinning({ root });
   assert.deepEqual(
     violations.map((violation) => violation.code),
-    ["observation_fact_pinned_to_a_constant:baitCrabPotTargets/baitCrabPotResultTargets:baitStack"],
+    ["observation_fact_pinned_to_a_constant:baitCrabPotResultTargets:baitStack"],
     `a const is only cleared while its literal stands: ${JSON.stringify(violations)}`,
   );
 });

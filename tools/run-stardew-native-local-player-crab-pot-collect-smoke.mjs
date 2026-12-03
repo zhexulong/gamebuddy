@@ -3,13 +3,13 @@ import { defineSmokeScenario, runSmokeScenarioMain } from "./lib/native-local-ru
 const ACTION = "collect_crab_pot_output";
 const SCENARIO = "native_crab_pot_collect_v1";
 const REQUIRED_CAPABILITIES = ["cancel_active_execution", "inspect_self", ACTION];
-function chooseOnlyCrabPotCollectTarget(snapshot) {
-  const targets = snapshot.crabPotCollectTargets ?? [];
-  if (targets.length !== 1) throw new Error(`crab_pot_collect_target_count_expected_1_got_${targets.length}`);
-  const target = targets[0];
+function chooseOnlyReadyCrabPot(snapshot) {
+  const ready = (snapshot.crabPotTargets ?? []).filter((entry) => entry?.readyToCollect === true);
+  if (ready.length !== 1) throw new Error(`crab_pot_collect_target_count_expected_1_got_${ready.length}`);
+  const target = ready[0];
   if (
     typeof target?.targetId !== "string" ||
-    !/^collect_crab_pot_[a-f0-9]{16}$/u.test(target.targetId) ||
+    !/^crab_pot_[a-f0-9]{16}$/u.test(target.targetId) ||
     !Number.isInteger(target.x) ||
     !Number.isInteger(target.y) ||
     target.qualifiedItemId !== "(O)710" ||
@@ -33,7 +33,7 @@ const scenario = defineSmokeScenario({
   negativeOmittedBecause: "no_stale_re_send_in_the_hand_written_copy_this_migrated",
 
   prepare: ({ snapshot }) => {
-    const target = chooseOnlyCrabPotCollectTarget(snapshot);
+    const target = chooseOnlyReadyCrabPot(snapshot);
     return { snapshot, plan: { target } };
   },
 
@@ -59,7 +59,9 @@ const scenario = defineSmokeScenario({
       delivered >= 1 &&
       delivered <= 2 &&
       Number(evidence.inventory_after) === Number(evidence.inventory_before) + delivered &&
-      (after.crabPotCollectTargets ?? []).every((entry) => entry?.targetId !== target.targetId);
+      (after.crabPotTargets ?? []).every(
+        (entry) => entry?.targetId !== target.targetId || entry?.readyToCollect === false,
+      );
     if (!passed) throw new Error("crab_pot_collect_postcondition_mismatch");
     return { target };
   },

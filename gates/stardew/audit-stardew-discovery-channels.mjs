@@ -89,8 +89,8 @@ export const TARGET_FIELD = Object.freeze({
   use_item: "FoodTargets",
   harvest_crop: "HarvestTargets",
   place_wood_fence: "WoodFenceTargets",
-  place_crab_pot: "CrabPotTargets",
-  bait_crab_pot: "BaitCrabPotTargets",
+  place_crab_pot: "CrabPotPlacementTargets",
+  bait_crab_pot: "CrabPotTargets",
   chop_tree: "TreeChopSourceTargets",
   break_rock: "RockSourceTargets",
   clear_hoedirt: "ClearHoeDirtTargets",
@@ -129,7 +129,7 @@ export const TARGET_FIELD = Object.freeze({
   scythe_crop: "HarvestTargets",
   craft_item: "CraftingRecipeTargets",
   cook_recipe: "CookingRecipeTargets",
-  collect_crab_pot_output: "CrabPotCollectTargets",
+  collect_crab_pot_output: "CrabPotTargets",
   ship_item: "ShippingBinTargets",
   // Loop-closure wave (2026-10-04): the 14 lane actions each advertise a
   // target/destination field in the Mod snapshot (and the corresponding Host

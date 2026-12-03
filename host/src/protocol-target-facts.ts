@@ -476,46 +476,69 @@ export function isWoodFenceResultTargetFact(value: unknown): boolean {
   );
 }
 
-export function isCrabPotTargetFact(value: unknown): boolean {
+export function isCrabPotPlacementTargetFact(value: unknown): boolean {
   return (
     isRecord(value) &&
     hasExactKeys(value, ["targetId", "location", "slot", "x", "y", "qualifiedItemId", "displayName"]) &&
-    isCrabPotCore(value) &&
+    typeof value.targetId === "string" &&
+    /^crab_pot_placement_[a-f0-9]{16}$/u.test(value.targetId) &&
+    typeof value.location === "string" &&
+    value.location.length > 0 &&
+    value.location.length <= 256 &&
+    isToolSlot(value.slot) &&
+    isTileCoordinate(value.x) &&
+    isTileCoordinate(value.y) &&
+    value.qualifiedItemId === "(O)710" &&
     typeof value.displayName === "string" &&
     value.displayName.length > 0 &&
     value.displayName.length <= 128
   );
 }
 
-export function isCrabPotCollectTargetFact(value: unknown): boolean {
-  return (
-    isRecord(value) &&
-    hasExactKeys(value, [
+/**
+ * One owned crab pot, in whatever state it is in: the object family `collect_crab_pot_output` and `bait_crab_pot`
+ * both address. `readyToCollect` and `needsBait` are the pot's own state, so a pot that is soaking is one row with both
+ * false rather than an absent row.
+ */
+export function isCrabPotTargetFact(value: unknown): boolean {
+  if (!isRecord(value)) return false;
+  if (
+    !hasOnlyKeys(value, [
       "targetId",
       "location",
       "x",
       "y",
       "qualifiedItemId",
+      "displayName",
+      "ownerId",
+      "readyToCollect",
       "outputQualifiedItemId",
       "outputStack",
-      "displayName",
-    ]) &&
-    typeof value.targetId === "string" &&
-    /^collect_crab_pot_[a-f0-9]{16}$/u.test(value.targetId) &&
-    typeof value.location === "string" &&
-    value.location.length >= 1 &&
-    isTileCoordinate(value.x) &&
-    isTileCoordinate(value.y) &&
-    value.qualifiedItemId === "(O)710" &&
-    typeof value.outputQualifiedItemId === "string" &&
-    value.outputQualifiedItemId.length >= 1 &&
-    typeof value.outputStack === "number" &&
-    Number.isSafeInteger(value.outputStack) &&
-    value.outputStack >= 1 &&
-    typeof value.displayName === "string" &&
-    value.displayName.length > 0 &&
-    value.displayName.length <= 128
-  );
+      "needsBait",
+    ])
+  )
+    return false;
+  if (typeof value.targetId !== "string" || !/^crab_pot_[a-f0-9]{16}$/u.test(value.targetId)) return false;
+  if (typeof value.location !== "string" || value.location.length === 0 || value.location.length > 256) return false;
+  if (!isTileCoordinate(value.x) || !isTileCoordinate(value.y)) return false;
+  if (value.qualifiedItemId !== "(O)710") return false;
+  if (typeof value.displayName !== "string" || value.displayName.length === 0 || value.displayName.length > 128)
+    return false;
+  if (typeof value.ownerId !== "string" || !/^[0-9]{1,20}$/u.test(value.ownerId)) return false;
+  if (typeof value.readyToCollect !== "boolean" || typeof value.needsBait !== "boolean") return false;
+  // The output pair travels together and only while the pot is collectable: a stack with no item id, or an item id on a
+  // pot that answers `readyToCollect: false`, is a row whose two halves disagree.
+  const hasOutputItem = value.outputQualifiedItemId !== undefined;
+  const hasOutputStack = value.outputStack !== undefined;
+  if (hasOutputItem !== hasOutputStack) return false;
+  if (hasOutputItem) {
+    if (typeof value.outputQualifiedItemId !== "string") return false;
+    if (value.outputQualifiedItemId.length === 0 || value.outputQualifiedItemId.length > 128) return false;
+    if (typeof value.outputStack !== "number" || !Number.isSafeInteger(value.outputStack) || value.outputStack < 1)
+      return false;
+    if (value.readyToCollect !== true) return false;
+  } else if (value.readyToCollect === true) return false;
+  return true;
 }
 
 export function isCrabPotResultTargetFact(value: unknown): boolean {
@@ -558,7 +581,7 @@ export function isCrabPotResultTargetFact(value: unknown): boolean {
   );
 }
 
-export function isBaitCrabPotTargetFact(value: unknown): boolean {
+export function isBaitCrabPotResultTargetFact(value: unknown): boolean {
   return (
     isRecord(value) &&
     hasExactKeys(value, [

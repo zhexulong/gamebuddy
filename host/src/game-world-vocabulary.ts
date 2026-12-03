@@ -1080,10 +1080,11 @@ export const TARGET_FAMILY_LABELS: Readonly<Record<string, string>> = Object.fre
   fertilizerTargets: "可施肥的地",
   woodFenceTargets: "木栅栏",
   woodFenceResultTargets: "栅栏改过的位置",
-  crabPotTargets: "蟹笼",
+  crabPotPlacementTargets: "可放蟹笼的水面",
   crabPotResultTargets: "蟹笼里的东西",
-  crabPotCollectTargets: "有货的蟹笼",
-  baitCrabPotTargets: "可投饵的蟹笼",
+  // ONE pot, one row: the state that decides whether she baits it or collects from it is the row's own
+  // (`needsBait`/`readyToCollect`), so the family word names the object and the row states which state it is in.
+  crabPotTargets: "蟹笼",
   baitCrabPotResultTargets: "投过饵的蟹笼",
   debrisTargets: "杂草碎石",
   rockSourceTargets: "石头",
@@ -1582,6 +1583,23 @@ function harvestTargetSuffix(candidate: Record<string, unknown>): string {
   return joinRowStateWords(parts);
 }
 
+function crabPotSuffix(candidate: Record<string, unknown>): string {
+  const parts: string[] = [];
+  // ONE ROW STATES WHICH OF THE THREE STATES THE POT IS IN. The two families this replaced could only say why a pot was
+  // worth acting on - `有货` or `可投饵` - so a baited pot soaking was absent from the observation entirely, and a state the
+  // companion could not read is one it could not plan around.
+  if (candidate.readyToCollect === true) {
+    const item = rowText(candidate.outputQualifiedItemId);
+    const stack = typeof candidate.outputStack === "number" ? `×${String(candidate.outputStack)}` : "";
+    parts.push(item === undefined ? "有货" : `有货(${item}${stack})`);
+  } else if (candidate.needsBait === true) {
+    parts.push("缺饵");
+  } else {
+    parts.push("泡着");
+  }
+  return joinRowStateWords(parts);
+}
+
 function treeChopSuffix(candidate: Record<string, unknown>): string {
   const parts: string[] = [];
   if (candidate.stump === true) parts.push("树桩");
@@ -1615,6 +1633,7 @@ const ROW_FAMILY_SUFFIXES: Readonly<Record<string, (row: Record<string, unknown>
   fenceGateTargets: openStateSuffix,
   animalDoorTargets: openStateSuffix,
   cropTargets: cropTargetSuffix,
+  crabPotTargets: crabPotSuffix,
   harvestTargets: harvestTargetSuffix,
   treeChopSourceTargets: treeChopSuffix,
   farmBuildingTargets: farmBuildingSuffix,

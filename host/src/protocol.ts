@@ -69,7 +69,7 @@ import {
   isAnimalProductTargetFact,
   isArtifactSpotResultTargetFact,
   isArtifactSpotTargetFact,
-  isBaitCrabPotTargetFact,
+  isBaitCrabPotResultTargetFact,
   isBoundedNonEmptyString,
   isBuildingChestTargetFact,
   isBushTargetFact,
@@ -79,7 +79,7 @@ import {
   isClearHoeDirtTargetFact,
   isColorTargetFact,
   isCookingStationTargetFact,
-  isCrabPotCollectTargetFact,
+  isCrabPotPlacementTargetFact,
   isCrabPotResultTargetFact,
   isCrabPotTargetFact,
   isCropTargetFact,
@@ -758,8 +758,8 @@ export type Snapshot = Readonly<{
     health: number;
     maxHealth: number;
   }>[];
-  /** Fresh valid Farm water tiles paired with one qualified (O)710 inventory slot. */
-  crabPotTargets?: readonly Readonly<{
+  /** Fresh valid Farm water tiles paired with one qualified (O)710 inventory slot: where a pot may be PLACED. */
+  crabPotPlacementTargets?: readonly Readonly<{
     targetId: string;
     location: string;
     slot: number;
@@ -782,30 +782,23 @@ export type Snapshot = Readonly<{
     offsetY: number;
     overlayTiles: readonly { x: number; y: number; count: number }[];
   }>[];
-  /** Live mature (714) current-player-owned Crab Pots whose output may be collected (collect_crab_pot_output). */
-  crabPotCollectTargets?: readonly Readonly<{
+  /**
+   * One row per current-player-owned (O)710 Crab Pot, whatever state it is in: `collect_crab_pot_output` reads
+   * `readyToCollect`, `bait_crab_pot` reads `needsBait`, and a pot that is soaking is stated by both being false.
+   */
+  crabPotTargets?: readonly Readonly<{
     targetId: string;
     location: string;
     x: number;
     y: number;
     qualifiedItemId: "(O)710";
     displayName: string;
-    outputQualifiedItemId: string;
-    outputStack: number;
-  }>[];
-  /** Current-player-owned unbaited (O)710 Crab Pots paired with one owned (O)685 Bait source. */
-  baitCrabPotTargets?: readonly Readonly<{
-    targetId: string;
-    location: string;
-    slot: number;
-    x: number;
-    y: number;
-    qualifiedItemId: "(O)710";
-    displayName: string;
-    baitQualifiedItemId: "(O)685";
     /** Decimal-string because Stardew multiplayer IDs may exceed JSON safe-integer range. */
     ownerId: string;
-    baitStack: number;
+    readyToCollect: boolean;
+    outputQualifiedItemId?: string;
+    outputStack?: number;
+    needsBait: boolean;
   }>[];
   /** Same-pot native bait result published only after a successful (O)685 attachment. */
   baitCrabPotResultTargets?: readonly Readonly<{
@@ -2462,10 +2455,9 @@ export const SNAPSHOT_KEYS = [
   "fertilizerTargets",
   "woodFenceTargets",
   "woodFenceResultTargets",
-  "crabPotTargets",
+  "crabPotPlacementTargets",
   "crabPotResultTargets",
-  "crabPotCollectTargets",
-  "baitCrabPotTargets",
+  "crabPotTargets",
   "baitCrabPotResultTargets",
   "debrisTargets",
   "rockSourceTargets",
@@ -4392,8 +4384,6 @@ export const DISCOVERY_EXCLUSION_REASONS = Object.freeze([
   "not_ready",
   // `Crop.GetHarvestMethod() != HarvestMethod.Grab` (HoeDirt.cs:483): a scythe crop is taken by a tool swing.
   "wrong_harvest_method",
-  // `CrabPot.NeedsBait` false because `bait.Value != null` (CrabPot.cs:64-71), and the drop-in is gated on it (:239).
-  "already_baited",
   // The shop's resolved owner entry carries `ClosedMessage`: `Utility.TryOpenShopMenu` draws it and opens nothing
   // (Utility.cs:4305-4317), over the entries `ShopBuilder.GetCurrentOwners` left after their condition matched.
   "shop_closed_today",
@@ -4566,11 +4556,10 @@ export const SNAPSHOT_FAMILY_RULES: readonly SnapshotFamilyRule[] = Object.freez
   { field: "raftTargets", maxItems: 16, accepts: isRaftTargetFact },
   { field: "woodFenceTargets", maxItems: 16, accepts: isWoodFenceTargetFact },
   { field: "woodFenceResultTargets", maxItems: 1, accepts: isWoodFenceResultTargetFact },
-  { field: "crabPotTargets", maxItems: 16, accepts: isCrabPotTargetFact },
+  { field: "crabPotPlacementTargets", maxItems: 16, accepts: isCrabPotPlacementTargetFact },
   { field: "crabPotResultTargets", maxItems: 1, accepts: isCrabPotResultTargetFact },
-  { field: "crabPotCollectTargets", maxItems: 16, accepts: isCrabPotCollectTargetFact },
-  { field: "baitCrabPotTargets", maxItems: 16, accepts: isBaitCrabPotTargetFact },
-  { field: "baitCrabPotResultTargets", maxItems: 1, accepts: isBaitCrabPotTargetFact },
+  { field: "crabPotTargets", maxItems: 16, accepts: isCrabPotTargetFact },
+  { field: "baitCrabPotResultTargets", maxItems: 1, accepts: isBaitCrabPotResultTargetFact },
   { field: "shopTargets", maxItems: 32, accepts: isShopTargetFact },
   { field: "seedSupplyTargets", maxItems: 8, accepts: isSeedSupplyTargetFact, narrate: namedEntryReason },
   { field: "horseTargets", maxItems: 16, accepts: isHorseTargetFact },

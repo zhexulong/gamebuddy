@@ -1177,7 +1177,6 @@ this.navigationApproachNative is null && this.navigationLifecycleTestAuthorizati
         ("harvest_crop", "harvestTargets"),
         ("water_pet_bowl", "petBowlTargets"),
         ("water_slime_hutch_trough", "slimeHutchTroughTargets"),
-        ("bait_crab_pot", "baitCrabPotTargets"),
         ("harvest_crop", "harvestWhereabouts"),
         ("water_crop", "wateringWhereabouts"),
         // The four building families: an under-construction building answers `Building.doAction` with the
@@ -1213,6 +1212,9 @@ this.navigationApproachNative is null && this.navigationLifecycleTestAuthorizati
         GroundSurface groundSurface = GroundSurface.Of(player.currentLocation);
         bool harvestAdvertised = advertisedCapabilities.Contains("harvest_crop", StringComparer.Ordinal);
         bool scytheCropAdvertised = advertisedCapabilities.Contains("scythe_crop", StringComparer.Ordinal);
+        // One object, one family: `collect_crab_pot_output` and `bait_crab_pot` read the same pot rows.
+        bool crabPotObjectAdvertised = advertisedCapabilities.Contains("collect_crab_pot_output", StringComparer.Ordinal)
+            || advertisedCapabilities.Contains("bait_crab_pot", StringComparer.Ordinal);
         bool containerActionsAdvertised = advertisedCapabilities.Contains("chest_store", StringComparer.Ordinal)
             || advertisedCapabilities.Contains("chest_retrieve", StringComparer.Ordinal);
         IReadOnlyList<BridgeChestState>? chests = containerActionsAdvertised ? FarmhandTargetDiscovery.DiscoverChestStates(player) : null;
@@ -1302,10 +1304,9 @@ this.navigationApproachNative is null && this.navigationLifecycleTestAuthorizati
             advertisedCapabilities.Contains("fertilize_tile", StringComparer.Ordinal) ? FarmhandTargetDiscovery.DiscoverFertilizerTargets(player, groundSurface) : null,
             advertisedCapabilities.Contains("place_wood_fence", StringComparer.Ordinal) ? FarmhandTargetDiscovery.DiscoverWoodFenceTargets(player) : null,
             advertisedCapabilities.Contains("place_wood_fence", StringComparer.Ordinal) ? this.DiscoverWoodFenceResultTargets(player) : null,
-            advertisedCapabilities.Contains("place_crab_pot", StringComparer.Ordinal) ? FarmhandTargetDiscovery.DiscoverCrabPotTargets(player) : null,
+            advertisedCapabilities.Contains("place_crab_pot", StringComparer.Ordinal) ? FarmhandTargetDiscovery.DiscoverCrabPotPlacementTargets(player) : null,
             advertisedCapabilities.Contains("place_crab_pot", StringComparer.Ordinal) ? this.DiscoverCrabPotResultTargets(player) : null,
-            advertisedCapabilities.Contains("collect_crab_pot_output", StringComparer.Ordinal) ? FarmhandTargetDiscovery.DiscoverCrabPotCollectTargets(player) : null,
-            advertisedCapabilities.Contains("bait_crab_pot", StringComparer.Ordinal) ? FarmhandTargetDiscovery.DiscoverBaitCrabPotTargets(player, discoveryExclusions) : null,
+            crabPotObjectAdvertised ? FarmhandTargetDiscovery.DiscoverCrabPotTargets(player) : null,
             advertisedCapabilities.Contains("bait_crab_pot", StringComparer.Ordinal) ? this.DiscoverBaitCrabPotResultTargets(player) : null,
             advertisedCapabilities.Contains("break_resource_clump", StringComparer.Ordinal) ? FarmhandTargetDiscovery.DiscoverDebrisTargets(player, discoveryExclusions) : null,
             advertisedCapabilities.Contains("break_rock", StringComparer.Ordinal) ? FarmhandTargetDiscovery.DiscoverRockSourceTargets(player) : null,
@@ -1650,7 +1651,7 @@ this.navigationApproachNative is null && this.navigationLifecycleTestAuthorizati
         Warps: Array.Empty<BridgeWarp>(), DoorTargets: null, SoilTiles: null, ToolSlots: Array.Empty<BridgeToolSlot>(),
         WateringCanFacts: null, RefillWateringCanTargets: null, ForageTargets: null, ItemTargets: null, CropTargets: null, PetBowlTargets: null, SlimeHutchTroughTargets: null,
         HarvestTargets: null, SeedTargets: null, FertilizerTargets: null, WoodFenceTargets: null, WoodFenceResultTargets: null,
-        CrabPotTargets: null, CrabPotResultTargets: null, CrabPotCollectTargets: null, BaitCrabPotTargets: null, BaitCrabPotResultTargets: null,
+        CrabPotPlacementTargets: null, CrabPotResultTargets: null, CrabPotTargets: null, BaitCrabPotResultTargets: null,
         DebrisTargets: null, RockSourceTargets: null, ClearHoeDirtTargets: null, ArtifactSpotTargets: null,
         ArtifactSpotResultTargets: null, ArtifactSpotFarmSourceCount: null, MachineTargets: null,
         TreeChopSourceTargets: null, TreeChopResultTargets: null, TreeStumpTargets: null, TreeSaplingTargets: null, WeedTargets: null, GrassTargets: null, BushTargets: null, FruitTreeTargets: null, ShakeTreeTargets: null, PedestalTargets: null, FenceGateTargets: null, CaskTargets: null, MannequinTargets: null, SignTargets: null, SiloTargets: null, LanternSlots: null, NpcRelationshipTargets: null, VillagerWhereabouts: null, HarvestWhereabouts: null, WateringWhereabouts: null, PetTargets: null, FarmAnimalPetTargets: null,
@@ -2980,16 +2981,21 @@ this.navigationApproachNative is null && this.navigationLifecycleTestAuthorizati
     /// </summary>
     internal const int AreaToolScanRadius = 5;
 
-    internal static string BuildBaitCrabPotTargetId(GameLocation location, int slot, int x, int y)
+    /// <summary>
+    /// The identity of ONE crab pot: location, tile and item id, and nothing that changes as the pot works. It used to
+    /// depend on the pack slot the bait sat in, or on which action was about to ask, so one pot answered to two ids.
+    /// </summary>
+    internal static string BuildCrabPotTargetId(GameLocation location, int x, int y)
     {
-        string raw = $"{location.NameOrUniqueName}:{slot}:{x},{y}:(O)710:(O)685:bait-crab-pot";
-        return $"bait_crab_pot_{Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(raw))).ToLowerInvariant()[..16]}";
+        string raw = $"{location.NameOrUniqueName}:{x},{y}:(O)710:crab-pot";
+        return $"crab_pot_{Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(raw))).ToLowerInvariant()[..16]}";
     }
 
-    internal static string BuildCrabPotTargetId(Farm farm, int slot, int x, int y)
+    /// <summary>The identity of a crab pot PLACEMENT SITE: the slot the pot comes from and the water tile it may go on.</summary>
+    internal static string BuildCrabPotPlacementTargetId(Farm farm, int slot, int x, int y)
     {
-        string raw = $"{farm.NameOrUniqueName}:{slot}:{x},{y}:(O)710:crab-pot";
-        return $"crab_pot_{Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(raw))).ToLowerInvariant()[..16]}";
+        string raw = $"{farm.NameOrUniqueName}:{slot}:{x},{y}:(O)710:crab-pot-placement";
+        return $"crab_pot_placement_{Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(raw))).ToLowerInvariant()[..16]}";
     }
 
     internal static string BuildFertilizerTargetId(StardewValley.GameLocation location, int slot, int x, int y, string qualifiedItemId)

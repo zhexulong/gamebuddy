@@ -92,13 +92,6 @@ public static class DiscoveryExclusionReasons
     public const string WrongHarvestMethod = "wrong_harvest_method";
 
     /// <summary>
-    /// <c>CrabPot.NeedsBait(Farmer)</c> is false because <c>bait.Value != null</c> (CrabPot.cs:64-71), and the drop-in
-    /// that fills a pot is gated on that same predicate (<c>CrabPot.performObjectDropInAction</c>, CrabPot.cs:239).
-    /// The pot already carries its bait.
-    /// </summary>
-    public const string AlreadyBaited = "already_baited";
-
-    /// <summary>
     /// The shop exists and its counter is here, but the game will not open it today: the resolved owner entry carries
     /// <c>ClosedMessage</c>, which <c>Utility.TryOpenShopMenu</c>'s location overload draws instead of opening a menu
     /// (<c>Utility.cs:4305-4317</c>: <c>if (shopOwnerData != null &amp;&amp; shopOwnerData.ClosedMessage != null)</c> →
@@ -129,7 +122,6 @@ public static class DiscoveryExclusionReasons
         AlreadyWatered,
         NotReady,
         WrongHarvestMethod,
-        AlreadyBaited,
         ShopClosedToday,
         ToolInsufficient,
     });

@@ -298,9 +298,9 @@ test("language-neutral schema and Host share closed shapes for every published s
       },
     ],
     [
-      "crabPotTargets",
+      "crabPotPlacementTargets",
       {
-        targetId: "crab_pot_deadbeef",
+        targetId: "crab_pot_placement_0123456789abcdef",
         location: "Farm",
         slot: 2,
         x: 10,
@@ -310,9 +310,23 @@ test("language-neutral schema and Host share closed shapes for every published s
       },
     ],
     [
+      "crabPotTargets",
+      {
+        targetId: "crab_pot_0123456789abcdef",
+        location: "Farm",
+        x: 10,
+        y: 12,
+        qualifiedItemId: "(O)710",
+        displayName: "Crab Pot",
+        ownerId: "1",
+        readyToCollect: false,
+        needsBait: true,
+      },
+    ],
+    [
       "crabPotResultTargets",
       {
-        targetId: "crab_pot_deadbeef",
+        targetId: "crab_pot_0123456789abcdef",
         location: "Farm",
         slot: 2,
         x: 10,
@@ -326,24 +340,9 @@ test("language-neutral schema and Host share closed shapes for every published s
       },
     ],
     [
-      "baitCrabPotTargets",
-      {
-        targetId: "crab_pot_deadbeef",
-        location: "Farm",
-        slot: 2,
-        x: 10,
-        y: 12,
-        qualifiedItemId: "(O)710",
-        displayName: "Crab Pot",
-        baitQualifiedItemId: "(O)685",
-        ownerId: "1",
-        baitStack: 1,
-      },
-    ],
-    [
       "baitCrabPotResultTargets",
       {
-        targetId: "crab_pot_deadbeef",
+        targetId: "crab_pot_0123456789abcdef",
         location: "Farm",
         slot: 2,
         x: 10,

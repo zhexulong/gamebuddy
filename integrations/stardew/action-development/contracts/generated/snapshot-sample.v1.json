@@ -61,7 +61,7 @@
       "reason": "the headless sample world does not construct this family"
     },
     {
-      "field": "crabPotTargets",
+      "field": "crabPotPlacementTargets",
       "reason": "the headless sample world does not construct this family"
     },
     {
@@ -69,11 +69,7 @@
       "reason": "the headless sample world does not construct this family"
     },
     {
-      "field": "crabPotCollectTargets",
-      "reason": "the headless sample world does not construct this family"
-    },
-    {
-      "field": "baitCrabPotTargets",
+      "field": "crabPotTargets",
       "reason": "the headless sample world does not construct this family"
     },
     {

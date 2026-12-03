@@ -837,7 +837,7 @@ internal sealed partial class ExecutionManager
             return this.RememberTerminal(requestId, executionId, ExecutionState.Rejected, "farm_required",
                 $"location={crabPotLocation.NameOrUniqueName}");
         Vector2 tile = new(targetX, targetY);
-        if (!string.Equals(BuildCrabPotTargetId(farm, slot, targetX, targetY), expectedTargetId, StringComparison.Ordinal)
+        if (!string.Equals(BuildCrabPotPlacementTargetId(farm, slot, targetX, targetY), expectedTargetId, StringComparison.Ordinal)
             || !StardewValley.Objects.CrabPot.IsValidCrabPotLocationTile(farm, targetX, targetY)
             || farm.objects.ContainsKey(tile))
             return this.RememberTerminal(requestId, executionId, ExecutionState.Rejected, "crab_pot_target_unavailable", $"target={targetX},{targetY};item={expectedQualifiedItemId};slot={liveSlot};named_slot={slot}");
@@ -904,12 +904,18 @@ internal sealed partial class ExecutionManager
         crabPot = null;
         bait = null;
         liveSlot = -1;
-        if (ResolveLiveSlot(Game1.player, expectedQualifiedItemId, AnyObject) is not { } held
+        // THE ITEM THIS ACTION ACCEPTS IS THE MOD'S OWN CONSTANT, resolved live and then checked against the caller's
+        // id, rather than a caller-supplied id looked up in the pack: `bait_crab_pot` accepts exactly one bait item
+        // (`FarmhandActionDefinitions.cs`'s `SlotItemTarget("(O)685")`), and the published `baitQualifiedItemId` is that
+        // same constant. Resolving by the caller's id first made the published value a read of the request.
+        if (ResolveLiveSlot(Game1.player, "(O)685", AnyObject) is not { } held
             || held.Item is not StardewValley.Object heldBait)
             return new TileTargetRefusal("bait_not_owned_in_slot", $"item={expectedQualifiedItemId};named_slot={namedSlot}");
         bait = heldBait;
         liveSlot = held.Slot;
         string evidence = $"target={targetX},{targetY};item={expectedQualifiedItemId};slot={liveSlot};named_slot={namedSlot}";
+        if (!string.Equals(heldBait.QualifiedItemId, expectedQualifiedItemId, StringComparison.Ordinal))
+            return new TileTargetRefusal("bait_not_owned_in_slot", $"{evidence};accepted=(O)685");
         Vector2 tile = new(targetX, targetY);
         if (!location.objects.TryGetValue(tile, out StardewValley.Object? placed))
             return new TileTargetRefusal("bait_crab_pot_target_unavailable", $"{evidence};{TileTargetRefusalClause.Field}{TileTargetRefusalClause.PotNotPresent}");
@@ -920,7 +926,7 @@ internal sealed partial class ExecutionManager
             return new TileTargetRefusal("bait_crab_pot_target_unavailable", $"{evidence};{TileTargetRefusalClause.Field}{TileTargetRefusalClause.PotNotOwned}");
         if (crabPot.bait.Value is not null)
             return new TileTargetRefusal("bait_crab_pot_target_unavailable", $"{evidence};{TileTargetRefusalClause.Field}{TileTargetRefusalClause.PotAlreadyBaited}");
-        return string.Equals(BuildBaitCrabPotTargetId(location, namedSlot, targetX, targetY), expectedTargetId, StringComparison.Ordinal)
+        return string.Equals(BuildCrabPotTargetId(location, targetX, targetY), expectedTargetId, StringComparison.Ordinal)
             ? null
             : new TileTargetRefusal("bait_crab_pot_target_unavailable", $"{evidence};{TileTargetRefusalClause.Field}{TileTargetRefusalClause.TargetIdChanged}");
     }
@@ -943,7 +949,7 @@ internal sealed partial class ExecutionManager
         finally { player.CurrentToolIndex = previousSlot; }
         int afterCount = CountQualifiedItem(player, expectedQualifiedItemId);
         bool succeeded = handled && crabPot.bait.Value?.QualifiedItemId == expectedQualifiedItemId && crabPot.owner.Value == player.UniqueMultiplayerID && afterCount == beforeCount - 1;
-        if (succeeded) { this.baitCrabPotResultTarget = new BridgeBaitCrabPotResultTarget(expectedTargetId, location.NameOrUniqueName, liveSlot, targetX, targetY, "(O)710", RequireDisplayName("(O)710"), expectedQualifiedItemId, crabPot.owner.Value.ToString(System.Globalization.CultureInfo.InvariantCulture), 1); this.baitCrabPotResultExecutionId = executionId; this.baitCrabPotResultRequestId = requestId; this.baitCrabPotResultRevision = this.revision; this.baitCrabPotResultDay = Game1.Date.TotalDays; }
+        if (succeeded) { this.baitCrabPotResultTarget = new BridgeBaitCrabPotResultTarget(expectedTargetId, location.NameOrUniqueName, liveSlot, targetX, targetY, "(O)710", RequireDisplayName("(O)710"), "(O)685", crabPot.owner.Value.ToString(System.Globalization.CultureInfo.InvariantCulture), 1); this.baitCrabPotResultExecutionId = executionId; this.baitCrabPotResultRequestId = requestId; this.baitCrabPotResultRevision = this.revision; this.baitCrabPotResultDay = Game1.Date.TotalDays; }
         string evidence = $"source={expectedQualifiedItemId};location={location.NameOrUniqueName};x={targetX};y={targetY};target={expectedTargetId};pot=(O)710;slot={liveSlot};named_slot={slot};owner={crabPot.owner.Value};bait_before=none;bait_after={crabPot.bait.Value?.QualifiedItemId ?? "none"};inventory_before={beforeCount};inventory_after={afterCount};actionable={(player.CanMove && Game1.activeClickableMenu is null && !Game1.eventUp).ToString().ToLowerInvariant()};active_execution=null";
         return this.SettlePostcondition(requestId, executionId, succeeded, "crab_pot_baited", "bait_crab_pot_postcondition_unavailable", evidence);
     }

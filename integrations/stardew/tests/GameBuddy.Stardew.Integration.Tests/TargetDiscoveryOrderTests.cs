@@ -118,7 +118,7 @@ public sealed class TargetDiscoveryOrderTests
                 Water(farm, x, y);
             world.PutInPackSlot(0, CrabPotId, 1);
 
-            List<BridgeCrabPotTarget> rows = Discover<BridgeCrabPotTarget>("DiscoverCrabPotTargets");
+            List<BridgeCrabPotPlacementTarget> rows = Discover<BridgeCrabPotPlacementTarget>("DiscoverCrabPotPlacementTargets");
             string published = string.Join(" ", rows.Select(row => $"{row.X},{row.Y}"));
 
             rows.Should().HaveCountGreaterThan(

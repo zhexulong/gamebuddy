@@ -92,7 +92,7 @@ internal sealed partial class ExecutionManager
             || placed is not StardewValley.Objects.CrabPot crabPot
             || crabPot.QualifiedItemId != "(O)710"
             || crabPot.owner.Value != player.UniqueMultiplayerID
-            || !string.Equals(BuildCollectCrabPotTargetId(location, targetX, targetY), expectedTargetId, StringComparison.Ordinal))
+            || !string.Equals(BuildCrabPotTargetId(location, targetX, targetY), expectedTargetId, StringComparison.Ordinal))
             return this.RememberTerminal(requestId, executionId, ExecutionState.Rejected, "crab_pot_target_changed", $"target={targetX},{targetY}");
         if (!crabPot.readyForHarvest.Value || crabPot.tileIndexToShow != 714 || crabPot.heldObject.Value is null)
             return this.RememberTerminal(requestId, executionId, ExecutionState.Rejected, "crab_pot_not_ready", $"target={targetX},{targetY};ready={crabPot.readyForHarvest.Value.ToString().ToLowerInvariant()};tile_index={crabPot.tileIndexToShow};held={(crabPot.heldObject.Value is null ? "none" : crabPot.heldObject.Value.QualifiedItemId)};bait={(crabPot.bait.Value?.QualifiedItemId ?? "none")}");
@@ -123,7 +123,7 @@ internal sealed partial class ExecutionManager
             || placed is not StardewValley.Objects.CrabPot crabPot
             || crabPot.QualifiedItemId != "(O)710"
             || crabPot.owner.Value != player.UniqueMultiplayerID
-            || !string.Equals(BuildCollectCrabPotTargetId(location, targetX, targetY), expectedTargetId, StringComparison.Ordinal))
+            || !string.Equals(BuildCrabPotTargetId(location, targetX, targetY), expectedTargetId, StringComparison.Ordinal))
             return this.RememberTerminal(requestId, executionId, ExecutionState.Rejected, "crab_pot_target_changed", $"target={targetX},{targetY}");
         if (!crabPot.readyForHarvest.Value || crabPot.tileIndexToShow != 714 || crabPot.heldObject.Value is null)
             return this.RememberTerminal(requestId, executionId, ExecutionState.Rejected, "crab_pot_not_ready", $"target={targetX},{targetY};ready={crabPot.readyForHarvest.Value.ToString().ToLowerInvariant()};tile_index={crabPot.tileIndexToShow};held={(crabPot.heldObject.Value is null ? "none" : crabPot.heldObject.Value.QualifiedItemId)};bait={(crabPot.bait.Value?.QualifiedItemId ?? "none")}");
@@ -170,12 +170,6 @@ internal sealed partial class ExecutionManager
             && delivered is >= 1 and <= 2;
         string evidence = $"location={location.NameOrUniqueName};target={expectedTargetId};tile={targetX},{targetY};pot=(O)710;owner={crabPot.owner.Value};output={outputQualifiedItemId};stack_delivered={delivered.ToString(CultureInfo.InvariantCulture)};inventory_before={inventoryBefore};inventory_after={inventoryAfter};held_after={(crabPot.heldObject.Value?.QualifiedItemId ?? "none")};ready_after={crabPot.readyForHarvest.Value.ToString().ToLowerInvariant()};tile_index_after={crabPot.tileIndexToShow};bait_after={(crabPot.bait.Value?.QualifiedItemId ?? "none")};pot_retained={potRetained.ToString().ToLowerInvariant()};native_handled={nativeHandled.ToString().ToLowerInvariant()};native_entry=GameLocation.checkAction;CrabPot.checkForAction;fishing_experience_before={fishingExperienceBefore};fishing_experience_after={fishingExperienceAfter}";
         return this.SettlePostcondition(requestId, executionId, collected, "crab_pot_output_collected", "crab_pot_output_collect_postcondition_unavailable", evidence);
-    }
-
-    internal static string BuildCollectCrabPotTargetId(StardewValley.GameLocation location, int x, int y)
-    {
-        string raw = $"{location.NameOrUniqueName}:{x},{y}:(O)710:collect-crab-pot";
-        return $"collect_crab_pot_{Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(raw))).ToLowerInvariant()[..16]}";
     }
 
     /// <summary>

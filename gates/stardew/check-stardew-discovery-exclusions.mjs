@@ -95,7 +95,6 @@ export const STATE_MEMBERS = Object.freeze({
   already_watered: ["isWatered()", ".watered.Value", "waterSpots["],
   not_ready: ["readyForHarvest()", "daysOfConstructionLeft.Value"],
   wrong_harvest_method: ["GetHarvestMethod()"],
-  already_baited: ["bait.Value"],
   shop_closed_today: ["ClosedMessage"],
   tool_insufficient: ["upgradeLevel.Value"],
 });

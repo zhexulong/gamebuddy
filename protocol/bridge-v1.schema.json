@@ -1591,7 +1591,6 @@
             "harvestTargets",
             "petBowlTargets",
             "slimeHutchTroughTargets",
-            "baitCrabPotTargets",
             "animalDoorTargets",
             "buildingChestTargets",
             "fishPondTargets",
@@ -1613,7 +1612,6 @@
             "already_watered",
             "not_ready",
             "wrong_harvest_method",
-            "already_baited",
             "shop_closed_today",
             "tool_insufficient"
           ],
@@ -3163,10 +3161,10 @@
           },
           "maxItems": 1
         },
-        "crabPotTargets": {
+        "crabPotPlacementTargets": {
           "type": "array",
           "items": {
-            "$ref": "#/$defs/crabPotTarget"
+            "$ref": "#/$defs/crabPotPlacementTarget"
           },
           "maxItems": 16
         },
@@ -3177,24 +3175,17 @@
           },
           "maxItems": 1
         },
-        "crabPotCollectTargets": {
+        "crabPotTargets": {
           "type": "array",
           "items": {
-            "$ref": "#/$defs/crabPotCollectTarget"
-          },
-          "maxItems": 16
-        },
-        "baitCrabPotTargets": {
-          "type": "array",
-          "items": {
-            "$ref": "#/$defs/baitCrabPotTarget"
+            "$ref": "#/$defs/crabPotTarget"
           },
           "maxItems": 16
         },
         "baitCrabPotResultTargets": {
           "type": "array",
           "items": {
-            "$ref": "#/$defs/baitCrabPotTarget"
+            "$ref": "#/$defs/baitCrabPotResultTarget"
           },
           "maxItems": 1
         },
@@ -4325,7 +4316,7 @@
         }
       }
     },
-    "crabPotTarget": {
+    "crabPotPlacementTarget": {
       "type": "object",
       "additionalProperties": false,
       "required": [
@@ -4344,7 +4335,8 @@
           "maxLength": 128
         },
         "targetId": {
-          "$ref": "#/$defs/opaqueId"
+          "type": "string",
+          "pattern": "^crab_pot_placement_[a-f0-9]{16}$"
         },
         "location": {
           "type": "string",
@@ -4364,6 +4356,65 @@
         },
         "qualifiedItemId": {
           "const": "(O)710"
+        }
+      }
+    },
+    "crabPotTarget": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "targetId",
+        "location",
+        "x",
+        "y",
+        "qualifiedItemId",
+        "displayName",
+        "ownerId",
+        "readyToCollect",
+        "needsBait"
+      ],
+      "properties": {
+        "displayName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128
+        },
+        "targetId": {
+          "type": "string",
+          "pattern": "^crab_pot_[a-f0-9]{16}$"
+        },
+        "location": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256
+        },
+        "x": {
+          "$ref": "#/$defs/tile"
+        },
+        "y": {
+          "$ref": "#/$defs/tile"
+        },
+        "qualifiedItemId": {
+          "const": "(O)710"
+        },
+        "ownerId": {
+          "type": "string",
+          "pattern": "^[0-9]{1,20}$"
+        },
+        "readyToCollect": {
+          "type": "boolean"
+        },
+        "outputQualifiedItemId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128
+        },
+        "outputStack": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "needsBait": {
+          "type": "boolean"
         }
       }
     },
@@ -4566,7 +4617,7 @@
         }
       }
     },
-    "baitCrabPotTarget": {
+    "baitCrabPotResultTarget": {
       "type": "object",
       "additionalProperties": false,
       "required": [
@@ -4618,54 +4669,6 @@
         },
         "baitStack": {
           "const": 1
-        }
-      }
-    },
-    "crabPotCollectTarget": {
-      "type": "object",
-      "additionalProperties": false,
-      "required": [
-        "targetId",
-        "location",
-        "x",
-        "y",
-        "qualifiedItemId",
-        "outputQualifiedItemId",
-        "outputStack",
-        "displayName"
-      ],
-      "properties": {
-        "displayName": {
-          "type": "string",
-          "minLength": 1,
-          "maxLength": 128
-        },
-        "targetId": {
-          "type": "string",
-          "pattern": "^collect_crab_pot_[a-f0-9]{16}$"
-        },
-        "location": {
-          "type": "string",
-          "minLength": 1,
-          "maxLength": 256
-        },
-        "x": {
-          "$ref": "#/$defs/tile"
-        },
-        "y": {
-          "$ref": "#/$defs/tile"
-        },
-        "qualifiedItemId": {
-          "const": "(O)710"
-        },
-        "outputQualifiedItemId": {
-          "type": "string",
-          "minLength": 1,
-          "maxLength": 128
-        },
-        "outputStack": {
-          "type": "integer",
-          "minimum": 1
         }
       }
     },

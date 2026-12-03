@@ -4,16 +4,19 @@ import { publishedActionRegistrations } from "./lib/stardew-native-smoke-harness
 import { runBaitCrabPotSmoke } from "./run-stardew-native-local-player-bait-crab-pot-smoke.mjs";
 
 const target = {
-  targetId: "bait-target",
+  targetId: "crab_pot_0123456789abcdef",
   x: 2,
   y: 1,
-  slot: 4,
   location: "Farm",
   qualifiedItemId: "(O)710",
-  baitQualifiedItemId: "(O)685",
-  baitStack: 1,
+  displayName: "Crab Pot",
   ownerId: "owner",
+  readyToCollect: false,
+  needsBait: true,
 };
+
+/** The bait's pack slot: PACK state, which the pot row no longer claims. */
+const bait = { slot: 4, qualifiedItemId: "(O)685", displayName: "Bait", stack: 1 };
 
 const config = {
   DeniedActions: [],
@@ -40,7 +43,8 @@ test("bait-crab-pot runner uses shared dispatch and fresh result reread", async 
     actionable: true,
     activeExecution: null,
     capabilities: ["cancel_active_execution", "bait_crab_pot"],
-    baitCrabPotTargets: [target],
+    inventoryItemFacts: [bait],
+    crabPotTargets: [target],
     baitCrabPotResultTargets: [],
   };
   const client = {
@@ -64,13 +68,26 @@ test("bait-crab-pot runner uses shared dispatch and fresh result reread", async 
         x: 2,
         y: 1,
         expectedQualifiedItemId: "(O)685",
-        expectedTargetId: "bait-target",
+        expectedTargetId: target.targetId,
       });
       snapshot = {
         ...snapshot,
         revision: 2,
-        baitCrabPotTargets: [],
-        baitCrabPotResultTargets: [target],
+        crabPotTargets: [{ ...target, needsBait: false }],
+        baitCrabPotResultTargets: [
+          {
+            targetId: target.targetId,
+            location: target.location,
+            slot: bait.slot,
+            x: target.x,
+            y: target.y,
+            qualifiedItemId: "(O)710",
+            displayName: "Crab Pot",
+            baitQualifiedItemId: "(O)685",
+            ownerId: "owner",
+            baitStack: 1,
+          },
+        ],
       };
       client.state.snapshot = snapshot;
       return {
@@ -81,7 +98,7 @@ test("bait-crab-pot runner uses shared dispatch and fresh result reread", async 
         revision: 2,
         evidence: {
           detail:
-            "source=(O)685;pot=(O)710;bait_before=none;bait_after=(O)685;x=2;y=1;target=bait-target;slot=4;inventory_before=1;inventory_after=0;owner=owner",
+            "source=(O)685;pot=(O)710;bait_before=none;bait_after=(O)685;x=2;y=1;target=crab_pot_0123456789abcdef;slot=4;inventory_before=1;inventory_after=0;owner=owner",
         },
       };
     },
@@ -90,5 +107,5 @@ test("bait-crab-pot runner uses shared dispatch and fresh result reread", async 
   const result = await runBaitCrabPotSmoke(client, [], config, { terminalTimeoutMs: 1_000 });
   assert.equal(result.state, "passed");
   assert.equal(result.receipt.reasonCode, "crab_pot_baited");
-  assert.equal(result.result.targetId, "bait-target");
+  assert.equal(result.result.targetId, "crab_pot_0123456789abcdef");
 });

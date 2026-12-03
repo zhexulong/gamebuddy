@@ -166,6 +166,7 @@ public sealed class TargetFamilyRoundTripTests
     private static readonly IReadOnlyDictionary<string, string> UnmeasuredFamilies = new Dictionary<string, string>(StringComparer.Ordinal)
     {
         ["waterTargets"] = "newer than the recorded measurement: no live run has published it yet, so its share of the observation payload is not measured",
+        ["crabPotPlacementTargets"] = "the crab-pot placement family was renamed from `crabPotTargets` when the pot OBJECT took that name back; the recorded measurement still carries the old row, so no share of the payload exists under this name yet",
         ["wildTreeSaplingTargets"] = "newer than the recorded measurement: no live run has published it yet, so its share of the observation payload is not measured",
         ["mossyTreeTargets"] = "newer than the recorded measurement: no live run has published it yet, so its share of the observation payload is not measured",
     };
@@ -175,14 +176,13 @@ public sealed class TargetFamilyRoundTripTests
         ["animalDoorTargets"] = "a Building whose Data/Buildings row declares an animal door; the asset is not loaded here",
         ["animalProductTargets"] = "a FarmAnimal with produce data from Data/FarmAnimals; the asset is not loaded here",
         ["artifactSpotTargets"] = "an Object (O)590 on a map tile that isTilePassable on one side; the harness map declares no passability properties",
-        ["baitCrabPotTargets"] = "a placed CrabPot (O)710 object plus a (O)685 bait stack; the pot's rules come from Data/BigCraftables",
+        ["crabPotPlacementTargets"] = "a currentLocation of type Farm holding a (O)710 stack; TargetFamilyWorld builds a plain GameLocation",
         ["buildingChestTargets"] = "a Building whose Data/Buildings row declares Chests; the asset is not loaded here",
         ["bushTargets"] = "a Bush terrain feature; re-measured 2026-11-08, `harvest_bush` publishes its row and passes its own target check, and the body that follows throws in `InstanceGame.IsMainInstance` - the XNA `GameRunner.instance` this process cannot construct - so the `Data/WildTrees` load the reason used to name is not reached before that, and the remaining blocker is the game object rather than the asset",
         ["caskTargets"] = "a Cask object whose ageing rules come from Data/BigCraftables; the asset is not loaded here",
         ["colorTargets"] = "a Chest carrying a DiscreteColorPicker colour; Chest.owner/playerChest are set, the palette state is not",
         ["cookingRecipeTargets"] = "Data/CookingRecipes; the asset is not loaded here",
-        ["crabPotCollectTargets"] = "a placed CrabPot holding harvested output; the pot's rules come from Data/BigCraftables",
-        ["crabPotTargets"] = "a currentLocation of type Farm holding a (O)710 stack; TargetFamilyWorld builds a plain GameLocation",
+        ["crabPotTargets"] = "a placed CrabPot (O)710 object; the pot's rules come from Data/BigCraftables, and the object family now reports every owned pot whatever state it is in (collectable, needs bait, or soaking)",
         ["craftingRecipeTargets"] = "Data/CraftingRecipes; the asset is not loaded here",
         ["dailyQuestTargets"] = "Game1.questOfTheDay, which only a save load populates",
         ["debrisTargets"] = "a ResourceClump in the location's resourceClumps layer is CONSTRUCTIBLE now (TargetFamilyWorld.PlaceResourceClump) and both its actions reach the native swing; what stops the round trip is the drop: `ResourceClump.destroy` calls `ItemRegistry.Create(\"(O)709\")`, and the item type-definition registry is populated from the game's Data/Objects at startup, so a process without it throws RequireTypeDefinition(\"(O)\"); measured 2026-11-08 as KeyNotFoundException after the target check",
@@ -365,7 +365,7 @@ public sealed class TargetFamilyRoundTripTests
             + "floor of 5 was the honest reading of 2026-11-01, and `break_rock`/`clear_hoedirt` joined it on 2026-11-08 "
             + "when four missing facts on the probe farmer were fixed");
         undriven.Should().BeLessThanOrEqualTo(
-            65,
+            64,
             "the undriven count may not rise without a new named blocker: the eleven families this file used to call "
             + "driven moved here when the probe stopped counting refusals as passes, and each one names the native "
             + "surface its handler reaches after the target check - `waterTargets`, `wildTreeSaplingTargets`, and "
@@ -382,7 +382,7 @@ public sealed class TargetFamilyRoundTripTests
             + $"known-drift {knownDrift}, undriven {undriven} families, undriven pairs {UndrivenPairs.Count}";
         report.Should().Be(
             $"driven 7 pairs over {drivenFamilies} of {declaredFamilies.Count} families, known-drift 0, "
-            + "undriven 65 families, undriven pairs 2",
+            + "undriven 64 families, undriven pairs 2",
             "the counts are the ratchet; a change here is a change to what this gate covers");
     }
 

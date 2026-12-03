@@ -2144,38 +2144,22 @@ internal sealed partial class FarmhandTargetDiscovery
             row => new TargetCandidate(row.X, row.Y, row.Slot));
     }
 
-    internal static IReadOnlyList<BridgeBaitCrabPotTarget> DiscoverBaitCrabPotTargets(Farmer player, DiscoveryExclusionRecorder exclusions)
+    /// <summary>
+    /// Every standard crab pot this actor owns within the discovery radius: ONE row per pot, in whatever state it is in.
+    ///
+    /// <para>
+    /// This replaced two lists that split ONE engine object by which action could act on it - a mature-output list for
+    /// <c>collect_crab_pot_output</c> and a baitable list per bait slot for <c>bait_crab_pot</c>. The engine has one
+    /// object (<c>CrabPot</c>) and the state that decides the action rides the row now, so a pot that is soaking (baited,
+    /// no output yet) is visible rather than absent, and a pot's identity no longer depends on which pack slot happens to
+    /// hold the bait.
+    /// </para>
+    /// </summary>
+    internal static IReadOnlyList<BridgeCrabPotTarget> DiscoverCrabPotTargets(Farmer player)
     {
         GameLocation? location = player.currentLocation;
-        if (location is null) return Array.Empty<BridgeBaitCrabPotTarget>();
-        List<BridgeBaitCrabPotTarget> result = new();
-        foreach ((StardewValley.Item? item, int slot) in player.Items.Select((item, slot) => (item, slot)))
-        {
-            if (item is not StardewValley.Object bait || bait.QualifiedItemId != "(O)685" || bait.Stack <= 0) continue;
-            foreach (KeyValuePair<Vector2, StardewValley.Object> pair in location.objects.Pairs)
-            {
-                Vector2 tile = pair.Key;
-                StardewValley.Object placed = pair.Value;
-                if (result.Count >= 16) return result;
-                if (placed is not StardewValley.Objects.CrabPot crabPot || crabPot.QualifiedItemId != "(O)710" || crabPot.owner.Value != player.UniqueMultiplayerID || !IsPublishedTargetTileInRadius(player, (int)tile.X, (int)tile.Y, ExecutionManager.TargetDiscoveryRadius)) continue;
-                // `CrabPot.NeedsBait` is false for a pot that already carries bait (CrabPot.cs:64-71), and the drop-in
-                // that fills one is gated on that same predicate (:239). The pot exists and is not a bait target.
-                if (crabPot.bait.Value is not null)
-                {
-                    exclusions.Record("baitCrabPotTargets", DiscoveryExclusionReasons.AlreadyBaited);
-                    continue;
-                }
-                result.Add(new BridgeBaitCrabPotTarget(ExecutionManager.BuildBaitCrabPotTargetId(location, slot, (int)tile.X, (int)tile.Y), location.NameOrUniqueName, slot, (int)tile.X, (int)tile.Y, "(O)710", ExecutionManager.RequireDisplayName("(O)710"), "(O)685", crabPot.owner.Value.ToString(System.Globalization.CultureInfo.InvariantCulture), 1));
-            }
-        }
-        return result;
-    }
-
-    internal static IReadOnlyList<BridgeCrabPotCollectTarget> DiscoverCrabPotCollectTargets(Farmer player)
-    {
-        GameLocation? location = player.currentLocation;
-        if (location is null) return Array.Empty<BridgeCrabPotCollectTarget>();
-        List<BridgeCrabPotCollectTarget> result = new();
+        if (location is null) return Array.Empty<BridgeCrabPotTarget>();
+        List<BridgeCrabPotTarget> result = new();
         foreach (KeyValuePair<Vector2, StardewValley.Object> pair in location.objects.Pairs)
         {
             if (result.Count >= 16) break;
@@ -2183,33 +2167,47 @@ internal sealed partial class FarmhandTargetDiscovery
             if (pair.Value is not StardewValley.Objects.CrabPot crabPot
                 || crabPot.QualifiedItemId != "(O)710"
                 || crabPot.owner.Value != player.UniqueMultiplayerID
-                || !crabPot.readyForHarvest.Value
-                || crabPot.tileIndexToShow != 714
-                || crabPot.heldObject.Value is null
                 || !IsPublishedTargetTileInRadius(player, (int)tile.X, (int)tile.Y, ExecutionManager.TargetDiscoveryRadius))
                 continue;
-            result.Add(new BridgeCrabPotCollectTarget(
-                ExecutionManager.BuildCollectCrabPotTargetId(location, (int)tile.X, (int)tile.Y),
+            // `CrabPot.NeedsBait` is false for a pot that already carries bait (CrabPot.cs:64-71), and the drop-in that
+            // fills one is gated on that same predicate (:239): the two states are the pot's own, read here rather than
+            // re-derived.
+            bool readyToCollect = crabPot.readyForHarvest.Value && crabPot.tileIndexToShow == 714 && crabPot.heldObject.Value is not null;
+            StardewValley.Object? output = readyToCollect ? crabPot.heldObject.Value : null;
+            result.Add(new BridgeCrabPotTarget(
+                ExecutionManager.BuildCrabPotTargetId(location, (int)tile.X, (int)tile.Y),
                 location.NameOrUniqueName,
                 (int)tile.X,
                 (int)tile.Y,
                 "(O)710",
                 ExecutionManager.RequireDisplayName("(O)710"),
-                crabPot.heldObject.Value.QualifiedItemId,
-                Math.Max(1, crabPot.heldObject.Value.Stack)));
+                crabPot.owner.Value,
+                readyToCollect,
+                output?.QualifiedItemId,
+                output is null ? null : Math.Max(1, output.Stack),
+                crabPot.bait.Value is null));
         }
         return result;
     }
 
-    internal static IReadOnlyList<BridgeCrabPotTarget> DiscoverCrabPotTargets(Farmer player)
+    /// <summary>
+    /// The water tiles a crab pot may be PLACED on: the target channel of <c>place_crab_pot</c>, one row per pack slot that
+    /// holds a pot and the legal tile nearest to the actor.
+    ///
+    /// <para>
+    /// A placement site is not the pot object, which is why this family is named for the tile: it used to be called
+    /// <c>crabPotTargets</c> and gave the object family its name back.
+    /// </para>
+    /// </summary>
+    internal static IReadOnlyList<BridgeCrabPotPlacementTarget> DiscoverCrabPotPlacementTargets(Farmer player)
     {
-        if (player.currentLocation is not Farm farm) return Array.Empty<BridgeCrabPotTarget>();
-        return NearestFirstRadiusWindowRows<BridgeCrabPotTarget>(
+        if (player.currentLocation is not Farm farm) return Array.Empty<BridgeCrabPotPlacementTarget>();
+        return NearestFirstRadiusWindowRows<BridgeCrabPotPlacementTarget>(
             player,
             source => source.QualifiedItemId == "(O)710" && source.Stack > 0,
             RadiusWindowRowBudget,
             (_, slot, x, y) => StardewValley.Objects.CrabPot.IsValidCrabPotLocationTile(farm, x, y)
-                ? new BridgeCrabPotTarget(ExecutionManager.BuildCrabPotTargetId(farm, slot, x, y), farm.NameOrUniqueName, slot, x, y, "(O)710", ExecutionManager.RequireDisplayName("(O)710"))
+                ? new BridgeCrabPotPlacementTarget(ExecutionManager.BuildCrabPotPlacementTargetId(farm, slot, x, y), farm.NameOrUniqueName, slot, x, y, "(O)710", ExecutionManager.RequireDisplayName("(O)710"))
                 : null,
             row => new TargetCandidate(row.X, row.Y, row.Slot));
     }

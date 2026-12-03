@@ -55,7 +55,7 @@ public sealed class RadiusWindowBudgetAuthorityTests
     private static readonly (string Family, int Cap)[] BudgetedFamilies =
     {
         ("woodFenceTargets", FarmhandTargetDiscovery.RadiusWindowRowBudget),
-        ("crabPotTargets", FarmhandTargetDiscovery.RadiusWindowRowBudget),
+        ("crabPotPlacementTargets", FarmhandTargetDiscovery.RadiusWindowRowBudget),
         ("fertilizerTargets", FarmhandTargetDiscovery.FertilizerRowBudget),
         ("worldObjectTargets", ExecutionManager.WorldObjectTargetFamilyLimit),
     };

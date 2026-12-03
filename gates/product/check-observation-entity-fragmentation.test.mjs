@@ -25,7 +25,7 @@ function withSchemaProps(propNames, fn) {
   }
 }
 
-test("detects crop/hoe_dirt/tree/crab_pot action fragmentation on current schema", () => {
+test("detects crop/hoe_dirt/tree action fragmentation on current schema", () => {
   const report = evaluateEntityFragmentation({ root: REPO_ROOT });
   assert.equal(report.blocked, null);
   const entities = new Set(report.findings.map((f) => f.entity));
@@ -44,10 +44,28 @@ test("detects scytheCropTargets regression if crop is split three ways again", (
 });
 
 test("passes cleanly once fragmented families consolidate into one family per entity", () => {
+  withSchemaProps(
+    ["cropTargets", "soilTiles", "treeChopSourceTargets", "crabPotTargets", "crabPotPlacementTargets"],
+    (root) => {
+      const report = evaluateEntityFragmentation({ root });
+      assert.equal(report.blocked, null);
+      assert.deepEqual(report.findings, []);
+      assert.equal(report.placementSites, 1);
+    },
+  );
+});
+
+/**
+ * A PLACEMENT SITE IS NOT THE OBJECT, and the declaration that says so must not outlive the family it names: a rename
+ * that leaves `placementSites` naming the old family reddens instead of quietly grouping the site with the objects again.
+ */
+test("a declared placement site that is not in the schema reds by name", () => {
   withSchemaProps(["cropTargets", "soilTiles", "treeChopSourceTargets", "crabPotTargets"], (root) => {
     const report = evaluateEntityFragmentation({ root });
-    assert.equal(report.blocked, null);
-    assert.deepEqual(report.findings, []);
+    assert.deepEqual(
+      report.findings.map((finding) => `${finding.code}:${finding.families.join(",")}`),
+      ["declared_placement_site_absent:crabPotPlacementTargets"],
+    );
   });
 });
 

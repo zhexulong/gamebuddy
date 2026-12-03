@@ -214,8 +214,7 @@ export const DISCOVERY_COLLECTIONS = Object.freeze({
   DiscoverWoodFenceResultTargets: { mustRead: ["objects"] },
   DiscoverCrabPotResultTargets: { mustRead: ["objects"] },
   DiscoverBaitCrabPotResultTargets: { mustRead: ["objects"] },
-  DiscoverBaitCrabPotTargets: { mustRead: ["objects"] },
-  DiscoverCrabPotCollectTargets: { mustRead: ["objects"] },
+  DiscoverCrabPotTargets: { mustRead: ["objects"] },
   DiscoverClearHoeDirtTargets: { mustRead: ["objects", "terrainFeatures"] },
   DiscoverArtifactSpotTargets: { mustRead: ["objects", "terrainFeatures"] },
   DiscoverArtifactSpotResultTargets: { mustRead: ["objects", "terrainFeatures"] },
@@ -298,7 +297,7 @@ export const DISCOVERY_COLLECTIONS = Object.freeze({
     mustRead: [],
     why: "the trough is a fixed column of the `SlimeHutch`'s own `waterSpots`, a landmark rather than a collection member",
   },
-  DiscoverCrabPotTargets: {
+  DiscoverCrabPotPlacementTargets: {
     mustRead: [],
     why: "publishes EMPTY farm tiles for a pot to be placed in; occupancy is the game's own `CrabPot.IsValidCrabPotLocationTile`, and no collection member is published",
   },

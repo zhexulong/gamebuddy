@@ -607,21 +607,30 @@ public sealed record BridgeWoodFenceTarget(string TargetId, string Location, int
 
 public sealed record BridgeWoodFenceResultTarget(string TargetId, string Location, int Slot, int X, int Y, string QualifiedItemId, string DisplayName, bool IsFence, bool IsGate, float Health, float MaxHealth);
 
-public sealed record BridgeCrabPotTarget(string TargetId, string Location, int Slot, int X, int Y, string QualifiedItemId, string DisplayName);
+public sealed record BridgeCrabPotPlacementTarget(string TargetId, string Location, int Slot, int X, int Y, string QualifiedItemId, string DisplayName);
 
 public sealed record BridgeCrabPotOverlayTile(int X, int Y, int Count);
 
 public sealed record BridgeCrabPotResultTarget(string TargetId, string Location, int Slot, int X, int Y, string QualifiedItemId, string DisplayName, long OwnerId, float OffsetX, float OffsetY, IReadOnlyList<BridgeCrabPotOverlayTile> OverlayTiles);
 
 /// <summary>
-/// A live mature crab pot the companion may collect from: required by
-/// collect_crab_pot_output, which otherwise has no discovery channel and could
-/// never be reached by its own advertised capability. Carries only stable
-/// local values; production alone calls the native interaction.
+/// A standard crab pot the current local player owns: ONE row per pot, whatever state it is in.
+///
+/// <para>
+/// <c>collect_crab_pot_output</c>, <c>bait_crab_pot</c> and a bare look all address the same engine object
+/// (<c>CrabPot</c>), so they read the same row; the state that decides which of them is possible is stated by
+/// <c>ReadyToCollect</c>/<c>NeedsBait</c> rather than by which list the pot appears in. The row therefore exists for a
+/// pot that is neither ready nor baitable too - a baited pot soaking - which is a state the companion previously could
+/// not see at all.
+/// </para>
+///
+/// <para>
+/// <c>NeedsBait</c> is a fact about the POT, not about the pack: whether the pack holds bait is a separate question the
+/// action's own declared effect answers (<c>bait_not_owned_in_slot</c>), so a pot that needs bait is still reported
+/// when the pack carries none.
+/// </para>
 /// </summary>
-public sealed record BridgeCrabPotCollectTarget(string TargetId, string Location, int X, int Y, string QualifiedItemId, string DisplayName, string OutputQualifiedItemId, int OutputStack);
-
-public sealed record BridgeBaitCrabPotTarget(string TargetId, string Location, int Slot, int X, int Y, string QualifiedItemId, string DisplayName, string BaitQualifiedItemId, string OwnerId, int BaitStack);
+public sealed record BridgeCrabPotTarget(string TargetId, string Location, int X, int Y, string QualifiedItemId, string DisplayName, long OwnerId, bool ReadyToCollect, [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? OutputQualifiedItemId, [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] int? OutputStack, bool NeedsBait);
 
 public sealed record BridgeBaitCrabPotResultTarget(string TargetId, string Location, int Slot, int X, int Y, string QualifiedItemId, string DisplayName, string BaitQualifiedItemId, string OwnerId, int BaitStack);
 
@@ -1103,10 +1112,9 @@ public sealed record BridgeSnapshot(
     IReadOnlyList<BridgeFertilizerTarget>? FertilizerTargets,
     IReadOnlyList<BridgeWoodFenceTarget>? WoodFenceTargets,
     IReadOnlyList<BridgeWoodFenceResultTarget>? WoodFenceResultTargets,
-    IReadOnlyList<BridgeCrabPotTarget>? CrabPotTargets,
+    IReadOnlyList<BridgeCrabPotPlacementTarget>? CrabPotPlacementTargets,
     IReadOnlyList<BridgeCrabPotResultTarget>? CrabPotResultTargets,
-    IReadOnlyList<BridgeCrabPotCollectTarget>? CrabPotCollectTargets,
-    IReadOnlyList<BridgeBaitCrabPotTarget>? BaitCrabPotTargets,
+    IReadOnlyList<BridgeCrabPotTarget>? CrabPotTargets,
     IReadOnlyList<BridgeBaitCrabPotResultTarget>? BaitCrabPotResultTargets,
     IReadOnlyList<BridgeDebrisTarget>? DebrisTargets,
     IReadOnlyList<BridgeRockSourceTarget>? RockSourceTargets,

@@ -1716,7 +1716,7 @@ export const DECLARED_ACTION_TOOL_DESCRIPTIONS: Readonly<Record<StardewDescripto
     collect_building_chest_output:
       "Take what a building's OWN output chest holds, such as a Mill's flour or a Junimo Hut's crops. Stand within reach of the building first. Read the opaque target id, its tile and `stackCount` from the `buildingChestTargets` entries of the most recent observation. A chest holding two or more stacks is refused by name (building_chest_requires_menu), because the native branch would open a container menu this action does not drive; otherwise the Mod asserts the stack left the chest AND arrived in the pack.",
     collect_crab_pot_output:
-      "Collect the ready output of one live adjacent baited Crab Pot. x, y and expectedTargetId must be copied exactly from the crabPotCollectTargets entries of the MOST RECENT observe result for the current location (never invent or guess coordinates). The Mod re-checks that the pot is really harvest-ready and visually ready before calling the native interaction, so an immature or unbaited pot is rejected rather than torn down. Returns crab_pot_output_collected.",
+      "Collect the ready output of one live adjacent baited Crab Pot. x, y and expectedTargetId must be copied exactly from the `crabPotTargets` entries of the MOST RECENT observe result for the current location (never invent or guess coordinates), choosing a pot whose row states `有货`. The Mod re-checks that the pot is really harvest-ready and visually ready before calling the native interaction, so an immature or unbaited pot is rejected rather than torn down. Returns crab_pot_output_collected.",
     color_placed_object:
       "Repaint one placed chest with one of the game's own 21 palette colours. Read the opaque target id, its tile (`x`, `y`) and the `color` it already carries from the `colorTargets` entries of the most recent observation, then name the palette index (`colorSelection`) it should carry. Only palette colours are writable, so no RGB value is accepted, and a repaint to the colour it already carries is refused by name instead of being reported as a change.",
     cook_recipe:
@@ -2107,7 +2107,7 @@ export function createStardewActionTools(
       name: STARDEW_ACTION_TOOL_NAMES.place_crab_pot,
       label: "Place Stardew Crab Pot",
       description:
-        "Place only a qualified (O)710 Crab Pot on a fresh valid Farm water tile. slot, x, y, expectedQualifiedItemId and expectedTargetId must be copied exactly from the crabPotTargets entries of the MOST RECENT observe result for the current location (never invent or guess coordinates). Native Crab Pot evidence determines completion.",
+        "Place only a qualified (O)710 Crab Pot on a fresh valid Farm water tile. slot, x, y, expectedQualifiedItemId and expectedTargetId must be copied exactly from the `crabPotPlacementTargets` entries of the MOST RECENT observe result for the current location (never invent or guess coordinates). Native Crab Pot evidence determines completion.",
       parameters: Type.Object({
         slot: TOOL_SLOT_SCHEMA,
         x: TILE_COORDINATE_SCHEMA,
@@ -2133,7 +2133,7 @@ export function createStardewActionTools(
       name: STARDEW_ACTION_TOOL_NAMES.bait_crab_pot,
       label: "Bait Stardew Crab Pot",
       description:
-        "Attach exactly one live owned (O)685 Bait to a fresh adjacent unbaited current-player-owned (O)710 Crab Pot. slot, x, y, expectedQualifiedItemId and expectedTargetId must be copied exactly from the baitCrabPotTargets entries of the MOST RECENT observe result for the current location (never invent or guess coordinates). The native interaction and authoritative receipt determine completion.",
+        "Attach exactly one live owned (O)685 Bait to a fresh adjacent unbaited current-player-owned (O)710 Crab Pot. slot, x, y, expectedQualifiedItemId and expectedTargetId must be copied exactly from the `crabPotTargets` entries of the MOST RECENT observe result for the current location (never invent or guess coordinates), choosing a pot whose row states `缺饱`. The native interaction and authoritative receipt determine completion.",
       parameters: Type.Object({
         slot: TOOL_SLOT_SCHEMA,
         x: TILE_COORDINATE_SCHEMA,

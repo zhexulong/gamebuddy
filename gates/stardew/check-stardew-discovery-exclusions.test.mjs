@@ -371,7 +371,6 @@ test("the real tree: a non-empty population, the recording families, and one voc
     "DiscoverHarvestTargets",
     "DiscoverPetBowlTargets",
     "DiscoverSlimeHutchTroughTargets",
-    "DiscoverBaitCrabPotTargets",
   ])
     assert.ok(recording.includes(expected), `${expected} publishes no exclusion`);
 

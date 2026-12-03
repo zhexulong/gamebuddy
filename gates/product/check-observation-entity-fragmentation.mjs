@@ -51,8 +51,15 @@ export const ENTITY_ACTION_SPLIT_GROUPS = Object.freeze([
   },
   {
     entity: "crab_pot",
-    families: ["crabPotTargets", "crabPotCollectTargets", "baitCrabPotTargets"],
+    families: ["crabPotTargets"],
     reason: "single CrabPot object split by inspect, collect, and bait",
+    /**
+     * A family that asks WHERE a pot may go is a placement SITE, not the pot: `crabPotPlacementTargets` rows come from
+     * `CrabPot.IsValidCrabpotLocationTile` (a water tile `place_crab_pot` may use), exactly like `woodFenceTargets` for
+     * `place_wood_fence`. It used to be named `crabPotTargets` and was grouped with the object families, which is how
+     * this gate reported a split that the Mod's own model does not have.
+     */
+    placementSites: ["crabPotPlacementTargets"],
   },
 ]);
 
@@ -64,6 +71,17 @@ export function evaluateEntityFragmentation({ root = REPO_ROOT } = {}) {
 
   const findings = [];
   for (const group of ENTITY_ACTION_SPLIT_GROUPS) {
+    // A DECLARED PLACEMENT SITE MUST BE IN THE SCHEMA, or the record that says "this family is a site, not the object"
+    // outlives the family it names. That is the failure this declaration was added for: the site family was grouped
+    // with the object families and reported as a split the Mod's model does not have.
+    for (const site of group.placementSites ?? [])
+      if (!families.has(site))
+        findings.push({
+          code: "declared_placement_site_absent",
+          entity: group.entity,
+          families: [site],
+          detail: `${site} (${group.reason})`,
+        });
     const present = group.families.filter((f) => families.has(f));
     if (present.length > 1) {
       findings.push({
@@ -75,10 +93,15 @@ export function evaluateEntityFragmentation({ root = REPO_ROOT } = {}) {
     }
   }
 
+  const placementSites = ENTITY_ACTION_SPLIT_GROUPS.reduce(
+    (total, group) => total + (group.placementSites ?? []).length,
+    0,
+  );
   return {
     blocked: null,
     examined: ENTITY_ACTION_SPLIT_GROUPS.length,
     arrayFamilies: families.size,
+    placementSites,
     findings,
   };
 }
@@ -89,6 +112,6 @@ runStructuredGateCli({
   evaluate: evaluateEntityFragmentation,
   blockedText: (report) => `observation_entity_fragmentation_blocked ${report.blocked}`,
   summaryText: (report) =>
-    `observation_entity_fragmentation entities=${report.examined} schema_arrays=${report.arrayFamilies} findings=${report.findings.length}`,
+    `observation_entity_fragmentation entities=${report.examined} schema_arrays=${report.arrayFamilies} placement_sites=${report.placementSites} findings=${report.findings.length}`,
   formatFinding: (f) => `${f.code}:${f.entity}:${f.detail}`,
 });

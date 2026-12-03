@@ -393,20 +393,25 @@ test("cook_recipe: the migrated runner passes on the honest receipt and blocks w
 test("crab_pot_collect: the migrated runner passes when the pot left the mature set and blocks when it did not", async () => {
   const { runCrabPotCollectSmoke } = await import("./run-stardew-native-local-player-crab-pot-collect-smoke.mjs");
   const TARGET = {
-    targetId: "collect_crab_pot_0123456789abcdef",
+    targetId: "crab_pot_0123456789abcdef",
     x: 6,
     y: 5,
     qualifiedItemId: "(O)710",
     outputQualifiedItemId: "(O)715",
     outputStack: 1,
+    ownerId: "1",
+    readyToCollect: true,
+    needsBait: false,
   };
   const evidence =
     `target=${TARGET.targetId};pot=(O)710;pot_retained=true;native_handled=true;held_after=none;ready_after=false;` +
     "tile_index_after=710;bait_after=none;stack_delivered=1;inventory_before=4;inventory_after=5";
 
   const honest = session({
-    before: snapshot(3, { crabPotCollectTargets: [TARGET] }),
-    after: snapshot(5, { crabPotCollectTargets: [] }),
+    before: snapshot(3, { crabPotTargets: [TARGET] }),
+    after: snapshot(5, {
+      crabPotTargets: [{ ...TARGET, readyToCollect: false, outputQualifiedItemId: undefined, outputStack: undefined }],
+    }),
     evidence,
     reasonCode: "crab_pot_output_collected",
   });
@@ -416,8 +421,8 @@ test("crab_pot_collect: the migrated runner passes when the pot left the mature 
   assert.equal(passed.target.targetId, TARGET.targetId);
 
   const wrong = session({
-    before: snapshot(3, { crabPotCollectTargets: [TARGET] }),
-    after: snapshot(5, { crabPotCollectTargets: [TARGET] }),
+    before: snapshot(3, { crabPotTargets: [TARGET] }),
+    after: snapshot(5, { crabPotTargets: [TARGET] }),
     evidence,
     reasonCode: "crab_pot_output_collected",
   });
