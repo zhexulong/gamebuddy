@@ -20,7 +20,7 @@
 ### 2.1 预设（Presets）
 - **原样导入导出**：`prompts[]`、`prompt_order[]` 及其字段（`identifier`、`role`、`enabled`、`marker`、`injection_position`、`injection_depth`、`injection_order` 等）原样保存与无损往返导出。
 - **标准轨道与槽位**：
-  - 优先读取 SillyTavern OpenAI Chat Completion 的 `character_id: 100001` 轨道（含 `personaDescription`），兼容仅含 `100000` 的旧预设；内置 `amber-game.json`、`amber-chat.json`、`amber-deepseek-v4.1.json` 均已对齐 `100001`。
+  - 优先读取 SillyTavern OpenAI Chat Completion 的 `character_id: 100001` 轨道（含 `personaDescription`），兼容仅含 `100000` 的旧预设；内置 `amber-game.json`、`amber-chat.json` 均已对齐 `100001`。
   - **Chat 端真实槽位绑定**：`charDescription`、`charPersonality`、`personaDescription`、`scenario`、`dialogueExamples` 已接入预设 marker 槽位；在 `prompt_order` 中调整顺序或关闭开关会真实改变发给模型的上下文位置与内容。
 - **深度注入与角色保留**：
   - 支持 `injection_position: 1` 按 `injection_depth` 倒数插入历史，`depth` 超过历史长度时自动钳位在首个 `system` 消息之后，不会插到 `system` 头部前面。

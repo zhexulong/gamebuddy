@@ -16,6 +16,7 @@ import { GAME_SESSION_PRESET_FILE, readGameSessionPreset } from "./tavern/preset
 import { decidePresetTailBlock, PRESET_TAIL_PUBLICATION_BYTE_BOUND } from "./tavern/preset-tail-block.js";
 import { resolveTavernPaths } from "./tavern/tavern-paths.js";
 import { bindWindowsStaleLockReclaimer } from "./path-lock.js";
+import { DEFAULT_IDENTITY_PROFILE } from "./identity-profile.js";
 import { resolveRuntimePaths } from "./runtime-identity.js";
 import { PlayerPreferenceStore, playerPreferencePath } from "./settings/player-preference-store.js";
 import { canonicalTestRoot } from "./test-support/canonical-test-root.test-support.js";
@@ -64,7 +65,7 @@ const SENTINEL_PROMPT_ADD = "SENTINEL_PROMPT_ADD";
  * `host/dist-test`, so a source-level run and the compiled suite read the same bytes.
  */
 const SHIPPED_COMPANION_PRESET_PATH = fileURLToPath(
-  new URL("../../assets/tavern/presets/amber-deepseek-v4.1.json", import.meta.url),
+  new URL("../../assets/tavern/presets/amber-game.json", import.meta.url),
 );
 
 function contentHash(text: string): string {
@@ -378,11 +379,15 @@ test("the shipped preset's `main` entry reaches the compiled Game prompt ahead o
   const presetDoc = JSON.parse(readFileSync(SHIPPED_COMPANION_PRESET_PATH, "utf8")) as {
     prompts: readonly { identifier: string; content: string }[];
   };
+  // The expected line is the preset's own first line, with the two macros rendered the way THIS fixture's mount renders
+  // them: `IDENTITY` carries no profile record, so the runtime's `{{char}}` is `DEFAULT_IDENTITY_PROFILE`'s name (the
+  // Game preset's macros come from `identityProfileMacros`, `preset-game-session.ts:100`), not the card's. The card is
+  // what a real root compiles; this root deliberately has none.
   const expectedMainFirstLine =
     (presetDoc.prompts.find((p) => p.identifier === "main")?.content ?? "")
       .split("\n")[0]
       ?.replace(/\{\{user\}\}/gu, "你")
-      .replace(/\{\{char\}\}/gu, DEFAULT_COMPANION_PRESET.profile.identity.name) ?? "";
+      .replace(/\{\{char\}\}/gu, DEFAULT_IDENTITY_PROFILE.identity.name) ?? "";
   assert.ok(
     expectedMainFirstLine.length > 0 && game.includes(expectedMainFirstLine),
     `the preset's own first line (${JSON.stringify(expectedMainFirstLine)}) must ride inside the frame; prompt head: ${JSON.stringify(game.slice(0, 400))}`,

@@ -37,9 +37,7 @@ process.once("exit", () => {
   }
 });
 
-const SHIPPED_PRESET_PATH = fileURLToPath(
-  new URL("../../assets/tavern/presets/amber-deepseek-v4.1.json", import.meta.url),
-);
+const SHIPPED_PRESET_PATH = fileURLToPath(new URL("../../assets/tavern/presets/amber-game.json", import.meta.url));
 
 test("AIRP player gamePromptAddition propagates into Game runtime prompt and never leaks to Chat", async () => {
   const addition = "AIRP-PLAYER-RULE-42：看见矿石优先清路再挥镐。";

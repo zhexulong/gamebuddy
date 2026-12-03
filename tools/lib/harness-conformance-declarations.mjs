@@ -375,10 +375,10 @@ export const GATES_WITH_FALSIFIER = Object.freeze([
   // Prints `presets examined N · declare a surface M · declare none K`, the findings, a verdict line and
   // `{"gate":"live_run_preset_surface/v1","status":"passed","population":N,"checks":[...]}`, whose entries are the
   // six rules it can report red - so its default run is the report this suite reads, and a zero population is BLOCKED
-  // rather than passed. Its falsifier is tools/live-run/core/persona.test.mjs: the shipped literal binding
-  // `amber-deepseek-v4.1.json` (a model-named preset, refused by name), a bound preset declaring the other surface, two
-  // presets claiming one surface, a directory declaring the run's surface nowhere, one preset that declares two, a bound
-  // world book that is not a preset at all, and a directory with no presets (blocked, exit 2).
+  // rather than passed. Its falsifier is tools/live-run/core/persona.test.mjs: a model-named preset refused by name (the
+  // retired `amber-deepseek-v4.1.json` literal, synthesised in the suite's own directory), a bound preset declaring the
+  // other surface, two presets claiming one surface, a directory declaring the run's surface nowhere, one preset that
+  // declares two, a bound world book that is not a preset at all, and a directory with no presets (blocked, exit 2).
   "check-live-run-preset-surface.mjs",
   // Prints `browser projection fields examined N · derived D · constant C · declared K · status …` plus a `checks[]`
   // verdict enumerating its two rules (the contract's field population, and no field is a literal), so its default run is

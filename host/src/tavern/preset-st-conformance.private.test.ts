@@ -4,7 +4,7 @@
  * Every other preset test in this tree drives a fixture an author of this repo wrote, so it can only prove
  * that our assembler agrees with our own reading. This file drives the two real presets the repository
  * carries - SillyTavern's own shipped `default/content/presets/openai/Default.json` and the companion
- * product's `assets/tavern/presets/amber-deepseek-v4.1.json` - through the store and the assembler, and
+ * product's `assets/tavern/presets/amber-game.json` - through the store and the assembler, and
  * every expectation is measured from the file on disk and justified by a line in the SillyTavern checkout
  * at `ref/external/SillyTavern` (read-only) or a section of
  * `design/architecture/tavern-preset-compatibility.md`.
@@ -13,7 +13,7 @@
  * - order group: `openai.js:696-700` overrides the base class's `dummyId: 100000` (`PromptManager.js:336`)
  *   with `100001` for the chat-completion path, `PromptManager.js:438` copies that id into
  *   `activeCharacter` and `:1207-1209` resolves the group by it - so the group a chat-completion assembly
- *   walks is 100001, and 100000 is the legacy single group our own amber preset carries.
+ *   walks is 100001, and 100000 is the base class's single group, which only a legacy preset ships.
  * - ordering: `PromptManager.js:1516-1521` walks `getPromptOrderForCharacter(activeCharacter)`, and
  *   `:1207-1209` is `prompt_order.find(list => String(list.character_id) === String(character.id))?.order`.
  *   The `prompts[]` array order is never iterated.
@@ -98,7 +98,7 @@ const PRESET_FILES = Object.freeze({
   /** SillyTavern 1.19.0's own shipped chat-completion default preset. */
   st: "ref/external/SillyTavern/default/content/presets/openai/Default.json",
   /** This product's authored companion preset (`assets/` is release input, not a fixture). */
-  amber: "assets/tavern/presets/amber-deepseek-v4.1.json",
+  amber: "assets/tavern/presets/amber-game.json",
 });
 
 /**
@@ -190,7 +190,7 @@ async function withRealPresets(
     });
     await work({
       st: await importPreset(store, "sillytavern-default", PRESET_FILES.st),
-      amber: await importPreset(store, "amber-deepseek-v4.1", PRESET_FILES.amber),
+      amber: await importPreset(store, "amber-game", PRESET_FILES.amber),
     });
   } finally {
     await rm(root, { recursive: true, force: true });
@@ -410,12 +410,13 @@ test("assembly order is prompt_order's, never prompts[]'s (PromptManager.js:1516
       "the prefix must not be the head of the prompts[] array (PromptManager.js:1516-1521 never iterates it)",
     );
 
-    // amber is the file that cannot distinguish them: that is recorded, not pretended away.
+    // amber is the file whose two orderings coincide, because one template wrote both: that is recorded, not pretended
+    // away, and it is why its ordering conformance rests on Default.json alone.
     const amberRows = assembledOrderRows(amber.file);
     assert.deepEqual(
       amber.document.prompts.map((entry) => entry.identifier),
       amberRows.map((row) => row.identifier),
-      "amber's prompts[] order and prompt_order are expected to coincide, so its ordering conformance rests on Default.json alone",
+      "amber's prompts[] order and prompt_order coincide, so its ordering conformance rests on Default.json alone",
     );
     assert.deepEqual(
       assemble(amber).before.map((segment) => segment.identifier),
@@ -726,7 +727,7 @@ test("our shipped preset states no context budget, while an imported one that do
         false,
         `the shipped preset carries "${field}". The context budget is the product's, not the preset's: it is the selected model's own window ` +
           "(provider-catalog.ts contextWindow) plus the entry's models[0].maxTokens. Delete the field from " +
-          "assets/tavern/presets/amber-deepseek-v4.1.json rather than teaching a reader to honour a second cap.",
+          "assets/tavern/presets/amber-game.json rather than teaching a reader to honour a second cap.",
       );
     assert.deepEqual(
       presetFieldsNotApplied(amber.document),

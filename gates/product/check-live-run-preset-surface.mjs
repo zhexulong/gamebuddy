@@ -35,9 +35,10 @@
  * population is empty or the directory cannot be read. A witness line (`presets examined ...`), the findings, a verdict
  * line and one JSON report are printed in that order.
  *
- * red-proof: inject `--binding assets/tavern/presets/amber-deepseek-v4.1.json` - the literal binding this gate was
- *   built for - -> `live_run_uses_a_preset_for_another_surface:amber-deepseek-v4.1.json:none`, exit 1, and the
- *   finding says the file's declaration names a model (tools/live-run/core/persona.test.mjs)
+ * red-proof: bind a preset whose own declaration names a model - `amber-deepseek-v4.1.json` read 「琥珀 · DeepSeek-V4.1
+ *   星露谷伴侣预设」, and since that file's retirement the case is synthesised inside the suite's own directory - the
+ *   literal binding this gate was built for -> `live_run_uses_a_preset_for_another_surface:amber-deepseek-v4.1.json:none`,
+ *   exit 1, and the finding says the file's declaration names a model (tools/live-run/core/persona.test.mjs)
  * red-proof: fixture a synthetic presets directory with a `(Game Surface)` preset and a `(Chat Surface)` one, bound to
  *   the chat file -> `...:chat.json:Chat Surface`, exit 1; two presets claiming one surface ->
  *   `live_run_preset_surface_ambiguous`; a directory with no presets -> `live_run_presets_population_empty`, exit 2

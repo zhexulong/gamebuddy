@@ -26,9 +26,10 @@ import {
  * </p>
  *
  * <p>
- * The input is the REAL shipped preset (`assets/tavern/presets/amber-deepseek-v4.1.json`), not a fixture, for the
- * reason the conformance suite uses it too: a fixture can only prove this module agrees with its author, and the
- * question is what this product's own file does.
+ * The input is the REAL shipped preset (`assets/tavern/presets/amber-game.json`, the file whose own declaration is the
+ * Game Surface's and the one provisioning copies to `preset.json`), not a fixture, for the reason the conformance suite
+ * uses it too: a fixture can only prove this module agrees with its author, and the question is what this product's own
+ * file does.
  * </p>
  */
 
@@ -44,7 +45,7 @@ function repositoryRoot(start: string): string {
 }
 
 const ROOT = repositoryRoot(dirname(fileURLToPath(import.meta.url)));
-const SHIPPED_PRESET_PATH = join(ROOT, "assets", "tavern", "presets", "amber-deepseek-v4.1.json");
+const SHIPPED_PRESET_PATH = join(ROOT, "assets", "tavern", "presets", "amber-game.json");
 
 function shippedDocument(): Record<string, unknown> {
   return JSON.parse(readFileSync(SHIPPED_PRESET_PATH, "utf8")) as Record<string, unknown>;
@@ -90,10 +91,10 @@ test("the shipped preset contributes its sampler values, its `main` to the syste
 
   assert.equal(preset.main.disposition, "applied");
   assert.equal(preset.main.segment, "system");
-  assert.match(preset.main.text, /系统总纲与角色扮演框架|你正在扮演/u);
+  assert.match(preset.main.text, /在场干活与说话分寸|正同在《星露谷物语》/u);
   assert.equal(preset.postHistory.disposition, "applied");
   assert.equal(preset.postHistory.segment, "tail");
-  assert.match(preset.postHistory.text, /最新回复约束/u);
+  assert.match(preset.postHistory.text, /此时仅回应眼前实景/u);
   // `{{user}}`/`{{char}}` are rendered by the preset's own evaluator, with the companion's name from the profile.
   assert.ok(!preset.postHistory.text.includes("{{char}}"), "an entry's macros must be rendered, never published raw");
   assert.deepEqual(preset.disabled, []);

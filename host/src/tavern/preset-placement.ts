@@ -158,9 +158,8 @@ function readDefinitions(doc: unknown): ReadonlyMap<string, PresetPlacementDefin
  *
  *  1. `character_id === 100001` - SillyTavern 1.19's chat-completion group (`openai.js:698` overriding
  *     `PromptManager.js:336`), the one that also carries `personaDescription`;
- *  2. `character_id === 100000` - the base class's single group, which is all a legacy preset ships (our own
- *     `assets/tavern/presets/amber-deepseek-v4.1.json` is one, and ST's `PromptManager` writes presets in
- *     this shape);
+ *  2. `character_id === 100000` - the base class's single group, which is all a legacy preset ships, and the shape
+ *     ST's `PromptManager` writes presets in;
  *  3. the document's first readable group - an id neither of the two above, which ST would only reach for that
  *     one character.
  *

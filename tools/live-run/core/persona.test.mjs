@@ -104,12 +104,15 @@ test("the generation preset is the one whose own declaration is this surface's -
   assert.equal(resolved.surface, LIVE_RUN_SURFACE);
   // The file provisioning copies IS the resolved one - the same fact, read through the path the run uses.
   assert.equal(path.basename(liveRunPersonaPaths().presetPath), resolved.file);
-  // A preset that names no surface must exist in the population, and must not be the binding: that pairing is the
-  // whole unit, and without it this test would pass on a directory where every preset declared the same thing.
-  assert.ok(
-    declarations.filter(declaresNothing).length > 0,
-    `examined ${declarations.length} preset(s) and found none that declares no surface, so the model-named case this \
-unit was built for is no longer represented: [${censusOf(declarations)}]`,
+  // Every preset in the reviewed directory declares the surface that mounts it. A model-named file beside the two the
+  // surfaces mount is prose no request can compose - `check-prompt-input-duplication` counts it `undeclared` - so the
+  // surfaceless case is witnessed only in the synthetic directory below, where it is the defect being refused, and an
+  // occurrence here is the defect itself.
+  assert.deepEqual(
+    declarations.filter(declaresNothing).map((entry) => entry.file),
+    [],
+    `examined ${declarations.length} preset(s): every preset in the reviewed directory must declare the surface that \
+mounts it, and these declare none: [${censusOf(declarations.filter(declaresNothing))}]`,
   );
   assert.ok(
     declarations.some((entry) => entry.surfaces.length > 0 && !entry.surfaces.includes(LIVE_RUN_SURFACE)),
@@ -454,20 +457,32 @@ test("the gate on the real tree: the run mounts the preset whose own declaration
   );
 });
 
-test("RED on the shipped binding: the model-named preset this lane replaced is refused by name", () => {
-  // The literal `persona.mjs` carried. Nothing is edited to replay it: the gate judges the binding it is given, which is
-  // what makes this the falsifier for the gate rather than a restatement of the fix.
-  const shipped = path.join(LIVE_RUN_PERSONA_DIR, "..", "amber-deepseek-v4.1.json");
-  const assessment = assessLiveRunPresetSurface({ bindingPath: shipped });
-  assert.equal(assessment.status, "failed");
-  assert.deepEqual(
-    assessment.findings.map((finding) => `${finding.code}:${finding.id}`),
-    ["live_run_uses_a_preset_for_another_surface:amber-deepseek-v4.1.json:none"],
-  );
-  // The finding says WHY none: a declaration naming a model is the case that shipped, and a bare "none" would send the
-  // next reader to the file to re-derive that.
-  assert.match(assessment.findings[0].detail, /names a model, not a surface/u);
-  assert.match(assessment.findings[0].detail, /DeepSeek-V4\.1/u);
+test("RED on the model-named binding this lane replaced: a preset whose declaration names a model is refused by name", async () => {
+  // The literal `persona.mjs` carried - a file whose own name reads 「琥珀 · DeepSeek-V4.1 星露谷伴侣预设」, i.e. a model,
+  // not a surface. It is synthesised here rather than read from the reviewed directory, which no longer carries a preset
+  // no surface mounts (the assertion above is that it does not). The gate judges the binding it is given, so this stays
+  // the falsifier for the gate rather than a restatement of the fix.
+  const dir = await syntheticPresets({
+    "game.json": preset("琥珀 (Game Surface)"),
+    "amber-deepseek-v4.1.json": preset("琥珀 · DeepSeek-V4.1 星露谷伴侣预设"),
+  });
+  try {
+    const assessment = assessLiveRunPresetSurface({
+      presetsDir: dir,
+      bindingPath: path.join(dir, "amber-deepseek-v4.1.json"),
+    });
+    assert.equal(assessment.status, "failed");
+    assert.deepEqual(
+      assessment.findings.map((finding) => `${finding.code}:${finding.id}`),
+      ["live_run_uses_a_preset_for_another_surface:amber-deepseek-v4.1.json:none"],
+    );
+    // The finding says WHY none: a declaration naming a model is the case that shipped, and a bare "none" would send the
+    // next reader to the file to re-derive that.
+    assert.match(assessment.findings[0].detail, /names a model, not a surface/u);
+    assert.match(assessment.findings[0].detail, /DeepSeek-V4\.1/u);
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
 });
 
 test("RED when the bound preset declares the other surface", async () => {
@@ -569,9 +584,17 @@ test("the gate's report is a measurement a harness can refuse on, and its exit c
   assert.equal(green.status, 0, green.stdout + green.stderr);
   assert.match(green.stdout, /^presets examined \d+ · declare a surface \d+ · declare none \d+$/mu);
 
-  const red = runGate(["--binding", path.join(LIVE_RUN_PERSONA_DIR, "..", "amber-deepseek-v4.1.json")]);
-  assert.equal(red.status, 1, red.stdout);
-  assert.match(red.stdout, /^live_run_uses_a_preset_for_another_surface:amber-deepseek-v4\.1\.json:none/mu);
+  const modelNamed = await syntheticPresets({
+    "game.json": preset("琥珀 (Game Surface)"),
+    "amber-deepseek-v4.1.json": preset("琥珀 · DeepSeek-V4.1 星露谷伴侣预设"),
+  });
+  try {
+    const red = runGate(["--presets-dir", modelNamed, "--binding", path.join(modelNamed, "amber-deepseek-v4.1.json")]);
+    assert.equal(red.status, 1, red.stdout);
+    assert.match(red.stdout, /^live_run_uses_a_preset_for_another_surface:amber-deepseek-v4\.1\.json:none/mu);
+  } finally {
+    await rm(modelNamed, { recursive: true, force: true });
+  }
 
   const empty = await syntheticPresets({ "book.json": worldbook() });
   try {
