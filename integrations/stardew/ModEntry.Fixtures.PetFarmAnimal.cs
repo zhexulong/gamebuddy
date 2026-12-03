@@ -25,10 +25,11 @@ public sealed partial class ModEntry
     /// </para>
     ///
     /// <para>
-    /// ONE animal, not a stocked house: <c>DiscoverFarmAnimalPetTargets</c> filters the engine's own
-    /// <c>wasPet</c> marker, so "the petted animal left the published family" is only unambiguous when the
-    /// family had exactly one member. A Deluxe Coop full of animals (what <c>SetupBigFarm</c> builds) would
-    /// leave the runner comparing opaque ids against a list of near-identical siblings.
+    /// ONE animal, not a stocked house: <c>DiscoverFarmAnimalPetTargets</c> publishes every animal in its window with the
+    /// engine's own <c>wasPet</c>/<c>wasAutoPet</c> markers as FIELDS, so "the row this pet addressed now reads
+    /// wasPet=true" is only unambiguous when the runner can tell that row from its siblings by the opaque id alone. A
+    /// Deluxe Coop full of animals (what <c>SetupBigFarm</c> builds) would leave the runner comparing opaque ids against a
+    /// list of near-identical animals.
     /// </para>
     ///
     /// <para>

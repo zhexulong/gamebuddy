@@ -205,8 +205,8 @@ public sealed partial class ModEntry
     ///
     /// <para>
     /// ONE animal, not a stocked house, and the same reason the pet fixture gives: <c>DiscoverFarmAnimalPetTargets</c>
-    /// filters the engine's own <c>wasPet</c> marker, so "the animal I touched left the published family" is only
-    /// unambiguous when the family has exactly one member.
+    /// publishes every animal with the <c>wasPet</c>/<c>wasAutoPet</c> markers as fields, so "the row I addressed now
+    /// states the day's pet" is only unambiguous when the family has exactly one member to read.
     /// </para>
     ///
     /// <para>

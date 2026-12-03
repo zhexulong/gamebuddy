@@ -8,15 +8,15 @@
 //   1. the terminal is the action's own `succeeded/farm_animal_petted`, correlated by the exact request/execution
 //      pair;
 //   2. the WORLD agrees afterwards, read from a FRESH snapshot and never from the receipt's claim: the engine's own
-//      `wasPet` marker is now set for that animal, which the Mod projects as "this opaque target left the published
-//      family" - the same day filter `petTargets` uses. The friendship amount is the engine's branch arithmetic,
-//      recomputed here from the evidence rather than copied from it;
+//      `wasPet` marker is now set, and the family publishes it as a FIELD of the same opaque target (`wasPet: true` on
+//      the row the pet addressed) rather than as a membership rule. The friendship amount is the engine's branch
+//      arithmetic, recomputed here from the evidence rather than copied from it;
 //   3. a SECOND request on the same animal is refused BY NAME with `farm_animal_already_petted_today`. That is the
 //      branch that would otherwise open `AnimalQueryMenu` and change no friendship at all, and a caller holding only
 //      a receipt would believe the animal had been petted twice;
 //   4. the animal is still there and still reachable: `observe_scene` publishes every animal in the location
-//      independently of the `wasPet` day filter, so the single animal this fixture adopted must still appear, with
-//      the same name and `reachable: true`, after the pet.
+//      independently of both families, so the single animal this fixture adopted must still appear, with the same name
+//      and `reachable: true`, after the pet.
 //
 // The world is a Given, not a coordinate this runner invents: the fixture places one coop on the Farm, adopts
 // exactly one animal into it, and leaves the actor standing in the ring around that animal. Nothing here walks,
@@ -160,13 +160,13 @@ export async function runPetFarmAnimalSmoke(
 
     // The engine's own mutation, recomputed rather than copied.
     const friendship = friendshipVerdict(evidence);
-    // `wasPet` is projected as a day filter, not as a field: an animal this farmer petted today is ABSENT from the
-    // published family (`DiscoverFarmAnimalPetTargets`). The fixture adopts exactly one animal, so the family must
-    // now be empty and the petted id must be the reason.
+    // `wasPet` IS A FIELD NOW, so the fresh snapshot states the day's pet instead of hiding the animal it happened to: the
+    // family publishes every animal in the window with `wasPet`/`wasAutoPet` (`DiscoverFarmAnimalPetTargets`), and the
+    // petted id's own row must read `wasPet: true`. The fixture adopts exactly one animal, so "that row" is unambiguous.
     const afterTargets = farmAnimalPetTargets(after);
-    const pettedTargetGone = afterTargets.every((entry) => entry.targetId !== target.targetId);
-    const familyEmptied = afterTargets.length === 0;
-    const worldAgrees = pettedTargetGone && familyEmptied;
+    const pettedRow = afterTargets.find((entry) => entry.targetId === target.targetId);
+    const pettedMarkerSet = pettedRow !== undefined && pettedRow.wasPet === true;
+    const worldAgrees = pettedMarkerSet;
 
     // The second attempt: the same animal, the same opaque id, from a fresh observation. `ResolveFarmAnimalPetTarget`
     // deliberately has NO day filter, so an animal petted after the snapshot still RESOLVES - which is what makes this
@@ -203,7 +203,7 @@ export async function runPetFarmAnimalSmoke(
       );
 
     // 4. The animal is still in the location and still reachable. `observe_scene` publishes animals independently of
-    // the `wasPet` day filter, so it is the one channel that can answer this after the pet.
+    // the discovery families, so it is the one channel that can answer this after the pet.
     const sceneAfter = await observeAnimals(client);
     trace.push({ phase: "observed_scene_after", animals: sceneAfter });
     const survived = assertSingleReachableAnimal(sceneAfter, "after");
@@ -232,8 +232,11 @@ export async function runPetFarmAnimalSmoke(
         tile: after.tile,
         actionable: after.actionable,
         actorDispositionKind: after.actorDispositionKind ?? null,
-        pettedTargetGone,
-        familyEmptied,
+        pettedRow:
+          pettedRow === undefined
+            ? null
+            : { targetId: pettedRow.targetId, wasPet: pettedRow.wasPet, wasAutoPet: pettedRow.wasAutoPet },
+        pettedMarkerSet,
         worldAgrees,
       },
       secondAttempt: {
@@ -316,7 +319,7 @@ function validateConfig(value) {
   });
 }
 
-/** The published family, validated rather than trusted: each row is one animal this farmer has not petted today. */
+/** The published family, validated rather than trusted: each row is one animal in the discovery window, with its own day markers. */
 function farmAnimalPetTargets(snapshot) {
   const raw = snapshot?.farmAnimalPetTargets;
   if (raw === undefined || raw === null) return [];
@@ -437,7 +440,7 @@ function integerField(evidence, key) {
 
 function postconditionReason({ friendship, worldAgrees, alreadyPettedRefused, sameAnimal, survived }) {
   if (!friendship.applied) return "pet_farm_animal_postcondition_friendship_not_applied";
-  if (!worldAgrees) return "pet_farm_animal_postcondition_animal_still_published";
+  if (!worldAgrees) return "pet_farm_animal_postcondition_was_pet_not_published";
   if (!alreadyPettedRefused) return "pet_farm_animal_second_attempt_not_refused_by_name";
   if (!sameAnimal) return "pet_farm_animal_postcondition_animal_replaced";
   if (survived.reachable !== true) return "pet_farm_animal_postcondition_animal_not_reachable";
