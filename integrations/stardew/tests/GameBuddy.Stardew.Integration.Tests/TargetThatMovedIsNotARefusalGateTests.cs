@@ -113,10 +113,6 @@ public sealed class TargetThatMovedIsNotARefusalGateTests
         ["water_slime_hutch_trough"] = "slime_hutch_trough_target_gone",
     };
 
-    private static readonly Regex MemberDeclaration = new(
-        @"^[ \t]*(?:(?:private|internal|public|protected|static|sealed|override|partial|async|readonly|unsafe)\s+)+[\w<>?,\[\]\.\s]+?\s(?<name>\w+)\s*\((?<parameters>[^;{]*)\)\s*(?<open>=>|\{)",
-        RegexOptions.Multiline | RegexOptions.CultureInvariant);
-
     private static readonly Regex HandlerArm = new(
         @"""(?<action>[a-z0-9_]+)""\s*=>\s*this\.executions\.(?<method>RequestLocal\w+)\(",
         RegexOptions.CultureInvariant);
@@ -220,6 +216,44 @@ public sealed class TargetThatMovedIsNotARefusalGateTests
             "the census must name the action, not merely count it");
     }
 
+    /// <summary>
+    /// THE SCANNER'S OWN FALSIFIER, because a census is only as honest as the body it reads. Three shapes, each one
+    /// measured in the tree: an expression body that hands a lambda to the call it makes (whose <c>=&gt;</c> is NOT the
+    /// member's - <c>ExecuteHarvestTreeMoss</c>), a <c>;</c> and a brace inside a plain string, and a <c>;</c> inside an
+    /// interpolated string whose hole holds a nested <c>ToString("0.####", …)</c>. Each must end at the member's own
+    /// <c>;</c>.
+    /// </summary>
+    [Fact]
+    public void TheScannerEndsAMemberAtItsOwnSemicolonAndNotAtOneInsideAString()
+    {
+        string source = string.Join(
+            "\n",
+            "private LocalExecutionReceipt ExecuteThing(string id) =>",
+            "    this.Run(",
+            "        id,",
+            "        (value) =>",
+            "        {",
+            "            return value;",
+            "        });",
+            string.Empty,
+            "private static string Plain() => \"plain ; } text\";",
+            string.Empty,
+            "private static string Interpolated(string id, float cost) =>",
+            "    $\"target={id};cost={cost.ToString(\"0.####\", CultureInfo.InvariantCulture)};wrapped={Wrap(\"}\", id)};done\";");
+
+        IReadOnlyList<MemberSource.Member> members = MemberSource.Read("falsifier.cs", source).ToList();
+
+        members.Select(member => member.Name).Should().Equal(
+            new[] { "ExecuteThing", "Plain", "Interpolated" },
+            "every declaration with a body is one member, in source order");
+        members[0].Body.Should().Contain("return value;")
+            .And.EndWith("});", "the lambda's braces belong to the call argument, and the body ends at the call's `;`");
+        members[1].Body.Should().Be("=> \"plain ; } text\";", "the `;` and the brace inside the string are text");
+        members[2].Body.Should().Contain("0.####")
+            .And.Contain("wrapped")
+            .And.EndWith(";done\";", "the `;` inside the interpolated string is text, and so is the `}` its own hole nests");
+    }
+
     // -----------------------------------------------------------------------------------------------------------
 
     /// <summary>
@@ -304,58 +338,19 @@ public sealed class TargetThatMovedIsNotARefusalGateTests
     /// <summary>
     /// Every member the controller partials declare, by name, with its parameter list and its body: the braced form and
     /// the expression-bodied form both, because half of the request halves in this Mod are one-line expressions
-    /// (`=> this.RequestLocalTileTarget(...)`) and a reading that skipped them would leave their action unreadable.
+    /// (`=> this.RequestLocalTileTarget(...)`) and a reading that skipped them would leave their action unreadable. The
+    /// walk that finds those edges is <see cref="MemberSource"/>'s, shared with the furniture census in
+    /// <c>MovePlacedFurnitureActionTests</c> so that one reading answers both gates.
     /// </summary>
     private static Dictionary<string, (string Parameters, string Body)> MemberBodies(Func<string, string, string>? edit)
     {
         Dictionary<string, (string, string)> members = new(StringComparer.Ordinal);
         foreach (string file in Directory.EnumerateFiles(RepositoryDirectory(ModDirectory), "farmhandexecutioncontroller*.cs").OrderBy(path => path, StringComparer.Ordinal))
         {
-            string source = Read(file, edit);
-            foreach (Match match in MemberDeclaration.Matches(source))
-            {
-                string name = match.Groups["name"].Value;
-                bool arrow = match.Groups["open"].Value == "=>";
-                int from = match.Index + match.Length;
-                members.TryAdd(name, (match.Groups["parameters"].Value, BodyOf(source, arrow ? from - 2 : from - 1, arrow)));
-            }
+            foreach (MemberSource.Member member in MemberSource.Read(Path.GetFileName(file), Read(file, edit)))
+                members.TryAdd(member.Name, (member.Parameters, member.Body));
         }
         return members;
-    }
-
-    /// <summary>The body of the member whose `{` or `=>` is at <paramref name="start"/>.</summary>
-    private static string BodyOf(string source, int start, bool arrow)
-    {
-        if (arrow)
-        {
-            int depth = 0;
-            for (int index = start; index < source.Length; index++)
-            {
-                char character = source[index];
-                if (character is '(' or '[' or '{') depth++;
-                else if (character is ')' or ']' or '}') depth--;
-                else if (character == ';' && depth == 0) return source[start..(index + 1)];
-            }
-            throw new InvalidOperationException($"unterminated expression body at offset {start}");
-        }
-
-        int braces = 0;
-        bool started = false;
-        for (int index = start; index < source.Length; index++)
-        {
-            char character = source[index];
-            if (character == '{')
-            {
-                braces++;
-                started = true;
-            }
-            else if (character == '}')
-            {
-                braces--;
-                if (started && braces == 0) return source[start..(index + 1)];
-            }
-        }
-        throw new InvalidOperationException($"unbalanced body at offset {start}");
     }
 
     /// <summary>Whether the catalogue's own declaration says this action's success takes the addressed row out of the world.</summary>
@@ -410,4 +405,256 @@ public sealed class TargetThatMovedIsNotARefusalGateTests
     {
         internal List<Row> Refusers() => this.Rows.Where(row => row.RefusesOnATargetThatMoved).ToList();
     }
+}
+
+/// <summary>
+/// The members of one controller partial, read off its own source: the parameter list between the declaration's own
+/// parentheses, and the exact extent of the body. Both censuses in this assembly read the partials, so the reading is
+/// stated here once rather than copied.
+///
+/// <para>
+/// WHY A WALK AND NOT A PATTERN. The body's edges cannot be found by a regular expression over the declaration: an
+/// expression body may begin by handing a lambda to the call it makes
+/// (<c>=&gt; this.ExecuteDeclaredTreeToolAction&lt;MeleeWeapon&gt;(&#8230;, (weapon, _, tile, tree) =&gt; { &#8230; })</c>),
+/// and a pattern whose parameter list runs to the last <c>)</c> it can reach adopts that lambda's arrow as the member's,
+/// so the scan begins inside the expression and never meets a <c>;</c> at depth zero. That is how this reading failed on
+/// <c>ExecuteHarvestTreeMoss</c> in <c>farmhandexecutioncontroller.treesaplingmossactions.cs</c>. Strings, character
+/// literals and comments are skipped rather than counted, because the Mod writes its evidence as
+/// <c>$"target={id};..."</c> and a <c>;</c>, a parenthesis or a brace inside one is text, not structure.
+/// </para>
+///
+/// <para>
+/// WHAT IT DOES NOT READ: a raw string literal cannot appear in this tree (it compiles as C# 10), and a member whose
+/// body never closes is an exception naming the file and the member rather than a body quietly cut short.
+/// </para>
+/// </summary>
+internal static class MemberSource
+{
+    private static readonly Regex Declaration = new(
+        @"^[ \t]*(?:(?:private|internal|public|protected|static|sealed|override|virtual|partial|async|readonly|unsafe)\s+)+[\w<>?,\[\]\.\s]+?\s(?<name>\w+)\s*\(",
+        RegexOptions.Multiline | RegexOptions.CultureInvariant);
+
+    /// <summary>
+    /// Every member of <paramref name="source"/> that has a body, in source order. A declaration whose parameter list is
+    /// followed by neither <c>=&gt;</c> nor <c>{</c> is not one: the partials declare their records that way
+    /// (<c>record TileTargetRefusal(...);</c>), and no census reads a shape they do not have.
+    /// </summary>
+    internal static IEnumerable<Member> Read(string file, string source)
+    {
+        foreach (Match declaration in Declaration.Matches(source))
+        {
+            string name = declaration.Groups["name"].Value;
+            int open = declaration.Index + declaration.Length - 1;
+            if (BodyOf(file, source, name, open) is not { } member) continue;
+            yield return new Member(name, member.Parameters, member.Body);
+        }
+    }
+
+    /// <summary>The body of the member whose parameter list opens at <paramref name="open"/>.</summary>
+    internal static string Body(string file, string source, int open) =>
+        BodyOf(file, source, NameBefore(source, open), open)?.Body
+            ?? throw new InvalidOperationException($"{file}: the member whose parameter list opens at offset {open} has no body");
+
+    private static (string Parameters, string Body)? BodyOf(string file, string source, string name, int open)
+    {
+        int close = ClosingParenthesis(source, open, file, name);
+        int start = Trivia(source, close + 1);
+        if (Arrow(source, start)) return (source[(open + 1)..close], Expression(source, start, file, name));
+        if (start < source.Length && source[start] == '{') return (source[(open + 1)..close], Braced(source, start, file, name));
+        return null;
+    }
+
+    /// <summary>The end of the parameter list that opens at <paramref name="open"/>.</summary>
+    private static int ClosingParenthesis(string source, int open, string file, string name)
+    {
+        int depth = 0;
+        for (int index = open; index < source.Length; index++)
+        {
+            char character = source[index];
+            if (character == '(') depth++;
+            else if (character == ')' && --depth == 0) return index;
+            int skipped = Skip(source, index);
+            if (skipped != index) index = skipped - 1;
+        }
+
+        throw new InvalidOperationException($"{file}: the parameter list of {name} at offset {open} never closes");
+    }
+
+    /// <summary>The expression body that begins at its arrow, through the <c>;</c> at depth zero.</summary>
+    private static string Expression(string source, int arrow, string file, string name)
+    {
+        int depth = 0;
+        for (int index = arrow; index < source.Length; index++)
+        {
+            char character = source[index];
+            if (character is '(' or '[' or '{') depth++;
+            else if (character is ')' or ']' or '}') depth--;
+            else if (character == ';' && depth == 0) return source[arrow..(index + 1)];
+            int skipped = Skip(source, index);
+            if (skipped != index) index = skipped - 1;
+        }
+
+        throw new InvalidOperationException($"{file}: the expression body of {name} at offset {arrow} never reaches the `;` that ends it");
+    }
+
+    /// <summary>The braced body that opens at <paramref name="open"/>, through the brace that closes it.</summary>
+    private static string Braced(string source, int open, string file, string name)
+    {
+        int braces = 0;
+        for (int index = open; index < source.Length; index++)
+        {
+            char character = source[index];
+            if (character == '{') braces++;
+            else if (character == '}' && --braces == 0) return source[open..(index + 1)];
+            int skipped = Skip(source, index);
+            if (skipped != index) index = skipped - 1;
+        }
+
+        throw new InvalidOperationException($"{file}: the body of {name} at offset {open} never closes");
+    }
+
+    /// <summary>
+    /// Where the comment or literal that starts at <paramref name="at"/> ends, or <paramref name="at"/> itself when none
+    /// starts there - so a caller steps one character in that case and reads structure there.
+    /// </summary>
+    private static int Skip(string source, int at)
+    {
+        if (source[at] == '/' && at + 1 < source.Length)
+        {
+            if (source[at + 1] == '/')
+            {
+                int newline = source.IndexOf('\n', at);
+                return newline < 0 ? source.Length : newline;
+            }
+
+            if (source[at + 1] == '*')
+            {
+                int end = source.IndexOf("*/", at + 2, StringComparison.Ordinal);
+                return end < 0 ? source.Length : end + 2;
+            }
+        }
+
+        if (source[at] == '\'') return Character(source, at);
+
+        int quote = at;
+        while (quote < source.Length && source[quote] is '$' or '@') quote++;
+        if (quote >= source.Length || source[quote] != '"') return at;
+
+        string prefix = source[at..quote];
+        return Literal(source, quote, prefix.Contains('$'), prefix.Contains('@'));
+    }
+
+    /// <summary>The end of the string literal whose opening quote is at <paramref name="quote"/>.</summary>
+    private static int Literal(string source, int quote, bool interpolated, bool verbatim)
+    {
+        for (int index = quote + 1; index < source.Length; index++)
+        {
+            char character = source[index];
+            if (!verbatim && character == '\\')
+            {
+                index++;
+                continue;
+            }
+
+            if (character == '"')
+            {
+                if (verbatim && index + 1 < source.Length && source[index + 1] == '"')
+                {
+                    index++;
+                    continue;
+                }
+
+                return index + 1;
+            }
+
+            if (interpolated && character == '{')
+            {
+                if (index + 1 < source.Length && source[index + 1] == '{')
+                {
+                    index++;
+                    continue;
+                }
+
+                int hole = Hole(source, index + 1);
+                if (hole < 0) return source.Length;
+                index = hole - 1;
+            }
+        }
+
+        return source.Length;
+    }
+
+    /// <summary>
+    /// The end of the interpolation hole that opens just before <paramref name="from"/>: a hole holds an EXPRESSION, so
+    /// its own strings, character literals and braces are code - the nested <c>ToString("0.####", …)</c> in
+    /// <c>ExecuteHarvestTreeMoss</c> ends the string a text-only reader would think it was inside.
+    /// </summary>
+    private static int Hole(string source, int from)
+    {
+        int braces = 1;
+        for (int index = from; index < source.Length; index++)
+        {
+            char character = source[index];
+            if (character == '{') braces++;
+            else if (character == '}' && --braces == 0) return index + 1;
+            int skipped = Skip(source, index);
+            if (skipped != index) index = skipped - 1;
+        }
+
+        return -1;
+    }
+
+    /// <summary>The end of the character literal whose opening quote is at <paramref name="quote"/>.</summary>
+    private static int Character(string source, int quote)
+    {
+        for (int index = quote + 1; index < source.Length; index++)
+        {
+            if (source[index] == '\\')
+            {
+                index++;
+                continue;
+            }
+
+            if (source[index] == '\'') return index + 1;
+            if (source[index] == '\n') break;
+        }
+
+        return quote + 1;
+    }
+
+    /// <summary>The first index at or after <paramref name="from"/> that is neither whitespace nor a comment.</summary>
+    private static int Trivia(string source, int from)
+    {
+        int index = from;
+        while (index < source.Length)
+        {
+            if (char.IsWhiteSpace(source[index]))
+            {
+                index++;
+                continue;
+            }
+
+            int skipped = Skip(source, index);
+            if (skipped == index) return index;
+            index = skipped;
+        }
+
+        return index;
+    }
+
+    private static bool Arrow(string source, int at) =>
+        at + 1 < source.Length && source[at] == '=' && source[at + 1] == '>';
+
+    /// <summary>The identifier immediately before <paramref name="open"/>, so a failure names the member it is about.</summary>
+    private static string NameBefore(string source, int open)
+    {
+        int end = open;
+        while (end > 0 && char.IsWhiteSpace(source[end - 1])) end--;
+        int start = end;
+        while (start > 0 && (char.IsLetterOrDigit(source[start - 1]) || source[start - 1] == '_')) start--;
+        return source[start..end];
+    }
+
+    /// <summary>One member: its name, the text of its parameter list, and the text of its body.</summary>
+    internal readonly record struct Member(string Name, string Parameters, string Body);
 }

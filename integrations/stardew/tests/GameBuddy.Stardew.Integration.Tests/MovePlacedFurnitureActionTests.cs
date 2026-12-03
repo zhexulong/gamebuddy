@@ -511,48 +511,12 @@ public sealed class MovePlacedFurnitureActionTests
         throw new DirectoryNotFoundException($"repository path not found: {relative}");
     }
 
+    /// <summary>The named member's body, read through the one walk this assembly states (<see cref="MemberSource"/>).</summary>
     private static string MethodBody(string source, string declaration)
     {
         int start = source.IndexOf(declaration, StringComparison.Ordinal);
         start.Should().BeGreaterThanOrEqualTo(0, $"{declaration} must exist");
-        return BodyOf(source, start, arrow: false);
-    }
-
-    /// <summary>The body of the member whose <c>{</c> or <c>=&gt;</c> is at <paramref name="start"/>.</summary>
-    private static string BodyOf(string source, int start, bool arrow)
-    {
-        if (arrow)
-        {
-            int depth = 0;
-            for (int index = start; index < source.Length; index++)
-            {
-                char character = source[index];
-                if (character is '(' or '[' or '{') depth++;
-                else if (character is ')' or ']' or '}') depth--;
-                else if (character == ';' && depth == 0) return source[start..(index + 1)];
-            }
-
-            throw new InvalidOperationException($"unterminated expression body at offset {start}");
-        }
-
-        int braces = 0;
-        bool started = false;
-        for (int index = start; index < source.Length; index++)
-        {
-            char character = source[index];
-            if (character == '{')
-            {
-                braces++;
-                started = true;
-            }
-            else if (character == '}')
-            {
-                braces--;
-                if (started && braces == 0) return source[start..(index + 1)];
-            }
-        }
-
-        throw new InvalidOperationException($"unbalanced body for the declaration at offset {start}");
+        return MemberSource.Body(HandlerFile, source, start + declaration.Length - 1);
     }
 
     /// <summary>One action in the census, with the handler arm it was read from so a failure names where to look.</summary>
@@ -584,10 +548,6 @@ public sealed class MovePlacedFurnitureActionTests
 
         /// <summary>The engine's own answer to "may this piece be lifted", spelled the way the production call spells it.</summary>
         private const string AsksTheEngine = "canBeRemoved(";
-
-        private static readonly Regex MemberDeclaration = new(
-            @"^[ \t]*(?:(?:private|internal|public|protected|static|sealed|override|virtual|partial|async|readonly|unsafe)\s+)+[\w<>?,\[\]\.\s]+?\s(?<name>\w+)\s*\((?<parameters>[^;{]*)\)\s*(?<open>=>|\{)",
-            RegexOptions.Multiline | RegexOptions.CultureInvariant);
 
         private static readonly Regex HandlerArm = new(
             @"""(?<action>[a-z0-9_]+)""\s*=>\s*this\.executions\.(?<method>RequestLocal\w+)\(",
@@ -635,13 +595,8 @@ public sealed class MovePlacedFurnitureActionTests
             Dictionary<string, string> bodies = new(StringComparer.Ordinal);
             foreach (string file in Directory.EnumerateFiles(RepositoryDirectory(ModDirectory), "farmhandexecutioncontroller*.cs"))
             {
-                string source = File.ReadAllText(file);
-                foreach (Match match in MemberDeclaration.Matches(source))
-                {
-                    bool arrow = match.Groups["open"].Value == "=>";
-                    int from = match.Index + match.Length;
-                    bodies.TryAdd(match.Groups["name"].Value, BodyOf(source, arrow ? from - 2 : from - 1, arrow));
-                }
+                foreach (MemberSource.Member member in MemberSource.Read(Path.GetFileName(file), File.ReadAllText(file)))
+                    bodies.TryAdd(member.Name, member.Body);
             }
 
             return bodies;
