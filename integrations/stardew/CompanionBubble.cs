@@ -117,11 +117,19 @@ internal static class CompanionBubble
     internal static Vector2 BottomCenter(Point standingPixel, int spriteHeight) =>
         new(standingPixel.X, standingPixel.Y - spriteHeight * SpriteScale - PointerHeight);
 
-    /// <summary>Whether an incoming line is one this client may show.</summary>
+    /// <summary>
+    /// Whether an incoming line is one this client may show.
+    ///
+    /// THE SPEAKER ID IS NON-ZERO, NOT POSITIVE. `Farmer.UniqueMultiplayerID` is negative for a FARMLAND LANE: the host
+    /// holds a positive id and every farmhand holds a negative one (measured 2026-12-04: the paired companion ran as
+    /// `-6502229439982516927`). Requiring `> 0` therefore refused every line the companion said - the host log showed
+    /// `rejected companion-bubble ModMessage: companion_bubble_invalid` for each one - and zero is the only id that names no
+    /// player at all.
+    /// </summary>
     internal static bool IsValid(CompanionBubbleMessage? message, out string reasonCode)
     {
         if (message is null
-            || message.SpeakerPlayerId <= 0
+            || message.SpeakerPlayerId == 0
             || string.IsNullOrWhiteSpace(message.Text)
             || message.Text.Length > MaxTextLength)
         {

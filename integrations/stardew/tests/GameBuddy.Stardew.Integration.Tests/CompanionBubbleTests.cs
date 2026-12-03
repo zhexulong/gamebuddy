@@ -118,7 +118,6 @@ public sealed class CompanionBubbleTests
 
     [Theory]
     [InlineData(0, "hello")]
-    [InlineData(-7, "hello")]
     [InlineData(42, "")]
     [InlineData(42, " \t\n")]
     public void AMessageThatCouldNotBeALineIsRefused(long speakerPlayerId, string text)
@@ -128,6 +127,18 @@ public sealed class CompanionBubbleTests
         CompanionBubble.IsValid(message, out string reasonCode).Should().BeFalse();
         reasonCode.Should().Be("companion_bubble_invalid");
         CompanionBubble.IsValid(null, out _).Should().BeFalse("an absent line is not a line");
+    }
+
+    [Fact]
+    public void AFarmhandsNegativeIdIsASpeakerThisClientDrawsFor()
+    {
+        // The host holds a positive UniqueMultiplayerID and every FARMLAND holds a negative one. Both are players with a
+        // line to show; only zero names nobody.
+        CompanionBubbleMessage farmhand = new(-6_502_229_439_982_516_927, "morning");
+
+        CompanionBubble.IsValid(farmhand, out string reasonCode).Should().BeTrue(
+            "a farmhand id is negative and is still a speaker");
+        reasonCode.Should().Be("accepted");
     }
 
     [Fact]
