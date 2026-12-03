@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
+import { readFileSync } from "node:fs";
 import { glob, mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
@@ -76,7 +77,13 @@ test("the canonical live-run card is present and identified", async () => {
   // the very confusion this unit exists to remove.
   const canonical = await assertLiveRunPersonaMounted(LIVE_RUN_PERSONA_DIR);
   assert.deepEqual(canonical.problems, ["identity_profile_absent"]);
-  assert.ok(canonical.macroTokens > 0, "the reviewed card carries authored templating; that is recorded, not refused");
+  // TEMPLATING BELONGS TO THE CARD, NOT THE BOOK. The runtime substitutes `{{char}}`/`{{user}}` in the card's fields; the
+  // world book is injected verbatim, so a macro there would reach the model as those characters. The card ships them and the
+  // book ships none, which is the pair this asserts - and the recorded count is asserted to BE the book's own count, so a
+  // silent change on either side fails here.
+  const card = readFileSync(path.join(LIVE_RUN_PERSONA_DIR, "card.json"), "utf8");
+  assert.ok((card.match(/\{\{[^}]*\}\}/gu) ?? []).length > 0, "the card is where authored templating is substituted");
+  assert.equal(canonical.macroTokens, 0, "the world book is injected verbatim, so it must not lean on substitution");
   // The card is the live-run persona by decision; a silently different directory is a change of subject.
   assert.ok(LIVE_RUN_PERSONA_DIR.endsWith(path.join("assets", "tavern", "presets", "default-companion")));
 });
