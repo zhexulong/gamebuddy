@@ -3,6 +3,30 @@
  * player-side speech delivery accounting for `run-stardew-native-local-player-paired-companion-live-run.mjs`.
  */
 
+import { renameSync } from "node:fs";
+
+const TRANSIENT_WINDOWS_RENAME_CODES = new Set(["EPERM", "EBUSY", "EACCES"]);
+
+export function renameWithWindowsRetry(
+  source,
+  target,
+  {
+    rename = renameSync,
+    maxAttempts = 8,
+    pause = (ms) => Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms),
+  } = {},
+) {
+  for (let attempt = 1; attempt <= maxAttempts; attempt += 1) {
+    try {
+      rename(source, target);
+      return;
+    } catch (error) {
+      if (!TRANSIENT_WINDOWS_RENAME_CODES.has(error?.code) || attempt === maxAttempts) throw error;
+      pause(15 * attempt);
+    }
+  }
+}
+
 const CLEAR_OFFSETS = Object.freeze([
   [1, 0],
   [2, 0],

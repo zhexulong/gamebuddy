@@ -122,6 +122,7 @@ import {
   buildRichCoopTimeline,
   createSpeechDeliveryLedger,
   deliverScheduledCoopPrompts,
+  renameWithWindowsRetry,
   runS1CompanionTurnWithSampling,
   summarizeSpeechDelivery,
   waitForOtherFarmerObservation,
@@ -718,7 +719,7 @@ export function appendHostPlayerScript(path, steps, { sealed = false } = {}) {
     staging,
     `${JSON.stringify({ schema: HOST_PLAYER_SCRIPT_SCHEMA, sealed, steps: [...existing.steps, ...appended] }, null, 2)}\n`,
   );
-  renameSync(staging, path);
+  renameWithWindowsRetry(staging, path, { rename: renameSync });
   return Object.freeze({ ok: true, reason: null, seqs: Object.freeze(appended.map((step) => step.seq)) });
 }
 
@@ -2484,7 +2485,7 @@ export async function runPairedLiveRun({
           2,
         )}\n`,
       );
-      renameSync(temporary, target);
+      renameWithWindowsRetry(temporary, target, { rename: renameSync });
     } catch {
       // A checkpoint that cannot be written is not a reason to stop the run; the report still is the final word.
     }

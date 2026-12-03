@@ -4,6 +4,7 @@ import {
   awaitS1ArrivalOrCompletion,
   buildRichCoopTimeline,
   createSpeechDeliveryLedger,
+  renameWithWindowsRetry,
   summarizeSpeechDelivery,
   waitForOtherFarmerObservation,
 } from "./paired-companion-coop-interaction.mjs";
@@ -151,4 +152,33 @@ test("awaitS1ArrivalOrCompletion waits past an unrelated early receipt until com
   });
   assert.equal(arrived, true);
   assert.equal(companionPositions.length, 1);
+});
+
+test("renameWithWindowsRetry retries transient EPERM/EBUSY lock errors without masking real errors", () => {
+  let attempts = 0;
+  renameWithWindowsRetry("a.writing", "a.json", {
+    rename: () => {
+      attempts += 1;
+      if (attempts <= 2) {
+        const err = new Error("busy");
+        err.code = attempts === 1 ? "EPERM" : "EBUSY";
+        throw err;
+      }
+    },
+    pause: () => {},
+  });
+  assert.equal(attempts, 3);
+
+  assert.throws(
+    () =>
+      renameWithWindowsRetry("a.writing", "a.json", {
+        rename: () => {
+          const err = new Error("missing");
+          err.code = "ENOENT";
+          throw err;
+        },
+        pause: () => {},
+      }),
+    /missing/u,
+  );
 });
