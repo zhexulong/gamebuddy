@@ -1137,6 +1137,7 @@ test("bridge message payloads fail closed", () => {
           giftsToday: 0,
           giftsThisWeek: 0,
           marker: "none",
+          isSleeping: false,
         },
       ],
       villagerWhereabouts: [

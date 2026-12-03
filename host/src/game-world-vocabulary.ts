@@ -1114,7 +1114,10 @@ export const TARGET_FAMILY_LABELS: Readonly<Record<string, string>> = Object.fre
   // objects, chests, animals, villagers, buildings and ground and nothing that was the player standing next to her.
   otherFarmers: "旁边的人",
   petTargets: "宠物",
-  farmAnimalPetTargets: "可摸的牲畜",
+  // NOT `可摸的牲畜`. The family publishes every animal in the window and states the two day markers as its own fields
+  // (`wasPet`, `wasAutoPet`), so a label that calls them all pettable states the opposite of the rows carrying `摸过了`.
+  // The state words say which ones the day's pet already landed on.
+  farmAnimalPetTargets: "牲畜",
   animalProductTargets: "可收的畜产品",
   feedTroughTargets: "饲料槽",
   chests: "箱子",
@@ -1638,7 +1641,22 @@ function farmBuildingSuffix(candidate: Record<string, unknown>): string {
   if (typeof candidate.daysOfConstructionLeft === "number" && candidate.daysOfConstructionLeft > 0) {
     parts.push(`施工剩${String(candidate.daysOfConstructionLeft)}天`);
   }
+  // THE ANIMAL DOOR, WHEN THERE IS ONE TO SAY: `Building.animalDoorOpen` is the flag `toggle_animal_door` flips, so an
+  // open door is the state worth reading - the closed one is the default and prints nothing. Absent is a third answer
+  // (the type declares no animal door: a silo, a house) and stays silent, because a missing door is not a closed one.
+  if (candidate.animalDoorOpen === true) parts.push("畜门开着");
   return joinRowStateWords(parts);
+}
+
+/**
+ * The villager's own state beside their tile: asleep, or nothing.
+ *
+ * `npcRelationshipTargets` is the radius-bounded family an action names, so a row is a place a plan would walk to. A
+ * sleeping villager answers no conversation (`NPC.isSleeping`), and that is the whole reason this suffix exists: the
+ * per-turn villager line prints names and markers from the roster, not this family's rows.
+ */
+function npcRelationshipSuffix(candidate: Record<string, unknown>): string {
+  return candidate.isSleeping === true ? " 在睡觉" : "";
 }
 
 function farmAnimalPetSuffix(candidate: Record<string, unknown>): string {
@@ -1647,6 +1665,11 @@ function farmAnimalPetSuffix(candidate: Record<string, unknown>): string {
     const animalType = rowText(candidate.animalType);
     if (animalType !== undefined) parts.push(boundedName(animalType));
   }
+  // THE TWO DAY MARKERS ARE THE POINT OF THE ROW. `wasPet` is the day's pet having LANDED - the fact that stops a second
+  // walk to the same animal - and it prints only when true, because an un-petted animal needs no word. `wasAutoPet` is
+  // the other marker: the auto-petter already did it, so a manual pet still lands but pays the engine's reduced amount.
+  if (candidate.wasPet === true) parts.push("摸过了");
+  else if (candidate.wasAutoPet === true) parts.push("自动摸过");
   // `friendship` IS THE ONE NUMBER THAT DECIDES WHETHER A PET IS WORTH THE WALK: the Mod publishes it because below the
   // petting threshold the animal gains nothing, and a row that only named the species left the companion guessing.
   const friendship = candidate.friendship;
@@ -1704,6 +1727,7 @@ const ROW_FAMILY_SUFFIXES: Readonly<Record<string, (row: Record<string, unknown>
   treeChopSourceTargets: treeChopSuffix,
   farmBuildingTargets: farmBuildingSuffix,
   farmAnimalPetTargets: farmAnimalPetSuffix,
+  npcRelationshipTargets: npcRelationshipSuffix,
   grassTargets: grassTargetSuffix,
   debrisTargets: debrisTargetSuffix,
   worldObjectTargets: worldObjectTargetSuffix,

@@ -177,27 +177,26 @@ public sealed class FarmAnimalPetActionTests
     {
         string resolver = ExpressionBody(Read(AnimalsFile), "private static FarmAnimal? ResolveFarmAnimalPetTarget(");
 
-        // Discovery filters `wasPet`; RESOLUTION must not, because an animal this farmer petted after the snapshot
-        // still exists. Filtering here would answer `farm_animal_target_gone` for an animal standing in front of the
-        // actor and hide the real reason (`farm_animal_already_petted_today`).
+        // Neither DISCOVERY nor RESOLUTION filters `wasPet`: the row states the day fact and the action names the refusal.
+        // A resolver that dropped a petted animal would answer `farm_animal_target_gone` for an animal standing in front
+        // of the actor and hide the real reason (`farm_animal_already_petted_today`).
         resolver.Should().NotContain("wasPet");
         resolver.Should().Contain("location.animals.Values");
         resolver.Should().Contain("BuildFarmAnimalPetTargetId(location, candidate)");
     }
 
     [Fact]
-    public void DiscoveryPublishesOnlyAnimalsThisActorHasNotPettedToday()
+    public void DiscoveryPublishesTheDaysPetMarkerOnEveryAnimalItCanSee()
     {
         string discovery = MethodBody(ControllerPartials.Declaring("DiscoverFarmAnimalPetTargets"), "internal static IReadOnlyList<BridgeFarmAnimalPetTarget> DiscoverFarmAnimalPetTargets(");
 
         discovery.Should().Contain("location.animals.Values", "farm animals live in the farm AND inside every barn/coop");
-        // The day marker is still the engine's own per-farmer, per-day `wasPet` - read as the GUARD it now is, and
-        // PUBLISHED as the reason: an animal this farmer already petted is withheld with `petted_today` instead of
-        // vanishing from a list that reads the same as "no animals here".
-        discovery.Should().Contain("if (animal.wasPet.Value)", "the engine's own per-farmer, per-day marker decides");
-        discovery.Should().Contain(
-            "exclusions.Record(\"farmAnimalPetTargets\", DiscoveryExclusionReasons.PettedToday)",
-            "a withheld animal must be counted under the reason that withheld it");
+        // The engine's own per-farmer, per-day marker is a FIELD of the row, not a filter over the family: a family that
+        // omitted the animals this farmer already petted could never say the pet landed, which is why the companion
+        // walked back to the same animal. `wasAutoPet` states the auto-petter's own marker beside it.
+        discovery.Should().NotContain("if (animal.wasPet.Value)", "the row states the day marker; nothing withholds it");
+        discovery.Should().Contain("animal.wasPet.Value");
+        discovery.Should().Contain("animal.wasAutoPet.Value");
         discovery.Should().Contain("TargetDiscoveryRadius");
         discovery.Should().Contain("OrderBy(", "a wanderer's dictionary order is neither spatial nor stable");
         discovery.Should().NotContain("animal.happiness", "the row publishes what a caller can act on, not the whole animal");
@@ -209,7 +208,7 @@ public sealed class FarmAnimalPetActionTests
         string controller = Read(ControllerFile);
 
         controller.Should().Contain(
-            "advertisedCapabilities.Contains(\"pet_farm_animal\", StringComparer.Ordinal) ? FarmhandTargetDiscovery.DiscoverFarmAnimalPetTargets(player, discoveryExclusions) : null",
+            "advertisedCapabilities.Contains(\"pet_farm_animal\", StringComparer.Ordinal) ? FarmhandTargetDiscovery.DiscoverFarmAnimalPetTargets(player) : null",
             "a family published without its capability is a target the caller cannot address");
         // And the world-not-ready snapshot answers null for it, like every other family, so no consumer plans from it.
         controller.Should().Contain("FarmAnimalPetTargets: null");

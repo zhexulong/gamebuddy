@@ -1201,6 +1201,7 @@ export function isNpcRelationshipTargetFact(value: unknown): boolean {
       "giftsToday",
       "giftsThisWeek",
       "marker",
+      "isSleeping",
     ]) &&
     isOpaqueId(value.targetId) &&
     isTileCoordinate(value.x) &&
@@ -1229,7 +1230,10 @@ export function isNpcRelationshipTargetFact(value: unknown): boolean {
     (value.marker === "quest" ||
       value.marker === "special_order" ||
       value.marker === "dialogue" ||
-      value.marker === "none")
+      value.marker === "none") &&
+    // `NPC.isSleeping` decides whether a conversation opens at all, so a row without it is a villager a plan would walk
+    // to and be refused by. Required, like every sibling fact of this row.
+    typeof value.isSleeping === "boolean"
   );
 }
 
@@ -1319,17 +1323,19 @@ export function isPetTargetFact(value: unknown): boolean {
 
 /**
  * One published farm-animal pet target: the opaque identity `FarmAnimal.pet` is addressed by, the animal's live tile,
- * its native type, and the friendship the pet itself raises.
+ * its native type, the friendship the pet itself raises, and the two DAY markers the pet is gated on.
  *
- * There is deliberately no `pettedToday` field. Discovery omits every animal this farmer has already petted today
- * (`FarmAnimal.wasPet`), exactly as `petTargets` omits an already-petted Pet, so the rows this validator sees are the
- * ones still pettable. A stale id for an animal petted after the observation is refused by the Mod with
+ * `wasPet` IS A FIELD OF THE ROW, NOT A MEMBERSHIP RULE. Discovery used to omit every animal this farmer had already
+ * petted today (`FarmAnimal.wasPet`), the way `petTargets` still omits an already-petted Pet - and that omission made the
+ * field unsayable: "the pet landed, do not walk back" was exactly the reason the animal was missing. So every animal in
+ * the window is a row and states both markers: `wasPet` is set by a manual pet (FarmAnimal.cs:745-749) and `wasAutoPet`
+ * by the auto-petter (:764-766). A stale id for an animal petted after the observation is still refused by the Mod with
  * `farm_animal_already_petted_today`, which names the real reason instead of pretending the animal is gone.
  */
 export function isFarmAnimalPetTargetFact(value: unknown): boolean {
   return (
     isRecord(value) &&
-    hasExactKeys(value, ["targetId", "x", "y", "animalType", "friendship"]) &&
+    hasExactKeys(value, ["targetId", "x", "y", "animalType", "friendship", "wasPet", "wasAutoPet"]) &&
     isOpaqueId(value.targetId) &&
     isTileCoordinate(value.x) &&
     isTileCoordinate(value.y) &&
@@ -1339,7 +1345,9 @@ export function isFarmAnimalPetTargetFact(value: unknown): boolean {
     typeof value.friendship === "number" &&
     Number.isSafeInteger(value.friendship) &&
     value.friendship >= 0 &&
-    value.friendship <= 1000
+    value.friendship <= 1000 &&
+    typeof value.wasPet === "boolean" &&
+    typeof value.wasAutoPet === "boolean"
   );
 }
 
@@ -2073,10 +2081,10 @@ export function isFarmBuildingTargetFact(value: unknown): boolean {
       // `Building.tilesWide`/`tilesHigh`, a `build_site` row's declared `Data/Buildings` size. Optional, and one tile when
       // absent - the reading every row carried before the field existed.
       //
-      // The last three are the scene facts a `built` row carries about the structure itself: where its human door opens
-      // and which of the rows in front of it its own tile data claims. Every one of them is absent when the engine names
-      // nothing, because the Mod's serializer omits null members.
-      ["w", "h", "humanDoor", "ownTiles", "ownTilesOmitted"],
+      // The last three are the scene facts a `built` row carries about the structure itself: where its human door opens,
+      // which of the rows in front of it its own tile data claims, and whether its ANIMAL door stands open. Every one of
+      // them is absent when the engine names nothing, because the Mod's serializer omits null members.
+      ["w", "h", "humanDoor", "ownTiles", "ownTilesOmitted", "animalDoorOpen"],
     ) &&
     typeof value.targetId === "string" &&
     isOpaqueId(value.targetId) &&
@@ -2103,7 +2111,10 @@ export function isFarmBuildingTargetFact(value: unknown): boolean {
     optionalExtent(value.h) &&
     optionalTilePair(value.humanDoor) &&
     optionalTileList(value.ownTiles) &&
-    optionalCount(value.ownTilesOmitted)
+    optionalCount(value.ownTilesOmitted) &&
+    // `Building.animalDoorOpen` is a boolean when the type declares an animal door, and ABSENT when it does not - a
+    // `false` there would claim a closed door that cannot be opened.
+    (value.animalDoorOpen === undefined || typeof value.animalDoorOpen === "boolean")
   );
 }
 

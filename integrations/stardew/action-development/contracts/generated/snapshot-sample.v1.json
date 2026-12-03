@@ -357,6 +357,7 @@
         "friendshipStatus": "Friendly",
         "giftsThisWeek": 0,
         "giftsToday": 0,
+        "isSleeping": false,
         "marker": "none",
         "npcName": "Abigail",
         "talkedToToday": false,

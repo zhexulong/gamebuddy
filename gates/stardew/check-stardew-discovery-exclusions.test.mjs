@@ -363,13 +363,18 @@ test("the real tree: a non-empty population, the recording families, and one voc
   const methods = discoverMethods();
   assert.ok(methods.length > 40, `population was ${methods.length}`);
   const recording = methods.filter((entry) => /exclusions\.Record\(/u.test(entry.body)).map((entry) => entry.name);
-  for (const expected of [
-    "DiscoverPetTargets",
-    "DiscoverFarmAnimalPetTargets",
-    "DiscoverPetBowlTargets",
-    "DiscoverSlimeHutchTroughTargets",
-  ])
+  for (const expected of ["DiscoverPetTargets", "DiscoverPetBowlTargets", "DiscoverSlimeHutchTroughTargets"])
     assert.ok(recording.includes(expected), `${expected} publishes no exclusion`);
+  // `DiscoverFarmAnimalPetTargets` is NOT in that list and cannot be: every animal in the window is a row, and the day's
+  // pet is a FIELD of it (`wasPet`/`wasAutoPet`) rather than a reason to withhold the animal - a filter there made the
+  // fact unsayable, because "already petted" was exactly why the animal was missing. The action still refuses a second
+  // pet by name (`farm_animal_already_petted_today`).
+  assert.ok(
+    !/exclusions\.Record\("farmAnimalPetTargets"/u.test(
+      discoverMethods().find((entry) => entry.name === "DiscoverFarmAnimalPetTargets")?.body ?? "",
+    ),
+    "the animal row states the day marker; withholding a petted animal was the defect",
+  );
   // `DiscoverCropTargets` is NOT in that list and cannot be: one crop tile is one row, so the family publishes the watered
   // and the unripe alike instead of withholding them - the row says which, and the two reasons that used to be filed
   // (`already_watered`, `not_ready`) are still produced by the families that really do withhold a subject.

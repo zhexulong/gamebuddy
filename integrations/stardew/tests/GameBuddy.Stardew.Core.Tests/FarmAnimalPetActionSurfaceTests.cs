@@ -83,7 +83,7 @@ public sealed class FarmAnimalPetActionSurfaceTests
     {
         var targets = new[]
         {
-            new BridgeFarmAnimalPetTarget("farm_animal_0123456789abcdef", 3, 4, "White Chicken", 120),
+            new BridgeFarmAnimalPetTarget("farm_animal_0123456789abcdef", 3, 4, "White Chicken", 120, WasPet: false, WasAutoPet: false),
         };
 
         string json = JsonSerializer.Serialize(targets, BridgeProtocol.JsonOptions);
@@ -91,7 +91,7 @@ public sealed class FarmAnimalPetActionSurfaceTests
         {
             document.RootElement[0].EnumerateObject().Select(property => property.Name)
                 .Should().BeEquivalentTo(
-                    new[] { "targetId", "x", "y", "animalType", "friendship" },
+                    new[] { "targetId", "x", "y", "animalType", "friendship", "wasPet", "wasAutoPet" },
                     because: "the Host validator rejects an unknown key, so the row shape is a contract rather than a convention");
         }
 

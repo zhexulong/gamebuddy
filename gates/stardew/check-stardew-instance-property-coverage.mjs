@@ -378,15 +378,24 @@ export function entityFamilies(table) {
   return new Map((table?.entities ?? []).map((entry) => [entry?.entity, entry?.families ?? []]));
 }
 
-/** Top-level comma splitting of a parameter or argument list, so a generic's comma is not a separator. */
+/**
+ * Top-level comma splitting of a parameter or argument list, so a generic's comma is not a separator.
+ *
+ * `<` and `>` are NOT brackets here. Treating them as ones closed a level on every C# LAMBDA - `data.Seasons.Select(static
+ * season => ...)` - so the depth went negative and every comma after it stopped separating fields. MEASURED 2026-12-04: a
+ * 22-field `new BridgeCropTarget(...)` split into 15 parts, the last two `Dead:`/`ForageCrop:` arguments were unreachable by
+ * name, and this gate reported both as "published with no witness" while the construction passed `crop.dead.Value` verbatim.
+ * A generic list inside one argument is already protected by the bracket that encloses it, which is the case this splitter
+ * has to get right; the angle bracket version of the same guess made the common case wrong.
+ */
 function splitTopLevel(text) {
   const parts = [];
   let depth = 0;
   let start = 0;
   for (let index = 0; index < text.length; index += 1) {
     const character = text[index];
-    if ("<([{".includes(character)) depth += 1;
-    else if (">)]}".includes(character)) depth -= 1;
+    if ("([{".includes(character)) depth += 1;
+    else if (")]}".includes(character)) depth -= 1;
     else if (character === "," && depth === 0) {
       parts.push(text.slice(start, index));
       start = index + 1;
@@ -396,7 +405,8 @@ function splitTopLevel(text) {
   return parts;
 }
 
-/** The text between a pair of brackets from the opening one, counting only that bracket kind. */
+/**
+ * The text between a pair of brackets from the opening one, counting only that bracket kind. */
 function between(text, open, opening, closing) {
   let depth = 0;
   for (let index = open; index < text.length; index += 1) {
@@ -845,6 +855,14 @@ export function judgePublishedRowRendering({ verdicts = [], vocabularySource = "
     braceBlockAfter(vocabularySource, /\bfunction\s+declaredWindowSuffix\b/u),
     braceBlockAfter(vocabularySource, /\bfunction\s+nearbyTargetFamilies\b/u),
   ].join("\n");
+  // THE FOOTPRINT IS PUBLISHED AS TWO NUMBERS AND PRINTED ONCE, AS A CORNER: `w`/`h` reach the line through
+  // `footprintSuffix`, which every family's rows pass through, as `(25,10 到 31,15)` - the form a reader compares against
+  // the tile she stands on, and the reason `game-world-vocabulary.ts` says "IT IS THE FAR CORNER, NOT `[w×h]`". A second
+  // `7×6` beside it would be the same two numbers twice on one row, so the shared renderer is where this rule looks for
+  // them: the family-scoped test above still runs first, and a family that renders its own field is caught there.
+  // The header is matched THROUGH the signature: `footprintSuffix` takes a type literal, and the first `{` after its name
+  // is that literal's, so a reader that stopped at the name would return the parameter's shape instead of the body.
+  const footprintBody = braceBlockAfter(vocabularySource, /\bfunction\s+footprintSuffix\b[\s\S]*?\):\s*string/u);
 
   const familyFields = new Map();
   for (const m of stateBlock.matchAll(/([A-Za-z_]\w*)\s*:\s*Object\.freeze\(\{\s*field:\s*"([^"]+)"/gu)) {
@@ -883,7 +901,8 @@ export function judgePublishedRowRendering({ verdicts = [], vocabularySource = "
     checked += 1;
     const famFields = familyFields.get(family);
     const inFamily = famFields?.has(field) ?? false;
-    const inShared = new RegExp(`\\.${field}\\b`, "u").test(sharedRowsBody);
+    const inShared =
+      new RegExp(`\\.${field}\\b`, "u").test(sharedRowsBody) || new RegExp(`\\.${field}\\b`, "u").test(footprintBody);
     if (inFamily || inShared) {
       rendered += 1;
     } else {

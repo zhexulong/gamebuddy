@@ -1006,6 +1006,9 @@ export type Snapshot = Readonly<{
     /** What the world shows over this villager: a quest naming them, a live special order they requested, a
      * temporary message the engine holds for them, or `none` (measured - never silence). */
     marker: NpcMarker;
+    /** `NPC.isSleeping`: a conversation does not open with a sleeping villager, so this is the fact that stops a
+     * `talk_to_npc` walk that would be refused on arrival. */
+    isSleeping: boolean;
   }>[];
   /**
    * Where every instantiated villager currently is, across the loaded world.
@@ -1109,7 +1112,17 @@ export type Snapshot = Readonly<{
      */
     stationary: boolean;
   }>[];
-  /** Nearby farm animals (barn/coop stock) this actor has NOT petted today. */
+  /**
+   * Nearby farm animals (barn/coop stock), each stating whether this farmer already petted it today and whether the
+   * auto-petter did.
+   *
+   * THE DAY MARKER IS A FIELD, NOT A MEMBERSHIP RULE. The family used to publish only the animals this actor had NOT
+   * petted today, which made `wasPet` unsayable: the one fact that stops a second walk to the same animal was the reason
+   * the animal was missing from the list. `wasPet` is set by a manual pet only (FarmAnimal.cs:745-749) and `wasAutoPet`
+   * by the auto-petter (:764-766); an auto-petted animal is still worth a manual pet, at the +7 the engine pays in that
+   * case (:752-755). A pet the seam cannot apply is refused BY NAME (`farm_animal_already_petted_today`), so a row is
+   * never a silent dead end.
+   */
   farmAnimalPetTargets?: readonly Readonly<{
     targetId: string;
     x: number;
@@ -1118,6 +1131,10 @@ export type Snapshot = Readonly<{
     animalType: string;
     /** `FarmAnimal.friendshipTowardFarmer`, the field the pet itself raises (capped at 1000). */
     friendship: number;
+    /** `FarmAnimal.wasPet`: the day's MANUAL pet landed. */
+    wasPet: boolean;
+    /** `FarmAnimal.wasAutoPet`: the auto-petter petted it today, so a manual pet is worth the reduced amount. */
+    wasAutoPet: boolean;
   }>[];
   /** Nearby adult farm animals with a specific native MilkPail/Shears target and capacity for their current produce. */
   animalProductTargets?: readonly Readonly<{
@@ -1443,6 +1460,11 @@ export type Snapshot = Readonly<{
     ownTiles?: readonly Readonly<{ x: number; y: number }>[];
     /** The tiles `ownTiles` left out, so a porch past the bound says so rather than reading as the whole of it. */
     ownTilesOmitted?: number | null;
+    /** Whether the structure's ANIMAL door stands open (`Building.animalDoorOpen`), the flag
+     * `Building.ToggleAnimalDoor` dirties - which is why it is `toggle_animal_door`'s postcondition. Absent when the
+     * type declares no animal door (`Data/Buildings.AnimalDoor` has no area: a silo, an obelisk, a house) and on every
+     * `build_site` row: a missing door is not a closed one. */
+    animalDoorOpen?: boolean;
   }>[];
   /** The day's posted help-wanted quests the actor can name, and whether today's has already been
    * accepted. `acceptedDailyQuest` is the world flag the accept turns true, so a quest is never

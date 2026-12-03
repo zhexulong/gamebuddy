@@ -456,6 +456,9 @@ test("language-neutral schema and Host share closed shapes for every published s
         // payload the schema validates, so a member the producer sends and the schema requires belongs here - without it
         // the case failed about its own fixture and named `required: marker`.
         marker: "none",
+        // The same rule for the villager's own sleeping state (`BridgeNpcRelationshipTarget.IsSleeping`, written from
+        // `NPC.isSleeping`): a payload the schema validates carries every member the producer sends.
+        isSleeping: false,
       },
     ],
     [

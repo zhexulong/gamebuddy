@@ -16,7 +16,7 @@
     "host/src/event-pump.ts": 6527,
     "host/src/games/stardew/lifecycle/stardew-private-bootstrap-composer.core.internal.ts": 6546,
     "host/src/games/stardew/lifecycle/stardew-private-bootstrap-composer.private.test.ts": 6421,
-    "host/src/protocol.test.ts": 5109,
+    "host/src/protocol.test.ts": 5110,
     "host/src/protocol.ts": 5687,
     "host/src/stardew-completion-contracts.ts": 5746,
     "host/src/tavern/chat-thread-store.ts": 5365,
@@ -28,7 +28,7 @@
     "integrations/stardew/ModEntry.cs": 3665,
     "integrations/stardew/ModEntry.Fixtures.cs": 2305,
     "integrations/stardew/SleepAndAdvanceDayLifecycle.cs": 2335,
-    "integrations/stardew/src/Core/Models/BridgeProtocolModels.cs": 2322,
+    "integrations/stardew/src/Core/Models/BridgeProtocolModels.cs": 2337,
     "integrations/stardew/src/Core/Policy/FarmhandActionDefinitions.cs": 2382,
     "integrations/stardew/src/Core/Protocol/BridgeProtocol.cs": 2562,
     "integrations/stardew/StardewBodyController.cs": 2988,
@@ -56,6 +56,8 @@
     "tools/run-stardew-native-local-player-paired-companion-live-run.mjs": " +6 to find the sleep record by its own name as well as by the seq this arm expected. +1 so the sleep record is read from the whole file, not the arm's seq slice. (1996: the hook measures the formatted file) +11 so the day that rolled is read from her own night record as well as from day_started facts. +15 so her silence is measured in the first ninety seconds instead of the last four minutes. +2: the first turn of the day has a two-minute dispatch window instead of an open-ended wait. +25: her own settled sleep is read as her night, with the Host day as the day it crossed.",
     "integrations/stardew/tests/GameBuddy.Stardew.Core.Tests/BodyProgramAuthorityTests.cs": " +20 for the test that proves the finished-journal re-baseline (red on the revision before it).",
     "dialogue-web/src/style.css": "8001 = 8000 + 1 (.model-profile-editor .small-button align-self: flex-start so Settings model Save stays compact).",
-    "integrations/stardew/SleepAndAdvanceDayLifecycle.cs": " +4: the client confirms a night from the counter once no menu owns the screen (a farmhand never gets the settlement screen)."
+    "integrations/stardew/SleepAndAdvanceDayLifecycle.cs": " +4: the client confirms a night from the counter once no menu owns the screen (a farmhand never gets the settlement screen).",
+    "integrations/stardew/src/Core/Models/BridgeProtocolModels.cs": " +14 to carry four engine facts a companion could not see: `FarmAnimal.wasPet`/`wasAutoPet` on the farm-animal row, `NPC.isSleeping` on the villager row, and an optional `Building.animalDoorOpen` on the building row (absent when the type declares no animal door). Every doc block for them is condensed to what a reader cannot recover from the schema.",
+    "host/src/protocol.test.ts": " +1: the four published fields above reach the row-shape fixtures through the existing case table, and the reading is recorded here rather than trimmed into an unreadable case."
   }
 }

@@ -1585,7 +1585,6 @@
         "family": {
           "enum": [
             "petTargets",
-            "farmAnimalPetTargets",
             "petBowlTargets",
             "slimeHutchTroughTargets",
             "animalDoorTargets",
@@ -2430,7 +2429,8 @@
         "talkedToToday",
         "giftsToday",
         "giftsThisWeek",
-        "marker"
+        "marker",
+        "isSleeping"
       ],
       "properties": {
         "targetId": {
@@ -2479,6 +2479,10 @@
             "none"
           ],
           "description": "What the world is showing over this villager, in the strongest of the three engine states: `quest` - the player's quest log holds an incomplete quest that names this NPC (`ItemDeliveryQuest.target` / `ResourceCollectionQuest.target`); `special_order` - a live order's `SpecialOrder.requester` is this NPC; `dialogue` - the engine has a temporary message for them (`NPC.hasTemporaryMessageAvailable()` or a queued `NPC.TemporaryDialogue`); `none` - none of the three, which is a measured answer and never silence. `NPC.CurrentDialogue` is deliberately not read (its getter computes and caches the day's dialogue, so asking would write engine state)."
+        },
+        "isSleeping": {
+          "description": "Whether this villager is asleep right now (`NPC.isSleeping`, NPC.cs:198, set by the engine's own bed/sleep transitions). A conversation does not open with a sleeping villager, so this is the fact that stops a `talk_to_npc` walk that would be refused on arrival.",
+          "type": "boolean"
         }
       }
     },
@@ -2602,7 +2606,9 @@
         "x",
         "y",
         "animalType",
-        "friendship"
+        "friendship",
+        "wasPet",
+        "wasAutoPet"
       ],
       "properties": {
         "targetId": {
@@ -2623,6 +2629,14 @@
           "type": "integer",
           "minimum": 0,
           "maximum": 1000
+        },
+        "wasPet": {
+          "description": "Whether THIS farmer already petted the animal today (`FarmAnimal.wasPet`, set only by a manual pet, FarmAnimal.cs:745-749). The row is published either way: `true` is the fact that the day's pet landed, which is what stops a second walk to the same animal.",
+          "type": "boolean"
+        },
+        "wasAutoPet": {
+          "description": "Whether the AUTO-PETTER petted it today (`FarmAnimal.wasAutoPet`, FarmAnimal.cs:764-766). A manually petted animal reads `false` here because the engine only sets this out of the auto-pet call; an auto-petted one is still worth a manual pet, at the reduced +7 friendship the engine's own branch applies (FarmAnimal.cs:752-755).",
+          "type": "boolean"
         }
       }
     },
@@ -9577,6 +9591,10 @@
           "description": "The tiles `ownTiles` left out, present only when the structure's own rows were longer than the bound.",
           "type": "integer",
           "minimum": 1
+        },
+        "animalDoorOpen": {
+          "description": "Whether the structure's animal door stands open (`Building.animalDoorOpen`, Building.cs:124-125, dirtied by `Building.ToggleAnimalDoor`). The fact `toggle_animal_door` changes, so a row read before and after the toggle states which way it went. Absent when the type declares no animal door (`BuildingData.AnimalDoor` has no area - a silo, an obelisk, a house) and on every `build_site` row: a missing door is not a closed one.",
+          "type": "boolean"
         }
       }
     },

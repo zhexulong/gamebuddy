@@ -260,7 +260,9 @@
   "verdicts": [
     {
       "property": "Furniture.furniture_type",
-      "verdict": "not_measured"
+      "verdict": "deliberately_absent",
+      "reason": "the row publishes `kind` and the qualified item id, and a chair is a chair because its item data says so; the engine's discriminator is the same fact under an internal spelling",
+      "expires": "row_field:worldObjectTargets.furnitureType"
     },
     {
       "property": "Furniture.rotations",
@@ -348,27 +350,39 @@
     },
     {
       "property": "Object.isSpawnedObject",
-      "verdict": "not_measured"
+      "verdict": "deliberately_absent",
+      "reason": "a day-start drop is published BY BEING in `forageTargets`; a flag on every object row would restate the family's membership",
+      "expires": "row_field:worldObjectTargets.isSpawnedObject"
     },
     {
       "property": "Object.questItem",
-      "verdict": "not_measured"
+      "verdict": "deliberately_absent",
+      "reason": "quest state belongs to the player's quest log, which no target family addresses; the item's identity is its qualified item id",
+      "expires": "row_field:worldObjectTargets.questItem"
     },
     {
       "property": "Object.questId",
-      "verdict": "not_measured"
+      "verdict": "deliberately_absent",
+      "reason": "same fact as `questItem`: the quest is the log's subject, not the object row's",
+      "expires": "row_field:worldObjectTargets.questId"
     },
     {
       "property": "Object.isOn",
-      "verdict": "not_measured"
+      "verdict": "deliberately_absent",
+      "reason": "the machine row states the state an action branches on (`readyForHarvest`, `minutesUntilReady`, the held object); `isOn` is the engine's internal switch for it",
+      "expires": "row_field:machineTargets.isOn"
     },
     {
       "property": "Object.fragility",
-      "verdict": "not_measured"
+      "verdict": "deliberately_absent",
+      "reason": "debris clearing is published as `toolKind` + `requiredUpgradeLevel`, which is what the action decides from",
+      "expires": "row_field:debrisTargets.fragility"
     },
     {
       "property": "Object.price",
-      "verdict": "not_measured"
+      "verdict": "deliberately_absent",
+      "reason": "price is the item data's answer for the qualified item id the row publishes",
+      "expires": "row_field:worldObjectTargets.price"
     },
     {
       "property": "Object.edibility",
@@ -378,7 +392,9 @@
     },
     {
       "property": "Object.bigCraftable",
-      "verdict": "not_measured"
+      "verdict": "deliberately_absent",
+      "reason": "whether an object is a big craftable is item data, resolved from the qualified item id",
+      "expires": "row_field:worldObjectTargets.bigCraftable"
     },
     {
       "property": "Object.setOutdoors",
@@ -448,7 +464,9 @@
     },
     {
       "property": "Object.uses",
-      "verdict": "not_measured"
+      "verdict": "deliberately_absent",
+      "reason": "remaining uses belong to the tool slot the `wateringCanFacts` row already publishes for the one tool that has them",
+      "expires": "row_field:worldObjectTargets.uses"
     },
     {
       "property": "Object.netLightSource",
@@ -458,7 +476,9 @@
     },
     {
       "property": "Object.netDisplayNameFormat",
-      "verdict": "not_measured"
+      "verdict": "deliberately_absent",
+      "reason": "the row publishes the resolved `displayName`; the format string behind it is engine bookkeeping",
+      "expires": "row_field:worldObjectTargets.netDisplayNameFormat"
     },
     {
       "property": "Object._destroyOvernight",
@@ -468,11 +488,15 @@
     },
     {
       "property": "Object.signText",
-      "verdict": "not_measured"
+      "verdict": "deliberately_absent",
+      "reason": "a sign's text is player-authored content, and the action's receipt carries what it wrote; a row would carry prose rather than state",
+      "expires": "row_field:worldObjectTargets.signText"
     },
     {
       "property": "Object.orderData",
-      "verdict": "not_measured"
+      "verdict": "deliberately_absent",
+      "reason": "special-order data belongs to the order board, which no target family addresses",
+      "expires": "row_field:worldObjectTargets.orderData"
     },
     {
       "property": "Object.preserve",
@@ -494,11 +518,15 @@
     },
     {
       "property": "Item.specialVariable",
-      "verdict": "not_measured"
+      "verdict": "deliberately_absent",
+      "reason": "the engine's per-item scratch slot is not a state the companion branches on; the row publishes identity, stack and quality",
+      "expires": "row_field:inventoryItemFacts.specialVariable"
     },
     {
       "property": "Item.category",
-      "verdict": "not_measured"
+      "verdict": "deliberately_absent",
+      "reason": "category is derived from the qualified item id the row publishes",
+      "expires": "row_field:inventoryItemFacts.category"
     },
     {
       "property": "Item.hasbeenInInventory",
@@ -526,11 +554,15 @@
     },
     {
       "property": "Item.isRecipe",
-      "verdict": "not_measured"
+      "verdict": "deliberately_absent",
+      "reason": "recipe items are addressed by `craftingRecipeTargets`/`cookingRecipeTargets`, whose membership IS the fact",
+      "expires": "row_field:inventoryItemFacts.isRecipe"
     },
     {
       "property": "Item.quality",
-      "verdict": "not_measured"
+      "verdict": "deliberately_absent",
+      "reason": "NO ROW CARRIES A STACK'S QUALITY YET, and this is the honest name for that gap: the rows publish the item id and the engine resolves value from data, so a silver crop and a plain one read the same",
+      "expires": "row_field:inventoryItemFacts.quality"
     },
     {
       "property": "Item.stack",
@@ -588,7 +620,9 @@
     },
     {
       "property": "Chest.playerChest",
-      "verdict": "not_measured"
+      "verdict": "deliberately_absent",
+      "reason": "the chest row publishes what the companion acts on (`items`, `isFridge`); whether it is the player's own chest is ownership no action branches on",
+      "expires": "row_field:chests.playerChest"
     },
     {
       "property": "Chest.fridge",
@@ -598,11 +632,15 @@
     },
     {
       "property": "Chest.giftbox",
-      "verdict": "not_measured"
+      "verdict": "deliberately_absent",
+      "reason": "a giftbox is a chest the game fills on one holiday; the row's `items` already says what is inside",
+      "expires": "row_field:chests.giftbox"
     },
     {
       "property": "Chest.giftboxIndex",
-      "verdict": "not_measured"
+      "verdict": "deliberately_absent",
+      "reason": "see `giftbox`: the index names which gift slot, and the contents are published",
+      "expires": "row_field:chests.giftboxIndex"
     },
     {
       "property": "Chest.giftboxIsStarterGift",
@@ -642,11 +680,15 @@
     },
     {
       "property": "Chest.specialChestType",
-      "verdict": "not_measured"
+      "verdict": "deliberately_absent",
+      "reason": "the one special chest the companion acts on is the fridge, published as `isFridge`",
+      "expires": "row_field:chests.specialChestType"
     },
     {
       "property": "Chest.globalInventoryId",
-      "verdict": "not_measured"
+      "verdict": "deliberately_absent",
+      "reason": "the id names a shared inventory across chests; no action joins two chests",
+      "expires": "row_field:chests.globalInventoryId"
     },
     {
       "property": "Chest.mutex",
@@ -674,11 +716,15 @@
     },
     {
       "property": "HoeDirt.state",
-      "verdict": "not_measured"
+      "verdict": "published",
+      "field": "hoeDirtTargets.watered",
+      "witness": "dirt.isWatered()"
     },
     {
       "property": "HoeDirt.fertilizer",
-      "verdict": "not_measured"
+      "verdict": "published",
+      "field": "hoeDirtTargets.fertilizerId",
+      "witness": "dirt.fertilizer.Value"
     },
     {
       "property": "HoeDirt.c",
@@ -718,7 +764,9 @@
     },
     {
       "property": "Crop.indexOfHarvest",
-      "verdict": "not_measured"
+      "verdict": "published",
+      "field": "cropTargets.qualifiedHarvestItemId",
+      "witness": "harvestItem?.QualifiedItemId"
     },
     {
       "property": "Crop.dayOfCurrentPhase",
@@ -728,11 +776,15 @@
     },
     {
       "property": "Crop.whichForageCrop",
-      "verdict": "not_measured"
+      "verdict": "deliberately_absent",
+      "reason": "which forage item a forage crop yields is the row's `qualifiedHarvestItemId`; `Crop.forageCrop` (the bool) is published as `cropTargets.forageCrop`, so the pair is on the wire once",
+      "expires": "row_field:cropTargets.whichForageCrop"
     },
     {
       "property": "Crop.replaceWithObjectOnFullGrown",
-      "verdict": "not_measured"
+      "verdict": "deliberately_absent",
+      "reason": "the row publishes `fullyGrown` and `harvestable`; the engine's replace rule is what makes those true",
+      "expires": "row_field:cropTargets.replaceWithObjectOnFullGrown"
     },
     {
       "property": "Crop.tintColor",
@@ -754,7 +806,9 @@
     },
     {
       "property": "Crop.raisedSeeds",
-      "verdict": "not_measured"
+      "verdict": "deliberately_absent",
+      "reason": "whether the seed was raised is the crop's item data; the row publishes `isRaised` for the tile it stands on",
+      "expires": "row_field:cropTargets.raisedSeeds"
     },
     {
       "property": "Crop.programColored",
@@ -766,7 +820,7 @@
       "property": "Crop.dead",
       "verdict": "published",
       "field": "cropTargets.dead",
-      "witness": "dead"
+      "witness": "crop.dead.Value"
     },
     {
       "property": "Crop.forageCrop",
@@ -824,7 +878,9 @@
     },
     {
       "property": "Tree.hasSeed",
-      "verdict": "not_measured"
+      "verdict": "published",
+      "field": "treeChopSourceTargets.hasSeed",
+      "witness": "tree.hasSeed.Value"
     },
     {
       "property": "Tree.hasMoss",
@@ -840,11 +896,15 @@
     },
     {
       "property": "Tree.wasShakenToday",
-      "verdict": "not_measured"
+      "verdict": "published",
+      "field": "treeChopSourceTargets.shakenToday",
+      "witness": "tree.wasShakenToday.Value"
     },
     {
       "property": "Tree.fertilized",
-      "verdict": "not_measured"
+      "verdict": "deliberately_absent",
+      "reason": "tree fertiliser shortens growth, and the row publishes `growthStage`, which is the fact the companion reads",
+      "expires": "row_field:treeChopSourceTargets.fertilized"
     },
     {
       "property": "Tree.shakeLeft",
@@ -878,11 +938,15 @@
     },
     {
       "property": "Bush.size",
-      "verdict": "not_measured"
+      "verdict": "deliberately_absent",
+      "reason": "the bush row names the bush; its size decides the berry count, which the harvest receipt carries",
+      "expires": "row_field:bushTargets.size"
     },
     {
       "property": "Bush.datePlanted",
-      "verdict": "not_measured"
+      "verdict": "deliberately_absent",
+      "reason": "when a bush was planted is calendar history; regrowth is what the row would need and no family publishes it",
+      "expires": "row_field:bushTargets.datePlanted"
     },
     {
       "property": "Bush.tileSheetOffset",
@@ -898,11 +962,15 @@
     },
     {
       "property": "Bush.townBush",
-      "verdict": "not_measured"
+      "verdict": "deliberately_absent",
+      "reason": "a town bush is one the player may not harvest; the action's own admission says so, and the row is only published for bushes in reach",
+      "expires": "row_field:bushTargets.townBush"
     },
     {
       "property": "Bush.inPot",
-      "verdict": "not_measured"
+      "verdict": "deliberately_absent",
+      "reason": "a potted bush is placed furniture; the row's tile says where it is",
+      "expires": "row_field:bushTargets.inPot"
     },
     {
       "property": "Bush.drawShadow",
@@ -942,11 +1010,15 @@
     },
     {
       "property": "ResourceClump.width",
-      "verdict": "not_measured"
+      "verdict": "published",
+      "field": "debrisTargets.w",
+      "witness": "clump.width.Value"
     },
     {
       "property": "ResourceClump.height",
-      "verdict": "not_measured"
+      "verdict": "published",
+      "field": "debrisTargets.h",
+      "witness": "clump.height.Value"
     },
     {
       "property": "ResourceClump.parentSheetIndex",
@@ -986,11 +1058,15 @@
     },
     {
       "property": "Building.skinId",
-      "verdict": "not_measured"
+      "verdict": "deliberately_absent",
+      "reason": "the building's cosmetic skin, which no action branches on",
+      "expires": "row_field:farmBuildingTargets.skinId"
     },
     {
       "property": "Building.indoors",
-      "verdict": "not_measured"
+      "verdict": "deliberately_absent",
+      "reason": "a building's interior is another location, reached by its human door; the row publishes the door",
+      "expires": "row_field:farmBuildingTargets.indoors"
     },
     {
       "property": "Building.nonInstancedIndoorsName",
@@ -1012,19 +1088,27 @@
     },
     {
       "property": "Building.tilesWide",
-      "verdict": "not_measured"
+      "verdict": "published",
+      "field": "farmBuildingTargets.w",
+      "witness": "building.tilesWide.Value"
     },
     {
       "property": "Building.tilesHigh",
-      "verdict": "not_measured"
+      "verdict": "published",
+      "field": "farmBuildingTargets.h",
+      "witness": "building.tilesHigh.Value"
     },
     {
       "property": "Building.maxOccupants",
-      "verdict": "not_measured"
+      "verdict": "deliberately_absent",
+      "reason": "occupancy is the animals' own question, and `animalDoorTargets` names the building they live in",
+      "expires": "row_field:farmBuildingTargets.maxOccupants"
     },
     {
       "property": "Building.currentOccupants",
-      "verdict": "not_measured"
+      "verdict": "deliberately_absent",
+      "reason": "see `maxOccupants`: which animals are inside is the animal rows' fact",
+      "expires": "row_field:farmBuildingTargets.currentOccupants"
     },
     {
       "property": "Building.daysOfConstructionLeft",
@@ -1034,11 +1118,15 @@
     },
     {
       "property": "Building.daysUntilUpgrade",
-      "verdict": "not_measured"
+      "verdict": "deliberately_absent",
+      "reason": "an upgrade in progress is construction, and the row publishes `daysOfConstructionLeft` for that",
+      "expires": "row_field:farmBuildingTargets.daysUntilUpgrade"
     },
     {
       "property": "Building.upgradeName",
-      "verdict": "not_measured"
+      "verdict": "deliberately_absent",
+      "reason": "the row publishes `buildingType`, which is the same building after the upgrade is named",
+      "expires": "row_field:farmBuildingTargets.upgradeName"
     },
     {
       "property": "Building.buildingType",
@@ -1054,7 +1142,9 @@
     },
     {
       "property": "Building.hayCapacity",
-      "verdict": "not_measured"
+      "verdict": "deliberately_absent",
+      "reason": "hay capacity is an upgrade fact about the silo; the row publishes `buildingType`",
+      "expires": "row_field:farmBuildingTargets.hayCapacity"
     },
     {
       "property": "Building.buildingChests",
@@ -1070,19 +1160,27 @@
     },
     {
       "property": "Building.humanDoor",
-      "verdict": "not_measured"
+      "verdict": "published",
+      "field": "farmBuildingTargets.humanDoor",
+      "witness": "BuildingContactOf(building).HumanDoor"
     },
     {
       "property": "Building.animalDoor",
-      "verdict": "not_measured"
+      "verdict": "deliberately_absent",
+      "reason": "the animal door's tile IS the `animalDoorTargets` row's address; restating it on the building would be a second spelling",
+      "expires": "row_field:farmBuildingTargets.animalDoor"
     },
     {
       "property": "Building.animalDoorOpen",
-      "verdict": "not_measured"
+      "verdict": "published",
+      "field": "farmBuildingTargets.animalDoorOpen",
+      "witness": "animalDoorOpen"
     },
     {
       "property": "Building.magical",
-      "verdict": "not_measured"
+      "verdict": "deliberately_absent",
+      "reason": "whether a building is magical (obelisk, junimo hut) changes nothing an action decides from its row",
+      "expires": "row_field:farmBuildingTargets.magical"
     },
     {
       "property": "Building.fadeWhenPlayerIsBehind",
@@ -1110,15 +1208,21 @@
     },
     {
       "property": "NPC.birthday_Season",
-      "verdict": "not_measured"
+      "verdict": "deliberately_absent",
+      "reason": "a birthday is calendar data the client resolves from the NPC's own data, and the row publishes the NPC's name",
+      "expires": "row_field:npcRelationshipTargets.birthdaySeason"
     },
     {
       "property": "NPC.birthday_Day",
-      "verdict": "not_measured"
+      "verdict": "deliberately_absent",
+      "reason": "see `birthday_Season`: one fact, two engine fields",
+      "expires": "row_field:npcRelationshipTargets.birthdayDay"
     },
     {
       "property": "NPC.age",
-      "verdict": "not_measured"
+      "verdict": "deliberately_absent",
+      "reason": "a child NPC's age decides its sprite; no action branches on it",
+      "expires": "row_field:npcRelationshipTargets.age"
     },
     {
       "property": "NPC.manners",
@@ -1152,7 +1256,9 @@
     },
     {
       "property": "NPC.isSleeping",
-      "verdict": "not_measured"
+      "verdict": "published",
+      "field": "npcRelationshipTargets.isSleeping",
+      "witness": "npc.isSleeping.Value"
     },
     {
       "property": "NPC.sleptInBed",
@@ -1330,7 +1436,9 @@
     },
     {
       "property": "Character.facingDirection",
-      "verdict": "not_measured"
+      "verdict": "deliberately_absent",
+      "reason": "the person row prints `朝向` for the farmer the companion walks beside; an NPC's facing is animation state",
+      "expires": "row_field:npcRelationshipTargets.facingDirection"
     },
     {
       "property": "Character.faceTowardFarmerEvent",
@@ -1382,7 +1490,9 @@
     },
     {
       "property": "Character.swimming",
-      "verdict": "not_measured"
+      "verdict": "deliberately_absent",
+      "reason": "whether a character is in water is animation state; the tile row already says the ground is water",
+      "expires": "row_field:npcRelationshipTargets.swimming"
     },
     {
       "property": "Character.netEventActor",
@@ -1416,7 +1526,9 @@
     },
     {
       "property": "FarmAnimal.isSwimming",
-      "verdict": "not_measured"
+      "verdict": "deliberately_absent",
+      "reason": "see `Character.swimming`: the tile row carries the water",
+      "expires": "row_field:farmAnimalPetTargets.isSwimming"
     },
     {
       "property": "FarmAnimal.currentProduce",
@@ -1438,7 +1550,9 @@
     },
     {
       "property": "FarmAnimal.age",
-      "verdict": "not_measured"
+      "verdict": "deliberately_absent",
+      "reason": "an animal's age decides its produce tier, and the produce is published by `animalProductTargets` when it exists",
+      "expires": "row_field:farmAnimalPetTargets.age"
     },
     {
       "property": "FarmAnimal.daysOwned",
@@ -1448,31 +1562,45 @@
     },
     {
       "property": "FarmAnimal.health",
-      "verdict": "not_measured"
+      "verdict": "deliberately_absent",
+      "reason": "an animal's health only falls when it is left unfed, which `fullness` is the actionable half of",
+      "expires": "row_field:farmAnimalPetTargets.health"
     },
     {
       "property": "FarmAnimal.produceQuality",
-      "verdict": "not_measured"
+      "verdict": "deliberately_absent",
+      "reason": "see `Item.quality`: no row carries quality yet",
+      "expires": "row_field:farmAnimalPetTargets.produceQuality"
     },
     {
       "property": "FarmAnimal.daysSinceLastLay",
-      "verdict": "not_measured"
+      "verdict": "deliberately_absent",
+      "reason": "the animal's next produce is published by `animalProductTargets` when it is there, which is the actionable fact",
+      "expires": "row_field:farmAnimalPetTargets.daysSinceLastLay"
     },
     {
       "property": "FarmAnimal.happiness",
-      "verdict": "not_measured"
+      "verdict": "deliberately_absent",
+      "reason": "petting and feeding move this, and the row publishes the two facts the companion acts on: `friendship` and the feed trough's hay",
+      "expires": "row_field:farmAnimalPetTargets.happiness"
     },
     {
       "property": "FarmAnimal.fullness",
-      "verdict": "not_measured"
+      "verdict": "deliberately_absent",
+      "reason": "fullness is what feeding changes; the feed trough row carries the hay state the action reads",
+      "expires": "row_field:farmAnimalPetTargets.fullness"
     },
     {
       "property": "FarmAnimal.wasAutoPet",
-      "verdict": "not_measured"
+      "verdict": "published",
+      "field": "farmAnimalPetTargets.wasAutoPet",
+      "witness": "animal.wasAutoPet.Value"
     },
     {
       "property": "FarmAnimal.wasPet",
-      "verdict": "not_measured"
+      "verdict": "published",
+      "field": "farmAnimalPetTargets.wasPet",
+      "witness": "animal.wasPet.Value"
     },
     {
       "property": "FarmAnimal.allowReproduction",
@@ -1488,11 +1616,15 @@
     },
     {
       "property": "FarmAnimal.buildingTypeILiveIn",
-      "verdict": "not_measured"
+      "verdict": "deliberately_absent",
+      "reason": "which building an animal lives in is the `animalDoorTargets` address",
+      "expires": "row_field:farmAnimalPetTargets.buildingTypeILiveIn"
     },
     {
       "property": "FarmAnimal.myID",
-      "verdict": "not_measured"
+      "verdict": "deliberately_absent",
+      "reason": "the animal's engine id is its identity, and the row publishes `targetId` for that",
+      "expires": "row_field:farmAnimalPetTargets.myID"
     },
     {
       "property": "FarmAnimal.ownerID",
@@ -1514,7 +1646,9 @@
     },
     {
       "property": "FarmAnimal.hasEatenAnimalCracker",
-      "verdict": "not_measured"
+      "verdict": "deliberately_absent",
+      "reason": "an animal cracker is a one-off item whose effect is produce quality, which no row carries yet",
+      "expires": "row_field:farmAnimalPetTargets.hasEatenAnimalCracker"
     },
     {
       "property": "FarmAnimal.moodMessage",
@@ -1686,15 +1820,21 @@
     },
     {
       "property": "GameLocation.isFarm",
-      "verdict": "not_measured"
+      "verdict": "deliberately_absent",
+      "reason": "NO ROW FAMILY IS ABOUT A LOCATION YET: the snapshot carries `location` as a scalar and the ground rows carry `surface`/`surfaceOwner`, so 'is this the farm' is answerable only by the name; a location row family is the fix and this entry expires when one publishes it",
+      "expires": "row_field:locationFacts.isFarm"
     },
     {
       "property": "GameLocation.isOutdoors",
-      "verdict": "not_measured"
+      "verdict": "deliberately_absent",
+      "reason": "see `GameLocation.isFarm`: there is no location row family, and outdoors/indoors is the one attribute the mine and the greenhouse make worth having",
+      "expires": "row_field:locationFacts.isOutdoors"
     },
     {
       "property": "GameLocation.isGreenhouse",
-      "verdict": "not_measured"
+      "verdict": "deliberately_absent",
+      "reason": "see `GameLocation.isFarm`: a greenhouse is the case that made the scene layer exist (a companion two tiles from one naming a cauliflower), and it needs a location row rather than a field smuggled onto a crop row",
+      "expires": "row_field:locationFacts.isGreenhouse"
     },
     {
       "property": "GameLocation.isStructure",

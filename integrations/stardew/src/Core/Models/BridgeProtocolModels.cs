@@ -732,8 +732,12 @@ public sealed record BridgeTreeChopResultTarget(string TargetId, string Location
 /// <item><c>none</c> - none of the three, which is a measured answer and never silence: a villager already talked to
 /// today with nothing queued carries `none`.</item>
 /// </list>
+/// <para>
+/// `IsSleeping` (`NPC.isSleeping`, NPC.cs:198) decides whether a villager answers at all: a plan can be dropped from the
+/// reading instead of from a refusal on arrival.
+/// </para>
 /// </summary>
-public sealed record BridgeNpcRelationshipTarget(string TargetId, int X, int Y, string NpcName, int FriendshipPoints, string FriendshipStatus, bool TalkedToToday, int GiftsToday, int GiftsThisWeek, string Marker);
+public sealed record BridgeNpcRelationshipTarget(string TargetId, int X, int Y, string NpcName, int FriendshipPoints, string FriendshipStatus, bool TalkedToToday, int GiftsToday, int GiftsThisWeek, string Marker, bool IsSleeping);
 
 /// <summary>
 /// Where one villager currently is, across the whole loaded world.
@@ -907,7 +911,7 @@ public sealed record BridgeSlimeHutchTroughTarget(string TargetId, int X, int Y)
 public sealed record BridgePetTarget(string TargetId, int X, int Y, string PetType, int Friendship, bool PettedToday, bool Stationary);
 
 /// <summary>
-/// One farm animal (barn/coop stock, `location.animals`) this actor can still pet today, addressed by an identity that
+/// One farm animal (barn/coop stock, `location.animals`) on the map, addressed by an identity that
 /// carries no coordinate: `FarmAnimal.pet` is reached by walking to wherever the animal currently is, and a barn animal
 /// wanders, so a tile in the id would refuse a legitimate request the moment it moved.
 ///
@@ -915,8 +919,14 @@ public sealed record BridgePetTarget(string TargetId, int X, int Y, string PetTy
 /// `friendship` is the engine's own `friendshipTowardFarmer`, the field the pet applies its +15 to (capped at 1000), so
 /// a caller can read the effect of its own petting from the next observation rather than inferring it.
 /// </para>
+///
+/// <para>
+/// `wasPet` is set only by a MANUAL pet (FarmAnimal.cs:745-749), so it states "did my pet land today" - which a row that
+/// existed only while it was false could never give. `wasAutoPet` is the auto-petter's own call (FarmAnimal.cs:764-766),
+/// and an auto-petted animal still takes a manual pet. A second pet is refused by name, never silently.
+/// </para>
 /// </summary>
-public sealed record BridgeFarmAnimalPetTarget(string TargetId, int X, int Y, string AnimalType, int Friendship);
+public sealed record BridgeFarmAnimalPetTarget(string TargetId, int X, int Y, string AnimalType, int Friendship, bool WasPet, bool WasAutoPet);
 
 public sealed record BridgeAnimalProductTarget(string TargetId, int Slot, int X, int Y, string AnimalType, string QualifiedProduceItemId, string DisplayName, string ToolKind, int ProduceStack);
 
@@ -1147,8 +1157,9 @@ public sealed record BridgeSnapshot(
     IReadOnlyList<BridgeHarvestWhereabouts>? HarvestWhereabouts,
     IReadOnlyList<BridgeWateringWhereabouts>? WateringWhereabouts,
     IReadOnlyList<BridgePetTarget>? PetTargets,
-    // Farm animals (cows/chickens/etc.) that this actor has NOT petted today. `pet_animal` is the household Pet; this
-    // family is `FarmAnimal.pet`, whose +15 friendship and `wasPet` marker are per farmer and per day.
+    // Farm animals (cows/chickens/etc.) in the discovery window, each stating whether this farmer already petted it today.
+    // `pet_animal` is the household Pet; this family is `FarmAnimal.pet`, whose +15 friendship and `wasPet` marker are per
+    // farmer and per day - and the marker is a FIELD of the row, not a reason to withhold the animal.
     IReadOnlyList<BridgeFarmAnimalPetTarget>? FarmAnimalPetTargets,
     IReadOnlyList<BridgeAnimalProductTarget>? AnimalProductTargets,
     IReadOnlyList<BridgeFeedTroughTarget>? FeedTroughTargets,
@@ -1671,7 +1682,11 @@ public sealed record BridgeFarmBuildingTarget(
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyList<TilePoint>? OwnTiles = null,
     // The tiles the lane's own cap (8) left out of `OwnTiles`, so a porch longer than the bound says so beside the
     // tiles it bounded rather than reading as the whole of it.
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] int? OwnTilesOmitted = null);
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] int? OwnTilesOmitted = null,
+    // WHETHER THE ANIMAL DOOR STANDS OPEN (`Building.animalDoorOpen`, Building.cs:124-125), the flag `ToggleAnimalDoor`
+    // dirties: the `toggle_animal_door` postcondition. Absent means the type declares no animal door, so a silo or a build
+    // site carries no member rather than a `false` that claims a closed door where there is nothing to open.
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] bool? AnimalDoorOpen = null);
 
 /// <summary>One owned warp totem the actor can activate right now. `Slot` and
 /// `QualifiedItemId` are exactly the action's arguments, and `Destination` is derived by the

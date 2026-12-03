@@ -209,6 +209,13 @@ internal sealed partial class ExecutionManager
     }
 
     /// <summary>
+    /// The door's state as a ROW FIELD: the answer, or nothing at all when the type declares no animal door. Kept out of
+    /// the discovery loop because ? : null inside a 32-branch builder is a branch the brute-force bound has to pay for twice.
+    /// </summary>
+    internal static bool? DescribeAnimalDoorOpen(Building building) =>
+        TryDescribeAnimalDoor(building, out _, out bool isOpen) ? isOpen : null;
+
+    /// <summary>
     /// Opaque, stable selector for one building's animal door. The current door state is
     /// part of the identity on purpose: this action's postcondition is that the state
     /// FLIPS, so "the door of this coop, currently closed" and "the door of this coop,

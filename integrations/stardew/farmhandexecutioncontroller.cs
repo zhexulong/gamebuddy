@@ -1173,7 +1173,6 @@ this.navigationApproachNative is null && this.navigationLifecycleTestAuthorizati
     private static readonly (string Capability, string Family)[] ExclusionReportingCapabilities =
     {
         ("pet_animal", "petTargets"),
-        ("pet_farm_animal", "farmAnimalPetTargets"),
         ("water_pet_bowl", "petBowlTargets"),
         ("water_slime_hutch_trough", "slimeHutchTroughTargets"),
         ("harvest_crop", "harvestWhereabouts"),
@@ -1329,7 +1328,7 @@ this.navigationApproachNative is null && this.navigationLifecycleTestAuthorizati
             FarmhandTargetDiscovery.DiscoverHarvestWhereabouts(discoveryExclusions),
             FarmhandTargetDiscovery.DiscoverWateringWhereabouts(discoveryExclusions),
             advertisedCapabilities.Contains("pet_animal", StringComparer.Ordinal) ? FarmhandTargetDiscovery.DiscoverPetTargets(player, discoveryExclusions) : null,
-            advertisedCapabilities.Contains("pet_farm_animal", StringComparer.Ordinal) ? FarmhandTargetDiscovery.DiscoverFarmAnimalPetTargets(player, discoveryExclusions) : null,
+            advertisedCapabilities.Contains("pet_farm_animal", StringComparer.Ordinal) ? FarmhandTargetDiscovery.DiscoverFarmAnimalPetTargets(player) : null,
             advertisedCapabilities.Contains("collect_animal_product", StringComparer.Ordinal) ? this.TargetDiscovery.DiscoverAnimalProductTargets(player) : null,
             advertisedCapabilities.Contains("feed_animal", StringComparer.Ordinal) ? FarmhandTargetDiscovery.DiscoverFeedTroughTargets(player) : null,
             chests,

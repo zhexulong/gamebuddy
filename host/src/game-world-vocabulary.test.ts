@@ -1739,8 +1739,39 @@ test("a_row_states_the_state_its_producer_carries: the merged rows print each ph
     /可捡的野物 Daffodil \(10,10\) ×2/u,
   );
   assert.match(
-    render({ farmAnimalPetTargets: [{ targetId: "animal_10_10", x: 10, y: 10, animalType: "Cow", friendship: 200 }] }),
-    /可摸的牲畜 \(10,10\) Cow · 友谊200/u,
+    render({
+      farmAnimalPetTargets: [
+        {
+          targetId: "animal_10_10",
+          x: 10,
+          y: 10,
+          animalType: "Cow",
+          friendship: 200,
+          wasPet: false,
+          wasAutoPet: false,
+        },
+      ],
+    }),
+    /牲畜 \(10,10\) Cow · 友谊200/u,
     "friendship is the number that decides whether petting the animal is worth the walk",
+  );
+  // THE DAY'S PET, IN WORDS, on the two markers the row carries: the family publishes every animal in the window now, so
+  // `摸过了` is what stops a second walk to the same animal, and `自动摸过` says the auto-petter already paid the day (a
+  // manual pet still lands, for less). Neither prints on an animal nobody petted today.
+  assert.match(
+    render({
+      farmAnimalPetTargets: [
+        { targetId: "animal_10_10", x: 10, y: 10, animalType: "Cow", friendship: 215, wasPet: true, wasAutoPet: false },
+      ],
+    }),
+    /牲畜 \(10,10\) Cow · 摸过了 · 友谊215/u,
+  );
+  assert.match(
+    render({
+      farmAnimalPetTargets: [
+        { targetId: "animal_10_10", x: 10, y: 10, animalType: "Cow", friendship: 207, wasPet: false, wasAutoPet: true },
+      ],
+    }),
+    /牲畜 \(10,10\) Cow · 自动摸过 · 友谊207/u,
   );
 });

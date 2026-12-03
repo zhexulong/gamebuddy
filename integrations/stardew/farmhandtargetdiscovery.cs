@@ -267,7 +267,11 @@ internal sealed partial class FarmhandTargetDiscovery
                 // which is why a silo carries no `humanDoor` instead of the origin corner a raw NetPoint holds.
                 ExecutionManager.BuildingContactOf(building).HumanDoor,
                 ownTiles,
-                ownTilesOmitted > 0 ? ownTilesOmitted : null));
+                ownTilesOmitted > 0 ? ownTilesOmitted : null,
+                // The same authority answers the ANIMAL door: `TryDescribeAnimalDoor` decides from the type's declared
+                // `Data/Buildings.AnimalDoor` area and reads `Building.animalDoorOpen` beside it, so a building with no
+                // animal door carries no member rather than a `false` that claims a closed door.
+                ExecutionManager.DescribeAnimalDoorOpen(building)));
             builtCount++;
         }
 
@@ -1056,7 +1060,8 @@ internal sealed partial class FarmhandTargetDiscovery
                     friendship.TalkedToToday,
                     friendship.GiftsToday,
                     friendship.GiftsThisWeek,
-                    DescribeNpcMarker(npc, questTargets, orderRequesters));
+                    DescribeNpcMarker(npc, questTargets, orderRequesters),
+                    npc.isSleeping.Value);
             })
             .ToArray();
     }
@@ -1419,7 +1424,7 @@ internal sealed partial class FarmhandTargetDiscovery
         return result;
     }
 
-    internal static IReadOnlyList<BridgeFarmAnimalPetTarget> DiscoverFarmAnimalPetTargets(Farmer player, DiscoveryExclusionRecorder exclusions)
+    internal static IReadOnlyList<BridgeFarmAnimalPetTarget> DiscoverFarmAnimalPetTargets(Farmer player)
     {
         StardewValley.GameLocation? location = player.currentLocation;
         if (location is null) return Array.Empty<BridgeFarmAnimalPetTarget>();
@@ -1431,20 +1436,18 @@ internal sealed partial class FarmhandTargetDiscovery
             .ThenBy(animal => animal.Tile.Y))
         {
             if (result.Count >= 16) break;
-            // The day marker the engine itself sets on the first manual pet and clears overnight (FarmAnimal.cs:745-749,
-            // :976). Filtered rather than published-and-refused - there is nothing left to do with it - and now
-            // RECORDED, so the empty list says "already petted" instead of "no animals here".
-            if (animal.wasPet.Value)
-            {
-                exclusions.Record("farmAnimalPetTargets", DiscoveryExclusionReasons.PettedToday);
-                continue;
-            }
+            // EVERY ANIMAL IN THE WINDOW IS A ROW, petted or not: `wasPet` is the fact the caller came for (the day's pet
+            // landed, do not walk back), and a family that omitted the petted animals could not carry it - the field would
+            // be `false` on every row it appeared on. A second pet is still refused by name
+            // (`FarmAnimalPetRefusal` -> `farm_animal_already_petted_today`), so the row is never a silent dead end.
             result.Add(new BridgeFarmAnimalPetTarget(
                 ExecutionManager.BuildFarmAnimalPetTargetId(location, animal),
                 (int)animal.Tile.X,
                 (int)animal.Tile.Y,
                 animal.type.Value,
-                animal.friendshipTowardFarmer.Value));
+                animal.friendshipTowardFarmer.Value,
+                animal.wasPet.Value,
+                animal.wasAutoPet.Value));
         }
         return result;
     }
@@ -2348,8 +2351,8 @@ internal sealed partial class FarmhandTargetDiscovery
                     QualifiedHarvestItemId: harvestItem?.QualifiedItemId,
                     RegrowsAfterHarvest: !dead && crop.RegrowsAfterHarvest(),
                     ReadyForHarvest: !dead && readyForHarvest,
-                    ForageCrop: forageCrop,
-                    Dead: dead)));
+                    ForageCrop: crop.forageCrop.Value,
+                    Dead: crop.dead.Value)));
         }
         // A STABLE partition: something she can do now first, then the rest, each still nearest-first inside its pass. The
         // cap is 64 rows, so a field of already-watered crops would otherwise push a ripe one off the end.
