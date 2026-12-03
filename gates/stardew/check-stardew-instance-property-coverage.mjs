@@ -755,19 +755,143 @@ export function wireRows({ schema, models }) {
   return { rows, records };
 }
 
+export const HOST_VOCABULARY_PATH = "host/src/game-world-vocabulary.ts";
+export const HOST_FACT_BRIEF_PATH = "host/src/fact-brief.ts";
+
+const ADDRESS_OR_ID_ROW_FIELDS = new Set([
+  "x",
+  "y",
+  "targetX",
+  "targetY",
+  "location",
+  "targetId",
+  "chestId",
+  "buildingId",
+  "ownerId",
+  "cropId",
+  "npcName",
+  "items",
+]);
+
+function isAddressOrHandleField(field) {
+  return ADDRESS_OR_ID_ROW_FIELDS.has(field) || /Id$/u.test(field);
+}
+
+function braceBlockAfter(source, headerRegex) {
+  const m = headerRegex.exec(source);
+  if (!m) return "";
+  const start = source.indexOf("{", m.index + m[0].length);
+  if (start < 0) return "";
+  let depth = 0;
+  for (let i = start; i < source.length; i++) {
+    if (source[i] === "{") depth++;
+    else if (source[i] === "}") {
+      depth--;
+      if (depth === 0) return source.slice(start, i + 1);
+    }
+  }
+  return "";
+}
+
+/**
+ * Inspect whether `published` non-address engine properties actually reach Host `<world-state>` / `stardew_observe`
+ * row renderers in sparse `物体 状态` prose without boolean flag noise.
+ */
+export function judgePublishedRowRendering({ verdicts = [], vocabularySource = "" } = {}) {
+  const labelsBlock = braceBlockAfter(
+    vocabularySource,
+    /\bconst\s+TARGET_FAMILY_LABELS\b[^=]*=\s*(?:Object\.freeze\s*\(\s*)?/u,
+  );
+  const nonRowBlock = braceBlockAfter(
+    vocabularySource,
+    /\bconst\s+NON_ROW_FAMILIES\b[^=]*=\s*(?:Object\.freeze\s*\(\s*)?/u,
+  );
+  const stateBlock = braceBlockAfter(
+    vocabularySource,
+    /\bconst\s+ROW_STATE_FIELDS\b[^=]*=\s*(?:Object\.freeze\s*\(\s*)?/u,
+  );
+  const suffixTableBlock = braceBlockAfter(
+    vocabularySource,
+    /\bconst\s+ROW_FAMILY_SUFFIXES\b[^=]*=\s*(?:Object\.freeze\s*\(\s*)?/u,
+  );
+  if (!labelsBlock || !stateBlock || !suffixTableBlock) return { checked: 0, rendered: 0, findings: [] };
+
+  const labelFamilies = new Set([...labelsBlock.matchAll(/([A-Za-z_]\w*)\s*:/gu)].map((m) => m[1]));
+  const nonRowFamilies = new Set([...nonRowBlock.matchAll(/([A-Za-z_]\w*)\s*:/gu)].map((m) => m[1]));
+  const sharedRowsBody = [
+    braceBlockAfter(vocabularySource, /\bfunction\s+placedTargetTiles\b/u),
+    braceBlockAfter(vocabularySource, /\bfunction\s+rowDisplayName\b/u),
+    braceBlockAfter(vocabularySource, /\bfunction\s+surfaceSuffix\b/u),
+    braceBlockAfter(vocabularySource, /\bfunction\s+buildingSceneSuffix\b/u),
+    braceBlockAfter(vocabularySource, /\bfunction\s+declaredWindowSuffix\b/u),
+    braceBlockAfter(vocabularySource, /\bfunction\s+nearbyTargetFamilies\b/u),
+  ].join("\n");
+
+  const familyFields = new Map();
+  for (const m of stateBlock.matchAll(/([A-Za-z_]\w*)\s*:\s*Object\.freeze\(\{\s*field:\s*"([^"]+)"/gu)) {
+    familyFields.set(m[1], new Set([m[2]]));
+  }
+  const findings = [];
+  for (const m of suffixTableBlock.matchAll(/([A-Za-z_]\w*)\s*:\s*([A-Za-z_]\w*)/gu)) {
+    const [, family, fnName] = m;
+    const body = braceBlockAfter(vocabularySource, new RegExp(`\\bfunction\\s+${fnName}\\b`, "u"));
+    if (
+      /\b(?:true|false|yes|no)\b|["'](?:=true|=false)["']/u.test(
+        body.replace(/===\s*(?:true|false)|!==\s*(?:true|false)/gu, ""),
+      )
+    ) {
+      findings.push({
+        code: "rendered_row_uses_boolean_noise",
+        property: `${family}:${fnName}`,
+        detail: `${fnName} emits literal boolean/yes-no words instead of sparse 物体 状态 words`,
+      });
+    }
+    const existing = familyFields.get(family) ?? new Set();
+    for (const fm of body.matchAll(/\.(?:([A-Za-z_]\w*))\b/gu)) existing.add(fm[1]);
+    familyFields.set(family, existing);
+  }
+
+  let checked = 0;
+  let rendered = 0;
+  for (const entry of verdicts) {
+    if (entry?.verdict !== "published" || typeof entry.field !== "string") continue;
+    const [family, field] = entry.field.split(".");
+    if (!family || !field || isAddressOrHandleField(field)) continue;
+    if (!labelFamilies.has(family) || nonRowFamilies.has(family)) continue;
+    checked += 1;
+    const famFields = familyFields.get(family);
+    const inFamily = famFields?.has(field) ?? false;
+    const inShared = new RegExp(`\\.${field}\\b`, "u").test(sharedRowsBody);
+    if (inFamily || inShared) {
+      rendered += 1;
+    } else {
+      findings.push({
+        code: "verdict_published_field_not_rendered",
+        property: entry.property,
+        detail: `published as \`${entry.field}\`, and Host row renderer (${HOST_VOCABULARY_PATH}) does not render \`${field}\` in sparse 物体 状态 prose`,
+      });
+    }
+  }
+  return { checked, rendered, findings };
+}
+
 /**
  * The whole reading: derived population, declared verdicts, and the findings that make each verdict checkable.
  *
  * Pure over its inputs, so the falsifier suite can hand it a synthetic engine tree, a synthetic wire and a synthetic
  * table instead of editing the real ones.
  */
-export function measure({ types, table, schema, models, builders = [], snapshot = null }) {
+export function measure({ types, table, schema, models, builders = [], snapshot = null, vocabularySource = null }) {
   const declared = entityFamilies(table);
   const roots = (table?.entities ?? []).filter((entry) => entry?.root === true).map((entry) => entry.entity);
   const derived = instanceProperties({ types, entities: roots });
   const { rows, records } = wireRows({ schema, models });
   const witnesses = { families: declared, tiles: witnessTiles(snapshot) };
   const judged = judgeVerdicts({ population: derived.properties, table, rows, records, builders, witnesses });
+  const renderCheck =
+    typeof vocabularySource === "string"
+      ? judgePublishedRowRendering({ verdicts: table?.verdicts ?? [], vocabularySource })
+      : { checked: 0, rendered: 0, findings: [] };
   const undeclared = [...derived.reachedTypes].filter((type) => !declared.has(type)).sort();
   return {
     typesExamined: roots.filter((name) => types.has(name)).length,
@@ -781,7 +905,8 @@ export function measure({ types, table, schema, models, builders = [], snapshot 
       roots.filter((name) => types.has(name)),
     ),
     counts: judged.counts,
-    findings: judged.findings,
+    renderCheck,
+    findings: [...judged.findings, ...renderCheck.findings],
     witnesses,
   };
 }
@@ -838,6 +963,18 @@ export function buildChecks(reading) {
       status: reading.counts.not_measured === 0 ? "passed" : "failed",
       detail: `${reading.counts.not_measured} propert(y|ies) with no verdict`,
     },
+    ...(reading.renderCheck
+      ? [
+          {
+            id: "published_state_rendered",
+            status:
+              has("verdict_published_field_not_rendered") + has("rendered_row_uses_boolean_noise") === 0
+                ? "passed"
+                : "failed",
+            detail: `${reading.renderCheck.rendered}/${reading.renderCheck.checked} published row state field(s) rendered sparsely (${has("verdict_published_field_not_rendered")} unrendered, ${has("rendered_row_uses_boolean_noise")} boolean noise)`,
+          },
+        ]
+      : []),
   ];
 }
 
@@ -852,6 +989,16 @@ function main(argv) {
       `${JSON.stringify({ gate: "stardew_instance_property_coverage/v1", status: "blocked", population: 0, checks: [{ id: "verdict_table_readable", status: "blocked", detail: reading.reason }] })}\n`,
     );
     return 0;
+  }
+  const vocabularyPath = resolve(ROOT, HOST_VOCABULARY_PATH);
+  const vocabularySource = existsSync(vocabularyPath) ? readFileSync(vocabularyPath, "utf8") : "";
+  if (argv.includes("--render-only")) {
+    const renderReading = judgePublishedRowRendering({ verdicts: reading.table.verdicts, vocabularySource });
+    process.stdout.write(
+      `published_row_rendering examined=${renderReading.checked} rendered=${renderReading.rendered} findings=${renderReading.findings.length}\n`,
+    );
+    for (const f of renderReading.findings) process.stdout.write(`${f.code}:${f.property}:${f.detail}\n`);
+    return renderReading.findings.length === 0 ? 0 : 1;
   }
   if (!existsSync(decompileRoot)) {
     process.stdout.write(`instance_property_coverage_skipped: needs ${STARDEW_DECOMPILE_ROOT_RELATIVE_PATH}\n`);
@@ -870,6 +1017,7 @@ function main(argv) {
     models: builders.filter((text) => /\brecord\s+Bridge[A-Z]/u.test(text)),
     builders,
     snapshot,
+    vocabularySource,
   });
   const only = argv.includes("--type") ? argv[argv.indexOf("--type") + 1] : null;
   const findings =

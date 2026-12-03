@@ -65,9 +65,11 @@ import {
   MAX_TARGET_FAMILIES_SHOWN,
   NO_TARGET_FRESHNESS,
   nearbyTargetFamilies,
+  PER_TURN_OMITTED_TARGET_FAMILIES,
   ROW_TILE_FIELD_PAIRS,
   TARGET_FAMILY_LABELS,
   type TargetFreshness,
+  WORLD_STATE_EMPTY_SUMMARY_FAMILIES,
 } from "./game-world-vocabulary.js";
 import { boundedField, MAX_WORLD_FACT_LINES } from "./model-field-budget.js";
 import type { InFlightProgrammeReading } from "./program-status-wait.js";
@@ -605,7 +607,7 @@ function formatCarrying(world: Snapshot, freshness: PackFreshness = NO_PACK_FRES
   // The age covers the rows this line PRINTS: a row the bound dropped is not a count she was handed.
   const aged = packCountsAge(shown.filter((row) => row.proved).length, shown.length, freshness.ageTurns);
   return Object.freeze({
-    prose: `身上带着 ${sentences.join("、")}${rest > 0 ? ` 其余 ${String(rest)} 种未列出（全都要看用 stardew_observe，那里的每一行都带槽号）` : ""}${aged}`,
+    prose: `身上带着 ${sentences.join("、")}${rest > 0 ? ` 其余 ${String(rest)} 种未列出` : ""}${aged}`,
     addressable: Object.freeze(addressable),
   });
 }
@@ -987,7 +989,9 @@ function formatCarriedCanWater(world: Snapshot): string {
  * delivery proved out of the world, and how old the rest of the reading is.
  */
 function composeNearbyTargets(world: Snapshot, freshness: TargetFreshness = NO_TARGET_FRESHNESS): readonly string[] {
-  const families = nearbyTargetFamilies(world, freshness);
+  const families = nearbyTargetFamilies(world, freshness).filter(
+    (family) => !Object.hasOwn(PER_TURN_OMITTED_TARGET_FAMILIES, family.family),
+  );
   const occupied = families
     .filter((family) => family.rendered !== undefined)
     .sort(
@@ -1013,6 +1017,7 @@ function composeNearbyTargets(world: Snapshot, freshness: TargetFreshness = NO_T
     lines.push("钓鱼: 当前地图不允许钓鱼（这里的水域不能下竿，fish_here 在这张图上不会有可下竿的水面）");
   const empty = families
     .filter((family) => family.total === 0 && family.rendered === undefined)
+    .filter((family) => WORLD_STATE_EMPTY_SUMMARY_FAMILIES.has(family.family))
     .filter((family) => !(fishingDisallowed && family.family === "waterTargets"))
     .map((family) => family.label);
   if (empty.length > 0) {

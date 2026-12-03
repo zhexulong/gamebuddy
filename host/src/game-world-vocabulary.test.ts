@@ -1217,25 +1217,22 @@ test("every tilled-tile family prints its ground, not only the two that carried 
   assert.deepEqual(
     [...rendered].map(([family, line]) => [family, line]),
     [
-      ["cropTargets", "待浇水的作物 (29,17) 石地(温室)"],
-      ["harvestTargets", "可收的作物 (29,17) 石地(温室)"],
+      ["cropTargets", "待浇水的作物 花椰菜 (29,17) 石地(温室)"],
+      ["harvestTargets", "可收的作物 花椰菜 (29,17) 石地(温室)"],
       ["fertilizerTargets", "可施肥的地 (29,17) 石地(温室)"],
       ["clearHoeDirtTargets", "可清的地块 (29,17) 石地(温室)"],
       ["artifactSpotResultTargets", "挖开过的土堆 (29,17) 石地(温室)"],
-      ["scytheCropTargets", "可割的作物 (29,17) 石地(温室)"],
+      ["scytheCropTargets", "可割的作物 花椰菜 (29,17) 石地(温室)"],
     ],
     `every family that publishes a HoeDirt fact says which ground it is about: ${JSON.stringify(Object.fromEntries(rendered))}`,
   );
 });
 
 test("a_row_states_the_state_its_producer_carries: a declaration the line does not print is REFUSED by that check", () => {
-  // THE FALSIFIER ON THE DECLARATION HALF: a family whose rows carry a boolean state and whose line prints nothing about
-  // it. `chests` is the fixture because its state is a fact the line has never carried - and the refusal has to name the
-  // family AND the dropped field, or the next reader cannot tell which value the block is missing.
-  const reading = rowStateReading({ chests: { field: "isFridge" } });
+  const reading = rowStateReading({ fertilizerTargets: { field: "canApplyFertilizer" } });
   assert.deepEqual(
     reading.missing,
-    ["a_row_states_the_state_its_producer_carries:chests:isFridge"],
+    ["a_row_states_the_state_its_producer_carries:fertilizerTargets:canApplyFertilizer"],
     `a declared state the line drops must be refused by name: ${reading.missing.join(" | ")}`,
   );
 });

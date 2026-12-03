@@ -1118,7 +1118,7 @@ export const TARGET_FAMILY_LABELS: Readonly<Record<string, string>> = Object.fre
   // no published action takes a person as its target, so the label carries the refusal itself: the model may read who is
   // standing beside her and must not write a plan node aimed at them. Measured: the observation published crops, weeds,
   // objects, chests, animals, villagers, buildings and ground and nothing that was the player standing next to her.
-  otherFarmers: "旁边的人（可以走过去，但不能把他当作动作目标）",
+  otherFarmers: "旁边的人",
   petTargets: "宠物",
   farmAnimalPetTargets: "可摸的牲畜",
   animalProductTargets: "可收的畜产品",
@@ -1223,6 +1223,59 @@ export const NON_ROW_FAMILIES: Readonly<Record<string, string>> = Object.freeze(
   seedSupplyTargets:
     "a supply row is (a seed she HOLDS x a shop that stocks it), so an empty array means she holds no plantable seed - not that no shop is here. Reading it as a place produced `这一带没有：卖种子的地方` on a farm with sixty-two tiles under the Hoe, which is a reason to walk away rather than a fact. The seed half prints as `种子: …` on this same line (`formatHeldSeeds` in `fact-brief.ts`), and a row names a counter only for a seed she already holds, so a zero-seed actor has no place to be pointed at",
 });
+
+/**
+ * Target families retained in `TARGET_FAMILY_LABELS` for on-demand lookup/selection, but suppressed from per-turn
+ * `<world-state>` (`composeNearbyTargets`): ephemeral `*ResultTargets`, non-spatial menus/recipes/quests/gear, and
+ * chest cosmetic overlays.
+ */
+export const PER_TURN_OMITTED_TARGET_FAMILIES: Readonly<Record<string, string>> = Object.freeze({
+  woodFenceResultTargets: "result_record",
+  crabPotResultTargets: "result_record",
+  baitCrabPotResultTargets: "result_record",
+  artifactSpotResultTargets: "result_record",
+  treeChopResultTargets: "result_record",
+  foodTargets: "non_spatial_catalog",
+  craftingRecipeTargets: "non_spatial_catalog",
+  cookingRecipeTargets: "non_spatial_catalog",
+  lanternSlots: "non_spatial_catalog",
+  wearableTargets: "non_spatial_catalog",
+  warpItemTargets: "non_spatial_catalog",
+  dailyQuestTargets: "non_spatial_catalog",
+  specialOrderTargets: "non_spatial_catalog",
+  museumRewardTargets: "non_spatial_catalog",
+  tailoringTargets: "non_spatial_catalog",
+  colorTargets: "redundant_overlay",
+});
+
+/** High-signal ambient spatial families reported on `这一带没有：` when published empty in `<world-state>`. */
+export const WORLD_STATE_EMPTY_SUMMARY_FAMILIES: ReadonlySet<string> = new Set([
+  "soilTiles",
+  "cropTargets",
+  "harvestTargets",
+  "seedTargets",
+  "waterTargets",
+  "refillWateringCanTargets",
+  "forageTargets",
+  "itemTargets",
+  "shippingBinTargets",
+  "chests",
+  "npcRelationshipTargets",
+]);
+
+/** Spatial entity families carrying concrete `displayName` on rows without requiring `candidate.kind`. */
+export const NAMED_ENTITY_ROW_FAMILIES: ReadonlySet<string> = new Set([
+  "forageTargets",
+  "itemTargets",
+  "cropTargets",
+  "harvestTargets",
+  "scytheCropTargets",
+  "rockSourceTargets",
+  "machineTargets",
+  "animalProductTargets",
+  "chests",
+  "obeliskTargets",
+]);
 
 /**
  * The families whose rows the line reports a WITHHELD COUNT for, and the envelope it cuts them to.
@@ -1481,8 +1534,6 @@ function otherFarmerSuffix(candidate: Record<string, unknown>): string {
  */
 function machineTargetSuffix(candidate: Record<string, unknown>): string {
   const parts: string[] = [];
-  const name = rowText(candidate.displayName);
-  if (name !== undefined) parts.push(boundedName(name));
   if (candidate.collectOutputReady === true || candidate.readyForHarvest === true) {
     parts.push("可收");
   } else if (typeof candidate.minutesUntilReady === "number" && candidate.minutesUntilReady > 0) {
@@ -1495,9 +1546,84 @@ function machineTargetSuffix(candidate: Record<string, unknown>): string {
   return parts.length === 0 ? "" : ` ${parts.join(" · ")}`;
 }
 
+function joinRowStateWords(parts: readonly string[]): string {
+  return parts.length === 0 ? "" : ` ${parts.join(" · ")}`;
+}
+
+function chestSuffix(candidate: Record<string, unknown>): string {
+  return candidate.isFridge === true ? " 冰箱" : "";
+}
+
+function siloSuffix(candidate: Record<string, unknown>): string {
+  return typeof candidate.hay === "number" ? ` 干草${String(candidate.hay)}` : "";
+}
+
+function openStateSuffix(candidate: Record<string, unknown>): string {
+  if (candidate.isOpen === true) return " 已开";
+  if (candidate.isOpen === false) return " 已关";
+  return "";
+}
+
+function cropTargetSuffix(candidate: Record<string, unknown>): string {
+  const parts: string[] = [];
+  if (candidate.fullyGrown === true) {
+    parts.push("已熟");
+  } else if (typeof candidate.daysToHarvest === "number" && candidate.daysToHarvest > 0) {
+    parts.push(`剩${String(candidate.daysToHarvest)}天`);
+  }
+  if (candidate.watered === true) parts.push("已浇水");
+  return joinRowStateWords(parts);
+}
+
+function scytheCropSuffix(candidate: Record<string, unknown>): string {
+  return candidate.dead === true ? " 枯萎" : "";
+}
+
+function harvestTargetSuffix(candidate: Record<string, unknown>): string {
+  const parts: string[] = [];
+  if (candidate.forageCrop === true) parts.push("野生");
+  if (candidate.regrowsAfterHarvest === true) parts.push("再生");
+  return joinRowStateWords(parts);
+}
+
+function treeChopSuffix(candidate: Record<string, unknown>): string {
+  const parts: string[] = [];
+  if (candidate.stump === true) parts.push("树桩");
+  if (candidate.tapped === true) parts.push("已挂树液器");
+  if (candidate.moss === true) parts.push("青苔");
+  return joinRowStateWords(parts);
+}
+
+function farmBuildingSuffix(candidate: Record<string, unknown>): string {
+  const parts: string[] = [];
+  if (rowText(candidate.displayName) === undefined && rowText(candidate.buildingType) !== undefined) {
+    parts.push(boundedName(String(candidate.buildingType)));
+  }
+  if (typeof candidate.daysOfConstructionLeft === "number" && candidate.daysOfConstructionLeft > 0) {
+    parts.push(`施工剩${String(candidate.daysOfConstructionLeft)}天`);
+  }
+  return joinRowStateWords(parts);
+}
+
+function farmAnimalPetSuffix(candidate: Record<string, unknown>): string {
+  if (rowText(candidate.displayName) !== undefined) return "";
+  const animalType = rowText(candidate.animalType);
+  return animalType === undefined ? "" : ` ${boundedName(animalType)}`;
+}
+
 const ROW_FAMILY_SUFFIXES: Readonly<Record<string, (row: Record<string, unknown>) => string>> = Object.freeze({
   otherFarmers: otherFarmerSuffix,
   machineTargets: machineTargetSuffix,
+  chests: chestSuffix,
+  siloTargets: siloSuffix,
+  fenceGateTargets: openStateSuffix,
+  animalDoorTargets: openStateSuffix,
+  cropTargets: cropTargetSuffix,
+  scytheCropTargets: scytheCropSuffix,
+  harvestTargets: harvestTargetSuffix,
+  treeChopSourceTargets: treeChopSuffix,
+  farmBuildingTargets: farmBuildingSuffix,
+  farmAnimalPetTargets: farmAnimalPetSuffix,
 });
 
 /**
@@ -1909,7 +2035,7 @@ function placedTargetTiles(
     tiles.push({
       x: tile.x,
       y: tile.y,
-      name: rowDisplayName(candidate),
+      name: rowDisplayName(candidate, family),
       surface: surfaceSuffix(candidate),
       state: state === undefined ? "" : stateSuffix(state, candidate[state.field]),
       scene: buildingSceneSuffix(candidate),
@@ -1966,12 +2092,15 @@ function rowBlock(candidate: Record<string, unknown>): TargetBlock | undefined {
 }
 
 /** The row's own name, for a family whose rows are not one thing; `undefined` rather than the word `undefined`. */
-function rowDisplayName(candidate: Record<string, unknown>): string | undefined {
-  const named =
-    typeof candidate.kind === "string" &&
-    typeof candidate.displayName === "string" &&
-    candidate.displayName.trim().length > 0;
-  return named ? (candidate.displayName as string) : undefined;
+function rowDisplayName(candidate: Record<string, unknown>, family?: string): string | undefined {
+  const allowsNamedRow =
+    typeof candidate.kind === "string" || (family !== undefined && NAMED_ENTITY_ROW_FAMILIES.has(family));
+  if (!allowsNamedRow || typeof candidate.displayName !== "string") return undefined;
+  const trimmed = candidate.displayName.trim();
+  if (trimmed.length === 0) return undefined;
+  const familyLabel = family === undefined ? undefined : TARGET_FAMILY_LABELS[family];
+  if (familyLabel !== undefined && trimmed === familyLabel) return undefined;
+  return boundedName(trimmed);
 }
 
 /**
@@ -2101,13 +2230,10 @@ function blockSuffix(shown: readonly { block?: TargetBlock | undefined }[]): str
  */
 function targetLineFreshness(proved: TargetLineProof): string {
   const source = proved.removed < 1 ? "" : `（${COUNTED_AFTER_THE_STEP}，少了 ${String(proved.removed)} 格）`;
-  // A row a queued node is already working is not gone and is not free: the line says so, because a plan written from it
-  // would be a second plan for the same tile.
-  const queued = proved.inFlight < 1 ? "" : `（其中 ${String(proved.inFlight)} 格已经在做了，不必再排）`;
-  if (proved.ageTurns < 1) return `${source}${queued}`;
+  if (proved.ageTurns < 1) return source;
   const aged =
     proved.removed > 0 ? `（其余是 ${String(proved.ageTurns)} 轮前数的）` : `（${String(proved.ageTurns)} 轮前数的）`;
-  return `${source}${queued}${aged}`;
+  return `${source}${aged}`;
 }
 
 /**

@@ -49,24 +49,6 @@ export type NativeGameCompanionContent = Readonly<{
 export const NO_PRESENTATION_LEASE = "no_presentation_lease" as const;
 
 /**
- * The block this loop appends to a turn whose words the surface cannot show.
- *
- * <p>
- * `no_presentation_lease` names a loss AFTER the fact: her text was composed into a turn that no projection was attached
- * to. The loss is upstream of delivery - the model was asked a turn and answered it - so the correction belongs at the
- * invitation, and this is that invitation's one statement about the surface: on a turn that cannot be shown, say so where
- * the model reads its turn.
- * </p>
- * <p>
- * MEASURED 2026-11-17 (`round65`): 26 turns opened, every one of them answered with text, 17 bubbles delivered and 10 lost
- * to `no_presentation_lease`. The delivered ones were not the turns the surface admitted on purpose: a receipt-opened turn
- * only presented when the Mod's HUD happened to draw a line (`native_notice`), which rides the same batch. Admission by
- * coincidence is why the same body action presented in one batch and vanished in the next.
- * </p>
- */
-export const NO_SPEECH_SURFACE_BLOCK = "speech-surface" as const;
-
-/**
  * The name a line swallowed by an expression-only call is accounted under, carrying the opener that allowed it.
  *
  * <p>
@@ -227,6 +209,22 @@ export class CompanionLoop {
     private readonly runTrace?: RunTrace,
   ) {
     this.#turnObserver = turnObserver;
+    const sessionWithAgent = this.session as {
+      agent?: {
+        finishTurn?: (turn: unknown, signal?: AbortSignal) => Promise<{ action?: string } | undefined>;
+      };
+    };
+    if (sessionWithAgent.agent !== undefined) {
+      const agent = sessionWithAgent.agent;
+      const previousFinishTurn = agent.finishTurn?.bind(agent);
+      agent.finishTurn = async (turn, signal) => {
+        const decision = await previousFinishTurn?.(turn, signal);
+        // Yield an autonomous/multi-tool turn cleanly at the turn boundary as soon as player input is queued
+        // so the pump can immediately open a player turn with its own presentation lease.
+        if (this.#pump.hasPendingPlayerInput) return { action: "end" };
+        return decision;
+      };
+    }
   }
   /** Private materializer wiring; the Host tracker is attached exactly once before ingress. */
   public attachTurnObserver(turnObserver: CompanionTurnObserver): void {
@@ -282,6 +280,11 @@ export class CompanionLoop {
 
   public get lastTurnDelivery(): CompanionTurnDelivery | undefined {
     return this.#lastTurnDelivery;
+  }
+
+  /** A player request is queued in the pump and waiting to open its own turn. */
+  public get hasPendingPlayerInput(): boolean {
+    return this.#pump.hasPendingPlayerInput;
   }
 
   /** A player request is accepted but has not yet emitted Pi's exact message_start. */
@@ -347,11 +350,7 @@ export class CompanionLoop {
         const sourceEventId = canonicalPresentationSource(batch);
         const batchId = isOpaqueSource(batch.batchId) ? batch.batchId : undefined;
         const turnLocale = canonicalTurnLocale(batch);
-        // THE INVITATION AND THE ADMISSION ARE ONE DECISION. A turn with no lease is still answered - the pump opened it
-        // because an outcome asked for a decision - so the only honest thing the surface can do is say so in the turn
-        // itself. Without this the model was asked a question it could only answer into a void: 10 of `round65`'s 26
-        // turns spoke into it, and the run counted their words as `no_presentation_lease` after the fact.
-        const turnText = sourceEventId === undefined ? batch.text + speechSurfaceStatement(turnLocale) : batch.text;
+        const turnText = batch.text;
         const completion = this.#deliverAndObserve(
           turnText,
           batch.disposition,
@@ -1266,24 +1265,6 @@ function canonicalPresentationSource(batch: PendingBatch): string | undefined {
     .map((event) => presentationSourceOf(event))
     .filter((source): source is string => source !== undefined);
   return factSources.length > 0 ? factSources.at(-1) : undefined;
-}
-
-/**
- * The turn's own statement about its surface, appended where the model reads the turn.
- *
- * <p>
- * A turn that carries no presentation lease is still a turn: the pump opened it because an OUTCOME asked for a decision, and
- * the model answers outcomes. What the surface owes that turn is the truth about itself, so the model is told its words
- * will not be shown and can act instead of narrating - the difference between a turn that was never asked to speak and one
- * whose speech was thrown away after the fact.
- * </p>
- */
-export function speechSurfaceStatement(locale: string | undefined): string {
-  const says =
-    locale !== undefined && locale.toLowerCase().startsWith("zh")
-      ? "这一回合你的话不会显示给玩家。世界需要的话就行动，不必对着看不见的聊天说话。"
-      : "This turn's words are not shown to the player. Act if the world calls for it; do not speak into a surface that cannot show it.";
-  return `\n\n<${NO_SPEECH_SURFACE_BLOCK}>\n${says}\n</${NO_SPEECH_SURFACE_BLOCK}>`;
 }
 
 /**

@@ -30,13 +30,8 @@ test("a_named_speaker_becomes_player_input_naming_them_and_their_words", () => {
   assert.notEqual(input, null);
   assert.equal(input?.source, "player_text");
   assert.equal(input?.inputId, "multiplayer_chat_7f3a");
-  // THE CHANNEL IS NAMED IN THE LINE, because it is what the Player can hear: her emotes are visible and silent (run 51: asked twice, emoted twice, nothing said).
-  assert.match(String(input?.text), /^玩家「Player」在游戏聊天里对你说：今天先把东边那片草清了/u);
-  assert.match(
-    String(input?.text),
-    /只有写在游戏聊天里/u,
-    "and the reply channel is stated as a fact about the medium",
-  );
+  assert.equal(input?.text, "玩家「Player」在游戏聊天里对你说：今天先把东边那片草清了");
+  assert.doesNotMatch(String(input?.text), /只有写在游戏聊天里/u);
   assert.equal(input?.timestampMs, 1_700_000_000_000);
 });
 

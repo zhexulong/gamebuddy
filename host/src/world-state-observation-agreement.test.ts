@@ -336,7 +336,7 @@ test("a_field_contradicts_its_own_observation: the chest count never disputes th
     new RegExp(`${CHEST_COUNT_FIELD_ZH}: 1（物品 15）`, "u"),
     `the room's count is the room's: ${block}`,
   );
-  assert.match(block, /可染色处 \(3,7\)|箱子 \(3,7\)/u, `the chest the count includes is still named: ${block}`);
+  assert.match(block, /箱子(?: 宝箱)? \(3,7\)/u, `the chest the count includes is still named: ${block}`);
   assert.equal(block.includes("本图的计数没算它们"), false, `no line narrates a disagreement: ${block}`);
 });
 

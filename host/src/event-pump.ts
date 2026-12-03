@@ -105,10 +105,7 @@ export function playerInputFromLobbyLine(fact: WorldFact, timestampMs: number): 
     eventId: inputId,
     // THE MEDIUM IS PART OF THE FACT: the Player reads the lobby's chat box, so a reply typed there is the only reply the Player can hear - her emotes are visible and silent. That is a
     // statement about the channel, not about what to answer (measured 2026-11-26, run 51: asked twice, she emoted twice and the Player heard nothing).
-    text:
-      named === null
-        ? `有人对你说：${rawText}`
-        : `玩家「${named}」在游戏聊天里对你说：${rawText}（你的话只有写在游戏聊天里，对方才听得到）`,
+    text: named === null ? `有人对你说：${rawText}` : `玩家「${named}」在游戏聊天里对你说：${rawText}`,
     locale: "zh-CN",
     timestampMs,
   });

@@ -1086,4 +1086,26 @@ export const EXEMPTIONS = Object.freeze([
       "checkout has not got; its own suite owns the run",
     runsIn: "suite:test:stardew-reachable-exits-reconciliation",
   },
+  {
+    path: "gates/product/check-model-tool-text-efficiency.mjs",
+    reason:
+      "debt: measured red at HEAD (7 findings across 24 tools in host/src: unbounded catalog/planShape outputs, " +
+      "repeated per-row envelope metadata on interaction catalog, and oversized descriptions on stardew_plan_work / " +
+      "stardew_observe / stardew_look_up); falsifier suite runs via test:model-tool-text-efficiency",
+    runsIn: "suite:test:model-tool-text-efficiency",
+  },
+  {
+    path: "gates/product/check-prompt-input-duplication.mjs",
+    reason:
+      "debt: measured red at HEAD (5 findings across 91 clauses: alwaysOnPremise duplicating constant:true entries in " +
+      "worldbook.json/worldbook-game.json and co-mounted card.system_prompt vs amber-game.main rule duplication); " +
+      "falsifier suite runs via test:prompt-input-duplication",
+    runsIn: "suite:test:prompt-input-duplication",
+  },
+  {
+    path: "gates/product/check-observation-entity-fragmentation.mjs",
+    reason:
+      "debt: measured red at HEAD (4 physical entities fragmented across action-affordance families including crop -> cropTargets,harvestTargets,scytheCropTargets; awaiting Step 2 C# Mod + bridge-v1.schema.json consolidation); falsifier suite runs via test:observation-entity-fragmentation",
+    runsIn: "suite:test:observation-entity-fragmentation",
+  },
 ]);

@@ -186,6 +186,7 @@ import {
   judgePublishedVerdict,
   judgeVerdicts,
   judgeWitness,
+  judgePublishedRowRendering,
   modRecords,
   modSources,
   recordFor,
@@ -361,6 +362,43 @@ test("not_measured is a finding that names an instance case, from run data or fr
     "a Furniture whose furniture_type is chair (Furniture.chair = 0)",
     "and without run data it names an instance the engine's own closed value set defines",
   );
+});
+
+test("published engine state fields must reach Host sparse 物体 状态 renderer without boolean noise", () => {
+  const good = judgePublishedRowRendering({
+    verdicts: [{ property: "Chest.fridge", verdict: "published", field: "chests.isFridge" }],
+    vocabularySource: `
+      const TARGET_FAMILY_LABELS = Object.freeze({ chests: "箱子" });
+      const NON_ROW_FAMILIES = Object.freeze({});
+      const ROW_STATE_FIELDS = Object.freeze({});
+      function chestSuffix(row) { return row.isFridge === true ? " 冰箱" : ""; }
+      const ROW_FAMILY_SUFFIXES = Object.freeze({ chests: chestSuffix });
+    `,
+  });
+  assert.deepEqual(good.findings, []);
+
+  const dropped = judgePublishedRowRendering({
+    verdicts: [{ property: "Chest.fridge", verdict: "published", field: "chests.isFridge" }],
+    vocabularySource: `
+      const TARGET_FAMILY_LABELS = Object.freeze({ chests: "箱子" });
+      const NON_ROW_FAMILIES = Object.freeze({});
+      const ROW_STATE_FIELDS = Object.freeze({});
+      const ROW_FAMILY_SUFFIXES = Object.freeze({});
+    `,
+  });
+  assert.equal(dropped.findings[0]?.code, "verdict_published_field_not_rendered");
+
+  const noisy = judgePublishedRowRendering({
+    verdicts: [{ property: "Chest.fridge", verdict: "published", field: "chests.isFridge" }],
+    vocabularySource: `
+      const TARGET_FAMILY_LABELS = Object.freeze({ chests: "箱子" });
+      const NON_ROW_FAMILIES = Object.freeze({});
+      const ROW_STATE_FIELDS = Object.freeze({});
+      function chestSuffix(row) { return row.isFridge ? "isFridge true" : "false"; }
+      const ROW_FAMILY_SUFFIXES = Object.freeze({ chests: chestSuffix });
+    `,
+  });
+  assert.equal(noisy.findings[0]?.code, "rendered_row_uses_boolean_noise");
 });
 
 test("an empty population is blocked rather than green", () => {

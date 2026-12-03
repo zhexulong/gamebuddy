@@ -5,6 +5,7 @@ import { fileURLToPath } from "node:url";
 
 import { composeWorldState } from "./fact-brief.js";
 import {
+  OBSERVATION_SELECTION_ROWS_LIMIT_MAX,
   ROW_STATE_FIELDS,
   SURFACE_LABELS,
   selectObservedRows,
@@ -471,6 +472,99 @@ test("rectangle and target-family rendering expose Buildings, Front, furniture, 
       ],
     } as unknown as Snapshot,
   });
-  assert.match(worldState, /机器 \(41,12\) 小桶 · 可收 \(42,12\) 小桶 · 加工剩90分/u);
-  assert.match(worldState, /可收的作物 \(43,12\)/u);
+  assert.match(worldState, /机器 小桶 \(41,12\) 可收 小桶 \(42,12\) 加工剩90分/u);
+  assert.match(worldState, /可收的作物 花椰菜 \(43,12\)/u);
+
+  const selectedMachines = selectObservedRows(
+    {
+      schema: "gamebuddy-bridge/v1",
+      revision: 601,
+      location: "Farm",
+      tile: { x: 40, y: 12 },
+      discoveryRadius: 6,
+      stamina: 200,
+      exhausted: false,
+      health: 100,
+      actionable: true,
+      capabilities: ["machine_load", "machine_collect_output"],
+      catalogRevision: 1,
+      enabledActionIds: ["machine_load", "machine_collect_output"],
+      presentationLocale: "zh-CN",
+      timeOfDay: 900,
+      dayOfMonth: 5,
+      seasonIndex: 0,
+      year: 1,
+      machineTargets: [
+        {
+          targetId: "m1",
+          x: 41,
+          y: 12,
+          qualifiedItemId: "(BC)12",
+          displayName: "小桶",
+          readyForHarvest: true,
+          minutesUntilReady: 0,
+          collectOutputReady: true,
+        },
+        {
+          targetId: "m2",
+          x: 42,
+          y: 12,
+          qualifiedItemId: "(BC)12",
+          displayName: "小桶",
+          readyForHarvest: false,
+          minutesUntilReady: 90,
+          collectOutputReady: false,
+        },
+      ],
+      farmBuildingTargets: [{ targetId: "b1", kind: "build_site", x: 50, y: 12 }],
+    } as unknown as Snapshot,
+    { predicates: [{ kinds: ["machineTargets", "farmBuildingTargets"] }], tiles: [] },
+    OBSERVATION_SELECTION_ROWS_LIMIT_MAX,
+  );
+  assert.match(selectedMachines.text, /小桶 \(41,12\) 可收/u);
+  assert.match(selectedMachines.text, /小桶 \(42,12\) 加工剩90分/u);
+  assert.match(selectedMachines.text, /\(空地 50,12\)/u);
+
+  const sparseStatesWorld = composeWorldState({
+    revision: 602,
+    ageTurns: 0,
+    ageMs: 0,
+    contentAgeMs: 0,
+    snapshot: {
+      schema: "gamebuddy-bridge/v1",
+      revision: 602,
+      location: "Farm",
+      tile: { x: 40, y: 12 },
+      discoveryRadius: 6,
+      stamina: 200,
+      exhausted: false,
+      health: 100,
+      actionable: true,
+      capabilities: ["open_animal_door", "chop_tree", "harvest_crop"],
+      catalogRevision: 1,
+      enabledActionIds: ["open_animal_door", "chop_tree", "harvest_crop"],
+      presentationLocale: "zh-CN",
+      timeOfDay: 900,
+      dayOfMonth: 5,
+      seasonIndex: 0,
+      year: 1,
+      chests: [
+        { chestId: "c1", displayName: "木箱", x: 39, y: 12, isFridge: true, items: [] },
+        { chestId: "c2", displayName: "木箱", x: 38, y: 12, isFridge: false, items: [] },
+      ],
+      siloTargets: [{ targetId: "s1", x: 41, y: 12, hay: 120 }],
+      fenceGateTargets: [{ targetId: "g1", x: 42, y: 12, isOpen: false }],
+      animalDoorTargets: [{ targetId: "ad1", x: 43, y: 12, isOpen: true }],
+      scytheCropTargets: [{ targetId: "sc1", displayName: "小麦", x: 44, y: 12, dead: true, readyForHarvest: false }],
+      treeChopSourceTargets: [{ targetId: "t1", x: 45, y: 12, stump: true, tapped: false, moss: true }],
+    } as unknown as Snapshot,
+  });
+  assert.match(sparseStatesWorld, /箱子 木箱 \(39,12\) 冰箱/u);
+  assert.doesNotMatch(sparseStatesWorld, /38,12[^\n]*冰箱/u);
+  assert.match(sparseStatesWorld, /筒仓 \(41,12\) 干草120/u);
+  assert.match(sparseStatesWorld, /栅栏门 \(42,12\) 已关/u);
+  assert.match(sparseStatesWorld, /畜舍门 \(43,12\) 已开/u);
+  assert.match(sparseStatesWorld, /可割的作物 小麦 \(44,12\) 枯萎/u);
+  assert.match(sparseStatesWorld, /可砍的树 \(45,12\) 树桩 · 青苔/u);
+  assert.equal(/\b(?:true|false|yes|no)\b|isFridge|isOpen/iu.test(sparseStatesWorld), false, sparseStatesWorld);
 });

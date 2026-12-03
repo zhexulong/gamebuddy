@@ -518,7 +518,11 @@ test("the scene holding the body says whether its content was published at all",
 test("the world block names the objects she acts on, with their tiles", () => {
   const text = composeWorldState({ snapshot: world, revision: 1205, ageTurns: 0, ageMs: 0, contentAgeMs: 0 });
   assert.match(text, /手持: 锄头/u, "the held tool is said in words");
-  assert.match(text, /待浇水的作物 \(63,14\)/u, "the nearest dry crop is named with its tile, nearest first");
+  assert.match(
+    text,
+    /待浇水的作物 Cauliflower \(63,14\)/u,
+    "the nearest dry crop is named with its tile, nearest first",
+  );
   assert.match(text, /杂草 \(64,15\)/u, "the nearest weed tile is named");
   assert.match(text, /这一带没有/u, "and a family the Mod published as empty says so");
 });
@@ -702,7 +706,11 @@ test("pack_rows_are_addressable_and_the_sentence_stays_a_sentence", () => {
     })),
   } as unknown as Snapshot);
   assert.match(crowded, /其余 4 种未列出/u, `the bound states what it left out: ${crowded}`);
-  assert.match(crowded, /stardew_observe/u, `and names the reading that publishes the slots it dropped: ${crowded}`);
+  assert.doesNotMatch(
+    crowded,
+    /全都要看用 stardew_observe/u,
+    `world-state should not inject tool coaching: ${crowded}`,
+  );
 });
 
 test("a reading that has not changed is one line, not the whole world again", () => {
@@ -1385,7 +1393,7 @@ test("nearbyTargetFamilies reads the snapshot it is given, and says which famili
   const families = nearbyTargetFamilies(world);
   const crops = families.find((family) => family.family === "cropTargets");
   assert.equal(crops?.total, 2);
-  assert.equal(crops?.rendered, "待浇水的作物 (63,14) (62,14)");
+  assert.equal(crops?.rendered, "待浇水的作物 Cauliflower (63,14) Cauliflower (62,14)");
   const harvest = families.find((family) => family.family === "harvestTargets");
   assert.equal(harvest?.total, 0, "a published empty family is a measured zero");
   assert.equal(harvest?.rendered, undefined, "and prints on the empty line rather than as a row");

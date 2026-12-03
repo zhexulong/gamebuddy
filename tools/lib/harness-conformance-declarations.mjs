@@ -694,6 +694,30 @@ export const GATES_WITHOUT_FALSIFIER = Object.freeze([
   { gate: "check-publint.mjs", reason: "runs publint against the vendor baseline" },
   { gate: "check-scope-references.mjs", reason: "static source gate; falsifier in its test" },
   {
+    gate: "check-model-tool-text-efficiency.mjs",
+    reason: "static AST gate over tool bounds, row boilerplate, and description budgets; falsifier in check-model-tool-text-efficiency.test.mjs",
+  },
+  {
+    gate: "check-observation-selection-parity.mjs",
+    reason: "static AST parity gate over game-world-vocabulary row renderers; falsifier in check-observation-selection-parity.test.mjs",
+  },
+  {
+    gate: "check-observation-signal-value.mjs",
+    reason: "static schema + AST gate enforcing spatial signal value, concrete entity displayName preservation, and bounded empty summaries; falsifier in check-observation-signal-value.test.mjs",
+  },
+  {
+    gate: "check-observation-entity-fragmentation.mjs",
+    reason: "static schema fragmentation gate detecting single game entities split across multiple action-affordance families; falsifier in check-observation-entity-fragmentation.test.mjs",
+  },
+  {
+    gate: "check-input-writer-authority.mjs",
+    reason: "static AST owner gate for runtime prompt writers per design/input-authority.md; falsifier in check-input-writer-authority.test.mjs",
+  },
+  {
+    gate: "check-prompt-input-duplication.mjs",
+    reason: "static preset and worldbook clause duplication gate; falsifier in check-prompt-input-duplication.test.mjs",
+  },
+  {
     gate: "check-spec-reachability.mjs",
     reason:
       "static wiring gate; its falsifier (gates/meta/check-spec-reachability.test.mjs) drives a synthetic checkout through a\n" +

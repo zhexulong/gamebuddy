@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { CompanionLoop, NO_PRESENTATION_LEASE, NO_SPEECH_SURFACE_BLOCK } from "./companion-loop.js";
+import { CompanionLoop, NO_PRESENTATION_LEASE } from "./companion-loop.js";
 import {
   FACT_PRODUCER,
   FACT_TURN_CONSEQUENCE,
@@ -167,7 +167,7 @@ async function flushOf(fact: WorldFact | undefined, playerSource: string | undef
     delivered: true,
     text,
     admitted: record.lease.admitted,
-    toldCannotSpeak: text.includes(`<${NO_SPEECH_SURFACE_BLOCK}>`),
+    toldCannotSpeak: text.includes("<speech-surface>"),
     bubbles: record.bubbles,
     withheld: record.withheld,
     carried: record.carried,
@@ -344,7 +344,7 @@ test("a_turn_is_delivered_only_where_its_text_can_be_shown", async () => {
  * left to narrate into a void. It is not the fix for `round66` - the fix is that such a turn is almost never created - and
  * removing the statement would make an unadmitted turn SILENT about its own condition.
  */
-test("the_statement_is_kept_for_the_turn_that_still_has_no_surface", async () => {
+test("unleased_turns_do_not_inject_speech_surface_block_outside_authority", async () => {
   const received: string[] = [];
   const loop = new CompanionLoop(speakingSession(received) as never, {
     beginPlayerBatch() {},
@@ -364,9 +364,10 @@ test("the_statement_is_kept_for_the_turn_that_still_has_no_surface", async () =>
     1,
     "a person's word still opens a turn: it is not a fact and no surface rule holds it back",
   );
-  assert.ok(
-    (received[0] ?? "").includes(`<${NO_SPEECH_SURFACE_BLOCK}>`),
-    "and the turn is told the truth about its own surface",
+  assert.equal(
+    (received[0] ?? "").includes("<speech-surface>"),
+    false,
+    "companion-loop must not inject unauthorized <speech-surface> blocks into model turns",
   );
 });
 
@@ -422,7 +423,8 @@ test("a_held_world_is_answered_even_though_its_words_cannot_be_shown", async () 
     delivered.push(declaration);
     if (reading.admitted)
       findings.push(`${declaration}: the surface admitted it, so this is no longer the declared exception`);
-    if (!reading.toldCannotSpeak) findings.push(`${declaration}: the model was not told its words would not be shown`);
+    if (reading.toldCannotSpeak)
+      findings.push(`${declaration}: unauthorized <speech-surface> injection appeared in delivered turn`);
     if (reading.bubbles !== 0)
       findings.push(`${declaration}: committed ${String(reading.bubbles)} bubbles nobody can read`);
     if (reading.withheld !== NO_PRESENTATION_LEASE)

@@ -19,7 +19,8 @@
  * spell this guard in their own way (`path.resolve`, `pathToFileURL`, `main()` instead of an exit code) and are NOT one
  * group: only three were identical, and those three are what this function was extracted from.
  */
-import { resolve } from "node:path";
+import { createRequire } from "node:module";
+import { join, resolve } from "node:path";
 import process from "node:process";
 import { fileURLToPath } from "node:url";
 
@@ -97,4 +98,63 @@ export function runGateMain(main, moduleUrl, argv = process.argv) {
     process.exitCode = 2;
   }
   return true;
+}
+
+/** Load the workspace TypeScript compiler anchored at `host/package.json`. */
+export function loadHostTypeScript(repoRoot) {
+  return createRequire(join(repoRoot, "host", "package.json"))("typescript");
+}
+
+/** Unwrap parenthesized, type-assertion, `as`, `satisfies`, and `!` wrappers around a TS AST node. */
+export function unwrapTsExpression(ts, node) {
+  let cur = node;
+  while (
+    cur &&
+    (ts.isParenthesizedExpression(cur) ||
+      ts.isAsExpression(cur) ||
+      ts.isTypeAssertionExpression(cur) ||
+      ts.isNonNullExpression(cur) ||
+      ts.isSatisfiesExpression(cur))
+  ) {
+    cur = cur.expression;
+  }
+  return cur;
+}
+
+/** Standard CLI entrypoint for structured `--root`/`--json` product gates. */
+export function runStructuredGateCli({
+  moduleUrl,
+  repoRoot,
+  evaluate,
+  isBlocked = (report) => Boolean(report.blocked),
+  blockedText,
+  summaryText,
+  formatFinding,
+  argv = process.argv,
+}) {
+  return runGateMain(
+    (args) => {
+      const root = rootFromArgv(args, repoRoot);
+      const jsonMode = args.includes("--json");
+      const report = evaluate({ root });
+      if (isBlocked(report)) {
+        process.stdout.write(
+          jsonMode ? `${JSON.stringify({ status: "blocked", ...report }, null, 2)}\n` : `${blockedText(report)}\n`,
+        );
+        return 2;
+      }
+      const findings = report.findings ?? [];
+      if (jsonMode) {
+        process.stdout.write(
+          `${JSON.stringify({ status: findings.length === 0 ? "passed" : "failed", ...report }, null, 2)}\n`,
+        );
+      } else {
+        process.stdout.write(`${summaryText(report)}\n`);
+        for (const f of findings) process.stdout.write(`${formatFinding(f)}\n`);
+      }
+      return findings.length === 0 ? 0 : 1;
+    },
+    moduleUrl,
+    argv,
+  );
 }

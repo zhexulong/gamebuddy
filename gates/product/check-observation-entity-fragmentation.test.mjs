@@ -1,0 +1,54 @@
+// red-proof: real schema shows `entity_split_across_action_families:crop` (`cropTargets,harvestTargets,scytheCropTargets`), while consolidating `crop` resolves that group (`gates/product/check-observation-entity-fragmentation.test.mjs`).
+import assert from "node:assert/strict";
+import { spawnSync } from "node:child_process";
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join, resolve } from "node:path";
+import test from "node:test";
+import { fileURLToPath } from "node:url";
+import { repositoryRoot } from "../../tools/lib/repository-root.mjs";
+import { evaluateEntityFragmentation, SCHEMA_REL } from "./check-observation-entity-fragmentation.mjs";
+
+const REPO_ROOT = repositoryRoot(import.meta.url);
+const GATE_PATH = resolve(fileURLToPath(new URL("./check-observation-entity-fragmentation.mjs", import.meta.url)));
+
+function withSchemaProps(propNames, fn) {
+  const root = mkdtempSync(join(tmpdir(), "obs-frag-"));
+  try {
+    const schemaPath = join(root, SCHEMA_REL);
+    mkdirSync(join(schemaPath, ".."), { recursive: true });
+    const properties = Object.fromEntries(propNames.map((n) => [n, { type: "array", items: { type: "object" } }]));
+    writeFileSync(schemaPath, JSON.stringify({ $defs: { BridgeSnapshot: { type: "object", properties } } }), "utf8");
+    return fn(root);
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+}
+
+test("detects crop/hoe_dirt/tree/crab_pot action fragmentation on current schema", () => {
+  const report = evaluateEntityFragmentation({ root: REPO_ROOT });
+  assert.equal(report.blocked, null);
+  const entities = new Set(report.findings.map((f) => f.entity));
+  assert.ok(entities.has("crop"));
+  const cropFinding = report.findings.find((f) => f.entity === "crop");
+  assert.ok(cropFinding?.families.includes("scytheCropTargets"));
+});
+
+test("passes cleanly once fragmented families consolidate into one family per entity", () => {
+  withSchemaProps(["cropTargets", "soilTiles", "treeChopSourceTargets", "crabPotTargets"], (root) => {
+    const report = evaluateEntityFragmentation({ root });
+    assert.equal(report.blocked, null);
+    assert.deepEqual(report.findings, []);
+  });
+});
+
+test("exits 2 blocked when schema is absent", () => {
+  const empty = mkdtempSync(join(tmpdir(), "obs-frag-empty-"));
+  try {
+    const res = spawnSync(process.execPath, [GATE_PATH, "--root", empty], { encoding: "utf8" });
+    assert.equal(res.status, 2);
+    assert.match(res.stdout, /observation_entity_fragmentation_blocked/u);
+  } finally {
+    rmSync(empty, { recursive: true, force: true });
+  }
+});

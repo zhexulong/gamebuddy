@@ -211,7 +211,11 @@ test("a_plan_with_nodes_left_holds_the_fact: the hold, and what it does not hold
     );
     if (!each.opens) {
       assert.equal(result.outcome, "not_owed", `${each.name}: the refusal is a debt answer (${result.outcome})`);
-      assert.equal(result.reason, NOT_OWED.planStillRunning, `${each.name}: and it names the plan (${String(result.reason)})`);
+      assert.equal(
+        result.reason,
+        NOT_OWED.planStillRunning,
+        `${each.name}: and it names the plan (${String(result.reason)})`,
+      );
       assert.equal(result.delivered, 0, `${each.name}: and no batch was delivered`);
     }
   }
@@ -243,7 +247,9 @@ test("a_queued_lookahead_holds_nothing: a held world is never held behind a runn
   const held = await turnsOpened(running, heldWorldFact());
   assert.equal(held.opened, 1, `a held world opens its own turn (${held.outcome})`);
   assert.equal(held.outcome, "opened", "and it delivered a batch, rather than being answered as a debt");
-  console.log(`a_queued_lookahead_holds_nothing: ordinary ${String(waiting.opened)} · held-world ${String(held.opened)}`);
+  console.log(
+    `a_queued_lookahead_holds_nothing: ordinary ${String(waiting.opened)} · held-world ${String(held.opened)}`,
+  );
 });
 
 /**
@@ -272,7 +278,11 @@ test("a_queued_tile_is_not_offered_again: the state block withdraws the rows the
   const block = worldStateBlock(batch.text);
   assert.doesNotMatch(block, /\(40,9\)/u, `the queued tile is not offered again: ${block}`);
   assert.match(block, /\(41,9\)/u, `a tile nothing has queued is still offered: ${block}`);
-  assert.match(block, /已经在做了/u, `and the line says why one row left: ${block}`);
+  assert.doesNotMatch(
+    block,
+    /已经在做了|已在队列中|不必再排/u,
+    `queued exclusion should not append redundant or directive prose: ${block}`,
+  );
   console.log(`a_queued_tile_is_not_offered_again: queued 40:9 · offered 41:9 · block chars ${String(block.length)}`);
 });
 
