@@ -1381,13 +1381,13 @@
     {
       "id": "cs:FarmhandTargetDiscovery",
       "name": "FarmhandTargetDiscovery",
-      "parts": 2,
+      "parts": 1,
       "files": 2,
       "file": "integrations/stardew/farmhandtargetdiscovery.cs",
       "line": 25,
       "lines": 2816,
-      "methods": 96,
-      "reason": "Recorded by the pass that read `cs:ExecutionManager` at 25623 -> 25577 lines / 858 -> 857 methods: this type went 90 -> 91 methods and 2531 -> 2579 lines at 1 part. It is the discovery split's other half - the six discovery methods listed on that entry are declared HERE and `ExecutionManager` only calls them - so the +1 method and the lines that came with it are the moved unit plus this file's own usings, not new behaviour. Over the ceiling on its own now (2579 lines / 91 methods), which is where the rest of the split should keep arriving. THEN AT THIS COMMIT: lines 2819 -> 2833, the number the pre-commit hook measured on this commit's index tree; not this commit's change - `628c0967` moved `farmhandtargetdiscovery.cs` and left this row at 2819, so this commit assumes that debt. THEN AT THIS COMMIT: consolidated DiscoverScytheCropTargets into DiscoverHarvestTargets (101 -> 100 methods)."
+      "methods": 93,
+      "reason": "The one tree family: `farmhandtargetdiscovery.treesaplingmoss.cs` is deleted with the four families it held, so this type is 2 parts -> 1 and 96 methods -> 93 (`DiscoverWildTreeSaplingTargets`, `DiscoverMossyTreeTargets`, `DiscoverShakeTreeTargets`). Its lines are unchanged at the record's own 2816 because the surviving partial absorbed the two tree predicates; every other member's value in this file is untouched by this commit."
     },
     {
       "id": "cs:FishingActionTests",
