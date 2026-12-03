@@ -803,7 +803,19 @@ function braceBlockAfter(source, headerRegex) {
 /**
  * Inspect whether `published` non-address engine properties actually reach Host `<world-state>` / `stardew_observe`
  * row renderers in sparse `物体 状态` prose without boolean flag noise.
+ *
+ * <p>
+ * WHAT THIS PROVES, precisely: that the family's renderer NAMES each published field, so no field is published on the wire
+ * and printed nowhere. It does not prove the emitted word is right, that the branch is reachable, or that the word is the
+ * one a reader needs - `host/src/game-world-vocabulary.test.ts` pins the rendered lines for that half. The two readings are
+ * complements, and a field moving from "named" to "meaningful" is a test, not this gate.
+ * </p>
  */
+// source-invariant: TARGET_FAMILY_LABELS, NON_ROW_FAMILIES, ROW_STATE_FIELDS and ROW_FAMILY_SUFFIXES are declarations in
+//   host/src/game-world-vocabulary.ts - one label per family, one state field per family, one renderer per family - and this
+//   reading answers "which family's renderer reads this field" from them.
+// source-expiry: delete this reading when the vocabulary declares its rendered fields as data (a `ROW_FAMILY_FIELDS` map the
+//   renderers are checked against by the compiler), which is the shape that replaces reading function bodies.
 export function judgePublishedRowRendering({ verdicts = [], vocabularySource = "" } = {}) {
   const labelsBlock = braceBlockAfter(
     vocabularySource,

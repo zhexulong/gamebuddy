@@ -1612,3 +1612,135 @@ test("selectObservedRows explains map-wide non-fishability when waterTargets is 
   assert.match(answer.text, /当前地图不允许钓鱼（fishingAdmitsHere=false）/u);
   assertReportsWithoutInstructing(answer.text, "waterTargets disallowed selection");
 });
+
+/**
+ * Every state word the merged rows added, pinned as the TEXT a reader gets.
+ *
+ * <p>
+ * The gate that measures rendering (`gates/stardew/check-stardew-row-rendering.mjs`) proves each published field is NAMED
+ * by its renderer, which is how thirteen fields were found unread. It cannot prove the word is right, reachable, or the
+ * one a reader needs: `Tree.health` was named the moment the reachability question was asked, and a row that printed
+ * 「剩10斧」 on an undamaged tree would have satisfied it. These cases are the other half - the row, the state, and the
+ * exact line - so a branch that stops printing, or prints the wrong phase, fails here by name.
+ * </p>
+ */
+test("a_row_states_the_state_its_producer_carries: the merged rows print each phase they can be in", () => {
+  const render = (families: Record<string, unknown>): string => {
+    const line = nearbyTargetFamilies({ tile: { x: 10, y: 10 }, ...families } as unknown as Snapshot);
+    return line.map((entry) => `${entry.family}:${entry.rendered}`).join("\n");
+  };
+  const tree = (fields: Record<string, unknown>): Record<string, unknown> => ({
+    targetId: "tree_10_10",
+    location: "Farm",
+    x: 10,
+    y: 10,
+    treeType: "Oak",
+    growthStage: 5,
+    health: 10,
+    stump: false,
+    moss: false,
+    tapped: false,
+    hasSeed: false,
+    shakenToday: false,
+    ...fields,
+  });
+
+  // ONE ROW, EVERY PHASE. Stumps, saplings, mossy and shakeable trees were four families, so the row said which one it was by
+  // being in one of them; merged, these are the readings that keep each phase visible.
+  assert.match(render({ treeChopSourceTargets: [tree({ growthStage: 2 })] }), /树 \(10,10\) Oak · 树苗/u);
+  assert.match(render({ treeChopSourceTargets: [tree({ health: 3 })] }), /树 \(10,10\) Oak · 剩3斧/u);
+  assert.match(
+    render({ treeChopSourceTargets: [tree({})] }),
+    /树 \(10,10\) Oak$/u,
+    "an undamaged mature tree prints no durability: ten of ten is not a state that asks for a swing",
+  );
+  assert.match(render({ treeChopSourceTargets: [tree({ hasSeed: true })] }), /可摇种子/u);
+  assert.match(
+    render({ treeChopSourceTargets: [tree({ hasSeed: true, shakenToday: true })] }),
+    /种子已摇/u,
+    "a seed that has already been shaken is told apart from one still worth shaking",
+  );
+  assert.match(render({ treeChopSourceTargets: [tree({ soaked: true, stump: true })] }), /树桩/u);
+  assert.match(render({ treeChopSourceTargets: [tree({ tapped: true })] }), /已挂树液器/u);
+
+  // THE SITE AND THE TILE. Ground the Hoe still admits and a tilled tile with nothing on it were the same words.
+  assert.match(render({ soilTiles: [{ x: 10, y: 10 }] }), /soilTiles:可锄的地 \(10,10\)/u);
+  assert.match(
+    render({
+      hoeDirtTargets: [{ targetId: "hoe_10_10", location: "Farm", x: 10, y: 10, watered: false, crop: false }],
+    }),
+    /hoeDirtTargets:地块 \(10,10\) 已锄/u,
+    "an empty tilled tile says the Hoe was here, which is what separates it from untouched ground",
+  );
+
+  // THE ROWS THAT GAINED THEIR FIRST STATE WORD. Each of these families published a fact the line never printed.
+  assert.match(
+    render({
+      grassTargets: [
+        { targetId: "grass_10_10", location: "Farm", x: 10, y: 10, grassType: "Blue Grass", numberOfWeeds: 3 },
+      ],
+    }),
+    /草丛 \(10,10\) Blue Grass · ×3/u,
+  );
+  assert.match(
+    render({
+      debrisTargets: [
+        {
+          targetId: "debris_10_10",
+          slot: 0,
+          x: 10,
+          y: 10,
+          parentSheetIndex: 600,
+          toolKind: "pickaxe",
+          requiredUpgradeLevel: 0,
+          health: 2,
+          w: 2,
+          h: 2,
+        },
+      ],
+    }),
+    /杂草碎石 \(10,10 到 11,11\) 剩2下/u,
+  );
+  assert.match(
+    render({
+      worldObjectTargets: [
+        {
+          targetId: "furniture_10_10",
+          kind: "furniture",
+          location: "Farm",
+          x: 10,
+          y: 10,
+          slot: 0,
+          qualifiedItemId: "(F)1",
+          displayName: "Oak Chair",
+          rotation: 1,
+          rotations: 4,
+          w: 1,
+          h: 1,
+        },
+      ],
+    }),
+    /可交互的物件 Oak Chair \(10,10\) 朝1/u,
+  );
+  assert.match(
+    render({
+      forageTargets: [
+        {
+          displayName: "Daffodil",
+          targetId: "forage_10_10",
+          x: 10,
+          y: 10,
+          qualifiedItemId: "(O)18",
+          stack: 2,
+          isForage: true,
+        },
+      ],
+    }),
+    /可捡的野物 Daffodil \(10,10\) ×2/u,
+  );
+  assert.match(
+    render({ farmAnimalPetTargets: [{ targetId: "animal_10_10", x: 10, y: 10, animalType: "Cow", friendship: 200 }] }),
+    /可摸的牲畜 \(10,10\) Cow · 友谊200/u,
+    "friendship is the number that decides whether petting the animal is worth the walk",
+  );
+});
