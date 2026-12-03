@@ -997,16 +997,20 @@ test("soilTiles is a SITE: it prints the ground a hoe may open, and a tilled til
     ],
   } as unknown as Snapshot;
   const family = nearbyTargetFamilies(snapshot).find((entry) => entry.family === "soilTiles");
-  assert.equal(family?.label, "地块", "the family word states the ground and claims no state of its own");
+  assert.equal(
+    family?.label,
+    "可锄的地",
+    "the family word names the ground a Hoe still admits; the tilled tile is the other family's subject",
+  );
   assert.equal(family?.total, 2);
   assert.equal(
     family?.rendered,
-    "地块 (65,15) (66,15)",
+    "可锄的地 (65,15) (66,15)",
     "a site row has no state to print: whether a tile is already tilled is another family's fact",
   );
   const text = composeWorldState({ snapshot, revision: 1205, ageTurns: 0, ageMs: 0, contentAgeMs: 0 });
-  assert.match(text, /地块 \(65,15\) \(66,15\)/u);
-  assert.match(text, /地块 \(67,15\)/u, "the tilled block keeps its own sentence");
+  assert.match(text, /可锄的地 \(65,15\) \(66,15\)/u);
+  assert.match(text, /地块 \(67,15\) 已锄/u, "the tilled block keeps its own sentence and says the Hoe was here");
   assert.match(text, /已浇水/u, "and the tilled row states the state its own family publishes");
   assert.match(text, /有作物/u, "including what stands on it");
   // A measured empty family is the answer "there is no soil in reach here", not silence.
@@ -1024,7 +1028,7 @@ test("soilTiles is a SITE: it prints the ground a hoe may open, and a tilled til
     undefined,
     "an empty family prints on the counted line, never as a row",
   );
-  assert.match(none, /这一带没有：[^\n]*地块/u);
+  assert.match(none, /这一带没有：[^\n]*可锄的地/u);
 });
 
 /**
@@ -1046,7 +1050,11 @@ test("round80_worked_block: a block already under the Hoe is never offered as gr
     crop: false,
   }));
   const text = seedText(seedWorld({ soilTiles: [], hoeDirtTargets: worked }));
-  assert.equal(text.includes("可锄"), false, `no tile of a worked block may read as hoeable: ${text}`);
+  assert.doesNotMatch(
+    text,
+    /可锄的地 \(\d+,\d+\)/u,
+    `no tile of a worked block may be offered as ground to hoe: ${text}`,
+  );
   const tilled = text.split("\n").find((entry) => entry.startsWith("地块 ")) ?? "";
   assert.notEqual(tilled, "", `the tilled block reaches the block: ${text}`);
   assert.match(tilled, /\(62,18\)/u, `and every tile of it is named: ${tilled}`);
@@ -1122,7 +1130,7 @@ test("round80_tilled_tile: the tile her own receipt turned under leaves the row 
   const unproved = composeWorldState(reading);
   assert.match(unproved, /\(62,19\)(?! 已锄)/u, `without the receipt the tile is still offered: ${unproved}`);
   const provedState = composeWorldState(reading, undefined, proved);
-  const line = provedState.split("\n").find((entry) => entry.startsWith("地块 ")) ?? "";
+  const line = provedState.split("\n").find((entry) => entry.startsWith("可锄的地 ")) ?? "";
   assert.notEqual(line, "", `the soil family is printed: ${provedState}`);
   assert.equal(line.includes("(62,19)"), false, `the tile she just tilled is not offered as work: ${line}`);
   assert.match(line, /\(63,19\)(?! 已锄)/u, `the tile she did not touch is still named: ${line}`);
@@ -1319,7 +1327,7 @@ test("seed_absent: an unmeasured seed family leaves the block byte-identical", (
       "<world-state>",
       "世界（revision 1205，刚刚更新）",
       "06:20（清晨）；1年第3天 春季；天气：雨天；位置: 农场；脚下: (64, 15)；手持: 锄头（+2）；体力: 82；血量: 100；身体: 空闲",
-      "地块 (64,15) (63,15) (63,16) (64,16) (65,15) (65,16) 其余 56 格未列出",
+      "可锄的地 (64,15) (63,15) (63,16) (64,16) (65,15) (65,16) 其余 56 格未列出",
       "这一带没有：可播种的地",
       "</world-state>",
     ].join("\n"),
@@ -1378,7 +1386,7 @@ test("target_family_cap: with thirteen families in reach, the line names the one
     /其余 1 类未列出：灌木/u,
     "the cap names the family it dropped (`bushTargets`, the farthest of the thirteen)",
   );
-  assert.match(text, /地块 \(65,15\)/u, "and soilTiles is one of the twelve that printed");
+  assert.match(text, /可锄的地 \(65,15\)/u, "and soilTiles is one of the twelve that printed");
 });
 
 test("nearbyTargetFamilies reads the snapshot it is given, and says which families it did not measure", () => {

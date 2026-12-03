@@ -1093,11 +1093,11 @@ export const TARGET_FAMILY_LABELS: Readonly<Record<string, string>> = Object.fre
   // block answered thirty rows of `hoeDirt: true`, and the line printed 「可锄的地块 (62,18) …」 over a block already under
   // the Hoe; she tilled it again and `till_soil` answered `soil_already_tilled` 54 times in eighteen minutes.
   // (`ROW_STATE_FIELDS`).
-  soilTiles: "地块",
+  soilTiles: "可锄的地",
   artifactSpotTargets: "可疑的土堆",
   artifactSpotResultTargets: "挖开过的土堆",
   machineTargets: "机器",
-  treeChopSourceTargets: "可砍的树",
+  treeChopSourceTargets: "树",
   treeChopResultTargets: "砍倒的树",
   treeSaplingTargets: "小树苗",
   weedTargets: "杂草",
@@ -1321,6 +1321,18 @@ const FAMILY_LOCAL_BOUNDS: Readonly<Record<string, LocalBounds>> = Object.freeze
 const ROW_KIND_WORDS: Readonly<Record<string, Readonly<Record<string, string>>>> = Object.freeze({
   farmBuildingTargets: Object.freeze({ built: "", build_site: "空地" }),
 });
+
+/**
+ * Where a `Tree` stops being a sapling: growth stages 0-4 are the sapling's phases and 5 is the first standing tree, so the
+ * one row that carries every phase has to compare against it rather than say 「树」 for all of them.
+ */
+const MATURE_TREE_GROWTH_STAGE = 5;
+
+/**
+ * A mature tree's starting durability (`Tree.cs`): `health` below it means swings have landed, so the row prints what is
+ * left instead of spending prose on an undamaged tree.
+ */
+const MATURE_TREE_HEALTH = 10;
 
 /** Tiles one family names before it counts the rest. Six fits a plan; a 64-row patch does not fit a prompt. */
 export const MAX_TARGET_TILES_SHOWN = 6;
@@ -1569,6 +1581,10 @@ function hoeDirtSuffix(candidate: Record<string, unknown>): string {
   // which is the rule `a_row_states_the_state_its_producer_carries` holds this line to.
   if (candidate.watered === true) parts.push("已浇水");
   if (candidate.crop === true) parts.push("有作物");
+  // A TILLED TILE WITH NOTHING ON IT STILL SAYS SO. `soilTiles` publishes ground the Hoe still admits and this family the
+  // tile the Hoe opened, so an empty state word left both printing the same words at the same tile: measured, a freshly
+  // tilled row and an untouched one were indistinguishable in `<world-state>`.
+  if (parts.length === 0) parts.push("已锄");
   return joinRowStateWords(parts);
 }
 
@@ -1591,9 +1607,26 @@ function crabPotSuffix(candidate: Record<string, unknown>): string {
 
 function treeChopSuffix(candidate: Record<string, unknown>): string {
   const parts: string[] = [];
+  // ONE ROW, ONE TREE, AND EVERY PHASE IT CAN BE IN. Stumps, saplings, mossy trees and shakeable trees used to be four
+  // families, so a row said which of them it was by being in one of them; merged, the row has to say it itself, or a
+  // growth-stage-1 sapling and a felled stump both read as the same word.
+  const species = rowText(candidate.treeType);
+  if (species !== undefined) parts.push(boundedName(species));
+  if (typeof candidate.growthStage === "number" && candidate.growthStage < MATURE_TREE_GROWTH_STAGE) parts.push("树苗");
   if (candidate.stump === true) parts.push("树桩");
   if (candidate.tapped === true) parts.push("已挂树液器");
   if (candidate.moss === true) parts.push("青苔");
+  // HEALTH IS DURABILITY LEFT, so it is a state word only after the first swing: a mature tree starts at ten and a row
+  // that always printed 「剩10斧」 would spend prose on the state that needs no action.
+  if (
+    typeof candidate.health === "number" &&
+    candidate.health > 0 &&
+    candidate.health < MATURE_TREE_HEALTH &&
+    candidate.stump !== true
+  ) {
+    parts.push(`剩${String(candidate.health)}斧`);
+  }
+  if (candidate.hasSeed === true) parts.push(candidate.shakenToday === true ? "种子已摇" : "可摇种子");
   return joinRowStateWords(parts);
 }
 
@@ -1609,9 +1642,53 @@ function farmBuildingSuffix(candidate: Record<string, unknown>): string {
 }
 
 function farmAnimalPetSuffix(candidate: Record<string, unknown>): string {
-  if (rowText(candidate.displayName) !== undefined) return "";
-  const animalType = rowText(candidate.animalType);
-  return animalType === undefined ? "" : ` ${boundedName(animalType)}`;
+  const parts: string[] = [];
+  if (rowText(candidate.displayName) === undefined) {
+    const animalType = rowText(candidate.animalType);
+    if (animalType !== undefined) parts.push(boundedName(animalType));
+  }
+  // `friendship` IS THE ONE NUMBER THAT DECIDES WHETHER A PET IS WORTH THE WALK: the Mod publishes it because below the
+  // petting threshold the animal gains nothing, and a row that only named the species left the companion guessing.
+  const friendship = candidate.friendship;
+  if (typeof friendship === "number" && friendship > 0) parts.push(`友谊${String(friendship)}`);
+  return joinRowStateWords(parts);
+}
+
+/** How much grass is under the tile and which kind it is: `clear_weeds` clears a patch, and the kind decides what regrows. */
+function grassTargetSuffix(candidate: Record<string, unknown>): string {
+  const parts: string[] = [];
+  const kind = rowText(candidate.grassType);
+  if (kind !== undefined) parts.push(boundedName(kind));
+  const weeds = candidate.numberOfWeeds;
+  if (typeof weeds === "number" && weeds > 1) parts.push(`×${String(weeds)}`);
+  return joinRowStateWords(parts);
+}
+
+/** The swings left on a debris clump: `health` is the durability the tool whittles down, so it is a state word only once
+ * something has hit it. Which sprite it is (`parentSheetIndex`) is its identity, not something a swing changes. */
+function debrisTargetSuffix(candidate: Record<string, unknown>): string {
+  const health = candidate.health;
+  return typeof health === "number" && health > 0 ? ` 剩${String(health)}下` : "";
+}
+
+/** Which way a piece of furniture currently faces. `rotations` is the item's allowed set - the same for every chair of
+ * its kind - so it is a capability of the item, not a state of this row. */
+function worldObjectTargetSuffix(candidate: Record<string, unknown>): string {
+  const rotation = candidate.rotation;
+  return typeof rotation === "number" ? ` 朝${String(rotation)}` : "";
+}
+
+/** What eating it restores: `edibility` is the number the engine adds to energy, and a negative one costs energy. */
+function foodTargetSuffix(candidate: Record<string, unknown>): string {
+  const edibility = candidate.edibility;
+  return typeof edibility === "number" ? ` 回复${String(edibility)}` : "";
+}
+
+/** How many of a foraged item are in the stack: forage is picked up in ones and twos, and the count decides whether it is
+ * worth a trip back. */
+function forageTargetSuffix(candidate: Record<string, unknown>): string {
+  const stack = candidate.stack;
+  return typeof stack === "number" && stack > 1 ? ` ×${String(stack)}` : "";
 }
 
 const ROW_FAMILY_SUFFIXES: Readonly<Record<string, (row: Record<string, unknown>) => string>> = Object.freeze({
@@ -1627,6 +1704,11 @@ const ROW_FAMILY_SUFFIXES: Readonly<Record<string, (row: Record<string, unknown>
   treeChopSourceTargets: treeChopSuffix,
   farmBuildingTargets: farmBuildingSuffix,
   farmAnimalPetTargets: farmAnimalPetSuffix,
+  grassTargets: grassTargetSuffix,
+  debrisTargets: debrisTargetSuffix,
+  worldObjectTargets: worldObjectTargetSuffix,
+  foodTargets: foodTargetSuffix,
+  forageTargets: forageTargetSuffix,
 });
 
 /**

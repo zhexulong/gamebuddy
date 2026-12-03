@@ -336,7 +336,11 @@ test("observation formatting standard: unified single-path rendering, zero true/
     false,
     `<world-state> must have zero true/false literals: ${worldState}`,
   );
-  assert.match(worldState, /地块 \(46,11\) 土地/u, `the site row prints its ground and no tile state: ${worldState}`);
+  assert.match(
+    worldState,
+    /可锄的地 \(46,11\) 土地/u,
+    `the site row prints its ground and no tile state: ${worldState}`,
+  );
   assert.match(worldState, /地块 \(46,12\) 已浇水 · 有作物/u, `the tilled tile states its own state: ${worldState}`);
 
   const kindSelect = selectObservedRows(
@@ -345,7 +349,7 @@ test("observation formatting standard: unified single-path rendering, zero true/
     24,
   );
   assert.equal(BOOLEAN_NOISE_RE.test(kindSelect.text), false, kindSelect.text);
-  assert.match(kindSelect.text, /地块 \(46,11\) 土地/u);
+  assert.match(kindSelect.text, /可锄的地 \(46,11\) 土地/u);
   // The selection filters by kind, so only the SITE family is in it; the tilled tile is another family's row and the line
   // says which families it left out.
   assert.match(kindSelect.text, /按 kind 过滤掉的还有 1 类有行/u);
@@ -574,6 +578,6 @@ test("rectangle and target-family rendering expose Buildings, Front, furniture, 
   assert.match(sparseStatesWorld, /栅栏门 \(42,12\) 已关/u);
   assert.match(sparseStatesWorld, /畜舍门 \(43,12\) 已开/u);
   assert.match(sparseStatesWorld, /作物 小麦 \(44,12\) 枯萎/u);
-  assert.match(sparseStatesWorld, /可砍的树 \(45,12\) 树桩 · 青苔/u);
+  assert.match(sparseStatesWorld, /树 \(45,12\) 树桩 · 青苔/u);
   assert.equal(/\b(?:true|false|yes|no)\b|isFridge|isOpen/iu.test(sparseStatesWorld), false, sparseStatesWorld);
 });

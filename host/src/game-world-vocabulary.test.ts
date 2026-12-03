@@ -1071,13 +1071,26 @@ test("a_row_states_the_state_its_producer_carries: the soil family is a SITE now
   } as unknown as Snapshot).find((entry) => entry.family === "soilTiles");
   assert.equal(
     line?.rendered,
-    "地块 (62,18) (62,19) (62,20)",
-    "each hoed row prints its presence word while unhoed and unmeasured rows stay sparse",
+    "可锄的地 (62,18) (62,19) (62,20)",
+    "the site rows are the ground the Hoe still admits, and the family says so",
   );
+  // THE `round80` LESSON SURVIVES THE SPLIT, on the family that now owns the state it was about: a TILLED tile may never be
+  // called hoeable, because that is what sent her back to hoe a block that was already worked (thirty rows answered
+  // `hoeDirt: true` and the line said 「可锄」 over all of them). The site family is not that family any more - it publishes
+  // only ground the Hoe still admits - so the assertion moves to the row the lesson was about.
+  const tilled = nearbyTargetFamilies({
+    tile: { x: 62, y: 18 },
+    hoeDirtTargets: [{ targetId: "hoe_62_18", location: "Farm", x: 62, y: 18, watered: false, crop: false }],
+  } as unknown as Snapshot).find((entry) => entry.family === "hoeDirtTargets");
   assert.equal(
-    line?.rendered?.includes("可锄"),
+    tilled?.rendered?.includes("可锄"),
     false,
-    `no row of a family that publishes both states may be called hoeable: ${String(line?.rendered)}`,
+    `the tilled family may never call its own row hoeable: ${String(tilled?.rendered)}`,
+  );
+  assert.match(
+    tilled?.rendered ?? "",
+    /地块 \(62,18\) 已锄/u,
+    "an empty tilled tile still says which of the two states it is in, so it cannot read as untouched ground",
   );
 });
 
@@ -1100,7 +1113,7 @@ test("a soil row's connected strip prints once, and a one-tile strip stays silen
   } as unknown as Snapshot).find((entry) => entry.family === "soilTiles");
   assert.equal(
     strip?.rendered,
-    "地块 (62,18) (63,18) (64,18) 块 3×20@(62,17)",
+    "可锄的地 (62,18) (63,18) (64,18) 块 3×20@(62,17)",
     `the strip prints once, after the tiles it contains: ${String(strip?.rendered)}`,
   );
   const single = nearbyTargetFamilies({
@@ -1109,7 +1122,7 @@ test("a soil row's connected strip prints once, and a one-tile strip stays silen
   } as unknown as Snapshot).find((entry) => entry.family === "soilTiles");
   assert.equal(
     single?.rendered,
-    "地块 (62,18)",
+    "可锄的地 (62,18)",
     "a one-tile box is the row's own tile, and repeating it beside the coordinate would spend the line on the common case",
   );
 });
@@ -1137,7 +1150,7 @@ test("a soil row prints the ground it stands on before its state, and the buildi
   } as unknown as Snapshot).find((entry) => entry.family === "soilTiles");
   assert.equal(
     line?.rendered,
-    "地块 (29,17) 石地(温室) (29,20) 泥地 (29,21) not_measured:29,21:off_map (29,22)",
+    "可锄的地 (29,17) 石地(温室) (29,20) 泥地 (29,21) not_measured:29,21:off_map (29,22)",
     `the surface decides, so it prints before the state it explains: ${String(line?.rendered)}`,
   );
   // THE PLANTING FAMILY CARRIES THE SAME WORD OFF THE SAME FIELD, family-neutrally: a suffix that needed a per-family
@@ -1208,7 +1221,7 @@ test("every tilled-tile family prints its ground, not only the two that carried 
     [
       ["cropTargets", "作物 花椰菜 (29,17) 需镰刀 石地(温室)"],
       ["fertilizerTargets", "可施肥的地 (29,17) 石地(温室)"],
-      ["hoeDirtTargets", "地块 (29,17) 石地(温室)"],
+      ["hoeDirtTargets", "地块 (29,17) 已锄 石地(温室)"],
       ["artifactSpotResultTargets", "挖开过的土堆 (29,17) 石地(温室)"],
     ],
     `every family that publishes a HoeDirt fact says which ground it is about: ${JSON.stringify(Object.fromEntries(rendered))}`,
