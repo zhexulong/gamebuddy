@@ -1370,6 +1370,24 @@ internal sealed partial class ExecutionManager
         {
             if (!TryMintTileTargetAtExecution("scythe_crop", Game1.player.currentLocation, targetX, targetY, out string minted, out TileTargetRefusal unnamed))
                 return this.RememberTerminal(requestId, executionId, ExecutionState.Rejected, unnamed.ReasonCode, unnamed.Evidence);
+            if (Game1.player.currentLocation.terrainFeatures.TryGetValue(new Vector2(targetX, targetY), out StardewValley.TerrainFeatures.TerrainFeature? precheckFeature)
+                && precheckFeature is StardewValley.TerrainFeatures.HoeDirt precheckDirt
+                && precheckDirt.crop is { } precheckCrop
+                && !ScytheCropTarget(
+                    hasCrop: true,
+                    forageCrop: precheckCrop.forageCrop.Value,
+                    readyForHarvest: precheckDirt.readyForHarvest(),
+                    harvestMethod: precheckCrop.GetHarvestMethod(),
+                    dead: precheckCrop.dead.Value,
+                    out _))
+            {
+                return this.RememberTerminal(
+                    requestId,
+                    executionId,
+                    ExecutionState.Rejected,
+                    $"scythe_crop_target_not_ready:{TileOccupantKind.Crop}:{TileTargetMint.RefusedByAdmission}",
+                    $"found={TileOccupantKind.Crop};reason={TileTargetMint.RefusedByAdmission}");
+            }
             expectedTargetId = minted;
         }
         if (!IsScytheTargetInRange(Game1.player, targetX, targetY))
@@ -1460,7 +1478,7 @@ internal sealed partial class ExecutionManager
                     harvestMethod: dirt.crop.GetHarvestMethod(),
                     dead: dirt.crop.dead.Value,
                     out bool deadCrop)
-                || !string.Equals(BuildScytheCropTargetId(location, targetX, targetY, dirt.crop), expectedTargetId, StringComparison.Ordinal))
+                || !string.Equals(BuildCropTargetId(location, targetX, targetY, dirt.crop.netSeedIndex.Value, dirt.crop.indexOfHarvest.Value), expectedTargetId, StringComparison.Ordinal))
                 return this.RememberTerminal(requestId, executionId, ExecutionState.Rejected, "scythe_crop_target_unavailable", $"target={targetX},{targetY}");
 
             StardewValley.Crop crop = dirt.crop;

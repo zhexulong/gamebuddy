@@ -540,9 +540,10 @@ public sealed record BridgeCropTarget(
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? SurfaceOwner = null);
 
 /// <summary>
-/// One crop tile <c>harvest_crop</c> accepts, with the four facts its admission branches on: whether the crop is ready
-/// (<c>HoeDirt.readyForHarvest()</c>), whether it is a forage crop (<c>Crop.forageCrop</c>), which tool the engine's
-/// harvest path requires (<c>Crop.GetHarvestMethod()</c>: <c>grab</c> or <c>scythe</c>) and whether it regrows.
+/// One crop tile <c>harvest_crop</c> or <c>scythe_crop</c> accepts, with the facts their admissions branch on:
+/// whether the crop is ready (<c>HoeDirt.readyForHarvest()</c>), whether it is dead (<c>Crop.dead</c>), whether it is
+/// a forage crop (<c>Crop.forageCrop</c>), which tool the engine's harvest path requires (<c>Crop.GetHarvestMethod()</c>:
+/// <c>grab</c> or <c>scythe</c>) and whether it regrows.
 /// </summary>
 public sealed record BridgeHarvestTarget(
     string TargetId,
@@ -556,7 +557,8 @@ public sealed record BridgeHarvestTarget(
     bool ForageCrop,
     string HarvestMethod,
     string Surface,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? SurfaceOwner = null);
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? SurfaceOwner = null,
+    bool Dead = false);
 
 /// <summary>
 /// One empty HoeDirt tile paired with a carried seed.
@@ -997,22 +999,6 @@ public sealed record BridgeLanternSlot(int Slot, bool IsOn, int FuelLeft);
 /// while the harvest branch needs <c>readyForHarvest</c>, a non-forage crop and <c>harvestMethod == scythe</c>
 /// (<c>HoeDirt.cs:711-731</c>). None of these move on a tile the radar already published, so a reader cannot infer them
 /// from a re-read.
-/// </para>
-/// </summary>
-public sealed record BridgeScytheCropTarget(
-    string TargetId,
-    string Location,
-    int X,
-    int Y,
-    string CropId,
-    string QualifiedHarvestItemId,
-    string DisplayName,
-    bool ReadyForHarvest,
-    bool Dead,
-    bool ForageCrop,
-    string HarvestMethod,
-    string Surface,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? SurfaceOwner = null);
 public sealed record BridgeInventoryItemFact(int Slot, string QualifiedItemId, string DisplayName, int Stack);
 
 public sealed record BridgeFoodTarget(int Slot, string QualifiedItemId, string DisplayName, int Stack, int Edibility, bool IsDrink);
@@ -1140,7 +1126,6 @@ public sealed record BridgeSnapshot(
     IReadOnlyList<BridgeSignTarget>? SignTargets,
     IReadOnlyList<BridgeSiloTarget>? SiloTargets,
     IReadOnlyList<BridgeLanternSlot>? LanternSlots,
-    IReadOnlyList<BridgeScytheCropTarget>? ScytheCropTargets,
     IReadOnlyList<BridgeNpcRelationshipTarget>? NpcRelationshipTargets,
     IReadOnlyList<BridgeVillagerWhereabouts>? VillagerWhereabouts,
     IReadOnlyList<BridgeHarvestWhereabouts>? HarvestWhereabouts,

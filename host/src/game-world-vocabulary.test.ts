@@ -1185,18 +1185,7 @@ test("every tilled-tile family prints its ground, not only the two that carried 
         displayName: "花椰菜",
         regrowsAfterHarvest: false,
         readyForHarvest: true,
-        ...doorstep,
-      },
-    ],
-    scytheCropTargets: [
-      {
-        targetId: "scythe_1",
-        location: "Farm",
-        cropId: "24",
-        qualifiedHarvestItemId: "(O)190",
-        displayName: "花椰菜",
-        readyForHarvest: true,
-        dead: false,
+        harvestMethod: "scythe",
         ...doorstep,
       },
     ],
@@ -1218,11 +1207,10 @@ test("every tilled-tile family prints its ground, not only the two that carried 
     [...rendered].map(([family, line]) => [family, line]),
     [
       ["cropTargets", "待浇水的作物 花椰菜 (29,17) 石地(温室)"],
-      ["harvestTargets", "可收的作物 花椰菜 (29,17) 石地(温室)"],
+      ["harvestTargets", "可收的作物 花椰菜 (29,17) 需镰刀 石地(温室)"],
       ["fertilizerTargets", "可施肥的地 (29,17) 石地(温室)"],
       ["clearHoeDirtTargets", "可清的地块 (29,17) 石地(温室)"],
       ["artifactSpotResultTargets", "挖开过的土堆 (29,17) 石地(温室)"],
-      ["scytheCropTargets", "可割的作物 花椰菜 (29,17) 石地(温室)"],
     ],
     `every family that publishes a HoeDirt fact says which ground it is about: ${JSON.stringify(Object.fromEntries(rendered))}`,
   );

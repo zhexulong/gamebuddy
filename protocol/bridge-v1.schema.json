@@ -1947,7 +1947,11 @@
         },
         "forageCrop": {
           "type": "boolean",
-          "description": "`Crop.forageCrop` for this crop, read when the row was published. `harvest_crop` refuses a forage crop (the forage path is `pickup_forage`), and `scythe_crop` publishes such a tile only once it is dead. Optional at the wire for the same reason as `readyForHarvest`."
+          "description": "`Crop.forageCrop` for this crop, read when the row was published. `harvest_crop` refuses a forage crop (the forage path is `pickup_forage`), and `scythe_crop` clears such a tile only once it is dead. Optional at the wire for the same reason as `readyForHarvest`."
+        },
+        "dead": {
+          "type": "boolean",
+          "description": "`Crop.dead` for this crop, read when the row was published. A dead tile can only be cleared by `scythe_crop` and drops nothing (`HoeDirt.cs:732-735`, `Crop.harvest` refuses it), whatever its harvest method or readiness. Optional at the wire so a Mod older than this field still validates; current Mods always publish it."
         },
         "harvestMethod": {
           "$ref": "#/$defs/harvestMethod"
@@ -3450,13 +3454,6 @@
           "type": "array",
           "items": {
             "$ref": "#/$defs/lanternSlot"
-          },
-          "maxItems": 16
-        },
-        "scytheCropTargets": {
-          "type": "array",
-          "items": {
-            "$ref": "#/$defs/scytheCropTarget"
           },
           "maxItems": 16
         },
@@ -5162,77 +5159,6 @@
           "type": "integer",
           "minimum": 0,
           "maximum": 100
-        }
-      }
-    },
-    "scytheCropTarget": {
-      "type": "object",
-      "additionalProperties": false,
-      "required": [
-        "targetId",
-        "location",
-        "x",
-        "y",
-        "cropId",
-        "qualifiedHarvestItemId",
-        "displayName"
-      ],
-      "properties": {
-        "targetId": {
-          "$ref": "#/$defs/opaqueId"
-        },
-        "location": {
-          "type": "string",
-          "minLength": 1,
-          "maxLength": 256
-        },
-        "x": {
-          "$ref": "#/$defs/tile"
-        },
-        "y": {
-          "$ref": "#/$defs/tile"
-        },
-        "cropId": {
-          "type": "string",
-          "minLength": 1,
-          "maxLength": 128
-        },
-        "qualifiedHarvestItemId": {
-          "type": "string",
-          "minLength": 1,
-          "maxLength": 128
-        },
-        "displayName": {
-          "type": "string",
-          "minLength": 1,
-          "maxLength": 128
-        },
-        "readyForHarvest": {
-          "type": "boolean",
-          "description": "`HoeDirt.readyForHarvest()` for this tile, read when the row was published. The scythe harvest branch fires only on it (HoeDirt.cs:711-731); the dead branch ignores it. Optional at the wire so a Mod older than this field still validates; current Mods always publish it."
-        },
-        "dead": {
-          "type": "boolean",
-          "description": "`Crop.dead` for this crop, read when the row was published. It is the discriminator between the generation's two terminals: a dead tile can only be CLEARED and drops nothing (`HoeDirt.cs:732-735`, `Crop.harvest` refuses it), whatever its harvest method or readiness. Optional at the wire for the same reason as `readyForHarvest`."
-        },
-        "forageCrop": {
-          "type": "boolean",
-          "description": "`Crop.forageCrop` for this crop, read when the row was published. The harvest branch refuses a forage crop; such a tile is published only once it is dead. Optional at the wire for the same reason as `readyForHarvest`."
-        },
-        "harvestMethod": {
-          "$ref": "#/$defs/harvestMethod"
-        },
-        "surface": {
-          "type": "string",
-          "minLength": 1,
-          "maxLength": 96,
-          "description": "\"The same `surface` a `soilTiles` row carries for this tile, from the Mod's single ground reading (`GroundSurface`): the engine's own ground word lower-cased (`stone`, `wood`, `grass`, `dirt`), `path` for a player-laid `Flooring`, `soil` for a tile whose map declares no surface word, or `not_measured:<x>,<y>:<why>` when the engine cannot answer. A `readyForHarvest` row promises a swing, and `stone`, `wood` or `path` under it says the tile is a doorstep or a deck rather than a plot - the crop on the porch and the crop in the field are not the same harvest. Optional at the wire so a Mod older than this field still validates; current Mods always publish it.\""
-        },
-        "surfaceOwner": {
-          "type": ["string", "null"],
-          "minLength": 1,
-          "maxLength": 128,
-          "description": "The building whose own tile data answered `surface` (`Greenhouse`), or null/absent when the map did - the same member a `soilTiles` row carries."
         }
       }
     },

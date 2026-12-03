@@ -243,7 +243,6 @@ public sealed class TargetFamilyRoundTripTests
         ["mossyTreeTargets"] = "harvesting moss calls Tree.performToolAction -> CreateMossItem / ItemRegistry.Create(Data/Objects) and TemporaryAnimatedSprite, which this headless process does not load",
         ["weedTargets"] = "Object.cutWeed spawns a TemporaryAnimatedSprite from a game texture; measured 2026-11-08 as NullReferenceException in TemporaryAnimatedSprite.loadTexture, after the target check",
         ["grassTargets"] = "a scythe swing spawns the same TemporaryAnimatedSprite texture; measured 2026-11-08 as NullReferenceException in TemporaryAnimatedSprite.loadTexture, after the target check",
-        ["scytheCropTargets"] = "the scythe body calls ItemRegistry.Create for the harvest id, which needs Data/Objects; measured 2026-11-08 as KeyNotFoundException in ItemRegistry.RequireTypeDefinition, after the target check",
         ["cropTargets"] = "the watering swing ends in HoeDirt.shake, whose billboard is a TemporaryAnimatedSprite built from a game texture; measured 2026-11-08 as NullReferenceException in TemporaryAnimatedSprite.loadTexture, after the target check",
         ["warps"] = "travel and enter_exit are owed a driver: a warp fades the screen through Game1.fadeScreenToBlack, whose ScreenFade is created only by the game's own constructor; measured 2026-11-01 as NullReferenceException after the target check, so the pair needs a fade surface rather than a different world",
         ["forageTargets"] = "pickup_forage refuses `observation_binding_precondition_failed` unless the Mod's scene-target resolver is wired, and that resolver is a Mod wiring slot rather than game state; the row's own binding is therefore never consulted by this harness",
@@ -366,7 +365,7 @@ public sealed class TargetFamilyRoundTripTests
             + "floor of 5 was the honest reading of 2026-11-01, and `break_rock`/`clear_hoedirt` joined it on 2026-11-08 "
             + "when four missing facts on the probe farmer were fixed");
         undriven.Should().BeLessThanOrEqualTo(
-            66,
+            65,
             "the undriven count may not rise without a new named blocker: the eleven families this file used to call "
             + "driven moved here when the probe stopped counting refusals as passes, and each one names the native "
             + "surface its handler reaches after the target check - `waterTargets`, `wildTreeSaplingTargets`, and "
@@ -383,7 +382,7 @@ public sealed class TargetFamilyRoundTripTests
             + $"known-drift {knownDrift}, undriven {undriven} families, undriven pairs {UndrivenPairs.Count}";
         report.Should().Be(
             $"driven 7 pairs over {drivenFamilies} of {declaredFamilies.Count} families, known-drift 0, "
-            + "undriven 66 families, undriven pairs 2",
+            + "undriven 65 families, undriven pairs 2",
             "the counts are the ratchet; a change here is a change to what this gate covers");
     }
 

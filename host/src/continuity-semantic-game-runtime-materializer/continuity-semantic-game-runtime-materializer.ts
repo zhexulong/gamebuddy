@@ -181,8 +181,10 @@ export function shouldTerminateAsyncPlanTurn(
     planStatus: "compiled" | "partial";
     waited: boolean;
     isWorldOpenedTurn: boolean;
+    detachedForInterruption?: boolean;
   }>,
 ): boolean {
+  if (facts.detachedForInterruption === true) return facts.accepted;
   return facts.accepted && facts.planStatus === "compiled" && !facts.waited && facts.isWorldOpenedTurn;
 }
 
@@ -274,10 +276,12 @@ function createBodyProgramTools(
     activePlanWaitDetachers: Set<() => void>;
     isPlayerInterruptionTurn: () => boolean;
     isWorldOpenedTurn?: () => boolean;
+    hasPendingPlayerInput?: () => boolean;
   }> = {
     activePlanWaitDetachers: new Set(),
     isPlayerInterruptionTurn: () => false,
     isWorldOpenedTurn: () => false,
+    hasPendingPlayerInput: () => false,
   },
 ): readonly ToolDefinition[] {
   const withPort = async <TResult>(
@@ -640,43 +644,65 @@ function createBodyProgramTools(
             waitControl.activePlanWaitDetachers.add(detachWait);
             try {
               const first = await readStatus();
-              const settled = await withProgramStatusWaitSignal(waitDetachController.signal, async () =>
-                isTerminalProgramStatus(first)
+              const settled =
+                !isTerminalProgramStatus(first) && waitControl.hasPendingPlayerInput?.() === true
                   ? Object.freeze({
                       result: first,
                       waited: Object.freeze({
-                        terminality: "terminal" as const,
+                        terminality: "active" as const,
                         unreadable: null,
                         snapshotChanged: false,
-                        // The first read already proved the plan stopped, so there is nothing left to wait on - the same
-                        // `null` the wait's own derivation answers for every terminal read.
                         unsettled: null,
+                        detached: true,
                       } satisfies ProgramStatusWaitFacts),
                     })
-                  : await waitForTerminalProgramStatus(readStatus, first, selfWait.bound),
-              );
+                  : await withProgramStatusWaitSignal(waitDetachController.signal, async () =>
+                      isTerminalProgramStatus(first)
+                        ? Object.freeze({
+                            result: first,
+                            waited: Object.freeze({
+                              terminality: "terminal" as const,
+                              unreadable: null,
+                              snapshotChanged: false,
+                              // The first read already proved the plan stopped, so there is nothing left to wait on - the same
+                              // `null` the wait's own derivation answers for every terminal read.
+                              unsettled: null,
+                            } satisfies ProgramStatusWaitFacts),
+                          })
+                        : await waitForTerminalProgramStatus(readStatus, first, selfWait.bound),
+                    );
               // The model is being handed this settlement in the result of this call, so the pump owes no fact for it.
               // A wait that gave up claims nothing and the watch delivers the plan when it does settle.
               if (settled.waited.terminality === "terminal") delivery.answerInTool();
+              const detachedForInterruption = "detached" in settled.waited && settled.waited.detached === true;
               const extras = await settleWaitExtras(consumer, programId, effectivePriority, settled.waited);
-              return answerOf(
-                planBatchAnswer(
-                  nodes,
-                  settled.result.snapshot,
-                  programStatusProgress.observe(settled.result)?.nodes ?? [],
+              return asyncPlanToolReturn(
+                answerOf(
+                  planBatchAnswer(
+                    nodes,
+                    settled.result.snapshot,
+                    programStatusProgress.observe(settled.result)?.nodes ?? [],
+                  ),
+                  {
+                    // What the wait itself PROVED, on every arm: `settled` is true only when the read it ended on said the
+                    // plan stopped, `waitedMs` is how long this call held the turn, and `snapshotChanged` answers whether the
+                    // journal published anything while it did. "Still running" and "I could not read your plan" therefore
+                    // never arrive in the same shape.
+                    waited: Object.freeze({
+                      ...settled.waited,
+                      settled: settled.waited.terminality === "terminal",
+                      waitedMs: Math.max(0, Date.now() - startedAtMs),
+                    }),
+                    ...extras,
+                  },
                 ),
-                {
-                  // What the wait itself PROVED, on every arm: `settled` is true only when the read it ended on said the
-                  // plan stopped, `waitedMs` is how long this call held the turn, and `snapshotChanged` answers whether the
-                  // journal published anything while it did. "Still running" and "I could not read your plan" therefore
-                  // never arrive in the same shape.
-                  waited: Object.freeze({
-                    ...settled.waited,
-                    settled: settled.waited.terminality === "terminal",
-                    waitedMs: Math.max(0, Date.now() - startedAtMs),
-                  }),
-                  ...extras,
-                },
+                shouldTerminateAsyncPlanTurn({
+                  accepted,
+                  planStatus: compiled.status,
+                  waited: true,
+                  isWorldOpenedTurn: waitControl.isWorldOpenedTurn?.() ?? false,
+                  detachedForInterruption,
+                }),
               );
             } finally {
               waitControl.activePlanWaitDetachers.delete(detachWait);
@@ -1499,7 +1525,7 @@ function layoutFactsNote(compiled: CompiledPlan): Readonly<Record<string, unknow
  * when the two drift, so this list cannot quietly become a half-truth.
  */
 const PLAN_TARGET_FAMILIES: readonly string[] = Object.freeze(
-  `doorTargets forageTargets itemTargets refillWateringCanTargets fixedInteractionPoints cropTargets petBowlTargets slimeHutchTroughTargets bushTargets fruitTreeTargets shakeTreeTargets pedestalTargets fenceGateTargets harvestTargets seedTargets fertilizerTargets woodFenceTargets woodFenceResultTargets crabPotTargets crabPotResultTargets crabPotCollectTargets baitCrabPotTargets baitCrabPotResultTargets debrisTargets rockSourceTargets clearHoeDirtTargets artifactSpotTargets artifactSpotResultTargets treeChopSourceTargets treeChopResultTargets treeStumpTargets treeSaplingTargets weedTargets grassTargets caskTargets mannequinTargets signTargets siloTargets scytheCropTargets machineTargets npcRelationshipTargets petTargets animalProductTargets feedTroughTargets chests foodTargets shippingBinTargets craftingRecipeTargets cookingRecipeTargets cookingStationTargets shopTargets mineElevatorFloorTargets minecartTargets raftTargets horseTargets mineEntranceTargets animalDoorTargets fishPondTargets worldObjectTargets farmBuildingTargets dailyQuestTargets specialOrderTargets museumRewardTargets colorTargets tailoringTargets wearableTargets warpItemTargets mailboxTargets buildingChestTargets obeliskTargets farmAnimalPetTargets otherFarmers`.split(
+  `doorTargets forageTargets itemTargets refillWateringCanTargets fixedInteractionPoints cropTargets petBowlTargets slimeHutchTroughTargets bushTargets fruitTreeTargets shakeTreeTargets pedestalTargets fenceGateTargets harvestTargets seedTargets fertilizerTargets woodFenceTargets woodFenceResultTargets crabPotTargets crabPotResultTargets crabPotCollectTargets baitCrabPotTargets baitCrabPotResultTargets debrisTargets rockSourceTargets clearHoeDirtTargets artifactSpotTargets artifactSpotResultTargets treeChopSourceTargets treeChopResultTargets treeStumpTargets treeSaplingTargets weedTargets grassTargets caskTargets mannequinTargets signTargets siloTargets machineTargets npcRelationshipTargets petTargets animalProductTargets feedTroughTargets chests foodTargets shippingBinTargets craftingRecipeTargets cookingRecipeTargets cookingStationTargets shopTargets mineElevatorFloorTargets minecartTargets raftTargets horseTargets mineEntranceTargets animalDoorTargets fishPondTargets worldObjectTargets farmBuildingTargets dailyQuestTargets specialOrderTargets museumRewardTargets colorTargets tailoringTargets wearableTargets warpItemTargets mailboxTargets buildingChestTargets obeliskTargets farmAnimalPetTargets otherFarmers`.split(
     " ",
   ),
 );
@@ -1728,6 +1754,7 @@ function createPlanWaitController(activePlanWaitDetachers: Set<() => void>) {
       activePlanWaitDetachers,
       isPlayerInterruptionTurn: () => boundLoop?.isPlayerInterruptionTurn ?? false,
       isWorldOpenedTurn: () => boundLoop?.isWorldOpenedTurn ?? false,
+      hasPendingPlayerInput: () => boundLoop?.hasPendingPlayerInput ?? false,
     },
     bindLoop: (loop: CompanionLoop) => {
       boundLoop = loop;

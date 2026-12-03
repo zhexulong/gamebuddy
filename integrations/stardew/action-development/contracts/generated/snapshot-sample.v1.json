@@ -125,10 +125,6 @@
       "reason": "the headless sample world does not construct this family"
     },
     {
-      "field": "scytheCropTargets",
-      "reason": "the headless sample world does not construct this family"
-    },
-    {
       "field": "villagerWhereabouts",
       "reason": "the headless sample world does not construct this family"
     },

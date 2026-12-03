@@ -129,8 +129,6 @@ internal static class TileTargetMint
 
     internal const string ForageTargets = "forageTargets";
 
-    internal const string ScytheCropTargets = "scytheCropTargets";
-
     /// <summary>
     /// The clause a family reports when its own admission is one boolean with no named reasons: a NAMED absence rather
     /// than an invented word, so a reader can tell "nobody wrote the reason down" from "the reason is this".
@@ -171,7 +169,6 @@ internal static class TileTargetMint
         DebrisTargets,
         ItemTargets,
         ForageTargets,
-        ScytheCropTargets,
     };
 
     /// <summary>Every family this mint names an identity for, so a gate can derive its population instead of listing it.</summary>
@@ -281,24 +278,6 @@ internal static class TileTargetMint
                     return TileTargetMintResolution.Unminted(occupant);
                 return grass.numberOfWeeds.Value > 0
                     ? TileTargetMintResolution.Minted(ExecutionManager.BuildGrassTargetId(location, x, y, grass), occupant)
-                    : TileTargetMintResolution.Withheld(occupant, RefusedByAdmission);
-            // The scythe family admits a dead crop as well as a ready one, and `ScytheCropTarget` is that ONE decision:
-            // restating it here would let the seam mint a row the action refuses. It is also the one admission on this side
-            // that names no reason, which is why its clause is <see cref="RefusedByAdmission"/>.
-            case ScytheCropTargets:
-                if (!location.terrainFeatures.TryGetValue(tile, out TerrainFeature? scytheFeature)
-                    || scytheFeature is not HoeDirt scytheDirt
-                    || scytheDirt.crop is null)
-                    return TileTargetMintResolution.Unminted(occupant);
-                StardewValley.Crop scytheCrop = scytheDirt.crop;
-                return ExecutionManager.ScytheCropTarget(
-                        hasCrop: true,
-                        forageCrop: scytheCrop.forageCrop.Value,
-                        readyForHarvest: scytheDirt.readyForHarvest(),
-                        harvestMethod: scytheCrop.GetHarvestMethod(),
-                        dead: scytheCrop.dead.Value,
-                        out _)
-                    ? TileTargetMintResolution.Minted(ExecutionManager.BuildScytheCropTargetId(location, x, y, scytheCrop), occupant)
                     : TileTargetMintResolution.Withheld(occupant, RefusedByAdmission);
             default:
                 // A family in `FamilyNames` with no arm above is the drift `TileTargetMintDriftTests` exists to catch. It

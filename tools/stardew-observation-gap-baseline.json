@@ -139,8 +139,8 @@
     },
     {
       "kind": "field",
-      "id": "scythe_crop:crop:scytheCropTargets",
-      "reason": "`BridgeScytheCropTarget` is a crop row: `crop` is the row's own subject and `cropId` names it, so the handler's null test restates the row's existence rather than asking for a field the row could carry"
+      "id": "scythe_crop:crop:harvestTargets",
+      "reason": "`BridgeHarvestTarget` is a crop row: `crop` is the row's own subject and `cropId` names it, so the handler's null test restates the row's existence rather than asking for a field the row could carry"
     },
     {
       "kind": "field",

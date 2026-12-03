@@ -126,7 +126,7 @@ export const TARGET_FIELD = Object.freeze({
   harvest_tree_moss: "MossyTreeTargets",
   plant_sapling: "TreeSaplingTargets",
   cut_weeds: "WeedTargets",
-  scythe_crop: "ScytheCropTargets",
+  scythe_crop: "HarvestTargets",
   craft_item: "CraftingRecipeTargets",
   cook_recipe: "CookingRecipeTargets",
   collect_crab_pot_output: "CrabPotCollectTargets",

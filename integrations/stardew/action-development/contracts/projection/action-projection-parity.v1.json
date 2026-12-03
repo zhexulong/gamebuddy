@@ -3943,7 +3943,7 @@
         "postcondition": {
           "name": "native_action_postcondition"
         },
-        "targetFamily": "scytheCropTargets",
+        "targetFamily": "harvestTargets",
         "effects": {
           "declared": [],
           "none": "resource_unproven_by_the_receipt:crop_produce"

@@ -61,8 +61,8 @@ public sealed class DiscoveryGroundSurfaceTests
             published.Add(("clearHoeDirtTargets", row.X, row.Y, row.Surface, row.SurfaceOwner));
         foreach (BridgeCropTarget row in FarmhandTargetDiscovery.DiscoverCropTargets(world.Actor, exclusions, surfaces))
             published.Add(("cropTargets", row.X, row.Y, row.Surface, row.SurfaceOwner));
-        foreach (BridgeScytheCropTarget row in FarmhandTargetDiscovery.DiscoverScytheCropTargets(world.Actor, surfaces))
-            published.Add(("scytheCropTargets", row.X, row.Y, row.Surface, row.SurfaceOwner));
+        foreach (BridgeHarvestTarget row in FarmhandTargetDiscovery.DiscoverHarvestTargets(world.Actor, exclusions, surfaces))
+            published.Add(("harvestTargets", row.X, row.Y, row.Surface, row.SurfaceOwner));
         foreach (BridgeFertilizerTarget row in FarmhandTargetDiscovery.DiscoverFertilizerTargets(world.Actor, surfaces))
             published.Add(("fertilizerTargets", row.X, row.Y, row.Surface, row.SurfaceOwner));
 
@@ -71,7 +71,7 @@ public sealed class DiscoveryGroundSurfaceTests
             {
                 "clearHoeDirtTargets",
                 "cropTargets",
-                "scytheCropTargets",
+                "harvestTargets",
                 "fertilizerTargets",
             },
             "every family this world can build against publishes a row, or the crossings below assert nothing about it");

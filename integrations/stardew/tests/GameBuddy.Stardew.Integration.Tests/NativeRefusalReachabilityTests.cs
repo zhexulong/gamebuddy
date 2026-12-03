@@ -43,7 +43,7 @@ public sealed class NativeRefusalReachabilityTests
         world.StandAt(2, 2);
         StardewValley.TerrainFeatures.HoeDirt dirt = world.PlaceScytheMethodCrop(x: 3, y: 2);
         world.PutToolInPackSlot(0, typeof(StardewValley.Tools.MeleeWeapon), "(W)66", upgradeLevel: 0);
-        string targetId = TargetId("BuildScytheCropTargetId", world.Farm, 3, 2, dirt.crop);
+        string targetId = TargetId("BuildCropTargetId", world.Farm, 3, 2, dirt.crop.netSeedIndex.Value, dirt.crop.indexOfHarvest.Value);
 
         LocalExecutionReceipt? receipt = null;
         string nativeThrow = string.Empty;

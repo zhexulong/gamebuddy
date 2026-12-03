@@ -1713,58 +1713,6 @@ internal sealed partial class FarmhandTargetDiscovery
         return result;
     }
 
-    internal static IReadOnlyList<BridgeScytheCropTarget> DiscoverScytheCropTargets(Farmer player, GroundSurface? surfaces = null)
-    {
-        StardewValley.GameLocation? location = player.currentLocation;
-        if (location is null) return Array.Empty<BridgeScytheCropTarget>();
-        // The same observation-scoped reading `soilTiles` and `seedTargets` use: a row about a crop tile is a row about
-        // the ground under it, and a second spelling of "is this paved" is the defect `GroundSurface` exists to remove.
-        surfaces ??= GroundSurface.Of(location);
-        List<BridgeScytheCropTarget> result = new();
-        foreach (KeyValuePair<Vector2, StardewValley.TerrainFeatures.TerrainFeature> pair in location.terrainFeatures.Pairs)
-        {
-            if (pair.Value is not StardewValley.TerrainFeatures.HoeDirt dirt || dirt.crop is null
-                || (int)pair.Key.X < 0 || (int)pair.Key.X > 1000 || (int)pair.Key.Y < 0 || (int)pair.Key.Y > 1000
-                || !IsPublishedTargetTileInRadius(player, (int)pair.Key.X, (int)pair.Key.Y, ExecutionManager.TargetDiscoveryRadius))
-                continue;
-            bool forageCrop = dirt.crop.forageCrop.Value;
-            bool readyForHarvest = dirt.readyForHarvest();
-            StardewValley.GameData.Crops.HarvestMethod harvestMethod = dirt.crop.GetHarvestMethod();
-            bool dead = dirt.crop.dead.Value;
-            if (!ExecutionManager.ScytheCropTarget(
-                    hasCrop: true,
-                    forageCrop: forageCrop,
-                    readyForHarvest: readyForHarvest,
-                    harvestMethod: harvestMethod,
-                    dead: dead,
-                    out bool deadCrop))
-                continue;
-            string? harvestId = dirt.crop.indexOfHarvest.Value;
-            string cropSeedId = dirt.crop.netSeedIndex.Value ?? harvestId ?? "unknown";
-            // A dead crop's produce can never be harvested (Crop.harvest refuses it), so promising a
-            // `qualifiedHarvestItemId` for one would be a fact the action cannot deliver. The wire requires a
-            // non-empty string there, and "none" is the same word the receipt uses for the same absence.
-            string qualifiedHarvestItemId = deadCrop || harvestId is null
-                ? ExecutionManager.DeadCropHarvestItemId
-                : StardewValley.ItemRegistry.Create(harvestId, 1).QualifiedItemId;
-            GroundSurface.Reading ground = surfaces.At((int)pair.Key.X, (int)pair.Key.Y);
-            result.Add(new BridgeScytheCropTarget(
-                ExecutionManager.BuildScytheCropTargetId(location, (int)pair.Key.X, (int)pair.Key.Y, dirt.crop),
-                location.NameOrUniqueName, (int)pair.Key.X, (int)pair.Key.Y,
-                cropSeedId,
-                qualifiedHarvestItemId,
-                ExecutionManager.RequireDisplayName(cropSeedId),
-                readyForHarvest,
-                dead,
-                forageCrop,
-                ExecutionManager.HarvestMethodName(harvestMethod),
-                ground.Surface,
-                ground.Owner));
-            if (result.Count >= 16) break;
-        }
-        return result;
-    }
-
     internal static IReadOnlyList<BridgeClearHoeDirtTarget> DiscoverClearHoeDirtTargets(Farmer player, GroundSurface? surfaces = null)
     {
         GameLocation? location = player.currentLocation;
@@ -2319,49 +2267,65 @@ internal sealed partial class FarmhandTargetDiscovery
         && !string.IsNullOrWhiteSpace(dirt.crop.indexOfHarvest.Value)
         && IsPublishedTargetTileInRadius(player, (int)tile.X, (int)tile.Y, ExecutionManager.TargetDiscoveryRadius);
 
-    internal static IReadOnlyList<BridgeHarvestTarget> DiscoverHarvestTargets(Farmer player, DiscoveryExclusionRecorder exclusions, GroundSurface? surfaces = null)
+    internal static IReadOnlyList<BridgeHarvestTarget> DiscoverHarvestTargets(
+        Farmer player,
+        DiscoveryExclusionRecorder exclusions,
+        GroundSurface? surfaces = null,
+        bool includeGrab = true,
+        bool includeScythe = true)
     {
         StardewValley.GameLocation? location = player.currentLocation;
         if (location is null) return Array.Empty<BridgeHarvestTarget>();
         surfaces ??= GroundSurface.Of(location);
         List<BridgeHarvestTarget> result = new();
         foreach (KeyValuePair<Vector2, StardewValley.TerrainFeatures.TerrainFeature> pair in ExecutionManager.NearestFirst(
-            location.terrainFeatures.Pairs.Where(pair => pair.Value is StardewValley.TerrainFeatures.HoeDirt dirt && IsPublishedHarvestTile(player, pair.Key, dirt)),
+            location.terrainFeatures.Pairs.Where(pair =>
+                pair.Value is StardewValley.TerrainFeatures.HoeDirt dirt
+                && dirt.crop is not null
+                && (dirt.crop.dead.Value || (!dirt.crop.forageCrop.Value && !string.IsNullOrWhiteSpace(dirt.crop.indexOfHarvest.Value)))
+                && (int)pair.Key.X is >= 0 and <= 1000
+                && (int)pair.Key.Y is >= 0 and <= 1000
+                && IsPublishedTargetTileInRadius(player, (int)pair.Key.X, (int)pair.Key.Y, ExecutionManager.TargetDiscoveryRadius)),
             player))
         {
             if (result.Count >= 64) break;
             StardewValley.TerrainFeatures.HoeDirt dirt = (StardewValley.TerrainFeatures.HoeDirt)pair.Value;
             StardewValley.Crop crop = dirt.crop!;
-            // `HoeDirt.readyForHarvest()` is the engine's readiness answer (HoeDirt.cs:465). A crop still growing is
-            // not a harvest row, and until now the only evidence of it was the row's absence.
-            if (!dirt.readyForHarvest())
+            bool dead = crop.dead.Value;
+            bool forageCrop = crop.forageCrop.Value;
+            StardewValley.GameData.Crops.HarvestMethod harvestMethod = crop.GetHarvestMethod();
+            string? harvestId = crop.indexOfHarvest.Value;
+            bool readyForHarvest = dirt.readyForHarvest();
+            string? exclusion = dead
+                ? (includeScythe ? null : DiscoveryExclusionReasons.Dead)
+                : (!readyForHarvest
+                    ? DiscoveryExclusionReasons.NotReady
+                    : (harvestMethod == StardewValley.GameData.Crops.HarvestMethod.Scythe ? includeScythe : includeGrab)
+                        ? null
+                        : DiscoveryExclusionReasons.WrongHarvestMethod);
+            if (exclusion is not null)
             {
-                exclusions.Record("harvestTargets", DiscoveryExclusionReasons.NotReady);
+                exclusions.Record("harvestTargets", exclusion);
                 continue;
             }
-            // `Crop.GetHarvestMethod()` (HoeDirt.cs:483): a scythe crop is taken by a TOOL swing and has its own family
-            // (`scythe_crop`), so a grab row for it would promise an interaction the engine does not offer.
-            if (crop.GetHarvestMethod() != StardewValley.GameData.Crops.HarvestMethod.Grab)
-            {
-                exclusions.Record("harvestTargets", DiscoveryExclusionReasons.WrongHarvestMethod);
-                continue;
-            }
-            string harvestId = crop.indexOfHarvest.Value;
-            StardewValley.Item? harvestItem = StardewValley.ItemRegistry.Create(harvestId, 1);
+
+            StardewValley.Item? harvestItem = dead ? null : StardewValley.ItemRegistry.Create(harvestId!, 1);
+            string cropId = crop.netSeedIndex.Value ?? harvestId ?? "unknown";
             GroundSurface.Reading ground = surfaces.At((int)pair.Key.X, (int)pair.Key.Y);
             result.Add(new BridgeHarvestTarget(
                 ExecutionManager.BuildCropTargetId(location, (int)pair.Key.X, (int)pair.Key.Y, crop.netSeedIndex.Value, harvestId),
                 (int)pair.Key.X,
                 (int)pair.Key.Y,
-                crop.netSeedIndex.Value ?? harvestId,
-                harvestItem.QualifiedItemId,
-                harvestItem.DisplayName,
+                cropId,
+                harvestItem?.QualifiedItemId ?? ExecutionManager.DeadCropHarvestItemId,
+                harvestItem?.DisplayName ?? ExecutionManager.RequireDisplayName(cropId),
                 crop.RegrowsAfterHarvest(),
-                dirt.readyForHarvest(),
-                crop.forageCrop.Value,
-                ExecutionManager.HarvestMethodName(crop.GetHarvestMethod()),
+                !dead && readyForHarvest,
+                forageCrop,
+                ExecutionManager.HarvestMethodName(harvestMethod),
                 ground.Surface,
-                ground.Owner));
+                ground.Owner,
+                Dead: dead));
         }
         return result;
     }

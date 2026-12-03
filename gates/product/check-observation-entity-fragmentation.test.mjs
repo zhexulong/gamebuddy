@@ -31,7 +31,16 @@ test("detects crop/hoe_dirt/tree/crab_pot action fragmentation on current schema
   const entities = new Set(report.findings.map((f) => f.entity));
   assert.ok(entities.has("crop"));
   const cropFinding = report.findings.find((f) => f.entity === "crop");
-  assert.ok(cropFinding?.families.includes("scytheCropTargets"));
+  assert.deepEqual(cropFinding?.families, ["cropTargets", "harvestTargets"]);
+});
+
+test("detects scytheCropTargets regression if crop is split three ways again", () => {
+  withSchemaProps(["cropTargets", "harvestTargets", "scytheCropTargets"], (root) => {
+    const report = evaluateEntityFragmentation({ root });
+    assert.equal(report.blocked, null);
+    const cropFinding = report.findings.find((f) => f.entity === "crop");
+    assert.deepEqual(cropFinding?.families, ["cropTargets", "harvestTargets", "scytheCropTargets"]);
+  });
 });
 
 test("passes cleanly once fragmented families consolidate into one family per entity", () => {

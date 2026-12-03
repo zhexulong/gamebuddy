@@ -1413,8 +1413,8 @@ namespace GameBuddy.Stardew.Integration.Tests;
 
         /// <summary>
         /// A hoedirt whose crop is DEAD. `ExecutionManager.ScytheCropTarget` returns true on `crop.dead` alone, and
-        /// `DiscoverScytheCropTargets` publishes `none` for the harvest item in exactly that case, so no
-        /// `Data/Crops` row and no `ItemRegistry.Create` is reached.
+        /// `DiscoverHarvestTargets` publishes `none` for the harvest item with <see cref="BridgeHarvestTarget.Dead"/>
+        /// true in that case, so no `Data/Crops` row and no `ItemRegistry.Create` is reached.
         /// </summary>
         internal void PlaceDeadCrop(int x, int y)
         {
@@ -1861,7 +1861,6 @@ namespace GameBuddy.Stardew.Integration.Tests;
                     this.StandAt(2, 2);
                     break;
                 case "clearHoeDirtTargets": this.PutToolInPackSlot(0, typeof(StardewValley.Tools.Pickaxe), "(T)Pickaxe", upgradeLevel: 0); this.PlaceEmptyHoeDirt(x: 3, y: 2); this.StandAt(2, 2); break;
-                case "scytheCropTargets": this.PutToolInPackSlot(0, typeof(StardewValley.Tools.MeleeWeapon), "(W)47", upgradeLevel: 0); this.PlaceDeadCrop(x: 3, y: 2); this.StandAt(2, 2); break;
                 case "shakeTreeTargets": this.PlaceSeededTree(x: 3, y: 2); this.StandAt(2, 2); break;
                 case "wildTreeSaplingTargets": this.Farm.terrainFeatures[new Vector2(3, 2)] = new StardewValley.TerrainFeatures.Tree("1", 0); this.StandAt(2, 2); break;
                 case "bushTargets":
@@ -1924,7 +1923,6 @@ namespace GameBuddy.Stardew.Integration.Tests;
             "forageTargets" => "DiscoverForageTargets",
             "seedTargets" => "DiscoverSeedTargets",
             "clearHoeDirtTargets" => "DiscoverClearHoeDirtTargets",
-            "scytheCropTargets" => "DiscoverScytheCropTargets",
             "shakeTreeTargets" => "DiscoverShakeTreeTargets",
             "bushTargets" => "DiscoverBushTargets",
             "fruitTreeTargets" => "DiscoverFruitTreeTargets",

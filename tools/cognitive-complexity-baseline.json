@@ -637,6 +637,15 @@
       "value": 31
     },
     {
+      "id": "ts:host/src/continuity-semantic-game-runtime-materializer/continuity-semantic-game-runtime-materializer.ts#execute",
+      "language": "ts",
+      "name": "host/src/continuity-semantic-game-runtime-materializer/continuity-semantic-game-runtime-materializer.ts#execute",
+      "file": "host/src/continuity-semantic-game-runtime-materializer/continuity-semantic-game-runtime-materializer.ts",
+      "line": 474,
+      "value": 34,
+      "reason": "Pre-existing complexity 34 in game tool execution wrapper recorded when updating the target family allow-list in this file."
+    },
+    {
       "id": "ts:host/src/continuity-semantic-store/continuity-semantic-production-store.ts#runChatCommand#lambda1",
       "language": "ts",
       "name": "host/src/continuity-semantic-store/continuity-semantic-production-store.ts#runChatCommand#lambda1",
@@ -1211,8 +1220,8 @@
       "parts": 2,
       "file": "integrations/stardew/farmhandtargetdiscovery.cs",
       "line": 25,
-      "value": 890,
-      "reason": "811 -> 827 points while `cs:ExecutionManager` read 4078 -> 4062: the same 16 points on the other side of a move (pair total 4889 in both readings), not growth in decisions. 827 against the 200 class bound, and it will keep climbing as the split's remaining discovery code arrives, so this number is the split arriving rather than a budget being spent."
+      "value": 897,
+      "reason": "811 -> 827 points while `cs:ExecutionManager` read 4078 -> 4062: the same 16 points on the other side of a move (pair total 4889 in both readings), not growth in decisions. 827 against the 200 class bound, and it will keep climbing as the split's remaining discovery code arrives, so this number is the split arriving rather than a budget being spent. Then 890 -> 897 when DiscoverScytheCropTargets folded into DiscoverHarvestTargets (combined grab/scythe/dead crop filtering in one pass)."
     },
     {
       "id": "cs:ModEntry",
@@ -1341,9 +1350,9 @@
       "files": 54,
       "file": "integrations/stardew/ExecutionEvidence.cs",
       "line": 106,
-      "lines": 26090,
-      "methods": 881,
-      "reason": "26279 -> 26090 lines and 883 -> 881 methods across 55 partials / 54 files: retire duplicate RequestLocalClearDebris / ExecuteClearDebris."
+      "lines": 26094,
+      "methods": 880,
+      "reason": "26279 -> 26090 lines and 883 -> 881 methods across 55 partials / 54 files: retire duplicate RequestLocalClearDebris / ExecuteClearDebris. Then 26090 -> 26094 lines / 881 -> 880 methods: consolidated BuildScytheCropTargetId into BuildCropTargetId + precheck."
     },
     {
       "id": "cs:FarmhandActionCatalog",
@@ -1384,9 +1393,9 @@
       "files": 2,
       "file": "integrations/stardew/farmhandtargetdiscovery.cs",
       "line": 25,
-      "lines": 2892,
-      "methods": 101,
-      "reason": "Recorded by the pass that read `cs:ExecutionManager` at 25623 -> 25577 lines / 858 -> 857 methods: this type went 90 -> 91 methods and 2531 -> 2579 lines at 1 part. It is the discovery split's other half - the six discovery methods listed on that entry are declared HERE and `ExecutionManager` only calls them - so the +1 method and the lines that came with it are the moved unit plus this file's own usings, not new behaviour. Over the ceiling on its own now (2579 lines / 91 methods), which is where the rest of the split should keep arriving. THEN AT THIS COMMIT: lines 2819 -> 2833, the number the pre-commit hook measured on this commit's index tree; not this commit's change - `628c0967` moved `farmhandtargetdiscovery.cs` and left this row at 2819, so this commit assumes that debt."
+      "lines": 2864,
+      "methods": 100,
+      "reason": "Recorded by the pass that read `cs:ExecutionManager` at 25623 -> 25577 lines / 858 -> 857 methods: this type went 90 -> 91 methods and 2531 -> 2579 lines at 1 part. It is the discovery split's other half - the six discovery methods listed on that entry are declared HERE and `ExecutionManager` only calls them - so the +1 method and the lines that came with it are the moved unit plus this file's own usings, not new behaviour. Over the ceiling on its own now (2579 lines / 91 methods), which is where the rest of the split should keep arriving. THEN AT THIS COMMIT: lines 2819 -> 2833, the number the pre-commit hook measured on this commit's index tree; not this commit's change - `628c0967` moved `farmhandtargetdiscovery.cs` and left this row at 2819, so this commit assumes that debt. THEN AT THIS COMMIT: consolidated DiscoverScytheCropTargets into DiscoverHarvestTargets (101 -> 100 methods)."
     },
     {
       "id": "cs:FishingActionTests",

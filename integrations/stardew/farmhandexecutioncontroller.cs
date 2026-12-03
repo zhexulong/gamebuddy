@@ -1207,10 +1207,12 @@ this.navigationApproachNative is null && this.navigationLifecycleTestAuthorizati
         BridgeActiveExecution? activeExecution = this.DescribeActiveExecution();
         DiscoveryExclusionRecorder discoveryExclusions = new();
         // WHAT THIS OBSERVATION COSTS TO ASK THE GROUND, answered once and shared: every row about a tilled tile decides
-        // from the surface under it - `soilTiles`, `seedTargets`, `cropTargets`, `harvestTargets`, `scytheCropTargets`,
+        // from the surface under it - `soilTiles`, `seedTargets`, `cropTargets`, `harvestTargets`,
         // `fertilizerTargets`, `clearHoeDirtTargets` - the answer is cached for this snapshot's lifetime only, and the
         // line below states the millisecond price on the game thread.
         GroundSurface groundSurface = GroundSurface.Of(player.currentLocation);
+        bool harvestAdvertised = advertisedCapabilities.Contains("harvest_crop", StringComparer.Ordinal);
+        bool scytheCropAdvertised = advertisedCapabilities.Contains("scythe_crop", StringComparer.Ordinal);
         bool containerActionsAdvertised = advertisedCapabilities.Contains("chest_store", StringComparer.Ordinal)
             || advertisedCapabilities.Contains("chest_retrieve", StringComparer.Ordinal);
         IReadOnlyList<BridgeChestState>? chests = containerActionsAdvertised ? FarmhandTargetDiscovery.DiscoverChestStates(player) : null;
@@ -1295,7 +1297,7 @@ this.navigationApproachNative is null && this.navigationLifecycleTestAuthorizati
             advertisedCapabilities.Contains("water_crop", StringComparer.Ordinal) ? FarmhandTargetDiscovery.DiscoverCropTargets(player, discoveryExclusions, groundSurface) : null,
             advertisedCapabilities.Contains("water_pet_bowl", StringComparer.Ordinal) ? FarmhandTargetDiscovery.DiscoverPetBowlTargets(player, discoveryExclusions) : null,
             advertisedCapabilities.Contains("water_slime_hutch_trough", StringComparer.Ordinal) ? FarmhandTargetDiscovery.DiscoverSlimeHutchTroughTargets(player, discoveryExclusions) : null,
-            advertisedCapabilities.Contains("harvest_crop", StringComparer.Ordinal) ? FarmhandTargetDiscovery.DiscoverHarvestTargets(player, discoveryExclusions, groundSurface) : null,
+            (harvestAdvertised || scytheCropAdvertised) ? FarmhandTargetDiscovery.DiscoverHarvestTargets(player, discoveryExclusions, groundSurface, includeGrab: harvestAdvertised, includeScythe: scytheCropAdvertised) : null,
             advertisedCapabilities.Contains("plant_seed", StringComparer.Ordinal) ? FarmhandTargetDiscovery.DiscoverSeedTargets(player, groundSurface) : null,
             advertisedCapabilities.Contains("fertilize_tile", StringComparer.Ordinal) ? FarmhandTargetDiscovery.DiscoverFertilizerTargets(player, groundSurface) : null,
             advertisedCapabilities.Contains("place_wood_fence", StringComparer.Ordinal) ? FarmhandTargetDiscovery.DiscoverWoodFenceTargets(player) : null,
@@ -1323,7 +1325,6 @@ this.navigationApproachNative is null && this.navigationLifecycleTestAuthorizati
             advertisedCapabilities.Contains("set_sign_display", StringComparer.Ordinal) ? FarmhandTargetDiscovery.DiscoverSignTargets(player) : null,
             advertisedCapabilities.Contains("deposit_silo_hay", StringComparer.Ordinal) || advertisedCapabilities.Contains("withdraw_silo_hay", StringComparer.Ordinal) ? FarmhandTargetDiscovery.DiscoverSiloTargets(player) : null,
             advertisedCapabilities.Contains("toggle_tool_light", StringComparer.Ordinal) ? FarmhandTargetDiscovery.DiscoverLanternSlots(player) : null,
-            advertisedCapabilities.Contains("scythe_crop", StringComparer.Ordinal) ? FarmhandTargetDiscovery.DiscoverScytheCropTargets(player, groundSurface) : null,
             (advertisedCapabilities.Contains("npc_relationship", StringComparer.Ordinal) || advertisedCapabilities.Contains("interact_npc_with_item", StringComparer.Ordinal) || advertisedCapabilities.Contains("talk_to_npc", StringComparer.Ordinal)) ? FarmhandTargetDiscovery.DiscoverNpcRelationshipTargets(player) : null,
             FarmhandTargetDiscovery.DiscoverVillagerWhereabouts(),
             FarmhandTargetDiscovery.DiscoverHarvestWhereabouts(discoveryExclusions),
@@ -1652,7 +1653,7 @@ this.navigationApproachNative is null && this.navigationLifecycleTestAuthorizati
         CrabPotTargets: null, CrabPotResultTargets: null, CrabPotCollectTargets: null, BaitCrabPotTargets: null, BaitCrabPotResultTargets: null,
         DebrisTargets: null, RockSourceTargets: null, ClearHoeDirtTargets: null, ArtifactSpotTargets: null,
         ArtifactSpotResultTargets: null, ArtifactSpotFarmSourceCount: null, MachineTargets: null,
-        TreeChopSourceTargets: null, TreeChopResultTargets: null, TreeStumpTargets: null, TreeSaplingTargets: null, WeedTargets: null, GrassTargets: null, ScytheCropTargets: null, BushTargets: null, FruitTreeTargets: null, ShakeTreeTargets: null, PedestalTargets: null, FenceGateTargets: null, CaskTargets: null, MannequinTargets: null, SignTargets: null, SiloTargets: null, LanternSlots: null, NpcRelationshipTargets: null, VillagerWhereabouts: null, HarvestWhereabouts: null, WateringWhereabouts: null, PetTargets: null, FarmAnimalPetTargets: null,
+        TreeChopSourceTargets: null, TreeChopResultTargets: null, TreeStumpTargets: null, TreeSaplingTargets: null, WeedTargets: null, GrassTargets: null, BushTargets: null, FruitTreeTargets: null, ShakeTreeTargets: null, PedestalTargets: null, FenceGateTargets: null, CaskTargets: null, MannequinTargets: null, SignTargets: null, SiloTargets: null, LanternSlots: null, NpcRelationshipTargets: null, VillagerWhereabouts: null, HarvestWhereabouts: null, WateringWhereabouts: null, PetTargets: null, FarmAnimalPetTargets: null,
         AnimalProductTargets: null, FeedTroughTargets: null, Chests: null, ChestsSummary: null, InventoryItemFacts: null, FoodTargets: null,
         ShippingBinTargets: null, CraftingRecipeTargets: null, CookingRecipeTargets: null, CookingStationTargets: null, MinecartTargets: null, ObeliskTargets: null, MineElevatorFloorTargets: null, ShopTargets: null, RaftTargets: null,
         TimeOfDay: 0, DayOfMonth: 0, SeasonIndex: 0, Year: 0,
@@ -1933,7 +1934,7 @@ this.navigationApproachNative is null && this.navigationLifecycleTestAuthorizati
             ["rockSourceTargets"] = (player, x, y) => FarmhandTargetDiscovery.DiscoverRockSourceTargets(player).FirstOrDefault(row => row.X == x && row.Y == y)?.TargetId,
             ["worldObjectTargets"] = (player, x, y) => FarmhandTargetDiscovery.DiscoverWorldObjectTargets(player, out _).FirstOrDefault(row => row.X == x && row.Y == y)?.TargetId,
             ["debrisTargets"] = (player, x, y) => FarmhandTargetDiscovery.DiscoverDebrisTargets(player, null).FirstOrDefault(row => row.X == x && row.Y == y)?.TargetId,
-            ["scytheCropTargets"] = (player, x, y) => FarmhandTargetDiscovery.DiscoverScytheCropTargets(player).FirstOrDefault(row => row.X == x && row.Y == y)?.TargetId,
+            ["harvestTargets"] = (player, x, y) => FarmhandTargetDiscovery.DiscoverHarvestTargets(player, new DiscoveryExclusionRecorder()).FirstOrDefault(row => row.X == x && row.Y == y)?.TargetId,
             // A standing tree and its stump are named by the refusal as occupants (`TileOccupantKind.Tree`), and both are
             // cleared by an action with a family of its own. `OccupantAt` names no tree today - a chop addresses the
             // trunk through its own family - so these two answer for the vocabulary the gate holds this map against
@@ -2014,12 +2015,6 @@ this.navigationApproachNative is null && this.navigationLifecycleTestAuthorizati
     /// and this is the same word the receipt's `harvested_item` uses for the same absence.
     /// </summary>
     internal const string DeadCropHarvestItemId = "none";
-
-    internal static string BuildScytheCropTargetId(StardewValley.GameLocation location, int x, int y, StardewValley.Crop crop)
-    {
-        string raw = $"{location.NameOrUniqueName}:{x},{y}:scythe-crop:{crop.netSeedIndex.Value ?? crop.indexOfHarvest.Value}";
-        return $"scythe_crop_{Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(raw))).ToLowerInvariant()[..16]}";
-    }
 
     /// <summary>
     /// The one identity a sapling target has: (location, tile, item). The caller's slot is not part of it - see

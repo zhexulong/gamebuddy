@@ -107,7 +107,9 @@ function chooseToolSlot(snapshot, label) {
 }
 
 function chooseOnlyScytheCropTarget(snapshot) {
-  const targets = snapshot.scytheCropTargets ?? [];
+  const targets = (snapshot.harvestTargets ?? []).filter(
+    (entry) => entry?.dead === true || entry?.harvestMethod === "scythe",
+  );
   if (targets.length !== 1) throw new Error(`scythe_crop_target_count_expected_1_got_${targets.length}`);
   const target = targets[0];
   if (!target?.targetId || !Number.isInteger(target.x) || !Number.isInteger(target.y))

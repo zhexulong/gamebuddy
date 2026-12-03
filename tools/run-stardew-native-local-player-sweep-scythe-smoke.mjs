@@ -65,7 +65,7 @@ const scenario = defineSmokeScenario({
   requiredCapabilities: REQUIRED_CAPABILITIES,
   requiredActions: ["move_to_tile", "travel", ACTION],
   experimentalActions: [ACTION],
-  projection: { collections: ["weedTargets", "grassTargets", "cropTargets", "scytheCropTargets"] },
+  projection: { collections: ["weedTargets", "grassTargets", "cropTargets", "harvestTargets"] },
 
   /** Get onto the Farm, pick the stance, walk onto it, and re-read the plan against where the body actually is. */
   async prepare({ client, receipts, trace, snapshot, options, execute }) {
@@ -315,7 +315,7 @@ function facingFor(actor, target) {
  * The destructive occupants the OBSERVATION places inside the arc envelope around one stance.
  *
  * Read from the Mod's own projections rather than from the save: `grassTargets` is a `TerrainFeature Grass` with a
- * positive count, `scytheCropTargets` is a crop the scythe could cut, and `cropTargets` is any planted crop in reach -
+ * positive count, `harvestTargets` includes any dead crop or ready scythe crop the scythe could cut, and `cropTargets` is any planted crop in reach -
  * including the immature one the Mod's `Undeclared` rule refuses the swing for.
  */
 function destructiveInEnvelope(snapshot, stance) {
@@ -324,9 +324,15 @@ function destructiveInEnvelope(snapshot, stance) {
     if (Number.isFinite(row?.x) && Number.isFinite(row?.y) && within(row, stance))
       rows.push({ kind: "grass", x: row.x, y: row.y });
   }
-  for (const row of snapshot.scytheCropTargets ?? []) {
-    if (Number.isFinite(row?.x) && Number.isFinite(row?.y) && within(row, stance))
+  for (const row of snapshot.harvestTargets ?? []) {
+    if (
+      (row?.dead === true || row?.harvestMethod === "scythe") &&
+      Number.isFinite(row?.x) &&
+      Number.isFinite(row?.y) &&
+      within(row, stance)
+    ) {
       rows.push({ kind: "crop", x: row.x, y: row.y });
+    }
   }
   for (const row of snapshot.cropTargets ?? []) {
     if (Number.isFinite(row?.x) && Number.isFinite(row?.y) && within(row, stance))
@@ -450,8 +456,10 @@ function assertNothingLostBehindTheArc({ before, after, changed, actor }) {
 }
 
 function projection(snapshot, kind) {
-  const rows =
-    kind === "grass" ? snapshot.grassTargets : [...(snapshot.scytheCropTargets ?? []), ...(snapshot.cropTargets ?? [])];
+  const scytheCrops = (snapshot.harvestTargets ?? []).filter(
+    (row) => row?.dead === true || row?.harvestMethod === "scythe",
+  );
+  const rows = kind === "grass" ? snapshot.grassTargets : [...scytheCrops, ...(snapshot.cropTargets ?? [])];
   return (rows ?? []).filter((row) => Number.isFinite(row?.x) && Number.isFinite(row?.y));
 }
 

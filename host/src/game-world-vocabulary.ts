@@ -1112,7 +1112,6 @@ export const TARGET_FAMILY_LABELS: Readonly<Record<string, string>> = Object.fre
   signTargets: "告示牌",
   siloTargets: "筒仓",
   lanternSlots: "灯笼位",
-  scytheCropTargets: "可割的作物",
   npcRelationshipTargets: "村民",
   // NOT a target word, and not a second spelling of `村民`. This family is the other HUMAN players in a co-op session, and
   // no published action takes a person as its target, so the label carries the refusal itself: the model may read who is
@@ -1269,7 +1268,6 @@ export const NAMED_ENTITY_ROW_FAMILIES: ReadonlySet<string> = new Set([
   "itemTargets",
   "cropTargets",
   "harvestTargets",
-  "scytheCropTargets",
   "rockSourceTargets",
   "machineTargets",
   "animalProductTargets",
@@ -1575,12 +1573,10 @@ function cropTargetSuffix(candidate: Record<string, unknown>): string {
   return joinRowStateWords(parts);
 }
 
-function scytheCropSuffix(candidate: Record<string, unknown>): string {
-  return candidate.dead === true ? " 枯萎" : "";
-}
-
 function harvestTargetSuffix(candidate: Record<string, unknown>): string {
   const parts: string[] = [];
+  if (candidate.dead === true) parts.push("枯萎");
+  if (candidate.harvestMethod === "scythe" && candidate.dead !== true) parts.push("需镰刀");
   if (candidate.forageCrop === true) parts.push("野生");
   if (candidate.regrowsAfterHarvest === true) parts.push("再生");
   return joinRowStateWords(parts);
@@ -1619,7 +1615,6 @@ const ROW_FAMILY_SUFFIXES: Readonly<Record<string, (row: Record<string, unknown>
   fenceGateTargets: openStateSuffix,
   animalDoorTargets: openStateSuffix,
   cropTargets: cropTargetSuffix,
-  scytheCropTargets: scytheCropSuffix,
   harvestTargets: harvestTargetSuffix,
   treeChopSourceTargets: treeChopSuffix,
   farmBuildingTargets: farmBuildingSuffix,

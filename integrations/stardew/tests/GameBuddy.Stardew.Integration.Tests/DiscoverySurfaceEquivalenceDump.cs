@@ -44,7 +44,6 @@ public sealed class DiscoverySurfaceEquivalenceDump
         "warps",
         "toolSlots",
         "clearHoeDirtTargets",
-        "scytheCropTargets",
         "shakeTreeTargets",
         "bushTargets",
         "petTargets",

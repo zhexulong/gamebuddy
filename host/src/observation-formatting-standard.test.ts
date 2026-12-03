@@ -555,7 +555,9 @@ test("rectangle and target-family rendering expose Buildings, Front, furniture, 
       siloTargets: [{ targetId: "s1", x: 41, y: 12, hay: 120 }],
       fenceGateTargets: [{ targetId: "g1", x: 42, y: 12, isOpen: false }],
       animalDoorTargets: [{ targetId: "ad1", x: 43, y: 12, isOpen: true }],
-      scytheCropTargets: [{ targetId: "sc1", displayName: "小麦", x: 44, y: 12, dead: true, readyForHarvest: false }],
+      harvestTargets: [
+        { targetId: "hv1", cropId: "262", displayName: "小麦", x: 44, y: 12, dead: true, readyForHarvest: false },
+      ],
       treeChopSourceTargets: [{ targetId: "t1", x: 45, y: 12, stump: true, tapped: false, moss: true }],
     } as unknown as Snapshot,
   });
@@ -564,7 +566,7 @@ test("rectangle and target-family rendering expose Buildings, Front, furniture, 
   assert.match(sparseStatesWorld, /筒仓 \(41,12\) 干草120/u);
   assert.match(sparseStatesWorld, /栅栏门 \(42,12\) 已关/u);
   assert.match(sparseStatesWorld, /畜舍门 \(43,12\) 已开/u);
-  assert.match(sparseStatesWorld, /可割的作物 小麦 \(44,12\) 枯萎/u);
+  assert.match(sparseStatesWorld, /可收的作物 小麦 \(44,12\) 枯萎/u);
   assert.match(sparseStatesWorld, /可砍的树 \(45,12\) 树桩 · 青苔/u);
   assert.equal(/\b(?:true|false|yes|no)\b|isFridge|isOpen/iu.test(sparseStatesWorld), false, sparseStatesWorld);
 });

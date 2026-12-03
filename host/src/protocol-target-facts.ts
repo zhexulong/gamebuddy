@@ -382,6 +382,7 @@ export function isHarvestTargetFact(value: unknown): boolean {
       "displayName",
       "regrowsAfterHarvest",
       "readyForHarvest",
+      "dead",
       "forageCrop",
       "harvestMethod",
       "surface",
@@ -401,6 +402,7 @@ export function isHarvestTargetFact(value: unknown): boolean {
     value.displayName.length <= 128 &&
     typeof value.regrowsAfterHarvest === "boolean" &&
     (value.readyForHarvest === undefined || typeof value.readyForHarvest === "boolean") &&
+    (value.dead === undefined || typeof value.dead === "boolean") &&
     (value.forageCrop === undefined || typeof value.forageCrop === "boolean") &&
     (value.harvestMethod === undefined || isHarvestMethodWord(value.harvestMethod)) &&
     isSurfaceWord(value.surface) &&
@@ -1221,50 +1223,6 @@ export function isLanternSlotFact(value: unknown): boolean {
     Number.isSafeInteger(value.fuelLeft) &&
     (value.fuelLeft as number) >= 0 &&
     (value.fuelLeft as number) <= 100
-  );
-}
-
-export function isScytheCropTargetFact(value: unknown): boolean {
-  return (
-    isRecord(value) &&
-    hasOnlyKeys(value, [
-      "targetId",
-      "location",
-      "x",
-      "y",
-      "cropId",
-      "qualifiedHarvestItemId",
-      "displayName",
-      "readyForHarvest",
-      "dead",
-      "forageCrop",
-      "harvestMethod",
-      "surface",
-      "surfaceOwner",
-    ]) &&
-    isOpaqueId(value.targetId) &&
-    typeof value.location === "string" &&
-    value.location.length > 0 &&
-    value.location.length <= 256 &&
-    isTileCoordinate(value.x) &&
-    isTileCoordinate(value.y) &&
-    typeof value.cropId === "string" &&
-    value.cropId.length > 0 &&
-    value.cropId.length <= 128 &&
-    typeof value.qualifiedHarvestItemId === "string" &&
-    value.qualifiedHarvestItemId.length > 0 &&
-    value.qualifiedHarvestItemId.length <= 128 &&
-    typeof value.displayName === "string" &&
-    value.displayName.length > 0 &&
-    value.displayName.length <= 128 &&
-    // Optional at the wire. These are the four facts the action's two terminals differ on - a dead tile can only be
-    // cleared, and the harvest branch needs readiness, a non-forage crop and the scythe method.
-    (value.readyForHarvest === undefined || typeof value.readyForHarvest === "boolean") &&
-    (value.dead === undefined || typeof value.dead === "boolean") &&
-    (value.forageCrop === undefined || typeof value.forageCrop === "boolean") &&
-    (value.harvestMethod === undefined || isHarvestMethodWord(value.harvestMethod)) &&
-    isSurfaceWord(value.surface) &&
-    isSurfaceOwner(value.surfaceOwner)
   );
 }
 

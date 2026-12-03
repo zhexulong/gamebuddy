@@ -133,7 +133,6 @@ const UNPROJECTED_OBSERVED_FAMILIES = Object.freeze([
   "signTargets",
   "siloTargets",
   "lanternSlots",
-  "scytheCropTargets",
   "chests",
   "shippingBinTargets",
   "minecartTargets",

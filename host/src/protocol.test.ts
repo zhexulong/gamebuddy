@@ -3904,7 +3904,7 @@ test("snapshot validates Cask target identity and held-object projection", () =>
   );
 });
 
-test("snapshot admits weedTargets/scytheCropTargets and rejects malformed rows", () => {
+test("snapshot admits weedTargets/harvestTargets (including scythe and dead state) and rejects malformed rows", () => {
   const basePayload: Snapshot = {
     revision: 8,
     location: "Farm",
@@ -3925,15 +3925,18 @@ test("snapshot admits weedTargets/scytheCropTargets and rejects malformed rows",
     weather: "sunny",
     activeExecution: null,
     weedTargets: [{ targetId: "weed_0123456789abcdef", location: "Farm", x: 6, y: 7, health: 1 }],
-    scytheCropTargets: [
+    harvestTargets: [
       {
-        targetId: "scythe_crop_0123456789abcdef",
-        location: "Farm",
+        targetId: "crop_0123456789abcdef",
         x: 6,
         y: 7,
         cropId: "wheat",
         qualifiedHarvestItemId: "(O)262",
         displayName: "Wheat",
+        regrowsAfterHarvest: false,
+        readyForHarvest: true,
+        dead: false,
+        harvestMethod: "scythe",
       },
     ],
   };
@@ -3959,15 +3962,15 @@ test("snapshot admits weedTargets/scytheCropTargets and rejects malformed rows",
         ...base,
         payload: {
           ...basePayload,
-          scytheCropTargets: [
+          harvestTargets: [
             {
-              targetId: "scythe_crop_0123456789abcdef",
-              location: "Farm",
+              targetId: "crop_0123456789abcdef",
               x: 6,
               y: 7,
               cropId: "wheat",
               qualifiedHarvestItemId: "",
               displayName: "Wheat",
+              regrowsAfterHarvest: false,
             },
           ],
         },
@@ -3975,11 +3978,11 @@ test("snapshot admits weedTargets/scytheCropTargets and rejects malformed rows",
       scope,
       now,
     ),
-    "invalid_snapshot:scytheCropTargets",
+    "invalid_snapshot:harvestTargets",
   );
   assert.equal(
     diagnoseBridgeMessage(
-      { ...base, payload: { ...basePayload, weedTargets: undefined, scytheCropTargets: undefined } },
+      { ...base, payload: { ...basePayload, weedTargets: undefined, harvestTargets: undefined } },
       scope,
       now,
     ),

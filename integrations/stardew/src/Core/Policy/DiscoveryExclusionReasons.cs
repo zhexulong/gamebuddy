@@ -86,9 +86,8 @@ public static class DiscoveryExclusionReasons
     public const string NotReady = "not_ready";
 
     /// <summary>
-    /// <c>Crop.GetHarvestMethod()</c> is not <c>HarvestMethod.Grab</c> (HoeDirt.cs:483, and the scythe branch at
-    /// :714): the crop is harvested by a TOOL swing, not by hand, so a grab-harvest row for it would promise an
-    /// interaction the engine does not offer. Its own family (<c>scythe_crop</c>) names it.
+    /// <c>Crop.GetHarvestMethod()</c> is not an enabled action's harvest method (HoeDirt.cs:483, and the scythe branch
+    /// at :714): the crop requires a tool swing or hand pick whose action is not advertised.
     /// </summary>
     public const string WrongHarvestMethod = "wrong_harvest_method";
 

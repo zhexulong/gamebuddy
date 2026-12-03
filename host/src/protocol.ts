@@ -128,7 +128,6 @@ import {
   isRecord,
   isRefillWateringCanTargetFact,
   isRockSourceTargetFact,
-  isScytheCropTargetFact,
   isSeedSupplyTargetFact,
   isSeedTargetFact,
   isShippingBinTargetFact,
@@ -691,7 +690,7 @@ export type Snapshot = Readonly<{
     stack: number;
   }>[];
   fenceGateTargets?: readonly Readonly<{ targetId: string; location: string; x: number; y: number; isOpen: boolean }>[];
-  /** Nearby ready, ordinary Grab crops available through native Crop.harvest. */
+  /** Nearby harvestable (Grab or Scythe) and dead crops served by `harvest_crop` and `scythe_crop`. */
   harvestTargets?: readonly Readonly<{
     targetId: string;
     x: number;
@@ -701,6 +700,7 @@ export type Snapshot = Readonly<{
     displayName: string;
     regrowsAfterHarvest: boolean;
     readyForHarvest?: boolean;
+    dead?: boolean;
     forageCrop?: boolean;
     harvestMethod?: string;
     /** What the ground under a pickable crop is - a porch and a field plot are not the same harvest. */
@@ -995,23 +995,6 @@ export type Snapshot = Readonly<{
   }>[];
   siloTargets?: readonly Readonly<{ targetId: string; location: string; x: number; y: number; hay: number }>[];
   lanternSlots?: readonly Readonly<{ slot: number; isOn: boolean; fuelLeft: number }>[];
-  /** Nearby ready Scythe-method crops harvestable by an equipped scythe (scythe_crop). */
-  scytheCropTargets?: readonly Readonly<{
-    targetId: string;
-    location: string;
-    x: number;
-    y: number;
-    cropId: string;
-    qualifiedHarvestItemId: string;
-    displayName: string;
-    readyForHarvest?: boolean;
-    dead?: boolean;
-    forageCrop?: boolean;
-    harvestMethod?: string;
-    /** What the ground under a scythe crop is - a porch and a field plot are not the same swing. */
-    surface?: string;
-    surfaceOwner?: string | null;
-  }>[];
   /**
    * Nearby native machines. An idle machine whose own `Data/Machines` rows accept a carried stack publishes that stack
    * (`loadInputSlot`/`loadInputQualifiedItemId`/`loadInputStack`), and a machine the game itself marked ready to harvest
@@ -2504,7 +2487,6 @@ export const SNAPSHOT_KEYS = [
   "signTargets",
   "siloTargets",
   "lanternSlots",
-  "scytheCropTargets",
   "npcRelationshipTargets",
   "villagerWhereabouts",
   "otherFarmers",
@@ -4558,7 +4540,6 @@ export const SNAPSHOT_FAMILY_RULES: readonly SnapshotFamilyRule[] = Object.freez
   { field: "signTargets", maxItems: 16, accepts: isSignTargetFact },
   { field: "siloTargets", maxItems: 16, accepts: isSiloTargetFact },
   { field: "lanternSlots", maxItems: 16, accepts: isLanternSlotFact },
-  { field: "scytheCropTargets", maxItems: 16, accepts: isScytheCropTargetFact },
   { field: "npcRelationshipTargets", maxItems: 64, accepts: isNpcRelationshipTargetFact },
   { field: "villagerWhereabouts", maxItems: 64, accepts: isVillagerWhereaboutsFact },
   { field: "otherFarmers", maxItems: 16, accepts: isOtherFarmerFact },

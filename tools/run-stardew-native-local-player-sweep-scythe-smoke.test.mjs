@@ -75,7 +75,7 @@ function baseSnapshot(overrides = {}) {
     ],
     grassTargets: [],
     cropTargets: [],
-    scytheCropTargets: [],
+    harvestTargets: [],
     toolSlots: [{ slot: 1, category: "scythe", label: "(W)47" }],
     currentToolSlot: 0,
     ...overrides,

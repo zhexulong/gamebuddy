@@ -77,8 +77,7 @@
       "why": "plant/water/harvest are the demo's core loop",
       "families": [
         "cropTargets",
-        "harvestTargets",
-        "scytheCropTargets"
+        "harvestTargets"
       ]
     },
     {
@@ -191,7 +190,6 @@
         "obeliskTargets",
         "cropTargets",
         "debrisTargets",
-        "scytheCropTargets",
         "harvestTargets",
         "seedTargets",
         "fertilizerTargets",
@@ -243,8 +241,7 @@
         "weedTargets",
         "shakeTreeTargets",
         "fruitTreeTargets",
-        "clearHoeDirtTargets",
-        "scytheCropTargets"
+        "clearHoeDirtTargets"
       ]
     },
     {
@@ -779,7 +776,7 @@
     {
       "property": "Crop.dead",
       "verdict": "published",
-      "field": "scytheCropTargets.dead",
+      "field": "harvestTargets.dead",
       "witness": "dead"
     },
     {

@@ -87,14 +87,7 @@ test("snapshot projection coverage", async (t) => {
     // Named separately from the loop above: these are the fields the 2026-11-02 review measured as reaching no
     // projection, and dropping any of them should fail by naming it rather than as one line of a list.
     const sources = PROJECTION_SOURCES.map((path) => ({ path, text: read(path) }));
-    for (const key of [
-      "weather",
-      "cropTargets",
-      "npcRelationshipTargets",
-      "animalProductTargets",
-      "scytheCropTargets",
-      "animalDoorTargets",
-    ])
+    for (const key of ["weather", "cropTargets", "npcRelationshipTargets", "animalProductTargets", "animalDoorTargets"])
       assert.ok(
         sources.some((source) => projectionReads(source.text, key)) || key in WITHHELD_SNAPSHOT_KEYS,
         `sense field ${key} reaches the model unprojected and undeclared`,

@@ -515,15 +515,18 @@ test("language-neutral schema and Host share closed shapes for every published s
     ],
     ["weedTargets", { targetId: "weed_deadbeef", location: "Farm", x: 10, y: 12, health: 2 }],
     [
-      "scytheCropTargets",
+      "harvestTargets",
       {
-        targetId: "scythe_crop_deadbeef",
-        location: "Farm",
+        targetId: "crop_deadbeef",
         x: 10,
         y: 12,
         cropId: "483",
         qualifiedHarvestItemId: "(O)483",
         displayName: "Wheat",
+        regrowsAfterHarvest: false,
+        readyForHarvest: true,
+        dead: false,
+        harvestMethod: "scythe",
       },
     ],
     [

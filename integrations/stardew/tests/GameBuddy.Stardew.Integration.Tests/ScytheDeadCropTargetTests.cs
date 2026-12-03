@@ -5,8 +5,8 @@ using Xunit;
 namespace GameBuddy.Stardew.Integration.Tests;
 
 /// <summary>
-/// Which crop tiles the scythe owns — the decision behind both the published <c>scytheCropTargets</c> radar and
-/// <c>scythe_crop</c>'s own admission.
+/// Which crop tiles the scythe owns — the decision behind both the <c>scythe_crop</c> rows published in
+/// <c>harvestTargets</c> and <c>scythe_crop</c>'s own admission.
 ///
 /// <para>
 /// The engine gives a scythe two finishes and they are different terminals. <c>HoeDirt.performToolAction</c>

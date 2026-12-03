@@ -2174,8 +2174,8 @@ test("the scene layer on the real tree: the engine's own questions, and the reds
   assert.deepEqual(paving.counts, {
     routes: 4,
     routesAnswered: 4,
-    soilRows: 8,
-    distinguishable: 8,
+    soilRows: 7,
+    distinguishable: 7,
     indistinguishable: 0,
     notFromTheGround: 1,
   });
@@ -2187,7 +2187,6 @@ test("the scene layer on the real tree: the engine's own questions, and the reds
       ["cropTargets", ["surface", "surfaceOwner"]],
       ["fertilizerTargets", ["surface", "surfaceOwner"]],
       ["harvestTargets", ["surface", "surfaceOwner"]],
-      ["scytheCropTargets", ["surface", "surfaceOwner"]],
       ["seedTargets", ["surface", "surfaceOwner"]],
       ["soilTiles", ["surface", "surfaceOwner"]],
     ],

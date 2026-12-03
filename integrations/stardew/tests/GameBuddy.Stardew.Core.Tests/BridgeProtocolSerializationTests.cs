@@ -506,7 +506,6 @@ public sealed class BridgeProtocolSerializationTests
             TreeSaplingTargets: null,
             WeedTargets: null,
             GrassTargets: null,
-            ScytheCropTargets: null,
             NpcRelationshipTargets: null,
             VillagerWhereabouts: null,
             HarvestWhereabouts: null,
