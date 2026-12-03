@@ -1099,7 +1099,7 @@ export const EXEMPTIONS = Object.freeze([
   {
     path: "gates/product/check-observation-entity-fragmentation.mjs",
     reason:
-      "debt: measured red at HEAD (2 remaining physical entities fragmented across action-affordance families: hoe_dirt -> soilTiles,hoeDirtTargets,seedTargets,fertilizerTargets, and tree -> treeChopSourceTargets,mossyTreeTargets,shakeTreeTargets,treeStumpTargets,wildTreeSaplingTargets; crop and crab_pot are ONE family each now, and a family that asks WHERE a pot may go is declared as a placement site rather than grouped with the object); falsifier suite runs via test:observation-entity-fragmentation",
+      "elsewhere: static scan of protocol/bridge-v1.schema.json against the declared entity groups, runs via test:observation-entity-fragmentation on every push; the four fragments it was filed for (crop, crab pot, hoe-dirt, tree) are one family each, and a family that asks WHERE a pot may go is declared as a placement site rather than grouped with the object",
     runsIn: "suite:test:observation-entity-fragmentation",
   },
 ]);
