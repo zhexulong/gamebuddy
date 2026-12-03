@@ -32,6 +32,227 @@ export function pairedTaskForDay({ dayOf, runOffset = 0, totalDays = PAIRED_DEFA
  * Coordinates one co-op night crossing where the Host player waits for the companion to begin sleeping,
  * then goes to bed on the Host script channel and waits for both sides' night settlement records.
  */
+function hasOpenReadyCheckDialog(facts) {
+  let open = false;
+  for (const fact of Array.isArray(facts) ? facts : []) {
+    const text = JSON.stringify(fact ?? null);
+    if (!/ReadyCheck/u.test(text)) continue;
+    const kind = String(fact?.semanticKind ?? fact?.kind ?? "");
+    if (kind === "modal_dismissed") open = false;
+    else if (kind === "modal_presented" || kind === "ReadyCheckDialog") open = true;
+  }
+  return open;
+}
+
+export async function awaitMorningRolloverIfLate({
+  observeFn,
+  clockOf,
+  gameClockHhmmFromMs,
+  timeoutMs = 60_000,
+  now = Date.now,
+  pollMs = 500,
+}) {
+  const deadline = now() + timeoutMs;
+  let lastReading = null;
+  let lastClock = null;
+  while (now() < deadline) {
+    lastReading = await observeFn().catch(() => null);
+    lastClock = lastReading === null ? null : clockOf(lastReading);
+    const hhmm = Number.isFinite(lastClock?.tGameMs) ? Number(gameClockHhmmFromMs(lastClock.tGameMs)) : null;
+    if (
+      hhmm !== null &&
+      hhmm < 2400 &&
+      lastReading?.actorDispositionKind !== "pass_out" &&
+      lastReading?.actorDispositionDetail !== "ReadyCheckDialog"
+    ) {
+      return { dayOfMonth: lastClock?.dayOfMonth ?? null, timeOfDay: hhmm };
+    }
+    await new Promise((resolveDelay) => setTimeout(resolveDelay, Math.max(pollMs, 10)));
+  }
+  const fallbackHhmm = Number.isFinite(lastClock?.tGameMs) ? Number(gameClockHhmmFromMs(lastClock.tGameMs)) : null;
+  return { dayOfMonth: lastClock?.dayOfMonth ?? null, timeOfDay: fallbackHhmm };
+}
+
+async function resolveCompanionBedtime({
+  before,
+  factScope,
+  worldFacts,
+  receiptScope,
+  sleepSettlementReceipts,
+  askCompanion,
+  sleepPromptLines,
+  silenceWaitMs,
+  receipts,
+  mark,
+  factMark,
+  minFactIndex,
+  waitForCompanionBedtime,
+  shouldArmHostNightAfterBedtime,
+  onBedtime,
+  budgetMs,
+  bedtimeWaitMs,
+  withBudget,
+  now,
+  pollMs,
+  preCrossingClock,
+}) {
+  if (before?.actorDispositionDetail === "ReadyCheckDialog" || hasOpenReadyCheckDialog(factScope(worldFacts))) {
+    const herBedtime = Object.freeze({
+      ready: true,
+      seenBy: "world_fact",
+      semanticKind: "ReadyCheckDialog",
+      atMs: now(),
+    });
+    onBedtime?.(herBedtime);
+    return { turnPromise: null, herBedtime, earlyFailure: null };
+  }
+  const turnPromise = askCompanion(sleepPromptLines);
+  const silenceDeadline = now() + silenceWaitMs;
+  while (now() < silenceDeadline && receipts.length <= mark) {
+    await new Promise((resolveDelay) => setTimeout(resolveDelay, pollMs));
+  }
+  if (receipts.length <= mark && !hasOpenReadyCheckDialog(factScope(worldFacts))) {
+    await withBudget(turnPromise, budgetMs).catch(() => null);
+    return {
+      turnPromise,
+      herBedtime: null,
+      earlyFailure: Object.freeze({
+        outcome: "not_measured",
+        reasonCode: "companion_dispatched_nothing",
+        herBedtime: null,
+        hostSlept: false,
+        hostNight: null,
+        companionNight: null,
+        hostSleepStep: null,
+        preCrossingClock,
+        receiptsDelta: receipts.length - mark,
+        observesDelta: worldFacts.slice(factMark).filter((f) => String(f?.semanticKind ?? "") === "navigation_observe")
+          .length,
+        sleepReceipts: receiptScope(sleepSettlementReceipts()),
+        factMark,
+      }),
+    };
+  }
+  const herBedtime = await waitForCompanionBedtime({
+    receipts,
+    worldFacts,
+    fromIndex: mark,
+    fromFactIndex: minFactIndex,
+    timeoutMs: Math.min(budgetMs, bedtimeWaitMs),
+    now,
+    pollMs,
+  });
+  onBedtime?.(herBedtime);
+  if (!shouldArmHostNightAfterBedtime(herBedtime)) {
+    await withBudget(turnPromise, Math.min(budgetMs, 5_000)).catch(() => null);
+    return {
+      turnPromise,
+      herBedtime,
+      earlyFailure: Object.freeze({
+        outcome: "failed",
+        reasonCode: "companion_never_slept",
+        herBedtime,
+        hostSlept: false,
+        hostNight: null,
+        companionNight: null,
+        hostSleepStep: null,
+        preCrossingClock,
+        receiptsDelta: receipts.length - mark,
+        observesDelta: 0,
+        sleepReceipts: receiptScope(sleepSettlementReceipts()),
+        factMark,
+      }),
+    };
+  }
+  return { turnPromise, herBedtime, earlyFailure: null };
+}
+
+async function raceHostSleepWithRollover({
+  armed,
+  hostPlayerScriptRecords,
+  awaitHostPlayerRecords,
+  readHostPlayerRecords,
+  readCompanionNightRecord,
+  newFacts,
+  newSleepReceipts,
+  preCrossingClock,
+  budgetMs,
+  now,
+  pollMs,
+}) {
+  const seqSet = new Set(armed.seqs ?? []);
+  const hostWaitPromise = awaitHostPlayerRecords({
+    path: hostPlayerScriptRecords,
+    seqs: armed.seqs,
+    timeoutMs: budgetMs,
+    now,
+    pollMs,
+  });
+  if (pollMs <= 0) return hostWaitPromise;
+  let stopWatch = false;
+  const rolloverPromise = (async () => {
+    let rolloverGraceDeadline = null;
+    const deadline = now() + budgetMs;
+    while (!stopWatch && now() < deadline) {
+      const recs = readHostPlayerRecords(hostPlayerScriptRecords);
+      if (recs.some((r) => seqSet.has(r.seq)) || recs.some((r) => r.action === "script" && r.state === "rejected")) {
+        return null;
+      }
+      const nightEnded =
+        readCompanionNightRecord({ worldFacts: newFacts(), receipts: newSleepReceipts(), preCrossingClock }) !== null;
+      if (nightEnded && rolloverGraceDeadline === null) rolloverGraceDeadline = now() + 8_000;
+      if (rolloverGraceDeadline !== null && now() >= rolloverGraceDeadline) {
+        return { records: recs.filter((r) => seqSet.has(r.seq)), timedOut: true };
+      }
+      await new Promise((resolveDelay) => setTimeout(resolveDelay, Math.min(pollMs, 500)));
+    }
+    return null;
+  })();
+  const winner = await Promise.race([hostWaitPromise, rolloverPromise.then((v) => v ?? hostWaitPromise)]);
+  stopWatch = true;
+  return winner;
+}
+
+async function awaitHostRejectionFallback({
+  hostSleepStep,
+  hostSlept,
+  companionNight,
+  readCompanionNightRecord,
+  newFacts,
+  newSleepReceipts,
+  preCrossingClock,
+  hostDayHint,
+  observeFn,
+  clockOf,
+  beforeDay,
+  budgetMs,
+  now,
+  pollMs,
+}) {
+  if (!(hostSleepStep?.state === "rejected" && !hostSlept && companionNight === null)) {
+    return { companionNight, dayDidNotAdvance: false };
+  }
+  const fallbackDeadline = now() + Math.min(budgetMs, 180_000);
+  let settledNight = companionNight;
+  while (now() < fallbackDeadline) {
+    settledNight = readCompanionNightRecord({
+      worldFacts: newFacts(),
+      receipts: newSleepReceipts(),
+      preCrossingClock,
+      hostDayHint,
+    });
+    if (settledNight !== null) break;
+    const latest = await observeFn().catch(() => null);
+    const latestDay = latest === null ? null : (clockOf(latest)?.dayOfMonth ?? null);
+    if (Number.isInteger(beforeDay) && Number.isInteger(latestDay) && latestDay !== beforeDay) break;
+    await new Promise((resolveDelay) => setTimeout(resolveDelay, Math.max(pollMs, 10)));
+  }
+  const afterWait = await observeFn().catch(() => null);
+  const afterWaitDay = afterWait === null ? null : (clockOf(afterWait)?.dayOfMonth ?? null);
+  const dayAdvanced = Number.isInteger(beforeDay) && Number.isInteger(afterWaitDay) && afterWaitDay !== beforeDay;
+  return { companionNight: settledNight, dayDidNotAdvance: settledNight === null && !dayAdvanced };
+}
+
 export async function crossCoopNight({
   budgetMs,
   askCompanion,
@@ -51,6 +272,7 @@ export async function crossCoopNight({
   worldFacts,
   observeFn,
   clockOf,
+  gameClockHhmmFromMs = (ms) => ms,
   withBudget,
   now,
   pollMs,
@@ -67,96 +289,52 @@ export async function crossCoopNight({
   const factMark = worldFacts.length;
   const receiptScope = (all) => all.slice(minSleepReceiptIndex);
   const factScope = (all) => all.slice(minFactIndex);
-  const turnPromise = askCompanion(sleepPromptLines);
-  const silenceDeadline = now() + silenceWaitMs;
-  while (now() < silenceDeadline && receipts.length <= mark) {
-    await new Promise((resolveDelay) => setTimeout(resolveDelay, pollMs));
-  }
-  if (receipts.length <= mark) {
-    await withBudget(turnPromise, budgetMs).catch(() => null);
-    return Object.freeze({
-      outcome: "not_measured",
-      reasonCode: "companion_dispatched_nothing",
-      herBedtime: null,
-      hostSlept: false,
-      hostNight: null,
-      companionNight: null,
-      hostSleepStep: null,
-      preCrossingClock,
-      receiptsDelta: receipts.length - mark,
-      observesDelta: worldFacts.slice(factMark).filter((f) => String(f?.semanticKind ?? "") === "navigation_observe")
-        .length,
-      sleepReceipts: receiptScope(sleepSettlementReceipts()),
-      factMark,
-    });
-  }
-  const herBedtime = await waitForCompanionBedtime({
-    receipts,
+  const { turnPromise, herBedtime, earlyFailure } = await resolveCompanionBedtime({
+    before,
+    factScope,
     worldFacts,
-    fromIndex: mark,
-    fromFactIndex: factMark,
-    timeoutMs: Math.min(budgetMs, bedtimeWaitMs),
+    receiptScope,
+    sleepSettlementReceipts,
+    askCompanion,
+    sleepPromptLines,
+    silenceWaitMs,
+    receipts,
+    mark,
+    factMark,
+    minFactIndex,
+    waitForCompanionBedtime,
+    shouldArmHostNightAfterBedtime,
+    onBedtime,
+    budgetMs,
+    bedtimeWaitMs,
+    withBudget,
     now,
     pollMs,
+    preCrossingClock,
   });
-  onBedtime?.(herBedtime);
-  if (!shouldArmHostNightAfterBedtime(herBedtime)) {
-    await withBudget(turnPromise, Math.min(budgetMs, 5_000)).catch(() => null);
-    return Object.freeze({
-      outcome: "failed",
-      reasonCode: "companion_never_slept",
-      herBedtime,
-      hostSlept: false,
-      hostNight: null,
-      companionNight: null,
-      hostSleepStep: null,
-      preCrossingClock,
-      receiptsDelta: receipts.length - mark,
-      observesDelta: 0,
-      sleepReceipts: receiptScope(sleepSettlementReceipts()),
-      factMark,
-    });
+  if (earlyFailure !== null) {
+    if (earlyFailure.outcome === "failed") {
+      await awaitMorningRolloverIfLate({ observeFn, clockOf, gameClockHhmmFromMs, now, pollMs });
+    }
+    return earlyFailure;
   }
   const armed = appendHostPlayerScript(hostPlayerScript, planHostNightScript());
   const allHostRecords = () => readHostPlayerRecords(hostPlayerScriptRecords);
   const newSleepReceipts = () => receiptScope(sleepSettlementReceipts());
   const newFacts = () => factScope(worldFacts);
-  const raceHostWaitWithRollover = async () => {
-    const seqSet = new Set(armed.seqs ?? []);
-    const hostWaitPromise = awaitHostPlayerRecords({
-      path: hostPlayerScriptRecords,
-      seqs: armed.seqs,
-      timeoutMs: budgetMs,
-      now,
-      pollMs,
-    });
-    if (pollMs <= 0) return hostWaitPromise;
-    let stopWatch = false;
-    const rolloverPromise = (async () => {
-      let rolloverGraceDeadline = null;
-      const deadline = now() + budgetMs;
-      while (!stopWatch && now() < deadline) {
-        const recs = allHostRecords();
-        if (recs.some((r) => seqSet.has(r.seq)) || recs.some((r) => r.action === "script" && r.state === "rejected")) {
-          return null;
-        }
-        const nightEnded =
-          readCompanionNightRecord({ worldFacts: newFacts(), receipts: newSleepReceipts(), preCrossingClock }) !== null;
-        if (nightEnded && rolloverGraceDeadline === null) {
-          rolloverGraceDeadline = now() + 8_000;
-        }
-        if (rolloverGraceDeadline !== null && now() >= rolloverGraceDeadline) {
-          return { records: recs.filter((r) => seqSet.has(r.seq)), timedOut: true };
-        }
-        await new Promise((resolveDelay) => setTimeout(resolveDelay, Math.min(pollMs, 500)));
-      }
-      return null;
-    })();
-    const winner = await Promise.race([hostWaitPromise, rolloverPromise.then((v) => v ?? hostWaitPromise)]);
-    stopWatch = true;
-    return winner;
-  };
-  const step = await raceHostWaitWithRollover();
+  const step = await raceHostSleepWithRollover({
+    armed,
+    hostPlayerScriptRecords,
+    awaitHostPlayerRecords,
+    readHostPlayerRecords,
+    readCompanionNightRecord,
+    newFacts,
+    newSleepReceipts,
+    preCrossingClock,
+    budgetMs,
+    now,
+    pollMs,
+  });
   const matchingSeq = armed.seqs[0];
   const sleepRecord =
     step.records.find((record) => record.seq === matchingSeq) ??
@@ -171,7 +349,7 @@ export async function crossCoopNight({
     reasonCode: sleepRecord?.reasonCode ?? (step.timedOut ? "host_sleep_step_never_settled" : null),
     detail: sleepRecord?.detail ?? null,
   });
-  await withBudget(turnPromise, budgetMs);
+  if (turnPromise !== null) await withBudget(turnPromise, budgetMs);
   const hostNight = sleepRecord ? (readHostNightFromSleepRecord(sleepRecord) ?? null) : null;
   const hostDayHint = Number.isInteger(hostNight?.day) ? hostNight.day : null;
   if (hostSlept) {
@@ -182,46 +360,43 @@ export async function crossCoopNight({
       await new Promise((resolveDelay) => setTimeout(resolveDelay, pollMs));
     }
   }
-  let companionNight = readCompanionNightRecord({
+  const initialCompanionNight = readCompanionNightRecord({
     worldFacts: newFacts(),
     receipts: newSleepReceipts(),
     preCrossingClock,
     hostDayHint,
   });
-  if (hostSleepStep?.state === "rejected" && !hostSlept && companionNight === null) {
-    const fallbackDeadline = now() + Math.min(budgetMs, 180_000);
-    while (now() < fallbackDeadline) {
-      companionNight = readCompanionNightRecord({
-        worldFacts: newFacts(),
-        receipts: newSleepReceipts(),
-        preCrossingClock,
-        hostDayHint,
-      });
-      if (companionNight !== null) break;
-      const latest = await observeFn().catch(() => null);
-      const latestDay = latest === null ? null : (clockOf(latest)?.dayOfMonth ?? null);
-      if (Number.isInteger(beforeDay) && Number.isInteger(latestDay) && latestDay !== beforeDay) break;
-      await new Promise((resolveDelay) => setTimeout(resolveDelay, Math.max(pollMs, 10)));
-    }
-    const afterWait = await observeFn().catch(() => null);
-    const afterWaitDay = afterWait === null ? null : (clockOf(afterWait)?.dayOfMonth ?? null);
-    const dayAdvanced = Number.isInteger(beforeDay) && Number.isInteger(afterWaitDay) && afterWaitDay !== beforeDay;
-    if (companionNight === null && !dayAdvanced) {
-      return Object.freeze({
-        outcome: "failed",
-        reasonCode: hostSleepStep?.reasonCode ?? "night_did_not_cross",
-        herBedtime,
-        hostSlept,
-        hostNight,
-        companionNight: null,
-        hostSleepStep,
-        preCrossingClock,
-        receiptsDelta: receipts.length - mark,
-        observesDelta: 0,
-        sleepReceipts: newSleepReceipts(),
-        factMark,
-      });
-    }
+  const { companionNight, dayDidNotAdvance } = await awaitHostRejectionFallback({
+    hostSleepStep,
+    hostSlept,
+    companionNight: initialCompanionNight,
+    readCompanionNightRecord,
+    newFacts,
+    newSleepReceipts,
+    preCrossingClock,
+    hostDayHint,
+    observeFn,
+    clockOf,
+    beforeDay,
+    budgetMs,
+    now,
+    pollMs,
+  });
+  if (dayDidNotAdvance) {
+    return Object.freeze({
+      outcome: "failed",
+      reasonCode: hostSleepStep?.reasonCode ?? "night_did_not_cross",
+      herBedtime,
+      hostSlept,
+      hostNight,
+      companionNight: null,
+      hostSleepStep,
+      preCrossingClock,
+      receiptsDelta: receipts.length - mark,
+      observesDelta: 0,
+      sleepReceipts: newSleepReceipts(),
+      factMark,
+    });
   }
   return Object.freeze({
     outcome: "crossed",

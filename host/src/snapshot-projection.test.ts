@@ -1,14 +1,14 @@
-import test from "node:test";
 import assert from "node:assert/strict";
+import test from "node:test";
 import fc from "fast-check";
-import {
-  projectMovementContext,
-  projectFarmingContext,
-  projectInventoryContext,
-  projectGameSnapshotContext,
-  MAX_GAME_SNAPSHOT_PROJECTION_BYTES,
-} from "./snapshot-projection.js";
 import type { Snapshot } from "./protocol.js";
+import {
+  MAX_GAME_SNAPSHOT_PROJECTION_BYTES,
+  projectFarmingContext,
+  projectGameSnapshotContext,
+  projectInventoryContext,
+  projectMovementContext,
+} from "./snapshot-projection.js";
 
 function deepFreeze<T>(value: T): Readonly<T> {
   if (value === null || typeof value !== "object") return value;
@@ -369,7 +369,7 @@ test("the projection leaves weather to the turn-level environment line rather th
 
   const rain = projectGameSnapshotContext(source, 1_000, 1_250);
   const sunny = projectGameSnapshotContext({ ...source, weather: "sunny" }, 1_000, 1_250);
-  if (!rain.available || !sunny.available) throw new Error("projection_unavailable");
+  if (!(rain.available && sunny.available)) throw new Error("projection_unavailable");
 
   // Weather does not reach either half of this layer: not a structured field, not the text.
   assert.equal(Object.hasOwn(rain, "weather"), false);
@@ -534,6 +534,21 @@ test("a snapshot with no modal in the way renders no modal line at all", () => {
   if (!narrative.available) throw new Error("projection_unavailable");
   assert.match(narrative.text, /Modal: LetterViewerMenu/);
   assert.match(narrative.text, /dismiss_modal cannot close it/);
+
+  const readyCheck = projectGameSnapshotContext(
+    {
+      ...modalSource,
+      actorDispositionKind: "modal",
+      actorDispositionDetail: "ReadyCheckDialog",
+      actorDispositionActionOwned: false,
+    },
+    1_000,
+    1_250,
+  );
+  if (!readyCheck.available) throw new Error("projection_unavailable");
+  assert.match(readyCheck.text, /Modal: ReadyCheckDialog/);
+  assert.match(readyCheck.text, /multiplayer.*barrier/i);
+  assert.match(readyCheck.text, /do not|without calling/i);
 });
 
 test("the sleep hint states the executor's own location precondition", () => {

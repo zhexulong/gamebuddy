@@ -2,8 +2,9 @@ import assert from "node:assert/strict";
 import test from "node:test";
 
 import {
-  PAIRED_DEFAULT_DAYS,
+  awaitMorningRolloverIfLate,
   crossCoopNight,
+  PAIRED_DEFAULT_DAYS,
   pairedTaskForDay,
   parsePairedDaysOption,
 } from "./paired-companion-multiday.mjs";
@@ -209,4 +210,91 @@ test("crossCoopNight never reuses an earlier night sleep record when current seq
   assert.equal(result.hostSlept, false, "old seq=86 record must never be read as seq=119 settling");
   assert.equal(result.hostNight, null);
   assert.equal(result.hostSleepStep?.reasonCode, "host_sleep_step_never_settled");
+});
+
+test("crossCoopNight immediately arms Host when Companion is already at ReadyCheckDialog before prompt", async () => {
+  const receipts = [];
+  const worldFacts = [];
+  let hostArmed = false;
+  let askCalled = false;
+  let clock = 0;
+
+  const result = await crossCoopNight({
+    budgetMs: 2_000,
+    askCompanion: async () => {
+      askCalled = true;
+      return { timedOut: false };
+    },
+    sleepPromptLines: ["去睡吧"],
+    hostPlayerScript: "script.json",
+    hostPlayerScriptRecords: "records.jsonl",
+    appendHostPlayerScript: () => {
+      hostArmed = true;
+      return { ok: true, seqs: [101] };
+    },
+    planHostNightScript: () => [{ stepId: "sleep", action: "sleep" }],
+    awaitHostPlayerRecords: async () => {
+      worldFacts.push({ kind: "night_ended_sleep", day: 4, timeOfDay: 2350 });
+      receipts.push({ actionId: "sleep", state: "succeeded" });
+      return {
+        records: [{ seq: 101, stepId: "sleep", action: "sleep", state: "succeeded", dayOfMonth: 4, timeOfDay: 2350 }],
+        timedOut: false,
+      };
+    },
+    readHostPlayerRecords: () => [
+      { seq: 101, stepId: "sleep", action: "sleep", state: "succeeded", dayOfMonth: 4, timeOfDay: 2350 },
+    ],
+    readHostNightFromSleepRecord: (rec) => ({ day: rec.dayOfMonth, bedTime: rec.timeOfDay }),
+    waitForCompanionBedtime: async () => ({ ready: false, seenBy: null }),
+    shouldArmHostNightAfterBedtime: () => true,
+    readCompanionNightRecord: () => ({ day: 4, bedTime: 2350 }),
+    sleepSettlementReceipts: () => receipts.filter((r) => r.actionId === "sleep"),
+    receipts,
+    worldFacts,
+    observeFn: async () => ({
+      timeOfDay: 2350,
+      dayOfMonth: 4,
+      actorDispositionKind: "modal",
+      actorDispositionDetail: "ReadyCheckDialog",
+    }),
+    clockOf: (s) => ({ dayOfMonth: s.dayOfMonth, tGameMs: s.timeOfDay }),
+    withBudget: (p) => p,
+    now: () => (clock += 100),
+    pollMs: 10,
+    silenceWaitMs: 100,
+    bedtimeWaitMs: 100,
+    minSleepReceiptIndex: 0,
+    minFactIndex: 0,
+  });
+
+  assert.equal(
+    hostArmed,
+    true,
+    "Host must be armed immediately when ReadyCheckDialog is already on Companion's screen",
+  );
+  assert.equal(askCalled, false, "must not re-prompt Companion while ReadyCheckDialog is already open");
+  assert.equal(result.outcome, "crossed");
+  assert.equal(result.hostSlept, true);
+});
+
+test("awaitMorningRolloverIfLate waits out post-02:00 pass-out transition until next morning clock", async () => {
+  const snapshots = [
+    { dayOfMonth: 4, timeOfDay: 2600, actorDispositionKind: "pass_out" },
+    { dayOfMonth: 4, timeOfDay: 2600, actorDispositionKind: "pass_out" },
+    { dayOfMonth: 5, timeOfDay: 600, actorDispositionKind: "idle" },
+  ];
+  let idx = 0;
+  let clock = 0;
+
+  const settled = await awaitMorningRolloverIfLate({
+    observeFn: async () => snapshots[Math.min(idx++, snapshots.length - 1)],
+    clockOf: (s) => ({ dayOfMonth: s.dayOfMonth, tGameMs: s.timeOfDay }),
+    gameClockHhmmFromMs: (ms) => ms,
+    timeoutMs: 1_000,
+    now: () => (clock += 50),
+    pollMs: 10,
+  });
+
+  assert.equal(settled.dayOfMonth, 5);
+  assert.equal(settled.timeOfDay, 600);
 });

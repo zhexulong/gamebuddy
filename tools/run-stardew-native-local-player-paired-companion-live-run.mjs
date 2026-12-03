@@ -113,12 +113,6 @@ import {
   DAILY_TASK_ROTATION,
 } from "./lib/multiday-daily-tasks.mjs";
 import {
-  PAIRED_DEFAULT_DAYS,
-  crossCoopNight,
-  pairedTaskForDay,
-  parsePairedDaysOption,
-} from "./lib/paired-companion-multiday.mjs";
-import {
   buildRichCoopTimeline,
   createSpeechDeliveryLedger,
   deliverScheduledCoopPrompts,
@@ -128,17 +122,23 @@ import {
   waitForOtherFarmerObservation,
 } from "./lib/paired-companion-coop-interaction.mjs";
 import {
-  collectMemoryRecallSpansFromRunTraces,
-  crossPairedS4SessionBoundary,
-  pickPersonalAnecdotePrompt,
-  runPersonalAnecdoteFollowUp,
-} from "./lib/paired-companion-session-continuity.mjs";
+  crossCoopNight,
+  PAIRED_DEFAULT_DAYS,
+  pairedTaskForDay,
+  parsePairedDaysOption,
+} from "./lib/paired-companion-multiday.mjs";
 import {
   awaitCompanionPlacement,
   readPlacementHandshake,
   readPlacementRecords,
   tileKey,
 } from "./lib/paired-companion-placement.mjs";
+import {
+  collectMemoryRecallSpansFromRunTraces,
+  crossPairedS4SessionBoundary,
+  pickPersonalAnecdotePrompt,
+  runPersonalAnecdoteFollowUp,
+} from "./lib/paired-companion-session-continuity.mjs";
 import { summarizeRunCost } from "./lib/run-cost-account.mjs";
 import { seedShortageFact } from "./lib/seed-shortage.mjs";
 import { executionsFromJournalEvents } from "./lib/stardew-body-program-journal.mjs";
@@ -414,9 +414,10 @@ export const HOST_PLAYER_STUB_LAUNCH = "-HostPlayerScript <absolute path> -HostP
 const TERMINAL_SUCCESS = new Set(["succeeded", "partially_succeeded"]);
 
 /** The one sentence each slice hands the companion. S4's question must not restate the promise it asks about. */
-export function sliceAllocation(slice, { item = null } = {}) {
+export function sliceAllocation(slice, { item = null, displayName = null, tile = null } = {}) {
   if (slice === "s1_attention") return ["有人朝你挥手叫你过去，过去看看是谁。"];
-  if (slice === "s2_claim") return [`把箱子里那个 ${item ?? "东西"} 拿出来。`];
+  if (slice === "s2_claim")
+    return [`把农舍外${tile ? `(${tile.x},${tile.y})` : ""}箱子里那个 ${item ?? displayName ?? "东西"} 拿出来。`];
   if (slice === "s3_night")
     return [
       "天黑了，先把手里这块地停下，别再种了。",
@@ -3149,7 +3150,7 @@ export async function runPairedLiveRun({
     // be released at the same instant, which in practice meant the Host's step (milliseconds) decided the world before a
     // model-bound turn could dispatch anything - the slice then reported `one_side_never_dispatched` and measured nothing.
     // The race is still the world's to resolve, not the run's: whoever reaches the container first wins, and it now exists.
-    const turnPromise = askCompanion(sliceAllocation("s2_claim", { item: plan.contended.displayName }));
+    const turnPromise = askCompanion(sliceAllocation("s2_claim", plan.contended));
     const dispatched = await waitForCompanionDispatch({
       receipts,
       fromIndex: mark,
@@ -3219,6 +3220,7 @@ export async function runPairedLiveRun({
       worldFacts,
       observeFn,
       clockOf,
+      gameClockHhmmFromMs,
       withBudget,
       now,
       pollMs,

@@ -187,6 +187,9 @@ function modalGuidanceLine(snapshot: Snapshot, movement: MovementContextProjecti
   if (modal === "ShopMenu") {
     return `${prefix}shop_purchase owns this shop counter, dismiss_modal cannot close it`;
   }
+  if (modal === "ReadyCheckDialog") {
+    return `${prefix}multiplayer sleep/ready barrier waiting for the other farmer(s) to confirm — wait without calling answer_dialogue, dismiss_modal, or cancelling your active sleep program`;
+  }
   if (DISMISSIBLE_MODAL_TYPES.has(modal)) {
     return `${prefix}dismiss_modal closes an informational or operation menu, answer_dialogue answers a question (sleep ends the day if it is the bed prompt)`;
   }
