@@ -228,15 +228,37 @@ async function runBounded(file: string, boundMs: number): Promise<Reading> {
   });
 }
 
-/** Every file, in order, as its own bounded process - and what the set of them says. */
+/**
+ * How many population files this gate runs at once.
+ *
+ * Each file is a separate process with its own port, and the reading is per file, so the set may be
+ * examined concurrently: the assertion is "every file returns and prints its summary", not "in this
+ * order". It was serial, which made this gate the slowest file in the suite - the population is
+ * every compiled file that reaches a socket - while the machine it ran on had 32 cores idle beside
+ * it. Six is chosen so a spike in one file's CPU cannot push a neighbour past `FILE_BOUND_MS`, which
+ * is a stall detector rather than a speed bound.
+ */
+const TERMINATION_CONCURRENCY = 6;
+
+/** Every file as its own bounded process - and what the set of them says. */
 async function terminationReading(
   files: readonly string[],
   boundMs: number = FILE_BOUND_MS,
 ): Promise<
   Readonly<{ examined: number; terminated: number; hung: number; slowestMs: number; findings: readonly string[] }>
 > {
-  const readings: Reading[] = [];
-  for (const file of files) readings.push(await runBounded(file, boundMs));
+  // Positions are kept, so the findings read the same as when the loop was serial.
+  const readings = new Array<Reading>(files.length);
+  let next = 0;
+  const examine = async (): Promise<void> => {
+    for (;;) {
+      const index = next;
+      next += 1;
+      if (index >= files.length) return;
+      readings[index] = await runBounded(files[index]!, boundMs);
+    }
+  };
+  await Promise.all(Array.from({ length: Math.min(TERMINATION_CONCURRENCY, files.length) }, () => examine()));
   return Object.freeze({
     examined: readings.length,
     terminated: readings.filter((reading) => reading.terminated).length,
