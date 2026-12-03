@@ -29,13 +29,13 @@ function withSchemaProps(propNames, fn) {
   }
 }
 
-test("detects hoe_dirt/tree action fragmentation on current schema, and crop is CLOSED", () => {
+test("the schema in this tree has no fragmented entity, and the merges it was filed for stay merged", () => {
   const report = evaluateEntityFragmentation({ root: REPO_ROOT });
   assert.equal(report.blocked, null);
   const entities = new Set(report.findings.map((f) => f.entity));
   // Every converged entity is closed: crop, hoe_dirt and tree are one row each, and each row's own fields state the phase
   // or the state its actions branch on. The reading is asserted in both directions below, so it cannot pass by measuring
-  // nothing.
+  // nothing. The name above is historical: it was written when hoe_dirt and tree were open, and the groups are closed now.
   assert.equal(entities.has("crop"), false, "crop is one family now; a finding here means it was split again");
   assert.equal(entities.has("hoe_dirt"), false, "one tilled tile is one family now");
   assert.equal(entities.has("tree"), false, "one tree is one family now; a finding here means it was split again");

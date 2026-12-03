@@ -4,17 +4,19 @@
  * (e.g., `soilTiles` / `hoeDirtTargets` / `seedTargets` / `fertilizerTargets`) and tile overlap across
  * world-state families.
  *
- * Registered as `debt` until Step 2 consolidates Mod discovery + `protocol/bridge-v1.schema.json`.
+ * Registered as `l0`: the four fragments it was filed for - crop, crab pot, hoe-dirt and tree - are one family each, and
+ * a family that asks WHERE a pot may go is declared as a placement site rather than grouped with the object.
  * Population is derived from `protocol/bridge-v1.schema.json`. Exit 0 when clean, 1 on fragmentation findings, 2 when blocked.
  */
 // red-proof: `841bc4a3` reports `entity_split_across_action_families:crop` naming `cropTargets,harvestTargets,scytheCropTargets`
-//   -> exit 1; `entity_split_across_action_families:hoe_dirt` and `:tree` are the two groups still open today
-//   (`gates/product/check-observation-entity-fragmentation.test.mjs` is the falsifier for all three readings).
+//   -> exit 1. The three groups it named after that (`hoe_dirt`, `tree`, and the crab pot's object/placement split) are
+//   closed today, so the falsifier proves the whole rule on synthetic schema fragments instead
+//   (`gates/product/check-observation-entity-fragmentation.test.mjs`).
 
 export const gateDeclaration = {
   id: "check-observation-entity-fragmentation",
   domain: "product",
-  tier: "debt",
+  tier: "l0",
   kind: "contract",
 };
 
