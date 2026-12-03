@@ -35,6 +35,12 @@ export const L0_GATES = Object.freeze([
   // said `壶空了正好`, because no prose rendered the field and nothing asked whether one did. Milliseconds, five reads.
   "gates/product/check-snapshot-field-rendering.mjs",
   "gates/product/check-observation-selection-parity.mjs",
+  // TWO POPULATIONS, ONE QUESTION, and this one needs no engine: the sibling coverage gate derives its population from
+  // `ref/external/StardewValleyDecompiled` and reports `not_measured` on a checkout without it, so the half that asks whether
+  // a published row field ever reaches the text she reads was reachable only by hand - and it sat at 13 unrendered fields
+  // (`Tree.health`, `Grass.numberOfWeeds`, `FarmAnimal.friendshipTowardFarmer` among them): facts the companion paid for on
+  // the wire and could never see. Milliseconds, two file reads.
+  "gates/stardew/check-stardew-row-rendering.mjs",
   "gates/product/check-observation-signal-value.mjs",
   "gates/product/check-input-writer-authority.mjs",
   // The other half of "one claim, one writer": the authority gate asks whether a writer may state a fact, this one asks

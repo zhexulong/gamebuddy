@@ -66,6 +66,7 @@ import { join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
 import { publishedRowFields } from "../../integrations/stardew/action-development/src/analysis/stardew-action-inventory-reconciliation.mjs";
+import { withoutComments } from "../../tools/lib/gate-preamble.mjs";
 import { STARDEW_DECOMPILE_ROOT_RELATIVE_PATH } from "../../tools/lib/stardew-decompile-root.mjs";
 import { repositoryRoot } from "../../tools/lib/repository-root.mjs";
 
@@ -771,9 +772,15 @@ const ADDRESS_OR_ID_ROW_FIELDS = new Set([
   "cropId",
   "npcName",
   "items",
+  "parentSheetIndex",
+  "rotations",
 ]);
 
 function isAddressOrHandleField(field) {
+  // TWO KINDS OF EXEMPTION, and both are the same distinction: a field that NAMES the thing is not state the row can
+  // print. `parentSheetIndex` is which debris sprite a clump is - its identity, the same on every swing, while `health`
+  // beside it is what the swing changed. `rotations` is the item's allowed set, the same for every chair of its kind;
+  // `rotation` beside it is the direction this one faces now. A field that is changeable state belongs in a renderer.
   return ADDRESS_OR_ID_ROW_FIELDS.has(field) || /Id$/u.test(field);
 }
 
@@ -835,9 +842,12 @@ export function judgePublishedRowRendering({ verdicts = [], vocabularySource = "
   for (const m of suffixTableBlock.matchAll(/([A-Za-z_]\w*)\s*:\s*([A-Za-z_]\w*)/gu)) {
     const [, family, fnName] = m;
     const body = braceBlockAfter(vocabularySource, new RegExp(`\\bfunction\\s+${fnName}\\b`, "u"));
+    // THE WORDS A RENDERER *SAYS* ARE THE ONES OUTSIDE ITS COMMENTS. A row function explains itself in prose, and prose
+    // uses `no` and `yes` as ordinary English: a comment ending 「the state that needs no action」 was reported as
+    // boolean noise, which is a gate reading a sentence a reader wrote for a person rather than a value the line prints.
     if (
       /\b(?:true|false|yes|no)\b|["'](?:=true|=false)["']/u.test(
-        body.replace(/===\s*(?:true|false)|!==\s*(?:true|false)/gu, ""),
+        withoutComments(body).replace(/===\s*(?:true|false)|!==\s*(?:true|false)/gu, ""),
       )
     ) {
       findings.push({
@@ -992,8 +1002,11 @@ function main(argv) {
   }
   const vocabularyPath = resolve(ROOT, HOST_VOCABULARY_PATH);
   const vocabularySource = existsSync(vocabularyPath) ? readFileSync(vocabularyPath, "utf8") : "";
+  // THE RENDERING HALF NEEDS NO ENGINE, so it runs on every invocation and not only under `--render-only`: a published
+  // field no renderer reads is a fact the companion pays for on the wire and never sees, and the mode that measured it
+  // was reachable only by hand. `--render-only` stays as the way to ask that question alone.
+  const renderReading = judgePublishedRowRendering({ verdicts: reading.table.verdicts, vocabularySource });
   if (argv.includes("--render-only")) {
-    const renderReading = judgePublishedRowRendering({ verdicts: reading.table.verdicts, vocabularySource });
     process.stdout.write(
       `published_row_rendering examined=${renderReading.checked} rendered=${renderReading.rendered} findings=${renderReading.findings.length}\n`,
     );
@@ -1002,9 +1015,32 @@ function main(argv) {
   }
   if (!existsSync(decompileRoot)) {
     process.stdout.write(`instance_property_coverage_skipped: needs ${STARDEW_DECOMPILE_ROOT_RELATIVE_PATH}\n`);
+    // The rendering half was still measured above: on a checkout without the decompiled engine the engine half is
+    // `not_measured` and the render verdict is what this gate can say. A rendering finding blocks here rather than being
+    // hidden behind the missing engine - a field the Host never prints is a defect in THIS tree, not in a decompile.
     process.stdout.write(
-      `${JSON.stringify({ gate: "stardew_instance_property_coverage/v1", status: "not_measured", population: 0, checks: [{ id: "decompiled_engine_present", status: "not_measured", detail: `${STARDEW_DECOMPILE_ROOT_RELATIVE_PATH} is absent, so no property population can be derived` }] })}\n`,
+      `${JSON.stringify({
+        gate: "stardew_instance_property_coverage/v1",
+        status: renderReading.findings.length === 0 ? "not_measured" : "failed",
+        population: 0,
+        checks: [
+          {
+            id: "decompiled_engine_present",
+            status: "not_measured",
+            detail: `${STARDEW_DECOMPILE_ROOT_RELATIVE_PATH} is absent, so no property population can be derived`,
+          },
+          {
+            id: "published_state_rendered",
+            status: renderReading.findings.length === 0 ? "passed" : "failed",
+            detail: `${String(renderReading.rendered)}/${String(renderReading.checked)} published row state field(s) rendered sparsely (${String(renderReading.findings.length)} finding(s))`,
+          },
+        ],
+      })}\n`,
     );
+    if (renderReading.findings.length > 0) {
+      for (const f of renderReading.findings) process.stdout.write(`${f.code}:${f.property}:${f.detail}\n`);
+      return 1;
+    }
     return 0;
   }
   const snapshotArgument = argv.includes("--snapshot") ? resolve(argv[argv.indexOf("--snapshot") + 1]) : null;
