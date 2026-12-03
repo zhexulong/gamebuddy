@@ -262,6 +262,9 @@ export const PLAN_VOCABULARY_EXEMPT = Object.freeze(
     "plan_script_unknown_action",
     "plan_shape_unknown_action",
     "plan_shape_unknown_family",
+    // The remedy is a read call before the observation is asked for. The code names the read that was empty and the plan
+    // tool's description carries the call shape; a requirement object here would name an ACTION's arguments, not a call.
+    "plan_reads_an_empty_observation",
   ]),
 );
 
@@ -1025,6 +1028,7 @@ export function checkRefusalInformativeness({ root = REPOSITORY_ROOT, overrides 
       planLexicon,
       toolActions: actions.filter((action) => action.toolCategory !== null),
       targetSites: receiptSites.sites,
+      modSources: shippedModSources,
     }),
     ...checkPriceComparison(priceSites),
     ...bareRefusals.findings,
@@ -1426,7 +1430,17 @@ function checkPriceComparison(priceSites) {
 }
 
 /** 5. Remediation, at the seam that owns it for each class. */
-function checkRemediation({ codes, classOf, classNeeds, planSites, remedy, planLexicon, toolActions, targetSites }) {
+function checkRemediation({
+  codes,
+  classOf,
+  classNeeds,
+  planSites,
+  remedy,
+  planLexicon,
+  toolActions,
+  targetSites,
+  modSources,
+}) {
   const findings = [];
   const bodyCodes = [...codes.values()].filter(
     (entry) => entry.class === "body" || (entry.class === "state" && entry.family.startsWith("body_")),
@@ -1479,7 +1493,7 @@ function checkRemediation({ codes, classOf, classNeeds, planSites, remedy, planL
   ]) {
     if (!ok) findings.push(finding("plan_lexicon_missing", SOURCES.planScript, detail, "program"));
   }
-  const targetRemediation = targetReobservationSeam(targetSites, classOf);
+  const targetRemediation = targetReobservationSeam(targetSites, classOf, modSources);
   if (!targetRemediation.present)
     findings.push(
       finding(
@@ -1781,19 +1795,31 @@ const GLOBAL_FINDINGS = Object.freeze(
 /**
  * The seam that would tell a caller to re-observe after a stale target. It is looked for in the
  * refusal path itself, not in a tool description the caller may never re-read.
+ *
+ * TWO HOMES, because the remedy has two. A site can say it in its own evidence, and the refusal TYPE can say it once for
+ * every site that forwards the type - the better place when all sixty-odd tile-target actions owe the same sentence. The
+ * type is found by its declaration and read to the end of its body, so the check follows the seam that owns the fact
+ * instead of demanding the same literal sixty times.
  */
-function targetReobservationSeam(sites, classOf) {
+function targetReobservationSeam(sites, classOf, sources = []) {
   const targetSites = sites.filter((site) => classOf(site.code) === "target");
   const naming = targetSites.filter(
     (site) => site.evidence.kind === "expression" && /target|expected|actual/iu.test(site.evidence.text ?? ""),
   );
   if (targetSites.length === 0) return { present: true, subject: "none" };
-  const carriesRemedy = targetSites.some((site) =>
-    /remediate|re-?observe|fresh|reobserve/iu.test(site.evidence.text ?? ""),
-  );
+  const carry = /remediate|re-?observe|fresh|reobserve/iu;
+  const typeSeam = (Array.isArray(sources) ? sources : Object.values(sources ?? {}))
+    .map(
+      (text) =>
+        /record\s+(?:struct\s+|class\s+)?T[A-Za-z_]*Refusal\s*\([^)]*\)[\s\S]{0,900}?\n\s*\};?/u.exec(text)?.[0] ?? "",
+    )
+    .find((candidate) => candidate.length > 0);
+  const carriesRemedy =
+    targetSites.some((site) => carry.test(site.evidence.text ?? "")) ||
+    (typeSeam !== undefined && carry.test(typeSeam));
   return {
     present: carriesRemedy,
-    subject: `${naming.length}/${targetSites.length} target refusals name the target`,
+    subject: `${naming.length}/${targetSites.length} target refusals name the target${typeSeam === undefined ? "" : ", and the refusal type is where the remedy is checked"}`,
   };
 }
 

@@ -1312,7 +1312,11 @@ export function planShape(actions: readonly PublishedPlanAction[], request: Plan
   const actionIds = request.actionIds === undefined ? undefined : Object.freeze([...new Set(request.actionIds)]);
   const family = request.family;
   if ((actionIds === undefined) === (family === undefined) || actionIds?.length === 0)
-    return Object.freeze({ ok: false as const, reasonCode: "plan_shape_selector_invalid" });
+    return Object.freeze({
+      ok: false as const,
+      reasonCode: "plan_shape_selector_invalid",
+      legalFamilies: legalPlanFamilies(actions),
+    });
   if (actionIds !== undefined) {
     const found: PublishedPlanAction[] = [];
     const unknown: string[] = [];

@@ -93,7 +93,7 @@ internal sealed partial class ExecutionManager
             return this.RememberTileTargetAnswer(requestId, executionId, live);
         Vector2 tile = new(targetX, targetY);
         if (location.terrainFeatures[tile] is not StardewValley.TerrainFeatures.Tree tree)
-            return this.RememberTerminal(requestId, executionId, ExecutionState.Rejected, $"{actionId}_target_changed", $"target={targetX},{targetY}");
+            return this.RememberTerminal(requestId, executionId, ExecutionState.Rejected, "tile_target_changed", $"action={actionId};target={targetX},{targetY}");
         (ExecutionState state, string reasonCode, string evidence) = performAction(tool, location, tile, tree);
         return this.RememberTerminal(
             requestId,

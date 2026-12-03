@@ -8,7 +8,25 @@ namespace GameBuddy.Stardew;
 
 internal sealed partial class ExecutionManager
 {
-    private readonly record struct TileTargetRefusal(string ReasonCode, string? Evidence);
+    /// <summary>
+    /// What one action's gate answers about the target it was asked for: the tile the actor must be able to reach to
+    /// act on it, or the refusal the action owes when that target is not there to act on.
+    ///
+    /// <para>
+    /// EVERY TILE-TARGET REFUSAL CARRIES THE REMEDY, and it is appended HERE rather than at each of the refusal sites.
+    /// The caller's next move after "the thing you named is not there" is always the same one - read the family again and
+    /// name the id it publishes now - and a sentence repeated at sixty sites is a sentence sixty of them can forget.
+    /// `gates/product/check-refusal-informativeness.mjs` reports the whole class as `target_remediation_absent` when the
+    /// refusal path never says it; measured 2026-12-04 it said `128/177 target refusals name the target` and none of them
+    /// said what to do next.
+    /// </para>
+    /// </summary>
+    private readonly record struct TileTargetRefusal(string ReasonCode, string? Evidence)
+    {
+        private const string Remedy = "remedy=reobserve_the_target_family";
+
+        public string? Evidence { get; init; } = Evidence is null ? Remedy : $"{Evidence};{Remedy}";
+    };
 
     /// <summary>
     /// What one action's own gate answers about the target it was asked for: the tile the actor must be able to reach to
@@ -173,14 +191,14 @@ internal sealed partial class ExecutionManager
         return mint.Answer switch
         {
             TileTargetMintAnswer.Nothing => new TileTargetRefusal(
-                $"{actionId}_target_absent",
-                $"named_tile={x},{y};expected={expected};occupant={mint.OccupantKind}"),
+                "tile_target_absent",
+                $"action={actionId};named_tile={x},{y};expected={expected};occupant={mint.OccupantKind}"),
             TileTargetMintAnswer.OtherKind => new TileTargetRefusal(
-                $"{actionId}_target_changed:{expected}:{mint.OccupantKind}",
-                $"named_tile={x},{y};expected={expected};found={mint.OccupantKind}"),
+                "tile_target_changed",
+                $"action={actionId};named_tile={x},{y};expected={expected};found={mint.OccupantKind}"),
             _ => new TileTargetRefusal(
-                $"{actionId}_target_not_ready:{mint.OccupantKind}:{mint.Clause ?? TileTargetRefusalClause.TargetIdUnresolved}",
-                $"named_tile={x},{y};expected={expected};found={mint.OccupantKind};{TileTargetRefusalClause.Field}{mint.Clause ?? TileTargetRefusalClause.TargetIdUnresolved}"),
+                "tile_target_not_ready",
+                $"action={actionId};named_tile={x},{y};expected={expected};found={mint.OccupantKind};{TileTargetRefusalClause.Field}{mint.Clause ?? TileTargetRefusalClause.TargetIdUnresolved}"),
         };
     }
 

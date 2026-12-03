@@ -8,7 +8,7 @@
     "dialogue-web/src/style.css": 8098,
     "dialogue-web/tests/composed-reference-game-browser-api.test.mjs": 1777,
     "gates/meta/audit-totality.mjs": 3285,
-    "gates/product/check-refusal-informativeness.mjs": 1869,
+    "gates/product/check-refusal-informativeness.mjs": 1895,
     "host/src/body-program-script.test.ts": 5987,
     "host/src/body-program-script.ts": 5429,
     "host/src/continuity-semantic-production-coordinator/continuity-semantic-production-coordinator.internal.ts": 5470,
@@ -58,6 +58,7 @@
     "dialogue-web/src/style.css": "8001 = 8000 + 1 (.model-profile-editor .small-button align-self: flex-start so Settings model Save stays compact).",
     "integrations/stardew/SleepAndAdvanceDayLifecycle.cs": " +4: the client confirms a night from the counter once no menu owns the screen (a farmhand never gets the settlement screen).",
     "integrations/stardew/src/Core/Models/BridgeProtocolModels.cs": " +14 to carry four engine facts a companion could not see: `FarmAnimal.wasPet`/`wasAutoPet` on the farm-animal row, `NPC.isSleeping` on the villager row, and an optional `Building.animalDoorOpen` on the building row (absent when the type declares no animal door). Every doc block for them is condensed to what a reader cannot recover from the schema.",
-    "host/src/protocol.test.ts": " +1: the four published fields above reach the row-shape fixtures through the existing case table, and the reading is recorded here rather than trimmed into an unreadable case."
+    "host/src/protocol.test.ts": " +1: the four published fields above reach the row-shape fixtures through the existing case table, and the reading is recorded here rather than trimmed into an unreadable case.",
+    "gates/product/check-refusal-informativeness.mjs": " +26 to look for the target remedy at the refusal TYPE as well as at a site, and to give one plan refusal (an empty observation) its reason for having no vocabulary answer: the two seams this class of fact actually has."
   }
 }
