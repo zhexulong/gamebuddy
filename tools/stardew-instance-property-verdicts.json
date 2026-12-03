@@ -68,7 +68,7 @@
         "soilTiles",
         "cropTargets",
         "fertilizerTargets",
-        "clearHoeDirtTargets"
+        "hoeDirtTargets"
       ]
     },
     {
@@ -85,9 +85,7 @@
       "why": "chopping, tapping, stumping and shaking trees are actions the runs perform",
       "families": [
         "treeChopSourceTargets",
-        "treeChopResultTargets",
-        "treeStumpTargets",
-        "shakeTreeTargets"
+        "treeChopResultTargets"
       ]
     },
     {
@@ -96,8 +94,7 @@
       "why": "berry bushes and the farm's fruit trees are Bush",
       "families": [
         "bushTargets",
-        "fruitTreeTargets",
-        "shakeTreeTargets"
+        "fruitTreeTargets"
       ]
     },
     {
@@ -116,7 +113,6 @@
       "families": [
         "rockSourceTargets",
         "woodFenceResultTargets",
-        "treeStumpTargets",
         "debrisTargets"
       ]
     },
@@ -191,16 +187,14 @@
         "debrisTargets",
         "seedTargets",
         "fertilizerTargets",
-        "treeStumpTargets",
         "fruitTreeTargets",
-        "shakeTreeTargets",
         "buildingChestTargets",
         "cookingStationTargets",
         "warpItemTargets",
         "horseTargets",
         "npcRelationshipTargets",
         "treeChopResultTargets",
-        "clearHoeDirtTargets",
+        "hoeDirtTargets",
         "refillWateringCanTargets",
         "resourceClumpsTargets"
       ]
@@ -235,11 +229,9 @@
         "grassTargets",
         "bushTargets",
         "treeChopSourceTargets",
-        "treeStumpTargets",
         "weedTargets",
-        "shakeTreeTargets",
         "fruitTreeTargets",
-        "clearHoeDirtTargets"
+        "hoeDirtTargets"
       ]
     },
     {
@@ -248,8 +240,7 @@
       "why": "the base of Bush: a bush is a large terrain feature",
       "families": [
         "bushTargets",
-        "fruitTreeTargets",
-        "shakeTreeTargets"
+        "fruitTreeTargets"
       ]
     },
     {
