@@ -1,3 +1,4 @@
+using System.Text.RegularExpressions;
 using FluentAssertions;
 using GameBuddy.Stardew.Core.Policy;
 using Microsoft.Xna.Framework;
@@ -279,8 +280,20 @@ public sealed class WorldInterruptionTests
         // A STALL'S FIRST ATTRIBUTION IS ITS ENDING, NOT A NOTIFICATION WHILE IT WAITS. Waiting is body state, so the
         // non-terminal `stalled_waiting` notification this pin used to require is gone with the rest of the per-step
         // facts. What must survive is that the quiet window ends in a NAMED refusal carrying the evidence of the wait.
-        source.Should().Contain("StallRefusalCode(DescribeStallBlocker(localPlayer.currentLocation, localPlayer, specification.TargetTile)), FormatStallEvidence(",
-            "the quiet window's ending names the blocker that stood in front of her and how long she waited");
+        //
+        // BOTH endings count, and they are read from the FAMILY: the timeout (`FailOrDetourOnStall`) and a replan that
+        // came back empty (`ResumeOrDetourFromStall`). e0d57af69 moved them, and the refusal they mint, into the
+        // character-detour partial - so the population is every stall refusal the controller mints rather than one
+        // file's spelling of one of them, and a THIRD ending cannot arrive without the evidence either.
+        string bodyController = BodyControllerSource();
+        int stallEndings = Regex.Matches(bodyController, @"this\.Fail\(StallRefusalCode\(DescribeStallBlocker\(").Count;
+        stallEndings.Should().BeGreaterThan(
+            0, "the quiet window ends in a refusal that names the blocker standing in front of her");
+        Regex.Matches(bodyController, @"this\.Fail\(StallRefusalCode\(DescribeStallBlocker\([^;]*FormatStallEvidence\(")
+            .Count.Should()
+            .Be(
+                stallEndings,
+                "every stall ending says how long she waited as well as what stood in front of her, wherever it ends");
         source.Should().NotContain("transition(ExecutionState.Running, \"stalled_waiting\"",
             "and the wait itself is body state: it is not a fact, and the notification that said so is retired");
         source.Should().Contain("this.HaltNativeMovement(localPlayer)",
@@ -405,6 +418,21 @@ public sealed class WorldInterruptionTests
         }
 
         throw new InvalidOperationException($"method body was not balanced: {signature}");
+    }
+
+    /// <summary>
+    /// Every <c>StardewBodyController*.cs</c> partial as one text. The controller is split across partials, and a pin
+    /// that reads one FILE goes red when a MEMBER moves - which is what happened to the stall evidence (e0d57af69 moved
+    /// the endings into the character-detour partial), not a change in what an ending has to say.
+    /// </summary>
+    private static string BodyControllerSource()
+    {
+        string folder = Path.GetDirectoryName(RepositorySourcePath(Path.Combine("integrations", "stardew", "StardewBodyController.cs")))!;
+        return string.Join(
+            "\n",
+            Directory.GetFiles(folder, "StardewBodyController*.cs")
+                .OrderBy(path => path, StringComparer.Ordinal)
+                .Select(File.ReadAllText));
     }
 
     private static string RepositorySourcePath(string relative)

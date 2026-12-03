@@ -416,14 +416,31 @@ body.Should().Contain("new Vector2(doorStandingSpot.X, doorStandingSpot.Y),");
             "a prop search running without that list is a search that does not know the house is there");
 
         // EVERY prop family, read out of the initializer rather than listed here, so the next family added has to pass
-        // the list too instead of quietly spending the house's ring.
-        var calls = Regex.Matches(body, @"FindNativeLocalPlaySessionSpot\([^)]*\)").Cast<Match>().ToArray();
+        // the exclusion too instead of quietly spending the house's ring. TWO spellings keep the ring free and both are
+        // read: the house's own list, and the set the retry loop builds from it when the engine refuses a tile - a set
+        // SEEDED from that list and only ever grown, which holds the house's tiles exactly as surely (e86b413dd).
+        var calls = Regex.Matches(body, @"FindNativeLocalPlaySessionSpot\((?<arguments>[^()]*)\)").Cast<Match>().ToArray();
         calls.Should().NotBeEmpty("the props are placed by that search");
-        calls.Select(call => call.Value)
+        calls.Should().HaveCount(
+            Regex.Matches(body, @"FindNativeLocalPlaySessionSpot\(").Count,
+            "every call is read, so a call the population could not parse is a red pin rather than a silent hole");
+        string[] seeded = Regex.Matches(body, @"HashSet<Point> (?<name>\w+) = new\(animalHouseHeldTiles\);")
+            .Cast<Match>()
+            .Select(match => match.Groups["name"].Value)
+            .ToArray();
+        calls.Select(call => call.Groups["arguments"].Value.Split(',')[^1].Trim())
             .Should()
             .OnlyContain(
-                call => call.EndsWith(", animalHouseHeldTiles)", StringComparison.Ordinal),
-                "every prop placement keeps the house's footprint and door ring free");
+                excluded => excluded == "animalHouseHeldTiles" || seeded.Contains(excluded),
+                "every prop placement keeps the house's footprint and door ring free: the search is handed the house's "
+                    + "own tiles, or a set seeded from them ({0})",
+                string.Join(", ", seeded));
+        foreach (string grown in seeded)
+        {
+            body.Should().NotMatchRegex(
+                $@"\b{Regex.Escape(grown)}\.(Remove|Clear)\(",
+                "a set the search is handed may only ever grow: a tile taken back out is a tile a prop may then spend");
+        }
 
         // ...and the animal Given records them from the building that actually stands there, through the one spelling
         // of the ring the `no_approach` probe also reads.
