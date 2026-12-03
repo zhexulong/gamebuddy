@@ -18,6 +18,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import test from "node:test";
+import { KNOWN_ACTION_DESCRIPTOR_KEYS } from "./protocol-action-descriptor.js";
 import { ROOT, splitTopLevel } from "./wire-declaration.test-support.js";
 
 // Absolute, from the repository root the shared support module finds by walking up from its own location: the Host
@@ -25,7 +26,6 @@ import { ROOT, splitTopLevel } from "./wire-declaration.test-support.js";
 // `host/host/src/protocol.ts` and `host/integrations/...` and both reads threw ENOENT rather than asserting anything.
 const WIRE_MODELS = join(ROOT, "integrations/stardew/src/Core/Models/BridgeProtocolModels.cs");
 const SURFACE_PUBLICATION = join(ROOT, "integrations/stardew/src/Core/Policy/farmhandactionsurfacepublication.cs");
-const PROTOCOL = join(ROOT, "host/src/protocol.ts");
 
 /**
  * Keys of the surface projection that belong to the REGISTRATION envelope, not to the descriptor.
@@ -139,19 +139,14 @@ function modDescriptorKeys(): string[] {
   return [...wire, ...surface];
 }
 
-function knownDescriptorKeys(source: string): string[] {
-  const start = source.indexOf("const KNOWN_ACTION_DESCRIPTOR_KEYS = [");
-  assert.notEqual(start, -1, "the Host must declare the descriptor key list");
-  const end = source.indexOf("] as const;", start);
-  assert.notEqual(end, -1, "the list must be a const tuple");
-  return [...source.slice(start, end).matchAll(/"([^"]+)"/gu)].flatMap((match) =>
-    match[1] === undefined ? [] : [match[1]],
-  );
+function knownDescriptorKeys(): readonly string[] {
+  // Read from the declaring module's own tuple: a member the Host accepts is a member the compiler sees.
+  return KNOWN_ACTION_DESCRIPTOR_KEYS;
 }
 
 test("every member of the Mod's descriptor record is a key the Host accepts", () => {
   const members = modDescriptorKeys();
-  const known = new Set(knownDescriptorKeys(readFileSync(PROTOCOL, "utf8")));
+  const known = new Set(knownDescriptorKeys());
   const missing = members.filter((member) => !known.has(member));
   assert.deepEqual(
     missing,
@@ -213,9 +208,7 @@ test("the list carries no key the Mod cannot send, beyond the named legacy toler
   // list shrinks by hand. `argumentSchema` left it when the surface projection joined the population above - the
   // surface record spells the argument map that way, so the tolerance was only ever a record nobody was reading.
   const LEGACY_TOLERATED = ["evidenceSchema", "canonicalCodec"];
-  const extra = knownDescriptorKeys(readFileSync(PROTOCOL, "utf8")).filter(
-    (key) => !(members.has(key) || LEGACY_TOLERATED.includes(key)),
-  );
+  const extra = knownDescriptorKeys().filter((key) => !(members.has(key) || LEGACY_TOLERATED.includes(key)));
   assert.deepEqual(
     extra,
     [],

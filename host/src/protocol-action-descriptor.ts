@@ -1,7 +1,7 @@
 import { type ActionRegistrationDescriptor, MAX_ARGUMENT_DESCRIPTION_LENGTH } from "./protocol.js";
 import { hasExactKeysOrOptional, hasOnlyKeys, isRecord } from "./protocol-target-facts.js";
 
-const KNOWN_ACTION_DESCRIPTOR_KEYS = [
+export const KNOWN_ACTION_DESCRIPTOR_KEYS = [
   "arguments",
   "argumentSchema",
   "outputFacts",
