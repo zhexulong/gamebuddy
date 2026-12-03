@@ -76,7 +76,7 @@ import {
   isCaskTargetFact,
   isChestStateFact,
   isChestsSummaryFact,
-  isClearHoeDirtTargetFact,
+  isHoeDirtTargetFact,
   isColorTargetFact,
   isCookingStationTargetFact,
   isCrabPotPlacementTargetFact,
@@ -838,14 +838,25 @@ export type Snapshot = Readonly<{
     health: number;
   }>[];
   /** Adjacent live empty ground HoeDirt targets for one Basic Pickaxe clear. */
-  clearHoeDirtTargets?: readonly Readonly<{
+  /**
+   * Every TILLED tile nearby, one row per tile whatever stands on it: whether it is watered, what crop occupies it and
+   * which fertilizer it carries. clear_hoedirt and water_crop both address the tile itself, so they read this family;
+   * the plant's growth and harvest facts stay on cropTargets.
+   */
+  hoeDirtTargets?: readonly Readonly<{
     targetId: string;
     location: string;
     x: number;
     y: number;
-    crop: false;
-    ground: true;
-    /** Which ground the row's own `ground: true` is about, on the same terms as a `soilTiles` row. */
+    /** HoeDirt.isWatered(): water_crop refuses a tile that answers true. */
+    watered: boolean;
+    /** HoeDirt.crop is not null: something stands here, which decides whether plant_seed or clear_hoedirt may use the tile. */
+    crop: boolean;
+    /** The occupant id, present exactly when crop is true. */
+    cropId?: string;
+    /** HoeDirt.fertilizer: present when the tile already carries one, which ertilize_tile refuses. */
+    fertilizerId?: string;
+    /** Which ground the tile stands on, on the same terms as a soilTiles row. */
     surface?: string;
     surfaceOwner?: string | null;
   }>[];
@@ -2453,7 +2464,7 @@ export const SNAPSHOT_KEYS = [
   "baitCrabPotResultTargets",
   "debrisTargets",
   "rockSourceTargets",
-  "clearHoeDirtTargets",
+  "hoeDirtTargets",
   "artifactSpotTargets",
   "artifactSpotResultTargets",
   "artifactSpotFarmSourceCount",
@@ -4504,7 +4515,7 @@ export const SNAPSHOT_FAMILY_RULES: readonly SnapshotFamilyRule[] = Object.freez
   { field: "fertilizerTargets", maxItems: 64, accepts: isFertilizerTargetFact },
   { field: "debrisTargets", maxItems: 64, accepts: isDebrisTargetFact },
   { field: "rockSourceTargets", maxItems: 8, accepts: isRockSourceTargetFact },
-  { field: "clearHoeDirtTargets", maxItems: 8, accepts: isClearHoeDirtTargetFact },
+  { field: "hoeDirtTargets", maxItems: 8, accepts: isHoeDirtTargetFact },
   { field: "artifactSpotTargets", maxItems: 8, accepts: isArtifactSpotTargetFact },
   { field: "artifactSpotResultTargets", maxItems: 1, accepts: isArtifactSpotResultTargetFact },
   { field: "machineTargets", maxItems: 64, accepts: isMachineTargetFact },
@@ -5268,12 +5279,13 @@ function validateBodyTrace(value: Record<string, unknown>): string | null {
 function isSoilTile(value: unknown): boolean {
   return (
     isRecord(value) &&
-    hasOnlyKeys(value, ["x", "y", "hoeDirt", "surface", "surfaceOwner", "blockX", "blockY", "blockW", "blockH"]) &&
+    hasOnlyKeys(value, ["x", "y", "surface", "surfaceOwner", "blockX", "blockY", "blockW", "blockH"]) &&
     isTileCoordinate(value.x) &&
     isTileCoordinate(value.y) &&
-    // Optional at the wire: a Mod older than this field publishes no answer, and one that carries it publishes
-    // `GameLocation.GetHoeDirtAtTile`, so a non-boolean is a malformed row rather than a missing measurement.
-    (value.hoeDirt === undefined || typeof value.hoeDirt === "boolean") &&
+    // NO TILE STATE: this family publishes SITES, so whether the tile is already under the Hoe is not a fact a row here
+    // can carry - the discovery skips those tiles and `hoeDirtTargets` publishes them instead. A row that carried
+    // `hoeDirt` would be the split undone at the wire, which `hasOnlyKeys` refuses.
+
     // What the ground IS. A tile the Mod could not measure says `not_measured:<x>,<y>:<why>`, which is a word in this
     // same field - a row that omitted it instead would read as soil, and soil is the answer this field exists to stop
     // being assumed.

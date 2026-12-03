@@ -73,7 +73,7 @@
       "reason": "the headless sample world does not construct this family"
     },
     {
-      "field": "clearHoeDirtTargets",
+      "field": "hoeDirtTargets",
       "reason": "the headless sample world does not construct this family"
     },
     {

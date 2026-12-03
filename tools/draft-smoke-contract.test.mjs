@@ -64,7 +64,7 @@ export async function runProbe(client, receipts) {
 const WITH_HELD_SLOT = HELD_SLOT({ action: "clear_cask", family: "caskTargets", successCode: "cask_cleared" });
 const WITH_HELD_SLOT_ELSEWHERE = HELD_SLOT({
   action: "clear_hoedirt",
-  family: "clearHoeDirtTargets",
+  family: "hoeDirtTargets",
   successCode: "hoedirt_cleared",
 });
 

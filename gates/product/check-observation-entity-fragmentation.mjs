@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 /**
  * Detects physical game entities fragmented across multiple action-affordance snapshot target families
- * (e.g., `soilTiles` / `clearHoeDirtTargets` / `seedTargets` / `fertilizerTargets`) and tile overlap across
+ * (e.g., `soilTiles` / `hoeDirtTargets` / `seedTargets` / `fertilizerTargets`) and tile overlap across
  * world-state families.
  *
  * Registered as `debt` until Step 2 consolidates Mod discovery + `protocol/bridge-v1.schema.json`.
@@ -49,7 +49,20 @@ export const ENTITY_ACTION_SPLIT_GROUPS = Object.freeze([
   },
   {
     entity: "hoe_dirt",
-    families: ["soilTiles", "clearHoeDirtTargets", "seedTargets", "fertilizerTargets"],
+    // ONE TILLED TILE, ONE ROW. `hoeDirtTargets` states the tile's own water/crop/fertilizer state and is what
+    // `clear_hoedirt` and `water_crop` read; `clearHoeDirtTargets` is the name a returning split would arrive under.
+    families: ["hoeDirtTargets", "clearHoeDirtTargets"],
+    resolvedInto: "hoeDirtTargets",
+    /**
+     * THE OTHER TWO NAME SOMETHING OTHER THAN THE TILE.
+     *
+     * `soilTiles` is a SITE: ground `till_soil` can open, which by definition is not a tilled tile yet (the Mod skips a
+     * tile that already answers `GetHoeDirtAtTile`). `seedTargets` and `fertilizerTargets` are OFFERS - one row per
+     * (pack slot x tile) pair, because "this seed could go here" is a statement about two things rather than about either
+     * one. Naming any of the three a second spelling of the tile is the misgrouping this gate exists to catch.
+     */
+    placementSites: ["soilTiles"],
+    offers: ["seedTargets", "fertilizerTargets"],
     reason: "single soil/HoeDirt tile split across till, clear, plant, and fertilize",
   },
   {
@@ -96,7 +109,8 @@ export function evaluateEntityFragmentation({ root = REPO_ROOT } = {}) {
           families: [site],
           detail: `${site} (${group.reason})`,
         });
-    const present = group.families.filter((f) => families.has(f));
+    const notTheEntity = new Set([...(group.placementSites ?? []), ...(group.offers ?? [])]);
+    const present = group.families.filter((f) => families.has(f) && !notTheEntity.has(f));
     if (group.resolvedInto !== undefined) {
       // A CLOSED GROUP IS A CLAIM ABOUT THE POPULATION, not about today's list: the entity publishes ONE family, and any
       // other family the group names is a split that came back. Two readings, because they are two facts - the resolving

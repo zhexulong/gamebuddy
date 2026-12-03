@@ -106,7 +106,7 @@ const UNPROJECTED_OBSERVED_FAMILIES = Object.freeze([
   "baitCrabPotResultTargets",
   "debrisTargets",
   "rockSourceTargets",
-  "clearHoeDirtTargets",
+  "hoeDirtTargets",
   "artifactSpotTargets",
   "artifactSpotResultTargets",
   "treeChopSourceTargets",

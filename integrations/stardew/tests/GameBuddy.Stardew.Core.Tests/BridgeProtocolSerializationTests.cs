@@ -493,7 +493,7 @@ public sealed class BridgeProtocolSerializationTests
             BaitCrabPotResultTargets: null,
             DebrisTargets: null,
             RockSourceTargets: null,
-            ClearHoeDirtTargets: null,
+            HoeDirtTargets: null,
             ArtifactSpotTargets: null,
             ArtifactSpotResultTargets: null,
             ArtifactSpotFarmSourceCount: null,

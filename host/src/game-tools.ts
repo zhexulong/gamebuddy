@@ -1710,7 +1710,7 @@ export const DECLARED_ACTION_TOOL_DESCRIPTIONS: Readonly<Record<StardewDescripto
     clear_fish_pond:
       "Empty a built fish pond of every occupant through the pond own clearing settlement. Read the opaque target id, its tile, the pond type, the occupant count and the fish type from the `fishPondTargets` projection. The fish are NOT destroyed: each one is put on the ground as debris for you to collect, and the pond itself is reset and must be restocked from scratch. An empty pond is never advertised, and one that was already emptied refuses by name (pond_already_empty) rather than clearing nothing and calling it a success.",
     clear_hoedirt:
-      "Use a Basic Pickaxe hit on live adjacent empty ground HoeDirt; the Mod selects a Pickaxe from the pack and restores the previous selection (slot optional). x, y and expectedTargetId must be copied from clearHoeDirtTargets of the MOST RECENT observe result. Crops, IndoorPots, drops, and pickup are excluded.",
+      "Use a Basic Pickaxe hit on live adjacent empty ground HoeDirt; the Mod selects a Pickaxe from the pack and restores the previous selection (slot optional). x, y and expectedTargetId must be copied from hoeDirtTargets of the MOST RECENT observe result. Crops, IndoorPots, drops, and pickup are excluded.",
     collect_animal_product:
       "Use the live compatible Farmhand-owned tool on a live ready animal-product target. slot, x, y and expectedTargetId must be copied exactly from the animalProductTargets entries of the MOST RECENT observe result for the current location (never invent or guess coordinates). Native animation and receipt determine completion.",
     collect_building_chest_output:

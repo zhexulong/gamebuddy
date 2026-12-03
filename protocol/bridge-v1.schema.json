@@ -1628,7 +1628,6 @@
       "required": [
         "x",
         "y",
-        "hoeDirt",
         "blockX",
         "blockY",
         "blockW",
@@ -1640,10 +1639,6 @@
         },
         "y": {
           "$ref": "#/$defs/tile"
-        },
-        "hoeDirt": {
-          "type": "boolean",
-          "description": "`GameLocation.GetHoeDirtAtTile(tile) is not null` read when the row was published: whether a HoeDirt already occupies this tile, which is the state the row reports. `true` is a tile the actor has already hoed - the `plant_seed`/`fertilize_tile`/`water_crop` target and the record of work already done - and `till_soil` refuses it with `soil_already_tilled`; `false` is ground the Hoe still admits. Optional at the wire so a Mod older than this field still validates; current Mods always publish it."
         },
         "surface": {
           "type": "string",
@@ -3147,10 +3142,10 @@
           },
           "maxItems": 8
         },
-        "clearHoeDirtTargets": {
+        "hoeDirtTargets": {
           "type": "array",
           "items": {
-            "$ref": "#/$defs/clearHoeDirtTarget"
+            "$ref": "#/$defs/hoeDirtTarget"
           },
           "maxItems": 8
         },
@@ -4026,17 +4021,10 @@
         }
       }
     },
-    "clearHoeDirtTarget": {
+    "hoeDirtTarget": {
       "type": "object",
       "additionalProperties": false,
-      "required": [
-        "targetId",
-        "location",
-        "x",
-        "y",
-        "crop",
-        "ground"
-      ],
+      "required": ["targetId", "location", "x", "y", "watered", "crop"],
       "properties": {
         "targetId": {
           "$ref": "#/$defs/opaqueId"
@@ -4052,17 +4040,31 @@
         "y": {
           "$ref": "#/$defs/tile"
         },
-        "crop": {
-          "const": false
+        "watered": {
+          "type": "boolean",
+          "description": "`HoeDirt.isWatered()` for this tile, read when the row was published. `water_crop` refuses a tile that answers true, and the row states the fact instead of withholding the tile: a planted tile that was already watered had no row in any family before this one."
         },
-        "ground": {
-          "const": true
+        "crop": {
+          "type": "boolean",
+          "description": "`HoeDirt.crop is not null`: something stands on this tile. It decides whether `plant_seed` may use the tile and whether `clear_hoedirt` may turn it back into ground, so it belongs to the tile rather than to the crop's own row."
+        },
+        "cropId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "description": "The occupant's own id (`Crop.netSeedIndex`, else `Crop.indexOfHarvest`), present exactly when `crop` is true. The growth, readiness and harvest facts stay on `cropTargets`; this names the occupant so a decision about the soil can refer to it."
+        },
+        "fertilizerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "description": "`HoeDirt.fertilizer`: the qualified id of the fertilizer already on this tile, absent when it has none. `fertilize_tile` refuses a tile that answers this, so the tile states it."
         },
         "surface": {
           "type": "string",
           "minLength": 1,
           "maxLength": 96,
-          "description": "\"The same `surface` a `soilTiles` row carries for this tile, from the Mod's single ground reading (`GroundSurface`): the engine's own ground word lower-cased (`stone`, `wood`, `grass`, `dirt`), `path` for a player-laid `Flooring`, `soil` for a tile whose map declares no surface word, or `not_measured:<x>,<y>:<why>` when the engine cannot answer. The row's own `ground: true` says it is about the ground, so it has to say WHICH ground: a HoeDirt standing on a stone doorstep and one standing in the field published the same row until this field existed. Optional at the wire so a Mod older than this field still validates; current Mods always publish it.\""
+          "description": "The same `surface` a `soilTiles` row carries for this tile, from the Mod's single ground reading (`GroundSurface`): a ground word, `path` for a player-laid `Flooring`, `soil` when the map declares none, or `not_measured:<x>,<y>:<why>`. Optional at the wire so a Mod older than this field still validates; current Mods always publish it."
         },
         "surfaceOwner": {
           "type": ["string", "null"],
@@ -4070,7 +4072,16 @@
           "maxLength": 128,
           "description": "The building whose own tile data answered `surface` (`Greenhouse`), or null/absent when the map did - the same member a `soilTiles` row carries."
         }
-      }
+      },
+      "allOf": [
+        {
+          "if": { "properties": { "crop": { "const": true } }, "required": ["crop"] },
+          "then": {
+            "properties": { "cropId": { "type": "string", "minLength": 1, "maxLength": 128 } },
+            "required": ["cropId"]
+          }
+        }
+      ]
     },
     "artifactSpotTarget": {
       "type": "object",

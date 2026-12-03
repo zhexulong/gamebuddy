@@ -1437,7 +1437,7 @@ test("snapshot target facts reject schema-forbidden extra keys before Host consu
       "rockSourceTargets",
       { targetId: "rock_deadbeef", location: "Farm", x: 10, y: 12, qualifiedItemId: "(O)2", health: 1 },
     ],
-    ["clearHoeDirtTargets", { targetId: "dirt_deadbeef", location: "Farm", x: 10, y: 12, crop: false, ground: true }],
+    ["hoeDirtTargets", { targetId: "dirt_deadbeef", location: "Farm", x: 10, y: 12, watered: false, crop: false }],
     [
       "artifactSpotTargets",
       { targetId: "artifact_deadbeef", location: "Farm", x: 10, y: 12, qualifiedItemId: "(O)590" },
@@ -2175,8 +2175,8 @@ test("execution validation fails closed for stale, unknown, malformed, and unact
     {
       ...snapshot,
       soilTiles: [
-        { x: 10, y: 12, hoeDirt: true, blockX: 10, blockY: 12, blockW: 2, blockH: 1 },
-        { x: 11, y: 12, hoeDirt: false, blockX: 10, blockY: 12, blockW: 2, blockH: 1 },
+        { x: 10, y: 12, blockX: 10, blockY: 12, blockW: 2, blockH: 1 },
+        { x: 11, y: 12, blockX: 10, blockY: 12, blockW: 2, blockH: 1 },
       ],
       soilTilesOmitted: 0,
     },
@@ -2374,7 +2374,7 @@ test("execution validation fails closed for stale, unknown, malformed, and unact
     scope,
     {
       ...snapshot,
-      clearHoeDirtTargets: [{ targetId: "hoedirt_01", location: "Farm", x: 10, y: 12, crop: false, ground: true }],
+      hoeDirtTargets: [{ targetId: "hoedirt_01", location: "Farm", x: 10, y: 12, watered: false, crop: false }],
     },
     "snapshot_hoedirt_01",
     now,
@@ -2386,15 +2386,15 @@ test("execution validation fails closed for stale, unknown, malformed, and unact
         ...clearHoeDirtSnapshot,
         payload: {
           ...clearHoeDirtSnapshot.payload,
-          clearHoeDirtTargets: [
-            { targetId: "hoedirt_01", location: "Farm", x: 10, y: 12, crop: false, ground: true, unexpected: true },
+          hoeDirtTargets: [
+            { targetId: "hoedirt_01", location: "Farm", x: 10, y: 12, watered: false, crop: false, unexpected: true },
           ],
         },
       },
       scope,
       now,
     ),
-    "invalid_snapshot:clearHoeDirtTargets",
+    "invalid_snapshot:hoeDirtTargets",
   );
   assert.equal(
     diagnoseBridgeMessage(
@@ -2402,13 +2402,13 @@ test("execution validation fails closed for stale, unknown, malformed, and unact
         ...clearHoeDirtSnapshot,
         payload: {
           ...clearHoeDirtSnapshot.payload,
-          clearHoeDirtTargets: [{ targetId: "hoedirt_01", location: "Farm", x: 10, y: 12, crop: true, ground: true }],
+          hoeDirtTargets: [{ targetId: "hoedirt_01", location: "Farm", x: 10, y: 12, watered: false, crop: true }],
         },
       },
       scope,
       now,
     ),
-    "invalid_snapshot:clearHoeDirtTargets",
+    "invalid_snapshot:hoeDirtTargets",
   );
   const treeFirstHit = {
     ...valid,

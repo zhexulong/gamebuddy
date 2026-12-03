@@ -6,7 +6,6 @@ import { fileURLToPath } from "node:url";
 import { composeWorldState } from "./fact-brief.js";
 import {
   OBSERVATION_SELECTION_ROWS_LIMIT_MAX,
-  ROW_STATE_FIELDS,
   SURFACE_LABELS,
   selectObservedRows,
   selectTileAreaRows,
@@ -222,7 +221,10 @@ test("observation formatting standard: unified single-path rendering, zero true/
     assert.equal(catchesBadSample, true, `red-proof must catch legacy noise/redundancy: ${badSample}`);
   }
 
-  assert.equal(TILE_PRESENCE_WORDS.hoed, ROW_STATE_FIELDS.soilTiles?.label);
+  // THE TILE-AREA RENDERER'S OWN WORD. It no longer derives from a family label: `soilTiles` publishes no tile state at
+  // all now (a tilled tile is `hoeDirtTargets`' row), so the pair that has to stay honest is the renderer's `hoed` word
+  // and the wire's own name for that state.
+  assert.equal(TILE_PRESENCE_WORDS.hoed, "已锄");
 
   const areaResult = {
     status: "answered",
@@ -321,9 +323,9 @@ test("observation formatting standard: unified single-path rendering, zero true/
     dayOfMonth: 5,
     seasonIndex: 0,
     year: 1,
-    soilTiles: [
-      { x: 46, y: 11, hoeDirt: false, surface: "soil" },
-      { x: 46, y: 12, hoeDirt: true, surface: "dirt" },
+    soilTiles: [{ x: 46, y: 11, surface: "soil" }],
+    hoeDirtTargets: [
+      { targetId: "hoedirt_46_12", location: "Farm", x: 46, y: 12, watered: true, crop: true, cropId: "24" },
     ],
     weedTargets: [{ targetId: "weed_1", x: 47, y: 12 }],
   } as unknown as Snapshot;
@@ -334,7 +336,8 @@ test("observation formatting standard: unified single-path rendering, zero true/
     false,
     `<world-state> must have zero true/false literals: ${worldState}`,
   );
-  assert.match(worldState, /地块 \(46,11\) 土地 \(46,12\) 泥地 已锄/u);
+  assert.match(worldState, /地块 \(46,11\) 土地/u, `the site row prints its ground and no tile state: ${worldState}`);
+  assert.match(worldState, /地块 \(46,12\) 已浇水 · 有作物/u, `the tilled tile states its own state: ${worldState}`);
 
   const kindSelect = selectObservedRows(
     snapshot,
@@ -342,7 +345,10 @@ test("observation formatting standard: unified single-path rendering, zero true/
     24,
   );
   assert.equal(BOOLEAN_NOISE_RE.test(kindSelect.text), false, kindSelect.text);
-  assert.match(kindSelect.text, /地块 \(46,11\) 土地 \(46,12\) 泥地 已锄/u);
+  assert.match(kindSelect.text, /地块 \(46,11\) 土地/u);
+  // The selection filters by kind, so only the SITE family is in it; the tilled tile is another family's row and the line
+  // says which families it left out.
+  assert.match(kindSelect.text, /按 kind 过滤掉的还有 1 类有行/u);
 });
 
 test("rectangle and target-family rendering expose Buildings, Front, furniture, counters, and machine details cleanly", () => {

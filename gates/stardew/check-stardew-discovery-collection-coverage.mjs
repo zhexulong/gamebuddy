@@ -157,6 +157,24 @@ export const LOCATION_COLLECTIONS = Object.freeze([
  */
 export const DISCOVERY_COLLECTIONS = Object.freeze({
   // The actor's own body: equipment, pack and held tool. No location entity is published here.
+  DiscoverWaterTargets: {
+    mustRead: [],
+    why: "publishes map TILES a rod can be cast at: `location.isTileFishable` and the walkable component are reads of the map, and `warps` is a decorative collection this gate deliberately does not ask about",
+  },
+  DiscoverFixedInteractionPoints: {
+    mustRead: [],
+    via: ["TryDescribeFixedInteractionPoint"],
+    why: "publishes fixed map landmarks (a bed, a stove) found by scanning the map layer, and the one helper that decides what a tile is reads no location collection",
+  },
+  DiscoverExitTiles: {
+    mustRead: [],
+    via: ["DiscoverDoorTargets"],
+    why: "publishes map EXIT coordinates from `location.warps` (a decorative collection this gate does not ask about) merged with the doors `DiscoverDoorTargets` already declares",
+  },
+  DiscoverOtherFarmers: {
+    mustRead: [],
+    why: "publishes the peer bodies in Game1.otherFarmers, the engine multiplayer roster - not an entry of the current location collections",
+  },
   DiscoverWearableTargets: { mustRead: [], why: "publishes the actor's own `player.equipment` slots" },
   DiscoverToolSlots: { mustRead: [], why: "publishes the actor's own pack slots" },
   DiscoverInventoryItemFacts: { mustRead: [], why: "publishes the actor's own pack contents" },
@@ -209,13 +227,17 @@ export const DISCOVERY_COLLECTIONS = Object.freeze({
   DiscoverPedestalTargets: { mustRead: ["objects"] },
   DiscoverFenceGateTargets: { mustRead: ["objects"] },
   DiscoverFeedTroughTargets: { mustRead: ["objects"] },
-  DiscoverSoilTiles: { mustRead: ["objects"], via: ["IsTillableTile", "DescribeSoilRefusal"] },
+  DiscoverSoilTiles: {
+    mustRead: [],
+    via: ["IsTillableTile"],
+    why: "publishes map TILES, not entries of a location collection: tillability and the HoeDirt already there are reads of the ground itself (IsTillableTile, GetHoeDirtAtTile), so the family spans no collection to enumerate",
+  },
   DiscoverRockSourceTargets: { mustRead: ["objects"] },
   DiscoverWoodFenceResultTargets: { mustRead: ["objects"] },
   DiscoverCrabPotResultTargets: { mustRead: ["objects"] },
   DiscoverBaitCrabPotResultTargets: { mustRead: ["objects"] },
   DiscoverCrabPotTargets: { mustRead: ["objects"] },
-  DiscoverClearHoeDirtTargets: { mustRead: ["objects", "terrainFeatures"] },
+  DiscoverHoeDirtTargets: { mustRead: ["objects", "terrainFeatures"] },
   DiscoverArtifactSpotTargets: { mustRead: ["objects", "terrainFeatures"] },
   DiscoverArtifactSpotResultTargets: { mustRead: ["objects", "terrainFeatures"] },
   DiscoverSeedTargets: { mustRead: ["objects", "terrainFeatures"] },
@@ -252,7 +274,7 @@ export const DISCOVERY_COLLECTIONS = Object.freeze({
   DiscoverNpcRelationshipTargets: { mustRead: ["characters"] },
   DiscoverPetTargets: { mustRead: ["characters"] },
   DiscoverHorseTargets: { mustRead: ["characters"] },
-  DiscoverShopTargets: { mustRead: ["characters"] },
+  DiscoverShopTargets: { mustRead: ["characters"], via: ["EnumerateShopCounters"] },
   DiscoverAnimalProductTargets: { mustRead: ["animals"] },
   // The farm animals themselves, read from the same `location.animals` collection the produce family walks - a barn's
   // stock lives there, not in `characters` (that is the household Pet's collection, which `pet_animal` publishes).
@@ -376,17 +398,28 @@ export function checkDiscoveryCollectionCoverage({
     );
 
   const rows = [];
-  const seen = new Set();
   const readBy = new Map(collections.map((collection) => [collection, 0]));
   const requiredBy = new Map(collections.map((collection) => [collection, 0]));
 
+  // AN OVERLOAD IS ONE DISCOVERY NAME, NOT TWO UNIVERSES. `DiscoverDoorTargets` is declared twice - a player-scoped
+  // method and the location-scoped one it delegates to - which is C#, not a duplicate: the family is named once, the
+  // table declares it once, and the reads of both bodies are the reads of that one name. The report is reserved for two
+  // declarations that say the SAME thing, which is the copy-paste a second name would need.
+  const unique = new Map();
   for (const discovery of discoveries) {
-    if (seen.has(discovery.name))
+    const existing = unique.get(discovery.name);
+    if (existing === undefined) {
+      unique.set(discovery.name, { ...discovery });
+      continue;
+    }
+    if (existing.path === discovery.path && existing.body === discovery.body)
       report("duplicate_discovery", `${discovery.name} is declared more than once; one name, one universe`, {
         discovery: discovery.name,
       });
-    seen.add(discovery.name);
+    unique.set(discovery.name, { ...existing, body: `${existing.body}\n${discovery.body}` });
+  }
 
+  for (const discovery of unique.values()) {
     const declaration = declarations[discovery.name];
     const direct = collectionsRead(discovery.body, collections);
     const via = declaration?.via ?? [];
@@ -492,7 +525,7 @@ export function checkDiscoveryCollectionCoverage({
   }
 
   for (const name of Object.keys(declarations))
-    if (!seen.has(name))
+    if (!unique.has(name))
       report(
         "stale_discovery_declaration",
         `DISCOVERY_COLLECTIONS declares ${name}, which no Discover* method in ${MOD_ROOT} matches`,

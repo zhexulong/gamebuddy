@@ -93,7 +93,7 @@ export const TARGET_FIELD = Object.freeze({
   bait_crab_pot: "CrabPotTargets",
   chop_tree: "TreeChopSourceTargets",
   break_rock: "RockSourceTargets",
-  clear_hoedirt: "ClearHoeDirtTargets",
+  clear_hoedirt: "HoeDirtTargets",
   dig_artifact_spot: "ArtifactSpotTargets",
   refill_watering_can: "RefillWateringCanTargets",
   // This action reads the clump's own parentSheetIndex to decide which tool it demands, so its target is the clump entity.

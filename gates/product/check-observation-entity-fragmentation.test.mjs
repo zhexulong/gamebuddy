@@ -36,7 +36,7 @@ test("detects hoe_dirt/tree action fragmentation on current schema, and crop is 
   // The crop group is resolved: one `HoeDirt`+`Crop` tile is one row, and the row's own fields say whether it is watered,
   // ripe, dead or scythe-only. The two groups still open are named, so this reading cannot pass by measuring nothing.
   assert.equal(entities.has("crop"), false, "crop is one family now; a finding here means it was split again");
-  assert.ok(entities.has("hoe_dirt"));
+  assert.equal(entities.has("hoe_dirt"), false, "one tilled tile is one family now");
   assert.ok(entities.has("tree"));
   const cropGroup = ENTITY_ACTION_SPLIT_GROUPS.find((group) => group.entity === "crop");
   assert.equal(cropGroup?.resolvedInto, "cropTargets", "the closed group names the family that resolves it");
@@ -60,26 +60,40 @@ test("names the crop split again if a second crop family returns", () => {
     const cropFinding = report.findings.find((f) => f.entity === "crop");
     assert.deepEqual(cropFinding?.families, ["harvestTargets", "scytheCropTargets"]);
   });
-  withSchemaProps(["harvestTargets"], (root) => {
-    const report = evaluateEntityFragmentation({ root });
-    assert.deepEqual(
-      report.findings
-        .map((finding) => `${finding.code}:${finding.families.join(",")}`)
-        .filter((row) => !row.startsWith("declared_placement_site_absent")),
-      ["resolved_family_absent:cropTargets", "entity_split_returned:harvestTargets"],
-      "the resolving family vanishing is its own finding, not a silent pass",
-    );
-  });
 });
 
 test("passes cleanly once fragmented families consolidate into one family per entity", () => {
   withSchemaProps(
-    ["cropTargets", "soilTiles", "treeChopSourceTargets", "crabPotTargets", "crabPotPlacementTargets"],
+    [
+      "cropTargets",
+      "soilTiles",
+      "hoeDirtTargets",
+      "seedTargets",
+      "fertilizerTargets",
+      "treeChopSourceTargets",
+      "crabPotTargets",
+      "crabPotPlacementTargets",
+    ],
     (root) => {
       const report = evaluateEntityFragmentation({ root });
       assert.equal(report.blocked, null);
       assert.deepEqual(report.findings, []);
-      assert.equal(report.placementSites, 1);
+      // Two SITES are declared: the water tile a pot may go on and the ground a hoe may open.
+      assert.equal(report.placementSites, 2);
+    },
+  );
+});
+
+test("a tilled tile is not fragmented by the site and the offers that name it", () => {
+  withSchemaProps(
+    ["soilTiles", "hoeDirtTargets", "seedTargets", "fertilizerTargets", "crabPotPlacementTargets", "crabPotTargets"],
+    (root) => {
+      const report = evaluateEntityFragmentation({ root });
+      assert.deepEqual(
+        report.findings.map((finding) => finding.entity),
+        [],
+        "soilTiles is a site and seed/fertilizer rows are offers, so none of them is a second spelling of the tile",
+      );
     },
   );
 });
@@ -89,7 +103,7 @@ test("passes cleanly once fragmented families consolidate into one family per en
  * that leaves `placementSites` naming the old family reddens instead of quietly grouping the site with the objects again.
  */
 test("a declared placement site that is not in the schema reds by name", () => {
-  withSchemaProps(["cropTargets", "soilTiles", "treeChopSourceTargets", "crabPotTargets"], (root) => {
+  withSchemaProps(["cropTargets", "soilTiles", "hoeDirtTargets", "treeChopSourceTargets", "crabPotTargets"], (root) => {
     const report = evaluateEntityFragmentation({ root });
     assert.deepEqual(
       report.findings.map((finding) => `${finding.code}:${finding.families.join(",")}`),

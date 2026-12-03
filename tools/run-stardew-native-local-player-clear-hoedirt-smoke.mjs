@@ -177,7 +177,7 @@ function validateConfig(value) {
   validateNativeLocalFixturePolicy(value, { requiredActions: EXPECTED_ACTIONS });
 }
 function hoeDirtCandidates(snapshot) {
-  return (snapshot.clearHoeDirtTargets ?? []).filter(validHoeDirt);
+  return (snapshot.hoeDirtTargets ?? []).filter(validHoeDirt);
 }
 function chooseHoeDirt(snapshot) {
   const targets = hoeDirtCandidates(snapshot);
@@ -186,7 +186,7 @@ function chooseHoeDirt(snapshot) {
   return targets[0];
 }
 function findSameHoeDirt(snapshot, target) {
-  return (snapshot.clearHoeDirtTargets ?? []).find(
+  return (snapshot.hoeDirtTargets ?? []).find(
     (entry) =>
       entry?.targetId === target.targetId && entry.x === target.x && entry.y === target.y && validHoeDirt(entry),
   );
@@ -245,6 +245,6 @@ function adjacent(left, right) {
 function summary(snapshot) {
   return {
     ...summarizeSnapshot(snapshot),
-    clearHoeDirtTargets: snapshot.clearHoeDirtTargets?.length ?? 0,
+    hoeDirtTargets: snapshot.hoeDirtTargets?.length ?? 0,
   };
 }

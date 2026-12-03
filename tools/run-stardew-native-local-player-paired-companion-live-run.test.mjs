@@ -2464,7 +2464,7 @@ test("assessPairedOpeningWorld rejects carpet-planted Farm (paired-verify-17 rev
     colorTargets: [],
     chests: [],
     debrisTargets: [],
-    clearHoeDirtTargets: [],
+    hoeDirtTargets: [],
     npcRelationshipTargets: [],
     shippingBinTargets: [{ id: "bin_1" }],
     mineEntranceTargets: [],

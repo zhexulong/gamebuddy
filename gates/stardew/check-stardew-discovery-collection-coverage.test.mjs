@@ -26,8 +26,6 @@ import {
   readModSources,
 } from "./check-stardew-discovery-collection-coverage.mjs";
 
-const ROCK = "integrations/stardew/farmhandexecutioncontroller.cs";
-
 /**
  * A one-file source holding exactly the bodies a case needs. The table, the collection universe and
  * the population floors are overridden per case so the rule under test is the only thing that can
@@ -289,12 +287,17 @@ test("the repository tree is green and the scan is not vacuous", () => {
 
 test("the real rock discovery losing its object scan is red, named", () => {
   const sources = readModSources();
-  const rockSource = sources.find((source) => source.path === ROCK);
-  assert.ok(rockSource, `${ROCK} is not in the Mod source scan`);
+  // THE DECLARATION, not a mention: the controller names the family in a call site too, so the source this falsifier
+  // injects into is the one whose own signature declares it.
+  const rockSource = sources.find((source) =>
+    source.source.includes("IReadOnlyList<BridgeRockSourceTarget> DiscoverRockSourceTargets("),
+  );
+  assert.ok(rockSource, "no scanned source declares DiscoverRockSourceTargets, so this falsifier targets nothing");
+  const rock = rockSource.path;
 
   const injected = sources.map((source) => {
-    if (source.path !== ROCK) return source;
-    const declaration = source.source.indexOf("DiscoverRockSourceTargets(Farmer player)");
+    if (source.path !== rock) return source;
+    const declaration = source.source.indexOf("DiscoverRockSourceTargets(");
     assert.ok(declaration > 0, "the rock discovery declaration moved; the injection no longer targets it");
     return {
       ...source,

@@ -70,7 +70,7 @@ function satisfiedWorld() {
     worldObjectTargets: [{ targetId: "object_1", x: 6, y: 9 }],
     colorTargets: [{ targetId: "color_1", x: 7, y: 9 }],
     debrisTargets: [{ targetId: "debris_1", x: 58, y: 11 }],
-    clearHoeDirtTargets: [{ targetId: "hoedirt_1", x: 58, y: 12 }],
+    hoeDirtTargets: [{ targetId: "hoedirt_1", x: 58, y: 12 }],
     forageTargets: [{ targetId: "forage_1", x: 59, y: 13 }],
     shippingBinTargets: [{ targetId: "bin_1", x: 0, y: 0, slot: 3 }],
     animalDoorTargets: [{ targetId: "door_1", x: 65, y: 14 }],

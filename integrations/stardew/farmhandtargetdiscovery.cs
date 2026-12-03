@@ -1713,19 +1713,46 @@ internal sealed partial class FarmhandTargetDiscovery
         return result;
     }
 
-    internal static IReadOnlyList<BridgeClearHoeDirtTarget> DiscoverClearHoeDirtTargets(Farmer player, GroundSurface? surfaces = null)
+    /// <summary>
+    /// Every tilled tile inside the family's window, one row per tile, whatever stands on it.
+    ///
+    /// <para>
+    /// ONE TILE, ONE ROW. It replaced a family that published only CROP-FREE tiles, so a planted tile had no row at all -
+    /// and the two actions that address the tile itself, `clear_hoedirt` and `water_crop`, answered to a family that
+    /// described neither its water state nor its fertilizer. The row states the tile's own facts; the plant's growth and
+    /// harvest facts stay on `cropTargets`.
+    /// </para>
+    /// </summary>
+    internal static IReadOnlyList<BridgeHoeDirtTarget> DiscoverHoeDirtTargets(Farmer player, GroundSurface? surfaces = null)
     {
         GameLocation? location = player.currentLocation;
-        if (location is null) return Array.Empty<BridgeClearHoeDirtTarget>();
+        if (location is null) return Array.Empty<BridgeHoeDirtTarget>();
         surfaces ??= GroundSurface.Of(location);
-        return ExecutionManager.NearestFirst(location.terrainFeatures.Pairs.Where(pair => IsPublishedTargetTileInRadius(player, (int)pair.Key.X, (int)pair.Key.Y, ExecutionManager.TargetDiscoveryRadius)
-            && pair.Value is StardewValley.TerrainFeatures.HoeDirt dirt && dirt.crop is null
-            && !(location.objects.TryGetValue(pair.Key, out StardewValley.Object? placed) && placed is StardewValley.Objects.IndoorPot)), player)
-            .Take(8).Select(pair =>
-            {
-                GroundSurface.Reading ground = surfaces.At((int)pair.Key.X, (int)pair.Key.Y);
-                return new BridgeClearHoeDirtTarget(ExecutionManager.BuildClearHoeDirtTargetId(location, (int)pair.Key.X, (int)pair.Key.Y), location.NameOrUniqueName, (int)pair.Key.X, (int)pair.Key.Y, Crop: false, Ground: true, ground.Surface, ground.Owner);
-            }).ToArray();
+        List<BridgeHoeDirtTarget> result = new();
+        foreach (KeyValuePair<Vector2, StardewValley.TerrainFeatures.TerrainFeature> pair in ExecutionManager.NearestFirst(
+            location.terrainFeatures.Pairs.Where(pair =>
+                IsPublishedTargetTileInRadius(player, (int)pair.Key.X, (int)pair.Key.Y, ExecutionManager.TargetDiscoveryRadius)
+                && pair.Value is StardewValley.TerrainFeatures.HoeDirt
+                && !(location.objects.TryGetValue(pair.Key, out StardewValley.Object? placed) && placed is StardewValley.Objects.IndoorPot)),
+            player))
+        {
+            if (result.Count >= 32) break;
+            StardewValley.TerrainFeatures.HoeDirt dirt = (StardewValley.TerrainFeatures.HoeDirt)pair.Value;
+            GroundSurface.Reading ground = surfaces.At((int)pair.Key.X, (int)pair.Key.Y);
+            string? fertilizer = dirt.fertilizer.Value;
+            result.Add(new BridgeHoeDirtTarget(
+                ExecutionManager.BuildHoeDirtTargetId(location, (int)pair.Key.X, (int)pair.Key.Y),
+                location.NameOrUniqueName,
+                (int)pair.Key.X,
+                (int)pair.Key.Y,
+                Watered: dirt.isWatered(),
+                Crop: dirt.crop is not null,
+                CropId: dirt.crop?.netSeedIndex.Value ?? dirt.crop?.indexOfHarvest.Value,
+                FertilizerId: string.IsNullOrWhiteSpace(fertilizer) ? null : fertilizer,
+                ground.Surface,
+                ground.Owner));
+        }
+        return result;
     }
 
     internal static IReadOnlyList<BridgeArtifactSpotTarget> DiscoverArtifactSpotTargets(Farmer player)
@@ -2377,15 +2404,14 @@ internal sealed partial class FarmhandTargetDiscovery
             {
                 if (y < 0) continue;
                 Vector2 tile = new(x, y);
-                // The engine's own occupancy read: `terrainFeatures[tile] as HoeDirt`, which is what `till_soil`
-                // refuses on and what `plant_seed` requires. Read once, so the row's state and the branch below
-                // cannot disagree.
-                bool hoeDirt = location.GetHoeDirtAtTile(tile) is not null;
-                if (!hoeDirt && !ExecutionManager.IsTillableTile(location, x, y))
+                // A SITE, NOT A TILE: a tile that is already tilled is not ground `till_soil` can open, so it is
+                // `hoeDirtTargets`' subject and this family must not name it a second time. The engine's own occupancy
+                // read is the test, the same one `till_soil` refuses on.
+                if (location.GetHoeDirtAtTile(tile) is not null || !ExecutionManager.IsTillableTile(location, x, y))
                     continue;
                 (int BlockX, int BlockY, int BlockW, int BlockH) block = blocks.Of(x, y);
                 GroundSurface.Reading ground = surfaces.At(x, y);
-                candidates.Add((Math.Max(Math.Abs(x - originX), Math.Abs(y - originY)), new BridgeSoilTile(x, y, hoeDirt, block.BlockX, block.BlockY, block.BlockW, block.BlockH, ground.Surface, ground.Owner)));
+                candidates.Add((Math.Max(Math.Abs(x - originX), Math.Abs(y - originY)), new BridgeSoilTile(x, y, block.BlockX, block.BlockY, block.BlockW, block.BlockH, ground.Surface, ground.Owner)));
             }
         }
         BridgeSoilTile[] ordered = candidates

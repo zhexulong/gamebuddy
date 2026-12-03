@@ -1516,8 +1516,10 @@ export function planWorkDescription(actions: readonly PublishedPlanAction[]): st
     "const door = (snapshot.warps ?? [])[0];\n" +
     "if (door) builder.enter_exit({ x: door.sourceX, y: door.sourceY });\n" +
     "// A BATCH IS A LOOP: guard each step on tile state:\n" +
+    "// `soilTiles` publishes only ground the Hoe admits, so every published tile is work; a tile that already\n" +
+    "// carries dirt belongs to `hoeDirtTargets` and never appears here:\n" +
     "for (const soil of snapshot.soilTiles) {\n" +
-    "  if (soil.hoeDirt !== true) builder.till_soil({ x: soil.x, y: soil.y, " +
+    "  builder.till_soil({ x: soil.x, y: soil.y, " +
     planExampleCharge("till_soil") +
     " });\n" +
     "}\n" +
@@ -1606,7 +1608,10 @@ export type PlanIterationCondition =
   | Readonly<{ publishedAsWork: string }>;
 
 export const PLAN_ITERATION_CONDITIONS: Readonly<Record<string, PlanIterationCondition>> = Object.freeze({
-  soilTiles: Object.freeze({ rowField: "hoeDirt" }),
+  soilTiles: Object.freeze({
+    publishedAsWork:
+      "`DiscoverSoilTiles` publishes only tiles `tillable` AND not already HoeDirt - a tile under the Hoe is skipped with `AlreadyTilled` rather than published (`farmhandtargetdiscovery.cs:DiscoverSoilTiles`), so every published row is ground the Hoe is still needed on",
+  }),
   cropTargets: Object.freeze({
     publishedAsWork:
       "`DiscoverCropTargets` answers only a crop whose `CropNeedsWater` holds - crop != null && needsWatering() && !isWatered() - and records `AlreadyWatered` instead of a row (`farmhandtargetdiscovery.cs:DiscoverCropTargets`), so every published row is a tile the Can is still needed on",
@@ -3614,16 +3619,6 @@ type PlanTargetRowRule = (
 ) => string | null;
 
 const PLAN_TARGET_ROW_RULES: Readonly<Record<string, PlanTargetRowRule>> = Object.freeze({
-  // `soilTiles` publishes every tile within the hoe's reach that is bare AND tillable, or already worked. THE FIELD IS NOT
-  // SPELLED HERE: `PLAN_ITERATION_CONDITIONS` is where the product states which row field says a tile still needs the
-  // work, and the plan recipe the companion reads renders its own loop guard from that entry
-  // (`if (soil.hoeDirt !== true) builder.till_soil({...})`). This refusal is that same guard, enforced instead of merely
-  // suggested - `round81` bought 25 `till_soil` nodes over a patch where every tile was already HoeDirt, and `round87b`
-  // bought 36 more.
-  soilTiles: (named, _rows, canonical, state) =>
-    planRowSaysTheWorkIsDone("soilTiles", named) && !planStepClearsTheHoeDirt(canonical, state)
-      ? `plan_script_target_already_tilled:soilTiles:${planNamedPlace(canonical)}`
-      : null,
   shopTargets: (named, rows, canonical, _state, snapshot) =>
     planCounterRefusal(named, rows, canonical) ?? planUnaffordablePurchaseRefusal(named, canonical, snapshot),
 });
@@ -3642,13 +3637,6 @@ const PLAN_TARGET_ROW_RULES: Readonly<Record<string, PlanTargetRowRule>> = Objec
  * </p>
  */
 export const PLAN_GUARDED_FAMILIES: readonly string[] = Object.freeze(Object.keys(PLAN_TARGET_ROW_RULES).sort());
-
-/** Whether the family's own published loop guard excludes this row - the row field `PLAN_ITERATION_CONDITIONS` names. */
-function planRowSaysTheWorkIsDone(familyName: string, row: PlanTargetRow): boolean {
-  const condition = PLAN_ITERATION_CONDITIONS[familyName];
-  if (condition === undefined || !("rowField" in condition)) return false;
-  return row[condition.rowField] === true;
-}
 
 /**
  * The counter she named sells something the item she means is not, and a counter in the same room sells it.
@@ -3745,15 +3733,6 @@ function planUnaffordablePurchaseRefusal(
   if (!Number.isSafeInteger(total)) return null;
   if (total <= money) return null;
   return `plan_script_unaffordable_purchase:${itemId}:${String(unitPrice)}x${String(quantity)}=${String(total)}>money:${String(money)}`;
-}
-
-/**
- * Whether an earlier step in this program takes the hoe dirt off the tile this one names, so the row's `hoeDirt` is not
- * the state the step will find (`clear_hoedirt` then `till_soil` on one tile is a plan the body runs, not a mistake).
- */
-function planStepClearsTheHoeDirt(canonical: Readonly<Record<string, PlanArgument>>, state: PlanScriptState): boolean {
-  const tile = tileKeyOf(canonical);
-  return tile !== null && planProducerNodeOnTile(state, tile)?.actionId === "clear_hoedirt";
 }
 
 /**

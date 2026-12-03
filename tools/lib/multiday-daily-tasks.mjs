@@ -338,7 +338,7 @@ const SCENARIO_TASK_PRECONDITIONS = Object.freeze({
   // The house is arranged out of what can be crafted and what is already standing in it.
   home_and_hearth: sig(rowsOf(["craftingRecipeTargets", "worldObjectTargets"])),
   // Clearing is `break_resource_clump`, and putting something away needs something standing there to put away.
-  tidy_and_repair: sig(rowsOf(["debrisTargets"]), rowsOf(["worldObjectTargets", "clearHoeDirtTargets"])),
+  tidy_and_repair: sig(rowsOf(["debrisTargets"]), rowsOf(["worldObjectTargets", "hoeDirtTargets"])),
   forage_and_trees: sig(rowsOf(["forageTargets"]), rowsOf(["shakeTreeTargets", "treeChopSourceTargets"])),
   furnish_and_arrange: sig(rowsOf(["worldObjectTargets"]), rowsOf(["colorTargets"])),
 });

@@ -53,7 +53,7 @@ function createFake({ evidenceDetail = EVIDENCE } = {}) {
     activeExecution: null,
     capabilities: CAPABILITIES,
     toolSlots: [{ label: "(T)Pickaxe", slot: 14 }],
-    clearHoeDirtTargets: cleared ? [] : [target],
+    hoeDirtTargets: cleared ? [] : [target],
   });
   const client = {
     state: { catalogRegistrations: publishedActionRegistrations(), snapshot: snapshotOf() },
@@ -119,8 +119,8 @@ test("clear-hoedirt runner passes with one live hoe-dirt target and a pickaxe", 
   assert.equal(result.evidence.hoedirt_present_before, "true");
   assert.equal(result.evidence.hoedirt_present_after, "false");
   assert.equal(result.evidence.removed, "true");
-  assert.equal(result.before.clearHoeDirtTargets, 1);
-  assert.equal(result.after.clearHoeDirtTargets, 0);
+  assert.equal(result.before.hoeDirtTargets, 1);
+  assert.equal(result.after.hoeDirtTargets, 0);
 });
 
 test("clear-hoedirt runner blocks on mismatched native evidence", async () => {

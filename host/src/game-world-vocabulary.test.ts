@@ -1043,19 +1043,18 @@ test("a_row_states_the_state_its_producer_carries: every row states the state it
   );
 });
 
-test("a_row_states_the_state_its_producer_carries: the soil family is the place-and-state class, and it states it", () => {
-  // THE SOIL ROW IS A PLACE, A STATE AND A FRAME. `hoeDirt` is the state, and the four `block*` numbers are the strip the
-  // tile belongs to - a frame, the same class `w`/`h` belong to, and not a second state the line owes a word beside every
-  // tile (that repetition is why `blockSuffix` prints one box for the whole strip). So the judgement this case makes is
-  // about the STATE: `hoeDirt` is the one statable field the row carries, and the derived place-and-state class may no
-  // longer contain the family - membership is INCLUSION-checked, never equality, so a family that joins or leaves the
-  // class is judged by the gate above rather than frozen here.
+test("a_row_states_the_state_its_producer_carries: the soil family is a SITE now, and the tilled tile states its own state", () => {
+  // THE SOIL ROW IS A PLACE AND A FRAME NOW, not a state: `soilTiles` names ground a hoe can open, so a tilled tile is
+  // `hoeDirtTargets`' subject and this family never publishes one. The four `block*` numbers are the strip the tile belongs
+  // to - a frame, not a state - so the statable field left is the ground itself (`surface`). The derived place-and-state
+  // class is INCLUSION-checked, never equality, so a family that leaves it is judged by the gate above rather than frozen
+  // here.
   const fields = wireRowFields().get("soilTiles");
   assert.ok(fields !== undefined, "blocked: the wire publishes no soilTile row record");
   assert.deepEqual(
     statableFieldsOf(fields),
-    ["hoeDirt", "surface"],
-    "a row's states are `hoeDirt` and the ground it stands on; the strip's box is a frame and a frame is not a state",
+    ["surface"],
+    "the ground a site stands on is the one state the row carries; the strip's box is a frame, and whether the tile is already tilled is `hoeDirtTargets`' fact",
   );
   const derived = placeAndStateFamilies(wireRowFields());
   assert.ok(
@@ -1065,14 +1064,14 @@ test("a_row_states_the_state_its_producer_carries: the soil family is the place-
   const line = nearbyTargetFamilies({
     tile: { x: 62, y: 18 },
     soilTiles: [
-      { x: 62, y: 18, hoeDirt: true },
-      { x: 62, y: 19, hoeDirt: false },
+      { x: 62, y: 18 },
+      { x: 62, y: 19 },
       { x: 62, y: 20 },
     ],
   } as unknown as Snapshot).find((entry) => entry.family === "soilTiles");
   assert.equal(
     line?.rendered,
-    "地块 (62,18) 已锄 (62,19) (62,20)",
+    "地块 (62,18) (62,19) (62,20)",
     "each hoed row prints its presence word while unhoed and unmeasured rows stay sparse",
   );
   assert.equal(
@@ -1101,7 +1100,7 @@ test("a soil row's connected strip prints once, and a one-tile strip stays silen
   } as unknown as Snapshot).find((entry) => entry.family === "soilTiles");
   assert.equal(
     strip?.rendered,
-    "地块 (62,18) (63,18) (64,18) 已锄 块 3×20@(62,17)",
+    "地块 (62,18) (63,18) (64,18) 块 3×20@(62,17)",
     `the strip prints once, after the tiles it contains: ${String(strip?.rendered)}`,
   );
   const single = nearbyTargetFamilies({
@@ -1116,8 +1115,8 @@ test("a soil row's connected strip prints once, and a one-tile strip stays silen
 });
 
 /**
- * THE ROUND98 ROW, and the reason the surface prints BEFORE the state: the greenhouse's stone doorstep and a field tile
- * are the same `soilTiles` row to a reader who only sees `已锄 true`.
+ * THE ROUND98 ROW, and the reason the ground is ON the site row at all: the greenhouse's stone doorstep and a field tile
+ * would be the same row to a reader who cannot see which ground it is.
  *
  * Measured `round98` (2026-11-23): the doorstep at `29,17` answered `hoeDirt: true, crop: null` exactly as a plot does,
  * a cauliflower grew there, and the companion then sowed on the bare dirt it left (`plan_507`). The ground was a doorway
@@ -1132,13 +1131,13 @@ test("a soil row prints the ground it stands on before its state, and the buildi
     soilTiles: [
       { x: 29, y: 17, hoeDirt: true, surface: "stone", surfaceOwner: "Greenhouse" },
       { x: 29, y: 20, hoeDirt: true, surface: "dirt" },
-      { x: 29, y: 21, hoeDirt: false, surface: "not_measured:29,21:off_map" },
-      { x: 29, y: 22, hoeDirt: false },
+      { x: 29, y: 21, surface: "not_measured:29,21:off_map" },
+      { x: 29, y: 22 },
     ],
   } as unknown as Snapshot).find((entry) => entry.family === "soilTiles");
   assert.equal(
     line?.rendered,
-    "地块 (29,17) 石地(温室) 已锄 (29,20) 泥地 已锄 (29,21) not_measured:29,21:off_map (29,22)",
+    "地块 (29,17) 石地(温室) (29,20) 泥地 (29,21) not_measured:29,21:off_map (29,22)",
     `the surface decides, so it prints before the state it explains: ${String(line?.rendered)}`,
   );
   // THE PLANTING FAMILY CARRIES THE SAME WORD OFF THE SAME FIELD, family-neutrally: a suffix that needed a per-family
@@ -1200,7 +1199,7 @@ test("every tilled-tile family prints its ground, not only the two that carried 
         ...doorstep,
       },
     ],
-    clearHoeDirtTargets: [{ targetId: "clear_1", location: "Farm", crop: false, ground: true, ...doorstep }],
+    hoeDirtTargets: [{ targetId: "hoedirt_1", location: "Farm", watered: false, crop: false, ...doorstep }],
     artifactSpotResultTargets: [{ targetId: "dug_1", location: "Farm", crop: false, ground: true, ...doorstep }],
   } as unknown as Snapshot);
   const rendered = new Map(families.map((entry) => [entry.family, entry.rendered]));
@@ -1209,7 +1208,7 @@ test("every tilled-tile family prints its ground, not only the two that carried 
     [
       ["cropTargets", "作物 花椰菜 (29,17) 需镰刀 石地(温室)"],
       ["fertilizerTargets", "可施肥的地 (29,17) 石地(温室)"],
-      ["clearHoeDirtTargets", "可清的地块 (29,17) 石地(温室)"],
+      ["hoeDirtTargets", "地块 (29,17) 石地(温室)"],
       ["artifactSpotResultTargets", "挖开过的土堆 (29,17) 石地(温室)"],
     ],
     `every family that publishes a HoeDirt fact says which ground it is about: ${JSON.stringify(Object.fromEntries(rendered))}`,

@@ -5130,9 +5130,10 @@ function wireRowFieldNames(family: string): readonly string[] {
 function unprintedGuardFindings(
   reading: IteratedFamilyReading,
   printed: Readonly<Record<string, Readonly<{ field: string; label: string }>>> = ROW_STATE_FIELDS,
+  conditions: Readonly<Record<string, PlanIterationCondition>> = PLAN_ITERATION_CONDITIONS,
 ): readonly string[] {
   return reading.families.flatMap((family) => {
-    const entry = PLAN_ITERATION_CONDITIONS[family];
+    const entry = conditions[family];
     if (entry === undefined || !("rowField" in entry)) return [];
     const field = printed[family]?.field;
     if (field === entry.rowField) return [];
@@ -5255,24 +5256,25 @@ test("round81_composition: the recipe's own soil loop writes no till node over a
   // THE PATCH `plan_35` WAS WRITTEN FOR: 39 tiles, 13 by 3. It was cut to ten while the receiver refused a program above
   // 32 edges (`too_many_edges`), and ten short rows kept the fixture under a bound that has nothing to do with how much
   // ground a plan may work. The patch is the measurement's own size again.
-  const patch = (hoeDirt: boolean) =>
+  // THE TWO READINGS THE SPLIT MAKES POSSIBLE, instead of one family claiming both states: a site family that names
+  // the worked patch (nothing to do) and one that names the bare patch (39 tills).
+  const patch = () =>
     Array.from({ length: 39 }, (_, index) => ({
       x: 58 + (index % 13),
       y: 18 + Math.floor(index / 13),
-      hoeDirt,
       blockX: 58,
       blockY: 18,
       blockW: 13,
       blockH: 3,
     }));
-  const worked = compile(loop, { enabledActionIds: ["till_soil"], soilTiles: patch(true) });
+  const worked = compile(loop, { enabledActionIds: ["till_soil"], soilTiles: [] });
   assert.equal(worked.status, "refused", "a patch already under the Hoe is a loop with nothing to do");
   assert.equal(
     refusalOf(worked),
     "plan_script_empty_no_builder_call",
     "and the answer says so by name rather than submitting an empty programme",
   );
-  const bare = compile(loop, { enabledActionIds: ["till_soil"], soilTiles: patch(false) });
+  const bare = compile(loop, { enabledActionIds: ["till_soil"], soilTiles: patch() });
   assert.notEqual(
     bare.status,
     "refused",
@@ -5292,14 +5294,22 @@ test("a_row_a_plan_iterates_says_when_iterating_it_is_work is red on a bare fami
     ["cropTargets", "soilTiles"],
     "a family iterated by the recipe with no declared condition is named by the gate",
   );
-  // The guard taken out of the example is the row condition gone from the text, and the family whose state it tested is
-  // named - which is what makes this a reading of the recipe rather than of the table beside it.
-  const unguarded = description.replace("if (soil.hoeDirt !== true) ", "");
-  assert.notEqual(unguarded, description, "the example guards the soil loop over the row's own state");
+  // A DECLARED `rowField` CONDITION THE TEXT DOES NOT CARRY IS THE OTHER HALF: this is what a family that demands a
+  // guard would look like beside the one the recipe writes unguarded - the reading names the family, and it is the text
+  // that decides, not the table.
   assert.deepEqual(
-    iteratedFamilyReading(unguarded).bare,
-    ["soilTiles"],
-    "deleting the guard from the recipe leaves the family it guarded with no condition, and the gate says which",
+    unprintedGuardFindings(
+      iteratedFamilyReading(description),
+      {},
+      {
+        ...PLAN_ITERATION_CONDITIONS,
+        soilTiles: { rowField: "hoeDirt" },
+      },
+    ),
+    [
+      "a_row_a_plan_iterates_says_when_iterating_it_is_work:soilTiles:hoeDirt (the recipe guards on it and a row prints no state at all)",
+    ],
+    "a declared guard no family state prints is named by family and field",
   );
   // An entry cannot outlive its loop.
   assert.deepEqual(
@@ -5312,10 +5322,8 @@ test("a_row_a_plan_iterates_says_when_iterating_it_is_work is red on a bare fami
   // shape, and the reading names the family and the field the guard asks about.
   assert.deepEqual(
     unprintedGuardFindings(iteratedFamilyReading(description), { colorTargets: { field: "color", label: "色" } }),
-    [
-      "a_row_a_plan_iterates_says_when_iterating_it_is_work:soilTiles:hoeDirt (the recipe guards on it and a row prints no state at all)",
-    ],
-    "a loop whose guarded state no row prints is the composition defect itself, named by family and field",
+    [],
+    "no family the recipe iterates guards on a field now: the site family carries its condition in its publication",
   );
   // And a `publishedAsWork` reason has to cite Mod source in the one spelling that can be resolved.
   assert.match(

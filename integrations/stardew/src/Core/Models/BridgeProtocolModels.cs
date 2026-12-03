@@ -305,7 +305,6 @@ public sealed record FarmhandPolicyIdentityWire(string Value, long CapabilityRev
 public sealed record BridgeSoilTile(
     int X,
     int Y,
-    bool HoeDirt,
     int BlockX,
     int BlockY,
     int BlockW,
@@ -656,13 +655,24 @@ public sealed record BridgeArtifactSpotResultTarget(
     string Surface,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? SurfaceOwner = null);
 
-public sealed record BridgeClearHoeDirtTarget(
+/// <summary>
+/// One tilled tile's OWN STATE: whether it is watered, what crop stands on it, what fertilizer it was given.
+///
+/// THE TILE IS AN ENTITY, NOT AN OCCUPANT OF ONE. `clear_hoedirt` turns the tile back into ground and `water_crop` wets it;
+/// both answer to this row, which says what the tile is now. It replaced `clearHoeDirtTargets`, whose rows existed only for
+/// a crop-free tile, so a companion that wanted to water could not see the tile it had just planted. The occupant's
+/// identity travels as `Crop`/`CropId` and the tile's own `HoeDirt.fertilizer` as `FertilizerId` (the fact
+/// `fertilize_tile` refuses on); the crop's growth and harvest facts stay on `cropTargets`.
+/// </summary>
+public sealed record BridgeHoeDirtTarget(
     string TargetId,
     string Location,
     int X,
     int Y,
+    bool Watered,
     bool Crop,
-    bool Ground,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? CropId,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? FertilizerId,
     string Surface,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? SurfaceOwner = null);
 
@@ -1113,7 +1123,7 @@ public sealed record BridgeSnapshot(
     IReadOnlyList<BridgeBaitCrabPotResultTarget>? BaitCrabPotResultTargets,
     IReadOnlyList<BridgeDebrisTarget>? DebrisTargets,
     IReadOnlyList<BridgeRockSourceTarget>? RockSourceTargets,
-    IReadOnlyList<BridgeClearHoeDirtTarget>? ClearHoeDirtTargets,
+    IReadOnlyList<BridgeHoeDirtTarget>? HoeDirtTargets,
     IReadOnlyList<BridgeArtifactSpotTarget>? ArtifactSpotTargets,
     IReadOnlyList<BridgeArtifactSpotResultTarget>? ArtifactSpotResultTargets,
     int? ArtifactSpotFarmSourceCount,

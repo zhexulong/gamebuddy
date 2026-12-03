@@ -1087,13 +1087,11 @@ export const TARGET_FAMILY_LABELS: Readonly<Record<string, string>> = Object.fre
   baitCrabPotResultTargets: "投过饵的蟹笼",
   debrisTargets: "杂草碎石",
   rockSourceTargets: "石头",
-  clearHoeDirtTargets: "可清的地块",
-  // NOT `可锄的地块`. This family publishes BOTH soil states - `hoeDirt` true for a tile that already carries dirt (the
-  // `plant_seed`/`fertilize_tile`/`water_crop` target, and the record of work done) and false for ground the Hoe still
-  // admits - so a family-level word claiming the ground can be hoed is the block contradicting its own rows. Measured
-  // `round80`: a worked 10x3 block published 30 rows, all `hoeDirt: true`, and the line printed 「可锄的地块 (62,18) …」
-  // over them; she was told to till what she had tilled, and `till_soil` answered `soil_already_tilled` 54 times in
-  // eighteen minutes. The family word now states the ground and nothing else, and each row states which state it is in
+  hoeDirtTargets: "地块",
+  // THE SITE, NOT THE TILE. This family publishes ground the Hoe still admits, so a tilled tile is never one of its
+  // rows - that is `hoeDirtTargets`' subject. Measured `round80`: the family used to publish BOTH states, a worked 10x3
+  // block answered thirty rows of `hoeDirt: true`, and the line printed 「可锄的地块 (62,18) …」 over a block already under
+  // the Hoe; she tilled it again and `till_soil` answered `soil_already_tilled` 54 times in eighteen minutes.
   // (`ROW_STATE_FIELDS`).
   soilTiles: "地块",
   artifactSpotTargets: "可疑的土堆",
@@ -1250,6 +1248,7 @@ export const PER_TURN_OMITTED_TARGET_FAMILIES: Readonly<Record<string, string>> 
 /** High-signal ambient spatial families reported on `这一带没有：` when published empty in `<world-state>`. */
 export const WORLD_STATE_EMPTY_SUMMARY_FAMILIES: ReadonlySet<string> = new Set([
   "soilTiles",
+  "hoeDirtTargets",
   "cropTargets",
   "seedTargets",
   "waterTargets",
@@ -1415,21 +1414,10 @@ export const SURFACE_LABELS: Readonly<Record<string, string>> = Object.freeze({
  */
 export const ROW_STATE_FIELDS: Readonly<Record<string, Readonly<{ field: string; label: string }>>> = Object.freeze({
   colorTargets: Object.freeze({ field: "color", label: "色" }),
-  // THE LABEL NAMES THE STATE THE FIELD CARRIES, IN THE WORDS OF THE DECISION MADE AT THAT ROW. `hoeDirt: true` is a tile
-  // already under the Hoe - nothing left to till, and the `plant_seed` / `fertilize_tile` / `water_crop` target; `false` is
-  // the ground the Hoe still admits. The value is the wire's own boolean and stays so; only the word beside it is chosen,
-  // and `已锄` is the Mod's own word for the state (`soil_already_tilled`, `settled_by=engine_flag:hoedirt=present`) and
-  // the one the plan recipe's guard asks in (`if (soil.hoeDirt !== true)`).
-  //
-  // IT WAS `可种植`, AND THAT WORD WAS THE REMAINING HALF OF `round80`'s DEFECT. Measured `round81` (2026-11-20, first
-  // three minutes): `plan_35` wrote 25 `till_soil` nodes over a 13x3 patch whose every tile was already HoeDirt, and all 25
-  // settled `succeeded` - the settlement proves the postcondition and is right, which leaves the 25 node executions bought
-  // for nothing. The rows she read said `可种植 true`: a word about PLANTING, beside a planting family of its own
-  // (`seedTargets` is `可播种的地`), answering nothing about the Hoe, while this family's role in a plan is `till_soil`'s
-  // target list and the recipe's only guard is `hoeDirt`. The family word stays `地块` (`TARGET_FAMILY_LABELS`) so nothing
-  // claims the whole family is hoed - that was `round80`'s half, and `已锄 false` says bare ground as plainly as
-  // `可种植 false` did.
-  soilTiles: Object.freeze({ field: "hoeDirt", label: "已锄" }),
+  // THE TILE'S OWN STATE, ON THE FAMILY THAT PUBLISHES TILES. `watered` is the one state word the line adds; `crop` and
+  // `fertilizerId` are facts other families already speak about (a crop row carries the plant, `fertilizerTargets` the
+  // offer), so printing them again here would be a second spelling. The site family has no state of its own any more -
+  // `soilTiles` names ground the Hoe still admits, and a tilled tile is this family's row.
 });
 
 /**
@@ -1578,6 +1566,16 @@ function cropTargetSuffix(candidate: Record<string, unknown>): string {
   return joinRowStateWords(parts);
 }
 
+function hoeDirtSuffix(candidate: Record<string, unknown>): string {
+  const parts: string[] = [];
+  // BOTH STATES THE TILE DECIDES, in the words the actions use: a watered tile is what `water_crop` refuses, and a tile
+  // with a crop on it is what `clear_hoedirt` requires and `plant_seed` refuses. Every boolean the row publishes prints,
+  // which is the rule `a_row_states_the_state_its_producer_carries` holds this line to.
+  if (candidate.watered === true) parts.push("已浇水");
+  if (candidate.crop === true) parts.push("有作物");
+  return joinRowStateWords(parts);
+}
+
 function crabPotSuffix(candidate: Record<string, unknown>): string {
   const parts: string[] = [];
   // ONE ROW STATES WHICH OF THE THREE STATES THE POT IS IN. The two families this replaced could only say why a pot was
@@ -1628,6 +1626,7 @@ const ROW_FAMILY_SUFFIXES: Readonly<Record<string, (row: Record<string, unknown>
   fenceGateTargets: openStateSuffix,
   animalDoorTargets: openStateSuffix,
   cropTargets: cropTargetSuffix,
+  hoeDirtTargets: hoeDirtSuffix,
   crabPotTargets: crabPotSuffix,
   treeChopSourceTargets: treeChopSuffix,
   farmBuildingTargets: farmBuildingSuffix,

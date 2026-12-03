@@ -381,7 +381,7 @@ test("language-neutral schema and Host share closed shapes for every published s
         health: 3,
       },
     ],
-    ["clearHoeDirtTargets", { targetId: "dirt_deadbeef", location: "Farm", x: 10, y: 12, crop: false, ground: true }],
+    ["hoeDirtTargets", { targetId: "dirt_deadbeef", location: "Farm", x: 10, y: 12, watered: false, crop: false }],
     [
       "artifactSpotTargets",
       {
@@ -1130,9 +1130,7 @@ test("language-neutral schema validates exact clear_hoedirt request arguments an
       seasonIndex: 0,
       year: 1,
       weather: "sunny",
-      clearHoeDirtTargets: [
-        { targetId: "hoedirt_deadbeef", location: "Farm", x: 10, y: 12, crop: false, ground: true },
-      ],
+      hoeDirtTargets: [{ targetId: "hoedirt_deadbeef", location: "Farm", x: 10, y: 12, watered: false, crop: false }],
     },
   };
   assert.equal(validate(snapshot), true, JSON.stringify(validate.errors));
@@ -1141,8 +1139,16 @@ test("language-neutral schema validates exact clear_hoedirt request arguments an
       ...snapshot,
       payload: {
         ...(snapshot.payload as Record<string, unknown>),
-        clearHoeDirtTargets: [
-          { targetId: "hoedirt_deadbeef", location: "Farm", x: 10, y: 12, crop: false, ground: true, unexpected: true },
+        hoeDirtTargets: [
+          {
+            targetId: "hoedirt_deadbeef",
+            location: "Farm",
+            x: 10,
+            y: 12,
+            watered: false,
+            crop: false,
+            unexpected: true,
+          },
         ],
       },
     }),
@@ -1153,9 +1159,7 @@ test("language-neutral schema validates exact clear_hoedirt request arguments an
       ...snapshot,
       payload: {
         ...(snapshot.payload as Record<string, unknown>),
-        clearHoeDirtTargets: [
-          { targetId: "hoedirt_deadbeef", location: "Farm", x: 10, y: 12, crop: true, ground: true },
-        ],
+        hoeDirtTargets: [{ targetId: "hoedirt_deadbeef", location: "Farm", x: 10, y: 12, watered: false, crop: true }],
       },
     }),
     false,

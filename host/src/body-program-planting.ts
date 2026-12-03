@@ -9,10 +9,10 @@
  * </p>
  *
  * <p>
- * THE FIELD THAT DOES NOT ANSWER IT IS `hoeDirt`. `soilTiles` publishes BOTH soil states, `hoeDirt: true` means "a HoeDirt
- * is here" - the record of work already done - and a crop does not change it. So the one soil word the product declares
- * covers "tilled" and, wrongly, "sowable"; the guard that reads it is a TILL guard, and no reading of that family can
- * decide a sowing. The field that does answer it is `seedTargets`: `DiscoverSeedTargets` publishes a row only where
+ * THE FAMILY THAT COULD NOT ANSWER IT IS `soilTiles`: it publishes ground the Hoe still admits, so a tilled tile is
+ * never one of its rows and the family says nothing at all about a tile that already carries dirt. The tilled tile itself
+ * is `hoeDirtTargets`' row - `crop` there says whether a plant stands on it - and the family that answers "may I sow
+ * here" is `seedTargets`: `DiscoverSeedTargets` publishes a row only where
  * `dirt.crop is null` and `canPlantThisSeedHere` holds (`farmhandexecutioncontroller.targetdiscovery.cs:1417-1419`), and a
  * `HoeDirt` holds ONE crop.
  * </p>

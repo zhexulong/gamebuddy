@@ -94,7 +94,7 @@ internal sealed class FarmhandForEachFarmWorld : IFarmhandForEachWorld
         ["woodFenceTargets"] = ReaderAbsentRefusal,
         ["crabPotPlacementTargets"] = ReaderAbsentRefusal,
         ["worldObjectTargets"] = ReaderAbsentRefusal,
-        ["clearHoeDirtTargets"] = ReaderAbsentRefusal,
+        ["hoeDirtTargets"] = ReaderAbsentRefusal,
         ["artifactSpotTargets"] = ReaderAbsentRefusal,
         ["refillWateringCanTargets"] = ReaderAbsentRefusal,
         ["waterTargets"] = ReaderAbsentRefusal,

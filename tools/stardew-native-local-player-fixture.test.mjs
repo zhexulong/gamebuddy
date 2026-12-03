@@ -1586,7 +1586,7 @@ test("native-local clear-hoedirt fixture establishes only the intact empty groun
   );
   assert.match(
     protocol,
-    /BridgeClearHoeDirtTarget\(string TargetId, string Location, int X, int Y, bool Crop, bool Ground\)/,
+    /BridgeHoeDirtTarget\(string TargetId, string Location, int X, int Y, bool Crop, bool Ground\)/,
   );
   const session = await readFile(new URL("../integrations/stardew/BridgeSession.cs", import.meta.url), "utf8");
   // Per-action argument validation moved out of BridgeSession's inline chain into

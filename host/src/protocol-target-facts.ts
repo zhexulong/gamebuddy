@@ -735,18 +735,36 @@ export function isArtifactSpotTargetFact(value: unknown): boolean {
   );
 }
 
-export function isClearHoeDirtTargetFact(value: unknown): boolean {
+export function isHoeDirtTargetFact(value: unknown): boolean {
   return (
     isRecord(value) &&
-    hasOnlyKeys(value, ["targetId", "location", "x", "y", "crop", "ground", "surface", "surfaceOwner"]) &&
+    hasOnlyKeys(value, [
+      "targetId",
+      "location",
+      "x",
+      "y",
+      "watered",
+      "crop",
+      "cropId",
+      "fertilizerId",
+      "surface",
+      "surfaceOwner",
+    ]) &&
     isOpaqueId(value.targetId) &&
     typeof value.location === "string" &&
     value.location.length > 0 &&
     value.location.length <= 128 &&
     isTileCoordinate(value.x) &&
     isTileCoordinate(value.y) &&
-    value.crop === false &&
-    value.ground === true &&
+    typeof value.watered === "boolean" &&
+    typeof value.crop === "boolean" &&
+    // The occupant id is present EXACTLY when something stands on the tile: a row may not claim a crop and name none, and
+    // may not name one on an empty tile.
+    (value.cropId === undefined ||
+      (typeof value.cropId === "string" && value.cropId.length > 0 && value.cropId.length <= 128)) &&
+    (value.crop === true) === (value.cropId !== undefined) &&
+    (value.fertilizerId === undefined ||
+      (typeof value.fertilizerId === "string" && value.fertilizerId.length > 0 && value.fertilizerId.length <= 128)) &&
     isSurfaceWord(value.surface) &&
     isSurfaceOwner(value.surfaceOwner)
   );

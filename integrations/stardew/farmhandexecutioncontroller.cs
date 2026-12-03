@@ -1168,6 +1168,7 @@ this.navigationApproachNative is null && this.navigationLifecycleTestAuthorizati
         };
     }
 
+    private static readonly string[] HoeDirtFamilyCapabilities = ["clear_hoedirt", "water_crop"];
     private static readonly (string Capability, string Family)[] ExclusionReportingCapabilities =
     {
         ("chop_tree", "treeChopSourceTargets"),
@@ -1203,10 +1204,8 @@ this.navigationApproachNative is null && this.navigationLifecycleTestAuthorizati
             return CreateWorldNotReadyBridgeSnapshot(capabilityPublication);
         BridgeActiveExecution? activeExecution = this.DescribeActiveExecution();
         DiscoveryExclusionRecorder discoveryExclusions = new();
-        // WHAT THIS OBSERVATION COSTS TO ASK THE GROUND, answered once and shared: every row about a tilled tile decides
-        // from the surface under it - `soilTiles`, `seedTargets`, `cropTargets`, `fertilizerTargets`,
-        // `clearHoeDirtTargets` - the answer is cached for this snapshot's lifetime only, and the line below states the
-        // millisecond price on the game thread.
+        // WHAT THIS OBSERVATION COSTS TO ASK THE GROUND, answered once for every row about a tilled tile and cached
+        // for this snapshot only; the line below states the millisecond price on the game thread.
         GroundSurface groundSurface = GroundSurface.Of(player.currentLocation);
         bool harvestAdvertised = advertisedCapabilities.Contains("harvest_crop", StringComparer.Ordinal);
         bool scytheCropAdvertised = advertisedCapabilities.Contains("scythe_crop", StringComparer.Ordinal);
@@ -1215,6 +1214,7 @@ this.navigationApproachNative is null && this.navigationLifecycleTestAuthorizati
             || advertisedCapabilities.Contains("bait_crab_pot", StringComparer.Ordinal);
         bool containerActionsAdvertised = advertisedCapabilities.Contains("chest_store", StringComparer.Ordinal)
             || advertisedCapabilities.Contains("chest_retrieve", StringComparer.Ordinal);
+        bool hoeDirtObjectAdvertised = HoeDirtFamilyCapabilities.Any(entry => advertisedCapabilities.Contains(entry, StringComparer.Ordinal));
         IReadOnlyList<BridgeChestState>? chests = containerActionsAdvertised ? FarmhandTargetDiscovery.DiscoverChestStates(player) : null;
         BridgeChestsSummary? chestsSummary = containerActionsAdvertised ? SummarizeChests(player) : null;
         int soilTilesOmitted = 0;
@@ -1307,7 +1307,7 @@ this.navigationApproachNative is null && this.navigationLifecycleTestAuthorizati
             advertisedCapabilities.Contains("bait_crab_pot", StringComparer.Ordinal) ? this.DiscoverBaitCrabPotResultTargets(player) : null,
             advertisedCapabilities.Contains("break_resource_clump", StringComparer.Ordinal) ? FarmhandTargetDiscovery.DiscoverDebrisTargets(player, discoveryExclusions) : null,
             advertisedCapabilities.Contains("break_rock", StringComparer.Ordinal) ? FarmhandTargetDiscovery.DiscoverRockSourceTargets(player) : null,
-            advertisedCapabilities.Contains("clear_hoedirt", StringComparer.Ordinal) ? FarmhandTargetDiscovery.DiscoverClearHoeDirtTargets(player, groundSurface) : null,
+            hoeDirtObjectAdvertised ? FarmhandTargetDiscovery.DiscoverHoeDirtTargets(player, groundSurface) : null,
             advertisedCapabilities.Contains("dig_artifact_spot", StringComparer.Ordinal) ? FarmhandTargetDiscovery.DiscoverArtifactSpotTargets(player) : null,
             advertisedCapabilities.Contains("dig_artifact_spot", StringComparer.Ordinal) ? this.DiscoverArtifactSpotResultTargets(player) : null,
             advertisedCapabilities.Contains("dig_artifact_spot", StringComparer.Ordinal) ? CountArtifactSpotFarmSources() : null,
@@ -1649,7 +1649,7 @@ this.navigationApproachNative is null && this.navigationLifecycleTestAuthorizati
         WateringCanFacts: null, RefillWateringCanTargets: null, ForageTargets: null, ItemTargets: null, CropTargets: null, PetBowlTargets: null, SlimeHutchTroughTargets: null,
         SeedTargets: null, FertilizerTargets: null, WoodFenceTargets: null, WoodFenceResultTargets: null,
         CrabPotPlacementTargets: null, CrabPotResultTargets: null, CrabPotTargets: null, BaitCrabPotResultTargets: null,
-        DebrisTargets: null, RockSourceTargets: null, ClearHoeDirtTargets: null, ArtifactSpotTargets: null,
+        DebrisTargets: null, RockSourceTargets: null, HoeDirtTargets: null, ArtifactSpotTargets: null,
         ArtifactSpotResultTargets: null, ArtifactSpotFarmSourceCount: null, MachineTargets: null,
         TreeChopSourceTargets: null, TreeChopResultTargets: null, TreeStumpTargets: null, TreeSaplingTargets: null, WeedTargets: null, GrassTargets: null, BushTargets: null, FruitTreeTargets: null, ShakeTreeTargets: null, PedestalTargets: null, FenceGateTargets: null, CaskTargets: null, MannequinTargets: null, SignTargets: null, SiloTargets: null, LanternSlots: null, NpcRelationshipTargets: null, VillagerWhereabouts: null, HarvestWhereabouts: null, WateringWhereabouts: null, PetTargets: null, FarmAnimalPetTargets: null,
         AnimalProductTargets: null, FeedTroughTargets: null, Chests: null, ChestsSummary: null, InventoryItemFacts: null, FoodTargets: null,
@@ -1933,6 +1933,7 @@ this.navigationApproachNative is null && this.navigationLifecycleTestAuthorizati
             ["worldObjectTargets"] = (player, x, y) => FarmhandTargetDiscovery.DiscoverWorldObjectTargets(player, out _).FirstOrDefault(row => row.X == x && row.Y == y)?.TargetId,
             ["debrisTargets"] = (player, x, y) => FarmhandTargetDiscovery.DiscoverDebrisTargets(player, null).FirstOrDefault(row => row.X == x && row.Y == y)?.TargetId,
             ["cropTargets"] = (player, x, y) => FarmhandTargetDiscovery.DiscoverCropTargets(player, new DiscoveryExclusionRecorder()).FirstOrDefault(row => row.X == x && row.Y == y)?.TargetId,
+            ["hoeDirtTargets"] = (player, x, y) => FarmhandTargetDiscovery.DiscoverHoeDirtTargets(player).FirstOrDefault(row => row.X == x && row.Y == y)?.TargetId,
             // A standing tree and its stump are named by the refusal as occupants (`TileOccupantKind.Tree`), and both are
             // cleared by an action with a family of its own. `OccupantAt` names no tree today - a chop addresses the
             // trunk through its own family - so these two answer for the vocabulary the gate holds this map against
@@ -2037,10 +2038,13 @@ this.navigationApproachNative is null && this.navigationLifecycleTestAuthorizati
         return $"tree_chop_result_{Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(raw))).ToLowerInvariant()[..16]}";
     }
 
-    internal static string BuildClearHoeDirtTargetId(GameLocation location, int x, int y)
+    /// <summary>
+    /// <summary>The identity of one TILLED TILE. The id used to exist only for crop-free tiles, so a planted tile had no
+    /// identity at all; a crop appearing or vanishing does not rename the soil.</summary>
+    internal static string BuildHoeDirtTargetId(GameLocation location, int x, int y)
     {
-        string raw = $"{location.NameOrUniqueName}:{x},{y}:ground-empty-hoedirt";
-        return $"clear_hoedirt_{Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(raw))).ToLowerInvariant()[..16]}";
+        string raw = $"{location.NameOrUniqueName}:{x},{y}:hoedirt";
+        return $"hoedirt_{Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(raw))).ToLowerInvariant()[..16]}";
     }
 
     internal static string BuildArtifactSpotTargetId(GameLocation location, int x, int y, string qualifiedItemId)

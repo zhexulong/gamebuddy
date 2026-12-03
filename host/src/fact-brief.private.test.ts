@@ -984,31 +984,31 @@ test("target_family_labels: every tile family the wire publishes has a word, or 
  * tilled but empty" and left her hand-writing coordinates outside it - 27 refusals of
  * `soil_not_diggable:not_map_diggable` in one measured run.
  */
-test("soilTiles prints the ground in both states, and each row states which one it is", () => {
+test("soilTiles is a SITE: it prints the ground a hoe may open, and a tilled tile is not one of its rows", () => {
   const snapshot = {
     ...world,
     soilTiles: [
-      { x: 65, y: 15, hoeDirt: false },
-      { x: 66, y: 15, hoeDirt: true },
+      { x: 65, y: 15 },
+      { x: 66, y: 15 },
     ],
-    clearHoeDirtTargets: [{ targetId: "hoe_dirt_1", x: 67, y: 15 }],
+    hoeDirtTargets: [
+      { targetId: "hoedirt_1", location: "Farm", x: 67, y: 15, watered: false, crop: false },
+      { targetId: "hoedirt_2", location: "Farm", x: 68, y: 15, watered: true, crop: true, cropId: "24" },
+    ],
   } as unknown as Snapshot;
   const family = nearbyTargetFamilies(snapshot).find((entry) => entry.family === "soilTiles");
   assert.equal(family?.label, "地块", "the family word states the ground and claims no state of its own");
   assert.equal(family?.total, 2);
-  assert.equal(family?.rendered, "地块 (65,15) (66,15) 已锄");
-  const text = composeWorldState({ snapshot, revision: 1205, ageTurns: 0, ageMs: 0, contentAgeMs: 0 });
-  assert.match(text, /地块 \(65,15\) \(66,15\) 已锄/u);
-  assert.match(text, /可清的地块 \(67,15\)/u, "the family `till_soil` refuses keeps its own sentence");
-  // A row that published no `hoeDirt` says nothing rather than reading as `false`: absent is not a measurement.
-  const unmeasured = nearbyTargetFamilies({ ...world, soilTiles: [{ x: 65, y: 15 }] } as unknown as Snapshot).find(
-    (entry) => entry.family === "soilTiles",
-  );
   assert.equal(
-    unmeasured?.rendered,
-    "地块 (65,15)",
-    `a row with no published state stays silent: ${String(unmeasured?.rendered)}`,
+    family?.rendered,
+    "地块 (65,15) (66,15)",
+    "a site row has no state to print: whether a tile is already tilled is another family's fact",
   );
+  const text = composeWorldState({ snapshot, revision: 1205, ageTurns: 0, ageMs: 0, contentAgeMs: 0 });
+  assert.match(text, /地块 \(65,15\) \(66,15\)/u);
+  assert.match(text, /地块 \(67,15\)/u, "the tilled block keeps its own sentence");
+  assert.match(text, /已浇水/u, "and the tilled row states the state its own family publishes");
+  assert.match(text, /有作物/u, "including what stands on it");
   // A measured empty family is the answer "there is no soil in reach here", not silence.
   const none = composeWorldState({
     snapshot: { ...world, soilTiles: [] } as unknown as Snapshot,
@@ -1028,59 +1028,61 @@ test("soilTiles prints the ground in both states, and each row states which one 
 });
 
 /**
- * ROUND80: THE WORKED BLOCK IS WORK DONE, NOT GROUND TO HOE.
+ * ROUND80, IN THE SHAPE THE MODEL HAS NOW: THE WORKED BLOCK IS WORK DONE, NOT GROUND TO HOE.
  *
- * The Mod publishes every tilled tile WITH its state: a real-engine probe of a worked 10x3 block around the actor came
- * back as 30 rows, all `hoeDirt: true`, zero that need work, `omitted: 0` (`SoilTilePublicationTests`). The line printed
- * 「可锄的地块 (62,18) …」 over them, so she was told to till the block she had just tilled, and the Mod answered
- * `soil_already_tilled` 54 times in eighteen minutes. The family word states the ground now, and each row states which
- * state it is in.
+ * The defect was a family that published BOTH soil states - a real-engine probe of a worked 10x3 block came back as 30
+ * rows answering `hoeDirt: true`, the line printed 「可锄的地块 (62,18) …」 over them, and the Mod answered
+ * `soil_already_tilled` 54 times in eighteen minutes. The fix is structural rather than a word: `soilTiles` publishes
+ * only ground the Hoe still admits, so a worked block cannot appear in its rows at all, and the tile itself is
+ * `hoeDirtTargets`' subject. This test holds both halves of that.
  */
 test("round80_worked_block: a block already under the Hoe is never offered as ground to hoe", () => {
   const worked = Array.from({ length: 30 }, (_, index) => ({
+    targetId: `hoedirt_${String(index)}`,
+    location: "Farm",
     x: 62 + (index % 10),
     y: 18 + Math.floor(index / 10),
-    hoeDirt: true,
+    watered: false,
+    crop: false,
   }));
-  const text = seedText(seedWorld({ soilTiles: worked }));
-  const line = text.split("\n").find((entry) => entry.startsWith("地块 ")) ?? "";
-  assert.notEqual(line, "", `the soil family reaches the block: ${text}`);
-  assert.equal(line.includes("可锄"), false, `no tile of a worked block may read as hoeable: ${line}`);
-  assert.match(line, /\(62,18\) 已锄/u, `and every row states the state it carries: ${line}`);
-  assert.match(line, /其余 24 格未列出/u, `the cap still counts what it did not name: ${line}`);
-  const bare = seedText(seedWorld({ soilTiles: [{ x: 62, y: 18, hoeDirt: false }] }));
-  assert.match(bare, /地块 \(62,18\)(?! 已锄)/u, `bare ground omits 已锄 presence word: ${bare}`);
+  const text = seedText(seedWorld({ soilTiles: [], hoeDirtTargets: worked }));
+  assert.equal(text.includes("可锄"), false, `no tile of a worked block may read as hoeable: ${text}`);
+  const tilled = text.split("\n").find((entry) => entry.startsWith("地块 ")) ?? "";
+  assert.notEqual(tilled, "", `the tilled block reaches the block: ${text}`);
+  assert.match(tilled, /\(62,18\)/u, `and every tile of it is named: ${tilled}`);
+  assert.match(tilled, /其余 24 格未列出/u, `the cap still counts what it did not name: ${tilled}`);
 });
 
 /**
- * ROUND81: THE ROW ANSWERS THE DECISION THE PLAN MAKES AT IT.
+ * ROUND81, ALSO IN THE SHAPE THE MODEL HAS NOW: THE TILE ANSWERS THE DECISION MADE AT IT.
  *
- * The settlement was fixed first and is right (`soil_already_tilled` now settles `succeeded` with
- * `settled_by=engine_flag:hoedirt=present`), and `round81`'s first three minutes still spent 25 `till_soil` nodes on a 13x3
- * patch whose every tile was already HoeDirt. The row said `可种植 true` - a word about planting, in a family whose role in
- * a plan is `till_soil`'s target list, beside the planting family's own near-synonym (`seedTargets` is `可播种的地`).
- *
- * The prefix `已锄` is the Mod's own word for this state (`soil_already_tilled`) and the word the plan recipe's guard asks
- * in, so a row of this family now answers "may I till this?" in its own sentence, with the wire's boolean unchanged.
+ * `round81`'s first three minutes spent 25 `till_soil` nodes on a 13x3 patch whose every tile was already HoeDirt,
+ * because the row said `可种植 true` - a word about planting, in the family whose role in a plan is `till_soil`'s target
+ * list. The family that publishes a tilled tile now states the two facts its own actions branch on (watered, occupied),
+ * and the site family never names a tilled tile, so the sowing question cannot be read off it at all.
  */
 test("round81_tilled_row: the row states the state the Hoe decision is made on", () => {
-  // The patch `plan_35` was composed against: x 58..70, y 18..20, every tile already under the Hoe.
   const patch = Array.from({ length: 39 }, (_, index) => ({
+    targetId: `hoedirt_${String(index)}`,
+    location: "Farm",
     x: 58 + (index % 13),
     y: 18 + Math.floor(index / 13),
-    hoeDirt: true,
+    watered: index % 2 === 0,
+    crop: index % 3 === 0,
+    cropId: index % 3 === 0 ? "24" : undefined,
   }));
   const line =
-    seedText(seedWorld({ soilTiles: patch }))
+    seedText(seedWorld({ soilTiles: [], hoeDirtTargets: patch }))
       .split("\n")
       .find((entry) => entry.startsWith("地块 ")) ?? "";
-  assert.notEqual(line, "", "the soil family reaches the block");
-  assert.equal(line.includes("(61,18) 已锄"), true, `every row states the state it is in: ${line}`);
+  assert.notEqual(line, "", "the tilled family reaches the block");
   assert.equal(
     line.includes("可种植") || line.includes("可锄"),
     false,
-    `a row of this family names the Hoe state, not the planting it happens to allow: ${line}`,
+    `a row of this family names its own states, not the planting it happens to allow: ${line}`,
   );
+  assert.match(line, /已浇水/u, `the water state is stated: ${line}`);
+  assert.match(line, /有作物/u, `and whether something stands on it: ${line}`);
   // And the cap still counts what it did not name: 39 rows, six printed.
   assert.match(line, /其余 33 格未列出/u, `the cap counts what it did not print: ${line}`);
 });
@@ -1092,14 +1094,6 @@ const soilTilledDetail = (x: number, y: number): string =>
   `changed=${String(x)}:${String(y)};tiles_changed=1;tool_selected=hoe;slot=0;tool_before=hoe;slot_before=0;` +
   `stamina_before=270;stamina_after=268;stamina_delta=-2;expected_stamina_cost=2;tool_restored=hoe`;
 
-/**
- * ROUND80: THE TILE HER OWN RECEIPT TILLED IS NOT OFFERED AS WORK.
- *
- * The reading that arrives with the receipt was taken BEFORE the Hoe went in, so its row still says `hoeDirt: false`
- * about a tile the same delivery's receipt has just turned. The tile is an address no action declares (`soilTiles` rows
- * carry no `targetId`), so the proof is keyed on the tile the Mod's own evidence spells - and the row leaves the list for
- * the one delivery that carries both. The next observation publishes it as the plantable tile it now is.
- */
 test("round80_tilled_tile: the tile her own receipt turned under leaves the row list", () => {
   const snapshot = {
     ...world,

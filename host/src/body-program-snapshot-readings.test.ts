@@ -881,15 +881,6 @@ function refusalOf(result: CompiledPlan): string {
   return result.status === "compiled" ? "accepted" : result.reasonCode;
 }
 
-function refusalsOf(result: CompiledPlan): readonly Readonly<{ reasonCode: string }>[] {
-  return result.status === "refused" || result.status === "partial" ? result.rejected : [];
-}
-
-/** Every refusal the script produced, including the ones past the bounded list `rejected` spells out. */
-function refusalCountOf(result: CompiledPlan): number {
-  return result.status === "refused" || result.status === "partial" ? result.rejectedCount : 0;
-}
-
 test("a counter the item is not sold at is refused before the walk, naming the counter that sells it", () => {
   const result = compile(PURCHASE_AT_THE_PET_COUNTER, shopSnapshot(PET_COUNTER, SEED_COUNTER));
   assert.equal(
@@ -994,54 +985,51 @@ test("an unmeasured wallet is not an affordable one, and neither is an unmeasure
   );
 });
 
-/** The measured strip: eighteen tiles on one row, every one of them already carrying hoe dirt. */
-function tilledStrip(): Snapshot {
-  const fields = FAMILY_FIELDS.get("soilTiles");
-  assert.ok(fields !== undefined, "the Snapshot type publishes soilTiles");
-  const rows: Json[] = [];
-  for (let x = 62; x <= 79; x += 1) rows.push(rowAt(fields, { x, y: 18, hoeDirt: true }));
-  return snapshotCarrying(bareSnapshot("till_soil"), "soilTiles", rows);
-}
-
-test("the tilled strip is refused at submit time, once per tile, instead of once per node in the body", () => {
-  const script: string[] = [];
-  for (let x = 62; x <= 79; x += 1) script.push(`builder.till_soil({ x: ${String(x)}, y: 18, charge: 0 });`);
-  const result = compile(script.join("\n"), tilledStrip());
-  assert.equal(result.status, "refused", JSON.stringify(result).slice(0, 400));
-  assert.deepEqual(nodesOf(result), [], "not one till node is written over soil the row calls worked");
-  const rejected = refusalsOf(result);
-  assert.equal(refusalCountOf(result), 18, "every one of the eighteen calls is refused, not only the first");
-  assert.deepEqual(
-    rejected.map((call) => call.reasonCode),
-    Array.from(
-      { length: rejected.length },
-      (_, index) => `plan_script_target_already_tilled:soilTiles:${String(62 + index)},18`,
-    ),
-    "each code names the family to re-read and the tile she named",
+/**
+ * THE SPLIT, FROM THE COMPILER'S SIDE: a site family that publishes only ground the Hoe admits, and a tile family that
+ * publishes the tiles already under it. `round81` bought 25 `till_soil` nodes over ground the row called worked and
+ * `round87b` bought 36 more, because the recipe's guard was a rule the compile only SUGGESTED. It is now the Mod's
+ * publication predicate (`DiscoverSoilTiles` skips a tile `location.GetHoeDirtAtTile` answers), so the worked strip is
+ * not in the family the recipe iterates at all - and the tilled tile is `hoeDirtTargets`' subject.
+ */
+test("the compiler asks no tilled-strip question: the site family publishes no hoe state to ask it of", () => {
+  // THE GUARD MOVED TO THE PRODUCER. `DiscoverSoilTiles` skips a tile `location.GetHoeDirtAtTile` answers and publishes
+  // the rest as ground - so "this strip is already worked" is not a fact any `soilTiles` row can carry, and a row-field
+  // rule keyed to the family would be a guard no reading can open. `round81`/`round87b` bought 61 tills over worked
+  // ground while both halves of that mistake were spelled out; the table below is where it would come back.
+  assert.equal(
+    PLAN_GUARDED_FAMILIES.includes("soilTiles"),
+    false,
+    `no compile-time rule may guard \`soilTiles\`: ${PLAN_GUARDED_FAMILIES.join(", ")}`,
+  );
+  const condition = PLAN_ITERATION_CONDITIONS.soilTiles;
+  assert.ok(condition !== undefined, "the recipe's soil loop is still declared");
+  assert.equal(
+    "publishedAsWork" in condition,
+    true,
+    "and its condition is the family's own publication, cited to the Mod symbol that decides it",
   );
 });
 
-test("bare soil is not refused, and a row that answers only where the tile is still leaves the answer to the body", () => {
+test("a site row is ground the Hoe admits, and a row that answers nothing leaves the answer to the body", () => {
   const fields = FAMILY_FIELDS.get("soilTiles");
   assert.ok(fields !== undefined, "the Snapshot type publishes soilTiles");
-  const bare = snapshotCarrying(bareSnapshot("till_soil"), "soilTiles", [
-    rowAt(fields, { x: 79, y: 18, hoeDirt: false }),
-  ]);
-  const tilled = compile(`builder.till_soil({ x: 79, y: 18, charge: 0 });`, bare);
-  assert.equal(refusalOf(tilled), "accepted", "the row says the tile is bare, which is what tilling wants");
-  // A Mod older than `hoeDirt` publishes the tile and no answer: not measured is not "already tilled".
-  const unanswered = snapshotCarrying(bareSnapshot("till_soil"), "soilTiles", [{ x: 79, y: 18 }]);
-  assert.equal(refusalOf(compile(`builder.till_soil({ x: 79, y: 18, charge: 0 });`, unanswered)), "accepted");
+  const site = snapshotCarrying(bareSnapshot("till_soil"), "soilTiles", [rowAt(fields, { x: 79, y: 18 })]);
+  assert.equal(refusalOf(compile(`builder.till_soil({ x: 79, y: 18, charge: 0 });`, site)), "accepted");
+  // A family that does not name the tile is not a family that measured it empty: the body mints this target, so the step
+  // survives the submit.
+  const silent = snapshotCarrying(bareSnapshot("till_soil"), "soilTiles", []);
+  assert.equal(refusalOf(compile(`builder.till_soil({ x: 79, y: 18, charge: 0 });`, silent)), "accepted");
 });
 
 test("soil an earlier step in the same program clears is not refused for being worked", () => {
   const soilFields = FAMILY_FIELDS.get("soilTiles");
-  const clearFields = FAMILY_FIELDS.get("clearHoeDirtTargets");
+  const clearFields = FAMILY_FIELDS.get("hoeDirtTargets");
   assert.ok(soilFields !== undefined, "the Snapshot type publishes soilTiles");
-  assert.ok(clearFields !== undefined, "the Snapshot type publishes clearHoeDirtTargets");
+  assert.ok(clearFields !== undefined, "the Snapshot type publishes hoeDirtTargets");
   const live = Object.assign(
     snapshotCarrying(bareSnapshot("till_soil"), "soilTiles", [rowAt(soilFields, { x: 79, y: 18, hoeDirt: true })]),
-    { clearHoeDirtTargets: [rowAt(clearFields, { x: 79, y: 18, crop: false, ground: true })] },
+    { hoeDirtTargets: [rowAt(clearFields, { x: 79, y: 18, crop: false, ground: true })] },
   ) as Snapshot;
   const chained = compile(
     [
@@ -1311,13 +1299,13 @@ test("every_guarded_row_is_reached_by_the_action_that_addresses_it is red on the
   // `rowField: "hoeDirt"`, the recipe printed the guard, `till_soil` addressed the family - and no rule read the row, so
   // the 36 tills of `round87b` were written over ground the snapshot said was worked. One entry, one field, one family.
   assert.deepEqual(
-    planGuardCoverage(PLAN_ACTIONS, [], PLAN_ITERATION_CONDITIONS).unasked,
+    planGuardCoverage(PLAN_ACTIONS, [], { soilTiles: { rowField: "hoeDirt" } }).unasked,
     ["soilTiles:hoeDirt"],
     "a declared row condition with no guard asking it is red by family and field, which is the tree before the fix",
   );
   // THE ACTION THAT NAMES ITS ROW BY NOTHING: two actions the surface does not publish, one per shape the gate names.
   const probes = [
-    probeAction("probe_charge_only", "soilTiles", ["charge"]),
+    probeAction("probe_charge_only", "shopTargets", ["charge"]),
     probeAction("probe_item_only", "shopTargets", ["expectedQualifiedItemId", "quantity"]),
     probeAction("probe_tile", "soilTiles", ["x", "y"]),
     probeAction("probe_reading_only", "shopTargets", ["expectedTargetId"]),
@@ -1329,7 +1317,7 @@ test("every_guarded_row_is_reached_by_the_action_that_addresses_it is red on the
   assert.deepEqual(
     ofProbes(coverage.unreached),
     [
-      "probe_charge_only:soilTiles:names-the-row-by-nothing-it-declares:declares:charge:the-row-is-named-by:x,y-or-expectedTargetId",
+      "probe_charge_only:shopTargets:names-the-row-by-nothing-it-declares:declares:charge:the-row-is-named-by:x,y-or-expectedTargetId",
       "probe_item_only:shopTargets:names-the-row-by-nothing-it-declares:declares:expectedQualifiedItemId,quantity:the-row-is-named-by:x,y-or-expectedTargetId",
     ],
     "an action that addresses a guarded family by arguments none of which name a row is named with its family and what would fix it",
@@ -1337,18 +1325,23 @@ test("every_guarded_row_is_reached_by_the_action_that_addresses_it is red on the
   // The population grows by what was added to it, not to a number this file remembers: a guard family the compiler gains
   // later, or a published action that starts addressing one, moves these counts without an edit here.
   const shipped = planGuardCoverage(PLAN_ACTIONS);
+  // The probes that address a GUARDED family are the ones that add a pair; the rest are examined against nothing, which
+  // is why the count is derived from the guarded set rather than from the probe list.
+  const guardedProbes = probes.filter((probe) =>
+    probe.targetFamily === null ? false : PLAN_GUARDED_FAMILIES.includes(probe.targetFamily),
+  ).length;
+  assert.ok(guardedProbes > 0, "at least one probe must address a guarded family or this falsifier proves nothing");
   assert.equal(
     coverage.examined,
-    shipped.examined + probes.length,
-    "every probe addresses a family the compiler guards, so every probe is one more pair examined",
+    shipped.examined + guardedProbes,
+    "every probe that addresses a family the compiler guards is one more pair examined",
   );
-  // THE TILE IS A DECLARED READING, NOT A GAP: `till_soil` by tile owes no `expectedTargetId`, which is the trap this
-  // gate must not fall into - adding an argument to an action to quiet a gate is a change to the surface, not a fix.
-  assert.equal(
-    coverage.byTile,
-    shipped.byTile + 1,
-    "the probe written as a tile joins the reach the shipped actions already have, and is not asked for more",
-  );
+  // THE TILE IS A DECLARED READING, NOT A GAP: a family addressed by coordinates owes no `expectedTargetId`, and
+  // adding an argument to an action to quiet a gate is a change to the surface, not a fix. The site family is the
+  // pair that shape was measured on, and the compiler guards it nowhere now, so the property is stated where the
+  // reach is: the pair owes no witness, and no probe that names its row by coordinates can join the owed list.
+  assert.ok(coverage.notOwed.includes("soilTiles"), `soilTiles owes no guard: ${coverage.notOwed.join(", ")}`);
+  assert.deepEqual(ofProbes(coverage.byReading), ["probe_reading_only:shopTargets"]);
   // THE READING-ONLY MEMBER WITH NO WITNESS: `shop_purchase` as it was while the row-finding skipped readings.
   assert.deepEqual(
     ofProbes(coverage.byReading),
