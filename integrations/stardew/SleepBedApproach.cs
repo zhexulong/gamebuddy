@@ -1,9 +1,11 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
+using System.Linq;
 using Microsoft.Xna.Framework;
 using StardewModdingAPI;
 using StardewValley;
+using StardewValley.Characters;
 using StardewValley.Locations;
 using StardewValley.Menus;
 using StardewValley.Pathfinding;
@@ -176,6 +178,27 @@ internal static class SleepBedApproach
         }
         chosenTile = null;
         return null;
+    }
+
+    internal static bool ShouldRetryBedWalkWithPetPassThrough(
+        bool arrivalDispatched,
+        bool onBedTile,
+        bool hasActiveController,
+        bool petPassThroughApplied) =>
+        arrivalDispatched && !onBedTile && !hasActiveController && !petPassThroughApplied;
+
+    internal static int AllowFarmHousePetsToPass(FarmHouse farmHouse, List<string>? trace = null)
+    {
+        int updated = 0;
+        foreach (Pet pet in farmHouse.characters.OfType<Pet>())
+        {
+            if (pet.farmerPassesThrough)
+                continue;
+            pet.farmerPassesThrough = true;
+            updated++;
+            trace?.Add($"pet_pass_through:{pet.Name}@{pet.Tile.X},{pet.Tile.Y}");
+        }
+        return updated;
     }
 
     private static IEnumerable<Point> StepOffBedCandidates(FarmHouse farmHouse, Point bedSpot)

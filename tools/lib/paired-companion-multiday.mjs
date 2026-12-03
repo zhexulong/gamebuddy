@@ -62,6 +62,7 @@ export async function crossCoopNight({
 }) {
   const before = await observeFn().catch(() => null);
   const preCrossingClock = before === null ? null : clockOf(before).tGameMs;
+  const beforeDay = before === null ? null : (clockOf(before)?.dayOfMonth ?? null);
   const mark = receipts.length;
   const factMark = worldFacts.length;
   const receiptScope = (all) => all.slice(minSleepReceiptIndex);
@@ -148,12 +149,47 @@ export async function crossCoopNight({
       await new Promise((resolveDelay) => setTimeout(resolveDelay, pollMs));
     }
   }
-  const companionNight = readCompanionNightRecord({
+  let companionNight = readCompanionNightRecord({
     worldFacts: newFacts(),
     receipts: newSleepReceipts(),
     preCrossingClock,
     hostDayHint,
   });
+  if (hostSleepStep?.state === "rejected" && !hostSlept && companionNight === null) {
+    const fallbackDeadline = now() + Math.min(budgetMs, 180_000);
+    while (now() < fallbackDeadline) {
+      companionNight = readCompanionNightRecord({
+        worldFacts: newFacts(),
+        receipts: newSleepReceipts(),
+        preCrossingClock,
+        hostDayHint,
+      });
+      if (companionNight !== null) break;
+      const latest = await observeFn().catch(() => null);
+      const latestDay = latest === null ? null : (clockOf(latest)?.dayOfMonth ?? null);
+      if (Number.isInteger(beforeDay) && Number.isInteger(latestDay) && latestDay !== beforeDay) break;
+      await new Promise((resolveDelay) => setTimeout(resolveDelay, Math.max(pollMs, 10)));
+    }
+    const afterWait = await observeFn().catch(() => null);
+    const afterWaitDay = afterWait === null ? null : (clockOf(afterWait)?.dayOfMonth ?? null);
+    const dayAdvanced = Number.isInteger(beforeDay) && Number.isInteger(afterWaitDay) && afterWaitDay !== beforeDay;
+    if (companionNight === null && !dayAdvanced) {
+      return Object.freeze({
+        outcome: "failed",
+        reasonCode: hostSleepStep?.reasonCode ?? "night_did_not_cross",
+        herBedtime,
+        hostSlept,
+        hostNight,
+        companionNight: null,
+        hostSleepStep,
+        preCrossingClock,
+        receiptsDelta: receipts.length - mark,
+        observesDelta: 0,
+        sleepReceipts: newSleepReceipts(),
+        factMark,
+      });
+    }
+  }
   return Object.freeze({
     outcome: "crossed",
     reasonCode: null,

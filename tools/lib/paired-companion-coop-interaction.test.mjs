@@ -131,7 +131,7 @@ test("waitForOtherFarmerObservation polls until LAN replication surfaces the hos
 
 test("awaitS1ArrivalOrCompletion waits past an unrelated early receipt until companion arrives near hostTile", async () => {
   const companionPositions = [];
-  const receipts = [{ actionId: "break_rock", targetTile: null }];
+  const receipts = [{ actionId: "remove_placed_item", targetTile: { x: 53, y: 20 } }];
   let tickMs = 0;
   let polls = 0;
   const arrived = await awaitS1ArrivalOrCompletion({

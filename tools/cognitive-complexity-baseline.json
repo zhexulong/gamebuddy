@@ -1427,8 +1427,8 @@
       "files": 1,
       "file": "integrations/stardew/HostPlayerScript.cs",
       "line": 135,
-      "lines": 1080,
-      "methods": 35
+      "lines": 1096,
+      "methods": 36
     },
     {
       "id": "cs:MagnetPickupItemTests",
@@ -1502,9 +1502,19 @@
       "files": 1,
       "file": "integrations/stardew/SleepAndAdvanceDayLifecycle.cs",
       "line": 44,
-      "lines": 2255,
+      "lines": 2256,
       "methods": 63,
       "reason": "methods 55 -> 56 and lines 1884 -> 1898 in `251b0da0` (+16/-2 in the file): the one new member is `HomeOf(GameLocation?)`, the type's single declaration of the room the night's eligibility admits - `TryEnterEligibility` refuses `not_home` from it, `WalkToBed` asks it for the bed spot, and the snapshot publishes it as `sleepAdmitsHere`. One part before and after."
+    },
+    {
+      "id": "cs:SleepAndAdvanceDayLifecycleTests",
+      "name": "SleepAndAdvanceDayLifecycleTests",
+      "parts": 1,
+      "files": 1,
+      "file": "integrations/stardew/tests/GameBuddy.Stardew.Integration.Tests/SleepAndAdvanceDayLifecycleTests.cs",
+      "line": 20,
+      "lines": 660,
+      "methods": 41
     },
     {
       "id": "cs:StardewBodyController",

@@ -630,6 +630,44 @@ public sealed class SleepAndAdvanceDayLifecycleTests
     }
 
     [Fact]
+    public void PetPassThroughRetry_TriggersOnlyOnceWhenBedWalkStallsBeforeBed()
+    {
+        SleepBedApproach.ShouldRetryBedWalkWithPetPassThrough(
+                arrivalDispatched: true,
+                onBedTile: false,
+                hasActiveController: false,
+                petPassThroughApplied: false)
+            .Should().BeTrue("an interrupted or blocked indoor walk before reaching bed must unlock farmhouse pets and replan once");
+
+        SleepBedApproach.ShouldRetryBedWalkWithPetPassThrough(
+                arrivalDispatched: true,
+                onBedTile: false,
+                hasActiveController: false,
+                petPassThroughApplied: true)
+            .Should().BeFalse("pet pass-through retry must remain bounded to one attempt");
+
+        SleepBedApproach.ShouldRetryBedWalkWithPetPassThrough(
+                arrivalDispatched: true,
+                onBedTile: false,
+                hasActiveController: true,
+                petPassThroughApplied: false)
+            .Should().BeFalse("an actively walking controller must not be interrupted mid-path");
+
+        SleepBedApproach.ShouldRetryBedWalkWithPetPassThrough(
+                arrivalDispatched: true,
+                onBedTile: true,
+                hasActiveController: false,
+                petPassThroughApplied: false)
+            .Should().BeFalse();
+
+        string root = TestRepositoryPaths.FindRepositoryRoot();
+        string approachSource = File.ReadAllText(Path.Combine(root, "integrations/stardew/SleepBedApproach.cs"));
+        string hostScriptSource = File.ReadAllText(Path.Combine(root, "integrations/stardew/HostPlayerScript.cs"));
+        approachSource.Should().Contain("AllowFarmHousePetsToPass");
+        hostScriptSource.Should().Contain("AllowFarmHousePetsToPass");
+    }
+
+    [Fact]
     public void FreshEdge_IsTrueOnlyAfterAnEdgeFiresPastTheBaseline()
     {
         // The night's own DayStarted: the baseline was 1 and the count is now 2.

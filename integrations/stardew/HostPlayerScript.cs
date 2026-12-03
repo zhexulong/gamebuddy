@@ -205,6 +205,7 @@ internal sealed class HostPlayerScriptChannel
     private string? controllerLocation;
     private int candidateIndex;
     private Vector2[] candidates = Array.Empty<Vector2>();
+    private bool sleepPetBypassAttempted;
 
     internal HostPlayerScriptChannel(IMonitor monitor, HostPlayerScriptConfig config)
     {
@@ -1005,7 +1006,21 @@ internal sealed class HostPlayerScriptChannel
             // The engine raises its own Sleep question once the farmer stands on the bed tile; this frame is the wait for it.
             return null;
         }
-        return this.ContinuePlan(home, new[] { new Vector2(bedSpot.X, bedSpot.Y) }, $"sleep_bed_unreachable:{bedSpot.X},{bedSpot.Y}");
+        return this.ContinueBedWalk(home, bedSpot);
+    }
+
+    private string? ContinueBedWalk(FarmHouse home, Point bedSpot)
+    {
+        string? refusal = this.ContinuePlan(home, new[] { new Vector2(bedSpot.X, bedSpot.Y) }, $"sleep_bed_unreachable:{bedSpot.X},{bedSpot.Y}");
+        if (refusal is not null
+            && !this.sleepPetBypassAttempted
+            && SleepBedApproach.AllowFarmHousePetsToPass(home) > 0)
+        {
+            this.sleepPetBypassAttempted = true;
+            this.candidateIndex = 0;
+            return null;
+        }
+        return refusal;
     }
 
     /// <summary>
@@ -1155,6 +1170,7 @@ internal sealed class HostPlayerScriptChannel
         this.controllerLocation = null;
         this.candidateIndex = 0;
         this.candidates = Array.Empty<Vector2>();
+        this.sleepPetBypassAttempted = false;
         this.sleepAnswerClock = null;
     }
 

@@ -101,3 +101,69 @@ test("crossCoopNight ignores earlier nights' sleep receipts and matches current 
   assert.equal(result.sleepReceipts.length, 1);
   assert.equal(result.sleepReceipts[0].day, 6);
 });
+
+test("crossCoopNight returns failed rather than crossed when host sleep fails and no day rollover happens", async () => {
+  const receipts = [];
+  const worldFacts = [];
+  let clock = 0;
+
+  const result = await crossCoopNight({
+    budgetMs: 2_000,
+    askCompanion: async () => {
+      receipts.push({ actionId: "move_to_tile", state: "failed" });
+      return { timedOut: false };
+    },
+    sleepPromptLines: ["去睡吧"],
+    hostPlayerScript: "script.json",
+    hostPlayerScriptRecords: "records.jsonl",
+    appendHostPlayerScript: () => ({ ok: true, seqs: [8] }),
+    planHostNightScript: () => [{ stepId: "sleep", action: "sleep" }],
+    awaitHostPlayerRecords: async () => ({
+      timedOut: false,
+      records: [
+        {
+          seq: 8,
+          stepId: "sleep",
+          action: "script",
+          state: "rejected",
+          reasonCode: "script_stopped_by:sleep",
+          detail: "reason=sleep_bed_unreachable:10,9",
+        },
+      ],
+    }),
+    readHostPlayerRecords: () => [
+      {
+        seq: 8,
+        stepId: "sleep",
+        action: "script",
+        state: "rejected",
+        reasonCode: "script_stopped_by:sleep",
+        detail: "reason=sleep_bed_unreachable:10,9",
+      },
+    ],
+    readHostNightFromSleepRecord: () => null,
+    waitForCompanionBedtime: async () => ({
+      ready: false,
+      seenBy: null,
+      reasonCode: "companion_night_never_began:100",
+    }),
+    shouldArmHostNightAfterBedtime: () => true,
+    readCompanionNightRecord: () => null,
+    sleepSettlementReceipts: () => [],
+    receipts,
+    worldFacts,
+    observeFn: async () => ({ timeOfDay: 2130, dayOfMonth: 5 }),
+    clockOf: (s) => ({ dayOfMonth: s.dayOfMonth, tGameMs: s.timeOfDay }),
+    withBudget: (p) => p,
+    now: () => (clock += 500),
+    pollMs: 10,
+    silenceWaitMs: 100,
+    bedtimeWaitMs: 100,
+    minSleepReceiptIndex: 0,
+    minFactIndex: 0,
+  });
+
+  assert.equal(result.outcome, "failed");
+  assert.equal(result.reasonCode, "script_stopped_by:sleep");
+  assert.equal(result.hostSlept, false);
+});

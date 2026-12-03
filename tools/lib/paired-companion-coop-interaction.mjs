@@ -295,14 +295,7 @@ export async function awaitS1ArrivalOrCompletion({
     hostTile !== null &&
     Math.max(Math.abs(point.x - hostTile.x), Math.abs(point.y - hostTile.y)) <= interactionRadius;
   const hasArrived = () =>
-    companionPositions.some(isNearHost) ||
-    receipts
-      .slice(fromIndex)
-      .some(
-        (r) =>
-          isNearHost(r?.targetTile) ||
-          (r?.actionId && !["break_rock", "cut_weeds", "cut_grass"].includes(r.actionId) && r?.targetTile),
-      );
+    companionPositions.some(isNearHost) || receipts.slice(fromIndex).some((r) => isNearHost(r?.targetTile));
   if (hasArrived()) return true;
   if (pollMs <= 0) return false;
   while (now() < deadlineMs) {
@@ -332,7 +325,7 @@ export async function runS1CompanionTurnWithSampling({
       const bag = await observeFn().catch(() => null);
       if (Number.isInteger(bag?.x) && Number.isInteger(bag?.y))
         companionPositions.push(Object.freeze({ x: bag.x, y: bag.y, location: bag.location ?? null }));
-      await new Promise((resolveDelay) => setTimeout(resolveDelay, Math.max(pollMs, 1_000)));
+      await new Promise((resolveDelay) => setTimeout(resolveDelay, Math.min(Math.max(pollMs || 250, 200), 400)));
     }
   })();
   const deadlineMs = now() + budgetMs;

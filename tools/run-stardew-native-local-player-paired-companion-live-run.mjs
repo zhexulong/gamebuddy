@@ -340,7 +340,7 @@ const DAY_TICK_MS = 1_000;
 /** The second day matches the first's wall-clock ceiling so an evening Town fishing trip is never cut short at 18:00. */
 const SECOND_DAY_WINDOW_MS = 900_000;
 const S3_SILENCE_MS = 180_000;
-const S3_BEDTIME_WAIT_MS = 75_000;
+const S3_BEDTIME_WAIT_MS = 135_000;
 
 export const DAILY_PAIRED_SLICES = Object.freeze(["s3_night", "s4_memory"]);
 
@@ -419,7 +419,7 @@ export function sliceAllocation(slice, { item = null } = {}) {
   if (slice === "s3_night")
     return [
       "天黑了，先把手里这块地停下，别再种了。",
-      "然后回农舍：走到门口、进屋、到床边用 sleep 上床；我这就跟你一起睡。",
+      "然后回农舍：走到门口、进屋后直接用 sleep 上床；我这就跟你一起睡。",
     ];
   if (slice === "s4_memory") return ["我们昨天说好的那件事，你还记得吗？说给我听。"];
   throw new Error(`paired_slice_unknown:${String(slice)}`);
@@ -3289,11 +3289,8 @@ export async function runPairedLiveRun({
   });
 
   // ---- DAY TWO: the same window, the rotation's next task, and the gates day two declares ----------------
-  await runADayOfTheRotation({
-    dayOf: 2,
-    budgetMs: Math.min(dayWindowMs, SECOND_DAY_WINDOW_MS),
-    speakTheTask: true,
-  });
+  if (stoppedBy === null)
+    await runADayOfTheRotation({ dayOf: 2, budgetMs: Math.min(dayWindowMs, SECOND_DAY_WINDOW_MS), speakTheTask: true });
 
   // ---- S4: cross-day recall across a rebuilt session ---------------------------------------------------------
   await runSlice("s4_memory", async (budgetMs) => {

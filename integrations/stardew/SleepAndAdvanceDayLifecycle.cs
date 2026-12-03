@@ -166,6 +166,7 @@ internal sealed class SleepAndAdvanceDayLifecycle
     private bool yieldedToPassOut;
     private string enteredVia = "native_sleep_prompt";
     private bool arrivalDispatched;
+    private bool petPassThroughApplied;
     private int awaitingModalFrames;
     private int bedPromptReapproachAttempts;
     private bool stepOffBedPending;
@@ -1045,6 +1046,18 @@ internal sealed class SleepAndAdvanceDayLifecycle
                     + $"location_farmers={farmHouse.farmers.Count};from={Game1.player.Tile.X},{Game1.player.Tile.Y}");
             if (plannedTiles == 0)
                 this.trace.Add($"bed_walk_unplanned;tile={Game1.player.Tile.X},{Game1.player.Tile.Y}");
+            return false;
+        }
+
+        if (SleepBedApproach.ShouldRetryBedWalkWithPetPassThrough(
+                this.arrivalDispatched,
+                Game1.player.Tile == bedTile,
+                Game1.player.controller is not null,
+                this.petPassThroughApplied)
+            && SleepBedApproach.AllowFarmHousePetsToPass(farmHouse, this.trace) > 0)
+        {
+            this.petPassThroughApplied = true;
+            this.arrivalDispatched = false;
             return false;
         }
 
