@@ -1093,14 +1093,6 @@ export const EXEMPTIONS = Object.freeze([
     runsIn: "suite:test:model-tool-text-efficiency",
   },
   {
-    path: "gates/product/check-prompt-input-duplication.mjs",
-    reason:
-      "debt: measured red at HEAD (5 findings across 91 clauses: alwaysOnPremise duplicating constant:true entries in " +
-      "worldbook.json/worldbook-game.json and co-mounted card.system_prompt vs amber-game.main rule duplication); " +
-      "falsifier suite runs via test:prompt-input-duplication",
-    runsIn: "suite:test:prompt-input-duplication",
-  },
-  {
     path: "gates/product/check-observation-entity-fragmentation.mjs",
     reason:
       "debt: measured red at HEAD (4 physical entities fragmented across action-affordance families: crop -> cropTargets,harvestTargets [scytheCropTargets retired], hoe_dirt, tree, crab_pot); falsifier suite runs via test:observation-entity-fragmentation",

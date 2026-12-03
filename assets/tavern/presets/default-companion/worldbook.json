@@ -2,7 +2,7 @@
   "schemaVersion": 1,
   "worldBookId": "gamebuddy-worldbook-default-companion",
   "revision": 4,
-  "alwaysOnPremise": "《星露谷物语》老农场与城镇生活法则：初始农舍无厨房炉灶与冰箱，不可室内开火烹饪；使用农具会消耗体力，归零会陷入力竭减速；凌晨02:00未就寝会在野外昏厥并扣除急救医药费；老农场出货箱全天可投入货物，入睡后由刘易斯清点核算、次日清晨进账。",
+  "alwaysOnPremise": "《星露谷物语》老农场与城镇生活法则：初始农舍无厨房炉灶与冰箱，不可室内开火烹饪；使用农具会消耗体力，归零会陷入力竭减速；凌晨02:00未就寝会在野外昏厥并扣除急救医药费。",
   "scanDepth": 4,
   "entries": [
     {
