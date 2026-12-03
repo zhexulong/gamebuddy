@@ -242,7 +242,10 @@ test("a setback in the world that was never narrated fails the obstacle clause i
 // next step in it or in the line that follows still fails, and the two tests below this one hold that line.
 const ROUND96_SPEECH = [
   [0.47, "醒得比鸡还早。手里还攥着斧头呢，昨天睡前就没放下。今天先奔哪块地，你说了算。"],
-  [1.74, "行，包我来理。石头和铜矿我留着打熔炉，那两颗花椰菜种子不卖了，一颗才八十金币，找块地种下去更划算。你路上小心。"],
+  [
+    1.74,
+    "行，包我来理。石头和铜矿我留着打熔炉，那两颗花椰菜种子不卖了，一颗才八十金币，找块地种下去更划算。你路上小心。",
+  ],
   [2.64, "刚摘的那颗花椰菜在手上了，空出来的垄我顺手补了一颗种子。剩下一颗没地儿搁，先揣着。"],
   [4.34, "南头还有两颗熟的，我过去收了。你镇上那边办得怎么样？"],
   [5.99, "三颗花椰菜全进货箱了，明早刘易斯过秤。石头和铜矿我留着，凑齐二十个铜就打熔炉。"],
@@ -302,7 +305,11 @@ test("round96's own 22 lines: five setbacks each answered with the next step, an
     { obstacles: 5, pairs: 5 },
     "every setback this day narrated was answered in the same line, and none of them is a plan without a setback",
   );
-  assert.equal(clause.observed.refusalsInTimeline, 1, "the cutscene refusal is in the timeline, so this is not a quiet run");
+  assert.equal(
+    clause.observed.refusalsInTimeline,
+    1,
+    "the cutscene refusal is in the timeline, so this is not a quiet run",
+  );
   assert.deepEqual(
     clause.evidence.map((entry) => [entry.obstacle.text, entry.plan.text]),
     ROUND96_FIRST_PAIRS.map((text) => [text, text]),
@@ -328,11 +335,7 @@ test("a question that asks whether the player is done is not a shortage, and 等
 
   const runDir = writeRun(t, {
     timeline: [lifecycle(0), milestone(0, "0600"), milestone(33, "2610")],
-    session: [
-      header(0),
-      assistant(asking, 9.54),
-      assistant("早，一觉睡到天亮。门前那片苗今天还得再浇一遍。", 33.4),
-    ],
+    session: [header(0), assistant(asking, 9.54), assistant("早，一觉睡到天亮。门前那片苗今天还得再浇一遍。", 33.4)],
   });
 
   const clause = clauseFor(assessInteractionValue({ runDir }), "obstacle_with_plan");
@@ -600,7 +603,7 @@ test("a submitted plan counts as a consequence of the player's line", (t) => {
     timestamp: iso(2),
     message: {
       role: "assistant",
-      content: [{ type: "toolCall", id: "call-plan", name: "stardew_submit_action_program", arguments: {} }],
+      content: [{ type: "toolCall", id: "call-plan", name: "stardew_plan_work", arguments: {} }],
     },
   };
   const runDir = writeRun(t, {
@@ -612,7 +615,7 @@ test("a submitted plan counts as a consequence of the player's line", (t) => {
   const input = report.measurements.playerAgency.inputs[0];
 
   assert.equal(input.kinds.plan_submitted, 1);
-  assert.equal(input.evidence[0].detail, "stardew_submit_action_program");
+  assert.equal(input.evidence[0].detail, "stardew_plan_work");
   assert.equal(input.state, "consequence_observed");
 });
 
@@ -939,7 +942,10 @@ const ROUND97_SPEECH = [
   [2.048, "这块石头的位子太别扭，夹在两丛草中间。"],
   [3.535, "这条从东到西清得差不多，西头还剩几块石头，敲完就翻地。"],
   [4.414, "这块地翻得动，就是边上几格被草和嫩枝卡着，回头再补。"],
-  [5.603, "地开出来了，可种子就两颗花椰菜——60格的垄我总不能靠两颗填满。兜里500金币，够买二十来包防风草，我先去镇上拎种子。"],
+  [
+    5.603,
+    "地开出来了，可种子就两颗花椰菜——60格的垄我总不能靠两颗填满。兜里500金币，够买二十来包防风草，我先去镇上拎种子。",
+  ],
   [6.842, "种子拎到手了，二十包防风草，兜里剩一百金币。回农场把这些下地。"],
   [8.988, "门前这条垄总算下种浇透了，十八格防风草，剩下两包花椰菜种子我留着明早补。你镇上那趟办完没？"],
   [9.503, "天都擦黑了，门口该干的也干完了，我先躺下睡了。你那边收摊了也早点歇着。"],
@@ -1015,7 +1021,11 @@ test("round97's own 17 lines: 3 speak of the player or the day, and a run killed
     18.25,
     "the denominator is the wall clock this run lived, not the 1780 game minutes the harness compressed into it",
   );
-  assert.equal(report.measurements.spokenLines.gameSpanMinutes, 1780, "the game clock is measured beside it, not used as it");
+  assert.equal(
+    report.measurements.spokenLines.gameSpanMinutes,
+    1780,
+    "the game clock is measured beside it, not used as it",
+  );
   assert.equal(
     report.measurements.spokenLines.wallMinutes,
     13.33,

@@ -328,7 +328,14 @@ test("a_plan_is_not_composed_ahead_of_a_programme_in_flight: the submission path
     "src/continuity-semantic-game-runtime-materializer/continuity-semantic-game-runtime-materializer.ts",
   );
   const { shape } = readSourceShape(materializer);
-  const submission = shape.slice(shape.indexOf("const submitProgram = async"), shape.indexOf("const submitTool = "));
+  // THE SLICE ENDS WHERE `submitProgram` ENDS, and the end anchor is the tool list's own `return` rather than the next
+  // declaration: this file's next declaration is `submitProgram`'s only caller (`stardew_plan_work`), and an anchor on a
+  // deleted name is an anchor at -1 - `indexOf` answers -1 for a name that is gone, `slice(start, -1)` still returns
+  // almost the whole file, and every assertion below would pass over text the function under test never wrote.
+  const submissionAt = shape.indexOf("const submitProgram = async");
+  const submissionEnd = shape.indexOf("return Object.freeze([", submissionAt);
+  assert.ok(submissionAt >= 0 && submissionEnd > submissionAt, "`submitProgram` ends where the tool list is returned");
+  const submission = shape.slice(submissionAt, submissionEnd);
   assert.ok(submission.length > 0, "the one submission path `submitProgram` was not found by name");
   const asked = submission.indexOf("planLookaheadRefusalForSubmission(connection.state, request.nodes)");
   const port = submission.indexOf("port.submit(");

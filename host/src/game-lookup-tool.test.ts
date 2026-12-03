@@ -386,6 +386,8 @@ function busyFarm(): Snapshot {
         stump: false,
         moss: false,
         tapped: false,
+        hasSeed: false,
+        shakenToday: false,
       },
     ],
     itemTargets: [

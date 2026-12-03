@@ -298,7 +298,7 @@ test("the fixture transaction resets the scope-bound Body Program journal", asyn
   // The Mod-owned journal is a durable authority keyed by the binding's four
   // opaque ids, so its scope is byte-identical across runs of the same fixture.
   // A run that leaves a non-terminal program behind makes the next run's
-  // OpenStatus RecoveryRequired, and the same submit_action_program call then
+  // OpenStatus RecoveryRequired, and the same program submission then
   // fails closed with body_program_journal_unavailable for reasons the prompt and
   // the world cannot explain. Observed live before this fix: a 3033-byte journal
   // still held state 5 while the working save had been restored to the template.

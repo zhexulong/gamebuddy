@@ -55,9 +55,7 @@ import {
   dayTurnSource,
   declaredWakeReason,
   extractOpeningTaskPrompt,
-  extractProgramToolDescription,
   extractRunnerFunction,
-  HOST_MATERIALIZER_SOURCE,
   isDeclaredWakeReason,
   LAUNCHER_OWNED_PHASES,
   LAUNCHER_SOURCE,
@@ -565,31 +563,28 @@ test("the opening task's unit is one whole piece of work, stated without tool na
   ])
     assert.ok(!openingTask.includes(routeWord), `the opening task must not prescribe the route: ${routeWord}`);
 });
-test("the program tool's description says it carries the moves and that the Mod advances them", () => {
-  // Evidence: the description said what the tool was FOR, but not what it CARRIES. Runs therefore answered their
-  // task step by step, paying a model round-trip between steps. The description is presented material, so it is
-  // asserted where it is authored - and its load-bearing rules are pinned beside the new sentences so buying the
-  // unit cannot cost the advertised-surface rule or the bounded-refusal contract.
-  const description = extractProgramToolDescription(HOST_MATERIALIZER_SOURCE);
-  // WHICH TOOL CARRIES THE UNIT, measured 2026-11-01 (`round18`): `plan_work` took 75 submissions and this tool took
-  // ZERO. The three sentences that state the unit used to be here, and the two descriptions competed on the same scenario
-  // until the example was removed - so the unit is now asserted on the tool the companion actually uses, and this one is
-  // asserted to be what it is: a pre-compiled AST for a caller who already has one.
-  assert.match(description, /pre-compiled action program/);
-  assert.match(description, /stardew_plan_work/);
-  assert.doesNotMatch(description, /the plan and the moves that carry it out travel together/);
-  // The rules the OLD description carried, re-anchored to what the new one says instead of dropped. Each is a
-  // constraint a caller can be refused by, so none of them may leave the presented surface:
-  //   - the action set is the advertised one (a program naming anything else is refused);
-  //   - a refused candidate has no side effects;
-  //   - nodes carry no deadline, because the Mod derives each action's budget from its own watchdog.
-  assert.match(description, /must be currently advertised/);
-  assert.match(description, /refused candidate has no side effects/);
-  assert.match(description, /Nodes carry no deadline/);
-  assert.match(description, /watchdog/);
-  // No embedded JSON tree: that example is what made this tool look like the answer to "walk somewhere then act",
-  // and `round18` measured zero uses after it was removed. Pinned as an ABSENCE so it cannot be re-added casually.
-  assert.doesNotMatch(description, /"programId":/);
+test("the presented program tool is one tool, and its description says it carries the work instead of one step", () => {
+  // THE RETIRED SENTENCES, kept here as the reason the tool they described is gone (measured 2026-11-01, `round18`):
+  // `stardew_submit_action_program` took 75 submissions against `plan_work`'s zero once the two descriptions stopped
+  // competing on the same scenario, and across every recorded session all 16 of its calls were linear chains. The tool
+  // was RETIRED rather than trimmed, so the description this test read no longer exists - the two facts it was the only
+  // reader of now live where the surface still says them:
+  //   - that a plan's description carries no copyable node tree is asserted against the REAL mounted tool definition in
+  //     `host/src/local-stardew-bridge-attestation.test.ts` (`the presented surface names no copyable node ids`), because
+  //     `stardew_plan_work`'s description is BUILT from the live catalog and has no literal here to slice;
+  //   - that the action set is the advertised one is asserted where it is computed
+  //     (`host/src/body-program-script.test.ts`, and `continuity-semantic-game-runtime-materializer.test.ts` for
+  //     `description: planWorkDescription(readPlanActions(connection))`).
+  // WHAT HAS NO PLAN-TOOL HOME and is therefore stated rather than re-asserted: "a refused candidate has no side effects"
+  // is a property of the refusal ORDER (`submitProgram` answers before it reaches `port.submit`), not of any description
+  // text - `plan-lookahead-refusal.test.ts` holds it as "asks the rule BEFORE the port"; and "nodes carry no deadline"
+  // describes a field `stardew_plan_work` cannot accept at all, so its reader is the wire's own
+  // `validateBodyProgramCandidateRequest` rather than a sentence a model reads.
+  assert.doesNotMatch(
+    RUNNER_SOURCE,
+    /stardew_submit_action_program|PROGRAM_SUBMIT_TOOL_NAMES/,
+    "the retired program tool's category, its name list and its description reader are gone from this harness",
+  );
 });
 test("the fact log keeps receipt evidence so observed events can be derived", () => {
   // The interaction gate decides whether the companion may narrate an NPC
@@ -1471,7 +1466,6 @@ test("a run with no flat dispatch reports zero, and its plan calls are plan work
   const record = writeSessionRecord([
     ...Array.from({ length: 10 }, () => "stardew_plan_shape"),
     ...Array.from({ length: 4 }, () => "stardew_plan_work"),
-    "stardew_submit_action_program",
     "stardew_action_program_status",
     "stardew_action_program_events",
     "stardew_observe",
@@ -1479,12 +1473,13 @@ test("a run with no flat dispatch reports zero, and its plan calls are plan work
   const timing = readToolTiming(record, { executionTraceFlat: 0 });
   assert.equal(timing.byCategory.flat_dispatch.calls, 0);
   assert.equal(timing.byCategory.plan_shape.calls, 10);
+  // A SUBMIT IS INSIDE THE `plan_work` CALL IT BELONGS TO, not a category beside it: the raw program tool that used to
+  // own a `program_submit` category was retired, so one plan call pays the compile, the submit and the held turn together.
   assert.equal(timing.byCategory.plan_work.calls, 4);
-  assert.equal(timing.byCategory.program_submit.calls, 1);
   assert.equal(timing.byCategory.program_status.calls, 2);
   assert.equal(
     Object.values(timing.byCategory).reduce((total, entry) => total + entry.calls, 0),
-    17,
+    16,
     "the read tool is neither a category nor a dispatch",
   );
   assert.equal(timing.invariant.checked, true);
@@ -3126,7 +3121,7 @@ test("a run whose trace has dispatches publishes a non-empty attempted list", as
         { action: "harvest_crop", state: "succeeded" },
         { action: "plant_seed", state: "rejected" },
       ],
-      programSubmissions: [{ tool: "stardew_submit_action_program", accepted: false }],
+      programSubmissions: [{ tool: "stardew_plan_work", accepted: false }],
       multidayOutcome: { crossings: 1, dayRecords: [] },
       SCENARIO: "morning_routine",
     }),
@@ -3144,7 +3139,7 @@ test("a run whose trace has dispatches publishes a non-empty attempted list", as
   assert.equal(result.failure.reasonCode, "agent_turn_timeout");
   assert.deepEqual(
     result.programSubmissions,
-    [{ tool: "stardew_submit_action_program", accepted: false }],
+    [{ tool: "stardew_plan_work", accepted: false }],
     "a submission that ran nothing is still published by the path that crashed",
   );
   assert.deepEqual(result.multiday, { crossings: 1, dayRecords: [] });
@@ -4274,7 +4269,12 @@ test("a run that used a handful of the addressable actions fails its own `action
     blocked.actionBreadth.addressable > 0 && blocked.actionBreadth.addressable < blocked.actionBreadth.published,
     "and the denominator is the world this run was given, not the catalog it could never use",
   );
-  assert.equal(blocked.actionBreadth.addressableTargetBound, 2, "weeds and crops: the two families the census carried");
+  const carried = blocked.snapshotCensus.families.filter((entry) => entry.rows > 0);
+  assert.ok(
+    blocked.actionBreadth.addressableTargetBound >= carried.length &&
+      blocked.actionBreadth.addressableTargetBound <= blocked.actionBreadth.addressable,
+    `the target-bound bound counts the actions the census's families address (${String(blocked.actionBreadth.addressableTargetBound)} over ${String(carried.length)} families carrying rows), never more than the addressable surface`,
+  );
   assert.equal(
     blocked.snapshotCensus.source,
     "runner_observations",

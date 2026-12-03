@@ -271,10 +271,10 @@ test("the same plan re-sent inside one session keeps its identity and is answere
 });
 
 /**
- * THE LAST LINE OF DEFENCE, and it is a statement rather than a verdict. A model-authored `programId`
- * (`stardew_submit_action_program`) can still name an id another session used, so a record CAN disagree with a live
- * attempt. The answer must then name the fact that decided it - the fields that differ - and must not claim anything
- * about the live policy identity, which is what made the model read `round99`'s rejection as transient and re-submit.
+ * THE LAST LINE OF DEFENCE, and it is a statement rather than a verdict. A `programId` derived from a script can still
+ * name an id another session used, so a record CAN disagree with a live attempt. The answer must then name the fact that
+ * decided it - the fields that differ - and must not claim anything about the live policy identity, which is what made
+ * the model read `round99`'s rejection as transient and re-submit.
  */
 test("a durable record that disagrees names the differing fields instead of the live policy identity", async () => {
   const journal = new StardewLogicalActionRecoveryJournal();

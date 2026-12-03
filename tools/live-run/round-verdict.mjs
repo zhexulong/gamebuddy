@@ -455,8 +455,10 @@ function workLines({ runnerLog, result, readings, why }) {
 // plus one question per objective - and the native time the game itself owed. Every term is measured from the session
 // this verdict already reads; a term the session does not carry prints `not_measured` and names its field, because a
 // zero there would be indistinguishable from a run that did nothing.
-const PLAN_ANSWER_TOOLS = new Set(["stardew_plan_work", "stardew_submit_action_program"]);
+const PLAN_ANSWER_TOOLS = new Set(["stardew_plan_work"]);
 const PROGRAM_STATUS_TOOL = "stardew_action_program_status";
+// A call to the retired tool means the record and the surface under it are not the same run's: it is red by name.
+const RETIRED_PROGRAM_TOOL = "stardew_submit_action_program";
 // A question is anything the companion asked the WORLD - observe, tiles, shape, look_up, scene, search, catalog.
 //
 // TWO BUCKETS, AND WHY `other` IS GONE. Measured 2026-11-10 (round44): `other` was 117 assistant messages and 919.6 s -
@@ -1683,12 +1685,12 @@ record(
   environmentRecordSource,
 );
 
-// 3. Tool choice: plan_work vs submit_action_program, from the session's own tool calls.
+// 3. The plan builder is the route the companion takes, from the session's own tool calls.
 //
 // The count is a CENSUS of the assistant's toolCall parts, not occurrences of the names in the file: `grep`-style
 // counting of the token said 97 calls on a run that dispatched 26, because the tool schema that lists the name is in the
-// session text too. The population is every toolCall part the turn walk found, so the two plan tools are printed as what
-// they are - some of the calls this run made - and a mention of the name cannot be mistaken for a call.
+// session text too. The population is every toolCall part the turn walk found, so the tool is printed as what it is -
+// some of the calls this run made - and a mention of the name cannot be mistaken for a call.
 const sessionWalk = boundSession === null ? null : sessionTurns(readSessionEntries(boundSession));
 const sessionToolCalls = sessionWalk === null ? [] : sessionWalk.turns.flatMap((turn) => turn.calls);
 const planToolCensus =
@@ -1701,21 +1703,19 @@ const planToolCensus =
         window: RUN_FILES_WINDOW,
       });
 const planCalls = planToolCensus?.counts.find(({ key }) => key === "stardew_plan_work")?.total ?? 0;
-const submitCalls = planToolCensus?.counts.find(({ key }) => key === "stardew_submit_action_program")?.total ?? 0;
+const retiredToolCalls = sessionToolCalls.filter((call) => call.name === RETIRED_PROGRAM_TOOL).length;
 record(
-  "3 submit_action_program share",
-  planToolCensus === null
-    ? "NOT EXERCISED"
-    : submitCalls === 0
-      ? "PASS"
-      : submitCalls / (planCalls + submitCalls) < 0.16
-        ? "PASS (reduced)"
-        : "FAIL",
+  "3 plan_work is the route",
+  planToolCensus === null ? "NOT EXERCISED" : retiredToolCalls > 0 ? "FAIL" : planCalls > 0 ? "PASS" : "NOT EXERCISED",
   planToolCensus === null
     ? `no assistant toolCall part in the session${
         boundSession === null ? " (no session bound to this run)" : ` (${basename(boundSession)})`
       }`
-    : formatCensus(planToolCensus),
+    : retiredToolCalls > 0
+      ? `${String(retiredToolCalls)} call(s) named ${RETIRED_PROGRAM_TOOL}, which no Game session mounts - the surface and the session record are not the same run's (${formatCensus(planToolCensus)})`
+      : planCalls > 0
+        ? formatCensus(planToolCensus)
+        : `no plan reached the Mod in this run, so the plan route is not what this run measured (${formatCensus(planToolCensus)})`,
   boundSession ?? "no session",
 );
 

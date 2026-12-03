@@ -10,6 +10,8 @@ import test from "node:test";
 
 const RUNNER = new URL("./run-stardew-native-local-agent-ab-live.mjs", import.meta.url);
 const SOURCE = readFileSync(RUNNER, "utf8");
+/** The category VOCABULARY's own module: the runner imports it rather than declaring a second copy. */
+const TIMING_VOCABULARY = readFileSync(new URL("../../lib/tool-timing.mjs", import.meta.url), "utf8");
 
 test("the action trace records the game clock at dispatch, from the bridge snapshot", () => {
   assert.match(SOURCE, /const dispatchClock = \(\) => \{/);
@@ -292,17 +294,23 @@ test("a tool call's duration names its owner: nested agent, planning, program, o
   // named `delegate_game_task`, a nested agent, separately. `actionTrace` cannot separate them: it only stamps the
   // bridge call. The fix is attribution by the tool actually called, so these are the assertions that keep it honest.
   //
-  // 1. One category per real thing, spelled once.
+  // 1. One category per real thing, spelled once - in `tools/lib/tool-timing.mjs`, which the runner IMPORTS. This
+  // assertion read the runner for a literal the runner never had, so it was red on the file it was written for while the
+  // vocabulary it meant to guard lived one directory away.
   assert.match(
-    SOURCE,
-    /const TOOL_TIMING_CATEGORIES = Object\.freeze\(\[\n\s+"delegate",\n\s+"plan_shape",\n\s+"plan_work",\n\s+"program_submit",\n\s+"program_status",\n\s+"flat_dispatch",\n\]\);/,
+    TIMING_VOCABULARY,
+    /export const TOOL_TIMING_CATEGORIES = Object\.freeze\(\[\n\s+"delegate",\n\s+"plan_shape",\n\s+"plan_work",\n\s+"program_status",\n\s+"flat_dispatch",\n\]\);/,
   );
+  assert.match(SOURCE, /TOOL_TIMING_CATEGORIES,/);
   assert.match(SOURCE, /if \(toolName === DELEGATE_TOOL_NAME\) return "delegate";/);
   assert.match(SOURCE, /if \(PLAN_SHAPE_TOOL_NAMES\.includes\(toolName\)\) return "plan_shape";/);
   assert.match(SOURCE, /if \(PLAN_WORK_TOOL_NAMES\.includes\(toolName\)\) return "plan_work";/);
-  assert.match(SOURCE, /if \(PROGRAM_SUBMIT_TOOL_NAMES\.includes\(toolName\)\) return "program_submit";/);
   assert.match(SOURCE, /if \(PROGRAM_STATUS_TOOL_NAMES\.includes\(toolName\)\) return "program_status";/);
   assert.match(SOURCE, /if \(ACTION_TOOL_NAMES\.has\(toolName\)\) return "flat_dispatch";/);
+  // `program_submit` IS GONE WITH THE TOOL THAT OWNED IT: `stardew_submit_action_program` was retired and
+  // `stardew_plan_work` is the only tool that submits, so its submit is part of the `plan_work` call the payer already
+  // prices. A category whose tool no longer exists publishes a zero nobody can attribute.
+  assert.doesNotMatch(SOURCE, /program_submit/);
   // The tools are named from the mounted vocabulary, one by one: a renamed tool would otherwise land in NO category and
   // silently disappear from the breakdown. `stardew_plan_work` compiles a script and `stardew_plan_shape` reads a step's
   // shape - neither dispatches, so neither may fall through to dispatch latency. The plan builder's category is its
@@ -311,7 +319,9 @@ test("a tool call's duration names its owner: nested agent, planning, program, o
   // (`tools/live-run/analysis/plan-work-timing.mjs` reads that split from the artifacts that own each stage).
   assert.match(SOURCE, /const PLAN_WORK_TOOL_NAMES = Object\.freeze\(\["stardew_plan_work"\]\);/);
   assert.match(SOURCE, /const PLAN_SHAPE_TOOL_NAMES = Object\.freeze\(\["stardew_plan_shape"\]\);/);
-  assert.match(SOURCE, /const PROGRAM_SUBMIT_TOOL_NAMES = Object\.freeze\(\["stardew_submit_action_program"\]\);/);
+  // `PROGRAM_SUBMIT_TOOL_NAMES` IS RETIRED WITH ITS TOOL. `stardew_submit_action_program` was the only member, and
+  // `stardew_plan_work` compiles AND submits, so a name list for the submit tool would be a list nothing can match.
+  assert.doesNotMatch(SOURCE, /PROGRAM_SUBMIT_TOOL_NAMES/);
   // Formatting-insensitive: what is asserted is the two names in ONE list, not how the formatter wrapped it (the
   // wrapped form is what this regex used to demand, and the committed source is a single line - so the assertion failed
   // on the file it was written for).
@@ -328,22 +338,27 @@ test("a tool call's duration names its owner: nested agent, planning, program, o
     /import \{ STARDEW_ACTION_TOOL_NAMES \} from "\.\.\/\.\.\/\.\.\/host\/dist-test\/action-registry\.js";/,
   );
   assert.match(SOURCE, /const ACTION_TOOL_NAMES = new Set\(Object\.values\(STARDEW_ACTION_TOOL_NAMES\)\);/);
-  // 2. The aggregate is built from that vocabulary, so a category cannot be dropped or invented.
+  // 2. The aggregate is built from that vocabulary, so a category cannot be dropped or invented. Read from the
+  // READER's own module (`tools/lib/tool-timing.mjs`): `readToolTiming` moved there and the runner imports it, so an
+  // assertion against the runner source would be looking for a body that is one directory away.
   assert.match(
-    SOURCE,
-    /for \(const category of TOOL_TIMING_CATEGORIES\) \{\n\s+const durations = durationsByCategory\.get\(category\) \?\? \[\];/,
+    TIMING_VOCABULARY,
+    /for \(const category of categories \?\? \[\]\) \{\n\s+const durations = durationsByCategory\.get\(category\) \?\? \[\];/,
   );
-  assert.match(SOURCE, /byCategory\[category\] = summarizeCategoryTiming\(durations\);/);
+  assert.match(TIMING_VOCABULARY, /byCategory\[category\] = summarizeCategoryTiming\(durations\);/);
+  // ...and the runner hands that vocabulary in, so the aggregate cannot drop a category or invent one: the reader is one
+  // function for both topologies and the LIST is the caller's, which is why this pair is asserted on both files.
+  assert.match(SOURCE, /categories: TOOL_TIMING_CATEGORIES,/);
   // 3. Published on the result, and on the failure path too: the run that crashed mid-turn is the one whose time
   // most needs an owner. That is why it is published by the one assembly both exits use, not by a literal each.
   // The record it reads is the one BOUND to this run's own surface session; an unbound record publishes its reason
   // instead of a path, which is what stops a neighbouring run's numbers standing in for this one's.
   assert.match(
     SOURCE,
-    /const toolTiming = readToolTiming\(runSessionRecord\.path, \{\n\s+executionTraceFlat: executionTrace\.flat,\n\s+unboundReason: runSessionRecord\.reason \?\? "no_session_record",\n\s+\}\);/,
+    /const toolTiming = readToolTimingFromRecord\(runSessionRecord\.path, \{\n\s+executionTraceFlat: executionTrace\?\.flat \?\? null,\n\s+unboundReason: runSessionRecord\.reason \?\? "no_session_record",/,
   );
   assert.equal(
-    (SOURCE.match(/readToolTiming\(runSessionRecord\.path/gu) ?? []).length,
+    (SOURCE.match(/readToolTimingFromRecord\(runSessionRecord\.path/gu) ?? []).length,
     1,
     "one read, in the assembly both exits use",
   );
@@ -352,40 +367,40 @@ test("a tool call's duration names its owner: nested agent, planning, program, o
   assert.match(SOURCE, /runSessionRecord = Object\.freeze\(\{\n\s+path: sessionSearch\.path,/);
   // 4. The category cannot over-count silently: the tool-call count is checked against the frames the runner sent, and
   // a disagreement is logged by name where the trace invariant already is.
-  assert.match(SOURCE, /const TOOL_TIMING_INVARIANT_VIOLATED = "TOOL_TIMING_INVARIANT_VIOLATED";/);
+  assert.match(TIMING_VOCABULARY, /const TOOL_TIMING_INVARIANT_VIOLATED = "TOOL_TIMING_INVARIANT_VIOLATED";/);
   assert.match(
     SOURCE,
     /if \(toolTiming\.invariant\.ok === false\)\n\s+console\.error\(TOOL_TIMING_INVARIANT_VIOLATED,/,
   );
   assert.match(
-    SOURCE,
-    /const invariant = toolTimingInvariant\(\{ calls: byCategory\.flat_dispatch\.calls, frames \}\);/,
+    TIMING_VOCABULARY,
+    /const invariant = toolTimingInvariant\(\{ calls: byCategory\.flat_dispatch\?\.calls \?\? null, frames \}\);/,
   );
   // A disagreement WITHHOLDS the timings: the invariant is published, the categories and the list are not, because a
   // number with a caveat gets quoted and these numbers were quoted (2026-10-22 audit).
   assert.match(
-    SOURCE,
+    TIMING_VOCABULARY,
     /if \(invariant\.ok === false\) return noTiming\("tool_timing_invariant_violated", record, invariant\);/,
   );
   assert.match(
-    SOURCE,
-    /Object\.freeze\(\{\n\s+observed: false,\n\s+reason,\n\s+record,\n\s+byCategory: null,\n\s+longest: null,\n\s+modelTurns: null,\n\s+planCalls: null,\n\s+invariant,\n\s+\}\)/,
+    TIMING_VOCABULARY,
+    /Object\.freeze\(\{\n\s+observed: false,\n\s+reason,\n\s+record,\n\s+byCategory: null,\n\s+longest: null,\n\s+modelTurns: null,\n\s+planCalls: null,\n\s+toolBatches: null,\n\s+invariant,\n\s+\}\)/,
   );
   // 5. Bounded. The long list is the head of a sorted list, never the whole thing.
-  assert.match(SOURCE, /const TOOL_TIMING_LONGEST_LIMIT = 10;/);
-  assert.match(SOURCE, /longest\.sort\(\(left, right\) => right\.ms - left\.ms\);/);
-  assert.match(SOURCE, /longest: Object\.freeze\(longest\.slice\(0, TOOL_TIMING_LONGEST_LIMIT\)\)/);
+  assert.match(TIMING_VOCABULARY, /const TOOL_TIMING_LONGEST_LIMIT = 10;/);
+  assert.match(TIMING_VOCABULARY, /longest\.sort\(\(left, right\) => right\.ms - left\.ms\);/);
+  assert.match(TIMING_VOCABULARY, /longest: Object\.freeze\(longest\.slice\(0, TOOL_TIMING_LONGEST_LIMIT\)\)/);
   assert.equal(
-    (SOURCE.match(/\.slice\(0, TOOL_TIMING_LONGEST_LIMIT\)/gu) ?? []).length,
+    (TIMING_VOCABULARY.match(/\.slice\(0, TOOL_TIMING_LONGEST_LIMIT\)/gu) ?? []).length,
     1,
     "one cap, applied where the list is published",
   );
   // An unreadable record is its own answer, so an empty aggregate can never be read as a measured zero: no timing is
   // published as `null` categories with the reason that says why.
-  assert.match(SOURCE, /return noTiming\(unboundReason, null\);/);
-  assert.match(SOURCE, /return noTiming\("session_not_readable", record\);/);
+  assert.match(TIMING_VOCABULARY, /return noTiming\(unboundReason, null\);/);
+  assert.match(TIMING_VOCABULARY, /return noTiming\("session_not_readable", record\);/);
   // A call with no result yet (session cut off mid-call) carries no duration: it is left out, not given one.
-  assert.match(SOURCE, /if \(call === undefined\) continue;/);
+  assert.match(TIMING_VOCABULARY, /if \(call === undefined\) continue;/);
 });
 
 test("program submissions are published on the failure path too, through the bundle both results write", () => {

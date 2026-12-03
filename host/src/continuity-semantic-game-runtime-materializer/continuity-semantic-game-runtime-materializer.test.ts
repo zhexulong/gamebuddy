@@ -1219,16 +1219,32 @@ test("the plan tool hands its compiled program to the one submission path a mode
   );
   assert.match(source, /const submitProgram = async \(request: BodyProgramCandidateRequest\) => \{/u);
   assert.match(source, /const result = await invoke\(request, validateBodyProgramCandidateRequest,/u);
-  // Both tools enter that one function: the raw tool with its own arguments, the plan tool with what it compiled.
+  // The candidate is re-read through the wire's own shape check before anything is sent, on the one path a submission
+  // can take - a plan compiles to a program this Host built, and it is still validated as a wire frame rather than
+  // trusted because a compiler wrote it.
   assert.match(
     source,
-    /execute: async \(_toolCallId, params\) => \{\s+if \(!isBodyProgramCandidateRequest\(params\)\) throw new Error\("invalid_body_program_tool_arguments"\);\s+return submitProgram\(params\);/u,
+    /if \(!isBodyProgramCandidateRequest\(request\)\) throw new Error\("invalid_body_program_tool_arguments"\);/u,
+  );
+  // ONE CALLER. The raw program tool was retired (`stardew_submit_action_program`, superseded by this one), so the plan
+  // tool is the only thing that reaches `submitProgram`; a second call site would be a submission route nothing else
+  // sees, and the retirement would be nominal.
+  assert.equal(
+    (source.match(/await submitProgram\(/gu) ?? []).length,
+    1,
+    "`submitProgram` has exactly one caller, and it is the plan tool",
+  );
+  assert.doesNotMatch(
+    source,
+    /name: "stardew_submit_action_program"/u,
+    "the retired program tool is not mounted again",
   );
   assert.match(source, /const submitted = await submitProgram\(\{\s*programId,\s*nodes,/u);
-  // The plan is compiled and submitted in the same call, inside the same frozen closure as the raw program tool.
+  // The plan is compiled and submitted in the same call, inside the same frozen closure the raw program tool used to be
+  // mounted in; the plan tool is now the first and only definition there.
   assert.match(
     source,
-    /return Object\.freeze\(\[\s*submitTool\(\),\s*Object\.freeze\(\s*defineTool\(\{\s+name: (?:STARDEW_PLAN_WORK_TOOL_NAME|"stardew_plan_work"),/u,
+    /return Object\.freeze\(\[\s*Object\.freeze\(\s*defineTool\(\{\s+name: (?:STARDEW_PLAN_WORK_TOOL_NAME|"stardew_plan_work"),/u,
   );
   assert.match(source, /compilePlanScript\(readPlanScriptRequest\(params\), \{/u);
   // It carries the companion's own plan in its own words, and the description says what the Mod does with it.

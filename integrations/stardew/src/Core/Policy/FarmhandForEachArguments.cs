@@ -11,10 +11,11 @@ namespace GameBuddy.Stardew.Core.Policy;
 /// The one reader of a `for_each` node's loop document, and the one source of the words it refuses with.
 ///
 /// <para>
-/// WHY THE MOD PARSES THIS AT ALL. The Host's compiler writes the document, but a program node can also be authored
-/// directly (<c>stardew_submit_action_program</c>), so by the time a `for_each` node reaches the game thread its argument
-/// is untrusted text. Expansion against a half-read declaration is the defect this form exists to remove, so nothing is
-/// expanded until <see cref="TryParse"/> has answered with a loop the MODEL itself accepts.
+/// WHY THE MOD PARSES THIS AT ALL. The Host's compiler writes the document, but a <c>program_submit</c> frame carries
+/// whatever node its producer wrote - the compiler is one producer of that frame, not the frame's guarantee - so by the
+/// time a `for_each` node reaches the game thread its argument is untrusted text. Expansion against a half-read
+/// declaration is the defect this form exists to remove, so nothing is expanded until <see cref="TryParse"/> has answered
+/// with a loop the MODEL itself accepts.
 /// </para>
 /// <para>
 /// THE DOCUMENT IS A STRING because that is the one canonical value the wire already carries (a canonical argument is a

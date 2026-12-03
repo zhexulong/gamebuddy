@@ -155,8 +155,8 @@ export const PLAN_LOOKAHEAD_MS = 90_000;
 const ACCOMPLISHMENT_STATES = new Set(["succeeded", "partially_succeeded"]);
 export const SETBACK_STATES = new Set([...TERMINAL_STATES].filter((state) => !ACCOMPLISHMENT_STATES.has(state)));
 
-/** The two product tools through which a player's line becomes a plan or a submitted program. */
-const PLAN_TOOL_NAMES = new Set(["stardew_plan_work", "stardew_submit_action_program"]);
+/** The product tool through which a player's line becomes a plan submitted to the Mod. */
+const PLAN_TOOL_NAMES = new Set(["stardew_plan_work"]);
 
 const STEP_ACTION_COMPLETION =
   /(?:浇|种|收|割|砍|敲|挖|搬|清|除|整理|摆|放|修|铺|擦|洗|拿|装|填|喂|挪|拆|建|做|干|弄|捡|采|摘|钓|煮|烧|刷|扫|倒)(?:完|好|搞定|结束|完成|妥|了)/u;

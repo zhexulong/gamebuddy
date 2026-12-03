@@ -843,7 +843,7 @@ test("public Game runtime cannot mount Body Program tools while the internal mat
   ];
   const policy = Object.freeze({ policyVersion: 1 as const, deniedActions: [], deniedFamilies: [] });
   const fixedTools = Object.freeze(
-    ["stardew_submit_action_program", "stardew_action_program_status", "stardew_action_program_events"].map((name) =>
+    ["stardew_plan_work", "stardew_action_program_status", "stardew_action_program_events"].map((name) =>
       Object.freeze(
         defineTool({
           name,
@@ -929,7 +929,7 @@ test("public Game runtime cannot mount Body Program tools while the internal mat
     );
     assert.deepEqual(
       fixedTools.map((tool) => tool.name),
-      ["stardew_submit_action_program", "stardew_action_program_status", "stardew_action_program_events"],
+      ["stardew_plan_work", "stardew_action_program_status", "stardew_action_program_events"],
     );
   } finally {
     publicRuntime.session.dispose();

@@ -1390,7 +1390,7 @@ async function backupManagedFiles(context, backup) {
  * That makes it a reset gap rather than a durability feature: a run that leaves
  * a non-terminal or RecoveryRequired program behind makes the next run's
  * OpenStatus RecoveryRequired, the Mod then declines to compose the controller,
- * and the same submit_action_program call that succeeded before now fails closed
+ * and the same program_submit call that succeeded before now fails closed
  * with body_program_journal_unavailable. Observed live: a 3033-byte journal from
  * 2026-09-22 still held state 5 (RecoveryRequired) while the working save had
  * already been restored to the template three days later.

@@ -1089,7 +1089,11 @@ export const EXEMPTIONS = Object.freeze([
   {
     path: "gates/product/check-model-tool-text-efficiency.mjs",
     reason:
-      "debt: measured red at HEAD (1 remaining finding across 24 tools in host/src: stardew_submit_action_program superseded by stardew_plan_work, kept only until machine-AB harnesses retire raw DAG submissions; all description budget, list bound, and row boilerplate findings are resolved); falsifier suite runs via test:model-tool-text-efficiency",
+      "elsewhere: the gate exits 0 on this tree - all four of its AST defect classes (unbounded list output, repeated row " +
+      "envelope keys, description budget, and a tool superseded by a mounted higher-level tool) are clean now that " +
+      "`stardew_submit_action_program` is retired - and it runs on every push through its own falsifier suite " +
+      "(`pnpm test:model-tool-text-efficiency`), a `test:*` script the tool-test corpus runs in the CI gates job, so " +
+      "prelive would be a second copy of a gate that already has a home",
     runsIn: "suite:test:model-tool-text-efficiency",
   },
   {

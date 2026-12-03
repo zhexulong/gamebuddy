@@ -246,11 +246,11 @@ export const GAME_SURFACE_PROMPT_FLOOR: PromptFloorReading = Object.freeze({
       "ONE CLAIM, ONE WRITER: the card's `personality` stopped restating the identity nouns its own `description` owns (`24岁嘴硬心软的青梅竹马发小，前视觉设计师。` -> `24岁嘴硬心软：`, -14 chars in the rendered prompt; `conductBlock.chars` unchanged at 162 because the edit is card prose and not the header), moving `systemChars` 4,316 -> 4,302 and `charShareOfSystemPrompt` to 162 / 4,302 = 0.0377. The same unit also trimmed the card's `scenario` of the backstory its `description` narrates (-55 chars), which is NOT in this reading's columns because the scenario reaches a Game session as the stable scenario source rather than through `buildGameCompanionSystemPrompt`. envelopeChars/envelopeBytes follow the system string by its own measured JSON delta (-14 chars: 24,268 -> 24,254; -42 UTF-8 bytes, the removed text is 15 CJK/fullwidth characters and the replacement is one: 35,457 -> 35,415); tokens remain unchanged under `remeasured_2026_11_05`.",
   }),
   floor: Object.freeze({
-    // The plan-builder-only measurement: 14 tools. The surface a Game session is handed now carries 16, because the two
+    // The plan-builder-only measurement: 13 tools. The surface a Game session is handed now carries 15, because the two
     // actions the registry declares expression-only keep their own tools beside the plan builder - see
     // `remeasured_2026_11_13`, which records that this column is an under-count of the surface rather than a second
     // reading of it.
-    toolCount: 14,
+    toolCount: 13,
     // Re-derived from the product's builder by the test itself: 3,683 after the card's Game-only action-wording clause
     // moved into the surface block (was 3,691, whose own history is recorded below). The token column below is the
     // 2026-11-05 MEASUREMENT.
@@ -301,14 +301,6 @@ export const GAME_SURFACE_PROMPT_FLOOR: PromptFloorReading = Object.freeze({
       descriptionTokens: 661,
       parametersTokens: 696,
       totalTokens: 1357,
-    }),
-    Object.freeze({
-      name: "stardew_submit_action_program",
-      descriptionChars: 2058,
-      parametersChars: 1885,
-      descriptionTokens: 493,
-      parametersTokens: 501,
-      totalTokens: 994,
     }),
     Object.freeze({
       name: "stardew_plan_shape",
@@ -413,7 +405,7 @@ export const GAME_SURFACE_PROMPT_FLOOR: PromptFloorReading = Object.freeze({
       flatPerActionTools: FLAT_TOOLS.length,
       plannableBuilderMethods: BUILDER_METHODS.length,
     }),
-    note: "The flat per-action tools are NOT in the request, with one derived exception: an action the plan vocabulary does not carry keeps its own tool (`action-registry.ts` `keepsOwnToolOnPlanSurface`) - the expression pair, because a gesture is one step by nature, and the seven `experimental` actions the Host admits, because the Mod refuses them as Body Program nodes. The 14-tool set above is the measurement of the plan-builder-only surface, not an assumption - `stardew_plan_work`'s description carries the builder method names instead, and `MOUNTED_GAME_SURFACE_TOOL_NAMES` below adds every tool-only action's tool from that declaration.",
+    note: "The flat per-action tools are NOT in the request, with one derived exception: an action the plan vocabulary does not carry keeps its own tool (`action-registry.ts` `keepsOwnToolOnPlanSurface`) - the expression pair, because a gesture is one step by nature, and the seven `experimental` actions the Host admits, because the Mod refuses them as Body Program nodes. The 13-tool set above is the measurement of the plan-builder-only surface, not an assumption - `stardew_plan_work`'s description carries the builder method names instead, and `MOUNTED_GAME_SURFACE_TOOL_NAMES` below adds every tool-only action's tool from that declaration.",
   }),
 });
 

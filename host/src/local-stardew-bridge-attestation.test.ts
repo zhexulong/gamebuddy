@@ -591,7 +591,7 @@ test("S4c body-program admission expires with its factory callback and rejects f
   });
 });
 
-test("actual attested pipe mounts only the program submit tool until a submission is recorded, and its description teaches the contract without a copyable program tree", async () => {
+test("actual attested pipe mounts no program reader until a submission is recorded, and the plan tool's description teaches the contract without a copyable program tree", async () => {
   const requests: BridgeMessage[] = [];
   await withHelloAck(
     "farmhand_client",
@@ -634,7 +634,6 @@ test("actual attested pipe mounts only the program submit tool until a submissio
           .map((tool) => tool.name)
           .filter((name) =>
             [
-              "stardew_submit_action_program",
               "stardew_plan_work",
               "stardew_plan_shape",
               "stardew_action_program_status",
@@ -642,62 +641,65 @@ test("actual attested pipe mounts only the program submit tool until a submissio
             ].includes(name),
           )
           .sort();
-        // The two readers answer only for a program that exists, so nothing is mounted for them yet; the raw submit
-        // tool, the plan tool that compiles into the same submission, and the read-only shape of one action are offered.
-        assert.deepEqual(fixedToolNames, ["stardew_plan_shape", "stardew_plan_work", "stardew_submit_action_program"]);
+        // The two readers answer only for a program that exists, so nothing is mounted for them yet; the plan tool that
+        // compiles a script and submits the program it produced, and the read-only shape of one action, are offered - and
+        // the raw program tool that used to sit beside them is RETIRED (`stardew_submit_action_program`, superseded by
+        // `stardew_plan_work`, whose every node carries `bindings: {}`).
+        assert.deepEqual(fixedToolNames, ["stardew_plan_shape", "stardew_plan_work"]);
         const execute = async (name: string, params: Record<string, unknown>) => {
           const tool = tools.find((current) => current.name === name);
           assert.ok(tool, `missing ${name}`);
           return await tool.execute("body-program-test", params, new AbortController().signal, () => undefined);
         };
-        const submit = tools.find((current) => current.name === "stardew_submit_action_program");
-        assert.ok(submit);
-        // The description carries NO copyable program tree, and that is the decision rather than an omission:
-        // b01c91dd removed the three-node keg example (2,071 -> 911 bytes) because the example, not the capability,
-        // was what made this tool look like the one for a two-step errand - all 16 recorded `submit_action_program`
-        // calls were one to five nodes of `move_to_tile` then a travel, while `plan_work` was the cheaper tool for
-        // them. The example lives in `plan_work` alone. A quoted JSON key reappearing here is that regression, so
-        // this is the reading that keeps it out: prose names fields in single quotes, only an embedded tree quotes them.
+        // THE PRESENTED SURFACE NAMES NO COPYABLE NODE IDS, and that is the decision rather than an omission: b01c91dd
+        // removed the three-node keg example from the program tool's description (2,071 -> 911 bytes) because the example,
+        // not the capability, was what made a two-step errand look like that tool's job - all 16 recorded
+        // `submit_action_program` calls were one to five nodes of `move_to_tile`. The capability now lives in ONE tool, so
+        // the absence is asserted there: prose names fields in single quotes and a call shape, never an embedded tree.
+        const planTool = tools.find((current) => current.name === "stardew_plan_work");
+        assert.ok(planTool);
         assert.doesNotMatch(
-          submit.description,
+          planTool.description,
           /"programId"|"nodeId"/u,
-          "the submit description embeds a copyable program tree again: the example is what taught a two-step " +
-            "errand that this tool was its job, and `plan_work` is where the example belongs",
+          "the plan description embeds a copyable program tree again: it names builder calls and snapshot families, and " +
+            "a quoted JSON key is the example coming back",
         );
-        const candidate = Object.freeze({
-          programId: "program_01",
-          nodes: [
-            {
-              nodeId: "node_01",
-              actionId: "move_to_tile",
-              arguments: {},
-              dependsOn: [],
-              bindings: {},
-            },
-          ],
-        });
-        const submitted = await execute("stardew_submit_action_program", candidate);
-        assert.deepEqual(JSON.parse((submitted.content[0] as { text: string }).text), submitted.details);
-        assert.deepEqual(submitted.details, {
-          code: "rejected",
-          verification: {
-            accepted: false,
-            catalogRevision: 1,
-            diagnostics: [
-              { severity: "error", code: "policy_denied", nodeId: null, path: "program", message: "policy_denied" },
-            ],
-          },
-          snapshot: null,
-        });
+        // Bad arguments are refused by name before anything is read, compiled or sent.
+        await assert.rejects(() => execute("stardew_plan_work", {}), /invalid_body_program_tool_arguments/);
+        assert.deepEqual(
+          requests.filter((request) => request.type.startsWith("program_")),
+          [],
+          "a call with no script never reaches the Mod",
+        );
+        // THE MOD'S REFUSAL IS ANSWERED AS A REFUSAL, AND ONE SUBMISSION SENDS ONE FRAME. The fixture bridge answers
+        // `policy_denied` for every candidate (this file's default `program_submit_result`), so a plan that compiles and
+        // passes this Host's own preflight reaches the Mod exactly once and its answer comes back with the Mod's own code
+        // - not retried, not re-sent, and not read as a broken call.
+        const refused = await execute("stardew_plan_work", { script: "builder.move_to_tile({ x: 6, y: 8 });" });
+        const refusedAnswer = refused.details as Record<string, unknown>;
+        assert.deepEqual(JSON.parse((refused.content[0] as { text: string }).text), refused.details);
+        assert.equal(refusedAnswer.accepted, false);
+        assert.equal(refusedAnswer.submitted, "rejected", "the Mod's own word for what happened to the batch");
+        assert.equal(refusedAnswer.planStatus, "compiled", "the script compiled: what was refused is the candidate");
+        const refusedVerification = refusedAnswer.verification as {
+          readonly rejectedNodeIds: readonly string[];
+          readonly diagnostics: readonly { readonly code: string; readonly nodeId: string | null }[];
+        };
+        assert.deepEqual(
+          refusedVerification.diagnostics.map((diagnostic) => diagnostic.code),
+          ["policy_denied"],
+          "the reason is the Mod's, carried through instead of replaced by a generic failure",
+        );
+        assert.deepEqual(
+          refusedVerification.rejectedNodeIds,
+          [],
+          "a refusal that names the program and no node is reported as exactly that",
+        );
         assert.deepEqual(
           requests.filter((request) => request.type.startsWith("program_")).map((request) => request.type),
           ["program_submit"],
+          "one submission is one frame, and a refused one is never re-sent",
         );
-        await assert.rejects(
-          () => execute("stardew_submit_action_program", { programId: "bad id", nodes: [] }),
-          /invalid_body_program_tool_arguments/,
-        );
-        assert.equal(requests.filter((request) => request.type === "program_submit").length, 1);
         // The plan tool compiles from the LIVE snapshot this bridge published and the LIVE vocabulary hello_ack
         // carried. A script over an empty family produces no nodes and names that; a script naming an action this
         // bridge did not publish for programs is told so by name - and neither reaches the Mod as a program, which
@@ -722,15 +724,16 @@ test("actual attested pipe mounts only the program submit tool until a submissio
           rejectedOmitted: 0,
         });
         const unpublishedPlan = await execute("stardew_plan_work", {
-          script: "builder.move_to_tile({ x: 5, y: 8 });",
+          script: "builder.no_such_action({});",
         });
         assert.deepEqual(unpublishedPlan.details, {
           accepted: false,
           planStatus: "refused",
-          reasonCode: "plan_script_unknown_action:move_to_tile",
-          // Nothing was published for programs on this bridge, so the refusal lists no legal id - but it always
-          // answers with the list, so a model reading it never has to guess whether an empty answer means "none".
-          legalActionIds: [],
+          reasonCode: "plan_script_unknown_action:no_such_action",
+          // The vocabulary this bridge published for programs is the one method `move_to_tile`, so the refusal names
+          // exactly that - it always answers with the list, so a model reading it never has to guess whether an empty
+          // answer means "none".
+          legalActionIds: ["move_to_tile"],
           dropped: [],
           droppedCount: 0,
           droppedOmitted: 0,
@@ -760,7 +763,7 @@ test("actual attested pipe mounts only the program submit tool until a submissio
         assert.equal(
           requests.filter((request) => request.type === "program_submit").length,
           1,
-          "a plan that compiled nothing must not reach the Mod as a program",
+          "the only frame this test sent is the one submission above: a plan that compiled nothing must not reach the Mod",
         );
       } finally {
         await materialized?.close();
@@ -770,10 +773,24 @@ test("actual attested pipe mounts only the program submit tool until a submissio
     (request) => {
       requests.push(request);
     },
+    {
+      registrations: [
+        {
+          actionId: "move_to_tile",
+          familyId: "movement_navigation",
+          identityVersion: 1,
+          lifecycle: "published",
+          kind: "execution",
+          descriptor: { argumentSchema: { x: { type: "integer" }, y: { type: "integer" } } },
+        },
+        { actionId: "equip_tool", familyId: "tool_use", identityVersion: 1, lifecycle: "published", kind: "execution" },
+      ],
+      capabilities: ["move_to_tile"],
+    },
   );
 });
 
-test("a plan compiled against the live catalog reaches the Mod by the same submission a hand-written program takes", async () => {
+test("a plan compiled against the live catalog reaches the Mod as the program the compiler produced", async () => {
   const requests: BridgeMessage[] = [];
   await withHelloAck(
     "farmhand_client",
@@ -880,14 +897,10 @@ test("a plan compiled against the live catalog reaches the Mod by the same submi
           undefined,
           "a plan answer that carried the program rows again would be the 2 MB answer this replaced",
         );
-        // A hand-written program with this same body reaches the Mod as the identical frame: the two tools share one
-        // submission, so a plan cannot take a route the raw program tool cannot.
-        await execute("stardew_submit_action_program", payload);
-        assert.deepEqual(
-          submissions().map((request) => request.payload),
-          [payload, payload],
-          "one submission path, two callers",
-        );
+        // ONE SUBMISSION PATH, ONE FRAME. The hand-written program tool that used to re-send this same payload is
+        // retired (`stardew_submit_action_program`), so a plan is the only caller - and the frame above is the whole of
+        // it: one `program_submit` carrying the program the compiler produced, with nothing beside it.
+        assert.equal(submissions().length, 1, "one plan is one submission, and `submitProgram` has one caller");
 
         // A builder call with a missing argument answers with the action's own declaration, read straight off the
         // catalog this bridge published: the refusal is the only place the shape is taught now. Each argument carries
@@ -955,7 +968,7 @@ test("a plan compiled against the live catalog reaches the Mod by the same submi
           received: ["family"],
           legalFamilies: ["movement_navigation"],
         });
-        assert.equal(submissions().length, 2, "reading a shape submits nothing");
+        assert.equal(submissions().length, 1, "reading a shape submits nothing");
 
         // A plan one node past the ceiling is refused by name and nothing is submitted. The ceiling is
         // `MAX_PLAN_NODES` - the journal's read-back corruption bound - so the case is derived from it: seventeen nodes
@@ -1000,7 +1013,7 @@ test("a plan compiled against the live catalog reaches the Mod by the same submi
           rejectedCount: 0,
           rejectedOmitted: 0,
         });
-        assert.equal(submissions().length, 2, "a refused plan submits nothing");
+        assert.equal(submissions().length, 1, "a refused plan submits nothing");
       } finally {
         await materialized?.close();
         await binding.close();
@@ -1205,7 +1218,11 @@ test("a plan answers each node's own state by index, so a refusal cannot be read
         const resubmitted = await execute("stardew_plan_work", { script, waitMs: 1_000 });
         assert.equal(resubmitted.accepted, true, "the Mod did accept the program the first time");
         assert.equal(resubmitted.submitted, "idempotent", "and says the second submission was the same program");
-        assert.equal((resubmitted.counts as Record<string, number>).rejected, 1, "the journal refusal is still counted");
+        assert.equal(
+          (resubmitted.counts as Record<string, number>).rejected,
+          1,
+          "the journal refusal is still counted",
+        );
         assert.equal(resubmitted.failuresCount, 1, "and still named");
         assert.equal(resubmitted.remaining, 0);
       } finally {
@@ -1581,7 +1598,13 @@ test("the Game surface offers one plan tool instead of the flat per-action tools
             "utf8",
           ),
         ) as { actions: readonly { actionId: string; argumentSchema?: Record<string, { type: string }> }[] };
-        const example = plan.description.slice(plan.description.indexOf("for (const"));
+        // ANCHORED ON THE LOOP ITSELF, NOT ON THE FIRST `for (const` IN THE TEXT. The description also shows the
+        // `snapshot.observed` strip with `for (const t of strip)`, which comes FIRST and matched the old anchor - so this
+        // assertion was reading that line and failing on a description that is correct. The target-family loop is the one
+        // whose head names a `snapshot.<family>`; that is the line the example a model copies starts at.
+        const loopAt = plan.description.search(/for \(const [A-Za-z0-9_$]+ of snapshot\.[A-Za-z0-9_]+\) \{/u);
+        assert.ok(loopAt >= 0, "the example iterates one target family");
+        const example = plan.description.slice(loopAt);
         const [loopLine, callLine] = example.split("\n");
         const loop = /for \(const ([A-Za-z0-9_$]+) of snapshot\.([A-Za-z0-9_]+)\) \{/u.exec(loopLine ?? "");
         assert.ok(loop, "the example iterates one target family");
@@ -1733,6 +1756,7 @@ test("over the published catalog the mounted Game surface carries no per-action 
 
 test("program readers mount only once a submission is recorded, because before that they can only be read as empty", async () => {
   const requests: BridgeMessage[] = [];
+  let submissionsSeen = 0;
   await withHelloAck(
     "farmhand_client",
     generation,
@@ -1777,31 +1801,32 @@ test("program readers mount only once a submission is recorded, because before t
           );
           assert.ok(tool, `missing ${name}`);
           const result = await tool.execute("reader-mount", params, new AbortController().signal, () => undefined);
-          return result.details as { code?: string };
+          return result.details as Record<string, unknown> & { code?: string };
         };
-        assert.ok(mounted().includes("stardew_submit_action_program"));
+        assert.ok(mounted().includes("stardew_plan_work"));
         assert.equal(mounted().includes("stardew_action_program_status"), false);
         assert.equal(mounted().includes("stardew_action_program_events"), false);
-        // A refused candidate records nothing, so it mounts nothing to read.
-        const plan = (programId: string) => ({
-          programId,
-          nodes: [
-            {
-              nodeId: "node_01",
-              actionId: "move_to_tile",
-              arguments: {},
-              dependsOn: [],
-              bindings: {},
-            },
-          ],
-        });
-        assert.equal((await execute("stardew_submit_action_program", plan("not_recorded"))).code, "rejected");
+        // A REFUSED SUBMISSION RECORDS NOTHING, so it mounts nothing to read. The bridge below refuses the first
+        // candidate and accepts the second, which is the pair this case is about: the plan tool compiles both, so what
+        // differs is only what the Mod did with them.
+        const refusedPlan = (await execute("stardew_plan_work", {
+          script: "builder.move_to_tile({ x: 5, y: 8 });",
+        })) as { submitted?: string };
+        assert.equal(refusedPlan.submitted, "rejected");
         assert.equal(mounted().includes("stardew_action_program_status"), false);
         assert.equal(mounted().includes("stardew_action_program_events"), false);
-        assert.equal((await execute("stardew_submit_action_program", plan("farm_morning"))).code, "accepted");
+        // `waitMs: 0`: the settlement hold is its own contract and this case is about what is MOUNTED, so the call keeps
+        // its turn free instead of waiting on a fixture whose journal never settles.
+        const acceptedPlan = (await execute("stardew_plan_work", {
+          script: "builder.move_to_tile({ x: 6, y: 8 });",
+          waitMs: 0,
+        })) as { submitted?: string; programId?: string };
+        assert.equal(acceptedPlan.submitted, "accepted");
         assert.ok(mounted().includes("stardew_action_program_status"));
         assert.ok(mounted().includes("stardew_action_program_events"));
-        assert.equal((await execute("stardew_action_program_status", { programId: "farm_morning" })).code, "found");
+        const recordedProgramId = acceptedPlan.programId;
+        assert.equal(typeof recordedProgramId, "string", "an accepted plan names the program the readers answer for");
+        assert.equal((await execute("stardew_action_program_status", { programId: recordedProgramId })).code, "found");
         // ONE submit per recorded candidate, and the readers ask for exactly what they answer. The reconciled program
         // also starts the background settlement watch (`program-settlement-digest.ts`), whose own first read is a
         // `program_status` - so the tail is the watch's read and then this call's, and no tool preflights anything.
@@ -1817,7 +1842,10 @@ test("program readers mount only once a submission is recorded, because before t
     (request, socket) => {
       requests.push(request);
       if (request.type !== "program_submit") return;
-      const accepted = request.payload.programId === "farm_morning";
+      // The first candidate is refused and every later one is accepted: the pair is the whole question, and which
+      // programId the plan derived is the tool's business rather than this fixture's.
+      submissionsSeen += 1;
+      const accepted = submissionsSeen > 1;
       socket.write(
         frame({
           ...request,
@@ -1856,6 +1884,18 @@ test("program readers mount only once a submission is recorded, because before t
         }),
       );
       return true;
+    },
+    {
+      registrations: [
+        {
+          actionId: "move_to_tile",
+          familyId: "movement_navigation",
+          identityVersion: 1,
+          lifecycle: "published",
+          kind: "execution",
+          descriptor: { argumentSchema: { x: { type: "integer" }, y: { type: "integer" } } },
+        },
+      ],
     },
   );
 });
@@ -1905,7 +1945,7 @@ test("attested fixed body-program closures recheck restrictive live policy witho
           ),
         );
         const tools = observeMaterializedProductionRuntimeForTest(materialized).session.agent.state.tools;
-        const submit = tools.find((current) => current.name === "stardew_submit_action_program");
+        const submit = tools.find((current) => current.name === "stardew_plan_work");
         const verify = tools.find((current) => current.name === "stardew_verify_action_program");
         assert.ok(submit);
         assert.equal(verify, undefined);
@@ -1942,10 +1982,7 @@ test("attested fixed body-program closures recheck restrictive live policy witho
           () =>
             submit.execute(
               "policy_recheck_submit",
-              {
-                programId: "program_02",
-                nodes: [{ nodeId: "node_02", actionId: "move_to_tile", arguments: {}, dependsOn: [], bindings: {} }],
-              },
+              { script: "builder.move_to_tile({ x: 6, y: 8 });" },
               new AbortController().signal,
               () => undefined,
             ),
@@ -1990,6 +2027,18 @@ test("attested fixed body-program closures recheck restrictive live policy witho
         resolveCatalogRefreshRequested();
         return true;
       }
+    },
+    {
+      registrations: [
+        {
+          actionId: "move_to_tile",
+          familyId: "movement_navigation",
+          identityVersion: 1,
+          lifecycle: "published",
+          kind: "execution",
+          descriptor: { argumentSchema: { x: { type: "integer" }, y: { type: "integer" } } },
+        },
+      ],
     },
   );
 });
@@ -2041,12 +2090,15 @@ test("attested status and events each emit one frame without preflight, cursor c
             .find((tool) => tool.name === name)!
             .execute("single_frame", params, new AbortController().signal, () => undefined);
         // The readers are mounted by the first recorded program, so one accepted submission comes first.
-        await execute("stardew_submit_action_program", {
-          programId: "program_03",
-          nodes: [{ nodeId: "node_03", actionId: "move_to_tile", arguments: {}, dependsOn: [], bindings: {} }],
-        });
-        await execute("stardew_action_program_status", { programId: "program_03" });
-        await execute("stardew_action_program_events", { programId: "program_03", cursor: 11, pageSize: 1 });
+        const plan = (await execute("stardew_plan_work", {
+          script: "builder.move_to_tile({ x: 6, y: 8 });",
+          // `waitMs: 0`: one frame per call is the claim, and the settlement hold would add reads of its own.
+          waitMs: 0,
+        })) as { details: { programId?: string } };
+        const programId = plan.details.programId;
+        assert.equal(typeof programId, "string", "an accepted plan names the program the readers answer for");
+        await execute("stardew_action_program_status", { programId });
+        await execute("stardew_action_program_events", { programId, cursor: 11, pageSize: 1 });
         // Each tool sends its own frame and nothing before it. The accepted submission above also started the background
         // settlement watch, whose first read is a `program_status` of its own - named here rather than filtered out, so
         // a real preflight or a second page would still show up as an extra frame.
@@ -2086,6 +2138,122 @@ test("attested status and events each emit one frame without preflight, cursor c
         }),
       );
       return true;
+    },
+    {
+      registrations: [
+        {
+          actionId: "move_to_tile",
+          familyId: "movement_navigation",
+          identityVersion: 1,
+          lifecycle: "published",
+          kind: "execution",
+          descriptor: { argumentSchema: { x: { type: "integer" }, y: { type: "integer" } } },
+        },
+      ],
+    },
+  );
+});
+
+/**
+ * A PLAN THIS HOST ALREADY KNOWS IT MUST REFUSE NEVER REACHES THE MOD.
+ *
+ * <p>
+ * TWO DECLARATIONS decide a submission's nodes and they are deliberately not the same one: the plan builder's vocabulary
+ * comes from what the Mod PUBLISHED for programs (`catalogRegistrations`), while the preflight asks what this connection
+ * offers NOW (`visibleActions` over the ENABLED set). A bridge whose enabled set is narrower than its registration list is
+ * exactly that gap - the republished-policy shape - so a script can be written for a step the attachment no longer offers.
+ * The refusal is the answer and the port is never asked: nothing of the plan is queued, journalled or half-run.
+ * </p>
+ * <p>
+ * The refusal TEXT has its own owner (`body-program-refusal-envelope.test.ts` drives `bodyProgramSubmissionRefusal`
+ * directly). What this case adds is the frame: zero `program_submit`. It used to be asserted through the raw program
+ * tool, which is retired, so it is asserted through the one tool that submits now.
+ * </p>
+ */
+test("a plan naming an action this connection no longer enables is refused before it reaches the Mod", async () => {
+  const requests: BridgeMessage[] = [];
+  await withHelloAck(
+    "farmhand_client",
+    generation,
+    async (pipeName) => {
+      const client = await LocalStardewBridgeClient.connectFarmhand(
+        scope,
+        pipeName,
+        token,
+        generation,
+        Date.now() + 5_000,
+        testAdapter,
+      );
+      const launch = await createStardewIntegrationLaunchHandleFromAuthenticatedBridge(
+        client,
+        Object.freeze({
+          playerId: "player_attestation",
+          companionId: scope.companionId,
+          continuityId,
+          saveId: scope.saveId,
+          worldId: scope.worldId,
+        }),
+        { module: STARDEW_GAME_INTEGRATION_ADAPTER },
+      );
+      const binding = await receiptBackedBinding(launch);
+      let materialized:
+        | Awaited<ReturnType<ReturnType<typeof createHostGameRuntimeMaterializer>["materializeEnter"]>>
+        | undefined;
+      try {
+        materialized = await binding.executeWithBinding((bindingToken) =>
+          withConsumedBindingExecution(bindingToken, (execution) =>
+            createHostGameRuntimeMaterializer().materializeEnter(
+              reserveGameRuntimeMaterialization(execution),
+              enterPermit(execution),
+            ),
+          ),
+        );
+        const tools = observeMaterializedProductionRuntimeForTest(materialized).session.agent.state.tools;
+        const planTool = tools.find((current) => current.name === "stardew_plan_work");
+        assert.ok(planTool);
+        // The script compiles - `move_to_tile` has an argument contract on this bridge - so what refuses it is the
+        // connection's enabled set, not the compiler and not the Mod.
+        await assert.rejects(
+          () =>
+            planTool.execute(
+              "refused_plan",
+              { script: "builder.move_to_tile({ x: 6, y: 8 });" },
+              new AbortController().signal,
+              () => undefined,
+            ),
+          /rejectionCode=action_not_enabled/,
+        );
+        assert.deepEqual(
+          requests.filter((request) => request.type.startsWith("program_")),
+          [],
+          "the refusal is answered before the port is asked, so no candidate reached the Mod",
+        );
+        assert.equal(
+          tools.some((tool) => tool.name === "stardew_action_program_status"),
+          false,
+          "and nothing was recorded, so no reader is mounted",
+        );
+      } finally {
+        await materialized?.close();
+        await binding.close();
+      }
+    },
+    (request) => {
+      requests.push(request);
+    },
+    {
+      registrations: [
+        {
+          actionId: "move_to_tile",
+          familyId: "movement_navigation",
+          identityVersion: 1,
+          lifecycle: "published",
+          kind: "execution",
+          descriptor: { argumentSchema: { x: { type: "integer" }, y: { type: "integer" } } },
+        },
+        { actionId: "equip_tool", familyId: "tool_use", identityVersion: 1, lifecycle: "published", kind: "execution" },
+      ],
+      capabilities: ["equip_tool"],
     },
   );
 });
@@ -2129,16 +2297,13 @@ test("attested submit timeout emits exactly one program frame and is not retried
           ),
         );
         const submit = observeMaterializedProductionRuntimeForTest(materialized).session.agent.state.tools.find(
-          (tool) => tool.name === "stardew_submit_action_program",
+          (tool) => tool.name === "stardew_plan_work",
         )!;
         await assert.rejects(
           () =>
             submit.execute(
               "submit_timeout",
-              {
-                programId: "program_04",
-                nodes: [{ nodeId: "node_04", actionId: "move_to_tile", arguments: {}, dependsOn: [], bindings: {} }],
-              },
+              { script: "builder.move_to_tile({ x: 6, y: 8 });" },
               new AbortController().signal,
               () => undefined,
             ),
@@ -2155,6 +2320,18 @@ test("attested submit timeout emits exactly one program frame and is not retried
       // Withhold only the submit response; the default fixture path remains
       // available for every other request and transport cleanup.
       return request.type === "program_submit";
+    },
+    {
+      registrations: [
+        {
+          actionId: "move_to_tile",
+          familyId: "movement_navigation",
+          identityVersion: 1,
+          lifecycle: "published",
+          kind: "execution",
+          descriptor: { argumentSchema: { x: { type: "integer" }, y: { type: "integer" } } },
+        },
+      ],
     },
   );
 });
@@ -2217,6 +2394,8 @@ test("an expired wait reports whether the plan moved, through the real status to
               .execute("wait_outcome", params, new AbortController().signal, () => undefined)
           ).details as {
             code?: string;
+            // The plan tool's answer names the program it submitted, which is what the reads below are keyed on.
+            programId?: string;
             waited?: {
               terminality: "terminal" | "active" | "unknown";
               unreadable: string | null;
@@ -2224,12 +2403,16 @@ test("an expired wait reports whether the plan moved, through the real status to
             };
           };
         // The readers mount on a recorded submission, so one accepted program comes first.
-        await execute("stardew_submit_action_program", {
-          programId: "program_06",
-          nodes: [{ nodeId: "node_06", actionId: "move_to_tile", arguments: {}, dependsOn: [], bindings: {} }],
+        const plan = await execute("stardew_plan_work", {
+          script: "builder.move_to_tile({ x: 6, y: 8 });",
+          // `waitMs: 0`: the wait is the tool's own contract (`an expired wait reports whether the plan moved`) and this
+          // case is about the plan it submitted, so the call must not hold its turn on a fixture that never settles.
+          waitMs: 0,
         });
+        const programId = plan.programId;
+        assert.equal(typeof programId, "string", "an accepted plan names the program its wait reads");
         // A short wait, not 30 s: the fact under test is WHICH answer comes back, and the deadline is the unit test's.
-        const advanced = await execute("stardew_action_program_status", { programId: "program_06", waitMs: 400 });
+        const advanced = await execute("stardew_action_program_status", { programId, waitMs: 400 });
         assert.equal(advanced.code, "found");
         assert.equal(
           advanced.waited?.terminality,
@@ -2307,6 +2490,18 @@ test("an expired wait reports whether the plan moved, through the real status to
       }
       return true;
     },
+    {
+      registrations: [
+        {
+          actionId: "move_to_tile",
+          familyId: "movement_navigation",
+          identityVersion: 1,
+          lifecycle: "published",
+          kind: "execution",
+          descriptor: { argumentSchema: { x: { type: "integer" }, y: { type: "integer" } } },
+        },
+      ],
+    },
   );
 });
 
@@ -2364,6 +2559,8 @@ test(
                 .execute("status_progress", params, new AbortController().signal, () => undefined)
             ).details as {
               code?: string;
+              // The plan tool's answer names the program it submitted, which is what the read below is keyed on.
+              programId?: string;
               progress?: {
                 total: number;
                 settled: number;
@@ -2374,12 +2571,15 @@ test(
               };
             };
           // The readers mount on a recorded submission, so one accepted program comes first.
-          await execute("stardew_submit_action_program", {
-            programId: "program_07",
-            nodes: [{ nodeId: "node_07", actionId: "move_to_tile", arguments: {}, dependsOn: [], bindings: {} }],
+          const plan = await execute("stardew_plan_work", {
+            script: "builder.move_to_tile({ x: 6, y: 8 });",
+            // `waitMs: 0`: the reading is the claim, not the hold.
+            waitMs: 0,
           });
+          const programId = plan.programId;
+          assert.equal(typeof programId, "string", "an accepted plan names the program its progress reads");
           // No `waitMs`: the point is that a plain read is already enough to decide whether waiting is worth it.
-          const status = await execute("stardew_action_program_status", { programId: "program_07" });
+          const status = await execute("stardew_action_program_status", { programId });
           assert.equal(status.code, "found");
           assert.equal(status.progress?.total, 4);
           assert.equal(status.progress?.settled, 1);
@@ -2469,6 +2669,18 @@ test(
         );
         return true;
       },
+      {
+        registrations: [
+          {
+            actionId: "move_to_tile",
+            familyId: "movement_navigation",
+            identityVersion: 1,
+            lifecycle: "published",
+            kind: "execution",
+            descriptor: { argumentSchema: { x: { type: "integer" }, y: { type: "integer" } } },
+          },
+        ],
+      },
     );
   },
 );
@@ -2520,23 +2732,18 @@ test("attested fixed closure drains the held request before revocation", async (
         );
         const runtime = observeMaterializedProductionRuntimeForTest(materialized);
         // The readers exist only after a recorded program, so the drain case records one first.
-        const submit = runtime.session.agent.state.tools.find((tool) => tool.name === "stardew_submit_action_program")!;
-        await submit.execute(
+        const submit = runtime.session.agent.state.tools.find((tool) => tool.name === "stardew_plan_work")!;
+        const planned = await submit.execute(
           "drain_reveal",
-          {
-            programId: "program_05",
-            nodes: [{ nodeId: "node_05", actionId: "move_to_tile", arguments: {}, dependsOn: [], bindings: {} }],
-          },
+          // `waitMs: 0`: the drain case holds its own status frame open, so the submission must not add a hold of its own.
+          { script: "builder.move_to_tile({ x: 6, y: 8 });", waitMs: 0 },
           new AbortController().signal,
           () => undefined,
         );
+        const programId = (planned.details as { programId?: string }).programId;
+        assert.equal(typeof programId, "string", "an accepted plan names the program the drain is measured on");
         const status = runtime.session.agent.state.tools.find((tool) => tool.name === "stardew_action_program_status")!;
-        const started = status.execute(
-          "draining_status",
-          { programId: "program_05" },
-          new AbortController().signal,
-          () => undefined,
-        );
+        const started = status.execute("draining_status", { programId }, new AbortController().signal, () => undefined);
         await Promise.race([
           statusSent,
           delay(1_000).then(() => {
@@ -2545,13 +2752,7 @@ test("attested fixed closure drains the held request before revocation", async (
         ]);
         const closing = materialized.close();
         await assert.rejects(
-          () =>
-            status.execute(
-              "revoked_status",
-              { programId: "program_05" },
-              new AbortController().signal,
-              () => undefined,
-            ),
+          () => status.execute("revoked_status", { programId }, new AbortController().signal, () => undefined),
           /action_program_runtime_unavailable/,
         );
         assert.equal(requests.filter((request) => request.type === "program_status").length, 2);
@@ -2564,7 +2765,7 @@ test("attested fixed closure drains the held request before revocation", async (
             payload: {
               code: "found",
               snapshot: {
-                programId: "program_05",
+                programId: (heldStatus.payload as { programId: string }).programId,
                 state: "active",
                 catalogRevision: 1,
                 stopEpoch: 0,
@@ -2644,6 +2845,18 @@ test("attested fixed closure drains the held request before revocation", async (
         resolveStatusSent();
         return true;
       }
+    },
+    {
+      registrations: [
+        {
+          actionId: "move_to_tile",
+          familyId: "movement_navigation",
+          identityVersion: 1,
+          lifecycle: "published",
+          kind: "execution",
+          descriptor: { argumentSchema: { x: { type: "integer" }, y: { type: "integer" } } },
+        },
+      ],
     },
   );
 });
@@ -3649,27 +3862,31 @@ test(
                 .execute("delivery_watermark", params, new AbortController().signal, () => undefined)
             ).details as {
               code?: string;
+              // The plan tool's answer names the program it submitted, which is what the reads below are keyed on.
+              programId?: string;
               snapshot?: { state?: string; eventHighWater?: number };
               staleSnapshot?: string;
               staleSnapshotReplaced?: string;
             };
           // The readers mount on a recorded submission, so one accepted program comes first.
-          await execute("stardew_submit_action_program", {
-            programId: "plan_739_frozen",
-            nodes: [
-              { nodeId: "n01", actionId: "move_to_tile", arguments: {}, dependsOn: [], bindings: {} },
-              { nodeId: "n03", actionId: "move_to_tile", arguments: {}, dependsOn: ["n01"], bindings: {} },
-            ],
+          const plan = await execute("stardew_plan_work", {
+            script:
+              "builder.move_to_tile({ x: snapshot.tile.x + 1, y: snapshot.tile.y });" +
+              "builder.move_to_tile({ x: snapshot.tile.x + 2, y: snapshot.tile.y });",
+            // `waitMs: 0`: the watermark is read from the journal, not from a hold, so the call keeps its turn free.
+            waitMs: 0,
           });
+          const programId = plan.programId;
+          assert.equal(typeof programId, "string", "an accepted plan names the program its watermark is read on");
           // The plan's own event log, which is what this Host has already been delivered: cursors 625/629/633 with a
           // journal watermark of 633. Every later status snapshot has to be at least this current.
           const events = await execute("stardew_action_program_events", {
-            programId: "plan_739_frozen",
+            programId,
             cursor: 0,
             pageSize: 32,
           });
           assert.equal((events as { highWater?: number }).highWater, 633);
-          const status = await execute("stardew_action_program_status", { programId: "plan_739_frozen" });
+          const status = await execute("stardew_action_program_status", { programId });
           assert.equal(status.code, "found");
           assert.equal(status.snapshot?.eventHighWater, 634, "the answer is the read that caught up");
           assert.equal(
@@ -3809,6 +4026,18 @@ test(
         );
         return true;
       },
+      {
+        registrations: [
+          {
+            actionId: "move_to_tile",
+            familyId: "movement_navigation",
+            identityVersion: 1,
+            lifecycle: "published",
+            kind: "execution",
+            descriptor: { argumentSchema: { x: { type: "integer" }, y: { type: "integer" } } },
+          },
+        ],
+      },
     );
   },
 );
@@ -3872,21 +4101,26 @@ test(
                 .execute("stale_answer", params, new AbortController().signal, () => undefined)
             ).details as {
               code?: string;
+              // The plan tool's answer names the program it submitted, which is what the reads below are keyed on.
+              programId?: string;
               snapshot?: { state?: string };
               staleSnapshot?: string;
               staleSnapshotReplaced?: string;
             };
-          await execute("stardew_submit_action_program", {
-            programId: "plan_739_frozen_forever",
-            nodes: [{ nodeId: "n01", actionId: "move_to_tile", arguments: {}, dependsOn: [], bindings: {} }],
+          const plan = await execute("stardew_plan_work", {
+            script: "builder.move_to_tile({ x: snapshot.tile.x + 1, y: snapshot.tile.y });",
+            // `waitMs: 0`: staleness is a property of the answer, and the hold would replace that answer with its own.
+            waitMs: 0,
           });
+          const programId = plan.programId;
+          assert.equal(typeof programId, "string", "an accepted plan names the program its staleness is read on");
           await execute("stardew_action_program_events", {
-            programId: "plan_739_frozen_forever",
+            programId,
             cursor: 0,
             pageSize: 32,
           });
           const status = await execute("stardew_action_program_status", {
-            programId: "plan_739_frozen_forever",
+            programId,
           });
           assert.equal(status.code, "found");
           assert.equal(status.snapshot?.state, "active", "the Mod's own word is not rewritten by this Host");
@@ -3993,6 +4227,18 @@ test(
           }),
         );
         return true;
+      },
+      {
+        registrations: [
+          {
+            actionId: "move_to_tile",
+            familyId: "movement_navigation",
+            identityVersion: 1,
+            lifecycle: "published",
+            kind: "execution",
+            descriptor: { argumentSchema: { x: { type: "integer" }, y: { type: "integer" } } },
+          },
+        ],
       },
     );
   },

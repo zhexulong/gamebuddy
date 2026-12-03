@@ -2044,17 +2044,18 @@ function collectPairedSharedReadings({
 
 /** Which tool belongs to which category on the paired surface: the vocabulary is shared (`tool-timing.mjs`), only the tool mapping is this topology's. */
 const PAIRED_PLAN_TOOL_NAMES = Object.freeze(["stardew_plan_shape", "stardew_plan_work"]);
+const PAIRED_PROGRAM_TOOL_PREFIXES = Object.freeze(["stardew_plan_", "stardew_action_program_"]);
 
 function pairedToolTimingCategory(toolName) {
   if (typeof toolName !== "string") return undefined;
   if (toolName === "delegate_game_task") return "delegate";
   if (toolName === "stardew_plan_shape") return "plan_shape";
   if (toolName === "stardew_plan_work") return "plan_work";
-  if (toolName === "stardew_submit_action_program") return "program_submit";
   if (toolName === "stardew_action_program_status" || toolName === "stardew_action_program_cancel")
     return "program_status";
-  if (toolName.startsWith("stardew_")) return "flat_dispatch";
-  return undefined;
+  if (PAIRED_PROGRAM_TOOL_PREFIXES.some((prefix) => toolName.startsWith(prefix)) || !toolName.startsWith("stardew_"))
+    return undefined;
+  return "flat_dispatch";
 }
 
 /**

@@ -22,6 +22,7 @@ import { crossDayConstraintLine, DAILY_TASK_PROMPT_ZH, sweepTaskPrompts } from "
 import {
   planPollCount as planPollCountFromRecord,
   readToolTiming,
+  TOOL_TIMING_CATEGORIES as SHARED_TOOL_TIMING_CATEGORIES,
   toolTimingInvariant,
 } from "../../lib/tool-timing.mjs";
 import { decideDayWake, WAKE_REASON, WAKE_REASONS } from "../../lib/multiday-loop.mjs";
@@ -87,31 +88,12 @@ export const NOTHING_PRESENTED = Object.freeze({
 // so the assertion about how that shape is read belongs to the module rather than to the runner that calls it.
 export const NIGHT_FACTS_SOURCE = await readFile(new URL("../../lib/multiday-baseline.mjs", import.meta.url), "utf8");
 
-// The program tool's description is presented material, but the runner mounts the Host's tool definitions rather
-// than authoring them, so the one copy lives in the materializer. Read (never write) it here to falsify its content.
-export const HOST_MATERIALIZER_SOURCE = await readFile(
-  new URL(
-    "../../../host/src/continuity-semantic-game-runtime-materializer/continuity-semantic-game-runtime-materializer.ts",
-    import.meta.url,
-  ),
-  "utf8",
-);
-
 /** The opening scenario's own prompt text: the task the run presents first, and nothing else. */
 export function extractOpeningTaskPrompt(source) {
   const start = source.indexOf("morning_routine: Object.freeze({");
   const end = source.indexOf("memory_covenant: Object.freeze({");
   assert.ok(start >= 0 && end > start, "the runner must define the opening scenario's prompt");
   return source.slice(start, end);
-}
-
-/** The `description` literal that belongs to `stardew_submit_action_program`, delimited by its own tool body. */
-export function extractProgramToolDescription(source) {
-  const toolAt = source.indexOf('"stardew_submit_action_program"');
-  const descriptionAt = source.indexOf("description:", toolAt);
-  const end = source.indexOf("parameters: bodyProgramToolParameters(", descriptionAt);
-  assert.ok(toolAt >= 0 && descriptionAt > toolAt && end > descriptionAt, "the program tool must have a description");
-  return source.slice(descriptionAt, end);
 }
 
 /** The runner's rung-clause list, sliced out so a test can read the declarations the verdict is built from. */
@@ -321,17 +303,19 @@ export function extractRunnerConstant(source, name) {
 }
 
 /**
- * The tool-timing readers, as the runner now mounts them: the pure readers come from the shared module and the VOCABULARY
- * (which tool belongs to which category) still comes from the runner's own constants. The tests exercise the real exported
- * functions instead of a copy of their source.
+ * The tool-timing readers, as the runner mounts them: the pure readers AND the category vocabulary come from `lib/tool-timing.mjs`,
+ * and the TOOL-TO-CATEGORY mapping is still the runner's own constants, because that mapping is the topology's.
+ *
+ * `TOOL_TIMING_CATEGORIES` used to be extracted from the runner as well, which stopped being true when the vocabulary moved
+ * to the shared module: the runner imports it, so the extraction failed with `runner must declare TOOL_TIMING_CATEGORIES`
+ * on every test that reads a timing. It is passed in from the module that owns it instead of being looked for in a file
+ * that no longer spells it.
  */
 export function loadToolTiming(source) {
   const constants = [
-    "TOOL_TIMING_CATEGORIES",
     "DELEGATE_TOOL_NAME",
     "PLAN_SHAPE_TOOL_NAMES",
     "PLAN_WORK_TOOL_NAMES",
-    "PROGRAM_SUBMIT_TOOL_NAMES",
     "PROGRAM_STATUS_TOOL_NAMES",
     "ACTION_TOOL_NAMES",
     "PLAN_TOOL_NAMES",
@@ -340,8 +324,9 @@ export function loadToolTiming(source) {
     .join("\n");
   const vocabulary = new Function(
     "STARDEW_ACTION_TOOL_NAMES",
+    "TOOL_TIMING_CATEGORIES",
     `${constants}\n${extractRunnerFunction(source, "toolTimingCategory").source}\nreturn { TOOL_TIMING_CATEGORIES, toolTimingCategory, PLAN_TOOL_NAMES };`,
-  )(STARDEW_ACTION_TOOL_NAMES);
+  )(STARDEW_ACTION_TOOL_NAMES, SHARED_TOOL_TIMING_CATEGORIES);
   return {
     ...vocabulary,
     toolTimingInvariant,

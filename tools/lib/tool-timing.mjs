@@ -17,7 +17,6 @@ export const TOOL_TIMING_CATEGORIES = Object.freeze([
   "delegate",
   "plan_shape",
   "plan_work",
-  "program_submit",
   "program_status",
   "flat_dispatch",
 ]);

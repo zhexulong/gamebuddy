@@ -12,7 +12,7 @@
  * Reuses the same fixture/flags and dist-test client loading as the
  * Navigation mutation smoke. The program wire calls (programSubmit /
  * programStatus / programEvents) are the same wire the materializer's
- * stardew_submit_action_program tool sends (submit performs authoritative
+ * stardew_plan_work tool sends (submit performs authoritative
  * validation with zero-side-effect rejection); the admission responder here
  * mirrors the Host side of the body_node_admission_challenge/result contract.
  */

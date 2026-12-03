@@ -302,7 +302,7 @@ function argumentDoors(): readonly Door[] {
       },
     });
     doors.push({
-      name: `submit_action_program:${selector.actionId}`,
+      name: `program_candidate:${selector.actionId}`,
       position: "argument",
       verdict: (value) => {
         const answer = validateBodyProgramCandidateRequest({

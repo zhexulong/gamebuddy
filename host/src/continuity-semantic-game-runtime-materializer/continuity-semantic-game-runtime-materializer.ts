@@ -377,8 +377,21 @@ function createBodyProgramTools(
     }).catch(() => undefined);
   };
 
-  // ONE submission path. The raw program tool and the routine tool both hand their candidate here,
-  // so a routine can never reach the Mod by a route a model-authored program cannot.
+  // ONE submission path, and one tool that reaches it: `stardew_plan_work` compiles a script and hands the program here,
+  // so a plan cannot reach the Mod by a route nothing else can see.
+  //
+  // THE PRECONDITION THAT LET THE HAND-WRITTEN PROGRAM TOOL GO, stated in the field that decided it. Retiring
+  // `stardew_submit_action_program` is only defensible because a compiled plan never carries `bindings`:
+  // `body-program-script.ts` writes `bindings: Object.freeze({})` on every node it mints (the authored step, the auto-walk
+  // approach, the dialogue dismissal, the packed replace) and its one other assignment passes that same empty record
+  // through unchanged. `bindings` is the wire's whole mechanism for consuming a producer's fact - a consumer argument name
+  // mapped to `{nodeId, factName}` - so an empty record means no plan node consumes anything: facts are resolved at
+  // COMPILE time from the snapshot the script read, never from a runtime output.
+  //
+  // WHAT A PLAN DOES CARRY is dependency and ordering edges: up to two `dependsOn` predecessors (the earlier step on the
+  // same tile, and the provider of a place the plan reaches) plus one `orderedAfter` per node. So this delete rests on
+  // `bindings` alone and NOT on "one edge per node" - a two-predecessor node is expressible today
+  // (`BodyProgramOrderedAfterTests.A3` carries one), a fact-consuming node is not.
   const submitProgram = async (request: BodyProgramCandidateRequest) => {
     if (!isBodyProgramCandidateRequest(request)) throw new Error("invalid_body_program_tool_arguments");
     const preflight = bodyProgramSubmissionRefusal(connection, mountedPolicy, retainedPolicyIdentity, request.nodes);
@@ -402,71 +415,16 @@ function createBodyProgramTools(
     }
     return result;
   };
-  /**
-   * Whether this tool should still exist, recorded while the evidence is fresh.
-   *
-   * <p>
-   * MEASURED 2026-11-01, four independent lines:
-   * </p>
-   * <ol>
-   *   <li>`stardew_plan_work` compiles its script into the SAME program this tool submits - its own comment says the script is
-   *       "submitted as ONE program, so the Mod's journal, admission and recovery see exactly what a hand-written program
-   *       gives them".</li>
-   *   <li>Across every recorded session there are 16 calls to this tool, and <b>zero</b> of them used a node with more than one
-   *       dependency. All 16 were linear chains.</li>
-   *   <li>After the two descriptions stopped advertising the same scenario (`b01c91dd`), a live run went 34 submissions with
-   *       <b>0</b> to this tool - against 16-vs-82 before the change.</li>
-   *   <li>It costs 4,267 bytes with the old description and 2,796 with the shortened one, on every request.</li>
-   * </ol>
-   *
-   * <p>
-   * SO WHY IS IT STILL HERE: `plan_work` emits exactly one dependency edge per node - "one dependency edge per call, nothing
-   * more" - while this tool accepts an arbitrary DAG. Deleting it removes the only way to express a node that depends on two
-   * predecessors. Physics makes that equivalent for one farmer today, and no recorded call needed it, but "no call needed it"
-   * and "nothing can need it" are different claims and the second is the one a deletion rests on. The binding contract on the
-   * Mod side is what decides, not this file.
-   * </p>
-   *
-   * <p>
-   * WHEN TO DELETE: after several more runs keep this at zero AND someone confirms no action's `bindings` can legitimately
-   * require two predecessors. Until then the honest state is "kept, unused, and cheaper than it was".
-   * </p>
-   */
-  const submitTool = (): ToolDefinition =>
-    Object.freeze(
-      defineTool({
-        name: "stardew_submit_action_program",
-        label: "stardew_submit_action_program",
-        // Purpose first, in the voice Pi's own tools use for their snippets: what the tool IS, when to prefer it
-        // over the flat per-action tools, and the one example that makes the shape concrete. Measured 2026-10-17/18:
-        // the previous description was an error taxonomy - bounded rejection, no journal, no `deadline` field, what
-        // `bindings` keys mean - and never said what the tool was FOR. Across every live run the companion submitted
-        // no program at all (zero `AGENT_PROGRAM_SUBMIT`), while it used the ~104 flat action tools one at a time.
-        // Measured 2026-10-21: discoverability was no longer the problem (one session made 22 accepted submissions),
-        // the UNIT was - a session that answered its task step by step paid a full model round-trip per step
-        // (settle -> dispatch p50 3.3 s, p90 37 s, none of 28 gaps under 500 ms) against ~10 ms per node inside a
-        // plan. So the description states what the tool CARRIES (a whole piece of work, the moves included) and that
-        // the Mod advances the nodes itself: leaving the unit implicit is what produced the step-by-step runs.
-        description:
-          "Submit a pre-compiled action program: explicit 'nodes', each with 'actionId', 'arguments', 'dependsOn' and 'bindings'.\\nUse it when you already know the exact low-level steps and their arguments in the Mod's '{type, canonicalValue}' form.\\nFor anything you would rather express as a sequence of 'builder.<actionId>({...})' calls, or as a loop over a snapshot\\nfamily, use 'stardew_plan_work' instead - it compiles to the same program and costs less to write.\\n\\nA node's actionId must be currently advertised; an unknown one is refused before anything runs, with diagnostics, and a\\nrefused candidate has no side effects. Nodes carry no deadline - the Mod derives each action's budget from its own\\nwatchdog, so never invent a clock value. 'bindings' maps a CONSUMER ARGUMENT NAME to {nodeId, factName} of a fact an\\nearlier node declares; keep that argument in 'arguments' too, with its observed literal value.",
-        parameters: bodyProgramToolParameters("stardew_submit_action_program"),
-        execute: async (_toolCallId, params) => {
-          if (!isBodyProgramCandidateRequest(params)) throw new Error("invalid_body_program_tool_arguments");
-          return submitProgram(params);
-        },
-      }),
-    );
   return Object.freeze([
-    submitTool(),
     Object.freeze(
       defineTool({
         name: STARDEW_PLAN_WORK_TOOL_NAME,
         label: STARDEW_PLAN_WORK_TOOL_NAME,
-        // The unit the 2026-10-21 measurement asked for (see `stardew_submit_action_program`): one model round-trip
-        // per PIECE OF WORK, not per step. A plan script is how the companion says "all of it, in this order" without
-        // paying a decision between steps; it is compiled here and submitted as ONE program, so the Mod's journal,
-        // admission and recovery see exactly what a hand-written program gives them. The script is not a macro action:
-        // it names actions the Mod's Body Program catalog accepts and real snapshot targets, so "water the three by
+        // The unit the 2026-10-21 measurement asked for: one model round-trip per PIECE OF WORK, not per step, and the
+        // only tool that reaches the Mod's program journal. A plan script is how the companion says "all of it, in this
+        // order" without paying a decision between steps; it is compiled here and submitted as ONE program, so the Mod's
+        // journal, admission and recovery see exactly what a hand-written program gave them. The script is not a macro
+        // action: it names actions the Mod's Body Program catalog accepts and real snapshot targets, so "water the three by
         // the door, leave the far ones" stays expressible, and nothing executes against physics until the Mod runs the
         // admitted nodes.
         description: planWorkDescription(readPlanActions(connection)),
@@ -1525,7 +1483,7 @@ function layoutFactsNote(compiled: CompiledPlan): Readonly<Record<string, unknow
  * when the two drift, so this list cannot quietly become a half-truth.
  */
 const PLAN_TARGET_FAMILIES: readonly string[] = Object.freeze(
-  `doorTargets forageTargets itemTargets refillWateringCanTargets fixedInteractionPoints cropTargets petBowlTargets slimeHutchTroughTargets bushTargets fruitTreeTargets shakeTreeTargets pedestalTargets fenceGateTargets seedTargets fertilizerTargets woodFenceTargets woodFenceResultTargets crabPotPlacementTargets crabPotResultTargets crabPotTargets baitCrabPotResultTargets debrisTargets rockSourceTargets hoeDirtTargets artifactSpotTargets artifactSpotResultTargets treeChopSourceTargets treeChopResultTargets treeStumpTargets treeSaplingTargets weedTargets grassTargets caskTargets mannequinTargets signTargets siloTargets machineTargets npcRelationshipTargets petTargets animalProductTargets feedTroughTargets chests foodTargets shippingBinTargets craftingRecipeTargets cookingRecipeTargets cookingStationTargets shopTargets mineElevatorFloorTargets minecartTargets raftTargets horseTargets mineEntranceTargets animalDoorTargets fishPondTargets worldObjectTargets farmBuildingTargets dailyQuestTargets specialOrderTargets museumRewardTargets colorTargets tailoringTargets wearableTargets warpItemTargets mailboxTargets buildingChestTargets obeliskTargets farmAnimalPetTargets otherFarmers`.split(
+  `doorTargets forageTargets itemTargets refillWateringCanTargets fixedInteractionPoints cropTargets petBowlTargets slimeHutchTroughTargets bushTargets fruitTreeTargets pedestalTargets fenceGateTargets seedTargets fertilizerTargets woodFenceTargets woodFenceResultTargets crabPotPlacementTargets crabPotResultTargets crabPotTargets baitCrabPotResultTargets debrisTargets rockSourceTargets hoeDirtTargets artifactSpotTargets artifactSpotResultTargets treeChopSourceTargets treeChopResultTargets treeSaplingTargets weedTargets grassTargets caskTargets mannequinTargets signTargets siloTargets machineTargets npcRelationshipTargets petTargets animalProductTargets feedTroughTargets chests foodTargets shippingBinTargets craftingRecipeTargets cookingRecipeTargets cookingStationTargets shopTargets mineElevatorFloorTargets minecartTargets raftTargets horseTargets mineEntranceTargets animalDoorTargets fishPondTargets worldObjectTargets farmBuildingTargets dailyQuestTargets specialOrderTargets museumRewardTargets colorTargets tailoringTargets wearableTargets warpItemTargets mailboxTargets buildingChestTargets obeliskTargets farmAnimalPetTargets otherFarmers`.split(
     " ",
   ),
 );
@@ -1891,60 +1849,6 @@ async function stopMountedBodyProgram(stopEpoch: number): Promise<void> {
 
 function bodyProgramToolParameters(name: string) {
   const opaque = Type.String({ pattern: "^[A-Za-z0-9_-]{1,128}$" });
-  const runtimeValue = Type.Object(
-    {
-      type: Type.String({
-        minLength: 1,
-        maxLength: 64,
-        description:
-          "Canonical value kind from the action descriptor, normally string, integer, boolean, or number. Do not use json_pointer; dependencies are expressed through bindings.",
-      }),
-      canonicalValue: Type.String({
-        maxLength: 512,
-        description:
-          "Literal canonical value. Even when an argument is bound to a producer fact, keep this argument present with its observed literal value; bindings provide the fresh runtime replacement.",
-      }),
-    },
-    { additionalProperties: false },
-  );
-  const factReference = Type.Object(
-    {
-      nodeId: Type.String({
-        pattern: "^[A-Za-z0-9_-]{1,128}$",
-        description: "Producer node ID that declares the fact.",
-      }),
-      factName: Type.String({
-        pattern: "^[A-Za-z0-9_-]{1,128}$",
-        description: "Exact declared output fact name, such as machine_target_id.",
-      }),
-    },
-    { additionalProperties: false },
-  );
-  const node = Type.Object(
-    {
-      nodeId: opaque,
-      actionId: opaque,
-      arguments: Type.Record(opaque, runtimeValue, { maxProperties: 32 }),
-      dependsOn: Type.Array(opaque, { maxItems: 8 }),
-      bindings: Type.Record(opaque, factReference, {
-        maxProperties: 32,
-        description:
-          "Map consumer argument name → producer fact reference. Example: {expectedTargetId:{nodeId:inspect_keg,factName:machine_target_id}}. The key is not the fact name.",
-      }),
-    },
-    { additionalProperties: false },
-  );
-  if (name === "stardew_submit_action_program")
-    return Type.Object(
-      {
-        programId: opaque,
-        nodes: Type.Array(node, { minItems: 1, maxItems: 16 }),
-        priority: Type.Optional(
-          Type.Union([Type.Literal("background"), Type.Literal("normal"), Type.Literal("foreground")]),
-        ),
-      },
-      { additionalProperties: false },
-    );
   if (name === "stardew_action_program_status")
     return Type.Object(
       {
@@ -2112,8 +2016,8 @@ function lookaheadRefusalCode(refusal: Readonly<{ actionId: string; group: Looka
  * plan is composed from a snapshot read while that programme was still working - and the Mod QUEUES it
  * (`FarmhandBodyProgramController.ProgramWithNodeInFlight`) rather than starting it, so its nodes run at least one node
  * later than the picture they were written from. `lookaheadIneligibility` states which actions cannot survive that gap
- * (a day, a menu, a scene somebody read). This asks it of every node, so the ONE submission path both tools take can
- * refuse the whole program by name.
+ * (a day, a menu, a scene somebody read). This asks it of every node, so the one submission path can refuse the whole
+ * program by name.
  * </p>
  * <p>
  * NOTHING IN FLIGHT MEANS NOTHING TO LOOK PAST. The first plan of a day has no programme ahead of it and must compose
@@ -2153,13 +2057,14 @@ export function planLookaheadRefusals(
 }
 
 /**
- * A refused submission in the Mod's OWN answer shape, so both tools read it as a refusal rather than as a failed call.
+ * A refused submission in the Mod's OWN answer shape, so `stardew_plan_work` reads it as a refusal rather than as a
+ * failed call.
  *
  * <p>
  * THE SHAPE IS THE WIRE'S ON PURPOSE (`BodyProgramSubmitResult`): `code: rejected`, `snapshot: null`, and one
  * `verification` diagnostic per refused node. That is the frame every reader already handles - `stardew_plan_work`
- * names the node and the code through `planRefusalAnswer`, `stardew_submit_action_program` answers exactly what the Mod
- * would, and neither has to learn a second vocabulary for a refusal that came from this side of the bridge. A thrown
+ * names the node and the code through `planRefusalAnswer` and needs no second vocabulary for a refusal that came from this
+ * side of the bridge. A thrown
  * error would instead read as a BROKEN CALL: the reason is reachable in the text and outside the plan answer, and the
  * next step for the companion ("drop the sleep, resubmit") is not expressible.
  * </p>
@@ -2198,8 +2103,8 @@ export function planLookaheadRefusalResult(
  * The lookahead refusal for one submission, or `null` when the program may be submitted as it stands.
  *
  * <p>
- * THIS IS THE PRODUCTION ASK. `submitProgram` - the ONE path both `stardew_submit_action_program` and
- * `stardew_plan_work` take - reads this connection's own declarations and the journal's in-flight ledger
+ * THIS IS THE PRODUCTION ASK. `submitProgram` - the one path `stardew_plan_work` takes - reads this connection's own
+ * declarations and the journal's in-flight ledger
  * (`readInFlightProgrammes`, the same reading the pump composes its batch from), asks `planLookaheadRefusals` of every
  * node, and answers either a refusal in the Mod's frame or nothing. It is exported so the whole ask can be driven
  * against a real connection state and the real ledger, rather than re-implemented beside it in a test.

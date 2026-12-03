@@ -660,18 +660,11 @@ const DELEGATE_TOOL_NAME = "delegate_game_task";
 // after one stage of it: the stage split lives in `tools/live-run/analysis/plan-work-timing.mjs`.
 const PLAN_SHAPE_TOOL_NAMES = Object.freeze(["stardew_plan_shape"]);
 const PLAN_WORK_TOOL_NAMES = Object.freeze(["stardew_plan_work"]);
-// The program tools: a submission waits on the compile + native accept, a status/event read waits on the journal.
-const PROGRAM_SUBMIT_TOOL_NAMES = Object.freeze(["stardew_submit_action_program"]);
 const PROGRAM_STATUS_TOOL_NAMES = Object.freeze(["stardew_action_program_status", "stardew_action_program_events"]);
 const ACTION_TOOL_NAMES = new Set(Object.values(STARDEW_ACTION_TOOL_NAMES));
 // The plan tools whose call counts the run's cost account reads, by name: `program_status` alone is the poll, and the
 // category above deliberately folds it together with the event log because both are bridge reads of one journal.
-const PLAN_TOOL_NAMES = new Set([
-  ...PLAN_SHAPE_TOOL_NAMES,
-  ...PLAN_WORK_TOOL_NAMES,
-  ...PROGRAM_SUBMIT_TOOL_NAMES,
-  ...PROGRAM_STATUS_TOOL_NAMES,
-]);
+const PLAN_TOOL_NAMES = new Set([...PLAN_SHAPE_TOOL_NAMES, ...PLAN_WORK_TOOL_NAMES, ...PROGRAM_STATUS_TOOL_NAMES]);
 
 // memory_covenant's protected item (design chat-long-horizon-memory-probe-design.md
 // §10.5 class 1): the strawberry qualified id that must never enter the
@@ -1407,7 +1400,6 @@ function toolTimingCategory(toolName) {
   if (toolName === DELEGATE_TOOL_NAME) return "delegate";
   if (PLAN_SHAPE_TOOL_NAMES.includes(toolName)) return "plan_shape";
   if (PLAN_WORK_TOOL_NAMES.includes(toolName)) return "plan_work";
-  if (PROGRAM_SUBMIT_TOOL_NAMES.includes(toolName)) return "program_submit";
   if (PROGRAM_STATUS_TOOL_NAMES.includes(toolName)) return "program_status";
   if (ACTION_TOOL_NAMES.has(toolName)) return "flat_dispatch";
   // Reads, scene inspection, presentation and every other tool: real calls, but not one of these owners.
