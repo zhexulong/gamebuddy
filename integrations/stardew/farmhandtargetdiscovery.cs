@@ -1702,13 +1702,28 @@ internal sealed partial class FarmhandTargetDiscovery
     /// </para>
     /// </summary>
     /// <summary>
-    /// THE CROP'S IDENTITY, from the three fields the engine can name it by. `netSeedIndex` is the planted seed and
-    /// `indexOfHarvest` the thing it yields; a FORAGE crop sets NEITHER - it names itself in `whichForageCrop` - so reading
-    /// only the first two published `crop: true` with no id, which the wire's own `crop => cropId` rule refuses. Measured
-    /// 2026-12-04 on a live save: the snapshot was rejected as `invalid_snapshot:hoeDirtTargets` and the bridge dropped.
+    /// THE CROP'S IDENTITY, from the three fields the engine can name it by - the FIRST one that is not blank.
+    ///
+    /// NOT `??`, AND NOT `IsNullOrEmpty` ON ONE FIELD: all three are `NetString`s, whose default is the EMPTY STRING
+    /// rather than null, so a forage crop that names itself in `whichForageCrop` still carries `netSeedIndex == ""`
+    /// and `??` never falls through to it. That is why the first version of this method fixed nothing: measured
+    /// 2026-12-04 on a live save, the snapshot was still refused as `invalid_snapshot:hoeDirtTargets` at 148 s with
+    /// `crop: true` and an EMPTY id, which the wire's `crop => cropId` rule reads as no id at all.
     /// </summary>
-    private static string? CropIdentity(StardewValley.Crop? crop) =>
-        crop?.netSeedIndex.Value ?? crop?.indexOfHarvest.Value ?? crop?.whichForageCrop.Value;
+    private static string? CropIdentity(StardewValley.Crop? crop)
+    {
+        foreach (string? candidate in new[]
+        {
+            crop?.netSeedIndex.Value,
+            crop?.indexOfHarvest.Value,
+            crop?.whichForageCrop.Value,
+        })
+        {
+            if (!string.IsNullOrWhiteSpace(candidate)) return candidate;
+        }
+
+        return null;
+    }
 
     internal static IReadOnlyList<BridgeHoeDirtTarget> DiscoverHoeDirtTargets(Farmer player, GroundSurface? surfaces = null)
     {
