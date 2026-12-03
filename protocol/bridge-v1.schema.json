@@ -3171,7 +3171,8 @@
           "items": {
             "$ref": "#/$defs/hoeDirtTarget"
           },
-          "maxItems": 8
+          "maxItems": 64,
+          "description": "One tilled tile's state, bounded by the same discovery window as cropTargets and soilTiles (64). It was 8 while this family only listed tiles AWAITING clearing; once it carried the state of every tilled tile, a sown patch of eleven refilled the snapshot and the Host refused the whole thing (`invalid_snapshot:hoeDirtTargets:count=11`, live run 2026-12-04)."
         },
         "artifactSpotTargets": {
           "type": "array",
