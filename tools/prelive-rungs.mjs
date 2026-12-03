@@ -42,6 +42,10 @@ export const L0_GATES = Object.freeze([
   // the wire and could never see. Milliseconds, two file reads.
   "gates/stardew/check-stardew-row-rendering.mjs",
   "gates/product/check-observation-signal-value.mjs",
+  // The refusal layer: every reject site the reader can follow names its action, its failing values and its remedy,
+  // and the sites it cannot follow are bounded by a printed ceiling. It is milliseconds, and it is the gate that keeps a
+  // caller from learning only that something was wrong.
+  "gates/product/check-refusal-informativeness.mjs",
   "gates/product/check-input-writer-authority.mjs",
   // The other half of "one claim, one writer": the authority gate asks whether a writer may state a fact, this one asks
   // whether two writers stated the SAME fact into one request. Its population is the request - the card's permanent

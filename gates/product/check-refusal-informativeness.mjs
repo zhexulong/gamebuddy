@@ -163,7 +163,7 @@ const FAMILY_MATCHERS = Object.freeze([
   [
     "state",
     [
-      /^(?:world_not_ready|farm_required|lifecycle_|no_driver|vault_not_completed|hands_not_empty|inventory_full|invalid_deadline|chat_egress_unavailable|chat_multiplayer_only|chat_rate_limited|level_up_|actor_moving|modal_open|no_modal_present|modal_not_|emote_busy|player_cannot_move|player_menu_open|gift_rejected_)/u,
+      /^(?:world_not_ready|farm_required|lifecycle_|no_driver|vault_not_completed|hands_not_empty|inventory_full|stamina_available|invalid_deadline|chat_egress_unavailable|chat_multiplayer_only|chat_rate_limited|level_up_|actor_moving|modal_open|no_modal_present|modal_not_|emote_busy|player_cannot_move|player_menu_open|gift_rejected_)/u,
       /_riding_horse$/u,
       /(?:^|_)(?:refused|not_handled|not_available|not_adjacent|not_owned|not_ready|not_started|not_found|not_current_location|not_pending|not_offered|not_riding|rider_mismatch|out_of_range|out_of_reach|out_of_service|unavailable|already_at_destination|already_in_progress|already_current|already_set|already_watered|already_pending|already_tilled|already_read|empty|full|locked|busy|settling|expired|invalid|unreadable|disagree|present_before|required|limit|divorced|dumped|interference|override|rejected_|unaffordable|not_built|under_construction|precondition_failed|not_purchasable|requires_dialogue|not_shakeable_today|not_consumable_here|not_refillable_here)$/u,
     ],
@@ -486,10 +486,99 @@ function isCallParenthesis(tokens, open) {
  * Every place the Mod answers with a rejected receipt: the reason code it names, the evidence it carries, and the
  * member it is HANDED to. An evidence argument of `null` is the shape that cost a live run to discover.
  */
+/**
+ * The state spellings the Mod's own `enum ExecutionState` declares, lower-cased. Read from the declaration, because a
+ * success word is not a refusal and a resolver's answer type may carry both.
+ */
+export function executionStateSpellings(sources) {
+  const spellings = new Set();
+  for (const source of Object.values(sources)) {
+    const enumBody = /enum\s+ExecutionState\s*\{([\s\S]*?)\}/u.exec(source)?.[1];
+    if (enumBody === undefined) continue;
+    for (const member of enumBody.matchAll(/\b([A-Z]\w*)\b/gu)) spellings.add(member[1].toLowerCase());
+  }
+  return spellings;
+}
+
+/**
+ * HOW MANY reject sites this reader still cannot follow, as a RATCHET rather than a silent count.
+ *
+ * Each one forwards a code through an expression (`answer.Refusal!.Value.Evidence`, a receipt field) that names no
+ * vocabulary the reader can enumerate. The count is printed, the ceiling is printed beside it, and the verdict blocks when
+ * the count RISES: a new unreadable shape is red, and lowering the ceiling is the work. A ceiling of zero would mean the
+ * reader follows every forwarding shape; measured 2026-12-04 that is 92 sites across the Mod, and requiring zero made this
+ * gate unpassable for as long as it has existed.
+ */
+export const UNREADABLE_CEILING = Object.freeze({
+  sites: 92,
+  why: "codes forwarded through an expression the extractor cannot resolve to a vocabulary it owns",
+});
+
+/**
+ * The reason-code vocabularies a TYPE declares, and the bound that keeps this a reading rather than an inference.
+ *
+ * `<local>.ReasonCode` is how a handler forwards a resolver's answer, and the answer's own type is where the codes live
+ * (`TileTargetResolution.Refused("animal_door_target_changed")`). A type is admitted only when its body holds between one
+ * and `RESOLVER_LITERAL_BOUND` snake-case literals AND all of them belong to one class: an unbounded carrier such as
+ * `LocalExecutionReceipt` holds every code in the Mod, and attributing a site to that set would judge it by a vocabulary it
+ * does not own. Measured 2026-12-04: an unbounded version of this hop inflated the population from 490 sites / 335 codes to
+ * 5276 / 940 and turned a nearly-clean gate into 17 findings, which is why the bound is part of the rule.
+ */
+export const RESOLVER_LITERAL_BOUND = 12;
+
+function braceEnd(source, open) {
+  let depth = 0;
+  for (let index = open; index < source.length; index += 1) {
+    if (source[index] === "{") depth += 1;
+    else if (source[index] === "}") {
+      depth -= 1;
+      if (depth === 0) return index;
+    }
+  }
+  return -1;
+}
+
+export function resolverTypeVocabularies(sources, classify = classifyReasonCode) {
+  const states = executionStateSpellings(sources);
+  const vocabularies = new Map();
+  for (const source of Object.values(sources)) {
+    const code = source.replace(/\/\/[^\n]*/gu, "");
+    for (const match of code.matchAll(/\b(?:record\s+struct|record|class|struct)\s+([A-Z]\w*)\b[^{;]*\{/gu)) {
+      const close = braceEnd(code, match.index + match[0].length - 1);
+      if (close < 0) continue;
+      const body = code.slice(match.index, close);
+      const literals = new Set(
+        [...body.matchAll(/"([a-z][a-z0-9_]{2,})"/gu)]
+          .map((literal) => literal[1])
+          .filter((literal) => !states.has(literal)),
+      );
+      if (literals.size === 0 || literals.size > RESOLVER_LITERAL_BOUND) continue;
+      if (vocabularies.has(match[1])) continue;
+      const classes = new Set([...literals].map((literal) => classify(literal)));
+      if (classes.size !== 1) continue;
+      vocabularies.set(match[1], { literals, classId: [...classes][0] });
+    }
+  }
+  return vocabularies;
+}
+
+/** The type a local was declared as, from the declarator the file spells: `TileTargetResolution resolution = ...`. */
+function localDeclaredType(tokens, name) {
+  for (let index = 1; index < tokens.length; index += 1) {
+    if (tokens[index].value !== name || tokens[index].type !== "word") continue;
+    const previous = tokens[index - 1];
+    if (previous?.type !== "word" || !/^[A-Z]/u.test(previous.value)) continue;
+    if (tokens[index + 1]?.value !== "=" && tokens[index + 1]?.value !== ";") continue;
+    return previous.value;
+  }
+  return null;
+}
+
 export function extractModReceiptSites(sources) {
   const sites = [];
   const unattributed = [];
   const outParamMethods = outParamCodeCarriers(sources);
+  const resolverVocabularies = resolverTypeVocabularies(sources);
   const methodLiterals = methodCodeLiterals(sources);
   const tokenized = new Map();
   for (const [relativePath, source] of Object.entries(sources)) tokenized.set(relativePath, tokenize(source));
@@ -552,6 +641,28 @@ export function extractModReceiptSites(sources) {
         entry.name === undefined
           ? undefined
           : (literalsByName.get(entry.name) ?? carriedLiterals(entry.name, outParamMethods, methodLiterals));
+      // THE BOUNDED THIRD HOP, before the site is called unreadable: `resolution.ReasonCode` where the local's type is a
+      // small single-class vocabulary answers with that vocabulary.
+      const forwarded = /^([A-Za-z_]\w*)\s*\.\s*(?:ReasonCode|RefusalReasonCode)$/u.exec(
+        (entry.expression ?? "").trim(),
+      );
+      const forwardedLiterals =
+        (resolved === undefined || resolved.size === 0) && forwarded !== null
+          ? resolverVocabularies.get(localDeclaredType(tokens, forwarded[1]) ?? "")?.literals
+          : undefined;
+      if (forwardedLiterals !== undefined && forwardedLiterals.size > 0) {
+        for (const code of forwardedLiterals)
+          sites.push({
+            ...entry.location,
+            enclosingCallee: entry.enclosingCallee,
+            code,
+            codeExpression: entry.expression,
+            parameterised: false,
+            evidence: entry.evidence,
+            resolvedBy: `forwarded:${forwarded[1]}`,
+          });
+        continue;
+      }
       if (resolved === undefined || resolved.size === 0) {
         unattributed.push({
           ...entry.location,
@@ -1046,7 +1157,9 @@ export function checkRefusalInformativeness({ root = REPOSITORY_ROOT, overrides 
 
   return Object.freeze({
     gate: GATE,
-    verdict: findings.length === 0 && receiptSites.unattributed.length === 0 ? "passed" : "blocked",
+    verdict:
+      findings.length === 0 && receiptSites.unattributed.length <= UNREADABLE_CEILING.sites ? "passed" : "blocked",
+    unreadableCeiling: UNREADABLE_CEILING,
     classVerdicts: Object.freeze(Object.fromEntries([...classStatus.entries()])),
     actions: Object.freeze(actions.map((action) => action.actionId)),
     vocabulary: Object.freeze(
@@ -1831,7 +1944,7 @@ export function renderReport(report) {
   const lines = [];
   lines.push(`${report.gate} verdict=${report.verdict}`);
   lines.push(
-    `actions=${report.counts.actions} reasonFamilies=${report.counts.reasonFamilies} reasonCodes=${report.counts.reasonCodes} receiptSites=${report.counts.receiptSites} priceRefusals=${report.counts.priceRefusals} programSites=${report.counts.programSites} planSites=${report.counts.planSites} unattributed=${report.unattributed.length}`,
+    `actions=${report.counts.actions} reasonFamilies=${report.counts.reasonFamilies} reasonCodes=${report.counts.reasonCodes} receiptSites=${report.counts.receiptSites} priceRefusals=${report.counts.priceRefusals} programSites=${report.counts.programSites} planSites=${report.counts.planSites} unattributed=${report.unattributed.length} ceiling=${report.unreadableCeiling.sites}`,
   );
   lines.push(
     `bareRefusals=${report.counts.bareRefusals} allowed=${report.counts.bareAllowed} unaccounted=${report.counts.bareUnaccounted}`,

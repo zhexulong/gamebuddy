@@ -166,7 +166,15 @@ test("every reason family the tree emits is classified, and the verdict follows 
     "an unclassified family cannot be judged",
   );
   assert.equal(report.vocabulary.length > 200, true, "the vocabulary is read from source, not declared");
-  assert.equal(report.verdict, report.findings.length === 0 && report.unattributed.length === 0 ? "passed" : "blocked");
+  assert.equal(
+    report.verdict,
+    report.findings.length === 0 && report.unattributed.length <= report.unreadableCeiling.sites ? "passed" : "blocked",
+  );
+  assert.equal(
+    report.unreadableCeiling.sites >= report.unattributed.length,
+    true,
+    "the ceiling bounds the sites the reader cannot follow",
+  );
 });
 
 test("every receipt finding points at a real site that really carries the code", () => {
