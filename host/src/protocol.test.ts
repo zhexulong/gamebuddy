@@ -2395,7 +2395,7 @@ test("execution validation fails closed for stale, unknown, malformed, and unact
       scope,
       now,
     ),
-    "invalid_snapshot:hoeDirtTargets",
+    "invalid_snapshot:hoeDirtTargets:entry0:keys=targetId|location|x|y|watered|crop|unexpected",
   );
   assert.equal(
     diagnoseBridgeMessage(
@@ -2409,7 +2409,7 @@ test("execution validation fails closed for stale, unknown, malformed, and unact
       scope,
       now,
     ),
-    "invalid_snapshot:hoeDirtTargets",
+    "invalid_snapshot:hoeDirtTargets:entry0:keys=targetId|location|x|y|watered|crop",
   );
   const treeFirstHit = {
     ...valid,

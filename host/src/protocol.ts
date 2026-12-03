@@ -4503,7 +4503,10 @@ export const SNAPSHOT_FAMILY_RULES: readonly SnapshotFamilyRule[] = Object.freez
   { field: "fertilizerTargets", maxItems: 64, accepts: isFertilizerTargetFact },
   { field: "debrisTargets", maxItems: 64, accepts: isDebrisTargetFact },
   { field: "rockSourceTargets", maxItems: 8, accepts: isRockSourceTargetFact },
-  { field: "hoeDirtTargets", maxItems: 8, accepts: isHoeDirtTargetFact },
+  // THE HOE-DIRT ROWS ARE THE ONES A LIVE SAVE HAS REFUSED (2026-12-04: `invalid_snapshot:hoeDirtTargets` dropped the
+  // bridge three times), and a bare family name is what made each of them an investigation instead of a reading: the
+  // reader needs WHICH entry and WHICH keys. `namedEntryReason` prints both.
+  { field: "hoeDirtTargets", maxItems: 8, accepts: isHoeDirtTargetFact, narrate: namedEntryReason },
   { field: "artifactSpotTargets", maxItems: 8, accepts: isArtifactSpotTargetFact },
   { field: "artifactSpotResultTargets", maxItems: 1, accepts: isArtifactSpotResultTargetFact },
   { field: "machineTargets", maxItems: 64, accepts: isMachineTargetFact },
