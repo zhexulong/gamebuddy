@@ -350,7 +350,7 @@ function fourKindsFarm(): Snapshot {
 function busyFarm(): Snapshot {
   return {
     ...fourKindsFarm(),
-    harvestTargets: [
+    cropTargets: [
       {
         targetId: "harvest_0123456789abcdef",
         x: 41,

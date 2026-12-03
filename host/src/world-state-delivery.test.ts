@@ -153,7 +153,7 @@ test("a turn that carries an event and a turn that carries none both carry the s
   const firstState = worldStateOf(first);
   assert.match(firstState, /^世界（revision 7，刚刚更新）$/mu, "the block names the reading and that it is new");
   assert.match(firstState, /体力: 82/u, "and states the world it read");
-  assert.match(firstState, /待浇水的作物 \(4,10\)/u, "including the objects she acts on, with their tiles");
+  assert.match(firstState, /作物 Cauliflower \(4,10\)/u, "including the objects she acts on, with their tiles");
 
   // No observation of its own: the only news is a receipt. The world must still be there, and it must say that it is
   // a reading from one turn back rather than present itself as the world as it stands.

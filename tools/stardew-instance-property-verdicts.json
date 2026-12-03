@@ -76,8 +76,7 @@
       "root": true,
       "why": "plant/water/harvest are the demo's core loop",
       "families": [
-        "cropTargets",
-        "harvestTargets"
+        "cropTargets"
       ]
     },
     {
@@ -190,7 +189,6 @@
         "obeliskTargets",
         "cropTargets",
         "debrisTargets",
-        "harvestTargets",
         "seedTargets",
         "fertilizerTargets",
         "treeStumpTargets",
@@ -776,19 +774,19 @@
     {
       "property": "Crop.dead",
       "verdict": "published",
-      "field": "harvestTargets.dead",
+      "field": "cropTargets.dead",
       "witness": "dead"
     },
     {
       "property": "Crop.forageCrop",
       "verdict": "published",
-      "field": "harvestTargets.forageCrop",
+      "field": "cropTargets.forageCrop",
       "witness": "crop.forageCrop.Value"
     },
     {
       "property": "Crop.netSeedIndex",
       "verdict": "published",
-      "field": "harvestTargets.cropId",
+      "field": "cropTargets.cropId",
       "witness": "crop.netSeedIndex.Value"
     },
     {

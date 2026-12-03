@@ -91,7 +91,6 @@ const world = {
   weedTargets: [],
   debrisTargets: [],
   rockSourceTargets: [],
-  harvestTargets: [],
 } as unknown as Snapshot;
 
 const batch = (): WorldFact[] => [

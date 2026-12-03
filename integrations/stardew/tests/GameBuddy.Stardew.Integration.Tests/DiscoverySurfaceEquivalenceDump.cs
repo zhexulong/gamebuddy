@@ -37,7 +37,7 @@ public sealed class DiscoverySurfaceEquivalenceDump
         "chests",
         "npcRelationshipTargets",
         "cropTargets",
-        "harvestTargets",
+        "cropTargets",
         "seedTargets",
         "itemTargets",
         "forageTargets",

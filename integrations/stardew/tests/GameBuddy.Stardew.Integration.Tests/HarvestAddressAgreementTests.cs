@@ -11,7 +11,7 @@ namespace GameBuddy.Stardew.Integration.Tests;
 /// <para>
 /// The defect this file was written against, measured `round99` (`game-1795514126213`): one observation carried
 /// <c>harvestWhereabouts: [{ location: "Farm", readyForHarvestCount: 3 }]</c> with <c>nearestX/nearestY</c> at the ready
-/// crop on (33,16), and <c>harvestTargets: []</c>. Both readings were true and only one was usable: the count is the
+/// crop on (33,16), and <c>cropTargets: []</c>. Both readings were true and only one was usable: the count is the
 /// whole map's (sixteen tiles out is still this farm's crop), the family's rows are its own six-tile window, and nothing
 /// said which of the two bounds the address came from. Her block read `可收作物: 3（最近: 33,16）`, `harvest_crop`
 /// needs a target id, and no reading she could reach carried one - four observations and three game hours.
@@ -19,7 +19,7 @@ namespace GameBuddy.Stardew.Integration.Tests;
 ///
 /// <para>
 /// A COUNT IS NEVER NARROWED (that false zero is why the family exists), so the agreement is made on the ADDRESS side:
-/// <c>DiscoverHarvestWhereabouts</c> and <c>DiscoverHarvestTargets</c> now ask the one predicate
+/// <c>DiscoverHarvestWhereabouts</c> and <c>DiscoverCropTargets</c> now ask the one predicate
 /// (<c>FarmhandTargetDiscovery.IsPublishedHarvestTile</c>), and these two cases hold it from both sides - a ripe crop
 /// inside the window is named and published, one beyond it is counted and NOT named. Both drive the shipped discovery
 /// through <see cref="WhereaboutsWorld"/>; the family itself cannot be driven in this process (`ItemRegistry.Create`
@@ -42,7 +42,7 @@ public sealed class HarvestAddressAgreementTests
         row.NearestX.Should().Be(7, "one ripe crop, one tile away: it is inside the family's window, so it is named");
         row.NearestY.Should().Be(10);
         world.HarvestTargetTileIsPublished(x: 7, y: 10)
-            .Should().BeTrue("the address the row names is a tile `harvestTargets` would publish, so the same observation can hand out its target id");
+            .Should().BeTrue("the address the row names is a tile `cropTargets` would publish, so the same observation can hand out its target id");
     }
 
     [Fact]

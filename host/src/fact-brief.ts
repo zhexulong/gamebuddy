@@ -1753,7 +1753,7 @@ type ChoreReading = Readonly<{
 }>;
 
 /**
- * What a family name may be, checked rather than parsed: `harvestTargets`, `weedTargets`, `woodFenceTargets`.
+ * What a family name may be, checked rather than parsed: `cropTargets`, `weedTargets`, `woodFenceTargets`.
  *
  * THE SCANNER IS GONE, THE CHECK IS NOT. This file used to find the family by looking for `chore=` inside a settlement's
  * strings and reading the identifier that followed it. The family now arrives as `node.chore`, one typed field the Mod

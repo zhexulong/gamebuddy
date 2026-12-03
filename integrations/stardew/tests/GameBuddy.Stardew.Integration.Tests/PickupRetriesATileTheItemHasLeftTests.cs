@@ -159,7 +159,7 @@ public sealed class PickupRetriesATileTheItemHasLeftTests
     private static readonly IReadOnlyDictionary<string, string> NotDrivenHeadless =
         new Dictionary<string, string>(StringComparer.Ordinal)
         {
-            ["harvest_crop"] = TargetFamilyRoundTripTests.Undriven["harvestTargets"],
+            ["harvest_crop"] = TargetFamilyRoundTripTests.Undriven["cropTargets"],
         };
 
     private static IReadOnlyList<Attempt> EveryAttempt() =>
@@ -244,7 +244,7 @@ public sealed class PickupRetriesATileTheItemHasLeftTests
         using TargetFamilyWorld world = TargetFamilyWorld.Create();
         world.StandAt(2, 2);
         world.PlaceHarvestableCrop(2, 3);
-        ((Action)(() => world.Rows("harvestTargets"))).Should().Throw<TargetInvocationException>(
+        ((Action)(() => world.Rows("cropTargets"))).Should().Throw<TargetInvocationException>(
             "harvest_crop is excused because its own discovery cannot mint a row headlessly; if it can now, drive it");
     }
 

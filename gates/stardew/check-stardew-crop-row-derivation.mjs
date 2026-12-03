@@ -123,7 +123,7 @@ export const REACHABILITY_EXEMPTIONS = Object.freeze({
   harvestItemId: {
     kind: "lookup_only",
     reason:
-      "what a crop yields is a question about the crop, and `harvestTargets` already publishes " +
+      "what a crop yields is a question about the crop, and `cropTargets` already publishes " +
       "`qualifiedHarvestItemId` for this same tile once it is ready to pick; repeating an item id on every watering " +
       "row buys nothing a reader of the row decides from",
   },

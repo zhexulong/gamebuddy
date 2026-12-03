@@ -58,7 +58,7 @@ const TARGET_FIELD_OF = Object.freeze({
   cut_weeds: "weedTargets",
   cut_grass: "grassTargets",
   break_rock: "rockSourceTargets",
-  harvest_crop: "harvestTargets",
+  harvest_crop: "cropTargets",
   plant_seed: "seedTargets",
   water_crop: "cropTargets",
   talk_to_npc: "npcRelationshipTargets",
@@ -92,9 +92,9 @@ const WIDE_ROWS = Object.freeze({
   weedTargets: 16,
   grassTargets: 16,
   rockSourceTargets: 8,
-  harvestTargets: 3,
+  // ONE CROP FAMILY: `harvest_crop` and `water_crop` both address `cropTargets`, so one row count arms both.
+  cropTargets: 3,
   seedTargets: 16,
-  cropTargets: 2,
   npcRelationshipTargets: 1,
 });
 
@@ -108,9 +108,8 @@ const NARROW_ROWS = Object.freeze({
   weedTargets: 16,
   grassTargets: 16,
   rockSourceTargets: 8,
-  harvestTargets: 3,
+  cropTargets: 3,
   seedTargets: 16,
-  cropTargets: 2,
 });
 
 /** The eleven actions the wide fixture world makes addressable: seven target-bound families with rows, four needing none. */
@@ -849,9 +848,8 @@ test("the addressable set is derived from the census, not from the catalog", asy
   assert.deepEqual(
     addressable.families.map((entry) => `${entry.family}:${entry.rows}:${entry.actionIds.join("+")}`),
     [
-      "cropTargets:2:water_crop",
+      "cropTargets:3:harvest_crop+water_crop",
       "grassTargets:16:cut_grass",
-      "harvestTargets:3:harvest_crop",
       "rockSourceTargets:8:break_rock",
       "seedTargets:16:plant_seed",
       "weedTargets:16:cut_weeds",

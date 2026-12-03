@@ -519,6 +519,16 @@ public sealed record BridgeItemTarget(string TargetId, int X, int Y, string Qual
 /// NOT <c>GameLocation.isTilePassable</c> (GameLocation.cs:2898), which reads only the map's Back and Buildings layers
 /// and reports a trellis crop as open ground; the two disagree on precisely the tile this field exists for.
 /// </para>
+///
+/// <para>
+/// ONE CROP TILE, ONE ROW, THREE ACTIONS. <c>water_crop</c>, <c>harvest_crop</c> and <c>scythe_crop</c> all address the
+/// same <c>HoeDirt</c>+<c>Crop</c> entity, so they read this one row: the fields below answer every question their
+/// admissions ask (is it watered, is it ready, is it dead, does the engine's harvest path want a grab or a scythe, does
+/// it regrow, what item comes off it). Publishing a second family for the harvest half made two spellings of one crop -
+/// <c>cropTargets</c> carried `Watered`/`Harvestable`/`HarvestMethod` and <c>harvestTargets</c> carried
+/// `ReadyForHarvest`/`QualifiedHarvestItemId` for the same tile, with separate windows and separate 64-row caps, so a
+/// field of watered crops could fill one cap and hide a ripe crop from the other.
+/// </para>
 /// </summary>
 public sealed record BridgeCropTarget(
     string TargetId,
@@ -537,27 +547,13 @@ public sealed record BridgeCropTarget(
     bool TileBlockedNow,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? CropFactsUnknown,
     string Surface,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? SurfaceOwner = null);
-
-/// <summary>
-/// One crop tile <c>harvest_crop</c> or <c>scythe_crop</c> accepts, with the facts their admissions branch on:
-/// whether the crop is ready (<c>HoeDirt.readyForHarvest()</c>), whether it is dead (<c>Crop.dead</c>), whether it is
-/// a forage crop (<c>Crop.forageCrop</c>), which tool the engine's harvest path requires (<c>Crop.GetHarvestMethod()</c>:
-/// <c>grab</c> or <c>scythe</c>) and whether it regrows.
-/// </summary>
-public sealed record BridgeHarvestTarget(
-    string TargetId,
-    int X,
-    int Y,
-    string CropId,
-    string QualifiedHarvestItemId,
-    string DisplayName,
-    bool RegrowsAfterHarvest,
-    bool ReadyForHarvest,
-    bool ForageCrop,
-    string HarvestMethod,
-    string Surface,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? SurfaceOwner = null,
+    // ABSENT UNLESS SOMETHING (something really comes off the tile: publishing an item id for a crop that is not ripe would
+    // read the item registry on every crop row and state a fact about a pick that cannot happen yet.
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? QualifiedHarvestItemId = null,
+    bool RegrowsAfterHarvest = false,
+    bool ReadyForHarvest = false,
+    bool ForageCrop = false,
     bool Dead = false);
 
 /// <summary>
@@ -1107,7 +1103,6 @@ public sealed record BridgeSnapshot(
     IReadOnlyList<BridgeCropTarget>? CropTargets,
     IReadOnlyList<BridgePetBowlTarget>? PetBowlTargets,
     IReadOnlyList<BridgeSlimeHutchTroughTarget>? SlimeHutchTroughTargets,
-    IReadOnlyList<BridgeHarvestTarget>? HarvestTargets,
     IReadOnlyList<BridgeSeedTarget>? SeedTargets,
     IReadOnlyList<BridgeFertilizerTarget>? FertilizerTargets,
     IReadOnlyList<BridgeWoodFenceTarget>? WoodFenceTargets,

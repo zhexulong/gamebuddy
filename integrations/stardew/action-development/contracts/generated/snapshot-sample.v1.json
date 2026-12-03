@@ -41,10 +41,6 @@
       "reason": "the headless sample world does not construct this family"
     },
     {
-      "field": "harvestTargets",
-      "reason": "the headless sample world does not construct this family"
-    },
-    {
       "field": "seedTargets",
       "reason": "the headless sample world does not construct this family"
     },

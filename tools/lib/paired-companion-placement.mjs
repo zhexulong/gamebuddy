@@ -8,7 +8,7 @@
  * stands there and reports the tile it reached.
  *
  * THE WORLD'S TWO ANCHORS TRAVEL WITH THAT PUBLICATION (`anchors`, below) because they are the tiles the fixture BUILT,
- * and the companion's own observation cannot carry them: `harvestTargets` and `chests` are published within
+ * and the companion's own observation cannot carry them: `cropTargets` and `chests` are published within
  * `ExecutionManager.TargetDiscoveryRadius` (six tiles) of HER, and S1 places her outside that window by construction. A
  * harness that derived the Host player's walking destination from her rows could therefore either find nothing or walk
  * to a DIFFERENT subject, which is exactly the pair of readings the paired run must not be able to produce.

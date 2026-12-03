@@ -85,7 +85,7 @@ public sealed class TileTargetSeamBranchTests
         {
             world.PlaceCrabPot(FarTileX, FarTileY, bait: null, output: null);
             world.PutBaitInPackSlot(0, BaitItem, 1);
-            string targetId = TargetId("BuildBaitCrabPotTargetId", world.Farm, 0, FarTileX, FarTileY);
+            string targetId = TargetId("BuildCrabPotTargetId", world.Farm, FarTileX, FarTileY);
             return (targetId, manager.RequestLocalBaitCrabPot("req_bait_far", 0, FarTileX, FarTileY, BaitItem, targetId, Deadline()));
         }),
     };

@@ -93,7 +93,9 @@ const world: Snapshot = {
     x: 70 + index,
     y: 20,
   })),
-  harvestTargets: [],
+  // A family the Mod published as EMPTY, so the block's `这一带没有：…` line has something to report. It used to be
+  // `harvestTargets: []`, which is the family the crop merge retired.
+  seedTargets: [],
 } as unknown as Snapshot;
 
 function fact(overrides: Partial<WorldFact> & Pick<WorldFact, "kind">): WorldFact {
@@ -518,11 +520,7 @@ test("the scene holding the body says whether its content was published at all",
 test("the world block names the objects she acts on, with their tiles", () => {
   const text = composeWorldState({ snapshot: world, revision: 1205, ageTurns: 0, ageMs: 0, contentAgeMs: 0 });
   assert.match(text, /手持: 锄头/u, "the held tool is said in words");
-  assert.match(
-    text,
-    /待浇水的作物 Cauliflower \(63,14\)/u,
-    "the nearest dry crop is named with its tile, nearest first",
-  );
+  assert.match(text, /作物 Cauliflower \(63,14\)/u, "the nearest dry crop is named with its tile, nearest first");
   assert.match(text, /杂草 \(64,15\)/u, "the nearest weed tile is named");
   assert.match(text, /这一带没有/u, "and a family the Mod published as empty says so");
 });
@@ -892,7 +890,7 @@ function wireNamedRowFamilies(): readonly string[] {
  * there, and did: 「可交互物件 (6,6)(6,8)(1,10) 大概是床、壁炉之类」. It then spent two turns moving "this furniture" and two
  * more putting it back, because it never knew which piece it had lifted.
  *
- * WHY `kind` IS THE KEY AND NOT `displayName` ALONE. A family's label already names what its rows are (`待浇水的作物`,
+ * WHY `kind` IS THE KEY AND NOT `displayName` ALONE. A family's label already names what its rows are (`作物`,
  * `杂草`), so a name there is a second word for the same thing - and `cropTargets` carries `Cauliflower`, an untranslated
  * data key that would replace 花椰菜 with English. `kind` is the wire saying the rows are NOT one thing (a bed, a table, a
  * rug, a twig), which is exactly the case where the label cannot answer "what is on this tile".
@@ -1328,7 +1326,7 @@ test("seed_absent: an unmeasured seed family leaves the block byte-identical", (
       "世界（revision 1205，刚刚更新）",
       "06:20（清晨）；1年第3天 春季；天气：雨天；位置: 农场；脚下: (64, 15)；手持: 锄头（+2）；体力: 82；血量: 100；身体: 空闲",
       "地块 (64,15) (63,15) (63,16) (64,16) (65,15) (65,16) 其余 56 格未列出",
-      "这一带没有：可收的作物、可播种的地",
+      "这一带没有：可播种的地",
       "</world-state>",
     ].join("\n"),
     "a snapshot with no seed family must not gain a word: absent is not zero",
@@ -1348,7 +1346,7 @@ test("target_family_cap: with thirteen families in reach, the line names the one
     "cropTargets",
     "forageTargets",
     "itemTargets",
-    "harvestTargets",
+    "fruitTreeTargets",
     "seedTargets",
     "fertilizerTargets",
     "debrisTargets",
@@ -1370,7 +1368,7 @@ test("target_family_cap: with thirteen families in reach, the line names the one
     weedTargets: undefined,
     debrisTargets: undefined,
     rockSourceTargets: undefined,
-    harvestTargets: undefined,
+    fruitTreeTargets: undefined,
     ...rows,
   } as unknown as Snapshot;
   assert.equal(
@@ -1393,10 +1391,13 @@ test("nearbyTargetFamilies reads the snapshot it is given, and says which famili
   const families = nearbyTargetFamilies(world);
   const crops = families.find((family) => family.family === "cropTargets");
   assert.equal(crops?.total, 2);
-  assert.equal(crops?.rendered, "待浇水的作物 Cauliflower (63,14) Cauliflower (62,14)");
-  const harvest = families.find((family) => family.family === "harvestTargets");
-  assert.equal(harvest?.total, 0, "a published empty family is a measured zero");
-  assert.equal(harvest?.rendered, undefined, "and prints on the empty line rather than as a row");
+  assert.equal(crops?.rendered, "作物 Cauliflower (63,14) Cauliflower (62,14)");
+  // A PUBLISHED EMPTY FAMILY IS A MEASURED ZERO, and it prints on the empty line rather than as a row. The zero this used
+  // to be read off is gone with the split it belonged to, so the reading is taken from the seed family
+  // of a world that holds none.
+  const seeds = nearbyTargetFamilies(seedWorld()).find((family) => family.family === "seedTargets");
+  assert.equal(seeds?.total, 0, "a published empty family is a measured zero");
+  assert.equal(seeds?.rendered, undefined, "and prints on the empty line rather than as a row");
   assert.equal(
     families.some((family) => family.family === "chests"),
     false,
@@ -2393,7 +2394,7 @@ test("a_settlement_does_not_say_what_is_left: every settlement states its own re
       `${family}:unmeasured`,
       compose(
         [settlement(family, 1, 1, `plan_unmeasured_${family}`)],
-        readingWith(family === "harvestTargets" ? "weedTargets" : "harvestTargets", 0),
+        readingWith(family === "cropTargets" ? "weedTargets" : "cropTargets", 0),
       ),
       undefined,
       undefined,
@@ -2524,7 +2525,7 @@ test("a_chore_is_read_from_its_field: a settlement names its chore without any s
 
     // (b) AND THE STRINGS CANNOT MOVE IT. This detail has a space in the clause (`chore =`), its pairs are reordered, and
     // the family it names is a DIFFERENT one - the three shapes a scanning reader answered differently on.
-    const otherFamily = family === "harvestTargets" ? "weedTargets" : "harvestTargets";
+    const otherFamily = family === "cropTargets" ? "weedTargets" : "cropTargets";
     const hostile = `tile = 60,9 ; chore = ${otherFamily} ; crop=474 ; chore=${otherFamily}`;
     const unscannable = clauseFor(`plan_hostile_${family}`, { ...named, evidence: hostile, chore: family }, family);
     if (
@@ -2576,9 +2577,9 @@ test("a_chore_is_read_from_its_field: a settlement names its chore without any s
       state: "succeeded",
       tile: { x: 80, y: 40 },
       evidence: HARVEST_DETAIL,
-      chore: "harvestTargets",
+      chore: "cropTargets",
     },
-    "harvestTargets",
+    "cropTargets",
   );
   const report =
     `families ${String(families.length)} · clauses read ${String(read)} · honest-未测 ${String(honest)} · ` +
@@ -2588,7 +2589,7 @@ test("a_chore_is_read_from_its_field: a settlement names its chore without any s
   assert.deepEqual(findings, [], `${report}\nthese clauses read the settlement wrongly: ${findings.join("; ")}`);
   assert.ok(families.length > 0 && read > 0 && honest > 0, `${report} - both sides of the property must be produced`);
   assert.ok(
-    round73.includes("2 处") && round73.includes(TARGET_FAMILY_LABELS.harvestTargets ?? "harvestTargets"),
+    round73.includes("2 处") && round73.includes(TARGET_FAMILY_LABELS.cropTargets ?? "cropTargets"),
     `round73's own harvest settlement must say how much of its chore is left; the clause is ${JSON.stringify(round73)}`,
   );
 });
@@ -2636,14 +2637,15 @@ test("fishingAdmitsHere=false explains map-wide non-fishability instead of listi
     ageMs: 0,
     contentAgeMs: 0,
     snapshot: {
-      ...seedWorld({ waterTargets: [], harvestTargets: [] }),
+      ...seedWorld({ waterTargets: [], cropTargets: [] }),
       location: "Farm",
       fishingAdmitsHere: false,
     },
   });
   assert.match(disallowed, /钓鱼:\s*当前地图不允许钓鱼/u);
   assert.doesNotMatch(disallowed, /这一带没有：[^\n]*可下竿的水面/u);
-  assert.match(disallowed, /这一带没有：[^\n]*可收的作物/u);
+  // ONE CROP FAMILY: the empty line names it once, and the label no longer claims the rows are only the harvestable ones.
+  assert.match(disallowed, /这一带没有：[^\n]*作物/u);
   assertReportsWithoutInstructing(disallowed, "fishingAdmitsHere=false world-state");
 
   const allowedButFar = composeWorldState({

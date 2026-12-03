@@ -89,19 +89,19 @@ public sealed class SettlementChoreSeamTests
         settled.Evidence.Should().StartWith(
             RoundSeventyOneHead, "the settlement's own detail comes first and is not rewritten");
         settled.Evidence.Should().Contain(
-            ";chore=harvestTargets", "the family the harvest consumed is what the reader counts the remainder of");
+            ";chore=cropTargets", "the family the harvest consumed is what the reader counts the remainder of");
         settled.Evidence.Should().Contain(";steps=1", "and the folded walk still rides the same settlement");
 
         // THE READING THE HOST MAKES: `evidence.detail` is the receipt's own Evidence, projected. A clause that a
         // settlement names is therefore this string or it is nowhere.
         string? wire = seam.WireDetail(settled);
         wire.Should().Be(settled.Evidence, "the wire detail IS the receipt's evidence, projected one-to-one");
-        wire.Should().Contain("chore=harvestTargets", "this is the string round71 did not contain");
+        wire.Should().Contain("chore=cropTargets", "this is the string round71 did not contain");
 
         // AND THE SAME FAMILY IS A FIELD OF ITS OWN, because a reader that has to find it inside that string can only be
         // wrong silently: this is the value `fact-brief.ts` reads to say what is LEFT of the chore, and it is the field
         // the clause above was spelled from - one value, two forms, never two answers.
-        settled.Chore.Should().Be("harvestTargets", "the terminal's typed field names the family its work consumed");
+        settled.Chore.Should().Be("cropTargets", "the terminal's typed field names the family its work consumed");
         seam.WireChore(settled).Should().Be(settled.Chore, "the wire carries the same family beside the detail");
         wire.Should().Contain($"{FarmhandActionCatalog.ChoreClause(settled.Chore)}",
             "the clause and the field are spelled from one family value");
@@ -255,8 +255,8 @@ public sealed class SettlementChoreSeamTests
 
         // AND THE PASS SEAM'S SPELLING IS THE CATALOGUE'S, never its own: `:chore=<family>` is one separator plus the
         // clause every other writer spells.
-        RouteReenteringBodyProgramExecutor.ChoreSuffix("harvestTargets")
-            .Should().Be($":{FarmhandActionCatalog.ChoreClause("harvestTargets")}");
+        RouteReenteringBodyProgramExecutor.ChoreSuffix("cropTargets")
+            .Should().Be($":{FarmhandActionCatalog.ChoreClause("cropTargets")}");
         RouteReenteringBodyProgramExecutor.ChoreSuffix(null).Should().BeEmpty("a pass that finished no chore states none");
     }
 

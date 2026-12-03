@@ -1472,7 +1472,7 @@
           "approach": {
             "relation": "self_walked"
           },
-          "targetFamily": "harvestTargets",
+          "targetFamily": "cropTargets",
           "effects": {
             "declared": [],
             "none": "resource_unproven_by_the_receipt:crop_produce"
@@ -4718,7 +4718,7 @@
           "approach": {
             "relation": "self_walked"
           },
-          "targetFamily": "harvestTargets",
+          "targetFamily": "cropTargets",
           "effects": {
             "declared": [],
             "none": "resource_unproven_by_the_receipt:crop_produce"

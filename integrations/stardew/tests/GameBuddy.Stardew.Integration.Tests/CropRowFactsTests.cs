@@ -47,7 +47,7 @@ public sealed class CropRowFactsTests
         row.DaysToHarvest.Should().Be(6, "the row publishes the same sum of `DaysInPhase` the `Crops` data answer does");
         row.RegrowDays.Should().Be(3, "`CropData.RegrowDays` is the fact that decides whether this tile is worth keeping");
         row.Seasons.Should().Equal(new[] { "spring", "summer" }, "the engine's own season keys, through `Utility.getSeasonKey`");
-        row.HarvestMethod.Should().Be("grab", "the same word `harvestTargets` publishes for the same crop");
+        row.HarvestMethod.Should().Be("grab", "the same word `cropTargets` publishes for the same crop");
         row.FullyGrown.Should().BeFalse("this crop is still in its growth phases");
         row.Harvestable.Should().BeFalse("and it is therefore not pickable");
         row.CropFactsUnknown.Should().BeNull("every data fact was resolvable, so there is nothing to warn about");
@@ -110,7 +110,10 @@ public sealed class CropRowFactsTests
         row.IsRaised.Should().BeNull("a default `false` would read as a fact she could plan on");
         row.DaysToHarvest.Should().BeNull();
         row.RegrowDays.Should().BeNull();
-        row.HarvestMethod.Should().BeNull();
+        // `harvest_crop` and `scythe_crop` branch on this word, so the row publishes the ENGINE'S fallback
+        // (`Crop.GetHarvestMethod` answers `grab` when there is no data row) rather than a null a reader would have to
+        // interpret. The gap itself is stated by `CropFactsUnknown` above; the word the engine would act on is not in it.
+        row.HarvestMethod.Should().Be("grab", "the engine's own fallback for a crop whose data row is missing");
         row.Seasons.Should().BeNull();
         row.FullyGrown.Should().BeFalse("this fact comes from the Crop instance, which exists whether or not its data row does");
     }

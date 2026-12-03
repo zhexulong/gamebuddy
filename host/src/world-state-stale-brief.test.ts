@@ -46,7 +46,6 @@ const STUCK_READING = {
   toolSlots: [],
   inventoryItemFacts: [],
   cropTargets: [],
-  harvestTargets: [],
 } as unknown as Snapshot;
 
 const STALE = "world_state_stale:";

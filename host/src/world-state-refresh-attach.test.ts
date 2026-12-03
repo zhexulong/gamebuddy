@@ -62,7 +62,6 @@ function reading(revision: number): Snapshot {
     toolSlots: [],
     inventoryItemFacts: [],
     cropTargets: [],
-    harvestTargets: [],
   } as unknown as Snapshot;
 }
 

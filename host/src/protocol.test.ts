@@ -1088,8 +1088,8 @@ test("bridge message payloads fail closed", () => {
       itemTargets: [
         { targetId: "item_0_0_deadbeef", x: 10, y: 12, qualifiedItemId: "(O)388", displayName: "Wood", stack: 1 },
       ],
-      cropTargets: [{ targetId: "crop_deadbeef", x: 10, y: 12, cropId: "24", displayName: "Parsnip" }],
-      harvestTargets: [
+      cropTargets: [
+        { targetId: "crop_deadbeef", x: 10, y: 12, cropId: "24", displayName: "Parsnip" },
         {
           targetId: "harvest_deadbeef",
           x: 10,
@@ -1376,7 +1376,7 @@ test("snapshot target facts reject schema-forbidden extra keys before Host consu
     ],
     ["cropTargets", { targetId: "crop_deadbeef", x: 10, y: 12, cropId: "24", displayName: "Parsnip" }],
     [
-      "harvestTargets",
+      "cropTargets",
       {
         targetId: "harvest_deadbeef",
         x: 10,
@@ -3923,7 +3923,7 @@ test("snapshot validates Cask target identity and held-object projection", () =>
   );
 });
 
-test("snapshot admits weedTargets/harvestTargets (including scythe and dead state) and rejects malformed rows", () => {
+test("snapshot admits weedTargets/cropTargets (including scythe and dead state) and rejects malformed rows", () => {
   const basePayload: Snapshot = {
     revision: 8,
     location: "Farm",
@@ -3944,7 +3944,7 @@ test("snapshot admits weedTargets/harvestTargets (including scythe and dead stat
     weather: "sunny",
     activeExecution: null,
     weedTargets: [{ targetId: "weed_0123456789abcdef", location: "Farm", x: 6, y: 7, health: 1 }],
-    harvestTargets: [
+    cropTargets: [
       {
         targetId: "crop_0123456789abcdef",
         x: 6,
@@ -3975,33 +3975,33 @@ test("snapshot admits weedTargets/harvestTargets (including scythe and dead stat
     ),
     "invalid_snapshot:weedTargets",
   );
-  assert.equal(
-    diagnoseBridgeMessage(
-      {
-        ...base,
-        payload: {
-          ...basePayload,
-          harvestTargets: [
-            {
-              targetId: "crop_0123456789abcdef",
-              x: 6,
-              y: 7,
-              cropId: "wheat",
-              qualifiedHarvestItemId: "",
-              displayName: "Wheat",
-              regrowsAfterHarvest: false,
-            },
-          ],
-        },
+  const malformedCrop = diagnoseBridgeMessage(
+    {
+      ...base,
+      payload: {
+        ...basePayload,
+        cropTargets: [
+          {
+            targetId: "crop_0123456789abcdef",
+            x: 6,
+            y: 7,
+            cropId: "wheat",
+            qualifiedHarvestItemId: "",
+            displayName: "Wheat",
+            regrowsAfterHarvest: false,
+          },
+        ],
       },
-      scope,
-      now,
-    ),
-    "invalid_snapshot:harvestTargets",
+    },
+    scope,
+    now,
   );
+  // The refusal names the field and then the detail of why (`entry0:keys=...`), so the assertion is on the FIELD: a row
+  // whose `qualifiedHarvestItemId` is the empty string is refused as a `cropTargets` row, not absorbed as a valid one.
+  assert.match(malformedCrop ?? "", /^invalid_snapshot:cropTargets/u);
   assert.equal(
     diagnoseBridgeMessage(
-      { ...base, payload: { ...basePayload, weedTargets: undefined, harvestTargets: undefined } },
+      { ...base, payload: { ...basePayload, weedTargets: undefined, cropTargets: undefined } },
       scope,
       now,
     ),

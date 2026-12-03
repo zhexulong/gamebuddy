@@ -65,7 +65,7 @@ const scenario = defineSmokeScenario({
   requiredCapabilities: REQUIRED_CAPABILITIES,
   requiredActions: ["move_to_tile", "travel", ACTION],
   experimentalActions: [ACTION],
-  projection: { collections: ["weedTargets", "grassTargets", "cropTargets", "harvestTargets"] },
+  projection: { collections: ["weedTargets", "grassTargets", "cropTargets"] },
 
   /** Get onto the Farm, pick the stance, walk onto it, and re-read the plan against where the body actually is. */
   async prepare({ client, receipts, trace, snapshot, options, execute }) {
@@ -315,7 +315,7 @@ function facingFor(actor, target) {
  * The destructive occupants the OBSERVATION places inside the arc envelope around one stance.
  *
  * Read from the Mod's own projections rather than from the save: `grassTargets` is a `TerrainFeature Grass` with a
- * positive count, `harvestTargets` includes any dead crop or ready scythe crop the scythe could cut, and `cropTargets` is any planted crop in reach -
+ * positive count, and `cropTargets` is any planted crop in reach - the dead or scythe-method rows among them are what a scythe cuts -
  * including the immature one the Mod's `Undeclared` rule refuses the swing for.
  */
 function destructiveInEnvelope(snapshot, stance) {
@@ -324,7 +324,7 @@ function destructiveInEnvelope(snapshot, stance) {
     if (Number.isFinite(row?.x) && Number.isFinite(row?.y) && within(row, stance))
       rows.push({ kind: "grass", x: row.x, y: row.y });
   }
-  for (const row of snapshot.harvestTargets ?? []) {
+  for (const row of snapshot.cropTargets ?? []) {
     if (
       (row?.dead === true || row?.harvestMethod === "scythe") &&
       Number.isFinite(row?.x) &&
@@ -456,7 +456,7 @@ function assertNothingLostBehindTheArc({ before, after, changed, actor }) {
 }
 
 function projection(snapshot, kind) {
-  const scytheCrops = (snapshot.harvestTargets ?? []).filter(
+  const scytheCrops = (snapshot.cropTargets ?? []).filter(
     (row) => row?.dead === true || row?.harvestMethod === "scythe",
   );
   const rows = kind === "grass" ? snapshot.grassTargets : [...scytheCrops, ...(snapshot.cropTargets ?? [])];

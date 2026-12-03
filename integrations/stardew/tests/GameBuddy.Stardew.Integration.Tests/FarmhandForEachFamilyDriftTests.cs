@@ -219,14 +219,15 @@ public sealed class FarmhandForEachFamilyDriftTests
     /// <summary>
     /// The families whose `Discover*` THROWS in this process, each with the measured blocker, so the cross-check above can
     /// say what it did not examine rather than reporting a smaller population as a complete one.
+    ///
+    /// <para>
+    /// EMPTY, and the one entry that used to be here expired by its own rule: `cropTargets` resolved the harvest item
+    /// through `ItemRegistry.Create` for every crop row, which this process cannot do. One crop tile is one row now and the
+    /// item is resolved only when a pick can happen, so an unripe crop - the row this fixture builds - no longer reads the
+    /// registry at all. An entry here has to name a real, still-measured blocker.
+    /// </para>
     /// </summary>
-    private static readonly IReadOnlyDictionary<string, string> PublisherThrows = new Dictionary<string, string>(StringComparer.Ordinal)
-    {
-        [TileTargetMint.HarvestTargets] =
-            "`DiscoverHarvestTargets` resolves the harvest item through `ItemRegistry.Create`, which reads the item "
-            + "type-definition registry populated from Data/Objects at startup (measured: KeyNotFoundException \"No item type "
-            + "definition found\"), and this process never loads it",
-    };
+    private static readonly IReadOnlyDictionary<string, string> PublisherThrows = new Dictionary<string, string>(StringComparer.Ordinal);
 
     /// <summary>
     /// The families whose `Discover*` publishes NOTHING in this process, each with the measured blocker.

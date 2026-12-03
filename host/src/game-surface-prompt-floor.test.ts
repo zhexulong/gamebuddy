@@ -444,7 +444,6 @@ const DELIVERY_WORLD = Object.freeze({
   toolSlots: [],
   inventoryItemFacts: [],
   cropTargets: [],
-  harvestTargets: [],
 }) as unknown as Snapshot;
 
 /**

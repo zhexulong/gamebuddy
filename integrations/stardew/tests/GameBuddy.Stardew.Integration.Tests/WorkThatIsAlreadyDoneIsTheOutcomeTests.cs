@@ -217,7 +217,7 @@ public sealed class WorkThatIsAlreadyDoneIsTheOutcomeTests
     /// <para>
     /// WHY THE BODY IS STOPPED BY STAMINA RATHER THAN LET SWING. No clearing action's native terminal runs in this process:
     /// `ResourceClump.destroy` and `Object.cutWeed` both reach `ItemRegistry.Create`, whose item-type definitions are loaded
-    /// from `Data/Objects` at startup (the same blocker `FarmhandForEachFamilyDriftTests` records for `DiscoverHarvestTargets`).
+    /// from `Data/Objects` at startup (the same blocker `FarmhandForEachFamilyDriftTests` records for `DiscoverCropTargets`).
     /// The stamina guard is the last precondition before the swing, so a body that reaches it has already resolved the
     /// target - and its evidence carries the id, which is the fact this case is about.
     /// </para>

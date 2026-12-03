@@ -63,7 +63,6 @@ function reading(timeOfDay: number, revision = 352): Snapshot {
     toolSlots: [],
     inventoryItemFacts: [],
     cropTargets: [],
-    harvestTargets: [],
   } as unknown as Snapshot;
 }
 

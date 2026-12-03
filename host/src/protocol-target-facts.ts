@@ -323,6 +323,11 @@ export function isCropTargetFact(value: unknown): boolean {
       "cropFactsUnknown",
       "surface",
       "surfaceOwner",
+      "qualifiedHarvestItemId",
+      "regrowsAfterHarvest",
+      "readyForHarvest",
+      "forageCrop",
+      "dead",
     ]) &&
     isOpaqueId(value.targetId) &&
     isTileCoordinate(value.x) &&
@@ -347,13 +352,26 @@ export function isCropTargetFact(value: unknown): boolean {
     // this validator demanded `>= 0` while the Mod published the engine's -1 faithfully (named at last as
     // `invalid_snapshot:cropTargets:entry0:keys=...`). The engine's range is the contract; a normalised copy of it is not.
     (value.regrowDays === undefined || isRegrowDays(value.regrowDays)) &&
-    (value.harvestMethod === undefined || isBoundedNonEmptyString(value.harvestMethod, 32)) &&
+    // The engine's own enum word, not a bounded string: this row is what `harvest_crop` and `scythe_crop` branch on, so a
+    // third word arriving here is a named refusal rather than a string the plan builder would have to guess about.
+    (value.harvestMethod === undefined || isHarvestMethodWord(value.harvestMethod)) &&
     (value.isRaised === undefined || typeof value.isRaised === "boolean") &&
     (value.seasons === undefined || isCropSeasons(value.seasons)) &&
     (value.fullyGrown === undefined || typeof value.fullyGrown === "boolean") &&
     (value.tileBlockedNow === undefined || typeof value.tileBlockedNow === "boolean") &&
     (value.cropFactsUnknown === undefined || isBoundedNonEmptyString(value.cropFactsUnknown, 64)) &&
     !(value.cropFactsUnknown !== undefined && value.daysToHarvest !== undefined) &&
+    // The harvest half of the same tile: what picking it yields, whether it survives, whether it is ready, whether it is
+    // forage, and whether it is dead. Every one is a fact the record publishes, so a row carrying a wrong-typed one is a
+    // malformed row rather than a missing measurement.
+    (value.qualifiedHarvestItemId === undefined ||
+      (typeof value.qualifiedHarvestItemId === "string" &&
+        value.qualifiedHarvestItemId.length > 0 &&
+        value.qualifiedHarvestItemId.length <= 128)) &&
+    (value.regrowsAfterHarvest === undefined || typeof value.regrowsAfterHarvest === "boolean") &&
+    (value.readyForHarvest === undefined || typeof value.readyForHarvest === "boolean") &&
+    (value.forageCrop === undefined || typeof value.forageCrop === "boolean") &&
+    (value.dead === undefined || typeof value.dead === "boolean") &&
     // The ground this crop stands on, on the same terms as a `soilTiles` row: a ground word or a
     // `not_measured:<x>,<y>:<why>` refusal, never a default.
     isSurfaceWord(value.surface) &&
@@ -369,47 +387,6 @@ function isCropSeasons(value: unknown): boolean {
     value.every((entry) => typeof entry === "string" && entry.length > 0 && entry.length <= 16)
   );
 }
-
-export function isHarvestTargetFact(value: unknown): boolean {
-  return (
-    isRecord(value) &&
-    hasOnlyKeys(value, [
-      "targetId",
-      "x",
-      "y",
-      "cropId",
-      "qualifiedHarvestItemId",
-      "displayName",
-      "regrowsAfterHarvest",
-      "readyForHarvest",
-      "dead",
-      "forageCrop",
-      "harvestMethod",
-      "surface",
-      "surfaceOwner",
-    ]) &&
-    isOpaqueId(value.targetId) &&
-    isTileCoordinate(value.x) &&
-    isTileCoordinate(value.y) &&
-    typeof value.cropId === "string" &&
-    value.cropId.length > 0 &&
-    value.cropId.length <= 128 &&
-    typeof value.qualifiedHarvestItemId === "string" &&
-    value.qualifiedHarvestItemId.length > 0 &&
-    value.qualifiedHarvestItemId.length <= 128 &&
-    typeof value.displayName === "string" &&
-    value.displayName.length > 0 &&
-    value.displayName.length <= 128 &&
-    typeof value.regrowsAfterHarvest === "boolean" &&
-    (value.readyForHarvest === undefined || typeof value.readyForHarvest === "boolean") &&
-    (value.dead === undefined || typeof value.dead === "boolean") &&
-    (value.forageCrop === undefined || typeof value.forageCrop === "boolean") &&
-    (value.harvestMethod === undefined || isHarvestMethodWord(value.harvestMethod)) &&
-    isSurfaceWord(value.surface) &&
-    isSurfaceOwner(value.surfaceOwner)
-  );
-}
-
 /**
  * The engine's own `StardewValley.GameData.Crops.HarvestMethod` members, lower-cased.
  *
@@ -534,8 +511,11 @@ export function isCrabPotTargetFact(value: unknown): boolean {
   if (hasOutputItem) {
     if (typeof value.outputQualifiedItemId !== "string") return false;
     if (value.outputQualifiedItemId.length === 0 || value.outputQualifiedItemId.length > 128) return false;
-    if (typeof value.outputStack !== "number" || !Number.isSafeInteger(value.outputStack) || value.outputStack < 1)
-      return false;
+    if (typeof value.outputStack !== "number" || !Number.isSafeInteger(value.outputStack)) return false;
+    // Written as a floor rather than as `!(< 1)`: the declaration gate reads comparisons, and a `<` here would be read as
+    // an upper bound of 1 - the reading that hid `c66ad0eb`. A stack the pot holds is one or more items, and the ceiling
+    // is the item's own max stack, which the Mod publishes from `Object.Stack`.
+    if (!(value.outputStack >= 1)) return false;
     if (value.readyToCollect !== true) return false;
   } else if (value.readyToCollect === true) return false;
   return true;

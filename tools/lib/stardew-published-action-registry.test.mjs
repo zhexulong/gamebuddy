@@ -148,7 +148,7 @@ public static readonly IReadOnlyList<FarmhandActionRegistration> Registrations =
     E("chop_tree", "resource_gathering", FarmhandActionHandlerGroup.ResourceTools, Finishes(Clears(SelfWalked(SlotTargetWith("axe", FarmhandResourceTemplateValue.AnyUpgrade, AutoSelectedToolSlotMeaning)), "axe", destructive: false, "tree")), FarmhandActionLifecycle.Published, "treeChopSourceTargets"),
     E("fish_here", "resource_gathering", FarmhandActionHandlerGroup.ResourceTools, SelfWalked(A(null, ToolResource("fishing_rod", FarmhandResourceTemplateValue.AnyUpgrade), "fish_caught", ("x", "integer"))), FarmhandActionLifecycle.Published, "waterTargets"),
     E("water_pet_bowl", "animals_pets", FarmhandActionHandlerGroup.MachinesAndAnimals, Finishes(SelfWalked(TargetWith("watering_can", FarmhandResourceTemplateValue.AnyUpgrade))), FarmhandActionLifecycle.LiveVerified, "petBowlTargets"),
-    E("harvest_crop", "farming_crops", FarmhandActionHandlerGroup.Farming, A(null, null, "native_action_postcondition", ("x", "integer")), FarmhandActionLifecycle.Published, "harvestTargets"),
+    E("harvest_crop", "farming_crops", FarmhandActionHandlerGroup.Farming, A(null, null, "native_action_postcondition", ("x", "integer")), FarmhandActionLifecycle.Published, "cropTargets"),
 });
 `;
   await withRegistrations(catalog, (registrationsPath) => {

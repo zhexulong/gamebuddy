@@ -77,7 +77,8 @@ public sealed class SettlementNamesItsChoreTests
     public void WorkThatLeavesNothingBehindNamesItsFamilyAndReadingDoesNot()
     {
         // THE ONES THAT TAKE WORK OUT OF THE WORLD WITHOUT EVER BEING IN THE WAY - the 14 `未测` clauses of round70.
-        FarmhandActionCatalog.ChoreFamilyOf("harvest_crop").Should().Be("harvestTargets");
+        // ONE CROP TILE, ONE FAMILY: the harvest and the watering address the same row, so both name `cropTargets`.
+        FarmhandActionCatalog.ChoreFamilyOf("harvest_crop").Should().Be("cropTargets");
         FarmhandActionCatalog.ChoreFamilyOf("pickup_forage").Should().Be("forageTargets");
         FarmhandActionCatalog.ChoreFamilyOf("water_crop").Should().Be("cropTargets");
         FarmhandActionCatalog.ChoreFamilyOf("cut_weeds").Should().Be("weedTargets");
@@ -95,7 +96,7 @@ public sealed class SettlementNamesItsChoreTests
 
         // AND THE CLAUSE IS THE FIELD A SETTLEMENT'S `evidence.detail` CARRIES, in the wire's own spelling - spelled from
         // the FAMILY and not from the id, because the family is the one value the typed field carries too.
-        FarmhandActionCatalog.ChoreClause(FarmhandActionCatalog.ChoreFamilyOf("harvest_crop")).Should().Be("chore=harvestTargets");
+        FarmhandActionCatalog.ChoreClause(FarmhandActionCatalog.ChoreFamilyOf("harvest_crop")).Should().Be("chore=cropTargets");
         FarmhandActionCatalog.ChoreClause(FarmhandActionCatalog.ChoreFamilyOf("machine_load")).Should().BeNull();
         FarmhandActionCatalog.ChoreClause(null).Should().BeNull();
     }
@@ -159,8 +160,8 @@ public sealed class SettlementNamesItsChoreTests
         harvest.Should().NotBeNull();
         harvest!.Outcome.Should().Be(BodyProgramNodeOutcome.Succeeded);
         harvest.PostconditionVerification.Should().NotContain("chore=");
-        harvest.Chore.Should().Be("harvestTargets", "the family the harvest consumed, typed beside the string");
-        FarmhandActionCatalog.ChoreClause(harvest.Chore).Should().Be("chore=harvestTargets");
+        harvest.Chore.Should().Be("cropTargets", "the family the harvest consumed, typed beside the string");
+        FarmhandActionCatalog.ChoreClause(harvest.Chore).Should().Be("chore=cropTargets");
     }
 
     private static FarmhandForEachPassResult Pass(params FarmhandForEachTargetResult[] rows) =>

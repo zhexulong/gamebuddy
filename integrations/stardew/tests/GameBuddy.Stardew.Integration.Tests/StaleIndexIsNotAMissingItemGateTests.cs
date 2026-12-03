@@ -500,7 +500,7 @@ public sealed class StaleSlotWalkTests
         using var world = TargetFamilyWorld.Create();
         world.StandAt(TileX - 1, TileY);
         world.PutBaitInPackSlot(LiveSlot, BaitItem, 2);
-        string targetId = TargetId("BuildBaitCrabPotTargetId", world.Farm, NamedSlot, TileX, TileY);
+        string targetId = TargetId("BuildCrabPotTargetId", world.Farm, TileX, TileY);
 
         LocalExecutionReceipt receipt = world.NewExecutionManager("bait_crab_pot")
             .RequestLocalBaitCrabPot("req_bait_moved", NamedSlot, TileX, TileY, BaitItem, targetId, Deadline());
@@ -547,7 +547,7 @@ public sealed class StaleSlotWalkTests
         world.StandAt(TileX - 1, TileY);
         world.PutInPackSlot(LiveSlot, CrabPotItem, 2);
         Farm farm = TheFarmTheHarnessLocationIsNot(world);
-        string targetId = TargetId("BuildCrabPotTargetId", farm, NamedSlot, TileX, TileY);
+        string targetId = TargetId("BuildCrabPotPlacementTargetId", farm, NamedSlot, TileX, TileY);
 
         LocalExecutionReceipt receipt = world.NewExecutionManager("place_crab_pot")
             .RequestLocalPlaceCrabPot("req_pot_moved", NamedSlot, TileX, TileY, CrabPotItem, targetId, Deadline());

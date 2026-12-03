@@ -243,7 +243,7 @@ test("language-neutral schema and Host share closed shapes for every published s
     ],
     ["cropTargets", { targetId: "crop_deadbeef", x: 10, y: 12, cropId: "24", displayName: "Parsnip" }],
     [
-      "harvestTargets",
+      "cropTargets",
       {
         targetId: "harvest_deadbeef",
         x: 10,
@@ -514,7 +514,7 @@ test("language-neutral schema and Host share closed shapes for every published s
     ],
     ["weedTargets", { targetId: "weed_deadbeef", location: "Farm", x: 10, y: 12, health: 2 }],
     [
-      "harvestTargets",
+      "cropTargets",
       {
         targetId: "crop_deadbeef",
         x: 10,

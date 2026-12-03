@@ -72,7 +72,6 @@ const READING = Object.freeze({
   toolSlots: Object.freeze([]),
   inventoryItemFacts: Object.freeze([]),
   cropTargets: Object.freeze([]),
-  harvestTargets: Object.freeze([]),
 });
 
 /** One `snapshot` fact: the payload plus the envelope the Mod wraps it in, whose `revision` is the action echo. */

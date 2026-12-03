@@ -367,12 +367,19 @@ test("the real tree: a non-empty population, the recording families, and one voc
     "DiscoverTreeChopSourceTargets",
     "DiscoverPetTargets",
     "DiscoverFarmAnimalPetTargets",
-    "DiscoverCropTargets",
-    "DiscoverHarvestTargets",
     "DiscoverPetBowlTargets",
     "DiscoverSlimeHutchTroughTargets",
   ])
     assert.ok(recording.includes(expected), `${expected} publishes no exclusion`);
+  // `DiscoverCropTargets` is NOT in that list and cannot be: one crop tile is one row, so the family publishes the watered
+  // and the unripe alike instead of withholding them - the row says which, and the two reasons that used to be filed
+  // (`already_watered`, `not_ready`) are still produced by the families that really do withhold a subject.
+  assert.ok(
+    !/exclusions\.Record\("cropTargets"/u.test(
+      discoverMethods().find((entry) => entry.name === "DiscoverCropTargets")?.body ?? "",
+    ),
+    "a crop row states its state; withholding it was the defect",
+  );
 
   assert.deepEqual([...vocabularyTokens()].sort(), [...hostTokens()].sort());
   for (const token of vocabularyTokens()) assert.ok(STATE_MEMBERS[token]?.length > 0, `${token} explains no member`);

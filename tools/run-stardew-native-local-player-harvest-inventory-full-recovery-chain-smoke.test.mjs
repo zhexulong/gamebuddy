@@ -66,7 +66,7 @@ function createMock({ revision, cropPresent, chestStorePresent, tileOverride }) 
     activeExecution: null,
     capabilities: [...CAPABILITIES],
     warps: [],
-    harvestTargets: state.cropPresent ? [{ ...CROP }] : [],
+    cropTargets: state.cropPresent ? [{ ...CROP }] : [],
     chestStoreTargets: state.chestStorePresent ? [{ ...CHEST }] : [],
   });
   const advance = (patch) => {

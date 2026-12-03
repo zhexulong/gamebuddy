@@ -73,7 +73,6 @@ const STUCK_READING = {
   toolSlots: [],
   inventoryItemFacts: [{ slot: 0, qualifiedItemId: "(O)390", displayName: "石头", stack: 25 }],
   cropTargets: [],
-  harvestTargets: [],
 } as unknown as Snapshot;
 
 function snapshotFact(revision: number, reading: Snapshot = STUCK_READING): WorldFact {

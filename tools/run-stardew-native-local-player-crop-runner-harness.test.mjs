@@ -174,7 +174,7 @@ test("harvest runner retains target-specific postcondition with shared mechanics
       activeExecution: null,
       capabilities,
       warps: [],
-      harvestTargets: [target],
+      cropTargets: [target],
       currentTool: null,
     },
     (request) => {
@@ -189,7 +189,7 @@ test("harvest runner retains target-specific postcondition with shared mechanics
           activeExecution: null,
           capabilities,
           warps: [],
-          harvestTargets: [],
+          cropTargets: [],
           currentTool: null,
         },
         terminal: {

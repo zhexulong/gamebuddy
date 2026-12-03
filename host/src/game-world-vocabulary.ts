@@ -1067,10 +1067,9 @@ export const TARGET_FAMILY_LABELS: Readonly<Record<string, string>> = Object.fre
   waterTargets: "可下竿的水面",
   forageTargets: "可捡的野物",
   itemTargets: "地上的物品",
-  cropTargets: "待浇水的作物",
+  cropTargets: "作物",
   petBowlTargets: "宠物碗",
   slimeHutchTroughTargets: "史莱姆槽",
-  harvestTargets: "可收的作物",
   // NOT `已播种的地`. The family is "nearby EMPTY HoeDirt targets paired with a live inventory seed slot"
   // (`protocol.ts`), so a label that calls them sown states the opposite of its own rows: measured 2026-11-18
   // (`round76`, turns 3-4), the block printed this word over (65,20) (64,19) (65,19)... and her own rectangle read
@@ -1252,7 +1251,6 @@ export const PER_TURN_OMITTED_TARGET_FAMILIES: Readonly<Record<string, string>> 
 export const WORLD_STATE_EMPTY_SUMMARY_FAMILIES: ReadonlySet<string> = new Set([
   "soilTiles",
   "cropTargets",
-  "harvestTargets",
   "seedTargets",
   "waterTargets",
   "refillWateringCanTargets",
@@ -1268,7 +1266,6 @@ export const NAMED_ENTITY_ROW_FAMILIES: ReadonlySet<string> = new Set([
   "forageTargets",
   "itemTargets",
   "cropTargets",
-  "harvestTargets",
   "rockSourceTargets",
   "machineTargets",
   "animalProductTargets",
@@ -1565,21 +1562,19 @@ function openStateSuffix(candidate: Record<string, unknown>): string {
 
 function cropTargetSuffix(candidate: Record<string, unknown>): string {
   const parts: string[] = [];
+  // ONE ROW PER CROP TILE, so the suffix states what the tile IS rather than which family published it: the harvest half
+  // (dead / scythe / forage / regrows) and the water half (ripe / days left / watered) were two families' suffixes for
+  // one entity, and a companion reading only one of them could not tell a watered ripe crop from a dry one.
+  if (candidate.dead === true) parts.push("枯萎");
   if (candidate.fullyGrown === true) {
     parts.push("已熟");
   } else if (typeof candidate.daysToHarvest === "number" && candidate.daysToHarvest > 0) {
     parts.push(`剩${String(candidate.daysToHarvest)}天`);
   }
-  if (candidate.watered === true) parts.push("已浇水");
-  return joinRowStateWords(parts);
-}
-
-function harvestTargetSuffix(candidate: Record<string, unknown>): string {
-  const parts: string[] = [];
-  if (candidate.dead === true) parts.push("枯萎");
   if (candidate.harvestMethod === "scythe" && candidate.dead !== true) parts.push("需镰刀");
   if (candidate.forageCrop === true) parts.push("野生");
   if (candidate.regrowsAfterHarvest === true) parts.push("再生");
+  if (candidate.watered === true) parts.push("已浇水");
   return joinRowStateWords(parts);
 }
 
@@ -1634,7 +1629,6 @@ const ROW_FAMILY_SUFFIXES: Readonly<Record<string, (row: Record<string, unknown>
   animalDoorTargets: openStateSuffix,
   cropTargets: cropTargetSuffix,
   crabPotTargets: crabPotSuffix,
-  harvestTargets: harvestTargetSuffix,
   treeChopSourceTargets: treeChopSuffix,
   farmBuildingTargets: farmBuildingSuffix,
   farmAnimalPetTargets: farmAnimalPetSuffix,

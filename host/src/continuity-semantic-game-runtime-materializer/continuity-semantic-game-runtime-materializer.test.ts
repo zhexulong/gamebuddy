@@ -1101,7 +1101,7 @@ const FAMILIES_NOT_IN_PLAN_PARAMETERS: Readonly<Record<string, string>> = Object
   villagerWhereabouts: "a roster of where villagers are, addressed through npcRelationshipTargets",
   wateringWhereabouts:
     "a per-location summary of how thirsty each map is, read by the fact line and addressed through cropTargets",
-  harvestWhereabouts: "a per-location summary, addressed through harvestTargets",
+  harvestWhereabouts: "a per-location summary, addressed through cropTargets",
   inventoryItemFacts: "reread evidence for one action, not a family a script loops",
   panSites: "pan_for_ore's sites; published per-family and addressed through the action's own target",
   waterTargets:

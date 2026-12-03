@@ -86,8 +86,8 @@ test("empty summary line emits only high-signal ambient families instead of 50+ 
 test("named entity rows preserve concrete displayName across <world-state> and selection without duplicating label", () => {
   const snapshot = {
     ...BASE_SNAPSHOT,
-    cropTargets: [{ targetId: "cr1", cropId: "24", displayName: "防风草", watered: false, x: 41, y: 12 }],
-    harvestTargets: [
+    cropTargets: [
+      { targetId: "cr1", cropId: "24", displayName: "防风草", watered: false, x: 41, y: 12 },
       { targetId: "hv1", cropId: "190", displayName: "花椰菜", readyForHarvest: true, x: 42, y: 12 },
       { targetId: "sc1", cropId: "262", displayName: "小麦", dead: true, readyForHarvest: false, x: 43, y: 12 },
     ],
@@ -97,8 +97,9 @@ test("named entity rows preserve concrete displayName across <world-state> and s
   } as unknown as Snapshot;
 
   const worldText = composeWorldState({ snapshot, revision: 903, ageTurns: 0, ageMs: 0, contentAgeMs: 0 });
-  assert.match(worldText, /待浇水的作物 防风草 \(41,12\)/u);
-  assert.match(worldText, /可收的作物 花椰菜 \(42,12\) 小麦 \(43,12\) 枯萎/u);
+  assert.match(worldText, /作物 防风草 \(41,12\)/u);
+  // ONE CROP FAMILY: the ripe and the dead rows print together, each carrying its own state word.
+  assert.match(worldText, /作物 防风草 \(41,12\) 花椰菜 \(42,12\) 小麦 \(43,12\) 枯萎/u);
   assert.match(worldText, /可捡的野物 水仙花 \(44,12\)/u);
   assert.match(worldText, /石头 \(45,12\)/u);
   assert.doesNotMatch(worldText, /石头 石头/u);

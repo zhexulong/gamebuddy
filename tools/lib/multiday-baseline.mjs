@@ -1131,7 +1131,6 @@ export function crossDayVocabularyTokens(observation) {
  * excuses a probe.
  */
 const TARGET_FAMILIES = Object.freeze([
-  "harvestTargets",
   "cropTargets",
   "forageTargets",
   "treeChopSourceTargets",

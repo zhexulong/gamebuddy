@@ -2238,8 +2238,8 @@ internal sealed partial class FarmhandTargetDiscovery
     }
 
     /// <summary>
-    /// Whether this hoed tile is a <c>harvestTargets</c> ROW: a living non-forage crop that names an item to pick, on
-    /// the actor's own map, inside the family's window and with a neighbour the body can stand on.
+    /// Whether this hoed tile is a <c>cropTargets</c> row a HARVEST action can name: a living non-forage crop that names
+    /// an item to pick, on the actor's own map, inside the family's window and with a neighbour the body can stand on.
     ///
     /// <para>
     /// ONE SPELLING, TWO READERS. The family publishes these rows, and <see cref="DiscoverHarvestWhereabouts"/> names
@@ -2252,8 +2252,8 @@ internal sealed partial class FarmhandTargetDiscovery
     /// </para>
     ///
     /// <para>
-    /// The readiness and harvest-method clauses are NOT here: each reader reports those two as exclusions under its own
-    /// family name (<see cref="DiscoveryExclusionReasons.NotReady"/>,
+    /// The readiness and harvest-method clauses are NOT here: <c>harvestWhereabouts</c> reports those two as its own
+    /// exclusions (<see cref="DiscoveryExclusionReasons.NotReady"/>,
     /// <see cref="DiscoveryExclusionReasons.WrongHarvestMethod"/>), and a boolean answering both questions at once would
     /// take their reason away.
     /// </para>
@@ -2265,28 +2265,38 @@ internal sealed partial class FarmhandTargetDiscovery
         && !string.IsNullOrWhiteSpace(dirt.crop.indexOfHarvest.Value)
         && IsPublishedTargetTileInRadius(player, (int)tile.X, (int)tile.Y, ExecutionManager.TargetDiscoveryRadius);
 
-    internal static IReadOnlyList<BridgeHarvestTarget> DiscoverHarvestTargets(
-        Farmer player,
-        DiscoveryExclusionRecorder exclusions,
-        GroundSurface? surfaces = null,
-        bool includeGrab = true,
-        bool includeScythe = true)
+    /// <summary>
+    /// Every crop tile inside the family's window: ONE row per <c>HoeDirt</c>+<c>Crop</c> entity, whatever state it is in.
+    ///
+    /// <para>
+    /// THE ROW IS THE ENTITY, THE FIELDS ARE ITS STATE. <c>water_crop</c>, <c>harvest_crop</c> and <c>scythe_crop</c>
+    /// address this same tile, so they read this same row: `watered` is what `water_crop` refuses on
+    /// (<c>HoeDirt.isWatered</c>, HoeDirt.cs:391-394), `readyForHarvest`/`harvestMethod` are what the harvest admissions
+    /// branch on, and `dead` is the scythe's own subject. It used to be two families - `cropTargets` withheld every
+    /// watered tile and `harvestTargets` withheld every unripe one - which meant a watered field answered `[]` and the
+    /// companion was told nothing about the crops she had just watered, while two 64-row caps competed over one field.
+    /// </para>
+    ///
+    /// <para>
+    /// ORDER: a row SOMETHING can be done to comes first, then the rest, each nearest-first. The cap is 64 rows, so a
+    /// field of already-watered crops would otherwise push a ripe one off the end - the same defect the two caps had,
+    /// moved into one list.
+    /// </para>
+    /// </summary>
+    internal static IReadOnlyList<BridgeCropTarget> DiscoverCropTargets(Farmer player, DiscoveryExclusionRecorder exclusions, GroundSurface? surfaces = null)
     {
         StardewValley.GameLocation? location = player.currentLocation;
-        if (location is null) return Array.Empty<BridgeHarvestTarget>();
+        if (location is null) return Array.Empty<BridgeCropTarget>();
         surfaces ??= GroundSurface.Of(location);
-        List<BridgeHarvestTarget> result = new();
+        // NEAREST FIRST, through the one helper every other family uses for walking order: the partition below is a stable
+        // sort over THIS order, so an actionable row still comes before a nearer idle one and the cap cannot depend on the
+        // dictionary's own hash order.
+        List<(bool Actionable, BridgeCropTarget Row)> candidates = new();
         foreach (KeyValuePair<Vector2, StardewValley.TerrainFeatures.TerrainFeature> pair in ExecutionManager.NearestFirst(
-            location.terrainFeatures.Pairs.Where(pair =>
-                pair.Value is StardewValley.TerrainFeatures.HoeDirt dirt
-                && dirt.crop is not null
-                && (dirt.crop.dead.Value || (!dirt.crop.forageCrop.Value && !string.IsNullOrWhiteSpace(dirt.crop.indexOfHarvest.Value)))
-                && (int)pair.Key.X is >= 0 and <= 1000
-                && (int)pair.Key.Y is >= 0 and <= 1000
+            location.terrainFeatures.Pairs.Where(pair => pair.Value is StardewValley.TerrainFeatures.HoeDirt { crop: not null }
                 && IsPublishedTargetTileInRadius(player, (int)pair.Key.X, (int)pair.Key.Y, ExecutionManager.TargetDiscoveryRadius)),
             player))
         {
-            if (result.Count >= 64) break;
             StardewValley.TerrainFeatures.HoeDirt dirt = (StardewValley.TerrainFeatures.HoeDirt)pair.Value;
             StardewValley.Crop crop = dirt.crop!;
             bool dead = crop.dead.Value;
@@ -2294,91 +2304,58 @@ internal sealed partial class FarmhandTargetDiscovery
             StardewValley.GameData.Crops.HarvestMethod harvestMethod = crop.GetHarvestMethod();
             string? harvestId = crop.indexOfHarvest.Value;
             bool readyForHarvest = dirt.readyForHarvest();
-            string? exclusion = dead
-                ? (includeScythe ? null : DiscoveryExclusionReasons.Dead)
-                : (!readyForHarvest
-                    ? DiscoveryExclusionReasons.NotReady
-                    : (harvestMethod == StardewValley.GameData.Crops.HarvestMethod.Scythe ? includeScythe : includeGrab)
-                        ? null
-                        : DiscoveryExclusionReasons.WrongHarvestMethod);
-            if (exclusion is not null)
-            {
-                exclusions.Record("harvestTargets", exclusion);
-                continue;
-            }
-
-            StardewValley.Item? harvestItem = dead ? null : StardewValley.ItemRegistry.Create(harvestId!, 1);
-            string cropId = crop.netSeedIndex.Value ?? harvestId ?? "unknown";
-            GroundSurface.Reading ground = surfaces.At((int)pair.Key.X, (int)pair.Key.Y);
-            result.Add(new BridgeHarvestTarget(
-                ExecutionManager.BuildCropTargetId(location, (int)pair.Key.X, (int)pair.Key.Y, crop.netSeedIndex.Value, harvestId),
-                (int)pair.Key.X,
-                (int)pair.Key.Y,
-                cropId,
-                harvestItem?.QualifiedItemId ?? ExecutionManager.DeadCropHarvestItemId,
-                harvestItem?.DisplayName ?? ExecutionManager.RequireDisplayName(cropId),
-                crop.RegrowsAfterHarvest(),
-                !dead && readyForHarvest,
-                forageCrop,
-                ExecutionManager.HarvestMethodName(harvestMethod),
-                ground.Surface,
-                ground.Owner,
-                Dead: dead));
-        }
-        return result;
-    }
-
-    internal static IReadOnlyList<BridgeCropTarget> DiscoverCropTargets(Farmer player, DiscoveryExclusionRecorder exclusions, GroundSurface? surfaces = null)
-    {
-        StardewValley.GameLocation? location = player.currentLocation;
-        if (location is null) return Array.Empty<BridgeCropTarget>();
-        surfaces ??= GroundSurface.Of(location);
-        List<BridgeCropTarget> result = new();
-        foreach (KeyValuePair<Vector2, StardewValley.TerrainFeatures.TerrainFeature> pair in ExecutionManager.NearestFirst(location.terrainFeatures.Pairs
-            .Where(pair => pair.Value is StardewValley.TerrainFeatures.HoeDirt { crop: not null }
-                && IsPublishedTargetTileInRadius(player, (int)pair.Key.X, (int)pair.Key.Y, ExecutionManager.TargetDiscoveryRadius)), player))
-        {
-            if (result.Count >= 64) break;
-            StardewValley.TerrainFeatures.HoeDirt dirt = (StardewValley.TerrainFeatures.HoeDirt)pair.Value;
-            // The tile's own water state, which `water_crop` refuses on (HoeDirt.cs:391-394). It is the exclusion the
-            // companion was told nothing about: a farm whose every crop was already watered answered `[]`.
-            if (dirt.isWatered())
-            {
-                exclusions.Record("cropTargets", DiscoveryExclusionReasons.AlreadyWatered);
-                continue;
-            }
-            // The other half of `ExecutionManager.CropNeedsWater`, still read through that ONE spelling so this family and the whole-map
-            // count cannot disagree: the crop itself needs no water (`HoeDirt.needsWatering`, HoeDirt.cs:380).
-            if (!ExecutionManager.CropNeedsWater(dirt)) continue;
-            StardewValley.Crop crop = dirt.crop!;
-            string cropId = crop.netSeedIndex.Value ?? crop.indexOfHarvest.Value ?? "unknown";
-            // `Crop.GetData()` is the engine's own `Data/Crops` lookup for THIS crop (Crop.cs:330 -> Game1.cropData), the
-            // same row `look_up({table:"Crops"})` answers with. Null is a fact - a content pack can add a seed whose
-            // data row the engine cannot resolve - so the five data fields stay null and `CropFactsUnknown` says why.
+            bool watered = dirt.isWatered();
+            // The three admissions this one row answers, each read through the ONE spelling the handler itself uses.
+            bool canWater = !watered && ExecutionManager.CropNeedsWater(dirt);
+            bool canGrab = !dead && readyForHarvest && !forageCrop
+                && !string.IsNullOrWhiteSpace(harvestId)
+                && harvestMethod == StardewValley.GameData.Crops.HarvestMethod.Grab;
+            bool canScythe = dead || (readyForHarvest
+                && (harvestMethod == StardewValley.GameData.Crops.HarvestMethod.Scythe || forageCrop));
             StardewValley.GameData.Crops.CropData? data = crop.GetData();
             GroundSurface.Reading ground = surfaces.At((int)pair.Key.X, (int)pair.Key.Y);
-            result.Add(new BridgeCropTarget(
-                TargetId: ExecutionManager.BuildCropTargetId(location, (int)pair.Key.X, (int)pair.Key.Y, crop.netSeedIndex.Value, crop.indexOfHarvest.Value),
-                X: (int)pair.Key.X,
-                Y: (int)pair.Key.Y,
-                CropId: cropId,
-                DisplayName: ExecutionManager.RequireDisplayName(crop.netSeedIndex.Value ?? crop.indexOfHarvest.Value ?? "unknown"),
-                Watered: dirt.isWatered(),
-                Harvestable: dirt.readyForHarvest(),
-                DaysToHarvest: data is null ? null : data.DaysInPhase.Sum(),
-                RegrowDays: data?.RegrowDays,
-                HarvestMethod: data is null ? null : ExecutionManager.HarvestMethodName(data.HarvestMethod),
-                IsRaised: data?.IsRaised,
-                Seasons: data?.Seasons is null
-                    ? null
-                    : data.Seasons.Select(static season => Utility.getSeasonKey(season)).Distinct().ToArray(),
-                FullyGrown: crop.fullyGrown.Value,
-                TileBlockedNow: ExecutionManager.IsTileBlockedForFarmer(location, player, (int)pair.Key.X, (int)pair.Key.Y),
-                CropFactsUnknown: data is null ? ExecutionManager.CropFactsUnknownToken : null,
-                Surface: ground.Surface,
-                SurfaceOwner: ground.Owner));
+            // THE ITEM IS RESOLVED ONLY WHEN A PICK CAN HAPPEN: `ItemRegistry.Create` needs the type-definition registry
+            // loaded from `Data/Objects`, so asking it for a crop that is still growing is a read nobody needs and a
+            // dependency every headless reader of this family would inherit (the old `harvestTargets` family published
+            // only ready tiles and was therefore undrivable in a process with no item data).
+            StardewValley.Item? harvestItem = dead || !readyForHarvest || string.IsNullOrWhiteSpace(harvestId)
+                ? null
+                : StardewValley.ItemRegistry.Create(harvestId!, 1);
+            string cropId = crop.netSeedIndex.Value ?? harvestId ?? "unknown";
+            candidates.Add((canWater || canGrab || canScythe,
+                new BridgeCropTarget(
+                    TargetId: ExecutionManager.BuildCropTargetId(location, (int)pair.Key.X, (int)pair.Key.Y, crop.netSeedIndex.Value, harvestId),
+                    X: (int)pair.Key.X,
+                    Y: (int)pair.Key.Y,
+                    CropId: cropId,
+                    DisplayName: harvestItem?.DisplayName ?? ExecutionManager.RequireDisplayName(cropId),
+                    Watered: watered,
+                    Harvestable: dirt.readyForHarvest(),
+                    DaysToHarvest: data is null ? null : data.DaysInPhase.Sum(),
+                    RegrowDays: data?.RegrowDays,
+                    HarvestMethod: ExecutionManager.HarvestMethodName(harvestMethod),
+                    IsRaised: data?.IsRaised,
+                    Seasons: data?.Seasons is null
+                        ? null
+                        : data.Seasons.Select(static season => Utility.getSeasonKey(season)).Distinct().ToArray(),
+                    FullyGrown: crop.fullyGrown.Value,
+                    TileBlockedNow: ExecutionManager.IsTileBlockedForFarmer(location, player, (int)pair.Key.X, (int)pair.Key.Y),
+                    CropFactsUnknown: data is null ? ExecutionManager.CropFactsUnknownToken : null,
+                    Surface: ground.Surface,
+                    SurfaceOwner: ground.Owner,
+                    QualifiedHarvestItemId: harvestItem?.QualifiedItemId,
+                    RegrowsAfterHarvest: !dead && crop.RegrowsAfterHarvest(),
+                    ReadyForHarvest: !dead && readyForHarvest,
+                    ForageCrop: forageCrop,
+                    Dead: dead)));
         }
-        return result;
+        // A STABLE partition: something she can do now first, then the rest, each still nearest-first inside its pass. The
+        // cap is 64 rows, so a field of already-watered crops would otherwise push a ripe one off the end.
+        return candidates
+            .OrderBy(candidate => candidate.Actionable ? 0 : 1)
+            .Take(64)
+            .Select(candidate => candidate.Row)
+            .ToArray();
     }
 
     internal static IReadOnlyList<BridgeSoilTile> DiscoverSoilTiles(Farmer player, out int omitted, GroundSurface? surfaces = null)

@@ -1563,23 +1563,12 @@ test("a refused prerequisite never leaves its dependants in the plan: every gene
     }
   }
 
-  // THE TILE, over the families whose rows this suite can publish: `cropTargets` and `harvestTargets`, one row each on ONE
-  // tile, so a step on that tile is writable alone and the refused step is the same address. Families whose rows this
-  // file cannot describe are the population's own hole, printed below.
+  // THE TILE, over the family whose rows this suite can publish: `cropTargets` carries both readings of a crop tile (the
+  // water state and the harvest state are one row), so ONE row on the tile is enough for a step to be writable alone while
+  // the refused step names the same address. A second row on that tile was the split's shape and is not needed now.
   const TILE = Object.freeze({ x: 12, y: 12 });
   const tileWorld: Partial<Snapshot> = {
     cropTargets: [crop("crop_01", TILE.x, TILE.y)],
-    harvestTargets: [
-      {
-        targetId: "harvest_01",
-        x: TILE.x,
-        y: TILE.y,
-        cropId: "spring_onion",
-        qualifiedHarvestItemId: "(O)24",
-        displayName: "Parsnip",
-        regrowsAfterHarvest: false,
-      },
-    ],
   };
   // THE PREREQUISITE IS REFUSED BY A NON-READING ARGUMENT on the SAME tile: `charge` is hers, not the snapshot's, so the
   // refusal happens with `x`/`y` already canonical - which is what makes the tile readable and the dependency real. (An
@@ -2487,17 +2476,26 @@ type DeclaredArgument = Readonly<{ name: string; type: string; enum?: readonly s
 
 /**
  * The snapshot the argument-surface gates hand the compiler: one live row per family, carrying the field names each
- * family really publishes (`harvestTargets` carries `qualifiedHarvestItemId`, not `qualifiedItemId`).
+ * family really publishes (`cropTargets` carries `qualifiedHarvestItemId` on a harvest row, not `qualifiedItemId`).
  */
 const SOURCE_SNAPSHOT: Partial<Snapshot> = {
   currentTool: "(T)WateringCan",
   currentToolSlot: 0,
   currentToolSlotItem: "(T)WateringCan",
   toolSlots: [{ slot: 0, label: "(T)WateringCan", upgradeLevel: 0, category: "watering_can" }],
-  cropTargets: [{ targetId: "crop_01", x: 11, y: 10, cropId: "spring_onion", displayName: "Parsnip" }],
-  forageTargets: [{ targetId: "forage_01", x: 12, y: 10, qualifiedItemId: "(O)22", displayName: "Daffodil", stack: 1 }],
-  itemTargets: [{ targetId: "item_01", x: 13, y: 10, qualifiedItemId: "(O)390", displayName: "Stone", stack: 1 }],
-  harvestTargets: [
+  cropTargets: [
+    // The FIRST row is the one `snapshotPublishes` resolves a provenance path against, so it carries every field the plan
+    // builder may name as a source - the water row and the harvest row are the same record now, and a fixture whose head
+    // row lacked `qualifiedHarvestItemId` would make a real provenance path look unresolvable.
+    {
+      targetId: "crop_01",
+      x: 11,
+      y: 10,
+      cropId: "spring_onion",
+      qualifiedHarvestItemId: "(O)24",
+      displayName: "Parsnip",
+      regrowsAfterHarvest: false,
+    },
     {
       targetId: "harvest_01",
       x: 14,
@@ -2508,6 +2506,8 @@ const SOURCE_SNAPSHOT: Partial<Snapshot> = {
       regrowsAfterHarvest: false,
     },
   ],
+  forageTargets: [{ targetId: "forage_01", x: 12, y: 10, qualifiedItemId: "(O)22", displayName: "Daffodil", stack: 1 }],
+  itemTargets: [{ targetId: "item_01", x: 13, y: 10, qualifiedItemId: "(O)390", displayName: "Stone", stack: 1 }],
   seedTargets: [
     { targetId: "seed_01", slot: 2, x: 15, y: 10, qualifiedItemId: "(O)472", displayName: "Parsnip Seeds" },
   ],
@@ -2705,7 +2705,7 @@ test("the measured item-id refusals point at the row field that actually carries
     refusalOf(
       compile("builder.harvest_crop({ x: 14, y: 10, expectedTargetId: 'harvest_01' });", { ...SOURCE_SNAPSHOT }),
     ),
-    "plan_script_missing_argument:harvest_crop.expectedQualifiedItemId:string:snapshot.harvestTargets[].qualifiedHarvestItemId",
+    "plan_script_missing_argument:harvest_crop.expectedQualifiedItemId:string:snapshot.cropTargets[].qualifiedHarvestItemId",
   );
 });
 
@@ -4628,10 +4628,11 @@ builder.harvest_crop({ x: 58, y: 14, expectedQualifiedItemId: "(O)24", expectedT
     // THE SNAPSHOT THE SESSION WAS IN, for the three tiles it harvested: a plan naming a tile the world does not hold is
     // now refused at submit (`body-program-snapshot-readings.test.ts`), and this replay is about the ONE refusal that is
     // an omitted argument - so the two steps that were CORRECT must name rows this world really publishes.
-    harvestTargets: [
-      { ...SOURCE_SNAPSHOT.harvestTargets![0]!, targetId: "harvest_measured_6010", x: 60, y: 10 },
-      { ...SOURCE_SNAPSHOT.harvestTargets![0]!, targetId: "harvest_measured_609", x: 60, y: 9 },
-      { ...SOURCE_SNAPSHOT.harvestTargets![0]!, targetId: "harvest_measured_5814", x: 58, y: 14 },
+    cropTargets: [
+      ...SOURCE_SNAPSHOT.cropTargets!,
+      { ...SOURCE_SNAPSHOT.cropTargets![1]!, targetId: "harvest_measured_6010", x: 60, y: 10 },
+      { ...SOURCE_SNAPSHOT.cropTargets![1]!, targetId: "harvest_measured_609", x: 60, y: 9 },
+      { ...SOURCE_SNAPSHOT.cropTargets![1]!, targetId: "harvest_measured_5814", x: 58, y: 14 },
     ],
   });
   // Calls 2, 4 and 6 were the same mistake in the measured session; this replay supplies the argument on 4 and 6 so the
@@ -4639,7 +4640,7 @@ builder.harvest_crop({ x: 58, y: 14, expectedQualifiedItemId: "(O)24", expectedT
   assert.equal(result.status, "partial", "one call did not become a step, so the answer may not say `compiled`");
   assert.equal(
     result.status === "partial" ? result.reasonCode : "compiled",
-    "plan_script_missing_argument:harvest_crop.expectedQualifiedItemId:string:snapshot.harvestTargets[].qualifiedHarvestItemId",
+    "plan_script_missing_argument:harvest_crop.expectedQualifiedItemId:string:snapshot.cropTargets[].qualifiedHarvestItemId",
     "the first refused call's own code, unchanged, is the reason to fix first",
   );
   // THE FIVE THAT WERE CORRECT RUN. This is the assertion the whole state exists for: before it, one refused call voided
@@ -4664,12 +4665,12 @@ builder.harvest_crop({ x: 58, y: 14, expectedQualifiedItemId: "(O)24", expectedT
       call: 2,
       actionId: "harvest_crop",
       reasonCode:
-        "plan_script_missing_argument:harvest_crop.expectedQualifiedItemId:string:snapshot.harvestTargets[].qualifiedHarvestItemId",
+        "plan_script_missing_argument:harvest_crop.expectedQualifiedItemId:string:snapshot.cropTargets[].qualifiedHarvestItemId",
       missingArguments: ["expectedQualifiedItemId"],
     },
   ]);
   assert.deepEqual(accountOf(result).dropped, [
-    "n02:plan_script_missing_argument:harvest_crop.expectedQualifiedItemId:string:snapshot.harvestTargets[].qualifiedHarvestItemId",
+    "n02:plan_script_missing_argument:harvest_crop.expectedQualifiedItemId:string:snapshot.cropTargets[].qualifiedHarvestItemId",
   ]);
   // THE OTHER FIVE ARE NOT LOST SILENTLY IN EITHER DIRECTION: they are named as the calls that compiled, in the order she
   // wrote them, so she can resend them with the one broken step repaired.
@@ -5686,7 +5687,7 @@ test("a read of another map proves nothing about this one", () => {
  * THE TILE IS THE ADDRESS, AND NOTHING ELSE HAS TO BE: `round99`'s plan, written as the plan it should have been.
  *
  * <p>
- * Twenty `move_to_tile` steps to a crop nine to thirty-five tiles away, then the swing. `harvestTargets` publishes nothing
+ * Twenty `move_to_tile` steps to a crop nine to thirty-five tiles away, then the swing. `cropTargets` publishes nothing
  * for that tile - its family reaches six tiles, so the tile is past the window - and this session made no rectangle read,
  * so there is no row and no proof to copy. The plan compiles anyway: `harvest_crop`'s own row declares `expectedTargetId`
  * resolved at execution, so the executor mints the crop's identity from the LIVE tile when it swings.
@@ -5704,7 +5705,7 @@ test("a plan that walks twenty tiles and then harvests compiles with no id anywh
       "for (let step = 1; step <= 20; step += 1) builder.move_to_tile({ x: 10, y: 10 + step });",
       `builder.harvest_crop({ x: 10, y: 30, expectedQualifiedItemId: "(O)24" });`,
     ].join("\n"),
-    { harvestTargets: [] },
+    { cropTargets: [] },
   );
   assert.equal(result.status, "compiled", JSON.stringify(result.status === "refused" ? result.reasonCode : null));
   const nodes = nodesOf(result);

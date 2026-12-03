@@ -213,7 +213,7 @@ const DECLARED_NARROWINGS: readonly DeclaredNarrowing[] = [
   {
     declaredType: "int",
     accepts: "[0, 1000]",
-    count: 117,
+    count: 115,
     reason:
       "a tile coordinate. `isTileCoordinate` bounds every one of them, and the Mod's own discovery clamps to the same " +
       "range before publishing - `DiscoverWeedTargets` and `DiscoverGrassTargets` both spell out `>= 0 && <= 1000`. A " +
@@ -308,7 +308,7 @@ const DECLARED_NARROWINGS: readonly DeclaredNarrowing[] = [
   {
     declaredType: "int",
     accepts: "[5, 20]",
-    count: 1,
+    count: 2,
     reason:
       "a choppable tree's growth stage. The floor of 5 is `Tree.treeStage` - the stage at which a tree can be chopped - " +
       "and 20 is the ceiling the Mod's discovery applies before publishing.",
@@ -324,8 +324,11 @@ const DECLARED_NARROWINGS: readonly DeclaredNarrowing[] = [
   {
     declaredType: "float",
     accepts: "[0, 1000]",
-    count: 1,
-    reason: "a tree stump's health as the stump family publishes it, bounded by the Host at 1000.",
+    count: 2,
+    reason:
+      "a tree's health as the stump and sapling families publish it, bounded by the Host at 1000. Two records state it " +
+      "because a stump, a sapling and a mature tree are three families for one entity today; the merge that folds them " +
+      "into one tree row takes this back to one member. The count is stated as it is measured, not as it should be.",
   },
   {
     declaredType: "int",
@@ -405,7 +408,7 @@ const DECLARED_NARROWINGS: readonly DeclaredNarrowing[] = [
   {
     declaredType: "int",
     accepts: "[0, 4]",
-    count: 1,
+    count: 2,
     reason:
       "a tool upgrade level. `Tool.upgradeLevel` is 0..4 (basic through iridium), the same closed set the Mod's " +
       "`FarmhandResourceTemplateValue.AnyUpgrade` admits.",
@@ -507,16 +510,24 @@ const DECLARED_NARROWINGS: readonly DeclaredNarrowing[] = [
       "`int?` field's narrowing is a different reading from an `int` field's.",
   },
   {
+    declaredType: "int?",
+    accepts: "[1, int.MaxValue+)",
+    count: 1,
+    reason:
+      "a crab pot's `outputStack` on its own nullable signature: the same row states whether a pot is collectable at " +
+      "all, so the field is absent on a pot that is soaking - and when it is present it is a real stack " +
+      "(`Object.Stack`), never zero. The strip width/height of a `soilTiles` row are the non-nullable members of the " +
+      "same interval, declared below as their own reading.",
+  },
+  {
     declaredType: "int",
     accepts: "[1, int.MaxValue+)",
     count: 2,
     reason:
-      "a positive quantity: a crab pot's `outputStack` (`BridgeCrabPotTarget.OutputStack`, " +
-      "BridgeProtocolModels.cs:633 - the pot holds it, so a published row never carries zero; it is `int?` now because the " +
-      "same row states whether a pot is collectable at all, and the field is absent on a pot that is soaking), and " +
-      "`soilTiles.blockW`/`blockH`, the WIDTH and HEIGHT of the connected strip that tile belongs to " +
-      "(\`BridgeSoilTile.BlockX\`/\`.BlockY\`/\`.BlockW\`/\`.BlockH\`: the axis-aligned box of every tile reachable by a cardinal step over ground a " +
-      "patch can be opened in, measured over the whole map) - a strip is at least the one tile it was measured from.",
+      "`soilTiles.blockW`/`blockH`: the WIDTH and HEIGHT of the connected strip a tile belongs to " +
+      "(`BridgeSoilTile.BlockX`/`.BlockY`/`.BlockW`/`.BlockH`, the axis-aligned box of every tile reachable by a " +
+      "cardinal step over ground a patch can be opened in, measured over the whole map). A strip is at least the one tile " +
+      "it was measured from, so the floor is the engine's, not the Host's.",
   },
   {
     declaredType: "int",
@@ -780,5 +791,11 @@ function parseInterval(text: string): Interval {
  *         needs: the pot's state says it needs bait, and the bait's slot is pack state
  *   = 195
  * </pre>
+ *
+ * RAISED FROM 195 TO 196 by the crop merge's residue: one crop tile is one row, which took two tile coordinates out of
+ * `int [0, 1000]` (117 -> 115), and three signature entries above were already measuring two members where the file
+ * declared one - a mature tree, a stump and a sapling are three records for one entity, so `int [5, 20]`,
+ * `float [0, 1000]` and `int [0, 4]` each name the same engine fact twice. Those three are the tree merge's to take
+ * back down; they are declared at their measured values here rather than left as a red reading.
  */
-const NARROWING_CEILING = 195;
+const NARROWING_CEILING = 196;

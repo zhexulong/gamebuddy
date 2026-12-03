@@ -458,7 +458,7 @@ test("rectangle and target-family rendering expose Buildings, Front, furniture, 
           collectOutputReady: false,
         },
       ],
-      harvestTargets: [
+      cropTargets: [
         {
           targetId: "h1",
           x: 43,
@@ -468,12 +468,13 @@ test("rectangle and target-family rendering expose Buildings, Front, furniture, 
           displayName: "花椰菜",
           regrowsAfterHarvest: false,
           readyForHarvest: true,
+          fullyGrown: true,
         },
       ],
     } as unknown as Snapshot,
   });
   assert.match(worldState, /机器 小桶 \(41,12\) 可收 小桶 \(42,12\) 加工剩90分/u);
-  assert.match(worldState, /可收的作物 花椰菜 \(43,12\)/u);
+  assert.match(worldState, /作物 花椰菜 \(43,12\) 已熟/u);
 
   const selectedMachines = selectObservedRows(
     {
@@ -555,7 +556,7 @@ test("rectangle and target-family rendering expose Buildings, Front, furniture, 
       siloTargets: [{ targetId: "s1", x: 41, y: 12, hay: 120 }],
       fenceGateTargets: [{ targetId: "g1", x: 42, y: 12, isOpen: false }],
       animalDoorTargets: [{ targetId: "ad1", x: 43, y: 12, isOpen: true }],
-      harvestTargets: [
+      cropTargets: [
         { targetId: "hv1", cropId: "262", displayName: "小麦", x: 44, y: 12, dead: true, readyForHarvest: false },
       ],
       treeChopSourceTargets: [{ targetId: "t1", x: 45, y: 12, stump: true, tapped: false, moss: true }],
@@ -566,7 +567,7 @@ test("rectangle and target-family rendering expose Buildings, Front, furniture, 
   assert.match(sparseStatesWorld, /筒仓 \(41,12\) 干草120/u);
   assert.match(sparseStatesWorld, /栅栏门 \(42,12\) 已关/u);
   assert.match(sparseStatesWorld, /畜舍门 \(43,12\) 已开/u);
-  assert.match(sparseStatesWorld, /可收的作物 小麦 \(44,12\) 枯萎/u);
+  assert.match(sparseStatesWorld, /作物 小麦 \(44,12\) 枯萎/u);
   assert.match(sparseStatesWorld, /可砍的树 \(45,12\) 树桩 · 青苔/u);
   assert.equal(/\b(?:true|false|yes|no)\b|isFridge|isOpen/iu.test(sparseStatesWorld), false, sparseStatesWorld);
 });

@@ -6,7 +6,7 @@ namespace GameBuddy.Stardew.Integration.Tests;
 
 /// <summary>
 /// Which crop tiles the scythe owns — the decision behind both the <c>scythe_crop</c> rows published in
-/// <c>harvestTargets</c> and <c>scythe_crop</c>'s own admission.
+/// <c>cropTargets</c> and <c>scythe_crop</c>'s own admission.
 ///
 /// <para>
 /// The engine gives a scythe two finishes and they are different terminals. <c>HoeDirt.performToolAction</c>

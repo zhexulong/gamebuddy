@@ -904,18 +904,18 @@ internal sealed partial class ExecutionManager
         crabPot = null;
         bait = null;
         liveSlot = -1;
-        // THE ITEM THIS ACTION ACCEPTS IS THE MOD'S OWN CONSTANT, resolved live and then checked against the caller's
-        // id, rather than a caller-supplied id looked up in the pack: `bait_crab_pot` accepts exactly one bait item
-        // (`FarmhandActionDefinitions.cs`'s `SlotItemTarget("(O)685")`), and the published `baitQualifiedItemId` is that
-        // same constant. Resolving by the caller's id first made the published value a read of the request.
-        if (ResolveLiveSlot(Game1.player, "(O)685", AnyObject) is not { } held
+        // THE ITEM IS THE CALLER'S, RESOLVED LIVE. `bait_crab_pot` takes a slot and the item it must hold; a bait that
+        // only moved in the pack still answers (`ResolveLiveSlot`), and WHICH baits the pot accepts is the pot's own probe
+        // (`CrabPot.performObjectDropInAction`), not an allowlist here - wild bait (O)774 and magnet bait (O)703 are baits
+        // the engine takes and a constant would refuse them.
+        if (ResolveLiveSlot(Game1.player, expectedQualifiedItemId, AnyObject) is not { } held
             || held.Item is not StardewValley.Object heldBait)
             return new TileTargetRefusal("bait_not_owned_in_slot", $"item={expectedQualifiedItemId};named_slot={namedSlot}");
         bait = heldBait;
         liveSlot = held.Slot;
         string evidence = $"target={targetX},{targetY};item={expectedQualifiedItemId};slot={liveSlot};named_slot={namedSlot}";
         if (!string.Equals(heldBait.QualifiedItemId, expectedQualifiedItemId, StringComparison.Ordinal))
-            return new TileTargetRefusal("bait_not_owned_in_slot", $"{evidence};accepted=(O)685");
+            return new TileTargetRefusal("bait_not_owned_in_slot", $"{evidence};held={heldBait.QualifiedItemId}");
         Vector2 tile = new(targetX, targetY);
         if (!location.objects.TryGetValue(tile, out StardewValley.Object? placed))
             return new TileTargetRefusal("bait_crab_pot_target_unavailable", $"{evidence};{TileTargetRefusalClause.Field}{TileTargetRefusalClause.PotNotPresent}");

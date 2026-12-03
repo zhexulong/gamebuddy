@@ -1833,10 +1833,7 @@ namespace GameBuddy.Stardew.Integration.Tests;
                     this.PlaceWaterableCrop(x: 2, y: 3);
                     this.StandAt(2, 2);
                     break;
-                case "harvestTargets":
-                    this.PlaceHarvestableCrop(x: 2, y: 3);
-                    this.StandAt(2, 2);
-                    break;
+
                 case "seedTargets":
                     // A seed row is one per (held stack, tile): the stack supplies the item, the slot names it, and the
                     // empty hoedirt is the tile the family offers for it.
@@ -1918,7 +1915,6 @@ namespace GameBuddy.Stardew.Integration.Tests;
             "chests" => "DiscoverChestStates",
             "npcRelationshipTargets" => "DiscoverNpcRelationshipTargets",
             "cropTargets" => "DiscoverCropTargets",
-            "harvestTargets" => "DiscoverHarvestTargets",
             "itemTargets" => "DiscoverItemTargets",
             "forageTargets" => "DiscoverForageTargets",
             "seedTargets" => "DiscoverSeedTargets",

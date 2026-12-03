@@ -1173,8 +1173,6 @@ this.navigationApproachNative is null && this.navigationLifecycleTestAuthorizati
         ("chop_tree", "treeChopSourceTargets"),
         ("pet_animal", "petTargets"),
         ("pet_farm_animal", "farmAnimalPetTargets"),
-        ("water_crop", "cropTargets"),
-        ("harvest_crop", "harvestTargets"),
         ("water_pet_bowl", "petBowlTargets"),
         ("water_slime_hutch_trough", "slimeHutchTroughTargets"),
         ("harvest_crop", "harvestWhereabouts"),
@@ -1206,9 +1204,9 @@ this.navigationApproachNative is null && this.navigationLifecycleTestAuthorizati
         BridgeActiveExecution? activeExecution = this.DescribeActiveExecution();
         DiscoveryExclusionRecorder discoveryExclusions = new();
         // WHAT THIS OBSERVATION COSTS TO ASK THE GROUND, answered once and shared: every row about a tilled tile decides
-        // from the surface under it - `soilTiles`, `seedTargets`, `cropTargets`, `harvestTargets`,
-        // `fertilizerTargets`, `clearHoeDirtTargets` - the answer is cached for this snapshot's lifetime only, and the
-        // line below states the millisecond price on the game thread.
+        // from the surface under it - `soilTiles`, `seedTargets`, `cropTargets`, `fertilizerTargets`,
+        // `clearHoeDirtTargets` - the answer is cached for this snapshot's lifetime only, and the line below states the
+        // millisecond price on the game thread.
         GroundSurface groundSurface = GroundSurface.Of(player.currentLocation);
         bool harvestAdvertised = advertisedCapabilities.Contains("harvest_crop", StringComparer.Ordinal);
         bool scytheCropAdvertised = advertisedCapabilities.Contains("scythe_crop", StringComparer.Ordinal);
@@ -1296,10 +1294,9 @@ this.navigationApproachNative is null && this.navigationLifecycleTestAuthorizati
             advertisedCapabilities.Contains("refill_watering_can", StringComparer.Ordinal) ? FarmhandTargetDiscovery.DiscoverRefillWateringCanTargets(player) : null,
             advertisedCapabilities.Contains("pickup_forage", StringComparer.Ordinal) ? FarmhandTargetDiscovery.DiscoverForageTargets(player) : null,
             advertisedCapabilities.Contains("pickup_item", StringComparer.Ordinal) ? this.TargetDiscovery.DiscoverItemTargets(player) : null,
-            advertisedCapabilities.Contains("water_crop", StringComparer.Ordinal) ? FarmhandTargetDiscovery.DiscoverCropTargets(player, discoveryExclusions, groundSurface) : null,
+            (advertisedCapabilities.Contains("water_crop", StringComparer.Ordinal) || harvestAdvertised || scytheCropAdvertised) ? FarmhandTargetDiscovery.DiscoverCropTargets(player, discoveryExclusions, groundSurface) : null,
             advertisedCapabilities.Contains("water_pet_bowl", StringComparer.Ordinal) ? FarmhandTargetDiscovery.DiscoverPetBowlTargets(player, discoveryExclusions) : null,
             advertisedCapabilities.Contains("water_slime_hutch_trough", StringComparer.Ordinal) ? FarmhandTargetDiscovery.DiscoverSlimeHutchTroughTargets(player, discoveryExclusions) : null,
-            (harvestAdvertised || scytheCropAdvertised) ? FarmhandTargetDiscovery.DiscoverHarvestTargets(player, discoveryExclusions, groundSurface, includeGrab: harvestAdvertised, includeScythe: scytheCropAdvertised) : null,
             advertisedCapabilities.Contains("plant_seed", StringComparer.Ordinal) ? FarmhandTargetDiscovery.DiscoverSeedTargets(player, groundSurface) : null,
             advertisedCapabilities.Contains("fertilize_tile", StringComparer.Ordinal) ? FarmhandTargetDiscovery.DiscoverFertilizerTargets(player, groundSurface) : null,
             advertisedCapabilities.Contains("place_wood_fence", StringComparer.Ordinal) ? FarmhandTargetDiscovery.DiscoverWoodFenceTargets(player) : null,
@@ -1650,7 +1647,7 @@ this.navigationApproachNative is null && this.navigationLifecycleTestAuthorizati
         ActiveExecution: null,
         Warps: Array.Empty<BridgeWarp>(), DoorTargets: null, SoilTiles: null, ToolSlots: Array.Empty<BridgeToolSlot>(),
         WateringCanFacts: null, RefillWateringCanTargets: null, ForageTargets: null, ItemTargets: null, CropTargets: null, PetBowlTargets: null, SlimeHutchTroughTargets: null,
-        HarvestTargets: null, SeedTargets: null, FertilizerTargets: null, WoodFenceTargets: null, WoodFenceResultTargets: null,
+        SeedTargets: null, FertilizerTargets: null, WoodFenceTargets: null, WoodFenceResultTargets: null,
         CrabPotPlacementTargets: null, CrabPotResultTargets: null, CrabPotTargets: null, BaitCrabPotResultTargets: null,
         DebrisTargets: null, RockSourceTargets: null, ClearHoeDirtTargets: null, ArtifactSpotTargets: null,
         ArtifactSpotResultTargets: null, ArtifactSpotFarmSourceCount: null, MachineTargets: null,
@@ -1935,7 +1932,7 @@ this.navigationApproachNative is null && this.navigationLifecycleTestAuthorizati
             ["rockSourceTargets"] = (player, x, y) => FarmhandTargetDiscovery.DiscoverRockSourceTargets(player).FirstOrDefault(row => row.X == x && row.Y == y)?.TargetId,
             ["worldObjectTargets"] = (player, x, y) => FarmhandTargetDiscovery.DiscoverWorldObjectTargets(player, out _).FirstOrDefault(row => row.X == x && row.Y == y)?.TargetId,
             ["debrisTargets"] = (player, x, y) => FarmhandTargetDiscovery.DiscoverDebrisTargets(player, null).FirstOrDefault(row => row.X == x && row.Y == y)?.TargetId,
-            ["harvestTargets"] = (player, x, y) => FarmhandTargetDiscovery.DiscoverHarvestTargets(player, new DiscoveryExclusionRecorder()).FirstOrDefault(row => row.X == x && row.Y == y)?.TargetId,
+            ["cropTargets"] = (player, x, y) => FarmhandTargetDiscovery.DiscoverCropTargets(player, new DiscoveryExclusionRecorder()).FirstOrDefault(row => row.X == x && row.Y == y)?.TargetId,
             // A standing tree and its stump are named by the refusal as occupants (`TileOccupantKind.Tree`), and both are
             // cleared by an action with a family of its own. `OccupantAt` names no tree today - a chop addresses the
             // trunk through its own family - so these two answer for the vocabulary the gate holds this map against

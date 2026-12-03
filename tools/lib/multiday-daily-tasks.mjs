@@ -318,10 +318,7 @@ const SCENARIO_TASK_PRECONDITIONS = Object.freeze({
   craft_and_place_machine: sig(rowsOf(["craftingRecipeTargets"])),
   // The day replants what a harvest day emptied: a crop to come off (or one ready for it - the whereabouts families are
   // the location-wide count of each, and a ripe crop is a crop whose ground is owed), and a seed to put in its place.
-  water_and_harvest: sig(
-    rowsOf(["cropTargets", "harvestTargets", "harvestWhereabouts", "wateringWhereabouts"]),
-    seedMarket(),
-  ),
+  water_and_harvest: sig(rowsOf(["cropTargets", "harvestWhereabouts", "wateringWhereabouts"]), seedMarket()),
   run_the_machines: sig(rowsOf(["machineTargets"])),
   // Petting, feeding and collecting are three families because an animal that is not in any of them cannot be tended.
   tend_the_animals: sig(rowsOf(["petTargets", "farmAnimalPetTargets", "feedTroughTargets", "animalProductTargets"])),

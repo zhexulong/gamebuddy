@@ -196,7 +196,6 @@ public sealed class TargetFamilyRoundTripTests
         ["horseTargets"] = "a Horse, which Utility.findHorseForPlayer resolves from Game1.player.mount or the farm's characters",
         ["lanternSlots"] = "a Lantern in the pack with its `on`/`fuelLeft` NetFields; the Tool constructor loads content",
         ["machineTargets"] = "a machine Object whose output rules come from Data/Machines; the asset is not loaded here",
-        ["harvestTargets"] = "DiscoverHarvestTargets calls ItemRegistry.Create for the harvest item, which needs the item type-definition registry (Data/Objects) this process never loads",
         ["mailboxTargets"] = "a map Action tile `Mailbox` plus Game1.player.mailbox; the harness map declares no Action tiles",
         ["mannequinTargets"] = "a Mannequin object whose slots come from Data/Objects; the asset is not loaded here",
         ["mineElevatorFloorTargets"] = "Game1.mine.lowestLevelReached, which only a loaded save or an entered mine carries",
@@ -382,7 +381,7 @@ public sealed class TargetFamilyRoundTripTests
             + $"known-drift {knownDrift}, undriven {undriven} families, undriven pairs {UndrivenPairs.Count}";
         report.Should().Be(
             $"driven 7 pairs over {drivenFamilies} of {declaredFamilies.Count} families, known-drift 0, "
-            + "undriven 64 families, undriven pairs 2",
+            + "undriven 63 families, undriven pairs 2",
             "the counts are the ratchet; a change here is a change to what this gate covers");
     }
 

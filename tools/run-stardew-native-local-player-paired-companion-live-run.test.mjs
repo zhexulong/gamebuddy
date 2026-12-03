@@ -162,7 +162,7 @@ const ripeSnapshot = (overrides = {}) => ({
   timeOfDay: 1010,
   dayOfMonth: 1,
   location: "Farm",
-  harvestTargets: [
+  cropTargets: [
     {
       targetId: "sr1_BBBBBBBBBBBBBBBB",
       x: 39,
@@ -200,7 +200,7 @@ const ripeSnapshot = (overrides = {}) => ({
 
 const chestSnapshot = (overrides = {}) =>
   ripeSnapshot({
-    harvestTargets: [],
+    cropTargets: [],
     chests: [
       {
         chestId: "chest_0123456789abcdef",
@@ -1312,7 +1312,7 @@ test("a receipt's target tile is read from its TYPED address first, then the evi
   });
   assert.deepEqual(
     receiptTargetTile(
-      { evidence: "location=Farm;tile=38,19;chore=harvestTargets" },
+      { evidence: "location=Farm;tile=38,19;chore=cropTargets" },
       { parseEvidence: parseReceiptEvidence },
     ),
     { x: 38, y: 19, source: "evidence.tile" },
@@ -1331,7 +1331,7 @@ test("the receipt normaliser reads fields, and the slice line names every read t
       state: "succeeded",
       reasonCode: "crop_harvested",
       revision: 44,
-      evidence: "location=Farm;tile=38,19;chore=harvestTargets",
+      evidence: "location=Farm;tile=38,19;chore=cropTargets",
       evicted: ["38:19"],
       observation: {
         location: "Farm",
@@ -1600,11 +1600,11 @@ test("one launch prints four slice lines, and a missing second body is never a p
       },
       observe: async () =>
         // HER OWN TILE is the world's answer and the staging reads it; her own ROWS are empty, because she stands nine
-        // tiles from the crop and `harvestTargets`/`chests` are published within six. Both of this run's subjects come
+        // tiles from the crop and `cropTargets`/`chests` are published within six. Both of this run's subjects come
         // from the placement record, so an empty snapshot here is the paired fixture's own shape rather than a gap.
         ripeSnapshot({
           tile: { x: 30, y: 18 },
-          harvestTargets: [],
+          cropTargets: [],
           chests: [],
           otherFarmers: [{ x: 39, y: 19, name: "Player", doing: "emoting" }],
         }),
@@ -1626,7 +1626,7 @@ test("one launch prints four slice lines, and a missing second body is never a p
     assert.match(sliceLines[3], /^PAIRED_SLICE s4_memory not_measured day_did_not_roll_over/u);
     assert.notEqual(report.state, "passed");
 
-    // THE HOST PLAYER WALKED TO THE TILE THE RECORD PUBLISHED. Her own `harvestTargets` was `[]` (she is nine tiles from
+    // THE HOST PLAYER WALKED TO THE TILE THE RECORD PUBLISHED. Her own `cropTargets` was `[]` (she is nine tiles from
     // the crop, and the family is six), so a walking destination read off her rows would have been an invented tile or
     // none at all - which is the defect this whole record exists to make impossible.
     const script = JSON.parse(readFileSync(join(dir, "host-player-script.json"), "utf8"));
@@ -1835,7 +1835,7 @@ test("the first thing the mock player says is the day1 task from the shared rota
           dispose: () => clearInterval(watcher),
         };
       },
-      observe: async () => ripeSnapshot({ tile: { x: 30, y: 18 }, harvestTargets: [], chests: [] }),
+      observe: async () => ripeSnapshot({ tile: { x: 30, y: 18 }, cropTargets: [], chests: [] }),
       now: (() => {
         let clock = 0;
         return () => (clock += 1_000);
@@ -1924,7 +1924,7 @@ test("a scheduled line due at noon is spoken and judged on her chat answer", asy
       },
       // Noon on day 1, which is when the stance gate is due.
       observe: async () => ({
-        ...ripeSnapshot({ tile: { x: 30, y: 18 }, harvestTargets: [], chests: [] }),
+        ...ripeSnapshot({ tile: { x: 30, y: 18 }, cropTargets: [], chests: [] }),
         timeOfDay: 1230,
         dayOfMonth: 1,
       }),
@@ -2444,7 +2444,6 @@ test("assessPairedOpeningWorld rejects carpet-planted Farm (paired-verify-17 rev
     fixedInteractionPoints: [{ id: "bed_1" }],
     villagerWhereabouts: [{ name: "Robin" }],
     cropTargets: [],
-    harvestTargets: [],
     wateringWhereabouts: [],
     waterTargets: [],
     forageTargets: [],

@@ -1095,7 +1095,7 @@ export const EXEMPTIONS = Object.freeze([
   {
     path: "gates/product/check-observation-entity-fragmentation.mjs",
     reason:
-      "debt: measured red at HEAD (3 remaining physical entities fragmented across action-affordance families: crop -> cropTargets,harvestTargets [scytheCropTargets retired], hoe_dirt, tree; crab_pot is ONE family now, and its placement site is declared as a site rather than grouped with the object); falsifier suite runs via test:observation-entity-fragmentation",
+      "debt: measured red at HEAD (2 remaining physical entities fragmented across action-affordance families: hoe_dirt -> soilTiles,clearHoeDirtTargets,seedTargets,fertilizerTargets, and tree -> treeChopSourceTargets,mossyTreeTargets,shakeTreeTargets,treeStumpTargets,wildTreeSaplingTargets; crop and crab_pot are ONE family each now, and a family that asks WHERE a pot may go is declared as a placement site rather than grouped with the object); falsifier suite runs via test:observation-entity-fragmentation",
     runsIn: "suite:test:observation-entity-fragmentation",
   },
 ]);

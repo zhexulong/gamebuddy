@@ -185,9 +185,9 @@ function freshlyTilledFarm(): Snapshot {
     inventoryItemFacts: [{ slot: 8, qualifiedItemId: "(O)474", displayName: "花椰菜种子", stack: 2 }],
     seedTargets: [tile(65, 20), tile(64, 19), tile(65, 19), tile(65, 21), tile(66, 19), tile(66, 20)],
     fertilizerTargets: [],
-    // The ripe half of the same block: the family whose rows state whether the crop is ready, so the label has a state
-    // it could get wrong (`可收的作物` claims none, and this check is what would notice if it did).
-    harvestTargets: [
+    // The crop family states whether the crop is ready AND whether the tile needs water, so the label has states it
+    // could get wrong, and this check is what would notice if it did.
+    cropTargets: [
       {
         targetId: "crop_1",
         x: 64,
@@ -199,7 +199,6 @@ function freshlyTilledFarm(): Snapshot {
         readyForHarvest: true,
       },
     ],
-    cropTargets: [],
   } as unknown as Snapshot;
 }
 

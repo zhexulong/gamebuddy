@@ -1174,10 +1174,11 @@ test("every tilled-tile family prints its ground, not only the two that carried 
   // way the wire does: six families, one doorstep each. It reds if any of them stops reaching the line, and it is the
   // text half of `check-stardew-observation-gap`'s row half (which can only see the wire).
   const doorstep = { x: 29, y: 17, surface: "stone", surfaceOwner: "Greenhouse" };
+  // ONE CROP FAMILY NOW: the harvest row and the water row are the same `HoeDirt`+`Crop` entity, so the two fixtures this
+  // test used to hand the renderer are two rows of one family.
   const families = nearbyTargetFamilies({
     tile: { x: 29, y: 17 },
-    cropTargets: [{ targetId: "crop_1", cropId: "24", displayName: "花椰菜", watered: false, ...doorstep }],
-    harvestTargets: [
+    cropTargets: [
       {
         targetId: "harvest_1",
         cropId: "24",
@@ -1206,8 +1207,7 @@ test("every tilled-tile family prints its ground, not only the two that carried 
   assert.deepEqual(
     [...rendered].map(([family, line]) => [family, line]),
     [
-      ["cropTargets", "待浇水的作物 花椰菜 (29,17) 石地(温室)"],
-      ["harvestTargets", "可收的作物 花椰菜 (29,17) 需镰刀 石地(温室)"],
+      ["cropTargets", "作物 花椰菜 (29,17) 需镰刀 石地(温室)"],
       ["fertilizerTargets", "可施肥的地 (29,17) 石地(温室)"],
       ["clearHoeDirtTargets", "可清的地块 (29,17) 石地(温室)"],
       ["artifactSpotResultTargets", "挖开过的土堆 (29,17) 石地(温室)"],

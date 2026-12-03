@@ -35,7 +35,7 @@
  *
  * `expectedTargetId` is the ONE optional member: the catalogue declares it `ResolvedAtExecution` for `harvest_crop`, so
  * the executor mints it from the live tile when absent. The probe STATES it, because it read the crop's own published
- * `harvestTargets[].targetId` - the same `BuildCropTargetId` string the handler compares - and a stated id turns "the
+ * `cropTargets[].targetId` - the same `BuildCropTargetId` string the handler compares - and a stated id turns "the
  * world moved under this step" into the named refusal `harvest_crop_target_changed` instead of a silent success on a
  * neighbouring crop.
  *
@@ -149,7 +149,7 @@ const chestRows = () => [
  * reason that has nothing to do with its arguments.
  */
 function snapshotPayload({ chests }) {
-  return { ...goldenSnapshot, revision: 7, capabilities: [...PROBE_ACTIONS], harvestTargets: harvestRows(), chests };
+  return { ...goldenSnapshot, revision: 7, capabilities: [...PROBE_ACTIONS], cropTargets: harvestRows(), chests };
 }
 
 const withChest = snapshotPayload({ chests: chestRows() });
@@ -213,7 +213,10 @@ test("the fixture is a snapshot frame the Host admits, so what is read out of it
     null,
     "the chest world is not a snapshot the Host would accept, so no step read from it proves anything",
   );
-  assert.equal(validateBridgeMessage(newEnvelope("snapshot", scope, noChest, "corr_snapshot", nowMs), scope, nowMs), null);
+  assert.equal(
+    validateBridgeMessage(newEnvelope("snapshot", scope, noChest, "corr_snapshot", nowMs), scope, nowMs),
+    null,
+  );
   // The three readings the plan selects through are the family's own fields, not the wire's argument names: that
   // distinction is exactly what `targetRef` got wrong, so the fixture is asserted to carry them under the FAMILY's
   // spelling and the tests below are asserted to carry them under the ARGUMENT's.
@@ -262,7 +265,7 @@ test("the ids the probe reads from the SNAPSHOT travel under the ARGUMENT names 
   assert.deepEqual(claim.tile, { x: contended.x, y: contended.y });
   assert.equal(harvest.args.x, contended.x);
   assert.equal(harvest.args.y, contended.y);
-  // `harvestTargets[].targetId` -> `expectedTargetId`: the same `BuildCropTargetId` string, under the wire's name.
+  // `cropTargets[].targetId` -> `expectedTargetId`: the same `BuildCropTargetId` string, under the wire's name.
   assert.equal(harvest.args.expectedTargetId, contended.targetId);
   // `qualifiedHarvestItemId` -> `expectedQualifiedItemId`: the item the handler compares against its own harvest roll.
   assert.equal(harvest.args.expectedQualifiedItemId, contended.qualifiedHarvestItemId);
@@ -307,7 +310,11 @@ test("the invented name is refused by the dispatch validator - and the frame hal
     // asks whether `args` is a record of at most eight keys and never reads their names. A test validating at this
     // layer alone is the mock that echoed, moved one function up.
     assert.equal(
-      validateBridgeMessage(newEnvelope("execution_request", scope, request, `corr_${action}_red`, nowMs), scope, nowMs),
+      validateBridgeMessage(
+        newEnvelope("execution_request", scope, request, `corr_${action}_red`, nowMs),
+        scope,
+        nowMs,
+      ),
       null,
       `${label} is a well-formed FRAME; only the dispatch validator can refuse its arguments`,
     );
@@ -329,7 +336,10 @@ test("the probe's emote and chat line are inside the domains the Mod's own handl
     `the probe's emote ${PROBE_EMOTE} is not one the Mod parses; the bridge would answer invalid_envelope`,
   );
   // The chat line is bounded by the Mod's ChatMessageMaximumLength (256), which is also the Host's `text` row.
-  assert.ok(PROBE_LINE.trim().length > 0 && PROBE_LINE.length <= 256, `the probe's line is not a chat line: ${PROBE_LINE}`);
+  assert.ok(
+    PROBE_LINE.trim().length > 0 && PROBE_LINE.length <= 256,
+    `the probe's line is not a chat line: ${PROBE_LINE}`,
+  );
   // The plan's clock is the world's own: a step is stamped with the snapshot it was planned against.
   assert.equal(gameClockMs(withChest.timeOfDay), gameClockMs(goldenSnapshot.timeOfDay));
 });

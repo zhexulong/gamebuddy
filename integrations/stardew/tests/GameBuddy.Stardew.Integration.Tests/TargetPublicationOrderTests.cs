@@ -30,7 +30,7 @@ public sealed class TargetPublicationOrderTests
         "DiscoverWeedTargets",
         "DiscoverClearHoeDirtTargets",
         "DiscoverCropTargets",
-        "DiscoverHarvestTargets",
+        "DiscoverCropTargets",
         "DiscoverForageTargets",
         "DiscoverTreeChopSourceTargets",
         "DiscoverTreeStumpTargets",

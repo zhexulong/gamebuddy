@@ -4251,7 +4251,7 @@ test("a run that used a handful of the addressable actions fails its own `action
       // Two target families seen with rows, over two snapshots this run read.
       snapshotFamilyRows: new Map([
         ["weedTargets", 16],
-        ["harvestTargets", 3],
+        ["cropTargets", 3],
       ]),
       snapshotCensusSamples: 2,
     }),
@@ -4283,7 +4283,7 @@ test("a run that used a handful of the addressable actions fails its own `action
   assert.deepEqual(
     blocked.snapshotCensus.families.filter((entry) => entry.rows > 0),
     [
-      { family: "harvestTargets", rows: 3 },
+      { family: "cropTargets", rows: 3 },
       { family: "weedTargets", rows: 16 },
     ],
     "and it names every target family, so an empty one can be told from an unobserved one",

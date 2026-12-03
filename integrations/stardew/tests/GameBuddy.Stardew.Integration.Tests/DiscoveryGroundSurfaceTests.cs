@@ -25,7 +25,7 @@ namespace GameBuddy.Stardew.Integration.Tests;
 /// WHICH FAMILIES. The four a fixture world can build without performing an action AND without item content data: an
 /// empty <c>HoeDirt</c> (cleared), a waterable crop (watered), a DEAD crop (the scythe's clear terminal, which needs no
 /// <c>ItemRegistry</c> row) and a fertilizable tile (fertilized). Two are published by families this world cannot drive:
-/// <c>harvestTargets</c> and a living <c>scytheCropTargets</c> row both resolve their harvest item through
+/// a living crop row resolves its harvest item through
 /// <c>ItemRegistry.Create</c>, which needs <c>Data/Objects</c> this headless world does not load, and
 /// <c>artifactSpotResultTargets</c> is published by <c>dig_artifact_spot</c> alone - its reading is taken where the row is
 /// minted (<c>ExecuteDigArtifactSpot</c>) and the dig is driven by its own suite.
@@ -61,8 +61,6 @@ public sealed class DiscoveryGroundSurfaceTests
             published.Add(("clearHoeDirtTargets", row.X, row.Y, row.Surface, row.SurfaceOwner));
         foreach (BridgeCropTarget row in FarmhandTargetDiscovery.DiscoverCropTargets(world.Actor, exclusions, surfaces))
             published.Add(("cropTargets", row.X, row.Y, row.Surface, row.SurfaceOwner));
-        foreach (BridgeHarvestTarget row in FarmhandTargetDiscovery.DiscoverHarvestTargets(world.Actor, exclusions, surfaces))
-            published.Add(("harvestTargets", row.X, row.Y, row.Surface, row.SurfaceOwner));
         foreach (BridgeFertilizerTarget row in FarmhandTargetDiscovery.DiscoverFertilizerTargets(world.Actor, surfaces))
             published.Add(("fertilizerTargets", row.X, row.Y, row.Surface, row.SurfaceOwner));
 
@@ -71,7 +69,6 @@ public sealed class DiscoveryGroundSurfaceTests
             {
                 "clearHoeDirtTargets",
                 "cropTargets",
-                "harvestTargets",
                 "fertilizerTargets",
             },
             "every family this world can build against publishes a row, or the crossings below assert nothing about it");

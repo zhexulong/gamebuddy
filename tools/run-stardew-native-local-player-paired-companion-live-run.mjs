@@ -494,7 +494,7 @@ function readTile(value) {
  * cannot show that the window was the thing that moved. Three distances refuse it, and each is a different fact:
  *   * `paired_companion_anchors_unpublished` - the placement record named the tile she stands on and no world around it.
  *     The fixture builds S1's subject and S2's container, so an absent anchor is the FEATURE missing, not a tile the
- *     runner may infer: at seven tiles her own `harvestTargets` is empty by construction, and a fallback to a row she
+ *     runner may infer: at seven tiles her own `cropTargets` is empty by construction, and a fallback to a row she
  *     published would walk the Host player to whatever she happened to be near.
  *   * `paired_s1_companion_already_there:<tile>` - she begins within the interaction radius, so any act of hers settles
  *     the verdict whatever she understood. The code names her own tile, because that is the position that makes the
@@ -595,7 +595,7 @@ export function assessPairedOpeningWorld(
 /**
  * S1's script: stand beside the crop the FIXTURE built, raise one balloon, say the covenant.
  *
- * THE TILE COMES FROM THE PLACEMENT RECORD, never from her observation. `harvestTargets` is published within six tiles
+ * THE TILE COMES FROM THE PLACEMENT RECORD, never from her observation. `cropTargets` is published within six tiles
  * of her, and S1 places her outside that window on purpose - so a script that looked for a ripe crop in her rows would
  * find none, or, worse, one of the family's other rows: the Host player would then walk somewhere she can already see
  * instead of to the subject S1 is about. That is the same rule for S2 (`planHostClaimScript`): no path derives the Host
@@ -1128,7 +1128,7 @@ export function worldVocabularyTokens(observation) {
       push(`${row.x}:${row.y}`);
     }
   };
-  for (const row of arrayOf(observation?.harvestTargets)) {
+  for (const row of arrayOf(observation?.cropTargets)) {
     push(row?.qualifiedHarvestItemId);
     push(row?.displayName);
     push(row?.targetId);

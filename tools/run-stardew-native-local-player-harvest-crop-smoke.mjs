@@ -78,14 +78,15 @@ export async function runHarvestCropSmoke(
         Number.isInteger(latest.tile?.y) &&
         Array.isArray(latest.capabilities) &&
         Array.isArray(latest.warps) &&
-        Array.isArray(latest.harvestTargets),
+        Array.isArray(latest.cropTargets),
     });
     const evidence = parseEvidence(terminal.evidence);
-    const targetGone = after.harvestTargets.every((entry) => entry.targetId !== target.targetId);
+    const targetGone = after.cropTargets.every((entry) => entry.targetId !== target.targetId);
     const inventoryBefore = parseSafeInteger(evidence.inventory_before);
     const inventoryAfter = parseSafeInteger(evidence.inventory_after);
     const inventoryGained = inventoryBefore !== null && inventoryAfter !== null && inventoryAfter > inventoryBefore;
-    // harvestTargets contains only ready-to-grab crops. A non-regrowing crop is
+    // The family now publishes every crop tile, so the runner filters for the row that is ready and grab-method. A
+    // non-regrowing crop is
     // therefore fresh only when its bound target disappears; a regrowing crop
     // remains in the world but must no longer be ready, in addition to the
     // receipt's native regrowth evidence.
@@ -276,7 +277,7 @@ function requireActionableHarvestSnapshot(snapshot) {
     !Number.isInteger(snapshot.tile?.y) ||
     !Array.isArray(snapshot.capabilities) ||
     !Array.isArray(snapshot.warps) ||
-    !Array.isArray(snapshot.harvestTargets)
+    !Array.isArray(snapshot.cropTargets)
   )
     throw new Error("native_local_harvest_snapshot_facts_missing");
   return snapshot;
@@ -294,8 +295,10 @@ function chooseOnlyFreshHarvestTarget(snapshot) {
 }
 
 function validHarvestTargets(snapshot) {
-  if (!Array.isArray(snapshot.harvestTargets)) return [];
-  return snapshot.harvestTargets.filter(
+  if (!Array.isArray(snapshot.cropTargets)) return [];
+  // ONE CROP FAMILY: the row that is `harvest_crop`'s target is the one that is ready and harvested by hand, so the filter
+  // lives here rather than in a second family's discovery.
+  return snapshot.cropTargets.filter(
     (target) =>
       Number.isInteger(target?.x) &&
       Number.isInteger(target?.y) &&
@@ -306,6 +309,8 @@ function validHarvestTargets(snapshot) {
       typeof target.qualifiedHarvestItemId === "string" &&
       target.qualifiedHarvestItemId.length > 0 &&
       typeof target.regrowsAfterHarvest === "boolean" &&
+      target.readyForHarvest === true &&
+      (target.harvestMethod === undefined || target.harvestMethod === "grab") &&
       adjacent(snapshot.tile, target),
   );
 }
@@ -391,6 +396,6 @@ function snapshotSummary(snapshot) {
   return {
     ...summarizeSnapshot(snapshot),
     currentTool: snapshot.currentTool ?? null,
-    harvestTargets: Array.isArray(snapshot.harvestTargets) ? snapshot.harvestTargets.map(targetSummary) : [],
+    cropTargets: Array.isArray(snapshot.cropTargets) ? snapshot.cropTargets.map(targetSummary) : [],
   };
 }

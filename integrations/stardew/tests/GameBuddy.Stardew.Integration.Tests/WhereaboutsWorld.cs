@@ -157,7 +157,7 @@ internal sealed class WhereaboutsWorld : IDisposable
     {
         var location = new GameLocation();
         SetInstanceField(location, "name", new NetString(name));
-        // A MAP, because `DiscoverHarvestWhereabouts` publishes an address only for a tile `harvestTargets` would publish
+        // A MAP, because `DiscoverHarvestWhereabouts` publishes an address only for a tile `cropTargets` would publish
         // and that admission reads the map: `isTileOnMap` indexes `map.Layers[0]` (GameLocation.cs:2946-2953) and
         // `isTilePassable` reads the Back and Buildings layers (GameLocation.cs:2898-2911). 24x24, so a tile can stand
         // FAR (sixteen away) and still be on this map - the distance under test is the family's window, not the map edge.

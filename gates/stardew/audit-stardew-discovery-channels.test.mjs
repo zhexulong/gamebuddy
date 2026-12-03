@@ -8,9 +8,10 @@ import { auditDiscoveryChannels, loadModSources } from "./audit-stardew-discover
 // A real target-bearing action, used so the audit's declared-field table
 // resolves exactly as it does in production.
 const ACTION = "harvest_crop";
-const FIELD = "harvestTargets";
-const MODEL = "IReadOnlyList<BridgeHarvestTarget>? HarvestTargets,";
-const PROTOCOL = "harvestTargets?: readonly Readonly<{ targetId: string }>[];";
+// ONE CROP FAMILY: `harvest_crop` declares `CropTargets`, the row `cropTargets` publishes for the tile it picks.
+const FIELD = "cropTargets";
+const MODEL = "IReadOnlyList<BridgeCropTarget>? CropTargets,";
+const PROTOCOL = "cropTargets?: readonly Readonly<{ targetId: string }>[];";
 const TOOL_DESC_OK = `Copied from the ${FIELD} entries of the most recent observe.`;
 const TOOL_DESC_WRONG = "Copied from the recipeTargets entries of the most recent observe.";
 

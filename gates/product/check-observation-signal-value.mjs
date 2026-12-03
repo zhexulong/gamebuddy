@@ -168,8 +168,7 @@ export function readSnapshotFamilies(root) {
   if (!existsSync(full)) return null;
   const schema = JSON.parse(readFileSync(full, "utf8"));
   const defs = schema.$defs || schema.definitions || {};
-  const snapEntry =
-    Object.values(defs).find((d) => d?.properties?.cropTargets || d?.properties?.harvestTargets) || schema;
+  const snapEntry = Object.values(defs).find((d) => d?.properties?.cropTargets) || schema;
   const props = snapEntry?.properties || {};
   const families = new Map();
   for (const [name, propSchema] of Object.entries(props)) {

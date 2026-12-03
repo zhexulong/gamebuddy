@@ -79,7 +79,8 @@ export function gameClockHhmmFromMs(tGameMs) {
 /** The world clock both sides of a slice are stamped with, or `null` with the reason it could not be read. */
 export function snapshotClock(snapshot) {
   const tGameMs = gameClockMs(snapshot?.timeOfDay);
-  if (tGameMs === null) return Object.freeze({ tGameMs: null, dayOfMonth: null, absent: "snapshot_published_no_clock" });
+  if (tGameMs === null)
+    return Object.freeze({ tGameMs: null, dayOfMonth: null, absent: "snapshot_published_no_clock" });
   return Object.freeze({
     tGameMs,
     dayOfMonth: Number.isSafeInteger(snapshot.dayOfMonth) ? snapshot.dayOfMonth : null,
@@ -88,15 +89,15 @@ export function snapshotClock(snapshot) {
 }
 
 /**
- * The ripe crop a probe points at, chosen deterministically out of the snapshot's OWN `harvestTargets`.
+ * The ripe crop a probe points at, chosen deterministically out of the snapshot's OWN `cropTargets` rows.
  *
- * Grab only, and ready only: `harvest_crop` acts on a row whose harvest method is `grab`, so a scythe crop or a
- * regrowing plant is a different action's target and offering one here would make the probe's tile a refusal
- * instead of a pointer. `(y, x, targetId)` orders the candidates so the choice is a property of the world, not of
- * iteration order.
+ * ONE CROP FAMILY reads the water state, the readiness and the engine's harvest-method word now, so the probe filters
+ * the rows itself: grab only and ready only, because `harvest_crop` acts on a row whose harvest method is `grab` and
+ * offering a scythe crop or a regrowing plant would make the probe's tile a refusal instead of a pointer. `(y, x,
+ * targetId)` orders the candidates so the choice is a property of the world, not of iteration order.
  */
 export function readyGrabCrop(snapshot, { index = 0 } = {}) {
-  const rows = Array.isArray(snapshot?.harvestTargets) ? snapshot.harvestTargets : [];
+  const rows = Array.isArray(snapshot?.cropTargets) ? snapshot.cropTargets : [];
   const candidates = rows.filter(
     (row) =>
       row !== null &&
@@ -136,7 +137,7 @@ export function chestWithItem(snapshot) {
  * The two declarations of that set are `BridgeProtocol.ExecutionArgumentProperties`
  * (`integrations/stardew/src/Core/Protocol/BridgeProtocol.cs:2487`) on the Mod and `EXECUTION_REQUEST_ARGUMENT_RULES`
  * (`host/src/protocol.ts:4679`) on the Host. A SNAPSHOT FIELD NAME IS NOT AN ARGUMENT NAME: the crop's published
- * `harvestTargets[].targetId` travels as `expectedTargetId` (the same `BuildCropTargetId` string), a chest's
+ * `cropTargets[].targetId` travels as `expectedTargetId` (the same `BuildCropTargetId` string), a chest's
  * `chests[].chestId` travels as `chestId`, and the item's `qualifiedItemId`/`qualifiedHarvestItemId` travels as
  * `expectedQualifiedItemId`. `targetRef` was none of those, so the first harvest or chest step this planned was refused
  * at the bridge while a stub-dispatching test stayed green; `tools/lib/stardew-player-probe-driver.test.mjs` now holds
@@ -161,7 +162,10 @@ export function planProbeScript({ snapshot, slice, targetIndex = 0 }) {
       tile: null,
       steps: Object.freeze([]),
       dropped: Object.freeze([
-        Object.freeze({ step: "sleep", reason: "probe_body_is_the_host_farmer_and_only_the_file_armed_lifecycle_can_sleep_it" }),
+        Object.freeze({
+          step: "sleep",
+          reason: "probe_body_is_the_host_farmer_and_only_the_file_armed_lifecycle_can_sleep_it",
+        }),
       ]),
     });
   const crop = readyGrabCrop(snapshot, { index: targetIndex });
@@ -256,14 +260,7 @@ export function receiptTargetTile(receipt, { parseEvidence }) {
  * RECORDED as such (`state: "not_dispatched"` + `reasonCode`), never skipped silently: a probe trace with a missing
  * step is a trace whose "she followed me" claim has no pointer in it.
  */
-export async function runProbeScript({
-  slice,
-  plan,
-  observe,
-  dispatch,
-  now = () => Date.now(),
-  startedAtMs = now(),
-}) {
+export async function runProbeScript({ slice, plan, observe, dispatch, now = () => Date.now(), startedAtMs = now() }) {
   const records = [];
   for (const step of plan.steps) {
     const atMs = now() - startedAtMs;

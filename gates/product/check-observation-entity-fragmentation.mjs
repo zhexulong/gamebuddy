@@ -1,13 +1,15 @@
 #!/usr/bin/env node
 /**
  * Detects physical game entities fragmented across multiple action-affordance snapshot target families
- * (e.g., `cropTargets` / `harvestTargets` / `scytheCropTargets`; `soilTiles` / `clearHoeDirtTargets` /
- * `seedTargets` / `fertilizerTargets`) and tile overlap across world-state families.
+ * (e.g., `soilTiles` / `clearHoeDirtTargets` / `seedTargets` / `fertilizerTargets`) and tile overlap across
+ * world-state families.
  *
  * Registered as `debt` until Step 2 consolidates Mod discovery + `protocol/bridge-v1.schema.json`.
  * Population is derived from `protocol/bridge-v1.schema.json`. Exit 0 when clean, 1 on fragmentation findings, 2 when blocked.
  */
-// red-proof: pre-fix HEAD reports `entity_split_across_action_families:crop` naming `cropTargets,harvestTargets,scytheCropTargets` -> exit 1 (`gates/product/check-observation-entity-fragmentation.test.mjs`).
+// red-proof: `841bc4a3` reports `entity_split_across_action_families:crop` naming `cropTargets,harvestTargets,scytheCropTargets`
+//   -> exit 1; `entity_split_across_action_families:hoe_dirt` and `:tree` are the two groups still open today
+//   (`gates/product/check-observation-entity-fragmentation.test.mjs` is the falsifier for all three readings).
 
 export const gateDeclaration = {
   id: "check-observation-entity-fragmentation",
@@ -30,7 +32,19 @@ export { SCHEMA_REL };
 export const ENTITY_ACTION_SPLIT_GROUPS = Object.freeze([
   {
     entity: "crop",
+    // THE FULL POPULATION THE GROUP GUARDS, not the families that happen to exist today: `harvestTargets` and
+    // `scytheCropTargets` are the names a second crop family would ARRIVE UNDER, and a list holding only the surviving
+    // family could never notice one coming back.
     families: ["cropTargets", "harvestTargets", "scytheCropTargets"],
+    /**
+     * RESOLVED: `water_crop`, `harvest_crop` and `scythe_crop` all read `cropTargets`, whose row carries the water
+     * state, the ready state, the engine's harvest-method word, the dead flag and the item a pick yields. Before that the
+     * same `HoeDirt`+`Crop` tile was published three times, each with its own window and its own 64-row cap.
+     *
+     * `resolvedInto` is what makes the closure checkable rather than a comment: the gate fails if any OTHER family in the
+     * list is present again, so a returning split reds by name instead of quietly becoming the new normal.
+     */
+    resolvedInto: "cropTargets",
     reason: "single HoeDirt+Crop entity split by watering vs grab harvest vs scythe harvest/clear",
   },
   {
@@ -83,6 +97,27 @@ export function evaluateEntityFragmentation({ root = REPO_ROOT } = {}) {
           detail: `${site} (${group.reason})`,
         });
     const present = group.families.filter((f) => families.has(f));
+    if (group.resolvedInto !== undefined) {
+      // A CLOSED GROUP IS A CLAIM ABOUT THE POPULATION, not about today's list: the entity publishes ONE family, and any
+      // other family the group names is a split that came back. Two readings, because they are two facts - the resolving
+      // family vanishing means the declaration outlived its subject, and a sibling reappearing means the split returned.
+      if (!families.has(group.resolvedInto))
+        findings.push({
+          code: "resolved_family_absent",
+          entity: group.entity,
+          families: [group.resolvedInto],
+          detail: `${group.resolvedInto} (${group.reason})`,
+        });
+      const returned = present.filter((f) => f !== group.resolvedInto);
+      if (returned.length > 0)
+        findings.push({
+          code: "entity_split_returned",
+          entity: group.entity,
+          families: returned,
+          detail: `${returned.join(",")} next to ${group.resolvedInto} (${group.reason})`,
+        });
+      continue;
+    }
     if (present.length > 1) {
       findings.push({
         code: "entity_split_across_action_families",

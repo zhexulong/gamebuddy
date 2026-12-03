@@ -203,10 +203,10 @@ export async function runHarvestInventoryFullRecoveryChainSmoke(
       check: (latest) =>
         Number.isInteger(latest.tile?.x) &&
         Number.isInteger(latest.tile?.y) &&
-        Array.isArray(latest.harvestTargets) &&
+        Array.isArray(latest.cropTargets) &&
         latest.activeExecution == null,
     });
-    const targetGone = after.harvestTargets.every((entry) => entry.targetId !== breakpointTarget.targetId);
+    const targetGone = after.cropTargets.every((entry) => entry.targetId !== breakpointTarget.targetId);
     const inventoryBefore = Number(evidence.inventory_before);
     const inventoryAfter = Number(evidence.inventory_after);
     const inventoryGained =
@@ -214,7 +214,7 @@ export async function runHarvestInventoryFullRecoveryChainSmoke(
       Number.isSafeInteger(inventoryAfter) &&
       inventoryAfter > inventoryBefore &&
       evidence.inventory_gained === "true";
-    // `harvestTargets` contains only ready-to-grab crops, so a non-regrowing crop
+    // The family publishes every crop tile, so target selection filters for ready-and-grab; a non-regrowing crop
     // is fresh only when its bound target disappears.
     const freshPostcondition = breakpointTarget.regrowsAfterHarvest
       ? evidence.crop_present_after === "true" && evidence.regrow_advanced === "true" && targetGone
@@ -468,7 +468,7 @@ async function waitForCropDiscovery(client, snapshot, stabilizeTimeoutMs) {
 
 /** The Mod's advertised ready crops, before the Chebyshev-1 action-range filter. */
 function discoveredHarvestTargets(snapshot) {
-  return (snapshot.harvestTargets ?? []).filter(
+  return (snapshot.cropTargets ?? []).filter(
     (target) =>
       /^crop_[a-f0-9]{16}$/.test(target?.targetId ?? "") &&
       Number.isInteger(target.x) &&
@@ -520,7 +520,7 @@ function chooseReachableHarvestTargetOrNull(snapshot) {
 }
 
 function validHarvestTargets(snapshot) {
-  return (snapshot.harvestTargets ?? []).filter(
+  return (snapshot.cropTargets ?? []).filter(
     (target) =>
       // The Mod's own crop target id is `crop_<hex16>` (see `BuildCropTargetId` in
       // `farmhandexecutioncontroller.cs`). An invented `harvest_` prefix here would make
@@ -533,12 +533,14 @@ function validHarvestTargets(snapshot) {
       target.y >= 0 &&
       typeof target.qualifiedHarvestItemId === "string" &&
       target.qualifiedHarvestItemId.length > 0 &&
+      target.readyForHarvest === true &&
+      (target.harvestMethod === undefined || target.harvestMethod === "grab") &&
       adjacent(snapshot.tile, target),
   );
 }
 
 function hasHarvestTarget(snapshot, target) {
-  return (snapshot.harvestTargets ?? []).some(
+  return (snapshot.cropTargets ?? []).some(
     (entry) => entry?.targetId === target.targetId && entry?.x === target.x && entry?.y === target.y,
   );
 }
@@ -572,7 +574,7 @@ async function observeHarvestActionable(client) {
     typeof snapshot.location !== "string" ||
     !Number.isInteger(snapshot.tile?.x) ||
     !Number.isInteger(snapshot.tile?.y) ||
-    !Array.isArray(snapshot.harvestTargets) ||
+    !Array.isArray(snapshot.cropTargets) ||
     !Array.isArray(snapshot.chestStoreTargets)
   )
     throw new Error("native_local_harvest_full_bag_snapshot_invalid");
@@ -614,7 +616,7 @@ function cardinalAdjacent(tile, target) {
 function summarizeWithTargets(snapshot) {
   return {
     ...summarizeSnapshot(snapshot),
-    harvestTargets: snapshot.harvestTargets?.length ?? 0,
+    cropTargets: snapshot.cropTargets?.length ?? 0,
     chestStoreTargets: snapshot.chestStoreTargets?.length ?? 0,
   };
 }

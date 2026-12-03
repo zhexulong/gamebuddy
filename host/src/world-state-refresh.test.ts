@@ -64,7 +64,6 @@ const STUCK_READING = {
   toolSlots: [],
   inventoryItemFacts: [],
   cropTargets: [],
-  harvestTargets: [],
 } as unknown as Snapshot;
 
 function snapshotFact(revision: number, reading: Snapshot = STUCK_READING): WorldFact {

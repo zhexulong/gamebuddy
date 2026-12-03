@@ -533,7 +533,6 @@ test("the answer is capped and reports the kinds it dropped", () => {
     "forageTargets",
     "seedTargets",
     "grassTargets",
-    "harvestTargets",
     "treeChopSourceTargets",
     "treeStumpTargets",
     "treeSaplingTargets",

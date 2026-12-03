@@ -72,7 +72,6 @@ const world = {
   weedTargets: [],
   debrisTargets: [],
   rockSourceTargets: [],
-  harvestTargets: [],
 } as unknown as Snapshot;
 
 /** The run's own shape: 17 tilled tiles, 5 refusals, 1 more not listed. */

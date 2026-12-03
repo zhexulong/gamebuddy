@@ -116,7 +116,7 @@ public sealed class NativeRefusalReachabilityTests
         world.StandAt(2, 2);
         world.PlaceCrabPot(x: 3, y: 2, bait: null, output: "(O)128");
         for (int slot = 0; slot < 36; slot++) world.PutInPackSlot(slot, "(O)100", 999);
-        string targetId = TargetId("BuildCollectCrabPotTargetId", world.Farm, 3, 2);
+        string targetId = TargetId("BuildCrabPotTargetId", world.Farm, 3, 2);
 
         (LocalExecutionReceipt? receipt, string nativeThrow) = ReceiptOrNativeThrow(
             () => world.NewExecutionManager("collect_crab_pot_output")
@@ -147,7 +147,7 @@ public sealed class NativeRefusalReachabilityTests
         world.StandAt(2, 2);
         world.PlaceCrabPot(x: 3, y: 2, bait: null, output: null);
         world.PutInPackSlot(4, "(O)129", 1);
-        string targetId = TargetId("BuildBaitCrabPotTargetId", world.Farm, 4, 3, 2);
+        string targetId = TargetId("BuildCrabPotTargetId", world.Farm, 3, 2);
 
         LocalExecutionReceipt receipt = world.NewExecutionManager("bait_crab_pot")
             .RequestLocalBaitCrabPot("req_bait_fish", 4, 3, 2, "(O)129", targetId, DeadlineMs);
@@ -171,7 +171,7 @@ public sealed class NativeRefusalReachabilityTests
         world.StandAt(2, 2);
         world.PlaceCrabPot(x: 3, y: 2, bait: null, output: null);
         world.PutBaitInPackSlot(4, "(O)774", 1);
-        string targetId = TargetId("BuildBaitCrabPotTargetId", world.Farm, 4, 3, 2);
+        string targetId = TargetId("BuildCrabPotTargetId", world.Farm, 3, 2);
 
         (LocalExecutionReceipt? receipt, string nativeThrow) = ReceiptOrNativeThrow(
             () => world.NewExecutionManager("bait_crab_pot")

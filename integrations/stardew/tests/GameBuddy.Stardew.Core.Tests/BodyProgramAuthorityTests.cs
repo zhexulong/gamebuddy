@@ -643,18 +643,18 @@ public sealed class BodyProgramAuthorityTests
          authority.TryComplete(grant, settled(Execution(grant)) with { Chore = "harvest targets" })
              .Code.Should().Be(BodyProgramControllerResultCode.InvalidInput);
          // A node that proved no effect finished no chore, so a terminal that names one there is refused rather than stored.
-         authority.TryComplete(grant, TerminalReason(grant, BodyProgramNodeOutcome.Failed, "no_native_path") with { Chore = "harvestTargets" })
+         authority.TryComplete(grant, TerminalReason(grant, BodyProgramNodeOutcome.Failed, "no_native_path") with { Chore = "cropTargets" })
              .Code.Should().Be(BodyProgramControllerResultCode.InvalidInput);
 
          // Nothing was mutated by either refusal, and the real terminal now names the family it consumed.
          authority.Status("program").Snapshot!.Nodes.Single().State.Should().Be(BodyProgramNodeState.Running);
-         authority.TryComplete(grant, settled(Execution(grant)) with { Chore = "harvestTargets" }).IsSuccess.Should().BeTrue();
+         authority.TryComplete(grant, settled(Execution(grant)) with { Chore = "cropTargets" }).IsSuccess.Should().BeTrue();
 
-         authority.Status("program").Snapshot!.Nodes.Single().Chore.Should().Be("harvestTargets");
+         authority.Status("program").Snapshot!.Nodes.Single().Chore.Should().Be("cropTargets");
          OpenBodyProgramJournalAuthority reopened = Open(store);
          BodyProgramJournalPersistence.TryValidate(reopened.Snapshot, out string? reason).Should().BeTrue(reason);
          reopened.Snapshot.Programs.Single().Nodes.Single().Chore
-             .Should().Be("harvestTargets", "the family is part of the durable node, not a value the reader re-derives");
+             .Should().Be("cropTargets", "the family is part of the durable node, not a value the reader re-derives");
      }
 
      /// <summary>

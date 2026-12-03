@@ -97,7 +97,6 @@ const OBSERVED_FAMILY_REASON =
 const UNPROJECTED_OBSERVED_FAMILIES = Object.freeze([
   "forageTargets",
   "itemTargets",
-  "harvestTargets",
   "fertilizerTargets",
   "woodFenceTargets",
   "woodFenceResultTargets",

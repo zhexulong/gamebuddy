@@ -234,7 +234,6 @@ export const DISCOVERY_COLLECTIONS = Object.freeze({
   DiscoverTreeChopResultTargets: { mustRead: ["terrainFeatures"] },
   DiscoverTreeStumpTargets: { mustRead: ["terrainFeatures"] },
   DiscoverGrassTargets: { mustRead: ["terrainFeatures"] },
-  DiscoverHarvestTargets: { mustRead: ["terrainFeatures"] },
   DiscoverCropTargets: { mustRead: ["terrainFeatures"] },
   DiscoverFruitTreeTargets: { mustRead: ["terrainFeatures"] },
   DiscoverShakeTreeTargets: { mustRead: ["terrainFeatures"] },

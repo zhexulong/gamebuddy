@@ -107,8 +107,6 @@ internal static class TileTargetMint
     /// <summary>The families whose identity this mint can name, by the wire names their actions' descriptors declare.</summary>
     internal const string CropTargets = "cropTargets";
 
-    internal const string HarvestTargets = "harvestTargets";
-
     internal const string SeedTargets = "seedTargets";
 
     internal const string WeedTargets = "weedTargets";
@@ -151,14 +149,13 @@ internal static class TileTargetMint
     /// The families this mint can name, listed ONCE so <see cref="CanName"/> and <see cref="AtExecution"/> cannot
     /// disagree about the set.
     ///
-    /// `cropTargets` and `harvestTargets` publish the SAME identity for a crop tile - one function, one row - and
+    /// `cropTargets` publishes one row per crop tile - one function, one row - and
     /// `seedTargets` publishes one per held stack and tile. Every other family here is one occupant of one tile, named by
     /// the function its own discovery publishes rows with.
     /// </summary>
     private static readonly string[] FamilyNames =
     {
         CropTargets,
-        HarvestTargets,
         SeedTargets,
         WeedTargets,
         GrassTargets,
@@ -201,12 +198,11 @@ internal static class TileTargetMint
         var tile = new Vector2(x, y);
         switch (family)
         {
-            // A crop tile is ONE target with ONE identity, published by `cropTargets` and `harvestTargets` alike and
-            // recomputed by `water_crop` and `harvest_crop` before they act. Whether the crop is ready, already watered or
-            // taken by a scythe is an ADMISSION the handler owns - it decides whether the action runs, not what the tile
-            // is called - so it is deliberately not restated here.
+            // A crop tile is ONE target with ONE identity, published by `cropTargets` and recomputed by `water_crop`,
+            // `harvest_crop` and `scythe_crop` before they act. Whether the crop is ready, already watered or taken by a
+            // scythe is an ADMISSION the handler owns - it decides whether the action runs, not what the tile is called -
+            // so it is deliberately not restated here.
             case CropTargets:
-            case HarvestTargets:
                 return location.terrainFeatures.TryGetValue(tile, out TerrainFeature? cropFeature)
                     && cropFeature is HoeDirt { crop: not null } cropDirt
                         ? TileTargetMintResolution.Minted(

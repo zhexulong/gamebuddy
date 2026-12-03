@@ -98,7 +98,6 @@ import {
   isFoodTargetFact,
   isForageTargetFact,
   isGrassTargetFact,
-  isHarvestTargetFact,
   isHarvestWhereaboutsFact,
   isHorseTargetFact,
   isInventoryItemFact,
@@ -631,10 +630,11 @@ export type Snapshot = Readonly<{
    */
   waterTargets?: readonly Readonly<{ targetId: string; x: number; y: number }>[];
   /**
-   * Nearby unwatered crops available through the native WateringCan path, each stating whether its tile is watered and
-   * whether the crop is ready to harvest (`water_crop`/`harvest_crop` decide from these), plus the `Data/Crops` facts
-   * that decide what to do with the tile: the row can be joined to a `look_up` answer by `cropId` instead of costing a
-   * second question. Measured 2026-11-09: `look_up({table:"Crops"})` was never asked across a day of runs, so a trellis
+   * Every crop tile inside the Mod's window, one row per `HoeDirt`+`Crop` entity whatever state it is in: the row says
+   * whether the tile is watered, whether it is ripe, whether it is dead, and which action the engine's harvest path
+   * allows (`water_crop` / `harvest_crop` / `scythe_crop` all read this one family), plus the `Data/Crops` facts that
+   * decide what to do with the tile: the row can be joined to a `look_up` answer by `cropId` instead of costing a second
+   * question. Measured 2026-11-09: `look_up({table:"Crops"})` was never asked across a day of runs, so a trellis
    * crop's blocking column was in no working set at all.
    */
   cropTargets?: readonly Readonly<{
@@ -649,7 +649,7 @@ export type Snapshot = Readonly<{
     daysToHarvest?: number;
     /** `CropData.RegrowDays`; zero is a single-harvest crop. */
     regrowDays?: number;
-    /** The engine's harvest-method word (`grab`/`scythe`), the same spelling `harvestTargets` publishes. */
+    /** The engine's harvest-method word (`grab`/`scythe`): it decides whether `harvest_crop` or `scythe_crop` can take this crop. */
     harvestMethod?: string;
     /** `CropData.IsRaised`: a trellis crop, planted on a tile that stops being walkable. */
     isRaised?: boolean;
@@ -672,6 +672,16 @@ export type Snapshot = Readonly<{
     /** The same `surface` a `soilTiles` row carries: what the ground under this HoeDirt is, on the same terms (a ground word, or `not_measured:<x>,<y>:<why>`). */
     surface?: string;
     surfaceOwner?: string | null;
+    /** The item `harvest_crop` would put in the pack, or `(O)0` on a dead crop, which drops nothing. */
+    qualifiedHarvestItemId?: string;
+    /** `Crop.RegrowsAfterHarvest()`: the plant survives being picked. */
+    regrowsAfterHarvest?: boolean;
+    /** `HoeDirt.readyForHarvest()`: it can be picked this instant. `harvest_crop` refuses an unready crop. */
+    readyForHarvest?: boolean;
+    /** `Crop.forageCrop`: `harvest_crop` refuses it (the forage path is `pickup_forage`); `scythe_crop` clears it once dead. */
+    forageCrop?: boolean;
+    /** `Crop.dead`: only `scythe_crop` can clear the tile and it drops nothing. */
+    dead?: boolean;
   }>[];
   /** The current location's completed, unwatered native Pet Bowl (water_pet_bowl). */
   petBowlTargets?: readonly Readonly<{ targetId: string; x: number; y: number }>[];
@@ -690,23 +700,6 @@ export type Snapshot = Readonly<{
     stack: number;
   }>[];
   fenceGateTargets?: readonly Readonly<{ targetId: string; location: string; x: number; y: number; isOpen: boolean }>[];
-  /** Nearby harvestable (Grab or Scythe) and dead crops served by `harvest_crop` and `scythe_crop`. */
-  harvestTargets?: readonly Readonly<{
-    targetId: string;
-    x: number;
-    y: number;
-    cropId: string;
-    qualifiedHarvestItemId: string;
-    displayName: string;
-    regrowsAfterHarvest: boolean;
-    readyForHarvest?: boolean;
-    dead?: boolean;
-    forageCrop?: boolean;
-    harvestMethod?: string;
-    /** What the ground under a pickable crop is - a porch and a field plot are not the same harvest. */
-    surface?: string;
-    surfaceOwner?: string | null;
-  }>[];
   /** Nearby empty HoeDirt targets paired with a live inventory seed slot. */
   seedTargets?: readonly Readonly<{
     targetId: string;
@@ -1090,7 +1083,7 @@ export type Snapshot = Readonly<{
   otherFarmersOmitted?: number;
   /**
    * Every loaded location's ready-for-harvest crop summary, across the loaded
-   * world. The per-location harvestTargets array is Chebyshev-bounded to the
+   * world. The per-location cropTargets array is Chebyshev-bounded to the
    * player's neighbourhood, so this is the only planning fact that tells the
    * Agent a ripe crop exists elsewhere — same role as villagerWhereabouts.
    *
@@ -2450,7 +2443,6 @@ export const SNAPSHOT_KEYS = [
   "cropTargets",
   "petBowlTargets",
   "slimeHutchTroughTargets",
-  "harvestTargets",
   "seedTargets",
   "fertilizerTargets",
   "woodFenceTargets",
@@ -4503,7 +4495,6 @@ export const SNAPSHOT_FAMILY_RULES: readonly SnapshotFamilyRule[] = Object.freez
   { field: "cropTargets", maxItems: 64, accepts: isCropTargetFact, narrate: namedEntryReason },
   { field: "petBowlTargets", maxItems: 8, accepts: isPetBowlTargetFact },
   { field: "slimeHutchTroughTargets", maxItems: 4, accepts: isSlimeHutchTroughTargetFact },
-  { field: "harvestTargets", maxItems: 64, accepts: isHarvestTargetFact },
   { field: "bushTargets", maxItems: 32, accepts: isBushTargetFact },
   { field: "fruitTreeTargets", maxItems: 16, accepts: isBushTargetFact },
   { field: "shakeTreeTargets", maxItems: 16, accepts: isBushTargetFact },
