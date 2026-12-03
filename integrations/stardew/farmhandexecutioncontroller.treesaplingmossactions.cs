@@ -66,11 +66,18 @@ internal sealed partial class ExecutionManager
             : TileTargetGate.Refused(new TileTargetRefusal("wild_tree_sapling_target_changed", $"target={expectedTargetId};named_tile={targetX},{targetY};actual={liveTargetId}"));
     }
 
+    /// <summary>
+    /// The half the two tree actions genuinely share: refuse when the tool the caller took is not the subclass this action
+    /// swings, answer the target the request named, and hand the caller's body the tile's tree. The SELECTION and the
+    /// RESTORE stay with the caller - each action names its own `tool:` claim at its own call site and hands the restore to
+    /// <see cref="WithRestoredTool"/> - so this method is only ever called inside that seam, and a refusal it mints is
+    /// already past it on the way out.
+    /// </summary>
     private LocalExecutionReceipt ExecuteDeclaredTreeToolAction<TTool>(
         string actionId,
         string executionId,
         string requestId,
-        int slot,
+        DeclaredToolSelection selection,
         int targetX,
         int targetY,
         string expectedTargetId,
@@ -78,42 +85,30 @@ internal sealed partial class ExecutionManager
         Func<TTool, GameLocation, Vector2, StardewValley.TerrainFeatures.Tree, (ExecutionState State, string ReasonCode, string Evidence)> performAction)
         where TTool : Tool
     {
-        if (!TrySelectDeclaredTool(Game1.player, actionId, out DeclaredToolSelection selection, out string toolRefusalCode))
-            return this.RememberTerminal(requestId, executionId, ExecutionState.Rejected, toolRefusalCode, DescribeDeclaredToolRefusal(Game1.player.Items, actionId, toolRefusalCode, slot));
-        ExecutionState state;
-        string reasonCode;
-        string evidence;
-        string restoredCategory;
-        try
-        {
-            if (selection.Tool is not TTool tool)
-                return this.RememberTerminal(requestId, executionId, ExecutionState.Rejected, $"tool_not_selected:{selection.Category}", $"slot={selection.Slot}");
-            GameLocation location = Game1.player.currentLocation;
-            Vector2 tile = new(targetX, targetY);
-            TileTargetGate live = answerTarget(location, targetX, targetY, expectedTargetId);
-            if (live.Refusal is not null || live.Settlement is not null)
-                return this.RememberTileTargetAnswer(requestId, executionId, live);
-            if (live.Settlement is null && live.Refusal is null && location.terrainFeatures[tile] is StardewValley.TerrainFeatures.Tree tree)
-                (state, reasonCode, evidence) = performAction(tool, location, tile, tree);
-            else
-                return this.RememberTerminal(requestId, executionId, ExecutionState.Rejected, $"{actionId}_target_changed", $"target={targetX},{targetY}");
-        }
-        finally
-        {
-            RestoreToolSelection(Game1.player, selection);
-            restoredCategory = DescribeToolCategory(Game1.player.CurrentTool);
-        }
+        if (selection.Tool is not TTool tool)
+            return this.RememberTerminal(requestId, executionId, ExecutionState.Rejected, $"tool_not_selected:{selection.Category}", $"slot={selection.Slot}");
+        GameLocation location = Game1.player.currentLocation;
+        TileTargetGate live = answerTarget(location, targetX, targetY, expectedTargetId);
+        if (live.Refusal is not null || live.Settlement is not null)
+            return this.RememberTileTargetAnswer(requestId, executionId, live);
+        Vector2 tile = new(targetX, targetY);
+        if (location.terrainFeatures[tile] is not StardewValley.TerrainFeatures.Tree tree)
+            return this.RememberTerminal(requestId, executionId, ExecutionState.Rejected, $"{actionId}_target_changed", $"target={targetX},{targetY}");
+        (ExecutionState state, string reasonCode, string evidence) = performAction(tool, location, tile, tree);
         return this.RememberTerminal(
             requestId,
             executionId,
             state,
             reasonCode,
-            $"{evidence};{ToolActionEvidence.SelectionSuffix(selection, restoredCategory)}");
+            $"{evidence};{ToolActionEvidence.SelectionSuffix(selection, DescribeToolCategory(selection.PreviousTool))}");
     }
 
-    private LocalExecutionReceipt ExecuteClearTreeSapling(string executionId, string requestId, int slot, int targetX, int targetY, string expectedTargetId) =>
-        this.ExecuteDeclaredTreeToolAction<Axe>(
-            "clear_tree_sapling", executionId, requestId, slot, targetX, targetY, expectedTargetId,
+    private LocalExecutionReceipt ExecuteClearTreeSapling(string executionId, string requestId, int slot, int targetX, int targetY, string expectedTargetId)
+    {
+        if (!TrySelectDeclaredTool(Game1.player, "clear_tree_sapling", out DeclaredToolSelection selection, out string toolRefusalCode))
+            return this.RememberTerminal(requestId, executionId, ExecutionState.Rejected, toolRefusalCode, DescribeDeclaredToolRefusal(Game1.player.Items, "clear_tree_sapling", toolRefusalCode, slot));
+        return this.WithRestoredTool(Game1.player, selection, () => this.ExecuteDeclaredTreeToolAction<Axe>(
+            "clear_tree_sapling", executionId, requestId, selection, targetX, targetY, expectedTargetId,
             AnswerWildTreeSapling,
             (axe, location, tile, tree) =>
             {
@@ -152,7 +147,8 @@ internal sealed partial class ExecutionManager
                     $"stamina_before={staminaBefore.ToString("0.####", CultureInfo.InvariantCulture)};stamina_after={staminaAfter.ToString("0.####", CultureInfo.InvariantCulture)};" +
                     $"stamina_delta={(staminaAfter - staminaBefore).ToString("0.####", CultureInfo.InvariantCulture)};expected_stamina_cost={(perSwingStaminaCost * swingCount).ToString("0.####", CultureInfo.InvariantCulture)}";
                 return (verdictState, verdictReason, detail);
-            });
+            }))!;
+    }
 
     public LocalExecutionReceipt RequestLocalHarvestTreeMoss(string requestId, int slot, int targetX, int targetY, string expectedTargetId, long requestedDeadlineMs) =>
         this.RequestLocalTileTarget(
@@ -180,9 +176,12 @@ internal sealed partial class ExecutionManager
             : TileTargetGate.Refused(new TileTargetRefusal("mossy_tree_target_changed", $"target={expectedTargetId};named_tile={targetX},{targetY};actual={liveTargetId}"));
     }
 
-    private LocalExecutionReceipt ExecuteHarvestTreeMoss(string executionId, string requestId, int slot, int targetX, int targetY, string expectedTargetId) =>
-        this.ExecuteDeclaredTreeToolAction<MeleeWeapon>(
-            "harvest_tree_moss", executionId, requestId, slot, targetX, targetY, expectedTargetId,
+    private LocalExecutionReceipt ExecuteHarvestTreeMoss(string executionId, string requestId, int slot, int targetX, int targetY, string expectedTargetId)
+    {
+        if (!TrySelectDeclaredTool(Game1.player, "harvest_tree_moss", out DeclaredToolSelection selection, out string toolRefusalCode))
+            return this.RememberTerminal(requestId, executionId, ExecutionState.Rejected, toolRefusalCode, DescribeDeclaredToolRefusal(Game1.player.Items, "harvest_tree_moss", toolRefusalCode, slot));
+        return this.WithRestoredTool(Game1.player, selection, () => this.ExecuteDeclaredTreeToolAction<MeleeWeapon>(
+            "harvest_tree_moss", executionId, requestId, selection, targetX, targetY, expectedTargetId,
             AnswerMossyTree,
             (weapon, _, tile, tree) =>
             {
@@ -205,5 +204,6 @@ internal sealed partial class ExecutionManager
                     $"stamina_before={staminaBefore.ToString("0.####", CultureInfo.InvariantCulture)};stamina_after={staminaAfter.ToString("0.####", CultureInfo.InvariantCulture)};" +
                     $"stamina_delta={(staminaAfter - staminaBefore).ToString("0.####", CultureInfo.InvariantCulture)};expected_stamina_cost=0";
                 return (verdictState, verdictReason, detail);
-            });
+            }))!;
+    }
 }

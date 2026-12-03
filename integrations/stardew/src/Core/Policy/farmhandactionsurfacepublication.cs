@@ -209,7 +209,8 @@ public static class FarmhandActionArgumentPublication
         FarmhandIntegerArgumentBound? integer = Integer(descriptor, argument);
         FarmhandStringArgumentBound? length = Length(descriptor, argument);
         return new FarmhandActionArgumentWire(argument.Name, argument.Type, argument.Enum, argument.Description,
-            integer?.Minimum, integer?.Maximum, length?.Minimum, length?.Maximum);
+            integer?.Minimum, integer?.Maximum, length?.Minimum, length?.Maximum,
+            argument.ResolvedAtExecution ? true : null);
     }
 
     public static FarmhandActionArgumentSchema ToSurface(FarmhandActionDescriptor descriptor, FarmhandActionArgument argument)
