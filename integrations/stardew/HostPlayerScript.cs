@@ -830,6 +830,20 @@ internal sealed class HostPlayerScriptChannel
         return true;
     }
 
+    internal static bool ShouldReleaseOwnedController(object? activePlayerController, object? channelController) =>
+        channelController is not null && ReferenceEquals(activePlayerController, channelController);
+
+    private void ReleaseOwnedController()
+    {
+        if (this.controller is null || Game1.player is null)
+            return;
+        if (ShouldReleaseOwnedController(Game1.player.controller, this.controller))
+        {
+            Game1.player.controller = null;
+            Game1.player.Halt();
+        }
+    }
+
     /// <summary>Install one native path plan, or answer why it could not be planned.</summary>
     private string? TryPlan(GameLocation location, Vector2 tile)
     {
@@ -1187,6 +1201,7 @@ internal sealed class HostPlayerScriptChannel
 
     private void ResetStepCursor()
     {
+        this.ReleaseOwnedController();
         this.stepIndex++;
         this.stepDeadline = null;
         this.controller = null;
@@ -1206,6 +1221,9 @@ internal sealed class HostPlayerScriptChannel
     /// </summary>
     private void Stop(string reasonCode, string detail)
     {
+        this.ReleaseOwnedController();
+        this.controller = null;
+        this.controllerLocation = null;
         this.stopReason = reasonCode;
         HostPlayerScriptStep? current = this.stepIndex < this.steps.Count ? this.steps[this.stepIndex] : null;
         this.WriteRecord(current, "script", "rejected", reasonCode, detail);

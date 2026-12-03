@@ -1427,8 +1427,9 @@
       "files": 1,
       "file": "integrations/stardew/HostPlayerScript.cs",
       "line": 135,
-      "lines": 1121,
-      "methods": 37
+      "lines": 1145,
+      "methods": 39,
+      "reason": "recorded at 9470cb964 as 1121 lines / 37 methods; 5c66e4c38 added ShouldAbortStalledWalk (+1 method) and this fix added ShouldReleaseOwnedController + ReleaseOwnedController (+16 lines / +2 methods total from recorded baseline, or net 37 -> 39 methods and 1121 -> 1145 lines) to halt owned PathFindController when a walk_to_tile step settles."
     },
     {
       "id": "cs:MagnetPickupItemTests",

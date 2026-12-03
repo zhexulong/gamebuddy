@@ -516,4 +516,16 @@ public sealed class HostPlayerScriptChannelTests
         HostPlayerScriptChannel.ShouldAbortStalledWalk(new(44, 9), ref lastTile, ref stallFrames, 180).Should().BeTrue();
         stallFrames.Should().Be(0);
     }
+
+    [Fact]
+    public void ShouldReleaseOwnedController_TrueOnlyWhenChannelOwnsActiveController()
+    {
+        object mine = new();
+        object foreign = new();
+
+        HostPlayerScriptChannel.ShouldReleaseOwnedController(mine, mine).Should().BeTrue();
+        HostPlayerScriptChannel.ShouldReleaseOwnedController(foreign, mine).Should().BeFalse();
+        HostPlayerScriptChannel.ShouldReleaseOwnedController(null, mine).Should().BeFalse();
+        HostPlayerScriptChannel.ShouldReleaseOwnedController(mine, null).Should().BeFalse();
+    }
 }
