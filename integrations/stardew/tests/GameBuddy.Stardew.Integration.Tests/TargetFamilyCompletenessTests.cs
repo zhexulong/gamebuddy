@@ -1413,7 +1413,7 @@ namespace GameBuddy.Stardew.Integration.Tests;
 
         /// <summary>
         /// A hoedirt whose crop is DEAD. `ExecutionManager.ScytheCropTarget` returns true on `crop.dead` alone, and
-        /// `DiscoverHarvestTargets` publishes `none` for the harvest item with <see cref="BridgeHarvestTarget.Dead"/>
+        /// `cropTargets` publishes `none` for the harvest item with its own `dead` field
         /// true in that case, so no `Data/Crops` row and no `ItemRegistry.Create` is reached.
         /// </summary>
         internal void PlaceDeadCrop(int x, int y)
@@ -1637,7 +1637,7 @@ namespace GameBuddy.Stardew.Integration.Tests;
 
         /// <summary>
         /// A hoedirt tile whose crop reports `readyForHarvest()` through the engine's own day counter, so
-        /// `DiscoverHarvestTargets` decides it - the family whose season-killed case was `24d8168e`.
+        /// `DiscoverCropTargets` decides it - the family whose season-killed case was `24d8168e`.
         /// </summary>
         internal StardewValley.TerrainFeatures.HoeDirt PlaceHarvestableCrop(int x, int y)
         {
