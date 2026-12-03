@@ -849,14 +849,21 @@ test("bounds a batch's concurrent file children and still runs every file", asyn
   assert.deepEqual(started, paths);
 });
 
-  test("derives the default concurrency from the machine's own capacity, capped at two", () => {
-    // Two overlapping Node startups is the ceiling; below it the machine decides. A process
+  test("derives the default concurrency from the machine's own capacity", () => {
+    // The default is the machine's report under a ceiling, and every step of it was measured: two
+    // children ran the 161-file Game/Stardew subset in 185s, twelve in 95s, sixteen in 87s. A process
     // restricted to one effective CPU must never be handed a second child, because the extra
     // parallelism surfaces as a stall-budget expiry or a loopback reset on a file that is fine.
     assert.equal(machineDefaultConcurrency(1), 1, "one effective CPU gets one child");
     assert.equal(machineDefaultConcurrency(0), 1, "a machine reporting nothing still gets one child");
-    assert.equal(machineDefaultConcurrency(2), 2);
-    assert.equal(machineDefaultConcurrency(32), 2, "the ceiling is two, however wide the machine is");
+    assert.equal(machineDefaultConcurrency(2), 2, "a two-CPU box keeps the two children it always had");
+    assert.equal(machineDefaultConcurrency(8), 6);
+    assert.equal(machineDefaultConcurrency(32), 16, "a wide machine is no longer pinned to two children");
+    assert.equal(machineDefaultConcurrency(64), 16, "the ceiling still holds, so a huge box is not spawn churn");
+    assert.ok(
+      machineDefaultConcurrency(32) > machineDefaultConcurrency(8),
+      "concurrency must follow the machine's report, which is what a constant ceiling of two stopped it doing",
+    );
   });
 
   test("defaults to the machine-derived concurrency within a batch", async () => {
@@ -864,7 +871,9 @@ test("bounds a batch's concurrent file children and still runs every file", asyn
   const releases = [];
   let inFlight = 0;
   let peak = 0;
-  const expected = machineDefaultConcurrency();
+  // The machine-derived default is a ceiling on how many children may overlap, so a batch with
+  // fewer files than that reaches the file count instead of the ceiling.
+  const expected = Math.min(paths.length, machineDefaultConcurrency());
   const suite = runTestBatches(paths, {
     suite: "fixture",
     batchSize: 5,

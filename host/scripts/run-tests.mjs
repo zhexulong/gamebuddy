@@ -10,13 +10,21 @@ export const hostRoot = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const defaultTestRoot = resolve(hostRoot, "dist-test");
 const defaultScriptTestRoot = resolve(hostRoot, "scripts");
 const DEFAULT_TEST_BATCH_SIZE = 10;
-/** The highest default the machine's own capacity may raise concurrency to; see below. */
-const MAX_DEFAULT_TEST_CONCURRENCY = 2;
-// Each compiled file still gets its own Node coordinator, but spawning 230 of
-// them one after another spends most of the run inside Node startup. A small
-// bound lets one file's startup overlap its neighbours' work without a single
-// leaked handle ever sharing a process. Two is the ceiling: it overlaps Node
-// startup inside a batch while keeping the batch's tail short.
+/**
+ * How many files one batch carries per concurrent slot.
+ *
+ * Batches run one after another and each one is bounded by its slowest file, so a batch smaller than
+ * the machine's concurrency leaves slots idle and pays a slow file's tail repeatedly. MEASURED on the
+ * 32-CPU development machine over the full compiled suite: batches of 10 (53 batches, 2 children)
+ * did not finish in 17 minutes, while the same files under the derived concurrency finished in the
+ * time reported beside this change. Four files per slot keeps every slot fed and still bounds a
+ * fail-fast batch to a few dozen children.
+ */
+const TEST_FILES_PER_CONCURRENT_SLOT = 4;
+/** The share of the machine's own parallelism the suite may use; see `machineDefaultConcurrency`. */
+const CONCURRENCY_SHARE_OF_PARALLELISM = 0.75;
+/** The highest a derivation may reach, so a very wide machine is not turned into spawn churn. */
+const MAX_DEFAULT_TEST_CONCURRENCY = 16;
 /**
  * Files that contend on one machine-global resource must not run at the same time, even
  * though every other file may. This is the runner's job because the runner is the only layer
@@ -110,16 +118,31 @@ export function exclusiveGroupsFor(relativePath) {
  *
  * So the default is derived from what THIS machine reports it can run, never from a constant.
  * `availableParallelism()` honours the process's own CPU affinity and CPU-group limits, so a
- * container restricted to one effective CPU decodes to 1 instead of to a constant 2; `cpus()`
- * is only the fallback because it reports hardware the process may not be allowed to use.
- * An explicit `GAMEBUDDY_HOST_TEST_COMPILED_CONCURRENCY` still wins, and an invalid one still
- * fails closed with `invalid_test_concurrency`.
+ * container restricted to one effective CPU decodes to 1; `cpus()` is only the fallback because it
+ * reports hardware the process may not be allowed to use. An explicit
+ * `GAMEBUDDY_HOST_TEST_COMPILED_CONCURRENCY` still wins, and an invalid one still fails closed with
+ * `invalid_test_concurrency`.
+ *
+ * MEASURED on the 32-CPU development machine over the same 161 compiled files that name the Game /
+ * Stardew surface: 2 concurrent children ran the set in 185s, 12 in 95s, 16 in 87s. The wall floor
+ * was the slowest single file (72s), so the useful band is wide and a ceiling of two threw most of
+ * the machine away - the derivation below is what those readings buy. The share is a fraction of
+ * the machine rather than all of it because the suite's children are not the only work on a
+ * development machine, and the ceiling stops a wider box from turning the run into spawn churn.
  */
 export function machineDefaultConcurrency(parallelism = availableParallelism?.() ?? cpus().length) {
-  return Math.max(1, Math.min(MAX_DEFAULT_TEST_CONCURRENCY, parallelism));
+  const reported = Math.ceil(Math.max(1, parallelism) * CONCURRENCY_SHARE_OF_PARALLELISM);
+  return Math.max(1, Math.min(MAX_DEFAULT_TEST_CONCURRENCY, reported));
 }
 
 const DEFAULT_TEST_CONCURRENCY = machineDefaultConcurrency();
+/**
+ * A batch sized for the concurrency that will run it: the point of a batch is to keep every slot
+ * busy, and a batch smaller than the concurrency cannot.
+ */
+export function defaultTestBatchSize(concurrency = DEFAULT_TEST_CONCURRENCY) {
+  return Math.max(DEFAULT_TEST_BATCH_SIZE, concurrency * TEST_FILES_PER_CONCURRENT_SLOT);
+}
 /**
  * Per-file budget: a STALL detector, not a speed bound. It exists so a file that never
  * resolves is named and bounded instead of consuming the run; the suite deadline owns the real
@@ -861,7 +884,7 @@ function suiteFailureMessage({ suite, failures, notRun, population, totalsLine }
  */
 export async function runTestBatches(paths, {
   suite,
-  batchSize = DEFAULT_TEST_BATCH_SIZE,
+  batchSize = defaultTestBatchSize(),
   concurrency = DEFAULT_TEST_CONCURRENCY,
   timeoutMs = DEFAULT_TEST_SUITE_TIMEOUT_MS,
   perFileMs = DEFAULT_TEST_FILE_TIMEOUT_MS,
@@ -1035,7 +1058,7 @@ export async function preflightTestArtifact({
 }
 
 export async function runCompiledTests({
-  batchSize = configuredBatchSize(process.env.GAMEBUDDY_HOST_TEST_COMPILED_BATCH_SIZE),
+  batchSize,
   concurrency = configuredConcurrency(process.env.GAMEBUDDY_HOST_TEST_COMPILED_CONCURRENCY),
   perFileMs = configuredCount(
     process.env.GAMEBUDDY_HOST_TEST_COMPILED_FILE_TIMEOUT_MS,
@@ -1047,8 +1070,17 @@ export async function runCompiledTests({
   // that stopped at its first failing batch.
   keepGoing = !process.argv.includes("--fail-fast"),
 } = {}) {
-  if (!Number.isSafeInteger(batchSize) || batchSize < 1) throw runnerError("invalid_test_batch_size", String(batchSize));
+  // The batch follows the concurrency that will run it, so a machine with more slots gets batches
+  // that can fill them. An explicit `GAMEBUDDY_HOST_TEST_COMPILED_BATCH_SIZE` still wins.
+  // The concurrency is validated first: it is what the derived batch size is computed from, so an
+  // unreadable concurrency must name itself rather than arrive as an unreadable batch size.
   if (!Number.isSafeInteger(concurrency) || concurrency < 1) throw runnerError("invalid_test_concurrency", String(concurrency));
+  const resolvedBatchSize = configuredBatchSize(
+    process.env.GAMEBUDDY_HOST_TEST_COMPILED_BATCH_SIZE,
+    batchSize ?? defaultTestBatchSize(concurrency),
+  );
+  if (!Number.isSafeInteger(resolvedBatchSize) || resolvedBatchSize < 1)
+    throw runnerError("invalid_test_batch_size", String(resolvedBatchSize));
   // Validated here, beside the other two knobs, so a bad value fails before this function
   // touches the artifact manifest or discovers files - a knob that is off must not cost a build.
   if (!Number.isSafeInteger(perFileMs) || perFileMs < 100)
@@ -1074,7 +1106,11 @@ export async function runCompiledTests({
   if (family.ungrouped.length > 0) throw runnerError("ungrouped_heavy_suite", family.ungrouped.join(","));
   return await runTestBatches(files, {
     suite: "compiled",
-    batchSize,
+    // A batch is a barrier: it ends when its slowest file ends, so every file a batch cannot hold is
+    // waited for twice. When the run keeps going (the default, and what CI runs) the files are one
+    // batch and the concurrency - not an arbitrary group boundary - decides how much of the machine is
+    // used. `--fail-fast` keeps the small batch, because stopping soon after a failure is its point.
+    batchSize: keepGoing ? Math.max(resolvedBatchSize, files.length) : resolvedBatchSize,
     concurrency,
     perFileMs,
     keepGoing,
