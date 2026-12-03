@@ -3148,10 +3148,15 @@ test("plan_shape answers a whole family, and a selector that names nothing with 
     ACTIONS.map((action) => action.actionId),
   );
 
-  assert.deepEqual(planShape(ACTIONS, {}), { ok: false, reasonCode: "plan_shape_selector_invalid" });
+  assert.deepEqual(planShape(ACTIONS, {}), {
+    ok: false,
+    reasonCode: "plan_shape_selector_invalid",
+    legalFamilies: ["fixture_family"],
+  });
   assert.deepEqual(planShape(ACTIONS, { actionIds: ["cut_weeds"], family: "fixture_family" }), {
     ok: false,
     reasonCode: "plan_shape_selector_invalid",
+    legalFamilies: ["fixture_family"],
   });
   const unknown = planShape(ACTIONS, { actionIds: ["brew_potion"] });
   assert.ok(!unknown.ok);
