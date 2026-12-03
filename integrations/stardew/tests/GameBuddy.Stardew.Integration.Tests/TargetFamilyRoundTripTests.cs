@@ -97,13 +97,13 @@ public sealed class TargetFamilyRoundTripTests
         // (`Debris.InitializeChunks`) - was null. Two one-line fixture facts had been reported as "the engine cannot do
         // this" for a week.
         //
-        // `clearHoeDirtTargets` was recorded as "the hoe swing ends in Farmer.checkForExhaustion, which reads
+        // The hoedirt family was recorded as
         // Game1.content strings" - which was TRUE and was still the zero-max-stamina defect above, not the action.
         //
         // Both now pass by reaching their own target check and their own native body, and each is also measured under a
         // held state in `HeldStatePerturbationTests` (`succeeded/rock_source_damaged`, `succeeded/hoedirt_cleared`).
         ["break_rock"] = "rockSourceTargets",
-        ["clear_hoedirt"] = "clearHoeDirtTargets",
+        ["clear_hoedirt"] = "hoeDirtTargets",
     };
 
     /// <summary>
@@ -234,7 +234,7 @@ public sealed class TargetFamilyRoundTripTests
         //
         // RE-MEASURED 2026-11-08. Four of these blockers were the PROBE FARMER, not the engine: zero `maxStamina`,
         // null `Game1.recentMultiplayerRandom`, null `Game1.currentLocation` and a zero-length `experiencePoints`.
-        // `rockSourceTargets` and `clearHoeDirtTargets` were that shape and are now driven (see `DrivenFamilies`); the
+        // `rockSourceTargets` and `hoeDirtTargets` were that shape and are now driven (see `DrivenFamilies`); the
         // entries still here were re-run against the repaired world and each now names the surface it really reaches.
         ["treeChopSourceTargets"] = "a chop that fells a tree reaches Tree._LoadWildTreeData -> DataLoader.Load(Data/WildTrees) and this process has no content manager; measured 2026-11-08 as ContentLoadException, after the target check",
         ["treeStumpTargets"] = "a stump chop reaches the same Tree._LoadWildTreeData content load; measured 2026-11-08 as ContentLoadException, after the target check",

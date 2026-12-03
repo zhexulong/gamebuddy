@@ -71,12 +71,28 @@ public sealed class SoilTilePublicationTests
                 ExecutionManager.TargetDiscoveryRadius,
                 "this case only proves anything while every tilled tile is inside the radius the actor scans");
 
-        published.Select(row => (row.X, row.Y)).Should().BeEquivalentTo(
-            tilled,
-            "a tile the actor has tilled is a soil tile the next plan must see: dropping it left the companion "
-            + "inferring her own work from the list's silence");
-        published.Should().OnlyContain(row => row.HoeDirt, "each row states which of the two states the tile is in");
-        omitted.Should().Be(0, "sixty tiles fit inside the bound, so nothing was truncated");
+        published.Should().BeEmpty(
+            "a tile the actor has tilled is not ground the Hoe admits: the site family publishes only sites, so a "
+            + "worked block cannot be offered to till_soil a second time");
+        omitted.Should().Be(0, "nothing was truncated, so the empty answer is a measurement");
+
+        IReadOnlyList<BridgeHoeDirtTarget> tiles = FarmhandTargetDiscovery.DiscoverHoeDirtTargets(harness.Actor);
+        (int X, int Y)[] inRadius = tilled
+            .Where(tile => SoilHarness.ChebyshevFrom(harness.Actor, tile.X, tile.Y) <= ExecutionManager.TargetDiscoveryRadius)
+            .ToArray();
+        tiles.Should().HaveCount(
+            Math.Min(32, inRadius.Length),
+            "and the tiles themselves are published by the family that owns their state, bounded by its own row cap "
+            + "- dropping them left the companion inferring her own work from a list's silence");
+        tiles.Select(row => (row.X, row.Y)).Should().BeSubsetOf(
+            inRadius,
+            "every published tile is a hoe dirt this fixture placed inside the radius, so nothing is invented");
+        tiles.Select(row => SoilHarness.ChebyshevFrom(harness.Actor, row.X, row.Y))
+            .Should()
+            .BeInAscendingOrder("the cap keeps the nearest, which is the same rule the site family follows");
+        tiles.Should().OnlyContain(
+            row => !row.Watered && !row.Crop,
+            "each row states the two facts its own actions branch on: watered, and whether something stands on it");
     }
 
     /// <summary>
@@ -118,7 +134,7 @@ public sealed class SoilTilePublicationTests
             reachable,
             "every tillable tile the actor can walk to is a row the plan can name");
         omitted.Should().Be(0, "the reachable patch fits inside the bound, so the bound took nothing");
-        published.Should().OnlyContain(row => !row.HoeDirt, "none of these tiles has been tilled yet");
+        published.Should().HaveCount(reachable.Length, "the site family is the patch, tile for tile");
     }
 
     /// <summary>
@@ -142,13 +158,18 @@ public sealed class SoilTilePublicationTests
             harness.PlaceHoeDirt(x, y);
         IReadOnlyList<BridgeSoilTile> after = FarmhandTargetDiscovery.DiscoverSoilTiles(harness.Actor, out _);
 
-        after.Select(row => (row.X, row.Y)).Should().Equal(
-            before.Select(row => (row.X, row.Y)),
-            "tilling fifteen tiles must not move or shorten the list: the same ground is still under the actor");
-        after.Count(row => row.HoeDirt).Should().Be(
-            tilled.Length,
-            "the fifteen hoed tiles report their state instead of disappearing from it");
-        before.Should().OnlyContain(row => !row.HoeDirt, "the first read happened before anything was tilled");
+        after.Select(row => (row.X, row.Y)).Should().NotIntersectWith(
+            tilled,
+            "the fifteen hoed tiles are not sites any more: they are the tile family's rows now");
+        after.Should().HaveCount(
+            before.Count - tilled.Length,
+            "and nothing else left the list: the same ground is still under the actor");
+        IReadOnlyList<BridgeHoeDirtTarget> tiles = FarmhandTargetDiscovery.DiscoverHoeDirtTargets(harness.Actor);
+        tiles.Select(row => (row.X, row.Y)).Should().BeEquivalentTo(
+            tilled.Where(tile =>
+                SoilHarness.ChebyshevFrom(harness.Actor, tile.X, tile.Y) <= ExecutionManager.TargetDiscoveryRadius),
+            "the hoed tiles inside the radius report their state in the family that owns it, instead of disappearing "
+            + "from the observation");
     }
 
     /// <summary>
@@ -192,10 +213,14 @@ public sealed class SoilTilePublicationTests
             bareNeedingWork.Length,
             bare.Count);
 
-        worked.Select(row => (row.X, row.Y)).Should().BeEquivalentTo(
-            block, "tilling a tile does not remove it: the worked block answers the same {0} rows", block.Count);
-        workedOmitted.Should().Be(0, "and the bound took nothing of it either");
-        worked.Should().OnlyContain(row => row.HoeDirt, "every row states which of the two states its tile is in");
+        worked.Should().BeEmpty(
+            "the worked block is not ground the Hoe admits, and the site family is nothing but that admission: "
+            + "rows still published after every tile was hoed: {0}",
+            worked.Count);
+        workedOmitted.Should().Be(0, "and the empty answer is a measurement, not a truncation");
+        IReadOnlyList<BridgeHoeDirtTarget> workedTiles = FarmhandTargetDiscovery.DiscoverHoeDirtTargets(harness.Actor);
+        workedTiles.Select(row => (row.X, row.Y)).Should().BeEquivalentTo(
+            block, "the worked block answers the same {0} rows in the family that owns its state", block.Count);
         string stillTillable = string.Join(", ", workedNeedingWork.Select(tile => $"({tile.X},{tile.Y})"));
         workedNeedingWork.Should().BeEmpty(
             "soilTiles publishes a worked tile as the record of work done and the target of plant_seed, so a row may be "

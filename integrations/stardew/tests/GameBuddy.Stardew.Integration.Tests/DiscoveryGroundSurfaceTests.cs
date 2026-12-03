@@ -57,8 +57,8 @@ public sealed class DiscoveryGroundSurfaceTests
         var exclusions = new DiscoveryExclusionRecorder();
 
         var published = new List<(string Family, int X, int Y, string Surface, string? Owner)>();
-        foreach (BridgeClearHoeDirtTarget row in FarmhandTargetDiscovery.DiscoverClearHoeDirtTargets(world.Actor, surfaces))
-            published.Add(("clearHoeDirtTargets", row.X, row.Y, row.Surface, row.SurfaceOwner));
+        foreach (BridgeHoeDirtTarget row in FarmhandTargetDiscovery.DiscoverHoeDirtTargets(world.Actor, surfaces))
+            published.Add(("hoeDirtTargets", row.X, row.Y, row.Surface, row.SurfaceOwner));
         foreach (BridgeCropTarget row in FarmhandTargetDiscovery.DiscoverCropTargets(world.Actor, exclusions, surfaces))
             published.Add(("cropTargets", row.X, row.Y, row.Surface, row.SurfaceOwner));
         foreach (BridgeFertilizerTarget row in FarmhandTargetDiscovery.DiscoverFertilizerTargets(world.Actor, surfaces))
@@ -67,7 +67,7 @@ public sealed class DiscoveryGroundSurfaceTests
         published.Select(row => row.Family).Distinct().Should().BeEquivalentTo(
             new[]
             {
-                "clearHoeDirtTargets",
+                "hoeDirtTargets",
                 "cropTargets",
                 "fertilizerTargets",
             },

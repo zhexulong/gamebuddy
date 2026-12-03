@@ -1385,7 +1385,7 @@ namespace GameBuddy.Stardew.Integration.Tests;
             this.Farm.terrainFeatures[new Vector2(x, y)] = new StardewValley.TerrainFeatures.Grass(1, 4);
 
         /// <summary>
-        /// A hoedirt tile with NO crop - the subject `DiscoverClearHoeDirtTargets` publishes and the state
+        /// A hoedirt tile with NO crop - the subject `DiscoverHoeDirtTargets` publishes and the state
         /// `DiscoverSeedTargets`/`DiscoverFertilizerTargets` both require.
         ///
         /// <c>HoeDirt</c>'s own `state` NetField is what `HoeDirt.cs` reads, and `crop` is a plain field the shipped
@@ -1857,7 +1857,7 @@ namespace GameBuddy.Stardew.Integration.Tests;
                     this.PutToolInPackSlot(0, typeof(StardewValley.Tools.Axe), "(T)Axe", upgradeLevel: 0);
                     this.StandAt(2, 2);
                     break;
-                case "clearHoeDirtTargets": this.PutToolInPackSlot(0, typeof(StardewValley.Tools.Pickaxe), "(T)Pickaxe", upgradeLevel: 0); this.PlaceEmptyHoeDirt(x: 3, y: 2); this.StandAt(2, 2); break;
+                case "hoeDirtTargets": this.PutToolInPackSlot(0, typeof(StardewValley.Tools.Pickaxe), "(T)Pickaxe", upgradeLevel: 0); this.PlaceEmptyHoeDirt(x: 3, y: 2); this.StandAt(2, 2); break;
                 case "shakeTreeTargets": this.PlaceSeededTree(x: 3, y: 2); this.StandAt(2, 2); break;
                 case "wildTreeSaplingTargets": this.Farm.terrainFeatures[new Vector2(3, 2)] = new StardewValley.TerrainFeatures.Tree("1", 0); this.StandAt(2, 2); break;
                 case "bushTargets":
@@ -1918,7 +1918,7 @@ namespace GameBuddy.Stardew.Integration.Tests;
             "itemTargets" => "DiscoverItemTargets",
             "forageTargets" => "DiscoverForageTargets",
             "seedTargets" => "DiscoverSeedTargets",
-            "clearHoeDirtTargets" => "DiscoverClearHoeDirtTargets",
+            "hoeDirtTargets" => "DiscoverHoeDirtTargets",
             "shakeTreeTargets" => "DiscoverShakeTreeTargets",
             "bushTargets" => "DiscoverBushTargets",
             "fruitTreeTargets" => "DiscoverFruitTreeTargets",

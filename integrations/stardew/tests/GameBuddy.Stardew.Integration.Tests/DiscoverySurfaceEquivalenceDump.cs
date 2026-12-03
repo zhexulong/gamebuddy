@@ -43,7 +43,7 @@ public sealed class DiscoverySurfaceEquivalenceDump
         "forageTargets",
         "warps",
         "toolSlots",
-        "clearHoeDirtTargets",
+        "hoeDirtTargets",
         "shakeTreeTargets",
         "bushTargets",
         "petTargets",

@@ -52,7 +52,7 @@ public sealed class PublishedTargetTileAddressabilityTests
     private static readonly string[] OrdinaryFarmContents =
     {
         "weedTargets", "rockSourceTargets", "treeChopSourceTargets", "treeStumpTargets", "grassTargets",
-        "cropTargets", "cropTargets", "seedTargets", "clearHoeDirtTargets",
+        "cropTargets", "cropTargets", "seedTargets", "hoeDirtTargets",
         "forageTargets", "itemTargets", "chests", "npcRelationshipTargets", "treeSaplingTargets",
     };
 
@@ -89,8 +89,10 @@ public sealed class PublishedTargetTileAddressabilityTests
 
         measured.Unusable.Should().BeEmpty(
             "a row must name a cell a body can be sent to: " + measured.Line);
-        measured.Examined.Should().BeGreaterThan(20,
-            "an examination this small has watched too little to say anything: " + measured.Line);
+        measured.Examined.Should().BeGreaterThanOrEqualTo(
+            OrdinaryFarmContents.Distinct(StringComparer.Ordinal).Count(),
+            "an examination this small has watched too little to say anything: every family this fixture populates owes "
+            + "at least one examined row - " + measured.Line);
         measured.SourcesExamined.Should().Be(TilePublishingDiscoveries().Count,
             "the population is the assembly's own discovery sources: " + measured.Line);
     }

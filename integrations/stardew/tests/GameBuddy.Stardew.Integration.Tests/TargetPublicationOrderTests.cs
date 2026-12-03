@@ -28,7 +28,7 @@ public sealed class TargetPublicationOrderTests
     {
         "DiscoverRockSourceTargets",
         "DiscoverWeedTargets",
-        "DiscoverClearHoeDirtTargets",
+        "DiscoverHoeDirtTargets",
         "DiscoverCropTargets",
         "DiscoverCropTargets",
         "DiscoverForageTargets",
