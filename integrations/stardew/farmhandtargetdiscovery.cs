@@ -1701,6 +1701,15 @@ internal sealed partial class FarmhandTargetDiscovery
     /// harvest facts stay on `cropTargets`.
     /// </para>
     /// </summary>
+    /// <summary>
+    /// THE CROP'S IDENTITY, from the three fields the engine can name it by. `netSeedIndex` is the planted seed and
+    /// `indexOfHarvest` the thing it yields; a FORAGE crop sets NEITHER - it names itself in `whichForageCrop` - so reading
+    /// only the first two published `crop: true` with no id, which the wire's own `crop => cropId` rule refuses. Measured
+    /// 2026-12-04 on a live save: the snapshot was rejected as `invalid_snapshot:hoeDirtTargets` and the bridge dropped.
+    /// </summary>
+    private static string? CropIdentity(StardewValley.Crop? crop) =>
+        crop?.netSeedIndex.Value ?? crop?.indexOfHarvest.Value ?? crop?.whichForageCrop.Value;
+
     internal static IReadOnlyList<BridgeHoeDirtTarget> DiscoverHoeDirtTargets(Farmer player, GroundSurface? surfaces = null)
     {
         GameLocation? location = player.currentLocation;
@@ -1725,7 +1734,7 @@ internal sealed partial class FarmhandTargetDiscovery
                 (int)pair.Key.Y,
                 Watered: dirt.isWatered(),
                 Crop: dirt.crop is not null,
-                CropId: dirt.crop?.netSeedIndex.Value ?? dirt.crop?.indexOfHarvest.Value,
+                CropId: CropIdentity(dirt.crop),
                 FertilizerId: string.IsNullOrWhiteSpace(fertilizer) ? null : fertilizer,
                 ground.Surface,
                 ground.Owner));
