@@ -1,6 +1,5 @@
+import { DISMISSIBLE_MODAL_TYPES, formatGameClock, seasonName } from "./game-world-vocabulary.js";
 import type { Snapshot } from "./protocol.js";
-import { seasonName } from "./game-world-vocabulary.js";
-import { formatGameClock } from "./game-world-vocabulary.js";
 
 const GAME_SNAPSHOT_PROJECTION_SCHEMA = "gamebuddy-game-snapshot-projection/v1" as const;
 /** The projection is smaller than the bridge frame and remains safe to attach to a turn batch. */
@@ -177,18 +176,6 @@ function pendingLevelUpSummary(snapshot: Snapshot): string {
   if (!Array.isArray(pending) || pending.length === 0) return "";
   return ` (pendingLevelUps: ${pending.join(", ")})`;
 }
-
-const DISMISSIBLE_MODAL_TYPES = new Set([
-  "DialogueBox",
-  "ItemGrabMenu",
-  "GameMenu",
-  "MineElevatorMenu",
-  "CraftingPage",
-  "ForgeMenu",
-  "MuseumMenu",
-  "TailoringMenu",
-  "ShippingMenu",
-]);
 
 function modalGuidanceLine(snapshot: Snapshot, movement: MovementContextProjection): string {
   const modal = movement.holdingModal!;
@@ -477,7 +464,7 @@ function openedBy(actionOwned: boolean | null): string {
 }
 
 function boundedAge(sampledAtMs: number, nowMs: number): number {
-  if (!Number.isFinite(sampledAtMs) || !Number.isFinite(nowMs)) return 0;
+  if (!(Number.isFinite(sampledAtMs) && Number.isFinite(nowMs))) return 0;
   return Math.min(MAX_SNAPSHOT_AGE_MS, Math.max(0, Math.trunc(nowMs - sampledAtMs)));
 }
 

@@ -231,6 +231,41 @@ test("body_state_names_a_way_out: the holder's own detail is named when the wire
   assert.ok(noDetail.includes("持有: modal ·"), `a null detail adds nothing rather than a placeholder: ${noDetail}`);
 });
 
+test("body_state_names_a_way_out: clearable modals state takeover yes and never tell her next_turn", () => {
+  for (const modalType of ["LevelUpMenu", "DialogueBox", "ShopMenu", "ItemGrabMenu", "ShippingMenu"]) {
+    const zhLine = formatBodyState(
+      {
+        actionable: false,
+        actorDispositionKind: "modal",
+        actorDispositionDetail: modalType,
+        actorDispositionActionOwned: false,
+      },
+      true,
+    );
+    assert.ok(
+      zhLine.includes("可由指令接管: 是"),
+      `${modalType} has a modal action and must not claim 可由指令接管: 否: ${zhLine}`,
+    );
+    assert.equal(
+      zhLine.includes("下一回合"),
+      false,
+      `${modalType} blocks the world clock and must never tell her 下一步: 下一回合: ${zhLine}`,
+    );
+
+    const enLine = formatBodyState(
+      {
+        actionable: false,
+        actorDispositionKind: "modal",
+        actorDispositionDetail: modalType,
+        actorDispositionActionOwned: false,
+      },
+      false,
+    );
+    assert.ok(enLine.includes("command can take over: yes"), `${modalType} EN must state takeover yes: ${enLine}`);
+    assert.equal(enLine.includes("later turn"), false, `${modalType} EN must not say later turn: ${enLine}`);
+  }
+});
+
 test("body_state_names_a_way_out: a kind this table has not met stays unknown instead of invented", () => {
   // The population is the wire's enum, so this is about a FUTURE member: the Mod adds a kind, the schema carries it,
   // and this line must say it cannot tell rather than guess a hold the Mod never stated.

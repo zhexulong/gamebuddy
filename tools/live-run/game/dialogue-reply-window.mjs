@@ -24,7 +24,7 @@
  * So the window is 150s, and the environment can move it for an experiment without editing either lane.
  * </p>
  */
-export const DIALOGUE_REPLY_WINDOW_MS = Number(process.env.GAMEBUDDY_DIALOGUE_REPLY_WINDOW_MS ?? 210_000);
+export const DIALOGUE_REPLY_WINDOW_MS = Number(process.env.GAMEBUDDY_DIALOGUE_REPLY_WINDOW_MS ?? 240_000);
 
 /**
  * The same window, for a caller that must not exceed a slice's own remaining budget.

@@ -9,8 +9,8 @@ test("one window serves both Game lanes, and it is a wait rather than a zero", (
   assert.ok(Number.isFinite(DIALOGUE_REPLY_WINDOW_MS));
   if (!process.env.GAMEBUDDY_DIALOGUE_REPLY_WINDOW_MS) {
     assert.ok(
-      DIALOGUE_REPLY_WINDOW_MS >= 150_000,
-      `default window (${DIALOGUE_REPLY_WINDOW_MS}ms) must cover a multi-tool SeedShop turn + provider latency tail (128s measured)`,
+      DIALOGUE_REPLY_WINDOW_MS >= 240_000,
+      `default window (${DIALOGUE_REPLY_WINDOW_MS}ms) must cover a long farming/tilling programme tail + provider latency (211.8s measured in dd38d740)`,
     );
   }
 });

@@ -624,10 +624,28 @@ export function formatRipeCrops(
  * ending it can lift (a cutscene, a day transition, a faint), and `unknown` is the honest answer when the snapshot
  * publishes no holder.
  */
-export type BodyWayForward = "await_settlement" | "retry_now" | "next_turn" | "unknown";
+export type BodyWayForward = "await_settlement" | "retry_now" | "clear_modal" | "next_turn" | "unknown";
 
 /** One hold as the line renders it: what the wire names, whether a command can take the body, and what to do next. */
 type BodyHold = Readonly<{ takeover: boolean | undefined; next: BodyWayForward }>;
+
+export const DISMISSIBLE_MODAL_TYPES: ReadonlySet<string> = new Set([
+  "DialogueBox",
+  "ItemGrabMenu",
+  "GameMenu",
+  "MineElevatorMenu",
+  "CraftingPage",
+  "ForgeMenu",
+  "MuseumMenu",
+  "TailoringMenu",
+  "ShippingMenu",
+]);
+
+export const ACTION_CLEARABLE_MODAL_TYPES: ReadonlySet<string> = new Set([
+  "LevelUpMenu",
+  "ShopMenu",
+  ...DISMISSIBLE_MODAL_TYPES,
+]);
 
 /**
  * The way out of each hold, keyed on the wire's closed `actorDispositionKind` set (`WorldModel.KindForWire`).
@@ -654,12 +672,16 @@ const BODY_HOLDS: Readonly<Record<string, BodyHold>> = Object.freeze({
 /** The modal an execution of ours opened: it is being closed by that execution, so waiting is the way forward. */
 const MODAL_OWNED_BY_ACTION: BodyHold = Object.freeze({ takeover: false, next: "await_settlement" });
 
+/** An unowned modal with a dedicated modal-clearing command (`respond_level_up`, `answer_dialogue`, `dismiss_modal`, `shop_purchase`). */
+const MODAL_CLEARABLE_BY_ACTION: BodyHold = Object.freeze({ takeover: true, next: "clear_modal" });
+
 /** The hold nothing names: the snapshot says the body is not actionable and does not say what holds it. */
 const BODY_HOLD_UNKNOWN: BodyHold = Object.freeze({ takeover: undefined, next: "unknown" });
 
 export const BODY_WAY_FORWARD_ZH: Readonly<Record<BodyWayForward, string>> = Object.freeze({
   await_settlement: "等结算",
   retry_now: "重试可行",
+  clear_modal: "响应弹窗可解除",
   next_turn: "下一回合",
   unknown: "未知",
 });
@@ -667,6 +689,7 @@ export const BODY_WAY_FORWARD_ZH: Readonly<Record<BodyWayForward, string>> = Obj
 export const BODY_WAY_FORWARD_EN: Readonly<Record<BodyWayForward, string>> = Object.freeze({
   await_settlement: "await settlement",
   retry_now: "retry is possible",
+  clear_modal: "modal action clears it",
   next_turn: "later turn",
   unknown: "unknown",
 });
@@ -686,6 +709,21 @@ export const BODY_WAY_FORWARD_EN: Readonly<Record<BodyWayForward, string>> = Obj
  * a kind this table has not met renders its own name and `未知` rather than a guessed hold, so a Mod that adds one is
  * visible in the line instead of silently mistranslated.
  */
+function resolveBodyHold(
+  named: string,
+  source: Partial<Pick<Snapshot, "actorDispositionDetail" | "actorDispositionActionOwned">>,
+): BodyHold | undefined {
+  if (named !== "modal") return BODY_HOLDS[named];
+  if (source.actorDispositionActionOwned === true) return MODAL_OWNED_BY_ACTION;
+  if (
+    typeof source.actorDispositionDetail === "string" &&
+    ACTION_CLEARABLE_MODAL_TYPES.has(source.actorDispositionDetail)
+  ) {
+    return MODAL_CLEARABLE_BY_ACTION;
+  }
+  return BODY_HOLDS.modal;
+}
+
 export function formatBodyState(
   source: Partial<
     Pick<
@@ -721,8 +759,7 @@ export function formatBodyState(
       zh,
     );
   }
-  const hold =
-    named === "modal" && source.actorDispositionActionOwned === true ? MODAL_OWNED_BY_ACTION : BODY_HOLDS[named];
+  const hold = resolveBodyHold(named, source);
   const detail = source.actorDispositionDetail;
   const holder = typeof detail === "string" && detail.length > 0 ? `${named}/${detail}` : named;
   // A KIND THIS TABLE HAS NOT MET: the kind is named, and the half that cannot answer says so.
@@ -2532,7 +2569,7 @@ export function selectObservedRows(
       );
       continue;
     }
-    const placeable = placedTargetTiles(value, ROW_STATE_FIELDS[family]);
+    const placeable = placedTargetTiles(value, ROW_STATE_FIELDS[family], ROW_KIND_WORDS[family], family);
     const picked = placeable.filter((tile) => admits(family, tile));
     for (const tile of picked) tilesWithRows.add(tileKey(tile.x, tile.y));
     const unplaced = value.length - placeable.length;
@@ -3183,7 +3220,7 @@ export function selectionDisagreements(
   for (const kind of answer.kinds) {
     const family = (snapshot as unknown as Record<string, unknown>)[kind.kind];
     const value = Array.isArray(family) ? family : [];
-    const placeable = placedTargetTiles(value, ROW_STATE_FIELDS[kind.kind]);
+    const placeable = placedTargetTiles(value, ROW_STATE_FIELDS[kind.kind], ROW_KIND_WORDS[kind.kind], kind.kind);
     const admits = admissions.get(kind.kind);
     const recount =
       admits === undefined
