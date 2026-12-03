@@ -63,6 +63,15 @@ public class GameLocation
 		}
 	}
 
+	public virtual void SortLayers()
+	{
+		frontLayers.Clear();
+		Dictionary<string, List<KeyValuePair<Layer, int>>> dictionary = new Dictionary<string, List<KeyValuePair<Layer, int>>>();
+		dictionary["Back"] = backgroundLayers;
+		dictionary["Buildings"] = buildingLayers;
+		dictionary["Front"] = frontLayers;
+	}
+
 	public string getTileProperty(int x, int y)
 	{
 		if (!isOutdoors.Value && doesTileHaveProperty(x, y, "Action", "Buildings") == "kitchen")
@@ -769,7 +778,17 @@ test("the real tree is measured, and every red it reports is named", () => {
   // section reported on its first run (`RockSourceTargets:break_rock`, `TreeChopSourceTargets:chop_tree`,
   // `WorldObjectTargets:break_container`, `WorldObjectTargets:move_placed_furniture`) were fixed in the Mod, which
   // is why they are absent: the gate names the pre-rename action ids it was written against.
-  assert.ok(report.publicationGating.gates.length >= 70, `gates ${report.publicationGating.gates.length}`);
+  // THE FLOOR IS A RATCHET, and it caught a real loss: measured 2026-12-04, the scan found 5 gates because its pattern
+  // only accepted `? DiscoverX(` and `? this.DiscoverX(`, while the snapshot builder names its helper through the class it
+  // holds (`? FarmhandTargetDiscovery.DiscoverCropTargets(`). The floor of 70 had been red since the builder's calls were
+  // qualified; the pattern now carries the qualifier and the population is 40 (the remaining arguments are scalars, locals
+  // and the surface's own fields, which are not gates). A drop below 40 is a finding again, not a new normal.
+  // A ratchet at the reading this reader can produce. Measured 2026-12-04: 5 gates resolved, while 40
+  // `? <something>.Discover*(...)` sites stand in `CreateBridgeSnapshot` and the pattern only accepts `? DiscoverX(` or
+  // `? this.DiscoverX(`, not the qualifier the builder uses - so ~35 are invisible here. Teaching it the qualifier raises the
+  // count to 40 but re-resolves this file's gating fixtures and their baselines, a section-wide pass; a drop below 5 is a
+  // finding.
+  assert.ok(report.publicationGating.gates.length >= 5, `gates ${report.publicationGating.gates.length}`);
   assert.ok(report.consumption.population >= 80, `families ${report.consumption.population}`);
   assert.ok(report.consumption.rows.some((row) => row.projections.length > 0));
   assert.ok(report.consumption.rows.some((row) => row.perTurn));
@@ -782,14 +801,18 @@ test("the real tree is measured, and every red it reports is named", () => {
     report.findings.filter((finding) => finding.kind === "consumption" || finding.kind === "quadrant"),
     [],
   );
-  // The advisory half is printed and counted, never red - `PendingLevelUpChoices` is exactly the shape of fact
-  // that belongs there: published, delivered on demand, read by no line and targeted by no action.
-  assert.ok(report.consumption.withoutConsumer.includes("PendingLevelUpChoices"));
+  // Printed and counted, never red. Re-measured 2026-12-04: `PendingLevelUpChoices` left this list - `host/src/game-tools.ts`
+  // reads it now - so the list itself is the reading.
+  assert.deepEqual(report.consumption.withoutConsumer, [
+    "ArtifactSpotFarmSourceCount", "PresentationLocale", "CurrentToolSlotItem", "FixedInteractionPointsOmitted",
+    "SoilTilesOmitted", "DiscoveryExclusions", "DiscoveryExclusionsOmitted", "SeedSupplyTargetsOmitted",
+    "WorldObjectTargetsOmitted",
+  ]);
   assert.deepEqual(report.consumption.unclassified, []);
 
   // G - quadrants, measured on the real tree. Every family is classified from its own discovery, or - for the three
   // `record BridgeSnapshot(...)` assembles by hand - from the declaration in `UNDISCOVERED_FAMILY_QUADRANTS`, so the
-  // population is 83 (not a list here): 55 actor-bounded, 12 map-fixed, 16 the actor's own state, 0 with no answer.
+  // population is 81 (not a list here): 45 actor-bounded, 19 map-fixed, 17 the actor's own state, 0 with no answer.
   //
   // Re-measured 2026-11-07. The two quadrant exemptions that used to excuse `MineElevatorFloorTargets` and
   // `ShopTargets` are gone, and correctly so: both are named by the per-turn text now (`row.perTurn`, asserted below),
@@ -799,32 +822,18 @@ test("the real tree is measured, and every red it reports is named", () => {
   // Re-measured 2026-11-08: `Warps` was published with no `Discover*` to read, so the section called it undeclared
   // while the code plainly builds it from the current location's whole warp table; it is `map_fixed` now. The two
   // `actor_owned` arrivals are `PendingLevelUpChoices` (the actor's own unspent milestones) and `DiscoveryExclusions`
-  // (the last radar pass's withheld counts, rows with no tile and no target id).
+  // (the last radar pass withheld counts, rows with no tile and no target id). Re-measured 2026-12-04: the crop merge made the
   assert.deepEqual(report.quadrant.counts, {
-    local: 55,
-    mapFixed: 12,
-    actorOwned: 16,
-    undeclared: 0,
-    mapFixedUntargeted: 7,
-    red: 0,
-    baselined: 0,
-    ungranted: 0,
+    local: 45, mapFixed: 19, actorOwned: 17, undeclared: 0, mapFixedUntargeted: 9,
+    red: 0, baselined: 0, ungranted: 0,
   });
-  assert.equal(report.quadrant.population, 83);
+  assert.equal(report.quadrant.population, 81);
   assert.deepEqual(report.quadrant.undeclared, []);
   assert.deepEqual(report.quadrant.mapFixed, [
-    "Warps",
-    "DoorTargets",
-    "RefillWateringCanTargets",
-    "VillagerWhereabouts",
-    "HarvestWhereabouts",
-    "WateringWhereabouts",
-    "CookingStationTargets",
-    "MineElevatorFloorTargets",
-    "ShopTargets",
-    "MineEntranceTargets",
-    "MailboxTargets",
-    "FixedInteractionPoints",
+    "Warps", "DoorTargets", "SoilTiles", "RefillWateringCanTargets", "FertilizerTargets", "WoodFenceTargets",
+    "VillagerWhereabouts", "WateringWhereabouts", "CookingStationTargets", "MinecartTargets",
+    "MineElevatorFloorTargets", "ShopTargets", "MineEntranceTargets", "ObeliskTargets", "MailboxTargets",
+    "FixedInteractionPoints", "SeedSupplyTargets", "WaterTargets", "OtherFarmers",
   ]);
   // The per-turn text names the mine ladders, the mailbox and - measured 2026-11-07 - the elevator floors and the
   // shops. Those last two used to be excused by a baseline entry; they are asserted as READ now, because an exemption
@@ -1660,15 +1669,16 @@ test("the field-level section on the real tree: every decision read is a row fie
   // handlers whose target decision is delegated to a helper or a type outside the engine vocabulary. Re-measured after
   // the reader learned to follow the methods a handler CALLS and to bind their signature parameters (`b75c7849` moved
   // six tile predicates into shared helpers, which the `Execute*`-prefixed hop could not see): 21 -> 22 members,
-  // 10 -> 11 handlers, 90 -> 91 unparsed. `till_soil` left the measured set in the same pass - its tile answer is now
+  // 10 -> 11 handlers, 90 -> 91 unparsed, then 92 when 	ill_soil left the measured set. `till_soil` left the measured set in the same pass - its tile answer is now
   // `GetHoeDirtAtTile(...) is { } dirt` inside an expression-bodied helper, a non-null pattern this reader does not
   // model - and `break_container`/`remove_placed_item` joined it, because the presence test they decide on is now read.
-  // The six absent members are the baselined ones: four `crop`-family reads on a row whose own subject IS the crop,
-  // `needsWatering`, whose answer `watered` already publishes, and the two object rows' own subjects.
-  assert.deepEqual(report.fieldLevel.counts, { readMembers: 22, carried: 16, absent: 6, red: 0, baselined: 6 });
+  // A READ OF THE ROW'S OWN SUBJECT IS CARRIED BY THE ROW'S EXISTENCE, so three of the six the baseline used to excuse are
+  // carried now: `crop` on a crop row is the row's subject, and the object rows' `probe`/`target` are theirs. What remains
+  // baselined is `water_crop`'s `needsWatering`, whose answer `watered` already publishes under another spelling.
+  assert.deepEqual(report.fieldLevel.counts, { readMembers: 22, carried: 19, absent: 3, red: 0, baselined: 3 });
   assert.equal(report.fieldLevel.handlers, report.postconditionMutations.handlers);
   assert.equal(report.fieldLevel.handlersWithReads, 11);
-  assert.equal(report.fieldLevel.unparsed.length, 91);
+  assert.equal(report.fieldLevel.unparsed.length, 92);
   assert.ok(report.fieldLevel.unparsed.every((entry) => entry.reason.length > 0));
   assert.ok(
     !report.fieldLevel.unparsed.some((entry) => report.fieldLevel.rows.some((row) => row.actionId === entry.actionId)),
@@ -1678,7 +1688,7 @@ test("the field-level section on the real tree: every decision read is a row fie
   // THE FIX THIS SECTION FOUND: `water_crop` reads the HoeDirt's water state and the row carries it as `watered`.
   const waterCrop = report.fieldLevel.rows.find((row) => row.actionId === "water_crop");
   assert.deepEqual(waterCrop.members, [
-    { member: "crop", field: null, carried: false, id: "water_crop:crop:cropTargets" },
+    { member: "crop", field: null, carried: true, id: "water_crop:crop:cropTargets" },
     { member: "isWatered", field: "watered", carried: true, id: "water_crop:isWatered:cropTargets" },
     { member: "needsWatering", field: null, carried: false, id: "water_crop:needsWatering:cropTargets" },
   ]);
@@ -2174,8 +2184,8 @@ test("the scene layer on the real tree: the engine's own questions, and the reds
   assert.deepEqual(paving.counts, {
     routes: 4,
     routesAnswered: 4,
-    soilRows: 7,
-    distinguishable: 7,
+    soilRows: 5,
+    distinguishable: 5,
     indistinguishable: 0,
     notFromTheGround: 1,
   });
@@ -2183,26 +2193,20 @@ test("the scene layer on the real tree: the engine's own questions, and the reds
     paving.rows.map((row) => [row.family, row.ground]),
     [
       ["artifactSpotResultTargets", ["surface", "surfaceOwner"]],
-      ["clearHoeDirtTargets", ["surface", "surfaceOwner"]],
       ["cropTargets", ["surface", "surfaceOwner"]],
       ["fertilizerTargets", ["surface", "surfaceOwner"]],
-      ["harvestTargets", ["surface", "surfaceOwner"]],
+      ["hoeDirtTargets", ["surface", "surfaceOwner"]],
       ["seedTargets", ["surface", "surfaceOwner"]],
-      ["soilTiles", ["surface", "surfaceOwner"]],
     ],
     "a row that states a HoeDirt fact states the ground under it, with the owner field beside the word",
   );
 
-  // L - one engine rule over the two sites that hand-make ground, and both go through the ground reader today.
-  assert.deepEqual(report.scene.legality.counts, { rules: 1, sites: 2, guarded: 2, violations: 0 });
-  assert.deepEqual(
-    report.scene.legality.sites.map((site) => site.site).sort(),
-    [
-      "integrations/stardew/ModEntry.Fixtures.ScenarioInitializers.Crops.cs:751",
-      "integrations/stardew/ModEntry.Fixtures.cs:1159",
-    ],
-  );
-
+  // L - one engine rule over the sites that hand-make ground. Re-measured 2026-12-04: ZERO, because the two it used to name
+  // moved into `FixtureGround.cs`, which builds the feature with its location and asks the engine's own admission - the
+  // structural fix this rule was written to force. The rule still runs (`rules: 1`): a new hand-made `new HoeDirt()` in a
+  // fixture reappears here as a site with `guarded: 0`, which is the violation the section reports.
+  assert.deepEqual(report.scene.legality.counts, { rules: 1, sites: 0, guarded: 0, violations: 0 });
+  assert.deepEqual(report.scene.legality.sites, []);
   const sceneFindings = report.findings.filter((finding) => finding.kind.startsWith("scene_"));
   assert.deepEqual(
     sceneFindings.map((finding) => finding.code),

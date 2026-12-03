@@ -1652,7 +1652,7 @@ export const TILE_CHANNELS = Object.freeze([
   }),
   Object.freeze({
     id: "Front",
-    engine: { file: "GameLocation.cs", site: 'GameLocation.hasTileAt (layer "Front" foreground draw/occlusion)', evidence: /hasTileAt\([^;\n]{0,120}?"Front"/u },
+    engine: { file: "GameLocation.cs", site: 'GameLocation.SortLayers (`dictionary["Front"] = frontLayers`), the group hasTileAt/getTileIndexAt read by layer name', evidence: /\[\s*"Front"\s*\]\s*=\s*frontLayers/u },
     reads: Object.freeze([/GetLayer\(\s*"Front"\s*\)/u, /hasTileAt\([^;\n]{0,120}?"Front"/u, /doesTileHaveProperty\([^;\n]{0,160}?"Front"/u]),
   }),
 ]);
@@ -2853,6 +2853,19 @@ export function modRowFields(models, definition) {
 const lowerFirst = (name) => name[0].toLowerCase() + name.slice(1);
 
 /**
+ * The engine type a published row IS, or `null` when the schema's row definition names no engine type.
+ *
+ * `cropTarget` is the projection of `Crop` and `hoeDirtTarget` of `HoeDirt`; the vocabulary this module already carries
+ * (`ENGINE_TARGET_TYPES`) is the test, so a row definition naming one of them answers, and `treeChopSourceTarget` answers
+ * `null` and keeps every read it had.
+ */
+function rowSubjectType(definition) {
+  if (typeof definition !== "string" || definition.length === 0) return null;
+  const modelled = definition.replace(/Target$/u, "").toLowerCase();
+  return ENGINE_TARGET_TYPES.find((type) => type.toLowerCase() === modelled) ?? null;
+}
+
+/**
  * The spellings a read member and a row field may share.
  *
  * `lowerFirst` is the serializer's own crossing. An ACCESSOR prefix is stripped when a capital letter follows it, which
@@ -2945,7 +2958,16 @@ export function fieldLevelCoverage({
     const members = read.members.map((member) => {
       const spellings = memberSpellings(member);
       const field = row.fields.find((candidate) => spellings.has(candidate)) ?? null;
-      return { member, field, carried: field !== null, id: `${actionId}:${member}:${key}` };
+      // A READ OF THE ROW'S OWN SUBJECT IS CARRIED BY THE ROW'S EXISTENCE. `harvest_crop` decides `soil.crop is null` and
+      // `scythe_crop` reads `dirt.crop.dead`; in both, `crop` is the row's subject - the row it is handed is
+      // `BridgeCropTarget`, whose record IS the crop - so a `crop` field would restate the subject inside itself.
+      //
+      // Measured 2026-12-04: the crop merge moved those handlers from `harvestTargets` to `cropTargets`, and the reads the
+      // baseline had excused with exactly this argument became findings claiming a fact had fallen off the row. Only the
+      // row's OWN type counts, so a read of another engine value through the same handler is still absent.
+      const subject = rowSubjectType(row.definition);
+      const subjectRead = subject !== null && spellings.has(lowerFirst(subject));
+      return { member, field, carried: field !== null || subjectRead, id: `${actionId}:${member}:${key}` };
     });
     readings.push({ actionId, family: key, row: row.definition, members });
   }

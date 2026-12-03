@@ -134,21 +134,6 @@
     },
     {
       "kind": "field",
-      "id": "harvest_crop:crop:harvestTargets",
-      "reason": "`BridgeHarvestTarget` is a crop row: `crop` is the row's own subject and `cropId` names it, so the handler's null test restates the row's existence rather than asking for a field the row could carry"
-    },
-    {
-      "kind": "field",
-      "id": "scythe_crop:crop:harvestTargets",
-      "reason": "`BridgeHarvestTarget` is a crop row: `crop` is the row's own subject and `cropId` names it, so the handler's null test restates the row's existence rather than asking for a field the row could carry"
-    },
-    {
-      "kind": "field",
-      "id": "water_crop:crop:cropTargets",
-      "reason": "`BridgeCropTarget` is a crop row: `crop` is the row's own subject and `cropId` names it, so the handler's null test restates the row's existence rather than asking for a field the row could carry"
-    },
-    {
-      "kind": "field",
       "id": "water_crop:needsWatering:cropTargets",
       "reason": "`watered` publishes the same fact: a row is published only after `HoeDirt.needsWatering()` held, and `watered: false` states that half of it in the row itself, so the predicate's own name is the only thing missing"
     },

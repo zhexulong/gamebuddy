@@ -10,6 +10,7 @@ import {
   SELECTOR_VERDICTS,
   assertRemainingReport,
   buildVerdictIndex,
+  fieldLevelCoverage,
   groupMethodUnits,
   groupSelectors,
   reconcile,
@@ -543,5 +544,124 @@ test("CLI：缺 --remaining 报参数错误，且提示指向 remaining report",
       { encoding: "utf8", cwd: ROOT },
     ),
     (error) => /--remaining is required/.test(error.stderr) && /remaining-actions-report output/.test(error.stderr),
+  );
+});
+
+/* ------------------------------------------------------------------------------------------------ *
+ * H - the row's own subject.
+ *
+ * The two cases below pin the rule that replaced three baseline entries in the observation-gap ratchet: a handler that reads
+ * the engine value its row IS (`crop` on a `BridgeCropTarget`, either null-tested or read through to `crop.dead`) decides
+ * about the row's existence, and a `crop` field would restate the subject inside itself. A read of ANY OTHER engine value
+ * through the same handler is still a fact the row does not carry, which is the second case.
+ * ------------------------------------------------------------------------------------------------ */
+
+const CROP_ROW_FIELDS = Object.freeze({ targetId: {}, x: {}, y: {}, cropId: {}, displayName: {} });
+const SUBJECT_ROW_FIELDS = Object.freeze({ ...CROP_ROW_FIELDS, dead: {} });
+
+/** The wire schema for one crop family, with exactly the fields the case gives it. */
+function cropSchema(fields) {
+  return {
+    $defs: {
+      snapshot: {
+        properties: { cropTargets: { type: "array", items: { $ref: "#/$defs/cropTarget" }, maxItems: 64 } },
+      },
+      cropTarget: { properties: fields },
+    },
+  };
+}
+
+const SUBJECT_MODELS = `
+public sealed record BridgeSnapshot(
+    IReadOnlyList<BridgeCropTarget>? CropTargets = null
+);
+
+public sealed record BridgeCropTarget(string TargetId, int X, int Y, string CropId, string DisplayName, bool Dead);
+`;
+
+const SUBJECT_HANDLER = `internal sealed class FieldActionHandler
+{
+    private LocalExecutionReceipt? Resolve(FarmhandActionRequest request) => request.ActionId switch
+    {
+        "water_crop" => this.executions.RequestLocalWaterCrop(request.RequestId, (int)(request.Args.X ?? 0), (int)(request.Args.Y ?? 0)),
+        _ => null,
+    };
+}
+`;
+
+const SUBJECT_SURFACE = { actions: [{ actionId: "water_crop", targetFamily: "cropTargets" }] };
+const SUBJECT_TARGET_FIELD = Object.freeze({ water_crop: "CropTargets" });
+
+function subjectSources(controller) {
+  const fixture = (body, path) => [{ path, source: `internal static class Fixture\n{\n${body}\n}\n` }];
+  return [
+    ...fixture(SUBJECT_HANDLER, "integrations/stardew/Handlers/FieldActionHandler.cs"),
+    ...fixture(controller, "integrations/stardew/farmhandexecutioncontroller.field.cs"),
+  ];
+}
+
+/* ------------------------------------------------------------------------------------------------ *
+ * H, continued - the row's own subject.
+ *
+ * The two cases below pin the rule that replaced three baseline entries: a handler that reads the engine value its
+ * row IS (`crop` on a `BridgeCropTarget`, either null-tested or read through to `crop.dead`) decides about the row's
+ * existence, and a `crop` field would restate the subject inside itself. A read of ANY OTHER engine value through the
+ * same handler is still a fact the row does not carry, which is the second case.
+ * ------------------------------------------------------------------------------------------------ */
+
+/** The shipped `scythe_crop` shape: the decision is `dirt.crop.dead`, so `crop` is read through, never bound by name. */
+const SUBJECT_READ_CONTROLLER = `internal sealed partial class FarmhandExecutionController
+{
+    public LocalExecutionReceipt RequestLocalWaterCrop(string requestId, int targetX, int targetY)
+    {
+        StardewValley.GameLocation location = Game1.player.currentLocation;
+        if (!location.terrainFeatures.TryGetValue(new Vector2(targetX, targetY), out StardewValley.TerrainFeatures.TerrainFeature? feature)
+            || feature is not StardewValley.TerrainFeatures.HoeDirt dirt)
+            return null;
+        if (dirt.crop is null || dirt.crop.dead)
+            return null;
+        return null;
+    }
+}
+`;
+
+test("a read of the row's own subject is carried by the row existing, not by a field", () => {
+  const sources = subjectSources(SUBJECT_READ_CONTROLLER);
+  const scan = fieldLevelCoverage({
+    sources,
+    surface: SUBJECT_SURFACE,
+    models: SUBJECT_MODELS,
+    schema: cropSchema(SUBJECT_ROW_FIELDS),
+    targetField: SUBJECT_TARGET_FIELD,
+  });
+
+  const members = scan.rows[0].members;
+  const crop = members.find((member) => member.member === "crop");
+  assert.ok(crop, `the handler reads \`crop\`, so it is a measured member: ${JSON.stringify(members)}`);
+  assert.equal(crop.carried, true, "`crop` is what a crop row IS, so its presence is the row's existence");
+  assert.equal(crop.field, null, "and no field is invented to spell it");
+  // `dead` is a field the row really does carry, so the rule did not swallow the rest of the read.
+  assert.equal(members.find((member) => member.member === "dead")?.carried, true);
+  assert.deepEqual(scan.findings, []);
+});
+
+test("a read of another engine value through the same handler is still absent from the row", () => {
+  const otherType = SUBJECT_READ_CONTROLLER.replace(
+    "if (dirt.crop is null || dirt.crop.dead)",
+    "if (dirt.crop is null || dirt.crop.dead || dirt.GetMachineData() is null)",
+  );
+  const sources = subjectSources(otherType);
+  const scan = fieldLevelCoverage({
+    sources,
+    surface: SUBJECT_SURFACE,
+    models: SUBJECT_MODELS,
+    schema: cropSchema(SUBJECT_ROW_FIELDS),
+    targetField: SUBJECT_TARGET_FIELD,
+  });
+  const absent = scan.rows[0].members.filter((member) => !member.carried).map((member) => member.member);
+  assert.deepEqual(
+    absent,
+    ["GetMachineData"],
+    "the row-subject rule carries the subject and nothing else: a machine read on a crop row is still a fact off the row",
   );
 });
