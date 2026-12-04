@@ -466,8 +466,7 @@ export const CARRIED_ITEM_ACTIONS = Object.freeze({
     because: "the piece is picked UP off the floor into the pack",
   }),
   pan_ore: Object.freeze({ spends: false, because: "the ore arrives in the pack" }),
-  pickup_forage: Object.freeze({ spends: false, because: "the forage arrives in the pack" }),
-  pickup_item: Object.freeze({ spends: false, because: "the item arrives in the pack" }),
+  pickup_item: Object.freeze({ spends: false, because: "the pickup arrives in the pack" }),
   take_pedestal_item: Object.freeze({ spends: false, because: "the pedestal hands its piece into the pack" }),
 });
 
@@ -717,7 +716,7 @@ export const TASK_PURPOSE_CRITERIA = Object.freeze({
   ),
   forage_and_trees: criterion(
     "something was picked up and a tree was shaken",
-    [step("pickup_forage"), step("shake_tree")],
+    [step("pickup_item"), step("shake_tree")],
     { ordered: false },
   ),
   craft_and_place_machine: criterion(

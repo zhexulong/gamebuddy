@@ -207,16 +207,10 @@ export const STARDEW_ACTION_ADAPTERS = Object.freeze([
   ),
   actionAdapter("till_soil", "Till a soil tile", "Use a native Hoe on a live soil target.", ["soil_tile"]),
   actionAdapter(
-    "pickup_forage",
-    "Pick up a forage target",
-    "Use the native forage interaction on a live target and verify the item enters the Farmhand inventory.",
-    ["forage"],
-  ),
-  actionAdapter(
     "pickup_item",
-    "Pick up a live item drop",
-    "Approach a live native Debris target and verify its native magnetic collection enters the Farmhand inventory.",
-    ["item_drop"],
+    "Pick up a forageable or a dropped item",
+    "Pick one loose thing off the world - a forageable plant standing on a tile or a dropped item lying on the ground - through the game's own pickup path for that kind, and verify the item enters the Farmhand inventory.",
+    ["forage", "item_drop"],
   ),
   actionAdapter("water_crop", "Water a live crop", "Use the native Watering Can on a live unwatered crop.", ["crop"]),
   actionAdapter(
@@ -732,7 +726,6 @@ export const STARDEW_ACTION_TOOL_NAMES = {
   use_mine_ladder: "stardew_use_mine_ladder",
   enter_exit: "stardew_enter_exit",
   till_soil: "stardew_till_soil",
-  pickup_forage: "stardew_pickup_forage",
   pickup_item: "stardew_pickup_item",
   water_crop: "stardew_water_crop",
   refill_watering_can: "stardew_refill_watering_can",
@@ -977,7 +970,6 @@ export const STARDEW_DESCRIPTOR_DERIVED_ACTION_IDS = Object.freeze([
   "mount_transport",
   "enter_mine",
   "enter_exit",
-  "pickup_forage",
   "pickup_item",
   "refill_watering_can",
   "plant_seed",
@@ -1455,11 +1447,6 @@ export const MOD_DESCRIPTOR_REQUIREMENTS = Object.freeze({
   mount_transport: [TILE_AND_TARGET, WRITES_EFFECT, mintsPostcondition("horse_mounted")],
   enter_mine: [TILE_AND_TARGET, WRITES_EFFECT, mintsPostcondition("mine_entered")],
   enter_exit: [publishesArguments("x", "y"), WRITES_EFFECT, mintsPostcondition("native_action_postcondition")],
-  pickup_forage: [
-    publishesArguments("x", "y", "expectedQualifiedItemId", "expectedTargetId"),
-    WRITES_EFFECT,
-    mintsPostcondition("forage_picked_up"),
-  ],
   pickup_item: [
     publishesArguments("x", "y", "expectedQualifiedItemId", "expectedTargetId"),
     WRITES_EFFECT,

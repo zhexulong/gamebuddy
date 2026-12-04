@@ -2070,23 +2070,45 @@ internal sealed partial class FarmhandTargetDiscovery
         return result;
     }
 
-    internal static IReadOnlyList<BridgeForageTarget> DiscoverForageTargets(Farmer player)
+    /// <summary>
+    /// How many rows the forage half of `itemTargets` may take, so one bounded family cannot be filled entirely by the
+    /// object layer and leave the chunks this actor mined unpublishable.
+    /// </summary>
+    private const int ForageRowBudget = 32;
+
+    /// <summary>
+    /// The <c>kind: forage</c> half of `itemTargets`: the forageable objects standing in <c>location.objects</c>, nearest
+    /// first. Kept as its own reader because the two halves read two engine collections, and a half whose selection rule
+    /// lives in the other half's loop is a rule nobody can find.
+    /// </summary>
+    private static IReadOnlyList<BridgeItemTarget> DiscoverForageTargets(Farmer player)
     {
         StardewValley.GameLocation? location = player.currentLocation;
-        if (location is null) return Array.Empty<BridgeForageTarget>();
+        if (location is null) return Array.Empty<BridgeItemTarget>();
         return ExecutionManager.NearestFirst(location.objects.Pairs
             .Where(pair => pair.Value is not null && pair.Value.isForage() && IsPublishedTargetTileInRadius(player, (int)pair.Key.X, (int)pair.Key.Y, ExecutionManager.TargetDiscoveryRadius)), player)
-            .Take(64)
-            .Select(pair => new BridgeForageTarget(ExecutionManager.BuildForageTargetId(location, (int)pair.Key.X, (int)pair.Key.Y, pair.Value), (int)pair.Key.X, (int)pair.Key.Y, pair.Value.QualifiedItemId, ExecutionManager.RequireDisplayName(pair.Value.QualifiedItemId), pair.Value.Stack, pair.Value.isForage()))
+            .Take(ForageRowBudget)
+            .Select(pair => new BridgeItemTarget(ExecutionManager.BuildForageTargetId(location, (int)pair.Key.X, (int)pair.Key.Y, pair.Value), (int)pair.Key.X, (int)pair.Key.Y, PickupSubjectKind.Forage, pair.Value.QualifiedItemId, ExecutionManager.RequireDisplayName(pair.Value.QualifiedItemId), pair.Value.Stack))
             .ToArray();
     }
 
+    /// <summary>
+    /// Every loose thing `pickup_item` can take in the radius, as ONE row list: the <c>kind: forage</c> objects first
+    /// (nearest-first), then the <c>kind: item</c> ground chunks tile by tile.
+    ///
+    /// <para>
+    /// THE KIND IS THE DISPATCH, so the two halves are published by one reader rather than by two families: the caller reads
+    /// a row, copies its id, its item and its tile, and the Mod runs the native seam that row's own kind names. Each half
+    /// keeps its own row budget, so a farm full of daffodils can never crowd out the chunks she mined - the two are separate
+    /// engines and one of them must not consume the other's reading.
+    /// </para>
+    /// </summary>
     internal IReadOnlyList<BridgeItemTarget> DiscoverItemTargets(Farmer player)
     {
         const int discoveryRadius = ExecutionManager.TargetDiscoveryRadius;
         StardewValley.GameLocation? location = player.currentLocation;
         if (location is null) return Array.Empty<BridgeItemTarget>();
-        List<BridgeItemTarget> result = new();
+        List<BridgeItemTarget> result = new(DiscoverForageTargets(player));
         Dictionary<string, int> inventoryAtPublicationByItemId = new(StringComparer.Ordinal);
         for (int debrisIndex = 0; debrisIndex < location.debris.Count && result.Count < 64; debrisIndex++)
         {
@@ -2113,7 +2135,7 @@ internal sealed partial class FarmhandTargetDiscovery
                         stack,
                         inventoryAtPublication,
                         this.tick()));
-                    result.Add(new BridgeItemTarget(targetId, tile.X, tile.Y, qualifiedItemId, ExecutionManager.RequireDisplayName(qualifiedItemId), stack));
+                    result.Add(new BridgeItemTarget(targetId, tile.X, tile.Y, PickupSubjectKind.Item, qualifiedItemId, ExecutionManager.RequireDisplayName(qualifiedItemId), stack));
                     if (result.Count >= 64) break;
                 }
                 chunkIndex++;

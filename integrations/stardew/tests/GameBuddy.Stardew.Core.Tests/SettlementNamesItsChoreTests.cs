@@ -79,7 +79,7 @@ public sealed class SettlementNamesItsChoreTests
         // THE ONES THAT TAKE WORK OUT OF THE WORLD WITHOUT EVER BEING IN THE WAY - the 14 `未测` clauses of round70.
         // ONE CROP TILE, ONE FAMILY: the harvest and the watering address the same row, so both name `cropTargets`.
         FarmhandActionCatalog.ChoreFamilyOf("harvest_crop").Should().Be("cropTargets");
-        FarmhandActionCatalog.ChoreFamilyOf("pickup_forage").Should().Be("forageTargets");
+        FarmhandActionCatalog.ChoreFamilyOf("pickup_item").Should().Be("itemTargets");
         FarmhandActionCatalog.ChoreFamilyOf("water_crop").Should().Be("cropTargets");
         FarmhandActionCatalog.ChoreFamilyOf("cut_weeds").Should().Be("weedTargets");
         FarmhandActionCatalog.ChoreFamilyOf("break_rock").Should().Be("rockSourceTargets");

@@ -982,7 +982,9 @@ E("enter_exit", "movement_navigation", FarmhandActionHandlerGroup.Movement, Tran
         // declaration is what keeps from arriving after a walk - measured 2026-11-22, the same shape `sweep_scythe` had in
         // `round92`, and `ChargedFootprintDeclarationTests` holds this pairing over every row that accepts a charge.
         E("till_soil", "farming_crops", FarmhandActionHandlerGroup.Farming, Charged(SelfWalked(TileA(null, ToolResource("hoe", FarmhandResourceTemplateValue.AnyUpgrade), "native_action_postcondition", ("x","integer"),("y","integer"),("charge","integer")), ApproachStance.Cardinal)), FarmhandActionLifecycle.Published, "soilTiles"),
-        E("pickup_forage", "resource_gathering", FarmhandActionHandlerGroup.Gathering, Finishes(SelfWalked(ResolvesTargetAtExecution(PickupForage()))), FarmhandActionLifecycle.Published, "forageTargets"), E("pickup_item", "inventory_items", FarmhandActionHandlerGroup.Gathering, Finishes(SelfWalked(ResolvesTargetAtExecution(TargetItem("item_picked_up")))), FarmhandActionLifecycle.Published, "itemTargets"),
+        // ONE LOOSE THING, ONE PICKING ID: the row publishes the kind (`forage` = the object on the tile, `item` = the magnet's
+        // ground chunk), so the Mod dispatches on it and `pickup_forage` is gone; what each half knew survives as its own terminal.
+        E("pickup_item", "inventory_items", FarmhandActionHandlerGroup.Gathering, Finishes(SelfWalked(ResolvesTargetAtExecution(PickupSubject()))), FarmhandActionLifecycle.Published, "itemTargets"),
         // water_crop drives the actor's own WateringCan: the handler selects the can its claim names before watering
         // (`tool_not_owned:watering_can` when the pack holds none), so the can is an unconditional requirement.
         // Which can is NOT declared: the handler accepts any upgrade level (its `watering_can_empty` refusal is about
@@ -1945,20 +1947,6 @@ E("enter_exit", "movement_navigation", FarmhandActionHandlerGroup.Movement, Tran
 
     private static FarmhandActionDescriptor SlotTargetWith(string toolCategory, FarmhandResourceTemplateValue toolUpgrade, string slotMeaning, string postcondition = "native_action_postcondition") => ResolvesToolSlotAtExecution(new(new[] { new FarmhandActionArgument("x", "integer", TileSpace: FarmhandTileSpace.CurrentMap), new FarmhandActionArgument("y", "integer", TileSpace: FarmhandTileSpace.CurrentMap), new FarmhandActionArgument("slot", "integer", null, slotMeaning), new FarmhandActionArgument("expectedTargetId", "string") }, new Dictionary<string, string>(), ToolResource(toolCategory, toolUpgrade), "write", postcondition));
     private static FarmhandActionDescriptor TargetItem(string postcondition = "native_action_postcondition") => TileA(null, null, postcondition, ("x","integer"),("y","integer"),("expectedQualifiedItemId","string"),("expectedTargetId","string"));
-    private static FarmhandActionDescriptor PickupForage() => new(
-        new[]
-        {
-            new FarmhandActionArgument("x", "integer", TileSpace: FarmhandTileSpace.CurrentMap),
-            new FarmhandActionArgument("y", "integer", TileSpace: FarmhandTileSpace.CurrentMap),
-            new FarmhandActionArgument("expectedQualifiedItemId", "string"),
-            new FarmhandActionArgument("expectedTargetId", "string"),
-        },
-        new Dictionary<string, string>(),
-        EmbodiedActorResource,
-        "write",
-        "forage_picked_up",
-        null,
-        new FarmhandActionObservationBindingDescriptor("ObservationBinding", 1, true, new[] { "observationId", "ref" }));
     private static FarmhandActionDescriptor SlotTarget(string slotMeaning) => new(new[] { new FarmhandActionArgument("x", "integer", TileSpace: FarmhandTileSpace.CurrentMap), new FarmhandActionArgument("y", "integer", TileSpace: FarmhandTileSpace.CurrentMap), new FarmhandActionArgument("slot", "integer", null, slotMeaning), new FarmhandActionArgument("expectedTargetId", "string") }, new Dictionary<string, string>(), EmbodiedActorResource, "write", "native_action_postcondition");
 
     /// <summary>

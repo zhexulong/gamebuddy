@@ -915,7 +915,7 @@ function hasTargetedCompletionIdentity(
   receipt: IntegrationExecutionReceipt,
   execution: Readonly<{ expectedTargetId?: string }>,
 ): boolean {
-  if (actionId !== "pickup_forage") return true;
+  if (actionId !== "pickup_item") return true;
   const expectedTargetId = execution.expectedTargetId;
   if (expectedTargetId === undefined) return false;
   const detail = receipt.evidence?.detail;

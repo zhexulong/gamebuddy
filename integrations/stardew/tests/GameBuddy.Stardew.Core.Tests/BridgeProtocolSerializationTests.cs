@@ -185,11 +185,11 @@ public sealed class BridgeProtocolSerializationTests
     }
 
     [Fact]
-    public void PickupForageExecutionRequest_RoundTripsItsFourArguments()
+    public void PickupItemExecutionRequest_RoundTripsItsFourArguments()
     {
-        var request = new BridgeExecutionRequest("req_forage", "idemp_forage", "pickup_forage",
+        var request = new BridgeExecutionRequest("req_pickup", "idemp_pickup", "pickup_item",
             new BridgeExecutionArgs { X = 12, Y = 34, ExpectedQualifiedItemId = "(O)16", ExpectedTargetId = "forage_target" }, 1, 5000);
-        var envelope = new BridgeEnvelope<BridgeExecutionRequest>(1, "msg_forage", "corr_forage", 1000L, SampleScope, "execution_request", request);
+        var envelope = new BridgeEnvelope<BridgeExecutionRequest>(1, "msg_pickup", "corr_pickup", 1000L, SampleScope, "execution_request", request);
 
         BridgeProtocol.TrySerialize(envelope, out string json, out string serializeReason).Should().BeTrue(serializeReason);
         BridgeProtocol.TryDeserializeExecutionRequest(json, out BridgeEnvelope<BridgeExecutionRequest>? parsed, out string deserializeReason).Should().BeTrue(deserializeReason);
@@ -478,7 +478,6 @@ public sealed class BridgeProtocolSerializationTests
             ToolSlots: Array.Empty<BridgeToolSlot>(),
             WateringCanFacts: null,
             RefillWateringCanTargets: null,
-            ForageTargets: null,
             ItemTargets: null,
             CropTargets: null,
             PetBowlTargets: null,

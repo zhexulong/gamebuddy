@@ -95,7 +95,6 @@ import {
   isFishPondTargetFact,
   isFixedInteractionPointFact,
   isFoodTargetFact,
-  isForageTargetFact,
   isGrassTargetFact,
   isHarvestWhereaboutsFact,
   isHorseTargetFact,
@@ -589,21 +588,22 @@ export type Snapshot = Readonly<{
    * a `tool:<category>` claim uses. `category` is absent on a Mod older than that projection.
    */
   toolSlots?: readonly Readonly<{ slot: number; label: string; upgradeLevel?: number; category?: string }>[];
-  /** Nearby native forage objects available through GameLocation.checkAction. `isForage` is `Object.isForage()`, the predicate that separates this family from `itemTargets`. */
-  forageTargets?: readonly Readonly<{
-    targetId: string;
-    x: number;
-    y: number;
-    qualifiedItemId: string;
-    displayName: string;
-    stack: number;
-    isForage?: boolean;
-  }>[];
-  /** Nearby native item drops available through Debris.collect. */
+  /**
+   * Every loose thing `pickup_item` can take in reach: the forageable objects standing on the map's tiles first, then the
+   * ground drop chunks.
+   *
+   * EACH ROW'S `kind` NAMES THE NATIVE SEAM, which is why one family carries both: `forage` is `Game1.tryToCheckAt`'s own
+   * forage branch (the object leaves `location.objects` inside the call) and `item` is the engine's ground-chunk magnet
+   * (`Debris.updateChunks` delivers it once the body is inside its reach). The two are one act to the player - a daffodil
+   * on the grass and a chunk of copper are both "pick it up" - so the split used to be two families and two action ids, and
+   * the caller had to answer a question only the row can.
+   */
   itemTargets?: readonly Readonly<{
     targetId: string;
     x: number;
     y: number;
+    /** Which native seam answers a `pickup_item` naming this row: `forage` (the object layer) or `item` (ground debris). */
+    kind: "forage" | "item";
     qualifiedItemId: string;
     displayName: string;
     stack: number;
@@ -1592,7 +1592,6 @@ export type ExecutionRequest = Readonly<{
     | "use_mine_ladder"
     | "enter_exit"
     | "till_soil"
-    | "pickup_forage"
     | "pickup_item"
     | "water_crop"
     | "refill_watering_can"
@@ -2428,7 +2427,6 @@ export const SNAPSHOT_KEYS = [
   "wateringCanFacts",
   "refillWateringCanTargets",
   "waterTargets",
-  "forageTargets",
   "itemTargets",
   "cropTargets",
   "petBowlTargets",
@@ -3339,7 +3337,6 @@ export const EXECUTION_REQUEST_DEADLINE_WINDOWS: Readonly<Record<ExecutionReques
   use_mine_ladder: 60_000,
   enter_exit: 60_000,
   till_soil: 60_000,
-  pickup_forage: 60_000,
   pickup_item: 60_000,
   water_crop: 60_000,
   plant_seed: 60_000,
@@ -3372,7 +3369,6 @@ export const EXECUTION_REQUEST_DEADLINE_WINDOWS: Readonly<Record<ExecutionReques
   fish_here: 60_000,
   npc_relationship: 60_000,
   pet_animal: 60_000,
-  pet_farm_animal: 60_000,
   water_pet_bowl: 60_000,
   water_slime_hutch_trough: 60_000,
   interact_npc_with_item: 60_000,
@@ -3546,7 +3542,7 @@ const REMOVES_PLACED_OBJECT: readonly ExecutionRequestRequirement[] = Object.fre
 /**
  * THE IDENTITY THE FOUR TILE-ADDRESSED ACTIONS BELOW LEAVE TO THE EXECUTOR, spelled once.
  *
- * `harvest_crop`, `water_crop`, `pickup_item` and `pickup_forage` name a tile; the object standing on it is minted on the
+ * `harvest_crop`, `water_crop` and `pickup_item` name a tile; the object standing on it is minted on the
  * game thread (`TileTargetMint`, by the family the row's own `TargetFamily` declares) and reported back in the receipt as
  * `targetId_source=resolved_at_execution`. The name appears in TWO rows of each action - the argument set and the opaque
  * id's own shape - so it is one constant rather than two lists that happen to agree today, and
@@ -3804,18 +3800,6 @@ export const EXECUTION_REQUEST_ARGUMENT_RULES = Object.freeze({
     exactArgs(["x", "y", "charge"], "invalid_args"),
     tileRow("invalid_soil_target"),
     integerRow("charge", 0, 5, "invalid_args"),
-  ],
-  pickup_forage: [
-    exactArgsExceptResolved(
-      ["x", "y", "expectedQualifiedItemId", "expectedTargetId"],
-      ExecutorResolvesTargetIdentity,
-      "invalid_args",
-    ),
-    ...tileItemAndTarget(
-      "invalid_forage_target",
-      boundedItemRow("invalid_forage_target", 128),
-      ExecutorResolvesTargetIdentity,
-    ),
   ],
   pickup_item: [
     exactArgsExceptResolved(
@@ -4497,7 +4481,6 @@ export const SNAPSHOT_FAMILY_RULES: readonly SnapshotFamilyRule[] = Object.freez
   { field: "fixedInteractionPoints", maxItems: 64, accepts: isFixedInteractionPointFact },
   { field: "soilTiles", maxItems: 64, accepts: isSoilTile },
   { field: "toolSlots", maxItems: 36, accepts: isToolSlotFact },
-  { field: "forageTargets", maxItems: 64, accepts: isForageTargetFact },
   { field: "itemTargets", maxItems: 64, accepts: isItemTargetFact },
   { field: "wateringCanFacts", maxItems: 36, accepts: isWateringCanFact },
   { field: "refillWateringCanTargets", maxItems: 8, accepts: isRefillWateringCanTargetFact },

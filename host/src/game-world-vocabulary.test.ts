@@ -1762,19 +1762,19 @@ test("a_row_states_the_state_its_producer_carries: the merged rows print each ph
   );
   assert.match(
     render({
-      forageTargets: [
+      itemTargets: [
         {
           displayName: "Daffodil",
           targetId: "forage_10_10",
           x: 10,
           y: 10,
+          kind: "forage",
           qualifiedItemId: "(O)18",
           stack: 2,
-          isForage: true,
         },
       ],
     }),
-    /可捡的野物 Daffodil \(10,10\) ×2/u,
+    /可捡的东西 Daffodil \(野物 10,10\) ×2/u,
   );
   assert.match(
     render({

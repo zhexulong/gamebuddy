@@ -1292,7 +1292,6 @@ this.navigationApproachNative is null && this.navigationLifecycleTestAuthorizati
             FarmhandTargetDiscovery.DiscoverToolSlots(player.Items),
             advertisedCapabilities.Contains("refill_watering_can", StringComparer.Ordinal) ? FarmhandTargetDiscovery.DiscoverWateringCanFacts(player) : null,
             advertisedCapabilities.Contains("refill_watering_can", StringComparer.Ordinal) ? FarmhandTargetDiscovery.DiscoverRefillWateringCanTargets(player) : null,
-            advertisedCapabilities.Contains("pickup_forage", StringComparer.Ordinal) ? FarmhandTargetDiscovery.DiscoverForageTargets(player) : null,
             advertisedCapabilities.Contains("pickup_item", StringComparer.Ordinal) ? this.TargetDiscovery.DiscoverItemTargets(player) : null,
             (advertisedCapabilities.Contains("water_crop", StringComparer.Ordinal) || harvestAdvertised) ? FarmhandTargetDiscovery.DiscoverCropTargets(player, discoveryExclusions, groundSurface) : null,
             advertisedCapabilities.Contains("water_pet_bowl", StringComparer.Ordinal) ? FarmhandTargetDiscovery.DiscoverPetBowlTargets(player, discoveryExclusions) : null,
@@ -1643,7 +1642,7 @@ this.navigationApproachNative is null && this.navigationLifecycleTestAuthorizati
         CatalogRevision: FarmhandActionSurfacePublication.CatalogRevision, EnabledActionIds: capabilityPublication.EnabledActionIds,
         ActiveExecution: null,
         Warps: Array.Empty<BridgeWarp>(), DoorTargets: null, SoilTiles: null, ToolSlots: Array.Empty<BridgeToolSlot>(),
-        WateringCanFacts: null, RefillWateringCanTargets: null, ForageTargets: null, ItemTargets: null, CropTargets: null, PetBowlTargets: null, SlimeHutchTroughTargets: null,
+        WateringCanFacts: null, RefillWateringCanTargets: null, ItemTargets: null, CropTargets: null, PetBowlTargets: null, SlimeHutchTroughTargets: null,
         SeedTargets: null, FertilizerTargets: null, WoodFenceTargets: null, WoodFenceResultTargets: null,
         CrabPotPlacementTargets: null, CrabPotResultTargets: null, CrabPotTargets: null, BaitCrabPotResultTargets: null,
         DebrisTargets: null, RockSourceTargets: null, HoeDirtTargets: null, ArtifactSpotTargets: null,
@@ -2637,7 +2636,7 @@ this.navigationApproachNative is null && this.navigationLifecycleTestAuthorizati
     internal static string BuildForageTargetId(StardewValley.GameLocation location, int x, int y, StardewValley.Object forage)
     {
         string raw = $"{location.NameOrUniqueName}:{x},{y}:{forage.QualifiedItemId}:{forage.Stack}:{forage.IsSpawnedObject}";
-        return $"forage_{Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(raw))).ToLowerInvariant()[..16]}";
+        return $"{PickupSubjectKind.ForageTargetIdPrefix}{Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(raw))).ToLowerInvariant()[..16]}";
     }
 
     internal static Point GetChunkTile(Chunk chunk) => new((int)((chunk.position.Value.X + 32f) / 64f), (int)((chunk.position.Value.Y + 32f) / 64f));
@@ -2645,7 +2644,7 @@ this.navigationApproachNative is null && this.navigationLifecycleTestAuthorizati
     internal static string BuildItemTargetId(StardewValley.GameLocation location, int debrisIndex, int chunkIndex, Debris debris, string qualifiedItemId)
     {
         string raw = $"{location.NameOrUniqueName}:debris:{debrisIndex}:chunk:{chunkIndex}:item:{qualifiedItemId}:stack:{Math.Max(1, debris.item?.Stack ?? 1)}:type:{debris.debrisType.Value}:quality:{debris.itemQuality}:item_id:{debris.itemId.Value ?? ""}:dropped_by:{debris.DroppedByPlayerID.Value}:chunks:{debris.Chunks.Count}";
-        return $"item_{Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(raw))).ToLowerInvariant()[..16]}";
+        return $"{PickupSubjectKind.ItemTargetIdPrefix}{Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(raw))).ToLowerInvariant()[..16]}";
     }
 
     private static (Debris Debris, int DebrisIndex, int ChunkIndex, Chunk Chunk, string TargetId, string QualifiedItemId, int Stack)? FindItemTarget(StardewValley.GameLocation location, string expectedTargetId, string expectedQualifiedItemId) =>

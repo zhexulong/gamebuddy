@@ -16,14 +16,6 @@ internal sealed class GatheringActionHandler : IFarmhandActionHandler
     {
         return request.Action switch
         {
-            "pickup_forage" => this.executions.RequestLocalPickupForage(
-                request.RequestId,
-                (int)(request.Args.X ?? 0),
-                (int)(request.Args.Y ?? 0),
-                request.Args.ExpectedQualifiedItemId ?? string.Empty,
-                request.Args.ExpectedTargetId ?? string.Empty,
-                request.DeadlineMs),
-
             "pickup_item" => this.executions.RequestLocalPickupItem(
                 request.RequestId,
                 (int)(request.Args.X ?? 0),

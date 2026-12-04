@@ -213,7 +213,7 @@ const DECLARED_NARROWINGS: readonly DeclaredNarrowing[] = [
   {
     declaredType: "int",
     accepts: "[0, 1000]",
-    count: 107,
+    count: 102,
     reason:
       "a tile coordinate. `isTileCoordinate` bounds every one of them, and the Mod's own discovery clamps to the same " +
       "range before publishing - `DiscoverWeedTargets` and `DiscoverGrassTargets` both spell out `>= 0 && <= 1000`. A " +
@@ -355,7 +355,7 @@ const DECLARED_NARROWINGS: readonly DeclaredNarrowing[] = [
   {
     declaredType: "int",
     accepts: "(0, 999]",
-    count: 5,
+    count: 4,
     reason: "a stack count. `Item.maximumStackSize` is 999 and a published stack is never empty.",
   },
   {
@@ -783,5 +783,17 @@ function parseInterval(text: string): Interval {
  * declared one - a mature tree, a stump and a sapling are three records for one entity, so `int [5, 20]`,
  * `float [0, 1000]` and `int [0, 4]` each name the same engine fact twice. Those three are the tree merge's to take
  * back down; they are declared at their measured values here rather than left as a red reading.
+ *
+ * FELL FROM 196 TO 193 by the pet merge, which is the first change to take entries back DOWN instead of adding them:
+ * `farmAnimalPetTarget` is gone, and its three `int [0, 1000]` fields (`x`, `y`, `friendship`) went with it, because
+ * the surviving `petTarget` row already carries the same three for the household-pet half
+ * (`int [0, 1000]` 107 -> 104). Nothing about the engine's own bounds moved: `FarmAnimal.friendshipTowardFarmer` is
+ * still `Math.Min(1000, ...)` on every branch of `FarmAnimal.pet` (FarmAnimal.cs:754/758/762/774), it is just declared
+ * once now instead of twice.
+ *
+ * AND 193 FALLS TO 190 by the pickup merge, the same shape one step further: `forageTargets` retired into `itemTargets`, and
+ * the row it published declared `x`, `y` (`int [0, 1000]`, 104 -> 102) and `stack` (`int (0, 999]`, 5 -> 4) for the same
+ * engine facts the item half already declared for its own rows - `Object.stack` is one field whether the object is a
+ * forageable or a dropped item. Nothing about the engine's bounds moved.
  */
-const NARROWING_CEILING = 196;
+const NARROWING_CEILING = 190;

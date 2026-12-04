@@ -146,8 +146,9 @@ public sealed class PickupRetriesATileTheItemHasLeftTests
     private static readonly IReadOnlyDictionary<string, Func<IReadOnlyList<Attempt>>> Drives =
         new Dictionary<string, Func<IReadOnlyList<Attempt>>>(StringComparer.Ordinal)
         {
-            ["pickup_forage"] = PickupForageAttempts,
-            ["pickup_item"] = PickupItemAttempts,
+            // THE FORAGE HALF AND THE ITEM HALF of one id: its request method dispatches on the row's `kind`, so both
+            // worlds' attempts belong to the one action.
+            ["pickup_item"] = () => PickupForageAttempts().Concat(PickupItemAttempts()).ToList(),
         };
 
     /// <summary>
@@ -350,7 +351,7 @@ public sealed class PickupRetriesATileTheItemHasLeftTests
         using TargetFamilyWorld world = TargetFamilyWorld.Create();
         world.StandAt(2, 2);
         world.PlaceForage(2, 3, ForageItem);
-        BridgeForageTarget row = world.Rows("forageTargets").Cast<BridgeForageTarget>().Single();
+        BridgeItemTarget row = world.Rows("itemTargets").Cast<BridgeItemTarget>().Single();
 
         switch (shape)
         {
@@ -367,8 +368,9 @@ public sealed class PickupRetriesATileTheItemHasLeftTests
                 throw new InvalidOperationException($"{shape} has no world effect declared");
         }
 
-        ExecutionManager manager = world.NewExecutionManager("pickup_forage");
-        LocalExecutionReceipt receipt = Gather(manager, "pickup_forage", new BridgeExecutionArgs
+        // The forage half and the item half are one id now; the row kind the world publishes is what picks the half.
+        ExecutionManager manager = world.NewExecutionManager("pickup_item");
+        LocalExecutionReceipt receipt = Gather(manager, "pickup_item", new BridgeExecutionArgs
         {
             X = row.X,
             Y = row.Y,

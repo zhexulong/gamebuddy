@@ -2461,18 +2461,6 @@ test("a builder method generated from the published surface rejects a wrong, mis
 });
 
 /**
- * THE REFUSAL IS THE ONLY PLACE THIS SHAPE IS TAUGHT, SO EVERY ARGUMENT REFUSAL ANSWERS THREE THINGS.
- *
- * Measured 2026-10-31 (`round18`): 9 of 66 plans were refused for reasons the model could not have known, and the five
- * worst were `pickup_forage` calls whose `{ observationId, ref }` the model had written BY HAND - because the refusal
- * named the field and nothing else, so guessing was the only way to comply. Every answer below is therefore
- * `<code>:<actionId>.<argument>:<what it must be>:<where the value is published>`, and these gates read the catalog's
- * own argument list rather than a hand-written one: every plannable action, every declared argument, and the source an
- * answer names has to RESOLVE in the snapshot the script was handed.
- */
-
-/** One declared argument, as the surface publishes it. */
-type DeclaredArgument = Readonly<{ name: string; type: string; enum?: readonly string[] }>;
 
 /**
  * The snapshot the argument-surface gates hand the compiler: one live row per family, carrying the field names each
@@ -2506,8 +2494,18 @@ const SOURCE_SNAPSHOT: Partial<Snapshot> = {
       regrowsAfterHarvest: false,
     },
   ],
-  forageTargets: [{ targetId: "forage_01", x: 12, y: 10, qualifiedItemId: "(O)22", displayName: "Daffodil", stack: 1 }],
-  itemTargets: [{ targetId: "item_01", x: 13, y: 10, qualifiedItemId: "(O)390", displayName: "Stone", stack: 1 }],
+  itemTargets: [
+    {
+      targetId: "forage_01",
+      x: 12,
+      y: 10,
+      kind: "forage",
+      qualifiedItemId: "(O)22",
+      displayName: "Daffodil",
+      stack: 1,
+    },
+    { targetId: "item_01", x: 13, y: 10, kind: "item", qualifiedItemId: "(O)390", displayName: "Stone", stack: 1 },
+  ],
   seedTargets: [
     { targetId: "seed_01", slot: 2, x: 15, y: 10, qualifiedItemId: "(O)472", displayName: "Parsnip Seeds" },
   ],
@@ -2536,6 +2534,8 @@ const SOURCE_SNAPSHOT: Partial<Snapshot> = {
   ],
   warps: [{ sourceX: 3, sourceY: 12, targetLocation: "Town", targetX: 40, targetY: 12, accessible: true }],
 };
+
+type DeclaredArgument = Readonly<{ name: string; type: string; enum?: readonly string[] }>;
 
 /** A literal of the declared KIND, so a call reaches the check under test instead of failing earlier. */
 function sampleLiteral(declaration: DeclaredArgument): string {

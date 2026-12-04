@@ -8,7 +8,7 @@ const REPOSITORY_DIRECTORY = path.resolve(PACKAGE_DIRECTORY, "../../..");
 const EXPORT_PROJECT = path.join(REPOSITORY_DIRECTORY, "integrations", "stardew", "tests", "ActionDevelopmentContractExport", "ActionDevelopmentContractExport.csproj");
 const EXPORT_DLL = path.join(REPOSITORY_DIRECTORY, "integrations", "stardew", "tests", "ActionDevelopmentContractExport", "bin", "Debug", "net6.0", "GameBuddy.Stardew.ActionDevelopmentContractExport.dll");
 const EQUIP_TOOL_ARTIFACT = path.join(PACKAGE_DIRECTORY, "contracts", "equip_tool.json");
-const PICKUP_FORAGE_ARTIFACT = path.join(PACKAGE_DIRECTORY, "contracts", "pickup_forage.json");
+const PICKUP_ITEM_ARTIFACT = path.join(PACKAGE_DIRECTORY, "contracts", "pickup_item.json");
 const MAX_OUTPUT_BYTES = 64 * 1024;
 
 function fail(code) {
@@ -35,12 +35,12 @@ function run(command, args) {
   });
 }
 
-export async function readGeneratedPickupForageContract({ runExport, readArtifact } = {}) {
+export async function readGeneratedPickupItemContract({ runExport, readArtifact } = {}) {
   const exportContract = runExport ?? (async () => {
     await run("dotnet", ["build", EXPORT_PROJECT, "--nologo"]);
-    return (await run("dotnet", [EXPORT_DLL, "pickup_forage"])).stdout;
+    return (await run("dotnet", [EXPORT_DLL, "pickup_item"])).stdout;
   });
-  const readCheckedArtifact = readArtifact ?? (() => readFile(PICKUP_FORAGE_ARTIFACT));
+  const readCheckedArtifact = readArtifact ?? (() => readFile(PICKUP_ITEM_ARTIFACT));
   const [generated, artifact] = await Promise.all([exportContract(), readCheckedArtifact()]);
   if (!Buffer.isBuffer(generated) || !Buffer.isBuffer(artifact)) fail("artifact_unreadable");
   if (!generated.equals(artifact)) fail("artifact_drift");

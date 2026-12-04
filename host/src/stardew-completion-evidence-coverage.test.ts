@@ -1052,7 +1052,9 @@ const completionFixtures: Readonly<Record<string, CompletionFixture>> = {
       ["inventory_after", "0"],
     ],
   },
-  pickup_forage: {
+  pickup_item: {
+    // THE FORAGE HALF of the one pickup id (its item half is the round93 case below): the row's own `kind` chose
+    // `location.objects` over the ground-chunk magnet, and each half kept the shape it always published.
     reasonCode: "forage_picked_up",
     // `round93`'s own pickup, key for key: the daffodil at Farm `(57,12)` came off `location.objects` and the pack
     // gained exactly one. `container`, `action_handled`, `blocked_by`, `spawned`, `object_type`, `settle` and `read`
@@ -1618,7 +1620,8 @@ const PRODUCER_EVIDENCE_SOURCES: readonly Readonly<{
       }),
   },
   {
-    actionId: "pickup_forage",
+    // The forage half's producer is this file's `ForagePickupPostcondition.Describe`; the id it answers for is the merged one.
+    actionId: "pickup_item",
     file: "integrations/stardew/farmhandexecutioncontroller.gatheringactions.cs",
     read: (source) =>
       composedEvidenceFields(source, {
@@ -2120,7 +2123,9 @@ test("round92: a purchase names the shop, the map it happened on and the counter
  */
 const ROUND93_RECEIPTS: readonly Readonly<{ actionId: string; reasonCode: string; detail: string }>[] = [
   {
-    actionId: "pickup_forage",
+    // THE RUN SAID `pickup_forage` and the receipt below is that run's own text; the id it names today is the one that
+    // answers for the same row kind (`forage_picked_up`), because the two ids became one after this measurement.
+    actionId: "pickup_item",
     reasonCode: "forage_picked_up",
     detail:
       "location=Farm;targetIdentity=forage_8228ad84c3154eec;tile=57,12;item=(O)399;container=location.objects;action_handled=true;blocked_by=none;spawned=true;object_type=Basic;removed=true;inventory_before=0;inventory_after=1;settle=game1.try_to_check_at;read=after_the_settle;chore=forageTargets;steps=2;folded=accepted@location=Farm,target=forage_8228ad84c3154eec,tile=57,12,distance=6,reach=1,approach=adjacent,stand_at=58,13|tool_approach_completed@tile=58,13,target=58,13,arrival=exact,path=stardew_native",

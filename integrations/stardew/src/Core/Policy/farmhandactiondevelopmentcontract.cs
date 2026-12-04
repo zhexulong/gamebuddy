@@ -52,11 +52,11 @@ public static class FarmhandActionDevelopmentContract
         Array.AsReadOnly(new[] { "tool_equipped", "already_equipped" });
     private static readonly ReadOnlyCollection<string> EquipToolEvidenceFields =
         Array.AsReadOnly(new[] { "tool", "before", "expected", "after" });
-    private static readonly ReadOnlyCollection<string> PickupForageRequiredProperties =
+    private static readonly ReadOnlyCollection<string> PickupSubjectRequiredProperties =
         Array.AsReadOnly(new[] { "x", "y", "expectedQualifiedItemId", "expectedTargetId" });
-    private static readonly ReadOnlyCollection<string> PickupForageSuccessReasonCodes =
+    private static readonly ReadOnlyCollection<string> PickupSubjectSuccessReasonCodes =
         Array.AsReadOnly(new[] { "forage_picked_up" });
-    private static readonly ReadOnlyCollection<string> PickupForageEvidenceFields =
+    private static readonly ReadOnlyCollection<string> PickupSubjectEvidenceFields =
         Array.AsReadOnly(new[] { "location", "tile", "item", "removed", "inventory_before", "inventory_after" });
 
     public static ActionDevelopmentContract DeriveContract(string actionId)
@@ -94,8 +94,8 @@ public static class FarmhandActionDevelopmentContract
     private static ActionDevelopmentContractArgs DeriveArgs(string actionId) => actionId switch
     {
         "equip_tool" => new ActionDevelopmentContractArgs(new[] { "tool" }, FarmhandActionCatalog.ToolEnum),
-        "pickup_forage" => new ActionDevelopmentContractArgs(
-            PickupForageRequiredProperties.ToArray(),
+        "pickup_item" => new ActionDevelopmentContractArgs(
+            PickupSubjectRequiredProperties.ToArray(),
             null),
         _ => throw new KeyNotFoundException($"Action {actionId} has no semantic argument contract."),
     };
@@ -110,10 +110,10 @@ public static class FarmhandActionDevelopmentContract
             EquipToolSuccessReasonCodes,
             EquipToolEvidenceFields,
             "after_equals_expected"),
-        "pickup_forage" => new ActionDevelopmentContractTerminal(
+        "pickup_item" => new ActionDevelopmentContractTerminal(
             Array.AsReadOnly(new[] { "succeeded", "uncertain" }),
-            PickupForageSuccessReasonCodes,
-            PickupForageEvidenceFields,
+            PickupSubjectSuccessReasonCodes,
+            PickupSubjectEvidenceFields,
             "inventory_after_equals_inventory_before_plus_removed"),
         _ => throw new KeyNotFoundException($"Action {actionId} has no terminal evidence contract."),
     };

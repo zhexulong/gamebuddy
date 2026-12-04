@@ -20,11 +20,11 @@ export function validateEquipToolStaticDescriptor(descriptor) {
 }
 
 
-export function validatePickupForageStaticDescriptor(descriptor) {
+export function validatePickupItemStaticDescriptor(descriptor) {
   const keys = new Set(["schema", "developmentOnly", "gameId", "actionId", "identityVersion", "familyId", "effect", "target", "arguments", "terminal"]);
   exact(descriptor, keys, "shape");
   if (descriptor.schema !== "gamebuddy-stardew-static-action-descriptor/v2" || descriptor.developmentOnly !== true) fail("scope");
-  if (descriptor.gameId !== "stardew" || descriptor.actionId !== "pickup_forage" || descriptor.identityVersion !== 1 || descriptor.familyId !== "resource_gathering" || descriptor.effect !== "mutation") fail("identity");
+  if (descriptor.gameId !== "stardew" || descriptor.actionId !== "pickup_item" || descriptor.identityVersion !== 1 || descriptor.familyId !== "inventory_items" || descriptor.effect !== "mutation") fail("identity");
   exact(descriptor.target, new Set(["kind", "property", "type", "required", "requiredProperties"]), "target_shape");
   if (descriptor.target.kind !== "semantic_selector" || descriptor.target.property !== "sceneTarget" || descriptor.target.type !== "ObservationBinding/v1" || descriptor.target.required !== true || JSON.stringify(descriptor.target.requiredProperties) !== JSON.stringify(["observationId", "ref"])) fail("target");
   exact(descriptor.arguments, new Set(["requiredProperties"]), "arguments_shape");

@@ -126,7 +126,7 @@ public sealed class ApproachBeforeRefusalTests
     // Falsifiers: the rule, made red on purpose.
 
     /// <summary>
-    /// The recorded defect, replayed on the REAL shipped source: <c>pickup_forage</c>'s request half is put back to the
+    /// The recorded defect, replayed on the REAL shipped source: <c>pickup_item</c>'s request half is put back to the
     /// shape it had at <c>65dcc6b3</c>, where it answered the engine's click radius with a code that named the distance
     /// and nothing else. The gate must name that action and its radius.
     ///
@@ -154,13 +154,13 @@ public sealed class ApproachBeforeRefusalTests
         replayed.Should().NotBe(source);
 
         Measurement measured = Measure(new Dictionary<string, string>(StringComparer.Ordinal) { [relativePath] = replayed },
-            new Dictionary<string, (string Relation, int WithinTiles)>(StringComparer.Ordinal) { ["pickup_forage"] = ("adjacent", 1) });
+            new Dictionary<string, (string Relation, int WithinTiles)>(StringComparer.Ordinal) { ["pickup_item"] = ("adjacent", 1) });
 
         List<Row> barely = measured.RefusingBarely();
         barely.Select(row => row.ActionId).Should().Contain(
-            "pickup_forage",
+            "pickup_item",
             "the action the defect was measured on must be named by this gate, or the gate is not watching it");
-        Row named = barely.Single(row => row.ActionId == "pickup_forage");
+        Row named = barely.Single(row => row.ActionId == "pickup_item");
         named.Site.Should().Contain("withinTiles 1", "the failure has to name the radius the declaration states");
         named.HandlerFile.Should().Be(relativePath, "and the file a reader has to open");
     }
@@ -172,7 +172,7 @@ public sealed class ApproachBeforeRefusalTests
     [Fact]
     public void ClassifySeparatesTheThreeAnswers()
     {
-        Classify("if (!foo) return this.TryBeginToolApproach(requestId, executionId, \"pickup_forage\", location, x, y, id, onArrival, nowMs, deadline);")
+        Classify("if (!foo) return this.TryBeginToolApproach(requestId, executionId, \"pickup_item\", location, x, y, id, onArrival, nowMs, deadline);")
             .Should().Be(Verdict.Approaches);
         Classify("if (!Utility.tileWithinRadiusOfPlayer(x, y, 1, Game1.player)) return this.RememberTerminal(requestId, executionId, ExecutionState.Rejected, \"door_out_of_range\", $\"source={x},{y};blocked_by=range:adjacent:6\");")
             .Should().Be(Verdict.RefusesWithAReason);
@@ -230,7 +230,7 @@ public sealed class ApproachBeforeRefusalTests
                 continue;
 
             // The population is the DECLARED reach. `declarationOverrides` exists for one purpose: a falsifier that
-            // replays a declaration this tree no longer holds (`pickup_forage`'s `adjacent, 1`, reversed on
+            // replays a declaration this tree no longer holds (`pickup_item`'s `adjacent, 1`, reversed on
             // 2026-11-17) has to put the row back where the gate reads rows, or it would be testing a body the gate
             // would never look at.
             (string Relation, int WithinTiles)? reach = registration.Descriptor is { Approach: { WithinTiles: { } withinTiles } approach }

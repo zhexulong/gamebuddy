@@ -554,63 +554,6 @@
         }
       },
       {
-        "actionId": "pickup_forage",
-        "identityVersion": 1,
-        "lifecycle": "published",
-        "kind": "execution",
-        "argumentSchema": {
-          "x": {
-            "type": "integer",
-            "minimum": 0,
-            "maximum": 1000
-          },
-          "y": {
-            "type": "integer",
-            "minimum": 0,
-            "maximum": 1000
-          },
-          "expectedQualifiedItemId": {
-            "type": "string",
-            "minLength": 1,
-            "maxLength": 128
-          },
-          "expectedTargetId": {
-            "type": "string",
-            "description": "The identity of the object on this tile. OMIT IT: the body mints it from the LIVE tile at execution (`resolvedAtExecution`), by the family this action's own row declares, and the receipt states `targetId_source=resolved_at_execution` with the identity and kind it used. Sent anyway, it is compared against what the tile holds now and a different object answers `<action>_target_changed:<expected>:<found>`.",
-            "resolvedAtExecution": true,
-            "minLength": 1,
-            "maxLength": 128
-          }
-        },
-        "outputFacts": {},
-        "resourceTemplate": {
-          "claims": [
-            {
-              "key": "embodied_actor",
-              "value": "ScopePlayer"
-            }
-          ]
-        },
-        "effect": "write",
-        "postcondition": {
-          "name": "forage_picked_up"
-        },
-        "targetFamily": "forageTargets",
-        "effects": {
-          "declared": [
-            {
-              "class": "produces",
-              "subject": "pack_item",
-              "observedBy": "postcondition"
-            }
-          ]
-        },
-        "label": "Pick Up Stardew Forage",
-        "targetKinds": [
-          "forage"
-        ]
-      },
-      {
         "actionId": "pickup_item",
         "identityVersion": 1,
         "lifecycle": "published",
@@ -662,8 +605,9 @@
             }
           ]
         },
-        "label": "Pick Up Stardew Item Drop",
+        "label": "Pick Up Stardew Forage or Item Drop",
         "targetKinds": [
+          "forage",
           "item_drop"
         ]
       },
@@ -5106,7 +5050,6 @@
       "use_mine_ladder",
       "enter_exit",
       "till_soil",
-      "pickup_forage",
       "pickup_item",
       "water_crop",
       "plant_seed",
@@ -5221,7 +5164,7 @@
   "ownership": {
     "localFixtureOwnedActionIds": [
       "equip_tool",
-      "pickup_forage"
+      "pickup_item"
     ],
     "nativeActionIds": [
       "move_to_tile",
@@ -5235,7 +5178,6 @@
       "use_mine_ladder",
       "enter_exit",
       "till_soil",
-      "pickup_item",
       "water_crop",
       "plant_seed",
       "fertilize_tile",

@@ -155,7 +155,7 @@ for (const [name, info] of depthOfMember) {
   const shaped = GAMEPLAY_SHAPE.test(name);
   const routingLayer = info.depth === ROUTING_LAYER_DEPTH && ROUTING_LAYER_SHAPE.test(name);
   if (!(shaped || routingLayer)) continue;
-  // 根自身也算入口（如 tryToCheckAt 既是根又直接是 pickup_forage 的 seam）
+  // 根自身也算入口（如 tryToCheckAt 既是根又直接是 pickup_item 的 seam）
   if (info.depth === 0 && !ROOT_METHOD_SET.has(name) && !GAMEPLAY_SHAPE.test(name)) continue;
   const defs = methods.get(name) ?? [];
   reached.set(name, {

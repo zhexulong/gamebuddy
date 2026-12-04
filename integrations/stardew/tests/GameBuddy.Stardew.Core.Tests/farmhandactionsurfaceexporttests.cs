@@ -124,7 +124,7 @@ public sealed class FarmhandActionSurfaceExportTests
         foreach (JsonElement action in root.GetProperty("actions").EnumerateArray())
         {
             // `approach`, `sceneTarget` and `targetFamily` are each present only on the actions that declare them
-            // (WhenWritingNull), and they are INDEPENDENT: `pickup_forage` declares two of the three, so the expected set is
+            // (WhenWritingNull), and they are INDEPENDENT: `pickup_item` declares two of the three, so the expected set is
             // built from what is actually there rather than picking one branch. Still an EXACT set, not a superset check - an
             // action that gained or lost a field has to change this assertion.
             //

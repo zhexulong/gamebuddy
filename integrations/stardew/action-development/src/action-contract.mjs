@@ -63,10 +63,10 @@ export function validateActionDevelopmentContract(input) {
   return Object.freeze(input);
 }
 
-export function validateActionContractPickupForage(contract) {
+export function validateActionContractPickupItem(contract) {
   const validated = validateActionDevelopmentContract(contract);
-  if (validated.actionId !== "pickup_forage") fail("wrong_action_id");
-  if (validated.familyId !== "resource_gathering") fail("wrong_family_id");
+  if (validated.actionId !== "pickup_item") fail("wrong_action_id");
+  if (validated.familyId !== "inventory_items") fail("wrong_family_id");
   if (validated.identityVersion !== 1) fail("wrong_identity_version");
   if (validated.lifecycle !== "published") fail("wrong_lifecycle");
   if (validated.kind !== "execution") fail("wrong_kind");

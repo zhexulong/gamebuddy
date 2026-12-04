@@ -95,7 +95,6 @@ const OBSERVED_FAMILY_REASON =
  * the game's own schedule, not every turn.
  */
 const UNPROJECTED_OBSERVED_FAMILIES = Object.freeze([
-  "forageTargets",
   "itemTargets",
   "fertilizerTargets",
   "woodFenceTargets",

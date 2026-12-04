@@ -21,13 +21,6 @@ export const STARDEW_PUBLISHED_ACTION_GATES = Object.freeze([
   gate("enter_exit", 1, "run-stardew-native-local-player-enter-exit-smoke.mjs", "enter_exit_completed"),
   gate("till_soil", 1, "run-stardew-native-local-player-till-soil-smoke.mjs", "soil_tilled", "native_till_soil_v1"),
   gate(
-    "pickup_forage",
-    1,
-    "run-stardew-native-local-player-pickup-forage-smoke.mjs",
-    "forage_picked_up",
-    "native_pickup_forage_v1",
-  ),
-  gate(
     "pickup_item",
     1,
     "run-stardew-native-local-player-pickup-item-smoke.mjs",

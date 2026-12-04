@@ -228,12 +228,9 @@ public static class FarmhandActionPresentationCatalog
             ["enter_exit"] = new FarmhandActionPresentation(
                 @"Enter or Exit Stardew Location",
                 ["door", "building_entrance"]),
-            ["pickup_forage"] = new FarmhandActionPresentation(
-                @"Pick Up Stardew Forage",
-                ["forage"]),
             ["pickup_item"] = new FarmhandActionPresentation(
-                @"Pick Up Stardew Item Drop",
-                ["item_drop"]),
+                @"Pick Up Stardew Forage or Item Drop",
+                ["forage", "item_drop"]),
             ["refill_watering_can"] = new FarmhandActionPresentation(
                 @"Refill Stardew Watering Can",
                 ["watering_can", "water_source", "inventory_slot"]),

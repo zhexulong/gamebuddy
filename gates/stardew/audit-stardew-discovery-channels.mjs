@@ -72,7 +72,6 @@ const PLAN_SCRIPT = "host/src/body-program-script.ts";
  * exactly how the craft_item/cook_recipe `recipeTargets` drift was found.
  */
 export const TARGET_FIELD = Object.freeze({
-  pickup_forage: "ForageTargets",
   pickup_item: "ItemTargets",
   water_crop: "CropTargets",
   plant_seed: "SeedTargets",

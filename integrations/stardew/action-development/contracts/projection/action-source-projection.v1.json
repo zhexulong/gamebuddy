@@ -710,73 +710,6 @@
         "handlerGroup": null
       },
       {
-        "actionId": "pickup_forage",
-        "identityVersion": 1,
-        "lifecycle": "published",
-        "kind": "execution",
-        "descriptor": {
-          "actionId": "pickup_forage",
-          "identityVersion": 1,
-          "lifecycle": "published",
-          "kind": "execution",
-          "argumentSchema": {
-            "x": {
-              "type": "integer",
-              "minimum": 0,
-              "maximum": 1000
-            },
-            "y": {
-              "type": "integer",
-              "minimum": 0,
-              "maximum": 1000
-            },
-            "expectedQualifiedItemId": {
-              "type": "string",
-              "minLength": 1,
-              "maxLength": 128
-            },
-            "expectedTargetId": {
-              "type": "string",
-              "description": "The identity of the object on this tile. OMIT IT: the body mints it from the LIVE tile at execution (`resolvedAtExecution`), by the family this action's own row declares, and the receipt states `targetId_source=resolved_at_execution` with the identity and kind it used. Sent anyway, it is compared against what the tile holds now and a different object answers `<action>_target_changed:<expected>:<found>`.",
-              "resolvedAtExecution": true,
-              "minLength": 1,
-              "maxLength": 128
-            }
-          },
-          "outputFacts": {},
-          "resourceTemplate": {
-            "claims": [
-              {
-                "key": "embodied_actor",
-                "value": "ScopePlayer"
-              }
-            ]
-          },
-          "effect": "write",
-          "postcondition": {
-            "name": "forage_picked_up"
-          },
-          "approach": {
-            "relation": "self_walked"
-          },
-          "targetFamily": "forageTargets",
-          "effects": {
-            "declared": [
-              {
-                "class": "produces",
-                "subject": "pack_item",
-                "observedBy": "postcondition"
-              }
-            ]
-          },
-          "label": "Pick Up Stardew Forage",
-          "targetKinds": [
-            "forage"
-          ]
-        },
-        "handlerGroup": null
-      },
-      {
         "actionId": "pickup_item",
         "identityVersion": 1,
         "lifecycle": "published",
@@ -836,8 +769,9 @@
               }
             ]
           },
-          "label": "Pick Up Stardew Item Drop",
+          "label": "Pick Up Stardew Forage or Item Drop",
           "targetKinds": [
+            "forage",
             "item_drop"
           ]
         },
@@ -6089,7 +6023,6 @@
       "use_mine_ladder",
       "enter_exit",
       "till_soil",
-      "pickup_forage",
       "pickup_item",
       "water_crop",
       "plant_seed",
@@ -6188,7 +6121,6 @@
       "enter_mine",
       "use_mine_ladder",
       "till_soil",
-      "pickup_forage",
       "pickup_item",
       "water_crop",
       "plant_seed",
@@ -6351,7 +6283,6 @@
       "open_geode",
       "pan_ore",
       "pet_animal",
-      "pickup_forage",
       "pickup_item",
       "place_crab_pot",
       "place_item_on_pedestal",
@@ -6454,7 +6385,6 @@
       "open_geode",
       "pan_ore",
       "pet_animal",
-      "pickup_forage",
       "pickup_item",
       "place_crab_pot",
       "place_item_on_pedestal",
@@ -6557,7 +6487,6 @@
       "open_geode",
       "pan_ore",
       "pet_animal",
-      "pickup_forage",
       "pickup_item",
       "place_crab_pot",
       "place_item_on_pedestal",
@@ -6603,7 +6532,7 @@
     ],
     "toolRouteProvenance": {
       "namedMounts": 11,
-      "descriptorDerived": 90
+      "descriptorDerived": 89
     },
     "requestValidatorActionIds": [
       "accept_daily_quest",
@@ -6664,7 +6593,6 @@
       "open_geode",
       "pan_ore",
       "pet_animal",
-      "pickup_forage",
       "pickup_item",
       "place_crab_pot",
       "place_item_on_pedestal",
@@ -6767,7 +6695,6 @@
       "open_geode",
       "pan_ore",
       "pet_animal",
-      "pickup_forage",
       "pickup_item",
       "place_crab_pot",
       "place_item_on_pedestal",
@@ -6870,7 +6797,6 @@
       "open_geode",
       "pan_ore",
       "pet_animal",
-      "pickup_forage",
       "pickup_item",
       "place_crab_pot",
       "place_item_on_pedestal",
@@ -7085,7 +7011,6 @@
       "open_geode",
       "pan_ore",
       "pet_animal",
-      "pickup_forage",
       "pickup_item",
       "place_crab_pot",
       "place_item_on_pedestal",
@@ -7162,7 +7087,6 @@
       "water_crop"
     ],
     "Gathering": [
-      "pickup_forage",
       "pickup_item"
     ],
     "Movement": [
@@ -7277,11 +7201,6 @@
         "actionId": "till_soil",
         "runner": "run-stardew-native-local-player-till-soil-smoke.mjs",
         "fixtureScenario": "native_till_soil_v1"
-      },
-      {
-        "actionId": "pickup_forage",
-        "runner": "run-stardew-native-local-player-pickup-forage-smoke.mjs",
-        "fixtureScenario": "native_pickup_forage_v1"
       },
       {
         "actionId": "pickup_item",
@@ -7746,9 +7665,9 @@
     ],
     "sharedHarnessModule": "lib/stardew-native-smoke-harness-v1.mjs",
     "sharing": {
-      "examined": 98,
-      "runnerFound": 89,
-      "sharesHarness": 89,
+      "examined": 97,
+      "runnerFound": 88,
+      "sharesHarness": 88,
       "missing": 0,
       "contractRoute": 9
     },

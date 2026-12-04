@@ -595,10 +595,9 @@ export function fixtureActions(action) {
   // ordinary Grab crop is harvested by the typed production action.
   if (action === "jodi_harvest_deliver")
     return ["move_to_tile", "travel", "harvest_crop", "interact_npc_with_item", "observe_scene"];
-  // The pickup_forage smoke observes the scene to derive the exact forage
-  // target (observe → sceneTarget → pickup), so the read-only observe_scene
-  // capability must be published alongside the gathering action.
-  if (action === "pickup_forage") return ["move_to_tile", "travel", "pickup_forage", "observe_scene"];
+  // The forage lane observes the scene to derive the exact subject (observe -> sceneTarget -> pickup), so the read-only
+  // observe_scene capability must be published alongside the one action that answers for both kinds of loose thing.
+  if (action === "pickup_forage") return ["move_to_tile", "travel", "pickup_item", "observe_scene"];
   if (action === "pickup_item") return ["move_to_tile", "travel", "pickup_item"];
   if (action === "machine_inspect") return ["move_to_tile", "machine_inspect"];
   // A→B Body Program: the fixture prepares one idle native Keg plus exactly
@@ -643,8 +642,6 @@ export function fixtureActions(action) {
   if (action === "pet_farm_animal") return ["pet_animal", "observe_scene"];
   if (action === "use_item") return ["use_item"];
   if (action === "place_wood_fence") return ["move_to_tile", "travel", "place_wood_fence"];
-  // The fixture supplies one untouched Crab Pot and warps only to a freshly
-  // validated water target's unique cardinal standing tile. Placement remains
   // exclusively a future typed production action.
   if (action === "place_crab_pot") return ["move_to_tile", "travel", "place_crab_pot"];
   // A bait fixture creates a current-player-owned unbaited pot and exactly one
@@ -1071,7 +1068,9 @@ export function fixtureScenario(actions, action) {
   if (actions.includes("fertilize_tile")) return "native_fertilize_tile_v1";
   if (actions.includes("harvest_crop") && action.includes("scythe")) return "native_scythe_crop_v1";
   if (actions.includes("harvest_crop")) return "native_harvest_crop_v1";
-  if (actions.includes("pickup_forage")) return "native_pickup_forage_v1";
+  // The lane keeps its name because its WORLD is a forageable; the action it drives is the one id that answers for
+  // both kinds of loose thing, dispatching on the row's own `kind`.
+  if (action === "pickup_forage") return "native_pickup_forage_v1";
   if (actions.includes("pickup_item")) return "native_pickup_item_v1";
   if (actions.includes("machine_load")) return "native_machine_coffee_load_v1";
   if (actions.includes("machine_collect_output")) return "native_machine_coffee_load_v1";

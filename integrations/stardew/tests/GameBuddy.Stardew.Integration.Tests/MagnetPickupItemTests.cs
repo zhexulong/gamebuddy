@@ -1055,10 +1055,12 @@ namespace GameBuddy.Stardew.Integration.Tests;
         // Reading only the request half would miss every fact that moved into the half both paths share. The VERDICT
         // lives in `ForagePickupPostcondition` beside it - the three native facts of one attempt and the sentence they
         // are said in - so that is read too, for the same reason.
-        string forage = MethodBody(source, "public LocalExecutionReceipt RequestLocalPickupForage(")
+        // THE FORAGE HALF IS `ExecutePickupForage` now: `pickup_forage` retired into `pickup_item`, whose one request
+        // method dispatches on the row's `kind`, so the half's own body is the only place its facts live.
+        string forage = MethodBody(source, "private LocalExecutionReceipt RequestLocalForagePickup(")
             + MethodBody(source, "private LocalExecutionReceipt ExecutePickupForage(")
             + MethodBody(source, "internal readonly record struct ForagePickupPostcondition(");
-        string item = MethodBody(source, "public LocalExecutionReceipt RequestLocalPickupItem(");
+        string item = MethodBody(source, "private LocalExecutionReceipt ExecuteGroundItemPickup(");
 
         forage.Should().NotContain("FindItemTarget(", "forage targets are location objects, not debris chunks");
         forage.Should().NotContain("item_target_changed", "the forage path never answered with this action's code");

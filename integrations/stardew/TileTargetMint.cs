@@ -120,9 +120,6 @@ internal static class TileTargetMint
     internal const string DebrisTargets = "debrisTargets";
 
     internal const string ItemTargets = "itemTargets";
-
-    internal const string ForageTargets = "forageTargets";
-
     /// <summary>
     /// The clause a family reports when its own admission is one boolean with no named reasons: a NAMED absence rather
     /// than an invented word, so a reader can tell "nobody wrote the reason down" from "the reason is this".
@@ -158,7 +155,6 @@ internal static class TileTargetMint
         TreeChopSourceTargets,
         DebrisTargets,
         ItemTargets,
-        ForageTargets,
     };
 
     /// <summary>Every family this mint names an identity for, so a gate can derive its population instead of listing it.</summary>
@@ -225,10 +221,6 @@ internal static class TileTargetMint
                 return location.objects.TryGetValue(tile, out StardewValley.Object? rock) && rock is not null && NativeItemPredicates.IsBreakableStone(rock)
                     ? TileTargetMintResolution.Minted(ExecutionManager.BuildRockSourceTargetId(location, x, y, rock), occupant)
                     : TileTargetMintResolution.Unminted(occupant);
-            case ForageTargets:
-                return location.objects.TryGetValue(tile, out StardewValley.Object? forage) && forage is not null && forage.isForage()
-                    ? TileTargetMintResolution.Minted(ExecutionManager.BuildForageTargetId(location, x, y, forage), occupant)
-                    : TileTargetMintResolution.Unminted(occupant);
             // A RESOURCE CLUMP is one entity anchored on one tile however many tiles its footprint covers, and its family
             // publishes it on the anchor: a non-anchor footprint tile has no clump ROW, which is a different fact from a
             // tile with nothing on it.
@@ -236,12 +228,16 @@ internal static class TileTargetMint
                 return ExecutionManager.DebrisTargetIdAt(location, x, y) is { } debrisTargetId
                     ? TileTargetMintResolution.Minted(debrisTargetId, occupant)
                     : TileTargetMintResolution.Unminted(occupant);
-            // A GROUND CHUNK is not an occupant of the tile's three containers - it is `location.debris` - and `pickup_item`
-            // recomputes its identity from the chunk's own place in that list.
+            // A GROUND SUBJECT IS NOT AN OCCUPANT OF THE TILE'S THREE CONTAINERS, and the ONE action that takes one answers
+            // for BOTH collections it reads: a forageable `Object` standing in `location.objects` is named by the object half
+            // (the tile is all it needs), and a `Debris` chunk by the chunk's own place in that list. WHICH half answered is
+            // the id's own prefix (`PickupSubjectKind`), so one family publishes both and one action acts on either.
             case ItemTargets:
-                return ExecutionManager.GroundItemTargetIdAt(location, x, y) is { } itemTargetId
-                    ? TileTargetMintResolution.Minted(itemTargetId, occupant)
-                    : TileTargetMintResolution.Unminted(occupant);
+                return location.objects.TryGetValue(tile, out StardewValley.Object? forage) && forage is not null && forage.isForage()
+                    ? TileTargetMintResolution.Minted(ExecutionManager.BuildForageTargetId(location, x, y, forage), occupant)
+                    : ExecutionManager.GroundItemTargetIdAt(location, x, y) is { } itemTargetId
+                        ? TileTargetMintResolution.Minted(itemTargetId, occupant)
+                        : TileTargetMintResolution.Unminted(occupant);
             // THE TERRAIN LAYER. A tree family names the tree by location, tile and species, never by its durability or its
             // phase: the swing that fells it changes both, and the row itself states `stump`, `moss`, `tapped`,
             // `growthStage` and `health`, so a phase is WITHHELD with the row's own word rather than by picking another

@@ -3195,7 +3195,7 @@ public sealed partial class ModEntry : Mod
             SceneAffordanceKind resolvedKind = kind.Value;
             string? actionHint = resolvedKind switch
             {
-                SceneAffordanceKind.Forage => "pickup_forage",
+                SceneAffordanceKind.Forage => "pickup_item",
                 SceneAffordanceKind.ArtifactSpot => "dig_artifact_spot",
                 SceneAffordanceKind.Weed => "cut_weeds",
                 SceneAffordanceKind.Stone => "break_rock",
@@ -3204,9 +3204,9 @@ public sealed partial class ModEntry : Mod
             // THE IDENTITY IS THE ID THE ACTION VALIDATES, for the kinds whose action takes one.
             //
             // This used to be `item.QualifiedItemId` for every kind - a DESCRIPTION of the entity, not its address. Two
-            // daffodils share `(O)18`, and `pickup_forage` compares `expectedTargetId` against `BuildForageTargetId`, so a
-            // caller holding this affordance and the matching `forageTargets` row had no key to join them on and no way to
-            // say which ref belonged to which flower. Measured: zero `pickup_forage` receipts. The tree branch below was
+            // daffodils share `(O)18`, and `pickup_item` compares `expectedTargetId` against `BuildForageTargetId`, so a
+            // caller holding this affordance and the matching `itemTargets` row had no key to join them on and no way to
+            // say which ref belonged to which flower. Measured: zero `pickup_forage` receipts.
             // fixed the same way (`BuildTreeChopSourceTargetId`); this is the other half of that one fact.
             string identity = resolvedKind == SceneAffordanceKind.Forage
                 ? ExecutionManager.BuildForageTargetId(location, (int)tile.X, (int)tile.Y, item)

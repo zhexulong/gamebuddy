@@ -10,8 +10,8 @@
 const BRIDGE_ROUTE_AUDIT_RULES = Object.freeze([
   {
     candidateId: "forage.pickup_spawned_object",
-    implementationActionId: "pickup_forage",
-    bridgeMethod: "RequestLocalPickupForage",
+    implementationActionId: "pickup_item",
+    bridgeMethod: "RequestLocalForagePickup",
     humanPath: "Game1.tryToCheckAt -> GameLocation.checkAction",
     requiredHumanGuards: [
       {

@@ -481,12 +481,11 @@ public sealed record BridgeFixedInteractionPoint(
 );
 
 /// <summary>
-/// One native forage object. <see cref="IsForage"/> is <c>Object.isForage()</c> at publish time - the predicate that is
-/// the only difference between this family and <see cref="BridgeItemTarget"/>.
-/// </summary>
-public sealed record BridgeForageTarget(string TargetId, int X, int Y, string QualifiedItemId, string DisplayName, int Stack, bool IsForage);
-
-public sealed record BridgeItemTarget(string TargetId, int X, int Y, string QualifiedItemId, string DisplayName, int Stack);
+/// ONE LOOSE THING `pickup_item` TAKES OFF THE GROUND: a forageable <c>Object</c> (<c>kind: forage</c>, the engine's own
+/// <c>tryToCheckAt</c> branch) or a <c>Debris</c> chunk (<c>kind: item</c>, the magnet's). <see cref="Kind"/> is the fact the
+/// MOD acts on, because the two collections and their rules belong to the world rather than the caller. The tile is where
+/// the subject WAS and both halves move, so the identity is re-resolved live rather than trusted from it./// </para>
+public sealed record BridgeItemTarget(string TargetId, int X, int Y, string Kind, string QualifiedItemId, string DisplayName, int Stack);
 
 /// <summary>
 /// One crop tile the companion may water, carrying the facts that decide what to do with it.
@@ -1120,7 +1119,8 @@ public sealed record BridgeSnapshot(
     IReadOnlyList<BridgeToolSlot>? ToolSlots,
     IReadOnlyList<BridgeWateringCanFact>? WateringCanFacts,
     IReadOnlyList<BridgeRefillWateringCanTarget>? RefillWateringCanTargets,
-    IReadOnlyList<BridgeForageTarget>? ForageTargets,
+    // ONE FAMILY, BOTH KINDS OF LOOSE THING: the kind is a field of the row, so the Mod runs the half it names instead of
+    // the caller choosing a second id by engine class.
     IReadOnlyList<BridgeItemTarget>? ItemTargets,
     IReadOnlyList<BridgeCropTarget>? CropTargets,
     IReadOnlyList<BridgePetBowlTarget>? PetBowlTargets,

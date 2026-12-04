@@ -20,7 +20,7 @@ namespace GameBuddy.Stardew.Integration.Tests;
 /// unify them into a defect.
 ///
 /// <para>
-/// <c>pickup_forage</c> DECLARES that it closes the distance (<c>self_walked</c>) and, in exchange, its request path
+/// <c>pickup_item</c> DECLARES that it closes the distance (<c>self_walked</c>) and, in exchange, its request path
 /// must WALK IN: it began as <c>adjacent, 1</c> and refused <c>forage_target_out_of_range</c> beyond the engine's own
 /// Chebyshev-1 click gate, and that recorded decision was REVERSED on 2026-11-17. The radius is not this action's rule
 /// - a player picking up a lily walks to it and clicks - and measured <c>round65</c> four such refusals were the only
@@ -55,24 +55,24 @@ namespace GameBuddy.Stardew.Integration.Tests;
 [Collection(HeadlessGameWorld.Collection)]
 public sealed class ApproachClassificationTests
 {
-    // ---- the declared half: pickup_forage -----------------------------------
+    // ---- the declared half: pickup_item -----------------------------------
 
     [Fact]
-    public void PickupForage_PublishesSelfWalked_OnTheDescriptorTheSurfaceProjectionCarries()
+    public void PickupItem_PublishesSelfWalked_OnTheDescriptorTheSurfaceProjectionCarries()
     {
         // Both readings of the same fact: the registration declares it, and the surface projection publishes it
         // rather than dropping it. This is the artifact layer - see the file header for what that does NOT claim.
         FarmhandActionRegistration registration = FarmhandActionCatalog.Registrations
-            .Single(candidate => candidate.ActionId == "pickup_forage");
+            .Single(candidate => candidate.ActionId == "pickup_item");
         registration.Descriptor!.Approach.Should().Be(new FarmhandActionApproachRequirement("self_walked", null));
 
         FarmhandActionDescriptorProjection published = FarmhandActionSurfacePublication.Actions
-            .Single(candidate => candidate.ActionId == "pickup_forage");
+            .Single(candidate => candidate.ActionId == "pickup_item");
         published.Approach.Should().Be(new FarmhandActionApproachRequirementProjection("self_walked", null));
     }
 
     [Fact]
-    public void PickupForage_OutOfRange_IsWalkedTo_OrNamesWhatStoppedTheWalk()
+    public void PickupItem_OutOfRange_IsWalkedTo_OrNamesWhatStoppedTheWalk()
     {
         using var world = HeadlessWorld.ForForage();
         world.PlaceActorAt(2, 3);
@@ -94,11 +94,11 @@ public sealed class ApproachClassificationTests
         receipt.Evidence.Should().Contain("distance=6", "and how far the walk had to close");
         receipt.ReasonCode.Should().NotBe(
             "forage_target_out_of_range",
-            "pickup_forage now closes the native click radius instead of refusing it");
+            "pickup_item now closes the native click radius instead of refusing it");
     }
 
     [Fact]
-    public void PickupForage_WithNoStandableApproach_RefusesAndNamesWhatBlockedIt()
+    public void PickupItem_WithNoStandableApproach_RefusesAndNamesWhatBlockedIt()
     {
         using var world = HeadlessWorld.ForForage();
         world.PlaceActorAt(2, 3);
@@ -122,7 +122,7 @@ public sealed class ApproachClassificationTests
     }
 
     [Fact]
-    public void PickupForage_InRange_ReportsTheMissingItemInsteadOfWalking()
+    public void PickupItem_InRange_ReportsTheMissingItemInsteadOfWalking()
     {
         using var world = HeadlessWorld.ForForage();
         world.PlaceActorAt(2, 3);
@@ -361,13 +361,13 @@ public sealed class ApproachClassificationTests
         }
 
         /// <summary>
-        /// `pickup_forage` through its real request path. The address is `expectedTargetId`, the id the forage row
+        /// `pickup_item` through its real request path. The address is `expectedTargetId`, the id the forage row
         /// publishes, so the request carries nothing the caller could not have copied out of an observation.
         /// </summary>
         public LocalExecutionReceipt RequestForage(int targetX, int targetY)
         {
-            ExecutionManager executions = this.Manager("pickup_forage");
-            return executions.RequestLocalPickupForage(
+            ExecutionManager executions = this.Manager("pickup_item");
+            return executions.RequestLocalPickupItem(
                 $"req_forage_{targetX}_{targetY}",
                 targetX,
                 targetY,

@@ -1899,7 +1899,6 @@ namespace GameBuddy.Stardew.Integration.Tests;
             "npcRelationshipTargets" => "DiscoverNpcRelationshipTargets",
             "cropTargets" => "DiscoverCropTargets",
             "itemTargets" => "DiscoverItemTargets",
-            "forageTargets" => "DiscoverForageTargets",
             "seedTargets" => "DiscoverSeedTargets",
             "hoeDirtTargets" => "DiscoverHoeDirtTargets",
             "bushTargets" => "DiscoverBushTargets",

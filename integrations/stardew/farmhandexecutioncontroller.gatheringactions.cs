@@ -14,11 +14,12 @@ internal sealed partial class ExecutionManager
     private const int ItemPickupMagnetClaimTicks = 60 * 60 * 5;
 
     /// <summary>
-    /// The catalogue's id for this family's forage pickup, spelled once: the approach leg names the action it walks for
-    /// and the verdict names the action it settles, and two spellings of that id would let the receipt answer for one
-    /// action while the leg walked for another.
+    /// The catalogue's id for this family's pickup, spelled once: the approach leg names the action it walks for and the
+    /// verdict names the action it settles, and two spellings of that id would let the receipt answer for one action while
+    /// the leg walked for another. ONE id for both kinds of subject
+    /// (<see cref="GameBuddy.Stardew.Core.PickupSubjectKind"/>).
     /// </summary>
-    internal const string ForagePickupActionId = "pickup_forage";
+    internal const string PickupItemActionId = "pickup_item";
 
     /// <summary>
     /// How many of this Mod's own updates the engine's magnet may have to deliver a ground chunk before the wait is
@@ -57,7 +58,49 @@ internal sealed partial class ExecutionManager
     }
 
     /// <summary>
-    /// Published native forage pickup. The native location action owns inventory and object removal.
+    /// The published pickup: ONE ACT, TWO ENGINE SEAMS, AND THE ROW DECIDES
+    /// (<see cref="GameBuddy.Stardew.Core.PickupSubjectKind"/>).
+    ///
+    /// <para>
+    /// A daffodil standing in <c>location.objects</c> and a chunk of copper lying in <c>location.debris</c> are the same act
+    /// to the caller and two different native paths to the engine, so they are one id and one request: the row the caller
+    /// copied the target from says which kind its subject is, and this entry routes to that half. Nothing is shared past the
+    /// address - each half keeps its own gates, its own walk and its own terminal. The identity is RESOLVED ONCE, here,
+    /// before either half reads the world, so a request that omits <c>expectedTargetId</c> cannot be answered by a different
+    /// subject at its two ends.
+    /// </para>
+    /// </summary>
+    public LocalExecutionReceipt RequestLocalPickupItem(string requestId, int targetX, int targetY, string expectedQualifiedItemId, string expectedTargetId, long requestedDeadlineMs)
+    {
+        if (this.BeginGuardedLocalExecution(requestId, out Farmer boundActor, out string executionId, out long nowMs) is LocalExecutionReceipt guardRefusal)
+            return guardRefusal;
+        if (this.AdmitExecution(requestId, executionId, requestedDeadlineMs, nowMs, AdmissionActionabilityProfile.General) is LocalExecutionReceipt admissionRejection)
+            return admissionRejection;
+
+        StardewValley.GameLocation location = Game1.player.currentLocation;
+        // SHE NAMES THE TILE, THE EXECUTOR NAMES THE SUBJECT (`round99`). The identity used to be a value only the snapshot
+        // could carry, so past its six-tile window there was no way to ask at all; the live subject is the one that will be
+        // taken, so it is also the one that can answer - and WHICH HALF answers is the kind the minted id carries.
+        bool resolvedAtExecution = string.IsNullOrWhiteSpace(expectedTargetId);
+        if (resolvedAtExecution)
+        {
+            if (!TryMintTileTargetAtExecution(PickupItemActionId, location, targetX, targetY, out string minted, out TileTargetRefusal unnamed))
+                return this.RememberTerminal(requestId, executionId, ExecutionState.Rejected, unnamed.ReasonCode, unnamed.Evidence);
+            expectedTargetId = minted;
+        }
+        // THE ADDRESS THIS REQUEST NAMED, recorded once the mint has settled it: the terminal is minted after a possible
+        // walk, by a body that never saw the caller's argument, and the funnel reads it here to decide what that terminal
+        // proved (an opaque row id would otherwise have to be parsed back out of the receipt's prose).
+        this.ledger.RecordAddressedTarget(requestId, expectedTargetId);
+
+        return GameBuddy.Stardew.Core.PickupSubjectKind.IsForageTarget(expectedTargetId)
+            ? this.RequestLocalForagePickup(requestId, executionId, location, targetX, targetY, expectedQualifiedItemId, expectedTargetId, requestedDeadlineMs, nowMs, resolvedAtExecution)
+            : this.ExecuteGroundItemPickup(requestId, executionId, boundActor, location, targetX, targetY, expectedQualifiedItemId, expectedTargetId, requestedDeadlineMs, nowMs, resolvedAtExecution);
+    }
+
+    /// <summary>
+    /// The <c>kind: forage</c> half: one object standing on one tile, taken by the engine's own click path. The native
+    /// location action owns inventory and object removal.
     ///
     /// <para>
     /// OUT OF THE NATIVE RANGE THE ACTOR WALKS IN. <c>Utility.tileWithinRadiusOfPlayer(tile, 1)</c> is not this action's
@@ -69,41 +112,14 @@ internal sealed partial class ExecutionManager
     /// (<see cref="TryBeginToolApproach"/>), so the radius now decides WHETHER TO WALK, never whether to answer.
     /// </para>
     /// </summary>
-    public LocalExecutionReceipt RequestLocalPickupForage(string requestId, int targetX, int targetY, string expectedQualifiedItemId, string expectedTargetId, long requestedDeadlineMs)
+    private LocalExecutionReceipt RequestLocalForagePickup(string requestId, string executionId, StardewValley.GameLocation location, int targetX, int targetY, string expectedQualifiedItemId, string expectedTargetId, long requestedDeadlineMs, long nowMs, bool resolvedAtExecution)
     {
-        if (this.receiptsByRequestId.TryGetValue(requestId, out LocalExecutionReceipt? existing))
-            return existing;
-
-        this.revision++;
-        string executionId = this.ledger.NewExecutionId(requestId);
-        long nowMs = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
-        if (!this.TryGetBoundActor(out Farmer? boundActor, out string scopeReason) || boundActor is null)
-            return this.RememberTerminal(requestId, executionId, ExecutionState.Rejected, scopeReason, null);
-
-        if (!Context.IsWorldReady || Game1.player is null || Game1.player.currentLocation is null)
-            return this.RememberTerminal(requestId, executionId, ExecutionState.Rejected, "world_not_ready", null);
-        if (this.AdmitExecution(requestId, executionId, requestedDeadlineMs, nowMs, AdmissionActionabilityProfile.General) is LocalExecutionReceipt admissionRejection)
-            return admissionRejection;
-        // SHE NAMES THE TILE, THE EXECUTOR NAMES THE FORAGE (`round99`). The identity used to be a value only the
-        // snapshot could carry, so past its six-tile window there was no way to ask at all; the live object is the one that
-        // will be clicked, so it is also the one that can answer.
-        bool resolvedAtExecution = string.IsNullOrWhiteSpace(expectedTargetId);
-        if (resolvedAtExecution)
-        {
-            if (!TryMintTileTargetAtExecution(ForagePickupActionId, Game1.player.currentLocation, targetX, targetY, out string minted, out TileTargetRefusal unnamed))
-                return this.RememberTerminal(requestId, executionId, ExecutionState.Rejected, unnamed.ReasonCode, unnamed.Evidence);
-            expectedTargetId = minted;
-        }
-        // THE ADDRESS THIS REQUEST NAMED, recorded once the mint has settled it: the terminal is minted after a possible
-        // walk, by a body that never saw the caller's argument, and the funnel reads it here to decide what that terminal
-        // proved (an opaque row id would otherwise have to be parsed back out of the receipt's prose).
-        this.ledger.RecordAddressedTarget(requestId, expectedTargetId);
         if (!Utility.tileWithinRadiusOfPlayer(targetX, targetY, 1, Game1.player))
             return this.TryBeginToolApproach(
                 requestId,
                 executionId,
-                ForagePickupActionId,
-                Game1.player.currentLocation,
+                PickupItemActionId,
+                location,
                 targetX,
                 targetY,
                 expectedTargetId,
@@ -186,11 +202,11 @@ internal sealed partial class ExecutionManager
             executionId,
             outcome.State,
             outcome.ReasonCode,
-            $"{outcome.Describe(specification.Location, specification.TargetId, targetX, targetY, expectedQualifiedItemId)};{DescribeTargetIdentity("pickup_forage", resolvedAtExecution)}");
+            $"{outcome.Describe(specification.Location, specification.TargetId, targetX, targetY, expectedQualifiedItemId)};{DescribeTargetIdentity(PickupItemActionId, resolvedAtExecution)}");
     }
 
     /// <summary>
-    /// The published ground drop, collected through the engine's own magnet.
+    /// The <c>kind: item</c> half: the published ground drop, collected through the engine's own magnet.
     ///
     /// <para>
     /// THE EXECUTOR RE-RESOLVES THE TILE, SO THE CALLER NEVER HAS TO. A chunk's opaque identity
@@ -215,27 +231,19 @@ internal sealed partial class ExecutionManager
     /// normal case.
     /// </para>
     /// </summary>
-    public LocalExecutionReceipt RequestLocalPickupItem(string requestId, int targetX, int targetY, string expectedQualifiedItemId, string expectedTargetId, long requestedDeadlineMs)
+    private LocalExecutionReceipt ExecuteGroundItemPickup(
+        string requestId,
+        string executionId,
+        Farmer boundActor,
+        StardewValley.GameLocation location,
+        int targetX,
+        int targetY,
+        string expectedQualifiedItemId,
+        string expectedTargetId,
+        long requestedDeadlineMs,
+        long nowMs,
+        bool resolvedAtExecution)
     {
-        if (this.BeginGuardedLocalExecution(requestId, out Farmer boundActor, out string executionId, out long nowMs) is LocalExecutionReceipt guardRefusal)
-            return guardRefusal;
-        if (this.AdmitExecution(requestId, executionId, requestedDeadlineMs, nowMs, AdmissionActionabilityProfile.General) is LocalExecutionReceipt admissionRejection)
-            return admissionRejection;
-
-        StardewValley.GameLocation location = Game1.player.currentLocation;
-        // SHE NAMES THE TILE, THE EXECUTOR NAMES THE DROP. A ground chunk's identity embeds the chunk it was minted from,
-        // and a plan that walked twenty tiles to a drop has no reading to copy - the live tile is the only place the
-        // answer can come from, and it is read here, before the walk buys anything.
-        bool resolvedAtExecution = string.IsNullOrWhiteSpace(expectedTargetId);
-        if (resolvedAtExecution)
-        {
-            if (!TryMintTileTargetAtExecution("pickup_item", location, targetX, targetY, out string minted, out TileTargetRefusal unnamed))
-                return this.RememberTerminal(requestId, executionId, ExecutionState.Rejected, unnamed.ReasonCode, unnamed.Evidence);
-            expectedTargetId = minted;
-        }
-        // THE ADDRESS THIS REQUEST NAMED. `pickup_item` does not use the shared tile-target seam (its walk is the magnet's
-        // own rectangle, see below), so it records the address here - the funnel is what turns it into the typed proof.
-        this.ledger.RecordAddressedTarget(requestId, expectedTargetId);
         (Debris Debris, int DebrisIndex, int ChunkIndex, Chunk Chunk, string TargetId, string QualifiedItemId, int Stack)? target =
             FindItemTarget(location, expectedTargetId, expectedQualifiedItemId);
         if (target is null)
@@ -329,7 +337,7 @@ internal sealed partial class ExecutionManager
         }
 
         return this.RememberTerminal(requestId, executionId, ExecutionState.Accepted, "accepted",
-            $"location={location.NameOrUniqueName};target={expectedTargetId};{DescribeTargetIdentity("pickup_item", resolvedAtExecution)};tile={liveTargetTile.X},{liveTargetTile.Y};named_tile={targetX},{targetY};item={expectedQualifiedItemId};stack={target.Value.Stack};inventory_before={beforeCount};native_auto_collect=true;{magnetFacts}");
+            $"location={location.NameOrUniqueName};target={expectedTargetId};{DescribeTargetIdentity(PickupItemActionId, resolvedAtExecution)};tile={liveTargetTile.X},{liveTargetTile.Y};named_tile={targetX},{targetY};item={expectedQualifiedItemId};stack={target.Value.Stack};inventory_before={beforeCount};native_auto_collect=true;{magnetFacts}");
     }
 
     /// <summary>
@@ -530,7 +538,7 @@ internal readonly record struct ForagePickupPostcondition(
     /// </summary>
     private const string Settle = "game1.try_to_check_at";
 
-    public string ActionId => ExecutionManager.ForagePickupActionId;
+    public string ActionId => ExecutionManager.PickupItemActionId;
 
     public PostconditionReadPoint ReadPoint => PostconditionReadPoint.AfterTheSettle;
 

@@ -1095,11 +1095,25 @@ test("bridge message payloads fail closed", () => {
         { x: 10, y: 12, blockX: 10, blockY: 12, blockW: 2, blockH: 1 },
         { x: 11, y: 12, blockX: 10, blockY: 12, blockW: 2, blockH: 1 },
       ],
-      forageTargets: [
-        { targetId: "forage_deadbeef", x: 10, y: 12, qualifiedItemId: "(O)399", displayName: "Spring Onion", stack: 1 },
-      ],
       itemTargets: [
-        { targetId: "item_0_0_deadbeef", x: 10, y: 12, qualifiedItemId: "(O)388", displayName: "Wood", stack: 1 },
+        {
+          targetId: "forage_deadbeef",
+          x: 10,
+          y: 12,
+          kind: "forage",
+          qualifiedItemId: "(O)399",
+          displayName: "Spring Onion",
+          stack: 1,
+        },
+        {
+          targetId: "item_0_0_deadbeef",
+          x: 10,
+          y: 12,
+          kind: "item",
+          qualifiedItemId: "(O)388",
+          displayName: "Wood",
+          stack: 1,
+        },
       ],
       cropTargets: [
         { targetId: "crop_deadbeef", x: 10, y: 12, cropId: "24", displayName: "Parsnip" },
@@ -1235,8 +1249,16 @@ test("bridge message payloads fail closed", () => {
         scope,
         {
           ...snapshot,
-          forageTargets: [
-            { targetId: "forage_deadbeef", x: 10, y: 12, qualifiedItemId: "", displayName: "Spring Onion", stack: 1 },
+          itemTargets: [
+            {
+              targetId: "forage_deadbeef",
+              x: 10,
+              y: 12,
+              kind: "forage",
+              qualifiedItemId: "",
+              displayName: "Spring Onion",
+              stack: 1,
+            },
           ],
         },
         "snapshot_forage_01",
@@ -2012,16 +2034,6 @@ test("execution validation fails closed for stale, unknown, malformed, and unact
     action: "harvest_crop",
     args: { x: 10, y: 12, expectedQualifiedItemId: "(O)24", expectedTargetId: "harvest_deadbeef" },
   };
-  const pickupForage = {
-    ...valid,
-    action: "pickup_forage",
-    args: {
-      x: 10,
-      y: 12,
-      expectedQualifiedItemId: "(O)399",
-      expectedTargetId: "forage_deadbeef",
-    },
-  };
   const pickupItem = {
     ...valid,
     action: "pickup_item",
@@ -2733,22 +2745,6 @@ test("execution validation fails closed for stale, unknown, malformed, and unact
     validateExecutionRequest(
       { ...pickupItem, args: { x: 10, y: 12 } },
       { ...snapshot, capabilities: [...snapshot.capabilities, "pickup_item"] },
-      now,
-    ),
-    "invalid_args",
-  );
-  assert.equal(
-    validateExecutionRequest(
-      pickupForage,
-      { ...snapshot, capabilities: [...snapshot.capabilities, "pickup_forage"] },
-      now,
-    ),
-    null,
-  );
-  assert.equal(
-    validateExecutionRequest(
-      { ...pickupForage, args: { x: 10, y: 12 } },
-      { ...snapshot, capabilities: [...snapshot.capabilities, "pickup_forage"] },
       now,
     ),
     "invalid_args",

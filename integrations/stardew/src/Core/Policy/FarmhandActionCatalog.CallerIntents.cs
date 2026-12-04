@@ -51,11 +51,6 @@ public static partial class FarmhandActionCatalog
     public static IReadOnlyList<FarmhandCallerIntent> SharedCallerIntents => sharedCallerIntents ??= new[]
     {
         new FarmhandCallerIntent(
-            "pickup_item",
-            new[] { "pickup_item", "pickup_forage" },
-            "picking a loose thing off the ground: `SpawnedObject` and `Debris` are two engine classes for one act, and "
-            + "the reading a caller copies its target id from does not say which class produced the row."),
-        new FarmhandCallerIntent(
             "enter_exit",
             new[] { "enter_exit", "travel" },
             "walking through the door or warp the row named: both run through `RequestLocalDoorTransition` and differ only "

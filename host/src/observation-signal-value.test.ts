@@ -91,7 +91,7 @@ test("named entity rows preserve concrete displayName across <world-state> and s
       { targetId: "hv1", cropId: "190", displayName: "花椰菜", readyForHarvest: true, x: 42, y: 12 },
       { targetId: "sc1", cropId: "262", displayName: "小麦", dead: true, readyForHarvest: false, x: 43, y: 12 },
     ],
-    forageTargets: [{ targetId: "fg1", displayName: "水仙花", x: 44, y: 12 }],
+    itemTargets: [{ targetId: "fg1", displayName: "水仙花", x: 44, y: 12, kind: "forage" }],
     rockSourceTargets: [{ targetId: "rk1", displayName: "石头", x: 45, y: 12 }],
     animalProductTargets: [{ targetId: "ap1", displayName: "大瓶牛奶", x: 46, y: 12 }],
   } as unknown as Snapshot;

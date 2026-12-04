@@ -241,7 +241,6 @@ public sealed class TargetFamilyRoundTripTests
         ["grassTargets"] = "a scythe swing spawns the same TemporaryAnimatedSprite texture; measured 2026-11-08 as NullReferenceException in TemporaryAnimatedSprite.loadTexture, after the target check",
         ["cropTargets"] = "the watering swing ends in HoeDirt.shake, whose billboard is a TemporaryAnimatedSprite built from a game texture; measured 2026-11-08 as NullReferenceException in TemporaryAnimatedSprite.loadTexture, after the target check",
         ["warps"] = "travel and enter_exit are owed a driver: a warp fades the screen through Game1.fadeScreenToBlack, whose ScreenFade is created only by the game's own constructor; measured 2026-11-01 as NullReferenceException after the target check, so the pair needs a fade surface rather than a different world",
-        ["forageTargets"] = "pickup_forage refuses `observation_binding_precondition_failed` unless the Mod's scene-target resolver is wired, and that resolver is a Mod wiring slot rather than game state; the row's own binding is therefore never consulted by this harness",
         ["fruitTreeTargets"] = "DiscoverFruitTreeTargets itself throws: FruitTree.IsInSeasonHere reads GetData() -> Game1.fruitTreeData (Data/FruitTrees), which this process never loads; measured 2026-11-01 as NullReferenceException before any row exists",
     };
 
@@ -378,7 +377,7 @@ public sealed class TargetFamilyRoundTripTests
             + $"known-drift {knownDrift}, undriven {undriven} families, undriven pairs {UndrivenPairs.Count}";
         report.Should().Be(
             $"driven 7 pairs over {drivenFamilies} of {declaredFamilies.Count} families, known-drift 0, "
-            + "undriven 58 families, undriven pairs 2",
+            + "undriven 57 families, undriven pairs 2",
             "the counts are the ratchet; a change here is a change to what this gate covers");
     }
 

@@ -7,9 +7,9 @@ namespace GameBuddy.Stardew.Core.Tests;
 public sealed class FarmhandActionDevelopmentContractTests
 {
     [Fact]
-    public void PickupForageContract_DerivesExistingArgs()
+    public void PickupItemContract_DerivesExistingArgs()
     {
-        ActionDevelopmentContract contract = FarmhandActionDevelopmentContract.DeriveContract("pickup_forage");
+        ActionDevelopmentContract contract = FarmhandActionDevelopmentContract.DeriveContract("pickup_item");
 
         contract.Args.RequiredProperties.Should().Equal(new[] { "x", "y", "expectedQualifiedItemId", "expectedTargetId" });
         contract.Args.ToolAllowedValues.Should().BeNull();

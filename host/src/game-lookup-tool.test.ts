@@ -406,19 +406,18 @@ function busyFarm(): Snapshot {
         displayName: "Stone",
         x: 48,
         y: 12,
+        kind: "item",
         qualifiedItemId: "(O)32",
         stack: 1,
       },
-    ],
-    forageTargets: [
       {
         targetId: "forage_0123456789abcdef",
         x: 49,
         y: 11,
+        kind: "forage",
         qualifiedItemId: "(O)18",
         stack: 1,
         displayName: "Daffodil",
-        isForage: true,
       },
     ],
     seedTargets: [

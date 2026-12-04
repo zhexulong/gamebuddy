@@ -51,13 +51,13 @@ public sealed class BridgeSessionPublicationTests
         payload.PolicyIdentity.CapabilityRevision.Should().BePositive();
          payload.Registrations.Should().ContainSingle(registration => registration.ActionId == "inspect_world_map")
              .Which.Kind.Should().Be("read_only");
-         FarmhandActionRegistrationWire pickupForage = payload.Registrations.Single(registration => registration.ActionId == "pickup_forage");
+         FarmhandActionRegistrationWire pickupForage = payload.Registrations.Single(registration => registration.ActionId == "pickup_item");
          pickupForage.Descriptor.Should().NotBeNull();
          pickupForage.Descriptor!.Arguments.Select(argument => argument.Name)
              .Should().Equal("x", "y", "expectedQualifiedItemId", "expectedTargetId");
          pickupForage.Descriptor.Effect.Should().Be("write");
          pickupForage.Descriptor.Postcondition.Name.Should().Be("forage_picked_up");
-         // `pickup_forage` WALKS to the item, so the wire says so and states no distance: measured `round65`, four
+         // `pickup_item` WALKS to the item, so the wire says so and states no distance: measured `round65`, four
          // `forage_target_out_of_range` were the only failure class in the run and one lily was never picked, because
          // the request path refused the engine's Chebyshev-1 click radius instead of closing it. The `adjacent` shape
          // this action used to publish is pinned on `ride_minecart` below, so the wire still proves it can carry both.
@@ -112,7 +112,7 @@ public sealed class BridgeSessionPublicationTests
         // answer with `approach_requirement_undeclared` rather than a fabricated "stand anywhere".
         JsonElement serializedPickupForage = serializedPayload.GetProperty("registrations")
             .EnumerateArray()
-            .Single(registration => registration.GetProperty("actionId").GetString() == "pickup_forage");
+            .Single(registration => registration.GetProperty("actionId").GetString() == "pickup_item");
         JsonElement pickupForageApproach = serializedPickupForage.GetProperty("descriptor").GetProperty("approach");
         pickupForageApproach.EnumerateObject().Select(property => property.Name).Should().Equal("relation");
         pickupForageApproach.GetProperty("relation").GetString().Should().Be("self_walked");

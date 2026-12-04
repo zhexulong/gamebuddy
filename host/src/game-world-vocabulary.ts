@@ -1065,8 +1065,10 @@ export const TARGET_FAMILY_LABELS: Readonly<Record<string, string>> = Object.fre
   doorTargets: "门",
   refillWateringCanTargets: "可灌满水的地方",
   waterTargets: "可下竿的水面",
-  forageTargets: "可捡的野物",
-  itemTargets: "地上的物品",
+  // ONE FAMILY, TWO KINDS, AND THE ROW SAYS WHICH. The label names the act's subject (a loose thing lying there to be
+  // picked up); the kind word below says whether the row is a forageable object standing on the map or a chunk of ground
+  // debris. Two families here used to make that a choice for the caller.
+  itemTargets: "可捡的东西",
   cropTargets: "作物",
   petBowlTargets: "宠物碗",
   slimeHutchTroughTargets: "史莱姆槽",
@@ -1251,7 +1253,6 @@ export const WORLD_STATE_EMPTY_SUMMARY_FAMILIES: ReadonlySet<string> = new Set([
   "seedTargets",
   "waterTargets",
   "refillWateringCanTargets",
-  "forageTargets",
   "itemTargets",
   "shippingBinTargets",
   "chests",
@@ -1260,7 +1261,6 @@ export const WORLD_STATE_EMPTY_SUMMARY_FAMILIES: ReadonlySet<string> = new Set([
 
 /** Spatial entity families carrying concrete `displayName` on rows without requiring `candidate.kind`. */
 export const NAMED_ENTITY_ROW_FAMILIES: ReadonlySet<string> = new Set([
-  "forageTargets",
   "itemTargets",
   "cropTargets",
   "rockSourceTargets",
@@ -1326,6 +1326,10 @@ const ROW_KIND_WORDS: Readonly<Record<string, Readonly<Record<string, string>>>>
   // barn/coop `FarmAnimal`s, and the caller has to be able to read which is which without knowing either collection: the
   // row's own `kind` (the seam the Mod runs) is printed as its kind word.
   petTargets: Object.freeze({ pet: "宠物", farm_animal: "牲畜" }),
+  // ONE LOOSE THING, ONE ROW, AND THE KIND IS A FACT THE ROW PRINTS. `itemTargets` publishes a forageable object standing
+  // on the map and the chunks of ground debris, and "a daffodil by the path" and "the copper she just mined" are the same
+  // act with different walks: the row's own `kind` (the seam the Mod runs) is printed as its kind word.
+  itemTargets: Object.freeze({ forage: "野物", item: "地上的物品" }),
 });
 
 /**
@@ -1735,9 +1739,9 @@ function foodTargetSuffix(candidate: Record<string, unknown>): string {
   return typeof edibility === "number" ? ` 回复${String(edibility)}` : "";
 }
 
-/** How many of a foraged item are in the stack: forage is picked up in ones and twos, and the count decides whether it is
- * worth a trip back. */
-function forageTargetSuffix(candidate: Record<string, unknown>): string {
+/** How many of a picked-up thing are in the stack: a forageable comes in ones and twos and a chunk carries the stack it
+ * was dropped as, and the count decides whether it is worth a trip back. */
+function pickupStackSuffix(candidate: Record<string, unknown>): string {
   const stack = candidate.stack;
   return typeof stack === "number" && stack > 1 ? ` ×${String(stack)}` : "";
 }
@@ -1760,7 +1764,7 @@ const ROW_FAMILY_SUFFIXES: Readonly<Record<string, (row: Record<string, unknown>
   debrisTargets: debrisTargetSuffix,
   worldObjectTargets: worldObjectTargetSuffix,
   foodTargets: foodTargetSuffix,
-  forageTargets: forageTargetSuffix,
+  itemTargets: pickupStackSuffix,
 });
 
 /**

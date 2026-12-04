@@ -336,23 +336,23 @@ public sealed class ActionPrimitiveBoundaryTests
         // THE FALSIFIER. The same checker is run over a surface with one more action serving an already-declared intent,
         // and over the same surface with no declaration at all - both readings have to go red, or this gate would pass
         // over the split it was written for.
-        FarmhandActionRegistration forage = surface.Single(registration => registration.ActionId == "pickup_forage");
-        IReadOnlyList<FarmhandActionRegistration> withAClone = surface.Append(forage with { ActionId = "pickup_forage_clone" }).ToList();
+        FarmhandActionRegistration travel = surface.Single(registration => registration.ActionId == "travel");
+        IReadOnlyList<FarmhandActionRegistration> withAClone = surface.Append(travel with { ActionId = "travel_clone" }).ToList();
         Dictionary<string, string> clonedIntents = withAClone.ToDictionary(
             registration => registration.ActionId,
-            registration => registration.ActionId == "pickup_forage_clone"
-                ? "pickup_item"
+            registration => registration.ActionId == "travel_clone"
+                ? "enter_exit"
                 : FarmhandActionCatalog.CallerIntentOf(registration.ActionId)!,
             StringComparer.Ordinal);
         IReadOnlyList<IntentRow> clonedRows = IntentRows(withAClone, clonedIntents);
         IntentSplitFindings(clonedRows, declared).Should().Contain(
-            finding => finding.StartsWith("intent_declaration_drift:pickup_item", StringComparison.Ordinal)
-                && finding.Contains("pickup_forage_clone", StringComparison.Ordinal),
+            finding => finding.StartsWith("intent_declaration_drift:enter_exit", StringComparison.Ordinal)
+                && finding.Contains("travel_clone", StringComparison.Ordinal),
             "a third action joining a declared intent has to be reported: a declaration that names two of three is the "
             + "silent widening this gate exists to refuse ({0})",
             population);
         IntentSplitFindings(clonedRows, Array.Empty<FarmhandCallerIntent>()).Should().Contain(
-            finding => finding.StartsWith("intent_split_undeclared:pickup_item", StringComparison.Ordinal),
+            finding => finding.StartsWith("intent_split_undeclared:enter_exit", StringComparison.Ordinal),
             "an intent with more than one action and no declaration is the defect itself, and the checker has to say so ({0})",
             population);
 

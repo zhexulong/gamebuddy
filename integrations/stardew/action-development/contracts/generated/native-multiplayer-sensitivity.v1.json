@@ -61,7 +61,6 @@
     "use_mine_ladder",
     "enter_exit",
     "till_soil",
-    "pickup_forage",
     "pickup_item",
     "water_crop",
     "plant_seed",
@@ -367,30 +366,22 @@
       "requiredLiveTopology": "single_player_native_companion"
     },
     {
-      "actionId": "pickup_forage",
+      "actionId": "pickup_item",
       "lifecycle": "published",
       "seams": [
         {
           "kind": "native",
           "file": "StardewValley/Game1.cs",
           "signature": "public static bool tryToCheckAt",
-          "sensitivity": "mp-insensitive"
-        }
-      ],
-      "admission": {
-        "verdict": "admits_multiplayer"
-      },
-      "requiredLiveTopology": "single_player_native_companion"
-    },
-    {
-      "actionId": "pickup_item",
-      "lifecycle": "published",
-      "seams": [
+          "sensitivity": "mp-insensitive",
+          "modeNeutralReason": "tryToCheckAt routes the click to checkAction's own branches on the acting farmer's location, and the forage branch reads the object and the local pack (`couldInventoryAcceptThisItem`, `addItemToInventoryBool`) - no multiplayer-scoped field selects the outcome"
+        },
         {
           "kind": "native",
           "file": "StardewValley/Debris.cs",
           "signature": "public virtual bool collect(",
-          "sensitivity": "mp-insensitive"
+          "sensitivity": "mp-insensitive",
+          "modeNeutralReason": "collect hands the item to the farmer Debris.updateChunks already chose from the live farmers in range; the Mod dispatches no collect of its own and writes no inventory, so the path this action observes is the engine's own update, identical in single player"
         }
       ],
       "admission": {
@@ -1000,7 +991,7 @@
           "file": "StardewValley.Characters/Pet.cs",
           "signature": "public override bool checkAction",
           "sensitivity": "mp-semantic",
-          "semanticEffect": "lastPetDay is keyed by who.UniqueMultiplayerID, but the +12 friendship in the same method is gated on grantedFriendshipForPet, a single per-pet NetBool reset daily, and friendshipTowardFarmer is a single per-pet NetInt. If another farmer already petted that pet today, this action still returns handled and emotes but grants 0 friendship, so the friendship delta differs by world mode (checkAction[1fca2c7c86d00c1f])"
+          "semanticEffect": "lastPetDay is keyed by who.UniqueMultiplayerID, but the +12 friendship in the same method is gated on grantedFriendshipForPet, a single per-pet NetBool reset daily, and friendshipTowardFarmer is a single per-pet NetInt. If another farmer already petted that pet today, this action still returns handled and emotes but grants 0 friendship, so the friendship delta differs by world mode (checkAction[1fca2c7c86d00c1f]). THE OTHER HALF IS NOT SENSITIVE: the same action's `kind: farm_animal` rows run `FarmAnimal.pet(who)`, which reads no multiplayer token - it returns early for an animal whose own wasPet flag is already set, spends a held golden cracker through the acting farmer, and otherwise adds friendship and happiness to the animal's OWN fields (the day marker belongs to the animal, not to a farmer), so a second farmer's pet in the same day is refused by the handler's own admission (`farm_animal_already_petted_today`) rather than silently zeroed"
         }
       ],
       "admission": {

@@ -86,7 +86,7 @@ export const TEST_MOD_REGISTRATIONS: readonly ActionRegistration[] = Object.free
       ["travel", "transport_warps"],
       ["enter_exit", "movement_navigation"],
       ["till_soil", "farming_crops"],
-      ["pickup_forage", "resource_gathering"],
+      ["till_soil", "farming_crops"],
       ["pickup_item", "inventory_items"],
       ["water_crop", "farming_crops"],
       ["refill_watering_can", "farming_crops"],

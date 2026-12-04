@@ -240,11 +240,26 @@ const TABLE = {
     "mp-semantic",
     `lastPetDay is keyed by who.UniqueMultiplayerID, but the +12 friendship in the same method is gated on grantedFriendshipForPet, a single per-pet NetBool reset daily, and friendshipTowardFarmer is a single per-pet NetInt. If another farmer already petted that pet today, this action still returns handled and emotes but grants 0 friendship, so the friendship delta differs by world mode (${cite("StardewValley.Characters/Pet.cs", "checkAction")}). THE OTHER HALF IS NOT SENSITIVE: the same action's \`kind: farm_animal\` rows run \`FarmAnimal.pet(who)\`, which reads no multiplayer token - it returns early for an animal whose own wasPet flag is already set, spends a held golden cracker through the acting farmer, and otherwise adds friendship and happiness to the animal's OWN fields (the day marker belongs to the animal, not to a farmer), so a second farmer's pet in the same day is refused by the handler's own admission (\`farm_animal_already_petted_today\`) rather than silently zeroed`,
   ],
-  pickup_forage: ["StardewValley/Game1.cs", "public static bool tryToCheckAt", "mp-insensitive"],
   enter_exit: ["StardewValley/Farmer.cs", "public void warpFarmer(", "mp-insensitive"],
-  // pickup_item hands delivery to native magnetic pickup: the bridge never calls
-  // collect or touches the inventory itself.
-  pickup_item: ["StardewValley/Debris.cs", "public virtual bool collect(", "mp-insensitive"],
+  // ONE id, TWO NATIVE SEAMS, AND THE ROW'S OWN KIND DECIDES: a `kind: forage` row runs the engine's click path
+  // (`Game1.tryToCheckAt` -> `checkAction`'s forage branch, which fills the pack and removes the object inside the call)
+  // and a `kind: item` row hands delivery to native magnetic pickup (`Debris.updateChunks` -> `collect`, which the Mod never
+  // calls and whose inventory it never writes). Both are recorded because one action reaches both, and neither reads a
+  // multiplayer token.
+  pickup_item: [
+    [
+      "StardewValley/Game1.cs",
+      "public static bool tryToCheckAt",
+      "mp-insensitive",
+      "tryToCheckAt routes the click to checkAction's own branches on the acting farmer's location, and the forage branch reads the object and the local pack (`couldInventoryAcceptThisItem`, `addItemToInventoryBool`) - no multiplayer-scoped field selects the outcome",
+    ],
+    [
+      "StardewValley/Debris.cs",
+      "public virtual bool collect(",
+      "mp-insensitive",
+      "collect hands the item to the farmer Debris.updateChunks already chose from the live farmers in range; the Mod dispatches no collect of its own and writes no inventory, so the path this action observes is the engine's own update, identical in single player",
+    ],
+  ],
   plant_seed: [
     "StardewValley/Object.cs",
     "public virtual bool placementAction",

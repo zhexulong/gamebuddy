@@ -2419,7 +2419,6 @@ private static bool IsValidBodyProgramEvent(BridgeBodyProgramEvent? @event) => @
             "use_raft" => new[] { "slot", "x", "y" },
             "mount_transport" or "enter_mine" or "use_mine_ladder" => new[] { "x", "y", "expectedTargetId" },
             "equip_tool" => new[] { "tool" },
-        "pickup_forage" => new[] { "x", "y", "expectedQualifiedItemId", "expectedTargetId" },
         "pickup_item" or "harvest_crop" => new[] { "x", "y", "expectedQualifiedItemId", "expectedTargetId" },
             "water_pet_bowl" or "water_slime_hutch_trough" or "machine_inspect" or "machine_collect_output" or "npc_relationship" or "pet_animal" or "harvest_bush" or "harvest_fruit_tree" or "shake_tree" or "take_pedestal_item" or "toggle_fence_gate" or "break_resource_clump" => new[] { "x", "y", "expectedTargetId" },
             // water_crop carries the same required `charge` as till_soil, on top of the crop's opaque target id.

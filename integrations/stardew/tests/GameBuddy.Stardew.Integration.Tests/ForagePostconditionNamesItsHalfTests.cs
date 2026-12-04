@@ -5,7 +5,7 @@ using Xunit;
 namespace GameBuddy.Stardew.Integration.Tests;
 
 /// <summary>
-/// <c>pickup_forage</c>'s receipt, driven at the seam that decides it: one attempt's native facts, and the sentence they
+/// <c>pickup_item</c>'s receipt, driven at the seam that decides it: one attempt's native facts, and the sentence they
 /// are said in.
 ///
 /// <para>
@@ -166,7 +166,7 @@ public sealed class ForagePostconditionNamesItsHalfTests
             ActionHandled: true, Removed: true, InventoryBefore: 0, InventoryAfter: 1, Spawned: true, ObjectType: "Basic");
 
         outcome.ReadPoint.Should().Be(PostconditionReadPoint.AfterTheSettle);
-        outcome.ActionId.Should().Be("pickup_forage", "the gate names the action that broke the rule, so the verdict says which");
+        outcome.ActionId.Should().Be("pickup_item", "the gate names the action that broke the rule, so the verdict says which");
         outcome.Describe(Location, "forage_x", 57, 12, Daffodil).Should().Contain(
             "settle=game1.try_to_check_at;read=after_the_settle",
             "the engine removes the object and fills the pack INSIDE the call (GameLocation.cs:7830, :7837, :7838), so the "

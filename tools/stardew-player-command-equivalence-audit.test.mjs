@@ -8,8 +8,8 @@ import { auditBridgeRouteEquivalence } from "./lib/stardew-player-command-equiva
 const rules = [
   {
     candidateId: "forage.pickup_spawned_object",
-    implementationActionId: "pickup_forage",
-    bridgeMethod: "RequestLocalPickupForage",
+    implementationActionId: "pickup_item",
+    bridgeMethod: "RequestLocalForagePickup",
     humanPath: "Game1.tryToCheckAt -> GameLocation.checkAction",
     requiredHumanGuards: [
       {
@@ -30,7 +30,7 @@ const rules = [
 
 test("reports a bridge equivalence gap when a required human-path guard is absent", () => {
   const source = `
-    public void RequestLocalPickupForage() {
+    public void RequestLocalForagePickup() {
       if (!Utility.tileWithinRadiusOfPlayer(1, 2, 1, Game1.player)) return;
       location.checkAction(tile, viewport, Game1.player);
     }
@@ -45,7 +45,7 @@ test("reports a bridge equivalence gap when a required human-path guard is absen
 
 test("recognizes a target-version player-ingress delegate as preserving its guarded subpath", () => {
   const source = `
-    public void RequestLocalPickupForage() {
+    public void RequestLocalForagePickup() {
       Game1.tryToCheckAt(tile, Game1.player);
     }
   `;
@@ -56,7 +56,7 @@ test("recognizes a target-version player-ingress delegate as preserving its guar
 
 test("only reports a source-guard candidate when all required guards are present", () => {
   const source = `
-    public void RequestLocalPickupForage() {
+    public void RequestLocalForagePickup() {
       if (Game1.player.onBridge.Value) return;
       if (!Utility.tileWithinRadiusOfPlayer(1, 2, 1, Game1.player)) return;
       location.checkAction(tile, viewport, Game1.player);

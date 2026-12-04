@@ -3594,11 +3594,11 @@ export const STARDEW_COMPLETION_CONTRACTS = Object.freeze({
   navigate_to_destination: (claim) => {
     return claim.reasonCode === "navigation_completed" && hasNavigationCompletionEvidence(claim.detail);
   },
-  pickup_forage: (claim) => {
-    return claim.reasonCode === "forage_picked_up" && hasPickupForageCompletionEvidence(claim.detail);
-  },
   pickup_item: (claim) => {
-    return claim.reasonCode === "item_picked_up" && hasPickupItemCompletionEvidence(claim.detail);
+    // ONE id, TWO TERMINALS: the row's own `kind` decided which engine seam answered, and each half keeps the shape it
+    // always published - the object-layer click and the ground-chunk magnet are read from different facts.
+    if (claim.reasonCode === "item_picked_up") return hasPickupItemCompletionEvidence(claim.detail);
+    return claim.reasonCode === "forage_picked_up" && hasPickupForageCompletionEvidence(claim.detail);
   },
   fertilize_tile: (claim) => {
     return claim.reasonCode === "fertilizer_applied" && hasFertilizeTileCompletionEvidence(claim.detail);

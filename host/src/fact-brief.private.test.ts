@@ -1346,8 +1346,8 @@ test("target_family_cap: with thirteen families in reach, the line names the one
   const families = [
     "soilTiles",
     "cropTargets",
-    "forageTargets",
     "itemTargets",
+    "machineTargets",
     "fruitTreeTargets",
     "seedTargets",
     "fertilizerTargets",

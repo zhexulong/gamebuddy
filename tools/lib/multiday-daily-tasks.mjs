@@ -72,7 +72,7 @@ const SCENARIO_TASK_ACTION_HINTS = Object.freeze({
   // `clear_ground_clutter` in `task-purpose.mjs`, which is the criterion that decides it.
   clear_ground_clutter: Object.freeze(["cut_weeds", "cut_grass", "break_rock", "chop_tree"]),
   water_and_harvest: Object.freeze(["harvest_crop", "plant_seed", "water_crop"]),
-  forage_and_trees: Object.freeze(["pickup_forage", "shake_tree", "harvest_fruit_tree", "chop_tree"]),
+  forage_and_trees: Object.freeze(["pickup_item", "shake_tree", "harvest_fruit_tree", "chop_tree"]),
   craft_and_place_machine: Object.freeze(["craft_item", "place_owned_object", "machine_inspect"]),
   town_market: Object.freeze(["travel", "shop_purchase", "claim_mail_attachment"]),
   town_visit: Object.freeze([
@@ -339,7 +339,7 @@ const SCENARIO_TASK_PRECONDITIONS = Object.freeze({
   home_and_hearth: sig(rowsOf(["craftingRecipeTargets", "worldObjectTargets"])),
   // Clearing is `break_resource_clump`, and putting something away needs something standing there to put away.
   tidy_and_repair: sig(rowsOf(["debrisTargets"]), rowsOf(["worldObjectTargets", "hoeDirtTargets"])),
-  forage_and_trees: sig(rowsOf(["forageTargets"]), rowsOf(["shakeTreeTargets", "treeChopSourceTargets"])),
+  forage_and_trees: sig(rowsOf(["itemTargets"]), rowsOf(["shakeTreeTargets", "treeChopSourceTargets"])),
   furnish_and_arrange: sig(rowsOf(["worldObjectTargets"]), rowsOf(["colorTargets"])),
 });
 
