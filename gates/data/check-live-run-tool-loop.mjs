@@ -1,0 +1,137 @@
+/**
+ * The tool-loop gate: a run that keeps failing the same way, at the same thing, must stop.
+ *
+ * WHY (measured 2026-12-04, `multiplayer-loop-dd3a784b`). A submitted plan queued seventeen nodes that all died with
+ * `no_reachable_approach` while the plan kept going: the Mod attempts every queued node itself, and a `failed` node
+ * propagates no skip to its siblings (`integrations/stardew/src/Core/FailedDependents.cs` - `Rejected` propagates a
+ * `SkippedDependency` closure, `Failed` did not). Seventeen identical refusals are not seventeen decisions; they are one
+ * blocker read seventeen times, and the run paid for each of them in wall clock and in `in_flight_not_done` emotes.
+ *
+ * THE POPULATION IS THE RUN'S OWN RECEIPTS, and the test is a STREAK: consecutive refusals of one action under one reason
+ * code, with no successful mutation of that action between them. The gate does not decide what the streak means - a plan
+ * that bails out ends it, and one that does not cannot. `REPEAT_CEILING` is the number of attempts a reader can still call
+ * "she tried a few ways in"; the plan contract allows four.
+ *
+ *   node gates/data/check-live-run-tool-loop.mjs --run-dir <dir>
+ *
+ * Exit 0 passed, 1 failed, 2 blocked (no readable receipts), 3 unmeasured.
+ */
+import { existsSync, readFileSync } from "node:fs";
+
+/** How many consecutive same-way refusals a run may still spend. Four is "a few ways in", five is a loop. */
+export const REPEAT_CEILING = 5;
+
+/** Refusals that are a fact about the action's own arguments, not about the world: they cannot be a loop. */
+const TERMINAL_CODES = Object.freeze(["tool_not_selected", "unknown_action"]);
+
+export function readReceipts(runDir) {
+  const path = `${runDir}/trace/timeline.jsonl`;
+  if (!existsSync(path)) return null;
+  const receipts = [];
+  for (const line of readFileSync(path, "utf8").trim().split("\n")) {
+    if (line.length === 0) continue;
+    let event;
+    try {
+      event = JSON.parse(line);
+    } catch {
+      continue;
+    }
+    if (event.type !== "execution_receipt") continue;
+    const payload = event.payload ?? {};
+    receipts.push(
+      Object.freeze({
+        actionId: String(payload.actionId ?? ""),
+        state: String(payload.state ?? ""),
+        reasonCode: typeof payload.reasonCode === "string" ? payload.reasonCode : null,
+        atMs: Number.isFinite(event.atMs) ? event.atMs : null,
+      }),
+    );
+  }
+  return receipts;
+}
+
+/**
+ * The longest run of same-action, same-code refusals with no success of that action in between.
+ *
+ * A success RESETS the streak for its own action: a plan that tried four ways, worked, and then met the blocker again
+ * later is two episodes, and calling that a loop would punish the very recovery the contract asks for.
+ */
+export function longestRepeatStreak(receipts) {
+  const streaks = new Map();
+  let worst = Object.freeze({ actionId: null, reasonCode: null, length: 0 });
+  for (const receipt of receipts) {
+    if (receipt.state === "succeeded") {
+      // A SUCCESS RESETS EVERY REASON CODE THAT ACTION CARRYED: the keys are `action\u0000code`, so the action's whole
+      // prefix leaves, not one spelling of it.
+      const prefix = `${receipt.actionId}\u0000`;
+      for (const key of [...streaks.keys()]) if (key.startsWith(prefix)) streaks.delete(key);
+      continue;
+    }
+    if (receipt.reasonCode === null || TERMINAL_CODES.includes(receipt.reasonCode)) continue;
+    const key = `${receipt.actionId}\u0000${receipt.reasonCode}`;
+    const length = (streaks.get(key) ?? 0) + 1;
+    streaks.set(key, length);
+    if (length > worst.length)
+      worst = Object.freeze({ actionId: receipt.actionId, reasonCode: receipt.reasonCode, length });
+  }
+  return worst;
+}
+
+export function readToolLoop(runDir) {
+  const receipts = readReceipts(runDir);
+  if (receipts === null) return Object.freeze({ blocked: `no_receipts_at:${runDir}/trace/timeline.jsonl` });
+  const refusals = receipts.filter((receipt) => receipt.state !== "succeeded").length;
+  const worst = longestRepeatStreak(receipts);
+  const checks = [
+    Object.freeze({
+      id: "a_run_does_not_spend_the_same_refusal_more_than_the_ceiling",
+      status: worst.length < REPEAT_CEILING ? "passed" : "failed",
+      reading:
+        `${String(worst.actionId ?? "none")}:${String(worst.reasonCode ?? "none")} x${String(worst.length)}` +
+        ` · ceiling ${String(REPEAT_CEILING)}`,
+      detail:
+        worst.length < REPEAT_CEILING
+          ? "no action was refused the same way five times in a row"
+          : `the plan spent ${String(worst.length)} consecutive ${String(worst.reasonCode)} refusals of ` +
+            `${String(worst.actionId)} with no success between them: one blocker, read that many times`,
+    }),
+  ];
+  return Object.freeze({ receipts: receipts.length, refusals, streak: worst, checks });
+}
+
+const option = (name) => {
+  const index = process.argv.indexOf(name);
+  return index < 0 || index + 1 >= process.argv.length ? null : process.argv[index + 1];
+};
+
+const runDir = option("--run-dir");
+// ONLY THE SCRIPT IS A COMMAND: importing this module (its own test does) must not set an exit code or print.
+const executedAsCommand = process.argv[1]?.endsWith("check-live-run-tool-loop.mjs") === true;
+if (!executedAsCommand) {
+  // imported: the functions above are the whole surface
+} else if (runDir === null) {
+  process.stdout.write("usage: node gates/data/check-live-run-tool-loop.mjs --run-dir <finished run>\n");
+  process.exitCode = 2;
+} else {
+  const reading = readToolLoop(runDir);
+  const blocked = reading.blocked ?? null;
+  const failed = (reading.checks ?? []).filter((entry) => entry.status === "failed");
+  const status = blocked !== null ? "blocked" : failed.length > 0 ? "failed" : "passed";
+  const report = {
+    gate: "live_run_tool_loop/v1",
+    runDir,
+    status,
+    receiptsExamined: reading.receipts ?? 0,
+    refusalsExamined: reading.refusals ?? 0,
+    longestStreak: reading.streak ?? null,
+    checks: reading.checks ?? [],
+    ...(blocked === null ? {} : { blocked }),
+  };
+  process.stdout.write(
+    `receipts examined ${String(report.receiptsExamined)} · refusals ${String(report.refusalsExamined)} · ` +
+      `longest same-way streak ${String(reading.streak?.length ?? 0)}\n`,
+  );
+  process.stdout.write(`${JSON.stringify(report)}\n`);
+  if (status === "blocked") process.exitCode = 2;
+  else if (status === "failed") process.exitCode = 1;
+}

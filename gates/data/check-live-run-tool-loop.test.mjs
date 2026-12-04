@@ -1,0 +1,91 @@
+import assert from "node:assert/strict";
+import { mkdtempSync, rmSync, writeFileSync, mkdirSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import test from "node:test";
+
+import { REPEAT_CEILING, longestRepeatStreak, readToolLoop } from "./check-live-run-tool-loop.mjs";
+
+const receipt = (actionId, state, reasonCode = null) => ({ actionId, state, reasonCode, atMs: 0 });
+
+/** A run directory holding exactly the receipts a case declares; the gate reads `trace/timeline.jsonl`. */
+function runWith(receipts) {
+  const dir = mkdtempSync(join(tmpdir(), "tool-loop-"));
+  mkdirSync(join(dir, "trace"), { recursive: true });
+  writeFileSync(
+    join(dir, "trace", "timeline.jsonl"),
+    `${receipts.map((entry) => JSON.stringify({ type: "execution_receipt", atMs: 1, payload: entry })).join("\n")}\n`,
+    "utf8",
+  );
+  return dir;
+}
+
+test("the gate names the looped action and code, and fails at the ceiling", () => {
+  // MEASURED 2026-12-04 (`multiplayer-loop-dd3a784b`): seventeen nodes queued, every one refused `no_reachable_approach`.
+  const streak = Array.from({ length: 17 }, () => receipt("cut_weeds", "rejected", "no_reachable_approach"));
+  const dir = runWith(streak);
+  try {
+    const reading = readToolLoop(dir);
+    assert.deepEqual(
+      { actionId: reading.streak.actionId, reasonCode: reading.streak.reasonCode, length: reading.streak.length },
+      { actionId: "cut_weeds", reasonCode: "no_reachable_approach", length: 17 },
+      "the streak is named by the action and the code, so a reader knows which pair to fix",
+    );
+    assert.equal(reading.checks[0].status, "failed");
+    assert.match(reading.checks[0].detail, /one blocker, read that many times/u);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("a few ways in is not a loop, and a success resets the count", () => {
+  const few = Array.from({ length: REPEAT_CEILING - 1 }, () =>
+    receipt("till_soil", "rejected", "no_standing_tile:unreachable"),
+  );
+  const dir = runWith(few);
+  try {
+    assert.equal(readToolLoop(dir).checks[0].status, "passed", "four attempts is 'she tried a few ways in'");
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+
+  const recovered = [
+    ...Array.from({ length: 4 }, () => receipt("till_soil", "rejected", "no_standing_tile:unreachable")),
+    receipt("till_soil", "succeeded"),
+    ...Array.from({ length: 4 }, () => receipt("till_soil", "rejected", "no_standing_tile:unreachable")),
+  ];
+  const second = runWith(recovered);
+  try {
+    assert.equal(
+      longestRepeatStreak(recovered.map((entry) => Object.freeze(entry))).length,
+      4,
+      "an episode that ended in a success is not continued by the next one",
+    );
+    assert.equal(readToolLoop(second).checks[0].status, "passed");
+  } finally {
+    rmSync(second, { recursive: true, force: true });
+  }
+});
+
+test("a run with no readable timeline is blocked, never passed", () => {
+  const dir = mkdtempSync(join(tmpdir(), "tool-loop-empty-"));
+  try {
+    const reading = readToolLoop(dir);
+    assert.match(String(reading.blocked), /no_receipts_at/u);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("a refusal about the request itself is not a world blocker", () => {
+  const terminal = Array.from({ length: 9 }, () => receipt("chop_tree", "rejected", "tool_not_selected"));
+  const dir = runWith(terminal);
+  try {
+    const reading = readToolLoop(dir);
+    assert.equal(reading.refusals, 9, "the population still counts them");
+    assert.equal(reading.streak.length, 0, "but they cannot be a loop of one blocker");
+    assert.equal(reading.checks[0].status, "passed");
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});

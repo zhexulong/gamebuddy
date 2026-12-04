@@ -149,11 +149,14 @@ jobs:
       # (host/scripts/production-artifact.mjs), so they need this job's install and belong here
       # rather than in the install-free `gates` job. Neither ran anywhere before the CI coverage gate.
       - run: pnpm check:host-game-physical-seam
+      - run: pnpm check:observation-not-pinned
       - run: pnpm check:live-run-failure-dump
       # The speech gate's falsifiers need no install of their own, but it belongs beside the delivery account it reads:
       # `--rules` is the automated half, and `--run-dir` is for a real bundle an operator points it at.
       - run: pnpm check:live-run-speech
       - run: pnpm test:live-run-speech
+      # The tool-loop gate reads a finished run's receipts, so CI runs its falsifiers: five same-way refusals fail, four pass.
+      - run: pnpm test:live-run-tool-loop
       - run: pnpm typecheck
       # `pnpm typecheck` reads the working tree, so it cannot see a commit that only compiles
       # because another lane's uncommitted work is present. This builds the commit itself, in both

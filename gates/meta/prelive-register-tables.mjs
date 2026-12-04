@@ -685,6 +685,14 @@ export const EXEMPTIONS = Object.freeze([
     runsIn: "pnpm check:live-run-silence",
   },
   {
+    path: "gates/data/check-live-run-tool-loop.mjs",
+    reason:
+      "elsewhere: reads a finished run's own receipts for one action refused the same way five times in a row, which needs a " +
+      "run directory a prelive rung does not have; the loop itself calls it per finished run, and its own test drives both " +
+      "directions",
+    runsIn: "pnpm test:live-run-tool-loop",
+  },
+  {
     path: "gates/data/check-live-run-speech.mjs",
     reason:
       "elsewhere: reads the card's declared conduct against a finished run's own `result.json` bubbles, and its " +
