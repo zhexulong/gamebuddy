@@ -221,6 +221,56 @@ test("crossCoopNight never reuses an earlier night sleep record when current seq
   assert.equal(result.hostSleepStep?.reasonCode, "host_sleep_step_never_settled");
 });
 
+// THE NIGHT CANNOT BE ARMED ONTO A SEALED DOCUMENT, AND THAT IS NOT A TIMEOUT. Measured `multiplayer-loop-6cf666b0`: the day
+// script ended with the document already sealed, `appendHostPlayerScript` refused by name, and the slice waited out its whole
+// budget to publish `two_bodies_unavailable:host_sleep_step_never_settled` - a sentence about the bodies when the fact was
+// about the document.
+test("crossCoopNight names a refused night append instead of waiting for a sleep that was never armed", async () => {
+  const receipts = [];
+  const worldFacts = [{ kind: "night_ended_pass_out", day: 6 }];
+  let clock = 0;
+  let awaited = false;
+
+  const result = await crossCoopNight({
+    budgetMs: 2_000,
+    askCompanion: async () => {
+      receipts.push({ actionId: "express_emote" });
+      return { timedOut: false };
+    },
+    sleepPromptLines: ["去睡吧"],
+    hostPlayerScript: "script.json",
+    hostPlayerScriptRecords: "records.jsonl",
+    appendHostPlayerScript: () => ({ ok: false, reason: "host_player_script_sealed", seqs: [] }),
+    planHostNightScript: () => [{ stepId: "sleep", action: "sleep" }],
+    awaitHostPlayerRecords: async () => {
+      awaited = true;
+      return { timedOut: true, records: [] };
+    },
+    readHostPlayerRecords: () => [],
+    readHostNightFromSleepRecord: (rec) => ({ day: rec.dayOfMonth, bedTime: rec.timeOfDay }),
+    waitForCompanionBedtime: async () => ({ ready: true, seenBy: "world_fact" }),
+    shouldArmHostNightAfterBedtime: () => true,
+    readCompanionNightRecord: () => null,
+    sleepSettlementReceipts: () => receipts.filter((receipt) => receipt.actionId === "sleep"),
+    receipts,
+    worldFacts,
+    observeFn: async () => ({ timeOfDay: 600, dayOfMonth: 7 }),
+    clockOf: (snapshot) => ({ dayOfMonth: snapshot.dayOfMonth, tGameMs: snapshot.timeOfDay }),
+    withBudget: (promise) => promise,
+    now: () => (clock += 500),
+    pollMs: 10,
+    silenceWaitMs: 100,
+    bedtimeWaitMs: 100,
+    minSleepReceiptIndex: 0,
+    minFactIndex: 0,
+  });
+
+  assert.equal(awaited, false, "a refused append means there is no cue to wait for");
+  assert.equal(result.outcome, "not_measured");
+  assert.equal(result.reasonCode, "host_night_script_not_armed:host_player_script_sealed");
+  assert.match(result.detail, /no sleep step was ever executed/u);
+});
+
 test("crossCoopNight immediately arms Host when Companion is already at ReadyCheckDialog before prompt", async () => {
   const receipts = [];
   const worldFacts = [];

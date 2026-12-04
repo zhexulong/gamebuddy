@@ -327,6 +327,19 @@ export async function crossCoopNight({
     return earlyFailure;
   }
   const armed = appendHostPlayerScript(hostPlayerScript, planHostNightScript());
+  // A REFUSED APPEND IS ITS OWN ANSWER, NOT A TIMEOUT. `seqs` is empty when the Mod will take no further step - a sealed
+  // document is the usual reason - and racing the sleep then waits out the whole budget to report that two bodies were
+  // unavailable, naming the wrong subject. Measured `multiplayer-loop-6cf666b0`: the document was already sealed when the
+  // night script was armed, and the slice spent its budget saying so indirectly.
+  if (armed?.ok !== true) {
+    const reasonCode = `host_night_script_not_armed:${String(armed?.reason ?? "unknown")}`;
+    return Object.freeze({
+      outcome: "not_measured",
+      reasonCode,
+      detail: `the night script could not be armed (${String(armed?.reason ?? "unknown")}), so no sleep step was ever executed`,
+      hostSleepStep: Object.freeze({ settled: false, state: null, reasonCode, detail: null }),
+    });
+  }
   const allHostRecords = () => readHostPlayerRecords(hostPlayerScriptRecords);
   const newSleepReceipts = () => receiptScope(sleepSettlementReceipts());
   const newFacts = () => factScope(worldFacts);
