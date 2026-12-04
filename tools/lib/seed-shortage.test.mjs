@@ -113,6 +113,24 @@ test("a pack that already covers the patch produces no fact at all", () => {
   assert.equal(seedShortageFact({ taskId: TASK, snapshot: snapshotWith([both, split]), locale: "zh" }), null);
 });
 
+test("THE SHORTFALL IS THE NAMED SEED'S, NOT THE WHOLE PACK'S", () => {
+  // MEASURED 2026-12-04 (\`multiplayer-loop-dd3a784b\`, day 1): 15 parsnip seeds and 10 coffee beans produced
+  // \`手上 25 颗; 差 35 颗\` beside \`卖点: SeedShop 卖 防风草种子\`. She read the arithmetic of ONE kind - bought 35 parsnip,
+  // sowed 50 of 60 tiles - and the report ended \`50/60 ... tilled_not_sown:8\`. The count beside a named shop has to be
+  // that shop's seed.
+  const coffee = Object.freeze({ ...parsnip, qualifiedItemId: "(O)433", displayName: "Coffee Bean", heldCount: 10 });
+  const held = Object.freeze({ ...parsnip, heldCount: 15 });
+
+  const fact = seedShortageFact({ taskId: TASK, snapshot: snapshotWith([coffee, held]), locale: "zh" });
+  assert.notEqual(fact, null);
+  // The parsnip is the preferred seed (15 > 10), so its count is the one the shortfall starts from: 60 - 15 = 45.
+  assert.match(fact.text, /手上 15 颗 Parsnip Seeds/u);
+  assert.match(fact.text, /差 45 颗/u);
+  // And the rest of the pack is still stated, so naming one kind does not hide the other.
+  assert.match(fact.text, /另有 Coffee Bean 10 颗/u);
+  assert.doesNotMatch(fact.text, /手上 25 颗/u, "a total across kinds is the number that misled her");
+});
+
 test("a task that declares no patch has no tile count to state", () => {
   assert.equal(taskPatchTiles("water_and_harvest"), null, "a criterion made of steps declares no tile count");
   assert.equal(taskPatchTiles(TASK), TILES);

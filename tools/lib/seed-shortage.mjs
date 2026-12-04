@@ -266,10 +266,27 @@ function taskClause(tiles, zh) {
   return zh ? "种子: 任务没说几格" : "seed: the task names no tile count";
 }
 
-/** How many plantable seeds she holds, or the fact that nobody counted them. */
-function heldClause(held, zh) {
-  if (held !== null) return zh ? `手上 ${String(held)} 颗` : `held ${String(held)}`;
-  return zh ? "手上多少颗没数过" : "held: never counted";
+/**
+ * How many of THE SEED THE SHORTFALL IS COUNTED FOR she holds - named, because a pack holds several kinds.
+ *
+ * A total across kinds was the defect (measured 2026-12-04, `multiplayer-loop-dd3a784b`): she held 15 parsnip seeds and
+ * 10 coffee beans, the fact said `手上 25 颗; 差 35 颗`, she bought 35 parsnip - the arithmetic of a single kind - sowed
+ * 50 of the 60 tiles and left eight tilled and bare. The number beside a named shop has to be the number for the seed
+ * that shop sells.
+ */
+function heldClause(held, zh, seedName) {
+  if (held === null) return zh ? "手上多少颗没数过" : "held: never counted";
+  if (seedName === undefined) return zh ? `手上 ${String(held)} 颗` : `held ${String(held)}`;
+  return zh ? `手上 ${String(held)} 颗 ${seedName}` : `held ${String(held)} ${seedName}`;
+}
+
+/** The other kinds she also holds, so naming one seed does not hide the rest of the pack. */
+function otherSeedsClause(groups, named, zh) {
+  const others = groups
+    .filter((group) => group.qualifiedItemId !== named.qualifiedItemId && Number.isInteger(group.heldCount))
+    .map((group) => `${group.displayName} ${String(group.heldCount)} 颗`);
+  if (others.length === 0) return null;
+  return zh ? `另有 ${others.join("、")}` : `also ${others.join(", ")}`;
 }
 
 /** The shortfall, or nothing at all when the task declared no shape to fall short of. */
@@ -350,14 +367,20 @@ export function seedShortageFact({ taskId, snapshot, locale = "zh" }) {
       shortfall: tiles,
     });
   }
-  const held = totalHeld(groups);
-  // No shortfall to state: the pack covers the patch, so there is nothing here she needs. Silence is the answer, and a
-  // fact that appeared anyway would be a shortage claim she could act on wrongly. There is no such answer without a
-  // declared shape: a criterion that plants asks for no count, so nothing can cover it.
-  if (tiles !== null && held !== null && held >= tiles) return null;
-
   const seed = preferredSeed(groups);
   const supply = preferredSupply(seed.rows);
+  // ONE SEED, ONE NUMBER: the count and the shortfall are the named seed's, because that is the seed the shop half sells
+  // and the one a purchase would be for. `totalHeld` was the old reading and it is what made 15 parsnip + 10 coffee read
+  // as covering 25 tiles of parsnip.
+  // THE PACK COVERS THE PATCH when the kinds together do: a bean and a parsnip each fill one tile, so sixty seeds of two
+  // kinds cover sixty tiles and there is nothing to buy. That rule is unchanged.
+  const pack = totalHeld(groups);
+  if (tiles !== null && pack !== null && pack >= tiles) return null;
+
+  // THE NUMBER SHE READS IS THE NAMED SEED'S. `tiles - pack` is what made 15 parsnip + 10 coffee read as "差 35 颗" beside
+  // "卖点: SeedShop 卖 防风草种子", so she bought 35 parsnip, sowed 50 of 60 and left eight tiles bare (measured
+  // 2026-12-04, `multiplayer-loop-dd3a784b`).
+  const held = Number.isInteger(seed.heldCount) ? seed.heldCount : null;
   const shortfall = tiles === null || held === null ? null : tiles - held;
   const sellsIt = typeof supply.shopId === "string" && supply.shopId.length > 0;
   return Object.freeze({
@@ -365,8 +388,9 @@ export function seedShortageFact({ taskId, snapshot, locale = "zh" }) {
     reasonCode: !sellsIt ? `no_known_supply:${seed.qualifiedItemId}` : tiles === null ? "seed_supply" : "seed_shortage",
     text: boundedText([
       task,
-      heldClause(held, zh),
+      heldClause(held, zh, seed.displayName),
       shortfallClause(shortfall, zh),
+      otherSeedsClause(groups, seed, zh),
       supplyClause(seed, supply, locale),
       // Answered from the wallet the wire publishes, and named as a gap in words only while there is none to read.
       affordabilityClause({ money, shortfall, price: supply.price, currency: supply.currency }, zh),
