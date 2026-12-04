@@ -129,22 +129,11 @@ function readOwnMoney(snapshot) {
  * as the shop's currency. Without any of them the purse is still worth stating; the comparison is not invented.
  */
 function affordabilityClause({ money, shortfall, price, currency }, zh) {
-  if (money === null)
-    return zh
-      ? "兜里的钱没看过，这些种子够不够算不出来"
-      : "the purse was not read, so whether she can afford it cannot be worked out";
-  const cost = shortfall !== null && Number.isInteger(price) && currency === 0 ? shortfall * price : null;
-  if (cost === null || !Number.isSafeInteger(cost))
-    return zh ? `兜里 ${String(money)} 金币` : `purse ${String(money)} gold`;
-  if (cost <= money)
-    return zh
-      ? `差的那 ${String(shortfall)} 颗要 ${String(cost)} 金币，兜里 ${String(money)} 金币，够`
-      : `the missing ${String(shortfall)} come to ${String(cost)} gold, purse ${String(money)} gold - enough`;
-  return zh
-    ? `差的那 ${String(shortfall)} 颗要 ${String(cost)} 金币，兜里 ${String(money)} 金币，还差 ${String(cost - money)}`
-    : `the missing ${String(shortfall)} come to ${String(cost)} gold, purse ${String(money)} gold - ${String(
-        cost - money,
-      )} short`;
+  void shortfall;
+  void price;
+  void currency;
+  if (money === null) return zh ? "兜里的钱没看过" : "the purse was not read";
+  return zh ? `兜里 ${String(money)} 金币` : `purse ${String(money)} gold`;
 }
 
 /** What the menu charges for the seed, in her words: only currency 0 is gold, and an unstated one names no currency. */
@@ -291,8 +280,11 @@ function otherSeedsClause(groups, named, zh) {
 
 /** The shortfall, or nothing at all when the task declared no shape to fall short of. */
 function shortfallClause(shortfall, zh) {
-  if (shortfall === null) return null;
-  return zh ? `差 ${String(shortfall)} 颗` : `short ${String(shortfall)}`;
+  // DELIBERATELY NOT PRINTED. See the note beside the callers: the shortfall decides WHETHER the fact is due, and stating
+  // it would hand over a subtraction the reader can do from the two numbers on the same line.
+  void shortfall;
+  void zh;
+  return null;
 }
 
 /** The fact's text, bounded: one line is the whole budget, so a long shop name costs a shop rather than the task. */

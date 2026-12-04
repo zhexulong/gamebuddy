@@ -59,8 +59,11 @@ test("a sixty-tile task with two seeds hands over the shortage once, with its so
   assert.equal(fact.shortfall, 58);
   // This world publishes no balance, so the affordability half is the named gap - in her words, which is what the
   // `round89` test below asserts the wallet-observed half of.
-  for (const fragment of ["任务 60 格", "手上 2 颗", "差 58 颗", "兜里的钱没看过"])
+  for (const fragment of ["任务 60 格", "手上 2 颗", "兜里的钱没看过"])
     assert.ok(fact.text.includes(fragment), `the fact states "${fragment}": ${fact.text}`);
+  // THE SUBTRACTION IS HERS: 60 tiles and 2 held are both on the line, and the number between them is not printed.
+  assert.ok(!fact.text.includes("差 58 颗"), `the fact hands over no derived number: ${fact.text}`);
+  assert.equal(fact.shortfall, 58, "the shortfall still decides whether the fact is due at all");
 });
 
 test("the shop, the price and the window in the fact are the row's own, not the module's", () => {
@@ -125,10 +128,11 @@ test("THE SHORTFALL IS THE NAMED SEED'S, NOT THE WHOLE PACK'S", () => {
   assert.notEqual(fact, null);
   // The parsnip is the preferred seed (15 > 10), so its count is the one the shortfall starts from: 60 - 15 = 45.
   assert.match(fact.text, /手上 15 颗 Parsnip Seeds/u);
-  assert.match(fact.text, /差 45 颗/u);
   // And the rest of the pack is still stated, so naming one kind does not hide the other.
   assert.match(fact.text, /另有 Coffee Bean 10 颗/u);
   assert.doesNotMatch(fact.text, /手上 25 颗/u, "a total across kinds is the number that misled her");
+  // AH, BUT THE SUBTRACTION IS HERS TOO: 60 tiles and 15 held are the readings, and `差 45 颗` was ours.
+  assert.doesNotMatch(fact.text, /差 45 颗/u, "the fact states the readings, not the number between them");
 });
 
 test("a task that declares no patch has no tile count to state", () => {
@@ -284,9 +288,11 @@ test("round89's two lines carry the wallet and lose the machine tokens", () => {
     assert.ok(fact.text.includes("兜里 500 金币"), `the balance the wire published: ${fact.text}`);
     assert.doesNotMatch(fact.text, /price=|时段=|\bmoney\b/u, `no machine token in her sentence: ${fact.text}`);
   }
-  // 58 missing seeds at 80 gold is 4640 against 500 in the purse: the shortage is PRICED, not shrugged at.
-  assert.ok(lines[0].text.includes("要 4640 金币"), lines[0].text);
-  assert.ok(lines[0].text.includes("还差 4140"), lines[0].text);
+  // THE PRICE AND THE PURSE ARE BOTH ON THE LINE AND THE MULTIPLICATION IS NOT: 2 held against 60 tiles, 80 gold each,
+  // 500 in the purse - a reader who wants the cost has both numbers, and a deficit we computed is a second spelling of it.
+  assert.ok(lines[0].text.includes("一颗 80 金币"), lines[0].text);
+  assert.ok(!lines[0].text.includes("要 4640 金币"), `no derived cost: ${lines[0].text}`);
+  assert.ok(!lines[0].text.includes("还差"), `no derived deficit: ${lines[0].text}`);
   // And the line she reads is the composed prompt, not the module's object.
   const prompt = dayPromptWithFact("门前横着开一条长地，三格宽、二十格长，清出来种上。", lines[0], "zh");
   assert.ok(prompt.includes("兜里 500 金币"), prompt);
