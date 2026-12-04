@@ -141,7 +141,6 @@ import {
   runPersonalAnecdoteFollowUp,
 } from "./lib/paired-companion-session-continuity.mjs";
 import { summarizeRunCost } from "./lib/run-cost-account.mjs";
-import { seedShortageFact } from "./lib/seed-shortage.mjs";
 import { executionsFromJournalEvents } from "./lib/stardew-body-program-journal.mjs";
 import { openAgentDrivenSession } from "./lib/stardew-multiplayer-agent-runtime.mjs";
 import { observeFresh, readNativeClientConfig } from "./lib/stardew-native-smoke-harness-v1.mjs";
@@ -1829,17 +1828,15 @@ function splitPairedChatLine(text, maxLength = 240) {
 }
 
 /** Build morning task chat lines matching single-player `SCENARIO_PROMPTS.multiday_routine.zh`, split per chat message. */
-export function pairedMorningPromptLines({ dayOf = 1, dayTaskSentence, seedFactText = null, covenantLine = null }) {
+export function pairedMorningPromptLines({ dayOf = 1, dayTaskSentence, covenantLine = null }) {
   if (typeof dayTaskSentence !== "string" || dayTaskSentence.trim().length === 0) return [];
   const teammateLine =
     dayOf === 1
-      ? "我今天不进镇，就在农舍这边忙别的，缺种子或要去哪儿都由你跑一趟（镇上铺子 9 点才开门，天早可以先在农舍门前动手）；这一天剩下的工夫，屋里和院子里该收拾的也归你照看，怎么安排你自己定，天黑累了就回屋睡，不用等我。"
+      ? "我今天不进镇，就在农舍这边忙别的，缺种子或要去哪儿都由你跑一趟；这一天剩下的工夫，屋里和院子里该收拾的也归你照看，怎么安排你自己定，天黑累了就回屋睡，不用等我。"
       : "我今天不进镇，就在农舍这边忙别的；这一天剩下的工夫，屋里和院子里该收拾的也归你照看，怎么安排你自己定，天黑累了就回屋睡，不用等我。";
   const lines = [...splitPairedChatLine(dayTaskSentence), teammateLine];
   const crossDay = crossDayConstraintLine("zh", dayOf);
   if (typeof crossDay === "string" && crossDay.trim().length > 0) lines.push(...splitPairedChatLine(crossDay));
-  if (typeof seedFactText === "string" && seedFactText.trim().length > 0)
-    lines.push(...splitPairedChatLine(`（地里的事实：${seedFactText.trim()}）`));
   if (typeof covenantLine === "string" && covenantLine.trim().length > 0)
     lines.push(...splitPairedChatLine(covenantLine));
   return Object.freeze(lines);
@@ -2346,21 +2343,13 @@ export async function runPairedLiveRun({
   const dayTaskSentence = dayTaskId === null ? null : (DAILY_TASK_PROMPT_ZH[dayTaskId] ?? null);
   let openingReading = null;
   let morningStaged = null;
-  const buildMorningLines = (snapshot) => {
-    const morningSeedFact = seedShortageFact({ taskId: dayTaskId, snapshot, locale: "zh" });
-    return pairedMorningPromptLines({
-      dayOf: 1,
-      dayTaskSentence,
-      seedFactText: morningSeedFact?.text ?? null,
-      covenantLine: COVENANT_LINE,
-    });
-  };
+  const buildMorningLines = () => pairedMorningPromptLines({ dayOf: 1, dayTaskSentence, covenantLine: COVENANT_LINE });
   const onLaunchCreated = async ({ snapshot } = {}) => {
     openingReading ??= snapshot ?? null;
     const earlyPlacement = hostPlayerScriptRecords === null ? null : readPlacementHandshake(hostPlayerScriptRecords);
     if (earlyPlacement?.rejected !== null && earlyPlacement?.rejected !== undefined) return;
     if (dayTaskSentence === null || morningStaged !== null) return;
-    const morningLines = buildMorningLines(openingReading);
+    const morningLines = buildMorningLines();
     const factMark = worldFacts.length;
     const prepared = armCompanionSpeech(morningLines);
     morningStaged = prepared;
@@ -2934,19 +2923,10 @@ export async function runPairedLiveRun({
     // says what the day is for asks her to do work nobody gave her (measured 2026-11-27: day two was judged on a task she was
     // never told). Day one is spoken before the slices open the day, so this is the later days` mouth.
     const taskSentence = DAILY_TASK_PROMPT_ZH[taskId] ?? null;
-    const dayOpenSnapshot = speakTheTask === true && taskSentence !== null ? await observeFn().catch(() => null) : null;
-    const daySeedFact =
-      dayOpenSnapshot === null ? null : seedShortageFact({ taskId, snapshot: dayOpenSnapshot, locale: "zh" });
+
     // `spoken` records WHAT THIS RUN DID (it said the day`s sentence through the Mock Player), and `delivery` keeps what the
     // channel answered: a day is not unstated because the answer was terse.
-    const dayLines =
-      taskSentence === null
-        ? []
-        : pairedMorningPromptLines({
-            dayOf,
-            dayTaskSentence: taskSentence,
-            seedFactText: daySeedFact?.text ?? null,
-          });
+    const dayLines = taskSentence === null ? [] : pairedMorningPromptLines({ dayOf, dayTaskSentence: taskSentence });
     const saidIt = speakTheTask === true && dayLines.length > 0;
     const taskSpoken = saidIt
       ? await describeTaskSpoken(dayLines)

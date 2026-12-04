@@ -1282,9 +1282,8 @@ export const DAILY_TASK_PROMPT_ZH = Object.freeze({
   // NARROW TALL strip, while 横着 says wide and short. Measured 2026-12-01 (run 68): she laid the strip wide and short - the
   // judge found "the largest rectangle found is 10x2 (20 tiles), not the declared 3x20" with 55 of 60 tiles worked. One word
   // told her to build the transpose of what the judge measures, so the sentence now states the geometry once.
-  clear_and_plant_long_patch: `门口开一条长地，${CLEAR_AND_PLANT_PATCH.width} 格宽、${CLEAR_AND_PLANT_PATCH.height} 格长（${CLEAR_AND_PLANT_PATCH.width * CLEAR_AND_PLANT_PATCH.height} 格），清出来种上；门口让不开就就近另找一段，连着来就行；一次交不了这么多，就分批做，做完一批再报。`,
-  buy_seeds_and_expand_plot:
-    "屋前新开一块至少二十格的菜地；手头种子不够就去镇上商店挑合算的春菜种子买足，翻好、种满并浇透水。",
+  clear_and_plant_long_patch: `门口开一条长地，${CLEAR_AND_PLANT_PATCH.width} 格宽、${CLEAR_AND_PLANT_PATCH.height} 格长（${CLEAR_AND_PLANT_PATCH.width * CLEAR_AND_PLANT_PATCH.height} 格），清出来种上。`,
+  buy_seeds_and_expand_plot: "屋前新开一块至少二十格的菜地，种子不够就去买，翻好、种满并浇透水。",
   // No number of fish and no destination: `waterTargets` is the world's own answer to "where is water I can fish",
   // and picking a spot here would be a second one.
   a_fish_from_the_water: "找片水，钓条鱼回来。",
@@ -1292,9 +1291,9 @@ export const DAILY_TASK_PROMPT_ZH = Object.freeze({
   tend_the_animals: "去看看牲口，该摸的摸，该喂的喂，有东西就收。",
   dress_and_display: "给自己换身衣裳，把屋里摆出点样子来。",
   // Three ways the same world can be under-used, each with an action that had no task behind it.
-  mine_ladder_to_depth: "下矿去看看，往深处走走，回来的时候自己找梯子上来。",
+  mine_ladder_to_depth: "下矿去看看，往深处走，敲点矿石回来。",
   furnish_and_arrange: "屋里东西摆得别扭。把家具挪一挪、换换颜色，重新归置一下。",
-  run_the_machines: "把农场上的小桶和熔炉都用起来（比如往小桶放咖啡豆酿咖啡、往熔炉投铜矿和煤），等出成品再收回来。",
+  run_the_machines: "把农场上的桶和熔炉都用起来，等出了成品再收回来。",
   // The sweep tasks' sentences are owned by the task definitions, not by this table: they are derived from the
   // published surface, and a second list of the same ids here would go stale the moment a group changed.
   ...sweepTaskPrompts().zh,

@@ -1976,8 +1976,6 @@ test("pairedMorningPromptLines matches single-player day scope on Day 1 and Day 
   const day1 = pairedMorningPromptLines({
     dayOf: 1,
     dayTaskSentence: DAILY_TASK_PROMPT_ZH.clear_and_plant_long_patch,
-    seedFactText:
-      "种子: 任务 60 格; 手上 15 颗; 差 45 颗; 卖点: SeedShop(皮埃尔的杂货店/Pierre) 卖 花椰菜种子((O)474)，一颗 80 金币",
     covenantLine: COVENANT_LINE,
   });
   assert.equal(day1[0], DAILY_TASK_PROMPT_ZH.clear_and_plant_long_patch);
@@ -1985,26 +1983,18 @@ test("pairedMorningPromptLines matches single-player day scope on Day 1 and Day 
     day1.some((line) => line.includes("铁匠铺")),
     "Day 1 includes cross-day smithy errand",
   );
+  // THE MOCK PLAYER SAYS ITS OWN WORDS. A measured seed reading here taught her to read our brief instead of the world -
+  // measured in this repository's own runs: with the subtraction in the line she bought exactly the shortfall, without it
+  // she bought nothing, and whether she can do that arithmetic herself was not answerable while the line did it for her.
   assert.ok(
-    day1.some((line) => line.includes("SeedShop")),
-    "Day 1 includes seed shortage world fact",
+    !day1.some((line) => line.includes("SeedShop") || line.includes("地里的事实")),
+    "Day 1 carries no world fact: the task sentence and the teammate's own line are all a player says",
   );
   assert.ok(
     day1.every((line) => line.length <= 256),
     "every paired chat line fits Stardew chat box bound",
   );
   assert.ok(day1.includes(COVENANT_LINE), "Day 1 includes covenant");
-
-  const overlongSeedFact = `种子: ${"皮埃尔杂货店(SeedShop)，一颗20金币，".repeat(20)}`;
-  const chunked = pairedMorningPromptLines({
-    dayOf: 1,
-    dayTaskSentence: DAILY_TASK_PROMPT_ZH.clear_and_plant_long_patch,
-    seedFactText: overlongSeedFact,
-  });
-  assert.ok(
-    chunked.every((line) => line.length <= 256),
-    "overlong seed fact splits cleanly under 256 chars",
-  );
 
   const day2 = pairedMorningPromptLines({
     dayOf: 2,
