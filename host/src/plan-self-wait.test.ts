@@ -671,3 +671,107 @@ test("HostService detaches an active plan wait when player input arrives mid-tur
   assert.equal(waitedOutcome.waited.terminality, "active");
   service.close();
 });
+
+test("detached interruption terminates the current plan turn and yields finishTurn for pending player input", async () => {
+  assert.equal(
+    shouldTerminateAsyncPlanTurn({
+      accepted: true,
+      planStatus: "compiled",
+      waited: true,
+      isWorldOpenedTurn: true,
+      detachedForInterruption: true,
+    }),
+    true,
+    "detached plan wait must terminate the autonomous tool batch instead of spending another LLM round",
+  );
+  assert.equal(
+    shouldTerminateAsyncPlanTurn({
+      accepted: true,
+      planStatus: "compiled",
+      waited: true,
+      isWorldOpenedTurn: false,
+      detachedForInterruption: true,
+    }),
+    true,
+    "detached interruption yields even inside a nested interruption turn",
+  );
+
+  let turn1InnerLoopContinued = false;
+  let turn1StartedResolve!: () => void;
+  const turn1Started = new Promise<void>((resolve) => {
+    turn1StartedResolve = resolve;
+  });
+  let releaseToolResolve!: () => void;
+  const releaseTool = new Promise<void>((resolve) => {
+    releaseToolResolve = resolve;
+  });
+  let turn2StartedResolve!: () => void;
+  const turn2Started = new Promise<void>((resolve) => {
+    turn2StartedResolve = resolve;
+  });
+  let turn2WasPlayerInterruption = false;
+  let sendCount = 0;
+
+  let loopRef!: CompanionLoop;
+  const agent = {
+    finishTurn: async () => undefined,
+  };
+  const loop = new CompanionLoop({
+    agent,
+    sendUserMessage: async () => {
+      sendCount += 1;
+      if (sendCount === 1) {
+        turn1StartedResolve();
+        await releaseTool;
+        const decision = await agent.finishTurn();
+        if ((decision as { action?: string } | undefined)?.action !== "end") {
+          turn1InnerLoopContinued = true;
+        }
+      } else {
+        turn2WasPlayerInterruption = loopRef.isPlayerInterruptionTurn;
+        turn2StartedResolve();
+      }
+    },
+    abort: async () => undefined,
+    clearQueue: () => undefined,
+    waitForIdle: async () => undefined,
+  } as never);
+  loopRef = loop;
+
+  let factListener: ((fact: WorldFact) => void) | undefined;
+  const service = new CompanionHostService(loop, {
+    onFact(next) {
+      factListener = next;
+      return () => {
+        factListener = undefined;
+      };
+    },
+    onLifecycle() {
+      return () => undefined;
+    },
+  });
+
+  factListener?.({
+    source: "stardew_mod",
+    kind: "world_fact",
+    revision: 1,
+    occurredAtMs: Date.now(),
+    eventId: "milestone_1200",
+    sourceEventId: "milestone_1200",
+    correlationId: "milestone_1200",
+    semanticKind: "time_milestone",
+    payload: { kind: "time_milestone", milestone: "1200" },
+  });
+  await turn1Started;
+  assert.equal(loop.hasPendingPlayerInput, false);
+
+  const acceptPromise = service.acceptPlayerInput({ sourceEventId: "p_2", text: "先回答我", locale: "zh-CN" });
+  assert.equal(loop.hasPendingPlayerInput, true);
+  releaseToolResolve();
+  await acceptPromise;
+  await turn2Started;
+
+  assert.equal(turn1InnerLoopContinued, false, "finishTurn must end the autonomous turn while player input waits");
+  assert.equal(turn2WasPlayerInterruption, true);
+  service.close();
+});

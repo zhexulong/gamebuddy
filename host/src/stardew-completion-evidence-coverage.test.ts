@@ -557,29 +557,6 @@ const completionFixtures: Readonly<Record<string, CompletionFixture>> = {
       ["native_menu_opened", "false"],
     ],
   },
-  chop_stump: {
-    reasonCode: "stump_cleared",
-    fields: [
-      ["target", "tree_stump_0123456789abcdef"],
-      ["type", "tree_stump"],
-      ["tree", "1"],
-      ["tool", "axe"],
-      ["tool_level", "0"],
-      ["health_before", "5"],
-      ["health_after", "destroyed"],
-      ["swings", "5"],
-      ["stump_removed", "true"],
-      ["stamina_before", "100"],
-      ["stamina_after", "90"],
-      ["stamina_delta", "-10"],
-      ["expected_stamina_cost", "10"],
-      ["tool_selected", "axe"],
-      ["slot", "3"],
-      ["tool_before", "axe"],
-      ["slot_before", "0"],
-      ["tool_restored", "axe"],
-    ],
-  },
   clear_tree_sapling: {
     reasonCode: "tree_sapling_cleared",
     fields: [
@@ -1849,25 +1826,37 @@ test("a settled target is the request's outcome only when the receipt names the 
     "a settlement that names the tile but not the map it is on is not the settled tile",
   );
 
-  // `chop_tree`'s OTHER site: the same identity standing there FELLED, which is the tree rule's own postcondition
-  // (`stump_after === "true"`), so a stump the request named is the felling it asked for.
+  // `chop_tree`'s FELLED PHASE: the same row's `stump` flag decides the swing, so a stump is cleared by this action and
+  // by no other id. The shape is the one `ClearFelledTreeStump` mints.
+  const felledStump = detail([
+    ["target", "tree_stump_0123456789abcdef"],
+    ["type", "tree_stump"],
+    ["tree", "1"],
+    ["tool", "axe"],
+    ["tool_level", "0"],
+    ["health_before", "5"],
+    ["health_after", "destroyed"],
+    ["swings", "5"],
+    ["stump_removed", "true"],
+    ["stamina_before", "100"],
+    ["stamina_after", "90"],
+    ["stamina_delta", "-10"],
+    ["expected_stamina_cost", "10"],
+    ["tool_selected", "axe"],
+    ["slot", "3"],
+    ["tool_before", "axe"],
+    ["slot_before", "0"],
+    ["tool_restored", "axe"],
+  ]);
   assert.equal(
-    completionEvidence(
-      "chop_tree",
-      "tree_chop_source_gone",
-      "target=tree_chopped0;named_tile=70,26;tree_type=1;stump=true;settled_by=consumes:treeChopSourceTargets",
-    ),
+    completionEvidence("chop_tree", "stump_cleared", felledStump),
     true,
-    "a stump at the named identity is the state the request asked for",
+    "the felled phase is this action's own second terminal",
   );
   assert.equal(
-    completionEvidence(
-      "chop_tree",
-      "tree_chop_source_gone",
-      "target=tree_chopped0;named_tile=70,26;tree_type=1;stump=false;settled_by=consumes:treeChopSourceTargets",
-    ),
+    completionEvidence("chop_tree", "stump_cleared", felledStump.replace("stump_removed=true", "stump_removed=false")),
     false,
-    "a tree still standing is not felled, and no warrant makes it so",
+    "a stump that survived the swings is a partial result, not a cleared one",
   );
 
   // ONE CODE, ONE ACTION. A settled code is the outcome of the action that minted it and of no other.

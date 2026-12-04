@@ -177,14 +177,16 @@ test("the archive claim is the two mounted readers' own, and no coding-agent exa
         [],
         "the projection names an archive tool this surface does not mount",
       );
-      for (const name of named) {
+      for (const name of mountedArchiveTools) {
         const mounted = session.agent.state.tools.find((tool) => tool.name === name);
-        assert.ok(mounted !== undefined, `${name} is named by the projection and not mounted`);
-        assert.equal(
-          mounted.description,
-          COMPANION_ARCHIVE_TOOL_DESCRIPTIONS[name]!.description,
-          `${name}'s mounted description is not this surface's: the projection did not reach the definition the session carries`,
-        );
+        assert.ok(mounted !== undefined, `${name} is expected to be mounted`);
+        if (Object.hasOwn(COMPANION_ARCHIVE_TOOL_DESCRIPTIONS, name)) {
+          assert.equal(
+            mounted.description,
+            COMPANION_ARCHIVE_TOOL_DESCRIPTIONS[name]!.description,
+            `${name}'s mounted description is not this surface's: the projection did not reach the definition the session carries`,
+          );
+        }
         const developer = CODING_AGENT_WORDS.filter((word) => mounted.description.toLowerCase().includes(word));
         assert.deepEqual(
           developer,
@@ -192,6 +194,18 @@ test("the archive claim is the two mounted readers' own, and no coding-agent exa
           `${name}'s description still reads as a coding agent's: ${developer.join(", ")}`,
         );
       }
+      const ctxNote = session.agent.state.tools.find((tool) => tool.name === "ctx_note");
+      assert.ok(ctxNote !== undefined, "ctx_note is mounted on the Game surface");
+      assert.doesNotMatch(
+        ctxNote.description,
+        /Use todos for active work|record the path|GitHub|surface_condition/u,
+        "ctx_note still points to disabled todowrite, smart notes, or repo files",
+      );
+      assert.match(
+        ctxNote.description,
+        /unfinished|remaining|deferred/iu,
+        "ctx_note should own unfinished multi-turn and deferred intentions when todowrite is disabled",
+      );
       // AND THE SURFACE BLOCK SAYS NONE OF IT: the claim has one writer, and it is the description that hands her the call.
       assert.doesNotMatch(
         GAME_SURFACE_INPUT_HEADER,

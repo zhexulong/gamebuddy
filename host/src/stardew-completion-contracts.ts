@@ -1681,29 +1681,47 @@ function hasBaitCrabPotCompletionEvidence(detail: string): boolean {
 }
 
 /**
- * `tree_chop_source_gone`: the two shapes the seam mints for a tree the request named and no longer has to fell.
+ * `stump_cleared`: the felled phase of the tree row, cleared by the axe.
  *
- *   resourcetoolactions.cs:65  target;named_tile;tile=none                 - nothing stands at the address at all;
- *   resourcetoolactions.cs:87  target;named_tile;tree_type;stump=true      - the SAME identity, already felled.
- *
- * The second shape is the one that matters: `chop_tree`'s own postcondition is `stump_after === "true"`
- * (`hasChopTreeSourceCompletionEvidence`), so a stump at the named identity IS the state the request asked for. The
- * first is only a settlement because the catalogue backs it - `chop_tree` is declared `Finishes` over
- * `treeChopSourceTargets` - which is the warrant both shapes print.
+ * The evidence is the shape `ClearFelledTreeStump` mints (`farmhandexecutioncontroller.resourcetoolactions.cs`): the
+ * durability pair, how many native hits the stump took, whether it left the terrain layer, and the stamina the same
+ * swings spent, plus the selection suffix that says which axe was chosen and restored.
  */
-function hasChopTreeSourceSettlementCompletionEvidence(detail: string, settledBy: string): boolean {
-  return (
-    hasGoneSourceSettlementCompletionEvidence(detail, settledBy) ||
-    declaredCompletionEvidence(
-      detail,
-      ["target", "named_tile", "tree_type", "stump", "settled_by"],
-      (evidence) =>
-        hasOpaqueIdEvidenceValue(evidence.target) &&
-        hasTileEvidenceValue(evidence.named_tile) &&
-        integerEvidenceValue(evidence.tree_type) !== null &&
-        evidence.stump === "true" &&
-        evidence.settled_by === settledBy,
-    )
+function hasClearFelledStumpCompletionEvidence(detail: string): boolean {
+  return declaredCompletionEvidence(
+    detail,
+    [
+      "target",
+      "type",
+      "tree",
+      "tool",
+      "tool_level",
+      "health_before",
+      "health_after",
+      "swings",
+      "stump_removed",
+      "stamina_before",
+      "stamina_after",
+      "stamina_delta",
+      "expected_stamina_cost",
+      "tool_selected",
+      "slot",
+      "tool_before",
+      "slot_before",
+      "tool_restored",
+    ],
+    (e) =>
+      hasOpaqueIdEvidenceValue(e.target) &&
+      e.type === "tree_stump" &&
+      hasOpaqueEvidenceValue(e.tree) &&
+      e.tool === "axe" &&
+      hasToolSelectionEvidence(e, "axe") &&
+      integerEvidenceValue(e.tool_level) !== null &&
+      finiteEvidenceValue(e.health_before) !== null &&
+      hasBoundedNonemptyEvidenceValue(e.health_after) &&
+      positiveIntegerEvidence(e.swings) !== null &&
+      e.stump_removed === "true" &&
+      hasStaminaConservationEvidence(e),
   );
 }
 
@@ -3508,14 +3526,15 @@ export const STARDEW_COMPLETION_CONTRACTS = Object.freeze({
     return claim.reasonCode === "hoedirt_cleared" && hasClearHoeDirtCompletionEvidence(claim.detail);
   },
   chop_tree: (claim) => {
-    // `tree_chop_source_gone` is the same boundary as `tree_source_chopped` answered by the tile's own state: the tree
-    // that stood there is FELLED, or its row has left `treeChopSourceTargets` altogether, and either way the felling the
-    // request asked for already happened (`farmhandexecutioncontroller.resourcetoolactions.cs:60-99`). Unread until this
-    // row learned it, and the gate beside it named the code.
+    // TWO PHASES, ONE ROW, ONE ID. `tree_source_chopped` is the felling and `stump_cleared` is the felled phase the same
+    // `treeChopSourceTargets` row carries (`stump`), cleared by a second request to this same action.
+    // `tree_chop_source_gone` is the bare-tile settlement: the tree is gone AND so is its stump, which is the state both
+    // phases were asking for (`farmhandexecutioncontroller.resourcetoolactions.cs`, `AnswerTreeChopSource`).
     return (
       (claim.reasonCode === "tree_source_chopped" && hasChopTreeSourceCompletionEvidence(claim.detail)) ||
+      (claim.reasonCode === "stump_cleared" && hasClearFelledStumpCompletionEvidence(claim.detail)) ||
       (claim.reasonCode === "tree_chop_source_gone" &&
-        hasChopTreeSourceSettlementCompletionEvidence(claim.detail, "consumes:treeChopSourceTargets"))
+        hasGoneSourceSettlementCompletionEvidence(claim.detail, "consumes:treeChopSourceTargets"))
     );
   },
   place_wood_fence: (claim) => {
@@ -4401,48 +4420,6 @@ export const STARDEW_COMPLETION_CONTRACTS = Object.freeze({
         hasToolSelectionEvidence,
         hasStaminaConservationEvidence,
       })
-    );
-  },
-  chop_stump: (claim) => {
-    // farmhandexecutioncontroller.resourcetoolactions.cs:575-584: the native stump fell
-    // (health marker -100) or its terrain feature is gone.
-    return (
-      claim.reasonCode === "stump_cleared" &&
-      declaredCompletionEvidence(
-        claim.detail,
-        [
-          "target",
-          "type",
-          "tree",
-          "tool",
-          "tool_level",
-          "health_before",
-          "health_after",
-          "swings",
-          "stump_removed",
-          "stamina_before",
-          "stamina_after",
-          "stamina_delta",
-          "expected_stamina_cost",
-          "tool_selected",
-          "slot",
-          "tool_before",
-          "slot_before",
-          "tool_restored",
-        ],
-        (e) =>
-          hasOpaqueIdEvidenceValue(e.target) &&
-          e.type === "tree_stump" &&
-          hasOpaqueEvidenceValue(e.tree) &&
-          e.tool === "axe" &&
-          hasToolSelectionEvidence(e, "axe") &&
-          integerEvidenceValue(e.tool_level) !== null &&
-          finiteEvidenceValue(e.health_before) !== null &&
-          hasBoundedNonemptyEvidenceValue(e.health_after) &&
-          positiveIntegerEvidence(e.swings) !== null &&
-          e.stump_removed === "true" &&
-          hasStaminaConservationEvidence(e),
-      )
     );
   },
   plant_sapling: (claim) => {

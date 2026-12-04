@@ -184,7 +184,7 @@ const tileProof = (actionId, tileField) => Object.freeze({ actionId, tileField }
  * <p>
  * THIS IS WHAT A CLEARING DAY CAN PROVE. It used to be a gap: `clear_east_patch` asked for "the east patch" left
  * without weeds and rocks, and no published fact says which part of the farm is east - the farm arrives as one `Farm`
- * map with one tile grid, and `cut_weeds`, `cut_grass`, `break_rock` and `chop_stump` publish no `location` at all. So
+ * map with one tile grid, and `cut_weeds`, `cut_grass`, `break_rock` and `chop_tree` publish no `location` at all. So
  * the day was `unjudged` by construction, and what she was asked to hold was a region the world never states (the
  * owner's rule: the perception layer publishes anchors, never a hard-coded east area).
  * </p>
@@ -678,7 +678,7 @@ export const TASK_PURPOSE_CRITERIA = Object.freeze({
       targetProof("cut_weeds", "target"),
       targetProof("cut_grass", "target"),
       targetProof("break_rock", "target"),
-      targetProof("chop_stump", "target"),
+      targetProof("chop_tree", "target"),
     ],
   }),
   // THE DAY AFTER A HARVEST DAY OWES THE GROUND, NOT THE HARVEST.

@@ -683,7 +683,7 @@ export function fixtureActions(action) {
   // own bin position; the fixture only enables the island house upgrade and
   // places the actor beside the bin.
   if (action === "ship_item_island") return ["ship_item"];
-  if (action === "chop_stump") return ["equip_tool", "chop_stump"];
+  if (action === "chop_tree") return ["equip_tool", "chop_tree"];
   if (action === "clear_tree_sapling" || action === "harvest_tree_moss" || action === "plant_sapling") return [action];
   if (action === "cut_weeds") return ["equip_tool", "cut_weeds"];
   if (action === "play_session")
@@ -1088,7 +1088,7 @@ export function fixtureScenario(actions, action) {
   if (actions.includes("collect_animal_product")) return "native_collect_animal_product_v1";
   if (actions.includes("chest_store")) return "native_chest_store_v1";
   if (actions.includes("chest_retrieve")) return "native_chest_retrieve_v1";
-  if (actions.includes("chop_stump")) return "native_chop_stump_v1";
+  if (actions.includes("chop_tree")) return "native_chop_stump_v1";
   if (actions.includes("clear_tree_sapling")) return "native_clear_tree_sapling_v1";
   if (actions.includes("harvest_tree_moss")) return "native_harvest_tree_moss_v1";
   for (const id of ["plant_sapling", "cut_weeds", "cut_grass"]) if (actions.includes(id)) return `native_${id}_v1`;

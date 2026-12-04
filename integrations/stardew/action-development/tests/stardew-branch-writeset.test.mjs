@@ -90,11 +90,13 @@ test("全部已注册 action 的 native seam 都能被定位与解析", async ()
   assert.deepEqual(failures, [], `these seams could not be resolved: ${failures.join(", ")}`);
 });
 
-test("mod_owned seam 的 action 明确不在本工具范围（11 个）", async () => {
+test("mod_owned seam 的 action 明确不在本工具范围（13 个）", async () => {
   const modOwned = register.actions.filter((a) => !(a.seams ?? []).some((s) => s.kind === "native"));
   // machine_inspect 在 2026-09 加入此列：其描述符声明 read-only，handler 不调任何 native，
   // 原先记录的 `GameLocation.checkAction` 断言了一个不存在的调用（由 checker 的 seam-call 轴抓获）。
-  assert.equal(modOwned.length, 11, "mod_owned-only actions must be counted explicitly so coverage is not overstated");
+  // 12 after `chop_stump` retired into `chop_tree`: one fewer registration, and the count is stated so a surface that
+  // silently grows a native-less action cannot overstate seam coverage.
+  assert.equal(modOwned.length, 13, "mod_owned-only actions must be counted explicitly so coverage is not overstated");
   assert.ok(modOwned.some((a) => a.actionId === "machine_inspect"));
 });
 
@@ -162,8 +164,8 @@ test("till_soil：Hoe.DoFunction 不写世界终态，委托异质 → 无候选
   assert.ok(reasons.has("P9"), "应因异质委托被拒");
 });
 
-test("chop_tree_source / chop_stump 共用 Axe.DoFunction 且都不产出候选", async () => {
-  for (const id of ["chop_tree_source", "chop_stump"]) {
+test("chop_tree 用 Axe.DoFunction 且不产出候选（砍倒与清桩是同一行的两个阶段）", async () => {
+  for (const id of ["chop_tree"]) {
     const { results } = await extractForAction(id);
     assert.equal(results[0].seamKey, "StardewValley.Tools/Axe.cs::DoFunction");
     assert.equal(candidatesOf(results[0]).length, 0, `${id} 不应产出候选（含 stump 是另一轮生命周期）`);

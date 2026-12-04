@@ -47,7 +47,6 @@ public sealed class DeclaredToolSelectionTests
         // player upgraded (see `FarmhandResourceTemplateValue.BasicOnly` for the native lines that refute its docblock).
         Claim("break_rock").Should().Be(new FarmhandActionResourceTemplateClaim("tool:pickaxe", FarmhandResourceTemplateValue.AnyUpgrade));
         Claim("chop_tree").Should().Be(new FarmhandActionResourceTemplateClaim("tool:axe", FarmhandResourceTemplateValue.AnyUpgrade));
-        Claim("chop_stump").Should().Be(new FarmhandActionResourceTemplateClaim("tool:axe", FarmhandResourceTemplateValue.AnyUpgrade));
         Claim("water_crop").Should().Be(new FarmhandActionResourceTemplateClaim("tool:watering_can", FarmhandResourceTemplateValue.AnyUpgrade));
         // EVERY tool action declares the tool its handler takes, including the two that used to demand the caller hold
         // it first (`clear_hoedirt` drove a pickaxe, `dig_artifact_spot` a hoe, and neither said so on the surface).

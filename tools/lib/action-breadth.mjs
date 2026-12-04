@@ -50,7 +50,7 @@
  * narrow), against a floor recorded as `round76`'s 17 of 43 (39.5 %). Three of those four numbers moved for reasons that
  * are not her: the addressable width fell 57 -> 55 -> 53 because families published nothing on those days
  * (`artifactSpotTargets` and `petBowlTargets` went from one row to none, with them two more), and the floor's own numerator
- * had been taken outside its denominator - `round76` named 17 attempted actions and 43 addressable ones, but `chop_stump`,
+ * had been taken outside its denominator - `round76` named 17 attempted actions and 43 addressable ones, but `chop_tree`,
  * `chop_tree` and `pickup_item` ran against families its census never carried a row for, so its coverage of its own world
  * was 14 of 43 (32.6 %), not 17 of 43. Those two defects are what failed `round96` and `round97`: 36.4 % and 34.0 % clear
  * the floor's real 32.6 %.

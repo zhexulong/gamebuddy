@@ -10,10 +10,10 @@ import {
 import { loadHostTestModule } from "./lib/host-test-module.mjs";
 import { parseEvidence } from "./lib/native-local-runner-primitives.mjs";
 
-const ACTION = "chop_stump";
+const ACTION = "chop_tree";
 const REQUIRED_CAPABILITIES = ["cancel_active_execution", "inspect_self", "equip_tool", ACTION];
 
-/** Execute the chop_stump contract (with equip_tool preflight) against an already-connected bridge session. */
+/** Execute the chop_tree contract (with equip_tool preflight) against an already-connected bridge session. */
 export async function runChopstumpSmoke(
   client,
   receipts,

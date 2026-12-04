@@ -9,7 +9,7 @@
  * of reasons (`DiscoveryExclusionReasons.cs`, mirrored by `host/src/protocol.ts`).
  *
  * POPULATION, and why it is derived this way. A text scan cannot decide whether a predicate is a subject-state
- * exclusion or a kind test - the same member (`Tree.stump`) is a STATE in `chop_tree` and the SUBJECT in `chop_stump`.
+ * exclusion or a kind test - the same member (`Tree.stump`) is a STATE in `chop_tree` and the SUBJECT in `chop_tree`.
  * What it CAN decide is whether a FILTER POSITION (a `.Where(...)` lambda or an `if (...) continue;` guard) reads one
  * of the engine members the vocabulary already explains. So the population is `STATE_MEMBERS` below, keyed by the
  * token that explains each member, and it GROWS with the vocabulary: adding a token makes every method that filters on

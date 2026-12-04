@@ -21,8 +21,8 @@ public enum FarmhandResourceTemplateValue
     ///
     /// <para>
     /// There used to be a `BasicOnly` value here, `(0, 0)`, declared by `chop_tree_source` and `break_rock_source` on the
-    /// axe/pickaxe and by `chop_stump` - while `water_crop`, `cut_weeds` and `cut_grass` in the SAME file declared
-    /// `AnyUpgrade`. Two spells for one question cannot both be right.
+    /// axe/pickaxe - while `water_crop`, `cut_weeds` and `cut_grass` in the SAME file declared `AnyUpgrade`. Two spells for
+    /// one question cannot both be right.
     /// </para>
     /// <para>
     /// The claim's own docblock justified `BasicOnly` by "the native handler refuses an upgraded pickaxe". I checked that
@@ -49,10 +49,11 @@ public enum FarmhandResourceTemplateValue
     /// (`BodyProgramResourceTemplateValue.ToolBasicOnly`), so a journal written by a build that emitted it still reads.
     /// </para>
     /// <para>
-    /// `chop_tree_source`, `break_rock_source` and `chop_stump` used to declare it, justified by "the native handler
-    /// refuses an upgraded pickaxe". Checked against the game, that is backwards: `Pickaxe` refuses
-    /// `UpgradeLevel &lt; 2` - it demands MORE than basic, and only for `Name.Contains("Boulder")` tiles
-    /// (Pickaxe.cs:180-190) that the breakable-stone category cannot select - and `Axe` refuses no upgrade level at all.
+    /// `chop_tree_source`, `break_rock_source` and the felled-stump swing that is now `chop_tree`'s second phase used to
+    /// declare it, justified by "the native handler refuses an upgraded pickaxe". Checked against the game, that is
+    /// backwards: `Pickaxe` refuses `UpgradeLevel &lt; 2` - it demands MORE than basic, and only for
+    /// `Name.Contains("Boulder")` tiles (Pickaxe.cs:180-190) that the breakable-stone category cannot select - and `Axe`
+    /// refuses no upgrade level at all.
     /// `(0, 0)` therefore admitted exactly the tier the game rejects and
     /// refused every tier it accepts, so those actions would have stopped working the moment a player upgraded an axe.
     /// No live run caught it because every run starts from level-0 tools (measured 2026-10-30: `upgradeLevel: 0` for
@@ -280,10 +281,9 @@ public sealed record FarmhandClearingCost(string Tool, int Turns)
 /// want it - but that decision is hers, not a pass's.</item>
 /// <item>`cut_weeds` (weed) - not: a weed is not planted and nothing of hers is behind it; cutting it is how the tile is
 /// opened.</item>
-/// <item>`chop_tree` (tree) - not: a wild tree is not planted stock, and chopping it drops the wood it was holding - the
-/// swing produces her a resource rather than taking one.</item>
-/// <item>`chop_stump` (tree_stump) - not: a stump is what a felled tree leaves behind, and chopping it drops its wood.
-/// </item>
+/// <item>`chop_tree` (tree, tree_stump) - not: a wild tree is not planted stock, and chopping it drops the wood it was
+/// holding - the swing produces her a resource rather than taking one. The felled stump the same swing leaves behind is
+/// the SAME row's second phase (`tree.stump`), so it is this one row's second phase rather than a second id.</item>
 /// <item>`break_rock` (stone) - not: a stone is terrain, and breaking it drops the stone or ore inside it.</item>
 /// <item>`clear_debris` / `break_resource_clump` (the clump occupants) - not: a stump, hollow log, meteorite or boulder
 /// is natural debris, and the clump's own `performToolAction` drops its resources.</item>
@@ -1083,7 +1083,7 @@ E("enter_exit", "movement_navigation", FarmhandActionHandlerGroup.Movement, Tran
         // Declares the axe its handler requires, like break_rock declares its pickaxe. Without the claim there was
         // nothing for the handler to select from, so it demanded the caller pre-equip - the one asymmetry between
         // chopping and the three actions that had already moved to declared tool selection.
-        E("chop_tree", "resource_gathering", FarmhandActionHandlerGroup.ResourceTools, ResolvesTargetAtExecution(Finishes(Clears(SelfWalked(SlotTargetWith("axe", FarmhandResourceTemplateValue.AnyUpgrade, AutoSelectedToolSlotMeaning)), "axe", destructive: false, "tree"))), FarmhandActionLifecycle.Published, "treeChopSourceTargets"), E("clear_tree_sapling", "resource_gathering", FarmhandActionHandlerGroup.ResourceTools, ResolvesTargetAtExecution(Finishes(Clears(SelfWalked(SlotTargetWith("axe", FarmhandResourceTemplateValue.AnyUpgrade, AutoSelectedToolSlotMeaning, "tree_sapling_cleared")), "axe", destructive: false, "tree_sapling"))), FarmhandActionLifecycle.LiveVerified, "treeChopSourceTargets"), E("harvest_tree_moss", "resource_gathering", FarmhandActionHandlerGroup.ResourceTools, ResolvesTargetAtExecution(Leaves(SelfWalked(SlotTargetWith("scythe", FarmhandResourceTemplateValue.AnyUpgrade, AutoSelectedToolSlotMeaning, "tree_moss_harvested")), FarmhandChoreDeclaration.SubjectSurvivesTheWork)), FarmhandActionLifecycle.LiveVerified, "treeChopSourceTargets"),
+        E("chop_tree", "resource_gathering", FarmhandActionHandlerGroup.ResourceTools, ResolvesTargetAtExecution(Finishes(Clears(SelfWalked(SlotTargetWith("axe", FarmhandResourceTemplateValue.AnyUpgrade, AutoSelectedToolSlotMeaning)), "axe", destructive: false, TileOccupantKind.Tree, TileOccupantKind.TreeStump))), FarmhandActionLifecycle.Published, "treeChopSourceTargets"), E("clear_tree_sapling", "resource_gathering", FarmhandActionHandlerGroup.ResourceTools, ResolvesTargetAtExecution(Finishes(Clears(SelfWalked(SlotTargetWith("axe", FarmhandResourceTemplateValue.AnyUpgrade, AutoSelectedToolSlotMeaning, "tree_sapling_cleared")), "axe", destructive: false, "tree_sapling"))), FarmhandActionLifecycle.LiveVerified, "treeChopSourceTargets"), E("harvest_tree_moss", "resource_gathering", FarmhandActionHandlerGroup.ResourceTools, ResolvesTargetAtExecution(Leaves(SelfWalked(SlotTargetWith("scythe", FarmhandResourceTemplateValue.AnyUpgrade, AutoSelectedToolSlotMeaning, "tree_moss_harvested")), FarmhandChoreDeclaration.SubjectSurvivesTheWork)), FarmhandActionLifecycle.LiveVerified, "treeChopSourceTargets"),
         E("break_rock", "resource_gathering", FarmhandActionHandlerGroup.ResourceTools, ResolvesTargetAtExecution(Finishes(Clears(SelfWalked(SlotTargetWith("pickaxe", FarmhandResourceTemplateValue.AnyUpgrade, AutoSelectedToolSlotMeaning)), "pickaxe", destructive: false, "stone"))), FarmhandActionLifecycle.Published, "rockSourceTargets"), E("clear_hoedirt", "farming_crops", FarmhandActionHandlerGroup.Farming, Finishes(SelfWalked(SlotTargetWith("pickaxe", FarmhandResourceTemplateValue.AnyUpgrade, AutoSelectedToolSlotMeaning))), FarmhandActionLifecycle.Published, "hoeDirtTargets"), E("dig_artifact_spot", "resource_gathering", FarmhandActionHandlerGroup.ResourceTools, Finishes(SelfWalked(SlotTargetWith("hoe", FarmhandResourceTemplateValue.AnyUpgrade, AutoSelectedToolSlotMeaning))), FarmhandActionLifecycle.Published, "artifactSpotTargets"), E("refill_watering_can", "farming_crops", FarmhandActionHandlerGroup.ResourceTools, Leaves(SelfWalked(SlotTargetWith("watering_can", FarmhandResourceTemplateValue.AnyUpgrade, AutoSelectedToolSlotMeaning)), FarmhandChoreDeclaration.SubjectSurvivesTheWork), FarmhandActionLifecycle.Published, "refillWateringCanTargets"),
         R("inspect_world_map", "world_navigation"), R("find_destination", "world_navigation"), R("observe_scene", "world_perception"),
         E("navigate_to_destination", "world_navigation", FarmhandActionHandlerGroup.Movement, new FarmhandActionDescriptor(
@@ -1135,7 +1135,6 @@ E("enter_exit", "movement_navigation", FarmhandActionHandlerGroup.Movement, Tran
         E("face_direction", "movement_navigation", FarmhandActionHandlerGroup.Movement, new FarmhandActionDescriptor(new[] { new FarmhandActionArgument("direction", "string", DirectionEnum) }, new Dictionary<string, string>(), EmbodiedActorResource, "write", "actor_facing_matches", "Farmer.faceDirection"), FarmhandActionLifecycle.LiveVerified),
         E("chest_store", "inventory_items", FarmhandActionHandlerGroup.MachinesAndAnimals, SelfWalked(ContainerItemTarget(ChestStoreItemMeaning)), FarmhandActionLifecycle.LiveVerified, "chests"),
         E("chest_retrieve", "inventory_items", FarmhandActionHandlerGroup.MachinesAndAnimals, SelfWalked(ContainerItemTarget(ChestRetrieveItemMeaning)), FarmhandActionLifecycle.LiveVerified, "chests"),
-        E("chop_stump", "resource_gathering", FarmhandActionHandlerGroup.ResourceTools, ResolvesTargetAtExecution(Finishes(Clears(SelfWalked(SlotTargetWith("axe", FarmhandResourceTemplateValue.AnyUpgrade, AutoSelectedToolSlotMeaning)), "axe", destructive: false, "tree_stump"))), FarmhandActionLifecycle.LiveVerified, "treeChopSourceTargets"),
         E("plant_sapling", "farming_crops", FarmhandActionHandlerGroup.Farming, Leaves(SelfWalked(PlantedTarget()), FarmhandChoreDeclaration.RowPairsAStackWithATile), FarmhandActionLifecycle.LiveVerified, "treeSaplingTargets"),
         // Scythe actions: the handler selects the actor's own scythe before swinging, from the `tool:scythe` claim
         // below. A scythe has no upgrade ladder, so "any" is exact.
@@ -2326,7 +2325,7 @@ E("enter_exit", "movement_navigation", FarmhandActionHandlerGroup.Movement, Tran
             ["face_direction"] = None(FarmhandActionEffects.ActorBodyOnly),
             ["chest_store"] = Effects(Consumes("pack_item", "item_not_owned")),
             ["chest_retrieve"] = None(Unproven("pack_item")),
-            ["chop_stump"] = None(Unproven("wood")), ["clear_tree_sapling"] = None(Unproven("tree_seed")), ["harvest_tree_moss"] = None(Unproven("moss")),
+            ["clear_tree_sapling"] = None(Unproven("tree_seed")), ["harvest_tree_moss"] = None(Unproven("moss")),
             ["plant_sapling"] = Effects(Consumes("sapling", "sapling_not_owned_in_pack")),
             ["cut_weeds"] = None(Unproven("weed_fiber")),
             ["cut_grass"] = None(Unproven("grass_fiber")),

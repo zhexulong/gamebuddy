@@ -1082,7 +1082,7 @@ let advertisedSampleMaxSize = 0;
  *
  * Called from the bridge's own `snapshot` fact, so the census is fed by every reading that reaches this process and not
  * only by the moments the harness happened to look. Measured 2026-11-18 (`round76`): the census counted 8 snapshots taken
- * from `rememberObservation()`, and the 34 `pickup_item`, 3 `chop_tree` and 3 `chop_stump` executions that succeeded ran
+ * from `rememberObservation()`, and the 34 `pickup_item`, 3 `chop_tree` and 3 `chop_tree` executions that succeeded ran
  * against `itemTargets`/`treeChopSourceTargets`/`treeStumpTargets` rows no sample had ever seen - so the run's own
  * successful work was reported as `action_breadth_outside_addressable` and the denominator was a fraction of the world
  * she was actually shown. Every one of those readings arrived through this channel, whoever asked for it: the launch's

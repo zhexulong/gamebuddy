@@ -2270,7 +2270,7 @@
           "maximum": 10
         },
         "stump": {
-          "description": "Whether the tree has been felled to a stump. chop_tree wants false and chop_stump wants true: the same subject, two phases.",
+          "description": "Whether the tree has been felled to a stump. A standing tree is false; the stump `chop_tree` then removes is true - the same subject, two phases of one action.",
           "type": "boolean"
         },
         "moss": {
@@ -7252,7 +7252,7 @@
             "properties": {
               "action": {
                 "enum": [
-                  "chop_stump",
+                  "chop_tree",
                   "clear_tree_sapling",
                   "harvest_tree_moss",
                   "cut_weeds",
@@ -7672,7 +7672,6 @@
             "collect_animal_product",
             "feed_animal",
             "use_item",
-            "chop_tree",
             "break_rock",
             "clear_hoedirt",
             "dig_artifact_spot",
@@ -7681,7 +7680,6 @@
             "face_direction",
             "chest_store",
             "chest_retrieve",
-            "chop_stump",
             "clear_tree_sapling",
             "harvest_tree_moss",
             "plant_sapling",

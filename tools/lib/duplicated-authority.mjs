@@ -147,7 +147,7 @@ const PUBLISHED_ACTION_IDS = [
   "face_direction",
   "chest_store",
   "chest_retrieve",
-  "chop_stump",
+  "chop_tree",
   "plant_sapling",
   "cut_weeds",
   "cut_grass",

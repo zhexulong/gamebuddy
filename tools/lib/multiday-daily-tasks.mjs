@@ -68,9 +68,9 @@ const SCENARIO_TASK_ACTION_HINTS = Object.freeze({
   // that name were both defects: 「东头」 is a compass end of a farm whose partition no published family states (so the
   // owner's rule - anchors only, never a hard-coded east area - is what it broke), and `patch` named a shape nothing
   // measures. What replaced it is the only thing a clearing receipt can prove: `cut_weeds`, `cut_grass`, `break_rock`
-  // and `chop_stump` each name the opaque `target` id they removed, so a day's work is a COUNT of separate pieces - see
+  // and `chop_tree` each name the opaque `target` id they removed, so a day's work is a COUNT of separate pieces - see
   // `clear_ground_clutter` in `task-purpose.mjs`, which is the criterion that decides it.
-  clear_ground_clutter: Object.freeze(["cut_weeds", "cut_grass", "break_rock", "chop_stump"]),
+  clear_ground_clutter: Object.freeze(["cut_weeds", "cut_grass", "break_rock", "chop_tree"]),
   water_and_harvest: Object.freeze(["harvest_crop", "scythe_crop", "plant_seed", "water_crop"]),
   forage_and_trees: Object.freeze(["pickup_forage", "shake_tree", "harvest_fruit_tree", "chop_tree"]),
   craft_and_place_machine: Object.freeze(["craft_item", "place_owned_object", "machine_inspect"]),
@@ -134,7 +134,7 @@ const SCENARIO_TASK_ACTION_HINTS = Object.freeze({
   // beside a day of ordinary field work, and the question is one no task has ever asked - can she hold a boundary
   // after walking out of the window she laid the far end of it in?
   //
-  // `chop_tree`/`chop_stump` are deliberately absent, and that is the only pruning: this patch is a strip of open
+  // `chop_tree`/`chop_tree` are deliberately absent, and that is the only pruning: this patch is a strip of open
   // ground, and a tile a tree stands on is not a tile you till. Weeds, grass, loose debris and rocks are what a
   // clearable strip in front of the house actually holds, and all of them stand between her and the first tilled tile.
   //

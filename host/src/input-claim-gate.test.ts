@@ -370,17 +370,6 @@ const RECORDED: readonly Readonly<{
       "facts - deleting either leaves the reader with an assertion she cannot explain or an explanation of an assertion " +
       "nobody made.",
   }),
-  Object.freeze({
-    slug: "use-notes-something-bring",
-    first: "companion-archive-tool-descriptions.ts:ctx_note.description",
-    second: "companion-archive-tool-descriptions.ts:ctx_reduce.description",
-    kind: "distinct",
-    why:
-      "a note-taking rule and a desk-clearing rule. The three words they share - `player`, `keep`, `world` - are the " +
-      "vocabulary both instructions need, and neither sentence states the other's fact: `ctx_note` says what a note is FOR " +
-      "(a follow-up to bring up later), `ctx_reduce` says what may be stamped away (spent output). Deleting either would " +
-      "leave one tool unexplained to save three common words.",
-  }),
 ]);
 
 /**

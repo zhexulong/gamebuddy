@@ -1110,7 +1110,7 @@ internal sealed partial class ExecutionManager
             int swingCap = swingsRequired + 4;
             // The stamina red line, priced against the swings this clump actually needs. The engine does not refuse a
             // swing for lack of stamina; it lets it run negative and then faints the actor (Game1.cs:6452), which halves
-            // next day's stamina and ends a multi-day routine. Same guard, same refusal code as `chop_stump`.
+            // next day's stamina and ends a multi-day routine. Same guard, same refusal code as `chop_tree`.
             int skillLevel = selection.Tool is Axe ? Game1.player.ForagingLevel : Game1.player.MiningLevel;
             ToolStaminaVerdict stamina = ToolStaminaGuard.Check(
                 staminaBefore,

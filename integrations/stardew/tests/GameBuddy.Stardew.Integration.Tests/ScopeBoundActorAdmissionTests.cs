@@ -66,7 +66,6 @@ public sealed class ScopeBoundActorAdmissionTests
     [InlineData("break_rock")]
     [InlineData("chest_retrieve")]
     [InlineData("chest_store")]
-    [InlineData("chop_stump")]
     [InlineData("chop_tree")]
     [InlineData("clear_tree_sapling")]
     [InlineData("harvest_tree_moss")]
@@ -135,7 +134,6 @@ public sealed class ScopeBoundActorAdmissionTests
     [InlineData("break_rock")]
     [InlineData("chest_retrieve")]
     [InlineData("chest_store")]
-    [InlineData("chop_stump")]
     [InlineData("chop_tree")]
     [InlineData("clear_tree_sapling")]
     [InlineData("harvest_tree_moss")]
@@ -186,7 +184,6 @@ public sealed class ScopeBoundActorAdmissionTests
     [InlineData("break_rock")]
     [InlineData("chest_retrieve")]
     [InlineData("chest_store")]
-    [InlineData("chop_stump")]
     [InlineData("chop_tree")]
     [InlineData("clear_tree_sapling")]
     [InlineData("harvest_tree_moss")]
@@ -425,7 +422,6 @@ public sealed class ScopeBoundActorAdmissionTests
         "break_rock" => new BridgeExecutionArgs { X = 5, Y = 5, Slot = 0, ExpectedTargetId = "rock_target_1" },
         "dig_artifact_spot" => new BridgeExecutionArgs { X = 5, Y = 5, Slot = 0, ExpectedTargetId = "artifact_target_1" },
         "clear_hoedirt" => new BridgeExecutionArgs { X = 5, Y = 5, Slot = 0, ExpectedTargetId = "hoedirt_target_1" },
-        "chop_stump" => new BridgeExecutionArgs { X = 5, Y = 5, Slot = 0, ExpectedTargetId = "stump_target_1" },
         "clear_tree_sapling" => new BridgeExecutionArgs { X = 5, Y = 5, Slot = 0, ExpectedTargetId = "wild_tree_sapling_target_1" },
         "harvest_tree_moss" => new BridgeExecutionArgs { X = 5, Y = 5, Slot = 0, ExpectedTargetId = "mossy_tree_target_1" },
         "cut_weeds" => new BridgeExecutionArgs { X = 5, Y = 5, Slot = 0, ExpectedTargetId = "weed_target_1" },

@@ -75,7 +75,8 @@ internal sealed partial class ExecutionManager
             authorize: null,
             inReach: IsTileWithinToolReach);
 
-    /// <summary>The tree `chop_tree` leaves behind is a STUMP, so a stump at the named identity is the request's outcome.</summary>
+    /// <summary>The tree `chop_tree` leaves behind is a STUMP, so the stump standing at the named identity is the same
+    /// row's second phase - and the request that finds one clears it.</summary>
     private const string TreeChopSourceAlreadyFelled = "tree_chop_source_gone";
 
     /// <summary>
@@ -83,22 +84,28 @@ internal sealed partial class ExecutionManager
     /// one - the shape <see cref="ResolveRockSource"/> gives the rock family, for the same reason.
     ///
     /// <list type="bullet">
-    /// <item><b>Resolved</b> - the identity the request carries is the standing, mature, untapped tree on the named tile,
-    /// so the axe swing is this request's work.</item>
+    /// <item><b>Resolved</b> - the identity the request carries names THIS `Tree`, and the phase decides the swing this
+    /// request owes: a standing mature untapped tree is felled, a felled one (`stump`) is cleared.</item>
     /// <item><b>Refused</b> - a different thing stands there (another species, a sapling, a tapped tree, grass, a
     /// machine), or nothing does and the catalogue does not back the settlement. Retrying is wrong and re-observing is
-    /// right, so the receipt names the identity that stands there now.</item>
-    /// <item><b>Settled</b> - the SAME tree identity stands there FELLED. <c>chop_tree</c>'s postcondition is
-    /// <c>stump</c> (`ExecuteChopTree` grades <c>felled</c> on <c>!stump_before &amp;&amp; stump_after</c>), so a stump at the
-    /// named address is the state the request asked for: the tree in front of her fell, and refusing it costs a turn to
-    /// re-observe a world that already agrees.</item>
+    /// right, so the receipt names the identity that stands there now. The word says WHICH PHASE answered, because the
+    /// two were two ids until this merge and each kept its own refusal.</item>
+    /// <item><b>Settled</b> - the tile is bare. `chop_tree` consumes the row it addresses, so nothing standing where the
+    /// request named a tree is the state the request asked for: the tree fell and its stump is gone.</item>
     /// </list>
     ///
     /// <para>
     /// MEASURED `round80`: six `tree_chop_target_changed` against twelve `tree_source_chopped` - a third of the family's
     /// nodes re-asking for a felling the world had already done. The warrant is the catalogue's own: `chop_tree` is
-    /// declared <c>Finishes</c> over `treeChopSourceTargets`, so a felled tree's row leaves that family. When the
+    /// declared <c>Finishes</c> over `treeChopSourceTargets`, so a cleared tree's row leaves that family. When the
     /// declaration does not back that claim, both settled branches answer their own refusal instead.
+    /// </para>
+    ///
+    /// <para>
+    /// ONE ROW, TWO PHASES. `treeChopSourceTargets` publishes a felled `Tree` as the SAME row with `stump` set (`Tree.cs:
+    /// 1489-1497` keeps the trunk and flips the flag), so a stump at the named identity is not "already gone" - it is the
+    /// swing this request owes, and what it costs is `ClearFelledTreeStump`'s. Refusing it here is what made the felled
+    /// phase a second action id.
     /// </para>
     ///
     /// <para>
@@ -129,24 +136,24 @@ internal sealed partial class ExecutionManager
         if (!string.Equals(liveTargetId, expectedTargetId, StringComparison.Ordinal))
         {
             return TileTargetGate.Refused(new TileTargetRefusal(
-                "tree_chop_target_changed",
+                tree.stump.Value ? FelledStumpTargetChanged : "tree_chop_target_changed",
                 $"target={expectedTargetId};named_tile={targetX},{targetY};actual={liveTargetId};tree_type={tree.treeType.Value}"));
         }
-        if (tree.stump.Value)
-        {
-            return TileTargetGate.SettledIfConsumed(
-                "chop_tree",
-                ExecutionState.Succeeded,
-                TreeChopSourceAlreadyFelled,
-                $"target={expectedTargetId};named_tile={targetX},{targetY};tree_type={tree.treeType.Value};stump=true",
-                new TileTargetRefusal("tree_chop_target_changed", $"target={expectedTargetId};named_tile={targetX},{targetY};stump=true"));
-        }
-        return tree.growthStage.Value >= StardewValley.TerrainFeatures.Tree.treeStage && !tree.tapped.Value && tree.health.Value > 0f
+        return tree.stump.Value
             ? TileTargetGate.Resolved(targetX, targetY)
-            : TileTargetGate.Refused(new TileTargetRefusal(
-                "tree_chop_target_changed",
-                $"target={expectedTargetId};named_tile={targetX},{targetY};growth_stage={tree.growthStage.Value.ToString(CultureInfo.InvariantCulture)};tapped={tree.tapped.Value.ToString().ToLowerInvariant()};health={tree.health.Value.ToString("0.##", CultureInfo.InvariantCulture)}"));
+            : tree.growthStage.Value >= StardewValley.TerrainFeatures.Tree.treeStage && !tree.tapped.Value && tree.health.Value > 0f
+                ? TileTargetGate.Resolved(targetX, targetY)
+                : TileTargetGate.Refused(new TileTargetRefusal(
+                    "tree_chop_target_changed",
+                    $"target={expectedTargetId};named_tile={targetX},{targetY};growth_stage={tree.growthStage.Value.ToString(CultureInfo.InvariantCulture)};tapped={tree.tapped.Value.ToString().ToLowerInvariant()};health={tree.health.Value.ToString("0.##", CultureInfo.InvariantCulture)}"));
     }
+
+    /// <summary>
+    /// The stump this request named is the stump of a different tree. It is its own word because it was its own id:
+    /// `chop_tree` refused a stale felled-phase identity with this code, and a caller that has to re-observe a stump
+    /// reads the same word it read before the two ids became one.
+    /// </summary>
+    private const string FelledStumpTargetChanged = "stump_target_changed";
 
     /// <summary>
     /// Executes chop_tree_source against the current world, re-validating the tool
@@ -155,13 +162,14 @@ internal sealed partial class ExecutionManager
     /// the in-range path and the post-approach path share one execution body.
     ///
     /// <para>
-    /// ONE REQUEST FELLS THE TREE. `Axe.DoFunction` swings once (Axe.cs:63-97) and `Tree.performToolAction` removes
-    /// `upgradeLevel switch { 0 => 1f, ... }` from `health` (Tree.cs:1177-1200), so a mature tree needs ten basic-axe
-    /// hits - and a one-swing action therefore cost one plan node, one engine round trip and one model decision per
-    /// hit. This body keeps swinging the same selected axe at the same tile until the engine marks the tree felled,
-    /// which is the shape `break_resource_clump` already uses for a clump and `chop_stump` for a stump. The stump is
-    /// left standing on purpose: a felled tree and a cleared stump are different terminal states and `chop_stump`
-    /// owns the second one.
+    /// ONE REQUEST SETTLES ONE PHASE OF THE ROW. `Axe.DoFunction` swings once (Axe.cs:63-97) and
+    /// `Tree.performToolAction` removes `upgradeLevel switch { 0 => 1f, ... }` from `health` (Tree.cs:1177-1200), so a
+    /// mature tree needs ten basic-axe hits - and a one-swing action therefore cost one plan node, one engine round trip
+    /// and one model decision per hit. This body keeps swinging the same selected axe at the same tile until the engine
+    /// answers for the phase that stood there: a standing tree is FELLED, and the stump it leaves is CLEARED by the same
+    /// id in a second request, which is what `ClearFelledTreeStump` does. The two phases are one 
+    /// `treeChopSourceTargets` row (`stump` says which stands), so they are one id dispatching on the live phase rather
+    /// than two names the caller had to choose between.
     /// </para>
     /// </summary>
     private LocalExecutionReceipt ExecuteChopTree(string executionId, string requestId, int slot, int targetX, int targetY, string expectedTargetId)
@@ -177,11 +185,17 @@ internal sealed partial class ExecutionManager
             Vector2 tile = new(targetX, targetY);
             // THE SAME THREE-WAY ANSWER AS THE PRE-APPROACH GATE. A request admitted before the walk may have waited
             // through one, so the terrain layer gets a second chance to answer - and a tree that fell while she walked
-            // is the outcome, not a refusal.
+            // now names the felled phase to clear rather than a felling already done.
             TileTargetGate live = AnswerTreeChopSource(location, targetX, targetY, expectedTargetId);
             if (live.Refusal is not null || live.Settlement is not null)
                 return this.RememberTileTargetAnswer(requestId, executionId, live);
             StardewValley.TerrainFeatures.Tree tree = (StardewValley.TerrainFeatures.Tree)location.terrainFeatures[tile];
+            if (tree.stump.Value)
+            {
+                (state, reasonCode, evidence) = ClearFelledTreeStump(axe, location, tile, tree, targetX, targetY, expectedTargetId);
+                return null;
+            }
+
             float before = tree.health.Value;
             bool stumpBefore = tree.stump.Value;
             string treeType = tree.treeType.Value;
@@ -194,7 +208,8 @@ internal sealed partial class ExecutionManager
             int swingCap = swingsWorstCase + 4;
             // The stamina red line, priced against the worst case the loop may spend. The engine does not refuse a
             // swing for lack of stamina; it lets it run negative and then faints the actor (Game1.cs:6452), which
-            // halves next day's stamina and ends a multi-day routine. Same guard and refusal code as `chop_stump`.
+            // halves next day's stamina and ends a multi-day routine. Same guard and refusal code as the felled phase's
+            // `ClearFelledTreeStump`.
             ToolStaminaVerdict stamina = ToolStaminaGuard.Check(
                 Game1.player.Stamina,
                 ToolStaminaGuard.EstimatedCost(swingsWorstCase, Game1.player.ForagingLevel, axe.IsEfficient));
@@ -1185,109 +1200,74 @@ internal sealed partial class ExecutionManager
     }
 
     /// <summary>
-    /// Chop exactly one TerrainFeature Tree stump (stump.Value == true) with an
-    /// equipped Axe of any upgrade level. ResourceClump stumps (600/602) are
-    /// NOT this action's targets: they belong exclusively to clear_debris, per
-    /// the target-entity orthogonality decision (2026-09-23). The one native
-    /// Axe.DoFunction swing settles the action; a missing/unchanged stump is a
-    /// fresh postcondition failure, never a claimed success.
+    /// THE FELLED PHASE OF THE ONE TREE ROW: clear the stump a previous request left standing, with the axe the row's own
+    /// `tool:axe` claim selected.
+    ///
+    /// <para>
+    /// WHY IT IS A BODY AND NOT AN ACTION. A felled `Tree` and the stump it leaves are the same `treeChopSourceTargets`
+    /// row with `stump` flipped (Tree.cs:1489-1497), so they are the same caller choice on two phases - the caller reads
+    /// the row, and which phase stands there decides which swing it owes. Publishing them as two ids made the caller
+    /// reverse-engineer the engine's stump flag to name one act.
+    /// </para>
+    /// <para>
+    /// ONE SWING SETTLES A STUMP, and the loop is bounded by the cap rather than by a budget: a stump leaves when its
+    /// health says it does, so the worst case the stamina floor prices is the cap itself. The postcondition is read back
+    /// from the location after the swings - a stump that is gone was cleared, and one that is damaged and still standing
+    /// is `Uncertain` rather than a claimed success.
+    /// </para>
+    /// <para>
+    /// RESOURCE CLUMPS ARE NOT THIS PHASE'S TARGETS. A `ResourceClump` stump is a different engine class on a different
+    /// published row (`debrisTargets`), and `break_resource_clump` is the action that addresses it.
+    /// </para>
     /// </summary>
-    public LocalExecutionReceipt RequestLocalChopStump(string requestId, int slot, int targetX, int targetY, string expectedTargetId, long requestedDeadlineMs) =>
-        this.RequestLocalTileTarget(
-            "chop_stump", requestId, targetX, targetY, expectedTargetId, requestedDeadlineMs,
-            AdmissionActionabilityProfile.Physical,
-            authorize: null,
-            gate: location =>
-            {
-                if (ResolveDeclaredTool(Game1.player.Items, "chop_stump").RefusalCode is { } toolRefusal)
-                    return new TileTargetRefusal(toolRefusal, DescribeDeclaredToolRefusal(Game1.player.Items, "chop_stump", toolRefusal, slot));
-                if (string.IsNullOrWhiteSpace(expectedTargetId))
-                {
-                    if (!TryMintTileTargetAtExecution("chop_stump", location, targetX, targetY, out string minted, out TileTargetRefusal unnamed))
-                        return unnamed;
-                    expectedTargetId = minted;
-                    return (TileTargetRefusal?)null;
-                }
-                return DescribeTreeStumpRefusal(location, targetX, targetY, expectedTargetId);
-            },
-            inReach: IsTileWithinToolReach,
-            execute: (executionId, admittedRequestId) => this.ExecuteChopStump(executionId, admittedRequestId, slot, targetX, targetY, expectedTargetId));
-
-    private static TileTargetRefusal? DescribeTreeStumpRefusal(GameLocation location, int targetX, int targetY, string expectedTargetId) =>
-        location.terrainFeatures.TryGetValue(new Vector2(targetX, targetY), out StardewValley.TerrainFeatures.TerrainFeature? feature)
-            && feature is StardewValley.TerrainFeatures.Tree tree
-            && tree.stump.Value
-            && string.Equals(BuildTreeChopSourceTargetId(location, targetX, targetY, tree), expectedTargetId, StringComparison.Ordinal)
-                ? null
-                : new TileTargetRefusal("stump_target_changed", $"target={targetX},{targetY}");
-
-    private LocalExecutionReceipt ExecuteChopStump(string executionId, string requestId, int slot, int targetX, int targetY, string expectedTargetId)
+    private static (ExecutionState State, string ReasonCode, string Evidence) ClearFelledTreeStump(
+        Axe axe,
+        GameLocation location,
+        Vector2 tile,
+        StardewValley.TerrainFeatures.Tree tree,
+        int targetX,
+        int targetY,
+        string expectedTargetId)
     {
-        if (!TrySelectDeclaredTool(Game1.player, "chop_stump", out DeclaredToolSelection selection, out string toolRefusalCode))
-            return this.RememberTerminal(requestId, executionId, ExecutionState.Rejected, toolRefusalCode, DescribeDeclaredToolRefusal(Game1.player.Items, "chop_stump", toolRefusalCode, slot));
-        ExecutionState state;
-        string reasonCode;
-        string evidence;
-        try
-        {
-            if (selection.Tool is not Axe axe)
-                return this.RememberTerminal(requestId, executionId, ExecutionState.Rejected, $"tool_not_selected:{selection.Category}", $"slot={selection.Slot}");
-            GameLocation location = Game1.player.currentLocation;
-            Vector2 tile = new(targetX, targetY);
-            if (!location.terrainFeatures.TryGetValue(tile, out StardewValley.TerrainFeatures.TerrainFeature? feature) || feature is not StardewValley.TerrainFeatures.Tree tree
-                || !tree.stump.Value
-                || !string.Equals(BuildTreeChopSourceTargetId(location, targetX, targetY, tree), expectedTargetId, StringComparison.Ordinal))
-                return this.RememberTerminal(requestId, executionId, ExecutionState.Rejected, "stump_target_changed", $"target={targetX},{targetY}");
-            float before = tree.health.Value;
-            string treeType = tree.treeType.Value;
-            int axeLevel = axe.UpgradeLevel;
-            const int maximumSwingCount = 12;
-            // The stamina floor, checked BEFORE the first swing.
-            //
-            // The loop below cannot know how many swings it will need - a stump falls when its health reaches zero,
-            // not when a budget says so - so the worst case it is willing to spend is the cap itself, and that is what
-            // gets priced. Refusing when the worst case does not fit is the honest answer: the alternative is letting
-            // the actor swing through to the engine's -15 pass-out, which halves next day's stamina and ends a multi-day
-            // routine outright (`Game1.cs:6452`).
-            ToolStaminaVerdict stamina = ToolStaminaGuard.Check(
-                Game1.player.Stamina,
-                ToolStaminaGuard.EstimatedCost(maximumSwingCount, Game1.player.ForagingLevel, axe.IsEfficient));
-            if (!stamina.Allowed)
-                return this.RememberTerminal(
-                    requestId,
-                    executionId,
-                    ExecutionState.Rejected,
-                    stamina.ReasonCode,
-                    $"target={targetX},{targetY};tree_type={treeType};{stamina.Evidence};swings_worst_case={maximumSwingCount}");
+        float before = tree.health.Value;
+        string treeType = tree.treeType.Value;
+        int axeLevel = axe.UpgradeLevel;
+        const int maximumSwingCount = 12;
+        // The stamina floor, checked BEFORE the first swing.
+        //
+        // The loop below cannot know how many swings it will need - a stump falls when its health reaches zero,
+        // not when a budget says so - so the worst case it is willing to spend is the cap itself, and that is what
+        // gets priced. Refusing when the worst case does not fit is the honest answer: the alternative is letting
+        // the actor swing through to the engine's -15 pass-out, which halves next day's stamina and ends a multi-day
+        // routine outright (`Game1.cs:6452`).
+        ToolStaminaVerdict stamina = ToolStaminaGuard.Check(
+            Game1.player.Stamina,
+            ToolStaminaGuard.EstimatedCost(maximumSwingCount, Game1.player.ForagingLevel, axe.IsEfficient));
+        if (!stamina.Allowed)
+            return (ExecutionState.Rejected, stamina.ReasonCode, $"target={targetX},{targetY};tree_type={treeType};{stamina.Evidence};swings_worst_case={maximumSwingCount}");
 
-            int swingCount = 0;
-            float staminaBefore = Game1.player.Stamina;
-            // PRICED BEFORE THE FIRST SWING: a felled stump grants foraging experience. See `ExecuteBreakRock`.
-            float perSwingStaminaCost = axe.IsEfficient ? 0f : 2f - (Game1.player.ForagingLevel * 0.1f);
-            while (tree.health.Value > 0f && swingCount < maximumSwingCount)
-            {
-                UseNativeToolOnTile(axe, location, targetX, targetY, Game1.player, staminaBefore);
-                swingCount++;
-            }
-            float staminaAfter = Game1.player.Stamina;
-            float staminaDelta = staminaAfter - staminaBefore;
-            float expectedStaminaCost = perSwingStaminaCost * swingCount;
-            bool removed = tree.health.Value <= -100f;
-            bool terrainGone = !location.terrainFeatures.TryGetValue(tile, out StardewValley.TerrainFeatures.TerrainFeature? afterFeature)
-                || !ReferenceEquals(afterFeature, tree);
-            string healthAfterText = removed ? "destroyed" : terrainGone ? "removed"
-                : afterFeature is StardewValley.TerrainFeatures.Tree afterTree
-                    ? afterTree.health.Value.ToString("0.##", CultureInfo.InvariantCulture)
-                    : "missing";
-            evidence = $"target={expectedTargetId};type=tree_stump;tree={treeType};tool=axe;tool_level={axeLevel};health_before={before.ToString("0.##", CultureInfo.InvariantCulture)};health_after={healthAfterText};swings={swingCount};stump_removed={(removed || terrainGone).ToString().ToLowerInvariant()};stamina_before={staminaBefore.ToString("0.####", CultureInfo.InvariantCulture)};stamina_after={staminaAfter.ToString("0.####", CultureInfo.InvariantCulture)};stamina_delta={staminaDelta.ToString("0.####", CultureInfo.InvariantCulture)};expected_stamina_cost={expectedStaminaCost.ToString("0.####", CultureInfo.InvariantCulture)}";
-            (state, reasonCode) = PostconditionVerdict(removed || terrainGone, "stump_cleared", "stump_clear_postcondition_unavailable");
-        }
-        finally
+        int swingCount = 0;
+        float staminaBefore = Game1.player.Stamina;
+        // PRICED BEFORE THE FIRST SWING: a felled stump grants foraging experience. See `ExecuteBreakRock`.
+        float perSwingStaminaCost = axe.IsEfficient ? 0f : 2f - (Game1.player.ForagingLevel * 0.1f);
+        while (tree.health.Value > 0f && swingCount < maximumSwingCount)
         {
-            RestoreToolSelection(Game1.player, selection);
+            UseNativeToolOnTile(axe, location, targetX, targetY, Game1.player, staminaBefore);
+            swingCount++;
         }
-        evidence += $";{SelectionSuffix(selection)}";
-        return this.RememberTerminal(requestId, executionId, state, reasonCode, evidence);
+        float staminaAfter = Game1.player.Stamina;
+        float staminaDelta = staminaAfter - staminaBefore;
+        float expectedStaminaCost = perSwingStaminaCost * swingCount;
+        bool removed = tree.health.Value <= -100f;
+        bool terrainGone = !location.terrainFeatures.TryGetValue(tile, out StardewValley.TerrainFeatures.TerrainFeature? afterFeature)
+            || !ReferenceEquals(afterFeature, tree);
+        string healthAfterText = removed ? "destroyed" : terrainGone ? "removed"
+            : afterFeature is StardewValley.TerrainFeatures.Tree afterTree
+                ? afterTree.health.Value.ToString("0.##", CultureInfo.InvariantCulture)
+                : "missing";
+        string evidence = $"target={expectedTargetId};type=tree_stump;tree={treeType};tool=axe;tool_level={axeLevel};health_before={before.ToString("0.##", CultureInfo.InvariantCulture)};health_after={healthAfterText};swings={swingCount};stump_removed={(removed || terrainGone).ToString().ToLowerInvariant()};stamina_before={staminaBefore.ToString("0.####", CultureInfo.InvariantCulture)};stamina_after={staminaAfter.ToString("0.####", CultureInfo.InvariantCulture)};stamina_delta={staminaDelta.ToString("0.####", CultureInfo.InvariantCulture)};expected_stamina_cost={expectedStaminaCost.ToString("0.####", CultureInfo.InvariantCulture)}";
+        (ExecutionState state, string reasonCode) = PostconditionVerdict(removed || terrainGone, "stump_cleared", "stump_clear_postcondition_unavailable");
+        return (state, reasonCode, evidence);
     }
 
     /// <summary>

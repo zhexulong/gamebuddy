@@ -3396,7 +3396,7 @@ function renderTileAnswer(answer: TileSelectionAnswer, result: Readonly<TileArea
   const observedCount = rows.length;
   if (observedCount > 0)
     lines.push(
-      `以上全量 ${String(observedCount)} 格已写入本次 snapshot.observed（含 occupantKind、tillable、hoed；stardew_plan_work 遍历它即可直接执行 cut_weeds、break_rock、cut_grass、remove_placed_item、clear_tree_sapling、chop_stump、chop_tree、till_soil、plant_seed，不受 6 格半径限制）。`,
+      `以上全量 ${String(observedCount)} 格已写入本次 snapshot.observed（含 occupantKind、tillable、hoed；stardew_plan_work 遍历它即可直接执行 cut_weeds、break_rock、cut_grass、remove_placed_item、clear_tree_sapling、chop_tree（含已伐树桩的第二阶段）、till_soil、plant_seed，不受 6 格半径限制）。`,
     );
   if (total === 0) lines.push(verdictSentence(answer));
   return lines.join("\n");

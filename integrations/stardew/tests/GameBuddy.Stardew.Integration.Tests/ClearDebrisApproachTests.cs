@@ -168,9 +168,13 @@ public sealed class ClearDebrisApproachTests
     public void TheSingleTileOverload_ForwardsTheSameCoordinateAndAOneTileFootprint()
     {
         // The overload every existing family calls must reach the shared body with the target as its own footprint,
-        // or the two paths answer differently for the same request. Expression-bodied and declared after the
-        // multi-tile body, so the slice starts at its own `int targetX,` line.
-        string single = SliceBetween(Read(ResourceToolActions), "        int targetX,\n        int targetY,", "    }\n");
+        // or the two paths answer differently for the same request. Expression-bodied, declared after the multi-tile
+        // body, and anchored on its OWN declaration: a bare `int targetX,` line also appears in other methods that take
+        // a target pair, so the anchor names the overload rather than a parameter layout several methods share.
+        string single = SliceBetween(
+            Read(ResourceToolActions),
+            "        int targetX,\n        int targetY,\n        string expectedTargetId,\n        Func<string, string, LocalExecutionReceipt> onArrival,",
+            "\n\n    private static string DescribeApproachRange(");
 
         single.Should().Contain("(targetX, targetY)", "the anchor is the target itself for a single-tile caller");
         single.Should().Contain("new[] { (targetX, targetY) }", "a one-tile footprint, so the reach rule is the identity");

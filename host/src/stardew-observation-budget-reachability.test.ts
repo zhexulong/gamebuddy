@@ -279,6 +279,7 @@ const NPC_TARGET = Object.freeze({
   talkedToToday: false,
   giftsToday: 0,
   giftsThisWeek: 0,
+  isSleeping: false,
 });
 
 const BASE = Object.freeze({

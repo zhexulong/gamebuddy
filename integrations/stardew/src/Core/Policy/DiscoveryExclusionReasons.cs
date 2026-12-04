@@ -42,8 +42,9 @@ public static class DiscoveryExclusionReasons
     /// <summary>
     /// <c>Tree.stump</c> is the FELLED phase: <c>Tree.performToolAction</c> sets <c>stump.Value = true</c> on the
     /// swing that fells the tree (Tree.cs:1495), and from then on the trunk is gone - the remaining wood is the
-    /// stump's own durability, which is the <c>chop_stump</c> family's subject and its own target id. A chop-source
-    /// row for a felled tree would name a trunk that no longer exists.
+    /// stump's own durability, which is the SAME <c>treeChopSourceTargets</c> row's second phase and `chop_tree`'s own
+    /// second swing. The token stays in the published vocabulary because the Host mirrors this closed set by name, but
+    /// no family withholds a row with it: a felled tree is a source, not an exclusion.
     /// </summary>
     public const string Stump = "stump";
 

@@ -155,7 +155,7 @@ namespace GameBuddy.Stardew;
 //
 // APPROACH. Being far from the mailbox is not a refusal: the request validates everything
 // that does not depend on position and then walks the actor into the native Chebyshev-1
-// window, the same shape `chop_tree_source`, `chop_stump` and `withdraw_silo_hay` use. The
+// window, the same shape `chop_tree_source`, `chop_tree` and `withdraw_silo_hay` use. The
 // arrival re-runs `ResolveMailboxTarget`, so a letter claimed by someone else during the
 // walk refuses `mail_target_changed` instead of silently opening the next one.
 internal sealed partial class ExecutionManager

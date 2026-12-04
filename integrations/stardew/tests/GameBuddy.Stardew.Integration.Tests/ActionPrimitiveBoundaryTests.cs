@@ -63,10 +63,11 @@ public sealed class ActionPrimitiveBoundaryTests
     /// the exemptions are taken out.
     ///
     /// <para>
-    /// Both entries are the same defect from the same run: a bucket that splits one swing by the engine's growth-stage
-    /// enum. Task 3 Step 2 carries `clear_tree_sapling` into `chop_tree` and settles the `chop_stump` half; when it lands,
-    /// each entry stops matching a real offender and this gate fails until the list is emptied - which is what keeps the
-    /// exemption from outliving the reason.
+    /// The entry is the same defect from the same run: a bucket that splits one swing by the engine's growth-stage enum.
+    /// Task 3 Step 2 carries `clear_tree_sapling` into `chop_tree`; when it lands, the entry stops matching a real offender
+    /// and this gate fails until the list is emptied - which is what keeps the exemption from outliving the reason. The
+    /// `chop_tree` half of the same merge has landed: that id is gone, its stump swing is `chop_tree`'s own second phase,
+    /// and its entry was deleted with it rather than left excusing a row the catalogue no longer registers.
     /// </para>
     /// </summary>
     private static readonly IReadOnlyDictionary<string, string> PhaseSplitExemptions =
@@ -75,9 +76,6 @@ public sealed class ActionPrimitiveBoundaryTests
             ["clear_tree_sapling"] =
                 "phase split of the axe swing: the same bucket, tool and risk as `chop_tree`, differing only in the "
                 + "engine's growth stage (a sapling rather than a standing tree). Task 3 Step 2 folds it into `chop_tree`.",
-            ["chop_stump"] =
-                "phase split of the same axe bucket over the felled phase (`tree_stump`); Task 3 Step 2 settles the stump "
-                + "swing, and until it does this row is a third name for one axe clear.",
         };
 
     /// <summary>
@@ -140,9 +138,8 @@ public sealed class ActionPrimitiveBoundaryTests
             + $"across {surface.Count} registrations: {Describe(rows)}; occupant words examined {occupantWords.Count} "
             + $"({string.Join(", ", occupantWords)}); exempted phase splits {PhaseSplitExemptions.Count} "
             + $"({string.Join(", ", PhaseSplitExemptions.Keys)}), exempted shadow clears {ShadowClearingExemptions.Count}. "
-            + "The felled-stump duplication (`chop_stump` / `break_resource_clump`) is NOT visible to either half here - it is "
-            + "two target families, two tool kinds and two occupant words (`tree_stump` vs `stump`) - so it is carried by "
-            + "Gate 3's intent table instead.";
+            + "The felled stump is not visible to either half here either - `chop_tree` now clears `tree` and "
+            + "`tree_stump`, two occupant words for one row - so `OneActionIdAnswersForAFelledTreeStump` carries it.";
 
         this.output.WriteLine(population);
 
@@ -364,6 +361,81 @@ public sealed class ActionPrimitiveBoundaryTests
     }
 
     /// <summary>
+    /// ONE ACTION ID ANSWERS FOR A FELLED TREE STUMP.
+    ///
+    /// <para>
+    /// A felled `Tree` and the stump it leaves are TWO PHASES OF ONE ROW: `treeChopSourceTargets` publishes both, with
+    /// `stump` on its `treeChopSourceTargets` row saying which phase stands there. Measured 2026-12-04: that one act
+    /// arrived as two ids (`chop_tree` for the trunk, `chop_tree` for what it left), so the model had to know the
+    /// engine's stump flag before it could name the swing - and the catalogue stated the split itself in
+    /// <see cref="FarmhandActionCatalog.SharedCallerIntents"/>, because no per-bucket or per-occupant half of Gate 1 can
+    /// see two ids that declare different occupant words on different families.
+    /// </para>
+    ///
+    /// <para>
+    /// THE POPULATION IS THE CATALOGUE, READ TWICE: the clearing declarations, for the id whose `Clears` names the
+    /// felled phase, and the intent declaration, for the split the catalogue has already written down. The two facts
+    /// have to agree in one direction only - the stump is cleared by ONE id, and that id is the one that clears the
+    /// trunk, because both phases are the same row. The `break_resource_clump` entry that used to declare this split is
+    /// gone; a declaration that outlives its merge is what `intent_declared_without_a_split` refuses.
+    /// </para>
+    /// </summary>
+    [Fact]
+    public void OneActionIdAnswersForAFelledTreeStump()
+    {
+        IReadOnlyList<ClearingRow> rows = ClearingRows(FarmhandActionCatalog.Registrations);
+        IReadOnlyList<FarmhandCallerIntent> declared = FarmhandActionCatalog.SharedCallerIntents;
+        ClearingRow[] stumpClearers = StumpClearers(rows);
+        ClearingRow[] trunkClearers = TrunkClearers(rows);
+        string population = $"examined {rows.Count} clearing declarations for the two phases of one tree row: clearing "
+            + $"`{TileOccupantKind.TreeStump}` {DescribeIds(stumpClearers)}, clearing `{TileOccupantKind.Tree}` {DescribeIds(trunkClearers)}; "
+            + $"against {declared.Count} declared caller intents ({string.Join(", ", declared.Select(intent => intent.Intent))})";
+
+        this.output.WriteLine(population);
+
+        stumpClearers.Should().NotBeEmpty(
+            "no_clearing_declaration_for_a_felled_stump: no action declares it clears `{0}`, so the phase nothing addresses "
+            + "is the silent gap this fact exists to refuse: {1}",
+            TileOccupantKind.TreeStump,
+            population);
+        trunkClearers.Should().NotBeEmpty(
+            "no_clearing_declaration_for_a_trunk: no action declares it clears `{0}`, so there is no trunk phase to "
+            + "compare the stump against: {1}",
+            TileOccupantKind.Tree,
+            population);
+
+        List<string> findings = StumpSplitFindings(rows, declared);
+        this.output.WriteLine($"stump splits {findings.Count}: {string.Join("; ", findings)}");
+
+        findings.Should().BeEmpty(
+            "one_action_id_answers_for_a_felled_tree_stump: a felled trunk and the stump it leaves are two phases of ONE "
+            + "published row, so one action id dispatches on the phase and no caller intent may declare them apart. "
+            + "Findings: {0}",
+            string.Join("; ", findings));
+
+        // THE FALSIFIER. Both halves are read off the REAL declarations, so each is re-run over a surface carrying the
+        // defect it exists for: a second id that declares the stump, and a declaration that still names the stump a
+        // split. Neither reading may come out empty, or the assertions above would agree with a catalogue they never
+        // asked.
+        ClearingRow trunk = trunkClearers.Single();
+        List<ClearingRow> withASecondStumpClearer = rows
+            .Select(row => row.ActionId == trunk.ActionId ? row with { Occupants = row.Occupants.Append(TileOccupantKind.TreeStump).ToArray() } : row)
+            .Append(new ClearingRow("chop_stump_clone", trunk.TargetFamily, trunk.ToolKind, trunk.Destructive, new[] { TileOccupantKind.TreeStump }))
+            .ToList();
+        StumpSplitFindings(withASecondStumpClearer, Array.Empty<FarmhandCallerIntent>()).Should().Contain(
+            finding => finding.StartsWith("stump_clearing_ids_split:", StringComparison.Ordinal),
+            "a second id declaring the same stump has to be reported by name, or this gate would pass over the split it "
+            + "was written for ({0})",
+            population);
+        FarmhandCallerIntent stillSplit = new("break_resource_clump", new[] { "break_resource_clump", stumpClearers[0].ActionId }, "the engine keeps one act in two classes");
+        StumpSplitFindings(rows, new[] { stillSplit }).Should().Contain(
+            finding => finding.StartsWith("stump_intent_declared:break_resource_clump:", StringComparison.Ordinal),
+            "a declared intent that names the stump's clearing id has to be reported, because the declaration is what "
+            + "tells a caller two names exist ({0})",
+            population);
+    }
+
+    /// <summary>
     /// One registration read the way Gate 3 groups it: the intent it serves, the caller's own choice dimensions, and what
     /// its swing would destroy.
     /// </summary>
@@ -457,6 +529,50 @@ public sealed class ActionPrimitiveBoundaryTests
                 registration.Descriptor!.Clears!.Destructive,
                 registration.Descriptor!.Clears!.Occupants))
             .ToList();
+
+    /// <summary>Every clearing declaration that names the felled phase of a tree row.</summary>
+    private static ClearingRow[] StumpClearers(IReadOnlyList<ClearingRow> rows) =>
+        rows.Where(row => row.Occupants.Contains(TileOccupantKind.TreeStump, StringComparer.Ordinal)).ToArray();
+
+    /// <summary>Every clearing declaration that names the standing phase of a tree row.</summary>
+    private static ClearingRow[] TrunkClearers(IReadOnlyList<ClearingRow> rows) =>
+        rows.Where(row => row.Occupants.Contains(TileOccupantKind.Tree, StringComparer.Ordinal)).ToArray();
+
+    private static string DescribeIds(IReadOnlyList<ClearingRow> rows) =>
+        rows.Count == 0 ? "nothing" : string.Join("/", rows.Select(row => $"`{row.ActionId}` on {row.TargetFamily}"));
+
+    /// <summary>
+    /// Everything that still makes the felled stump a second name rather than a second phase of the id that clears the
+    /// trunk: more than one id declaring it, an id that is not the trunk's own, a family the row is not published on, or a
+    /// caller intent naming a stump clearer at all.
+    /// </summary>
+    private static List<string> StumpSplitFindings(IReadOnlyList<ClearingRow> rows, IReadOnlyList<FarmhandCallerIntent> declared)
+    {
+        List<string> findings = new();
+        ClearingRow[] stumpClearers = StumpClearers(rows);
+        ClearingRow[] trunkClearers = TrunkClearers(rows);
+        if (stumpClearers.Length > 1)
+            findings.Add($"stump_clearing_ids_split: {string.Join("/", stumpClearers.Select(row => row.ActionId))} all declare they clear `{TileOccupantKind.TreeStump}`");
+        if (stumpClearers.Length == 1 && trunkClearers.Length == 1)
+        {
+            if (!string.Equals(stumpClearers[0].ActionId, trunkClearers[0].ActionId, StringComparison.Ordinal))
+                findings.Add(
+                    $"stump_cleared_by_another_id: `{stumpClearers[0].ActionId}` clears the felled stump while `{trunkClearers[0].ActionId}` "
+                    + "clears the trunk it was - one published row carries both phases, so one id dispatches on the phase");
+            if (!string.Equals(stumpClearers[0].TargetFamily, trunkClearers[0].TargetFamily, StringComparison.Ordinal))
+                findings.Add(
+                    $"stump_cleared_from_another_family: the stump is cleared from `{stumpClearers[0].TargetFamily}` and the trunk from "
+                    + $"`{trunkClearers[0].TargetFamily}`, so one of the two is not the family that publishes the row it addresses");
+        }
+
+        foreach (FarmhandCallerIntent intent in declared)
+            foreach (string actionId in intent.ActionIds.Where(actionId => stumpClearers.Any(row => string.Equals(row.ActionId, actionId, StringComparison.Ordinal))))
+                findings.Add(
+                    $"stump_intent_declared:{intent.Intent}: the catalogue declares caller intent `{intent.Intent}` = "
+                    + $"[{string.Join("+", intent.ActionIds)}], and `{actionId}` is one of the names it serves the felled stump with - "
+                    + "the entry has to be deleted with the merge");
+        return findings;
+    }
 
     private static List<IGrouping<string, ClearingRow>> Bucketed(IReadOnlyList<ClearingRow> rows) =>
         rows.GroupBy(row => row.Bucket, StringComparer.Ordinal).ToList();

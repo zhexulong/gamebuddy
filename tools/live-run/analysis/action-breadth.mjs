@@ -1152,7 +1152,7 @@ async function readActedFamilies(runDir) {
  * Whether the census sampled the families the run actually worked in.
  *
  * The census is a sample of the world this run was given, so it is only as good as its sample rate: `round76` published 8
- * snapshots, and the families of its 40 successful `pickup_item`/`chop_tree`/`chop_stump` executions carried no row in any
+ * snapshots, and the families of its 40 successful `pickup_item`/`chop_tree`/`chop_tree` executions carried no row in any
  * of them - which reads as "she acted outside her addressable surface" when the truth is "the census never looked".
  * Each family the run's own receipts name is a family it SAW, so a zero here is our sampling gap and is reported as one.
  */

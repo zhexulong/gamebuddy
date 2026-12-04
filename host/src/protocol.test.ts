@@ -3738,8 +3738,8 @@ test("snapshot admits a felled tree in the one tree family and rejects malformed
     ...snapshot,
     revision: 6,
     tile: { x: 12, y: 13 },
-    capabilities: ["chop_stump"],
-    enabledActionIds: ["chop_stump"],
+    capabilities: ["chop_tree"],
+    enabledActionIds: ["chop_tree"],
     activeExecution: null,
     treeChopSourceTargets: [
       {

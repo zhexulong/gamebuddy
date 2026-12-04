@@ -231,13 +231,6 @@ export const STARDEW_PUBLISHED_ACTION_GATES = Object.freeze([
     "native_chest_retrieve_v1",
   ),
   gate(
-    "chop_stump",
-    1,
-    "run-stardew-native-local-player-chop-stump-smoke.mjs",
-    "stump_cleared",
-    "native_chop_stump_v1",
-  ),
-  gate(
     "clear_tree_sapling",
     1,
     "run-stardew-native-local-player-clear-tree-sapling-smoke.mjs",
@@ -663,7 +656,7 @@ export const STARDEW_EXPERIMENTAL_ACTION_RUNNERS = Object.freeze({
   // native scythe seam. Registered as Experimental in the Mod catalog until its
   // live gate passes; the runner is the scythe-family contract shape.
   // Promoted actions (clear_debris, npc_relationship, water_pet_bowl,
-  // water_slime_hutch_trough, chest_store, chest_retrieve, chop_stump,
+  // water_slime_hutch_trough, chest_store, chest_retrieve, chop_tree,
   // plant_sapling, cut_weeds, scythe_crop, craft_item, cook_recipe,
   // collect_crab_pot_output, ship_item) are live_verified and now appear in
   // STARDEW_PUBLISHED_ACTION_GATES with their runner and terminal.

@@ -94,35 +94,55 @@ public sealed class WorkThatIsAlreadyDoneIsTheOutcomeTests
     }
 
     /// <summary>
-    /// THE SIX TREES. `chop_tree`'s postcondition is the STUMP (`ExecuteChopTree` grades `felled` on
-    /// <c>!stump_before &amp;&amp; stump_after</c>), so a tree that has already fallen is the state the request asked for -
-    /// and the id survives the felling because the builder hashes the location, the tile and the species, never the
-    /// health or the stump.
+    /// THE FELLED PHASE IS THIS ROW'S OWN, AND THE SETTLEMENT IS FOR A BARE TILE.
+    ///
+    /// <para>
+    /// `chop_tree`'s row is <c>treeChopSourceTargets</c>, and a felled tree is the SAME row with <c>stump</c> set: the
+    /// builder hashes the location, the tile and the species and never the health or the stump, so the id the
+    /// observation published still names the tree after it falls. That is what makes one action able to settle both
+    /// phases - the caller re-aims at the row it already holds - and it is why a stump is answered by a SWING rather than
+    /// by a settlement now that the felled phase is this action's own second terminal.
+    /// </para>
+    ///
+    /// <para>
+    /// The settlement still exists for the state that really is the outcome: a tile with NO tree on it, which is what a
+    /// finished felling-plus-clearing leaves behind. It is driven here on the same headless world; the felled phase's
+    /// own swing is not, because every native body behind it loads Data/WildTrees (see `TargetFamilyRoundTripTests`'
+    /// `treeChopSourceTargets` blocker).
+    /// </para>
     /// </summary>
     [Fact]
-    public void ATreeThatWasAlreadyFelledIsTheOutcome()
+    public void AFelledTreeKeepsTheRowsIdentityAndABareTileIsTheOutcome()
     {
         using TargetFamilyWorld world = TargetFamilyWorld.Create();
         world.PutToolInPackSlot(0, typeof(StardewValley.Tools.Axe), "(T)Axe", upgradeLevel: 0);
         world.StandAt(2, 2);
         world.PlaceTree(x: 3, y: 2);
-        string targetId = world.Rows("treeChopSourceTargets").Cast<BridgeTreeChopSourceTarget>().Single().TargetId;
+        string published = world.Rows("treeChopSourceTargets").Cast<BridgeTreeChopSourceTarget>().Single().TargetId;
 
         StardewValley.TerrainFeatures.Tree tree = (StardewValley.TerrainFeatures.Tree)world.Farm.terrainFeatures[new Vector2(3, 2)];
         tree.stump.Value = true;
         tree.health.Value = 5f;
 
-        LocalExecutionReceipt receipt = Request(world.NewExecutionManager("chop_tree"), "round80_tree_0", "chop_tree", 3, 2, targetId);
+        ExecutionManager.BuildTreeChopSourceTargetId(world.Farm, 3, 2, tree).Should().Be(
+            published,
+            "the felled phase keeps the identity the observation published, which is what lets one action aim at both");
+        ExecutionManager.TreeRowRefusalFor("chop_tree", tree).Should().BeNull(
+            "a felled tree is a source the action clears, not a row withheld from it - the phase decides the swing");
+
+        // The absence that IS the outcome: the tree and its stump are both gone from the address.
+        world.Farm.terrainFeatures.Remove(new Vector2(3, 2));
+        LocalExecutionReceipt receipt = Request(world.NewExecutionManager("chop_tree"), "round80_tree_0", "chop_tree", 3, 2, published);
         string warrant = TileTargetSettledBy.ConsumesFor("chop_tree")!;
 
-        receipt.State.Should().Be(ExecutionState.Succeeded, "the tree already fell, which is what `chop_tree` produces");
+        receipt.State.Should().Be(ExecutionState.Succeeded, "nothing stands at the address, which is what both phases produce");
         receipt.ReasonCode.Should().Be("tree_chop_source_gone");
-        receipt.Evidence.Should().Contain($"target={targetId}");
+        receipt.Evidence.Should().Contain($"target={published}");
         receipt.Evidence.Should().Contain("named_tile=3,2");
-        receipt.Evidence.Should().Contain("stump=true", "and the state that makes the absence the outcome");
+        receipt.Evidence.Should().Contain("tile=none", "and the one it acted on, which is no tile at all");
         receipt.Evidence.Should().Contain(
             $"settled_by={warrant}",
-            "the declaration says a felled tree leaves `treeChopSourceTargets`, so that is the warrant the receipt prints");
+            "the declaration says a cleared tree leaves `treeChopSourceTargets`, so that is the warrant the receipt prints");
     }
 
     /// <summary>

@@ -341,7 +341,15 @@ function fourKindsFarm(): Snapshot {
       },
     ],
     farmAnimalPetTargets: [
-      { targetId: "farm_animal_0123456789abcdef", x: 46, y: 8, animalType: "White Chicken", friendship: 40 },
+      {
+        targetId: "farm_animal_0123456789abcdef",
+        x: 46,
+        y: 8,
+        animalType: "White Chicken",
+        friendship: 40,
+        wasPet: false,
+        wasAutoPet: false,
+      },
     ],
   };
 }

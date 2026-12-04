@@ -12,14 +12,15 @@ namespace GameBuddy.Stardew.Integration.Tests;
 /// The engine facts, read from the decompiled source rather than assumed: `Axe.DoFunction` swings ONCE (Axe.cs:63-97) and
 /// `Tree.performToolAction` subtracts `upgradeLevel switch { 0 => 1f, 1 => 1.25f, ... }` (Tree.cs:1177-1200), so a basic
 /// axe takes a mature tree from 10 to 9. On the swing that reaches `<= 0` the engine sets `stump = true; health = 5f;
-/// falling = true` and returns FALSE (Tree.cs:1489-1497), which is why the stump stays for `chop_stump` to target.
+/// falling = true` and returns FALSE (Tree.cs:1489-1497), which is why the stump stays and is the SAME row's second
+/// phase.
 /// </para>
 /// <para>
 /// A single-swing `chop_tree` therefore cost one plan node per hit: a mature tree needed ten dispatches, ten engine
 /// round trips and ten model decisions, and an auditor's run measured exactly that shape. `break_resource_clump`
 /// already carried the right one - a bounded loop inside one request, `swings` on the receipt, and a postcondition
-/// read back from the location - so this action takes the same shape and leaves `chop_stump` where it is: a felled
-/// tree's stump is a different terminal state and the run used both.
+/// read back from the location - so this action takes the same shape, and it owns the felled phase too: a felled
+/// tree's stump is a second terminal state of the same row, cleared by the same action.
 /// </para>
 /// </summary>
 [Trait("kind", "source-shape")]
@@ -68,8 +69,33 @@ public sealed class ChopTreeSwingOutcomeSourceShapeTests
             "a stop after some swings is never reported as complete: the unobserved half of the verdict is Uncertain");
     }
 
-    private static string WithoutComments(string source) =>
-        Regex.Replace(Regex.Replace(source, @"/\*[\s\S]*?\*/", string.Empty), @"(^|[^:])//.*$", "$1", RegexOptions.Multiline);
+    /// <summary>
+    /// THE FELLED PHASE KEEPS ITS OWN WORDS. The stump swing was its own action id, and its receipt vocabulary and its
+    /// refusals are what a caller reads when it has to re-observe a stump - so the merge moves the body, not the words.
+    /// </summary>
+    [Fact]
+    public void TheSameActionSettlesTheFelledPhaseWithItsOwnWords()
+    {
+        string source = Source();
+        string execute = WithoutComments(MethodBody(source, "private LocalExecutionReceipt ExecuteChopTree("));
+        execute.Should().Contain("if (tree.stump.Value)", "the phase the published row carries decides which swing this request owes");
+        execute.Should().Contain("ClearFelledTreeStump(", "the felled phase is one body, called from the one dispatch point");
+
+        string stump = WithoutComments(MethodBody(
+            source,
+            "private static (ExecutionState State, string ReasonCode, string Evidence) ClearFelledTreeStump("));
+        stump.Should().Contain("\"stump_cleared\"", "the felled phase's success is still named as its own terminal");
+        stump.Should().Contain("\"stump_clear_postcondition_unavailable\"", "and its unobserved half keeps its own word");
+        stump.Should().Contain("type=tree_stump", "the receipt still says which phase answered");
+        stump.Should().Contain("stump_removed=", "and whether the stump actually left the terrain layer");
+        stump.Should().Contain("maximumSwingCount = 12", "the bound on one request's swings is unchanged");
+        stump.Should().Contain("ToolStaminaGuard.Check(", "and the stamina red line is still priced before the first swing");
+        source.Should().Contain(
+            "private const string FelledStumpTargetChanged = \"stump_target_changed\";",
+            "a stale felled-phase identity keeps the word its own action refused it with");
+    }
+
+    private static string WithoutComments(string source) =>        Regex.Replace(Regex.Replace(source, @"/\*[\s\S]*?\*/", string.Empty), @"(^|[^:])//.*$", "$1", RegexOptions.Multiline);
 
     [Fact]
     public void DiscoveryFindsALivingTreeNotOnlyAFelledOne()

@@ -41,7 +41,7 @@
       "walkSource": "lattice",
       "instances": 15
     },
-    "chop_stump": {
+    "chop_tree": {
       "ratio": 0.34,
       "oursMs": 511,
       "floorMs": 1490.1,

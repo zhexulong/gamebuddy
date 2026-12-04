@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 
 import type { ToolDefinition } from "@earendil-works/pi-coding-agent";
+import { Type } from "typebox";
 
 import type { GameConnection } from "./game-connection.js";
 import { STARDEW_GAME_INTEGRATION_ADAPTER } from "./stardew-game-integration-adapter.js";
@@ -265,4 +266,54 @@ test("a stated exception that has outlived its omission is red, so the register 
   const coverage = parameterCoverage([described], STATED_EXCEPTIONS);
   assert.deepEqual(coverage.undescribed.map(offenceCode), []);
   assert.deepEqual(coverage.expiredExceptions, ["stardew_look_up:query", "stardew_look_up:subject"]);
+});
+
+/**
+ * Find Draft-07 tuple schemas (`items: [...]` or `additionalItems`) in a tool's JSON Schema tree.
+ * OpenAI-compatible function-calling validators (e.g. deepseek-v4.1-flash code 11129) reject requests containing them.
+ */
+function findTupleSchemaViolations(node: unknown, path: string, violations: string[]): void {
+  if (Array.isArray(node)) {
+    for (let index = 0; index < node.length; index += 1) {
+      findTupleSchemaViolations(node[index], `${path}[${String(index)}]`, violations);
+    }
+    return;
+  }
+  if (typeof node !== "object" || node === null) return;
+  const record = node as Record<string, unknown>;
+  if (Array.isArray(record.items)) violations.push(`tuple_items_array:${path}.items`);
+  if (Object.hasOwn(record, "additionalItems")) violations.push(`tuple_additional_items:${path}.additionalItems`);
+  for (const [key, value] of Object.entries(record)) {
+    findTupleSchemaViolations(value, `${path}.${key}`, violations);
+  }
+}
+
+test("every mounted tool schema avoids Draft-07 tuple items that OpenAI-compatible providers reject", () => {
+  const tools = gameSurfaceDeclaredTools();
+  assert.ok(tools.length > 0, "blocked: no tool was materialized for schema inspection");
+  const violations: string[] = [];
+  for (const tool of tools) {
+    findTupleSchemaViolations(tool.parameters, `${tool.name}.parameters`, violations);
+  }
+  console.error(
+    `tool schema compatibility: tools examined ${String(tools.length)} · tuple violations ${String(violations.length)}`,
+  );
+  assert.deepEqual(
+    violations,
+    [],
+    "Draft-07 tuple schemas (Type.Tuple) trigger upstream 400 invalid_function_parameters",
+  );
+});
+
+test("a Type.Tuple parameter schema fails the compatibility check by name", () => {
+  const violations: string[] = [];
+  findTupleSchemaViolations(
+    Type.Object({ pair: Type.Tuple([Type.Integer(), Type.Integer()]) }),
+    "synthetic_tool.parameters",
+    violations,
+  );
+  assert.deepEqual(violations, [
+    "tuple_items_array:synthetic_tool.parameters.properties.pair.items",
+    "tuple_additional_items:synthetic_tool.parameters.properties.pair.additionalItems",
+  ]);
 });

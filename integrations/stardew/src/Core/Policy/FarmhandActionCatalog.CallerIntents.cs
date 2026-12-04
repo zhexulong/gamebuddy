@@ -73,12 +73,6 @@ public static partial class FarmhandActionCatalog
             "walking through the door or warp the row named: both run through `RequestLocalDoorTransition` and differ only "
             + "in the native entry (`GameLocation.checkAction`'s Warp family vs `Game1.player.warpFarmer`), which the "
             + "caller can neither see nor want."),
-        new FarmhandCallerIntent(
-            "break_resource_clump",
-            new[] { "break_resource_clump", "chop_stump" },
-            "clearing what is left of a felled tree: the engine keeps a felled `Tree` as `Tree.stump` and an old stump as "
-            + "a `ResourceClump` (`ResourceClump.stumpIndex`), so one act arrives as two ids whose clearing words "
-            + "(`tree_stump` and `stump`) do not even match."),
     };
 
     /// <summary>The one list <see cref="SharedCallerIntents"/> builds on first use; null until then.</summary>

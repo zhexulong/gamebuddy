@@ -657,14 +657,14 @@
    "nodes": [
     {
      "nodeId": "n01",
-     "actionId": "chop_stump",
+     "actionId": "chop_tree",
      "tile": "49:20",
      "targetId": "tree_stump_e15a9ea9e498689d",
      "settledAtMs": 1541632
     },
     {
      "nodeId": "n02",
-     "actionId": "chop_stump",
+     "actionId": "chop_tree",
      "tile": "42:22",
      "targetId": "tree_stump_b150720bc2de8b2a",
      "settledAtMs": 1542717
@@ -704,14 +704,14 @@
    "nodes": [
     {
      "nodeId": "n01",
-     "actionId": "chop_stump",
+     "actionId": "chop_tree",
      "tile": "49:20",
      "targetId": "tree_stump_e15a9ea9e498689d",
      "settledAtMs": 1543019
     },
     {
      "nodeId": "n02",
-     "actionId": "chop_stump",
+     "actionId": "chop_tree",
      "tile": "42:22",
      "targetId": "tree_stump_b150720bc2de8b2a",
      "settledAtMs": 1543616

@@ -335,7 +335,7 @@ const ACTION_ANIMATION_CLASS = Object.freeze({
     "clear_hoedirt",
     "dig_artifact_spot",
     "chop_tree",
-    "chop_stump",
+    "chop_tree",
     "break_rock",
     "break_container",
     "break_resource_clump",

@@ -593,6 +593,7 @@ test("formatGameEnvironmentFacts prints the marker over a villager's head, and s
     giftsToday: 0,
     giftsThisWeek: 0,
     marker,
+    isSleeping: false,
   });
   const line = (marker: "quest" | "special_order" | "dialogue" | "none", zh: boolean) =>
     formatGameEnvironmentFacts(

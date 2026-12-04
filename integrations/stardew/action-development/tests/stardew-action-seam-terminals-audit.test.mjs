@@ -131,7 +131,7 @@ test("工具类 DoFunction 的 seam 引用正确：终态在委托目标", async
   // 任何一条落到别的判据都是真实回归，所以它们在断言里逐个具名。
   const historical = [
     "break_rock_source",
-    "chop_stump",
+    "chop_tree",
     "chop_tree_source",
     "clear_hoedirt",
     "dig_artifact_spot",

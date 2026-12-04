@@ -3264,10 +3264,10 @@ public sealed partial class ModEntry : Mod
                 // description) into `expectedTargetId` and every chop failed: measured 2026-10-31 (`round15`), six
                 // `chop_tree_source` failures, every one carrying `sr1_...` where the hash belonged.
                 //
-                // The scene ref still says WHICH observation bound the target; the identity says WHAT the action calls it.
+                // The scene ref still says WHICH observation bound the target; the identity says WHAT the action calls it - and both phases of one row are one action, so a stump is named by the same `treeChopSourceTargets` id its own swing validates.
                 candidates.Add(new SceneAffordanceSource(SceneAffordanceKind.Tree, stump ? "Stump" : "Tree",
-                    stump ? $"tree_stump:{location.NameOrUniqueName}:{(int)tile.X},{(int)tile.Y}" : ExecutionManager.BuildTreeChopSourceTargetId(location, (int)tile.X, (int)tile.Y, tree),
-                    location.NameOrUniqueName, (int)tile.X, (int)tile.Y, stump ? "chop_stump" : "chop_tree",
+                    ExecutionManager.BuildTreeChopSourceTargetId(location, (int)tile.X, (int)tile.Y, tree),
+                    location.NameOrUniqueName, (int)tile.X, (int)tile.Y, "chop_tree",
                     SceneAffordanceKindWire.DefaultPriority(SceneAffordanceKind.Tree)));
             }
         }

@@ -123,7 +123,7 @@ public sealed class ResolvedTargetAtExecutionDeclarationTests
         // The clearing half of that population is the one this mint answers; the planting pair names families of its own
         // (`seedTargets`, `treeSaplingTargets`) whose builders the handlers call directly, and both declare one.
         resolving.Select(registration => registration.ActionId)
-            .Should().Contain(new[] { "cut_weeds", "chop_tree", "break_rock", "break_resource_clump", "chop_stump", "cut_grass", "scythe_crop" },
+            .Should().Contain(new[] { "cut_weeds", "chop_tree", "break_rock", "break_resource_clump", "cut_grass", "scythe_crop" },
                 "the clearing actions are the ones this declaration was added for");
     }
 

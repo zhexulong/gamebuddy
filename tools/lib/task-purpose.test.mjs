@@ -2842,30 +2842,30 @@ const CLEARING_RECEIPTS = Object.freeze({
           "stamina_before=100;stamina_after=98;stamina_delta=-2;expected_stamina_cost=2;tool_restored=axe",
       },
     }),
-  chop_stump: (target) =>
-    receipt("chop_stump", {
+  chop_tree: (target) =>
+    receipt("chop_tree", {
       reasonCode: "stump_cleared",
       evidence: {
-        detail: contractEvidence("chop_stump", {
-          target,
-          type: "tree_stump",
-          tree: "tree_07",
-          tool: "axe",
-          tool_level: "2",
-          health_before: "10",
-          health_after: "0",
-          swings: "3",
-          stump_removed: "true",
-          stamina_before: "100",
-          stamina_after: "98",
-          stamina_delta: "-2",
-          expected_stamina_cost: "2",
-          tool_selected: "axe",
-          slot: "3",
-          tool_before: "pickaxe",
-          slot_before: "0",
-          tool_restored: "pickaxe",
-        }),
+        detail: [
+          `target=${target}`,
+          "type=tree_stump",
+          "tree=tree_07",
+          "tool=axe",
+          "tool_level=2",
+          "health_before=10",
+          "health_after=0",
+          "swings=3",
+          "stump_removed=true",
+          "stamina_before=100",
+          "stamina_after=98",
+          "stamina_delta=-2",
+          "expected_stamina_cost=2",
+          "tool_selected=axe",
+          "slot=3",
+          "tool_before=pickaxe",
+          "slot_before=0",
+          "tool_restored=pickaxe",
+        ].join(";"),
       },
     }),
 });
@@ -2889,7 +2889,7 @@ test("a clearing day is the pieces it took off the ground, and a target named tw
     ...Array.from({ length: 8 }, (_, index) => CLEARING_RECEIPTS.cut_weeds(`weed_${String(index)}`)),
     ...Array.from({ length: 6 }, (_, index) => CLEARING_RECEIPTS.cut_grass(`grass_${String(index)}`)),
     ...Array.from({ length: 4 }, (_, index) => CLEARING_RECEIPTS.break_rock(`rock_${String(index)}`)),
-    ...Array.from({ length: 2 }, (_, index) => CLEARING_RECEIPTS.chop_stump(`stump_${String(index)}`)),
+    ...Array.from({ length: 2 }, (_, index) => CLEARING_RECEIPTS.chop_tree(`stump_${String(index)}`)),
   ];
   // Every fixture is a receipt its own contract admits: a refused one would make this test measure admission instead.
   assert.deepEqual(purposeReceipts(day).refused, [], "every clearing receipt is its own postcondition");
@@ -2899,7 +2899,7 @@ test("a clearing day is the pieces it took off the ground, and a target named tw
   assert.equal(judged.clearedDeclared, 20);
   assert.deepEqual(
     { ...judged.clearedByAction },
-    { cut_weeds: 8, cut_grass: 6, break_rock: 4, chop_stump: 2 },
+    { cut_weeds: 8, cut_grass: 6, break_rock: 4, chop_tree: 2 },
     "the count keeps the split by action, so 'no rocks' and 'no clearing' read differently",
   );
 

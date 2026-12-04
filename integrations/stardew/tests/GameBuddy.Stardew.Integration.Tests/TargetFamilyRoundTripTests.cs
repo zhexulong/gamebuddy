@@ -233,10 +233,10 @@ public sealed class TargetFamilyRoundTripTests
         // null `Game1.recentMultiplayerRandom`, null `Game1.currentLocation` and a zero-length `experiencePoints`.
         // `rockSourceTargets` and `hoeDirtTargets` were that shape and are now driven (see `DrivenFamilies`); the
         // entries still here were re-run against the repaired world and each now names the surface it really reaches.
-        // ONE ENTRY FOR ONE FAMILY. `chop_tree`, `chop_stump`, `harvest_tree_moss`, `shake_tree` and
-        // `clear_tree_sapling` all address `treeChopSourceTargets` and read their phase from the row, so the four
-        // entries this list used to carry for the folded families are this one - a family-keyed blocker cannot say
-        // "the stump is blocked but the sapling is not" when they are the same row.
+        // ONE ENTRY FOR ONE FAMILY. `chop_tree` (both phases), `harvest_tree_moss`, `shake_tree` and `clear_tree_sapling`
+        // all address `treeChopSourceTargets` and read their phase from the row, so the entries this list used to carry for
+        // the folded families are this one - a family-keyed blocker cannot say "the felled phase is blocked but the sapling
+        // is not" when they are the same row.
         ["treeChopSourceTargets"] = "all five tree actions address this one row, and every native body behind it reaches content this process never loads: the axe and sapling swings go through Tree.performToolAction -> Tree._LoadWildTreeData -> DataLoader.Load(Data/WildTrees), the shake branch loads the same asset from Tree.shake, and the moss branch drops its item through ItemRegistry.Create(Data/Objects); measured 2026-11-08 as ContentLoadException after the target check, and 2026-11-01 for the shake branch as a NullReferenceException inside DataLoader.Load",
         ["weedTargets"] = "Object.cutWeed spawns a TemporaryAnimatedSprite from a game texture; measured 2026-11-08 as NullReferenceException in TemporaryAnimatedSprite.loadTexture, after the target check",
         ["grassTargets"] = "a scythe swing spawns the same TemporaryAnimatedSprite texture; measured 2026-11-08 as NullReferenceException in TemporaryAnimatedSprite.loadTexture, after the target check",

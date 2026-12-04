@@ -112,7 +112,7 @@
     },
     {
       "fromRun": "2026-11-18T06-53-54-609Z-multiday_routine",
-      "actionId": "chop_stump",
+      "actionId": "chop_tree",
       "state": "succeeded",
       "reasonCode": "stump_cleared",
       "evidence": {

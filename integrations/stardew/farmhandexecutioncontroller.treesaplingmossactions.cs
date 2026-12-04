@@ -15,13 +15,15 @@ internal sealed partial class ExecutionManager
             who.FacingDirection = direction;
     }
 
-    /// <summary>Why ONE tree action cannot use this row, in the vocabulary DiscoveryExclusionReasons publishes: the three
-    /// clauses the engine itself refuses a swing for (Tree.cs:1116 tapped, :1085 not grown, a felled trunk is the stump).
-    /// Everything else is that action's own precondition rather than a second admission table.</summary>
+    /// <summary>Why ONE tree action cannot use this row, in the vocabulary DiscoveryExclusionReasons publishes: the two
+    /// clauses the engine itself refuses a felling for (Tree.cs:1085 not grown, :1116 tapped). A felled trunk is not one of
+    /// them - `stump` is a PHASE of the same row and the same `chop_tree` request, so whether the stump is usable is that
+    /// action's business rather than a reason to withhold the row. Everything else is that action's own precondition
+    /// rather than a second admission table.</summary>
     internal static string? TreeRowRefusalFor(string? actionId, StardewValley.TerrainFeatures.Tree tree)
     {
         if (!string.Equals(actionId, "chop_tree", StringComparison.Ordinal)) return null;
-        if (tree.stump.Value) return DiscoveryExclusionReasons.Stump;
+        if (tree.stump.Value) return null;
         if (tree.growthStage.Value < StardewValley.TerrainFeatures.Tree.treeStage) return DiscoveryExclusionReasons.NotGrown;
         if (tree.tapped.Value) return DiscoveryExclusionReasons.AlreadyTapped;
         return null;

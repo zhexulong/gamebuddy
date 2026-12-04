@@ -121,7 +121,6 @@ export const TARGET_FIELD = Object.freeze({
   // actions could not yet name a container.
   chest_store: "Chests",
   chest_retrieve: "Chests",
-  chop_stump: "TreeChopSourceTargets",
   clear_tree_sapling: "TreeChopSourceTargets",
   harvest_tree_moss: "TreeChopSourceTargets",
   plant_sapling: "TreeSaplingTargets",

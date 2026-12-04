@@ -895,7 +895,7 @@ export type Snapshot = Readonly<{
     growthStage: number;
     /** Durability remaining out of a mature tree's 10. An axe swing removes 1, so this is 10 on a fresh tree. */
     health: number;
-    /** Whether the tree has been felled to a stump: `chop_tree` wants false, `chop_stump` wants true. */
+    /** Whether the tree has been felled to a stump: `chop_tree` reads it to decide which of the row's two phases it owes. */
     stump: boolean;
     moss: boolean;
     tapped: boolean;
@@ -1636,7 +1636,6 @@ export type ExecutionRequest = Readonly<{
     | "face_direction"
     | "chest_store"
     | "chest_retrieve"
-    | "chop_stump"
     | "clear_tree_sapling"
     | "harvest_tree_moss"
     | "plant_sapling"
@@ -3373,7 +3372,6 @@ export const EXECUTION_REQUEST_DEADLINE_WINDOWS: Readonly<Record<ExecutionReques
   face_direction: 60_000,
   chest_store: 60_000,
   chest_retrieve: 60_000,
-  chop_stump: 60_000,
   clear_tree_sapling: 60_000,
   harvest_tree_moss: 60_000,
   plant_sapling: 60_000,
@@ -3960,10 +3958,6 @@ export const EXECUTION_REQUEST_ARGUMENT_RULES = Object.freeze({
     opaqueArgRow("chestId", "invalid_chest_target"),
     boundedItemRow("invalid_chest_target", 128),
   ],
-  chop_stump: [
-    exactArgsExceptResolved(["slot", "x", "y", "expectedTargetId"], ExecutorResolvesTargetIdentity, "invalid_args"),
-    ...toolTileAndTarget("invalid_tool_target", ExecutorResolvesTargetIdentity),
-  ],
   clear_tree_sapling: [
     exactArgsExceptResolved(["slot", "x", "y", "expectedTargetId"], ExecutorResolvesTargetIdentity, "invalid_args"),
     ...toolTileAndTarget("invalid_tool_target", ExecutorResolvesTargetIdentity),
@@ -4360,7 +4354,8 @@ export const DISCOVERY_EXCLUSION_REASONS = Object.freeze([
   // `Tree.tapped`: the engine's own chop refuses it - `if (tapped.Value) { return false; }` in `Tree.performToolAction`
   // (Tree.cs:1116-1119).
   "already_tapped",
-  // `Tree.stump`: the FELLED phase (`stump.Value = true`, Tree.cs:1495); the remaining wood is `chop_stump`'s subject.
+  // `Tree.stump`: the FELLED phase (`stump.Value = true`, Tree.cs:1495). The tree row is still published for it - the same
+  // subject, one row with `stump` set - so no family withholds a row with this word today.
   "stump",
   // `Tree.growthStage < Tree.treeStage`: the chop branch needs `growthStage.Value >= 5` (Tree.cs:1085) and an axe on a
   // growing tree returns false (Tree.cs:1157-1160).

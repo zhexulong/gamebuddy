@@ -63,7 +63,6 @@ public sealed class HollowRingStepOutTests
         ("dig_artifact_spot", "public LocalExecutionReceipt RequestLocalDigArtifactSpot("),
         ("clear_hoedirt", "public LocalExecutionReceipt RequestLocalClearHoeDirt("),
         ("till_soil", "public LocalExecutionReceipt RequestLocalTillSoil("),
-        ("chop_stump", "public LocalExecutionReceipt RequestLocalChopStump("),
         ("cut_weeds", "public LocalExecutionReceipt RequestLocalCutWeeds("),
         ("cut_grass", "public LocalExecutionReceipt RequestLocalCutGrass("),
     };

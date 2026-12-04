@@ -1168,7 +1168,7 @@ this.navigationApproachNative is null && this.navigationLifecycleTestAuthorizati
         };
     }
 
-    private static readonly string[] TreeActionCapabilities = ["chop_tree", "chop_stump", "harvest_tree_moss", "shake_tree", "clear_tree_sapling"];
+    private static readonly string[] TreeActionCapabilities = ["chop_tree", "harvest_tree_moss", "shake_tree", "clear_tree_sapling"];
     private static readonly string[] HoeDirtFamilyCapabilities = ["clear_hoedirt", "water_crop"];
     private static readonly (string Capability, string Family)[] ExclusionReportingCapabilities =
     {
@@ -1804,10 +1804,10 @@ this.navigationApproachNative is null && this.navigationLifecycleTestAuthorizati
     /// <summary>
     /// Why a TREE ROW cannot be minted at all - the one question the family answers, independent of which action asked.
     ///
-    /// `chop_tree`, `chop_stump`, `harvest_tree_moss`, `shake_tree` and `clear_tree_sapling` address the same row, so a
-    /// phase is not a reason to withhold it: whether a stump is usable is `chop_stump`'s precondition, decided by that
-    /// action from `stump`. What is left here is a tree no tree action can address - a durability the engine reads as
-    /// already felled (`<= 0`, Tree.cs:587) - and the word is the row's own absence, not a family's.
+    /// `chop_tree`, `harvest_tree_moss`, `shake_tree` and `clear_tree_sapling` address the same row, so a phase is not a
+    /// reason to withhold it: a felled trunk is the SAME row with `stump` set, and `chop_tree` decides what that phase owes
+    /// from the flag itself. What is left here is a tree no tree action can address - a durability the engine reads as
+    /// already gone (`<= 0`, Tree.cs:587) - and the word is the row's own absence, not a family's.
     /// </summary>
     internal static string? TreeRowRefusal(StardewValley.TerrainFeatures.Tree tree) =>
         tree.health.Value <= 0f ? DiscoveryExclusionReasons.Dead : null;

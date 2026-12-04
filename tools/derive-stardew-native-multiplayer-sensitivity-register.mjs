@@ -166,11 +166,6 @@ const TABLE = {
     "public override void DoFunction(GameLocation location, int x, int y, int power, Farmer who)",
     "mp-insensitive",
   ],
-  chop_stump: [
-    "StardewValley.Tools/Axe.cs",
-    "public override void DoFunction(GameLocation location, int x, int y, int power, Farmer who)",
-    "mp-insensitive",
-  ],
   clear_tree_sapling: [
     "StardewValley.Tools/Axe.cs",
     "public override void DoFunction(GameLocation location, int x, int y, int power, Farmer who)",

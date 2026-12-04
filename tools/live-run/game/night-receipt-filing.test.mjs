@@ -100,7 +100,7 @@ const watchedRecords = () =>
         ],
         nextDayAccomplishedActionIds: [
           "break_rock",
-          "chop_stump",
+          "chop_tree",
           "chop_tree",
           "cut_weeds",
           "pickup_item",
