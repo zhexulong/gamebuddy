@@ -1782,25 +1782,12 @@ internal sealed partial class ExecutionManager
     }
 
     /// <summary>
-    /// Begins the shared approach leg for a tool-family action whose target is
-    /// outside the native interaction radius.
-    ///
-    /// Why walking is the player-equivalent behaviour and not a Mod convenience:
-    /// the native click path gates interaction on the same Chebyshev-1 radius
-    /// (<c>Game1.cs:11509</c> requires <c>tileWithinRadiusOfPlayer(grabTile, 1)</c>
-    /// before <c>checkAction</c>; <c>GameLocation.cs:14233</c> dims the cursor for a
-    /// reachable-but-out-of-range target; <c>Character.GetToolLocation</c>
-    /// (<c>:1218-1228</c>) only returns the clicked tile when it is within that
-    /// radius, otherwise it swings at the tile in front). A real player therefore
-    /// must walk into range; this leg does exactly that.
-    ///
-    /// The walk uses the arrival predicate with <c>AllowAdjacentArrival: true</c>,
-    /// so it stops on any Chebyshev-1 tile and the subsequent tool call re-enters
-    /// the same native path a standing player would use. The completion pass in
-    /// <see cref="Update"/> re-validates the world (the target may be gone or the
-    /// tool may have changed while walking) before executing anything, and reports
-    /// the unchanged <c>target_out_of_reach</c> refusal when the walk cannot be
-    /// planned at all.
+    /// Begins the shared approach leg for a tool-family action whose target is outside the native interaction radius.
+    /// The native click path gates interaction on the same Chebyshev-1 radius (<c>Game1.cs:11509</c> requires
+    /// <c>tileWithinRadiusOfPlayer(grabTile, 1)</c> before <c>checkAction</c>, and <c>Character.GetToolLocation</c>
+    /// swings at the tile in front when the clicked one is farther), so a real player walks into range and this leg does
+    /// that: it walks with <c>AllowAdjacentArrival: true</c>, and the completion pass re-validates the world before the
+    /// native call.
     /// </summary>
     /// <summary>
     /// Begins an approach leg for an action that found itself outside the native interaction radius, and returns the
@@ -1871,6 +1858,18 @@ internal sealed partial class ExecutionManager
                     DescribeNoReachableApproach(anchor, actor, isStandable, footprint, location: location, player: Game1.player, stance: stance).Evidence
                         + ";hollow_ring=true;step_out=none"
                         + DescribeApproachRange(footprint[0].X, footprint[0].Y));
+            }
+
+            // THE STEP A WALLED RING CAN STILL TAKE: `move_to_tile` already walks to the blocker's `stand_at` tile in
+            // this world, and refusing in place left her standing still (`multiplayer-loop-dd3a784b`: 17 consecutive
+            // `no_reachable_approach` at `cut_weeds`, ended only by abandoning the action). The goal is the target with
+            // the adjacent arrival every tool swing uses, so a route that opens resumes into native range.
+            LocalMoveSpec towardsTarget = new(executionId, requestId, new Vector2(anchor.X, anchor.Y), true, this.revision, this.tick + deadlineTicks, requestedDeadlineMs);
+            if (this.controller.TryStartClearApproach(towardsTarget, Game1.player, this.tick, out string? clearStep))
+            {
+                this.slots.ToolApproach.Assign(new LocalApproachSpec(executionId, requestId, actionId, location.NameOrUniqueName, anchor.X, anchor.Y, expectedTargetId, onArrival, this.revision, requestedDeadlineMs));
+                this.slots.Active.Assign(towardsTarget);
+                return this.RememberTerminal(requestId, executionId, ExecutionState.Accepted, "accepted", $"location={location.NameOrUniqueName};target={expectedTargetId};tile={anchor.X},{anchor.Y};reach=1;approach=clear_step;clear_step_approach=true;{clearStep}");
             }
 
             (string refusalCode, string refusalEvidence, string refusalHint) = DescribeNoReachableApproach(
