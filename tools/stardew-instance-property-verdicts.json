@@ -1174,7 +1174,7 @@
       "property": "Building.animalDoorOpen",
       "verdict": "published",
       "field": "farmBuildingTargets.animalDoorOpen",
-      "witness": "animalDoorOpen"
+      "witness": "DescribeAnimalDoorOpen"
     },
     {
       "property": "Building.magical",

@@ -9,7 +9,12 @@ import { join } from "node:path";
 import test from "node:test";
 
 import { evaluateRowRendering } from "./check-stardew-row-rendering.mjs";
-import { HOST_VOCABULARY_PATH, VERDICT_TABLE_PATH } from "./check-stardew-instance-property-coverage.mjs";
+import {
+  HOST_VOCABULARY_PATH,
+  OBSERVATION_SCHEMA_PATH,
+  VERDICT_TABLE_PATH,
+  judgePublishedRowRendering,
+} from "./check-stardew-instance-property-coverage.mjs";
 
 const VOCABULARY = `
 const TARGET_FAMILY_LABELS = Object.freeze({
@@ -46,6 +51,11 @@ function withSyntheticRoot({ verdicts, vocabulary }, fn) {
     const vocabularyPath = join(root, HOST_VOCABULARY_PATH);
     mkdirSync(join(vocabularyPath, ".."), { recursive: true });
     writeFileSync(vocabularyPath, vocabulary, "utf8");
+    // The rendering rule reads the wire's own discriminators; this fixture declares a snapshot with none, which is the
+    // shape a tree with nothing polymorphic has, and the `kind` falsifier passes its own schema to the judge directly.
+    const schemaPath = join(root, OBSERVATION_SCHEMA_PATH);
+    mkdirSync(join(schemaPath, ".."), { recursive: true });
+    writeFileSync(schemaPath, JSON.stringify({ $defs: { BridgeSnapshot: { properties: {} } } }), "utf8");
     return fn(root, table(verdicts));
   } finally {
     rmSync(root, { recursive: true, force: true });
@@ -122,5 +132,50 @@ test("the repository itself renders every published row field", () => {
     report.findings.map((finding) => `${finding.code}:${finding.property}`),
     [],
     "a published field that no renderer reads is a fact the companion pays for and never sees",
+  );
+});
+
+test("names a family whose rows are polymorphic in `kind` and whose renderer reads none of it", () => {
+  // MEASURED 2026-12-04 (`multiplayer-loop-dd3a784b`, day 4): `worldObjectTargets` rows for a tile the held furnace could
+  // go on (`kind: "placement_candidate"`) printed as `可交互的物件 熔炉 (2,10)`, so the companion believed three furnaces
+  // already stood by the stove, never placed hers, and every `machine_load` was refused by name.
+  const vocabulary = `
+const TARGET_FAMILY_LABELS = Object.freeze({
+  worldObjectTargets: "可交互的物件",
+});
+const ROW_STATE_FIELDS = Object.freeze({});
+function worldObjectSuffix(candidate) {
+  const rotation = candidate.rotation;
+  return typeof rotation === "number" ? " 朝" + String(rotation) : "";
+}
+const ROW_FAMILY_SUFFIXES = Object.freeze({
+  worldObjectTargets: worldObjectSuffix,
+});
+`;
+  const schema = JSON.stringify({
+    $defs: {
+      BridgeSnapshot: { properties: { worldObjectTargets: { items: { $ref: "#/$defs/worldObjectTarget" } } } },
+      worldObjectTarget: { properties: { kind: { enum: ["placed_furniture", "placement_candidate"] } } },
+    },
+  });
+  const findings = judgePublishedRowRendering({
+    verdicts: [],
+    vocabularySource: vocabulary,
+    schemaText: schema,
+  }).findings;
+  const finding = findings.find((item) => item.code === "polymorphic_kind_not_rendered");
+  assert.notEqual(finding, undefined, "the family's kind is a closed set of two and its renderer reads neither");
+  assert.equal(finding.property, "worldObjectTargets");
+
+  // THE SAME FAMILY, RENDERING ITS KIND, IS CLEAN: the rule is about the state the line omits, not about the family's name.
+  const rendering = vocabulary.replace(
+    "  const rotation = candidate.rotation;",
+    '  if (candidate.kind === "placement_candidate") return " 空位";\n  const rotation = candidate.rotation;',
+  );
+  assert.equal(
+    judgePublishedRowRendering({ verdicts: [], vocabularySource: rendering, schemaText: schema }).findings.filter(
+      (item) => item.code === "polymorphic_kind_not_rendered",
+    ).length,
+    0,
   );
 });

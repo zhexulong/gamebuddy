@@ -826,7 +826,7 @@ function braceBlockAfter(source, headerRegex) {
 //   reading answers "which family's renderer reads this field" from them.
 // source-expiry: delete this reading when the vocabulary declares its rendered fields as data (a `ROW_FAMILY_FIELDS` map the
 //   renderers are checked against by the compiler), which is the shape that replaces reading function bodies.
-export function judgePublishedRowRendering({ verdicts = [], vocabularySource = "" } = {}) {
+export function judgePublishedRowRendering({ verdicts = [], vocabularySource = "", schemaText = null } = {}) {
   const labelsBlock = braceBlockAfter(
     vocabularySource,
     /\bconst\s+TARGET_FAMILY_LABELS\b[^=]*=\s*(?:Object\.freeze\s*\(\s*)?/u,
@@ -889,6 +889,39 @@ export function judgePublishedRowRendering({ verdicts = [], vocabularySource = "
     const existing = familyFields.get(family) ?? new Set();
     for (const fm of body.matchAll(/\.(?:([A-Za-z_]\w*))\b/gu)) existing.add(fm[1]);
     familyFields.set(family, existing);
+  }
+
+  // A POLYMORPHIC `kind` IS A STATE, AND A RENDERER THAT IGNORES IT PRINTS A LIE. Measured 2026-12-04
+  // (`multiplayer-loop-dd3a784b`, day 4): `worldObjectTargets` rows for a tile the held item could go on
+  // (`kind: "placement_candidate"`) printed as `可交互的物件 熔炉 (2,10)` - three furnaces already standing - so the
+  // companion never placed the furnace she had crafted and every `machine_load` on those tiles was refused. The
+  // population is the schema's own discriminators, so a family added later is checked without touching this gate.
+  if (schemaText !== null) {
+    const schema = (() => {
+      try {
+        return JSON.parse(schemaText);
+      } catch {
+        return null;
+      }
+    })();
+    const definitions = schema?.$defs ?? {};
+    const snapshot = definitions[Object.keys(definitions).find((name) => /Snapshot$/u.test(name)) ?? ""] ?? {};
+    for (const [family, property] of Object.entries(snapshot.properties ?? {})) {
+      const ref = /#\/\$defs\/([A-Za-z]+)$/u.exec(String(property?.items?.$ref ?? ""))?.[1];
+      if (ref === undefined) continue;
+      const kinds = definitions[ref]?.properties?.kind?.enum;
+      if (!Array.isArray(kinds) || kinds.length < 2) continue;
+      const fnName = new RegExp(`\\b${family}\\s*:\\s*([A-Za-z_]\\w*)`, "u").exec(suffixTableBlock)?.[1];
+      const body =
+        fnName === undefined ? "" : braceBlockAfter(vocabularySource, new RegExp(`\\bfunction\\s+${fnName}\\b`, "u"));
+      const readsKind = /\.kind\b/u.test(withoutComments(body)) || /\.kind\b/u.test(sharedRowsBody);
+      if (readsKind) continue;
+      findings.push({
+        code: "polymorphic_kind_not_rendered",
+        property: family,
+        detail: `${family} rows carry a closed kind [${kinds.join(", ")}] and its renderer reads none of it: the label prints the item, so a candidate tile and a placed object read the same`,
+      });
+    }
   }
 
   let checked = 0;

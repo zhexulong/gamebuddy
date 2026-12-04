@@ -1722,6 +1722,44 @@ test("a_row_states_the_state_its_producer_carries: the merged rows print each ph
     }),
     /可交互的物件 Oak Chair \(10,10\) 朝1/u,
   );
+  // A TILE THE HELD ITEM COULD GO ON IS NOT THE ITEM. Measured 2026-12-04 (`multiplayer-loop-dd3a784b`, day 4): three
+  // `placement_candidate` rows for the furnace she had just crafted printed as `熔炉 (2,10)` and she believed three
+  // furnaces were standing by the stove, so she never placed one and every `machine_load` on those tiles was refused.
+  assert.match(
+    render({
+      worldObjectTargets: [
+        {
+          targetId: "placement_2_10",
+          kind: "placement_candidate",
+          location: "FarmHouse",
+          x: 2,
+          y: 10,
+          slot: 3,
+          qualifiedItemId: "(BC)13",
+          displayName: "Furnace",
+        },
+      ],
+    }),
+    /可交互的物件 Furnace \(2,10\) 空位·可放Furnace/u,
+  );
+  // THE KINDS THAT ARE A PLACE stay sparse: a thing standing there says nothing extra.
+  assert.match(
+    render({
+      worldObjectTargets: [
+        {
+          targetId: "pedestal_4_10",
+          kind: "empty_pedestal",
+          location: "FarmHouse",
+          x: 4,
+          y: 10,
+          slot: 0,
+          qualifiedItemId: "(F)1305",
+          displayName: "Stone Pedestal",
+        },
+      ],
+    }),
+    /可交互的物件 Stone Pedestal \(4,10\) 空基座·可放/u,
+  );
   assert.match(
     render({
       forageTargets: [

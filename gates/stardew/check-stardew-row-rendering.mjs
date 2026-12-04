@@ -25,6 +25,7 @@ import { fileURLToPath } from "node:url";
 
 import {
   HOST_VOCABULARY_PATH,
+  OBSERVATION_SCHEMA_PATH,
   judgePublishedRowRendering,
   readVerdictTable,
 } from "./check-stardew-instance-property-coverage.mjs";
@@ -47,7 +48,11 @@ export function evaluateRowRendering({ root = ROOT, read = (path) => readFileSyn
     return { blocked: reading.reason, checked: 0, rendered: 0, findings: [] };
   }
   const vocabularySource = read(resolve(root, HOST_VOCABULARY_PATH));
-  return { blocked: null, ...judgePublishedRowRendering({ verdicts: reading.table.verdicts, vocabularySource }) };
+  const schemaText = read(resolve(root, OBSERVATION_SCHEMA_PATH));
+  return {
+    blocked: null,
+    ...judgePublishedRowRendering({ verdicts: reading.table.verdicts, vocabularySource, schemaText }),
+  };
 }
 
 function main() {

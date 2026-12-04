@@ -1694,11 +1694,30 @@ function debrisTargetSuffix(candidate: Record<string, unknown>): string {
   return typeof health === "number" && health > 0 ? ` 剩${String(health)}下` : "";
 }
 
-/** Which way a piece of furniture currently faces. `rotations` is the item's allowed set - the same for every chair of
- * its kind - so it is a capability of the item, not a state of this row. */
+/**
+ * WHAT THE ROW IS, when it is not simply a thing standing there.
+ *
+ * `kind` is this family's discriminator and `displayName` is the ITEM, so a row for a tile the held item could go on
+ * printed as `可交互的物件 熔炉 (2,10)` - a placed furnace, which is what the model believed. Measured 2026-12-04
+ * (`multiplayer-loop-dd3a784b`, day 4): three `placement_candidate` rows for the furnace she had just CRAFTED read as
+ * three furnaces already standing by the stove, so she never called `place_owned_object` and every `machine_load` on
+ * those tiles was refused (`plan_script_target_not_in_the_submitted_snapshot:machineTargets:2,10` x3) - she then told
+ * the player "屋里那三台熔炉就摆在炕边，可我伸手过去它连料口都不给我认".
+ *
+ * ONLY THE KINDS THAT ARE A PLACE OR A STATE SPEAK. `placed_furniture` is a thing where the label already says so,
+ * and printing a word for it every turn would be the metronome this renderer exists to avoid.
+ */
 function worldObjectTargetSuffix(candidate: Record<string, unknown>): string {
+  const parts: string[] = [];
+  const kind = rowText(candidate.kind);
+  if (kind === "placement_candidate") {
+    const name = rowText(candidate.displayName);
+    parts.push(name === undefined ? "空位" : `空位·可放${name}`);
+  } else if (kind === "empty_pedestal") parts.push("空基座·可放");
+  else if (kind === "breakable_container") parts.push("可打开");
   const rotation = candidate.rotation;
-  return typeof rotation === "number" ? ` 朝${String(rotation)}` : "";
+  if (typeof rotation === "number") parts.push(`朝${String(rotation)}`);
+  return joinRowStateWords(parts);
 }
 
 /** What eating it restores: `edibility` is the number the engine adds to energy, and a negative one costs energy. */
