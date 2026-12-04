@@ -156,6 +156,7 @@ jobs:
       - run: pnpm check:live-run-speech
       - run: pnpm test:live-run-speech
       # The tool-loop gate reads a finished run's receipts, so CI runs its falsifiers: five same-way refusals fail, four pass.
+      - run: pnpm check:live-run-tool-loop
       - run: pnpm test:live-run-tool-loop
       - run: pnpm typecheck
       # `pnpm typecheck` reads the working tree, so it cannot see a commit that only compiles

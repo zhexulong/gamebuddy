@@ -99,6 +99,21 @@ export function readToolLoop(runDir) {
   return Object.freeze({ receipts: receipts.length, refusals, streak: worst, checks });
 }
 
+/** The two directions a reader of this gate needs proved, in memory: five same-way refusals fail, four pass. */
+export function selfCheck() {
+  const repeat = (count) =>
+    Array.from({ length: count }, () =>
+      Object.freeze({ actionId: "cut_weeds", state: "rejected", reasonCode: "no_reachable_approach", atMs: 0 }),
+    );
+  const loop = longestRepeatStreak(repeat(REPEAT_CEILING));
+  const few = longestRepeatStreak(repeat(REPEAT_CEILING - 1));
+  return Object.freeze({
+    loopLength: loop.length,
+    fewLength: few.length,
+    passed: loop.length === REPEAT_CEILING && few.length === REPEAT_CEILING - 1,
+  });
+}
+
 const option = (name) => {
   const index = process.argv.indexOf(name);
   return index < 0 || index + 1 >= process.argv.length ? null : process.argv[index + 1];
@@ -109,6 +124,11 @@ const runDir = option("--run-dir");
 const executedAsCommand = process.argv[1]?.endsWith("check-live-run-tool-loop.mjs") === true;
 if (!executedAsCommand) {
   // imported: the functions above are the whole surface
+} else if (process.argv.includes("--self-check")) {
+  // THE AUTOMATED HALF, for CI: the ceiling must still separate a loop from a few ways in.
+  const reading = selfCheck();
+  process.stdout.write(`streaks examined 2 · loop ${String(reading.loopLength)} · few ${String(reading.fewLength)}\n`);
+  if (!reading.passed) process.exitCode = 1;
 } else if (runDir === null) {
   process.stdout.write("usage: node gates/data/check-live-run-tool-loop.mjs --run-dir <finished run>\n");
   process.exitCode = 2;
