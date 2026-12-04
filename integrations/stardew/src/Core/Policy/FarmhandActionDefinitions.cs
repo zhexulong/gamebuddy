@@ -677,7 +677,7 @@ public static class FarmhandActionHandlerGroupWire
     };
 }
 
-public static class FarmhandActionCatalog
+public static partial class FarmhandActionCatalog
 {
     /// <summary>
     /// One native chat line's worth of text. The native ingress is a single 896-px line (ChatBox.cs:91) that stops
@@ -1544,6 +1544,7 @@ E("enter_exit", "movement_navigation", FarmhandActionHandlerGroup.Movement, Tran
     {
         if (Registrations.Select(x => x.ActionId).Distinct(StringComparer.Ordinal).Count() != Registrations.Count) throw new InvalidOperationException("Farmhand action registrations must have unique action IDs.");
         ValidateArgumentDescriptions(Registrations);
+        ValidateSharedCallerIntents(Registrations, SharedCallerIntents);
     }
 
     /// <summary>Refuse an argument sentence the Host's `hello_ack` validator refuses, where it is AUTHORED: one over-long descriptor refuses the whole registration list at attach, so this names the action, the argument and both numbers.</summary>
