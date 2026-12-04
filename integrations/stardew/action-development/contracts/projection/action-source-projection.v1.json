@@ -149,60 +149,6 @@
         "handlerGroup": null
       },
       {
-        "actionId": "travel",
-        "identityVersion": 1,
-        "lifecycle": "published",
-        "kind": "execution",
-        "descriptor": {
-          "actionId": "travel",
-          "identityVersion": 1,
-          "lifecycle": "published",
-          "kind": "execution",
-          "argumentSchema": {
-            "x": {
-              "type": "integer",
-              "description": "The SOURCE tile of the transition - the door or warp tile you must already be standing next to. This is NOT the destination: which map and tile you arrive at is decided by the warp itself, and `snapshot.warps[]` lists each one as `{sourceX, sourceY, target, accessible}` with the source side matching these coordinates.",
-              "minimum": -1,
-              "maximum": 1000
-            },
-            "y": {
-              "type": "integer",
-              "description": "The SOURCE tile of the transition - the door or warp tile you must already be standing next to. This is NOT the destination: which map and tile you arrive at is decided by the warp itself, and `snapshot.warps[]` lists each one as `{sourceX, sourceY, target, accessible}` with the source side matching these coordinates.",
-              "minimum": -1,
-              "maximum": 1000
-            }
-          },
-          "outputFacts": {},
-          "resourceTemplate": {
-            "claims": []
-          },
-          "effect": "write",
-          "postcondition": {
-            "name": "native_action_postcondition"
-          },
-          "approach": {
-            "relation": "adjacent",
-            "withinTiles": 1
-          },
-          "targetFamily": "warps",
-          "effects": {
-            "declared": [
-              {
-                "class": "moves_actor",
-                "subject": "actor_location",
-                "observedBy": "warpFarmer"
-              },
-              {
-                "class": "requires_place",
-                "subject": "warp_source_of_this_map",
-                "observedBy": "RequestLocalDoorTransition"
-              }
-            ]
-          }
-        },
-        "handlerGroup": null
-      },
-      {
         "actionId": "ride_minecart",
         "identityVersion": 1,
         "lifecycle": "live_verified",
@@ -6013,7 +5959,6 @@
     "publishedExecutionActionIds": [
       "move_to_tile",
       "equip_tool",
-      "travel",
       "ride_minecart",
       "ride_bus",
       "select_mine_elevator_floor",
@@ -6314,7 +6259,6 @@
       "toggle_animal_door",
       "toggle_fence_gate",
       "toggle_tool_light",
-      "travel",
       "unequip_wearable",
       "use_item",
       "use_mine_ladder",
@@ -6416,7 +6360,6 @@
       "toggle_animal_door",
       "toggle_fence_gate",
       "toggle_tool_light",
-      "travel",
       "unequip_wearable",
       "use_item",
       "use_mine_ladder",
@@ -6518,7 +6461,6 @@
       "toggle_animal_door",
       "toggle_fence_gate",
       "toggle_tool_light",
-      "travel",
       "unequip_wearable",
       "use_item",
       "use_mine_ladder",
@@ -6531,7 +6473,7 @@
       "withdraw_silo_hay"
     ],
     "toolRouteProvenance": {
-      "namedMounts": 11,
+      "namedMounts": 10,
       "descriptorDerived": 89
     },
     "requestValidatorActionIds": [
@@ -6624,7 +6566,6 @@
       "toggle_animal_door",
       "toggle_fence_gate",
       "toggle_tool_light",
-      "travel",
       "unequip_wearable",
       "use_item",
       "use_mine_ladder",
@@ -6726,7 +6667,6 @@
       "toggle_animal_door",
       "toggle_fence_gate",
       "toggle_tool_light",
-      "travel",
       "unequip_wearable",
       "use_item",
       "use_mine_ladder",
@@ -6828,7 +6768,6 @@
       "toggle_animal_door",
       "toggle_fence_gate",
       "toggle_tool_light",
-      "travel",
       "unequip_wearable",
       "use_item",
       "use_mine_ladder",
@@ -7042,7 +6981,6 @@
       "toggle_animal_door",
       "toggle_fence_gate",
       "toggle_tool_light",
-      "travel",
       "unequip_wearable",
       "use_item",
       "use_mine_ladder",
@@ -7100,7 +7038,6 @@
       "ride_bus",
       "ride_minecart",
       "select_mine_elevator_floor",
-      "travel",
       "use_mine_ladder",
       "use_obelisk",
       "use_raft"
@@ -7185,11 +7122,6 @@
       {
         "actionId": "equip_tool",
         "runner": "run-stardew-native-local-player-equip-tool-smoke.mjs",
-        "fixtureScenario": null
-      },
-      {
-        "actionId": "travel",
-        "runner": "run-stardew-native-local-player-travel-smoke.mjs",
         "fixtureScenario": null
       },
       {
@@ -7665,9 +7597,9 @@
     ],
     "sharedHarnessModule": "lib/stardew-native-smoke-harness-v1.mjs",
     "sharing": {
-      "examined": 97,
-      "runnerFound": 88,
-      "sharesHarness": 88,
+      "examined": 96,
+      "runnerFound": 87,
+      "sharesHarness": 87,
       "missing": 0,
       "contractRoute": 9
     },

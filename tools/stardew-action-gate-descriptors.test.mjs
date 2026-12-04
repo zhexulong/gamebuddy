@@ -297,6 +297,6 @@ test("fixture-backed descriptor coverage is explicit rather than inferred", () =
   );
   assert.deepEqual(
     STARDEW_PUBLISHED_ACTION_GATES.filter((gate) => gate.fixtureScenario === null).map((gate) => gate.actionId),
-    ["move_to_tile", "equip_tool", "travel", "enter_exit", "sleep", "move_placed_furniture"],
+    ["move_to_tile", "equip_tool", "enter_exit", "sleep", "move_placed_furniture"],
   );
 });

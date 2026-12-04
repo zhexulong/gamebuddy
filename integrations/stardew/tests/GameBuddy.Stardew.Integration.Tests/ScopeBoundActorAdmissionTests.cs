@@ -116,10 +116,8 @@ public sealed class ScopeBoundActorAdmissionTests
     [InlineData("water_crop", "world_not_ready")]
     [InlineData("enter_exit", "world_not_ready")]
     [InlineData("move_to_tile", "world_not_ready")]
-    [InlineData("pickup_forage", "world_not_ready")]
     [InlineData("pickup_item", "world_not_ready")]
     [InlineData("ship_item", "farm_required")]
-    [InlineData("travel", "world_not_ready")]
     [InlineData("ride_minecart", "world_not_ready")]
     public void MatchingActorIdentity_ClearsTheGuard_AndIsRefusedByReadiness(string action, string expectedReasonCode)
         => Run(action, actorId: long.Parse(ScopePlayerId))
@@ -164,10 +162,8 @@ public sealed class ScopeBoundActorAdmissionTests
     [InlineData("water_crop")]
     [InlineData("enter_exit")]
     [InlineData("move_to_tile")]
-    [InlineData("pickup_forage")]
     [InlineData("pickup_item")]
     [InlineData("ship_item")]
-    [InlineData("travel")]
     [InlineData("ride_minecart")]
     public void MismatchedActorIdentity_FailsClosed(string action)
         => Run(action, actorId: 2002L)
@@ -212,10 +208,8 @@ public sealed class ScopeBoundActorAdmissionTests
     [InlineData("water_crop")]
     [InlineData("enter_exit")]
     [InlineData("move_to_tile")]
-    [InlineData("pickup_forage")]
     [InlineData("pickup_item")]
     [InlineData("ship_item")]
-    [InlineData("travel")]
     [InlineData("ride_minecart")]
     public void AbsentActor_FailsClosed(string action)
         => Run(action, actorId: null)
@@ -444,13 +438,11 @@ public sealed class ScopeBoundActorAdmissionTests
         "use_item" => new BridgeExecutionArgs { Slot = 2, ExpectedQualifiedItemId = "(O)24" },
         "equip_tool" => new BridgeExecutionArgs { Tool = "axe" },
         "interact_npc_with_item" => new BridgeExecutionArgs { X = 5, Y = 5, Slot = 2, ExpectedQualifiedItemId = "(O)128", ExpectedTargetId = "npc_relationship_1" },
-        "pickup_forage" => new BridgeExecutionArgs { X = 5, Y = 5, ExpectedQualifiedItemId = "(O)18", ExpectedTargetId = "forage_target_1" },
         "pickup_item" => new BridgeExecutionArgs { X = 5, Y = 5, ExpectedQualifiedItemId = "(O)24", ExpectedTargetId = "item_target_1" },
         "ship_item" => new BridgeExecutionArgs { X = 71, Y = 14, ExpectedQualifiedItemId = "(O)24", ExpectedTargetId = "shipping_bin_0123456789abcdef" },
         // Movement: source tile + destination tile.
         "move_to_tile" => new BridgeExecutionArgs { X = 5, Y = 5 },
         "enter_exit" => new BridgeExecutionArgs { X = 5, Y = 5 },
-        "travel" => new BridgeExecutionArgs { X = 5, Y = 5 },
         // ride_minecart names the STATION tile plus one advertised ride; the raw
         // shape is what matters here, not the published identity.
         "ride_minecart" => new BridgeExecutionArgs { X = 5, Y = 5, ExpectedTargetId = "minecart_0123456789abcdef" },

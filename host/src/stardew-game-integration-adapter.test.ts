@@ -618,35 +618,37 @@ test("navigate_to_destination completion evidence requires the bounded fresh des
   );
 });
 
-test("travel and enter_exit completion evidence require the exact warped destination", () => {
-  const travelValid = "expected=BusStop:20,12;actual=BusStop:20,12";
-  const travelReceipt = {
+test("enter_exit completion evidence accepts both terminals it mints, on the exact warped destination", () => {
+  const warpValid = "expected=BusStop:20,12;actual=BusStop:20,12";
+  const warpReceipt = {
     state: "succeeded",
     reasonCode: "travel_completed",
-    evidence: { detail: travelValid },
+    evidence: { detail: warpValid },
   } as const;
-  assert.equal(STARDEW_GAME_INTEGRATION_ADAPTER.actionCatalog.hasCompletionEvidence("travel", travelReceipt), true);
-  const exitValid = "expected=SeedShop:4,9;actual=SeedShop:4,9";
+  // ONE id, TWO TERMINALS: the tile a caller names is the map's own door or a plain warp tile, and the Mod mints
+  // `enter_exit_completed` for the first and `travel_completed` for the second. Both are this one action's arrival.
+  assert.equal(STARDEW_GAME_INTEGRATION_ADAPTER.actionCatalog.hasCompletionEvidence("enter_exit", warpReceipt), true);
   assert.equal(
     STARDEW_GAME_INTEGRATION_ADAPTER.actionCatalog.hasCompletionEvidence("enter_exit", {
       state: "succeeded",
       reasonCode: "enter_exit_completed",
-      evidence: { detail: exitValid },
+      evidence: { detail: warpValid },
     }),
     true,
   );
-  for (const [actionId, reasonCode, malformed] of [
-    ["travel", "travel_completed", travelValid.replace("actual=BusStop:20,12", "actual=BusStop:20,13")],
-    ["travel", "travel_completed", travelValid.replace("actual=BusStop:20,12", "actual=Town:20,12")],
-    ["enter_exit", "enter_exit_completed", exitValid.replace("expected=SeedShop:4,9", "expected=SeedShop:4,09")],
-    ["enter_exit", "enter_exit_completed", exitValid.replace(";actual=SeedShop:4,9", "")],
-    ["travel", "travel_completed", travelValid.replace("expected=BusStop", "expected=none")],
-    ["travel", "travel_completed", travelValid.replace("actual=BusStop:20,12", "actual=BusStop:1001,12")],
-    ["travel", "travel_completed", `${travelValid};actual=BusStop:20,12`],
-    ["travel", "travel_completed", travelValid.replace("actual=BusStop:20,12", "actual=BusStop:x,12")],
+  const exitValid = "expected=SeedShop:4,9;actual=SeedShop:4,9";
+  for (const [reasonCode, malformed] of [
+    ["travel_completed", warpValid.replace("actual=BusStop:20,12", "actual=BusStop:20,13")],
+    ["travel_completed", warpValid.replace("actual=BusStop:20,12", "actual=Town:20,12")],
+    ["enter_exit_completed", exitValid.replace("expected=SeedShop:4,9", "expected=SeedShop:4,09")],
+    ["enter_exit_completed", exitValid.replace(";actual=SeedShop:4,9", "")],
+    ["travel_completed", warpValid.replace("expected=BusStop", "expected=none")],
+    ["travel_completed", warpValid.replace("actual=BusStop:20,12", "actual=BusStop:1001,12")],
+    ["travel_completed", `${warpValid};actual=BusStop:20,12`],
+    ["travel_completed", warpValid.replace("actual=BusStop:20,12", "actual=BusStop:x,12")],
   ] as const) {
     assert.equal(
-      STARDEW_GAME_INTEGRATION_ADAPTER.actionCatalog.hasCompletionEvidence(actionId, {
+      STARDEW_GAME_INTEGRATION_ADAPTER.actionCatalog.hasCompletionEvidence("enter_exit", {
         state: "succeeded",
         reasonCode,
         evidence: { detail: malformed },
@@ -655,24 +657,18 @@ test("travel and enter_exit completion evidence require the exact warped destina
       malformed,
     );
   }
-  assert.equal(
-    STARDEW_GAME_INTEGRATION_ADAPTER.actionCatalog.hasCompletionEvidence("travel", {
-      ...travelReceipt,
-      reasonCode: "enter_exit_completed",
-    }),
-    false,
-  );
+  // A ride's terminal is the ride's own arrival, written with two more fields this action never carries.
   assert.equal(
     STARDEW_GAME_INTEGRATION_ADAPTER.actionCatalog.hasCompletionEvidence("enter_exit", {
-      ...travelReceipt,
-      reasonCode: "travel_completed",
+      ...warpReceipt,
+      reasonCode: "minecart_ride_completed",
     }),
     false,
   );
 });
 
 test("a ride_minecart receipt names the ridden objective as well as the arrival tile", () => {
-  // A minecart ride ends in the same Warped postcondition as `travel`, but it is a
+  // A minecart ride ends in the same Warped postcondition as `enter_exit`, but it is a
   // separate action with its own terminal: the receipt must carry the published
   // network/destination pair, so the coordinate pair alone can never satisfy it.
   const valid = "expected=BusStop:20,12;actual=BusStop:20,12;network=Default;destination=BusStop";
@@ -716,7 +712,7 @@ test("a ride_minecart receipt names the ridden objective as well as the arrival 
     false,
   );
   assert.equal(
-    STARDEW_GAME_INTEGRATION_ADAPTER.actionCatalog.hasCompletionEvidence("travel", {
+    STARDEW_GAME_INTEGRATION_ADAPTER.actionCatalog.hasCompletionEvidence("enter_exit", {
       state: "succeeded",
       reasonCode: "minecart_ride_completed",
       evidence: { detail: valid },
@@ -1250,7 +1246,7 @@ test("harvest_crop completion evidence distinguishes regrowing and destroyed cro
 
 test("completion parsers never accept another action's succeeded evidence", () => {
   const cross = [
-    ["travel", "travel_completed", "expected=BusStop:20,12;actual=BusStop:20,12"],
+    ["enter_exit", "travel_completed", "expected=BusStop:20,12;actual=BusStop:20,12"],
     [
       "pickup_forage",
       "forage_picked_up",

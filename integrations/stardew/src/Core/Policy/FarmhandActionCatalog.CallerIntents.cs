@@ -47,16 +47,15 @@ public static partial class FarmhandActionCatalog
     /// stays the length of the repair rather than the length of the catalogue: an intent joins it when the engine, and
     /// not the caller, decides which of two ids runs.
     /// </para>
+    /// <para>
+    /// EMPTY IS THE MEASUREMENT, NOT THE ABSENCE OF ONE. Every split this declaration ever held has been merged, and the
+    /// last one to go was the door/warp pair - `enter_exit` serves the map's own door and the plain warp tile under the one
+    /// id now, so no caller choice is left that the engine answers with two names. A new split re-opens the list; an entry
+    /// that outlives its merge is reported by `NoEngineSubclassSplitForSameCallerIntent` as
+    /// <c>intent_declared_without_a_split</c>, and that gate's falsifiers are what keep the reading from being vacuous.
+    /// </para>
     /// </summary>
-    public static IReadOnlyList<FarmhandCallerIntent> SharedCallerIntents => sharedCallerIntents ??= new[]
-    {
-        new FarmhandCallerIntent(
-            "enter_exit",
-            new[] { "enter_exit", "travel" },
-            "walking through the door or warp the row named: both run through `RequestLocalDoorTransition` and differ only "
-            + "in the native entry (`GameLocation.checkAction`'s Warp family vs `Game1.player.warpFarmer`), which the "
-            + "caller can neither see nor want."),
-    };
+    public static IReadOnlyList<FarmhandCallerIntent> SharedCallerIntents => sharedCallerIntents ??= Array.Empty<FarmhandCallerIntent>();
 
     /// <summary>The one list <see cref="SharedCallerIntents"/> builds on first use; null until then.</summary>
     private static IReadOnlyList<FarmhandCallerIntent>? sharedCallerIntents;

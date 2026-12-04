@@ -69,7 +69,6 @@ import {
   TILE_COORDINATE_MINIMUM,
   TOOL_SLOT_MAXIMUM,
   TOOL_SLOT_MINIMUM,
-  WARP_SOURCE_COORDINATE_MINIMUM,
 } from "./protocol-target-facts.js";
 import { describeTraceFailure, RUN_SPAN_NAMES, type RunTrace } from "./run-trace.js";
 import { describeBodyHoldRefusal } from "./stardew-action-remedy.js";
@@ -246,10 +245,6 @@ const selectionAxisSchema = Type.Object(
  * Where each bound comes from - the wire's validator, never this file's opinion:
  *
  *   `TILE_COORDINATE_SCHEMA`  `isTileCoordinate`, the predicate `tileRow` enforces for `args.x`/`args.y`.
- *   `WARP_SOURCE_COORDINATE_SCHEMA`
- *                             `isWarpSourceCoordinate`, the predicate `warpSourceRow` enforces for the two actions that
- *                             name a warp SOURCE, whose floor is one tile outside the map because an edge exit warps
- *                             from there (`Town` declares `-1 53 BusStop`).
  *   `TOOL_SLOT_SCHEMA`        `isToolSlot`, the predicate `slotRow` enforces for `args.slot`.
  *   `OPAQUE_ID_SCHEMA`        `isOpaqueId`: the wire's own rule for `args.expectedTargetId` (`targetRow`), for
  *                             `args.chestId` (`opaqueArgRow("chestId", ...)`) and for `requestId`/`idempotencyKey`
@@ -276,10 +271,6 @@ const selectionAxisSchema = Type.Object(
  */
 const TILE_COORDINATE_SCHEMA = Type.Integer({
   minimum: TILE_COORDINATE_MINIMUM,
-  maximum: TILE_COORDINATE_MAXIMUM,
-});
-const WARP_SOURCE_COORDINATE_SCHEMA = Type.Integer({
-  minimum: WARP_SOURCE_COORDINATE_MINIMUM,
   maximum: TILE_COORDINATE_MAXIMUM,
 });
 const TOOL_SLOT_SCHEMA = Type.Integer({ minimum: TOOL_SLOT_MINIMUM, maximum: TOOL_SLOT_MAXIMUM });
@@ -1947,23 +1938,6 @@ export function createStardewActionTools(
         idempotencyKey: CALLER_REQUEST_SCHEMA,
       }),
       action: "move_to_tile",
-      toArgs: (params) => ({ x: params.x, y: params.y }),
-    }),
-  );
-  // constant mount; per-action admission at execution
-  tools.push(
-    makeGameActionTool({
-      name: STARDEW_ACTION_TOOL_NAMES.travel,
-      label: "Travel Through a Stardew Warp",
-      description:
-        "Use a live native warp at the source tile x, y. The Mod resolves the destination and only a Warped postcondition can report success; a named minecart ride is the separate stardew_ride_minecart action.",
-      parameters: Type.Object({
-        x: WARP_SOURCE_COORDINATE_SCHEMA,
-        y: WARP_SOURCE_COORDINATE_SCHEMA,
-        requestId: CALLER_REQUEST_SCHEMA,
-        idempotencyKey: CALLER_REQUEST_SCHEMA,
-      }),
-      action: "travel",
       toArgs: (params) => ({ x: params.x, y: params.y }),
     }),
   );

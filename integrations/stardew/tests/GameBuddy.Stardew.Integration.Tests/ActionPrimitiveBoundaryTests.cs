@@ -316,8 +316,12 @@ public sealed class ActionPrimitiveBoundaryTests
 
         this.output.WriteLine(population);
 
-        declared.Should().NotBeEmpty(
-            "the gate reads the catalogue's own declaration, and an empty one would leave every split below unexamined: {0}",
+        // THE NON-VACUITY IS THE FALSIFIERS', NOT THIS ASSERTION'S. `declared` is empty because every split the catalogue
+        // ever held has merged, and an assertion that it is never empty would forbid the finished state - while the two
+        // synthetic readings above prove the checker still reports a split the day one returns.
+        declared.Count.Should().Be(
+            declared.Count(intent => intent.ActionIds.Count > 1),
+            "a declared entry that serves one id has outlived its merge: {0}",
             population);
 
         List<string> findings = IntentSplitFindings(rows, declared);
@@ -336,19 +340,29 @@ public sealed class ActionPrimitiveBoundaryTests
         // THE FALSIFIER. The same checker is run over a surface with one more action serving an already-declared intent,
         // and over the same surface with no declaration at all - both readings have to go red, or this gate would pass
         // over the split it was written for.
-        FarmhandActionRegistration travel = surface.Single(registration => registration.ActionId == "travel");
-        IReadOnlyList<FarmhandActionRegistration> withAClone = surface.Append(travel with { ActionId = "travel_clone" }).ToList();
+        FarmhandActionRegistration enterExit = surface.Single(registration => registration.ActionId == "enter_exit");
+        IReadOnlyList<FarmhandActionRegistration> withAClone = surface.Append(enterExit with { ActionId = "enter_exit_clone" }).ToList();
         Dictionary<string, string> clonedIntents = withAClone.ToDictionary(
             registration => registration.ActionId,
-            registration => registration.ActionId == "travel_clone"
+            registration => registration.ActionId is "enter_exit" or "enter_exit_clone"
                 ? "enter_exit"
                 : FarmhandActionCatalog.CallerIntentOf(registration.ActionId)!,
             StringComparer.Ordinal);
         IReadOnlyList<IntentRow> clonedRows = IntentRows(withAClone, clonedIntents);
-        IntentSplitFindings(clonedRows, declared).Should().Contain(
+        // THE DECLARATION IS THE FALSIFIER'S OWN, because the catalogue's is empty: NOTHING is split any more, so a
+        // synthetic entry is the only way to hand the checker the shape it exists to refuse - two ids under one intent,
+        // one of them declared.
+        var namesOneOfTwo = new[]
+        {
+            new FarmhandCallerIntent(
+                "enter_exit",
+                new[] { "enter_exit" },
+                "a declaration naming one of the two ids the clone serves, kept here to prove drift fails rather than passes"),
+        };
+        IntentSplitFindings(clonedRows, namesOneOfTwo).Should().Contain(
             finding => finding.StartsWith("intent_declaration_drift:enter_exit", StringComparison.Ordinal)
-                && finding.Contains("travel_clone", StringComparison.Ordinal),
-            "a third action joining a declared intent has to be reported: a declaration that names two of three is the "
+                && finding.Contains("enter_exit_clone", StringComparison.Ordinal),
+            "an action joining a declared intent has to be reported: a declaration that names two of three is the "
             + "silent widening this gate exists to refuse ({0})",
             population);
         IntentSplitFindings(clonedRows, Array.Empty<FarmhandCallerIntent>()).Should().Contain(

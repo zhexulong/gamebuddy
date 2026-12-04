@@ -23,15 +23,8 @@ internal sealed class MovementActionHandler : IFarmhandActionHandler
                 new Vector2(request.Args.X ?? 0, request.Args.Y ?? 0),
                 request.DeadlineMs),
 
-            "travel" => this.executions.RequestLocalTravel(
-                request.RequestId,
-                (int)(request.Args.X ?? 0),
-                (int)(request.Args.Y ?? 0),
-                request.DeadlineMs),
-
             // ride_minecart is its own action: x,y is the minecart STATION tile
-            // and the declared expectedTargetId names one advertised ride. `travel`
-            // keeps its two-argument wire and never rides a minecart.
+            // and the declared expectedTargetId names one advertised ride.
             "use_raft" => this.executions.RequestLocalUseRaft(
                 request.RequestId,
                 request.Args.Slot ?? -1,

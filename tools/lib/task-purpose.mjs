@@ -761,15 +761,15 @@ export const TASK_PURPOSE_CRITERIA = Object.freeze({
   // stays on the farm and a day that walks to town and speaks to nobody are different days, and both miss the purpose.
   // ORDERED, and the order is a cause: the arrival is how she got there, so a conversation that precedes every arrival in
   // town is a conversation somewhere else in a run that happened to visit town afterwards. Each shape is declared with the
-  // field it reads, and the population of shapes is the two below - the door and the walk, which is how every run so far has
-  // got there. FOUR OTHER TRANSITIONS ALSO PUBLISH AN ARRIVAL AND ARE NOT READ: `ride_minecart`, `use_obelisk` and
+  // field it reads, and the population of shapes is the one below - the door (and the plain warp tile under the same id),
+  // which is how every run so far has got there. FOUR OTHER TRANSITIONS ALSO PUBLISH AN ARRIVAL AND ARE NOT READ: `ride_minecart`, `use_obelisk` and
   // `use_warp_item` write the same `actual=<map>:x,y` this row parses, and `ride_bus` names its stations
   // `origin`/`destination`. WHAT THIS ROW CANNOT SAY is that none of them lands in a declared town map - the minecart
   // stations come from content data (`DiscoverMinecartTargets` reads `Data/Minecarts`), which is not in this tree - so an
   // arrival by station is the shape to add here, and the receipt that would ask for it is
   // `ride_minecart ... actual=<a declared town map>:x,y`.
   town_visit: townVisit("a conversation happened in town, after she went there", {
-    arrival: { actionIds: ["travel", "enter_exit"], field: "actual" },
+    arrival: { actionIds: ["enter_exit"], field: "actual" },
     conversation: { actionIds: ["talk_to_npc"], field: "location" },
   }),
   mine_delve: criterion(

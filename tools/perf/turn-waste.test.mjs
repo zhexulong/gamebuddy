@@ -88,7 +88,10 @@ async function bundleOf(root, name, { lines, programOutcomes = [] }) {
     join(directory, "result.json"),
     `${JSON.stringify({ toolTiming: { record: "session.jsonl" }, programOutcomes }, null, 2)}\n`,
   );
-  await writeFile(join(directory, "sessions", "session.jsonl"), `${lines.map((line) => JSON.stringify(line)).join("\n")}\n`);
+  await writeFile(
+    join(directory, "sessions", "session.jsonl"),
+    `${lines.map((line) => JSON.stringify(line)).join("\n")}\n`,
+  );
   return directory;
 }
 
@@ -98,22 +101,35 @@ test("a submission's outcome is decided by what its answer shows, and the unknow
     why: "stardew_observe",
   });
   assert.equal(
-    outcomeOf({ tool: "stardew_express_emote", answer: executed("e1", "express_emote", "succeeded", "emote_started"), outcomes: new Map() })
-      .kind,
+    outcomeOf({
+      tool: "stardew_express_emote",
+      answer: executed("e1", "express_emote", "succeeded", "emote_started"),
+      outcomes: new Map(),
+    }).kind,
     "changed",
   );
   assert.equal(
-    outcomeOf({ tool: "stardew_express_emote", answer: executed("e1", "express_emote", "rejected", "cutscene_active"), outcomes: new Map() })
-      .kind,
+    outcomeOf({
+      tool: "stardew_express_emote",
+      answer: executed("e1", "express_emote", "rejected", "cutscene_active"),
+      outcomes: new Map(),
+    }).kind,
     "refused",
   );
   assert.equal(
-    outcomeOf({ tool: "stardew_plan_work", answer: executed("e1", "dismiss_modal", "succeeded", "nothing_to_dismiss"), outcomes: new Map() })
-      .kind,
+    outcomeOf({
+      tool: "stardew_plan_work",
+      answer: executed("e1", "dismiss_modal", "succeeded", "nothing_to_dismiss"),
+      outcomes: new Map(),
+    }).kind,
     "no_change",
   );
   assert.deepEqual(
-    outcomeOf({ tool: "stardew_plan_work", answer: programAnswer("plan_1", [{ nodeId: "n01", state: "succeeded", reasonCode: "weeds_cut" }]), outcomes: new Map() }),
+    outcomeOf({
+      tool: "stardew_plan_work",
+      answer: programAnswer("plan_1", [{ nodeId: "n01", state: "succeeded", reasonCode: "weeds_cut" }]),
+      outcomes: new Map(),
+    }),
     { kind: "changed" },
   );
   assert.equal(
@@ -125,8 +141,11 @@ test("a submission's outcome is decided by what its answer shows, and the unknow
     "no_change",
   );
   assert.equal(
-    outcomeOf({ tool: "stardew_plan_work", answer: { planStatus: "refused", reasonCode: "plan_script_empty_no_builder_call" }, outcomes: new Map() })
-      .kind,
+    outcomeOf({
+      tool: "stardew_plan_work",
+      answer: { planStatus: "refused", reasonCode: "plan_script_empty_no_builder_call" },
+      outcomes: new Map(),
+    }).kind,
     "refused",
   );
   // An unsettled answer is resolved from the run's own program outcomes; a program with no settled node is the
@@ -136,17 +155,29 @@ test("a submission's outcome is decided by what its answer shows, and the unknow
     ["plan_3", { programId: "plan_3", nodeOutcomes: [{ nodeId: "n01", state: "succeeded", reasonCode: "weeds_cut" }] }],
   ]);
   assert.equal(
-    outcomeOf({ tool: "stardew_plan_work", answer: { programId: "plan_2", settled: false, nodes: [{ state: "running" }] }, outcomes }).kind,
+    outcomeOf({
+      tool: "stardew_plan_work",
+      answer: { programId: "plan_2", settled: false, nodes: [{ state: "running" }] },
+      outcomes,
+    }).kind,
     "not_measured",
   );
   assert.equal(
-    outcomeOf({ tool: "stardew_plan_work", answer: { programId: "plan_3", settled: false, nodes: [{ state: "pending" }] }, outcomes }).kind,
+    outcomeOf({
+      tool: "stardew_plan_work",
+      answer: { programId: "plan_3", settled: false, nodes: [{ state: "pending" }] },
+      outcomes,
+    }).kind,
     "changed",
   );
   assert.equal(outcomeOf({ tool: "stardew_plan_work", answer: undefined, outcomes }).kind, "not_measured");
   assert.equal(outcomeOf({ tool: "stardew_plan_work", answer: null, unreadable: true, outcomes }).kind, "not_measured");
   assert.equal(
-    outcomeOf({ tool: "stardew_express_emote", answer: executed("e1", "express_emote", "uncertain", "no_answer"), outcomes }).kind,
+    outcomeOf({
+      tool: "stardew_express_emote",
+      answer: executed("e1", "express_emote", "uncertain", "no_answer"),
+      outcomes,
+    }).kind,
     "refused",
   );
   assert.equal(REFUSED_STATES.includes("uncertain"), true);
@@ -155,8 +186,12 @@ test("a submission's outcome is decided by what its answer shows, and the unknow
 test("the answer is the object a tool result STARTS with, because the Host appends prose to some of them", () => {
   assert.deepEqual(leadingJson('{"state":"rejected"} A cutscene currently holds the farmhand.'), { state: "rejected" });
   assert.deepEqual(leadingJson('{"a":{"b":1}} trailing} brace'), { a: { b: 1 } });
-  assert.equal(leadingJson("<world-state> 世界（revision 8）"), null, "a prose observation carries no execution identity");
-  assert.equal(leadingJson('{ not json }'), null);
+  assert.equal(
+    leadingJson("<world-state> 世界（revision 8）"),
+    null,
+    "a prose observation carries no execution identity",
+  );
+  assert.equal(leadingJson("{ not json }"), null);
 });
 
 test("the nothing-changed table names a line of the Mod for every code, and that line mints it", () => {
@@ -177,7 +212,15 @@ test("ten empty turns of nineteen fail the gate, and the three numbers are print
   try {
     const lines = [];
     for (let index = 0; index < 9; index += 1) {
-      lines.push(turn([{ id: `w${String(index)}`, name: "stardew_plan_work", arguments: { script: `builder.cut_weeds({ x: ${String(index)}, y: 1 });` } }]));
+      lines.push(
+        turn([
+          {
+            id: `w${String(index)}`,
+            name: "stardew_plan_work",
+            arguments: { script: `builder.cut_weeds({ x: ${String(index)}, y: 1 });` },
+          },
+        ]),
+      );
       lines.push(
         result(
           `w${String(index)}`,
@@ -202,7 +245,10 @@ test("ten empty turns of nineteen fail the gate, and the three numbers are print
     const rendered = renderTurnWaste({ measurement, verdict, bundleRoot: root });
     assert.equal(rendered.failed, true);
     const text = rendered.lines.join("\n");
-    assert.match(text, /^turn_waste: empty turns 10 of 19 = 52\.6% \(every run in the population\) · refused resubmissions 0 · repeated identical reads 0$/mu);
+    assert.match(
+      text,
+      /^turn_waste: empty turns 10 of 19 = 52\.6% \(every run in the population\) · refused resubmissions 0 · repeated identical reads 0$/mu,
+    );
     assert.match(text, /^ {2}worst run: 2026-01-01T00-00-00-000Z-empty 10 of 19 = 52\.6%$/mu);
     assert.match(text, /^ {2}judged run: 2026-01-01T00-00-00-000Z-empty 10 of 19 = 52\.6% /mu);
     // THE RED CASE NAMES ITS MEMBERS: ten empty turns, each with the turn index and what was submitted.
@@ -222,10 +268,18 @@ test("a turn the artifacts cannot decide is printed as not_measured and kept out
   try {
     const lines = [
       turn([{ id: "a", name: "stardew_plan_work", arguments: { script: "builder.cut_weeds({ x: 1, y: 1 });" } }]),
-      result("a", "stardew_plan_work", programAnswer("plan_live", [{ nodeId: "n01", state: "succeeded", reasonCode: "weeds_cut" }])),
+      result(
+        "a",
+        "stardew_plan_work",
+        programAnswer("plan_live", [{ nodeId: "n01", state: "succeeded", reasonCode: "weeds_cut" }]),
+      ),
       // The run ended while this node was still running: the artifact says so, and the reading must not.
       turn([{ id: "b", name: "stardew_plan_work", arguments: { script: "builder.cut_weeds({ x: 2, y: 1 });" } }]),
-      result("b", "stardew_plan_work", { programId: "plan_cut", settled: false, nodes: [{ nodeId: "n01", state: "running" }] }),
+      result("b", "stardew_plan_work", {
+        programId: "plan_cut",
+        settled: false,
+        nodes: [{ nodeId: "n01", state: "running" }],
+      }),
       // A tool call whose result never reached the record.
       turn([{ id: "c", name: "stardew_observe", arguments: { limit: 3 } }]),
     ];
@@ -237,7 +291,10 @@ test("a turn the artifacts cannot decide is printed as not_measured and kept out
     assert.equal(measurement.turns.withSubmission, 3);
     assert.equal(measurement.empty.turns, 0, "neither undecidable turn may be counted as waste");
     assert.equal(measurement.notMeasured.submissions, 2);
-    assert.deepEqual(measurement.notMeasured.byCause, { "a node was still in flight when the run ended": 1, "no tool result": 1 });
+    assert.deepEqual(measurement.notMeasured.byCause, {
+      "a node was still in flight when the run ended": 1,
+      "no tool result": 1,
+    });
     const rendered = renderTurnWaste({ measurement, verdict: compareTurnWaste({ measurement }), bundleRoot: root });
     assert.match(rendered.lines.join("\n"), /^turn_waste_not_measured: 2 submission\(s\) /mu);
   } finally {
@@ -262,7 +319,11 @@ test("repeated reads need the same selection and no action between them", async 
       // Nine real actions after the reads, so the run is large enough to be the one the verdict judges.
       ...Array.from({ length: 9 }, (_, index) => [
         turn([{ id: `w${String(index)}`, name: "stardew_express_emote", arguments: { emote: "note" } }]),
-        result(`w${String(index)}`, "stardew_express_emote", executed(`y${String(index)}`, "express_emote", "succeeded", "emote_started")),
+        result(
+          `w${String(index)}`,
+          "stardew_express_emote",
+          executed(`y${String(index)}`, "express_emote", "succeeded", "emote_started"),
+        ),
       ]).flat(),
     ];
     await bundleOf(root, "2026-01-01T00-00-00-000Z-reads", { lines });
@@ -274,11 +335,30 @@ test("repeated reads need the same selection and no action between them", async 
     // The pair is named by TURN, not only by selection: `turn 2 (repeats turn 1)` is the shape a reader can find
     // in the session record, and the third read is not marked because an action happened in between.
     assert.deepEqual(measurement.newest.emptyTurns, [
-      { turn: 1, submissions: [{ cause: "no_receipt:stardew_observe", code: null, submitted: "stardew_observe", repeatsTurn: null }] },
-      { turn: 2, submissions: [{ cause: "no_receipt:stardew_observe", code: null, submitted: "stardew_observe", repeatsTurn: 1 }] },
-      { turn: 4, submissions: [{ cause: "no_receipt:stardew_observe", code: null, submitted: "stardew_observe", repeatsTurn: null }] },
+      {
+        turn: 1,
+        submissions: [
+          { cause: "no_receipt:stardew_observe", code: null, submitted: "stardew_observe", repeatsTurn: null },
+        ],
+      },
+      {
+        turn: 2,
+        submissions: [
+          { cause: "no_receipt:stardew_observe", code: null, submitted: "stardew_observe", repeatsTurn: 1 },
+        ],
+      },
+      {
+        turn: 4,
+        submissions: [
+          { cause: "no_receipt:stardew_observe", code: null, submitted: "stardew_observe", repeatsTurn: null },
+        ],
+      },
     ]);
-    const text = renderTurnWaste({ measurement, verdict: compareTurnWaste({ measurement }), bundleRoot: root }).lines.join("\n");
+    const text = renderTurnWaste({
+      measurement,
+      verdict: compareTurnWaste({ measurement }),
+      bundleRoot: root,
+    }).lines.join("\n");
     assert.match(
       text,
       /^ {4}no_receipt:stardew_observe 3: turn 1 stardew_observe · turn 2 stardew_observe \(repeats turn 1\) · turn 4 stardew_observe$/mu,
@@ -296,13 +376,29 @@ test("a refused resubmission is the SAME work after a refusal, and a later reque
       result(id, "stardew_plan_work", programAnswer(`plan_${id}`, nodes)),
     ];
     const refusedNodes = [
-      { nodeId: "n01", actionId: "move_to_tile", state: "rejected", reasonCode: "policy_identity_mismatch", tile: { x: 3, y: 12 } },
-      { nodeId: "n02", actionId: "enter_exit", state: "rejected", reasonCode: "policy_identity_mismatch", tile: { x: 3, y: 12 } },
+      {
+        nodeId: "n01",
+        actionId: "move_to_tile",
+        state: "rejected",
+        reasonCode: "policy_identity_mismatch",
+        tile: { x: 3, y: 12 },
+      },
+      {
+        nodeId: "n02",
+        actionId: "enter_exit",
+        state: "rejected",
+        reasonCode: "policy_identity_mismatch",
+        tile: { x: 3, y: 12 },
+      },
     ];
     const lines = [
       ...plan("p0", "builder.enter_exit({ x: 3, y: 12 });", refusedNodes),
       // The same two nodes, re-sent under a new program id: the same work, and the turn the refusal cost.
-      ...plan("p1", "builder.enter_exit({ x: 3, y: 12 });", refusedNodes.map((entry) => ({ ...entry, state: "succeeded", reasonCode: "enter_exit_completed" }))),
+      ...plan(
+        "p1",
+        "builder.enter_exit({ x: 3, y: 12 });",
+        refusedNodes.map((entry) => ({ ...entry, state: "succeeded", reasonCode: "enter_exit_completed" })),
+      ),
       // A refusal is not remembered once the world has moved: this emote is refused, the next one succeeds, and the
       // third is a new request rather than a retry.
       turn([{ id: "e1", name: "stardew_express_emote", arguments: { emote: "note" } }]),
@@ -320,7 +416,10 @@ test("a refused resubmission is the SAME work after a refusal, and a later reque
       ["program:enter_exit@3,12()|move_to_tile@3,12()", 1],
     ]);
     const rendered = renderTurnWaste({ measurement, verdict: compareTurnWaste({ measurement }), bundleRoot: root });
-    assert.match(rendered.lines.join("\n"), /^ {2}refused resubmission: program:enter_exit@3,12\(\)\|move_to_tile@3,12\(\) re-sent 1 time\(s\) while nothing had moved$/mu);
+    assert.match(
+      rendered.lines.join("\n"),
+      /^ {2}refused resubmission: program:enter_exit@3,12\(\)\|move_to_tile@3,12\(\) re-sent 1 time\(s\) while nothing had moved$/mu,
+    );
   } finally {
     await rm(root, { recursive: true, force: true });
   }
@@ -332,7 +431,13 @@ test("the gate entry prints this section for a healthy synthetic run, offenders 
     const lines = [];
     for (let index = 0; index < TURN_WASTE_POPULATION_FLOOR; index += 1) {
       lines.push(turn([{ id: `c${String(index)}`, name: "stardew_express_emote", arguments: { emote: "note" } }]));
-      lines.push(result(`c${String(index)}`, "stardew_express_emote", executed(`x${String(index)}`, "express_emote", "succeeded", "emote_started")));
+      lines.push(
+        result(
+          `c${String(index)}`,
+          "stardew_express_emote",
+          executed(`x${String(index)}`, "express_emote", "succeeded", "emote_started"),
+        ),
+      );
     }
     // Four read turns: a GREEN run still names them, because a share of 25% is exactly the reading a lane has to
     // decide whether to accept.
@@ -347,14 +452,20 @@ test("the gate entry prints this section for a healthy synthetic run, offenders 
       windowsHide: true,
       stdio: ["ignore", "pipe", "pipe"],
     });
-    assert.match(stdout, /^turn_waste_population: bundleRoot=.* bundles with a session record 1 · turns examined 16 /mu);
-    assert.match(stdout, /^turn_waste: empty turns 4 of 16 = 25\.0% \(every run in the population\) · refused resubmissions 0 · repeated identical reads 0$/mu);
-    assert.match(stdout, /^ {2}judged run: 2026-01-01T00-00-00-000Z-healthy 4 of 16 = 25\.0% /mu);
     assert.match(
       stdout,
-      /^ {2}empty turns of the judged run \(4 turn\(s\), 4 submission\(s\)\), by cause:$/mu,
+      /^turn_waste_population: bundleRoot=.* bundles with a session record 1 · turns examined 16 /mu,
     );
-    assert.match(stdout, /^ {4}no_receipt:stardew_observe 4: turn 13 stardew_observe · turn 14 stardew_observe · turn 15 stardew_observe · turn 16 stardew_observe$/mu);
+    assert.match(
+      stdout,
+      /^turn_waste: empty turns 4 of 16 = 25\.0% \(every run in the population\) · refused resubmissions 0 · repeated identical reads 0$/mu,
+    );
+    assert.match(stdout, /^ {2}judged run: 2026-01-01T00-00-00-000Z-healthy 4 of 16 = 25\.0% /mu);
+    assert.match(stdout, /^ {2}empty turns of the judged run \(4 turn\(s\), 4 submission\(s\)\), by cause:$/mu);
+    assert.match(
+      stdout,
+      /^ {4}no_receipt:stardew_observe 4: turn 13 stardew_observe · turn 14 stardew_observe · turn 15 stardew_observe · turn 16 stardew_observe$/mu,
+    );
     assert.match(stdout, /^turn_waste_ok runs=1 judged=0\.25 ceiling=0\.5$/mu);
   } finally {
     await rm(root, { recursive: true, force: true });
@@ -372,7 +483,10 @@ test("a bundle that names no session record is counted, not read as a zero", asy
     assert.equal(measurement.bundlesWithRecord, 0);
     assert.match(measurement.withoutRecord[0], /the bundle names no session record/u);
     assert.equal(compareTurnWaste({ measurement }).kind, "blocked");
-    assert.equal(renderTurnWaste({ measurement, verdict: compareTurnWaste({ measurement }), bundleRoot: root }).failed, false);
+    assert.equal(
+      renderTurnWaste({ measurement, verdict: compareTurnWaste({ measurement }), bundleRoot: root }).failed,
+      false,
+    );
   } finally {
     await rm(root, { recursive: true, force: true });
   }
@@ -400,7 +514,11 @@ test(
     // named in the printout, with the submission it made. A printout that silently drops one is worse than none.
     const text = renderTurnWaste({ measurement, verdict, bundleRoot: ROUND_99 }).lines.join("\n");
     for (const emptyTurn of measurement.newest.emptyTurns)
-      assert.equal(text.includes(`turn ${String(emptyTurn.turn)} `), true, `turn ${String(emptyTurn.turn)} is not named`);
+      assert.equal(
+        text.includes(`turn ${String(emptyTurn.turn)} `),
+        true,
+        `turn ${String(emptyTurn.turn)} is not named`,
+      );
     assert.equal(
       measurement.newest.emptyTurns.reduce((total, emptyTurn) => total + emptyTurn.submissions.length, 0),
       28,
@@ -417,7 +535,11 @@ test(
       .map((submission) => submission.code);
     assert.equal(codes.length, 14);
     assert.equal(new Set(codes).size, 11, "eleven distinct refusal codes, so the 14 are not one defect repeated");
-    assert.equal(codes.filter((code) => code.startsWith("plan_script_")).length, 5, "the Host's compiler refused five scripts");
+    assert.equal(
+      codes.filter((code) => code.startsWith("plan_script_")).length,
+      5,
+      "the Host's compiler refused five scripts",
+    );
     assert.equal(codes.filter((code) => code === "cutscene_active").length, 3);
     assert.equal(codes.filter((code) => code === "destination_access_indeterminate").length, 2);
     for (const code of codes) assert.equal(text.includes(code), true, `${code} is counted but not printed`);
@@ -459,10 +581,24 @@ test("a run at twice round99's share fails, and it names the turns that made it 
     const lines = [];
     for (let index = 0; index < 14; index += 1) {
       lines.push(turn([{ id: `w${String(index)}`, name: "stardew_express_emote", arguments: { emote: "note" } }]));
-      lines.push(result(`w${String(index)}`, "stardew_express_emote", executed(`x${String(index)}`, "express_emote", "succeeded", "emote_started")));
+      lines.push(
+        result(
+          `w${String(index)}`,
+          "stardew_express_emote",
+          executed(`x${String(index)}`, "express_emote", "succeeded", "emote_started"),
+        ),
+      );
     }
     for (let index = 0; index < 18; index += 1) {
-      lines.push(turn([{ id: `p${String(index)}`, name: "stardew_plan_work", arguments: { script: `builder.enter_exit({ x: ${String(index)}, y: 12 });` } }]));
+      lines.push(
+        turn([
+          {
+            id: `p${String(index)}`,
+            name: "stardew_plan_work",
+            arguments: { script: `builder.enter_exit({ x: ${String(index)}, y: 12 });` },
+          },
+        ]),
+      );
       lines.push(
         result(`p${String(index)}`, "stardew_plan_work", {
           programId: `plan_${String(index)}`,

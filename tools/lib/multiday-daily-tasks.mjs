@@ -74,9 +74,9 @@ const SCENARIO_TASK_ACTION_HINTS = Object.freeze({
   water_and_harvest: Object.freeze(["harvest_crop", "plant_seed", "water_crop"]),
   forage_and_trees: Object.freeze(["pickup_item", "shake_tree", "harvest_fruit_tree", "chop_tree"]),
   craft_and_place_machine: Object.freeze(["craft_item", "place_owned_object", "machine_inspect"]),
-  town_market: Object.freeze(["travel", "shop_purchase", "claim_mail_attachment"]),
+  town_market: Object.freeze(["enter_exit", "shop_purchase", "claim_mail_attachment"]),
   town_visit: Object.freeze([
-    "travel",
+    "enter_exit",
     "talk_to_npc",
     "npc_relationship",
     "interact_npc_with_item",
@@ -98,7 +98,7 @@ const SCENARIO_TASK_ACTION_HINTS = Object.freeze({
   // The way OUT, which is its own action and its own failure: round30 got into a shaft and could not leave, and no task had
   // ever asked for the exit ladder because there was nothing to ask for. A task that only names `enter_mine` measures entry.
   mine_ladder_to_depth: Object.freeze([
-    "travel",
+    "enter_exit",
     "navigate_to_destination",
     "enter_mine",
     "use_mine_ladder",
@@ -148,7 +148,7 @@ const SCENARIO_TASK_ACTION_HINTS = Object.freeze({
     "cut_grass",
     "break_resource_clump",
     "break_rock",
-    "travel",
+    "enter_exit",
     "shop_purchase",
     "chest_retrieve",
     "till_soil",
@@ -165,7 +165,7 @@ const SCENARIO_TASK_ACTION_HINTS = Object.freeze({
     "cut_weeds",
     "break_resource_clump",
     "break_rock",
-    "travel",
+    "enter_exit",
     "shop_purchase",
     "chest_retrieve",
     "till_soil",
@@ -602,7 +602,7 @@ export const TASK_PILLAR_ORDER = Object.freeze(["farm", "water", "mine"]);
  * `home_upgrade` IS NOT HERE, AND NOT ANYWHERE. It needs ten thousand gold and the carpenter, and nothing publishes whether the
  * house grew - so its criterion is a gap, and a day drawn from it can only ever read `unjudged`. A gap task is not a lean day,
  * it is a third of a run measuring nothing (`round93` spent a whole day on an entry one tile could satisfy; this is the same
- * arithmetic with a different cause). Its two actions, `travel` and `shop_purchase`, are named by tasks that are decidable.
+ * arithmetic with a different cause). Its two actions, `enter_exit` and `shop_purchase`, are named by tasks that are decidable.
  * </p>
  */
 export const TASK_ANY_TASKS = Object.freeze([
@@ -1014,7 +1014,7 @@ export const CROSS_DAY_SHAPES = Object.freeze([CROSS_DAY_SHAPE_ONCE, CROSS_DAY_S
  * (`judgeCrossDayContinuation`), and either alone is a different verdict, never a pass.
  *
  * `arrival` is declared per action because the map is published in a different evidence field by different actions
- * (`travel` and `enter_exit` both write `actual=<map>:x,y` - the two shapes `task-purpose.mjs`'s town row reads), and
+ * (`enter_exit` writes `actual=<map>:x,y` - the shape `task-purpose.mjs`'s town row reads), and
  * `standingField` is the second reading: a receipt may carry the observation it settled against, whose own `location`
  * is where she was standing. A visit is proved by either, so neither is a guess about a key name.
  */
@@ -1034,7 +1034,7 @@ export const CROSS_DAY_CONSTRAINT = Object.freeze({
   shape: CROSS_DAY_SHAPE_ONCE,
   subjectTokens: Object.freeze(["铁匠", "blacksmith"]),
   maps: Object.freeze(["Blacksmith"]),
-  arrival: Object.freeze({ actionIds: Object.freeze(["travel", "enter_exit"]), field: "actual" }),
+  arrival: Object.freeze({ actionIds: Object.freeze(["enter_exit"]), field: "actual" }),
   standingField: "observation.location",
   // THE POOL'S OWN OVERLAP, declared beside the constraint so a day that could produce the world half for its OWN
   // reason is named instead of counted. TWO KINDS, and the difference is real: `town_visit`'s criterion reads the MAP (an

@@ -133,12 +133,6 @@ export const STARDEW_ACTION_ADAPTERS = Object.freeze([
     ["destination"],
   ),
   actionAdapter(
-    "travel",
-    "Travel through a discovered warp",
-    "Use a live native warp from the current Stardew location.",
-    ["warp"],
-  ),
-  actionAdapter(
     "ride_minecart",
     "Ride a native minecart",
     "Ride one advertised native minecart objective from a live station tile; the Mod re-resolves the network, destination and price on the game thread.",
@@ -715,7 +709,6 @@ export const STARDEW_ACTION_TOOL_NAMES = {
   move_to_tile: "stardew_move_to_tile",
   equip_tool: "stardew_equip_tool",
   navigate_to_destination: "stardew_navigate_to_destination",
-  travel: "stardew_travel",
   shop_purchase: "stardew_shop_purchase",
   ride_minecart: "stardew_ride_minecart",
   select_mine_elevator_floor: "stardew_select_mine_elevator_floor",

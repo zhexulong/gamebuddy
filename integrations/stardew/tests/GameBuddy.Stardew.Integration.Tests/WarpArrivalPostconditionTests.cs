@@ -35,8 +35,8 @@ namespace GameBuddy.Stardew.Integration.Tests;
 /// <para>
 /// The cases drive the REAL request path against a headless world (the shape
 /// <c>EnterExitAdjacentExitRefusalTests.HeadlessWorld</c> established) and then hand the engine's landing back to the
-/// production postcondition. The site is the action: <c>travel</c> and <c>enter_exit</c> both end in
-/// <see cref="ExecutionManager.CompleteTravelAfterWarp"/> and both were tile-exact before this unit.
+/// production postcondition. The site is the action: the plain-warp half of <c>enter_exit</c> ends in
+/// <see cref="ExecutionManager.CompleteTravelAfterWarp"/>, and every warp was tile-exact before this unit.
 /// </para>
 /// </summary>
 [Collection(HeadlessGameWorld.Collection)]
@@ -44,24 +44,30 @@ public sealed class WarpArrivalPostconditionTests
 {
     private const string MovementActionsFile = "integrations/stardew/farmhandexecutioncontroller.movementactions.cs";
 
-    /// <summary>The declared tile is the map asset's; the engine lands elsewhere; the arrival is the arrival.</summary>
-    [Theory]
-    [InlineData("travel", "travel_completed")]
-    [InlineData("enter_exit", "enter_exit_completed")]
-    public void AWarpPostconditionNamesWhereTheEngineLands(string site, string completedCode)
+    /// <summary>
+    /// The declared tile is the map asset's; the engine lands elsewhere; the arrival is the arrival.
+    ///
+    /// ONE id, TWO TERMINALS: a tile that carries no door is the plain-warp half of `enter_exit`, so the terminal this
+    /// arrival mints is the warp's own (`travel_completed`). The door half mints `enter_exit_completed` from the same
+    /// postcondition and is driven by `EnterExitDoorGateTests`, whose world carries the door table this one does not.
+    /// </summary>
+    [Fact]
+    public void AWarpPostconditionNamesWhereTheEngineLands()
     {
         using var world = World.Create();
         world.AddWarp(4, 5, "Farm", 79, 17);
         world.PlaceActorAt(4, 5);
 
-        LocalExecutionReceipt accepted = world.Request(site, 4, 5);
+        LocalExecutionReceipt accepted = world.Request(4, 5);
         accepted.State.Should().Be(ExecutionState.Accepted, accepted.Evidence);
 
         // What `Game1.warpFarmer` does with a Farm entry from BusStop: the Farm map's own `BusStopEntry` (Game1.cs:9864).
         LocalExecutionReceipt settled = world.LandAndSettle("Farm", 78, 17);
 
         settled.State.Should().Be(ExecutionState.Succeeded, $"the engine's landing IS the arrival ({settled.Evidence})");
-        settled.ReasonCode.Should().Be(completedCode, settled.Evidence);
+        settled.ReasonCode.Should().Be(
+            "travel_completed",
+            "a plain warp tile mints the warp terminal under the one id ({settled.Evidence})");
         settled.Evidence.Should().Contain("expected=Farm:79,17", "the receipt still names the tile the map asset declared");
         settled.Evidence.Should().Contain("actual=Farm:78,17", "and the tile the engine actually landed her on");
     }
@@ -77,7 +83,7 @@ public sealed class WarpArrivalPostconditionTests
         world.AddWarp(4, 5, "Farm", 79, 17);
         world.PlaceActorAt(4, 5);
 
-        world.Request("travel", 4, 5).State.Should().Be(ExecutionState.Accepted);
+        world.Request(4, 5).State.Should().Be(ExecutionState.Accepted);
         LocalExecutionReceipt settled = world.LandAndSettle("ProbeBusStop", 78, 17);
 
         settled.State.Should().Be(ExecutionState.Uncertain);
@@ -90,7 +96,7 @@ public sealed class WarpArrivalPostconditionTests
     /// THE REACH IS STILL ENFORCED, which is the other half of declaring it.
     ///
     /// <para>
-    /// `travel` publishes `adjacent, 1` because its request path measures that distance (see
+    /// `enter_exit` publishes `adjacent, 1` because its request path measures that distance (see
     /// <c>TransitionTileIsResolvableSourceShapeTests.EveryTransitionDeclaresTheReachTheSharedRequestPathEnforces</c>), and
     /// a declaration that replaced the refusal with a walk would be the false precondition
     /// <c>TransportApproachWiringTests</c> warns about. So a body two tiles from the warp is still answered
@@ -105,7 +111,7 @@ public sealed class WarpArrivalPostconditionTests
         world.AddWarp(4, 5, "Farm", 79, 17);
         world.PlaceActorAt(6, 5);
 
-        LocalExecutionReceipt refused = world.Request("travel", 4, 5);
+        LocalExecutionReceipt refused = world.Request(4, 5);
 
         refused.State.Should().Be(ExecutionState.Rejected, refused.Evidence);
         refused.ReasonCode.Should().Be(
@@ -314,7 +320,7 @@ public sealed class WarpArrivalPostconditionTests
             Context.IsWorldReady.Should().BeTrue("the headless world must satisfy the readiness gate the body checks");
 
             var publication = FarmhandCapabilityPublication.Initial(
-                new HashSet<string>(StringComparer.Ordinal) { "travel", "enter_exit" });
+                new HashSet<string>(StringComparer.Ordinal) { "enter_exit" });
             world.Executions = new ExecutionManager(new DummyMonitor(), () => publication, executionScope: null);
             return world;
         }
@@ -326,16 +332,11 @@ public sealed class WarpArrivalPostconditionTests
         public void PlaceActorAt(int x, int y) => Game1.player.position.Set(new Vector2(x * 64 + 8, y * 64));
 
         /// <summary>The real request path of the site under test.</summary>
-        public LocalExecutionReceipt Request(string site, int sourceX, int sourceY)
+        public LocalExecutionReceipt Request(int sourceX, int sourceY)
         {
-            this.requestId = $"req_{site}_{sourceX}_{sourceY}";
+            this.requestId = $"req_{sourceX}_{sourceY}";
             long deadline = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds() + 30_000;
-            return site switch
-            {
-                "travel" => this.Executions.RequestLocalTravel(this.requestId, sourceX, sourceY, deadline),
-                "enter_exit" => this.Executions.RequestLocalEnterExit(this.requestId, sourceX, sourceY, deadline),
-                _ => throw new ArgumentOutOfRangeException(nameof(site), site, "no such transition site"),
-            };
+            return this.Executions.RequestLocalEnterExit(this.requestId, sourceX, sourceY, deadline);
         }
 
         /// <summary>

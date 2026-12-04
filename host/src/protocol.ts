@@ -1553,7 +1553,6 @@ export type ExecutionRequest = Readonly<{
     | "move_to_tile"
     | "navigate_to_destination"
     | "equip_tool"
-    | "travel"
     | "shop_purchase"
     | "ride_minecart"
     | "select_mine_elevator_floor"
@@ -3327,7 +3326,6 @@ export const EXECUTION_REQUEST_ARGUMENT_CEILING = 8;
 export const EXECUTION_REQUEST_DEADLINE_WINDOWS: Readonly<Record<ExecutionRequest["action"], number>> = Object.freeze({
   move_to_tile: 60_000,
   equip_tool: 60_000,
-  travel: 60_000,
   ride_minecart: 60_000,
   ride_bus: 60_000,
   select_mine_elevator_floor: 60_000,
@@ -3602,7 +3600,6 @@ export const EXECUTION_REQUEST_ARGUMENT_RULES = Object.freeze({
       withArg("tool", "not_a_tool"),
     ),
   ],
-  travel: [exactArgs(["x", "y"], "invalid_args"), warpSourceRow("invalid_warp_source")],
   shop_purchase: [
     exactArgs(["expectedTargetId", "expectedQualifiedItemId", "quantity"], "invalid_args"),
     targetRow("invalid_shop_target"),

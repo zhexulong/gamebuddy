@@ -42,7 +42,11 @@ internal sealed record LocalTravelSpec(
     long RouteRevision,
     long DeadlineMs,
     string? MinecartNetworkId = null,
-    string? MinecartDestinationId = null);
+    string? MinecartDestinationId = null,
+    // Whether the tile resolved as the map's own DOOR rather than as a plain warp: `enter_exit` serves both, and this bit
+    // is the only thing that decides which terminal its arrival mints (`enter_exit_completed` or `travel_completed`). It
+    // does NOT replace `Action`, which is still the action id every other transition in this record names.
+    bool DoorOwned = false);
 
 internal sealed record LocalSoilTillingSpec(
     string ExecutionId,

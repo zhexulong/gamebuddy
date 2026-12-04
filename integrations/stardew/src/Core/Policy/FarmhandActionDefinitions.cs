@@ -914,18 +914,17 @@ public static partial class FarmhandActionCatalog
     {
         E("move_to_tile", "movement_navigation", FarmhandActionHandlerGroup.Movement, TileA(null, null, "native_action_postcondition", ("x","integer"),("y","integer"))),
         E("equip_tool", "body_tools", FarmhandActionHandlerGroup.ResourceTools, new FarmhandActionDescriptor(new[] { new FarmhandActionArgument("tool", "string", ToolEnum) }, new Dictionary<string, string>(), EmbodiedActorResource, "write", "native_action_postcondition", "Game1.player.CurrentToolIndex"), FarmhandActionLifecycle.Published, "toolSlots"),
-        E("travel", "transport_warps", FarmhandActionHandlerGroup.Movement, Transition(), FarmhandActionLifecycle.Published, "warps"),
-        // Native 1.6 minecart travel is a distinct action, not a `travel`
-        // objective family. Both the Mod's execution parser and
-        // FarmhandExecutionAcceptance are exact-shape allow-lists with no
-        // optional-argument concept, so a second argument shape means a second
-        // action: `travel` stays {x,y} (one native warp at the source tile) and
-        // `ride_minecart` declares {x,y,expectedTargetId} where x,y is the
-        // minecart STATION tile and expectedTargetId selects one advertised
-        // (station, destination) ride. LiveVerified: the target-version
-        // native-local gate passed (fixtures/stardew/RUNBOOK.md) on the repaired
-        // fixture (scenario name + real UnlockCondition); publication review is
-        // still owed for the final `published` rung.
+        // Native 1.6 minecart travel is a distinct action, not a warp objective
+        // family. Both the Mod's execution parser and FarmhandExecutionAcceptance
+        // are exact-shape allow-lists with no optional-argument concept, so a
+        // second argument shape means a second action: `enter_exit` stays {x,y}
+        // (one native transition at the source tile) and `ride_minecart` declares
+        // {x,y,expectedTargetId} where x,y is the minecart STATION tile and
+        // expectedTargetId selects one advertised (station, destination) ride.
+        // LiveVerified: the target-version native-local gate passed
+        // (fixtures/stardew/RUNBOOK.md) on the repaired fixture (scenario name +
+        // real UnlockCondition); publication review is still owed for the final
+        // `published` rung.
         E("ride_minecart", "transport_warps", FarmhandActionHandlerGroup.Movement, MinecartRide() with { Approach = FarmhandActionApproachRequirement.Adjacent }, FarmhandActionLifecycle.LiveVerified, "minecartTargets"),
         // The bus has no reusable UI-free warp seam: its fare, the driver check,
         // the control freeze and the cutscene all live inside
@@ -1906,18 +1905,20 @@ E("enter_exit", "movement_navigation", FarmhandActionHandlerGroup.Movement, Tran
     /// <summary>
     /// A location transition whose coordinates name the door/warp SOURCE tile.
     ///
-    /// The two transition actions differ in ONE thing, and it is the native entry: `enter_exit` additionally goes
-    /// through the game's own door action (`GameLocation.checkAction`'s Warp family), while `travel` calls
-    /// `Game1.player.warpFarmer` itself. It is NOT a difference in reach - both run through
-    /// <c>RequestLocalDoorTransition</c>, whose gate is <c>Utility.tileWithinRadiusOfPlayer(sourceX, sourceY, 1,
-    /// Game1.player)</c>, and the only thing `doorOwned` decides is which word the same refusal carries
-    /// (`door_out_of_range` or `warp_out_of_range`).
+    /// ONE ACTION, TWO NATIVE ENTRIES. `enter_exit` resolves the map's own door when the tile carries one and the plain
+    /// warp otherwise, and the two differ in ONE thing, which is the native entry: a door additionally goes through the
+    /// game's own door action (`GameLocation.checkAction`'s Warp family), while a plain warp tile calls
+    /// `Game1.player.warpFarmer` itself. It is NOT a difference in reach - both run through <c>RequestLocalEnterExit</c>,
+    /// whose gate is <c>Utility.tileWithinRadiusOfPlayer(sourceX, sourceY, 1, Game1.player)</c> - and the only things
+    /// `doorOwned` decides are which word the same refusal carries (`door_out_of_range` or `warp_out_of_range`,
+    /// `door_not_available` or `warp_not_available`) and which terminal the arrival mints (`enter_exit_completed` or
+    /// `travel_completed`).
     ///
     /// <para>
-    /// SO BOTH DECLARE THE REACH THE HANDLER ENFORCES. `travel` declared nothing until round99, and the sentence that
-    /// justified it - "`travel` reaches `travel_completed` from wherever the actor stands" - was false of the code
-    /// beneath it: the shared gate refuses a wander from two tiles away with `warp_out_of_range`, because the body of
-    /// this Mod may not teleport across a map it could walk. Declaring nothing published
+    /// SO IT DECLARES THE REACH THE HANDLER ENFORCES. The plain-warp half declared nothing until round99, and the
+    /// sentence that justified it - "a warp reaches `travel_completed` from wherever the actor stands" - was false of
+    /// the code beneath it: the shared gate refuses a wander from two tiles away with `warp_out_of_range`, because the
+    /// body of this Mod may not teleport across a map it could walk. Declaring nothing published
     /// `approach_requirement_undeclared` (a value the caller cannot tell from "no constraint"), so the range existed
     /// only in the refusal - and the Host's own walk insertion reads this number
     /// (`body-program-script.ts#approachTilesOf`, which falls back to `0` when the surface states none) to decide
@@ -2264,7 +2265,6 @@ E("enter_exit", "movement_navigation", FarmhandActionHandlerGroup.Movement, Tran
         {
             ["move_to_tile"] = Effects(MovesActor("actor_position", "LocalMoveSpec")),
             ["equip_tool"] = None(FarmhandActionEffects.ActorBodyOnly),
-            ["travel"] = Effects(MovesActor("actor_location", "warpFarmer"), RequiresPlace("warp_source_of_this_map", "RequestLocalDoorTransition")),
             ["ride_minecart"] = Effects(MovesActor("actor_location", "MinecartWarp")),
             ["ride_bus"] = Effects(MovesActor("actor_location", "answerDialogue")),
             ["select_mine_elevator_floor"] = Effects(MovesActor("actor_location", "warpFarmer")),

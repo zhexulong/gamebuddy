@@ -83,7 +83,6 @@ export const TEST_MOD_REGISTRATIONS: readonly ActionRegistration[] = Object.free
     [
       ["move_to_tile", "movement_navigation"],
       ["equip_tool", "body_tools"],
-      ["travel", "transport_warps"],
       ["enter_exit", "movement_navigation"],
       ["till_soil", "farming_crops"],
       ["till_soil", "farming_crops"],

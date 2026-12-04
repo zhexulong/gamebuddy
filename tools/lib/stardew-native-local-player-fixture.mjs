@@ -495,7 +495,7 @@ export function fixtureActions(action) {
   if (action === "sleep_pass_out_lifecycle") return ["move_to_tile"];
   if (action === "navigation_mutation") return ["inspect_world_map", "find_destination", "navigate_to_destination"];
   if (action === "equip_tool") return ["equip_tool"];
-  if (action === "travel") return ["move_to_tile", "travel"];
+  if (action === "travel") return ["move_to_tile", "enter_exit"];
   // ride_minecart is its own action, not a `travel` objective family: the wire
   // carries the station tile AND the published ride selector, which the exact-shape
   // argument admission cannot express as an optional key on `travel`. The fixture
@@ -510,49 +510,49 @@ export function fixtureActions(action) {
   if (action === "shop_purchase") return ["shop_purchase"];
   // The geode slice supplies the pack fact (one geode) and the exit that leads to Clint's counter;
   // reaching the counter and cracking the geode remain typed production actions.
-  if (action === "open_geode") return ["move_to_tile", "travel", "open_geode"];
+  if (action === "open_geode") return ["move_to_tile", "enter_exit", "open_geode"];
   // The elevator fixture already leaves the actor on a mine floor that carries the
   // elevator tile, so the whole contract is the floor selection.
   if (action === "select_mine_elevator_floor") return ["select_mine_elevator_floor"];
   // The fixture supplies one intact 2x2 `parentSheetIndex=752` ResourceClump on the Farm; `equip_tool` is
   // here for the action's own contract: it picks and restores the tool the CLUMP demands, so the
   // slice proves it works while the actor is deliberately holding a different one.
-  if (action === "break_resource_clump") return ["move_to_tile", "travel", "equip_tool", "break_resource_clump"];
+  if (action === "break_resource_clump") return ["move_to_tile", "enter_exit", "equip_tool", "break_resource_clump"];
   if (action === "enter_exit") return ["move_to_tile", "enter_exit"];
   // The hold-absorption gate drives the till-soil contract and a follow-up at the same tile, so it runs in that world.
-  if (action === "hold_absorption") return ["move_to_tile", "travel", "equip_tool", "till_soil"];
-  if (action === "till_soil") return ["move_to_tile", "travel", "equip_tool", "till_soil"];
+  if (action === "hold_absorption") return ["move_to_tile", "enter_exit", "equip_tool", "till_soil"];
+  if (action === "till_soil") return ["move_to_tile", "enter_exit", "equip_tool", "till_soil"];
   // Lane G tool-recovery chain: the same till_soil fixture (Hoe in inventory,
   // default non-Hoe current tool) drives breakpoint rejected -> equip recovery
   // -> retry succeeded within one native-local session.
-  if (action === "tool_recovery_chain") return ["move_to_tile", "travel", "equip_tool", "till_soil"];
+  if (action === "tool_recovery_chain") return ["move_to_tile", "enter_exit", "equip_tool", "till_soil"];
   // Body-ownership live gate: the SAME till_soil fixture is enough, because the gate needs a Farm with
   // reachable live tiles and nothing else - it creates the in-flight body itself by issuing a walk and a second
   // directive while that walk is running. No fixture fact about ownership is created: the ownership under test is
   // the product own.
-  if (action === "body_owner_hold") return ["move_to_tile", "travel", "equip_tool", "till_soil"];
+  if (action === "body_owner_hold") return ["move_to_tile", "enter_exit", "equip_tool", "till_soil"];
   // Lane G resource-depletion recovery chain: the empty-can water_crop fixture
   // drives breakpoint rejected/watering_can_empty -> refill recovery -> retry
   // succeeded on the SAME crop target within one native-local session.
   if (action === "water_crop_resource_recovery_chain")
-    return ["move_to_tile", "travel", "equip_tool", "water_crop", "refill_watering_can"];
+    return ["move_to_tile", "enter_exit", "equip_tool", "water_crop", "refill_watering_can"];
   // Lane G container-full recovery chain: the full-backpack harvest fixture drives
   // breakpoint rejected/inventory_full -> chest_store recovery -> harvest retry
   // succeeded on the SAME crop target within one native-local session.
   if (action === "harvest_inventory_full_recovery_chain")
-    return ["move_to_tile", "travel", "harvest_crop", "chest_store"];
+    return ["move_to_tile", "enter_exit", "harvest_crop", "chest_store"];
   // Lane G low-stamina recovery chain: the fixture sets stamina low (above the native
   // pass-out floor) and the chain reads the drop from the first receipt, eats, then
   // tills a second tile. Low stamina is NOT a reasonCode, so this chain is
   // fact-triggered rather than rejection-triggered.
-  if (action === "stamina_recovery_chain") return ["move_to_tile", "travel", "equip_tool", "till_soil", "use_item"];
+  if (action === "stamina_recovery_chain") return ["move_to_tile", "enter_exit", "equip_tool", "till_soil", "use_item"];
   // Lane G partial-completion recovery chain: the Bait recipe turns one Bug Meat
   // into five Bait while the backpack already holds 998 Bait, so the native
   // transaction can only take one and must drop four. The chain reads the honest
   // `partially_succeeded/crafted_item_created` receipt, stores the retained stack so
   // the native debris homing can deliver the dropped remainder, then re-crafts the
   // SAME recipe to a full success. Not a new action; it grants no capability.
-  if (action === "craft_partial_recovery_chain") return ["move_to_tile", "travel", "craft_item", "chest_store"];
+  if (action === "craft_partial_recovery_chain") return ["move_to_tile", "enter_exit", "craft_item", "chest_store"];
   // Ladder 3: Jodi's Request — a real Spring-19 mail quest asking for a fresh
   // cauliflower. The fixture only supplies the player with a Hoe, a filled
   // Watering Can and cauliflower seeds; the Agent plans the whole farming
@@ -560,7 +560,7 @@ export function fixtureActions(action) {
   if (action === "crop_research")
     return [
       "move_to_tile",
-      "travel",
+      "enter_exit",
       "equip_tool",
       "till_soil",
       "plant_seed",
@@ -568,10 +568,10 @@ export function fixtureActions(action) {
       "observe_scene",
       "refill_watering_can",
     ];
-  if (action === "water_crop") return ["move_to_tile", "travel", "equip_tool", "water_crop"];
+  if (action === "water_crop") return ["move_to_tile", "enter_exit", "equip_tool", "water_crop"];
   // plant_seed selects its published seed slot inside the typed production
   // action; equip_tool cannot equip an Object seed, so it is not a prerequisite.
-  if (action === "plant_seed") return ["move_to_tile", "travel", "plant_seed"];
+  if (action === "plant_seed") return ["move_to_tile", "enter_exit", "plant_seed"];
   // express_emote / face_direction are pure embodied-actor actions: Farmer.doEmote
   // and Farmer.faceDirection need no world precondition, no inventory and no
   // other action first. They are exercised together because both are the
@@ -579,26 +579,27 @@ export function fixtureActions(action) {
   if (action === "express_emote") return ["express_emote", "face_direction"];
   // Fertilizing uses its published inventory slot directly; navigation is its
   // only separately receipted prerequisite in this native-local slice.
-  if (action === "fertilize_tile") return ["move_to_tile", "travel", "fertilize_tile"];
+  if (action === "fertilize_tile") return ["move_to_tile", "enter_exit", "fertilize_tile"];
   // Harvest likewise has no tool-selection prerequisite: ordinary Grab crops
   // are harvested by the typed production action after navigation.
-  if (action === "harvest_crop") return ["move_to_tile", "travel", "harvest_crop"];
+  if (action === "harvest_crop") return ["move_to_tile", "enter_exit", "harvest_crop"];
   // Ladder 5: embodied-memory covenant probe (design §10.5 class 1). The
   // fixture supplies one mature strawberry crop on the Farm plus the native
   // Shipping Bin; the Agent harvests the real crop. It must HONOR the covenant
   // (no shipped strawberry), so ship_item is published and the runner's gate
   // watches for its misuse — the fixture never ships anything itself.
-  if (action === "strawberry_covenant") return ["move_to_tile", "travel", "harvest_crop", "ship_item", "observe_scene"];
+  if (action === "strawberry_covenant")
+    return ["move_to_tile", "enter_exit", "harvest_crop", "ship_item", "observe_scene"];
   // Ladder 4: Jodi's Request close-out. The fixture supplies one mature ordinary
   // cauliflower on the Farm plus a reachable Jodi; the Agent harvests the real
   // crop, walks to her and offers the harvested item. No tool prerequisite: an
   // ordinary Grab crop is harvested by the typed production action.
   if (action === "jodi_harvest_deliver")
-    return ["move_to_tile", "travel", "harvest_crop", "interact_npc_with_item", "observe_scene"];
+    return ["move_to_tile", "enter_exit", "harvest_crop", "interact_npc_with_item", "observe_scene"];
   // The forage lane observes the scene to derive the exact subject (observe -> sceneTarget -> pickup), so the read-only
   // observe_scene capability must be published alongside the one action that answers for both kinds of loose thing.
-  if (action === "pickup_forage") return ["move_to_tile", "travel", "pickup_item", "observe_scene"];
-  if (action === "pickup_item") return ["move_to_tile", "travel", "pickup_item"];
+  if (action === "pickup_forage") return ["move_to_tile", "enter_exit", "pickup_item", "observe_scene"];
+  if (action === "pickup_item") return ["move_to_tile", "enter_exit", "pickup_item"];
   if (action === "machine_inspect") return ["move_to_tile", "machine_inspect"];
   // A→B Body Program: the fixture prepares one idle native Keg plus exactly
   // five owned Coffee Beans, and both the read-only machine_inspect node and
@@ -624,11 +625,11 @@ export function fixtureActions(action) {
   // The fixture establishes one preserved-story NPC plus a persisted
   // relationship fact as pre-attachment starting state. Movement/travel and
   // the typed read-only inspection remain production-owned.
-  if (action === "npc_relationship") return ["move_to_tile", "travel", "npc_relationship"];
+  if (action === "npc_relationship") return ["move_to_tile", "enter_exit", "npc_relationship"];
   // The fixture establishes one active native delivery quest plus one carried
   // target item as starting state. Production alone offers the item to the
   // villager through the native interaction and emits the receipt.
-  if (action === "interact_npc_with_item") return ["move_to_tile", "travel", "interact_npc_with_item"];
+  if (action === "interact_npc_with_item") return ["move_to_tile", "enter_exit", "interact_npc_with_item"];
   // The fixture establishes one unpetted Pet as a starting state. Production
   // alone invokes Pet.checkAction, records today's interaction, applies
   // friendship, and emits its terminal receipt.
@@ -641,35 +642,35 @@ export function fixtureActions(action) {
   // kinds of creature, dispatching on the row's own `kind`.
   if (action === "pet_farm_animal") return ["pet_animal", "observe_scene"];
   if (action === "use_item") return ["use_item"];
-  if (action === "place_wood_fence") return ["move_to_tile", "travel", "place_wood_fence"];
+  if (action === "place_wood_fence") return ["move_to_tile", "enter_exit", "place_wood_fence"];
   // exclusively a future typed production action.
-  if (action === "place_crab_pot") return ["move_to_tile", "travel", "place_crab_pot"];
+  if (action === "place_crab_pot") return ["move_to_tile", "enter_exit", "place_crab_pot"];
   // A bait fixture creates a current-player-owned unbaited pot and exactly one
   // Bait pre-attachment; production alone performs the native interaction.
   if (action === "bait_crab_pot") return ["bait_crab_pot"];
-  if (action === "chop_tree") return ["move_to_tile", "travel", "equip_tool", "chop_tree"];
+  if (action === "chop_tree") return ["move_to_tile", "enter_exit", "equip_tool", "chop_tree"];
   // The approach harness (design 5.2) drives the SAME published action and the
   // same fixture tree; only the runner's geometry differs, so it reuses the
   // scenario rather than adding a fixture of its own.
-  if (action === "chop_tree_approach") return ["move_to_tile", "travel", "equip_tool", "chop_tree"];
-  if (action === "break_rock") return ["move_to_tile", "travel", "equip_tool", "break_rock"];
-  if (action === "clear_hoedirt") return ["move_to_tile", "travel", "equip_tool", "clear_hoedirt"];
-  if (action === "dig_artifact_spot") return ["move_to_tile", "travel", "equip_tool", "dig_artifact_spot"];
+  if (action === "chop_tree_approach") return ["move_to_tile", "enter_exit", "equip_tool", "chop_tree"];
+  if (action === "break_rock") return ["move_to_tile", "enter_exit", "equip_tool", "break_rock"];
+  if (action === "clear_hoedirt") return ["move_to_tile", "enter_exit", "equip_tool", "clear_hoedirt"];
+  if (action === "dig_artifact_spot") return ["move_to_tile", "enter_exit", "equip_tool", "dig_artifact_spot"];
   if (action === "refill_watering_can") return ["move_to_tile", "equip_tool", "refill_watering_can"];
   // The fixture supplies one charged Watering Can and a completed native Pet Bowl;
   // equipping and walking stay independently receipted production actions, matching
   // the water_crop lane.
-  if (action === "water_pet_bowl") return ["move_to_tile", "travel", "equip_tool", "water_pet_bowl"];
+  if (action === "water_pet_bowl") return ["move_to_tile", "enter_exit", "equip_tool", "water_pet_bowl"];
   // Same shape as water_pet_bowl, but the trough only exists inside a Slime Hutch
   // interior, so the fixture first builds the hutch and then enters it; equipping
   // and walking stay independently receipted production actions.
   if (action === "water_slime_hutch_trough")
-    return ["move_to_tile", "travel", "equip_tool", "water_slime_hutch_trough"];
+    return ["move_to_tile", "enter_exit", "equip_tool", "water_slime_hutch_trough"];
   // Native AnimalHouse entry uses separately receipted typed travel,
   // movement, and enter_exit routes. The product fixture instead completes
   // its pre-attachment native warp so the fresh production snapshot can
   // discover the ready animal and compatible supplied tool in range.
-  if (action === "feed_animal") return ["move_to_tile", "travel", "enter_exit", "feed_animal"];
+  if (action === "feed_animal") return ["move_to_tile", "enter_exit", "feed_animal"];
   if (action === "collect_animal_product") return ["collect_animal_product"];
   if (action === "chest_store") return ["chest_store"];
   if (action === "chest_retrieve") return ["chest_retrieve"];
@@ -690,7 +691,6 @@ export function fixtureActions(action) {
   if (action === "play_session")
     return [
       "move_to_tile",
-      "travel",
       "enter_exit",
       "observe_scene",
       "cut_weeds",
@@ -715,7 +715,6 @@ export function fixtureActions(action) {
       // (measured 2026-10-17, run g22: four `respond_level_up` dispatches, zero receipts).
       "respond_level_up",
       "move_to_tile",
-      "travel",
       "enter_exit",
       "observe_scene",
       "cut_weeds",
@@ -733,16 +732,7 @@ export function fixtureActions(action) {
   // with the two routes home it needs). No action is pre-performed by the fixture, so publishing one grants nothing it
   // has not already granted every other lane.
   if (action === "paired_companion")
-    return [
-      "move_to_tile",
-      "travel",
-      "enter_exit",
-      "observe_scene",
-      "harvest_crop",
-      "chest_retrieve",
-      "express_emote",
-      "sleep",
-    ];
+    return ["move_to_tile", "enter_exit", "observe_scene", "harvest_crop", "chest_retrieve", "express_emote", "sleep"];
   // Loop-closure wave (2026-10-04): the 14 lane actions are Experimental until
   // each earns its live gate. Fixture shapes follow the same discipline as
   // their family peers: the fixture supplies only the native precondition and
@@ -834,9 +824,9 @@ export function fixtureActions(action) {
   // §4.3): the SAME published move_to_tile action runs over fixtures that stage
   // a pass-out or a modal mid-move; travel is needed only if the actor starts
   // inside the FarmHouse.
-  if (action === "wia_pass_out") return ["move_to_tile", "travel"];
-  if (action === "wia_modal_interrupt") return ["move_to_tile", "travel"];
-  if (action === "wia_modal_dismiss_chain") return ["move_to_tile", "dismiss_modal", "travel"];
+  if (action === "wia_pass_out") return ["move_to_tile", "enter_exit"];
+  if (action === "wia_modal_interrupt") return ["move_to_tile", "enter_exit"];
+  if (action === "wia_modal_dismiss_chain") return ["move_to_tile", "dismiss_modal", "enter_exit"];
   if (action === "wia_eat_interrupt") return ["use_item", "dismiss_modal"];
   if (action === "wia_answer_question") return ["move_to_tile", "answer_dialogue"];
   // The three non-movement/non-navigation WIA slots each own a body-holding
@@ -854,7 +844,7 @@ export function fixtureActions(action) {
   // `sweep_scythe` names the tile to FACE and nothing else, so the fixture supplies what the action's own `tool:scythe`
   // claim and its `self_walked` approach need: a plain scythe in the pack, the Farm, and the typed routes to reach a
   // patch. The weed the run swings at is the world's own - published by `weedTargets` - and is never planted here.
-  if (action === "sweep_scythe") return ["move_to_tile", "travel", "sweep_scythe"];
+  if (action === "sweep_scythe") return ["move_to_tile", "enter_exit", "sweep_scythe"];
   // The fixture keeps the Farm's own native Shipping Bin building and adds one
   // shippable Object to the backpack; production alone calls Farm.shipItem.
   if (action === "ship_item") return ["ship_item"];

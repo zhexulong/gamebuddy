@@ -69,7 +69,7 @@ internal static class PlaySessionPropFamilies
     internal static string TargetFamilyOf(string propFamily) => propFamily switch
     {
         Tree => TileTargetMint.TreeChopSourceTargets,
-        Forage => TileTargetMint.ForageTargets,
+        Forage => TileTargetMint.ItemTargets,
         Weed => TileTargetMint.WeedTargets,
         Grass => TileTargetMint.GrassTargets,
         Stone => TileTargetMint.RockSourceTargets,

@@ -781,21 +781,12 @@ internal sealed partial class ExecutionManager
     }
 
     /// <summary>
-    /// Requests a native warp from a structured source warp in the current
-    /// location. Only the Warped event can produce the authoritative travel
-    /// postcondition.
+    /// Requests a native transition from a structured source warp in the current
+    /// location: the map's own door when the tile carries one, otherwise the
+    /// plain warp at that tile. Only the Warped event can produce the
+    /// authoritative travel postcondition.
     /// </summary>
-    public LocalExecutionReceipt RequestLocalTravel(string requestId, int sourceX, int sourceY, long requestedDeadlineMs)
-    {
-        return this.RequestLocalDoorTransition(requestId, sourceX, sourceY, requestedDeadlineMs, false);
-    }
-
     public LocalExecutionReceipt RequestLocalEnterExit(string requestId, int sourceX, int sourceY, long requestedDeadlineMs)
-    {
-        return this.RequestLocalDoorTransition(requestId, sourceX, sourceY, requestedDeadlineMs, true);
-    }
-
-    private LocalExecutionReceipt RequestLocalDoorTransition(string requestId, int sourceX, int sourceY, long requestedDeadlineMs, bool isDoor)
     {
         if (this.BeginGuardedLocalExecution(requestId, out _, out string executionId, out long nowMs) is LocalExecutionReceipt guardRefusal)
             return guardRefusal;
@@ -805,7 +796,7 @@ internal sealed partial class ExecutionManager
         StardewValley.GameLocation location = Game1.player.currentLocation;
         Microsoft.Xna.Framework.Point doorPoint = new(sourceX, sourceY);
         (int X, int Y) actorTile = ((int)Game1.player.Tile.X, (int)Game1.player.Tile.Y);
-        StardewValley.Warp? doorWarp = isDoor ? ResolveDoorWarp(location, doorPoint) : null;
+        StardewValley.Warp? doorWarp = ResolveDoorWarp(location, doorPoint);
         StardewValley.Warp? warp = doorWarp ?? ResolveLocationWarp(location, sourceX, sourceY);
         bool doorOwned = doorWarp is not null;
         string adjacentApproach = string.Empty;
@@ -823,7 +814,7 @@ internal sealed partial class ExecutionManager
             if (AdjacentExitStep(exits, Game1.player) is { } step)
             {
                 doorPoint = new Microsoft.Xna.Framework.Point(step.X, step.Y);
-                doorWarp = isDoor ? ResolveDoorWarp(location, doorPoint) : null;
+                doorWarp = ResolveDoorWarp(location, doorPoint);
                 warp = doorWarp ?? ResolveLocationWarp(location, step.X, step.Y);
                 doorOwned = doorWarp is not null;
                 if (warp is not null && warp.TargetName is not null and not "")
@@ -835,7 +826,7 @@ internal sealed partial class ExecutionManager
                     requestId,
                     executionId,
                     ExecutionState.Rejected,
-                    isDoor ? "door_not_available" : "warp_not_available",
+                    doorOwned ? "door_not_available" : "warp_not_available",
                     DescribeExitRefusal((sourceX, sourceY), location.warps.Count, actorTile, exits)
                         + ";" + DescribeDoorAtTile(location, sourceX, sourceY));
         }
@@ -873,7 +864,7 @@ internal sealed partial class ExecutionManager
         LocalTravelSpec specification = new(
             executionId,
             requestId,
-            isDoor ? "enter_exit" : "travel",
+            "enter_exit",
             location.NameOrUniqueName,
             sourceX,
             sourceY,
@@ -881,7 +872,8 @@ internal sealed partial class ExecutionManager
             warp.TargetX,
             warp.TargetY,
             this.revision,
-            requestedDeadlineMs);
+            requestedDeadlineMs,
+            DoorOwned: doorOwned);
 
         // enter_exit runs the game's own door entry instead of a bare warpFarmer.
         // `getWarpFromDoor` only RESOLVES a door into a Warp; every door gate
@@ -945,11 +937,11 @@ internal sealed partial class ExecutionManager
             executionId,
             ExecutionState.Accepted,
             "accepted",
-            isDoor
+            doorOwned
                 ? $"source={specification.SourceLocation}:{sourceX},{sourceY};target={specification.TargetLocation}:{specification.TargetX},{specification.TargetY};entry={entry}{adjacentApproach}"
                 : $"source={specification.SourceLocation}:{sourceX},{sourceY};target={specification.TargetLocation}:{specification.TargetX},{specification.TargetY}{adjacentApproach}");
         // A native door entry already ran Game1.warpFarmer; only a plain record
-        // (travel, an edge warp, or a door the click path does not own) warps here.
+        // (an edge warp, or a door the click path does not own) warps here.
         if (!doorOwned)
             Game1.player.warpFarmer(warp);
         return accepted;
@@ -1469,7 +1461,7 @@ internal sealed partial class ExecutionManager
         ExecutionState state = locationMatches && tileMatches ? ExecutionState.Succeeded : ExecutionState.Uncertain;
         string reasonCode = locationMatches && tileMatches
             ? specification.Action == "enter_exit"
-                ? "enter_exit_completed"
+                ? specification.DoorOwned ? "enter_exit_completed" : "travel_completed"
                 : specification.Action == "ride_minecart"
                     ? "minecart_ride_completed"
                     : specification.Action == "enter_mine"
@@ -1484,7 +1476,7 @@ internal sealed partial class ExecutionManager
                                         ? "mine_left"
                                         : "travel_completed"
             : specification.Action == "enter_exit"
-                ? "enter_exit_postcondition_mismatch"
+                ? specification.DoorOwned ? "enter_exit_postcondition_mismatch" : "travel_postcondition_mismatch"
                 : specification.Action == "ride_minecart"
                     ? "minecart_ride_postcondition_mismatch"
                     : specification.Action == "enter_mine"

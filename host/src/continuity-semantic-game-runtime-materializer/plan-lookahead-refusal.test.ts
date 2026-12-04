@@ -261,7 +261,7 @@ test("a_plan_is_not_composed_ahead_of_a_programme_in_flight: a movement leg with
       .filter((actionId) => lookaheadIneligibility({ actionId }) === undefined)
       .sort();
     assert.ok(
-      residual.includes("move_to_tile") && residual.includes("travel"),
+      residual.includes("move_to_tile") && residual.includes("enter_exit"),
       `a movement leg must be in the residual this rule names: got ${residual.join(", ")}`,
     );
     console.log(

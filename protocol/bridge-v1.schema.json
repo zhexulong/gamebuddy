@@ -6888,7 +6888,6 @@
               "action": {
                 "enum": [
                   "move_to_tile",
-                  "travel",
                   "enter_exit",
                   "till_soil"
                 ]
@@ -7567,7 +7566,6 @@
             "move_to_tile",
             "navigate_to_destination",
             "equip_tool",
-            "travel",
             "ride_minecart",
             "shop_purchase",
             "select_mine_elevator_floor",

@@ -1806,7 +1806,7 @@ function hasMinecartRideCompletionEvidence(detail: string): boolean {
   return warpPostconditionHolds(evidence);
 }
 
-/** The Warped postcondition both `travel` and `ride_minecart` share. */
+/** The Warped postcondition `enter_exit` and `ride_minecart` share. */
 function warpPostconditionHolds(evidence: Readonly<Record<string, string>>): boolean {
   const expected = parseWarpDestination(evidence.expected);
   const actual = parseWarpDestination(evidence.actual);
@@ -3582,14 +3582,14 @@ export const STARDEW_COMPLETION_CONTRACTS = Object.freeze({
     // radius both of them are bounded by.
     return claim.reasonCode === "target_reached" && hasMoveToTileCompletionEvidence(claim.detail);
   },
-  travel: (claim) => {
-    return claim.reasonCode === "travel_completed" && hasDoorTransitionCompletionEvidence(claim.detail);
+  enter_exit: (claim) => {
+    // ONE id, TWO TERMINALS: the tile a caller names is the map's own DOOR or a plain warp, and the Mod mints
+    // `enter_exit_completed` for the first and `travel_completed` for the second. Both are the same Warped
+    // postcondition, so one shape reads both - and a receipt carrying the other half's terminal is still this action's.
+    return claim.reasonCode === "enter_exit_completed" && hasDoorTransitionCompletionEvidence(claim.detail);
   },
   ride_minecart: (claim) => {
     return claim.reasonCode === "minecart_ride_completed" && hasMinecartRideCompletionEvidence(claim.detail);
-  },
-  enter_exit: (claim) => {
-    return claim.reasonCode === "enter_exit_completed" && hasDoorTransitionCompletionEvidence(claim.detail);
   },
   navigate_to_destination: (claim) => {
     return claim.reasonCode === "navigation_completed" && hasNavigationCompletionEvidence(claim.detail);

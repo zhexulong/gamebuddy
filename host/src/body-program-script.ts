@@ -636,28 +636,29 @@ function planNodeId(prefix: string, position: number): string {
 }
 
 /**
- * The two location transitions whose `x`/`y` name a door or warp SOURCE tile the body must already be beside, and which
- * do not walk there themselves.
+ * The one location transition whose `x`/`y` names a door or warp SOURCE tile the body must already be beside, and which
+ * does not walk there itself.
  *
- * Why the compiler writes the walk: the Mod gates BOTH actions on the actor's distance from the named tile
- * (`farmhandexecutioncontroller.movementactions.cs:478`, answered as `door_out_of_range` / `warp_out_of_range`), and
- * neither walks - `travel` and `enter_exit` resolve the warp and drive the transition, while `move_to_tile` is the Mod's
- * one action that moves the body. Measured 2026-10-25: the companion submitted a one-node `enter_exit(3,12)` from its
- * bed and was refused, then added `move_to_tile(3,11)` on its second attempt and succeeded. The walk was never a choice
- * the author should have had to make, and every round trip spent learning it is one the plan did not need.
+ * Why the compiler writes the walk: the Mod gates that transition on the actor's distance from the named tile
+ * (`farmhandexecutioncontroller.movementactions.cs:478`, answered as `door_out_of_range` / `warp_out_of_range`), and it
+ * does not walk - `enter_exit` resolves the door or the plain warp tile and drives the transition, while `move_to_tile`
+ * is the Mod's one action that moves the body. Measured 2026-10-25: the companion submitted a one-node
+ * `enter_exit(3,12)` from its bed and was refused, then added `move_to_tile(3,11)` on its second attempt and succeeded.
+ * The walk was never a choice the author should have had to make, and every round trip spent learning it is one the plan
+ * did not need.
  *
  * The walk is prepended rather than required of the author because reachability is the Mod's answer, not the
  * compiler's: a door tile with no route is refused by the walk step with `no_native_path`, which names what is in the
  * way, where the transition's own refusal would only say the body is far from a tile it named correctly.
  *
- * TWO READERS, ONE FACT - these are the two actions that MOVE THE ACTOR TO ANOTHER MAP. The walk above is the first
+ * TWO READERS, ONE FACT - this is the one action that MOVES THE ACTOR TO ANOTHER MAP. The walk above is the first
  * reading; the second is what a refused one costs the rest of a script (`emitPlanNode`): every later call of the same
  * script was written against the map the transition leads to, and one compile holds one snapshot of one map.
  *
  * Exported so the gates read THIS declaration instead of a second hand-written copy: `check-plan-legal-fixpoint.mjs`
  * measures what one refused call costs, and a transition's refusal is the one that costs the steps after it.
  */
-export const TRANSITION_SOURCE_PLAN_ACTION_IDS: readonly string[] = Object.freeze(["enter_exit", "travel"]);
+export const TRANSITION_SOURCE_PLAN_ACTION_IDS: readonly string[] = Object.freeze(["enter_exit"]);
 
 /**
  * The places whose verdict the MOD publishes on the snapshot, by the place `requires_place` names, and the reading that

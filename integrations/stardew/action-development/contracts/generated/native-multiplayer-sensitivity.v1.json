@@ -51,7 +51,6 @@
   "declaredActionIds": [
     "move_to_tile",
     "equip_tool",
-    "travel",
     "ride_minecart",
     "ride_bus",
     "select_mine_elevator_floor",
@@ -176,21 +175,6 @@
         {
           "kind": "mod_owned",
           "authority": "Farmer.CurrentToolIndex",
-          "sensitivity": "mp-insensitive"
-        }
-      ],
-      "admission": {
-        "verdict": "admits_multiplayer"
-      },
-      "requiredLiveTopology": "single_player_native_companion"
-    },
-    {
-      "actionId": "travel",
-      "lifecycle": "published",
-      "seams": [
-        {
-          "kind": "mod_owned",
-          "authority": "StardewBodyController",
           "sensitivity": "mp-insensitive"
         }
       ],

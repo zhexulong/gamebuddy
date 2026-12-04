@@ -2402,7 +2402,7 @@ private static bool IsValidBodyProgramEvent(BridgeBodyProgramEvent? @event) => @
 
     public static string[]? ExecutionArgumentProperties(string? action) => action switch
     {
-            "move_to_tile" or "enter_exit" or "travel" => new[] { "x", "y" },
+            "move_to_tile" or "enter_exit" => new[] { "x", "y" },
             // till_soil names the tile AND the tool charge one native use covers. `charge` is required rather than
             // optional: `BodyProgramVerifier.ArgumentsMatch` demands exact arity, so an optional argument is not
             // expressible, and `0` is the spelling for "this tile only".
