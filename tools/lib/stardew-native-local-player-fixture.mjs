@@ -683,7 +683,9 @@ export function fixtureActions(action) {
   // own bin position; the fixture only enables the island house upgrade and
   // places the actor beside the bin.
   if (action === "ship_item_island") return ["ship_item"];
-  if (action === "chop_tree") return ["equip_tool", "chop_tree"];
+  // The stump lane drives the SAME action id: chop_stump retired into chop_tree, which answers for both phases of one
+  // treeChopSourceTargets row. The lane keeps its own name because its world is a felled tree.
+  if (action === "chop_tree_stump") return ["equip_tool", "chop_tree"];
   if (action === "clear_tree_sapling" || action === "harvest_tree_moss" || action === "plant_sapling") return [action];
   if (action === "cut_weeds") return ["equip_tool", "cut_weeds"];
   if (action === "play_session")
@@ -1076,6 +1078,7 @@ export function fixtureScenario(actions, action) {
   if (actions.includes("place_wood_fence")) return "native_place_wood_fence_v1";
   if (actions.includes("bait_crab_pot")) return "native_bait_crab_pot_v1";
   if (actions.includes("place_crab_pot")) return "native_place_crab_pot_v1";
+  if (actions.includes("chop_tree") && action.includes("stump")) return "native_chop_stump_v1";
   if (actions.includes("chop_tree")) return "native_chop_tree_source_v1";
   if (actions.includes("break_rock")) return "native_break_rock_source_v1";
   if (actions.includes("clear_hoedirt")) return "native_clear_hoedirt_v1";
@@ -1088,7 +1091,6 @@ export function fixtureScenario(actions, action) {
   if (actions.includes("collect_animal_product")) return "native_collect_animal_product_v1";
   if (actions.includes("chest_store")) return "native_chest_store_v1";
   if (actions.includes("chest_retrieve")) return "native_chest_retrieve_v1";
-  if (actions.includes("chop_tree")) return "native_chop_stump_v1";
   if (actions.includes("clear_tree_sapling")) return "native_clear_tree_sapling_v1";
   if (actions.includes("harvest_tree_moss")) return "native_harvest_tree_moss_v1";
   for (const id of ["plant_sapling", "cut_weeds", "cut_grass"]) if (actions.includes(id)) return `native_${id}_v1`;
