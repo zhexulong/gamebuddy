@@ -130,6 +130,13 @@
     {
       "rule": "generic-tools-must-not-depend-on-game-tools",
       "severity": "warn",
+      "from": "tools/lib/paired-companion-multiday.test.mjs",
+      "to": "tools/run-stardew-native-local-player-paired-companion-live-run.mjs",
+      "reason": "read-only import of the CLI's option reader (`readPairedOptions`) from a test of the same run's helpers; the edge predates this unit and the structural fix is to publish the option reader from `tools/lib/` so a test need not reach the command module"
+    },
+    {
+      "rule": "generic-tools-must-not-depend-on-game-tools",
+      "severity": "warn",
       "from": "tools/lib/task-purpose.mjs",
       "to": "gates/stardew/audit-stardew-clearing-vocabulary.mjs"
     },
@@ -330,6 +337,13 @@
       "severity": "warn",
       "from": "tools/live-run/game/launch-ladder-live.mjs",
       "to": "tools/lib/stardew-mod-folder.mjs"
+    },
+    {
+      "rule": "generic-tools-must-not-depend-on-game-tools",
+      "severity": "warn",
+      "from": "tools/live-run/game/paired-session-speech-gate.test.mjs",
+      "to": "tools/run-stardew-native-local-player-paired-companion-live-run.mjs",
+      "reason": "the same read-only option reader, from the speech gate's test; recorded rather than fixed here because the fix is the same one as the row above and belongs with it"
     },
     {
       "rule": "generic-tools-must-not-depend-on-game-tools",
@@ -624,6 +638,20 @@
       "severity": "error",
       "from": "tools/harvest-stardew-receipts.mjs",
       "to": "host/dist-test/stardew-receipt-corpus.js"
+    },
+    {
+      "rule": "tools-must-not-import-disposable-host-test-artifacts",
+      "severity": "error",
+      "from": "tools/lib/paired-companion-session-continuity.mjs",
+      "to": "host/dist-test/composition/companion-session-reflection.js",
+      "reason": "same shape the baseline already carries for `tools/lib/task-purpose.mjs` and `tools/harvest-stardew-receipts.mjs`: the reader needs the Host's own decision function, not a copy of it. The structural fix is a tools-owned module the Host imports, and it is not this unit"
+    },
+    {
+      "rule": "tools-must-not-import-disposable-host-test-artifacts",
+      "severity": "error",
+      "from": "tools/lib/paired-companion-session-continuity.mjs",
+      "to": "host/dist-test/runtime-identity.js",
+      "reason": "the second reading from the same module, recorded for the same reason and with the same structural fix"
     },
     {
       "rule": "tools-must-not-import-disposable-host-test-artifacts",
