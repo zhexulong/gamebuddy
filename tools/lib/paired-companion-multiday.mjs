@@ -18,13 +18,21 @@ export function parsePairedDaysOption(raw) {
 /**
  * Selects the daily task for a paired multi-day run.
  * Days 1-2 keep the standard `dayTaskSchedule` openings (farm, then water); when the run covers >= 4 days,
- * Day 3 schedules `mine_ladder_to_depth` (Save Day 6, after Day 5's landslide clears) and Day 4 schedules
- * `run_the_machines` (Keg coffee brewing + Furnace smelting).
+ * Day 3 schedules `mine_ladder_to_depth` (Save Day 6, after Day 5's landslide clears).
+ *
+ * DAY 4 IS `craft_and_place_machine`, NOT `run_the_machines`, AND THAT IS A FACT ABOUT THE WORLD. `run_the_machines`
+ * needs a machine to stand somewhere; measured 2026-12-04 on the paired fixture save, `machineTargets` was empty in all
+ * 3864 snapshots of a four-day run, so the day could not be done by anyone - the companion said so herself ("我在地里转
+ * 了两圈，小桶和熔炉的影儿都没瞅见，你昨天把它们搁哪片了？") and the day was judged `not_achieved` with
+ * `never attempted machine_load, machine_collect_output`. `craft_and_place_machine` asks for the same machine work out
+ * of material the world DOES hold - its criterion is craft, then place, then LOAD - and it leaves a machine standing, so
+ * `run_the_machines` becomes achievable on the day after it (day 5, when the run is long enough to have one).
  */
 export function pairedTaskForDay({ dayOf, runOffset = 0, totalDays = PAIRED_DEFAULT_DAYS }) {
   const schedule = dayTaskSchedule({ runOffset, judgesAPublishedFact: () => true });
   if (totalDays >= 4 && dayOf === 3) return "mine_ladder_to_depth";
-  if (totalDays >= 4 && dayOf === 4) return "run_the_machines";
+  if (totalDays >= 4 && dayOf === 4) return "craft_and_place_machine";
+  if (totalDays >= 5 && dayOf === 5) return "run_the_machines";
   return schedule(dayOf);
 }
 

@@ -30,11 +30,20 @@ test("readPairedOptions parses --days and GAMEBUDDY_PAIRED_DAYS", async () => {
   }
 });
 
-test("pairedTaskForDay schedules farm, water, mining, and machine brewing across 4 days", () => {
+test("pairedTaskForDay schedules farm, water, mining, and a machine the world can actually make", () => {
   assert.equal(pairedTaskForDay({ dayOf: 1, runOffset: 0, totalDays: 4 }), "clear_and_plant_long_patch");
   assert.equal(pairedTaskForDay({ dayOf: 2, runOffset: 0, totalDays: 4 }), "a_fish_from_the_water");
   assert.equal(pairedTaskForDay({ dayOf: 3, runOffset: 0, totalDays: 4 }), "mine_ladder_to_depth");
-  assert.equal(pairedTaskForDay({ dayOf: 4, runOffset: 0, totalDays: 4 }), "run_the_machines");
+  // DAY 4 IS THE MACHINE SHE CAN MAKE, NOT THE ONE SHE CANNOT FIND. The fixture save holds no keg and no furnace -
+  // `machineTargets` was empty in all 3864 snapshots of the 2026-12-04 four-day run, so `run_the_machines` was a task
+  // nobody could do ("我在地里转了两圈，小桶和熔炉的影儿都没瞅见"). `craft_and_place_machine` asks for craft -> place ->
+  // load out of material the world holds, and leaves a machine standing for the day after.
+  assert.equal(pairedTaskForDay({ dayOf: 4, runOffset: 0, totalDays: 4 }), "craft_and_place_machine");
+});
+
+test("run_the_machines needs a day AFTER the machine was placed, so it is scheduled on day five", () => {
+  assert.equal(pairedTaskForDay({ dayOf: 4, runOffset: 0, totalDays: 5 }), "craft_and_place_machine");
+  assert.equal(pairedTaskForDay({ dayOf: 5, runOffset: 0, totalDays: 5 }), "run_the_machines");
 });
 
 test("crossCoopNight ignores earlier nights' sleep receipts and matches current seq", async () => {
