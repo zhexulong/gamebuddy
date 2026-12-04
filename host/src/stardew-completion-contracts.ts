@@ -1479,10 +1479,20 @@ function hasBreakRockSourceDamageEvidence(detail: string): boolean {
  * are addressed by identity, so the settlement has to name the identity it found gone, and `named_tile` is the tile that
  * identity stood on.
  */
+/**
+ * The four clauses of a settlement that names an identity the world no longer holds:
+ * `target;named_tile;tile=none;settled_by`.
+ *
+ * EXPORTED BECAUSE TWO CONTRACTS OWE IT: the shared settlement predicate below and the tree contracts' own gone-limb both
+ * read exactly this list (`check-closed-vocabulary-seams` named the second copy). `target` is the OPAQUE ID the request
+ * carried, `named_tile` is the tile it stood on, `tile` must be `none`, and `settled_by` names the family.
+ */
+export const GONE_SOURCE_SETTLEMENT_KEYS = Object.freeze(["target", "named_tile", "tile", "settled_by"] as const);
+
 function hasGoneSourceSettlementCompletionEvidence(detail: string, settledBy: string): boolean {
   return declaredCompletionEvidence(
     detail,
-    ["target", "named_tile", "tile", "settled_by"],
+    GONE_SOURCE_SETTLEMENT_KEYS,
     (evidence) =>
       hasOpaqueIdEvidenceValue(evidence.target) &&
       hasTileEvidenceValue(evidence.named_tile) &&
