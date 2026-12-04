@@ -608,7 +608,7 @@
         "label": "Pick Up Stardew Forage or Item Drop",
         "targetKinds": [
           "forage",
-          "item_drop"
+          "item"
         ]
       },
       {
@@ -1384,7 +1384,7 @@
         },
         "label": "Place an owned object",
         "targetKinds": [
-          "world_object"
+          "placement_candidate"
         ]
       },
       {

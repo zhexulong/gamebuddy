@@ -185,7 +185,7 @@ public static class FarmhandActionPresentationCatalog
                 ["horse"]),
             ["place_owned_object"] = new FarmhandActionPresentation(
                 @"Place an owned object",
-                ["world_object"]),
+                ["placement_candidate"]),
             ["remove_placed_item"] = new FarmhandActionPresentation(
                 @"Remove a placed object",
                 ["world_object"]),
@@ -230,7 +230,7 @@ public static class FarmhandActionPresentationCatalog
                 ["door", "building_entrance"]),
             ["pickup_item"] = new FarmhandActionPresentation(
                 @"Pick Up Stardew Forage or Item Drop",
-                ["forage", "item_drop"]),
+                PickupSubjectKind.Published),
             ["refill_watering_can"] = new FarmhandActionPresentation(
                 @"Refill Stardew Watering Can",
                 ["watering_can", "water_source", "inventory_slot"]),
