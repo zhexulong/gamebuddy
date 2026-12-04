@@ -2818,3 +2818,65 @@ test("sleep: multiplayer_client confirms day_advanced via counter authority even
     "multiplayer_client whose day/days counters did not advance by +1 must still be refused",
   );
 });
+
+/**
+ * ROUND 11's WATER REFUSALS, as the two settlements they should have been.
+ *
+ * <p>
+ * `multiplayer-loop-4b46f215` refused `water_crop` twenty-four times and twenty-three of them came 45-50 seconds after her
+ * OWN success on the same tile; the row had published `watered: true` the whole time. Watering an already-watered crop
+ * leaves the postcondition true, so the settlement terminal is the outcome - the hoe's `soil_already_tilled` is the same
+ * answer and is judged the same way. These cases pin both halves: the accepted settlement, and the identical receipt with
+ * the engine flag swapped, which must stay refused because then nothing proves the tile held the outcome.
+ * </p>
+ */
+const WATER_SETTLEMENTS = Object.freeze([
+  Object.freeze({
+    reasonCode: "crop_already_watered",
+    settledBy: "engine_flag:hoedirt=iswatered",
+  }),
+  Object.freeze({
+    reasonCode: "crop_needs_no_water",
+    settledBy: "engine_flag:hoedirt.needsWatering=false",
+  }),
+]);
+
+test("round11: a crop that already held the water outcome is complete, not refused", () => {
+  for (const settlement of WATER_SETTLEMENTS) {
+    const detail = `location=Farm;target=53,18;before_watered=true;settled_by=${settlement.settledBy}`;
+    assert.deepEqual(
+      judgeStardewCompletionEvidence("water_crop", {
+        state: "succeeded",
+        reasonCode: settlement.reasonCode,
+        evidence: { detail },
+      }),
+      { accepted: true, refusal: null },
+      `${settlement.reasonCode} says the tile already held the outcome: ${detail}`,
+    );
+  }
+});
+
+test("round11: the same terminal with the wrong engine flag is refused, so the settlement is not a rubber stamp", () => {
+  // THE NEGATIVE HALF. Without it, `crop_already_watered` would accept a receipt that proves nothing about the tile, and
+  // the settlement would become a code the Mod can claim without reading the engine.
+  for (const settlement of WATER_SETTLEMENTS) {
+    assert.equal(
+      judgeStardewCompletionEvidence("water_crop", {
+        state: "succeeded",
+        reasonCode: settlement.reasonCode,
+        evidence: { detail: "location=Farm;target=53,18;before_watered=true;settled_by=engine_flag:hoedirt=guessed" },
+      }).accepted,
+      false,
+      `${settlement.reasonCode} without the engine read it is graded on must not complete`,
+    );
+    assert.equal(
+      judgeStardewCompletionEvidence("water_crop", {
+        state: "succeeded",
+        reasonCode: settlement.reasonCode,
+        evidence: { detail: "location=Farm;target=53,18;before_watered=false;settled_by=" + settlement.settledBy },
+      }).accepted,
+      false,
+      `${settlement.reasonCode} claiming the tile was dry before the pass contradicts the settlement itself`,
+    );
+  }
+});

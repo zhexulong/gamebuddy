@@ -409,6 +409,32 @@ function hasWateringToolCompletionEvidence(detail: string): boolean {
 }
 
 /**
+ * `water_crop`'s settlement terminals: the tile ALREADY held the outcome, so the request is answered `succeeded`.
+ *
+ * <p>
+ * MEASURED (round 11, `multiplayer-loop-4b46f215`): twenty-three `crop_target_unavailable` refusals in a row, and every one
+ * of the twenty-four in that run came 45-50 seconds after her OWN success on the same tile - the row published
+ * `watered: true` and she re-watered the field anyway. Watering an already-watered crop leaves the postcondition true, so
+ * the second pass is work that is already done, not a failure (`soil_already_tilled` is the hoe's spelling of the same
+ * settlement). The refusal vocabulary already names the two clauses, so the receipt carries which one proved it and
+ * `settled_by` is the engine read the claim is graded on.
+ * </p>
+ */
+function hasWaterAlreadySatisfiedEvidence(detail: string, settledBy: string): boolean {
+  return declaredCompletionEvidence(
+    detail,
+    ["location", "target", "before_watered", "settled_by"],
+    (evidence) =>
+      hasBoundedNonemptyEvidenceValue(evidence.location) &&
+      evidence.location !== "none" &&
+      // The TILE, not an opaque id: this family addresses a crop tile, and the seam prints its own `x,y`.
+      hasTileEvidenceValue(evidence.target) &&
+      evidence.before_watered === "true" &&
+      evidence.settled_by === settledBy,
+  );
+}
+
+/**
  * cook_recipe's two Succeeded terminals (farmhandexecutioncontroller.cookingactions.cs:244-253).
  * `droppedOutput` selects the branch: false is `dish_cooked` (the whole dish entered the
  * backpack), true is `dish_cooked_dropped_on_ground` (a full backpack, whole dish dropped).
@@ -3507,7 +3533,15 @@ export const STARDEW_COMPLETION_CONTRACTS = Object.freeze({
     );
   },
   water_crop: (claim) => {
-    return claim.reasonCode === "crop_watered" && hasWaterCropCompletionEvidence(claim.detail);
+    // THREE TERMINALS, ONE POSTCONDITION: the swing that watered it, and the two settlements where the tile already held
+    // the outcome (already watered by an earlier pass, or a crop that needs no water today).
+    return (
+      (claim.reasonCode === "crop_watered" && hasWaterCropCompletionEvidence(claim.detail)) ||
+      (claim.reasonCode === "crop_already_watered" &&
+        hasWaterAlreadySatisfiedEvidence(claim.detail, "engine_flag:hoedirt=iswatered")) ||
+      (claim.reasonCode === "crop_needs_no_water" &&
+        hasWaterAlreadySatisfiedEvidence(claim.detail, "engine_flag:hoedirt.needsWatering=false"))
+    );
   },
   refill_watering_can: (claim) => {
     return claim.reasonCode === "watering_can_refilled" && hasRefillWateringCanCompletionEvidence(claim.detail);
