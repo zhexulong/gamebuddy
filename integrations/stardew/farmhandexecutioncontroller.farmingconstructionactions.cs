@@ -160,7 +160,7 @@ internal sealed partial class ExecutionManager
                         return unnamed;
                     expectedTargetId = minted;
                 }
-                return DescribeWaterCropRefusal(location, targetX, targetY, expectedTargetId, out _)
+                return DescribeWaterCropRefusal(location, targetX, targetY, expectedTargetId, out _, out _)
                     ?? DescribeEmptyWateringCanRefusal();
             },
             inReach: IsCropTargetInRange,
@@ -200,13 +200,20 @@ internal sealed partial class ExecutionManager
             : null;
 
     /// <summary>
-    /// What makes this tile a place the actor can water: the crop is there, it wants water, it is dry, and it is the one
-    /// the request named. The gate asks it before the walk and the body asks it again after one.
+    /// What makes this tile a place the actor can water: the crop is there, it is the one the request named, and it is dry.
+    /// The gate asks it before the walk and the body asks it again after one.
     /// </summary>
+    /// <param name="settledBy">
+    /// The engine read that says the tile ALREADY holds the outcome, or null when there is watering to do. It is an
+    /// out-parameter rather than a refusal because the gate must let an already-watered tile THROUGH: measured
+    /// `multiplayer-loop-4b46f215`, twenty-three `crop_target_unavailable` refusals in a row, and a settlement answered at
+    /// admission never reaches the body that mints the receipt.
+    /// </param>
     private static TileTargetRefusal? DescribeWaterCropRefusal(
-        GameLocation location, int targetX, int targetY, string expectedTargetId, out StardewValley.TerrainFeatures.HoeDirt? dirt)
+        GameLocation location, int targetX, int targetY, string expectedTargetId, out StardewValley.TerrainFeatures.HoeDirt? dirt, out string? settledBy)
     {
         dirt = null;
+        settledBy = null;
         string tile = $"target={targetX},{targetY}";
         if (!location.terrainFeatures.TryGetValue(new Vector2(targetX, targetY), out StardewValley.TerrainFeatures.TerrainFeature? feature)
             || feature is not StardewValley.TerrainFeatures.HoeDirt soil)
@@ -214,39 +221,36 @@ internal sealed partial class ExecutionManager
         dirt = soil;
         if (dirt.crop is null)
             return new TileTargetRefusal("crop_target_unavailable", $"{tile};{TileTargetRefusalClause.Field}{TileTargetRefusalClause.NoCrop}");
-        if (!dirt.needsWatering())
-            return new TileTargetRefusal("crop_target_unavailable", $"{tile};{TileTargetRefusalClause.Field}{TileTargetRefusalClause.CropNeedsNoWater}");
-        if (dirt.isWatered())
-            return new TileTargetRefusal("crop_target_unavailable", $"{tile};{TileTargetRefusalClause.Field}{TileTargetRefusalClause.CropAlreadyWatered}");
         // A CALLER'S ID IS COMPARED, AND BOTH SIDES ARE PRINTED. An id she sent is a claim about which crop is on this
         // tile, and a tile that now holds a different one is `water_crop_target_changed:<expected>:<found>` - the reading a
         // caller acts on by re-observing, rather than a code that says only that something was wrong (`round99`'s scope:
         // intent from her, identity from the executor, and the receipt states which half answered).
         string liveTargetId = BuildCropTargetId(location, targetX, targetY, dirt.crop.netSeedIndex.Value, dirt.crop.indexOfHarvest.Value);
-        return string.Equals(liveTargetId, expectedTargetId, StringComparison.Ordinal)
-            ? null
-            : new TileTargetRefusal($"water_crop_target_changed:{expectedTargetId}:{liveTargetId}", $"{tile};{TileTargetRefusalClause.Field}{TileTargetRefusalClause.TargetIdChanged};expected={expectedTargetId};found={liveTargetId}");
+        if (!string.Equals(liveTargetId, expectedTargetId, StringComparison.Ordinal))
+            return new TileTargetRefusal(
+                $"water_crop_target_changed:{expectedTargetId}:{liveTargetId}",
+                $"{tile};{TileTargetRefusalClause.Field}{TileTargetRefusalClause.TargetIdChanged};expected={expectedTargetId};found={liveTargetId}");
+        // THE TILE THAT ALREADY HOLDS THE OUTCOME is not a refusal here: the body turns this into a succeeded receipt.
+        settledBy = SettledWateringEngineFlag(dirt);
+        return null;
     }
 
     /// <summary>
-    /// The clause that says this tile ALREADY HOLDS the watering outcome, or null when there is work to do.
+    /// The engine read that says this crop wants no water today, or null when it does.
     ///
     /// <para>
-    /// The refusal vocabulary already names the two ways a crop is already watered - the engine flag is set, or the crop
-    /// needs no water today - so this reads those two and nothing else: `soil_not_tilled`, `no_crop`, `crop_is_forage`
-    /// and a changed target id stay refusals, because "already done" and "cannot be done" are different answers and
-    /// collapsing them would hide the second behind the first.
+    /// TWO CLAUSES, ONE QUESTION: `isWatered` is the flag this action sets, and `needsWatering` is the engine's own
+    /// "would watering do anything" - a fully grown crop answers false to the second, so a settlement that read only the
+    /// flag would report work for a crop that is finished.
     /// </para>
     /// </summary>
-    private static (string ReasonCode, string EngineFlag)? SettledWateringClause(string? refusalEvidence)
+    private static string? SettledWateringEngineFlag(StardewValley.TerrainFeatures.HoeDirt dirt)
     {
-        if (refusalEvidence is null) return null;
-        if (refusalEvidence.Contains(TileTargetRefusalClause.CropAlreadyWatered, StringComparison.Ordinal))
-            return (TileTargetRefusalClause.CropAlreadyWatered, "engine_flag:hoedirt=iswatered");
-        if (refusalEvidence.Contains(TileTargetRefusalClause.CropNeedsNoWater, StringComparison.Ordinal))
-            return (TileTargetRefusalClause.CropNeedsNoWater, "engine_flag:hoedirt.needsWatering=false");
+        if (dirt.isWatered()) return "engine_flag:hoedirt=iswatered";
+        if (!dirt.needsWatering()) return "engine_flag:hoedirt.needsWatering=false";
         return null;
     }
+
 
     private LocalExecutionReceipt ExecuteWaterCrop(string executionId, string requestId, int targetX, int targetY, string expectedTargetId, int charge, long requestedDeadlineMs, bool resolvedAtExecution)
     {
@@ -254,24 +258,20 @@ internal sealed partial class ExecutionManager
         // THE SAME PREDICATE THE GATE ASKED. This body runs after a walk the request was admitted for, so the world has
         // had the whole walk to move - and the reading is taken again from the one function, never trusted from the
         // gate that answered before it.
-        if (DescribeWaterCropRefusal(location, targetX, targetY, expectedTargetId, out StardewValley.TerrainFeatures.HoeDirt? resolved) is { } refusal)
-        {
-            // WORK THAT IS ALREADY DONE IS THE OUTCOME, not a failure. MEASURED `multiplayer-loop-4b46f215`: twenty-three
-            // `crop_target_unavailable` refusals in a row, and twenty-three of the twenty-four in that run came 45-50 seconds
-            // after her OWN success on the same tile - the row published `watered: true` and she re-watered the field anyway.
-            // The postcondition (this crop is watered today) already holds, and the receipt still says which clause proved it,
-            // so the outcome is `succeeded` with the clause as its terminal. `settled_by` is the engine read the claim is
-            // graded on, in the same shape `soil_already_tilled` uses for the hoe.
-            if (SettledWateringClause(refusal.Evidence) is { } settledBy)
-                return this.RememberTerminal(
-                    requestId,
-                    executionId,
-                    ExecutionState.Succeeded,
-                    settledBy.ReasonCode,
-                    $"location={location.NameOrUniqueName};target={targetX.ToString(CultureInfo.InvariantCulture)},{targetY.ToString(CultureInfo.InvariantCulture)};before_watered=true;settled_by={settledBy.EngineFlag}");
+        if (DescribeWaterCropRefusal(location, targetX, targetY, expectedTargetId, out StardewValley.TerrainFeatures.HoeDirt? resolved, out string? settledBy) is { } refusal)
             return this.RememberTerminal(requestId, executionId, ExecutionState.Rejected, refusal.ReasonCode, refusal.Evidence);
-        }
         StardewValley.TerrainFeatures.HoeDirt dirt = resolved!;
+        // WORK THAT IS ALREADY DONE IS THE OUTCOME. MEASURED `multiplayer-loop-4b46f215`: twenty-three `crop_target_unavailable`
+        // refusals in a row, and twenty-three of the twenty-four in that run came 45-50 seconds after her OWN success on the
+        // same tile - the row published `watered: true` and she re-watered the field anyway. The postcondition already holds,
+        // so the receipt says `succeeded` with the engine read that proves it, in the same shape `soil_already_tilled` uses.
+        if (settledBy is not null)
+            return this.RememberTerminal(
+                requestId,
+                executionId,
+                ExecutionState.Succeeded,
+                settledBy == "engine_flag:hoedirt=iswatered" ? TileTargetRefusalClause.CropAlreadyWatered : TileTargetRefusalClause.CropNeedsNoWater,
+                $"location={location.NameOrUniqueName};target={targetX.ToString(CultureInfo.InvariantCulture)},{targetY.ToString(CultureInfo.InvariantCulture)};before_watered=true;settled_by={settledBy}");
         if (!TrySelectDeclaredTool(Game1.player, "water_crop", out DeclaredToolSelection selection, out string toolRefusalCode))
             return this.RememberTerminal(requestId, executionId, ExecutionState.Rejected, toolRefusalCode, DescribeDeclaredToolRefusal(Game1.player.Items, "water_crop", toolRefusalCode));
         Dictionary<string, string> evidence = ToolActionEvidence.SelectionFacts(selection);
