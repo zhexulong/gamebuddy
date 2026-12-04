@@ -129,6 +129,32 @@ public sealed class CompanionBubbleTests
         CompanionBubble.IsValid(null, out _).Should().BeFalse("an absent line is not a line");
     }
 
+    [Theory]
+    [InlineData("（这轮先不开口）")]
+    [InlineData("(silent)")]
+    [InlineData("  （静默）  ")]
+    public void AStageDirectionIsNotALineAndNeverReachesThePlayer(string text)
+    {
+        // MEASURED 2026-12-04 (\`multiplayer-loop-dd3a784b\`): a turn that meant to stay quiet emitted 「（这轮先不开口）」 and the
+        // bubble presented it to the player - the model's own note about not speaking became the thing it said.
+        CompanionBubbleMessage message = new(42, text);
+
+        CompanionBubble.IsValid(message, out string reasonCode).Should().BeFalse();
+        reasonCode.Should().Be("companion_bubble_stage_direction");
+    }
+
+    [Theory]
+    [InlineData("（笑）今天真热，我先把西头那片清了。")]
+    [InlineData("我在门口，风挺大（真的）。")]
+    public void AParentheticalInsideARealLineIsStillALine(string text)
+    {
+        CompanionBubbleMessage message = new(42, text);
+
+        CompanionBubble.IsValid(message, out string reasonCode).Should().BeTrue(
+            "a line that opens with a parenthetical and goes on to say something is what she says");
+        reasonCode.Should().Be("accepted");
+    }
+
     [Fact]
     public void AFarmhandsNegativeIdIsASpeakerThisClientDrawsFor()
     {

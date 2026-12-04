@@ -136,6 +136,22 @@ internal static class CompanionBubble
             reasonCode = "companion_bubble_invalid";
             return false;
         }
+        // A STAGE DIRECTION IS NOT A LINE. Measured 2026-12-04 (`multiplayer-loop-dd3a784b`): a turn that meant to stay
+        // quiet emitted 「（这轮先不开口）」 - a parenthetical about not speaking - and the bubble presented it to the player.
+        // The rule is the whole line, not a parenthetical anywhere in it: 「（笑）今天真热」 opens with one and goes on to say
+        // something, so it is a line and stays one.
+        string trimmed = message.Text.Trim();
+        bool wholeLineIsParenthetical =
+            trimmed.Length >= 2
+            && (trimmed[0] == '（' || trimmed[0] == '(')
+            && (trimmed[trimmed.Length - 1] == '）' || trimmed[trimmed.Length - 1] == ')')
+            && trimmed.IndexOf('（', 1) < 0
+            && trimmed.IndexOf('(', 1) < 0;
+        if (wholeLineIsParenthetical)
+        {
+            reasonCode = "companion_bubble_stage_direction";
+            return false;
+        }
         reasonCode = "accepted";
         return true;
     }
