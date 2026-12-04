@@ -4,7 +4,13 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
 
-import { REPEAT_CEILING, longestRepeatStreak, readToolLoop } from "./check-live-run-tool-loop.mjs";
+import {
+  REPEAT_CEILING,
+  countPlanRefusals,
+  longestRepeatStreak,
+  planRefusalCheck,
+  readToolLoop,
+} from "./check-live-run-tool-loop.mjs";
 
 const receipt = (actionId, state, reasonCode = null) => ({ actionId, state, reasonCode, atMs: 0 });
 
@@ -64,6 +70,37 @@ test("a few ways in is not a loop, and a success resets the count", () => {
     assert.equal(readToolLoop(second).checks[0].status, "passed");
   } finally {
     rmSync(second, { recursive: true, force: true });
+  }
+});
+
+test("a plan refused for adding no node is a failed run, and a run without sessions is unmeasured", () => {
+  const refused = planRefusalCheck({ files: 6, refusals: 2 });
+  assert.equal(refused.status, "failed");
+  assert.match(refused.detail, /loop matched nothing/u);
+  assert.equal(planRefusalCheck({ files: 6, refusals: 0 }).status, "passed");
+  assert.equal(
+    planRefusalCheck(null).status,
+    "unmeasured",
+    "a run that kept no session cannot answer, and must not read as a pass",
+  );
+});
+
+test("the refusal count walks the run's own runtime-root and counts both spellings", () => {
+  const dir = mkdtempSync(join(tmpdir(), "tool-loop-plan-"));
+  try {
+    mkdirSync(join(dir, "runtime-root", "contexts", "a", "sessions"), { recursive: true });
+    writeFileSync(
+      join(dir, "runtime-root", "contexts", "a", "sessions", "s.jsonl"),
+      `${JSON.stringify({ text: "refused: plan_script_empty_no_builder_call" })}\n` +
+        `${JSON.stringify({ text: "refused: plan_script_empty_no_node_added:rows" })}\n` +
+        `${JSON.stringify({ text: "plan_script_empty_no_node_added:seeds" })}\n`,
+      "utf8",
+    );
+    const counted = countPlanRefusals(dir);
+    assert.deepEqual({ ...counted }, { files: 1, refusals: 3 });
+    assert.equal(planRefusalCheck(counted).status, "failed");
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
   }
 });
 

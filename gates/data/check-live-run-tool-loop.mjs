@@ -16,7 +16,7 @@
  *
  * Exit 0 passed, 1 failed, 2 blocked (no readable receipts), 3 unmeasured.
  */
-import { existsSync, readFileSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync } from "node:fs";
 
 /** How many consecutive same-way refusals a run may still spend. Four is "a few ways in", five is a loop. */
 export const REPEAT_CEILING = 5;
@@ -95,6 +95,7 @@ export function readToolLoop(runDir) {
           : `the plan spent ${String(worst.length)} consecutive ${String(worst.reasonCode)} refusals of ` +
             `${String(worst.actionId)} with no success between them: one blocker, read that many times`,
     }),
+    planRefusalCheck(countPlanRefusals(runDir)),
   ];
   return Object.freeze({ receipts: receipts.length, refusals, streak: worst, checks });
 }
@@ -111,6 +112,59 @@ export function selfCheck() {
     loopLength: loop.length,
     fewLength: few.length,
     passed: loop.length === REPEAT_CEILING && few.length === REPEAT_CEILING - 1,
+  });
+}
+
+/**
+ * How often a plan was refused for adding no node, read from the sessions the run kept.
+ *
+ * `plan_script_empty_no_builder_call` and `plan_script_empty_no_node_added:*` are the two refusals a model meets when its
+ * loop matched nothing; MEASURED 2026-12-04 (`multiplayer-loop-daac2b6a`): both appear in that run's own game sessions, and
+ * the model's reply was to abandon the loop and hand-write coordinates - which is the blind spot Task 1 exists to close. A
+ * refusal is allowed to exist; a run is not allowed to be refused for it.
+ */
+export function countPlanRefusals(runDir) {
+  const root = `${runDir}/runtime-root`;
+  if (!existsSync(root)) return null;
+  let files = 0;
+  let refusals = 0;
+  const stack = [root];
+  while (stack.length > 0) {
+    const dir = stack.pop();
+    for (const entry of readdirSync(dir, { withFileTypes: true })) {
+      const path = `${dir}/${entry.name}`;
+      if (entry.isDirectory()) {
+        stack.push(path);
+        continue;
+      }
+      if (!entry.name.endsWith(".jsonl")) continue;
+      files += 1;
+      const text = readFileSync(path, "utf8");
+      refusals += text.split("plan_script_empty_no_builder_call").length - 1;
+      refusals += text.split("plan_script_empty_no_node_added").length - 1;
+    }
+  }
+  return Object.freeze({ files, refusals });
+}
+
+/** The plan-refusal check: a run that was refused for adding no node is a run that had no loop to write. */
+export function planRefusalCheck(counted) {
+  if (counted === null)
+    return Object.freeze({
+      id: "a_plan_is_never_refused_for_adding_no_node",
+      status: "unmeasured",
+      reading: "no runtime-root sessions",
+      detail: "this run kept no session jsonl, so the refusal cannot be counted",
+    });
+  return Object.freeze({
+    id: "a_plan_is_never_refused_for_adding_no_node",
+    status: counted.refusals === 0 ? "passed" : "failed",
+    reading: `session files ${String(counted.files)} · refusals ${String(counted.refusals)}`,
+    detail:
+      counted.refusals === 0
+        ? "no plan was refused for adding no node"
+        : `${String(counted.refusals)} plan refusal(s) for adding no node: the model's loop matched nothing, which is the ` +
+          "blind spot a typed row contract and a runtime sample exist to close",
   });
 }
 
