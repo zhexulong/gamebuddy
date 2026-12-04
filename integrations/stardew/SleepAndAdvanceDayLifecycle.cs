@@ -1969,6 +1969,12 @@ internal sealed class SleepAndAdvanceDayLifecycle
         int ready = this.ReadyCount();
         int required = this.RequiredCount();
         this.trace.Add($"ready_barrier_incomplete;ready={ready}/{required}");
+        // ZERO FORWARD PATH, MEASURED. Ending as `waiting` used to leave our ready flag set and the barrier standing, so the farmer
+        // stayed in the bed: every later action met a body that could not stand up and the only events left were observations -
+        // measured `multiplayer-loop-cea1e9a5` at 1694 s, four minutes of nothing. The engine's own way out is the dialog's cancel
+        // (`ReadyCheckDialog.closeDialog` withdraws the ready flag), and we take it only when the engine reports it cancelable.
+        string releasedBy = this.ReleaseReadyBarrier();
+        this.trace.Add($"ready_barrier_released;by={releasedBy}");
         this.Finish(
             "waiting",
             "requires_other_player",
@@ -1977,8 +1983,33 @@ internal sealed class SleepAndAdvanceDayLifecycle
                 ["ready"] = ready,
                 ["required"] = required,
                 ["topology"] = this.Topology(),
+                ["released_by"] = releasedBy,
             });
         return true;
+    }
+
+    /// <summary>
+    /// The way out of the barrier, so a night that cannot complete does not leave the body in the bed.
+    ///
+    /// <para>
+    /// THREE ANSWERS, EACH NAMED. `ready_check_cancelled` is the engine's own cancel path, `ready_withdrawn` is the flag alone when
+    /// no dialog is standing, and `not_cancelable` is the honest remainder: the engine says this barrier may not be withdrawn by the
+    /// player who raised it, so there is nothing we may do and the caller reads that rather than a success.
+    /// </para>
+    /// </summary>
+    private string ReleaseReadyBarrier()
+    {
+        if (Game1.activeClickableMenu is ReadyCheckDialog dialog && dialog.isCancelable())
+        {
+            Game1.exitActiveMenu();
+            return "ready_check_cancelled";
+        }
+        if (Game1.netReady.IsReadyCheckCancelable(SleepReadyCheckId) && Game1.netReady.IsReady(SleepReadyCheckId))
+        {
+            Game1.netReady.SetLocalReady(SleepReadyCheckId, ready: false);
+            return "ready_withdrawn";
+        }
+        return "not_cancelable";
     }
 
     private int ReadyCount() => Game1.netReady.GetNumberReady(SleepReadyCheckId);
