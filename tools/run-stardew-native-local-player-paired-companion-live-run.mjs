@@ -3524,8 +3524,8 @@ export async function runPairedLiveRun({
   // A GATE THAT FAILED FAILS THE RUN. The gates are the run`s own questions asked and judged on the clock (`turn-initiative-split`
   // failed with `companion_took_no_stance` on 2026-11-27 while the four slices passed), and a criterion the run asked for and lost is
   // not commentary beside a green result.
-  // A GATE'S CODE CARRIES THE WEIGHT, not the gate's own fail bit. Every code in `dialogue-gates.mjs` declares a
-  // severity, and until 2026-11-30 the verdict ignored it: `turn-weekly-report-refused` failed a run for
+  // A GATE'S CODE CARRIES THE WEIGHT, not the gate's own fail bit (see `gate-severity.mjs` for the history).
+  // `turn-weekly-report-refused` failed a run for
   // `companion_wrote_it_as_a_list`, an ADVISORY preference about how she lays out an answer, while the player's actual
   // complaint in that gate - a line the bubble cannot draw - stays blocking. A preference the run asked for and did not
   // get is recorded and published (`advisoryGates`), and it does not overturn a run whose blocking questions all passed.
@@ -3535,7 +3535,6 @@ export async function runPairedLiveRun({
       ? null
       : (dialogueResults.find((entry) => entry.gateId === gateWeights.failed.gateId && entry.judged?.pass !== true) ??
         null);
-  const advisoryGates = gateWeights.advisory;
   const dayReasonCode =
     failedGate !== null
       ? `dialogue_gate_failed:${String(failedGate.gateId)}:${String(failedGate.judged?.reason ?? "no_reason")}`
@@ -3550,7 +3549,7 @@ export async function runPairedLiveRun({
     dayFailure !== null ||
     failedGate !== null
       ? "failed"
-      : results.some((entry) => entry.state !== "passed")
+      : (gateWeights.notMeasured ?? []).length > 0 || results.some((entry) => entry.state !== "passed")
         ? "blocked"
         : "passed";
   // THE MEMORY AND PROMPT-CACHE LEDGER, once per paired run.
@@ -3758,7 +3757,8 @@ export async function runPairedLiveRun({
     state,
     // THE PREFERENCES THE RUN ASKED FOR AND DID NOT GET, kept beside the verdict so an advisory failure is still a
     // reading a person can act on - it just does not overturn a run whose blocking questions passed.
-    advisoryGates: Object.freeze(advisoryGates),
+    advisoryGates: Object.freeze(gateWeights.advisory),
+    notMeasuredGates: Object.freeze(gateWeights.notMeasured ?? []),
     reasonCode:
       placementRejectionReason ??
       dayReasonCode ??
