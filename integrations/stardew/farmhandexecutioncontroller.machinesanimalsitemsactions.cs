@@ -544,8 +544,25 @@ internal sealed partial class ExecutionManager
         return null;
     }
 
-    /// <summary>Experimental native pet interaction. The native Pet.checkAction path owns daily petting and friendship mutation.</summary>
-    public LocalExecutionReceipt RequestLocalPetAnimal(string requestId, int targetX, int targetY, string expectedTargetId, long requestedDeadlineMs)
+    /// <summary>
+    /// Pets ONE creature on the row the caller named - the household <c>Pet</c> through <c>Pet.checkAction</c>, or a
+    /// barn/coop <c>FarmAnimal</c> through <c>FarmAnimal.pet</c> - whichever kind that row published.
+    ///
+    /// <para>
+    /// ONE ACTION, TWO NATIVE SEAMS, AND THE ROW DECIDES (<see cref="PetSubjectKind"/>). The two interactions share only
+    /// the word: a pet is <c>location.characters</c> / <c>Pet.checkAction</c> / <c>lastPetDay</c> with a friendship cap, a
+    /// farm animal is <c>location.animals</c> / <c>FarmAnimal.pet</c> / <c>wasPet</c> with happiness beside it and the
+    /// animal's own day rules. So each half keeps its gates, its refusals and its terminal - nothing here re-implements
+    /// either seam - and this method only routes to the half the row's kind names.
+    /// </para>
+    /// </summary>
+    public LocalExecutionReceipt RequestLocalPetAnimal(string requestId, int targetX, int targetY, string expectedTargetId, long requestedDeadlineMs) =>
+        PetSubjectKind.IsFarmAnimalTarget(expectedTargetId)
+            ? this.RequestLocalFarmAnimalPet(requestId, targetX, targetY, expectedTargetId, requestedDeadlineMs)
+            : this.RequestLocalHouseholdPet(requestId, targetX, targetY, expectedTargetId, requestedDeadlineMs);
+
+    /// <summary>The <c>kind: pet</c> half: `Pet.checkAction` owns daily petting and the friendship mutation.</summary>
+    private LocalExecutionReceipt RequestLocalHouseholdPet(string requestId, int targetX, int targetY, string expectedTargetId, long requestedDeadlineMs)
     {
         return this.RequestLocalTileTarget("pet_animal", requestId, expectedTargetId, requestedDeadlineMs, AdmissionActionabilityProfile.General,
             location =>
@@ -592,14 +609,9 @@ internal sealed partial class ExecutionManager
             && (!candidate.lastPetDay.TryGetValue(Game1.player.UniqueMultiplayerID, out int lastDay) || lastDay != Game1.Date.TotalDays));
 
     /// <summary>
-    /// Pets one FARM animal (barn/coop stock, `location.animals`) through `FarmAnimal.pet(who)` (FarmAnimal.cs:693) —
-    /// the same native call the player's own click route makes, not a re-implementation of its effects.
-    ///
-    /// <para>
-    /// This is `pet_farm_animal`, and it is NOT `pet_animal`: that action pets the household `Pet` (cat/dog) through
-    /// `Pet.checkAction` and reads `lastPetDay` / `grantedFriendshipForPet`. The two are different subject classes with
-    /// different native seams, different day markers and a different friendship amount, so they are two actions.
-    /// </para>
+    /// The <c>kind: farm_animal</c> half: pets one FARM animal (barn/coop stock, `location.animals`) through
+    /// `FarmAnimal.pet(who)` (FarmAnimal.cs:693) - the same native call the player's own click route makes, not a
+    /// re-implementation of its effects.
     ///
     /// <para>
     /// Every no-op branch of the seam is refused BY NAME before it is called, because the seam itself reports nothing:
@@ -609,14 +621,14 @@ internal sealed partial class ExecutionManager
     /// </para>
     ///
     /// <para>
-    /// Everything the seam DOES apply is synchronous (friendship, happiness, `wasPet`), so unlike `pet_animal` / 
-    /// `collect_animal_product` this action needs no pending activity slot: the postcondition is read in the same call
-    /// that caused it.
+    /// Everything this seam applies is synchronous (friendship, happiness, `wasPet`), so unlike the household pet
+    /// (<c>Pet.checkAction</c>, which the frame loop settles through the Pet body slot) this half needs no pending
+    /// activity: the postcondition is read in the same call that caused it.
     /// </para>
     /// </summary>
-    public LocalExecutionReceipt RequestLocalPetFarmAnimal(string requestId, int targetX, int targetY, string expectedTargetId, long requestedDeadlineMs)
+    private LocalExecutionReceipt RequestLocalFarmAnimalPet(string requestId, int targetX, int targetY, string expectedTargetId, long requestedDeadlineMs)
     {
-        return this.RequestLocalTileTarget("pet_farm_animal", requestId, expectedTargetId, requestedDeadlineMs, AdmissionActionabilityProfile.General,
+        return this.RequestLocalTileTarget("pet_animal", requestId, expectedTargetId, requestedDeadlineMs, AdmissionActionabilityProfile.General,
             location =>
             {
                 if (ResolveFarmAnimalPetTarget(location, expectedTargetId) is not FarmAnimal animal)

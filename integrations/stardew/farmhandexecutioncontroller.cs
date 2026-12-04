@@ -1327,7 +1327,6 @@ this.navigationApproachNative is null && this.navigationLifecycleTestAuthorizati
             FarmhandTargetDiscovery.DiscoverHarvestWhereabouts(discoveryExclusions),
             FarmhandTargetDiscovery.DiscoverWateringWhereabouts(discoveryExclusions),
             advertisedCapabilities.Contains("pet_animal", StringComparer.Ordinal) ? FarmhandTargetDiscovery.DiscoverPetTargets(player, discoveryExclusions) : null,
-            advertisedCapabilities.Contains("pet_farm_animal", StringComparer.Ordinal) ? FarmhandTargetDiscovery.DiscoverFarmAnimalPetTargets(player) : null,
             advertisedCapabilities.Contains("collect_animal_product", StringComparer.Ordinal) ? this.TargetDiscovery.DiscoverAnimalProductTargets(player) : null,
             advertisedCapabilities.Contains("feed_animal", StringComparer.Ordinal) ? FarmhandTargetDiscovery.DiscoverFeedTroughTargets(player) : null,
             chests,
@@ -1649,7 +1648,7 @@ this.navigationApproachNative is null && this.navigationLifecycleTestAuthorizati
         CrabPotPlacementTargets: null, CrabPotResultTargets: null, CrabPotTargets: null, BaitCrabPotResultTargets: null,
         DebrisTargets: null, RockSourceTargets: null, HoeDirtTargets: null, ArtifactSpotTargets: null,
         ArtifactSpotResultTargets: null, ArtifactSpotFarmSourceCount: null, MachineTargets: null,
-        TreeChopSourceTargets: null, TreeChopResultTargets: null, TreeSaplingTargets: null, WeedTargets: null, GrassTargets: null, BushTargets: null, FruitTreeTargets: null, PedestalTargets: null, FenceGateTargets: null, CaskTargets: null, MannequinTargets: null, SignTargets: null, SiloTargets: null, LanternSlots: null, NpcRelationshipTargets: null, VillagerWhereabouts: null, HarvestWhereabouts: null, WateringWhereabouts: null, PetTargets: null, FarmAnimalPetTargets: null,
+        TreeChopSourceTargets: null, TreeChopResultTargets: null, TreeSaplingTargets: null, WeedTargets: null, GrassTargets: null, BushTargets: null, FruitTreeTargets: null, PedestalTargets: null, FenceGateTargets: null, CaskTargets: null, MannequinTargets: null, SignTargets: null, SiloTargets: null, LanternSlots: null, NpcRelationshipTargets: null, VillagerWhereabouts: null, HarvestWhereabouts: null, WateringWhereabouts: null, PetTargets: null,
         AnimalProductTargets: null, FeedTroughTargets: null, Chests: null, ChestsSummary: null, InventoryItemFacts: null, FoodTargets: null,
         ShippingBinTargets: null, CraftingRecipeTargets: null, CookingRecipeTargets: null, CookingStationTargets: null, MinecartTargets: null, ObeliskTargets: null, MineElevatorFloorTargets: null, ShopTargets: null, RaftTargets: null,
         TimeOfDay: 0, DayOfMonth: 0, SeasonIndex: 0, Year: 0,
@@ -1775,11 +1774,11 @@ this.navigationApproachNative is null && this.navigationLifecycleTestAuthorizati
     internal static string BuildPetTargetId(StardewValley.GameLocation location, int x, int y, Pet pet)
     {
         string raw = $"{location.NameOrUniqueName}:pet:{pet.petId.Value:N}";
-        return $"pet_{Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(raw))).ToLowerInvariant()[..16]}";
+        return $"{PetSubjectKind.PetTargetIdPrefix}{Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(raw))).ToLowerInvariant()[..16]}";
     }
 
     /// <summary>
-    /// The identity half of `pet_farm_animal`: location + the animal's own native id, and nothing else.
+    /// The identity half of a `kind: farm_animal` row: location + the animal's own native id, and nothing else.
     ///
     /// <para>
     /// No tile, no tool, no produce: `FarmAnimal.pet` is reached by standing next to the animal, and a barn animal
@@ -1791,7 +1790,7 @@ this.navigationApproachNative is null && this.navigationLifecycleTestAuthorizati
     internal static string BuildFarmAnimalPetTargetId(StardewValley.GameLocation location, FarmAnimal animal)
     {
         string raw = $"{location.NameOrUniqueName}:farmAnimal:{animal.myID.Value}";
-        return $"farm_animal_{Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(raw))).ToLowerInvariant()[..16]}";
+        return $"{PetSubjectKind.FarmAnimalTargetIdPrefix}{Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(raw))).ToLowerInvariant()[..16]}";
     }
 
     internal static string BuildMachineTargetId(StardewValley.GameLocation location, int x, int y, string qualifiedItemId)

@@ -117,7 +117,6 @@ const UNPROJECTED_OBSERVED_FAMILIES = Object.freeze([
   "harvestWhereabouts",
   "npcRelationshipTargets",
   "animalProductTargets",
-  "farmAnimalPetTargets",
   "feedTroughTargets",
   "inventoryItemFacts",
   "foodTargets",

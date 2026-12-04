@@ -87,7 +87,6 @@ import {
   isDebrisTargetFact,
   isDeclaredWindow,
   isFacilityTargetFact,
-  isFarmAnimalPetTargetFact,
   isFarmBuildingTargetFact,
   isFeedTroughTargetFact,
   isFenceGateTargetFact,
@@ -1089,52 +1088,42 @@ export type Snapshot = Readonly<{
     nearestX?: number;
     nearestY?: number;
   }>[];
-  /** Nearby native pets that have not been petted today. */
+  /**
+   * Every creature `pet_animal` can land on in reach: the household `Pet`s first, then the barn/coop `FarmAnimal`s
+   * nearest-first, in one list.
+   *
+   * EACH ROW'S `kind` NAMES THE NATIVE SEAM, which is why one family carries both: `pet` runs `Pet.checkAction` and
+   * reads `lastPetDay`, `farm_animal` runs `FarmAnimal.pet` and reads `wasPet`. The two interactions share the word and
+   * nothing else, so the split used to be two families and two action ids - the caller had to answer a question only the
+   * row can. The halves keep their own membership rules: a pet is published only while `pettedToday` is false (its second
+   * interaction opens `AnimalQueryMenu`), a farm animal is published either way because `pettedToday` is exactly the fact
+   * that stops a second walk.
+   */
   petTargets?: readonly Readonly<{
     targetId: string;
     x: number;
     y: number;
-    petType: string;
+    /** Which native seam answers a `pet_animal` naming this row: `pet` (`Pet.checkAction`) or `farm_animal` (`FarmAnimal.pet`). */
+    kind: "pet" | "farm_animal";
+    /** The creature's own native type: `Pet.petType` (`Dog`, `Cat`) or `FarmAnimal.type` (`White Chicken`). */
+    type: string;
+    /** `Pet.friendshipTowardFarmer` or `FarmAnimal.friendshipTowardFarmer`, the field the pet itself raises (capped at 1000). */
     friendship: number;
+    /** `Pet.lastPetDay` / `FarmAnimal.wasPet`: the day's pet already landed on this one. */
     pettedToday: boolean;
     /**
-     * The pet's native `WalkInDirection` for its current behaviour, negated.
+     * The engine's own "is it moving right now": the negated `WalkInDirection` of the pet's current behaviour, or
+     * `!FarmAnimal.isMoving()` for stock.
      *
-     * A Pet moves only in behaviours whose `WalkInDirection` is true (Walk,
-     * Sprint, LeapJump); in the others (SitDown, SitSide, Flop) it holds still
-     * for a while. That makes this the fact that answers "can I reach it right
-     * now": a wandering pet will not be where it was when you observed it, and
-     * the native interaction needs it to still be within one tile at the moment
-     * of dispatch. Publishing the native flag rather than a phase name keeps the
-     * Mod a projector -- adding idle/wandering/resting would be an interpretation
-     * the game does not make and that this repo would then have to keep aligned
-     * with Data/Pets across versions.
+     * It is the fact that answers "can I reach it now": a wandering creature will not be where it was when you observed
+     * it, and the native interaction needs it to still be within one tile at the moment of dispatch. Publishing the
+     * native flag rather than a phase name keeps the Mod a projector - adding idle/wandering/resting would be an
+     * interpretation the game does not make and that this repo would then have to keep aligned with Data/Pets across
+     * versions.
      */
     stationary: boolean;
-  }>[];
-  /**
-   * Nearby farm animals (barn/coop stock), each stating whether this farmer already petted it today and whether the
-   * auto-petter did.
-   *
-   * THE DAY MARKER IS A FIELD, NOT A MEMBERSHIP RULE. The family used to publish only the animals this actor had NOT
-   * petted today, which made `wasPet` unsayable: the one fact that stops a second walk to the same animal was the reason
-   * the animal was missing from the list. `wasPet` is set by a manual pet only (FarmAnimal.cs:745-749) and `wasAutoPet`
-   * by the auto-petter (:764-766); an auto-petted animal is still worth a manual pet, at the +7 the engine pays in that
-   * case (:752-755). A pet the seam cannot apply is refused BY NAME (`farm_animal_already_petted_today`), so a row is
-   * never a silent dead end.
-   */
-  farmAnimalPetTargets?: readonly Readonly<{
-    targetId: string;
-    x: number;
-    y: number;
-    /** The animal's native `type` (e.g. "White Chicken"), straight from `FarmAnimal.type`. */
-    animalType: string;
-    /** `FarmAnimal.friendshipTowardFarmer`, the field the pet itself raises (capped at 1000). */
-    friendship: number;
-    /** `FarmAnimal.wasPet`: the day's MANUAL pet landed. */
-    wasPet: boolean;
-    /** `FarmAnimal.wasAutoPet`: the auto-petter petted it today, so a manual pet is worth the reduced amount. */
-    wasAutoPet: boolean;
+    /** `FarmAnimal.wasAutoPet`: the auto-petter petted it today, so a manual pet is worth the reduced amount. Absent on a pet row. */
+    wasAutoPet?: boolean;
   }>[];
   /** Nearby adult farm animals with a specific native MilkPail/Shears target and capacity for their current produce. */
   animalProductTargets?: readonly Readonly<{
@@ -1624,7 +1613,6 @@ export type ExecutionRequest = Readonly<{
     | "unequip_wearable"
     | "dismount_transport"
     | "pet_animal"
-    | "pet_farm_animal"
     | "collect_animal_product"
     | "feed_animal"
     | "use_item"
@@ -2477,7 +2465,6 @@ export const SNAPSHOT_KEYS = [
   "harvestWhereabouts",
   "wateringWhereabouts",
   "petTargets",
-  "farmAnimalPetTargets",
   "animalProductTargets",
   "feedTroughTargets",
   "chests",
@@ -3161,7 +3148,8 @@ function optionalBoundedItemRow(refusal: string, maxLength: number): ExecutionRe
     `the item's own wire identity, at most ${maxLength} characters, or none: the body reads it off the live target`,
     refusal,
     (reading) =>
-      reading.args.expectedQualifiedItemId === undefined || isBoundedNonEmptyString(reading.args.expectedQualifiedItemId, maxLength),
+      reading.args.expectedQualifiedItemId === undefined ||
+      isBoundedNonEmptyString(reading.args.expectedQualifiedItemId, maxLength),
     withArg("expectedQualifiedItemId", ""),
   );
 }
@@ -3940,14 +3928,10 @@ export const EXECUTION_REQUEST_ARGUMENT_RULES = Object.freeze({
   ],
   // No arguments at all: the subject is the actor's own mount and its readiness is native state.
   dismount_transport: [exactArgs([], "invalid_args")],
+  // The pet family's shape, for BOTH kinds it publishes: the tile the creature was published at (only the approach
+  // leg's destination), and the opaque id. The Mod re-resolves it from its CURRENT location and measures reach against
+  // its live tile, so a creature that wandered is refused by name rather than petted through a stale coordinate.
   pet_animal: [exactArgs(["x", "y", "expectedTargetId"], "invalid_args"), ...tileAndTarget("invalid_pet_target")],
-  // The farm-animal family's shape: the tile the animal was published at (only the approach leg's destination), and the
-  // opaque `farmAnimalPetTargets` id. The Mod re-resolves the animal from its CURRENT location and measures reach against
-  // its live tile, so a barn animal that wandered is refused by name rather than petted through a stale coordinate.
-  pet_farm_animal: [
-    exactArgs(["x", "y", "expectedTargetId"], "invalid_args"),
-    ...tileAndTarget("invalid_farm_animal_pet_target"),
-  ],
   collect_animal_product: [
     exactArgs(["slot", "x", "y", "expectedTargetId"], "invalid_args"),
     ...toolTileAndTarget("invalid_animal_product_target"),
@@ -4553,8 +4537,7 @@ export const SNAPSHOT_FAMILY_RULES: readonly SnapshotFamilyRule[] = Object.freez
   { field: "otherFarmers", maxItems: 16, accepts: isOtherFarmerFact },
   { field: "harvestWhereabouts", maxItems: 64, accepts: isHarvestWhereaboutsFact },
   { field: "wateringWhereabouts", maxItems: 64, accepts: isWateringWhereaboutsFact },
-  { field: "petTargets", maxItems: 16, accepts: isPetTargetFact },
-  { field: "farmAnimalPetTargets", maxItems: 16, accepts: isFarmAnimalPetTargetFact },
+  { field: "petTargets", maxItems: 32, accepts: isPetTargetFact },
   { field: "animalProductTargets", maxItems: 32, accepts: isAnimalProductTargetFact },
   { field: "feedTroughTargets", maxItems: 32, accepts: isFeedTroughTargetFact },
   // One container row carries its own contents, so this cap bounds CONTAINERS, not items: `items` is the complete

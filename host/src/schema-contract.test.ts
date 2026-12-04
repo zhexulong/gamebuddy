@@ -463,7 +463,16 @@ test("language-neutral schema and Host share closed shapes for every published s
     ],
     [
       "petTargets",
-      { targetId: "pet_deadbeef", x: 10, y: 12, petType: "Dog", friendship: 1, pettedToday: false, stationary: true },
+      {
+        targetId: "pet_deadbeef",
+        x: 10,
+        y: 12,
+        kind: "pet",
+        type: "Dog",
+        friendship: 1,
+        pettedToday: false,
+        stationary: true,
+      },
     ],
     [
       "animalProductTargets",

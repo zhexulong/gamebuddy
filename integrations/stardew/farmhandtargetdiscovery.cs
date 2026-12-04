@@ -1394,6 +1394,19 @@ internal sealed partial class FarmhandTargetDiscovery
             .ToArray();
     }
 
+    /// <summary>
+    /// Every creature `pet_animal` can land on in the radius, as ONE row list: the household <c>Pet</c>s first
+    /// (<c>kind: pet</c>), then the barn/coop <c>FarmAnimal</c>s nearest-first (<c>kind: farm_animal</c>).
+    ///
+    /// <para>
+    /// THE KIND IS THE DISPATCH, so the two halves are published by one reader rather than by two families: the caller
+    /// reads a row, copies its id and its tile, and the Mod runs the native seam that row's own kind names. The two
+    /// halves keep their own membership rules because the engine's two interactions differ there too - a petted
+    /// <c>Pet</c> has nothing left to do with it (a second pet opens <c>AnimalQueryMenu</c>, Pet.cs:641-643) while a
+    /// petted <c>FarmAnimal</c> is still the fact the caller came for (<c>wasPet</c> set, do not walk back) - and each
+    /// half keeps its own row budget, so a barn full of stock can never crowd the cat out of the family.
+    /// </para>
+    /// </summary>
     internal static IReadOnlyList<BridgePetTarget> DiscoverPetTargets(Farmer player, DiscoveryExclusionRecorder exclusions)
     {
         StardewValley.GameLocation? location = player.currentLocation;
@@ -1407,6 +1420,7 @@ internal sealed partial class FarmhandTargetDiscovery
                 ExecutionManager.BuildPetTargetId(location, (int)pet.Tile.X, (int)pet.Tile.Y, pet),
                 (int)pet.Tile.X,
                 (int)pet.Tile.Y,
+                PetSubjectKind.Pet,
                 pet.petType.Value,
                 pet.friendshipTowardFarmer.Value,
                 pet.lastPetDay.TryGetValue(player.UniqueMultiplayerID, out int lastDay) && lastDay == Game1.Date.TotalDays,
@@ -1421,33 +1435,27 @@ internal sealed partial class FarmhandTargetDiscovery
             }
             result.Add(target);
         }
-        return result;
-    }
-
-    internal static IReadOnlyList<BridgeFarmAnimalPetTarget> DiscoverFarmAnimalPetTargets(Farmer player)
-    {
-        StardewValley.GameLocation? location = player.currentLocation;
-        if (location is null) return Array.Empty<BridgeFarmAnimalPetTarget>();
-        List<BridgeFarmAnimalPetTarget> result = new();
         foreach (FarmAnimal animal in location.animals.Values
             .Where(animal => IsPublishedTargetTileInRadius(player, (int)animal.Tile.X, (int)animal.Tile.Y, ExecutionManager.TargetDiscoveryRadius))
             .OrderBy(animal => ExecutionManager.ChebyshevDistance(player, (int)animal.Tile.X, (int)animal.Tile.Y))
             .ThenBy(animal => animal.Tile.X)
             .ThenBy(animal => animal.Tile.Y))
         {
-            if (result.Count >= 16) break;
+            if (result.Count >= 32) break;
             // EVERY ANIMAL IN THE WINDOW IS A ROW, petted or not: `wasPet` is the fact the caller came for (the day's pet
             // landed, do not walk back), and a family that omitted the petted animals could not carry it - the field would
             // be `false` on every row it appeared on. A second pet is still refused by name
             // (`FarmAnimalPetRefusal` -> `farm_animal_already_petted_today`), so the row is never a silent dead end.
-            result.Add(new BridgeFarmAnimalPetTarget(
+            result.Add(new BridgePetTarget(
                 ExecutionManager.BuildFarmAnimalPetTargetId(location, animal),
                 (int)animal.Tile.X,
                 (int)animal.Tile.Y,
+                PetSubjectKind.FarmAnimal,
                 animal.type.Value,
                 animal.friendshipTowardFarmer.Value,
                 animal.wasPet.Value,
-                animal.wasAutoPet.Value));
+                Stationary: !animal.isMoving(),
+                WasAutoPet: animal.wasAutoPet.Value));
         }
         return result;
     }

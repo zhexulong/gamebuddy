@@ -212,7 +212,7 @@ const AFFORDANCE_SURFACE: readonly AffordanceAction[] = Object.freeze([
   { actionId: "machine_inspect", targetFamily: "machineTargets" },
   { actionId: "machine_load", targetFamily: "machineTargets" },
   { actionId: "machine_collect_output", targetFamily: "machineTargets" },
-  { actionId: "pet_farm_animal", targetFamily: "farmAnimalPetTargets" },
+  { actionId: "pet_animal", targetFamily: "petTargets" },
 ]);
 
 function farmWith(targets: Readonly<Record<string, unknown>>): Snapshot {
@@ -280,14 +280,16 @@ test("affordances groups the families that have a target in view, with count, ac
           minutesUntilReady: 30,
         },
       ],
-      farmAnimalPetTargets: [
+      petTargets: [
         {
           targetId: "farm_animal_0",
           x: 46,
           y: 8,
-          animalType: "White Chicken",
+          kind: "farm_animal",
+          type: "White Chicken",
           friendship: 40,
-          wasPet: false,
+          pettedToday: false,
+          stationary: true,
           wasAutoPet: false,
         },
       ],
@@ -299,7 +301,7 @@ test("affordances groups the families that have a target in view, with count, ac
   const groups = groupsOf(answer);
   assert.deepEqual(
     groups.map((group) => group.kind),
-    ["weed", "farmAnimalPet", "machine", "rockSource"],
+    ["weed", "machine", "pet", "rockSource"],
     "count desc, then kind name - the order a caller can rely on",
   );
   assert.deepEqual(groups[0], {
@@ -525,7 +527,7 @@ test("a family the snapshot does publish is never named as unpublished", () => {
   const body = answer.answer as Record<string, any>;
   assert.deepEqual(
     body.notMeasured,
-    ["farmAnimalPetTargets", "machineTargets", "rockSourceTargets"],
+    ["machineTargets", "petTargets", "rockSourceTargets"],
     "every declared family this snapshot does not carry, in one deterministic order - weeds and shops ARE carried",
   );
   assert.equal(body.groups[0]?.family, "weedTargets");
@@ -538,12 +540,7 @@ test("an empty answer names which empty it is, and the two empties are different
   assert.ok("answer" in noTargets);
   assert.deepEqual(noTargets.answer.groups, []);
   assert.match(String(noTargets.answer.nothing_actionable_here), /nothing here was measured/u);
-  assert.deepEqual(noTargets.answer.notMeasured, [
-    "farmAnimalPetTargets",
-    "machineTargets",
-    "rockSourceTargets",
-    "weedTargets",
-  ]);
+  assert.deepEqual(noTargets.answer.notMeasured, ["machineTargets", "petTargets", "rockSourceTargets", "weedTargets"]);
   const noSurface = lookUp(farmWith({ weedTargets: [{ targetId: "weed_0", x: 40, y: 9, health: 1 }] }), "affordances");
   assert.ok("answer" in noSurface);
   assert.deepEqual(noSurface.answer.groups, []);

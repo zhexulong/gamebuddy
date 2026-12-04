@@ -638,7 +638,9 @@ export function fixtureActions(action) {
   // supplies one coop animal on the Farm with the actor in its ring; `observe_scene` is published so the runner can show,
   // after the pet, that the animal is still in the location and still reachable (every other animal channel is filtered by
   // a fact the pet changes).
-  if (action === "pet_farm_animal") return ["pet_farm_animal", "observe_scene"];
+  // The lane keeps its name because its world is a FARM animal; the action it drives is the one id that answers for both
+  // kinds of creature, dispatching on the row's own `kind`.
+  if (action === "pet_farm_animal") return ["pet_animal", "observe_scene"];
   if (action === "use_item") return ["use_item"];
   if (action === "place_wood_fence") return ["move_to_tile", "travel", "place_wood_fence"];
   // The fixture supplies one untouched Crab Pot and warps only to a freshly

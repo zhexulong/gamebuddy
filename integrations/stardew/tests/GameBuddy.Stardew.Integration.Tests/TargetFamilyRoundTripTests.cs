@@ -184,7 +184,6 @@ public sealed class TargetFamilyRoundTripTests
         ["craftingRecipeTargets"] = "Data/CraftingRecipes; the asset is not loaded here",
         ["dailyQuestTargets"] = "Game1.questOfTheDay, which only a save load populates",
         ["debrisTargets"] = "a ResourceClump in the location's resourceClumps layer is CONSTRUCTIBLE now (TargetFamilyWorld.PlaceResourceClump) and both its actions reach the native swing; what stops the round trip is the drop: `ResourceClump.destroy` calls `ItemRegistry.Create(\"(O)709\")`, and the item type-definition registry is populated from the game's Data/Objects at startup, so a process without it throws RequireTypeDefinition(\"(O)\"); measured 2026-11-08 as KeyNotFoundException after the target check",
-        ["farmAnimalPetTargets"] = "a FarmAnimal in the location's animals dictionary; its type, behaviour and edibility come from Data/FarmAnimals, which this process never loads",
         ["farmBuildingTargets"] = "Data/Buildings (every buildable type, cost and material); the asset is not loaded here - it is 4.6% of the payload, just under the threshold, and will cross it on a heavier run",
         ["feedTroughTargets"] = "an AnimalHouse location with a Trough map property; the harness builds no interior location",
         ["fenceGateTargets"] = "a Fence in the location's fences layer, which is built by Fence.reload from save data",
@@ -379,7 +378,7 @@ public sealed class TargetFamilyRoundTripTests
             + $"known-drift {knownDrift}, undriven {undriven} families, undriven pairs {UndrivenPairs.Count}";
         report.Should().Be(
             $"driven 7 pairs over {drivenFamilies} of {declaredFamilies.Count} families, known-drift 0, "
-            + "undriven 59 families, undriven pairs 2",
+            + "undriven 58 families, undriven pairs 2",
             "the counts are the ratchet; a change here is a change to what this gate covers");
     }
 

@@ -227,23 +227,18 @@ const TABLE = {
   // lastPetDay is keyed by UniqueMultiplayerID (:67). Once ANY farmer has petted the
   // pet today, :646 is false for everyone, so this farmer's pet grants 0 friendship.
   // The Mod receipt nonetheless asserts before+12 (:378/:387) — a pre-existing defect.
+  //
+  // ONE ROW, TWO SEAMS. `pet_animal` publishes a household `Pet` row (`kind: pet`, this
+  // method) and a barn/coop `FarmAnimal` row (`kind: farm_animal`, `FarmAnimal.pet`), and it
+  // is the WORSE of the two that states the action's sensitivity: a register that named only
+  // the insensitive half would read as "this action cannot differ by world mode" while half
+  // its rows can. The stock half's own classification is recorded in the reason rather than
+  // in a second row, because this table is keyed by action id and one action gets one row.
   pet_animal: [
     "StardewValley.Characters/Pet.cs",
     "public override bool checkAction",
     "mp-semantic",
-    `lastPetDay is keyed by who.UniqueMultiplayerID, but the +12 friendship in the same method is gated on grantedFriendshipForPet, a single per-pet NetBool reset daily, and friendshipTowardFarmer is a single per-pet NetInt. If another farmer already petted that pet today, this action still returns handled and emotes but grants 0 friendship, so the friendship delta differs by world mode (${cite("StardewValley.Characters/Pet.cs", "checkAction")})`,
-  ],
-  // Barn/coop stock, not the household pet: `FarmAnimal.pet(who)` is the same native call
-  // the player's own click route makes. Its outcome marker (`wasPet`) and its friendship
-  // are the ANIMAL's own fields, not a farmer-keyed entry, so the manual branch it takes is
-  // decided by the animal's state in both world modes. That the marker is one daily flag per
-  // animal is why the handler refuses `farm_animal_already_petted_today` before calling it,
-  // instead of reporting a pet the seam would not apply.
-  pet_farm_animal: [
-    "StardewValley/FarmAnimal.cs",
-    "public void pet(Farmer who, bool is_auto_pet = false)",
-    "mp-insensitive",
-    "pet reads no multiplayer token: it returns early for an animal whose own wasPet flag is already set, spends a held golden cracker through the acting farmer, and otherwise adds friendship and happiness to the animal's own fields. The day marker belongs to the animal rather than to a farmer, so no branch of this body asks which world mode it is running in; a second farmer's pet in the same day is refused by the handler's own admission, not silently zeroed here.",
+    `lastPetDay is keyed by who.UniqueMultiplayerID, but the +12 friendship in the same method is gated on grantedFriendshipForPet, a single per-pet NetBool reset daily, and friendshipTowardFarmer is a single per-pet NetInt. If another farmer already petted that pet today, this action still returns handled and emotes but grants 0 friendship, so the friendship delta differs by world mode (${cite("StardewValley.Characters/Pet.cs", "checkAction")}). THE OTHER HALF IS NOT SENSITIVE: the same action's \`kind: farm_animal\` rows run \`FarmAnimal.pet(who)\`, which reads no multiplayer token - it returns early for an animal whose own wasPet flag is already set, spends a held golden cracker through the acting farmer, and otherwise adds friendship and happiness to the animal's OWN fields (the day marker belongs to the animal, not to a farmer), so a second farmer's pet in the same day is refused by the handler's own admission (\`farm_animal_already_petted_today\`) rather than silently zeroed`,
   ],
   pickup_forage: ["StardewValley/Game1.cs", "public static bool tryToCheckAt", "mp-insensitive"],
   enter_exit: ["StardewValley/Farmer.cs", "public void warpFarmer(", "mp-insensitive"],

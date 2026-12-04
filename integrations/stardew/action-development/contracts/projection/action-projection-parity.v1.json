@@ -2523,51 +2523,7 @@
         },
         "label": "Pet Animal",
         "targetKinds": [
-          "pet"
-        ]
-      },
-      {
-        "actionId": "pet_farm_animal",
-        "identityVersion": 1,
-        "lifecycle": "live_verified",
-        "kind": "execution",
-        "argumentSchema": {
-          "x": {
-            "type": "integer",
-            "minimum": 0,
-            "maximum": 1000
-          },
-          "y": {
-            "type": "integer",
-            "minimum": 0,
-            "maximum": 1000
-          },
-          "expectedTargetId": {
-            "type": "string",
-            "minLength": 1,
-            "maxLength": 128
-          }
-        },
-        "outputFacts": {},
-        "resourceTemplate": {
-          "claims": [
-            {
-              "key": "embodied_actor",
-              "value": "ScopePlayer"
-            }
-          ]
-        },
-        "effect": "write",
-        "postcondition": {
-          "name": "native_action_postcondition"
-        },
-        "targetFamily": "farmAnimalPetTargets",
-        "effects": {
-          "declared": [],
-          "none": "addressed_row_only"
-        },
-        "label": "Pet Farm Animal",
-        "targetKinds": [
+          "pet",
           "farm_animal"
         ]
       },
@@ -5183,7 +5139,6 @@
       "fish_here",
       "npc_relationship",
       "pet_animal",
-      "pet_farm_animal",
       "water_pet_bowl",
       "water_slime_hutch_trough",
       "interact_npc_with_item",
@@ -5312,7 +5267,6 @@
       "fish_here",
       "npc_relationship",
       "pet_animal",
-      "pet_farm_animal",
       "water_pet_bowl",
       "water_slime_hutch_trough",
       "interact_npc_with_item",

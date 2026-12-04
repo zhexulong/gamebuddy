@@ -339,15 +339,9 @@ export const STARDEW_ACTION_ADAPTERS = Object.freeze([
   ),
   actionAdapter(
     "pet_animal",
-    "Pet a nearby animal",
-    "Pet one fresh adjacent pet target; the native interaction requires the pet to still be within one tile at dispatch.",
-    ["pet"],
-  ),
-  actionAdapter(
-    "pet_farm_animal",
-    "Pet a farm animal",
-    "Pet one farm animal - a cow, chicken, sheep, pig, duck, rabbit or dinosaur - in the barn, coop or farm you are standing in. Read the opaque target id, its tile and its current friendship from the `farmAnimalPetTargets` entries of the MOST RECENT observation for the current location (never invent coordinates), and walk into reach first if it is far away. The Mod re-resolves the animal from its live tile and calls the game's own `FarmAnimal.pet`, so the +15 friendship, the happiness and the daily `wasPet` marker are the engine's own. Refused by name when a pet would change nothing: `farm_animal_already_petted_today`, `farm_animal_cracker_would_be_consumed` (a held Golden Animal Cracker would be spent instead of petting), `farm_animal_pet_requires_movement_after_1900` (after 19:00 only an animal that is moving can be petted), `farm_animal_target_gone`, `target_out_of_reach`. Returns `farm_animal_petted` with the friendship before and after.",
-    ["farm_animal"],
+    "Pet an animal",
+    "Pet one creature: the household pet (cat or dog), petted through the game's own `Pet.checkAction`, or a farm animal - a cow, chicken, sheep, pig, duck, rabbit or dinosaur - petted through `FarmAnimal.pet`. The row's own `kind` says which, so there is only ever one id for one act: never look for a second petting action. x, y and expectedTargetId must be copied exactly from the `petTargets` entries of the MOST RECENT observe result for the current location (never invent or guess coordinates); x and y are only the tile it was published at, and the creature is named by the opaque id, so the Mod re-resolves it from its live tile and walks into reach when it has wandered, while one that is no longer there is refused by name instead of petting a different animal. A `kind: pet` row reports `pet_completed`, and a second pet of the same pet is refused by name rather than opening the animal menu. A `kind: farm_animal` row reports `farm_animal_petted` with the friendship before and after, and is refused by name when the pet would change nothing: `farm_animal_already_petted_today`, `farm_animal_cracker_would_be_consumed` (a held Golden Animal Cracker would be spent instead of petting), `farm_animal_pet_requires_movement_after_1900` (after 19:00 only an animal that is moving can be petted), `farm_animal_target_gone`, `target_out_of_reach`; an animal whose friendship and `wasPet` marker did not move comes back as `farm_animal_pet_postcondition_not_observed` rather than as a pet that never happened.",
+    ["pet", "farm_animal"],
   ),
   actionAdapter(
     "sleep",
@@ -772,7 +766,6 @@ export const STARDEW_ACTION_TOOL_NAMES = {
   load_building_chest: "stardew_load_building_chest",
   collect_building_chest_output: "stardew_collect_building_chest_output",
   pet_animal: "stardew_pet_animal",
-  pet_farm_animal: "stardew_pet_farm_animal",
   sleep: "stardew_sleep",
   break_resource_clump: "stardew_break_resource_clump",
   open_geode: "stardew_open_geode",
@@ -951,7 +944,6 @@ export const STARDEW_DESCRIPTOR_DERIVED_ACTION_IDS = Object.freeze([
   "interact_npc_with_item",
   "talk_to_npc",
   "pet_animal",
-  "pet_farm_animal",
   "sleep",
   "ride_minecart",
   "dismiss_modal",
@@ -1341,10 +1333,9 @@ export const MOD_DESCRIPTOR_REQUIREMENTS = Object.freeze({
   // x/y is only the tile the villager was published at; the person is named by the opaque family target id and
   // re-resolved on the Mod's game thread.
   talk_to_npc: [TILE_AND_TARGET, WRITES_EFFECT, mintsPostcondition("npc_talked")],
-  // Both animal families move between observation and dispatch, so the target is bound by identity and x/y is only
-  // the tile it was published at.
+  // The creature moves between observation and dispatch, so the target is bound by identity and x/y is only the tile it
+  // was published at. ONE row for both kinds the family publishes (a household pet and barn/coop stock).
   pet_animal: [TILE_AND_TARGET, WRITES_EFFECT, PUBLISHES_POSTCONDITION],
-  pet_farm_animal: [TILE_AND_TARGET, WRITES_EFFECT, PUBLISHES_POSTCONDITION],
   // The night carries no arguments at all: the bed and the ready state are native facts.
   sleep: [NO_ARGUMENTS, WRITES_EFFECT, mintsPostcondition("day_advanced")],
   // `ride_minecart` has no plain-warp form, unlike `travel`: the station tile plus one advertised ride selector.

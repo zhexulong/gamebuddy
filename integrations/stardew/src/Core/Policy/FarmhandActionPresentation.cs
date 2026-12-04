@@ -92,10 +92,7 @@ public static class FarmhandActionPresentationCatalog
                 ["npc", "dialogue"]),
             ["pet_animal"] = new FarmhandActionPresentation(
                 @"Pet Animal",
-                ["pet"]),
-            ["pet_farm_animal"] = new FarmhandActionPresentation(
-                @"Pet Farm Animal",
-                ["farm_animal"]),
+                ["pet", "farm_animal"]),
             ["sleep"] = new FarmhandActionPresentation(
                 @"Sleep and Advance the Day",
                 ["own_bed", "day_lifecycle"]),

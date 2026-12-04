@@ -321,7 +321,7 @@ const SCENARIO_TASK_PRECONDITIONS = Object.freeze({
   water_and_harvest: sig(rowsOf(["cropTargets", "harvestWhereabouts", "wateringWhereabouts"]), seedMarket()),
   run_the_machines: sig(rowsOf(["machineTargets"])),
   // Petting, feeding and collecting are three families because an animal that is not in any of them cannot be tended.
-  tend_the_animals: sig(rowsOf(["petTargets", "farmAnimalPetTargets", "feedTroughTargets", "animalProductTargets"])),
+  tend_the_animals: sig(rowsOf(["petTargets", "feedTroughTargets", "animalProductTargets"])),
   // A counter that stocks something she carries, and a box with post in it.
   town_market: sig(rowsOf(["seedSupplyTargets"]), rowsOf(["mailboxTargets"])),
   // The clearing day owes twenty pieces and asks the world for ONE: the four families are discovered around her, so a
@@ -417,7 +417,7 @@ const SWEEP_GROUPS = Object.freeze([
     missingFact:
       "the receipts name one action each - `pet_animal` reports the animal it touched and `talk_to_npc` the map the words happened on - and nothing publishes whether anyone was around to talk to, so 'the animals and the company were seen to' cannot be decided from them.",
     // A day about company needs company: an animal to look in on or a villager to speak to. The yard alone is not one.
-    preconditions: sig(rowsOf(["petTargets", "farmAnimalPetTargets", "npcRelationshipTargets"])),
+    preconditions: sig(rowsOf(["petTargets", "npcRelationshipTargets"])),
   }),
   Object.freeze({
     id: "sweep_carried_things",

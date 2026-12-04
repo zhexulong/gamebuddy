@@ -6,8 +6,8 @@ using Xunit;
 namespace GameBuddy.Stardew.Integration.Tests;
 
 /// <summary>
-/// `pet_farm_animal` calls the game's own <c>FarmAnimal.pet(Farmer who)</c> (FarmAnimal.cs:693) and refuses, by name,
-/// every branch of that seam whose effect is not a pet.
+/// `pet_animal`'s farm-animal half calls the game's own <c>FarmAnimal.pet(Farmer who)</c> (FarmAnimal.cs:693) and
+/// refuses, by name, every branch of that seam whose effect is not a pet.
 ///
 /// <para>
 /// WHY THIS FILE EXISTS. The seam returns calmly in four cases without petting: a farmer who is mid single animation
@@ -18,8 +18,14 @@ namespace GameBuddy.Stardew.Integration.Tests;
 /// </para>
 ///
 /// <para>
+/// IT IS ONE HALF OF ONE ACTION NOW. `pet_animal` reads a row whose `kind` says `farm_animal` and routes here; the
+/// household `Pet` half keeps its own gates, exclusions and terminal (<c>pet_completed</c>), and the entry point is the
+/// one place that decides between them.
+/// </para>
+///
+/// <para>
 /// Structural assertions run without a <c>Game1</c> harness; the live petting belongs to the native-local fixture
-/// gates, which this action has not been through yet (hence <c>Experimental</c>).
+/// gates.
 /// </para>
 /// </summary>
 // MIXED SHAPE AND BEHAVIOUR: the pins here assert on repository source text because the native seam they cover cannot load in a headless runner, while the rest of the class reads real product declarations for the same seam.
@@ -62,7 +68,7 @@ public sealed class FarmAnimalPetActionTests
     [Fact]
     public void TheRuleIsConsultedBeforeTheNativeCall_BothOnAdmissionAndOnArrival()
     {
-        string admitted = MethodBody(Read(AnimalsFile), "public LocalExecutionReceipt RequestLocalPetFarmAnimal(");
+        string admitted = MethodBody(Read(AnimalsFile), "private LocalExecutionReceipt RequestLocalFarmAnimalPet(");
         string arrived = MethodBody(Read(AnimalsFile), "private LocalExecutionReceipt ExecutePetFarmAnimal(");
 
         int admittedRule = admitted.IndexOf("FarmAnimalPetRefusal(Game1.player, animal)", System.StringComparison.Ordinal);
@@ -188,7 +194,7 @@ public sealed class FarmAnimalPetActionTests
     [Fact]
     public void DiscoveryPublishesTheDaysPetMarkerOnEveryAnimalItCanSee()
     {
-        string discovery = MethodBody(ControllerPartials.Declaring("DiscoverFarmAnimalPetTargets"), "internal static IReadOnlyList<BridgeFarmAnimalPetTarget> DiscoverFarmAnimalPetTargets(");
+        string discovery = MethodBody(ControllerPartials.Declaring("DiscoverPetTargets"), "internal static IReadOnlyList<BridgePetTarget> DiscoverPetTargets(");
 
         discovery.Should().Contain("location.animals.Values", "farm animals live in the farm AND inside every barn/coop");
         // The engine's own per-farmer, per-day marker is a FIELD of the row, not a filter over the family: a family that
@@ -200,6 +206,11 @@ public sealed class FarmAnimalPetActionTests
         discovery.Should().Contain("TargetDiscoveryRadius");
         discovery.Should().Contain("OrderBy(", "a wanderer's dictionary order is neither spatial nor stable");
         discovery.Should().NotContain("animal.happiness", "the row publishes what a caller can act on, not the whole animal");
+        // The row's own kind is what tells the two seams apart, and the household half keeps its own membership rule
+        // (a petted pet is withheld, with the reason recorded) beside the stock half's field.
+        discovery.Should().Contain("PetSubjectKind.Pet");
+        discovery.Should().Contain("PetSubjectKind.FarmAnimal");
+        discovery.Should().Contain("exclusions.Record(\"petTargets\", DiscoveryExclusionReasons.PettedToday)");
     }
 
     [Fact]
@@ -208,23 +219,31 @@ public sealed class FarmAnimalPetActionTests
         string controller = Read(ControllerFile);
 
         controller.Should().Contain(
-            "advertisedCapabilities.Contains(\"pet_farm_animal\", StringComparer.Ordinal) ? FarmhandTargetDiscovery.DiscoverFarmAnimalPetTargets(player) : null",
+            "advertisedCapabilities.Contains(\"pet_animal\", StringComparer.Ordinal) ? FarmhandTargetDiscovery.DiscoverPetTargets(player, discoveryExclusions) : null",
             "a family published without its capability is a target the caller cannot address");
         // And the world-not-ready snapshot answers null for it, like every other family, so no consumer plans from it.
-        controller.Should().Contain("FarmAnimalPetTargets: null");
+        controller.Should().Contain("PetTargets: null");
+        // ONE FAMILY, NOT TWO: the retired family is gone from the snapshot the Mod builds, so it cannot be published
+        // beside the family that now carries its rows.
+        controller.Should().NotContain("FarmAnimalPetTargets");
     }
 
     // ---- wiring -------------------------------------------------------------
 
     [Fact]
-    public void TheHandlerDispatchesTheFarmAnimalActionToItsOwnEntryPoint()
+    public void TheHandlerDispatchesBothKindsToTheOnePettingEntryPoint()
     {
         string handler = Read(HandlerFile);
 
-        handler.Should().Contain("\"pet_farm_animal\" => this.executions.RequestLocalPetFarmAnimal(");
         handler.Should().Contain("\"pet_animal\" => this.executions.RequestLocalPetAnimal(");
-        // One action per seam: the farm-animal id must never be routed to the household Pet's entry point.
-        handler.Should().NotContain("\"pet_farm_animal\" => this.executions.RequestLocalPetAnimal(");
+        // ONE ID: the retired farm-animal id has no arm to route, and the row's kind is what sends a request to the
+        // stock seam - a second arm would be the split this merge removed.
+        handler.Should().NotContain("pet_farm_animal");
+
+        string entry = ExpressionBody(Read(AnimalsFile), "public LocalExecutionReceipt RequestLocalPetAnimal(");
+        entry.Should().Contain("PetSubjectKind.IsFarmAnimalTarget(expectedTargetId)");
+        entry.Should().Contain("this.RequestLocalFarmAnimalPet(");
+        entry.Should().Contain("this.RequestLocalHouseholdPet(");
     }
 
     [Theory]
@@ -249,7 +268,7 @@ public sealed class FarmAnimalPetActionTests
     public void EveryCodeThisActionMintsIsActuallyReachableFromItsOwnBodies()
     {
         string action = Read(AnimalsFile);
-        string admitted = MethodBody(action, "public LocalExecutionReceipt RequestLocalPetFarmAnimal(");
+        string admitted = MethodBody(action, "private LocalExecutionReceipt RequestLocalFarmAnimalPet(");
         string arrived = MethodBody(action, "private LocalExecutionReceipt ExecutePetFarmAnimal(");
         string rule = MethodBody(action, "private static string? FarmAnimalPetRefusal(");
 

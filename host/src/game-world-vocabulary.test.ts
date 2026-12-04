@@ -1778,38 +1778,80 @@ test("a_row_states_the_state_its_producer_carries: the merged rows print each ph
   );
   assert.match(
     render({
-      farmAnimalPetTargets: [
+      petTargets: [
         {
           targetId: "animal_10_10",
           x: 10,
           y: 10,
-          animalType: "Cow",
+          kind: "farm_animal",
+          type: "Cow",
           friendship: 200,
-          wasPet: false,
+          pettedToday: false,
+          stationary: true,
           wasAutoPet: false,
         },
       ],
     }),
-    /牲畜 \(10,10\) Cow · 友谊200/u,
+    /\(牲畜 10,10\) Cow · 友谊200/u,
     "friendship is the number that decides whether petting the animal is worth the walk",
   );
-  // THE DAY'S PET, IN WORDS, on the two markers the row carries: the family publishes every animal in the window now, so
+  // THE DAY'S PET, IN WORDS, on the two markers the row carries: the family publishes every creature in the window, so
   // `摸过了` is what stops a second walk to the same animal, and `自动摸过` says the auto-petter already paid the day (a
-  // manual pet still lands, for less). Neither prints on an animal nobody petted today.
+  // manual pet still lands, for less). Neither prints on an animal nobody petted today. The kind word beside the tile is
+  // what tells the caller which native seam answers the row.
   assert.match(
     render({
-      farmAnimalPetTargets: [
-        { targetId: "animal_10_10", x: 10, y: 10, animalType: "Cow", friendship: 215, wasPet: true, wasAutoPet: false },
+      petTargets: [
+        {
+          targetId: "animal_10_10",
+          x: 10,
+          y: 10,
+          kind: "farm_animal",
+          type: "Cow",
+          friendship: 215,
+          pettedToday: true,
+          stationary: true,
+          wasAutoPet: false,
+        },
       ],
     }),
-    /牲畜 \(10,10\) Cow · 摸过了 · 友谊215/u,
+    /\(牲畜 10,10\) Cow · 摸过了 · 友谊215/u,
   );
   assert.match(
     render({
-      farmAnimalPetTargets: [
-        { targetId: "animal_10_10", x: 10, y: 10, animalType: "Cow", friendship: 207, wasPet: false, wasAutoPet: true },
+      petTargets: [
+        {
+          targetId: "animal_10_10",
+          x: 10,
+          y: 10,
+          kind: "farm_animal",
+          type: "Cow",
+          friendship: 207,
+          pettedToday: false,
+          stationary: true,
+          wasAutoPet: true,
+        },
       ],
     }),
-    /牲畜 \(10,10\) Cow · 自动摸过 · 友谊207/u,
+    /\(牲畜 10,10\) Cow · 自动摸过 · 友谊207/u,
+  );
+  // The household pet half of the same family: its own kind word, and a species the caller can read without knowing
+  // which of the two engine collections it came from.
+  assert.match(
+    render({
+      petTargets: [
+        {
+          targetId: "pet_10_10",
+          x: 10,
+          y: 10,
+          kind: "pet",
+          type: "Dog",
+          friendship: 40,
+          pettedToday: false,
+          stationary: true,
+        },
+      ],
+    }),
+    /\(宠物 10,10\) Dog · 友谊40/u,
   );
 });

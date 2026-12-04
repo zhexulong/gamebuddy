@@ -336,36 +336,42 @@ public sealed class ActionPrimitiveBoundaryTests
         // THE FALSIFIER. The same checker is run over a surface with one more action serving an already-declared intent,
         // and over the same surface with no declaration at all - both readings have to go red, or this gate would pass
         // over the split it was written for.
-        FarmhandActionRegistration pet = surface.Single(registration => registration.ActionId == "pet_animal");
-        IReadOnlyList<FarmhandActionRegistration> withAClone = surface.Append(pet with { ActionId = "pet_animal_clone" }).ToList();
+        FarmhandActionRegistration forage = surface.Single(registration => registration.ActionId == "pickup_forage");
+        IReadOnlyList<FarmhandActionRegistration> withAClone = surface.Append(forage with { ActionId = "pickup_forage_clone" }).ToList();
         Dictionary<string, string> clonedIntents = withAClone.ToDictionary(
             registration => registration.ActionId,
-            registration => registration.ActionId == "pet_animal_clone"
-                ? "pet_animal"
+            registration => registration.ActionId == "pickup_forage_clone"
+                ? "pickup_item"
                 : FarmhandActionCatalog.CallerIntentOf(registration.ActionId)!,
             StringComparer.Ordinal);
         IReadOnlyList<IntentRow> clonedRows = IntentRows(withAClone, clonedIntents);
         IntentSplitFindings(clonedRows, declared).Should().Contain(
-            finding => finding.StartsWith("intent_declaration_drift:pet_animal", StringComparison.Ordinal)
-                && finding.Contains("pet_animal_clone", StringComparison.Ordinal),
+            finding => finding.StartsWith("intent_declaration_drift:pickup_item", StringComparison.Ordinal)
+                && finding.Contains("pickup_forage_clone", StringComparison.Ordinal),
             "a third action joining a declared intent has to be reported: a declaration that names two of three is the "
             + "silent widening this gate exists to refuse ({0})",
             population);
         IntentSplitFindings(clonedRows, Array.Empty<FarmhandCallerIntent>()).Should().Contain(
-            finding => finding.StartsWith("intent_split_undeclared:pet_animal", StringComparison.Ordinal),
+            finding => finding.StartsWith("intent_split_undeclared:pickup_item", StringComparison.Ordinal),
             "an intent with more than one action and no declaration is the defect itself, and the checker has to say so ({0})",
             population);
 
         // THE EXPIRY, PROVED THE SAME WAY. A declared intent whose merge HAS landed serves one action, and the entry has
-        // to be reported as the thing to delete rather than passing as an exemption that excuses nothing.
-        IReadOnlyList<FarmhandActionRegistration> afterTheMerge = surface
-            .Where(registration => !string.Equals(registration.ActionId, "pet_farm_animal", StringComparison.Ordinal))
-            .ToList();
-        Dictionary<string, string> mergedIntents = afterTheMerge.ToDictionary(
-            registration => registration.ActionId,
-            registration => FarmhandActionCatalog.CallerIntentOf(registration.ActionId)!,
-            StringComparer.Ordinal);
-        IntentSplitFindings(IntentRows(afterTheMerge, mergedIntents), declared)
+        // to be reported as the thing to delete rather than passing as an exemption that excuses nothing. THE PET PAIR
+        // IS THE MERGE THAT LANDED (this unit's): the two ids are one action now, so the falsifier hands the checker the
+        // declaration the catalogue has already outlived - which is the same reading the real table gave before the
+        // entry was deleted.
+        var outlived = new[]
+        {
+            new FarmhandCallerIntent(
+                "pet_animal",
+                new[] { "pet_animal", "pet_farm_animal" },
+                "a pair the catalogue no longer serves, kept here to prove the expiry fails rather than exempts"),
+        };
+        IntentSplitFindings(IntentRows(surface, surface.ToDictionary(
+                registration => registration.ActionId,
+                registration => FarmhandActionCatalog.CallerIntentOf(registration.ActionId)!,
+                StringComparer.Ordinal)), outlived)
             .Should().Contain(
                 finding => finding.StartsWith("intent_declared_without_a_split:pet_animal", StringComparison.Ordinal),
                 "the entry has to die with the merge, or it would sit here excusing a split that no longer exists ({0})",

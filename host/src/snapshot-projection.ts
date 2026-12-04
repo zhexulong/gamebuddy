@@ -86,7 +86,7 @@ export interface ClockContextProjection {
 
 export interface PetContextProjection {
   readonly targetId: string;
-  readonly petType: string;
+  readonly type: string;
   readonly stationary: boolean;
 }
 
@@ -302,12 +302,12 @@ export function projectSlimeHutchTroughContext(snapshot: Snapshot): readonly Sli
 
 export function projectPetContext(snapshot: Snapshot): readonly PetContextProjection[] {
   return Object.freeze(
-    (snapshot.petTargets ?? []) // Nearby pets are situational context, not a roster; keep the structured helper bounded.
+    (snapshot.petTargets ?? []) // Nearby creatures are situational context, not a roster; keep the structured helper bounded.
       .slice(0, MAX_PROJECTION_PETS)
       .map((pet) =>
         Object.freeze({
           targetId: boundedUtf8(pet.targetId, MAX_PROJECTION_STRING_BYTES),
-          petType: boundedUtf8(pet.petType, MAX_PROJECTION_STRING_BYTES),
+          type: boundedUtf8(pet.type, MAX_PROJECTION_STRING_BYTES),
           stationary: pet.stationary === true,
         }),
       ),
@@ -411,7 +411,7 @@ export function projectGameSnapshotContext(
       `- Farming: Stamina=${snapshot.stamina}, Exhausted=${snapshot.exhausted === true}, Health=${snapshot.health}, SoilTiles=${farming.soilTilesCount}, CanTill=${farming.canTill}, CanWater=${farming.canWater}`,
       `- Tools: Slots=${inventory.inventorySlots}, Equipped=${currentTool}, Labels=${toolLabels.join(", ")}`,
       `- Carrying: ${carryingText(inventory.carrying)}`,
-      `- Pets: ${pets.length > 0 ? pets.map((pet) => `${pet.petType}(${pet.stationary ? "stationary" : "moving"})`).join(", ") : "none within range"}]`,
+      `- Animals: ${pets.length > 0 ? pets.map((pet) => `${pet.type}(${pet.stationary ? "stationary" : "moving"})`).join(", ") : "none within range"}]`,
     ].join("\n"),
     MAX_PROJECTION_TEXT_BYTES,
   );
@@ -511,7 +511,7 @@ function isSnapshotInput(value: Snapshot): boolean {
             pet !== null &&
             typeof pet === "object" &&
             typeof pet.targetId === "string" &&
-            typeof pet.petType === "string" &&
+            typeof pet.type === "string" &&
             typeof pet.stationary === "boolean",
         ))) &&
     (value.petBowlTargets === undefined ||

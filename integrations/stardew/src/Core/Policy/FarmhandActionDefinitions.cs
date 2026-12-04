@@ -1117,8 +1117,10 @@ E("enter_exit", "movement_navigation", FarmhandActionHandlerGroup.Movement, Tran
         // for the run that proves the catch is credited by the engine.
         E("fish_here", "resource_gathering", FarmhandActionHandlerGroup.ResourceTools, SelfWalked(TileA(null, ToolResource("fishing_rod", FarmhandResourceTemplateValue.AnyUpgrade), "fish_caught", ("x", "integer"), ("y", "integer"), ("expectedTargetId", "string"))), FarmhandActionLifecycle.Published, "waterTargets"),
         E("npc_relationship", "npc_social", FarmhandActionHandlerGroup.MachinesAndAnimals, SelfWalked(Target() with { Effect = "read" }), FarmhandActionLifecycle.LiveVerified, "npcRelationshipTargets"),
+        // ONE CREATURE PER ROW, ONE PETTING ID. `petTargets` publishes a household `Pet` and the barn/coop `FarmAnimal`s
+        // with their own `kind`, so the Mod dispatches on it (`Pet.checkAction` vs `FarmAnimal.pet`) and `pet_farm_animal`
+        // - the same act under a second name - is gone. What each half knew survives as its own gates and its own terminal.
         E("pet_animal", "animals_pets", FarmhandActionHandlerGroup.MachinesAndAnimals, Finishes(SelfWalked(Target())), FarmhandActionLifecycle.LiveVerified, "petTargets"),
-        E("pet_farm_animal", "animals_pets", FarmhandActionHandlerGroup.MachinesAndAnimals, Finishes(SelfWalked(Target())), FarmhandActionLifecycle.LiveVerified, "farmAnimalPetTargets"),
         E("water_pet_bowl", "animals_pets", FarmhandActionHandlerGroup.MachinesAndAnimals, Finishes(SelfWalked(TargetWith("watering_can", FarmhandResourceTemplateValue.AnyUpgrade))), FarmhandActionLifecycle.LiveVerified, "petBowlTargets"),
         E("water_slime_hutch_trough", "animals_pets", FarmhandActionHandlerGroup.MachinesAndAnimals, Finishes(SelfWalked(TargetWith("watering_can", FarmhandResourceTemplateValue.AnyUpgrade))), FarmhandActionLifecycle.LiveVerified, "slimeHutchTroughTargets"),
         E("interact_npc_with_item", "npc_social", FarmhandActionHandlerGroup.MachinesAndAnimals, SelfWalked(SlotItemTarget()), FarmhandActionLifecycle.LiveVerified, "npcRelationshipTargets"),
@@ -2320,7 +2322,6 @@ E("enter_exit", "movement_navigation", FarmhandActionHandlerGroup.Movement, Tran
             ["fish_here"] = None(Unproven("fish")),
             ["npc_relationship"] = None(FarmhandActionEffects.ObservationOnly),
             ["pet_animal"] = None(FarmhandActionEffects.AddressedRowOnly),
-            ["pet_farm_animal"] = None(FarmhandActionEffects.AddressedRowOnly),
             ["water_pet_bowl"] = Effects(Consumes("watering_can_water", "watering_can_empty")),
             ["water_slime_hutch_trough"] = Effects(Consumes("watering_can_water", "watering_can_empty")),
             ["interact_npc_with_item"] = Effects(Consumes("pack_item", "item_not_owned_in_pack")),

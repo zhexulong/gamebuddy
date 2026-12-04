@@ -1302,52 +1302,38 @@ export function isWateringWhereaboutsFact(value: unknown): boolean {
  * default. Strict whitelist so a malformed Mod can never smuggle free text.
  */
 
+/**
+ * One published creature the act `pet_animal` lands on: the opaque identity the Mod re-derives from the live world, the
+ * tile it was published at, the `kind` that names the native seam, its species, the friendship the pet itself raises, the
+ * day marker and the engine's own "is it moving".
+ *
+ * ONE FAMILY, TWO ENGINE CLASSES, AND THE ROW SAYS WHICH. `pet` is `Pet.checkAction` with `lastPetDay`; `farm_animal` is
+ * `FarmAnimal.pet` with `wasPet`. The two halves keep their own membership rules, and the shape has to admit both: a pet
+ * row is published only while it is un-petted, a farm-animal row is published either way (its day marker is exactly the
+ * fact that stops a second walk), and `wasAutoPet` belongs to the farm animal alone.
+ */
 export function isPetTargetFact(value: unknown): boolean {
   return (
     isRecord(value) &&
-    hasExactKeys(value, ["targetId", "x", "y", "petType", "friendship", "pettedToday", "stationary"]) &&
+    hasExactKeysOrOptional(
+      value,
+      ["targetId", "x", "y", "kind", "type", "friendship", "pettedToday", "stationary"],
+      ["wasAutoPet"],
+    ) &&
     isOpaqueId(value.targetId) &&
     isTileCoordinate(value.x) &&
     isTileCoordinate(value.y) &&
-    typeof value.petType === "string" &&
-    value.petType.length > 0 &&
-    value.petType.length <= 32 &&
+    (value.kind === "pet" || value.kind === "farm_animal") &&
+    typeof value.type === "string" &&
+    value.type.length > 0 &&
+    value.type.length <= 64 &&
     typeof value.friendship === "number" &&
     Number.isSafeInteger(value.friendship) &&
     value.friendship >= 0 &&
     value.friendship <= 1000 &&
-    value.pettedToday === false &&
-    typeof value.stationary === "boolean"
-  );
-}
-
-/**
- * One published farm-animal pet target: the opaque identity `FarmAnimal.pet` is addressed by, the animal's live tile,
- * its native type, the friendship the pet itself raises, and the two DAY markers the pet is gated on.
- *
- * `wasPet` IS A FIELD OF THE ROW, NOT A MEMBERSHIP RULE. Discovery used to omit every animal this farmer had already
- * petted today (`FarmAnimal.wasPet`), the way `petTargets` still omits an already-petted Pet - and that omission made the
- * field unsayable: "the pet landed, do not walk back" was exactly the reason the animal was missing. So every animal in
- * the window is a row and states both markers: `wasPet` is set by a manual pet (FarmAnimal.cs:745-749) and `wasAutoPet`
- * by the auto-petter (:764-766). A stale id for an animal petted after the observation is still refused by the Mod with
- * `farm_animal_already_petted_today`, which names the real reason instead of pretending the animal is gone.
- */
-export function isFarmAnimalPetTargetFact(value: unknown): boolean {
-  return (
-    isRecord(value) &&
-    hasExactKeys(value, ["targetId", "x", "y", "animalType", "friendship", "wasPet", "wasAutoPet"]) &&
-    isOpaqueId(value.targetId) &&
-    isTileCoordinate(value.x) &&
-    isTileCoordinate(value.y) &&
-    typeof value.animalType === "string" &&
-    value.animalType.length > 0 &&
-    value.animalType.length <= 64 &&
-    typeof value.friendship === "number" &&
-    Number.isSafeInteger(value.friendship) &&
-    value.friendship >= 0 &&
-    value.friendship <= 1000 &&
-    typeof value.wasPet === "boolean" &&
-    typeof value.wasAutoPet === "boolean"
+    typeof value.pettedToday === "boolean" &&
+    typeof value.stationary === "boolean" &&
+    (value.wasAutoPet === undefined ? value.kind === "pet" : typeof value.wasAutoPet === "boolean")
   );
 }
 

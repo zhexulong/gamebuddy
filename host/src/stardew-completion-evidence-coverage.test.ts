@@ -184,24 +184,6 @@ const completionFixtures: Readonly<Record<string, CompletionFixture>> = {
       ["friendship_callback", "true"],
     ],
   },
-  pet_farm_animal: {
-    reasonCode: "farm_animal_petted",
-    fields: [
-      ["location", "Barn"],
-      ["target", "farm_animal_0123456789abcdef"],
-      ["animal", "41"],
-      ["type", "White Chicken"],
-      ["tile", "4,5"],
-      ["friendship_before", "120"],
-      ["friendship_after", "135"],
-      ["friendship_floor", "135"],
-      ["happiness_before", "60"],
-      ["happiness_after", "90"],
-      ["was_auto_pet_before", "false"],
-      ["was_pet", "true"],
-      ["time_of_day", "900"],
-    ],
-  },
   sleep: {
     reasonCode: "day_advanced",
     // The producer's own shape, duplicate `topology` included: the base list
@@ -2573,6 +2555,57 @@ test("harvest_crop: the dead-crop clear branch completes, and a harvest shape cl
     completionEvidence("harvest_crop", "scythe_crops_harvested", detail(cleared)),
     false,
     "the harvest terminal cannot be minted from the clear branch's shape",
+  );
+});
+
+test("pet_animal: the farm-animal branch completes, and the two branches cannot claim each other", () => {
+  // ONE ACTION, TWO ENGINE CLASSES. `pet_animal` lands on a household `Pet` (`Pet.checkAction`, settled by the frame
+  // loop as `pet_completed`) or on barn/coop stock (`FarmAnimal.pet`, which mutates synchronously and answers
+  // `farm_animal_petted`). The generated cases above carry the household half only, so this is the stock half's shape: a
+  // second action's worth of evidence, read by the one rule that now answers for both.
+  const petted: readonly (readonly [string, string])[] = [
+    ["location", "Barn"],
+    ["target", "farm_animal_0123456789abcdef"],
+    ["animal", "41"],
+    ["type", "White Chicken"],
+    ["tile", "4,5"],
+    ["friendship_before", "120"],
+    ["friendship_after", "135"],
+    ["friendship_floor", "135"],
+    ["happiness_before", "60"],
+    ["happiness_after", "90"],
+    ["was_auto_pet_before", "false"],
+    ["was_pet", "true"],
+    ["time_of_day", "900"],
+  ];
+  const withField = (key: string, value: string): readonly (readonly [string, string])[] =>
+    petted.map(([fieldKey, fieldValue]) => [fieldKey, fieldKey === key ? value : fieldValue] as const);
+
+  assert.equal(
+    completionEvidence("pet_animal", "farm_animal_petted", detail(petted)),
+    true,
+    "the engine's own manual-pet marker plus the friendship pair is this branch's real terminal",
+  );
+  // THE DAY MARKER IS THE LOAD-BEARING HALF: `FarmAnimal.pet` reports nothing, so only `wasPet` says the pet landed -
+  // a shape that says it did not is not a pet, whatever else it claims.
+  assert.equal(
+    completionEvidence("pet_animal", "farm_animal_petted", detail(withField("was_pet", "false"))),
+    false,
+    "a stock pet that did not set the engine's own day marker has not happened",
+  );
+  // And the two halves are not interchangeable: the household shape carries `pet_day`/`day_recorded` and no `animal`,
+  // the stock shape the other way round, so neither can be scored as the other's success.
+  assert.equal(
+    completionEvidence("pet_animal", "pet_completed", detail(petted)),
+    false,
+    "a stock receipt is not the household pet's terminal",
+  );
+  const stockFixture = completionFixtures.pet_animal;
+  assert.ok(stockFixture !== undefined, "the stock pet's own fixture is what the cross-claim case needs");
+  assert.equal(
+    completionEvidence("pet_animal", "farm_animal_petted", detail(stockFixture.fields)),
+    false,
+    "nor is the household pet's shape the stock terminal",
   );
 });
 

@@ -1113,11 +1113,10 @@ export const TARGET_FAMILY_LABELS: Readonly<Record<string, string>> = Object.fre
   // standing beside her and must not write a plan node aimed at them. Measured: the observation published crops, weeds,
   // objects, chests, animals, villagers, buildings and ground and nothing that was the player standing next to her.
   otherFarmers: "旁边的人",
-  petTargets: "宠物",
-  // NOT `可摸的牲畜`. The family publishes every animal in the window and states the two day markers as its own fields
-  // (`wasPet`, `wasAutoPet`), so a label that calls them all pettable states the opposite of the rows carrying `摸过了`.
-  // The state words say which ones the day's pet already landed on.
-  farmAnimalPetTargets: "牲畜",
+  // ONE FAMILY, TWO KINDS, AND THE ROW SAYS WHICH. The label names the act's subject (a creature you can pet); the
+  // kind word below says whether the row is the household pet or barn/coop stock, which is the fact that decides the
+  // native seam the Mod runs. Two families here used to make that a choice for the caller.
+  petTargets: "动物",
   animalProductTargets: "可收的畜产品",
   feedTroughTargets: "饲料槽",
   chests: "箱子",
@@ -1323,6 +1322,10 @@ const FAMILY_LOCAL_BOUNDS: Readonly<Record<string, LocalBounds>> = Object.freeze
  */
 const ROW_KIND_WORDS: Readonly<Record<string, Readonly<Record<string, string>>>> = Object.freeze({
   farmBuildingTargets: Object.freeze({ built: "", build_site: "空地" }),
+  // ONE ROW, ONE CREATURE, AND THE KIND IS A FACT THE ROW PRINTS. `petTargets` publishes a household `Pet` and the
+  // barn/coop `FarmAnimal`s, and the caller has to be able to read which is which without knowing either collection: the
+  // row's own `kind` (the seam the Mod runs) is printed as its kind word.
+  petTargets: Object.freeze({ pet: "宠物", farm_animal: "牲畜" }),
 });
 
 /**
@@ -1664,16 +1667,17 @@ function npcRelationshipSuffix(candidate: Record<string, unknown>): string {
   return candidate.isSleeping === true ? " 在睡觉" : "";
 }
 
-function farmAnimalPetSuffix(candidate: Record<string, unknown>): string {
+function petTargetSuffix(candidate: Record<string, unknown>): string {
   const parts: string[] = [];
   if (rowText(candidate.displayName) === undefined) {
-    const animalType = rowText(candidate.animalType);
-    if (animalType !== undefined) parts.push(boundedName(animalType));
+    const type = rowText(candidate.type);
+    if (type !== undefined) parts.push(boundedName(type));
   }
-  // THE TWO DAY MARKERS ARE THE POINT OF THE ROW. `wasPet` is the day's pet having LANDED - the fact that stops a second
-  // walk to the same animal - and it prints only when true, because an un-petted animal needs no word. `wasAutoPet` is
-  // the other marker: the auto-petter already did it, so a manual pet still lands but pays the engine's reduced amount.
-  if (candidate.wasPet === true) parts.push("摸过了");
+  // THE DAY MARKER IS THE POINT OF THE ROW. `pettedToday` is the day's pet having LANDED - `Pet.lastPetDay` or
+  // `FarmAnimal.wasPet` - the fact that stops a second walk to the same animal, and it prints only when true, because an
+  // un-petted animal needs no word. `wasAutoPet` is the other marker: the auto-petter already did it, so a manual pet
+  // still lands but pays the engine's reduced amount.
+  if (candidate.pettedToday === true) parts.push("摸过了");
   else if (candidate.wasAutoPet === true) parts.push("自动摸过");
   // `friendship` IS THE ONE NUMBER THAT DECIDES WHETHER A PET IS WORTH THE WALK: the Mod publishes it because below the
   // petting threshold the animal gains nothing, and a row that only named the species left the companion guessing.
@@ -1750,7 +1754,7 @@ const ROW_FAMILY_SUFFIXES: Readonly<Record<string, (row: Record<string, unknown>
   crabPotTargets: crabPotSuffix,
   treeChopSourceTargets: treeChopSuffix,
   farmBuildingTargets: farmBuildingSuffix,
-  farmAnimalPetTargets: farmAnimalPetSuffix,
+  petTargets: petTargetSuffix,
   npcRelationshipTargets: npcRelationshipSuffix,
   grassTargets: grassTargetSuffix,
   debrisTargets: debrisTargetSuffix,

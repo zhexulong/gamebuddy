@@ -2454,7 +2454,6 @@ test("assessPairedOpeningWorld rejects carpet-planted Farm (paired-verify-17 rev
     rockSourceTargets: [],
     treeStumpTargets: [],
     petTargets: [],
-    farmAnimalPetTargets: [],
     feedTroughTargets: [],
     animalProductTargets: [],
     machineTargets: [],

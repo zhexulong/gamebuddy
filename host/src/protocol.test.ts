@@ -26,6 +26,19 @@ const scope: Scope = {
   playerId: "player_01",
   companionId: "companion_01",
 };
+/** One row of the merged `petTargets` family: a household pet, with what each site is about overridden. */
+const petRow = (overrides: Record<string, unknown> = {}): Record<string, unknown> => ({
+  targetId: "pet_deadbeef",
+  x: 10,
+  y: 12,
+  kind: "pet",
+  type: "Dog",
+  friendship: 1,
+  pettedToday: false,
+  stationary: true,
+  ...overrides,
+});
+
 const snapshot: Snapshot = {
   revision: 4,
   location: "Farm",
@@ -1160,17 +1173,7 @@ test("bridge message payloads fail closed", () => {
           inCurrentLocation: false,
         },
       ],
-      petTargets: [
-        {
-          targetId: "pet_deadbeef",
-          x: 10,
-          y: 12,
-          petType: "Dog",
-          friendship: 500,
-          pettedToday: false,
-          stationary: false,
-        },
-      ],
+      petTargets: [petRow({ friendship: 500, stationary: false })],
       animalProductTargets: [
         {
           targetId: "animal_product_deadbeef",
@@ -1501,10 +1504,7 @@ test("snapshot target facts reject schema-forbidden extra keys before Host consu
         giftsThisWeek: 0,
       },
     ],
-    [
-      "petTargets",
-      { targetId: "pet_deadbeef", x: 10, y: 12, petType: "Dog", friendship: 1, pettedToday: false, stationary: true },
-    ],
+    ["petTargets", petRow()],
     [
       "animalProductTargets",
       {

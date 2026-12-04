@@ -3042,61 +3042,7 @@
           },
           "label": "Pet Animal",
           "targetKinds": [
-            "pet"
-          ]
-        },
-        "handlerGroup": null
-      },
-      {
-        "actionId": "pet_farm_animal",
-        "identityVersion": 1,
-        "lifecycle": "live_verified",
-        "kind": "execution",
-        "descriptor": {
-          "actionId": "pet_farm_animal",
-          "identityVersion": 1,
-          "lifecycle": "live_verified",
-          "kind": "execution",
-          "argumentSchema": {
-            "x": {
-              "type": "integer",
-              "minimum": 0,
-              "maximum": 1000
-            },
-            "y": {
-              "type": "integer",
-              "minimum": 0,
-              "maximum": 1000
-            },
-            "expectedTargetId": {
-              "type": "string",
-              "minLength": 1,
-              "maxLength": 128
-            }
-          },
-          "outputFacts": {},
-          "resourceTemplate": {
-            "claims": [
-              {
-                "key": "embodied_actor",
-                "value": "ScopePlayer"
-              }
-            ]
-          },
-          "effect": "write",
-          "postcondition": {
-            "name": "native_action_postcondition"
-          },
-          "approach": {
-            "relation": "self_walked"
-          },
-          "targetFamily": "farmAnimalPetTargets",
-          "effects": {
-            "declared": [],
-            "none": "addressed_row_only"
-          },
-          "label": "Pet Farm Animal",
-          "targetKinds": [
+            "pet",
             "farm_animal"
           ]
         },
@@ -6176,7 +6122,6 @@
       "fish_here",
       "npc_relationship",
       "pet_animal",
-      "pet_farm_animal",
       "water_pet_bowl",
       "water_slime_hutch_trough",
       "interact_npc_with_item",
@@ -6276,7 +6221,6 @@
       "fish_here",
       "npc_relationship",
       "pet_animal",
-      "pet_farm_animal",
       "water_pet_bowl",
       "water_slime_hutch_trough",
       "interact_npc_with_item",
@@ -6407,7 +6351,6 @@
       "open_geode",
       "pan_ore",
       "pet_animal",
-      "pet_farm_animal",
       "pickup_forage",
       "pickup_item",
       "place_crab_pot",
@@ -6511,7 +6454,6 @@
       "open_geode",
       "pan_ore",
       "pet_animal",
-      "pet_farm_animal",
       "pickup_forage",
       "pickup_item",
       "place_crab_pot",
@@ -6615,7 +6557,6 @@
       "open_geode",
       "pan_ore",
       "pet_animal",
-      "pet_farm_animal",
       "pickup_forage",
       "pickup_item",
       "place_crab_pot",
@@ -6662,7 +6603,7 @@
     ],
     "toolRouteProvenance": {
       "namedMounts": 11,
-      "descriptorDerived": 91
+      "descriptorDerived": 90
     },
     "requestValidatorActionIds": [
       "accept_daily_quest",
@@ -6723,7 +6664,6 @@
       "open_geode",
       "pan_ore",
       "pet_animal",
-      "pet_farm_animal",
       "pickup_forage",
       "pickup_item",
       "place_crab_pot",
@@ -6827,7 +6767,6 @@
       "open_geode",
       "pan_ore",
       "pet_animal",
-      "pet_farm_animal",
       "pickup_forage",
       "pickup_item",
       "place_crab_pot",
@@ -6931,7 +6870,6 @@
       "open_geode",
       "pan_ore",
       "pet_animal",
-      "pet_farm_animal",
       "pickup_forage",
       "pickup_item",
       "place_crab_pot",
@@ -7147,7 +7085,6 @@
       "open_geode",
       "pan_ore",
       "pet_animal",
-      "pet_farm_animal",
       "pickup_forage",
       "pickup_item",
       "place_crab_pot",
@@ -7259,7 +7196,6 @@
       "name_entity",
       "npc_relationship",
       "pet_animal",
-      "pet_farm_animal",
       "ship_item",
       "shop_purchase",
       "take_pedestal_item",
@@ -7778,11 +7714,6 @@
         "fixtureScenario": null
       },
       {
-        "actionId": "pet_farm_animal",
-        "runner": "run-stardew-native-local-player-pet-farm-animal-smoke.mjs",
-        "fixtureScenario": "native_pet_farm_animal_v1"
-      },
-      {
         "actionId": "fish_here",
         "runner": "run-stardew-native-local-player-fish-here-smoke.mjs",
         "fixtureScenario": "native_fish_here_v1"
@@ -7815,9 +7746,9 @@
     ],
     "sharedHarnessModule": "lib/stardew-native-smoke-harness-v1.mjs",
     "sharing": {
-      "examined": 99,
-      "runnerFound": 90,
-      "sharesHarness": 90,
+      "examined": 98,
+      "runnerFound": 89,
+      "sharesHarness": 89,
       "missing": 0,
       "contractRoute": 9
     },

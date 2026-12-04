@@ -1,7 +1,7 @@
 {
   "schema": "gamebuddy-stardew-receipt-corpus/v1",
   "generator": "tools/harvest-stardew-receipts.mjs",
-  "modSourceDigest": "sha256:cf0d8048f5bd65b683f23b9862e3c36957b8eaf40b9fc2329aa7a19b15378027",
+  "modSourceDigest": "sha256:b826fe2db07fb81394d35c0e2bbf9b5356fabe3eb7179f28c57d73f8d7c0a22a",
   "runs": [
     {
       "run": "accept_daily_quest",
@@ -630,30 +630,6 @@
         "name_after": "GameBuddyNamedHorse",
         "name_matches_requested": "true",
         "player_horse_name_updated": "true"
-      }
-    },
-    {
-      "run": "2026-11-24T09-55-06-982Z-multiday_routine",
-      "actionId": "pet_farm_animal",
-      "state": "succeeded",
-      "reasonCode": "farm_animal_petted",
-      "evidence": {
-        "location": "Barn08d3f914-a472-44cb-9083-206f7c3cc8e3",
-        "target": "farm_animal_128c8a3589d706c4",
-        "animal": "2088027783",
-        "type": "White Cow",
-        "tile": "14,13",
-        "friendship_before": "0",
-        "friendship_after": "15",
-        "friendship_floor": "15",
-        "happiness_before": "217",
-        "happiness_after": "253",
-        "was_auto_pet_before": "false",
-        "was_pet": "true",
-        "time_of_day": "830",
-        "chore": "farmAnimalPetTargets",
-        "steps": "2",
-        "folded": "accepted@location=Barn08d3f914-a472-44cb-9083-206f7c3cc8e3,target=farm_animal_128c8a3589d706c4,tile=14,13,distance=3,reach=1,approach=adjacent,stand_at=13,12|tool_approach_completed@tile=13,12,target=13,12,arrival=exact,path=stardew_native"
       }
     },
     {

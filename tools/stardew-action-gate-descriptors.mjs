@@ -578,13 +578,6 @@ export const STARDEW_PUBLISHED_ACTION_GATES = Object.freeze([
     "run-stardew-native-local-player-move-placed-furniture-smoke.mjs",
     "placed_furniture_picked_up",
   ),
-  gate(
-    "pet_farm_animal",
-    1,
-    "run-stardew-native-local-player-pet-farm-animal-smoke.mjs",
-    "farm_animal_petted",
-    "native_pet_farm_animal_v1",
-  ),
   // PUBLISHED, and the live run is still owed (`published` on this ladder is the rung an action
   // sits on when it is on the agent surface but no run has proven it; `live_verified` is the run
   // that passed). Its runner is the gate that will prove three facts from the ENGINE's own objects

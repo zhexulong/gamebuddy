@@ -128,8 +128,8 @@ const NO_PRECONDITION_STATED: Readonly<Record<string, string>> = Object.freeze({
     "The tool slots and the equipped tool. Identity, count and the slot the tool-family actions address; no condition is stated about the world.",
   "Carrying:":
     "What the pack holds outside the tool slots, with the slot and the id each row action addresses. It lists addresses, not permissions.",
-  "Pets:":
-    "The pets in range and whether each is stationary. Situational context for `pet_animal`; that action's own range test is the executor's.",
+  "Animals:":
+    "The pets and barn/coop animals in range and whether each is stationary. Situational context for `pet_animal`, whose rows carry their own `kind`; that action's own range test is the executor's.",
 });
 
 /**
@@ -228,12 +228,26 @@ function renderedLabels(): readonly string[] {
     withVerdict(SLEEP.field, true),
     withVerdict(SLEEP.field, false),
     { ...SOURCE, timeOfDay: 600 },
-    { ...SOURCE, actorDispositionKind: "modal", actorDispositionDetail: "ShippingMenu", actorDispositionActionOwned: false },
+    {
+      ...SOURCE,
+      actorDispositionKind: "modal",
+      actorDispositionDetail: "ShippingMenu",
+      actorDispositionActionOwned: false,
+    },
     { ...SOURCE, inventoryItemFacts: [{ slot: 20, qualifiedItemId: "(O)24", displayName: "Parsnip", stack: 4 }] },
     {
       ...SOURCE,
       petTargets: [
-        { targetId: "pet-1", x: 3, y: 4, petType: "Cat", friendship: 400, pettedToday: false, stationary: true },
+        {
+          targetId: "pet-1",
+          x: 3,
+          y: 4,
+          kind: "pet",
+          type: "Cat",
+          friendship: 400,
+          pettedToday: false,
+          stationary: true,
+        },
       ],
     },
   ];
@@ -334,7 +348,11 @@ test("every projection line's precondition is the executor's own", async (t) => 
     );
     // The modal line is classified, not verified - but its own fields must still be the ones the projection reads.
     for (const field of MODAL_LINE.fields)
-      assert.equal(projectionReads(projectionSource, field), true, `the modal line names a state it does not read: ${field}`);
+      assert.equal(
+        projectionReads(projectionSource, field),
+        true,
+        `the modal line names a state it does not read: ${field}`,
+      );
     for (const [label, reason] of Object.entries(NO_PRECONDITION_STATED))
       assert.ok(reason.trim().length > 0, `${label} is declared to state no precondition with an empty reason`);
   });

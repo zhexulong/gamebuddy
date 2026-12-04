@@ -1143,7 +1143,6 @@ const TARGET_FAMILIES = Object.freeze([
   "chests",
   "worldObjectTargets",
   "petTargets",
-  "farmAnimalPetTargets",
   "villagers",
   "npcRelationshipTargets",
 ]);

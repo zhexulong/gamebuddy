@@ -51,12 +51,6 @@ public static partial class FarmhandActionCatalog
     public static IReadOnlyList<FarmhandCallerIntent> SharedCallerIntents => sharedCallerIntents ??= new[]
     {
         new FarmhandCallerIntent(
-            "pet_animal",
-            new[] { "pet_animal", "pet_farm_animal" },
-            "petting a creature: `Pet` and `FarmAnimal` are two classes with two interaction paths and two daily flags "
-            + "(`Pet.lastPetDay` vs `FarmAnimal.wasPet`), so one act was published as two ids and the caller had to know "
-            + "which kind of animal stood on the tile."),
-        new FarmhandCallerIntent(
             "pickup_item",
             new[] { "pickup_item", "pickup_forage" },
             "picking a loose thing off the ground: `SpawnedObject` and `Debris` are two engine classes for one act, and "

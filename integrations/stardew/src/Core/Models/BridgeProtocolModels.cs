@@ -908,25 +908,23 @@ public sealed record BridgePetBowlTarget(string TargetId, int X, int Y);
 
 public sealed record BridgeSlimeHutchTroughTarget(string TargetId, int X, int Y);
 
-public sealed record BridgePetTarget(string TargetId, int X, int Y, string PetType, int Friendship, bool PettedToday, bool Stationary);
-
 /// <summary>
-/// One farm animal (barn/coop stock, `location.animals`) on the map, addressed by an identity that
-/// carries no coordinate: `FarmAnimal.pet` is reached by walking to wherever the animal currently is, and a barn animal
-/// wanders, so a tile in the id would refuse a legitimate request the moment it moved.
-///
-/// <para>
-/// `friendship` is the engine's own `friendshipTowardFarmer`, the field the pet applies its +15 to (capped at 1000), so
-/// a caller can read the effect of its own petting from the next observation rather than inferring it.
-/// </para>
-///
-/// <para>
-/// `wasPet` is set only by a MANUAL pet (FarmAnimal.cs:745-749), so it states "did my pet land today" - which a row that
-/// existed only while it was false could never give. `wasAutoPet` is the auto-petter's own call (FarmAnimal.cs:764-766),
-/// and an auto-petted animal still takes a manual pet. A second pet is refused by name, never silently.
-/// </para>
-/// </summary>
-public sealed record BridgeFarmAnimalPetTarget(string TargetId, int X, int Y, string AnimalType, int Friendship, bool WasPet, bool WasAutoPet);
+/// ONE CREATURE THE ACT `pet_animal` LANDS ON: a household <c>Pet</c> (cat or dog) or one of the farm's barn/coop
+/// <c>FarmAnimal</c>s. <see cref="Kind"/> is which, and it is the fact the MOD acts on - a pet runs <c>Pet.checkAction</c>
+/// and reads <c>lastPetDay</c>, stock runs <c>FarmAnimal.pet</c> and reads <c>wasPet</c> - not a second choice for the caller:
+/// the family and the action used to be two each, which made the caller answer which engine class was standing on the tile.
+/// NO COORDINATE IS IN THE IDENTITY for either kind: both wander, so a tile in the id would refuse a legitimate request the
+/// moment it moved; the row's <c>X</c>/<c>Y</c> is where the creature was published and the Mod re-resolves it live.
+public sealed record BridgePetTarget(
+    string TargetId,
+    int X,
+    int Y,
+    string Kind,
+    string Type,
+    int Friendship,
+    bool PettedToday,
+    bool Stationary,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] bool? WasAutoPet = null);
 
 public sealed record BridgeAnimalProductTarget(string TargetId, int Slot, int X, int Y, string AnimalType, string QualifiedProduceItemId, string DisplayName, string ToolKind, int ProduceStack);
 
@@ -1156,11 +1154,11 @@ public sealed record BridgeSnapshot(
     IReadOnlyList<BridgeVillagerWhereabouts>? VillagerWhereabouts,
     IReadOnlyList<BridgeHarvestWhereabouts>? HarvestWhereabouts,
     IReadOnlyList<BridgeWateringWhereabouts>? WateringWhereabouts,
+    // ONE CREATURE PER ROW, BOTH KINDS PETTED BY `pet_animal`: a household `Pet` (`kind: pet`, `Pet.checkAction`) and the
+    // barn/coop `FarmAnimal`s (`kind: farm_animal`, `FarmAnimal.pet`), each stating which it is, its species, the
+    // friendship the pet raises and the day marker that stops a second walk. Two families here used to make the caller
+    // pick a second id by engine class; the kind is now a field of the row it publishes.
     IReadOnlyList<BridgePetTarget>? PetTargets,
-    // Farm animals (cows/chickens/etc.) in the discovery window, each stating whether this farmer already petted it today.
-    // `pet_animal` is the household Pet; this family is `FarmAnimal.pet`, whose +15 friendship and `wasPet` marker are per
-    // farmer and per day - and the marker is a FIELD of the row, not a reason to withhold the animal.
-    IReadOnlyList<BridgeFarmAnimalPetTarget>? FarmAnimalPetTargets,
     IReadOnlyList<BridgeAnimalProductTarget>? AnimalProductTargets,
     IReadOnlyList<BridgeFeedTroughTarget>? FeedTroughTargets,
     // The container family as SENSED ENTITIES: one row per eligible storage container in range, carrying the

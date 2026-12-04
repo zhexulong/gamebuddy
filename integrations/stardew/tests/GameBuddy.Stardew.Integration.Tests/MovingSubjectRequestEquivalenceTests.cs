@@ -15,15 +15,17 @@ using static GameBuddy.Stardew.Integration.Tests.TargetFamilyCompletenessTests;
 namespace GameBuddy.Stardew.Integration.Tests;
 
 /// <summary>
-/// The request half of the five actions whose SUBJECT WALKS - <c>pet_animal</c>, <c>pet_farm_animal</c>,
+/// The request half of the four actions whose SUBJECT WALKS - <c>pet_animal</c> (both kinds it publishes),
 /// <c>collect_animal_product</c>, <c>npc_relationship</c>, <c>interact_npc_with_item</c> - was folded onto
 /// <c>RequestLocalTileTarget</c>, and a refactor owes proof rather than assertion.
 ///
 /// <para>
 /// WHERE THE TABLE COMES FROM. Every row in <see cref="Before"/> was captured by driving THIS driver against the tree
-/// before the fold (<c>f02b0699</c>), where the five request halves still spelled identity, authorization, admission,
+/// before the fold (<c>f02b0699</c>), where the request halves still spelled identity, authorization, admission,
 /// resolution, reach and the body call themselves. Each side of the comparison is therefore its own revision's output,
-/// and a row that only matched afterwards would be a behaviour change rather than a refactor.
+/// and a row that only matched afterwards would be a behaviour change rather than a refactor. The two
+/// farm-animal rows kept every byte of their evidence when their id retired into `pet_animal`: the action the caller
+/// names changed, the seam and the answer did not.
 /// </para>
 ///
 /// <para>
@@ -77,8 +79,8 @@ public sealed class MovingSubjectRequestEquivalenceTests
         ["pet_animal/out_of_reach"] = new Published("Accepted", "accepted", "location=ProbeFarm;target=pet_7f125c2447542cb2;tile=6,2;distance=4;reach=1;approach=adjacent;stand_at=5,2", "<null>"),
         ["pet_animal/in_reach"] = new Published("Accepted", "accepted", "target=pet_5895ca2d22240264;pet_day=-1;friendship_before=0;expected_friendship_after=12", "<null>"),
         ["pet_animal/held_hat"] = new Published("Rejected", "pet_held_hat_would_be_taken", "target=pet_4906560987633c68;hand_item=(H)1", "<null>"),
-        ["pet_farm_animal/gone"] = new Published("Rejected", "farm_animal_target_gone", "target=farm_animal_0000000000000000", "<null>"),
-        ["pet_farm_animal/out_of_reach"] = new Published("Accepted", "accepted", "location=ProbeFarm;target=farm_animal_fbb08b1ecd978419;tile=6,1;distance=4;reach=1;approach=adjacent;stand_at=5,2", "<null>"),
+        ["pet_animal/farm_animal_gone"] = new Published("Rejected", "farm_animal_target_gone", "target=farm_animal_0000000000000000", "<null>"),
+        ["pet_animal/farm_animal_out_of_reach"] = new Published("Accepted", "accepted", "location=ProbeFarm;target=farm_animal_fbb08b1ecd978419;tile=6,1;distance=4;reach=1;approach=adjacent;stand_at=5,2", "<null>"),
         ["collect_animal_product/tool_not_owned"] = new Published("Rejected", "animal_product_tool_not_owned", "slot=0", "<null>"),
         ["collect_animal_product/target_changed"] = new Published("Rejected", "animal_product_target_changed", "target=animal_product_68cb774aa01def70", "<null>"),
         ["npc_relationship/gone"] = new Published("Rejected", "npc_relationship_target_gone", "target=npc_relationship_0000000000000000", "<null>"),
@@ -104,7 +106,7 @@ public sealed class MovingSubjectRequestEquivalenceTests
         ["pet_animal/native_pet"] =
             "Pet.checkAction's friendship mutation settles through a live actor's per-tick state; the walk and the two "
             + "held-item refusals above cover the request half that this unit moved",
-        ["pet_farm_animal/petted"] =
+        ["pet_animal/farm_animal_petted"] =
             "FarmAnimal.pet reads friendship/happiness/wasAutoPet off a live save and mounts AnimalQueryMenu on its "
             + "already-petted branch",
         ["collect_animal_product/collected"] =
@@ -367,17 +369,19 @@ public sealed class MovingSubjectRequestEquivalenceTests
                 world.HoldUnrequestedHat();
                 return Dispatch(world, "pet_animal", new BridgeExecutionArgs { X = 2, Y = 3, ExpectedTargetId = world.PetTargetId(pet) });
             },
-            ["pet_farm_animal/gone"] = () =>
+            ["pet_animal/farm_animal_gone"] = () =>
             {
                 using TargetFamilyWorld world = TargetFamilyWorld.Create();
-                return Dispatch(world, "pet_farm_animal", new BridgeExecutionArgs { X = 2, Y = 3, ExpectedTargetId = "farm_animal_0000000000000000" });
+                // THE SAME ACTION ID as the household half, routing on the row's own kind: a farm-animal id is what sends
+                // it to FarmAnimal.pet, so the refusal that comes back is that seam's.
+                return Dispatch(world, "pet_animal", new BridgeExecutionArgs { X = 2, Y = 3, ExpectedTargetId = "farm_animal_0000000000000000" });
             },
-            ["pet_farm_animal/out_of_reach"] = () =>
+            ["pet_animal/farm_animal_out_of_reach"] = () =>
             {
                 using TargetFamilyWorld world = TargetFamilyWorld.Create();
                 world.StandAt(2, 2);
                 FarmAnimal animal = PlaceFarmAnimal(world, x: 6, y: 2, id: 7);
-                return Dispatch(world, "pet_farm_animal", new BridgeExecutionArgs { X = 3, Y = 2, ExpectedTargetId = FarmAnimalTargetId(world, animal) });
+                return Dispatch(world, "pet_animal", new BridgeExecutionArgs { X = 3, Y = 2, ExpectedTargetId = FarmAnimalTargetId(world, animal) });
             },
             ["collect_animal_product/tool_not_owned"] = () =>
             {

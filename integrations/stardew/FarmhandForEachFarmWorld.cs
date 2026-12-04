@@ -100,7 +100,6 @@ internal sealed class FarmhandForEachFarmWorld : IFarmhandForEachWorld
         ["waterTargets"] = ReaderAbsentRefusal,
         ["npcRelationshipTargets"] = ReaderAbsentRefusal,
         ["petTargets"] = ReaderAbsentRefusal,
-        ["farmAnimalPetTargets"] = ReaderAbsentRefusal,
         ["petBowlTargets"] = ReaderAbsentRefusal,
         ["slimeHutchTroughTargets"] = ReaderAbsentRefusal,
         ["chests"] = ReaderAbsentRefusal,

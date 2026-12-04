@@ -340,14 +340,16 @@ function fourKindsFarm(): Snapshot {
         minutesUntilReady: 30,
       },
     ],
-    farmAnimalPetTargets: [
+    petTargets: [
       {
         targetId: "farm_animal_0123456789abcdef",
         x: 46,
         y: 8,
-        animalType: "White Chicken",
+        kind: "farm_animal",
+        type: "White Chicken",
         friendship: 40,
-        wasPet: false,
+        pettedToday: false,
+        stationary: true,
         wasAutoPet: false,
       },
     ],
@@ -466,7 +468,7 @@ test("affordances names the actions that have a target in view and the nearest t
   // Four kinds in view, four kinds in the answer, in the one deterministic order.
   assert.deepEqual(
     groups.map((group) => group.kind),
-    ["weed", "farmAnimalPet", "machine", "rockSource"],
+    ["weed", "machine", "pet", "rockSource"],
   );
   const byFamily = new Map(groups.map((group) => [group.family, group]));
   // The weed family is the one with three rows, so its count is the row count, not a per-tile guess.
@@ -483,7 +485,7 @@ test("affordances names the actions that have a target in view and the nearest t
   assert.ok(machines !== undefined, "the furnace in view must produce a machine group");
   assert.deepEqual(machines.actions, ["machine_inspect", "machine_load", "machine_collect_output"]);
   assert.equal(machines.action, "machine_inspect");
-  assert.equal(byFamily.get("farmAnimalPetTargets")?.action, "pet_farm_animal");
+  assert.equal(byFamily.get("petTargets")?.action, "pet_animal");
   assert.equal(byFamily.get("rockSourceTargets")?.action, "break_rock");
   // The container family's address is `chestId`, and the answer still names it: an id is what a caller dispatches with.
   const { body: withChest } = await affordances({

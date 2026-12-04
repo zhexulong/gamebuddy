@@ -2559,13 +2559,15 @@
       }
     },
     "petTarget": {
+      "description": "ONE CREATURE the action `pet_animal` lands on: a household `Pet` (cat or dog) or a barn/coop `FarmAnimal`. `kind` says which, and it is the fact the Mod acts on - a pet runs `Pet.checkAction` and reads `lastPetDay`, stock runs `FarmAnimal.pet` and reads `wasPet` - not a second choice for the caller. The two engine classes stay two native seams inside the Mod, with their own gates, refusal codes and postconditions.",
       "type": "object",
       "additionalProperties": false,
       "required": [
         "targetId",
         "x",
         "y",
-        "petType",
+        "kind",
+        "type",
         "friendship",
         "pettedToday",
         "stationary"
@@ -2580,62 +2582,36 @@
         "y": {
           "$ref": "#/$defs/tile"
         },
-        "petType": {
+        "kind": {
+          "description": "Which engine class the row publishes, and therefore which native seam answers a `pet_animal` naming it: `pet` is `location.characters` / `Pet.checkAction`, `farm_animal` is `location.animals` / `FarmAnimal.pet`.",
           "type": "string",
-          "minLength": 1,
-          "maxLength": 32
+          "enum": [
+            "pet",
+            "farm_animal"
+          ]
         },
-        "friendship": {
-          "type": "integer",
-          "minimum": 0,
-          "maximum": 1000
-        },
-        "pettedToday": {
-          "const": false
-        },
-        "stationary": {
-          "type": "boolean"
-        }
-      }
-    },
-    "farmAnimalPetTarget": {
-      "type": "object",
-      "additionalProperties": false,
-      "required": [
-        "targetId",
-        "x",
-        "y",
-        "animalType",
-        "friendship",
-        "wasPet",
-        "wasAutoPet"
-      ],
-      "properties": {
-        "targetId": {
-          "$ref": "#/$defs/opaqueId"
-        },
-        "x": {
-          "$ref": "#/$defs/tile"
-        },
-        "y": {
-          "$ref": "#/$defs/tile"
-        },
-        "animalType": {
+        "type": {
+          "description": "The creature's own native type: `Pet.petType` (`Dog`, `Cat`) or `FarmAnimal.type` (`White Chicken`).",
           "type": "string",
           "minLength": 1,
           "maxLength": 64
         },
         "friendship": {
+          "description": "`Pet.friendshipTowardFarmer` or `FarmAnimal.friendshipTowardFarmer` - the field the pet itself raises, capped at 1000.",
           "type": "integer",
           "minimum": 0,
           "maximum": 1000
         },
-        "wasPet": {
-          "description": "Whether THIS farmer already petted the animal today (`FarmAnimal.wasPet`, set only by a manual pet, FarmAnimal.cs:745-749). The row is published either way: `true` is the fact that the day's pet landed, which is what stops a second walk to the same animal.",
+        "pettedToday": {
+          "description": "Whether THIS farmer already petted the creature today: `Pet.lastPetDay` for a pet, `FarmAnimal.wasPet` for stock (set only by a manual pet, FarmAnimal.cs:745-749). A pet row is published only while this is false - the household pet's second interaction opens `AnimalQueryMenu` instead (Pet.cs:641-643) - while a stock row is published either way, because `true` is exactly the fact that stops a second walk to the same animal.",
+          "type": "boolean"
+        },
+        "stationary": {
+          "description": "The engine's own \"is it moving right now\": the negated `WalkInDirection` of the pet's current behaviour for a pet, `!FarmAnimal.isMoving()` for stock. It is the fact that answers \"can I reach it\": the native interaction needs the creature still within one tile at dispatch, and one that wanders will not be where it was observed.",
           "type": "boolean"
         },
         "wasAutoPet": {
-          "description": "Whether the AUTO-PETTER petted it today (`FarmAnimal.wasAutoPet`, FarmAnimal.cs:764-766). A manually petted animal reads `false` here because the engine only sets this out of the auto-pet call; an auto-petted one is still worth a manual pet, at the reduced +7 friendship the engine's own branch applies (FarmAnimal.cs:752-755).",
+          "description": "`FarmAnimal.wasAutoPet` (FarmAnimal.cs:764-766): the AUTO-PETTER petted it today, so a manual pet still lands but pays the engine's reduced amount (:752-755). Absent on a pet row, because the engine has no auto-petter for a household pet.",
           "type": "boolean"
         }
       }
@@ -3273,18 +3249,12 @@
           "description": "How many other farmers this observation did NOT publish - on another map, or on this one past the family's row budget - so a session whose other human is elsewhere reads as one omitted rather than as nobody."
         },
         "petTargets": {
+          "description": "Every creature `pet_animal` can land on in the discovery radius, as one row list: the household `Pet`s first, then the barn/coop `FarmAnimal`s nearest-first. Each row's own `kind` names the native seam that answers it; the two halves keep their own day markers and their own row budget, so a barn full of stock cannot crowd the cat out of the family.",
           "type": "array",
           "items": {
             "$ref": "#/$defs/petTarget"
           },
-          "maxItems": 16
-        },
-        "farmAnimalPetTargets": {
-          "type": "array",
-          "items": {
-            "$ref": "#/$defs/farmAnimalPetTarget"
-          },
-          "maxItems": 16
+          "maxItems": 32
         },
         "animalProductTargets": {
           "type": "array",
@@ -7086,8 +7056,7 @@
                   "machine_collect_output",
                   "npc_relationship",
                   "talk_to_npc",
-                  "pet_animal",
-                  "pet_farm_animal"
+                  "pet_animal"
                 ]
               }
             }
@@ -7667,7 +7636,6 @@
             "npc_relationship",
             "talk_to_npc",
             "pet_animal",
-            "pet_farm_animal",
             "collect_animal_product",
             "feed_animal",
             "use_item",

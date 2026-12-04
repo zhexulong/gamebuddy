@@ -1,4 +1,4 @@
-// Stardew-local `pet_farm_animal` smoke.
+// Stardew-local farm-animal petting smoke (`pet_animal`, `kind: farm_animal`).
 //
 // One coop animal petted through the game's own `FarmAnimal.pet`, end to end. The action owns the whole native
 // lifecycle (re-resolve the animal from its live tile, the position-independent refusals, the reach, the seam call
@@ -8,9 +8,9 @@
 //   1. the terminal is the action's own `succeeded/farm_animal_petted`, correlated by the exact request/execution
 //      pair;
 //   2. the WORLD agrees afterwards, read from a FRESH snapshot and never from the receipt's claim: the engine's own
-//      `wasPet` marker is now set, and the family publishes it as a FIELD of the same opaque target (`wasPet: true` on
-//      the row the pet addressed) rather than as a membership rule. The friendship amount is the engine's branch
-//      arithmetic, recomputed here from the evidence rather than copied from it;
+//      `wasPet` marker is now set, and `petTargets` publishes it as a FIELD of the same opaque target (`pettedToday:
+//      true` on the stock row the pet addressed) rather than as a membership rule. The friendship amount is the
+//      engine's branch arithmetic, recomputed here from the evidence rather than copied from it;
 //   3. a SECOND request on the same animal is refused BY NAME with `farm_animal_already_petted_today`. That is the
 //      branch that would otherwise open `AnimalQueryMenu` and change no friendship at all, and a caller holding only
 //      a receipt would believe the animal had been petted twice;
@@ -38,7 +38,12 @@ import {
 import { loadHostTestModule } from "./lib/host-test-module.mjs";
 import { parseEvidence } from "./lib/native-local-runner-primitives.mjs";
 
-const ACTION = "pet_farm_animal";
+/**
+ * The published id the stock seam answers to. The LANE keeps its farm-animal name (`pet_farm_animal`) because its world
+ * is a coop, but there is only one petting action: the id the request names is `pet_animal`, and the Mod routes it to
+ * `FarmAnimal.pet` because the row it names publishes `kind: farm_animal`.
+ */
+const ACTION = "pet_animal";
 /** The action's own success word (`ExecutePetFarmAnimal`: succeeded only when the seam set `wasPet` and the floor was met). */
 const SUCCESS_CODE = "farm_animal_petted";
 /**
@@ -54,9 +59,9 @@ const FIXTURE_SCENARIO = "native_pet_farm_animal_v1";
  * The closed set the surface must carry.
  *
  * `inspect_self`/`cancel_active_execution` are the two fixed protocol controls (`FarmhandCapabilitySet.ProtocolControls`),
- * `pet_farm_animal` is the registration under test, and `observe_scene` is how this runner proves the animal survived
- * the pet: every other animal channel (`farmAnimalPetTargets`, `animalProductTargets`) is filtered by a fact the pet
- * itself changes, so the scene projection is the only un-filtered witness that the animal is still in the location.
+ * `pet_animal` is the registration under test, and `observe_scene` is how this runner proves the animal survived the
+ * pet: every other animal channel (`petTargets`' stock rows, `animalProductTargets`) carries a fact the pet itself
+ * changes, so the scene projection is the only un-filtered witness that the animal is still in the location.
  */
 const REQUIRED_CAPABILITIES = ["cancel_active_execution", "inspect_self", "observe_scene", ACTION];
 
@@ -100,7 +105,7 @@ export async function runPetFarmAnimalSmoke(
       actionable: snapshot.actionable,
       actorDispositionKind: snapshot.actorDispositionKind ?? null,
       capabilities: Array.isArray(snapshot.capabilities) ? [...snapshot.capabilities] : null,
-      farmAnimalPetTargetCount: farmAnimalPetTargets(snapshot).length,
+      farmAnimalPetTargetCount: stockPetTargets(snapshot).length,
     });
     assertRequiredCapabilities(snapshot, REQUIRED_CAPABILITIES);
 
@@ -160,12 +165,13 @@ export async function runPetFarmAnimalSmoke(
 
     // The engine's own mutation, recomputed rather than copied.
     const friendship = friendshipVerdict(evidence);
-    // `wasPet` IS A FIELD NOW, so the fresh snapshot states the day's pet instead of hiding the animal it happened to: the
-    // family publishes every animal in the window with `wasPet`/`wasAutoPet` (`DiscoverFarmAnimalPetTargets`), and the
-    // petted id's own row must read `wasPet: true`. The fixture adopts exactly one animal, so "that row" is unambiguous.
-    const afterTargets = farmAnimalPetTargets(after);
+    // THE DAY MARKER IS A FIELD, so the fresh snapshot states the day's pet instead of hiding the animal it happened to:
+    // `petTargets` publishes every stock animal in the window with `pettedToday` (and `wasAutoPet` beside it,
+    // `DiscoverPetTargets`), and the petted id's own row must read `pettedToday: true`. The fixture adopts exactly one
+    // animal, so "that row" is unambiguous.
+    const afterTargets = stockPetTargets(after);
     const pettedRow = afterTargets.find((entry) => entry.targetId === target.targetId);
-    const pettedMarkerSet = pettedRow !== undefined && pettedRow.wasPet === true;
+    const pettedMarkerSet = pettedRow !== undefined && pettedRow.pettedToday === true;
     const worldAgrees = pettedMarkerSet;
 
     // The second attempt: the same animal, the same opaque id, from a fresh observation. `ResolveFarmAnimalPetTarget`
@@ -235,7 +241,7 @@ export async function runPetFarmAnimalSmoke(
         pettedRow:
           pettedRow === undefined
             ? null
-            : { targetId: pettedRow.targetId, wasPet: pettedRow.wasPet, wasAutoPet: pettedRow.wasAutoPet },
+            : { targetId: pettedRow.targetId, pettedToday: pettedRow.pettedToday, wasAutoPet: pettedRow.wasAutoPet },
         pettedMarkerSet,
         worldAgrees,
       },
@@ -263,7 +269,7 @@ export async function runPetFarmAnimalSmoke(
             actionable: lastSnapshot.actionable,
             actorDispositionKind: lastSnapshot.actorDispositionKind ?? null,
             capabilities: lastSnapshot.capabilities,
-            farmAnimalPetTargets: farmAnimalPetTargets(lastSnapshot),
+            stockPetTargets: stockPetTargets(lastSnapshot),
           }
         : null,
       durationMs: Date.now() - startedAt,
@@ -311,27 +317,33 @@ function validateConfig(value) {
     value.FarmhandProvisioner?.Enable === true
   )
     throw new Error("native_local_pet_farm_animal_action_policy_invalid");
-  // `pet_farm_animal` is an Experimental registration, so the fixture's derived policy legitimately opts it in - and
-  // nothing else.
+  // `pet_animal` is a published, live-verified registration, so the fixture's derived policy carries it as an ordinary
+  // action: nothing here asks for an Experimental opt-in the catalogue no longer grants.
   validateNativeLocalFixturePolicy(value, {
     requiredActions: ["observe_scene", ACTION],
-    experimentalActions: [ACTION],
   });
 }
 
-/** The published family, validated rather than trusted: each row is one animal in the discovery window, with its own day markers. */
-function farmAnimalPetTargets(snapshot) {
-  const raw = snapshot?.farmAnimalPetTargets;
+/**
+ * The STOCK half of the published family, validated rather than trusted.
+ *
+ * `petTargets` carries both kinds the action lands on, and a row says which it is in its own `kind` field. This lane is
+ * about barn/coop stock, so the filter is that field plus the id prefix the Mod mints for one - a household `Pet` row
+ * that happened to appear would be a different native seam and must not be counted as this fixture's animal.
+ */
+function stockPetTargets(snapshot) {
+  const raw = snapshot?.petTargets;
   if (raw === undefined || raw === null) return [];
-  if (!Array.isArray(raw)) throw new Error("native_local_farm_animal_pet_targets_invalid");
+  if (!Array.isArray(raw)) throw new Error("native_local_pet_targets_invalid");
   return raw.filter(
     (entry) =>
+      entry?.kind === "farm_animal" &&
       typeof entry?.targetId === "string" &&
       /^farm_animal_[a-f0-9]{16}$/.test(entry.targetId) &&
       Number.isInteger(entry.x) &&
       Number.isInteger(entry.y) &&
-      typeof entry.animalType === "string" &&
-      entry.animalType.length > 0 &&
+      typeof entry.type === "string" &&
+      entry.type.length > 0 &&
       Number.isInteger(entry.friendship) &&
       entry.friendship >= 0 &&
       entry.friendship <= FRIENDSHIP_CAP,
@@ -346,7 +358,7 @@ function farmAnimalPetTargets(snapshot) {
  * while an absence from a family of twelve says nothing about which one.
  */
 function chooseOnlyAnimalTarget(snapshot) {
-  const targets = farmAnimalPetTargets(snapshot);
+  const targets = stockPetTargets(snapshot);
   if (targets.length !== 1)
     throw new Error(
       `pet_farm_animal_target_count_expected_1_got_${targets.length}:` +
@@ -356,7 +368,7 @@ function chooseOnlyAnimalTarget(snapshot) {
     targetId: targets[0].targetId,
     x: targets[0].x,
     y: targets[0].y,
-    animalType: targets[0].animalType,
+    type: targets[0].type,
     friendship: targets[0].friendship,
   };
 }

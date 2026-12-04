@@ -81,10 +81,6 @@ export const TARGET_FIELD = Object.freeze({
   machine_load: "MachineTargets",
   machine_collect_output: "MachineTargets",
   collect_animal_product: "AnimalProductTargets",
-  // The farm animals themselves (`location.animals`), which is a different subject from the household Pet's
-  // `PetTargets`: `pet_animal` pets the cat/dog through `Pet.checkAction`, `pet_farm_animal` pets the barn/coop stock
-  // through `FarmAnimal.pet`.
-  pet_farm_animal: "FarmAnimalPetTargets",
   feed_animal: "FeedTroughTargets",
   use_item: "FoodTargets",
   harvest_crop: "CropTargets",

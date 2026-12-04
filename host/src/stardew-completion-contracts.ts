@@ -3859,11 +3859,12 @@ export const STARDEW_COMPLETION_CONTRACTS = Object.freeze({
     );
   },
   pet_animal: (claim) => {
-    // farmhandexecutioncontroller.cs:1524-1529 UpdateActivePet: the native petting callback
-    // records the day AND grants friendship, and both are re-read before the terminal.
-    return (
-      claim.reasonCode === "pet_completed" &&
-      declaredCompletionEvidence(
+    // TWO TERMINALS, ONE ACTION, and the row's own `kind` decides which one it settles with.
+    //
+    // farmhandexecutioncontroller.cs:1524-1529 UpdateActivePet: the native petting callback records the day AND grants
+    // friendship, and both are re-read before `pet_completed`.
+    if (claim.reasonCode === "pet_completed") {
+      return declaredCompletionEvidence(
         claim.detail,
         [
           "location",
@@ -3884,12 +3885,11 @@ export const STARDEW_COMPLETION_CONTRACTS = Object.freeze({
           integerEvidenceValue(e.friendship_after) !== null &&
           e.day_recorded === "true" &&
           e.friendship_callback === "true",
-      )
-    );
-  },
-  pet_farm_animal: (claim) => {
-    // ExecutePetFarmAnimal: `animal.pet(Game1.player)` mutates synchronously, and the terminal reads the engine's own
-    // `wasPet` marker plus the friendship delta before it answers `farm_animal_petted`.
+      );
+    }
+    // RequestLocalFarmAnimalPet/ExecutePetFarmAnimal: `animal.pet(Game1.player)` mutates synchronously, and the terminal
+    // reads the engine's own `wasPet` marker plus the friendship delta and the happiness pair before it answers
+    // `farm_animal_petted`.
     return (
       claim.reasonCode === "farm_animal_petted" &&
       declaredCompletionEvidence(

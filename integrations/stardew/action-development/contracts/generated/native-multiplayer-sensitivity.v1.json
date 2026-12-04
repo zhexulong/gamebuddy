@@ -99,7 +99,6 @@
     "fish_here",
     "npc_relationship",
     "pet_animal",
-    "pet_farm_animal",
     "water_pet_bowl",
     "water_slime_hutch_trough",
     "interact_npc_with_item",
@@ -1008,23 +1007,6 @@
         "verdict": "admits_multiplayer"
       },
       "requiredLiveTopology": "shared_world_multiplayer"
-    },
-    {
-      "actionId": "pet_farm_animal",
-      "lifecycle": "live_verified",
-      "seams": [
-        {
-          "kind": "native",
-          "file": "StardewValley/FarmAnimal.cs",
-          "signature": "public void pet(Farmer who, bool is_auto_pet = false)",
-          "sensitivity": "mp-insensitive",
-          "modeNeutralReason": "pet reads no multiplayer token: it returns early for an animal whose own wasPet flag is already set, spends a held golden cracker through the acting farmer, and otherwise adds friendship and happiness to the animal's own fields. The day marker belongs to the animal rather than to a farmer, so no branch of this body asks which world mode it is running in; a second farmer's pet in the same day is refused by the handler's own admission, not silently zeroed here."
-        }
-      ],
-      "admission": {
-        "verdict": "admits_multiplayer"
-      },
-      "requiredLiveTopology": "single_player_native_companion"
     },
     {
       "actionId": "water_pet_bowl",

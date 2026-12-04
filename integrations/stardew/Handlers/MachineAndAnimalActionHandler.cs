@@ -44,8 +44,6 @@ internal sealed class MachineAndAnimalActionHandler : IFarmhandActionHandler
 
             "pet_animal" => this.executions.RequestLocalPetAnimal(request.RequestId, request.TargetX(), request.TargetY(), request.TargetId(), request.DeadlineMs),
 
-            "pet_farm_animal" => this.executions.RequestLocalPetFarmAnimal(request.RequestId, request.TargetX(), request.TargetY(), request.TargetId(), request.DeadlineMs),
-
             "collect_animal_product" => this.executions.RequestLocalCollectAnimalProduct(
                 request.RequestId,
                 request.Args.Slot ?? 0,
