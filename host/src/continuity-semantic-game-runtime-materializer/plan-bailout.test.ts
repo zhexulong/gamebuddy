@@ -89,7 +89,7 @@ test("the_plan_stops_on_the_same_cause: seventeen path refusals are not seventee
   const rows = planBailoutRows(nodes, attempted);
   assert.equal(
     rows.length,
-    17,
+    SEVENTEEN.length,
     "the journal lists every step the Mod attempted, which is the defect this unit is against",
   );
   assert.ok(
