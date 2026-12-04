@@ -1186,8 +1186,8 @@ test("a plan answers each node's own state by index, so a refusal cannot be read
         assert.equal(answered.failuresCount, 1, "one refusal, grouped by the action it was written for");
         assert.deepEqual(
           answered.failures,
-          ["move_to_tile × 1 (7,8) shown 1 of 1"],
-          "and the line names the tile she wrote, and says how much of the list it had room for",
+          ["actor_held_by_modal·precondition × 1 · move_to_tile (7,8) shown 1 of 1"],
+          "and the line names the cause, the action she wrote and the tile, and says how much of the list it had room for",
         );
 
         // (2) The same four steps with the second one executing when the bound expires: the answer says HOW MANY are

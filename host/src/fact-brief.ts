@@ -1677,10 +1677,15 @@ function settlementLine(fact: WorldFact, reading: WorldStateReading | undefined)
   // because the table IS that node's answer: a `for_each` of sixty tiles proves which sixty, and `succeeded` alone does
   // not. Printed before the shortfalls, in the order the effect happened and then what did not.
   const proofs = proofParts(nodes.filter((node) => node.state === "succeeded"));
-  const failed = nodes.filter((node) => typeof node.state === "string" && node.state !== "succeeded");
+  const notDone = nodes.filter((node) => typeof node.state === "string" && node.state !== "succeeded");
+  // A STEP THE PLAN CANCELLED BEFORE IT RAN IS NOT A STEP THAT FAILED. A same-cause bail-out stops the program and the Mod
+  // settles everything behind it `cancelled` with no code at all, so counting those as failures would report fifteen
+  // attempts that never happened - and the coordinates the next plan needs would be buried in them.
+  const cancelled = notDone.filter((node) => node.state === "cancelled" && typeof node.reasonCode !== "string");
+  const failed = notDone.filter((node) => !cancelled.includes(node));
   const failures = failed.map((node) => failureWords(node)).filter((words): words is string => words !== "");
   const addresses = failed.map((node) => nodeAddress(node)).filter((address): address is string => address !== null);
-  const said = [...proofs, ...failures];
+  const said = [...proofs, ...failures, ...(cancelled.length === 0 ? [] : [notAttemptedWords(cancelled)])];
   const omitted = Number(fact.payload.omitted);
   const more = Number.isFinite(omitted) && omitted > 0 ? `（另有 ${omitted} 步未列出）` : "";
   return {
@@ -1688,6 +1693,23 @@ function settlementLine(fact: WorldFact, reading: WorldStateReading | undefined)
     addresses,
   };
 }
+
+/**
+ * One settlement's cancelled-before-running steps, in one clause with their own coordinates.
+ *
+ * The plan stopped itself (or was stopped) and these steps never dispatched. They are named so the next plan can be written
+ * from them, and the sentence says 没开始 - never 没做成, which is a claim about an attempt that was never made.
+ */
+function notAttemptedWords(nodes: readonly SettledNode[]): string {
+  const named = nodes.slice(0, MAX_NOT_ATTEMPTED_TILES).map((node) => {
+    const action = typeof node.actionId === "string" ? node.actionId : "一步";
+    return node.tile === undefined ? action : `${action}${tileWord(node.tile)}`;
+  });
+  return `另有 ${String(nodes.length)} 步没开始（取消：${named.join(" ")}${nodes.length > named.length ? " …" : ""}）`;
+}
+
+/** How many cancelled steps one settlement names before it counts the rest. */
+const MAX_NOT_ATTEMPTED_TILES = 6;
 
 /**
  * One failed node's address: which node it was, the Mod's code for it, and the Mod's own detail - verbatim.
@@ -1749,8 +1771,13 @@ type ChoreRemainder = Readonly<{
 type ChoreReading = Readonly<{
   left: readonly ChoreRemainder[];
   done: readonly ChoreRemainder[];
-  unmeasured: readonly string[];
+  /** A family this reading does not publish, WITH the tiles the settlement proved it worked: the work is not lost just
+   * because the radius this turn observed stopped short of it. */
+  unmeasured: readonly ChoreUnmeasured[];
 }>;
+
+/** A family this turn's reading cannot measure, and what the settlement itself proved was done to it. */
+type ChoreUnmeasured = Readonly<{ label: string; worked: readonly RemainderTile[] }>;
 
 /**
  * What a family name may be, checked rather than parsed: `cropTargets`, `weedTargets`, `woodFenceTargets`.
@@ -1789,7 +1816,7 @@ function remainderSentence(nodes: readonly SettledNode[], reading: WorldStateRea
   const unmeasuredSuffix =
     chores.unmeasured.length === 0
       ? ""
-      : `；${chores.unmeasured.slice(0, MAX_REMAINDER_FAMILIES).join("、")} 这一回合的观察里没有`;
+      : `；${chores.unmeasured.slice(0, MAX_REMAINDER_FAMILIES).map(unmeasuredWord).join("、")}`;
   if (named.length > 0) {
     const parts = named.map(
       (chore) => `${chore.label} ${String(chore.left)} 处（最近 ${chore.nearest.map(tileWord).join(" ")}）`,
@@ -1815,11 +1842,28 @@ function remainderSentence(nodes: readonly SettledNode[], reading: WorldStateRea
 const REMAINDER_LEAD = "剩下的：";
 
 /** Why a remainder could not be measured, in the one condition that applies. */
-function unmeasuredReason(reading: WorldStateReading | undefined, families: readonly string[]): string {
+function unmeasuredReason(reading: WorldStateReading | undefined, families: readonly ChoreUnmeasured[]): string {
   if (reading === undefined || reading.snapshot === null || typeof reading.snapshot !== "object")
     return "这一回合没有世界观察";
-  if (families.length > 0) return `这一回合的观察里没有 ${families.join("、")}`;
+  if (families.length > 0) return families.map(unmeasuredWord).join("、");
   return "这一份结算没说是哪一类活";
+}
+
+/**
+ * The words for a family this reading cannot measure, WITH the work the settlement proved on it.
+ *
+ * <p>
+ * THE COORDINATES ARE THE FIX, and they are the reason this is not one joined list of family names any more. Measured
+ * `multiplayer-loop-dd3a784b`: a plan cleared six weeds two tiles past the six-tile radius the ambient observation
+ * reaches, and the answer it got was `剩下的：未测（这一回合的观察里没有杂草）` - true, and a dead end: the six tiles it had
+ * just cleared were thrown away because the REMAINDER could not be counted. The cannot-measure word stays (it is a
+ * different fact from "none left", and `a_settlement_does_not_say_what_is_left` holds that), and beside it the steps'
+ * own proof - which is the reading the next plan is written from.
+ * </p>
+ */
+function unmeasuredWord(entry: ChoreUnmeasured): string {
+  const done = entry.worked.length === 0 ? "" : `（本回合做了 ${entry.worked.map(tileWord).join(" ")}）`;
+  return `${entry.label} 这一回合的观察里没有${done}`;
 }
 
 /** A tile, spelled the one way this file spells a coordinate. */
@@ -1854,12 +1898,23 @@ function choreReading(nodes: readonly SettledNode[], reading: WorldStateReading 
       : 0;
   const left: ChoreRemainder[] = [];
   const done: ChoreRemainder[] = [];
-  const unmeasured: string[] = [];
+  const unmeasured: ChoreUnmeasured[] = [];
   for (const [family, workedTilesOfFamily] of worked) {
     const label = TARGET_FAMILY_LABELS[family] ?? family;
     const rows = (snapshot as unknown as Record<string, unknown>)[family];
     if (!Array.isArray(rows)) {
-      unmeasured.push(label);
+      // THE TILES THIS TURN PROVED, not just the family's name: the reading could not reach it, and the settlement could.
+      unmeasured.push(
+        Object.freeze({
+          label,
+          worked: Object.freeze(
+            [...workedTilesOfFamily]
+              .sort((a, b) => reach(a) - reach(b) || a.x - b.x || a.y - b.y)
+              .slice(0, MAX_REMAINDER_TILES)
+              .map((tile) => Object.freeze({ x: tile.x, y: tile.y })),
+          ),
+        }),
+      );
       continue;
     }
     const taken = new Set(workedTilesOfFamily.map((tile) => `${String(tile.x)},${String(tile.y)}`));

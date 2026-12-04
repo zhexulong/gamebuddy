@@ -123,7 +123,7 @@ import type { RuntimeSession } from "../runtime.js";
 import { resolveRuntimePaths } from "../runtime-identity.js";
 import { type CompanionLocale, resolveCompanionLocale } from "../settings/player-preference-store.js";
 import { materializeAuthenticatedStardewLaunchPorts } from "../stardew-integration-launcher-body-program.internal.js";
-import { describeRefusalRemedy } from "../stardew-action-remedy.js";
+import { describeRefusalRemedy, refusalBlockerClass, type RefusalBlockerClass } from "../stardew-action-remedy.js";
 import { StardewLogicalActionRecoveryJournal } from "../stardew-logical-action-recovery-journal.js";
 import { buildGameSurfaceAuthoredCatalog } from "../tavern/catalog-service.js";
 import type { ChatVoiceSpeechPublisher } from "../voice.js";
@@ -138,6 +138,8 @@ import {
 } from "./continuity-semantic-game-runtime-materializer.internal.js";
 import { createGameRuntimeAttachment } from "./game-runtime-attachment.js";
 import { assembleGameRuntimeContext } from "./game-runtime-context-assembly.js";
+import { applyPlanBailout, type PlanBailout, planCauseFamily } from "./plan-bailout.js";
+import { planAddressedTiles, planStateDiff } from "./plan-state-diff.js";
 
 type BodyProgramPort = ReturnType<typeof materializeAuthenticatedStardewLaunchPorts>["bodyProgram"];
 type BodyProgramConsumer = object;
@@ -431,8 +433,11 @@ function createBodyProgramTools(
         parameters: planToolParameters(),
         execute: async (_toolCallId, params) => {
           const actions = readPlanActions(connection);
+          // THE WORLD THE PLAN IS WRITTEN AGAINST, kept: it is the "before" half of the generic state diff the answer
+          // owes, and it is the same reading the compiler used - not a second one taken later (plan-state-diff.ts).
+          const before = readLiveSnapshot(connection);
           const compiled = compilePlanScript(readPlanScriptRequest(params), {
-            snapshot: readLiveSnapshot(connection),
+            snapshot: before,
             actions,
             tileRead: readLiveTileRead(connection),
           });
@@ -511,16 +516,40 @@ function createBodyProgramTools(
             // Host knows which program is currently in the world.
             lastAcceptedProgramId = programId;
             /**
+             * THE BAIL-OUT THIS CALL DECIDED, if it decided one: at most one per submission, because a stopped program has
+             * nothing left to decide about and a second stop would answer about a journal already settled.
+             */
+            let bailout: PlanBailout | null = null;
+            /**
              * One answer shape for both branches: the batch's own settlement, its remaining count, and one row per node
              * the caller wrote, at the index it wrote it. A caller never has to match an `executionId` to know what
              * became of step 3.
+             *
+             * `world` is the two readings the diff is made of - the snapshot this plan was compiled against and one taken
+             * NOW - so "what did my plan change" is answered from readings the Host already holds.
              */
             const answerOf = (answer: PlanBatchAnswer, beside: Readonly<Record<string, unknown>> = {}) =>
-              planDetails(planWorkAnswer({ compiled, programId, submitted: code, accepted, answer, beside }));
+              planDetails(
+                planWorkAnswer({
+                  compiled,
+                  programId,
+                  submitted: code,
+                  accepted,
+                  answer,
+                  beside,
+                  bailout,
+                  world: Object.freeze({ before, after: readLiveSnapshot(connection) }),
+                }),
+              );
             /**
              * The clock for the read that produced this answer. `observe` is the ledger `stardew_action_program_status`
              * reports from, so a node cannot have one elapsed time in this answer and another in that one; a second
              * observation of the same payload returns the same anchor.
+             *
+             * THIS IS ALSO WHERE A PLAN STOPS ITSELF (`plan-bailout.ts`): every poll of the held wait reads the journal,
+             * and the same blocker answering twice with nothing proved in between is the plan telling the Host the rest of
+             * it cannot run. The read comes FIRST because the stop destroys the evidence it needs - after it, a node that
+             * never ran and one cancelled mid-run are both `cancelled`.
              */
             const readStatus = async () => {
               const result = await withPort(
@@ -530,7 +559,31 @@ function createBodyProgramTools(
                 (port) => port.status({ programId }),
               );
               programStatusProgress.observe(result);
-              return result;
+              if (bailout !== null || isTerminalProgramStatus(result)) return result;
+              const decided = await applyPlanBailout({
+                programId,
+                nodes,
+                read: async () => result.snapshot,
+                stop: async (request) => {
+                  const port = bodyProgramConsumers.get(consumer);
+                  if (port === undefined || !port.available) return undefined;
+                  return await port.port.stop(request);
+                },
+                nextStopEpoch: () => (nextLocalProgramStopEpoch += 1),
+              });
+              if (decided === null) return result;
+              bailout = decided;
+              activeSubmittedProgramIds.delete(programId);
+              // ONE RE-READ, so the answer describes the journal the stop left behind: every step that never ran is
+              // `cancelled`, the program is terminal, and `bailout.notExecuted` names them from the reading above.
+              const stopped = await withPort(
+                { programId },
+                validateStatusRequest,
+                validateBodyProgramStatusResult,
+                (port) => port.status({ programId }),
+              );
+              programStatusProgress.observe(stopped);
+              return stopped;
             };
             // WHEN THIS CALL RETURNS, FOR WHICH PLAN.
             //
@@ -973,6 +1026,9 @@ function planDetails(details: Readonly<Record<string, unknown>>) {
  */
 const MAX_PLAN_FAILURE_TILES = 4;
 
+/** How many actions one failure line names before it counts the rest: the cause is the line, the actions are its subject. */
+const MAX_PLAN_FAILURE_ACTIONS = 2;
+
 /** One row of the batch answer: the step's own state, its code, its tile and the proof the Mod attached to it. */
 type PlanAnswerNodeRow = PlanBatchAnswer["nodes"][number];
 
@@ -986,6 +1042,16 @@ export type PlanWorkAnswerInput = Readonly<{
   answer: PlanBatchAnswer;
   /** The caller's own additions on the arm it took: `waited`, `waitReason`, `priority`, and the held read's facts. */
   beside?: Readonly<Record<string, unknown>> | undefined;
+  /**
+   * The same-cause bail-out this submission decided, when it decided one - the plan was stopped, and everything after the
+   * root cause's first node was cancelled un-attempted (`plan-bailout.ts`).
+   */
+  bailout?: PlanBailout | null | undefined;
+  /**
+   * The two readings the generic state diff is made of: the snapshot the plan was compiled against, and one read when this
+   * answer was composed. Both are the Host's own readings; neither is a world query made for the diff.
+   */
+  world?: Readonly<{ before: Snapshot | null; after: Snapshot | null }> | undefined;
 }>;
 
 /**
@@ -1005,6 +1071,11 @@ export function planWorkAnswer(input: PlanWorkAnswerInput): Readonly<Record<stri
   const counts = planNodeCounts(answer.nodes);
   const failures = planFailureGroups(answer.nodes);
   const nextStep = planNextStep(answer.nodes);
+  const bailout = input.bailout ?? null;
+  const diff =
+    input.world === undefined
+      ? null
+      : planStateDiff(input.world.before, input.world.after, planAddressedTiles(answer.nodes.map((node) => node.tile)));
   return Object.freeze({
     accepted,
     submitted,
@@ -1018,8 +1089,8 @@ export function planWorkAnswer(input: PlanWorkAnswerInput): Readonly<Record<stri
     executionPhase: planExecutionPhase(answer.settled, compiled.status),
     settled: answer.settled,
     remaining: answer.remaining,
-    ...(!answer.settled || compiled.status === "partial"
-      ? { executionStateNote: planStateNote(answer, compiled) }
+    ...(!answer.settled || compiled.status === "partial" || bailout !== null
+      ? { executionStateNote: planStateNote(answer, compiled, bailout) }
       : {}),
     // ONE LINE, IN THE HARNESS'S REGISTER: what was accepted, how much, and as which program. Measured `round43`: 29 of
     // 96 turns were `stardew_action_program_status` calls, and the paragraph that used to sit here answered them with a
@@ -1035,6 +1106,22 @@ export function planWorkAnswer(input: PlanWorkAnswerInput): Readonly<Record<stri
     // ONE next step, from the one table that answers "what can she do about this code" - and `null` when the table knows
     // no countermeasure, which is the same silence `failureWords` keeps rather than an invented instruction.
     ...(failures.total === 0 ? {} : { nextStep }),
+    // WHAT WAS STOPPED, AND WHY, when this plan stopped itself: the same cause answered twice with nothing proved in
+    // between, so the steps behind it were cancelled before they ran (`plan-bailout.ts`). `notExecuted` is the list the
+    // next plan is written from, and it is never folded into `failures`: none of those steps was attempted.
+    ...(bailout === null ? {} : { bailout }),
+    // WHAT THE WORLD LOOKS LIKE NOW, on the tiles this plan addressed - the generic diff, so a tile she just watered or
+    // cleared can be read back instead of being inferred from a step that claims it worked (`plan-state-diff.ts`).
+    ...(diff === null
+      ? {}
+      : {
+          tileDiff: diff.tileDiff,
+          tileDiffCount: diff.tileDiffCount,
+          tileDiffOmitted: diff.tileDiffOmitted,
+          ...(diff.tileDiffUnmeasured === null ? {} : { tileDiffUnmeasured: diff.tileDiffUnmeasured }),
+          ...(diff.inventoryDiff === null ? {} : { inventoryDiff: diff.inventoryDiff }),
+          ...(diff.inventoryDiffUnmeasured === null ? {} : { inventoryDiffUnmeasured: diff.inventoryDiffUnmeasured }),
+        }),
     ...stepAccountNote(compiled),
     // What the plan assumed that the snapshot it was compiled against could not answer. Beside the plan rather
     // than in front of it: the warning is a fact the companion learns from, and a plan that blocked on it would
@@ -1079,32 +1166,66 @@ function planNoFailures(
 }
 
 /**
- * The steps that stopped without doing what they were told, one bounded line per ACTION rather than per node.
+ * The steps that stopped without doing what they were told, one bounded line per CAUSE rather than per action or per node.
  *
  * <p>
- * GROUPED, because a loop over sixty tiles that refused refuses the same way sixty times and sixty lines say one thing.
- * The population is every group the program has (`total`); what does not fit is counted (`failures.length + omitted =
- * total`), and each line states ITS OWN window over its tiles, so a group of six tiles that shows four says `shown 4 of
- * 6` in the line that shows them.
+ * THE CAUSE IS THE MOD'S OWN CODE, TOGETHER WITH THE KIND OF BLOCKER IT NAMES (`refusalBlockerClass`): a plan of eight
+ * `cut_weeds` and nine `break_rock` nodes that all answered `no_reachable_approach` has ONE thing wrong with it, and the
+ * answer this replaces said it twice - once per action - without naming the reason at all. Grouping by action was the
+ * measurable defect: `multiplayer-loop-dd3a784b` queued 17 nodes that all died of `no_reachable_approach` and the model
+ * could not read which single fact had answered all of them.
+ * </p>
+ * <p>
+ * THE ACTIONS ARE STILL NAMED, in the line, because they are what the next plan changes: a cause with no step beside it
+ * leaves the reader to grep the rows by id. The population is every group the program has (`total`); what does not fit is
+ * counted (`failures.length + omitted = total`), and each line states ITS OWN window over its tiles.
  * </p>
  * <p>
  * WHICH STEPS ARE LISTED is the wire's own declaration and not a state list written here
  * (`BODY_PROGRAM_NODE_STATE_VERDICTS`): a step that STOPPED without succeeding. A step still moving has not failed, and
- * the Host's `unknown` is not a failure either - it is `noFailures: rows_unreadable`.
+ * the Host's `unknown` is not a failure either - it is `noFailures: rows_unreadable`. A step the bail-out CANCELLED before
+ * it ran is not a failure either: it is `bailout.notExecuted`, and this grouping cannot see it.
  * </p>
  */
 function planFailureGroups(nodes: readonly PlanAnswerNodeRow[]): Readonly<{ lines: readonly string[]; total: number }> {
-  const groups = new Map<string, { actionId: string; count: number; tiles: readonly (readonly [number, number])[] }>();
+  const groups = new Map<
+    string,
+    {
+      reasonCode: string;
+      blocker: RefusalBlockerClass | null;
+      actions: string[];
+      count: number;
+      tiles: readonly (readonly [number, number])[];
+    }
+  >();
   for (const node of nodes) {
     if (bodyProgramNodeStateVerdict(node.state) !== "stopped_without_success") continue;
-    const group = groups.get(node.actionId) ?? { actionId: node.actionId, count: 0, tiles: [] };
-    groups.set(node.actionId, {
-      actionId: group.actionId,
+    // A CANCELLED STEP THAT NAMED NO REASON SAYS NOTHING ABOUT A FAILURE. It is a step the plan (or the player) stopped
+    // before it could answer - and when the stop was a same-cause bail-out, the steps that never ran are named by
+    // `bailout.notExecuted` instead. Counting them here would answer fifteen attempts that never happened.
+    if (node.state === "cancelled" && node.reasonCode === undefined) continue;
+    const reasonCode = node.reasonCode ?? "";
+    const blocker = refusalBlockerClass(node.reasonCode ?? null);
+    const key = `${planCauseFamily(reasonCode)}\u0000${blocker ?? ""}`;
+    const group = groups.get(key) ?? {
+      reasonCode: planCauseFamily(reasonCode),
+      blocker,
+      actions: [],
+      count: 0,
+      tiles: [],
+    };
+    groups.set(key, {
+      reasonCode: group.reasonCode,
+      blocker: group.blocker,
+      actions: group.actions.includes(node.actionId) ? group.actions : [...group.actions, node.actionId],
       count: group.count + 1,
       tiles: node.tile === undefined ? group.tiles : [...group.tiles, [node.tile.x, node.tile.y] as const],
     });
   }
-  const all = [...groups.values()];
+  // The biggest group first: a plan with one cause answering forty times and two one-offs owes the forty first.
+  const all = [...groups.values()].sort(
+    (left, right) => right.count - left.count || left.reasonCode.localeCompare(right.reasonCode),
+  );
   return Object.freeze({
     lines: Object.freeze(all.slice(0, MAX_PLAN_VERIFICATION_DIAGNOSTICS).map(planFailureLine)),
     total: all.length,
@@ -1112,21 +1233,29 @@ function planFailureGroups(nodes: readonly PlanAnswerNodeRow[]): Readonly<{ line
 }
 
 /**
- * One failure group as one bounded line: `<actionId> × <count> (60,18)(61,18)… shown 4 of 6`.
+ * One failure group as one bounded line: `<code>·<blocker> × <count> (60,18)(61,18)… shown 4 of 6 · <actions>`.
  *
- * The tile window is chosen so the POPULATION always fits: the suffix is built first, then as many tiles as the line's
- * own bound (`MAX_SETTLED_FAILURE_CHARS`) allows are printed. A line that lost its `shown N of M` to the cut would be a
- * list claiming to be the whole of it.
+ * THE TILE WINDOW IS CHOSEN SO THE POPULATION ALWAYS FITS and the cause is never what gets cut: the head, the suffix and
+ * the actions are built first, then as many tiles as the line's own bound (`MAX_SETTLED_FAILURE_CHARS`) allows are printed.
+ * A line that lost its `shown N of M` to the cut would be a list claiming to be the whole of it, and one that lost the code
+ * would be the defect this line replaces.
  */
 function planFailureLine(
   group: Readonly<{
-    actionId: string;
+    reasonCode: string;
+    blocker: RefusalBlockerClass | null;
+    actions: readonly string[];
     count: number;
     tiles: readonly (readonly [number, number])[];
   }>,
 ): string {
-  const head = `${group.actionId} × ${String(group.count)}`;
-  if (group.tiles.length === 0) return boundedPlanLine(`${head} (no tile)`);
+  const head = `${group.reasonCode === "" ? "step" : group.reasonCode}${group.blocker === null ? "" : `·${group.blocker}`} × ${String(group.count)}`;
+  // The actions are named, bounded, and BEFORE the tiles: the window a line was cut to stays the last thing on it, so a
+  // reader (and `a_plan_answer_is_a_bounded_slice`) can always tell a complete list from a window.
+  const named = group.actions.slice(0, MAX_PLAN_FAILURE_ACTIONS);
+  const rest = group.actions.length - named.length;
+  const actions = named.length === 0 ? "" : ` · ${named.join(",")}${rest > 0 ? ` +${String(rest)}` : ""}`;
+  if (group.tiles.length === 0) return boundedPlanLine(`${head}${actions} (no tile)`);
   const tilesText = (shown: number): string =>
     group.tiles
       .slice(0, shown)
@@ -1134,9 +1263,10 @@ function planFailureLine(
       .join("");
   const suffix = (shown: number): string => ` shown ${String(shown)} of ${String(group.tiles.length)}`;
   let shown = Math.min(group.tiles.length, MAX_PLAN_FAILURE_TILES);
-  while (shown > 0 && `${head} ${tilesText(shown)}…${suffix(shown)}`.length > MAX_SETTLED_FAILURE_CHARS) shown -= 1;
+  while (shown > 0 && `${head}${actions} ${tilesText(shown)}…${suffix(shown)}`.length > MAX_SETTLED_FAILURE_CHARS)
+    shown -= 1;
   const cut = shown < group.tiles.length ? "…" : "";
-  return boundedPlanLine(`${head} ${tilesText(shown)}${cut}${suffix(shown)}`);
+  return boundedPlanLine(`${head}${actions} ${tilesText(shown)}${cut}${suffix(shown)}`);
 }
 
 /**
@@ -1401,8 +1531,17 @@ export function planExecutionPhase(settled: boolean, planStatus: "compiled" | "p
 export function planStateNote(
   answer: Pick<PlanBatchAnswer, "settled" | "remaining" | "nodes">,
   compiled: Extract<CompiledPlan, { status: "compiled" | "partial" }>,
+  bailout: PlanBailout | null = null,
 ): string {
   const total = answer.nodes.length;
+  // A PLAN THAT STOPPED ITSELF SAYS SO FIRST. Without this sentence a bailed-out plan reads exactly like one the model
+  // stopped or the world ended: `cancelled` rows, `settled: true`, and no word about the cause that decided it.
+  if (bailout !== null) {
+    return (
+      `Bailed out: ${bailout.reason}; ${String(bailout.count)} step(s) answered ${bailout.reasonCode}, ` +
+      `${String(bailout.notExecutedCount)} of ${String(total)} never ran.`
+    );
+  }
   if (!answer.settled && compiled.status === "partial") {
     return `Partial: ${compiled.droppedCount} dropped; ${answer.remaining}/${total} still running, not done.`;
   }

@@ -93,9 +93,33 @@ export const MACHINE_ONLY_REFUSAL_CODES: ReadonlyMap<string, string> = Object.fr
  * stayed in the switch where each one is its own case and its own test.
  * </p>
  */
+/**
+ * WHICH KIND OF BLOCKER one refusal is, for the layer that has to decide what the REST of a plan can still do.
+ *
+ * <p>
+ * A refusal's sentence answers "what can she do about this code"; this answers "does the same thing stop the next step too".
+ * They are declared on the SAME entry because they are the same family's two facts, and a code that gains a sentence without
+ * gaining a class fails `a_refusal_she_reads_is_a_blocker` by name.
+ * </p>
+ *
+ * <ul>
+ *   <li>`path` - she could not get to a place the action needs: no route, no standing tile, nothing to stand on beside it,
+ *     a door or warp that will not open. The target was never touched, and the next step of a plan written against that
+ *     approach fails the same way.</li>
+ *   <li>`precondition` - the world has not reached the state the action needs (a hold, a menu, a deadline, a stale
+ *     revision, a pass that stopped). Nothing about the plan's tiles is wrong; the instant is.</li>
+ *   <li>`resource` - the pack, the tool or the purse cannot supply what the step asks for.</li>
+ *   <li>`local` - a permanent fact about THAT ONE TILE (its ground, its occupant, the row that is gone). It says nothing
+ *     about any other tile, so it must never be read as a verdict on the rest of the plan.</li>
+ * </ul>
+ */
+export type RefusalBlockerClass = "local" | "path" | "precondition" | "resource";
+
 type RefusalAnswer = Readonly<{
   /** The codes this answer is for. Several where the answer is the same, one where it is not. */
   codes: readonly string[];
+  /** What kind of blocker this family is, for the caller deciding whether the rest of a plan can still run. */
+  blocker: RefusalBlockerClass;
   /** The tool to call next, or null when nothing can be called and the reader must wait, read or stop. */
   action: string | null;
   /** The sentence, reading the Mod's own evidence where the evidence changes what she should do. */
@@ -105,6 +129,7 @@ type RefusalAnswer = Readonly<{
 const REFUSAL_ANSWERS: readonly RefusalAnswer[] = Object.freeze([
   Object.freeze({
     codes: Object.freeze(["no_native_path"]),
+    blocker: "path",
     action: "stardew_plan_work",
     guidance: (detail: string | null) => {
       // The ONE refusal whose evidence changed most (`StardewBodyController`): it names the nearest tile the flood did
@@ -128,6 +153,7 @@ const REFUSAL_ANSWERS: readonly RefusalAnswer[] = Object.freeze([
   }),
   Object.freeze({
     codes: Object.freeze(["navigation_approach_unavailable"]),
+    blocker: "path",
     action: "stardew_plan_work",
     guidance: (detail: string | null) => {
       const blocked = evidenceField(detail, "approach_blocked_by") ?? evidenceField(detail, "entry_blocked_by");
@@ -140,6 +166,7 @@ const REFUSAL_ANSWERS: readonly RefusalAnswer[] = Object.freeze([
   }),
   Object.freeze({
     codes: Object.freeze(["native_path_ended"]),
+    blocker: "path",
     action: null,
     // The walk STARTED and then stopped making progress (`stalled_ticks=`), which is a different fact from "no road": the
     // road exists, so the honest next step is one more attempt or a nearer tile - not a different destination.
@@ -156,6 +183,7 @@ const REFUSAL_ANSWERS: readonly RefusalAnswer[] = Object.freeze([
   }),
   Object.freeze({
     codes: Object.freeze(["clear_step_blocked"]),
+    blocker: "path",
     action: "stardew_plan_work",
     guidance: (detail: string | null) => {
       const blocker = evidenceField(detail, "blocker_occupant") ?? evidenceField(detail, "clear_step");
@@ -173,6 +201,7 @@ const REFUSAL_ANSWERS: readonly RefusalAnswer[] = Object.freeze([
     // to be still), and kept because a receipt minted before that change can still be replayed into a turn - `round78`
     // read one - and a replayed code must not be a dead end.
     codes: Object.freeze(["actor_moving"]),
+    blocker: "precondition",
     action: null,
     guidance: () =>
       "She was mid-step when that request arrived, which this action used to refuse. " +
@@ -180,6 +209,7 @@ const REFUSAL_ANSWERS: readonly RefusalAnswer[] = Object.freeze([
   }),
   Object.freeze({
     codes: Object.freeze(["warp_out_of_range", "door_out_of_range"]),
+    blocker: "path",
     action: "stardew_plan_work",
     guidance: (detail: string | null) => {
       const distance = evidenceField(detail, "distance");
@@ -193,6 +223,7 @@ const REFUSAL_ANSWERS: readonly RefusalAnswer[] = Object.freeze([
   }),
   Object.freeze({
     codes: Object.freeze(["destination_locked"]),
+    blocker: "precondition",
     action: null,
     guidance: (detail: string | null) => {
       const held = evidenceField(detail, "held_by");
@@ -217,6 +248,7 @@ const REFUSAL_ANSWERS: readonly RefusalAnswer[] = Object.freeze([
   }),
   Object.freeze({
     codes: Object.freeze(["destination_temporarily_unavailable"]),
+    blocker: "precondition",
     action: null,
     guidance: () =>
       "The game itself says this destination is closed right now (its own accessibility check refused it), so nothing she can dispatch opens it. " +
@@ -224,6 +256,7 @@ const REFUSAL_ANSWERS: readonly RefusalAnswer[] = Object.freeze([
   }),
   Object.freeze({
     codes: Object.freeze(["target_not_addressable"]),
+    blocker: "local",
     action: null,
     guidance: () =>
       "The id that request named is not in the world any more, so nothing was attempted. Read the world again and copy the id from that reading - " +
@@ -231,6 +264,7 @@ const REFUSAL_ANSWERS: readonly RefusalAnswer[] = Object.freeze([
   }),
   Object.freeze({
     codes: Object.freeze(["target_tile_occupied"]),
+    blocker: "local",
     action: null,
     guidance: () =>
       "A person is standing on the tile, and there is no tile beside it to work from. The road exists and the body is on the end of it: " +
@@ -238,6 +272,7 @@ const REFUSAL_ANSWERS: readonly RefusalAnswer[] = Object.freeze([
   }),
   Object.freeze({
     codes: Object.freeze(["path_blocked_by_character"]),
+    blocker: "path",
     action: null,
     guidance: () =>
       "A person stands in the middle of the walk, and the refusal names which one. It is not a map verdict: wait for them to move or aim at a different tile - " +
@@ -245,6 +280,7 @@ const REFUSAL_ANSWERS: readonly RefusalAnswer[] = Object.freeze([
   }),
   Object.freeze({
     codes: Object.freeze(["out_of_map", "tile_outside_farm_map"]),
+    blocker: "local",
     action: null,
     guidance: () =>
       "The tile that request named is not a place. Nothing can stand there and no route can end there: name a tile inside the map the world block publishes, " +
@@ -252,6 +288,7 @@ const REFUSAL_ANSWERS: readonly RefusalAnswer[] = Object.freeze([
   }),
   Object.freeze({
     codes: Object.freeze(["approach_out_of_reach"]),
+    blocker: "path",
     action: "stardew_plan_work",
     guidance: () =>
       "She is not standing within the reach this action needs. Walk to a tile beside the target as a step of its own with stardew_plan_work, " +
@@ -259,6 +296,7 @@ const REFUSAL_ANSWERS: readonly RefusalAnswer[] = Object.freeze([
   }),
   Object.freeze({
     codes: Object.freeze(["no_reachable_approach"]),
+    blocker: "path",
     action: null,
     guidance: () =>
       "There is no tile she could stand on from which this action reaches the target. Nothing about re-issuing changes that: " +
@@ -266,6 +304,7 @@ const REFUSAL_ANSWERS: readonly RefusalAnswer[] = Object.freeze([
   }),
   Object.freeze({
     codes: Object.freeze(["no_cuttable_blocker"]),
+    blocker: "local",
     action: null,
     guidance: () =>
       "The way in is blocked by something none of the tools can cut. Do not swing at it: name a different target or work elsewhere, " +
@@ -273,6 +312,7 @@ const REFUSAL_ANSWERS: readonly RefusalAnswer[] = Object.freeze([
   }),
   Object.freeze({
     codes: Object.freeze(["clear_blocker_gone", "clear_blocker_changed", "target_reachable_after_one_clear"]),
+    blocker: "precondition",
     action: null,
     guidance: () =>
       "The block that step was for is no longer what the request expected - it is gone, or it changed. The path this was opening may already be open: " +
@@ -280,6 +320,7 @@ const REFUSAL_ANSWERS: readonly RefusalAnswer[] = Object.freeze([
   }),
   Object.freeze({
     codes: Object.freeze(["clear_blocker_out_of_reach"]),
+    blocker: "path",
     action: "stardew_plan_work",
     guidance: () =>
       "The block is real and she is not within reach of it. Walk to the tile beside it as a step of its own with stardew_plan_work, " +
@@ -287,6 +328,7 @@ const REFUSAL_ANSWERS: readonly RefusalAnswer[] = Object.freeze([
   }),
   Object.freeze({
     codes: Object.freeze(["clear_stopped_before_swing"]),
+    blocker: "precondition",
     action: null,
     guidance: () =>
       "The clear stopped before the swing landed, so nothing was destroyed and the block still stands. The refusal carries why: " +
@@ -294,6 +336,7 @@ const REFUSAL_ANSWERS: readonly RefusalAnswer[] = Object.freeze([
   }),
   Object.freeze({
     codes: Object.freeze(["clear_already_executed"]),
+    blocker: "precondition",
     action: null,
     guidance: () =>
       "That clearance already ran for this request, and running it twice would destroy what the first one left. Continue with the step that came after it " +
@@ -301,6 +344,7 @@ const REFUSAL_ANSWERS: readonly RefusalAnswer[] = Object.freeze([
   }),
   Object.freeze({
     codes: Object.freeze(["clear_executed_replan_required", "target_still_blocked_after_one_clear"]),
+    blocker: "precondition",
     action: null,
     guidance: () =>
       "One clear ran and the way is still blocked. The clear did its work; what is left is a decision - read the world again and plan from what is there now, " +
@@ -308,6 +352,7 @@ const REFUSAL_ANSWERS: readonly RefusalAnswer[] = Object.freeze([
   }),
   Object.freeze({
     codes: Object.freeze(["blocker_outside_lease", "clearance_lease_expired", "clearance_lease_invalidated"]),
+    blocker: "local",
     action: null,
     guidance: () =>
       "The clearance this step belongs to no longer holds the world it was granted over - it expired, or something else changed the tile. " +
@@ -315,6 +360,7 @@ const REFUSAL_ANSWERS: readonly RefusalAnswer[] = Object.freeze([
   }),
   Object.freeze({
     codes: Object.freeze(["for_each_no_rows", "for_each_pass_incomplete"]),
+    blocker: "local",
     action: null,
     guidance: () =>
       "The pass had nothing to work on: the rows it addresses were not in the observation it ran against. This is an empty job, not a failure - " +
@@ -322,6 +368,7 @@ const REFUSAL_ANSWERS: readonly RefusalAnswer[] = Object.freeze([
   }),
   Object.freeze({
     codes: Object.freeze(["for_each_stopped", "stopped", "step_stopped_without_reason"]),
+    blocker: "precondition",
     action: null,
     guidance: () =>
       "The pass was stopped before it finished, and the remaining rows were not attempted. Nothing was lost and nothing is running: " +
@@ -329,6 +376,7 @@ const REFUSAL_ANSWERS: readonly RefusalAnswer[] = Object.freeze([
   }),
   Object.freeze({
     codes: Object.freeze(["for_each_dispatch_refused"]),
+    blocker: "local",
     action: null,
     guidance: () =>
       "The pass built its rows and the dispatch of one of them was refused, so the loop ended where that row was. The refusal beside this names the row's own reason: " +
@@ -336,6 +384,7 @@ const REFUSAL_ANSWERS: readonly RefusalAnswer[] = Object.freeze([
   }),
   Object.freeze({
     codes: Object.freeze(["journal_open_stale_dispatch"]),
+    blocker: "precondition",
     action: null,
     guidance: () =>
       "An older programme's journal was still open when this one tried to start, so this one was not admitted. It is a bookkeeping hold, not a world condition: " +
@@ -343,6 +392,7 @@ const REFUSAL_ANSWERS: readonly RefusalAnswer[] = Object.freeze([
   }),
   Object.freeze({
     codes: Object.freeze(["body_program_journal_scope_contended"]),
+    blocker: "precondition",
     action: null,
     guidance: () =>
       "Another writer held the programme journal while this step tried to record itself, so the step did not run. Nothing was changed: " +
@@ -350,6 +400,7 @@ const REFUSAL_ANSWERS: readonly RefusalAnswer[] = Object.freeze([
   }),
   Object.freeze({
     codes: Object.freeze(["model_stop_requested"]),
+    blocker: "precondition",
     action: null,
     guidance: () =>
       "The player's own stop ended this step, and it stopped where it was asked to. Do not resume it: wait for what they say next.",
@@ -372,6 +423,7 @@ const REFUSAL_ANSWERS: readonly RefusalAnswer[] = Object.freeze([
       "navigation_invalidated_after_warp_child",
       "door_transition_not_started",
     ]),
+    blocker: "precondition",
     action: null,
     guidance: () =>
       "This step could not read what the world did - a native transition may have happened and is uncorrelated. Do not re-issue it: " +
@@ -379,6 +431,7 @@ const REFUSAL_ANSWERS: readonly RefusalAnswer[] = Object.freeze([
   }),
   Object.freeze({
     codes: Object.freeze(["destination_unreachable", "path_not_found"]),
+    blocker: "path",
     action: null,
     guidance: () =>
       "No route the published topology knows reaches that destination, so nothing will walk there. Pick a destination the world block lists instead of this one; " +
@@ -390,6 +443,9 @@ const REFUSAL_ANSWERS: readonly RefusalAnswer[] = Object.freeze([
       "destination_selector_ambiguous",
       "destination_selector_stale",
     ]),
+    // A NAMING fact about the destination the plan wrote, not about the tiles the plan would work: the paragraph's own
+    // instruction is "read the world and copy a destination from that reading", which no other step of the same plan can do.
+    blocker: "path",
     action: null,
     guidance: () =>
       "The destination that request named is not one the world currently publishes - it was spelled wrongly, matches more than one, or the list changed under it. " +
@@ -407,6 +463,7 @@ const REFUSAL_ANSWERS: readonly RefusalAnswer[] = Object.freeze([
       "navigation_warp_unavailable",
       "navigation_multi_hop_arm_failed",
     ]),
+    blocker: "precondition",
     action: null,
     guidance: () =>
       "The world no longer matched what this navigation was admitted against, so it stopped before committing, and nothing was moved. " +
@@ -414,6 +471,7 @@ const REFUSAL_ANSWERS: readonly RefusalAnswer[] = Object.freeze([
   }),
   Object.freeze({
     codes: Object.freeze(["navigation_commit_body_still_owned"]),
+    blocker: "precondition",
     action: null,
     guidance: () =>
       "The walk reached the door and the game's own gate did not open: something still holds the body. Wait for that to clear, " +
@@ -432,6 +490,7 @@ const REFUSAL_ANSWERS: readonly RefusalAnswer[] = Object.freeze([
    */
   Object.freeze({
     codes: Object.freeze(["door_gate_refused"]),
+    blocker: "path",
     action: null,
     guidance: (detail: string | null) => {
       const state = evidenceField(detail, "door_at_tile");
@@ -466,6 +525,7 @@ const REFUSAL_ANSWERS: readonly RefusalAnswer[] = Object.freeze([
    */
   Object.freeze({
     codes: Object.freeze(["door_not_available"]),
+    blocker: "path",
     action: null,
     guidance: (detail: string | null) => {
       const map = evidenceField(detail, "map");
@@ -489,6 +549,7 @@ const REFUSAL_ANSWERS: readonly RefusalAnswer[] = Object.freeze([
   }),
   Object.freeze({
     codes: Object.freeze(["navigation_scope_unavailable"]),
+    blocker: "path",
     action: null,
     guidance: () =>
       "The session this navigation belonged to has ended, so nothing inside it can resume the walk. This request will never finish: " +
@@ -498,6 +559,7 @@ const REFUSAL_ANSWERS: readonly RefusalAnswer[] = Object.freeze([
     // The one code in these families that is NOT about the world: the Mod could not write its own receipt, so what it is
     // about to say may not reflect what happened. The honest instruction is the one it costs least to obey.
     codes: Object.freeze(["execution_receipt_persistence_failed"]),
+    blocker: "precondition",
     action: null,
     guidance: () =>
       "The game could not record what this step did, so its outcome is unproven - the work may or may not have happened. " +
@@ -1010,6 +1072,109 @@ export function remedyForRefusal(reasonCode: string | null, detail: string | nul
       }
       return null;
   }
+}
+
+/**
+ * The families whose blocker kind is decided by their PREFIX, beside `refusalBlockerClass`'s table lookup.
+ *
+ * <p>
+ * THE SAME FAMILIES `prefixedRefusalFamily` AND `remedyForRefusal`'s LAST CASES ANSWER, because a family that is recognised
+ * there and not here would lose its class the moment a code became parameterised (`no_reachable_approach:46:17`).
+ * </p>
+ * <p>
+ * `tool_not_owned`, `inventory_full` and the rest of the pack/tool/wallet group are declared here although the Mod mints
+ * them per action: they are one fact - the body cannot supply what the step asks for - and the caller deciding whether the
+ * REST of a plan can run needs that fact once, not per action.
+ * </p>
+ */
+const PREFIX_BLOCKERS: readonly (readonly [string, RefusalBlockerClass])[] = Object.freeze([
+  // A PERMANENT FACT ABOUT ONE TILE. Its own refusal says so: the ground will never admit the hoe, the occupant is not
+  // something the plan library clears, or the row it named has left the observation.
+  ["soil_not_diggable", "local"],
+  ["sweep_target_not_scythe_work", "local"],
+  ["no_safe_clear", "local"],
+  ["no_published_action_clears", "local"],
+  // She never got within reach of the thing she meant to work, so the target is untouched and the next step beside it fails
+  // the same way.
+  ["no_standing_tile", "path"],
+  ["body_owned_", "precondition"],
+  ["waiting_for_body:", "precondition"],
+  ["admission_unavailable:", "precondition"],
+  ["row_action_not_enabled:", "precondition"],
+  ["tool_not_owned", "resource"],
+  ["tool_not_selected", "resource"],
+  ["tool_upgrade_insufficient", "resource"],
+  ["inventory_full", "resource"],
+  ["inventory_cannot_accept", "resource"],
+]);
+
+/**
+ * The one-word families answered by `remedyForRefusal`'s own `switch`, with the kind of blocker each names.
+ *
+ * <p>
+ * THEY ARE LISTED BESIDE THE SWITCH rather than converted to table entries, because each of these answers reads the Mod's
+ * evidence to choose between different instructions (`actor_held_by_modal` on a question box versus a menu,
+ * `transient_busy` inside its window versus past it) - a shape this table's `guidance(detail)` already supports, and moving
+ * them is a change to sentences a live run has already been measured against. What is NOT duplicated is the decision: the
+ * switch owns the sentence, this owns the class, and `a_refusal_she_reads_is_a_blocker` walks the derived population so a
+ * family added to one and not the other fails by name.
+ * </p>
+ */
+const STANDALONE_BLOCKERS: Readonly<Record<string, RefusalBlockerClass>> = Object.freeze({
+  actor_held_by_modal: "precondition",
+  transient_busy: "precondition",
+  cutscene_active: "precondition",
+  event_has_no_dialogue_box: "precondition",
+  native_body_timer: "precondition",
+  native_world_transient: "precondition",
+  player_not_actionable: "precondition",
+  navigation_warp_arrived_on_another_map: "precondition",
+  navigation_warp_not_local_player: "precondition",
+  not_home: "precondition",
+  target_off_map: "precondition",
+  undeclared_native_writer: "precondition",
+  program_stopped_with_unknown_dispatch: "precondition",
+  // Her own body: exhausted, and past the forced end of the day there is nothing left to spend.
+  actor_passed_out: "resource",
+  insufficient_money: "resource",
+  out_of_stock: "resource",
+  // The Host's own answers to a node's admission (`BodyProgramValidation.IsValidRejectionCode`): each one is a statement
+  // about the attempt's place in the world or in the policy, never about the tile the step addressed.
+  policy_denied: "precondition",
+  catalog_stale: "precondition",
+  resource_conflict: "precondition",
+  schema_rejected: "precondition",
+  scope_mismatch: "precondition",
+  stop_epoch_closed: "precondition",
+  policy_identity_mismatch: "precondition",
+  deadline_expired: "precondition",
+});
+
+/** A reason code's trailing `:<x>:<y>`, which names the tile rather than the fact. */
+const COORDINATE_SUFFIX = /:-?\d+:-?\d+$/u;
+
+/**
+ * WHAT KIND OF BLOCKER a reason code is, or `null` when this table has never heard of it.
+ *
+ * <p>
+ * `null` IS NOT `local`. A caller deciding whether to abandon the rest of a plan must not read "I do not know this code" as
+ * "this code is harmless": the two answers lead to different actions, and only the known families may be acted on.
+ * `a_refusal_she_reads_is_a_blocker` holds the whole population the Mod declares, the navigation terminals, the clearing
+ * families and every code a measured run delivered, so a new family cannot arrive unclassified.
+ * </p>
+ * <p>
+ * THE TILE IN THE CODE IS STRIPPED FIRST. `no_reachable_approach:46:17` and `no_reachable_approach:47:17` are one family
+ * answering about two tiles; the class is the family's, and the tile travels in the code.
+ * </p>
+ */
+export function refusalBlockerClass(reasonCode: string | null): RefusalBlockerClass | null {
+  if (reasonCode === null) return null;
+  const base = reasonCode.replace(COORDINATE_SUFFIX, "");
+  for (const answer of REFUSAL_ANSWERS) if (answer.codes.includes(base)) return answer.blocker;
+  const standalone = STANDALONE_BLOCKERS[base];
+  if (standalone !== undefined) return standalone;
+  for (const [prefix, blocker] of PREFIX_BLOCKERS) if (base.startsWith(prefix)) return blocker;
+  return null;
 }
 
 /**

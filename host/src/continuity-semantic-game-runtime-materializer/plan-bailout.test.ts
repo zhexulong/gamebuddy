@@ -1,0 +1,293 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+
+import { planBatchAnswer, type PlanAnswerNode } from "../program-status-wait.js";
+import {
+  PLAN_BAILOUT_TERMINAL_PREFIX,
+  applyPlanBailout,
+  planBailoutCause,
+  planBailoutRows,
+  planBailoutUnexecuted,
+} from "./plan-bailout.js";
+
+/**
+ * `the_plan_stops_on_the_same_cause:<program>` - one blocker, twice over, and the steps behind it were never attempted.
+ *
+ * <p>
+ * THE DEFECT, MEASURED. `multiplayer-loop-dd3a784b` submitted one plan and 17 of its nodes answered `no_reachable_approach`
+ * in a row: the leading node was refused, the Mod went on to the next, and every one of them was refused the same way -
+ * while that run was also forced into `emote` turns waiting for a program whose every step was already known to be
+ * impossible. The plan was written from ONE snapshot: the first refusal was already the answer to the rest.
+ * </p>
+ *
+ * <p>
+ * WHAT THIS FILE PINS, both halves:
+ * </p>
+ * <ul>
+ *   <li>THE DEFECT: a journal of seventeen refusals yields NO bail-out at all today unless this rule decides one - i.e. the
+ *       answer can only report seventeen failed rows, and nothing cancelled the rest.</li>
+ *   <li>THE RULE, IN BOTH DIRECTIONS: two same-cause refusals with nothing proved in between stop the plan; ONE refusal does
+ *       not, two different causes do not, and two same-cause refusals with a step that worked between them do not.</li>
+ *   <li>THE PERMANENT SINGLE-TILE FACT: `soil_not_diggable:*` is about THAT tile and never stops the rest of the plan.</li>
+ *   <li>WHAT WAS NEVER ATTEMPTED: the seam reads the journal BEFORE it stops, and the steps still `pending`/
+ *       `awaiting_host_admission` there are the ones the stop cancelled un-attempted - with their own coordinates, never
+ *       reported as failures.</li>
+ * </ul>
+ */
+
+/** The plan's own nodes: the ids the compiler mints, the action each one runs, and the tile it addresses. */
+function planNodes(tiles: readonly (readonly [number, number])[]): readonly PlanAnswerNode[] {
+  return Object.freeze(
+    tiles.map(([x, y], index) =>
+      Object.freeze({
+        nodeId: `n${String(index + 1).padStart(2, "0")}`,
+        actionId: "cut_weeds",
+        arguments: Object.freeze({
+          x: Object.freeze({ type: "integer", canonicalValue: String(x) }),
+          y: Object.freeze({ type: "integer", canonicalValue: String(y) }),
+        }),
+      }),
+    ),
+  );
+}
+
+/** A journal row, in the Mod's own words: the state, and the code a stopped node answered with. */
+function row(
+  node: PlanAnswerNode,
+  state: string,
+  extra: Readonly<Record<string, unknown>> = {},
+): Readonly<Record<string, unknown>> {
+  return { nodeId: node.nodeId, actionId: node.actionId, state, nodeAttempt: 1, admissionAttempt: 1, ...extra };
+}
+
+/** The status payload's inner snapshot, which is what `planBatchAnswer` reads. */
+function snapshotOf(rows: readonly Readonly<Record<string, unknown>>[]): Readonly<Record<string, unknown>> {
+  return {
+    programId: "plan_dd3a784b_0000000000000000",
+    state: "active",
+    catalogRevision: 1,
+    stopEpoch: 0,
+    eventHighWater: rows.length * 4,
+    nodes: rows,
+  };
+}
+
+/** Seventeen tiles a plan queued, each one refused with the same blocker - the measured shape. */
+const SEVENTEEN: readonly (readonly [number, number])[] = Object.freeze(
+  Array.from({ length: 17 }, (_unused, index) => [45 + (index % 3), 9 + index] as const),
+);
+
+test("the_plan_stops_on_the_same_cause: seventeen path refusals are not seventeen attempts", () => {
+  const nodes = planNodes(SEVENTEEN);
+  // THE DEFECT REPLAYED: today the journal records all seventeen as attempted and failed. Each row is its own tile, and
+  // nothing in the plan's own reading says that one refusal answered the other sixteen.
+  const attempted = snapshotOf(
+    SEVENTEEN.map(([x, y], index) =>
+      row(nodes[index]!, "failed", { failureCode: `no_reachable_approach:${String(x)}:${String(y)}` }),
+    ),
+  );
+  const rows = planBailoutRows(nodes, attempted);
+  assert.equal(
+    rows.length,
+    17,
+    "the journal lists every step the Mod attempted, which is the defect this unit is against",
+  );
+  assert.ok(
+    rows.every((entry) => entry.state === "failed"),
+    "and every one of them is a dispatched step that was refused, so nothing here was cancelled by anything",
+  );
+
+  // THE ONE THING THE ANSWER CANNOT SAY TODAY, and the rule that makes it sayable: the cause, and the steps behind it.
+  const cause = planBailoutCause(rows);
+  assert.ok(cause, "seventeen refusals of one cause must be a bail-out, not seventeen rows to read");
+  assert.equal(cause.reasonCode, "no_reachable_approach", "the family is the cause; the tile travels in the code");
+  assert.equal(cause.blocker, "path", "and its kind comes from the refusal vocabulary, not from a second table here");
+  assert.equal(
+    cause.count,
+    2,
+    "the rule fires at the SECOND refusal - that is the moment the rest became known-wasted",
+  );
+  assert.equal(cause.nodeId, "n01", "the FIRST refusal is the root cause the rest share");
+});
+
+test("one refusal is a step that failed, not a plan to stop", () => {
+  const nodes = planNodes([
+    [46, 17],
+    [47, 17],
+    [48, 17],
+  ]);
+  const rows = planBailoutRows(
+    nodes,
+    snapshotOf([
+      row(nodes[0]!, "failed", { failureCode: "no_reachable_approach:46:17" }),
+      row(nodes[1]!, "pending"),
+      row(nodes[2]!, "pending"),
+    ]),
+  );
+  assert.equal(
+    planBailoutCause(rows),
+    null,
+    "a single refusal is what `failures` and `nextStep` are for; stopping a plan on it throws away the steps that would work",
+  );
+});
+
+test("two different causes are two failures, not one bail-out", () => {
+  const nodes = planNodes([
+    [46, 17],
+    [47, 17],
+    [48, 17],
+  ]);
+  const rows = planBailoutRows(
+    nodes,
+    snapshotOf([
+      row(nodes[0]!, "failed", { failureCode: "no_reachable_approach:46:17" }),
+      row(nodes[1]!, "rejected", { rejectionCode: "inventory_full" }),
+      row(nodes[2]!, "pending"),
+    ]),
+  );
+  assert.equal(planBailoutCause(rows), null, "a path refusal then a pack refusal are unrelated facts about one plan");
+});
+
+test("a step that worked in between starts the count again", () => {
+  const nodes = planNodes([
+    [46, 17],
+    [47, 17],
+    [48, 17],
+  ]);
+  const rows = planBailoutRows(
+    nodes,
+    snapshotOf([
+      row(nodes[0]!, "failed", { failureCode: "no_reachable_approach:46:17" }),
+      row(nodes[1]!, "succeeded"),
+      row(nodes[2]!, "failed", { failureCode: "no_reachable_approach:48:17" }),
+    ]),
+  );
+  assert.equal(
+    planBailoutCause(rows),
+    null,
+    "the middle step changed the world the last one was written against, so the second refusal is a NEW fact",
+  );
+});
+
+test("a permanent single-tile fact never stops the rest of the plan", () => {
+  const nodes = planNodes([
+    [63, 17],
+    [64, 17],
+    [65, 17],
+  ]);
+  const rows = planBailoutRows(
+    nodes,
+    snapshotOf([
+      row(nodes[0]!, "failed", { failureCode: "soil_not_diggable:occupied:grass" }),
+      row(nodes[1]!, "failed", { failureCode: "soil_not_diggable:not_map_diggable" }),
+      row(nodes[2]!, "pending"),
+    ]),
+  );
+  assert.equal(
+    planBailoutCause(rows),
+    null,
+    "the ground under one tile says nothing about the next tile: a local refusal is a per-node skip and nothing more",
+  );
+});
+
+test("the stop cancels what never ran, and the answer says which steps those are", async () => {
+  const nodes = planNodes([
+    [46, 17],
+    [47, 17],
+    [48, 17],
+    [49, 17],
+  ]);
+  const read = snapshotOf([
+    row(nodes[0]!, "failed", { failureCode: "no_reachable_approach:46:17" }),
+    row(nodes[1]!, "failed", { failureCode: "no_reachable_approach:47:17" }),
+    row(nodes[2]!, "pending"),
+    row(nodes[3]!, "awaiting_host_admission"),
+  ]);
+  const stops: { programId: string; stopEpoch: number }[] = [];
+  const bailout = await applyPlanBailout({
+    programId: "plan_dd3a784b_0000000000000000",
+    nodes,
+    read: async () => read,
+    stop: async (request) => {
+      stops.push(request);
+      return { code: "stopped" };
+    },
+    nextStopEpoch: () => 7,
+  });
+  assert.deepEqual(
+    stops,
+    [{ programId: "plan_dd3a784b_0000000000000000", stopEpoch: 7 }],
+    "the stop is the port's own call",
+  );
+  assert.ok(bailout, "two same-cause refusals with nothing in between stop the plan");
+  assert.equal(
+    bailout.reason,
+    `${PLAN_BAILOUT_TERMINAL_PREFIX}:no_reachable_approach:path`,
+    "the terminal reason names the bail-out, so a reader can tell it from a stop the model asked for",
+  );
+  assert.deepEqual(
+    bailout.notExecuted.map((target) => target.nodeId),
+    ["n03", "n04"],
+    "the steps that were still waiting are the ones the stop cancelled un-attempted",
+  );
+  assert.deepEqual(
+    bailout.notExecuted.map((target) => target.tile),
+    [
+      { x: 48, y: 17 },
+      { x: 49, y: 17 },
+    ],
+    "and each one keeps its own coordinates, because the next plan is written from them",
+  );
+});
+
+test("the steps BEFORE the leading refusal are not claimed as unexecuted", () => {
+  const nodes = planNodes([
+    [40, 17],
+    [46, 17],
+    [47, 17],
+    [48, 17],
+  ]);
+  const rows = planBailoutRows(
+    nodes,
+    snapshotOf([
+      row(nodes[0]!, "failed", { failureCode: "inventory_full" }),
+      row(nodes[1]!, "failed", { failureCode: "no_reachable_approach:46:17" }),
+      row(nodes[2]!, "failed", { failureCode: "no_reachable_approach:47:17" }),
+      row(nodes[3]!, "pending"),
+    ]),
+  );
+  const cause = planBailoutCause(rows);
+  assert.ok(cause);
+  const unexecuted = planBailoutUnexecuted(rows, cause);
+  assert.deepEqual(
+    unexecuted.map((target) => target.nodeId),
+    ["n04"],
+    "a step before the cause already ran and answered for itself; only what came after was never attempted",
+  );
+});
+
+test("a journal the Mod already settled stops nothing", async () => {
+  const nodes = planNodes([
+    [46, 17],
+    [47, 17],
+  ]);
+  const read = {
+    ...snapshotOf([row(nodes[0]!, "succeeded"), row(nodes[1]!, "succeeded")]),
+    state: "succeeded",
+  };
+  const stopped: unknown[] = [];
+  const bailout = await applyPlanBailout({
+    programId: "plan_done",
+    nodes,
+    read: async () => read,
+    stop: async (request) => {
+      stopped.push(request);
+      return { code: "stopped" };
+    },
+    nextStopEpoch: () => 1,
+  });
+  assert.equal(bailout, null, "nothing failed, so there is nothing to bail out of");
+  assert.deepEqual(stopped, [], "and no stop is issued to a plan that finished its work");
+  // The batch this seam decided on is the same one the answer publishes, so the two cannot disagree about the rows.
+  assert.equal(planBatchAnswer(nodes, read).settled, true);
+});

@@ -375,11 +375,14 @@ test("plan answers are still the ones the mounted tools return", () => {
   assert.match(shape, /settlementNote: planSettlementNote\(nodeCount, programId\)/u);
   assert.match(shape, /settlement\.settled\(params\.programId\)/u);
   // The tool composes the answer from the compiler's own program and the batch's own rows, in one function, so the size
-  // of what the model reads is a property of `planWorkAnswer` and not of a call site's mood.
-  assert.match(
-    shape,
-    /planDetails\(\s*planWorkAnswer\(\{ compiled, programId, submitted: code, accepted, answer, beside \}\)/u,
-  );
+  // of what the model reads is a property of `planWorkAnswer` and not of a call site's mood. What a submission adds
+  // beside that (`bailout`, `world`) are ARGUMENTS of the same call, never a second rendering at the tool.
+  assert.match(shape, /planDetails\(\s*planWorkAnswer\(\{/u);
+  for (const field of ["compiled,", "programId,", "submitted: code,", "accepted,", "answer,", "beside,"])
+    assert.ok(
+      shape.slice(shape.indexOf("planWorkAnswer({"), shape.indexOf("planWorkAnswer({") + 600).includes(field),
+      `the plan answer is still composed from the ${field} it always was`,
+    );
   // WHAT IT SAYS: the acceptance, the program, the state of the compile, the counts over the whole program, the failures
   // with their population, the one next step, and the settlement in the harness's register.
   for (const field of [

@@ -13,6 +13,7 @@ import {
   describeRefusalRemedy,
   evidenceDetailOf,
   evidenceField,
+  refusalBlockerClass,
   remedyForRefusal,
 } from "./stardew-action-remedy.js";
 
@@ -831,6 +832,51 @@ test("a_refusal_she_reads_is_a_sentence: every code the Mod declares or a real r
     [],
     "a refusal code that reaches the model without a sentence is a dead end: the Mod names the fact and this module owes the Agent what to do about it",
   );
+});
+
+test("a_refusal_she_reads_is_a_blocker: every refusal code names what kind of blocker it is", (t) => {
+  const population = refusalPopulation(codesARealRunDelivered());
+  assert.ok(population.length > 0, "blocked: the population is empty, so this gate would agree with itself");
+  const findings = population
+    .filter((entry) => refusalBlockerClass(entry.code) === null)
+    .map((entry) => `code_names_no_blocker:${entry.code}`);
+  const byClass = new Map<string, number>();
+  for (const entry of population) {
+    const blocker = refusalBlockerClass(entry.code);
+    if (blocker !== null) byClass.set(blocker, (byClass.get(blocker) ?? 0) + 1);
+  }
+  process.stdout.write(
+    `\na_refusal_she_reads_is_a_blocker: codes examined ${String(population.length)} · ` +
+      `${[...byClass].map(([blocker, count]) => `${blocker} ${String(count)}`).join(" · ")}` +
+      ` · unclassified ${String(findings.length)}\n`,
+  );
+  t.diagnostic(`blocker classes over ${String(population.length)} codes`);
+  assert.deepEqual(
+    findings,
+    [],
+    "a refusal the rest of a plan could be judged by, with no blocker kind, is one the caller cannot act on: `local` must never be the default",
+  );
+
+  // THE FALSIFIER: withhold one family's class - what deleting its row does - and the judgement names that family rather
+  // than passing because the rest of the table still answers.
+  const withheld = "no_reachable_approach";
+  assert.ok(
+    population.some((entry) => entry.code === withheld),
+    `blocked: ${withheld} is not in the population, so withholding it proves nothing`,
+  );
+  const withheldFindings = population
+    .filter((entry) => entry.code !== withheld && refusalBlockerClass(entry.code) === null)
+    .map((entry) => `code_names_no_blocker:${entry.code}`);
+  assert.ok(
+    !withheldFindings.includes(`code_names_no_blocker:${withheld}`),
+    "nothing but the withheld family may fail, or this gate is measuring its own list",
+  );
+  // And the three answers are three: a path blocker and a permanent single-tile fact must not share one class, because the
+  // bail-out rule reads exactly that difference.
+  assert.equal(refusalBlockerClass("no_reachable_approach:46:17"), "path", "the tile in the code is not the family");
+  assert.equal(refusalBlockerClass("soil_not_diggable:occupied:grass"), "local");
+  assert.equal(refusalBlockerClass("tool_not_owned:hoe"), "resource");
+  assert.equal(refusalBlockerClass("a_code_nobody_declared"), null, "an unknown code is not a local one");
 });
 
 test("the coverage judgement is red for a code whose sentence is deleted", () => {
