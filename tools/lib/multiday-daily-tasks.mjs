@@ -198,6 +198,9 @@ const SCENARIO_TASK_ACTION_HINTS = Object.freeze({
  */
 
 /** One fact of the opening snapshot, as the wire publishes it. */
+/** A boolean the snapshot publishes about the place she is in: whole-place, so a false is decisive. */
+const flagTrue = (field) => Object.freeze({ fact: "flag_true", field });
+
 const rowsOf = (families, { atLeast = 1 } = {}) =>
   Object.freeze({ fact: "family_rows", families: Object.freeze([...families]), atLeast });
 
@@ -313,7 +316,11 @@ const SCENARIO_TASK_PRECONDITIONS = Object.freeze({
   mine_ladder_to_depth: sig(rowsOf(["mineEntranceTargets", "warps", "doorTargets"])),
   mine_delve: sig(rowsOf(["mineEntranceTargets", "warps", "doorTargets"])),
   // `fish_here` casts where she stands; the water it can cast into is the family.
-  a_fish_from_the_water: sig(rowsOf(["waterTargets"])),
+  // WATER THERE IS, AND WATER SHE MAY CAST AT. The rows are a window, and their emptiness says nothing about the map, so the
+  // day also needs the engine's own answer for the place she stands in (`canFishHere`) - measured `multiplayer-loop-cea1e9a5`,
+  // where the Farm admitted no cast, `waterTargets` stayed empty and the pool still called this day undecided. A false flag is
+  // decisive, which is what turns an unachievable day into a task that never opens.
+  a_fish_from_the_water: sig(rowsOf(["waterTargets"]), flagTrue("fishingAdmitsHere")),
   // A recipe she has learnt is the only thing `craft_item` can make, and the machine has to be put down and loaded.
   craft_and_place_machine: sig(rowsOf(["craftingRecipeTargets"])),
   // The day replants what a harvest day emptied: a crop to come off (or one ready for it - the whereabouts families are
@@ -328,7 +335,7 @@ const SCENARIO_TASK_PRECONDITIONS = Object.freeze({
   // window with a single standing weed is a farm this day can start on. Twenty visible rows would be a second census of
   // the map taken through a six-tile window, and refusing a day because the window is thinner than a day's walk is the
   // kind of false `task_precondition_unmet` `seedMarket` above is written to avoid.
-  clear_ground_clutter: sig(rowsOf(["weedTargets", "grassTargets", "rockSourceTargets", "treeStumpTargets"])),
+  clear_ground_clutter: sig(rowsOf(["weedTargets", "grassTargets", "rockSourceTargets", "treeChopSourceTargets"])),
   // THE TWO HALVES THAT WERE BOTH ABSENT. Something to put on, and somewhere to display it.
   dress_and_display: sig(packHolds("wearable"), rowsOf(["mannequinTargets", "signTargets"])),
   // Same shape as the mine, for the same reason: villagers are discovered around her, so a Farm snapshot holds none of
@@ -339,7 +346,7 @@ const SCENARIO_TASK_PRECONDITIONS = Object.freeze({
   home_and_hearth: sig(rowsOf(["craftingRecipeTargets", "worldObjectTargets"])),
   // Clearing is `break_resource_clump`, and putting something away needs something standing there to put away.
   tidy_and_repair: sig(rowsOf(["debrisTargets"]), rowsOf(["worldObjectTargets", "hoeDirtTargets"])),
-  forage_and_trees: sig(rowsOf(["itemTargets"]), rowsOf(["shakeTreeTargets", "treeChopSourceTargets"])),
+  forage_and_trees: sig(rowsOf(["itemTargets"]), rowsOf(["treeChopSourceTargets"])),
   furnish_and_arrange: sig(rowsOf(["worldObjectTargets"]), rowsOf(["colorTargets"])),
 });
 

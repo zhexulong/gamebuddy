@@ -155,6 +155,8 @@ export function describeRequirement(requirement) {
       return `pack:${requirement.kind}`;
     case "money":
       return `money>=${String(requirement.atLeast)}`;
+    case "flag_true":
+      return `${String(requirement.field)}:true`;
     default:
       // A requirement this module cannot read is refused by name rather than skipped: a signature member nobody
       // evaluates would make the task pass for the wrong reason.
@@ -180,6 +182,8 @@ export function readRequirement(snapshot, requirement) {
       return readPackKind(snapshot, requirement);
     case "money":
       return readMoney(snapshot, requirement);
+    case "flag_true":
+      return readFlagTrue(snapshot, requirement);
     default:
       return { satisfied: false, measured: false, detail: `unknown requirement ${String(requirement?.fact)}` };
   }
@@ -320,6 +324,22 @@ function readSeedMarket(snapshot) {
     measured: true,
     detail: `cheapest stocked seed ${price}, purse ${money === null ? "not measured" : String(money)}`,
   };
+}
+
+/**
+ * A boolean the snapshot publishes about the place or the body, decided rather than inferred.
+ *
+ * `fishingAdmitsHere` is the engine's own answer (`canFishHere` on the location she stands in). An empty `waterTargets` is a
+ * statement about the window around her and cannot fail a day - measured `multiplayer-loop-cea1e9a5`, where day 2 asked for a
+ * fish from water on a map that admits no cast and the pool called it undecided. The flag is whole-place, so its false IS
+ * decisive. A field the snapshot does not carry at all is `measured: false`, as everywhere else here.
+ */
+function readFlagTrue(snapshot, requirement) {
+  const value = snapshot?.[requirement.field];
+  if (typeof value !== "boolean")
+    return { satisfied: false, measured: false, detail: `${String(requirement.field)} not measured` };
+  if (value === true) return { satisfied: true, measured: true, detail: `${String(requirement.field)}=true` };
+  return { satisfied: false, measured: true, detail: `${String(requirement.field)}=false` };
 }
 
 function readPackKind(snapshot, requirement) {
