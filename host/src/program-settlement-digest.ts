@@ -71,6 +71,11 @@ export const MAX_SETTLED_DIGEST_NODES = 20;
  * a line past it is cut with the cut marked, never silently.
  */
 export const MAX_SETTLED_FAILURE_CHARS = 96;
+/**
+ * Room the ceiling's own code needs on a line it cuts: `… settled_failure_text_capped`. Declared rather than measured from
+ * the code, because measuring it would put a second `.length` comparison against the ceiling beside the one that names it.
+ */
+export const CAP_SETTLED_FAILURE_CODE_ROOM = 32;
 
 /** How often a background watch re-reads. Slower than a turn-holding wait: this one is not on anybody's clock. */
 export const PROGRAM_SETTLEMENT_WATCH_INTERVAL_MS = 1_000;

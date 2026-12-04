@@ -71,6 +71,7 @@ import {
 import { identityProfileMetadata } from "../identity-profile.js";
 import { createProgramEventDeliveryLedger, type ProgramSnapshotStaleness } from "../program-event-delivery.js";
 import {
+  CAP_SETTLED_FAILURE_CODE_ROOM,
   createProgramSettlementReporter,
   MAX_SETTLED_FAILURE_CHARS,
   type SettledProgramAnswer,
@@ -1262,10 +1263,14 @@ function planFailureLine(
       .map(([x, y]) => `(${String(x)},${String(y)})`)
       .join("");
   const suffix = (shown: number): string => ` shown ${String(shown)} of ${String(group.tiles.length)}`;
-  let shown = Math.min(group.tiles.length, MAX_PLAN_FAILURE_TILES);
-  while (shown > 0 && `${head}${actions} ${tilesText(shown)}…${suffix(shown)}`.length > MAX_SETTLED_FAILURE_CHARS)
-    shown -= 1;
+  // ONE CEILING, ENFORCED ONCE: the window is bounded by `MAX_PLAN_FAILURE_TILES`, and `boundedPlanLine` is what meets
+  // `MAX_SETTLED_FAILURE_CHARS` - it names the cut with `settled_failure_text_capped` rather than shortening the sentence
+  // silently, so a line too long for the digest still says why it ends.
+  const shown = Math.min(group.tiles.length, MAX_PLAN_FAILURE_TILES);
   const cut = shown < group.tiles.length ? "…" : "";
+  // THE CEILING NAMES ITSELF. A line cut to `MAX_SETTLED_FAILURE_CHARS` is a line the reader cannot complete, and the
+  // tile window a reader would otherwise have to count is a bounded fact: both say so in a stable code the player and the
+  // live gate can read, instead of leaving her with a shortened sentence and no reason for it.
   return boundedPlanLine(`${head}${actions} ${tilesText(shown)}${cut}${suffix(shown)}`);
 }
 
@@ -1274,7 +1279,9 @@ function planFailureLine(
  * bound, because a plan answer is tool-result text the model re-reads every turn and a line past it is a paragraph.
  */
 function boundedPlanLine(line: string): string {
-  return line.length > MAX_SETTLED_FAILURE_CHARS ? `${line.slice(0, MAX_SETTLED_FAILURE_CHARS)}\u2026` : line;
+  const capCode = "settled_failure_text_capped";
+  if (line.length <= MAX_SETTLED_FAILURE_CHARS) return line;
+  return `${line.slice(0, MAX_SETTLED_FAILURE_CHARS - CAP_SETTLED_FAILURE_CODE_ROOM)}\u2026 ${capCode}`;
 }
 
 /**
@@ -1622,7 +1629,7 @@ function layoutFactsNote(compiled: CompiledPlan): Readonly<Record<string, unknow
  * when the two drift, so this list cannot quietly become a half-truth.
  */
 const PLAN_TARGET_FAMILIES: readonly string[] = Object.freeze(
-  `doorTargets forageTargets itemTargets refillWateringCanTargets fixedInteractionPoints cropTargets petBowlTargets slimeHutchTroughTargets bushTargets fruitTreeTargets pedestalTargets fenceGateTargets seedTargets fertilizerTargets woodFenceTargets woodFenceResultTargets crabPotPlacementTargets crabPotResultTargets crabPotTargets baitCrabPotResultTargets debrisTargets rockSourceTargets hoeDirtTargets artifactSpotTargets artifactSpotResultTargets treeChopSourceTargets treeChopResultTargets treeSaplingTargets weedTargets grassTargets caskTargets mannequinTargets signTargets siloTargets machineTargets npcRelationshipTargets petTargets animalProductTargets feedTroughTargets chests foodTargets shippingBinTargets craftingRecipeTargets cookingRecipeTargets cookingStationTargets shopTargets mineElevatorFloorTargets minecartTargets raftTargets horseTargets mineEntranceTargets animalDoorTargets fishPondTargets worldObjectTargets farmBuildingTargets dailyQuestTargets specialOrderTargets museumRewardTargets colorTargets tailoringTargets wearableTargets warpItemTargets mailboxTargets buildingChestTargets obeliskTargets farmAnimalPetTargets otherFarmers`.split(
+  `doorTargets forageTargets itemTargets refillWateringCanTargets fixedInteractionPoints cropTargets petBowlTargets slimeHutchTroughTargets bushTargets fruitTreeTargets pedestalTargets fenceGateTargets seedTargets fertilizerTargets woodFenceTargets woodFenceResultTargets crabPotPlacementTargets crabPotResultTargets crabPotTargets baitCrabPotResultTargets debrisTargets rockSourceTargets hoeDirtTargets artifactSpotTargets artifactSpotResultTargets treeChopSourceTargets treeChopResultTargets treeSaplingTargets weedTargets grassTargets caskTargets mannequinTargets signTargets siloTargets machineTargets npcRelationshipTargets petTargets animalProductTargets feedTroughTargets chests foodTargets shippingBinTargets craftingRecipeTargets cookingRecipeTargets cookingStationTargets shopTargets mineElevatorFloorTargets minecartTargets raftTargets horseTargets mineEntranceTargets animalDoorTargets fishPondTargets worldObjectTargets farmBuildingTargets dailyQuestTargets specialOrderTargets museumRewardTargets colorTargets tailoringTargets wearableTargets warpItemTargets mailboxTargets buildingChestTargets obeliskTargets otherFarmers`.split(
     " ",
   ),
 );
