@@ -933,7 +933,11 @@ export function judgePublishedRowRendering({ verdicts = [], vocabularySource = "
   );
   const tillableBody = braceBlockAfter(vocabularySource, /\bfunction\s+tileTillableWord\b/u);
   if (surfaceLabelsBlock && tillableBody) {
-    const surfaceKeys = [...surfaceLabelsBlock.matchAll(/([A-Za-z_]\w*)\s*:/gu)].map((m) => m[1]);
+    // A COMMENT IS NOT A KEY. That block carries prose about what a surface word may and may not stand for, and a scan
+    // over the raw text read `NEVER WORK:` in it as a surface called `WORK` and then demanded 不可锄 for that surface
+    // (measured 2026-12-04: `unpaved surface(s) [WORK] in SURFACE_LABELS omit 不可锄`). Strip comments first, exactly
+    // as the tillable reading below already does.
+    const surfaceKeys = [...withoutComments(surfaceLabelsBlock).matchAll(/([A-Za-z_]\w*)\s*:/gu)].map((m) => m[1]);
     const unpavedSurfaces = surfaceKeys.filter((key) => !PAVED_OR_WATER_SURFACES.has(key));
     const tillableCode = withoutComments(tillableBody);
     const mentionsUntillable = /\buntillable\b/u.test(tillableCode) || tillableCode.includes("不可锄");
