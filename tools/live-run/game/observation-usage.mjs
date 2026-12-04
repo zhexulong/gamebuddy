@@ -23,13 +23,17 @@ export function readObservationUsage(sessionJsonl) {
   const selects = calls.filter((call) => Array.isArray(call.arguments?.select));
   const rectangles = [];
   const rectangleResults = { tileAnswer: 0, refused: 0, unclassified: 0, missing: 0 };
+  const rectangleRowTypes = {};
   let selectTiles = 0;
   for (const call of selects) {
     const tiles = call.arguments.select.reduce((sum, predicate) => sum + tileCount(predicate), 0);
     selectTiles += tiles;
     if (tiles === 0) continue;
     const result = rectangleResult(results.get(call.id));
-    rectangleResults[result.state] += 1;
+    const bucket = result.state.startsWith("selectionAnswer") ? "selectionAnswer" : result.state;
+    rectangleResults[bucket] = (rectangleResults[bucket] ?? 0) + 1;
+    if (typeof result.rowType === "string")
+      rectangleRowTypes[result.rowType] = (rectangleRowTypes[result.rowType] ?? 0) + 1;
     rectangles.push({ toolCallId: call.id ?? null, tilesNamed: tiles, ...result });
   }
   return {
@@ -41,17 +45,32 @@ export function readObservationUsage(sessionJsonl) {
     selectTiles,
     rectangleCalls: rectangles.length,
     rectangleResults,
+    rectangleRowTypes,
     rectangles,
   };
 }
 
+/**
+ * What a rectangle question came back as.
+ *
+ * A RECTANGLE WITH A KIND FILTER ANSWERS IN THAT FAMILY'S ROWS, not in tiles: measured 2026-12-04
+ * (`multiplayer-loop-dd3a784b`) 15 of 21 rectangle calls carried `kinds` while looking for a machine, and every one was
+ * counted `unclassified` although the tool had answered - the reading said "the rectangle question is not understood"
+ * about a call that was understood and returned rows. The row type is now recorded instead of being required to be
+ * `tile`: `tileAnswer` for a tile selection, `selectionAnswer:<rowType>` for any other answered selection, and
+ * `unclassified` only for a successful result that carries no selection at all.
+ */
 function rectangleResult(result) {
   if (result === undefined) return { state: "missing" };
   const code = result.details?.reasonCode;
   if (typeof code === "string" && /^observation_rectangle_refused:[a-z_]+:\d+:\d+$/u.test(code))
     return { state: "refused", reasonCode: code };
   if (result.isError === true) return { state: "refused", reasonCode: "tool_result_error" };
-  return { state: result.details?.selection?.rowType === "tile" ? "tileAnswer" : "unclassified" };
+  const rowType = result.details?.selection?.rowType;
+  if (rowType === "tile") return { state: "tileAnswer", rowType };
+  if (typeof rowType === "string" && rowType.length > 0)
+    return { state: `selectionAnswer:${rowType}`, rowType, tilesAnswerable: false };
+  return { state: "unclassified" };
 }
 
 function tileCount(predicate) {

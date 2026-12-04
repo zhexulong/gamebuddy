@@ -61,3 +61,28 @@ test("the tool result is not counted as a second call", () => {
 test("no session file is named, not zero", () => {
   assert.deepEqual(readObservationUsage(""), { state: "not_measured", reason: "session_file_absent" });
 });
+test("a rectangle with a kind filter is an ANSWER, not an unclassified call", () => {
+  // MEASURED 2026-12-04 (\`multiplayer-loop-dd3a784b\`): 15 of that run's 21 rectangle calls carried \`kinds\` while she
+  // looked for a machine, and every one was counted \`unclassified\` - a reading that said the question was not understood
+  // about a call the tool answered with rows.
+  const answer = JSON.stringify({
+    type: "message",
+    message: {
+      role: "toolResult",
+      toolCallId: "call_1",
+      toolName: "stardew_observe",
+      content: [{ type: "text", text: "选中（revision 1）：熔炉 2 行。" }],
+      details: { selection: { rowType: "object", rows: [{}, {}] } },
+    },
+  });
+  const usage = readObservationUsage(
+    [call({ select: [{ x: { from: 1, to: 4 }, y: { from: 8, to: 12 }, kinds: ["worldObjectTargets"] }] }), answer].join(
+      "\n",
+    ),
+  );
+  assert.equal(usage.rectangleResults.unclassified, 0, "a call the tool answered is not an unclassified call");
+  assert.equal(usage.rectangleResults.selectionAnswer, 1);
+  assert.equal(usage.rectangleRowTypes.object, 1, "the row type is the fact a reader needs, and it is recorded");
+  // A tile selection keeps its own name.
+  assert.equal(usage.rectangleResults.tileAnswer, 0);
+});
