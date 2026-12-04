@@ -1311,12 +1311,13 @@ function patchReading(location, facts, orientations, excluded) {
       ? []
       : excluded.filter((entry) => !used.has(tileKey(entry.tile)) && windowContains(window, entry.tile));
   const sownInsideWindow = qualified;
+  // How much of the strip she actually turned - "N of sixty sowed" cannot say whether the rest was never opened (`cea1e9a5`).
+  const turnedInWindow = window === null ? 0 : ground.filter((tile) => windowContains(window, tile)).length;
   return Object.freeze({
     location,
     coordinateCount: facts.ground.size + facts.cropped.size,
-    // `tileCount` stays the day's own tilled-and-sown count, as it always was: the window says WHERE the strip is, and a tile she sowed
-    // outside it is still a tile she sowed. Making the count window-bounded as well would silently rewrite every earlier reading.
     tileCount: sownInsideWindow.length,
+    turnedInWindow,
     // The components of `tileCount`, so a short verdict can say WHY it is short instead of only that it is - and each
     // number keeps its own meaning: `tilledTiles` is ground the day's Hoe named, `sownTiles` is ground a seed went into.
     // A tile is in the patch when both a crop and a sowing-or-Hoe witness hold it (`ground`), which is why the two can
@@ -1395,11 +1396,13 @@ function patchTally(entry, admitted, refusedTileProofs, reading, area) {
   const tileCount = reading?.tileCount ?? 0;
   const sownTiles = reading?.sownTiles ?? 0;
   const tilledTiles = reading?.tilledTiles ?? 0;
+  const turnedInWindow = reading?.turnedInWindow ?? 0;
   const excluded = reading?.excludedTiles ?? [];
   return Object.freeze({
     patchTiles: tileCount,
     patchSownTiles: sownTiles,
     patchTilledTiles: tilledTiles,
+    patchTurnedInWindow: turnedInWindow,
     patchExcludedTiles: excluded,
     // HOW MANY OF THE DECLARED TILES THE WORLD EVEN ALLOWED, as its own number rather than a clause inside a sentence.
     // `paired-verify-72` day one read `6/60` with eight tiles held by trees and objects (`tillable=52/60`), so the day could not
@@ -1418,7 +1421,7 @@ function patchTally(entry, admitted, refusedTileProofs, reading, area) {
       // `tilledTiles` is every tile the day's Hoe named, window or not. Run 70 read "53/60 tiles tilled and sown ... tilled 72",
       // and nothing in the sentence said the 72 counted ground outside the window - so the one number that explains the shape
       // (she tills past the patch) read as a contradiction.
-      `${String(tileCount)}/${String(area)} tiles in the window tilled and sown (sown ${String(sownTiles)}, tilled ${String(tilledTiles)} anywhere that day)` +
+      `${String(tileCount)}/${String(area)} tiles in the window tilled and sown (sown ${String(sownTiles)}, tilled ${String(turnedInWindow)} inside the window and ${String(tilledTiles)} anywhere that day)` +
       (excluded.length === 0
         ? ""
         : ` · tillable=${String(area - excluded.length)}/${String(area)} · ${describeExcludedTiles(excluded)}`),

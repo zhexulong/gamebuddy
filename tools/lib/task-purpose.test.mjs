@@ -1905,7 +1905,7 @@ test("round38's patch day is 3/60 of the declared strip, not `unproven`", () => 
   );
   assert.match(
     judged.detail ?? "",
-    /^13\/60 tiles in the window tilled and sown \(sown 13, tilled 20 anywhere that day\)/u,
+    /^13\/60 tiles in the window tilled and sown \(sown 13, tilled 15 inside the window and 20 anywhere that day\)/u,
     `the count and its components, in the day's own numbers; got ${String(judged.detail)}`,
   );
 });
