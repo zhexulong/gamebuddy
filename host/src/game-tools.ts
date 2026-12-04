@@ -1132,7 +1132,7 @@ export function createStardewObservationTools(
     name: "stardew_interaction_catalog",
     label: "Stardew Interaction Catalog",
     description:
-      "List published Stardew actions currently declared by the live Mod (bounded, with `omitted` count). Denied and unpublished actions are excluded.",
+      "List published Stardew actions currently declared by the live Mod. `limit` caps how many rows come back and `offset` skips that many, so a long catalog is read a page at a time; `omitted` counts what the bound left out. Denied and unpublished actions are excluded.",
     parameters: Type.Object({
       limit: Type.Optional(Type.Integer({ minimum: 1, maximum: 50 })),
       offset: Type.Optional(Type.Integer({ minimum: 0 })),
