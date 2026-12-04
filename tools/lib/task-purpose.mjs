@@ -1289,22 +1289,17 @@ function patchTileFacts(entry, admitted, observations) {
 }
 
 /**
- * What one map's proven tiles say about the declared patch.
- *
- * `holdsAll` is the line between the two failures that must not read alike: a set of tiles that fits inside one
- * declared window is a patch that is not finished yet, and a set that fits inside none of them is a different shape
- * however many tiles it holds.
- *
- * `excludedTiles` is the denominator's other half: the tiles inside that same window the day was never asked for
- * (`patchExcludedTiles`), so `tileCount === availableTiles` is a finished patch and `tileCount === area` is a finished
- * patch with nothing standing in it. A tile the day DID work is never also an excluded tile - the exclusion comes from a
- * refusal, and a refusal cannot be the last thing that happened to a tile she went on to till.
+ * What one map's proven tiles say about the declared patch: `holdsAll` separates "a patch not finished yet" from "a different
+ * shape", and `excludedTiles` is the denominator's other half - what stood in the window and was never asked for.
  */
 function patchReading(location, facts, orientations, excluded) {
   const qualified = [...facts.ground.keys()]
     .filter((key) => facts.cropped.has(key))
     .map((key) => facts.ground.get(key));
-  const windows = orientations.map((orientation) => bestWindow(qualified, orientation));
+  // THE WINDOW IS THE STRIP SHE TURNED, NOT THE ONE NEAREST THE ORIGIN. Measured `multiplayer-loop-cea1e9a5`: a full 3x20 strip at
+  // x 48..50, y 17..36 with twelve sown, reported against a window at 48,2 - five of her rows. The ground is what a strip IS.
+  const ground = [...facts.ground.values()];
+  const windows = orientations.map((orientation) => bestWindow(ground, orientation));
   let window = windows[0];
   for (const candidate of windows) {
     if (candidate !== null && (window === null || candidate.count > window.count)) window = candidate;
@@ -1315,10 +1310,13 @@ function patchReading(location, facts, orientations, excluded) {
     window === null
       ? []
       : excluded.filter((entry) => !used.has(tileKey(entry.tile)) && windowContains(window, entry.tile));
+  const sownInsideWindow = qualified;
   return Object.freeze({
     location,
     coordinateCount: facts.ground.size + facts.cropped.size,
-    tileCount: qualified.length,
+    // `tileCount` stays the day's own tilled-and-sown count, as it always was: the window says WHERE the strip is, and a tile she sowed
+    // outside it is still a tile she sowed. Making the count window-bounded as well would silently rewrite every earlier reading.
+    tileCount: sownInsideWindow.length,
     // The components of `tileCount`, so a short verdict can say WHY it is short instead of only that it is - and each
     // number keeps its own meaning: `tilledTiles` is ground the day's Hoe named, `sownTiles` is ground a seed went into.
     // A tile is in the patch when both a crop and a sowing-or-Hoe witness hold it (`ground`), which is why the two can
@@ -1329,7 +1327,7 @@ function patchReading(location, facts, orientations, excluded) {
     window,
     excludedTiles: Object.freeze(inside),
     availableTiles: area - inside.length,
-    holdsAll: orientations.some((orientation) => windowHoldsAll(qualified, orientation)),
+    holdsAll: orientations.some((orientation) => windowHoldsAll(ground, orientation)),
     largestRectangle: largestFilledRectangle(qualified),
   });
 }
