@@ -230,11 +230,23 @@ export function summarizeSpeechFrequency({ pieces, window, turns, spoke, lost, l
   const endedAtMs = numberOrNull(window?.endedAtMs);
   const spanMs = startedAtMs === null || endedAtMs === null || endedAtMs < startedAtMs ? null : endedAtMs - startedAtMs;
   let shortest = null;
+  const gaps = [];
   for (let offset = 1; offset < placed.length; offset += 1) {
     const gapMs = placed[offset].atMs - placed[offset - 1].atMs;
+    gaps.push(gapMs);
     if (shortest === null || gapMs < shortest.gapMs)
       shortest = { fromIndex: placed[offset - 1].index ?? offset - 1, toIndex: placed[offset].index ?? offset, gapMs };
   }
+  // THE WHOLE POPULATION, NOT ONLY THE EXTREME. A cadence claim is about a run, and the shortest gap alone cannot tell a
+  // metronome from one tight pair: the 2026-12-04 paired run published `shortestGapMs 2003` beside `medianGapMs 37745`
+  // and `gaps 38`, and the pair was two answers to two player lines. The gate reads these numbers, so they have to be here.
+  const sorted = [...gaps].sort((left, right) => left - right);
+  const medianGapMs =
+    sorted.length === 0
+      ? null
+      : sorted.length % 2 === 1
+        ? sorted[(sorted.length - 1) / 2]
+        : Math.round((sorted[sorted.length / 2 - 1] + sorted[sorted.length / 2]) / 2);
   const notMeasured =
     bubbles === 0
       ? "run_presented_no_bubble"
@@ -254,6 +266,9 @@ export function summarizeSpeechFrequency({ pieces, window, turns, spoke, lost, l
     oneEveryMs: spanMs === null || bubbles === 0 ? null : Math.round(spanMs / bubbles),
     shortestGapMs: shortest === null ? null : shortest.gapMs,
     shortestGap: shortest === null ? null : Object.freeze({ ...shortest }),
+    gaps: gaps.length,
+    gapsMs: Object.freeze([...gaps]),
+    medianGapMs,
     notMeasured,
   });
 }
