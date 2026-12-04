@@ -395,6 +395,15 @@ export function summarizeDeliveryAccount({ records, bubblesProduced, unparsable 
   }
   const produced = Number(bubblesProduced) || 0;
   const unaccountedBubbles = produced - accountedBubbles;
+  // WHICH ONES, when the totals disagree: the last `unaccounted` pieces on the delivered list, by their own index. A turn
+  // record claims a bubble by existing; a piece past the last claim is one no record spoke for.
+  const unattributed =
+    unaccountedBubbles <= 0 || !Array.isArray(pieces)
+      ? []
+      : pieces
+          .slice(Math.max(0, pieces.length - unaccountedBubbles))
+          .map((piece, offset) => (typeof piece?.index === "number" ? piece.index : offset))
+          .slice(0, 40);
   const missingParts = textParts - presented - sumSuppressed(suppressed);
   // Three zeroes, told apart. Nothing was presented and no turn had anything to deliver: a real state, named, and not
   // the same answer as an account that failed to add up.
@@ -427,6 +436,7 @@ export function summarizeDeliveryAccount({ records, bubblesProduced, unparsable 
       produced,
       accounted: accountedBubbles,
       unaccounted: unaccountedBubbles,
+      unattributedIndexes: Object.freeze(unattributed),
       turns: (records ?? []).length,
       perTurnMax,
       // A turn that carried text is a turn that spoke; a turn that carried text and delivered none of it is a LOSS,

@@ -153,6 +153,7 @@ test("a run's committed bubbles and its account are the same population, one per
     produced: 2,
     accounted: 2,
     unaccounted: 0,
+    unattributedIndexes: [],
     turns: 2,
     perTurnMax: 1,
     spoke: 2,
