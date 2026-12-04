@@ -280,7 +280,17 @@ test("affordances groups the families that have a target in view, with count, ac
           minutesUntilReady: 30,
         },
       ],
-      farmAnimalPetTargets: [{ targetId: "farm_animal_0", x: 46, y: 8, animalType: "White Chicken", friendship: 40 }],
+      farmAnimalPetTargets: [
+        {
+          targetId: "farm_animal_0",
+          x: 46,
+          y: 8,
+          animalType: "White Chicken",
+          friendship: 40,
+          wasPet: false,
+          wasAutoPet: false,
+        },
+      ],
     }),
     "affordances",
     "",
@@ -425,6 +435,24 @@ test("a shop answer names every counter it counts, with the tile to walk to and 
     "the menu's whole size is read, so a bounded `sells` is not read as the stock",
   );
   assert.equal(shop?.countersOmitted, 9 - MAX_AFFORDANCE_COUNTERS, "the counters the bound dropped are counted");
+  // AND NAMED. The bound exists because an answer is not a dump; it may not hide the one counter a caller needs without
+  // saying which - measured 2026-12-04: the omitted counter was `SeedShop`, the only one whose stock carried the seeds.
+  assert.equal(
+    shop?.omittedCounters?.length,
+    Number(shop?.countersOmitted),
+    "every omitted counter is named, so the count and the list cannot disagree",
+  );
+  assert.deepEqual(
+    shop?.omittedCounters?.map((counter: { shopId: string }) => counter.shopId),
+    ["Shop3", "Shop4", "Shop5", "Shop6", "Shop7", "Shop8"],
+    "the named ones are the ones the bound dropped, nearest first after the kept ones",
+  );
+  for (const omitted of shop?.omittedCounters ?? [])
+    assert.deepEqual(
+      { x: Number.isSafeInteger(omitted.x), y: Number.isSafeInteger(omitted.y) },
+      { x: true, y: true },
+      "a named counter carries the tile a caller walks to, or the name is useless",
+    );
 });
 
 test("a counter that published no price for an item says so instead of printing free", () => {

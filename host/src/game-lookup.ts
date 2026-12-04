@@ -544,6 +544,13 @@ function affordances(snapshot: Snapshot, surface: readonly AffordanceAction[]): 
         ? {
             counters: addressed.slice(0, MAX_AFFORDANCE_COUNTERS).map(({ row, at }) => counterOf(row, at)),
             countersOmitted: Math.max(0, addressed.length - MAX_AFFORDANCE_COUNTERS),
+            // WHICH COUNTERS THE BOUND HID, by the two facts a caller needs to reach one: the shop and the tile.
+            omittedCounters: addressed.slice(MAX_AFFORDANCE_COUNTERS).map(({ row, at }) => ({
+              shopId: textOf(row.shopId),
+              ownerName: textOf(row.ownerName),
+              x: at.x,
+              y: at.y,
+            })),
           }
         : {}),
     });
