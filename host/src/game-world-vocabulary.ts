@@ -1400,6 +1400,8 @@ export const ROW_TILE_FIELD_PAIRS: readonly (readonly [string, string])[] = Obje
 export const SURFACE_LABELS: Readonly<Record<string, string>> = Object.freeze({
   soil: "土地",
   dirt: "泥地",
+  // Engine `Back.Type=Grass` (`GameLocation.playTerrainSound`, not visual greenness): e.g. Farmhouse apron y=17 looks brown
+  // yet carries `Type=Grass` without `Diggable`, so `tileTillableWord` must never hide `不可锄` on it.
   grass: "草地",
   stone: "石地",
   wood: "木地",
@@ -3171,10 +3173,18 @@ function tileSurfaceWord(surface: string): string {
 }
 
 function tileTillableWord(row: TileAreaRow): string | null {
-  if (row.occupantKind === TILE_OCCUPANT_NONE && (row.surface === "soil" || row.surface === "dirt")) {
-    return row.tillable === false && row.hoed !== true ? TILE_PRESENCE_WORDS.untillable : null;
+  if (
+    row.occupantKind === TILE_OCCUPANT_NONE &&
+    row.tillable === false &&
+    row.hoed !== true &&
+    (row.surface === "soil" || row.surface === "dirt" || row.surface === "grass")
+  ) {
+    return TILE_PRESENCE_WORDS.untillable;
   }
-  return row.tillable === true ? TILE_PRESENCE_WORDS.tillable : null;
+  if (row.tillable === true && row.surface !== "soil" && row.surface !== "dirt") {
+    return TILE_PRESENCE_WORDS.tillable;
+  }
+  return null;
 }
 
 function tileOccupantWord(row: TileAreaRow): string | null {
@@ -3383,7 +3393,7 @@ function renderTileAnswer(answer: TileSelectionAnswer, result: Readonly<TileArea
   const observedCount = rows.length;
   if (observedCount > 0)
     lines.push(
-      `以上全量 ${String(observedCount)} 格已写入本次 snapshot.observed（含 occupantKind、hoed；stardew_plan_work 遍历它即可直接执行 cut_weeds、break_rock、cut_grass、remove_placed_item、clear_tree_sapling、chop_stump、chop_tree、till_soil、plant_seed，不受 6 格半径限制）。`,
+      `以上全量 ${String(observedCount)} 格已写入本次 snapshot.observed（含 occupantKind、tillable、hoed；stardew_plan_work 遍历它即可直接执行 cut_weeds、break_rock、cut_grass、remove_placed_item、clear_tree_sapling、chop_stump、chop_tree、till_soil、plant_seed，不受 6 格半径限制）。`,
     );
   if (total === 0) lines.push(verdictSentence(answer));
   return lines.join("\n");

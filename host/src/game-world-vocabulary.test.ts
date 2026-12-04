@@ -1577,7 +1577,7 @@ test("rectangle summary distinguishes concrete ground surface and soil exception
     { x: 48, y: 9 },
   );
   assert.match(answer.text, /土地 2 格：\(47,7\) \(49,7\) 已锄/u);
-  assert.match(answer.text, /草地 1 格：\(48,7\)/u);
+  assert.match(answer.text, /草地 1 格：\(48,7\) 不可锄/u);
   assert.equal(
     answer.text.includes("最多可耕"),
     false,

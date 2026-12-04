@@ -19,8 +19,8 @@ import type { Snapshot, TileAreaResult } from "./protocol.js";
  *
  * Enforces four invariants:
  * 1. Header-item disjointness: category/surface headers never repeat inside coordinate entries.
- * 2. Context-baseline silence: inherent category defaults (`可锄` on bare soil, `不可过` on stone/tree/water)
- *    stay silent while exceptions (`不可锄` on blocked soil, `可锄` on diggable grass, `可过` on solid objects) speak.
+ * 2. Context-baseline silence: inherent category defaults (`可锄` on bare soil/dirt, `不可过` on stone/tree/water)
+ *    stay silent while exceptions (`不可锄` on any blocked unpaved tile including grass/dirt/soil, `可锄` on diggable grass, `可过` on solid objects) speak.
  * 3. Zero boolean literals (`=yes/no/true/false` or bare `true`/`false`) across every observation surface.
  * 4. Concrete `GroundSurface` classification (`SURFACE_LABELS`) rather than generic `none` / derived `非耕土` guesses.
  */
@@ -116,6 +116,7 @@ test("observation formatting standard: anti-redundancy baseline silence and conc
 
   // 1. Concrete surfaces classify empty ground directly as line headers without repeating inside `(46,11)`.
   assert.equal(SURFACE_LABELS.water, "水面", "water surface must have a concrete surface label");
+  const PAVED_OR_WATER_SURFACES = new Set(["stone", "wood", "path", "water"]);
   for (const [wireSurface, label] of Object.entries(SURFACE_LABELS)) {
     const baselineTile = defaultTileRow({
       surface: wireSurface,
@@ -127,17 +128,27 @@ test("observation formatting standard: anti-redundancy baseline silence and conc
       rendered.header.startsWith(`${label} `),
       `empty ${wireSurface} must group under ${label}: ${rendered.header}`,
     );
+    const expectedEntry =
+      PAVED_OR_WATER_SURFACES.has(wireSurface) || wireSurface === "soil" || wireSurface === "dirt"
+        ? "(46,11)"
+        : "(46,11) 不可锄";
     assert.equal(
       rendered.entry,
-      "(46,11)",
-      `baseline-normal ${wireSurface} tile must emit zero redundant tokens (got: ${rendered.entry})`,
+      expectedEntry,
+      `baseline-normal ${wireSurface} tile must render ${expectedEntry} (got: ${rendered.entry})`,
     );
     assert.equal(BOOLEAN_NOISE_RE.test(rendered.text), false, rendered.text);
   }
 
   // 2. Context-baseline silence + exception detection across every schema boolean field:
-  // Bare soil is normally tillable & passable, so deviations speak: `不可锄`, `不可过`, `已锄`, `已浇水`, `有作物`.
-  assert.equal(renderOneTile({ surface: "soil", tillable: false }).entry, "(46,11) 不可锄");
+  // Unpaved surfaces (`soil`, `dirt`, `grass`) must always state `不可锄` when `tillable: false`.
+  for (const unpaved of Object.keys(SURFACE_LABELS).filter((surface) => !PAVED_OR_WATER_SURFACES.has(surface))) {
+    assert.equal(
+      renderOneTile({ surface: unpaved, tillable: false }).entry,
+      "(46,11) 不可锄",
+      `unpaved surface ${unpaved} must not suppress 不可锄 when tillable is false`,
+    );
+  }
   assert.equal(renderOneTile({ surface: "soil", passable: false }).entry, "(46,11) 不可过");
   assert.equal(renderOneTile({ surface: "grass", tillable: true }).entry, "(46,11) 可锄");
   assert.equal(renderOneTile({ surface: "water", tillable: false, passable: false }).entry, "(46,11)");
@@ -299,7 +310,7 @@ test("observation formatting standard: unified single-path rendering, zero true/
     "empty tiles group by surface, not programmer word `none`",
   );
   assert.match(rectangleAnswer.text, /土地 1 格：\(46,11\)(?! 可锄)/u);
-  assert.match(rectangleAnswer.text, /草地 1 格：\(47,11\)(?! 可锄)/u);
+  assert.match(rectangleAnswer.text, /草地 1 格：\(47,11\) 不可锄/u);
   assert.match(rectangleAnswer.text, /crop 1 格：\(46,12\) 泥地 已锄 已浇水 有作物/u);
   assert.match(rectangleAnswer.text, /weed 1 格：\(47,12\) 草地(?! .*object)(?! .*不可过)/u);
   assert.match(rectangleAnswer.text, /stump 1 格：\(46,13\) 土地(?! .*不可过)/u);

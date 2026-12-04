@@ -924,6 +924,36 @@ export function judgePublishedRowRendering({ verdicts = [], vocabularySource = "
     }
   }
 
+  // AN UNPAVED SURFACE CANNOT HIDE `不可锄`: in Stardew, `Type="Grass"` comes from `playTerrainSound` (even on bare brown
+  // yard tiles outside Farmhouse at y=17), so suppressing `不可锄` on `grass` hides `not_map_diggable` until a hoe swings.
+  const PAVED_OR_WATER_SURFACES = new Set(["stone", "wood", "path", "water"]);
+  const surfaceLabelsBlock = braceBlockAfter(
+    vocabularySource,
+    /\bconst\s+SURFACE_LABELS\b[^=]*=\s*(?:Object\.freeze\s*\(\s*)?/u,
+  );
+  const tillableBody = braceBlockAfter(vocabularySource, /\bfunction\s+tileTillableWord\b/u);
+  if (surfaceLabelsBlock && tillableBody) {
+    const surfaceKeys = [...surfaceLabelsBlock.matchAll(/([A-Za-z_]\w*)\s*:/gu)].map((m) => m[1]);
+    const unpavedSurfaces = surfaceKeys.filter((key) => !PAVED_OR_WATER_SURFACES.has(key));
+    const tillableCode = withoutComments(tillableBody);
+    const mentionsUntillable = /\buntillable\b/u.test(tillableCode) || tillableCode.includes("不可锄");
+    const surfaceLiteralsInUntillable = new Set(
+      [...tillableCode.matchAll(/row\.surface\s*===\s*["']([A-Za-z_]\w*)["']/gu)].map((m) => m[1]),
+    );
+    const missingUnpaved = !mentionsUntillable
+      ? unpavedSurfaces
+      : surfaceLiteralsInUntillable.size > 0
+        ? unpavedSurfaces.filter((key) => !surfaceLiteralsInUntillable.has(key))
+        : [];
+    if (missingUnpaved.length > 0) {
+      findings.push({
+        code: "unpaved_surface_hides_untillable",
+        property: "tileAreaRow.tillable",
+        detail: `unpaved surface(s) [${missingUnpaved.join(", ")}] in SURFACE_LABELS omit 不可锄 when tillable === false`,
+      });
+    }
+  }
+
   let checked = 0;
   let rendered = 0;
   for (const entry of verdicts) {

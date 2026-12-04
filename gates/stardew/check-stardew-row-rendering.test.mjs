@@ -179,3 +179,33 @@ const ROW_FAMILY_SUFFIXES = Object.freeze({
     0,
   );
 });
+
+test("flags an unpaved surface that hides 不可锄 when tillable is false", () => {
+  const hiddenGrass = `
+const TARGET_FAMILY_LABELS = Object.freeze({ hoeDirtTargets: "地块" });
+const ROW_STATE_FIELDS = Object.freeze({});
+const ROW_FAMILY_SUFFIXES = Object.freeze({});
+const SURFACE_LABELS = Object.freeze({ soil: "土地", dirt: "泥地", grass: "草地", stone: "石地", water: "水面" });
+function tileTillableWord(row) {
+  if (row.occupantKind === "none" && (row.surface === "soil" || row.surface === "dirt")) {
+    return row.tillable === false && row.hoed !== true ? "不可锄" : null;
+  }
+  return row.tillable === true ? "可锄" : null;
+}
+`;
+  const findings = judgePublishedRowRendering({ verdicts: [], vocabularySource: hiddenGrass }).findings;
+  const finding = findings.find((item) => item.code === "unpaved_surface_hides_untillable");
+  assert.notEqual(finding, undefined);
+  assert.match(finding.detail, /grass/u);
+
+  const explicitGrass = hiddenGrass.replace(
+    'row.surface === "soil" || row.surface === "dirt"',
+    'row.surface === "soil" || row.surface === "dirt" || row.surface === "grass"',
+  );
+  assert.equal(
+    judgePublishedRowRendering({ verdicts: [], vocabularySource: explicitGrass }).findings.filter(
+      (item) => item.code === "unpaved_surface_hides_untillable",
+    ).length,
+    0,
+  );
+});
