@@ -575,7 +575,7 @@
     "test:tools-boundaries-ratchet": "node --test gates/arch/check-tools-boundaries.test.mjs",
     "audit:stardew-handler-actor-guard": "node gates/stardew/audit-stardew-handler-actor-guard.mjs",
     "check:dist-runtime-exports": "node gates/product/check-dist-runtime-exports.mjs",
-    "test:live-run-tool-loop": "node --test gates/data/check-live-run-tool-loop.test.mjs",
+    "test:live-run-tool-loop": "node --test gates/data/check-live-run-tool-loop.test.mjs gates/data/live-run-litter-route.test.mjs",
     "check:live-run-tool-loop": "node gates/data/check-live-run-tool-loop.mjs --self-check"
   },
   "gateRedProofs": {

@@ -18,6 +18,8 @@
  */
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 
+import { litterRouteCheck, playerFixtureActions } from "./live-run-litter-route.mjs";
+
 /** How many consecutive same-way refusals a run may still spend. Four is "a few ways in", five is a loop. */
 export const REPEAT_CEILING = 5;
 
@@ -112,6 +114,10 @@ export function readToolLoop(runDir) {
             `${String(worst.actionId)} with no success between them: one blocker, read that many times`,
     }),
     planRefusalCheck(countPlanRefusals(runDir)),
+    litterRouteCheck(
+      receipts.filter((receipt) => receipt.state !== "succeeded" && receipt.detail !== null),
+      playerFixtureActions(),
+    ),
   ];
   return Object.freeze({ receipts: receipts.length, refusals, streak: worst, checks });
 }
