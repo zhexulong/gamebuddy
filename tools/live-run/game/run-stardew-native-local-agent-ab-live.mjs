@@ -93,7 +93,7 @@ import {
 import { describeHostLogAccounts, summarizeHostLogAccounts } from "../../lib/host-log-accounts.mjs";
 import { describeRunCost, summarizeRunCost } from "../../lib/run-cost-account.mjs";
 import { collectMemoryCacheLedger, describeMemoryCacheLedger } from "../../lib/memory-cache-ledger.mjs";
-import { dayPromptWithFact, seedShortageFact } from "../../lib/seed-shortage.mjs";
+import { seedShortageFact } from "../../lib/seed-shortage.mjs";
 import { sessionEntries } from "../../lib/session-jsonl.mjs";
 import {
   planPollCount,
@@ -4116,7 +4116,6 @@ try {
    * ONCE PER DAY, on the first turn. The shortage does not move while the supply does (a shop closes at 18:00), and a
    * fact repeated every turn would become the instruction by repetition that this deliberately is not.
    */
-  const withDayFact = (prompt, fact) => dayPromptWithFact(prompt, fact, localeKey);
   // WHETHER THE WORLD HAS BEEN OBSERVED, as two halves of one reading: the attach HANDED OVER a snapshot
   // (`launch.initialFacts`, which is what `activateIngress` delivered to the pump) and the connection ADMITS one now
   // (`client.state.snapshot`, the same client the ingress wraps). A probe that only asked the second half would pass on a
@@ -4236,7 +4235,6 @@ try {
           const openedSupply = client.state?.snapshot?.seedSupplyTargets;
           const seedMarketAtOpen = Array.isArray(openedSupply) ? openedSupply.length : null;
           let seedMarketPublished = null;
-          let seedMarketFactPending = null;
           // Whether this day's day-end offer has been made. ONE per day: an offer repeated until answered is the ping
           // this change exists to remove.
           let dayEndOffered = false;
@@ -4267,13 +4265,6 @@ try {
               seedMarketPublished = seedMarket.key;
               seedMarketReadings.push(Object.freeze({ day, ...seedMarket }));
               process.stderr.write(`${seedMarket.code}\n`);
-              // The first turn already carries the day's opening supply fact; this is for every turn after it.
-              if (seedMarket.broken === true && turns > 0)
-                seedMarketFactPending = seedShortageFact({
-                  taskId: dayTask,
-                  snapshot: client.state?.snapshot ?? null,
-                  locale: localeKey,
-                });
             }
             // Whether the model is woken at all is decided BEFORE anything is asked of her, from facts and never from
             // the fact that a turn just settled. A settlement only says that what the harness was waiting for stopped;
@@ -4357,7 +4348,7 @@ try {
             // left to fall through to, and no clock left to choose a prompt by.
             const prompt =
               turns === 1
-                ? withDayFact(dayWords, dayFact)
+                ? dayWords
                 : wake.reason === WAKE_REASON.dayEndOffer || wake.reason === WAKE_REASON.objectiveUnreachableForToday
                   ? promptForLateDay(day)
                   : wake.reason === WAKE_REASON.stallWake
@@ -4366,8 +4357,7 @@ try {
             // WHAT REACHES HER: the prompt above, plus the world fact the day has lost since it opened (appended once, then
             // cleared), plus the harness's own statement when the wait expired. The prompt itself is untouched - the fix for
             // a blind day is the observation being handed over, not a sentence telling her to go and look.
-            const statedPrompt = withDayFact(prompt, seedMarketFactPending);
-            seedMarketFactPending = null;
+            const statedPrompt = prompt;
             const deliveredPrompt =
               opening !== null && opening.observed !== true
                 ? dayPromptWithoutObservation(statedPrompt, opening, localeKey)

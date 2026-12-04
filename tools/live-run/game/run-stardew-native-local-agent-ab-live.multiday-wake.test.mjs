@@ -29,30 +29,30 @@ import {
   suppliedFactNames,
 } from "./run-stardew-native-local-agent-ab-live.support.mjs";
 
-test("the day's shortage fact is composed once, on the first turn, and published beside the task verdicts", () => {
-  // The runner must hand the fact over through the module whose once-ness is testable, not re-compose the sentence
-  // here: a second spelling of the composition is how a fact quietly becomes an instruction on every turn.
+test("the day’s shortage reading is measured for the report and never handed to her", () => {
+  // THE MOCK PLAYER DOES NOT HAND OVER FIELD FACTS. A player says what they want done; how many seeds she holds, what the
+  // shop charges and what her purse says are hers to read through the tool surface. Measured across this session: when the
+  // line carried the numbers she copied them, and when they were removed she did not do the arithmetic - the line was
+  // teaching her to read a briefing rather than to observe a world.
+  assert.match(RUNNER_SOURCE, /import \{ seedShortageFact \} from /u);
+  assert.doesNotMatch(RUNNER_SOURCE, /dayPromptWithFact/u, "no composer appends the fact to the day’s words");
+  assert.doesNotMatch(RUNNER_SOURCE, /withDayFact\(/u, "nothing appends a fact to any turn’s prompt");
+  assert.doesNotMatch(RUNNER_SOURCE, /seedMarketFactPending/u, "the mid-day market fact went with the opening one");
+  // ONCE PER DAY, KEPT: the reading is still composed under the first-turn guard and still published beside the task
+  // verdicts, because "the market was broken that day" stays a harness fact even when it is not handed over.
   assert.match(
     RUNNER_SOURCE,
-    /import \{ dayPromptWithFact, seedShortageFact \} from "\.\.\/\.\.\/lib\/seed-shortage\.mjs"/,
+    /const dayFact =\s*turns === 1\s*\?\s*seedShortageFact\(\{/u,
+    "measured on the first turn and no other",
   );
-  assert.match(RUNNER_SOURCE, /const withDayFact = \(prompt, fact\) => dayPromptWithFact\(prompt, fact, localeKey\)/);
-  // ONCE PER DAY: the fact is computed under the first-turn guard, from the world as it stands then.
+  assert.match(RUNNER_SOURCE, /taskId: taskForDay\(day\),\s*snapshot: client\.state\?\.snapshot \?\? null,/u);
+  assert.match(RUNNER_SOURCE, /const dayWords = turns === 1 \? promptForDay\(day\) : null;/u);
+  assert.match(RUNNER_SOURCE, /const seedFacts = \[\];/u);
   assert.match(
     RUNNER_SOURCE,
-    /const dayFact =\s*turns === 1\s*\?\s*seedShortageFact\(\{/,
-    "the fact is computed on the day's first turn and on no other turn",
+    /if \(dayFact !== null\) seedFacts\.push\(Object\.freeze\(\{ day, \.\.\.dayFact \}\)\);/u,
   );
-  assert.match(RUNNER_SOURCE, /taskId: taskForDay\(day\),\s*snapshot: client\.state\?\.snapshot \?\? null,/);
-  // And the first-turn prompt is the one that carries it: a fact appended to a later turn would repeat.
-  assert.match(RUNNER_SOURCE, /turns === 1\s*\?\s*withDayFact\(dayWords, dayFact\)/);
-  // The day's own words are named ONCE, because two readers need the same string: the prompt that is asked, and the words
-  // the day's delivery is found by in the session record.
-  assert.match(RUNNER_SOURCE, /const dayWords = turns === 1 \? promptForDay\(day\) : null;/);
-  // Published, so "she was handed the supply and did not go" is distinguishable from "nothing ever told her".
-  assert.match(RUNNER_SOURCE, /const seedFacts = \[\];/);
-  assert.match(RUNNER_SOURCE, /if \(dayFact !== null\) seedFacts\.push\(Object\.freeze\(\{ day, \.\.\.dayFact \}\)\);/);
-  assert.match(RUNNER_SOURCE, /\n {4}seedFacts,/);
+  assert.match(RUNNER_SOURCE, /\n {4}seedFacts,/u);
 });
 
 /**
@@ -683,9 +683,12 @@ test("the attach boundary is called before the first prompt, and both first turn
   assert.match(RUNNER_SOURCE, /const firstOpening = await dayOpeningFor\(1\);/u);
   // The prompt that reaches her is the STATED one - the day's prompt plus any world fact the day has lost since it opened
   // (`statedPrompt`) - and the raw prompt is the input to that composition, never the thing dispatched.
+  // The prompt that reaches her is the one the observation rule produced (`statedPrompt`), and it carries no field fact: the
+  // day's own words plus, when the opening carried no snapshot, the statement that she has not looked yet.
   assert.match(
     RUNNER_SOURCE,
-    /const statedPrompt = withDayFact\(prompt, seedMarketFactPending\);\n\s+seedMarketFactPending = null;\n\s+const deliveredPrompt =\n\s+opening !== null && opening\.observed !== true\n\s+\? dayPromptWithoutObservation\(statedPrompt, opening, localeKey\)\n\s+: statedPrompt;/u,
+    /const statedPrompt = prompt;/u,
+    "the stated prompt is the asked one, with nothing appended",
   );
   assert.match(
     RUNNER_SOURCE,
