@@ -307,3 +307,25 @@ test("awaitMorningRolloverIfLate waits out post-02:00 pass-out transition until 
   assert.equal(settled.dayOfMonth, 5);
   assert.equal(settled.timeOfDay, 600);
 });
+
+// Imported here rather than at the top so the file's existing import block stays untouched.
+const { dayWindowStart } = await import("./paired-companion-multiday.mjs");
+
+test("a day's window opens where its task was dispatched, not where the delivery wait returned", () => {
+  // MEASURED 2026-12-04 (`multiplayer-loop-daac2b6a`, day 4): the morning line went out with 0 receipts of the new day,
+  // she crafted a furnace, placed it and loaded the copper while the delivery wait was still pending (3 receipts), and the
+  // run then read `receipts.length` - so the day's own window began AFTER the work its sentence had set off, and the day
+  // was judged `never attempted craft_item, place_owned_object, machine_load` while all three had succeeded.
+  const taskSpoken = Object.freeze({ spoken: true, mark: 41 });
+  assert.equal(
+    dayWindowStart(taskSpoken, 44),
+    41,
+    "the three receipts produced while the wait was pending belong to the day whose sentence produced them",
+  );
+
+  // A day that did not speak its task opens where it starts, which is day one's shape.
+  assert.equal(dayWindowStart({ spoken: false, reason: "spoken_by_the_morning_intro" }, 44), 44);
+
+  // A refused delivery still carries the mark: the day is judged on what its sentence set off, not on whether she answered it.
+  assert.equal(dayWindowStart({ spoken: false, mark: 12, reason: "armed_but_no_turn_arrived" }, 30), 12);
+});

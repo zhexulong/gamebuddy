@@ -421,3 +421,22 @@ export async function crossCoopNight({
     factMark,
   });
 }
+
+/**
+ * Where a run-day's receipt WINDOW opens.
+ *
+ * <p>
+ * THE SENTENCE'S OWN DISPATCH, when the day spoke its task. Measured 2026-12-04 (`multiplayer-loop-daac2b6a`, day 4): the
+ * morning line went out while the clock still read the previous day, she crafted a furnace, placed it and loaded the copper
+ * at once, and the delivery wait was still pending when the run read `receipts.length` - so her three receipts fell before
+ * the mark and the day was judged `never attempted craft_item, place_owned_object, machine_load` while all three had
+ * succeeded. A day is what her task set off, not what arrived after we stopped listening.
+ * </p>
+ * <p>
+ * Without a dispatched mark (day one, spoken by the opening scene) the window opens where the day does.
+ * </p>
+ */
+export function dayWindowStart(taskSpoken, receiptCount) {
+  if (Number.isSafeInteger(taskSpoken?.mark) && taskSpoken.mark >= 0) return taskSpoken.mark;
+  return Number.isSafeInteger(receiptCount) ? receiptCount : 0;
+}

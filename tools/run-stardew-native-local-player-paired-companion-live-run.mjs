@@ -126,6 +126,7 @@ import {
   PAIRED_DEFAULT_DAYS,
   pairedTaskForDay,
   parsePairedDaysOption,
+  dayWindowStart,
 } from "./lib/paired-companion-multiday.mjs";
 import {
   awaitCompanionPlacement,
@@ -2855,8 +2856,6 @@ export async function runPairedLiveRun({
     }
   };
 
-  // THE TEAMMATE'S OWN DAY, on the game clock rather than on a script that runs once: he walks to the field where she is
-  // working, idles beside it, and emotes - the same HostPlayerScript steps the single-player timeline uses.
   const dayTimelineOf = pairedDayTimelineOf;
 
   /**
@@ -2912,10 +2911,11 @@ export async function runPairedLiveRun({
       delivery = { ...delivery, turns, produced, timedOut: !arrived && delivery.timedOut === true };
     }
     const base = { armed: true, sentence: lines.join(" "), delivery };
-    if (arrived) return Object.freeze({ ...base, spoken: true });
+    if (arrived) return Object.freeze({ ...base, spoken: true, mark: taskMark });
     return Object.freeze({
       ...base,
       spoken: false,
+      mark: taskMark,
       reason: delivery?.timedOut === true ? "armed_but_no_turn_arrived_before_the_window" : "armed_but_no_turn_arrived",
     });
   };
@@ -2958,7 +2958,8 @@ export async function runPairedLiveRun({
     const observations = [];
     // THIS DAY`S GATES, not the run`s: a cumulative list made day two report day one`s question as its own (measured 2026-11-27).
     const gatesBefore = dialogueResults.length;
-    const startMark = receipts.length;
+    // THE WINDOW OPENS WHEN THE TASK IS SPOKEN, never when the delivery wait returns (`dayWindowStart`).
+    const startMark = dayWindowStart(taskSpoken, receipts.length);
     let finalGameTime = null;
     // THE HOUR THIS DAY OPENED ON, so a window that never saw the clock move can say so instead of reading like a day that happened.
     let openedGameTime = null;
