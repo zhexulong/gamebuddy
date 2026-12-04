@@ -113,7 +113,7 @@ test("the livestock tools' cycle is priced at its own frame table, not the gener
     "the engine's own 1465 ms milk animation must not read as time spent above its floor",
   );
   // The rest of the tool family keeps its own price: one action's frame table is not a reclassification of the others.
-  assert.equal(nativeFloorMs({ action: "scythe_crop" }), ANIMATION_CLASS.toolSwing);
+  assert.equal(nativeFloorMs({ action: "harvest_crop" }), ANIMATION_CLASS.toolSwing);
   assert.equal(nativeFloorMs({ action: "chop_tree" }), ANIMATION_CLASS.toolSwing);
 });
 

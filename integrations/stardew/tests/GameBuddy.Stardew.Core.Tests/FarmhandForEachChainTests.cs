@@ -124,8 +124,8 @@ public sealed class FarmhandForEachChainTests
 
     /// <summary>
     /// A BLOCKED STEP IS THE HEAL'S CASE, UNCHANGED. Her own crop blocks the hoe, the catalogue's only swing for that
-    /// occupant is the destructive one, so the row answers `no_safe_clear:crop:scythe_crop` and the chain stops on the step
-    /// that was blocked - nothing is scythed, and the seed step is never reached on a tile that was not prepared.
+    /// occupant is the destructive one, so the row answers `no_safe_clear:crop:harvest_crop` and the chain stops on the step
+    /// that was blocked - nothing is harvested, and the seed step is never reached on a tile that was not prepared.
     /// </summary>
     [Fact]
     public void AChainBlockedByHerOwnCropStopsOnTheStepThatWasBlocked()
@@ -139,8 +139,8 @@ public sealed class FarmhandForEachChainTests
 
         FarmhandForEachTargetResult crop = pass.Targets.Single(target => target.X == 60);
         crop.Outcome.Should().Be(FarmhandForEachTargetOutcome.Refused);
-        crop.ReasonCode.Should().Be("no_safe_clear:crop:scythe_crop");
-        crop.StoppedAt.Should().Be("0:no_safe_clear:crop:scythe_crop", "the chain stopped at the step that was refused");
+        crop.ReasonCode.Should().Be("no_safe_clear:crop:harvest_crop");
+        crop.StoppedAt.Should().Be("0:no_safe_clear:crop:harvest_crop", "the chain stopped at the step that was refused");
         crop.Steps.Should().ContainSingle("nothing after the blocked step ran, so the row took exactly one step");
 
         FarmhandForEachTargetResult bare = pass.Targets.Single(target => target.X == 61);
@@ -148,7 +148,7 @@ public sealed class FarmhandForEachChainTests
         bare.StoppedAt.Should().BeNull();
 
         world.Carries(60, 18).Should().BeTrue("her crop is still standing");
-        world.Dispatched.Should().NotContain(target => string.Equals(target.ActionId, "scythe_crop", StringComparison.Ordinal));
+        world.Dispatched.Should().NotContain(target => string.Equals(target.ActionId, "harvest_crop", StringComparison.Ordinal));
         world.Dispatched.Where(target => target.X == 60).Should().ContainSingle("one refused step, one tile, no second attempt");
         pass.Succeeded.Should().Be(1);
         pass.Refused.Should().Be(1);
@@ -233,7 +233,7 @@ public sealed class FarmhandForEachChainTests
         string refusedRow = RouteReenteringBodyProgramExecutor.RowJson(
             crop.X, crop.Y, crop.Target?.ActionId, "refused", crop.ReasonCode, crop.Healed, crop.Steps, crop.StoppedAt);
         refusedRow.Should().Contain("\"steps\":[{\"step\":0,\"action\":\"till_soil\"");
-        refusedRow.Should().Contain("\"stopped_at\":\"0:no_safe_clear:crop:scythe_crop\"");
+        refusedRow.Should().Contain("\"stopped_at\":\"0:no_safe_clear:crop:harvest_crop\"");
 
         var single = new FarmhandForEachLoop(strip, null, new FarmhandForEachEffect(new FarmhandForEachStep("till_soil")));
         FarmhandForEachTargetResult oneAction = FarmhandForEachExpansion
@@ -445,7 +445,7 @@ public sealed class FarmhandForEachChainTests
         private (ExecutionState State, string ReasonCode) Answer(FarmhandForEachTarget target)
         {
             var tile = (target.X ?? -1, target.Y ?? -1);
-            if (this.occupants.ContainsKey(tile) && !string.Equals(target.ActionId, "scythe_crop", StringComparison.Ordinal))
+            if (this.occupants.ContainsKey(tile) && !string.Equals(target.ActionId, "harvest_crop", StringComparison.Ordinal))
                 return (ExecutionState.Rejected, $"soil_not_diggable:occupied:{this.occupants[tile]}");
             return target.ActionId switch
             {

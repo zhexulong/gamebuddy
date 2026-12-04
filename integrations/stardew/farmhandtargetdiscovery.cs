@@ -2298,9 +2298,9 @@ internal sealed partial class FarmhandTargetDiscovery
     /// Every crop tile inside the family's window: ONE row per <c>HoeDirt</c>+<c>Crop</c> entity, whatever state it is in.
     ///
     /// <para>
-    /// THE ROW IS THE ENTITY, THE FIELDS ARE ITS STATE. <c>water_crop</c>, <c>harvest_crop</c> and <c>scythe_crop</c>
+    /// THE ROW IS THE ENTITY, THE FIELDS ARE ITS STATE. <c>water_crop</c> and <c>harvest_crop</c>
     /// address this same tile, so they read this same row: `watered` is what `water_crop` refuses on
-    /// (<c>HoeDirt.isWatered</c>, HoeDirt.cs:391-394), `readyForHarvest`/`harvestMethod` are what the harvest admissions
+    /// (<c>HoeDirt.isWatered</c>, HoeDirt.cs:391-394), `readyForHarvest`/`harvestMethod` are what the one harvest action
     /// branch on, and `dead` is the scythe's own subject. It used to be two families - `cropTargets` withheld every
     /// watered tile and `harvestTargets` withheld every unripe one - which meant a watered field answered `[]` and the
     /// companion was told nothing about the crops she had just watered, while two 64-row caps competed over one field.

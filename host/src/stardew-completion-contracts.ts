@@ -35,8 +35,8 @@ import { validateTreeCompletionClaim } from "./stardew-completion-tree-contracts
  *
  * A ROW MAY NOT BE UNIFORM, AND THE ONES THAT ARE NOT SAY SO. Most rows are one shape (`reasonCode` plus one declared key
  * set): 68 of the 102. The rest keep the predicate they need rather than being flattened - 7 rows accept MORE THAN ONE
- * terminal, each with its own evidence shape (`equip_tool`'s `tool_equipped`/`already_equipped`, `scythe_crop`'s harvest
- * and its dead-crop clear, `dismiss_modal`'s dismissal, its settlement commit already under way and its
+ * terminal, each with its own evidence shape (`equip_tool`'s `tool_equipped`/`already_equipped`, `harvest_crop`'s hand
+ * pick and its scythe harvest and its dead-crop clear, `dismiss_modal`'s dismissal, its settlement commit already under way and its
  * already-absent settlement), and 34 delegate to
  * a named predicate because their evidence grammar is not one key list (`sleep`'s detail carries a duplicate key the
  * key/value parser must refuse, so its row reads field membership; `cook_recipe` passes `dropped_output` because one
@@ -3661,13 +3661,71 @@ export const STARDEW_COMPLETION_CONTRACTS = Object.freeze({
     return claim.reasonCode === "item_used" && hasUseItemCompletionEvidence(claim.detail);
   },
   harvest_crop: (claim) => {
-    return claim.reasonCode === "crop_harvested" && hasHarvestCropCompletionEvidence(claim.detail);
-    // ── The rest of the registered action surface (card CARD-P4-9-COMPLETION-EVIDENCE).
-    // Every rule below is transcribed from the Mod site named in its comment: the terminal
-    // reasonCode that handler mints and the evidence fields it writes on that exact terminal.
-    // Where a handler mints the same completion in more than one place, the sites are listed
-    // here and the rule admits exactly those shapes. No key, code or relation is invented.
+    // farmhandexecutioncontroller.farmingconstructionactions.cs: ONE id, three terminals - the crop's own
+    // `harvestMethod` decides which native path answered, and a dead crop is the scythe's whatever its method says.
+
+    // THE HAND PICK: `crop_harvested`, read by the shared helper this row has always used.
+    if (claim.reasonCode === "crop_harvested") return hasHarvestCropCompletionEvidence(claim.detail);
+    // THE SCYTHE BRANCH: the crop left the HoeDirt AND the matching produce debris appeared - the native scythe
+    // HARVEST branch never puts anything in the backpack, so inventory growth is not a postcondition here.
+    //
+    // `dead_crop_cleared` is the engine's OTHER scythe branch (HoeDirt.cs:732-735), which fires for a dead crop
+    // alone: `Crop.harvest` refuses a dead crop outright (Crop.cs:484-491), so that branch destroys the crop and
+    // drops nothing. Its one guarantee is `crop_removed`, and `crop_dead=true` says which branch ran - without
+    // this rule the only action that can free a season-killed tile would record zero typed transitions.
+    return (
+      (claim.reasonCode === "scythe_crops_harvested" || claim.reasonCode === "dead_crop_cleared") &&
+      declaredCompletionEvidence(
+        claim.detail,
+        [
+          "target",
+          "crop",
+          "harvested_item",
+          "crop_dead",
+          "debris_before",
+          "debris_after",
+          "crop_removed",
+          "stamina_before",
+          "stamina_after",
+          "stamina_delta",
+          "expected_stamina_cost",
+          "native_scythe",
+          "tool_selected",
+          "slot",
+          "tool_before",
+          "slot_before",
+          "tool_restored",
+        ],
+        (e) => {
+          const before = integerEvidenceValue(e.debris_before);
+          const after = integerEvidenceValue(e.debris_after);
+          const cleared = claim.reasonCode === "dead_crop_cleared";
+          return (
+            hasOpaqueIdEvidenceValue(e.target) &&
+            hasBoundedNonemptyEvidenceValue(e.crop) &&
+            hasToolSelectionEvidence(e, "scythe") &&
+            // A harvest must name the produce it dropped; a clear must name that there is none, because a dead
+            // crop yields nothing and "none" is the receipt's own word for that absence.
+            (cleared ? e.harvested_item === "none" : hasOpaqueEvidenceValue(e.harvested_item)) &&
+            before !== null &&
+            after !== null &&
+            // The two branches have different debris terminals: the harvest branch must have produced its drop,
+            // the dead branch produces none at all.
+            (cleared ? after === before : after > before) &&
+            e.crop_removed === "true" &&
+            e.crop_dead === (cleared ? "true" : "false") &&
+            e.native_scythe === (cleared ? "false" : "true") &&
+            hasStaminaConservationEvidence(e)
+          );
+        },
+      )
+    );
   },
+  // ── The rest of the registered action surface (card CARD-P4-9-COMPLETION-EVIDENCE).
+  // Every rule below is transcribed from the Mod site named in its comment: the terminal
+  // reasonCode that handler mints and the evidence fields it writes on that exact terminal.
+  // Where a handler mints the same completion in more than one place, the sites are listed
+  // here and the rule admits exactly those shapes. No key, code or relation is invented.
   select_mine_elevator_floor: (claim) => {
     // farmhandexecutioncontroller.movementactions.cs:CompleteTravelAfterWarp:
     //   expected=<location>:<x>,<y>;actual=<location>:<x>,<y>[;level=<mineLevel>]
@@ -4751,63 +4809,6 @@ export const STARDEW_COMPLETION_CONTRACTS = Object.freeze({
             after !== null &&
             ((before === 0 && after === 88) || (before === 88 && after === 0)) &&
             e.is_open === (after === 88 ? "true" : "false")
-          );
-        },
-      )
-    );
-  },
-  scythe_crop: (claim) => {
-    // farmhandexecutioncontroller.farmingconstructionactions.cs: the crop left the HoeDirt AND the matching
-    // produce debris appeared — the native scythe HARVEST branch never puts anything in the backpack, so
-    // inventory growth is not a postcondition here.
-    //
-    // `dead_crop_cleared` is the engine's OTHER scythe branch (HoeDirt.cs:732-735), which fires for a dead crop
-    // alone: `Crop.harvest` refuses a dead crop outright (Crop.cs:484-491), so that branch destroys the crop and
-    // drops nothing. Its one guarantee is `crop_removed`, and `crop_dead=true` says which branch ran - without
-    // this rule the only action that can free a season-killed tile would record zero typed transitions.
-    return (
-      (claim.reasonCode === "scythe_crops_harvested" || claim.reasonCode === "dead_crop_cleared") &&
-      declaredCompletionEvidence(
-        claim.detail,
-        [
-          "target",
-          "crop",
-          "harvested_item",
-          "crop_dead",
-          "debris_before",
-          "debris_after",
-          "crop_removed",
-          "stamina_before",
-          "stamina_after",
-          "stamina_delta",
-          "expected_stamina_cost",
-          "native_scythe",
-          "tool_selected",
-          "slot",
-          "tool_before",
-          "slot_before",
-          "tool_restored",
-        ],
-        (e) => {
-          const before = integerEvidenceValue(e.debris_before);
-          const after = integerEvidenceValue(e.debris_after);
-          const cleared = claim.reasonCode === "dead_crop_cleared";
-          return (
-            hasOpaqueIdEvidenceValue(e.target) &&
-            hasBoundedNonemptyEvidenceValue(e.crop) &&
-            hasToolSelectionEvidence(e, "scythe") &&
-            // A harvest must name the produce it dropped; a clear must name that there is none, because a dead
-            // crop yields nothing and "none" is the receipt's own word for that absence.
-            (cleared ? e.harvested_item === "none" : hasOpaqueEvidenceValue(e.harvested_item)) &&
-            before !== null &&
-            after !== null &&
-            // The two branches have different debris terminals: the harvest branch must have produced its drop,
-            // the dead branch produces none at all.
-            (cleared ? after === before : after > before) &&
-            e.crop_removed === "true" &&
-            e.crop_dead === (cleared ? "true" : "false") &&
-            e.native_scythe === (cleared ? "false" : "true") &&
-            hasStaminaConservationEvidence(e)
           );
         },
       )

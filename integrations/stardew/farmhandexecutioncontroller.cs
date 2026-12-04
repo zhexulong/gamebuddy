@@ -1207,7 +1207,6 @@ this.navigationApproachNative is null && this.navigationLifecycleTestAuthorizati
         // for this snapshot only; the line below states the millisecond price on the game thread.
         GroundSurface groundSurface = GroundSurface.Of(player.currentLocation);
         bool harvestAdvertised = advertisedCapabilities.Contains("harvest_crop", StringComparer.Ordinal);
-        bool scytheCropAdvertised = advertisedCapabilities.Contains("scythe_crop", StringComparer.Ordinal);
         // One object, one family: `collect_crab_pot_output` and `bait_crab_pot` read the same pot rows.
         bool crabPotObjectAdvertised = advertisedCapabilities.Contains("collect_crab_pot_output", StringComparer.Ordinal)
             || advertisedCapabilities.Contains("bait_crab_pot", StringComparer.Ordinal);
@@ -1295,7 +1294,7 @@ this.navigationApproachNative is null && this.navigationLifecycleTestAuthorizati
             advertisedCapabilities.Contains("refill_watering_can", StringComparer.Ordinal) ? FarmhandTargetDiscovery.DiscoverRefillWateringCanTargets(player) : null,
             advertisedCapabilities.Contains("pickup_forage", StringComparer.Ordinal) ? FarmhandTargetDiscovery.DiscoverForageTargets(player) : null,
             advertisedCapabilities.Contains("pickup_item", StringComparer.Ordinal) ? this.TargetDiscovery.DiscoverItemTargets(player) : null,
-            (advertisedCapabilities.Contains("water_crop", StringComparer.Ordinal) || harvestAdvertised || scytheCropAdvertised) ? FarmhandTargetDiscovery.DiscoverCropTargets(player, discoveryExclusions, groundSurface) : null,
+            (advertisedCapabilities.Contains("water_crop", StringComparer.Ordinal) || harvestAdvertised) ? FarmhandTargetDiscovery.DiscoverCropTargets(player, discoveryExclusions, groundSurface) : null,
             advertisedCapabilities.Contains("water_pet_bowl", StringComparer.Ordinal) ? FarmhandTargetDiscovery.DiscoverPetBowlTargets(player, discoveryExclusions) : null,
             advertisedCapabilities.Contains("water_slime_hutch_trough", StringComparer.Ordinal) ? FarmhandTargetDiscovery.DiscoverSlimeHutchTroughTargets(player, discoveryExclusions) : null,
             advertisedCapabilities.Contains("plant_seed", StringComparer.Ordinal) ? FarmhandTargetDiscovery.DiscoverSeedTargets(player, groundSurface) : null,
@@ -1970,8 +1969,6 @@ this.navigationApproachNative is null && this.navigationLifecycleTestAuthorizati
         string raw = $"{location.NameOrUniqueName}:{x},{y}:grass:{grass.grassType.Value}";
         return $"grass_{Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(raw))).ToLowerInvariant()[..16]}";
     }
-
-    private static bool IsScytheTargetInRange(Farmer player, int x, int y) => IsTileWithinChebyshevRadius(player, x, y, 1);
 
     /// <summary>
     /// The identity of one weed. It names the TILE and the ITEM, never the health.
@@ -4577,7 +4574,7 @@ internal readonly record struct MeleeSweepTile(string Occupant, int WeedHealth, 
 ///
 /// <para>
 /// THE TWO SETS ARE DERIVED FROM THE CATALOGUE, not written here. `sweepable` is every occupant the scythe actions
-/// themselves declare they clear (`cut_weeds`, `cut_grass`, `scythe_crop`); `destructive` is the subset those same
+/// themselves declare they clear (`cut_weeds`, `cut_grass`, `harvest_crop`); `destructive` is the subset those same
 /// declarations mark <see cref="FarmhandClearingDeclaration.Destructive"/> - a grass tuft a starter planted, and a crop
 /// that is the player's own planting (`FarmhandActionDefinitions.cs:173-179`). A future declaration therefore teaches
 /// this rule without an edit here, and `ScytheSweepTests` fails by name for an occupant that drifted.
@@ -4635,7 +4632,7 @@ internal static class MeleeSweepOccupancy
 
     /// <summary>
     /// The occupants THIS action is for: everything the scythe family declares it clears, read from the catalogue
-    /// (`cut_weeds`, `cut_grass`, `scythe_crop`), intersected with what the mask asks about.
+    /// (`cut_weeds`, `cut_grass`, `harvest_crop`), intersected with what the mask asks about.
     ///
     /// <para>
     /// The declaration lives in the catalogue and NOT on this action's own `Clears`, deliberately: a `Clears` row promises

@@ -48,8 +48,8 @@ public sealed class NativeRefusalReachabilityTests
         LocalExecutionReceipt? receipt = null;
         string nativeThrow = string.Empty;
         (receipt, nativeThrow) = ReceiptOrNativeThrow(
-            () => world.NewExecutionManager("scythe_crop")
-                .RequestLocalScytheCrop("req_scythe_66", 0, 3, 2, targetId, DeadlineMs));
+            () => world.NewExecutionManager("harvest_crop")
+                .RequestLocalHarvestCrop("req_scythe_66", 3, 2, string.Empty, targetId, DeadlineMs));
 
         if (receipt is null)
         {

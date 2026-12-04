@@ -164,7 +164,6 @@ const PUBLISHED_ACTION_IDS = [
   "claim_mail_attachment",
   "load_building_chest",
   "collect_building_chest_output",
-  "scythe_crop",
   "harvest_bush",
   "harvest_fruit_tree",
   "shake_tree",

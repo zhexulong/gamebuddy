@@ -39,7 +39,7 @@ export const ENTITY_ACTION_SPLIT_GROUPS = Object.freeze([
     // family could never notice one coming back.
     families: ["cropTargets", "harvestTargets", "scytheCropTargets"],
     /**
-     * RESOLVED: `water_crop`, `harvest_crop` and `scythe_crop` all read `cropTargets`, whose row carries the water
+     * RESOLVED: `water_crop` and `harvest_crop` both read `cropTargets`, whose row carries the water
      * state, the ready state, the engine's harvest-method word, the dead flag and the item a pick yields. Before that the
      * same `HoeDirt`+`Crop` tile was published three times, each with its own window and its own 64-row cap.
      *

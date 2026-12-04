@@ -96,7 +96,7 @@ public sealed record FarmhandForEachStepResult(int Step, string ActionId, Farmha
 /// </para>
 /// <para>
 /// THE ROW CARRIES NO WORDS. Its `reasonCode` names the occupant and the action a refusal weighed
-/// (`no_safe_clear:crop:scythe_crop`), and that is every fact the refusal has; the SENTENCE is the Host's, because the
+/// (`no_safe_clear:crop:harvest_crop`), and that is every fact the refusal has; the SENTENCE is the Host's, because the
 /// Host owns the prompt and the locale (`host/src/stardew-action-remedy.ts`). A sentence composed here shipped in the
 /// Mod's English inside a Chinese run and could not be re-worded without a Mod release.
 /// </para>
@@ -471,7 +471,7 @@ public static class FarmhandForEachExpansion
     /// </para>
     /// <para>
     /// A CLEAR THAT WOULD DESTROY SOMETHING SHE PUT ON THE TILE IS NOT TAKEN. When every published clearer of the occupant
-    /// is destructive (`scythe_crop` on her own crop, `cut_grass` on grass a starter planted) the row reports the
+    /// is destructive (`harvest_crop` on her own crop, `cut_grass` on grass a starter planted) the row reports the
     /// clearance's own refusal - `no_safe_clear:<occupant>:<action>` - as a REFUSED row with no swing made: the pass may
     /// not spend a destructive effect on a tile neither she nor the player asked it to clear. The code names the occupant
     /// and the swing that was weighed; the sentence that says what to do about it is the Host's

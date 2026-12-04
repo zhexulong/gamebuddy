@@ -63,11 +63,11 @@ public sealed record FarmhandForEachClearance(
 /// to do about it.
 /// </para>
 /// <para>
-/// A CLEARING SWING THAT WOULD DESTROY SOMETHING SHE PUT THERE IS NOT A CLEAR. `scythe_crop` removes the occupant `crop`,
+/// A CLEARING SWING THAT WOULD DESTROY SOMETHING SHE PUT THERE IS NOT A CLEAR. `harvest_crop` removes the occupant `crop`,
 /// so inverting the declarations dispatched a scythe at HER crop to open a tile she asked to till - a destructive effect
 /// the player could not foresee, produced by a step neither she nor the player wrote. The declarations now say which
 /// swings are destructive (<see cref="FarmhandClearingDeclaration.Destructive"/>) and this join never proposes one:
-/// the row answers <c>no_safe_clear:crop:scythe_crop</c>, which names the occupant, the swing that was weighed and
+/// the row answers <c>no_safe_clear:crop:harvest_crop</c>, which names the occupant, the swing that was weighed and
 /// refused, and the fact that the tile is hers. The words that turn that into something to do are the Host's, because a
 /// sentence composed here arrives in the Mod's locale rather than the run's.
 /// </para>
@@ -93,11 +93,11 @@ public static class FarmhandForEachHealing
     /// what the player put there.
     ///
     /// <para>
-    /// THREE FACTS IN ONE WORD, because the next step is the whole point of saying it: <c>no_safe_clear:crop:scythe_crop</c>
+    /// THREE FACTS IN ONE WORD, because the next step is the whole point of saying it: <c>no_safe_clear:crop:harvest_crop</c>
     /// says there IS something on the tile, that the only swing the catalogue publishes for it was weighed and refused,
-    /// and which swing that was. The tile is HER crop - she planted it, it is not an obstruction - and `harvest_crop` is
-    /// the action that resolves it; the scythe is exactly what must not happen to it, so nothing here names it as a next
-    /// step.
+    /// and which swing that was. The tile is HER crop - she planted it, it is not an obstruction - and the one published
+    /// swing for it is the harvest itself, so a pass over tiles nobody named may not spend it. What the row does about the
+    /// crop is a decision for the caller the refusal reaches, which is why the code names the swing and stops there.
     /// </para>
     /// </summary>
     public const string NoSafeClear = "no_safe_clear";
@@ -163,11 +163,11 @@ public static class FarmhandForEachHealing
     /// </para>
     /// <para>
     /// IT NEVER PROPOSES A DESTRUCTIVE CLEAR (<see cref="FarmhandClearingDeclaration.Destructive"/>). A crop tile whose
-    /// only published clearer is `scythe_crop` answers <see cref="FarmhandForEachClearanceOutcome.NoSafeClear"/> with
-    /// <c>no_safe_clear:crop:scythe_crop</c>: the declaration says the swing would level her planting, so there is no
+    /// only published clearer is `harvest_crop` answers <see cref="FarmhandForEachClearanceOutcome.NoSafeClear"/> with
+    /// <c>no_safe_clear:crop:harvest_crop</c>: the declaration says the swing would level her planting, so there is no
     /// action here to dispatch and the row keeps the refusal it already has. The one destructive declaration a row can
-    /// still reach is the one it ASKED for - `scythe_crop` on her crop keeps its own receipt above - and that is the
-    /// player's decision, not the pass's.
+    /// still reach is the one it ASKED for - a `harvest_crop` step she wrote herself keeps its own receipt above - and
+    /// that is the player's decision, not the pass's.
     /// </para>
     /// </summary>
     public static FarmhandForEachClearance ClearanceFor(

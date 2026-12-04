@@ -201,7 +201,6 @@ public sealed class TileTargetRefusalNamesItsClauseTests
     [InlineData("no_crop", "harvest_target_unavailable")]
     [InlineData("crop_is_forage", "harvest_target_unavailable")]
     [InlineData("crop_not_ready", "harvest_target_unavailable")]
-    [InlineData("harvest_method_not_grab", "harvest_target_unavailable")]
     public void AHarvestCropRefusalNamesItsClause(string clause, string code)
     {
         using var world = TargetFamilyWorld.Create();
@@ -218,10 +217,6 @@ public sealed class TileTargetRefusalNamesItsClauseTests
             case "crop_not_ready":
                 world.PlaceWaterableCrop(TileX, TileY);
                 break;
-            case "harvest_method_not_grab":
-                world.PlaceCropWithData(TileX, TileY, ScytheCropSeed, raised: false, fullyGrown: true);
-                Game1.cropData![ScytheCropSeed].HarvestMethod = StardewValley.GameData.Crops.HarvestMethod.Scythe;
-                break;
         }
 
         LocalExecutionReceipt receipt = world.NewExecutionManager("harvest_crop")
@@ -230,6 +225,32 @@ public sealed class TileTargetRefusalNamesItsClauseTests
         receipt.State.Should().Be(ExecutionState.Rejected, $"the gate refuses before the walk (evidence: {receipt.Evidence})");
         receipt.ReasonCode.Should().Be(code);
         NamesItsClause(receipt, clause);
+    }
+
+    /// <summary>
+    /// THE METHOD CLAUSE IS THE HAND HALF'S POST-WALK WORD, AND THE ENTRY CANNOT REACH IT. The one id dispatches on
+    /// `Crop.GetHarvestMethod()` BEFORE the gate, so a scythe-method crop is never asked the hand pick's question at all:
+    /// it goes to the scythe half, which answers `tool_not_owned:scythe` when the pack holds no scythe and
+    /// `scythe_crop_target_not_ready` when it holds one. `harvest_method_not_grab` therefore survives only as the hand
+    /// body's re-read of a tile that was replanted while she walked - and what this row asserts is that ORDERING, so the
+    /// day the route moves it goes red instead of quietly staying an explanation.
+    /// </summary>
+    [Fact]
+    public void TheHarvestMethodClauseIsTheHandHalvesPostWalkWordRatherThanItsEntryOne()
+    {
+        using var world = TargetFamilyWorld.Create();
+        world.StandAt(TileX - 1, TileY);
+        world.PlaceCropWithData(TileX, TileY, ScytheCropSeed, raised: false, fullyGrown: true);
+        Game1.cropData![ScytheCropSeed].HarvestMethod = StardewValley.GameData.Crops.HarvestMethod.Scythe;
+
+        LocalExecutionReceipt receipt = world.NewExecutionManager("harvest_crop")
+            .RequestLocalHarvestCrop("req_harvest_method_clause", TileX, TileY, "(O)24", "harvest_method_target", Deadline());
+
+        receipt.State.Should().Be(ExecutionState.Rejected, $"the scythe half refuses a pack with no scythe (evidence: {receipt.Evidence})");
+        receipt.ReasonCode.Should().Be(
+            "tool_not_owned:scythe",
+            "the route reads the crop's own method first, so the hand pick is never asked about a scythe-method crop - the "
+                + "`harvest_method_not_grab` clause is the hand body's re-read after a walk, not the entry's answer");
     }
 
     /// <summary>

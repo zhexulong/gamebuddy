@@ -629,7 +629,7 @@ export type Snapshot = Readonly<{
   /**
    * Every crop tile inside the Mod's window, one row per `HoeDirt`+`Crop` entity whatever state it is in: the row says
    * whether the tile is watered, whether it is ripe, whether it is dead, and which action the engine's harvest path
-   * allows (`water_crop` / `harvest_crop` / `scythe_crop` all read this one family), plus the `Data/Crops` facts that
+   * allows (`water_crop` / `harvest_crop` both read this one family), plus the `Data/Crops` facts that
    * decide what to do with the tile: the row can be joined to a `look_up` answer by `cropId` instead of costing a second
    * question. Measured 2026-11-09: `look_up({table:"Crops"})` was never asked across a day of runs, so a trellis
    * crop's blocking column was in no working set at all.
@@ -646,7 +646,7 @@ export type Snapshot = Readonly<{
     daysToHarvest?: number;
     /** `CropData.RegrowDays`; zero is a single-harvest crop. */
     regrowDays?: number;
-    /** The engine's harvest-method word (`grab`/`scythe`): it decides whether `harvest_crop` or `scythe_crop` can take this crop. */
+    /** The engine's harvest-method word (`grab`/`scythe`): it decides whether `harvest_crop` answers this crop with the hand pick or with the scythe. */
     harvestMethod?: string;
     /** `CropData.IsRaised`: a trellis crop, planted on a tile that stops being walkable. */
     isRaised?: boolean;
@@ -675,9 +675,9 @@ export type Snapshot = Readonly<{
     regrowsAfterHarvest?: boolean;
     /** `HoeDirt.readyForHarvest()`: it can be picked this instant. `harvest_crop` refuses an unready crop. */
     readyForHarvest?: boolean;
-    /** `Crop.forageCrop`: `harvest_crop` refuses it (the forage path is `pickup_forage`); `scythe_crop` clears it once dead. */
+    /** `Crop.forageCrop`: `harvest_crop` refuses it while it is alive (the forage path is `pickup_forage`); it clears the tile once dead. */
     forageCrop?: boolean;
-    /** `Crop.dead`: only `scythe_crop` can clear the tile and it drops nothing. */
+    /** `Crop.dead`: only `harvest_crop` can clear the tile and it drops nothing. */
     dead?: boolean;
   }>[];
   /** The current location's completed, unwatered native Pet Bowl (water_pet_bowl). */
@@ -1647,7 +1647,6 @@ export type ExecutionRequest = Readonly<{
     | "set_sign_display"
     | "deposit_silo_hay"
     | "toggle_tool_light"
-    | "scythe_crop"
     | "interact_npc_with_item"
     | "craft_item"
     | "cook_recipe"
@@ -3145,6 +3144,28 @@ function boundedItemRow(refusal: string, maxLength: number): ExecutionRequestReq
   );
 }
 
+/**
+ * The same, for an action that does not need the item NAMED: the body reads it off the live target
+ * (`resolvedAtExecution`) and compares it only when the caller sends one.
+ *
+ * <p>
+ * One row needs it: `harvest_crop` answers for every crop tile, and only the hand-picked half has an item a caller can
+ * promise - a scythe-method crop's produce leaves the plant as ground debris and a dead crop drops nothing, which is why
+ * `cropTargets` publishes `qualifiedHarvestItemId` for neither. A required id would have made those two states
+ * unwritable from the same reading the grab crop is written from.
+ * </p>
+ */
+function optionalBoundedItemRow(refusal: string, maxLength: number): ExecutionRequestRequirement {
+  return requirement(
+    "args.expectedQualifiedItemId",
+    `the item's own wire identity, at most ${maxLength} characters, or none: the body reads it off the live target`,
+    refusal,
+    (reading) =>
+      reading.args.expectedQualifiedItemId === undefined || isBoundedNonEmptyString(reading.args.expectedQualifiedItemId, maxLength),
+    withArg("expectedQualifiedItemId", ""),
+  );
+}
+
 /** The same, as the engine's qualified form `(prefix)id`. */
 function qualifiedItemRow(refusal: string): ExecutionRequestRequirement {
   return requirement(
@@ -3390,7 +3411,6 @@ export const EXECUTION_REQUEST_DEADLINE_WINDOWS: Readonly<Record<ExecutionReques
   claim_mail_attachment: 60_000,
   load_building_chest: 60_000,
   collect_building_chest_output: 60_000,
-  scythe_crop: 60_000,
   sweep_scythe: 60_000,
   harvest_bush: 60_000,
   harvest_fruit_tree: 60_000,
@@ -3545,6 +3565,23 @@ const REMOVES_PLACED_OBJECT: readonly ExecutionRequestRequirement[] = Object.fre
  * `protocol-catalog-agreement.test.ts` holds it to the catalogue's `resolvedAtExecution` flags in both directions.
  */
 const ExecutorResolvesTargetIdentity: readonly string[] = Object.freeze(["expectedTargetId"]);
+
+/**
+ * THE TWO `expected*` ARGUMENTS ONE ACTION ANSWERS FOR ITSELF, spelled once.
+ *
+ * <p>
+ * `harvest_crop` is the one type at the crop tile, and BOTH identities are the executor's: the tile it stands on mints
+ * the crop (`expectedTargetId`, see above) and the live crop mints the item a hand pick would put in the pack
+ * (`expectedQualifiedItemId`). The item cannot be the caller's on every tile - a scythe-method crop's produce lands as
+ * ground debris and a dead crop yields nothing - so `cropTargets` publishes an item for neither and the body derives it.
+ * Sent anyway, both are compared and a different one refuses by name. `protocol-catalog-agreement.test.ts` holds this
+ * list to the catalogue's `resolvedAtExecution` flags in both directions.
+ * </p>
+ */
+const ExecutorResolvesTargetAndItemIdentity: readonly string[] = Object.freeze([
+  "expectedTargetId",
+  "expectedQualifiedItemId",
+]);
 
 /**
  * The argument rows per action id.
@@ -3820,13 +3857,13 @@ export const EXECUTION_REQUEST_ARGUMENT_RULES = Object.freeze({
   harvest_crop: [
     exactArgsExceptResolved(
       ["x", "y", "expectedQualifiedItemId", "expectedTargetId"],
-      ExecutorResolvesTargetIdentity,
+      ExecutorResolvesTargetAndItemIdentity,
       "invalid_args",
     ),
     ...tileItemAndTarget(
       "invalid_harvest_target",
-      boundedItemRow("invalid_harvest_target", 128),
-      ExecutorResolvesTargetIdentity,
+      optionalBoundedItemRow("invalid_harvest_target", 128),
+      ExecutorResolvesTargetAndItemIdentity,
     ),
   ],
   plant_seed: [
@@ -4011,10 +4048,6 @@ export const EXECUTION_REQUEST_ARGUMENT_RULES = Object.freeze({
     exactArgs(["slot", "x", "y"], "invalid_args"),
     slotRow("invalid_lantern_slot"),
     tileRow("invalid_lantern_slot"),
-  ],
-  scythe_crop: [
-    exactArgsExceptResolved(["slot", "x", "y", "expectedTargetId"], ExecutorResolvesTargetIdentity, "invalid_args"),
-    ...toolTileAndTarget("invalid_tool_target", ExecutorResolvesTargetIdentity),
   ],
   interact_npc_with_item: [
     exactArgs(["slot", "x", "y", "expectedQualifiedItemId", "expectedTargetId"], "invalid_args"),

@@ -4,6 +4,7 @@ using System.Linq;
 using FluentAssertions;
 using GameBuddy.Stardew.Core;
 using GameBuddy.Stardew.Core.Policy;
+using StardewValley.GameData.Crops;
 using Xunit;
 using Xunit.Abstractions;
 
@@ -85,6 +86,16 @@ public sealed class ActionPrimitiveBoundaryTests
     /// </summary>
     private static readonly IReadOnlyDictionary<string, string> ShadowClearingExemptions =
         new Dictionary<string, string>(StringComparer.Ordinal);
+
+    /// <summary>
+    /// The snapshot family that publishes ONE entity per crop tile - the `HoeDirt` and the `Crop` on it - whatever state
+    /// that entity is in. It is the row `water_crop` and `harvest_crop` both addressed, and the third gate
+    /// below reads it rather than a list of actions.
+    /// </summary>
+    private const string CropRowFamily = "cropTargets";
+
+    /// <summary>The one caller intent over that row: taking the crop off the tile. Watering it is a different intent.</summary>
+    private const string CropHarvestIntent = "harvest_crop";
 
     /// <summary>
     /// GATE 2: the actions bound to the player-fixture family that also clear natural map litter, by action id.
@@ -281,8 +292,9 @@ public sealed class ActionPrimitiveBoundaryTests
     /// TWO MORE DIMENSIONS, BECAUSE "same intent" ALONE IS NOT A DEFECT. A split is only a defect when the caller's own
     /// choice dimensions agree - otherwise the two ids are two choices and must stay apart - so the checker refuses a
     /// declared intent whose members disagree on their normalized argument dimensions. Destructiveness is grouped with
-    /// them and reported, not required to match: `harvest_crop` and `scythe_crop` are one intent for a reason that is
-    /// exactly the difference in what the swing destroys, and that is what the entry's reason has to say.
+    /// them and reported, not required to match: `cut_grass` takes animals' hay and `cut_weeds` takes nothing but the way
+    /// through, and the two are one intent for a reason that is exactly the difference in what the swing destroys - which
+    /// is what an entry's reason has to say.
     /// </para>
     /// </summary>
     [Fact]
@@ -434,6 +446,115 @@ public sealed class ActionPrimitiveBoundaryTests
             + "tells a caller two names exist ({0})",
             population);
     }
+
+    /// <summary>
+    /// ONE ACTION ID ANSWERS FOR ONE PUBLISHED CROP ROW.
+    ///
+    /// <para>
+    /// The `cropTargets` family publishes ONE row per crop tile - `HoeDirt` plus the `Crop` standing on it - and that row
+    /// already states which native path takes the crop off it (`harvestMethod`). Measured 2026-12-04: the same act arrived
+    /// as two ids (`harvest_crop` for the hand pick, `scythe_crop` for the sweep), so the caller had to read a field of the
+    /// row and then work out which of two action names that field selected. The catalogue stated the split itself in
+    /// <see cref="FarmhandActionCatalog.SharedCallerIntents"/>.
+    /// </para>
+    ///
+    /// <para>
+    /// THE POPULATION IS THE CATALOGUE, READ AS A ROW AND AS AN INTENT: every registration whose own
+    /// <see cref="FarmhandActionDescriptor.TargetFamily"/> is <see cref="CropRowFamily"/>, grouped by the caller intent
+    /// <see cref="FarmhandActionCatalog.CallerIntentOf"/> answers for it. The intent that takes the crop off the tile is the
+    /// one this gate reads, and it must be ONE id - because the row, not the caller, decides whether that act is a hand
+    /// pick or a scythe sweep.
+    /// </para>
+    /// </summary>
+    [Fact]
+    public void OneActionIdAnswersForOnePublishedCropRow()
+    {
+        IReadOnlyList<FarmhandActionRegistration> surface = FarmhandActionCatalog.Registrations;
+        IReadOnlyList<FarmhandActionRegistration> cropRows = CropRowRegistrations(surface);
+        List<string> ids = CropRowIntentIds(cropRows, FarmhandActionCatalog.CallerIntentOf);
+        List<string> families = cropRows
+            .Select(registration => FarmhandActionCatalog.CallerIntentOf(registration.ActionId)!)
+            .Distinct(StringComparer.Ordinal)
+            .OrderBy(intent => intent, StringComparer.Ordinal)
+            .ToList();
+        string population = $"examined {cropRows.Count} of {surface.Count} registrations bound to `{CropRowFamily}` "
+            + $"({string.Join(", ", cropRows.Select(registration => registration.ActionId))}) as {families.Count} caller "
+            + $"intents ({string.Join(", ", families)}); the harvest intent `{CropHarvestIntent}` is served by "
+            + $"{ids.Count} id(s) ({string.Join(", ", ids)})";
+
+        this.output.WriteLine(population);
+
+        ids.Should().Equal(
+            new[] { CropHarvestIntent },
+            "one_published_row_served_by_two_ids: a crop tile is ONE published row and its own `harvestMethod` decides "
+            + "whether the engine answers a hand pick or a scythe sweep, so one intent over that row is one action id - "
+            + "the Mod dispatches on the live crop rather than handing the caller two names to choose between ({0})",
+            population);
+
+        // THE FLIPPED HALF: THE ONE ID ANSWERS FOR BOTH KINDS OF CROP. The route is the production decision the handler
+        // dispatches on, driven here with the two words the engine's own `HarvestMethod` publishes and the dead flag that
+        // overrides both - so a grab crop and a scythe crop are two answers from ONE id rather than two ids.
+        ExecutionManager.HarvestCropRouteOf(HarvestMethod.Grab, dead: false).Should().Be(
+            HarvestCropRoute.Grab, "a ripe ordinary crop is the hand pick ({0})", population);
+        ExecutionManager.HarvestCropRouteOf(HarvestMethod.Scythe, dead: false).Should().Be(
+            HarvestCropRoute.Scythe, "a scythe-method crop is the scythe's, from the same id ({0})", population);
+        ExecutionManager.HarvestCropRouteOf(HarvestMethod.Grab, dead: true).Should().Be(
+            HarvestCropRoute.Scythe, "a dead crop is the scythe's whatever its data says - nothing else can clear the tile ({0})", population);
+
+        // AND THE ONE REGISTRATION DECLARES WHAT BOTH HALVES NEED: the crop it takes off the tile, the scythe that half
+        // takes, and the item id a hand pick promises (omittable, because a scythe-method crop drops its produce and a
+        // dead one yields nothing).
+        FarmhandActionRegistration harvest = cropRows
+            .Single(registration => string.Equals(registration.ActionId, CropHarvestIntent, StringComparison.Ordinal));
+        harvest.Descriptor!.Clears.Should().NotBeNull(
+            "the one harvest id has to say which occupant it takes off the row, or `ClearingActionSurface` answers nothing for a crop ({0})",
+            population);
+        harvest.Descriptor.Clears!.Occupants.Should().Contain(
+            TileOccupantKind.Crop, "the occupant a crop tile is cleared of ({0})", population);
+        harvest.Descriptor.Clears.Cost.Tool.Should().Be(
+            "scythe", "the tool the scythe half of the one id takes ({0})", population);
+        harvest.Descriptor.ResourceTemplate.Should().Contain(
+            claim => claim.Key == "tool:scythe",
+            "the scythe half takes its tool from its own claim, so `tool_not_owned:scythe` is the refusal a pack with no scythe earns ({0})",
+            population);
+        harvest.Descriptor.Arguments.Should().Contain(
+            argument => argument.Name == "expectedQualifiedItemId" && argument.ResolvedAtExecution,
+            "the item a hand pick promises is the body's, because a scythe-method crop drops its produce and a dead one drops nothing ({0})",
+            population);
+
+        // THE FALSIFIER. The checker is re-run over the REAL crop rows with one more id serving the same intent, so the
+        // defect it exists for is produced instead of asserted about in prose.
+        IReadOnlyList<FarmhandActionRegistration> withASecondHarvester = surface
+            .Single(registration => string.Equals(registration.ActionId, CropHarvestIntent, StringComparison.Ordinal))
+            is FarmhandActionRegistration harvester
+            ? cropRows.Append(harvester with { ActionId = "harvest_crop_clone" }).ToList()
+            : cropRows;
+        CropRowIntentIds(withASecondHarvester, actionId => actionId == "harvest_crop_clone" ? CropHarvestIntent : FarmhandActionCatalog.CallerIntentOf(actionId))
+            .Should().HaveCount(
+                2,
+                "a second id serving the harvest intent over the same row has to be reported by name, or this gate would "
+                + "pass over the split it was written for ({0})",
+                population);
+    }
+
+    /// <summary>Every registration whose own row declaration names the crop family.</summary>
+    private static IReadOnlyList<FarmhandActionRegistration> CropRowRegistrations(IEnumerable<FarmhandActionRegistration> surface) =>
+        surface
+            .Where(registration => string.Equals(registration.Descriptor?.TargetFamily, CropRowFamily, StringComparison.Ordinal))
+            .ToList();
+
+    /// <summary>
+    /// The ids serving the harvest intent over those rows, read through the intent resolver the catalogue owns so the
+    /// falsifier can drive the same checker from a synthetic answer.
+    /// </summary>
+    private static List<string> CropRowIntentIds(
+        IReadOnlyList<FarmhandActionRegistration> cropRows,
+        Func<string?, string?> intentOf) =>
+        cropRows
+            .Where(registration => string.Equals(intentOf(registration.ActionId), CropHarvestIntent, StringComparison.Ordinal))
+            .Select(registration => registration.ActionId)
+            .OrderBy(actionId => actionId, StringComparer.Ordinal)
+            .ToList();
 
     /// <summary>
     /// One registration read the way Gate 3 groups it: the intent it serves, the caller's own choice dimensions, and what
@@ -597,7 +718,7 @@ public sealed class ActionPrimitiveBoundaryTests
 
     /// <summary>
     /// The occupant kinds with more than one non-exempt NON-DESTRUCTIVE clearer. A destructive swing is a different
-    /// caller choice (`cut_grass` may take the animals' hay, `scythe_crop` levels a planting), so the two halves are not
+    /// caller choice (`cut_grass` may take the animals' hay, `harvest_crop` levels a planting), so the two halves are not
     /// duplicates of each other and only the non-destructive half is what "the way through this tile" means.
     /// </summary>
     private static List<string> ShadowClearingFindings(IReadOnlyList<ClearingRow> rows, IEnumerable<string> exemptActionIds)

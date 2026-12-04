@@ -849,7 +849,9 @@ export function fixtureActions(action) {
   // §4.3): the SAME published move_to_tile action runs over fixtures that stage
   // a pass-out or a modal mid-move; travel is needed only if the actor starts
   // inside the FarmHouse.
-  if (action === "scythe_crop") return ["equip_tool", "scythe_crop"];
+  // The scythe lane is named for the RUN - the Scythe-method crop world it stages - and drives the merged id, which
+  // answers for both halves of one crop row. The lane name is what selects that world (`fixtureScenario`), so it stays.
+  if (action === "scythe_crop") return ["equip_tool", "harvest_crop"];
   // `sweep_scythe` names the tile to FACE and nothing else, so the fixture supplies what the action's own `tool:scythe`
   // claim and its `self_walked` approach need: a plain scythe in the pack, the Farm, and the typed routes to reach a
   // patch. The weed the run swings at is the world's own - published by `weedTargets` - and is never planted here.
@@ -1065,6 +1067,7 @@ export function fixtureScenario(actions, action) {
   if (actions.includes("water_crop")) return "native_water_crop_v1";
   if (actions.includes("plant_seed")) return "native_plant_seed_v1";
   if (actions.includes("fertilize_tile")) return "native_fertilize_tile_v1";
+  if (actions.includes("harvest_crop") && action.includes("scythe")) return "native_scythe_crop_v1";
   if (actions.includes("harvest_crop")) return "native_harvest_crop_v1";
   if (actions.includes("pickup_forage")) return "native_pickup_forage_v1";
   if (actions.includes("pickup_item")) return "native_pickup_item_v1";
@@ -1157,7 +1160,6 @@ export function fixtureScenario(actions, action) {
   if (actions.includes("unequip_wearable")) return "native_unequip_wearable_v1";
   if (actions.includes("dismount_transport")) return "native_dismount_transport_v1";
   if (actions.includes("enter_mine")) return "native_enter_mine_v1";
-  if (actions.includes("scythe_crop")) return "native_scythe_crop_v1";
   // `sweep_scythe` keys its Given on the ACTION, not on a family: its own capability set carries no per-tile verb, and
   // the cut-weeds world is already the exact precondition set (a plain scythe in the pack, the actor on the Farm beside
   // a native weed). Falling through to "" would arm the ordinary world, whose FarmHouse start has no patch at all.

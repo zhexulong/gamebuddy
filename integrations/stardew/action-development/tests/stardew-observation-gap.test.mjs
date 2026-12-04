@@ -1702,12 +1702,7 @@ test("the field-level section on the real tree: every decision read is a row fie
     clear_hoedirt: [["crop", "crop"]],
     cut_weeds: [["IsWeeds", "isWeeds"]],
     fertilize_tile: [["CanApplyFertilizer", "canApplyFertilizer"]],
-    harvest_crop: [
-      ["GetHarvestMethod", "harvestMethod"],
-      ["crop", null],
-      ["forageCrop", "forageCrop"],
-      ["readyForHarvest", "readyForHarvest"],
-    ],
+
     machine_inspect: [["GetMachineData", "machineData"]],
     pickup_forage: [
       ["QualifiedItemId", "qualifiedItemId"],
@@ -1718,7 +1713,7 @@ test("the field-level section on the real tree: every decision read is a row fie
       ["crop", "crop"],
     ],
     remove_placed_item: [["target", null]],
-    scythe_crop: [
+    harvest_crop: [
       ["GetHarvestMethod", "harvestMethod"],
       ["crop", null],
       ["dead", "dead"],

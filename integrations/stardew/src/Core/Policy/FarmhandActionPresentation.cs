@@ -324,9 +324,6 @@ public static class FarmhandActionPresentationCatalog
             ["toggle_tool_light"] = new FarmhandActionPresentation(
                 @"Toggle Tool Light",
                 ["tool"]),
-            ["scythe_crop"] = new FarmhandActionPresentation(
-                @"Scythe Crop",
-                ["crop", "tool"]),
             ["harvest_fruit_tree"] = new FarmhandActionPresentation(
                 @"Harvest Stardew Fruit Tree",
                 ["fruit_tree", "forage"]),

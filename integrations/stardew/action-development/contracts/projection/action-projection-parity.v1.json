@@ -1177,6 +1177,8 @@
           },
           "expectedQualifiedItemId": {
             "type": "string",
+            "description": "The item this crop would put in the pack. OMIT IT: the body reads the item off the LIVE crop (`resolvedAtExecution`) and the receipt states it as `item=`. Sent, it is compared against the item the crop standing there would produce and a different one answers `harvest_target_changed`.",
+            "resolvedAtExecution": true,
             "minLength": 1,
             "maxLength": 128
           },
@@ -1194,6 +1196,10 @@
             {
               "key": "embodied_actor",
               "value": "ScopePlayer"
+            },
+            {
+              "key": "tool:scythe",
+              "value": "AnyUpgrade"
             }
           ]
         },
@@ -3840,65 +3846,6 @@
         ]
       },
       {
-        "actionId": "scythe_crop",
-        "identityVersion": 1,
-        "lifecycle": "live_verified",
-        "kind": "execution",
-        "argumentSchema": {
-          "x": {
-            "type": "integer",
-            "minimum": 0,
-            "maximum": 1000
-          },
-          "y": {
-            "type": "integer",
-            "minimum": 0,
-            "maximum": 1000
-          },
-          "slot": {
-            "type": "integer",
-            "description": "The TOOL's backpack slot, copied from `snapshot.toolSlots`. The action selects the tool its `tool:` claim declares and restores the selection afterwards, so it need NOT be `snapshot.currentToolSlot` - the number is reported in the receipt. Omitted (`resolvedAtExecution`), the body takes the slot the claim selects, which is what lets a plan name a tile the submit-time snapshot lacks, and refuses `tool_not_owned:<claim>` or `tool_upgrade_insufficient`/`tool_being_upgraded` by name.",
-            "resolvedAtExecution": true,
-            "minimum": 0,
-            "maximum": 36
-          },
-          "expectedTargetId": {
-            "type": "string",
-            "description": "The identity of the object on this tile. OMIT IT: the body mints it from the LIVE tile at execution (`resolvedAtExecution`), by the family this action's own row declares, and the receipt states `targetId_source=resolved_at_execution` with the identity and kind it used. Sent anyway, it is compared against what the tile holds now and a different object answers `<action>_target_changed:<expected>:<found>`.",
-            "resolvedAtExecution": true,
-            "minLength": 1,
-            "maxLength": 128
-          }
-        },
-        "outputFacts": {},
-        "resourceTemplate": {
-          "claims": [
-            {
-              "key": "embodied_actor",
-              "value": "ScopePlayer"
-            },
-            {
-              "key": "tool:scythe",
-              "value": "AnyUpgrade"
-            }
-          ]
-        },
-        "effect": "write",
-        "postcondition": {
-          "name": "native_action_postcondition"
-        },
-        "targetFamily": "cropTargets",
-        "effects": {
-          "declared": [],
-          "none": "resource_unproven_by_the_receipt:crop_produce"
-        },
-        "label": "Scythe Crop",
-        "targetKinds": [
-          "crop",
-          "tool"
-        ]
-      },
-      {
         "actionId": "sweep_scythe",
         "identityVersion": 1,
         "lifecycle": "live_verified",
@@ -5261,7 +5208,6 @@
       "claim_mail_attachment",
       "load_building_chest",
       "collect_building_chest_output",
-      "scythe_crop",
       "sweep_scythe",
       "harvest_bush",
       "harvest_fruit_tree",
@@ -5391,7 +5337,6 @@
       "claim_mail_attachment",
       "load_building_chest",
       "collect_building_chest_output",
-      "scythe_crop",
       "sweep_scythe",
       "harvest_bush",
       "harvest_fruit_tree",

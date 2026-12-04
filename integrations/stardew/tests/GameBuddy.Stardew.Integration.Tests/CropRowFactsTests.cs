@@ -110,7 +110,7 @@ public sealed class CropRowFactsTests
         row.IsRaised.Should().BeNull("a default `false` would read as a fact she could plan on");
         row.DaysToHarvest.Should().BeNull();
         row.RegrowDays.Should().BeNull();
-        // `harvest_crop` and `scythe_crop` branch on this word, so the row publishes the ENGINE'S fallback
+        // `harvest_crop` dispatches on this word, so the row publishes the ENGINE'S fallback
         // (`Crop.GetHarvestMethod` answers `grab` when there is no data row) rather than a null a reader would have to
         // interpret. The gap itself is stated by `CropFactsUnknown` above; the word the engine would act on is not in it.
         row.HarvestMethod.Should().Be("grab", "the engine's own fallback for a crop whose data row is missing");

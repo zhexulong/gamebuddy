@@ -76,11 +76,10 @@ public sealed class FarmhandForEachHealingTests
     /// `till_soil`.
     ///
     /// <para>
-    /// `scythe_crop` declares that it removes the occupant `crop`, so inverting the declarations answered "a crop is on
-    /// this tile" with a scythe: the reading was `dispatched: till_soil, scythe_crop` and the crop gone - a destructive
-    /// effect the player could not foresee, produced by a step neither she nor the player wrote. The tile is HERS and the
-    /// action that resolves it is the harvest (`harvest_crop`), so the pass must refuse the tile by name and leave the
-    /// crop standing.
+    /// `harvest_crop` declares that it removes the occupant `crop`, so inverting the declarations answered "a crop is on
+    /// this tile" with a sweep: the reading was `dispatched: till_soil, harvest_crop` and the crop gone - a destructive
+    /// effect the player could not foresee, produced by a step neither she nor the player wrote. The tile is HERS, so the
+    /// pass must refuse it by name and leave the crop standing.
     /// </para>
     /// </summary>
     [Fact]
@@ -89,7 +88,7 @@ public sealed class FarmhandForEachHealingTests
         FarmhandForEachSource strip = Strip(60, 18, 6);
         var loop = new FarmhandForEachLoop(strip, null, new FarmhandForEachEffect(new FarmhandForEachStep("till_soil")));
         var world = new TileWorld();
-        world.Occupy(62, 18, "crop", "scythe_crop");
+        world.Occupy(62, 18, "crop", "harvest_crop");
 
         FarmhandForEachPassResult pass = FarmhandForEachExpansion.Expand(loop, "pass_crop", world.Rows(strip), world.Dispatch, () => false, world.IsEnabled, _ => null);
 
@@ -107,7 +106,7 @@ public sealed class FarmhandForEachHealingTests
         FarmhandForEachTargetResult crop = pass.Targets.Single(target => target.X == 62);
         crop.Outcome.Should().Be(FarmhandForEachTargetOutcome.Refused);
         crop.ReasonCode.Should().Be(
-            "no_safe_clear:crop:scythe_crop",
+            "no_safe_clear:crop:harvest_crop",
             "the tile is her crop, and the refusal names the swing it weighed and refused so the next step is readable");
         crop.Healed.Should().BeNull("nothing was healed: the crop is still hers to harvest");
     }

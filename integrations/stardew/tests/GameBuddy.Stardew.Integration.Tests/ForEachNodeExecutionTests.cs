@@ -854,7 +854,7 @@ namespace GameBuddy.Stardew.Integration.Tests;
         private xTile.Tiles.TileSheet sheet { get; }
 
         internal static ForEachHarness Create(IReadOnlyList<string>? enabledActions = null) =>
-            new(enabledActions ?? new[] { "till_soil", "cut_weeds", "cut_grass", "scythe_crop", "chop_tree", "water_crop", "harvest_crop" });
+            new(enabledActions ?? new[] { "till_soil", "cut_weeds", "cut_grass", "chop_tree", "water_crop", "harvest_crop" });
 
         /// <summary>The engine's own `Diggable` property on the Back layer, which is what the Hoe itself reads.</summary>
         internal void SetDiggable(int x, int y)

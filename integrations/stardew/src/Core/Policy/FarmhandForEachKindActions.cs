@@ -55,7 +55,7 @@ public static class FarmhandForEachKindActions
     {
         "weed" => "cut_weeds",
         "grass" => "cut_grass",
-        "crop" => "scythe_crop",
+        "crop" => "harvest_crop",
         "stump" => "chop_tree",
         "tree_sapling" => "clear_tree_sapling",
         _ => null,

@@ -172,15 +172,12 @@ test("chop_tree 用 Axe.DoFunction 且不产出候选（砍倒与清桩是同一
   }
 });
 
-test("harvest_crop / scythe_crop：HoeDirt 侧入口不产出候选（输入或委托约束）", async () => {
-  for (const [id, member] of [
-    ["harvest_crop", "performUseAction"],
-    ["scythe_crop", "performToolAction"],
-  ]) {
-    const { results } = await extractForAction(id);
-    assert.equal(results[0].member, member);
-    assert.equal(candidatesOf(results[0]).length, 0, `${id} 不应产出候选`);
-  }
+test("harvest_crop：HoeDirt 的两个入口（徒手摘 / 镰刀）都不产出候选（输入或委托约束）", async () => {
+  const { results } = await extractForAction("harvest_crop");
+  const members = results.map((entry) => entry.member).sort();
+  assert.deepEqual(members, ["performToolAction", "performUseAction"], "一个 id 同时走两个引擎入口");
+  for (const entry of results)
+    assert.equal(candidatesOf(entry).length, 0, `harvest_crop 的 ${entry.member} 不应产出候选`);
 });
 
 test("pet_animal：Pet.checkAction 的抚摸分支被 RNG 拒；戴帽分支是另一个候选", async () => {

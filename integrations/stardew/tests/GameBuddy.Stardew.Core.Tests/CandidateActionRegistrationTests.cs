@@ -80,7 +80,7 @@ public sealed class CandidateActionRegistrationTests
             ["chest_retrieve"] = ("inventory_items", FarmhandActionHandlerGroup.MachinesAndAnimals, 2, new[] { "chestId", "expectedQualifiedItemId" }),
             ["plant_sapling"] = ("farming_crops", FarmhandActionHandlerGroup.Farming, 5, new[] { "x", "y", "slot", "expectedQualifiedItemId", "expectedTargetId" }),
             ["cut_weeds"] = ("resource_gathering", FarmhandActionHandlerGroup.ResourceTools, 4, new[] { "x", "y", "slot", "expectedTargetId" }),
-            ["scythe_crop"] = ("farming_crops", FarmhandActionHandlerGroup.Farming, 4, new[] { "x", "y", "slot", "expectedTargetId" }),
+            ["harvest_crop"] = ("farming_crops", FarmhandActionHandlerGroup.Farming, 4, new[] { "x", "y", "expectedQualifiedItemId", "expectedTargetId" }),
         };
 
         foreach (var (actionId, shape) in expected)

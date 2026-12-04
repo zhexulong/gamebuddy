@@ -253,13 +253,6 @@ export const STARDEW_PUBLISHED_ACTION_GATES = Object.freeze([
   ),
   gate("cut_weeds", 1, "run-stardew-native-local-player-cut-weeds-smoke.mjs", "weeds_cut", "native_cut_weeds_v1"),
   gate(
-    "scythe_crop",
-    1,
-    "run-stardew-native-local-player-scythe-crop-smoke.mjs",
-    "scythe_crops_harvested",
-    "native_scythe_crop_v1",
-  ),
-  gate(
     "craft_item",
     1,
     "run-stardew-native-local-player-craft-item-smoke.mjs",
@@ -657,7 +650,7 @@ export const STARDEW_EXPERIMENTAL_ACTION_RUNNERS = Object.freeze({
   // live gate passes; the runner is the scythe-family contract shape.
   // Promoted actions (clear_debris, npc_relationship, water_pet_bowl,
   // water_slime_hutch_trough, chest_store, chest_retrieve, chop_tree,
-  // plant_sapling, cut_weeds, scythe_crop, craft_item, cook_recipe,
+  // plant_sapling, cut_weeds, craft_item, cook_recipe,
   // collect_crab_pot_output, ship_item) are live_verified and now appear in
   // STARDEW_PUBLISHED_ACTION_GATES with their runner and terminal.
   // Same container store/take capability over the built-in kitchen fridge. The

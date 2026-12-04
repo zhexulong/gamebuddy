@@ -44,14 +44,6 @@ internal sealed class FarmingActionHandler : IFarmhandActionHandler
                 request.Args.ExpectedTargetId ?? string.Empty,
                 request.DeadlineMs),
 
-            "scythe_crop" => this.executions.RequestLocalScytheCrop(
-                request.RequestId,
-                request.Args.Slot ?? 0,
-                (int)(request.Args.X ?? 0),
-                (int)(request.Args.Y ?? 0),
-                request.Args.ExpectedTargetId ?? string.Empty,
-                request.DeadlineMs),
-
             "harvest_bush" => this.executions.RequestLocalHarvestBush(request.RequestId, request.TargetX(), request.TargetY(), request.TargetId(), request.DeadlineMs),
 
             "harvest_fruit_tree" => this.executions.RequestLocalHarvestFruitTree(request.RequestId, request.TargetX(), request.TargetY(), request.TargetId(), request.DeadlineMs),

@@ -24,7 +24,7 @@ import { runAgentDrivenLoop } from "./lib/stardew-multiplayer-agent-runtime.mjs"
  * THE PLAN NAMES THE AGENT'S ACTIONS. THERE IS NO PILOT VOCABULARY.
  * ----------------------------------------------------------------
  * The farmhand's action surface is the Mod's published set -- dozens of actions (`harvest_crop`, `chest_store`,
- * `chest_retrieve`, `chop_tree`, `plant_sapling`, `cut_weeds`, `scythe_crop`, `npc_relationship`, `use_item`,
+ * `chest_retrieve`, `chop_tree`, `plant_sapling`, `cut_weeds`, `harvest_crop`, `npc_relationship`, `use_item`,
  * `equip_tool`, `move_to_tile`, `send_multiplayer_chat`, ...). A step names ONE of them with its typed args and is
  * dispatched over the same bridge protocol the Agent itself uses:
  *

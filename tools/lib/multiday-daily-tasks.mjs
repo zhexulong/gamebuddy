@@ -71,7 +71,7 @@ const SCENARIO_TASK_ACTION_HINTS = Object.freeze({
   // and `chop_tree` each name the opaque `target` id they removed, so a day's work is a COUNT of separate pieces - see
   // `clear_ground_clutter` in `task-purpose.mjs`, which is the criterion that decides it.
   clear_ground_clutter: Object.freeze(["cut_weeds", "cut_grass", "break_rock", "chop_tree"]),
-  water_and_harvest: Object.freeze(["harvest_crop", "scythe_crop", "plant_seed", "water_crop"]),
+  water_and_harvest: Object.freeze(["harvest_crop", "plant_seed", "water_crop"]),
   forage_and_trees: Object.freeze(["pickup_forage", "shake_tree", "harvest_fruit_tree", "chop_tree"]),
   craft_and_place_machine: Object.freeze(["craft_item", "place_owned_object", "machine_inspect"]),
   town_market: Object.freeze(["travel", "shop_purchase", "claim_mail_attachment"]),

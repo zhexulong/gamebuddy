@@ -1495,7 +1495,7 @@ internal sealed partial class ExecutionManager
     /// other arc tile is checked before the swing against the occupants the catalogue marks destructive (`grass`,
     /// `crop`) and the action refuses `sweep_would_destroy:&lt;occupant&gt;` naming the tiles - the rule the `for_each`
     /// heal already applies to a pass over tiles nobody named. The named tile is hers to destroy: `cut_grass` and
-    /// `scythe_crop` already let her, on one tile she can foresee.
+    /// `harvest_crop` already let her, on one tile she can foresee.
     /// </para>
     /// <para>
     /// THE NAMED TILE MUST BE ONE THIS SWING CAN MOVE. Completion is the NAMED tile moving, so a tile holding an occupant

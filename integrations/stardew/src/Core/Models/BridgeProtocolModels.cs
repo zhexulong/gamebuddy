@@ -520,7 +520,7 @@ public sealed record BridgeItemTarget(string TargetId, int X, int Y, string Qual
 /// </para>
 ///
 /// <para>
-/// ONE CROP TILE, ONE ROW, THREE ACTIONS. <c>water_crop</c>, <c>harvest_crop</c> and <c>scythe_crop</c> all address the
+/// ONE CROP TILE, ONE ROW, TWO ACTIONS. <c>water_crop</c> and <c>harvest_crop</c> both address the
 /// same <c>HoeDirt</c>+<c>Crop</c> entity, so they read this one row: the fields below answer every question their
 /// admissions ask (is it watered, is it ready, is it dead, does the engine's harvest path want a grab or a scythe, does
 /// it regrow, what item comes off it). Publishing a second family for the harvest half made two spellings of one crop -
@@ -1023,8 +1023,8 @@ public sealed record BridgeLanternSlot(int Slot, bool IsOn, int FuelLeft);
 /// One crop tile the scythe owns: a ready <c>scythe</c>-method crop, or a dead crop of any method.
 ///
 /// <para>
-/// The four facts <c>scythe_crop</c> branches on are published rather than implied by the row's existence, because the
-/// two terminals differ: <c>dead</c> means the tile can only be CLEARED and drops nothing (<c>HoeDirt.cs:732-735</c>),
+/// The four facts <c>harvest_crop</c>'s scythe half branches on are published rather than implied by the row's existence,
+/// because the two terminals differ: <c>dead</c> means the tile can only be CLEARED and drops nothing (<c>HoeDirt.cs:732-735</c>),
 /// while the harvest branch needs <c>readyForHarvest</c>, a non-forage crop and <c>harvestMethod == scythe</c>
 /// (<c>HoeDirt.cs:711-731</c>). None of these move on a tile the radar already published, so a reader cannot infer them
 /// from a re-read.

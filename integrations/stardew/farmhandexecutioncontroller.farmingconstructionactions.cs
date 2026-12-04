@@ -308,31 +308,112 @@ internal sealed partial class ExecutionManager
             ToolActionEvidence.Compose(ToolActionEvidence.WaterCrop, evidence));
     }
 
-    /// <summary>Native crop harvest limited to ready, ordinary Grab crops.</summary>
+    /// <summary>
+    /// ONE CROP TILE, ONE HARVEST REQUEST: the crop's own <c>harvestMethod</c> decides which native path answers it.
+    ///
+    /// <para>
+    /// WHY ONE ID AND TWO BODIES. `cropTargets` publishes ONE row per `HoeDirt`+`Crop`, and that row's
+    /// <c>harvestMethod</c> is a fact about the crop standing there: `Grab` means the engine answers a hand pick
+    /// (`HoeDirt.performUseAction`) and `Scythe` means a `MeleeWeapon` sweep takes it (`HoeDirt.performToolAction`). A
+    /// CALLER THAT HAS TO READ THAT FIELD AND THEN PICK BETWEEN TWO ACTION NAMES has been handed the engine's class
+    /// hierarchy to reverse-engineer - measured 2026-12-04, one crop was `harvest_crop` or `scythe_crop` depending on a
+    /// word the action list did not publish. So the id stays one and the dispatch is here, on the LIVE tile.
+    /// </para>
+    /// <para>
+    /// EVERY REFUSAL THE TWO NAMES KNEW SURVIVES ITS OWN HALF. A scythe-method crop with no scythe in the pack is still
+    /// `tool_not_owned:scythe`, a dead crop still settles as `dead_crop_cleared` and promises no item, an immature crop is
+    /// still refused BY NAME instead of being cut, and the two bodies keep their own reason codes - the words are facts
+    /// about which native path answered, and renaming them would break every receipt a run was graded on.
+    /// </para>
+    /// <para>
+    /// BOTH HALVES GO THROUGH THE ONE TILE-TARGET SEAM, and that is why this is one body rather than a dispatcher above
+    /// two: the walk, the ring, the in-reach test and the re-ask after the walk are the seam's, and a second funnel would
+    /// be a second order of refusals for the same act. The route picks the GATE (which refusals this tile owes) and the
+    /// EXECUTION body (which native call answers it); the seam picks everything else.
+    /// </para>
+    /// </summary>
     public LocalExecutionReceipt RequestLocalHarvestCrop(string requestId, int targetX, int targetY, string expectedQualifiedHarvestItemId, string expectedTargetId, long requestedDeadlineMs)
     {
         // THE SAME SWAP AS `water_crop`'s: the tile is her intent, the identity is the executor's answer. Measured
         // `round99`: `harvestTargets` was `[]` while the block named a ripe crop nine to thirty-five tiles away, so a
         // plan that walked there first then harvested had no id to carry and could not be written at all.
         bool resolvedAtExecution = string.IsNullOrWhiteSpace(expectedTargetId);
+        HarvestCropRoute route = HarvestCropRouteAt(targetX, targetY);
         return this.RequestLocalTileTarget(
             "harvest_crop", requestId, targetX, targetY, expectedTargetId, requestedDeadlineMs,
             AdmissionActionabilityProfile.Physical,
             authorize: this.AuthorizeActorOnReadyWorld,
+            // THE GATE IS TWO GATES BECAUSE THE TWO HALVES OWE DIFFERENT REFUSALS, and the seam asks whichever one the
+            // route names before it walks: the hand pick its tile state, the scythe its own tool and its own admission.
             gate: location =>
             {
+                if (route == HarvestCropRoute.Scythe)
+                {
+                    // THE TOOL FIRST, as this half has always asked it: a pack with no scythe answers
+                    // `tool_not_owned:scythe` before the tile is even read, so the caller learns the repair rather than
+                    // a statement about a crop it could not have taken anyway.
+                    if (ResolveDeclaredTool(Game1.player.Items, "harvest_crop").RefusalCode is { } toolRefusal)
+                        return new TileTargetRefusal(toolRefusal, DescribeDeclaredToolRefusal(Game1.player.Items, "harvest_crop", toolRefusal));
+                    if (!resolvedAtExecution) return null;
+                    if (!TryMintTileTargetAtExecution("harvest_crop", location, targetX, targetY, out string scytheTargetId, out TileTargetRefusal unminted))
+                        return unminted;
+                    if (location.terrainFeatures.TryGetValue(new Vector2(targetX, targetY), out StardewValley.TerrainFeatures.TerrainFeature? scytheFeature)
+                        && scytheFeature is StardewValley.TerrainFeatures.HoeDirt scytheDirt
+                        && scytheDirt.crop is { } scytheCrop
+                        && !ScytheCropTarget(
+                            hasCrop: true,
+                            forageCrop: scytheCrop.forageCrop.Value,
+                            readyForHarvest: scytheDirt.readyForHarvest(),
+                            harvestMethod: scytheCrop.GetHarvestMethod(),
+                            dead: scytheCrop.dead.Value,
+                            out _))
+                    {
+                        return new TileTargetRefusal(
+                            $"scythe_crop_target_not_ready:{TileOccupantKind.Crop}:{TileTargetMint.RefusedByAdmission}",
+                            $"found={TileOccupantKind.Crop};reason={TileTargetMint.RefusedByAdmission}");
+                    }
+                    expectedTargetId = scytheTargetId;
+                    return null;
+                }
                 if (resolvedAtExecution)
                 {
-                    if (!TryMintTileTargetAtExecution("harvest_crop", location, targetX, targetY, out string minted, out TileTargetRefusal unnamed))
+                    if (!TryMintTileTargetAtExecution("harvest_crop", location, targetX, targetY, out string handTargetId, out TileTargetRefusal unnamed))
                         return unnamed;
-                    expectedTargetId = minted;
+                    expectedTargetId = handTargetId;
                 }
                 return DescribeHarvestCropRefusal(location, targetX, targetY, expectedTargetId, out _, out _);
             },
             inReach: IsCropTargetInRange,
-            execute: (executionId, admittedRequestId) => this.ExecuteHarvestCrop(executionId, admittedRequestId, targetX, targetY, expectedQualifiedHarvestItemId, expectedTargetId, requestedDeadlineMs, resolvedAtExecution));
+            execute: (executionId, admittedRequestId) => route == HarvestCropRoute.Scythe
+                ? this.ExecuteScytheCrop(executionId, admittedRequestId, targetX, targetY, expectedTargetId, requestedDeadlineMs)
+                : this.ExecuteHarvestCrop(executionId, admittedRequestId, targetX, targetY, expectedQualifiedHarvestItemId, expectedTargetId, requestedDeadlineMs, resolvedAtExecution));
     }
 
+    /// <summary>
+    /// WHICH NATIVE PATH ONE CROP ROW OWES, as ONE decision read before the seam and asserted by the boundary gate.
+    ///
+    /// <para>
+    /// A DEAD CROP IS THE SCYTHE'S even when its data says `Grab`: `HoeDirt.performToolAction`'s second branch
+    /// (HoeDirt.cs:732-735) fires on <c>crop.dead</c> alone, any method, no readiness test, and it is the ONLY way a tile
+    /// that went out of season can be cleared (`Crop.newDay` kills it, Crop.cs:835-839). Nothing else on the surface can.
+    /// </para>
+    /// </summary>
+    internal static HarvestCropRoute HarvestCropRouteOf(StardewValley.GameData.Crops.HarvestMethod harvestMethod, bool dead) =>
+        dead || harvestMethod == StardewValley.GameData.Crops.HarvestMethod.Scythe
+            ? HarvestCropRoute.Scythe
+            : HarvestCropRoute.Grab;
+
+    /// <summary>
+    /// The route the tile names RIGHT NOW, read before the request is admitted. Nothing standing there - an untilled tile,
+    /// an empty one, a world that is not ready - answers the hand pick, because that half owns the refusals for every
+    /// state that is not a crop (`harvest_target_unavailable`, `world_not_ready`) and this read must not invent one.
+    /// </summary>
+    private static HarvestCropRoute HarvestCropRouteAt(int targetX, int targetY) =>
+        Game1.player?.currentLocation is { } location
+        && location.terrainFeatures.TryGetValue(new Vector2(targetX, targetY), out StardewValley.TerrainFeatures.TerrainFeature? feature)
+        && feature is StardewValley.TerrainFeatures.HoeDirt { crop: { } crop }
+            ? HarvestCropRouteOf(crop.GetHarvestMethod(), crop.dead.Value)
+            : HarvestCropRoute.Grab;
     /// <summary>
     /// What makes this tile a place the actor can harvest: a living crop, ready, that the engine harvests by hand, and
     /// the one the request named. One predicate for the gate and the body.
@@ -1353,28 +1434,32 @@ internal sealed partial class ExecutionManager
             && Math.Abs(tile.Y - (int)player.Tile.Y) <= radius);
 
     /// <summary>
-    /// Harvest exactly one ready Scythe-method crop (e.g. wheat/amaranth)
-    /// through the native HoeDirt.performToolAction scythe branch (target
-    /// version 1.6). The handler takes the scythe its own `tool:scythe` claim
-    /// names. Ordinary Grab-method crops stay exclusively in harvest_crop:
-    /// this action's target set is `harvestMethod == Scythe` (or a dead crop),
-    /// and `HoeDirt.performToolAction` harvests that set with every scythe the
-    /// engine's own `MeleeWeapon.IsScythe` accepts (MeleeWeapon.cs:504-516).
-    /// The `(W)66` scythe only WIDENS that branch (`t.ItemId == "66"`,
-    /// HoeDirt.cs:714), so it is not a reason to refuse a target this action
-    /// owns. Fresh postcondition: the harvested item entered the inventory and
-    /// the crop was destroyed/regrown by the native call, verified from live
-    /// game state.
+    /// The SCYTHE half of the one harvest request: exactly one ready Scythe-method crop (wheat, amaranth) - or a dead
+    /// crop, which only this branch can clear - through the native `HoeDirt.performToolAction` scythe branch (target
+    /// version 1.6).
+    ///
+    /// <para>
+    /// IT TAKES THE SCYTHE ITS OWN ROW CLAIMS (`tool:scythe`), so the caller names no slot and owns no held tool: the
+    /// engine's own `MeleeWeapon.IsScythe` decides which scythes that branch accepts (MeleeWeapon.cs:504-516), and the
+    /// `(W)66` scythe only WIDENS the branch (`t.ItemId == "66"`, HoeDirt.cs:714), which is not a reason to refuse a
+    /// target this branch owns. A pack with no scythe at all is `tool_not_owned:scythe` before the tile is even read.
+    /// </para>
+    /// <para>
+    /// WHAT IT NEVER TOUCHES: an immature crop. `ScytheCropTarget` is the one admission for the branch and it demands
+    /// either <c>dead</c> or <c>readyForHarvest()</c> with `GetHarvestMethod() == Scythe`, so a growing crop is refused by
+    /// name (`scythe_crop_target_not_ready` / `scythe_crop_target_unavailable`) rather than cut - the refusal that keeps
+    /// this branch from leveling a field she is waiting on.
+    /// </para>
     /// </summary>
-    public LocalExecutionReceipt RequestLocalScytheCrop(string requestId, int slot, int targetX, int targetY, string expectedTargetId, long requestedDeadlineMs)
+    private LocalExecutionReceipt RequestHarvestCropWithScythe(string requestId, int targetX, int targetY, string expectedTargetId, long requestedDeadlineMs)
     {
         if (this.AdmitLocalExecution(requestId, requestedDeadlineMs, AdmissionActionabilityProfile.Physical, out string executionId, out long nowMs) is LocalExecutionReceipt admissionRejection)
             return admissionRejection;
-        if (ResolveDeclaredTool(Game1.player.Items, "scythe_crop").RefusalCode is { } toolRefusal)
-            return this.RememberTerminal(requestId, executionId, ExecutionState.Rejected, toolRefusal, DescribeDeclaredToolRefusal(Game1.player.Items, "scythe_crop", toolRefusal, slot));
+        if (ResolveDeclaredTool(Game1.player.Items, "harvest_crop").RefusalCode is { } toolRefusal)
+            return this.RememberTerminal(requestId, executionId, ExecutionState.Rejected, toolRefusal, DescribeDeclaredToolRefusal(Game1.player.Items, "harvest_crop", toolRefusal));
         if (string.IsNullOrWhiteSpace(expectedTargetId))
         {
-            if (!TryMintTileTargetAtExecution("scythe_crop", Game1.player.currentLocation, targetX, targetY, out string minted, out TileTargetRefusal unnamed))
+            if (!TryMintTileTargetAtExecution("harvest_crop", Game1.player.currentLocation, targetX, targetY, out string minted, out TileTargetRefusal unnamed))
                 return this.RememberTerminal(requestId, executionId, ExecutionState.Rejected, unnamed.ReasonCode, unnamed.Evidence);
             if (Game1.player.currentLocation.terrainFeatures.TryGetValue(new Vector2(targetX, targetY), out StardewValley.TerrainFeatures.TerrainFeature? precheckFeature)
                 && precheckFeature is StardewValley.TerrainFeatures.HoeDirt precheckDirt
@@ -1396,31 +1481,31 @@ internal sealed partial class ExecutionManager
             }
             expectedTargetId = minted;
         }
-        if (!IsScytheTargetInRange(Game1.player, targetX, targetY))
+        if (!IsCropTargetInRange(Game1.player, targetX, targetY))
         {
             return this.TryBeginToolApproach(
                 requestId,
                 executionId,
-                "scythe_crop",
+                "harvest_crop",
                 Game1.player.currentLocation,
                 targetX,
                 targetY,
                 expectedTargetId,
-                (arrivalExecutionId, arrivalRequestId) => this.ExecuteScytheCrop(arrivalExecutionId, arrivalRequestId, slot, targetX, targetY, expectedTargetId, requestedDeadlineMs),
+                (arrivalExecutionId, arrivalRequestId) => this.ExecuteScytheCrop(arrivalExecutionId, arrivalRequestId, targetX, targetY, expectedTargetId, requestedDeadlineMs),
                 nowMs,
                 requestedDeadlineMs);
         }
 
-        return this.ExecuteScytheCrop(executionId, requestId, slot, targetX, targetY, expectedTargetId, requestedDeadlineMs);
+        return this.ExecuteScytheCrop(executionId, requestId, targetX, targetY, expectedTargetId, requestedDeadlineMs);
     }
 
     /// <summary>
     /// One harvest-method word for the wire: the engine's own <c>HarvestMethod</c> member, lower-cased.
     ///
     /// <para>
-    /// The row publishes the METHOD rather than the engine call name, because the method is the fact the two crop actions
-    /// branch on: <c>harvest_crop</c> admits only <c>grab</c> and <c>scythe_crop</c> admits <c>scythe</c> - and a dead crop,
-    /// which both must refuse to promise a harvest for, ignores the method entirely. The target version declares exactly
+    /// The row publishes the METHOD rather than the engine call name, because the method is the fact the ONE crop action
+    /// dispatches on: <c>grab</c> is answered by the hand pick and <c>scythe</c> by the scythe branch - and a dead crop,
+    /// which neither may promise a harvest for, ignores the method entirely. The target version declares exactly
     /// <c>Grab</c> and <c>Scythe</c>, read from the shipped assembly rather than restated here, so an added member reaches
     /// the Host as a named refusal instead of a silently wrong word.
     /// </para>
@@ -1461,10 +1546,10 @@ internal sealed partial class ExecutionManager
             && harvestMethod == StardewValley.GameData.Crops.HarvestMethod.Scythe;
     }
 
-    private LocalExecutionReceipt ExecuteScytheCrop(string executionId, string requestId, int slot, int targetX, int targetY, string expectedTargetId, long requestedDeadlineMs)
+    private LocalExecutionReceipt ExecuteScytheCrop(string executionId, string requestId, int targetX, int targetY, string expectedTargetId, long requestedDeadlineMs)
     {
-        if (!TrySelectDeclaredTool(Game1.player, "scythe_crop", out DeclaredToolSelection selection, out string toolRefusalCode))
-            return this.RememberTerminal(requestId, executionId, ExecutionState.Rejected, toolRefusalCode, DescribeDeclaredToolRefusal(Game1.player.Items, "scythe_crop", toolRefusalCode, slot));
+        if (!TrySelectDeclaredTool(Game1.player, "harvest_crop", out DeclaredToolSelection selection, out string toolRefusalCode))
+            return this.RememberTerminal(requestId, executionId, ExecutionState.Rejected, toolRefusalCode, DescribeDeclaredToolRefusal(Game1.player.Items, "harvest_crop", toolRefusalCode));
         ExecutionState state;
         string reasonCode;
         string evidence;
@@ -1576,4 +1661,23 @@ internal sealed partial class ExecutionManager
     /// are downstream helpers; checkAction owns target routing, probe, commit,
     /// and the native active-item consumption boundary.
     /// </summary>
+}
+
+/// <summary>
+/// THE TWO NATIVE PATHS ONE CROP ROW CAN OWE, chosen by the crop's own data rather than by the caller.
+///
+/// <para>
+/// It is an enum and not two booleans because the row has exactly these answers: `Grab` is the hand pick a farmer makes at
+/// a ripe crop and `Scythe` is the `MeleeWeapon` swing at a scythe-method crop or at a dead one. A third would mean a third
+/// native entry, and `harvest_crop` would have to publish a third way to reach it - which is why the pair lives on the
+/// dispatcher (`HarvestCropRouteOf`) instead of on the wire.
+/// </para>
+/// </summary>
+internal enum HarvestCropRoute
+{
+    /// <summary>The engine's own hand pick: `HoeDirt.performUseAction`, the terminal of a player's `checkAction`.</summary>
+    Grab,
+
+    /// <summary>The scythe branch: `HoeDirt.performToolAction` with a `MeleeWeapon` the engine accepts as a scythe.</summary>
+    Scythe,
 }

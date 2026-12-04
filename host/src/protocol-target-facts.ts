@@ -352,7 +352,7 @@ export function isCropTargetFact(value: unknown): boolean {
     // this validator demanded `>= 0` while the Mod published the engine's -1 faithfully (named at last as
     // `invalid_snapshot:cropTargets:entry0:keys=...`). The engine's range is the contract; a normalised copy of it is not.
     (value.regrowDays === undefined || isRegrowDays(value.regrowDays)) &&
-    // The engine's own enum word, not a bounded string: this row is what `harvest_crop` and `scythe_crop` branch on, so a
+    // The engine's own enum word, not a bounded string: this row is what `harvest_crop` dispatches on, so a
     // third word arriving here is a named refusal rather than a string the plan builder would have to guess about.
     (value.harvestMethod === undefined || isHarvestMethodWord(value.harvestMethod)) &&
     (value.isRaised === undefined || typeof value.isRaised === "boolean") &&

@@ -169,7 +169,6 @@ test("seam 引用指向非终态位置的 action 全部被列出（可疑，需�
     "harvest_crop",
     "harvest_fruit_tree",
     "ride_bus",
-    "scythe_crop",
     "shake_tree",
     "ship_item",
   ])
@@ -189,9 +188,9 @@ test("ship_item 的记录 seam 是取句柄方法，无任何写入", async () =
   assert.equal(s.writes.length, 0, "getShippingBin 只返回 IInventory，不写任何字段");
 });
 
-test("harvest_crop / scythe_crop 的 seam 只写玩家动画状态，不写终态", async () => {
+test("harvest_crop 的 seam 只写玩家动画状态，不写终态", async () => {
   const { artifact: a } = await audit();
-  for (const id of ["harvest_crop", "scythe_crop"]) {
+  for (const id of ["harvest_crop"]) {
     const s = a.suspectSeamReferences.find((x) => x.actionId === id);
     assert.equal(s.kind, "seam_writes_but_no_terminal");
     assert.ok(

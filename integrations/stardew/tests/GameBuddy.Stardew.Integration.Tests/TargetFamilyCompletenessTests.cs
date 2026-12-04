@@ -1440,7 +1440,7 @@ namespace GameBuddy.Stardew.Integration.Tests;
 
         /// <summary>
         /// A ready crop whose own <c>Data/Crops</c> row says <c>HarvestMethod.Scythe</c> - the only state
-        /// <c>scythe_crop</c> claims. The row is the one fact the shipped <c>Crop.GetHarvestMethod()</c> reads, so the
+        /// <c>harvest_crop</c>'s scythe half claims. The row is the one fact the shipped <c>Crop.GetHarvestMethod()</c> reads, so the
         /// engine decides the method and this method writes data rather than an answer.
         ///
         /// <para>

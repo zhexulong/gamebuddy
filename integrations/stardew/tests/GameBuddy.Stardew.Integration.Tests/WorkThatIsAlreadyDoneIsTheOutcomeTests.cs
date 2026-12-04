@@ -307,20 +307,28 @@ public sealed class WorkThatIsAlreadyDoneIsTheOutcomeTests
     }
 
     /// <summary>
+    /// <summary>
     /// THE THIRD ANSWER ON A CROP TILE: the family's own subject is there and cannot be taken yet, so the code is
-    /// `not_ready` and never `absent` - a crop the scythe does not own is not a bare tile - and the clause is the
-    /// admission's own word. `ScytheCropTarget` is the one minted admission that answers a bare boolean and names no
+    /// `not_ready` and never `absent` - a crop its own harvest method has not ripened is not a bare tile - and the clause is
+    /// the admission's own word. `ScytheCropTarget` is the one minted admission that answers a bare boolean and names no
     /// reasons, so its clause is `refused_by_admission` rather than an invented `crop_unripe`.
+    ///
+    /// <para>
+    /// IT TAKES A SCYTHE-METHOD CROP, because that is what the scythe half answers for: the merged id sends a `grab` crop to
+    /// the hand pick whatever the pack holds, and its own unripe word is `harvest_target_unavailable:crop_not_ready`.
+    /// </para>
     /// </summary>
     [Fact]
     public void AScytheSwingGivenNoTargetOverACropItDoesNotOwnSaysTheCropIsNotReady()
     {
+        const string GrowingScytheSeed = "gb_unripe_scythe_crop";
         using TargetFamilyWorld world = TargetFamilyWorld.Create();
         world.PutToolInPackSlot(0, typeof(StardewValley.Tools.MeleeWeapon), "(W)47", upgradeLevel: 0);
         world.StandAt(2, 2);
-        world.PlaceWaterableCrop(x: 3, y: 2);
+        world.PlaceCropWithData(3, 2, GrowingScytheSeed, raised: false, fullyGrown: false);
+        Game1.cropData![GrowingScytheSeed].HarvestMethod = StardewValley.GameData.Crops.HarvestMethod.Scythe;
 
-        LocalExecutionReceipt receipt = Request(world.NewExecutionManager("scythe_crop"), "scythe_crop_unnamed_unripe", "scythe_crop", 3, 2, expectedTargetId: null);
+        LocalExecutionReceipt receipt = Request(world.NewExecutionManager("harvest_crop"), "scythe_crop_unnamed_unripe", "harvest_crop", 3, 2, expectedTargetId: null);
 
         receipt.State.Should().Be(ExecutionState.Rejected, "the scythe does not own a growing Grab crop, so nothing was cut");
         receipt.ReasonCode.Should().Be(
@@ -458,7 +466,7 @@ public sealed class WorkThatIsAlreadyDoneIsTheOutcomeTests
             new BridgeExecutionArgs { X = x, Y = y, Slot = slot, ExpectedTargetId = expectedTargetId },
             1,
             DateTimeOffset.UtcNow.AddSeconds(30).ToUnixTimeMilliseconds());
-        IFarmhandActionHandler handler = action is "till_soil" or "scythe_crop"
+        IFarmhandActionHandler handler = action is "till_soil" or "harvest_crop"
             ? new FarmingActionHandler(manager)
             : new ResourceToolActionHandler(manager);
         return handler.Execute(request, manager);

@@ -810,7 +810,7 @@ const completionFixtures: Readonly<Record<string, CompletionFixture>> = {
       ["is_open", "true"],
     ],
   },
-  scythe_crop: {
+  harvest_crop: {
     reasonCode: "scythe_crops_harvested",
     fields: [
       ["target", "scythe_crop_0123456789abcdef"],
@@ -2520,7 +2520,7 @@ test("respond_level_up: the profession branch settles, and a contradicting recei
   );
 });
 
-test("scythe_crop: the dead-crop clear branch completes, and a harvest shape claiming it does not", () => {
+test("harvest_crop: the dead-crop clear branch completes, and a harvest shape claiming it does not", () => {
   // The action has TWO engine branches with different terminals, and the generated cases above only exercise the
   // harvest one. `HoeDirt.performToolAction` (HoeDirt.cs:732-735) destroys a dead crop and drops nothing, because
   // `Crop.harvest` refuses a dead crop outright (Crop.cs:484-491) - so the debris-increase clause the harvest shape
@@ -2548,29 +2548,29 @@ test("scythe_crop: the dead-crop clear branch completes, and a harvest shape cla
     cleared.map(([fieldKey, fieldValue]) => [fieldKey, fieldKey === key ? value : fieldValue] as const);
 
   assert.equal(
-    completionEvidence("scythe_crop", "dead_crop_cleared", detail(cleared)),
+    completionEvidence("harvest_crop", "dead_crop_cleared", detail(cleared)),
     true,
     "a dead crop leaving the tile is this action's other real terminal",
   );
   // The two branches must not be able to claim each other's evidence: a clear that reports debris means the harvest
   // branch ran, and a harvest that reports a dead crop means the clear branch did.
   assert.equal(
-    completionEvidence("scythe_crop", "dead_crop_cleared", detail(withField("crop_dead", "false"))),
+    completionEvidence("harvest_crop", "dead_crop_cleared", detail(withField("crop_dead", "false"))),
     false,
     "a clear names the dead crop it cleared",
   );
   assert.equal(
-    completionEvidence("scythe_crop", "dead_crop_cleared", detail(withField("debris_after", "1"))),
+    completionEvidence("harvest_crop", "dead_crop_cleared", detail(withField("debris_after", "1"))),
     false,
     "the dead branch produces no debris; a drop means the harvest branch is what ran",
   );
   assert.equal(
-    completionEvidence("scythe_crop", "scythe_crops_harvested", detail(withField("crop_dead", "true"))),
+    completionEvidence("harvest_crop", "scythe_crops_harvested", detail(withField("crop_dead", "true"))),
     false,
     "a harvest of a dead crop is the impossible one: Crop.harvest refuses a dead crop",
   );
   assert.equal(
-    completionEvidence("scythe_crop", "scythe_crops_harvested", detail(cleared)),
+    completionEvidence("harvest_crop", "scythe_crops_harvested", detail(cleared)),
     false,
     "the harvest terminal cannot be minted from the clear branch's shape",
   );

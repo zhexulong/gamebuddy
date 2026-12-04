@@ -46,7 +46,7 @@ public static class TileOccupantKind
     /// <summary>A <c>Grass</c> terrain feature, the kind `cut_grass` removes.</summary>
     public const string Grass = "grass";
 
-    /// <summary>A <c>HoeDirt</c> carrying a crop, the kind `scythe_crop` removes (and `harvest_crop` resolves).</summary>
+    /// <summary>A <c>HoeDirt</c> carrying a crop, the kind `harvest_crop` removes.</summary>
     public const string Crop = "crop";
 
     /// <summary>A standing <c>Tree</c> at or above mature chop stage (`Tree.treeStage`), the kind `chop_tree` removes.</summary>

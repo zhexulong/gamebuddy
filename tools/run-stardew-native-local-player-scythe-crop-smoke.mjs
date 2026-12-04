@@ -10,10 +10,10 @@ import {
 import { loadHostTestModule } from "./lib/host-test-module.mjs";
 import { parseEvidence } from "./lib/native-local-runner-primitives.mjs";
 
-const ACTION = "scythe_crop";
+const ACTION = "harvest_crop";
 const REQUIRED_CAPABILITIES = ["cancel_active_execution", "inspect_self", "equip_tool", ACTION];
 
-/** Execute the scythe_crop contract (with equip_tool preflight) against an already-connected bridge session. */
+/** Execute the scythe half of the harvest_crop contract (with equip_tool preflight) against an already-connected bridge session. */
 export async function runScythecropSmoke(
   client,
   receipts,

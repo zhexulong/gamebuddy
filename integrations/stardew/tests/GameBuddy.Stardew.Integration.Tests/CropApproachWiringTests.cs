@@ -87,22 +87,19 @@ public sealed class CropApproachWiringTests
     }
 
     /// <summary>
-    /// `scythe_crop` is the one crop request that still answers synchronously: its tool preflight, its reach test and its
-    /// walk fit in a body without a target resolver, so the seam has nothing of its own to keep. The rule is the same.
+    /// The scythe half of `harvest_crop` gates on the same native radius as the hand half, and walks in rather than
+    /// refusing: the route picks the gate and the execution body, and the reach leg is the shared seam's.
     /// </summary>
     [Fact]
     public void AnOutOfRangeScytheTargetWalksInInsteadOfRefusing()
     {
-        string request = MethodBody(Source(), "public LocalExecutionReceipt RequestLocalScytheCrop(");
+        string request = MethodBody(Source(), "public LocalExecutionReceipt RequestLocalHarvestCrop(");
 
-        int gate = request.IndexOf("if (!IsScytheTargetInRange(Game1.player, targetX, targetY))", System.StringComparison.Ordinal);
-        gate.Should().BeGreaterThan(0, "scythe_crop still gates on its native radius");
+        int gate = request.IndexOf("inReach: IsCropTargetInRange", System.StringComparison.Ordinal);
+        gate.Should().BeGreaterThan(0, "harvest_crop gates on its native radius through the shared seam");
 
-        int gateEnd = request.IndexOf('}', gate);
-        string falseBranch = request.Substring(gate, gateEnd - gate);
-
-        falseBranch.Should().Contain("TryBeginToolApproach", "scythe_crop must walk in when the native radius is not met");
-        falseBranch.Should().NotContain("target_out_of_range", "scythe_crop must not refuse a target it can simply walk to");
+        request.Should().NotContain("target_out_of_range", "it must not refuse a target it can simply walk to");
+        request.Should().Contain("RequestLocalTileTarget", "the walk is the seam's, not a second hand-rolled leg");
     }
 
     [Fact]

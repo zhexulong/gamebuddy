@@ -1050,7 +1050,7 @@ public sealed class RouteReenteringBodyProgramExecutor : IBodyProgramNodeExecuto
     /// <para>
     /// IT CARRIES NO SENTENCE, AND THAT IS THE POINT. A refused row's explanation used to be composed in the Mod and written
     /// here, which put an English sentence inside a Chinese run and made the wording a Mod release. What the codes name -
-    /// `no_safe_clear:crop:scythe_crop=3` - is the whole refusal: the occupant, the swing that was weighed, and how many rows
+    /// `no_safe_clear:crop:harvest_crop=3` - is the whole refusal: the occupant, the swing that was weighed, and how many rows
     /// it withheld. The Host turns that into something to do (`host/src/stardew-action-remedy.ts`), in the run's own words.
     /// `ClearanceProseOwnershipTests` keeps a sentence out of this file.
     /// </para>

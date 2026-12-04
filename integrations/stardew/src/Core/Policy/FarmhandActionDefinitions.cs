@@ -266,16 +266,15 @@ public sealed record FarmhandClearingCost(string Tool, int Turns)
 /// to `false`: a new clearing declaration that never had to think about it would be the same silence this field was
 /// added to end, and `NoPassDispatchesADestructiveClearingAction` would keep passing because the new row answered
 /// nothing. A destructive declaration is still a REAL declaration - an agent that is asked to harvest a crop may
-/// dispatch `scythe_crop` - it is only never dispatched ON THE PLAYER'S BEHALF.
+/// dispatch `harvest_crop`, which tears the plant out of the tile - it is only never dispatched ON THE PLAYER'S BEHALF.
 /// </para>
 /// <para>
 /// WHY EACH ENTRY ANSWERS WHAT IT DOES, one line each:
 /// </para>
 /// <list type="bullet">
-/// <item>`scythe_crop` (crop) - DESTRUCTIVE: the crop on the tile is the player's own planting, and the scythe's two
-/// terminals (`HoeDirt.performToolAction`, HoeDirt.cs:713-735) are "take a ready scythe-method crop" and "clear a dead
-/// one". Neither opens a way through the tile, and the first loses a crop she was about to harvest; `harvest_crop` is
-/// what resolves a crop.</item>
+/// <item>`harvest_crop` (crop) - DESTRUCTIVE, and it is the arguable one: the crop on the tile is the player's own
+/// planting. Its scythe terminals (`HoeDirt.performToolAction`, HoeDirt.cs:713-735) take a ready crop or clear a dead one,
+/// neither of which opens a way THROUGH the tile - a pass proposing that swing to open a strip would level her planting.</item>
 /// <item>`cut_grass` (grass) - DESTRUCTIVE, and it is the arguable one: a grass tuft is what a grass starter plants for
 /// animals, so a swing at one can take feed she deliberately put there. Cutting it drops hay, which is a real reason to
 /// want it - but that decision is hers, not a pass's.</item>
@@ -879,7 +878,6 @@ public static partial class FarmhandActionCatalog
     /// </summary>
     public static string? ChoreClause(string? family) => family is null ? null : $"{ChoreField}={family}";
 
-
     /// <summary>One descriptor's effects: the classes it has, each with its own seam.</summary>
     private static FarmhandActionEffects Effects(params FarmhandActionEffect[] declared) =>
         new(Array.AsReadOnly(declared), null);
@@ -993,7 +991,11 @@ E("enter_exit", "movement_navigation", FarmhandActionHandlerGroup.Movement, Tran
         E("water_crop", "farming_crops", FarmhandActionHandlerGroup.Farming, Finishes(Charged(SelfWalked(ResolvesTargetAtExecution(TileA(null, ToolResource("watering_can", FarmhandResourceTemplateValue.AnyUpgrade), "native_action_postcondition", ("x","integer"),("y","integer"),("expectedTargetId","string"),("charge","integer"))), ApproachStance.Cardinal), FarmhandChargedFootprintDeclaration.NonDestructive)), FarmhandActionLifecycle.Published, "cropTargets"), E("plant_seed", "farming_crops", FarmhandActionHandlerGroup.Farming, Leaves(SelfWalked(PlantedTarget()), FarmhandChoreDeclaration.RowPairsAStackWithATile), FarmhandActionLifecycle.Published, "seedTargets"), E("fertilize_tile", "farming_crops", FarmhandActionHandlerGroup.Farming, Leaves(SelfWalked(SlotItemTarget()), FarmhandChoreDeclaration.RowPairsAStackWithATile), FarmhandActionLifecycle.Published, "fertilizerTargets"),
         E("machine_inspect", "machines_processing", FarmhandActionHandlerGroup.MachinesAndAnimals, Leaves(SelfWalked(MachineInspect()), FarmhandChoreDeclaration.SubjectSurvivesTheWork), FarmhandActionLifecycle.Published, "machineTargets"), E("machine_load", "machines_processing", FarmhandActionHandlerGroup.MachinesAndAnimals, Leaves(SelfWalked(MachineLoad()), FarmhandChoreDeclaration.SubjectSurvivesTheWork), FarmhandActionLifecycle.Published, "machineTargets"), E("machine_collect_output", "machines_processing", FarmhandActionHandlerGroup.MachinesAndAnimals, Leaves(SelfWalked(Target()), FarmhandChoreDeclaration.WorkIsNotARow), FarmhandActionLifecycle.Published, "machineTargets"),
         E("collect_animal_product", "animals_pets", FarmhandActionHandlerGroup.MachinesAndAnimals, Finishes(SelfWalked(SlotTarget(ItemSlotMeaning))), FarmhandActionLifecycle.Published, "animalProductTargets"), E("feed_animal", "animals_pets", FarmhandActionHandlerGroup.MachinesAndAnimals, Finishes(SelfWalked(SlotTarget(ItemSlotMeaning))), FarmhandActionLifecycle.Published, "feedTroughTargets"), E("use_item", "inventory_items", FarmhandActionHandlerGroup.MachinesAndAnimals, Described(new[] { new FarmhandActionArgument("slot", "integer", null, ItemSlotMeaning), new FarmhandActionArgument("expectedQualifiedItemId", "string") }), FarmhandActionLifecycle.Published, "foodTargets"),
-        E("harvest_crop", "farming_crops", FarmhandActionHandlerGroup.Farming, Finishes(SelfWalked(ResolvesTargetAtExecution(TargetItem()))), FarmhandActionLifecycle.Published, "cropTargets"), E("place_wood_fence", "buildings_farm_management", FarmhandActionHandlerGroup.ResourceTools, Leaves(SelfWalked(SlotItemTarget("(O)322")), FarmhandChoreDeclaration.RowPairsAStackWithATile), FarmhandActionLifecycle.Published, "woodFenceTargets"), E("place_crab_pot", "buildings_farm_management", FarmhandActionHandlerGroup.ResourceTools, Leaves(SelfWalked(SlotItemTarget("(O)710")), FarmhandChoreDeclaration.RowPairsAStackWithATile), FarmhandActionLifecycle.Published, "crabPotPlacementTargets"), E("bait_crab_pot", "buildings_farm_management", FarmhandActionHandlerGroup.ResourceTools, Finishes(SelfWalked(SlotItemTarget("(O)685"))), FarmhandActionLifecycle.Published, "crabPotTargets"),
+        // ONE CROP ROW, ONE HARVEST ID: the row's own `harvestMethod` names the native path (`grab` = hand pick,
+        // `scythe` = `HoeDirt.performToolAction`), so the Mod dispatches on it and `scythe_crop` is gone. What the two names
+        // each knew survives as arguments: the scythe branch is claimed (`tool_not_owned:scythe`), the slot is the action's
+        // own, and `expectedQualifiedItemId` is the BODY's because only a hand pick has an item to promise.
+        E("harvest_crop", "farming_crops", FarmhandActionHandlerGroup.Farming, Finishes(SelfWalked(ResolvesTargetAtExecution(ResolvesItemAtExecution(Clears(TileA(null, ToolResource("scythe", FarmhandResourceTemplateValue.AnyUpgrade), "native_action_postcondition", ("x","integer"),("y","integer"),("expectedQualifiedItemId","string"),("expectedTargetId","string")), "scythe", destructive: true, TileOccupantKind.Crop))))), FarmhandActionLifecycle.Published, "cropTargets"), E("place_wood_fence", "buildings_farm_management", FarmhandActionHandlerGroup.ResourceTools, Leaves(SelfWalked(SlotItemTarget("(O)322")), FarmhandChoreDeclaration.RowPairsAStackWithATile), FarmhandActionLifecycle.Published, "woodFenceTargets"), E("place_crab_pot", "buildings_farm_management", FarmhandActionHandlerGroup.ResourceTools, Leaves(SelfWalked(SlotItemTarget("(O)710")), FarmhandChoreDeclaration.RowPairsAStackWithATile), FarmhandActionLifecycle.Published, "crabPotPlacementTargets"), E("bait_crab_pot", "buildings_farm_management", FarmhandActionHandlerGroup.ResourceTools, Finishes(SelfWalked(SlotItemTarget("(O)685"))), FarmhandActionLifecycle.Published, "crabPotTargets"),
 
         E("place_owned_object", "buildings_farm_management", FarmhandActionHandlerGroup.ResourceTools, Leaves(SelfWalked(new FarmhandActionDescriptor(new[] { new FarmhandActionArgument("x", "integer", TileSpace: FarmhandTileSpace.CurrentMap), new FarmhandActionArgument("y", "integer", TileSpace: FarmhandTileSpace.CurrentMap), new FarmhandActionArgument("slot", "integer", null, ItemSlotMeaning), new FarmhandActionArgument("expectedQualifiedItemId", "string"), new FarmhandActionArgument("expectedTargetId", "string") }, new Dictionary<string, string>(), EmbodiedActorResource, "write", "owned_object_placed", "Object.placementAction")), FarmhandChoreDeclaration.SubjectSurvivesTheWork), FarmhandActionLifecycle.LiveVerified, "worldObjectTargets"),
         // The twig it removes is declared here, because the declaration is the only answer a refusal has: a strip's twig litter
@@ -1167,7 +1169,6 @@ E("enter_exit", "movement_navigation", FarmhandActionHandlerGroup.Movement, Tran
         // to LiveVerified is a separate catalog edit owned by the parent.
         E("load_building_chest", "buildings_farm_management", FarmhandActionHandlerGroup.ResourceTools, SelfWalked(BuildingChestLoad()), FarmhandActionLifecycle.LiveVerified, "buildingChestTargets"),
         E("collect_building_chest_output", "buildings_farm_management", FarmhandActionHandlerGroup.ResourceTools, SelfWalked(BuildingChestCollect()), FarmhandActionLifecycle.LiveVerified, "buildingChestTargets"),
-        E("scythe_crop", "farming_crops", FarmhandActionHandlerGroup.Farming, ResolvesTargetAtExecution(Finishes(Clears(SelfWalked(SlotTargetWith("scythe", FarmhandResourceTemplateValue.AnyUpgrade, AutoSelectedToolSlotMeaning)), "scythe", destructive: true, "crop"))), FarmhandActionLifecycle.LiveVerified, "cropTargets"),
         // ONE SWING, THE ENGINE'S WHOLE ARC. A scythe is a `MeleeWeapon` (`MeleeWeapon.cs:999`), so its area is NOT a
         // rectangle a caller names: `DoDamage` derives one rectangle per swing frame from the wielder's bounding box plus
         // a per-index offset (`MeleeWeapon.cs:694-867`) and sweeps the nine border/centre points of it
@@ -1176,14 +1177,14 @@ E("enter_exit", "movement_navigation", FarmhandActionHandlerGroup.Movement, Tran
         // chose. Measured on this target version: ten to sixteen distinct tiles per swing, and the named tile is inside
         // the arc for every standing pixel in the actor's own tile (`.tmp/boundary-card-scythe-area.md` M0).
         //
-        // IT IS NOT A WIDER cut_grass / cut_weeds / scythe_crop, and that is a fact about the other three. The `for_each`
+        // IT IS NOT A WIDER cut_grass / cut_weeds / harvest_crop, and that is a fact about the other three. The `for_each`
         // heal dispatches `cut_weeds` with NO arguments (`FarmhandForEachExpansion.cs:502`), which the row executor refuses
         // as `row_argument_missing:<name>` for any declared argument it cannot supply, and `by_kind` maps grass and weed
         // by action id (`FarmhandForEachKindActions.cs:54-61`). An area argument on those three would break two shipped
         // forms to save one registration.
         //
         // IT IS FOR WHAT A SCYTHE CUTS, AND THAT INTENT IS READ FROM THE CATALOGUE rather than from its own `Clears`:
-        // `cut_weeds`, `cut_grass` and `scythe_crop` already declare weed, grass and crop, and a fourth declaration here
+        // `cut_weeds`, `cut_grass` and `harvest_crop` already declare weed, grass and crop, and a fourth declaration here
         // would have to name the target family that publishes those rows (`ClearStepBlockerNamingTests`), which a sweep
         // has none of - the arc, not the action, decides which tiles it reaches. So the mask reads those three
         // declarations, allows a tuft and a ready crop, refuses an IMMATURE crop by name, and refuses any destructive
@@ -1691,6 +1692,9 @@ E("enter_exit", "movement_navigation", FarmhandActionHandlerGroup.Movement, Tran
 
     /// <summary>The argument name every target-carrying action uses, so the wrapper above cannot misspell what it marks.</summary>
     private const string ExpectedTargetIdArgument = "expectedTargetId";
+
+    /// <summary>The argument name of the item a pickup promises, so the wrapper below cannot misspell what it marks.</summary>
+    private const string ExpectedQualifiedItemIdArgument = "expectedQualifiedItemId";
 
     /// <summary>
     /// The one argument name whose value is the backpack slot of the tool THIS ROW'S OWN <c>tool:</c> claim names.
@@ -2342,7 +2346,6 @@ E("enter_exit", "movement_navigation", FarmhandActionHandlerGroup.Movement, Tran
             ["claim_mail_attachment"] = None(Unproven("mail_attachment")),
             ["load_building_chest"] = Effects(Consumes("pack_item", "item_not_owned_in_slot")),
             ["collect_building_chest_output"] = None(Unproven("building_chest_output")),
-            ["scythe_crop"] = None(Unproven("crop_produce")),
             ["sweep_scythe"] = None(Unproven("swept_ground_item")),
             ["harvest_bush"] = None(Unproven("bush_produce")),
             ["harvest_fruit_tree"] = None(Unproven("fruit")),

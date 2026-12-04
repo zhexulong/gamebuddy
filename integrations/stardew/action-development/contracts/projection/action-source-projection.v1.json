@@ -1445,6 +1445,8 @@
             },
             "expectedQualifiedItemId": {
               "type": "string",
+              "description": "The item this crop would put in the pack. OMIT IT: the body reads the item off the LIVE crop (`resolvedAtExecution`) and the receipt states it as `item=`. Sent, it is compared against the item the crop standing there would produce and a different one answers `harvest_target_changed`.",
+              "resolvedAtExecution": true,
               "minLength": 1,
               "maxLength": 128
             },
@@ -1462,6 +1464,10 @@
               {
                 "key": "embodied_actor",
                 "value": "ScopePlayer"
+              },
+              {
+                "key": "tool:scythe",
+                "value": "AnyUpgrade"
               }
             ]
           },
@@ -4597,75 +4603,6 @@
         "handlerGroup": null
       },
       {
-        "actionId": "scythe_crop",
-        "identityVersion": 1,
-        "lifecycle": "live_verified",
-        "kind": "execution",
-        "descriptor": {
-          "actionId": "scythe_crop",
-          "identityVersion": 1,
-          "lifecycle": "live_verified",
-          "kind": "execution",
-          "argumentSchema": {
-            "x": {
-              "type": "integer",
-              "minimum": 0,
-              "maximum": 1000
-            },
-            "y": {
-              "type": "integer",
-              "minimum": 0,
-              "maximum": 1000
-            },
-            "slot": {
-              "type": "integer",
-              "description": "The TOOL's backpack slot, copied from `snapshot.toolSlots`. The action selects the tool its `tool:` claim declares and restores the selection afterwards, so it need NOT be `snapshot.currentToolSlot` - the number is reported in the receipt. Omitted (`resolvedAtExecution`), the body takes the slot the claim selects, which is what lets a plan name a tile the submit-time snapshot lacks, and refuses `tool_not_owned:<claim>` or `tool_upgrade_insufficient`/`tool_being_upgraded` by name.",
-              "resolvedAtExecution": true,
-              "minimum": 0,
-              "maximum": 36
-            },
-            "expectedTargetId": {
-              "type": "string",
-              "description": "The identity of the object on this tile. OMIT IT: the body mints it from the LIVE tile at execution (`resolvedAtExecution`), by the family this action's own row declares, and the receipt states `targetId_source=resolved_at_execution` with the identity and kind it used. Sent anyway, it is compared against what the tile holds now and a different object answers `<action>_target_changed:<expected>:<found>`.",
-              "resolvedAtExecution": true,
-              "minLength": 1,
-              "maxLength": 128
-            }
-          },
-          "outputFacts": {},
-          "resourceTemplate": {
-            "claims": [
-              {
-                "key": "embodied_actor",
-                "value": "ScopePlayer"
-              },
-              {
-                "key": "tool:scythe",
-                "value": "AnyUpgrade"
-              }
-            ]
-          },
-          "effect": "write",
-          "postcondition": {
-            "name": "native_action_postcondition"
-          },
-          "approach": {
-            "relation": "self_walked"
-          },
-          "targetFamily": "cropTargets",
-          "effects": {
-            "declared": [],
-            "none": "resource_unproven_by_the_receipt:crop_produce"
-          },
-          "label": "Scythe Crop",
-          "targetKinds": [
-            "crop",
-            "tool"
-          ]
-        },
-        "handlerGroup": null
-      },
-      {
         "actionId": "sweep_scythe",
         "identityVersion": 1,
         "lifecycle": "live_verified",
@@ -6264,7 +6201,6 @@
       "claim_mail_attachment",
       "load_building_chest",
       "collect_building_chest_output",
-      "scythe_crop",
       "sweep_scythe",
       "harvest_bush",
       "harvest_fruit_tree",
@@ -6328,6 +6264,7 @@
       "break_container",
       "rotate_furniture",
       "remove_fence",
+      "chop_tree",
       "clear_tree_sapling",
       "harvest_tree_moss",
       "break_rock",
@@ -6364,7 +6301,6 @@
       "claim_mail_attachment",
       "load_building_chest",
       "collect_building_chest_output",
-      "scythe_crop",
       "sweep_scythe",
       "harvest_bush",
       "harvest_fruit_tree",
@@ -6489,7 +6425,6 @@
       "ride_bus",
       "ride_minecart",
       "rotate_furniture",
-      "scythe_crop",
       "select_mine_elevator_floor",
       "send_multiplayer_chat",
       "set_sign_display",
@@ -6594,7 +6529,6 @@
       "ride_bus",
       "ride_minecart",
       "rotate_furniture",
-      "scythe_crop",
       "select_mine_elevator_floor",
       "send_multiplayer_chat",
       "set_sign_display",
@@ -6699,7 +6633,6 @@
       "ride_bus",
       "ride_minecart",
       "rotate_furniture",
-      "scythe_crop",
       "select_mine_elevator_floor",
       "send_multiplayer_chat",
       "set_sign_display",
@@ -6729,7 +6662,7 @@
     ],
     "toolRouteProvenance": {
       "namedMounts": 11,
-      "descriptorDerived": 92
+      "descriptorDerived": 91
     },
     "requestValidatorActionIds": [
       "accept_daily_quest",
@@ -6808,7 +6741,6 @@
       "ride_bus",
       "ride_minecart",
       "rotate_furniture",
-      "scythe_crop",
       "select_mine_elevator_floor",
       "send_multiplayer_chat",
       "set_sign_display",
@@ -6913,7 +6845,6 @@
       "ride_bus",
       "ride_minecart",
       "rotate_furniture",
-      "scythe_crop",
       "select_mine_elevator_floor",
       "send_multiplayer_chat",
       "set_sign_display",
@@ -7018,7 +6949,6 @@
       "ride_bus",
       "ride_minecart",
       "rotate_furniture",
-      "scythe_crop",
       "select_mine_elevator_floor",
       "send_multiplayer_chat",
       "set_sign_display",
@@ -7169,6 +7099,7 @@
       "build_farm_building",
       "chest_retrieve",
       "chest_store",
+      "chop_tree",
       "claim_mail_attachment",
       "claim_museum_reward",
       "clear_cask",
@@ -7234,7 +7165,6 @@
       "ride_bus",
       "ride_minecart",
       "rotate_furniture",
-      "scythe_crop",
       "select_mine_elevator_floor",
       "send_multiplayer_chat",
       "set_sign_display",
@@ -7290,7 +7220,6 @@
       "harvest_fruit_tree",
       "plant_sapling",
       "plant_seed",
-      "scythe_crop",
       "shake_tree",
       "till_soil",
       "water_crop"
@@ -7587,11 +7516,6 @@
         "actionId": "cut_weeds",
         "runner": "run-stardew-native-local-player-cut-weeds-smoke.mjs",
         "fixtureScenario": "native_cut_weeds_v1"
-      },
-      {
-        "actionId": "scythe_crop",
-        "runner": "run-stardew-native-local-player-scythe-crop-smoke.mjs",
-        "fixtureScenario": "native_scythe_crop_v1"
       },
       {
         "actionId": "craft_item",
@@ -7891,9 +7815,9 @@
     ],
     "sharedHarnessModule": "lib/stardew-native-smoke-harness-v1.mjs",
     "sharing": {
-      "examined": 100,
-      "runnerFound": 91,
-      "sharesHarness": 91,
+      "examined": 99,
+      "runnerFound": 90,
+      "sharesHarness": 90,
       "missing": 0,
       "contractRoute": 9
     },

@@ -57,12 +57,6 @@ public static partial class FarmhandActionCatalog
             + "(`Pet.lastPetDay` vs `FarmAnimal.wasPet`), so one act was published as two ids and the caller had to know "
             + "which kind of animal stood on the tile."),
         new FarmhandCallerIntent(
-            "harvest_crop",
-            new[] { "harvest_crop", "scythe_crop" },
-            "taking a ripe crop off its tile: `Crop.harvestMethod` decides whether the engine answers a hand pull or a "
-            + "scythe sweep (`HoeDirt.performToolAction`), which is a fact about the crop rather than a choice the caller "
-            + "makes - including the risk, since that is what the two declarations disagree about."),
-        new FarmhandCallerIntent(
             "pickup_item",
             new[] { "pickup_item", "pickup_forage" },
             "picking a loose thing off the ground: `SpawnedObject` and `Debris` are two engine classes for one act, and "

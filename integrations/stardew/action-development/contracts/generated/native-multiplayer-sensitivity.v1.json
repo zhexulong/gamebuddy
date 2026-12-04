@@ -124,7 +124,6 @@
     "claim_mail_attachment",
     "load_building_chest",
     "collect_building_chest_output",
-    "scythe_crop",
     "sweep_scythe",
     "harvest_bush",
     "harvest_fruit_tree",
@@ -564,6 +563,13 @@
           "kind": "native",
           "file": "StardewValley.TerrainFeatures/HoeDirt.cs",
           "signature": "public override bool performUseAction",
+          "sensitivity": "mp-insensitive",
+          "modeNeutralReason": "team.RequestLimitedNutDrops is the IslandFarming limited-nut drop; FarmerTeam is populated in single-player too, so the read is mode-neutral"
+        },
+        {
+          "kind": "native",
+          "file": "StardewValley.TerrainFeatures/HoeDirt.cs",
+          "signature": "public override bool performToolAction",
           "sensitivity": "mp-insensitive",
           "modeNeutralReason": "team.RequestLimitedNutDrops is the IslandFarming limited-nut drop; FarmerTeam is populated in single-player too, so the read is mode-neutral"
         }
@@ -1415,23 +1421,6 @@
           "signature": "public bool PerformBuildingChestAction(string name, Farmer who)",
           "sensitivity": "mp-insensitive",
           "modeNeutralReason": "delegates to Utility.CollectSingleItemOrShowChestMenu, which moves the chest's single stack into the local player's inventory; the body reads no multiplayer token"
-        }
-      ],
-      "admission": {
-        "verdict": "admits_multiplayer"
-      },
-      "requiredLiveTopology": "single_player_native_companion"
-    },
-    {
-      "actionId": "scythe_crop",
-      "lifecycle": "live_verified",
-      "seams": [
-        {
-          "kind": "native",
-          "file": "StardewValley.TerrainFeatures/HoeDirt.cs",
-          "signature": "public override bool performToolAction",
-          "sensitivity": "mp-insensitive",
-          "modeNeutralReason": "team.RequestLimitedNutDrops is the IslandFarming limited-nut drop; FarmerTeam is populated in single-player too, so the read is mode-neutral"
         }
       ],
       "admission": {

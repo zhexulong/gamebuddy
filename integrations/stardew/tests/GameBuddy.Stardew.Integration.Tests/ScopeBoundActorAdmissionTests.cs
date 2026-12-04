@@ -80,7 +80,6 @@ public sealed class ScopeBoundActorAdmissionTests
     [InlineData("machine_load")]
     [InlineData("plant_sapling")]
     [InlineData("refill_watering_can")]
-    [InlineData("scythe_crop")]
     [InlineData("sweep_scythe")]
     public void MatchingActorIdentity_IsAdmitted_AndRejectedOnlyByGameState(string action)
         => Run(action, actorId: long.Parse(ScopePlayerId))
@@ -161,7 +160,6 @@ public sealed class ScopeBoundActorAdmissionTests
     [InlineData("plant_sapling")]
     [InlineData("plant_seed")]
     [InlineData("refill_watering_can")]
-    [InlineData("scythe_crop")]
     [InlineData("sweep_scythe")]
     [InlineData("till_soil")]
     [InlineData("use_item")]
@@ -211,7 +209,6 @@ public sealed class ScopeBoundActorAdmissionTests
     [InlineData("plant_sapling")]
     [InlineData("plant_seed")]
     [InlineData("refill_watering_can")]
-    [InlineData("scythe_crop")]
     [InlineData("sweep_scythe")]
     [InlineData("till_soil")]
     [InlineData("use_item")]
@@ -417,7 +414,6 @@ public sealed class ScopeBoundActorAdmissionTests
         "machine_collect_output" => new BridgeExecutionArgs { X = 5, Y = 5, ExpectedTargetId = "machine_target_1" },
         // slot, x, y, expectedTargetId.
         "refill_watering_can" => new BridgeExecutionArgs { X = 5, Y = 5, Slot = 0, ExpectedTargetId = "refill_target_1" },
-        "scythe_crop" => new BridgeExecutionArgs { X = 5, Y = 5, Slot = 0, ExpectedTargetId = "scythe_target_1" },
         "chop_tree" => new BridgeExecutionArgs { X = 5, Y = 5, Slot = 0, ExpectedTargetId = "target_1" },
         "break_rock" => new BridgeExecutionArgs { X = 5, Y = 5, Slot = 0, ExpectedTargetId = "rock_target_1" },
         "dig_artifact_spot" => new BridgeExecutionArgs { X = 5, Y = 5, Slot = 0, ExpectedTargetId = "artifact_target_1" },

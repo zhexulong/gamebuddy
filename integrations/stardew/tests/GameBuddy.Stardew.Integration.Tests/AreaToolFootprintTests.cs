@@ -181,7 +181,7 @@ public sealed class AreaToolFootprintTests
             .Select(registration => registration.ActionId)
             .Should().BeEquivalentTo(new[] { "till_soil", "water_crop" });
 
-        foreach (string unchanged in new[] { "cut_grass", "cut_weeds", "scythe_crop", "chop_tree", "break_rock", "break_resource_clump", "refill_watering_can" })
+        foreach (string unchanged in new[] { "cut_grass", "cut_weeds", "harvest_crop", "chop_tree", "break_rock", "break_resource_clump", "refill_watering_can" })
         {
             BridgeProtocol.ExecutionArgumentProperties(unchanged).Should().NotContain("charge",
                 $"{unchanged} has no area entry the Mod can drive, so it must not accept a charge");

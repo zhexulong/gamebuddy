@@ -207,7 +207,6 @@ const VALID_ARGS: Readonly<Record<ExecutionRequest["action"], Readonly<Record<st
   set_sign_display: SLOT_AND_TARGET,
   deposit_silo_hay: SLOT_AND_TARGET,
   toggle_tool_light: { slot: 2, ...TILE },
-  scythe_crop: SLOT_AND_TARGET,
   sweep_scythe: TILE,
   interact_npc_with_item: SLOT_ITEM_AND_TARGET,
   craft_item: { expectedTargetId: TARGET_ID },

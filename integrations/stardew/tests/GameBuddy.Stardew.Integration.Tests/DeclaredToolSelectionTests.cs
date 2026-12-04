@@ -55,11 +55,12 @@ public sealed class DeclaredToolSelectionTests
         // till_soil takes no `slot` argument but drives the actor's own hoe, which the handler now takes from this claim
         // rather than requiring the caller to equip it first.
         Claim("till_soil").Should().Be(new FarmhandActionResourceTemplateClaim("tool:hoe", FarmhandResourceTemplateValue.AnyUpgrade));
-        // The five measured 2026-11-05: each demanded a tool the pack already held. `scythe_crop`, `refill_watering_can`
+        // The five measured 2026-11-05: each demanded a tool the pack already held. `harvest_crop`'s scythe half,
+        // `refill_watering_can`
         // and `pan_ore` published `ToolSlotMeaning` ("must also be `snapshot.currentToolSlot`") and refused
         // `*_not_equipped_in_requested_slot`; `water_pet_bowl` and `water_slime_hutch_trough` demanded the watering can
         // with NO slot argument at all, so nothing on their surface mentioned a tool. All five now state the category.
-        Claim("scythe_crop").Should().Be(new FarmhandActionResourceTemplateClaim("tool:scythe", FarmhandResourceTemplateValue.AnyUpgrade));
+        Claim("harvest_crop").Should().Be(new FarmhandActionResourceTemplateClaim("tool:scythe", FarmhandResourceTemplateValue.AnyUpgrade));
         Claim("refill_watering_can").Should().Be(new FarmhandActionResourceTemplateClaim("tool:watering_can", FarmhandResourceTemplateValue.AnyUpgrade));
         Claim("pan_ore").Should().Be(new FarmhandActionResourceTemplateClaim("tool:pan", FarmhandResourceTemplateValue.AnyUpgrade));
         Claim("water_pet_bowl").Should().Be(new FarmhandActionResourceTemplateClaim("tool:watering_can", FarmhandResourceTemplateValue.AnyUpgrade));

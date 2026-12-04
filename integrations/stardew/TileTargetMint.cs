@@ -192,8 +192,8 @@ internal static class TileTargetMint
         var tile = new Vector2(x, y);
         switch (family)
         {
-            // A crop tile is ONE target with ONE identity, published by `cropTargets` and recomputed by `water_crop`,
-            // `harvest_crop` and `scythe_crop` before they act. Whether the crop is ready, already watered or taken by a
+            // A crop tile is ONE target with ONE identity, published by `cropTargets` and recomputed by `water_crop` and
+            // `harvest_crop` before they act. Whether the crop is ready, already watered or taken by a
             // scythe is an ADMISSION the handler owns - it decides whether the action runs, not what the tile is called -
             // so it is deliberately not restated here.
             case CropTargets:

@@ -1846,7 +1846,7 @@
           "type": "string",
           "minLength": 1,
           "maxLength": 32,
-          "description": "The engine's harvest-method word (`grab`/`scythe`): `Crop.GetHarvestMethod()`, which decides whether `harvest_crop` or `scythe_crop` is the action that can take this crop."
+          "description": "The engine's harvest-method word (`grab`/`scythe`): `Crop.GetHarvestMethod()`, which decides whether `harvest_crop` answers this crop with the hand pick or with the scythe."
         },
         "isRaised": {
           "type": "boolean",
@@ -1904,11 +1904,11 @@
         },
         "forageCrop": {
           "type": "boolean",
-          "description": "`Crop.forageCrop` for this crop, read when the row was published. `harvest_crop` refuses a forage crop (the forage path is `pickup_forage`), and `scythe_crop` clears such a tile only once it is dead."
+          "description": "`Crop.forageCrop` for this crop, read when the row was published. `harvest_crop` refuses a forage crop while it is alive (the forage path is `pickup_forage`), and clears such a tile only once it is dead."
         },
         "dead": {
           "type": "boolean",
-          "description": "`Crop.dead` for this crop, read when the row was published. A dead tile can only be cleared by `scythe_crop` and drops nothing (`HoeDirt.cs:732-735`, `Crop.harvest` refuses it), whatever its harvest method or readiness."
+          "description": "`Crop.dead` for this crop, read when the row was published. A dead tile can only be cleared by `harvest_crop`'s scythe branch and drops nothing (`HoeDirt.cs:732-735`, `Crop.harvest` refuses it), whatever its harvest method or readiness."
         }
       }
     },
@@ -1917,7 +1917,7 @@
         "grab",
         "scythe"
       ],
-      "description": "`Crop.GetHarvestMethod()`, the engine's own `HarvestMethod` member lower-cased, read when the row was published. It is the fact the crop actions branch on rather than the engine call name: `HoeDirt.performUseAction` harvests a `grab` crop through `Crop.harvest` and hands a `scythe` crop to the scythe branch (HoeDirt.cs:488-529), so `harvest_crop` admits only `grab` and `scythe_crop` only `scythe`. The target version's enum declares exactly these two members."
+      "description": "`Crop.GetHarvestMethod()`, the engine's own `HarvestMethod` member lower-cased, read when the row was published. It is the fact the one harvest action dispatches on rather than the engine call name: `HoeDirt.performUseAction` harvests a `grab` crop through `Crop.harvest` and hands a `scythe` crop to the scythe branch (HoeDirt.cs:488-529), so `harvest_crop` answers `grab` with the hand pick and `scythe` with the scythe. The target version's enum declares exactly these two members."
     },
     "seedTarget": {
       "type": "object",
@@ -7256,8 +7256,7 @@
                   "clear_tree_sapling",
                   "harvest_tree_moss",
                   "cut_weeds",
-                  "cut_grass",
-                  "scythe_crop"
+                  "cut_grass"
                 ]
               }
             }
@@ -7672,6 +7671,7 @@
             "collect_animal_product",
             "feed_animal",
             "use_item",
+            "chop_tree",
             "break_rock",
             "clear_hoedirt",
             "dig_artifact_spot",
@@ -7690,7 +7690,6 @@
             "set_sign_display",
             "deposit_silo_hay",
             "toggle_tool_light",
-            "scythe_crop",
             "interact_npc_with_item",
             "craft_item",
             "cook_recipe",

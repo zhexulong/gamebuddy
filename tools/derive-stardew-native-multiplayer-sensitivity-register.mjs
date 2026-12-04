@@ -314,17 +314,22 @@ const TABLE = {
     "mp-observational",
     "IsLocalPlayer only gates pickup sound/animation",
   ],
+  // ONE id, TWO NATIVE SEAMS: the crop row's own `harvestMethod` decides whether the hand pick
+  // (`performUseAction`) or the scythe branch (`performToolAction`) takes it, and a dead crop is always the
+  // scythe's. Both are recorded because one action reaches both.
   harvest_crop: [
-    "StardewValley.TerrainFeatures/HoeDirt.cs",
-    "public override bool performUseAction",
-    "mp-insensitive",
-    "team.RequestLimitedNutDrops is the IslandFarming limited-nut drop; FarmerTeam is populated in single-player too, so the read is mode-neutral",
-  ],
-  scythe_crop: [
-    "StardewValley.TerrainFeatures/HoeDirt.cs",
-    "public override bool performToolAction",
-    "mp-insensitive",
-    "team.RequestLimitedNutDrops is the IslandFarming limited-nut drop; FarmerTeam is populated in single-player too, so the read is mode-neutral",
+    [
+      "StardewValley.TerrainFeatures/HoeDirt.cs",
+      "public override bool performUseAction",
+      "mp-insensitive",
+      "team.RequestLimitedNutDrops is the IslandFarming limited-nut drop; FarmerTeam is populated in single-player too, so the read is mode-neutral",
+    ],
+    [
+      "StardewValley.TerrainFeatures/HoeDirt.cs",
+      "public override bool performToolAction",
+      "mp-insensitive",
+      "team.RequestLimitedNutDrops is the IslandFarming limited-nut drop; FarmerTeam is populated in single-player too, so the read is mode-neutral",
+    ],
   ],
   cut_grass: [
     "StardewValley.TerrainFeatures/Grass.cs",
