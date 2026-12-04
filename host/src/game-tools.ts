@@ -1999,7 +1999,7 @@ export function createStardewActionTools(
       name: STARDEW_ACTION_TOOL_NAMES.water_crop,
       label: "Water Stardew Crop",
       description:
-        "Water a live unwatered crop target. x, y and expectedTargetId must be copied exactly from the cropTargets entries of the MOST RECENT observe result for the current location (never invent or guess coordinates). charge is the watering can's charge for ONE native use: 0 waters the named tile alone, and a wider charge waters the box the can's own level reaches - a charge the held can cannot reach is refused by name, never clamped. Only the authoritative native receipt can report completion.",
+        "Water a live unwatered crop target. x, y and expectedTargetId must be copied exactly from the cropTargets entries of the MOST RECENT observe result for the current location (never invent or guess coordinates). charge is the watering can's charge for ONE native use: 0 waters the named tile alone, and a wider charge waters the box the can's own level reaches - a charge the held can cannot reach is refused by name, never clamped. Only the authoritative native receipt can report completion. Every `cropTargets` row carries `watered` (a boolean, the same field `已浇水` prints), so a plan filters `snapshot.cropTargets.filter((c) => c.watered === false)` instead of re-trying coordinates: a tile already watered is refused by name, and a hand-written loop over tiles that were watered hours ago is the measured way to spend a whole turn on refusals.",
       parameters: Type.Object({
         x: TILE_COORDINATE_SCHEMA,
         y: TILE_COORDINATE_SCHEMA,
