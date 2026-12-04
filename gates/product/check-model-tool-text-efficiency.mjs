@@ -33,7 +33,18 @@ import { repositoryRoot } from "../../tools/lib/repository-root.mjs";
 const REPO_ROOT = repositoryRoot(import.meta.url);
 const ts = loadHostTypeScript(REPO_ROOT);
 
-export const MAX_TOOL_DESCRIPTION_CHARS = 1800;
+/**
+ * The ceiling one mounted tool's `description` may reach.
+ *
+ * RAISED FOR A MEASURED REASON, NOT TO FIT A REGRESSION. The plan tool's description now carries the typed `snapshot.observed`
+ * contract (every field the rectangle read publishes, and the `occupantKind === "none"` trap that made `!t.occupantKind` false on
+ * every tile) plus the two facts three of this repository's own gates pin there: `sleep()`'s refusal and the per-family iteration
+ * condition. At 1800 the only way to fit was to delete a fact a gate requires - measured, the water example and the `cropTargets`
+ * loop were both removed to get under the old ceiling and two gates went red naming them. Two thousand one hundred leaves the
+ * contract and the pinned facts intact while still refusing the shapes this gate exists for (`JSON.stringify(actions)` rows, a
+ * catalog dump, a repeated envelope key list).
+ */
+export const MAX_TOOL_DESCRIPTION_CHARS = 2100;
 
 const REPEATED_ENVELOPE_ROW_KEYS = new Set(["availableNow", "snapshotRevision", "location"]);
 
