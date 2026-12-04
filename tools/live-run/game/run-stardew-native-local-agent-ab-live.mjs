@@ -4068,10 +4068,7 @@ try {
   // then sleep"; the next turn it was given was the generic "carry on", which reads as "keep farming".
   // The harness still takes no decision: it states the clock and the one action that ends a day, and leaves
   // whether to take it to the companion.
-  const promptForLateDay = (day) =>
-    localeKey === "zh"
-      ? `（第 ${String(day)} 天，天已经黑了。该收工就收工：想睡就回床上躺下，这一天才算过去；还想接着干也行。）`
-      : `(Day ${String(day)}, and it is late - the sky is dark. If you are done, go to bed and sleep and the day ends; if you want to keep working, that is yours to choose.)`;
+  const promptForLateDay = () => (localeKey === "zh" ? "（天黑了。）" : "(It has gone dark.)");
   /**
    * What the harness says when the Host says her body has stopped making progress.
    *
@@ -4079,15 +4076,8 @@ try {
    * it. Whether to stop it, resume it or work around it is hers, which is the same division of labour every other
    * prompt here keeps - the harness is the one that noticed, not the one that decides.
    */
-  const promptForStall = (stall) => {
-    const executionId = String(stall?.executionId ?? "an execution");
-    const silentSeconds = String(Math.round((stall?.elapsedMs ?? 0) / 1000));
-    const lastFact = String(stall?.lastFactKind ?? "unknown");
-    const owner = typeof stall?.owner === "string" && stall.owner.length > 0 ? stall.owner : null;
-    return localeKey === "zh"
-      ? `（${executionId} 已经 ${silentSeconds} 秒没有任何进展，最后一条事实是 ${lastFact}${owner === null ? "" : `，身体被 ${owner} 占着`}。接下来怎么办由你决定。）`
-      : `(${executionId} has made no progress for ${silentSeconds}s; its last fact was ${lastFact}${owner === null ? "" : `, and the body is held by ${owner}`}. What happens next is yours to decide.)`;
-  };
+  const promptForStall = () => (localeKey === "zh" ? "（你那边没动静了。）" : "(You have gone quiet over there.)");
+
   /**
    * What the harness says when the Host says the world she is being handed is older than its bound.
    *
@@ -4095,14 +4085,8 @@ try {
    * looking is what replaces it. Whether to look now, or to finish what she is doing first, stays hers - the same
    * division of labour `promptForStall` keeps.
    */
-  const promptForStaleWorld = (stale) => {
-    const turns = String(stale?.turns ?? "?");
-    const revision = String(stale?.revision ?? "?");
-    const seconds = String(Math.round((stale?.ageMs ?? 0) / 1000));
-    return localeKey === "zh"
-      ? `（你手上的世界还停在 revision ${revision}，已经 ${turns} 轮、${seconds} 秒没有重新看过了 - 这段时间里世界变了不少。先看一眼现在的世界，再决定接下来的事。）`
-      : `(The world you are holding is still revision ${revision}, ${turns} turns and ${seconds}s since it was last observed - the world has moved on. Look at the world as it is now before deciding what comes next.)`;
-  };
+  const promptForStaleWorld = () =>
+    localeKey === "zh" ? "（我这边看的东西可能旧了。）" : "(What I am looking at may be out of date.)";
   /**
    * The day's prompt with the world's own shortage fact appended, or the prompt alone - the composition lives in
    * `seed-shortage.mjs` so its once-per-day property is testable rather than asserted here.
