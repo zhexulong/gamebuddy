@@ -1271,7 +1271,11 @@ function patchTileFacts(entry, admitted, observations) {
       const tile = tileOf(`${String(row?.x)},${String(row?.y)}`);
       if (tile === null) continue;
       if (row?.hoeDirt === true) facts.tilled.set(tileKey(tile), tile);
-      else if (row?.hoeDirt === false) facts.untilled.add(tileKey(tile));
+      else if (row?.hoeDirt === false) {
+        facts.untilled.add(tileKey(tile));
+        // THE WORLD OVERRULES THE RECEIPT: a later read that says bare is the newer fact (cea1e9a5: 60 receipts, 48 in the save).
+        facts.tilled.delete(tileKey(tile));
+      }
     }
     for (const row of observations?.cropTargets ?? []) {
       const tile = tileOf(`${String(row?.x)},${String(row?.y)}`);

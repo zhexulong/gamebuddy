@@ -3364,6 +3364,16 @@ test("every_map_the_product_can_say_is_answered_as_town_or_not", (t) => {
   assert.deepEqual(townMapFindings(nowhere, names), ["town_answers_declare_no_town"]);
 });
 
+test("a later read that says the ground is bare outranks a till receipt in the count it publishes", () => {
+  // Measured `multiplayer-loop-cea1e9a5`: sixty accepted receipts with `after=HoeDirt`, and the save it left held HoeDirt on 48 of the
+  // sixty - the engine deletes crop-less dirt at 0.1 a night (`GameLocation.GetDirtDecayChance`). The `tilled 60` came from receipts.
+  const judged = judgeTaskPurpose("clear_and_plant_long_patch", [TILLED(48, 20)], {
+    location: "Farm",
+    soilTiles: [{ x: 48, y: 20, hoeDirt: false }],
+  });
+  assert.equal(judged.patchTilledTiles, 0, "the newer reading wins: a receipt proves a swing, not standing dirt");
+});
+
 test("the maps a villager would call the town are the town, and the stop on the way is not", () => {
   // The declaration is ours, so what it SAYS is the reviewable thing: this is the answer, in one reading, for the maps
   // `round98`'s own question named (the square, the Saloon, Pierre's counter) and for the ones it could have confused it
