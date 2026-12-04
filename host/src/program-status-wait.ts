@@ -18,9 +18,21 @@
  * consecutive 30 s waits on `plan_273` all returned `eventHighWater: 288` with `n03` running. Reporting that
  * re-ask-would-tell-you-nothing fact is `snapshotChanged`.
  *
- * An unchanged snapshot is only that fact when nothing is executing. While an action runs, the snapshot it compares
- * cannot change by construction (see `NODE_STATES_IN_FLIGHT`), so silence there is the action working, not the plan
- * stalling - and returning early on it hands the caller a still-running plan it can only ask about again.
+ * An unchanged snapshot is only that fact when the read names no plan still owing a publication. While the journal shows
+ * a node it has not settled, the snapshot it compares cannot change by construction between that node's transitions (see
+ * `NODE_STATES_IN_FLIGHT`), so silence there is the work in progress, not the plan stalling - and returning early on it
+ * hands the caller a still-running plan it can only ask about again.
+ *
+ * ## Exactly three facts end a hold
+ *
+ * MEASURED (`multiplayer-loop-dd3a784b`): a submitted plan queued 17 nodes and the wait handed the turn back while the
+ * journal still showed every one of them ahead of it - an admitted plan owes its first dispatch, not a receipt - and the
+ * model spent the turns it was given on `emote` and on re-reading the same `in_flight_not_done`. The arm that did it read
+ * "nothing dispatched" as "nothing to wait for", which is true only of a read that names no active plan at all.
+ *
+ * So the conditions are the three that exist and `handedBackBy` names which one fired: the program settles
+ * (`program_settled`), player input or the preemption event behind it detaches the wait (`player_input`), or the wait's
+ * own bound runs out (`wait_bound`). A plan still owing a publication is not one of them.
  *
  * ## Why the wait is informed, not shortened
  *
@@ -133,6 +145,33 @@ export const PROGRAM_STATUS_WAIT_SETTLEMENTS: readonly ProgramStatusWaitSettleme
 );
 
 /**
+ * WHY a hold ended: the three facts that may end one, and there are no others.
+ *
+ * `PROGRAM_STATUS_WAIT_SETTLEMENT` says what the plan still owes while the hold goes on; this says what stopped the
+ * waiting. They are two questions and a caller deciding its next move asks both - "`n01` is `running`" and "the bound ran
+ * out" is a re-ask, the same node and "the plan settled" is a read of the outcome.
+ *
+ * MEASURED (`multiplayer-loop-dd3a784b`): a run whose plan was still queued got its turn back and could not tell "your
+ * plan finished" from "we stopped waiting for it", so it re-asked and spent the turn between the two on `emote`. One word
+ * for three facts is the defect; this is the three.
+ */
+export const PROGRAM_STATUS_WAIT_HAND_BACK = Object.freeze({
+  /** The read the hold ended on proved the program stopped: the settlement the hold existed to carry. */
+  programSettled: "program_settled",
+  /** Player input, or the preemption event behind it, detached the hold: the turn belongs to the player now. */
+  playerInput: "player_input",
+  /** The wait's OWN bound ended it: the window ran out, the total was reached, or the read named nothing left to renew. */
+  waitBound: "wait_bound",
+});
+
+export type ProgramStatusWaitHandBack =
+  (typeof PROGRAM_STATUS_WAIT_HAND_BACK)[keyof typeof PROGRAM_STATUS_WAIT_HAND_BACK];
+
+export const PROGRAM_STATUS_WAIT_HAND_BACKS: readonly ProgramStatusWaitHandBack[] = Object.freeze(
+  Object.values(PROGRAM_STATUS_WAIT_HAND_BACK),
+);
+
+/**
  * The plan an unfinished wait is waiting on: WHICH programme, WHICH node, and what would settle it.
  *
  * A wait that runs out says `active` and stops there, which leaves a caller exactly one informed move - wait again - and
@@ -176,6 +215,14 @@ export interface ProgramStatusWaitFacts extends ProgramStatusReadTerminality {
   readonly snapshotChanged: boolean;
   readonly unsettled: ProgramStatusWaitUnsettled | null;
   readonly detached?: boolean;
+  /**
+   * Which of the three facts stopped the hold (`PROGRAM_STATUS_WAIT_HAND_BACK`), projected in `settle` from the read it
+   * ended on and from the signal - never stated by the arm that returned.
+   *
+   * Absent only on an answer assembled where no hold ran (the submit echo, or a first read that already proved the
+   * settlement): there the enclosing answer says what happened and no wait had a reason to end.
+   */
+  readonly handedBackBy?: ProgramStatusWaitHandBack;
 }
 
 export interface ProgramStatusWaitOutcome<TResult> {
@@ -185,8 +232,9 @@ export interface ProgramStatusWaitOutcome<TResult> {
 
 /**
  * A wait bounded by the PLAN'S SILENCE instead of by the clock: hold until it settles, or until it has settled no node
- * for `silenceMs`. (A snapshot that froze with nothing in flight is handed back sooner - that is
- * `UNCHANGED_POLLS_BEFORE_EARLY_RETURN`'s arm, and it is a strict subset: with no node running, nothing can settle it.)
+ * for `silenceMs`. (A read that names no active program is handed back sooner - that is
+ * `UNCHANGED_POLLS_BEFORE_EARLY_RETURN`'s arm, and it is a strict subset: with no plan owing a publication, nothing can
+ * settle it.)
  *
  * <p>
  * THE TWO BOUNDS ANSWER TWO QUESTIONS, and telling them apart is the defect this exists for. A NUMBER is a duration the
@@ -305,27 +353,6 @@ const NODE_STATES_IN_FLIGHT: ReadonlySet<string> = new Set(["host_admitted", "ru
 const NODE_STATES_SETTLED: ReadonlySet<string> = new Set(
   BODY_PROGRAM_NODE_STATES.filter((state) => BODY_PROGRAM_NODE_STATE_VERDICTS[state] !== "moving"),
 );
-
-/**
- * Is every action this snapshot shows finished, with nothing dispatched and unsettled?
- *
- * `true` means no publication is owed, so an unchanged snapshot is the actionable "asking again will say the same"
- * fact. `false` means the Mod is holding an execution whose terminal receipt is still to come.
- */
-function hasNothingInFlight(payload: unknown): boolean {
-  if (typeof payload !== "object" || payload === null) return true;
-  const record = payload as Record<string, unknown>;
-  const snapshot = record.snapshot;
-  if (typeof snapshot !== "object" || snapshot === null) return true;
-  const nodes = (snapshot as Record<string, unknown>).nodes;
-  if (!Array.isArray(nodes)) return true;
-  return !nodes.some(
-    (node) =>
-      typeof node === "object" &&
-      node !== null &&
-      NODE_STATES_IN_FLIGHT.has((node as Record<string, unknown>).state as string),
-  );
-}
 
 /**
  * The nodes this payload shows SETTLED, by the journal's own id.
@@ -1340,13 +1367,16 @@ function planNodeTile(arguments_: PlanAnswerNode["arguments"]): Readonly<{ x: nu
  * issued **82 `program_status` calls with `waitMs` set, 2,084 s of requested waiting (34.7 min), and only 21 of them
  * (26%) reached a terminal state**. The model had learned to wait instead of polling and then treated the wait as work.
  *
- * The wait already knows whether anything happened - `snapshotChanged` is that fact - so spending the remaining bound
- * after several polls have seen nothing is spending the model's turn on news that cannot arrive. Two polls at the
- * 250 ms interval is half a second of ``no change`` while the caller's own bound may be thirty seconds.
+ * WHAT COUNTS IS THE POPULATION, and it is `unsettledProgramme` - the same reader the answer names its plan with: this
+ * arm fires only when the read says no active program still owes a publication, which is a frame that is not a plan (a
+ * request the Mod could not read) or a plan with nothing left to publish. Every state in which a plan owes SOMETHING -
+ * a dispatch for a queued node, a receipt for a dispatched one, a terminal state for a finished one - is outside it, so
+ * the arm can no longer hand back a plan that is merely earlier than the model expected. Measured
+ * (`multiplayer-loop-dd3a784b`): a plan admitted with 17 nodes queued came back after this arm's two seconds with its
+ * first node unstarted, and the turns that bought were spent on `emote`.
  *
- * The interval, not the bound, is what makes this safe: the journal publishes a node event per game-thread action, so a
- * plan that is DOING anything differs within a second. A plan still waiting on its first admission can stay identical
- * for longer, which is why the threshold is not one poll - the admitting Mod answers within a frame or not at all.
+ * The interval, not the bound, is what makes the remaining case safe: nothing a longer hold could learn is coming, and
+ * two polls at the 250 ms interval is half a second against a caller's own bound that may be thirty seconds.
  */
 const UNCHANGED_POLLS_BEFORE_EARLY_RETURN = 8;
 
@@ -1495,7 +1525,8 @@ export async function waitForTerminalProgramStatus<TResult>(
   let settledWhileHeld = 0;
   // The flag comes from the read AND the clock, not from the arm that returned. `settle` takes no terminality and no
   // "why it ended" argument, so no return arm can state either: a read that proved the plan stopped ended the wait on
-  // its settlement, and the ceiling is the clock having reached the total, which `holdDeadline` is the one statement of.
+  // its settlement, the ceiling is the clock having reached the total, which `holdDeadline` is the one statement of, and
+  // a detached signal is the caller being preempted. The three together are `handedBackBy`'s whole derivation.
   const settle = (result: TResult): ProgramStatusWaitOutcome<TResult> | PlanSettlementWaitOutcome<TResult> => {
     const readTerminality = programStatusTerminality(result);
     return Object.freeze({
@@ -1505,6 +1536,12 @@ export async function waitForTerminalProgramStatus<TResult>(
         unreadable: readTerminality.unreadable,
         snapshotChanged,
         unsettled: unsettledProgramme(result),
+        handedBackBy:
+          readTerminality.terminality === "terminal"
+            ? PROGRAM_STATUS_WAIT_HAND_BACK.programSettled
+            : effectiveSignal?.aborted === true
+              ? PROGRAM_STATUS_WAIT_HAND_BACK.playerInput
+              : PROGRAM_STATUS_WAIT_HAND_BACK.waitBound,
         ...(effectiveSignal === undefined
           ? {}
           : { detached: effectiveSignal.aborted && readTerminality.terminality !== "terminal" }),
@@ -1524,10 +1561,11 @@ export async function waitForTerminalProgramStatus<TResult>(
     if (programSnapshot(result) !== programSnapshot(previous)) {
       snapshotChanged = true;
       unchangedPolls = 0;
-    } else if (hasNothingInFlight(result)) {
-      // Only silence with nothing executing is the fact the caller cannot get by asking again. While an action is in
-      // flight the next publication is guaranteed to be its terminal receipt, so this poll is not evidence of a stall
-      // and must not spend the early return's allowance.
+    } else if (unsettledProgramme(result) === null) {
+      // The read names no active program owing a publication, which is the only silence a longer hold cannot resolve:
+      // nothing else in this frame can move, and asking again says the same. A plan with a queued node, a dispatched
+      // node or a finished one is OUTSIDE this arm - it owes a dispatch, a receipt or its own terminal state - so its
+      // next publication is guaranteed to come and only the bound, the settlement or the player may end the hold.
       unchangedPolls++;
     }
     if (settledNodes !== null)
@@ -1552,9 +1590,9 @@ export async function waitForTerminalProgramStatus<TResult>(
       if (deadline - now() > 0 && effectiveSignal?.aborted !== true) continue;
       return settle(result);
     }
-    // Nothing has moved for a while: hand back what is known NOW rather than what will still be known at the deadline.
-    // `snapshotChanged` tells the caller the same thing it would have told it thirty seconds later, and the run keeps
-    // its turn. The read is fresh, so the caller never receives a stale payload for this decision.
+    // The read names no active program: hand back what is known NOW rather than what will still be known at the
+    // deadline, because nothing here can renew it. `snapshotChanged` and `unreadable` say the same thing the deadline
+    // would have said. The read is fresh, so the caller never receives a stale payload for this decision.
     if (unchangedPolls >= UNCHANGED_POLLS_BEFORE_EARLY_RETURN) return settle(await readOnce());
     await sleepOrDetach(Math.min(remaining, PROGRAM_STATUS_POLL_INTERVAL_MS));
     const result = await readOnce();

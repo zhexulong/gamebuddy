@@ -10,6 +10,7 @@ import {
   MAX_PROGRAM_STATUS_WAIT_MS,
   planBatchAnswer,
   planNodeReasonDetail,
+  PROGRAM_STATUS_WAIT_HAND_BACKS,
   programStatusTerminality,
   waitForTerminalProgramStatus,
   withProgramStatusWaitSignal,
@@ -70,30 +71,132 @@ function active(nodeStates: readonly string[], eventHighWater = 0) {
   };
 }
 
-test("a plan that publishes nothing ends the wait early instead of spending the caller's whole bound", async () => {
-  // The measured cost this closes: 2026-10-30, 82 calls with `waitMs` set, 2,084 s of requested waiting, and only 21
-  // of them ever reached a terminal state. A wait that has read the same snapshot eight times already knows the answer
-  // the caller would get at the deadline.
-  //
-  // Nothing is in flight here: no action was dispatched, so no receipt can arrive until the Mod's own pump dispatches
-  // the first node - and measured over 1,205 admissions, that round trip is p90 200 ms. Two seconds of it is a stall.
+/**
+ * THE RULE: while the journal shows a plan with a node it has not settled, the hold keeps the turn.
+ *
+ * <p>
+ * MEASURED (`multiplayer-loop-dd3a784b`): a submitted plan queued 17 nodes and the wait came back two seconds later with
+ * the journal still showing every one of them ahead of it - `n01` had not even been dispatched. The arm that did it read
+ * "nothing dispatched" as "nothing to wait for", so an ADMITTED plan was handed back before its first step ran, and the
+ * turns the model was given went on `emote` and on re-reading the same `in_flight_not_done` between waves.
+ * </p>
+ *
+ * <p>
+ * The three facts that MAY end a hold are the settlement, the wait's own bound and player input
+ * (`PROGRAM_STATUS_WAIT_HAND_BACK`); a plan still owing a publication is none of them. This asserts the outcome rather
+ * than the arm that produced it: on the tree before this rule the call returns `active` at about 2,000 ms with the first
+ * node still queued.
+ * </p>
+ */
+test("a plan whose first node has not settled keeps the turn until it does", async () => {
   const clock = fakeTime();
-  let index = 0;
+  // The journal the Mod publishes for a plan it has accepted and not yet started: the publication still to come is the
+  // FIRST DISPATCH, which is the state `multiplayer-loop-dd3a784b` was in when its hold handed the turn back.
+  const queued = () => active(["awaiting_host_admission", "pending", "pending"]);
+  const settlesAtMs = 12_000;
   const outcome = await waitForTerminalProgramStatus(
-    async () => {
-      index++;
-      return active(["awaiting_host_admission"]);
-    },
-    active(["awaiting_host_admission"]),
+    async () =>
+      clock.now() < settlesAtMs
+        ? queued()
+        : {
+            code: "found",
+            snapshot: {
+              programId: "p1",
+              state: "succeeded",
+              nodes: [
+                { nodeId: "n1", state: "succeeded" },
+                { nodeId: "n2", state: "succeeded" },
+                { nodeId: "n3", state: "succeeded" },
+              ],
+            },
+          },
+    queued(),
     30_000,
     clock.now,
     async (milliseconds) => clock.advance(milliseconds),
   );
-  assert.equal(outcome.waited.terminality, "active");
-  assert.equal(outcome.waited.snapshotChanged, false, "nothing moved, and that is what it reports");
-  // Eight unchanged polls at the 250 ms interval, not the thirty seconds that were asked for.
-  assert.ok(clock.now() < 5_000, `returned after ${clock.now()} ms of a 30,000 ms bound`);
-  assert.ok(index >= 8 && index <= 12, `read ${index} times`);
+  assert.equal(
+    outcome.waited.terminality,
+    "terminal",
+    `the hold handed back at ${String(clock.now())} ms with the first node unstarted`,
+  );
+  assert.ok(
+    clock.now() >= settlesAtMs,
+    `held ${String(clock.now())} ms against a first step that settled at ${String(settlesAtMs)} ms`,
+  );
+  assert.equal(
+    outcome.waited.handedBackBy,
+    "program_settled",
+    "the settlement is what ended it, and the answer names it",
+  );
+  assert.equal(outcome.waited.unsettled, null, "and there is nothing left for a caller to wait on");
+});
+
+/**
+ * WHICH FACT ENDED THE HOLD: all three, with the population read out of the declaration.
+ *
+ * "The hold ended" was one word for three different facts, and they are three different next moves - read the outcome,
+ * wait again, answer the player. MEASURED (`multiplayer-loop-dd3a784b`) a run could tell none of them apart and re-asked
+ * after each. Every member of `PROGRAM_STATUS_WAIT_HAND_BACKS` is driven here, so a fourth member fails until it is.
+ */
+test("a hold names which of the three facts ended it", async () => {
+  const settledPlan = () => ({
+    code: "found",
+    snapshot: { programId: "p1", state: "succeeded", nodes: [{ nodeId: "n1", state: "succeeded" }] },
+  });
+  const settledClock = fakeTime();
+  const settled = await waitForTerminalProgramStatus(
+    async () => (settledClock.now() < 500 ? active(["running"]) : settledPlan()),
+    active(["running"]),
+    30_000,
+    settledClock.now,
+    async (milliseconds) => settledClock.advance(milliseconds),
+  );
+  assert.equal(
+    settled.waited.handedBackBy,
+    "program_settled",
+    "a settlement inside the bound is the program's fact, not the clock's",
+  );
+
+  // THE BOUND RAN OUT with the node still running: the wait's own fact, and the answer keeps it apart from the plan's.
+  const boundClock = fakeTime();
+  const expired = await waitForTerminalProgramStatus(
+    async () => active(["running"]),
+    active(["running"]),
+    1_000,
+    boundClock.now,
+    async (milliseconds) => boundClock.advance(milliseconds),
+  );
+  assert.equal(expired.waited.terminality, "active", "the plan did not stop, so the bound is what ended this hold");
+  assert.equal(expired.waited.handedBackBy, "wait_bound");
+
+  // PLAYER INPUT: the signal a turn detaches an active hold with.
+  const playerClock = fakeTime();
+  const controller = new AbortController();
+  const preempted = await withProgramStatusWaitSignal(controller.signal, () =>
+    waitForTerminalProgramStatus(
+      async () => active(["running"]),
+      active(["running"]),
+      { silenceMs: 6_000, holdMs: 90_000 },
+      playerClock.now,
+      async (milliseconds) => {
+        playerClock.advance(milliseconds);
+        controller.abort("player_interruption");
+      },
+    ),
+  );
+  assert.equal(preempted.waited.handedBackBy, "player_input");
+  assert.equal(preempted.waited.detached, true, "and it agrees with the field that already carried this fact");
+
+  const examined = [settled.waited.handedBackBy, expired.waited.handedBackBy, preempted.waited.handedBackBy].map(
+    (handBack) => String(handBack),
+  );
+  assert.deepEqual(
+    [...new Set(examined)].sort(),
+    [...PROGRAM_STATUS_WAIT_HAND_BACKS].sort(),
+    `the declaration names ${String(PROGRAM_STATUS_WAIT_HAND_BACKS.length)} ways a hold can end and this drove ` +
+      `${String(new Set(examined).size)}: ${examined.join(", ")}`,
+  );
 });
 
 /**
@@ -145,21 +248,27 @@ test("a running action that never settles spends the caller's bound instead of c
   assert.ok(clock.now() >= 30_000, `returned after ${clock.now()} ms of a 30,000 ms bound, with an action in flight`);
 });
 
-test("the early return still fires once the last action settles and nothing is in flight again", async () => {
-  // The early return is kept for exactly the case it was right about: silence with nothing executing. After the node
-  // settles the snapshot moves once, the counter restarts, and the next eight quiet polls end the wait.
+test("the hold ends early only for a read that names no active plan, because nothing can renew it", async () => {
+  // The one case the early return is still right about: the Mod answered a request it could not read, so every later poll
+  // says the same thing and the caller's whole bound would be spent on it. `unreadable` is the word that names it, and
+  // the hold still ends on a fact of its own - the bound - rather than on a claim about the plan.
   const clock = fakeTime();
-  const settlesAtMs = 1_000;
+  const unreadable = () => ({ code: "invalid_input", snapshot: null });
   const outcome = await waitForTerminalProgramStatus(
-    async () => active(clock.now() < settlesAtMs ? ["running", "pending"] : ["succeeded", "pending"]),
-    active(["running", "pending"]),
+    async () => unreadable(),
+    unreadable(),
     30_000,
     clock.now,
     async (milliseconds) => clock.advance(milliseconds),
   );
-  assert.equal(outcome.waited.terminality, "active");
-  assert.equal(outcome.waited.snapshotChanged, true, "the settle was reported as movement");
-  assert.ok(clock.now() < 30_000, `returned after ${clock.now()} ms`);
+  assert.equal(outcome.waited.terminality, "unknown", "a read that proves nothing is not a running plan");
+  assert.equal(outcome.waited.unreadable, "invalid_input");
+  assert.ok(clock.now() < 5_000, `returned after ${String(clock.now())} ms of a 30,000 ms bound`);
+  assert.equal(
+    outcome.waited.handedBackBy,
+    "wait_bound",
+    "the wait's own bound ended it: there was nothing else left to wait for",
+  );
 });
 
 test("a plan that IS moving is still waited for to the deadline", async () => {
@@ -584,19 +693,19 @@ test("every return arm of the wait reports what its own read said", async () => 
     },
     {
       arm: 2,
-      label: "eight quiet polls, and the ninth read finished the plan",
+      label: "eight quiet polls on a read that names no active plan, and the ninth read finished one",
       waitMs: 30_000,
-      first: active(["awaiting_host_admission"]),
-      answer: (read) => (read < 9 ? active(["awaiting_host_admission"]) : settledPlan()),
+      first: unreadablePlan(),
+      answer: (read) => (read < 9 ? unreadablePlan() : settledPlan()),
       reads: 9,
       sleeps: 8,
     },
     {
       arm: 2,
-      label: "eight quiet polls, and the ninth read is an answer nobody can classify",
+      label: "eight quiet polls, and the ninth read is still an answer nobody can classify",
       waitMs: 30_000,
-      first: active(["awaiting_host_admission"]),
-      answer: (read) => (read < 9 ? active(["awaiting_host_admission"]) : unreadablePlan()),
+      first: unreadablePlan(),
+      answer: () => unreadablePlan(),
       reads: 9,
       sleeps: 8,
     },
