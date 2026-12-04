@@ -104,6 +104,24 @@ test("the refusal count walks the run's own runtime-root and counts both spellin
   }
 });
 
+test("a streak reports the distinct causes its own details name", () => {
+  // MEASURED 2026-12-04 (multiplayer-loop-daac2b6a): twelve consecutive water_crop refusals under
+  // crop_target_unavailable, every one of them reason=crop_already_watered - so the reading has to name the cause, or a
+  // reader hunts the wrong blocker.
+  const receipts = Array.from({ length: 12 }, () =>
+    Object.freeze({
+      actionId: "water_crop",
+      state: "rejected",
+      reasonCode: "crop_target_unavailable",
+      detail: "target=52,32;reason=crop_already_watered;remedy=reobserve_the_target_family",
+      atMs: 0,
+    }),
+  );
+  const streak = longestRepeatStreak(receipts);
+  assert.equal(streak.length, 12);
+  assert.deepEqual([...streak.causes], ["crop_already_watered"]);
+});
+
 test("a run with no readable timeline is blocked, never passed", () => {
   const dir = mkdtempSync(join(tmpdir(), "tool-loop-empty-"));
   try {

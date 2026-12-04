@@ -43,6 +43,7 @@ export function readReceipts(runDir) {
         actionId: String(payload.actionId ?? ""),
         state: String(payload.state ?? ""),
         reasonCode: typeof payload.reasonCode === "string" ? payload.reasonCode : null,
+        detail: typeof payload.evidence?.detail === "string" ? payload.evidence.detail : null,
         atMs: Number.isFinite(event.atMs) ? event.atMs : null,
       }),
     );
@@ -56,9 +57,16 @@ export function readReceipts(runDir) {
  * A success RESETS the streak for its own action: a plan that tried four ways, worked, and then met the blocker again
  * later is two episodes, and calling that a loop would punish the very recovery the contract asks for.
  */
+/** The cause a refusal's own detail names ("reason=crop_already_watered"), or null when it names none. */
+export function namedCause(receipt) {
+  const detail = typeof receipt.detail === "string" ? receipt.detail : "";
+  const match = /\breason=([^;\s]+)/u.exec(detail);
+  return match === null ? null : match[1];
+}
+
 export function longestRepeatStreak(receipts) {
   const streaks = new Map();
-  let worst = Object.freeze({ actionId: null, reasonCode: null, length: 0 });
+  let worst = Object.freeze({ actionId: null, reasonCode: null, length: 0, causes: Object.freeze([]) });
   for (const receipt of receipts) {
     if (receipt.state === "succeeded") {
       // A SUCCESS RESETS EVERY REASON CODE THAT ACTION CARRYED: the keys are `action\u0000code`, so the action's whole
@@ -69,10 +77,18 @@ export function longestRepeatStreak(receipts) {
     }
     if (receipt.reasonCode === null || TERMINAL_CODES.includes(receipt.reasonCode)) continue;
     const key = `${receipt.actionId}\u0000${receipt.reasonCode}`;
-    const length = (streaks.get(key) ?? 0) + 1;
-    streaks.set(key, length);
-    if (length > worst.length)
-      worst = Object.freeze({ actionId: receipt.actionId, reasonCode: receipt.reasonCode, length });
+    const seen = streaks.get(key) ?? { length: 0, causes: new Set() };
+    seen.length += 1;
+    const cause = namedCause(receipt);
+    if (cause !== null) seen.causes.add(cause);
+    streaks.set(key, seen);
+    if (seen.length > worst.length)
+      worst = Object.freeze({
+        actionId: receipt.actionId,
+        reasonCode: receipt.reasonCode,
+        length: seen.length,
+        causes: Object.freeze([...seen.causes].sort()),
+      });
   }
   return worst;
 }
