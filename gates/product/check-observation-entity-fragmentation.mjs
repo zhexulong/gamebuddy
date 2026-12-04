@@ -8,7 +8,7 @@
  * a family that asks WHERE a pot may go is declared as a placement site rather than grouped with the object.
  * Population is derived from `protocol/bridge-v1.schema.json`. Exit 0 when clean, 1 on fragmentation findings, 2 when blocked.
  */
-// red-proof: `841bc4a3` reports `entity_split_across_action_families:crop` naming `cropTargets,harvestTargets,scytheCropTargets`
+// red-proof: history `841bc4a3` reports `entity_split_across_action_families:crop` naming `cropTargets,harvestTargets,scytheCropTargets`
 //   -> exit 1. The three groups it named after that (`hoe_dirt`, `tree`, and the crab pot's object/placement split) are
 //   closed today, so the falsifier proves the whole rule on synthetic schema fragments instead
 //   (`gates/product/check-observation-entity-fragmentation.test.mjs`).

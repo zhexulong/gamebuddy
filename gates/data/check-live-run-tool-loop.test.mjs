@@ -1,3 +1,4 @@
+// red-proof: inject a synthetic run root whose refusals repeat one code past the ceiling -> exit 1 naming the streak; a run diffing a committed baseline -> exit 1 naming the field; and a receipt answering a wild twig with a player-fixture action -> `natural_litter_is_never_answered_with_a_player_fixture_action` failed around the offender
 import assert from "node:assert/strict";
 import { mkdtempSync, rmSync, writeFileSync, mkdirSync } from "node:fs";
 import { tmpdir } from "node:os";

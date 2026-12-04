@@ -18,7 +18,12 @@
  *   5. WHAT IT CANNOT CHECK IS REPORTED. A row type whose producer this gate cannot find is `not_measured:<reason>`, and
  *      a tree with no row type at all is blocked (exit 2) rather than green.
  *
- * red-proof: inject  `"health": {"const": 1}` on `treeChopSourceTarget` -> `observation_fact_pinned_to_a_constant`
+ * red-proof: inject  `{
+          "description": "Durability left out of a mature tree's 10. A tree is felled at <= 0, and an axe swing removes 1 or more, so this is a reading of one tree rather than a flag.",
+          "type": "number",
+          "minimum": 0,
+          "maximum": 10
+        }` on `treeChopSourceTarget` -> `observation_fact_pinned_to_a_constant`
  *   naming `treeChopSourceTargets:health` (this suite)
  * red-proof: inject  `crabPot.bait.Value.Stack` where the bait RESULT producer passes the literal `1` ->
  *   `observation_fact_pinned_to_a_constant` naming `baitCrabPotResultTargets:baitStack` (this suite)
@@ -98,7 +103,7 @@ test("a const the producer does not enforce is named, whatever the family publis
     `"health": {
           "description": "Durability left out of a mature tree's 10. A tree is felled at <= 0, and an axe swing removes 1 or more, so this is a reading of one tree rather than a flag.",
           "type": "number",
-          "exclusiveMinimum": 0,
+          "minimum": 0,
           "maximum": 10
         }`,
     `"health": {
@@ -108,7 +113,12 @@ test("a const the producer does not enforce is named, whatever the family publis
   const { violations } = auditObservationPinning({ root });
   assert.deepEqual(
     violations.map((violation) => violation.code),
-    ["observation_fact_pinned_to_a_constant:treeChopSourceTargets:health"],
+    [
+      "observation_fact_pinned_to_a_constant:treeChopSourceTargets:health",
+      // AND the row it pinned: with the five tree facts deleted, `tileAreaRow` answers for a tree carrying none of them,
+      // which is the second half of the same defect.
+      "observation_row_reduces_an_object_to_a_category:tileAreaRow:Tree:health",
+    ],
     `the shipped pin must be red on its own: ${JSON.stringify(violations)}`,
   );
   assert.match(violations[0].detail, /tree\.health/u, "the refusal names the engine fact the producer puts there");
@@ -156,8 +166,7 @@ test("the shipped wire is RED: a tree reduced to a category, and four pins its p
     .sort();
   assert.deepEqual(unanswerable, [
     "observation_row_reduces_an_object_to_a_category:tileAreaRow:Tree:hasMoss",
-    "observation_row_reduces_an_object_to_a_category:tileAreaRow:Tree:stump",
-    "observation_row_reduces_an_object_to_a_category:tileAreaRow:Tree:tapped",
+    "observation_row_reduces_an_object_to_a_category:tileAreaRow:Tree:health",
   ]);
   const pinned = violations
     .map((violation) => violation.code)

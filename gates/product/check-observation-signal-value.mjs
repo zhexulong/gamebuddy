@@ -12,7 +12,7 @@
  */
 // source-invariant: `game-world-vocabulary.ts` and `fact-brief.ts` declare `PER_TURN_OMITTED_TARGET_FAMILIES`, `WORLD_STATE_EMPTY_SUMMARY_FAMILIES`, `NAMED_ENTITY_ROW_FAMILIES`, and render logic; inspecting AST declarations + call sites guarantees these policies are wired without waiting for `host/dist-test`.
 // source-expiry: if per-turn world-state composition moves to a schema-driven view-model generator, migrate this gate to judge that generator directly.
-// red-proof: pre-fix HEAD (`TARGET_FAMILY_LABELS` in `<world-state>` with `*ResultTargets`, non-spatial menus, `colorTargets`, unbounded `这一带没有`, `kind`-gated `rowDisplayName`, and `全都要看用 stardew_observe`) exits 1 with concrete findings (also verified by `gates/product/check-observation-signal-value.test.mjs`).
+// red-proof: history pre-fix HEAD (`TARGET_FAMILY_LABELS` in `<world-state>` with `*ResultTargets`, non-spatial menus, `colorTargets`, unbounded `这一带没有`, `kind`-gated `rowDisplayName`, and `全都要看用 stardew_observe`) exits 1 with concrete findings (also verified by `gates/product/check-observation-signal-value.test.mjs`).
 
 export const gateDeclaration = {
   id: "check-observation-signal-value",

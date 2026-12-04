@@ -1,3 +1,4 @@
+// red-proof: history `multiplayer-loop-13221e7b` at 602 s: `sweep_scythe answered twig with remove_placed_item` -> the litter route check fails and names both
 import assert from "node:assert/strict";
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";

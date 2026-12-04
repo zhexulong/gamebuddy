@@ -1,4 +1,11 @@
 /**
+// red-proof: history a finished run whose receipts repeat one refusal code past the ceiling whose receipts repeat one refusal code past the ceiling -> exit 1 naming the
+//   streak (`move_to_tile:path_blocked_by_character x10 · ceiling 5`), measured on
+//   `multiplayer-loop-13221e7b`; a run whose session files refuse a plan for adding no node -> exit 1 naming the
+//   file; and the litter route, measured on the same run at 602 s: `sweep_scythe answered twig with
+//   remove_placed_item` -> exit 1 with the litter and the clearer named
+// source-invariant: a run directory is read as the Mod wrote it - receipts from `trace/*.jsonl` and session files from the runtime root - so the gate's population is whatever that run produced, never a list in this file
+// source-expiry: when the runner publishes a typed refusal ledger, read that instead of parsing `trace/*.jsonl` and this declaration retires with the parsing
  * The tool-loop gate: a run that keeps failing the same way, at the same thing, must stop.
  *
  * WHY (measured 2026-12-04, `multiplayer-loop-dd3a784b`). A submitted plan queued seventeen nodes that all died with
@@ -218,6 +225,7 @@ if (!executedAsCommand) {
     runDir,
     status,
     receiptsExamined: reading.receipts ?? 0,
+    examined: reading.receipts ?? 0,
     refusalsExamined: reading.refusals ?? 0,
     longestStreak: reading.streak ?? null,
     checks: reading.checks ?? [],

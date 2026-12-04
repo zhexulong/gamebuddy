@@ -1,4 +1,6 @@
 #!/usr/bin/env node
+// source-invariant: the published field list comes from the wire schema's own `$defs` and the renderer list from the vocabulary's declarations, so a family added tomorrow joins the population without this file changing
+// source-expiry: when the vocabulary declares its rendered fields as data (`ROW_FAMILY_FIELDS`), read that map instead
 /**
  * Every field this tree PUBLISHES on a target row must reach the sparse `物体 状态` prose the model reads.
  *

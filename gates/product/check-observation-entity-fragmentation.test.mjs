@@ -1,4 +1,4 @@
-// red-proof: `841bc4a3`'s schema shows `entity_split_across_action_families:crop` (`cropTargets,harvestTargets,scytheCropTargets`), while consolidating `crop` resolves that group; today's schema names `hoe_dirt` and `tree` and no `crop`, and a returning second crop family reds by name (`gates/product/check-observation-entity-fragmentation.test.mjs`).
+// red-proof: history `841bc4a3`'s schema shows `entity_split_across_action_families:crop` (`cropTargets,harvestTargets,scytheCropTargets`), while consolidating `crop` resolves that group; today's schema names `hoe_dirt` and `tree` and no `crop`, and a returning second crop family reds by name (`gates/product/check-observation-entity-fragmentation.test.mjs`).
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";

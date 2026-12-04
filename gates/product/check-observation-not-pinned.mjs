@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+// red-proof: inject a row pinned into the static projection -> `observation_row_pinned`; the case is in the gate's own test file, which pins and then clears it
 /**
  * The gate for "an observation contract that pins a VARIABLE engine fact to a constant, or a row that reduces a rich
  * object to a category" - the defect family one wrong `"const"` belongs to.

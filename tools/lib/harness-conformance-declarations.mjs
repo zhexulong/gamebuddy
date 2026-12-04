@@ -465,6 +465,36 @@ export const GATES_WITH_FALSIFIER = Object.freeze([
 
 export const GATES_WITHOUT_FALSIFIER = Object.freeze([
   {
+    gate: "check-live-run-tool-loop.mjs",
+    reason:
+      "prints its reading as lines (`streaks examined 2 · loop 5 · few 4`) for `--self-check` and a `{gate," +
+      "checks[]}` report only for a finished run directory, which the default run does not have, so a green" +
+      "conformance run would say nothing about the ceiling. Its falsifier is" +
+      "`tools/check-live-run-tool-loop.test.mjs` (`test:live-run-tool-loop` together with" +
+      "`live-run-litter-route.test.mjs`): a synthetic run root whose refusals repeat one code past the ceiling (red," +
+      "naming the streak), a run diffing a committed baseline (red, naming the field), and the litter route read from" +
+      "the surface's own `worldObjectTargets` family - the shape `multiplayer-loop-13221e7b` printed at 602 s" +
+      "(`sweep_scythe answered twig with remove_placed_item`)",
+  },
+  {
+    gate: "check-stardew-row-rendering.mjs",
+    reason:
+      "prints `stardew_row_rendering examined=38 rendered=38 findings=0` as a line rather than a `{gate, checks[]}`" +
+      "report, so its falsifier has to be named: `gates/stardew/check-stardew-row-rendering.test.mjs` drives a" +
+      "synthetic vocabulary whose renderer skips a published field" +
+      "(`field_published_but_never_rendered:<family>.<field>`) and a synthetic schema whose `$defs` row declares a" +
+      "multi-valued `kind` no renderer reads (`polymorphic_kind_not_rendered:<family>.<field>`), then reads the same" +
+      "tree clean",
+  },
+  {
+    gate: "check-observation-not-pinned.mjs",
+    reason:
+      "prints its census as lines (`observation consts examined N · row types examined M · engine facts examined K`)" +
+      "and its verdict as a sentence, so it belongs here rather than in the self-report table. Its falsifier is" +
+      "`gates/product/check-observation-not-pinned.test.mjs`, which pins a row into the static projection and reads" +
+      "`observation_row_pinned` back before clearing it",
+  },
+  {
     gate: "check-paired-run-locale.mjs",
     reason:
       "its rule is about ONE finished run, so its default run has nothing to examine: it says `status: not_measured`" +
@@ -695,23 +725,28 @@ export const GATES_WITHOUT_FALSIFIER = Object.freeze([
   { gate: "check-scope-references.mjs", reason: "static source gate; falsifier in its test" },
   {
     gate: "check-model-tool-text-efficiency.mjs",
-    reason: "static AST gate over tool bounds, row boilerplate, and description budgets; falsifier in check-model-tool-text-efficiency.test.mjs",
+    reason:
+      "static AST gate over tool bounds, row boilerplate, and description budgets; falsifier in check-model-tool-text-efficiency.test.mjs",
   },
   {
     gate: "check-observation-selection-parity.mjs",
-    reason: "static AST parity gate over game-world-vocabulary row renderers; falsifier in check-observation-selection-parity.test.mjs",
+    reason:
+      "static AST parity gate over game-world-vocabulary row renderers; falsifier in check-observation-selection-parity.test.mjs",
   },
   {
     gate: "check-observation-signal-value.mjs",
-    reason: "static schema + AST gate enforcing spatial signal value, concrete entity displayName preservation, and bounded empty summaries; falsifier in check-observation-signal-value.test.mjs",
+    reason:
+      "static schema + AST gate enforcing spatial signal value, concrete entity displayName preservation, and bounded empty summaries; falsifier in check-observation-signal-value.test.mjs",
   },
   {
     gate: "check-observation-entity-fragmentation.mjs",
-    reason: "static schema fragmentation gate detecting single game entities split across multiple action-affordance families; falsifier in check-observation-entity-fragmentation.test.mjs",
+    reason:
+      "static schema fragmentation gate detecting single game entities split across multiple action-affordance families; falsifier in check-observation-entity-fragmentation.test.mjs",
   },
   {
     gate: "check-input-writer-authority.mjs",
-    reason: "static AST owner gate for runtime prompt writers per design/input-authority.md; falsifier in check-input-writer-authority.test.mjs",
+    reason:
+      "static AST owner gate for runtime prompt writers per design/input-authority.md; falsifier in check-input-writer-authority.test.mjs",
   },
   {
     gate: "check-prompt-input-duplication.mjs",
