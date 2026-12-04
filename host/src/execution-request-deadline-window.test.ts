@@ -244,18 +244,24 @@ test("falsifier: a declared window of 300 s is admitted to 300 s, not to 60", ()
 });
 
 test("falsifier: an action the declaration does not carry is refused, never capped at 60 s", () => {
-  const { travel: _travel, ...withoutTravel } = EXECUTION_REQUEST_DEADLINE_WINDOWS;
-  assert.equal(declaredDeadlineWindow(withoutTravel, "travel"), null, "an undeclared action has no window");
+  // `travel` retired into `enter_exit`, so the id this case was written on is now an id the declaration genuinely does not carry -
+  // which is exactly the precondition the falsifier needs. The admitted-half assertion moved to a declared action so it still says
+  // "the refusal above is the absent window, not a rule about this request".
   assert.equal(
-    verdictFor("travel", NOW + 60_000, withoutTravel),
+    declaredDeadlineWindow(EXECUTION_REQUEST_DEADLINE_WINDOWS, "travel"),
+    null,
+    "an undeclared action has no window",
+  );
+  assert.equal(
+    verdictFor("travel", NOW + 60_000),
     "invalid_deadline",
     "60 s is exactly the ordinary window, and an undeclared action must not be admitted to it by inheritance",
   );
-  assert.equal(verdictFor("travel", NOW, withoutTravel), "invalid_deadline", "not even a deadline of \u201cnow\u201d");
+  assert.equal(verdictFor("travel", NOW), "invalid_deadline", "not even a deadline of \u201cnow\u201d");
   assert.equal(
-    verdictFor("travel", NOW, EXECUTION_REQUEST_DEADLINE_WINDOWS),
+    verdictFor("enter_exit", NOW),
     null,
-    "and the same request under the real declaration is admitted, so the refusal above is the absent window",
+    "and the same request under a declared action is admitted, so the refusal above is the absent window",
   );
 });
 
