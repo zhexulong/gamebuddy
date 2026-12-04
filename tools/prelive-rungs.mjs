@@ -24,6 +24,7 @@
  */
 export const L0_GATES = Object.freeze([
   "gates/product/check-catalog-fact-ownership.mjs",
+  "gates/meta/check-git-config-sane.mjs",
   "gates/stardew/audit-stardew-discovery-channels.mjs",
   // The consumer side of the same question: discovery asks whether the chain from the Mod to the tool description is
   // complete, and this one asks whether the model can ASK about the family at all - a description that names a family

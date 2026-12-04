@@ -121,6 +121,13 @@ export const GATES_WITH_FALSIFIER = Object.freeze([
   // a count, and the CLI over a throwaway root goes blocked (no baseline) -> `--update` -> green -> red for a new silent
   // gate and red again for a baseline row whose finding is gone.
   "check-gate-populations.mjs",
+  // Prints `git_config_keys examined N · findings M` with the key and the fix command on every finding, so its default
+  // run is the report this suite reads. Its falsifier is the `--self-check` shape: a shared config pinning core.worktree at
+  // an alternate index directory and a literal core.bare=true are reported by name, the healthy and absent readings stay
+  // clean, and each finding prints the command that clears it (gates/meta/check-git-config-sane.test.mjs). That is the
+  // inject case: this repository has been in both states three times in one session, and both states make every git
+  // command answer "must be run in a work tree".
+  "check-git-config-sane.mjs",
   // Prints `artefacts examined N · with a declared producer M · undeclared K · reproduced R · not re-derived D` plus a
   // single-entry `checks[]` verdict whose last entry is the reproduction ratchet, so its default run is the report this
   // suite reads. Its falsifier is tools/check-generated-artifact-reproducibility.test.mjs: dropping the `inputs/`
