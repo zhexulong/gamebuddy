@@ -2210,10 +2210,10 @@ export async function runPairedLiveRun({
   };
 
   // WHICH SESSION DELIVERED EACH FACT. S4's census measured two `multiplayer_chat` facts after the boundary with `observes:0` and no receipt, and the difference between "the line reached the
-  // session that replaced the old one" and "it was the old session's tail" is exactly what decides where the turn was lost. Every fact is counted under the generation it arrived in.
   const presentationPieces = [];
   const turnsSeen = [];
   let lastTurnStartedAtMs = startedAtMs;
+  let playerLineDispatchedAtMs = null;
   const onCompanionTextPresented = (text, locale) => {
     if (typeof text !== "string") return;
     const trimmed = text.replace(/^(?:&nbsp;|<br\s*\/?>|\s)+|(?:&nbsp;|<br\s*\/?>|\s)+$/giu, "").trim();
@@ -2226,8 +2226,17 @@ export async function runPairedLiveRun({
       runStartedAtMs: startedAtMs,
       turnStartedAtMs: lastTurnStartedAtMs,
     });
+    const answersAPlayerLine =
+      playerLineDispatchedAtMs !== null && committedAtMs - playerLineDispatchedAtMs <= COMPANION_TURN_WAIT_MS;
+    if (answersAPlayerLine) playerLineDispatchedAtMs = null;
     presentationPieces.push(
-      Object.freeze({ index: presentationPieces.length, text: trimmed, locale, ...described.piece }),
+      Object.freeze({
+        index: presentationPieces.length,
+        text: trimmed,
+        locale,
+        answersAPlayerLine,
+        ...described.piece,
+      }),
     );
     if (turnsSeen.at(-1) !== trimmed) turnsSeen.push(trimmed);
     timeline({
@@ -2299,6 +2308,7 @@ export async function runPairedLiveRun({
     const { armed, stepId, textLength, mark, exchangeId } = armCompanionSpeech(allocation);
     if (!armed.ok)
       return { turns: [], produced: [], timedOut: true, speak: Object.freeze({ ok: false, reason: armed.reason }) };
+    playerLineDispatchedAtMs = now();
     const settled = await waitForCompanionDispatch({
       receipts,
       fromIndex: mark,
@@ -3500,9 +3510,8 @@ export async function runPairedLiveRun({
       ` gates=[${dayReports.flatMap((report) => report.gates).join(",")}]`,
   );
 
-  // The fixture is done arming. Sealing is what lets the Host player's channel end quietly once its last step settles,
-  // instead of polling a document nobody will append to for the rest of the process. A launch with no arm has nothing to
-  // seal, and its own `not_configured` line was already printed by the slice that needed it.
+  // The fixture is done arming: sealing lets the Host player's channel end when its last step settles (see
+  // `sealHostPlayerScript`), and a launch with no arm has nothing to seal.
   sealHostPlayerScript(hostPlayerScript);
 
   const observedEvents = observedEventsFromWorld(worldFacts);
@@ -3514,21 +3523,12 @@ export async function runPairedLiveRun({
       observationMeasurement: "not_applicable_paired_mode",
     },
   });
-  // THE DAYS ARE PART OF THE VERDICT, not commentary beside it: a run whose four slices passed while both days missed the
-  // schedule`s own purpose reported `passed`, which is the exact false green (`some(any 1 action)` had the same shape) this phase
-  // exists to remove. Measured 2026-11-27: `days=[1:…:not_achieved,2:…:not_achieved]` printed beside `state=passed`.
   const dayFailure =
     dayReports.find((report) => report.endedBy === "clock_did_not_advance") ??
     dayReports.find((report) => report.accepted !== true) ??
     null;
-  // A GATE THAT FAILED FAILS THE RUN. The gates are the run`s own questions asked and judged on the clock (`turn-initiative-split`
-  // failed with `companion_took_no_stance` on 2026-11-27 while the four slices passed), and a criterion the run asked for and lost is
-  // not commentary beside a green result.
-  // A GATE'S CODE CARRIES THE WEIGHT, not the gate's own fail bit (see `gate-severity.mjs` for the history).
-  // `turn-weekly-report-refused` failed a run for
-  // `companion_wrote_it_as_a_list`, an ADVISORY preference about how she lays out an answer, while the player's actual
-  // complaint in that gate - a line the bubble cannot draw - stays blocking. A preference the run asked for and did not
-  // get is recorded and published (`advisoryGates`), and it does not overturn a run whose blocking questions all passed.
+  // A FAILED GATE FAILS THE RUN, BY THE WEIGHT ITS OWN CODE DECLARES (`gate-severity.mjs` holds the history and the rule):
+  // advisory readings are published and do not overturn a run, blocking ones do, and one the run could not judge is neither.
   const gateWeights = gateWeightsFrom(dialogueResults);
   const failedGate =
     gateWeights.failed === null

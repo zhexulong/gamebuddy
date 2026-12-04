@@ -317,6 +317,9 @@ export function deliveredBubbles(result) {
     index: typeof piece?.index === "number" ? piece.index : index,
     atMs: typeof piece?.atMs === "number" && Number.isFinite(piece.atMs) ? piece.atMs : null,
     text: typeof piece?.text === "string" ? piece.text : "",
+    // WHICH BUBBLES CAME BACK FROM A LINE THE PLAYER SAID. The paired bundle publishes this per piece
+    // (`readings.presentationDelivery.pieces`); a bundle that predates it has no answer here, which reads as false.
+    answersAPlayerLine: piece?.answersAPlayerLine === true,
   }));
 }
 
@@ -331,10 +334,23 @@ export function deliveredBubbles(result) {
 export function bubbleGaps(result, bubbles) {
   const placed = bubbles.filter((bubble) => bubble.atMs !== null);
   const gaps = [];
-  for (let index = 1; index < placed.length; index += 1) gaps.push(placed[index].atMs - placed[index - 1].atMs);
+  // A REPLY IS NOT A CADENCE. Measured 2026-12-04 (`multiplayer-loop-dd3a784b`): 38 gaps, median 37 745 ms, and one pair at
+  // 2 003 ms that were two answers to two player lines - the pair failed the run as `speech_is_not_a_metronome:2003`.
+  // A gap whose LATER bubble answered a player line is the latency of an answer, so it is counted beside the cadence
+  // rather than in it, and the reading prints how many it set aside.
+  let replyGaps = 0;
+  for (let index = 1; index < placed.length; index += 1) {
+    const gap = placed[index].atMs - placed[index - 1].atMs;
+    if (placed[index].answersAPlayerLine === true) {
+      replyGaps += 1;
+      continue;
+    }
+    gaps.push(gap);
+  }
   const published = result?.presentation?.speechFrequency?.shortestGapMs;
   return {
     gaps,
+    replyGaps,
     placed: placed.length,
     publishedShortestGapMs: typeof published === "number" && Number.isFinite(published) ? published : null,
   };
@@ -387,6 +403,7 @@ export function readMetronome({
   bubbles,
   published = null,
   gapsArePopulation = true,
+  replyGaps = 0,
 }) {
   if (gaps === null || gaps.length === 0)
     return {
@@ -422,6 +439,9 @@ export function readMetronome({
         ? " - no two bubbles arrived closer than the floor"
         : ` - ${String(under)} of this run's bubbles arrived less than ${String(floorMs)} ms after the one before: the ` +
           "cadence the card's 不报进度 family forbids") +
+      (replyGaps > 0
+        ? ` · ${String(replyGaps)} gap(s) set aside as answers to a player line, which are latency and not cadence`
+        : "") +
       disagreement,
     gapMs: shortest,
     floorMs,
@@ -588,14 +608,29 @@ function pairedRunChecks(runDir) {
       ],
       blocked: "paired_report_carries_no_measured_cadence",
     };
-  // The report publishes the SHORTEST gap rather than every gap, so that one gap is what the floor grades - and the sentence
-  // says so, because "1 of 1 gaps" described a run with nineteen.
-  const metronome = readMetronome({
-    gaps: [cadence.shortestGapMs],
-    bubbles: cadence.bubbles,
-    published: cadence.shortestGapMs,
-    gapsArePopulation: false,
-  });
+  // THE WHOLE POPULATION WHEN THE BUNDLE PUBLISHES IT. `readings.presentationDelivery.pieces` is that population, one entry
+  // per bubble with its own moment and whether it answered a player line, so the floor is graded over real gaps instead of
+  // over the one number the run chose to publish ("1 of 1 gaps" described a run with nineteen).
+  const measured = bubbleGaps(
+    { presentation: { pieces: report?.readings?.presentationDelivery?.pieces } },
+    deliveredBubbles({ presentation: { pieces: report?.readings?.presentationDelivery?.pieces } }),
+  );
+  const metronome =
+    measured.gaps.length > 0
+      ? readMetronome({
+          gaps: measured.gaps,
+          bubbles: cadence.bubbles,
+          published: cadence.shortestGapMs,
+          gapsArePopulation: true,
+          replyGaps: measured.replyGaps,
+        })
+      : readMetronome({
+          gaps: [cadence.shortestGapMs],
+          bubbles: cadence.bubbles,
+          published: cadence.shortestGapMs,
+          gapsArePopulation: false,
+          replyGaps: measured.replyGaps,
+        });
   // TWO DENOMINATORS, CROSS-CHECKED. `cadence.bubbles` counts every piece that carries an absolute moment, and
   // `presentationDelivery.examined` counts the pieces the presentation port committed; a refused fragment can make them differ.
   // Measured 2026-12-01 (reviewer on 8300dcdbb): the gate graded one number and never asked whether the other agreed, so a report

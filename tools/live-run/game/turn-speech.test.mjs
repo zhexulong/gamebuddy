@@ -4,7 +4,7 @@ import { dirname, join, resolve } from "node:path";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
 
-import { attributeTurnSpeech, bubbleFragment, readBubbleCadence } from "./turn-speech.mjs";
+import { attributeTurnSpeech, bubbleFragment, readBubbleCadence, readDeliveredBubbles } from "./turn-speech.mjs";
 
 const piece = (text) => Object.freeze({ text });
 
@@ -51,7 +51,10 @@ test("a piece committed before the first turn's start is the first turn's, not n
 // population: `round98`'s promise was charged with no hour at all, and `null` (nobody recorded when) must stay distinct
 // from an index that simply did not line up.
 test("each line carries the moment the player was shown it, and an unclocked piece says so", () => {
-  const timed = [{ index: 0, text: "这就睡", atMs: 1795000000000 }, { index: 1, text: "都十二点了", atMs: 1795000600000 }];
+  const timed = [
+    { index: 0, text: "这就睡", atMs: 1795000000000 },
+    { index: 1, text: "都十二点了", atMs: 1795000600000 },
+  ];
   const attributed = attributeTurnSpeech([{ spokenFromIndex: 0 }], timed);
   assert.deepEqual(attributed[0].spokenAtMs, [1795000000000, 1795000600000]);
   // A REFUSED BUBBLE IS NOT A LINE, SO ITS CLOCK IS NOT ONE EITHER: the two arrays stay index-aligned with each other.
@@ -98,23 +101,29 @@ test("an unspoken piece is dropped from the lines but still occupies its index",
 const ROUND89_FRAGMENT_BUBBLE = "b 十五包防风草种子到手，兜里还剩七百六。回农场把它们都点进地里去。";
 
 test("a bubble that carries a fragment is refused by name instead of being counted as her speech", () => {
-  const attributed = attributeTurnSpeech([{ spokenFromIndex: 0 }], [
-    Object.freeze({ index: 0, text: ROUND89_FRAGMENT_BUBBLE, locale: "zh-CN" }),
-  ]);
+  const attributed = attributeTurnSpeech(
+    [{ spokenFromIndex: 0 }],
+    [Object.freeze({ index: 0, text: ROUND89_FRAGMENT_BUBBLE, locale: "zh-CN" })],
+  );
   assert.deepEqual(attributed[0].spokenLines, [], "the bubble is not read as a line she spoke");
   assert.deepEqual(
     attributed[0].refusedBubbles,
     [{ index: 0, code: "bubble_carried_a_fragment:b 十五包防风草种子到手，兜里还剩七百六" }],
     "and the refusal names the bubble it came from, so it can be found in the bundle",
   );
-  assert.equal(ROUND89_FRAGMENT_BUBBLE.slice(0, 20), "b 十五包防风草种子到手，兜里还剩七百六", "the code carries the first 20 characters");
+  assert.equal(
+    ROUND89_FRAGMENT_BUBBLE.slice(0, 20),
+    "b 十五包防风草种子到手，兜里还剩七百六",
+    "the code carries the first 20 characters",
+  );
 });
 
 test("refusing the fragment does not refuse the line when the fragment is not there", () => {
   const spoken = "十五包防风草种子到手，兜里还剩七百六。回农场把它们都点进地里去。";
-  const attributed = attributeTurnSpeech([{ spokenFromIndex: 0 }], [
-    Object.freeze({ index: 0, text: spoken, locale: "zh-CN" }),
-  ]);
+  const attributed = attributeTurnSpeech(
+    [{ spokenFromIndex: 0 }],
+    [Object.freeze({ index: 0, text: spoken, locale: "zh-CN" })],
+  );
   assert.deepEqual(attributed[0].spokenLines, [spoken]);
   assert.deepEqual(attributed[0].refusedBubbles, []);
 });
@@ -122,7 +131,11 @@ test("refusing the fragment does not refuse the line when the fragment is not th
 test("a one-letter word is a word in its own language: `I am` is speech, and a lone character is not", () => {
   assert.equal(bubbleFragment("I am going to the mine.", "en-US"), null);
   assert.equal(bubbleFragment("a cat crossed the road", "en-US"), null, "the head rule reads the bubble's own locale");
-  assert.equal(bubbleFragment("Mm. 先割草。", "zh-CN"), null, "a Latin sound joined to Chinese is not a one-letter word");
+  assert.equal(
+    bubbleFragment("Mm. 先割草。", "zh-CN"),
+    null,
+    "a Latin sound joined to Chinese is not a one-letter word",
+  );
   assert.equal(bubbleFragment("A 和 B 你选哪个", "zh-CN"), null, "an uppercase label is an option, not a fragment");
   assert.equal(bubbleFragment("b", "zh-CN"), "bubble_carried_a_fragment:b", "a letter is not one utterance");
   assert.equal(bubbleFragment("哦", "zh-CN"), null, "a single character of her own script is an answer");
@@ -158,4 +171,17 @@ test("a cadence nobody could measure is not a passing one", () => {
   assert.equal(readBubbleCadence([{ atMs: 5 }]).state, "not_measured");
   // Two bubbles sharing one instant have no gap to grade; that is an absent reading, not a perfect cadence.
   assert.equal(readBubbleCadence([{ atMs: 5 }, { atMs: 5 }]).state, "not_measured");
+});
+test("the delivered population names which bubble answered a player line", () => {
+  // The cause the speech gate needs to tell a reply pair from a cadence: measured 2026-12-04
+  // (\`multiplayer-loop-dd3a784b\`), two answers to two player lines sat 2 003 ms apart in a run whose median gap was
+  // 37 745 ms, and the bundle published nothing that said which bubbles were replies.
+  const reading = readDeliveredBubbles([
+    { index: 4, atMs: 1000, text: "门口那片我先清出来。", locale: "zh-CN" },
+    { index: 5, atMs: 3003, text: "嗯，我在。", locale: "zh-CN", answersAPlayerLine: true },
+  ]);
+  assert.equal(reading.pieces.length, 2);
+  assert.equal(reading.pieces[0].answersAPlayerLine, false, "a bubble she opened herself is not a reply");
+  assert.equal(reading.pieces[1].answersAPlayerLine, true);
+  assert.equal(reading.pieces[1].atMs, 3003, "the gap is measured from the piece's own moment");
 });

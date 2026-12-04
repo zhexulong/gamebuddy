@@ -61,7 +61,12 @@ export function bubbleFragment(text, locale = null) {
   if (/^[A-Za-z]$/u.test(trimmed)) return refusal(trimmed);
   const head = /^([a-z])\s+(\S)/u.exec(trimmed);
   if (head === null) return null;
-  if (!String(locale ?? "").toLowerCase().startsWith("zh")) return null;
+  if (
+    !String(locale ?? "")
+      .toLowerCase()
+      .startsWith("zh")
+  )
+    return null;
   if (!CJK.test(head[2])) return null;
   return refusal(trimmed);
 }
@@ -89,7 +94,10 @@ export function readBubbleCadence(pieces) {
   if (marks.length < 2) {
     return Object.freeze({ state: "not_measured", reason: "fewer_than_two_absolute_moments", bubbles: marks.length });
   }
-  const gaps = marks.slice(1).map((mark, position) => mark - marks[position]).filter((gap) => gap > 0);
+  const gaps = marks
+    .slice(1)
+    .map((mark, position) => mark - marks[position])
+    .filter((gap) => gap > 0);
   if (gaps.length === 0) {
     return Object.freeze({ state: "not_measured", reason: "no_positive_gap", bubbles: marks.length });
   }
@@ -121,7 +129,16 @@ export function readDeliveredBubbles(pieces) {
     const bubble = readBubble(piece, position);
     if (bubble.code !== null) refused.push(Object.freeze({ index: bubble.index, code: bubble.code }));
   }
-  return Object.freeze({ examined: list.length, refused: Object.freeze(refused) });
+  const population = [];
+  for (const [position, piece] of list.entries())
+    population.push(
+      Object.freeze({
+        index: Number.isInteger(piece?.index) ? piece.index : position,
+        atMs: Number.isFinite(piece?.atMs) ? piece.atMs : null,
+        answersAPlayerLine: piece?.answersAPlayerLine === true,
+      }),
+    );
+  return Object.freeze({ examined: list.length, refused: Object.freeze(refused), pieces: Object.freeze(population) });
 }
 
 /** One committed piece as a bubble: its text, where it sits, when it landed, and the refusal its own text earns (or none). */
@@ -172,11 +189,11 @@ export function attributeTurnSpeech(turns, pieces) {
       spokenFromIndex: from,
       spokenToIndex: to,
       spokenLines: Object.freeze(spoken.map((bubble) => bubble.text)),
-      spokenAtMs: Object.freeze(
-        spoken.map((bubble) => (Number.isFinite(bubble.atMs) ? bubble.atMs : null)),
-      ),
+      spokenAtMs: Object.freeze(spoken.map((bubble) => (Number.isFinite(bubble.atMs) ? bubble.atMs : null))),
       refusedBubbles: Object.freeze(
-        read.filter((bubble) => bubble.code !== null).map((bubble) => Object.freeze({ index: bubble.index, code: bubble.code })),
+        read
+          .filter((bubble) => bubble.code !== null)
+          .map((bubble) => Object.freeze({ index: bubble.index, code: bubble.code })),
       ),
     });
   });

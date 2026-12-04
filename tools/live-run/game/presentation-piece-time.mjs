@@ -27,7 +27,14 @@ function requireBase(runStartedAtMs) {
  * Both readings of one committed piece: the log line and the bundle's record. Derived together so the two can never
  * disagree about when the player saw it.
  */
-export function describePresentationPiece({ index, chars, committedAtMs, runStartedAtMs, turnStartedAtMs = null }) {
+export function describePresentationPiece({
+  index,
+  chars,
+  committedAtMs,
+  runStartedAtMs,
+  turnStartedAtMs = null,
+  answersAPlayerLine = false,
+}) {
   if (typeof committedAtMs !== "number" || !Number.isFinite(committedAtMs))
     throw new Error("a presented piece needs the moment it was committed");
   const base = requireBase(runStartedAtMs);
@@ -38,6 +45,11 @@ export function describePresentationPiece({ index, chars, committedAtMs, runStar
     line: Object.freeze({ index, atMs: committedAtMs, elapsedMs: committedAtMs - base, sinceTurnStartMs, chars }),
     // THE BUNDLE RECORD, which had no absolute clock at all: `check-live-run-silence` reported
     // `presented_text_placed_on_run_clock: unmeasured` for every run because of it.
-    piece: Object.freeze({ index, atMs: committedAtMs, sinceTurnStartMs }),
+    piece: Object.freeze({
+      index,
+      atMs: committedAtMs,
+      sinceTurnStartMs,
+      answersAPlayerLine: answersAPlayerLine === true,
+    }),
   });
 }
