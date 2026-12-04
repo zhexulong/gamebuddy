@@ -84,6 +84,29 @@ internal static class CompanionBubble
     internal const int MaxTextLength = 4_000;
 
     /// <summary>
+    /// The token shape the rubric's own detector refuses (<c>tools/lib/companion-interaction-gate.mjs</c>,
+    /// <c>machine_token_leak</c>): an ASCII word, an underscore, and another ASCII word - lower snake_case
+    /// (<c>gift_given</c>, <c>quest_25_completed</c>) and the constant spelling of the same leak
+    /// (<c>GIFT_RECORDED</c>).
+    ///
+    /// <para>
+    /// THE SHAPE IS THE RUBRIC'S, COPIED RATHER THAN RESTATED. A second spelling of one shape is a token the gate charges
+    /// the player-visible line for while the bubble says it anyway, so a test reads both halves out of that file: changing
+    /// them there fails here.
+    /// </para>
+    /// <para>
+    /// THE BOUNDARY IS AN ASCII WORD, SPELLED OUT. The rubric writes it as <c>\b</c>, which is ASCII in JavaScript and is
+    /// not in .NET - a Chinese glyph is a word character there too, so the same pattern would miss
+    /// 送礼gift_given, a token glued to the sentence it leaked into. The lookarounds below are that same ASCII boundary,
+    /// so both layers refuse the same tokens. ONE UNDERSCORE IS NOT A TOKEN: 下划线 _ 做记号 and done_ have no ASCII word on
+    /// one side of it, and Chinese prose carries no underscore at all, so a spoken line passes unless it reads a field name
+    /// out loud.
+    /// </para>
+    /// </summary>
+    internal const string MachineTokenPattern =
+        "(?<![A-Za-z0-9_])(?:[a-z][a-z0-9]*(?:_[a-z0-9]+)+|[A-Z][A-Z0-9]*(?:_[A-Z0-9]+)+)(?![A-Za-z0-9_])";
+
+    /// <summary>
     /// How many dialogue lines fit in the height the bubble hangs in. The box grows UPWARD from <see cref="BottomCenter"/>,
     /// so its height is the height above her head it may occupy: the engine lifts overhead text by
     /// <c>Sprite.SpriteHeight * 4</c> (<c>NPC.cs:5209</c>), which for a Farmer's 32-px frame (<c>FarmerSprite.cs:564</c>)
@@ -149,6 +172,18 @@ internal static class CompanionBubble
         if (LooksLikeMarkup(trimmed))
         {
             reasonCode = "companion_bubble_markup";
+            return false;
+        }
+        // A BUBBLE SPEAKS; IT DOES NOT READ THE WIRE OUT LOUD. Measured 2026-12-04 (`multiplayer-loop-e8cadd54`): her
+        // player-facing lines carried `gift_given` and `quest_25_completed` - the receipt's own field names - and the
+        // rubric layer could only report it afterwards (`interactionValue examined 17 flagged 2 passed=false
+        // reasons=[machine_token_leak]`). The token is refused by name here, at the moment the line would be drawn, and
+        // the line that carried it is refused with it: the field name is not a thing she says, it is the frame it leaked
+        // out of. The parenthesis rule below does not see this one - the token sits mid-sentence, not around the whole
+        // line.
+        if (System.Text.RegularExpressions.Regex.IsMatch(trimmed, MachineTokenPattern))
+        {
+            reasonCode = "companion_bubble_machine_token";
             return false;
         }
         bool wholeLineIsParenthetical =

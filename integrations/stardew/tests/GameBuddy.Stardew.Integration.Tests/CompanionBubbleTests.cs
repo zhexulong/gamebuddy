@@ -31,6 +31,17 @@ public sealed class CompanionBubbleTests
     private const string RepositoryRelativeRoot = "../../../../../../../";
     private const string DecompiledRelativeRoot = @"ref\external\StardewValleyDecompiled\Stardew Valley";
 
+    /// <summary>
+    /// The two spellings of ONE leak, as the rubric names them (`tools/lib/companion-interaction-gate.mjs`,
+    /// `machine_token_leak`): lower snake_case, which is a receipt's field names, and the constant style of the same
+    /// thing. The bubble's pattern has to be built from these, not from a restatement that happens to look the same today.
+    /// </summary>
+    private static readonly string[] MachineTokenShapes =
+    {
+        "[a-z][a-z0-9]*(?:_[a-z0-9]+)+",
+        "[A-Z][A-Z0-9]*(?:_[A-Z0-9]+)+",
+    };
+
     // ---------------------------------------------------------------------------------------
     // Behaviour: the board that decides when a line is shown and when it is over.
     // ---------------------------------------------------------------------------------------
@@ -177,6 +188,80 @@ public sealed class CompanionBubbleTests
         CompanionBubbleMessage message = new(42, text);
 
         CompanionBubble.IsValid(message, out _).Should().BeTrue("a bare '<' with no tag shape is arithmetic, not HTML");
+    }
+
+    [Theory]
+    // THE EXACT LINE the rubric's own test refuses (`tools/lib/companion-interaction-gate.test.mjs`), copied rather than
+    // re-invented: it is the line a real run put in front of the player, and both layers have to refuse the same text.
+    [InlineData(
+        "不过有一点要说清楚：回执显示这算普通送礼（gift_given），乔迪信里那单任务并没有因此打勾，quest_25_completed 还是 false。")]
+    [InlineData("状态是 GIFT_RECORDED，不是 QUEST_COMPLETED。")]
+    // Glued to the sentence with no space: the ASCII boundary still sees the token, and .NET's own '\b' would not.
+    [InlineData("这单我记成送礼gift_given了，回头再跟你说。")]
+    public void ABubbleThatReadsOutAMachineIdentifierIsRefusedByName(string text)
+    {
+        // MEASURED 2026-12-04 (`multiplayer-loop-e8cadd54`): `interactionValue examined 17 flagged 2 passed=false
+        // reasons=[machine_token_leak]` - her player-facing bubbles carried the receipt's field names.
+        CompanionBubbleMessage message = new(42, text);
+
+        CompanionBubble.IsValid(message, out string reasonCode).Should().BeFalse();
+        reasonCode.Should().Be("companion_bubble_machine_token");
+    }
+
+    [Theory]
+    [InlineData("我在单子上写了个下划线 _ 做记号，回头再问你。")]
+    [InlineData("这条我标了 done_ 就算完了，剩下的明天再说。")]
+    [InlineData("西头那片地我清完了，你要是累了就回屋歇会儿。")]
+    [InlineData("The river is calm today, and the bridge is clear.")]
+    public void AnUnderscoreThatNamesNoMachineIdentifierIsStillALine(string text)
+    {
+        CompanionBubbleMessage message = new(42, text);
+
+        CompanionBubble.IsValid(message, out string reasonCode).Should().BeTrue(
+            "an underscore needs an ASCII word on both sides to be a token, and ordinary speech carries none");
+        reasonCode.Should().Be("accepted");
+    }
+
+    [Fact]
+    public void AMachineIdentifierInsideAWholeLineParentheticalIsStillNamedTheSameDefect()
+    {
+        // The two rules can both see one line. They are ordered the way the markup rule above it is: the token is the
+        // more specific fact - a line that came with it came from the wrong frame - so it is the one counted in a run.
+        CompanionBubble.IsValid(new CompanionBubbleMessage(42, "（gift_given）"), out string reasonCode).Should().BeFalse();
+        reasonCode.Should().Be("companion_bubble_machine_token");
+    }
+
+    // source-invariant: the machine-token shape is ONE declaration read twice - the rubric's detector and the bubble's
+    //   refusal - and no compiler spans TypeScript and C#. So this check reads the rubric's two literals and requires them
+    //   verbatim in CompanionBubble.MachineTokenPattern rather than trusting two spellings to stay equal by eye.
+    // source-expiry: when that shape has one generated authority both layers consume (a JSON contract the rubric and the
+    //   Mod build from), retire this read and assert on the generated shape instead.
+    [Fact]
+    public void TheMachineTokenShapeIsTheRubricsOwnAndNotASecondSpelling()
+    {
+        string rubric = ReadRepositoryFile(Path.Combine("tools", "lib", "companion-interaction-gate.mjs"));
+
+        int examined = 0;
+        foreach (string shape in MachineTokenShapes)
+        {
+            examined++;
+            AssertMachineTokenShapeIsTheRubricsOwn(rubric, CompanionBubble.MachineTokenPattern, shape);
+        }
+        examined.Should().Be(2, "the rubric names both spellings of the leak, and both are checked");
+    }
+
+    [Fact]
+    public void TheMachineTokenShapeGateFiresOnASecondSpelling()
+    {
+        // FALSIFIER, on a bubble pattern that restated the shape instead of copying it: a token the rubric charges the
+        // player-visible line for, and this layer would have said out loud.
+        const string restated = @"(?<![A-Za-z0-9_])[a-z]+(?:_[a-z]+)+(?![A-Za-z0-9_])";
+        string rubric = ReadRepositoryFile(Path.Combine("tools", "lib", "companion-interaction-gate.mjs"));
+
+        Exception thrown = Assert.ThrowsAny<Exception>(
+            () => AssertMachineTokenShapeIsTheRubricsOwn(rubric, restated, MachineTokenShapes[0]));
+        thrown.Message.Should().Contain(restated, "the failure names the shape this layer is actually using")
+            .And.Contain("companion-interaction-gate.mjs", "and the rubric it has drifted from");
     }
 
     [Fact]
@@ -631,6 +716,21 @@ public sealed class CompanionBubbleTests
     }
 
     private static string ReadCompanionBubble() => ReadRepositoryFile(Path.Combine("integrations", "stardew", "CompanionBubble.cs"));
+
+    /// <summary>
+    /// Fails when either layer stopped carrying one shape, naming the shape and the pattern: the rubric that charges a
+    /// player-visible line for a token, or the bubble pattern that has to refuse the same token.
+    /// </summary>
+    private static void AssertMachineTokenShapeIsTheRubricsOwn(string rubric, string bubblePattern, string shape)
+    {
+        if (rubric.Contains(shape, StringComparison.Ordinal) && bubblePattern.Contains(shape, StringComparison.Ordinal))
+            return;
+        Assert.Fail(
+            $"'{shape}' is the machine-token shape tools/lib/companion-interaction-gate.mjs refuses machine_token_leak on, "
+            + $"and CompanionBubble.MachineTokenPattern is '{bubblePattern}': one of the two no longer carries it. "
+            + "Copy the rubric's shape rather than restating it, or the token it charges the player-visible line for is a "
+            + "token the bubble says out loud");
+    }
 
     /// <summary>
     /// Every Mod source file with its comments stripped, excluding the tests, the build outputs and the generated
