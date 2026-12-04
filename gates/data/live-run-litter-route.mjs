@@ -35,16 +35,42 @@ export function litterAnsweredByPlayerFixture(detail, fixtureActions) {
   return Object.freeze({ litter, clearer });
 }
 
-export function litterRouteCheck(refusals, fixtureActions) {
+/**
+ * One ACCEPTED receipt that cleared a wild-litter tile with a player-fixture action, or null when it says nothing.
+ *
+ * <p>
+ * The refusal shape above catches a run that is TOLD which action clears a twig; it cannot see the run that simply calls it. The
+ * Mod names the subject itself - `type=Litter` on the removed object's evidence (`(O)294` is a Twig, `(O)322` Weeds) - so the
+ * success shape is readable from the same receipt without guessing.
+ * </p>
+ */
+export function litterClearedByPlayerFixture(detail, fixtureActions, actionId) {
+  const text = typeof detail === "string" ? detail : "";
+  if (!fixtureActions.has(String(actionId ?? ""))) return null;
+  const kind = /\btype=([A-Za-z_]+)/u.exec(text)?.[1] ?? null;
+  if (kind === null || kind !== "Litter") return null;
+  const tile = /\btile=([0-9]+,[0-9]+)/u.exec(text)?.[1] ?? null;
+  return Object.freeze({ litter: "twig", clearer: String(actionId), tile });
+}
+
+export function litterRouteCheck(receipts, fixtureActions) {
   const offenders = [];
-  for (const refusal of refusals) {
-    const answered = litterAnsweredByPlayerFixture(refusal.detail, fixtureActions);
-    if (answered !== null) offenders.push(Object.freeze({ ...answered, actionId: refusal.actionId }));
+  let examined = 0;
+  for (const receipt of receipts) {
+    examined += 1;
+    const answered = litterAnsweredByPlayerFixture(receipt.detail, fixtureActions);
+    if (answered !== null) {
+      offenders.push(Object.freeze({ ...answered, actionId: receipt.actionId }));
+      continue;
+    }
+    // THE SUCCESS SHAPE: the same defect, taken instead of offered.
+    const cleared = litterClearedByPlayerFixture(receipt.detail, fixtureActions, receipt.actionId);
+    if (cleared !== null) offenders.push(Object.freeze({ ...cleared, actionId: receipt.actionId, accepted: true }));
   }
   return Object.freeze({
     id: "natural_litter_is_never_answered_with_a_player_fixture_action",
     status: offenders.length === 0 ? "passed" : "failed",
-    reading: `fixture actions ${String(fixtureActions.size)} · refusals examined ${String(refusals.length)} · offenders ${String(offenders.length)}`,
+    reading: `fixture actions ${String(fixtureActions.size)} · receipts examined ${String(examined)} · offenders ${String(offenders.length)}`,
     detail:
       offenders.length === 0
         ? "no natural-litter tile was answered with a worldObjectTargets action"

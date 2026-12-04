@@ -61,3 +61,19 @@ test("the real surface this repository ships declares the family the gate reads"
   const families = new Set((surface.actions ?? []).map((action) => action.targetFamily));
   assert.ok(families.has("worldObjectTargets"), "the family name is a fact of the producer, not of this test");
 });
+
+test("the ACCEPTED shape is the same defect: a fixture action clearing a wild-litter tile", () => {
+  // MEASURED 2026-12-05 (`multiplayer-loop-cea1e9a5`), the receipt verbatim - `type=Litter` is the Mod's own word for the
+  // wild subject, and this receipt SUCCEEDED, so a refusal-only population could not see it.
+  const detail =
+    "target=placed_item_e5bbeb118a50b90f;location=Farm;tile=48,12;item=(O)294;type=Litter;tool=(T)Axe;swings=1;removed=true";
+  const check = litterRouteCheck([{ actionId: "remove_placed_item", detail }], playerFixtureActions());
+  assert.equal(check.status, "failed", "an accepted clear of a wild twig is still the wrong route");
+  assert.match(check.detail, /remove_placed_item answered twig with remove_placed_item/u);
+});
+
+test("an accepted receipt about a placed object is not the defect", () => {
+  const detail = "target=placed_item_abc;location=Farm;tile=48,13;item=(BC)13;type=Keg;tool=(T)Axe;removed=true";
+  const check = litterRouteCheck([{ actionId: "remove_placed_item", detail }], playerFixtureActions());
+  assert.equal(check.status, "passed");
+});

@@ -122,7 +122,10 @@ export function readToolLoop(runDir) {
     }),
     planRefusalCheck(countPlanRefusals(runDir)),
     litterRouteCheck(
-      receipts.filter((receipt) => receipt.state !== "succeeded" && receipt.detail !== null),
+      // EVERY receipt, not only the refused ones: the defect this check names has two shapes - a run that is TOLD a fixture action
+      // clears a twig, and a run that simply CALLS one and succeeds. Measured `multiplayer-loop-cea1e9a5`: `remove_placed_item`
+      // accepted on `type=Litter;tile=48,12;item=(O)294`, which the refusal-only population could not see.
+      receipts.filter((receipt) => receipt.detail !== null),
       playerFixtureActions(),
     ),
   ];
