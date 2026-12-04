@@ -294,6 +294,13 @@ const MAX_REPORTED_PLAN_INSERTIONS = 16;
 export const MAX_REPORTED_PLAN_READINGS = 16;
 
 /**
+ * How many characters of one real reading a refusal spells out: a whole published tile answers ~321 (measured: the
+ * fifteen-fact wire row plus `hoeDirt` and the read), so this holds one intact with room for a `detail`, and CUTS a longer
+ * one because `detail` is the Mod's prose with no bound here.
+ */
+export const MAX_REPORTED_PLAN_SAMPLE_CHARS = 400;
+
+/**
  * What became of every call the author wrote, by the one numbering a REFUSED plan still has: the position of her call.
  *
  * `n01` is her FIRST CALL - not node `n01`, which a plan that was refused does not have, and which the compiler's own
@@ -382,6 +389,11 @@ export type CompiledPlan =
         rejectedCount: number;
         /** Present when the script threw, so the answer says what the engine said and where. */
         threw?: PlanScriptThrow;
+        /**
+         * What the script READ and composed nothing from: present on `plan_script_empty_no_builder_call` and
+         * `plan_script_empty_no_node_added:<calls>`, absent on every other refusal (there a name and a line answer it).
+         */
+        snapshotReads?: PlanSnapshotReads;
       } & PlanCallAccount
     >;
 
@@ -526,11 +538,9 @@ type RunnablePlan = Readonly<{
 /**
  * How many targets ONE PLAN can name, which is what the observation budget sizes its per-stack window against.
  *
- * <p>
- * This is NOT `MAX_PLAN_NODES` and must never become it again. They were the same number while both were 16, so the
- * observation budget imported the plan ceiling and nobody noticed - until the ceiling became a read-back corruption bound
- * of 256 and three tests failed with `actual: 64, expected: 256`. The two quantities answer different questions:
- * </p>
+ * This is NOT `MAX_PLAN_NODES` and must never become it again: they were both 16, the observation budget imported the plan
+ * ceiling, and three tests failed with `actual: 64, expected: 256` when that ceiling became a corruption bound. The two
+ * quantities answer different questions:
  * <ul>
  * <li>`MAX_PLAN_NODES` - the largest node array a journal this product could have written may declare. A corruption bound,
  * beside `Programs.Count > 128`.</li>
@@ -548,29 +558,18 @@ export const TARGETS_NAMED_PER_PLAN = 16;
 /**
  * The largest node array a plan this product writes may declare: a READ-BACK CORRUPTION BOUND, not a budget.
  *
- * <p>
  * 256 IS A CORRUPTION BOUND, NOT A BUDGET. The same number is checked on the READ-BACK path
  * (`BodyProgramJournalPersistence.TryDecode` -> `TryValidate`) and by the receiver (`BodyProgramValidation.MaximumNodes`,
- * `host/src/plan-node-bound-agreement.test.ts` pins the two together), where it sits beside `Programs.Count > 128` and
+ * pinned together by `host/src/plan-node-bound-agreement.test.ts`), where it sits beside `Programs.Count > 128` and
  * `Events.Count > 4096` and does what those do: refuse a file that cannot be a journal this product wrote. A plan of 16
- * nodes is not a corrupt journal, so a reader-side bound of 16 was never protecting anything - it was the WRITER's policy
- * leaking into the reader.
- * </p>
- * <p>
- * It was 16, and the cost was measured on 2026-10-31: of 26 programs in one run, **eight were exactly 16 and none was
- * larger**, and over 117 historical `plan_work` calls 31 used `builder.isFull()` - the guard this bound publishes. A
- * companion that can see 16 weeds and can only act on 16 of them never learns the field is bigger, so the ceiling became a
- * fact about the world rather than a limit on one turn. The real constraint on one execution is TIME: every action
- * already publishes its own `WatchdogMs` (60 s ordinary, 600 s navigation/lifecycle), and that is what a total budget
- * should be built from when there is measured per-action latency to build it on.
- * </p>
- * <p>
- * NO COUNT OF EDGES BOUNDS A PROGRAM EITHER. The receiver used to sum every node's `DependsOn.Count + OrderedAfter.Count`
- * and refuse above 32 edges (`too_many_edges`); `planPathOrderedProgram` writes one ordering edge per step, so that was 33
- * steps - this bound in disguise, and a smaller one. Measured 2026-11-30 (`paired-verify-50`): programs of 57 and 58 steps
- * were refused whole with `too_many_edges: expected <=32_edges, actual 56_edges`, and a 3x20 field of sixty tiles is
- * fifty-nine edges. The node count is the bound that remains, and it is the same number on both sides of the bridge.
- * </p>
+ * nodes is not a corrupt journal, so a reader-side bound of 16 was the WRITER's policy leaking into the reader. Measured
+ * 2026-10-31: of 26 programs in one run, eight were exactly 16 and none was larger, and 31 of 117 historical `plan_work`
+ * calls used `builder.isFull()` - a companion that sees 16 weeds and can act on 16 of them never learns the field is bigger.
+ *
+ * NO COUNT OF EDGES BOUNDS A PROGRAM EITHER: the receiver summed every node's `DependsOn.Count + OrderedAfter.Count` and
+ * refused above 32 (`too_many_edges`), which is 33 steps with one ordering edge per step. Measured 2026-11-30
+ * (`paired-verify-50`): programs of 57 and 58 steps were refused whole, and a 3x20 field of sixty tiles is fifty-nine
+ * edges. The node count is the bound that remains, and it is the same number on both sides of the bridge.
  */
 export const MAX_PLAN_NODES = 256;
 
@@ -1401,56 +1400,30 @@ function planExampleCharge(action: "till_soil" | "water_crop"): string {
  * block the floor composes, counted TOGETHER.
  *
  * A PAIR, not a per-document ceiling, because a per-document ceiling is exactly what moving prose exploits: a sentence can
- * leave one document and land in the other, and a ceiling on the document it left would call that growth while a ceiling on
- * the document it reached would read a move as new prose. The pair may only fall. A sentence may move between the two
- * owners - the per-document numbers then move in opposite directions - and that is the only case in which either may rise,
- * because the pair proves it was a move rather than a sentence nobody paid for.
+ * leave one document and land in the other, and only the sum tells that move from prose nobody paid for. So the pair may
+ * only fall, and a sentence may move between the two owners - the per-document numbers then move in opposite directions.
  *
- * MEASURED 2026-11-19, THE UNIT THAT MADE THIS A PAIR: `SLEEPING_IS_AN_ACTION` moved out of the conduct block into
- * `sleep()`'s description, +82 here and -198 there, so the pair fell 10,747 -> 10,631 while one of its two sides grew.
+ * THE TWO SIDES ARE READ FROM THEIR OWN OWNERS: the description live (`planWorkDescription`), the floor's size from the
+ * floor's own recorded reading (`game-surface-prompt-floor.test-support.ts`), so this budget carries no second measurement
+ * of that text. A reading that goes missing is BLOCKED (`pair_budget_not_measured:<where it looked>`) and never read as
+ * zero - a floor side of 0 would make the pair the description alone and pass - and `body-program-script.test.ts` refuses an
+ * overrun by name (`game_prose_pair_exceeds_budget:<pair>:<budget>`), printing both sides with their sources.
  *
- * RE-RECORDED 2026-11-24, AND THE RE-RECORD IS WHAT KEPT THE GATE ABLE TO FAIL: the conduct block became an input header,
- * 3,397 -> 283, so every expression of growth the pair refuses - a hundred characters nobody removed, the moved sentence
- * still in its old home - became unreachable against a 10,631 ceiling, and the falsifier in
- * `body-program-script.test.ts` passed on a budget that no longer measured anything. The description is unchanged
- * (7,234 both readings), so the ceiling follows the floor: 7,234 + 283 = 7,517, and it may only fall from here.
- *
- * RE-MEASURED 2026-11-24 WITH THE SILENCE HOLD: the description's two-arm sentence ("a plan of N nodes or fewer is held
- * until it settles ... a longer plan returns as soon as it is accepted") became the one hold every plan gets, which cost
- * 18 characters net - the node count left, the renewed window and the total arrived - so the description reads 7,353 and
- * the pair 7,515 of 7,517 (it was 7,335 and 7,497). The ceiling is unchanged, and a rewrite that says more in fewer
- * words is what fits: `Math`'s ten pure members are taught in the tool's own `script` parameter instead, where they cost
- * the pair nothing.
- *
- * THE TWO SIDES ARE READ FROM THEIR OWN OWNERS. The description is read live (`planWorkDescription`); the Game floor's size
- * is the floor's own recorded reading (`GAME_SURFACE_PROMPT_FLOOR.conductBlock.chars` in
- * `game-surface-prompt-floor.test-support.ts`), which the floor's suite holds against the prompt the product really builds -
- * so this budget carries no second measurement of that text. A reading that goes missing is BLOCKED
- * (`pair_budget_not_measured:<where it looked>`) and never read as zero: a floor side of 0 would make the pair the
- * description alone and pass. `body-program-script.test.ts` refuses an overrun by name
- * (`game_prose_pair_exceeds_budget:<pair>:<budget>`) and prints both sides with their sources, so a reader of a green run
- * sees which side moved rather than only the pair.
+ * RE-RECORDED DOWNWARD TWICE, which is what kept the gate able to fail: 10,631 when `SLEEPING_IS_AN_ACTION` moved into
+ * `sleep()`'s description (+82 here, -198 there), then 7,517 when the conduct block became a 283-character input header.
+ * A rewrite that says more in fewer words is what fits.
  */
 export const GAME_PROSE_PAIR_BUDGET_CHARS = 7517;
 
 /*
- * THE TWO NUMBERS A HELD `stardew_plan_work` TURN IS BOUNDED BY, side by side because they answer two different
- * questions: `PLAN_SELF_WAIT_BUDGET_MS` is the SILENCE window (what renews the hold - one finished step buys another),
- * and `PLAN_SELF_WAIT_HOLD_MS` is the TOTAL (what bounds it, however much progress the plan makes).
+ * THE TWO NUMBERS A HELD `stardew_plan_work` TURN IS BOUNDED BY: `PLAN_SELF_WAIT_BUDGET_MS` is the SILENCE window (one
+ * finished step buys another), and `PLAN_SELF_WAIT_HOLD_MS` is the TOTAL no renewal crosses.
  *
- * The silence window asks whether the plan is still getting through its work, which is the one thing a wait can see.
- * Measured 2026-11-23 (`round94`/`round95`): nine of 49 holds spent a whole 6,000 ms and came back with a word, for plans
- * whose own span ran from 6,865 ms (`refill_watering_can`) to 328,317 ms (`sleep`) - none stuck, every one of them
- * `snapshotChanged: true` for the whole hold. What decided those waits was the plan's NODE COUNT, which describes how
- * fast nodes settle on average and says nothing about whether THIS plan is moving: a `sleep` and a `move_to_tile` were
- * handed the same 6,000 ms. A window renewed by a step that finished is the same question asked of the plan itself.
- *
- * The total is the ceiling a renewal cannot cross, and it is deliberately NOT per node: one window per node written is
- * `nodeCount x a constant` wearing a ceiling's clothes, and it would cut a forty-node plan at the same per-node
- * allowance that was wrong before. It is three of the longest wait a caller may name (`MAX_PROGRAM_STATUS_WAIT_MS`),
- * because a plan that keeps finishing steps is doing exactly what it was asked to: measured 2026-11-24 (`round99`), a
- * 26-node programme ran 21.4 s end to end - so 90 s is more than four times the longest multi-node programme on record,
- * and a well-behaved plan cannot reach it.
+ * The window asks whether the plan is still getting through its work. What decided the waits it replaced was the plan's
+ * NODE COUNT, which describes the average and says nothing about whether THIS plan is moving: measured 2026-11-23
+ * (`round94`/`round95`), a `sleep` and a `move_to_tile` were handed the same 6,000 ms. The total is deliberately NOT per
+ * node - that is `nodeCount x a constant` wearing a ceiling's clothes - but three of the longest wait a caller may name
+ * (`MAX_PROGRAM_STATUS_WAIT_MS`), against a longest measured programme of 21.4 s.
  */
 
 /** The window a step that FINISHED buys: how long the plan may settle nothing before the hold hands back what it has. */
@@ -1488,12 +1461,15 @@ export const PLAN_SELF_WAIT_HOLD_MS = 3 * MAX_PROGRAM_STATUS_WAIT_MS;
  * `CompanionEventPump.flush`), and a terminal receipt is not a held progress fact, so it starts a follow-up turn
  * (`event-pump.ts` `#hasPendingFactTrigger`).
  *
- * THE BATCH IS TAUGHT AS THE JAVASCRIPT IT IS. A `for` over a snapshot family, an `if` that leaves out the tiles she does
- * not mean to touch, and one call per tile: that is the shape that buys twenty actions for one turn. It replaced a
- * vocabulary of its own (`for_each` with `source`/`where`/`do`), which was a second way to write a loop in a script that
- * is already JavaScript - so the description named a form the language covers, and named our row model while doing it.
- * The words `source`, `where`, `row`, `occupant` and `for_each` are absent here on purpose; the only loop it teaches is
- * `for`, and `body-program-script.test.ts` reads both sides of that claim.
+ * THE BATCH IS TAUGHT AS THE JAVASCRIPT IT IS: a `for` over a snapshot family, an `if` that leaves out the tiles she does
+ * not mean to touch, one call per tile. It replaced a vocabulary of its own (`for_each` with `source`/`where`/`do`), a
+ * second way to write a loop in a language that already has one - so those words are absent here on purpose, and
+ * `body-program-script.test.ts` reads both sides of that claim.
+ *
+ * THE `observed` TYPE IS PRINTED HERE, so the one trap a loop trips on is stated where the loop is taught: an empty-ground
+ * tile answers `occupantKind: "none"`, and `!t.occupantKind` is therefore false on every tile. The wire's `occupant` (the
+ * engine's own type word) is left out of that list deliberately - a filter written against it claims nothing, and the words
+ * the loop gate forbids are the removed idiom's, not this row's.
  *
  * EVERY ROW IT PRINTS IS A CALL THE DECLARATION ALREADY ANSWERS. `planActionVocabularyText` renders the arguments from
  * `PublishedPlanAction.arguments`, the same field `planShape` reads, so a row and a shape answer cannot disagree.
@@ -1513,7 +1489,7 @@ export const PLAN_SELF_WAIT_HOLD_MS = 3 * MAX_PROGRAM_STATUS_WAIT_MS;
  */
 export function planWorkDescription(actions: readonly PublishedPlanAction[]): string {
   return (
-    `Write a JS script over \`snapshot\` and \`builder\` (one \`builder.<actionId>({...})\` per step). A plan is held until it settles, so its outcome is in this answer; a finished step renews it, up to ${String(PLAN_SELF_WAIT_HOLD_MS / 1_000)} s; one still running then names the step it is on — do NOT poll, each step's receipt arrives later as a new message; stardew_action_program_status is for a plan that is not moving, not a progress bar. Keep composing; end the turn only when you have nothing more to plan. Outputs: \`counts\`, \`failures\`, \`nextStep\`, \`settled\`, \`remaining\`. Use \`stardew_plan_shape\`, \`stardew_look_up\`, and \`stardew_observe\` (\`select:[{x:{from,to},y:{from,to}}]\`) for \`snapshot.observed\` (\`tillable\`,\`hoeDirt\`,\`watered\`,\`occupantKind\`,\`passable\`): \`const strip = snapshot.observed; for (const t of strip) { /* cut_weeds, break_rock, cut_grass, remove_placed_item, clear_tree_sapling, chop_tree */ }\` (spare protected trees; sow with \`plant_seed\` — sowing costs 0 stamina). \`sleep()\` takes none, and ends the day only from inside your own farmhouse or cabin (\`not_home\` outdoors). Drops bad calls as \`planStatus: partial\`; continue if \`builder.isFull()\`. Empty \`snapshot.observed\` means observe first:\n` +
+    `Write a JS script over \`snapshot\` and \`builder\` (one \`builder.<actionId>({...})\` per step). A plan is held until it settles, so its outcome is in this answer; a finished step renews it, up to ${String(PLAN_SELF_WAIT_HOLD_MS / 1_000)} s; one still running then names the step it is on — do NOT poll, each step's receipt arrives later as a new message; stardew_action_program_status is for a plan that is not moving, not a progress bar. Keep composing; end the turn only when you have nothing more to plan. Outputs: \`counts\`, \`failures\`, \`nextStep\`, \`settled\`, \`remaining\`. Use \`stardew_plan_shape\`, \`stardew_look_up\`, and \`stardew_observe\` (\`select:[{x:{from,to},y:{from,to}}]\`) for \`snapshot.observed\`, one object per tile: \`{x,y,tillable,occupantKind:"none"|string,hoed,hoeDirt,watered,crop,passable,surface,treeSpecies,treeGrowthStage,treeMoss,treeStump,treeTapped,detail,observedAtRevision,observedAtMs}\`. An EMPTY-GROUND tile carries \`occupantKind === "none"\`, so \`!t.occupantKind\` is false on every tile: test \`t.occupantKind !== "none"\`. Loop it: \`const strip = snapshot.observed; for (const t of strip) { /* cut_weeds, break_rock, cut_grass, remove_placed_item, clear_tree_sapling, chop_tree */ }\` (spare protected trees; sow with \`plant_seed\` — sowing costs 0 stamina). \`sleep()\` takes none, and ends the day only from inside your own farmhouse or cabin (\`not_home\` outdoors). Drops bad calls as \`planStatus: partial\`; continue if \`builder.isFull()\`. Empty \`snapshot.observed\` means observe first:\n` +
     `${planActionVocabularyText(actions)}\n` +
     "Plain JS (`for`, `if`, `.filter`, `.sort`; no timers, random, network, or eval).\n" +
     "// In order:\n" +
@@ -1989,6 +1965,8 @@ export function compilePlanScript(
       undefined,
       undefined,
       state,
+      undefined,
+      planSnapshotReads(state),
     );
   // The one case `accepted: false` was always right about: not one call produced a node, so there is no plan. The refusal
   // is the FIRST call's, with the shape it demanded, because that is the one to fix first; every other refusal travels
@@ -2163,21 +2141,18 @@ export type PlanObservedTile = Readonly<
 /**
  * What the plan script's `snapshot` is: the submit-moment snapshot, plus `observed` - the one family the Host binds.
  *
- * <p>
- * `observed` IS NOT ON THE WIRE AND MUST NOT BE. It is the session's own rectangle answer, materialised HERE, where the
- * script is evaluated, so the model's context does not grow by sixty tile rows it may never loop: the observe answer she
- * already read says what it says, and this is the same answer in a form a program can `for` over.
- * </p>
+ * `observed` IS NOT ON THE WIRE AND MUST NOT BE: it is the session's own rectangle answer, materialised HERE where the
+ * script is evaluated, so the model's context does not grow by sixty tiles it may never loop.
  */
 export type PlanScriptSnapshot = Snapshot & Readonly<{ observed: readonly PlanObservedTile[] }>;
 
 /**
  * The tiles the script may loop: the LAST rectangle this session read, one entry per tile, or nothing.
  *
- * The rows are the Mod's own, bounded where they are published (`TileAreaQuery.AreaLimit` caps one answer at 1024), so
- * this is a retention and never a second bound. The ambient radius families are NOT read here even when they publish
- * rows for the same tiles: `DiscoverSoilTiles` reaches six tiles from the actor, and a twenty-tile strip it truncated is
- * exactly the answer that must not be mistaken for the one she asked for.
+ * The rows are the Mod's own, bounded where they are published, so this is a retention and never a second bound. The
+ * ambient radius families are NOT read here even when they publish rows for the same tiles: `DiscoverSoilTiles` reaches six
+ * tiles from the actor, and a twenty-tile strip it truncated is exactly the answer that must not be mistaken for the one
+ * she asked for.
  */
 function planObservedTiles(read: StardewTileRead | null): readonly PlanObservedTile[] {
   if (read === null) return Object.freeze([]);
@@ -2196,25 +2171,17 @@ function planObservedTiles(read: StardewTileRead | null): readonly PlanObservedT
 /**
  * The frozen `snapshot` one run hands its script, with `observed` bound to the session's own rectangle answer.
  *
- * <p>
  * THE VALUE IS A LOOKUP, NOT A FIELD, because an empty observation must not be a loop that runs zero times and answers
- * nothing. A script that reads `snapshot.observed` before this session has read a rectangle is refused BY NAME
- * (`plan_reads_an_empty_observation`) with the remedy the tool's description states - observe the rectangle first - and
- * the refusal is raised at the read so no node can be written from a list that was never there. A getter is how the read
- * is observed at all: the property is touched by exactly the script that means to loop it.
- * </p>
- * <p>
- * AND IT IS NOT ENUMERABLE, which is two rules in one. This side's own walkers (`planSnapshotRowFamilies`,
- * `planSnapshotScalarPath`) answer "where could this argument be read from" over the WIRE's families, and `observed` is
- * the session's, not the Mod's - enumerable, it became a family the refusal text offered and a `Object.entries` read that
- * fired the getter for every plan that never mentioned it. For the script it is the same rule from the other side: an
- * enumerable `observed` would put sixty tile entries into `JSON.stringify(snapshot)`, which is the context growth this
- * binding exists to avoid.
- * </p>
- * <p>
- * THE VALUES ARE FROZEN BEFORE THE PROPERTY EXISTS. `deepFreeze` walks what it is given, so freezing after the getter was
- * installed would READ it - this side reading an observation the script never asked for, and refusing a plan for it.
- * </p>
+ * nothing: a script that reads it before this session has read a rectangle is refused BY NAME
+ * (`plan_reads_an_empty_observation`) at the read, so no node can be written from a list that was never there.
+ *
+ * AND IT IS NOT ENUMERABLE, which is two rules in one: this side's walkers (`planSnapshotRowFamilies`,
+ * `planSnapshotScalarPath`) answer "where could this argument be read from" over the WIRE's families, and an enumerable
+ * `observed` became a family the refusal offered and fired the getter for every plan that never mentioned it; for the
+ * script it would put sixty entries into `JSON.stringify(snapshot)`, the context growth this binding exists to avoid.
+ *
+ * THE VALUES ARE FROZEN BEFORE THE PROPERTY EXISTS: `deepFreeze` walks what it is given, so freezing after the getter was
+ * installed would READ it - this side reading an observation the script never asked for.
  */
 function planScriptSnapshot(snapshot: Snapshot, state: PlanScriptState): PlanScriptSnapshot {
   const observed = planObservedTiles(state.tileRead);
@@ -2228,6 +2195,58 @@ function planScriptSnapshot(snapshot: Snapshot, state: PlanScriptState): PlanScr
     },
   });
   return Object.freeze(clone) as PlanScriptSnapshot;
+}
+
+/**
+ * What a script that composed NOTHING actually read, in the two refusal codes that mean exactly that.
+ *
+ * WHY IT EXISTS. `d9en` line 30-32 looped `snapshot.observed` behind `if (!t.occupantKind)` - false on every tile, because
+ * empty ground answers `occupantKind: "none"` - and the refusal said only that no step was added: nothing said the read had
+ * happened, how many tiles it covered, or what one of them looked like, so the correction was a guess.
+ *
+ * `collections` is one `<name>[<rows>]` per collection the SCRIPT read, in the order it first read each - never the
+ * families the builder reads on its own behalf - and `sample` is one real entry of the first that carried any, cut.
+ */
+type PlanSnapshotReads = Readonly<{ collections: readonly string[]; collectionsCount: number; sample?: string }>;
+
+/**
+ * The `snapshot` the script reads, recording every collection it touches; the BUILDER gets the unrecorded one.
+ *
+ * The read is observed where the language already observes it - at the property - because the families are the Mod's to
+ * add. First read wins, so a loop over sixty tiles is one entry and not sixty.
+ */
+function planRecordingSnapshot(snapshot: PlanScriptSnapshot, state: PlanScriptState): PlanScriptSnapshot {
+  return new Proxy(snapshot, {
+    get(target, property, receiver) {
+      const value: unknown = Reflect.get(target, property, receiver);
+      if (typeof property === "string" && Array.isArray(value) && !state.readCollections.has(property))
+        state.readCollections.set(property, value);
+      return value;
+    },
+  });
+}
+
+/** The collections the script read with their sizes, and one real first entry, cut: what an empty plan is answered with. */
+function planSnapshotReads(state: PlanScriptState): PlanSnapshotReads {
+  const collections: string[] = [];
+  let sample: string | undefined;
+  for (const [name, entries] of state.readCollections) {
+    collections.push(`${name}[${String(entries.length)}]`);
+    if (sample === undefined && entries.length > 0) sample = planSampleText(name, entries[0]);
+  }
+  return Object.freeze({
+    collections: Object.freeze(collections.slice(0, MAX_REPORTED_PLAN_READINGS)),
+    collectionsCount: collections.length,
+    ...(sample === undefined ? {} : { sample }),
+  });
+}
+
+/** One real reading spelled `<name>[0]=<json>`, cut at `MAX_REPORTED_PLAN_SAMPLE_CHARS` when the entry is longer. */
+function planSampleText(name: string, entry: unknown): string {
+  const text = JSON.stringify(entry) ?? String(entry);
+  const cut =
+    text.length <= MAX_REPORTED_PLAN_SAMPLE_CHARS ? text : `${text.slice(0, MAX_REPORTED_PLAN_SAMPLE_CHARS)}…`;
+  return `${name}[0]=${cut}`;
 }
 
 /**
@@ -2247,7 +2266,7 @@ function runPlanScriptAttempt(
 ): PlanScriptAttempt {
   const context = createContext(
     Object.freeze({
-      snapshot: scriptSnapshot,
+      snapshot: planRecordingSnapshot(scriptSnapshot, state),
       builder: createPlanBuilder(actions, scriptSnapshot, state),
       Math: PLAN_MATH,
     }),
@@ -2331,6 +2350,7 @@ function newPlanScriptState(
     refusedTransitions: [],
     refusedTiles: [],
     tileRead,
+    readCollections: new Map(),
     noStepNeeded: [],
     inserted: [],
     insertedNodeIds: [],
@@ -2479,6 +2499,7 @@ function refused(
   missingArguments?: readonly string[],
   state?: PlanScriptState,
   threw?: PlanScriptThrow,
+  snapshotReads?: PlanSnapshotReads,
 ): CompiledPlan {
   return Object.freeze({
     status: "refused" as const,
@@ -2488,6 +2509,7 @@ function refused(
     ...(requirement === undefined ? {} : { requirement }),
     ...(missingArguments === undefined ? {} : { missingArguments }),
     ...(threw === undefined ? {} : { threw }),
+    ...(snapshotReads === undefined ? {} : { snapshotReads }),
     rejected: Object.freeze(state === undefined ? [] : state.rejected.slice(0, MAX_REPORTED_PLAN_CALLS)),
     rejectedCount: state?.rejectedCount ?? 0,
     ...planCallAccount(state),
@@ -2563,6 +2585,8 @@ type PlanScriptState = {
    * actions the builder was generated from.
    */
   tileRead: StardewTileRead | null;
+  /** The `snapshot` collections the script itself READ, with the array it read: the `plan_script_empty_no_*` reflection. */
+  readCollections: Map<string, readonly unknown[]>;
   /** The calls that had nothing to do, `n04:equip_for:answered_the_slot`. */
   noStepNeeded: string[];
   /**

@@ -1402,6 +1402,9 @@ export const SURFACE_LABELS: Readonly<Record<string, string>> = Object.freeze({
   dirt: "泥地",
   // Engine `Back.Type=Grass` (`GameLocation.playTerrainSound`, not visual greenness): e.g. Farmhouse apron y=17 looks brown
   // yet carries `Type=Grass` without `Diggable`, so `tileTillableWord` must never hide `不可锄` on it.
+  // AND IT IS GROUND, NEVER WORK: a mowable tuft is the OCCUPANT word `grass` (`TileOccupantKind.Grass`, what `cut_grass`
+  // removes), which groups under its own kind header, while this word only ever labels the surface - a bucket header over
+  // empty tiles, or `surface` beside a named occupant - and never stands in for a target a plan may act on.
   grass: "草地",
   stone: "石地",
   wood: "木地",
