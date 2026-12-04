@@ -37,8 +37,8 @@
     "tools/lib/multiday-baseline.mjs": 2135,
     "tools/lib/multiday-baseline.test.mjs": 2460,
     "tools/lib/stardew-native-local-player-fixture.mjs": 1796,
-    "tools/lib/task-purpose.mjs": 2056,
-    "tools/lib/task-purpose.test.mjs": 3352,
+    "tools/lib/task-purpose.mjs": 2098,
+    "tools/lib/task-purpose.test.mjs": 3394,
     "tools/live-action.mjs": 1708,
     "tools/live-run/frontend/capture/v-injection-claims.cjs": 999,
     "tools/live-run/frontend/capture/w-game-launch.cjs": 1938,
@@ -60,6 +60,8 @@
     "integrations/stardew/src/Core/Models/BridgeProtocolModels.cs": " +14 to carry four engine facts a companion could not see: `FarmAnimal.wasPet`/`wasAutoPet` on the farm-animal row, `NPC.isSleeping` on the villager row, and an optional `Building.animalDoorOpen` on the building row (absent when the type declares no animal door). Every doc block for them is condensed to what a reader cannot recover from the schema.",
     "host/src/protocol.test.ts": " +1: the four published fields above reach the row-shape fixtures through the existing case table, and the reading is recorded here rather than trimmed into an unreadable case.",
     "gates/product/check-refusal-informativeness.mjs": " +113: the bounded third hop (a type vocabulary with its bound and its own reader for the state spellings), the printed ceiling that replaced an unpassable zero, and the two class decisions that hop made visible.",
-    "host/src/body-program-script.test.ts": " +5: the two selector-answer expectations now name the families the answer carries, because the refusal teaches the vocabulary."
+    "host/src/body-program-script.test.ts": " +5: the two selector-answer expectations now name the families the answer carries, because the refusal teaches the vocabulary.",
+    "tools/lib/task-purpose.mjs": " +42 to read a second witness for a tile a patch day was never asked for: `OBSERVED_OCCUPANT_FAMILIES` plus `observedOccupants`, which reads the day's own reading list (`treeTiles`) or one full snapshot, so a strip whose tree tiles were never ATTEMPTED (no refused `till_soil` to read) still names them instead of reporting a short day (measured 2026-12-04, multiplayer-loop-daac2b6a, day 1: 58/60 with two adult trees inside the strip).",
+    "tools/lib/task-purpose.test.mjs": " +42 for the falsifier of that witness: 58 worked tiles and two tree tiles known only from the observation are the whole strip, and the same receipts without the observation still read `not_achieved`."
   }
 }

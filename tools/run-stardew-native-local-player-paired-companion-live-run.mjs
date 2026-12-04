@@ -3005,6 +3005,9 @@ export async function runPairedLiveRun({
             location: reading?.location ?? null,
             soilTiles: reading?.soilTiles ?? null,
             cropTargets: Array.isArray(reading?.cropTargets) ? reading.cropTargets.length : null,
+            treeTiles: Array.isArray(reading?.treeChopSourceTargets)
+              ? reading.treeChopSourceTargets.map((row) => Object.freeze({ x: row?.x, y: row?.y }))
+              : null,
           }),
         );
         if (observations.length > 8) observations.shift();
@@ -3087,13 +3090,9 @@ export async function runPairedLiveRun({
       }
       await new Promise((resolveDelay) => setTimeout(resolveDelay, tickMs));
     }
-    // THE TASK IS JUDGED BY ITS OWN PURPOSE, not by whether any one of its actions happened: `judgeTaskPurpose` is the
-    // single-player acceptance, and `achieved` is reachable only through it. `some(action => evidence.has(action))` passed a
-    // day that tilled one tile of an eighteen-tile plot (measured 2026-11-27) - the plot was never planted or watered.
+    // THE TASK IS JUDGED BY ITS OWN PURPOSE, never by whether one of its actions happened (`task-purpose.mjs` holds the rule).
     const dayReceipts = receipts.slice(startMark);
     const purpose = judgeTaskPurpose(taskId, dayReceipts, observations);
-    // THE DAY'S OWN OBSERVATION LIST, copied: it is what the day-end judgement was handed, and the copy is what keeps
-    // the assembled report judging the same day against the same world instead of against whatever the loop holds.
     dayObservations.set(dayOf, Object.freeze([...observations]));
     // A DAY WHOSE CLOCK DID NOT MOVE IS ITS OWN READING, and it is computed BEFORE the report is frozen: a frozen field reassigned
     // afterwards is a field nobody wrote (measured by review 2026-11-27: `endedBy` stayed `"budget"` while the local said otherwise).

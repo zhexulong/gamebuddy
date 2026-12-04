@@ -330,7 +330,7 @@ const PATCH_OCCUPANT_REFUSAL = /^soil_not_diggable:occupied:(.+)$/u;
  * are already never added together (`patchTileFacts` groups by map).
  * </p>
  */
-function patchExcludedTiles(entry, taskId, receipts) {
+function patchExcludedTiles(entry, taskId, receipts, observations = null) {
   const tillActionIds = new Set(entry.tilledBy.map((proof) => proof.actionId));
   const clearable = patchClearableKinds(taskId);
   const byTile = new Map();
@@ -349,7 +349,49 @@ function patchExcludedTiles(entry, taskId, receipts) {
     const key = tileKey(tile);
     if (!byTile.has(key)) byTile.set(key, Object.freeze({ tile, kind, reasonCode: receipt.reasonCode }));
   }
+  for (const observed of observedOccupants(observations)) {
+    if (clearable.has(observed.kind)) continue;
+    const key = tileKey(observed.tile);
+    if (!byTile.has(key))
+      byTile.set(
+        key,
+        Object.freeze({ tile: observed.tile, kind: observed.kind, reasonCode: `observed_occupant:${observed.family}` }),
+      );
+  }
   return Object.freeze([...byTile.values()]);
+}
+
+/**
+ * The occupant kinds a discovery FAMILY publishes, as the tile the row names.
+ *
+ * The kind is the word the Mod's own refusal uses (the occupant type's name, lowercased), so a row read here and a refusal
+ * read above cannot disagree about what stands on a tile. Only families whose kind is certain are listed: a row that
+ * guesses would shrink a denominator on a guess.
+ */
+const OBSERVED_OCCUPANT_FAMILIES = new Map([["treeChopSourceTargets", "tree"]]);
+
+function observedOccupants(observations) {
+  const found = [];
+  if (observations === null || typeof observations !== "object") return found;
+  // THE DAY HANDS A LIST (one compact reading per clock tick) and other callers hand one full snapshot; both are read, so a
+  // tree she walked past in the morning still excludes its tile at dusk.
+  const entries = Array.isArray(observations) ? observations : [observations];
+  const push = (family, kind, row) => {
+    const x = Number(row?.x);
+    const y = Number(row?.y);
+    if (Number.isSafeInteger(x) && Number.isSafeInteger(y)) found.push({ family, kind, tile: { x, y } });
+  };
+  for (const entry of entries) {
+    if (entry === null || typeof entry !== "object") continue;
+    for (const [family, kind] of OBSERVED_OCCUPANT_FAMILIES) {
+      for (const row of Array.isArray(entry[family]) ? entry[family] : []) push(family, kind, row);
+    }
+    if (OBSERVED_OCCUPANT_FAMILIES.has("treeChopSourceTargets")) {
+      const kind = OBSERVED_OCCUPANT_FAMILIES.get("treeChopSourceTargets");
+      for (const row of Array.isArray(entry.treeTiles) ? entry.treeTiles : []) push("treeChopSourceTargets", kind, row);
+    }
+  }
+  return found;
 }
 
 /** The excluded tiles as the one reading a verdict prints: `excluded_by_occupant=tree@60,22,tree@62,23`. */
@@ -1418,7 +1460,7 @@ function judgePatch(taskId, entry, admitted, refused, receipts, observations) {
   // The same strip laid across the farm and laid down it is the same work, so the declared shape is tried in both
   // orientations. Rotation is the criterion's decision, not the geometry's.
   const orientations = [declared, Object.freeze({ width: declared.height, height: declared.width })];
-  const excluded = patchExcludedTiles(entry, taskId, receipts);
+  const excluded = patchExcludedTiles(entry, taskId, receipts, observations);
   const byLocation = patchTileFacts(entry, admitted, observations);
   const readings = [...byLocation].map(([location, facts]) => patchReading(location, facts, orientations, excluded));
   // A full window means every tile of it the day could make ready is tilled AND sown; `availableTiles` is `area` when

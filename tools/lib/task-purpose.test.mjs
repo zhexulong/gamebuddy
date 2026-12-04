@@ -2588,6 +2588,48 @@ test("round96's fifty-eight tiles inside a 20x3 strip are the whole strip, and t
 });
 
 /**
+ * NAMED `multiplayer-loop-daac2b6a`: the strip was laid, and the day never ATTEMPTED the two tree tiles.
+ *
+ * <p>
+ * The exclusion used to come only from a refused `till_soil` receipt, and that is the one witness a tile she never tried
+ * cannot give: the tree tiles never appear in `soilTiles`, so her plan never named them and nothing was refused. The
+ * verdict read `58/60` - a short day - on a strip whose 58 tiles were every tile the day could make ready.
+ * </p>
+ *
+ * red-proof: the observation half of `patchExcludedTiles` removed, and this test goes red with
+ *            `not_achieved · 58/60 tiles in the window tilled and sown` and `excluded_by_occupant` absent.
+ */
+test("a strip whose two tree tiles the day never attempted is still the whole strip", () => {
+  const worked = ROUND96_WORKED;
+  const receipts = patchReceipts(worked);
+  const observations = [
+    Object.freeze({
+      location: "Farm",
+      soilTiles: null,
+      cropTargets: null,
+      treeTiles: Object.freeze(ROUND96_TREES.map(([x, y]) => Object.freeze({ x, y }))),
+    }),
+  ];
+
+  const judged = judgeTaskPurpose("clear_and_plant_long_patch", receipts, observations);
+  assert.equal(
+    judged.state,
+    "achieved",
+    "58 worked tiles and two trees inside one 20x3 strip is the strip, whether the trees were refused or simply never attempted",
+  );
+  assert.deepEqual(
+    judged.patchExcludedTiles.map((entry) => `${entry.kind}@${entry.tile.x},${entry.tile.y}`),
+    ["tree@60,22", "tree@62,23"],
+  );
+  assert.equal(judged.patchTiles, 58, "the denominator is the strip less what the day was never asked for");
+  assert.deepEqual(judged.patchWindow, { x: 44, y: 21, width: 20, height: 3, count: 58 });
+
+  // THE SAME DAY WITHOUT THE OBSERVATION IS THE SHORT READING, so the witness is what decides it.
+  const withoutWitness = judgeTaskPurpose("clear_and_plant_long_patch", receipts);
+  assert.equal(withoutWitness.state, "not_achieved");
+});
+
+/**
  * THE GATE: `an_occupant_a_patch_day_cannot_clear_is_named_and_never_demanded:<task>:<kind>`.
  *
  * <p>
