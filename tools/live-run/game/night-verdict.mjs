@@ -41,6 +41,32 @@ export const COMPANION_SLEEP_UNRESOLVED = "companion_sleep_unresolved";
 const OTHER_PLAYER_OWNS_THE_BARRIER = "requires_other_player";
 
 /**
+ * Her own ready flag could not be withdrawn: the barrier is LOCKED, she cannot leave the bed, and no later action can run.
+ *
+ * <p>
+ * A DIFFERENT NIGHT FROM THE ONE ABOVE, and the difference is who can still act. An un-withdrawn wait means the other
+ * players have not gone to bed yet and her body is free the moment they do; `not_cancelable` means the engine refuses to
+ * let the player who raised the barrier take it down, so the body is stuck until the server-side lock is released by
+ * something this machine does not control. Measured `2026-12-04` (round 10's code, before the release path existed): a
+ * `sleep` that ended `waiting/requires_other_player` left her in bed, the clock stopped at 20:30-20:50 for six minutes, and
+ * every event after it was an observation - the run could not tell that from a slow night because both said "she is
+ * waiting".
+ * </p>
+ * <p>
+ * THE RUN IS BLAMED, NOT THE COMPANION. Nothing in this case is her mistake, and nothing is the host player's either; it is
+ * a state the product cannot get out of, so it is published as a failure with this name and the counts that show the
+ * barrier was live. Reporting it as `companion_slept_host_player_did_not` would file a stuck body under a wait.
+ * </p>
+ */
+export const SLEEP_BARRIER_LOCKED_STALLED = "sleep_barrier_locked_stalled";
+
+/**
+ * The Mod's own word for "this barrier may not be withdrawn by the player who raised it"
+ * (`SleepAndAdvanceDayLifecycle.ReleaseReadyBarrier`).
+ */
+const BARRIER_NOT_CANCELABLE = "not_cancelable";
+
+/**
  * The receipt states that mean the action was DECLINED (`farmhandexecutioncontroller.lifecycleactions.cs:135-154`,
  * `ExecutionState`). `uncertain` is deliberately absent: doubt about an effect is not a refusal of one, and calling
  * it a refusal is exactly the false certainty this file exists to remove.
@@ -81,6 +107,35 @@ export function sleepReceiptOf(witness) {
 }
 
 /**
+ * The locked-barrier facts, or `null` when the barrier was released (or was never reported as locked).
+ *
+ * <p>
+ * THE COUNTS ARE THE EVIDENCE and they travel with the verdict: `ready=1/2` says the local farmer did everything the
+ * engine asked and the other player did not, and a reader who sees only `sleep_barrier_locked_stalled` would have to
+ * take that on trust. The fields are the Mod's own (`SleepAndAdvanceDayLifecycle.cs`), read through the one evidence
+ * parser so a receipt spelling cannot become a second vocabulary here.
+ * </p>
+ */
+function barrierStallOf(witness) {
+  const evidence = parseReceiptEvidence(witness?.terminal?.evidence ?? "");
+  if (evidence === null || evidence === undefined) return null;
+  const releasedBy = evidence.released_by ?? null;
+  if (releasedBy !== BARRIER_NOT_CANCELABLE) return null;
+  return Object.freeze({
+    releasedBy,
+    ready: countOf(evidence.ready),
+    required: countOf(evidence.required),
+    topology: typeof evidence.topology === "string" ? evidence.topology : null,
+  });
+}
+
+/** A count from the receipt, which carries every value as the string on the wire. */
+function countOf(value) {
+  const parsed = typeof value === "string" ? Number.parseInt(value, 10) : Number.NaN;
+  return Number.isInteger(parsed) ? parsed : null;
+}
+
+/**
  * Why this night never crossed, from what her own dispatches recorded.
  *
  * `witnesses` are her `sleep` dispatches inside the night's window - one entry per request, carrying the receipt it
@@ -93,7 +148,12 @@ export function sleepReceiptOf(witness) {
  */
 export function judgeUncrossedNight({ witnesses = [] } = {}) {
   if (witnesses.length === 0)
-    return Object.freeze({ reasonCode: COMPANION_DID_NOT_SLEEP, sleepReceipt: null, refusal: null, nights: Object.freeze([]) });
+    return Object.freeze({
+      reasonCode: COMPANION_DID_NOT_SLEEP,
+      sleepReceipt: null,
+      refusal: null,
+      nights: Object.freeze([]),
+    });
 
   // ONE QUESTION PER NIGHT, AND ONLY FOR A NIGHT THAT DID NOT CROSS. A refusal on a night that later crossed is
   // evidence about how the night went, not a verdict about it: measured 2026-11-30 (`paired-verify-50`), the S3
@@ -136,10 +196,15 @@ export function judgeUncrossedNight({ witnesses = [] } = {}) {
 
   const waiting = witnesses.find((witness) => witness.terminal?.reasonCode === OTHER_PLAYER_OWNS_THE_BARRIER);
   if (waiting !== undefined) {
+    // A LOCKED BARRIER IS A STALL, NOT A WAIT. The Mod publishes which of the three ways out it got
+    // (`released_by`): the engine's own cancel, the flag alone, or `not_cancelable`. Only the last one leaves her
+    // unable to stand up, so it is judged here rather than after the run has been read as a slow night.
+    const stall = barrierStallOf(waiting);
     return Object.freeze({
-      reasonCode: COMPANION_SLEPT_HOST_PLAYER_DID_NOT,
+      reasonCode: stall === null ? COMPANION_SLEPT_HOST_PLAYER_DID_NOT : SLEEP_BARRIER_LOCKED_STALLED,
       sleepReceipt: sleepReceiptOf(waiting),
       refusal: null,
+      stall,
       nights,
     });
   }
@@ -163,7 +228,12 @@ export function judgeUncrossedNight({ witnesses = [] } = {}) {
   // answered rather than read: every witness crossed, `find` returned undefined, and reading `.terminal` off it threw
   // `TypeError: Cannot read properties of undefined` - the one good night was the one that crashed the run.
   if (other === undefined) {
-    return Object.freeze({ reasonCode: null, sleepReceipt: sleepReceiptOf(witnesses[witnesses.length - 1]), refusal: null, nights });
+    return Object.freeze({
+      reasonCode: null,
+      sleepReceipt: sleepReceiptOf(witnesses[witnesses.length - 1]),
+      refusal: null,
+      nights,
+    });
   }
   const state = other.terminal === null ? "in_flight" : `${other.terminal.state}/${other.terminal.reasonCode}`;
   return Object.freeze({
@@ -183,6 +253,7 @@ export function sleepVerdictCase(reasonCode) {
     COMPANION_SLEPT_HOST_PLAYER_DID_NOT,
     COMPANION_SLEEP_REFUSED,
     COMPANION_SLEEP_UNRESOLVED,
+    SLEEP_BARRIER_LOCKED_STALLED,
   ].includes(base)
     ? base
     : null;
@@ -224,6 +295,13 @@ export function summarizeCrossings({ crossings, requestedCrossings, nights = [],
         `${head}: ${label} - she slept at ${clockText(verdict.bedTime)} and declared local ready; the native barrier ` +
         "never completed, so that wait was the other players' - the run recorded no crossing for it, and that is " +
         "NOT a companion failure"
+      );
+    case SLEEP_BARRIER_LOCKED_STALLED:
+      return (
+        `${head}: ${label} - her ready flag could not be withdrawn (` +
+        `${verdict.stall?.releasedBy ?? BARRIER_NOT_CANCELABLE}, ready ` +
+        `${String(verdict.stall?.ready ?? "not_published")}/${String(verdict.stall?.required ?? "not_published")}), so the ` +
+        "barrier stayed up and the body could not leave the bed: the run cannot continue past this night"
       );
     case COMPANION_SLEEP_REFUSED:
       return (

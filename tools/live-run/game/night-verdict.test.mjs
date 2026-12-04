@@ -11,6 +11,7 @@ import {
   COMPANION_SLEEP_REFUSED,
   COMPANION_SLEEP_UNRESOLVED,
   COMPANION_SLEPT_HOST_PLAYER_DID_NOT,
+  SLEEP_BARRIER_LOCKED_STALLED,
   judgeUncrossedNight,
   sleepVerdictCase,
   summarizeCrossings,
@@ -280,7 +281,11 @@ test("a refusal on a night that later crossed is evidence, not a verdict", () =>
   const verdict = judgeUncrossedNight({ witnesses });
   assert.equal(verdict.reasonCode, null, "the last night crossed, so there is no uncrossed night to explain");
   assert.deepEqual(
-    verdict.nights.map((night) => ({ night: night.night, crossed: night.crossed, refused: night.refusals.map((r) => r.code) })),
+    verdict.nights.map((night) => ({
+      night: night.night,
+      crossed: night.crossed,
+      refused: night.refusals.map((r) => r.code),
+    })),
     [
       { night: 1, crossed: true, refused: ["actor_held_by_modal"] },
       { night: 2, crossed: true, refused: [] },
@@ -296,4 +301,75 @@ test("a refused last night is still a refusal, and the nights before it say noth
   ];
   const verdict = judgeUncrossedNight({ witnesses });
   assert.equal(verdict.reasonCode, "companion_sleep_refused:actor_held_by_modal");
+});
+
+/**
+ * The same wait, with the Mod's own answer about getting the flag back: `not_cancelable` is the engine saying the player
+ * who raised the barrier may not take it down. That is a body that cannot stand up, so the night is a stall.
+ */
+const lockedBarrier = () =>
+  witness({
+    requestId: "req_locked",
+    terminal: lifecycleReceipt("req_locked", {
+      state: "blocked",
+      reasonCode: "requires_other_player",
+      extra: "ready=1;required=2;topology=multiplayer;released_by=not_cancelable",
+    }),
+  });
+
+test("a barrier she was allowed to withdraw stays the host player's wait", () => {
+  const verdict = judgeUncrossedNight({
+    witnesses: [
+      witness({
+        requestId: "req_withdrawn",
+        terminal: lifecycleReceipt("req_withdrawn", {
+          state: "blocked",
+          reasonCode: "requires_other_player",
+          extra: "ready=1;required=2;topology=multiplayer;released_by=ready_check_cancelled",
+        }),
+      }),
+    ],
+  });
+  // THE NEGATIVE HALF OF THE NEW RULE: a released barrier is still a wait, and treating every `requires_other_player`
+  // terminal as a stall would blame a run that recovered on its own.
+  assert.equal(verdict.reasonCode, COMPANION_SLEPT_HOST_PLAYER_DID_NOT);
+  assert.equal(verdict.stall, null, "a barrier that came down is not a stall");
+});
+
+test("a barrier the engine will not let her withdraw is a stall, not a wait", () => {
+  const verdict = judgeUncrossedNight({ witnesses: [lockedBarrier()] });
+  assert.equal(verdict.reasonCode, SLEEP_BARRIER_LOCKED_STALLED);
+  // AND IT IS NOT THE WAIT IT USED TO BE FILED AS: reporting a stuck body under "the host player did not sleep" is the
+  // misattribution this case exists to end.
+  assert.notEqual(verdict.reasonCode, COMPANION_SLEPT_HOST_PLAYER_DID_NOT);
+  assert.equal(sleepVerdictCase(verdict.reasonCode), SLEEP_BARRIER_LOCKED_STALLED);
+  // THE COUNTS ARE THE EVIDENCE that the barrier was live and that her side of it was done.
+  assert.deepEqual(verdict.stall, {
+    releasedBy: "not_cancelable",
+    ready: 1,
+    required: 2,
+    topology: "multiplayer",
+  });
+  assert.equal(verdict.sleepReceipt.reasonCode, "requires_other_player");
+});
+
+test("crossings 0 with a locked barrier says the run cannot continue past that night", () => {
+  const line = summarizeCrossings({
+    crossings: 0,
+    requestedCrossings: 1,
+    nights: [
+      {
+        day: 4,
+        nightVerdict: {
+          reasonCode: SLEEP_BARRIER_LOCKED_STALLED,
+          bedTime: 1850,
+          stall: { releasedBy: "not_cancelable", ready: 1, required: 2 },
+        },
+      },
+    ],
+    watched: 1,
+  });
+  assert.match(line, /crossings 0 of 1/u);
+  assert.match(line, /could not be withdrawn \(not_cancelable, ready 1\/2\)/u);
+  assert.match(line, /cannot continue past this night/u);
 });

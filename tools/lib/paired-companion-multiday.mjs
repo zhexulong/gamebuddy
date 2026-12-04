@@ -2,6 +2,8 @@
  * Multi-day schedule and co-op night-crossing helpers for `run-stardew-native-local-player-paired-companion-live-run.mjs`.
  */
 
+import { judgeUncrossedNight, SLEEP_BARRIER_LOCKED_STALLED } from "../live-run/game/night-verdict.mjs";
+import { sleepWitnessesFromReceipts } from "../live-run/game/night-witness.mjs";
 import { dayTaskSchedule } from "./multiday-daily-tasks.mjs";
 
 export const PAIRED_DEFAULT_DAYS = 4;
@@ -404,6 +406,30 @@ export async function crossCoopNight({
     pollMs,
   });
   if (dayDidNotAdvance) {
+    const stall = barrierStallOfNight(newSleepReceipts());
+    if (stall !== null) {
+      return Object.freeze({
+        outcome: "failed",
+        reasonCode:
+          `${SLEEP_BARRIER_LOCKED_STALLED}:ready=${String(stall.ready ?? "not_published")}/` +
+          String(stall.required ?? "not_published"),
+        detail:
+          "her ready flag could not be withdrawn (" +
+          String(stall.releasedBy) +
+          "), so the barrier stayed up and the " +
+          "body could not leave the bed: the night cannot cross and no later action can run",
+        herBedtime,
+        hostSlept,
+        hostNight,
+        companionNight: null,
+        hostSleepStep,
+        preCrossingClock,
+        receiptsDelta: receipts.length - mark,
+        observesDelta: 0,
+        sleepReceipts: newSleepReceipts(),
+        factMark,
+      });
+    }
     return Object.freeze({
       outcome: "failed",
       reasonCode: hostSleepStep?.reasonCode ?? "night_did_not_cross",
@@ -433,6 +459,20 @@ export async function crossCoopNight({
     sleepReceipts: newSleepReceipts(),
     factMark,
   });
+}
+
+/**
+ * The locked barrier among the night's own sleep receipts, or `null` when there is none.
+ *
+ * <p>
+ * THE JUDGEMENT IS NOT REPEATED HERE. What a night means is `judgeUncrossedNight`'s answer, tested in one place; this
+ * only asks it whether the family is the stall and hands the counts back so the reason code can name them.
+ * </p>
+ */
+function barrierStallOfNight(receipts) {
+  const verdict = judgeUncrossedNight({ witnesses: sleepWitnessesFromReceipts(receipts) });
+  if (verdict.reasonCode !== SLEEP_BARRIER_LOCKED_STALLED) return null;
+  return verdict.stall ?? Object.freeze({ releasedBy: null, ready: null, required: null });
 }
 
 /**
