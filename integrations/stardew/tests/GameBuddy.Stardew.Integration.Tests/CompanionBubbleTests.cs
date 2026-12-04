@@ -155,6 +155,30 @@ public sealed class CompanionBubbleTests
         reasonCode.Should().Be("accepted");
     }
 
+    [Theory]
+    [InlineData("<p style=\"color:#8b8b8b\">(路上还在往河滩挪，别催。)</p>")]
+    [InlineData("我在门口。&nbsp;你先把地清出来。")]
+    [InlineData("<b>两把</b>锄头都在。")]
+    public void ABubbleCannotDrawMarkupSoALineThatCarriesItIsRefusedByName(string text)
+    {
+        // MEASURED 2026-12-04 (\`multiplayer-loop-13221e7b\`, bubble 17): a stage direction wrapped in an HTML paragraph reached the
+        // player's bubble, because "<p ...>(...)</p>" is not a whole-line parenthetical any more.
+        CompanionBubbleMessage message = new(42, text);
+
+        CompanionBubble.IsValid(message, out string reasonCode).Should().BeFalse();
+        reasonCode.Should().Be("companion_bubble_markup");
+    }
+
+    [Theory]
+    [InlineData("5 < 6，这堆木头够做两个箱子。")]
+    [InlineData("我把价钱记成 20 金币 < 30 金币，就先买种子。")]
+    public void AComparisonIsNotMarkup(string text)
+    {
+        CompanionBubbleMessage message = new(42, text);
+
+        CompanionBubble.IsValid(message, out _).Should().BeTrue("a bare '<' with no tag shape is arithmetic, not HTML");
+    }
+
     [Fact]
     public void AFarmhandsNegativeIdIsASpeakerThisClientDrawsFor()
     {

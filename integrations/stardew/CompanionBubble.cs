@@ -141,6 +141,16 @@ internal static class CompanionBubble
         // The rule is the whole line, not a parenthetical anywhere in it: 「（笑）今天真热」 opens with one and goes on to say
         // something, so it is a line and stays one.
         string trimmed = message.Text.Trim();
+        // A BUBBLE CANNOT DRAW MARKUP, AND A LINE THAT CAME WITH IT CAME FROM THE WRONG FRAME. Measured 2026-12-04
+        // (`multiplayer-loop-13221e7b`, bubble 17): she emitted
+        // `<p style="color:#8b8b8b">(路上还在往河滩挪，别催。)</p>` - a stage direction wrapped in HTML - and the parenthesis
+        // rule below did not fire, because the line was not a whole-line parenthetical any more. The tag is refused by
+        // name so the defect is countable in a run, and the wrapped direction is refused with it.
+        if (LooksLikeMarkup(trimmed))
+        {
+            reasonCode = "companion_bubble_markup";
+            return false;
+        }
         bool wholeLineIsParenthetical =
             trimmed.Length >= 2
             && (trimmed[0] == '（' || trimmed[0] == '(')
@@ -154,6 +164,32 @@ internal static class CompanionBubble
         }
         reasonCode = "accepted";
         return true;
+    }
+
+    /// <summary>
+    /// Whether a line carries an HTML tag or an entity rather than words the bubble can draw.
+    ///
+    /// <para>
+    /// The test is the tag's own shape - an opening angle, a letter, and a closing angle - and the entity's
+    /// (`&amp;`-style), because a bubble that showed either would show it literally. A comparison like "5 < 6" has no
+    /// closing angle after a letter and is not markup.
+    /// </para>
+    /// </summary>
+    private static bool LooksLikeMarkup(string text)
+    {
+        if (text.IndexOf('<') < 0 && text.IndexOf('&') < 0) return false;
+        for (int index = 0; index + 2 < text.Length; index++)
+        {
+            if (text[index] != '<') continue;
+            int close = text.IndexOf('>', index + 1);
+            if (close < 0) continue;
+            char first = text[index + 1];
+            if (first == '/' || char.IsLetter(first)) return true;
+        }
+        return text.Contains("&nbsp;", StringComparison.OrdinalIgnoreCase)
+            || text.Contains("&amp;", StringComparison.OrdinalIgnoreCase)
+            || text.Contains("&lt;", StringComparison.OrdinalIgnoreCase)
+            || text.Contains("&gt;", StringComparison.OrdinalIgnoreCase);
     }
 
     /// <summary>

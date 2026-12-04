@@ -2216,6 +2216,7 @@ function hasMachineLoadCompletionEvidence(detail: string): boolean {
     "tile",
     "machine",
     "slot",
+    "named_slot",
     "input",
     "input_stack_before",
     "input_consumed",
@@ -2229,6 +2230,7 @@ function hasMachineLoadCompletionEvidence(detail: string): boolean {
   ];
   if (!declaresEvidenceKeys(evidence, expectedKeys)) return false;
   const slot = integerEvidenceValue(evidence.slot);
+  const namedSlot = integerEvidenceValue(evidence.named_slot);
   const stackBefore = integerEvidenceValue(evidence.input_stack_before);
   const stackAfter = integerEvidenceValue(evidence.input_stack_after);
   const consumed = positiveIntegerEvidence(evidence.input_consumed);
@@ -2247,6 +2249,8 @@ function hasMachineLoadCompletionEvidence(detail: string): boolean {
     isQualifiedItemId(evidence.machine) &&
     slot !== null &&
     slot <= 36 &&
+    namedSlot !== null &&
+    namedSlot <= 36 &&
     isQualifiedItemId(evidence.input) &&
     stackBefore !== null &&
     stackBefore >= 1 &&

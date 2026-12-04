@@ -149,6 +149,9 @@ internal sealed partial class ExecutionManager : IExecutionLedger, IDispatchExec
     /// <summary>The shop-id family <see cref="DesertVendorAction"/> builds: `"DesertFestival_" + vendor.Name`.</summary>
     internal const string DesertVendorShopPrefix = "DesertFestival_";
 
+    /// <summary>The passive festival those shop entries belong to, as `Utility.IsPassiveFestivalOpen` names it.</summary>
+    internal const string DesertFestivalId = "DesertFestival";
+
     internal static string ShopTargetId(string shopId, string ownerName, int counterX, int counterY) =>
         $"shop_{Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(shopId + "\u0000" + ownerName + "\u0000" + counterX + "," + counterY))).ToLowerInvariant()[..16]}";
 
@@ -314,14 +317,32 @@ internal sealed partial class ExecutionManager : IExecutionLedger, IDispatchExec
     /// not an owner name several shops share.
     /// </para>
     /// </summary>
+    /// <summary>
+    /// Whether a \`Data/Shops\` entry belongs to the desert festival and is not on sale right now, so no counter may publish it.
+    ///
+    /// <para>
+    /// The entry exists all year: \`DesertFestival_Caroline\`, \`_Leah\`, \`_Pierre\` and the rest are declared in that table on
+    /// every day of the save, and each names a villager who may be standing in Pierre's shop on a Tuesday. Measured
+    /// 2026-12-04 (\`multiplayer-loop-13221e7b\`, day 1): four counters were published there, the look-up kept the three
+    /// nearest, and the real \`SeedShop\` was the one dropped - she reported the shelf had no parsnip seeds and sowed none
+    /// of the day's sixty tiles. The room's own stall tiles answer this only on a festival day, which is why the festival's
+    /// switch is asked as well.
+    /// </para>
+    /// </summary>
+    internal static bool IsFestivalShopNotOnSale(string shopId, bool roomSellsThroughVendorStalls, bool festivalOpen) =>
+        shopId.StartsWith(DesertVendorShopPrefix, StringComparison.Ordinal) && (roomSellsThroughVendorStalls || !festivalOpen);
+
     internal static List<DiscoveredShopCounter> EnumerateShopCounters(GameLocation location)
     {
         List<DiscoveredShopCounter> counters = new();
         bool roomSellsThroughVendorStalls = false;
+        // THE FESTIVAL'S OWN SWITCH, asked once: `Data/Shops` declares the desert festival's vendor entries all year, so a
+        // prefix test alone publishes shops that no tile in this room opens.
+        bool desertFestivalOpen = Utility.IsPassiveFestivalOpen(DesertFestivalId);
         counters.AddRange(FarmhandTargetDiscovery.DiscoverVendorStallTargets(location, out roomSellsThroughVendorStalls));
         foreach ((string shopId, ShopData shopData) in DataLoader.Shops(Game1.content))
         {
-            if (roomSellsThroughVendorStalls && shopId.StartsWith(DesertVendorShopPrefix, StringComparison.Ordinal))
+            if (IsFestivalShopNotOnSale(shopId, roomSellsThroughVendorStalls, desertFestivalOpen))
                 continue;
 
             ShopOwnerData[] owners;

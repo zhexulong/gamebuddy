@@ -113,3 +113,42 @@ public sealed class ShopPurchasabilityTests
         throw new FileNotFoundException($"repository source not found: {relative}");
     }
 }
+
+/// <summary>
+/// A FESTIVAL SHOP IS ON SALE ONLY WHILE THE FESTIVAL RUNS.
+///
+/// <para>
+/// Measured 2026-12-04 (\`multiplayer-loop-13221e7b\`, day 1, an ordinary day): \`shopTargets\` published FOUR counters inside
+/// Pierre's - \`DesertFestival_Caroline\`, \`DesertFestival_Leah\`, \`DesertFestival_Pierre\` and the real \`SeedShop\` - because
+/// \`Data/Shops\` declares the festival's vendor entries all year and each names a villager standing in the room. The
+/// look-up that follows keeps the three nearest counters, so the real shop was the one omitted and she went home with no
+/// parsnip seeds.
+/// </para>
+/// </summary>
+public sealed class FestivalShopCounterPublicationTests
+{
+    [Theory]
+    [InlineData("DesertFestival_Pierre", false, false, true)]
+    [InlineData("DesertFestival_Pierre", false, true, false)]
+    [InlineData("DesertFestival_Pierre", true, true, true)]
+    [InlineData("SeedShop", false, false, false)]
+    [InlineData("SeedShop", false, true, false)]
+    public void AFestivalEntryIsOnSaleOnlyWhileTheFestivalRuns(
+        string shopId,
+        bool roomSellsThroughVendorStalls,
+        bool festivalOpen,
+        bool expectedNotOnSale)
+    {
+        ExecutionManager.IsFestivalShopNotOnSale(shopId, roomSellsThroughVendorStalls, festivalOpen)
+            .Should()
+            .Be(expectedNotOnSale);
+    }
+
+    [Fact]
+    public void TheFestivalIdIsSpelledOnceBesideItsPrefix()
+    {
+        ExecutionManager.DesertFestivalId.Should().Be("DesertFestival");
+        ExecutionManager.DesertVendorShopPrefix.Should()
+            .Be(ExecutionManager.DesertFestivalId + "_", "the shop prefix is the festival id and an underscore");
+    }
+}
