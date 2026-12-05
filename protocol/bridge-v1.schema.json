@@ -6171,8 +6171,10 @@
       ],
       "properties": {
         "status": {
+          "description": "The Mod's closed vocabulary. `answer_too_large` is a frame refusal the Mod raises by name when a rectangle inside the area bound still crosses BridgeProtocol.MaximumMessageBytes: shrink the rectangle rather than retrying it.",
           "enum": [
             "answered",
+            "answer_too_large",
             "area_too_large",
             "invalid_rectangle",
             "off_map",
@@ -6218,7 +6220,7 @@
             "array",
             "null"
           ],
-          "maxItems": 1024,
+          "maxItems": 436,
           "items": {
             "$ref": "#/$defs/tileAreaRow"
           }

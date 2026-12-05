@@ -1,0 +1,93 @@
+/**
+ * ONE ACTIVE PLAN AT A TIME, BY NAME.
+ *
+ * <p>
+ * THE DEFECT (`cadc09cb`, L54, 2026-12-05): a second `stardew_plan_work` submission beside a programme that had not
+ * settled went into the Mod's journal as a SECOND active programme. The two then held each other (each node waiting on
+ * the other's `held_by`) while both plans' rows interleaved in `<world-facts>`, so the model read two plans and neither
+ * ran. Nothing refused it, because a submission only asked "is this script valid", never "is a plan still running".
+ * </p>
+ *
+ * <p>
+ * THE READING IS THE HOST'S OWN LEDGER (`programStatusProgress.inFlight`), driven here through its real `observe` call
+ * with a real `body_program_status` frame - the same frame `stardew_action_program_status` answers with. A programme is
+ * unsettled while the journal still has a node it has not seen settle, and it stops blocking when the journal says so,
+ * which is why this is a ledger read and not a flag set at submission.
+ * </p>
+ *
+ * <p>
+ * THE CASES RUN IN ONE ORDER ON PURPOSE: the ledger is one per process (`programStatusProgress`), so each case settles the
+ * programme it opened before the next one reads. A case that left a programme running would make the next case's answer
+ * about the wrong plan.
+ * </p>
+ *
+ * <p>
+ * WHAT THIS GATE DOES NOT COVER, stated rather than implied: the `stardew_plan_work` tool that CALLS this decision is built
+ * inside `createBodyProgramTools`, which is only reachable through a materialized Stardew session (a named-pipe bridge with
+ * a real `hello_ack` attestation). The seam is the exported decision; the tool's own call order
+ * (`refusal -> stopActive stop -> submit`) is wired in the same edit and verified by reading, and a materialized-session
+ * harness is the missing piece (`not_measured`).
+ * </p>
+ */
+
+import assert from "node:assert/strict";
+import test from "node:test";
+
+import { activePlanInFlightRefusal } from "./continuity-semantic-game-runtime-materializer/continuity-semantic-game-runtime-materializer.js";
+import { programStatusProgress } from "./program-status-wait.js";
+
+/** One `body_program_status` frame, in the shape `readPlanProgressSource` reads. */
+function statusFrame(programId: string, states: readonly string[]): Record<string, unknown> {
+  return {
+    code: "found",
+    programs: null,
+    snapshot: {
+      programId,
+      stopEpoch: "1",
+      state: "active",
+      nodes: states.map((state, index) => ({
+        nodeId: `n${String(index + 1)}`,
+        actionId: "water_crop",
+        state,
+      })),
+    },
+  };
+}
+
+function runningProgrammes(): number {
+  return programStatusProgress.inFlight().programmes.filter((programme) => programme.remaining > 0).length;
+}
+
+test("nothing running is nothing refused, so the mutex cannot pass by refusing everything", () => {
+  assert.equal(runningProgrammes(), 0, "blocked: this suite starts with no programme in the ledger");
+  assert.equal(activePlanInFlightRefusal({}), null);
+});
+
+test("a submission beside an unsettled plan is refused BY NAME, and the plan it names is the running one", () => {
+  programStatusProgress.observe(statusFrame("plan_running", ["succeeded", "running", "queued"]));
+  const refusal = activePlanInFlightRefusal({});
+  process.stderr.write(`running programmes ${String(runningProgrammes())} · refusal ${String(refusal)}\n`);
+  assert.equal(
+    refusal,
+    "active_plan_in_flight:plan_running:pass_stopActive_true_to_replace",
+    "the refusal names the programme, not the new script, and says how to replace it",
+  );
+});
+
+test("a settled plan stops blocking: the ledger is the authority, not a flag set at submission", () => {
+  assert.notEqual(activePlanInFlightRefusal({}), null, "the programme from the previous case is still unsettled");
+  // THE SAME PROGRAMME, READ AGAIN with every node settled: the ledger counts what the journal has seen settle, so the
+  // plan stops blocking without anyone clearing a flag.
+  programStatusProgress.observe(statusFrame("plan_running", ["succeeded", "succeeded", "succeeded"]));
+  process.stderr.write(`settled reading · running programmes ${String(runningProgrammes())}\n`);
+  assert.equal(activePlanInFlightRefusal({}), null, "a plan whose every node settled does not block the next one");
+});
+
+test("stopActive:true is the caller replacing the plan, so the same submission is not refused", () => {
+  programStatusProgress.observe(statusFrame("plan_second", ["running", "queued"]));
+  assert.notEqual(activePlanInFlightRefusal({}), null, "a plan with nodes left blocks a plain submission");
+  assert.equal(activePlanInFlightRefusal({ stopActive: true }), null, "a caller that said replace is not refused");
+  // The submission that follows stops the running plan and submits the replacement, which is one plan in the journal.
+  programStatusProgress.observe(statusFrame("plan_second", ["cancelled", "cancelled"]));
+  assert.equal(activePlanInFlightRefusal({}), null, "and once the old plan is stopped nothing blocks the new one");
+});

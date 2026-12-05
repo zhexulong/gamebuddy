@@ -1701,12 +1701,10 @@ function planSeedCounts(
  * </p>
  *
  * <p>
- * THE PLAN ANSWERS FOR WHAT IT REFILLS ITSELF, exactly as `planSeedCounts` answers for what it buys: a `refill_watering_can`
- * node sets the can back to its maximum (`WateringCan.cs:155-158`), so the nodes after one start from `max` again. The
- * simulation therefore runs in PROGRAM ORDER over the nodes that will really run, and `held` in the refusal is the water
- * the plan had AT THE POINT IT RAN DRY - which is the number the correction is written from: with no refill in the plan it
- * is the can's water, and with a refill written after the dry point it is still the water that ran out, so moving the
- * refill earlier is the remedy the code names without having to say so in prose.
+ * THE PLAN ANSWERS FOR WHAT IT REFILLS ITSELF, exactly as `planSeedCounts` answers for what it buys: a
+ * `refill_watering_can` node sets the can back to its maximum (`WateringCan.cs:155-158`) and restarts the segment's
+ * spend, so the simulation runs in PROGRAM ORDER and `held` is the water the SEGMENT had - which is why moving a refill
+ * earlier is the remedy, and why a refill written after the dry point still names the water that ran out.
  * </p>
  *
  * <p>
@@ -1793,6 +1791,7 @@ function planWaterBudget(
   for (const node of written) {
     if (!spends(node)) {
       available = maximum;
+      spent = 0; // the refill restarts the segment's budget, not just its water
       continue;
     }
     spent += costOf(node);

@@ -13,6 +13,7 @@ import {
   isPositiveSafeInteger,
   isReasonCode,
   isRecord,
+  TILE_AREA_ROW_LIMIT,
 } from "./protocol-target-facts.js";
 
 export type ObserveSceneVocabularyRules = Readonly<{
@@ -127,14 +128,41 @@ export type TileAreaRow = Readonly<{
 }>;
 
 /**
+ * The refusals a tile-area answer may name, and the ONE declaration of that vocabulary on this side.
+ *
+ * <p>
+ * THE MOD'S OWN CLOSED SET (`TileAreaQuery.Answer`), and `answer_too_large` is its newest member: the area limit can only
+ * be an estimate, because a row's `detail` decides how many bytes a tile costs, so an answer that crosses the frame bound
+ * is refused by NAME (`inspect_tiles_answer_too_large:<bytes>:<tiles>:reduce_the_rectangle`) rather than left to the
+ * transport's own `message_too_large`. A Host that did not know this word refused a legitimate Mod answer as
+ * `invalid_tile_area_result`, which closes the bridge - measured 2026-11-28 on the five tree facts, one field over.
+ * </p>
+ *
+ * `protocol/bridge-v1.schema.json`'s `$defs.tileAreaResult.properties.status.enum` is the same set on the wire, and
+ * `tile-area-bound-agreement.test.ts` derives both from the Mod's source so neither can lose a member in silence.
+ */
+export const TILE_AREA_REFUSAL_STATUSES = Object.freeze([
+  "answer_too_large",
+  "area_too_large",
+  "invalid_rectangle",
+  "off_map",
+  "world_unavailable",
+] as const);
+
+const TILE_AREA_REFUSAL_STATUS_SET: ReadonlySet<string> = new Set<string>(TILE_AREA_REFUSAL_STATUSES);
+
+/** Every status one answer may carry: the answered case, then the Mod's refusals. */
+export type TileAreaResultStatus = "answered" | (typeof TILE_AREA_REFUSAL_STATUSES)[number];
+
+/**
  * The answer to one rectangle question.
  *
- * `status` is the Mod's own closed vocabulary and `detail` names the refusal in full
- * (`inspect_tiles_area_too_large:100:11x10`). `omitted` is what the answer dropped for any reason OTHER than the area
+ * `status` is the Mod's own closed vocabulary (`TileAreaResultStatus`) and `detail` names the refusal in full
+ * (`inspect_tiles_area_too_large:436:36x21`). `omitted` is what the answer dropped for any reason OTHER than the area
  * bound, so an answered rectangle satisfies `rows.length + omitted === w * h` - a bound can never truncate in silence.
  */
 export type TileAreaResult = Readonly<{
-  status: "answered" | "area_too_large" | "invalid_rectangle" | "off_map" | "world_unavailable";
+  status: TileAreaResultStatus;
   detail: string | null;
   x: number;
   y: number;
@@ -403,9 +431,6 @@ export function validateDataQueryResult(value: Record<string, unknown>): string 
 
 const TILE_AREA_COORDINATE_LIMIT = 1000;
 const TILE_AREA_SIDE_LIMIT = 1000;
-// THE MOD'S NUMBER, mirrored: `TileAreaQuery.AreaLimit` (1024, raised from 100 on 2026-12-01 so a 32x32 patch can be
-// asked about in one call). `tile-area-bound-agreement.test.ts` fails if the three declarations ever differ.
-const TILE_AREA_ROW_LIMIT = 1024;
 
 export function validateTileAreaRequest(value: Record<string, unknown>): string | null {
   if (!hasExactKeys(value, ["x", "y", "w", "h"])) return "invalid_tile_area_request";
@@ -450,12 +475,7 @@ export function validateTileAreaResult(value: Record<string, unknown>): string |
       return "invalid_tile_area_result";
     return rows.every((row) => isTileAreaRow(row)) ? null : "invalid_tile_area_result";
   }
-  if (
-    value.status === "area_too_large" ||
-    value.status === "invalid_rectangle" ||
-    value.status === "off_map" ||
-    value.status === "world_unavailable"
-  )
+  if (TILE_AREA_REFUSAL_STATUS_SET.has(value.status as string))
     return value.rows === null && value.location === null && isBoundedNonEmptyString(value.detail, 512)
       ? null
       : "invalid_tile_area_result";

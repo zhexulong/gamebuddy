@@ -545,13 +545,22 @@ test("a tile row states a tree's own state as presence words beside its coordina
     treeStump: true,
     treeTapped: true,
   });
-  assert.equal(inverse.includes("青苔"), false, `a tree without moss says nothing about moss: ${inverse}`);
+  // MOSS IS THE ONE FLAG STATED BOTH WAYS, because it is what decides between felling and harvesting a mature tree: a
+  // line that said nothing left "no moss" and "never read" printing the same words, and she re-observed to tell them
+  // apart (`cadc09cb`, 2026-12-05).
+  assert.match(inverse, /无苔/u, `a mature tree without moss says so: ${inverse}`);
+  assert.equal(inverse.includes("青苔"), false, `and it never claims moss it does not have: ${inverse}`);
   assert.match(inverse, /树桩/u, `a stump says so: ${inverse}`);
   assert.match(
     inverse,
-    /\(62,18\)[^\n]*树桩[^\n]*取汁器[^\n]*Oak/u,
+    /\(62,18\)[^\n]*无苔[^\n]*树桩[^\n]*取汁器[^\n]*Oak/u,
     `several features print as a run of words: ${inverse}`,
   );
+  // A SAPLING HAS NO MOSS TO STATE, so the symmetric word stays off its line: `无苔` on a growth-stage-2 tree would be a
+  // fact about a tree that could not have moss yet.
+  const sapling = tileRowLine({ treeSpecies: "Oak", treeGrowthStage: 2, treeMoss: false, treeStump: false });
+  assert.equal(sapling.includes("青苔") || sapling.includes("无苔"), false, `a sapling says nothing about moss: ${sapling}`);
+  assert.match(sapling, /成长2/u, `and it states its stage instead: ${sapling}`);
   for (const line of [mossy, inverse])
     assert.equal(
       /(?:moss|treeMoss|stump|treeStump|tapped|treeTapped)\s*[=:]\s*(?:true|false)/u.test(line),

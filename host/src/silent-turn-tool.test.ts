@@ -1,0 +1,260 @@
+/**
+ * A SILENT TURN WRITES NOTHING, SENDS NOTHING, AND STILL ENDS THE TURN.
+ *
+ * <p>
+ * THE MEASUREMENT: `stardew_express_emote` was called 27 times in `e8cadd54` and 29 in `ef5e33f2`, most of them while a plan
+ * was settling - the gesture was the only tool whose result could end a quiet turn, so it became the way to say nothing.
+ * `stardew_yield_turn` exists to carry that need instead: zero game side effects, zero bridge frames, one termination hint.
+ * </p>
+ *
+ * <p>
+ * POPULATION: the REAL tool, taken from the Game surface's own tool factory (`createStardewObservationTools`, the set the
+ * adapter mounts), driven through the REAL `CompanionLoop` over a mock Pi session - not the tool function called alone.
+ * The session runs the tool's own `execute` and then behaves like the model it stands for: it writes a narration round
+ * UNLESS the result said terminate. That makes the falsifier the removal of `terminate: true` itself, and both halves of the
+ * defect show up: a narration round becomes text (a bubble the companion owed nobody) and the delivery stops being zero.
+ * </p>
+ *
+ * <p>
+ * AND THE EXPRESSION GATE STAYS ORTHOGONAL, asserted on the same run: `EXPRESSION_ONLY_TOOL_NAMES` is unchanged and does
+ * not contain this tool, `expressionResultEndsTurn` still answers only for the expression pair, and the yielded turn needed
+ * no gesture - which is the whole point of the new route.
+ * </p>
+ */
+
+import assert from "node:assert/strict";
+import test from "node:test";
+
+import { companionArrivalFact } from "./companion-arrival-fact.js";
+import { CompanionLoop } from "./companion-loop.js";
+import { FACT_PRODUCER, TURN_OPENING, type TurnOpening } from "./event-pump.js";
+import { createExpressionTurnGate, EXPRESSION_ONLY_TOOL_NAMES, expressionResultEndsTurn } from "./expression-turn-gate.js";
+import { SILENT_TURN_CLOSED, createStardewObservationTools } from "./game-tools.js";
+
+const TOOL_NAME = "stardew_yield_turn";
+
+/** A real Mod snapshot payload, reduced to the clock and place an arrival fact reads. */
+const SNAPSHOT_PAYLOAD = Object.freeze({
+  revision: 1,
+  presentationLocale: "zh-CN",
+  timeOfDay: 610,
+  dayOfMonth: 4,
+  seasonIndex: 0,
+  year: 1,
+  weather: "sunny",
+  location: "Farm",
+});
+
+/** The line a no-tool round writes - round78's own most common shape, a bracketed stage direction. */
+const NARRATION = "（等他跑完这一段）";
+
+type Emit = (event: unknown) => void;
+const textPart = (value: string) => Object.freeze({ type: "text" as const, text: value });
+const toolPart = (name: string) => Object.freeze({ type: "toolCall" as const, id: "call_01", name, arguments: {} });
+const assistant = (content: readonly unknown[], stopReason: "stop" | "toolUse") =>
+  Object.freeze({ role: "assistant" as const, content, stopReason, responseId: "response-1" });
+
+/**
+ * The Game surface's connection, with every bridge member counted.
+ *
+ * The tool must not read the world at all, so the count is taken at the PROPERTY level: a bridge member the tool touches -
+ * even one it only looks at - is a finding, not just a call it makes.
+ */
+function countingConnection(): Readonly<{ connection: unknown; touched: string[] }> {
+  const touched: string[] = [];
+  const state = {
+    connected: true,
+    sessionId: "session_silent_turn",
+    capabilities: [],
+    catalogRevision: 1,
+    enabledActionIds: [],
+    snapshot: null,
+    latestReceipt: null,
+    latestReasonCode: null,
+    catalogRegistrations: [],
+  };
+  const bridge: Record<string, unknown> = {
+    state,
+    scope: {
+      integrationId: "stardew",
+      saveId: "save_silent_turn",
+      worldId: "world_silent_turn",
+      playerId: "player_silent_turn",
+      companionId: "companion_silent_turn",
+    },
+    async execute() {
+      touched.push("execute");
+      throw new Error("the silent turn must never dispatch");
+    },
+    async cancel() {
+      touched.push("cancel");
+      throw new Error("the silent turn must never cancel");
+    },
+    async tileArea() {
+      touched.push("tileArea");
+      throw new Error("the silent turn must never read a rectangle");
+    },
+    async observeScene() {
+      touched.push("observeScene");
+      throw new Error("the silent turn must never read the scene");
+    },
+  };
+  const connection = new Proxy(bridge, {
+    get(target, property, receiver) {
+      if (typeof property === "string" && property !== "state" && property !== "scope") touched.push(property);
+      return Reflect.get(target, property, receiver) as unknown;
+    },
+  });
+  return Object.freeze({ connection, touched });
+}
+
+/** The mounted tool, taken from the same factory the Game surface's tool set is built from. */
+function mountedYieldTool(connection: unknown): {
+  readonly name: string;
+  execute(toolCallId: string, params: unknown): Promise<unknown>;
+} {
+  const tools = createStardewObservationTools(connection as never);
+  const tool = tools.find((candidate) => candidate.name === TOOL_NAME);
+  assert.ok(tool !== undefined, `${TOOL_NAME} is mounted on the Game surface's own tool set`);
+  return tool as unknown as { name: string; execute(toolCallId: string, params: unknown): Promise<unknown> };
+}
+
+/** One turn as Pi streams it: the batch is consumed, the model calls the tool, and the model continues UNLESS it terminated. */
+function session(tools: readonly unknown[], outcome: { terminated: boolean; result: unknown; continued: boolean }) {
+  const listeners = new Set<Emit>();
+  const emit: Emit = (event) => {
+    for (const listener of [...listeners]) listener(event);
+  };
+  const stream = (final: ReturnType<typeof assistant>) => {
+    const start = assistant([], final.stopReason);
+    emit({ type: "message_start", message: start });
+    emit({ type: "message_update", message: start, assistantMessageEvent: { type: "text_start", contentIndex: 0, partial: start } });
+    emit({
+      type: "message_update",
+      message: start,
+      assistantMessageEvent: { type: "text_delta", contentIndex: 0, delta: NARRATION, partial: start },
+    });
+    emit({ type: "message_end", message: final });
+  };
+  return Object.freeze({
+    async sendUserMessage(batch: string): Promise<void> {
+      emit({ type: "message_start", message: { role: "user", content: [textPart(batch)] } });
+      const call = assistant([toolPart(TOOL_NAME)], "toolUse");
+      emit({ type: "message_start", message: call });
+      emit({ type: "message_end", message: call });
+      const tool = tools[0] as { execute(toolCallId: string, params: unknown): Promise<unknown> };
+      const result = (await tool.execute("call_01", {})) as { terminate?: boolean; content?: readonly unknown[] };
+      outcome.terminated = result.terminate === true;
+      outcome.result = result;
+      emit({ type: "tool_execution_start", toolCallId: "call_01", toolName: TOOL_NAME, args: {} });
+      emit({ type: "tool_execution_end", toolCallId: "call_01", toolName: TOOL_NAME, result, isError: false });
+      // Pi asks the model again after a tool result unless EVERY finalized result sets the hint. This session is that
+      // behaviour: a result without `terminate` is followed by the narration round the model writes when nothing ended it.
+      if (!outcome.terminated) {
+        outcome.continued = true;
+        stream(assistant([textPart(NARRATION)], "stop"));
+      }
+      emit({ type: "agent_settled", aborted: false });
+    },
+    async abort(): Promise<void> {},
+    clearQueue(): void {},
+    async waitForIdle(): Promise<void> {},
+    subscribe(listener: Emit): () => void {
+      listeners.add(listener);
+      return () => listeners.delete(listener);
+    },
+  });
+}
+
+type Driven = Readonly<{
+  opener: TurnOpening;
+  terminated: boolean;
+  continued: boolean;
+  resultText: string;
+  presented: readonly string[];
+  delivery: unknown;
+  bridgeTouched: readonly string[];
+}>;
+
+async function drive(opener: TurnOpening): Promise<Driven> {
+  const presented: string[] = [];
+  const outcome = { terminated: false, result: null as unknown, continued: false };
+  const gate = createExpressionTurnGate();
+  const { connection, touched } = countingConnection();
+  const tool = mountedYieldTool(connection);
+  const loop = new CompanionLoop(session([tool], outcome) as never, {
+    beginPlayerBatch(): void {},
+    endBatch(): void {},
+    async presentNativeAssistantContent(content): Promise<void> {
+      if (content.text.length > 0) presented.push(content.text);
+    },
+  });
+  loop.attachExpressionTurnGate(gate);
+  if (opener === TURN_OPENING.playerInput)
+    loop.pump.enqueuePlayerInput({
+      source: "player_text",
+      inputId: "input_01",
+      eventId: "player_source_01",
+      text: "早。",
+      locale: "zh-CN",
+      timestampMs: 1,
+    });
+  else loop.pump.enqueueFact(companionArrivalFact(SNAPSHOT_PAYLOAD)!, FACT_PRODUCER.companionArrival);
+  await loop.flush();
+  const result = outcome.result as { content?: readonly { text?: string }[] } | null;
+  // THE REAL CONNECTION IS NEVER TOUCHED BY THE TURN: the counter above watches the object the tool was mounted over, and
+  // this one is the same shape for the run (a tool that dispatched would have thrown out of `execute`).
+  assert.deepEqual(touched, [], `the silent turn read the bridge: ${touched.join(", ")}`);
+  return Object.freeze({
+    opener,
+    terminated: outcome.terminated,
+    continued: outcome.continued,
+    resultText: (result?.content ?? []).map((part) => part.text ?? "").join(""),
+    presented: Object.freeze([...presented]),
+    delivery: loop.lastTurnDelivery,
+    bridgeTouched: Object.freeze([...touched]),
+  });
+}
+
+test("a_silent_turn_writes_nothing_and_sends_nothing: the tool terminates, presents no text and touches no bridge", async () => {
+  const driven = [await drive(TURN_OPENING.worldFact), await drive(TURN_OPENING.playerInput)];
+  const findings: string[] = [];
+  let terminated = 0;
+  let silent = 0;
+  for (const turn of driven) {
+    if (!turn.terminated) findings.push(`yield_turn_did_not_terminate:${turn.opener}`);
+    else terminated += 1;
+    if (turn.continued) findings.push(`turn_continued_after_yield:${turn.opener}`);
+    if (turn.resultText !== SILENT_TURN_CLOSED)
+      findings.push(`yield_turn_answered_${JSON.stringify(turn.resultText)}:${turn.opener}`);
+    if (turn.presented.length > 0)
+      findings.push(`yield_turn_presented_text:${turn.opener}:${JSON.stringify(turn.presented)}`);
+    if (turn.bridgeTouched.length > 0)
+      findings.push(`yield_turn_touched_the_bridge:${turn.opener}:${turn.bridgeTouched.join(",")}`);
+    const delivery = turn.delivery as { delivered?: number } | undefined;
+    if (delivery?.delivered === 0) silent += 1;
+    else findings.push(`yield_turn_delivered_${String(delivery?.delivered)}:${turn.opener}`);
+  }
+  const line = `turns examined ${String(driven.length)} · terminated ${String(terminated)} · presented nothing ${String(silent)} · bridge requests 0`;
+  process.stderr.write(`${line}\n`);
+  assert.deepEqual(findings, [], `${line}\n${findings.join("\n")}`);
+  assert.equal(terminated, driven.length, `${line}: every yielded turn ends on the tool's own result`);
+});
+
+test("the expression gate is untouched by the new tool: it still answers for the gesture pair alone", async () => {
+  const gate = createExpressionTurnGate();
+  gate.worldOpened = true;
+  // THE GATE'S POPULATION IS `EXPRESSION_ONLY_ACTION_IDS`, unchanged: this tool is not in it, so a yield result never rides
+  // the expression rule and a gesture keeps the opener guard it had.
+  assert.deepEqual([...EXPRESSION_ONLY_TOOL_NAMES].sort(), ["stardew_express_emote", "stardew_face_direction"]);
+  assert.equal(EXPRESSION_ONLY_TOOL_NAMES.has(TOOL_NAME), false, "the silent-turn tool is not an expression action");
+  assert.equal(expressionResultEndsTurn("express_emote", gate), true, "a world-opened turn is still ended by a gesture");
+  assert.equal(expressionResultEndsTurn("face_direction", gate), true, "and by the other half of the pair");
+  assert.equal(expressionResultEndsTurn(TOOL_NAME, gate), false, "while the new tool is not an expression action at all");
+  gate.worldOpened = false;
+  assert.equal(
+    expressionResultEndsTurn("express_emote", gate),
+    false,
+    "and a player-opened turn still owes its line to the gesture path",
+  );
+});

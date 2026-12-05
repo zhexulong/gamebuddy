@@ -61,6 +61,7 @@ import {
   validateTileAreaResult,
 } from "./protocol-observe-navigation.js";
 import {
+  BRIDGE_MAXIMUM_MESSAGE_BYTES,
   EXECUTION_ENVELOPE_REQUEST_KEYS,
   hasExactKeys,
   hasExactKeysOrOptional,
@@ -162,20 +163,9 @@ import { STARDEW_MATURITY_TIERS, type StardewMaturityTier } from "./stardew-matu
 import type { SystemNoticeKey } from "./system-notices.js";
 
 const PROTOCOL_VERSION = 1;
-// Mirrors BridgeProtocol.MaximumMessageBytes (C#): hello_ack carries the
-// complete published action catalog, so the frame bound must admit the full
-// publication plus growth.
-//
-// RAISED 2026-10-07 from 32 KiB, which the catalog had outgrown: it crossed the
-// old bound at 70 registered actions and every live gate began failing with
-// message_too_large, because every runner's first call is hello. The previous
-// justification (~16.7 KiB at 34 actions) recorded the surface as it stood, not a
-// bound derived from one; the catalog costs ~365 bytes per action. Both sides of
-// the pipe MUST move together, or one end will reject what the other accepts.
-//
-// Not a security boundary — the frame travels over a local, authenticated,
-// owner-scoped named pipe. Its job is to bound one allocation per frame.
-export const MAX_MESSAGE_BYTES = 128 * 1024;
+// The frame bound is declared once, in `protocol-target-facts.ts`: the tile-area row cap is this number divided by the
+// Mod's per-tile budget, and that leaf is the one module both a wire validator and this file may import.
+export const MAX_MESSAGE_BYTES = BRIDGE_MAXIMUM_MESSAGE_BYTES;
 /** An argument's own sentence, on the wire and in the artifact: 512 is what hello_ack carries once 106 registrations are in the frame (71 sentences at 2,048 would be 145,408 characters of prose), and the Mod's FarmhandActionArgument.MaximumDescriptionLength is held to it by rgument-description-bound-agreement.test.ts. */
 export const MAX_ARGUMENT_DESCRIPTION_LENGTH = 512;
 /** World-fact JSON is bounded below the frame limit so conversion never accepts an unbounded raw blob. */

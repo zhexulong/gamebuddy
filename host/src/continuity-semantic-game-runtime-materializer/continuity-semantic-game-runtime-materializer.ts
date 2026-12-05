@@ -492,6 +492,30 @@ function createBodyProgramTools(
           const nodes = compiled.program.nodes;
           const programId = planProgramId(sessionToken, compiled.snapshotRevision, nodes);
           const intent = readPlanIntent(params);
+          // ONE ACTIVE PLAN AT A TIME. A submission that would run BESIDE a programme the body is still executing is refused
+          // by NAME here, before the port is asked: the Mod would otherwise hold two programmes against each other and
+          // both rows would talk over each other in `<world-facts>` (measured `cadc09cb`). `stopActive: true` is the
+          // caller's "replace it", and the branch below then stops the running plan first.
+          const inFlight = activePlanInFlightRefusal(params);
+          if (inFlight !== null) {
+            span.end({ reasonCode: "active_plan_in_flight" });
+            return planDetails({
+              planStatus: "refused",
+              accepted: false,
+              reasonCode: inFlight,
+              programId,
+              snapshotRevision: compiled.snapshotRevision,
+              acceptedSteps: [],
+              acceptedStepsCount: nodes.length,
+              acceptedStepsOmitted: nodes.length,
+              dropped: [],
+              droppedCount: 0,
+              droppedOmitted: 0,
+              rejected: [],
+              rejectedCount: 0,
+              rejectedOmitted: 0,
+            });
+          }
           const effectivePriority = resolveSubmittedPriority(params, waitControl, programId, nodes.length);
           try {
             if (isRecord(params) && params.stopActive === true)
@@ -1784,6 +1808,45 @@ export function shouldAutoDemotePlanToBackground(submittedPriority: BodyProgramP
   return submittedPriority === "normal" && terminality !== "terminal";
 }
 
+/**
+ * The programme this Host is still RUNNING, or `null` when nothing is: ONE active plan at a time, by name.
+ *
+ * <p>
+ * THE READING IS THE LEDGER'S OWN (`programStatusProgress.inFlight`), not a second counter: a programme is unsettled
+ * while the journal still has a node it has not seen settle, and the ledger forgets one that has stopped being read for
+ * `IN_FLIGHT_READING_MAX_AGE_MS`. A finished plan therefore stops blocking on its own, which is the half a flag set at
+ * submission cannot do.
+ * </p>
+ *
+ * <p>
+ * WHY A REFUSAL AND NOT A QUEUE. Measured 2026-12-05 (`cadc09cb`, L54): a second plan submitted beside an unsettled first
+ * one went into the Mod's journal as a SECOND active programme, and the two then waited on each other's `held_by` marks
+ * while their rows interleaved in `<world-facts>` - two plans, neither running, and a model reading both.
+ * </p>
+ */
+function unsettledActivePlanId(): string | null {
+  const running = programStatusProgress
+    .inFlight()
+    .programmes.filter((programme) => programme.remaining > 0)
+    .map((programme) => programme.programId);
+  if (running.length === 0) return null;
+  return lastAcceptedProgramId !== null && running.includes(lastAcceptedProgramId)
+    ? lastAcceptedProgramId
+    : running[0]!;
+}
+
+/**
+ * The answer to a submission that would run BESIDE a plan the body is still executing: the refusal, or `null` to submit.
+ *
+ * `stopActive: true` is the caller saying "replace it", and the tool's own path then stops the running programme before
+ * it submits (measured `cadc09cb`: the alternative was two programmes holding each other).
+ */
+export function activePlanInFlightRefusal(params: unknown): string | null {
+  if (isRecord(params) && params.stopActive === true) return null;
+  const programId = unsettledActivePlanId();
+  return programId === null ? null : `active_plan_in_flight:${programId}:pass_stopActive_true_to_replace`;
+}
+
 function activePlanProgramCount(excludingProgramId: string): number {
   const activeIds = new Set<string>();
   for (const id of activeSubmittedProgramIds) if (id !== excludingProgramId) activeIds.add(id);
@@ -1956,7 +2019,7 @@ function planToolParameters() {
       script: Type.String({
         minLength: 1,
         maxLength: 8192,
-        description: `One synchronous script body, called once with \`snapshot\` (the frozen live observation) and \`builder\`; call builder.<actionId>({...}) with exactly the argument names that action declares, or builder.equipFor(<actionId>, <target>) to write an equip step. \`snapshot.tile\` is your own \`{ x, y }\` and one array exists per target family: ${PLAN_TARGET_FAMILIES.join(", ")}; every entry carries \`targetId\` except these, which carry only their own fields: ${PLAN_UNIDENTIFIED_FAMILIES.join(", ")}; and every entry carries \`x\` and \`y\` except ${PLAN_TILELESS_FAMILIES.join(", ")}. doorTargets names its source tile as \`sourceX\`/\`sourceY\` and its arrival map as \`targetLocation\`; chests carries \`chestId\`, \`displayName\`, \`isFridge\` and its own \`items\` array of \`{ slot, qualifiedItemId, displayName, stack }\` - every item the container holds, which is never truncated. \`snapshot.currentTool\` is the qualified id of the tool the farmer holds, \`snapshot.currentToolSlot\` is the slot it is in, and \`snapshot.toolSlots\` lists \`{ slot, label, upgradeLevel }\` for every tool in the pack. Before writing a tool action, ask \`stardew_plan_shape\` for that action: it names the tool category, any minimum upgrade level and what a \`slot\` argument holds, so no slot has to be guessed from tool order. Write the equip step with \`builder.equipFor(<actionId>, <target>)\`: it writes \`equip_tool\` before the action unless that tool is already the held one, and returns the slot to pass to the action. builder.nodeCount and builder.isFull() are live: a plan holds at most ${String(MAX_PLAN_NODES)} nodes; await, require, import, fetch and timers do not exist here and are refused by name. \`Math\` does exist, as its ten pure members only - abs, ceil, floor, max, min, pow, round, sign, sqrt, trunc - so arithmetic on a row's coordinates is one expression; \`Math.random\` is refused by name like every other member it does not carry.`,
+        description: `One synchronous script body, called once with \`snapshot\` (the frozen live observation) and \`builder\`; call builder.<actionId>({...}) with exactly the argument names that action declares, or builder.equipFor(<actionId>, <target>) to write an equip step. THREE GROUPS OF ARGUMENTS, and nothing else to guess: (1) YOUR OWN READERS - \`stardew_plan_shape\` for one action's declared arguments, its tool category, any minimum upgrade level and what its \`slot\` holds; \`stardew_look_up\` for a thing you half recognise; \`stardew_observe\` for the world. (2) A CONSUMABLE SLOT - \`slot\` is a \`snapshot.toolSlots\` number (\`{ slot, label, upgradeLevel }\`), never a guess from tool order; write \`builder.equipFor(<actionId>, <target>)\` and it emits \`equip_tool\` before the action unless that tool is already held, returning the slot to pass on. (3) \`navigate_to_destination\`'S DESTINATION - one place named one way, \`{"kind":"label","label":"Mine"}\` or \`{"kind":"ref","ref":"dr1_AAAAAAAAAAAAAAAAAAAAAA"}\`, and the object \`stardew_find_destination\` returns in \`candidates[].destination\` is accepted as it comes. \`snapshot.tile\` is your own \`{ x, y }\` and one array exists per target family: ${PLAN_TARGET_FAMILIES.join(", ")}; every entry carries \`targetId\` except these, which carry only their own fields: ${PLAN_UNIDENTIFIED_FAMILIES.join(", ")}; and every entry carries \`x\` and \`y\` except ${PLAN_TILELESS_FAMILIES.join(", ")}. doorTargets names its source tile as \`sourceX\`/\`sourceY\` and its arrival map as \`targetLocation\`; chests carries \`chestId\`, \`displayName\`, \`isFridge\` and its own \`items\` array of \`{ slot, qualifiedItemId, displayName, stack }\` - every item the container holds, which is never truncated. \`snapshot.currentTool\` is the qualified id of the tool the farmer holds, \`snapshot.currentToolSlot\` is the slot it is in, and \`snapshot.toolSlots\` lists \`{ slot, label, upgradeLevel }\` for every tool in the pack. builder.nodeCount and builder.isFull() are live: a plan holds at most ${String(MAX_PLAN_NODES)} nodes; await, require, import, fetch and timers do not exist here and are refused by name. \`Math\` does exist, as its ten pure members only - abs, ceil, floor, max, min, pow, round, sign, sqrt, trunc - so arithmetic on a row's coordinates is one expression; \`Math.random\` is refused by name like every other member it does not carry.`,
       }),
       intent: Type.Optional(
         Type.String({

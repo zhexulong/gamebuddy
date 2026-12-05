@@ -752,7 +752,13 @@ async function readRectangle(
     return {
       ok: false,
       code: "tile_area_query_failed",
-      hint: `矩形读取失败了（${message}）：世界可能没在推进，先重新 observe 一次再问，别在这个循环里重试。`,
+      // THE TWO REFUSALS HAVE ONE REMEDY: a smaller rectangle. `message_too_large` is the transport refusing one frame
+      // against `BridgeProtocol.MaximumMessageBytes`, and it is what the Mod's own `answer_too_large` guard exists to
+      // pre-empt, so telling the model that "the world may not be advancing" sent it to re-observe the world instead of
+      // shrinking the question (measured 2026-12-05, `d8a6f062`: a 756-tile survey serialized to 198,915 bytes).
+      hint: message.includes("message_too_large")
+        ? `矩形读取失败了（${message}）：这个矩形的一帧超过了单条消息的字节上限，把 x/y 范围收小、分几次问，别原样重试。`
+        : `矩形读取失败了（${message}）：先重新 observe 一次再问，别在这个循环里重试。`,
       detail: message,
     };
   }
@@ -766,7 +772,11 @@ async function readRectangle(
         ? `${String(result.w)}×${String(result.h)} 共 ${String(size)} 格，超过一次能读的 ${String(
             result.areaLimit,
           )} 格：把 x 或 y 收窄成更短的条，或分几次问。`
-        : `Mod 拒绝了这个 ${String(result.w)}×${String(result.h)} 的矩形（${result.status}）：换一个落在这张地图上、有世界状态的矩形再问。`,
+        : result.status === "answer_too_large"
+          ? `${String(result.w)}×${String(result.h)} 共 ${String(
+              size,
+            )} 格这一帧装不下（${String(result.detail ?? "answer_too_large")}）：格数在上限内但字节超了，把矩形收小、分几次问。`
+          : `Mod 拒绝了这个 ${String(result.w)}×${String(result.h)} 的矩形（${result.status}）：换一个落在这张地图上、有世界状态的矩形再问。`,
     detail: result.detail,
   };
 }
@@ -821,6 +831,9 @@ async function answerSelection(
     };
   return { ok: true, answer, gate };
 }
+
+/** The answer `stardew_yield_turn` gives: it names itself, so a run's artifacts say why the turn ended. */
+export const SILENT_TURN_CLOSED = "silent_turn_closed";
 
 /** Read-only tools always expose facts exactly as supplied by the Mod. */
 export function createStardewObservationTools(
@@ -1285,6 +1298,39 @@ export function createStardewObservationTools(
   };
 
   const tools: Array<ReturnType<typeof defineTool>> = [observe, lookup, execution, catalog, search];
+  /**
+   * THE SILENT TURN, and why it is a tool rather than a sentence in a prompt.
+   *
+   * <p>
+   * Pi re-asks the model after every tool result, and the only interface it offers to skip that round is a finalized tool
+   * result carrying `terminate` (`pi-agent-core` `AgentToolResult`). Without a tool whose whole purpose is to end a quiet
+   * turn, the companion's only late-turn move was a gesture: `stardew_express_emote` was called 27 times in `e8cadd54` and
+   * 29 in `ef5e33f2`, most of them as a silent placeholder while a plan settled.
+   * </p>
+   *
+   * <p>
+   * ZERO SIDE EFFECTS, BY CONSTRUCTION: it reads no snapshot, writes no bridge frame, mints no execution and queues no
+   * action - it returns its own name and the termination hint. That is also why it carries no parameter at all and why it is
+   * mounted here beside the observation tools: it needs no execution gate, because it does nothing a gate protects. It is
+   * deliberately NOT routed through `EXPRESSION_ONLY_ACTION_IDS` (`expression-turn-gate.ts`): a gesture still ends a
+   * world-opened turn only through that gate's opener rule, and this tool answers on every turn, including one the player
+   * opened and one whose plan is still moving.
+   * </p>
+   */
+  tools.push(
+    defineTool({
+      name: "stardew_yield_turn",
+      label: "Yield Stardew Turn",
+      description:
+        "End this turn silently when there is nothing to say and nothing to do: waiting for a plan to settle, watching the world change, or simply having no line worth a bubble. Call it instead of a gesture used as a placeholder - `stardew_express_emote` is for an emotion the body should really show, not for keeping quiet. It takes no arguments, touches no game state, sends nothing to the game, and the turn ends as soon as it returns; the next turn still starts by itself when a fact or the player asks for one.",
+      parameters: Type.Object({}, { additionalProperties: false }),
+      execute: async () => ({
+        content: [{ type: "text" as const, text: SILENT_TURN_CLOSED }],
+        details: { closed: true, reasonCode: SILENT_TURN_CLOSED },
+        terminate: true,
+      }),
+    }),
+  );
   // constant mount; readiness re-checked at execution
   tools.push(
     defineTool({

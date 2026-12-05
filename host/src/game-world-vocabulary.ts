@@ -3116,14 +3116,19 @@ export function selectionRectangle(selection: ObservationSelection): SelectionRe
 
 /**
  * THE WORDS A TREE'S OWN FACTS ARE SAID IN, one presence word per fact that is TRUE and NOTHING for a fact that is
- * false.
+ * false - except the moss flag, which is stated BOTH ways on a mature tree (see `treePresenceWords`).
  *
- * A presence word is the shape the owner asked for: `(62,18) 青苔` says a mossy tree stands there and `(62,18)` says one
- * stands there without moss - never `moss true` / `moss false`, because a false flag spends the line on the common case
- * and reads as a fact when it is an absence. `treeSpecies` is printed as the engine's own id (`Oak`), which is the only
- * species word the Mod has: a translation table here would be a second vocabulary for one fact.
+ * A presence word is the shape the owner asked for: `(62,18) 青苔` says a mossy tree stands there and `(62,18) 无苔` says a
+ * mature tree stands there without moss - never `moss true` / `moss false`, because a flag spends the line on the engine's
+ * spelling instead of on the fact. `treeSpecies` is printed as the engine's own id (`Oak`), which is the only species word
+ * the Mod has: a translation table here would be a second vocabulary for one fact.
+ *
+ * WHY MOSS IS THE ONE SYMMETRIC FLAG: moss is the difference between `chop_tree` and `harvest_tree_moss` on a tree that is
+ * otherwise identical, so "no word" left the companion unable to tell "no moss" from "not read" and made it re-observe
+ * the same tile (measured 2026-12-05, `cadc09cb`). A young tree has no moss to state, so its line stays silent.
  */
 const TREE_MOSS_WORD = "青苔";
+const TREE_NO_MOSS_WORD = "无苔";
 const TREE_STUMP_WORD = "树桩";
 const TREE_TAPPED_WORD = "取汁器";
 const TREE_STAGE_WORD = "成长";
@@ -3137,6 +3142,7 @@ export const TILE_PRESENCE_WORDS = Object.freeze({
   passable: "可过",
   impassable: "不可过",
   treeMoss: TREE_MOSS_WORD,
+  treeNoMoss: TREE_NO_MOSS_WORD,
   treeStump: TREE_STUMP_WORD,
   treeTapped: TREE_TAPPED_WORD,
   treeStage: TREE_STAGE_WORD,
@@ -3218,6 +3224,12 @@ function tileOccupantWord(row: TileAreaRow): string | null {
  * NULL IS NOT FALSE, and that is the whole point of the five fields: a tile no tree stands on publishes `null` for each
  * of them, and a tile a tree stands on publishes `false` for the states it does not have. Only the second case can reach
  * this function, so a grass tile never reads as a felled tree.
+ *
+ * MOSS IS SAID BOTH WAYS ON A MATURE TREE, and only there: `treeGrowthStage >= MATURE_TREE_GROWTH_STAGE` is a tree the
+ * game can fell or harvest, and moss is what decides which of the two applies. Saying nothing when the flag is false left
+ * two states printing the same line, so the companion could not tell "this tree has no moss" from "this tree was never
+ * read" and re-observed the tile to find out (`cadc09cb`, 2026-12-05). A sapling has nothing to say about moss and prints
+ * nothing, which is the same rule the presence words already follow.
  */
 function treePresenceWords(row: TileAreaRow): readonly string[] | null {
   if (
@@ -3229,7 +3241,9 @@ function treePresenceWords(row: TileAreaRow): readonly string[] | null {
   )
     return null;
   const words: string[] = [];
+  const mature = typeof row.treeGrowthStage === "number" && row.treeGrowthStage >= MATURE_TREE_GROWTH_STAGE;
   if (row.treeMoss === true) words.push(TREE_MOSS_WORD);
+  else if (mature && row.treeMoss === false) words.push(TREE_NO_MOSS_WORD);
   if (row.treeStump === true) words.push(TREE_STUMP_WORD);
   if (row.treeTapped === true) words.push(TREE_TAPPED_WORD);
   // THE STAGE IS A VALUE, NOT A PRESENCE: 5 and up is a mature tree and below it is a sapling, which is why it prints
