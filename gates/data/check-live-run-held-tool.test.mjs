@@ -1,3 +1,6 @@
+// red-proof: history a run whose receipts name three tools while every snapshot says one hand - measured on
+//   multiplayer-loop-93c8a5dd (59 receipts, axe/pickaxe/scythe, currentTool (T)Axe@0 in all 1426 snapshots) and on
+//   ae2de6d8 (86 receipts, four categories, same single hand), while 21dd6c61 published four hands and stays green
 import assert from "node:assert/strict";
 import test from "node:test";
 

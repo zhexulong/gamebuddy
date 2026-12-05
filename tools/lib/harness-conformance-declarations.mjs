@@ -505,6 +505,17 @@ export const GATES_WITHOUT_FALSIFIER = Object.freeze([
       " `Game1.renderScreenBuffer`); each member's proof is the test that now names it",
   },
   {
+    gate: "check-live-run-held-tool.mjs",
+    reason:
+      "prints its reading as one line (`examined 59 tool receipts · receipts 321 · snapshots 1426 · tools " +
+      "axe,pickaxe,scythe · hands (T)Axe@0 · failed`) rather than a `{gate, checks[]}` report, and its population is a " +
+      "FINISHED run directory the default conformance run does not have. Its falsifier is " +
+      "`gates/data/check-live-run-held-tool.test.mjs` (`test:live-run-held-tool`): a run whose receipts name three " +
+      "tools while every snapshot says one hand (red, naming both sides), the same run with a moving hand (green), one " +
+      "tool category (green, so the gate cannot fail everything), too few receipts (unmeasured) and an unreadable run " +
+      "(blocked) - the shape `multiplayer-loop-93c8a5dd` printed on 2026-12-06",
+  },
+  {
     gate: "check-live-run-tool-loop.mjs",
     reason:
       "prints its reading as lines (`streaks examined 2 · loop 5 · few 4`) for `--self-check` and a `{gate," +
