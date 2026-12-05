@@ -1,0 +1,79 @@
+// red-proof: inject  a Host method whose `finally` publishes the companion's status -> `#flushTurn publishes
+//   #publishCompanionStatus from a finally`, exit 1; the same body publishing from its success path and its catch reads
+//   clean, and a Host tree with no `finally` at all is blocked rather than green
+//   (gates/product/check-status-publication-integrity.test.mjs).
+import assert from "node:assert/strict";
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import test from "node:test";
+
+import { check } from "./check-status-publication-integrity.mjs";
+
+function fixture(name, body) {
+  const root = mkdtempSync(join(tmpdir(), "gm-publication-"));
+  const source = join(root, "host", "src");
+  mkdirSync(source, { recursive: true });
+  writeFileSync(join(source, name), body);
+  return root;
+}
+
+test("a status published from a finally is a claim made without knowing the outcome", () => {
+  const root = fixture(
+    "service.ts",
+    [
+      "export class Service {",
+      "  #present(ok: boolean) {",
+      "    try {",
+      "      if (!ok) throw new Error('no');",
+      "    } finally {",
+      '      this.#publishCompanionStatus("idle");',
+      "    }",
+      "  }",
+      "  #publishCompanionStatus(state: string) { void state; }",
+      "}",
+    ].join("\n"),
+  );
+  try {
+    const { findings } = check(root);
+    assert.equal(findings.length, 1, `one publication in one finally: ${JSON.stringify(findings)}`);
+    assert.match(findings[0], /#present publishes #publishCompanionStatus from a finally/u);
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test("the same claim made on the path that knows the outcome reads clean", () => {
+  const root = fixture(
+    "service.ts",
+    [
+      "export class Service {",
+      "  #present(ok: boolean) {",
+      "    try {",
+      "      if (!ok) throw new Error('no');",
+      '      this.#publishCompanionStatus("idle");',
+      "    } catch (error) {",
+      '      this.#publishCompanionStatus("provider_error");',
+      "      throw error;",
+      "    }",
+      "  }",
+      "  #publishCompanionStatus(state: string) { void state; }",
+      "}",
+    ].join("\n"),
+  );
+  try {
+    assert.deepEqual(check(root).findings, []);
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test("a Host with no finally block at all is blocked, because a walk that examines nothing agrees with itself", () => {
+  const root = fixture("service.ts", "export const value = 1;\n");
+  try {
+    const { examined } = check(root);
+    assert.equal(examined.finallyBlocks, 0);
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});

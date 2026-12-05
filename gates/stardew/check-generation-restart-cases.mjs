@@ -31,9 +31,13 @@
  * RED PROOF: `--root <export of 95ddd8767>` fails both - the sender declares `private long activeGeneration;` and no test
  * in that tree feeds a restarted generation. The current tree passes.
  * </p>
+ * red-proof: history  `--root <export of 95ddd8767>` -> `activeGeneration is seeded from 0 (no initializer) and restarts in a new process`; and an injected copy whose clock seeding is a constant -> `a generation floor (CompanionStatus.cs:generationFloor) has no restart case` (integrations/stardew/tests/GameBuddy.Stardew.Integration.Tests/CompanionStatusBoardFuzzTests.cs)
  */
+// source-invariant: The seeding of a cross-process counter and the existence of a restart case in a test body are properties of source text, not of types: a `long` counts from zero and a test file's contents are not part of any compiled contract.
+// source-expiry: when the generation is injected from the Coordinator as an authenticated attachment generation, so no sender-side seeding rule exists to check
 import { readFileSync, readdirSync, statSync } from "node:fs";
-import { join, relative } from "node:path";
+import { join, relative, resolve } from "node:path";
+import { fileURLToPath } from "node:url";
 import { repositoryRoot } from "../../tools/lib/repository-root.mjs";
 
 const REPOSITORY_ROOT = repositoryRoot();
@@ -65,66 +69,63 @@ function walk(directory, predicate) {
   return found.sort();
 }
 
-const productionFiles = walk(MOD, (name) => name.endsWith(".cs")).filter((path) => !path.includes(`${join(MOD, "tests")}`));
-const testFiles = walk(join(MOD, "tests"), (name) => name.endsWith(".cs"));
-const testText = testFiles.map((path) => readFileSync(path, "utf8")).join("\n");
+export function check(root) {
+  const MOD = join(root, "integrations", "stardew");
+  const productionFiles = walk(MOD, (name) => name.endsWith(".cs")).filter((path) => !path.includes(`${join(MOD, "tests")}`));
+  const testFiles = walk(join(MOD, "tests"), (name) => name.endsWith(".cs"));
+  const testText = testFiles.map((path) => readFileSync(path, "utf8")).join("\n");
 
-const findings = [];
-const floors = [];
-for (const path of productionFiles) {
-  const source = readFileSync(path, "utf8");
-  const relativePath = relative(MEASURED_ROOT, path).replaceAll("\\", "/");
-  for (const match of source.matchAll(FLOOR)) floors.push(`${relativePath}:${match[1]}`);
+  const findings = [];
+  const floors = [];
+  for (const path of productionFiles) {
+    const source = readFileSync(path, "utf8");
+    const relativePath = relative(root, path).replaceAll("\\", "/");
+    for (const match of source.matchAll(FLOOR)) floors.push(`${relativePath}:${match[1]}`);
 
-  const sender = SENDER_COUNTER.exec(source);
-  if (sender !== null) {
-    const seed = sender[1] ?? "0 (no initializer)";
-    if (!CLOCK_SEED.test(seed)) {
-      findings.push(`${relativePath}: activeGeneration is seeded from ${seed} and restarts in a new process`);
+    const sender = SENDER_COUNTER.exec(source);
+    if (sender !== null) {
+      const seed = sender[1] ?? "0 (no initializer)";
+      if (!CLOCK_SEED.test(seed)) {
+        findings.push(`${relativePath}: activeGeneration is seeded from ${seed} and restarts in a new process`);
+      }
     }
   }
+
+  // THE RECEIVER'S OWN CASE, INSIDE ONE TEST. A restart case feeds a generation the SENDER would produce after a restart -
+  // a clock reading - into the same entry point the late-frame rule guards. The two facts must meet in the SAME test body:
+  // a file that seeds a clock somewhere and applies a frame somewhere else proves nothing about the composition.
+  const CLOCK = /DateTimeOffset\.UtcNow\.ToUnixTimeMilliseconds\(\)|Environment\.TickCount64/u;
+  const APPLIES_A_FRAME = /TryApplySemantic\s*\(\s*new\s+CompanionStatusMessage\s*\(|CompanionStatusMessage\s*\(\s*\w+\s*,/u;
+  const testCases = [];
+  for (const path of testFiles) {
+    const source = readFileSync(path, "utf8").replaceAll("\r\n", "\n");
+    // The attribute may open the file, so the split cannot require a newline before it.
+  const blocks = source.split(/\[(?:Fact|Theory)\]/u);
+    for (const block of blocks.slice(1)) testCases.push({ path, block });
+  }
+  const hasRestartCase = testCases.some(({ block }) => CLOCK.test(block) && APPLIES_A_FRAME.test(block));
+  if (floors.length > 0 && !hasRestartCase) {
+    findings.push(
+      `a generation floor (${floors.join(", ")}) has no restart case: no test feeds a frame whose generation comes from a clock`,
+    );
+  }
+
+  return { findings, examined: { productionFiles: productionFiles.length, testFiles: testFiles.length, testCases: testCases.length, floors: floors.length }, floors };
 }
 
-// THE RECEIVER'S OWN CASE, INSIDE ONE TEST. A restart case feeds a generation the SENDER would produce after a restart -
-// a clock reading - into the same entry point the late-frame rule guards. The two facts must meet in the SAME test body:
-// a file that seeds a clock somewhere and applies a frame somewhere else proves nothing about the composition.
-const CLOCK = /DateTimeOffset\.UtcNow\.ToUnixTimeMilliseconds\(\)|Environment\.TickCount64/u;
-const APPLIES_A_FRAME = /TryApplySemantic\s*\(\s*new\s+CompanionStatusMessage\s*\(|CompanionStatusMessage\s*\(\s*\w+\s*,/u;
-const testCases = [];
-for (const path of testFiles) {
-  const source = readFileSync(path, "utf8").replaceAll("\r\n", "\n");
-  const blocks = source.split(/\n\s*\[(?:Fact|Theory)\]\n/u);
-  for (const block of blocks.slice(1)) testCases.push({ path, block });
-}
-const hasRestartCase = testCases.some(({ block }) => CLOCK.test(block) && APPLIES_A_FRAME.test(block));
-if (floors.length > 0 && !hasRestartCase) {
-  findings.push(
-    `a generation floor (${floors.join(", ")}) has no restart case: no test feeds a frame whose generation comes from a clock`,
-  );
-}
-
-const summary = {
-  gate: "generation_restart_cases/v1",
-  status: findings.length === 0 ? "passed" : "failed",
-  examined: { productionFiles: productionFiles.length, testFiles: testFiles.length, testCases: testCases.length, floors: floors.length },
-  floors,
-  findings,
-};
-
-if (floors.length === 0) {
-  console.log(
-    JSON.stringify({
-      gate: "generation_restart_cases/v1",
-      status: "blocked",
-      reason: "population_empty",
-      examined: summary.examined,
-    }),
-  );
-  process.exitCode = 2;
-} else if (findings.length > 0) {
-  for (const finding of findings) console.error(finding);
-  console.log(JSON.stringify(summary));
-  process.exitCode = 1;
-} else {
-  console.log(JSON.stringify(summary));
+// THE CLI HALF is the repository's own run (or a historical tree through `--root`). Guarded, so a test importing `check`
+// does not measure the repository and cannot set this process's exit code by being imported.
+if (process.argv[1] !== undefined && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+  const { findings, examined, floors } = check(MEASURED_ROOT);
+  const summary = { gate: "generation_restart_cases/v1", status: findings.length === 0 ? "passed" : "failed", examined, floors, findings };
+  if (floors.length === 0) {
+    console.log(JSON.stringify({ gate: "generation_restart_cases/v1", status: "blocked", reason: "population_empty", examined }));
+    process.exitCode = 2;
+  } else if (findings.length > 0) {
+    for (const finding of findings) console.error(finding);
+    console.log(JSON.stringify(summary));
+    process.exitCode = 1;
+  } else {
+    console.log(JSON.stringify(summary));
+  }
 }

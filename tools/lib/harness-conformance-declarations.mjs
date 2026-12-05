@@ -472,6 +472,39 @@ export const GATES_WITH_FALSIFIER = Object.freeze([
 
 export const GATES_WITHOUT_FALSIFIER = Object.freeze([
   {
+    gate: "check-state-machine-clocks.mjs",
+    reason:
+      "prints one `{gate, status, examined, findings}` record rather than a `{gate, checks[]}` report, so its falsifier" +
+      " has to be named: `node gates/stardew/check-state-machine-clocks.mjs --root <export of 95ddd8767>` fails with" +
+      " `CompanionStatus.cs: Tick(long) has no production call site` and `LocalPipeBridge.cs: activeGeneration is seeded" +
+      " from 0 (no initializer)` - the two defects it was written against, replayed from history with `git archive`",
+  },
+  {
+    gate: "check-status-publication-integrity.mjs",
+    reason:
+      "prints one record rather than a `checks[]` report. Its falsifier is `node" +
+      " gates/product/check-status-publication-integrity.mjs --root <export of 49dd45b9b^>`, which fails with" +
+      " `host-service.ts:1693: #flushTurn publishes #publishCompanionStatus from a finally` - the shape that left a green" +
+      " dot over a refusing provider - while `host-service.test.ts` pins the interlacing orders (fail, fail, then STOP" +
+      " preemption)",
+  },
+  {
+    gate: "check-generation-restart-cases.mjs",
+    reason:
+      "prints one record rather than a `checks[]` report. Its falsifiers, both run: `--root <export of 95ddd8767>`" +
+      " fails on `activeGeneration is seeded from 0 (no initializer)`, and an injected copy of the current tree with the" +
+      " clock seeding in `CompanionStatusBoardFuzzTests.cs`/ `CompanionStatusBoardTests.cs` replaced by constants fails" +
+      " with `a generation floor (CompanionStatus.cs:generationFloor) has no restart case`",
+  },
+  {
+    gate: "check-patched-engine-members-covered.mjs",
+    reason:
+      "prints one record rather than a `checks[]` report. Its falsifier is `node" +
+      " gates/stardew/check-patched-engine-members-covered.mjs --root <export of 0010fb020^>`, which fails on the three" +
+      " members it found uncovered the day it was written (`Multiplayer.processIncomingMessage`, `Game1._draw`," +
+      " `Game1.renderScreenBuffer`); each member's proof is the test that now names it",
+  },
+  {
     gate: "check-live-run-tool-loop.mjs",
     reason:
       "prints its reading as lines (`streaks examined 2 · loop 5 · few 4`) for `--self-check` and a `{gate," +

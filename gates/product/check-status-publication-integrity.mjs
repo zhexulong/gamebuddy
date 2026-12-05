@@ -29,10 +29,14 @@
  * HISTORICAL RED PROOF: `--root <export of 49dd45b9b^>` fails with `#flushTurn` publishing from its finally. The current
  * tree passes.
  * </p>
+ * red-proof: history  `--root <export of 49dd45b9b^>` -> `#present publishes #publishCompanionStatus from a finally` - the shape (measured on `49dd45b9b^` as `host-service.ts:1693`) that left a green dot over a refusing provider (host/src/host-service.test.ts)
  */
+// source-invariant: Whether a status is published from a `finally` is a control-flow fact inside a private method's body, which TypeScript will not reject: `#flushTurn` published `idle` on the way out of a 429 and the caller's catch could not repaint it. The AST is the only reader that can see the branch a publication sits in.
+// source-expiry: when the Host publishes status through a single typed transition table whose terminal states are exhaustive - then a `finally` cannot name one
 import { readFileSync, readdirSync, statSync } from "node:fs";
 import { createRequire } from "node:module";
-import { join, relative } from "node:path";
+import { join, relative, resolve } from "node:path";
+import { fileURLToPath } from "node:url";
 import { repositoryRoot } from "../../tools/lib/repository-root.mjs";
 
 const REPOSITORY_ROOT = repositoryRoot();
@@ -65,67 +69,76 @@ function typescriptFiles(directory) {
   return found.sort();
 }
 
-const files = typescriptFiles(HOST_SOURCE);
-const findings = [];
-let examinedFunctions = 0;
-let examinedFinallyBlocks = 0;
+export function check(root) {
+  const HOST_SOURCE = join(root, "host", "src");
+  const files = typescriptFiles(HOST_SOURCE);
+  const findings = [];
+  let examinedFunctions = 0;
+  let examinedFinallyBlocks = 0;
 
-for (const path of files) {
-  const sourceFile = typescript.createSourceFile(path, readFileSync(path, "utf8"), typescript.ScriptTarget.Latest, true, typescript.ScriptKind.TS);
-  const visit = (node) => {
-    if (
-      (typescript.isMethodDeclaration(node) || typescript.isFunctionDeclaration(node) || typescript.isFunctionExpression(node) || typescript.isArrowFunction(node)) &&
-      node.body !== undefined
-    ) {
-      examinedFunctions += 1;
-      const owner = node.name === undefined ? "(anonymous)" : node.name.getText(sourceFile);
-      const walk = (inner) => {
-        if (typescript.isTryStatement(inner) && inner.finallyBlock !== undefined) {
-          examinedFinallyBlocks += 1;
-          const inspect = (branch) => {
-            if (typescript.isCallExpression(branch) && typescript.isPropertyAccessExpression(branch.expression)) {
-              const callee = branch.expression.name.getText(sourceFile);
-              if (PUBLISHER.test(callee) && STATUS_PUBLISHER.test(callee)) {
-                const line = sourceFile.getLineAndCharacterOfPosition(branch.getStart(sourceFile)).line + 1;
-                findings.push(
-                  `${relative(MEASURED_ROOT, path).replaceAll("\\", "/")}:${String(line)}: ${owner} publishes ${callee} from a finally`,
-                );
+  for (const path of files) {
+    const sourceFile = typescript.createSourceFile(path, readFileSync(path, "utf8"), typescript.ScriptTarget.Latest, true, typescript.ScriptKind.TS);
+    const visit = (node) => {
+      if (
+        (typescript.isMethodDeclaration(node) || typescript.isFunctionDeclaration(node) || typescript.isFunctionExpression(node) || typescript.isArrowFunction(node)) &&
+        node.body !== undefined
+      ) {
+        examinedFunctions += 1;
+        const owner = node.name === undefined ? "(anonymous)" : node.name.getText(sourceFile);
+        const walk = (inner) => {
+          if (typescript.isTryStatement(inner) && inner.finallyBlock !== undefined) {
+            examinedFinallyBlocks += 1;
+            const inspect = (branch) => {
+              if (typescript.isCallExpression(branch) && typescript.isPropertyAccessExpression(branch.expression)) {
+                const callee = branch.expression.name.getText(sourceFile);
+                if (PUBLISHER.test(callee) && STATUS_PUBLISHER.test(callee)) {
+                  const line = sourceFile.getLineAndCharacterOfPosition(branch.getStart(sourceFile)).line + 1;
+                  findings.push(
+                    `${relative(root, path).replaceAll("\\", "/")}:${String(line)}: ${owner} publishes ${callee} from a finally`,
+                  );
+                }
               }
-            }
-            typescript.forEachChild(branch, inspect);
-          };
-          inspect(inner.finallyBlock);
-        }
-        typescript.forEachChild(inner, walk);
-      };
-      walk(node.body);
-    }
-    typescript.forEachChild(node, visit);
-  };
-  visit(sourceFile);
+              typescript.forEachChild(branch, inspect);
+            };
+            inspect(inner.finallyBlock);
+          }
+          typescript.forEachChild(inner, walk);
+        };
+        walk(node.body);
+      }
+      typescript.forEachChild(node, visit);
+    };
+    visit(sourceFile);
+  }
+
+  return { findings, examined: { files: files.length, functions: examinedFunctions, finallyBlocks: examinedFinallyBlocks } };
 }
 
-const summary = {
-  gate: "status_publication_integrity/v1",
-  status: findings.length === 0 ? "passed" : "failed",
-  examined: { files: files.length, functions: examinedFunctions, finallyBlocks: examinedFinallyBlocks },
-  findings,
-};
-
-if (files.length === 0 || examinedFinallyBlocks === 0) {
-  console.log(
-    JSON.stringify({
-      gate: "status_publication_integrity/v1",
-      status: "blocked",
-      reason: files.length === 0 ? "population_empty" : "no_finally_blocks_examined",
-      examined: summary.examined,
-    }),
-  );
-  process.exitCode = 2;
-} else if (findings.length > 0) {
-  for (const finding of findings) console.error(finding);
-  console.log(JSON.stringify(summary));
-  process.exitCode = 1;
-} else {
-  console.log(JSON.stringify(summary));
+// THE CLI HALF is the repository's own run (or a historical tree through `--root`). Guarded, so a test importing `check`
+// does not measure the repository and cannot set this process's exit code as a side effect of being imported.
+if (process.argv[1] !== undefined && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+  const { findings, examined } = check(MEASURED_ROOT);
+  const summary = {
+    gate: "status_publication_integrity/v1",
+    status: findings.length === 0 ? "passed" : "failed",
+    examined,
+    findings,
+  };
+  if (examined.files === 0 || examined.finallyBlocks === 0) {
+    console.log(
+      JSON.stringify({
+        gate: "status_publication_integrity/v1",
+        status: "blocked",
+        reason: examined.files === 0 ? "population_empty" : "no_finally_blocks_examined",
+        examined,
+      }),
+    );
+    process.exitCode = 2;
+  } else if (findings.length > 0) {
+    for (const finding of findings) console.error(finding);
+    console.log(JSON.stringify(summary));
+    process.exitCode = 1;
+  } else {
+    console.log(JSON.stringify(summary));
+  }
 }

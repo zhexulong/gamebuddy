@@ -27,9 +27,13 @@
  * RED PROOF: `--root <export of 0010fb020^>` fails on all three members this gate found uncovered the day it was written
  * (`Multiplayer.processIncomingMessage`, `Game1._draw`, `Game1.renderScreenBuffer`). The current tree passes.
  * </p>
+ * red-proof: history  `--root <export of 0010fb020^>` -> `patches ChatBox.activate, which no test names` (measured on `0010fb020^` against three real members: `Multiplayer.processIncomingMessage`, `Game1._draw`, `Game1.renderScreenBuffer`) (integrations/stardew/tests/GameBuddy.Stardew.Integration.Tests/NativeChatIngressRoutingTests.cs)
  */
+// source-invariant: A Harmony target is resolved by reflection at runtime, so a member this Mod patches and no test names is invisible to the compiler: it fails inside a `try` and the feature is quietly absent. This reader found three such members the day it was written.
+// source-expiry: when the Mod resolves Harmony targets through a declared table every entry of which a test names by construction
 import { readFileSync, readdirSync, statSync } from "node:fs";
-import { join, relative } from "node:path";
+import { join, relative, resolve } from "node:path";
+import { fileURLToPath } from "node:url";
 import { repositoryRoot } from "../../tools/lib/repository-root.mjs";
 
 const REPOSITORY_ROOT = repositoryRoot();
@@ -62,57 +66,54 @@ function walk(directory, predicate) {
   return found.sort();
 }
 
-const productionFiles = walk(MOD, (name) => name.endsWith(".cs") && !relative(MOD, join(MOD, "tests")).startsWith(".."))
-  .filter((path) => !path.includes(`${join(MOD, "tests")}`));
-const testFiles = walk(TESTS, (name) => name.endsWith(".cs"));
-const testText = testFiles.map((path) => readFileSync(path, "utf8")).join("\n");
+export function check(root) {
+  const MOD = join(root, "integrations", "stardew");
+  const TESTS = join(MOD, "tests");
+  const productionFiles = walk(MOD, (name) => name.endsWith(".cs") && !relative(MOD, join(MOD, "tests")).startsWith(".."))
+    .filter((path) => !path.includes(`${join(MOD, "tests")}`));
+  const testFiles = walk(TESTS, (name) => name.endsWith(".cs"));
+  const testText = testFiles.map((path) => readFileSync(path, "utf8")).join("\n");
 
-const ownTypes = new Set();
-for (const path of productionFiles) {
-  for (const match of readFileSync(path, "utf8").matchAll(OWN_TYPE)) ownTypes.add(match[1]);
-}
+  const ownTypes = new Set();
+  for (const path of productionFiles) {
+    for (const match of readFileSync(path, "utf8").matchAll(OWN_TYPE)) ownTypes.add(match[1]);
+  }
 
-const findings = [];
-const examinedMembers = [];
-for (const path of productionFiles) {
-  const source = readFileSync(path, "utf8");
-  for (const match of source.matchAll(LOOKUP)) {
-    const [, owner, member] = match;
-    const bareOwner = owner.split(".").pop() ?? owner;
-    if (ownTypes.has(bareOwner)) continue;
-    if (examinedMembers.some((entry) => entry.member === member && entry.owner === bareOwner)) continue;
-    examinedMembers.push({ owner: bareOwner, member });
-    const named = new RegExp(`\\b${member}\\b`, "u").test(testText);
-    if (!named) {
-      findings.push(
-        `${relative(MEASURED_ROOT, path).replaceAll("\\", "/")}: patches ${bareOwner}.${member}, which no test names`,
-      );
+  const findings = [];
+  const examinedMembers = [];
+  for (const path of productionFiles) {
+    const source = readFileSync(path, "utf8");
+    for (const match of source.matchAll(LOOKUP)) {
+      const [, owner, member] = match;
+      const bareOwner = owner.split(".").pop() ?? owner;
+      if (ownTypes.has(bareOwner)) continue;
+      if (examinedMembers.some((entry) => entry.member === member && entry.owner === bareOwner)) continue;
+      examinedMembers.push({ owner: bareOwner, member });
+      const named = new RegExp(`\\b${member}\\b`, "u").test(testText);
+      if (!named) {
+        findings.push(
+          `${relative(MEASURED_ROOT, path).replaceAll("\\", "/")}: patches ${bareOwner}.${member}, which no test names`,
+        );
+      }
     }
   }
+
+  return { findings, examined: { files: productionFiles.length, testFiles: testFiles.length, members: examinedMembers.length }, members: examinedMembers.map((entry) => `${entry.owner}.${entry.member}`).sort() };
 }
 
-const summary = {
-  gate: "patched_engine_members_covered/v1",
-  status: findings.length === 0 ? "passed" : "failed",
-  examined: { files: productionFiles.length, testFiles: testFiles.length, members: examinedMembers.length },
-  members: examinedMembers.map((entry) => `${entry.owner}.${entry.member}`).sort(),
-  findings,
-};
-
-if (examinedMembers.length === 0) {
-  console.log(
-    JSON.stringify({
-      gate: "patched_engine_members_covered/v1",
-      status: "blocked",
-      reason: "population_empty",
-      examined: summary.examined,
-    }),
-  );
-  process.exitCode = 2;
-} else if (findings.length > 0) {
-  for (const finding of findings) console.error(finding);
-  console.log(JSON.stringify(summary));
-  process.exitCode = 1;
-} else {
-  console.log(JSON.stringify(summary));
+// THE CLI HALF is the repository's own run (or a historical tree through `--root`). Guarded, so a test importing `check`
+// does not measure the repository and cannot set this process's exit code by being imported.
+if (process.argv[1] !== undefined && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+  const { findings, examined, members } = check(MEASURED_ROOT);
+  const summary = { gate: "patched_engine_members_covered/v1", status: findings.length === 0 ? "passed" : "failed", examined, members, findings };
+  if (examined.members === 0) {
+    console.log(JSON.stringify({ gate: "patched_engine_members_covered/v1", status: "blocked", reason: "population_empty", examined }));
+    process.exitCode = 2;
+  } else if (findings.length > 0) {
+    for (const finding of findings) console.error(finding);
+    console.log(JSON.stringify(summary));
+    process.exitCode = 1;
+  } else {
+    console.log(JSON.stringify(summary));
+  }
 }

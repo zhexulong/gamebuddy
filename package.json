@@ -210,6 +210,7 @@
     "test": "pnpm --dir vendor/pi-koe run test:all && pnpm --filter @gamebuddy/companion-host test",
     "test:all": "pnpm test && pnpm test:dialogue-web",
     "test:catalog-fact-ownership": "node --test tools/lib/catalog-fact-ownership.test.mjs",
+    "test:stardew-defect-class-gates": "node --test gates/stardew/check-state-machine-clocks.test.mjs gates/product/check-status-publication-integrity.test.mjs gates/stardew/check-generation-restart-cases.test.mjs gates/stardew/check-patched-engine-members-covered.test.mjs",
     "test:chat-conversational-quality-gate": "node --test gates/product/check-chat-conversational-quality-gate.test.mjs",
     "test:chat-live-audit": "node --test tools/live-run/chat/run-chat-live-audit.test.mjs tools/live-run/core/companion-experience.test.mjs tools/live-run/core/browser-evidence.test.mjs tools/live-run/core/capture-text.test.mjs",
     "test:chat-reads-the-chat-route": "node --test gates/product/check-chat-reads-the-chat-route.test.mjs",

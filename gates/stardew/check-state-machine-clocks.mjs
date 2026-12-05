@@ -25,7 +25,10 @@
  * THE PROPERTY. Every such method needs a call site OUTSIDE its own declaring file's tests; and every field named as a
  * cross-process generation must be seeded from something that moves forward across processes rather than from `0`.
  * </p>
+ * red-proof: history  `--root <export of 95ddd8767>` replays the two defects it was written against -> `status: failed` naming `CompanionStatus.cs: Tick(long) has no production call site` and `LocalPipeBridge.cs: activeGeneration is seeded from 0 (no initializer)` (integrations/stardew/tests/GameBuddy.Stardew.Integration.Tests/CompanionStatusCapsuleGateTests.cs)
  */
+// source-invariant: A Harmony call site and a field's initializer are not facts any compiler checks: C# cannot say "something outside this file calls Tick", and a `long` with no initializer is zero without a diagnostic. Measured at `95ddd8767` (a deleted `companionStatus.Tick(nowMs)` froze the capsule) and in `LocalPipeBridge` (a per-process counter refused every frame of a resumed session).
+// source-expiry: when the Mod exposes a production seam that observes the board advancing (a status fact on the wire, or an injected clock) - delete this reader with it
 import { readFileSync, readdirSync, statSync } from "node:fs";
 import { join, relative, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -53,8 +56,8 @@ const LIFETIME_FIELD = /\b(?:private|internal)\s+(?:readonly\s+)?(?:long|int)\s+
 // shape the defect actually had).
 const CROSS_PROCESS_GENERATION = /\bprivate\s+long\s+activeGeneration\s*(?:=\s*([^;]+))?;/u;
 
-/** Every non-test, non-build source file the Mod compiles. */
-function sources() {
+/** Every non-test, non-build source file the Mod compiles, under the tree being measured. */
+function sources(MOD_ROOT) {
   const found = [];
   const walk = (directory) => {
     for (const entry of readdirSync(directory)) {
@@ -69,83 +72,82 @@ function sources() {
   return found.sort();
 }
 
-const files = sources();
-const bodies = new Map(files.map((path) => [path, readFileSync(path, "utf8")]));
+export function check(root) {
+  const MOD_ROOT = join(root, "integrations", "stardew");
+  const files = sources(MOD_ROOT);
+  const bodies = new Map(files.map((path) => [path, readFileSync(path, "utf8")]));
 
-const findings = [];
-let examinedMachines = 0;
-let examinedFields = 0;
+  const findings = [];
+  let examinedMachines = 0;
+  let examinedFields = 0;
 
-for (const [path, source] of bodies) {
-  const relativePath = relative(MEASURED_ROOT, path).split(sep).join("/");
+  for (const [path, source] of bodies) {
+    const relativePath = relative(root, path).split(sep).join("/");
 
-  for (const match of source.matchAll(CLOCK_METHOD)) {
-    const [, name] = match;
-    examinedMachines += 1;
-    // A call site in ANY production file is what keeps the method alive: a method nobody calls is a clock nobody advances,
-    // whatever its unit tests say. The call is matched DOT-QUALIFIED and with an argument, so the engine's own
-    // `Environment.TickCount` cannot be mistaken for someone advancing this machine.
-    const callPattern = new RegExp(`\\.${name}\\(`, "gu");
-    // AND FROM OUTSIDE ITSELF: a machine that only ticks inside its own frame handler is a machine that advances exactly
-    // when a frame arrives, which is the shape both measured defects had (a lone `idle` could then never settle, and the
-    // staleness bound never fired during silence). A same-file call site proves the method is used, not that a clock drives it.
-    let wired = false;
-    for (const [otherPath, otherSource] of bodies) {
-      if (otherPath === path) continue;
-      if (callPattern.test(otherSource)) {
-        wired = true;
-        break;
+    for (const match of source.matchAll(CLOCK_METHOD)) {
+      const [, name] = match;
+      examinedMachines += 1;
+      // A call site in ANY production file is what keeps the method alive: a method nobody calls is a clock nobody advances,
+      // whatever its unit tests say. The call is matched DOT-QUALIFIED and with an argument, so the engine's own
+      // `Environment.TickCount` cannot be mistaken for someone advancing this machine.
+      const callPattern = new RegExp(`\\.${name}\\(`, "gu");
+      // AND FROM OUTSIDE ITSELF: a machine that only ticks inside its own frame handler is a machine that advances exactly
+      // when a frame arrives, which is the shape both measured defects had (a lone `idle` could then never settle, and the
+      // staleness bound never fired during silence). A same-file call site proves the method is used, not that a clock drives it.
+      let wired = false;
+      for (const [otherPath, otherSource] of bodies) {
+        if (otherPath === path) continue;
+        if (callPattern.test(otherSource)) {
+          wired = true;
+          break;
+        }
+        callPattern.lastIndex = 0;
       }
-      callPattern.lastIndex = 0;
+      if (!wired) findings.push(`${relativePath}: ${name}(long) has no production call site`);
     }
-    if (!wired) findings.push(`${relativePath}: ${name}(long) has no production call site`);
+
+    for (const match of source.matchAll(LIFETIME_FIELD)) {
+      examinedFields += 1;
+      // A lifetime that nothing reads is a timer nobody honours; the field itself is enough to say so, because the read is
+      // always inside the same assembly.
+      const [, field] = match;
+      const reads = source.split(field).length - 1;
+      if (reads < 2) findings.push(`${relativePath}: ${field} is declared and never read`);
+    }
+
+    const crossing = CROSS_PROCESS_GENERATION.exec(source);
+    if (crossing !== null) {
+      const seed = crossing[1] ?? "0 (no initializer)";
+      if (!/(Now|Clock|Ticks|UtcNow|Stopwatch|Environment)/u.test(seed)) {
+        findings.push(
+          `${relativePath}: activeGeneration is seeded from ${seed.trim()}, so a restarted ai_client numbers its first `
+            + "connection the same as the one the Player Host's floor already closed",
+        );
+      }
+    }
   }
 
-  for (const match of source.matchAll(LIFETIME_FIELD)) {
-    examinedFields += 1;
-    // A lifetime that nothing reads is a timer nobody honours; the field itself is enough to say so, because the read is
-    // always inside the same assembly.
-    const [, field] = match;
-    const reads = source.split(field).length - 1;
-    if (reads < 2) findings.push(`${relativePath}: ${field} is declared and never read`);
-  }
 
-  const crossing = CROSS_PROCESS_GENERATION.exec(source);
-  if (crossing !== null) {
-    const seed = crossing[1] ?? "0 (no initializer)";
-    if (!/(Now|Clock|Ticks|UtcNow|Stopwatch|Environment)/u.test(seed)) {
-      findings.push(
-        `${relativePath}: activeGeneration is seeded from ${seed.trim()}, so a restarted ai_client numbers its first `
-          + "connection the same as the one the Player Host's floor already closed",
-      );
-    }
-  }
+  return { findings, examined: { files: bodies.size, clockedMethods: examinedMachines, lifetimeFields: examinedFields } };
 }
 
-if (process.argv.includes("--verbose")) {
-  console.log(`examined ${String(examinedMachines)} clocked method(s), ${String(examinedFields)} lifetime field(s), ${String(bodies.size)} source file(s)`);
-}
-if (bodies.size === 0) {
-  console.log(JSON.stringify({ gate: "state_machine_clocks/v1", status: "blocked", reason: "population_empty" }));
-  process.exitCode = 2;
-} else if (findings.length > 0) {
-  for (const finding of findings) console.error(finding);
-  console.log(
-    JSON.stringify({
-      gate: "state_machine_clocks/v1",
-      status: "failed",
-      examined: { files: bodies.size, clockedMethods: examinedMachines, lifetimeFields: examinedFields },
-      findings,
-    }),
-  );
-  process.exitCode = 1;
-} else {
-  console.log(
-    JSON.stringify({
-      gate: "state_machine_clocks/v1",
-      status: "passed",
-      examined: { files: bodies.size, clockedMethods: examinedMachines, lifetimeFields: examinedFields },
-      findings: [],
-    }),
-  );
+// THE CLI HALF is the repository's own run (or a historical tree through `--root`), reported in one record. Guarded, so a
+// test importing `check` does not run the repository's measurement (and cannot set this process's exit code) as a side effect.
+if (process.argv[1] !== undefined && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+  const verbosity = process.argv.includes("--verbose");
+  const run = check(MEASURED_ROOT);
+  if (verbosity) {
+    console.log(`examined ${String(run.examined.clockedMethods)} clocked method(s), ${String(run.examined.lifetimeFields)} lifetime field(s), ${String(run.examined.files)} source file(s)`);
+  }
+  const record = { gate: "state_machine_clocks/v1", status: run.findings.length === 0 ? "passed" : "failed", examined: run.examined, findings: run.findings };
+  if (run.examined.files === 0) {
+    console.log(JSON.stringify({ gate: "state_machine_clocks/v1", status: "blocked", reason: "population_empty" }));
+    process.exitCode = 2;
+  } else if (run.findings.length > 0) {
+    for (const finding of run.findings) console.error(finding);
+    console.log(JSON.stringify(record));
+    process.exitCode = 1;
+  } else {
+    console.log(JSON.stringify(record));
+  }
 }
