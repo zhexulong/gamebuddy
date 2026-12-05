@@ -29,4 +29,23 @@ test("a silent morning says which silence it was, in the session's own words", (
     "companion_called_a_tool_without_a_receipt",
     "a call that produced no receipt is a different fault from a model that said nothing",
   );
+
+  // THE SHAPE THE RUNTIME ACTUALLY WRITES. Measured `multiplayer-loop-abbaa64a` (2026-12-05): the turn lived in
+  // `message.content`, `parts` was absent, and a reader that looked only at `parts` called 90 characters of prose "an empty
+  // turn" - naming a provider fault for a model that spoke and stopped. Both shapes are read, and the truncated one is
+  // named for what it is.
+  const fromContent = morningSilenceCause({
+    stopReason: "stop",
+    content: [{ type: "text", text: "种子数了下不够六十格，我去皮埃尔那儿补一" }],
+  });
+  assert.equal(fromContent.cause, "companion_spoke_without_dispatch");
+  assert.match(
+    fromContent.detail,
+    /chars=20/u,
+    "and the detail carries how much came back, so a cut-off turn is visible",
+  );
+  assert.equal(
+    morningSilenceCause({ stopReason: "stop", content: [{ type: "toolCall", name: "stardew_plan_work" }] }).cause,
+    "companion_called_a_tool_without_a_receipt",
+  );
 });
