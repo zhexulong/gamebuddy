@@ -45,7 +45,6 @@ public sealed class BodyProgramJournalCeilingTests
             if (submitted.Code != BodyProgramSubmitCode.Accepted)
             {
                 refusals.Add($"{programId}: {submitted.Code} · {authority.LastPersistenceRefusal ?? "no refusal printed"}");
-                if (refusals.Count > 1) break;
             }
             else
                 Settle(authority, programId, NodesEach);
