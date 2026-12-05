@@ -253,7 +253,8 @@ internal sealed partial class ExecutionManager
         Func<GameLocation, TileTargetGate> gate,
         Func<string, string, LocalExecutionReceipt> execute,
         Func<TileTargetRefusal?>? authorize,
-        Func<Farmer, int, int, bool>? inReach = null)
+        Func<Farmer, int, int, bool>? inReach = null,
+        int? charge = null)
     {
         if (this.BeginLocalExecution(requestId, out string executionId, out long nowMs) is LocalExecutionReceipt replay)
             return replay;
@@ -275,7 +276,7 @@ internal sealed partial class ExecutionManager
         // both of which arrived AFTER a walk in `round92`). Both are read from the catalogue, so no request half has to
         // restate the geometry its own row already states.
         if (!(inReach ?? IsTileWithinNativeReach)(Game1.player, answer.X, answer.Y)
-            || StandsOutsideADeclaredRing(actionId, Game1.player, answer.X, answer.Y))
+            || StandsOutsideADeclaredRing(actionId, Game1.player, answer.X, answer.Y, charge))
         {
             // THE APPROACH LEG IS WHERE A TOOL ACTION'S GAME-THREAD TIME GOES, so it is measured here: planning a walk
             // floods the actor's walkable component to choose a standing tile and then asks the body controller for a
@@ -310,6 +311,7 @@ internal sealed partial class ExecutionManager
         Func<GameLocation, TileTargetGate> gate,
         Func<string, string, LocalExecutionReceipt> execute) =>
         this.RequestLocalTileTarget(actionId, requestId, expectedTargetId, requestedDeadlineMs, profile, gate, execute, this.AuthorizeActorOnReadyWorld);
+
 
     private LocalExecutionReceipt RequestLocalTileTarget(
         string actionId,

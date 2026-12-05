@@ -34,8 +34,16 @@ internal sealed partial class ExecutionManager
     /// Whether the body already stands inside the ring its action's row declares - <see cref="ApproachStance.Any"/> meaning
     /// the eight neighbours, which is the ring every tool family works from.
     /// </summary>
-    private static bool StandsInDeclaredRing(string actionId, Farmer player, int targetX, int targetY) =>
-        ApproachTileSelector.StandsWithin((targetX, targetY), ((int)player.Tile.X, (int)player.Tile.Y), DeclaredStance(actionId));
+    private static bool StandsInDeclaredRing(string actionId, Farmer player, int targetX, int targetY, int? charge = null) =>
+        ApproachTileSelector.StandsWithin(
+            (targetX, targetY),
+            ((int)player.Tile.X, (int)player.Tile.Y),
+            // THE RING IS THE CHARGE'S, NOT THE ROW'S ALONE. A charged use aims its rectangle along the facing, which is why
+            // the row declares `Cardinal` - but a charge-free swing reaches all eight neighbours in the engine's own radius
+            // (`Utility.tileWithinRadiusOfPlayer(tile, 1)`). Reading the row's ring for a `charge: 0` request walked her one
+            // tile sideways to face a tile she already stood beside: the "one step back per tile" shuffle of a 3x20 strip,
+            // and the short hop whose multiplayer position extrapolation is the step-then-snap-back a player sees.
+            charge == 0 ? ApproachStance.Any : DeclaredStance(actionId));
 
     /// <summary>
     /// Whether the body stands OUTSIDE a ring its row declares, which is the one question the seam asks beside the action's
@@ -50,9 +58,9 @@ internal sealed partial class ExecutionManager
     /// refusals in one plan. The ring is read from the row here, so the walk is chosen before the action is asked.
     /// </para>
     /// </summary>
-    private static bool StandsOutsideADeclaredRing(string actionId, Farmer player, int targetX, int targetY) =>
+    private static bool StandsOutsideADeclaredRing(string actionId, Farmer player, int targetX, int targetY, int? charge = null) =>
         ApproachStanceWords.Name(DeclaredStance(actionId)) is not null
-        && !StandsInDeclaredRing(actionId, player, targetX, targetY);
+        && !StandsInDeclaredRing(actionId, player, targetX, targetY, charge);
 
     public LocalExecutionReceipt RequestLocalChopTreeSource(string requestId, int slot, int targetX, int targetY, string expectedTargetId, long requestedDeadlineMs) =>
         this.RequestLocalTileTarget(
@@ -650,7 +658,7 @@ internal sealed partial class ExecutionManager
         // ring (`Tool.tilesAffected` aims along the facing, Tool.cs:919), so asking the radius here admitted a request the
         // body then refused with `charge_needs_cardinal_stance`. The ring is the row's own declaration, the same one the
         // stand-tile search below reads.
-        if (!StandsInDeclaredRing("till_soil", Game1.player, targetX, targetY) || IsToolTargetUnderActor(Game1.player, targetX, targetY))
+        if (!StandsInDeclaredRing("till_soil", Game1.player, targetX, targetY, charge) || IsToolTargetUnderActor(Game1.player, targetX, targetY))
         {
             if (DescribeSoilRefusal(location, targetX, targetY) is { } soilRefusal)
             {

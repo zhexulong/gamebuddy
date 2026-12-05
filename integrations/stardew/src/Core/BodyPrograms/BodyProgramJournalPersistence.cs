@@ -47,6 +47,14 @@ public static class BodyProgramJournalPersistence
     public const int SchemaVersion = 8;
     private static readonly JsonSerializerOptions WriteOptions = new() { PropertyNamingPolicy = JsonNamingPolicy.CamelCase };
 
+    /// <summary>
+    /// The bytes for a state the CALLER HAS JUST VALIDATED, for the one path that has: `TryPersist` runs `TryValidate` and
+    /// `MatchesCatalogProgram` before it writes, and `Encode` then ran both again - two whole-journal passes per write,
+    /// four writes per node transition. This does not weaken anything: it is internal, its single caller is the writer that
+    /// just answered those two questions, and `Encode` above keeps its own checks for everyone else.
+    /// </summary>
+    internal static string EncodeValidated(BodyProgramJournalState state) => JsonSerializer.Serialize(state, WriteOptions);
+
     public static string Encode(BodyProgramJournalState state, BodyProgramActionCatalog? catalog = null, BridgeScope? expectedScope = null)
     {
         if (!TryValidate(state, out _)
@@ -159,6 +167,20 @@ public static class BodyProgramJournalPersistence
                 { reason = "invalid_program:" + (programRefusal ?? "unknown"); return false; }
             }
 
+            // ONE INDEX FOR THE WHOLE WALK: the same two questions ("the program this event names", "the node this event
+            // addresses") asked per event, answered by a dictionary the loop reads instead of a scan.
+            Dictionary<string, BodyProgramJournalProgram> programsById = new(StringComparer.Ordinal);
+            foreach (BodyProgramJournalProgram stored in state.Programs) programsById[stored.Program.ProgramId] = stored;
+            Dictionary<string, Dictionary<string, BodyProgramJournalNode>> nodesById = new(StringComparer.Ordinal);
+            Dictionary<string, BodyProgramJournalNode> NodeOwner(BodyProgramJournalProgram program)
+            {
+                if (nodesById.TryGetValue(program.Program.ProgramId, out Dictionary<string, BodyProgramJournalNode>? known)) return known;
+                Dictionary<string, BodyProgramJournalNode> index = new(StringComparer.Ordinal);
+                foreach (BodyProgramJournalNode node in program.Nodes) index[node.NodeId] = node;
+                nodesById[program.Program.ProgramId] = index;
+                return index;
+            }
+
             long expectedCursor = 1;
             foreach (BodyProgramJournalEvent @event in state.Events)
             {
@@ -168,12 +190,12 @@ public static class BodyProgramJournalPersistence
                      || (@event.NodeId is null) != (@event.NodeAttempt is null))
                  { reason = "invalid_event"; return false; }
 
-                BodyProgramJournalProgram program = state.Programs.Single(item => item.Program.ProgramId == @event.ProgramId);
+                if (!programsById.TryGetValue(@event.ProgramId, out BodyProgramJournalProgram? program)) { reason = "invalid_event"; return false; }
                 if (@event.CatalogRevision != program.Program.CatalogRevision)
                 { reason = "event_catalog_revision"; return false; }
                  if (@event.NodeId is not null)
                  {
-                     BodyProgramJournalNode node = program.Nodes.SingleOrDefault(item => item.NodeId == @event.NodeId)!;
+                     NodeOwner(program).TryGetValue(@event.NodeId!, out BodyProgramJournalNode? node);
                       if (node is null || (@event.Kind == "node_skipped"
                               ? node.State != BodyProgramNodeState.SkippedDependency || @event.NodeAttempt != 0
                               : @event.NodeAttempt is not >= 1 || @event.NodeAttempt > node.NodeAttempt)
