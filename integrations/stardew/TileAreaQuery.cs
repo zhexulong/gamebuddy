@@ -12,13 +12,19 @@ using StardewValley.TerrainFeatures;
 namespace GameBuddy.Stardew;
 
 /// <summary>
-/// One rectangle of the actor's location, answered in one round trip.
+/// One question about the actor's location: a rectangle of tiles, or a list of named points, answered in one round trip.
 ///
 /// <para>
 /// The published soil family is a square window around the actor with a cap, and the tasks this companion is given have
 /// shapes: measured round42, she was asked for a 3x20 patch and received a 7x8 blob at 55% density, because the only
 /// question she could ask was "what soil is near me". A planner that cannot ask "what is at (44..46, 12..31)" plans
 /// from what it happened to see, which is how a strip becomes a blob.
+/// </para>
+/// <para>
+/// One question, TWO SHAPES. A rectangle is ground a task wants shaped (`x..x+w-1` by `y..y+h-1`); a point list is the
+/// tiles a caller already named, answered in the order it named them. Both are the same reading of the same world, so
+/// both go through the same <see cref="DescribeTile"/>, the same <see cref="PublishedFacts"/> owners and the same frame
+/// budget - a point answer that classified a tile differently from a rectangle answer would be a second reading.
 /// </para>
 /// <para>
 /// It is a QUERY, not an action: no receipt, no postcondition, no program node, and no capability gate - the answer is a
@@ -32,8 +38,14 @@ namespace GameBuddy.Stardew;
 internal static class TileAreaQuery
 {
     /// <summary>
-    /// The largest rectangle one answer carries, in tiles, DERIVED FROM THE FRAME BUDGET rather than guessed.
+    /// The largest RECTANGLE one answer carries, in tiles, DERIVED FROM THE FRAME BUDGET rather than guessed.
     ///
+    /// <para>
+    /// A point list is not measured against this count: its bound is the frame itself, exactly as it is for any answer
+    /// (<see cref="BridgeProtocol.MaximumMessageBytes"/>), because a form that states its own size in points cannot know
+    /// what those points' rows cost. Both forms therefore end at the same place - <c>answer_too_large</c> with the bytes
+    /// that would have crossed the pipe and the count that was asked about.
+    /// </para>
     /// <para>
     /// A fixed 1024 was a snapshot of nothing: measured 2026-12-05 (`d8a6f062`), a 36x21 = 756-tile survey serialized to
     /// 198,915 bytes - about 263 bytes per tile - so the answer crossed
@@ -110,10 +122,7 @@ internal static class TileAreaQuery
             return Refused("off_map", $"inspect_tiles_off_map:{string.Join(",", outside)}:map={bounds}", x, y, w, h, revision);
 
         GroundSurface surfaces = GroundSurface.Of(location);
-        List<BridgeTileAreaRow> rows = new(w * h);
-        for (int tileY = y; tileY < y + h; tileY++)
-            for (int tileX = x; tileX < x + w; tileX++)
-                rows.Add(DescribeTile(location, actor, surfaces, tileX, tileY));
+        List<BridgeTileAreaRow> rows = ReadTiles(location, actor, surfaces, RectangleTiles(x, y, w, h));
 
         BridgeTileAreaQueryResult answer = new(
             "answered",
@@ -136,6 +145,97 @@ internal static class TileAreaQuery
                 $"inspect_tiles_answer_too_large:{Text(BridgeProtocol.LastFrameSizeBytes)}:{Text(w * h)}:reduce_the_rectangle",
                 x, y, w, h, revision);
         return answer;
+    }
+
+    /// <summary>
+    /// The answer to a DISCRETE POINT LIST: one row per point that was named, read now out of the live location.
+    ///
+    /// <para>
+    /// WHY THIS EXISTS. Measured 2026-12-05 (`cadc09cb`, line 24): `stardew_observe({ tiles: [...] })` with no `kinds`
+    /// was answered out of the six-tile published snapshot, so a coordinate twenty tiles away came back `未覆盖` - a
+    /// tile the map already held, reported as unreadable because it was outside a publication radius that has nothing to
+    /// do with the question. The points name tiles, and the Mod can read a tile wherever it stands, so the answer reads
+    /// them.
+    /// </para>
+    /// <para>
+    /// THE SAME THREE THINGS AS THE RECTANGLE, on purpose: <see cref="DescribeTile"/> builds every row (there is no
+    /// second row builder and no second occupancy classifier), the frame budget is the same <see cref="AreaLimit"/> count
+    /// and the same <see cref="BridgeProtocol.MaximumMessageBytes"/> measurement, and the refusals are the same words -
+    /// <c>answer_too_large</c> with the count and the bound, <c>off_map</c> with the coordinate and the map size,
+    /// <c>world_unavailable</c>. The one shape difference is the answer's box: a point list has no rectangle, so it
+    /// states the SIZE OF ITS QUESTION - <c>w</c> is the number of points asked about, <c>h</c> is one row per point -
+    /// which keeps the answer's own invariant <c>rows.Count + Omitted == w * h</c> true for a reader that only knows the
+    /// rectangle's arithmetic. Because that box would otherwise read as a strip, the answer also says WHICH FORM it
+    /// answered in `detail` (<c>inspect_tiles_points:3</c>), and the coordinates are the rows' own, in the order the
+    /// caller named them.
+    /// </para>
+    /// </summary>
+    internal static BridgeTileAreaQueryResult AnswerTiles(Farmer? actor, IReadOnlyList<BridgeTilePoint>? tiles, int revision)
+    {
+        IReadOnlyList<BridgeTilePoint> points = tiles ?? Array.Empty<BridgeTilePoint>();
+        // A point list that names nothing covers zero tiles: the same malformed question a zero-sided rectangle is, so it
+        // is answered with the same word rather than as an empty reading of the world.
+        if (points.Count == 0)
+            return RefusedTiles("invalid_rectangle", "inspect_tiles_invalid_rectangle:0x0", points, revision);
+
+        GameLocation? location = actor?.currentLocation;
+        if (actor is null || location is null)
+            return RefusedTiles("world_unavailable", "inspect_tiles_world_unavailable", points, revision);
+
+        List<string> outside = OutsidePoints(location, points, out string bounds);
+        if (outside.Count > 0)
+            return RefusedTiles("off_map", $"inspect_tiles_off_map:{string.Join(",", outside)}:map={bounds}", points, revision);
+
+        GroundSurface surfaces = GroundSurface.Of(location);
+        List<BridgeTileAreaRow> rows = ReadTiles(location, actor, surfaces, points.Select(point => (point.X, point.Y)));
+        BridgeTileAreaQueryResult answer = new(
+            "answered",
+            $"inspect_tiles_points:{Text(points.Count)}",
+            points[0].X,
+            points[0].Y,
+            points.Count,
+            1,
+            location.NameOrUniqueName,
+            revision,
+            AreaLimit,
+            rows,
+            Omitted: points.Count - rows.Count);
+        // The bound is the FRAME, exactly as in the rectangle path, and in the same numbers: `bytes:count`. A point whose
+        // `detail` is long costs more than the average the count bound was derived from, and a refusal that names the
+        // bytes is one a caller can answer by asking about fewer points instead of seeing the pipe fail.
+        if (!BridgeProtocol.TrySerialize(answer, out _, out string sizeRefusal) && sizeRefusal == "message_too_large")
+            return RefusedTiles("answer_too_large",
+                $"inspect_tiles_answer_too_large:{Text(BridgeProtocol.LastFrameSizeBytes)}:{Text(points.Count)}:reduce_the_tile_count",
+                points, revision);
+        return answer;
+    }
+
+    /// <summary>
+    /// The rows for the named tiles, read in the order they were named, through the one row builder.
+    ///
+    /// <para>
+    /// Both question shapes come through here so a tile's facts cannot depend on which shape asked: the rectangle's
+    /// reading order is its own loop's, and the point list's is the caller's.
+    /// </para>
+    /// </summary>
+    private static List<BridgeTileAreaRow> ReadTiles(
+        GameLocation location,
+        Farmer actor,
+        GroundSurface surfaces,
+        IEnumerable<(int X, int Y)> tiles)
+    {
+        List<BridgeTileAreaRow> rows = new();
+        foreach ((int x, int y) in tiles)
+            rows.Add(DescribeTile(location, actor, surfaces, x, y));
+        return rows;
+    }
+
+    /// <summary>The rectangle in the reading order its answer has always published: row by row, west to east.</summary>
+    private static IEnumerable<(int X, int Y)> RectangleTiles(int x, int y, int w, int h)
+    {
+        for (int tileY = y; tileY < y + h; tileY++)
+            for (int tileX = x; tileX < x + w; tileX++)
+                yield return (tileX, tileY);
     }
     /// <summary>
     /// One tile's facts, read once each: the <c>HoeDirt</c> is fetched a single time so <c>hoed</c>, <c>watered</c> and
@@ -328,6 +428,37 @@ internal static class TileAreaQuery
         return corners;
     }
 
+    /// <summary>
+    /// The named points that fall outside the map's own bounds, and the map size they were measured against.
+    ///
+    /// <para>
+    /// A POINT is named by its coordinate, where a rectangle is named by the corner it leaves from: the caller wrote
+    /// the coordinate, so the coordinate is what it can correct. The list is capped and its remainder counted, because
+    /// one refusal sentence is bounded by the frame's own `detail` limit and a whole map's worth of off-map points would
+    /// spend it on repetition.
+    /// </para>
+    /// </summary>
+    private static List<string> OutsidePoints(GameLocation location, IReadOnlyList<BridgeTilePoint> points, out string bounds)
+    {
+        int width = location.map.Layers[0].LayerWidth;
+        int height = location.map.Layers[0].LayerHeight;
+        bounds = $"{Text(width)}x{Text(height)}";
+        const int NamedCoordinates = 8;
+        List<string> outside = new();
+        int total = 0;
+        foreach (BridgeTilePoint point in points)
+        {
+            if (point.X >= 0 && point.Y >= 0 && point.X < width && point.Y < height)
+                continue;
+            total++;
+            if (outside.Count < NamedCoordinates)
+                outside.Add($"({Text(point.X)},{Text(point.Y)})");
+        }
+        if (total > outside.Count)
+            outside.Add($"+{Text(total - outside.Count)}");
+        return outside;
+    }
+
     private static BridgeTileAreaQueryResult Refused(
         string status,
         string detail,
@@ -337,6 +468,25 @@ internal static class TileAreaQuery
         int h,
         int revision) =>
         new(status, detail, x, y, w, h, null, revision, AreaLimit, null, Omitted: 0);
+
+    /// <summary>A point-list refusal echoes the question it refused: the first point, and how many were named.</summary>
+    private static BridgeTileAreaQueryResult RefusedTiles(
+        string status,
+        string detail,
+        IReadOnlyList<BridgeTilePoint> points,
+        int revision) =>
+        new(
+            status,
+            detail,
+            points.Count > 0 ? points[0].X : 0,
+            points.Count > 0 ? points[0].Y : 0,
+            points.Count,
+            1,
+            null,
+            revision,
+            AreaLimit,
+            null,
+            Omitted: 0);
 
     private static string Text(int value) => value.ToString(CultureInfo.InvariantCulture);
 }

@@ -373,7 +373,22 @@ public sealed record BridgeFieldCandidate(
     int DoorDistance);
 
 /// <summary>
-/// Inbound rectangle question: every tile of <c>x..x+w-1</c> by <c>y..y+h-1</c> in the actor's current location.
+/// One tile the request names outright, in the frame's own coordinate spelling.
+///
+/// <para>
+/// A point is not a rectangle of one tile: a list of them is a question with GAPS, and the answer carries one row per
+/// named point in the order they were named. The same <c>x</c>/<c>y</c> keys the answer's rows already use are used
+/// here, so a caller that reads one reads the other.
+/// </para>
+/// </summary>
+public sealed record BridgeTilePoint(int X, int Y);
+
+/// <summary>
+/// Inbound tile question, in exactly one of two shapes: every tile of <c>x..x+w-1</c> by <c>y..y+h-1</c>, or the
+/// DISCRETE POINTS <see cref="Tiles"/> names. Never both and never neither - a frame carrying a rectangle and a point
+/// list, or carrying neither, is refused as <c>invalid_tile_area_request</c> by
+/// <c>BridgeProtocol.TryDeserializeTileAreaRequest</c>, so an answer can never be about a shape the caller half-asked
+/// for.
 ///
 /// <para>
 /// It exists because the published family for soil is a SQUARE window around the actor with a cap
@@ -381,8 +396,21 @@ public sealed record BridgeFieldCandidate(
 /// companion asked to till 3x20 received a 7x8 blob at 55% density, because nothing in her hands could answer "what is
 /// at (44..46, 12..31)". The request is a rectangle, so the answer is the rectangle.
 /// </para>
+///
+/// <para>
+/// WHY POINTS AND NOT JUST MORE RECTANGLES. Measured 2026-12-05 (<c>cadc09cb</c>): a coordinate query - `tiles`, with
+/// no `kinds` - was answered from the six-tile published snapshot, so a tile merely outside that radius came back
+/// `未覆盖` although the map had it all along. A tile list is the shape that question already has, so the request can
+/// carry it: <see cref="Tiles"/> asks about those points and only those, and the rectangle members are then absent
+/// rather than guessed, because a box around scattered points would describe ground nobody asked about.
+/// </para>
 /// </summary>
-public sealed record BridgeTileAreaQueryRequest(int X, int Y, int W, int H);
+public sealed record BridgeTileAreaQueryRequest(
+    int? X = null,
+    int? Y = null,
+    int? W = null,
+    int? H = null,
+    IReadOnlyList<BridgeTilePoint>? Tiles = null);
 
 /// <summary>
 /// The answer to one rectangle question: the rectangle, the location and revision it describes, and one row per tile.
@@ -390,9 +418,11 @@ public sealed record BridgeTileAreaQueryRequest(int X, int Y, int W, int H);
 /// <para>
 /// <see cref="Status"/> is the Mod's own closed vocabulary. <see cref="Detail"/> names the refusal in full
 /// (<c>inspect_tiles_area_too_large:100:11x10</c>), because a bound that refuses without stating the limit and the
-/// requested size is a bound the caller can only discover by bisecting. <see cref="Omitted"/> is the number of requested
+/// requested size is a bound the caller can only discover by bisecting - and it names an ANSWERED point list too
+/// (<c>inspect_tiles_points:3</c>), because a point answer states its own size in the box below and a reader that could
+/// not tell the two forms apart would read a scattered list as a strip. <see cref="Omitted"/> is the number of requested
 /// tiles the answer does not carry for any reason OTHER than the area bound - a second bound added here must state what
-/// it dropped, and an answered rectangle satisfies <c>rows.Count + omitted == w * h</c>.
+/// it dropped, and an answered question satisfies <c>rows.Count + omitted == w * h</c>.
 /// </para>
 /// </summary>
 public sealed record BridgeTileAreaQueryResult(

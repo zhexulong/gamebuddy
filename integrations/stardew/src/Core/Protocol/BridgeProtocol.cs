@@ -2070,12 +2070,22 @@ private static bool IsValidBodyProgramEvent(BridgeBodyProgramEvent? @event) => @
     }
 
     /// <summary>
-    /// One rectangle question: `{ x, y, w, h }`, the tiles `x..x+w-1` by `y..y+h-1`.
+    /// One tile question, in exactly one of its two shapes: `{ x, y, w, h }` for the tiles `x..x+w-1` by `y..y+h-1`,
+    /// or `{ tiles: [{ x, y }, ...] }` for a discrete point list.
     ///
     /// <para>
-    /// The four numbers are bounded here and nowhere narrower: the AREA bound (100 tiles) belongs to the answer, not to
-    /// the frame, because a caller that asks for 11x10 must be told `inspect_tiles_area_too_large:100:11x10` rather than
-    /// have the whole frame rejected by the transport with no statement of the limit.
+    /// The numbers are bounded here and nowhere narrower: the AREA bound (<c>TileAreaQuery.AreaLimit</c>, derived from the
+    /// frame) belongs to the answer, not to the frame, because a caller that asks for more than it admits must be told
+    /// `inspect_tiles_area_too_large:&lt;limit&gt;:&lt;w&gt;x&lt;h&gt;` rather than have the whole frame rejected by the
+    /// transport with no statement of the limit.
+    /// </para>
+    ///
+    /// <para>
+    /// THE TWO SHAPES ARE EXCLUSIVE, and the exact key set is what enforces it: a frame carrying the four rectangle
+    /// numbers AND `tiles`, or carrying neither, is refused here as `invalid_tile_area_request` - a request that named two
+    /// questions would get one answer, and the caller could not tell which of the two it describes. A point must also be
+    /// exactly `{ x, y }` inside the same <c>TileAreaQuery.CoordinateLimit</c>-shaped bounds the rectangle corners
+    /// use, because a point outside them is a coordinate no map declares.
     /// </para>
     /// </summary>
     public static bool TryDeserializeTileAreaRequest(
@@ -2090,11 +2100,7 @@ private static bool IsValidBodyProgramEvent(BridgeBodyProgramEvent? @event) => @
         JsonDocument parsedDocument = document ?? throw new InvalidOperationException("Inbound tile-area parser returned no document.");
         using (parsedDocument)
         {
-            if (!HasExactProperties(payload, "x", "y", "w", "h")
-                || !TryReadRectangleCoordinate(payload, "x", out _)
-                || !TryReadRectangleCoordinate(payload, "y", out _)
-                || !TryReadRectangleSide(payload, "w", out _)
-                || !TryReadRectangleSide(payload, "h", out _))
+            if (!IsTileRectangleQuestion(payload) && !IsTilePointQuestion(payload))
             {
                 reasonCode = "invalid_tile_area_request";
                 return false;
@@ -2118,11 +2124,40 @@ private static bool IsValidBodyProgramEvent(BridgeBodyProgramEvent? @event) => @
         }
     }
 
+    /// <summary>The rectangle form: the four numbers and nothing else, each inside the bounds the answer re-states.</summary>
+    private static bool IsTileRectangleQuestion(JsonElement payload) =>
+        HasExactProperties(payload, "x", "y", "w", "h")
+        && TryReadRectangleCoordinate(payload, "x", out _)
+        && TryReadRectangleCoordinate(payload, "y", out _)
+        && TryReadRectangleSide(payload, "w", out _)
+        && TryReadRectangleSide(payload, "h", out _);
+
     /// <summary>
-    /// One rectangle coordinate, bounded to the same range the Host validator admits.
+    /// The point form: `tiles` and nothing else, holding at least one `{ x, y }` in the rectangle corners' own bounds.
+    ///
+    /// <para>
+    /// An empty list is refused rather than answered, for the reason a zero-sided rectangle is: "these tiles hold
+    /// nothing" and "I asked about no tiles" are different facts, and only the first one is a reading of the world.
+    /// </para>
+    /// </summary>
+    private static bool IsTilePointQuestion(JsonElement payload) =>
+        HasExactProperties(payload, "tiles")
+        && payload.TryGetProperty("tiles", out JsonElement tiles)
+        && tiles.ValueKind == JsonValueKind.Array
+        && tiles.GetArrayLength() > 0
+        && tiles.EnumerateArray().All(IsTilePoint);
+
+    private static bool IsTilePoint(JsonElement point) =>
+        HasExactProperties(point, "x", "y")
+        && TryReadRectangleCoordinate(point, "x", out _)
+        && TryReadRectangleCoordinate(point, "y", out _);
+
+    /// <summary>
+    /// One coordinate on the wire - a rectangle corner or a named point - bounded to the same range the Host validator
+    /// admits.
     ///
     /// Negative coordinates are legitimate - a map can declare an edge exit at `x = -1` - so the bound is symmetric and
-    /// the map's own edges, not this, decide whether a rectangle exists.
+    /// the map's own edges, not this, decide whether a rectangle or a point exists.
     /// </summary>
     private static bool TryReadRectangleCoordinate(JsonElement payload, string name, out int value)
     {

@@ -542,13 +542,21 @@ string? bodyProgramUnavailableReason = null,
     }
 
     /// <summary>
-    /// One rectangle of the actor's location, answered from the live world on the game thread.
+    /// One tile question of the actor's location, answered from the live world on the game thread - a rectangle, or the
+    /// discrete points the caller named.
     ///
     /// <para>
     /// Read-only and receipt-free for the same reason the content-table query is: it mutates nothing, creates no
     /// execution, and "what is on these sixty tiles" is a question a plan has to be able to ask before it commits to a
     /// single till. It is deliberately not gated on a published capability - the facts are the world the actor already
     /// stands in, and a companion asked to till a strip needs the strip whether or not `till_soil` was advertised.
+    /// </para>
+    ///
+    /// <para>
+    /// WHICH SHAPE IS WHICH IS THE PARSER'S DECISION, not this one: `BridgeProtocol.TryDeserializeTileAreaRequest` admits
+    /// exactly one of the two forms, so a payload that reaches here is one of them and neither shape can be answered for
+    /// the other. A frame with neither form cannot come through the wire, and answering it as a zero-sided rectangle
+    /// keeps that refusal named instead of throwing at the reader.
     /// </para>
     /// </summary>
     internal bool TryTileAreaQuery(long generation, BridgeEnvelope<BridgeTileAreaQueryRequest>? envelope, out BridgeEnvelope<BridgeTileAreaQueryResult>? response, out string reasonCode)
@@ -558,10 +566,14 @@ string? bodyProgramUnavailableReason = null,
         if (!this.actionRouter.IsOnOwnerThread) { reasonCode = "game_thread_required"; return false; }
 
         BridgeTileAreaQueryRequest request = envelope!.Payload;
-        response = Reply(
-            "tile_area_result",
-            envelope.CorrelationId,
-            TileAreaQuery.Answer(Game1.player, request.X, request.Y, request.W, request.H, this.CurrentRevision));
+        BridgeTileAreaQueryResult answer;
+        if (request.Tiles is { Count: > 0 } points)
+            answer = TileAreaQuery.AnswerTiles(Game1.player, points, this.CurrentRevision);
+        else if (request is { X: int x, Y: int y, W: int w, H: int h })
+            answer = TileAreaQuery.Answer(Game1.player, x, y, w, h, this.CurrentRevision);
+        else
+            answer = TileAreaQuery.AnswerTiles(Game1.player, tiles: null, this.CurrentRevision);
+        response = Reply("tile_area_result", envelope.CorrelationId, answer);
         reasonCode = "accepted";
         return true;
     }

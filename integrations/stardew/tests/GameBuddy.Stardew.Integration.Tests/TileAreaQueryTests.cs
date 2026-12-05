@@ -1,16 +1,19 @@
 using System.Collections.Generic;
 using System.Linq;
+using System.Text;
 using FluentAssertions;
 using GameBuddy.Stardew.Core.Models;
 using GameBuddy.Stardew.Core.Protocol;
 using Microsoft.Xna.Framework;
 using StardewValley;
 using Xunit;
+using Xunit.Abstractions;
 
 namespace GameBuddy.Stardew.Integration.Tests;
 
 /// <summary>
-/// The rectangle query: a task with a SHAPE can be planned in one round trip.
+/// The tile query: a task with a SHAPE - a rectangle, or the points a caller already named - can be planned in one
+/// round trip.
 ///
 /// <para>
 /// MEASURED round42, live: the companion was asked to till a 3-wide, 20-long strip and the snapshot's soil family -
@@ -20,11 +23,19 @@ namespace GameBuddy.Stardew.Integration.Tests;
 /// </para>
 ///
 /// <para>
+/// MEASURED 2026-12-05 (`cadc09cb`, line 24), live: `stardew_observe({ tiles: [...] })` with no `kinds` was answered
+/// out of the six-tile published snapshot, so a coordinate the map already held came back `未覆盖` because it lay
+/// outside a publication radius that has nothing to do with the question. The point list is that question answered by
+/// the one channel that can read any tile - the tests below pin it on tiles far outside the discovery radius, and pin
+/// that its rows and its refusals are the rectangle's own.
+/// </para>
+///
+/// <para>
 /// Two things are pinned here beyond the happy path. The cross-check (<see cref="TheTillableRowsAreTheSoilDiscoverysOwnRows"/>)
 /// asks the EXISTING authority - <c>ExecutionManager.DiscoverSoilTiles</c> - what the same ground is, so a second
 /// re-implementation of the tillable predicate fails the suite instead of shipping; and the refusals are checked for
-/// NAMING (the limit, the requested size, the corner), because a bound that refuses without saying what it refused is
-/// a bound the caller can only discover by bisecting.
+/// NAMING (the limit, the requested size, the corner, the coordinate), because a bound that refuses without saying what
+/// it refused is a bound the caller can only discover by bisecting.
 /// </para>
 /// </summary>
 [Trait("kind", "tile-area")]
@@ -33,6 +44,10 @@ public sealed class TileAreaQueryTests
 {
     /// <summary>The revision the answer echoes back; the query creates no revision of its own.</summary>
     private const int Revision = 41;
+
+    private readonly ITestOutputHelper output;
+
+    public TileAreaQueryTests(ITestOutputHelper output) => this.output = output;
 
     /// <summary>
     /// The unit's own case: 3 wide by 20 long, the strip the round42 run was asked for.
@@ -292,6 +307,254 @@ public sealed class TileAreaQueryTests
             answer.Rows![3].Detail.Should().Contain("前景(Front)");
         }
     }
+
+    /// <summary>
+    /// The defect this shape exists for: a point list answered by the published snapshot reports `未覆盖` for tiles the
+    /// map holds, because the snapshot's square window around the actor has nothing to do with the question asked.
+    ///
+    /// <para>
+    /// Every tile here is outside the discovery radius (measured against the same
+    /// <c>ExecutionManager.TargetDiscoveryRadius</c> the discovery publishes from) AND outside the soil family that
+    /// discovery returned in this world, so an answer built from published rows would have to say it could not read
+    /// them. The answer reads them instead: three live rows, in the order they were named.
+    /// </para>
+    /// </summary>
+    [Fact]
+    public void APointListFarOutsideTheDiscoveryRadiusIsAnsweredFromTheLiveMap()
+    {
+        using TillSoilRefusalNamingTests.TillSoilHarness harness = TillSoilRefusalNamingTests.TillSoilHarness.Create();
+        harness.PlaceActorAt(2, 2);
+        int radius = ExecutionManager.TargetDiscoveryRadius;
+        var named = new List<BridgeTilePoint> { new(18, 18), new(17, 18), new(18, 1) };
+        harness.SetDiggable(18, 18);
+        harness.SetWater(17, 18);
+        harness.PlaceHoeDirt(18, 1);
+
+        named.Should().OnlyContain(
+            point => Math.Max(Math.Abs(point.X - 2), Math.Abs(point.Y - 2)) > radius,
+            "the case is only about the defect while every named tile is outside the published radius of " + radius);
+        FarmhandTargetDiscovery.DiscoverSoilTiles(Game1.player, out _).Select(row => (row.X, row.Y)).Should().NotContain(
+            named.Select(point => (point.X, point.Y)),
+            "no published family carries these tiles, so a snapshot-shaped answer could only report them as unreadable");
+
+        BridgeTileAreaQueryResult answer = TileAreaQuery.AnswerTiles(Game1.player, named, Revision);
+
+        answer.Status.Should().Be("answered", answer.Detail);
+        answer.Detail.Should().Be(
+            "inspect_tiles_points:3",
+            "an answered point list says which form it answered, so its 3x1 box cannot be read as a three-tile strip");
+        answer.Rows.Should().NotBeNull();
+        answer.Rows!.Select(row => (row.X, row.Y)).Should().Equal(
+            named.Select(point => (point.X, point.Y)),
+            "one row per named point, in the order the caller named them - a point list has no reading order of its own");
+        answer.Rows![0].Tillable.Should().BeTrue("the far tile is diggable ground and the answer read it live");
+        answer.Rows![1].Surface.Should().Be("water", "the far tile's own ground is read, not inferred from a radius");
+        answer.Rows![2].Hoed.Should().BeTrue("the far tile's own soil is read too");
+        (answer.Rows!.Count + answer.Omitted).Should().Be(
+            named.Count,
+            "published plus stated-omitted is every point asked about, so no bound can truncate in silence");
+        (answer.W, answer.H).Should().Be(
+            (named.Count, 1),
+            "a point list states the size of its question, which keeps `rows + omitted == w * h` true for the rectangle's reader");
+        answer.Location.Should().Be("ProbeTillSoil", "the answer names the location it describes");
+        answer.Revision.Should().Be(Revision);
+        answer.AreaLimit.Should().Be(TileAreaQuery.AreaLimit);
+    }
+
+    /// <summary>
+    /// The bound on a point list is the FRAME's, not the form's: an answer whose rows would cross
+    /// <c>BridgeProtocol.MaximumMessageBytes</c> is refused as <c>answer_too_large</c> with the bytes it would have sent
+    /// and the count it was asked about, exactly as the rectangle's own frame refusal does.
+    /// </summary>
+    [Fact]
+    public void APointListWhoseAnswerCrossesTheFrameRefusesWithTheBytesAndTheCount()
+    {
+        using TillSoilRefusalNamingTests.TillSoilHarness harness = TillSoilRefusalNamingTests.TillSoilHarness.Create(32, 32);
+        // 900 tiles on a 32x32 map: every one of them in the map, and their rows together well past 128 KiB.
+        var tooManyToAnswer = Enumerable.Range(0, 900)
+            .Select(index => new BridgeTilePoint(index % 32, index / 32))
+            .ToList();
+
+        BridgeTileAreaQueryResult refused = TileAreaQuery.AnswerTiles(Game1.player, tooManyToAnswer, Revision);
+
+        refused.Status.Should().Be("answer_too_large");
+        refused.Detail.Should().StartWith("inspect_tiles_answer_too_large:");
+        refused.Detail.Should().EndWith(
+            $":{tooManyToAnswer.Count}:reduce_the_tile_count",
+            "the refusal names the count it was asked about, so the caller knows how many points to drop");
+        int namedBytes = int.Parse(refused.Detail!.Split(':')[1], System.Globalization.CultureInfo.InvariantCulture);
+        namedBytes.Should().BeGreaterThan(
+            BridgeProtocol.MaximumMessageBytes,
+            "the refusal states the size that would have crossed the frame, measured rather than estimated");
+        refused.Rows.Should().BeNull("nothing was published as a short list");
+        refused.Omitted.Should().Be(0);
+        (refused.W, refused.H).Should().Be((tooManyToAnswer.Count, 1));
+    }
+
+    /// <summary>
+    /// The two documented point counts fit one frame, measured rather than assumed: 200 and 400 named tiles serialize
+    /// inside <c>BridgeProtocol.MaximumMessageBytes</c>, and the sizes are printed so the Host-side budget can be checked
+    /// against the same numbers.
+    /// </summary>
+    [Fact]
+    public void APointAnswerOfTheDocumentedSizesStaysInsideTheFrameBudget()
+    {
+        using TillSoilRefusalNamingTests.TillSoilHarness harness = TillSoilRefusalNamingTests.TillSoilHarness.Create(32, 32);
+
+        foreach (int count in new[] { 200, 400 })
+        {
+            List<BridgeTilePoint> points = Enumerable.Range(0, count)
+                .Select(index => new BridgeTilePoint(index % 32, index / 32))
+                .ToList();
+            BridgeTileAreaQueryResult answer = TileAreaQuery.AnswerTiles(Game1.player, points, Revision);
+            answer.Status.Should().Be("answered", answer.Detail);
+            BridgeProtocol.TrySerialize(answer, out string json, out string reasonCode).Should().BeTrue(reasonCode);
+            int bytes = Encoding.UTF8.GetByteCount(json);
+            this.output.WriteLine($"{count} points = {bytes} bytes (budget {BridgeProtocol.MaximumMessageBytes})");
+            bytes.Should().BeLessThan(
+                BridgeProtocol.MaximumMessageBytes,
+                $"{count} named tiles are a documented answer and must fit the frame the Host reads");
+        }
+    }
+
+    /// <summary>
+    /// A point off the map names its own coordinate and the map's size, because the caller wrote that coordinate and
+    /// that is what it can correct; the list of them is capped and its remainder counted, so one refusal sentence stays
+    /// inside the frame's own `detail` bound.
+    /// </summary>
+    [Fact]
+    public void AnOffMapPointNamesItsCoordinateAndTheMapBounds()
+    {
+        using TillSoilRefusalNamingTests.TillSoilHarness harness = TillSoilRefusalNamingTests.TillSoilHarness.Create();
+
+        BridgeTileAreaQueryResult outside = TileAreaQuery.AnswerTiles(Game1.player, new[] { new BridgeTilePoint(20, 5) }, Revision);
+        outside.Status.Should().Be("off_map");
+        outside.Detail.Should().Be("inspect_tiles_off_map:(20,5):map=20x20");
+        outside.Rows.Should().BeNull();
+
+        BridgeTileAreaQueryResult atTheEdge = TileAreaQuery.AnswerTiles(
+            Game1.player,
+            new[] { new BridgeTilePoint(19, 19) },
+            Revision);
+        atTheEdge.Status.Should().Be(
+            "answered",
+            "the map's own last tile is inside it; only a point past the edge is refused");
+        atTheEdge.Rows.Should().HaveCount(1);
+
+        List<BridgeTilePoint> manyOutside = Enumerable.Range(0, 12).Select(y => new BridgeTilePoint(-1, y)).ToList();
+        TileAreaQuery.AnswerTiles(Game1.player, manyOutside, Revision).Detail.Should().Be(
+            "inspect_tiles_off_map:(-1,0),(-1,1),(-1,2),(-1,3),(-1,4),(-1,5),(-1,6),(-1,7),+4:map=20x20",
+            "eight coordinates are named and the four that were not are counted, so the sentence stays bounded");
+    }
+
+    /// <summary>
+    /// A point row and a rectangle row describe the SAME tile with the same facts, because there is one row builder and
+    /// one occupancy classifier: the shape of the question cannot change what the world is.
+    /// </summary>
+    [Fact]
+    public void APointRowIsTheSameReadingAsTheRectangleRowAtThatTile()
+    {
+        using TillSoilRefusalNamingTests.TillSoilHarness harness = TillSoilRefusalNamingTests.TillSoilHarness.Create();
+        harness.SetDiggable(12, 7);
+        harness.PlaceObject(12, 7, new StardewValley.Objects.Chest());
+
+        BridgeTileAreaRow rectangleRow = TileAreaQuery.Answer(Game1.player, 12, 7, 1, 1, Revision).Rows!.Single();
+        BridgeTileAreaRow pointRow = TileAreaQuery
+            .AnswerTiles(Game1.player, new[] { new BridgeTilePoint(12, 7) }, Revision)
+            .Rows!.Single();
+
+        pointRow.Should().Be(
+            rectangleRow,
+            "every published fact has one owner, so a point answer may not classify a tile differently from a rectangle answer");
+    }
+
+    /// <summary>
+    /// A point list that names nothing covers zero tiles, which is the malformed question a zero-sided rectangle is; and
+    /// a point list with no world says so rather than answering nothing.
+    /// </summary>
+    [Fact]
+    public void APointListThatNamesNoTilesOrNoWorldRefusesByName()
+    {
+        using TillSoilRefusalNamingTests.TillSoilHarness harness = TillSoilRefusalNamingTests.TillSoilHarness.Create();
+
+        BridgeTileAreaQueryResult empty = TileAreaQuery.AnswerTiles(Game1.player, new List<BridgeTilePoint>(), Revision);
+        empty.Status.Should().Be("invalid_rectangle");
+        empty.Detail.Should().Be("inspect_tiles_invalid_rectangle:0x0");
+        empty.Rows.Should().BeNull();
+        TileAreaQuery.AnswerTiles(Game1.player, tiles: null, Revision).Detail.Should().Be(
+            "inspect_tiles_invalid_rectangle:0x0",
+            "an absent list and an empty one are the same question about no tiles");
+
+        BridgeTileAreaQueryResult noWorld = TileAreaQuery.AnswerTiles(actor: null, new[] { new BridgeTilePoint(1, 1) }, Revision);
+        noWorld.Status.Should().Be("world_unavailable");
+        noWorld.Detail.Should().Be("inspect_tiles_world_unavailable");
+        noWorld.Rows.Should().BeNull();
+    }
+
+    /// <summary>
+    /// The rectangle request frame is the frame it has always been: the point list is ABSENT when no points are named, so
+    /// no existing caller's bytes change, and it is one `{x,y}` object per point when the question is a point list.
+    /// </summary>
+    [Fact]
+    public void ARectangleRequestFrameCarriesNoTilesKey()
+    {
+        System.Text.Json.JsonSerializer.Serialize(new BridgeTileAreaQueryRequest(3, 4, 5, 6), BridgeProtocol.JsonOptions)
+            .Should().Be("{\"x\":3,\"y\":4,\"w\":5,\"h\":6}", "a rectangle question emits no `tiles` key at all");
+
+        System.Text.Json.JsonSerializer.Serialize(
+                new BridgeTileAreaQueryRequest(Tiles: new[] { new BridgeTilePoint(9, 9) }),
+                BridgeProtocol.JsonOptions)
+            .Should().Be(
+                "{\"tiles\":[{\"x\":9,\"y\":9}]}",
+                "and a point question emits no rectangle numbers, because a box around scattered points describes ground nobody asked about");
+    }
+
+    /// <summary>
+    /// The wire admits exactly one question shape: a rectangle frame parses into the four numbers, a point frame parses
+    /// into its list, and a frame that names BOTH or NEITHER is refused by name rather than answered about one of them.
+    /// </summary>
+    [Fact]
+    public void TheWireAdmitsExactlyOneQuestionShape()
+    {
+        BridgeProtocol.TryDeserializeTileAreaRequest(
+                TileAreaFrame("{\"x\":3,\"y\":4,\"w\":5,\"h\":6}"),
+                out BridgeEnvelope<BridgeTileAreaQueryRequest>? rectangle,
+                out string rectangleReason)
+            .Should().BeTrue(rectangleReason);
+        rectangle!.Payload.Should().Be(new BridgeTileAreaQueryRequest(3, 4, 5, 6));
+
+        BridgeProtocol.TryDeserializeTileAreaRequest(
+                TileAreaFrame("{\"tiles\":[{\"x\":9,\"y\":9},{\"x\":18,\"y\":2}]}"),
+                out BridgeEnvelope<BridgeTileAreaQueryRequest>? points,
+                out string pointsReason)
+            .Should().BeTrue(pointsReason);
+        points!.Payload.Tiles.Should().Equal(new[] { new BridgeTilePoint(9, 9), new BridgeTilePoint(18, 2) });
+        (points.Payload.X, points.Payload.Y, points.Payload.W, points.Payload.H).Should().Be(
+            ((int?)null, (int?)null, (int?)null, (int?)null),
+            "the rectangle members are absent on a point question, never filled with a guessed box");
+
+        (string Payload, string Because)[] refused =
+        {
+            ("{\"x\":3,\"y\":4,\"w\":5,\"h\":6,\"tiles\":[{\"x\":9,\"y\":9}]}", "one frame naming both questions"),
+            ("{}", "a frame naming neither question"),
+            ("{\"tiles\":[]}", "an empty point list, which is the malformed question a zero-sided rectangle is"),
+            ("{\"tiles\":[{\"x\":1001,\"y\":9}]}", "a point past the coordinate bound the rectangle corners share"),
+            ("{\"tiles\":[{\"x\":9,\"y\":9,\"kind\":\"weed\"}]}", "a point carrying a field the wire does not have"),
+        };
+        foreach ((string payload, string because) in refused)
+        {
+            BridgeProtocol.TryDeserializeTileAreaRequest(TileAreaFrame(payload), out _, out string reason)
+                .Should().BeFalse(because);
+            reason.Should().Be("invalid_tile_area_request", because);
+        }
+    }
+
+    /// <summary>One inbound frame in the shape the pipe carries, with the payload the case is about.</summary>
+    private static string TileAreaFrame(string payload) =>
+        "{\"protocolVersion\":1,\"messageId\":\"msg_1\",\"correlationId\":\"corr_1\",\"timestampMs\":1000,"
+        + "\"scope\":{\"integrationId\":\"stardew\",\"saveId\":\"save_1\",\"worldId\":\"world_1\","
+        + "\"playerId\":\"player_1\",\"companionId\":\"companion_1\"},"
+        + "\"type\":\"tile_area_request\",\"payload\":" + payload + "}";
 
     /// <summary>
     /// No world, no rectangle: a query that cannot read the world says so instead of answering an empty list, because
