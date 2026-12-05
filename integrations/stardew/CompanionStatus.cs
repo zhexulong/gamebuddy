@@ -205,6 +205,14 @@ internal sealed class CompanionStatusBoard
     internal string DisplayedReason => this.displayedReason;
 
     /// <summary>
+    /// The semantic claim currently held, or null when there is none.
+    ///
+    /// <see cref="Displayed"/> is that claim FOLDED and delayed by a debounce, so a reader that needs the claim itself - a
+    /// test asserting what expires and what does not - must ask here rather than infer it from the drawing.
+    /// </summary>
+    internal string? SemanticState => this.semanticState;
+
+    /// <summary>
     /// The number of times what the capsule draws has changed. The draw path caches its measured string against this, so
     /// a frame with no state change measures nothing.
     /// </summary>

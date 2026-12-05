@@ -35,6 +35,38 @@ public sealed class CompanionStatusBoardTests
             "the half that can be checked locally is the half a pipe cannot lie about");
     }
 
+    /// <summary>
+    /// A RESTARTED CLIENT'S FIRST FRAME MUST BE ACCEPTED, and that is a fact about the NUMBER IT SENDS as much as about the
+    /// board.
+    ///
+    /// <p>
+    /// MEASURED BY REVIEW 2026-12-06: `LocalPipeBridge` counted connections from zero in every process, so after a
+    /// disconnect the Player Host's floor stood at 1 and the reconnected client's first frame was also 1 - refused as
+    /// `companion_status_stale` for the rest of the session, leaving the capsule amber. The board's rule is unchanged: only a
+    /// frame NEWER than the floor is taken. What changed is that a later process now numbers its connections later.
+    /// </p>
+    /// </summary>
+    [Fact]
+    public void AFrameFromARestartedClientIsNewerThanTheFloorTheDisconnectRaised()
+    {
+        CompanionStatusBoard board = new();
+        board.SetConnection(CompanionConnection.Connected, T0);
+        board.TryApplySemantic(Healthy(1, 1, CompanionStatusProtocol.Thinking), T0, out _).Should().BeTrue();
+        board.SetConnection(CompanionConnection.Disconnected, T0 + 100);
+
+        // The generation a restarted ai_client now stamps on its first connection: a clock-seeded counter, not 1.
+        long restarted = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
+        board.SetConnection(CompanionConnection.Connected, T0 + 200);
+        string? reason = null;
+        board.TryApplySemantic(new CompanionStatusMessage(restarted, 1, CompanionStatusProtocol.Idle, string.Empty, 120_000), T0 + 200, out reason)
+            .Should().BeTrue($"a frame from the restarted client is not stale: {reason}");
+
+        // And the invariant the floor exists for still holds: the OLD generation cannot come back.
+        board.TryApplySemantic(Healthy(1, 2, CompanionStatusProtocol.Thinking), T0 + 300, out string stale)
+            .Should().BeFalse("the generation that dropped is closed, whatever a late frame claims");
+        stale.Should().Be("companion_status_stale");
+    }
+
     [Fact]
     public void NoBoundFarmhandIsConnectingAndRetiresTheOldGenerationsFrames()
     {

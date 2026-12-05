@@ -296,6 +296,10 @@ export const L0_GATES = Object.freeze([
   "gates/stardew/check-stardew-modentry-partial-growth.mjs",
   // C# tests must resolve the true repository root rather than stopping at nested AGENTS.md files.
   "gates/stardew/check-stardew-test-repo-root.mjs",
+  // A state machine that owns a clock must be advanced from outside itself, and a counter that orders facts ACROSS
+  // processes must not restart at zero. Both defects shipped green: the board froze (95ddd8767) and a resumed client's
+  // frames were refused as stale for a whole night. Red-proven against that commit with --root.
+  "gates/stardew/check-state-machine-clocks.mjs",
 ]);
 
 /**

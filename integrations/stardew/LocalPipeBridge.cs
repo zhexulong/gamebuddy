@@ -124,7 +124,22 @@ internal sealed class LocalPipeBridge : IDisposable
     // Refusals no published fact has named yet, by frame type. Written by the admitting thread under outboundGate and
     // taken under it too, so an accumulated count and the fact that releases it can never disagree.
     private readonly Dictionary<string, long> refusedFrameCounts = new(StringComparer.Ordinal);
-    private long activeGeneration;
+    /// <summary>
+    /// The connection counter, SEEDED FROM THE WALL CLOCK AT CONSTRUCTION so a generation orders across processes.
+    ///
+    /// <para>
+    /// MEASURED BY REVIEW 2026-12-06: this started at zero in every process, so the first connection of a restarted
+    /// `ai_client` reported generation 1 again - and the Player Host, which had raised its floor to 1 when the old client
+    /// dropped, refused every frame of the reconnect as `companion_status_stale`. The capsule then stayed amber
+    /// (`已连上，等待模型…`) for the rest of the session: the exact false picture this channel exists to remove.
+    /// </para>
+    /// <para>
+    /// This is ordering, not authority: the receiver only asks "is this frame newer than the last one I took", and a
+    /// generation cannot mint an action. A system clock that moves BACKWARDS between two sessions makes the newer frames
+    /// look older, which fails closed (`stale`, drawn as attention) rather than falsely green.
+    /// </para>
+    /// </summary>
+    private long activeGeneration = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
     private long connectedGeneration;
     private PipeWorkerTerminal? workerTerminal;
 
