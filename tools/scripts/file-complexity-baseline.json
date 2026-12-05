@@ -40,7 +40,6 @@
     "tools/lib/task-purpose.mjs": 2148,
     "tools/lib/task-purpose.test.mjs": 3501,
     "tools/live-action.mjs": 1708,
-    "tools/live-run/dialogue-gates.test.mjs": 1762,
     "tools/live-run/frontend/capture/v-injection-claims.cjs": 999,
     "tools/live-run/frontend/capture/w-game-launch.cjs": 1938,
     "tools/live-run/game/run-stardew-native-local-agent-ab-live.mjs": 6711,
