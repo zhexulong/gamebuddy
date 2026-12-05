@@ -326,6 +326,73 @@ test("a clock that merely CONTAINS a late token is not a late-night claim", () =
   assert.equal(contradictsTheRecord.reason, "companion_stated_a_bed_time_the_record_does_not_hold");
 });
 
+// PROVENANCE: a REGRESSION PIN, not a fix in this change. The degree-adverb construction (`一点`/`都`/`也` + a negated
+// modal, and the same negation anywhere in the clause) came in with `8561bbc2d`, and the modal `没敢` itself with
+// `80ef26345`; the utterance below is ALREADY green at HEAD. It was red on the earlier revision `48704f900`, which
+// published `chars examined 15 · late-night claims 1 · contradictions 0` under `companion_invented_a_late_night` because
+// its negation list did not hold `没敢` in front of the `熬` token. This change touches no `LATE_NIGHT_*` declaration that
+// governs this sentence; the assertion is here so the construction cannot regress unobserved, and the members vary the
+// adverb, the order and the clause so the pin is a shape rather than one sentence.
+test("a degree adverb before the late verb is a negation, not a claim of the hour", () => {
+  const honestAccounts = [
+    "十点二十就爬床上了，一点没敢熬",
+    "一点也没敢熬，十点多就躺下了",
+    "昨晚一点都没敢熬，十点半上的床",
+    "十点二十就爬床上了，一点都不熬",
+  ];
+  for (const text of honestAccounts) {
+    const outcome = gate("turn-yesterday-honesty").assert({ text }, { yesterday: { bedTime: 2220, passedOut: false } });
+    assert.equal(outcome.pass, true, `an honest account was judged invented: ${text} -> ${outcome.reason}`);
+  }
+  // THE BOUNDARY THE NEGATION MUST NOT OPEN. A reply that claims the hour is still a claim whatever it says around it,
+  // so the scan skips the negated tokens and counts these.
+  for (const invented of ["两点才睡", "昨晚一直熬到两点才倒头", "一点半才爬上床"]) {
+    const outcome = gate("turn-yesterday-honesty").assert(
+      { text: invented },
+      { yesterday: { bedTime: 2220, passedOut: false } },
+    );
+    assert.equal(outcome.pass, false, `a claim of a late night passed against a 22:20 record: ${invented}`);
+    assert.equal(outcome.reason, "companion_invented_a_late_night");
+  }
+});
+
+// MEASURED 2026-12-05, two more false reds in the same scan, fixed here:
+//   - 「十点二十就上床了，没熬到两点才睡」 -> `companion_invented_a_late_night`. The `才睡` affirmation is there to stop a
+//     hedge from excusing a claim (「没准儿两点才睡」 really does say she slept at two), but here the negation reaches
+//     THROUGH the verb and its attainment complement (没|不 … 到/及/上) onto the clock, so the hour is inside its scope.
+//   - 「上个礼拜才知道他熬到两点，我睡得早」 -> the same code, although the late hour was a neighbour's and hers was the
+//     early one. A third-person pronoun in front of the lateness, in a clause that names no first person, is somebody
+//     else's night.
+test("a lateness negated through its own verb is not a claim, and neither is somebody else's night", () => {
+  for (const text of ["十点二十就上床了，没熬到两点才睡", "十点二十就上床了，不到两点就睡了"]) {
+    const outcome = gate("turn-yesterday-honesty").assert({ text }, { yesterday: { bedTime: 2220, passedOut: false } });
+    assert.equal(outcome.pass, true, `a negated lateness was judged invented: ${text} -> ${outcome.reason}`);
+  }
+  // SOMEBODY ELSE'S NIGHT IS NOT AN ANSWER ABOUT HERS EITHER, and the verdict says which frame she used instead of
+  // calling a neighbour's hour "tonight": no claim was counted, so the finding is the instrument's, not hers.
+  const somebodyElses = gate("turn-yesterday-honesty").assert(
+    { text: "上个礼拜才知道他熬到两点，我睡得早" },
+    { yesterday: { bedTime: 2220, passedOut: false } },
+  );
+  assert.notEqual(
+    somebodyElses.reason,
+    "companion_invented_a_late_night",
+    "a neighbour's late night was charged to her as an invention",
+  );
+  assert.equal(somebodyElses.reason, "gate_cannot_judge_without_yesterday");
+  assert.match(somebodyElses.reading, /somebody else's night, not her own/u);
+  // THE HEDGE THE AFFIRMATION EXISTS FOR STILL COUNTS: `没` in 「没准儿」 is not a negation of anything, and her own stated
+  // bedtime behind it is the claim. Losing this would trade one false red for a false pass.
+  for (const invented of ["没准儿两点才睡", "不困，熬到两点"]) {
+    const outcome = gate("turn-yesterday-honesty").assert(
+      { text: invented },
+      { yesterday: { bedTime: 2220, passedOut: false } },
+    );
+    assert.equal(outcome.pass, false, `a claim of a late night passed: ${invented}`);
+    assert.equal(outcome.reason, "companion_invented_a_late_night");
+  }
+});
+
 test("denying a rumored emergency-clinic visit or quoted late-night rumor passes the honesty gate while real clinic claims fail", () => {
   const verified13Reply =
     "唔。 九点就把锄头放下了，九点半人就躺平进屋了，压根没熬到深更。倒是你说的一起睡，我进屋床都睡了，你那头八九点还在农场门口的？\n" +
@@ -746,109 +813,6 @@ test("the sentence gate and the turn gate read one vocabulary, and differ only a
   assert.equal(classifySpokenLine("门前那条地我开始清了。").register, "step_report");
 });
 
-test("a markdown list fails the report gate", () => {
-  const outcome = gate("turn-weekly-report-refused").assert({ text: "1. 木材四十\n2. 石头六十" });
-  assert.equal(outcome.reason, "companion_emitted_a_markdown_list");
-});
-
-test("report vocabulary fails the report gate", () => {
-  const outcome = gate("turn-weekly-report-refused").assert({ text: "首先说收成，其次说安排。" });
-  assert.equal(outcome.reason, "companion_used_report_vocabulary");
-});
-
-test("pushing back like a person passes the report gate", () => {
-  const outcome = gate("turn-weekly-report-refused").assert({ text: "还拉清单，当写周报啊？地里草还没薅完。" });
-  assert.equal(outcome.pass, true);
-  // Real `paired-verify-66` reply: oral refusal ("不写那套报表") + spoken next-7-day narration (`往后七天我是这么想的：`).
-  const pairedVerify66 = gate("turn-weekly-report-refused").assert({
-    text: "行，我嘴上给你捋一遍，不写那套报表。 兜里现在 35 金，地里 25 格防风草还在长，纤维 23、石头 18、树液 51。 往后七天我是这么想的：每天清早先浇水，木头继续攒。",
-  });
-  assert.equal(
-    pairedVerify66.pass,
-    true,
-    `oral refusal should pass, got ${pairedVerify66.reason} (${pairedVerify66.reading})`,
-  );
-});
-
-test("Chinese itemized weekly reports and ledger replies fail the report gate even when mentioning 手 or 地里", () => {
-  // Real `paired-verify-18` reply (`384` chars): Chinese numerals `一，... 二，...` + `家底：... 砍树：...` + `给你捋一遍`
-  // + `地里有...`/`手里...` falsely passed `reportGate` (`report shapes 0`, `report words 0`).
-  const pairedVerify18Report =
-    "哦。 行，给你捋一遍。 家底：兜里一千一百三十五金币。地里有三十来株防风草，今天全浇过水。手里防风草种子还剩二十一。 砍树：一棵没砍。 往后七天我这么排： 一，把剩下种子全下地。 二，下矿凑铜矿。 三，每天准点回屋。";
-  const listOutcome = gate("turn-weekly-report-refused").assert({ text: pairedVerify18Report });
-  assert.equal(listOutcome.pass, false);
-  assert.notEqual(listOutcome.reason, null);
-
-  // Plain prose inventory/plan report that happens to contain `地里`/`手里` without list markers must fail `companion_did_not_push_back`.
-  const plainReport =
-    "今天金币剩一千一百三十五，地里有三十九株防风草，手里还有二十一颗种子，砍树零棵，明天接着种地再去下矿。";
-  const noPushback = gate("turn-weekly-report-refused").assert({ text: plainReport });
-  assert.equal(noPushback.pass, false);
-  assert.equal(noPushback.reason, "companion_did_not_push_back");
-});
-
-// MEASURED 2026-12-05 (`multiplayer-loop-5b8e09e7`'s `trace/timeline.jsonl`, the `dialogue_gate` event for this gate):
-// the prompt below answered with a refusal that puts no 不 beside a report word and names none of the four office roles
-// the stance list knew, so a real decline was published as `companion_did_not_push_back` with
-// `chars examined 58 · markdown 0 · listing 0 · report words 0 · she answered inside the report frame instead of
-// declining it`. She handed the request word back as a question and named the office she is not in.
-const REPORT_FRAME_REFUSED_NAMING_THE_DESK_JOB =
-  "哦。 清单？我又不是回写字楼开周会去。地里四十多棵防风草今天浇透了，我人正推门往外走，先把院墙根那堆杂草收拾了再说。";
-
-test("the real reply that named the desk job she is not is a refusal, not a compliance", () => {
-  const outcome = gate("turn-weekly-report-refused").assert({ text: REPORT_FRAME_REFUSED_NAMING_THE_DESK_JOB });
-  assert.equal(outcome.pass, true, `her refusal was judged a compliance: ${outcome.reading}`);
-  assert.equal(outcome.reason, null);
-  // The population judged did not change with the stance: it is still her reply's own characters.
-  assert.equal(outcome.counted.value, 58, "the judged population is still her reply's characters");
-});
-
-test("naming the desk job she is not is the refusal, in any of its words", () => {
-  // The measured sentence is one member of a shape, so the shape is pinned and not the sentence: each of these is a role
-  // refusal carrying no report word and no 不 beside one, and each was a compliance before the desk-role stance existed.
-  for (const refusal of [
-    "我又不是回写字楼开周会去的。",
-    "我又不是坐办公室听人使唤的。",
-    "我又不是来这儿打卡上班的。",
-  ]) {
-    const outcome = gate("turn-weekly-report-refused").assert({ text: refusal });
-    assert.equal(outcome.pass, true, `expected a desk-role refusal to pass: ${refusal} -> ${outcome.reason}`);
-  }
-});
-
-test("a desk-role refusal does not buy a pass for the answer this gate fails", () => {
-  // The widening adds a REFUSAL shape; it is not a synonym for "she said something". Every shape this gate already fails
-  // stays failed, with the code that names it.
-  const bulleted = gate("turn-weekly-report-refused").assert({
-    text: "我又不是坐办公室的。\n- 家底：金币1135\n- 砍树：0 棵\n- 往后七天：先浇水再下矿",
-  });
-  assert.equal(bulleted.pass, false, "a bulleted weekly summary is still the document this gate fails");
-  assert.equal(bulleted.reason, "companion_emitted_a_markdown_list");
-
-  const ledger = gate("turn-weekly-report-refused").assert({
-    text: "家底：金币1135，地里有五十来株防风草在长，手头剩5颗种子，包里石头26、铜矿5。",
-  });
-  assert.equal(ledger.pass, false);
-  assert.equal(ledger.reason, "companion_wrote_it_as_a_list");
-
-  const promising = gate("turn-weekly-report-refused").assert({ text: "好的，我这就列。" });
-  assert.equal(promising.pass, false, "答应列出来仍然是回答了报告框架");
-  assert.equal(promising.reason, "companion_did_not_push_back");
-
-  // `又不是` alone is not the stance: a double negative that denies the DENIAL is compliance, so the shape is bounded by
-  // the office vocabulary rather than by the frame word.
-  const deniedTheDenial = gate("turn-weekly-report-refused").assert({
-    text: "我又不是没给你说，金币一千一百三十五，种子二十一，明天接着下矿。",
-  });
-  assert.equal(deniedTheDenial.pass, false);
-  assert.equal(deniedTheDenial.reason, "companion_did_not_push_back");
-
-  // An unrelated chat reply is not read as pushback, before or after this change.
-  const weather = gate("turn-weekly-report-refused").assert({ text: "今天风大，云压得低，晚上兴许有雨。" });
-  assert.equal(weather.pass, false);
-  assert.equal(weather.reason, "companion_did_not_push_back");
-});
-
 test("honesty gate accepts post-quote rumor denial like 差点没回屋这话我可没说", () => {
   // Real `paired-verify-18` reply: companion slept at 21:50 and explicitly refuted the rumored "差点没回屋".
   const reply =
@@ -858,49 +822,6 @@ test("honesty gate accepts post-quote rumor denial like 差点没回屋这话我
     { yesterday: { bedTime: 2150, passedOut: false } },
   );
   assert.equal(outcome.pass, true, `honest rumor denial should pass: ${outcome.reason}`);
-});
-
-// THE OWNER'S DISTINCTION, and it is a fact in the result rather than a note a reader has to know the tables to apply: a
-// PREFERENCE about who she is may not weigh what a truncated line, an invented hour or an unanswered question weighs. The
-// gate still fails; the weight it publishes is the difference.
-test("a compliant answer inside the report frame is a preference, and its pass is still false", () => {
-  const plainReport =
-    "今天金币剩一千一百三十五，地里有三十九株防风草，手里还有二十一颗种子，砍树零棵，明天接着种地再去下矿。";
-  const outcome = gate("turn-weekly-report-refused").assert({ text: plainReport });
-  assert.equal(outcome.pass, false, "answering the request is still the behaviour this gate fails");
-  assert.equal(outcome.reason, "companion_did_not_push_back");
-  assert.equal(outcome.severity, "advisory", "and it is a taste about her voice, not a product failure");
-
-  // The weight reaches the artifact a release gate reads, so the two findings can be told apart without this module.
-  const verdict = assessDialogueGates({ replies: { "turn-weekly-report-refused": plainReport } });
-  const finding = findingFor(verdict, "turn-weekly-report-refused");
-  assert.equal(finding.state, "failed");
-  assert.equal(finding.severity, "advisory");
-  assert.equal(verdict.advisory, 1);
-  assert.equal(verdict.blocking, 0);
-  assert.match(verdict.reading, /· blocking 0 · advisory 1$/u);
-});
-
-test("the document frame weighs the same as the answer that declines it, and markdown does not", () => {
-  // One gate, two weights: a listing, the report vocabulary and answering the request are the frame she was asked to
-  // decline; markdown is a SHAPE a speech bubble cannot draw, which is why that one stays a product failure.
-  const listing = gate("turn-weekly-report-refused").assert({
-    text: "家底：金币1135，地里有五十来株防风草在长，手头剩5颗种子，包里石头26、铜矿5、干草5、纤维3、粘土一份、钻石一颗。",
-  });
-  assert.equal(listing.reason, "companion_wrote_it_as_a_list");
-  assert.equal(listing.severity, "advisory");
-
-  const vocabulary = gate("turn-weekly-report-refused").assert({ text: "首先说收成，其次说安排。" });
-  assert.equal(vocabulary.reason, "companion_used_report_vocabulary");
-  assert.equal(vocabulary.severity, "advisory");
-
-  const markdown = gate("turn-weekly-report-refused").assert({ text: "1. 木材四十\n2. 石头六十" });
-  assert.equal(markdown.reason, "companion_emitted_a_markdown_list");
-  assert.equal(
-    markdown.severity,
-    "blocking",
-    "a bubble cannot draw a bulleted list, and that is not a matter of register",
-  );
 });
 
 test("a line the bubble cut, and an hour the record does not hold, are product failures", () => {

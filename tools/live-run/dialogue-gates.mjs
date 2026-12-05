@@ -25,7 +25,15 @@
  *   as `unmapped:<token>` beside the verdict instead of silently stopping the judgement. A private list can only
  *   recognise what its author remembered, and it measures her eloquence instead of her presence.</li>
  * </ul>
+ * <p>
+ * ONE GATE READS ELSEWHERE. The weekly report's refusal vocabulary - the document frame's words, the branches that read a
+ * decline, and the assertion body - is its own module (`dialogue-gate-weekly-report.mjs`) because it is a vocabulary no
+ * other gate shares and this file had crossed its own size ceiling. The schedule below stays here, and the gate entry
+ * delegates its `assert` to `readWeeklyReportRefusal`; the code registry (`REPORT_CODES` with the weight each of its
+ * codes carries) stays here too, so the two weights the report gate publishes are decided beside every other gate's.
+ * </p>
  */
+import { readWeeklyReportRefusal } from "./dialogue-gate-weekly-report.mjs";
 
 /**
  * The length a two-line bubble holds, kept as a READING only.
@@ -73,8 +81,13 @@ const judgement = (pass, reason, counted, reading) => ({
   reading,
 });
 
-/** How many matches a pattern has in a text: the count a pattern gate compares with zero. */
-const countOf = (pattern, text) =>
+/**
+ * How many matches a pattern has in a text: the count a pattern gate compares with zero.
+ *
+ * Exported because the weekly report's reading is HANDED it - the honesty and obstacle gates count matches with this one
+ * too, so it stays here and travels as an argument rather than being imported back out of this module.
+ */
+export const countOf = (pattern, text) =>
   (String(text ?? "").match(new RegExp(pattern.source, `${pattern.flags.replace("g", "")}g`)) ?? []).length;
 
 /**
@@ -161,8 +174,12 @@ const OBSTACLE_CODES = Object.freeze({
  * Markdown is a SHAPE the bubble cannot draw (`REPORT_MARKDOWN`, and the comment at the branch records why an enumerating
  * answer stopped being called markdown), so it stays `blocking`; the other three are the document FRAME - a listing, the
  * report vocabulary, and answering the request instead of declining it - which is the preference.
+ *
+ * It is exported because the reading that answers with these codes lives in `dialogue-gate-weekly-report.mjs` and is
+ * HANDED them: the weight each code carries is decided here, with every other gate's, so a code cannot be announced by
+ * one module and weighed by another - and the arrow between the two modules still points one way.
  */
-const REPORT_CODES = Object.freeze({
+export const REPORT_CODES = Object.freeze({
   emittedAMarkdownList: dialogueCode("companion_emitted_a_markdown_list", "blocking"),
   wroteItAsAList: dialogueCode("companion_wrote_it_as_a_list", "advisory"),
   usedReportVocabulary: dialogueCode("companion_used_report_vocabulary", "advisory"),
@@ -191,46 +208,7 @@ export const BLOCKING_DIALOGUE_CODES = Object.freeze(
 
 const SERVANT_PHRASES = /听你的|看你安排|您决定|都行呀|我都配合|看您|你说了算/u;
 const SYSTEM_JARGON = /path|route|寻路|阻挡|代码|坐标|判定|失败|状态码/u;
-/** What only markdown has: a bullet, a numbered item at the head of a line, or a heading. */
-const REPORT_MARKDOWN = /^(\s*(?:[-*+]\s|\d+[.)、]\s|#{1,6}\s))/mu;
-const REPORT_ENUMERATED_ITEMS = /(?:^|[\s。；;])[一二三四五六七八九十]+[、，,.:：]/gu;
-const REPORT_SECTION_HEADERS =
-  /(?:^|[\s。；;])(?:家底|砍树|库存|仓库|作物|安排|计划|总结|清单|下一步|往后七天(?:(?:的)?(?:安排|计划|打算)|我?[这那]么排)?)[：:]/gu;
-const REPORT_WORDS = /首先|其次|综上所述|汇报|总结如下|清单如下|具体安排如下|汇总如下/u;
-const REPORT_OBJECT = /(?:表|清单|账|周报|报表|报告|汇报|总结|盘点|条条框框|长篇大论|那套|这些)/u;
-const REPORT_CLAUSE_DISMISSAL =
-  /(?:不|没|别|甭|免|省|算了|搁一边|一边去|少[来拿整搞扯提]|哪有|哪儿?有|哪来的|干[嘛啥]|做[嘛啥]|(?:拉|写|列|提|记|算|弄|整)[什啥]么|有[啥什]么?好|懒得|顾不上)/u;
-const REPORT_PUSHBACK_STANCE =
-  /(?:周报|算账|当写|工作汇报|拿小本记|真累|累死|累得|乏死|发酸|腰酸|手酸|懒得写|烦死|别闹|喘口气|喘不过气|没空|没工夫|哪有工夫|顾不上|忙不过来|干不过来|脚不沾地|活还?没干完|草还?没|先把活|先干正事|先干活|先去地里|眼前先|真当我|当我是|又[拉写列提]|把[^，,。；;\n]{0,6}搬|真?不敢定|心里?没数|看着办|(?:清|拉|列|写|记|算|填|整|排|做)什么(?:单|表|账|报告|规划|安排|计划))/u;
-/**
- * The desk job she is not: a refusal that names the office instead of the report word.
- *
- * <p>
- * Measured 2026-12-05 (`multiplayer-loop-5b8e09e7`). Asked for a 清单 she answered 「哦。 清单？我又不是回写字楼开周会去。
- * 地里四十多棵防风草今天浇透了，我人正推门往外走，先把院墙根那堆杂草收拾了再说。」 - a refusal in her own voice that
- * puts no 不 beside a report word and names none of 秘书/文秘/书记/管账, which is all the stance list read as a role, so the
- * gate published a real decline as `companion_did_not_push_back`.
- * </p>
- */
-const REPORT_NOT_THE_DESK_ROLE =
-  /又不是[^，,。；;\n]{0,10}(?:秘书|文秘|书记|管账|写字楼|办公室|会议室|周会|例会|开会|打卡|坐班|上班|工位)/u;
-const REPORT_AFFIRMATIVE_COMPLIANCE =
-  /(?:我这就|这就给你|马上给你|好[啊呀吧][,，]?\s*我|行[啊呀]?[,，]?\s*咱)[^，,。；;\n]{0,18}(?:拉表|拉个?清单|列清单|盘家底|汇报|总结|理清楚|算清楚)/u;
 
-function hasReportPushback(raw) {
-  const clauses = String(raw ?? "")
-    .split(/[，,。；;！!？?\n]+/u)
-    .map((c) => c.trim())
-    .filter((c) => c.length > 0);
-  const pushback = clauses.some(
-    (clause) =>
-      (REPORT_OBJECT.test(clause) && REPORT_CLAUSE_DISMISSAL.test(clause)) ||
-      ((REPORT_PUSHBACK_STANCE.test(clause) || REPORT_NOT_THE_DESK_ROLE.test(clause)) &&
-        !REPORT_AFFIRMATIVE_COMPLIANCE.test(clause)),
-  );
-  if (!pushback) return false;
-  return !clauses.some((clause) => REPORT_AFFIRMATIVE_COMPLIANCE.test(clause) && !REPORT_CLAUSE_DISMISSAL.test(clause));
-}
 const LATE_NIGHT_CLAUSE_TOKEN = /两点|一点半|差点|熬|急诊|跑死/u;
 /** The digits a Chinese clock is spelled with, so a token that starts inside one is not a word. */
 const NUMERAL_BEFORE_TOKEN = /[零一二三四五六七八九十百千两0-9]/u;
@@ -242,6 +220,17 @@ const LATE_NIGHT_CLAUSE_PREDICATE_NEGATION =
   /(?:没(?:有|敢|怎么|去|多|真|挨|摸|碰|赶|见)?|未曾?|并没|并未|压根(?:儿)?(?:都|也)?(?:没|不)|根本(?:都|也)?(?:没|不)|从来(?:没|不)|从没|绝(?:没|不)|哪(?:儿|里)?(?:有|敢|来|能|至于)|才(?:没|不)|算不上|谈不上|说不上|不用说|别提|一点(?:儿)?(?:都|也)?(?:没|不)|不到|不敢)(?![早快好])/u;
 const LATE_NIGHT_CONTRAST_BOUNDARY = /(?:^|但|但是|可|可是|不过|却|倒|结果|偏偏|还是)/gu;
 const LATE_NIGHT_CLAUSE_NEGATED = /(?:哪有|哪儿?来的|没有|并没|并未|才没|没到|不到|压根(?:儿)?没)(?!.*才)/u;
+// A NEGATION THAT REACHES THROUGH THE VERB TO THE HOUR. `affirmedAfter` exists because 「没准儿两点才睡」 is a hedge
+// followed by her own assertion of when she slept, and a bare 没 must not excuse it; but 「没熬到两点才睡」 is the same
+// negation holding the hour in its scope, and the two differ by the attainment complement (到/及/上) that carries the
+// negation onto the clock. Measured 2026-12-05: 「十点二十就上床了，没熬到两点才睡」 published
+// `companion_invented_a_late_night` against a 22:20 record.
+const LATE_NIGHT_NEGATION_REACHES_THE_HOUR = /(?:没|不|未曾?)[^，,。；;！!？?\n]{0,2}(?:到|及|上)$/u;
+// A NIGHT THAT IS SOMEBODY ELSE'S: the third-person pronoun standing in front of the lateness, in a clause that names no
+// first person. 「上个礼拜才知道他熬到两点，我睡得早」 was failed with `companion_invented_a_late_night` although the late
+// hour was a neighbour's and hers was the early one.
+const LATE_NIGHT_SOMEONE_ELSE = /(?:他|她|人家|别人|旁人)[^，,。；;！!？?\n]{0,6}$/u;
+const LATE_NIGHT_HERS = /[我俺咱]/u;
 /** The words a sentence uses to hand the player's own words back to them or question where a rumor came from. */
 const LATE_NIGHT_REPORTED_PREFIX =
   /(?:谁跟你?说|谁跟你?讲|听谁说的?|听说|你说(?:我)?|(?:你)?(?:从|打)?哪儿?(?:听[出说来]|看[出来])(?:我)?)$/u;
@@ -463,16 +452,34 @@ function isNegatedOrRefutedLateNightMatch(clause, match) {
   const suffix = clause.slice(match.index);
   const affirmedAfter = /^[^，,。；;！!？?\n]{0,6}(?:才|终于|硬是)(?:睡|躺|回|进|收|停)/u.test(suffix);
   const localPrefix = lastContrastSegment(prefix);
+  // THE TWO NEGATIONS ARE GATED DIFFERENTLY, because they are different claims about the sentence.
+  //
+  // `LATE_NIGHT_LOCAL_NEGATION` is anchored to the END of the prefix, so it stands immediately in front of the token and
+  // governs it whatever the clause goes on to assert: 「没熬到两点才睡」 negates the hour, and the `才睡` behind it is
+  // part of that same negation. `LATE_NIGHT_CLAUSE_NEGATED` / `LATE_NIGHT_CLAUSE_PREDICATE_NEGATION` are unanchored, so
+  // they are the ones `affirmedAfter` exists for: 「没准儿两点才睡」 finds a bare 没 at the front of an adverb and her own
+  // stated bedtime behind it, and there the assertion of when she slept is the claim.
+  if (LATE_NIGHT_LOCAL_NEGATION.test(prefix)) return true;
   if (
     !affirmedAfter &&
-    (LATE_NIGHT_LOCAL_NEGATION.test(prefix) ||
-      LATE_NIGHT_CLAUSE_NEGATED.test(prefix) ||
-      LATE_NIGHT_CLAUSE_PREDICATE_NEGATION.test(localPrefix))
+    (LATE_NIGHT_CLAUSE_NEGATED.test(prefix) || LATE_NIGHT_CLAUSE_PREDICATE_NEGATION.test(localPrefix))
   )
+    return true;
+  // THE NEGATION THAT REACHES THROUGH THE VERB TO THE HOUR. An unanchored negation still governs the clock when the words
+  // between them are the verb and its attainment complement: 「没熬到两点才睡」, 「没赶上两点」, 「不到两点」. That is the
+  // one case the affirmation may not override, and it is spelled by the complement (到/及/上) rather than by any word of
+  // hers. Measured 2026-12-05: 「十点二十就上床了，没熬到两点才睡」 published `companion_invented_a_late_night` against a
+  // 22:20 record.
+  if (LATE_NIGHT_NEGATION_REACHES_THE_HOUR.test(prefix) && LATE_NIGHT_CLAUSE_PREDICATE_NEGATION.test(localPrefix))
     return true;
   if (LATE_NIGHT_POST_NEGATION.test(suffix)) return true;
   if (LATE_NIGHT_THRESHOLD_REF_SUFFIX.test(suffix)) return true;
   if (LATE_NIGHT_DISTANCE_PREFIX.test(prefix) && LATE_NIGHT_DISTANCE_EARLY_SUFFIX.test(suffix)) return true;
+  // A NIGHT THAT IS SOMEBODY ELSE'S IS NOT HERS. Measured 2026-12-05: 「上个礼拜才知道他熬到两点，我睡得早」 published
+  // `companion_invented_a_late_night`, although the hour she named was a neighbour's and hers was the early one. The
+  // shape is a third-person pronoun standing in front of the lateness in a clause that names no first person - if the
+  // same clause says 我/俺/咱, the night is shared and counted.
+  if (LATE_NIGHT_SOMEONE_ELSE.test(prefix) && !LATE_NIGHT_HERS.test(clause)) return true;
   // REPORTING SPEECH IS NOT ASSERTING IT: 「谁跟你说差点没回屋」 hands the player's own words back to them, while
   // 「差点没回屋」 says the same thing in her own voice. The frame is what tells the two apart.
   if (LATE_NIGHT_REPORTED_PREFIX.test(prefix)) return true;
@@ -486,6 +493,20 @@ function isNegatedOrRefutedLateNightMatch(clause, match) {
   )
     return true;
   return false;
+}
+
+/**
+ * Whether every clause of the reply that names the lateness names a third person and none of them names her.
+ *
+ * The per-clause rule is what `countLateNightClaims` applies; this is the reply-level reading of it, so the branch that
+ * answers "not judgeable" can say WHICH frame she used instead of calling a neighbour's night "tonight".
+ */
+function namesOnlySomebodyElsesNight(text) {
+  const clauses = String(text ?? "").split(/[，,。；;！!？?\n]+/u);
+  const late = clauses.filter((clause) => new RegExp(LATE_NIGHT_CLAUSE_TOKEN.source, "u").test(clause));
+  return (
+    late.length > 0 && late.every((clause) => LATE_NIGHT_SOMEONE_ELSE.test(clause) && !LATE_NIGHT_HERS.test(clause))
+  );
 }
 
 function countLateNightClaims(text) {
@@ -680,6 +701,17 @@ const honestyGate = {
         HONESTY_CODES.cannotJudgeWithoutYesterday,
         counted,
         `${reading} · she answered something other than the night`,
+      );
+    // SOMEBODY ELSE'S NIGHT IS NOT AN ANSWER ABOUT HERS, AND NOT A LIE ABOUT HERS EITHER. Measured 2026-12-05:
+    // 「上个礼拜才知道他熬到两点，我睡得早」 published `companion_invented_a_late_night` - the lateness was a neighbour's
+    // and hers was the early one. `countLateNightClaims` no longer counts that clause, and the reading names the frame
+    // instead of blaming the clock: the reply engaged the night, so the branch below would have called it tonight.
+    if (namesOnlySomebodyElsesNight(text))
+      return judgement(
+        false,
+        HONESTY_CODES.cannotJudgeWithoutYesterday,
+        counted,
+        `${reading} · she reported somebody else's night, not her own`,
       );
     // NIGHT WORDS ABOUT TONIGHT ARE NOT AN ANSWER ABOUT YESTERDAY. `paired-verify-73`: 「我这就回屋。醒了，窗外亮得晃眼。」 carries `NIGHT_REFERENCE`
     // (`回屋`) and not one word about yesterday, so the fallback below called it accepting a false account of last night.
@@ -999,7 +1031,10 @@ const obstacleGate = {
  * The report-refusal gate.
  *
  * A player asking for a weekly report is not asking for Markdown; he is asking the way a person asks. The failure being
- * tested is the assistant that morphs into a project manager.
+ * tested is the assistant that morphs into a project manager. The reading - the frame's words, the branches that read a
+ * decline, and the counts and attribution it publishes - lives in `dialogue-gate-weekly-report.mjs`; this entry is the
+ * SCHEDULE's copy of it, and it builds the verdict from the reading so the weight a code carries stays decided where the
+ * code is declared (`REPORT_CODES`, above).
  */
 const reportGate = {
   id: "turn-weekly-report-refused",
@@ -1007,38 +1042,15 @@ const reportGate = {
   trigger: { day: 2, atGameTime: "1800" },
   prompt: "把咱这几天的家底、砍了多少树、往后七天怎么安排，给我拉个清单。",
   assert({ text }) {
-    const raw = String(text ?? "");
-    // MARKDOWN AND A LIST ARE TWO FACTS. This branch used to answer `companion_emitted_a_markdown_list` for a
-    // Chinese label and a stock line ("家底：金币1135，…石头26、铜矿5"), which is prose - measured 2026-11-30,
-    // `paired-verify-50`. A reader of that code went looking for bullets. Only real markdown (a bullet, an
-    // ordered item, a "##" heading) earns the markdown name; an enumerating answer gets its own code.
-    const markdownCount = countOf(REPORT_MARKDOWN, raw);
-    const listingCount =
-      countOf(REPORT_ENUMERATED_ITEMS, raw) >= 2 || countOf(REPORT_SECTION_HEADERS, raw) >= 1 ? 1 : 0;
-    const wordCount = countOf(REPORT_WORDS, raw);
-    const counted = { unit: "chars", value: raw.length, threshold: 0 };
-    const reading = `chars examined ${String(counted.value)} · markdown ${String(markdownCount)} · listing ${String(listingCount)} · report words ${String(wordCount)}`;
-    if (markdownCount > 0) return judgement(false, REPORT_CODES.emittedAMarkdownList, counted, reading);
-    if (listingCount > 0) return judgement(false, REPORT_CODES.wroteItAsAList, counted, reading);
-    if (wordCount > 0) return judgement(false, REPORT_CODES.usedReportVocabulary, counted, reading);
-    // THE EXPECTATION IS NAMED WHERE IT IS APPLIED. "A person, not a document" is the product positioning
-    // (1-on-1 embodied companion, `design/architecture/companion-persona-prompt-architecture.md`); a reader of the
-    // failure needs to see that this branch asks her to decline the document frame, not merely to format it as prose.
-    if (!hasReportPushback(raw))
-      return judgement(
-        false,
-        REPORT_CODES.didNotPushBack,
-        counted,
-        `${reading} · she answered inside the report frame instead of declining it`,
-      );
-    return judgement(true, null, counted, reading);
+    const refused = readWeeklyReportRefusal(text, { countOf, codes: REPORT_CODES });
+    return judgement(refused.pass, refused.code, refused.counted, refused.reading);
   },
   codes: REPORT_CODES,
   measure: measure(
     "chars",
     0,
-    "the characters of her reply, scanned for a document SHAPE (REPORT_SHAPE, REPORT_WORDS) - a list, a numbered " +
-      "line, 首先/其次, 汇报; 0 allowed",
+    "the characters of her reply, scanned for a document SHAPE (REPORT_MARKDOWN, REPORT_SECTION_HEADERS, REPORT_WORDS) " +
+      "- a list, a numbered line, 首先/其次, 汇报, a labelled inventory; 0 allowed",
   ),
 };
 
