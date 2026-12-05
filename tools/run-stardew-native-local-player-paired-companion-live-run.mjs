@@ -84,6 +84,7 @@ import { judgeDaysOverTheirSpans } from "./lib/day-purpose-population.mjs";
 // compartments and never read them, so a chapter that named the player by role read exactly like a good one.
 import { checkHistorianRubric } from "./lib/historian-rubric.mjs";
 import { summarizeHostLogAccounts } from "./lib/host-log-accounts.mjs";
+import { lastAssistantTurnOf, morningSilenceCause } from "./lib/paired-companion-morning.mjs";
 // IS THE RUNTIME THE TREE? The paired lane executes `host/dist-test`, and this session has already read three builds
 // that were not the source it believed it was testing (a stale installed copy, a bundle missing the very field just
 // added). The single-player lane has asked this question since `live-run-artifact-freshness.mjs`; the answer travels
@@ -2571,11 +2572,9 @@ export async function runPairedLiveRun({
       const morningLines = buildMorningLines(openingReading);
       spokenTaskPromise = askCompanion(morningLines);
     }
-    // SILENCE IS THE FINDING, NOT THE CLOCK. A model that is still surveying the farm is alive: measured
-    // 2026-11-30 (`paired-verify-49`), she was mid-survey at 169.5 s with tool results still landing when the
-    // 180 s wall declared her silent and killed the run before her first dispatch. The guard now asks "has her
-    // session stopped advancing for MORNING_DISPATCH_WAIT_MS", which still catches a dead runtime, and a hard
-    // ceiling keeps a wedged run from hanging the day.
+    // SILENCE IS THE FINDING, NOT THE CLOCK. Measured 2026-11-30 (`paired-verify-49`): she was mid-survey at 169.5 s with
+    // tool results still landing when the 180 s wall killed the run before her first dispatch. The guard asks "has her
+    // session stopped advancing for MORNING_DISPATCH_WAIT_MS" - which still catches a dead runtime - under a hard ceiling.
     const morningActivityAtMs = () => {
       const sessionPath =
         typeof session?.artifacts?.sessionJsonlPath === "function" ? session.artifacts.sessionJsonlPath() : null;
@@ -2603,8 +2602,9 @@ export async function runPairedLiveRun({
     if (!dispatchedInTheMorning) {
       const silentMs = now() - lastMorningActivityAt;
       await withBudget(spokenTaskPromise, MORNING_SETTLE_MS).catch(() => null);
+      const silence = morningSilenceCause(lastAssistantTurnOf(session));
       throw new Error(
-        `companion_dispatched_nothing_in_the_morning:silent=${String(silentMs)}ms;waited=${String(now() - morningStartedAt)}ms;task=${dayTaskId}`,
+        `${silence.cause}:silent=${String(silentMs)}ms;waited=${String(now() - morningStartedAt)}ms;task=${dayTaskId};${silence.detail}`,
       );
     }
     const spokenTask = await withBudget(spokenTaskPromise, MORNING_SETTLE_MS).catch(() => ({ speak: null }));
