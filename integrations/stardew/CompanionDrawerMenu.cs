@@ -51,6 +51,7 @@ internal sealed class CompanionDrawerMenu : IClickableMenu
     private readonly Func<string?> stop;
     private readonly Func<string> companionName;
     private readonly Func<long> nowMs;
+    private readonly Action<string> trace;
     private readonly string? locale;
     private readonly TextBox input;
     private readonly List<string> wrapped = new(MaximumWrappedLines);
@@ -74,6 +75,7 @@ internal sealed class CompanionDrawerMenu : IClickableMenu
         Func<string?> stop,
         Func<string> companionName,
         Func<long> nowMs,
+        Action<string> trace,
         string? locale)
         : base(
             (Game1.uiViewport.Width - PanelWidth) / 2,
@@ -82,6 +84,7 @@ internal sealed class CompanionDrawerMenu : IClickableMenu
             PanelHeight,
             showUpperRightCloseButton: true)
     {
+        this.trace = trace;
         this.log = log;
         this.state = state;
         this.board = board;
@@ -117,6 +120,11 @@ internal sealed class CompanionDrawerMenu : IClickableMenu
     {
         string drafted = this.input.Text;
         bool delivered = this.state.Submit(drafted, this.deliver);
+        // THE ONE FACT A RUN CAN SEE about this overlay: whether the line went out, and if not, which of the registered
+        // reasons stopped it. No text, no draft and no player identity - the sentence is the player's, not the artifact's.
+        this.trace(
+            $"[companion-drawer] submit;delivered={delivered};reason={this.state.Refusal.Length}"
+            + $";draftChars={drafted.Length}");
         if (!delivered) return false;
         this.input.Text = string.Empty;
         this.statusRefusal = string.Empty;
@@ -199,6 +207,7 @@ internal sealed class CompanionDrawerMenu : IClickableMenu
         this.state.SetDraft(this.input.Text);
         this.state.Close();
         this.input.Selected = false;
+        this.trace($"[companion-drawer] closed;draftChars={this.state.Draft.Length}");
     }
 
     private void Layout()

@@ -237,7 +237,11 @@ public sealed partial class ModEntry : Mod
         this.Monitor.Log($"[companion-bubble] slot={CompanionBubbleSlot}", LogLevel.Trace);
         // The capsule declares its own slot beside its own subscription; it is a different pass on purpose, and a run's log
         // has to be able to tell which of the two drew a frame.
-        this.Monitor.Log($"[companion-capsule] slot={CompanionStatusCapsuleSlot}", LogLevel.Trace);
+        this.Monitor.Log(
+            $"[companion-capsule] declared;slot={CompanionStatusCapsuleSlot}"
+            + $";hostRole={this.hostRoleConfigured}"
+            + $";provisioner={this.hostFarmhandProvisioner is not null}",
+            LogLevel.Trace);
 
         helper.ConsoleCommands.Add("gamebuddy_farmhands", "List authoritative local-co-op player and Farmhand identities without changing game state.", this.FarmhandsCommand);
         helper.ConsoleCommands.Add("gamebuddy_status", "Print the configured AI Farmhand's authoritative snapshot on its local screen.", this.StatusCommand);
@@ -3475,6 +3479,17 @@ public sealed partial class ModEntry : Mod
         bool toggle = this.Helper.Input.GetState(SButton.F9) == SButtonState.Pressed;
         if (toggle)
         {
+            // Why a press did or did not open the drawer, in the run's own log: three facts decide it, and a press that
+            // silently does nothing is the one thing a player would report as "the key is broken".
+            this.Monitor.Log(
+                $"[companion-drawer] toggle;mounted={mounted}"
+                + $";menu={Game1.activeClickableMenu is not null}"
+                + $";eventUp={Game1.eventUp}"
+                + $";open={this.companionDrawerMenu is not null}",
+                LogLevel.Trace);
+        }
+        if (toggle)
+        {
             if (this.companionDrawerMenu is not null) this.companionDrawerMenu.exitThisMenu();
             else if (mounted && Game1.activeClickableMenu is null && !Game1.eventUp) this.OpenCompanionDrawer();
         }
@@ -3501,9 +3516,10 @@ public sealed partial class ModEntry : Mod
             this.PublishCompanionStop,
             this.CompanionDisplayName,
             CompanionBubbleNowMs,
+            line => this.Monitor.Log(line, LogLevel.Trace),
             NativeChatPresentationPolicy.CurrentBcp47Locale());
         Game1.activeClickableMenu = this.companionDrawerMenu;
-        this.Monitor.Log("[companion-drawer] opened", LogLevel.Trace);
+        this.Monitor.Log($"[companion-drawer] opened;draftChars={this.companionDrawer.Draft.Length}", LogLevel.Trace);
     }
 
     /// <summary>STOP from the drawer, on the same sealed authority the native <c>/stop</c> uses.</summary>

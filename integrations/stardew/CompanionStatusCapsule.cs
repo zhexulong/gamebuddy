@@ -40,7 +40,7 @@ internal sealed class CompanionStatusCapsule
 
     private const int DotGap = 8;
 
-    private const float LowContrast = 0.6f;
+    private const float CollapsedContrast = 0.8f;
 
     /// <summary>The engine's own 9-slice box, cut from <c>Game1.menuTexture</c> exactly as menus cut it.</summary>
     private static readonly Rectangle BoxSource = new(0, 256, 60, 60);
@@ -57,19 +57,23 @@ internal sealed class CompanionStatusCapsule
     /// Where the capsule sits: the top-left of the title-safe rectangle, inset once more.
     ///
     /// <para>
-    /// The title-safe rectangle is the engine's own answer to `may anything be drawn here`
-    /// (<c>Viewport.GetTitleSafeArea</c>), and its top-left is the one region vanilla and the mainstream UI mods leave
-    /// empty: <c>DayTimeMoneyBox</c> owns the top-right and <c>BuffsDisplay</c> grows left from it, the <c>ChatBox</c> and
-    /// <c>HUDMessage</c> stack sit at the bottom-left, and the toolbar spans the bottom.
+    /// Title-safe is the 5% margin the engine's own HUD keeps for itself (`GetTitleSafeArea` is that rectangle), and its
+    /// top-left is the region vanilla and the mainstream UI mods leave empty: <c>DayTimeMoneyBox</c> owns the top-right and
+    /// <c>BuffsDisplay</c> grows left from it, the <c>ChatBox</c> and <c>HUDMessage</c> stack sit at the bottom-left, and the
+    /// toolbar spans the bottom.
+    /// </para>
+    /// <para>
+    /// COMPUTED HERE, NOT READ FROM THE ENGINE. `MonoGame`'s <c>Viewport.TitleSafeArea</c> is the whole viewport unless
+    /// something sets it, and the game's own <c>GetTitleSafeArea()</c> extension is not reachable from a Mod assembly - so a
+    /// capsule that read either landed at the raw corner (measured 2026-12-06 in a real run: the label sat at the window's
+    /// inner edge, 16 px in, not in the safe box). The 5% split is written out so the anchor is a rule a reader can check.
     /// </para>
     /// </summary>
     internal static Rectangle Anchor(Viewport viewport)
     {
-        // `TitleSafeArea` is MonoGame's own 90%-centred rectangle, the same one `drawHUD` reads through its
-        // `GetTitleSafeArea()` extension (`Game1.cs:14502`). The property is used rather than that extension because the
-        // extension lives in the game's own assembly.
-        Rectangle safe = viewport.TitleSafeArea;
-        return new Rectangle(safe.Left + Inset, safe.Top + Inset, 0, 0);
+        int insetX = viewport.Width / 20;
+        int insetY = viewport.Height / 20;
+        return new Rectangle(viewport.X + insetX + Inset, viewport.Y + insetY + Inset, 0, 0);
     }
 
     /// <summary>
@@ -107,10 +111,10 @@ internal sealed class CompanionStatusCapsule
         this.RefreshCache(board.Version, collapsed, dotOnly, text);
 
         Rectangle anchor = Anchor(Game1.graphics.GraphicsDevice.Viewport);
-        float opacity = dotOnly ? 0.85f : collapsed ? LowContrast : 1f;
-        if (board.Displayed == CompanionDisplay.Busy && !dotOnly)
-            opacity *= 0.82f + 0.18f * (float)System.Math.Sin(nowMs / 180.0);
-
+        // NOTHING HERE MOVES, AND EVERYTHING HERE IS SOLID. A pulsing or blinking status is one that keeps asking to be
+        // looked at; semi-transparent text over a bright farm reads as blurry, which was measured on a real screen
+        // (2026-12-06) before this was opaque. So: no animation, full opacity, and the engine's own 9-slice panel - the
+        // frame is the Stardew look, and the calm comes from it being SMALL and never moving.
         if (!dotOnly && !collapsed)
         {
             IClickableMenu.drawTextureBox(
@@ -121,22 +125,22 @@ internal sealed class CompanionStatusCapsule
                 anchor.Y,
                 this.cachedBoxWidth,
                 this.cachedBoxHeight,
-                Color.White * opacity,
+                Color.White,
                 1f,
                 false);
         }
 
+        int dotX = dotOnly || collapsed ? anchor.X : anchor.X + PaddingX;
         int dotY = dotOnly || collapsed
             ? anchor.Y
             : anchor.Y + (this.cachedBoxHeight - DotSize) / 2;
-        int dotX = dotOnly || collapsed ? anchor.X : anchor.X + PaddingX;
         batch.Draw(
             Game1.staminaRect,
             new Rectangle(dotX, dotY, DotSize, DotSize),
             CompanionStatusCopy.DotColor(board.Displayed));
         if (dotOnly) return;
 
-        // A folded idle capsule is the dot and her name with no box behind it: present, and nothing to read.
+        // A folded idle capsule is the dot and her name with no panel behind it: present, and nothing to read.
         int textX = collapsed ? dotX + DotSize + DotGap / 2 : dotX + DotSize + DotGap;
         int textY = collapsed
             ? anchor.Y + DotSize / 2 - (int)(this.cachedMeasure.Y / 2f)
@@ -146,10 +150,10 @@ internal sealed class CompanionStatusCapsule
             this.cachedText,
             Game1.smallFont,
             new Vector2(textX, textY),
-            Game1.textColor * opacity,
+            Game1.textColor * (collapsed ? CollapsedContrast : 1f),
             1f,
             -1f,
-            shadowIntensity: 0.5f);
+            shadowIntensity: collapsed ? 0.35f : 1f);
     }
 
     private void RefreshCache(int version, bool collapsed, bool dotOnly, string text)
