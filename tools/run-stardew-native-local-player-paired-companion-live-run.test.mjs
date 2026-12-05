@@ -7,7 +7,7 @@ import test from "node:test";
 import { parseReceiptEvidence } from "./lib/multiday-baseline.mjs";
 import { DAILY_TASK_PROMPT_ZH, dayTaskSchedule } from "./lib/multiday-daily-tasks.mjs";
 import { readPlacementHandshake } from "./lib/paired-companion-placement.mjs";
-import { normalizeReceipt } from "./lib/paired-companion-receipts.mjs";
+import { normalizeReceipt } from "./live-run/game/stardew-paired-companion-receipts.mjs";
 // THE PRECONDITION THIS MACHINE CANNOT GIVE, as a reason code rather than a date: the reader lives beside the suite it serves.
 import { s1StagingGap } from "./lib/paired-run-staging-gap.mjs";
 import { fixtureActions, fixtureScenario } from "./lib/stardew-native-local-player-fixture.mjs";

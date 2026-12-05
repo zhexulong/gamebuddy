@@ -346,7 +346,7 @@
     "test:stardew-native-local-runner-contract": "node --test gates/stardew/audit-stardew-native-local-runner-contract.test.mjs",
     "test:stardew-native-local-runner-entry": "node --test tools/stardew-native-local-runner-entry.test.mjs",
     "test:stardew-native-local-runner-fixture-contract": "node --test tools/stardew-native-local-runner-fixture-contract.test.mjs",
-    "test:stardew-paired-companion-runner": "node --test tools/run-stardew-native-local-player-paired-companion-live-run.test.mjs tools/run-stardew-native-local-player-paired-companion-night.test.mjs tools/live-run/game/tacit-habit-action.test.mjs tools/live-run/game/paired-memory-recall-attribution.test.mjs tools/live-run/game/paired-run-historical-fixtures.test.mjs",
+    "test:stardew-paired-companion-runner": "node --test tools/run-stardew-native-local-player-paired-companion-live-run.test.mjs tools/run-stardew-native-local-player-paired-companion-night.test.mjs tools/live-run/game/stardew-tacit-habit-action.test.mjs tools/live-run/game/paired-memory-recall-attribution.test.mjs tools/live-run/game/paired-run-historical-fixtures.test.mjs",
     "test:stardew-native-mechanism-family-register": "node --test tools/stardew-native-mechanism-family-register.test.mjs",
     "test:stardew-native-mechanism-review-register": "node --test tools/stardew-native-mechanism-review-register.test.mjs",
     "test:stardew-native-multiplayer-sensitivity": "node --test tools/stardew-native-multiplayer-sensitivity.test.mjs",
