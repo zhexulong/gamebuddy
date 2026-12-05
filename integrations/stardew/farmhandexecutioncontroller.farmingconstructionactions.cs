@@ -148,21 +148,39 @@ internal sealed partial class ExecutionManager
         // Read ONCE, before the gate can mint: it is the receipt's `targetId_source`, and an absent request must not start
         // reporting itself as the caller's after the body answered for it.
         bool resolvedAtExecution = string.IsNullOrWhiteSpace(expectedTargetId);
+        // THE SETTLING OVERLOAD, because this gate may answer "this tile already holds the outcome" - the simple
+        // refusal-returning overload can only say yes or no, and the settlement it read had nowhere to go but the walk.
         return this.RequestLocalTileTarget(
-            "water_crop", requestId, targetX, targetY, expectedTargetId, requestedDeadlineMs,
+            "water_crop", requestId, expectedTargetId, requestedDeadlineMs,
             AdmissionActionabilityProfile.Physical,
-            authorize: this.AuthorizeActorOnReadyWorld,
             gate: location =>
             {
                 if (resolvedAtExecution)
                 {
                     if (!TryMintTileTargetAtExecution("water_crop", location, targetX, targetY, out string minted, out TileTargetRefusal unnamed))
-                        return unnamed;
+                        return TileTargetGate.Refused(unnamed);
                     expectedTargetId = minted;
                 }
-                return DescribeWaterCropRefusal(location, targetX, targetY, expectedTargetId, out _, out _)
-                    ?? DescribeEmptyWateringCanRefusal();
+                if (DescribeWaterCropRefusal(location, targetX, targetY, expectedTargetId, out _, out string? settledBy) is { } refusal)
+                    return TileTargetGate.Refused(refusal);
+                // THE TILE THAT ALREADY HOLDS THE OUTCOME IS ANSWERED HERE, BEFORE SHE WALKS TO IT. MEASURED
+                // `multiplayer-loop-e8cadd54` day 6: 81 waterings, fourteen of them tiles she had watered herself minutes
+                // earlier - the row said `watered: true`, this gate agreed there was nothing to do, and it still sent her
+                // over to learn it (the settlement was read into `out _, out _` and thrown away). A settlement answered at
+                // admission never walks, which is the whole difference between "nothing to do" and "walk and hear it".
+                if (settledBy is not null)
+                    return TileTargetGate.Settled(
+                        ExecutionState.Succeeded,
+                        settledBy == "engine_flag:hoedirt=iswatered"
+                            ? TileTargetRefusalClause.CropAlreadyWatered
+                            : TileTargetRefusalClause.CropNeedsNoWater,
+                        $"location={location.NameOrUniqueName};target={targetX},{targetY}",
+                        settledBy);
+                return DescribeEmptyWateringCanRefusal() is { } emptyCan
+                    ? TileTargetGate.Refused(emptyCan)
+                    : TileTargetGate.Resolved(targetX, targetY);
             },
+            authorize: this.AuthorizeActorOnReadyWorld,
             inReach: IsCropTargetInRange,
             execute: (executionId, admittedRequestId) => this.ExecuteWaterCrop(executionId, admittedRequestId, targetX, targetY, expectedTargetId, charge, requestedDeadlineMs, resolvedAtExecution));
     }
