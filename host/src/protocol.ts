@@ -1665,8 +1665,6 @@ export type {
   NavigationReadRequest,
   NavigationReadResult,
   ObserveSceneRequest,
-  TileAreaPointsRequest,
-  TileAreaQuery,
   TileAreaRequest,
   TileAreaResult,
   TileAreaRow,
@@ -1919,6 +1917,39 @@ export type SystemNoticeRequest = Readonly<{
 type SystemNoticeReceipt = Readonly<{
   noticeId: string;
   revision: number;
+}>;
+
+/**
+ * The folded activity states a companion status frame may carry.
+ *
+ * `connecting` and `disconnected` are deliberately NOT here: they are the Player Host's own readings of the lobby and
+ * the one part of the picture a pipe cannot carry, because the pipe belongs to the process whose death they describe.
+ * The Mod derives them from SMAPI's peer events; a sender may not claim them.
+ */
+export type CompanionStatusState =
+  | "waiting_model"
+  | "thinking"
+  | "acting"
+  | "idle"
+  | "provider_error"
+  | "terminated";
+
+/** The reasons an attention state may carry; every other state carries the empty reason. */
+export type CompanionStatusReason = "provider_error" | "run_terminated";
+
+/**
+ * One companion activity frame: the narrowest shape a status dot needs.
+ *
+ * No action name, no tile, no coordinate, no error text - it is drawn in a corner of a player's farm, so it carries the
+ * smallest set of words that surface can use. `statusId` makes replay exact; `sequence` orders frames inside one
+ * authenticated connection, and the Mod's own bridge generation orders connections, which is why no generation is here.
+ */
+export type CompanionStatusRequest = Readonly<{
+  statusId: string;
+  sequence: number;
+  state: CompanionStatusState;
+  reasonKey: "" | CompanionStatusReason;
+  ttlMs: number;
 }>;
 
 /** Host acknowledgement only after its registered listener has synchronously received a native player-control fact. */
@@ -2304,6 +2335,7 @@ export type BridgeMessage =
   | Envelope<"cancel_request", CancelRequestPayload>
   | Envelope<"companion_presentation_request", CompanionPresentationRequest>
   | Envelope<"system_notice_request", SystemNoticeRequest>
+  | Envelope<"companion_status_request", CompanionStatusRequest>
   | Envelope<"farmhand_action_policy_request", FarmhandActionPolicyRequest>
   | Envelope<"system_notice_receipt", SystemNoticeReceipt>
   | Envelope<"companion_presentation_receipt", Readonly<{ expressionId: string; presentationEpoch: number }>>
@@ -2643,6 +2675,33 @@ function registrationName(item: unknown, index: number): string {
     : `[${index}]`;
 }
 
+/** The companion status frame's own lifetime ceiling, in milliseconds; the same bound the Mod enforces. */
+export const COMPANION_STATUS_MAX_TTL_MS = 60_000;
+
+/**
+ * Whether a value is one of the six activity states a status frame may carry.
+ *
+ * A switch rather than a list: the union above is the declaration, and this is the runtime reading of that same set, so
+ * there is no second spelling for a later reader to keep in step.
+ */
+function isCompanionStatusState(value: unknown): value is CompanionStatusState {
+  return (
+    value === "waiting_model" ||
+    value === "thinking" ||
+    value === "acting" ||
+    value === "idle" ||
+    value === "provider_error" ||
+    value === "terminated"
+  );
+}
+
+/** The reason a state requires, or the empty reason when it requires none - one fact, one spelling. */
+function isCompanionStatusReason(state: unknown, reason: unknown): boolean {
+  if (state === "provider_error") return reason === "provider_error";
+  if (state === "terminated") return reason === "run_terminated";
+  return reason === "";
+}
+
 export function validateBridgeMessage(value: unknown, expectedScope: Scope, nowMs = Date.now()): string | null {
   const envelopeError = validateEnvelope(value, expectedScope, nowMs);
   if (envelopeError !== null) return envelopeError;
@@ -2811,8 +2870,7 @@ export function validateBridgeMessage(value: unknown, expectedScope: Scope, nowM
     case "program_events_result":
       return validateBodyProgramEventsResult(payload);
     case "error":
-      return hasExactKeys(payload, ["reasonCode"]) && isReasonCode(payload.reasonCode) ? null : "invalid_error";
-    case "semantic_event":
+      return hasExactKeys(payload, ["reasonCode"]) && isReasonCode(payload.reasonCode) ? null : "invalid_error";    case "semantic_event":
       return validateSemanticEvent(payload);
     case "lifecycle":
       return hasExactKeys(payload, ["state", "reasonCode"]) &&
@@ -2822,6 +2880,21 @@ export function validateBridgeMessage(value: unknown, expectedScope: Scope, nowM
         : "invalid_lifecycle";
     case "world_fact":
       return validateWorldFact(payload);
+    case "companion_status_request": {
+      const sequence = payload.sequence;
+      const ttlMs = payload.ttlMs;
+      return hasExactKeys(payload, ["statusId", "sequence", "state", "reasonKey", "ttlMs"]) &&
+        isOpaqueId(payload.statusId) &&
+        Number.isSafeInteger(sequence) &&
+        (sequence as number) >= 1 &&
+        isCompanionStatusState(payload.state) &&
+        isCompanionStatusReason(payload.state, payload.reasonKey) &&
+        Number.isSafeInteger(ttlMs) &&
+        (ttlMs as number) >= 0 &&
+        (ttlMs as number) <= COMPANION_STATUS_MAX_TTL_MS
+        ? null
+        : "invalid_companion_status_request";
+    }
   }
 }
 
@@ -3569,7 +3642,17 @@ const ExecutorResolvesTargetAndItemIdentity: readonly string[] = Object.freeze([
  * here is the one this validator has always returned, so a caller reading a receipt sees no change.
  */
 export const EXECUTION_REQUEST_ARGUMENT_RULES = Object.freeze({
-  move_to_tile: [exactArgs(["x", "y"], "invalid_args"), tileRow("invalid_target_tile")],
+  move_to_tile: [
+    // The walk's two authorisation names are declared `ResolvedAtExecution` by the descriptor, so a request that says
+    // nothing carries exactly the two coordinates it always did and a request that asks to clear is judged on what it
+    // asked. Without them here the Host refuses an argument the Mod's own parser reads.
+    exactArgsExceptResolved(
+      ["x", "y", "clearPathWeeds", "maxPathClears"],
+      ["clearPathWeeds", "maxPathClears"],
+      "invalid_args",
+    ),
+    tileRow("invalid_target_tile"),
+  ],
   navigate_to_destination: [
     exactArgs(["destination"], "invalid_args"),
     requirement(
