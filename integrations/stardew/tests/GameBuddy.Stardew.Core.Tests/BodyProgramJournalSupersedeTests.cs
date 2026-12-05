@@ -83,6 +83,40 @@ public sealed class BodyProgramJournalSupersedeTests
         store.Writes.Should().ContainSingle().Which.Sibling.Should().Be("journal.superseded-schema-3.json");
     }
 
+    [Fact]
+    public void AJournalThatNamesAnActionThisBuildNoLongerDeclaresIsSetAsideNotCorrupt()
+    {
+        // MEASURED 2026-12-05 (runs 36da8f64 through d8a6f062): `clear_tree_sapling` was merged into `chop_tree` while a
+        // previous run's journal still named it. The comparison against the catalogue ran BEFORE the policy-identity check,
+        // answered "no", and the save reported `Corrupt` - so the Host declined to mount `stardew_plan_work` and the
+        // companion could only emote for two days. A journal naming an action this build no longer declares is history.
+        var seeded = new MemoryStore();
+        OpenBodyProgramJournalAuthority first = Open(seeded);
+        first.Submit(TileProgram()).Code.Should().Be(BodyProgramSubmitCode.Accepted);
+        string written = seeded.Current ?? throw new InvalidOperationException("the accepted program was not written");
+
+        var retired = new MemoryStore(written);
+        OpenBodyProgramJournalAuthority authority = OpenBodyProgramJournalAuthority.Open(
+            retired, EmptyCatalog(), Scope(), () => Policy(), () => 10);
+
+        authority.OpenStatus.Should().Be(BodyProgramJournalOpenStatus.Opened, "an action this build retired is history, not damage");
+        authority.IsMutable.Should().BeTrue();
+        authority.Superseded.Should().NotBeNull();
+        authority.Snapshot.Programs.Should().BeEmpty("nothing of a program the catalogue cannot write is carried forward");
+        retired.Writes.Should().ContainSingle().Which.Sibling.Should().Be($"journal.superseded-schema-{BodyProgramJournalPersistence.SchemaVersion}.json");
+    }
+
+    private static ActionProgramCandidate TileProgram() => new("tiles", new[]
+    {
+        new ActionProgramCandidateNode("first", "till_soil", new Dictionary<string, BodyProgramRuntimeValue>(StringComparer.Ordinal)
+        {
+            ["x"] = new("integer", "12"),
+            ["y"] = new("integer", "34"),
+        }, Array.Empty<string>(), new Dictionary<string, ActionProgramBinding>(StringComparer.Ordinal)),
+    });
+
+    private static BodyProgramActionCatalog EmptyCatalog() => new(7, Array.Empty<BodyProgramActionDescriptor>());
+
     private static OpenBodyProgramJournalAuthority Open(IBodyProgramJournalStore store) =>
         OpenBodyProgramJournalAuthority.Open(store, Catalog(), Scope(), () => Policy(), () => 10);
 
@@ -104,6 +138,7 @@ public sealed class BodyProgramJournalSupersedeTests
         public MemoryStore(string? value = null) => this.value = value;
         public bool RefuseWrites { get; set; }
         public List<(string Encoded, string? Sibling)> Writes { get; } = new();
+        public string? Current => this.value;
         public BodyProgramJournalReadResult Read() => this.value is null
             ? new BodyProgramJournalReadResult(BodyProgramJournalReadStatus.Empty, null)
             : new BodyProgramJournalReadResult(BodyProgramJournalReadStatus.Present, this.value);

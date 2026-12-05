@@ -108,11 +108,30 @@ public static class BodyProgramJournalPersistence
     {
         state = null;
         if (string.IsNullOrEmpty(encoded) || catalog is null || expectedScope is null || !expectedScope.IsValid) return false;
+        return TryDecodeIgnoringCatalog(encoded, expectedScope, out state) && MatchesCatalogProgram(state!, catalog, expectedScope);
+    }
+
+    /// <summary>
+    /// Decodes a payload WITHOUT asking whether the catalogue still declares its actions.
+    ///
+    /// <para>
+    /// "These bytes are readable" and "this build still knows every action they name" are two facts, and one call
+    /// answered both until 2026-12-05: <c>clear_tree_sapling</c> was merged into <c>chop_tree</c> while a stored journal
+    /// still named it, <c>MatchesCatalogProgram</c> answered "no", and the whole save reported
+    /// <see cref="BodyProgramJournalOpenStatus.Corrupt"/> - so the Host declined to mount <c>stardew_plan_work</c> and the
+    /// companion could only emote for two days (runs <c>36da8f64</c> through <c>d8a6f062</c>). A journal whose actions this
+    /// build no longer declares is history to be set aside, never damage.
+    /// </para>
+    /// </summary>
+    internal static bool TryDecodeIgnoringCatalog(string? encoded, BridgeScope expectedScope, out BodyProgramJournalState? state)
+    {
+        state = null;
+        if (string.IsNullOrEmpty(encoded) || expectedScope is null || !expectedScope.IsValid) return false;
         try
         {
             using JsonDocument document = JsonDocument.Parse(encoded, new JsonDocumentOptions { MaxDepth = 16 });
             if (!TryReadState(document.RootElement, out BodyProgramJournalState? decoded) || decoded is null || !decoded.Scope!.Equals(expectedScope)
-                || !TryValidate(decoded, out _) || !MatchesCatalogProgram(decoded, catalog, expectedScope)) return false;
+                || !TryValidate(decoded, out _)) return false;
             state = FreezeState(decoded);
             return true;
         }

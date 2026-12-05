@@ -84,6 +84,7 @@ import { judgeDaysOverTheirSpans } from "./lib/day-purpose-population.mjs";
 // compartments and never read them, so a chapter that named the player by role read exactly like a good one.
 import { checkHistorianRubric } from "./lib/historian-rubric.mjs";
 import { summarizeHostLogAccounts } from "./lib/host-log-accounts.mjs";
+import { enforceBodyProgramMount } from "./lib/companion-mount.mjs";
 import { lastAssistantTurnOf, morningSilenceCause, waitForMorningDispatch } from "./lib/paired-companion-morning.mjs";
 // IS THE RUNTIME THE TREE? The paired lane executes `host/dist-test`, and this session has already read three builds
 // that were not the source it believed it was testing (a stale installed copy, a bundle missing the very field just
@@ -2585,6 +2586,8 @@ export async function runPairedLiveRun({
         return null;
       }
     };
+    // Never offered the plan family is a harness failure, not her choice (2026-12-05, `36da8f64`..`d8a6f062`).
+    enforceBodyProgramMount({ traceDir, at: () => now() - startedAtMs, timeline });
     const morning = await waitForMorningDispatch({
       activityAt: morningActivityAtMs,
       receipts,

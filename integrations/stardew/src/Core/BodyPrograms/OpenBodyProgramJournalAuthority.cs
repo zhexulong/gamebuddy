@@ -193,7 +193,7 @@ public sealed class OpenBodyProgramJournalAuthority
                         return new(store, catalog, scope, currentPolicy, nowMs, Empty(scope, policy), BodyProgramJournalOpenStatus.Corrupt);
                     if (fromSchema < BodyProgramJournalPersistence.SchemaVersion)
                         return Supersede(store, catalog, scope, policy, currentPolicy, nowMs, fromSchema, discardedPrograms, discardedNodes);
-                    if (!BodyProgramJournalPersistence.TryDecode(read.Payload, catalog, scope, out BodyProgramJournalState? decoded) || decoded is null)
+                    if (!BodyProgramJournalPersistence.TryDecodeIgnoringCatalog(read.Payload, scope, out BodyProgramJournalState? decoded) || decoded is null)
                         return new(store, catalog, scope, currentPolicy, nowMs, Empty(scope, policy), BodyProgramJournalOpenStatus.Corrupt);
 
                     // A JOURNAL WRITTEN UNDER ANOTHER LAUNCH IS UNREADABLE, NOT RECOVERABLE. Measured 2026-11-26 (runs 17-25): `policyIdentity` changes on every launch (it is minted
@@ -207,6 +207,15 @@ public sealed class OpenBodyProgramJournalAuthority
                     // A state whose nodes were stamped by another launch cannot be persisted at all - measured 2026-11-26, runs 25-28: `attempt_policy_stale:1f0f1e89…/…` refused
                     // every write, her client answered `authority_journal_unwritable`, and the morning dispatched nothing. The bytes stay as the superseded copy.
                     if (decoded.PolicyIdentity.IsValid && !decoded.PolicyIdentity.Equals(policy))
+                        return Supersede(store, catalog, scope, policy, currentPolicy, nowMs, fromSchema, decoded.Programs.Count, 0);
+                    // A JOURNAL THAT NAMES AN ACTION THIS BUILD NO LONGER DECLARES IS HISTORY, NOT DAMAGE. Measured
+                    // 2026-12-05: `clear_tree_sapling` retired into `chop_tree` (56efa7f38) while the save's journal still
+                    // named it, the catalogue comparison answered "no" BEFORE the policy check above could run, the save
+                    // reported `Corrupt`, the Host declined to mount `stardew_plan_work`, and the companion could only
+                    // emote for two days (runs 36da8f64 through d8a6f062). Every future retirement - or any tightening of
+                    // `MatchesCatalog` - would do the same to every save that ran the previous build, so the comparison
+                    // belongs here, after the bytes are known readable and the identity is known current.
+                    if (!BodyProgramJournalPersistence.MatchesCatalogProgram(decoded, catalog, scope))
                         return Supersede(store, catalog, scope, policy, currentPolicy, nowMs, fromSchema, decoded.Programs.Count, 0);
                     BodyProgramJournalState fenced = RestartFence(decoded, out bool changed);
                     BodyProgramJournalOpenStatus openStatus = changed || fenced.Programs.Any(program => program.State == BodyProgramState.RecoveryRequired)
