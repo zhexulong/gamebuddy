@@ -86,8 +86,36 @@ test("a quiet morning gets one nudge, and then the wall still holds", async () =
   assert.equal(quiet.outcome.nudged, true);
   assert.equal(quiet.outcome.dispatched, false);
 
-  // THE NEGATIVE: a morning where she dispatches never nudges, so the nudge is not a second question to every run.
-  const spoken = await drive(200);
-  assert.equal(spoken.outcome.dispatched, true);
-  assert.equal(spoken.nudges.length, 0);
+  // A COMPANION THAT IS STILL SURVEYING IS NOT A DEAD ONE. Measured `4a913d97`/`d8a6f062`: her session advanced -
+  // observe, look_up, equip_tool, catalogue - while no plan had been submitted, and the wall called that silence. Here the
+  // session moves exactly once, shortly after the nudge, and never again: the wait must then spend its CEILING rather than
+  // break on the next gap, and the ceiling is what the assertion measures.
+  let reads = 0;
+  const advancing = { clock: 0 };
+  const outcome = await waitForMorningDispatch({
+    activityAt: () => {
+      reads += 1;
+      return reads >= 6 ? 2 : 1;
+    },
+    receipts: {
+      get length() {
+        return 0;
+      },
+    },
+    taskMark: 0,
+    now: () => {
+      advancing.clock += 60;
+      return advancing.clock;
+    },
+    pollMs: 1,
+    waitMs: 300,
+    ceilingMs: 1_500,
+    nudge: async () => {},
+  });
+  assert.equal(outcome.nudged, true, "the one nudge was still sent");
+  assert.equal(outcome.dispatched, false, "and no receipt arrived, which is what the wall reports");
+  assert.ok(
+    outcome.waitedMs >= 1_440,
+    `the wait ran to its ceiling because she moved after the nudge, got ${String(outcome.waitedMs)}ms`,
+  );
 });

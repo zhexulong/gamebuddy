@@ -94,6 +94,7 @@ export async function waitForMorningDispatch({
   let lastActivityAt = startedAt;
   let lastSeen = activityAt();
   let nudged = false;
+  let nudgedAt = null;
   const ceiling = startedAt + ceilingMs;
   while (now() < ceiling && receipts.length <= taskMark) {
     const activity = activityAt();
@@ -102,10 +103,20 @@ export async function waitForMorningDispatch({
       lastActivityAt = now();
     }
     if (now() - lastActivityAt >= waitMs) {
-      if (nudged) break;
-      nudged = true;
+      // SILENCE IS THE FINDING, NOT THE ABSENCE OF A RECEIPT. She may be surveying: five runs on 2026-12-05 had her
+      // alive - observe, look_up, equip_tool, catalogue - with no plan submitted inside the window, and the wall treated
+      // a working companion as a dead one. So a second silence window only fails when NOTHING advanced since the nudge;
+      // a session that moved again keeps the wait alive until the ceiling, which is still a hard stop.
+      if (nudged && lastSeen === nudgedAt) break;
+      if (!nudged) {
+        nudged = true;
+        nudgedAt = lastSeen;
+        lastActivityAt = now();
+        await nudge();
+        continue;
+      }
+      // Alive since the nudge: give the session another full window rather than failing on the first gap.
       lastActivityAt = now();
-      await nudge();
       continue;
     }
     await new Promise((resolveDelay) => setTimeout(resolveDelay, pollMs));
