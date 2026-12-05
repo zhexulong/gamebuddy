@@ -513,6 +513,47 @@ public sealed class HostAutomationConfig
     /// </summary>
     public HostPlayerScriptConfig? HostPlayerScript { get; init; }
 
+    /// <summary>
+    /// Every scenario a HostAutomation configuration may name, as a DECLARATION rather than an inline alternation.
+    ///
+    /// <p>
+    /// It was an `is … or …` pattern and nothing held it against the dispatcher's rows, which is one whole class of live
+    /// failure: a scenario the dispatcher can build but this list does not name is refused as a configuration error
+    /// (measured 2026-12-06: `rejected the HostAutomation fixture configuration; scenario='native_tacit_habit_v1'`), and
+    /// a scenario this list names with no row behind it hangs at readiness instead. Both directions are asserted by
+    /// `HostAutomationScenarioPopulationTests`, which needs the population to be readable to assert anything.
+    /// </p>
+    /// </summary>
+    internal static readonly string[] HostAutomationAcceptedScenarios = new[]
+    {
+        "native_native_farmhand_talk_to_npc_v1",
+        "native_talk_to_npc_v1",
+        "farmhand_chat_v1",
+        "native_farmhand_chat_v1",
+        "native_animal_product_v2",
+        "native_feed_animal_v1",
+        "native_water_crop_v1",
+        "native_fertilize_tile_v1",
+        "native_plant_seed_v1",
+        "native_till_soil_v1",
+        "native_machine_inspect_v1",
+        "native_npc_relationship_v1",
+        "native_interact_npc_with_item_v1",
+        "native_pickup_forage_v1",
+        "native_pickup_item_v1",
+        "native_use_item_v1",
+        "native_harvest_crop_v1",
+        "native_jodi_harvest_deliver_v1",
+        "native_ship_item_v1",
+        "native_chest_retrieve_v1",
+        "native_pet_animal_v1",
+        "native_water_pet_bowl_v1",
+        "native_ride_minecart_v1",
+        "native_farmhand_talk_to_npc_v1",
+        "native_paired_companion_v1",
+        "native_tacit_habit_v1",
+    };
+
     internal bool IsValid => Enable
         && SaveName.Length is >= 1 and <= 128
         && SaveName.EndsWith("_", StringComparison.Ordinal) is false
@@ -520,7 +561,7 @@ public sealed class HostAutomationConfig
         && (RequireFixtureLiveLocale.Length == 0 || NativeChatPresentationPolicy.IsRequiredLiveLocale(RequireFixtureLiveLocale))
         && (HostPlayerScript is not { Enable: true } || HostPlayerScript.IsValid)
         && (FixtureScenario.Length == 0 || (SaveName.StartsWith("GameBuddyFixture", StringComparison.Ordinal)
-            && FixtureScenario is "native_native_farmhand_talk_to_npc_v1" or "native_talk_to_npc_v1" or "farmhand_chat_v1" or "native_animal_product_v2" or "native_feed_animal_v1" or "native_water_crop_v1" or "native_fertilize_tile_v1" or "native_plant_seed_v1" or "native_till_soil_v1" or "native_machine_inspect_v1" or "native_npc_relationship_v1" or "native_interact_npc_with_item_v1" or "native_pickup_forage_v1" or "native_pickup_item_v1" or "native_use_item_v1" or "native_harvest_crop_v1" or "native_jodi_harvest_deliver_v1" or "native_ship_item_v1" or "native_chest_retrieve_v1" or "native_pet_animal_v1" or "native_water_pet_bowl_v1" or "native_ride_minecart_v1" or "native_farmhand_talk_to_npc_v1" or "native_paired_companion_v1" or "native_tacit_habit_v1"));
+            && HostAutomationAcceptedScenarios.Contains(FixtureScenario, StringComparer.Ordinal)));
 }
 
 public sealed class FarmhandProvisioningProbeConfig

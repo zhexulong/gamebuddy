@@ -64,6 +64,39 @@ public sealed partial class ModEntry
     /// <c>string.Equals</c> instead of a guard - spelling it as a guard would make
     /// the wiring checker report <c>dispatched_but_config_rejects</c>.
     /// </summary>
+    /// <summary>
+    /// The scenarios this dispatcher has a row for, as a DECLARATION: the other half of
+    /// <see cref="HostAutomationConfig.HostAutomationAcceptedScenarios"/>, and the reason
+    /// <c>HostAutomationScenarioPopulationTests</c> can hold the two against each other.
+    ///
+    /// <p>
+    /// A row here without a name in that list is refused as a configuration error; a name there without a row here
+    /// returns null, and a null registration is a run that waits for a world nobody builds. Both were live failures.
+    /// </p>
+    /// </summary>
+    internal static readonly string[] HostAutomationFixtureScenarioNames = new[]
+    {
+        "native_npc_relationship_v1",
+        "native_use_item_v1",
+        "native_farmhand_chat_v1",
+        "native_farmhand_talk_to_npc_v1",
+        "native_ship_item_v1",
+        "native_harvest_crop_v1",
+        "native_pickup_forage_v1",
+        "native_pickup_item_v1",
+        "native_chest_retrieve_v1",
+        "native_pet_animal_v1",
+        "native_machine_inspect_v1",
+        "native_till_soil_v1",
+        "native_plant_seed_v1",
+        "native_water_crop_v1",
+        "native_fertilize_tile_v1",
+        "native_feed_animal_v1",
+        "native_animal_product_v2",
+        "native_paired_companion_v1",
+        "native_tacit_habit_v1",
+    };
+
     private static HostAutomationFixtureRegistration? ResolveHostAutomationFixtureRegistration(string FixtureScenario)
     {
         if (FixtureScenario == "native_npc_relationship_v1")
