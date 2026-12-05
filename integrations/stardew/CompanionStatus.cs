@@ -424,27 +424,36 @@ internal static class CompanionStatusCopy
     {
         bool zh = string.Equals(locale, "zh-CN", StringComparison.Ordinal);
         string name = string.IsNullOrWhiteSpace(companionName) ? (zh ? "搭档" : "Companion") : companionName;
-        return (display, reason) switch
+        // A TABLE, not a switch: every sentence is one row keyed by the pair it belongs to, so a new state or reason is a row
+        // and never another branch inside a method that has to stay readable at a glance.
+        (string Zh, string En) row = (display, reason) switch
         {
-            (CompanionDisplay.Connecting, _) => zh ? "正在接入农场…" : "Joining the farm…",
-            (CompanionDisplay.WaitingModel, _) => zh ? "已连上，等待模型…" : "Connected. Waiting for the model…",
-            (CompanionDisplay.Idle, _) => zh ? $"{name} · 在线" : $"{name} · online",
-            (CompanionDisplay.Busy, _) => zh ? $"{name} · 思考/行动中…" : $"{name} · thinking…",
-            (CompanionDisplay.Attention, CompanionStatusProtocol.PeerDisconnectedReason) =>
-                zh ? "已离线，请回面板重连" : "Offline. Reconnect from the panel",
-            (CompanionDisplay.Attention, CompanionStatusProtocol.ProviderErrorReason) =>
-                zh ? "模型暂时不可用" : "The model is unavailable",
-            (CompanionDisplay.Attention, CompanionStatusProtocol.TerminatedReason) =>
-                zh ? "这一轮已经结束" : "This run has ended",
-            (CompanionDisplay.Attention, CompanionStatusProtocol.StaleHeartbeatReason) =>
-                zh ? "连接响应异常" : "Not answering",
-            // It does NOT claim to know why she is absent: this half only knows that a bound companion has not arrived, and the
-            // one action that can fix it lives in the panel.
-            (CompanionDisplay.Attention, CompanionStatusProtocol.JoinTimedOutReason) =>
-                zh ? "搭档还没进来，回面板看看" : "She hasn't joined yet. Check the panel",
-            _ => zh ? "状态未知" : "State unknown",
+            (CompanionDisplay.Connecting, _) => ("正在接入农场…", "Joining the farm…"),
+            (CompanionDisplay.WaitingModel, _) => ("已连上，等待模型…", "Connected. Waiting for the model…"),
+            (CompanionDisplay.Idle, _) => ($"{name} · 在线", $"{name} · online"),
+            (CompanionDisplay.Busy, _) => ($"{name} · 思考/行动中…", $"{name} · thinking…"),
+            _ => AttentionRow(reason, zh, name),
         };
+        return zh ? row.Zh : row.En;
     }
+
+    /// <summary>
+    /// The red family: one sentence per reason, in both locales.
+    ///
+    /// <para>
+    /// It does NOT claim to know why she is absent for `join_timed_out`: this half only knows that a bound companion has not
+    /// arrived, and the one action that can fix it lives in the panel.
+    /// </para>
+    /// </summary>
+    private static (string Zh, string En) AttentionRow(string reason, bool zh, string name) => reason switch
+    {
+        CompanionStatusProtocol.PeerDisconnectedReason => ("已离线，请回面板重连", "Offline. Reconnect from the panel"),
+        CompanionStatusProtocol.ProviderErrorReason => ("模型暂时不可用", "The model is unavailable"),
+        CompanionStatusProtocol.TerminatedReason => ("这一轮已经结束", "This run has ended"),
+        CompanionStatusProtocol.StaleHeartbeatReason => ("连接响应异常", "Not answering"),
+        CompanionStatusProtocol.JoinTimedOutReason => ("搭档还没进来，回面板看看", "She hasn't joined yet. Check the panel"),
+        _ => (zh ? $"{name} · 状态未知" : $"{name} · state unknown", zh ? $"{name} · 状态未知" : $"{name} · state unknown"),
+    };
 
     /// <summary>The dot's colour, as the folded state's own promise rather than a per-state table of its own.</summary>
     internal static Microsoft.Xna.Framework.Color DotColor(CompanionDisplay display) => display switch
