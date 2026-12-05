@@ -182,6 +182,7 @@ internal sealed partial class ExecutionManager
             },
             authorize: this.AuthorizeActorOnReadyWorld,
             inReach: IsCropTargetInRange,
+            charge: charge,
             execute: (executionId, admittedRequestId) => this.ExecuteWaterCrop(executionId, admittedRequestId, targetX, targetY, expectedTargetId, charge, requestedDeadlineMs, resolvedAtExecution));
     }
 
