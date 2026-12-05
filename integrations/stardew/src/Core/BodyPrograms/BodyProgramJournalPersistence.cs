@@ -530,6 +530,21 @@ public static class BodyProgramJournalPersistence
 
     internal static bool MatchesCatalogProgram(BodyProgramJournalState state, BodyProgramActionCatalog catalog, BridgeScope scope) => state.Programs.All(program => MatchesCatalog(program, catalog, scope));
 
+    /// <summary>
+    /// Does this journal name an action the catalogue no longer declares at all?
+    ///
+    /// <para>
+    /// The difference between this and <see cref="MatchesCatalogProgram"/> is the difference between history and damage.
+    /// Measured 2026-12-05: `clear_tree_sapling` retired into `chop_tree` while a stored journal still named it, the
+    /// catalogue comparison answered "no", and the save reported `Corrupt` - so the Host never mounted the plan tools
+    /// again. A journal whose ACTIONS still exist but whose facts no longer match their descriptors (a catalogue
+    /// revision change, or a file someone edited) is a different fact and stays `Corrupt`: nothing about it says "this
+    /// belongs to a build that is gone".
+    /// </para>
+    /// </summary>
+    internal static bool NamesAnActionOutsideTheCatalog(BodyProgramJournalState state, BodyProgramActionCatalog catalog) =>
+        state.Programs.Any(program => program.Program.Nodes.Any(node => !catalog.TryGetAction(node.ActionId, out _)));
+
     private static bool MatchesCatalog(BodyProgramJournalProgram journal, BodyProgramActionCatalog catalog, BridgeScope scope)
     {
         VerifiedBodyProgram program = journal.Program;

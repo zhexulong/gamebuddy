@@ -216,7 +216,14 @@ public sealed class OpenBodyProgramJournalAuthority
                     // `MatchesCatalog` - would do the same to every save that ran the previous build, so the comparison
                     // belongs here, after the bytes are known readable and the identity is known current.
                     if (!BodyProgramJournalPersistence.MatchesCatalogProgram(decoded, catalog, scope))
+                    {
+                        // TWO MISMATCHES, TWO FACTS. An action the catalogue no longer declares is a build that moved
+                        // on and the journal is history; a program whose facts contradict the descriptor of an action that
+                        // still exists is a file inconsistent with its own world, which stays `Corrupt`.
+                        if (!BodyProgramJournalPersistence.NamesAnActionOutsideTheCatalog(decoded, catalog))
+                            return new(store, catalog, scope, currentPolicy, nowMs, Empty(scope, policy), BodyProgramJournalOpenStatus.Corrupt);
                         return Supersede(store, catalog, scope, policy, currentPolicy, nowMs, fromSchema, decoded.Programs.Count, 0);
+                    }
                     BodyProgramJournalState fenced = RestartFence(decoded, out bool changed);
                     BodyProgramJournalOpenStatus openStatus = changed || fenced.Programs.Any(program => program.State == BodyProgramState.RecoveryRequired)
                         ? BodyProgramJournalOpenStatus.RecoveryRequired
