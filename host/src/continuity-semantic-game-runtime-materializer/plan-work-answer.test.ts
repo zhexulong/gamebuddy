@@ -166,7 +166,11 @@ test("a_plan_answer_says_what_failed_together_and_what_changed: failures are gro
   assert.match(line, /cut_weeds/u, "the actions it answered for, because they are what the next plan changes");
   assert.match(line, /break_rock/u);
   assert.match(line, /\(46,17\)/u, "and the coordinates, because a refusal without a tile is a step she cannot find");
-  assert.match(line, /shown \d+ of 17/u, "the window states its own population");
+  // THE POPULATION IS THE LAST THING ON THE LINE, anchored: a line cut at its ceiling appends `settled_failure_text_capped`
+  // AFTER whatever it kept, so a suffix that is merely present can already have been detached from its tiles. The window is
+  // chosen from the room the cause, the actions and the suffix leave, so this property is what fails if the tile count goes
+  // back to a fixed number.
+  assert.match(line, /shown \d+ of 17$/u, "the window states its own population, and the cut cannot fall after it");
   assert.equal(answer.failuresCount, 1, "one cause is one group");
 });
 
@@ -240,15 +244,13 @@ test("a_plan_answer_says_what_failed_together_and_what_changed: the bail-out's s
     nodeId: nodes[0]!.nodeId,
     count: 2,
     notExecuted: Object.freeze(
-      nodes
-        .slice(2)
-        .map((node, offset) =>
-          Object.freeze({
-            nodeId: node.nodeId,
-            actionId: node.actionId,
-            tile: { x: TILES[offset + 2]![0], y: TILES[offset + 2]![1] },
-          }),
-        ),
+      nodes.slice(2).map((node, offset) =>
+        Object.freeze({
+          nodeId: node.nodeId,
+          actionId: node.actionId,
+          tile: { x: TILES[offset + 2]![0], y: TILES[offset + 2]![1] },
+        }),
+      ),
     ),
     notExecutedCount: nodes.length - 2,
     stopEpoch: 9,

@@ -279,7 +279,7 @@ test("a_plan_is_not_composed_ahead_of_a_programme_in_flight: a declared scene bi
   // `hello_ack` does (`descriptor-wire-keys.test.ts`). So the third arm can only be driven from the wire's own
   // descriptor shape, which is what a real `hello_ack` hands the same reader.
   const sceneBound = Object.freeze({
-    actionId: "pickup_forage",
+    actionId: "pickup_item",
     familyId: "fixture_family",
     identityVersion: 1,
     lifecycle: "published" as const,
@@ -289,9 +289,9 @@ test("a_plan_is_not_composed_ahead_of_a_programme_in_flight: a declared scene bi
     },
   });
   const nodes = planNodes(
-    'builder.pickup_forage({ x: 12, y: 9, expectedQualifiedItemId: "(O)22", expectedTargetId: "forage_x" });',
+    'builder.pickup_item({ x: 12, y: 9, expectedQualifiedItemId: "(O)22", expectedTargetId: "forage_x" });',
   );
-  assert.equal(nodes[0]?.actionId, "pickup_forage");
+  assert.equal(nodes[0]?.actionId, "pickup_item");
   try {
     readLedgerAfter(1, 2);
     const refusal = planLookaheadRefusalForSubmission(
@@ -300,7 +300,7 @@ test("a_plan_is_not_composed_ahead_of_a_programme_in_flight: a declared scene bi
     );
     assert.equal(
       refusal?.verification.diagnostics[0]?.code,
-      "plan_action_not_composable_ahead:pickup_forage:scene_target",
+      "plan_action_not_composable_ahead:pickup_item:scene_target",
       "an action bound to a scene somebody read is not composed from a scene that has since moved",
     );
     assert.equal(

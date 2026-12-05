@@ -1296,14 +1296,21 @@ function planFailureLine(
       .map(([x, y]) => `(${String(x)},${String(y)})`)
       .join("");
   const suffix = (shown: number): string => ` shown ${String(shown)} of ${String(group.tiles.length)}`;
-  // ONE CEILING, ENFORCED ONCE: the window is bounded by `MAX_PLAN_FAILURE_TILES`, and `boundedPlanLine` is what meets
-  // `MAX_SETTLED_FAILURE_CHARS` - it names the cut with `settled_failure_text_capped` rather than shortening the sentence
-  // silently, so a line too long for the digest still says why it ends.
-  const shown = Math.min(group.tiles.length, MAX_PLAN_FAILURE_TILES);
+  // THE POPULATION IS PAID FOR FIRST. A fixed tile count made the line meet `MAX_SETTLED_FAILURE_CHARS` in
+  // `boundedPlanLine`, which cuts the END of the line - and the end is where the population is stated, so a reader got a
+  // list of tiles claiming to be the whole of it. The head, the actions and the suffix are built here, one character is
+  // held back for the `…` that says more tiles exist, and only what is left is spent on tiles. `boundedPlanLine` still
+  // meets the ceiling for a cause too long to leave any room, where it names the cut with `settled_failure_text_capped`.
+  const room = MAX_SETTLED_FAILURE_CHARS - `${head}${actions}${suffix(MAX_PLAN_FAILURE_TILES)}`.length - 1;
+  let shown = 0;
+  let spent = 0;
+  for (const [x, y] of group.tiles.slice(0, MAX_PLAN_FAILURE_TILES)) {
+    const tile = `(${String(x)},${String(y)})`;
+    if (spent + tile.length > room) break;
+    spent += tile.length;
+    shown += 1;
+  }
   const cut = shown < group.tiles.length ? "…" : "";
-  // THE CEILING NAMES ITSELF. A line cut to `MAX_SETTLED_FAILURE_CHARS` is a line the reader cannot complete, and the
-  // tile window a reader would otherwise have to count is a bounded fact: both say so in a stable code the player and the
-  // live gate can read, instead of leaving her with a shortened sentence and no reason for it.
   return boundedPlanLine(`${head}${actions} ${tilesText(shown)}${cut}${suffix(shown)}`);
 }
 
