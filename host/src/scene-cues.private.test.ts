@@ -277,7 +277,9 @@ test("the word_that_marks_a_reading_as_this_turn's_is_the_word_the_plugin_gates_
     declared !== undefined,
     "the plugin no longer declares SCENE_CUE_FRESH_HEADER in the shape this gate reads",
   );
-  const hostSource = readFileSync(fileURLToPath(new URL("./fact-brief.ts", import.meta.url)), "utf8");
+  // THE SOURCE, not the module beside this test: this file is compiled to `dist-test/`, where `./fact-brief.ts` does not
+  // exist. Both `src/` and `dist-test/` sit one level under the Host, so `../` names the same directory from either.
+  const hostSource = readFileSync(fileURLToPath(new URL("../src/fact-brief.ts", import.meta.url)), "utf8");
   const emitted = /刚刚更新/u.test(hostSource);
   assert.ok(emitted, "the Host no longer states which reading is this turn's, so the plugin's gate has no referent");
   assert.ok(

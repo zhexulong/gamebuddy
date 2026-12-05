@@ -10,8 +10,8 @@ import type {
   NavigationReadResult,
   ObserveSceneRequest,
   ObserveSceneResult,
-  Scope as StardewScope,
   Snapshot,
+  Scope as StardewScope,
   TileAreaQuery,
   TileAreaResult,
   TileAreaRow,
@@ -160,7 +160,7 @@ export interface StardewBridgeConnection extends GameConnection {
   readonly navigationRead?: (request: NavigationReadRequest) => Promise<NavigationReadResult>;
   /** Mod-owned read-only content-table query; static game data, never a game action. */
   readonly dataQuery?: (request: DataQueryRequest) => Promise<DataQueryResult>;
-  /** Mod-owned read-only tile query over the live world, a rectangle or the points named outright; a reading, never a
+  /** Mod-owned read-only tile query over the live world - a rectangle, or the points named outright; a reading, never a
    * game action. */
   readonly tileArea?: (request: TileAreaQuery) => Promise<TileAreaResult>;
   /** Mod-owned read-only live scene observation; scene refs never authorize mutation. */

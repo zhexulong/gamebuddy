@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { type StardewBridgeConnection, type StardewBridgeConnectionState, retainTileRead } from "./game-connection.js";
+import { retainTileRead, type StardewBridgeConnection, type StardewBridgeConnectionState } from "./game-connection.js";
 import type { GameIntegrationAdapter } from "./game-integration-adapter.js";
 import type { KnowledgeBundle } from "./knowledge.js";
 import { NamedPipeTransport } from "./named-pipe.js";
@@ -42,7 +42,7 @@ import {
   type Scope,
   type Snapshot,
   type SystemNoticeRequest,
-  type TileAreaRequest,
+  type TileAreaQuery,
   type TileAreaResult,
   validateBridgeMessage,
 } from "./protocol.js";
@@ -595,7 +595,7 @@ export class LocalStardewBridgeClient implements StardewBridgeConnection {
    * advertised. The Mod's own answer states its bound (`area_too_large`), which is why the request carries no area
    * check here.
    */
-  public async tileArea(request: TileAreaRequest): Promise<TileAreaResult> {
+  public async tileArea(request: TileAreaQuery): Promise<TileAreaResult> {
     this.requireAuthenticated();
     const response = await this.request("tile_area_request", request);
     if (response.type === "error") throw new Error(`bridge_rejected:${response.payload.reasonCode}`);
