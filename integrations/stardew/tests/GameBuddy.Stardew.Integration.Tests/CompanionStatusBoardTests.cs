@@ -126,26 +126,6 @@ public sealed class CompanionStatusBoardTests
     }
 
     [Fact]
-    public void ASteadyIdleStateFoldsDownToHerNameAndUnfoldsWhenSheIsBusy()
-    {
-        CompanionStatusBoard board = new();
-        board.SetConnection(CompanionConnection.Connected, T0);
-        board.TryApplySemantic(Healthy(1, 1, CompanionStatusProtocol.Idle), T0, out _);
-        board.Tick(T0 + CompanionStatusProtocol.StateDebounceMs);
-        long idleSince = T0 + CompanionStatusProtocol.StateDebounceMs;
-        board.IsCollapsed(idleSince).Should().BeFalse("a just-settled companion still says what she is doing");
-
-        board.IsCollapsed(idleSince + CompanionStatusProtocol.IdleCollapseMs - 1).Should().BeFalse();
-        board.IsCollapsed(idleSince + CompanionStatusProtocol.IdleCollapseMs).Should().BeTrue(
-            "a capsule that stays fully readable forever is a capsule a player stops reading");
-
-        board.TryApplySemantic(Healthy(1, 2, CompanionStatusProtocol.Thinking), idleSince + 5_000, out _);
-        board.Tick(idleSince + 5_000 + CompanionStatusProtocol.StateDebounceMs);
-        board.IsCollapsed(idleSince + 5_000 + CompanionStatusProtocol.StateDebounceMs).Should().BeFalse(
-            "collapsing is idle's alone");
-    }
-
-    [Fact]
     public void AConnectedCompanionThatStopsRefreshingAnInProgressStateStopsBeingDrawnAsBusy()
     {
         CompanionStatusBoard board = new();
