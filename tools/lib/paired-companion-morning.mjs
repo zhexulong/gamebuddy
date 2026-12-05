@@ -68,3 +68,52 @@ export function lastAssistantTurnOf(runtimeSession) {
   }
   return last;
 }
+
+/**
+ * Wait for the companion's first dispatch after the task was spoken, with ONE nudge if her session goes quiet.
+ *
+ * <p>
+ * THE MORNING GETS THE SAME NUDGE THE DAY ALREADY HAS. A turn that ends with words and no dispatch is what
+ * `day_stall_wake` exists for, and the morning is that situation one phase earlier - measured five times on
+ * 2026-12-05 (`4a913d97`, `abbaa64a`, `2d4903f2`, `4a659d64`, `acbe8f`): the turn came back `stop=stop` with thinking
+ * plus one sentence and no tool call, and the wall then spent its full window watching a runtime that had already
+ * answered. One nudge, then the same wall: two windows tell "she reacted" from "she will not".
+ * </p>
+ */
+export async function waitForMorningDispatch({
+  activityAt,
+  receipts,
+  taskMark,
+  now,
+  pollMs,
+  waitMs,
+  ceilingMs,
+  nudge,
+}) {
+  const startedAt = now();
+  let lastActivityAt = startedAt;
+  let lastSeen = activityAt();
+  let nudged = false;
+  const ceiling = startedAt + ceilingMs;
+  while (now() < ceiling && receipts.length <= taskMark) {
+    const activity = activityAt();
+    if (activity !== null && activity !== lastSeen) {
+      lastSeen = activity;
+      lastActivityAt = now();
+    }
+    if (now() - lastActivityAt >= waitMs) {
+      if (nudged) break;
+      nudged = true;
+      lastActivityAt = now();
+      await nudge();
+      continue;
+    }
+    await new Promise((resolveDelay) => setTimeout(resolveDelay, pollMs));
+  }
+  return Object.freeze({
+    dispatched: receipts.length > taskMark,
+    nudged,
+    silentMs: now() - lastActivityAt,
+    waitedMs: now() - startedAt,
+  });
+}

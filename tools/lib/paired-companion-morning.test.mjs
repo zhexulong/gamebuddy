@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import { morningSilenceCause } from "./paired-companion-morning.mjs";
+import { morningSilenceCause, waitForMorningDispatch } from "./paired-companion-morning.mjs";
 
 test("a silent morning says which silence it was, in the session's own words", () => {
   // MEASURED 2026-12-05, three runs, one code: `round 9` silent=185174ms after a completed text turn, `round 14`
@@ -48,4 +48,46 @@ test("a silent morning says which silence it was, in the session's own words", (
     morningSilenceCause({ stopReason: "stop", content: [{ type: "toolCall", name: "stardew_plan_work" }] }).cause,
     "companion_called_a_tool_without_a_receipt",
   );
+});
+
+test("a quiet morning gets one nudge, and then the wall still holds", async () => {
+  // MEASURED five times on 2026-12-05 (\`4a913d97\`, \`abbaa64a\`, \`2d4903f2\`, \`4a659d64\`, \`acbe8a7f\`): her turn came
+  // back \`stop=stop\` with thinking plus one sentence and no tool call, and the wall then spent its whole window watching a
+  // runtime that had already answered her. The day loop nudges that shape (\`day_stall_wake\`); the morning did not.
+  const drive = async (receiptAfterCall) => {
+    let clock = 0;
+    // EVERY READ ADVANCES THE CLOCK, so the loop is deterministic without real timers.
+    const now = () => {
+      clock += 60;
+      return clock;
+    };
+    const nudges = [];
+    const outcome = await waitForMorningDispatch({
+      activityAt: () => null,
+      receipts: {
+        get length() {
+          return receiptAfterCall === undefined ? 0 : clock >= receiptAfterCall ? 1 : 0;
+        },
+      },
+      taskMark: 0,
+      now,
+      pollMs: 1,
+      waitMs: 300,
+      ceilingMs: 6_000,
+      nudge: async () => {
+        nudges.push(clock);
+      },
+    });
+    return { outcome, nudges };
+  };
+
+  const quiet = await drive(undefined);
+  assert.equal(quiet.nudges.length, 1, "one nudge, not a silent wall and not a loop of nudges");
+  assert.equal(quiet.outcome.nudged, true);
+  assert.equal(quiet.outcome.dispatched, false);
+
+  // THE NEGATIVE: a morning where she dispatches never nudges, so the nudge is not a second question to every run.
+  const spoken = await drive(200);
+  assert.equal(spoken.outcome.dispatched, true);
+  assert.equal(spoken.nudges.length, 0);
 });

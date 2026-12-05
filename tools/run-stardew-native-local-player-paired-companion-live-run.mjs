@@ -84,7 +84,7 @@ import { judgeDaysOverTheirSpans } from "./lib/day-purpose-population.mjs";
 // compartments and never read them, so a chapter that named the player by role read exactly like a good one.
 import { checkHistorianRubric } from "./lib/historian-rubric.mjs";
 import { summarizeHostLogAccounts } from "./lib/host-log-accounts.mjs";
-import { lastAssistantTurnOf, morningSilenceCause } from "./lib/paired-companion-morning.mjs";
+import { lastAssistantTurnOf, morningSilenceCause, waitForMorningDispatch } from "./lib/paired-companion-morning.mjs";
 // IS THE RUNTIME THE TREE? The paired lane executes `host/dist-test`, and this session has already read three builds
 // that were not the source it believed it was testing (a stale installed copy, a bundle missing the very field just
 // added). The single-player lane has asked this question since `live-run-artifact-freshness.mjs`; the answer travels
@@ -2585,26 +2585,25 @@ export async function runPairedLiveRun({
         return null;
       }
     };
-    const morningStartedAt = now();
-    let lastMorningActivityAt = morningStartedAt;
-    let lastSeenActivityMs = morningActivityAtMs();
-    const morningCeiling = morningStartedAt + MORNING_DISPATCH_CEILING_MS;
-    while (now() < morningCeiling && receipts.length <= taskMark) {
-      const activity = morningActivityAtMs();
-      if (activity !== null && activity !== lastSeenActivityMs) {
-        lastSeenActivityMs = activity;
-        lastMorningActivityAt = now();
-      }
-      if (now() - lastMorningActivityAt >= MORNING_DISPATCH_WAIT_MS) break;
-      await new Promise((resolveDelay) => setTimeout(resolveDelay, pollMs));
-    }
-    const dispatchedInTheMorning = receipts.length > taskMark;
+    const morning = await waitForMorningDispatch({
+      activityAt: morningActivityAtMs,
+      receipts,
+      taskMark,
+      now,
+      pollMs,
+      waitMs: MORNING_DISPATCH_WAIT_MS,
+      ceilingMs: MORNING_DISPATCH_CEILING_MS,
+      nudge: async () => {
+        timeline({ atMs: now() - startedAtMs, type: "morning_stall_nudge", payload: { taskId: dayTaskId } });
+        await askCompanion(["你那边进展怎么样了？地还没整完的话先赶紧回去弄。"]);
+      },
+    });
+    const dispatchedInTheMorning = morning.dispatched;
     if (!dispatchedInTheMorning) {
-      const silentMs = now() - lastMorningActivityAt;
       await withBudget(spokenTaskPromise, MORNING_SETTLE_MS).catch(() => null);
       const silence = morningSilenceCause(lastAssistantTurnOf(session));
       throw new Error(
-        `${silence.cause}:silent=${String(silentMs)}ms;waited=${String(now() - morningStartedAt)}ms;task=${dayTaskId};${silence.detail}`,
+        `${silence.cause}:silent=${String(morning.silentMs)}ms;waited=${String(morning.waitedMs)}ms;task=${dayTaskId};nudged=${String(morning.nudged)};${silence.detail}`,
       );
     }
     const spokenTask = await withBudget(spokenTaskPromise, MORNING_SETTLE_MS).catch(() => ({ speak: null }));
