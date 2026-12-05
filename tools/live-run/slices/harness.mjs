@@ -386,19 +386,32 @@ export async function runSliceWorld({ plan, body }) {
  */
 export async function observeReadyWorld(client, { budgetMs }) {
   const deadline = Date.now() + budgetMs;
-  let latest = await observeFresh(client);
+  // THE FIRST READ IS THE ONE MOST LIKELY TO RACE. Measured run `multiplayer-loop-396fd97f`: `s1_attention` died with
+  // `stale_native_snapshot` from this very line, because a push carrying a newer revision arrived while the observe was in
+  // flight - and the retry tolerance below, which exists for exactly that, only covered the loop. A slice that cannot read
+  // its first snapshot cannot measure anything, so the read is the same read either way.
+  let latest = await readOrCached(client);
   while (latest?.actionable !== true || latest.activeExecution != null) {
     if (Date.now() >= deadline) throw refusal(`slice_world_not_actionable:${String(budgetMs)}`);
     await delay(100);
-    try {
-      latest = await observeFresh(client);
-    } catch (error) {
-      const cached = client.state?.snapshot;
-      if (cached === null || cached === undefined) throw error;
-      latest = cached;
-    }
+    latest = await readOrCached(client);
   }
   return latest;
+}
+
+/**
+ * One observation, with the description's own tolerance: a snapshot the client already holds at a NEWER revision is not a
+ * world that cannot be read, it is a push that overtook the reply - so the cached one is used and the caller's wait decides
+ * whether that state can act.
+ */
+async function readOrCached(client) {
+  try {
+    return await observeFresh(client);
+  } catch (error) {
+    const cached = client.state?.snapshot;
+    if (cached === null || cached === undefined) throw error;
+    return cached;
+  }
 }
 
 /**
