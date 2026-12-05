@@ -2275,6 +2275,10 @@ export class CompanionEventPump {
     | { identity: string; revision: number; probes: number; refusalPublished: boolean; worldChanges: number }
     | undefined;
   #worldStateRefreshProbes = 0;
+  /** Whether the one look before the first turn has been asked for - the bound that keeps a dead bridge from being polled. */
+  #firstReadingAsked = false;
+  /** Whether that look's refusal has been said, once, so a first read that fails is a fact rather than silence. */
+  #firstReadingRefusalPublished = false;
   #worldStateRefreshRefusals = 0;
   /**
    * Turns composed from an aged reading, and how many of those the world answered (see `AutoObserveAccount`).
@@ -4702,9 +4706,53 @@ export class CompanionEventPump {
    */
   #beginAgedReadingAsk(): FreshObservationAsk | undefined {
     const aged = this.#agedReadingBeforeComposition();
-    if (aged === undefined) return undefined;
+    if (aged === undefined) return this.#beginFirstReadingAsk();
     this.#autoObserveAgedTurns += 1;
     return this.#askForFreshObservation(aged.identity, aged.reading);
+  }
+
+  /**
+   * ONE LOOK BEFORE THE FIRST TURN, so the companion is not handed an empty world and made to spend a round on it.
+   *
+   * <p>
+   * MEASURED `396fd97f`: the player's opening lines arrived at 0.7 s with `<world-state>` saying `世界：尚未收到观察`, her first
+   * assistant round was `stardew_observe({})` at 3.0 s, a second and third rectangle read followed, and the first execution
+   * receipt landed at 62.7 s (`ae2de6d8`, after other work: 41.6 s). None of that was the model being slow - it was one
+   * missing reading at the start, and the pump already owns the route that takes it (`WorldStateRefreshPort.observe`, the
+   * same `observe_request` the model's own tool sends).
+   * </p>
+   * <p>
+   * ASKED ONCE, AND ONLY WHEN THERE IS NOTHING: the flag is set before the request leaves, so a bridge that never answers
+   * cannot be polled by flushes, and a reading that arrives retires this path forever (`#agedReadingBeforeComposition`
+   * speaks for it from then on). The refusal is published through the same host-minted-fact route as an aged refusal, so a
+   * first read that fails is one named fact rather than silence.
+   * </p>
+   */
+  #beginFirstReadingAsk(): FreshObservationAsk | undefined {
+    if (this.#lastSnapshot !== undefined) return undefined;
+    const port = this.#worldStateRefreshPort;
+    if (port === undefined) return Object.freeze({ declined: AUTO_OBSERVE_UNAVAILABLE.noBridge });
+    if (this.#firstReadingAsked) return Object.freeze({ declined: AUTO_OBSERVE_UNAVAILABLE.attemptsSpent });
+    this.#firstReadingAsked = true;
+    this.#worldStateRefreshProbes += 1;
+    const inFlight = (async (): Promise<void> => {
+      try {
+        await port.observe();
+      } catch (error: unknown) {
+        this.#autoObserveUnavailable[AUTO_OBSERVE_UNAVAILABLE.refused] += 1;
+        if (this.#firstReadingRefusalPublished) return;
+        this.#firstReadingRefusalPublished = true;
+        try {
+          port.publish(this.#worldStateRefreshRefusedFact(-1, error));
+        } catch {
+          this.#firstReadingRefusalPublished = false;
+        }
+        this.#worldStateRefreshRefusals += 1;
+        return;
+      }
+      this.#autoObserveRefreshed += 1;
+    })();
+    return Object.freeze({ inFlight });
   }
 
   /**
@@ -4873,7 +4921,14 @@ export class CompanionEventPump {
    */
   public get worldReadingAsk(): WorldReadingAsk {
     const aged = this.#agedReadingBeforeComposition();
-    if (aged === undefined) return WORLD_READING_ASK.nothingToAsk;
+    if (aged === undefined) {
+      // NO READING AT ALL IS A LOOK WORTH TAKING, and it is the same predicate the flush uses (the ask below decides
+      // both), so 'the idle arm may look' and 'this flush asks' cannot disagree about whether a first reading is owed.
+      if (this.#lastSnapshot !== undefined || this.#worldStateRefreshPort === undefined)
+        return WORLD_READING_ASK.nothingToAsk;
+      if (this.#firstReadingAsked) return WORLD_READING_ASK.attemptsSpent;
+      return WORLD_READING_ASK.available;
+    }
     const allowed = this.#freshObservationAsk(aged.identity);
     if ("port" in allowed) return WORLD_READING_ASK.available;
     return allowed.declined === AUTO_OBSERVE_UNAVAILABLE.noBridge

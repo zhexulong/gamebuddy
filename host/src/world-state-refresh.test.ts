@@ -250,6 +250,51 @@ test("stale_world_state_produces_no_refresh: every aged turn is answered by a re
   assert.deepEqual(stale, [], "so not one turn was handed a notice about a reading that had already been replaced");
 });
 
+test("a_session_with_no_reading_asks_for_one_before_its_first_turn: once, and it says so when the ask fails", async () => {
+  // MEASURED 396fd97f: the player's opening lines arrived at 0.7 s with `世界：尚未收到观察`, the first assistant round was a
+  // `stardew_observe({})`, and the first execution receipt landed at 62.7 s. The pump already owned the route that takes
+  // that reading (`WorldStateRefreshPort.observe`) and only ever used it for an AGED reading - a session that had never been
+  // shown one was not aged, so nothing asked.
+  const probes: number[] = [];
+  const pump = new CompanionEventPump();
+  pump.attachWorldStateRefresh(
+    Object.freeze({
+      observe: async () => {
+        probes.push(probes.length + 1);
+        return undefined;
+      },
+      publish: () => {
+        throw new Error("a served first read publishes nothing");
+      },
+    }),
+  );
+  assert.equal(pump.worldReadingAsk, "available", "an empty session says a look has something to do");
+  await deliverPlayerTurn(pump, 0);
+  await deliverPlayerTurn(pump, 1);
+  await deliverPlayerTurn(pump, 2);
+  assert.deepEqual(probes, [1], "one look, asked for before the first turn and never polled by later flushes");
+  assert.equal(pump.worldReadingAsk, "attempts_spent", "and the idle arm reads the same answer rather than a second opinion");
+
+  // A FIRST READ THAT FAILS IS ONE NAMED FACT, not silence: the bridge refusing the look is the thing the next turn has to
+  // know, or the companion spends it on the same empty world again.
+  const refused: WorldFact[] = [];
+  const failing = new CompanionEventPump();
+  failing.attachWorldStateRefresh(
+    Object.freeze({
+      observe: async () => {
+        throw new Error("bridge_unreachable");
+      },
+      publish: (fact: WorldFact) => {
+        refused.push(fact);
+      },
+    }),
+  );
+  await deliverPlayerTurn(failing, 0);
+  await deliverPlayerTurn(failing, 1);
+  assert.equal(refused.length, 1, "the refusal is published once, however many flushes follow it");
+  assert.equal(refused[0]?.semanticKind, "world_state_refresh_refused");
+});
+
 test("refresh_loop_without_progress: a frozen reading is asked about at most WORLD_STATE_REFRESH_ATTEMPTS times", async () => {
   // Fifty turns of one revision against a bridge that refuses every one of them: the world never moves, so the request
   // count is the only thing that can run away. The re-arm keys are the REVISION and the WORLD's own statement that it
