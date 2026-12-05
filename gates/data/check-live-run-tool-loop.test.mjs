@@ -9,6 +9,7 @@ import {
   REPEAT_CEILING,
   countPlanRefusals,
   longestRepeatStreak,
+  planReadingCheck,
   planRefusalCheck,
   readToolLoop,
 } from "./check-live-run-tool-loop.mjs";
@@ -98,7 +99,7 @@ test("the refusal count walks the run's own runtime-root and counts both spellin
       "utf8",
     );
     const counted = countPlanRefusals(dir);
-    assert.deepEqual({ ...counted }, { files: 1, refusals: 3 });
+    assert.deepEqual({ ...counted }, { files: 1, refusals: 3, withoutReads: 3 });
     assert.equal(planRefusalCheck(counted).status, "failed");
   } finally {
     rmSync(dir, { recursive: true, force: true });
@@ -141,6 +142,42 @@ test("a refusal about the request itself is not a world blocker", () => {
     assert.equal(reading.refusals, 9, "the population still counts them");
     assert.equal(reading.streak.length, 0, "but they cannot be a loop of one blocker");
     assert.equal(reading.checks[0].status, "passed");
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("an empty-plan refusal that names no collection is the one the gate fails on", () => {
+  // MEASURED `multiplayer-loop-5b8e09e7`: five refusals, every one of them `{planStatus:"refused",reasonCode,dropped:[]}`
+  // with no `snapshotReads`, while the compiler had recorded what each loop touched. The gate reads the field's presence,
+  // not whether the list is empty: a script that reads nothing honestly answers `collections: []`, and that is not this.
+  const dir = mkdtempSync(join(tmpdir(), "tool-loop-reads-"));
+  try {
+    mkdirSync(join(dir, "runtime-root", "contexts", "a", "sessions"), { recursive: true });
+    const session = join(dir, "runtime-root", "contexts", "a", "sessions", "s.jsonl");
+    writeFileSync(
+      session,
+      `${JSON.stringify({ text: '{"planStatus":"refused","reasonCode":"plan_script_empty_no_builder_call"}' })}\n`,
+      "utf8",
+    );
+    const silent = countPlanRefusals(dir);
+    assert.deepEqual({ ...silent }, { files: 1, refusals: 1, withoutReads: 1 });
+    assert.equal(
+      planReadingCheck(silent).status,
+      "failed",
+      "a refusal that names no collection is a guess left to the model",
+    );
+
+    writeFileSync(
+      session,
+      `${JSON.stringify({
+        text: '{"planStatus":"refused","reasonCode":"plan_script_empty_no_builder_call","snapshotReads":{"collections":["weedTargets[0]"],"collectionsCount":1}}',
+      })}\n`,
+      "utf8",
+    );
+    const answered = countPlanRefusals(dir);
+    assert.deepEqual({ ...answered }, { files: 1, refusals: 1, withoutReads: 0 });
+    assert.equal(planReadingCheck(answered).status, "passed", "the answer names the family its loop missed");
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }

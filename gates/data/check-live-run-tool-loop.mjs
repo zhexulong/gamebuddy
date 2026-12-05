@@ -103,6 +103,10 @@ export function longestRepeatStreak(receipts) {
 }
 
 export function readToolLoop(runDir) {
+  /** ONE read of the sessions, because both plan checks read the same files. */
+  function planRefusalCount() {
+    return countPlanRefusals(runDir);
+  }
   const receipts = readReceipts(runDir);
   if (receipts === null) return Object.freeze({ blocked: `no_receipts_at:${runDir}/trace/timeline.jsonl` });
   const refusals = receipts.filter((receipt) => receipt.state !== "succeeded").length;
@@ -120,7 +124,8 @@ export function readToolLoop(runDir) {
           : `the plan spent ${String(worst.length)} consecutive ${String(worst.reasonCode)} refusals of ` +
             `${String(worst.actionId)} with no success between them: one blocker, read that many times`,
     }),
-    planRefusalCheck(countPlanRefusals(runDir)),
+    planRefusalCheck(planRefusalCount()),
+    planReadingCheck(planRefusalCount()),
     litterRouteCheck(
       // EVERY receipt, not only the refused ones: the defect this check names has two shapes - a run that is TOLD a fixture action
       // clears a twig, and a run that simply CALLS one and succeeds. Measured `multiplayer-loop-cea1e9a5`: `remove_placed_item`
@@ -160,6 +165,7 @@ export function countPlanRefusals(runDir) {
   if (!existsSync(root)) return null;
   let files = 0;
   let refusals = 0;
+  let withoutReads = 0;
   const stack = [root];
   while (stack.length > 0) {
     const dir = stack.pop();
@@ -172,11 +178,16 @@ export function countPlanRefusals(runDir) {
       if (!entry.name.endsWith(".jsonl")) continue;
       files += 1;
       const text = readFileSync(path, "utf8");
-      refusals += text.split("plan_script_empty_no_builder_call").length - 1;
-      refusals += text.split("plan_script_empty_no_node_added").length - 1;
+      const unanswered = text.split("plan_script_empty_no_builder_call").length - 1;
+      const matched = text.split("plan_script_empty_no_node_added").length - 1;
+      refusals += unanswered + matched;
+      // WHAT THE SCRIPT READ arrives in the same answer as the reason, so a refusal that names no collection is a refusal
+      // that dropped the field. Counted by subtracting, because the answer is one JSON text inside a line of another.
+      const answered = text.split("snapshotReads").length - 1;
+      withoutReads += Math.max(0, unanswered + matched - answered);
     }
   }
-  return Object.freeze({ files, refusals });
+  return Object.freeze({ files, refusals, withoutReads });
 }
 
 /** The plan-refusal check: a run that was refused for adding no node is a run that had no loop to write. */
@@ -197,6 +208,34 @@ export function planRefusalCheck(counted) {
         ? "no plan was refused for adding no node"
         : `${String(counted.refusals)} plan refusal(s) for adding no node: the model's loop matched nothing, which is the ` +
           "blind spot a typed row contract and a runtime sample exist to close",
+  });
+}
+
+/**
+ * A REFUSAL THAT SAYS NOTHING WAS COMPOSED MUST SAY WHAT WAS READ.
+ *
+ * The compiler records every collection a plan script touched and one real entry from them (`snapshotReads`), and until the
+ * projection forwarded it the model received `{planStatus:"refused",reasonCode:"plan_script_empty_no_builder_call",dropped:[]}`
+ * and nothing else. Measured `multiplayer-loop-5b8e09e7`: five such refusals, and her own note guesses "maybe snapshot has none
+ * of those arrays?" - a question the answer knew.
+ */
+export function planReadingCheck(counted) {
+  if (counted === null)
+    return Object.freeze({
+      id: "a_plan_refused_for_composing_nothing_says_what_it_read",
+      status: "unmeasured",
+      reading: "no runtime-root sessions",
+      detail: "this run kept no session jsonl, so the refusals cannot be read",
+    });
+  return Object.freeze({
+    id: "a_plan_refused_for_composing_nothing_says_what_it_read",
+    status: counted.withoutReads === 0 ? "passed" : "failed",
+    reading: `empty-plan refusals ${String(counted.refusals)} · without snapshotReads ${String(counted.withoutReads)}`,
+    detail:
+      counted.withoutReads === 0
+        ? "every empty-plan refusal named the collections the script read"
+        : `${String(counted.withoutReads)} refusal(s) of ${String(counted.refusals)} reached the model with no record of what the ` +
+          "script read, so the model has to guess which family its loop missed",
   });
 }
 
