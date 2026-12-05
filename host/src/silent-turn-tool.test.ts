@@ -29,7 +29,7 @@ import { companionArrivalFact } from "./companion-arrival-fact.js";
 import { CompanionLoop } from "./companion-loop.js";
 import { FACT_PRODUCER, TURN_OPENING, type TurnOpening } from "./event-pump.js";
 import { createExpressionTurnGate, EXPRESSION_ONLY_TOOL_NAMES, expressionResultEndsTurn } from "./expression-turn-gate.js";
-import { SILENT_TURN_CLOSED, createStardewObservationTools } from "./game-tools.js";
+import { SILENT_TURN_CLOSED, SILENT_TURN_OWES_THE_PLAYER, createStardewObservationTools } from "./game-tools.js";
 
 const TOOL_NAME = "stardew_yield_turn";
 
@@ -109,11 +109,14 @@ function countingConnection(): Readonly<{ connection: unknown; touched: string[]
 }
 
 /** The mounted tool, taken from the same factory the Game surface's tool set is built from. */
-function mountedYieldTool(connection: unknown): {
+function mountedYieldTool(
+  connection: unknown,
+  gate: ReturnType<typeof createExpressionTurnGate>,
+): {
   readonly name: string;
   execute(toolCallId: string, params: unknown): Promise<unknown>;
 } {
-  const tools = createStardewObservationTools(connection as never);
+  const tools = createStardewObservationTools(connection as never, undefined, gate);
   const tool = tools.find((candidate) => candidate.name === TOOL_NAME);
   assert.ok(tool !== undefined, `${TOOL_NAME} is mounted on the Game surface's own tool set`);
   return tool as unknown as { name: string; execute(toolCallId: string, params: unknown): Promise<unknown> };
@@ -181,7 +184,7 @@ async function drive(opener: TurnOpening): Promise<Driven> {
   const outcome = { terminated: false, result: null as unknown, continued: false };
   const gate = createExpressionTurnGate();
   const { connection, touched } = countingConnection();
-  const tool = mountedYieldTool(connection);
+  const tool = mountedYieldTool(connection, gate);
   const loop = new CompanionLoop(session([tool], outcome) as never, {
     beginPlayerBatch(): void {},
     endBatch(): void {},
@@ -216,29 +219,33 @@ async function drive(opener: TurnOpening): Promise<Driven> {
   });
 }
 
-test("a_silent_turn_writes_nothing_and_sends_nothing: the tool terminates, presents no text and touches no bridge", async () => {
-  const driven = [await drive(TURN_OPENING.worldFact), await drive(TURN_OPENING.playerInput)];
-  const findings: string[] = [];
-  let terminated = 0;
-  let silent = 0;
-  for (const turn of driven) {
-    if (!turn.terminated) findings.push(`yield_turn_did_not_terminate:${turn.opener}`);
-    else terminated += 1;
-    if (turn.continued) findings.push(`turn_continued_after_yield:${turn.opener}`);
-    if (turn.resultText !== SILENT_TURN_CLOSED)
-      findings.push(`yield_turn_answered_${JSON.stringify(turn.resultText)}:${turn.opener}`);
-    if (turn.presented.length > 0)
-      findings.push(`yield_turn_presented_text:${turn.opener}:${JSON.stringify(turn.presented)}`);
-    if (turn.bridgeTouched.length > 0)
-      findings.push(`yield_turn_touched_the_bridge:${turn.opener}:${turn.bridgeTouched.join(",")}`);
-    const delivery = turn.delivery as { delivered?: number } | undefined;
-    if (delivery?.delivered === 0) silent += 1;
-    else findings.push(`yield_turn_delivered_${String(delivery?.delivered)}:${turn.opener}`);
-  }
-  const line = `turns examined ${String(driven.length)} · terminated ${String(terminated)} · presented nothing ${String(silent)} · bridge requests 0`;
+test("a_world_opened_turn_ends_silently: the tool terminates, presents no text and touches no bridge", async () => {
+  const turn = await drive(TURN_OPENING.worldFact);
+  const line = `turns examined 1 · opener ${turn.opener} · terminated ${String(turn.terminated)} · bridge requests 0`;
   process.stderr.write(`${line}\n`);
-  assert.deepEqual(findings, [], `${line}\n${findings.join("\n")}`);
-  assert.equal(terminated, driven.length, `${line}: every yielded turn ends on the tool's own result`);
+  assert.equal(turn.terminated, true, `${line}: a turn a world fact opened may be yielded`);
+  assert.equal(turn.resultText, SILENT_TURN_CLOSED, `${line}: and the answer says which ending it was`);
+  assert.deepEqual(turn.presented, [], `${line}: silence presents nothing`);
+  assert.deepEqual(turn.bridgeTouched, [], `${line}: and reads nothing`);
+});
+
+test("a_player_opened_turn_is_never_silenced: the tool answers without the hint and names why", async () => {
+  // MEASURED 396fd97f at 61.2 s: the opening turn ended here with zero words to the player, and her first sentence arrived
+  // at 228.8 s. A turn the player opened is owed an answer, so this tool may not end it.
+  const turn = await drive(TURN_OPENING.playerInput);
+  const line = `turns examined 1 · opener ${turn.opener} · terminated ${String(turn.terminated)} · bridge requests 0`;
+  process.stderr.write(`${line}\n`);
+  assert.equal(turn.terminated, false, `${line}: a turn the player opened must stay open until she speaks`);
+  assert.equal(turn.resultText, SILENT_TURN_OWES_THE_PLAYER, `${line}: and the answer names the reason`);
+  assert.equal(turn.continued, true, `${line}: so the loop asks her again rather than ending the turn`);
+  // WHAT IS PRESENTED COMES FROM THE MODEL, NOT FROM THIS TOOL: the refusal text is a tool result for her to read, so the
+  // answer may never be read out to the player - and the turn staying open is what lets her say the line she owes.
+  assert.notEqual(
+    turn.presented.join(""),
+    SILENT_TURN_OWES_THE_PLAYER,
+    `${line}: the refusal is hers to read, never a bubble`,
+  );
+  assert.deepEqual(turn.bridgeTouched, [], `${line}: and reads nothing`);
 });
 
 test("the expression gate is untouched by the new tool: it still answers for the gesture pair alone", async () => {

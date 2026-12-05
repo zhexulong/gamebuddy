@@ -155,7 +155,7 @@ function createStardewGameIntegrationAdapter(): GameIntegrationAdapter {
             )
           : ([] as const);
       return Object.freeze({
-        observation: createStardewObservationTools(integration, mountedPolicy),
+        observation: createStardewObservationTools(integration, mountedPolicy, expressionTurnGate),
         actions:
           !executable || dispatchAdmissionFactory === undefined
             ? []

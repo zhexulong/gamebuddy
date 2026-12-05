@@ -73,6 +73,27 @@ export function noteExpressionGateToolResult(
 }
 
 /**
+ * Whether the SILENT ENDING may close THIS turn - the same opener rule the gesture gate uses, asked by the other tool that
+ * can end a turn.
+ *
+ * <p>
+ * MEASURED `396fd97f` (and `0e0aca71` before it): the player opened the turn with four lines at 0.7 s, the companion spent a
+ * minute reading the world, and at 61.2 s called `stardew_yield_turn({})` - which answered `terminate: true`
+ * unconditionally - so the opening turn ended with zero words to the player, and her first sentence arrived at 228.8 s. The
+ * gesture gate already refused to end a player-opened turn ("a turn the PLAYER opened is owed an answer"); the silent tool
+ * simply was not wired to it.
+ * </p>
+ * <p>
+ * THE DEFAULT IS CLOSED here too: an unbound gate, a gate nobody reset, or a turn the player opened all answer false, so the
+ * failure direction is one extra line rather than a swallowed answer. It is a named function rather than an inline field
+ * read so both ending tools ask one question, and so a third one cannot re-derive it wrongly.
+ * </p>
+ */
+export function silentEndingEndsTurn(gate: ExpressionTurnGate | undefined): boolean {
+  return gate !== undefined && gate.worldOpened === true;
+}
+
+/**
  * The tool names the hint may ride on, derived from the declaration rather than listed.
  *
  * <p>

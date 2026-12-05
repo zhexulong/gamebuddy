@@ -14,7 +14,7 @@ import {
   visibleActionsFromModCatalog,
 } from "./action-registry.js";
 import { MODEL_STOP_REASON_CODE } from "./event-pump.js";
-import { type ExpressionTurnGate, noteExpressionGateToolResult } from "./expression-turn-gate.js";
+import { type ExpressionTurnGate, noteExpressionGateToolResult, silentEndingEndsTurn } from "./expression-turn-gate.js";
 import { composeWorldState, unchangedWorldAnswer } from "./fact-brief.js";
 import type { StardewBridgeConnection } from "./game-connection.js";
 import type { IntegrationDispatchAdmission } from "./game-integration-adapter.js";
@@ -893,10 +893,22 @@ async function answerSelection(
 /** The answer `stardew_yield_turn` gives: it names itself, so a run's artifacts say why the turn ended. */
 export const SILENT_TURN_CLOSED = "silent_turn_closed";
 
+/**
+ * The answer it gives when it MAY NOT end the turn: the player opened it and is still owed a line.
+ *
+ * Separate from the closed code on purpose - a run's artifacts must be able to tell "she chose to stay quiet" from "the tool
+ * refused to let her stay quiet", and collapsing them would hide the very defect that produced this constant (396fd97f: the
+ * opening turn ended at 61.2 s with zero words, and the first sentence arrived at 228.8 s).
+ */
+export const SILENT_TURN_OWES_THE_PLAYER = "silent_turn_owes_the_player";
+
 /** Read-only tools always expose facts exactly as supplied by the Mod. */
 export function createStardewObservationTools(
   integration: StardewBridgeConnection & Partial<NavigationReadIntegration>,
   policy?: ActionPolicy,
+  // THE TURN GATE REACHES THIS FACTORY FOR ONE REASON: `stardew_yield_turn` ends turns, and a turn the player opened is owed
+  // an answer. `createStardewActionTools` already receives the same object for the gesture pair.
+  expressionTurnGate?: ExpressionTurnGate,
 ) {
   // Which catalog revision this model has already been shown. Held in the closure because the connection
   // state belongs to the bridge, and "what this model has been told" is a property of the model's view.
@@ -1371,9 +1383,9 @@ export function createStardewObservationTools(
    * ZERO SIDE EFFECTS, BY CONSTRUCTION: it reads no snapshot, writes no bridge frame, mints no execution and queues no
    * action - it returns its own name and the termination hint. That is also why it carries no parameter at all and why it is
    * mounted here beside the observation tools: it needs no execution gate, because it does nothing a gate protects. It is
-   * deliberately NOT routed through `EXPRESSION_ONLY_ACTION_IDS` (`expression-turn-gate.ts`): a gesture still ends a
-   * world-opened turn only through that gate's opener rule, and this tool answers on every turn, including one the player
-   * opened and one whose plan is still moving.
+   * deliberately NOT routed through `EXPRESSION_ONLY_ACTION_IDS` (`expression-turn-gate.ts`) - it is not a gesture - but it
+   * reads the SAME opener rule through `silentEndingEndsTurn`, because the turn it may end is the turn's to end: a turn the
+   * PLAYER opened is owed an answer, so this tool answers without the hint there and says why.
    * </p>
    */
   tools.push(
@@ -1383,11 +1395,21 @@ export function createStardewObservationTools(
       description:
         "End this turn silently when there is nothing to say and no work left in hand: waiting for a plan to settle, watching the world change, or simply having no line worth a bubble. Call it instead of a gesture used as a placeholder - `stardew_express_emote` is for an emotion the body should really show, not for keeping quiet. It takes no arguments, touches no game state, sends nothing to the game, and the turn ends as soon as it returns; the next turn still starts by itself when a fact or the player asks for one.",
       parameters: Type.Object({}, { additionalProperties: false }),
-      execute: async () => ({
-        content: [{ type: "text" as const, text: SILENT_TURN_CLOSED }],
-        details: { closed: true, reasonCode: SILENT_TURN_CLOSED },
-        terminate: true,
-      }),
+      execute: async () => {
+        // THE OPENER DECIDES, and the answer says which case this is: measured 396fd97f, this returned `terminate: true` on
+        // a turn the player had just opened, and the opening reply was never spoken.
+        if (!silentEndingEndsTurn(expressionTurnGate))
+          return {
+            content: [{ type: "text" as const, text: SILENT_TURN_OWES_THE_PLAYER }],
+            details: { closed: false, reasonCode: SILENT_TURN_OWES_THE_PLAYER },
+            terminate: false,
+          };
+        return {
+          content: [{ type: "text" as const, text: SILENT_TURN_CLOSED }],
+          details: { closed: true, reasonCode: SILENT_TURN_CLOSED },
+          terminate: true,
+        };
+      },
     }),
   );
   // constant mount; readiness re-checked at execution
