@@ -193,15 +193,27 @@ export type HostWakeReason = (typeof HOST_WAKE_REASONS)[number];
  * </p>
  */
 /**
- * How long one published companion status stays true, in milliseconds.
+ * How long each published state stays true, in milliseconds.
  *
  * <p>
- * Twenty seconds, and it is PUBLISHED rather than assumed: the Mod's capsule uses this number - not a constant of its
- * own - as its staleness bound, so the sender and the receiver cannot disagree about when a state has stopped being a
- * fact. Longer than any real turn's silence, short enough that a dead provider is visible inside one breath.
+ * MEASURED 2026-12-06 IN A REAL PAIRED RUN: the Host published `thinking` at 03:28:17 and the next frame arrived minutes
+ * later, because that is how long a model turn is silent. With one 20 s bound shared by every state, the capsule drew
+ * `attention / stale_heartbeat` over a turn that was still running - a red dot for a healthy companion, the mirror of the
+ * false green this channel exists to remove.
+ * </p>
+ * <p>
+ * So the lifetime is the SENDER's claim about its own state, and the two kinds of claim are not the same size. An
+ * IN-PROGRESS state is replaced by the turn that is still running, and must outlive the longest silence a real turn
+ * produces (40-120 s to a turn's first action, measured on this machine). A SErTLED state is a conclusion that stays true
+ * until a later frame contradicts it, and the Mod treats it as one instead of expiring it.
  * </p>
  */
-const COMPANION_STATUS_TTL_MS = 20_000;
+const COMPANION_STATUS_TTL_MS = Object.freeze({ inProgress: 120_000, settled: 20_000 });
+
+/** The states that describe something happening now, whose lifetime a running turn is expected to replace. */
+function isInProgressCompanionStatus(state: CompanionStatusState): boolean {
+  return state === "waiting_model" || state === "thinking" || state === "acting";
+}
 
 const PROVIDER_EMPTY_COMPLETION_ATTEMPTS = 3;
 
@@ -737,7 +749,9 @@ export class CompanionHostService {
           sequence: this.#companionStatusSequence,
           state,
           reasonKey,
-          ttlMs: COMPANION_STATUS_TTL_MS,
+          ttlMs: isInProgressCompanionStatus(state)
+            ? COMPANION_STATUS_TTL_MS.inProgress
+            : COMPANION_STATUS_TTL_MS.settled,
         }),
       );
     } catch {

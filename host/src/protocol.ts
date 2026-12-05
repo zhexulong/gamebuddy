@@ -2677,7 +2677,7 @@ function registrationName(item: unknown, index: number): string {
 }
 
 /** The companion status frame's own lifetime ceiling, in milliseconds; the same bound the Mod enforces. */
-export const COMPANION_STATUS_MAX_TTL_MS = 60_000;
+export const COMPANION_STATUS_MAX_TTL_MS = 120_000;
 
 /**
  * Whether a value is one of the six activity states a status frame may carry.

@@ -82,8 +82,8 @@ internal static class CompanionStatusProtocol
     /// <summary>How long a steady idle state is drawn in full before it folds down to a dot and her name.</summary>
     internal const int IdleCollapseMs = 4_000;
 
-    /// <summary>The frame's own ceiling: a state older than a minute is not a fact about now.</summary>
-    internal const int MaximumTtlMs = 60_000;
+    /// <summary>The frame's own ceiling: a state older than two minutes is not a fact about now.</summary>
+    internal const int MaximumTtlMs = 120_000;
 
     /// <summary>
     /// Whether this frame is one the board may apply, naming the field that drifted when it is not.
@@ -324,6 +324,10 @@ internal sealed class CompanionStatusBoard
         if (this.semanticState is null) return (CompanionDisplay.WaitingModel, string.Empty);
         switch (this.semanticState)
         {
+            // THE TWO CONCLUSIONS DO NOT EXPIRE. `provider_error` and `terminated` are what the Host decided, not a
+            // heartbeat it owes: they stay true until a later frame replaces them, and the half that can see a dead
+            // process is the physical one. Expiring them would relabel `the model refused` as `she is not answering` after
+            // two minutes, which is a different fact about a different owner.
             case CompanionStatusProtocol.ProviderError:
                 return (CompanionDisplay.Attention, CompanionStatusProtocol.ProviderErrorReason);
             case CompanionStatusProtocol.Terminated:
@@ -333,6 +337,9 @@ internal sealed class CompanionStatusBoard
             case CompanionStatusProtocol.Idle:
                 return (CompanionDisplay.Idle, string.Empty);
         }
+        // Everything left describes something HAPPENING NOW, and that claim has a lifetime the sender set. MEASURED
+        // 2026-12-06 in a real paired run: a turn is silent for minutes, so a receiver that used one short bound for every
+        // state drew `attention / stale_heartbeat` over a companion who was still thinking.
         if (nowMs > this.semanticExpiresAtMs)
             return (CompanionDisplay.Attention, CompanionStatusProtocol.StaleHeartbeatReason);
         return this.semanticState switch
@@ -354,6 +361,23 @@ internal sealed class CompanionStatusBoard
 /// </summary>
 internal static class CompanionStatusCopy
 {
+    /// <summary>
+    /// The five folded names, as the plan and the run artifacts spell them.
+    ///
+    /// <para>
+    /// A recorded state has to be greppable against the design and the wire, so the folded vocabulary is spelled ONCE, here,
+    /// rather than derived from a C# enum whose own spelling (`WaitingModel`) is a third one. A run line that said
+    /// `waitingmodel` would be the same fact in a second shape, which is exactly what a reader cannot compare.
+    /// </para>
+    /// </summary>
+    internal static string FoldName(CompanionDisplay display) => display switch
+    {
+        CompanionDisplay.Connecting => "connecting",
+        CompanionDisplay.WaitingModel => "waiting_model",
+        CompanionDisplay.Idle => "idle",
+        CompanionDisplay.Busy => "busy",
+        _ => "attention",
+    };
     /// <summary>
     /// The one line the capsule shows.
     ///
