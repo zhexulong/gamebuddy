@@ -187,6 +187,8 @@ public sealed class WarpSourceAdmissionTests
         string? text = null;
         string? choice = null;
         BridgeNavigationDestinationSelector? destination = null;
+        bool? clearPathWeeds = null;
+        int? maxPathClears = null;
 
         foreach (FarmhandActionArgument argument in descriptor.Arguments)
         {
@@ -220,6 +222,8 @@ public sealed class WarpSourceAdmissionTests
                 case "text": text = scalar; break;
                 case "choice": choice = scalar; break;
                 case "destination": destination = new BridgeNavigationDestinationSelector("label", "Farm", null); break;
+                case "clearPathWeeds": clearPathWeeds = true; break;
+                case "maxPathClears": maxPathClears = int.Parse(scalar); break;
                 default:
                     throw new Xunit.Sdk.XunitException(
                         $"{descriptor.Postcondition}: argument '{argument.Name}' is not a coordinate and this test has "
@@ -251,6 +255,8 @@ public sealed class WarpSourceAdmissionTests
             Text = text,
             Choice = choice,
             Destination = destination,
+            ClearPathWeeds = clearPathWeeds,
+            MaxPathClears = maxPathClears,
         };
     }
 

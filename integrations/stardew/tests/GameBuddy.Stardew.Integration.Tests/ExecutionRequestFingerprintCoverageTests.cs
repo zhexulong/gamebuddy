@@ -173,6 +173,8 @@ public sealed class ExecutionRequestFingerprintCoverageTests
         string? choice = null;
         string? text = null;
         BridgeNavigationDestinationSelector? destination = null;
+        bool? clearPathWeeds = null;
+        int? maxPathClears = null;
 
         foreach (FarmhandActionArgument argument in descriptor.Arguments)
         {
@@ -199,6 +201,8 @@ public sealed class ExecutionRequestFingerprintCoverageTests
                 case "choice": choice = First(argument, "confirm"); break;
                 case "text": text = "hello farm"; break;
                 case "destination": destination = new BridgeNavigationDestinationSelector("label", "Farm", null); break;
+                case "clearPathWeeds": clearPathWeeds = true; break;
+                case "maxPathClears": maxPathClears = 4; break;
                 default:
                     throw new XunitException(
                         $"{descriptor.Postcondition}: argument '{argument.Name}' exists in the registry but this file "
@@ -230,6 +234,8 @@ public sealed class ExecutionRequestFingerprintCoverageTests
             Choice = choice,
             Text = text,
             Destination = destination,
+            ClearPathWeeds = clearPathWeeds,
+            MaxPathClears = maxPathClears,
         };
     }
 
@@ -267,6 +273,7 @@ public sealed class ExecutionRequestFingerprintCoverageTests
     {
         _ when type == typeof(float?) => (current is float coordinate ? coordinate : 0f) + 1f,
         _ when type == typeof(int?) => (current is int number ? number : 0) + 1,
+        _ when type == typeof(bool?) => !(current is bool flag && flag),
         _ when type == typeof(string) => (string?)current + "_other",
         _ when type == typeof(BridgeNavigationDestinationSelector) =>
             (BridgeNavigationDestinationSelector)current! with

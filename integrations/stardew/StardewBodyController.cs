@@ -273,7 +273,7 @@ internal sealed partial class StardewBodyController
                 return null;
             if (ClearingEvidence.DescribeFirstStep(step, resolution.KindAt) is not { } evidence)
                 return null;
-            return new ClearStepOffer(step, evidence);
+            return new ClearStepOffer(step, evidence, ClearingEvidence.DescribeClearChain(resolution.Plan, resolution.KindAt));
         }
         catch
         {
@@ -284,7 +284,67 @@ internal sealed partial class StardewBodyController
     }
 
     /// <summary>What opens a route the engine cannot walk: the first clear, as the receipt names it.</summary>
-    internal sealed record ClearStepOffer(FirstClearStep Step, string Evidence);
+    internal sealed record ClearStepOffer(FirstClearStep Step, string Evidence, string? Chain = null);
+
+    /// <summary>The chain a walk authorised to clear its own route would cut, each tile with the catalogue's ruling on it.</summary>
+    /// <param name="Chain">The clearing search's own tiles, in its own order, each with what stands there and the decision.</param>
+    /// <param name="Evidence">The same chain as the receipt carries it (`clear_chain=kind@x,y,...`), or null when there is none.</param>
+    internal sealed record PathClearance(IReadOnlyList<PathClearStep> Chain, string? Evidence);
+
+    /// <summary>
+    /// The clearing chain for <paramref name="target"/>, with each tile's permission decided by
+    /// <see cref="PathClearancePolicy"/> over the live occupant and the catalogue's own declarations.
+    ///
+    /// <para>
+    /// ONE RESOLUTION for three statements that must agree: the tiles the search says stand in the way, the occupancy each
+    /// of those tiles really holds (`OccupantAt`, the same walk the plan was priced from), and the ruling the action surface
+    /// gives that occupant. A caller that re-derived any of the three would be a second authority over the same route.
+    /// </para>
+    /// <para>
+    /// <paramref name="actionAdvertised"/> is the capability set, supplied by the caller that holds it: a walk may not
+    /// clear with an action this session has withdrawn, and the body controller does not read the capability publication -
+    /// it is told. A non-permitted tile is kept IN the chain rather than dropped: the caller has to be told which tile
+    /// stopped it and why, in the words of the declaration that refused.
+    /// </para>
+    /// </summary>
+    internal PathClearance? ResolvePathClearance(Farmer localPlayer, Vector2 target, bool actionAdvertised)
+    {
+        try
+        {
+            if (ResolveClearingToReach(localPlayer, target) is not { } resolution)
+                return null;
+            ClearingPlan plan = resolution.Plan;
+            if (!plan.Reachable || plan.Clear.Count == 0)
+                return null;
+
+            var chain = new List<PathClearStep>(plan.Clear.Count);
+            foreach ((int x, int y) in plan.Clear)
+            {
+                // The OCCUPANT's own name, not the cost table's kind: the declarations a policy asks are keyed by what the
+                // game calls the thing on the tile (`weed`, `twig`, `stone`), and a `quarry_boulder` priced as a `rock` is
+                // exactly the pair that must not be confused here.
+                string kind = resolution.KindAt((x, y)) ?? TileOccupantKind.None;
+                Occupancy? occupancy = localPlayer.currentLocation is { } location
+                    ? OccupantAt(location, localPlayer, new Vector2(x, y))
+                    : null;
+                string occupant = occupancy?.Occupant ?? kind;
+                IReadOnlyList<FarmhandClearingOffer> clearers = ClearingActionSurface.ClearersOf(occupant, FarmhandActionCatalog.Registrations);
+                chain.Add(new PathClearStep(
+                    x,
+                    y,
+                    occupant,
+                    PathClearancePolicy.Decide(occupant, occupancy?.StaminaCharge, actionAdvertised, clearers: clearers)));
+            }
+
+            return new PathClearance(chain, ClearingEvidence.DescribeClearChain(plan, resolution.KindAt));
+        }
+        catch
+        {
+            // A derived answer must never break the walk it advises: no clearance is the same refusal this walk gave
+            // before any authorisation existed.
+            return null;
+        }
+    }
 
     /// <summary>
     /// The named refusal for "walked to the blocker and it is still there".
@@ -334,7 +394,6 @@ internal sealed partial class StardewBodyController
             refusal = $"{offer.Evidence};clear_step_walk=no_step";
             return null;
         }
-
         (int X, int Y) actor = ((int)localPlayer.Tile.X, (int)localPlayer.Tile.Y);
         if (approach == actor)
         {
@@ -853,7 +912,10 @@ internal sealed partial class StardewBodyController
             this.Fail(
                 ClearStepBlockedReasonCode,
                 $"tile={FormatTile(currentTile)};requested={FormatTile(arrived.Requested.TargetTile)};clear_step_walk=arrived;blocker={arrived.BlockerTile.X},{arrived.BlockerTile.Y};{fresh!.Evidence}"
-                    + (blockerFacts.Length == 0 ? string.Empty : $";{blockerFacts}"));
+                    + (blockerFacts.Length == 0 ? string.Empty : $";{blockerFacts}")
+                    // THE WHOLE CHAIN, from the search that computed it: this refusal has walked to its first tile, and the
+                    // tiles after it are the route's own next steps in the order the planner produced them.
+                    + (fresh.Chain is { Length: > 0 } chain ? $";{chain}" : string.Empty));
             return;
         }
 

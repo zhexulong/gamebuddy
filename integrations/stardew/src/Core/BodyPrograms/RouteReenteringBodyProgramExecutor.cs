@@ -228,6 +228,8 @@ public sealed class RouteReenteringBodyProgramExecutor : IBodyProgramNodeExecuto
         string? emote = null;
         string? direction = null;
         BridgeNavigationDestinationSelector? destination = null;
+        bool? clearPathWeeds = null;
+        int? maxPathClears = null;
         // Admission validates the KIND of every canonical value, not that an integer fits the wire's
         // int32 members, and an argument that silently fails to project is not a refusal: the handler
         // reads `?? 0` and acts on slot 0. So an out-of-range integer fails the whole projection closed
@@ -270,6 +272,15 @@ public sealed class RouteReenteringBodyProgramExecutor : IBodyProgramNodeExecuto
                 // the silent downgrade the refusal codes exist to make impossible.
                 case "charge" when value.Kind == BodyProgramArgumentKind.Integer && long.TryParse(value.CanonicalValue, out long parsedCharge):
                     charge = (int)parsedCharge;
+                    break;
+                // The walk's explicit authorisation, and the ceiling that bounds it. A `guard` the plan carries and the
+                // executor drops is the silent-drop shape `equip_tool`'s `tool` case exists for - and here the silent
+                // version is a walk with no permission to clear, which reads as a map with no route.
+                case "maxPathClears" when value.Kind == BodyProgramArgumentKind.Integer && long.TryParse(value.CanonicalValue, out long parsedMaxPathClears):
+                    maxPathClears = (int)parsedMaxPathClears;
+                    break;
+                case "clearPathWeeds" when value.Kind == BodyProgramArgumentKind.Boolean && bool.TryParse(value.CanonicalValue, out bool parsedClearPathWeeds):
+                    clearPathWeeds = parsedClearPathWeeds;
                     break;
                 case "expectedSkill" when value.Kind == BodyProgramArgumentKind.Integer && long.TryParse(value.CanonicalValue, out long parsedExpectedSkill):
                     expectedSkill = (int)parsedExpectedSkill;
@@ -330,6 +341,13 @@ public sealed class RouteReenteringBodyProgramExecutor : IBodyProgramNodeExecuto
             return false;
         }
 
+        if (clearPathWeeds is null && canonicalArguments.ContainsKey("clearPathWeeds"))
+        {
+            request = null;
+            reasonCode = "invalid_clear_path_weeds";
+            return false;
+        }
+
         request = new BridgeExecutionRequest(
             requestId,
             idempotencyKey,
@@ -344,6 +362,8 @@ public sealed class RouteReenteringBodyProgramExecutor : IBodyProgramNodeExecuto
                 ColorSelection = colorSelection,
                 Quantity = quantity,
                 Charge = charge,
+                ClearPathWeeds = clearPathWeeds,
+                MaxPathClears = maxPathClears,
                 ExpectedSkill = expectedSkill,
                 ExpectedLevel = expectedLevel,
                 Tool = tool,

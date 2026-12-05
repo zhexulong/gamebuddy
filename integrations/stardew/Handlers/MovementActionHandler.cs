@@ -21,7 +21,9 @@ internal sealed class MovementActionHandler : IFarmhandActionHandler
             "move_to_tile" => this.executions.RequestLocalMove(
                 request.RequestId,
                 new Vector2(request.Args.X ?? 0, request.Args.Y ?? 0),
-                request.DeadlineMs),
+                request.DeadlineMs,
+                clearPathWeeds: request.Args.ClearPathWeeds == true,
+                maxPathClears: request.Args.MaxPathClears),
 
             // ride_minecart is its own action: x,y is the minecart STATION tile
             // and the declared expectedTargetId names one advertised ride.

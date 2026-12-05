@@ -2437,7 +2437,12 @@ private static bool IsValidBodyProgramEvent(BridgeBodyProgramEvent? @event) => @
 
     public static string[]? ExecutionArgumentProperties(string? action) => action switch
     {
-            "move_to_tile" or "enter_exit" => new[] { "x", "y" },
+            // `move_to_tile` names the tile and, when the caller wants it, the permission for the walk to cut the weeds
+            // the clearing search finds on its own route. Both clearing names are on the wire list because the parser
+            // reads only the names listed here; the catalogue's own `ResolvedAtExecution` rows are what make them
+            // optional, so a walk that says nothing carries exactly the two coordinates it always did.
+            "move_to_tile" => new[] { "x", "y", "clearPathWeeds", "maxPathClears" },
+            "enter_exit" => new[] { "x", "y" },
             // till_soil names the tile AND the tool charge one native use covers. `charge` is required rather than
             // optional: `BodyProgramVerifier.ArgumentsMatch` demands exact arity, so an optional argument is not
             // expressible, and `0` is the spelling for "this tile only".

@@ -257,6 +257,7 @@ public sealed class BodyProgramArgumentProjectionTests
     private static BodyProgramCanonicalValue CanonicalValue(FarmhandActionArgument declared) => declared.Type switch
     {
         "integer" => new BodyProgramCanonicalValue(BodyProgramArgumentKind.Integer, IntegerSentinel.ToString(System.Globalization.CultureInfo.InvariantCulture)),
+        "boolean" => new BodyProgramCanonicalValue(BodyProgramArgumentKind.Boolean, "true"),
         "string" => new BodyProgramCanonicalValue(BodyProgramArgumentKind.String, StringSentinelPrefix + declared.Name),
         "destination_selector" => new BodyProgramCanonicalValue(BodyProgramArgumentKind.DestinationSelector, null, new BodyProgramDestinationSelector("label", DestinationLabel, null)),
         _ => throw new InvalidOperationException($"The projection tests have no canonical value for declared argument type `{declared.Type}`; extend them rather than letting the argument go uncovered."),
@@ -266,6 +267,7 @@ public sealed class BodyProgramArgumentProjectionTests
     private static object? ExpectedValue(PropertyInfo wireMember, FarmhandActionArgument declared, string argumentName) => declared.Type switch
     {
         "integer" => wireMember.PropertyType == typeof(float?) ? IntegerSentinel : (object)(int?)IntegerSentinel,
+        "boolean" => (bool?)true,
         "string" => StringSentinelPrefix + argumentName,
         "destination_selector" => new BridgeNavigationDestinationSelector("label", DestinationLabel, null),
         _ => throw new InvalidOperationException($"The projection tests have no expected wire value for declared argument type `{declared.Type}`."),

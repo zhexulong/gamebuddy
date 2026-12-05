@@ -3173,6 +3173,12 @@ this.navigationApproachNative is null && this.navigationLifecycleTestAuthorizati
         bool terminal = state is ExecutionState.Succeeded or ExecutionState.Failed or ExecutionState.Cancelled or ExecutionState.Invalidated or ExecutionState.Expired or ExecutionState.Uncertain;
         if (terminal)
             this.slots.Active.Clear();
+        // THE AUTHORISED CLEAR, taken here because this is the one point where the walk has released the body: the failure it
+        // answers is `clear_step_blocked`, whose whole subject is the blocker the walk reached. Its cut is a real execution
+        // and its resume is a real walk, so the move this receipt belongs to keeps reporting hops rather than stopping at a
+        // refusal the caller already paid to avoid.
+        if (state == ExecutionState.Failed && this.TryContinueAuthorizedPathClear(specification, state, reasonCode))
+            return;
         string? refusalHint = state is ExecutionState.Failed or ExecutionState.Cancelled
             ? ClearingEvidence.DescribeRouteHint(evidence)
             : null;

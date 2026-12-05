@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using FluentAssertions;
+using GameBuddy.Stardew.Core;
 using GameBuddy.Stardew.Core.Models;
 using GameBuddy.Stardew.Core.Policy;
 using GameBuddy.Stardew.Navigation;
@@ -59,6 +60,9 @@ public sealed class DeclaredArgumentAcceptanceTests
         return argument.Type switch
         {
             "integer" => argument.Name == "slot" ? "0" : "1",
+            // A boolean has two values and both are legal: presence is the fact it carries, and `true` is the one a
+            // caller that asked for something sends.
+            "boolean" => "true",
             "string" => argument.Name switch
             {
                 // The EXACT pin, when the action declares one. Invisible in the declared type.
@@ -101,6 +105,14 @@ public sealed class DeclaredArgumentAcceptanceTests
             {
                 "quantity" => new[] { "0" },    // nothing may ask for zero units
                 "slot" => new[] { "99999" },    // far outside MaximumInventorySlot
+                // How many tiles one authorised walk may cut: the floor is the permission itself, so zero says
+                // "asked for room to clear and asked for none", and the ceiling is the policy's own. Both halves come
+                // from the declaration the acceptance layer reads rather than from a number written here.
+                "maxPathClears" => new[]
+                {
+                    "0",
+                    (PathClearancePolicy.MaximumClears + 1).ToString(System.Globalization.CultureInfo.InvariantCulture),
+                },
                 // The charge ladder is a TWO-SIDED bound, so both halves are violated here; the numbers come from
                 // the facts the acceptance layer reads rather than from this file.
                 "charge" => new[]
@@ -167,6 +179,8 @@ public sealed class DeclaredArgumentAcceptanceTests
         int? expectedSkill = null;
         int? expectedLevel = null;
         int? charge = null;
+        bool? clearPathWeeds = null;
+        int? maxPathClears = null;
         BridgeNavigationDestinationSelector? destination = null;
 
         foreach ((string name, string value) in declared)
@@ -195,6 +209,8 @@ public sealed class DeclaredArgumentAcceptanceTests
                 case "expectedSkill": expectedSkill = int.Parse(effective); break;
                 case "expectedLevel": expectedLevel = int.Parse(effective); break;
                 case "charge": charge = int.Parse(effective); break;
+                case "clearPathWeeds": clearPathWeeds = bool.Parse(effective); break;
+                case "maxPathClears": maxPathClears = int.Parse(effective); break;
                 case "destination":
                     // The only label-shaped combination the converter accepts carries the label
                     // and no ref; the invalid case sends both.
@@ -233,6 +249,8 @@ public sealed class DeclaredArgumentAcceptanceTests
             ExpectedSkill = expectedSkill,
             ExpectedLevel = expectedLevel,
             Charge = charge,
+            ClearPathWeeds = clearPathWeeds,
+            MaxPathClears = maxPathClears,
             Destination = destination,
             // A descriptor declaring a scene binding must receive a well-formed one: the
             // acceptance layer validates it as its own contract member, so omitting it fails
@@ -347,6 +365,11 @@ public sealed class DeclaredArgumentAcceptanceTests
         declarations.Should().NotBeEmpty();
 
         List<string> uncovered = declarations
+            // A BOOLEAN DECLARES NO RULE TO VIOLATE: both of its values are legal, and the fact it carries is presence
+            // (which `HasExactArgumentShape` enforces and `DeclaredArguments_AreAcceptedByTheAcceptanceLayer` proves).
+            // The exemption is by TYPE rather than by argument name, so a boolean added tomorrow is covered by the same
+            // sentence instead of appearing here as a new hole.
+            .Where(d => d.Argument.Type != "boolean")
             .Where(d => InvalidValuesFor(d.Descriptor, d.Argument).Count == 0)
             .Select(d => d.ActionId + "." + d.Argument.Name)
             .ToList();

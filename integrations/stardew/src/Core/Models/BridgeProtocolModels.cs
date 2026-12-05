@@ -1560,6 +1560,21 @@ public sealed class BridgeExecutionArgs
     /// read and which it refuses by name.</summary>
     public int? Charge { get; init; }
 
+    /// <summary>
+    /// Whether a walk may cut the weeds on its OWN route.
+    ///
+    /// <para>
+    /// Absent means no: the walk stays non-destructive and a route closed by a weed is refused with `clear_step_blocked`,
+    /// exactly as before this argument existed. What the permission COVERS is not stated here - it is
+    /// <see cref="GameBuddy.Stardew.Core.PathClearancePolicy"/>'s reading of the catalogue's own `Clears` row for
+    /// `cut_weeds`, so a second list of "harmless occupants" cannot exist beside it.
+    /// </para>
+    /// </summary>
+    public bool? ClearPathWeeds { get; init; }
+
+    /// <summary>How many tiles one authorised walk may cut. Absent means the policy's default; the ceiling is its own.</summary>
+    public int? MaxPathClears { get; init; }
+
     [JsonExtensionData]
     public Dictionary<string, JsonElement>? AdditionalProperties { get; init; }
 }

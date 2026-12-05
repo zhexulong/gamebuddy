@@ -1,4 +1,5 @@
 using System.Globalization;
+using System.Linq;
 using Microsoft.Xna.Framework;
 using StardewModdingAPI;
 using StardewValley;
@@ -60,7 +61,7 @@ internal sealed partial class ExecutionManager
         $"reached={(actor == requested ? "requested" : "adjacent")};requested={requested.X},{requested.Y};"
         + $"actor={actor.X},{actor.Y};within_range_of_request={(withinRangeOfRequest ? "true" : "false")}";
 
-    public LocalExecutionReceipt RequestLocalMove(string requestId, Vector2 targetTile, long? requestedDeadlineMs = null, bool allowAdjacentArrival = false)
+    public LocalExecutionReceipt RequestLocalMove(string requestId, Vector2 targetTile, long? requestedDeadlineMs = null, bool allowAdjacentArrival = false, bool clearPathWeeds = false, int? maxPathClears = null)
     {
         if (this.receiptsByRequestId.TryGetValue(requestId, out LocalExecutionReceipt? existing))
             return existing;
@@ -159,8 +160,7 @@ internal sealed partial class ExecutionManager
         }
 
         (int X, int Y) requestedTile = ((int)targetTile.X, (int)targetTile.Y);
-        (int X, int Y) actorTile = ((int)Game1.player.Tile.X, (int)Game1.player.Tile.Y);
-        bool withinRangeOfRequest = IsWithinRangeOfRequest(requestedTile, Game1.player);
+        (int X, int Y) actorTile = ((int)Game1.player.Tile.X, (int)Game1.player.Tile.Y);        bool withinRangeOfRequest = IsWithinRangeOfRequest(requestedTile, Game1.player);
         if (StardewBodyController.IsArrivalDelta(
             Math.Abs(actorTile.X - (int)effectiveTarget.X),
             Math.Abs(actorTile.Y - (int)effectiveTarget.Y),
@@ -185,7 +185,12 @@ internal sealed partial class ExecutionManager
                     + (stoodAsideFor.Refused ? $";stood_aside_for={stoodAsideFor.Format()}" : string.Empty));
         }
 
-        LocalMoveSpec specification = new(executionId, requestId, effectiveTarget, adjacentArrival, this.revision, this.tick + deadlineTicks, deadlineMs);
+        // THE AUTHORISATION, RESOLVED ONCE. An absent `maxPathClears` means the policy's own default and an absent
+        // `clearPathWeeds` means none at all: a walk that cleared by default would be a destructive decision nobody made.
+        int pathClearBudget = !clearPathWeeds
+            ? 0
+            : Math.Clamp(maxPathClears ?? PathClearancePolicy.DefaultMaximumClears, 1, PathClearancePolicy.MaximumClears);
+        LocalMoveSpec specification = new(executionId, requestId, effectiveTarget, adjacentArrival, this.revision, this.tick + deadlineTicks, deadlineMs, ClearPathWeeds: pathClearBudget > 0, MaxPathClears: pathClearBudget);
         this.slots.Active.Assign(specification);
         if (!this.controller.TryStart(specification, Game1.player, this.tick, out string reasonCode, out string? startEvidence, out string? startHint))
         {
@@ -194,6 +199,8 @@ internal sealed partial class ExecutionManager
                 && clearEvidence is not null)
             {
                 string clearAcceptedEvidence = $"route_revision={specification.RouteRevision};requested={FormatTile(targetTile)};clear_step_approach=true;{clearEvidence}";
+                if (pathClearBudget > 0 && this.ArmPathClearance(specification, effectiveTarget, out string? authorised))
+                    clearAcceptedEvidence += $";path_clear_authorised=true;{authorised}";
                 return this.RememberTerminal(requestId, executionId, ExecutionState.Accepted, "accepted", clearAcceptedEvidence);
             }
 
@@ -213,6 +220,178 @@ internal sealed partial class ExecutionManager
     /// <summary>The refusal a placement with no reachable standing tile reports, and nothing else does.</summary>
     internal const string NoReachableApproachReasonCode = "no_reachable_approach";
 
+    /// <summary>
+    /// One authorised walk's clearing chain: the spec of the walk that is running, the search's own chain, and how many of
+    /// its tiles this request has already cut.
+    ///
+    /// <para>
+    /// THE HOP COUNT IS THE RECEIPT'S SUBJECT, not a counter for its own sake: every cut is a separate `cut_weeds`
+    /// execution with its own request and its own terminal, and the walk that follows it names where in the chain it stands.
+    /// When the chain's next tile is not one the catalogue permits, the walk stops and refuses with `clear_step_blocked`
+    /// carrying the whole chain - so "which tile stopped it" is answered by the chain plus the hop, never by a guess.
+    /// </para>
+    /// </summary>
+    /// <param name="Walk">The spec of the walk currently running for this request (the original or a later hop's).</param>
+    /// <param name="Chain">The clearing search's chain, each tile with the catalogue's ruling.</param>
+    /// <param name="NextHop">How many of the chain's tiles this request has already cut.</param>
+    /// <param name="RootRequestId">The request the caller made, which every hop and every cut names.</param>
+    internal sealed record PathClearLeg(LocalMoveSpec Walk, IReadOnlyList<PathClearStep> Chain, int NextHop, string RootRequestId);
+
+    private PathClearLeg? pendingPathClear;
+
+    /// <summary>
+    /// The chain this authorised walk may cut, recorded before the walk to `stand_at` starts so the arrival that finds the
+    /// first blocker already knows what it is allowed to do about it.
+    ///
+    /// False means the walk is authorised in name only: no chain resolved, or no tile of it the catalogue permits. The
+    /// caller still walks - it just cannot cut - and the refusal it eventually gives says why, in the declaration's words.
+    /// </summary>
+    private bool ArmPathClearance(LocalMoveSpec specification, Vector2 requested, out string? evidence)
+    {
+        evidence = null;
+        if (this.controller.ResolvePathClearance(Game1.player, requested, this.PathClearAdvertised()) is not { } clearance)
+            return false;
+        this.pendingPathClear = new PathClearLeg(specification, clearance.Chain, 0, specification.RequestId);
+        evidence = $"clear_chain_steps={clearance.Chain.Count};clear_chain_permitted={clearance.Chain.Count(step => step.Decision.Permitted)};max_path_clears={specification.MaxPathClears}"
+            + (clearance.Evidence is { Length: > 0 } chain ? $";{chain}" : string.Empty);
+        return true;
+    }
+
+    /// <summary>Whether this session can dispatch the one action a path clear is allowed to use.</summary>
+    private bool PathClearAdvertised() =>
+        this.capabilityPublicationProvider().CapabilitySet.AllowsExecutionAction(PathClearancePolicy.Action);
+
+    /// <summary>
+    /// The arrival that found its blocker still standing, and the one thing an authorisation buys: a real `cut_weeds` for
+    /// THIS tile and a fresh walk, while the chain lasts.
+    ///
+    /// <para>
+    /// THE CUT IS A REAL EXECUTION, not an edit. `RequestLocalCutWeeds` mints its own request, its own execution id and its
+    /// own terminal, and the tile is only "cleared" because that receipt says `succeeded` after the swing removed the weed
+    /// from the object layer - so the count of cut tiles and the count of `cut_weeds` receipts are one number rather than
+    /// two that could drift. A cut that does not succeed leaves the walk's own `clear_step_blocked` standing, with the
+    /// chain attached.
+    /// </para>
+    /// <para>
+    /// The actor is adjacent by construction here: the walk this answers was to the blocker's own `stand_at`, which is where
+    /// a native swing reaches from, so the cut runs on this tick and its coins land before the next walk starts.
+    /// </para>
+    /// </summary>
+    private bool TryContinueAuthorizedPathClear(LocalMoveSpec specification, ExecutionState state, string reasonCode)
+    {
+        if (this.pendingPathClear is not { } leg)
+            return false;
+        if (leg.Walk.ExecutionId != specification.ExecutionId)
+            return false;
+        if (state != ExecutionState.Failed || !string.Equals(reasonCode, PathClearancePolicy.RefusalCode, StringComparison.Ordinal))
+        {
+            this.pendingPathClear = null;
+            return false;
+        }
+        if (leg.NextHop >= leg.Chain.Count || leg.NextHop >= specification.MaxPathClears)
+        {
+            this.pendingPathClear = null;
+            return false;
+        }
+
+        PathClearStep step = leg.Chain[leg.NextHop];
+        if (!step.Decision.Permitted)
+        {
+            // The catalogue said no. The walk's own `clear_step_blocked` is the answer, and the reason travels with it.
+            this.pendingPathClear = null;
+            this.RememberTerminal(
+                specification.RequestId,
+                specification.ExecutionId,
+                ExecutionState.Failed,
+                PathClearancePolicy.RefusalCode,
+                $"path_clear_refused={step.Decision.Reason};blocker={step.Describe()};hop={leg.NextHop};"
+                    + $"clear_chain={string.Join(",", leg.Chain.Select(entry => entry.Describe()))}");
+            return true;
+        }
+
+        int hop = leg.NextHop + 1;
+        string cutRequestId = $"{leg.RootRequestId}~pathclear{hop.ToString(CultureInfo.InvariantCulture)}";
+        LocalExecutionReceipt cut = this.RequestLocalCutWeeds(
+            cutRequestId,
+            Game1.player.CurrentToolIndex,
+            step.X,
+            step.Y,
+            string.Empty,
+            specification.DeadlineMs);
+        if (cut.State != ExecutionState.Succeeded)
+        {
+            this.pendingPathClear = null;
+            this.RememberTerminal(
+                specification.RequestId,
+                specification.ExecutionId,
+                ExecutionState.Failed,
+                PathClearancePolicy.RefusalCode,
+                $"path_clear_cut={cut.State.ToWireValue()}:{cut.ReasonCode};blocker={step.Describe()};cut_request={cutRequestId};hop={leg.NextHop}");
+            return true;
+        }
+
+        this.pendingPathClear = leg with { NextHop = hop };
+        string resumed;
+        if (this.TryResumeWalkAfterClear(specification, leg, hop, out resumed))
+        {
+            this.RememberTerminal(
+                specification.RequestId,
+                specification.ExecutionId,
+                ExecutionState.Accepted,
+                "path_clear_cut",
+                $"cut={step.Describe()};cut_request={cutRequestId};hop={hop.ToString(CultureInfo.InvariantCulture)};{resumed}");
+            return true;
+        }
+
+        this.pendingPathClear = null;
+        this.RememberTerminal(
+            specification.RequestId,
+            specification.ExecutionId,
+            ExecutionState.Accepted,
+            "path_clear_cut",
+            $"cut={step.Describe()};cut_request={cutRequestId};hop={hop.ToString(CultureInfo.InvariantCulture)};{resumed}");
+        return true;
+    }
+
+    /// <summary>
+    /// The walk the cut buys: started under a DERIVED request, because the caller's own request already holds a receipt for
+    /// the leg that just ended and a second start under the same id would read as a replay of it.
+    ///
+    /// The same two-step start the caller's move took - a plain walk, and the walk to the next blocker's `stand_at` when the
+    /// engine still has no route - because after a cut the route may be open or may hold another tile, and both are this
+    /// request's business. False means the road is still closed and the caller is told so with the chain attached.
+    /// </summary>
+    private bool TryResumeWalkAfterClear(LocalMoveSpec specification, PathClearLeg leg, int hop, out string evidence)
+    {
+        string hopText = hop.ToString(CultureInfo.InvariantCulture);
+        LocalMoveSpec resumed = specification with
+        {
+            ExecutionId = Guid.NewGuid().ToString("N"),
+            RequestId = $"{leg.RootRequestId}~hop{hopText}",
+            RouteRevision = this.revision + 1,
+        };
+        this.slots.Active.Assign(resumed);
+        if (this.controller.TryStart(resumed, Game1.player, this.tick, out string reasonCode, out string? reasonEvidence, out string? hint))
+        {
+            this.pendingPathClear = leg with { Walk = resumed, NextHop = hop };
+            evidence = $"resumed=true;route_revision={resumed.RouteRevision}";
+            return true;
+        }
+
+        if (reasonCode == StardewBodyController.NoNativePathReasonCode
+            && this.controller.TryStartClearApproach(resumed, Game1.player, this.tick, out string? clearEvidence)
+            && clearEvidence is not null)
+        {
+            this.pendingPathClear = leg with { Walk = resumed, NextHop = hop };
+            evidence = $"resumed=true;clear_step_approach=true;{clearEvidence}";
+            return true;
+        }
+
+        this.slots.Active.Clear();
+        evidence = $"resumed=false;{reasonCode};{reasonEvidence ?? "none"}"
+            + (hint is { Length: > 0 } kept ? $";hint={kept}" : string.Empty);
+        return false;
+    }
     /// <summary>
     /// The same verdict under the name an action that just asked "is this ground farmable" calls it: the tile is
     /// worth working, and there is nowhere legal to stand.

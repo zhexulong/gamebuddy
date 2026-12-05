@@ -88,6 +88,9 @@ public static class FarmhandArgumentBounds
     /// </summary>
     private const int MinimumColorSelection = 0;
 
+    /// <summary>The smallest number of tiles an authorised walk can be told to clear: one, i.e. the permission itself.</summary>
+    private const int MinimumPathClears = 1;
+
     /// <summary>The whole-number range this argument accepts, or null when it is not a bounded whole number.</summary>
     public static FarmhandIntegerArgumentBound? IntegerBound(
         FarmhandActionArgument argument,
@@ -102,6 +105,10 @@ public static class FarmhandArgumentBounds
         "expectedSkill" => new(MinimumExpectedSkill, MaximumExpectedSkill),
         "expectedLevel" => new(MinimumExpectedLevel, MaximumExpectedLevel),
         "colorSelection" => new(MinimumColorSelection, null),
+        // How many tiles ONE authorised walk may cut. The floor is one rather than zero: a ceiling of zero is what an
+        // absent authorisation already means, and a caller that asked for room to clear and then asked for none is two
+        // statements about one request. The ceiling is the policy's own, so the refusal and the walk cannot disagree.
+        "maxPathClears" => new(MinimumPathClears, PathClearancePolicy.MaximumClears),
         _ => null,
     };
 
@@ -195,6 +202,10 @@ public static class FarmhandExecutionAcceptance
         "expectedSkill" => args.ExpectedSkill.HasValue,
         "expectedLevel" => args.ExpectedLevel.HasValue,
         "charge" => args.Charge.HasValue,
+        // The two path-clearing arguments: an absence is the whole of "not asked for", so presence is the question and
+        // the value is judged separately by `IsValidArgumentValue`.
+        "clearPathWeeds" => args.ClearPathWeeds.HasValue,
+        "maxPathClears" => args.MaxPathClears.HasValue,
         _ => false,
     };
 
@@ -228,6 +239,8 @@ public static class FarmhandExecutionAcceptance
     bool expectedSkill = args.ExpectedSkill.HasValue;
     bool expectedLevel = args.ExpectedLevel.HasValue;
     bool charge = args.Charge.HasValue;
+    bool clearPathWeeds = args.ClearPathWeeds.HasValue;
+    bool maxPathClears = args.MaxPathClears.HasValue;
         return Presents(descriptor, "x", x)
             && Presents(descriptor, "y", y)
             && Presents(descriptor, "slot", slot)
@@ -248,7 +261,9 @@ public static class FarmhandExecutionAcceptance
         && Presents(descriptor, "choice", choice)
         && Presents(descriptor, "expectedSkill", expectedSkill)
         && Presents(descriptor, "expectedLevel", expectedLevel)
-        && Presents(descriptor, "charge", charge);
+        && Presents(descriptor, "charge", charge)
+            && Presents(descriptor, "clearPathWeeds", clearPathWeeds)
+            && Presents(descriptor, "maxPathClears", maxPathClears);
     }
 
     /// <summary>
@@ -282,6 +297,10 @@ public static class FarmhandExecutionAcceptance
         "expectedSkill" => IsWholeInRange(args.ExpectedSkill, Bound(argument, facts)),
         "expectedLevel" => IsWholeInRange(args.ExpectedLevel, Bound(argument, facts)),
         "quantity" => IsWholeInRange(args.Quantity, Bound(argument, facts)),
+        "maxPathClears" => IsWholeInRange(args.MaxPathClears, Bound(argument, facts)),
+        // A boolean admits both of its values: what the caller decided is `true` or `false`, and neither is out of range.
+        // Presence - not value - is the fact this argument carries, and `HasExactArgumentShape` is where it is read.
+        "clearPathWeeds" => true,
         // A container id is the published opaque identity `BuildContainerTargetId` mints. It is checked
         // with the same grammar as every other opaque id: a caller cannot address a container by naming a
         // tile instead, and the live re-resolution is what decides whether that id still names one.

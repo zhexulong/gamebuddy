@@ -913,7 +913,7 @@ public static partial class FarmhandActionCatalog
 
     public static readonly IReadOnlyList<FarmhandActionRegistration> Registrations = Array.AsReadOnly(new[]
     {
-        E("move_to_tile", "movement_navigation", FarmhandActionHandlerGroup.Movement, TileA(null, null, "native_action_postcondition", ("x","integer"),("y","integer"))),
+        E("move_to_tile", "movement_navigation", FarmhandActionHandlerGroup.Movement, MoveToTileA()),
         E("equip_tool", "body_tools", FarmhandActionHandlerGroup.ResourceTools, new FarmhandActionDescriptor(new[] { new FarmhandActionArgument("tool", "string", ToolEnum) }, new Dictionary<string, string>(), EmbodiedActorResource, "write", "native_action_postcondition", "Game1.player.CurrentToolIndex"), FarmhandActionLifecycle.Published, "toolSlots"),
         // Native 1.6 minecart travel is a distinct action, not a warp objective
         // family. Both the Mod's execution parser and FarmhandExecutionAcceptance
@@ -1804,6 +1804,41 @@ E("enter_exit", "movement_navigation", FarmhandActionHandlerGroup.Movement, Tran
     /// </summary>
     private static FarmhandActionDescriptor TileA(IReadOnlyDictionary<string,string>? facts = null, IReadOnlyList<FarmhandActionResourceTemplateClaim>? resources = null, string postcondition = "native_action_postcondition", params (string,string)[] args) =>
         Describe(facts, resources, postcondition, FarmhandTileSpace.CurrentMap, args);
+
+    /// <summary>
+    /// The one walk action's argument set: the tile, and the explicit authorisation to clear the weeds standing in the way
+    /// to it.
+    ///
+    /// <para>
+    /// THE AUTHORISATION IS DECLARED, not implied. A walk that cleared by default would be a destructive decision nobody
+    /// made - `clear_step_blocked` exists precisely so the caller decides - so `clearPathWeeds` is absent unless asked for,
+    /// and both it and <c>maxPathClears</c> are <see cref="FarmhandActionArgument.ResolvedAtExecution"/>: a request that
+    /// says nothing gets today's behaviour, and a request that says something is judged on what it said. The occupant the
+    /// permission covers is NOT stated here; it is <see cref="PathClearancePolicy"/>’s reading of
+    /// <c>cut_weeds</c>’ own <c>Clears</c> row, so the whitelist has one owner rather than two.
+    /// </para>
+    /// </summary>
+    private static FarmhandActionDescriptor MoveToTileA() =>
+        new(
+            new[]
+            {
+                new FarmhandActionArgument("x", "integer", TileSpace: FarmhandTileSpace.CurrentMap),
+                new FarmhandActionArgument("y", "integer", TileSpace: FarmhandTileSpace.CurrentMap),
+                new FarmhandActionArgument(
+                    "clearPathWeeds",
+                    "boolean",
+                    Description: "Optional. True authorises this walk to cut the weeds the clearing search names on its own route; absent or false keeps the walk non-destructive and it refuses clear_step_blocked instead.",
+                    ResolvedAtExecution: true),
+                new FarmhandActionArgument(
+                    "maxPathClears",
+                    "integer",
+                    Description: "Optional ceiling on how many tiles ONE authorised walk may cut; absent means one. Every cut is its own cut_weeds receipt, and the ceiling is clamped to the policy's maximum.",
+                    ResolvedAtExecution: true),
+            },
+            new Dictionary<string, string>(),
+            EmbodiedActorResource,
+            "write",
+            "native_action_postcondition");
 
     private static FarmhandActionDescriptor Describe(IReadOnlyDictionary<string,string>? facts, IReadOnlyList<FarmhandActionResourceTemplateClaim>? resources, string postcondition, FarmhandTileSpace? tileSpace, (string,string)[] args) =>
         new(args.Select(argument => new FarmhandActionArgument(

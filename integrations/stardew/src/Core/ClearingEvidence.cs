@@ -28,17 +28,42 @@ public static class ClearingEvidence
         if (!plan.Reachable || plan.Clear.Count == 0)
             return null;
 
+        return $"clear_to_reach={string.Join(",", Chain(plan, kindAt))};clear_tiles={plan.Clear.Count};clear_cost={plan.Cost}";
+    }
+
+    /// <summary>
+    /// The blocking chain a `clear_step_blocked` refusal carries: the search's own <see cref="ClearingPlan.Clear"/>, in the
+    /// search's own order, term by term.
+    ///
+    /// <para>
+    /// THE SAME LIST <see cref="Describe"/> renders, through the same <see cref="Chain"/>, because the two are one fact at
+    /// two sizes: the receipt of a refusal that has already walked to the first blocker names the whole idea it belongs to,
+    /// and a second renderer would let the chain and the price list disagree about the order the search produced. The order
+    /// IS the information - the first tile is the one a single walk gets to - so it is never re-sorted, de-duplicated or
+    /// re-derived from a straight line between the actor and the goal.
+    /// </para>
+    /// </summary>
+    public static string? DescribeClearChain(ClearingPlan plan, Func<(int X, int Y), string?> kindAt)
+    {
+        ArgumentNullException.ThrowIfNull(kindAt);
+        if (!plan.Reachable || plan.Clear.Count == 0)
+            return null;
+        return $"{PathClearancePolicy.ChainField}={string.Join(",", Chain(plan, kindAt))}";
+    }
+
+    /// <summary>
+    /// One tile per entry, `kind@x,y`, in the plan's order.
+    ///
+    /// A tile in the plan whose kind cannot be named would be a contradiction: the search only enters tiles it was given a
+    /// price for. Naming it `unknown` rather than guessing keeps the contradiction visible instead of hiding it behind a
+    /// plausible word.
+    /// </summary>
+    internal static IReadOnlyList<string> Chain(ClearingPlan plan, Func<(int X, int Y), string?> kindAt)
+    {
         var parts = new List<string>(plan.Clear.Count);
         foreach ((int x, int y) in plan.Clear)
-        {
-            string? kind = kindAt((x, y));
-            // A tile in the plan whose kind cannot be named would be a contradiction: the search only
-            // enters tiles it was given a price for. Naming it `<unknown>` rather than guessing keeps the
-            // contradiction visible instead of hiding it behind a plausible word.
-            parts.Add($"{kind ?? "unknown"}@{x},{y}");
-        }
-
-        return $"clear_to_reach={string.Join(",", parts)};clear_tiles={plan.Clear.Count};clear_cost={plan.Cost}";
+            parts.Add($"{kindAt((x, y)) ?? "unknown"}@{x},{y}");
+        return parts;
     }
 
     /// <summary>
