@@ -5,6 +5,7 @@ import { join } from "node:path";
 import test from "node:test";
 
 import {
+  captureModLog,
   deriveLoopVerdict,
   derivePairedVerdict,
   isPairedRunner,
@@ -368,12 +369,22 @@ test("a_finished_run_is_judged_by_its_report_and_not_by_the_driver_exit_code", (
     reasonCode: "day_purpose_not_achieved:1:not_achieved:tiles_do_not_form_the_declared_patch",
     slices: [{ slice: "day1", state: "failed", reasonCode: "not_achieved" }],
   };
-  const verdict = derivePairedVerdict({ timedOut: false, exitCode: 2, driverState: "action_failed", pairedReport: report });
+  const verdict = derivePairedVerdict({
+    timedOut: false,
+    exitCode: 2,
+    driverState: "action_failed",
+    pairedReport: report,
+  });
   assert.equal(verdict.state, "failed");
   assert.match(verdict.reasonCode, /^paired_slice_failed:day1:/u);
 
   // With no report, the driver's exit code is the only thing left to read - that is the case it is for.
-  const missing = derivePairedVerdict({ timedOut: false, exitCode: 2, driverState: "action_failed", pairedReport: null });
+  const missing = derivePairedVerdict({
+    timedOut: false,
+    exitCode: 2,
+    driverState: "action_failed",
+    pairedReport: null,
+  });
   assert.equal(missing.reasonCode, "multiplayer_loop_failed:action_failed");
 });
 
@@ -383,11 +394,77 @@ test("a driver that breaks after the report still says so, without changing the 
 
   // THE DEFECT THIS PINS: once a report exists, the driver's state and exit code stopped being read at all, so a driver that
   // exploded after writing the report - teardown, reclamation, its own exit path - left no trace anywhere in the artifact.
-  const broken = derivePairedVerdict({ timedOut: false, exitCode: 1, driverState: "action_failed", pairedReport: report });
+  const broken = derivePairedVerdict({
+    timedOut: false,
+    exitCode: 1,
+    driverState: "action_failed",
+    pairedReport: report,
+  });
   assert.equal(broken.state, "passed", "the report still decides the run's verdict");
-  assert.deepEqual(broken.driver, { state: "action_failed", exitCode: 1 }, "and the driver's own failure is carried beside it");
+  assert.deepEqual(
+    broken.driver,
+    { state: "action_failed", exitCode: 1 },
+    "and the driver's own failure is carried beside it",
+  );
 
-  const healthy = derivePairedVerdict({ timedOut: false, exitCode: 0, driverState: "action_passed", pairedReport: report });
+  const healthy = derivePairedVerdict({
+    timedOut: false,
+    exitCode: 0,
+    driverState: "action_passed",
+    pairedReport: report,
+  });
   assert.deepEqual(healthy.driver, { state: "action_passed", exitCode: 0 });
   assert.equal(healthy.state, "passed");
+});
+
+test("the run carries the Mod's own log, and a missing one is named rather than skipped", () => {
+  // MEASURED 2026-12-05: a review quoted `[GameBuddy-authority] open_status=RecoveryRequired` from a run, and no run
+  // directory under %LOCALAPPDATA%\GameBuddy carried that string - 75 of them - because the line lives in SMAPI's own log
+  // and that file rotates. The bundle names `mod-log.txt` and `mod-log-sources.json`; this is what puts them there.
+  const root = mkdtempSync(join(tmpdir(), "loop-mod-log-"));
+  try {
+    const gamePath = join(root, "game");
+    const traceRoot = join(root, "trace");
+    mkdirSync(gamePath, { recursive: true });
+    mkdirSync(traceRoot, { recursive: true });
+    writeFileSync(
+      join(gamePath, "SMAPI-latest.txt"),
+      "[GameBuddy] boot\n[GameBuddy-authority] open_status=Recovered\n[GameBuddy-authority] open_status=Empty\n",
+      "utf8",
+    );
+
+    const captured = captureModLog(gamePath, traceRoot);
+    assert.equal(captured, join(gamePath, "SMAPI-latest.txt"));
+    assert.match(readFileSync(join(traceRoot, "mod-log.txt"), "utf8"), /open_status=Recovered/u);
+    const manifest = JSON.parse(readFileSync(join(traceRoot, "mod-log-sources.json"), "utf8"));
+    assert.equal(manifest.captured, captured);
+    assert.match(String(manifest.digest), /^sha256:[0-9a-f]{64}$/u);
+    assert.equal(manifest.authorityLines, 2, "the manifest counts the lines a reviewer is looking for");
+    assert.deepEqual(manifest.searched, [
+      join(gamePath, "SMAPI-latest.txt"),
+      join(process.env.APPDATA ?? "", "StardewValley", "ErrorLogs", "SMAPI-latest.txt"),
+    ]);
+
+    // The falsifier: no log anywhere is a NAMED absence, not an empty directory and not a crash. The second candidate
+    // is the real machine's APPDATA, so the case pins it to an empty directory first - a test that depended on whether
+    // THIS machine has a SMAPI log would pass or fail by coincidence.
+    const bare = join(root, "bare");
+    mkdirSync(bare, { recursive: true });
+    const savedAppData = process.env.APPDATA;
+    process.env.APPDATA = bare;
+    let none;
+    try {
+      none = captureModLog(join(bare, "game"), traceRoot);
+    } finally {
+      if (savedAppData === undefined) delete process.env.APPDATA;
+      else process.env.APPDATA = savedAppData;
+    }
+    assert.equal(none, null, "no candidate existed, so nothing was captured");
+    const missing = JSON.parse(readFileSync(join(traceRoot, "mod-log-sources.json"), "utf8"));
+    assert.equal(missing.captured, null);
+    assert.equal(missing.searched.length, 2, "and what was searched is still on the record");
+    assert.equal(missing.digest, undefined, "a digest of nothing would read as a file that existed");
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
 });

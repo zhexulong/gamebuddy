@@ -25,7 +25,7 @@ import { cpSync, existsSync, readFileSync, renameSync, rmSync, unlinkSync, write
 import { mkdir } from "node:fs/promises";
 import { dirname, isAbsolute, join, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
-import { randomUUID } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 
 import { resolveStardewFixtureRoots } from "./lib/stardew-fixture-roots.mjs";
 import { parsePairedDaysOption } from "./lib/paired-companion-multiday.mjs";
@@ -685,9 +685,47 @@ export async function main(argv) {
       status: "pending",
     },
   };
+  // THE TRACE CARRIES THE MOD'S OWN LOG, so the authority and journal lines a reviewer quotes are IN the run rather
+  // than in a file the next launch overwrites.
+  report.modLog = captureModLog(request.gamePath, traceRoot);
   writeFileSync(join(runRoot, "loop-entry-report.json"), `${JSON.stringify(report, null, 2)}\n`);
   writeFileSync(join(traceRoot, "entry-report.json"), `${JSON.stringify(report, null, 2)}\n`);
   return report;
+}
+
+/**
+ * The Mod's own log, copied beside the trace, because the line a reviewer needs is in a file that rotates.
+ *
+ * `[GameBuddy-authority] open_status=…` and the journal lines under it are written by the Mod into SMAPI's own log, which
+ * lives in the game folder and is overwritten by the next launch. Measured 2026-12-05: a review quoted
+ * `open_status=RecoveryRequired` from a run whose artifacts carried no such string anywhere - 75 run directories under
+ * `%LOCALAPPDATA%\GameBuddy`, zero hits - so the claim could neither be confirmed nor refused from the run itself. The
+ * bundle this lane publishes already names `mod-log.txt` and `mod-log-sources.json` as expected files, and until this
+ * existed they were `absent` in every run.
+ *
+ * A MISSING LOG IS NAMED, NOT SKIPPED. When neither candidate exists the manifest records what was searched and
+ * `captured: null`, so "the log was not there" is a reading a reader can act on rather than a silent omission.
+ */
+export function captureModLog(gamePath, traceRoot) {
+  const candidates = [
+    join(gamePath, "SMAPI-latest.txt"),
+    join(process.env.APPDATA ?? "", "StardewValley", "ErrorLogs", "SMAPI-latest.txt"),
+  ];
+  const captured = candidates.find((candidate) => candidate.length > 0 && existsSync(candidate)) ?? null;
+  const manifest = {
+    searched: candidates,
+    captured,
+    ...(captured === null
+      ? {}
+      : {
+          bytes: readFileSync(captured).length,
+          digest: `sha256:${createHash("sha256").update(readFileSync(captured)).digest("hex")}`,
+          authorityLines: (readFileSync(captured, "utf8").match(/\[GameBuddy-authority\]/g) ?? []).length,
+        }),
+  };
+  if (captured !== null) cpSync(captured, join(traceRoot, "mod-log.txt"));
+  writeFileSync(join(traceRoot, "mod-log-sources.json"), `${JSON.stringify(manifest, null, 2)}\n`, "utf8");
+  return captured;
 }
 
 /** The loop runner's own JSON line, which carries the rubric and the fact counts. */
