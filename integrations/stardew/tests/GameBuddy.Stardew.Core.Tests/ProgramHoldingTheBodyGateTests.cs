@@ -262,6 +262,36 @@ public sealed class ProgramHoldingTheBodyGateTests
         authority.Events(programId, 0, 32).Events.Where(@event => @event.Kind == "admission_challenge")
             .Select(@event => @event.NodeId).ToArray();
 
+    /// <summary>
+    /// TWO PROGRAMMES CANNOT WAIT FOR EACH OTHER. Measured 2026-12-05 by review (`d8a6f062`): the log reads
+    /// `plan_3 waits plan_0` and `plan_0 waits plan_3`, which would be a deadlock if both were true on one pass. The gate
+    /// is a SINGLE holder chosen by a total order (in flight first, then highest priority, then journal order), so the
+    /// holder can never be behind the programme it holds the body from - and this asserts exactly that asymmetry.
+    /// </summary>
+    [Fact]
+    public void AQueuedProgrammeWaitsForTheHolderAndTheHolderWaitsForNobody()
+    {
+        OpenBodyProgramJournalAuthority authority = Open();
+        var admission = new GrantingAdmissionTransport();
+        var executor = new SteppingExecutor(programId: "plan_0", nodeId: "n01", terminalOnVisit: 2);
+        var controller = new FarmhandBodyProgramController(authority, admission, executor)
+        {
+            Diagnostics = _ => { },
+            NowMs = () => 10,
+        };
+
+        authority.Submit(TwoNodeProgram("plan_0")).Code.Should().Be(BodyProgramSubmitCode.Accepted);
+        controller.Update();
+        authority.Submit(TwoNodeProgram("plan_3")).Code.Should().Be(BodyProgramSubmitCode.Accepted);
+        controller.Update();
+
+        controller.ProgramHoldingTheBody("plan_3").Should().Be(
+            "plan_0",
+            "the programme with a node in the world is the one ahead of the queue");
+        controller.ProgramHoldingTheBody("plan_0").Should().BeNull(
+            "the holder answers nobody: if both answers named each other the body would never move again");
+    }
+
     private static OpenBodyProgramJournalAuthority Open() =>
         OpenBodyProgramJournalAuthority.Open(new MemoryStore(), Catalog(), Scope(), static () => Policy(), static () => 10);
 
