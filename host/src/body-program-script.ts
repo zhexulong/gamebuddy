@@ -2117,18 +2117,15 @@ export function compilePlanScript(
  * One tile of `snapshot.observed`: the rectangle answer's own facts for it, plus the two the plan needs beside them.
  *
  * <p>
- * `hoeDirt` IS THE WIRE'S `hoed` UNDER THE NAME THE OTHER SOIL FAMILY USES. Two facts were already spelled twice on this
- * wire - `soilTiles[].hoeDirt` and `tileAreaRow.hoed` are one boolean about one tile - and the measured plan guards a loop
- * with `s.hoeDirt !== true` because that is the family it was written against. Carrying only the rectangle's spelling
- * would make that guard true for an already-hoed tile (a till bought for nothing) or false for a bare one (the tile
- * dropped), so the name travels derived rather than re-spelled, and `body-program-script.test.ts` refuses an entry whose
- * two spellings disagree.
+ * `hoeDirt` IS THE WIRE'S `hoed` UNDER THE NAME THE OTHER SOIL FAMILY USES. `soilTiles[].hoeDirt` and `tileAreaRow.hoed`
+ * are one boolean about one tile, and the measured loop guards on `s.hoeDirt !== true`: carrying only the rectangle's
+ * spelling would make that guard true for an already-hoed tile (a till bought for nothing) or false for a bare one (the
+ * tile dropped), so the name travels derived, and `body-program-script.test.ts` refuses two spellings that disagree.
  * </p>
  * <p>
  * `observedAtRevision` and `observedAtMs` are the answer's world revision and the Host clock it was recorded at, PUBLISHED
- * AND NEVER COMPARED. Staleness is refused by the Mod at dispatch, which re-reads the tile every action needs; a
- * comparison here would refuse a plan whose steps the game would run. What they buy is the one thing this side can state:
- * how old the reading a plan was written from already was.
+ * AND NEVER COMPARED: staleness is the Mod's refusal at dispatch, which re-reads the tile every action needs, and what the
+ * two buy is the one thing this side can state - how old the reading a plan was written from already was.
  * </p>
  */
 export type PlanObservedTile = Readonly<
@@ -2143,17 +2140,16 @@ export type PlanObservedTile = Readonly<
  * What the plan script's `snapshot` is: the submit-moment snapshot, plus `observed` - the one family the Host binds.
  *
  * `observed` IS NOT ON THE WIRE AND MUST NOT BE: it is the session's own rectangle answer, materialised HERE where the
- * script is evaluated, so the model's context does not grow by sixty tiles it may never loop.
+ * script is evaluated, and the guards below are what decide which of its reads are this map's.
  */
 export type PlanScriptSnapshot = Snapshot & Readonly<{ observed: readonly PlanObservedTile[] }>;
 
 /**
  * The tiles the script may loop: the LAST rectangle this session read, one entry per tile, or nothing.
  *
- * The rows are the Mod's own, bounded where they are published, so this is a retention and never a second bound. The
- * ambient radius families are NOT read here even when they publish rows for the same tiles: `DiscoverSoilTiles` reaches six
- * tiles from the actor, and a twenty-tile strip it truncated is exactly the answer that must not be mistaken for the one
- * she asked for.
+ * The rows are the Mod's own, bounded where they are published, so this is a retention and never a second bound; the
+ * ambient radius families are NOT read here even when they publish rows for the same tiles, because `DiscoverSoilTiles`
+ * reaches six tiles from the actor and a twenty-tile strip it truncated is exactly the answer she did not ask for.
  */
 function planObservedTiles(read: StardewTileRead | null): readonly PlanObservedTile[] {
   if (read === null) return Object.freeze([]);
@@ -2172,9 +2168,10 @@ function planObservedTiles(read: StardewTileRead | null): readonly PlanObservedT
 /**
  * The frozen `snapshot` one run hands its script, with `observed` bound to the session's own rectangle answer.
  *
- * THE VALUE IS A LOOKUP, NOT A FIELD, because an empty observation must not be a loop that runs zero times and answers
- * nothing: a script that reads it before this session has read a rectangle is refused BY NAME
- * (`plan_reads_an_empty_observation`) at the read, so no node can be written from a list that was never there.
+ * TWO REFUSALS AT THE READ, AND THEY ARE NOT ONE CLAIM. `plan_reads_an_empty_observation` is a read before this session had
+ * a rectangle; `plan_observed_is_from_another_map:<read>:<current>` is the rectangle it read, on a map the plan is not
+ * compiled against, and its repair is in the code (`next_step=observe_here`) - measured `e8cadd54`: a plan
+ * on `UndergroundMine1` looped the Farm read and answered `tile_target_absent` three times; never an empty list instead.
  *
  * AND IT IS NOT ENUMERABLE, which is two rules in one: this side's walkers (`planSnapshotRowFamilies`,
  * `planSnapshotScalarPath`) answer "where could this argument be read from" over the WIRE's families, and an enumerable
@@ -2186,11 +2183,14 @@ function planObservedTiles(read: StardewTileRead | null): readonly PlanObservedT
  */
 function planScriptSnapshot(snapshot: Snapshot, state: PlanScriptState): PlanScriptSnapshot {
   const observed = planObservedTiles(state.tileRead);
+  const readMap = state.tileRead === null ? null : (state.tileRead.location ?? "unstated");
   const clone = structuredClone(snapshot) as Record<string, unknown>;
   for (const value of Object.values(clone)) deepFreeze(value);
   Object.defineProperty(clone, "observed", {
     enumerable: false,
     get() {
+      if (readMap !== null && readMap !== snapshot.location)
+        refusePlan(`plan_observed_is_from_another_map:${readMap}:${snapshot.location}:next_step=observe_here`, state);
       if (observed.length === 0) refusePlan("plan_reads_an_empty_observation", state);
       return observed;
     },

@@ -182,12 +182,10 @@ export const EXPLICIT_CLASSES = Object.freeze(
     ["invalid_deadline", "state"],
     // THE GUARD IS ABOUT THE TILE IT REFUSES TO LOSE, not about the tool that would have swung: the scythe is in hand
     // and the argument is right, and what stops it is an immature crop or a placed thing standing there
-    // (`farmhandexecutioncontroller.resourcetoolactions.cs:1516` names the tiles it protects). Its remedy is the same
-    // as every other target refusal: pick another tile.
+    // (`farmhandexecutioncontroller.resourcetoolactions.cs:1516`). Its remedy is every target refusal's: another tile.
     ["sweep_would_destroy", "target"],
     // THE ACTION'S OWN DECLARATION IS WHAT IS MISSING, so this is the program class: the body wrote natively without the
-    // action having declared it (`BodyHold.cs:107`), and the fix is in the action's registration, not in the caller's
-    // arguments or in the world.
+    // action declaring it (`BodyHold.cs:107`), and the fix is in the registration, not in the caller's arguments or world.
     ["undeclared_native_writer", "program"],
     // THE WATER THIS CAST NAMED CANNOT BE FISHED FROM (`farmhandexecutioncontroller.fishingactions.cs:85`,
     // `:233` both carry the reason and the tile), so it is a target refusal: another spot, not another rod.
@@ -199,8 +197,7 @@ export const EXPLICIT_CLASSES = Object.freeze(
     //   argument - the caller's item or argument is not what the receiver accepts (a pot, a pedestal, a machine, the pack);
     //   target   - the named place is gone, unreachable, occupied, protected, or refuses what was put on it;
     //   state    - the world or the lifecycle is not in a state this action can run in;
-    //   body     - the actor is held by the game;
-    //   tool     - the thing the action needs is not in hand;
+    //   body     - the actor is held by the game;   tool - the thing the action needs is not in hand;
     //   program  - the action's own declaration or dispatch is what is missing.
     ["bait_not_accepted_by_pot", "argument"],
     ["building_unreachable", "target"],
@@ -265,6 +262,9 @@ export const PLAN_VOCABULARY_EXEMPT = Object.freeze(
     // The remedy is a read call before the observation is asked for. The code names the read that was empty and the plan
     // tool's description carries the call shape; a requirement object here would name an ACTION's arguments, not a call.
     "plan_reads_an_empty_observation",
+    // Same category as the line above and the same reason: no action is involved, so there is no action vocabulary to
+    // teach - the rectangle the session last read belongs to another map, which the code names beside both its maps.
+    "plan_observed_is_from_another_map",
   ]),
 );
 
