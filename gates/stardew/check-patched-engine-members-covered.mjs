@@ -24,8 +24,8 @@
  * </p>
  *
  * <p>
- * RED PROOF: `--root <export of 9d2dbc88c^>` fails on `activate`, the member the draft restore hangs on. The current tree
- * passes.
+ * RED PROOF: `--root <export of 0010fb020^>` fails on all three members this gate found uncovered the day it was written
+ * (`Multiplayer.processIncomingMessage`, `Game1._draw`, `Game1.renderScreenBuffer`). The current tree passes.
  * </p>
  */
 import { readFileSync, readdirSync, statSync } from "node:fs";
