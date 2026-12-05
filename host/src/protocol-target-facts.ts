@@ -184,6 +184,10 @@ export function isForageTargetFact(value: unknown): boolean {
     isOpaqueId(value.targetId) &&
     isTileCoordinate(value.x) &&
     isTileCoordinate(value.y) &&
+    // WHICH NATIVE SEAM ANSWERS A pickup_item NAMING THIS ROW. The row type in protocol.ts declares it and the Mod
+    // publishes it, but this predicate did not list it - so every snapshot carrying a ground item came back
+    // invalid_snapshot:itemTargets and the bridge closed on the first real farm (measured 2026-12-05, run a877fd9c).
+    (value.kind === "forage" || value.kind === "item") &&
     typeof value.qualifiedItemId === "string" &&
     value.qualifiedItemId.length > 0 &&
     value.qualifiedItemId.length <= 128 &&
@@ -203,7 +207,7 @@ export function isForageTargetFact(value: unknown): boolean {
 export function isItemTargetFact(value: unknown): boolean {
   return (
     isRecord(value) &&
-    hasExactKeys(value, ["targetId", "x", "y", "qualifiedItemId", "stack", "displayName"]) &&
+    hasExactKeys(value, ["targetId", "x", "y", "kind", "qualifiedItemId", "stack", "displayName"]) &&
     isOpaqueId(value.targetId) &&
     isTileCoordinate(value.x) &&
     isTileCoordinate(value.y) &&
