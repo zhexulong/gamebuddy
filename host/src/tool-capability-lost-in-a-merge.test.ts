@@ -7,7 +7,7 @@ import { fileURLToPath } from "node:url";
 import type { StardewBridgeConnection } from "./game-connection.js";
 import { createStardewObservationTools } from "./game-tools.js";
 import { TILE_OCCUPANT_NONE } from "./game-world-vocabulary.js";
-import type { Scope, Snapshot, TileAreaRequest, TileAreaResult, TileAreaRow } from "./protocol.js";
+import type { Scope, Snapshot, TileAreaQuery, TileAreaRequest, TileAreaResult, TileAreaRow } from "./protocol.js";
 
 /**
  * `tool_capability_lost_in_a_merge:<capability>`: one tool absorbed another, so every promise has to be re-earned.
@@ -227,7 +227,9 @@ function farmSession(violation: Violation = null, areaLimit = 100) {
       latestReceipt: null,
       latestReasonCode: null,
     },
-    tileArea: async (request: TileAreaRequest) => {
+    tileArea: async (request: TileAreaQuery) => {
+      // This farm answers RECTANGLES; a point frame here would be a different question, refused by name.
+      if ("tiles" in request) throw new Error(`unexpected_tile_points_request:${JSON.stringify(request)}`);
       asked.push(request);
       return modAnswer(request, areaLimit, violation);
     },

@@ -38,7 +38,7 @@ import type {
   DataQueryRequest,
   NavigationReadRequest,
   ObserveSceneRequest,
-  TileAreaRequest,
+  TileAreaQuery,
 } from "./protocol.js";
 import { projectGameSnapshotContext } from "./snapshot-projection.js";
 import type { ExactReceiptRecoveryPort } from "./stardew-execution-recovery-supervisor.js";
@@ -290,7 +290,7 @@ export async function createStardewIntegrationLaunchHandleFromAuthenticatedBridg
       navigationRead: (request: NavigationReadRequest) => bridge.navigationRead(request),
       observeScene: (request: ObserveSceneRequest) => bridge.observeScene(request),
       dataQuery: (request: DataQueryRequest) => bridge.dataQuery(request),
-      tileArea: (request: TileAreaRequest) => bridge.tileArea(request),
+      tileArea: (request: TileAreaQuery) => bridge.tileArea(request),
     });
     const receiptRecovery: ExactReceiptRecoveryPort | undefined =
       identity.continuityId === undefined

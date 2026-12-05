@@ -92,6 +92,27 @@ export type DataQueryResult =
 export type TileAreaRequest = Readonly<{ x: number; y: number; w: number; h: number }>;
 
 /**
+ * ONE POINT QUESTION: the tiles the caller named, answered for exactly those tiles.
+ *
+ * <p>
+ * A POINT LIST IS NOT A PADDED RECTANGLE, and it is not answered from the published snapshot either. Measured 2026-12-05
+ * (`cadc09cb`, line 24): a model named two tree coordinates and was told `未覆盖`, because the question was answered out
+ * of the six-tile published snapshot while the map already held both trees. A coordinate somebody wrote down is a
+ * question the Mod can answer wherever it stands - the publication radius has nothing to do with it.
+ * </p>
+ * <p>
+ * A SEPARATE SHAPE, NEVER AN OPTIONAL FIELD ON `TileAreaRequest`: the Mod's parser admits exactly one of the two forms
+ * and refuses a frame carrying both or neither (`invalid_tile_area_request`). The answer has no rectangle to state, so it
+ * states ITS QUESTION's size instead - `w` is the number of points, `h` is 1 and `x`/`y` are the first point - and says
+ * which form it answered in `detail` (`inspect_tiles_points:<n>`) so that box is never read as a strip.
+ * </p>
+ */
+export type TileAreaPointsRequest = Readonly<{ tiles: readonly Readonly<{ x: number; y: number }>[] }>;
+
+/** The shapes one tile-area question travels in: a rectangle, or the points named outright. */
+export type TileAreaQuery = TileAreaRequest | TileAreaPointsRequest;
+
+/**
  * One tile of a rectangle: the facts a planner decides from, each owned by one function on the Mod.
  *
  * `tillable` is the Hoe's own admission predicate, `passable` the planner's own step test, and `occupant` the engine's
@@ -429,6 +450,15 @@ export function validateDataQueryResult(value: Record<string, unknown>): string 
   return "invalid_data_query_result";
 }
 
+/**
+ * The `detail` an ANSWERED answer carries when the Mod answered the point form, and this side's one spelling of it.
+ *
+ * It exists because the point form's box is its question, not a rectangle: `w` points and `h` 1 would otherwise read as
+ * a one-row strip. The count is the Mod's own, and it is the same fact as `w`, which is why the validator below holds the
+ * two to each other rather than accepting any string with this prefix.
+ */
+const TILE_AREA_POINTS_DETAIL = "inspect_tiles_points:";
+
 const TILE_AREA_COORDINATE_LIMIT = 1000;
 const TILE_AREA_SIDE_LIMIT = 1000;
 
@@ -465,7 +495,7 @@ export function validateTileAreaResult(value: Record<string, unknown>): string |
     return "invalid_tile_area_result";
   if (!isNonNegativeSafeInteger(value.omitted)) return "invalid_tile_area_result";
   if (value.status === "answered") {
-    if (!boundedSceneText(value.location, 128) || value.detail !== null) return "invalid_tile_area_result";
+    if (!boundedSceneText(value.location, 128)) return "invalid_tile_area_result";
     const rows = value.rows;
     if (
       !Array.isArray(rows) ||
@@ -473,13 +503,23 @@ export function validateTileAreaResult(value: Record<string, unknown>): string |
       (value.w as number) * (value.h as number) !== rows.length + (value.omitted as number)
     )
       return "invalid_tile_area_result";
-    return rows.every((row) => isTileAreaRow(row)) ? null : "invalid_tile_area_result";
+    if (!rows.every((row) => isTileAreaRow(row))) return "invalid_tile_area_result";
+    // An answered answer says nothing about itself, unless it answered the point form: then `detail` names that form and
+    // the count it names IS `w`. Refusing the point answer would close the bridge on every live point read.
+    return value.detail === null || isTileAreaPointsAnswer(value.detail, value.w as number)
+      ? null
+      : "invalid_tile_area_result";
   }
   if (TILE_AREA_REFUSAL_STATUS_SET.has(value.status as string))
     return value.rows === null && value.location === null && isBoundedNonEmptyString(value.detail, 512)
       ? null
       : "invalid_tile_area_result";
   return "invalid_tile_area_result";
+}
+
+/** Whether one answered answer's `detail` says it answered the point form, for the point count it states. */
+function isTileAreaPointsAnswer(detail: unknown, points: number): boolean {
+  return detail === `${TILE_AREA_POINTS_DETAIL}${String(points)}`;
 }
 
 function isTileAreaRow(value: unknown): value is TileAreaRow {

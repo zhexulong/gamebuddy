@@ -41,7 +41,7 @@ import {
   type Scope,
   type Snapshot,
   type SystemNoticeRequest,
-  type TileAreaRequest,
+  type TileAreaQuery,
   type TileAreaResult,
   validateBridgeMessage,
 } from "./protocol.js";
@@ -586,14 +586,14 @@ export class LocalStardewBridgeClient implements StardewBridgeConnection {
   }
 
   /**
-   * Ask one rectangle of the actor's location.
+   * Ask about one tile question of the actor's location: a rectangle, or the points named outright.
    *
    * Read-only and receipt-free like `dataQuery`: it mutates nothing and creates no execution, so it is not gated on a
    * published capability - a companion asked to till a 3x20 strip needs the strip whether or not `till_soil` was
-   * advertised. The Mod's own answer states its bound (`area_too_large`), which is why the request carries no area
-   * check here.
+   * advertised. The Mod's own answer states its bound (`area_too_large`, `answer_too_large`), which is why the request
+   * carries no area check here.
    */
-  public async tileArea(request: TileAreaRequest): Promise<TileAreaResult> {
+  public async tileArea(request: TileAreaQuery): Promise<TileAreaResult> {
     this.requireAuthenticated();
     const response = await this.request("tile_area_request", request);
     if (response.type === "error") throw new Error(`bridge_rejected:${response.payload.reasonCode}`);
