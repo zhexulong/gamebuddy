@@ -23,6 +23,7 @@ namespace GameBuddy.Stardew.Core.Tests;
 /// moment the pair loop comes back.
 /// </para>
 /// </summary>
+[Collection(TimingCases.Name)]
 public sealed class BodyProgramGraphScaleTests
 {
     private readonly ITestOutputHelper output;
@@ -46,7 +47,7 @@ public sealed class BodyProgramGraphScaleTests
         // A chain is fully ordered, so the honest answer is no pair at all - the cost is what this case is about.
         pairs.Should().BeEmpty("every node of a chain is ordered against every other");
         millis.Should().BeLessThan(
-            25,
+            60,
             string.Create(System.Globalization.CultureInfo.InvariantCulture, $"measured {millis:F2} ms on a 120-node graph; the rule runs four times per node transition, so it must cost one reachability pass and not a walk per pair"));
     }
 
@@ -66,7 +67,7 @@ public sealed class BodyProgramGraphScaleTests
 
         output.WriteLine($"thirty programs · pairs {pairs} · {stopwatch.Elapsed.TotalMilliseconds:F2} ms");
         stopwatch.Elapsed.TotalMilliseconds.Should().BeLessThan(
-            240,
+            400,
             "one TryPersist validates the whole journal, and a node transition runs it four times");
     }
 

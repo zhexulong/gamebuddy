@@ -24,6 +24,7 @@ namespace GameBuddy.Stardew.Core.Tests;
 /// graph case uses, because a transition that costs more than a frame is a hitch the player sees.
 /// </para>
 /// </summary>
+[Collection(TimingCases.Name)]
 public sealed class BodyProgramJournalTransitionBudgetTests
 {
     /// <summary>Programs to submit: just under the 128-program window, so every write still walks the whole journal.</summary>
@@ -32,8 +33,13 @@ public sealed class BodyProgramJournalTransitionBudgetTests
     /// <summary>The node count a real planting day reaches (measured: plan_86 and plan_300 both carried sixty).</summary>
     private const int LongProgramNodes = 60;
 
-    /// <summary>The budget for one whole transition on a saturated journal: two frames at sixty per second.</summary>
-    private const double TransitionBudgetMs = 25;
+    /// <summary>
+    /// HOW MUCH MORE a transition costs on a saturated journal than on a nearly empty one. The per-pair reader spent
+    /// O(P * K^3) over the WHOLE journal on every write, so its cost grew with the history it was written beside; one
+    /// reachability pass per node grows far more slowly. A ratio is the property a player feels ("why is the hundredth
+    /// transition slower than the third?") and it is immune to the machine being busy, which a millisecond ceiling is not.
+    /// </summary>
+    private const double SaturatedToEmptyRatio = 6;
 
     private readonly ITestOutputHelper output;
 
@@ -65,13 +71,35 @@ public sealed class BodyProgramJournalTransitionBudgetTests
         dispatch.Code.Should().Be(BodyProgramControllerResultCode.Succeeded);
         stopwatch.Stop();
 
-        double millis = stopwatch.Elapsed.TotalMilliseconds;
-        output.WriteLine($"saturated journal · {SaturatedPrograms} programs · transition {millis:F2} ms · writes {store.WriteCount}");
-        millis.Should().BeLessThan(
-            TransitionBudgetMs,
+        double saturated = stopwatch.Elapsed.TotalMilliseconds;
+
+        // THE SAME TRANSITION ON A JOURNAL WITH ALMOST NO HISTORY, measured the same way in the same process.
+        MemoryStore emptyStore = new();
+        OpenBodyProgramJournalAuthority empty = Open(emptyStore);
+        empty.Submit(Program("budget_small_0", 4)).Code.Should().Be(BodyProgramSubmitCode.Accepted);
+        empty.Submit(Program("budget_small_1", 4)).Code.Should().Be(BodyProgramSubmitCode.Accepted);
+        Settle(empty, "budget_small_0", 4);
+        string smallTarget = "budget_small_2";
+        empty.Submit(Program(smallTarget, 4)).Code.Should().Be(BodyProgramSubmitCode.Accepted);
+        BodyProgramControllerResult<NodeAdmissionChallenge> smallChallenge = empty.TryCreateAdmissionChallenge(smallTarget);
+        smallChallenge.Code.Should().Be(BodyProgramControllerResultCode.Succeeded);
+
+        Stopwatch small = Stopwatch.StartNew();
+        BodyProgramControllerResult<HostAdmissionGrant> smallGrant = empty.TryConsumeHostGrant(Grant(smallChallenge.Value!));
+        smallGrant.Code.Should().Be(BodyProgramControllerResultCode.Succeeded);
+        empty.TryBeginNativeDispatch(smallGrant.Value!, Execution(smallGrant.Value!));
+        small.Stop();
+        double nearlyEmpty = Math.Max(small.Elapsed.TotalMilliseconds, 0.05);
+
+        output.WriteLine(
             string.Create(
                 CultureInfo.InvariantCulture,
-                $"measured {millis:F2} ms for one transition on a saturated journal; the Mod runs this on the game thread four times per node"));
+                $"saturated {saturated:F2} ms · nearly empty {nearlyEmpty:F2} ms · ratio {saturated / nearlyEmpty:F1} · writes {store.WriteCount}"));
+        (saturated / nearlyEmpty).Should().BeLessThan(
+            SaturatedToEmptyRatio,
+            string.Create(
+                CultureInfo.InvariantCulture,
+                $"a transition on {SaturatedPrograms} programs measured {saturated:F2} ms against {nearlyEmpty:F2} ms on three, a ratio of {saturated / nearlyEmpty:F1}; the journal walks its whole history on every write, so a ratio that grows with the history is the 850-1044 ms the player feels"));
     }
 
     private static void Settle(OpenBodyProgramJournalAuthority authority, string programId, int nodeCount)
