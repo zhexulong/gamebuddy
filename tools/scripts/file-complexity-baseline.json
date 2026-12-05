@@ -9,7 +9,7 @@
     "dialogue-web/tests/composed-reference-game-browser-api.test.mjs": 1777,
     "gates/meta/audit-totality.mjs": 3285,
     "gates/product/check-refusal-informativeness.mjs": 2008,
-    "host/src/body-program-script.test.ts": 5992,
+    "host/src/body-program-script.test.ts": 6016,
     "host/src/body-program-script.ts": 5429,
     "host/src/continuity-semantic-production-coordinator/continuity-semantic-production-coordinator.internal.ts": 5470,
     "host/src/continuity-semantic-store/continuity-semantic-production-store.ts": 5273,
