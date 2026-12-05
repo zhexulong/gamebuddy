@@ -399,7 +399,7 @@ internal static class CompanionStatusCopy
             (CompanionDisplay.Connecting, _) => zh ? "正在接入农场…" : "Joining the farm…",
             (CompanionDisplay.WaitingModel, _) => zh ? "已连上，等待模型…" : "Connected. Waiting for the model…",
             (CompanionDisplay.Idle, _) => zh ? $"{name} · 在线" : $"{name} · online",
-            (CompanionDisplay.Busy, _) => zh ? "思考中…" : "Thinking…",
+            (CompanionDisplay.Busy, _) => zh ? $"{name} · 思考/行动中…" : $"{name} · thinking…",
             (CompanionDisplay.Attention, CompanionStatusProtocol.PeerDisconnectedReason) =>
                 zh ? "已离线，请回面板重连" : "Offline. Reconnect from the panel",
             (CompanionDisplay.Attention, CompanionStatusProtocol.ProviderErrorReason) =>
