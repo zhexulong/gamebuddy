@@ -98,14 +98,70 @@ internal static class BodyProgramGraphRules
     /// </summary>
     internal static IReadOnlyList<(BodyProgramGraphNode First, BodyProgramGraphNode Second)> UnorderedClaimPairs(IReadOnlyList<BodyProgramGraphNode> graph)
     {
+        // ONE REACHABILITY PASS PER NODE, NOT ONE PER PAIR. Asking `OrderedTransitively` inside the pair loop rebuilt the id
+        // map, a dictionary and a visited set for every pair, so a sixty-node program cost 1770 pairs x 2 walks and the
+        // whole journal validation degraded to O(P * K^3). Measured on a real journal (30 programs, 297 nodes): 71.78 ms
+        // of pure CPU inside every `TryPersist`, which the Mod pays four times per node transition - the 850-1044 ms
+        // between two 1.5 ms seed plantings. This answers the same question with one bounded walk per node: O(K * (K + E)).
+        int count = graph.Count;
+        Dictionary<string, int> indexOf = new(count, StringComparer.Ordinal);
+        for (int index = 0; index < count; index++) indexOf[graph[index].NodeId] = index;
+        int[][] predecessors = new int[count][];
+        for (int index = 0; index < count; index++)
+        {
+            List<int> resolved = new();
+            foreach (string predecessor in Predecessors(graph[index]))
+                if (indexOf.TryGetValue(predecessor, out int predecessorIndex) && predecessorIndex != index)
+                    resolved.Add(predecessorIndex);
+            predecessors[index] = resolved.ToArray();
+        }
+        // reachable[i] is "index i can reach", filled once per start node by an explicit stack - a cycle cannot loop it
+        // because each index is pushed at most once per walk.
+        bool[][] reachable = new bool[count][];
+        bool[] visited = new bool[count];
+        int[] stack = new int[count];
+        for (int start = 0; start < count; start++)
+        {
+            Array.Clear(visited);
+            bool[] reached = reachable[start] = new bool[count];
+            int depth = 0;
+            stack[depth++] = start;
+            visited[start] = true;
+            while (depth > 0)
+            {
+                int current = stack[--depth];
+                foreach (int predecessor in predecessors[current])
+                {
+                    if (visited[predecessor]) continue;
+                    visited[predecessor] = true;
+                    reached[predecessor] = true;
+                    stack[depth++] = predecessor;
+                }
+            }
+        }
         List<(BodyProgramGraphNode First, BodyProgramGraphNode Second)> pairs = new();
-        for (int index = 0; index < graph.Count; index++)
-            for (int other = index + 1; other < graph.Count; other++)
-                if (graph[index].ClaimKeys.Intersect(graph[other].ClaimKeys, StringComparer.Ordinal).Any()
-                    && !OrderedTransitively(graph, graph[index].NodeId, graph[other].NodeId)
-                    && !OrderedTransitively(graph, graph[other].NodeId, graph[index].NodeId))
+        for (int index = 0; index < count; index++)
+            for (int other = index + 1; other < count; other++)
+                if (reachable[index][other] || reachable[other][index]) continue;
+                else if (ClaimsOverlap(graph[index].ClaimKeys, graph[other].ClaimKeys))
                     pairs.Add((graph[index], graph[other]));
         return pairs;
+    }
+
+    /// <summary>
+    /// Do two claim sets share a key? The smaller set is hashed and the larger probed, so a pair of node claims costs the
+    /// smaller side rather than a full intersection enumeration.
+    /// </summary>
+    private static bool ClaimsOverlap(IReadOnlyCollection<string> first, IReadOnlyCollection<string> second)
+    {
+        if (first.Count == 0 || second.Count == 0) return false;
+        IReadOnlyCollection<string> smaller = first.Count <= second.Count ? first : second;
+        IReadOnlyCollection<string> larger = ReferenceEquals(smaller, first) ? second : first;
+        HashSet<string> probe = new(smaller, StringComparer.Ordinal);
+        foreach (string key in larger)
+            if (probe.Contains(key))
+                return true;
+        return false;
     }
 
     /// <summary>
