@@ -3261,7 +3261,7 @@ public sealed partial class ModEntry : Mod
         if (this.companionStatus.Version == this.companionCapsuleLoggedVersion) return;
         this.companionCapsuleLoggedVersion = this.companionStatus.Version;
         this.Monitor.Log(
-            $"[companion-capsule] drawn;state={CompanionStatusCopy.FoldName(this.companionStatus.Displayed)}"
+            $"[companion-capsule] drawn;state={this.companionStatus.Displayed.ToString().ToLowerInvariant()}"
             + $";reason={this.companionStatus.DisplayedReason}"
             + $";collapsed={this.companionStatus.IsCollapsed(CompanionBubbleNowMs())}"
             + $";scene={Game1.eventUp || Game1.farmEvent is not null}"

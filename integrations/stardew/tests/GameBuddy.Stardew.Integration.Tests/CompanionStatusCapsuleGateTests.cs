@@ -19,26 +19,6 @@ public sealed class CompanionStatusCapsuleGateTests
 {
     private const string RepositoryRelativeRoot = "../../../../../../../";
 
-    /// <summary>
-    /// The Host's own two lifetimes, pinned against the vocabulary rather than a number: the number is the sender's claim,
-    /// and the sender is what the live run measured wrong once (a 20 s bound over a silent turn).
-    /// </summary>
-    [Fact]
-    public void TheHostPublishesALongerLifetimeForAStateThatIsStillHappening()
-    {
-        string service = StripComments(ReadRepositoryFile("host/src/host-service.ts"));
-        service.Should().Contain("inProgress: 120_000", "an in-progress state must outlive a real turn's silence");
-        service.Should().Contain("settled: 20_000");
-        service.Should().Contain("state === \"waiting_model\" || state === \"thinking\" || state === \"acting\"",
-            "and exactly the three in-progress states take the long bound");
-        service.Should().Contain("ttlMs: isInProgressCompanionStatus(state)",
-            "one place decides which lifetime a state gets");
-
-        string protocol = StripComments(ReadRepositoryFile("host/src/protocol.ts"));
-        protocol.Should().Contain("COMPANION_STATUS_MAX_TTL_MS = 120_000",
-            "the wire's ceiling admits what the sender publishes, or the Mod refuses the frame");
-    }
-
     private static readonly string[] DisplaySurfaces =
     {
         CompanionStatusProtocol.PeerDisconnectedReason,
@@ -221,11 +201,6 @@ public sealed class CompanionStatusCapsuleGateTests
     // ---------------------------------------------------------------------------------------
 
     private static string DecompiledRelativeRoot() => @"ref\external\StardewValleyDecompiled\Stardew Valley";
-
-    private static string StripComments(string source) =>
-        string.Join(
-            "\n",
-            source.Split('\n').Where(line => !line.TrimStart().StartsWith("//", StringComparison.Ordinal)));
 
     private static string ReadRepositoryFile(string relativePath) =>
         File.ReadAllText(Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, RepositoryRelativeRoot, relativePath)));

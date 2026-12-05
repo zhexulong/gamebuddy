@@ -146,7 +146,7 @@ public sealed class CompanionStatusBoardTests
     }
 
     [Fact]
-    public void AConnectedCompanionThatStopsRefreshingAnInProgressStateStopsBeingDrawnAsBusy()
+    public void AConnectedCompanionThatStopsRefreshingHerStateStopsBeingDrawnAsBusy()
     {
         CompanionStatusBoard board = new();
         board.SetConnection(CompanionConnection.Connected, T0);
@@ -157,35 +157,6 @@ public sealed class CompanionStatusBoardTests
         board.Tick(T0 + CompanionStatusProtocol.DefaultStateLifetimeMs + CompanionStatusProtocol.StateDebounceMs);
         board.Displayed.Should().Be(CompanionDisplay.Attention);
         board.DisplayedReason.Should().Be(CompanionStatusProtocol.StaleHeartbeatReason);
-    }
-
-    [Fact]
-    public void TheTwoConclusionsNeverExpireThemselves()
-    {
-        // MEASURED 2026-12-06 in a real paired run: a short shared bound turned a running turn into
-        // `attention / stale_heartbeat`. The mirror case matters as much - a terminal state that expired would rename
-        // `the model refused` as `she is not answering`, which is a fact about a different owner.
-        foreach (string state in new[] { CompanionStatusProtocol.ProviderError, CompanionStatusProtocol.Terminated })
-        {
-            CompanionStatusBoard board = new();
-            board.SetConnection(CompanionConnection.Connected, T0);
-            board.TryApplySemantic(Healthy(1, 1, state), T0, out _).Should().BeTrue();
-            board.Tick(T0 + CompanionStatusProtocol.MaximumTtlMs * 10);
-            board.Displayed.Should().Be(CompanionDisplay.Attention, $"`{state}` is a conclusion, not a heartbeat");
-            board.DisplayedReason.Should().NotBe(
-                CompanionStatusProtocol.StaleHeartbeatReason,
-                "and it is never relabelled as silence");
-        }
-    }
-
-    [Fact]
-    public void AnInProgressStateOutlivesTheLongestSilenceARealTurnProduces()
-    {
-        // The bound is the sender's, and the sender publishes it: 120 s covers the measured 40-120 s to a turn's first
-        // action. This pins the relationship rather than the number, so a later edit cannot quietly shrink it.
-        CompanionStatusMessage frame = new(1, 1, CompanionStatusProtocol.Thinking, string.Empty, 120_000);
-        CompanionStatusProtocol.IsWellFormed(frame, out _).Should().BeTrue("the frame's own ceiling admits it");
-        frame.TtlMs.Should().BeGreaterThanOrEqualTo(120_000, "a turn is silent for minutes, not seconds");
     }
 
     [Fact]

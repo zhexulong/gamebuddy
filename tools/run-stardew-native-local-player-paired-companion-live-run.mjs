@@ -97,7 +97,10 @@ import {
   reclamationRecord,
   writeKilledRunRecord,
 } from "./lib/live-run-teardown.mjs";
-import { collectMemoryCacheLedger, describeMemoryCacheLedger } from "./lib/memory-cache-ledger.mjs";
+import {
+  collectMemoryCacheLedger,
+  describeMemoryCacheLedger,
+} from "./lib/memory-cache-ledger.mjs";
 import { assessMorningLiveness } from "./lib/morning-liveness.mjs";
 import {
   NIGHT_CAUSE_SLEEP,
@@ -147,7 +150,12 @@ import { summarizeRunCost } from "./lib/run-cost-account.mjs";
 import { executionsFromJournalEvents } from "./lib/stardew-body-program-journal.mjs";
 import { openAgentDrivenSession } from "./lib/stardew-multiplayer-agent-runtime.mjs";
 import { observeFresh, readNativeClientConfig } from "./lib/stardew-native-smoke-harness-v1.mjs";
-import { gameClockHhmmFromMs, gameClockMs, PROBE_EMOTE, snapshotClock } from "./lib/stardew-player-probe-driver.mjs";
+import {
+  gameClockHhmmFromMs,
+  gameClockMs,
+  PROBE_EMOTE,
+  snapshotClock,
+} from "./lib/stardew-player-probe-driver.mjs";
 import { summarizeSystemFindings } from "./lib/system-findings.mjs";
 import { judgeTaskPurpose } from "./lib/task-purpose.mjs";
 import {
@@ -287,6 +295,7 @@ const S3_SILENCE_MS = 180_000;
 const S3_BEDTIME_WAIT_MS = 135_000;
 
 export const DAILY_PAIRED_SLICES = Object.freeze(["s3_night", "s4_memory"]);
+
 
 export const PAIRED_SLICES = Object.freeze([
   Object.freeze({
@@ -1046,6 +1055,7 @@ export function judgeCoopNight({ receiptCensus = null, hostNight, companionNight
 
 /** The one dictionary the day-one anchor can be recognised by. Short and empty tokens are dropped, never matched. */
 
+
 /** One line per slice, printed the moment the slice is decided; every read the verdict used is on it. */
 export function renderSliceLine(sliceVerdict) {
   const reads = Object.entries(sliceVerdict.reads)
@@ -1080,6 +1090,7 @@ export function topologyFacts() {
       "the Host player is moved by the fixture's own file arm (HostPlayerScriptChannel: S1's walk/emote/say, S2's container, S3's sleep), never by a second bridge",
   });
 }
+
 
 /** Which instrument read the Host farmer's bed hour: the `sleep` step's own record, written on the game thread. */
 export const HOST_BED_TIME_SOURCE = "host_player_record";
@@ -3203,45 +3214,15 @@ export async function runPairedLiveRun({
   // day-two window. This run owns everything it asks for - the scripted player's voice, the night, the boundary rebuild, the
   // receipts and the store - and `tacitSeams` is that handover and nothing else.
   const tacitSeams = {
-    askCompanion,
-    withBudget,
-    now,
-    pollMs,
-    print,
-    timeline,
-    startedAtMs,
-    runtimeRoot,
-    identity,
-    receipts,
-    presentationPieces,
-    sentLines,
-    turnsSeen,
-    chatTextOfReceipt,
-    sessionLineCount,
-    readTile,
-    hostPlayerScript,
-    fixtureGapLine,
-    observe: observeFn,
-    runNightCrossing,
-    crossTheSessionBoundary,
+    askCompanion, withBudget, now, pollMs, print, timeline, startedAtMs, runtimeRoot, identity,
+    receipts, presentationPieces, sentLines, turnsSeen, chatTextOfReceipt, sessionLineCount, readTile,
+    hostPlayerScript, fixtureGapLine, observe: observeFn, runNightCrossing, crossTheSessionBoundary,
     nightBudgetMs: S3_BEDTIME_WAIT_MS + S3_SILENCE_MS,
     worldDay: () => observedWorldDay,
     observedEventsOf: () => observedEventsFromWorld(worldFacts),
     boundaryContextOf: () => ({
-      session,
-      sessionFactory,
-      config,
-      traceDir,
-      onFact,
-      onCompanionTextPresented,
-      onLaunchCreated,
-      runtimeRoot,
-      continuityId: identity,
-      timeline,
-      startedAtMs,
-      now,
-      print,
-      gameReplies: turnsSeen,
+      session, sessionFactory, config, traceDir, onFact, onCompanionTextPresented, onLaunchCreated,
+      runtimeRoot, continuityId: identity, timeline, startedAtMs, now, print, gameReplies: turnsSeen,
     }),
     getSession: () => session,
     canRebuild: () => typeof session?.closeRuntime === "function" && typeof sessionFactory === "function",
@@ -3733,6 +3714,7 @@ export function interactionValueReading(presentationPieces, observedEvents = [])
   });
 }
 
+
 /**
  * What one day's acceptance says, in three spellings rather than two.
  *
@@ -3746,6 +3728,7 @@ export function dayAcceptanceReading(accepted) {
   if (accepted === false) return "not_accepted";
   return "not_measured";
 }
+
 
 /** The words one `send_multiplayer_chat` receipt carried, or null when the receipt kept none. */
 function chatTextOfReceipt(receipt) {
