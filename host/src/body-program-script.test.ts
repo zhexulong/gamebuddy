@@ -778,13 +778,17 @@ test("a transition the script already walked to gets no second walk", () => {
  * </p>
  */
 test("a walk to another tile does not stand in for the transition's own tile", () => {
-  const nodes = nodesOf(compile("builder.move_to_tile({ x: 4, y: 14 });\nbuilder.travel({ x: 3, y: 12 });"));
+  const nodes = nodesOf(
+    compile("builder.move_to_tile({ x: 4, y: 14 });\nbuilder.enter_exit({ x: 3, y: 12 });", {
+      warps: [exitRow(3, 12, "Town")],
+    }),
+  );
   assert.deepEqual(
     nodes.map((node) => [node.nodeId, node.actionId]),
     [
       ["n01", "move_to_tile"],
       ["auto_walk_02", "move_to_tile"],
-      ["n03", "travel"],
+      ["n03", "enter_exit"],
     ],
   );
 });
@@ -816,7 +820,7 @@ test("round89 plan_12: an edge exit's source is outside the grid, so no walk is 
   const edgeWarps = [
     { sourceX: 40, sourceY: -1, targetLocation: "Backwoods", targetX: 40, targetY: 64, accessible: true },
   ];
-  for (const actionId of ["enter_exit", "travel"] as const) {
+  for (const actionId of ["enter_exit"] as const) {
     const result = compile(`builder.${actionId}({ x: 40, y: -1 });`, { warps: edgeWarps } as Partial<Snapshot>);
     const nodes = nodesOf(result);
     // Her transition, alone: the ring of wall the clamp used to send the body to was not a step anybody wrote.
@@ -2637,6 +2641,15 @@ test("every declared argument, omitted, is refused with what it must be and wher
       const result = compile(callScript(action, { omit: [argument.name] }), { ...SOURCE_SNAPSHOT });
       const code = result.status === "compiled" ? "accepted" : result.reasonCode;
       const prefix = `plan_script_missing_argument:${subject}:`;
+      // AN ARGUMENT THE BODY ANSWERS IS NOT THE CALLER'S. `resolvedAtExecution` is the Mod's own declaration that the
+      // execution body reads this value off the live target, so a plan that omits it is complete - and a plan that is
+      // REFUSED for it is the regression (the scythe merge made `harvest_crop.expectedQualifiedItemId` resolved, and the
+      // refusal it used to earn is what these cases pinned).
+      if (!argument.required) {
+        if (code !== "accepted")
+          faults.push(`${subject}: the body resolves this at execution, so an omission is complete, received ${code}`);
+        continue;
+      }
       // A READING IS NOT HERS TO WRITE, so an omission of one has three legal answers and the first is the best: the row
       // answered it (`accepted`), the family is published and holds no such row (the refusal that names both), or the
       // family is not published at all and the snapshot cannot answer - which is the missing-argument answer below.
@@ -2678,6 +2691,13 @@ test("a sparse snapshot changes the source, never the shape of the answer", () =
       );
       const code = result.status === "compiled" ? "accepted" : result.reasonCode;
       const prefix = `plan_script_missing_argument:${action.actionId}.${argument.name}:`;
+      if (!argument.required) {
+        if (code !== "accepted")
+          faults.push(
+            `${action.actionId}.${argument.name}: resolved at execution, so an omission is complete, received ${code}`,
+          );
+        continue;
+      }
       if (!code.startsWith(prefix)) {
         if (PLAN_SNAPSHOT_READINGS.has(argument.name) && (code === "accepted" || TARGET_TILE_CLAIM.test(code)))
           continue;
@@ -2701,11 +2721,16 @@ test("the measured item-id refusals point at the row field that actually carries
     refusalOf(compile("builder.pickup_item({ x: 13, y: 10, expectedTargetId: 'item_01' });", { ...SOURCE_SNAPSHOT })),
     "plan_script_missing_argument:pickup_item.expectedQualifiedItemId:string:snapshot.itemTargets[].qualifiedItemId",
   );
+  // AND THE HALF THAT MOVED: a crop's item id is resolved at execution since `scythe_crop` retired into `harvest_crop`
+  // (a dead crop yields nothing to name), so the same call now compiles - and a compiler that refused it would break the
+  // merged action's own contract.
+  const merged = compile("builder.harvest_crop({ x: 14, y: 10, expectedTargetId: 'harvest_01' });", {
+    ...SOURCE_SNAPSHOT,
+  });
   assert.equal(
-    refusalOf(
-      compile("builder.harvest_crop({ x: 14, y: 10, expectedTargetId: 'harvest_01' });", { ...SOURCE_SNAPSHOT }),
-    ),
-    "plan_script_missing_argument:harvest_crop.expectedQualifiedItemId:string:snapshot.cropTargets[].qualifiedHarvestItemId",
+    merged.status === "compiled" ? "compiled" : merged.reasonCode,
+    "compiled",
+    "the item a crop yields is read off the live crop, so a plan that omits it is complete",
   );
 });
 
@@ -2787,7 +2812,7 @@ test("the refusal's named source is a published read-only action", () => {
 
 test("a builder method is generated for exactly the lifecycles the Mod's Body Program catalog admits", () => {
   const generated = ACTIONS.map((action) => action.actionId);
-  for (const actionId of ["move_to_tile", "water_crop", "harvest_crop", "pickup_forage"])
+  for (const actionId of ["move_to_tile", "water_crop", "harvest_crop", "pickup_item"])
     assert.ok(generated.includes(actionId), `${actionId} must be callable from a plan`);
   // `live_verified` is an admission, not a draft: the action really ran on the target game version and produced a
   // native receipt, so the Mod accepts it as a node. A Host gate that dropped it refused plans the Mod accepts, and
@@ -4622,7 +4647,7 @@ test("a shape call for several actions answers the ones that exist and names the
 test("a refused call costs the call it names and no others, and the batch runs as partial", () => {
   const measured = `
 builder.move_to_tile({ x: 60, y: 11 });
-builder.harvest_crop({ x: 60, y: 10, expectedTargetId: "crop_72f6ce55311cf7c3" });
+builder.harvest_crop({ x: 60, expectedTargetId: "crop_72f6ce55311cf7c3" });
 builder.move_to_tile({ x: 60, y: 8 });
 builder.harvest_crop({ x: 60, y: 9, expectedQualifiedItemId: "(O)24", expectedTargetId: "crop_2a7e1fd59d0206a0" });
 builder.move_to_tile({ x: 59, y: 14 });
@@ -4645,7 +4670,7 @@ builder.harvest_crop({ x: 58, y: 14, expectedQualifiedItemId: "(O)24", expectedT
   assert.equal(result.status, "partial", "one call did not become a step, so the answer may not say `compiled`");
   assert.equal(
     result.status === "partial" ? result.reasonCode : "compiled",
-    "plan_script_missing_argument:harvest_crop.expectedQualifiedItemId:string:snapshot.cropTargets[].qualifiedHarvestItemId",
+    "plan_script_missing_argument:harvest_crop.y:integer[whole]:snapshot.cropTargets[].y",
     "the first refused call's own code, unchanged, is the reason to fix first",
   );
   // THE FIVE THAT WERE CORRECT RUN. This is the assertion the whole state exists for: before it, one refused call voided
@@ -4669,13 +4694,12 @@ builder.harvest_crop({ x: 58, y: 14, expectedQualifiedItemId: "(O)24", expectedT
     {
       call: 2,
       actionId: "harvest_crop",
-      reasonCode:
-        "plan_script_missing_argument:harvest_crop.expectedQualifiedItemId:string:snapshot.cropTargets[].qualifiedHarvestItemId",
-      missingArguments: ["expectedQualifiedItemId"],
+      reasonCode: "plan_script_missing_argument:harvest_crop.y:integer[whole]:snapshot.cropTargets[].y",
+      missingArguments: ["y"],
     },
   ]);
   assert.deepEqual(accountOf(result).dropped, [
-    "n02:plan_script_missing_argument:harvest_crop.expectedQualifiedItemId:string:snapshot.cropTargets[].qualifiedHarvestItemId",
+    "n02:plan_script_missing_argument:harvest_crop.y:integer[whole]:snapshot.cropTargets[].y",
   ]);
   // THE OTHER FIVE ARE NOT LOST SILENTLY IN EITHER DIRECTION: they are named as the calls that compiled, in the order she
   // wrote them, so she can resend them with the one broken step repaired.
