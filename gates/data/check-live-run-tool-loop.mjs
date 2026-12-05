@@ -25,7 +25,7 @@
  */
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 
-import { litterRouteCheck, playerFixtureActions } from "./live-run-litter-route.mjs";
+import { litterRouteCheck } from "./live-run-litter-route.mjs";
 
 /** How many consecutive same-way refusals a run may still spend. Four is "a few ways in", five is a loop. */
 export const REPEAT_CEILING = 5;
@@ -131,7 +131,6 @@ export function readToolLoop(runDir) {
       // clears a twig, and a run that simply CALLS one and succeeds. Measured `multiplayer-loop-cea1e9a5`: `remove_placed_item`
       // accepted on `type=Litter;tile=48,12;item=(O)294`, which the refusal-only population could not see.
       receipts.filter((receipt) => receipt.detail !== null),
-      playerFixtureActions(),
     ),
   ];
   return Object.freeze({ receipts: receipts.length, refusals, streak: worst, checks });
