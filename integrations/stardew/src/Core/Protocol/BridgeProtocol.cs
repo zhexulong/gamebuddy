@@ -2434,7 +2434,7 @@ private static bool IsValidBodyProgramEvent(BridgeBodyProgramEvent? @event) => @
         // its tool, and the slot the actor held before the cast is restored on every exit.
         "fish_here" => new[] { "x", "y", "expectedTargetId" },
         "plant_seed" or "fertilize_tile" or "place_wood_fence" or "place_crab_pot" or "bait_crab_pot" or "machine_load" or "plant_sapling" or "interact_npc_with_item" => new[] { "x", "y", "slot", "expectedQualifiedItemId", "expectedTargetId" },
-        "collect_animal_product" or "feed_animal" or "chop_tree" or "clear_tree_sapling" or "harvest_tree_moss" or "break_rock" or "clear_hoedirt" or "dig_artifact_spot" or "cut_weeds" or "cut_grass" => new[] { "x", "y", "slot", "expectedTargetId" },
+        "collect_animal_product" or "feed_animal" or "chop_tree" or "harvest_tree_moss" or "break_rock" or "clear_hoedirt" or "dig_artifact_spot" or "cut_weeds" or "cut_grass" => new[] { "x", "y", "slot", "expectedTargetId" },
         // sweep_scythe names the tile to FACE and nothing else. No `slot`: the scythe comes from the action's own
         // `tool:scythe` claim, exactly as till_soil takes its hoe. No `expectedTargetId`: the arc covers a SET of
         // occupants, so one occupant's opaque id could not describe it - the same reason till_soil mints its own

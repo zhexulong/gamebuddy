@@ -74,7 +74,7 @@ test("orthogonal lifecycle actions on the same engine object pass cleanly", () =
         effects: { declared: [], none: "resource_unproven_by_the_receipt:tree_drop" },
       },
       {
-        actionId: "clear_tree_sapling",
+        actionId: "chop_tree_sapling",
         targetFamily: "wildTreeSaplingTargets",
         effect: "write",
         postcondition: { name: "tree_sapling_cleared" },
@@ -106,7 +106,7 @@ test("orthogonal lifecycle actions on the same engine object pass cleanly", () =
     ]),
     clearingDeclarations: new Map([
       ["chop_tree", { occupantsKey: '"tree"', targetFamily: "treeChopSourceTargets" }],
-      ["clear_tree_sapling", { occupantsKey: '"tree_sapling"', targetFamily: "wildTreeSaplingTargets" }],
+      ["chop_tree_sapling", { occupantsKey: '"tree_sapling"', targetFamily: "wildTreeSaplingTargets" }],
     ]),
   });
   assert.equal(verdict.status, "passed", JSON.stringify(verdict.violations));

@@ -50,9 +50,10 @@ public static class DiscoveryExclusionReasons
 
     /// <summary>
     /// <c>Tree.growthStage &lt; Tree.treeStage</c> (Tree.cs:85, <c>treeStage = 5</c>): <c>Tree.performToolAction</c>
-    /// enters its chop branch only <c>if (growthStage.Value &gt;= 5)</c> (Tree.cs:1085), and an axe on a growing tree
-    /// falls through to <c>else if (explosion &lt;= 0) { return false; }</c> (Tree.cs:1157-1160). The engine refuses
-    /// the swing; the tree is simply not a tree yet.
+    /// enters its FELLING branch only <c>if (growthStage.Value &gt;= 5)</c> (Tree.cs:1085), so a growing tree is not a
+    /// trunk to fell. It is not an exclusion either: the growing sapling is the SAME <c>treeChopSourceTargets</c> row's
+    /// pre-maturity phase and `chop_tree`'s own first swing (`ClearGrowingSapling`), so no family withholds a row with
+    /// this token. It stays in the published vocabulary because the Host mirrors this closed set by name.
     /// </summary>
     public const string NotGrown = "not_grown";
 

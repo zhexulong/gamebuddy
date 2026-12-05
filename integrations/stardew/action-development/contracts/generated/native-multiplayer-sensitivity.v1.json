@@ -83,7 +83,6 @@
     "put_item_in_fish_tank",
     "place_item_on_pedestal",
     "chop_tree",
-    "clear_tree_sapling",
     "harvest_tree_moss",
     "break_rock",
     "clear_hoedirt",
@@ -743,22 +742,6 @@
     {
       "actionId": "chop_tree",
       "lifecycle": "published",
-      "seams": [
-        {
-          "kind": "native",
-          "file": "StardewValley.Tools/Axe.cs",
-          "signature": "public override void DoFunction(GameLocation location, int x, int y, int power, Farmer who)",
-          "sensitivity": "mp-insensitive"
-        }
-      ],
-      "admission": {
-        "verdict": "admits_multiplayer"
-      },
-      "requiredLiveTopology": "single_player_native_companion"
-    },
-    {
-      "actionId": "clear_tree_sapling",
-      "lifecycle": "live_verified",
       "seams": [
         {
           "kind": "native",

@@ -47,7 +47,7 @@ public static class FarmhandForEachKindActions
     /// </para>
     /// <para>
     /// The kinds with an action are therefore the ones whose work needs no per-action argument: weeds, grass and crops
-    /// are cut, a stump is chopped. A kind whose action would need an identity this pass cannot derive (a rock) is
+    /// are cut, and a tree's phase - a stump or a growing sapling - is chopped by the one tree row. A kind whose action would need an identity this pass cannot derive (a rock) is
     /// deliberately absent instead of mapped to the nearest tool call.
     /// </para>
     /// </summary>
@@ -57,7 +57,7 @@ public static class FarmhandForEachKindActions
         "grass" => "cut_grass",
         "crop" => "harvest_crop",
         "stump" => "chop_tree",
-        "tree_sapling" => "clear_tree_sapling",
+        "tree_sapling" => "chop_tree",
         _ => null,
     };
 }

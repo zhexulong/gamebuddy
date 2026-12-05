@@ -52,7 +52,7 @@ public static class TileOccupantKind
     /// <summary>A standing <c>Tree</c> at or above mature chop stage (`Tree.treeStage`), the kind `chop_tree` removes.</summary>
     public const string Tree = "tree";
 
-    /// <summary>A growing wild <c>Tree</c> (`growthStage` 0 to 4, not a stump), the kind `clear_tree_sapling` removes.</summary>
+    /// <summary>A growing wild <c>Tree</c> (`growthStage` 0 to 4, not a stump), the kind `chop_tree` clears as the growing phase of the one tree row.</summary>
     public const string TreeSapling = "tree_sapling";
 
     /// <summary>A felled <c>Tree</c> (`stump` true), the kind `chop_tree` clears as the second phase of the one tree row.</summary>

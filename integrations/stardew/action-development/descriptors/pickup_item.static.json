@@ -2,9 +2,9 @@
   "schema": "gamebuddy-stardew-static-action-descriptor/v2",
   "developmentOnly": true,
   "gameId": "stardew",
-  "actionId": "pickup_forage",
+  "actionId": "pickup_item",
   "identityVersion": 1,
-  "familyId": "resource_gathering",
+  "familyId": "inventory_items",
   "effect": "mutation",
   "target": {
     "kind": "semantic_selector",

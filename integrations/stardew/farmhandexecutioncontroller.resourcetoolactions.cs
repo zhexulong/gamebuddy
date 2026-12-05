@@ -85,11 +85,12 @@ internal sealed partial class ExecutionManager
     ///
     /// <list type="bullet">
     /// <item><b>Resolved</b> - the identity the request carries names THIS `Tree`, and the phase decides the swing this
-    /// request owes: a standing mature untapped tree is felled, a felled one (`stump`) is cleared.</item>
-    /// <item><b>Refused</b> - a different thing stands there (another species, a sapling, a tapped tree, grass, a
-    /// machine), or nothing does and the catalogue does not back the settlement. Retrying is wrong and re-observing is
-    /// right, so the receipt names the identity that stands there now. The word says WHICH PHASE answered, because the
-    /// two were two ids until this merge and each kept its own refusal.</item>
+    /// request owes: a standing mature untapped tree is felled, a felled one (`stump`) is cleared, a growing one below
+    /// the mature stage is cleared.</item>
+    /// <item><b>Refused</b> - a different thing stands there (another species, a tapped tree, grass, a machine), or nothing
+    /// does and the catalogue does not back the settlement. Retrying is wrong and re-observing is right, so the receipt
+    /// names the identity that stands there now. The word says WHICH PHASE answered, because the phases were ids of their
+    /// own until these merges and each kept its own refusal.</item>
     /// <item><b>Settled</b> - the tile is bare. `chop_tree` consumes the row it addresses, so nothing standing where the
     /// request named a tree is the state the request asked for: the tree fell and its stump is gone.</item>
     /// </list>
@@ -102,10 +103,10 @@ internal sealed partial class ExecutionManager
     /// </para>
     ///
     /// <para>
-    /// ONE ROW, TWO PHASES. `treeChopSourceTargets` publishes a felled `Tree` as the SAME row with `stump` set (`Tree.cs:
-    /// 1489-1497` keeps the trunk and flips the flag), so a stump at the named identity is not "already gone" - it is the
-    /// swing this request owes, and what it costs is `ClearFelledTreeStump`'s. Refusing it here is what made the felled
-    /// phase a second action id.
+    /// ONE ROW, THREE PHASES. `treeChopSourceTargets` publishes a felled `Tree` as the SAME row with `stump` set (`Tree.cs:
+    /// 1489-1497` keeps the trunk and flips the flag) and a growing one as the same row below `Tree.treeStage`, so neither a
+    /// stump nor a sapling at the named identity is "already gone" - each is the swing this request owes, and what they cost
+    /// is `ClearFelledTreeStump`'s and `ClearGrowingSapling`'s. Refusing them here is what made each phase a second action id.
     /// </para>
     ///
     /// <para>
@@ -133,20 +134,32 @@ internal sealed partial class ExecutionManager
                 $"target={expectedTargetId};named_tile={targetX},{targetY};actual=none;occupant={DescribeOccupantKind(feature)}"));
         }
         string liveTargetId = BuildTreeChopSourceTargetId(location, targetX, targetY, tree);
+        TreeRowPhase phase = TreeRowPhaseOf(tree);
         if (!string.Equals(liveTargetId, expectedTargetId, StringComparison.Ordinal))
         {
             return TileTargetGate.Refused(new TileTargetRefusal(
-                tree.stump.Value ? FelledStumpTargetChanged : "tree_chop_target_changed",
+                phase switch
+                {
+                    TreeRowPhase.Felled => FelledStumpTargetChanged,
+                    TreeRowPhase.Growing => GrowingSaplingTargetChanged,
+                    _ => "tree_chop_target_changed",
+                },
                 $"target={expectedTargetId};named_tile={targetX},{targetY};actual={liveTargetId};tree_type={tree.treeType.Value}"));
         }
-        return tree.stump.Value
+        if (phase != TreeRowPhase.Standing) return TileTargetGate.Resolved(targetX, targetY);
+        return !tree.tapped.Value && tree.health.Value > 0f
             ? TileTargetGate.Resolved(targetX, targetY)
-            : tree.growthStage.Value >= StardewValley.TerrainFeatures.Tree.treeStage && !tree.tapped.Value && tree.health.Value > 0f
-                ? TileTargetGate.Resolved(targetX, targetY)
-                : TileTargetGate.Refused(new TileTargetRefusal(
-                    "tree_chop_target_changed",
-                    $"target={expectedTargetId};named_tile={targetX},{targetY};growth_stage={tree.growthStage.Value.ToString(CultureInfo.InvariantCulture)};tapped={tree.tapped.Value.ToString().ToLowerInvariant()};health={tree.health.Value.ToString("0.##", CultureInfo.InvariantCulture)}"));
+            : TileTargetGate.Refused(new TileTargetRefusal(
+                "tree_chop_target_changed",
+                $"target={expectedTargetId};named_tile={targetX},{targetY};growth_stage={tree.growthStage.Value.ToString(CultureInfo.InvariantCulture)};tapped={tree.tapped.Value.ToString().ToLowerInvariant()};health={tree.health.Value.ToString("0.##", CultureInfo.InvariantCulture)}"));
     }
+
+    /// <summary>
+    /// The growing sapling this request named is not the sapling standing there. It is its own word because it was its own
+    /// id: `clear_tree_sapling` refused a stale growing-phase identity with this code, and a caller that has to re-observe a
+    /// sapling reads the same word it read before the two ids became one.
+    /// </summary>
+    private const string GrowingSaplingTargetChanged = "wild_tree_sapling_target_changed";
 
     /// <summary>
     /// The stump this request named is the stump of a different tree. It is its own word because it was its own id:
@@ -166,10 +179,11 @@ internal sealed partial class ExecutionManager
     /// `Tree.performToolAction` removes `upgradeLevel switch { 0 => 1f, ... }` from `health` (Tree.cs:1177-1200), so a
     /// mature tree needs ten basic-axe hits - and a one-swing action therefore cost one plan node, one engine round trip
     /// and one model decision per hit. This body keeps swinging the same selected axe at the same tile until the engine
-    /// answers for the phase that stood there: a standing tree is FELLED, and the stump it leaves is CLEARED by the same
-    /// id in a second request, which is what `ClearFelledTreeStump` does. The two phases are one 
-    /// `treeChopSourceTargets` row (`stump` says which stands), so they are one id dispatching on the live phase rather
-    /// than two names the caller had to choose between.
+    /// answers for the phase that stood there: a standing tree is FELLED, the stump it leaves is CLEARED by the same id
+    /// in a second request (`ClearFelledTreeStump`), and a growing tree below the mature stage is CLEARED as the row's
+    /// growing phase (`ClearGrowingSapling`). The phases are one `treeChopSourceTargets` row (`stump` and `growthStage`
+    /// say which stands), so they are one id dispatching on the live phase rather than three names the caller had to
+    /// choose between.
     /// </para>
     /// </summary>
     private LocalExecutionReceipt ExecuteChopTree(string executionId, string requestId, int slot, int targetX, int targetY, string expectedTargetId)
@@ -190,9 +204,15 @@ internal sealed partial class ExecutionManager
             if (live.Refusal is not null || live.Settlement is not null)
                 return this.RememberTileTargetAnswer(requestId, executionId, live);
             StardewValley.TerrainFeatures.Tree tree = (StardewValley.TerrainFeatures.Tree)location.terrainFeatures[tile];
-            if (tree.stump.Value)
+            TreeRowPhase phase = TreeRowPhaseOf(tree);
+            if (phase == TreeRowPhase.Felled)
             {
                 (state, reasonCode, evidence) = ClearFelledTreeStump(axe, location, tile, tree, targetX, targetY, expectedTargetId);
+                return null;
+            }
+            if (phase == TreeRowPhase.Growing)
+            {
+                (state, reasonCode, evidence) = ClearGrowingSapling(axe, location, tile, tree, targetX, targetY, expectedTargetId);
                 return null;
             }
 

@@ -262,11 +262,9 @@ export const TERRAIN_BRANCH_ACTIONS = Object.freeze({
   "HoeDirt::performToolAction[t is WateringCan]": ["water_crop"],
   "HoeDirt::performToolAction[t.isScythe()]": ["harvest_crop"],
   "ResourceClump::performToolAction[health.Value<=0f]": ["break_resource_clump"],
-  "Tree::performToolAction[else(!growthStage.Value>=1)]": ["clear_tree_sapling"],
-  "Tree::performToolAction[growthStage.Value>=1&&t is Axe||t is Pickaxe||t is Hoe||t is MeleeWeapon]": [
-    "clear_tree_sapling",
-  ],
-  "Tree::performToolAction[growthStage.Value>=3]": ["clear_tree_sapling"],
+  "Tree::performToolAction[else(!growthStage.Value>=1)]": ["chop_tree"],
+  "Tree::performToolAction[growthStage.Value>=1&&t is Axe||t is Pickaxe||t is Hoe||t is MeleeWeapon]": ["chop_tree"],
+  "Tree::performToolAction[growthStage.Value>=3]": ["chop_tree"],
   "Tree::performToolAction[growthStage.Value>=5&&hasMoss.Value]": ["harvest_tree_moss"],
   "Tree::performToolAction[growthStage.Value>=5&&t is Axe]": ["chop_tree"],
 });

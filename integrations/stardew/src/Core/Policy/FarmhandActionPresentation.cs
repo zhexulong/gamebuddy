@@ -263,7 +263,7 @@ public static class FarmhandActionPresentationCatalog
                 ["inventory_slot", "food"]),
             ["chop_tree"] = new FarmhandActionPresentation(
                 @"Chop or Clear a Stardew Tree",
-                ["tree_source", "tree_stump", "tool"]),
+                ["tree_source", "tree_stump", "tree_sapling", "tool"]),
             ["dig_artifact_spot"] = new FarmhandActionPresentation(
                 @"Dig Stardew Artifact Spot",
                 ["artifact_spot", "tool"]),
@@ -288,9 +288,6 @@ public static class FarmhandActionPresentationCatalog
             ["chest_retrieve"] = new FarmhandActionPresentation(
                 @"Take Item From Chest",
                 ["chest", "inventory"]),
-            ["clear_tree_sapling"] = new FarmhandActionPresentation(
-                @"Clear Tree Sapling",
-                ["tree_sapling", "tool"]),
             ["harvest_tree_moss"] = new FarmhandActionPresentation(
                 @"Harvest Tree Moss",
                 ["tree", "moss", "tool"]),

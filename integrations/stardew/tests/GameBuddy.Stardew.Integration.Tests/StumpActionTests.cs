@@ -12,17 +12,18 @@ using Xunit;
 namespace GameBuddy.Stardew.Integration.Tests;
 
 /// <summary>
-/// The FELLED PHASE of the one tree row, as one action's second terminal.
+/// The tree row's PHASES, as one action's three terminals: a standing trunk felled, the felled stump cleared, and the
+/// growing sapling before it cleared.
 ///
-/// Target-entity orthogonality (2026-09-23 decision): this phase listens ONLY
-/// to a TerrainFeature Tree with stump.Value == true; ResourceClump stumps
+/// Target-entity orthogonality (2026-09-23 decision): this row listens ONLY
+/// to a TerrainFeature Tree (`stump` and `growthStage` say which phase); ResourceClump stumps
 /// (600/602) stay exclusively with `break_resource_clump`. Any Axe upgrade is
 /// accepted (no tool_level_insufficient reject); success is the stump gone
 /// after the native swings.
 ///
-/// The phase used to be its own `actionId` (`chop_tree`). It is now `chop_tree`'s own
-/// second dispatch: `treeChopSourceTargets` publishes a felled Tree as the same row with
-/// `stump` set, so the caller reads the phase off the row instead of choosing a name.
+/// The stump and the sapling each used to be their own `actionId` (`chop_stump`, `clear_tree_sapling`). They are now
+/// `chop_tree`'s own dispatch: `treeChopSourceTargets` publishes all three phases as the same row, so the caller reads
+/// the phase off the row instead of choosing a name.
 ///
 /// Structural assertions run without a Game1 harness (world-not-ready path);
 /// full native behavior belongs to the native-local fixture lane per
@@ -33,7 +34,7 @@ public sealed class StumpActionTests
     private const string TreeAction = "chop_tree";
 
     [Fact]
-    public void Catalog_ChopTree_DeclaresBothPhasesOfTheOneTreeRow()
+    public void Catalog_ChopTree_DeclaresEveryPhaseOfTheOneTreeRow()
     {
         FarmhandActionRegistration? reg = FarmhandActionCatalog.Registrations
             .FirstOrDefault(r => r.ActionId == TreeAction);
@@ -48,8 +49,9 @@ public sealed class StumpActionTests
         reg.Descriptor.Effect.Should().Be("write");
         reg.Descriptor.TargetFamily.Should().Be("treeChopSourceTargets");
         reg.Descriptor.Clears!.Occupants.Should().BeEquivalentTo(
-            new[] { TileOccupantKind.Tree, TileOccupantKind.TreeStump },
-            "a felled trunk and the stump it leaves are two phases of ONE published row");
+            new[] { TileOccupantKind.Tree, TileOccupantKind.TreeStump, TileOccupantKind.TreeSapling },
+            "a standing trunk, the felled stump it leaves and the growing sapling before it are three phases of ONE "
+            + "published row, and the row's own `stump` and `growthStage` say which one stands there");
     }
 
     [Fact]

@@ -197,7 +197,6 @@ const VALID_ARGS: Readonly<Record<ExecutionRequest["action"], Readonly<Record<st
   face_direction: { direction: "down" },
   chest_store: { chestId: "chest_1", expectedQualifiedItemId: ITEM_ID },
   chest_retrieve: { chestId: "chest_1", expectedQualifiedItemId: ITEM_ID },
-  clear_tree_sapling: SLOT_AND_TARGET,
   harvest_tree_moss: SLOT_AND_TARGET,
   plant_sapling: SLOT_ITEM_AND_TARGET,
   cut_weeds: SLOT_AND_TARGET,

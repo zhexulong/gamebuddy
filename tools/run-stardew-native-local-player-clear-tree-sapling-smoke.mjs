@@ -2,13 +2,14 @@ import { loadHostTestModule } from "./lib/host-test-module.mjs";
 import { connectNativeLocalClient, readNativeClientConfig } from "./lib/stardew-native-smoke-harness-v1.mjs";
 import { runAdjacentTreeToolSmoke, runAdjacentTreeToolSmokeCli } from "./lib/stardew-native-tree-tool-smoke.mjs";
 
-const ACTION = "clear_tree_sapling";
+/** The growing phase of `chop_tree`: `clear_tree_sapling` retired into it, so the world is a sapling and the id is one. */
+const ACTION = "chop_tree";
 
-/** Execute the clear_tree_sapling contract against an already-connected bridge session. */
+/** Execute chop_tree's growing phase against an already-connected bridge session. */
 export function runClearTreeSaplingSmoke(client, receipts, _config, { terminalTimeoutMs = 5_000 } = {}) {
   return runAdjacentTreeToolSmoke(client, receipts, {
     action: ACTION,
-    targetFamily: "wildTreeSaplingTargets",
+    targetFamily: "treeChopSourceTargets",
     toolLabel: "(T)Axe",
     expectedReasonCode: "tree_sapling_cleared",
     terminalTimeoutMs,

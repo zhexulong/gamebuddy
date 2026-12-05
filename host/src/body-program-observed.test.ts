@@ -124,15 +124,7 @@ test("the description shows how to clear obstacles, till, and plant a strip over
     /const\s+\w+\s*=\s*snapshot\.observed;\s*for\s*\(\s*const\s+\w+\s+of\s+\w+\s*\)/u,
     "a strip example must iterate snapshot.observed rather than only radius-limited ambient families",
   );
-  for (const word of [
-    "cut_weeds",
-    "break_rock",
-    "remove_placed_item",
-    "clear_tree_sapling",
-    "chop_tree",
-    "cut_grass",
-    "occupantKind",
-  ]) {
+  for (const word of ["cut_weeds", "break_rock", "remove_placed_item", "chop_tree", "cut_grass", "occupantKind"]) {
     assert.ok(description.includes(word), `strip guidance must name ${word}`);
   }
   const mixedRows: TileAreaRow[] = [
@@ -151,7 +143,7 @@ test("the description shows how to clear obstacles, till, and plant a strip over
     '  else if (tile.occupantKind === "stone") builder.break_rock({ x: tile.x, y: tile.y });',
     '  else if (tile.occupantKind === "grass") builder.cut_grass({ x: tile.x, y: tile.y });',
     '  else if (tile.occupantKind === "twig") builder.remove_placed_item({ x: tile.x, y: tile.y });',
-    '  else if (tile.occupantKind === "tree_sapling") builder.clear_tree_sapling({ x: tile.x, y: tile.y });',
+    '  else if (tile.occupantKind === "tree_sapling") builder.chop_tree({ x: tile.x, y: tile.y });',
     '  else if (tile.occupantKind === "tree") builder.chop_tree({ x: tile.x, y: tile.y });',
     '  if (tile.occupantKind !== "clump" && tile.hoeDirt !== true) {',
     "    builder.till_soil({ x: tile.x, y: tile.y, charge: 0 });",
@@ -175,7 +167,6 @@ test("the description shows how to clear obstacles, till, and plant a strip over
       "break_rock",
       "cut_grass",
       "remove_placed_item",
-      "clear_tree_sapling",
       "chop_tree",
       "till_soil",
       "plant_seed",
@@ -211,8 +202,7 @@ test("the description shows how to clear obstacles, till, and plant a strip over
     break_rock: 3,
     remove_placed_item: 3,
     cut_grass: 3,
-    chop_tree: 3,
-    clear_tree_sapling: 3,
+    chop_tree: 6,
     till_soil: 60,
     plant_seed: 60,
   });

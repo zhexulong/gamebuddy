@@ -223,13 +223,6 @@ export const STARDEW_PUBLISHED_ACTION_GATES = Object.freeze([
     "native_chest_retrieve_v1",
   ),
   gate(
-    "clear_tree_sapling",
-    1,
-    "run-stardew-native-local-player-clear-tree-sapling-smoke.mjs",
-    "tree_sapling_cleared",
-    "native_clear_tree_sapling_v1",
-  ),
-  gate(
     "harvest_tree_moss",
     1,
     "run-stardew-native-local-player-harvest-tree-moss-smoke.mjs",

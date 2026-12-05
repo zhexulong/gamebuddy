@@ -9,7 +9,8 @@ import {
 
 /**
  * Shared native-local smoke contract runner for adjacent Tree TerrainFeature tool actions
- * (`clear_tree_sapling`, `harvest_tree_moss`). Parameterizes target family, tool slot label,
+ * (`chop_tree`'s growing phase - the sapling `clear_tree_sapling` retired into - and `harvest_tree_moss`).
+ * Parameterizes target family, tool slot label,
  * expected completion reason code, and receipt/snapshot postcondition checks.
  */
 export async function runAdjacentTreeToolSmokeCli(

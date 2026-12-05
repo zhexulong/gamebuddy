@@ -83,11 +83,13 @@ export const SOURCES = Object.freeze({
 /**
  * Substates excluded by one `Clears(kind)` family because `TileOccupancy.Of` routes that substate to its own
  * separate occupant kind, which must itself be published AND cleared by an action in `Clears(...)`.
+ *
+ * EMPTY IS THE MEASUREMENT. The two rows that stood here were `tree:stump` -> `tree_stump` and `tree:not_grown` ->
+ * `tree_sapling`, and now ONE `treeChopSourceTargets` row declares all three phases, so nothing withholds a tree
+ * substate for a partitioned kind to answer. The table stays because the rule it feeds is what refuted the shape a
+ * sapling clearer had before this merge - the falsifier in `audit-stardew-clearing-vocabulary.test.mjs` still drives it.
  */
-export const PARTITIONED_CLEARING_EXCLUSIONS = Object.freeze({
-  "tree:stump": "tree_stump",
-  "tree:not_grown": "tree_sapling",
-});
+export const PARTITIONED_CLEARING_EXCLUSIONS = Object.freeze({});
 
 /**
  * Exclusions on a `Clears(kind)` target family that do NOT leave a clearable substate unaddressed:

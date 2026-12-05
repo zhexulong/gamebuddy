@@ -7178,7 +7178,6 @@
               "action": {
                 "enum": [
                   "chop_tree",
-                  "clear_tree_sapling",
                   "harvest_tree_moss",
                   "cut_weeds",
                   "cut_grass"
@@ -7602,7 +7601,6 @@
             "face_direction",
             "chest_store",
             "chest_retrieve",
-            "clear_tree_sapling",
             "harvest_tree_moss",
             "plant_sapling",
             "cut_weeds",

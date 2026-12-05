@@ -64,20 +64,16 @@ public sealed class ActionPrimitiveBoundaryTests
     /// the exemptions are taken out.
     ///
     /// <para>
-    /// The entry is the same defect from the same run: a bucket that splits one swing by the engine's growth-stage enum.
-    /// Task 3 Step 2 carries `clear_tree_sapling` into `chop_tree`; when it lands, the entry stops matching a real offender
-    /// and this gate fails until the list is emptied - which is what keeps the exemption from outliving the reason. The
-    /// `chop_tree` half of the same merge has landed: that id is gone, its stump swing is `chop_tree`'s own second phase,
-    /// and its entry was deleted with it rather than left excusing a row the catalogue no longer registers.
+    /// EMPTY IS THE MEASUREMENT. Every bucket that split one swing by a field the row itself publishes has merged into that
+    /// row's phases, and `clear_tree_sapling` was the last one of this pair: it was `chop_tree`'s own
+    /// `treeChopSourceTargets` row, tool and risk, differing only in the engine's growth stage the row publishes, so the
+    /// entry was deleted with the id rather than left excusing a row the catalogue no longer registers. The list stays
+    /// because the NEXT bucket that splits one swing needs a place to be named with its reason, and the falsifier below is
+    /// what keeps it from becoming a silence.
     /// </para>
     /// </summary>
     private static readonly IReadOnlyDictionary<string, string> PhaseSplitExemptions =
-        new Dictionary<string, string>(StringComparer.Ordinal)
-        {
-            ["clear_tree_sapling"] =
-                "phase split of the axe swing: the same bucket, tool and risk as `chop_tree`, differing only in the "
-                + "engine's growth stage (a sapling rather than a standing tree). Task 3 Step 2 folds it into `chop_tree`.",
-        };
+        new Dictionary<string, string>(StringComparer.Ordinal);
 
     /// <summary>
     /// GATE 1, HALF TWO: the occupant kinds with more than one non-destructive clearing entry. Empty today - every
@@ -149,8 +145,9 @@ public sealed class ActionPrimitiveBoundaryTests
             + $"across {surface.Count} registrations: {Describe(rows)}; occupant words examined {occupantWords.Count} "
             + $"({string.Join(", ", occupantWords)}); exempted phase splits {PhaseSplitExemptions.Count} "
             + $"({string.Join(", ", PhaseSplitExemptions.Keys)}), exempted shadow clears {ShadowClearingExemptions.Count}. "
-            + "The felled stump is not visible to either half here either - `chop_tree` now clears `tree` and "
-            + "`tree_stump`, two occupant words for one row - so `OneActionIdAnswersForAFelledTreeStump` carries it.";
+            + "The felled stump and the growing sapling are not visible to either half here - `chop_tree` clears `tree`, "
+            + "`tree_stump` and `tree_sapling`, three occupant words for one row - so `OneActionIdAnswersForAFelledTreeStump` "
+            + "carries the stump.";
 
         this.output.WriteLine(population);
 
@@ -199,16 +196,17 @@ public sealed class ActionPrimitiveBoundaryTests
                 reason);
         }
 
-        // THE FALSIFIER. Both halves are run over the same catalogue with every exemption removed - the real defect pair
-        // has to come out - and over a surface with one MORE clearer of a kind a single action already clears.
-        PhaseSplitFindings(rows, Array.Empty<string>()).Should().Contain(
-            finding => finding.StartsWith("treeChopSourceTargets/axe/non-destructive:", StringComparison.Ordinal)
-                && finding.Contains("chop_tree/clear_tree_sapling", StringComparison.Ordinal),
-            "the gate has to name the real split it was written for (`chop_tree`/`clear_tree_sapling` in one axe bucket); "
-            + "without that reading the exemptions would be excusing nothing ({0})",
-            population);
+        // THE FALSIFIER. Both halves are run over the same catalogue with one MORE id carrying `chop_tree`'s own row, which
+        // is the shape a phase split is: the real pair is merged, so the reading is produced by appending the surface a
+        // stale exemption would have excused instead of by asserting it in prose.
         FarmhandActionRegistration tree = surface.Single(registration => registration.ActionId == "chop_tree");
         IReadOnlyList<ClearingRow> withASecondTreeClearer = ClearingRows(surface.Append(tree with { ActionId = "chop_tree_clone" }).ToList());
+        PhaseSplitFindings(withASecondTreeClearer, Array.Empty<string>()).Should().Contain(
+            finding => finding.StartsWith("treeChopSourceTargets/axe/non-destructive:", StringComparison.Ordinal)
+                && finding.Contains("chop_tree/chop_tree_clone", StringComparison.Ordinal),
+            "the gate has to name a second id inside `chop_tree`'s own axe bucket; without that reading the exemptions would "
+            + "be excusing nothing ({0})",
+            population);
         ShadowClearingFindings(withASecondTreeClearer, Array.Empty<string>()).Should().Contain(
             finding => finding == $"{TileOccupantKind.Tree}: chop_tree/chop_tree_clone",
             "a second non-destructive clearer of one occupant kind has to be reported by name, or this half would pass over "
@@ -393,34 +391,37 @@ public sealed class ActionPrimitiveBoundaryTests
     }
 
     /// <summary>
-    /// ONE ACTION ID ANSWERS FOR A FELLED TREE STUMP.
+    /// ONE ACTION ID ANSWERS FOR EVERY PHASE OF A TREE ROW - the felled stump and the growing sapling included.
     ///
     /// <para>
-    /// A felled `Tree` and the stump it leaves are TWO PHASES OF ONE ROW: `treeChopSourceTargets` publishes both, with
-    /// `stump` on its `treeChopSourceTargets` row saying which phase stands there. Measured 2026-12-04: that one act
-    /// arrived as two ids (`chop_tree` for the trunk, `chop_tree` for what it left), so the model had to know the
-    /// engine's stump flag before it could name the swing - and the catalogue stated the split itself in
+    /// A felled `Tree`, the stump it leaves and the growing tree below the mature stage are THREE PHASES OF ONE ROW:
+    /// `treeChopSourceTargets` publishes all of them, with `stump` and `growthStage` saying which phase stands there.
+    /// Measured 2026-12-04: that one act arrived as three ids (`chop_tree` for the trunk, `chop_stump` for what it left,
+    /// `clear_tree_sapling` for the growth stage before it), so the model had to know the engine's stump flag and growth
+    /// stage before it could name the swing - and the catalogue stated the split itself in
     /// <see cref="FarmhandActionCatalog.SharedCallerIntents"/>, because no per-bucket or per-occupant half of Gate 1 can
     /// see two ids that declare different occupant words on different families.
     /// </para>
     ///
     /// <para>
-    /// THE POPULATION IS THE CATALOGUE, READ TWICE: the clearing declarations, for the id whose `Clears` names the
-    /// felled phase, and the intent declaration, for the split the catalogue has already written down. The two facts
-    /// have to agree in one direction only - the stump is cleared by ONE id, and that id is the one that clears the
-    /// trunk, because both phases are the same row. The `break_resource_clump` entry that used to declare this split is
-    /// gone; a declaration that outlives its merge is what `intent_declared_without_a_split` refuses.
+    /// THE POPULATION IS THE CATALOGUE, READ TWICE: the clearing declarations, for the id whose `Clears` names each phase,
+    /// and the intent declaration, for any split the catalogue has already written down. The two facts have to agree in one
+    /// direction only - every phase of the row is cleared by ONE id, and that id is the one that clears the trunk, because
+    /// the phases are one row. The `break_resource_clump` entry that used to declare this split is gone; a declaration that
+    /// outlives its merge is what `intent_declared_without_a_split` refuses.
     /// </para>
     /// </summary>
     [Fact]
-    public void OneActionIdAnswersForAFelledTreeStump()
+    public void OneActionIdAnswersForEveryPhaseOfOneTreeRow()
     {
         IReadOnlyList<ClearingRow> rows = ClearingRows(FarmhandActionCatalog.Registrations);
         IReadOnlyList<FarmhandCallerIntent> declared = FarmhandActionCatalog.SharedCallerIntents;
         ClearingRow[] stumpClearers = StumpClearers(rows);
         ClearingRow[] trunkClearers = TrunkClearers(rows);
-        string population = $"examined {rows.Count} clearing declarations for the two phases of one tree row: clearing "
-            + $"`{TileOccupantKind.TreeStump}` {DescribeIds(stumpClearers)}, clearing `{TileOccupantKind.Tree}` {DescribeIds(trunkClearers)}; "
+        ClearingRow[] saplingClearers = SaplingClearers(rows);
+        string population = $"examined {rows.Count} clearing declarations for the three phases of one tree row: clearing "
+            + $"`{TileOccupantKind.TreeStump}` {DescribeIds(stumpClearers)}, clearing `{TileOccupantKind.Tree}` {DescribeIds(trunkClearers)}, "
+            + $"clearing `{TileOccupantKind.TreeSapling}` {DescribeIds(saplingClearers)}; "
             + $"against {declared.Count} declared caller intents ({string.Join(", ", declared.Select(intent => intent.Intent))})";
 
         this.output.WriteLine(population);
@@ -435,14 +436,19 @@ public sealed class ActionPrimitiveBoundaryTests
             + "compare the stump against: {1}",
             TileOccupantKind.Tree,
             population);
+        saplingClearers.Select(row => row.ActionId).Should().Equal(
+            trunkClearers.Select(row => row.ActionId),
+            "the growing sapling is the same row's pre-maturity phase, so the id that clears the trunk clears it and no "
+            + "second id answers for it ({0})",
+            population);
 
         List<string> findings = StumpSplitFindings(rows, declared);
         this.output.WriteLine($"stump splits {findings.Count}: {string.Join("; ", findings)}");
 
         findings.Should().BeEmpty(
-            "one_action_id_answers_for_a_felled_tree_stump: a felled trunk and the stump it leaves are two phases of ONE "
-            + "published row, so one action id dispatches on the phase and no caller intent may declare them apart. "
-            + "Findings: {0}",
+            "one_action_id_answers_for_every_phase_of_one_tree_row: a felled trunk, the stump it leaves and the growing "
+            + "sapling are three phases of ONE published row, so one action id dispatches on the phase and no caller intent "
+            + "may declare them apart. Findings: {0}",
             string.Join("; ", findings));
 
         // THE FALSIFIER. Both halves are read off the REAL declarations, so each is re-run over a surface carrying the
@@ -458,6 +464,14 @@ public sealed class ActionPrimitiveBoundaryTests
             finding => finding.StartsWith("stump_clearing_ids_split:", StringComparison.Ordinal),
             "a second id declaring the same stump has to be reported by name, or this gate would pass over the split it "
             + "was written for ({0})",
+            population);
+        List<ClearingRow> withASecondSaplingClearer = rows
+            .Append(new ClearingRow("clear_tree_sapling_clone", trunk.TargetFamily, trunk.ToolKind, trunk.Destructive, new[] { TileOccupantKind.TreeSapling }))
+            .ToList();
+        SaplingClearers(withASecondSaplingClearer).Select(row => row.ActionId).Should().NotEqual(
+            TrunkClearers(withASecondSaplingClearer).Select(row => row.ActionId),
+            "a second id answering for the growing phase is the split this assertion exists for, and the falsifier has to "
+            + "make it come out by name ({0})",
             population);
         FarmhandCallerIntent stillSplit = new("break_resource_clump", new[] { "break_resource_clump", stumpClearers[0].ActionId }, "the engine keeps one act in two classes");
         StumpSplitFindings(rows, new[] { stillSplit }).Should().Contain(
@@ -678,6 +692,10 @@ public sealed class ActionPrimitiveBoundaryTests
     /// <summary>Every clearing declaration that names the standing phase of a tree row.</summary>
     private static ClearingRow[] TrunkClearers(IReadOnlyList<ClearingRow> rows) =>
         rows.Where(row => row.Occupants.Contains(TileOccupantKind.Tree, StringComparer.Ordinal)).ToArray();
+
+    /// <summary>Every clearing declaration that names the pre-maturity phase of a tree row.</summary>
+    private static ClearingRow[] SaplingClearers(IReadOnlyList<ClearingRow> rows) =>
+        rows.Where(row => row.Occupants.Contains(TileOccupantKind.TreeSapling, StringComparer.Ordinal)).ToArray();
 
     private static string DescribeIds(IReadOnlyList<ClearingRow> rows) =>
         rows.Count == 0 ? "nothing" : string.Join("/", rows.Select(row => $"`{row.ActionId}` on {row.TargetFamily}"));

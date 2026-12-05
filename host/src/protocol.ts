@@ -1622,7 +1622,6 @@ export type ExecutionRequest = Readonly<{
     | "face_direction"
     | "chest_store"
     | "chest_retrieve"
-    | "clear_tree_sapling"
     | "harvest_tree_moss"
     | "plant_sapling"
     | "cut_weeds"
@@ -3375,7 +3374,6 @@ export const EXECUTION_REQUEST_DEADLINE_WINDOWS: Readonly<Record<ExecutionReques
   face_direction: 60_000,
   chest_store: 60_000,
   chest_retrieve: 60_000,
-  clear_tree_sapling: 60_000,
   harvest_tree_moss: 60_000,
   plant_sapling: 60_000,
   cut_weeds: 60_000,
@@ -3959,10 +3957,6 @@ export const EXECUTION_REQUEST_ARGUMENT_RULES = Object.freeze({
     exactArgs(["chestId", "expectedQualifiedItemId"], "invalid_args"),
     opaqueArgRow("chestId", "invalid_chest_target"),
     boundedItemRow("invalid_chest_target", 128),
-  ],
-  clear_tree_sapling: [
-    exactArgsExceptResolved(["slot", "x", "y", "expectedTargetId"], ExecutorResolvesTargetIdentity, "invalid_args"),
-    ...toolTileAndTarget("invalid_tool_target", ExecutorResolvesTargetIdentity),
   ],
   harvest_tree_moss: [
     exactArgs(["slot", "x", "y", "expectedTargetId"], "invalid_args"),

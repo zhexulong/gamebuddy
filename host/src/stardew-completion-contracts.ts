@@ -16,7 +16,7 @@ import {
   signedIntegerEvidenceValue,
 } from "./stardew-completion-evidence-primitives.js";
 import { hasDayAdvancedCompletionEvidence as hasDayAdvancedSleepEvidence } from "./stardew-completion-sleep-contract.js";
-import { validateTreeCompletionClaim } from "./stardew-completion-tree-contracts.js";
+import { isHarvestTreeMossClaim, isTreeSaplingSettledClaim } from "./stardew-completion-tree-contracts.js";
 
 /**
  * THE COMPLETION CONTRACTS: what a `succeeded` receipt must prove before the Host records a typed transition.
@@ -3570,13 +3570,19 @@ export const STARDEW_COMPLETION_CONTRACTS = Object.freeze({
     return claim.reasonCode === "hoedirt_cleared" && hasClearHoeDirtCompletionEvidence(claim.detail);
   },
   chop_tree: (claim) => {
-    // TWO PHASES, ONE ROW, ONE ID. `tree_source_chopped` is the felling and `stump_cleared` is the felled phase the same
-    // `treeChopSourceTargets` row carries (`stump`), cleared by a second request to this same action.
-    // `tree_chop_source_gone` is the bare-tile settlement: the tree is gone AND so is its stump, which is the state both
-    // phases were asking for (`farmhandexecutioncontroller.resourcetoolactions.cs`, `AnswerTreeChopSource`).
+    // THREE PHASES, ONE ROW, ONE ID. `tree_source_chopped` is the felling, `stump_cleared` is the felled phase the same
+    // `treeChopSourceTargets` row carries (`stump`), and `isTreeSaplingSettledClaim` is the growing phase below
+    // `Tree.treeStage` - each cleared by a request to this same action. `tree_chop_source_gone` is the bare-tile
+    // settlement: the tree is gone AND so is its stump, which is the state every phase was asking for
+    // (`farmhandexecutioncontroller.resourcetoolactions.cs`, `AnswerTreeChopSource`).
     return (
       (claim.reasonCode === "tree_source_chopped" && hasChopTreeSourceCompletionEvidence(claim.detail)) ||
       (claim.reasonCode === "stump_cleared" && hasClearFelledStumpCompletionEvidence(claim.detail)) ||
+      isTreeSaplingSettledClaim(claim, {
+        declaredCompletionEvidence,
+        hasToolSelectionEvidence,
+        hasStaminaConservationEvidence,
+      }) ||
       (claim.reasonCode === "tree_chop_source_gone" &&
         hasGoneSourceSettlementCompletionEvidence(claim.detail, "consumes:treeChopSourceTargets"))
     );
@@ -4497,33 +4503,12 @@ export const STARDEW_COMPLETION_CONTRACTS = Object.freeze({
       )
     );
   },
-  clear_tree_sapling: (claim) => {
-    if (claim.reasonCode === "tree_sapling_cleared")
-      return validateTreeCompletionClaim("clear_tree_sapling", claim, {
-        declaredCompletionEvidence,
-        hasToolSelectionEvidence,
-        hasStaminaConservationEvidence,
-      });
-    return (
-      claim.reasonCode === "wild_tree_sapling_target_gone" &&
-      claim.detail.includes("consumes:treeChopSourceTargets") &&
-      validateTreeCompletionClaim("clear_tree_sapling", claim, {
-        declaredCompletionEvidence,
-        hasToolSelectionEvidence,
-        hasStaminaConservationEvidence,
-      })
-    );
-  },
-  harvest_tree_moss: (claim) => {
-    return (
-      claim.reasonCode === "tree_moss_harvested" &&
-      validateTreeCompletionClaim("harvest_tree_moss", claim, {
-        declaredCompletionEvidence,
-        hasToolSelectionEvidence,
-        hasStaminaConservationEvidence,
-      })
-    );
-  },
+  harvest_tree_moss: (claim) =>
+    isHarvestTreeMossClaim(claim, {
+      declaredCompletionEvidence,
+      hasToolSelectionEvidence,
+      hasStaminaConservationEvidence,
+    }),
   plant_sapling: (claim) => {
     // farmhandexecutioncontroller.farmingconstructionactions.cs:386-394: the native placement
     // ran, a Tree now stands on the tile, and the backpack lost exactly one sapling.

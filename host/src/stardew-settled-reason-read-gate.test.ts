@@ -472,7 +472,7 @@ test("TheGateIsRedOnTheSettlementsTheModAlreadyMinted", () => {
   const expected = [
     "break_rock:rock_source_gone",
     "chop_tree:tree_chop_source_gone",
-    "clear_tree_sapling:wild_tree_sapling_target_gone",
+    "chop_tree:wild_tree_sapling_target_gone",
     "cut_weeds:weed_target_gone",
     "till_soil:soil_already_tilled",
   ];

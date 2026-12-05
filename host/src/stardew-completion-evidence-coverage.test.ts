@@ -539,7 +539,7 @@ const completionFixtures: Readonly<Record<string, CompletionFixture>> = {
       ["native_menu_opened", "false"],
     ],
   },
-  clear_tree_sapling: {
+  chop_tree: {
     reasonCode: "tree_sapling_cleared",
     fields: [
       ["target", "wild_tree_sapling_0123456789abcdef"],

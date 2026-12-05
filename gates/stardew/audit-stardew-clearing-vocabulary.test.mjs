@@ -19,6 +19,7 @@ import test from "node:test";
 
 import {
   checkStardewClearingVocabulary,
+  clearingExclusionFindings,
   clearedKinds,
   clearingDeclarations,
   constantsIn,
@@ -306,30 +307,23 @@ test("a parse that read no declaration is BLOCKED, not a catalogue finding for e
   );
 });
 
-test("partitioned clearing exclusions fail red when clear_tree_sapling is absent", () => {
-  const result = checkStardewClearingVocabulary({
-    read: (relative) => {
-      if (relative === "integrations/stardew/farmhandtargetdiscovery.cs") {
-        return readFileSync(path.join(ROOT, relative), "utf8");
-      }
-      if (relative === "integrations/stardew/farmhandexecutioncontroller.cs") {
-        return readFileSync(path.join(ROOT, relative), "utf8");
-      }
-      if (relative === "integrations/stardew/src/Core/Policy/DiscoveryExclusionReasons.cs") {
-        return readFileSync(path.join(ROOT, relative), "utf8");
-      }
-      if (relative === "integrations/stardew/src/Core/Policy/FarmhandActionDefinitions.cs") {
-        return REAL[relative]
-          .replace('E("clear_tree_sapling",', '// removed clear_tree_sapling\n        E("disabled_clear_tree_sapling",')
-          .replace('"tree_sapling"', '"disabled_tree_sapling"');
-      }
-      return REAL[relative] ?? readFileSync(path.join(ROOT, relative), "utf8");
-    },
-  });
+test("a partitioned clearing exclusion fails red when the kind it partitions out is uncleared", () => {
+  // THE PARTITIONED RULE, DRIVEN FROM ITS OWN INPUTS. The catalogue has no instance left to mutate: one
+  // `treeChopSourceTargets` row clears `tree`, `tree_stump` and `tree_sapling`, so nothing withholds a tree substate any
+  // more. The rule still has to fire the day a family withholds a substate whose own kind no action clears - the shape
+  // `tree_sapling` had while `chop_tree` did not name it.
+  const withheld = {
+    cleared: new Map([["tree", ["chop_tree"]]]),
+    published: new Set(["tree"]),
+    actionFamilies: new Map([["chop_tree", "treeChopSourceTargets"]]),
+    familyExclusions: new Map([["treeChopSourceTargets", ["not_grown"]]]),
+    allowed: [],
+    partitioned: { "tree:not_grown": "tree_sapling" },
+  };
+  assert.deepEqual(clearingExclusionFindings(withheld), ["clearing_kind_withholds_substate:tree:not_grown"]);
 
-  assert.equal(result.verdict, "failed");
-  assert.ok(
-    result.findings.includes("clearing_kind_withholds_substate:tree:not_grown"),
-    `expected clearing_kind_withholds_substate:tree:not_grown, got ${result.findings.join(", ")}`,
-  );
+  // AND IT IS THE PARTITION, NOT THE WITHHOLDING, THAT THE FINDING IS ABOUT: the same exclusion is lawful over a kind
+  // whose *own* family it explains, so an entry in `allowed` answers it - which is why the defect above is only the
+  // partitioned kind nobody clears.
+  assert.deepEqual(clearingExclusionFindings({ ...withheld, allowed: ["tree:not_grown"], partitioned: {} }), []);
 });

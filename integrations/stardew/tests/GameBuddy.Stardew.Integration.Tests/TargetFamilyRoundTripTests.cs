@@ -232,7 +232,7 @@ public sealed class TargetFamilyRoundTripTests
         // null `Game1.recentMultiplayerRandom`, null `Game1.currentLocation` and a zero-length `experiencePoints`.
         // `rockSourceTargets` and `hoeDirtTargets` were that shape and are now driven (see `DrivenFamilies`); the
         // entries still here were re-run against the repaired world and each now names the surface it really reaches.
-        // ONE ENTRY FOR ONE FAMILY. `chop_tree` (both phases), `harvest_tree_moss`, `shake_tree` and `clear_tree_sapling`
+        // ONE ENTRY FOR ONE FAMILY. `chop_tree` (all three phases), `harvest_tree_moss` and `shake_tree`
         // all address `treeChopSourceTargets` and read their phase from the row, so the entries this list used to carry for
         // the folded families are this one - a family-keyed blocker cannot say "the felled phase is blocked but the sapling
         // is not" when they are the same row.
