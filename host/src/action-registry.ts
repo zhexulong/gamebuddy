@@ -50,7 +50,7 @@ export const STARDEW_ACTION_ADAPTERS = Object.freeze([
     "place_owned_object",
     "Place an owned object",
     "Place one owned placeable object (any bigCraftable, including a tapper, or furniture) on a published world tile. Read the opaque target id, its tile, the backpack slot and the item id from the `worldObjectTargets` entries of the most recent observation. The Mod re-resolves the target on the game thread, calls the game's own Object.placementAction, and proves the object now exists on that tile; an occupied tile is refused by name rather than silently adding nothing.",
-    ["world_object"],
+    ["placement_candidate"],
   ),
   actionAdapter(
     "remove_placed_item",
@@ -204,7 +204,7 @@ export const STARDEW_ACTION_ADAPTERS = Object.freeze([
     "pickup_item",
     "Pick up a forageable or a dropped item",
     "Pick one loose thing off the world - a forageable plant standing on a tile or a dropped item lying on the ground - through the game's own pickup path for that kind, and verify the item enters the Farmhand inventory.",
-    ["forage", "item_drop"],
+    ["forage", "item"],
   ),
   actionAdapter("water_crop", "Water a live crop", "Use the native Watering Can on a live unwatered crop.", ["crop"]),
   actionAdapter(
@@ -311,7 +311,7 @@ export const STARDEW_ACTION_ADAPTERS = Object.freeze([
     "chop_tree",
     "Chop a tree",
     "Chop one live ordinary mature tree: the Mod selects an Axe from the pack (slot optional) and swings until the tree is felled, restoring the previous selection. Felling is the completion boundary, and the receipt names the health pair and the swing count.",
-    ["tree_source", "tool"],
+    ["tree_source", "tree_stump", "tree_sapling", "tool"],
   ),
   actionAdapter("express_emote", "Express an emote", "Express a character emote in the game world.", [
     "character_emote",
