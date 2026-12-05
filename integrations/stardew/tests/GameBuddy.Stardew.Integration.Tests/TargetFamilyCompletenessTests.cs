@@ -1710,7 +1710,7 @@ namespace GameBuddy.Stardew.Integration.Tests;
         {
             var crop = (StardewValley.Crop)FormatterServices.GetUninitializedObject(typeof(StardewValley.Crop));
             SetInstanceField(crop, "netSeedIndex", new NetString(seedIndex));
-            SetInstanceField(crop, "indexOfHarvest", new NetString("24"));
+            SetInstanceField(crop, "indexOfHarvest", new NetString("24")); SetInstanceField(crop, "whichForageCrop", new NetString(null)); // CropIdentity reads it; a real Crop's initializer makes it empty, an uninitialized one null
             SetInstanceField(crop, "overrideTexturePath", new NetString(null));
             SetInstanceField(crop, "rowInSpriteSheet", new NetInt(0));
             SetInstanceField(crop, "fullyGrown", new NetBool(fullyGrown));
