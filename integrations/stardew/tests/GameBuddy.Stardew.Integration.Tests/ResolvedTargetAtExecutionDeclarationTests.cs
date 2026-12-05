@@ -45,8 +45,8 @@ public sealed class ResolvedTargetAtExecutionDeclarationTests
     /// <summary>The argument whose omission the flag grants, spelled once for both directions.</summary>
     private const string TargetIdentityArgument = "expectedTargetId";
 
-    /// <summary>The four actions this declaration was widened for, named so an omission fails by name here.</summary>
-    private static readonly string[] WidenedFor = { "harvest_crop", "water_crop", "pickup_item", "pickup_forage" };
+    /// <summary>The three actions this declaration was widened for, named so an omission fails by name here.</summary>
+    private static readonly string[] WidenedFor = { "harvest_crop", "water_crop", "pickup_item" };
 
     private readonly ITestOutputHelper output;
 
@@ -75,7 +75,7 @@ public sealed class ResolvedTargetAtExecutionDeclarationTests
             TileTargetMint.Families.Count);
         tileAddressed.Select(registration => registration.ActionId).Should().Contain(
             WidenedFor,
-            "these four can be dispatched without a target id today - the handler mints it (TileTargetMint) - so they are the population this declaration was widened for, and one that drops out of it lost its family or its flag");
+            "these three can be dispatched without a target id today - the handler mints it (TileTargetMint) - so they are the population this declaration was widened for, and one that drops out of it lost its family or its flag");
 
         var silent = new List<string>();
         foreach (FarmhandActionRegistration registration in tileAddressed)

@@ -86,10 +86,6 @@ public sealed class ActionExecutionCapabilityMatrixTests
     /// </summary>
     private const string BuildingApproachCall = "this.TryBeginBuildingApproach(";
 
-    /// <summary>The seam itself. Its overloads call each other, so a walk that expanded it would find the seam in EVERY
-    /// action's path and answer `seam=yes` for the whole catalogue.</summary>
-    private const string SeamMethod = "RequestLocalTileTarget";
-
     private const string SlotResolutionSeam = "ResolveLiveSlot(";
     private const string TileXArgument = "x";
     private const string TileYArgument = "y";
@@ -115,14 +111,6 @@ public sealed class ActionExecutionCapabilityMatrixTests
     private static readonly Regex DiscoveryDeclaration = new(
         @"IReadOnlyList<[^>]*>\s+(?<method>Discover[A-Za-z0-9_]+)\(",
         RegexOptions.CultureInvariant);
-
-    /// <summary>
-    /// A call the request path continues through. UNQUALIFIED COUNTS TOO: a gate lambda hands the seam a predicate by its
-    /// own name (`DescribePlantSeedRefusal(...)`, a static member of the same partial class), and a reader that only saw
-    /// `this.` would stop at the gate and report the action as never resolving its slot - measured: that is exactly what
-    /// it said about `plant_seed`, `fertilize_tile` and `bait_crab_pot` for one run after the predicate moved there.
-    /// </summary>
-    private static readonly Regex RequestHalfCall = new(@"(?:this[.])?(?<method>\w+)\(", RegexOptions.CultureInvariant);
 
     /// <summary>
     /// The builder that turns an action's inputs into the id its request has to echo, and therefore the one place to ask
@@ -213,11 +201,9 @@ public sealed class ActionExecutionCapabilityMatrixTests
     /// </summary>
     private static readonly IReadOnlyDictionary<string, string> NoApproachLegReasons = new Dictionary<string, string>(StringComparer.Ordinal)
     {
-        // A FINDING, not a debt: the walk is real but bespoke - the magnet's own stand tile is chosen by
-        // `MagneticPickupReach` and driven through `LocalMoveSpec` + `controller.TryStart(approach, ...)`, because where a
-        // ground chunk can be collected from is the magnet's geometry rather than a tile ring. Whether that is legitimate
-        // is the next unit's question, not this gate's.
-        ["pickup_item"] = "walks through its own `LocalMoveSpec` + `controller.TryStart(approach, ...)`; `MagneticPickupReach` owns its stand-tile geometry",
+        // The walk is the one the merged `pickup_item` already owns, through `RequestLocalForagePickup`; the magnet half
+        // still drives `LocalMoveSpec` + `controller.TryStart(approach, ...)` for its own geometry, and the matrix now
+        // names the tool-approach leg for the action as a whole, so the reason below expired with the merge.
     };
 
     private static readonly Lazy<Measurement> Measured = new(() => Measure(HandlerSourceFacts.HandlerSources()));
@@ -614,42 +600,12 @@ public sealed class ActionExecutionCapabilityMatrixTests
     /// funnel and the slot resolution are entered from the half that produces the receipt rather than from the arm.
     ///
     /// <para>
-    /// THE FALSIFIER'S SCRATCH COPY IS THE SAME FUNCTION, which is why this takes the sources instead of reading them: a
-    /// column proved only against the tree it was written on is a column nobody has seen go red.
+    /// THE FALSIFIER'S SCRATCH COPY IS THE SAME FUNCTION, which is why the shared reader takes the sources instead of
+    /// reading them: a column proved only against the tree it was written on is a column nobody has seen go red.
     /// </para>
     /// </summary>
-    private static string RequestPath(IReadOnlyDictionary<string, string> sources, string arm)
-    {
-        var parts = new List<string>();
-        var pending = new Queue<string>();
-        // The seam's own overloads call each other, so expanding it would put the funnel in every action's path.
-        var seen = new HashSet<string>(StringComparer.Ordinal) { SeamMethod };
-        pending.Enqueue(arm);
-        while (pending.Count > 0 && parts.Count < 12)
-        {
-            string method = pending.Dequeue();
-            if (!seen.Add(method)) continue;
-            if (HandlerSourceFacts.MethodSite(sources, method) is not { } site) continue;
-
-            string body = HandlerSourceFacts.StripLineComments(site.Body);
-            parts.Add(body);
-            foreach (Match call in RequestHalfCall.Matches(body))
-            {
-                string called = call.Groups["method"].Value;
-                if (IsRequestHalf(called) && !seen.Contains(called)) pending.Enqueue(called);
-            }
-        }
-
-        return string.Join("\n", parts);
-    }
-
-    /// <summary>The declarations a request path can continue through - and <c>Execute*</c> is one of them, because the
-    /// receipt is minted there, and so is <c>Describe&lt;Action&gt;Refusal</c>, because that is where the target decision
-    /// itself now lives: a request half hands its gate that function and its body asks the same one.</summary>
-    private static bool IsRequestHalf(string method) =>
-        method.StartsWith("RequestLocal", StringComparison.Ordinal)
-        || method.StartsWith("Execute", StringComparison.Ordinal)
-        || (method.StartsWith("Describe", StringComparison.Ordinal) && method.EndsWith("Refusal", StringComparison.Ordinal));
+    private static string RequestPath(IReadOnlyDictionary<string, string> sources, string arm) =>
+        HandlerApproachFacts.RequestPath(sources, arm);
 
     /// <summary>Every discovery method's body, keyed by its own name, read from the one place it is declared.</summary>
     private static Dictionary<string, string> DiscoveryBodies(IReadOnlyDictionary<string, string> sources)

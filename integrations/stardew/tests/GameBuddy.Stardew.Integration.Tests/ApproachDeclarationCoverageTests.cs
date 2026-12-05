@@ -358,13 +358,25 @@ public sealed class ApproachDeclarationCoverageTests
                 .Where(candidate => candidate.Index >= 0)
                 .OrderBy(candidate => candidate.Index)
                 .FirstOrDefault();
-
             // The leg's own line, not the declaration's: the pair the next reader needs is "where the walk starts"
             // and "where the row says nothing". Stripping comments never removes a newline, so an index that survived
             // the strip counts the same lines in the source body.
             int? legLine = leg.Marker is null || site is null
                 ? null
                 : site.Value.BodyLine + body.Take(leg.Index).Count(character => character == '\n');
+            // THE REACH-THEN-APPROACH ARM MAY LIVE ONE REQUEST HALF DEEPER. The merged `pickup_item` dispatches from its
+            // public entry to the private half whose kind owns the walk, so a reader that stopped at the arm asked a
+            // question the action answers elsewhere and called a truthful `self_walked` unbacked. A leg found only there
+            // has no line in this body, so the site falls back to the handler's own.
+            if (leg.Marker is null && method is not null)
+            {
+                string path = HandlerApproachFacts.RequestPath(sources, method);
+                leg = ApproachLegMarkers
+                    .Select(marker => (Marker: marker, Index: path.IndexOf(marker, StringComparison.Ordinal)))
+                    .Where(candidate => candidate.Index >= 0)
+                    .OrderBy(candidate => candidate.Index)
+                    .FirstOrDefault();
+            }
             rows.Add(new CoverageRow(
                 registration.ActionId,
                 registration.Lifecycle,

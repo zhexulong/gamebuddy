@@ -2310,7 +2310,6 @@ E("enter_exit", "movement_navigation", FarmhandActionHandlerGroup.Movement, Tran
             ["use_mine_ladder"] = Effects(MovesActor("actor_location", "TryAnswerLocationQuestion")),
             ["enter_exit"] = Effects(MovesActor("actor_location", "warpFarmer"), RequiresPlace("exit_tile_of_this_map", "ResolveLocationWarp")),
             ["till_soil"] = None(FarmhandActionEffects.AddressedRowOnly),
-            ["pickup_forage"] = Effects(Produces("pack_item", "postcondition")),
             ["pickup_item"] = Effects(Produces("pack_item", "postcondition")),
             ["water_crop"] = Effects(Consumes("watering_can_water", "watering_can_empty")),
             ["plant_seed"] = Effects(Consumes("seed", "seed_not_owned_in_pack")),

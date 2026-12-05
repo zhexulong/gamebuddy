@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Reflection;
 using System.Text.RegularExpressions;
 using FluentAssertions;
 using GameBuddy.Stardew.Core.Policy;
@@ -49,6 +50,37 @@ namespace GameBuddy.Stardew.Integration.Tests;
 /// </summary>
 public sealed class ActionEffectDeclarationCoverageTests
 {
+    /// <summary>
+    /// The OTHER direction of the table: every entry names a registration that answers it.
+    ///
+    /// <para>
+    /// `E(...)` throws for a registration the table does not answer, so a new row cannot be silently empty - but nothing
+    /// refuses an ENTRY whose action id retired, and that is how `pickup_forage` outlived its own merge (`2a3450562`)
+    /// while this file's prose claimed this direction held. The population is the catalogue's registrations, read from
+    /// the same object `E(...)` indexes.
+    /// </para>
+    /// </summary>
+    [Fact]
+    public void EveryDeclaredEntryNamesARegistration()
+    {
+        IReadOnlyDictionary<string, FarmhandActionEffects> declared = DeclaredTable();
+        HashSet<string> registered = FarmhandActionCatalog.Registrations
+            .Select(registration => registration.ActionId)
+            .ToHashSet(StringComparer.Ordinal);
+
+        declared.Keys.Should().BeSubsetOf(
+            registered,
+            "an entry whose action id no registration answers declares an action this catalogue does not have; the row "
+                + "must be deleted with the id it outlived");
+    }
+
+    private static IReadOnlyDictionary<string, FarmhandActionEffects> DeclaredTable()
+    {
+        PropertyInfo property = typeof(FarmhandActionCatalog).GetProperty("DeclaredEffects", BindingFlags.NonPublic | BindingFlags.Static)
+            ?? throw new InvalidOperationException("FarmhandActionCatalog.DeclaredEffects must exist, or this gate reads nothing");
+        return (IReadOnlyDictionary<string, FarmhandActionEffects>)property.GetValue(null)!;
+    }
+
     /// <summary>The generic postcondition: it proves the native call resolved, never WHICH resource appeared.</summary>
     private const string GenericPostcondition = "native_action_postcondition";
 

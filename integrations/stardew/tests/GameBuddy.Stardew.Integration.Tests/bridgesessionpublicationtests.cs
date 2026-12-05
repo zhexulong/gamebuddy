@@ -51,17 +51,17 @@ public sealed class BridgeSessionPublicationTests
         payload.PolicyIdentity.CapabilityRevision.Should().BePositive();
          payload.Registrations.Should().ContainSingle(registration => registration.ActionId == "inspect_world_map")
              .Which.Kind.Should().Be("read_only");
-         FarmhandActionRegistrationWire pickupForage = payload.Registrations.Single(registration => registration.ActionId == "pickup_item");
-         pickupForage.Descriptor.Should().NotBeNull();
-         pickupForage.Descriptor!.Arguments.Select(argument => argument.Name)
+         FarmhandActionRegistrationWire pickupItem = payload.Registrations.Single(registration => registration.ActionId == "pickup_item");
+         pickupItem.Descriptor.Should().NotBeNull();
+         pickupItem.Descriptor!.Arguments.Select(argument => argument.Name)
              .Should().Equal("x", "y", "expectedQualifiedItemId", "expectedTargetId");
-         pickupForage.Descriptor.Effect.Should().Be("write");
-         pickupForage.Descriptor.Postcondition.Name.Should().Be("forage_picked_up");
+         pickupItem.Descriptor.Effect.Should().Be("write");
+         pickupItem.Descriptor.Postcondition.Name.Should().Be("item_picked_up");
          // `pickup_item` WALKS to the item, so the wire says so and states no distance: measured `round65`, four
          // `forage_target_out_of_range` were the only failure class in the run and one lily was never picked, because
          // the request path refused the engine's Chebyshev-1 click radius instead of closing it. The `adjacent` shape
          // this action used to publish is pinned on `ride_minecart` below, so the wire still proves it can carry both.
-         pickupForage.Descriptor.Approach.Should().Be(new FarmhandActionApproachRequirementWire("self_walked", null));
+         pickupItem.Descriptor.Approach.Should().Be(new FarmhandActionApproachRequirementWire("self_walked", null));
          payload.Registrations.Single(registration => registration.ActionId == "ride_minecart")
              .Descriptor!.Approach.Should().Be(new FarmhandActionApproachRequirementWire("adjacent", 1));
          payload.Registrations.Single(registration => registration.ActionId == "move_to_tile")
