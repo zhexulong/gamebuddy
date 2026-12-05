@@ -2064,7 +2064,13 @@ export function createStardewActionTools(
         // THE WALK MAY NOT CLEAR ANYTHING UNLESS ASKED. Both names are declared by the descriptor (and so optional at
         // execution); omitting them is today's behaviour, and the only occupant either can authorise is the weed its own
         // clearing row names - PathClearancePolicy reads that from cut_weeds' declaration, not from here.
-        clearPathWeeds: Type.Optional(Type.Boolean()),
+        clearPathWeeds: Type.Optional(
+          Type.Boolean({
+            description:
+              "Set true when the way in is blocked by weeds and the walk should scythe them itself. Without it every blocker " +
+              "stops the walk with clear_step_blocked, whose chain names the tiles and the action that clears them.",
+          }),
+        ),
         maxPathClears: declaredIntegerArgument("move_to_tile", "maxPathClears"),
         requestId: CALLER_REQUEST_SCHEMA,
         idempotencyKey: CALLER_REQUEST_SCHEMA,
