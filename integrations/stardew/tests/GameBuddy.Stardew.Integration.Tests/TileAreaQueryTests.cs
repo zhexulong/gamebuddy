@@ -2,6 +2,7 @@ using System.Collections.Generic;
 using System.Linq;
 using FluentAssertions;
 using GameBuddy.Stardew.Core.Models;
+using GameBuddy.Stardew.Core.Protocol;
 using Microsoft.Xna.Framework;
 using StardewValley;
 using Xunit;
@@ -137,25 +138,29 @@ public sealed class TileAreaQueryTests
     {
         using TillSoilRefusalNamingTests.TillSoilHarness harness = TillSoilRefusalNamingTests.TillSoilHarness.Create(32, 32);
 
-        BridgeTileAreaQueryResult refused = TileAreaQuery.Answer(Game1.player, 0, 0, 33, 32, Revision);
+        int overTheLimit = TileAreaQuery.AreaLimit + 1;
+        BridgeTileAreaQueryResult refused = TileAreaQuery.Answer(Game1.player, 0, 0, overTheLimit, 1, Revision);
 
         refused.Status.Should().Be("area_too_large");
         refused.Detail.Should().Be(
-            "inspect_tiles_area_too_large:1024:33x32",
+            $"inspect_tiles_area_too_large:{TileAreaQuery.AreaLimit}:{overTheLimit}x1",
             "the refusal names the limit AND the size asked for, so a caller can shrink the rectangle instead of bisecting");
         refused.Rows.Should().BeNull("nothing was read, so nothing is published as a short list");
         refused.Omitted.Should().Be(0);
         (refused.X, refused.Y, refused.W, refused.H).Should().Be(
-            (0, 0, 33, 32),
+            (0, 0, overTheLimit, 1),
             "the answer echoes the question it refused");
 
         BridgeTileAreaQueryResult largeSquare = TileAreaQuery.Answer(Game1.player, 0, 0, 20, 20, Revision);
-        largeSquare.Status.Should().Be("answered", "a 20x20 survey fits inside the 1024-tile bound");
+        largeSquare.Status.Should().Be("answered", "the documented 20x20 survey stays inside the frame-derived bound");
         largeSquare.Rows.Should().HaveCount(400);
 
-        BridgeTileAreaQueryResult atTheBound = TileAreaQuery.Answer(Game1.player, 0, 0, 32, 32, Revision);
-        atTheBound.Status.Should().Be("answered", "the bound is admitted, not approached");
-        atTheBound.Rows.Should().HaveCount(TileAreaQuery.AreaLimit);
+        // THE BOUND IS THE FRAME BUDGET, NOT A TILE COUNT. Measured 2026-12-05 (`d8a6f062`): 756 tiles serialized to 198,915
+        // bytes and crossed the 128 KiB frame, with 268 tiles still inside the old fixed 1024. A 32x32 survey (1024 tiles)
+        // is now refused by name rather than exploded at the pipe.
+        TileAreaQuery.AreaLimit.Should().BeLessThan(32 * 32, "a 32x32 survey no longer fits once the bound is bytes");
+        TileAreaQuery.AreaLimit.Should().BeGreaterThanOrEqualTo(20 * 20, "and the 20x20 survey the docstring promises still fits");
+        TileAreaQuery.AreaLimit.Should().Be(BridgeProtocol.MaximumMessageBytes / TileAreaQuery.BytesPerTileBudget);
     }
 
     /// <summary>

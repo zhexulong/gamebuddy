@@ -32,10 +32,20 @@ namespace GameBuddy.Stardew;
 internal static class TileAreaQuery
 {
     /// <summary>
-    /// The largest rectangle one answer carries, in tiles, as a defensive payload bound: large farm surveys (e.g. 20x20
-    /// or 32x32) fit in one trip while whole-map/malformed queries over 1024 REFUSE by name rather than truncating.
+    /// The largest rectangle one answer carries, in tiles, DERIVED FROM THE FRAME BUDGET rather than guessed.
+    ///
+    /// <para>
+    /// A fixed 1024 was a snapshot of nothing: measured 2026-12-05 (`d8a6f062`), a 36x21 = 756-tile survey serialized to
+    /// 198,915 bytes - about 263 bytes per tile - so the answer crossed
+    /// <see cref="BridgeProtocol.MaximumMessageBytes"/> (128 KiB) with 268 tiles still inside what this bound allowed, and
+    /// the query came back as `tile_area_query_failed(bridge_rejected:response_serialization_failed)`: a transport
+    /// explosion where the model needed a tile count. At the measured cost per tile the budget admits ~436 tiles, which
+    /// keeps the documented 20x20 survey inside and refuses 32x32 by name.
+    /// </para>
     /// </summary>
-    internal const int AreaLimit = 1024;
+    internal const int BytesPerTileBudget = 300;
+
+    internal static readonly int AreaLimit = Math.Max(1, BridgeProtocol.MaximumMessageBytes / BytesPerTileBudget);
 
     /// <summary>The bound on one coordinate and one side of the rectangle, shared with the wire validators on both sides.</summary>
     internal const int CoordinateLimit = 1000;
@@ -105,7 +115,7 @@ internal static class TileAreaQuery
             for (int tileX = x; tileX < x + w; tileX++)
                 rows.Add(DescribeTile(location, actor, surfaces, tileX, tileY));
 
-        return new BridgeTileAreaQueryResult(
+        BridgeTileAreaQueryResult answer = new(
             "answered",
             null,
             x,
@@ -117,8 +127,16 @@ internal static class TileAreaQuery
             AreaLimit,
             rows,
             Omitted: w * h - rows.Count);
+        // THE BOUND IS THE FRAME, NOT A TILE COUNT. A row's `detail` decides how many bytes a tile costs, so the area limit
+        // above can only be an estimate; this is the fact itself. Refused here it reaches the model as a rectangle it can
+        // shrink, instead of crossing the pipe as `response_serialization_failed` (measured 2026-12-05, `d8a6f062`:
+        // 756 tiles, 198,915 bytes).
+        if (!BridgeProtocol.TrySerialize(answer, out _, out string sizeRefusal) && sizeRefusal == "message_too_large")
+            return Refused("answer_too_large",
+                $"inspect_tiles_answer_too_large:{Text(BridgeProtocol.LastFrameSizeBytes)}:{Text(w * h)}:reduce_the_rectangle",
+                x, y, w, h, revision);
+        return answer;
     }
-
     /// <summary>
     /// One tile's facts, read once each: the <c>HoeDirt</c> is fetched a single time so <c>hoed</c>, <c>watered</c> and
     /// <c>crop</c> cannot describe three different readings of one tile.
