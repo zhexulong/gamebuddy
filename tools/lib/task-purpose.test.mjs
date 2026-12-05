@@ -3498,3 +3498,20 @@ test("a_tile_the_map_refuses_to_let_her_dig_is_excluded_and_named", () => {
     `the sentence carries the denominator it means: ${String(judged.countDetail)}`,
   );
 });
+
+// MEASURED 2026-12-05 (live run 0e0aca71): a 3x20 strip reported "18/60 tiles in the window tilled and sown" and the day
+// was still graded `achieved`. The predicate compared the window it built out of the TURNED ground against the area the
+// day could make ready - both sixty - so the sowing half of "tilled and sown" was never required. A day that turns the
+// whole strip and plants a third of it is not the purpose, and the verdict must say so.
+test("a_strip_that_is_turned_but_only_partly_sown_is_not_achieved:clear_and_plant_long_patch", () => {
+  const strip = rectangle(3, 20);
+  const receiptSet = [
+    ...strip.map(([x, y]) => TILLED(x, y)),
+    ...strip.slice(0, 18).map(([x, y]) => PLANTED(x, y)),
+  ];
+  const judged = judgeTaskPurpose("clear_and_plant_long_patch", receiptSet);
+  assert.equal(judged.patchTilledTiles, 60, "the whole strip was turned, which is what made the window look full");
+  assert.equal(judged.patchTiles, 18, "and eighteen tiles carry a sowing");
+  assert.notEqual(judged.state, "achieved", `eighteen of sixty sown is not the whole way: ${String(judged.countDetail)}`);
+  assert.match(String(judged.countDetail ?? ""), /18\/60/u, "the count still names both halves");
+});

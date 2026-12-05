@@ -1516,7 +1516,16 @@ function judgePatch(taskId, entry, admitted, refused, receipts, observations) {
   const readings = [...byLocation].map(([location, facts]) => patchReading(location, facts, orientations, excluded));
   // A full window means every tile of it the day could make ready is tilled AND sown; `availableTiles` is `area` when
   // nothing stands in the strip, so a plain sixty-tile patch answers exactly as it did.
-  const proved = readings.find((reading) => reading.window !== null && reading.window.count === reading.availableTiles);
+  // THE WINDOW IS THE GROUND SHE TURNED, SO TURNING IT FULL IS NOT THE PURPOSE: `tileCount` is the tiles that carry a
+  // sowing, and the purpose is "tilled and sown the whole way". Measured 2026-12-05 (`0e0aca71`): sixty turned, eighteen
+  // sown, and the day graded `achieved` because both sides of the comparison were sixty. The strip has to hold the
+  // sowings too, and the exclusion half still applies - a tile a standing occupant holds is not owed a sowing.
+  const proved = readings.find(
+    (reading) =>
+      reading.window !== null &&
+      reading.window.count === reading.availableTiles &&
+      reading.tileCount >= reading.availableTiles,
+  );
   if (proved !== undefined) {
     const strip = proved.window;
     // THE SAME TALLY EVERY OTHER OUTCOME CARRIES. This branch used to relist its fields by hand, so a day that ACHIEVED
