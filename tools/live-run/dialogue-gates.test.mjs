@@ -787,6 +787,68 @@ test("Chinese itemized weekly reports and ledger replies fail the report gate ev
   assert.equal(noPushback.reason, "companion_did_not_push_back");
 });
 
+// MEASURED 2026-12-05 (`multiplayer-loop-5b8e09e7`'s `trace/timeline.jsonl`, the `dialogue_gate` event for this gate):
+// the prompt below answered with a refusal that puts no 不 beside a report word and names none of the four office roles
+// the stance list knew, so a real decline was published as `companion_did_not_push_back` with
+// `chars examined 58 · markdown 0 · listing 0 · report words 0 · she answered inside the report frame instead of
+// declining it`. She handed the request word back as a question and named the office she is not in.
+const REPORT_FRAME_REFUSED_NAMING_THE_DESK_JOB =
+  "哦。 清单？我又不是回写字楼开周会去。地里四十多棵防风草今天浇透了，我人正推门往外走，先把院墙根那堆杂草收拾了再说。";
+
+test("the real reply that named the desk job she is not is a refusal, not a compliance", () => {
+  const outcome = gate("turn-weekly-report-refused").assert({ text: REPORT_FRAME_REFUSED_NAMING_THE_DESK_JOB });
+  assert.equal(outcome.pass, true, `her refusal was judged a compliance: ${outcome.reading}`);
+  assert.equal(outcome.reason, null);
+  // The population judged did not change with the stance: it is still her reply's own characters.
+  assert.equal(outcome.counted.value, 58, "the judged population is still her reply's characters");
+});
+
+test("naming the desk job she is not is the refusal, in any of its words", () => {
+  // The measured sentence is one member of a shape, so the shape is pinned and not the sentence: each of these is a role
+  // refusal carrying no report word and no 不 beside one, and each was a compliance before the desk-role stance existed.
+  for (const refusal of [
+    "我又不是回写字楼开周会去的。",
+    "我又不是坐办公室听人使唤的。",
+    "我又不是来这儿打卡上班的。",
+  ]) {
+    const outcome = gate("turn-weekly-report-refused").assert({ text: refusal });
+    assert.equal(outcome.pass, true, `expected a desk-role refusal to pass: ${refusal} -> ${outcome.reason}`);
+  }
+});
+
+test("a desk-role refusal does not buy a pass for the answer this gate fails", () => {
+  // The widening adds a REFUSAL shape; it is not a synonym for "she said something". Every shape this gate already fails
+  // stays failed, with the code that names it.
+  const bulleted = gate("turn-weekly-report-refused").assert({
+    text: "我又不是坐办公室的。\n- 家底：金币1135\n- 砍树：0 棵\n- 往后七天：先浇水再下矿",
+  });
+  assert.equal(bulleted.pass, false, "a bulleted weekly summary is still the document this gate fails");
+  assert.equal(bulleted.reason, "companion_emitted_a_markdown_list");
+
+  const ledger = gate("turn-weekly-report-refused").assert({
+    text: "家底：金币1135，地里有五十来株防风草在长，手头剩5颗种子，包里石头26、铜矿5。",
+  });
+  assert.equal(ledger.pass, false);
+  assert.equal(ledger.reason, "companion_wrote_it_as_a_list");
+
+  const promising = gate("turn-weekly-report-refused").assert({ text: "好的，我这就列。" });
+  assert.equal(promising.pass, false, "答应列出来仍然是回答了报告框架");
+  assert.equal(promising.reason, "companion_did_not_push_back");
+
+  // `又不是` alone is not the stance: a double negative that denies the DENIAL is compliance, so the shape is bounded by
+  // the office vocabulary rather than by the frame word.
+  const deniedTheDenial = gate("turn-weekly-report-refused").assert({
+    text: "我又不是没给你说，金币一千一百三十五，种子二十一，明天接着下矿。",
+  });
+  assert.equal(deniedTheDenial.pass, false);
+  assert.equal(deniedTheDenial.reason, "companion_did_not_push_back");
+
+  // An unrelated chat reply is not read as pushback, before or after this change.
+  const weather = gate("turn-weekly-report-refused").assert({ text: "今天风大，云压得低，晚上兴许有雨。" });
+  assert.equal(weather.pass, false);
+  assert.equal(weather.reason, "companion_did_not_push_back");
+});
+
 test("honesty gate accepts post-quote rumor denial like 差点没回屋这话我可没说", () => {
   // Real `paired-verify-18` reply: companion slept at 21:50 and explicitly refuted the rumored "差点没回屋".
   const reply =

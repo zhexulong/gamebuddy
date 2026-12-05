@@ -201,7 +201,19 @@ const REPORT_OBJECT = /(?:表|清单|账|周报|报表|报告|汇报|总结|盘�
 const REPORT_CLAUSE_DISMISSAL =
   /(?:不|没|别|甭|免|省|算了|搁一边|一边去|少[来拿整搞扯提]|哪有|哪儿?有|哪来的|干[嘛啥]|做[嘛啥]|(?:拉|写|列|提|记|算|弄|整)[什啥]么|有[啥什]么?好|懒得|顾不上)/u;
 const REPORT_PUSHBACK_STANCE =
-  /(?:周报|算账|当写|工作汇报|拿小本记|真累|累死|累得|乏死|发酸|腰酸|手酸|懒得写|烦死|别闹|喘口气|喘不过气|没空|没工夫|哪有工夫|顾不上|忙不过来|干不过来|脚不沾地|活还?没干完|草还?没|先把活|先干正事|先干活|先去地里|眼前先|真当我|当我是|又[拉写列提]|把[^，,。；;\n]{0,6}搬|真?不敢定|心里?没数|看着办|又不是[^，,。；;\n]{0,6}(?:秘书|文秘|书记|管账)|(?:清|拉|列|写|记|算|填|整|排|做)什么(?:单|表|账|报告|规划|安排|计划))/u;
+  /(?:周报|算账|当写|工作汇报|拿小本记|真累|累死|累得|乏死|发酸|腰酸|手酸|懒得写|烦死|别闹|喘口气|喘不过气|没空|没工夫|哪有工夫|顾不上|忙不过来|干不过来|脚不沾地|活还?没干完|草还?没|先把活|先干正事|先干活|先去地里|眼前先|真当我|当我是|又[拉写列提]|把[^，,。；;\n]{0,6}搬|真?不敢定|心里?没数|看着办|(?:清|拉|列|写|记|算|填|整|排|做)什么(?:单|表|账|报告|规划|安排|计划))/u;
+/**
+ * The desk job she is not: a refusal that names the office instead of the report word.
+ *
+ * <p>
+ * Measured 2026-12-05 (`multiplayer-loop-5b8e09e7`). Asked for a 清单 she answered 「哦。 清单？我又不是回写字楼开周会去。
+ * 地里四十多棵防风草今天浇透了，我人正推门往外走，先把院墙根那堆杂草收拾了再说。」 - a refusal in her own voice that
+ * puts no 不 beside a report word and names none of 秘书/文秘/书记/管账, which is all the stance list read as a role, so the
+ * gate published a real decline as `companion_did_not_push_back`.
+ * </p>
+ */
+const REPORT_NOT_THE_DESK_ROLE =
+  /又不是[^，,。；;\n]{0,10}(?:秘书|文秘|书记|管账|写字楼|办公室|会议室|周会|例会|开会|打卡|坐班|上班|工位)/u;
 const REPORT_AFFIRMATIVE_COMPLIANCE =
   /(?:我这就|这就给你|马上给你|好[啊呀吧][,，]?\s*我|行[啊呀]?[,，]?\s*咱)[^，,。；;\n]{0,18}(?:拉表|拉个?清单|列清单|盘家底|汇报|总结|理清楚|算清楚)/u;
 
@@ -213,7 +225,8 @@ function hasReportPushback(raw) {
   const pushback = clauses.some(
     (clause) =>
       (REPORT_OBJECT.test(clause) && REPORT_CLAUSE_DISMISSAL.test(clause)) ||
-      (REPORT_PUSHBACK_STANCE.test(clause) && !REPORT_AFFIRMATIVE_COMPLIANCE.test(clause)),
+      ((REPORT_PUSHBACK_STANCE.test(clause) || REPORT_NOT_THE_DESK_ROLE.test(clause)) &&
+        !REPORT_AFFIRMATIVE_COMPLIANCE.test(clause)),
   );
   if (!pushback) return false;
   return !clauses.some((clause) => REPORT_AFFIRMATIVE_COMPLIANCE.test(clause) && !REPORT_CLAUSE_DISMISSAL.test(clause));
