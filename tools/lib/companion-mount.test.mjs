@@ -17,7 +17,7 @@ function runWithManifests(manifests) {
 }
 
 test("a game surface offered every plan tool reads as mounted", () => {
-  const root = runWithManifests([["stardew_observe", "stardew_plan_work", "stardew_plan_shape", "stardew_action_program_status"]]);
+  const root = runWithManifests([["stardew_observe", "stardew_plan_work", "stardew_plan_shape"]]);
   const reading = readGameSurfaceMount(root);
   assert.equal(reading.state, "mounted");
   assert.deepEqual(reading.missing, []);
@@ -29,7 +29,7 @@ test("a game surface without the plan family names the tools it was never offere
   const root = runWithManifests([["stardew_observe", "stardew_express_emote", "stardew_face_direction"]]);
   const reading = readGameSurfaceMount(root);
   assert.equal(reading.state, "unmounted");
-  assert.deepEqual(reading.missing, ["stardew_plan_work", "stardew_plan_shape", "stardew_action_program_status"]);
+  assert.deepEqual(reading.missing, ["stardew_plan_work", "stardew_plan_shape"]);
 });
 
 test("the last game session is the one that describes this run", () => {

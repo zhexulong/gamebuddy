@@ -1,12 +1,18 @@
 import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 
-/** The tools a Game surface must be offered for the companion to batch work at all. */
-export const BODY_PROGRAM_TOOLS = Object.freeze([
-  "stardew_plan_work",
-  "stardew_plan_shape",
-  "stardew_action_program_status",
-]);
+/**
+ * The tools a Game surface must be offered for the companion to batch work at all.
+ *
+ * <p>
+ * ONLY THE TWO THAT COMPOSE A PLAN. `stardew_action_program_status`, `..._events` and `..._stop` are the materializer's
+ * `programReaderToolNames` — revealed AFTER the first submission, because they answer only for a program a submission
+ * recorded — and the manifest is written before that, so demanding them here fails every healthy run. Measured
+ * 2026-12-05 (round 24): the run stopped on `plan_family_missing:stardew_action_program_status` while `plan_work` and
+ * `plan_shape` were both mounted. That is the gate being wrong, not the Host.
+ * </p>
+ */
+export const BODY_PROGRAM_TOOLS = Object.freeze(["stardew_plan_work", "stardew_plan_shape"]);
 
 /**
  * What the companion was actually OFFERED on the Game surface, from the Host's own manifest.
