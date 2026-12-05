@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
 
-import { readGameSurfaceMount } from "./companion-mount.mjs";
+import { readGameSurfaceMount, enforceBodyProgramMount } from "./companion-mount.mjs";
 
 function runWithManifests(manifests) {
   const root = mkdtempSync(join(tmpdir(), "gb-mount-"));
@@ -47,4 +47,29 @@ test("a run that kept no manifest says so instead of publishing a zero", () => {
   const reading = readGameSurfaceMount(root);
   assert.equal(reading.state, "not_measured");
   assert.equal(reading.reason, "no_game_surface_manifest");
+});
+
+test("the run stops on a surface that was never offered a plan tool, and names it", () => {
+  // THE HARNESS FAILURE, NOT HER CHOICE: with the plan family missing the run must end here. `d8a6f062` is the historical
+  // red proof - 23 tools, two days of `express_emote`, and a report that read it as her choosing not to work.
+  const root = runWithManifests([["stardew_observe", "stardew_express_emote"]]);
+  const traced = [];
+  assert.throws(
+    () => enforceBodyProgramMount({ traceDir: join(root, "trace"), at: () => 1, timeline: (payload) => traced.push(payload) }),
+    /body_program_mount_failed:plan_family_missing:stardew_plan_work,stardew_plan_shape/u,
+  );
+  assert.equal(traced.length, 1, "the decision is published before the run ends, so the artifact says why");
+  assert.equal(traced[0].payload.state, "unmounted");
+});
+
+test("a fitted surface runs, and a run with no manifest yet is not failed", () => {
+  const fitted = runWithManifests([["stardew_observe", "stardew_plan_work", "stardew_plan_shape"]]);
+  assert.doesNotThrow(() =>
+    enforceBodyProgramMount({ traceDir: join(fitted, "trace"), at: () => 1, timeline: () => {} }),
+  );
+  const empty = mkdtempSync(join(tmpdir(), "gb-mount-none-"));
+  assert.doesNotThrow(
+    () => enforceBodyProgramMount({ traceDir: join(empty, "trace"), at: () => 1, timeline: () => {} }),
+    "a session that has not opened yet is not_measured, and not_measured must never fail a run",
+  );
 });
