@@ -272,7 +272,7 @@ public sealed class HollowRingStepOutTests
         // The falsifier for an over-correction: making warp tiles unstandable outright would break
         // `enter_exit` and every doorway. The exclusion belongs to the predicates that choose a tile to
         // STOP on, and to nothing else - one definition, and every caller is a stop.
-        MethodBody(Read(MovementActions), "private LocalExecutionReceipt RequestLocalDoorTransition(")
+        MethodBody(Read(MovementActions), "public LocalExecutionReceipt RequestLocalEnterExit(")
             .Should().NotContain("IsWarpBufferTile",
                 "enter_exit targets a warp tile by definition; filtering it here would seal the companion indoors");
 

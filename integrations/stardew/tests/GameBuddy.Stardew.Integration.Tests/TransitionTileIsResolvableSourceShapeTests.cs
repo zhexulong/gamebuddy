@@ -28,26 +28,25 @@ namespace GameBuddy.Stardew.Integration.Tests;
 /// `(41,64)` and called `enter_exit(41,65)` - the right coordinate, adjacent, exactly as published - and the Mod
 /// refused it `door_not_available` seven times across three minutes. `enter_exit` consulted
 /// <c>ResolveDoorWarp</c> only, which reads <c>location.getWarpFromDoor</c>; the tile lives in
-/// <c>location.warps</c>. `travel` consulted the other table. The companion had to know which internal table the
-/// map's author used, and the snapshot does not say.
+/// <c>location.warps</c>. The retired `travel` id consulted the other table. The companion had to know which
+/// internal table the map's author used, and the snapshot does not say.
 /// </para>
 ///
 /// <para>
 /// The invariant: <b>no tile that leaves this location may be unusable because of which table holds it.</b>
 /// <c>enter_exit</c> therefore resolves through BOTH tables - the door table first, because a door has a native
-/// click entry whose gates must run, and the warp table as the fallback. <c>travel</c> resolves the warp table
-/// ALONE, and that asymmetry is the action surface's own declaration rather than an oversight:
-/// <c>DispatchNativeDoor</c> is gated on <c>doorOwned</c>, so widening <c>travel</c> to the door table would not
-/// widen it at all - a door tile taken by <c>travel</c> would run <c>enter_exit</c>'s entry and the two actions
-/// would be one.
+/// click entry whose gates must run, and the warp table as the fallback. `travel` used to resolve the warp table
+/// ALONE; `312611c58` retired that id into this one, because <c>DispatchNativeDoor</c> is gated on
+/// <c>doorOwned</c> and widening the second id would have made the two actions one anyway.
 /// </para>
 ///
 /// <para>
-/// The REACH is a different fact and both actions share it: one method, one gate
+/// The REACH is a different fact: one method, one gate
 /// (<c>Utility.tileWithinRadiusOfPlayer(sourceX, sourceY, 1, Game1.player)</c>), and `doorOwned` only decides which
-/// word the same refusal carries. So both declare <c>adjacent</c> - see
-/// <see cref="EveryTransitionDeclaresTheReachTheSharedRequestPathEnforces"/> for what happened when `travel`
-/// declared nothing while the code beneath it refused a wander from two tiles away with `warp_out_of_range`.
+/// word the same refusal carries. So the action declares <c>adjacent</c> - see
+/// <see cref="EveryTransitionDeclaresTheReachTheSharedRequestPathEnforces"/> for what happened when the id that
+/// answered a warp declared nothing while the code beneath it refused a wander from two tiles away with
+/// `warp_out_of_range`.
 /// </para>
 ///
 /// <para>
@@ -62,8 +61,8 @@ namespace GameBuddy.Stardew.Integration.Tests;
 /// The assertions below are read off the production source with comments stripped, so they fail by name when the
 /// two-table resolution is removed - the same shape as <c>DoorRangeIsTileSpaceTests</c> and
 /// <c>EnterExitDoorGateTests</c>. A behavioural test would need a live location with a real edge warp, which is what
-/// the live run is for; what can be settled here is that <c>enter_exit</c> consults both tables, that <c>travel</c>
-/// consults only its own, and that the native dispatch stays gated on the door table alone.
+/// the live run is for; what can be settled here is that <c>enter_exit</c> consults both tables and that the
+/// native dispatch stays gated on the door table alone.
 /// </para>
 /// </summary>
 [Trait("kind", "source-shape")]
@@ -78,7 +77,7 @@ public sealed class TransitionTileIsResolvableSourceShapeTests
     [Fact]
     public void EnterExitResolvesFromTheWarpTableWhenTheDoorTableDoesNotHoldTheTile()
     {
-        string transition = EnclosingMethodBody(Read(MovementActions), "private LocalExecutionReceipt RequestLocalDoorTransition");
+        string transition = EnclosingMethodBody(Read(MovementActions), "public LocalExecutionReceipt RequestLocalEnterExit");
 
         transition.Should().Contain("ResolveLocationWarp",
             "an edge warp is published by the snapshot and must be usable by enter_exit; without this the caller has "
@@ -95,7 +94,7 @@ public sealed class TransitionTileIsResolvableSourceShapeTests
     [Fact]
     public void TheNativeDoorEntryRunsOnlyForATileTheDoorTableOwns()
     {
-        string transition = EnclosingMethodBody(Read(MovementActions), "private LocalExecutionReceipt RequestLocalDoorTransition");
+        string transition = EnclosingMethodBody(Read(MovementActions), "public LocalExecutionReceipt RequestLocalEnterExit");
 
         transition.Should().Contain("bool doorOwned = doorWarp is not null",
             "resolving from the warp table must not widen which tiles run the native Buildings-layer Action: "
@@ -110,57 +109,13 @@ public sealed class TransitionTileIsResolvableSourceShapeTests
     }
 
     /// <summary>
-    /// `travel` answers `warp_not_available` at a door tile, and that refusal is the map's answer.
-    ///
-    /// <para>
-    /// Measured 2026-11-21 (`round85`): `travel` at `Town(43,56)` answered `warp_not_available` with
-    /// <c>source=43,56;warps=19;you=44,57;nearest=43,56;distance=1;doors=43,56-&gt;SeedShop|44,56-&gt;SeedShop</c>,
-    /// and a programme twelve seconds later completed `enter_exit` on the SAME tile
-    /// (<c>entry=perform_action</c>, arriving <c>SeedShop:6,29</c>). The tile was a door: <c>location.warps</c>
-    /// never held it, so no warp was ever there to resolve. A refusal that names the door it found is the honest
-    /// answer to a request for a warp; inventing a warp would answer a question nobody asked.
-    /// </para>
-    /// <para>
-    /// What this pins is the OTHER direction, because the wrong fix is the tempting one: resolving the door table
-    /// for <c>travel</c> would suppress that refusal, and - with <c>DispatchNativeDoor</c> gated on
-    /// <c>doorOwned</c> - turn `travel` into `enter_exit`. The declaration a reader acts on is the surface's own
-    /// <c>Approach</c>, so a change to either side fails here by name instead of drifting apart quietly.
-    /// </para>
-    /// </summary>
-    [Fact]
-    public void TravelResolvesTheWarpTableOnlyAndSaysSoAtADoorTile()
-    {
-        FarmhandActionDescriptor travel = DescriptorOf("travel");
-        FarmhandActionDescriptor enterExit = DescriptorOf("enter_exit");
-        travel.Approach.Should().Be(FarmhandActionApproachRequirement.Adjacent,
-            "travel drives the warp itself but enters it from beside the source tile - the shared gate refuses a "
-            + "wander with `warp_out_of_range` - so a door tile it cannot resolve is refused `warp_not_available` "
-            + "rather than walked to and silently turned into `enter_exit`");
-        enterExit.Approach.Should().Be(FarmhandActionApproachRequirement.Adjacent,
-            "enter_exit runs the native door action, which needs the actor beside the door");
-
-        string transition = EnclosingMethodBody(Read(MovementActions), "private LocalExecutionReceipt RequestLocalDoorTransition");
-        // Every door resolution in the transition method, and every one of them behind the `isDoor ?` gate: the
-        // population is the method's own calls, so a third one added tomorrow is examined without editing this test.
-        int doorResolutions = Regex.Matches(transition, @"ResolveDoorWarp\(").Count;
-        int gated = Regex.Matches(transition, @"isDoor\s*\?\s*ResolveDoorWarp\(").Count;
-        doorResolutions.Should().BeGreaterThan(0,
-            "the door table is what enter_exit resolves first, so a method with no door resolution measures nothing");
-        gated.Should().Be(doorResolutions,
-            $"{doorResolutions} door resolution(s) in RequestLocalDoorTransition and only {gated} behind `isDoor ?`: "
-            + "a door tile reached by travel must still answer `warp_not_available`, and resolving one there would "
-            + "both suppress that refusal and - with DispatchNativeDoor gated on doorOwned - collapse the two "
-            + "actions into one");
-    }
-
-    /// <summary>
-    /// Every action that transits through <c>RequestLocalDoorTransition</c> declares the reach that method enforces.
+    /// Every action that transits through <c>RequestLocalEnterExit</c> declares the reach that method enforces.
     ///
     /// <para>
     /// WHY THIS EXISTS. `round99` (turn 78, `enter_exit(40,-1)` from the Farm): the compiler wrote no walk for an edge
     /// exit whose source is outside the grid, the node then ran from two tiles away and the Mod answered
-    /// `warp_out_of_range`. The refusal was honest and the modifier's rule was stated in the code - but `travel`,
-    /// which runs through the same gate, DECLARED NOTHING, so `plan_shape` answered
+    /// `warp_out_of_range`. The refusal was honest and the modifier's rule was stated in the code - but the second
+    /// id that ran through the same gate, DECLARED NOTHING, so `plan_shape` answered
     /// `approach_requirement_undeclared` (indistinguishable from "no constraint"), a caller had no reading that named
     /// the range, and the Host's walk insertion read the fallback `0` instead of the surface's distance. One range,
     /// two readings, one of them absent.
@@ -175,7 +130,7 @@ public sealed class TransitionTileIsResolvableSourceShapeTests
     [Fact]
     public void EveryTransitionDeclaresTheReachTheSharedRequestPathEnforces()
     {
-        string transition = EnclosingMethodBody(Read(MovementActions), "private LocalExecutionReceipt RequestLocalDoorTransition");
+        string transition = EnclosingMethodBody(Read(MovementActions), "public LocalExecutionReceipt RequestLocalEnterExit");
         Match radius = Regex.Match(
             transition,
             @"Utility\.tileWithinRadiusOfPlayer\(sourceX, sourceY, (\d+), Game1\.player\)",
@@ -200,7 +155,7 @@ public sealed class TransitionTileIsResolvableSourceShapeTests
                 + "the range belongs in the declaration a caller reads, not only in the refusal");
             declared!.WithinTiles.Should().Be(
                 enforced,
-                $"`{actionId}` must declare the same reach RequestLocalDoorTransition enforces, or the surface states one "
+                $"`{actionId}` must declare the same reach RequestLocalEnterExit enforces, or the surface states one "
                 + "distance and the receipt measures another");
 
             FarmhandActionDescriptorProjection published = FarmhandActionSurfacePublication.Actions
@@ -211,21 +166,11 @@ public sealed class TransitionTileIsResolvableSourceShapeTests
         }
     }
 
-    /// <summary>The action surface's own declaration for one action, read rather than restated.</summary>
-    private static FarmhandActionDescriptor DescriptorOf(string actionId)
-    {
-        FarmhandActionDescriptor? descriptor = FarmhandActionCatalog.Registrations
-            .FirstOrDefault(registration => string.Equals(registration.ActionId, actionId, StringComparison.Ordinal))
-            ?.Descriptor;
-        descriptor.Should().NotBeNull($"{actionId} must stay published, or every caller loses the only declaration it has");
-        return descriptor!;
-    }
-
     /// <summary>
-    /// `travel` keeps its own resolution, so the two actions stay distinguishable.
+    /// The transition resolves its tile through the one shared warp helper.
     /// </summary>
     [Fact]
-    public void TravelStillResolvesThroughTheSameHelper()
+    public void TheTransitionResolvesThroughTheSharedWarpHelper()
     {
         string controller = Read(Controller);
 
@@ -247,7 +192,7 @@ public sealed class TransitionTileIsResolvableSourceShapeTests
     [Fact]
     public void TheRefusalNamesTheExitsTheLocationPublishes()
     {
-        string transition = EnclosingMethodBody(Read(MovementActions), "private LocalExecutionReceipt RequestLocalDoorTransition");
+        string transition = EnclosingMethodBody(Read(MovementActions), "public LocalExecutionReceipt RequestLocalEnterExit");
 
         transition.Should().Contain("DiscoverExitTiles(Game1.player)",
             "the refusal line is built from the same discovery the `doorTargets`/`warps` families publish from, not from "
@@ -271,7 +216,7 @@ public sealed class TransitionTileIsResolvableSourceShapeTests
     [Fact]
     public void ARequestOneStepOffAnExitIsTheTransitionAndSaysSo()
     {
-        string transition = EnclosingMethodBody(Read(MovementActions), "private LocalExecutionReceipt RequestLocalDoorTransition");
+        string transition = EnclosingMethodBody(Read(MovementActions), "public LocalExecutionReceipt RequestLocalEnterExit");
 
         transition.Should().Contain("AdjacentExitStep(exits, Game1.player)",
             "the one step that stood in the way must be taken instead of refused, and the decision asks the actor itself "

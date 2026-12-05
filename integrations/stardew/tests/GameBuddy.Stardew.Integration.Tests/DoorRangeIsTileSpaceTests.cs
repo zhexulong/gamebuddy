@@ -26,7 +26,7 @@ namespace GameBuddy.Stardew.Integration.Tests;
 /// </list>
 ///
 /// <para>
-/// The gate in <c>RequestLocalDoorTransition</c> is
+/// The gate in <c>RequestLocalEnterExit</c> is
 /// <c>Utility.tileWithinRadiusOfPlayer(sourceX, sourceY, 1, Game1.player)</c>, and the target version's body of
 /// that function (<c>Utility.cs:4100-4109</c>) reads <c>f.Tile</c> and compares it to the requested tile with
 /// <c>&lt;=</c> on both axes. <c>f.Tile</c> is <c>StandingPixel / 64</c> (<c>Character.cs:361-373</c>), an integer
@@ -122,7 +122,7 @@ public sealed class DoorRangeIsTileSpaceTests
         gameLocation[9488 - 1].Should().Contain("Game1.warpFarmer(value11, value10.X, value10.Y, flip: false);");
 
         // And the gate the Mod applies before dispatching any of them is the tile-space one.
-        string transition = MethodBody(Read(MovementActions), "private LocalExecutionReceipt RequestLocalDoorTransition(");
+        string transition = MethodBody(Read(MovementActions), "public LocalExecutionReceipt RequestLocalEnterExit(");
         transition.Should().Contain("Utility.tileWithinRadiusOfPlayer(sourceX, sourceY, 1, Game1.player)");
         transition.Should().NotContain("StandingPixel", "no pixel reading is involved in the door refusal");
         transition.Should().NotContain("Position.X", "and neither is the raw position");

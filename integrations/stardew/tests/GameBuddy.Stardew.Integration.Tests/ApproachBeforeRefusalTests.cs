@@ -41,8 +41,8 @@ namespace GameBuddy.Stardew.Integration.Tests;
 /// </list>
 ///
 /// <para>
-/// A request half that delegates its whole body to another one (<c>enter_exit</c> and <c>travel</c> both do:
-/// <c>=&gt; this.RequestLocalDoorTransition(...)</c>) is read THROUGH the delegation, because otherwise the gate would
+/// A request half that delegates its whole body to another one (<c>enter_exit</c> does:
+/// <c>=&gt; this.RequestLocalEnterExit(...)</c>) is read THROUGH the delegation, because otherwise the gate would
 /// report a delegation as a silence - which is the "a check's boundary is what it reads" failure in miniature.
 /// </para>
 /// </summary>
@@ -261,8 +261,8 @@ public sealed class ApproachBeforeRefusalTests
 
     /// <summary>
     /// A request half whose whole body is one call to another request half is read THROUGH that call, up to three
-    /// hops. <c>RequestLocalEnterExit</c> and <c>RequestLocalTravel</c> are exactly this shape - a `=&gt; this.X(...)`
-    /// naming <c>RequestLocalDoorTransition</c> - and reading only the first line would report every one of them as a
+    /// hops. <c>RequestLocalEnterExit</c> is exactly this shape - a `=&gt; this.X(...)`
+    /// naming <c>RequestLocalEnterExit</c> - and reading only the first line would report every one of them as a
     /// silence, which is this repository's "a check's boundary is what it reads" failure.
     /// </summary>
     private static string FollowDelegation(IReadOnlyDictionary<string, string> sources, string body)

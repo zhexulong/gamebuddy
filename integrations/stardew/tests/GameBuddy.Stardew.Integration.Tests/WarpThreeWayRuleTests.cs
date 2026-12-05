@@ -249,7 +249,7 @@ public sealed class WarpThreeWayRuleTests
 
         // And the transition path itself must not consult the ban. This is the assertion the falsifier breaks:
         // a warp exclusion added to the door/travel branch would refuse the only way out of an interior.
-        string transition = MethodBody(Read(MovementActions), "private LocalExecutionReceipt RequestLocalDoorTransition(");
+        string transition = MethodBody(Read(MovementActions), "public LocalExecutionReceipt RequestLocalEnterExit(");
         transition.Should().NotContain("IsWarpBufferTile",
             "enter_exit targets a warp tile by definition; excluding it here would seal the companion indoors");
         transition.Should().Contain("ResolveLocationWarp(",
