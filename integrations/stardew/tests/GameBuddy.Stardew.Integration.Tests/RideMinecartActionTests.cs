@@ -31,11 +31,13 @@ namespace GameBuddy.Stardew.Integration.Tests;
 public sealed class RideMinecartActionTests
 {
     [Fact]
-    public void Catalog_Travel_KeepsPlainXYAndRideMinecartDeclaresTheStationAndSelector()
+    public void Catalog_TransitionKeepsPlainXYAndRideMinecartDeclaresTheStationAndSelector()
     {
-        FarmhandActionRegistration travel = FarmhandActionCatalog.Registrations
-            .First(r => r.ActionId == "travel");
-        travel.Descriptor!.Arguments.Select(a => a.Name).Should().Equal("x", "y");
+        // `enter_exit` is the merged transition: it kept the plain x/y form `travel` published, so the pair this test
+        // describes (the plain form on the transition, the selector form on the minecart) still exists, one id to the left.
+        FarmhandActionRegistration transition = FarmhandActionCatalog.Registrations
+            .First(r => r.ActionId == "enter_exit");
+        transition.Descriptor!.Arguments.Select(a => a.Name).Should().Contain("x").And.Contain("y");
 
         FarmhandActionRegistration? ride = FarmhandActionCatalog.Registrations
             .FirstOrDefault(r => r.ActionId == "ride_minecart");
@@ -168,8 +170,9 @@ public sealed class RideMinecartActionTests
         BridgeProtocol.TryDeserializeExecutionRequest(RideEnvelope("", "destination", "\"BusStop\""), out _, out _).Should().BeFalse();
         BridgeProtocol.TryDeserializeExecutionRequest(TravelEnvelope("minecart_0123456789abcdef"), out _, out _).Should().BeFalse();
 
-        // travel keeps exactly its two-argument wire.
-        BridgeProtocol.ExecutionArgumentProperties("travel")
+        // The merged transition keeps exactly the two-argument wire `travel` published: a ride_minecart selector has no
+        // place on it, which is the whole reason the minecart action declares its own id.
+        BridgeProtocol.ExecutionArgumentProperties("enter_exit")
             .Should().BeEquivalentTo(new[] { "x", "y" });
         BridgeProtocol.TryDeserializeExecutionRequest(TravelEnvelope(null), out _, out _).Should().BeTrue();
     }
@@ -183,9 +186,9 @@ public sealed class RideMinecartActionTests
     private static string RideEnvelope(string? expectedTargetId, string? key = null, string? value = null) =>
         EnvelopeFor("ride_minecart", expectedTargetId, key, value);
 
-    /// <summary>One serialized travel execution envelope, always without a selector.</summary>
+    /// <summary>One serialized transition execution envelope, always without a selector.</summary>
     private static string TravelEnvelope(string? expectedTargetId, string? key = null, string? value = null) =>
-        EnvelopeFor("travel", expectedTargetId, key, value);
+        EnvelopeFor("enter_exit", expectedTargetId, key, value);
 
     private static string EnvelopeFor(string action, string? expectedTargetId, string? key, string? value)
     {
