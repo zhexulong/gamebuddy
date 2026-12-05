@@ -123,6 +123,7 @@ test("Farmhand system notice presenter binds fixed copy without relying on a cac
     async presentSystemNotice(request: Record<string, unknown>) {
       received = request;
     },
+    pushCompanionStatus: () => true,
   });
   await presenter(resolveStopSystemNotice("active_turn_cancelled", "zh-TW"), "stop_notice_01");
   assert.deepEqual(received, {

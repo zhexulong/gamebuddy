@@ -116,6 +116,7 @@ function dependencies(
       state: Object.freeze({ snapshot: Object.freeze({ revision: 3 }) }),
       async presentCompanionText() {},
       async presentSystemNotice() {},
+      pushCompanionStatus: () => true,
     }),
 ): FarmhandCompanionPreviewDependencies {
   const runtime = {
@@ -631,6 +632,7 @@ test("relaunch is single-flight; a concurrent explicit relaunch fails closed", a
         state: Object.freeze({ snapshot: Object.freeze({ revision: 3 }) }),
         async presentCompanionText() {},
         async presentSystemNotice() {},
+        pushCompanionStatus: () => true,
       }),
     createRuntime: async () => ({ session: { dispose: () => events.push("dispose") } }) as never,
     createLoop: () => ({ attachTurnObserver: () => events.push("bind-worker") }) as never,

@@ -302,6 +302,7 @@ test("a present span ends at the moment the companion text committed", async () 
         clock.advance(33);
       },
       async presentSystemNotice() {},
+      pushCompanionStatus: () => true,
     },
     { capture: () => ({ binding, epoch: 4, assertCurrent: () => {} }) },
     undefined,

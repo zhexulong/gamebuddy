@@ -135,6 +135,31 @@ public sealed class CompanionStatusCapsuleGateTests
     }
 
     [Fact]
+    public void TheDrawPathRecordsEveryStateItDrawsSoARunCanSeeTheCapsule()
+    {
+        // The capsule is pixels; a run artifact has no frame. This line is the only thing that makes a live run able to say
+        // which states were drawn, so it is a production fact rather than test scaffolding - and it is bounded to ONE line
+        // per state change, or a 60 Hz overlay would write 60 lines a second into a run's log.
+        string mod = StripLineComments(ReadRepositoryFile("integrations/stardew/ModEntry.cs"));
+        string hud = MethodBody(mod, "private void OnRenderedHud(");
+        string record = MethodBody(mod, "private void RecordCapsuleFrame(");
+
+        AssertPresent(hud, "this.RecordCapsuleFrame();", "every drawn frame asks whether its state is new");
+        AssertPresent(record, "if (this.companionStatus.Version == this.companionCapsuleLoggedVersion) return;",
+            "the line is emitted once per state change, not once per frame");
+        AssertPresent(record, "[companion-capsule] drawn;state=", "a run can grep the state it drew");
+        AssertPresent(record, ";reason=", "and the closed reason beside it");
+        AssertPresent(record, ";collapsed=", "and the fold it drew in");
+        AssertPresent(record, ";scene=", "and whether a cutscene suppressed it");
+        AssertPresent(record, ";menu=", "and whether a menu folded it to a dot");
+
+        // NOTHING GAMEPLAY-SHAPED. The line may not carry an action name, a tile or a coordinate: the player was shown four
+        // fields, so the record of what the player was shown may not carry more than four.
+        foreach (string forbidden in new[] { "action=", "tile=", "x=", "y=", "text=", "playerInput" })
+            AssertAbsent(record, forbidden, "the record says what the player saw and nothing the player did not see");
+    }
+
+    [Fact]
     public void EverySentenceTheCapsuleCanDrawIsRegisteredCopy()
     {
         // The population is the folded states crossed with the reasons they can carry - a table, not a sample.

@@ -172,6 +172,7 @@ public sealed partial class ModEntry : Mod
     private readonly CompanionDrawerState companionDrawer = new();
     private CompanionDrawerMenu? companionDrawerMenu;
     private bool companionPresentationFailureLogged;
+    private int companionCapsuleLoggedVersion = -1;
     private CompanionConnection companionPeerConnection = CompanionConnection.AwaitingFarmhand;
     private long companionBoundFarmhandId;
     private bool companionPeerSeenConnected;
@@ -3232,6 +3233,7 @@ public sealed partial class ModEntry : Mod
                 NativeChatPresentationPolicy.CurrentBcp47Locale(),
                 sceneTransition: Game1.eventUp || Game1.farmEvent is not null,
                 menuOpen: Game1.activeClickableMenu is not null);
+            this.RecordCapsuleFrame();
         }
         catch (Exception exception)
         {
@@ -3241,6 +3243,30 @@ public sealed partial class ModEntry : Mod
             this.companionPresentationFailureLogged = true;
             this.Monitor.Log($"[companion-capsule] failed;reason={exception.GetType().Name}", LogLevel.Error);
         }
+    }
+
+    /// <summary>
+    /// Writes one line for each state the capsule actually draws, and nothing for the frames between them.
+    ///
+    /// <para>
+    /// THIS IS THE MEASUREMENT, AND IT HAD TO BE BOUNDED TO BE HONEST. The capsule is pixels; a run's artifacts contain no
+    /// frame. What a run can see is the state the draw path produced and when - so the line is emitted against
+    /// <see cref="CompanionStatusBoard.Version"/>, once per change, and carries the folded state, its closed reason and the
+    /// two yield flags. It reads no gameplay fact and names no action, tile or coordinate: the same four fields the capsule
+    /// itself shows, so observation cannot tell a reader more than the player was told.
+    /// </para>
+    /// </summary>
+    private void RecordCapsuleFrame()
+    {
+        if (this.companionStatus.Version == this.companionCapsuleLoggedVersion) return;
+        this.companionCapsuleLoggedVersion = this.companionStatus.Version;
+        this.Monitor.Log(
+            $"[companion-capsule] drawn;state={this.companionStatus.Displayed.ToString().ToLowerInvariant()}"
+            + $";reason={this.companionStatus.DisplayedReason}"
+            + $";collapsed={this.companionStatus.IsCollapsed(CompanionBubbleNowMs())}"
+            + $";scene={Game1.eventUp || Game1.farmEvent is not null}"
+            + $";menu={Game1.activeClickableMenu is not null}",
+            LogLevel.Trace);
     }
 
     /// <summary>The name the capsule and drawer put beside her dot: the Farmhand name this session provisioned.</summary>
