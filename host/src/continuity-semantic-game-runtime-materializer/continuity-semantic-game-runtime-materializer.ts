@@ -1629,7 +1629,7 @@ function layoutFactsNote(compiled: CompiledPlan): Readonly<Record<string, unknow
  * when the two drift, so this list cannot quietly become a half-truth.
  */
 const PLAN_TARGET_FAMILIES: readonly string[] = Object.freeze(
-  `doorTargets forageTargets itemTargets refillWateringCanTargets fixedInteractionPoints cropTargets petBowlTargets slimeHutchTroughTargets bushTargets fruitTreeTargets pedestalTargets fenceGateTargets seedTargets fertilizerTargets woodFenceTargets woodFenceResultTargets crabPotPlacementTargets crabPotResultTargets crabPotTargets baitCrabPotResultTargets debrisTargets rockSourceTargets hoeDirtTargets artifactSpotTargets artifactSpotResultTargets treeChopSourceTargets treeChopResultTargets treeSaplingTargets weedTargets grassTargets caskTargets mannequinTargets signTargets siloTargets machineTargets npcRelationshipTargets petTargets animalProductTargets feedTroughTargets chests foodTargets shippingBinTargets craftingRecipeTargets cookingRecipeTargets cookingStationTargets shopTargets mineElevatorFloorTargets minecartTargets raftTargets horseTargets mineEntranceTargets animalDoorTargets fishPondTargets worldObjectTargets farmBuildingTargets dailyQuestTargets specialOrderTargets museumRewardTargets colorTargets tailoringTargets wearableTargets warpItemTargets mailboxTargets buildingChestTargets obeliskTargets otherFarmers`.split(
+  `doorTargets itemTargets refillWateringCanTargets fixedInteractionPoints cropTargets petBowlTargets slimeHutchTroughTargets bushTargets fruitTreeTargets pedestalTargets fenceGateTargets seedTargets fertilizerTargets woodFenceTargets woodFenceResultTargets crabPotPlacementTargets crabPotResultTargets crabPotTargets baitCrabPotResultTargets debrisTargets rockSourceTargets hoeDirtTargets artifactSpotTargets artifactSpotResultTargets treeChopSourceTargets treeChopResultTargets treeSaplingTargets weedTargets grassTargets caskTargets mannequinTargets signTargets siloTargets machineTargets npcRelationshipTargets petTargets animalProductTargets feedTroughTargets chests foodTargets shippingBinTargets craftingRecipeTargets cookingRecipeTargets cookingStationTargets shopTargets mineElevatorFloorTargets minecartTargets raftTargets horseTargets mineEntranceTargets animalDoorTargets fishPondTargets worldObjectTargets farmBuildingTargets dailyQuestTargets specialOrderTargets museumRewardTargets colorTargets tailoringTargets wearableTargets warpItemTargets mailboxTargets buildingChestTargets obeliskTargets otherFarmers`.split(
     " ",
   ),
 );
@@ -1814,6 +1814,12 @@ function planRefusalResponse(
           resourceClaims: compiled.requirement.resourceClaims,
         }),
     ...(compiled.threw === undefined ? {} : { threw: compiled.threw }),
+    // WHAT THE SCRIPT READ. The compiler answers an empty plan with the collections it touched and one real entry from
+    // them, and until this line existed the answer dropped the field: measured `multiplayer-loop-5b8e09e7`, five refusals
+    // of `plan_script_empty_no_builder_call` reached the model as `{planStatus,accepted,reasonCode,dropped:[]…}` with
+    // nothing about what the loop had looked at, so her note reads "maybe snapshot has none of those arrays?" - a guess
+    // the compiler had already answered.
+    ...(compiled.snapshotReads === undefined ? {} : { snapshotReads: compiled.snapshotReads }),
     ...(compiled.reasonCode.startsWith("plan_script_unknown_action:")
       ? { legalActionIds: legalPlanActionIds(actions) }
       : {}),

@@ -1739,12 +1739,12 @@ test("a_task_that_asks_for_n_tiles_reports_how_many_it_got", (t) => {
       if (reading.label === "round81's two sowings") {
         for (const fragment of [
           "sown 2",
-          "seed_ledger:(O)474:2->0",
+          "seed_ledger:(O)474:sown=2;bought=0;left=0",
           `tile_proof_refused:${String(ROUND81_REFUSED_TILLS.length)}`,
         ])
           if (!String(judged.detail ?? "").includes(fragment))
             violations.push(`${code} - its detail never states "${fragment}": ${String(judged.detail ?? "")}`);
-        if (!judged.limitingFactors.includes("seed_ledger:(O)474:2->0"))
+        if (!judged.limitingFactors.includes("seed_ledger:(O)474:sown=2;bought=0;left=0"))
           violations.push(`${code} - the seeds it spent are not among its limits: ${String(judged.limitingFactors)}`);
       }
     }
@@ -3400,4 +3400,101 @@ test("the maps a villager would call the town are the town, and the stop on the 
       false,
       `${map} is not the town, and a criterion that accepted it would grade the trip instead of the visit`,
     );
+});
+
+test("a_day_that_bought_seed_reports_what_it_bought_beside_what_it_sowed", () => {
+  // round15 (`multiplayer-loop-5b8e09e7`): fifteen seeds sown, forty bought at SeedShop, twenty-eight sown, twelve left.
+  // The ledger used to read `15->12` - the pack after the last sowing minus the pack before the first - which is the
+  // arithmetic of a day that used three seeds, on a day that used forty-three. The purchase is a receipt too.
+  const sow = (tile, before, after) =>
+    receipt("plant_seed", {
+      reasonCode: "seed_planted",
+      evidence: {
+        detail: contractEvidence("plant_seed", {
+          location: "Farm",
+          target: `seed_${tile.replace(",", "")}`,
+          tile,
+          item: "(O)472",
+          crop: "472",
+          inventory_before: String(before),
+          inventory_after: String(after),
+        }),
+      },
+    });
+  const bought = receipt("shop_purchase", {
+    reasonCode: "item_purchased",
+    evidence: {
+      detail:
+        "shop=SeedShop;location=SeedShop;owner=Pierre;entry=npc_owner;distance_required=none;" +
+        "why=engine_has_no_gate_for_npc_counters;item=(O)472;requested=3;purchased=3;unit_price=20;" +
+        "money_before=2000;money_after=1940;owned_before=0;owned_after=3;gained=3;stock_before=unlimited;" +
+        "stock_after=unlimited;owner_tile=4,17;menu_closed=true;clicks=3;drops=3",
+    },
+  });
+  const sowed = [sow("63,18", 2, 1), sow("63,19", 1, 0), sow("63,20", 3, 2), sow("63,21", 2, 1)];
+
+  const withPurchase = judgeTaskPurpose("clear_and_plant_long_patch", [...sowed, bought]);
+  const ledger = withPurchase.limitingFactors.filter((factor) => factor.startsWith("seed_ledger:"));
+  assert.equal(ledger.length, 1, `one seed is one ledger line: ${JSON.stringify(withPurchase.limitingFactors)}`);
+  assert.match(
+    ledger[0],
+    /^seed_ledger:\(O\)472:sown=4;bought=3;left=1$/u,
+    "the line names what a sowing spent, what a counter sold, and what the pack held at the last sowing",
+  );
+  assert.ok(
+    !ledger[0].includes("->"),
+    "the pack-delta spelling cannot answer a day that bought, so it is gone rather than kept beside the new one",
+  );
+  assert.ok(
+    String(withPurchase.detail).includes("bought=3"),
+    `the day's own sentence carries the purchase: ${String(withPurchase.detail)}`,
+  );
+
+  // The falsifier: the same sowings without the purchase receipt are a day that bought nothing, and it must say so.
+  const withoutPurchase = judgeTaskPurpose("clear_and_plant_long_patch", sowed);
+  assert.match(
+    withoutPurchase.limitingFactors.find((factor) => factor.startsWith("seed_ledger:")) ?? "",
+    /bought=0;left=1$/u,
+    "an absent purchase is a zero the receipts prove, not a number that goes missing",
+  );
+});
+
+test("a_tile_the_map_refuses_to_let_her_dig_is_excluded_and_named", () => {
+  // round15 (`multiplayer-loop-5b8e09e7`): the declared 3x20 strip's whole y=17 row is grass, and the day reported
+  // `patchTillableTiles: 60` because the exclusion pass only read `occupied:<kind>` - a surface refusal named no tile the
+  // day owed, so three tiles nothing could open stayed in the denominator. The holes sit INSIDE the window here, which is
+  // what makes this a reading about the exclusion rather than about which window the ground happened to form.
+  const strip = rectangle(3, 20);
+  const row = strip[0][1] + 10;
+  const holes = strip.filter(([, y]) => y === row);
+  const refused = holes.map(([x, y]) =>
+    Object.freeze({
+      actionId: "till_soil",
+      state: "rejected",
+      reasonCode: "soil_not_diggable:not_map_diggable",
+      evidence: { detail: `target=${String(x)},${String(y)};diggable_tiles=14;diggable_nearest=64,18;search_radius=6` },
+    }),
+  );
+  const receiptSet = [...refused, ...patchReceipts(strip.filter(([, y]) => y !== row))];
+  const judged = judgeTaskPurpose("clear_and_plant_long_patch", receiptSet);
+  const excluded = judged.patchExcludedTiles ?? [];
+  assert.equal(
+    excluded.length,
+    holes.length,
+    `a surface the map refuses is not work the day owes: ${JSON.stringify(judged.patchExcludedTiles)}`,
+  );
+  assert.ok(
+    excluded.every((entry) => entry.kind === "surface"),
+    `the exclusion names the reason it is excluded: ${JSON.stringify(excluded)}`,
+  );
+  assert.equal(
+    judged.patchTillableTiles,
+    60 - holes.length,
+    "the upper bound on the denominator drops by every surface the engine named",
+  );
+  assert.match(
+    String(judged.countDetail ?? ""),
+    /tillable=57\/60/u,
+    `the sentence carries the denominator it means: ${String(judged.countDetail)}`,
+  );
 });

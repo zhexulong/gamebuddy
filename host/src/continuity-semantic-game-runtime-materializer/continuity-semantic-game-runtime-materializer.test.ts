@@ -1428,6 +1428,14 @@ test("the plan tool hands its compiled program to the one submission path a mode
     source,
     /return planDetails\(\{\s+planStatus: "refused",\s+accepted: false,\s+reasonCode: compiled\.reasonCode,/u,
   );
+  // AND WHAT THE SCRIPT READ, from the compiler's own field. `round15` (`multiplayer-loop-5b8e09e7`) reached the model with
+  // five `plan_script_empty_no_builder_call` answers whose payload said only that nothing was composed, while the compiler
+  // had already recorded every collection the loop touched - so her own note guessed at what the answer knew.
+  assert.match(
+    source,
+    /\.\.\.\(compiled\.snapshotReads === undefined \? \{\} : \{ snapshotReads: compiled\.snapshotReads \}\),/u,
+    "an empty plan is answered with the collections it read",
+  );
   // What the accepted plan ANSWERS, as a property rather than as one line of source: it must name the program, it must
   // say whether the plan settled, and it must carry the same status payload a status call would have - because the
   // whole point of awaiting inside `plan_work` is that the caller needs no second call to learn the outcome.

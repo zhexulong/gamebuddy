@@ -311,8 +311,17 @@ function patchClearableKinds(taskId) {
   return kinds;
 }
 
-/** The Mod's own word for a tile the Hoe refused because something stands on it: `soil_not_diggable:occupied:tree`. */
+/**
+ * The Mod's two words for a tile the Hoe could not open: something stands on it (`soil_not_diggable:occupied:tree`), or
+ * the map itself says the ground is not soil (`soil_not_diggable:not_map_diggable`).
+ *
+ * The second was missing here until `round15` (`multiplayer-loop-5b8e09e7`): a declared 3x20 strip whose whole y=17 row
+ * is grass, three tiles no amount of work could open, and the day reported `patchTillableTiles: 60` because the row had
+ * never been refused at the Hoe - she read `不可锄` from the rectangle first and skipped it. A surface cannot be cleared by
+ * any action, so it is excluded without asking which actions the day declares.
+ */
 const PATCH_OCCUPANT_REFUSAL = /^soil_not_diggable:occupied:(.+)$/u;
+const PATCH_NOT_DIGGABLE_REFUSAL = /^soil_not_diggable:not_map_diggable$/u;
 
 /**
  * The tiles of the day's rectangle the day was never asked for: a standing occupant no action IT declares clears.
@@ -340,9 +349,11 @@ function patchExcludedTiles(entry, taskId, receipts, observations = null) {
     if (!tillActionIds.has(receipt.actionId)) continue;
     const detail = receipt.evidence?.detail;
     if (typeof detail !== "string") continue;
-    const match = PATCH_OCCUPANT_REFUSAL.exec(typeof receipt.reasonCode === "string" ? receipt.reasonCode : "");
-    if (match === null) continue;
-    const kind = match[1];
+    const reasonCode = typeof receipt.reasonCode === "string" ? receipt.reasonCode : "";
+    const match = PATCH_OCCUPANT_REFUSAL.exec(reasonCode);
+    const notDiggable = match === null && PATCH_NOT_DIGGABLE_REFUSAL.test(reasonCode);
+    if (match === null && !notDiggable) continue;
+    const kind = match === null ? "surface" : match[1];
     if (clearable.has(kind)) continue;
     const tile = tileOf(evidenceFields(detail).get("target"));
     if (tile === null) continue;
@@ -1356,18 +1367,53 @@ function windowContains(window, tile) {
  */
 function seedLedger(entry, admitted) {
   const byItem = new Map();
+  const entryFor = (item) => {
+    const existing = byItem.get(item);
+    if (existing !== undefined) return existing;
+    const created = { item, before: "unknown", after: "unknown", sown: 0, bought: 0 };
+    byItem.set(item, created);
+    return created;
+  };
   for (const admittedReceipt of admitted) {
     const detail = admittedReceipt.receipt?.evidence?.detail;
     if (typeof detail !== "string") continue;
     const fields = evidenceFields(detail);
+    // A DAY THAT BOUGHT IS NOT A DAY THAT SOWED: measured `multiplayer-loop-5b8e09e7`, a day sowed 15, bought 40, sowed 28
+    // and ended holding 12, and the ledger read `15->12` - the difference between the first sowing's pack and the last
+    // one's, spanning the purchase, which reads as "three seeds were used". The seed that a sowing spent and the seed a
+    // counter sold are two receipts, so both are counted here.
+    if (admittedReceipt.actionId === SEED_PURCHASE_ACTION_ID) {
+      const item = fields.get("item");
+      if (typeof item !== "string" || item.length === 0) continue;
+      const ledger = entryFor(item);
+      const purchased = heldCount(fields.get("purchased"));
+      ledger.bought = addCount(ledger.bought, purchased);
+      continue;
+    }
     const item = sownSeed(entry, admittedReceipt.actionId, fields);
     if (item === null) continue;
-    const existing = byItem.get(item);
-    if (existing === undefined)
-      byItem.set(item, { item, before: heldCount(fields.get("inventory_before")), after: "unknown" });
-    byItem.get(item).after = heldCount(fields.get("inventory_after"));
+    const ledger = entryFor(item);
+    ledger.sown += 1;
+    if (ledger.before === "unknown") ledger.before = heldCount(fields.get("inventory_before"));
+    ledger.after = heldCount(fields.get("inventory_after"));
   }
   return [...byItem.values()].sort((left, right) => left.item.localeCompare(right.item));
+}
+
+/** The one action a seed counter answers to; a purchase names the item and the count the counter sold. */
+const SEED_PURCHASE_ACTION_ID = "shop_purchase";
+
+/**
+ * One seed's day, in the three counts a receipt can prove: what a sowing spent, what a counter sold, what the pack held at
+ * the last sowing. The old spelling was the last sowing's pack minus the first one's, which across a purchase read as
+ * "three seeds used" for a day that sowed forty-three (`multiplayer-loop-5b8e09e7`).
+ */
+const seedLedgerLine = (seed) =>
+  `seed_ledger:${seed.item}:sown=${String(seed.sown)};bought=${String(seed.bought)};left=${String(seed.after)}`;
+
+/** Two counts, where either may be `unknown`: an unpublished count never becomes a zero by arithmetic. */
+function addCount(left, right) {
+  return typeof left === "number" && typeof right === "number" ? left + right : "unknown";
 }
 
 /** A published count, or `unknown`. `Number("")` is 0, which is why an absent field is read as text first. */
@@ -1408,14 +1454,15 @@ function patchTally(entry, admitted, refusedTileProofs, reading, area) {
     patchTilledTiles: tilledTiles,
     patchTurnedInWindow: turnedInWindow,
     patchExcludedTiles: excluded,
-    // HOW MANY OF THE DECLARED TILES THE WORLD EVEN ALLOWED, as its own number rather than a clause inside a sentence.
-    // `paired-verify-72` day one read `6/60` with eight tiles held by trees and objects (`tillable=52/60`), so the day could not
-    // have reached 60 whatever she did - and nothing in the artifact let a reader compute that without parsing prose.
+    // THE DECLARED TILES MINUS THE ONES AN EXCLUSION NAMES. Not "what the world allows": the exclusions are the ones this
+    // day could prove - a Hoe refusal that named a tile, an observed occupant, a surface the map refuses - and a tile the
+    // engine silently disallows was never measured, so this number is an UPPER BOUND on the denominator and reads that way.
+    // `paired-verify-72` day one read `6/60` with eight tiles held by trees and objects (`tillable=52/60`), which is what
+    // the number is for; `round15` read `60` for a strip whose top row was grass, which is what happens when it is read
+    // as a verdict.
     patchTillableTiles: area - excluded.length,
     limitingFactors: Object.freeze([
-      ...seedLedger(entry, admitted).map(
-        (seed) => `seed_ledger:${seed.item}:${String(seed.before)}->${String(seed.after)}`,
-      ),
+      ...seedLedger(entry, admitted).map(seedLedgerLine),
       ...(refusedTileProofs > 0 ? [`tile_proof_refused:${String(refusedTileProofs)}`] : []),
       ...(tilledTiles > tileCount ? [`tilled_not_sown:${String(tilledTiles - tileCount)}`] : []),
       ...(sownTiles === 0 ? ["nothing_sown"] : []),
@@ -1472,17 +1519,18 @@ function judgePatch(taskId, entry, admitted, refused, receipts, observations) {
   const proved = readings.find((reading) => reading.window !== null && reading.window.count === reading.availableTiles);
   if (proved !== undefined) {
     const strip = proved.window;
+    // THE SAME TALLY EVERY OTHER OUTCOME CARRIES. This branch used to relist its fields by hand, so a day that ACHIEVED
+    // its strip published no `patchTillableTiles` and no `countDetail` - the denominator and the sentence that explains
+    // it, missing from the one outcome a reader is most likely to take at face value (measured while writing
+    // `round15`'s audit: an achieved 3x20 with three refused surfaces answered `patchTillableTiles: undefined`).
     return Object.freeze({
+      ...patchTally(entry, admitted, 0, proved, area),
       state: "achieved",
       reasonCode: "task_purpose_achieved",
       purpose: entry.purpose,
       missingFact: null,
       patch: declared,
       location: proved.location,
-      patchTiles: proved.tileCount,
-      patchSownTiles: proved.sownTiles,
-      patchTilledTiles: proved.tilledTiles,
-      patchExcludedTiles: proved.excludedTiles,
       patchWindow: strip,
       // Nothing limited a day that reached every tile it could make ready, and a ledger here would invite a reader to
       // look for the catch. What it could NOT make ready is not a limit on the day, and travels in the count itself.
@@ -1725,9 +1773,7 @@ function judgePlot(entry, admitted, refused) {
     limitingFactors: Object.freeze([
       ...(best.plotTiles < declared ? [`plot_short:${String(declared - best.plotTiles)}`] : []),
       ...(bought.length === 0 ? ["nothing_bought"] : []),
-      ...seedLedger(entry, admitted).map(
-        (seed) => `seed_ledger:${seed.item}:${String(seed.before)}->${String(seed.after)}`,
-      ),
+      ...seedLedger(entry, admitted).map(seedLedgerLine),
     ]),
   });
   const tileProvingActionIds = new Set(
