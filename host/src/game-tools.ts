@@ -40,9 +40,9 @@ import {
   type SelectionRectangle,
   selectionDisagreements,
   selectionGateReport,
-  selectionRectangle,
   selectObservedRows,
   selectTileAreaRows,
+  spatialQuery,
   TARGET_FAMILY_LABELS,
   tileSelectionDisagreements,
   withoutRowFamilies,
@@ -57,7 +57,7 @@ import {
   executionRequestIntegerBounds,
   isValidObserveSceneResult,
   type Snapshot,
-  type TileAreaRequest,
+  type TileAreaQuery,
   type TileAreaResult,
   TOOL_SELECTOR_VALUES,
   validateExecutionRequest,
@@ -189,23 +189,23 @@ type DataQueryReadIntegration = {
 };
 
 /**
- * One rectangle of the live world, read through the bridge.
+ * One tile question of the live world, read through the bridge: a rectangle, or the points named outright.
  *
- * Duck-typed for the same reason the content-table reader is: a rectangle question is read-only and needs exactly one
+ * Duck-typed for the same reason the content-table reader is: a tile question is read-only and needs exactly one
  * method, so a session that cannot answer it says so by not having one.
  */
 type TileAreaReadIntegration = {
-  tileArea(request: TileAreaRequest): Promise<TileAreaResult>;
+  tileArea(request: TileAreaQuery): Promise<TileAreaResult>;
 };
 
 /**
- * One rectangle read's outcome: the Mod's answer, or the refusal the model is given instead.
+ * One tile read's outcome: the Mod's answer, or the refusal the model is given instead.
  *
  * `detail` is the Mod's own words when it refused. It is kept for `details` and never for the model: the Mod spells its
  * refusal with the name of the tool this read used to be mounted as, and a caller taught that name would ask for a tool
  * that does not exist - the Host's own sentence carries the same limit and the same size without it.
  */
-type RectangleRead =
+type TileRead =
   | Readonly<{ ok: true; result: TileAreaResult }>
   | Readonly<{ ok: false; code: string; hint: string; detail: string | null }>;
 
@@ -542,7 +542,7 @@ function readObservationSelection(params: unknown): SelectionRead {
     );
   const selection = Object.freeze({ predicates: predicates.value, tiles: tiles.value });
   const effectiveLimit =
-    fields.value.limit === undefined && selectionRectangle(selection) !== null
+    fields.value.limit === undefined && spatialQuery(selection).shape !== "rows"
       ? OBSERVATION_SELECTION_ROWS_LIMIT_MAX
       : limit.value;
   return {
@@ -730,13 +730,13 @@ type SelectionAttempt =
 async function readRectangle(
   integration: StardewBridgeConnection & Partial<NavigationReadIntegration>,
   rectangle: SelectionRectangle,
-): Promise<RectangleRead> {
+): Promise<TileRead> {
   const reader = (integration as Partial<TileAreaReadIntegration>).tileArea;
   if (typeof reader !== "function")
     return {
       ok: false,
       code: "tile_area_query_unavailable",
-      hint: "这次会话没有矩形读取通道，这块格子读不到；用不带参数的 observe 看整块世界，或用 `tiles` 逐格问已发布的行。",
+      hint: "这次会话没有逐格读取通道，这块格子读不到；用不带参数的 observe 看整块世界，或只按 `kinds` 过滤已发布的行。",
       detail: null,
     };
   let result: TileAreaResult;
@@ -782,12 +782,65 @@ async function readRectangle(
 }
 
 /**
+ * One POINT read, through the Mod, in one round trip.
+ *
+ * THE POINTS ARE THE QUESTION. A named coordinate is answered by the map, not by the window the last observation
+ * published, so an enumeration of tiles costs exactly the tiles that were named and comes back with the facts a
+ * rectangle row carries. The refusals are the rectangle's own vocabulary, and the remedy on this side is the one size a
+ * point list has: fewer points.
+ */
+async function readPoints(
+  integration: StardewBridgeConnection & Partial<NavigationReadIntegration>,
+  points: readonly Readonly<{ x: number; y: number }>[],
+): Promise<TileRead> {
+  const reader = (integration as Partial<TileAreaReadIntegration>).tileArea;
+  if (typeof reader !== "function")
+    return {
+      ok: false,
+      code: "tile_area_query_unavailable",
+      hint: "这次会话没有逐格读取通道，这些格子读不到；用不带参数的 observe 看整块世界，或只按 `kinds` 过滤已发布的行。",
+      detail: null,
+    };
+  let result: TileAreaResult;
+  try {
+    result = await (integration as TileAreaReadIntegration).tileArea({ tiles: points });
+  } catch (error) {
+    const message = error instanceof Error ? error.message : String(error);
+    return {
+      ok: false,
+      code: "tile_area_query_failed",
+      hint: message.includes("message_too_large")
+        ? `这几格读取失败了（${message}）：这一帧超过了单条消息的字节上限，把点数减少、分几次问，别原样重试。`
+        : `这几格读取失败了（${message}）：先重新 observe 一次再问，别在这个循环里重试。`,
+      detail: message,
+    };
+  }
+  if (result.status === "answered") return { ok: true, result };
+  return {
+    ok: false,
+    code: `observation_points_refused:${result.status}:${String(result.w)}:${String(result.areaLimit)}`,
+    hint:
+      result.status === "answer_too_large"
+        ? `${String(result.w)} 个格子这一帧装不下（${String(
+            result.detail ?? "answer_too_large",
+          )}）：把点数减少、分几次问。`
+        : result.status === "off_map"
+          ? `${String(result.w)} 个格子里有落在这张地图之外的坐标（${String(
+              result.detail ?? "off_map",
+            )}）：按地图边界改掉那个坐标再问。`
+          : `Mod 拒绝了这个 ${String(result.w)} 个格子的查询（${result.status}）：换落在这张地图上、有世界状态的格子再问。`,
+    detail: result.detail,
+  };
+}
+
+/**
  * THE SELECTION IS ANSWERED FROM WHERE THE QUESTION LIVES, in one place.
  *
  * A rectangle names TILES, and a tile no family published is one only the Mod can read, so that is a single `tile_area`
- * round trip; a kind filter or an enumerated tile names published ROWS and is filtered out of the snapshot the answer
- * just admitted. Either way the answer's shape, its gate and the three zeroes are the same, and nothing reaches the
- * model before the gate has run.
+ * round trip; a kind filter names published ROWS and is filtered out of the snapshot the answer just admitted. Either
+ * way the answer's shape, its gate and the three zeroes are the same, and nothing reaches the model before the gate has
+ * run. `spatialQuery` is the ONE reading of which shape a selection is: the enumerated points take the SAME live channel
+ * as the rectangle, because a coordinate the model wrote down is a tile the map can answer wherever it stands.
  */
 async function answerSelection(
   integration: StardewBridgeConnection & Partial<NavigationReadIntegration>,
@@ -795,8 +848,13 @@ async function answerSelection(
   observed: Snapshot,
   limit: number,
 ): Promise<SelectionAttempt> {
-  const rectangle = selectionRectangle(selection);
-  const read = rectangle === null ? null : await readRectangle(integration, rectangle);
+  const query = spatialQuery(selection);
+  const read =
+    query.shape === "rectangle"
+      ? await readRectangle(integration, query.rectangle)
+      : query.shape === "points"
+        ? await readPoints(integration, query.points)
+        : null;
   if (read !== null && !read.ok)
     return {
       ok: false,
@@ -853,6 +911,7 @@ export function createStardewObservationTools(
       "Observe live Stardew Farmhand state. Call again after actions that move or change the world. " +
       "Without arguments returns the bounded local snapshot. Pass `select` (`{x?:{from,to,step?},y?:{from,to,step?},kinds?:[family,...]}`) or `tiles` (`[[x,y],...]`) to filter/query a shape (unioned when both are set). " +
       "One `select` with `x` and `y` and no `kinds` reads a per-tile rectangle in one call (`tillable`, `occupant`, `occupantKind`, `hoed`, `watered`, `crop`, `passable`, `surface`, `detail`, and `treeSpecies`/`treeGrowthStage`/`treeMoss`/`treeStump`/`treeTapped`), grouping empty tiles by `surface` (`土地`/`泥地`/`草地`/`石地`/`木地`/`铺地`/`水面`) and state deviations (`不可锄`/`可过`/`不可过`/`已锄`/`已浇水`/`有作物`/`青苔`) and populating `snapshot.observed` for `stardew_plan_work` (oversized rectangles refuse with limit vs size). " +
+      "`tiles` with no `kinds` is the same per-tile read for exactly the coordinates named: a tile far outside the published snapshot is still read, so name the coordinates rather than widening a rectangle around them. " +
       "`kinds` filters already-published families (`weedTargets`, `soilTiles`, `debrisTargets`, ...); unknown names refuse. " +
       "`limit` (1-" +
       String(OBSERVATION_SELECTION_ROWS_LIMIT_MAX) +

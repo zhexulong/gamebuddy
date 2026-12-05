@@ -6,10 +6,12 @@ import { Ajv2020 } from "ajv/dist/2020.js";
 
 import type { StardewBridgeConnection } from "./game-connection.js";
 import { createStardewObservationTools } from "./game-tools.js";
+import { SPATIAL_QUERY_SHAPES, type SpatialQueryShape } from "./game-world-vocabulary.js";
 import {
   newEnvelope,
   type Scope,
   type Snapshot,
+  type TileAreaQuery,
   type TileAreaRequest,
   type TileAreaResult,
   validateBridgeMessage,
@@ -125,7 +127,10 @@ function overTheArea(x: number, y: number, w: number, h: number): TileAreaResult
   };
 }
 
-function integration(tileArea?: (request: TileAreaRequest) => Promise<TileAreaResult>) {
+function integration(
+  tileArea?: (request: TileAreaQuery) => Promise<TileAreaResult>,
+  observed: Snapshot = snapshot,
+): StardewBridgeConnection {
   const connection: StardewBridgeConnection = {
     scope,
     module: {} as StardewBridgeConnection["module"],
@@ -136,13 +141,23 @@ function integration(tileArea?: (request: TileAreaRequest) => Promise<TileAreaRe
       catalogRegistrations: [],
       catalogRevision: 1,
       enabledActionIds: [],
-      snapshot,
+      snapshot: observed,
       latestReceipt: null,
       latestReasonCode: null,
     },
     ...(tileArea === undefined ? {} : { tileArea }),
   };
   return connection;
+}
+
+/** A tile reader that answers RECTANGLES only, and refuses the point form by name. */
+function rectanglesOnly(
+  answer: (request: TileAreaRequest) => TileAreaResult,
+): (request: TileAreaQuery) => Promise<TileAreaResult> {
+  return async (request) => {
+    if ("tiles" in request) throw new Error(`unexpected_tile_points_request:${JSON.stringify(request)}`);
+    return answer(request);
+  };
 }
 
 /** The strip as a selection: `x` and `y` together are the rectangle, and nothing else is a shape. */
@@ -161,10 +176,12 @@ async function ask(connection: StardewBridgeConnection, params: unknown) {
 
 test("the rectangle is forwarded exactly as asked, and the Mod's rows reach the model", async () => {
   const asked: TileAreaRequest[] = [];
-  const connection = integration(async (request) => {
-    asked.push(request);
-    return answered(request.x, request.y, request.w, request.h);
-  });
+  const connection = integration(
+    rectanglesOnly((request) => {
+      asked.push(request);
+      return answered(request.x, request.y, request.w, request.h);
+    }),
+  );
 
   const { text, details } = await ask(connection, strip(44, 12, 3, 20));
 
@@ -180,10 +197,12 @@ test("the rectangle is forwarded exactly as asked, and the Mod's rows reach the 
 
 test("an over-area answer is the MOD's refusal, delivered with the limit and the size that was asked for", async () => {
   const asked: TileAreaRequest[] = [];
-  const connection = integration(async (request) => {
-    asked.push(request);
-    return overTheArea(request.x, request.y, request.w, request.h);
-  });
+  const connection = integration(
+    rectanglesOnly((request) => {
+      asked.push(request);
+      return overTheArea(request.x, request.y, request.w, request.h);
+    }),
+  );
 
   const { text, details } = await ask(connection, strip(0, 0, 33, 32));
 
@@ -200,7 +219,7 @@ test("a session with no rectangle reader says so instead of answering an empty r
 });
 
 test("a rectangle is still a READ: no argument and no selection is exactly the whole world", async () => {
-  const connection = integration(async (request) => answered(request.x, request.y, request.w, request.h));
+  const connection = integration(rectanglesOnly((request) => answered(request.x, request.y, request.w, request.h)));
   const plain = await ask(connection, {});
   assert.equal(plain.text.includes("矩形（"), false, "the plain observation is not a rectangle read");
   assert.equal((plain.details as unknown as { selection: unknown }).selection, null);
@@ -248,6 +267,194 @@ test("an answered rectangle that does not account for its own tiles is refused b
     validateBridgeMessage(newEnvelope("tile_area_result", scope, counted, "corr_01", now), scope, now),
     null,
     "and the same answer IS admitted when the dropped row is counted",
+  );
+});
+
+/** The far point the dispatch gate names: 23 tiles east and 25 south of the actor at (47,15). */
+const FAR = Object.freeze({ x: 70, y: 40 });
+
+/**
+ * The Mod's own answer to a POINT list, in the shape `TileAreaQuery.AnswerTiles` writes it.
+ *
+ * `w` is the number of points, `h` is 1, `x`/`y` are the first point, and `detail` says which form the answer is - so
+ * its `3x1` box can never be read as a three-tile strip. The far point is a mature tree, because that is the fact the
+ * snapshot could not have held: it stands twenty-five tiles outside the published radius.
+ */
+function pointsAnswered(points: readonly Readonly<{ x: number; y: number }>[]): TileAreaResult {
+  const first = points[0] ?? { x: 0, y: 0 };
+  return {
+    status: "answered",
+    detail: `inspect_tiles_points:${String(points.length)}`,
+    x: first.x,
+    y: first.y,
+    w: points.length,
+    h: 1,
+    location: "Farm",
+    revision: snapshot.revision,
+    areaLimit: 1024,
+    rows: points.map((point) => {
+      const tree = point.x === FAR.x && point.y === FAR.y;
+      return {
+        x: point.x,
+        y: point.y,
+        tillable: !tree,
+        occupant: tree ? "tree" : "none",
+        occupantKind: tree ? "tree" : "none",
+        hoed: false,
+        watered: false,
+        crop: false,
+        passable: !tree,
+        surface: tree ? "grass" : "soil",
+        treeSpecies: tree ? "Oak" : null,
+        treeGrowthStage: tree ? 5 : null,
+        treeMoss: tree ? true : null,
+        treeStump: tree ? false : null,
+        treeTapped: tree ? false : null,
+        detail: null,
+      };
+    }),
+    omitted: 0,
+  };
+}
+
+/**
+ * GATE `tile_area_shape_dispatch`: every spatial question `stardew_observe` accepts, and the channel that answers it.
+ *
+ * <p>
+ * Measured 2026-12-05 (`cadc09cb`, line 24): `stardew_observe({ tiles: [...] })` with no `kinds` named two tree
+ * coordinates and was told `未覆盖` about both, because the enumeration was filtered out of the six-tile published
+ * snapshot instead of read from the map that already held the trees. The defect is the DISPATCH, not the tile, so the
+ * population here is every shape a spatial question comes in - `SPATIAL_QUERY_SHAPES`, the dispatcher's own
+ * declaration, so a shape cannot be added without a case for it - and what each case asserts is WHERE its answer came
+ * from: the request the session's tile reader received, or the absence of one.
+ * </p>
+ */
+test("tile_area_shape_dispatch: the channel follows the shape, and a named point is read wherever it stands", async (t) => {
+  // THE CONTROL THE POINT CASE RESTS ON. The published world holds one weed beside the actor and nothing at `FAR`, so a
+  // snapshot answer to that coordinate could only have been 未覆盖 - which is exactly what the model was told before
+  // this dispatch existed.
+  const published: Snapshot = {
+    ...snapshot,
+    weedTargets: [{ targetId: "weed_60_18", location: "Farm", x: 60, y: 18, health: 1 }],
+  };
+  const farDistance = Math.max(Math.abs(FAR.x - snapshot.tile.x), Math.abs(FAR.y - snapshot.tile.y));
+  assert.ok(
+    farDistance > 20 && farDistance > snapshot.discoveryRadius,
+    `the gate's far point lies outside the published radius: ${String(farDistance)} tiles from the actor`,
+  );
+
+  const shapes: Record<
+    SpatialQueryShape,
+    Readonly<{
+      params: unknown;
+      from: "live" | "published";
+      check: (
+        asked: readonly TileAreaQuery[],
+        answer: Readonly<{ text: string; details: Record<string, unknown> }>,
+      ) => void;
+    }>
+  > = {
+    rectangle: {
+      params: strip(44, 12, 3, 2),
+      from: "live",
+      check: (asked, answer) => {
+        assert.deepEqual(asked, [{ x: 44, y: 12, w: 3, h: 2 }], "a rectangle is one live read of exactly its own box");
+        assert.match(answer.text, /3×2 = 6 格/u, `the answer states what it read: ${answer.text}`);
+      },
+    },
+    points: {
+      params: {
+        tiles: [
+          [60, 18],
+          [FAR.x, FAR.y],
+        ],
+      },
+      from: "live",
+      check: (asked, answer) => {
+        assert.deepEqual(
+          asked,
+          [
+            {
+              tiles: [
+                { x: 60, y: 18 },
+                { x: FAR.x, y: FAR.y },
+              ],
+            },
+          ],
+          "a point list is one live read of the points the model named, and of no box around them",
+        );
+        const selection = answer.details.selection as {
+          tiles?: { named?: number; unreadable?: number; withRows?: number; empty?: number };
+        } | null;
+        assert.equal(selection?.tiles?.named, 2);
+        assert.equal(selection?.tiles?.withRows, 1, "the tree at the far point was read");
+        assert.equal(selection?.tiles?.empty, 1, "and the bare tile came back MEASURED EMPTY, not unreadable");
+        assert.equal(selection?.tiles?.unreadable, 0, "a named tile is not 未覆盖 once the map has answered it");
+        assert.equal(answer.text.includes("未覆盖"), false, answer.text);
+        assert.match(answer.text, /\(70,40\)/u, `the far tile's own facts are in the answer: ${answer.text}`);
+      },
+    },
+    rows: {
+      params: { tiles: [[60, 18]], select: [{ kinds: ["weedTargets"] }] },
+      from: "published",
+      check: (asked, answer) => {
+        assert.deepEqual(asked, [], "an explicit kinds filter is answered from the rows the observation published");
+        const selection = answer.details.selection as { rowType?: string } | null;
+        assert.equal(selection?.rowType, "family", "and the answer says which reading produced it");
+        assert.match(answer.text, /杂草 1/u, `the published row is what answered: ${answer.text}`);
+      },
+    },
+  };
+
+  let examined = 0;
+  const sources = { live: 0, published: 0 };
+  for (const shape of SPATIAL_QUERY_SHAPES) {
+    const asked: TileAreaQuery[] = [];
+    const connection = integration(async (request) => {
+      asked.push(request);
+      return "tiles" in request ? pointsAnswered(request.tiles) : answered(request.x, request.y, request.w, request.h);
+    }, published);
+    const answer = await ask(connection, shapes[shape].params);
+    shapes[shape].check(asked, answer);
+    const live = asked.length > 0;
+    assert.equal(
+      live,
+      shapes[shape].from === "live",
+      `${shape}: a ${shapes[shape].from} answer must come from the ${shapes[shape].from === "live" ? "live" : "published"} channel`,
+    );
+    sources[live ? "live" : "published"] += 1;
+    examined += 1;
+  }
+
+  t.diagnostic(
+    `examined ${String(examined)} shapes · live reads ${String(sources.live)} · published rows ${String(
+      sources.published,
+    )} · shapes ${SPATIAL_QUERY_SHAPES.join("/")}`,
+  );
+  // A zero population agrees with itself: the dispatcher must declare the shapes this gate measured.
+  assert.equal(examined, SPATIAL_QUERY_SHAPES.length);
+  assert.ok(examined >= 3, `blocked: read only ${String(examined)} spatial shapes`);
+});
+
+test("the Mod's point answer is admitted by the Host validator, and one whose count disagrees with its box is not", () => {
+  // THE OTHER HALF OF THE SAME WIRE. A Host that did not know `detail: inspect_tiles_points:<n>` on an ANSWERED answer
+  // would refuse a legitimate answer as `invalid_tile_area_result` and close the bridge - the failure this vocabulary
+  // cost once already, when `answer_too_large` was the word it did not know.
+  const now = Date.now();
+  const answer = pointsAnswered([
+    { x: 44, y: 12 },
+    { x: FAR.x, y: FAR.y },
+  ]);
+  assert.equal(
+    validateBridgeMessage(newEnvelope("tile_area_result", scope, answer, "corr_01", now), scope, now),
+    null,
+    "an answered point list is a legitimate answer: the point form is named in `detail`",
+  );
+  const miscounted: TileAreaResult = { ...answer, detail: "inspect_tiles_points:3" };
+  assert.equal(
+    validateBridgeMessage(newEnvelope("tile_area_result", scope, miscounted, "corr_01", now), scope, now),
+    "invalid_tile_area_result",
+    "the count in `detail` IS `w`: an answer that states two different sizes is refused",
   );
 });
 

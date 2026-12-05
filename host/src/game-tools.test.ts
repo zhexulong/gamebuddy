@@ -8,6 +8,7 @@ import {
   type ActionRegistration,
   newEnvelope,
   type Scope,
+  type TileAreaQuery,
   type TileAreaRequest,
   type TileAreaResult,
   validateExecutionRequest,
@@ -2195,6 +2196,63 @@ function selectionIntegration(): { tools: ReturnType<typeof createStardewObserva
   return { tools: createStardewObservationTools(integration as never), refresh: () => refreshes };
 }
 
+/**
+ * The Mod's answer to a POINT question: one row per named tile, and the far tile at (999,1) a mature tree.
+ *
+ * The tree is the point of the fixture: the published snapshot this session holds has no row within twenty tiles of
+ * (999,1), so an answer that carries that tile can only have been READ, not filtered out of the window.
+ */
+function pointsAnswer(points: readonly Readonly<{ x: number; y: number }>[]): TileAreaResult {
+  const first = points[0] ?? { x: 0, y: 0 };
+  return {
+    status: "answered",
+    detail: `inspect_tiles_points:${String(points.length)}`,
+    x: first.x,
+    y: first.y,
+    w: points.length,
+    h: 1,
+    location: "Farm",
+    revision: 383,
+    areaLimit: 4096,
+    rows: points.map((point) => {
+      const tree = point.x === 999;
+      return {
+        x: point.x,
+        y: point.y,
+        tillable: !tree,
+        occupant: tree ? "tree" : "none",
+        occupantKind: tree ? "tree" : "none",
+        hoed: false,
+        watered: false,
+        crop: false,
+        passable: !tree,
+        surface: tree ? "grass" : "soil",
+        treeSpecies: tree ? "Oak" : null,
+        treeGrowthStage: tree ? 5 : null,
+        treeMoss: tree ? true : null,
+        treeStump: tree ? false : null,
+        treeTapped: tree ? false : null,
+        detail: null,
+      };
+    }),
+    omitted: 0,
+  };
+}
+
+/** The same session, with the point channel mounted: every named tile comes back read. */
+function pointReadingIntegration(asked: TileAreaQuery[]): ReturnType<typeof createStardewObservationTools> {
+  const integration = {
+    state: { connected: true, snapshot: selectionSnapshot(), latestReasonCode: null, latestReceipt: null },
+    observe: async () => {},
+    tileArea: async (request: TileAreaQuery): Promise<TileAreaResult> => {
+      asked.push(request);
+      assert.ok("tiles" in request, "this session is asked about points; a rectangle would be another question");
+      return pointsAnswer(request.tiles);
+    },
+  };
+  return createStardewObservationTools(integration as never);
+}
+
 const selectionExecute = async (tools: ReturnType<typeof createStardewObservationTools>, params: unknown) => {
   const observe = tools.find((tool) => tool.name === "stardew_observe");
   assert.ok(observe !== undefined);
@@ -2240,19 +2298,88 @@ test("stardew_observe answers the rectangle it was given, and the environment is
   );
 });
 
-test("stardew_observe enumerates tiles: one inside the published extent, one named unreadable", async () => {
-  const { tools } = selectionIntegration();
+test("stardew_observe enumerates tiles: the named points are READ wherever they stand, not filtered out of the window", async () => {
+  // Measured 2026-12-05 (`cadc09cb`, line 24): two tree coordinates were named with `tiles` and both came back 未覆盖,
+  // because the enumeration was answered out of the six-tile published snapshot. A coordinate the model wrote down is a
+  // question the map can answer wherever it stands, so the enumeration IS a read - one request, exactly its points.
+  const asked: TileAreaQuery[] = [];
+  const tools = pointReadingIntegration(asked);
   const { text, details } = await selectionExecute(tools, {
     tiles: [
       [60, 18],
       [999, 1],
     ],
   });
+  assert.deepEqual(
+    asked,
+    [
+      {
+        tiles: [
+          { x: 60, y: 18 },
+          { x: 999, y: 1 },
+        ],
+      },
+    ],
+    "the points the model named are the whole request: no rectangle, no box drawn around them",
+  );
   assert.equal(details.selection?.tiles?.named, 2);
-  assert.equal(details.selection?.tiles?.withRows, 1, "the enumerated weed tile has a row");
-  assert.equal(details.selection?.tiles?.unreadable, 1, "the far tile was never published and is not a measured zero");
-  assert.match(text, /未覆盖/u, text);
-  assert.match(text, /999，1/u, `the unreadable tile is named with its coordinate: ${text}`);
+  assert.equal(details.selection?.tiles?.withRows, 1, "the far tree was read");
+  assert.equal(details.selection?.tiles?.empty, 1, "and the bare tile came back MEASURED EMPTY, not unreadable");
+  assert.equal(details.selection?.tiles?.unreadable, 0, "a named tile is not 未覆盖: the map answered it");
+  assert.equal(text.includes("未覆盖"), false, text);
+  assert.match(text, /\(999,1\)/u, `the far tile's own facts are in the answer: ${text}`);
+  assert.match(text, /Oak/u, `and the tree that stands there is named: ${text}`);
+});
+
+test("a point read's refusals carry the one remedy this shape has: fewer points, or a coordinate on the map", async () => {
+  const points = [
+    [20, 5],
+    [30, 7],
+  ] as const;
+  const refused = (status: "off_map" | "answer_too_large") => async (request: TileAreaQuery) => {
+    const asked = "tiles" in request ? request.tiles : [];
+    return {
+      status,
+      detail:
+        status === "off_map"
+          ? "inspect_tiles_off_map:(20,5):map=20x20"
+          : "inspect_tiles_answer_too_large:152651:2:reduce_the_tile_count",
+      x: asked[0]?.x ?? 0,
+      y: asked[0]?.y ?? 0,
+      w: asked.length,
+      h: 1,
+      location: null,
+      revision: 383,
+      areaLimit: 4096,
+      rows: null,
+      omitted: 0,
+    } satisfies TileAreaResult;
+  };
+  const cases = [
+    { integration: {}, code: "tile_area_query_unavailable", remedy: /只按 `kinds` 过滤/u },
+    {
+      integration: { tileArea: refused("off_map") },
+      code: "observation_points_refused:off_map:2:4096",
+      remedy: /地图边界/u,
+    },
+    {
+      integration: { tileArea: refused("answer_too_large") },
+      code: "observation_points_refused:answer_too_large:2:4096",
+      remedy: /把点数减少/u,
+    },
+  ];
+  for (const { integration, code, remedy } of cases) {
+    const tools = createStardewObservationTools({
+      ...integration,
+      state: { connected: true, snapshot: selectionSnapshot(), latestReasonCode: null, latestReceipt: null },
+      observe: async () => {},
+    } as never);
+    const { text, details } = await selectionExecute(tools, { tiles: points });
+    assert.ok(text.startsWith(code), `"${code}" names the refusal, got: ${text}`);
+    assert.equal(details.reasonCode, code);
+    assert.match(text, remedy, `and the remedy this shape has, not a rectangle's: ${text}`);
+    assert.equal(details.selection, null, "a refusal publishes no answer");
+  }
 });
 
 test("stardew_observe limits how many rows a kind lists, and counts the rest", async () => {
@@ -2356,12 +2483,12 @@ test("no selection is exactly today's observation", async () => {
   assert.match(text, /\(61,10\)|草丛/u, `the world block still names the nearby families: ${text}`);
 });
 
-test("the rectangle key is what sends a selection to the world; a kind filter reads no tile", async () => {
-  // THE DISPATCH BOUNDARY IS THE WHOLE MERGE. A rectangle names TILES, and a tile no family published is one only the
-  // Mod can read; a kind filter names FAMILY ROWS, which this answer already holds. A selection that quietly took the
-  // wrong path would either cost a round trip for a question the snapshot answers, or answer a rectangle from rows that
-  // never described its tiles.
-  const reads: TileAreaRequest[] = [];
+test("the SHAPE is what sends a selection to the world; a kind filter reads no tile", async () => {
+  // THE DISPATCH BOUNDARY IS THE WHOLE MERGE. A rectangle and a list of points both name TILES, and a tile no family
+  // published is one only the Mod can read; a kind filter names FAMILY ROWS, which this answer already holds. A
+  // selection that quietly took the wrong path would either cost a round trip for a question the snapshot answers, or
+  // answer a named tile from rows that never described it.
+  const reads: TileAreaQuery[] = [];
   const answered = (request: TileAreaRequest): TileAreaResult => ({
     status: "answered",
     detail: null,
@@ -2395,9 +2522,9 @@ test("the rectangle key is what sends a selection to the world; a kind filter re
   const integration = {
     state: { connected: true, snapshot: selectionSnapshot(), latestReasonCode: null, latestReceipt: null },
     observe: async () => {},
-    tileArea: async (request: TileAreaRequest) => {
+    tileArea: async (request: TileAreaQuery) => {
       reads.push(request);
-      return answered(request);
+      return "tiles" in request ? pointsAnswer(request.tiles) : answered(request);
     },
   };
   const tools = createStardewObservationTools(integration as never);
@@ -2426,7 +2553,11 @@ test("the rectangle key is what sends a selection to the world; a kind filter re
   assert.equal(filteredWeeds?.count, 9, "and the published rows still answer it");
   assert.equal(filteredWeeds?.shown.length, 6, "kind filter without limit keeps the compact default");
   const enumerated = await selectionExecute(tools, { tiles: [[60, 18]] });
-  assert.equal(reads.length, 1, "an enumerated tile names a place whose published row is the answer, not a new read");
+  assert.deepEqual(
+    reads[1],
+    { tiles: [{ x: 60, y: 18 }] },
+    "an enumerated tile without kinds is a live read too, of exactly the tile that was named",
+  );
   assert.equal(enumerated.details.selection?.tiles?.named, 1);
 });
 

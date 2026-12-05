@@ -2995,13 +2995,15 @@ function renderSelectionAnswer(
         answer.tiles.unreadable,
       )} 格未覆盖${answer.tiles.unreadableNamed.length === 0 ? "" : `（这次观察没有发布到那里：${answer.tiles.unreadableNamed.join("、")}）`}`,
     );
-  // UNCOVERED TILES ARE AN ANSWER WITH A NEXT STEP, and the step is the surface's own: a selection that names
-  // no `kinds` is answered by the Mod PER TILE (`stardew_observe {select:[{x,y}]}`), so a reader who asked for
-  // families over a far rectangle can ask the same rectangle again and be told what is on each tile. Measured
-  // 2026-11-30 (`paired-verify-51`): she asked 42..61 x 17..19 from (45,9) with kinds and got `59 格未覆盖`; the
-  // honest zero alone left her with nothing to act on.
+  // UNCOVERED TILES ARE AN ANSWER WITH A NEXT STEP, and the steps are the surface's own: a selection that names no
+  // `kinds` is answered by the Mod PER TILE - a rectangle under `select: [{x,y}]`, or the coordinates themselves under
+  // `tiles` - so a reader who asked for families over a far shape can ask the same shape again and be told what is on
+  // each tile. Measured 2026-11-30 (`paired-verify-51`): she asked 42..61 x 17..19 from (45,9) with kinds and got
+  // `59 格未覆盖`; the honest zero alone left her with nothing to act on.
   if (answer.tiles.unreadable > 0)
-    lines.push("未覆盖的格这次没有看过，不等于空：去掉 kinds 重问这块矩形（select 只给 x、y），Mod 会逐格重读。");
+    lines.push(
+      "未覆盖的格这次没有看过，不等于空：去掉 kinds 重问这块（矩形只给 x、y，或直接列 `tiles`），Mod 会逐格重读。",
+    );
   const measured = answer.kinds.filter((kind) => kind.count > 0);
   const totalRows = measured.reduce((total, kind) => total + kind.count, 0);
   const totalShown = measured.reduce((total, kind) => total + kind.shown.length, 0);
@@ -3099,7 +3101,7 @@ export type SelectionRectangle = Readonly<{ x: number; y: number; w: number; h: 
  * THE BOUNDARY IS THE SELECTED THING. `kinds` names FAMILIES and a family row is what it filters, so a kind filter stays
  * with `selectObservedRows`. One rectangle with no kind filter is the question only the Mod can answer, because it is
  * about tiles no family would have published. A stride stays with the rectangle: it chooses which of the READ tiles the
- * answer counts, and it is the rectangle's own arithmetic.
+ * answer counts, and it is the rectangle's own arithmetic. `spatialQuery` below is the whole reading, points included.
  */
 export function selectionRectangle(selection: ObservationSelection): SelectionRectangle | null {
   if (selection.tiles.length > 0 || selection.predicates.length !== 1) return null;
@@ -3112,6 +3114,48 @@ export function selectionRectangle(selection: ObservationSelection): SelectionRe
     w: predicate.x.to - predicate.x.from + 1,
     h: predicate.y.to - predicate.y.from + 1,
   });
+}
+
+/**
+ * Every shape a spatial question comes in, as the ONE authority the dispatch and its gate both read.
+ *
+ * `rectangle` is a rectangle with no kind filter: its tiles, read now. `points` is an enumeration of coordinates with no
+ * kind filter: the same live channel, answered for exactly the tiles that were named - a named coordinate is a tile the
+ * Mod can read wherever it stands, and answering it out of the six-tile published snapshot reported real trees as
+ * `未覆盖` merely for lying outside a publication radius (measured 2026-12-05, `cadc09cb` line 24). `rows` is everything
+ * else: a kind filter names FAMILIES the observation already published, and a union of shapes cannot be one frame.
+ */
+export type SpatialQueryShape = "rectangle" | "points" | "rows";
+
+/** The population a dispatch gate examines: every shape a spatial question comes in. */
+export const SPATIAL_QUERY_SHAPES: readonly SpatialQueryShape[] = Object.freeze([
+  "rectangle",
+  "points",
+  "rows",
+] as const);
+
+/** One selection read as the question it is: the shape, and the tiles that shape names. */
+export type SpatialQuery =
+  | Readonly<{ shape: "rectangle"; rectangle: SelectionRectangle }>
+  | Readonly<{ shape: "points"; points: readonly Readonly<{ x: number; y: number }>[] }>
+  | Readonly<{ shape: "rows" }>;
+
+/**
+ * The shape one selection is, and the tiles it names when that shape is read live.
+ *
+ * The order matters and is the vocabulary's own: the rectangle first (`selectionRectangle`), then a bare enumeration of
+ * coordinates, then everything else. A selection that names points AND a rectangle is a union of two frames the Mod
+ * cannot be asked for at once, so it stays on the published rows rather than silently answering half of itself.
+ */
+export function spatialQuery(selection: ObservationSelection): SpatialQuery {
+  const rectangle = selectionRectangle(selection);
+  if (rectangle !== null) return Object.freeze({ shape: "rectangle" as const, rectangle });
+  if (selection.predicates.length === 0 && selection.tiles.length > 0)
+    return Object.freeze({
+      shape: "points" as const,
+      points: Object.freeze(selection.tiles.map(([x, y]) => Object.freeze({ x, y }))),
+    });
+  return Object.freeze({ shape: "rows" as const });
 }
 
 /**
