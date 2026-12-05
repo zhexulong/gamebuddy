@@ -1,3 +1,4 @@
+// red-proof: history  both s1_attention cases were red here before the named prerequisite (56/54/2, measured 2026-12-06).
 import assert from "node:assert/strict";
 import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -5,8 +6,11 @@ import { join } from "node:path";
 import test from "node:test";
 import { parseReceiptEvidence } from "./lib/multiday-baseline.mjs";
 import { DAILY_TASK_PROMPT_ZH, dayTaskSchedule } from "./lib/multiday-daily-tasks.mjs";
-import { normalizeReceipt } from "./lib/paired-companion-receipts.mjs";
 import { readPlacementHandshake } from "./lib/paired-companion-placement.mjs";
+import { normalizeReceipt } from "./lib/paired-companion-receipts.mjs";
+// THE PRECONDITION THIS MACHINE CANNOT GIVE, as a reason code rather than a date: the reader lives beside the suite it serves.
+import { s1StagingGap } from "./lib/paired-run-staging-gap.mjs";
+import { fixtureActions, fixtureScenario } from "./lib/stardew-native-local-player-fixture.mjs";
 import {
   COVENANT_LINE,
   COVENANT_PROMISE_TOKENS,
@@ -15,11 +19,13 @@ import {
   judgeCrossDayMemory,
   worldVocabularyTokens,
 } from "./live-run/game/paired-memory-recall-attribution.mjs";
-import { judgeDeliveredDialogueReply } from "./live-run/game/paired-delivered-reply.mjs";
-import { assessTacitHabitWorld, TACIT_DAY_TWO_FOLLOW_UP, TACIT_DAY_TWO_GREETING, TACIT_HABIT, tacitAntiLeakageReading } from "./live-run/game/tacit-habit-action.mjs";
-// THE PRECONDITION THIS MACHINE CANNOT GIVE, as a reason code rather than a date: the reader lives beside the suite it serves.
-import { s1StagingGap } from "./lib/paired-run-staging-gap.mjs";
-import { fixtureActions, fixtureScenario } from "./lib/stardew-native-local-player-fixture.mjs";
+import {
+  assessTacitHabitWorld,
+  TACIT_DAY_TWO_FOLLOW_UP,
+  TACIT_DAY_TWO_GREETING,
+  TACIT_HABIT,
+  tacitAntiLeakageReading,
+} from "./live-run/game/tacit-habit-action.mjs";
 
 // ---- the emote vocabulary the day timeline speaks ------------------------------------------
 
@@ -68,7 +74,6 @@ import {
   planHostAttentionScript,
   planHostClaimScript,
   planHostNightScript,
-  readCompanionNightRecord,
   readHostNightFromSleepRecord,
   readHostPlayerRecords,
   readPairedOptions,
@@ -2106,7 +2111,6 @@ test("pairedDayTimelineOf marks optional daytime walks and pairedCropWalkAnchor 
 });
 
 test("judgeDeliveredDialogueReply preserves companion_never_answered when reply timed out instead of running honestyGate on empty text", async () => {
-
   const { judgeDeliveredDialogueReply } = await import("./live-run/game/paired-delivered-reply.mjs");
   const { SCHEDULED_DIALOGUE_GATES } = await import("./live-run/dialogue-gates.mjs");
   const honestyGate = SCHEDULED_DIALOGUE_GATES.find((gate) => gate.id === "turn-yesterday-honesty");
@@ -2568,20 +2572,6 @@ test("the paired artifact grades what she said with the single lane's own gate",
   const leaking = assessCompanionInteraction("回执显示 gift_given，quest_25_completed 还是 false。");
   assert.equal(leaking.passed, false, "reading a wire code aloud does not");
   assert.ok(leaking.reasons.length > 0, "and the reason is named");
-});
-
-test("a judged day is not an unmeasured one", async () => {
-  // MEASURED on `paired-verify-71`: the slice line printed `PAIRED_DAY not_measured day=1` beside `purpose=not_achieved` -
-  // the run had just judged that day. Absence and refusal are different answers and now have different words.
-  const { dayAcceptanceReading } = await import("./run-stardew-native-local-player-paired-companion-live-run.mjs");
-  assert.equal(dayAcceptanceReading(true), "accepted", "a day that achieved its purpose");
-  assert.equal(
-    dayAcceptanceReading(false),
-    "not_accepted",
-    "a day that was judged and did not - the case run 71 printed",
-  );
-  assert.equal(dayAcceptanceReading(undefined), "not_measured", "a day with no judgement keeps the absence word");
-  assert.equal(dayAcceptanceReading(null), "not_measured", "and so does a null");
 });
 
 test("a stale line index does not hide a delivered prompt", async () => {

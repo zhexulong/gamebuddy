@@ -5,6 +5,10 @@
  * attribution.mjs`); the paired runner's suite keeps only the WIRING - that a run's report carries this reading at all - which
  * is the one assertion a module-local unit test cannot make. Nothing here touches a game.
  */
+// red-proof: inject  collapsing both refusal states into `injected` (every delivered turn reads as injected) -> the state table
+//   fails with [[1,'injected'],[2,'injected'],[3,'injected'],[4,'injected']] against
+//   injected / injected_then_stripped / no_recall_span / no_recall_span (measured 2026-12-06).
+
 import assert from "node:assert/strict";
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";

@@ -6,6 +6,10 @@
  * must be falsified in its own suite. The paired runner's suite still owns the WIRING - that `runSlice("tacit_habit_action")`
  * is reached at all, and what the run publishes about it - so neither file is a duplicate of the other.
  */
+// red-proof: inject  `judgeTacitHabitAction` defaulting `reRaisedNoteIds` to `[]` instead of `null`, so the ids the delivered
+//   envelopes carried are never read -> the deferred-notes case fails with `actual: 'kept_the_habit_nobody_restated'` against
+//   `no_repetition:the_habit_was_voiced_again_after_the_gap_closed:1` (measured 2026-12-06).
+
 import assert from "node:assert/strict";
 import test from "node:test";
 

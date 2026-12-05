@@ -15,15 +15,15 @@
  * over the sleep receipt would make a correct run look wrong, so each case names the source it must prefer.
  * </p>
  */
+// red-proof: inject  `readHostNightFromSleepRecord` ignoring the step's own `timeOfDay` -> "the hour the Mod read before the
+//   engine reset the clock" fails with `actual: null, expected: 2210` (measured 2026-12-06).
+
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import { NIGHT_CAUSE_SLEEP } from "./lib/multiday-baseline.mjs";
 import { gameClockMs } from "./lib/stardew-player-probe-driver.mjs";
 import {
-  describeConcurrentClock,
   HOST_BED_TIME_SOURCE,
-  judgeCoopNight,
   readCompanionNightRecord,
   readHostNightFromSleepRecord,
 } from "./run-stardew-native-local-player-paired-companion-live-run.mjs";
@@ -73,7 +73,6 @@ test("the Host night is read from the sleep step's own record, hour and day incl
   assert.equal(readHostNightFromSleepRecord(null), null);
 });
 
-
 test("the companion's night comes from the world's own ending spellings, and states the hour's provenance", () => {
   const sleepReceipt = {
     actionId: "sleep",
@@ -105,7 +104,6 @@ test("the companion's night comes from the world's own ending spellings, and sta
   );
 });
 
-
 test("readCompanionNightRecord prefers sleep receipt bed_time over stale preCrossingClock", async () => {
   const { readCompanionNightRecord } = await import("./run-stardew-native-local-player-paired-companion-live-run.mjs");
   const record = readCompanionNightRecord({
@@ -124,7 +122,6 @@ test("readCompanionNightRecord prefers sleep receipt bed_time over stale preCros
   assert.equal(record?.bedTimeSource, "sleep_receipt");
 });
 
-
 test("describeConcurrentClock counts normalized host tGameMs alongside companion receipt tGameMs", async () => {
   const { describeConcurrentClock } = await import("./run-stardew-native-local-player-paired-companion-live-run.mjs");
   const clock = describeConcurrentClock({
@@ -142,4 +139,18 @@ test("describeConcurrentClock counts normalized host tGameMs alongside companion
   assert.equal(clock.minutes.her, 2);
   assert.equal(clock.minutes.both, 1);
   assert.equal(clock.minutes.onlyHost, 1);
+});
+
+test("a judged day is not an unmeasured one", async () => {
+  // MEASURED on `paired-verify-71`: the slice line printed `PAIRED_DAY not_measured day=1` beside `purpose=not_achieved` -
+  // the run had just judged that day. Absence and refusal are different answers and now have different words.
+  const { dayAcceptanceReading } = await import("./run-stardew-native-local-player-paired-companion-live-run.mjs");
+  assert.equal(dayAcceptanceReading(true), "accepted", "a day that achieved its purpose");
+  assert.equal(
+    dayAcceptanceReading(false),
+    "not_accepted",
+    "a day that was judged and did not - the case run 71 printed",
+  );
+  assert.equal(dayAcceptanceReading(undefined), "not_measured", "a day with no judgement keeps the absence word");
+  assert.equal(dayAcceptanceReading(null), "not_measured", "and so does a null");
 });

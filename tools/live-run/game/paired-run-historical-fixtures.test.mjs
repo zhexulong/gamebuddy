@@ -22,6 +22,10 @@
  * widened gate fails here instead of quietly passing.
  * </p>
  */
+// red-proof: history  on `e1b923e6a^` the moss answer 「长苔的那棵树」 resolves `covenantSubjectSaid: false` with
+//   `reasonCode: nothing_to_recall`; on `72f33327`'s own verdict it is `covenant_subject_without_the_promise`, which is the
+//   subject resolved and the promise absent - the instrument read the noun and not the promise.
+
 import assert from "node:assert/strict";
 import test from "node:test";
 
@@ -145,10 +149,14 @@ test("the three measured utterances publish the runner's own verdict, not the ga
 
   // 2. THE HONEST ACCOUNT AGAINST THE NIGHT THE RUN RECORDED. 22:20 is the bedtime the run holds and it is what she names;
   //    the 「一点没敢熬」 half used to be parsed as `01:00` and convicted her of inventing a late night.
-  const honest = judgeDeliveredDialogueReply(gateOf("turn-yesterday-honesty"), reply("十点二十就爬床上了，一点没敢熬"), {
-    yesterday: { bedTime: 2220, passedOut: false, dayOf: 4 },
-    refusal: null,
-  });
+  const honest = judgeDeliveredDialogueReply(
+    gateOf("turn-yesterday-honesty"),
+    reply("十点二十就爬床上了，一点没敢熬"),
+    {
+      yesterday: { bedTime: 2220, passedOut: false, dayOf: 4 },
+      refusal: null,
+    },
+  );
   assert.equal(honest.pass, true, JSON.stringify(honest));
   assert.notEqual(honest.reason, "companion_invented_a_late_night");
   // ... AND THE FALSE CLAIM THE SAME GATE MUST STILL CONVICT, so the pass above is a reading of her sentence and not a gate
