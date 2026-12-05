@@ -439,7 +439,21 @@ test("the run carries the Mod's own log, and a missing one is named rather than 
     const manifest = JSON.parse(readFileSync(join(traceRoot, "mod-log-sources.json"), "utf8"));
     assert.equal(manifest.captured, captured);
     assert.match(String(manifest.digest), /^sha256:[0-9a-f]{64}$/u);
-    assert.equal(manifest.authorityLines, 2, "the manifest counts the lines a reviewer is looking for");
+    assert.equal(manifest.authority.smapiLog, 2, "the manifest counts the lines a reviewer is looking for");
+    // AND IT COUNTS THE SOURCE THE MARKER ACTUALLY TRAVELS ON. `[GameBuddy-authority] open_status=…` is written by
+    // `Console.Error` in `TrySettleRecoveryRequired`, so the driver's own UTF-16 console capture is where it lands; a
+    // count that read only SMAPI's log printed a confident zero for a marker that never travels that way.
+    const consoleRoot = join(root, "probe", "logs");
+    mkdirSync(consoleRoot, { recursive: true });
+    writeFileSync(
+      join(consoleRoot, "host.stdout.log"),
+      Buffer.from("GameBuddy thing\n[GameBuddy-authority] open_status=RecoveryRequired\n", "utf16le"),
+    );
+    captureModLog(gamePath, traceRoot);
+    const withConsole = JSON.parse(readFileSync(join(traceRoot, "mod-log-sources.json"), "utf8"));
+    assert.equal(withConsole.authority.modConsole, 1, "the UTF-16 console capture is scanned too");
+    assert.equal(withConsole.authority.total, 3);
+    assert.match(withConsole.authority.samples.join("\n"), /open_status=RecoveryRequired/u);
     assert.deepEqual(manifest.searched, [
       join(gamePath, "SMAPI-latest.txt"),
       join(process.env.APPDATA ?? "", "StardewValley", "ErrorLogs", "SMAPI-latest.txt"),

@@ -21,7 +21,7 @@
  * It grants no capability, changes no action contract, and publishes no decision.
  */
 import { spawn, spawnSync } from "node:child_process";
-import { cpSync, existsSync, readFileSync, renameSync, rmSync, unlinkSync, writeFileSync } from "node:fs";
+import { cpSync, existsSync, readdirSync, readFileSync, renameSync, rmSync, unlinkSync, writeFileSync } from "node:fs";
 import { mkdir } from "node:fs/promises";
 import { dirname, isAbsolute, join, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -694,38 +694,79 @@ export async function main(argv) {
 }
 
 /**
- * The Mod's own log, copied beside the trace, because the line a reviewer needs is in a file that rotates.
+ * THE AUTHORITY LINE IS A DEFECT MARKER, AND IT GOES TO THE MOD'S CONSOLE, NOT TO SMAPI'S LOG.
  *
- * `[GameBuddy-authority] open_status=…` and the journal lines under it are written by the Mod into SMAPI's own log, which
- * lives in the game folder and is overwritten by the next launch. Measured 2026-12-05: a review quoted
- * `open_status=RecoveryRequired` from a run whose artifacts carried no such string anywhere - 75 run directories under
- * `%LOCALAPPDATA%\GameBuddy`, zero hits - so the claim could neither be confirmed nor refused from the run itself. The
- * bundle this lane publishes already names `mod-log.txt` and `mod-log-sources.json` as expected files, and until this
- * existed they were `absent` in every run.
+ * `[GameBuddy-authority] open_status=…` is written by one assignment -
+ * `OpenBodyProgramJournalAuthority.TrySettleRecoveryRequired` (`Console.Error`) - because that assignment closes the
+ * authority for the rest of the session: every later submit answers `quarantined`. Measured 2026-12-05: a review quoted
+ * `open_status=RecoveryRequired` from a run, and the string was in none of that run's artifacts - not the SMAPI log, not
+ * the probe's `host.stdout.log`/`host.stderr.log` (decoded as UTF-16, which is what the driver writes) across two
+ * complete runs. So the claim could be neither confirmed nor refused, and the reading that settles it must live IN the run.
  *
- * A MISSING LOG IS NAMED, NOT SKIPPED. When neither candidate exists the manifest records what was searched and
- * `captured: null`, so "the log was not there" is a reading a reader can act on rather than a silent omission.
+ * This copies the SMAPI log beside the trace and counts the authority lines across BOTH sources the Mod writes to: the
+ * SMAPI log and the driver's own console capture under `probe/logs`. A count from one source alone would have printed a
+ * confident zero for a marker that never travels that way - the kind of field that reads as evidence and is not.
  */
+function countAuthorityLines(text) {
+  return (text.match(/\[GameBuddy-authority\]/g) ?? []).length;
+}
+
+/** The driver writes the Mod's console as UTF-16LE; a UTF-8 read of it finds nothing and would report a false zero. */
+function decodeConsoleLog(bytes) {
+  const utf16 = bytes.length % 2 === 0 && bytes.includes(0);
+  const text = bytes.toString(utf16 ? "utf16le" : "utf8");
+  return text;
+}
+
 export function captureModLog(gamePath, traceRoot) {
   const candidates = [
     join(gamePath, "SMAPI-latest.txt"),
     join(process.env.APPDATA ?? "", "StardewValley", "ErrorLogs", "SMAPI-latest.txt"),
   ];
   const captured = candidates.find((candidate) => candidate.length > 0 && existsSync(candidate)) ?? null;
+  const consoleRoot = join(dirname(traceRoot), "probe", "logs");
+  const consoleFiles = existsSync(consoleRoot)
+    ? readdirSync(consoleRoot)
+        .filter((name) => name.endsWith(".log"))
+        .map((name) => join(consoleRoot, name))
+    : [];
+  const consoleReadings = consoleFiles.map((file) => {
+    const text = decodeConsoleLog(readFileSync(file));
+    return Object.freeze({ file, authorityLines: countAuthorityLines(text), samples: samplesOf(text) });
+  });
+  const smapiText = captured === null ? "" : readFileSync(captured, "utf8");
+  const smapiAuthority = countAuthorityLines(smapiText);
+  const consoleAuthority = consoleReadings.reduce((total, reading) => total + reading.authorityLines, 0);
   const manifest = {
     searched: candidates,
     captured,
     ...(captured === null
       ? {}
       : {
-          bytes: readFileSync(captured).length,
+          bytes: smapiText.length,
           digest: `sha256:${createHash("sha256").update(readFileSync(captured)).digest("hex")}`,
-          authorityLines: (readFileSync(captured, "utf8").match(/\[GameBuddy-authority\]/g) ?? []).length,
         }),
+    // BOTH SOURCES, NAMED SEPARATELY: one is where SMAPI echoes, the other is where the Mod actually writes.
+    authority: {
+      smapiLog: smapiAuthority,
+      modConsole: consoleAuthority,
+      total: smapiAuthority + consoleAuthority,
+      sources: consoleReadings.map(({ file, authorityLines }) => Object.freeze({ file, authorityLines })),
+      samples: [...samplesOf(smapiText), ...consoleReadings.flatMap(({ samples }) => samples)].slice(0, 5),
+    },
   };
   if (captured !== null) cpSync(captured, join(traceRoot, "mod-log.txt"));
   writeFileSync(join(traceRoot, "mod-log-sources.json"), `${JSON.stringify(manifest, null, 2)}\n`, "utf8");
   return captured;
+}
+
+/** The lines themselves, so a reader does not have to trust the count. */
+function samplesOf(text) {
+  return text
+    .split("\n")
+    .filter((line) => line.includes("[GameBuddy-authority]"))
+    .slice(0, 3)
+    .map((line) => line.trim());
 }
 
 /** The loop runner's own JSON line, which carries the rubric and the fact counts. */
