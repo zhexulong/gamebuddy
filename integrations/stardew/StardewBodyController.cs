@@ -1378,6 +1378,12 @@ internal sealed partial class StardewBodyController
 
         Vector2 currentTile = localPlayer.Tile;
         bool exactArrival = Vector2.DistanceSquared(currentTile, specification.TargetTile) <= 0.04f;
+        // A TILE FIELD FLIPS ONE PIXEL PAST THE BOUNDARY, and halting there leaves the feet on the edge - which the host
+        // extrapolates into a step forward and a pull back (the "walks, then flickers back" a player reports on short
+        // steps). A precise stop waits until the body is INSIDE the tile, unless the engine has already given its last step
+        // and there is nothing left to wait for.
+        bool insideStopWindow = TileStopWindow.HasArrived(
+            localPlayer.Position, specification.TargetTile, localPlayer.controller is null);
         bool adjacentArrival = specification.AllowAdjacentArrival
             && IsChebyshevAdjacent(Math.Abs((int)currentTile.X - (int)specification.TargetTile.X), Math.Abs((int)currentTile.Y - (int)specification.TargetTile.Y));
 
@@ -1398,7 +1404,7 @@ internal sealed partial class StardewBodyController
 
         if (!ReferenceEquals(localPlayer.controller, pathController))
         {
-            if (exactArrival || adjacentArrival)
+            if ((exactArrival && insideStopWindow) || adjacentArrival)
             {
                 // A staged step stops at a tile the caller never asked for: only continue (or finish) when the
                 // actor can now act on the REQUESTED tile.
