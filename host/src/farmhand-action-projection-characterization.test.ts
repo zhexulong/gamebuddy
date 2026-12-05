@@ -325,16 +325,9 @@ test("every materialized published Farmhand tool routes its exact action-specifi
   const fixtures: Readonly<Record<string, Readonly<Record<string, unknown>>>> = {
     move_to_tile: { x: 11, y: 12 },
     equip_tool: { tool: "axe" },
-    travel: { x: 13, y: 14 },
     enter_exit: { x: 15, y: 16 },
     // The wire pins the hoe as `{x, y, charge}`: no target id, and the protocol has no optional argument.
     till_soil: { x: 17, y: 18, charge: 2 },
-    pickup_forage: {
-      x: 19,
-      y: 20,
-      expectedQualifiedItemId: "(O)16",
-      expectedTargetId: "forage_target_01",
-    },
     pickup_item: {
       x: 21,
       y: 22,
