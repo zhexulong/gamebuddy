@@ -6,17 +6,18 @@ import {
   parseActionPolicy,
   RETIRED_ACTION_POLICY_MIGRATIONS,
   searchActionsFromModCatalog,
+  searchActionsWithMatch,
   visibleActionsFromModCatalog,
 } from "./action-registry.js";
 import { publishedDescriptor, TEST_MOD_REGISTRATIONS } from "./stardew-test-fixtures.js";
 
 test("action visibility requires the authenticated Mod catalog", () => {
-  const capabilities = ["move_to_tile", "equip_tool", "travel"];
+  const capabilities = ["move_to_tile", "equip_tool", "enter_exit"];
 
   assert.deepEqual(visibleActionsFromModCatalog([], capabilities), []);
   assert.deepEqual(
     visibleActionsFromModCatalog(TEST_MOD_REGISTRATIONS, capabilities).map((entry) => entry.actionId),
-    ["move_to_tile", "equip_tool", "travel"],
+    ["move_to_tile", "equip_tool", "enter_exit"],
   );
 });
 
@@ -288,12 +289,9 @@ test("interaction search matches the target vocabulary the adapter itself declar
   assert.deepEqual(searchActionsFromModCatalog(catalog, capabilities, "zzz"), []);
 });
 
-test("interaction search matches per word, not the whole phrase", () => {
-  // The audit's live trace shows the caller searching multi-word phrases
-  // ("Jodi npc gift", "npc gift"). A single substring test matched none of them
-  // as a whole string, so the search answered "no such capability" while the
-  // surface plainly had one. Every word must hit; a word that hits nothing still
-  // narrows the result to nothing.
+test("interaction search matches per word, and says when it had to match any of them", () => {
+  // The audit's live trace shows the caller searching multi-word phrases ("Jodi npc gift", "npc gift"): a single substring
+  // test matched none of them as a whole string, so the search answered "no such capability" while the surface had one.
   const capabilities = ["move_to_tile"];
   const catalog = [
     {
@@ -306,13 +304,28 @@ test("interaction search matches per word, not the whole phrase", () => {
     },
   ];
   for (const query of ["move tile", "tile move", "ME TO TILE", "  tile  "]) {
+    const result = searchActionsWithMatch(catalog, capabilities, query);
     assert.deepEqual(
-      searchActionsFromModCatalog(catalog, capabilities, query).map((entry) => entry.actionId),
+      result.actions.map((entry) => entry.actionId),
       ["move_to_tile"],
       `query ${JSON.stringify(query)} should match`,
     );
+    assert.equal(result.match, "all_words");
   }
-  // One word that matches nothing removes the action from the result.
-  assert.deepEqual(searchActionsFromModCatalog(catalog, capabilities, "tile zzz"), []);
-  assert.deepEqual(searchActionsFromModCatalog(catalog, capabilities, "tile warp"), []);
+
+  // THE GUARANTEE THAT COST A MORNING, changed on purpose. "A word that hits nothing narrows the result to nothing" was
+  // true and useless: measured `multiplayer-loop-4a659d64` (2026-12-05), `clear weed stone chop` names three jobs that
+  // live on three actions, so every word narrowed the answer to an empty list and she stopped believing the surface could
+  // clear, break or chop anything. The conjunction is tried first; when it is empty the union is returned with
+  // `match: "any_word"`, so the caller sees which of her words the surface knows.
+  const partial = searchActionsWithMatch(catalog, capabilities, "tile zzz");
+  assert.equal(partial.match, "any_word");
+  assert.deepEqual(
+    partial.actions.map((entry) => entry.actionId),
+    ["move_to_tile"],
+  );
+
+  // AND THE OTHER HALF OF THE OLD GUARANTEE STANDS: words the surface knows nothing about still answer nothing, so this
+  // did not become a match-everything search.
+  assert.deepEqual(searchActionsFromModCatalog(catalog, capabilities, "zzz warf"), []);
 });

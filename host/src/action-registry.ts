@@ -477,6 +477,12 @@ export const STARDEW_ACTION_ADAPTERS = Object.freeze([
     ["chest", "inventory"],
   ),
   actionAdapter(
+    "clear_tree_sapling",
+    "Clear a wild tree sapling",
+    "Select an Axe from the pack (slot optional; the Mod restores the previous selection) on a growing wild Tree seed or sapling (growthStage 0-4) until the sapling is removed.",
+    ["tree_sapling", "tool"],
+  ),
+  actionAdapter(
     "harvest_tree_moss",
     "Harvest moss from a tree",
     "Select a Scythe from the pack (slot optional; the Mod restores the previous selection) on a mature mossy tree through Tree.performToolAction to strip moss while leaving the tree standing.",
@@ -757,6 +763,7 @@ export const STARDEW_ACTION_TOOL_NAMES = {
   water_slime_hutch_trough: "stardew_water_slime_hutch_trough",
   chest_store: "stardew_chest_store",
   chest_retrieve: "stardew_chest_retrieve",
+  clear_tree_sapling: "stardew_clear_tree_sapling",
   harvest_tree_moss: "stardew_harvest_tree_moss",
   plant_sapling: "stardew_plant_sapling",
   cut_weeds: "stardew_cut_weeds",
@@ -976,6 +983,7 @@ export const STARDEW_DESCRIPTOR_DERIVED_ACTION_IDS = Object.freeze([
   "water_slime_hutch_trough",
   "chest_store",
   "chest_retrieve",
+  "clear_tree_sapling",
   "harvest_tree_moss",
   "plant_sapling",
   "cut_weeds",
@@ -1468,6 +1476,7 @@ export const MOD_DESCRIPTOR_REQUIREMENTS = Object.freeze({
     WRITES_EFFECT,
     mintsPostcondition("native_action_postcondition"),
   ],
+  clear_tree_sapling: [TILE_SLOT_AND_TARGET, WRITES_EFFECT, mintsPostcondition("tree_sapling_cleared")],
   harvest_tree_moss: [TILE_SLOT_AND_TARGET, WRITES_EFFECT, mintsPostcondition("tree_moss_harvested")],
   plant_sapling: [TILE_ITEM_AND_TARGET, WRITES_EFFECT, mintsPostcondition("native_action_postcondition")],
   cut_weeds: [TILE_SLOT_AND_TARGET, WRITES_EFFECT, mintsPostcondition("native_action_postcondition")],
@@ -1612,9 +1621,35 @@ export function searchActionsFromModCatalog(
   query: string,
   policy: ActionPolicy = DEFAULT_ACTION_POLICY,
 ): readonly VisibleStardewAction[] {
+  return searchActionsWithMatch(registrations, capabilities, query, policy).actions;
+}
+
+/**
+ * The search, WITH THE WAY IT MATCHED — because "no action exists" and "no action carries all three of your words" are
+ * different answers and only the first one means the surface cannot do the job.
+ *
+ * <p>
+ * MEASURED `multiplayer-loop-4a659d64` (2026-12-05, morning of day 1): the companion asked for `clear weed stone chop` in
+ * one query, got `{"count":0,"omitted":0,"actions":[]}`, and answered her next turn with prose and no tool call. The
+ * surface had `cut_weeds`, `break_rock` and `chop_tree` the whole time; the AND-matched words live on three different
+ * actions, so a conjunctive search could only ever return nothing for a request naming three jobs. She stopped believing
+ * the capability existed because the answer said it did not.
+ * </p>
+ * <p>
+ * SO AN EMPTY CONJUNCTION FALLS BACK TO THE UNION, and the answer says which one it used. The fallback is not a loosening
+ * of the words' meaning: it is the difference between "matches all of these" (`all_words`) and "matches any of these"
+ * (`any_word`), reported rather than guessed.
+ * </p>
+ */
+export function searchActionsWithMatch(
+  registrations: readonly ActionRegistration[],
+  capabilities: readonly string[],
+  query: string,
+  policy: ActionPolicy = DEFAULT_ACTION_POLICY,
+): Readonly<{ match: "all_words" | "any_word"; actions: readonly VisibleStardewAction[] }> {
   const normalized = query.trim().toLocaleLowerCase();
   const visible = visibleActionsFromModCatalog(registrations, capabilities, policy);
-  if (normalized.length === 0) return visible;
+  if (normalized.length === 0) return Object.freeze({ match: "all_words", actions: visible });
   // Match the words, not the whole phrase. A caller searching the surface asks
   // in words - a live trace shows "Jodi npc gift" and "npc gift" - and a single
   // substring test matched none of those whole strings, so the search reported
@@ -1622,12 +1657,22 @@ export function searchActionsFromModCatalog(
   // Every word must appear (AND); matching is against the action's own identity,
   // label, description and the target kinds the adapter itself declares.
   const words = normalized.split(/\s+/u).filter((word) => word.length > 0);
-  return visible.filter((entry) => {
-    const haystack = [entry.actionId, entry.familyId, entry.label, entry.description, ...entry.targetKinds]
+  const haystackOf = (entry: VisibleStardewAction) =>
+    [entry.actionId, entry.familyId, entry.label, entry.description, ...(entry.targetKinds ?? [])]
+      .filter((field): field is string => typeof field === "string")
       .join(" ")
       .toLocaleLowerCase();
-    return words.every((word) => haystack.includes(word));
-  });
+  const matching = (entry: VisibleStardewAction, mode: "all_words" | "any_word") => {
+    const haystack = haystackOf(entry);
+    return mode === "all_words"
+      ? words.every((word) => haystack.includes(word))
+      : words.some((word) => haystack.includes(word));
+  };
+  const conjunction = visible.filter((entry) => matching(entry, "all_words"));
+  if (conjunction.length > 0 || words.length < 2)
+    return Object.freeze({ match: "all_words", actions: Object.freeze(conjunction) });
+  const union = visible.filter((entry) => matching(entry, "any_word"));
+  return Object.freeze({ match: "any_word", actions: Object.freeze(union) });
 }
 
 function actionAdapter<const TActionId extends string>(
