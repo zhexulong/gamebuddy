@@ -913,22 +913,57 @@ function withPresetMain(floor: string, preset: GameSessionPreset | null): string
   return segment.length === 0 ? floor : `${segment}\n\n${floor}`;
 }
 
+/**
+ * One recall decision, as the vendored extension reports it back to this Host.
+ *
+ * `skipReason` is the gate that stopped a recall: the extension emits the same
+ * observation when it decides there is nothing to inject (`fragments: 0`,
+ * `memoryIds: []`, `chars: 0`) so a trace can say WHY a scene produced no recall
+ * instead of reading silence as "no habit exists". It is absent on a hit.
+ */
+export type MemoryRecallTraceObservation = Readonly<{
+  sessionId: string;
+  messageId: string;
+  mode: "ongoing_fts5" | "unified_hint" | "scene_cues";
+  skipReason?: string;
+  memoryIds: readonly number[];
+  categories: readonly string[];
+  fragments: number;
+  chars: number;
+  entries: readonly Readonly<{ id: number; category: string; preview: string }>[];
+}>;
+
+/**
+ * THE ONE PROJECTION of a recall observation onto span attributes.
+ *
+ * An absent `skipReason` must be an absent ATTRIBUTE, never a value. The trace stores the frozen record it
+ * was handed and exports it into the JSON trace, so the two ways to get this wrong are both silent:
+ * forwarding the field unconditionally does not type-check (`RunTraceAttributes` has no `undefined` member),
+ * and coercing it (`?? ""`) stores an attribute that reads back as "a gate fired with no reason". Same rule
+ * as `entriesJson`, which is also omitted rather than emptied.
+ */
+export function memoryRecallSpanAttributes(
+  observation: MemoryRecallTraceObservation,
+  surface: "chat" | "game",
+): Record<string, string | number> {
+  return {
+    surface,
+    mode: observation.mode,
+    messageId: observation.messageId,
+    fragments: observation.fragments,
+    memoryIds: observation.memoryIds.join(","),
+    categories: observation.categories.join(","),
+    chars: observation.chars,
+    entriesJson: JSON.stringify(observation.entries).slice(0, 500),
+    ...(observation.skipReason === undefined ? {} : { skipReason: observation.skipReason }),
+  };
+}
+
 function installMemoryRecallObserverForTrace(
   bridge: Readonly<{
     registerMemoryRecallObserver?: (
       sessionId: string,
-      onRecall: (
-        observation: Readonly<{
-          sessionId: string;
-          messageId: string;
-          mode: "ongoing_fts5" | "unified_hint";
-          memoryIds: readonly number[];
-          categories: readonly string[];
-          fragments: number;
-          chars: number;
-          entries: readonly Readonly<{ id: number; category: string; preview: string }>[];
-        }>,
-      ) => void,
+      onRecall: (observation: MemoryRecallTraceObservation) => void,
     ) => () => void;
   }>,
   piSessionId: string,
@@ -938,18 +973,7 @@ function installMemoryRecallObserverForTrace(
 ): void {
   if (runTrace === undefined || typeof bridge.registerMemoryRecallObserver !== "function") return;
   const unregister = bridge.registerMemoryRecallObserver(piSessionId, (observation) => {
-    runTrace
-      .begin(RUN_SPAN_NAMES.memoryRecall, {
-        surface: runtimeSurface,
-        mode: observation.mode,
-        messageId: observation.messageId,
-        fragments: observation.fragments,
-        memoryIds: observation.memoryIds.join(","),
-        categories: observation.categories.join(","),
-        chars: observation.chars,
-        entriesJson: JSON.stringify(observation.entries).slice(0, 500),
-      })
-      .end();
+    runTrace.begin(RUN_SPAN_NAMES.memoryRecall, memoryRecallSpanAttributes(observation, runtimeSurface)).end();
   });
   const originalDispose = session.dispose.bind(session);
   session.dispose = () => {
@@ -1799,18 +1823,7 @@ export async function createRuntimeWithFixedToolsCore(
         ) => () => void;
         registerMemoryRecallObserver?: (
           sessionId: string,
-          onRecall: (
-            observation: Readonly<{
-              sessionId: string;
-              messageId: string;
-              mode: "ongoing_fts5" | "unified_hint";
-              memoryIds: readonly number[];
-              categories: readonly string[];
-              fragments: number;
-              chars: number;
-              entries: readonly Readonly<{ id: number; category: string; preview: string }>[];
-            }>,
-          ) => void,
+          onRecall: (observation: MemoryRecallTraceObservation) => void,
         ) => () => void;
       };
       if (typeof bridge.registerTavernProviderStartObserver !== "function")

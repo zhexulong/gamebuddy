@@ -143,6 +143,61 @@ export const ADDRESSABLE_FACTS_HEAD = "可指代的字段：";
 export const MACHINE_FIELD_HEADS: readonly string[] = Object.freeze([ADDRESSABLE_ROWS_HEAD, ADDRESSABLE_FACTS_HEAD]);
 
 /**
+ * THE HEAD OF THE BLOCK'S LAST LINE: the scene's own NOUNS, for the machine that reads them and not for the model.
+ *
+ * <p>
+ * `场景名词：草莓；空小桶` is not a sentence and is not addressed to the reader. It is the one machine line that carries what
+ * the scene holds right now, so a recall lane outside this process can look a long-term habit up by the nouns a scene puts
+ * in front of her - without that lane knowing a single word of the game
+ * (`design/architecture/tacit-cooperation-and-scene-memory-recall.md` §2.2). The prose above the line is the report; this
+ * line is the index, which is the same split `ADDRESSABLE_ROWS_HEAD` makes for addresses.
+ * </p>
+ *
+ * <p>
+ * WHY THE NOUNS ARE DERIVED AND NEVER WRITTEN. §2.2 refuses a game word-list anywhere downstream: a lane that hardcoded
+ * `草莓` would need a new list per game. So the values come from the snapshot's structured rows that name an entity the
+ * actor can act on this instant (`sceneCuesOf`), and a cue the pool cannot distinguish is dropped by statistics there - not
+ * by a stop-word list here.
+ * </p>
+ *
+ * <p>
+ * THE LINE IS EMITTED ONLY WHEN IT HAS A VALUE, unlike `<world-state>` itself: an empty cue line would say the scene holds
+ * nothing, and a scene whose structured families were not published says nothing rather than "nothing".
+ * </p>
+ */
+export const SCENE_CUE_HEAD = "场景名词：";
+
+/** How many scene nouns one reading may name: a cue set is a scene, not an inventory. */
+export const MAX_SCENE_CUES = 8;
+
+/**
+ * The longest name the line carries, in characters.
+ *
+ * A structured row's `displayName` is the engine's own, and a row that publishes a paragraph where a name belongs is a row
+ * this line cannot index; the bound keeps one bad row from spending the whole scene.
+ */
+export const MAX_SCENE_CUE_CHARS = 24;
+
+/**
+ * The template words this block's own paragraph prints (`体力:`, `血量:`, `位置:`, `时间:`, `状态:`) - a cue must never be
+ * one of them.
+ *
+ * <p>
+ * They are the paragraph's LABELS rather than a scene's nouns, and a row that published one as a `displayName` would hand
+ * the recall lane a word that is in every frame of every game. Declared here rather than in `game-world-vocabulary.ts`
+ * because the heads beside it are: this list is the same declaration the line above makes about which strings this file
+ * treats as machine input.
+ * </p>
+ */
+const SCENE_CUE_TEMPLATE_WORDS: readonly string[] = Object.freeze(["体力", "血量", "位置", "时间", "状态"]);
+
+/** A tile address (`62,19`): a place, never an entity a habit can be about. */
+const SCENE_CUE_COORDINATE = /-?\d+\s*[,:：，]\s*-?\d+/u;
+
+/** A token that is only digits (`小桶 2`): a slot or a count welded onto a name. */
+const SCENE_CUE_DIGIT_ONLY_TOKEN = /(?:^|[^\p{L}\p{N}])[0-9]+(?:$|[^\p{L}\p{N}])/u;
+
+/**
  * How many delivered turns a re-stated world reading may age before its age stops being a parenthetical and becomes a
  * named fact.
  *
@@ -453,7 +508,82 @@ export function composeWorldState(
   // world reads the paragraph above it, and the two never share a line - which is what stops a sentence from having a
   // machine token in its spine.
   if (carrying.addressable.length > 0) lines.push(`${ADDRESSABLE_ROWS_HEAD}${carrying.addressable.join("；")}`);
+  const cues = sceneCuesOf(world);
+  if (cues.length > 0) lines.push(`${SCENE_CUE_HEAD}${cues.join("；")}`);
   return block("world-state", lines.join("\n"));
+}
+
+/**
+ * The scene's nouns: what this reading says she can RIPE, LOAD and CARRY, taken from the rows that name it.
+ *
+ * <p>
+ * WHICH SLOTS QUALIFY is the whole design (§2.1, §2.2). A cue is a named entity in a state that is about to change - a
+ * crop the engine answers `readyForHarvest` for, a machine publishing a `loadInputSlot` (its own probe of a carried stack),
+ * an item in the pack. Everything else in a snapshot is background: a family published as tiles has no name, a villager has
+ * one and no habitual relation to it, and a row's `displayName` on a static family (`treeChopSourceTargets`, `debrisTargets`)
+ * would put the whole map on this line every turn.
+ * </p>
+ *
+ * <p>
+ * NO CLOCK, NO MAP, NO SET ITERATION. The order is the snapshot's own rows in the order this function reads the three
+ * families, de-duplicated by name, so two readings of one world render the same line - the property `composeFactBrief`
+ * promises for every byte of the delivery.
+ * </p>
+ *
+ * <p>
+ * WHAT IS REFUSED AND WHY EACH ONE IS A REFUSAL RATHER THAN A CLEANUP: a coordinate (`62,19`) is a place and not an
+ * entity; a digit-only token (`小桶 2`) is a slot welded onto a name; a template word (`状态`) is a label this block prints
+ * for every world; a tool-panel label is the tool in her hand, which is the same on every farm and in every game; and a
+ * `(T)` qualified id is a tool whatever its row says. A name longer than `MAX_SCENE_CUE_CHARS` is a row that published a
+ * sentence where a name belongs.
+ * </p>
+ */
+export function sceneCuesOf(world: Snapshot): readonly string[] {
+  const toolPanelLabels = new Set(
+    (Array.isArray(world.toolSlots) ? world.toolSlots : [])
+      .map((row) => rowDisplayName(row?.label))
+      .filter((label) => label !== ""),
+  );
+  const cues: string[] = [];
+  const seen = new Set<string>();
+  for (const name of sceneCueCandidates(world)) {
+    if (!isSceneCueName(name, toolPanelLabels) || seen.has(name)) continue;
+    seen.add(name);
+    cues.push(name);
+    if (cues.length >= MAX_SCENE_CUES) break;
+  }
+  return Object.freeze(cues);
+}
+
+/**
+ * The names this reading's three actionable slots publish, in the order it reads them.
+ *
+ * A crop is a candidate when the engine answers `readyForHarvest` for it, a machine when it publishes a `loadInputSlot`
+ * (its own probe of a carried stack), an item when the pack row is not a tool.
+ */
+function sceneCueCandidates(world: Snapshot): readonly string[] {
+  const names: string[] = [];
+  for (const row of Array.isArray(world.cropTargets) ? world.cropTargets : [])
+    if (row?.readyForHarvest === true) names.push(rowDisplayName(row.displayName));
+  for (const row of Array.isArray(world.machineTargets) ? world.machineTargets : [])
+    if (typeof row?.loadInputSlot === "number") names.push(rowDisplayName(row.displayName));
+  for (const row of Array.isArray(world.inventoryItemFacts) ? world.inventoryItemFacts : [])
+    if (typeof row?.qualifiedItemId === "string" && !row.qualifiedItemId.startsWith("(T)"))
+      names.push(rowDisplayName(row.displayName));
+  return names;
+}
+
+/** A row's `displayName`, trimmed, or `""` where the row published no string at all. */
+function rowDisplayName(value: unknown): string {
+  return typeof value === "string" ? value.trim() : "";
+}
+
+/** Whether one candidate may become a cue: a name rather than a place, a slot, a label or a sentence. */
+function isSceneCueName(name: string, toolPanelLabels: ReadonlySet<string>): boolean {
+  if (name === "" || name.length > MAX_SCENE_CUE_CHARS) return false;
+  if (toolPanelLabels.has(name)) return false;
+  if (SCENE_CUE_COORDINATE.test(name) || SCENE_CUE_DIGIT_ONLY_TOKEN.test(name)) return false;
+  return !SCENE_CUE_TEMPLATE_WORDS.some((word) => name.includes(word));
 }
 
 /** What `<world-state>` says before any observation has arrived: a statement about the Host, not about the world. */

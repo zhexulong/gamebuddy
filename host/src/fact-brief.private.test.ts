@@ -13,6 +13,7 @@ import {
   composeWorldState,
   FACT_BRIEF_BLOCKS,
   provedGoneTargets,
+  SCENE_CUE_HEAD,
   unchangedWorldAnswer,
   WORLD_STATE_STALE_TURNS,
   worldStateStaleCode,
@@ -1220,8 +1221,14 @@ test("seed_held: the seeds she can plant print their own count, once", () => {
   });
   const text = seedText(held);
   assert.match(text, /种子: 3 防风草种子/u, `the held count must reach the block; it read:\n${text}`);
+  // THE MACHINE LINES ARE NOT SPELLINGS OF THE COUNT. The scene-cue line indexes the names a reading holds, and the address
+  // line carries the ids; neither states how many seeds she has, so the count is measured on the lines that do.
+  const prose = text
+    .split("\n")
+    .filter((line) => !line.startsWith(SCENE_CUE_HEAD))
+    .join("\n");
   assert.equal(
-    (text.match(/防风草种子/gu) ?? []).length,
+    (prose.match(/防风草种子/gu) ?? []).length,
     1,
     `one fact, one spelling: the pack line must hand the plantable seeds over, and the block read:\n${text}`,
   );
