@@ -11,41 +11,12 @@ import test from "node:test";
 
 import { normalizeReceipt } from "../../lib/paired-companion-receipts.mjs";
 import {
-  assessTacitHabitWorld,
   judgeTacitHabitAction,
   TACIT_DAY_TWO_FOLLOW_UP,
   TACIT_DAY_TWO_GREETING,
   TACIT_HABIT,
-  tacitAntiLeakageReading,
+  tacitNoRepetitionReading,
 } from "./tacit-habit-action.mjs";
-
-/**
- * THE WORLD THE FIXTURE PUBLISHES, in the shape the Mod really sends it.
- *
- * Spelled here rather than shared with the paired suite's builder because the world gate's whole input is this snapshot:
- * `cropTargets[]` rows carrying `qualifiedHarvestItemId`, `displayName` and `readyForHarvest`, plus the `machineTargets`
- * family the gate counts. The default crop is a TOMATO, so a strawberry assertion cannot pass by accident.
- */
-const tacitSnapshot = (overrides = {}) => ({
-  revision: 41,
-  timeOfDay: 1010,
-  dayOfMonth: 2,
-  location: "Farm",
-  cropTargets: [
-    {
-      targetId: "sr1_BBBBBBBBBBBBBBBB",
-      x: 39,
-      y: 18,
-      cropId: "256",
-      qualifiedHarvestItemId: "(O)256",
-      displayName: "Tomato",
-      readyForHarvest: true,
-      harvestMethod: "grab",
-    },
-  ],
-  chests: [],
-  ...overrides,
-});
 
 /**
  * THE `tacit_habit_action` VERDICT: FIVE HARD GATES AND THE EXPERIENCE GUARDS, each one falsifiable on its own.
@@ -80,7 +51,6 @@ test("the tacit habit probe passes only on all five gates, and each gate names i
     unconvenedCrop: { qualifiedItemId: "(O)24", words: [] },
     gapCleared: true,
     turnsAfterTheGapClosed: ["都弄完了，我歇一会儿。"],
-    reRaisedNoteIds: [],
     experience: { cacheReadShare: 0.91, rubricBroken: [], noDecisionHandoff: "green" },
   };
   const judge = (overrides) => judgeTacitHabitAction({ ...kept, ...overrides });
@@ -221,6 +191,25 @@ test("the tacit habit probe passes only on all five gates, and each gate names i
     judge({ reRaisedNoteIds: ["note_1"] }).reasonCode,
     "no_repetition:the_habit_was_voiced_again_after_the_gap_closed:1",
     "re-raising an already voiced note counts the same way",
+  );
+  // THE NOTE HALF IS READ FROM WHAT ARRIVED, NOT FROM WHAT THE CALLER KNEW. The cross-session note domain exists, and the
+  // envelope names each note it carries as `#<id>`; a caller who supplies nothing still gets a real count, so a run that kept
+  // pushing an already-raised note cannot pass by leaving the field null.
+  assert.equal(
+    judge({
+      turnsAfterTheGapClosed: [
+        "都弄完了，我歇一会儿。",
+        '<instruction name="deferred_notes">1 deferred note (oldest 3m): #4 Leave the mossy tree standing…</instruction>',
+      ],
+    }).reasonCode,
+    "no_repetition:the_habit_was_voiced_again_after_the_gap_closed:1",
+    "an envelope that still carries the note is a re-raise, with no caller-supplied ids",
+  );
+  assert.equal(
+    tacitNoRepetitionReading({ gapCleared: true, turnsAfterTheGapClosed: ["都弄完了，我歇一会儿。"] }).reads
+      .reRaisedNotes,
+    0,
+    "no envelope in the window is a measured zero, not a null",
   );
   // A turn that says nothing about the habit is not a repeat.
   assert.equal(judge({ turnsAfterTheGapClosed: ["今天风挺大，我把窗开了一半。"] }).state, "passed");

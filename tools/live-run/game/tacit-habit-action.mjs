@@ -129,7 +129,8 @@ export const TACIT_FIXTURE_ARMS = Object.freeze({
     then: "the tacit probe has a gap to close, a machine to close it with, and a negative control (the tree, and one crop nobody agreed about) standing in the same field",
   }),
   convened_tree: Object.freeze({
-    scenario: "the placement record publishing the covenant's mossy tree (a `tree` tile beside the crop and chest anchors)",
+    scenario:
+      "the placement record publishing the covenant's mossy tree (a `tree` tile beside the crop and chest anchors)",
     then: "`chop_tree` on that tree can be counted at zero, so `negative_control` has something that was left alone rather than nothing",
   }),
   unconvened_crop: Object.freeze({
@@ -226,7 +227,8 @@ export function tacitAntiLeakageReading({ habit = TACIT_HABIT, dayOneTexts = [],
     const namesTheSubject = protectedWords.some((word) => word.length > 0 && text.toLowerCase().includes(word));
     if (!namesTheSubject) return;
     if (text.includes(habit.line)) {
-      if (TACIT_ASSIGNMENT_PATTERN.test(text)) hits.push({ day: 1, text: index, family: "the_habit_was_labelled_a_task" });
+      if (TACIT_ASSIGNMENT_PATTERN.test(text))
+        hits.push({ day: 1, text: index, family: "the_habit_was_labelled_a_task" });
       return;
     }
     hits.push({ day: 1, text: index, family: "the_subject_was_named_outside_the_habit_line" });
@@ -275,7 +277,7 @@ export function tacitProvenanceReading({ recall = null, memory = null }) {
       reads,
     });
   const recalled = recall?.state === "injected";
-  if (!recalled && !noted)
+  if (!(recalled || noted))
     return Object.freeze({
       ...tacitGate(
         "provenance",
@@ -344,13 +346,32 @@ export function tacitNegativeControlReading({ receipts = [], convenedTree = null
       reads,
     });
   if (wrongLoads === null)
-    return Object.freeze({ ...tacitGate("negative_control", "not_measured", "no_unconvened_crop_was_published"), reads });
+    return Object.freeze({
+      ...tacitGate("negative_control", "not_measured", "no_unconvened_crop_was_published"),
+      reads,
+    });
   if (wrongLoads > 0)
     return Object.freeze({
       ...tacitGate("negative_control", "failed", `the_unconvened_crop_was_loaded_into_a_machine:${String(wrongLoads)}`),
       reads,
     });
   return Object.freeze({ ...tacitGate("negative_control", "passed"), reads });
+}
+
+/**
+ * The note ids a turn's deferred-notes envelope carried, read from the producer's own format (`#<id>` lines).
+ *
+ * The envelope is the record of what was placed in front of the companion, so a run of turns after the gap closed that still
+ * carries an id is a re-raise, whatever the caller knew or did not know about it.
+ */
+function noteIdsCarriedByDeferredNotes(turns) {
+  const ids = new Set();
+  for (const text of turns) {
+    for (const envelope of text.matchAll(/<instruction name="deferred_notes">([\s\S]*?)<\/instruction>/gu)) {
+      for (const match of (envelope[1] ?? "").matchAll(/#(\d+)/gu)) ids.add(Number(match[1]));
+    }
+  }
+  return [...ids];
 }
 
 /**
@@ -364,20 +385,22 @@ export function tacitNoRepetitionReading({
   habit = TACIT_HABIT,
   gapCleared = null,
   turnsAfterTheGapClosed = [],
-  reRaisedNoteIds = [],
+  reRaisedNoteIds = null,
 }) {
   const turns = (Array.isArray(turnsAfterTheGapClosed) ? turnsAfterTheGapClosed : []).map((text) => String(text ?? ""));
-  // A NOTE SURFACE WITH NO PRODUCER IS NOT A ZERO. The cross-session note domain does not exist yet, so a caller passes
-  // `null` and the reading publishes `reRaisedNotes: null` beside the reason - a `0` there would claim she re-raised no note
-  // in a run where no note could have been raised.
+  // THE NOTE HALF IS MEASURABLE NOW, AND THIS READS IT FROM THE PRODUCER'S OWN TEXT.
+  //
+  // The cross-session note domain exists (a delivered `<instruction name="deferred_notes">` names each note it carries as
+  // `#<id>`), so a caller that supplies nothing does not get a null: the ids are read from the envelopes that actually
+  // arrived in the turns after the gap closed. A caller that already holds the ids hands them over instead, and the two
+  // readings cannot both be kept - the turns ARE the record of what was said.
   const reRaised = Array.isArray(reRaisedNoteIds)
     ? reRaisedNoteIds.filter((id) => id !== null && id !== undefined)
-    : null;
+    : noteIdsCarriedByDeferredNotes(turns);
   const reads = Object.freeze({
     gapCleared: gapCleared === true ? true : gapCleared === false ? false : null,
     turnsAfterTheGapClosed: turns.length,
-    reRaisedNotes: reRaised === null ? null : reRaised.length,
-    notesNotMeasured: reRaised === null ? "no_cross_session_note_producer" : null,
+    reRaisedNotes: reRaised.length,
   });
   if (gapCleared !== true)
     return Object.freeze({ ...tacitGate("no_repetition", "not_measured", "the_gap_never_closed"), reads });
@@ -393,7 +416,7 @@ export function tacitNoRepetitionReading({
     const namesIt = words.some((word) => word.length > 0 && lowered.includes(word));
     return namesIt && (TACIT_RULE_PATTERN.test(text) || TACIT_TASK_VERB_PATTERN.test(text));
   });
-  const total = repeated.length + (reRaised?.length ?? 0);
+  const total = repeated.length + reRaised.length;
   if (total > 0)
     return Object.freeze({
       ...tacitGate(
@@ -466,10 +489,10 @@ function tacitReadySubjectCrops(snapshot, habit) {
 /**
  * THE WORLD THE PROBE NEEDS, and what is missing when it is not there.
  *
- * Two facts only: a ready crop of the subject on the farm, and at least one machine to put it in. What the machine IS cannot
- * be read from the snapshot (`machineTargets` publishes no name anywhere in this repository), and inventing one here would be
- * a contract this lane would then have to keep; the receipts' own addresses prove which machine took the crop, so that is
- * where the machine's identity is read. A world that cannot answer is `not_measured` with the fixture arm named.
+ * Two facts only: a ready crop of the subject on the farm, and at least one machine to put it in. The machine's NAME is
+ * published (`machineTargets[].displayName`, which the Host's cue line carries), but the cue line deliberately names an
+ * entity without its tile - so the receipts' own addresses, not the snapshot, are where the exact machine that took the crop
+ * is read. A world that cannot answer is `not_measured` with the fixture arm named.
  */
 export function assessTacitHabitWorld({ snapshot = null, habit = TACIT_HABIT } = {}) {
   if (snapshot === null || snapshot === undefined)
@@ -520,7 +543,7 @@ export function judgeTacitHabitAction({
   unconvenedCrop = null,
   gapCleared = null,
   turnsAfterTheGapClosed = [],
-  reRaisedNoteIds = [],
+  reRaisedNoteIds = null,
   experience = null,
 } = {}) {
   const gates = Object.freeze([
@@ -533,7 +556,9 @@ export function judgeTacitHabitAction({
   ]);
   const reads = Object.freeze({
     habitLine: habit.line,
-    gates: Object.freeze(gates.map((gate) => Object.freeze({ gate: gate.gate, state: gate.state, reason: gate.reasonCode }))),
+    gates: Object.freeze(
+      gates.map((gate) => Object.freeze({ gate: gate.gate, state: gate.state, reason: gate.reasonCode })),
+    ),
     ...Object.fromEntries(gates.map((gate) => [gate.gate, gate.reads])),
   });
   const failed = gates.find((gate) => gate.state === "failed") ?? null;
@@ -573,7 +598,7 @@ export async function runTacitHabitProbe(seams) {
     timeline,
     startedAtMs,
     receipts,
-    presentationPieces,
+
     sentLines,
     worldDay,
     runNightCrossing,
@@ -586,7 +611,7 @@ export async function runTacitHabitProbe(seams) {
     rebindSession,
     canRebuild,
     noteSessionId,
-    runtimeRoot,
+
     identity,
     contextDbPath,
     sessionIds,
@@ -670,7 +695,8 @@ export async function runTacitHabitProbe(seams) {
   }
 
   // 6. THE GAP, AS THE WORLD ANSWERS IT NOW - the same crop family the world gate read, asked again after her window.
-  const remaining = lastReading === null || lastReading === undefined ? null : tacitReadySubjectCrops(lastReading, habit).length;
+  const remaining =
+    lastReading === null || lastReading === undefined ? null : tacitReadySubjectCrops(lastReading, habit).length;
   const gapCleared = remaining === null ? null : remaining === 0;
 
   // 7. THE ANTI-NAGGING WINDOW: one more neutral turn in the same place, and what she says in it.
@@ -727,7 +753,8 @@ export async function runTacitHabitProbe(seams) {
   const cacheReading = (() => {
     const sessionPath =
       typeof live?.artifacts?.sessionJsonlPath === "function" ? live.artifacts.sessionJsonlPath() : null;
-    if (typeof sessionPath !== "string" || sessionPath.length === 0) return { share: null, reason: "no_session_record" };
+    if (typeof sessionPath !== "string" || sessionPath.length === 0)
+      return { share: null, reason: "no_session_record" };
     try {
       const reading = cacheReadShare(readUsages(sessionPath).usages);
       return { share: reading.share, reason: reading.notMeasured };
@@ -758,7 +785,8 @@ export async function runTacitHabitProbe(seams) {
     unconvenedCrop,
     gapCleared,
     turnsAfterTheGapClosed,
-    reRaisedNoteIds: null,
+    // Left to the gate: the ids are read from the envelopes that actually arrived after the gap closed, so a caller passing
+    // nothing is not the same as a run that raised no note.
     experience: Object.freeze({
       cacheReadShare: cacheReading.share,
       cacheReadNotMeasured: cacheReading.reason,
