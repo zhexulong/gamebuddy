@@ -195,7 +195,8 @@ internal sealed partial class ExecutionManager
                 $"action={actionId};named_tile={x},{y};expected={expected};occupant={mint.OccupantKind}"),
             TileTargetMintAnswer.OtherKind => new TileTargetRefusal(
                 "tile_target_changed",
-                $"action={actionId};named_tile={x},{y};expected={expected};found={mint.OccupantKind}"),
+                $"action={actionId};named_tile={x},{y};expected={expected};found={mint.OccupantKind}" +
+                ClearsWithClause(mint.OccupantKind)),
             _ => new TileTargetRefusal(
                 "tile_target_not_ready",
                 $"action={actionId};named_tile={x},{y};expected={expected};found={mint.OccupantKind};{TileTargetRefusalClause.Field}{mint.Clause ?? TileTargetRefusalClause.TargetIdUnresolved}"),
@@ -206,6 +207,15 @@ internal sealed partial class ExecutionManager
     /// The occupants the action's own <c>Clears</c> declaration names, joined for one code token: a single-occupant action
     /// reads <c>weed</c> and a clump action reads its nine, so a refusal never restates a list the catalogue already holds.
     /// </summary>
+    /// <summary>
+    /// `;clears_with=<action>`, or empty when nothing in the catalogue declares this occupant: the clause that turns
+    /// "something else stands here" into the action that owns it.
+    /// </summary>
+    private static string ClearsWithClause(string occupantKind) =>
+        FarmhandActionCatalog.ActionsClearingOccupant(occupantKind) is { Length: > 0 } callers
+            ? $";clears_with={callers}"
+            : string.Empty;
+
     private static string DeclaredOccupants(string actionId) =>
         FarmhandActionCatalog.ClearsOf(actionId) is { Occupants.Count: > 0 } clears
             ? string.Join("+", clears.Occupants)

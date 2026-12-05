@@ -850,6 +850,35 @@ public static partial class FarmhandActionCatalog
     /// </summary>
     public static FarmhandClearingDeclaration? ClearsOf(string? actionId) => DescriptorOf(actionId)?.Clears;
 
+    /// <summary>
+    /// The actions whose own <c>Clears</c> declaration names this occupant, joined for one code token, or null when nobody
+    /// clears it.
+    ///
+    /// <para>
+    /// THE OTHER DIRECTION OF THE SAME DECLARATION. A refusal says what the tile CARRIES (<c>found=twig</c>) and what the
+    /// action it was aimed at expects (<c>expected=stump+hollow_log+…</c>), and a caller holding those two words still has to
+    /// guess which action owns the thing that is there. MEASURED `multiplayer-loop-5b8e09e7`: two `break_resource_clump`
+    /// refusals over twigs, after which her own notes weigh `sweep_scythe`, `cut_weeds`, `chop_tree` and
+    /// `remove_placed_item` and abandon both tiles - the tile stayed unsown and the day missed its declaration by two.
+    /// </para>
+    /// <para>
+    /// BUILT FROM <see cref="Registrations"/>, never from a table beside it: a new action that starts clearing a kind is
+    /// named here the moment its descriptor says so, and an action that stops is dropped the same way.
+    /// </para>
+    /// </summary>
+    public static string? ActionsClearingOccupant(string? occupantKind)
+    {
+        if (string.IsNullOrEmpty(occupantKind)) return null;
+        List<string> callers = new();
+        foreach (FarmhandActionRegistration registration in Registrations)
+        {
+            FarmhandClearingDeclaration? clears = registration.Descriptor?.Clears;
+            if (clears is null || !clears.Occupants.Contains(occupantKind)) continue;
+            if (!callers.Contains(registration.ActionId)) callers.Add(registration.ActionId);
+        }
+        return callers.Count == 0 ? null : string.Join("+", callers);
+    }
+
     public static string? ChoreFamilyOf(string? actionId)
     {
         FarmhandActionDescriptor? descriptor = DescriptorOf(actionId);
