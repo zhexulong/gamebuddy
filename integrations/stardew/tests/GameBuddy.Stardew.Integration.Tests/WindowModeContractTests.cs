@@ -178,6 +178,42 @@ public sealed class WindowModeContractTests
         }
     }
 
+    /// <summary>
+    /// The render suppression patches BOTH halves of the engine's draw, the buffer present, and the split-screen entry -
+    /// named here, because a silently-missing patch is "background mode quietly renders at full cost", not an error.
+    ///
+    /// <p>
+    // source-invariant: `Game1.Draw`, `Game1._draw` and `Game1.renderScreenBuffer` are the engine entry points
+    // `WindowModeController.InstallHeadlessRenderPatches` attaches to; nothing can observe a Harmony prefix without a game.
+    // source-expiry: delete when a harness drives a real background instance and measures its frames.
+    /// </p>
+    /// </summary>
+    [Fact]
+    public void BothHalvesOfTheEnginesDrawArePatchedForABackgroundInstance()
+    {
+        string source = RepositorySource("WindowModeManagement.cs");
+
+        source.Should().Contain("\"Draw\"", "the public draw entry is the first half");
+        source.Should().Contain("\"_draw\"", "and the internal one draws the render target the public half resolves");
+        source.Should().Contain("\"renderScreenBuffer\"",
+            "the buffer present is the third; skipping only the first two still pays for it");
+        source.Should().Contain("SkipSplitScreenDrawPrefix", "a split-screen instance draws through its own entry");
+        source.Should().Contain("continuing with full rendering",
+            "and a patch that cannot be resolved says so instead of pretending the suppression is on");
+    }
+
+    /// <summary>The production file, found from the test binary's own location by CONTENT rather than by counting parents.</summary>
+    private static string RepositorySource(string fileName)
+    {
+        for (DirectoryInfo? directory = new(AppContext.BaseDirectory); directory is not null; directory = directory.Parent)
+        {
+            string candidate = Path.Combine(directory.FullName, "integrations", "stardew", fileName);
+            if (File.Exists(candidate)) return File.ReadAllText(candidate);
+        }
+
+        throw new DirectoryNotFoundException($"no integrations/stardew/{fileName} above {AppContext.BaseDirectory}");
+    }
+
     private sealed class RecordingMonitor : IMonitor
     {
         public List<string> Messages { get; } = new();

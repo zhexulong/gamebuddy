@@ -266,6 +266,33 @@ public sealed class NativeChatIngressRoutingTests
         handler.Should().Contain("PlayerInteractionNotice.DeliveryUnavailable", "and the notice says it did not arrive");
     }
 
+    /// <summary>
+    /// ARRIVAL AND DISPATCH ARE TWO FACTS, and the Mod watches both.
+    ///
+    /// <p>
+    /// `Multiplayer.receiveChatMessage` is where a lobby line is handled; `Multiplayer.processIncomingMessage` is where a
+    /// type-10 packet is dispatched to it. Seventeen runs once could not tell "the prefix never ran" from "the message never
+    /// arrived" because only the first was patched - so both are, and this names the pair. A Harmony target that stops
+    /// existing fails inside an init path wrapped in `try`, which is why it has to be named by a test at all.
+    /// </p>
+    /// <p>
+    // source-invariant: the two engine methods are the ones `ModEntry` resolves with `AccessTools.Method(typeof(Multiplayer),`
+    // before patching; nothing else can observe a Harmony prefix without a game.
+    // source-expiry: delete when a harness drives two game processes and reads both prefixes.
+    /// </p>
+    /// </summary>
+    [Fact]
+    public void BothTheArrivalAndTheDispatchOfALobbyLineArePatched()
+    {
+        string modEntry = Code(ReadRepositoryFile(Path.Combine("integrations", "stardew", "ModEntry.cs")));
+        modEntry.Should().Contain("AccessTools.Method(typeof(Multiplayer), \"processIncomingMessage\")",
+            "the dispatcher says whether a type-10 packet was seen at all");
+        modEntry.Should().Contain("\"receiveChatMessage\"",
+            "and the handler says whether the line was taken; the two answers are different facts");
+        modEntry.Should().Contain("NativeMultiplayerIncomingMessagePrefix",
+            "the arrival prefix is the one that separates them");
+    }
+
     [Fact]
     public void TheModBindsNoKeyOfItsOwn()
     {

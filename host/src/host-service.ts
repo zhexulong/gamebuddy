@@ -539,6 +539,8 @@ export class CompanionHostService {
   #companionStatusSequence = 0;
   #companionStatusState: `${CompanionStatusState}` | undefined;
   #companionStatusReason: CompanionStatusReason | "" = "";
+  /** Whether any status has been published: the attach default may only be the FIRST thing a player sees. */
+  #companionStatusPublished = false;
   /** The timer that keeps an in-progress state true while its turn runs (`#armCompanionStatusHeartbeat`). */
   #companionStatusHeartbeat: ReturnType<typeof setInterval> | undefined;
   #runTerminationAnnounced = false;
@@ -750,6 +752,7 @@ export class CompanionHostService {
   #publishCompanionStatus(state: CompanionStatusState, reasonKey: CompanionStatusReason | "" = ""): void {
     if (this.#closed || this.#presentCompanionStatus === undefined) return;
     if (this.#companionStatusState === state && this.#companionStatusReason === reasonKey) return;
+    this.#companionStatusPublished = true;
     this.#sendCompanionStatus(state, reasonKey);
     if (isInProgressCompanionStatus(state)) this.#armCompanionStatusHeartbeat();
     else this.#clearCompanionStatusHeartbeat();
@@ -1131,6 +1134,14 @@ export class CompanionHostService {
   public acceptInitialFacts(facts: readonly WorldFact[]): void {
     this.#attached = true;
     for (const fact of facts) this.acceptIntegrationFact(fact);
+    // THE SEMANTIC HALF HAS A STARTING POINT FROM THE MOMENT IT ATTACHES.
+    //
+    // Before this, the first status the Host ever published was `waiting_model`, sent just before the model's first request.
+    // So a session that attached and then sat still - no turn, nobody talking, a snapshot whose clock had not moved - left the
+    // capsule on whatever the Mod's physical half infers, which is the same amber it shows while a model is being waited for.
+    // Publishing the attached, between-turns state here is not a claim about work: it is the one fact this layer knows at
+    // attach, and it lets the two halves agree instead of leaving one of them guessing.
+    if (!this.#companionStatusPublished) this.#publishCompanionStatus("idle");
   }
 
   /**
@@ -1672,10 +1683,19 @@ export class CompanionHostService {
     // The turn's own bracket on the capsule: one busy state for everything a turn does, and one settled state after it.
     // A player watching the corner does not need to know that a turn began with a plan and ended with three actions.
     this.#publishCompanionStatus("thinking");
+    // THE SETTLED STATE IS PUBLISHED ON THE PATH THAT KNOWS THE OUTCOME, never from a `finally`.
+    //
+    // A finally runs for every ending, and that is exactly how a green dot landed over a refusing provider (measured
+    // 2026-12-06): the finally published `idle`, the caller's catch then published `provider_error`, and the dedupe in
+    // `#presentProviderFailure` returned early on the second failure of one class - leaving `idle` as the last word for the
+    // rest of the session. `gates/product/check-status-publication-integrity.mjs` refuses a status published from a finally
+    // at all, so this shape cannot come back by accident.
     try {
       for (let attempt = 1; ; attempt += 1) {
         try {
-          return await this.loop.flush();
+          const outcome = await this.loop.flush();
+          this.#publishCompanionStatus("idle");
+          return outcome;
         } catch (error) {
           if (!isProviderEmptyCompletion(error)) throw error;
           this.#providerEmptyCompletions += 1;
@@ -1693,9 +1713,11 @@ export class CompanionHostService {
           if (this.#closed || !this.#integrationAdmissionOpen) throw error;
         }
       }
-    } finally {
-      const terminated = this.#runTermination !== undefined;
-      this.#publishCompanionStatus(terminated ? "terminated" : "idle", terminated ? "run_terminated" : "");
+    } catch (error) {
+      // The turn failed. The only state this layer may publish is the ending it decided itself; a provider refusal is
+      // published by `#presentProviderFailure`, which is the layer that knows which class it was.
+      if (this.#runTermination !== undefined) this.#publishCompanionStatus("terminated", "run_terminated");
+      throw error;
     }
   }
 

@@ -495,6 +495,117 @@ test("with no turn running a stopped-plan receipt is delivered as that turn's ow
   service.close();
 });
 
+/**
+ * THE INTERLACING MATRIX the status channel has to survive. Each case is an order a live run actually produced, not a
+ * hypothetical: a second failure of one class (green dot over a refusing provider), STOP arriving while a turn is in
+ * flight (the cancelled turn must not repaint over the new epoch), and a second turn starting before the first settles.
+ *
+ * <p>
+ * These are asserted as SEQUENCES of published states, because the defect is never a single publish - it is which publish is
+ * last. `gates/product/check-status-publication-integrity.mjs` forbids the shape that made the first case possible (a
+ * status published from a `finally`); this covers the orders that shape produced.
+ * </p>
+ */
+/**
+ * ATTACHING SAYS SOMETHING. Before this, the first status the Host ever published was `waiting_model` immediately before the
+ * model's first request - so a session that attached and then sat still left the capsule on the Mod's own inference, which is
+ * the same amber it shows while a model is being waited for.
+ */
+test("attaching publishes the between-turns state before any turn runs", async () => {
+  const adapter = eventHarness();
+  const harness = fakeLoop();
+  const service = new CompanionHostService(harness.loop as never, adapter.events);
+  const states: string[] = [];
+  service.attachCompanionStatusPresenter((status) => {
+    states.push(status.state);
+    return true;
+  });
+
+  service.acceptInitialFacts([snapshot(1)]);
+  await new Promise<void>((resolve) => setTimeout(resolve, 20));
+
+  assert.equal(states[0], "idle", `attach is the starting point, before any turn: ${JSON.stringify(states)}`);
+  service.close();
+});
+
+test("a STOP that lands mid-turn cannot be repainted by the turn it cancelled", async () => {
+  const adapter = eventHarness();
+  let release: (() => void) | undefined;
+  const loop = {
+    pump: { pendingCount: 0, enqueueFact() {}, enqueuePlayerInput() {} },
+    async flush() {
+      await new Promise<void>((resolve) => {
+        release = resolve;
+      });
+    },
+    async abortAndClear() {},
+  };
+  const interruption = createCompanionInterruption();
+  const service = new CompanionHostService(
+    loop as never,
+    adapter.events,
+    undefined,
+    interruption,
+    async () => undefined,
+    async () => undefined,
+  );
+  const states: string[] = [];
+  service.attachCompanionStatusPresenter((status) => {
+    states.push(status.state);
+    return true;
+  });
+  service.attachVoiceStopper(async () => undefined);
+
+  const turn = service.acceptPlayerInput({ sourceEventId: "source_preempt", text: "去农场看看。", locale: "zh-CN" });
+  await new Promise<void>((resolve) => setTimeout(resolve, 20));
+  assert.ok(states.includes("thinking"), "the turn announced itself before the STOP");
+
+  const stopped = service.stopAll({
+    stopId: "stop_preempt",
+    sourceEventId: "source_preempt_stop",
+    reasonCode: "player_stop_all",
+  });
+  assert.equal(stopped.admission.accepted, true);
+  release?.();
+  await stopped.settled.catch(() => undefined);
+  await turn.catch(() => undefined);
+  await new Promise<void>((resolve) => setTimeout(resolve, 20));
+
+  // WHAT PREEMPTION OWES: the cancelled turn must not paint itself BUSY again on the way out (a late callback over the
+  // new epoch), and it must end on a settled state. Settling to `idle` is the truthful ending - STOP cancelled the work, so
+  // she is not doing anything now - which is why the invariant is about `busy`, not about `idle`.
+  const afterStop = states.slice(states.lastIndexOf("thinking") + 1);
+  assert.ok(
+    !afterStop.includes("thinking") && !afterStop.includes("acting"),
+    `a cancelled turn may not repaint itself as busy after its STOP: ${JSON.stringify(states)}`,
+  );
+  assert.ok(
+    ["idle", "terminated", "provider_error"].includes(states.at(-1) ?? ""),
+    `the session ends a preempted turn on a settled state: ${JSON.stringify(states)}`,
+  );
+  service.close();
+});
+
+test("two turns do not interleave their brackets: the second is not painted as the first's idle", async () => {
+  const adapter = eventHarness();
+  const harness = fakeLoop();
+  const service = new CompanionHostService(harness.loop as never, adapter.events);
+  const states: string[] = [];
+  service.attachCompanionStatusPresenter((status) => {
+    states.push(status.state);
+    return true;
+  });
+
+  await service.acceptPlayerInput({ sourceEventId: "source_a", text: "第一句。", locale: "zh-CN" });
+  const afterFirst = [...states];
+  await service.acceptPlayerInput({ sourceEventId: "source_b", text: "第二句。", locale: "zh-CN" });
+
+  assert.equal(afterFirst.at(-1), "idle", "the first turn settles to idle before the second begins");
+  assert.ok(states.slice(afterFirst.length).includes("thinking"), "the second turn announces itself as busy again");
+  assert.equal(states.at(-1), "idle");
+  service.close();
+});
+
 test("a provider wait is legible: the run says it is waiting before its first request, then the provider's own words", async () => {
   const adapter = eventHarness();
   const order: string[] = [];

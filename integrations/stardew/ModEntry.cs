@@ -3456,6 +3456,9 @@ public sealed partial class ModEntry : Mod
         // leave the capsule waiting for a peer that is already standing on the farm.
         if (this.companionBoundFarmhandId == 0 || this.tickCounter % 60 == 0) this.RefreshCompanionConnection();
         long nowMs = CompanionBubbleNowMs();
+        // The binding is what makes an absent companion "not here yet" rather than "nothing to wait for", and it is the same
+        // store every delivery reads.
+        this.companionStatus.BoundCompanionKnown = this.companionBoundFarmhandId != 0;
         this.companionStatus.SetConnection(this.companionPeerConnection, nowMs);
         this.companionStatus.Tick(nowMs);
     }

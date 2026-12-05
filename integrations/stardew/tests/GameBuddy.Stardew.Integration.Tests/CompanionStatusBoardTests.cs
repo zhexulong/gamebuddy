@@ -46,6 +46,45 @@ public sealed class CompanionStatusBoardTests
     /// frame NEWER than the floor is taken. What changed is that a later process now numbers its connections later.
     /// </p>
     /// </summary>
+    /// <summary>
+    /// A BOUND COMPANION WHO NEVER APPEARS STOPS READING AS "ARRIVING".
+    ///
+    /// <p>
+    /// MEASURED BY REVIEW 2026-12-06: a client that dies before `PeerConnected` leaves this half with nothing - it never saw
+    /// her, so it cannot say she left - and the capsule sat yellow ("正在接入农场…") indefinitely, which reads as a process that
+    /// is about to finish something it is not doing at all. The budget is the honest weaker fact, and the sentence points at
+    /// the panel because that is the only place the failure is visible.
+    /// </p>
+    /// </summary>
+    [Fact]
+    public void ABoundCompanionWhoNeverJoinsIsNamedInsteadOfWaitedOnForever()
+    {
+        CompanionStatusBoard board = new() { BoundCompanionKnown = true };
+        board.SetConnection(CompanionConnection.AwaitingFarmhand, T0);
+        board.Displayed.Should().Be(CompanionDisplay.Connecting, "the wait starts as an arrival");
+
+        board.Tick(T0 + CompanionStatusProtocol.JoinWaitBudgetMs);
+        board.Displayed.Should().Be(CompanionDisplay.Connecting, "and stays one until the budget has actually elapsed");
+
+        board.Tick(T0 + CompanionStatusProtocol.JoinWaitBudgetMs + 1);
+        board.Displayed.Should().Be(CompanionDisplay.Attention, "past the budget, yellow would be a promise nobody is keeping");
+        board.DisplayedReason.Should().Be(CompanionStatusProtocol.JoinTimedOutReason);
+
+        // NO BINDING, NO BUDGET: with nothing bound there is nothing to arrive, and the player's next step is to bind one.
+        CompanionStatusBoard unbound = new();
+        unbound.SetConnection(CompanionConnection.AwaitingFarmhand, T0);
+        unbound.Tick(T0 + CompanionStatusProtocol.JoinWaitBudgetMs * 10);
+        unbound.Displayed.Should().Be(CompanionDisplay.Connecting, "an unbound world is not a failed attachment");
+        unbound.DisplayedReason.Should().BeEmpty();
+
+        // AND AN ARRIVAL RETIRES IT, whatever the clock says. The new target is not an immediate one, so it needs the
+        // debounce every other non-immediate state needs - the red dot was immediate precisely because it must not wait.
+        long arrivedAt = T0 + CompanionStatusProtocol.JoinWaitBudgetMs + 2;
+        board.SetConnection(CompanionConnection.Connected, arrivedAt);
+        board.Tick(arrivedAt + CompanionStatusProtocol.StateDebounceMs);
+        board.Displayed.Should().Be(CompanionDisplay.WaitingModel, "she arrived, so the budget no longer describes anything");
+    }
+
     [Fact]
     public void AFrameFromARestartedClientIsNewerThanTheFloorTheDisconnectRaised()
     {

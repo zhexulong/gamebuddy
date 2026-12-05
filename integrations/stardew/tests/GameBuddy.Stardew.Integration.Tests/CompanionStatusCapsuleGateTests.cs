@@ -98,6 +98,41 @@ public sealed class CompanionStatusCapsuleGateTests
             "the binding store is re-read periodically, which is the only repair for a binding written after the join");
     }
 
+    /// <summary>
+    /// Every reason the board can draw has a sentence, and the join budget's reason is one of them.
+    ///
+    /// <p>
+    /// A reason with no case falls through to "State unknown", which is a red dot that tells a player nothing. The budget was
+    /// added for a defect (a companion who never arrives) that this screen used to report as yellow "arriving" forever, so its
+    /// words are asserted in both locales rather than assumed.
+    /// </p>
+    /// </summary>
+    [Fact]
+    public void EveryReasonTheBoardDrawsHasItsOwnSentence()
+    {
+        foreach (string reason in new[]
+                 {
+                     CompanionStatusProtocol.PeerDisconnectedReason,
+                     CompanionStatusProtocol.ProviderErrorReason,
+                     CompanionStatusProtocol.TerminatedReason,
+                     CompanionStatusProtocol.StaleHeartbeatReason,
+                     CompanionStatusProtocol.JoinTimedOutReason,
+                 })
+        {
+            foreach (string locale in new[] { "zh-CN", "en-US" })
+            {
+                string text = CompanionStatusCopy.Resolve(CompanionDisplay.Attention, reason, "搭档", locale);
+                text.Should().NotBeEmpty();
+                text.Should().NotContain("unknown", "an unregistered reason would fall through to the placeholder");
+                text.Should().NotContain(reason, "and no wire key reaches a player's screen");
+            }
+        }
+
+        CompanionStatusCopy
+            .Resolve(CompanionDisplay.Attention, CompanionStatusProtocol.JoinTimedOutReason, "搭档", "zh-CN")
+            .Should().Contain("面板", "the only place the failure is visible is the panel, so the sentence goes there");
+    }
+
     private static readonly string[] DisplaySurfaces =
     {
         CompanionStatusProtocol.PeerDisconnectedReason,

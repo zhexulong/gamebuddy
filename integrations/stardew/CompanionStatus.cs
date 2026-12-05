@@ -60,6 +60,22 @@ internal static class CompanionStatusProtocol
     internal const string StaleHeartbeatReason = "stale_heartbeat";
 
     /// <summary>
+    /// A bound companion who never joined the lobby, named after a budget rather than waited on forever.
+    ///
+    /// <para>
+    /// MEASURED BY REVIEW 2026-12-06: a client that dies or times out BEFORE `PeerConnected` leaves this half with nothing -
+    /// it never saw her, so it cannot say she left, and the capsule sat on yellow "正在接入农场…" indefinitely. The other half
+    /// of the product (the panel) knows the attachment failed; this screen can only know that a bound companion has not
+    /// arrived inside a budget a player would call reasonable. That is a weaker fact and it is SAID as one: the sentence
+    /// points at the panel instead of claiming to know why.
+    /// </para>
+    /// </summary>
+    internal const string JoinTimedOutReason = "join_timed_out";
+
+    /// <summary>How long a bound companion may be absent before this half stops calling it "arriving".</summary>
+    internal const long JoinWaitBudgetMs = 90_000;
+
+    /// <summary>
     /// How long a semantic state stays a fact when the frame that carried it names no lifetime.
     ///
     /// <para>
@@ -195,6 +211,8 @@ internal sealed class CompanionStatusBoard
     private CompanionDisplay requested = CompanionDisplay.Connecting;
     private string requestedReason = string.Empty;
     private long requestedSinceMs;
+    // When this half started waiting for a BOUND companion who has not appeared, or 0 when there is nobody to wait for.
+    private long boundWaitingSinceMs;
     private long displayedSinceMs;
     private int version;
 
@@ -228,8 +246,23 @@ internal sealed class CompanionStatusBoard
     /// later frame may sit at or below, and its sequence restarts. Without that, a frame that arrived just before the
     /// drop and got delivered just after it would be re-applied as current.
     /// </summary>
+    /// <summary>
+    /// Whether this world's binding store names a companion to wait for.
+    ///
+    /// <para>
+    /// The distinction the join budget turns on: with NO binding there is nothing to arrive (the player has to bind one, which
+    /// is a different instruction), while a bound companion who never appears is an attachment that failed somewhere this
+    /// screen cannot see. Set by the caller from the same store every delivery reads.
+    /// </para>
+    /// </summary>
+    internal bool BoundCompanionKnown { get; set; }
+
     internal void SetConnection(CompanionConnection next, long nowMs)
     {
+        // THE WAIT IS ARMED EVEN WHEN THE CONNECTION DOES NOT CHANGE: a binding written after this half first looked would
+        // otherwise never arm the budget, because the state it would move to is the one it is already in.
+        if (next == CompanionConnection.AwaitingFarmhand && BoundCompanionKnown) this.boundWaitingSinceMs = this.boundWaitingSinceMs == 0 ? nowMs : this.boundWaitingSinceMs;
+        else if (next != CompanionConnection.AwaitingFarmhand) this.boundWaitingSinceMs = 0;
         if (next == this.connection) return;
         this.connection = next;
         if (next != CompanionConnection.Connected)
@@ -311,7 +344,12 @@ internal sealed class CompanionStatusBoard
         if (this.connection == CompanionConnection.Disconnected)
             return (CompanionDisplay.Attention, CompanionStatusProtocol.PeerDisconnectedReason);
         if (this.connection == CompanionConnection.AwaitingFarmhand)
+        {
+            // A companion this farm has a binding for, who has not appeared inside the budget, is not "arriving" any more.
+            if (this.boundWaitingSinceMs != 0 && nowMs - this.boundWaitingSinceMs > CompanionStatusProtocol.JoinWaitBudgetMs)
+                return (CompanionDisplay.Attention, CompanionStatusProtocol.JoinTimedOutReason);
             return (CompanionDisplay.Connecting, string.Empty);
+        }
         // Connected, and she has not said anything yet. That is amber, not yellow: the join already happened (this half can
         // see the lobby), and what is outstanding is the model's first answer - the exact gap the capsule exists to make
         // visible instead of leaving a player waiting on a companion who looks like she is still arriving.
@@ -400,6 +438,10 @@ internal static class CompanionStatusCopy
                 zh ? "这一轮已经结束" : "This run has ended",
             (CompanionDisplay.Attention, CompanionStatusProtocol.StaleHeartbeatReason) =>
                 zh ? "连接响应异常" : "Not answering",
+            // It does NOT claim to know why she is absent: this half only knows that a bound companion has not arrived, and the
+            // one action that can fix it lives in the panel.
+            (CompanionDisplay.Attention, CompanionStatusProtocol.JoinTimedOutReason) =>
+                zh ? "搭档还没进来，回面板看看" : "She hasn't joined yet. Check the panel",
             _ => zh ? "状态未知" : "State unknown",
         };
     }

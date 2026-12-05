@@ -300,6 +300,16 @@ export const L0_GATES = Object.freeze([
   // processes must not restart at zero. Both defects shipped green: the board froze (95ddd8767) and a resumed client's
   // frames were refused as stale for a whole night. Red-proven against that commit with --root.
   "gates/stardew/check-state-machine-clocks.mjs",
+  // A status published from a `finally` is a claim made without knowing the outcome - the shape that left a green dot over
+  // a refusing provider. Red-proven against 49dd45b9b^ with --root.
+  "gates/product/check-status-publication-integrity.mjs",
+  // A receiver that orders frames by a monotonic generation needs a RESTART case, and the counter that stamps that
+  // generation may not restart at zero per process. Both halves were individually reasonable; their composition refused
+  // every frame of a resumed session. Red-proven against 95ddd8767 with --root.
+  "gates/stardew/check-generation-restart-cases.mjs",
+  // Every engine member the Mod reaches into is named by a test, because a Harmony target that stops existing disables a
+  // feature inside a `try` and never crashes. This gate found three uncovered patches the day it was written.
+  "gates/stardew/check-patched-engine-members-covered.mjs",
 ]);
 
 /**
