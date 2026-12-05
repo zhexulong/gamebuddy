@@ -28,13 +28,12 @@ public sealed class NativeChatIngressRoutingTests
         "companionChat",
         "companion_chat",
         "OpenKey",
-        // a key subscription: the engine already answers one
+        // a key SUBSCRIPTION: the engine already answers the chat box's own key
         "Events.Input",
         "ButtonPressed",
         // the Mod opening the box, rather than the player
         "Game1.chatBox.activate()",
-        // the words the removed feature drew: a hint teaching a key, and a title over the engine's own box
-        "addHUDMessage(",
+        // the words the removed feature drew over the engine's own box
         "(typeof(ChatBox), \"draw\"",
     };
 
@@ -95,10 +94,12 @@ public sealed class NativeChatIngressRoutingTests
             "the engine's submitted argument is forwarded as-is; a hop that renamed or copied it could also rewrite it");
 
         string observer = MethodBody(modEntry, "private void ObserveNativeChatText(");
-        observer.Should().Contain("PublishNativeChat(PlayerControlProtocol.PlayerInput, text, null)",
+        observer.Should().Contain("PublishNativeChat(PlayerControlProtocol.PlayerInput, text)",
             "the same text variable is published with the player_input kind");
+        observer.Should().Contain("this.ShowInteractionNotice(refusal)",
+            "and a refusal is SAID: the line that used to leave the chat box with no answer is the whole defect");
 
-        string publish = MethodBody(modEntry, "private void PublishNativeChat(");
+        string publish = MethodBody(modEntry, "private string? PublishNativeChat(");
         publish.Should().Contain("PlayerControlModMessage message = new(")
             .And.Contain(", text, locale)", "the message carries the same text variable in its one text position");
 
@@ -140,6 +141,39 @@ public sealed class NativeChatIngressRoutingTests
 
         findings.Should().BeEmpty(
             "the Mod observes the text the engine submits and binds nothing: {0}", string.Join("; ", findings));
+
+        // THE ONE HUD MESSAGE, AND WHY IT IS NOT THE REMOVED HINT. The old feature drew a line teaching a key and a title
+        // over the engine's own box, so `addHUDMessage(` was refused outright. The companion drawer's refusals need a
+        // channel that exists when the chat box does not, and this is that channel - so the rule is narrowed from "never"
+        // to "exactly once, and only with registered copy": a second site would be a second kind of message, and a site
+        // that built its own words would be the hint this token was charged for.
+        string modEntry = Code(ReadRepositoryFile(Path.Combine("integrations", "stardew", "ModEntry.cs")));
+        string notice = MethodBody(modEntry, "private void ShowInteractionNotice(");
+        notice.Should().Contain("Game1.addHUDMessage(new HUDMessage(text, 3));",
+            "the refusal's fallback channel is the engine's own HUD message, in its own error style");
+        notice.Should().Contain("PlayerInteractionNotice.Resolve(reason",
+            "and its words are registered copy chosen by a closed reason, never built at the call site");
+        foreach (string path in sources)
+        {
+            string code = Code(File.ReadAllText(path));
+            int sites = CountOccurrences(code, "addHUDMessage(");
+            if (sites == 0) continue;
+            RelativeToRepository(path).Should().EndWith("ModEntry.cs",
+                "no other Mod source may open a second HUD-message surface");
+            sites.Should().Be(1, "and the one file that has it has exactly one site");
+        }
+    }
+
+    private static int CountOccurrences(string source, string token)
+    {
+        int count = 0;
+        int index = source.IndexOf(token, StringComparison.Ordinal);
+        while (index >= 0)
+        {
+            count++;
+            index = source.IndexOf(token, index + token.Length, StringComparison.Ordinal);
+        }
+        return count;
     }
 
     // ── helpers ──────────────────────────────────────────────────────────────────────────

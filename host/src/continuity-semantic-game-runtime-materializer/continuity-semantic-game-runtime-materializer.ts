@@ -47,6 +47,7 @@ import { FACT_PRODUCER, type FactProducer, type WorldFact } from "../event-pump.
 import type { ExpressionTurnGate } from "../expression-turn-gate.js";
 import {
   createFarmhandCompanionPresentationPort,
+  createFarmhandCompanionStatusPresenter,
   createFarmhandPresentationEpochAdmission,
   createFarmhandSystemNoticePresenter,
   type FarmhandPresentationBridge,
@@ -3102,6 +3103,10 @@ export function createHostGameRuntimeMaterializer(
         // mounts, addressed to the same authenticated presentation bridge, and it is a different request on the wire
         // (`system_notice_request`), never a `companion_text` piece.
         host.attachSystemNoticePresenter(createFarmhandSystemNoticePresenter(ports.presentation), companionLocale);
+    // The capsule's semantic half. Installed beside the notice presenter because both are the Host's only words to the
+    // in-game surface, and a session whose bridge cannot push a status is a session whose capsule falls back to the Mod's
+    // own lobby reading - which is a real state, not a failure.
+    host.attachCompanionStatusPresenter(createFarmhandCompanionStatusPresenter(ports.presentation));
         let ingressActivated = false;
         const activateIngress = (): void => {
           if (ingressActivated) return;

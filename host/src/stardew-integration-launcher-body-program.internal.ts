@@ -38,7 +38,7 @@ import type {
   DataQueryRequest,
   NavigationReadRequest,
   ObserveSceneRequest,
-  TileAreaQuery,
+  TileAreaRequest,
 } from "./protocol.js";
 import { projectGameSnapshotContext } from "./snapshot-projection.js";
 import type { ExactReceiptRecoveryPort } from "./stardew-execution-recovery-supervisor.js";
@@ -290,7 +290,7 @@ export async function createStardewIntegrationLaunchHandleFromAuthenticatedBridg
       navigationRead: (request: NavigationReadRequest) => bridge.navigationRead(request),
       observeScene: (request: ObserveSceneRequest) => bridge.observeScene(request),
       dataQuery: (request: DataQueryRequest) => bridge.dataQuery(request),
-      tileArea: (request: TileAreaQuery) => bridge.tileArea(request),
+      tileArea: (request: TileAreaRequest) => bridge.tileArea(request),
     });
     const receiptRecovery: ExactReceiptRecoveryPort | undefined =
       identity.continuityId === undefined
@@ -387,6 +387,7 @@ export async function createStardewIntegrationLaunchHandleFromAuthenticatedBridg
         assertPresentationLive();
         return bridge.presentSystemNotice(request as never);
       },
+      pushCompanionStatus: (request) => bridge.pushCompanionStatus(request as never),
     });
     // Body Program tools are gated by the authenticated pipe session. Runtime
     // attestation remains provenance/recovery evidence, not a second tool gate.

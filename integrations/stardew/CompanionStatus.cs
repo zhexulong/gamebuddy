@@ -1,0 +1,400 @@
+namespace GameBuddy.Stardew;
+
+/// <summary>
+/// The narrow companion-status frame the Host's semantic half travels on, and its closed vocabularies.
+///
+/// <para>
+/// WHAT IT DELIBERATELY CANNOT SAY. A bound of <see cref="MaximumTtlMs"/>, one of six activity states, and one of
+/// three reasons - no action name, no tile, no coordinate, no error text. The capsule is drawn inside the game on top
+/// of a player's farm, so the frame is the smallest set of words a status dot needs, not a projection of the Host's
+/// internals. A frame that carries anything else is refused by <see cref="CompanionStatusProtocol.IsWellFormed"/> before
+/// the board sees it.
+/// </para>
+/// <para>
+/// THE PHYSICAL HALF IS NOT ON THIS WIRE. `connecting` and `disconnected` are the Player Host's own readings of the
+/// lobby, and they are the one part of the picture a pipe cannot carry: when the AI client process dies the pipe reports
+/// EOF and nothing further arrives, so a dropped-peer state could only ever be the last frame before a silence. It is a
+/// `CompanionDisplay` the board derives, never a state a sender may claim.
+/// </para>
+/// <para>
+/// THE STATE AND THE REASON ARE ONE FACT, CHECKED. `provider_error` and `terminated` are the only states with a reason,
+/// and each names its own; every other state must carry the empty reason. Accepting `idle` with `terminated` attached
+/// would let two spellings of one fact disagree, and the capsule would have to pick one.
+/// </para>
+/// </summary>
+internal sealed record CompanionStatusMessage(long Generation, long Sequence, string State, string ReasonKey, int TtlMs);
+
+internal static class CompanionStatusProtocol
+{
+    /// <summary>The ModMessage type the companion's activity state travels on, host client to companion screen.</summary>
+    internal const string MessageType = "gamebuddy.companion_status.v1";
+
+    /// <summary>The world is attached and the first model answer has not arrived.</summary>
+    internal const string WaitingModel = "waiting_model";
+
+    /// <summary>Online with nothing outstanding.</summary>
+    internal const string Idle = "idle";
+
+    /// <summary>A turn is being produced.</summary>
+    internal const string Thinking = "thinking";
+
+    /// <summary>A turn is running native actions.</summary>
+    internal const string Acting = "acting";
+
+    /// <summary>The provider refused; the run continues but is not answering.</summary>
+    internal const string ProviderError = "provider_error";
+
+    /// <summary>The run named its ending and takes no further turns.</summary>
+    internal const string Terminated = "terminated";
+
+    /// <summary>The reason attached to <see cref="ProviderError"/>.</summary>
+    internal const string ProviderErrorReason = "provider_error";
+
+    /// <summary>The reason attached to <see cref="Terminated"/>.</summary>
+    internal const string TerminatedReason = "run_terminated";
+
+    /// <summary>Said by the Player Host when the bound Farmhand's connection drops; never sent over the bridge.</summary>
+    internal const string PeerDisconnectedReason = "peer_disconnected";
+
+    /// <summary>Said by the Player Host when a connected companion stops refreshing its state.</summary>
+    internal const string StaleHeartbeatReason = "stale_heartbeat";
+
+    /// <summary>
+    /// How long a semantic state stays a fact when the frame that carried it names no lifetime.
+    ///
+    /// <para>
+    /// The sender's own `ttlMs` is used whenever it is present - the Host publishes it, so the two layers cannot disagree
+    /// about when a state has expired. This number is only the fallback for a frame that omits it, and it matches the
+    /// Host's published default so an omission cannot make the capsule trust a stale dot for longer.
+    /// </para>
+    /// </summary>
+    internal const int DefaultStateLifetimeMs = 20_000;
+
+    /// <summary>How long a requested state must hold before it is drawn, so a fast flip never reaches the screen.</summary>
+    internal const int StateDebounceMs = 150;
+
+    /// <summary>
+    /// The shortest time a drawn busy state stays drawn. Thinking and acting alternate many times inside one turn, and a
+    /// dot that changes glyph twelve times a second is worse than the silence it replaces.
+    /// </summary>
+    internal const int MinimumBusyDwellMs = 600;
+
+    /// <summary>How long a steady idle state is drawn in full before it folds down to a dot and her name.</summary>
+    internal const int IdleCollapseMs = 4_000;
+
+    /// <summary>The frame's own ceiling: a state older than a minute is not a fact about now.</summary>
+    internal const int MaximumTtlMs = 60_000;
+
+    /// <summary>
+    /// Whether this frame is one the board may apply, naming the field that drifted when it is not.
+    ///
+    /// The checks are the frame's whole grammar: a generation and sequence a receiver can order, one registered state,
+    /// the one reason that state requires (or none), and a lifetime inside its own bound.
+    /// </summary>
+    internal static bool IsWellFormed(CompanionStatusMessage? message, out string reasonCode)
+    {
+        if (message is null || message.Generation < 0 || message.Sequence < 0)
+        {
+            reasonCode = "companion_status_malformed";
+            return false;
+        }
+        if (message.TtlMs < 0 || message.TtlMs > MaximumTtlMs)
+        {
+            reasonCode = "companion_status_ttl_out_of_range";
+            return false;
+        }
+        if (!IsState(message.State))
+        {
+            reasonCode = "companion_status_unknown_state";
+            return false;
+        }
+        string requiredReason = message.State switch
+        {
+            ProviderError => ProviderErrorReason,
+            Terminated => TerminatedReason,
+            _ => string.Empty,
+        };
+        if (!string.Equals(requiredReason, message.ReasonKey, StringComparison.Ordinal))
+        {
+            reasonCode = "companion_status_reason_mismatch";
+            return false;
+        }
+        reasonCode = "accepted";
+        return true;
+    }
+
+    /// <summary>Whether a wire state name is one this frame's closed set carries.</summary>
+    internal static bool IsState(string state) =>
+        state is WaitingModel or Idle or Thinking or Acting or ProviderError or Terminated;
+}
+
+/// <summary>What the Player Host can prove about the bound Farmhand's connection without asking any process.</summary>
+internal enum CompanionConnection
+{
+    /// <summary>No bound Farmhand is in the lobby.</summary>
+    AwaitingFarmhand,
+
+    /// <summary>The bound Farmhand is connected to this lobby.</summary>
+    Connected,
+
+    /// <summary>The bound Farmhand was connected and is not any more.</summary>
+    Disconnected,
+}
+
+/// <summary>The five states a player is ever shown; every wire state folds into one of them.</summary>
+internal enum CompanionDisplay
+{
+    /// <summary>Yellow: joining, or waiting for a bound Farmhand.</summary>
+    Connecting,
+
+    /// <summary>Amber: connected, no first answer yet.</summary>
+    WaitingModel,
+
+    /// <summary>Green: online and ready.</summary>
+    Idle,
+
+    /// <summary>Pulsing: a turn is being produced or run.</summary>
+    Busy,
+
+    /// <summary>Red: offline, refused, ended, or no longer answering.</summary>
+    Attention,
+}
+
+/// <summary>
+/// The companion capsule's whole brain: two halves of authority, merged into five drawable states.
+///
+/// <para>
+/// WHY TWO HALVES. A status surface fed only by the Host process is wrong at exactly the moment it matters. The Host's
+/// semantic state reaches this screen through the authenticated bridge, which is a pipe owned by the AI client process:
+/// when that process dies, the pipe reports EOF, and nothing further arrives - so a single-authority capsule would hold
+/// its last frame and show a green dot over a companion who is gone. The physical half is therefore the Player Host's
+/// own: SMAPI's peer events, the binding store, and <c>Context.IsWorldReady</c> are all readable here, with no other
+/// process involved, and they are the only authority that can say `disconnected`.
+/// </para>
+/// <para>
+/// THE MERGE, IN PRECEDENCE ORDER. A dropped peer overrides everything, unconditionally: whatever the last semantic
+/// frame said, she is not connected. No bound Farmhand in the lobby is `connecting` and any semantic frame left over
+/// from an earlier attachment is refused, because its generation names a connection that no longer exists. Otherwise
+/// the semantic half wins, ordered by a generation the Mod's own bridge increments per connection and a sequence the
+/// Host increments per frame - a receiver that accepted a lower pair would draw the past.
+/// </para>
+/// <para>
+/// THE BOARD IS PURE. It reads no clock, no font and no engine: every entry point takes the moment it is deciding at, so
+/// the debounce, the dwell and the idle fold are testable without a running game.
+/// </para>
+/// </summary>
+internal sealed class CompanionStatusBoard
+{
+    private CompanionConnection connection = CompanionConnection.AwaitingFarmhand;
+    private string? semanticState;
+    private string semanticReason = string.Empty;
+    private long semanticExpiresAtMs;
+    private long acceptedGeneration;
+    private long acceptedSequence;
+    private long generationFloor;
+
+    private CompanionDisplay displayed = CompanionDisplay.Connecting;
+    private string displayedReason = string.Empty;
+    private CompanionDisplay requested = CompanionDisplay.Connecting;
+    private string requestedReason = string.Empty;
+    private long requestedSinceMs;
+    private long displayedSinceMs;
+    private long idleSinceMs;
+    private int version;
+
+    /// <summary>What the capsule draws right now.</summary>
+    internal CompanionDisplay Displayed => this.displayed;
+
+    /// <summary>The closed reason attached to <see cref="Displayed"/>, or empty when it has none.</summary>
+    internal string DisplayedReason => this.displayedReason;
+
+    /// <summary>
+    /// The number of times what the capsule draws has changed. The draw path caches its measured string against this, so
+    /// a frame with no state change measures nothing.
+    /// </summary>
+    internal int Version => this.version;
+
+    /// <summary>Whether the capsule is currently asking a player to do something.</summary>
+    internal bool IsAttention => this.displayed == CompanionDisplay.Attention;
+
+    /// <summary>
+    /// Records what the Player Host can prove about the bound Farmhand.
+    ///
+    /// Leaving <see cref="CompanionConnection.Connected"/> retires the semantic half: its generation becomes a floor no
+    /// later frame may sit at or below, and its sequence restarts. Without that, a frame that arrived just before the
+    /// drop and got delivered just after it would be re-applied as current.
+    /// </summary>
+    internal void SetConnection(CompanionConnection next, long nowMs)
+    {
+        if (next == this.connection) return;
+        this.connection = next;
+        if (next != CompanionConnection.Connected)
+        {
+            this.generationFloor = Math.Max(this.generationFloor, this.acceptedGeneration);
+            this.semanticState = null;
+            this.semanticReason = string.Empty;
+            this.acceptedSequence = 0;
+        }
+        this.Tick(nowMs);
+    }
+
+    /// <summary>
+    /// Applies one semantic frame, or names why it is not a fact about this connection.
+    ///
+    /// A frame is applied only while the physical half says a peer is connected: the two halves are one picture, and the
+    /// half that can be checked locally wins.
+    /// </summary>
+    internal bool TryApplySemantic(CompanionStatusMessage? message, long nowMs, out string reasonCode)
+    {
+        if (!CompanionStatusProtocol.IsWellFormed(message, out reasonCode)) return false;
+        if (this.connection != CompanionConnection.Connected)
+        {
+            reasonCode = "companion_status_peer_absent";
+            return false;
+        }
+        bool stale = message!.Generation <= this.generationFloor
+            || message.Generation < this.acceptedGeneration
+            || (message.Generation == this.acceptedGeneration && message.Sequence <= this.acceptedSequence);
+        if (stale)
+        {
+            reasonCode = "companion_status_stale";
+            return false;
+        }
+        this.acceptedGeneration = message.Generation;
+        this.acceptedSequence = message.Sequence;
+        this.semanticState = message.State;
+        this.semanticReason = message.ReasonKey;
+        this.semanticExpiresAtMs = nowMs
+            + (message.TtlMs > 0 ? message.TtlMs : CompanionStatusProtocol.DefaultStateLifetimeMs);
+        this.Tick(nowMs);
+        reasonCode = "accepted";
+        return true;
+    }
+
+    /// <summary>
+    /// Advances the two timers the board owns: the settle window a state needs before it is drawn, and the time it has
+    /// already been drawn.
+    ///
+    /// Called from the frame's own tick, so a state that arrives and leaves inside one frame is never drawn at all.
+    /// </summary>
+    internal void Tick(long nowMs)
+    {
+        (CompanionDisplay target, string reason) = this.Target(nowMs);
+        if (target != this.requested || !string.Equals(reason, this.requestedReason, StringComparison.Ordinal))
+        {
+            this.requested = target;
+            this.requestedReason = reason;
+            this.requestedSinceMs = nowMs;
+        }
+        if (target == this.displayed && string.Equals(reason, this.displayedReason, StringComparison.Ordinal)) return;
+        // The two states a player must see immediately: a red dot that waited 150 ms would be a dot that lied for 150 ms,
+        // and `connecting` is what a freshly loaded farm shows before any timer has had a chance to run.
+        bool immediate = target is CompanionDisplay.Attention or CompanionDisplay.Connecting;
+        if (!immediate)
+        {
+            if (nowMs - this.requestedSinceMs < CompanionStatusProtocol.StateDebounceMs) return;
+            if (this.displayed == CompanionDisplay.Busy
+                && nowMs - this.displayedSinceMs < CompanionStatusProtocol.MinimumBusyDwellMs) return;
+        }
+        this.displayed = target;
+        this.displayedReason = reason;
+        this.displayedSinceMs = nowMs;
+        if (target == CompanionDisplay.Idle) this.idleSinceMs = nowMs;
+        this.version++;
+    }
+
+    /// <summary>
+    /// Whether a steady idle state has folded down to a dot and her name at this moment - the low-contrast form the plan
+    /// asks for, so a permanently present capsule stops being something to read.
+    /// </summary>
+    internal bool IsCollapsed(long nowMs) =>
+        this.displayed == CompanionDisplay.Idle
+        && this.displayedReason.Length == 0
+        && nowMs - this.idleSinceMs >= CompanionStatusProtocol.IdleCollapseMs;
+
+    private (CompanionDisplay Target, string Reason) Target(long nowMs)
+    {
+        if (this.connection == CompanionConnection.Disconnected)
+            return (CompanionDisplay.Attention, CompanionStatusProtocol.PeerDisconnectedReason);
+        if (this.connection == CompanionConnection.AwaitingFarmhand)
+            return (CompanionDisplay.Connecting, string.Empty);
+        // Connected, and she has not said anything yet. That is amber, not yellow: the join already happened (this half can
+        // see the lobby), and what is outstanding is the model's first answer - the exact gap the capsule exists to make
+        // visible instead of leaving a player waiting on a companion who looks like she is still arriving.
+        if (this.semanticState is null) return (CompanionDisplay.WaitingModel, string.Empty);
+        switch (this.semanticState)
+        {
+            case CompanionStatusProtocol.ProviderError:
+                return (CompanionDisplay.Attention, CompanionStatusProtocol.ProviderErrorReason);
+            case CompanionStatusProtocol.Terminated:
+                return (CompanionDisplay.Attention, CompanionStatusProtocol.TerminatedReason);
+            // An idle companion is not being waited on, so silence is not evidence against her: she is between turns and
+            // the next turn is the world's to ask for.
+            case CompanionStatusProtocol.Idle:
+                return (CompanionDisplay.Idle, string.Empty);
+        }
+        if (nowMs > this.semanticExpiresAtMs)
+            return (CompanionDisplay.Attention, CompanionStatusProtocol.StaleHeartbeatReason);
+        return this.semanticState switch
+        {
+            CompanionStatusProtocol.WaitingModel => (CompanionDisplay.WaitingModel, string.Empty),
+            _ => (CompanionDisplay.Busy, string.Empty),
+        };
+    }
+}
+
+/// <summary>
+/// The capsule's whole vocabulary: five folded states and four reasons, in the two locales this product ships.
+///
+/// <para>
+/// WHY A TABLE AND NOT A FORMAT STRING. The wire carries `provider_error`, `terminated` and `stale_heartbeat`; a player
+/// reading a farm overlay must never see one. Every sentence below is a whole sentence a person wrote, chosen by the
+/// same pair the capsule draws from, so no field name, error code or identifier can reach the screen by accident.
+/// </para>
+/// </summary>
+internal static class CompanionStatusCopy
+{
+    /// <summary>
+    /// The one line the capsule shows.
+    ///
+    /// <paramref name="companionName"/> is used only by the collapsed idle form (`她 · 在线` folded to her own name), and
+    /// is never the whole line: a bare name would not say whether she is reachable.
+    /// </summary>
+    internal static string Resolve(
+        CompanionDisplay display,
+        string reason,
+        bool collapsed,
+        string companionName,
+        string? locale)
+    {
+        bool zh = string.Equals(locale, "zh-CN", StringComparison.Ordinal);
+        string name = string.IsNullOrWhiteSpace(companionName) ? (zh ? "搭档" : "Companion") : companionName;
+        if (collapsed && display == CompanionDisplay.Idle && reason.Length == 0) return name;
+        return (display, reason) switch
+        {
+            (CompanionDisplay.Connecting, _) => zh ? "正在接入农场…" : "Joining the farm…",
+            (CompanionDisplay.WaitingModel, _) => zh ? "已连上，等待模型…" : "Connected. Waiting for the model…",
+            (CompanionDisplay.Idle, _) => zh ? $"{name} · 在线" : $"{name} · online",
+            (CompanionDisplay.Busy, _) => zh ? $"{name} · 思考/行动中…" : $"{name} · thinking…",
+            (CompanionDisplay.Attention, CompanionStatusProtocol.PeerDisconnectedReason) =>
+                zh ? "已离线，请回面板重连" : "Offline. Reconnect from the panel",
+            (CompanionDisplay.Attention, CompanionStatusProtocol.ProviderErrorReason) =>
+                zh ? "模型暂时不可用" : "The model is unavailable",
+            (CompanionDisplay.Attention, CompanionStatusProtocol.TerminatedReason) =>
+                zh ? "这一轮已经结束" : "This run has ended",
+            (CompanionDisplay.Attention, CompanionStatusProtocol.StaleHeartbeatReason) =>
+                zh ? "连接响应异常" : "Not answering",
+            _ => zh ? "状态未知" : "State unknown",
+        };
+    }
+
+    /// <summary>The dot's colour, as the folded state's own promise rather than a per-state table of its own.</summary>
+    internal static Microsoft.Xna.Framework.Color DotColor(CompanionDisplay display) => display switch
+    {
+        CompanionDisplay.Connecting => new Microsoft.Xna.Framework.Color(226, 198, 92),
+        CompanionDisplay.WaitingModel => new Microsoft.Xna.Framework.Color(226, 168, 52),
+        CompanionDisplay.Idle => new Microsoft.Xna.Framework.Color(104, 190, 96),
+        CompanionDisplay.Busy => new Microsoft.Xna.Framework.Color(120, 190, 235),
+        _ => new Microsoft.Xna.Framework.Color(214, 88, 78),
+    };
+}

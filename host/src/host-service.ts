@@ -28,6 +28,7 @@ import type {
 } from "./presentation.js";
 import { IDLE_WAIT_REASON, type IdleWaitReason, idleWaitReading } from "./program-status-wait.js";
 import type { ExecutionReceipt } from "./protocol.js";
+import type { CompanionStatusReason, CompanionStatusRequest, CompanionStatusState } from "./protocol.js";
 import {
   boundProviderFailureLine,
   classifyProviderFailure,
@@ -37,7 +38,10 @@ import type { RunTrace, RunTraceSpanHandle } from "./run-trace.js";
 import { RUN_WAIT_NAMES } from "./run-trace-budget.js";
 import type { StopOutcome } from "./system-notices.js";
 import {
+  type PlayerInputRefusalNoticeKey,
+  resolvePlayerInputRefusalNotice,
   resolveProviderFailureSystemNotice,
+  resolveProviderTerminatedSystemNotice,
   resolveProviderWaitSystemNotice,
   resolveStopSystemNotice,
   type SystemNotice,
@@ -188,6 +192,17 @@ export type HostWakeReason = (typeof HOST_WAKE_REASONS)[number];
  * batch a rejected delivery owned, so the retry carries the facts the first attempt carried, not a fresh composition.
  * </p>
  */
+/**
+ * How long one published companion status stays true, in milliseconds.
+ *
+ * <p>
+ * Twenty seconds, and it is PUBLISHED rather than assumed: the Mod's capsule uses this number - not a constant of its
+ * own - as its staleness bound, so the sender and the receiver cannot disagree about when a state has stopped being a
+ * fact. Longer than any real turn's silence, short enough that a dead provider is visible inside one breath.
+ * </p>
+ */
+const COMPANION_STATUS_TTL_MS = 20_000;
+
 const PROVIDER_EMPTY_COMPLETION_ATTEMPTS = 3;
 
 /**
@@ -491,6 +506,21 @@ export class CompanionHostService {
   #presentSystemNotice: ((notice: SystemNotice, noticeId: string) => Promise<void>) | undefined;
   #systemNoticeLocale = "en-US";
   /**
+   * The companion capsule's semantic half, and the state it last published.
+   *
+   * <p>
+   * A separate channel from `#presentSystemNotice` on purpose. A notice is a sentence about something that happened, said
+   * once and then kept in the chat log; a status is a current fact that may be replaced a hundred times in a session and
+   * must never end up in the log. They travel on different frames (`system_notice_request` and
+   * `companion_status_request`) because they are different kinds of thing.
+   * </p>
+   */
+  #presentCompanionStatus: ((status: CompanionStatusRequest) => boolean | void) | undefined;
+  #companionStatusSequence = 0;
+  #companionStatusState: `${CompanionStatusState}` | undefined;
+  #companionStatusReason: CompanionStatusReason | "" = "";
+  #runTerminationAnnounced = false;
+  /**
    * Whether this session has told the player it is connected and waiting for the provider.
    *
    * MEASURED 2026-11-06: a 48-minute Game run put nothing in front of the player for 709
@@ -651,6 +681,70 @@ export class CompanionHostService {
     this.#systemNoticeLocale = locale;
   }
 
+  /** A player-facing surface installs only this narrow, one-way activity push. */
+  public attachCompanionStatusPresenter(
+    presenter: (status: CompanionStatusRequest) => boolean | void,
+  ): void {
+    if (this.#closed || this.#presentCompanionStatus !== undefined)
+      throw new Error("companion_status_authority_unavailable");
+    this.#presentCompanionStatus = presenter;
+  }
+
+  /**
+   * Delivers one registered line and NAMES a refusal instead of swallowing it.
+   *
+   * <p>
+   * The copy is checked twice - here, by the resolvers and the schema's key enum, and on the game thread by
+   * `BridgeSession.IsValidSystemNoticeCopy`. A mismatch between those two tables is not hypothetical: it means the Host's
+   * own sentence is refused by the Mod (`invalid_system_notice`) and the player reads nothing, which is indistinguishable
+   * from the silent drop this lane exists to remove. Swallowing the error made the two tables impossible to compare in a
+   * run artifact; one stderr line per refusal makes the drift countable.
+   * </p>
+   */
+  #deliverSystemNotice(notice: SystemNotice, noticeId: string): void {
+    if (this.#closed || this.#presentSystemNotice === undefined) return;
+    void this.#presentSystemNotice(notice, noticeId).catch((error: unknown) => {
+      process.stderr.write(
+        `SYSTEM_NOTICE_REFUSED ${JSON.stringify({
+          atMs: Date.now(),
+          key: notice.key,
+          reason: error instanceof Error ? error.message : String(error),
+        })}\n`,
+      );
+    });
+  }
+
+  /**
+   * Publishes one folded activity state, unless it is the state already published.
+   *
+   * <p>
+   * Deduplicated here rather than at the surface, because the surface cannot know which of its inputs were the same fact:
+   * three of this class's transitions fire per turn and two of them often land on the same state. A push failure is
+   * swallowed for the same reason a notice failure is: a status line is never worth failing a turn over, and the Mod's own
+   * physical half is what a player sees when the semantic half stops arriving.
+   * </p>
+   */
+  #publishCompanionStatus(state: CompanionStatusState, reasonKey: CompanionStatusReason | "" = ""): void {
+    if (this.#closed || this.#presentCompanionStatus === undefined) return;
+    if (this.#companionStatusState === state && this.#companionStatusReason === reasonKey) return;
+    this.#companionStatusState = state;
+    this.#companionStatusReason = reasonKey;
+    this.#companionStatusSequence += 1;
+    try {
+      this.#presentCompanionStatus(
+        Object.freeze({
+          statusId: randomUUID(),
+          sequence: this.#companionStatusSequence,
+          state,
+          reasonKey,
+          ttlMs: COMPANION_STATUS_TTL_MS,
+        }),
+      );
+    } catch {
+      /* a status push never fails a turn */
+    }
+  }
+
   /** Authenticated control ingress retains its source event through Pi consumption. */
   public async acceptPlayerInput(
     input: Readonly<{ sourceEventId: string; text: string; locale: string; timestampMs?: number }>,
@@ -784,9 +878,7 @@ export class CompanionHostService {
       if (input.locale !== undefined && this.#presentSystemNotice !== undefined) {
         // Cancellation settles before optional native-chat delivery. A slow or
         // failed display may not delay its receipt, proof, or control response.
-        void this.#presentSystemNotice(resolveStopSystemNotice(outcome, input.locale), admission.stopId).catch(
-          () => undefined,
-        );
+        this.#deliverSystemNotice(resolveStopSystemNotice(outcome, input.locale), admission.stopId);
       }
     })();
     return Object.freeze({ admission, outcome, settled });
@@ -1020,7 +1112,14 @@ export class CompanionHostService {
             text: control.text!,
             locale: control.locale,
           })
-            .then(() => this.#monitorNativeChatIngress("player_input_enqueued"))
+            .then((disposition) => {
+              if (disposition.accepted) {
+                this.#monitorNativeChatIngress("player_input_enqueued");
+                return;
+              }
+              this.#monitorNativeChatIngress(`player_input_refused_${disposition.reasonCode}`);
+              this.#presentPlayerInputRefusal(disposition.reasonCode, control.sourceEventId);
+            })
             .catch(() => this.#monitorNativeChatIngress("player_input_enqueue_failed"));
         } else {
           this.#monitorNativeChatIngress("stop_all_accepted");
@@ -1045,7 +1144,12 @@ export class CompanionHostService {
     // Receipt binding is an authoritative adapter-event route, not a model or
     // event-pump inference. It remains open after STOP so a post-write reject
     // can receive its late receipt and complete the exact cancellation barrier.
-    if (fact.kind === "execution_receipt") this.bindIntegrationReceipt?.(fact.payload as ExecutionReceipt);
+    if (fact.kind === "execution_receipt") {
+      this.bindIntegrationReceipt?.(fact.payload as ExecutionReceipt);
+      // A committed native action is the only "she is doing something" fact this layer observes. It folds into the same
+      // busy dot as `thinking` on the Mod side, so the granularity costs nothing and the claim stays exact.
+      this.#publishCompanionStatus("acting");
+    }
     if (fact.source === "stardew_mod" && fact.kind === "semantic_event" && fact.payload.kind === "body_settled") {
       const observation = fact.payload.stopObservation;
       if (
@@ -1350,7 +1454,10 @@ export class CompanionHostService {
       // must not start the unbounded ladder under it. Everything else keeps the answers above.
       if (providerFailure !== undefined) {
         this.#lastProviderFailure = providerFailure;
-        this.#presentProviderFailure(providerFailure, error);
+        // A RUN THAT HAS NAMED ITS ENDING IS NOT ALSO A RECOVERABLE PROVIDER ERROR. `#flushTurn` publishes `terminated`
+        // before this catch runs, and announcing a per-class refusal after that described a finished run as one that could
+        // answer on the next trigger - while the line the game already said is the one a player acts on.
+        if (this.#runTermination === undefined) this.#presentProviderFailure(providerFailure, error);
       } else if (this.#runTermination === undefined) this.scheduleRetry();
       // Callers that await explicit player input receive the failure, while
       // bridge callbacks catch it at their boundary.
@@ -1407,14 +1514,48 @@ export class CompanionHostService {
    * wait even when no surface installed a notice presenter - the artifact must not depend on who was watching.
    * </p>
    */
+  /**
+   * Says, in the game, that a player's message was refused - and which of three things stopped it.
+   *
+   * <p>
+   * `acceptPlayerInput` has always returned this refusal by name; the native-chat route dropped it. A real player typed
+   * into a session whose admission had closed or whose run had ended, the line left their chat box, and the game said
+   * nothing at all - which reads as `she ignored me`, the one reading this product cannot afford. The notice identity is
+   * derived from the player's own event id, so a bridge retry of the same input cannot produce a second line.
+   * </p>
+   * <p>
+   * A blank message is not refused here at all: there was nothing to deliver, and telling a player their empty line did
+   * not arrive would be noise dressed as honesty.
+   * </p>
+   */
+  #presentPlayerInputRefusal(reasonCode: PlayerInputRefusalCode, sourceEventId: string): void {
+    let key: PlayerInputRefusalNoticeKey;
+    switch (reasonCode) {
+      case "player_input_integration_unavailable":
+        key = "system.player_input.not_delivered";
+        break;
+      case "player_input_run_terminated":
+        key = "system.player_input.run_ended";
+        break;
+      case "player_input_session_closed":
+        key = "system.player_input.session_closed";
+        break;
+      case "player_input_empty":
+        return;
+    }
+    if (this.#closed || this.#presentSystemNotice === undefined) return;
+    this.#deliverSystemNotice(
+      resolvePlayerInputRefusalNotice(key, this.#systemNoticeLocale),
+      `refused_${sourceEventId}`,
+    );
+  }
+
   #announceProviderWait(): void {
     if (this.#providerWaitAnnounced) return;
     this.#providerWaitAnnounced = true;
     process.stderr.write(`PROVIDER_WAIT ${JSON.stringify({ atMs: Date.now(), locale: this.#systemNoticeLocale })}\n`);
-    if (this.#presentSystemNotice === undefined) return;
-    void this.#presentSystemNotice(resolveProviderWaitSystemNotice(this.#systemNoticeLocale), randomUUID()).catch(
-      () => undefined,
-    );
+    this.#publishCompanionStatus("waiting_model");
+    this.#deliverSystemNotice(resolveProviderWaitSystemNotice(this.#systemNoticeLocale), randomUUID());
   }
 
   /**
@@ -1433,11 +1574,9 @@ export class CompanionHostService {
     this.#announcedProviderFailures.add(providerFailure);
     const line = boundProviderFailureLine(error instanceof Error ? error.message : String(error));
     process.stderr.write(`PROVIDER_FAILURE ${JSON.stringify({ atMs: Date.now(), class: providerFailure })}\n`);
-    if (line === undefined || this.#presentSystemNotice === undefined) return;
-    void this.#presentSystemNotice(
-      resolveProviderFailureSystemNotice(this.#systemNoticeLocale, line),
-      randomUUID(),
-    ).catch(() => undefined);
+    this.#publishCompanionStatus("provider_error", "provider_error");
+    if (line === undefined) return;
+    this.#deliverSystemNotice(resolveProviderFailureSystemNotice(this.#systemNoticeLocale, line), randomUUID());
   }
 
   /**
@@ -1457,25 +1596,50 @@ export class CompanionHostService {
    * </p>
    */
   async #flushTurn(): Promise<CompanionTurnOutcome | undefined> {
-    for (let attempt = 1; ; attempt += 1) {
-      try {
-        return await this.loop.flush();
-      } catch (error) {
-        if (!isProviderEmptyCompletion(error)) throw error;
-        this.#providerEmptyCompletions += 1;
-        if (attempt >= PROVIDER_EMPTY_COMPLETION_ATTEMPTS) {
-          this.#runTermination = Object.freeze({
-            code: PROVIDER_EMPTY_COMPLETION,
-            emptyCompletions: this.#providerEmptyCompletions,
-          });
-          throw error;
+    // The turn's own bracket on the capsule: one busy state for everything a turn does, and one settled state after it.
+    // A player watching the corner does not need to know that a turn began with a plan and ended with three actions.
+    this.#publishCompanionStatus("thinking");
+    try {
+      for (let attempt = 1; ; attempt += 1) {
+        try {
+          return await this.loop.flush();
+        } catch (error) {
+          if (!isProviderEmptyCompletion(error)) throw error;
+          this.#providerEmptyCompletions += 1;
+          if (attempt >= PROVIDER_EMPTY_COMPLETION_ATTEMPTS) {
+            this.#runTermination = Object.freeze({
+              code: PROVIDER_EMPTY_COMPLETION,
+              emptyCompletions: this.#providerEmptyCompletions,
+            });
+            this.#announceRunTermination();
+            throw error;
+          }
+          await new Promise<void>((resolve) => setTimeout(resolve, PROVIDER_EMPTY_COMPLETION_RETRY_DELAY_MS));
+          // STOP, teardown or an overflow can seal admission while the pause runs. A sealed session does not get another
+          // provider turn from a retry that outlived it.
+          if (this.#closed || !this.#integrationAdmissionOpen) throw error;
         }
-        await new Promise<void>((resolve) => setTimeout(resolve, PROVIDER_EMPTY_COMPLETION_RETRY_DELAY_MS));
-        // STOP, teardown or an overflow can seal admission while the pause runs. A sealed session does not get another
-        // provider turn from a retry that outlived it.
-        if (this.#closed || !this.#integrationAdmissionOpen) throw error;
       }
+    } finally {
+      const terminated = this.#runTermination !== undefined;
+      this.#publishCompanionStatus(terminated ? "terminated" : "idle", terminated ? "run_terminated" : "");
     }
+  }
+
+  /**
+   * Says, once, that the run is over because the model kept answering with nothing.
+   *
+   * <p>
+   * The run artifact carried this code from the day it existed - `provider_empty_completion` - and the player carried the
+   * silence: the companion simply stopped, and every later message was refused by a session whose ending had no words on
+   * screen. Said here, once, in the game, while the world is still open and still hers to keep playing in.
+   * </p>
+   */
+  #announceRunTermination(): void {
+    if (this.#runTerminationAnnounced) return;
+    this.#runTerminationAnnounced = true;
+    process.stderr.write(`RUN_TERMINATED ${JSON.stringify({ atMs: Date.now(), code: PROVIDER_EMPTY_COMPLETION })}\n`);
+    this.#deliverSystemNotice(resolveProviderTerminatedSystemNotice(this.#systemNoticeLocale), randomUUID());
   }
 
   /**

@@ -20,6 +20,7 @@ import {
   type BridgeMessage,
   type CancelIdentity,
   type CompanionPresentationRequest,
+  type CompanionStatusRequest,
   type DataQueryRequest,
   type DataQueryResult,
   type DestinationIndexRequest,
@@ -41,7 +42,7 @@ import {
   type Scope,
   type Snapshot,
   type SystemNoticeRequest,
-  type TileAreaQuery,
+  type TileAreaRequest,
   type TileAreaResult,
   validateBridgeMessage,
 } from "./protocol.js";
@@ -230,6 +231,7 @@ type OutboundRequestType =
   | "cancel_request"
   | "companion_presentation_request"
   | "system_notice_request"
+  | "companion_status_request"
   | "program_submit"
   | "program_status"
   | "program_stop"
@@ -586,14 +588,14 @@ export class LocalStardewBridgeClient implements StardewBridgeConnection {
   }
 
   /**
-   * Ask about one tile question of the actor's location: a rectangle, or the points named outright.
+   * Ask one rectangle of the actor's location.
    *
    * Read-only and receipt-free like `dataQuery`: it mutates nothing and creates no execution, so it is not gated on a
    * published capability - a companion asked to till a 3x20 strip needs the strip whether or not `till_soil` was
-   * advertised. The Mod's own answer states its bound (`area_too_large`, `answer_too_large`), which is why the request
-   * carries no area check here.
+   * advertised. The Mod's own answer states its bound (`area_too_large`), which is why the request carries no area
+   * check here.
    */
-  public async tileArea(request: TileAreaQuery): Promise<TileAreaResult> {
+  public async tileArea(request: TileAreaRequest): Promise<TileAreaResult> {
     this.requireAuthenticated();
     const response = await this.request("tile_area_request", request);
     if (response.type === "error") throw new Error(`bridge_rejected:${response.payload.reasonCode}`);
@@ -773,6 +775,24 @@ export class LocalStardewBridgeClient implements StardewBridgeConnection {
     if (response.type === "error") throw new Error(`bridge_rejected:${response.payload.reasonCode}`);
     if (response.type !== "system_notice_receipt" || response.payload.noticeId !== request.noticeId)
       throw new Error("unexpected_system_notice_response");
+  }
+
+  /**
+   * Broadcast one companion activity state to her own Game client.
+   *
+   * One-way, exactly like `pushActionPolicy`: a status is a state, not a question, so a correlated receipt would be a
+   * second spelling of the same fact. Returns false - it never throws for a disconnected pipe - when there is no live
+   * authenticated bridge. That is a state rather than a failure: the Player Host's own lobby reading is what the capsule
+   * falls back to, and it is the half that survives a dead AI process.
+   */
+  public pushCompanionStatus(request: CompanionStatusRequest): boolean {
+    if (!(this.transport.connected && this.#authenticated)) return false;
+    try {
+      this.transport.send(newEnvelope("companion_status_request", this.scope, request, randomUUID()));
+      return true;
+    } catch {
+      return false;
+    }
   }
 
   /**
@@ -1456,6 +1476,10 @@ function isExpectedResponse(requestType: OutboundRequestType, responseType: Brid
       return responseType === "companion_presentation_receipt";
     case "system_notice_request":
       return responseType === "system_notice_receipt";
+    case "companion_status_request":
+      // One-way: the Mod answers this frame with nothing, so no response can ever match it. It reaches `request()` only
+      // through a caller's mistake, which is answered rather than hung.
+      return false;
     case "program_submit":
       return responseType === "program_submit_result";
     case "program_status":

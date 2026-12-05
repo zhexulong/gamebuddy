@@ -1,0 +1,280 @@
+using FluentAssertions;
+using GameBuddy.Stardew;
+using Xunit;
+
+namespace GameBuddy.Stardew.Integration.Tests;
+
+/// <summary>
+/// The companion capsule draws in the engine's HUD pass, and only there, only on the client a player is looking at.
+///
+/// <para>
+/// WHY THIS IS A SOURCE PIN AND NOT A FRAME. The pixels need a live <c>SpriteBatch</c>, which no runner has. What can be
+/// asserted is the mechanism, and every part of it is a fact a mistake would change: the pass it subscribes to, the
+/// handler that pass calls, the three-way gate that decides whether this client has a companion to report on, the absence
+/// of any input handling in a surface that must never steal a click, and the absence of per-frame string work in a draw
+/// that runs sixty times a second. Each assertion has a falsifier below it, handed the defect it exists to catch.
+/// </para>
+/// </summary>
+public sealed class CompanionStatusCapsuleGateTests
+{
+    private const string RepositoryRelativeRoot = "../../../../../../../";
+
+    private static readonly string[] DisplaySurfaces =
+    {
+        CompanionStatusProtocol.PeerDisconnectedReason,
+        CompanionStatusProtocol.ProviderErrorReason,
+        CompanionStatusProtocol.TerminatedReason,
+        CompanionStatusProtocol.StaleHeartbeatReason,
+        string.Empty,
+    };
+
+    [Fact]
+    public void TheCapsuleSlotIsDeclaredAndIsThePassItsSubscriptionUses()
+    {
+        ModEntry.CompanionStatusCapsuleSlot.Should().Be("engine_hud_pass_above_scene");
+
+        string mod = StripLineComments(ReadRepositoryFile("integrations/stardew/ModEntry.cs"));
+        AssertCapsuleSlotDeclared("ModEntry.cs", mod);
+
+        // The declaration is prose the next reader has to be able to act on, and every fragment below is a fact the test
+        // then checks against the engine's own source.
+        string raw = ReadRepositoryFile("integrations/stardew/ModEntry.cs");
+        AssertPresent(raw, "Game1.drawHUD()", "the engine routine that draws in this pass");
+        AssertPresent(raw, "Game1.cs:13805", "where the HUD pass begins");
+        AssertPresent(raw, "GetTitleSafeArea", "the rectangle the engine's own HUD anchors to");
+        AssertPresent(raw, "live: not measured", "and that nobody has looked at the frame");
+
+        AssertLinesContain(
+            Path.Combine(DecompiledRelativeRoot(), "StardewValley", "Game1.cs"),
+            new (int Line, string Fragment)[]
+            {
+                (13805, "hooks.OnRendering(RenderSteps.HUD, spriteBatch, gameTime, target_screen)"),
+                (14502, "graphics.GraphicsDevice.Viewport.GetTitleSafeArea()"),
+                (14497, "if (eventUp || farmEvent != null)"),
+            });
+    }
+
+    [Fact]
+    public void TheSlotGateFiresOnACapsuleThatMovedToTheWorldPass()
+    {
+        // FALSIFIER: the same assertion, handed a capsule drawn from the world pass instead. That is the defect the bubble's
+        // own gate exists to prevent run backwards - a status that weather covers and the lightmap darkens.
+        const string moved = "helper.Events.Display.RenderedWorld += this.OnRenderedHud;";
+        string relocated = ReadRepositoryFile("integrations/stardew/ModEntry.cs").Replace(
+            "helper.Events.Display.RenderedHud += this.OnRenderedHud;",
+            moved,
+            StringComparison.Ordinal);
+        relocated.Should().Contain(moved, "the fixture has to actually move the subscription, or the falsifier proves nothing");
+
+        Exception thrown = Assert.ThrowsAny<Exception>(() => AssertCapsuleSlotDeclared("ModEntry.cs", StripLineComments(relocated)));
+        thrown.Message.Should().Contain("RenderedWorld", "the failure names the pass the draw moved to")
+            .And.Contain(ModEntry.CompanionStatusCapsuleSlot, "and the slot the code still declares");
+    }
+
+    [Fact]
+    public void TheTwoDrawSurfacesStayOnTheirOwnPasses()
+    {
+        string mod = StripLineComments(ReadRepositoryFile("integrations/stardew/ModEntry.cs"));
+        string[] display = mod.Split('\n')
+            .Select(line => line.Trim())
+            .Where(line => line.Contains("helper.Events.Display.", StringComparison.Ordinal)
+                && line.Contains("+=", StringComparison.Ordinal))
+            .ToArray();
+
+        display.Should().HaveCount(2, "one subscription per surface, and no third one sneaking in");
+        display.Should().Contain("helper.Events.Display.RenderedWorld += this.OnRenderedWorld;", "the bubble's pass");
+        display.Should().Contain("helper.Events.Display.RenderedHud += this.OnRenderedHud;", "the capsule's pass");
+    }
+
+    [Fact]
+    public void TheHudHandlerHandsTheFrameToTheCapsuleAndNothingElse()
+    {
+        string mod = StripLineComments(ReadRepositoryFile("integrations/stardew/ModEntry.cs"));
+        string handler = MethodBody(mod, "private void OnRenderedHud(");
+
+        AssertPresent(handler, "if (!this.CompanionPresentationMounted) return;", "nothing is drawn on a client that has no companion");
+        AssertPresent(handler, "this.companionStatusCapsule.Draw(", "the frame goes to the capsule");
+        AssertPresent(handler, "e.SpriteBatch", "the batch the engine hands over");
+        AssertPresent(handler, "sceneTransition: Game1.eventUp || Game1.farmEvent is not null", "the cutscene yield, read from the engine");
+        AssertPresent(handler, "menuOpen: Game1.activeClickableMenu is not null", "the menu yield, read from the engine");
+    }
+
+    [Fact]
+    public void TheCapsuleIsMountedOnlyOnThePlayerHostWithACompanionInAWorld()
+    {
+        string mod = StripLineComments(ReadRepositoryFile("integrations/stardew/ModEntry.cs"));
+        string predicate = ExpressionBody(mod, "private bool CompanionPresentationMounted =>");
+
+        AssertPresent(predicate, "this.hostRoleConfigured", "the AI client is not the client a player watches");
+        AssertPresent(predicate, "this.hostFarmhandProvisioner is not null", "a save with no companion has no status to report");
+        AssertPresent(predicate, "Context.IsWorldReady", "a capsule with no world has nothing to be about");
+    }
+
+    [Fact]
+    public void TheCapsuleNeverReadsInput()
+    {
+        string capsule = StripLineComments(ReadRepositoryFile("integrations/stardew/CompanionStatusCapsule.cs"));
+
+        AssertAbsent(capsule, "receiveLeftClick", "the capsule has no hit-testing surface");
+        AssertAbsent(capsule, "receiveKeyPress", "nothing typed belongs to a status dot");
+        AssertAbsent(capsule, "helper.Events.Input", "a draw cannot become an input surface");
+        AssertAbsent(capsule, "performHoverAction", "a read-only overlay cannot hover");
+    }
+
+    [Fact]
+    public void TheCapsuleDoesNoStringWorkPerFrame()
+    {
+        string capsule = StripLineComments(ReadRepositoryFile("integrations/stardew/CompanionStatusCapsule.cs"));
+        string draw = MethodBody(capsule, "internal void Draw(");
+
+        AssertAbsent(draw, "$\"", "a formatted string per frame is an allocation per frame");
+        AssertAbsent(draw, "string.Format", "the same, spelled differently");
+        AssertAbsent(draw, "MeasureString", "measurement happens when the state changes, not when a frame is drawn");
+        AssertPresent(capsule, "private void RefreshCache(", "the one place the sentence and its measurement are decided");
+        AssertPresent(draw, "this.RefreshCache(", "and the draw asks it before painting");
+    }
+
+    [Fact]
+    public void EverySentenceTheCapsuleCanDrawIsRegisteredCopy()
+    {
+        // The population is the folded states crossed with the reasons they can carry - a table, not a sample.
+        int examined = 0;
+        for (int reason = 0; reason < DisplaySurfaces.Length; reason++)
+        {
+            foreach (CompanionDisplay display in new[]
+                     {
+                         CompanionDisplay.Connecting,
+                         CompanionDisplay.WaitingModel,
+                         CompanionDisplay.Idle,
+                         CompanionDisplay.Busy,
+                         CompanionDisplay.Attention,
+                     })
+            {
+                foreach (string locale in new[] { "zh-CN", "en-US" })
+                {
+                    foreach (bool collapsed in new[] { false, true })
+                    {
+                        examined++;
+                        string text = CompanionStatusCopy.Resolve(
+                            display,
+                            DisplaySurfaces[reason],
+                            collapsed,
+                            "艾米",
+                            locale);
+                        text.Should().NotBeNullOrWhiteSpace($"{display} / {DisplaySurfaces[reason]} / {locale}");
+                        System.Text.RegularExpressions.Regex.IsMatch(text, CompanionBubble.MachineTokenPattern)
+                            .Should()
+                            .BeFalse($"a status line must not read a wire code out loud: {text}");
+                        AssertNoneOf(text, DisplaySurfaces, "the reason is matched in code and never printed");
+                    }
+                }
+            }
+        }
+        examined.Should().Be(5 * DisplaySurfaces.Length * 2 * 2, "the whole table was read");
+    }
+
+    // ---------------------------------------------------------------------------------------
+
+    private static string DecompiledRelativeRoot() => @"ref\external\StardewValleyDecompiled\Stardew Valley";
+
+    private static string ReadRepositoryFile(string relativePath) =>
+        File.ReadAllText(Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, RepositoryRelativeRoot, relativePath)));
+
+    /// <summary>Fails when the capsule is not drawn from the HUD pass, naming the pass that was used and the slot declared.</summary>
+    private static void AssertCapsuleSlotDeclared(string path, string source)
+    {
+        string drawn = CapsuleDrawnSlot(source);
+        if (string.Equals(drawn, ModEntry.CompanionStatusCapsuleSlot, StringComparison.Ordinal))
+            return;
+        Assert.Fail(
+            $"{path}: the capsule is drawn from '{drawn}', and the slot declared beside it is '{ModEntry.CompanionStatusCapsuleSlot}'. "
+            + "A status that moves to the world pass is covered by weather and darkened by the lightmap, which is exactly what the "
+            + "engine's HUD pass exists to avoid: name the new relation and its consequence where the slot is declared");
+    }
+
+    private static string CapsuleDrawnSlot(string source)
+    {
+        string[] subscriptions = source.Split('\n')
+            .Select(line => line.Trim())
+            .Where(line => line.Contains("helper.Events.Display.", StringComparison.Ordinal)
+                && line.Contains("+=", StringComparison.Ordinal)
+                && line.Contains("this.OnRenderedHud", StringComparison.Ordinal))
+            .ToArray();
+        if (subscriptions.Length != 1)
+            return $"not_one_draw_site:{subscriptions.Length}";
+        return subscriptions[0].Contains("Display.RenderedHud", StringComparison.Ordinal)
+            ? "engine_hud_pass_above_scene"
+            : $"undeclared_slot:{subscriptions[0]}";
+    }
+
+    private static string StripLineComments(string source) =>
+        string.Join(
+            "\n",
+            source.Split('\n').Select(line =>
+            {
+                int comment = line.IndexOf("//", StringComparison.Ordinal);
+                if (comment < 0) return line;
+                int quotes = line.Take(comment).Count(character => character == '"');
+                return quotes % 2 == 0 ? line[..comment] : line;
+            }));
+
+    /// <summary>
+    /// An expression-bodied member's whole expression, up to its statement terminator.
+    ///
+    /// The predicate this test reads is `=>`-bodied, so a brace-matching reader would hand back the NEXT method's body and
+    /// the assertion would pass on the wrong source - which it did, until this existed.
+    /// </summary>
+    private static string ExpressionBody(string source, string signature)
+    {
+        int start = source.IndexOf(signature, StringComparison.Ordinal);
+        if (start < 0) Assert.Fail($"the source no longer declares '{signature}'");
+        int end = source.IndexOf(';', start);
+        if (end < 0) Assert.Fail($"'{signature}' has no terminator");
+        return source[start..end];
+    }
+
+    private static string MethodBody(string source, string signature)
+    {
+        int start = source.IndexOf(signature, StringComparison.Ordinal);
+        if (start < 0) Assert.Fail($"the source no longer declares '{signature}'");
+        int brace = source.IndexOf('{', start);
+        if (brace < 0) Assert.Fail($"'{signature}' has no body");
+        int depth = 0;
+        for (int index = brace; index < source.Length; index++)
+        {
+            if (source[index] == '{') depth++;
+            else if (source[index] == '}')
+            {
+                depth--;
+                if (depth == 0) return source[brace..(index + 1)];
+            }
+        }
+        Assert.Fail($"'{signature}' has an unterminated body");
+        return string.Empty;
+    }
+
+    private static void AssertPresent(string source, string fragment, string because) =>
+        source.Should().Contain(fragment, because);
+
+    private static void AssertAbsent(string source, string fragment, string because) =>
+        source.Should().NotContain(fragment, because);
+
+    private static void AssertNoneOf(string text, IEnumerable<string> fragments, string because)
+    {
+        foreach (string fragment in fragments)
+        {
+            if (fragment.Length == 0) continue;
+            text.Should().NotContain(fragment, because);
+        }
+    }
+
+    private static void AssertLinesContain(string relativePath, IReadOnlyList<(int Line, string Fragment)> expected)
+    {
+        string[] lines = File.ReadAllLines(Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, RepositoryRelativeRoot, relativePath)));
+        foreach ((int line, string fragment) in expected)
+        {
+            (line >= 1 && line <= lines.Length).Should().BeTrue($"{relativePath} has {lines.Length} lines");
+            lines[line - 1].Should().Contain(fragment, $"{relativePath}:{line} is where this fact lives");
+        }
+    }
+}

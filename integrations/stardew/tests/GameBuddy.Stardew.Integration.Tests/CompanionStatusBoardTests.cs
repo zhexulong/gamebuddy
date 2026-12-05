@@ -1,0 +1,266 @@
+using FluentAssertions;
+using GameBuddy.Stardew;
+using Xunit;
+
+namespace GameBuddy.Stardew.Integration.Tests;
+
+/// <summary>
+/// The companion capsule's brain: two halves of authority, folded into five drawable states.
+///
+/// <para>
+/// WHY THE MERGE IS THE PART THAT NEEDS A TEST. A status surface has one job a player can check without reading code -
+/// "does the dot tell the truth" - and every way it can lie is a rule about precedence and time: a dead process leaving a
+/// green dot behind, a stale frame arriving after a reconnect, a fast turn flickering, a settled companion glowing
+/// forever. Each rule below is one of those lies, asserted as behaviour because the board is pure: it reads no clock, no
+/// font and no engine.
+/// </para>
+/// </summary>
+public sealed class CompanionStatusBoardTests
+{
+    private const long T0 = 10_000;
+
+    [Fact]
+    public void ADroppedPeerOverridesWhateverTheLastFrameClaimed()
+    {
+        CompanionStatusBoard board = new();
+        board.SetConnection(CompanionConnection.Connected, T0);
+        board.TryApplySemantic(Healthy(1, 1, CompanionStatusProtocol.Thinking), T0, out _).Should().BeTrue();
+        board.Tick(T0 + CompanionStatusProtocol.StateDebounceMs);
+        board.Displayed.Should().Be(CompanionDisplay.Busy, "a turn is running");
+
+        board.SetConnection(CompanionConnection.Disconnected, T0 + 1_000);
+        board.Displayed.Should().Be(CompanionDisplay.Attention);
+        board.DisplayedReason.Should().Be(
+            CompanionStatusProtocol.PeerDisconnectedReason,
+            "the half that can be checked locally is the half a pipe cannot lie about");
+    }
+
+    [Fact]
+    public void NoBoundFarmhandIsConnectingAndRetiresTheOldGenerationsFrames()
+    {
+        CompanionStatusBoard board = new();
+        board.SetConnection(CompanionConnection.Connected, T0);
+        board.TryApplySemantic(Healthy(4, 1, CompanionStatusProtocol.Idle), T0, out _).Should().BeTrue();
+        board.Tick(T0 + CompanionStatusProtocol.StateDebounceMs);
+        board.Displayed.Should().Be(CompanionDisplay.Idle);
+
+        board.SetConnection(CompanionConnection.AwaitingFarmhand, T0 + 100);
+        board.Displayed.Should().Be(CompanionDisplay.Connecting, "a farm nobody has joined yet is not an offline companion");
+
+        board.SetConnection(CompanionConnection.Connected, T0 + 200);
+        board.TryApplySemantic(Healthy(4, 2, CompanionStatusProtocol.Idle), T0 + 300, out string reason)
+            .Should()
+            .BeFalse("generation 4 named the connection that just ended");
+        reason.Should().Be("companion_status_stale");
+
+        board.TryApplySemantic(Healthy(5, 1, CompanionStatusProtocol.Thinking), T0 + 300, out _)
+            .Should()
+            .BeTrue("a fresh connection is a fresh generation");
+    }
+
+    [Fact]
+    public void AFramesGenerationAndSequenceAreTheOnlyOrderTheBoardAccepts()
+    {
+        CompanionStatusBoard board = new();
+        board.SetConnection(CompanionConnection.Connected, T0);
+        board.TryApplySemantic(Healthy(2, 5, CompanionStatusProtocol.Idle), T0, out _).Should().BeTrue();
+
+        board.TryApplySemantic(Healthy(2, 5, CompanionStatusProtocol.Thinking), T0 + 1, out string sameSequence)
+            .Should()
+            .BeFalse();
+        sameSequence.Should().Be("companion_status_stale", "a repeated sequence is the past");
+
+        board.TryApplySemantic(Healthy(2, 4, CompanionStatusProtocol.Thinking), T0 + 1, out _)
+            .Should()
+            .BeFalse("an older sequence inside the same generation is the past");
+
+        board.TryApplySemantic(Healthy(1, 99, CompanionStatusProtocol.Thinking), T0 + 1, out _)
+            .Should()
+            .BeFalse("an older generation is the past whatever its sequence says");
+
+        board.TryApplySemantic(Healthy(2, 6, CompanionStatusProtocol.Thinking), T0 + 1, out _)
+            .Should()
+            .BeTrue("the next frame of the current generation is the present");
+    }
+
+    [Fact]
+    public void AFrameIsRefusedWhileThePhysicalHalfSaysNobodyIsConnected()
+    {
+        CompanionStatusBoard board = new();
+        board.TryApplySemantic(Healthy(1, 1, CompanionStatusProtocol.Idle), T0, out string reason).Should().BeFalse();
+        reason.Should().Be("companion_status_peer_absent");
+        board.Displayed.Should().Be(CompanionDisplay.Connecting);
+    }
+
+    [Fact]
+    public void AStateMustHoldThroughTheDebounceBeforeItIsDrawn()
+    {
+        CompanionStatusBoard board = new();
+        board.SetConnection(CompanionConnection.Connected, T0);
+        board.TryApplySemantic(Healthy(1, 1, CompanionStatusProtocol.WaitingModel), T0, out _);
+        board.Tick(T0 + CompanionStatusProtocol.StateDebounceMs - 1);
+        board.Displayed.Should().Be(CompanionDisplay.Connecting, "nothing has been stable long enough to draw yet");
+
+        board.Tick(T0 + CompanionStatusProtocol.StateDebounceMs);
+        board.Displayed.Should().Be(CompanionDisplay.WaitingModel);
+    }
+
+    [Fact]
+    public void ABusyStateIsDrawnForItsMinimumDwellEvenWhenTheNextStateArrivesAtOnce()
+    {
+        CompanionStatusBoard board = new();
+        board.SetConnection(CompanionConnection.Connected, T0);
+        board.TryApplySemantic(Healthy(1, 1, CompanionStatusProtocol.Thinking), T0, out _);
+        board.Tick(T0 + CompanionStatusProtocol.StateDebounceMs);
+        board.Displayed.Should().Be(CompanionDisplay.Busy);
+        long busySince = T0 + CompanionStatusProtocol.StateDebounceMs;
+
+        board.TryApplySemantic(Healthy(1, 2, CompanionStatusProtocol.Idle), busySince, out _);
+        board.Tick(busySince + CompanionStatusProtocol.MinimumBusyDwellMs - 1);
+        board.Displayed.Should().Be(
+            CompanionDisplay.Busy,
+            "thinking and acting alternate many times inside one turn, and a dot that changes with them is worse than silence");
+
+        board.Tick(busySince + CompanionStatusProtocol.MinimumBusyDwellMs);
+        board.Displayed.Should().Be(CompanionDisplay.Idle);
+    }
+
+    [Fact]
+    public void ASteadyIdleStateFoldsDownToHerNameAndUnfoldsWhenSheIsBusy()
+    {
+        CompanionStatusBoard board = new();
+        board.SetConnection(CompanionConnection.Connected, T0);
+        board.TryApplySemantic(Healthy(1, 1, CompanionStatusProtocol.Idle), T0, out _);
+        board.Tick(T0 + CompanionStatusProtocol.StateDebounceMs);
+        long idleSince = T0 + CompanionStatusProtocol.StateDebounceMs;
+        board.IsCollapsed(idleSince).Should().BeFalse("a just-settled companion still says what she is doing");
+
+        board.IsCollapsed(idleSince + CompanionStatusProtocol.IdleCollapseMs - 1).Should().BeFalse();
+        board.IsCollapsed(idleSince + CompanionStatusProtocol.IdleCollapseMs).Should().BeTrue(
+            "a capsule that stays fully readable forever is a capsule a player stops reading");
+
+        board.TryApplySemantic(Healthy(1, 2, CompanionStatusProtocol.Thinking), idleSince + 5_000, out _);
+        board.Tick(idleSince + 5_000 + CompanionStatusProtocol.StateDebounceMs);
+        board.IsCollapsed(idleSince + 5_000 + CompanionStatusProtocol.StateDebounceMs).Should().BeFalse(
+            "collapsing is idle's alone");
+    }
+
+    [Fact]
+    public void AConnectedCompanionThatStopsRefreshingHerStateStopsBeingDrawnAsBusy()
+    {
+        CompanionStatusBoard board = new();
+        board.SetConnection(CompanionConnection.Connected, T0);
+        board.TryApplySemantic(Healthy(1, 1, CompanionStatusProtocol.Thinking), T0, out _);
+        board.Tick(T0 + CompanionStatusProtocol.StateDebounceMs);
+        board.Displayed.Should().Be(CompanionDisplay.Busy);
+
+        board.Tick(T0 + CompanionStatusProtocol.DefaultStateLifetimeMs + CompanionStatusProtocol.StateDebounceMs);
+        board.Displayed.Should().Be(CompanionDisplay.Attention);
+        board.DisplayedReason.Should().Be(CompanionStatusProtocol.StaleHeartbeatReason);
+    }
+
+    [Fact]
+    public void AnIdleCompanionIsNotAccusedOfStalenessForStandingStill()
+    {
+        CompanionStatusBoard board = new();
+        board.SetConnection(CompanionConnection.Connected, T0);
+        board.TryApplySemantic(Healthy(1, 1, CompanionStatusProtocol.Idle), T0, out _);
+        board.Tick(T0 + CompanionStatusProtocol.StateDebounceMs);
+
+        board.Tick(T0 + CompanionStatusProtocol.DefaultStateLifetimeMs * 10);
+        board.Displayed.Should().Be(
+            CompanionDisplay.Idle,
+            "silence between turns is her resting, and the next turn is the world's to ask for");
+    }
+
+    [Fact]
+    public void TheFramesOwnLifetimeDecidesWhenItsStateStopsBeingAFact()
+    {
+        CompanionStatusBoard board = new();
+        board.SetConnection(CompanionConnection.Connected, T0);
+        board.TryApplySemantic(
+            new CompanionStatusMessage(1, 1, CompanionStatusProtocol.Thinking, string.Empty, 3_000),
+            T0,
+            out _);
+        board.Tick(T0 + CompanionStatusProtocol.StateDebounceMs);
+        board.Displayed.Should().Be(CompanionDisplay.Busy);
+
+        board.Tick(T0 + 3_000);
+        board.Displayed.Should().Be(
+            CompanionDisplay.Busy,
+            "the state is a fact up to and including its own lifetime");
+        board.Tick(T0 + 3_001);
+        board.Displayed.Should().Be(CompanionDisplay.Attention, "past it, the capsule stops claiming to know");
+    }
+
+    [Fact]
+    public void AnAttentionStateNeedsNoSettleWindow()
+    {
+        CompanionStatusBoard board = new();
+        board.SetConnection(CompanionConnection.Connected, T0);
+        board.TryApplySemantic(Healthy(1, 1, CompanionStatusProtocol.Idle), T0, out _);
+        board.Tick(T0 + CompanionStatusProtocol.StateDebounceMs);
+
+        board.TryApplySemantic(
+            new CompanionStatusMessage(1, 2, CompanionStatusProtocol.ProviderError, CompanionStatusProtocol.ProviderErrorReason, 20_000),
+            T0 + 500,
+            out _);
+        board.Displayed.Should().Be(
+            CompanionDisplay.Attention,
+            "a red dot that waited for a debounce would be a dot that lied for the debounce");
+    }
+
+    [Theory]
+    [InlineData(CompanionStatusProtocol.ProviderError, "", "companion_status_reason_mismatch")]
+    [InlineData(CompanionStatusProtocol.Terminated, CompanionStatusProtocol.ProviderErrorReason, "companion_status_reason_mismatch")]
+    [InlineData(CompanionStatusProtocol.Idle, CompanionStatusProtocol.TerminatedReason, "companion_status_reason_mismatch")]
+    [InlineData("busy", "", "companion_status_unknown_state")]
+    [InlineData("", "", "companion_status_unknown_state")]
+    public void TheStateAndItsReasonAreOneCheckedFact(string state, string reasonKey, string expected)
+    {
+        CompanionStatusMessage message = new(1, 1, state, reasonKey, 1_000);
+        CompanionStatusProtocol.IsWellFormed(message, out string reasonCode).Should().BeFalse();
+        reasonCode.Should().Be(expected);
+    }
+
+    [Theory]
+    [InlineData(CompanionStatusProtocol.WaitingModel, "")]
+    [InlineData(CompanionStatusProtocol.Thinking, "")]
+    [InlineData(CompanionStatusProtocol.Acting, "")]
+    [InlineData(CompanionStatusProtocol.Idle, "")]
+    [InlineData(CompanionStatusProtocol.ProviderError, CompanionStatusProtocol.ProviderErrorReason)]
+    [InlineData(CompanionStatusProtocol.Terminated, CompanionStatusProtocol.TerminatedReason)]
+    public void EveryProducedStateIsOneTheFrameAccepts(string state, string reasonKey)
+    {
+        CompanionStatusProtocol.IsWellFormed(new CompanionStatusMessage(1, 1, state, reasonKey, 1_000), out _)
+            .Should()
+            .BeTrue();
+        CompanionStatusProtocol.IsState(state).Should().BeTrue();
+    }
+
+    [Fact]
+    public void ALifetimeOutsideItsOwnBoundIsNotAFrame()
+    {
+        CompanionStatusProtocol.IsWellFormed(
+            new CompanionStatusMessage(1, 1, CompanionStatusProtocol.Idle, string.Empty, CompanionStatusProtocol.MaximumTtlMs + 1),
+            out string reason).Should().BeFalse();
+        reason.Should().Be("companion_status_ttl_out_of_range");
+
+        CompanionStatusProtocol.IsWellFormed(
+            new CompanionStatusMessage(1, 1, CompanionStatusProtocol.Idle, string.Empty, -1),
+            out _).Should().BeFalse();
+    }
+
+    /// <summary>One frame the Host's own presenter produces, with the generation the bridge stamps on it.</summary>
+    private static CompanionStatusMessage Healthy(long generation, long sequence, string state) =>
+        new(
+            generation,
+            sequence,
+            state,
+            state == CompanionStatusProtocol.ProviderError
+                ? CompanionStatusProtocol.ProviderErrorReason
+                : state == CompanionStatusProtocol.Terminated
+                    ? CompanionStatusProtocol.TerminatedReason
+                    : string.Empty,
+            CompanionStatusProtocol.DefaultStateLifetimeMs);
+}

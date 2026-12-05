@@ -6,6 +6,7 @@ import { createLiveSourceAttester } from "./companion-live-source-attestation.js
 import { CompanionLoop } from "./companion-loop.js";
 import {
   createFarmhandCompanionPresentationPort,
+  createFarmhandCompanionStatusPresenter,
   createFarmhandPresentationEpochAdmission,
   createFarmhandSystemNoticePresenter,
   type FarmhandPresentationBridge,
@@ -49,6 +50,7 @@ function isFarmhandPresentationBridge(value: unknown): value is FarmhandPresenta
   if (
     typeof bridge.presentCompanionText !== "function" ||
     typeof bridge.presentSystemNotice !== "function" ||
+    typeof bridge.pushCompanionStatus !== "function" ||
     typeof bridge.state !== "object" ||
     bridge.state === null
   )
@@ -259,6 +261,7 @@ async function composePreview(
   // preview presentation port; it cannot mint a voice/control channel.
   host.attachVoiceStopper(async () => undefined);
   host.attachSystemNoticePresenter(createFarmhandSystemNoticePresenter(presentation), presentationLocale);
+  host.attachCompanionStatusPresenter(createFarmhandCompanionStatusPresenter(presentation));
   host.acceptInitialFacts(launch.initialFacts);
   const state = { closed: false, identity: config.identity };
   let closePromise: Promise<void> | undefined;

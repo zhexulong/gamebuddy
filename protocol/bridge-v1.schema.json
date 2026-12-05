@@ -54,6 +54,7 @@
         "cancel_request",
         "companion_presentation_request",
         "system_notice_request",
+        "companion_status_request",
         "farmhand_action_policy_request",
         "system_notice_receipt",
         "companion_presentation_receipt",
@@ -434,6 +435,22 @@
         "properties": {
           "payload": {
             "$ref": "#/$defs/systemNoticeRequest"
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "type": {
+            "const": "companion_status_request"
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "payload": {
+            "$ref": "#/$defs/companionStatusRequest"
           }
         }
       }
@@ -7893,6 +7910,48 @@
         }
       }
     },
+    "companionStatusRequest": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "statusId",
+        "sequence",
+        "state",
+        "reasonKey",
+        "ttlMs"
+      ],
+      "properties": {
+        "statusId": {
+          "$ref": "#/$defs/opaqueId"
+        },
+        "sequence": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "state": {
+          "enum": [
+            "waiting_model",
+            "thinking",
+            "acting",
+            "idle",
+            "provider_error",
+            "terminated"
+          ]
+        },
+        "reasonKey": {
+          "enum": [
+            "",
+            "provider_error",
+            "run_terminated"
+          ]
+        },
+        "ttlMs": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 60000
+        }
+      }
+    },
     "systemNoticeRequest": {
       "type": "object",
       "additionalProperties": false,
@@ -7911,8 +7970,12 @@
             "system.stop.active_turn_cancelled",
             "system.stop.queued_turn_cancelled",
             "system.stop.no_active_turn",
+            "system.player_input.not_delivered",
+            "system.player_input.run_ended",
+            "system.player_input.session_closed",
             "system.provider.waiting",
-            "system.provider.unavailable"
+            "system.provider.unavailable",
+            "system.provider.terminated"
           ]
         },
         "text": {

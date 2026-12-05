@@ -3,7 +3,7 @@ import { createCompanionLiveEvidenceArtifact } from "./companion-live-evidence-a
 import { createLiveSourceAttester } from "./companion-live-source-attestation.js";
 import type { CompanionLoop } from "./companion-loop.js";
 import type { FarmhandPresentationBridge } from "./farmhand-companion-presentation.js";
-import { createFarmhandSystemNoticePresenter } from "./farmhand-companion-presentation.js";
+import { createFarmhandCompanionStatusPresenter, createFarmhandSystemNoticePresenter } from "./farmhand-companion-presentation.js";
 import type { CompanionHostService } from "./host-service.js";
 import { GameTurnLineageTracker } from "./host-service.js";
 import {
@@ -109,6 +109,7 @@ function isPresentationBridge(value: unknown): value is FarmhandPresentationBrid
   if (
     typeof bridge.presentCompanionText !== "function" ||
     typeof bridge.presentSystemNotice !== "function" ||
+    typeof bridge.pushCompanionStatus !== "function" ||
     typeof bridge.state !== "object" ||
     bridge.state === null
   )
@@ -161,6 +162,7 @@ async function composePreview(
   loop.attachTurnObserver(host);
   host.attachVoiceStopper(async () => undefined);
   host.attachSystemNoticePresenter(createFarmhandSystemNoticePresenter(presentation), locale);
+  host.attachCompanionStatusPresenter(createFarmhandCompanionStatusPresenter(presentation));
   host.acceptInitialFacts(launch.initialFacts);
   let closePromise: Promise<void> | undefined;
   const preview = Object.freeze({

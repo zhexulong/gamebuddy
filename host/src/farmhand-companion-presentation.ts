@@ -3,12 +3,15 @@ import { stripInlineAudioTags } from "./companion-speech-dehydration.js";
 import type { CompanionTextPort, GameCompanionTextExpression, PresentationCommitAdmission } from "./presentation.js";
 import { RUN_SPAN_NAMES, type RunTrace } from "./run-trace.js";
 import type { SystemNotice } from "./system-notices.js";
+import type { CompanionStatusRequest } from "./protocol.js";
 
 /** Adapter-owned narrow surface needed for Farmhand native text presentation. */
 export type FarmhandPresentationBridge = Readonly<{
   state: Readonly<{ snapshot: Readonly<{ revision: number }> | null }>;
   presentCompanionText(request: Readonly<Record<string, unknown>>): Promise<void>;
   presentSystemNotice(request: Readonly<Record<string, unknown>>): Promise<void>;
+  /** One-way companion activity push; false when there is no live authenticated bridge. */
+  pushCompanionStatus(request: CompanionStatusRequest): boolean;
 }>;
 
 /** Host-owned interruption epoch proof for the Farmhand presentation surface. */
@@ -71,6 +74,19 @@ export function createFarmhandSystemNoticePresenter(
       locale: notice.locale,
     });
   };
+}
+
+/**
+ * The semantic half of the in-game companion capsule: one narrow push per state change.
+ *
+ * The Mod derives the physical half (`connecting` / `disconnected`) from the lobby itself, so nothing here ever claims
+ * either of those - a pipe cannot report its own owner's death. What this adds is the only thing the Host knows and the
+ * game does not: whether she is waiting for the model, thinking, acting, offline or done for this run.
+ */
+export function createFarmhandCompanionStatusPresenter(
+  bridge: FarmhandPresentationBridge,
+): (status: CompanionStatusRequest) => boolean {
+  return (status) => bridge.pushCompanionStatus(status);
 }
 
 export const DEFAULT_PRESENTATION_MIN_INTERVAL_MS = 1_200;

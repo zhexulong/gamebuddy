@@ -58,6 +58,10 @@ internal sealed class BridgeSession : IBodyProgramAdmissionTransport
     // System notices are separate from model expressions but retain the same
     // terminal-before-native-send rule so transport replay cannot duplicate chat.
     private readonly Dictionary<string, IdempotentSystemNotice> systemNotices = new(StringComparer.Ordinal);
+    // Companion status frames are ordered per authenticated generation, and an accepted frame is remembered by its own
+    // identity so a transport replay is answered with the same receipt rather than being relayed to the player twice.
+    private readonly Dictionary<string, IdempotentCompanionStatus> companionStatuses = new(StringComparer.Ordinal);
+    private readonly Dictionary<long, long> companionStatusSequence = new();
     private readonly Dictionary<string, string> pendingPlayerControls = new(StringComparer.Ordinal);
     // Cancel identities survive re-authentication exactly like idempotency
     // records: a duplicate or stale bridge cancel can never settle a different
@@ -1414,35 +1418,78 @@ string? bodyProgramUnavailableReason = null,
         return true;
     }
 
+    /// <summary>
+    /// Validates, orders and relays one companion status frame, or names why it is not a fact.
+    ///
+    /// <para>
+    /// THREE RULES, EACH ABLE TO REFUSE ON ITS OWN. The frame must be well formed against the closed state/reason
+    /// vocabulary the Player Host also enforces; its identity must be idempotent, so a transport replay is answered with
+    /// the receipt the first delivery produced instead of being relayed again; and its sequence must advance inside the
+    /// authenticated generation it arrived on, so a frame that overtakes an older one cannot draw the past.
+    /// </para>
+    /// </summary>
+    internal bool TryPresentCompanionStatus(
+        long generation,
+        BridgeEnvelope<BridgeCompanionStatusRequest>? envelope,
+        Func<BridgeCompanionStatusRequest, long, bool> present,
+        out string reasonCode)
+    {
+        if (!IsAuthenticated(generation, out reasonCode) || !IsValidEnvelope(envelope, "companion_status_request", out reasonCode)) return false;
+        BridgeCompanionStatusRequest request = envelope!.Payload;
+        string fingerprint = $"{request.Sequence}\n{request.State}\n{request.ReasonKey}\n{request.TtlMs}";
+        if (this.companionStatuses.TryGetValue(request.StatusId, out IdempotentCompanionStatus? existing))
+        {
+            if (existing.Fingerprint != fingerprint) { reasonCode = "companion_status_conflict"; return false; }
+            // A replay already reached the player under this identity, so it is answered as done rather than relayed
+            // twice - and an identity whose first delivery failed keeps that failure, exactly as the notice ledger does.
+            reasonCode = existing.ReasonCode;
+            return existing.ReasonCode == "accepted";
+        }
+        if (!BridgeProtocol.IsOpaqueId(request.StatusId)
+            || request.Sequence < 1
+            || !CompanionStatusProtocol.IsWellFormed(
+                new CompanionStatusMessage(generation, request.Sequence, request.State, request.ReasonKey, request.TtlMs),
+                out reasonCode))
+        { return false; }
+        if (this.companionStatusSequence.TryGetValue(generation, out long lastSequence) && request.Sequence <= lastSequence)
+        { reasonCode = "companion_status_out_of_order"; return false; }
+        this.companionStatuses.Add(request.StatusId, new(fingerprint, "companion_status_relay_failed"));
+        try
+        {
+            if (!present(request, generation))
+            {
+                this.companionStatuses[request.StatusId] = new(fingerprint, "companion_status_relay_unavailable");
+                reasonCode = "companion_status_relay_unavailable";
+                return false;
+            }
+        }
+        catch
+        {
+            reasonCode = "companion_status_relay_failed";
+            return false;
+        }
+        this.companionStatusSequence[generation] = request.Sequence;
+        this.companionStatuses[request.StatusId] = new(fingerprint, "accepted");
+        reasonCode = "accepted";
+        return true;
+    }
+
+    /// <summary>
+    /// Whether an arriving line is the exact copy this build draws for its key, in the locale the player is reading.
+    ///
+    /// The table itself is <see cref="SystemNoticeCopy"/>, so the key set this accepts is the set a test can cross with
+    /// the language-neutral schema - and a Host build whose words drifted produces a refused frame instead of arbitrary
+    /// text in a chat every farmhand reads.
+    /// </summary>
     private static bool IsValidSystemNoticeCopy(BridgeSystemNoticeRequest request, string locale)
     {
         if (string.IsNullOrWhiteSpace(request.Text) || request.Text.Length > 256 || request.Locale != locale)
             return false;
-        bool simplifiedChinesePreview = locale.Equals("zh-CN", StringComparison.Ordinal);
-        return request.Key switch
-        {
-            "system.stop.active_turn_cancelled" => request.Text == (simplifiedChinesePreview ? "已停止生成。" : "Generation stopped."),
-            "system.stop.queued_turn_cancelled" => request.Text == (simplifiedChinesePreview ? "已停止生成。" : "Generation stopped."),
-            "system.stop.no_active_turn" => request.Text == (simplifiedChinesePreview ? "当前没有正在生成的回复。" : "No reply is currently being generated."),
-            "system.provider.waiting" => request.Text == (simplifiedChinesePreview ? "已连上游戏，正在等待模型服务…" : "Connected. Waiting for the provider…"),
-            // The one key whose copy the Mod cannot know in advance: the tail is the provider's own words, which
-            // the Host bounds and redacts before it ever reaches the wire. What the game thread still refuses is
-            // everything that made the other keys checkable: an unregistered sentence, a foreign locale, an empty
-            // or over-long body, and any control character - so a "line" can never become two lines or a terminal
-            // control sequence in a chat every farmhand reads.
-            "system.provider.unavailable" => IsRegisteredProviderLine(
+        if (request.Key == SystemNoticeCopy.ProviderUnavailable)
+            return SystemNoticeCopy.IsRegisteredProviderLine(
                 request.Text,
-                simplifiedChinesePreview ? "模型服务暂时用不了：" : "The provider can't answer: "),
-            _ => false,
-        };
-    }
-
-    private static bool IsRegisteredProviderLine(string text, string prefix)
-    {
-        if (!text.StartsWith(prefix, StringComparison.Ordinal) || text.Length == prefix.Length) return false;
-        for (int index = prefix.Length; index < text.Length; index++)
-            if (char.IsControl(text[index])) return false;
-        return true;
+                SystemNoticeCopy.ProviderUnavailablePrefix(locale));
+        return SystemNoticeCopy.TryResolve(request.Key, locale, out string expected) && request.Text == expected;
     }
 
     internal bool TryCancel(long generation, BridgeEnvelope<BridgeCancelRequest>? envelope, out BridgeEnvelope<BridgeReceipt>? response, out string reasonCode)
@@ -1890,6 +1937,7 @@ string? bodyProgramUnavailableReason = null,
 internal sealed record IdempotentExecution(string Fingerprint, string RequestId, string ActionId);
 internal sealed record IdempotentPresentation(string Fingerprint, BridgeCompanionPresentationReceipt? Receipt, string ReasonCode);
 internal sealed record IdempotentSystemNotice(string Fingerprint, BridgeSystemNoticeReceipt? Receipt, string ReasonCode);
+internal sealed record IdempotentCompanionStatus(string Fingerprint, string ReasonCode);
 internal sealed record BridgeHello(string Token);
 internal sealed record BridgeHelloAck(
     string SessionId,
@@ -1923,6 +1971,17 @@ internal sealed record BridgeCompanionPresentationRequest(string ExpressionId, s
 internal sealed record BridgeCompanionPresentationReceipt(string ExpressionId, long PresentationEpoch);
 internal sealed record BridgeSystemNoticeRequest(string NoticeId, string Key, string Text, string Locale);
 internal sealed record BridgeSystemNoticeReceipt(string NoticeId, long Revision);
+/// <summary>
+/// One companion activity frame: the narrowest shape a status dot needs.
+///
+/// <para>
+/// No action name, no tile, no coordinate and no error text - the panel that draws it is a corner of a player's farm, and
+/// anything richer than this would be this Mod publishing the Host's internals onto a screen that cannot use them. The
+/// generation is NOT here: it is the authenticated bridge's own value, stamped by the Mod when it relays the frame, so a
+/// receiver can refuse a frame left over from a connection that has since ended.
+/// </para>
+/// </summary>
+internal sealed record BridgeCompanionStatusRequest(string StatusId, long Sequence, string State, string ReasonKey, int TtlMs);
 internal sealed record BridgePlayerControlReceipt(string ControlId, string SourceEventId, string Status);
 internal sealed record BridgeLifecycle(string State, string ReasonCode);
 

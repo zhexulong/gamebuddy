@@ -278,6 +278,83 @@ test("the same empty answer is caught with the Game presenter installed, which i
   service.close();
 });
 
+test("the ending is said in the game, once, and the capsule's last state is the ending", async () => {
+  const adapter = eventHarness();
+  const scripted = scriptedSession(["empty"]);
+  const loop = new CompanionLoop(scripted.session as never);
+  const service = new CompanionHostService(loop, adapter.events as never);
+  const notices: { key: string; text: string }[] = [];
+  const statuses: { state: string; reasonKey: string; sequence: number }[] = [];
+  service.attachSystemNoticePresenter(async (notice) => {
+    notices.push({ key: notice.key, text: notice.text });
+  }, "zh-CN");
+  service.attachCompanionStatusPresenter((status) => {
+    statuses.push({ state: status.state, reasonKey: status.reasonKey, sequence: status.sequence });
+    return true;
+  });
+
+  await assert.rejects(
+    service.acceptPlayerInput({ sourceEventId: "source_terminated_notice", text: "去农场看看。", locale: "zh-CN" }),
+    /provider_empty_completion/,
+  );
+
+  const terminated = notices.filter((notice) => notice.key === "system.provider.terminated");
+  assert.equal(terminated.length, 1, "one ending is one line: a repeated notice reads as a companion still failing");
+  assert.match(terminated[0]!.text, /这一轮已经结束/u, "the line says the run is over in the player's own language");
+  assert.doesNotMatch(
+    terminated[0]!.text,
+    /provider_empty_completion|[a-z]+_[a-z]+/u,
+    "and never the wire code the artifact carries",
+  );
+  assert.equal(
+    statuses.at(-1)?.state,
+    "terminated",
+    "the capsule's last semantic state is the ending, not a stale `thinking`",
+  );
+  assert.equal(statuses.at(-1)?.reasonKey, "run_terminated");
+  assert.ok(
+    statuses.some((status) => status.state === "thinking"),
+    "and the turn that produced the empty answers was drawn as busy while it ran",
+  );
+  assert.deepEqual(
+    statuses.map((status) => status.sequence),
+    statuses.map((_, index) => index + 1),
+    "one monotonic sequence for the whole session, so a receiver can order every frame it gets",
+  );
+
+  service.close();
+});
+
+test("a turn that answered settles the capsule back to idle", async () => {
+  const adapter = eventHarness();
+  const scripted = scriptedSession(["text"]);
+  const loop = new CompanionLoop(scripted.session as never);
+  const service = new CompanionHostService(loop, adapter.events as never);
+  const states: string[] = [];
+  service.attachCompanionStatusPresenter((status) => {
+    states.push(status.state);
+    return true;
+  });
+
+  assert.deepEqual(await service.acceptPlayerInput({ sourceEventId: "source_idle", text: "在吗？", locale: "zh-CN" }), {
+    accepted: true,
+    turnOutcome: "completed",
+  });
+
+  // THE PROPERTY, NOT THE TIMELINE: the pump may owe a follow-up turn that is still running when this call returns, so
+  // the tail of the sequence is not this turn's. What must hold is that ONE turn was opened as busy and closed as
+  // settled - the pairing no reader could get from silence.
+  const busyIndex = states.indexOf("thinking");
+  assert.notEqual(busyIndex, -1, "the turn itself was drawn as busy");
+  assert.equal(
+    states[busyIndex + 1],
+    "idle",
+    `the turn that returned settles the capsule: ${JSON.stringify(states)}`,
+  );
+
+  service.close();
+});
+
 test("a provider refusal is not an empty completion and keeps its own path", async () => {
   const { scripted, service, input } = harness(["error"]);
 

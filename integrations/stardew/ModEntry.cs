@@ -166,6 +166,15 @@ public sealed partial class ModEntry : Mod
 
     // Presentation only: a client shows the companion's lines it has heard about, and forgets them on their own clock.
     private readonly CompanionBubbleBoard companionBubbles = new();
+    private readonly CompanionStatusBoard companionStatus = new();
+    private readonly CompanionStatusCapsule companionStatusCapsule = new();
+    private readonly CompanionConversationLog companionConversation = new();
+    private readonly CompanionDrawerState companionDrawer = new();
+    private CompanionDrawerMenu? companionDrawerMenu;
+    private bool companionPresentationFailureLogged;
+    private CompanionConnection companionPeerConnection = CompanionConnection.AwaitingFarmhand;
+    private long companionBoundFarmhandId;
+    private bool companionPeerSeenConnected;
     private StardewSalientEventHooks? salientEventHooks;
     private NpcDialoguePager? npcDialoguePager;
     private ModalTransitionObserver? modalTransitionObserver;
@@ -218,10 +227,16 @@ public sealed partial class ModEntry : Mod
         helper.Events.GameLoop.Saved += this.OnSaved;
         helper.Events.GameLoop.ReturnedToTitle += this.OnReturnedToTitle;
         helper.Events.Multiplayer.ModMessageReceived += this.OnModMessageReceived;
+        helper.Events.Multiplayer.PeerConnected += this.OnPeerConnected;
+        helper.Events.Multiplayer.PeerDisconnected += this.OnPeerDisconnected;
         helper.Events.Display.RenderedWorld += this.OnRenderedWorld;
+        helper.Events.Display.RenderedHud += this.OnRenderedHud;
         // The declared slot travels into the Mod's own log: the draw site is an event subscription, so nothing in a live
         // run's log would otherwise say which engine passes a companion line is drawn over (see CompanionBubbleSlot).
         this.Monitor.Log($"[companion-bubble] slot={CompanionBubbleSlot}", LogLevel.Trace);
+        // The capsule declares its own slot beside its own subscription; it is a different pass on purpose, and a run's log
+        // has to be able to tell which of the two drew a frame.
+        this.Monitor.Log($"[companion-capsule] slot={CompanionStatusCapsuleSlot}", LogLevel.Trace);
 
         helper.ConsoleCommands.Add("gamebuddy_farmhands", "List authoritative local-co-op player and Farmhand identities without changing game state.", this.FarmhandsCommand);
         helper.ConsoleCommands.Add("gamebuddy_status", "Print the configured AI Farmhand's authoritative snapshot on its local screen.", this.StatusCommand);
@@ -731,7 +746,9 @@ public sealed partial class ModEntry : Mod
     {
         if (!NativeChatIngressPolicy.CanPublishStopAll(this.nativeChatObservationInstalled, this.nativeChatStopCommandRegistered))
         {
-            chat.addErrorMessage("GameBuddy player control is unavailable.");
+            chat.addErrorMessage(PlayerInteractionNotice.Resolve(
+                PlayerInteractionNotice.DeliveryUnavailable,
+                NativeChatPresentationPolicy.CurrentBcp47Locale()));
             return;
         }
         if (!NativeChatIngressPolicy.IsBareStopCommand(command))
@@ -739,7 +756,8 @@ public sealed partial class ModEntry : Mod
             chat.addErrorMessage("Usage: /stop");
             return;
         }
-        this.PublishNativeChat(PlayerControlProtocol.StopAll, null, chat);
+        string? refusal = this.PublishNativeChat(PlayerControlProtocol.StopAll, null);
+        if (refusal is not null) this.ShowInteractionNotice(refusal);
     }
 
     // Harmony binds ordinary postfix parameters by the target's parameter
@@ -779,71 +797,89 @@ public sealed partial class ModEntry : Mod
         }
         if (classification != NativeChatIngressTextClassification.Ordinary)
             return;
-        this.PublishNativeChat(PlayerControlProtocol.PlayerInput, text, null);
+        // THE LINE THE PLAYER WROTE IS NOT A DELIVERY. This used to publish with a null chat box, so every refusal below
+        // reached `chat?.addErrorMessage` and did nothing: the player typed, the chat box cleared the text, and the only
+        // thing that came back was silence. The refusal is now returned and SAID, and the same text is what the drawer's
+        // draft promise protects.
+        string? refusal = this.PublishNativeChat(PlayerControlProtocol.PlayerInput, text);
+        if (refusal is not null)
+        {
+            this.ShowInteractionNotice(refusal);
+            return;
+        }
+        this.companionConversation.Append(CompanionSpeaker.Player, text, CompanionBubbleNowMs());
     }
 
-    private void PublishNativeChat(string kind, string? text, ChatBox? chat)
+    /// <summary>
+    /// Addresses the bound companion's Farmhand screen with one control message, or names why this Mod refused to.
+    ///
+    /// <para>
+    /// The return value is the whole point: every branch that could not address a peer used to have nowhere to say so.
+    /// `null` means the message was handed to SMAPI's transport for the exact bound peer, and a member of
+    /// <see cref="PlayerInteractionNotice"/> means it was not, and why - which the caller turns into one sentence the
+    /// player reads.
+    /// </para>
+    /// </summary>
+    private string? PublishNativeChat(string kind, string? text)
     {
         if (kind == PlayerControlProtocol.PlayerInput && (string.IsNullOrWhiteSpace(text) || text.Length > PlayerControlProtocol.MaximumTextLength))
         {
             this.MonitorNativeChatIngress("player_input_invalid_after_classification");
-            return;
+            return PlayerInteractionNotice.DeliveryUnavailable;
         }
-        if (!Context.IsWorldReady || Game1.player is null || !Game1.IsMasterGame || this.hostFarmhandProvisioner is null)
+        if (!Context.IsWorldReady || Game1.player is null || !Game1.IsMasterGame)
         {
             this.MonitorNativeChatIngress("dispatch_world_or_host_unavailable");
-            chat?.addErrorMessage("GameBuddy player control is unavailable in this world.");
-            return;
+            return PlayerInteractionNotice.WorldNotReady;
         }
-        FarmhandBindingStore bindings;
-        try { bindings = this.Helper.Data.ReadSaveData<FarmhandBindingStore>(FarmhandProvisioningProtocol.SaveDataKey) ?? new FarmhandBindingStore(); }
-        catch
+        if (this.hostFarmhandProvisioner is null)
         {
-            this.MonitorNativeChatIngress("dispatch_binding_store_unavailable");
-            chat?.addErrorMessage("GameBuddy player control binding is unavailable.");
-            return;
+            this.MonitorNativeChatIngress("dispatch_host_role_unavailable");
+            return PlayerInteractionNotice.HostRoleUnavailable;
         }
-        string saveId = Game1.uniqueIDForThisGame.ToString();
-        string worldId = Game1.MasterPlayer.UniqueMultiplayerID.ToString();
-        FarmhandBinding[] matches = bindings.Bindings.Where(binding => binding.SaveId == saveId && binding.WorldId == worldId).ToArray();
-        if (matches.Length != 1 || !long.TryParse(matches[0].FarmhandId.ToString(), out long farmhandId))
+        if (!this.TryReadBoundCompanion(out FarmhandBinding binding))
         {
             this.MonitorNativeChatIngress("dispatch_bound_farmhand_unavailable");
-            chat?.addErrorMessage("GameBuddy has no uniquely bound connected Farmhand.");
-            return;
+            return PlayerInteractionNotice.BindingUnavailable;
         }
+        long farmhandId = binding.FarmhandId;
         IMultiplayerPeer? peer = this.Helper.Multiplayer.GetConnectedPlayer(farmhandId);
+        if (peer is null)
+        {
+            this.MonitorNativeChatIngress("dispatch_bound_farmhand_not_connected");
+            return PlayerInteractionNotice.FarmhandNotConnected;
+        }
         if (!NativeChatIngressPolicy.CanRoutePlayerControlToBoundFarmhand(
-            peer is not null,
-            peer?.HasSmapi == true,
-            peer?.HasSmapi == true ? peer.Mods.Select(mod => mod.ID) : null,
+            peerExists: true,
+            peer.HasSmapi,
+            peer.HasSmapi ? peer.Mods.Select(mod => mod.ID) : null,
             this.ModManifest.UniqueID))
         {
             // SendMessage silently filters out vanilla or non-target-mod peers;
             // declare that fixed condition rather than recording an attempt that
             // no remote Farmhand can receive.
             this.MonitorNativeChatIngress("dispatch_bound_farmhand_modmessage_unavailable");
-            chat?.addErrorMessage("GameBuddy has no ModMessage-capable bound Farmhand.");
-            return;
+            return PlayerInteractionNotice.DeliveryUnavailable;
         }
-        BridgeScope scope = new("stardew", saveId, worldId, farmhandId.ToString(), matches[0].CompanionId);
+        string saveId = Game1.uniqueIDForThisGame.ToString();
+        string worldId = Game1.MasterPlayer.UniqueMultiplayerID.ToString();
+        BridgeScope scope = new("stardew", saveId, worldId, farmhandId.ToString(), binding.CompanionId);
         if (!scope.IsValid)
         {
             this.MonitorNativeChatIngress("dispatch_scope_invalid");
-            chat?.addErrorMessage("GameBuddy player control scope is unavailable.");
-            return;
+            return PlayerInteractionNotice.DeliveryUnavailable;
         }
         string locale = NativeChatPresentationPolicy.CurrentBcp47Locale();
         if (!NativeChatPresentationPolicy.IsValidBcp47Locale(locale))
         {
             this.MonitorNativeChatIngress("dispatch_locale_invalid");
-            chat?.addErrorMessage("GameBuddy player control locale is unavailable.");
-            return;
+            return PlayerInteractionNotice.DeliveryUnavailable;
         }
         PlayerControlModMessage message = new(Guid.NewGuid().ToString("N"), Game1.player.UniqueMultiplayerID.ToString(), scope, kind,
             Guid.NewGuid().ToString("N"), Guid.NewGuid().ToString("N"), text, locale);
         this.Helper.Multiplayer.SendMessage(message, PlayerControlProtocol.MessageType, new[] { this.ModManifest.UniqueID }, new[] { farmhandId });
         this.MonitorNativeChatIngress("dispatch_modmessage_send_attempted");
+        return null;
     }
 
     private void OnModMessageReceived(object? sender, ModMessageReceivedEventArgs e)
@@ -853,6 +889,11 @@ public sealed partial class ModEntry : Mod
         if (e.Type == CompanionBubble.MessageType)
         {
             this.ShowReceivedCompanionBubble(e);
+            return;
+        }
+        if (e.Type == CompanionStatusProtocol.MessageType)
+        {
+            this.ShowReceivedCompanionStatus(e);
             return;
         }
         if (e.Type != PlayerControlProtocol.MessageType)
@@ -1497,6 +1538,9 @@ public sealed partial class ModEntry : Mod
         // so a companion session must present those two facts before that check
         // runs. Idempotent and bounded; a session that never hosted writes nothing.
         this.companionSessionHosting?.Observe();
+        // The companion capsule and drawer are presentation on this client only, and they own their own timers: read here,
+        // before this tick's configuration gates return, so a drawer that is open can always be closed again.
+        this.UpdateCompanionInteraction();
         // The engine's pass-out decision, published while it is still knowable. `NewDay` resets `player.passedOut` before
         // `DayStarted` runs (Game1.cs:7880), so reading it there always sees false - which is how round17's second night was
         // certified as a pass when it was a 02:00 pass-out. `timeOfDay >= 2600` is the engine's own condition
@@ -2154,6 +2198,13 @@ public sealed partial class ModEntry : Mod
         ModTrace.NoteLifecycleEdge(ModTrace.ReturnedToTitleSpanName);
         this.salientEventFilter.Reset();
         this.hostFarmhandProvisioner?.OnReturnedToTitle();
+        this.companionConversation.Clear();
+        this.companionStatus.SetConnection(CompanionConnection.AwaitingFarmhand, CompanionBubbleNowMs());
+        this.companionPeerConnection = CompanionConnection.AwaitingFarmhand;
+        this.companionPeerSeenConnected = false;
+        this.companionBoundFarmhandId = 0;
+        this.companionDrawerMenu = null;
+        this.companionDrawer.Close();
         this.companionSessionHosting?.End();
         this.worldCreationBootstrap?.OnReturnedToTitle();
         this.nativeSaveMenuOpened = false;
@@ -2378,6 +2429,7 @@ public sealed partial class ModEntry : Mod
                         "execution_receipt_query" => this.HandleExecutionReceiptQuery(state, inbound.Generation, inbound.Json, correlationId),
                         "companion_presentation_request" => this.HandleCompanionPresentation(state, inbound.Generation, inbound.Json),
                         "system_notice_request" => this.HandleSystemNotice(state, inbound.Generation, inbound.Json),
+                        "companion_status_request" => this.HandleCompanionStatus(state, inbound.Generation, inbound.Json, correlationId),
                         "farmhand_action_policy_request" => this.HandleFarmhandActionPolicy(state, inbound.Json, correlationId),
                         _ => this.SerializeError(state, correlationId, "unknown_message_type"),
                     };
@@ -2818,6 +2870,49 @@ public sealed partial class ModEntry : Mod
         (BridgeEnvelope<BridgeSystemNoticeRequest> request, out BridgeEnvelope<BridgeSystemNoticeReceipt>? response, out string reason) =>
             state.BridgeSession!.TryPresentSystemNotice(generation, request, this.TrySendSystemNotice, out response, out reason), out _);
 
+    private string? HandleCompanionStatus(ScreenEmbodimentState state, long generation, string json, string? correlationId)
+    {
+        if (!BridgeProtocol.TryDeserializeInbound(json, "companion_status_request", out BridgeEnvelope<BridgeCompanionStatusRequest>? request, out string parseReason, "statusId", "sequence", "state", "reasonKey", "ttlMs")
+            || request is null)
+        {
+            this.Monitor.Log($"GameBuddy rejected a malformed companion status push: {parseReason}.", LogLevel.Warn);
+            return this.SerializeError(state, correlationId, parseReason);
+        }
+        if (!state.BridgeSession!.TryPresentCompanionStatus(generation, request, this.TryRelayCompanionStatus, out string reason))
+        {
+            this.Monitor.Log($"GameBuddy refused a companion status push: {reason}.", LogLevel.Trace);
+            return this.SerializeError(state, correlationId, reason);
+        }
+        // One-way on purpose, exactly like the action-policy push: the frame is a state broadcast, not a request whose
+        // answer anybody waits for, so a correlated receipt would be a second spelling of the same fact.
+        return null;
+    }
+
+    /// <summary>
+    /// Relays one Host status frame to the player who is watching her.
+    ///
+    /// <para>
+    /// The companion's screen is not the one a player looks at, so the state has to reach the Player Host's game - and the
+    /// only channel that exists between two ModMessaging clients is SMAPI's own point-to-point send. The generation
+    /// stamped here is the AUTHENTICATED BRIDGE's, not the Host's: it names the connection this frame belongs to, which is
+    /// exactly what the receiver needs to refuse a frame left over from a connection that has since ended.
+    /// </para>
+    /// </summary>
+    private bool TryRelayCompanionStatus(BridgeCompanionStatusRequest request, long generation)
+    {
+        if (!Context.IsWorldReady || Game1.MasterPlayer is null) return false;
+        long masterPlayerId = Game1.MasterPlayer.UniqueMultiplayerID;
+        this.Helper.Multiplayer.SendMessage(
+            new CompanionStatusMessage(generation, request.Sequence, request.State, request.ReasonKey, request.TtlMs),
+            CompanionStatusProtocol.MessageType,
+            new[] { this.ModManifest.UniqueID },
+            new[] { masterPlayerId });
+        this.Monitor.Log(
+            $"[companion-status] relayed;state={request.State};generation={generation};sequence={request.Sequence}",
+            LogLevel.Trace);
+        return true;
+    }
+
     private string? HandlePlayerControlReceipt(ScreenEmbodimentState state, long generation, string json)
     {
         if (!BridgeProtocol.TryDeserializeInbound(json, "player_control_receipt", out BridgeEnvelope<BridgePlayerControlReceipt>? receipt, out string parseReason, "controlId", "sourceEventId", "status"))
@@ -2961,6 +3056,7 @@ public sealed partial class ModEntry : Mod
             return;
         }
         this.companionBubbles.Show(message!.SpeakerPlayerId, message.Text, CompanionBubbleNowMs(), enqueueWhenActive: true);
+        this.companionConversation.Append(CompanionSpeaker.Companion, message.Text, CompanionBubbleNowMs());
         this.Monitor.Log(
             $"[companion-bubble] received;speaker={message.SpeakerPlayerId};chars={message.Text.Length}",
             LogLevel.Trace);
@@ -2993,6 +3089,29 @@ public sealed partial class ModEntry : Mod
     /// </para>
     /// </summary>
     internal const string CompanionBubbleSlot = "above_weather_outside_lightmap";
+
+    /// <summary>
+    /// WHERE THE COMPANION CAPSULE SITS IN THE ENGINE'S FRAME, declared for the same reason the bubble's slot is.
+    ///
+    /// <para>
+    /// SLOT: THE ENGINE'S HUD PASS. <c>Game1.drawHUD()</c> runs inside <c>hooks.OnRendering(RenderSteps.Hud, ...)</c>
+    /// (<c>Game1.cs:13805</c>), whose batch is begun in raw viewport pixels with no camera transform (<c>:13804</c>) -
+    /// which is why <c>drawHUD</c> itself asks <c>Viewport.GetTitleSafeArea()</c> for its own anchors (<c>:14502</c>)
+    /// rather than converting a world position. The capsule asks the same rectangle for the same reason.
+    /// </para>
+    /// <para>
+    /// WHY IT IS NOT THE WORLD PASS. The bubble is above the weather and outside the lightmap
+    /// (<see cref="CompanionBubbleSlot"/>), and that is right for a line a character says. A status a player must be able
+    /// to trust is not in the scene at all: it belongs above the scene, in the same pass as the clock, the stamina bar and
+    /// the toolbar, so no weather, lightmap or location draw can cover it.
+    /// </para>
+    /// <para>
+    /// THE VISUAL RESULT HAS NOT BEEN LOOKED AT: <c>live: not measured</c>. If the capsule must move to another pass,
+    /// THIS declaration is what changes, and the capsule's own source gate fails the moment the subscription moves
+    /// without it.
+    /// </para>
+    /// </summary>
+    internal const string CompanionStatusCapsuleSlot = "engine_hud_pass_above_scene";
 
     /// <summary>
     /// Draws the live companion lines once per frame, from SMAPI's own world-draw event.
@@ -3077,6 +3196,297 @@ public sealed partial class ModEntry : Mod
     /// </summary>
     private static long CompanionBubbleNowMs() =>
         (long)(Game1.currentGameTime?.TotalGameTime.TotalMilliseconds ?? 0d);
+
+    /// <summary>
+    /// Whether this client draws the capsule and can open the drawer at all.
+    ///
+    /// <para>
+    /// ONE PREDICATE, THREE FACTS, AND THE SAME THREE THE PLAN NAMES: the Player Host role is configured, that role owns a
+    /// provisioned companion, and a world is loaded. An AI client (a separate process on a screen nobody is watching) and
+    /// an ordinary save with no companion fail all three, so neither ever draws a status about a companion it does not
+    /// have. A future on/off switch belongs here, beside the facts it would narrow, rather than in the draw call.
+    /// </para>
+    /// </summary>
+    private bool CompanionPresentationMounted =>
+        this.hostRoleConfigured && this.hostFarmhandProvisioner is not null && Context.IsWorldReady;
+
+    /// <summary>
+    /// The capsule, once per frame, in the engine's HUD pass.
+    ///
+    /// <para>
+    /// The three inputs are the game's own answers, read here and nowhere else: whether a cutscene or festival owns the
+    /// screen (<c>gameUp/farmEvent</c>), and whether the player is inside a menu. Both are handed to the capsule so the
+    /// yield rules stay pure and testable, and neither is inferred from anything this Mod did.
+    /// </para>
+    /// </summary>
+    private void OnRenderedHud(object? sender, RenderedHudEventArgs e)
+    {
+        if (!this.CompanionPresentationMounted) return;
+        try
+        {
+            this.companionStatusCapsule.Draw(
+                e.SpriteBatch,
+                this.companionStatus,
+                CompanionBubbleNowMs(),
+                this.CompanionDisplayName(),
+                NativeChatPresentationPolicy.CurrentBcp47Locale(),
+                sceneTransition: Game1.eventUp || Game1.farmEvent is not null,
+                menuOpen: Game1.activeClickableMenu is not null);
+        }
+        catch (Exception exception)
+        {
+            // A draw that throws every frame must not fill the log with the same line; the failure is named once and the
+            // capsule stops being drawn, which is visible to whoever is looking.
+            if (this.companionPresentationFailureLogged) return;
+            this.companionPresentationFailureLogged = true;
+            this.Monitor.Log($"[companion-capsule] failed;reason={exception.GetType().Name}", LogLevel.Error);
+        }
+    }
+
+    /// <summary>The name the capsule and drawer put beside her dot: the Farmhand name this session provisioned.</summary>
+    private string CompanionDisplayName()
+    {
+        string configured = this.config.HostFarmhandProvisioning?.FarmhandName ?? string.Empty;
+        return string.IsNullOrWhiteSpace(configured) ? "GameBuddy" : configured;
+    }
+
+    /// <summary>
+    /// What the Player Host can prove about the bound companion RIGHT NOW, without any other process.
+    ///
+    /// <para>
+    /// THE PHYSICAL HALF OF THE TWO-HALF STATUS. The binding store names one Farmhand for this world, and SMAPI's own
+    /// lobby answers whether that player is connected. Both are read here, on the game thread, so a status frame that
+    /// stopped arriving because the AI client died is still contradicted by the one authority that cannot die with it:
+    /// the lobby.
+    /// </para>
+    /// <para>
+    /// A BOUND COMPANION WHO HAS NEVER JOINED IS `awaiting`, NOT `disconnected`. The difference is the colour a player
+    /// sees on the first minute of a session: red means `she was here and is gone`, and nothing on a fresh farm was here
+    /// yet.
+    /// </para>
+    /// </summary>
+    private void RefreshCompanionConnection()
+    {
+        if (!this.CompanionPresentationMounted)
+        {
+            this.companionPeerConnection = CompanionConnection.AwaitingFarmhand;
+            this.companionBoundFarmhandId = 0;
+            this.companionPeerSeenConnected = false;
+            return;
+        }
+        if (!this.TryReadBoundFarmhandId(out long boundFarmhandId))
+        {
+            this.companionBoundFarmhandId = 0;
+            this.companionPeerConnection = CompanionConnection.AwaitingFarmhand;
+            return;
+        }
+        this.companionBoundFarmhandId = boundFarmhandId;
+        bool connected = this.Helper.Multiplayer.GetConnectedPlayer(boundFarmhandId) is not null;
+        if (connected) this.companionPeerSeenConnected = true;
+        this.companionPeerConnection = connected
+            ? CompanionConnection.Connected
+            : this.companionPeerSeenConnected
+                ? CompanionConnection.Disconnected
+                : CompanionConnection.AwaitingFarmhand;
+    }
+
+    /// <summary>
+    /// The single companion binding this world's store names, or false when the store names none or more than one.
+    ///
+    /// The same reading every delivery and every status makes, so the surfaces cannot disagree about who she is.
+    /// </summary>
+    private bool TryReadBoundCompanion(out FarmhandBinding binding)
+    {
+        binding = null!;
+        FarmhandBindingStore bindings;
+        try
+        {
+            bindings = this.Helper.Data.ReadSaveData<FarmhandBindingStore>(FarmhandProvisioningProtocol.SaveDataKey)
+                ?? new FarmhandBindingStore();
+        }
+        catch
+        {
+            return false;
+        }
+        string saveId = Game1.uniqueIDForThisGame.ToString();
+        string worldId = Game1.MasterPlayer.UniqueMultiplayerID.ToString();
+        FarmhandBinding[] matches = bindings.Bindings
+            .Where(candidate => candidate.SaveId == saveId && candidate.WorldId == worldId)
+            .ToArray();
+        if (matches.Length != 1 || matches[0].FarmhandId == 0) return false;
+        binding = matches[0];
+        return true;
+    }
+
+    private bool TryReadBoundFarmhandId(out long farmhandId)
+    {
+        farmhandId = 0;
+        if (!this.TryReadBoundCompanion(out FarmhandBinding binding)) return false;
+        farmhandId = binding.FarmhandId;
+        return true;
+    }
+
+    /// <summary>
+    /// A peer joined the lobby. Only the bound companion matters here, and only on the Player Host.
+    /// </summary>
+    private void OnPeerConnected(object? sender, PeerConnectedEventArgs e)
+    {
+        if (!this.CompanionPresentationMounted) return;
+        bool wasAwaiting = this.companionPeerConnection != CompanionConnection.Connected;
+        this.RefreshCompanionConnection();
+        this.companionStatus.SetConnection(this.companionPeerConnection, CompanionBubbleNowMs());
+        this.Monitor.Log($"[companion-status] peer_connected;player={e.Peer.PlayerID}", LogLevel.Trace);
+        // THE ARRIVAL IS THE LOBBY's, AND IT IS ANNOUNCED WITHOUT WAITING FOR A MODEL TURN. Measured: the first spoken line
+        // can be a minute away, and until it came the only sign she had joined was a name in the player list. The chime is
+        // the engine's own sound (no asset of this Mod's), played once per join, and the capsule turns amber at the same
+        // instant - both from this Mod's own reading, with no Host and no pipe in the path.
+        if (wasAwaiting
+            && this.companionPeerConnection == CompanionConnection.Connected
+            && e.Peer.PlayerID == this.companionBoundFarmhandId)
+        {
+            try { Game1.playSound("crystal"); }
+            catch { /* a missing sound never blocks a join */ }
+        }
+    }
+
+    /// <summary>
+    /// The moment this Mod stops needing the Host process to know she is gone.
+    ///
+    /// <para>
+    /// MEASURED: every player-facing notice this Mod could draw travelled through the authenticated bridge, which is a
+    /// pipe owned by the AI client process - so the one failure a player most needs to be told about (that process dying)
+    /// was the one failure that also removed the channel that would have said so. The lobby announcement is delivered by
+    /// SMAPI to this client directly, with no Host and no pipe in the path, so the line and the red dot below are said
+    /// exactly when nothing else could be.
+    /// </para>
+    /// </summary>
+    private void OnPeerDisconnected(object? sender, PeerDisconnectedEventArgs e)
+    {
+        if (!this.CompanionPresentationMounted) return;
+        this.RefreshCompanionConnection();
+        this.companionStatus.SetConnection(this.companionPeerConnection, CompanionBubbleNowMs());
+        bool boundPeerLeft = this.companionBoundFarmhandId != 0 && e.Peer.PlayerID == this.companionBoundFarmhandId;
+        this.Monitor.Log(
+            $"[companion-status] peer_disconnected;player={e.Peer.PlayerID};bound={boundPeerLeft};state={this.companionPeerConnection}",
+            LogLevel.Trace);
+        if (boundPeerLeft && this.companionPeerConnection == CompanionConnection.Disconnected)
+            this.ShowInteractionNotice(PlayerInteractionNotice.PeerDisconnected);
+    }
+
+    /// <summary>
+    /// Says one refusal, in the game, on the channel that is actually available.
+    ///
+    /// <para>
+    /// The chat box is preferred because it persists and the player is already looking at it. It is not always there -
+    /// a refusal raised from the drawer has no native chat box at all - so the engine's own HUD message is the fallback.
+    /// What must never happen is a refusal that draws nothing, which is the silent drop this whole path exists to remove.
+    /// </para>
+    /// </summary>
+    private void ShowInteractionNotice(string reason)
+    {
+        string text = PlayerInteractionNotice.Resolve(reason, NativeChatPresentationPolicy.CurrentBcp47Locale());
+        if (Game1.chatBox is ChatBox chat)
+        {
+            chat.addErrorMessage(text);
+            this.Monitor.Log($"[player-notice] reason={reason};channel=chat", LogLevel.Trace);
+            return;
+        }
+        // Type 3 is the engine's own error style (`Game1.cs:3510`, `:11454`): a red line in the HUD message stack.
+        Game1.addHUDMessage(new HUDMessage(text, 3));
+        this.Monitor.Log($"[player-notice] reason={reason};channel=hud", LogLevel.Trace);
+    }
+
+    /// <summary>
+    /// One status frame from the companion's screen, applied through the generation/sequence order it carries.
+    ///
+    /// <para>
+    /// The SENDER is checked against the binding store first. A status is a claim about the companion this world bound,
+    /// so a frame from any other player in the lobby - including a second Farmhand, or a stale process reconnecting under
+    /// an old id - is not a fact about her.
+    /// </para>
+    /// </summary>
+    private void ShowReceivedCompanionStatus(ModMessageReceivedEventArgs e)
+    {
+        if (!this.CompanionPresentationMounted) return;
+        CompanionStatusMessage? message;
+        try { message = e.ReadAs<CompanionStatusMessage>(); }
+        catch
+        {
+            this.Monitor.Log("GameBuddy rejected malformed companion-status ModMessage.", LogLevel.Warn);
+            return;
+        }
+        // The binding is read on demand here as well as on the tick, because the first frame of a session can arrive before
+        // the periodic refresh has seen the binding this world just wrote.
+        if (this.companionBoundFarmhandId == 0) this.RefreshCompanionConnection();
+        if (this.companionBoundFarmhandId == 0 || e.FromPlayerID != this.companionBoundFarmhandId)
+        {
+            this.Monitor.Log($"[companion-status] rejected;reason=companion_status_foreign_sender;sender={e.FromPlayerID}", LogLevel.Trace);
+            return;
+        }
+        if (!this.companionStatus.TryApplySemantic(message, CompanionBubbleNowMs(), out string reasonCode))
+        {
+            this.Monitor.Log($"[companion-status] rejected;reason={reasonCode}", LogLevel.Trace);
+            return;
+        }
+        this.Monitor.Log($"[companion-status] applied;state={message!.State};generation={message.Generation}", LogLevel.Trace);
+    }
+
+    /// <summary>
+    /// Per-tick upkeep for the two player-facing surfaces: the capsule's timers, the drawer's hotkey, and the physical
+    /// half's re-read.
+    ///
+    /// <para>
+    /// The hotkey is read from SMAPI's own input state rather than from `ButtonPressed`, because that event is raised on
+    /// the control-input path this Mod deliberately stops when the drawer is open: a toggle that only worked while the
+    /// world owned the keyboard would be a toggle you could not use to close what it opened.
+    /// </para>
+    /// </summary>
+    private void UpdateCompanionInteraction()
+    {
+        bool mounted = this.CompanionPresentationMounted;
+        if (this.companionDrawerMenu is not null && Game1.activeClickableMenu != this.companionDrawerMenu)
+            this.companionDrawerMenu = null;
+        bool toggle = this.Helper.Input.GetState(SButton.F9) == SButtonState.Pressed;
+        if (toggle)
+        {
+            if (this.companionDrawerMenu is not null) this.companionDrawerMenu.exitThisMenu();
+            else if (mounted && Game1.activeClickableMenu is null && !Game1.eventUp) this.OpenCompanionDrawer();
+        }
+        if (!mounted) return;
+        // The binding store is read once per session rather than once per tick: a present binding is stable for the world,
+        // and the peer events already re-read it at the two moments the lobby can change who she is.
+        if (this.companionBoundFarmhandId == 0 || this.tickCounter % 60 == 0) this.RefreshCompanionConnection();
+        long nowMs = CompanionBubbleNowMs();
+        this.companionStatus.SetConnection(this.companionPeerConnection, nowMs);
+        this.companionStatus.Tick(nowMs);
+    }
+
+    private void OpenCompanionDrawer()
+    {
+        // One overlay at a time, and the state is what knows: a second construction would give the engine two menus with one
+        // draft between them.
+        if (this.companionDrawer.IsOpen) return;
+        this.companionDrawer.Open();
+        this.companionDrawerMenu = new CompanionDrawerMenu(
+            this.companionConversation,
+            this.companionDrawer,
+            this.companionStatus,
+            text => this.PublishNativeChat(PlayerControlProtocol.PlayerInput, text),
+            this.PublishCompanionStop,
+            this.CompanionDisplayName,
+            CompanionBubbleNowMs,
+            NativeChatPresentationPolicy.CurrentBcp47Locale());
+        Game1.activeClickableMenu = this.companionDrawerMenu;
+        this.Monitor.Log("[companion-drawer] opened", LogLevel.Trace);
+    }
+
+    /// <summary>STOP from the drawer, on the same sealed authority the native <c>/stop</c> uses.</summary>
+    private string? PublishCompanionStop()
+    {
+        if (!NativeChatIngressPolicy.CanPublishStopAll(this.nativeChatObservationInstalled, this.nativeChatStopCommandRegistered))
+            return PlayerInteractionNotice.DeliveryUnavailable;
+        return this.PublishNativeChat(PlayerControlProtocol.StopAll, null);
+    }
 
     /// <summary>
     /// Best-effort embodied companion presentation. Turns the companion to

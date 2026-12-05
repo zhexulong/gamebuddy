@@ -636,6 +636,12 @@ public sealed class CompanionBubbleTests
         // And the declaration matches the draw site: one subscription, and the event it names is the one the declared
         // slot describes.
         AssertBubbleSlotDeclared("ModEntry.cs", mod);
+        // ... and the bubble is still drawn from the WORLD pass only. The capsule added beside it deliberately draws in the
+        // HUD pass; a bubble that followed it there would sit above every menu and outside the lightmap it is meant to be
+        // darkened with.
+        StripLineComments(mod)
+            .Should()
+            .NotContain("Display.RenderedHud += this.OnRenderedWorld", "the bubble's handler belongs to the world pass");
     }
 
     [Fact]
@@ -683,15 +689,25 @@ public sealed class CompanionBubbleTests
     private static string ReadModEntry() => ReadRepositoryFile(Path.Combine("integrations", "stardew", "ModEntry.cs"));
 
     /// <summary>
-    /// The engine slot a draw site implies, derived from the event it subscribes to - or a token naming the site this
-    /// reading does not know. An event name is the slot: each SMAPI display event is raised from exactly one place in the
-    /// engine's frame, and the declaration beside the draw site names which one.
+    /// The engine slot a draw site implies, derived from the event the BUBBLE handler subscribes to - or a token naming the
+    /// site this reading does not know. An event name is the slot: each SMAPI display event is raised from exactly one
+    /// place in the engine's frame, and the declaration beside the draw site names which one.
+    ///
+    /// <para>
+    /// THE POPULATION IS THE BUBBLE'S OWN HANDLER, not every display subscription in the file. When the companion capsule
+    /// was added it subscribed <c>Display.RenderedHud</c>, which is a different pass for a different surface - and a reader
+    /// that counted subscriptions answered `not_one_draw_site:2` and blamed the bubble. Narrowing the population is what
+    /// keeps this pin about the bubble; the capsule's own subscription is gated by
+    /// <c>CompanionStatusCapsuleGateTests</c>, which names it by its handler.
+    /// </para>
     /// </summary>
     private static string DrawnSlot(string source)
     {
         string[] subscriptions = source.Split('\n')
             .Select(line => line.Trim())
-            .Where(line => line.Contains("helper.Events.Display.", StringComparison.Ordinal) && line.Contains("+=", StringComparison.Ordinal))
+            .Where(line => line.Contains("helper.Events.Display.", StringComparison.Ordinal)
+                && line.Contains("+=", StringComparison.Ordinal)
+                && line.Contains("this.OnRenderedWorld", StringComparison.Ordinal))
             .ToArray();
         if (subscriptions.Length != 1)
             return $"not_one_draw_site:{subscriptions.Length}";

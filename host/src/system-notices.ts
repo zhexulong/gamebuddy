@@ -12,8 +12,23 @@ export type SystemNoticeKey =
   | "system.stop.active_turn_cancelled"
   | "system.stop.queued_turn_cancelled"
   | "system.stop.no_active_turn"
+  | "system.player_input.not_delivered"
+  | "system.player_input.run_ended"
+  | "system.player_input.session_closed"
   | "system.provider.waiting"
-  | "system.provider.unavailable";
+  | "system.provider.unavailable"
+  | "system.provider.terminated";
+
+/**
+ * The three player-input refusals that have words, as keys rather than as copies.
+ *
+ * The refusal vocabulary itself is `PlayerInputRefusalCode` in `host-service.ts`, and that file's mapping
+ * is exhaustive over it - so a new refusal code fails the build instead of silently having no line.
+ */
+export type PlayerInputRefusalNoticeKey =
+  | "system.player_input.not_delivered"
+  | "system.player_input.run_ended"
+  | "system.player_input.session_closed";
 
 export type SystemNotice = Readonly<{
   key: SystemNoticeKey;
@@ -92,11 +107,52 @@ export function resolveProviderWaitSystemNotice(locale: string): SystemNotice {
 }
 
 /**
+ * The line that says a player's message was NOT delivered, and which of three reasons it was.
+ *
+ * MEASURED: `acceptPlayerInput` has returned a named refusal for a long time, and the native-chat route threw it away -
+ * a real player typed into a closed admission or a terminated run, the line left their chat box, and the game said
+ * nothing at all. The three reasons are different things to do next (wait for the farm to attach, reconnect, or accept
+ * that the run is over), so they are three sentences rather than one.
+ */
+export function resolvePlayerInputRefusalNotice(key: PlayerInputRefusalNoticeKey, locale: string): SystemNotice {
+  assertLocale(locale);
+  const zh = locale === "zh-CN";
+  const text =
+    key === "system.player_input.not_delivered"
+      ? zh
+        ? "这条消息没有送到：搭档还不在农场里。"
+        : "That message didn't reach her: she isn't on the farm yet."
+      : key === "system.player_input.run_ended"
+        ? zh
+          ? "这条消息没有送到：这一轮已经结束了。"
+          : "That message didn't reach her: this run has ended."
+        : zh
+          ? "这条消息没有送到：这次会话已经关闭。"
+          : "That message didn't reach her: this session is closed.";
+  return Object.freeze({ key, locale, text });
+}
+
+/**
+ * The line that says the run is over because the provider kept answering with nothing.
+ *
+ * `#flushTurn` sets `#runTermination` after three empty completions and then refuses every later message - honestly, but
+ * silently: the player's companion simply stopped, and the only account of why was a run artifact. This is that account,
+ * said once, in the game, while the world is still open.
+ */
+export function resolveProviderTerminatedSystemNotice(locale: string): SystemNotice {
+  assertLocale(locale);
+  const zh = locale === "zh-CN";
+  const text = zh
+    ? "模型连续没有回应，这一轮已经结束。回 GameBuddy 面板检查模型设置后重新连接。"
+    : "The model stopped answering, so this run has ended. Check the model settings in the GameBuddy panel and reconnect.";
+  return Object.freeze({ key: "system.provider.terminated", locale, text });
+}
+
+/**
  * The provider's own words, behind a registered sentence.
  *
- * `providerLine` is already one bounded line (`boundProviderFailureLine`), never the raw
- * refusal: that module owns the reading of Pi's `errorMessage` and is the only place the
- * text is prepared for a surface.
+ * `providerLine` is already one bounded line (`boundProviderFailureLine`), never the raw refusal: that module owns the
+ * reading of Pi's `errorMessage` and is the only place the text is prepared for a surface.
  */
 export function resolveProviderFailureSystemNotice(locale: string, providerLine: string): SystemNotice {
   assertLocale(locale);
