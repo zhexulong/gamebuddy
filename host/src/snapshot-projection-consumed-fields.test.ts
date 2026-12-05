@@ -103,7 +103,8 @@ test("bounded companion projection renders pet targets and their stationary flag
         targetId: "pet_deadbeef",
         x: 10,
         y: 12,
-        petType: "Dog",
+        kind: "pet",
+        type: "Dog",
         friendship: 500,
         pettedToday: false,
         stationary: false,
@@ -112,7 +113,8 @@ test("bounded companion projection renders pet targets and their stationary flag
         targetId: "pet_feedface",
         x: 11,
         y: 12,
-        petType: "Cat",
+        kind: "pet",
+        type: "Cat",
         friendship: 900,
         pettedToday: false,
         stationary: true,
@@ -129,11 +131,11 @@ test("bounded companion projection renders pet targets and their stationary flag
   assert.ok(dog !== undefined && cat !== undefined, "projection_pets_missing");
   assert.equal(dog.stationary, false);
   assert.equal(cat.stationary, true);
-  assert.equal(cat.petType, "Cat");
+  assert.equal(cat.type, "Cat");
   assert.match(withPets.text, /Cat\(stationary\)/);
   assert.match(withPets.text, /Dog\(moving\)/);
   // With no pets in range the projection says so rather than omitting the line.
-  assert.match(noPets.text, /Pets: none within range/);
+  assert.match(noPets.text, /Animals: none within range/);
 
   // Positive control on the same target-array mechanism: soilTiles is a
   // snapshot target array that this projection does count.
@@ -240,7 +242,8 @@ test("time and pet target fields reach the Agent through the world block, and no
         targetId: "pet_deadbeef",
         x: 10,
         y: 12,
-        petType: "Dog",
+        kind: "pet",
+        type: "Dog",
         friendship: 500,
         pettedToday: false,
         stationary: true,
@@ -284,6 +287,6 @@ test("time and pet target fields reach the Agent through the world block, and no
   assert.match(text, /^<world-state>$/mu, "the answer is the state block, not a dump");
   assert.match(text, /23:50/u, "the clock the Mod published is stated");
   assert.match(text, /冬季/u, "and so is the season");
-  assert.match(text, /宠物 \(10,12\)/u, "and the pet target, with its tile");
+  assert.match(text, /\(宠物 10,12\)/u, "and the pet target, with its tile and the kind word its family prints");
   assert.equal(text.includes('{"'), false, "and a JSON envelope is not what reaches the model");
 });
