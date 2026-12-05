@@ -41,6 +41,17 @@ internal enum HostPlayerScriptStepKind
     /// </summary>
     ChatEnter,
 
+    /// <summary>
+    /// Press the player's chat key: \`ChatBox.activate()\`, the engine's own way into the box.
+    ///
+    /// <para>
+    /// The Mod may never do this (a box the Mod opened would steal the keyboard), so the only way to prove that a kept draft
+    /// is VISIBLE is for the fixture to press the key a player presses. It shows whatever the box holds and blanks it first,
+    /// which is exactly why a restored draft has to be written after it.
+    /// </para>
+    /// </summary>
+    ChatOpen,
+
     /// <summary>Clear one reachable weed, twig, or stone object on the player's current map.</summary>
     ClearTile,
 
@@ -166,6 +177,7 @@ internal sealed class HostPlayerScriptChannel
     private const string ChestStep = "chest_take";
     private const string SayStep = "say";
     private const string ChatEnterStep = "chat_enter";
+    private const string ChatOpenStep = "chat_open";
     private const string SleepStep = "sleep";
 
     /// <summary>
@@ -539,6 +551,10 @@ internal sealed class HostPlayerScriptChannel
                 step = new HostPlayerScriptStep(seq, stepId, HostPlayerScriptStepKind.ChatEnter, string.Empty, 0, 0, false, StringOf(entry, "text") ?? string.Empty, optional);
                 reason = string.Empty;
                 return true;
+            case ChatOpenStep:
+                step = new HostPlayerScriptStep(seq, stepId, HostPlayerScriptStepKind.ChatOpen, string.Empty, 0, 0, false, string.Empty, optional);
+                reason = string.Empty;
+                return true;
             case SayStep:
                 step = new HostPlayerScriptStep(seq, stepId, HostPlayerScriptStepKind.Say, string.Empty, 0, 0, false, StringOf(entry, "text") ?? string.Empty, optional);
                 reason = string.Empty;
@@ -601,6 +617,7 @@ internal sealed class HostPlayerScriptChannel
             HostPlayerScriptStepKind.Emote => this.PerformEmote(step),
             HostPlayerScriptStepKind.Say => this.PerformSay(step),
             HostPlayerScriptStepKind.ChatEnter => this.PerformChatEnter(step),
+            HostPlayerScriptStepKind.ChatOpen => this.PerformChatOpen(step),
             HostPlayerScriptStepKind.ChestTake => this.PerformChestTake(step),
             HostPlayerScriptStepKind.ChestPut or HostPlayerScriptStepKind.ClearTile =>
                 HostPlayerScriptCoopActions.TryPerformStep(step, this.WaitForADrivableBody, this.NoteWait, (settledStep, settledReason) => this.Settle(settledStep, settledReason)),
@@ -1118,6 +1135,22 @@ internal sealed class HostPlayerScriptChannel
         return null;
     }
 
+    /// <summary>The player's own key press onto the box: no text, no submit, just the engine's \`activate\`.</summary>
+    private string? PerformChatOpen(HostPlayerScriptStep step)
+    {
+        if (Game1.chatBox is null) return "chat_box_unavailable";
+        try
+        {
+            Game1.chatBox.activate();
+        }
+        catch (Exception error)
+        {
+            return $"chat_open_native_exception:{error.GetType().Name}";
+        }
+        this.Settle(step, "chat_opened");
+        return null;
+    }
+
     private string? PerformSay(HostPlayerScriptStep step)
     {
         if (string.IsNullOrWhiteSpace(step.Argument) || step.Argument.Length > ExecutionManager.ChatMessageMaximumLength)
@@ -1228,6 +1261,7 @@ internal sealed class HostPlayerScriptChannel
         HostPlayerScriptStepKind.ClearTile => "clear_tile",
         HostPlayerScriptStepKind.Say => SayStep,
         HostPlayerScriptStepKind.ChatEnter => ChatEnterStep,
+        HostPlayerScriptStepKind.ChatOpen => ChatOpenStep,
         HostPlayerScriptStepKind.Sleep => SleepStep,
         _ => "unknown",
     };

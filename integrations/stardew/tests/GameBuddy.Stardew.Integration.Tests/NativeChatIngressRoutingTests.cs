@@ -127,35 +127,40 @@ public sealed class NativeChatIngressRoutingTests
     /// mock player could not see it because it called the string overload directly and skipped the clearing half.
     /// </p>
     /// <p>
-    // source-invariant: the refused draft is restored from the TextBox overload's POSTFIX, through `setText`, and the
-    // string overload only remembers it - a Harmony ordering fact no runtime test can observe without a game.
+    // source-invariant: the refused draft is restored from `ChatBox.activate()`'s postfix, through `setText`, and the submit
+    // seam only remembers it - a Harmony ordering fact no runtime test can observe without a game.
     // source-expiry: delete when a production seam exposes the box's own text after a refusal.
     /// </p>
     /// </summary>
     [Fact]
-    public void ARefusedDraftIsRestoredThroughTheBoxThePlayerSees()
+    public void ARefusedDraftIsRestoredWhenThePlayerOpensTheBoxAgain()
     {
         string modEntry = Code(ReadRepositoryFile(Path.Combine("integrations", "stardew", "ModEntry.cs")));
 
-        string submit = MethodBody(modEntry, "private static void NativeChatTextBoxEnterPostfix(");
         string observer = MethodBody(modEntry, "private void ObserveNativeChatText(");
         observer.Should().Contain("this.refusedNativeChatDraft = text",
-            "the refusal REMEMBERS the line; writing here would be erased by the engine's own cleanup");
-        submit.Should().NotContain("setText(", "the string overload is the wrong moment, not the wrong method");
-
-        string delegatePostfix = MethodBody(modEntry, "private static void NativeChatTextBoxEnterDelegatePostfix(");
-        delegatePostfix.Should().Contain("RestoreRefusedNativeChatDraft()",
-            "the restore belongs to the overload that clears the box");
+            "a refusal REMEMBERS the line: anything written while the submit seam runs is erased by the engine a line later");
 
         string restore = MethodBody(modEntry, "private void RestoreRefusedNativeChatDraft(");
         restore.Should().Contain("setText(draft)",
             "`setText` fills `finalText`, which is what `ChatTextBox.Draw` renders");
         restore.Should().NotContain(".Text = draft",
             "and `TextBox.Text` is a field the chat box does not draw");
+        restore.Should().Contain("if (!Game1.chatBox.chatBox.Selected) return;",
+            "a closed box draws nothing, so the draft must survive to the press that opens it");
+        restore.Should().Contain("this.refusedNativeChatDraft = null;",
+            "and the one moment it can be shown is the moment it is consumed");
 
         modEntry.Should().Contain(
-            "harmony.Patch(textBoxDelegateTarget, postfix: new HarmonyMethod(textBoxDelegateCleanupPostfix));",
-            "the restore must be a POSTFIX on the TextBox overload, after the cleanup it has to survive");
+            "harmony.Patch(chatActivateTarget, postfix: new HarmonyMethod(chatActivatePostfix));",
+            "the restore hangs on `ChatBox.activate()`, whose own `setText(\\\"\\\")` blanks the box first");
+        modEntry.Should().NotContain("Game1.chatBox.activate()",
+            "the Mod still never OPENS the box: the player's own key does that, and a Mod that opened it would steal WASD");
+
+        // THE STALE DRAFT. A line refused through `textBoxEnter(string)` (the mock player's arm) never passes the box
+        // again, so nothing else would consume it and the next refusal would surface beside an older sentence.
+        observer.Should().Contain("this.refusedNativeChatDraft = null;",
+            "a new submission supersedes whatever was held before it, whoever produced it");
     }
 
     [Fact]

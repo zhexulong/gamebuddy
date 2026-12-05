@@ -284,16 +284,19 @@ public sealed partial class ModEntry : Mod
         MethodInfo? textSubmitPostfix;
         MethodInfo? textBoxDelegateTarget;
         MethodInfo? textBoxDelegatePostfix;
-        MethodInfo? textBoxDelegateCleanupPostfix;
+        MethodInfo? chatActivateTarget;
+        MethodInfo? chatActivatePostfix;
         try
         {
             textSubmitTarget = AccessTools.Method(typeof(ChatBox), "textBoxEnter", new[] { typeof(string) });
             textSubmitPostfix = AccessTools.Method(typeof(ModEntry), nameof(NativeChatTextBoxEnterPostfix));
             textBoxDelegateTarget = AccessTools.Method(typeof(ChatBox), "textBoxEnter", new[] { typeof(TextBox) });
             textBoxDelegatePostfix = AccessTools.Method(typeof(ModEntry), nameof(NativeChatTextBoxEnterDelegatePrefix));
-            textBoxDelegateCleanupPostfix = AccessTools.Method(typeof(ModEntry), nameof(NativeChatTextBoxEnterDelegatePostfix));
+            chatActivateTarget = AccessTools.Method(typeof(ChatBox), "activate");
+            chatActivatePostfix = AccessTools.Method(typeof(ModEntry), nameof(NativeChatActivatePostfix));
             if (textSubmitTarget is null || textSubmitPostfix is null || textBoxDelegateTarget is null
-                || textBoxDelegatePostfix is null || textBoxDelegateCleanupPostfix is null
+                || textBoxDelegatePostfix is null
+                || chatActivateTarget is null || chatActivatePostfix is null
                 || !NativeChatIngressPolicy.IsTextSubmitPostfix(
                     textSubmitTarget.DeclaringType?.FullName,
                     textSubmitTarget.Name,
@@ -321,9 +324,9 @@ public sealed partial class ModEntry : Mod
             Harmony harmony = new(this.ModManifest.UniqueID + ".native-chat-ingress");
             harmony.Patch(textSubmitTarget, postfix: new HarmonyMethod(textSubmitPostfix));
             harmony.Patch(textBoxDelegateTarget, prefix: new HarmonyMethod(textBoxDelegatePostfix));
-            // AFTER the engine's own cleanup, which is the only moment a restored draft survives: the overload resets the box
-            // two lines after the string overload returns.
-            harmony.Patch(textBoxDelegateTarget, postfix: new HarmonyMethod(textBoxDelegateCleanupPostfix));
+            // The player's own door onto a closed box: `activate` blanks the box before anything can draw, so a draft that
+            // has to survive a press of T is written after it.
+            harmony.Patch(chatActivateTarget, postfix: new HarmonyMethod(chatActivatePostfix));
 
             nativeChatIngressOwner = this;
             this.nativeChatObservationInstalled = true;
@@ -792,32 +795,38 @@ public sealed partial class ModEntry : Mod
     }
 
     /// <summary>
-    /// Puts a refused line back into the chat box <em>after</em> the engine has cleared it.
+    /// Writes the held draft back into the chat box, if the box is open enough for the player to see it.
     ///
     /// <para>
-    /// The delegate overload is the door a real keyboard uses: it reads the box, calls the string overload (where the refusal
-    /// is decided), and then resets the box. So the text can only be restored here, and through `ChatTextBox.setText`, which
-    /// is what the box actually draws. A draft the player never sees restored is the same loss as never keeping it.
+    /// TWO DOORS, ONE DRAFT. A submit closes the box (`clickAway`), so the postfix on `textBoxEnter(TextBox)` usually runs
+    /// with nothing on screen: it must NOT consume the draft, because `ChatBox.activate()` - the player pressing T - clears
+    /// the box itself (`setText("")`) and would erase a draft written there. So the draft survives to `activate`'s own
+    /// postfix, which is the moment the player can actually read it. Measured by review 2026-12-06, after the first fix
+    /// restored into a closed box and the press that was supposed to reveal it wiped it.
     /// </para>
     /// </summary>
-    private static void NativeChatTextBoxEnterDelegatePostfix()
+    private void RestoreRefusedNativeChatDraft()
+    {
+        if (string.IsNullOrEmpty(this.refusedNativeChatDraft) || Game1.chatBox?.chatBox is null) return;
+        if (!Game1.chatBox.chatBox.Selected) return;
+        string draft = this.refusedNativeChatDraft;
+        this.refusedNativeChatDraft = null;
+        Game1.chatBox.chatBox.setText(draft);
+        // THE ONE FACT A RUN CAN SEE, and no text: whether the sentence came back, through which door, and how long it was.
+        // A player's words are not the artifact's business, and a length is enough to tell "restored" from "empty".
+        this.MonitorNativeChatIngress($"refused_draft_restored;door=activate;chars={draft.Length}");
+    }
+
+    /// <summary>
+    /// The player opened the box: `activate` has just blanked it, so this is the only moment a kept draft is visible.
+    /// </summary>
+    private static void NativeChatActivatePostfix()
     {
         try { nativeChatIngressOwner?.RestoreRefusedNativeChatDraft(); }
         catch
         {
-            nativeChatIngressOwner?.MonitorNativeChatIngress("delegate_postfix_exception");
+            nativeChatIngressOwner?.MonitorNativeChatIngress("activate_postfix_exception");
         }
-    }
-
-    private void RestoreRefusedNativeChatDraft()
-    {
-        string? draft = this.refusedNativeChatDraft;
-        this.refusedNativeChatDraft = null;
-        if (string.IsNullOrEmpty(draft) || Game1.chatBox?.chatBox is null) return;
-        Game1.chatBox.chatBox.setText(draft);
-        // THE ONE FACT A RUN CAN SEE, and no text: whether the sentence came back and how long it was. A player's words are
-        // not the artifact's business, and a length is enough to tell "restored" from "empty".
-        this.MonitorNativeChatIngress($"refused_draft_restored;chars={draft.Length}");
     }
 
     // This prefix follows the target's actual TextBoxEvent delegate before its
@@ -834,6 +843,10 @@ public sealed partial class ModEntry : Mod
 
     private void ObserveNativeChatText(string text)
     {
+        // A NEW LINE SUPERSEDES THE LAST ONE, whatever produced it: the mock player's arm calls the string overload
+        // directly, so nothing else would ever consume a draft it left behind, and a stale sentence would reappear beside
+        // the next refusal the player caused.
+        this.refusedNativeChatDraft = null;
         NativeChatIngressTextClassification classification = NativeChatIngressPolicy.ClassifySubmittedText(text);
         this.MonitorNativeChatIngress($"postfix_reached_{classification}");
         if (!NativeChatIngressPolicy.CanPublishPlayerInput(this.nativeChatObservationInstalled))

@@ -85,6 +85,47 @@ public sealed class HostPlayerScriptChannelTests
         document.Sealed.Should().BeFalse("a writer that has not finished appending is a channel that may still be given steps");
     }
 
+    /// <summary>
+    /// The keyboard's own step, and the ONE fact that separates it from `say`: `say` calls the engine's send function, so it
+    /// never reaches the Mod's chat ingress, while `chat_enter` presses the same handler the chat box presses. A fixture
+    /// asked to be the player at the keyboard (including a `/command`) needs the second one, by name.
+    /// </summary>
+    [Fact]
+    public void TryParseScript_ReadsTheStepThatGoesThroughTheChatBox()
+    {
+        bool parsed = HostPlayerScriptChannel.TryParseScript(
+            Script("{\"seq\":1,\"stepId\":\"type\",\"action\":\"chat_enter\",\"text\":\"/stop\"}"),
+            out HostPlayerScriptDocument document,
+            out string reasonCode,
+            out string detail);
+
+        parsed.Should().BeTrue(detail);
+        reasonCode.Should().BeEmpty();
+        document.Steps.Should().ContainSingle();
+        document.Steps[0].Kind.Should().Be(HostPlayerScriptStepKind.ChatEnter);
+        document.Steps[0].Argument.Should().Be("/stop", "a command is what a player types, character for character");
+    }
+
+    /// <summary>
+    /// The key a player presses to READ a kept draft. The Mod itself may never open the box (a box the Mod opened steals the
+    /// keyboard), so the fixture is the only thing that can prove a restored sentence becomes visible.
+    /// </summary>
+    [Fact]
+    public void TryParseScript_ReadsTheStepThatOpensTheChatBox()
+    {
+        bool parsed = HostPlayerScriptChannel.TryParseScript(
+            Script("{\"seq\":1,\"stepId\":\"key\",\"action\":\"chat_open\"}"),
+            out HostPlayerScriptDocument document,
+            out string reasonCode,
+            out string detail);
+
+        parsed.Should().BeTrue(detail);
+        reasonCode.Should().BeEmpty();
+        document.Steps.Should().ContainSingle();
+        document.Steps[0].Kind.Should().Be(HostPlayerScriptStepKind.ChatOpen);
+        document.Steps[0].Argument.Should().BeEmpty("opening the box says nothing: the text is what it is for");
+    }
+
     [Fact]
     public void TryParseScript_ReadsTheSealTheFixtureEndsTheDocumentWith()
     {
