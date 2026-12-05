@@ -190,7 +190,10 @@ public sealed class TileTargetRefusalNamesItsClauseTests
 
         receipt.State.Should().Be(ExecutionState.Succeeded, $"the outcome already holds, so the receipt settles it (evidence: {receipt.Evidence})");
         receipt.ReasonCode.Should().Be(clause);
-        receipt.Evidence.Should().Contain("settled_by=engine_flag:", "the receipt names the engine read that settled it");
+        // TWO FACTS, TWO FIELDS: `settled_by` now carries the DECLARATION's warrant (`consumes:cropTargets`, minted by the
+        // vocabulary helper), and the engine read that made this tile the answer travels beside it. This case protects the
+        // second half - that the receipt still says WHY this tile was already done, not only that it was.
+        receipt.Evidence.Should().Contain("engine_flag:hoedirt", "the receipt names the engine read that settled it");
     }
 
     /// <summary>

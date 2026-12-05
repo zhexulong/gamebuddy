@@ -169,13 +169,21 @@ internal sealed partial class ExecutionManager
                 // over to learn it (the settlement was read into `out _, out _` and thrown away). A settlement answered at
                 // admission never walks, which is the whole difference between "nothing to do" and "walk and hear it".
                 if (settledBy is not null)
-                    return TileTargetGate.Settled(
+                    // THE DECLARATION MINTS THE WARRANT, and the helper is the one place that asks it: it answers the
+                    // settlement only while `water_crop`'s row still claims its work takes the addressed row out of the
+                    // world. If that claim is ever withdrawn the site REFUSES by name instead of settling on a warrant the
+                    // catalogue no longer backs.
+                    return TileTargetGate.SettledIfConsumed(
+                        "water_crop",
                         ExecutionState.Succeeded,
                         settledBy == "engine_flag:hoedirt=iswatered"
                             ? TileTargetRefusalClause.CropAlreadyWatered
                             : TileTargetRefusalClause.CropNeedsNoWater,
-                        $"location={location.NameOrUniqueName};target={targetX},{targetY}",
-                        settledBy);
+                        // TWO FACTS, TWO FIELDS: the settlement prints the declaration's warrant (`settled_by=consumes:…`,
+                        // appended by the helper) and beside it the engine read that made this tile the answer, so a reader
+                        // of the receipt can still see the reading rather than only the claim.
+                        $"location={location.NameOrUniqueName};target={targetX},{targetY};{settledBy}",
+                        new TileTargetRefusal("water_crop_settlement_undeclared", $"tile={targetX},{targetY}"));
                 return DescribeEmptyWateringCanRefusal() is { } emptyCan
                     ? TileTargetGate.Refused(emptyCan)
                     : TileTargetGate.Resolved(targetX, targetY);
@@ -290,7 +298,7 @@ internal sealed partial class ExecutionManager
                 executionId,
                 ExecutionState.Succeeded,
                 settledBy == "engine_flag:hoedirt=iswatered" ? TileTargetRefusalClause.CropAlreadyWatered : TileTargetRefusalClause.CropNeedsNoWater,
-                $"location={location.NameOrUniqueName};target={targetX.ToString(CultureInfo.InvariantCulture)},{targetY.ToString(CultureInfo.InvariantCulture)};before_watered=true;settled_by={settledBy}");
+                $"location={location.NameOrUniqueName};target={targetX.ToString(CultureInfo.InvariantCulture)},{targetY.ToString(CultureInfo.InvariantCulture)};before_watered=true;{TileTargetSettledBy.EvidenceField}{TileTargetSettledBy.ConsumesFor("water_crop")}");
         if (!TrySelectDeclaredTool(Game1.player, "water_crop", out DeclaredToolSelection selection, out string toolRefusalCode))
             return this.RememberTerminal(requestId, executionId, ExecutionState.Rejected, toolRefusalCode, DescribeDeclaredToolRefusal(Game1.player.Items, "water_crop", toolRefusalCode));
         Dictionary<string, string> evidence = ToolActionEvidence.SelectionFacts(selection);
