@@ -26,8 +26,20 @@ internal enum HostPlayerScriptStepKind
     /// <summary>Take one item out of a published container through the native chest data path.</summary>
     ChestTake,
 
-    /// <summary>Say one line into the lobby's own chat egress.</summary>
+    /// <summary>Say one line into the lobby's own chat egress (the engine's send call, not the chat box).</summary>
     Say,
+
+    /// <summary>
+    /// Type one line into the game's own chat box and press Enter, exactly as the player's keyboard does.
+    ///
+    /// <para>
+    /// NOT THE SAME AS <see cref="Say"/>, and the difference is the whole point: <c>say</c> calls the engine's send
+    /// function directly, so it never passes through <c>ChatBox.textBoxEnter</c> and never reaches the Mod's own chat
+    /// ingress. A fixture that wants to be the player at the keyboard - including a <c>/command</c> - has to knock on the
+    /// same door the keyboard knocks on.
+    /// </para>
+    /// </summary>
+    ChatEnter,
 
     /// <summary>Clear one reachable weed, twig, or stone object on the player's current map.</summary>
     ClearTile,
@@ -153,6 +165,7 @@ internal sealed class HostPlayerScriptChannel
     private const string EmoteStep = "emote";
     private const string ChestStep = "chest_take";
     private const string SayStep = "say";
+    private const string ChatEnterStep = "chat_enter";
     private const string SleepStep = "sleep";
 
     /// <summary>
@@ -522,6 +535,10 @@ internal sealed class HostPlayerScriptChannel
                 step = new HostPlayerScriptStep(seq, stepId, HostPlayerScriptStepKind.Emote, string.Empty, 0, 0, false, StringOf(entry, "emote") ?? string.Empty, optional);
                 reason = string.Empty;
                 return true;
+            case ChatEnterStep:
+                step = new HostPlayerScriptStep(seq, stepId, HostPlayerScriptStepKind.ChatEnter, string.Empty, 0, 0, false, StringOf(entry, "text") ?? string.Empty, optional);
+                reason = string.Empty;
+                return true;
             case SayStep:
                 step = new HostPlayerScriptStep(seq, stepId, HostPlayerScriptStepKind.Say, string.Empty, 0, 0, false, StringOf(entry, "text") ?? string.Empty, optional);
                 reason = string.Empty;
@@ -583,6 +600,7 @@ internal sealed class HostPlayerScriptChannel
             HostPlayerScriptStepKind.WalkToTile => this.AdvanceWalk(step),
             HostPlayerScriptStepKind.Emote => this.PerformEmote(step),
             HostPlayerScriptStepKind.Say => this.PerformSay(step),
+            HostPlayerScriptStepKind.ChatEnter => this.PerformChatEnter(step),
             HostPlayerScriptStepKind.ChestTake => this.PerformChestTake(step),
             HostPlayerScriptStepKind.ChestPut or HostPlayerScriptStepKind.ClearTile =>
                 HostPlayerScriptCoopActions.TryPerformStep(step, this.WaitForADrivableBody, this.NoteWait, (settledStep, settledReason) => this.Settle(settledStep, settledReason)),
@@ -1070,6 +1088,32 @@ internal sealed class HostPlayerScriptChannel
     private HostPlayerScriptClock? sleepAnswerClock;
 
     /// <summary>The lobby's own chat egress: the same call the published <c>send_multiplayer_chat</c> action makes.</summary>
+    /// <summary>
+    /// The player's own door: one line into the chat box, then Enter.
+    ///
+    /// <para>
+    /// It goes through the engine's handler rather than the engine's send call so the Mod sees what a keyboard sees: the
+    /// same postfix, the same command dispatch (<c>/stop</c> is a command before it is anything else), the same
+    /// <c>multiplayer_chat</c> reception on the other client. Nothing is simulated here and nothing is shortcut.
+    /// </para>
+    /// </summary>
+    private string? PerformChatEnter(HostPlayerScriptStep step)
+    {
+        if (string.IsNullOrWhiteSpace(step.Argument) || step.Argument.Length > ExecutionManager.ChatMessageMaximumLength)
+            return "chat_message_invalid";
+        if (Game1.chatBox is null) return "chat_box_unavailable";
+        try
+        {
+            Game1.chatBox.textBoxEnter(step.Argument);
+        }
+        catch (Exception error)
+        {
+            return $"chat_enter_native_exception:{error.GetType().Name}";
+        }
+        this.Settle(step, "chat_entered");
+        return null;
+    }
+
     private string? PerformSay(HostPlayerScriptStep step)
     {
         if (string.IsNullOrWhiteSpace(step.Argument) || step.Argument.Length > ExecutionManager.ChatMessageMaximumLength)
@@ -1179,6 +1223,7 @@ internal sealed class HostPlayerScriptChannel
         HostPlayerScriptStepKind.ChestPut => "chest_put",
         HostPlayerScriptStepKind.ClearTile => "clear_tile",
         HostPlayerScriptStepKind.Say => SayStep,
+        HostPlayerScriptStepKind.ChatEnter => ChatEnterStep,
         HostPlayerScriptStepKind.Sleep => SleepStep,
         _ => "unknown",
     };
