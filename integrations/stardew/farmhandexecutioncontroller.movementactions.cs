@@ -826,7 +826,12 @@ internal sealed partial class ExecutionManager
                     requestId,
                     executionId,
                     ExecutionState.Rejected,
-                    doorOwned ? "door_not_available" : "warp_not_available",
+                    // THE WORD NAMES WHY THE REQUEST FAILED, NOT WHAT KIND OF WARP RESOLVED. Two different failures reach this
+                    // line: there is nothing to enter at the tile she named - the door is elsewhere (round42: 3,12 while she
+                    // named 9,9) or this location has no exits at all - which is `door_not_available`; or there IS a warp and
+                    // its target is empty, which is `warp_not_available` because the door exists and leads nowhere. `doorOwned`
+                    // answers a third question (did the warp we resolved come from a door) and answered this one wrongly.
+                    warp is null ? "door_not_available" : "warp_not_available",
                     DescribeExitRefusal((sourceX, sourceY), location.warps.Count, actorTile, exits)
                         + ";" + DescribeDoorAtTile(location, sourceX, sourceY));
         }
