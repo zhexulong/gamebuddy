@@ -2268,6 +2268,10 @@ public sealed partial class ModEntry : Mod
         this.companionPeerConnection = CompanionConnection.AwaitingFarmhand;
         this.companionPeerSeenConnected = false;
         this.companionBoundFarmhandId = 0;
+        // A DRAFT NEVER CROSSES A WORLD. The sentence belongs to the farm it was typed for: a player who was refused, walked
+        // away from the box, and loaded a different save would otherwise find the older farm's words waiting under their
+        // next key press.
+        this.refusedNativeChatDraft = null;
         this.companionSessionHosting?.End();
         this.worldCreationBootstrap?.OnReturnedToTitle();
         this.nativeSaveMenuOpened = false;

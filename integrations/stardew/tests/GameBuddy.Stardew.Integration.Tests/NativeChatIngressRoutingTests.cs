@@ -161,6 +161,12 @@ public sealed class NativeChatIngressRoutingTests
         // again, so nothing else would consume it and the next refusal would surface beside an older sentence.
         observer.Should().Contain("this.refusedNativeChatDraft = null;",
             "a new submission supersedes whatever was held before it, whoever produced it");
+
+        // AND A DRAFT NEVER CROSSES A WORLD: the sentence was typed for one farm, so leaving that world retires it - the
+        // player who never pressed the key would otherwise meet the older save's words under their next press.
+        string returned = MethodBody(modEntry, "private void OnReturnedToTitle(");
+        returned.Should().Contain("this.refusedNativeChatDraft = null;",
+            "the world the draft belonged to is gone, so the draft goes with it");
     }
 
     /// <summary>
