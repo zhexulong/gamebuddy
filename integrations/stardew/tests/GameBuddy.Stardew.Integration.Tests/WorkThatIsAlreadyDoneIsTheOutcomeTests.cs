@@ -284,7 +284,7 @@ public sealed class WorkThatIsAlreadyDoneIsTheOutcomeTests
         LocalExecutionReceipt receipt = Request(world.NewExecutionManager("cut_weeds"), "cut_weed_unnamed_stone", "cut_weeds", 3, 2, expectedTargetId: null);
 
         receipt.State.Should().Be(ExecutionState.Rejected, "a scythe swing and a stone are not the same work");
-        receipt.ReasonCode.Should().Be("cut_weeds_target_changed:weed:stone", "the action removes a weed; the tile carries a stone");
+        receipt.ReasonCode.Should().Be("tile_target_changed", "the action removes a weed; the tile carries a stone");
         receipt.Evidence.Should().Contain("found=stone", "and the receipt names what it found, not only the code");
     }
 
@@ -302,7 +302,9 @@ public sealed class WorkThatIsAlreadyDoneIsTheOutcomeTests
         LocalExecutionReceipt receipt = Request(world.NewExecutionManager("cut_weeds"), "cut_weed_unnamed_bare", "cut_weeds", 3, 2, expectedTargetId: null);
 
         receipt.State.Should().Be(ExecutionState.Rejected);
-        receipt.ReasonCode.Should().Be("cut_weeds_target_absent");
+        // One vocabulary for every tile-targeted action: the code names the family and the receipt names the action, so
+        // "which action" is not spelled twice. The evidence below still carries the tile's own reading.
+        receipt.ReasonCode.Should().Be("tile_target_absent");
         receipt.Evidence.Should().Contain("occupant=none", "the tile really is bare, and the receipt says so rather than only refusing");
     }
 
@@ -357,7 +359,7 @@ public sealed class WorkThatIsAlreadyDoneIsTheOutcomeTests
         LocalExecutionReceipt receipt = Request(world.NewExecutionManager("chop_tree"), "chop_tree_unnamed_tapped", "chop_tree", 3, 2, expectedTargetId: null);
 
         receipt.State.Should().Be(ExecutionState.Rejected);
-        receipt.ReasonCode.Should().Be("chop_tree_target_not_ready:tree:already_tapped", "the tree is there and the tapper owns it");
+        receipt.ReasonCode.Should().Be("tile_target_not_ready", "the tree is there and the tapper owns it");
         receipt.Evidence.Should().Contain("already_tapped", "the clause travels in the receipt as well as in the code");
     }
 
@@ -447,7 +449,7 @@ public sealed class WorkThatIsAlreadyDoneIsTheOutcomeTests
         LocalExecutionReceipt receipt = Request(world.NewExecutionManager("break_rock"), "break_rock_unnamed_tree", "break_rock", 3, 2, expectedTargetId: null, slot: null);
 
         receipt.State.Should().Be(ExecutionState.Rejected, "a pickaxe swing and a tree are not the same work");
-        receipt.ReasonCode.Should().Be("break_rock_target_changed:stone:tree", "the action removes a stone; the tile carries a tree");
+        receipt.ReasonCode.Should().Be("tile_target_changed", "the action removes a stone; the tile carries a tree");
         receipt.Evidence.Should().Contain("named_tile=3,2", "the refusal names the tile the caller asked about");
         receipt.Evidence.Should().Contain("found=tree", "and the kind it found there, in the vocabulary the rows publish");
     }
