@@ -288,27 +288,23 @@ internal sealed partial class ExecutionManager
             this.pendingPathClear = null;
             return false;
         }
-        if (leg.NextHop >= leg.Chain.Count || leg.NextHop >= specification.MaxPathClears)
+        if (leg.NextHop >= leg.Chain.Count || specification.MaxPathClears <= 0)
         {
             this.pendingPathClear = null;
             return false;
         }
 
-        PathClearStep step = leg.Chain[leg.NextHop];
-        if (!step.Decision.Permitted)
+        // THE CONSERVATION, from the one function that states it: this walk owes exactly `plan.Clears` `cut_weeds`
+        // executions, in the search's own order, and the tile that is not permitted ends the list. Nothing is removed here -
+        // the walk's own `clear_step_blocked` is recorded when the chain stops, and it carries the whole chain.
+        PathClearancePolicy.PathClearanceWalk plan = PathClearancePolicy.PlanChain(leg.Chain, specification.MaxPathClears);
+        if (leg.NextHop >= plan.Clears.Count)
         {
-            // The catalogue said no. The walk's own `clear_step_blocked` is the answer, and the reason travels with it.
             this.pendingPathClear = null;
-            this.RememberTerminal(
-                specification.RequestId,
-                specification.ExecutionId,
-                ExecutionState.Failed,
-                PathClearancePolicy.RefusalCode,
-                $"path_clear_refused={step.Decision.Reason};blocker={step.Describe()};hop={leg.NextHop};"
-                    + $"clear_chain={string.Join(",", leg.Chain.Select(entry => entry.Describe()))}");
-            return true;
+            return false;
         }
 
+        PathClearStep step = plan.Clears[leg.NextHop];
         int hop = leg.NextHop + 1;
         string cutRequestId = $"{leg.RootRequestId}~pathclear{hop.ToString(CultureInfo.InvariantCulture)}";
         LocalExecutionReceipt cut = this.RequestLocalCutWeeds(
@@ -339,7 +335,8 @@ internal sealed partial class ExecutionManager
                 specification.ExecutionId,
                 ExecutionState.Accepted,
                 "path_clear_cut",
-                $"cut={step.Describe()};cut_request={cutRequestId};hop={hop.ToString(CultureInfo.InvariantCulture)};{resumed}");
+                $"cut={step.Describe()};cut_request={cutRequestId};hop={hop.ToString(CultureInfo.InvariantCulture)};"
+                    + $"path_clears_owed={plan.Clears.Count};path_clear_cuts={hop.ToString(CultureInfo.InvariantCulture)};{resumed}");
             return true;
         }
 
@@ -349,7 +346,8 @@ internal sealed partial class ExecutionManager
             specification.ExecutionId,
             ExecutionState.Accepted,
             "path_clear_cut",
-            $"cut={step.Describe()};cut_request={cutRequestId};hop={hop.ToString(CultureInfo.InvariantCulture)};{resumed}");
+            $"cut={step.Describe()};cut_request={cutRequestId};hop={hop.ToString(CultureInfo.InvariantCulture)};"
+                + $"path_clears_owed={plan.Clears.Count};path_clear_cuts={hop.ToString(CultureInfo.InvariantCulture)};{resumed}");
         return true;
     }
 

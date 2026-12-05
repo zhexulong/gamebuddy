@@ -109,6 +109,47 @@ public static class PathClearancePolicy
         return new PathClearanceDecision(true, "permitted");
     }
 
+    /// <summary>
+    /// What one authorised walk may cut out of a chain, and where it stops.
+    ///
+    /// <para>
+    /// THIS IS THE CONSERVATION. <see cref="Clears"/> is the number of tiles the walk is allowed to cut and therefore the
+    /// number of `cut_weeds` executions its request owes: the cut is a real execution whose terminal is the only thing that
+    /// removes an occupant, so a tile that is counted here and has no receipt is a tile edited silently. The ceiling can only
+    /// SHORTEN the list, and the first tile that is not permitted ENDS it - everything after the stop is untouched, so a
+    /// refused tile cannot be reached by a walk that was authorised for the tiles before it.
+    /// </para>
+    /// </summary>
+    /// <param name="Clears">The chain's permitted prefix, in the search's own order, up to the ceiling.</param>
+    /// <param name="StoppedAt">The first tile the walk may NOT cut, or null when the chain ends within the ceiling.</param>
+    /// <param name="StopReason">The stopping tile's own reason, or the ceiling's own token when the budget ran out.</param>
+    public sealed record PathClearanceWalk(IReadOnlyList<PathClearStep> Clears, PathClearStep? StoppedAt, string? StopReason);
+
+    /// <summary>The ceiling's own stop reason: the tiles past it are not refused, they are simply not this walk's.</summary>
+    public const string BudgetReached = "path_clear_budget_reached";
+
+    /// <summary>
+    /// How far down <paramref name="chain"/> this walk may go, as the number of cuts it owes and the tile that ends it.
+    /// </summary>
+    /// <param name="chain">The clearing search's chain, each tile with the catalogue's ruling.</param>
+    /// <param name="maximumClears">The request's own ceiling, already clamped by the caller.</param>
+    public static PathClearanceWalk PlanChain(IReadOnlyList<PathClearStep> chain, int maximumClears)
+    {
+        ArgumentNullException.ThrowIfNull(chain);
+        var clears = new List<PathClearStep>(Math.Min(chain.Count, Math.Max(0, maximumClears)));
+        for (int index = 0; index < chain.Count; index += 1)
+        {
+            PathClearStep step = chain[index];
+            if (!step.Decision.Permitted)
+                return new PathClearanceWalk(clears, step, step.Decision.Reason);
+            if (clears.Count >= maximumClears)
+                return new PathClearanceWalk(clears, step, BudgetReached);
+            clears.Add(step);
+        }
+
+        return new PathClearanceWalk(clears, null, null);
+    }
+
     /// <summary>The occupants the path-clearing action's own declaration names - the whitelist, read from its owner.</summary>
     public static IReadOnlyList<string> Whitelist(FarmhandClearingDeclaration? declared = null) =>
         (declared ?? FarmhandActionCatalog.ClearsOf(Action))?.Occupants ?? Array.Empty<string>();
