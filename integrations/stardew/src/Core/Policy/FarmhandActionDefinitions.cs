@@ -2308,7 +2308,7 @@ E("enter_exit", "movement_navigation", FarmhandActionHandlerGroup.Movement, Tran
             ["mount_transport"] = None(FarmhandActionEffects.ActorBodyOnly),
             ["enter_mine"] = Effects(MovesActor("actor_location", "Game1.enterMine")),
             ["use_mine_ladder"] = Effects(MovesActor("actor_location", "TryAnswerLocationQuestion")),
-            ["enter_exit"] = Effects(MovesActor("actor_location", "warpFarmer"), RequiresPlace("exit_tile_of_this_map", "RequestLocalDoorTransition")),
+            ["enter_exit"] = Effects(MovesActor("actor_location", "warpFarmer"), RequiresPlace("exit_tile_of_this_map", "ResolveLocationWarp")),
             ["till_soil"] = None(FarmhandActionEffects.AddressedRowOnly),
             ["pickup_forage"] = Effects(Produces("pack_item", "postcondition")),
             ["pickup_item"] = Effects(Produces("pack_item", "postcondition")),

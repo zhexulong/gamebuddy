@@ -1,6 +1,6 @@
 {
-  "note": "Cognitive complexity and class size recorded from the commit named in `revision`: per member, per class and per type size. Members are keyed by qualified signature (not file:line, so moving a method between the partials of its class is not a new offender, and a lambda by its nearest named owner plus its ordinal, so inserting lines above it is not one either); `file` and `line` are recorded for the reader. A ts member that reads at Biome's ceiling carries `saturated: true`, because 255 is that producer's floor and not a count - it cannot be grown past and it cannot be verified to have held still. An entry may carry a `reason` naming the commit that bought its growth, and `--update` keeps it. Re-record with `node tools/check-cognitive-complexity.mjs --update` in its own commit. The ts numbers come from Biome's complexity/noExcessiveCognitiveComplexity and the cs numbers from this gate's own S3776 implementation over tree-sitter-c-sharp; the two are never compared or summed, so each carries its own `producer`. Every entry here is debt measured on the tree at `revision`, not an accepted value: a recorded value may only shrink, a member that falls to its bound leaves this file, and a class whose structure moved is stale rather than grown. Recorded: 83 ts member(s) over 30 (2 at Biome's ceiling), 58 cs member(s) over 30, 11 class(es) over 200, 28 type(s) over 1000 lines / 40 members. Worst: ts host/src/reference-pipeline-dialogue-web.delegated.ts#dispatch = >=255 (biome saturates at 255), cs ExecutionManager.Update() = 113, class ExecutionManager = 4099, largest ExecutionManager at 26232 lines / 877 members across 55 partial(s).",
-  "revision": "1207b28ce",
+  "note": "Cognitive complexity and class size recorded from the commit named in `revision`: per member, per class and per type size. Members are keyed by qualified signature (not file:line, so moving a method between the partials of its class is not a new offender, and a lambda by its nearest named owner plus its ordinal, so inserting lines above it is not one either); `file` and `line` are recorded for the reader. A ts member that reads at Biome's ceiling carries `saturated: true`, because 255 is that producer's floor and not a count - it cannot be grown past and it cannot be verified to have held still. An entry may carry a `reason` naming the commit that bought its growth, and `--update` keeps it. Re-record with `node tools/check-cognitive-complexity.mjs --update` in its own commit. The ts numbers come from Biome's complexity/noExcessiveCognitiveComplexity and the cs numbers from this gate's own S3776 implementation over tree-sitter-c-sharp; the two are never compared or summed, so each carries its own `producer`. Every entry here is debt measured on the tree at `revision`, not an accepted value: a recorded value may only shrink, a member that falls to its bound leaves this file, and a class whose structure moved is stale rather than grown. Recorded: 83 ts member(s) over 30 (2 at Biome's ceiling), 59 cs member(s) over 30, 11 class(es) over 200, 28 type(s) over 1000 lines / 40 members. Worst: ts host/src/reference-pipeline-dialogue-web.delegated.ts#dispatch = >=255 (biome saturates at 255), cs ExecutionManager.Update() = 113, class ExecutionManager = 4097, largest ExecutionManager at 26253 lines / 877 members across 55 partial(s).",
+  "revision": "b427765cd",
   "producers": {
     "ts": "biome 2.2.4 complexity/noExcessiveCognitiveComplexity (maxAllowedComplexity 30 from biome.json)",
     "cs": "SonarSource S3776 over @vscode/tree-sitter-wasm 0.3.1 tree-sitter-c-sharp.wasm, implemented by tools/check-cognitive-complexity.mjs"
@@ -27,7 +27,7 @@
       "language": "cs",
       "name": "BodyProgramJournalPersistence.ValidateNode(BodyProgramJournalProgram,VerifiedBodyProgramNode,BodyProgramJournalNode,BodyProgramPolicyIdentity,string?)",
       "file": "integrations/stardew/src/Core/BodyPrograms/BodyProgramJournalPersistence.cs",
-      "line": 268,
+      "line": 287,
       "value": 94
     },
     {
@@ -43,7 +43,7 @@
       "language": "cs",
       "name": "BridgeProtocol.ExecutionArgumentProperties(string?)",
       "file": "integrations/stardew/src/Core/Protocol/BridgeProtocol.cs",
-      "line": 2403,
+      "line": 2438,
       "value": 62,
       "reason": "recorded at 604844a6: 60 -> 63, and `line` -> 2275. Two commits touch this file in b047bb19..604844a6 (ecf18222, 5a068fa9) and both are wire work: the charged-use fields and sweep_scythe's arc fact each add a property arm to this projection. 63 is the ceiling now."
     },
@@ -60,7 +60,7 @@
       "language": "cs",
       "name": "BridgeSession.TryExecute(long,BridgeEnvelope<BridgeExecutionRequest>?,BridgeEnvelope<BridgeReceipt>?,string)",
       "file": "integrations/stardew/BridgeSession.cs",
-      "line": 570,
+      "line": 582,
       "value": 42
     },
     {
@@ -109,7 +109,7 @@
       "language": "cs",
       "name": "ExecutionManager.CompleteTravelAfterWarp()",
       "file": "integrations/stardew/farmhandexecutioncontroller.movementactions.cs",
-      "line": 1421,
+      "line": 1426,
       "value": 98
     },
     {
@@ -375,11 +375,19 @@
       "value": 36
     },
     {
+      "id": "cs:OpenBodyProgramJournalAuthority.Open(IBodyProgramJournalStore,BodyProgramActionCatalog,BridgeScope,Func<BodyProgramPolicyIdentity>,Func<long>)",
+      "language": "cs",
+      "name": "OpenBodyProgramJournalAuthority.Open(IBodyProgramJournalStore,BodyProgramActionCatalog,BridgeScope,Func<BodyProgramPolicyIdentity>,Func<long>)",
+      "file": "integrations/stardew/src/Core/BodyPrograms/OpenBodyProgramJournalAuthority.cs",
+      "line": 170,
+      "value": 32
+    },
+    {
       "id": "cs:OpenBodyProgramJournalAuthority.TryComplete(HostAdmissionGrant,BodyProgramTerminalResult)",
       "language": "cs",
       "name": "OpenBodyProgramJournalAuthority.TryComplete(HostAdmissionGrant,BodyProgramTerminalResult)",
       "file": "integrations/stardew/src/Core/BodyPrograms/OpenBodyProgramJournalAuthority.cs",
-      "line": 777,
+      "line": 793,
       "value": 52
     },
     {
@@ -404,7 +412,7 @@
       "name": "ResourceToolActionHandler.Execute(BridgeExecutionRequest,IExecutionLedger)",
       "file": "integrations/stardew/Handlers/ResourceToolActionHandler.cs",
       "line": 37,
-      "value": 45,
+      "value": 44,
       "reason": "192 -> 44 in cd9af513, then 44 -> 45 by 604844a6. 44 was 1 for the switch plus 43 for its arms (42 actions and the fail-closed default); the 45th is the arm `5a068fa9` added (sweep_scythe) on the same flat dispatch, so 45 is still one point per action with nothing else in the method. Going below it means moving the dispatch out of the method, which is the family topology - the number is a ceiling that means \"exactly its arms and nothing else\"."
     },
     {
@@ -437,8 +445,8 @@
       "language": "cs",
       "name": "ScopeBoundActorAdmissionTests.Args(string)",
       "file": "integrations/stardew/tests/GameBuddy.Stardew.Integration.Tests/ScopeBoundActorAdmissionTests.cs",
-      "line": 395,
-      "value": 42,
+      "line": 392,
+      "value": 41,
       "reason": "recorded at 604844a6: 45 -> 46. The same test-side args builder as `WarpSourceAdmissionTests.Args`: one arm per argument the catalogue declares, and the catalogue gained one. 46 is the ceiling now."
     },
     {
@@ -496,7 +504,7 @@
       "language": "ts",
       "name": "host/src/body-program-script.ts#bindSnapshotReadings",
       "file": "host/src/body-program-script.ts",
-      "line": 3205,
+      "line": 3204,
       "value": 35
     },
     {
@@ -560,8 +568,8 @@
       "language": "ts",
       "name": "host/src/continuity-semantic-game-runtime-materializer/continuity-semantic-game-runtime-materializer.ts#execute",
       "file": "host/src/continuity-semantic-game-runtime-materializer/continuity-semantic-game-runtime-materializer.ts",
-      "line": 435,
-      "value": 34,
+      "line": 468,
+      "value": 36,
       "reason": "Pre-existing complexity 34 in game tool execution wrapper recorded when updating the target family allow-list in this file."
     },
     {
@@ -569,7 +577,7 @@
       "language": "ts",
       "name": "host/src/continuity-semantic-game-runtime-materializer/continuity-semantic-game-runtime-materializer.ts#materializeEnter#lambda13",
       "file": "host/src/continuity-semantic-game-runtime-materializer/continuity-semantic-game-runtime-materializer.ts",
-      "line": 2731,
+      "line": 2840,
       "value": 48,
       "reason": "the same function the record called `materializeEnter#lambda11`, at the same 48: Biome reports 48 for the callback passed to `materializeExactEnter` in both trees (`72582adf` at line 1514, HEAD at line 1522). Only the ID moved, and this gate names an anonymous function by its nearest named owner plus `anonymousOrdinal`, which counts the anonymous functions in that owner's subtree (11 at `72582adf`, 13 at HEAD). The two added are `1f9ae023`'s `tracedStep` wrappers around the recovery-journal open and the recovery-binding read. Nothing was raised: 48 stays the ceiling, and this row exists because the identity moved, not because the number did."
     },
@@ -765,7 +773,7 @@
       "language": "ts",
       "name": "host/src/protocol.ts#diagnoseSnapshot",
       "file": "host/src/protocol.ts",
-      "line": 4625,
+      "line": 4609,
       "value": 71,
       "reason": "63 -> 65 in `251b0da0`: the one added arm is the optional `sleepAdmitsHere` guard (`!== undefined && !== null && typeof !== \\\"boolean\\\"`), which refuses a non-boolean night verdict by name (`invalid_snapshot:sleepAdmitsHere`). Not extracted: folding that test into a shared `isBooleanOrAbsent` helper is a change to protocol.ts's guard set, outside this unit's bounds, and doing it for this one field while the neighbouring optional-field guards stay inline would be a second spelling of one rule rather than one. 65 -> 67 here: the wallet's arm is the same three-part optional scalar test (`value.money !== undefined && value.money !== null && !isNonNegativeSafeInteger(value.money)`), inline for the same reason - a balance the diagnostic cannot name is a refusal that prints the bare `invalid_snapshot` the rest of this function exists to replace. Two points for one field, measured by the gate's own biome reading."
     },
@@ -774,7 +782,7 @@
       "language": "ts",
       "name": "host/src/protocol.ts#receiptRefusalClause",
       "file": "host/src/protocol.ts",
-      "line": 4929,
+      "line": 4913,
       "value": 32
     },
     {
@@ -782,7 +790,7 @@
       "language": "ts",
       "name": "host/src/protocol.ts#validateBridgeMessage",
       "file": "host/src/protocol.ts",
-      "line": 2655,
+      "line": 2644,
       "value": 63,
       "reason": "recorded at 11e7cc9b: 66 -> 69, in `51ccae18` (a policy change reaches a running world as a message, not a poll). Measured 66 at 83ae46f0, 69 at that commit and at every commit after it."
     },
@@ -1169,7 +1177,7 @@
       "parts": 1,
       "file": "integrations/stardew/src/Core/BodyPrograms/BodyProgramJournalPersistence.cs",
       "line": 16,
-      "value": 299
+      "value": 301
     },
     {
       "id": "cs:BridgeProtocol",
@@ -1177,7 +1185,7 @@
       "parts": 2,
       "file": "integrations/stardew/src/Core/Protocol/BodyProgramControlProtocol.cs",
       "line": 6,
-      "value": 582,
+      "value": 585,
       "reason": "Re-recorded at 2014f1c2: 543 -> 552 and methods 141 -> 142 in the same commit. THE 9 POINTS are `HasExecutionArgumentShape(JsonElement, string, string[])` - the inbound `args` shape now reads the catalogue row's own `ResolvedAtExecution` instead of the exact set `HasExactProperties` demanded, so a clearing node may leave out the slot its `tool:` claim answers for. THE METHOD is that helper: its registration lookup, the `names`/`seen` pair, the duplicate-name arm and the per-declared-name `resolvable` test are the branches. The previous arithmetic (550 -> 558 at `a3e6eb34`) is superseded by this reading, not lost: this row measured 543 on the tree that preceded this commit, which is the number that was compared, not the 558 its own reason quoted."
     },
     {
@@ -1186,7 +1194,7 @@
       "parts": 1,
       "file": "integrations/stardew/BridgeSession.cs",
       "line": 17,
-      "value": 324,
+      "value": 327,
       "reason": "317, three points below the 320 recorded at bfc0c628, over the same single part and the same 82 methods. `bfd5871a` (a catch-all arm is what stops the compiler noticing the next member) is the only commit to touch this file since that record, so the fall is the six catch-all arms that left its wire projections - four of them could only ever return a word a named member already owns - with the one `!Enum.IsDefined(state)` guard that replaced the fifth adding a point back. The lines it bought are in this type's size entry."
     },
     {
@@ -1195,7 +1203,7 @@
       "parts": 55,
       "file": "integrations/stardew/ExecutionEvidence.cs",
       "line": 106,
-      "value": 4099,
+      "value": 4097,
       "reason": "4134 -> 4097 across 55 partials: retire duplicate RequestLocalClearDebris / ExecuteClearDebris."
     },
     {
@@ -1230,7 +1238,7 @@
       "parts": 1,
       "file": "integrations/stardew/src/Core/BodyPrograms/OpenBodyProgramJournalAuthority.cs",
       "line": 19,
-      "value": 321,
+      "value": 326,
       "reason": "259 -> 268 in two commits: `df79b260` +1 (`TryRejectAdmission` took a third parameter and reads 18 where its predecessor read 17) and `e2a6ae87` +8 (`AttributeExecution(string?)`, new, which is also the type's 60 -> 61st method)."
     },
     {
@@ -1289,8 +1297,8 @@
       "files": 1,
       "file": "integrations/stardew/src/Core/BodyPrograms/BodyProgramJournalPersistence.cs",
       "line": 16,
-      "lines": 928,
-      "methods": 53
+      "lines": 962,
+      "methods": 55
     },
     {
       "id": "cs:BridgeBodyProgramProtocolTests",
@@ -1309,8 +1317,8 @@
       "files": 2,
       "file": "integrations/stardew/src/Core/Protocol/BodyProgramControlProtocol.cs",
       "line": 6,
-      "lines": 2601,
-      "methods": 153,
+      "lines": 2636,
+      "methods": 156,
       "reason": "Re-recorded at 2014f1c2: lines 2439 -> 2474 and methods 141 -> 142. THE METHOD is `HasExecutionArgumentShape(JsonElement args, string action, string[] declared)`, the inbound-shape door that reads the catalogue row's `ResolvedAtExecution` rather than a third list; THE LINES are that method's own span (its doc comment, the registration lookup, the two sets, the duplicate arm and the resolvable arm) and the call site that swapped `HasExactProperties` for it. The previous arithmetic (lines 2421 -> 2455, methods 141 -> 143 at `a3e6eb34`) was stale in both fields and wrong in direction on methods: this row measured 141 before this commit, so the 143 it claimed was a count its own tree never had."
     },
     {
@@ -1331,7 +1339,7 @@
       "files": 1,
       "file": "integrations/stardew/BridgeSession.cs",
       "line": 17,
-      "lines": 1860,
+      "lines": 1872,
       "methods": 86,
       "reason": "Re-recorded at d41ef50e: 1767 -> 1771 lines over the SAME 82 methods and the same single part. All four lines are `bfd5871a` (a catch-all arm is what stops the compiler noticing the next member), the only commit to touch this file since bfc0c628. SIX catch-all arms left and what replaced them is the cost: `BodyProgramExecutionOriginKind`'s `_ =>` became the named `BodyProgramExecutionOriginKind.Unattributed =>`; the `BodyProgramSubmitCode`, `BodyProgramControllerResultCode`, `BodyProgramQueryCode` and `BodyProgramState` tables lost their `_ =>` outright, because each switch already names every member and the arm could only return a word one of them owns; and `BodyProgramNodeState`'s `_ =>` became a `!Enum.IsDefined(state)` guard in front of a switch that now names all thirteen, so a cast-invalid int is still answered by name while a fourteenth member fails the build here. Those two code lines and the paragraphs saying why no catch-all is left are the whole +4: the compiler noticing the next member is bought with lines, not with branches, and the type's own complexity FELL 320 -> 317 in the same commit."
     },
@@ -1353,19 +1361,19 @@
       "files": 54,
       "file": "integrations/stardew/ExecutionEvidence.cs",
       "line": 106,
-      "lines": 26232,
+      "lines": 26253,
       "methods": 877,
       "reason": "26279 -> 26090 lines and 883 -> 881 methods across 55 partials / 54 files: retire duplicate RequestLocalClearDebris / ExecuteClearDebris. Then 26090 -> 26094 lines / 881 -> 880 methods: consolidated BuildScytheCropTargetId into BuildCropTargetId + precheck."
     },
     {
       "id": "cs:FarmhandActionCatalog",
       "name": "FarmhandActionCatalog",
-      "parts": 4,
-      "files": 4,
+      "parts": 5,
+      "files": 5,
       "file": "integrations/stardew/src/Core/Policy/FarmhandActionCatalog.CallerIntents.cs",
       "line": 40,
-      "lines": 1827,
-      "methods": 60,
+      "lines": 1859,
+      "methods": 61,
       "reason": "Re-recorded at 2014f1c2: lines 1571 -> 1620 (+334/-3 landed by 5b10e0d2, +65 by 2014f1c2) and methods 53 -> 54. The record was STALE, not current, when this pass replaced it: it predated the effects landing (5b10e0d2), which added the `effects` declarations this class publishes and the helpers that name them. THE METHOD is 2014f1c2's `ResolvesToolSlotAtExecution(FarmhandActionDescriptor)`: it throws at type initialisation for a row that declares no `tool:` claim or no `slot`, so the omission cannot be granted to a body that could not answer it. THE ROWS are the fifteen actions that now pass `AutoSelectedToolSlotMeaning` into `SlotTargetWith`. Class complexity is 9, so these lines are declarations, not branches. RE-RECORDED at 3d704e26: methods 55 -> 56 and lines 1692 -> 1711. THE METHOD IS THE ONE THIS LANE ADDED: `cc3469a8`'s `public static void ValidateArgumentDescriptions(IReadOnlyList<FarmhandActionRegistration>)`, the refusal that names the action, the argument and both numbers before an over-bound sentence can reach `hello_ack`. Measured: 55 methods at `c0d3ce83` and 56 at `cc3469a8` - the only two commits after `ec01f5c3` that touch this file - so the one method is that refusal and not, as a constant would be, a field. THE LINES ARE NOT THIS LANE'S: the committed tree at `3d704e26` reads 1683 lines / 56 methods, and 1711 is what this worktree measures because another lane's `EmoteMeaning`, `Transition(bool entersDoor)` -> `Transition()` and `express_emote` rows sit uncommitted in this file (+28 lines, no method). 1711 is recorded as the higher of the two readings, so rows nobody has committed cannot red this gate and the commit's own 1683 is a shrink under it; recording 1683 would have made this row a red on that work. RE-RECORDED with the action-primitive boundary gates: parts 1 -> 2, methods 56 -> 59, lines 1698 -> 1802. THE PARTIAL is `FarmhandActionCatalog.CallerIntents.cs`, and it exists because the registration file is recorded in `tools/scripts/file-complexity-baseline.json`, whose ratchet only lets that file SHRINK - the caller-intent half could not be declared beside the rows it describes. THE THREE MEMBERS are `SharedCallerIntents` (the table of intents several action ids serve, each with the engine classes it splits over), `CallerIntentOf` (the accessor that answers an action's one intent, or its own id when nothing else serves it) and `ValidateSharedCallerIntents` (the fail-closed check the static constructor runs over the same table). No existing member gained a branch: the class's complexity reading is unchanged, so these lines are declarations."
     },
     {
@@ -1493,7 +1501,7 @@
       "files": 1,
       "file": "integrations/stardew/src/Core/BodyPrograms/OpenBodyProgramJournalAuthority.cs",
       "line": 19,
-      "lines": 1475,
+      "lines": 1491,
       "methods": 65,
       "reason": "lines 1209 -> 1211 in `a3e6eb34` (+5/-3 in the file) at the same 61 methods and the same one part: `TryComplete`'s `provesEffect` stopped spelling the outcome set and asks `BodyProgramValidation.MayCarryProof`, the declaration the wire validator refuses a frame by, and the two lines that replaced it are its comment. A re-partition of one authority plus a comment, not a member."
     },

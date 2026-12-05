@@ -34,7 +34,7 @@ namespace GameBuddy.Stardew.Integration.Tests;
 /// THE SEAM IS READ FROM ITS OWN AUTHORITY, never from a table here: the handler body for the three classes that are
 /// answered by a refusing site or a write, the descriptor's own postcondition and output facts for the class a receipt
 /// proves. A handler that hands its whole decision to one controller method is read one hop further
-/// (<c>RequestLocalTravel</c> is one line that delegates to <c>RequestLocalDoorTransition</c>), because the seam is where
+/// (<c>RequestLocalEnterExit</c> is reached from the handler arm through the one transition entry), because the seam is where
 /// the decision is made and not where the arm happens to be written.
 /// </para>
 ///
