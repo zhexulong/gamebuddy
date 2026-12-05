@@ -158,6 +158,17 @@ const bodyProgramConsumers = new WeakMap<BodyProgramConsumer, BodyProgramConsume
 let mountedBodyProgramPort: BodyProgramPort | undefined;
 let lastAcceptedProgramId: string | null = null;
 const activeSubmittedProgramIds = new Set<string>();
+/**
+ * The plans the SETTLEMENT WATCH stopped, by program id.
+ *
+ * <p>
+ * THE WATCH IS WHERE MOST PLANS LIVE. Measured `multiplayer-loop-e8cadd54`: 37 of 39 `stardew_plan_work` calls passed
+ * `waitMs: 0`, and a plan that returns immediately never reaches `readStatus()` - the only caller of
+ * `applyPlanBailout`. One plan answered `tile_target_absent` six times in a row and the journal recorded not one
+ * `body_program_bailed_out`. The decision is the same seam, called from the read the watch already makes.
+ * </p>
+ */
+const watchBailouts = new Map<string, PlanBailout>();
 let nextLocalProgramStopEpoch = 1;
 /** The program's readers and cancel control: they answer only for a program a submission recorded. */
 const programReaderToolNames = Object.freeze([
@@ -365,7 +376,29 @@ function createBodyProgramTools(
         const result = await record.port.status({ programId });
         programStatusProgress.observe(result);
         eventDelivery.observeStatus(result);
-        return result;
+        // A PROGRAM THIS HOST IS ANSWERING INSIDE A TOOL CALL IS NOT THE WATCH'S TO STOP: the held wait makes the same
+        // decision a few lines above with the answer it is about to compose (`ProgramSettlementHold`).
+        if (isTerminalProgramStatus(result) || settlement.heldByToolCall(programId) || watchBailouts.has(programId)) {
+          return result;
+        }
+        const decided = await applyPlanBailout({
+          programId,
+          nodes,
+          read: async () => result.snapshot,
+          stop: async (request) => {
+            const live = bodyProgramConsumers.get(consumer);
+            if (live === undefined || !live.available) return undefined;
+            return await live.port.stop(request);
+          },
+          nextStopEpoch: () => (nextLocalProgramStopEpoch += 1),
+        });
+        if (decided === null) return result;
+        watchBailouts.set(programId, decided);
+        // ONE RE-READ, so the watch's terminal observation is the journal the stop left behind rather than the one that
+        // prompted it: every step that never ran is `cancelled` there, which is what the settlement digest composes from.
+        const stopped = await record.port.status({ programId });
+        programStatusProgress.observe(stopped);
+        return stopped;
       },
       onSettled: async (status) => {
         // Already delivered - by this pump, or by a tool call that held the turn and answered this program itself. The

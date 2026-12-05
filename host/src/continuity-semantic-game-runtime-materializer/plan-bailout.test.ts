@@ -1,4 +1,6 @@
 import assert from "node:assert/strict";
+import { existsSync, readFileSync } from "node:fs";
+import { join } from "node:path";
 import test from "node:test";
 
 import { planBatchAnswer, type PlanAnswerNode } from "../program-status-wait.js";
@@ -378,4 +380,53 @@ test("a journal the Mod already settled stops nothing", async () => {
   assert.deepEqual(stopped, [], "and no stop is issued to a plan that finished its work");
   // The batch this seam decided on is the same one the answer publishes, so the two cannot disagree about the rows.
   assert.equal(planBatchAnswer(nodes, read).settled, true);
+});
+
+test("the settlement watch decides the same way the held wait does", () => {
+  // A WIRING GRANT, deliberately read from the source rather than driven: the watch is a closure inside a 2700-line
+  // factory, and what can go wrong here is not the decision (plan-bailout.test.ts drives that seam) but WHICH callers
+  // invoke it. Measured multiplayer-loop-e8cadd54: 37 of 39 plan_work calls passed waitMs: 0, so the held wait -
+  // then the only caller - never ran, and a plan answered tile_target_absent six times with zero bail-outs recorded.
+  //
+  // // source-invariant: `applyPlanBailout` is invoked from both `readStatus` (the held wait) and `startSettlementWatch`.
+  // // source-expiry: delete this test when the watch's decision has a seam a test can drive with two status readings.
+  // The witness is the SOURCE file, and this test runs from `dist-test` as well as from `src`, so the path is found by
+  // walking up until the unwritten source is there rather than by assuming which directory it was compiled into.
+  let root = import.meta.dirname;
+  while (
+    !existsSync(
+      join(
+        root,
+        "host/src/continuity-semantic-game-runtime-materializer/continuity-semantic-game-runtime-materializer.ts",
+      ),
+    )
+  ) {
+    const parent = join(root, "..");
+    if (parent === root) throw new Error("materializer_source_not_found");
+    root = parent;
+  }
+  const materializer = readFileSync(
+    join(
+      root,
+      "host/src/continuity-semantic-game-runtime-materializer/continuity-semantic-game-runtime-materializer.ts",
+    ),
+    "utf8",
+  );
+  const invocations = [...materializer.matchAll(/applyPlanBailout\(\{/gu)].length;
+  assert.equal(
+    invocations,
+    2,
+    "the held wait and the settlement watch both ask the seam - one caller means most plans never ask",
+  );
+  const watch = materializer.slice(materializer.indexOf("const startSettlementWatch"));
+  assert.match(
+    watch.slice(0, watch.indexOf("const submitProgram")),
+    /applyPlanBailout\(\{/u,
+    "and the watch's is inside the read it already makes, not beside it",
+  );
+  assert.match(
+    materializer.slice(0, materializer.indexOf("const startSettlementWatch")),
+    /const watchBailouts = new Map<string, PlanBailout>\(\);/u,
+    "a decision is recorded per program, so one watch pass cannot stop the same plan twice",
+  );
 });
