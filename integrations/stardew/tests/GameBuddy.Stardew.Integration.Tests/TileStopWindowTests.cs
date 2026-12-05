@@ -26,6 +26,7 @@ namespace GameBuddy.Stardew.Integration.Tests;
 /// walking never asked the question at all. The pair below is built from a real farmer and asks the body, not a point.
 /// </para>
 /// </summary>
+[Collection(HeadlessGameWorld.Collection)]
 public sealed class TileStopWindowTests
 {
     private static readonly Vector2 Tile = new(51f, 17f);
