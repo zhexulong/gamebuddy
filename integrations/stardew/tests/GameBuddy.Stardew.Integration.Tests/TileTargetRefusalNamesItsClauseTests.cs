@@ -142,25 +142,13 @@ public sealed class TileTargetRefusalNamesItsClauseTests
     [Theory]
     [InlineData("soil_not_tilled", "crop_target_unavailable")]
     [InlineData("no_crop", "crop_target_unavailable")]
-    [InlineData("crop_needs_no_water", "crop_target_unavailable")]
-    [InlineData("crop_already_watered", "crop_target_unavailable")]
     public void AWaterCropRefusalNamesItsClause(string clause, string code)
     {
         using var world = TargetFamilyWorld.Create();
         world.StandAt(TileX - 1, TileY);
         string targetId = $"{clause}_target";
-        switch (clause)
-        {
-            case "no_crop":
-                world.PlaceEmptyHoeDirt(TileX, TileY);
-                break;
-            case "crop_needs_no_water":
-                world.PlaceHarvestableCrop(TileX, TileY);
-                break;
-            case "crop_already_watered":
-                world.PlaceWaterableCrop(TileX, TileY).state.Value = 1;
-                break;
-        }
+        if (clause == "no_crop")
+            world.PlaceEmptyHoeDirt(TileX, TileY);
 
         LocalExecutionReceipt receipt = world.NewExecutionManager("water_crop")
             .RequestLocalWaterCrop($"req_water_{clause}", TileX, TileY, targetId, 0, Deadline());
@@ -168,6 +156,41 @@ public sealed class TileTargetRefusalNamesItsClauseTests
         receipt.State.Should().Be(ExecutionState.Rejected, $"the gate refuses before the walk (evidence: {receipt.Evidence})");
         receipt.ReasonCode.Should().Be(code);
         NamesItsClause(receipt, clause);
+    }
+
+    /// <summary>
+    /// THE TWO CLAUSES THAT ARE NOT REFUSALS. A crop that needs no water and a tile that is already watered are the
+    /// engine saying the OUTCOME ALREADY HOLDS, and the product answers them as a settlement whose reason code is the
+    /// clause (`SettledWateringEngineFlag` in `RequestLocalWaterCrop`). Measured `multiplayer-loop-4b46f215`: twenty-three
+    /// `crop_target_unavailable` refusals in a row, most of them re-watering a tile her own earlier success had watered -
+    /// so the refusal this file used to expect is the defect that run fixed.
+    ///
+    /// <para>
+    /// The request names the LIVE crop id: the identity is asked before the settlement, so a made-up id would answer
+    /// `water_crop_target_changed` and this row would prove nothing about the clause.
+    /// </para>
+    /// </summary>
+    [Theory]
+    [InlineData("crop_needs_no_water")]
+    [InlineData("crop_already_watered")]
+    public void AWaterCropSettlementNamesItsClause(string clause)
+    {
+        using var world = TargetFamilyWorld.Create();
+        world.StandAt(TileX - 1, TileY);
+        StardewValley.TerrainFeatures.HoeDirt dirt = clause == "crop_already_watered"
+            ? world.PlaceWaterableCrop(TileX, TileY)
+            : world.PlaceHarvestableCrop(TileX, TileY);
+        if (clause == "crop_already_watered")
+            dirt.state.Value = 1;
+        string targetId = ExecutionManager.BuildCropTargetId(
+            world.Farm, TileX, TileY, dirt.crop.netSeedIndex.Value, dirt.crop.indexOfHarvest.Value);
+
+        LocalExecutionReceipt receipt = world.NewExecutionManager("water_crop")
+            .RequestLocalWaterCrop($"req_water_{clause}", TileX, TileY, targetId, 0, Deadline());
+
+        receipt.State.Should().Be(ExecutionState.Succeeded, $"the outcome already holds, so the receipt settles it (evidence: {receipt.Evidence})");
+        receipt.ReasonCode.Should().Be(clause);
+        receipt.Evidence.Should().Contain("settled_by=engine_flag:", "the receipt names the engine read that settled it");
     }
 
     /// <summary>
