@@ -192,3 +192,39 @@ export async function awaitCompanionPlacement({ path, timeoutMs, now = () => Dat
     await new Promise((resolveDelay) => setTimeout(resolveDelay, pollMs));
   }
 }
+
+/**
+ * The observation that agrees with a placement the companion has just completed.
+ *
+ * <p>
+ * MEASURED 2026-12-05 (`ef5e33f2`): the placement handshake confirmed her at `(45,9)` — seven tiles from the crop anchor, the
+ * window the fixture promises — and the very next `observe` answered `(50,12)`, two tiles away, so `s1_attention` refused with
+ * `paired_s1_companion_inside_the_old_radius:50,12:d=2:need=7`. The two readings are about different moments of an engine warp
+ * that completes on its own frame, and the slice judged the earlier one. This polls until the world says what the handshake
+ * already proved, and names the disagreement when it never does, instead of measuring a slice the world has not caught up to.
+ * </p>
+ */
+export async function awaitPlacedObservation({ observe, placedTile, timeoutMs, now = () => Date.now(), pollMs = 250 }) {
+  const startedAtMs = now();
+  const deadline = startedAtMs + timeoutMs;
+  let observed = null;
+  let attempts = 0;
+  while (attempts === 0 || now() < deadline) {
+    attempts += 1;
+    observed = await observe();
+    const tile = observed?.tile ?? null;
+    if (tile !== null && placedTile !== null && Number(tile.x) === Number(placedTile.x) && Number(tile.y) === Number(placedTile.y))
+      return Object.freeze({ agreed: true, reasonCode: null, snapshot: observed, placedTile, observedTile: tile, attempts, elapsedMs: now() - startedAtMs });
+    if (now() >= deadline) break;
+    await new Promise((resolveDelay) => setTimeout(resolveDelay, pollMs));
+  }
+  return Object.freeze({
+    agreed: false,
+    reasonCode: `s1_snapshot_disagrees_with_placement:${String(observed?.tile?.x ?? "?")},${String(observed?.tile?.y ?? "?")}:placed=${String(placedTile?.x ?? "?")},${String(placedTile?.y ?? "?")}`,
+    snapshot: observed,
+    placedTile,
+    observedTile: observed?.tile ?? null,
+    attempts,
+    elapsedMs: now() - startedAtMs,
+  });
+}

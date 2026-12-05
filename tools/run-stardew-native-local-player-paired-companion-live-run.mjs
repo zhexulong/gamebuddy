@@ -132,6 +132,7 @@ import {
 } from "./lib/paired-companion-multiday.mjs";
 import {
   awaitCompanionPlacement,
+  awaitPlacedObservation,
   readPlacementHandshake,
   readPlacementRecords,
   tileKey,
@@ -2638,7 +2639,19 @@ export async function runPairedLiveRun({
       stoppedBy = { slice: "s1_attention", reasonCode: placement.reasonCode };
       return verdict("s1_attention", "failed", placement.reasonCode, { placement });
     }
-    const snapshot = await observeFn();
+    const staged = await awaitPlacedObservation({
+      observe: observeFn,
+      placedTile: placement.placedTile,
+      timeoutMs: budgetMs,
+      now,
+      pollMs,
+    });
+    timeline({ atMs: now() - startedAtMs, type: "s1_observed", payload: { agreed: staged.agreed, attempts: staged.attempts, observedTile: staged.observedTile, placedTile: staged.placedTile, reasonCode: staged.reasonCode } });
+    if (!staged.agreed) {
+      print(fixtureGapLine("s1_staging", staged.reasonCode));
+      return verdict("s1_attention", "not_measured", staged.reasonCode, { staging: staged });
+    }
+    const snapshot = staged.snapshot;
     // S2'S SUBJECT IS ARMED HERE, NOT AFTER THE GATE BELOW: the container is a fact the placement record published, so
     // whether S1 may judge anything has nothing to do with whether S2 has a world to contend over.
     pairedAnchors = placement.anchors;
