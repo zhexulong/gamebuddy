@@ -1665,6 +1665,7 @@ export type {
   NavigationReadRequest,
   NavigationReadResult,
   ObserveSceneRequest,
+  TileAreaQuery,
   TileAreaRequest,
   TileAreaResult,
   TileAreaRow,
