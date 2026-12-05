@@ -47,7 +47,7 @@ public sealed class AdmissionForkReconciliationTests
         ["farmhandexecutioncontroller.facilityactions.cs"] = 5,
         ["farmhandexecutioncontroller.farmingconstructionactions.cs"] = 11,
         ["farmhandexecutioncontroller.fishingactions.cs"] = 1,
-        ["farmhandexecutioncontroller.gatheringactions.cs"] = 2,
+        ["farmhandexecutioncontroller.gatheringactions.cs"] = 1,
         ["farmhandexecutioncontroller.itemtileactions.cs"] = 3,
         ["farmhandexecutioncontroller.lifecycleactions.cs"] = 1,
 
@@ -62,7 +62,7 @@ public sealed class AdmissionForkReconciliationTests
         ["farmhandexecutioncontroller.pedestalfenceactions.cs"] = 2,
         ["farmhandexecutioncontroller.petbowlactions.cs"] = 1,
         ["farmhandexecutioncontroller.resourcetoolactions.cs"] = 9,
-        ["farmhandexecutioncontroller.treesaplingmossactions.cs"] = 2,
+        ["farmhandexecutioncontroller.treesaplingmossactions.cs"] = 1,
         ["farmhandexecutioncontroller.shippingactions.cs"] = 1,
         ["farmhandexecutioncontroller.silohaywithdrawactions.cs"] = 1,
         ["farmhandexecutioncontroller.slimehutchtroughactions.cs"] = 1,
