@@ -47,7 +47,7 @@
     "tools/live-run/round-verdict.mjs": 1969,
     "tools/migrate-runner-to-template.mjs": 1945,
     "tools/run-stardew-native-local-player-paired-companion-live-run.mjs": 4042,
-    "tools/run-stardew-native-local-player-paired-companion-live-run.test.mjs": 2778,
+    "tools/run-stardew-native-local-player-paired-companion-live-run.test.mjs": 2785,
     "tools/stardew-native-local-player-fixture.test.mjs": 2534
   },
   "reasons": {
