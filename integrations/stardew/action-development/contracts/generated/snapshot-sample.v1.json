@@ -21,10 +21,6 @@
       "reason": "the headless sample world does not construct this family"
     },
     {
-      "field": "forageTargets",
-      "reason": "the headless sample world does not construct this family"
-    },
-    {
       "field": "itemTargets",
       "reason": "the headless sample world does not construct this family"
     },
@@ -130,10 +126,6 @@
     },
     {
       "field": "petTargets",
-      "reason": "the headless sample world does not construct this family"
-    },
-    {
-      "field": "farmAnimalPetTargets",
       "reason": "the headless sample world does not construct this family"
     },
     {
