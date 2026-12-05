@@ -37,6 +37,14 @@ namespace GameBuddy.Stardew.Integration.Tests;
 /// </para>
 ///
 /// <para>
+/// ONE LATER MERGE MOVED EVERY REJECTED ROW, and it is recorded here rather than absorbed: <c>ee236c7ba</c> gave
+/// <c>TileTargetRefusal</c>'s constructor <c>remedy=reobserve_the_target_family</c>, so every refusal this request path
+/// publishes gained that clause. The rows were re-recorded through this file's own
+/// <c>TheDrivenPopulationIsExactlyTheRecordedOne</c> output, not edited by hand; the reason codes the fold had to keep
+/// are byte-identical.
+/// </para>
+///
+/// <para>
 /// WHAT IS NOT COMPARED: <c>ExecutionId</c> (a fresh Guid per dispatch), <c>Revision</c> (a monotonic counter whose value
 /// depends on every request this manager answered before this one) and <c>Observation</c> (a scene projection whose
 /// producer is not this family). The population is asserted, so a row that stops being driven fails here instead of
@@ -75,19 +83,19 @@ public sealed class MovingSubjectRequestEquivalenceTests
     /// </summary>
     private static readonly IReadOnlyDictionary<string, Published> Before = new Dictionary<string, Published>(StringComparer.Ordinal)
     {
-        ["pet_animal/gone"] = new Published("Rejected", "pet_target_gone", "target=pet_0000000000000000", "<null>"),
+        ["pet_animal/gone"] = new Published("Rejected", "pet_target_gone", "target=pet_0000000000000000;remedy=reobserve_the_target_family", "<null>"),
         ["pet_animal/out_of_reach"] = new Published("Accepted", "accepted", "location=ProbeFarm;target=pet_7f125c2447542cb2;tile=6,2;distance=4;reach=1;approach=adjacent;stand_at=5,2", "<null>"),
         ["pet_animal/in_reach"] = new Published("Accepted", "accepted", "target=pet_5895ca2d22240264;pet_day=-1;friendship_before=0;expected_friendship_after=12", "<null>"),
-        ["pet_animal/held_hat"] = new Published("Rejected", "pet_held_hat_would_be_taken", "target=pet_4906560987633c68;hand_item=(H)1", "<null>"),
-        ["pet_animal/farm_animal_gone"] = new Published("Rejected", "farm_animal_target_gone", "target=farm_animal_0000000000000000", "<null>"),
+        ["pet_animal/held_hat"] = new Published("Rejected", "pet_held_hat_would_be_taken", "target=pet_4906560987633c68;hand_item=(H)1;remedy=reobserve_the_target_family", "<null>"),
+        ["pet_animal/farm_animal_gone"] = new Published("Rejected", "farm_animal_target_gone", "target=farm_animal_0000000000000000;remedy=reobserve_the_target_family", "<null>"),
         ["pet_animal/farm_animal_out_of_reach"] = new Published("Accepted", "accepted", "location=ProbeFarm;target=farm_animal_fbb08b1ecd978419;tile=6,1;distance=4;reach=1;approach=adjacent;stand_at=5,2", "<null>"),
-        ["collect_animal_product/tool_not_owned"] = new Published("Rejected", "animal_product_tool_not_owned", "slot=0", "<null>"),
-        ["collect_animal_product/target_changed"] = new Published("Rejected", "animal_product_target_changed", "target=animal_product_68cb774aa01def70", "<null>"),
-        ["npc_relationship/gone"] = new Published("Rejected", "npc_relationship_target_gone", "target=npc_relationship_0000000000000000", "<null>"),
+        ["collect_animal_product/tool_not_owned"] = new Published("Rejected", "animal_product_tool_not_owned", "slot=0;remedy=reobserve_the_target_family", "<null>"),
+        ["collect_animal_product/target_changed"] = new Published("Rejected", "animal_product_target_changed", "target=animal_product_68cb774aa01def70;remedy=reobserve_the_target_family", "<null>"),
+        ["npc_relationship/gone"] = new Published("Rejected", "npc_relationship_target_gone", "target=npc_relationship_0000000000000000;remedy=reobserve_the_target_family", "<null>"),
         ["npc_relationship/out_of_reach"] = new Published("Accepted", "accepted", "location=ProbeFarm;target=npc_relationship_b5586b3bf4942bb8;tile=0,0;distance=2;reach=1;approach=adjacent;stand_at=1,1", "<null>"),
-        ["interact_npc_with_item/item_not_owned"] = new Published("Rejected", "item_not_owned_in_pack", "item=(O)24;named_slot=0", "<null>"),
-        ["interact_npc_with_item/item_mismatch"] = new Published("Rejected", "item_not_owned_in_pack", "item=(O)22;named_slot=0", "<null>"),
-        ["interact_npc_with_item/npc_gone"] = new Published("Rejected", "npc_interaction_target_gone", "target=npc_relationship_0000000000000000", "<null>"),
+        ["interact_npc_with_item/item_not_owned"] = new Published("Rejected", "item_not_owned_in_pack", "item=(O)24;named_slot=0;remedy=reobserve_the_target_family", "<null>"),
+        ["interact_npc_with_item/item_mismatch"] = new Published("Rejected", "item_not_owned_in_pack", "item=(O)22;named_slot=0;remedy=reobserve_the_target_family", "<null>"),
+        ["interact_npc_with_item/npc_gone"] = new Published("Rejected", "npc_interaction_target_gone", "target=npc_relationship_0000000000000000;remedy=reobserve_the_target_family", "<null>"),
         ["interact_npc_with_item/out_of_reach"] = new Published("Accepted", "accepted", "location=ProbeFarm;target=npc_relationship_b5586b3bf4942bb8;tile=0,0;distance=2;reach=1;approach=adjacent;stand_at=1,1", "<null>"),
     };
 
@@ -250,7 +258,7 @@ public sealed class MovingSubjectRequestEquivalenceTests
 
         receipt.State.Should().Be(ExecutionState.Rejected);
         receipt.ReasonCode.Should().Be("pet_target_gone");
-        receipt.Evidence.Should().Contain("target=pet_0000000000000000", "the refusal names the identity the caller asked for");
+        receipt.Evidence.Should().Contain("target=pet_0000000000000000;remedy=reobserve_the_target_family", "the refusal names the identity the caller asked for");
     }
 
     /// <summary>
@@ -278,7 +286,7 @@ public sealed class MovingSubjectRequestEquivalenceTests
 
         receipt.State.Should().Be(ExecutionState.Rejected);
         receipt.ReasonCode.Should().Be("npc_interaction_target_gone");
-        receipt.Evidence.Should().Contain("target=npc_relationship_0000000000000000");
+        receipt.Evidence.Should().Contain("target=npc_relationship_0000000000000000;remedy=reobserve_the_target_family");
     }
 
     // ---- the arguments the body receives ------------------------------------
