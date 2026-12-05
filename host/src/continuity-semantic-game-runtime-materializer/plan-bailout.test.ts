@@ -190,6 +190,94 @@ test("a permanent single-tile fact never stops the rest of the plan", () => {
   );
 });
 
+test("a plan whose rows name tiles the world has moved past stops on the second one", async () => {
+  // MEASURED `multiplayer-loop-e8cadd54` (session `game-1796414877361-vlhm`, `trace/timeline.jsonl`): one plan wrote
+  // `cut_weeds`/`cut_grass` over a reading it had taken before the strip was cleared, and six of its rows answered
+  // `tile_target_absent` one after the other over six DIFFERENT tiles (`49,25`, `47,26`, `47,27`, `47,19`, `48,19`, `49,19`,
+  // receipts #15-#20, ~7 s apart). Nothing counted them: the code is in no row of the refusal table, so
+  // `refusalBlockerClass` answered `null` and the counting below skipped every one of them.
+  const tiles = [
+    [49, 25],
+    [47, 26],
+    [47, 27],
+    [47, 19],
+    [48, 19],
+    [49, 19],
+  ] as const;
+  const nodes = planNodes(tiles);
+  const journal = snapshotOf([
+    row(nodes[0]!, "rejected", { rejectionCode: "tile_target_absent" }),
+    row(nodes[1]!, "rejected", { rejectionCode: "tile_target_absent" }),
+    row(nodes[2]!, "pending"),
+    row(nodes[3]!, "pending"),
+    row(nodes[4]!, "pending"),
+    row(nodes[5]!, "awaiting_host_admission"),
+  ]);
+  const cause = planBailoutCause(planBailoutRows(nodes, journal));
+  assert.ok(cause, "six rows of one cause must not read as six attempts of their own");
+  assert.equal(cause.reasonCode, "tile_target_absent", "the family is the cause; the tile travels in the detail");
+  assert.equal(
+    cause.blocker,
+    "precondition",
+    "the row was read from a world that has moved on, so the steps behind it meet the same refusal",
+  );
+  assert.equal(
+    cause.count,
+    2,
+    "the rule fires at the SECOND refusal - that is the moment the rest became known-wasted",
+  );
+  assert.equal(cause.nodeId, "n01", "the FIRST refusal is the root cause the rest share");
+
+  const stops: { programId: string; stopEpoch: number }[] = [];
+  const bailout = await applyPlanBailout({
+    programId: "plan_e8cadd54_0000000000000000",
+    nodes,
+    read: async () => journal,
+    stop: async (request) => {
+      stops.push(request);
+      return { code: "stopped" };
+    },
+    nextStopEpoch: () => 4,
+  });
+  assert.equal(stops.length, 1, "the plan is stopped once, through the port's own call");
+  assert.equal(
+    bailout?.reason,
+    `${PLAN_BAILOUT_TERMINAL_PREFIX}:tile_target_absent:precondition`,
+    "the terminal reason names the code and the kind, so a reader can join it to the Mod's own journal",
+  );
+  assert.deepEqual(
+    bailout?.notExecuted.map((target) => target.tile),
+    [
+      { x: 47, y: 27 },
+      { x: 47, y: 19 },
+      { x: 48, y: 19 },
+      { x: 49, y: 19 },
+    ],
+    "the four tiles behind the cause are what the stop cancelled un-attempted, and they keep their coordinates",
+  );
+});
+
+test("a bare tile and a tile holding something else are two facts, not one cause", () => {
+  // The Mod mints two codes because they are two repairs (`DescribeTileTargetMintRefusal`: collapsing them was tried and
+  // reverted), so two DIFFERENT blockers in a row are two failures of one plan and nothing more.
+  const nodes = planNodes([
+    [6, 14],
+    [5, 11],
+  ]);
+  const rows = planBailoutRows(
+    nodes,
+    snapshotOf([
+      row(nodes[0]!, "rejected", { rejectionCode: "tile_target_absent" }),
+      row(nodes[1]!, "rejected", { rejectionCode: "tile_target_changed" }),
+    ]),
+  );
+  assert.equal(
+    planBailoutCause(rows),
+    null,
+    "a tile that holds nothing and a tile that holds something else send her to two different places",
+  );
+});
+
 test("the stop cancels what never ran, and the answer says which steps those are", async () => {
   const nodes = planNodes([
     [46, 17],

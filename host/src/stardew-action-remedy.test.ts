@@ -930,3 +930,96 @@ test("a tile nothing published clears says to stop asking it", () => {
   assert.match(remedy?.guidance ?? "", /object/);
   assert.match(remedy?.guidance ?? "", /different one/, "the Agent must be told what to do instead of re-issuing");
 });
+
+/**
+ * The two codes the Mod's own tile-target mint answers with, VERBATIM from the run that measured them.
+ *
+ * <p>
+ * THE RUN. `multiplayer-loop-e8cadd54` (session `game-1796414877361-vlhm`, 2026-12-04/05): 26 `tile_target_absent` facts
+ * and 2 `tile_target_changed`, the first six in a row thirty seconds apart across six different tiles (`trace/timeline.jsonl`
+ * receipts #15-#20 and #326-#331, each `state: rejected`, `remedy=reobserve_the_target_family`). None of them reached this
+ * table: both codes are bare literals at their mint site
+ * (`integrations/stardew/farmhandexecutioncontroller.tiletargetrequest.cs:194`/`:197`), so `declaredReasonCodes` cannot see
+ * them, and the sentence population never contained them.
+ * </p>
+ *
+ * <p>
+ * WHY THEY ARE SAID HERE RATHER THAN DERIVED. The evidence strings are the two shapes the Mod publishes - one carrying
+ * `occupant=`, one carrying `found=` and (when an action declares the occupant) `clears_with=` - so the assertions are made
+ * against what the wire really carried, not against a hand-composed detail.
+ * </p>
+ */
+const TILE_TARGET_ABSENT_EVIDENCE =
+  "action=cut_weeds;named_tile=49,25;expected=weed;occupant=none;remedy=reobserve_the_target_family;chore=weedTargets";
+const TILE_TARGET_CHANGED_EVIDENCE =
+  "action=break_resource_clump;named_tile=42,9;expected=stump+hollow_log;found=twig;clears_with=chop_tree+break_rock_carbon;" +
+  "remedy=reobserve_the_target_family;chore=rockSourceTargets";
+
+test("a tile the world has moved past is the FAMILY's precondition, never a fact about that one tile", () => {
+  // The class decides whether the rest of a plan may still run (`plan-bailout.ts`), so it cannot be `local`: `local` is the
+  // one class the bail-out deliberately ignores, and the rows behind this refusal were written from the same stale reading.
+  assert.equal(
+    refusalBlockerClass("tile_target_absent"),
+    "precondition",
+    "the tile holds nothing the action takes, which is a stale reading of the row, not a permanent fact about the tile",
+  );
+  assert.equal(
+    refusalBlockerClass("tile_target_changed"),
+    "precondition",
+    "and the tile holding something ELSE is the same stale reading, which is why the Mod appends one `remedy=` to both",
+  );
+  assert.notEqual(
+    refusalBlockerClass("tile_target_absent"),
+    "local",
+    "a `local` answer here is exactly what let six of these in a row count as nothing at all",
+  );
+
+  for (const code of ["tile_target_absent", "tile_target_changed"]) {
+    const remedy = remedyForRefusal(
+      code,
+      code === "tile_target_absent" ? TILE_TARGET_ABSENT_EVIDENCE : TILE_TARGET_CHANGED_EVIDENCE,
+    );
+    assert.ok(
+      remedy !== null,
+      `${code} reached the model as a bare token: the Mod names the fact and this module owes the next step`,
+    );
+    assert.ok(
+      sentenceShape(remedy.guidance),
+      `${code}'s guidance is a sentence a reader can act on, not the code printed back: ${remedy.guidance}`,
+    );
+    assert.equal(
+      remedy.action,
+      "stardew_observe",
+      `${code} is repaired by a fresh read: the tile is not there to walk to, so no walk and no swing may be named`,
+    );
+  }
+  // The two are NOT one sentence: a bare tile and a tile holding something else are different repairs, and the Mod's own
+  // comment records that collapsing them was tried and reverted (`DescribeTileTargetMintRefusal`).
+  assert.notEqual(
+    remedyForRefusal("tile_target_absent", null)?.guidance,
+    remedyForRefusal("tile_target_changed", null)?.guidance,
+  );
+});
+
+test("a tile that moved under the plan names the tile, and what stands there now", () => {
+  const absent = describeRefusalRemedy("tile_target_absent", { detail: TILE_TARGET_ABSENT_EVIDENCE });
+  assert.match(
+    absent?.guidance ?? "",
+    /\(49,25\)/,
+    "the address travels as `named_tile=`, and a reader needs it as a tile",
+  );
+  assert.doesNotMatch(
+    absent?.guidance ?? "",
+    /49,25;/,
+    "the field is printed in the world block's spelling, not the wire's",
+  );
+
+  const changed = describeRefusalRemedy("tile_target_changed", { detail: TILE_TARGET_CHANGED_EVIDENCE });
+  assert.match(changed?.guidance ?? "", /\(42,9\)/);
+  assert.match(changed?.guidance ?? "", /twig/, "what stands there now is the fact the request was missing");
+  assert.match(
+    changed?.guidance ?? "",
+    /chop_tree\+break_rock_carbon/,
+    "and so is the action that owns it - the Mod joined that from the catalogue's own `Clears` declaration",
+  );
+});

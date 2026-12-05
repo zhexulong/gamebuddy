@@ -318,6 +318,65 @@ const REFUSAL_ANSWERS: readonly RefusalAnswer[] = Object.freeze([
       "The block that step was for is no longer what the request expected - it is gone, or it changed. The path this was opening may already be open: " +
       "make the walk you wanted again, and re-observe rather than re-clearing.",
   }),
+  /**
+   * A TILE THE WORLD HAS MOVED PAST, in the two words the Mod's own tile-target mint answers with
+   * (`integrations/stardew/farmhandexecutioncontroller.tiletargetrequest.cs:188-204`).
+   *
+   * <p>
+   * UNCLASSIFIED UNTIL NOW, and that cost the bail-out its whole population. MEASURED
+   * `multiplayer-loop-e8cadd54` (session `game-1796414877361-vlhm`, 2026-12-04/05, `trace/timeline.jsonl`): 26
+   * `tile_target_absent` receipts and 2 `tile_target_changed`, in streaks of six twice (`receipts #15-#20` at
+   * `t=69702..70051` and `#326-#331` at `t=1373465..1377322`), each one `state: rejected` with
+   * `remedy=reobserve_the_target_family` in its own evidence - and not one of them was counted by `plan-bailout.ts`,
+   * because `refusalBlockerClass` answered `null` and a null class is skipped rather than counted. They are bare literals
+   * at their mint site, so `declaredReasonCodes` in `stardew-action-remedy.test.ts` never enrolled them either: no gate was
+   * red, and the table simply did not know the family.
+   * </p>
+   *
+   * <p>
+   * `precondition`, NOT `local`, and the Mod's own `remedy=` field is the evidence: it names the repair at the FAMILY's
+   * level (`reobserve_the_target_family`), not at the addressed tile's. A plan's steps are all written from one reading, so
+   * the steps behind this refusal are aimed at an address list that has already moved - which is what `local` denies, and
+   * `local` is exactly the one class the bail-out never acts on. The two codes are the same class and two different
+   * answers: the Mod keeps them apart because "nothing is there" and "something else is there" send the reader to
+   * different places, and its own comment records that collapsing them was tried and reverted.
+   * </p>
+   */
+  Object.freeze({
+    codes: Object.freeze(["tile_target_absent"]),
+    blocker: "precondition",
+    action: "stardew_observe",
+    guidance: (detail: string | null) => {
+      const tile = tileOf(evidenceField(detail, "named_tile"));
+      return (
+        `The tile this step named${tile === null ? "" : ` (${tile})`} holds nothing the action takes: the work there is ` +
+        `already done, or the row was read from a world that has moved on since. Re-observe the family with stardew_observe ` +
+        `and name a target from that reading - this plan's other steps came from the same older reading, so the ones the ` +
+        `world has moved past will answer exactly this.`
+      );
+    },
+  }),
+  Object.freeze({
+    codes: Object.freeze(["tile_target_changed"]),
+    blocker: "precondition",
+    action: "stardew_observe",
+    guidance: (detail: string | null) => {
+      const tile = tileOf(evidenceField(detail, "named_tile"));
+      const found = evidenceField(detail, "found");
+      // The Mod appends `clears_with=` from the catalogue's own `Clears` declaration (`ActionsClearingOccupant`), joined with
+      // `+`, and only when some action declares the occupant - so the sentence says which case the reader is in.
+      const clears = evidenceField(detail, "clears_with");
+      return (
+        `The tile this step named${tile === null ? "" : ` (${tile})`} no longer holds what the action expected: ` +
+        `${found === null ? "something else stands there now" : `it holds ${found} now`}. ` +
+        (clears === null
+          ? "Nothing the plan library publishes clears what is there, so that tile is finished: work a different one. "
+          : `The action that owns it is ${clears} - dispatch that as a step of its own with stardew_plan_work. `) +
+        `${clears === null ? "Read" : "Either way, read"} the family again with stardew_observe before acting on the next ` +
+        `step: this plan's other steps came from the same older reading.`
+      );
+    },
+  }),
   Object.freeze({
     codes: Object.freeze(["clear_blocker_out_of_reach"]),
     blocker: "path",
