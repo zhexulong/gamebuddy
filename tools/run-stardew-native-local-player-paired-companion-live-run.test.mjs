@@ -2761,3 +2761,24 @@ test("paired runner fails fast when placement record is rejected even when s1_at
     rmSync(dir, { recursive: true, force: true });
   }
 });
+
+test("the answer cause is handed to the describer, never written where a spread overwrites it", () => {
+  // MEASURED `multiplayer-loop-5b8e09e7`: 18 presentation pieces, every one `answersAPlayerLine: false`, including the one
+  // that answered a player's question 10.0 s after it was dispatched. The cause was ORDER: the flag was written on the
+  // pushed object and then overwritten by `...described.piece`, whose default is false. A field that is computed and then
+  // shadowed reads exactly like a field that never had a value, which is why the speech gate's exemption could not fire.
+  const source = readFileSync(
+    new URL("./run-stardew-native-local-player-paired-companion-live-run.mjs", import.meta.url),
+    "utf8",
+  );
+  assert.match(
+    source,
+    /describePresentationPiece\(\{[\s\S]{0,400}?answersAPlayerLine,/u,
+    "the describer is told whether this piece answers a player line",
+  );
+  assert.doesNotMatch(
+    source,
+    /answersAPlayerLine,\s*\n\s*\.\.\.described\.piece/u,
+    "a spread after the field would overwrite it with the describer's default",
+  );
+});

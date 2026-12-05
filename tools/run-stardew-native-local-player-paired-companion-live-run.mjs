@@ -2217,23 +2217,26 @@ export async function runPairedLiveRun({
     const trimmed = text.replace(/^(?:&nbsp;|<br\s*\/?>|\s)+|(?:&nbsp;|<br\s*\/?>|\s)+$/giu, "").trim();
     if (trimmed.length === 0) return;
     const committedAtMs = now();
+    const answersAPlayerLine =
+      playerLineDispatchedAtMs !== null && committedAtMs - playerLineDispatchedAtMs <= COMPANION_TURN_WAIT_MS;
+    if (answersAPlayerLine) playerLineDispatchedAtMs = null;
+    // THE FLAG GOES IN, NOT BESIDE. It used to be written on the pushed object and then overwritten by the spread that
+    // followed it - `...described.piece` carries `answersAPlayerLine: false` from the describer's default, so every piece
+    // of every run read false and the speech gate's reply exemption could never fire (measured `multiplayer-loop-5b8e09e7`:
+    // 18 pieces, all false, including the one that answered a player's question 10.0 s after it was dispatched).
     const described = describePresentationPiece({
       index: presentationPieces.length,
       chars: text.length,
       committedAtMs,
       runStartedAtMs: startedAtMs,
       turnStartedAtMs: lastTurnStartedAtMs,
+      answersAPlayerLine,
     });
-    const answersAPlayerLine =
-      playerLineDispatchedAtMs !== null && committedAtMs - playerLineDispatchedAtMs <= COMPANION_TURN_WAIT_MS;
-    if (answersAPlayerLine) playerLineDispatchedAtMs = null;
     presentationPieces.push(
       Object.freeze({
-        index: presentationPieces.length,
+        ...described.piece,
         text: trimmed,
         locale,
-        answersAPlayerLine,
-        ...described.piece,
       }),
     );
     if (turnsSeen.at(-1) !== trimmed) turnsSeen.push(trimmed);
