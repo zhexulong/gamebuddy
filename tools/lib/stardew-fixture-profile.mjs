@@ -33,6 +33,10 @@ const ALLOWED_FIXTURE_SCENARIOS = Object.freeze([
   // this transaction, and this one is declared here for that reason rather than by copying the
   // native-local table.
   "native_paired_companion_v1",
+  // The tacit-habit world: the covenant's one ripe strawberry, plus the empty keg that accepts it, the control crop the
+  // habit does not name, and the mossy tree nobody agreed to cut. It is a HostAutomation Given for the same reason the
+  // paired row is - it is the arm that hosts the LAN server the companion joins.
+  "native_tacit_habit_v1",
   "native_farmhand_chat_v1",
   // The shared-world talk gate's Given: the bound Farmhand is placed in the Saloon,
   // one Chebyshev step from Gus. The location is CONTENT-constrained - the native

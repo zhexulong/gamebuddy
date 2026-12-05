@@ -107,7 +107,6 @@ async function validateNativeLocalPlayerFixturePreparationInternal(options) {
   // played was never the world its calendar claimed: `landslide` opens at `DaysPlayed >= 5`, the mine is reachable on
   // "day 1", and every day-based verdict (`crossings`, `morning_clock_frozen:day=`, `night_mechanism_unobserved`) was
   // counting a calendar that disagrees with the engine's own.
-  //
   // Two spellings of one fact, at the fixture level. Stardew derives the date from `daysPlayed` (`dayOfMonth =
   // daysPlayed % 28 + 1`), so a save whose two fields disagree is a save that will jump on its first night - and the
   // jump is invisible unless someone compares them, which nothing did.
@@ -971,6 +970,9 @@ export function fixtureScenario(actions, action) {
   // it has to be: the set carries `harvest_crop`, `chest_retrieve` and `sleep`, and each of those has a fallback below
   // that would arm a single-subject world instead - the exact split this scenario exists to remove.
   if (action === "paired_companion") return "native_paired_companion_v1";
+  // THE TACIT-HABIT WORLD, action-keyed for the same reason and one more: the probe needs a machine to load into, a control
+  // crop and a mossy tree, and no other scenario carries all four (driver row `tacit_habit`).
+  if (action === "tacit_habit") return "native_tacit_habit_v1";
   // Lane G resource-depletion recovery chain: the same water_crop action set plus
   // refill_watering_can, but the fixture must supply an EMPTY can. Without this
   // override the `water_crop` check below would select the charged-can scenario
@@ -1282,9 +1284,7 @@ function configureNativeLocalPlayerBootstrap(
   result.HostFarmhandProvisioning = { ...(result.HostFarmhandProvisioning ?? {}), Enable: false };
   result.FarmhandProvisioner = { ...(result.FarmhandProvisioner ?? {}), Enable: false };
   applyDerivedPolicy(result, actions, experimentalActionIds);
-  // Same single language configuration point as the live runner: the
-  // frontend-set language preference flows into the Mod config, so the
-  // Mod-side companion presentation locale stays aligned with the Agent
+  // Same single language configuration point as the live runner (above).
   // session locale.
   result.PresentationLocale = COMPANION_LOCALE;
   return result;

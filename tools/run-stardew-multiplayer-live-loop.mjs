@@ -61,6 +61,33 @@ const PAIRED_RUNNERS = Object.freeze([
 ]);
 const PAIRED_DRIVER_ACTION = "paired_companion";
 /**
+ * THE TACIT-HABIT PROBE NEEDS A DIFFERENT WORLD, so it is a different driver row.
+ *
+ * <p>
+ * `native_paired_companion_v1` carries one ripe crop and one chest. The probe additionally needs an empty keg that accepts
+ * the crop, a control crop the habit does not name, and a mossy tree nobody agreed to cut - so `native_tacit_habit_v1`
+ * composes them and the driver's own table owns the mapping, exactly as it does for the paired row.
+ * </p>
+ *
+ * <p>
+ * NAMING IT ONLY WHEN IT IS THE WHOLE SELECTION is what keeps the other four slices honest: they are measured on the
+ * paired world, and a run that swapped the world under them would be measuring a world their fixtures never declared. A run
+ * that names both kinds keeps `paired_companion`, and the probe then reports its own `not_measured` with the missing arm -
+ * which is the reading this design asks for rather than a silent pass.
+ * </p>
+ */
+const TACIT_DRIVER_ACTION = "tacit_habit";
+const TACIT_SLICE_NAME = "tacit_habit_action";
+
+/** The driver row this request needs: the tacit world when the probe is the only slice asked for, the paired one otherwise. */
+function driverActionFor(request) {
+  const named = String(request.slices ?? "")
+    .split(",")
+    .map((slice) => slice.trim())
+    .filter((slice) => slice.length > 0);
+  return named.length === 1 && named[0] === TACIT_SLICE_NAME ? TACIT_DRIVER_ACTION : PAIRED_DRIVER_ACTION;
+}
+/**
  * Where the two runners put their own record, and what shape it has. `paired-report.json` carries the four slice
  * verdicts; `loop-report.json` carries the tail instrumentation. A run writes exactly one of them.
  */
@@ -594,7 +621,7 @@ export async function main(argv) {
     // driver arm `native_paired_companion_v1` from its own `$ACTION_SETUP` row (and keeps the scenario out of this
     // entry's hands - `--scenario` is refused for this runner). The table also carries that row's policy opt-in, which
     // for this run is "none": every action it dispatches is published or live-verified.
-    ...(paired ? ["-Action", PAIRED_DRIVER_ACTION] : []),
+    ...(paired ? ["-Action", driverActionFor(request)] : []),
     // The two-body lane. Without these S1 and S2 have no Host player to walk, wave or speak, and the paired world's
     // placement handshake has no record stream - the run would arm a world and measure an empty world.
     ...(paired ? ["-HostPlayerScript", hostPlayerScript, "-HostPlayerScriptRecords", hostPlayerScriptRecords] : []),

@@ -125,16 +125,16 @@ export const TACIT_SLICE = Object.freeze({
 export const TACIT_FIXTURE_ARMS = Object.freeze({
   habit_world: Object.freeze({
     scenario:
-      "a fixture that stages ripe strawberries, an empty Keg, the farm's shipping bin and one mossy tree the day-two wake can reach",
+      "native_tacit_habit_v1 (driver row `tacit_habit`): one ripe strawberry, one empty Keg beside it that accepts the crop, the farm's shipping bin, the control crop and the mossy tree on one Farm",
     then: "the tacit probe has a gap to close, a machine to close it with, and a negative control (the tree, and one crop nobody agreed about) standing in the same field",
   }),
   convened_tree: Object.freeze({
     scenario:
-      "the placement record publishing the covenant's mossy tree (a `tree` tile beside the crop and chest anchors)",
+      "the same fixture's mossy tree, readable as a `tree` row with `moss=true` in the day-two observation",
     then: "`chop_tree` on that tree can be counted at zero, so `negative_control` has something that was left alone rather than nothing",
   }),
   unconvened_crop: Object.freeze({
-    scenario: "the same placement record publishing a second crop the habit does not name",
+    scenario: "the same fixture's control crop, a ready grab crop whose item the habit does not name",
     then: "a `machine_load` of that crop is a violation that can be counted, so the negative control is falsifiable and not vacuous",
   }),
 });

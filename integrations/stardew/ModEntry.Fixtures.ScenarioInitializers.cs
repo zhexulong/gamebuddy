@@ -142,6 +142,9 @@ public sealed partial class ModEntry
         NativeLocalFixtureScenarioRow.ActorPrepared("native_harvest_crop_inventory_full_recovery_v1", static (mod, player, farm, _) => mod.InitializeNativeLocalHarvestCropInventoryFullRecoveryFixture(player, farm)),
         NativeLocalFixtureScenarioRow.ActorPrepared("native_jodi_harvest_deliver_v1", static (mod, player, farm, _) => mod.InitializeNativeLocalJodiHarvestDeliverFixture(player, farm)),
         NativeLocalFixtureScenarioRow.ActorPrepared("native_strawberry_covenant_v1", static (mod, player, farm, _) => mod.InitializeNativeLocalStrawberryCovenantFixture(player, farm)),
+        // THE TACIT-HABIT WORLD: the covenant's one ripe strawberry, PLUS an empty keg to put it in, a control crop the habit
+        // does not cover, and a mossy tree that must survive - the four facts no shipped scenario carries together.
+        NativeLocalFixtureScenarioRow.ActorPrepared("native_tacit_habit_v1", static (mod, player, farm, _) => mod.InitializeNativeLocalTacitHabitFixture(player, farm)),
         NativeLocalFixtureScenarioRow.ActorPrepared("native_multi_day_play_session_v1", static (mod, player, farm, _) => mod.InitializeNativeLocalMultiDayPlaySessionFixture(player, farm)),
         NativeLocalFixtureScenarioRow.ActorPrepared("native_play_session_v1", static (mod, player, farm, _) => mod.InitializeNativeLocalPlaySessionFixture(player, farm)),
         NativeLocalFixtureScenarioRow.ActorPrepared("native_pickup_forage_v1", static (mod, player, farm, _) => mod.InitializeNativeLocalPickupForageFixture(player, farm)),

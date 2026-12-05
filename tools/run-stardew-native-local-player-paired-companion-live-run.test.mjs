@@ -1250,7 +1250,7 @@ test("the habit line is the player's words and not a task, and a world with no m
   });
   assert.equal(noMachine.ok, false);
   assert.equal(noMachine.reasonCode, "habit_machine_absent");
-  assert.match(fixtureGapLine("habit_world", noMachine.reasonCode), /arm=a fixture that stages ripe strawberries/u);
+  assert.match(fixtureGapLine("habit_world", noMachine.reasonCode), /arm=native_tacit_habit_v1/u);
   assert.equal(assessTacitHabitWorld({ snapshot: null }).reasonCode, "habit_world_unreadable");
   // AND THE SUBJECT: `ripeSnapshot`'s own tomatoes are not strawberries.
   assert.equal(

@@ -144,6 +144,10 @@ $ACTION_SETUP = @{
     # live-verified, and naming one under ExperimentalActions makes the AI profile's whole policy invalid
     # (`ActionPolicyEngine.ValidateActionPolicy`), which the client logs as a rejection and then never acts.
     paired_companion = @{ scenario = "native_paired_companion_v1"; experimental = $false }
+    # THE TACIT-HABIT WORLD: the ripe strawberry PLUS an empty keg that accepts it, a control crop the habit does not name,
+    # and a mossy tree nobody agreed to cut. Its own row because the probe is the only slice that needs those four facts
+    # together, and because the paired world must stay exactly what its other four slices declare.
+    tacit_habit = @{ scenario = "native_tacit_habit_v1"; experimental = $false }
     # The cross-day lifecycle has two drivers, and the mapping differs because the
     # precondition differs:
     #
@@ -447,9 +451,10 @@ try {
             $aiConfig | Add-Member -NotePropertyName HostAutomation -NotePropertyValue ([pscustomobject]@{
                 # The fixture world is the point of this action, so the arm ENABLES it: a disabled HostAutomation with a
                 # script attached is a configuration the Mod refuses (`rejected the HostAutomation fixture configuration`),
-                # and the scenario is the one this action names.
+                # and the scenario is the one this action names - read from the table rather than spelled again here, because
+                # a second spelling is how a new row arms one world while the config declares another.
                 Enable          = $true
-                FixtureScenario = 'native_paired_companion_v1'
+                FixtureScenario = $(if ($Action -and $ACTION_SETUP.ContainsKey($Action)) { $ACTION_SETUP[$Action].scenario } else { 'native_paired_companion_v1' })
                 SaveName        = $SaveName
                 TimeoutSeconds  = [Math]::Min(3600, [Math]::Max(60, $TimeoutSeconds))
             }) -Force

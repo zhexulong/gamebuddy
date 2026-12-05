@@ -221,6 +221,10 @@ public sealed record NativeLocalPlayerFixtureConfig
         // measures S1 (a place to stand beside) and S2 (a container with something in it) on ONE launch, and no
         // scenario before it carried both halves.
         "native_paired_companion_v1",
+        // THE TACIT-HABIT WORLD: the strawberry covenant's one ripe subject, plus the empty keg that is not yet holding it, the
+        // control crop the habit does not name, and the mossy tree nobody agreed to cut. Declared here because the probe's
+        // four facts exist together only in this one arm, and the shipped scenarios stay byte-identical.
+        "native_tacit_habit_v1",
         // The two deposit Givens: one EMPTY fish tank in the room she is in, one EMPTY pedestal on the Farm, and the one
         // carried item each action puts into it.
         "native_put_item_in_fish_tank_v1",
