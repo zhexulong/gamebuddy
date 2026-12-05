@@ -524,6 +524,46 @@ test("a provider wait is legible: the run says it is waiting before its first re
   service.close();
 });
 
+/**
+ * THE LIGHT IS NOT THE MESSAGE, and a repeated outage must not turn green.
+ *
+ * <p>
+ * Measured by review 2026-12-06: `#presentProviderFailure` returned early when the class was already announced, and it did
+ * so BEFORE publishing `provider_error` - while `#flushTurn`'s finally had just published `idle`. So from the second
+ * failure of the same class onward the capsule showed a green idle companion over a provider that was still refusing.
+ * The notice is deduplicated because pi retries one refusal three times; the STATUS describes the present and cannot be.
+ * </p>
+ */
+test("a provider that keeps failing keeps the capsule red, even though the line is said once", async () => {
+  const adapter = eventHarness();
+  const order: string[] = [];
+  const harness = providerLoop(() => "rate_limited", order);
+  const service = new CompanionHostService(harness as never, adapter.events);
+  const states: string[] = [];
+  service.attachCompanionStatusPresenter((status) => {
+    states.push(status.state);
+    return true;
+  });
+  service.attachSystemNoticePresenter(async () => undefined, "en-US");
+  const attempt = async () => {
+    adapter.emit(snapshot(7));
+    await new Promise<void>((resolvePromise) => setTimeout(resolvePromise, 20));
+  };
+
+  await attempt();
+  assert.equal(states.at(-1), "provider_error", "the first refusal is drawn as a refusal");
+  await attempt();
+  assert.equal(
+    states.at(-1),
+    "provider_error",
+    `a second refusal of the same class is still a refusal, not idle: ${JSON.stringify(states)}`,
+  );
+  await attempt();
+  assert.equal(states.at(-1), "provider_error", "and a third one too, for as long as it keeps refusing");
+
+  service.close();
+});
+
 test("a repeated provider failure is said once, a different class is its own line, and a later outage is news again", async () => {
   const adapter = eventHarness();
   const order: string[] = [];

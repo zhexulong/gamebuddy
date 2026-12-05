@@ -34,9 +34,15 @@ public sealed class CompanionStatusCapsuleGateTests
         service.Should().Contain("ttlMs: isInProgressCompanionStatus(state)",
             "one place decides which lifetime a state gets");
 
+        // THE PROPERTY, NOT THE NUMBER: the wire ceiling must admit the largest lifetime the sender can publish, or the
+        // Mod refuses the frame and the player sees a companion who says nothing. Measured 2026-12-06: the ceiling went
+        // back to 60 s in a merge while the sender kept 120 s, which this relationship catches and a literal would not.
         string protocol = StripComments(ReadRepositoryFile("host/src/protocol.ts"));
-        protocol.Should().Contain("COMPANION_STATUS_MAX_TTL_MS = 120_000",
-            "the wire's ceiling admits what the sender publishes, or the Mod refuses the frame");
+        int wireCeiling = IntConstant(protocol, "COMPANION_STATUS_MAX_TTL_MS");
+        int published = IntConstant(service, "inProgress: ");
+        wireCeiling.Should().BeGreaterThanOrEqualTo(published,
+            "a shorter ceiling than the sender's own lifetime is a frame the Mod refuses");
+        wireCeiling.Should().BeGreaterThanOrEqualTo(IntConstant(service, "settled: "));
 
         // THE LIFETIME ALONE IS NOT ENOUGH, and this is the second half of the same live finding: a silent turn outlived
         // 120 s too, so the state is RE-ASSERTED while it is still true. The period must sit under the lifetime, or two
@@ -50,6 +56,46 @@ public sealed class CompanionStatusCapsuleGateTests
             "the repeat may never hold the process open");
         service.Should().Contain("#sendCompanionStatus(state, this.#companionStatusReason);",
             "the repeat re-asserts the SAME state rather than asking the surface to guess");
+    }
+
+    /// <summary>
+    /// The capsule is ADVANCED by the tick loop, not only drawn by it.
+    ///
+    /// <p>
+    /// MEASURED BY REVIEW 2026-12-06: the commit that deleted the drawer deleted the three lines beside it, and nothing else
+    /// in the Mod called `companionStatus.Tick` - so the 150 ms debounce could only elapse when a LATER frame arrived, a
+    /// lone `idle` at the end of a turn never became green, and the staleness bound never fired during silence. Every test
+    /// stayed green because they call `board.Tick` themselves; nothing asserted the wiring that does it in production.
+    /// </p>
+    /// <p>
+    // source-invariant: `ModEntry.OnUpdateTicked` calls `UpdateCompanionStatus()`, and that method calls `Tick` and
+    /// `SetConnection` on the same board the capsule draws - a Harmony wiring fact that no runtime test can see without a
+    /// game, pinned where the subscription itself already is.
+    // source-expiry: delete when a production seam observes the board advancing without reading ModEntry's text.
+    /// </p>
+    /// </summary>
+    [Fact]
+    public void TheTickLoopAdvancesTheSameBoardTheCapsuleDraws()
+    {
+        string source = StripComments(ReadRepositoryFile("integrations/stardew/ModEntry.cs"));
+
+        int updateAt = source.IndexOf("private void OnUpdateTicked(", StringComparison.Ordinal);
+        updateAt.Should().BeGreaterThanOrEqualTo(0, "the tick handler this gate reads must still exist");
+        int updateEnd = source.IndexOf("private ", updateAt + 40, StringComparison.Ordinal);
+        string updateBody = source[updateAt..(updateEnd > updateAt ? updateEnd : source.Length)];
+        updateBody.Should().Contain(
+            "this.UpdateCompanionStatus();",
+            "the tick that runs the world is the one that advances her state, and a capsule nobody advances is a stale picture");
+
+        int methodAt = source.IndexOf("private void UpdateCompanionStatus(", StringComparison.Ordinal);
+        methodAt.Should().BeGreaterThanOrEqualTo(0, "the advance must exist as its own unit");
+        int methodEnd = source.IndexOf("\n    }\n", methodAt, StringComparison.Ordinal);
+        string methodBody = source[methodAt..(methodEnd > methodAt ? methodEnd : source.Length)];
+        methodBody.Should().Contain("this.companionStatus.Tick(nowMs);", "the debounce and the staleness bound elapse on the tick");
+        methodBody.Should().Contain("this.companionStatus.SetConnection(this.companionPeerConnection, nowMs);",
+            "and the physical half is re-read, so a join that lands after the peer event still turns the capsule green");
+        methodBody.Should().Contain("this.RefreshCompanionConnection();",
+            "the binding store is re-read periodically, which is the only repair for a binding written after the join");
     }
 
     private static readonly string[] DisplaySurfaces =
@@ -182,7 +228,6 @@ public sealed class CompanionStatusCapsuleGateTests
             "the line is emitted once per state change, not once per frame");
         AssertPresent(record, "[companion-capsule] drawn;state=", "a run can grep the state it drew");
         AssertPresent(record, ";reason=", "and the closed reason beside it");
-        AssertPresent(record, ";collapsed=", "and the fold it drew in");
         AssertPresent(record, ";scene=", "and whether a cutscene suppressed it");
         AssertPresent(record, ";menu=", "and whether a menu folded it to a dot");
 
@@ -210,13 +255,11 @@ public sealed class CompanionStatusCapsuleGateTests
             {
                 foreach (string locale in new[] { "zh-CN", "en-US" })
                 {
-                    foreach (bool collapsed in new[] { false, true })
                     {
                         examined++;
                         string text = CompanionStatusCopy.Resolve(
                             display,
                             DisplaySurfaces[reason],
-                            collapsed,
                             "艾米",
                             locale);
                         text.Should().NotBeNullOrWhiteSpace($"{display} / {DisplaySurfaces[reason]} / {locale}");
@@ -228,12 +271,23 @@ public sealed class CompanionStatusCapsuleGateTests
                 }
             }
         }
-        examined.Should().Be(5 * DisplaySurfaces.Length * 2 * 2, "the whole table was read");
+        examined.Should().Be(5 * DisplaySurfaces.Length * 2, "the whole table was read");
     }
 
     // ---------------------------------------------------------------------------------------
 
     private static string DecompiledRelativeRoot() => @"ref\external\StardewValleyDecompiled\Stardew Valley";
+
+    /// <summary>The first integer literal after <paramref name="marker"/>, read from a production source line.</summary>
+    private static int IntConstant(string source, string marker)
+    {
+        int at = source.IndexOf(marker, StringComparison.Ordinal);
+        at.Should().BeGreaterThanOrEqualTo(0, $"{marker} must be declared in the source this gate reads");
+        System.Text.RegularExpressions.Match match =
+            System.Text.RegularExpressions.Regex.Match(source.Substring(at + marker.Length), "[0-9][0-9_]*");
+        match.Success.Should().BeTrue($"{marker} must be followed by a number");
+        return int.Parse(match.Value.Replace("_", string.Empty), System.Globalization.CultureInfo.InvariantCulture);
+    }
 
     private static string StripComments(string source) =>
         string.Join(

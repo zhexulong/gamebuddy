@@ -117,6 +117,47 @@ public sealed class NativeChatIngressRoutingTests
         }
     }
 
+    /// <summary>
+    /// A refused line goes back into the box the player is looking at, AFTER the engine has finished clearing it.
+    ///
+    /// <p>
+    /// MEASURED BY REVIEW 2026-12-06, twice over: the first restore wrote `ChatBox.chatBox.Text`, which `ChatTextBox.Draw`
+    /// does not read (it draws `finalText`), and it wrote from the STRING overload's postfix, which runs two lines before
+    /// `chatTextBox.reset()` and `sender.Text = ""` erase the box. So the draft was lost twice in one line of code, and the
+    /// mock player could not see it because it called the string overload directly and skipped the clearing half.
+    /// </p>
+    /// <p>
+    // source-invariant: the refused draft is restored from the TextBox overload's POSTFIX, through `setText`, and the
+    // string overload only remembers it - a Harmony ordering fact no runtime test can observe without a game.
+    // source-expiry: delete when a production seam exposes the box's own text after a refusal.
+    /// </p>
+    /// </summary>
+    [Fact]
+    public void ARefusedDraftIsRestoredThroughTheBoxThePlayerSees()
+    {
+        string modEntry = Code(ReadRepositoryFile(Path.Combine("integrations", "stardew", "ModEntry.cs")));
+
+        string submit = MethodBody(modEntry, "private static void NativeChatTextBoxEnterPostfix(");
+        string observer = MethodBody(modEntry, "private void ObserveNativeChatText(");
+        observer.Should().Contain("this.refusedNativeChatDraft = text",
+            "the refusal REMEMBERS the line; writing here would be erased by the engine's own cleanup");
+        submit.Should().NotContain("setText(", "the string overload is the wrong moment, not the wrong method");
+
+        string delegatePostfix = MethodBody(modEntry, "private static void NativeChatTextBoxEnterDelegatePostfix(");
+        delegatePostfix.Should().Contain("RestoreRefusedNativeChatDraft()",
+            "the restore belongs to the overload that clears the box");
+
+        string restore = MethodBody(modEntry, "private void RestoreRefusedNativeChatDraft(");
+        restore.Should().Contain("setText(draft)",
+            "`setText` fills `finalText`, which is what `ChatTextBox.Draw` renders");
+        restore.Should().NotContain(".Text = draft",
+            "and `TextBox.Text` is a field the chat box does not draw");
+
+        modEntry.Should().Contain(
+            "harmony.Patch(textBoxDelegateTarget, postfix: new HarmonyMethod(textBoxDelegateCleanupPostfix));",
+            "the restore must be a POSTFIX on the TextBox overload, after the cleanup it has to survive");
+    }
+
     [Fact]
     public void TheModBindsNoKeyOfItsOwn()
     {

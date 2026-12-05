@@ -109,29 +109,31 @@ export function resolveProviderWaitSystemNotice(locale: string): SystemNotice {
 }
 
 /**
- * The line that says a player's message was NOT delivered, and which of three reasons it was.
+ * The line that says a player's message was NOT delivered, and which of the two sayable reasons it was.
  *
  * MEASURED: `acceptPlayerInput` has returned a named refusal for a long time, and the native-chat route threw it away -
  * a real player typed into a closed admission or a terminated run, the line left their chat box, and the game said
- * nothing at all. The three reasons are different things to do next (wait for the farm to attach, reconnect, or accept
- * that the run is over), so they are three sentences rather than one.
+ * nothing at all. The reasons are different things to do next (wait for the farm to attach, or accept that the run is
+ * over), so each one is its own sentence rather than one generic line.
  */
 export function resolvePlayerInputRefusalNotice(key: PlayerInputRefusalNoticeKey, locale: string): SystemNotice {
   assertLocale(locale);
   const zh = locale === "zh-CN";
-  const text =
-    key === "system.player_input.not_delivered"
-      ? zh
-        ? "这条消息没有送到：搭档还不在农场里。"
-        : "That message didn't reach her: she isn't on the farm yet."
-      : key === "system.player_input.run_ended"
-        ? zh
-          ? "这条消息没有送到：这一轮已经结束了。"
-          : "That message didn't reach her: this run has ended."
-        : zh
-          ? "这条消息没有送到：这次会话已经关闭。"
-          : "That message didn't reach her: this session is closed.";
-  return Object.freeze({ key, locale, text });
+  // A RECORD, not a chain of ternaries: with the key set closed by its own type, TypeScript refuses a member without words
+  // and there is no fall-through sentence that could describe a state the vocabulary does not have (the third branch that
+  // used to sit here described `session_closed` after that key was deleted, and nothing could ever have reached it).
+  const texts: Record<PlayerInputRefusalNoticeKey, { readonly zh: string; readonly en: string }> = {
+    "system.player_input.not_delivered": {
+      zh: "这条消息没有送到：搭档还不在农场里。",
+      en: "That message didn't reach her: she isn't on the farm yet.",
+    },
+    "system.player_input.run_ended": {
+      zh: "这条消息没有送到：这一轮已经结束了。",
+      en: "That message didn't reach her: this run has ended.",
+    },
+  };
+  const words = texts[key];
+  return Object.freeze({ key, locale, text: zh ? words.zh : words.en });
 }
 
 /**

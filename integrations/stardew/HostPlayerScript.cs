@@ -1101,10 +1101,14 @@ internal sealed class HostPlayerScriptChannel
     {
         if (string.IsNullOrWhiteSpace(step.Argument) || step.Argument.Length > ExecutionManager.ChatMessageMaximumLength)
             return "chat_message_invalid";
-        if (Game1.chatBox is null) return "chat_box_unavailable";
+        if (Game1.chatBox?.chatBox is null) return "chat_box_unavailable";
         try
         {
-            Game1.chatBox.textBoxEnter(step.Argument);
+            // THE PLAYER'S OWN SEQUENCE, both halves: the line goes into the box, then Enter is pressed on the BOX. Calling the
+            // string overload directly would skip `textBoxEnter(TextBox)`, which is where the engine clears the box and where
+            // anything the Mod restores afterwards has to survive - a mock that skips it cannot see a draft-restore defect.
+            Game1.chatBox.chatBox.setText(step.Argument);
+            Game1.chatBox.textBoxEnter(Game1.chatBox.chatBox);
         }
         catch (Exception error)
         {

@@ -166,6 +166,15 @@ public sealed partial class ModEntry : Mod
 
     // Presentation only: a client shows the companion's lines it has heard about, and forgets them on their own clock.
     private readonly CompanionBubbleBoard companionBubbles = new();
+    /// <summary>
+    /// The player's refused line, held between the moment it is refused and the moment the engine finishes clearing the box.
+    ///
+    /// <para>
+    /// One slot, emptied by the restore itself: a draft is the last thing the player tried to say, so a second refusal
+    /// replaces the first rather than queueing two sentences the player never asked to combine.
+    /// </para>
+    /// </summary>
+    private string? refusedNativeChatDraft;
     private readonly CompanionStatusBoard companionStatus = new();
     private readonly CompanionStatusCapsule companionStatusCapsule = new();
     private bool companionPresentationFailureLogged;
@@ -275,13 +284,16 @@ public sealed partial class ModEntry : Mod
         MethodInfo? textSubmitPostfix;
         MethodInfo? textBoxDelegateTarget;
         MethodInfo? textBoxDelegatePostfix;
+        MethodInfo? textBoxDelegateCleanupPostfix;
         try
         {
             textSubmitTarget = AccessTools.Method(typeof(ChatBox), "textBoxEnter", new[] { typeof(string) });
             textSubmitPostfix = AccessTools.Method(typeof(ModEntry), nameof(NativeChatTextBoxEnterPostfix));
             textBoxDelegateTarget = AccessTools.Method(typeof(ChatBox), "textBoxEnter", new[] { typeof(TextBox) });
             textBoxDelegatePostfix = AccessTools.Method(typeof(ModEntry), nameof(NativeChatTextBoxEnterDelegatePrefix));
-            if (textSubmitTarget is null || textSubmitPostfix is null || textBoxDelegateTarget is null || textBoxDelegatePostfix is null
+            textBoxDelegateCleanupPostfix = AccessTools.Method(typeof(ModEntry), nameof(NativeChatTextBoxEnterDelegatePostfix));
+            if (textSubmitTarget is null || textSubmitPostfix is null || textBoxDelegateTarget is null
+                || textBoxDelegatePostfix is null || textBoxDelegateCleanupPostfix is null
                 || !NativeChatIngressPolicy.IsTextSubmitPostfix(
                     textSubmitTarget.DeclaringType?.FullName,
                     textSubmitTarget.Name,
@@ -309,6 +321,9 @@ public sealed partial class ModEntry : Mod
             Harmony harmony = new(this.ModManifest.UniqueID + ".native-chat-ingress");
             harmony.Patch(textSubmitTarget, postfix: new HarmonyMethod(textSubmitPostfix));
             harmony.Patch(textBoxDelegateTarget, prefix: new HarmonyMethod(textBoxDelegatePostfix));
+            // AFTER the engine's own cleanup, which is the only moment a restored draft survives: the overload resets the box
+            // two lines after the string overload returns.
+            harmony.Patch(textBoxDelegateTarget, postfix: new HarmonyMethod(textBoxDelegateCleanupPostfix));
 
             nativeChatIngressOwner = this;
             this.nativeChatObservationInstalled = true;
@@ -776,6 +791,35 @@ public sealed partial class ModEntry : Mod
         }
     }
 
+    /// <summary>
+    /// Puts a refused line back into the chat box <em>after</em> the engine has cleared it.
+    ///
+    /// <para>
+    /// The delegate overload is the door a real keyboard uses: it reads the box, calls the string overload (where the refusal
+    /// is decided), and then resets the box. So the text can only be restored here, and through `ChatTextBox.setText`, which
+    /// is what the box actually draws. A draft the player never sees restored is the same loss as never keeping it.
+    /// </para>
+    /// </summary>
+    private static void NativeChatTextBoxEnterDelegatePostfix()
+    {
+        try { nativeChatIngressOwner?.RestoreRefusedNativeChatDraft(); }
+        catch
+        {
+            nativeChatIngressOwner?.MonitorNativeChatIngress("delegate_postfix_exception");
+        }
+    }
+
+    private void RestoreRefusedNativeChatDraft()
+    {
+        string? draft = this.refusedNativeChatDraft;
+        this.refusedNativeChatDraft = null;
+        if (string.IsNullOrEmpty(draft) || Game1.chatBox?.chatBox is null) return;
+        Game1.chatBox.chatBox.setText(draft);
+        // THE ONE FACT A RUN CAN SEE, and no text: whether the sentence came back and how long it was. A player's words are
+        // not the artifact's business, and a length is enough to tell "restored" from "empty".
+        this.MonitorNativeChatIngress($"refused_draft_restored;chars={draft.Length}");
+    }
+
     // This prefix follows the target's actual TextBoxEvent delegate before its
     // implementation clears the ChatTextBox. It must never inspect sender or
     // provide another way to obtain submitted text.
@@ -808,29 +852,11 @@ public sealed partial class ModEntry : Mod
         if (refusal is not null)
         {
             this.ShowInteractionNotice(refusal);
-            RestoreNativeChatDraft(text);
-        }
-    }
-
-    /// <summary>
-    /// Puts an undelivered line back into the game's own chat box.
-    ///
-    /// <para>
-    /// The native box is the only input the player has, and the engine empties it on submit - so a refusal that did not
-    /// restore the text would still have cost the player the sentence, which is the exact loss this Mod's first unit was
-    /// about. Setting the field is not activating the box: `T` still owns whether the box is open, and a player who does not
-    /// want the line back can clear it.
-    /// </para>
-    /// </summary>
-    private void RestoreNativeChatDraft(string text)
-    {
-        try
-        {
-            if (Game1.chatBox is not null) Game1.chatBox.chatBox.Text = text;
-        }
-        catch
-        {
-            // A box that cannot take the text back is not a reason to lose the notice that explains why.
+            // REMEMBERED, NOT WRITTEN YET. This postfix runs INSIDE `ChatBox.textBoxEnter(TextBox)` - the engine's own
+            // cleanup (`chatTextBox.reset()`, `sender.Text = ""`) runs two lines later and would erase anything written
+            // here. Measured by review 2026-12-06: the first version of this restore wrote `TextBox.Text`, which the chat
+            // box does not even draw (it renders `ChatTextBox.finalText`), and the engine then cleared it anyway.
+            this.refusedNativeChatDraft = text;
         }
     }
 
@@ -1562,6 +1588,12 @@ public sealed partial class ModEntry : Mod
         // so a companion session must present those two facts before that check
         // runs. Idempotent and bounded; a session that never hosted writes nothing.
         this.companionSessionHosting?.Observe();
+        // The capsule is presentation on this client only, and THIS is where it lives: the debounce, the staleness bound and
+        // the periodic binding re-read all elapse on the world's tick, not on the draw. Read before this tick's
+        // configuration gates return, so a companion whose session is half-configured still turns red instead of freezing
+        // on her last colour (measured by review 2026-12-06: the three lines that did this went out with the deleted
+        // drawer, and nothing else called Tick - a lone `idle` never became green and a dead provider never went red).
+        this.UpdateCompanionStatus();
         // The engine's pass-out decision, published while it is still knowable. `NewDay` resets `player.passedOut` before
         // `DayStarted` runs (Game1.cs:7880), so reading it there always sees false - which is how round17's second night was
         // certified as a pass when it was a 02:00 pass-out. `timeOfDay >= 2600` is the engine's own condition
@@ -3305,6 +3337,27 @@ public sealed partial class ModEntry : Mod
     /// yet.
     /// </para>
     /// </summary>
+    /// <summary>
+    /// Advances the capsule's own clock: the debounce, the staleness bound, and the periodic binding re-read.
+    ///
+    /// <para>
+    /// One place, called from the tick, because these are three readings of the same board and a caller that did two of them
+    /// would leave the third as a stale fact - which is exactly the defect this method was restored from (2026-12-06).
+    /// </para>
+    /// </summary>
+    private void UpdateCompanionStatus()
+    {
+        if (!this.CompanionPresentationMounted) return;
+        // The binding store is read once per session rather than once per tick: a present binding is stable for the world,
+        // and the peer events already re-read it at the two moments the lobby can change who she is. This periodic pass is
+        // the repair for the one case those events miss - a binding written AFTER the join event, which would otherwise
+        // leave the capsule waiting for a peer that is already standing on the farm.
+        if (this.companionBoundFarmhandId == 0 || this.tickCounter % 60 == 0) this.RefreshCompanionConnection();
+        long nowMs = CompanionBubbleNowMs();
+        this.companionStatus.SetConnection(this.companionPeerConnection, nowMs);
+        this.companionStatus.Tick(nowMs);
+    }
+
     private void RefreshCompanionConnection()
     {
         if (!this.CompanionPresentationMounted)

@@ -1638,11 +1638,16 @@ export class CompanionHostService {
    * </p>
    */
   #presentProviderFailure(providerFailure: ProviderFailureClass, error: unknown): void {
-    if (this.#closed || this.#announcedProviderFailures.has(providerFailure)) return;
+    if (this.#closed) return;
+    // THE LIGHT IS NOT THE MESSAGE, and this order is the whole of a measured defect (2026-12-06): the dedupe used to sit
+    // first, so from the second failure of one class onward the capsule kept the `idle` that `#flushTurn`'s finally had
+    // just published - a green companion over a provider that was still refusing. The LINE is said once because pi
+    // retries one refusal three times; the STATUS describes the present and is republished for as long as it holds.
+    this.#publishCompanionStatus("provider_error", "provider_error");
+    if (this.#announcedProviderFailures.has(providerFailure)) return;
     this.#announcedProviderFailures.add(providerFailure);
     const line = boundProviderFailureLine(error instanceof Error ? error.message : String(error));
     process.stderr.write(`PROVIDER_FAILURE ${JSON.stringify({ atMs: Date.now(), class: providerFailure })}\n`);
-    this.#publishCompanionStatus("provider_error", "provider_error");
     if (line === undefined) return;
     this.#deliverSystemNotice(resolveProviderFailureSystemNotice(this.#systemNoticeLocale, line), randomUUID());
   }
