@@ -79,9 +79,6 @@ internal static class CompanionStatusProtocol
     /// </summary>
     internal const int MinimumBusyDwellMs = 600;
 
-    /// <summary>How long a steady idle state is drawn in full before it folds down to a dot and her name.</summary>
-    internal const int IdleCollapseMs = 4_000;
-
     /// <summary>The frame's own ceiling: a state older than two minutes is not a fact about now.</summary>
     internal const int MaximumTtlMs = 120_000;
 
@@ -199,7 +196,6 @@ internal sealed class CompanionStatusBoard
     private string requestedReason = string.Empty;
     private long requestedSinceMs;
     private long displayedSinceMs;
-    private long idleSinceMs;
     private int version;
 
     /// <summary>What the capsule draws right now.</summary>
@@ -299,18 +295,8 @@ internal sealed class CompanionStatusBoard
         this.displayed = target;
         this.displayedReason = reason;
         this.displayedSinceMs = nowMs;
-        if (target == CompanionDisplay.Idle) this.idleSinceMs = nowMs;
         this.version++;
     }
-
-    /// <summary>
-    /// Whether a steady idle state has folded down to a dot and her name at this moment - the low-contrast form the plan
-    /// asks for, so a permanently present capsule stops being something to read.
-    /// </summary>
-    internal bool IsCollapsed(long nowMs) =>
-        this.displayed == CompanionDisplay.Idle
-        && this.displayedReason.Length == 0
-        && nowMs - this.idleSinceMs >= CompanionStatusProtocol.IdleCollapseMs;
 
     private (CompanionDisplay Target, string Reason) Target(long nowMs)
     {
@@ -381,19 +367,17 @@ internal static class CompanionStatusCopy
     /// <summary>
     /// The one line the capsule shows.
     ///
-    /// <paramref name="companionName"/> is used only by the collapsed idle form (`她 · 在线` folded to her own name), and
-    /// is never the whole line: a bare name would not say whether she is reachable.
+    /// <paramref name="companionName"/> names her in the states that say what she is doing; it is never the whole line,
+    /// because a bare name would not say whether she is reachable.
     /// </summary>
     internal static string Resolve(
         CompanionDisplay display,
         string reason,
-        bool collapsed,
         string companionName,
         string? locale)
     {
         bool zh = string.Equals(locale, "zh-CN", StringComparison.Ordinal);
         string name = string.IsNullOrWhiteSpace(companionName) ? (zh ? "搭档" : "Companion") : companionName;
-        if (collapsed && display == CompanionDisplay.Idle && reason.Length == 0) return name;
         return (display, reason) switch
         {
             (CompanionDisplay.Connecting, _) => zh ? "正在接入农场…" : "Joining the farm…",

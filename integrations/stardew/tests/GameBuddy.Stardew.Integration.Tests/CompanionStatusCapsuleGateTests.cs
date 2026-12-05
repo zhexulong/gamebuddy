@@ -34,9 +34,15 @@ public sealed class CompanionStatusCapsuleGateTests
         service.Should().Contain("ttlMs: isInProgressCompanionStatus(state)",
             "one place decides which lifetime a state gets");
 
+        // THE PROPERTY, NOT THE NUMBER: the wire ceiling must admit the largest lifetime the sender can publish, or the
+        // Mod refuses the frame and the player sees a companion who says nothing. Measured 2026-12-06: the ceiling went
+        // back to 60 s in a merge while the sender kept 120 s, which this relationship catches and a literal would not.
         string protocol = StripComments(ReadRepositoryFile("host/src/protocol.ts"));
-        protocol.Should().Contain("COMPANION_STATUS_MAX_TTL_MS = 120_000",
-            "the wire's ceiling admits what the sender publishes, or the Mod refuses the frame");
+        int wireCeiling = IntConstant(protocol, "COMPANION_STATUS_MAX_TTL_MS");
+        int published = IntConstant(service, "inProgress: ");
+        wireCeiling.Should().BeGreaterThanOrEqualTo(published,
+            "a shorter ceiling than the sender's own lifetime is a frame the Mod refuses");
+        wireCeiling.Should().BeGreaterThanOrEqualTo(IntConstant(service, "settled: "));
 
         // THE LIFETIME ALONE IS NOT ENOUGH, and this is the second half of the same live finding: a silent turn outlived
         // 120 s too, so the state is RE-ASSERTED while it is still true. The period must sit under the lifetime, or two
@@ -182,7 +188,6 @@ public sealed class CompanionStatusCapsuleGateTests
             "the line is emitted once per state change, not once per frame");
         AssertPresent(record, "[companion-capsule] drawn;state=", "a run can grep the state it drew");
         AssertPresent(record, ";reason=", "and the closed reason beside it");
-        AssertPresent(record, ";collapsed=", "and the fold it drew in");
         AssertPresent(record, ";scene=", "and whether a cutscene suppressed it");
         AssertPresent(record, ";menu=", "and whether a menu folded it to a dot");
 
@@ -210,13 +215,11 @@ public sealed class CompanionStatusCapsuleGateTests
             {
                 foreach (string locale in new[] { "zh-CN", "en-US" })
                 {
-                    foreach (bool collapsed in new[] { false, true })
                     {
                         examined++;
                         string text = CompanionStatusCopy.Resolve(
                             display,
                             DisplaySurfaces[reason],
-                            collapsed,
                             "艾米",
                             locale);
                         text.Should().NotBeNullOrWhiteSpace($"{display} / {DisplaySurfaces[reason]} / {locale}");
@@ -228,12 +231,23 @@ public sealed class CompanionStatusCapsuleGateTests
                 }
             }
         }
-        examined.Should().Be(5 * DisplaySurfaces.Length * 2 * 2, "the whole table was read");
+        examined.Should().Be(5 * DisplaySurfaces.Length * 2, "the whole table was read");
     }
 
     // ---------------------------------------------------------------------------------------
 
     private static string DecompiledRelativeRoot() => @"ref\external\StardewValleyDecompiled\Stardew Valley";
+
+    /// <summary>The first integer literal after <paramref name="marker"/>, read from a production source line.</summary>
+    private static int IntConstant(string source, string marker)
+    {
+        int at = source.IndexOf(marker, StringComparison.Ordinal);
+        at.Should().BeGreaterThanOrEqualTo(0, $"{marker} must be declared in the source this gate reads");
+        System.Text.RegularExpressions.Match match =
+            System.Text.RegularExpressions.Regex.Match(source.Substring(at + marker.Length), "[0-9][0-9_]*");
+        match.Success.Should().BeTrue($"{marker} must be followed by a number");
+        return int.Parse(match.Value.Replace("_", string.Empty), System.Globalization.CultureInfo.InvariantCulture);
+    }
 
     private static string StripComments(string source) =>
         string.Join(

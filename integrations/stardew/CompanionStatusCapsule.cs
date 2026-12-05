@@ -40,13 +40,11 @@ internal sealed class CompanionStatusCapsule
 
     private const int DotGap = 8;
 
-    private const float LowContrast = 0.6f;
 
     /// <summary>The engine's own 9-slice box, cut from <c>Game1.menuTexture</c> exactly as menus cut it.</summary>
     private static readonly Rectangle BoxSource = new(0, 256, 60, 60);
 
     private int cachedVersion = -1;
-    private bool cachedCollapsed;
     private bool cachedDotOnly;
     private string cachedText = string.Empty;
     private Vector2 cachedMeasure;
@@ -91,7 +89,6 @@ internal sealed class CompanionStatusCapsule
     internal void Draw(
         SpriteBatch batch,
         CompanionStatusBoard board,
-        long nowMs,
         string companionName,
         string? locale,
         bool sceneTransition,
@@ -100,18 +97,17 @@ internal sealed class CompanionStatusCapsule
         bool attention = board.IsAttention;
         if (sceneTransition && !attention) return;
         bool dotOnly = menuOpen || sceneTransition;
-        bool collapsed = !dotOnly && board.IsCollapsed(nowMs);
         string text = dotOnly
             ? string.Empty
-            : CompanionStatusCopy.Resolve(board.Displayed, board.DisplayedReason, collapsed, companionName, locale);
-        this.RefreshCache(board.Version, collapsed, dotOnly, text);
+            : CompanionStatusCopy.Resolve(board.Displayed, board.DisplayedReason, companionName, locale);
+        this.RefreshCache(board.Version, dotOnly, text);
 
         Rectangle anchor = Anchor(Game1.graphics.GraphicsDevice.Viewport);
-        float opacity = dotOnly ? 0.85f : collapsed ? LowContrast : 1f;
+        float opacity = dotOnly ? 0.85f : 1f;
         // NOTHING MOVES. A pulsing status is one that keeps asking to be looked at; a player farming for an hour should not
         // be interrupted by a companion who is merely working. This is the ONLY difference from the first design.
 
-        if (!dotOnly && !collapsed)
+        if (!dotOnly)
         {
             IClickableMenu.drawTextureBox(
                 batch,
@@ -126,21 +122,16 @@ internal sealed class CompanionStatusCapsule
                 false);
         }
 
-        int dotY = dotOnly || collapsed
-            ? anchor.Y
-            : anchor.Y + (this.cachedBoxHeight - DotSize) / 2;
-        int dotX = dotOnly || collapsed ? anchor.X : anchor.X + PaddingX;
+        int dotY = dotOnly ? anchor.Y : anchor.Y + (this.cachedBoxHeight - DotSize) / 2;
+        int dotX = dotOnly ? anchor.X : anchor.X + PaddingX;
         batch.Draw(
             Game1.staminaRect,
             new Rectangle(dotX, dotY, DotSize, DotSize),
             CompanionStatusCopy.DotColor(board.Displayed));
         if (dotOnly) return;
 
-        // A folded idle capsule is the dot and her name with no box behind it: present, and nothing to read.
-        int textX = collapsed ? dotX + DotSize + DotGap / 2 : dotX + DotSize + DotGap;
-        int textY = collapsed
-            ? anchor.Y + DotSize / 2 - (int)(this.cachedMeasure.Y / 2f)
-            : anchor.Y + (this.cachedBoxHeight - (int)this.cachedMeasure.Y) / 2;
+        int textX = dotX + DotSize + DotGap;
+        int textY = anchor.Y + (this.cachedBoxHeight - (int)this.cachedMeasure.Y) / 2;
         Utility.drawTextWithShadow(
             batch,
             this.cachedText,
@@ -152,15 +143,13 @@ internal sealed class CompanionStatusCapsule
             shadowIntensity: 0.5f);
     }
 
-    private void RefreshCache(int version, bool collapsed, bool dotOnly, string text)
+    private void RefreshCache(int version, bool dotOnly, string text)
     {
         if (version == this.cachedVersion
-            && collapsed == this.cachedCollapsed
             && dotOnly == this.cachedDotOnly
             && string.Equals(text, this.cachedText, StringComparison.Ordinal))
             return;
         this.cachedVersion = version;
-        this.cachedCollapsed = collapsed;
         this.cachedDotOnly = dotOnly;
         this.cachedText = text;
         this.cachedMeasure = text.Length == 0 ? Vector2.Zero : Game1.smallFont.MeasureString(text);
