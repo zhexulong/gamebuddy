@@ -401,17 +401,23 @@ export async function observeReadyWorld(client, { budgetMs }) {
 
 /**
  * One observation, with the description's own tolerance: a snapshot the client already holds at a NEWER revision is not a
- * world that cannot be read, it is a push that overtook the reply - so the cached one is used and the caller's wait decides
- * whether that state can act.
+ * world that cannot be read, it is a push that overtook the reply. The cached one is used when there is one, and when there
+ * is not - the first read of a slice, before any push has landed - the read is simply retried, bounded, because a slice that
+ * cannot read its first snapshot cannot measure anything.
  */
-async function readOrCached(client) {
-  try {
-    return await observeFresh(client);
-  } catch (error) {
-    const cached = client.state?.snapshot;
-    if (cached === null || cached === undefined) throw error;
-    return cached;
+async function readOrCached(client, attempts = 3) {
+  let lastError;
+  for (let attempt = 1; attempt <= attempts; attempt += 1) {
+    try {
+      return await observeFresh(client);
+    } catch (error) {
+      lastError = error;
+      const cached = client.state?.snapshot;
+      if (cached !== null && cached !== undefined) return cached;
+      if (attempt < attempts) await delay(50);
+    }
   }
+  throw lastError;
 }
 
 /**

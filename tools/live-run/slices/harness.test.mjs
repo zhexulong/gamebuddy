@@ -39,7 +39,19 @@ test("a stale first read falls back to the cached snapshot and the wait continue
   assert.equal(probe.calls(), 2, "one refused read, one answered read - the refusal is a race, not a failure");
 });
 
-test("a stale first read with nothing cached still fails, because there is no world to fall back to", async () => {
+test("a stale first read with nothing cached is retried rather than fatal", async () => {
+  const stale = () => {
+    throw Object.assign(new Error("stale_native_snapshot"), { code: "stale_native_snapshot" });
+  };
+  const probe = client({ snapshots: [stale, { revision: 2, actionable: true, activeExecution: null }] });
+
+  const snapshot = await observeReadyWorld(probe, { budgetMs: 2_000 });
+
+  assert.equal(snapshot.actionable, true, "a slice that starts before any push has landed still gets a world");
+  assert.equal(probe.calls(), 2, "the first read was refused and the second answered");
+});
+
+test("a bridge that never answers still fails, after the bounded attempts", async () => {
   const probe = client({
     snapshots: [
       () => {
@@ -49,6 +61,7 @@ test("a stale first read with nothing cached still fails, because there is no wo
   });
 
   await assert.rejects(() => observeReadyWorld(probe, { budgetMs: 300 }), /stale_native_snapshot/u);
+  assert.equal(probe.calls(), 3, "three attempts, not an unbounded retry");
 });
 
 test("a world that never becomes actionable is still refused, with the budget it waited", async () => {
