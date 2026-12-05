@@ -193,15 +193,35 @@ export type HostWakeReason = (typeof HOST_WAKE_REASONS)[number];
  * </p>
  */
 /**
- * How long one published companion status stays true, in milliseconds.
+ * How long each published state stays true, in milliseconds.
  *
  * <p>
- * Twenty seconds, and it is PUBLISHED rather than assumed: the Mod's capsule uses this number - not a constant of its
- * own - as its staleness bound, so the sender and the receiver cannot disagree about when a state has stopped being a
- * fact. Longer than any real turn's silence, short enough that a dead provider is visible inside one breath.
+ * MEASURED 2026-12-06 IN A REAL PAIRED RUN: the Host published `thinking` at 03:28:17 and the next frame arrived minutes
+ * later, because that is how long a model turn is silent. With one 20 s bound shared by every state, the capsule drew
+ * `attention / stale_heartbeat` over a turn that was still running - a red dot for a healthy companion, the mirror of the
+ * false green this channel exists to remove.
+ * </p>
+ * <p>
+ * So the lifetime is the SENDER's claim about its own state, and the two kinds of claim are not the same size. An
+ * IN-PROGRESS state is replaced by the turn that is still running, and must outlive the longest silence a real turn
+ * produces (40-120 s to a turn's first action, measured on this machine). A SErTLED state is a conclusion that stays true
+ * until a later frame contradicts it, and the Mod treats it as one instead of expiring it.
  * </p>
  */
-const COMPANION_STATUS_TTL_MS = 20_000;
+const COMPANION_STATUS_TTL_MS = Object.freeze({ inProgress: 120_000, settled: 20_000 });
+
+/**
+ * How often an in-progress state is re-asserted while its turn is still running.
+ *
+ * A third of the state's own lifetime, so the capsule may miss two ticks and still not doubt her. MEASURED 2026-12-06: a
+ * silent turn outlived a 120 s bound twice in two runs, which is why the answer is a repeat and not a bigger number.
+ */
+const COMPANION_STATUS_HEARTBEAT_MS = 30_000;
+
+/** The states that describe something happening now, whose lifetime a running turn is expected to replace. */
+function isInProgressCompanionStatus(state: CompanionStatusState): boolean {
+  return state === "waiting_model" || state === "thinking" || state === "acting";
+}
 
 const PROVIDER_EMPTY_COMPLETION_ATTEMPTS = 3;
 
@@ -519,6 +539,8 @@ export class CompanionHostService {
   #companionStatusSequence = 0;
   #companionStatusState: `${CompanionStatusState}` | undefined;
   #companionStatusReason: CompanionStatusReason | "" = "";
+  /** The timer that keeps an in-progress state true while its turn runs (`#armCompanionStatusHeartbeat`). */
+  #companionStatusHeartbeat: ReturnType<typeof setInterval> | undefined;
   #runTerminationAnnounced = false;
   /**
    * Whether this session has told the player it is connected and waiting for the provider.
@@ -607,6 +629,7 @@ export class CompanionHostService {
     if (detachVoice !== undefined) void detachVoice();
     if (detachPlayback !== undefined) void detachPlayback();
     if (this.#retryTimer !== undefined) clearTimeout(this.#retryTimer);
+    this.#clearCompanionStatusHeartbeat();
     this.#forgetNamedWait();
     // A closed session owes nothing and its reading is no longer waited on: ending both here is what keeps the export
     // free of spans that look like a stage the run never left.
@@ -727,6 +750,48 @@ export class CompanionHostService {
   #publishCompanionStatus(state: CompanionStatusState, reasonKey: CompanionStatusReason | "" = ""): void {
     if (this.#closed || this.#presentCompanionStatus === undefined) return;
     if (this.#companionStatusState === state && this.#companionStatusReason === reasonKey) return;
+    this.#sendCompanionStatus(state, reasonKey);
+    if (isInProgressCompanionStatus(state)) this.#armCompanionStatusHeartbeat();
+    else this.#clearCompanionStatusHeartbeat();
+  }
+
+  /**
+   * Keeps an IN-PROGRESS state alive for as long as the turn it describes is still running.
+   *
+   * <p>
+   * MEASURED 2026-12-06, twice, in real paired runs: a turn is silent for longer than any fixed lifetime - one went
+   * `thinking` at 03:37:32 and produced nothing until well past 03:39:32, so a 120 s bound still drew
+   * `attention / stale_heartbeat` over a companion who was working. Raising the bound only moves the lie; the state needs
+   * to be RE-ASSERTED while it is still true, which is a fact only this class has.
+   * </p>
+   * <p>
+   * One timer, unref'd so it never holds the process open, cleared the moment the turn settles, the state stops being
+   * in-progress, or the session closes. The period is a third of the state's own lifetime, so two missed ticks still do not
+   * make the capsule doubt her.
+   * </p>
+   */
+  #armCompanionStatusHeartbeat(): void {
+    if (this.#companionStatusHeartbeat !== undefined) return;
+    this.#companionStatusHeartbeat = setInterval(() => {
+      const state = this.#companionStatusState;
+      if (this.#closed || state === undefined || !isInProgressCompanionStatus(state)) {
+        this.#clearCompanionStatusHeartbeat();
+        return;
+      }
+      this.#sendCompanionStatus(state, this.#companionStatusReason);
+    }, COMPANION_STATUS_HEARTBEAT_MS);
+    this.#companionStatusHeartbeat.unref?.();
+  }
+
+  #clearCompanionStatusHeartbeat(): void {
+    if (this.#companionStatusHeartbeat === undefined) return;
+    clearInterval(this.#companionStatusHeartbeat);
+    this.#companionStatusHeartbeat = undefined;
+  }
+
+  /** One frame on the wire, with a fresh identity and sequence; the dedupe above decides whether to call it. */
+  #sendCompanionStatus(state: CompanionStatusState, reasonKey: CompanionStatusReason | ""): void {
+    if (this.#closed || this.#presentCompanionStatus === undefined) return;
     this.#companionStatusState = state;
     this.#companionStatusReason = reasonKey;
     this.#companionStatusSequence += 1;
@@ -737,7 +802,9 @@ export class CompanionHostService {
           sequence: this.#companionStatusSequence,
           state,
           reasonKey,
-          ttlMs: COMPANION_STATUS_TTL_MS,
+          ttlMs: isInProgressCompanionStatus(state)
+            ? COMPANION_STATUS_TTL_MS.inProgress
+            : COMPANION_STATUS_TTL_MS.settled,
         }),
       );
     } catch {
