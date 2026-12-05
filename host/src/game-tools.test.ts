@@ -2500,3 +2500,60 @@ test("stardew_interaction_catalog and stardew_search_interactions return bounded
   assert.equal(searchJson.omitted, 2);
   assert.equal((searchJson.actions as unknown[]).length, 2);
 });
+
+test("an empty search shows what the surface has, so a wrong vocabulary is not read as a missing capability", async () => {
+  // MEASURED `multiplayer-loop-abbaa64a` (2026-12-05): she asked `清理 杂草 锄地 播种` — her own language — and the answer was
+  // `{"match":"any_word","count":0,"omitted":0,"actions":[]}`. The catalogue's ids and labels are English ("cut_weeds",
+  // "Cut a weed"), so no Chinese word can match, and her next turn was prose with no tool call. The surface could do all
+  // three jobs; the answer said it could do none.
+  const catalogRegistrations: ActionRegistration[] = ["move_to_tile", "till_soil", "water_crop", "harvest_crop"].map(
+    (actionId) => ({
+      actionId,
+      familyId: "farming_crops",
+      identityVersion: 1,
+      lifecycle: "published",
+      kind: "execution",
+      descriptor: {
+        argumentSchema: { x: { type: "integer" }, y: { type: "integer" } },
+        outputFacts: {},
+        resourceTemplate: { claims: [{ key: "embodied_actor", value: "ScopePlayer" }] },
+        effect: "write",
+        postcondition: { name: "native_action_postcondition" },
+      },
+    }),
+  );
+  const integration = {
+    state: {
+      connected: true,
+      snapshot: { ...selectionSnapshot(), capabilities: catalogRegistrations.map((r) => r.actionId) },
+      capabilities: catalogRegistrations.map((r) => r.actionId),
+      catalogRegistrations,
+      latestReasonCode: null,
+      latestReceipt: null,
+    },
+    observe: async () => {},
+  };
+  const tools = createStardewObservationTools(integration as never);
+  const search = tools.find((t) => t.name === "stardew_search_interactions")!;
+  const respond = async (query: string) => {
+    const result = await search.execute("s", { query }, new AbortController().signal, () => {}, {} as never);
+    const text = result.content[0]?.type === "text" ? result.content[0].text : "";
+    return JSON.parse(text) as { match: string; count: number; sample?: { actionId: string; label: string }[] };
+  };
+
+  const empty = await respond("清理 杂草 锄地 播种");
+  assert.equal(empty.count, 0, "no English word is in that query, so nothing matches");
+  assert.equal(empty.match, "any_word");
+  assert.ok(empty.sample !== undefined, "and the answer still shows what exists instead of only what does not");
+  assert.equal(empty.sample.length, 4, "bounded by the sample size, here by the whole surface");
+  assert.deepEqual(
+    empty.sample.map((row) => row.actionId),
+    ["move_to_tile", "till_soil", "water_crop", "harvest_crop"],
+  );
+  for (const row of empty.sample) assert.equal(typeof row.label, "string", "the label is what teaches the vocabulary");
+
+  // THE NEGATIVE: a query that DOES match still answers with actions and no sample, so the sample is not a second list.
+  const hit = await respond("till");
+  assert.ok(hit.count > 0);
+  assert.equal(hit.sample, undefined);
+});

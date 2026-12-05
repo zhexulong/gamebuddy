@@ -1119,6 +1119,8 @@ export function createStardewObservationTools(
         : [];
     return { state, modRegistrations, currentCapabilities };
   };
+  /** How many actions an empty search shows, so a wrong vocabulary is a reading rather than a dead end. */
+  const EMPTY_SEARCH_SAMPLE_SIZE = 12;
   const catalog = defineTool({
     name: "stardew_interaction_catalog",
     label: "Stardew Interaction Catalog",
@@ -1158,7 +1160,7 @@ export function createStardewObservationTools(
     name: "stardew_search_interactions",
     label: "Search Stardew Interactions",
     description:
-      "Search the live Stardew interaction surface by keyword (empty query lists up to `limit` entries with `omitted` count). Excludes denied/unpublished actions.",
+      "Search the live Stardew interaction surface by keyword (empty query lists up to `limit` entries with `omitted` count). Excludes denied/unpublished actions. THE WORDS ARE THE MOD'S OWN ENGLISH: ids and labels read 'cut_weeds', 'Break a rock' — a query in another language matches nothing, and an empty answer carries a sample of what exists so the vocabulary can be read off it.",
     parameters: Type.Object({
       query: Type.String({
         minLength: 0,
@@ -1181,7 +1183,25 @@ export function createStardewObservationTools(
       const omitted = Math.max(0, allActions.length - actions.length);
       // THE MATCH MODE IS PART OF THE ANSWER: "nothing matches all your words" and "nothing matches any of them" are
       // different facts, and an empty list that does not say which one it is reads as "this surface cannot do that".
-      const payload = { query: params.query, match: matched.match, count: allActions.length, omitted, actions };
+      // AN EMPTY ANSWER STILL SHOWS WHAT EXISTS. Measured `multiplayer-loop-abbaa64a` (2026-12-05): she asked
+      // `清理 杂草 锄地 播种` and got `count: 0` with nothing else, because the catalogue's ids and labels are English
+      // ("cut_weeds", "Cut a weed"). The surface could do all three jobs; the answer said it could do none, and her next
+      // turn was prose with no tool call. The sample is bounded and derived from the same visible set, so it teaches the
+      // vocabulary without becoming a second catalogue.
+      const sample =
+        allActions.length > 0
+          ? []
+          : visibleActionsFromModCatalog(modRegistrations, currentCapabilities, policy)
+              .slice(0, EMPTY_SEARCH_SAMPLE_SIZE)
+              .map((entry) => ({ actionId: entry.actionId, label: entry.label }));
+      const payload = {
+        query: params.query,
+        match: matched.match,
+        count: allActions.length,
+        omitted,
+        actions,
+        ...(sample.length === 0 ? {} : { sample }),
+      };
       return {
         content: [{ type: "text" as const, text: JSON.stringify(payload) }],
         details: payload,
