@@ -14,21 +14,23 @@ export type SystemNoticeKey =
   | "system.stop.no_active_turn"
   | "system.player_input.not_delivered"
   | "system.player_input.run_ended"
-  | "system.player_input.session_closed"
   | "system.provider.waiting"
   | "system.provider.unavailable"
   | "system.provider.terminated";
 
 /**
- * The three player-input refusals that have words, as keys rather than as copies.
+ * The two player-input refusals that have words, as keys rather than as copies.
  *
- * The refusal vocabulary itself is `PlayerInputRefusalCode` in `host-service.ts`, and that file's mapping
- * is exhaustive over it - so a new refusal code fails the build instead of silently having no line.
+ * `player_input_session_closed` is NOT here although the refusal code still exists: a closed Host has already
+ * detached its notice channel, so a key for that state could only ever be declared and never delivered - measured
+ * 2026-12-06 while trying to make it fire.
+ *
+ * The refusal vocabulary itself is `PlayerInputRefusalCode` in `host-service.ts`, and that file's mapping covers
+ * it exhaustively - so a new refusal code with words fails the build instead of silently having no line.
  */
 export type PlayerInputRefusalNoticeKey =
   | "system.player_input.not_delivered"
-  | "system.player_input.run_ended"
-  | "system.player_input.session_closed";
+  | "system.player_input.run_ended";
 
 export type SystemNotice = Readonly<{
   key: SystemNoticeKey;

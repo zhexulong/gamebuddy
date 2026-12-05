@@ -325,6 +325,71 @@ test("the ending is said in the game, once, and the capsule's last state is the 
   service.close();
 });
 
+/**
+ * A REFUSED PLAYER LINE IS SAID, not swallowed.
+ *
+ * <p>
+ * The native chat route used to drop `acceptPlayerInput`'s refusal on the floor: the player typed, the line left their
+ * chat box, and the game answered with silence - which reads as "she ignored me". The copy and the wire key were both
+ * registered for months; what nothing pinned was the wiring BETWEEN them, so a refusal could stop being announced and
+ * every test would still pass. This drives the fact the Mod actually sends.
+ * </p>
+ */
+test("a player line refused by a finished run is announced once, in the player's language", async () => {
+  const adapter = eventHarness();
+  const scripted = scriptedSession(["empty"]);
+  const loop = new CompanionLoop(scripted.session as never);
+  const service = new CompanionHostService(loop, adapter.events as never);
+  const notices: { key: string; text: string; noticeId: string }[] = [];
+  service.attachSystemNoticePresenter(async (notice, noticeId) => {
+    notices.push({ key: notice.key, text: notice.text, noticeId });
+  }, "zh-CN");
+
+  // Ending the run is what makes the next line refusable at all.
+  await assert.rejects(
+    service.acceptPlayerInput({ sourceEventId: "source_end_the_run", text: "去农场看看。", locale: "zh-CN" }),
+    /provider_empty_completion/u,
+  );
+  notices.length = 0;
+
+  // The exact fact shape the Mod publishes for a typed line (`host-service.ts` reads `payload.playerControl`).
+  adapter.emit({
+    source: "stardew_mod",
+    kind: "semantic_event",
+    eventId: "event_refused_line",
+    occurredAtMs: Date.now(),
+    correlationId: "event_refused_line",
+    revision: 1,
+    payload: {
+      kind: "player_input",
+      playerControl: {
+        kind: "player_input",
+        controlId: "control_refused_line",
+        sourceEventId: "source_refused_line",
+        text: "你还在吗？",
+        locale: "zh-CN",
+      },
+    },
+  } as never);
+  await new Promise<void>((resolve) => setTimeout(resolve, 20));
+
+  const refusals = notices.filter((notice) => notice.key === "system.player_input.run_ended");
+  assert.equal(refusals.length, 1, "one refused line is one sentence");
+  assert.equal(
+    refusals[0]!.noticeId,
+    "refused_source_refused_line",
+    "and its identity is the player's own event id, so a bridge retry cannot say it twice",
+  );
+  assert.match(refusals[0]!.text, /已经结束/u, "the line says why, in the player's own language");
+  assert.doesNotMatch(
+    refusals[0]!.text,
+    /player_input_run_terminated|[a-z]+_[a-z]+/u,
+    "and never the wire code",
+  );
+
+  service.close();
+});
+
 test("a turn that answered settles the capsule back to idle", async () => {
   const adapter = eventHarness();
   const scripted = scriptedSession(["text"]);

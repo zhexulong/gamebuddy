@@ -100,10 +100,11 @@ test("the provider notices reject malformed locales like every other registered 
  * needed: a sentence per key, in both shipped locales, that never prints the code it was chosen by.
  */
 test("every refused player input has a registered sentence in both shipped locales", () => {
+  // TWO, not three: a closed Host has already detached the channel a notice would travel on, so `session_closed` has a
+  // refusal code and deliberately no sentence (see `PlayerInputRefusalNoticeKey`).
   const keys: readonly PlayerInputRefusalNoticeKey[] = [
     "system.player_input.not_delivered",
     "system.player_input.run_ended",
-    "system.player_input.session_closed",
   ];
   const seen = new Set<string>();
   for (const key of keys) {
@@ -150,11 +151,7 @@ test("the schema carries exactly the keys these resolvers can produce", () => {
   produced.add(resolveProviderWaitSystemNotice("en-US").key);
   produced.add(resolveProviderFailureSystemNotice("en-US", "429 slow down").key);
   produced.add(resolveProviderTerminatedSystemNotice("en-US").key);
-  for (const key of [
-    "system.player_input.not_delivered",
-    "system.player_input.run_ended",
-    "system.player_input.session_closed",
-  ] as const)
+  for (const key of ["system.player_input.not_delivered", "system.player_input.run_ended"] as const)
     produced.add(resolvePlayerInputRefusalNotice(key, "en-US").key);
 
   assert.deepEqual(

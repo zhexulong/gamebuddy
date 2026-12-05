@@ -1605,8 +1605,9 @@ export class CompanionHostService {
         key = "system.player_input.run_ended";
         break;
       case "player_input_session_closed":
-        key = "system.player_input.session_closed";
-        break;
+        // NO LINE EXISTS FOR THIS ONE, and that is a fact about the state rather than an omission: `#closed` is what
+        // makes this refusal possible, and a closed Host has already detached the very channel a notice would travel on.
+        return;
       case "player_input_empty":
         return;
     }

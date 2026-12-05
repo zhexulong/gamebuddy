@@ -7972,8 +7972,7 @@
             "system.stop.no_active_turn",
             "system.player_input.not_delivered",
             "system.player_input.run_ended",
-            "system.player_input.session_closed",
-            "system.provider.waiting",
+                        "system.provider.waiting",
             "system.provider.unavailable",
             "system.provider.terminated"
           ]

@@ -55,11 +55,6 @@ internal static class SystemNoticeCopy
                     ? "这条消息没有送到：这一轮已经结束了。"
                     : "That message didn't reach her: this run has ended.";
                 return true;
-            case "system.player_input.session_closed":
-                text = simplifiedChinese
-                    ? "这条消息没有送到：这次会话已经关闭。"
-                    : "That message didn't reach her: this session is closed.";
-                return true;
             case "system.provider.waiting":
                 text = simplifiedChinese ? "已连上游戏，正在等待模型服务…" : "Connected. Waiting for the provider…";
                 return true;
