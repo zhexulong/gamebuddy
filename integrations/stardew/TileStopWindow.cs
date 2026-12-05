@@ -1,5 +1,6 @@
 using System;
 using Microsoft.Xna.Framework;
+using StardewValley;
 
 namespace GameBuddy.Stardew;
 
@@ -45,6 +46,16 @@ public static class TileStopWindow
     /// The stop window for an actor that has just had its tile field change: true when the feet are already deep enough into
     /// the tile to stop, false when the walk should be allowed to finish its last step.
     /// </summary>
-    public static bool HasArrived(Vector2 position, Vector2 tile, bool controllerFinished) =>
-        controllerFinished || Contains(position, tile);
+    public static bool HasArrived(Vector2 standingPixel, Vector2 tile, bool controllerFinished) =>
+        controllerFinished || Contains(standingPixel, tile);
+
+    /// <summary>
+    /// The same question asked of a body rather than of a point, because the point is the part that goes wrong:
+    /// <see cref="Character.Position"/> is the TOP-LEFT of the bounding box and the game's own <c>Tile</c> is
+    /// <see cref="Character.StandingPixel"/> divided by 64. Measured 2026-12-06: the call site passed Position, which sits
+    /// roughly (16, 16) away from the feet at scale 4 - twenty-two pixels outside a window eight wide - so no walking body
+    /// could ever have satisfied it. A caller cannot pick the wrong field here because it does not name one.
+    /// </summary>
+    public static bool HasArrivedFor(Character actor, Vector2 tile, bool controllerFinished) =>
+        actor is not null && HasArrived(actor.StandingPixel.ToVector2(), tile, controllerFinished);
 }

@@ -1382,8 +1382,8 @@ internal sealed partial class StardewBodyController
         // extrapolates into a step forward and a pull back (the "walks, then flickers back" a player reports on short
         // steps). A precise stop waits until the body is INSIDE the tile, unless the engine has already given its last step
         // and there is nothing left to wait for.
-        bool insideStopWindow = TileStopWindow.HasArrived(
-            localPlayer.Position, specification.TargetTile, localPlayer.controller is null);
+        bool insideStopWindow = TileStopWindow.HasArrivedFor(
+            localPlayer, specification.TargetTile, controllerFinished: localPlayer.controller is null);
         bool adjacentArrival = specification.AllowAdjacentArrival
             && IsChebyshevAdjacent(Math.Abs((int)currentTile.X - (int)specification.TargetTile.X), Math.Abs((int)currentTile.Y - (int)specification.TargetTile.Y));
 
@@ -1447,7 +1447,8 @@ internal sealed partial class StardewBodyController
                 return;
             }
         }
-        if (exactArrival || adjacentArrival)
+        bool insideStopWindowWhileWalking = TileStopWindow.HasArrivedFor(localPlayer, specification.TargetTile, controllerFinished: false);
+        if ((exactArrival && insideStopWindowWhileWalking) || adjacentArrival)
         {
             if (this.TryAdvanceStagedApproach(specification, currentTile, localPlayer, tick, out string advanced))
                 return;
