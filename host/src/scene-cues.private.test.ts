@@ -252,3 +252,36 @@ test("scene_cue_head_is_spelled_once_on_both_sides_of_the_boundary", () => {
     `the plugin parses \`${String(declared)}\` and the Host publishes \`${SCENE_CUE_HEAD}\`: the recall lane is silently dead`,
   );
 });
+
+/**
+ * THE SAME DRIFT, ONE LINE FURTHER IN: the word the Host uses for "this turn's reading" is the word the plugin checks before
+ * it searches.
+ *
+ * <p>
+ * `SCENE_CUE_HEAD` carries the nouns; `刚刚更新` carries whether they are THIS turn's. A drift in the second is quieter than
+ * a drift in the first: the cue line is still parsed and still holds the right nouns, so a naive reading says the lane works -
+ * and every frame is refused as `reading_stale` instead. The Host's side is not a constant but the sentence it emits, so this
+ * reads the emitted string and the plugin's declaration and requires them to be the same word.
+ * </p>
+ */
+test("the word_that_marks_a_reading_as_this_turn's_is_the_word_the_plugin_gates_on", () => {
+  // source-invariant: the plugin's `auto-search-pi.ts` declaration `const SCENE_CUE_FRESH_HEADER = "…"`, and the Host's own
+  // sentence in `composeWorldState` (`世界（revision N，刚刚更新）`), are the two spellings of one fact.
+  // source-expiry: replace both with one generated contract when the packages share a manifest for the machine line.
+  const vendorSource = readFileSync(
+    fileURLToPath(new URL("../../vendor/magic-context/packages/pi-plugin/src/auto-search-pi.ts", import.meta.url)),
+    "utf8",
+  );
+  const declared = /const SCENE_CUE_FRESH_HEADER = "([^"]*)";/u.exec(vendorSource)?.[1];
+  assert.ok(
+    declared !== undefined,
+    "the plugin no longer declares SCENE_CUE_FRESH_HEADER in the shape this gate reads",
+  );
+  const hostSource = readFileSync(fileURLToPath(new URL("./fact-brief.ts", import.meta.url)), "utf8");
+  const emitted = /刚刚更新/u.test(hostSource);
+  assert.ok(emitted, "the Host no longer states which reading is this turn's, so the plugin's gate has no referent");
+  assert.ok(
+    hostSource.includes(declared),
+    `the plugin gates on \`${String(declared)}\` and the Host never emits it: every scene frame would read as stale`,
+  );
+});
