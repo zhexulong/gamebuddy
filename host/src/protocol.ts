@@ -3653,6 +3653,27 @@ export const EXECUTION_REQUEST_ARGUMENT_RULES = Object.freeze({
       "invalid_args",
     ),
     tileRow("invalid_target_tile"),
+    // THE ONE CEILING A WALK'S AUTHORISATION HAS, and it is the Mod's own number: `PathClearancePolicy.MaximumClears`
+    // (16) with `MinimumPathClears` (1) as its floor — a ceiling of zero says nothing an absent authorisation does not
+    // already say. Every integer argument the wire pins carries its range here, or the mount that reads that range
+    // refuses to be built (`execution_request_integer_bound_missing`), which is how this row was found.
+    // ABSENT IS LEGAL, so this is not `integerRow`: both names are the action's `ResolvedAtExecution` half, and a walk
+    // that says nothing carries exactly the two coordinates it always did. The range is still declared here, because
+    // `declaredIntegerArgument` reads the mount's schema out of this row - a name with no range is a tool that cannot
+    // be mounted at all.
+    requirement(
+      "args.maxPathClears",
+      "a whole number from 1 to 16 when present",
+      "invalid_args",
+      (reading) =>
+        reading.args.maxPathClears === undefined ||
+        (Number.isSafeInteger(reading.args.maxPathClears) &&
+          (reading.args.maxPathClears as number) >= 1 &&
+          (reading.args.maxPathClears as number) <= 16),
+      withArg("maxPathClears", 0),
+      undefined,
+      Object.freeze({ argument: "maxPathClears", minimum: 1, maximum: 16 }),
+    ),
   ],
   navigate_to_destination: [
     exactArgs(["destination"], "invalid_args"),
