@@ -163,6 +163,22 @@ public sealed class NativeChatIngressRoutingTests
             "a new submission supersedes whatever was held before it, whoever produced it");
     }
 
+    /// <summary>
+    /// The ONE place \`Game1.chatBox.activate()\` may be written, and it is not the Mod: the Host-player fixture arm impersonates
+    /// the player, so pressing the chat key IS the action under test (it is how a kept draft becomes visible, and how the
+    /// engine's own \`setText("")\` before it gets exercised). The arm runs only when \`HostAutomation.HostPlayerScript\` names a
+    /// file, which no player configuration sets.
+    ///
+    /// <para>
+    /// THE EXEMPTION HAS TO BE USED. If the fixture stops pressing the key, the entry stops matching and the gate fails, so
+    /// this cannot quietly become a standing permission for the Mod to open the box itself.
+    /// </para>
+    /// </summary>
+    private static readonly Dictionary<string, string> FixtureArmImpersonations = new(StringComparer.Ordinal)
+    {
+        ["HostPlayerScript.cs"] = "the Host-player fixture arm presses the key a player presses; it never runs in a player's session",
+    };
+
     [Fact]
     public void TheModBindsNoKeyOfItsOwn()
     {
@@ -175,15 +191,26 @@ public sealed class NativeChatIngressRoutingTests
             "the population is every production .cs file found by walking the tree; a walk that finds nothing agrees with itself");
 
         List<string> findings = new();
+        HashSet<string> usedImpersonations = new(StringComparer.Ordinal);
         foreach (string path in sources)
         {
             string code = Code(File.ReadAllText(path));
             foreach (string token in ForbiddenInputSurfaceTokens)
             {
-                if (code.Contains(token, StringComparison.Ordinal))
-                    findings.Add($"{RelativeToRepository(path)} still contains '{token}'");
+                if (!code.Contains(token, StringComparison.Ordinal)) continue;
+                string name = Path.GetFileName(path);
+                if (token == "Game1.chatBox.activate()" && FixtureArmImpersonations.ContainsKey(name))
+                {
+                    usedImpersonations.Add(name);
+                    continue;
+                }
+                findings.Add($"{RelativeToRepository(path)} still contains '{token}'");
             }
         }
+
+        // AN EXEMPTION NOBODY USES IS A PERMISSION NOBODY NEEDS: it fails here rather than sitting in the table forever.
+        usedImpersonations.Should().BeEquivalentTo(FixtureArmImpersonations.Keys,
+            "every declared fixture-arm impersonation must still be exercised, or the entry should be deleted");
 
         findings.Should().BeEmpty(
             "the Mod observes the text the engine submits and binds nothing: {0}", string.Join("; ", findings));
