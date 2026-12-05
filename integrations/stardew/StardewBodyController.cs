@@ -1382,8 +1382,18 @@ internal sealed partial class StardewBodyController
         // extrapolates into a step forward and a pull back (the "walks, then flickers back" a player reports on short
         // steps). A precise stop waits until the body is INSIDE the tile, unless the engine has already given its last step
         // and there is nothing left to wait for.
+        // THE WALKING ANSWER IS THE ONE THAT MATTERS, and it is computed once. The branch below that runs after the engine has
+        // ended the path controller cannot be asked the same question - there are no more steps to give, so waiting for a
+        // window it will never reach would hang the walk - and that asymmetry is now stated here, in one place, rather than
+        // reproduced by each branch. Measured `04fbc5b88`: wiring only the finished branch meant a walking body never asked.
         bool insideStopWindow = TileStopWindow.HasArrivedFor(
-            localPlayer, specification.TargetTile, controllerFinished: localPlayer.controller is null);
+            localPlayer,
+            specification.TargetTile,
+            controllerFinished: false);
+        // What "arrived" means for a controller that has already finished: the tile itself, because the body is where the
+        // engine put it and nothing is coming to move it.
+        bool arrivedWhileWalking = exactArrival && insideStopWindow;
+        bool arrivedAfterTheControllerFinished = exactArrival;
         bool adjacentArrival = specification.AllowAdjacentArrival
             && IsChebyshevAdjacent(Math.Abs((int)currentTile.X - (int)specification.TargetTile.X), Math.Abs((int)currentTile.Y - (int)specification.TargetTile.Y));
 
@@ -1404,7 +1414,7 @@ internal sealed partial class StardewBodyController
 
         if (!ReferenceEquals(localPlayer.controller, pathController))
         {
-            if ((exactArrival && insideStopWindow) || adjacentArrival)
+            if (arrivedAfterTheControllerFinished || adjacentArrival)
             {
                 // A staged step stops at a tile the caller never asked for: only continue (or finish) when the
                 // actor can now act on the REQUESTED tile.
@@ -1447,8 +1457,7 @@ internal sealed partial class StardewBodyController
                 return;
             }
         }
-        bool insideStopWindowWhileWalking = TileStopWindow.HasArrivedFor(localPlayer, specification.TargetTile, controllerFinished: false);
-        if ((exactArrival && insideStopWindowWhileWalking) || adjacentArrival)
+        if (arrivedWhileWalking || adjacentArrival)
         {
             if (this.TryAdvanceStagedApproach(specification, currentTile, localPlayer, tick, out string advanced))
                 return;

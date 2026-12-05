@@ -92,13 +92,16 @@ public sealed class TileStopWindowTests
         // stop, and the defect was that only one of them asked. Reading the source is the only way to assert that both do.
         // source-expiry: delete when the arrival decision moves into one function that both branches call.
         string source = File.ReadAllText(Path.Combine(RepositoryRoot(), "integrations", "stardew", "StardewBodyController.cs"));
-        int walking = source.IndexOf("bool insideStopWindowWhileWalking", StringComparison.Ordinal);
-        walking.Should().BeGreaterThan(
+        int asked = source.IndexOf("TileStopWindow.HasArrivedFor", StringComparison.Ordinal);
+        asked.Should().BeGreaterThan(
             0,
-            "the walking branch must compute the window, because the branch that already ended the path controller cannot halt a body that is still moving");
-        source.IndexOf("TileStopWindow.HasArrivedFor", walking, StringComparison.Ordinal).Should().BeGreaterThan(
-            walking,
-            "and it must ask the body rather than a point a caller picks");
+            "the arrival decision must ask the window, and it must ask the BODY rather than a point a caller picks");
+        source.IndexOf("TileStopWindow.HasArrivedFor", asked + 1, StringComparison.Ordinal).Should().Be(
+            -1,
+            "one reading, asked once: a second computation of the same window is how 04fbc5b88's two branches came to disagree");
+        source.IndexOf("localPlayer.Position", StringComparison.Ordinal).Should().Be(
+            -1,
+            "Position is the bounding box's top-left corner; a reading of the feet must come from StandingPixel");
     }
 
     private static void MoveStandingPixelTo(Farmer actor, Vector2 standingPixel) =>
