@@ -185,6 +185,87 @@ public sealed class NativeChatIngressRoutingTests
         ["HostPlayerScript.cs"] = "the Host-player fixture arm presses the key a player presses; it never runs in a player's session",
     };
 
+    /// <summary>
+    /// A LINE THE COMPANION'S CLIENT CANNOT DELIVER COMES BACK NAMED, with the player's sentence restored.
+    ///
+    /// <p>
+    /// MEASURED BY REVIEW 2026-12-06: while the capsule was amber ("已连上，等待模型…") the Player Host saw a peer with SMAPI
+    /// and returned "sent", then the AI client found no authenticated bridge and dropped the message with a log line. The
+    /// player's first sentence of the session vanished silently, which is the same loss this lane started with, one hop
+    /// further along the chain. A rejection names the control id; the sender still holds the only copy of the words.
+    /// </p>
+    /// <p>
+    // source-invariant: both refusal branches of the AI client's receive path publish a rejection, the send path remembers
+    // the control id and text, and the master's handler restores the draft plus the notice - three production wirings that no
+    // unit test can observe without two game processes.
+    // source-expiry: delete when a harness drives two Mods and asserts the round trip end to end.
+    /// </p>
+    /// </summary>
+    /// <summary>
+    /// The rejection frame itself: it carries identities and a closed reason, never the player's words.
+    /// </summary>
+    [Fact]
+    public void ARejectionNamesTheLineAndAReasonAndNothingElse()
+    {
+        PlayerControlRejectionModMessage valid = new(
+            "message_01",
+            "rejecter_09",
+            "issuer_07",
+            "control_05",
+            "source_03",
+            PlayerControlProtocol.RejectBridgeUnavailable);
+        PlayerControlProtocol.IsValidRejection(valid, out string reasonCode).Should().BeTrue(reasonCode);
+        reasonCode.Should().Be("accepted");
+
+        // A CLOSED VOCABULARY: a reason the sender's copy does not have is a sentence nobody can say, so it never travels.
+        PlayerControlProtocol
+            .IsValidRejection(valid with { ReasonCode = "something_else" }, out string unknown)
+            .Should().BeFalse();
+        unknown.Should().Be("player_control_rejection_invalid");
+
+        // And every identity is opaque and present: a rejection that cannot name the line cannot restore it.
+        foreach (PlayerControlRejectionModMessage broken in new[]
+                 {
+                     valid with { MessageId = string.Empty },
+                     valid with { RejecterPlayerId = "not an id" },
+                     valid with { IssuerPlayerId = string.Empty },
+                     valid with { ControlId = string.Empty },
+                     valid with { SourceEventId = string.Empty },
+                 })
+        {
+            PlayerControlProtocol.IsValidRejection(broken, out _).Should().BeFalse();
+        }
+
+        // The record has no text field at all, which is the property: the player's words never travel back over the wire.
+        typeof(PlayerControlRejectionModMessage).GetProperties()
+            .Select(property => property.Name)
+            .Should().BeEquivalentTo(new[] { "MessageId", "RejecterPlayerId", "IssuerPlayerId", "ControlId", "SourceEventId", "ReasonCode" });
+    }
+
+    [Fact]
+    public void ALineTheCompanionsClientCannotDeliverIsNamedBackToThePlayer()
+    {
+        string modEntry = Code(ReadRepositoryFile(Path.Combine("integrations", "stardew", "ModEntry.cs")));
+
+        string receive = MethodBody(modEntry, "private void OnModMessageReceived(");
+        receive.Should().Contain("PlayerControlProtocol.RejectionMessageType",
+            "the rejection is dispatched by its own type, before the one-way control message is read");
+
+        int refusals = modEntry.Split("this.PublishPlayerControlRejection(message, PlayerControlProtocol.Reject").Length - 1;
+        refusals.Should().Be(2,
+            "both ways the AI client can fail to hand a line on (no authenticated bridge, no room on the pipe) answer the player");
+
+        string send = MethodBody(modEntry, "private string? PublishNativeChat(");
+        send.Should().Contain("this.pendingPlayerInput =", "the sender keeps the only copy of what the player wrote");
+        send.Should().Contain("message.ControlId", "and keys it on the identity the rejection will name");
+
+        string handler = MethodBody(modEntry, "private void HandlePlayerControlRejection(");
+        handler.Should().Contain("PlayerControlProtocol.IsValidRejection(rejection", "the frame is validated before it is believed");
+        handler.Should().Contain("pending.ControlId", "a rejection for another line must not restore this one");
+        handler.Should().Contain("this.refusedNativeChatDraft = pending.Text", "the sentence goes back where the player typed it");
+        handler.Should().Contain("PlayerInteractionNotice.DeliveryUnavailable", "and the notice says it did not arrive");
+    }
+
     [Fact]
     public void TheModBindsNoKeyOfItsOwn()
     {

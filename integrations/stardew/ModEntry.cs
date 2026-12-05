@@ -175,6 +175,13 @@ public sealed partial class ModEntry : Mod
     /// </para>
     /// </summary>
     private string? refusedNativeChatDraft;
+
+    /// <summary>The last played line this half handed to the pipe, kept only until the companion's client either accepts it</summary>
+    /// <remarks>
+    /// One slot, replaced by the next line and cleared by a matching rejection: the sentence a player needs back is always
+    /// the most recent one, and a queue here would replay older words under a newer refusal.
+    /// </remarks>
+    private PendingPlayerInput? pendingPlayerInput;
     private readonly CompanionStatusBoard companionStatus = new();
     private readonly CompanionStatusCapsule companionStatusCapsule = new();
     private bool companionPresentationFailureLogged;
@@ -805,6 +812,8 @@ public sealed partial class ModEntry : Mod
     /// restored into a closed box and the press that was supposed to reveal it wiped it.
     /// </para>
     /// </summary>
+    private sealed record PendingPlayerInput(string ControlId, string Text);
+
     private void RestoreRefusedNativeChatDraft()
     {
         if (string.IsNullOrEmpty(this.refusedNativeChatDraft) || Game1.chatBox?.chatBox is null) return;
@@ -940,6 +949,12 @@ public sealed partial class ModEntry : Mod
         }
         PlayerControlModMessage message = new(Guid.NewGuid().ToString("N"), Game1.player.UniqueMultiplayerID.ToString(), scope, kind,
             Guid.NewGuid().ToString("N"), Guid.NewGuid().ToString("N"), text, locale);
+        // ONE SLOT, KEPT UNTIL THE OTHER SIDE ANSWERS: the companion's client may still refuse this line (no authenticated
+        // bridge yet), and the only copy of what the player wrote is the one on this side. A rejection names the control id,
+        // so a stale slot can never be restored for a different sentence.
+        this.pendingPlayerInput = kind == PlayerControlProtocol.PlayerInput && text is not null
+            ? new PendingPlayerInput(message.ControlId, text)
+            : null;
         this.Helper.Multiplayer.SendMessage(message, PlayerControlProtocol.MessageType, new[] { this.ModManifest.UniqueID }, new[] { farmhandId });
         this.MonitorNativeChatIngress("dispatch_modmessage_send_attempted");
         return null;
@@ -957,6 +972,11 @@ public sealed partial class ModEntry : Mod
         if (e.Type == CompanionStatusProtocol.MessageType)
         {
             this.ShowReceivedCompanionStatus(e);
+            return;
+        }
+        if (e.Type == PlayerControlProtocol.RejectionMessageType)
+        {
+            this.HandlePlayerControlRejection(e);
             return;
         }
         if (e.Type != PlayerControlProtocol.MessageType)
@@ -1001,6 +1021,9 @@ public sealed partial class ModEntry : Mod
         {
             this.MonitorNativeChatIngress("ai_bridge_unavailable");
             this.Monitor.Log("GameBuddy rejected player-control ModMessage because the authenticated bridge is unavailable.", LogLevel.Warn);
+            // THE PLAYER IS TOLD. The Host player had every reason to believe this line was sent - the peer is in the lobby
+            // and has SMAPI - so silence here costs the player their sentence (measured 2026-12-06).
+            this.PublishPlayerControlRejection(message, PlayerControlProtocol.RejectBridgeUnavailable);
             return;
         }
         if (!state.LocalPipeBridge!.TryEnqueueOutbound(generation, json, out PipeOutboundCompletion completion))
@@ -1010,6 +1033,7 @@ public sealed partial class ModEntry : Mod
             state.BridgeSession.TryAbandonPlayerControl(generation, message.ControlId, message.SourceEventId);
             this.MonitorNativeChatIngress("ai_bridge_unavailable");
             this.Monitor.Log("GameBuddy rejected player-control ModMessage because the authenticated bridge is unavailable.", LogLevel.Warn);
+            this.PublishPlayerControlRejection(message, PlayerControlProtocol.RejectPipeUnavailable);
             return;
         }
         this.MonitorNativeChatIngress("ai_player_control_pipe_enqueued");
@@ -1022,6 +1046,67 @@ public sealed partial class ModEntry : Mod
             state.StopObservationEpoch++;
             state.PendingStopObservation = new BridgeStopObservation("body_settled", message.ControlId, message.SourceEventId, state.StopObservationEpoch);
         }
+    }
+
+    /// <summary>
+    /// Names one undelivered line back to the player who sent it, over the same ModMessage channel it came on.
+    ///
+    /// <para>
+    /// Sent only when this client is the configured companion screen and the original sender is the MasterPlayer: a fact about
+    /// transport is addressed to the one machine that can say it out loud, and this half can prove who that is.
+    /// </para>
+    /// </summary>
+    private void PublishPlayerControlRejection(PlayerControlModMessage message, string reasonCode)
+    {
+        if (!Context.IsWorldReady || Game1.player is null || Game1.MasterPlayer is null) return;
+        PlayerControlRejectionModMessage rejection = new(
+            Guid.NewGuid().ToString("N"),
+            Game1.player.UniqueMultiplayerID.ToString(),
+            message.IssuerPlayerId,
+            message.ControlId,
+            message.SourceEventId,
+            reasonCode);
+        this.Helper.Multiplayer.SendMessage(
+            rejection,
+            PlayerControlProtocol.RejectionMessageType,
+            new[] { this.ModManifest.UniqueID },
+            new[] { Game1.MasterPlayer.UniqueMultiplayerID });
+        this.MonitorNativeChatIngress($"ai_player_control_rejection_sent;reason={reasonCode}");
+    }
+
+    /// <summary>
+    /// The companion's client could not hand a line to its Host: say so, and put the sentence back where the player typed it.
+    ///
+    /// <para>
+    /// This is the second hop of the silent-loss defect. The first half (the Host player refusing to send at all) was always
+    /// answered; what nobody answered was the receiving client dropping the message after the sender had already returned
+    /// "sent". The control id decides whether this rejection is about the line this machine still holds - a rejection for
+    /// anything else is dropped, because restoring the wrong sentence would be worse than restoring none.
+    /// </para>
+    /// </summary>
+    private void HandlePlayerControlRejection(ModMessageReceivedEventArgs e)
+    {
+        if (!Context.IsWorldReady || Game1.player is null || !Game1.IsMasterGame) return;
+        PlayerControlRejectionModMessage rejection;
+        try { rejection = e.ReadAs<PlayerControlRejectionModMessage>(); }
+        catch
+        {
+            this.MonitorNativeChatIngress("dispatch_rejection_malformed");
+            return;
+        }
+        if (!PlayerControlProtocol.IsValidRejection(rejection, out string reasonCode)
+            || e.FromPlayerID.ToString() != rejection.RejecterPlayerId
+            || rejection.IssuerPlayerId != Game1.player.UniqueMultiplayerID.ToString())
+        {
+            this.MonitorNativeChatIngress($"dispatch_rejection_rejected;reason={reasonCode}");
+            return;
+        }
+        PendingPlayerInput? pending = this.pendingPlayerInput;
+        if (pending is null || !string.Equals(pending.ControlId, rejection.ControlId, StringComparison.Ordinal)) return;
+        this.pendingPlayerInput = null;
+        this.refusedNativeChatDraft = pending.Text;
+        this.ShowInteractionNotice(PlayerInteractionNotice.DeliveryUnavailable);
+        this.MonitorNativeChatIngress($"dispatch_rejected_by_companion;reason={rejection.ReasonCode}");
     }
 
     private void FarmhandsCommand(string command, string[] args)
