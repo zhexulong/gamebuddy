@@ -1397,18 +1397,34 @@ public sealed class OpenBodyProgramJournalAuthority
                     }
                 }
             }
-            this.LastPersistenceRefusal = refusal ?? "catalog_mismatch";
+            // FULL IS NOT CORRUPT. The bound check answers `invalid_state` because that is the validator's word for a
+            // state it will not accept, and when every program in it is still live the policy has nothing it may evict - so
+            // the write fails closed and the caller is told WHICH of the two happened, by name and with the counts.
+            this.LastPersistenceRefusal = refusal == "invalid_state" && LiveBoundReached(next) is { } live
+                ? $"program_bound_reached_by_live_programs:{live.ToString(CultureInfo.InvariantCulture)}/{BodyProgramJournalRetention.MaximumPrograms.ToString(CultureInfo.InvariantCulture)}"
+                : refusal ?? "catalog_mismatch";
             this.OpenStatus = BodyProgramJournalOpenStatus.PersistenceWriteFailed;
             return false;
         }
         return WriteState(next);
     }
 
+    /// <summary>
+    /// The count of live programs when they are the reason the bound cannot be met, or null when the journal is simply out
+    /// of room for a reason eviction can fix. "Live" is the retention policy's own question, asked here rather than restated.
+    /// </summary>
+    private static int? LiveBoundReached(BodyProgramJournalState next)
+    {
+        if (next.Programs.Count <= BodyProgramJournalRetention.MaximumPrograms) return null;
+        int live = next.Programs.Count(program => program?.Program is not null && BodyProgramJournalRetention.IsLive(program.State));
+        return live > 0 ? live : null;
+    }
+
     private bool WriteState(BodyProgramJournalState next)
     {
         try
         {
-            if (!this.store.TryWrite(BodyProgramJournalPersistence.Encode(next, this.catalog, this.scope)))
+            if (!this.store.TryWrite(BodyProgramJournalPersistence.EncodeValidated(next)))
             {
                 this.OpenStatus = BodyProgramJournalOpenStatus.PersistenceWriteFailed;
                 return false;

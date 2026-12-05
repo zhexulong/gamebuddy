@@ -34,12 +34,16 @@ public sealed class BodyProgramJournalTransitionBudgetTests
     private const int LongProgramNodes = 60;
 
     /// <summary>
-    /// HOW MUCH MORE a transition costs on a saturated journal than on a nearly empty one. The per-pair reader spent
-    /// O(P * K^3) over the WHOLE journal on every write, so its cost grew with the history it was written beside; one
-    /// reachability pass per node grows far more slowly. A ratio is the property a player feels ("why is the hundredth
-    /// transition slower than the third?") and it is immune to the machine being busy, which a millisecond ceiling is not.
+    /// The ceiling for one transition on a journal at its real size: ONE frame at sixty per second.
+    ///
+    /// <para>
+    /// A RATIO WAS TRIED FIRST AND REJECTED, on the measurement: when the walk stopped re-reading the history the saturated
+    /// transition fell from 41.70 ms to 8.12 ms and the near-empty one from 0.84 ms to 0.13 ms, so a ratio gate would have
+    /// called a five-times improvement six times worse. What the player feels is the pause, and the pause is absolute. The
+    /// headroom is deliberate: 3x the fixed cost, and still two thirds of the cost of the code this gate exists to catch.
+    /// </para>
     /// </summary>
-    private const double SaturatedToEmptyRatio = 6;
+    private const double TransitionBudgetMs = 16.7;
 
     private readonly ITestOutputHelper output;
 
@@ -91,15 +95,16 @@ public sealed class BodyProgramJournalTransitionBudgetTests
         small.Stop();
         double nearlyEmpty = Math.Max(small.Elapsed.TotalMilliseconds, 0.05);
 
+        // PRINTED, NOT ASSERTED: the near-empty number is the reader's context for how much of the pause is the history.
         output.WriteLine(
             string.Create(
                 CultureInfo.InvariantCulture,
-                $"saturated {saturated:F2} ms · nearly empty {nearlyEmpty:F2} ms · ratio {saturated / nearlyEmpty:F1} · writes {store.WriteCount}"));
-        (saturated / nearlyEmpty).Should().BeLessThan(
-            SaturatedToEmptyRatio,
+                $"saturated {saturated:F2} ms · nearly empty {nearlyEmpty:F2} ms (x{saturated / nearlyEmpty:F1}) · writes {store.WriteCount}"));
+        saturated.Should().BeLessThan(
+            TransitionBudgetMs,
             string.Create(
                 CultureInfo.InvariantCulture,
-                $"a transition on {SaturatedPrograms} programs measured {saturated:F2} ms against {nearlyEmpty:F2} ms on three, a ratio of {saturated / nearlyEmpty:F1}; the journal walks its whole history on every write, so a ratio that grows with the history is the 850-1044 ms the player feels"));
+                $"one transition on {SaturatedPrograms} programs measured {saturated:F2} ms; the Mod runs this on the game thread four times per node, so a pause longer than a frame is one the player sees"));
     }
 
     private static void Settle(OpenBodyProgramJournalAuthority authority, string programId, int nodeCount)
@@ -144,7 +149,8 @@ public sealed class BodyProgramJournalTransitionBudgetTests
     private static NodeExecutionBinding Execution(HostAdmissionGrant grant) => grant.ExecutionBinding!;
 
     private static BodyProgramTerminalResult Terminal(HostAdmissionGrant grant) => new(
-        grant.ExecutionBinding!, BodyProgramNodeOutcome.Succeeded, Array.Empty<RuntimeFact>(), null, null, null);
+        grant.ExecutionBinding!, BodyProgramNodeOutcome.Succeeded, Array.Empty<RuntimeFact>(),
+        "receipt_" + grant.NodeId, "evidence_" + grant.NodeId, null);
 
     private static OpenBodyProgramJournalAuthority Open(MemoryStore store) =>
         OpenBodyProgramJournalAuthority.Open(store, Catalog(), Scope(), () => Policy(), () => 10);
