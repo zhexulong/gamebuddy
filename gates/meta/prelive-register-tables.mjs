@@ -685,6 +685,14 @@ export const EXEMPTIONS = Object.freeze([
     runsIn: "pnpm check:live-run-silence",
   },
   {
+    path: "gates/data/check-live-run-held-tool.mjs",
+    reason:
+      "elsewhere: reads a finished run's own receipts and snapshots to ask whether a run that swung several tools ever " +
+      "published more than one hand, which needs a run directory a prelive rung does not have; the script runs on every " +
+      "push in the CI gates job and its test drives both directions",
+    runsIn: "pnpm check:live-run-held-tool",
+  },
+  {
     path: "gates/data/check-live-run-tool-loop.mjs",
     reason:
       "elsewhere: reads a finished run's own receipts for one action refused the same way five times in a row, which needs a " +
