@@ -168,9 +168,6 @@ public sealed partial class ModEntry : Mod
     private readonly CompanionBubbleBoard companionBubbles = new();
     private readonly CompanionStatusBoard companionStatus = new();
     private readonly CompanionStatusCapsule companionStatusCapsule = new();
-    private readonly CompanionConversationLog companionConversation = new();
-    private readonly CompanionDrawerState companionDrawer = new();
-    private CompanionDrawerMenu? companionDrawerMenu;
     private bool companionPresentationFailureLogged;
     private int companionCapsuleLoggedVersion = -1;
     private CompanionConnection companionPeerConnection = CompanionConnection.AwaitingFarmhand;
@@ -804,15 +801,37 @@ public sealed partial class ModEntry : Mod
             return;
         // THE LINE THE PLAYER WROTE IS NOT A DELIVERY. This used to publish with a null chat box, so every refusal below
         // reached `chat?.addErrorMessage` and did nothing: the player typed, the chat box cleared the text, and the only
-        // thing that came back was silence. The refusal is now returned and SAID, and the same text is what the drawer's
-        // draft promise protects.
+        // thing that came back was silence. The refusal is now returned, SAID, and the words are put back where the player
+        // typed them - the engine clears its own box on Enter, so restoring it is the only way the sentence survives a
+        // failure without inventing a second place to type.
         string? refusal = this.PublishNativeChat(PlayerControlProtocol.PlayerInput, text);
         if (refusal is not null)
         {
             this.ShowInteractionNotice(refusal);
-            return;
+            RestoreNativeChatDraft(text);
         }
-        this.companionConversation.Append(CompanionSpeaker.Player, text, CompanionBubbleNowMs());
+    }
+
+    /// <summary>
+    /// Puts an undelivered line back into the game's own chat box.
+    ///
+    /// <para>
+    /// The native box is the only input the player has, and the engine empties it on submit - so a refusal that did not
+    /// restore the text would still have cost the player the sentence, which is the exact loss this Mod's first unit was
+    /// about. Setting the field is not activating the box: `T` still owns whether the box is open, and a player who does not
+    /// want the line back can clear it.
+    /// </para>
+    /// </summary>
+    private void RestoreNativeChatDraft(string text)
+    {
+        try
+        {
+            if (Game1.chatBox is not null) Game1.chatBox.chatBox.Text = text;
+        }
+        catch
+        {
+            // A box that cannot take the text back is not a reason to lose the notice that explains why.
+        }
     }
 
     /// <summary>
@@ -1543,9 +1562,6 @@ public sealed partial class ModEntry : Mod
         // so a companion session must present those two facts before that check
         // runs. Idempotent and bounded; a session that never hosted writes nothing.
         this.companionSessionHosting?.Observe();
-        // The companion capsule and drawer are presentation on this client only, and they own their own timers: read here,
-        // before this tick's configuration gates return, so a drawer that is open can always be closed again.
-        this.UpdateCompanionInteraction();
         // The engine's pass-out decision, published while it is still knowable. `NewDay` resets `player.passedOut` before
         // `DayStarted` runs (Game1.cs:7880), so reading it there always sees false - which is how round17's second night was
         // certified as a pass when it was a 02:00 pass-out. `timeOfDay >= 2600` is the engine's own condition
@@ -2203,13 +2219,10 @@ public sealed partial class ModEntry : Mod
         ModTrace.NoteLifecycleEdge(ModTrace.ReturnedToTitleSpanName);
         this.salientEventFilter.Reset();
         this.hostFarmhandProvisioner?.OnReturnedToTitle();
-        this.companionConversation.Clear();
         this.companionStatus.SetConnection(CompanionConnection.AwaitingFarmhand, CompanionBubbleNowMs());
         this.companionPeerConnection = CompanionConnection.AwaitingFarmhand;
         this.companionPeerSeenConnected = false;
         this.companionBoundFarmhandId = 0;
-        this.companionDrawerMenu = null;
-        this.companionDrawer.Close();
         this.companionSessionHosting?.End();
         this.worldCreationBootstrap?.OnReturnedToTitle();
         this.nativeSaveMenuOpened = false;
@@ -3061,7 +3074,6 @@ public sealed partial class ModEntry : Mod
             return;
         }
         this.companionBubbles.Show(message!.SpeakerPlayerId, message.Text, CompanionBubbleNowMs(), enqueueWhenActive: true);
-        this.companionConversation.Append(CompanionSpeaker.Companion, message.Text, CompanionBubbleNowMs());
         this.Monitor.Log(
             $"[companion-bubble] received;speaker={message.SpeakerPlayerId};chars={message.Text.Length}",
             LogLevel.Trace);
@@ -3232,7 +3244,6 @@ public sealed partial class ModEntry : Mod
             this.companionStatusCapsule.Draw(
                 e.SpriteBatch,
                 this.companionStatus,
-                CompanionBubbleNowMs(),
                 this.CompanionDisplayName(),
                 NativeChatPresentationPolicy.CurrentBcp47Locale(),
                 sceneTransition: Game1.eventUp || Game1.farmEvent is not null,
@@ -3267,7 +3278,6 @@ public sealed partial class ModEntry : Mod
         this.Monitor.Log(
             $"[companion-capsule] drawn;state={CompanionStatusCopy.FoldName(this.companionStatus.Displayed)}"
             + $";reason={this.companionStatus.DisplayedReason}"
-            + $";collapsed={this.companionStatus.IsCollapsed(CompanionBubbleNowMs())}"
             + $";scene={Game1.eventUp || Game1.farmEvent is not null}"
             + $";menu={Game1.activeClickableMenu is not null}",
             LogLevel.Trace);
@@ -3459,75 +3469,6 @@ public sealed partial class ModEntry : Mod
             return;
         }
         this.Monitor.Log($"[companion-status] applied;state={message!.State};generation={message.Generation}", LogLevel.Trace);
-    }
-
-    /// <summary>
-    /// Per-tick upkeep for the two player-facing surfaces: the capsule's timers, the drawer's hotkey, and the physical
-    /// half's re-read.
-    ///
-    /// <para>
-    /// The hotkey is read from SMAPI's own input state rather than from `ButtonPressed`, because that event is raised on
-    /// the control-input path this Mod deliberately stops when the drawer is open: a toggle that only worked while the
-    /// world owned the keyboard would be a toggle you could not use to close what it opened.
-    /// </para>
-    /// </summary>
-    private void UpdateCompanionInteraction()
-    {
-        bool mounted = this.CompanionPresentationMounted;
-        if (this.companionDrawerMenu is not null && Game1.activeClickableMenu != this.companionDrawerMenu)
-            this.companionDrawerMenu = null;
-        bool toggle = this.Helper.Input.GetState(SButton.F9) == SButtonState.Pressed;
-        if (toggle)
-        {
-            // Why a press did or did not open the drawer, in the run's own log: three facts decide it, and a press that
-            // silently does nothing is the one thing a player would report as "the key is broken".
-            this.Monitor.Log(
-                $"[companion-drawer] toggle;mounted={mounted}"
-                + $";menu={Game1.activeClickableMenu is not null}"
-                + $";eventUp={Game1.eventUp}"
-                + $";open={this.companionDrawerMenu is not null}",
-                LogLevel.Trace);
-        }
-        if (toggle)
-        {
-            if (this.companionDrawerMenu is not null) this.companionDrawerMenu.exitThisMenu();
-            else if (mounted && Game1.activeClickableMenu is null && !Game1.eventUp) this.OpenCompanionDrawer();
-        }
-        if (!mounted) return;
-        // The binding store is read once per session rather than once per tick: a present binding is stable for the world,
-        // and the peer events already re-read it at the two moments the lobby can change who she is.
-        if (this.companionBoundFarmhandId == 0 || this.tickCounter % 60 == 0) this.RefreshCompanionConnection();
-        long nowMs = CompanionBubbleNowMs();
-        this.companionStatus.SetConnection(this.companionPeerConnection, nowMs);
-        this.companionStatus.Tick(nowMs);
-    }
-
-    private void OpenCompanionDrawer()
-    {
-        // One overlay at a time, and the state is what knows: a second construction would give the engine two menus with one
-        // draft between them.
-        if (this.companionDrawer.IsOpen) return;
-        this.companionDrawer.Open();
-        this.companionDrawerMenu = new CompanionDrawerMenu(
-            this.companionConversation,
-            this.companionDrawer,
-            this.companionStatus,
-            text => this.PublishNativeChat(PlayerControlProtocol.PlayerInput, text),
-            this.PublishCompanionStop,
-            this.CompanionDisplayName,
-            CompanionBubbleNowMs,
-            line => this.Monitor.Log(line, LogLevel.Trace),
-            NativeChatPresentationPolicy.CurrentBcp47Locale());
-        Game1.activeClickableMenu = this.companionDrawerMenu;
-        this.Monitor.Log($"[companion-drawer] opened;draftChars={this.companionDrawer.Draft.Length}", LogLevel.Trace);
-    }
-
-    /// <summary>STOP from the drawer, on the same sealed authority the native <c>/stop</c> uses.</summary>
-    private string? PublishCompanionStop()
-    {
-        if (!NativeChatIngressPolicy.CanPublishStopAll(this.nativeChatObservationInstalled, this.nativeChatStopCommandRegistered))
-            return PlayerInteractionNotice.DeliveryUnavailable;
-        return this.PublishNativeChat(PlayerControlProtocol.StopAll, null);
     }
 
     /// <summary>
