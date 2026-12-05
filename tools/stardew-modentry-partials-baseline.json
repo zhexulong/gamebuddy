@@ -2,6 +2,7 @@
   "note": "Roster of every `partial class ModEntry` declaration under integrations/stardew. Two rules, both enforced: a declaration that is not listed fails `modentry_partial_added`, and a listed path with no declaration fails `stale_modentry_partial_baseline`. ADDING A DECLARATION IS THEREFORE A ROSTER EDIT, and this file is the review surface for it - the gate reads the tree and can see no history, so the reason a new partial exists belongs in the commit that lists it. Extracting a partial into a standalone class is the direction that shrinks this file.",
   "partials": [
     "integrations/stardew/ModEntry.BodyProgramHandlers.cs",
+    "integrations/stardew/ModEntry.cs",
     "integrations/stardew/ModEntry.Fixtures.AcceptDailyQuest.cs",
     "integrations/stardew/ModEntry.Fixtures.AcceptSpecialOrder.cs",
     "integrations/stardew/ModEntry.Fixtures.ActorState.cs",
@@ -10,10 +11,12 @@
     "integrations/stardew/ModEntry.Fixtures.ClaimMuseumReward.cs",
     "integrations/stardew/ModEntry.Fixtures.ClearFishPond.cs",
     "integrations/stardew/ModEntry.Fixtures.ColorPlacedObject.cs",
+    "integrations/stardew/ModEntry.Fixtures.cs",
     "integrations/stardew/ModEntry.Fixtures.EnterExitWarpAction.cs",
     "integrations/stardew/ModEntry.Fixtures.EnterMineLadder.cs",
     "integrations/stardew/ModEntry.Fixtures.HostAutomation.AnimalProduct.cs",
     "integrations/stardew/ModEntry.Fixtures.HostAutomation.ChestRetrieve.cs",
+    "integrations/stardew/ModEntry.Fixtures.HostAutomation.cs",
     "integrations/stardew/ModEntry.Fixtures.HostAutomation.FarmhandChat.cs",
     "integrations/stardew/ModEntry.Fixtures.HostAutomation.FeedAnimal.cs",
     "integrations/stardew/ModEntry.Fixtures.HostAutomation.FertilizeTile.cs",
@@ -29,7 +32,6 @@
     "integrations/stardew/ModEntry.Fixtures.HostAutomation.TillSoil.cs",
     "integrations/stardew/ModEntry.Fixtures.HostAutomation.UseItem.cs",
     "integrations/stardew/ModEntry.Fixtures.HostAutomation.WaterCrop.cs",
-    "integrations/stardew/ModEntry.Fixtures.HostAutomation.cs",
     "integrations/stardew/ModEntry.Fixtures.ItemTile.cs",
     "integrations/stardew/ModEntry.Fixtures.MineElevator.cs",
     "integrations/stardew/ModEntry.Fixtures.MultiDay.cs",
@@ -48,6 +50,7 @@
     "integrations/stardew/ModEntry.Fixtures.ScenarioInitializers.Containers.cs",
     "integrations/stardew/ModEntry.Fixtures.ScenarioInitializers.Crops.cs",
     "integrations/stardew/ModEntry.Fixtures.ScenarioInitializers.cs",
+    "integrations/stardew/ModEntry.Fixtures.ScenarioInitializers.TacitHabit.cs",
     "integrations/stardew/ModEntry.Fixtures.ShopPurchase.cs",
     "integrations/stardew/ModEntry.Fixtures.Tailoring.cs",
     "integrations/stardew/ModEntry.Fixtures.TalkToNpc.cs",
@@ -60,10 +63,8 @@
     "integrations/stardew/ModEntry.Fixtures.WiaToolApproach.cs",
     "integrations/stardew/ModEntry.Fixtures.WithdrawSiloHay.cs",
     "integrations/stardew/ModEntry.Fixtures.WorldObject.cs",
-    "integrations/stardew/ModEntry.Fixtures.cs",
     "integrations/stardew/ModEntry.Instrumentation.cs",
     "integrations/stardew/ModEntry.Persistence.cs",
-    "integrations/stardew/ModEntry.cs",
     "integrations/stardew/WindowModeManagement.cs"
   ]
 }
