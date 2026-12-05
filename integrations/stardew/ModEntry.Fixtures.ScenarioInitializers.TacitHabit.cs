@@ -29,6 +29,29 @@ namespace GameBuddy.Stardew;
 /// </summary>
 public sealed partial class ModEntry
 {
+    /// <summary>
+    /// The HOST-AUTOMATION half of <c>native_tacit_habit_v1</c>: build the world once, then say so.
+    ///
+    /// <p>
+    /// <c>TryInitializeNativeFixtureScenario</c> is the fixture family's PER-TICK entry, and every HostAutomation
+    /// initializer ends by setting <c>hostAutomationFixtureInitialized</c> - that flag is the only thing between this
+    /// entry and running again next tick. The native-local convention is a different one
+    /// (<c>nativeLocalPlayerFixtureInitialized</c>), and a HostAutomation row that sets only that re-plants the whole world
+    /// every frame: measured live, the strawberry/keg/control/tree line printed four times in six seconds, which would
+    /// reset the very crop the probe is watching. So the row sets the HostAutomation flag, explicitly, in the one place
+    /// that knows it is being called as one.
+    /// </p>
+    /// </summary>
+    private void InitializeNativeTacitHabitHostAutomationFixture(Farm farm)
+    {
+        this.InitializeNativeLocalTacitHabitFixture(Game1.player, farm);
+        this.hostAutomationFixtureInitialized = true;
+        this.Monitor.Log(
+            "GameBuddy HostAutomation initialized the tacit-habit world before attachment: "
+                + $"subject={(int)farm.GetMainFarmHouseEntry().X};keg_and_control_and_tree=published_above.",
+            LogLevel.Info);
+    }
+
     private void InitializeNativeLocalTacitHabitFixture(Farmer player, Farm farm)
     {
         const string subjectHarvestId = "(O)400";
