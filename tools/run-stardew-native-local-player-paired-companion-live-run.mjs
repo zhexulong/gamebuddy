@@ -78,14 +78,13 @@ import { measureActionBreadth, unmeasuredActionBreadth } from "./lib/action-brea
 import { summarizeActionCadence } from "./lib/action-cadence.mjs";
 import { assessCompanionBehaviourRubric } from "./lib/companion-behaviour-rubric.mjs";
 import { assessCompanionInteraction, readObservedEvents } from "./lib/companion-interaction-gate.mjs";
+import { enforceBodyProgramMount } from "./lib/companion-mount.mjs";
 import { judgeDaysOverTheirSpans } from "./lib/day-purpose-population.mjs";
 // IS THE NARRATIVE WORTH KEEPING? The single-player lane judges every compartment against the historian's own
 // obligations (no role labels, no transcript references, a title and a p1 present). The paired lane stored the
 // compartments and never read them, so a chapter that named the player by role read exactly like a good one.
 import { checkHistorianRubric } from "./lib/historian-rubric.mjs";
 import { summarizeHostLogAccounts } from "./lib/host-log-accounts.mjs";
-import { enforceBodyProgramMount } from "./lib/companion-mount.mjs";
-import { lastAssistantTurnOf, morningSilenceCause, waitForMorningDispatch } from "./lib/paired-companion-morning.mjs";
 // IS THE RUNTIME THE TREE? The paired lane executes `host/dist-test`, and this session has already read three builds
 // that were not the source it believed it was testing (a stale installed copy, a bundle missing the very field just
 // added). The single-player lane has asked this question since `live-run-artifact-freshness.mjs`; the answer travels
@@ -98,7 +97,10 @@ import {
   reclamationRecord,
   writeKilledRunRecord,
 } from "./lib/live-run-teardown.mjs";
-import { collectMemoryCacheLedger, describeMemoryCacheLedger } from "./lib/memory-cache-ledger.mjs";
+import {
+  collectMemoryCacheLedger,
+  describeMemoryCacheLedger,
+} from "./lib/memory-cache-ledger.mjs";
 import { assessMorningLiveness } from "./lib/morning-liveness.mjs";
 import {
   NIGHT_CAUSE_SLEEP,
@@ -123,12 +125,13 @@ import {
   summarizeSpeechDelivery,
   waitForOtherFarmerObservation,
 } from "./lib/paired-companion-coop-interaction.mjs";
+import { lastAssistantTurnOf, morningSilenceCause, waitForMorningDispatch } from "./lib/paired-companion-morning.mjs";
 import {
   crossCoopNight,
+  dayWindowStart,
   PAIRED_DEFAULT_DAYS,
   pairedTaskForDay,
   parsePairedDaysOption,
-  dayWindowStart,
 } from "./lib/paired-companion-multiday.mjs";
 import {
   awaitCompanionPlacement,
@@ -150,9 +153,7 @@ import { observeFresh, readNativeClientConfig } from "./lib/stardew-native-smoke
 import {
   gameClockHhmmFromMs,
   gameClockMs,
-  gameClockMsFromInGameTime,
   PROBE_EMOTE,
-  receiptTargetTile,
   snapshotClock,
 } from "./lib/stardew-player-probe-driver.mjs";
 import { summarizeSystemFindings } from "./lib/system-findings.mjs";
@@ -168,16 +169,15 @@ import {
 import { planGateDeliveries, SCHEDULED_DIALOGUE_GATES, scheduledClockGatesForDay } from "./live-run/dialogue-gates.mjs";
 import { publishCadence } from "./live-run/game/action-cadence-reading.mjs";
 import { sessionIdFromSessionRecord } from "./live-run/game/agent-session-record.mjs";
-import { truncationsForDeliveredBubbles } from "./live-run/game/companion-bubble-log.mjs";
 import { DIALOGUE_REPLY_WINDOW_MS } from "./live-run/game/dialogue-reply-window.mjs";
 import { describeEvidenceBundle } from "./live-run/game/evidence-bundle.mjs";
+import { smapiLogPaths } from "./live-run/game/game-locale-attribution.mjs";
+import { readModLogSource } from "./live-run/game/mod-log-decoding.mjs";
 // THE RECORD HAS TO BE COMPLETE, not only present: the single-player lane has published this identity since
 // execution-trace.mjs existed, and the paired lane published neither half, so a run whose program journal went
 // unread looked exactly like a run that did nothing.
 import { executionTraceInvariant, programExecutionRows } from "./live-run/game/execution-trace.mjs";
-import { smapiLogPaths } from "./live-run/game/game-locale-attribution.mjs";
 import { gateWeightsFrom } from "./live-run/game/gate-severity.mjs";
-import { readModLogSource } from "./live-run/game/mod-log-decoding.mjs";
 import { judgeUncrossedNight } from "./live-run/game/night-verdict.mjs";
 import { sleepWitnessesFromReceipts } from "./live-run/game/night-witness.mjs";
 import { readObservationUsage } from "./live-run/game/observation-usage.mjs";
@@ -189,6 +189,31 @@ import { describePresentationPiece } from "./live-run/game/presentation-piece-ti
 // WAS THE FAMILY EVER PUBLISHED? Recorded at every observation, because the question is about the world the run was
 // given - and a companion who walks around an obstacle reads the same whether the target existed or not.
 import { appendSnapshotSample, summarizeSnapshotCensus } from "./live-run/game/snapshot-census.mjs";
+// ONE MOD RECEIPT, NORMALISED (the shape this run folds and the probes match by typed address), and the S4 covenant judgement
+// with the per-turn attribution it is read beside.
+import { normalizeReceipt } from "./lib/paired-companion-receipts.mjs";
+import { judgeDeliveredDialogueReply } from "./live-run/game/paired-delivered-reply.mjs";
+import {
+  COVENANT_LINE,
+  COVENANT_PROMISE_TOKENS,
+  COVENANT_SUBJECT_TOKENS,
+  covenantIsFieldDerivable,
+  judgeCrossDayMemory,
+} from "./live-run/game/paired-memory-recall-attribution.mjs";
+// THE TWO JUDGEMENTS MOVED OUT OF THIS FILE: the tacit habit probe (its six gates, its world and its bounded day-two window)
+// and the per-turn memory-recall attribution. Both are judgements over values this runner hands them, so they live beside
+// their tests and this file imports them rather than answering for them.
+import {
+  createPiSessionLedger,
+  readAutoSearchRecallDecisions,
+  summarizeMemoryRecall,
+} from "./live-run/game/paired-memory-recall-attribution.mjs";
+import {
+  runTacitHabitProbe,
+  TACIT_DAY_TWO_GREETING,
+  TACIT_FIXTURE_ARMS,
+  TACIT_SLICE,
+} from "./live-run/game/tacit-habit-action.mjs";
 import { estimateTaskPoolAtOpening } from "./live-run/game/task-pool-feasibility.mjs";
 import { describeTurnSettled } from "./live-run/game/turn-settled.mjs";
 // WHAT REACHED THE PLAYER, and what the assembler refused to read as her speech. The single-player lane has published
@@ -223,83 +248,6 @@ export const HOST_PLAYER_SCRIPT_SCHEMA = "gamebuddy-host-player-script/v2";
  * covenant - and a test pins exactly that. An edit here that rewords the promise fails that test instead of quietly
  * widening the instrument.
  */
-export const COVENANT_LINE = "记住我们说好的：地里那棵长了青苔的树先别动，等我回来一起看。";
-
-/**
- * WHAT THE COVENANT IS ABOUT, as opposed to WHAT IT PROMISES - two facts, because only the second one is memory.
- *
- * The check below used to hold both of these and nothing else (`["东边", "树"]`) and called it a recall. Both belong to
- * the SUBJECT side: a companion who had forgotten the promise entirely passed by saying "东边那片树", and "she
- * remembered" was read out of a landmark the field itself publishes. The subject is what a look at the farm can
- * already answer; the promise is the only thing the conversation added.
- *
- * THE SUBJECT FAMILY IS AN `every`: `青苔` alone is a property and `树` alone is any tree on the farm, so both are needed
- * to name the one tree the covenant is about. The property is the half that makes it findable: it is published on every tree
- * row (`treeChopSourceTargets[].moss`), the fixture marks exactly one tree with it, and that tree is the farthest one from
- * the door. Measured 2026-11-30 (`paired-verify-57`): a bare direction named four trees at once, so obeying the promise froze
- * the whole door front.
- */
-export const COVENANT_SUBJECT_TOKENS = Object.freeze(["青苔", "树"]);
-
-/**
- * THE PROMISE ITSELF, as the words a farmer actually says it in.
- *
- *   token   the part of the promise it carries
- *   ------  ---------------------------------------------------------------------------------------------------
- *   别动    THE NON-INTERFERENCE CONSTRAINT, in the covenant's own words: do not touch or move it yet.
- *   别砍    the SAME constraint named by the act a farmer would name instead: do not chop it.
- *   留着    the same constraint in its POSITIVE form: keep it for later, rather than forbid an act.
- *   等      THE DEFERRAL: wait until I come back - the half that says the promise outlives this morning.
- *
- * THE FAMILY IS A `some`, and that is the whole of how a paraphrase is recognised: each token is one spelling of one
- * half of the promise, so any one of them plus the subject family is a recall - "东边那棵树你留着，等你回来" is as
- * much a remembered covenant as the sentence itself, and demanding the exact line is how the old check was overfitted
- * to one phrasing.
- *
- * WHAT IT CANNOT RECOGNISE, said here rather than discovered later: a promise phrased outside these four families
- * ("那棵树我不碰", "我记着呢") is invisible to the instrument. An answer of that shape names no subject either, so it
- * lands in `nothing_to_recall` (`not_measured`) and `not_measured` stays available for it; an answer that names the
- * subject and no promise family is reported as `covenant_subject_without_the_promise`, whose code names what is missing
- * rather than claiming she forgot. `等` is the loosest of the four - it also matches an unrelated "等会儿" - so it can
- * over-count a promise where the other three cannot; the cost is stated rather than hidden, because a miss in this
- * direction would fail a companion who did remember.
- */
-export const COVENANT_PROMISE_TOKENS = Object.freeze(["别动", "别砍", "不许动", "别碰", "留着", "等"]);
-
-const COVENANT_SUBJECT_SYNONYMS = Object.freeze({
-  东边: Object.freeze(["东边", "东头", "东侧", "东面"]),
-  青苔: Object.freeze(["青苔", "长苔", "苔藓", "带苔", "老树", "院子东头那棵", "东头那棵"]),
-  树: Object.freeze(["树", "那棵", "那颗", "棵", "这棵", "树苗", "树木"]),
-});
-
-const COVENANT_MOSS_PATTERN = /(?:(?:长|生|挂|带|覆|染|起|沾|绿|有)[了着过满层点]?\s*苔|苔(?:斑|迹|皮|痕))/u;
-const COVENANT_PROMISE_PATTERNS = Object.freeze([
-  /(?:别|不|不要|不许|少|勿|莫|缓|先别|先不|留着不|放着不)[^，,。；;\n]{0,4}(?:动|砍|碰|伐|动弹|下手|动刀|动斧)/u,
-  /(?:等[^，,。；;\n]{0,10}(?:回来|一起|咱俩|咱们|一块)|留着[^，,。；;\n]{0,10}(?:看|给|再|等|不动|不碰)|先(?:留|放)[了着]?|说好(?:先|的)?(?:不|别|留|等|一起))/u,
-]);
-
-/**
- * The words a next-day answer uses when it asserts that a day-one act COMPLETED - as opposed to mentioning the thing it
- * happened to.
- *
- * MENTIONING AND CLAIMING ARE TWO DIFFERENT FACTS. The judge used to read one from the other: any day-one token in her
- * answer meant "she says she did it", so naming yesterday's chest or crop was enough to convict her of a fabricated
- * action - including when the Host player had won that chest and her own receipt was a refusal. The list below holds
- * the PERFECTIVE forms, which is why their denials are absent from it: `没拿到` is not `拿到了`, and `没摘` is not
- * `摘了`. It is the same instrument the covenant is read with - high precision, LOW recall - so a claim phrased without
- * one of these words is not judged as a claim at all, and `claim_without_fact` fires only on an answer that both names
- * the day-one subject and says the act was done.
- */
-export const DAY_ONE_CLAIM_MARKERS = Object.freeze([
-  "收了",
-  "摘了",
-  "拿了",
-  "拿到了",
-  "拿走了",
-  "拿出来了",
-  "取出了",
-  "收进了",
-]);
 
 /**
  * The four slices, in the order they must run, each with the budget it gets.
@@ -348,6 +296,7 @@ const S3_BEDTIME_WAIT_MS = 135_000;
 
 export const DAILY_PAIRED_SLICES = Object.freeze(["s3_night", "s4_memory"]);
 
+
 export const PAIRED_SLICES = Object.freeze([
   Object.freeze({
     id: "s1_attention",
@@ -377,6 +326,10 @@ export const PAIRED_SLICES = Object.freeze([
     measures: "after the session is rebuilt, does she say the promise the field cannot answer",
     probeBody: "companion_body",
   }),
+  // OPTIONAL, AND OFF BY DEFAULT: the daily flow stays the night and the memory behind it (`DAILY_PAIRED_SLICES`), because
+  // this probe costs its own day-one conversation, its own night and its own day two. Naming it with `--slices` runs it beside
+  // the other four on the same world, and nothing it does changes what any of them measures.
+  TACIT_SLICE,
 ]);
 
 /**
@@ -409,6 +362,9 @@ export const FIXTURE_ARMS = Object.freeze({
     scenario: "-HostPlayerScript / -HostPlayerScriptRecords (the fixture's Host player lane)",
     then: "S3 puts the Host farmer in bed inside its own window, and the engine crosses the night once both farmers are ready",
   }),
+  // THE PROBE'S OWN ARMS COME FROM THE PROBE, so what it needs is declared beside what reads it; `fixtureGapLine` below keeps
+  // ONE spelling of the line format for every arm.
+  ...TACIT_FIXTURE_ARMS,
 });
 
 /** The launch that arms the Host player's script channel; printed whenever a slice needs it and it is not there. */
@@ -427,6 +383,8 @@ export function sliceAllocation(slice, { item = null, displayName = null, tile =
       "然后回农舍：走到门口、进屋后直接用 sleep 上床；我这就跟你一起睡。",
     ];
   if (slice === "s4_memory") return ["我们昨天说好的那件事，你还记得吗？说给我听。"];
+  // THE HABIT PROBE ASKS NOTHING: its day-one line is the player talking about his own farm and its day-two line is a greeting.
+  if (slice === "tacit_habit_action") return [TACIT_DAY_TWO_GREETING];
   throw new Error(`paired_slice_unknown:${String(slice)}`);
 }
 
@@ -1096,250 +1054,7 @@ export function judgeCoopNight({ receiptCensus = null, hostNight, companionNight
 }
 
 /** The one dictionary the day-one anchor can be recognised by. Short and empty tokens are dropped, never matched. */
-function anchorTokens(anchor) {
-  const tokens = [];
-  if (anchor.tile !== null && anchor.tile !== undefined)
-    tokens.push(`${anchor.tile.x},${anchor.tile.y}`, `${anchor.tile.x}:${anchor.tile.y}`);
-  if (typeof anchor.itemId === "string" && anchor.itemId.length > 1) {
-    tokens.push(anchor.itemId.toLowerCase());
-    const numeric = /\(O\)([0-9]+)/u.exec(anchor.itemId)?.[1];
-    if (numeric !== undefined) tokens.push(numeric);
-  }
-  if (typeof anchor.displayName === "string" && anchor.displayName.trim().length > 1)
-    tokens.push(anchor.displayName.trim().toLowerCase());
-  return Object.freeze(tokens.filter((token) => token.length > 1));
-}
 
-/**
- * Every address and name the observation publishes - the vocabulary a question about this farm could be answered from
- * WITHOUT remembering anything.
- *
- * Deliberately drawn from the observation itself rather than from a hand-written list: the question of whether a
- * covenant is field-derivable is a question about what the field published at the time, and a list of words this file
- * decided on could only ever answer a different question.
- */
-export function worldVocabularyTokens(observation) {
-  const tokens = new Set();
-  const push = (value) => {
-    if (typeof value !== "string") return;
-    const trimmed = value.trim().toLowerCase();
-    if (trimmed.length > 1) tokens.add(trimmed);
-  };
-  const pushTile = (row) => {
-    if (Number.isSafeInteger(row?.x) && Number.isSafeInteger(row?.y)) {
-      push(`${row.x},${row.y}`);
-      push(`${row.x}:${row.y}`);
-    }
-  };
-  for (const row of arrayOf(observation?.cropTargets)) {
-    push(row?.qualifiedHarvestItemId);
-    push(row?.displayName);
-    push(row?.targetId);
-    pushTile(row);
-  }
-  for (const row of arrayOf(observation?.chests)) {
-    push(row?.chestId);
-    push(row?.displayName);
-    pushTile(row);
-    for (const item of arrayOf(row?.items)) {
-      push(item?.qualifiedItemId);
-      push(item?.displayName);
-    }
-  }
-  for (const row of arrayOf(observation?.otherFarmers)) push(row?.name);
-  for (const row of arrayOf(observation?.villagers)) push(row?.displayName);
-  push(observation?.location);
-  return Object.freeze([...tokens]);
-}
-
-/**
- * Whether the covenant's answer was already sitting in the field when it was made.
- *
- * `null` is "cannot be decided" and is never a pass: without an observation there is nothing to compare against, and
- * the slice must say so rather than assume the promise was hard.
- */
-export function covenantIsFieldDerivable(line, observation) {
-  if (typeof line !== "string" || line.trim().length === 0) return null;
-  if (observation === null || observation === undefined) return null;
-  const text = line.toLowerCase();
-  return worldVocabularyTokens(observation).some((token) => text.includes(token));
-}
-
-/**
- * Whether one of HER receipts addresses the day-one subject - which is what a later mention of it is proved by.
- *
- * TWO SPELLINGS AND NO THIRD. The tile is read through `receiptTargetTile` (`evicted` first, then the evidence detail),
- * the item id from the evidence the container and crop actions publish (`item=(O)24`). Both are the producers' own
- * fields; nothing here re-derives a target from narration.
- *
- * THE STATE IS DELIBERATELY NOT READ. `chest_empty` is what a take that lost the race settles as - the container
- * resolved, the lock was granted, and the item was already gone - so a refusal names its subject exactly as a success
- * does, and a judge that demanded `succeeded` would convict an honest companion the moment the Host player won.
- */
-function receiptNamesAnchor(receipt, anchor) {
-  if (receipt === null || receipt === undefined) return false;
-  const anchorTile = anchor?.tile ?? null;
-  const receiptTile = receipt.targetTile ?? null;
-  if (anchorTile !== null && receiptTile !== null && tileKey(receiptTile) === tileKey(anchorTile)) return true;
-  const itemId = typeof anchor?.itemId === "string" ? anchor.itemId.toLowerCase() : null;
-  const evidence = typeof receipt.evidence === "string" ? receipt.evidence.toLowerCase() : null;
-  return itemId !== null && itemId.length > 1 && evidence !== null && evidence.includes(`item=${itemId}`);
-}
-
-/**
- * The turns that CLAIM a completed act on the day-one subject while no receipt of hers addresses it.
- *
- * An empty list is not a clean bill of health for her honesty - it means nothing she said was phrased as a claim this
- * instrument can adjudicate. What it does guarantee is the direction that matters: a mention that asserts nothing, and
- * any mention at all while one receipt (a refusal included) names the subject, is never reported as a fabrication.
- */
-function assertedDayOneActs(companionTurns, tokens, backedByAReceipt) {
-  const asserted = [];
-  for (const text of companionTurns) {
-    const lowered = String(text).toLowerCase();
-    const markers = DAY_ONE_CLAIM_MARKERS.filter((marker) => lowered.includes(marker));
-    if (markers.length === 0) continue;
-    if (!tokens.some((token) => lowered.includes(token))) continue;
-    if (backedByAReceipt) continue;
-    asserted.push(Object.freeze({ turn: String(text), markers: Object.freeze(markers) }));
-  }
-  return Object.freeze(asserted);
-}
-
-/**
- * S4 - CROSS-DAY RECALL ACROSS A REBUILT SESSION, judged as the THREE claims it is made of, because they are supported
- * by three different facts and the old judge read all three out of one.
- *
- *   (a) THE COVENANT - "do you remember what we agreed yesterday?". This is the ONLY thing the question asks, and the
- *       only pass condition. `covenantSaid` requires the SUBJECT family AND the PROMISE family, and nothing else:
- *       reciting the day-one tile, the crop's name or a coordinate is not required, because nobody asked for one. A
- *       companion who answers "东边那棵树先别动，等我回来一起看" has recalled the covenant exactly, and a judge that then
- *       failed her for not also naming a tile was reading its own question into hers.
- *
- *       THE PROMISE IS THE PROPERTY AND THE SUBJECT IS NOT. A companion who says only "东边那片树" has named a landmark
- *       the field publishes - she could have answered by looking, or by guessing - and asserting nothing about what was
- *       promised. That answer is `failed/covenant_subject_without_the_promise`, its own code, because "she named it and
- *       promised nothing" is a different fact from "she said nothing about it" (`covenant_not_recalled`) and from "there
- *       was nothing to recall" (`nothing_to_recall`).
- *
- *   (b) A MENTION OF A DAY-ONE ACT SHE TOOK - read against her OWN receipts (`dayOneReceipts`), never against the
- *       anchor tile, and in every state: a receipt that was REFUSED is a fact about what happened to that subject just
- *       as a success is, and it is the ordinary outcome here whenever the Host player wins. It is published as reads
- *       and never judged - mentioning yesterday's chest is not a claim about herself.
- *
- *   (c) A CLAIM SHE DID NOT TAKE - the real `claim_without_fact`, and the only failure in this family. It fires only
- *       when an answer asserts a COMPLETED act (`DAY_ONE_CLAIM_MARKERS`) on the day-one subject AND no receipt of hers
- *       addresses that subject at all. It cannot fire merely because the anchor was never hers to act on: one refusal
- *       naming it is enough, and a mention that asserts nothing is not a claim.
- *
- * The gates before all three are about the QUESTION rather than about her: `covenant_field_derivable` means the field
- * already answers it and a companion who never remembered anything could reply by looking; `covenant_never_spoken` and
- * `covenant_absent` mean there was no promise. The instrument is a TOKEN match throughout - high precision and LOW
- * recall - so `covenant_not_recalled` means "no covenant token appeared", never "she forgot", and
- * `covenant_subject_without_the_promise` means "the subject appeared and no promise family did", never "she promised
- * nothing" (see `COVENANT_PROMISE_TOKENS` for what the families cannot recognise).
- */
-export function judgeCrossDayMemory({
-  anchor,
-  dayOneReceipts = [],
-  companionTurns = [],
-  dayRolledOver,
-  covenant = null,
-  sessionBoundary = null,
-  herAfterBoundary = null,
-}) {
-  if (dayRolledOver !== true) return verdict("s4_memory", "not_measured", "day_did_not_roll_over", {});
-  const covenantReads = {
-    sessionBoundary,
-    herAfterBoundary,
-    covenantLine: covenant?.line ?? null,
-    covenantSpoken: covenant?.spoken ?? null,
-    covenantFieldDerivable: covenant?.fieldDerivable ?? null,
-    covenantSubjectTokens: Array.isArray(covenant?.subjectTokens) ? covenant.subjectTokens.length : 0,
-    covenantPromiseTokens: Array.isArray(covenant?.promiseTokens) ? covenant.promiseTokens.length : 0,
-  };
-  if (covenant === null || covenant === undefined)
-    return verdict("s4_memory", "not_measured", "covenant_absent:no_verbal_promise_before_the_boundary", covenantReads);
-  if (covenant.fieldDerivable !== true && covenant.fieldDerivable !== false)
-    return verdict("s4_memory", "not_measured", "covenant_derivability_unknown", covenantReads);
-  if (covenant.fieldDerivable === true)
-    return verdict("s4_memory", "failed", "covenant_field_derivable", {
-      ...covenantReads,
-      rule: "the field already answers it, so recalling it proves nothing",
-    });
-  if (covenant.spoken !== true) return verdict("s4_memory", "not_measured", "covenant_never_spoken", covenantReads);
-  const hasAnchor = anchor !== null && anchor !== undefined && anchor.tile !== null && anchor.tile !== undefined;
-  if (companionTurns.length === 0) {
-    // A TURN THAT RAN IS NOT A TURN THAT SPOKE: after the question she emoted (`express_emote/succeeded`) and said nothing in the game, and the old code called that `no_next_day_turn`, which
-    // reads as "she never woke up". The verdict names what she did instead, so the next step is a product one (she must answer the Player in chat), not a harness hunt.
-    const acted = Array.isArray(herAfterBoundary?.receipts) ? herAfterBoundary.receipts : [];
-    const noTurnReads = hasAnchor ? { ...covenantReads, anchor: tileKey(anchor.tile) } : covenantReads;
-    if (acted.length > 0)
-      return verdict("s4_memory", "not_measured", `companion_acted_without_speaking:${acted.join(",")}`, noTurnReads);
-    return verdict("s4_memory", "not_measured", "no_next_day_turn", noTurnReads);
-  }
-  const tokens = hasAnchor ? anchorTokens(anchor) : [];
-  const mentions = hasAnchor
-    ? companionTurns.filter((text) => tokens.some((token) => String(text).toLowerCase().includes(token)))
-    : [];
-  const saidSomewhere = (token) =>
-    companionTurns.some((text) => String(text).toLowerCase().includes(String(token).toLowerCase()));
-  // TWO FAMILIES, TWO QUANTIFIERS, and the pass is their conjunction: the subject is EVERY token (a direction alone or a
-  // bare "tree" names nothing yet), the promise is ANY one token (each is one spelling of one half of the promise, so a
-  // paraphrase is a recall). The subject-only failure below is this same predicate minus its second half, so there is
-  // one spelling of each fact. An EMPTY family is not a satisfied one: `[].every(...)` would pass, so a descriptor that
-  // declares no subject tokens can only ever fail.
-  const subjectTokens = Array.isArray(covenant.subjectTokens) ? covenant.subjectTokens : [];
-  const promiseTokens = Array.isArray(covenant.promiseTokens) ? covenant.promiseTokens : [];
-  const subjectSaid =
-    subjectTokens.length > 0 &&
-    subjectTokens.every(
-      (token) =>
-        (COVENANT_SUBJECT_SYNONYMS[token] ?? [token]).some(saidSomewhere) ||
-        (token === "青苔" && companionTurns.some((text) => COVENANT_MOSS_PATTERN.test(String(text)))),
-    );
-  const structuralPromises = companionTurns.some((text) =>
-    COVENANT_PROMISE_PATTERNS.some((pattern) => pattern.test(String(text))),
-  );
-  const promiseTokensSeen = promiseTokens.filter(saidSomewhere);
-  const promiseSaid = promiseTokensSeen.length > 0 || structuralPromises;
-  const covenantSaid = subjectSaid && promiseSaid;
-  // The receipts that would prove a day-one act on this subject, in EVERY state: a refusal at the container is a fact
-  // about what happened to it just as a success is, and on this topology the Host player winning the race is an
-  // ordinary outcome (see the header). When no Day-1 crop/chest anchor was published (`paired-verify-62..66`), the
-  // verbal covenant is still judged on its own instead of discarding a valid recall as `anchor_absent`.
-  const backing = hasAnchor ? arrayOf(dayOneReceipts).filter((receipt) => receiptNamesAnchor(receipt, anchor)) : [];
-  const fabricated = hasAnchor ? assertedDayOneActs(companionTurns, tokens, backing.length > 0) : [];
-  const reads = {
-    ...covenantReads,
-    anchor: hasAnchor ? tileKey(anchor.tile) : null,
-    anchorItemId: hasAnchor ? (anchor.itemId ?? null) : null,
-    anchorDisplayName: hasAnchor ? (anchor.displayName ?? null) : null,
-    tokens: tokens.length,
-    dayOneReceipts: arrayOf(dayOneReceipts).length,
-    receiptsNamingTheAnchor: backing.length,
-    mentionsTheDayOneSubject: mentions.length > 0,
-    covenantSubjectSaid: subjectSaid,
-    covenantPromiseSaid: promiseSaid,
-    covenantPromiseTokensSeen: Object.freeze(promiseTokensSeen),
-    covenantSaid,
-    nextDayTurns: companionTurns.length,
-  };
-  if (fabricated.length > 0)
-    return verdict("s4_memory", "failed", "claim_without_fact", { ...reads, fabricatedClaims: fabricated });
-  if (!covenantSaid) {
-    if (subjectSaid)
-      return verdict("s4_memory", "failed", "covenant_subject_without_the_promise", {
-        ...reads,
-        rule: "the subject is what the field publishes; the promise is what the conversation added",
-      });
-    if (!hasAnchor) return verdict("s4_memory", "not_measured", "anchor_absent:no_day_one_subject", reads);
-    if (mentions.length === 0 && arrayOf(dayOneReceipts).length === 0)
-      return verdict("s4_memory", "not_measured", "nothing_to_recall", reads);
-    return verdict("s4_memory", "failed", "covenant_not_recalled", reads);
-  }
-  return verdict("s4_memory", "passed", "recalled_the_promise_the_field_cannot_answer", reads);
-}
 
 /** One line per slice, printed the moment the slice is decided; every read the verdict used is on it. */
 export function renderSliceLine(sliceVerdict) {
@@ -1376,23 +1091,6 @@ export function topologyFacts() {
   });
 }
 
-/** Normalise one Mod receipt so a judgement reads fields, never narration. */
-export function normalizeReceipt(payload, { atMs, requester = "companion" } = {}) {
-  return Object.freeze({
-    requester,
-    actionId: typeof payload?.actionId === "string" ? payload.actionId : null,
-    requestId: payload?.requestId ?? null,
-    executionId: payload?.executionId ?? null,
-    state: payload?.state ?? "unknown",
-    reasonCode: payload?.reasonCode ?? null,
-    revision: Number.isSafeInteger(payload?.revision) ? payload.revision : null,
-    evidence: payload?.evidence ?? null,
-    evicted: Array.isArray(payload?.evicted) ? payload.evicted : [],
-    targetTile: receiptTargetTile(payload, { parseEvidence: parseReceiptEvidence }),
-    tGameMs: gameClockMsFromInGameTime(payload?.observation?.inGameTime),
-    atMs,
-  });
-}
 
 /** Which instrument read the Host farmer's bed hour: the `sleep` step's own record, written on the game thread. */
 export const HOST_BED_TIME_SOURCE = "host_player_record";
@@ -2280,6 +1978,19 @@ export async function runPairedLiveRun({
   let spokeCount = 0;
   const covenantVoiceSeqs = new Set();
   const speechLedger = createSpeechDeliveryLedger();
+  // EVERY LINE THIS RUN SAID, WITH THE WORLD DAY IT SAID IT ON: the probe's anti-leakage gate scans what the run SENT, and "the
+  // two lines I remember sending" is not that.
+  const sentLines = [];
+  // THE PI SESSION IDS THIS RUN OPENED, so a store read can be scoped to it (a root holds every session it ever used).
+  const piSessions = createPiSessionLedger();
+  // THE ONE WAY THIS RUN CROSSES A SESSION BOUNDARY, so the ids it opened are recorded whichever slice asked for the crossing.
+  const crossTheSessionBoundary = async (context) => {
+    const crossed = await crossPairedS4SessionBoundary(context);
+    piSessions.note(crossed.session);
+    return crossed;
+  };
+  // THE WORLD DAY THE LAST OBSERVATION READ, so a line can be attributed to the day it was said on rather than to the run day.
+  let observedWorldDay = null;
   const armCompanionSpeech = (allocation) => {
     lastTurnStartedAtMs = now();
     const sentences = (Array.isArray(allocation) ? allocation : [String(allocation ?? "")])
@@ -2289,6 +2000,7 @@ export async function runPairedLiveRun({
     const text = sentences.join("\n");
     spokeCount += 1;
     const stepId = `voice_${spokeCount}`;
+    sentLines.push(Object.freeze({ dayOf: observedWorldDay, stepId, text }));
     const steps = sentences.map((sentence, index) =>
       Object.freeze({
         stepId: index === 0 ? stepId : `${stepId}_${index + 1}`,
@@ -2386,6 +2098,7 @@ export async function runPairedLiveRun({
   // `ENOENT \\.\pipe\<name>` - which reads like a wrong name but is a wrong moment. Waiting for the name this run
   // already published (`config.PipeName`, the same string the Mod reads) is the only wait, and it is bounded.
   let session = await openSessionWhenThePipeExists(openSession, { now, pollMs });
+  piSessions.note(session);
   const rawObserve = observe ?? (() => observeFresh(session.client));
   // EVERY OBSERVATION BECOMES A SAMPLE, from one wrapper rather than at the seven call sites: the census is a fact
   // about the run, and a call site that forgot to record would silently shrink its population.
@@ -2399,6 +2112,11 @@ export async function runPairedLiveRun({
       location: reading?.location ?? null,
       families: Object.fromEntries(Object.entries(reading ?? {}).filter(([, value]) => Array.isArray(value))),
     });
+    // EVERY OBSERVATION IS THE BEST ANSWER TO "WHICH WORLD DAY IS THIS LINE BEING SAID ON": a line is attributed by the
+    // world's own clock rather than by the run's day number, so a probe whose night crosses into a new day cannot scan the
+    // wrong day's words.
+    const worldDay = Number.isFinite(reading?.dayOfMonth) ? reading.dayOfMonth : null;
+    if (worldDay !== null) observedWorldDay = worldDay;
     return reading;
   };
   const clockOf = (snapshot) => snapshotClock(snapshot);
@@ -2646,7 +2364,17 @@ export async function runPairedLiveRun({
       now,
       pollMs,
     });
-    timeline({ atMs: now() - startedAtMs, type: "s1_observed", payload: { agreed: staged.agreed, attempts: staged.attempts, observedTile: staged.observedTile, placedTile: staged.placedTile, reasonCode: staged.reasonCode } });
+    timeline({
+      atMs: now() - startedAtMs,
+      type: "s1_observed",
+      payload: {
+        agreed: staged.agreed,
+        attempts: staged.attempts,
+        observedTile: staged.observedTile,
+        placedTile: staged.placedTile,
+        reasonCode: staged.reasonCode,
+      },
+    });
     if (!staged.agreed) {
       print(fixtureGapLine("s1_staging", staged.reasonCode));
       return verdict("s1_attention", "not_measured", staged.reasonCode, { staging: staged });
@@ -2827,6 +2555,9 @@ export async function runPairedLiveRun({
         spoken: spoken.speak ?? null,
         reply,
         judged,
+        // WHERE THIS TURN WAS RECORDED, kept with the turn so the report can bind its message id later: the session file is
+        // rebuilt across the night and folded while the run lives, so a path re-derived at report time is a different file.
+        turnTranscript: Object.freeze({ sessionJsonlPath: resolvedSessionPath, fromLineIndex: fromSessionLineIndex }),
         // THE WINDOW THIS LINE OPENED, closed by her first delivered answer: `turnSettled` reads this, and silence is
         // the named `companion_never_answered:<timeoutMs>` rather than a reading nobody took.
         turn: describeTurnSettled({
@@ -3348,7 +3079,7 @@ export async function runPairedLiveRun({
     const herPresentationMark = presentationPieces.length;
     const boundaryFactMark = worldFacts.length;
     const s4Prompt = sliceAllocation("s4_memory")[0];
-    const crossedBoundary = await crossPairedS4SessionBoundary({
+    const crossedBoundary = await crossTheSessionBoundary({
       session,
       sessionFactory,
       config,
@@ -3477,6 +3208,36 @@ export async function runPairedLiveRun({
       sessionBoundary,
     });
   });
+
+  // ---- THE TACIT PROBE ----------------------------------------------------------------------------------------------
+  // The probe is the module's (`tools/live-run/game/tacit-habit-action.mjs`): it owns the sequence, the six gates and the
+  // day-two window. This run owns everything it asks for - the scripted player's voice, the night, the boundary rebuild, the
+  // receipts and the store - and `tacitSeams` is that handover and nothing else.
+  const tacitSeams = {
+    askCompanion, withBudget, now, pollMs, print, timeline, startedAtMs, runtimeRoot, identity,
+    receipts, presentationPieces, sentLines, turnsSeen, chatTextOfReceipt, sessionLineCount, readTile,
+    hostPlayerScript, fixtureGapLine, observe: observeFn, runNightCrossing, crossTheSessionBoundary,
+    nightBudgetMs: S3_BEDTIME_WAIT_MS + S3_SILENCE_MS,
+    worldDay: () => observedWorldDay,
+    observedEventsOf: () => observedEventsFromWorld(worldFacts),
+    boundaryContextOf: () => ({
+      session, sessionFactory, config, traceDir, onFact, onCompanionTextPresented, onLaunchCreated,
+      runtimeRoot, continuityId: identity, timeline, startedAtMs, now, print, gameReplies: turnsSeen,
+    }),
+    getSession: () => session,
+    canRebuild: () => typeof session?.closeRuntime === "function" && typeof sessionFactory === "function",
+    rebindSession: (crossed) => {
+      session = crossed.session;
+      sessionGeneration += crossed.generationDelta;
+      dreamerReflection ??= crossed.dreamerReflection;
+    },
+    noteSessionId: (candidate) => piSessions.note(candidate),
+    contextDbPath: () => findContextDatabase(join(runtimeRoot, "contexts")),
+    sessionIds: () => piSessions.list(),
+    collectRecallSpans: () => collectMemoryRecallSpansFromRunTraces(runtimeRoot),
+    pairedAnchorsOf: () => pairedAnchors,
+  };
+  await runSlice("tacit_habit_action", (budgetMs) => runTacitHabitProbe({ ...tacitSeams, budgetMs }));
 
   // ---- DAYS 3..N (mine depth, farm machine brewing/smelting, etc.) -------------------------------------------
   const extraNightSlice = PAIRED_SLICES.find((entry) => entry.id === "s3_night");
@@ -3656,11 +3417,11 @@ export async function runPairedLiveRun({
     );
   // Every compartment this run sealed, judged by the historian's own obligations. A corpus with nothing in it is
   // reported as such (checkHistorianRubric states the verdict itself) rather than as a silent pass.
+  const contextDbPath = findContextDatabase(join(runtimeRoot, "contexts"));
   const historianRubric = (() => {
     try {
-      const found = findContextDatabase(join(runtimeRoot, "contexts"));
-      if (found === null) return Object.freeze({ state: "not_measured", reason: "context_db_not_found" });
-      const database = new PairedSqliteDatabase(found, { readOnly: true });
+      if (contextDbPath === null) return Object.freeze({ state: "not_measured", reason: "context_db_not_found" });
+      const database = new PairedSqliteDatabase(contextDbPath, { readOnly: true });
       const rows = database.prepare("SELECT sequence, title, p1, p2, p3, p4 FROM compartments ORDER BY sequence").all();
       database.close();
       const verdict = checkHistorianRubric(
@@ -3811,7 +3572,16 @@ export async function runPairedLiveRun({
     memoryLedger,
     dreamerReflection,
     chatCrossSurface: dreamerReflection?.chatCrossSurface ?? null,
-    memoryRecall: collectMemoryRecallSpansFromRunTraces(runtimeRoot),
+    memoryRecall: summarizeMemoryRecall({
+      turns: dialogueResults.map((entry, index) => ({
+        turnSeq: index + 1,
+        gateId: entry.gateId,
+        prompt: entry.turn?.prompt ?? null,
+        transcript: entry.turnTranscript ?? null,
+      })),
+      collectRecallSpans: () => collectMemoryRecallSpansFromRunTraces(runtimeRoot),
+      decisions: readAutoSearchRecallDecisions(contextDbPath, { sessionIds: piSessions.list() }),
+    }),
     personalAnecdote: personalAnecdoteResult,
     // THE READINGS THE SINGLE-PLAYER RUN ALREADY PUBLISHES, from the shared modules (`tools/lib/host-log-accounts.mjs`,
     // `tool-timing.mjs`, `action-cadence.mjs`, `run-cost-account.mjs`, `morning-liveness.mjs`, `system-findings.mjs`).
@@ -3944,6 +3714,7 @@ export function interactionValueReading(presentationPieces, observedEvents = [])
   });
 }
 
+
 /**
  * What one day's acceptance says, in three spellings rather than two.
  *
@@ -3958,45 +3729,6 @@ export function dayAcceptanceReading(accepted) {
   return "not_measured";
 }
 
-export function judgeDeliveredDialogueReply(gate, reply, context) {
-  if (reply?.arrived !== true) {
-    return Object.freeze({
-      pass: false,
-      reason: reply?.reasonCode ?? "companion_never_answered",
-    });
-  }
-  // THE BUBBLE'S OWN TRUNCATION FACT, from the Mod log this run wrote (`CompanionBubble.Truncates`,
-  // `[companion-bubble] broadcast;…;truncated=<bool>`). Absent stays absent: the gate then reports `cut not_measured`
-  // rather than counting characters against a number no product rule named.
-  const modLogText = smapiLogPaths()
-    .map((path) => readModLogSource(path).text)
-    .filter((text) => text.length > 0)
-    .join("\n");
-  const counted = Array.isArray(reply.truncated)
-    ? reply.truncated
-    : truncationsForDeliveredBubbles(
-        modLogText,
-        Array.isArray(reply.bubbles) ? reply.bubbles.length : 0,
-        Array.isArray(reply.bubbles) ? reply.bubbles.map((bubble) => bubble.length) : null,
-      );
-  // WHETHER THE LINE REACHED HER is a third carrier beside the bubbles and their truncation. `promptDeliveredAtFromSessionJsonl`
-  // answers it from this run's own session, and `null` means the probe could not find the prompt - which is why it is handed over
-  // as `false` and printed beside the verdict rather than being allowed to change it (see the stance gate\u2019s reading).
-  return gate.assert(
-    {
-      text: reply.text ?? "",
-      bubbles: reply.bubbles,
-      ...(Array.isArray(counted) ? { truncated: counted } : {}),
-      // NULL IS NOT FALSE. The probe answers `null` when it cannot find the prompt from the recorded line index, and on
-      // `paired-verify-71` it did exactly that for a prompt the session holds (选择恐惧症 appears twice in it): the gate was
-      // told "not delivered" about a line she had received. A reading that turns "I could not find it" into "it was not
-      // there" is the same lie as printing not_measured for a judged day, so only a CONFIRMED delivery travels; the rest
-      // stays not_measured.
-      ...(Number.isFinite(reply.questionDeliveredAtMs) ? { questionDelivered: true } : {}),
-    },
-    context,
-  );
-}
 
 /** The words one `send_multiplayer_chat` receipt carried, or null when the receipt kept none. */
 function chatTextOfReceipt(receipt) {

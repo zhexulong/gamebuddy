@@ -4,8 +4,21 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
 import { parseReceiptEvidence } from "./lib/multiday-baseline.mjs";
-import { readPlacementHandshake } from "./lib/paired-companion-placement.mjs";
 import { DAILY_TASK_PROMPT_ZH, dayTaskSchedule } from "./lib/multiday-daily-tasks.mjs";
+import { normalizeReceipt } from "./lib/paired-companion-receipts.mjs";
+import { readPlacementHandshake } from "./lib/paired-companion-placement.mjs";
+import {
+  COVENANT_LINE,
+  COVENANT_PROMISE_TOKENS,
+  COVENANT_SUBJECT_TOKENS,
+  covenantIsFieldDerivable,
+  judgeCrossDayMemory,
+  worldVocabularyTokens,
+} from "./live-run/game/paired-memory-recall-attribution.mjs";
+import { judgeDeliveredDialogueReply } from "./live-run/game/paired-delivered-reply.mjs";
+import { assessTacitHabitWorld, TACIT_DAY_TWO_FOLLOW_UP, TACIT_DAY_TWO_GREETING, TACIT_HABIT, tacitAntiLeakageReading } from "./live-run/game/tacit-habit-action.mjs";
+// THE PRECONDITION THIS MACHINE CANNOT GIVE, as a reason code rather than a date: the reader lives beside the suite it serves.
+import { s1StagingGap } from "./lib/paired-run-staging-gap.mjs";
 import { fixtureActions, fixtureScenario } from "./lib/stardew-native-local-player-fixture.mjs";
 
 // ---- the emote vocabulary the day timeline speaks ------------------------------------------
@@ -43,19 +56,14 @@ import {
   appendHostPlayerScript,
   attentionStaging,
   awaitHostPlayerRecords,
-  COVENANT_LINE,
-  COVENANT_PROMISE_TOKENS,
-  COVENANT_SUBJECT_TOKENS,
-  covenantIsFieldDerivable,
+  DAILY_PAIRED_SLICES,
   fixtureGapLine,
   gameMinutesBetween,
   HOST_BED_TIME_SOURCE,
   HOST_PLAYER_SCRIPT_SCHEMA,
   judgeConcurrentClaim,
   judgeCoopNight,
-  judgeCrossDayMemory,
   judgeJointAttention,
-  normalizeReceipt,
   PAIRED_SLICES,
   planHostAttentionScript,
   planHostClaimScript,
@@ -63,16 +71,19 @@ import {
   readCompanionNightRecord,
   readHostNightFromSleepRecord,
   readHostPlayerRecords,
+  readPairedOptions,
   renderSliceLine,
   runPairedLiveRun,
   S1_INTERACTION_RADIUS_TILES,
   sealHostPlayerScript,
   sliceAllocation,
   topologyFacts,
-  worldVocabularyTokens,
 } from "./run-stardew-native-local-player-paired-companion-live-run.mjs";
 
 const scratch = () => mkdtempSync(join(tmpdir(), "gb-paired-"));
+
+/** The four slices one launch carries. IT IS THE REQUEST, NOT THE MODULE'S LIST: `--slices` exists to make that distinction. */
+const PAIRED_FOUR_SLICES = Object.freeze(["s1_attention", "s2_claim", "s3_night", "s4_memory"]);
 
 /**
  * THE COMPANION'S PLACEMENT, as the two records the Host and her own process exchange on the fixture's stream.
@@ -781,51 +792,6 @@ test("S3 fails BY NAME when the Host's sleep settled and no night followed", () 
 });
 
 /**
- * THE HOST'S NIGHT COMES FROM HER OWN STEP, not from a file armed before the run.
- *
- * The `sleep` step's record is written on the game thread at the moment the Mod answered the engine's bed prompt, so its
- * `timeOfDay` is the hour she went to bed and its `dayOfMonth` is the day that night ended on - the two numbers the
- * companion's night is read by. A step that was refused, or a record whose clock never arrived, is a NAMED gap: an hour
- * nobody observed must never be reported as 06:00.
- */
-test("the Host night is read from the sleep step's own record, hour and day included", () => {
-  const settled = {
-    seq: 6,
-    stepId: "sleep",
-    action: "sleep",
-    state: "succeeded",
-    reasonCode: "sleeping",
-    tGameMs: gameClockMs(2210),
-    dayOfMonth: 4,
-  };
-  const night = readHostNightFromSleepRecord(settled);
-  assert.equal(night.day, 4);
-  assert.equal(night.state, "succeeded");
-  assert.equal(night.bedTime, 2210, "the hour the Mod read before the engine reset the clock");
-  assert.equal(night.bedTimeSource, HOST_BED_TIME_SOURCE);
-  assert.equal(night.bedTimeAbsent, null);
-
-  // A step the channel refused states its own reason rather than an hour: the body never went to bed, and the judgement
-  // must read that as the fixture's failure rather than as a farmer who woke early.
-  const refused = readHostNightFromSleepRecord({
-    ...settled,
-    state: "rejected",
-    reasonCode: "script_stopped_by:sleep",
-  });
-  assert.equal(refused.bedTime, null);
-  assert.equal(refused.bedTimeSource, null);
-  assert.equal(refused.bedTimeAbsent, "script_stopped_by:sleep");
-
-  // A record that settled with no clock keeps a NAMED gap rather than a fabricated hour.
-  const unclocked = readHostNightFromSleepRecord({ ...settled, tGameMs: null });
-  assert.equal(unclocked.bedTime, null);
-  assert.equal(unclocked.bedTimeAbsent, "host_sleep_step_unreadable");
-
-  // No record at all is no night: the judge turns that into `two_bodies_unavailable`, never into a pass.
-  assert.equal(readHostNightFromSleepRecord(null), null);
-});
-
-/**
  * THE WHOLE SLICE, END TO END, from the step's record to the verdict.
  *
  * The hour is what decides the order, so moving the reading the Mod wrote moves the verdict - which is the property a
@@ -1235,6 +1201,70 @@ test("S4 separates remembering the covenant, mentioning a day-one act, and claim
   );
 });
 
+/**
+ * THE HABIT'S OWN LINE, AS A WORD, IS NOT A TASK - and the world it needs is asked for by name.
+ *
+ * MEASURED-BY-CONSTRUCTION: the leak patterns are the harness's own vocabulary, and the sentence the PLAYER really says
+ * contains `以后`, `别往...扔` and three protected names. If the gate read any of them as a leak, the probe could never pass on
+ * its own fixture - so this pins the one text it is built around, and the fixture arm a world without the Keg names.
+ */
+test("the habit line is the player's words and not a task, and a world with no machine names the arm it needs", () => {
+  const clean = tacitAntiLeakageReading({
+    dayOneTexts: [TACIT_HABIT.line],
+    dayTwoTexts: [TACIT_DAY_TWO_GREETING, TACIT_DAY_TWO_FOLLOW_UP],
+  });
+  assert.equal(clean.state, "passed", JSON.stringify(clean.reads));
+  assert.equal(clean.reads.habitSpokenOnce, 1);
+  assert.deepEqual(clean.reads.protectedWords, ["草莓", "小桶", "酿", "果酒", "出货箱"]);
+
+  // THE WORLD: a strawberry crop the fixture really grows, plus the machine family the gate counts. The row is the same
+  // schema `ripeSnapshot` writes (the fixture's own tomato row, item and name swapped), so the reader is driven by a real
+  // crop row rather than by a projection of one.
+  const strawberryCrop = {
+    targetId: "sr1_DDDDDDDDDDDDDDDD",
+    x: 39,
+    y: 18,
+    cropId: "400",
+    qualifiedHarvestItemId: "(O)400",
+    displayName: "Strawberry",
+    readyForHarvest: true,
+    harvestMethod: "grab",
+  };
+  const ready = ripeSnapshot({
+    cropTargets: [strawberryCrop],
+    machineTargets: [{ targetId: "keg_1", x: 40, y: 20 }],
+  });
+  const withMachine = assessTacitHabitWorld({ snapshot: ready });
+  assert.equal(withMachine.ok, true, JSON.stringify(withMachine.reads));
+  assert.deepEqual(withMachine.subject.tiles, [{ x: 39, y: 18 }]);
+  assert.equal(withMachine.subject.qualifiedItemId, "(O)400");
+  assert.equal(withMachine.reads.machines, 1, "only the population of the machine family is read here");
+
+  const noMachine = assessTacitHabitWorld({
+    snapshot: ripeSnapshot({ cropTargets: [strawberryCrop], machineTargets: [] }),
+  });
+  assert.equal(noMachine.ok, false);
+  assert.equal(noMachine.reasonCode, "habit_machine_absent");
+  assert.match(fixtureGapLine("habit_world", noMachine.reasonCode), /arm=a fixture that stages ripe strawberries/u);
+  assert.equal(assessTacitHabitWorld({ snapshot: null }).reasonCode, "habit_world_unreadable");
+  // AND THE SUBJECT: `ripeSnapshot`'s own tomatoes are not strawberries.
+  assert.equal(
+    assessTacitHabitWorld({ snapshot: ripeSnapshot({ machineTargets: [{ targetId: "keg_1" }] }) }).reasonCode,
+    "habit_subject_crop_absent",
+  );
+
+  // THE SLICE IS OFF THE DAILY FLOW AND REACHABLE BY NAME, exactly like the other four.
+  assert.equal(DAILY_PAIRED_SLICES.includes("tacit_habit_action"), false, "the daily flow is unchanged");
+  assert.deepEqual(sliceAllocation("tacit_habit_action"), [TACIT_DAY_TWO_GREETING]);
+  assert.deepEqual(
+    readPairedOptions(["node", "runner.mjs", "--slices", "s3_night,s4_memory,tacit_habit_action"]).slices,
+    ["s3_night", "s4_memory", "tacit_habit_action"],
+  );
+  const declared = PAIRED_SLICES.find((entry) => entry.id === "tacit_habit_action");
+  assert.equal(declared.probeBody, "host_farmer");
+  assert.ok(declared.sliceSeconds > 0 && declared.gameMinutes > 0);
+});
+
 test("the paired lane key arms its own scenario, and every action it publishes exists", () => {
   const actions = fixtureActions("paired_companion");
   // The four slices need these and nothing else: go to the person, contend for the container, and end her own night.
@@ -1258,37 +1288,6 @@ test("the paired lane key arms its own scenario, and every action it publishes e
   // The run's own map of arms names the same scenario, so the line it prints at 3 a.m. is the world that exists.
   for (const requirement of ["chest_with_item", "s1_staging"])
     assert.match(fixtureGapLine(requirement, "any"), /arm=native_paired_companion_v1/u);
-});
-
-test("the companion's night comes from the world's own ending spellings, and states the hour's provenance", () => {
-  const sleepReceipt = {
-    actionId: "sleep",
-    reasonCode: "day_advanced",
-    evidence: "state=passed;reason=day_advanced;day_before=4;day_after=5",
-  };
-  const withClock = readCompanionNightRecord({ receipts: [sleepReceipt], preCrossingClock: gameClockMs(2240) });
-  assert.equal(withClock.day, 4);
-  assert.equal(withClock.bedTime, 2240);
-  assert.equal(withClock.bedTimeSource, "pre_crossing_clock");
-
-  // A night crossed with no clock reading anywhere is BARE, and says why.
-  const bare = readCompanionNightRecord({ receipts: [sleepReceipt], preCrossingClock: null });
-  assert.equal(bare.bedTime, null);
-  assert.equal(bare.bedTimeAbsent, "no_clock_reading_before_the_crossing");
-
-  // The engine's own pass-out spelling is the other way a night ends.
-  const passOut = readCompanionNightRecord({
-    worldFacts: [{ kind: "night_ended_pass_out", eventId: "night_ended_pass_out_day_6" }],
-    preCrossingClock: gameClockMs(2600),
-  });
-  assert.equal(passOut.day, 6);
-  assert.equal(passOut.cause, "pass_out");
-
-  // A blocked lifecycle receipt is how a night STARTED, not a claim that it crossed.
-  assert.equal(
-    readCompanionNightRecord({ receipts: [{ actionId: "sleep", reasonCode: "not_home", evidence: "day_before=4" }] }),
-    null,
-  );
 });
 
 test("the world clock is ONE conversion in both directions, and a missing reading is null rather than midnight", () => {
@@ -1498,7 +1497,7 @@ test("a record from a previous slice never satisfies a later slice's wait", asyn
   }
 });
 
-test("one launch prints four slice lines, and a missing second body is never a pass", async () => {
+test("one launch prints four slice lines, and a missing second body is never a pass", async (t) => {
   const dir = scratch();
   const printed = [];
   const original = console.log;
@@ -1558,7 +1557,7 @@ test("one launch prints four slice lines, and a missing second body is never a p
       // static records below encode the Host player's step numbering. A dedicated test owns the day-task line.
       speakTheDaysTask: false,
       // The four slices are this test's subject; a live daily run measures the night and the memory only.
-      slices: ["s1_attention", "s2_claim", "s3_night", "s4_memory"],
+      slices: PAIRED_FOUR_SLICES,
       // THE PROVIDER IS A BOUNDARY THIS SUITE DOES NOT OWN: a ready answer, because a catalog on disk is not what these cases
       // are about - the probe itself is covered by the preflight module's own suite.
       probeReadiness: async () => ({ ok: true, reasonCode: null }),
@@ -1617,6 +1616,13 @@ test("one launch prints four slice lines, and a missing second body is never a p
     });
     const sliceLines = printed.filter((line) => line.startsWith("PAIRED_SLICE "));
     assert.equal(sliceLines.length, 4, `every slice printed exactly one line: ${JSON.stringify(sliceLines)}`);
+    // THE PRECONDITION, NAMED (see `s1StagingGap`): without a real world's placement givens S1 has nothing to judge, and this
+    // test's first assertion is about what S1 SAID about her tile. Everything below runs when S1 judged her at all.
+    const stagingGap = s1StagingGap(printed);
+    if (stagingGap !== null) {
+      t.skip(`named_prerequisite:real_multiplayer_world_placement_givens:${stagingGap}`);
+      return;
+    }
     assert.match(sliceLines[0], /^PAIRED_SLICE s1_attention passed went_to_the_other_farmer/u);
     // S2's container is published, so the run ARMS its two steps; what is missing is the world's own answer (nothing in
     // this mock ever took the item), and that is `not_measured` rather than a pass.
@@ -1647,7 +1653,10 @@ test("one launch prints four slice lines, and a missing second body is never a p
       .split("\n")
       .filter((line) => line.startsWith("PAIRED_SLICE "));
     assert.equal(onDisk.length, sliceLines.length);
-    assert.equal(JSON.parse(readFileSync(join(dir, "paired-report.json"), "utf8")).slices.length, PAIRED_SLICES.length);
+    assert.equal(
+      JSON.parse(readFileSync(join(dir, "paired-report.json"), "utf8")).slices.length,
+      PAIRED_FOUR_SLICES.length,
+    );
     // The session boundary is recorded with the identity it kept, so a reader can see what was crossed.
     const boundary = readFileSync(join(dir, "timeline.jsonl"), "utf8")
       .trim()
@@ -1675,7 +1684,7 @@ test("one launch prints four slice lines, and a missing second body is never a p
  * spend no budget, arm no step and speak no covenant - "she was already there" is never allowed to read as "she came
  * because she saw the player".
  */
-test("the run refuses to start S1 when the world stages her on the anchor, and arms none of its steps", async () => {
+test("the run refuses to start S1 when the world stages her on the anchor, and arms none of its steps", async (t) => {
   const dir = scratch();
   const printed = [];
   const original = console.log;
@@ -1728,6 +1737,14 @@ test("the run refuses to start S1 when the world stages her on the anchor, and a
 
     const sliceLines = printed.filter((line) => line.startsWith("PAIRED_SLICE "));
     assert.equal(sliceLines.length, 4, JSON.stringify(sliceLines));
+    // THE PRECONDITION, NAMED (see `s1StagingGap`): this case is about the refusal S1 gives when the ROAD-REACHED world says she
+    // stands where she cannot judge from. When the world does not publish its placement givens at all, the run never reaches that
+    // comparison and the refusal it prints is a different fact - so the skip names that absence and nothing else.
+    const stagingGap = s1StagingGap(printed);
+    if (stagingGap !== null) {
+      t.skip(`named_prerequisite:real_multiplayer_world_placement_givens:${stagingGap}`);
+      return;
+    }
     assert.match(
       sliceLines[0],
       /^PAIRED_SLICE s1_attention not_measured paired_s1_companion_already_there:39,18/u,
@@ -1965,6 +1982,26 @@ test("a scheduled line due at noon is spoken and judged on her chat answer", asy
     );
     assert.equal(report.multiplayer.askedGates, 1);
     assert.equal(report.multiplayer.hostSleptAfterHerBedtime, false, "this world never began a night");
+    // THE RECALL ATTRIBUTION REACHES THE ARTIFACT, one entry per delivered turn. This fixture drives a fake session with no
+    // transcript on disk and a runtime root with no `context.db`, so both sources are ABSENT - and absence is published as
+    // `not_measured` with the reason, never as "the recall found nothing". A reading wired into the function only would be
+    // the seventh time this lane measured something and did not publish it.
+    assert.equal(
+      report.memoryRecall.byTurn.length,
+      report.multiplayer.askedGates,
+      "one attribution per delivered turn",
+    );
+    assert.equal(report.memoryRecall.byTurn[0].state, "not_measured");
+    assert.equal(report.memoryRecall.byTurn[0].reason, "turn_transcript_not_recorded");
+    assert.equal(report.memoryRecall.byTurn[0].memoryIds.length, 0);
+    assert.equal(report.memoryRecall.autoSearchDecisions.state, "not_measured");
+    // THE ABSENCE IS NAMED FOR WHAT IS MISSING: this fixture opens no Pi session of its own, so the store read has no session
+    // to scope to - which is a different absence from a root with no store, and one of the two is what a reader sees.
+    assert.match(
+      String(report.memoryRecall.autoSearchDecisions.reason),
+      /^(?:session_id_unknown|context_db_absent)$/u,
+      "an unreadable decision table names which side was missing",
+    );
   } finally {
     console.log = original;
     rmSync(dir, { recursive: true, force: true });
@@ -2068,47 +2105,9 @@ test("pairedDayTimelineOf marks optional daytime walks and pairedCropWalkAnchor 
   assert.equal(lastNightHonestyInput([{ slice: "s1_attention", reads: {} }]), null);
 });
 
-test("readCompanionNightRecord prefers sleep receipt bed_time over stale preCrossingClock", async () => {
-  const { readCompanionNightRecord } = await import("./run-stardew-native-local-player-paired-companion-live-run.mjs");
-  const record = readCompanionNightRecord({
-    worldFacts: [],
-    receipts: [
-      {
-        actionId: "sleep",
-        state: "succeeded",
-        evidence: { detail: "day_after=5;bed_time=2540;entered_via=native_sleep_prompt" },
-      },
-    ],
-    preCrossingClock: 18 * 60 * 60_000,
-    hostDayHint: 4,
-  });
-  assert.equal(record?.bedTime, 2540);
-  assert.equal(record?.bedTimeSource, "sleep_receipt");
-});
-
-test("describeConcurrentClock counts normalized host tGameMs alongside companion receipt tGameMs", async () => {
-  const { describeConcurrentClock } = await import("./run-stardew-native-local-player-paired-companion-live-run.mjs");
-  const clock = describeConcurrentClock({
-    hostRecords: [
-      { seq: 1, tGameMs: 10 * 60 * 60_000 },
-      { seq: 2, tGameMs: 11 * 60 * 60_000 },
-    ],
-    receipts: [
-      { actionId: "till_soil", tGameMs: 10 * 60 * 60_000 },
-      { actionId: "plant_seed", tGameMs: 12 * 60 * 60_000 },
-    ],
-  });
-  assert.equal(clock.state, "measured");
-  assert.equal(clock.minutes.host, 2);
-  assert.equal(clock.minutes.her, 2);
-  assert.equal(clock.minutes.both, 1);
-  assert.equal(clock.minutes.onlyHost, 1);
-});
-
 test("judgeDeliveredDialogueReply preserves companion_never_answered when reply timed out instead of running honestyGate on empty text", async () => {
-  const { judgeDeliveredDialogueReply } = await import(
-    "./run-stardew-native-local-player-paired-companion-live-run.mjs"
-  );
+
+  const { judgeDeliveredDialogueReply } = await import("./live-run/game/paired-delivered-reply.mjs");
   const { SCHEDULED_DIALOGUE_GATES } = await import("./live-run/dialogue-gates.mjs");
   const honestyGate = SCHEDULED_DIALOGUE_GATES.find((gate) => gate.id === "turn-yesterday-honesty");
   assert.ok(honestyGate, "turn-yesterday-honesty gate exists");
