@@ -680,6 +680,13 @@ export async function main(argv) {
           loopResult: runnerReport.kind === "loop" ? runnerReport.report : null,
         });
   const { state } = verdict;
+  // THE MOD'S OWN AUTHORITY LINES ARE PART OF THE VERDICT. Read here, beside the report, so a node that fell into
+  // `RecoveryRequired` mid-run cannot be invisible behind a day report that only knows how many tiles were sown.
+  report.runtimeAuthority = readRuntimeAuthority(readCapturedModLog(traceRoot));
+  if (state === "passed" && report.runtimeAuthority.verdict === "failed") {
+    report.state = "failed";
+    report.reasonCode = `runtime_recovery_required:${String(report.runtimeAuthority.terminalRejectedByAuthority)}`;
+  }
 
   const report = {
     schemaVersion: 1,
@@ -748,6 +755,45 @@ export async function main(argv) {
  */
 function countAuthorityLines(text) {
   return (text.match(/\[GameBuddy-authority\]/g) ?? []).length;
+}
+
+/** The Mod log this run captured, as text, or "" when it captured none. */
+function readCapturedModLog(traceRoot) {
+  const captured = join(traceRoot, "smapi", "mod.log");
+  const fallback = join(traceRoot, "mod.log");
+  const path = [captured, fallback].find((candidate) => existsSync(candidate)) ?? null;
+  if (path === null) return "";
+  try {
+    return decodeConsoleLog(readFileSync(path));
+  } catch {
+    return "";
+  }
+}
+
+/**
+ * WHAT THE MOD SAID ABOUT ITS OWN PROGRAM AUTHORITY WHILE THE RUN WAS GOING.
+ *
+ * <p>
+ * The startup marker (`open_status=RecoveryRequired`) is a bad journal being opened. A COMPLETED WALK falling into
+ * `RecoveryRequired` mid-run is a different event and was invisible: `multiplayer-loop-cf5a22e4` walked to the grocery and
+ * the blacksmith, both receipts `Succeeded`, and both nodes immediately answered `terminal_rejected_by_authority` - the
+ * companion then idled for three minutes and the day report only said `25/60`. Nothing counted it, because the old
+ * recovery check read the startup line alone.
+ *
+ * <p>
+ * Zero tolerance, and it is a count rather than a boolean so a reader sees whether one node fell or forty did.
+ */
+export function readRuntimeAuthority(text) {
+  if (typeof text !== "string" || text.length === 0)
+    return Object.freeze({ examined: 0, openRecoveryRequired: 0, terminalRejectedByAuthority: 0, verdict: "not_measured" });
+  const openRecoveryRequired = (text.match(/open_status=RecoveryRequired/g) ?? []).length;
+  const terminalRejectedByAuthority = (text.match(/terminal_rejected_by_authority/g) ?? []).length;
+  return Object.freeze({
+    examined: countAuthorityLines(text),
+    openRecoveryRequired,
+    terminalRejectedByAuthority,
+    verdict: terminalRejectedByAuthority > 0 ? "failed" : "passed",
+  });
 }
 
 /** The driver writes the Mod's console as UTF-16LE; a UTF-8 read of it finds nothing and would report a false zero. */

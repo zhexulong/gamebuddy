@@ -12,6 +12,7 @@ import {
   parseLoopArgs,
   parseLoopResult,
   readRunnerReport,
+  readRuntimeAuthority,
   restoreCleanPairedFixtureSave,
 } from "./run-stardew-multiplayer-live-loop.mjs";
 
@@ -510,4 +511,23 @@ test("a_run_that_failed_for_its_day_names_the_day_and_not_the_slice_that_only_co
     "paired_slice_failed:day_purpose_not_achieved:1:not_achieved:task_purpose_not_achieved",
     "the day's own reason leads; the slice that could not measure is not the cause",
   );
+});
+
+test("a node that fell into RecoveryRequired mid-run is counted, and a quiet log is a real zero", () => {
+  // `multiplayer-loop-cf5a22e4`: `plan_245` walked to the grocery and `plan_249` to the blacksmith, both receipts
+  // `Succeeded`, and both nodes immediately answered `terminal_rejected_by_authority` - three minutes of a dead body behind
+  // a day report that only said `25/60`. The old recovery check read the STARTUP line alone, so a mid-run fall was invisible.
+  const fell = readRuntimeAuthority(
+    "[GameBuddy-authority] node=plan_245 terminal_rejected_by_authority\n" +
+      "[GameBuddy-authority] node=plan_249 terminal_rejected_by_authority",
+  );
+  assert.equal(fell.verdict, "failed");
+  assert.equal(fell.terminalRejectedByAuthority, 2);
+  assert.equal(fell.examined, 2);
+  // A run whose authority never complained is a count of zero, not a missing reading.
+  const quiet = readRuntimeAuthority("[GameBuddy-authority] open_status=Opened");
+  assert.equal(quiet.verdict, "passed");
+  assert.equal(quiet.terminalRejectedByAuthority, 0);
+  // No log at all measured nothing, and must not read as a pass.
+  assert.equal(readRuntimeAuthority("").verdict, "not_measured");
 });
