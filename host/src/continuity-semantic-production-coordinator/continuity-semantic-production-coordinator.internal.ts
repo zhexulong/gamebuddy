@@ -1,6 +1,15 @@
 import { createHash, createHmac, randomBytes, randomUUID } from "node:crypto";
 import { assertNever } from "../assert-never.js";
 import type { ChatLifecycleStatus } from "../chat-lifecycle-statuses.generated.js";
+import {
+  freezeFacts,
+  freezeOwner,
+  freezeWorld,
+  sameAttemptOwner,
+  validGameOwner,
+  validGameWorld,
+  validId,
+} from "./coordinator-game-facts.internal.js";
 import { TERMINAL_TURN_STATES, type ChatTurnTerminalState } from "../chat-turn-terminal-states.generated.js";
 import { type CompanionInterruption, createCompanionInterruption } from "../companion-interruption.js";
 import {
@@ -1882,11 +1891,7 @@ export async function stopMountedChatPresentationEpoch(
       record.attemptBinding !== undefined &&
       ledger.attempt.selectionGeneration === record.selectionGeneration &&
       ledger.attempt.runtimeBindingDigest === record.attemptBinding.runtimeBindingDigest &&
-      ledger.attempt.runtimeOwner.ownerToken === record.attemptBinding.runtimeOwner.ownerToken &&
-      ledger.attempt.runtimeOwner.runtimeInstanceId === record.attemptBinding.runtimeOwner.runtimeInstanceId &&
-      ledger.attempt.runtimeOwner.ownerPid === record.attemptBinding.runtimeOwner.ownerPid &&
-      ledger.attempt.runtimeOwner.ownerProcessStartIdentity ===
-        record.attemptBinding.runtimeOwner.ownerProcessStartIdentity
+      sameAttemptOwner(ledger.attempt.runtimeOwner, record.attemptBinding.runtimeOwner)
     )
       return ledger;
     throw error;
@@ -1945,10 +1950,7 @@ export async function stopMountedChatPresentationEpoch(
       ledger.attempt.generation !== 1 ||
       ledger.attempt.selectionGeneration !== record.selectionGeneration ||
       ledger.attempt.runtimeBindingDigest !== binding.runtimeBindingDigest ||
-      ledger.attempt.runtimeOwner.ownerToken !== binding.runtimeOwner.ownerToken ||
-      ledger.attempt.runtimeOwner.runtimeInstanceId !== binding.runtimeOwner.runtimeInstanceId ||
-      ledger.attempt.runtimeOwner.ownerPid !== binding.runtimeOwner.ownerPid ||
-      ledger.attempt.runtimeOwner.ownerProcessStartIdentity !== binding.runtimeOwner.ownerProcessStartIdentity
+      !sameAttemptOwner(ledger.attempt.runtimeOwner, binding.runtimeOwner)
     )
       throw new SemanticProductionCoordinatorError("semantic_chat_runtime_p5_presentation_epoch_unavailable");
 
@@ -4566,15 +4568,15 @@ function createKnownGameAuthority(
         const admission = provision.store.readGameAdmission();
         const request = Object.freeze({
           principal: provision.principal,
-          operationId: gameId(),
-          requestId: gameId(),
+          operationId: randomUUID(),
+          requestId: randomUUID(),
           kind: "enter" as const,
-          gameSessionId: gameId(),
+          gameSessionId: randomUUID(),
 
           world: freezeWorld(facts.world),
           bindingDigest: facts.bindingDigest,
           owner: freezeOwner(facts.owner),
-          deadlineAtMs: gameDeadline(),
+          deadlineAtMs: Date.now() + 30_000,
           expected: admission.vector,
         });
         const outcome = provision.store.prepareGame(request);
@@ -4628,15 +4630,15 @@ function createKnownGameAuthority(
         if (existing) return existing;
         const request = Object.freeze({
           principal: provision.principal,
-          operationId: gameId(),
-          requestId: gameId(),
+          operationId: randomUUID(),
+          requestId: randomUUID(),
           kind: "close" as const,
           gameSessionId: record.gameSessionId,
 
           world: record.facts.world,
           bindingDigest: record.facts.bindingDigest,
           owner: record.facts.owner,
-          deadlineAtMs: gameDeadline(),
+          deadlineAtMs: Date.now() + 30_000,
           expected: record.vector,
         });
         const outcome = provision.store.prepareGame(request);
@@ -5333,12 +5335,6 @@ function recoveryReceipt(target: ProductionGameRecoveryTarget) {
     occurredAtMs: Date.now(),
   });
 }
-function gameId(): string {
-  return randomUUID();
-}
-function gameDeadline(): number {
-  return Date.now() + 30_000;
-}
 function assertGameFacts(value: unknown): asserts value is GameEffectFacts {
   if (
     !value ||
@@ -5351,51 +5347,6 @@ function assertGameFacts(value: unknown): asserts value is GameEffectFacts {
     !validGameOwner((value as GameEffectFacts).owner)
   )
     throw new SemanticProductionCoordinatorError("semantic_game_effect_facts_rejected");
-}
-function validGameWorld(value: unknown): value is ProductionGameWorld {
-  return (
-    !!value &&
-    typeof value === "object" &&
-    Object.getPrototypeOf(value) === Object.prototype &&
-    Object.keys(value).length === 3 &&
-    validId((value as ProductionGameWorld).integrationId) &&
-    validId((value as ProductionGameWorld).saveId) &&
-    validId((value as ProductionGameWorld).worldId)
-  );
-}
-function validGameOwner(value: unknown): value is ProductionGameOwner {
-  return (
-    !!value &&
-    typeof value === "object" &&
-    Object.getPrototypeOf(value) === Object.prototype &&
-    Object.keys(value).length === 4 &&
-    validId((value as ProductionGameOwner).ownerToken) &&
-    validId((value as ProductionGameOwner).runtimeInstanceId) &&
-    Number.isSafeInteger((value as ProductionGameOwner).ownerPid) &&
-    (value as ProductionGameOwner).ownerPid > 0 &&
-    validId((value as ProductionGameOwner).ownerProcessStartIdentity)
-  );
-}
-function validId(value: unknown): value is string {
-  return typeof value === "string" && /^[A-Za-z0-9_-]{1,128}$/.test(value);
-}
-function freezeWorld(value: ProductionGameWorld): ProductionGameWorld {
-  return Object.freeze({ integrationId: value.integrationId, saveId: value.saveId, worldId: value.worldId });
-}
-function freezeOwner(value: ProductionGameOwner): ProductionGameOwner {
-  return Object.freeze({
-    ownerToken: value.ownerToken,
-    runtimeInstanceId: value.runtimeInstanceId,
-    ownerPid: value.ownerPid,
-    ownerProcessStartIdentity: value.ownerProcessStartIdentity,
-  });
-}
-function freezeFacts(value: GameEffectFacts): GameEffectFacts {
-  return Object.freeze({
-    world: freezeWorld(value.world),
-    bindingDigest: value.bindingDigest,
-    owner: freezeOwner(value.owner),
-  });
 }
 function requireLiveGame(value: unknown): Readonly<{
   operationId: string;

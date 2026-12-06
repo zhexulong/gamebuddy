@@ -1,5 +1,12 @@
 import { randomUUID } from "node:crypto";
 import { assertNever } from "./assert-never.js";
+import {
+  factContentIdentity,
+  readingClockOrdinal,
+  readingContentIdentity,
+  readingIsOlderThan,
+} from "./event-pump-reading-identity.js";
+export { factContentIdentity, readingClockOrdinal, readingContentIdentity, readingIsOlderThan };
 
 import type { EnvironmentFactsRecordPort } from "./environment-facts-record.js";
 import { isTerminalExecutionState } from "./execution-correlation-ledger.js";
@@ -6269,60 +6276,6 @@ function factSlotKey(fact: WorldFact): string {
 }
 
 /**
- * What a fact TELLS the model, as a comparable string.
- *
- * The per-observation counters are excluded, because they advance on every publish of an unchanged state: the
- * Mod mints a fresh wire message id and a fresh revision for each receipt it publishes, and each body trace
- * carries the game tick it was sampled at. Counting those as content is exactly the defect - a body standing
- * still on `64,15` re-observed forty times would read as forty facts.
- *
- * The PROVENANCE ids go with them, for the same reason and one step further: `eventId`, `sourceEventId` and
- * `correlationId` are minted per publish, so a settlement re-read from the journal arrives as a "new" event carrying the
- * same statement - which is how `round46b` opened a turn at 07:30:43 to say what the 07:28:19 turn had already said.
- * Identity is about the statement, not the envelope that carried it.
- *
- * Everything else is content: the kind, the state, the reason, the location, the tile, the active execution and
- * its phase. A change in any of them is a change the model has not been told.
- *
- * The ORDER of the members is not content, and the fact's `payload` is the parsed frame the Mod sent, so its member
- * order is the Mod's byte layout rather than anything she was told: two frames carrying ONE statement in two layouts
- * have to be one identity here, or a re-serialised payload opens a turn to repeat what she already had.
- */
-export function factContentIdentity(fact: WorldFact): string {
-  const {
-    eventId: _eventId,
-    sourceEventId: _sourceEventId,
-    correlationId: _correlationId,
-    occurredAtMs: _occurredAtMs,
-    ...stable
-  } = fact;
-  return canonicalFactJson(stable);
-}
-
-/**
- * What a READING says, as a comparable string: the snapshot's own payload, canonically ordered.
- *
- * <p>
- * The reading's content is its PAYLOAD - the clock, the day, the weather, the location, the tile, the body, the
- * neighbourhood and the target families, which is exactly what `fact-brief.ts` renders into the block. The envelope is
- * not content: `observedTick` advances on every publish, `occurredAtMs` and the provenance ids are minted per frame, and
- * `revision` is the Mod's action-echo counter (`farmhandexecutioncontroller.cs:1779`). `canonicalFactJson` already drops
- * `revision` and `tick` at every depth, so a payload that was re-published under a new revision and a new tick has the
- * same identity here - which is what makes "she has already read this" answerable without trusting either number.
- * </p>
- *
- * <p>
- * ONE spelling, used by the two questions that are really one: is the block's header allowed to say `本轮无新观察`
- * (`#worldStateReading`), and has the probe budget for this reading been spent (`#worldStateRefreshFor`, beside the second
- * key `AUTO_OBSERVE_REARM.worldMoved`). The third
- * question this used to answer - does the reading open a turn - is gone with the opener: a reading is standing state.
- * </p>
- */
-export function readingContentIdentity(fact: WorldFact): string {
-  return canonicalFactJson(fact.payload);
-}
-
-/**
  * A delivery's text with its `<world-state>` block removed, for the one delivery that must not state a reading.
  *
  * <p>
@@ -6342,101 +6295,6 @@ export function readingContentIdentity(fact: WorldFact): string {
  */
 function withoutWorldStateBlock(text: string): string {
   return text.replace(/<world-state>\n?[\s\S]*?<\/world-state>\n?/gu, "").trimEnd();
-}
-
-/**
- * Where a reading sits in the world's own day: the game date and the minute of it, as one ordinal.
- *
- * <p>
- * WHY A READING NEEDS A CURRENCY OF ITS OWN. `revision` is the Mod's ACTION-TRANSACTION counter
- * (`farmhandexecutioncontroller.cs:1779`): it is minted when a handler is dispatched or a receipt is published, and it does
- * NOT move when the world does. So two observations of one farm an hour apart both carry `revision 46`, and the pump's
- * guard - which compared `fact.revision < previous.revision` - could not tell which of the two pictures was the newer one.
- * Measured 2026-11-18 (`round76`): `世界（revision 46，刚刚更新）` printed FOUR times from 07:20 while the clock walked to
- * 08:20, each time labelled "just updated", and an equal-revision reading with older content replaced the newer one in
- * `#lastSnapshot`. That is a stale world wearing the word "current" - the same class as a bag count frozen after planting.
- * </p>
- * <p>
- * WHY THE GAME CLOCK IS THE CURRENCY THAT CANNOT GO BACKWARDS. Within one save the clock only advances: it runs
- * `06:00 -> 26:00` and then the day advances and the clock restarts at `06:00`, so the DAY is the monotone half and the
- * minute is the tie-break inside it - never the other way round. That ordering is the product's own (`formatGameClock`
- * renders the same day and the same late-night wrap), and it is a fact the Mod reads straight off `Game1` rather than a
- * number any layer of this Host mints, so no counter inside the Host can move it.
- * </p>
- * <p>
- * `undefined` is NO CLAIM: the world-not-ready snapshot publishes zeroes, and a currency that read `0` as "older than
- * everything" would refuse the reading that says the world is gone. A comparison without a currency on both sides falls
- * back to the counter it replaces, which is the behaviour that shipped before this function existed.
- * </p>
- */
-export function readingClockOrdinal(payload: unknown): number | undefined {
-  if (payload === null || typeof payload !== "object") return undefined;
-  const record = payload as Readonly<Record<string, unknown>>;
-  const day = record.dayOfMonth;
-  const season = record.seasonIndex;
-  const year = record.year;
-  const minutes = record.timeOfDay;
-  if (
-    typeof day !== "number" ||
-    typeof season !== "number" ||
-    typeof year !== "number" ||
-    typeof minutes !== "number" ||
-    !Number.isFinite(day) ||
-    !Number.isFinite(season) ||
-    !Number.isFinite(year) ||
-    !Number.isFinite(minutes) ||
-    day < 1 ||
-    season < 0 ||
-    year < 1 ||
-    minutes < 0
-  )
-    return undefined;
-  // 3000 is above the clock's own maximum (26:00 = 2600), so a minute can never borrow into the next day.
-  const absoluteDay = ((year - 1) * 4 + season) * 28 + (day - 1);
-  return absoluteDay * 3000 + minutes;
-}
-
-/**
- * Whether `next` describes an OLDER world than `previous`, in the reading's own currency first and the counter second.
- *
- * The equality case is the defect this exists for: equal revisions with an older clock is a reading from before the one
- * already held, and it must not replace it. Equal clocks fall through to the revision, so a warp or an action inside one
- * clock minute is still ordered the way it always was.
- */
-export function readingIsOlderThan(next: WorldFact, previous: WorldFact): boolean {
-  const nextClock = readingClockOrdinal(next.payload);
-  const previousClock = readingClockOrdinal(previous.payload);
-  if (nextClock !== undefined && previousClock !== undefined && nextClock !== previousClock)
-    return nextClock < previousClock;
-  return next.revision < previous.revision;
-}
-
-/**
- * The statement a fact makes, as one string, with the member order decided HERE rather than inherited from the frame.
- *
- * <p>
- * `JSON.stringify` writes an object's members in insertion order - which for a parsed payload is whichever order the
- * producer's compiler laid the record out in. An identity computed over that is an identity of the ENCODING: the same
- * settlement published by two builds, or by one build whose record was reordered, reads as two facts, and the pump
- * pays a provider turn to say the second one. Measured 2026-11-11: the Mod's own snapshot gate failed on the same
- * twelve thousand values laid out differently, `targetId` moved from the front of its row to the back.
- * </p>
- * <p>
- * Members are therefore ordered by ordinal name at every depth. Arrays keep their order: a list of rows is a sequence
- * the producer arranged, and reordering it is a different statement.
- * </p>
- */
-function canonicalFactJson(value: unknown): string {
-  if (value === null || typeof value !== "object") return JSON.stringify(value) ?? "null";
-  if (Array.isArray(value)) return `[${value.map((entry) => canonicalFactJson(entry)).join(",")}]`;
-  const members: string[] = [];
-  for (const key of Object.keys(value as Readonly<Record<string, unknown>>).sort()) {
-    if (key === "tick" || key === "revision") continue;
-    const member = (value as Readonly<Record<string, unknown>>)[key];
-    if (member === undefined) continue;
-    members.push(`${JSON.stringify(key)}:${canonicalFactJson(member)}`);
-  }
-  return `{${members.join(",")}}`;
 }
 
 /**

@@ -1,7 +1,12 @@
 import { createHash } from "node:crypto";
 import { createContext, runInContext } from "node:vm";
-import { assertNever } from "./assert-never.js";
 import { isExpressionOnlyAction } from "./action-registry.js";
+import {
+  planArgumentFieldWords,
+  planArgumentSource,
+  planNameWords,
+  planReceivedValue,
+} from "./body-program-argument-diagnostics.js";
 import {
   footprintTiles,
   type PackingResult,
@@ -960,29 +965,7 @@ const PLAN_CLOSED_ARGUMENT_SHAPES: Readonly<Record<string, PlanClosedArgumentSha
   }),
 });
 
-/** How many keys of an object argument a refusal quotes back, so a wide record cannot spend the answer on its own shape. */
-const PLAN_RECEIVED_MAX_KEYS = 6;
-
-/** How many rows of one family are sampled when deriving the fields it publishes. */
-const PLAN_SOURCE_ROWS_SAMPLED = 4;
-
-/** How many field paths one family may contribute, so a wide record cannot spend a refusal on its own shape. */
-const PLAN_SOURCE_MAX_FIELDS = 24;
-
-/**
- * How much of a field name and an argument name must agree before the field counts as the same fact.
- *
- * `expectedQualifiedItemId` -> `qualifiedItemId` scores 1.0 and -> `qualifiedHarvestItemId` scores 0.75 (they share
- * qualified/item/id, which is why `harvest_crop`'s own row field is found), while `expectedTargetId` ->
- * `qualifiedItemId` scores 0.33 and must NOT match: naming an item id as the source of a target id is worse than
- * naming nothing, because it is the one answer a model will believe.
- */
-const PLAN_SOURCE_MATCH_FLOOR = 0.6;
-
-/** How much of a value the script passed is quoted back in a refusal, in code points so a bound cannot split a character. */
-const PLAN_REASON_VALUE_CHARS = 24;
-
-/** How many actions one unknown-argument refusal names when the name it refused IS declared somewhere else. */
+/** How many actions one unknown-argument refusal names when the name it refused is declared elsewhere. */
 const PLAN_ARGUMENT_OWNERS_LISTED = 3;
 
 /**
@@ -2935,228 +2918,6 @@ function planArgumentExpectation(declaration: PlanArgumentShape): string {
   return kind;
 }
 
-/** One row family the snapshot publishes: its name, the field paths its rows carry, and how many rows it holds. */
-type PlanSnapshotRowFamily = Readonly<{ name: string; fields: readonly string[]; rows: number }>;
-
-/**
- * The row families the snapshot currently publishes, with the field paths each one carries.
- *
- * Read from the LIVE snapshot, never from a table in this file, because the only answer a refusal can be held to is one
- * about the object the script was handed. One nesting level is followed (`chests[].items[].qualifiedItemId`), which is
- * where the container families keep the item id `chest_store` asks for; the depth stops there because a second level is
- * a different action's question.
- */
-function planSnapshotRowFamilies(snapshot: Snapshot): readonly PlanSnapshotRowFamily[] {
-  const families: PlanSnapshotRowFamily[] = [];
-  for (const [name, value] of Object.entries(snapshot as Readonly<Record<string, unknown>>)) {
-    if (!Array.isArray(value) || value.length === 0) continue;
-    const fields = new Set<string>();
-    for (const row of value.slice(0, PLAN_SOURCE_ROWS_SAMPLED)) {
-      if (!isRecord(row)) continue;
-      for (const [field, fieldValue] of Object.entries(row)) {
-        if (fields.size >= PLAN_SOURCE_MAX_FIELDS) break;
-        fields.add(field);
-        if (!Array.isArray(fieldValue)) continue;
-        const nested = fieldValue.find((entry) => isRecord(entry));
-        if (!isRecord(nested)) continue;
-        for (const nestedField of Object.keys(nested)) fields.add(`${field}[].${nestedField}`);
-      }
-    }
-    if (fields.size > 0)
-      families.push(Object.freeze({ name, fields: Object.freeze([...fields].sort()), rows: value.length }));
-  }
-  return families;
-}
-
-/** `qualifiedItemId` -> [qualified, item, id]. Both argument names and field names split the same way. */
-function planNameWords(name: string): readonly string[] {
-  return name
-    .replaceAll("[]", ".")
-    .split(/(?=[A-Z])|[._]/u)
-    .map((word) => word.toLowerCase())
-    .filter((word) => word.length > 0);
-}
-
-/** `expected` is the caller's word for "this is my assertion", not part of the fact it names. */
-function planArgumentFieldWords(argumentName: string): readonly string[] {
-  const words = planNameWords(argumentName);
-  return words[0] === "expected" ? words.slice(1) : words;
-}
-
-/** How much of a field name and an argument name agree: shared words over the words either one has. */
-function planFieldMatch(field: string, words: readonly string[]): number {
-  if (words.length === 0) return 0;
-  const fieldWords = planNameWords(field);
-  if (fieldWords.length === 0) return 0;
-  let shared = 0;
-  for (const word of words) if (fieldWords.includes(word)) shared += 1;
-  return shared === 0 ? 0 : shared / (words.length + fieldWords.length - shared);
-}
-
-/** Whether a field path IS the fact the argument names, word for word (`expectedTargetId` -> `targetId`). */
-function planFieldIsTheArgument(field: string, words: readonly string[]): boolean {
-  return planNameWords(field).join(" ") === words.join(" ");
-}
-
-/**
- * The row families of this snapshot, ordered by how much of THIS action they answer.
- *
- * A family scores one point for every argument the action declares that it publishes a field for, so `harvest_crop`
- * ranks `harvestTargets` (x, y, targetId and - under a name of its own - `qualifiedHarvestItemId`) level with
- * `forageTargets` and then wins on the next key: the family whose NAME shares a word with the action id
- * (`pickup_item` -> `itemTargets` rather than `forageTargets`, `harvest_crop` -> `harvestTargets` rather than
- * `forageTargets`, which carries the same four field names). Ties then go to the larger family, then alphabetically, so
- * the answer is a function of the input and never of iteration order. HOW WELL a field matches decides which field of
- * the chosen family is named (exact before approximate), never which family is the action's own.
- */
-function planRowFamiliesFor(action: PublishedPlanAction, snapshot: Snapshot): readonly PlanSnapshotRowFamily[] {
-  const actionWords = planNameWords(action.actionId);
-  return planSnapshotRowFamilies(snapshot)
-    .map((family) => {
-      let answered = 0;
-      for (const argument of action.arguments) {
-        const words = planArgumentFieldWords(argument.name);
-        const best = Math.max(0, ...family.fields.map((field) => planFieldMatch(field, words)));
-        if (best >= PLAN_SOURCE_MATCH_FLOOR) answered += 1;
-      }
-      const named = planNameWords(family.name).filter((word) => actionWords.includes(word)).length;
-      return { family, answered, named };
-    })
-    .sort(
-      (left, right) =>
-        right.answered - left.answered ||
-        right.named - left.named ||
-        right.family.rows - left.family.rows ||
-        left.family.name.localeCompare(right.family.name),
-    )
-    .map((entry) => entry.family);
-}
-
-/** Whether this action names a TARGET at all, which is what decides where its tile coordinates are published. */
-function planNamesATarget(action: PublishedPlanAction): boolean {
-  return action.arguments.some((argument) => planArgumentFieldWords(argument.name).at(-1) === "id");
-}
-
-/** A one-level path into the snapshot that ends in the fact an argument names (`snapshot.tile.x`), if there is one. */
-function planSnapshotScalarPath(snapshot: Snapshot, argumentWords: readonly string[]): string | undefined {
-  for (const [name, value] of Object.entries(snapshot as Readonly<Record<string, unknown>>)) {
-    if (isRecord(value)) {
-      for (const field of Object.keys(value))
-        if (planFieldIsTheArgument(field, argumentWords)) return `snapshot.${name}.${field}`;
-      continue;
-    }
-    if (Array.isArray(value)) continue;
-    if (planFieldIsTheArgument(name, argumentWords)) return `snapshot.${name}`;
-  }
-  return undefined;
-}
-
-/**
- * The families to read a value from, with the family the SURFACE declares for this action first.
- *
- * The declaration is the Mod's own answer to "which family supplies this action's targets", so it outranks this
- * file's scoring: `talk_to_npc` declares `npcRelationshipTargets`, and the scoring handed back `forageTargets` instead -
- * a family that publishes a field of the same name and has nothing to do with villagers.
- *
- * The declared family is only a candidate when it published ROWS. `planSnapshotRowFamilies` never lists an empty family,
- * and an empty one cannot be read from, so a family the bounded `Discover*` left empty falls through to the populated
- * family that publishes the same id - `villagerWhereabouts`, whose rows carry `targetId` for exactly this reason.
- */
-function planDeclaredFamilyFirst(
-  action: PublishedPlanAction,
-  families: readonly PlanSnapshotRowFamily[],
-): readonly PlanSnapshotRowFamily[] {
-  if (action.targetFamily === null) return families;
-  const declared = families.filter((family) => family.name === action.targetFamily);
-  if (declared.length === 0) return families;
-  return [...declared, ...families.filter((family) => family.name !== action.targetFamily)];
-}
-
-/**
- * WHERE the value for one argument is published - the third part of every argument refusal's answer.
- *
- * Measured 2026-10-31 (`round18`): 9 of 66 plans were refused for reasons the model could not have known, and the five
- * worst were `pickup_forage` scene bindings the model hand-wrote because the refusal named a field and nothing else. The
- * old answer to `pickup_item` omitting `expectedQualifiedItemId` said exactly what the model had failed at and not where to
- * look; this is the "where to look", derived from the snapshot the script was actually handed, or the name of the
- * read-only action whose answer carries it when the snapshot carries it at all.
- */
-function planArgumentSource(action: PublishedPlanAction, snapshot: Snapshot, argumentName: string): string {
-  const declaration = action.arguments.find((argument) => argument.name === argumentName);
-  // A destination is not a snapshot fact: the selector copies a label (or an opaque ref) out of `find_destination`'s
-  // answer, and no snapshot family publishes one.
-  if (declaration?.type === "destination_selector") return DESTINATION_DISCOVERY_ACTION_ID;
-  // A tile coordinate on an action that names no target is the actor's own tile: there is no row to read, and
-  // `tile.x`/`tile.y` are the one coordinate pair every usable snapshot publishes.
-  if ((argumentName === "x" || argumentName === "y") && !planNamesATarget(action))
-    return `snapshot.tile.${argumentName}`;
-  const words = planArgumentFieldWords(argumentName);
-  const families = planDeclaredFamilyFirst(action, planRowFamiliesFor(action, snapshot));
-  // The action's OWN family first, and only then the others: a field name that differs by a word inside the family the
-  // action is about (`harvestTargets[].qualifiedHarvestItemId` for `expectedQualifiedItemId`) is a better answer than an
-  // exact name in a family the action is not about (`forageTargets[].qualifiedItemId`), because the second points at rows
-  // the plan is not allowed to harvest. Within one family, exact beats approximate.
-  for (const family of families) {
-    const exact = family.fields.find((candidate) => planFieldIsTheArgument(candidate, words));
-    if (exact !== undefined) return `snapshot.${family.name}[].${exact}`;
-    const approximate = family.fields.find((candidate) => planFieldMatch(candidate, words) >= PLAN_SOURCE_MATCH_FLOOR);
-    if (approximate !== undefined) return `snapshot.${family.name}[].${approximate}`;
-  }
-  return planSnapshotScalarPath(snapshot, words) ?? "not_in_snapshot";
-}
-
-/**
- * What the script ACTUALLY passed, in one bounded word.
- *
- * `travel({ x: 12.5 })` was refused `argument_not_canonical:travel.x` and nothing said the value was a float: the model
- * could not tell a rounding slip from a wrong field, from the wrong action. So the value is named - bounded to one line
- * and stripped of invisible characters, which is what keeps a value the model wrote from forging a log line or spending
- * the turn's context - but it is named rather than described, which is the half this answer used to lose.
- */
-function planReceivedValue(value: unknown): string {
-  if (value === null) return "null";
-  if (Array.isArray(value)) return "array";
-  const valueType = typeof value;
-  switch (valueType) {
-    case "number":
-      return `number(${planBoundedReasonText(String(value))})`;
-    case "string":
-      return `string(${planBoundedReasonText(value as string)})`;
-    case "boolean":
-      return `boolean(${String(value)})`;
-    case "object": {
-      // WHICH KEYS, because `object` answered nothing: the object `find_destination` hands back was refused by a word that
-      // names neither the arm it carried nor the key the door wanted, so the one correction worth making was invisible.
-      const keys = Object.keys(value as Readonly<Record<string, unknown>>)
-        .slice(0, PLAN_RECEIVED_MAX_KEYS)
-        .map((key) => planBoundedReasonText(key))
-        .sort()
-        .join(",");
-      return keys.length === 0 ? "object{}" : `object{${keys}}`;
-    }
-    case "undefined":
-      return "missing";
-    case "bigint":
-    case "symbol":
-    case "function":
-      return valueType;
-    default:
-      return assertNever(valueType);
-  }
-}
-
-function planBoundedReasonText(value: string): string {
-  // IT KEPT PRINTABLE ASCII ONLY, so `皮埃尔的杂货店` was deleted character by character and the refusal said
-  // `got:string()` - the same words as a value she never sent (measured `round75`). A value is quoted in the language it
-  // was written in. INVISIBLE characters are still dropped: they cannot be read, and a right-to-left override inside a log
-  // line can make a refusal say something nobody wrote. `<empty>` and `<invisible>` are facts about the ARGUMENT, kept
-  // apart from each other and from a formatter that produced nothing.
-  const readable = value.replace(/[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/gu, "");
-  if (readable.length === 0) return value.length === 0 ? "<empty>" : `<invisible ${String([...value].length)}>`;
-  const points = [...readable];
-  return points.length > PLAN_REASON_VALUE_CHARS ? `${points.slice(0, PLAN_REASON_VALUE_CHARS).join("")}...` : readable;
-}
-
 /**
  * Refuses a call carrying an argument this action does not declare.
  *
@@ -4390,7 +4151,7 @@ function emitPlanStep(
     // carries the whole set beside it.
     const first = missing[0]!;
     rejectPlanCall(
-      `plan_script_missing_argument:${action.actionId}.${first.name}:${planArgumentExpectation(first)}:${planArgumentSource(action, snapshot, first.name)}`,
+      `plan_script_missing_argument:${action.actionId}.${first.name}:${planArgumentExpectation(first)}:${planArgumentSource(action, snapshot, first.name, DESTINATION_DISCOVERY_ACTION_ID)}`,
       state,
       requirement,
       Object.freeze(missing.map((declaration) => declaration.name)),
@@ -4403,7 +4164,7 @@ function emitPlanStep(
     const value = canonicalPlanArgument(declaration, supplied[name]);
     if (value === undefined) {
       const expects = planArgumentExpectation(declaration);
-      const from = planArgumentSource(action, snapshot, name);
+      const from = planArgumentSource(action, snapshot, name, DESTINATION_DISCOVERY_ACTION_ID);
       const received = planReceivedValue(supplied[name]);
       rejectPlanCall(
         `plan_script_argument_not_canonical:${argumentPath}:${expects}:${from}:got:${received}`,

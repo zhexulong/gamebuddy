@@ -5298,13 +5298,13 @@ function freezeState(state: ChatThreadState): ChatThreadState {
     messages: Object.freeze([...state.messages]),
     draft: freezeDraft(state.draft),
     turnLedger: state.turnLedger === null ? null : validateTurnLedger(state.turnLedger),
-    ...(state.currentTurnContextPlan === undefined
-      ? {}
-      : {
-          currentTurnContextPlan: validateAcceptedTurnAuthoredContextPlan(state.currentTurnContextPlan),
-        }),
+    ...optionalProp("currentTurnContextPlan", state.currentTurnContextPlan, validateAcceptedTurnAuthoredContextPlan),
     idempotency: Object.freeze(state.idempotency.map(validateIdempotency)),
   });
+}
+
+function optionalProp<K extends string, V>(key: K, value: V | undefined, freezeFn: (v: V) => V) {
+  return value === undefined ? {} : { [key]: freezeFn(value) };
 }
 
 function freezeThread(thread: ChatThread): ChatThread {
@@ -5320,26 +5320,18 @@ function freezeThread(thread: ChatThread): ChatThread {
     managementRevision: validateManagementRevision(thread.managementRevision),
     ...(trashRestoreStatus === undefined ? {} : { trashRestoreStatus }),
     stableArtifactBindings: freezeStableArtifactBindings(thread.stableArtifactBindings ?? []),
-    ...(thread.companionWorldBookBinding === undefined
-      ? {}
-      : {
-          companionWorldBookBinding: freezeCompanionWorldBookBinding(thread.companionWorldBookBinding),
-        }),
-    ...(thread.appliedCompanionWorldBookBinding === undefined
-      ? {}
-      : {
-          appliedCompanionWorldBookBinding: freezeCompanionWorldBookBinding(thread.appliedCompanionWorldBookBinding),
-        }),
-    ...(thread.managedWorldInfoBinding === undefined
-      ? {}
-      : {
-          managedWorldInfoBinding: freezeManagedWorldInfoBinding(thread.managedWorldInfoBinding),
-        }),
-    ...(thread.appliedManagedWorldInfoBinding === undefined
-      ? {}
-      : {
-          appliedManagedWorldInfoBinding: freezeManagedWorldInfoBinding(thread.appliedManagedWorldInfoBinding),
-        }),
+    ...optionalProp("companionWorldBookBinding", thread.companionWorldBookBinding, freezeCompanionWorldBookBinding),
+    ...optionalProp(
+      "appliedCompanionWorldBookBinding",
+      thread.appliedCompanionWorldBookBinding,
+      freezeCompanionWorldBookBinding,
+    ),
+    ...optionalProp("managedWorldInfoBinding", thread.managedWorldInfoBinding, freezeManagedWorldInfoBinding),
+    ...optionalProp(
+      "appliedManagedWorldInfoBinding",
+      thread.appliedManagedWorldInfoBinding,
+      freezeManagedWorldInfoBinding,
+    ),
     openingSelection:
       thread.openingSelection.kind === "blank"
         ? Object.freeze({ kind: "blank" })
