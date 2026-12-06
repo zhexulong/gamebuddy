@@ -310,6 +310,8 @@ export const L0_GATES = Object.freeze([
   // Every engine member the Mod reaches into is named by a test, because a Harmony target that stops existing disables a
   // feature inside a `try` and never crashes. This gate found three uncovered patches the day it was written.
   "gates/stardew/check-patched-engine-members-covered.mjs",
+  // Self-enforcing meta-gate over `gates/`: ensures gates parse ASTs or strip comments/strings safely, cover paired API surfaces, and avoid vacuous whole-tree text matches.
+  "gates/meta/check-gate-defensibility.mjs",
 ]);
 
 /**

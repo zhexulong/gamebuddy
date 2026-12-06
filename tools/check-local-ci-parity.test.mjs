@@ -126,7 +126,7 @@ test("a step naming the member's file covers it, and a YAML comment naming it do
 test("a gate the `gates` job derives is covered, through the same reading that runs it", () => {
   const reading = parity({
     scripts: { "check:new": "node tools/check-covered.mjs" },
-    workflowText: "      - run: node tools/check-ci-coverage.mjs --run",
+    workflowText: "      - run: node gates/meta/check-ci-coverage.mjs --run",
   });
   assert.equal(reading.covered.get("tools/check-covered.mjs"), "gates-job");
 });
@@ -280,7 +280,7 @@ test("a `local-only` row lands in its own bucket, not among the declared debt", 
 test("the buckets partition the population: nothing is counted twice and nothing is lost", () => {
   const reading = parity({
     scripts: { "check:covered": "node tools/check-covered.mjs" },
-    workflowText: "      - run: node tools/check-ci-coverage.mjs --run",
+    workflowText: "      - run: node gates/meta/check-ci-coverage.mjs --run",
     exemptions: [{ id: "tools/check-named.mjs", reason: "debt", detail: "measured elsewhere" }],
     members: members().filter((member) => member.kind === "gate"),
   });
@@ -327,7 +327,7 @@ test("this repository's own ladder: every member is in CI or declared, and each 
   assert.ok(report.ciOnly.length > 0);
   assert.equal(report.ciOnly.includes("prelive"), false);
   // The 15 gates the ladder runs that nothing named are the reason this population is file-shaped.
-  assert.ok(report.inCi.some((entry) => entry.startsWith("tools/check-stardew-observation-consumers.mjs:")));
+  assert.ok(report.inCi.some((entry) => entry.startsWith("gates/stardew/check-stardew-observation-consumers.mjs:")));
 });
 
 test("the report a caller reads carries the ladder as its population, so the reading says what it examined", () => {

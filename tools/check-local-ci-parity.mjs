@@ -123,19 +123,19 @@ export const SUITE_STEPS = Object.freeze([
  */
 export const EXEMPTIONS = Object.freeze([
   {
-    id: "tools/check-source-shape-readers.mjs",
+    id: "gates/arch/check-source-shape-readers.mjs",
     reason: "debt",
     detail:
       "measured red at HEAD on 2026-11-14: `every_match_reads_the_normalised_shape: failed (2 match(es) read the raw bytes)` over 136 matches and 543 reads · expires when it exits 0 and its `check:source-shape-readers` registration in tools/check-ci-coverage.mjs is deleted with it",
   },
   {
-    id: "tools/check-stardew-actor-admissibility.mjs",
+    id: "gates/stardew/check-stardew-actor-admissibility.mjs",
     reason: "environment",
     detail:
       "its population is the game's own source under ref/external/StardewValleyDecompiled - gitignored, so a hosted checkout reads nothing and the gate reports a skip rather than a comparison · expires when a checkout step supplies the tree (a mount, or a vendored slice) and the gate exits 0 there",
   },
   {
-    id: "tools/check-stardew-invented-gates.mjs",
+    id: "gates/stardew/check-stardew-invented-gates.mjs",
     reason: "environment",
     detail:
       "compares every numeric admission bound against the engine's own line in ref/external/StardewValleyDecompiled, which a hosted checkout has not got; it also has no `package.json` script, so `tools/check-ci-coverage.mjs`'s name-derived population cannot see it at all · expires when a checkout step supplies the tree and a gate script names it",
