@@ -2375,14 +2375,16 @@ export async function runPairedLiveRun({
         reasonCode: staged.reasonCode,
       },
     });
+    // S2'S SUBJECT IS ARMED THE MOMENT THE PLACEMENT IS CONFIRMED, not after S1's staging check: the container is a fact the
+    // placement record published, so whether S1 may judge anything has nothing to do with whether S2 has a world to contend
+    // over. It used to sit below the staging return, and a staging disagreement then made S2 answer
+    // `fixture_missing:chest_with_item` (measured `97dd39a8`) - a false statement about a fixture that was published.
+    pairedAnchors = placement.anchors;
     if (!staged.agreed) {
       print(fixtureGapLine("s1_staging", staged.reasonCode));
       return verdict("s1_attention", "not_measured", staged.reasonCode, { staging: staged });
     }
     const snapshot = staged.snapshot;
-    // S2'S SUBJECT IS ARMED HERE, NOT AFTER THE GATE BELOW: the container is a fact the placement record published, so
-    // whether S1 may judge anything has nothing to do with whether S2 has a world to contend over.
-    pairedAnchors = placement.anchors;
     const worldCheck = checkOpeningFarmOnce(snapshot);
     if (worldCheck !== null && !worldCheck.ok) {
       return verdict("s1_attention", "failed", worldCheck.reasonCode, { worldCheck });
