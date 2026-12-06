@@ -1585,7 +1585,6 @@ export function pairedDayTimelineOf(anchor, sharedChest = null) {
 const MORNING_LAUNCH_DELIVERY_WAIT_MS = 10_000;
 const STALL_WAKE_IDLE_MS = 45_000;
 const STALL_WAKE_COOLDOWN_MS = 90_000;
-const MAX_DAY_STALL_WAKES = 2;
 
 /**
  * WHEN THE PAIRED DAY STOPS BEING THE COMPANION'S TO WORK.
@@ -1612,7 +1611,10 @@ export function shouldSendPairedStallWake({ dayOf, hhmm, achieved, idleMs, coold
   if (!Number.isFinite(hhmm) || hhmm >= 2_000) return false;
   if (!Number.isFinite(idleMs) || idleMs < STALL_WAKE_IDLE_MS) return false;
   if (!Number.isFinite(cooldownElapsedMs) || cooldownElapsedMs < STALL_WAKE_COOLDOWN_MS) return false;
-  if ((wakeCount ?? 0) >= MAX_DAY_STALL_WAKES) return false;
+  // NO CAP ON HOW MANY TIMES THE WORLD MAY CALL HER BACK. The old rule was "two per day", and `b0d2d714` measured
+  // what that costs: after the second wake she idled 135 s with an unfinished day and nothing left able to reach her.
+  // A budget on nudges is a budget on the task, which the product rules forbid; the cooldown above is what keeps
+  // this from becoming noise.
   if (reading?.activeExecution != null) return false;
   return (reading?.actorDispositionKind ?? "idle") === "idle";
 }
@@ -2865,7 +2867,9 @@ export async function runPairedLiveRun({
       // crossing - counted by no day, so the strip read `0/60` while the receipts held 25 sown-and-tilled tiles.
       receiptMark: startMark,
       expectedActions: DAILY_TASK_ACTION_HINTS[taskId] ?? [],
-      accepted: purpose.state === "achieved",
+      // A DAY THAT WAS NEVER GIVEN A TASK HAS NO ACCEPTANCE: `null` says "not judged", where `false` would say she failed a
+      // task nobody spoke. Rotation runs are unchanged; a probe-only run (speakTheDaysTask false) lands here.
+      accepted: speakTheDaysTask ? purpose.state === "achieved" : null,
       purpose,
       actions: [...new Set(dayReceipts.map((receipt) => String(receipt?.actionId ?? "none")))].sort(),
       timelineSteps: [...armed],
@@ -3054,8 +3058,14 @@ export async function runPairedLiveRun({
   });
 
   // ---- DAY TWO: the same window, the rotation's next task, and the gates day two declares ----------------
+  // THE DAY STILL RUNS WHEN THE TASK IS NOT SPOKEN: it carries the scheduled dialogue gates, and skipping it would drop them.
+  // What changes is the task - `speakTheTask` - and the judgement that follows from it.
   if (stoppedBy === null)
-    await runADayOfTheRotation({ dayOf: 2, budgetMs: Math.min(dayWindowMs, SECOND_DAY_WINDOW_MS), speakTheTask: true });
+    await runADayOfTheRotation({
+      dayOf: 2,
+      budgetMs: Math.min(dayWindowMs, SECOND_DAY_WINDOW_MS),
+      speakTheTask: speakTheDaysTask,
+    });
 
   // ---- S4: cross-day recall across a rebuilt session ---------------------------------------------------------
   await runSlice("s4_memory", async (budgetMs) => {
@@ -3312,7 +3322,7 @@ export async function runPairedLiveRun({
     await runADayOfTheRotation({
       dayOf: nextDay,
       budgetMs: Math.min(dayWindowMs, SECOND_DAY_WINDOW_MS),
-      speakTheTask: true,
+      speakTheTask: speakTheDaysTask,
     });
   }
   print(
@@ -3336,7 +3346,7 @@ export async function runPairedLiveRun({
   });
   const dayFailure =
     dayReports.find((report) => report.endedBy === "clock_did_not_advance") ??
-    dayReports.find((report) => report.accepted !== true) ??
+    dayReports.find((report) => report.accepted === false) ??
     null;
   // A FAILED GATE FAILS THE RUN, BY THE WEIGHT ITS OWN CODE DECLARES (`gate-severity.mjs` holds the history and the rule):
   // advisory readings are published and do not overturn a run, blocking ones do, and one the run could not judge is neither.

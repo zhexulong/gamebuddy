@@ -2305,7 +2305,11 @@ test("shouldSendPairedStallWake wakes only when idle with no recent receipts or 
   assert.equal(shouldSendPairedStallWake({ ...base, achieved: true }), false);
   assert.equal(shouldSendPairedStallWake({ ...base, hhmm: 1955 }), true);
   assert.equal(shouldSendPairedStallWake({ ...base, hhmm: 2000 }), false);
-  assert.equal(shouldSendPairedStallWake({ ...base, wakeCount: 2 }), false);
+  // A THIRD WAKE IS STILL A WAKE. The cap said "two per day", and after it she idled 135 s with an unfinished day and
+  // nothing able to call her back: a budget on the world's nudges is a budget on the task. The cooldown is what keeps
+  // this honest, so a wake that is due stays due however many came before it.
+  assert.equal(shouldSendPairedStallWake({ ...base, wakeCount: 2 }), true);
+  assert.equal(shouldSendPairedStallWake({ ...base, wakeCount: 9, cooldownElapsedMs: 89_000 }), false);
   assert.equal(
     shouldSendPairedStallWake({ ...base, reading: { actorDispositionKind: "busy", activeExecution: { id: "e1" } } }),
     false,
