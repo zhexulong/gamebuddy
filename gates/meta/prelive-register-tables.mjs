@@ -87,12 +87,11 @@ export const EXEMPTIONS = Object.freeze([
   {
     path: "gates/stardew/check-stardew-verb-seams.mjs",
     reason:
-      "report: its population is the item ids `Object.performUseAction` and `Object.placementAction` branch on, read out " +
-      "of the decompiled tree, and it prints `examined 24 · unruled 21` while exiting 0 until an owner has ruled the ids " +
-      "the engine offers today (`--fail-on-unruled` is what turns it into a gate; blocking on a decision nobody has made " +
-      "would make it a wall, not a measurement). It is also a source reading of one engine method body, so it refuses " +
-      "`not_measured` when that tree is absent rather than passing on an empty population · measured 24 ids across 2 " +
-      "seams (use 10, place 14), the three placeable explosives ruled, 21 unruled at 614eb8339",
+      "elsewhere: runs on every push through `pnpm check:stardew-verb-seams --fail-on-unruled`, which reads the item ids " +
+      "`Object.performUseAction` / `Object.placementAction` branch on out of the decompiled tree and fails by name when one has " +
+      "no ruling. A ruling is either the published action that performs the verb or one sentence of product decision - the " +
+      "readings are `passed` with all 24 ids ruled after the 2026-12-07 `notAnAction` pass (the three placeable explosives " +
+      "individually, the other 21 under one named decision) · measured 24 ids across 2 seams (use 10, place 14)",
     runsIn: "pnpm check:stardew-verb-seams",
   },
   {

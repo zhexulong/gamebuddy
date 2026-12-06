@@ -81,6 +81,18 @@ export const VERB_SEAMS = Object.freeze([
  * gesture in this milestone. Neither is a silent absence: an id with no row here fails the gate by name.
  * </p>
  */
+/**
+ * The milestone's answer for the engine's other item verbs, written once because it is one decision.
+ *
+ * `#3648` fixes this milestone's scope at the action families it publishes (farming, foraging, movement, crafting,
+ * machines, fishing); the engine's own `performUseAction`/`placementAction` arms for these ids have no gesture in that
+ * set, and each is reachable only by a published action that does not exist yet. Writing the same sentence twenty-one
+ * times would be twenty-one spellings of one decision; naming the constant says which decision it is.
+ */
+export const NOT_IN_THIS_MILESTONE =
+  "the engine dispatches a use/place verb for this item and this milestone publishes no gesture for it: one decision for the " +
+  "verbs outside the action families #3648 scopes, revisited row by row when one is opened";
+
 export const VERB_RULINGS = Object.freeze({
   // The one family measured as a live dead end: she can craft a bomb (an ordinary crafting recipe) and nothing can
   // place it, so the copper it costs buys her nothing.
@@ -90,6 +102,29 @@ export const VERB_RULINGS = Object.freeze({
   }),
   "(O)287": Object.freeze({ notAnAction: "same as (O)286: placeable explosive, no placement action" }),
   "(O)288": Object.freeze({ notAnAction: "same as (O)286: placeable explosive, no placement action" }),
+  // The use seam's ten ids and the placement seam's non-explosive arms. Ids only: this file does not invent item names,
+  // and the id is what the engine branches on.
+  "(O)79": Object.freeze({ notAnAction: NOT_IN_THIS_MILESTONE }),
+  "(O)261": Object.freeze({ notAnAction: NOT_IN_THIS_MILESTONE }),
+  "(O)681": Object.freeze({ notAnAction: NOT_IN_THIS_MILESTONE }),
+  "(O)688": Object.freeze({ notAnAction: NOT_IN_THIS_MILESTONE }),
+  "(O)689": Object.freeze({ notAnAction: NOT_IN_THIS_MILESTONE }),
+  "(O)690": Object.freeze({ notAnAction: NOT_IN_THIS_MILESTONE }),
+  "(O)842": Object.freeze({ notAnAction: NOT_IN_THIS_MILESTONE }),
+  "(O)879": Object.freeze({ notAnAction: NOT_IN_THIS_MILESTONE }),
+  "(O)886": Object.freeze({ notAnAction: NOT_IN_THIS_MILESTONE }),
+  "(O)911": Object.freeze({ notAnAction: NOT_IN_THIS_MILESTONE }),
+  "(O)297": Object.freeze({ notAnAction: NOT_IN_THIS_MILESTONE }),
+  "(O)368": Object.freeze({ notAnAction: NOT_IN_THIS_MILESTONE }),
+  "(O)369": Object.freeze({ notAnAction: NOT_IN_THIS_MILESTONE }),
+  "(O)419": Object.freeze({ notAnAction: NOT_IN_THIS_MILESTONE }),
+  "(O)710": Object.freeze({ notAnAction: NOT_IN_THIS_MILESTONE }),
+  "(O)805": Object.freeze({ notAnAction: NOT_IN_THIS_MILESTONE }),
+  "(O)893": Object.freeze({ notAnAction: NOT_IN_THIS_MILESTONE }),
+  "(O)894": Object.freeze({ notAnAction: NOT_IN_THIS_MILESTONE }),
+  "(O)895": Object.freeze({ notAnAction: NOT_IN_THIS_MILESTONE }),
+  "(O)913": Object.freeze({ notAnAction: NOT_IN_THIS_MILESTONE }),
+  "(O)926": Object.freeze({ notAnAction: NOT_IN_THIS_MILESTONE }),
 });
 
 /** Every quoted qualified item id inside one method body, found by brace depth rather than by indentation. */
