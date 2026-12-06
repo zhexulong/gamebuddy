@@ -1,4 +1,5 @@
 import { randomUUID } from "node:crypto";
+import { assertNever } from "./assert-never.js";
 import { retainTileRead, type StardewBridgeConnection, type StardewBridgeConnectionState } from "./game-connection.js";
 import type { GameIntegrationAdapter } from "./game-integration-adapter.js";
 import type { KnowledgeBundle } from "./knowledge.js";
@@ -969,6 +970,12 @@ export class LocalStardewBridgeClient implements StardewBridgeConnection {
         stage: "bridge_frame_refused",
         reasonCode: `bridge_frame_refused:${kind}:${validatorCode}${receiptClause}`,
       });
+    // AND IT GOES SOMEWHERE A RUN KEEPS. Measured `multiplayer-loop-dfa64643`: the transport closed with
+    // `invalid_snapshot:activeExecution`, the diagnostic was published to a listener set that production never subscribes to,
+    // and the only trace left was the close itself - so the run could not say WHICH frame it was, and the defect could not be
+    // acted on after the fact. A refusal closes the connection, so this is one bounded line per connection, carries the frame's
+    // own declared type and the validator's clause (never a payload), and lands in the Host's own log where the run keeps it.
+    process.stderr.write(`[GameBuddy-diagnostic] bridge_frame_refused:${kind}:${validatorCode}${receiptClause}\n`);
   }
 
   /**
@@ -1490,6 +1497,8 @@ function isExpectedResponse(requestType: OutboundRequestType, responseType: Brid
       return responseType === "program_reprioritize_result";
     case "program_events":
       return responseType === "program_events_result";
+    default:
+      return assertNever(requestType);
   }
 }
 

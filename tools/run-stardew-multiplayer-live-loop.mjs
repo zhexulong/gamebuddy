@@ -21,23 +21,23 @@
  * It grants no capability, changes no action contract, and publishes no decision.
  */
 import { spawn, spawnSync } from "node:child_process";
+import { createHash, randomUUID } from "node:crypto";
 import { cpSync, existsSync, readdirSync, readFileSync, renameSync, rmSync, unlinkSync, writeFileSync } from "node:fs";
 import { mkdir } from "node:fs/promises";
 import { dirname, isAbsolute, join, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
-import { createHash, randomUUID } from "node:crypto";
-
-import { resolveStardewFixtureRoots } from "./lib/stardew-fixture-roots.mjs";
+import { auditGameThreadCost } from "../gates/data/check-live-run-game-thread-cost.mjs";
+import { auditToolRefusals } from "../gates/data/check-live-run-tool-refusals.mjs";
 import { deployedModuleVerdict } from "./lib/deployed-module-identity.mjs";
+import { formatTimeAttribution, timeAttribution } from "./lib/live-run-time-attribution.mjs";
 import { parsePairedDaysOption } from "./lib/paired-companion-multiday.mjs";
+import { resolveStardewFixtureRoots } from "./lib/stardew-fixture-roots.mjs";
 import { cleanOutputLines } from "./lib/subprocess-output.mjs";
 import { armGateProfiles, parseDriverResult } from "./run-stardew-multiplayer-gate.mjs";
-import { formatTimeAttribution, timeAttribution } from "./lib/live-run-time-attribution.mjs";
-import { auditToolRefusals } from "../gates/data/check-live-run-tool-refusals.mjs";
-import { auditGameThreadCost } from "../gates/data/check-live-run-game-thread-cost.mjs";
 
 const REPOSITORY_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const DRIVER = join(REPOSITORY_ROOT, "tools", "run-stardew-shared-world-action.ps1");
+const PAIRED_COMPANION_RUNNER = "run-stardew-native-local-player-paired-companion-live-run.mjs";
 const LOOP_RUNNER = "run-stardew-native-local-player-multiplayer-live-loop-smoke.mjs";
 const PAIRED_TEMPLATE_SAVE_NAME = "GameBuddyFixtureNavigation_447088730";
 const DEFAULT_PAIRED_TEMPLATE_DIR = join(
@@ -59,38 +59,8 @@ const DEFAULT_PAIRED_TEMPLATE_DIR = join(
  *     allocated under the trace root, because the trace is the deliverable and the report can then name them.
  */
 /** The runners that need the paired world, and therefore the driver action that arms it. */
-const PAIRED_RUNNERS = Object.freeze([
-  "run-stardew-native-local-player-paired-companion-live-run.mjs",
-  "run-stardew-paired-channel-smoke.mjs",
-]);
+const PAIRED_RUNNERS = Object.freeze([PAIRED_COMPANION_RUNNER, "run-stardew-paired-channel-smoke.mjs"]);
 const PAIRED_DRIVER_ACTION = "paired_companion";
-/**
- * THE TACIT-HABIT PROBE NEEDS A DIFFERENT WORLD, so it is a different driver row.
- *
- * <p>
- * `native_paired_companion_v1` carries one ripe crop and one chest. The probe additionally needs an empty keg that accepts
- * the crop, a control crop the habit does not name, and a mossy tree nobody agreed to cut - so `native_tacit_habit_v1`
- * composes them and the driver's own table owns the mapping, exactly as it does for the paired row.
- * </p>
- *
- * <p>
- * NAMING IT ONLY WHEN IT IS THE WHOLE SELECTION is what keeps the other four slices honest: they are measured on the
- * paired world, and a run that swapped the world under them would be measuring a world their fixtures never declared. A run
- * that names both kinds keeps `paired_companion`, and the probe then reports its own `not_measured` with the missing arm -
- * which is the reading this design asks for rather than a silent pass.
- * </p>
- */
-const TACIT_DRIVER_ACTION = "tacit_habit";
-const TACIT_SLICE_NAME = "tacit_habit_action";
-
-/** The driver row this request needs: the tacit world when the probe is the only slice asked for, the paired one otherwise. */
-function driverActionFor(request) {
-  const named = String(request.slices ?? "")
-    .split(",")
-    .map((slice) => slice.trim())
-    .filter((slice) => slice.length > 0);
-  return named.length === 1 && named[0] === TACIT_SLICE_NAME ? TACIT_DRIVER_ACTION : PAIRED_DRIVER_ACTION;
-}
 /**
  * Where the two runners put their own record, and what shape it has. `paired-report.json` carries the four slice
  * verdicts; `loop-report.json` carries the tail instrumentation. A run writes exactly one of them.
@@ -170,7 +140,11 @@ export function parseLoopArgs(argv = process.argv.slice(2)) {
     throw new Error("invalid_multiplayer_loop_duration_seconds");
   const releaseDir = values.get("--release-dir") ?? DEFAULT_RELEASE_DIR;
   if (!isAbsolute(releaseDir)) throw new Error("invalid_multiplayer_loop_release_dir");
-  const runner = values.get("--runner") ?? LOOP_RUNNER;
+  const explicitSmokeMode = values.has("--plan") || values.has("--duration-seconds") || values.has("--scenario");
+  const rawRunner = values.get("--runner") ?? (explicitSmokeMode ? LOOP_RUNNER : PAIRED_COMPANION_RUNNER);
+  // `run-stardew-shared-world-action.ps1` joins `-SmokeScript` onto `tools/`, so strip a leading `tools/` prefix
+  // when a caller passes a repo-relative runner path instead of a bare filename.
+  const runner = rawRunner.replace(/^(?:\.[\\/])?tools[\\/]/u, "");
   const timeoutSeconds = Number(values.get("--timeout-seconds") ?? (isPairedRunner(runner) ? 3_600 : 900));
   if (!Number.isSafeInteger(timeoutSeconds) || timeoutSeconds < 60 || timeoutSeconds > 7_200)
     throw new Error("invalid_multiplayer_loop_timeout_seconds");
@@ -412,9 +386,7 @@ export function derivePairedVerdict({ timedOut, exitCode, driverState, pairedRep
   // report's own reason does - one fact, one spelling.
   const sliceReason = notPassed === null ? null : `${notPassed.slice}:${notPassed.reasonCode ?? "unknown"}`;
   const named =
-    notPassed?.state === "failed"
-      ? sliceReason
-      : (pairedReport.reasonCode ?? sliceReason ?? "none:unknown");
+    notPassed?.state === "failed" ? sliceReason : (pairedReport.reasonCode ?? sliceReason ?? "none:unknown");
   return pairedReport.state === "failed"
     ? withDriver({ state: "failed", reasonCode: `paired_slice_failed:${named}` })
     : withDriver({ state: "blocked", reasonCode: `paired_slice_not_measured:${named}` });
@@ -493,7 +465,7 @@ export function restoreCleanPairedFixtureSave({
   const copiedMain = join(destination, templateSaveFileName);
   const expectedMain = join(destination, saveName);
   if (saveName !== templateSaveFileName && existsSync(copiedMain)) renameSync(copiedMain, expectedMain);
-  if (!existsSync(expectedMain) || !existsSync(join(destination, "SaveGameInfo")))
+  if (!(existsSync(expectedMain) && existsSync(join(destination, "SaveGameInfo"))))
     throw new Error(`paired_template_restore_incomplete:${destination}`);
   return destination;
 }
@@ -509,7 +481,10 @@ export async function main(argv) {
   const fixtureRoots = resolveStardewFixtureRoots({ profileRoot: request.profileRoot ?? undefined });
 
   // THE RUN MUST MEASURE ITS OWN BUILD - see `deployedModuleVerdict`, which owns the comparison and the two codes.
-  const moduleVerdict = deployedModuleVerdict({ releaseDir: request.releaseDir, fixturesDir: fixtureRoots.fixturesRoot });
+  const moduleVerdict = deployedModuleVerdict({
+    releaseDir: request.releaseDir,
+    fixturesDir: fixtureRoots.fixturesRoot,
+  });
   if (moduleVerdict !== null) throw new Error(moduleVerdict);
   const artifact = await ensureFreshArtifact();
   // Self-heal the armed profiles. `armGateProfiles` reads them from `fixtureRoots.profilesDir`
@@ -519,8 +494,7 @@ export async function main(argv) {
   // `A-ai-client` directly inside the root it is handed and requires that root to exist (`:253`, `:268-269`), so the
   // argument is `profilesDir`, not its parent. Idempotent, and named when it fails rather than retried blindly.
   if (
-    !existsSync(join(fixtureRoots.profilesDir, "A-host")) ||
-    !existsSync(join(fixtureRoots.profilesDir, "A-ai-client"))
+    !(existsSync(join(fixtureRoots.profilesDir, "A-host")) && existsSync(join(fixtureRoots.profilesDir, "A-ai-client")))
   ) {
     await mkdir(fixtureRoots.profilesDir, { recursive: true });
     const provision = spawnSync(
@@ -636,7 +610,7 @@ export async function main(argv) {
     // driver arm `native_paired_companion_v1` from its own `$ACTION_SETUP` row (and keeps the scenario out of this
     // entry's hands - `--scenario` is refused for this runner). The table also carries that row's policy opt-in, which
     // for this run is "none": every action it dispatches is published or live-verified.
-    ...(paired ? ["-Action", driverActionFor(request)] : []),
+    ...(paired ? ["-Action", PAIRED_DRIVER_ACTION] : []),
     // The two-body lane. Without these S1 and S2 have no Host player to walk, wave or speak, and the paired world's
     // placement handshake has no record stream - the run would arm a world and measure an empty world.
     ...(paired ? ["-HostPlayerScript", hostPlayerScript, "-HostPlayerScriptRecords", hostPlayerScriptRecords] : []),
@@ -683,19 +657,6 @@ export async function main(argv) {
           loopResult: runnerReport.kind === "loop" ? runnerReport.report : null,
         });
   const { state } = verdict;
-  // THE MOD'S OWN AUTHORITY LINES ARE PART OF THE VERDICT. Read here, beside the report, so a node that fell into
-  // `RecoveryRequired` mid-run cannot be invisible behind a day report that only knows how many tiles were sown.
-  report.runtimeAuthority = readRuntimeAuthority(readCapturedModLog(traceRoot));
-  // THE TIME BILL, PRINTED EVERY RUN. Four readings, each from the artifact that owns it, so a run that burned minutes in
-  // refusals or in the game's frames cannot read as "day 1: 25/60" and nothing else (measured `multiplayer-loop-cf5a22e4`:
-  // ~400 s of refusals and 151.9 s of main-thread time, invisible in that run's own report).
-  report.timeAttribution = buildTimeAttribution(runRoot, traceRoot);
-  for (const line of formatTimeAttribution(report.timeAttribution)) print(`TIME ${line}`);
-  if (state === "passed" && report.runtimeAuthority.verdict === "failed") {
-    report.state = "failed";
-    report.reasonCode = `runtime_recovery_required:${String(report.runtimeAuthority.terminalRejectedByAuthority)}`;
-  }
-
   const report = {
     schemaVersion: 1,
     state,
@@ -742,6 +703,31 @@ export async function main(argv) {
   // THE TRACE CARRIES THE MOD'S OWN LOG, so the authority and journal lines a reviewer quotes are IN the run rather
   // than in a file the next launch overwrites.
   report.modLog = captureModLog(request.gamePath, traceRoot);
+  // THE MOD'S OWN AUTHORITY LINES ARE PART OF THE VERDICT. Read here, beside the report, so a node that fell into
+  // `RecoveryRequired` mid-run cannot be invisible behind a day report that only knows how many tiles were sown.
+  report.runtimeAuthority = readRuntimeAuthority(readCapturedModLog(traceRoot));
+  // WHICH FRAME, when the bridge refused one. A disconnect whose only trace is the close cannot be acted on after the run.
+  report.bridgeDiagnostics = readBridgeDiagnostics(readCapturedHostLog(runRoot));
+  if (
+    report.bridgeDiagnostics.verdict === "not_measured" &&
+    existsSync(join(traceRoot, "timeline.jsonl")) &&
+    readFileSync(join(traceRoot, "timeline.jsonl"), "utf8").includes('"reasonCode":"invalid_')
+  ) {
+    // THE TWO READINGS DISAGREE, and the disagreement IS the finding: the run recorded a refusal and nothing named the frame.
+    report.bridgeDiagnostics = Object.freeze({
+      ...report.bridgeDiagnostics,
+      verdict: "reason_without_diagnostic",
+    });
+  }
+  // THE TIME BILL, PRINTED EVERY RUN. Four readings, each from the artifact that owns it, so a run that burned minutes in
+  // refusals or in the game's frames cannot read as "day 1: 25/60" and nothing else (measured `multiplayer-loop-cf5a22e4`:
+  // ~400 s of refusals and 151.9 s of main-thread time, invisible in that run's own report).
+  report.timeAttribution = buildTimeAttribution(runRoot, traceRoot);
+  for (const line of formatTimeAttribution(report.timeAttribution)) console.log(`TIME ${line}`);
+  if (state === "passed" && report.runtimeAuthority.verdict === "failed") {
+    report.state = "failed";
+    report.reasonCode = `runtime_recovery_required:${String(report.runtimeAuthority.terminalRejectedByAuthority)}`;
+  }
   writeFileSync(join(runRoot, "loop-entry-report.json"), `${JSON.stringify(report, null, 2)}\n`);
   writeFileSync(join(traceRoot, "entry-report.json"), `${JSON.stringify(report, null, 2)}\n`);
   return report;
@@ -812,6 +798,42 @@ function buildTimeAttribution(runRoot, traceRoot) {
   return timeAttribution({ events, receiptTimesMs, refusals, mainThread });
 }
 
+/**
+ * WHAT THE HOST SAID ABOUT A FRAME IT REFUSED, read from the Host's own logs.
+ *
+ * <p>
+ * `local-stardew-bridge` publishes `bridge_frame_refused:<kind>:<validatorCode>` to a listener set production never subscribes
+ * to, so `multiplayer-loop-dfa64643` closed on `invalid_snapshot:activeExecution` and no artifact said which frame kind or
+ * which clause. The client now writes that same line to its own stderr; this reads it back so the run can answer the question
+ * a fixer asks first.
+ * </p>
+ */
+export function readBridgeDiagnostics(text) {
+  const codes = [];
+  for (const line of String(text ?? "").split(/\r?\n/u)) {
+    const at = line.indexOf("[GameBuddy-diagnostic] ");
+    if (at === -1) continue;
+    const code = line.slice(at + "[GameBuddy-diagnostic] ".length).trim();
+    if (code.length > 0 && !codes.includes(code)) codes.push(code);
+  }
+  return Object.freeze({ examined: codes.length, codes: Object.freeze(codes), verdict: codes.length === 0 ? "not_measured" : "recorded" });
+}
+
+/** The Host logs this run captured, concatenated, or "" when it captured none. */
+function readCapturedHostLog(runRoot) {
+  const paths = [join(runRoot, "probe", "logs", "host.stdout.log"), join(runRoot, "probe", "logs", "host.stderr.log")];
+  const parts = [];
+  for (const path of paths) {
+    if (!existsSync(path)) continue;
+    try {
+      parts.push(decodeConsoleLog(readFileSync(path)));
+    } catch {
+      // A log this process cannot read is not a reading; the other one may still answer.
+    }
+  }
+  return parts.join("\n");
+}
+
 /** The Mod log this run captured, as text, or "" when it captured none. */
 function readCapturedModLog(traceRoot) {
   const captured = join(traceRoot, "smapi", "mod.log");
@@ -840,7 +862,12 @@ function readCapturedModLog(traceRoot) {
  */
 export function readRuntimeAuthority(text) {
   if (typeof text !== "string" || text.length === 0)
-    return Object.freeze({ examined: 0, openRecoveryRequired: 0, terminalRejectedByAuthority: 0, verdict: "not_measured" });
+    return Object.freeze({
+      examined: 0,
+      openRecoveryRequired: 0,
+      terminalRejectedByAuthority: 0,
+      verdict: "not_measured",
+    });
   const openRecoveryRequired = (text.match(/open_status=RecoveryRequired/g) ?? []).length;
   const terminalRejectedByAuthority = (text.match(/terminal_rejected_by_authority/g) ?? []).length;
   return Object.freeze({
