@@ -22,7 +22,7 @@
  */
 import { spawn, spawnSync } from "node:child_process";
 import { createHash, randomUUID } from "node:crypto";
-import { cpSync, existsSync, readdirSync, readFileSync, renameSync, rmSync, unlinkSync, writeFileSync } from "node:fs";
+import { cpSync, existsSync, readdirSync, readFileSync, renameSync, rmSync, statSync, unlinkSync, writeFileSync } from "node:fs";
 import { mkdir } from "node:fs/promises";
 import { dirname, isAbsolute, join, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -181,6 +181,14 @@ export function parseLoopArgs(argv = process.argv.slice(2)) {
  */
 export function isPairedRunner(runner) {
   return typeof runner === "string" && PAIRED_RUNNERS.includes(runner.split(/[\\/]/u).pop());
+}
+
+function runRootStartedAtMs(runRoot) {
+  try {
+    return statSync(runRoot).birthtimeMs;
+  } catch {
+    return Number.NaN;
+  }
 }
 
 /**
@@ -634,6 +642,14 @@ export async function main(argv) {
   // undiagnosable after the fact.
   writeFileSync(join(runRoot, "driver.stdout.txt"), run.stdout, "utf8");
   writeFileSync(join(runRoot, "driver.stderr.txt"), run.stderr, "utf8");
+  // THE MOD WRITES ITS SPANS INTO THE MACHINE'S ErrorLogs, not into the run root, so both gates that read them answered
+  // `not_measured` on a run whose trace was on disk all along (`multiplayer-loop-8767855b`). The run's own start bounds the
+  // population: a trace written before it belongs to a sibling launch, not to this run.
+  const modTraces = collectModTraces({
+    errorLogsDir: join(process.env.APPDATA ?? "", "StardewValley", "ErrorLogs"),
+    runStartedAtMs: runRootStartedAtMs(runRoot),
+    destinationDir: traceRoot,
+  });
   const driverResult = readDriverResult({ resultFile, stdout: run.stdout });
   // THE RUNNER'S RECORD, read from its file first and its shape named - see `readRunnerReport` for why the pipeline is
   // shared and the verdicts are not. Measured: a real session's record could not be parsed out of the driver's stdout at
@@ -688,6 +704,9 @@ export async function main(argv) {
     // `multiplayer-loop-6a7277a4` reported neither - it was killed by hand eleven minutes after everything had stopped.
     liveness: readRunLiveness({ runRoot })?.verdict ?? null,
     livenessDetail: readRunLiveness({ runRoot })?.detail ?? null,
+    // WHICH SPANS THIS RUN COULD READ. `examined 0` means the machine had no trace after the launch (not measured);
+    // `examined 2 · copied 1` means one belonged to a sibling client and was left out.
+    modTraces: { examined: modTraces.examined, copied: [...modTraces.copied], skipped: [...modTraces.skipped] },
     driverState: driverResult?.state ?? null,
     // WHICH record the entry read, and from where: "the report is missing" and "the report is unreadable" are different
     // failures and this one has already been both. `kind` is the shape (and therefore which verdict function read it).
