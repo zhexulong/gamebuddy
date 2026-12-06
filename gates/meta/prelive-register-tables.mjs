@@ -714,6 +714,17 @@ export const EXEMPTIONS = Object.freeze([
     runsIn: "pnpm check:live-run-game-thread-cost",
   },
   {
+    path: "gates/data/check-live-run-observe-bill.mjs",
+    reason:
+      "elsewhere: reads a FINISHED run's own Mod trace - found through the SMAPI log directory the run's " +
+      "trace/mod-log-sources.json names, because the trace is not archived into the run root - beside its own " +
+      "sessions/*.jsonl, which needs a run directory a prelive rung does not have; the game-thread gate grades the trace by " +
+      "family and no gate read the observe bill the run's reader sees (measured cf5a22e4: 2,103 observe_request " +
+      "dispatches, 151.9 s, a 700.7 ms worst frame = 42 dropped frames, against 33 stardew_observe calls), and its own test " +
+      "drives both ceilings, both directions of the ratio, the three zeroes and a trace another launch wrote",
+    runsIn: "pnpm check:live-run-observe-bill",
+  },
+  {
     path: "gates/data/check-live-run-tool-loop.mjs",
     reason:
       "elsewhere: reads a finished run's own receipts for one action refused the same way five times in a row, which needs a " +

@@ -171,6 +171,10 @@ jobs:
       # of main-thread time in one run and no report said so. CI runs its falsifiers.
       - run: pnpm check:live-run-game-thread-cost
       - run: pnpm test:live-run-game-thread-cost
+      # The observe bill reads the same trace for one family and the run's own sessions beside it: what the Host's
+      # snapshot asks cost the game thread, and how often she looked per plan submitted. CI runs its directions.
+      - run: pnpm check:live-run-observe-bill
+      - run: pnpm test:live-run-observe-bill
       - run: pnpm typecheck
       # `pnpm typecheck` reads the working tree, so it cannot see a commit that only compiles
       # because another lane's uncommitted work is present. This builds the commit itself, in both

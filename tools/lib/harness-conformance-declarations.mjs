@@ -553,6 +553,20 @@ export const GATES_WITHOUT_FALSIFIER = Object.freeze([
       "is unreadable - the shape multiplayer-loop-cf5a22e4 printed",
   },
   {
+    gate: "check-live-run-observe-bill.mjs",
+    reason:
+      "reads a FINISHED run's own artifacts - the Mod trace found through the SMAPI log directory its " +
+      "`trace/mod-log-sources.json` names, and its `sessions/*.jsonl` - a directory the default conformance run does not have, " +
+      "and prints one line (`examined N observe calls · total Xms · p90 Yms · max Zms · observe-per-plan R`) rather than a " +
+      "`{gate, checks[]}` report. Its falsifier is `gates/data/check-live-run-observe-bill.test.mjs` " +
+      "(`test:live-run-observe-bill`): one 700 ms observe dispatch is red naming the frames it cost, 5,000 dispatches of " +
+      "15 ms are red on the 60 s family total alone, dispatches inside both ceilings are green, a trace with no session " +
+      "record prints its cost while the ratio answers `not_measured`, a run root with neither is `not_measured` twice over " +
+      "with two reasons, a trace another launch wrote is refused by name, an unparsable trace is `unreadable`, and the ratio " +
+      "fails both as more looks than plans and as looks with no plan - the shape `multiplayer-loop-cf5a22e4` printed: 2,103 " +
+      "observe dispatches, 151.9 s of main thread, and 33 observe calls the run's report never mentioned",
+  },
+  {
     gate: "check-stardew-verb-seams.mjs",
     reason:
       "reads the decompiled `Object.cs` (`ref/external/StardewValleyDecompiled/**`, a generated tree the default run does " +

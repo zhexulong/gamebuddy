@@ -465,6 +465,27 @@ const REFUSAL_ANSWERS: readonly RefusalAnswer[] = Object.freeze([
       "(walking, looking, talking). The reserve comes back when she sleeps - that is the day's end, not a step in this plan.",
   }),
   Object.freeze({
+    // THE RECIPE'S OWN SHORT LINES, named. The Mod's answer now carries `missing=(O)334x5/1` style lines, because
+    // `ingredient_count=4` said how many lines the recipe has and never which one the bag lacked: measured
+    // `multiplayer-loop-59547c67`, seven `craft_item:craft_ingredients_missing` refusals with nothing to do between them.
+    codes: Object.freeze(["craft_ingredients_missing"]),
+    blocker: "resource",
+    action: null,
+    guidance: (detail: string | null) => {
+      const recipe = evidenceField(detail, "recipe");
+      const missing = evidenceField(detail, "missing");
+      const short =
+        missing === null || missing === "none"
+          ? "the recipe's lines are not all in her bag"
+          : `she is short of ${missing.split(",").join(", ")} (wanted x required / held)`;
+      return (
+        `Nothing was consumed: the request stopped because ${short}${recipe === null ? "" : ` (recipe ${recipe})`}. ` +
+        `Re-issuing the same craft answers the same refusal. Gather or buy those lines first, then submit the craft ` +
+        `once - or craft something the bag already covers.`
+      );
+    },
+  }),
+  Object.freeze({
     codes: Object.freeze(["for_each_dispatch_refused"]),
     blocker: "local",
     action: null,

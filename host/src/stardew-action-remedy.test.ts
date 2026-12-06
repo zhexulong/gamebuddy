@@ -1085,3 +1085,26 @@ test("a_target_the_walk_cannot_reach_is_not_called_walled_in_when_a_body_could_s
   assert.doesNotMatch(guidance, /walled in on every side/u, "a closed route is not a walled-in tile");
   assert.match(guidance, /the map has no road to it/u, "and the route really is absent");
 });
+
+test("a craft refused for missing ingredients says which line is short", async () => {
+  // MEASURED `multiplayer-loop-59547c67`: seven `craft_item:craft_ingredients_missing` refusals, three of them inside two
+  // seconds (`recipe=Furnace;ingredient_count=2`, `recipe=Gate;ingredient_count=1`, `recipe=Stone Sign;ingredient_count=1`).
+  // Every answer named the recipe and how many lines it has, none named the short one - so there was no step to take
+  // between two identical refusals. The Host had no entry for the code at all (grep of HEAD's table: 0 mentions), which is
+  // the same shape `insufficient_stamina` had before it was given a class and a sentence.
+  const { refusalBlockerClass, describeRefusalRemedy } = await import("./stardew-action-remedy.js");
+  assert.equal(refusalBlockerClass("craft_ingredients_missing"), "resource", "materials are a resource the plan must stop on");
+
+  const named = describeRefusalRemedy(
+    "craft_ingredients_missing",
+    "recipe=Furnace;ingredient_count=2;missing=(O)334x20/4,(O)382x1/0",
+  );
+  const guidance = String(named?.guidance ?? "");
+  assert.match(guidance, /\(O\)334x20\/4/u, "the short line is read out of the refusal, not restated");
+  assert.match(guidance, /wanted x required \/ held/u, "and the numbers say what each side is");
+  assert.match(guidance, /Nothing was consumed/u, "the request stopped before the bag lost anything");
+  assert.match(guidance, /Re-issuing the same craft answers the same refusal/u, "a retry loop is told so in words");
+
+  const older = describeRefusalRemedy("craft_ingredients_missing", "recipe=Gate;ingredient_count=1");
+  assert.match(String(older?.guidance ?? ""), /recipe Gate/u, "an answer with no missing= field still says which recipe");
+});

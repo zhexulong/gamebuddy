@@ -1,0 +1,264 @@
+// red-proof: history the run `multiplayer-loop-cf5a22e4`'s own trace (2,103 `observe_request` dispatches, 151,858 ms,
+// p90 129.1 ms, worst 700.7 ms = 42 dropped frames) beside its sessions (33 `stardew_observe` calls over 67 plans) ->
+// exit 1 on both ceilings, printing `examined 2103 observe calls · total 151858ms · p90 129.1ms · max 700.7ms ·
+// observe-per-plan 0.49`; and the directions below: a 700 ms dispatch red, 5,000 ordinary dispatches red on the family
+// total alone, both halves measured green, no trace and no session file `not_measured` twice over, a cost measured while
+// the ratio is unmeasured, a trace from another launch refused by name, observing with no plan a failure.
+// source-invariant: the fixture traces are written in the Mod's own Chrome-trace shape (`traceEvents[]`, `dur` in
+// microseconds, `args.type` naming the dispatch family) and the fixture sessions in the Host's own JSONL shape (one
+// record per line, `{type: "message", message: {role, content[]}}`), so what this test drives is the shape each producer
+// writes; the fixture trace file names are built by the Mod's own `yyyyMMdd-HHmmss` rule, because that name is the start
+// the gate attributes a trace by.
+// source-expiry: retire alongside the gate itself.
+import assert from "node:assert/strict";
+import { mkdirSync, mkdtempSync, rmSync, utimesSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import test from "node:test";
+
+import {
+  ALTERNATIVE_TOOLS,
+  auditObserveBill,
+  describeBill,
+  gradeObserveDurations,
+  OBSERVE_DISPATCH,
+  OBSERVE_PER_PLAN_CEILING,
+  observePerPlan,
+  readingLine,
+  runWindow,
+  sessionToolCalls,
+} from "./check-live-run-observe-bill.mjs";
+
+const trace = (dispatches) =>
+  JSON.stringify({
+    displayTimeUnit: "ms",
+    otherData: { source: "GameBuddy.Stardew.Mod", runId: "fixture" },
+    traceEvents: dispatches.map((milliseconds, index) => ({
+      name: "mod.dispatch",
+      ph: "X",
+      ts: 1_796_552_587_000_000 + index,
+      dur: Math.round(milliseconds * 1000),
+      pid: 13_976,
+      tid: 1,
+      cat: "mod",
+      args: { type: OBSERVE_DISPATCH, correlationId: `call-${String(index)}` },
+    })),
+  });
+
+/** A trace name in the Mod's own rule, for a launch at `at`, so the gate can attribute it to this run's window. */
+const traceName = (at) => {
+  const pad = (value) => String(value).padStart(2, "0");
+  return (
+    `gamebuddy-trace-${String(at.getFullYear())}${pad(at.getMonth() + 1)}${pad(at.getDate())}` +
+    `-${pad(at.getHours())}${pad(at.getMinutes())}${pad(at.getSeconds())}.json`
+  );
+};
+
+const sessionLine = (name) =>
+  JSON.stringify({
+    type: "message",
+    timestamp: "2026-12-06T10:30:00.000Z",
+    message: { role: "assistant", content: [{ type: "toolCall", name, arguments: {}, id: `call-${name}` }] },
+  });
+
+/**
+ * A finished run on disk: a `sessions/*.jsonl` of the calls the model made, and the trace directory its own
+ * `trace/mod-log-sources.json` names - the two artifacts one real run leaves.
+ *
+ * The trace directory is created OUTSIDE the run root, because that is where `ModTraceRecorder` writes: beside the SMAPI
+ * log. A trace inside the run root takes the archived route instead, which is a direction of its own.
+ *
+ * The window is written, not slept: the trace is named twenty seconds into the launch and the run root's own last write
+ * is placed a minute after it, which is what a launch that kept running looks like to `runWindow`.
+ */
+function runRoot({
+  toolCalls = [],
+  traces = [],
+  refusedTraces = [],
+  archivedTrace = null,
+  namesATraceDirectory = true,
+  traceStartedAtMs = null,
+} = {}) {
+  const root = mkdtempSync(join(tmpdir(), "observe-bill-"));
+  const traceDirectory = mkdtempSync(join(tmpdir(), "observe-bill-scores-"));
+  const startedAtMs = traceStartedAtMs ?? Date.now() + 20_000;
+  for (const [index, body] of traces.entries())
+    writeFileSync(join(traceDirectory, traceName(new Date(startedAtMs + index * 1000))), body);
+  for (const body of refusedTraces) writeFileSync(join(traceDirectory, body.name), body.body);
+  mkdirSync(join(root, "trace"), { recursive: true });
+  if (archivedTrace !== null) writeFileSync(join(root, "trace", traceName(new Date("2026-11-21T22:09:35"))), archivedTrace);
+  if (namesATraceDirectory) {
+    const sources = join(root, "trace", "mod-log-sources.json");
+    writeFileSync(
+      sources,
+      JSON.stringify({
+        captured: join(traceDirectory, "SMAPI-latest.txt"),
+        searched: [join(traceDirectory, "SMAPI-latest.txt")],
+      }),
+    );
+  }
+  // The run root's own last write, placed after the game started its trace: `runWindow` reads its DIRECT entries, which
+  // is where a real run keeps the reports it writes when it stops (`loop-entry-report.json`).
+  const stopped = join(root, "loop-entry-report.json");
+  writeFileSync(stopped, JSON.stringify({ state: "fixture" }));
+  const lastWrite = new Date(startedAtMs + 60_000);
+  utimesSync(stopped, lastWrite, lastWrite);
+  if (toolCalls.length > 0) {
+    const sessions = join(root, "runtime-root", "contexts", "context-1", "surface-sessions", "game-1", "sessions");
+    mkdirSync(sessions, { recursive: true });
+    writeFileSync(join(sessions, "2026-12-06T10-30-00-000Z_fixture.jsonl"), toolCalls.map(sessionLine).join("\n"));
+  }
+  return { root, traceDirectory };
+}
+
+/** Every directory this test made, removed when it ends: a run root is a directory tree, not a file. */
+const made = [];
+const fixture = (options) => {
+  const built = runRoot(options);
+  made.push(built.root, built.traceDirectory);
+  return built;
+};
+test.after(() => {
+  for (const root of made) rmSync(root, { recursive: true, force: true });
+});
+
+test("the game-thread bill names the frames the asks cost, one ceiling at a time", () => {
+  const oneSlow = gradeObserveDurations({ durations: [700.7, 62.5, 41.2] });
+  assert.equal(oneSlow.verdict, "failed");
+  assert.match(oneSlow.reason, /^observe_dispatch_over_one_frame: max=700\.7ms of 16\.7ms \(42\.0 frames\)/u);
+
+  // A family over 60 s is a hole the run's own duration pays for, even when no single dispatch is a hitch.
+  const many = gradeObserveDurations({ durations: Array.from({ length: 5_000 }, () => 15) });
+  assert.equal(many.verdict, "failed");
+  assert.match(many.reason, /^observe_family_over_the_run_budget: total=75000ms of 60000ms$/u);
+  assert.equal(many.overFrame, 0, "no single dispatch is over a frame, so the family is the only finding");
+
+  const inside = gradeObserveDurations({ durations: [4, 8, 12] });
+  assert.equal(inside.verdict, "passed");
+  assert.equal(inside.maxMs, 12);
+  assert.equal(inside.overFrame, 0);
+  assert.equal(gradeObserveDurations({ durations: [] }).examined, 0, "a read trace with no dispatch is a measured zero");
+});
+
+test("the ratio fails both ways: more looks than plans, and looks with no plan at all", () => {
+  assert.equal(observePerPlan({ observe: 6, plan: 2 }).verdict, "failed");
+  assert.equal(observePerPlan({ observe: 6, plan: 2 }).ratio, 3);
+  assert.match(observePerPlan({ observe: 6, plan: 2 }).reason, /^observe_per_plan_over_the_ceiling: 3\.00 of 1/u);
+  const noPlan = observePerPlan({ observe: 27, plan: 0 });
+  assert.equal(noPlan.verdict, "failed", "the `59547c67` opening written across a whole run");
+  assert.match(noPlan.reason, /^observing_without_a_plan: 27 observe call\(s\), 0 plans submitted$/u);
+  assert.equal(observePerPlan({ observe: 0, plan: 0 }).verdict, "not_measured");
+  assert.equal(observePerPlan({ observe: 2, plan: 4 }).verdict, "passed");
+  assert.equal(
+    observePerPlan({ observe: OBSERVE_PER_PLAN_CEILING, plan: 1 }).verdict,
+    "passed",
+    "exactly one look per plan is the fence, and it is inside it",
+  );
+});
+
+test("a run whose trace is read and whose sessions are counted prints both bills in its own numbers", () => {
+  const { root } = fixture({
+    traces: [trace([700.7, 60, 60, 60])],
+    toolCalls: ["stardew_observe", "stardew_observe", "stardew_plan_work", "stardew_look_up", "stardew_interaction_catalog"],
+  });
+  const reading = auditObserveBill({ root });
+  assert.equal(reading.verdict, "failed");
+  assert.equal(reading.cost.examined, 4);
+  assert.equal(reading.observeCalls, 2);
+  assert.equal(reading.plans, 1);
+  assert.equal(
+    readingLine(reading),
+    "failed · examined 4 observe calls · total 881ms · p90 700.7ms · max 700.7ms · observe-per-plan 2.00",
+  );
+  assert.deepEqual(reading.alternatives, {
+    stardew_look_up: 1,
+    stardew_interaction_catalog: 1,
+    stardew_search_interactions: 0,
+  });
+  assert.equal(ALTERNATIVE_TOOLS.length, 3, "the alternatives are a closed set of tool names, not shorthand for one");
+
+  const green = auditObserveBill({
+    root: fixture({ traces: [trace([4, 8, 12])], toolCalls: ["stardew_observe", "stardew_plan_work", "stardew_plan_work"] })
+      .root,
+  });
+  assert.equal(green.verdict, "passed");
+  assert.match(describeBill(green).join("\n"), /2 of them over one frame|0 of them over one frame/u);
+});
+
+test("the three zeroes are told apart, and a measured half is still printed beside an unmeasured one", () => {
+  const nothing = auditObserveBill({ root: fixture({ namesATraceDirectory: false }).root });
+  assert.equal(nothing.verdict, "not_measured");
+  assert.equal(nothing.cost.verdict, "not_measured");
+  assert.equal(nothing.ratio.verdict, "not_measured");
+  assert.match(nothing.reason, /observe_cost:no_mod_trace_this_run_named/u);
+  assert.match(nothing.reason, /observe_per_plan:no_session_file_under_this_run_root/u);
+  assert.match(readingLine(nothing), /^not_measured · examined not_measured observe calls · total not_measured/u);
+
+  // A run that names a trace directory and wrote nothing into it is not the same absence as one that names none.
+  const namedButEmpty = auditObserveBill({ root: fixture({}).root });
+  assert.equal(namedButEmpty.cost.verdict, "not_measured");
+  assert.match(namedButEmpty.reason, /observe_cost:no_trace_started_inside_this_run_s_window/u);
+
+  // A trace and no session record: the cost is read and printed, and the ratio says it was not measured.
+  const costOnly = auditObserveBill({ root: fixture({ traces: [trace([4, 8])] }).root });
+  assert.equal(costOnly.verdict, "not_measured");
+  assert.equal(costOnly.cost.verdict, "passed");
+  assert.match(readingLine(costOnly), /^not_measured · examined 2 observe calls · total 12ms/u);
+  assert.match(readingLine(costOnly), /observe-per-plan not_measured$/u);
+
+  // Sessions and no trace at all: the ratio is graded and the cost says nothing was measured.
+  const ratioOnly = auditObserveBill({
+    root: fixture({ toolCalls: ["stardew_observe", "stardew_plan_work"], namesATraceDirectory: false }).root,
+  });
+  assert.equal(ratioOnly.verdict, "not_measured");
+  assert.equal(ratioOnly.ratio.verdict, "passed");
+  assert.match(readingLine(ratioOnly), /observe-per-plan 1\.00$/u);
+});
+
+test("a trace another launch wrote is refused by name rather than charged to this run", () => {
+  const older = {
+    name: traceName(new Date("2026-11-21T22:09:35")),
+    body: trace([600, 600]),
+  };
+  const built = fixture({ refusedTraces: [older], toolCalls: ["stardew_observe", "stardew_plan_work"] });
+  const reading = auditObserveBill({ root: built.root });
+  assert.equal(reading.cost.verdict, "not_measured");
+  assert.deepEqual(reading.refusedTraces.map((refused) => refused.name), [older.name]);
+  assert.match(reading.refusedTraces[0].why, /^started_outside_this_run:/u);
+  assert.match(reading.reason, /no_trace_started_inside_this_run_s_window/u);
+
+  const inside = fixture({ traces: [trace([4])] });
+  assert.equal(auditObserveBill({ root: inside.root }).cost.examined, 1, "a trace this launch wrote is read");
+
+  // A trace archived inside the run root is the run's own whatever its name says: no window is applied to it.
+  const archived = fixture({ archivedTrace: trace([4, 8]), namesATraceDirectory: false });
+  assert.equal(auditObserveBill({ root: archived.root }).cost.examined, 2, "an archived trace needs no window");
+});
+
+test("an unparsable trace is unreadable rather than a measurement, and an absent root has no window", () => {
+  const broken = auditObserveBill({
+    root: fixture({ traces: ["{not json"], toolCalls: ["stardew_observe", "stardew_plan_work"] }).root,
+  });
+  assert.equal(broken.cost.verdict, "unreadable");
+  assert.equal(broken.verdict, "unreadable");
+  assert.match(broken.reason, /^observe_cost:trace_will_not_parse:/u);
+  assert.equal(runWindow(join(tmpdir(), "no-such-run-root-for-this-gate")), null);
+});
+
+test("a session file is read once per line, and a `toolCall` of one tool is one call of that tool", () => {
+  const root = mkdtempSync(join(tmpdir(), "observe-bill-sessions-"));
+  made.push(root);
+  writeFileSync(
+    join(root, "2026-12-06T10-30-00-000Z_fixture.jsonl"),
+    [
+      sessionLine("stardew_observe"),
+      sessionLine("stardew_observe"),
+      JSON.stringify({ type: "message", message: { role: "user", content: "look again" } }),
+      JSON.stringify({ type: "message", message: { role: "toolResult", toolName: "stardew_observe", content: [] } }),
+      "{half a line",
+    ].join("\n"),
+  );
+  const read = sessionToolCalls([join(root, "2026-12-06T10-30-00-000Z_fixture.jsonl")]);
+  assert.equal(read.counts.get("stardew_observe"), 2, "a result is not a call, and a user turn asks for nothing");
+  assert.equal(read.unreadable, 0, "a half-written last line is skipped, never counted as an unreadable record");
+});

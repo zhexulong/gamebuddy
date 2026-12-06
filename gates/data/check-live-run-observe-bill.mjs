@@ -1,0 +1,558 @@
+// red-proof: history  the real run `multiplayer-loop-cf5a22e4`, whose own Mod trace holds 2,103 `observe_request`
+//   dispatches costing 151,858 ms of the game's main thread (p90 129.1 ms, worst 700.7 ms = 42 frames dropped at 60 fps
+//   in one dispatch) while its sessions hold 33 `stardew_observe` calls against 67 submitted plans - so this gate exits 1
+//   on both ceilings, printing `examined 2103 observe calls · total 151858ms · p90 129.1ms · max 700.7ms ·
+//   observe-per-plan 0.49` where that run's own report said nothing about what Observe cost her.
+// red-proof: inject  a synthetic run whose trace holds one 700 ms observe dispatch -> `failed` naming
+//   `observe_dispatch_over_one_frame`; 5,000 dispatches of 15 ms -> `failed` naming the 60 s family total alone; dispatches
+//   inside both ceilings -> `passed`; a run root with no trace and no session file -> `not_measured` twice over, exit 2; a
+//   trace with no session file -> the cost printed and the ratio `not_measured` saying why; a trace written before this
+//   run's window -> `not_measured` naming the directory it refused; sessions with observe calls and no plan ->
+//   `observing_without_a_plan`; six observes over two plans -> `observe_per_plan_over_the_ceiling`
+//   (gates/data/check-live-run-observe-bill.test.mjs)
+// source-invariant: the two bills are read from the artifacts the run itself wrote - the Mod's Chrome trace
+//   (`traceEvents[]` of `{name, ph, dur, args}`, `dur` in MICROSECONDS, the dispatch family in `args.type`) for what the
+//   game thread paid, and the Host's `sessions/*.jsonl` (`toolCall` parts of assistant messages) for what the model asked
+//   - so the family decision is `dispatchFamily` (check-live-run-game-thread-cost.mjs), the trace's own name is read as a
+//   local start by `traceStartMs` (tools/live-run/frontend/capture/run-records.cjs), and a session line is parsed by
+//   `readSessionEntries` (tools/lib/session-jsonl.mjs); this file declares no schema of its own.
+// source-expiry: retire this gate when the Mod publishes its own per-run observe bill (a dispatch-family census in the
+//   run's report, which is the reading this gate reconstructs from the trace) or when `stardew_observe` stops being the
+//   only way the Host asks for a snapshot.
+/**
+ * WHAT OBSERVE COST HER, in the numbers of the run that paid.
+ *
+ * <p>
+ * `check-live-run-game-thread-cost.mjs` grades every dispatch family against the frame, and `check-live-run-tool-refusals`
+ * grades what a tool answered. Neither answers the question a reader of one FINISHED run has: how many times did the Host
+ * ask the game for a snapshot, and what did the game thread pay for it? Measured `multiplayer-loop-cf5a22e4`: 2,103
+ * `observe_request` dispatches, 151.9 s of main-thread time, p90 129.1 ms, one dispatch at 700.7 ms - 42 frames of a
+ * 60 fps game lost to a single ask - and the run's own report said only how many tiles were sown.
+ *
+ * <p>
+ * TWO BILLS, TWO ARTIFACTS, TWO NAMES. They are not the same fact and this gate never adds them:
+ * </p>
+ *
+ * <ul>
+ *   <li><b>`observe_request` dispatches</b> - the Host's snapshot ask, one bridge frame each (`ModEntry.cs`'s
+ *       `"observe_request" => this.HandleObserve(...)`), timed by the Mod as `mod.dispatch`. This is what the game thread
+ *       paid, and it is counted from the trace.</li>
+ *   <li><b>`stardew_observe` calls</b> - what the model actually asked for, one per observe tool call in the Host's
+ *       session record. Measured on the same run: 33. Sixty-four dispatches per model-level observe is the gap between
+ *       "she looked" and "the game was read", and only the two numbers side by side show it.</li>
+ * </ul>
+ *
+ * <p>
+ * THE RATIO. `stardew_look_up`, `stardew_interaction_catalog` and `stardew_search_interactions` exist so that a question
+ * about the world can be answered without re-reading it. A run that spends more `stardew_observe` calls than it submits
+ * plans is a run looking instead of planning - `59547c67` opened with 36 s of observe after observe before its first plan,
+ * which is the same defect at the start of a run rather than across it. The fence is ONE observe call per plan submitted,
+ * and the alternatives are counted beside it so a reader can see whether she used them.
+ *
+ * <p>
+ * THREE ZEROES, TOLD APART. No trace for this run (none archived in the run root, and none the run wrote inside its own
+ * window) is `not_measured`; a trace that was read and holds no `observe_request` dispatch is a genuine zero and prints
+ * `examined 0`; a run whose sessions hold no `stardew_plan_work` call but do hold observe calls is
+ * `observing_without_a_plan` - a failure, not a missing denominator. A trace or session record that will not parse is
+ * `unreadable`, never `not_measured`.
+ *
+ * <p>
+ * Usage:
+ * </p>
+ *
+ * <pre>
+ *   node gates/data/check-live-run-observe-bill.mjs --self-check         # the gate's own directions, no run
+ *   node gates/data/check-live-run-observe-bill.mjs &lt;run-root&gt;          # a finished run
+ *   node gates/data/check-live-run-observe-bill.mjs &lt;run-root&gt; --trace-dir &lt;dir&gt;
+ * </pre>
+ *
+ * <p>
+ * Exits 0 passed, 1 failed, and 2 for `not_measured` and `unreadable`: a measurement that did not happen is not a pass.
+ * The printed verdict always names which of the three it was.
+ * </p>
+ */
+
+export const gateDeclaration = {
+  id: "check-live-run-observe-bill",
+  domain: "data",
+  tier: "l2",
+  kind: "contract",
+};
+
+import { readdirSync, readFileSync, statSync } from "node:fs";
+import { basename, dirname, join } from "node:path";
+
+import { TRACE_PREFIX, TRACE_SUFFIX, traceStartMs } from "../../tools/live-run/frontend/capture/run-records.cjs";
+import { readSessionEntries } from "../../tools/lib/session-jsonl.mjs";
+import {
+  dispatchFamily,
+  FRAME_BUDGET_MS,
+  percentile,
+  TOTAL_BUDGET_MS,
+  traceFiles,
+} from "./check-live-run-game-thread-cost.mjs";
+import { sessionFiles } from "./check-live-run-tool-refusals.mjs";
+
+/** The bridge frame the Host sends to read the world: the family name the Mod publishes in `args.type`. */
+export const OBSERVE_DISPATCH = "observe_request";
+
+/** The tool whose call makes the model say "show me": one per model-level observation. */
+export const OBSERVE_TOOL = "stardew_observe";
+
+/** The tool that submits a plan: the denominator of the ratio, named by `tools/live-run/analysis/plan-work-timing.mjs`. */
+export const PLAN_TOOL = "stardew_plan_work";
+
+/** The tools that answer a question about the world without re-reading it - what re-observing wastes. */
+export const ALTERNATIVE_TOOLS = Object.freeze([
+  "stardew_look_up",
+  "stardew_interaction_catalog",
+  "stardew_search_interactions",
+]);
+
+/** HOW MANY `stardew_observe` calls one submitted plan may cost: one look per plan is preparation, two is looking instead. */
+export const OBSERVE_PER_PLAN_CEILING = 1;
+
+/** The two ceilings this gate grades, both the game-thread gate's own: one frame, and 60 s across the run. */
+export const OBSERVE_FRAME_CEILING_MS = FRAME_BUDGET_MS;
+export const OBSERVE_FAMILY_BUDGET_MS = TOTAL_BUDGET_MS;
+
+/** Why the cost half measured nothing: this run named no trace directory, or wrote no trace inside its own window. */
+export const NO_TRACE_NAMED =
+  "no_mod_trace_this_run_named: the run root holds no gamebuddy-trace-*.json and no trace/mod-log-sources.json " +
+  "naming the SMAPI log directory the Mod writes its trace beside";
+
+/** Why the ratio measured nothing: the run wrote no session record at all. */
+export const NO_SESSION_FILE = "no_session_file_under_this_run_root";
+
+/** Why the ratio measured nothing the second way: nothing was observed and nothing was planned. */
+export const NOTHING_ASKED = "no_observe_call_and_no_plan_submitted";
+
+/**
+ * The window during which this run was writing: its own directory entries, and nothing below them.
+ *
+ * <p>
+ * A run root holds a copy of the Mod the run materialised (`input/`, `probe/`), whose files keep the build's own dates -
+ * measured `cf5a22e4`: a recursively walked minimum of 2026-09-17 against a launch on 2026-12-06. Its DIRECT entries are
+ * the runner's own: the tree it created when the launch started and the reports it wrote when it stopped. A trace whose
+ * own name-embedded start falls outside that span was written by another launch, and this gate refuses it rather than
+ * charge this run for it.
+ * </p>
+ */
+export function runWindow(root) {
+  let entries;
+  try {
+    entries = readdirSync(root, { withFileTypes: true });
+  } catch {
+    return null;
+  }
+  let startMs = Number.POSITIVE_INFINITY;
+  let endMs = Number.NEGATIVE_INFINITY;
+  for (const entry of entries) {
+    let stat;
+    try {
+      stat = statSync(join(root, entry.name));
+    } catch {
+      continue;
+    }
+    // A creation time is when the runner MADE the entry; a filesystem without one falls back to its last write.
+    const bornMs = stat.birthtimeMs > 0 ? stat.birthtimeMs : stat.mtimeMs;
+    startMs = Math.min(startMs, bornMs, stat.mtimeMs);
+    endMs = Math.max(endMs, bornMs, stat.mtimeMs);
+  }
+  return Number.isFinite(startMs) ? Object.freeze({ startMs, endMs }) : null;
+}
+
+/**
+ * The directory the Mod wrote this run's trace into, as the run itself declares it.
+ *
+ * <p>
+ * `ModTraceRecorder` writes `gamebuddy-trace-<runId>.json` beside the SMAPI log (`Path.Combine(directory, ...)`), and the
+ * trace is not archived into the run root. What the run DOES record is which SMAPI log it captured
+ * (`trace/mod-log-sources.json`), so the directory of that log is the one fact that points at this run's trace without
+ * guessing a machine path.
+ * </p>
+ */
+export function traceDirectoryOf(root) {
+  let sources;
+  try {
+    sources = JSON.parse(readFileSync(join(root, "trace", "mod-log-sources.json"), "utf8"));
+  } catch {
+    return null;
+  }
+  const searched = Array.isArray(sources?.searched) ? sources.searched : [];
+  const named = [sources?.captured, ...searched].filter((path) => typeof path === "string" && path.length > 0);
+  return named.length === 0 ? null : dirname(named[0]);
+}
+
+/**
+ * The traces THIS run wrote: an archived one is its own, and one found elsewhere must fall inside its window.
+ *
+ * <p>
+ * `refused` is not silence: a directory holding a year of traces, none of them this run's, is a run whose bill was NOT
+ * measured, and a reader has to be able to tell that from a run that observed nothing.
+ * </p>
+ */
+export function modTraces({ root, traceDirectory = null }) {
+  const archived = traceFiles(root);
+  if (archived.length > 0)
+    return Object.freeze({
+      directory: root,
+      files: Object.freeze(archived.map((file) => Object.freeze({ name: basename(file), file }))),
+      refused: Object.freeze([]),
+      reason: null,
+    });
+  const directory = traceDirectory ?? traceDirectoryOf(root);
+  if (directory === null)
+    return Object.freeze({ directory: null, files: Object.freeze([]), refused: Object.freeze([]), reason: NO_TRACE_NAMED });
+  let names;
+  try {
+    names = readdirSync(directory);
+  } catch {
+    return Object.freeze({
+      directory,
+      files: Object.freeze([]),
+      refused: Object.freeze([]),
+      reason: `${NO_TRACE_NAMED}: ${directory} cannot be read`,
+    });
+  }
+  const window = runWindow(root);
+  const candidates = [];
+  const refused = [];
+  for (const name of names.filter((entry) => entry.startsWith(TRACE_PREFIX) && entry.endsWith(TRACE_SUFFIX)).sort()) {
+    const startedAtMs = traceStartMs(name);
+    if (startedAtMs === null) {
+      refused.push(Object.freeze({ name, why: "start_not_in_its_name" }));
+      continue;
+    }
+    if (window !== null && (startedAtMs < window.startMs || startedAtMs > window.endMs)) {
+      refused.push(Object.freeze({ name, why: `started_outside_this_run:${new Date(startedAtMs).toISOString()}` }));
+      continue;
+    }
+    candidates.push(Object.freeze({ name, file: join(directory, name), startedAtMs }));
+  }
+  return Object.freeze({
+    directory,
+    files: Object.freeze(candidates),
+    refused: Object.freeze(refused),
+    reason:
+      candidates.length === 0
+        ? window === null
+          ? `no_trace_started_inside_this_run_s_window: the run root has no readable entry to bound a window with`
+          : `no_trace_started_inside_this_run_s_window:${directory}: ${String(names.length)} file(s) examined, ${String(refused.length)} trace(s) refused`
+        : null,
+  });
+}
+
+/** One `observe_request` dispatch family in milliseconds, pooled across the traces this run wrote. */
+export function observeDurations(traces) {
+  const durations = [];
+  const sources = [];
+  for (const trace of traces) {
+    let parsed;
+    try {
+      parsed = JSON.parse(readFileSync(trace.file, "utf8"));
+    } catch (error) {
+      return { unreadable: `${trace.name}:${error instanceof Error ? error.message : String(error)}` };
+    }
+    const mine = [];
+    for (const event of Array.isArray(parsed?.traceEvents) ? parsed.traceEvents : []) {
+      if (event?.ph !== "X" || typeof event.dur !== "number") continue;
+      if (dispatchFamily(event) !== OBSERVE_DISPATCH) continue;
+      mine.push(event.dur / 1000);
+    }
+    durations.push(...mine);
+    sources.push(Object.freeze({ source: trace.name, count: mine.length, totalMs: mine.reduce((sum, value) => sum + value, 0) }));
+  }
+  return { durations, sources };
+}
+
+/** Milliseconds in the frames the game runs at - one budget, one spelling. */
+export function framesOf(milliseconds) {
+  return milliseconds / OBSERVE_FRAME_CEILING_MS;
+}
+
+/**
+ * The cost half, graded from durations already read: what the asks cost, against the game's own frame.
+ *
+ * <p>
+ * Both ceilings are the game's: one dispatch over one frame is a dropped frame the player sees, and a family over 60 s is
+ * a run duration the player paid. `overFrame` is printed because it separates one slow call from a thousand ordinary
+ * ones, which point at different repairs.
+ * </p>
+ */
+export function gradeObserveDurations({
+  durations,
+  sources = [],
+  frameCeilingMs = OBSERVE_FRAME_CEILING_MS,
+  familyBudgetMs = OBSERVE_FAMILY_BUDGET_MS,
+}) {
+  const examined = durations.length;
+  const totalMs = durations.reduce((sum, value) => sum + value, 0);
+  const maxMs = examined === 0 ? 0 : Math.max(...durations);
+  const over = [];
+  if (examined > 0 && maxMs > frameCeilingMs)
+    over.push(
+      `observe_dispatch_over_one_frame: max=${maxMs.toFixed(1)}ms of ${String(frameCeilingMs)}ms (${framesOf(maxMs).toFixed(1)} frames)`,
+    );
+  if (totalMs > familyBudgetMs)
+    over.push(`observe_family_over_the_run_budget: total=${String(Math.round(totalMs))}ms of ${String(familyBudgetMs)}ms`);
+  return Object.freeze({
+    examined,
+    totalMs,
+    p90Ms: percentile(durations, 0.9),
+    maxMs,
+    meanMs: examined === 0 ? 0 : totalMs / examined,
+    overFrame: durations.filter((value) => value > frameCeilingMs).length,
+    sources: Object.freeze([...sources]),
+    verdict: over.length === 0 ? "passed" : "failed",
+    reason:
+      over.length > 0
+        ? over.join(" · ")
+        : examined === 0
+          ? "no_observe_dispatch_in_this_run_s_trace"
+          : `every dispatch inside ${String(frameCeilingMs)} ms and the family inside ${String(familyBudgetMs)} ms`,
+  });
+}
+
+/** The cost half of one run: its traces read, their observe dispatches graded. */
+export function observeCost({ traces, emptyReason = NO_TRACE_NAMED, ...budget }) {
+  const unmeasured = Object.freeze({
+    examined: null,
+    totalMs: null,
+    p90Ms: null,
+    maxMs: null,
+    meanMs: null,
+    overFrame: null,
+    sources: Object.freeze([]),
+  });
+  if (traces.length === 0) return Object.freeze({ ...unmeasured, verdict: "not_measured", reason: emptyReason });
+  const read = observeDurations(traces);
+  if (read.unreadable !== undefined)
+    return Object.freeze({ ...unmeasured, verdict: "unreadable", reason: `trace_will_not_parse:${read.unreadable}` });
+  return gradeObserveDurations({ durations: read.durations, sources: read.sources, ...budget });
+}
+
+/** Every tool call the run's own session records hold, by tool name - the model's side of the bill. */
+export function sessionToolCalls(files) {
+  const counts = new Map();
+  let unreadable = 0;
+  for (const file of files) {
+    let entries;
+    try {
+      entries = readSessionEntries(file);
+    } catch {
+      unreadable += 1;
+      continue;
+    }
+    for (const entry of entries) {
+      if (entry?.type !== "message" || entry?.message?.role !== "assistant") continue;
+      for (const part of Array.isArray(entry.message.content) ? entry.message.content : []) {
+        if (part?.type !== "toolCall" || typeof part.name !== "string") continue;
+        counts.set(part.name, (counts.get(part.name) ?? 0) + 1);
+      }
+    }
+  }
+  return { counts, unreadable };
+}
+
+/**
+ * The ratio, and the two ways it fails: more looks than plans, and looks with no plan at all.
+ *
+ * <p>
+ * A run with no `stardew_plan_work` call and no observe call measured nothing; a run with observe calls and no plan is
+ * `59547c67`'s opening written across a whole run, and it is a failure rather than a missing denominator.
+ * </p>
+ */
+export function observePerPlan({ observe, plan, ceiling = OBSERVE_PER_PLAN_CEILING }) {
+  if (plan === 0 && observe === 0)
+    return Object.freeze({ verdict: "not_measured", ratio: null, reason: `${NOTHING_ASKED}: 0 observe calls, 0 plans submitted` });
+  if (plan === 0)
+    return Object.freeze({
+      verdict: "failed",
+      ratio: null,
+      reason: `observing_without_a_plan: ${String(observe)} observe call(s), 0 plans submitted`,
+    });
+  const ratio = observe / plan;
+  return Object.freeze({
+    verdict: ratio > ceiling ? "failed" : "passed",
+    ratio,
+    reason:
+      ratio > ceiling
+        ? `observe_per_plan_over_the_ceiling: ${ratio.toFixed(2)} of ${String(ceiling)} (${String(observe)} observe call(s) over ${String(plan)} plan(s))`
+        : `${ratio.toFixed(2)} observe call(s) per plan submitted (${String(observe)} over ${String(plan)})`,
+  });
+}
+
+/** The two bills of one finished run, each with its own verdict, plus the verdict over both. */
+export function auditObserveBill({ root, traceDirectory = null }) {
+  const traced = modTraces({ root, traceDirectory });
+  const cost = observeCost({ traces: traced.files, emptyReason: traced.reason ?? NO_TRACE_NAMED });
+  const files = sessionFiles(root);
+  const asked = sessionToolCalls(files);
+  const observe = asked.counts.get(OBSERVE_TOOL) ?? 0;
+  const plan = asked.counts.get(PLAN_TOOL) ?? 0;
+  const ratio =
+    files.length === 0
+      ? Object.freeze({ verdict: "not_measured", ratio: null, reason: `${NO_SESSION_FILE}: nothing asked, nothing planned` })
+      : observePerPlan({ observe, plan });
+  const halves = [
+    ["observe_cost", cost],
+    ["observe_per_plan", ratio],
+  ];
+  const failed = halves.filter(([, half]) => half.verdict === "failed");
+  const unreadable = halves.filter(([, half]) => half.verdict === "unreadable");
+  const unmeasured = halves.filter(([, half]) => half.verdict === "not_measured");
+  const verdict =
+    failed.length > 0 ? "failed" : unreadable.length > 0 ? "unreadable" : unmeasured.length > 0 ? "not_measured" : "passed";
+  return Object.freeze({
+    verdict,
+    cost,
+    ratio,
+    observeCalls: observe,
+    plans: plan,
+    alternatives: Object.freeze(
+      Object.fromEntries(ALTERNATIVE_TOOLS.map((tool) => [tool, asked.counts.get(tool) ?? 0])),
+    ),
+    sessionFiles: files.length,
+    traceDirectory: traced.directory,
+    traces: Object.freeze(traced.files.map((trace) => trace.name)),
+    refusedTraces: traced.refused,
+    reason:
+      [...failed, ...unreadable, ...unmeasured].map(([name, half]) => `${name}:${half.reason}`).join(" · ") ||
+      `observe cost inside ${String(OBSERVE_FRAME_CEILING_MS)} ms per dispatch and ${String(OBSERVE_FAMILY_BUDGET_MS / 1000)} s in total, and ${ratio.reason}`,
+  });
+}
+
+/** The reading as one line, in the order a reader asks: how many, what they cost, and how often she looked per plan. */
+export function readingLine(reading) {
+  const measured = reading.cost.examined !== null;
+  const cost = (value) => (value === null ? "not_measured" : `${value.toFixed(1)}ms`);
+  const ratio =
+    reading.ratio.ratio !== null
+      ? reading.ratio.ratio.toFixed(2)
+      : reading.plans === 0 && reading.observeCalls > 0
+        ? "no-plan-submitted"
+        : "not_measured";
+  return (
+    `${reading.verdict} · examined ${measured ? String(reading.cost.examined) : "not_measured"} observe calls` +
+    ` · total ${measured ? `${String(Math.round(reading.cost.totalMs))}ms` : "not_measured"}` +
+    ` · p90 ${cost(reading.cost.p90Ms)} · max ${cost(reading.cost.maxMs)}` +
+    ` · observe-per-plan ${ratio}`
+  );
+}
+
+const frames = (milliseconds) =>
+  milliseconds === null
+    ? "not_measured"
+    : `${framesOf(milliseconds).toFixed(1)} frame(s) of ${String(OBSERVE_FRAME_CEILING_MS)} ms`;
+
+/** The refused traces as one clause: the first few by name, and how many more there were, never a wall of them. */
+export function refusedClause(refused, shown = 3) {
+  if (refused.length === 0) return "";
+  const named = refused.slice(0, shown).map((trace) => `${trace.name} (${trace.why})`);
+  const rest = refused.length > shown ? `, and ${String(refused.length - shown)} more` : "";
+  return ` · refused ${String(refused.length)} trace(s): ${named.join(", ")}${rest}`;
+}
+
+/** A finished run's bill as the lines a reader gets, so what a test asserts is what a reader is handed. */
+export function describeBill(reading) {
+  const lines = [readingLine(reading), `  ${reading.reason}`];
+  if (reading.cost.examined !== null)
+    lines.push(
+      `  observe_request: ${String(reading.cost.examined)} dispatch(es) · ${String(Math.round(reading.cost.totalMs))}ms total` +
+        ` · mean ${reading.cost.meanMs.toFixed(1)}ms = ${frames(reading.cost.meanMs)}` +
+        ` · p90 ${reading.cost.p90Ms.toFixed(1)}ms = ${frames(reading.cost.p90Ms)}` +
+        ` · max ${reading.cost.maxMs.toFixed(1)}ms = ${frames(reading.cost.maxMs)}` +
+        ` · ${String(reading.cost.overFrame)} of them over one frame`,
+    );
+  lines.push(
+    `  model side: ${String(reading.observeCalls)} ${OBSERVE_TOOL} call(s) · ${String(reading.plans)} ${PLAN_TOOL} submitted` +
+      ` · ${ALTERNATIVE_TOOLS.map((tool) => `${tool} ${String(reading.alternatives[tool])}`).join(" · ")}`,
+  );
+  lines.push(
+    `  sources: ${String(reading.sessionFiles)} session file(s)` +
+      (reading.traces.length === 0 ? " · no trace read" : ` · ${reading.traces.join(" + ")}`) +
+      refusedClause(reading.refusedTraces),
+  );
+  return lines;
+}
+
+const EXIT = Object.freeze({ passed: 0, failed: 1, not_measured: 2, unreadable: 2 });
+
+if (process.argv[1]?.endsWith("check-live-run-observe-bill.mjs")) {
+  if (process.argv.includes("--self-check")) {
+    // THE GATE'S OWN DIRECTIONS, exercised without a run: both ceilings red on their own, dispatches inside them green, a
+    // measured zero told apart from an absence, an unparsable trace named as unreadable, the ratio failing both ways, and
+    // a run root with nothing in it answering not_measured twice over.
+    const dispatches = (count, milliseconds) => Array.from({ length: count }, () => milliseconds);
+    const overOneFrame = gradeObserveDurations({ durations: [700.7, 60, 60] });
+    const overTheFamily = gradeObserveDurations({ durations: dispatches(5_000, 15) });
+    const inside = gradeObserveDurations({ durations: [4, 8, 12] });
+    const nothingObserved = gradeObserveDurations({ durations: [] });
+    const withoutAPlan = observePerPlan({ observe: 6, plan: 0 });
+    const tooOften = observePerPlan({ observe: 6, plan: 2 });
+    const prepared = observePerPlan({ observe: 2, plan: 4 });
+    const nothingAsked = observePerPlan({ observe: 0, plan: 0 });
+    const empty = auditObserveBill({ root: "" });
+    const checks = [
+      [
+        "a dispatch over one frame is red, naming the frames it cost",
+        overOneFrame.verdict === "failed" &&
+          overOneFrame.reason.startsWith("observe_dispatch_over_one_frame") &&
+          overOneFrame.reason.includes("42.0 frames"),
+      ],
+      [
+        "5,000 dispatches of 15 ms are red on the family total alone",
+        overTheFamily.verdict === "failed" &&
+          overTheFamily.reason.startsWith("observe_family_over_the_run_budget") &&
+          !overTheFamily.reason.includes("over_one_frame"),
+      ],
+      ["dispatches inside both ceilings are green", inside.verdict === "passed" && inside.overFrame === 0],
+      [
+        "a trace with no observe dispatch is a measured zero, not an absence",
+        nothingObserved.verdict === "passed" && nothingObserved.examined === 0,
+      ],
+      ["no trace is not_measured, and says which zero it is", observeCost({ traces: [] }).verdict === "not_measured"],
+      [
+        "a trace this gate cannot read is unreadable, not a measurement",
+        observeCost({ traces: [{ name: "t.json", file: "" }] }).verdict === "unreadable",
+      ],
+      [
+        "observe calls with no plan submitted is a failure",
+        withoutAPlan.verdict === "failed" && withoutAPlan.reason.startsWith("observing_without_a_plan"),
+      ],
+      ["six observes over two plans is over the ceiling", tooOften.verdict === "failed" && tooOften.ratio === 3],
+      ["two observes over four plans is preparing, not looking", prepared.verdict === "passed"],
+      ["nothing asked and nothing planned measured nothing", nothingAsked.verdict === "not_measured"],
+      [
+        "a run root with neither trace nor session file is not_measured twice over",
+        empty.verdict === "not_measured" &&
+          empty.cost.verdict === "not_measured" &&
+          empty.ratio.verdict === "not_measured" &&
+          readingLine(empty).endsWith("observe-per-plan not_measured"),
+      ],
+      ["frames are the game's own frame, not a second budget", framesOf(16.7) === 1 && framesOf(33.4) === 2],
+    ];
+    const failed = checks.filter(([, ok]) => !ok);
+    for (const [name, ok] of checks) process.stdout.write(`  ${ok ? "ok" : "MISMATCH"} ${name}\n`);
+    process.stdout.write(`  reading: ${readingLine(empty)}\n`);
+    process.stdout.write(
+      failed.length === 0
+        ? `self-check passed · examined ${String(checks.length)} directions\n`
+        : `self-check failed · ${String(failed.length)} of ${String(checks.length)} directions\n`,
+    );
+    process.exit(failed.length === 0 ? 0 : 1);
+  }
+  const root = process.argv[2];
+  if (typeof root !== "string" || root.length === 0) {
+    process.stdout.write("usage: node gates/data/check-live-run-observe-bill.mjs <run-root> | --self-check\n");
+    process.exit(2);
+  }
+  const traceDirectoryIndex = process.argv.indexOf("--trace-dir");
+  const reading = auditObserveBill({
+    root,
+    traceDirectory: traceDirectoryIndex < 0 ? null : process.argv[traceDirectoryIndex + 1],
+  });
+  for (const line of describeBill(reading)) process.stdout.write(`${line}\n`);
+  process.exit(EXIT[reading.verdict]);
+}
