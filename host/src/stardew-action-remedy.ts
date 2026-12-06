@@ -143,7 +143,12 @@ const REFUSAL_ANSWERS: readonly RefusalAnswer[] = Object.freeze([
       const opens =
         clearStep === null
           ? ""
-          : `, unless you clear it first: ${clearStep}${clearsWith === null ? "" : ` with ${clearsWith}`} is one step you can dispatch with stardew_plan_work`;
+          : `, unless you clear it first: ${clearStep}${clearsWith === null ? "" : ` with ${clearsWith}`} is one step you can dispatch with stardew_plan_work` +
+            // THE WALK CAN CARRY ITS OWN CLEARANCE, and this is the sentence that says so. `move_to_tile` takes
+            // `clearPathWeeds` and `maxPathClears` (`round99`'s pocket: `(42,9)` stone and `(42,11)` weeds left an
+            // eighteen-tile area with no native path, and she hand-planned a detour because nothing told her the walk could
+            // open it). Named only when the evidence names a blocker, so a route that is simply absent still reads as absent.
+            ` - or let the walk clear it: \`move_to_tile\` with \`clearPathWeeds\` and \`maxPathClears\` opens up to that many weeds on the way`;
       return (
         `Nothing walks from where she stands to the tile that request named: the map has no road to it${enclosed ? ", and the tile is walled in on every side" : ""}. ` +
         `Name a tile the walk does reach${closest === null ? " (read the world first: the world block names the nearest ones)" : ` - the nearest one this refusal measured is ${closest}`}${opens}. ` +

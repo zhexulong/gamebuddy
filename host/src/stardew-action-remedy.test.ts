@@ -1034,3 +1034,19 @@ test("a swing asked for without the reserve names the reserve and stops the plan
   assert.match(String(remedy.guidance), /stamina is spent/u);
   assert.match(String(remedy.guidance), /stop planning stamina work/u);
 });
+
+test("a_blocked_route_names_the_walk_s_own_clearance_switch_and_a_plain_absence_does_not", () => {
+  // `round99`'s pocket: `(42,9)` stone and `(42,11)` weeds left eighteen tiles with no native path, and she hand-planned a
+  // detour because nothing said the WALK can clear a weed on the way. The switch is named only when the Mod's evidence
+  // names a blocker - a route that is simply absent must still read as absent, not as "clear something".
+  const blocked = remedyForRefusal(
+    "no_native_path",
+    "closest=41,10;target_enclosed=false;clear_step=weed@42,11;clears_with=cut_weeds(stamina:0,tool:scythe,turns:1)",
+  );
+  assert.match(blocked?.guidance ?? "", /move_to_tile/u, "the walk that carries the clearance is named");
+  assert.match(blocked?.guidance ?? "", /clearPathWeeds/u, "with the switch the wire really publishes");
+  assert.match(blocked?.guidance ?? "", /maxPathClears/u, "and its bound");
+  // The other direction: no blocker named, no clearance promised.
+  const bare = remedyForRefusal("no_native_path", "closest=60,20");
+  assert.doesNotMatch(bare?.guidance ?? "", /clearPathWeeds/u, "a route the map simply lacks is not a route to clear");
+});
