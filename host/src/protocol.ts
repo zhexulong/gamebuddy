@@ -1,5 +1,13 @@
 import { randomUUID } from "node:crypto";
 import { MAX_COMPANION_PRESENTATION_TEXT_CHARS } from "./companion-presentation-transport.js";
+import {
+  diagnoseFramePayload,
+  MAX_WORLD_FACT_PAYLOAD_JSON_BYTES,
+  validateExecutionOrigin,
+  validateLocalObservation,
+  validateSemanticEvent,
+  validateWorldFact,
+} from "./protocol-frame-diagnostics.js";
 import { LEVEL_UP_CHOICES } from "./level-up-choices.generated.js";
 import {
   OBSERVE_SCENE_TRUNCATION_REASONS as OBSERVE_SCENE_TRUNCATION_REASON_VALUES,
@@ -168,8 +176,7 @@ const PROTOCOL_VERSION = 1;
 export const MAX_MESSAGE_BYTES = BRIDGE_MAXIMUM_MESSAGE_BYTES;
 /** An argument's own sentence, on the wire and in the artifact: 512 is what hello_ack carries once 106 registrations are in the frame (71 sentences at 2,048 would be 145,408 characters of prose), and the Mod's FarmhandActionArgument.MaximumDescriptionLength is held to it by rgument-description-bound-agreement.test.ts. */
 export const MAX_ARGUMENT_DESCRIPTION_LENGTH = 512;
-/** World-fact JSON is bounded below the frame limit so conversion never accepts an unbounded raw blob. */
-export const MAX_WORLD_FACT_PAYLOAD_JSON_BYTES = 8 * 1024;
+export { MAX_WORLD_FACT_PAYLOAD_JSON_BYTES, validateExecutionOrigin, validateLocalObservation, validateWorldFact };
 
 export type Scope = Readonly<{
   integrationId: string;
@@ -1927,13 +1934,7 @@ type SystemNoticeReceipt = Readonly<{
  * the one part of the picture a pipe cannot carry, because the pipe belongs to the process whose death they describe.
  * The Mod derives them from SMAPI's peer events; a sender may not claim them.
  */
-export type CompanionStatusState =
-  | "waiting_model"
-  | "thinking"
-  | "acting"
-  | "idle"
-  | "provider_error"
-  | "terminated";
+export type CompanionStatusState = "waiting_model" | "thinking" | "acting" | "idle" | "provider_error" | "terminated";
 
 /** The reasons an attention state may carry; every other state carries the empty reason. */
 export type CompanionStatusReason = "provider_error" | "run_terminated";
@@ -2608,6 +2609,13 @@ export function diagnoseBridgeMessage(value: unknown, expectedScope: Scope, nowM
     const faults = helloAckMemberFaults(value.payload);
     return faults.length === 0 ? null : `hello_ack_member:${faults[0]}`;
   }
+  if (isRecord(value) && isRecord(value.payload)) {
+    const framed = diagnoseFramePayload(value.type, value.payload, {
+      validateActiveExecution,
+      describeReceipt: describeReceiptRefusalClause,
+    });
+    if (framed !== null) return framed;
+  }
   return validateBridgeMessage(value, expectedScope, nowMs);
 }
 
@@ -2871,8 +2879,9 @@ export function validateBridgeMessage(value: unknown, expectedScope: Scope, nowM
     case "program_events_result":
       return validateBodyProgramEventsResult(payload);
     case "error":
-      return hasExactKeys(payload, ["reasonCode"]) && isReasonCode(payload.reasonCode) ? null : "invalid_error";    case "semantic_event":
-      return validateSemanticEvent(payload);
+      return hasExactKeys(payload, ["reasonCode"]) && isReasonCode(payload.reasonCode) ? null : "invalid_error";
+    case "semantic_event":
+      return validateSemanticEvent(payload, validateActiveExecution);
     case "lifecycle":
       return hasExactKeys(payload, ["state", "reasonCode"]) &&
         (payload.state === "connected" || payload.state === "disconnected" || payload.state === "world_unavailable") &&
@@ -4785,64 +4794,20 @@ function diagnoseSnapshot(value: Record<string, unknown>): string {
       value.artifactSpotFarmSourceCount < 0)
   )
     return "invalid_snapshot:artifactSpotFarmSourceCount";
-  // The count of fixed interaction points the Mod's cap left out. Beside the family it counts, the same way
-  // `artifactSpotFarmSourceCount` sits beside its own: one number, checked as a non-negative integer.
-  if (
-    value.fixedInteractionPointsOmitted !== undefined &&
-    value.fixedInteractionPointsOmitted !== null &&
-    !isNonNegativeSafeInteger(value.fixedInteractionPointsOmitted)
-  )
-    return "invalid_snapshot:fixedInteractionPointsOmitted";
-  // The same count for the soil family: a bounded slice of the actor's own neighbourhood, and without it a
-  // patch larger than the bound is indistinguishable from a complete one.
-  if (
-    value.soilTilesOmitted !== undefined &&
-    value.soilTilesOmitted !== null &&
-    !isNonNegativeSafeInteger(value.soilTilesOmitted)
-  )
-    return "invalid_snapshot:soilTilesOmitted";
-  // The same count for the building family, whose cap is eight `built` rows.
-  if (
-    value.farmBuildingTargetsOmitted !== undefined &&
-    value.farmBuildingTargetsOmitted !== null &&
-    !isNonNegativeSafeInteger(value.farmBuildingTargetsOmitted)
-  )
-    return "invalid_snapshot:farmBuildingTargetsOmitted";
-  // The same count for the world-object family, whose per-kind caps are sixteen rows each and whose whole family may
-  // not exceed the 48 its rule declares: without it a room that lost the far end of its objects reads as a room with
-  // exactly the rows it received.
-  if (
-    value.worldObjectTargetsOmitted !== undefined &&
-    value.worldObjectTargetsOmitted !== null &&
-    !isNonNegativeSafeInteger(value.worldObjectTargetsOmitted)
-  )
-    return "invalid_snapshot:worldObjectTargetsOmitted";
-  // The same count for the human players beside her: the family is radius-bounded, so the number of other farmers the
-  // window left out is what keeps "nobody else is here" from being printed over a co-op session with one human across the
-  // farm. A count that is not a non-negative integer is a number nobody can subtract.
-  if (
-    value.otherFarmersOmitted !== undefined &&
-    value.otherFarmersOmitted !== null &&
-    !isNonNegativeSafeInteger(value.otherFarmersOmitted)
-  )
-    return "invalid_snapshot:otherFarmersOmitted";
-  // The same count for the exclusion register: it says how many distinct (family, reason) rows the Mod's cap left
-  // out, and without it a bounded register reads as a complete one.
-  if (
-    value.discoveryExclusionsOmitted !== undefined &&
-    value.discoveryExclusionsOmitted !== null &&
-    !isNonNegativeSafeInteger(value.discoveryExclusionsOmitted)
-  )
-    return "invalid_snapshot:discoveryExclusionsOmitted";
-  // The same count for the seed supply family, whose cap is the eight rows its rule declares: the harness reads the
-  // shortage as `task patch tiles` minus the rows it holds, so a row the cap withheld and no count beside it is a supply
-  // that reads as complete - and a count that is not a non-negative integer is a number nobody can subtract.
-  if (
-    value.seedSupplyTargetsOmitted !== undefined &&
-    value.seedSupplyTargetsOmitted !== null &&
-    !isNonNegativeSafeInteger(value.seedSupplyTargetsOmitted)
-  )
-    return "invalid_snapshot:seedSupplyTargetsOmitted";
+  // Bounded-family omission counts: each is optional, non-negative safe integer when present.
+  for (const omittedField of [
+    "fixedInteractionPointsOmitted",
+    "soilTilesOmitted",
+    "farmBuildingTargetsOmitted",
+    "worldObjectTargetsOmitted",
+    "otherFarmersOmitted",
+    "discoveryExclusionsOmitted",
+    "seedSupplyTargetsOmitted",
+  ] as const) {
+    const count = value[omittedField];
+    if (count !== undefined && count !== null && !isNonNegativeSafeInteger(count))
+      return `invalid_snapshot:${omittedField}`;
+  }
   // A scalar record, not a family, so it is checked here rather than by `SNAPSHOT_FAMILY_RULES`. Absent means the Mod did
   // not measure it (the container actions were not advertised); a present one must be the whole shape.
   if (value.chestsSummary !== undefined && !isChestsSummaryFact(value.chestsSummary))
@@ -4860,7 +4825,9 @@ function diagnoseSnapshot(value: Record<string, unknown>): string {
     // the timeline recorded passes every predicate a reader can test by hand - so the code named the frame and not the
     // reason, and the defect could not be fixed from the artifacts. The clause is a schema word, never a player value.
     return `invalid_snapshot:activeExecution:${
-      isRecord(value.activeExecution) ? (validateActiveExecution(value.activeExecution) ?? "unknown_clause") : "not_an_object"
+      isRecord(value.activeExecution)
+        ? (validateActiveExecution(value.activeExecution) ?? "unknown_clause")
+        : "not_an_object"
     }`;
   // The key set, which this function did NOT check: an unexpected key therefore made it return its
   // "accepted" sentinel, the bridge's guard discarded that, and the operator saw a bare
@@ -5095,107 +5062,6 @@ function isNativeNotices(value: unknown): value is readonly string[] {
   );
 }
 
-/**
- * One execution's provenance, as the tagged union it is: the id pair is present exactly when a programme owns the
- * execution, and nothing else is.
- *
- * A `programme` with no `nodeId`, a `standalone` that names one, an unknown member and a bare string are all refused -
- * so "which programme" cannot be half-stated, and the Host never has to choose which half to believe.
- */
-export function validateExecutionOrigin(value: unknown): string | null {
-  if (!isRecord(value)) return "invalid_execution_origin";
-  if (value.kind === "programme")
-    return hasExactKeys(value, ["kind", "programId", "nodeId"]) &&
-      isOpaqueId(value.programId) &&
-      isOpaqueId(value.nodeId)
-      ? null
-      : "invalid_execution_origin";
-  if (value.kind === "standalone" || value.kind === "unattributed")
-    return hasExactKeys(value, ["kind"]) ? null : "invalid_execution_origin";
-  return "invalid_execution_origin";
-}
-
-export function validateLocalObservation(value: unknown): string | null {
-  if (
-    !(
-      isRecord(value) &&
-      hasExactKeys(value, ["location", "tileX", "tileY", "facing", "inGameTime", "playerNearby", "revision"])
-    )
-  ) {
-    return "invalid_local_observation";
-  }
-  return typeof value.location === "string" &&
-    value.location.length >= 1 &&
-    value.location.length <= 256 &&
-    Number.isSafeInteger(value.tileX) &&
-    Number.isSafeInteger(value.tileY) &&
-    Number.isSafeInteger(value.facing) &&
-    (value.facing as number) >= 0 &&
-    (value.facing as number) <= 3 &&
-    typeof value.inGameTime === "string" &&
-    value.inGameTime.length <= 64 &&
-    typeof value.playerNearby === "boolean" &&
-    isNonNegativeSafeInteger(value.revision)
-    ? null
-    : "invalid_local_observation";
-}
-
-export function validateWorldFact(value: Record<string, unknown>): string | null {
-  const allowedKeys = [
-    "eventId",
-    "sourceEventId",
-    "kind",
-    "observedTick",
-    "gameTime",
-    "revision",
-    "deduplicationKey",
-    "payload",
-    "payloadJson",
-  ];
-  if (!hasOnlyKeys(value, allowedKeys)) return "invalid_world_fact";
-  if (!["eventId", "sourceEventId", "kind", "observedTick", "revision"].every((k) => k in value)) {
-    return "invalid_world_fact";
-  }
-  if (
-    !(isOpaqueId(value.eventId) && isOpaqueId(value.sourceEventId)) ||
-    typeof value.kind !== "string" ||
-    value.kind.length === 0 ||
-    value.kind.length > 128 ||
-    !isReasonCode(value.kind) ||
-    !isNonNegativeSafeInteger(value.observedTick) ||
-    !isNonNegativeSafeInteger(value.revision)
-  ) {
-    return "invalid_world_fact";
-  }
-  if (
-    value.gameTime !== undefined &&
-    value.gameTime !== null &&
-    (typeof value.gameTime !== "string" || value.gameTime.length === 0 || value.gameTime.length > 64)
-  ) {
-    return "invalid_world_fact";
-  }
-  if (value.deduplicationKey !== undefined && !isOpaqueId(value.deduplicationKey)) {
-    return "invalid_world_fact";
-  }
-  const hasPayload = value.payload !== undefined && value.payload !== null;
-  const hasPayloadJson = value.payloadJson !== undefined && value.payloadJson !== null;
-  if (hasPayload === hasPayloadJson) return "invalid_world_fact";
-  if (hasPayload && !isRecord(value.payload)) return "invalid_world_fact";
-  if (hasPayloadJson) {
-    if (
-      typeof value.payloadJson !== "string" ||
-      Buffer.byteLength(value.payloadJson, "utf8") > MAX_WORLD_FACT_PAYLOAD_JSON_BYTES
-    )
-      return "invalid_world_fact";
-    try {
-      if (!isRecord(JSON.parse(value.payloadJson))) return "invalid_world_fact";
-    } catch {
-      return "invalid_world_fact";
-    }
-  }
-  return null;
-}
-
 export function isWorldFactPayload(value: unknown): value is WorldFactPayload {
   return isRecord(value) && validateWorldFact(value) === null;
 }
@@ -5239,117 +5105,6 @@ export function validateBodyProgramStatusResult(v: Record<string, unknown>): str
 }
 export function validateBodyProgramEventsResult(v: Record<string, unknown>): string | null {
   return validateBodyProgramEvents(v);
-}
-
-function validateSemanticEvent(value: Record<string, unknown>): string | null {
-  const bodyTraceKind = isBodyTraceCategory(value.kind);
-  const playerControlKind = value.kind === "player_input" || value.kind === "stop_all";
-  const stopObservationKind = value.kind === "body_settled";
-  const expectedKeys = bodyTraceKind
-    ? ["kind", "revision", "activeExecution", "reasonCode", "bodyTrace"]
-    : playerControlKind
-      ? ["kind", "revision", "activeExecution", "reasonCode", "playerControl"]
-      : stopObservationKind
-        ? ["kind", "revision", "activeExecution", "reasonCode", "stopObservation"]
-        : ["kind", "revision", "activeExecution", "reasonCode"];
-  return hasExactKeys(value, expectedKeys) &&
-    (value.kind === "snapshot_changed" ||
-      value.kind === "execution_state" ||
-      value.kind === "connection_state" ||
-      value.kind === "lifecycle" ||
-      playerControlKind ||
-      stopObservationKind ||
-      bodyTraceKind) &&
-    Number.isSafeInteger(value.revision) &&
-    isReasonCode(value.reasonCode) &&
-    (value.activeExecution === null ||
-      (isRecord(value.activeExecution) && validateActiveExecution(value.activeExecution) === null)) &&
-    (bodyTraceKind
-      ? isRecord(value.bodyTrace) &&
-        validateBodyTrace(value.bodyTrace) === null &&
-        value.bodyTrace.category === value.kind
-      : playerControlKind
-        ? isRecord(value.playerControl) && validatePlayerControl(value.playerControl) === null
-        : stopObservationKind
-          ? isRecord(value.stopObservation) && validateStopObservation(value.stopObservation) === null
-          : true)
-    ? null
-    : "invalid_semantic_event";
-}
-
-function validatePlayerControl(value: Record<string, unknown>): string | null {
-  const isPlayerInput = value.kind === "player_input";
-  const isStopAll = value.kind === "stop_all";
-  return hasExactKeys(
-    value,
-    isPlayerInput
-      ? ["kind", "controlId", "sourceEventId", "text", "locale", "issuerPlayerId"]
-      : ["kind", "controlId", "sourceEventId", "locale", "issuerPlayerId"],
-  ) &&
-    (isPlayerInput || isStopAll) &&
-    isOpaqueId(value.controlId) &&
-    isOpaqueId(value.sourceEventId) &&
-    isOpaqueId(value.issuerPlayerId) &&
-    typeof value.locale === "string" &&
-    /^[A-Za-z]{2,8}(?:-[A-Za-z0-9]{2,16}){0,3}$/.test(value.locale) &&
-    (isPlayerInput
-      ? typeof value.text === "string" && value.text.trim().length > 0 && value.text.length <= 4_000
-      : true)
-    ? null
-    : "invalid_player_control";
-}
-
-function validateStopObservation(value: Record<string, unknown>): string | null {
-  return hasExactKeys(value, ["kind", "stopId", "sourceEventId", "epoch"]) &&
-    value.kind === "body_settled" &&
-    isOpaqueId(value.stopId) &&
-    isOpaqueId(value.sourceEventId) &&
-    Number.isSafeInteger(value.epoch) &&
-    (value.epoch as number) >= 1
-    ? null
-    : "invalid_stop_observation";
-}
-
-function isBodyTraceCategory(value: unknown): value is BodyTrace["category"] {
-  return (
-    value === "execution_started" ||
-    value === "route_progress" ||
-    value === "execution_settled_succeeded" ||
-    value === "execution_settled_cancelled" ||
-    value === "execution_settled_failed" ||
-    value === "execution_invalidated" ||
-    value === "body_idle"
-  );
-}
-
-function validateBodyTrace(value: Record<string, unknown>): string | null {
-  return hasOnlyKeys(value, [
-    "category",
-    "executionId",
-    "requestId",
-    "tick",
-    "revision",
-    "origin",
-    "location",
-    "tile",
-  ]) &&
-    isBodyTraceCategory(value.category) &&
-    isOpaqueId(value.executionId) &&
-    isOpaqueId(value.requestId) &&
-    validateExecutionOrigin(value.origin) === null &&
-    typeof value.tick === "number" &&
-    Number.isSafeInteger(value.tick) &&
-    value.tick >= 0 &&
-    Number.isSafeInteger(value.revision) &&
-    (value.location === undefined ||
-      (typeof value.location === "string" && value.location.length >= 1 && value.location.length <= 256)) &&
-    (value.tile === undefined ||
-      (isRecord(value.tile) &&
-        hasExactKeys(value.tile, ["x", "y"]) &&
-        isTileCoordinate(value.tile.x) &&
-        isTileCoordinate(value.tile.y)))
-    ? null
-    : "invalid_body_trace";
 }
 
 function isSoilTile(value: unknown): boolean {

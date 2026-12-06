@@ -514,6 +514,15 @@ export const GATES_WITHOUT_FALSIFIER = Object.freeze([
       " entries, and empty gate populations each fail with their named rule code)",
   },
   {
+    gate: "check-validator-clause-diagnostics.mjs",
+    reason:
+      "prints a one-line census (`validator_clause_diagnostics files=N validators=M ...`) and JSON on failure/--json" +
+      " rather than a `{gate, checks[]}` report, and is falsified by" +
+      " `gates/product/check-validator-clause-diagnostics.test.mjs` (synthetic multi-conjunct and multi-return" +
+      " collapsed validators fail RED, Fault-backed validators pass, stale baseline entries fail, and empty host/src" +
+      " exits blocked)",
+  },
+  {
     gate: "check-live-run-held-tool.mjs",
     reason:
       "prints its reading as one line (`examined 59 tool receipts · receipts 321 · snapshots 1426 · tools " +

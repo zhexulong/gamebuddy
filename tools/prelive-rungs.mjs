@@ -312,6 +312,8 @@ export const L0_GATES = Object.freeze([
   "gates/stardew/check-patched-engine-members-covered.mjs",
   // Self-enforcing meta-gate over `gates/`: ensures gates parse ASTs or strip comments/strings safely, cover paired API surfaces, and avoid vacuous whole-tree text matches.
   "gates/meta/check-gate-defensibility.mjs",
+  // Ensures multi-clause wire validators in host/src expose per-clause fault diagnostics rather than collapsing predicates into one opaque invalid_* string.
+  "gates/product/check-validator-clause-diagnostics.mjs",
 ]);
 
 /**
