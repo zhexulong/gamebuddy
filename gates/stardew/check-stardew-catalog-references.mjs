@@ -22,18 +22,19 @@
  * names the exact commit-time mistake that made HEAD unbuildable, and it says which file and line to fix.
  * </p>
  *
- * // source-invariant: one engine-name catalog, `integrations/stardew/HarmonyEngineTargetCatalog.cs`, declares the
- * //   reflection member names the Mod branches on; callers must reference a member it declares. Population is derived
- * //   from our own source (references) and from the catalog's own declarations, never from a hand-kept list.
- * // source-expiry: delete this gate when CI compiles the Mod on a hosted runner (a game path that is not a licensed
- * //   install, e.g. a compile-only project split), because then the compiler owns this fact and this file is a second
- * //   spelling of it.
- *
  * red-proof: history  HEAD `6e3e82ec3` with a clean worktree - `dotnet build integrations/stardew/GameBuddy.Stardew.csproj`
  *   answers `CS0117: HarmonyEngineTargetCatalog does not contain ShippingMenuOkClicked / LevelUpMenuCurrentSkill /
- *   LevelUpMenuCurrentLevel / ResolveField / Resolve` (5 × 2 errors), and this gate names the same five for
+ *   LevelUpMenuCurrentLevel / ResolveField` (×2 each), and this gate names the same four for
  *   `integrations/stardew/farmhandexecutioncontroller.modalactions.cs` while the tree that committed them was green.
  */
+
+// source-invariant: one engine-name catalog, `integrations/stardew/HarmonyEngineTargetCatalog.cs` (and any partial that
+//   declares the same class), declares the reflection member names the Mod branches on; every call site must reference a
+//   member one of those files declares. Both populations are derived - references from our own source, declarations from
+//   the catalog's own files - never from a hand-kept list.
+// source-expiry: delete this gate when CI compiles the Mod on a hosted runner (a compile-only project split or an
+//   unlicensed build path), because then the compiler owns this fact and this file is a second spelling of it.
+
 import { readFileSync, readdirSync } from "node:fs";
 import { join, relative } from "node:path";
 import { pathToFileURL } from "node:url";
