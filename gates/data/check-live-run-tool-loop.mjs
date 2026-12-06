@@ -148,6 +148,7 @@ export function readToolLoop(runDir) {
     ),
     ranOutOfSeedCheck(readDayReports(runDir), receipts),
     boughtSeedAndSowedNothingCheck(readDayReports(runDir)),
+    seedStillInHandCheck(readDayReports(runDir)),
   ];
   return Object.freeze({ receipts: receipts.length, refusals, streak: worst, checks });
 }
@@ -364,6 +365,14 @@ export function readDayReports(runDir) {
         seedLedgersLeftZero: (event.payload?.purpose?.limitingFactors ?? []).filter(
           (factor) => typeof factor === "string" && factor.startsWith("seed_ledger:") && factor.includes("left=0"),
         ).length,
+        // THE OTHER HALF OF THE SAME LEDGER: `multiplayer-loop-a998908a` day 1 tilled 59, sowed 10 and ended holding five
+        // seeds, so "ran out" and "stopped holding them" are two readings of one line and no gate read the second.
+        seedLedgersLeftHeld: (event.payload?.purpose?.limitingFactors ?? []).reduce((held, factor) => {
+          if (typeof factor !== "string" || !factor.startsWith("seed_ledger:")) return held;
+          const match = /left=(\d+)/u.exec(factor);
+          return held + (match === null ? 0 : Number(match[1]));
+        }, 0),
+        finalGameTime: typeof event.payload?.finalGameTime === "number" ? event.payload.finalGameTime : null,
         // A DAY THAT BOUGHT AND STILL SOWED NOTHING: `multiplayer-loop-6a7277a4` day 1 tilled 60, bought 35, held 50 and
         // sowed 0. The ledger says `bought=35;left=50` and the count says `sown 0`, and no gate read the pair.
         seedLedgersBought: (event.payload?.purpose?.limitingFactors ?? []).filter(
@@ -407,6 +416,52 @@ export function readDayReports(runDir) {
  * question, not a pass.
  * </p>
  */
+/**
+ * A DAY THAT ENDED WITH SEED IN THE BAG AND GROUND READY TO TAKE IT.
+ *
+ * <p>
+ * MEASURED `multiplayer-loop-a998908a` day 1: 59 tiles tilled, **10 sown**, `left=5` seeds in the bag and `bought=0` - and
+ * every `plant_seed` she sent succeeded (`seed_planted × 10`, the last at 123650 ms, two minutes into a 648 s day). Neither
+ * existing seed gate could see it: `ran_out_of_seed` asks about a bag at zero, `bought_seed_sowed_some` asks about a day
+ * that bought seeds. A day that stops sowing while still holding them has no gate at all.
+ * </p>
+ *
+ * <p>
+ * THE READING KEEPS TIME BESIDE IT: `finalGameTime` is printed, because "she stopped at 09:20 with 49 tiles ready" and
+ * "she stopped at 01:50 when the day ran out" are the same numbers and different stories.
+ * </p>
+ */
+export function seedStillInHandCheck(reports) {
+  const id = "a_day_that_ends_with_seed_in_hand_and_ground_ready";
+  if (reports === null) return Object.freeze({ id, status: "not_measured", reading: "no day_report", detail: "no report to ask" });
+  const relevant = reports.filter(
+    (report) => report.accepted !== true && typeof report.unsown === "number" && report.unsown > 0,
+  );
+  if (relevant.length === 0)
+    return Object.freeze({ id, status: "not_measured", reading: "no day left tilled ground unsown", detail: "no day can be asked" });
+  const holding = relevant.filter((report) => typeof report.seedLedgersLeftHeld === "number" && report.seedLedgersLeftHeld > 0);
+  if (holding.length === 0)
+    return Object.freeze({
+      id,
+      status: "passed",
+      reading: `days ${String(relevant.length)} · none ended holding seed`,
+      detail: "every day that left ground ready had an empty bag, which is a supply question and a different gate",
+    });
+  return Object.freeze({
+    id,
+    status: "failed",
+    reading: holding
+      .map(
+        (report) =>
+          `day ${String(report.dayOf)} · unsown ${String(report.unsown)} · seed still held ${String(report.seedLedgersLeftHeld)} · finalGameTime ${String(report.finalGameTime ?? "?")}`,
+      )
+      .join(" · "),
+    detail:
+      "the day ended with seed in the bag and tilled ground nobody planted; the plan that addressed the sowing stopped " +
+      "before the ground did, and nothing re-read the field",
+  });
+}
+
 export function ranOutOfSeedCheck(reports, receipts) {
   if (reports === null)
     return Object.freeze({ id: "a_day_that_ran_out_of_seed_bought_some", status: "not_measured", reading: "no day_report", detail: "this run wrote no day_report" });

@@ -16,6 +16,7 @@ import {
   ranOutOfSeedCheck,
   readDayReports,
   readToolLoop,
+  seedStillInHandCheck,
 } from "./check-live-run-tool-loop.mjs";
 
 const receipt = (actionId, state, reasonCode = null) => ({ actionId, state, reasonCode, atMs: 0 });
@@ -361,4 +362,24 @@ test("a report with no actions array still reads its prose", () => {
   } finally {
     rmSync(root, { recursive: true, force: true });
   }
+});
+
+test("a day that ended holding seed with ground ready is named, with the clock beside it", () => {
+  // MEASURED `multiplayer-loop-a998908a` day 1: tilled 59, sown 10, left=5, and every plant_seed it sent succeeded - the
+  // last one two minutes into a 648 s day.
+  const report = Object.freeze({ dayOf: 1, accepted: false, unsown: 49, seedLedgersLeftHeld: 5, finalGameTime: 1830 });
+  const reading = seedStillInHandCheck([report]);
+  assert.equal(reading.status, "failed");
+  assert.match(reading.reading, /day 1 · unsown 49 · seed still held 5 · finalGameTime 1830/u);
+});
+
+test("a day whose bag was empty is a supply question, not this gate's", () => {
+  const reading = seedStillInHandCheck([Object.freeze({ dayOf: 1, accepted: false, unsown: 35, seedLedgersLeftHeld: 0 })]);
+  assert.equal(reading.status, "passed");
+});
+
+test("a day with no unsown ground is not measured, and neither is a run without a report", () => {
+  assert.equal(seedStillInHandCheck([Object.freeze({ dayOf: 1, accepted: true, unsown: 0, seedLedgersLeftHeld: 9 })]).status, "not_measured");
+  assert.equal(seedStillInHandCheck([Object.freeze({ dayOf: 2, accepted: false, unsown: 0, seedLedgersLeftHeld: 9 })]).status, "not_measured");
+  assert.equal(seedStillInHandCheck(null).status, "not_measured");
 });
