@@ -410,6 +410,7 @@ export function scaffoldDeliveryRefusal(summary) {
 }
 
 export async function deliverScheduledCoopPrompts({ dayOf, hhmm, armedSet, askCompanion, timeline, startedAtMs, now }) {
+  const dropped = [];
   for (const item of midDayCoopPromptsForDay(dayOf)) {
     if (hhmm < item.atHhmm || armedSet.has(item.id)) continue;
     armedSet.add(item.id);
@@ -422,11 +423,18 @@ export async function deliverScheduledCoopPrompts({ dayOf, hhmm, armedSet, askCo
       type: item.interruptive ? "coop_live_interrupt" : "coop_casual_chat",
       payload: { dayOf, id: item.id, atHhmm: item.atHhmm, gameTime: hhmm, arrived },
     });
-    // AN ARMED LINE THAT DID NOT ARRIVE STOPS THE RUN. The prompt is the experiment's condition; continuing without it
-    // measures a different experiment and reports it under the same name. Named by the step that was dropped.
-    if (!arrived)
-      throw new Error(
-        scaffoldDeliveryRefusal({ droppedSteps: [item.id] }) ?? `scaffold_line_not_delivered:${item.id}`,
-      );
+    // AN ARMED LINE THAT DID NOT ARRIVE IS NAMED, NOT FATAL. The prompt is the experiment's condition, so a run that
+    // loses one has measured a different experiment under the same name - but ending the run there was my own mistake
+    // (`multiplayer-loop-fe0821e8` died at seven minutes on `coop_live_interrupt_d1`, and every round would have): the
+    // answer is a named reading, not a crashed harness. It goes on the run's own timeline so the gates read it.
+    if (!arrived) {
+      dropped.push(item.id);
+      timeline?.({
+        atMs: now() - startedAtMs,
+        type: "coop_prompt_missed",
+        payload: { dayOf, id: item.id, atHhmm: item.atHhmm, gameTime: hhmm },
+      });
+    }
   }
+  return Object.freeze({ dropped: Object.freeze(dropped), refusal: scaffoldDeliveryRefusal({ droppedSteps: dropped }) });
 }
