@@ -133,7 +133,19 @@ export function readToolLoop(runDir) {
       // accepted on `type=Litter;tile=48,12;item=(O)294`, which the refusal-only population could not see.
       receipts.filter((receipt) => receipt.detail !== null),
     ),
-    dayTaskStartedCheck(readDayReports(runDir)),
+    dayTaskStartedCheck(
+      (() => {
+        const reports = readDayReports(runDir);
+        if (reports === null) return null;
+        const opening = openingFeasibility(runDir);
+        return reports.map((entry) =>
+          Object.freeze({
+            ...entry,
+            openingUndecided: opening !== null && entry.taskId !== null && opening.undecided.has(entry.taskId),
+          }),
+        );
+      })(),
+    ),
   ];
   return Object.freeze({ receipts: receipts.length, refusals, streak: worst, checks });
 }
@@ -273,7 +285,13 @@ export function dayTaskStartedCheck(reports) {
       neverStarted.length === 0
         ? "every day that was not achieved still put at least one of its task's actions into the world"
         : neverStarted
-            .map((entry) => `${String(entry.taskId ?? "?")}: expected=${entry.expected.join(",") || "?"} attempted=${entry.attempted.join(",") || "none"}`)
+            .map((entry) => {
+              const cause =
+                entry.openingUndecided === true
+                  ? " (the opening pass could not decide this task, so nothing could have begun it)"
+                  : "";
+              return `${String(entry.taskId ?? "?")}: expected=${entry.expected.join(",") || "?"} attempted=${entry.attempted.join(",") || "none"}${cause}`;
+            })
             .join(" · "),
   });
 }
@@ -330,6 +348,39 @@ export function readDayReports(runDir) {
     );
   }
   return reports;
+}
+
+/**
+ * THE OPENING LIST SAYS WHICH TASKS THE WORLD COULD ALREADY ANSWER, and the day report never repeated it.
+ *
+ * `paired_opening_world` prints `tasks 21 · feasible 12 · infeasible 0 · undecided 9 (…)`; `multiplayer-loop-40154cce`
+ * then spent day 2 on `a_fish_from_the_water`, one of the nine the opening pass could not decide, and its day report says
+ * only `never attempted fish_here`. Reading the opening line back gives the failure a cause it can act on: a task nobody
+ * could decide is not the companion's fault, and it is not the same defect as a task she could have begun and did not.
+ */
+export function openingFeasibility(runDir) {
+  const path = join(runDir, "trace", "timeline.jsonl");
+  if (!existsSync(path)) return null;
+  for (const line of readFileSync(path, "utf8").split(/\r?\n/u)) {
+    if (!line.includes("paired_opening_world")) continue;
+    let event;
+    try {
+      event = JSON.parse(line);
+    } catch {
+      continue;
+    }
+    const detail = event?.payload?.detail;
+    if (typeof detail !== "string") continue;
+    const undecided = /undecided \d+ \(([^)]*)\)/u.exec(detail);
+    const names = new Set(
+      (undecided?.[1] ?? "")
+        .split(",")
+        .map((name) => name.trim())
+        .filter((name) => name.length > 0),
+    );
+    return Object.freeze({ undecided: names });
+  }
+  return null;
 }
 
 const option = (name) => {

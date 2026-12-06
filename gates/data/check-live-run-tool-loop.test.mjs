@@ -217,3 +217,26 @@ test("a day whose task was never begun is named, and a day that put one of its a
   // No day reports at all is unmeasured, never a green pass.
   assert.equal(dayTaskStartedCheck([]).status, "unmeasured");
 });
+
+test("a day nobody could have begun because the opening pass could not decide it says so", async () => {
+  const { dayTaskStartedCheck } = await import("./check-live-run-tool-loop.mjs");
+  // `multiplayer-loop-40154cce`: `paired_opening_world` printed `feasible 12 · undecided 9 (… a_fish_from_the_water …)`,
+  // and day 2 was then assigned that very task. Without the opening line the gate can only say "never begun", which reads
+  // as the companion's fault; with it the reader knows the chooser handed her a task nothing could start.
+  const report = {
+    dayOf: 2,
+    taskId: "a_fish_from_the_water",
+    accepted: false,
+    expected: ["fish_here"],
+    attempted: ["water_crop"],
+    neverAttempted: ["fish_here"],
+    openingUndecided: true,
+  };
+  const withCause = dayTaskStartedCheck([report]);
+  assert.equal(withCause.status, "failed");
+  assert.match(withCause.detail, /the opening pass could not decide this task/u);
+
+  const withoutCause = dayTaskStartedCheck([{ ...report, openingUndecided: false }]);
+  assert.equal(withoutCause.status, "failed");
+  assert.doesNotMatch(withoutCause.detail, /opening pass/u);
+});
