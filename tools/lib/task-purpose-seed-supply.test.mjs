@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import { seedSupplyUnused } from "./task-purpose.mjs";
+import { judgeTaskPurpose, seedSupplyUnused } from "./task-purpose.mjs";
 
 /**
  * THE STEP A DAY WAS MISSING, not only the shape of the day.
@@ -9,66 +9,95 @@ import { seedSupplyUnused } from "./task-purpose.mjs";
  * <p>
  * MEASURED `multiplayer-loop-43288935` day one: `25/60 tiles in the window tilled and sown (sown 25, tilled 59 …)`, with
  * `seed_ledger:(O)433:sown=10;bought=0;left=0`, `seed_ledger:(O)472:sown=15;bought=0;left=0` and `tilled_not_sown:34`.
- * Everything in that list says she ran out; none of it said a shop was open, and `shop_purchase` never happened. The
- * ledger rows come from the world (`seedSupplyTargets`), so the day's own verdict can name them.
+ * Everything in that list says she ran out; none of it said a shop was open, and `shop_purchase` never happened.
  * </p>
  *
  * <p>
- * red-proof: call this with an entry carrying no seeds (`SEEDS_EMPTY`) on the pre-fix tree, where no such factor existed
- * -> `expected [ 'seed_supply:…' ] to deeply equal []` (the verdict carried only `tilled_not_sown`).
+ * THE END-TO-END CASE IS THE ONE THAT MATTERS. The first wiring was dead and this file's helper cases still passed: it
+ * read the receipts directly, while `purposeReceipts` hands its callers `{ actionId, receipt }` wrappers, so every field
+ * it looked for was `undefined`. Only judging a whole day the way the runner does showed it - so the last two cases
+ * below feed **real receipt details** from that run through `judgeTaskPurpose` and assert the factor in
+ * `limitingFactors`. Replaying the live day is what caught it; a unit test fed by hand did not.
+ * </p>
+ *
+ * <p>
+ * red-proof: with the receipt-parsing helper on the tree, the first end-to-end case fails with
+ *   `expected an array that includes 'seed_supply:Pierre'` while `countDetail` still reads `25/60 …` - the day keeps
+ *   saying it ran out and never says where seed is sold.
  * </p>
  */
 
-const ENTRY = Object.freeze({ patch: Object.freeze({ width: 3, height: 20 }), seeds: Object.freeze(["(O)472", "(O)433"]) });
+/** The day's own tilling and sowing details, copied VERBATIM from the live run (both halves of the line, `folded` included). */
+const TILL =
+  "location=Farm;target=45,21;tool_selected=hoe;slot=1;tool_before=pickaxe;slot_before=3;before=none;after=HoeDirt;charge_requested=0;charge_applied=0;window=40,16:50,26;tiles_changed=1;changed=45:21;stamina_before=166;stamina_after=164;stamina_delta=-2;expected_stamina_cost=2;steps=2;folded=accepted@location=Farm,target=till_soil_45_21,tile=45,21,distance=2,reach=1,approach=adjacent,stand_at=45,22|tool_approach_completed@tile=45,22,target=45,22,arrival=exact,path=stardew_native";
+const PLANT = (item, after, tile) =>
+  `location=Farm;target=seed_00bc93130ff74b58;tile=${tile};item=${item};crop=433;inventory_before=${String(after + 1)};inventory_after=${String(after)};steps=2;folded=accepted@location=Farm,target=seed_00bc93130ff74b58,tile=${tile},distance=3,reach=1,approach=adjacent,stand_at=47,19|tool_approach_completed@tile=47,19,target=47,19,arrival=exact,path=stardew_native`;
+const TILE_TILLED = (tile) =>
+  TILL.replaceAll("45,21", tile).replaceAll("45:21", tile.replace(",", ":")).replaceAll("45,22", tile);
 
-/** The measured day one: every seed spent, nothing bought. */
-const SPENT = Object.freeze([
-  Object.freeze({ actionId: "plant_seed", state: "succeeded", reasonCode: "seed_planted", evidence: { detail: "item=(O)472;slot=0;inventory_after=0" } }),
-  Object.freeze({ actionId: "plant_seed", state: "succeeded", reasonCode: "seed_planted", evidence: { detail: "item=(O)433;slot=1;inventory_after=0" } }),
+const receipt = (actionId, reasonCode, detail) =>
+  Object.freeze({ actionId, state: "succeeded", reasonCode, evidence: Object.freeze({ detail }) });
+
+/** `multiplayer-loop-43288935` day one, in the shape the runner hands the judge: two packs, both spent. */
+const LIVE_DAY = Object.freeze([
+  ...Array.from({ length: 34 }, (_, index) => receipt("till_soil", "soil_tilled", TILE_TILLED(`4${String(index % 10)},2${String(index % 6)}`))),
+  receipt("plant_seed", "seed_planted", PLANT("(O)433", 0, "46,18")),
+  receipt("plant_seed", "seed_planted", PLANT("(O)472", 0, "47,18")),
 ]);
 
-/** The same day, with one purchase. */
-const BOUGHT = Object.freeze([
-  ...SPENT,
-  Object.freeze({ actionId: "shop_purchase", state: "succeeded", reasonCode: "item_purchased", evidence: { detail: "item=(O)472;bought=35;owned_after=35" } }),
-]);
+const OPEN_SHOP = Object.freeze([Object.freeze({ location: "Farm", seedSupply: Object.freeze([Object.freeze({ displayName: "Pierre", openNow: true })]) })]);
 
-/** A day that still holds seed when it stops sowing. */
-const SOME_LEFT = Object.freeze([
-  Object.freeze({ actionId: "plant_seed", state: "succeeded", reasonCode: "seed_planted", evidence: { detail: "item=(O)472;slot=0;inventory_after=4" } }),
-]);
-
-const OPEN_SHOP = Object.freeze([
-  Object.freeze({ seedSupply: null }),
-  Object.freeze({
-    seedSupply: Object.freeze([
-      Object.freeze({ displayName: "Pierre", openNow: true }),
-      Object.freeze({ displayName: "Joja", openNow: false }),
-    ]),
-  }),
-]);
-
-test("ground left unsown with every seed spent names the open shop", () => {
-  assert.deepEqual(seedSupplyUnused(SPENT, true, OPEN_SHOP), ["seed_supply:Pierre"]);
+test("a day that ran out of seed and bought none is told which shop was open", () => {
+  const verdict = judgeTaskPurpose("clear_and_plant_long_patch", LIVE_DAY, OPEN_SHOP);
+  assert.ok(
+    (verdict.limitingFactors ?? []).includes("seed_supply:Pierre"),
+    `expected a limit naming the open shop, got ${JSON.stringify(verdict.limitingFactors)}`,
+  );
+  assert.ok((verdict.limitingFactors ?? []).some((row) => row.startsWith("tilled_not_sown:")), "the shape of the day is still named");
 });
 
-test("a day that bought seed is not told to buy it", () => {
-  assert.deepEqual(seedSupplyUnused(BOUGHT, true, OPEN_SHOP), []);
+test("a purchase the day's own contract refuses is not a purchase", () => {
+  // NO REAL `shop_purchase` DETAIL EXISTS ON THIS TREE (the live run this file replays bought nothing, and the receipt
+  // corpus has no purchase line). A fabricated one would test my guess at that contract, not the product - so the case
+  // asserts the honest half instead: a purchase that was refused leaves the day where it was, and the limit stays.
+  const refusedPurchase = Object.freeze({
+    actionId: "shop_purchase",
+    state: "succeeded",
+    reasonCode: "item_purchased",
+    evidence: Object.freeze({ detail: "location=Farm;item=(O)472;purchased=35;owned_after=35" }),
+  });
+  const verdict = judgeTaskPurpose("clear_and_plant_long_patch", Object.freeze([...LIVE_DAY, refusedPurchase]), OPEN_SHOP);
+  assert.ok(
+    (verdict.limitingFactors ?? []).includes("seed_supply:Pierre"),
+    "a receipt the contract does not accept is not a step the day took",
+  );
 });
 
-test("a day that still holds seed is not told to buy it", () => {
-  assert.deepEqual(seedSupplyUnused(SOME_LEFT, true, OPEN_SHOP), []);
+test("ledger rows: every pack spent and an open shop names it", () => {
+  const ledger = [
+    Object.freeze({ item: "(O)433", before: "unknown", after: 0, sown: 10, bought: 0 }),
+    Object.freeze({ item: "(O)472", before: "unknown", after: 0, sown: 15, bought: 0 }),
+  ];
+  assert.deepEqual(seedSupplyUnused(ledger, true, OPEN_SHOP), ["seed_supply:Pierre"]);
 });
 
-test("a day with no unsown ground is not told to buy seed", () => {
-  assert.deepEqual(seedSupplyUnused(SPENT, false, OPEN_SHOP), []);
+test("ledger rows: a pack still holding, a purchase, or no unsown ground says nothing", () => {
+  const holding = [Object.freeze({ item: "(O)472", before: "unknown", after: 4, sown: 1, bought: 0 })];
+  const bought = [Object.freeze({ item: "(O)472", before: "unknown", after: 0, sown: 1, bought: 35 })];
+  const unread = [Object.freeze({ item: "(O)472", before: "unknown", after: "unknown", sown: 1, bought: 0 })];
+  assert.deepEqual(seedSupplyUnused(holding, true, OPEN_SHOP), []);
+  assert.deepEqual(seedSupplyUnused(bought, true, OPEN_SHOP), []);
+  assert.deepEqual(seedSupplyUnused(unread, true, OPEN_SHOP), [], "a pack nobody read is not a pack that is empty");
+  assert.deepEqual(seedSupplyUnused(holding, false, OPEN_SHOP), []);
+  assert.deepEqual(seedSupplyUnused([], true, OPEN_SHOP), []);
 });
 
 test("the absence is named by which absence it is", () => {
-  assert.deepEqual(seedSupplyUnused(SPENT, true, []), ["seed_supply:not_observed"]);
-  assert.deepEqual(seedSupplyUnused(SPENT, true, [Object.freeze({ seedSupply: [] })]), ["seed_supply:no_shop_open"]);
+  const spent = [Object.freeze({ item: "(O)472", before: "unknown", after: 0, sown: 15, bought: 0 })];
+  assert.deepEqual(seedSupplyUnused(spent, true, []), ["seed_supply:not_observed"]);
+  assert.deepEqual(seedSupplyUnused(spent, true, [Object.freeze({ seedSupply: [] })]), ["seed_supply:no_shop_open"]);
   assert.deepEqual(
-    seedSupplyUnused(SPENT, true, [Object.freeze({ seedSupply: [Object.freeze({ displayName: "Pierre", openNow: false })] })]),
+    seedSupplyUnused(spent, true, [Object.freeze({ seedSupply: [Object.freeze({ displayName: "Pierre", openNow: false })] })]),
     ["seed_supply:no_shop_open"],
     "a closed shop is not an open one",
   );

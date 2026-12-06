@@ -1455,27 +1455,24 @@ function heldCount(value) {
  * <p>
  * MEASURED `multiplayer-loop-43288935` day one: 59 tiles tilled, 25 sown, every seed ledger ending `left=0`, and no
  * `shop_purchase` at all - while the world was publishing an open seed row the whole time. The verdict said only
- * `tilled_not_sown:34`, which is the shape of the day and not the step it was missing. The rows are the world's own
- * (`seedSupplyTargets`); this only copies the names of the ones open at the last reading, and says which absence it is
- * when there is nothing to name.
+ * `tilled_not_sown:34`, which is the shape of the day and not the step it was missing.
+ * </p>
+ * <p>
+ * THE BAG IS THE LEDGER, NOT A SECOND READING OF THE RECEIPTS. The first version of this parsed `inventory_after` out of
+ * the receipts again, and was silently dead: `purposeReceipts` hands its callers `{ actionId, receipt }` wrappers, so
+ * every field it looked for was `undefined`, `remaining.size` was 0, and the factor never appeared - the same "a second
+ * spelling of one fact" this lane keeps finding. `seedLedger` already answers "what did the day end holding", so the
+ * rows it returns are the only input here.
  * </p>
  */
-export function seedSupplyUnused(admitted, groundUnsown, observations) {
+export function seedSupplyUnused(ledgers, groundUnsown, observations) {
   if (!groundUnsown) return [];
-  if (admitted.some((receipt) => receipt.actionId === "shop_purchase")) return [];
-  // THE BAG'S OWN LAST READING, from the receipts rather than from a table: a sowing answers `inventory_after=`, so the
-  // last one per seed is what the day ended holding. No sowing at all is not "ran out" - nothing measured it.
-  const remaining = new Map();
-  for (const receipt of admitted) {
-    if (receipt.actionId !== "plant_seed") continue;
-    const detail = String(receipt?.evidence?.detail ?? "");
-    const item = /(?:^|;)item=([^;]+)/u.exec(detail)?.[1];
-    const after = /(?:^|;)inventory_after=(\d+)/u.exec(detail)?.[1];
-    if (item === undefined || after === undefined) continue;
-    remaining.set(item, Number(after));
-  }
-  if (remaining.size === 0) return [];
-  if ([...remaining.values()].some((count) => count > 0)) return [];
+  if (ledgers.length === 0) return [];
+  if (ledgers.some((seed) => seed.bought > 0)) return [];
+  // `unknown` is not "empty": a day whose pack was never read cannot be told to go shopping.
+  const held = ledgers.map((seed) => Number(seed.after));
+  if (held.some((count) => !Number.isFinite(count))) return [];
+  if (held.some((count) => count > 0)) return [];
   const rows = Array.isArray(observations) ? observations : [observations];
   const latest = rows.filter((row) => Array.isArray(row?.seedSupply)).at(-1);
   if (latest === undefined) return ["seed_supply:not_observed"];
@@ -1484,6 +1481,7 @@ export function seedSupplyUnused(admitted, groundUnsown, observations) {
 }
 
 function patchTally(entry, admitted, refusedTileProofs, reading, area, observations = null) {
+  const ledger = seedLedger(entry, admitted);
   const tileCount = reading?.tileCount ?? 0;
   const sownTiles = reading?.sownTiles ?? 0;
   const tilledTiles = reading?.tilledTiles ?? 0;
@@ -1503,11 +1501,11 @@ function patchTally(entry, admitted, refusedTileProofs, reading, area, observati
     // as a verdict.
     patchTillableTiles: area - excluded.length,
     limitingFactors: Object.freeze([
-      ...seedLedger(entry, admitted).map(seedLedgerLine),
+      ...ledger.map(seedLedgerLine),
       ...(refusedTileProofs > 0 ? [`tile_proof_refused:${String(refusedTileProofs)}`] : []),
       ...(tilledTiles > tileCount ? [`tilled_not_sown:${String(tilledTiles - tileCount)}`] : []),
       ...(sownTiles === 0 ? ["nothing_sown"] : []),
-      ...seedSupplyUnused(admitted, tilledTiles > tileCount, observations),
+      ...seedSupplyUnused(ledger, tilledTiles > tileCount, observations),
     ]),
     countDetail:
       // EACH COUNT NAMES ITS OWN DENOMINATOR. `tileCount` is tiles inside the judged window that were both tilled and sown;
