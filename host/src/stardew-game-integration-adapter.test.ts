@@ -934,7 +934,7 @@ test("machine inspection, load, and collect completion evidence prove the machin
     `location=Shed;target=machine_01;tile=5,9;machine=${machine};slot=3;input=${input};input_stack_before=${before};input_consumed=${consumed};input_stack_after=${after};last_input=${lastInput};held=${held};ready_for_harvest=false;minutes_until_ready=${minutes};expected_minutes_until_ready=${expected};native_check_action=true`;
 
   const kegLoad = loadDetail("(BC)12", "(O)433", 5, 5, 0, "(O)433", "(O)395", "1120", "1120");
-  const keg = { state: "succeeded", reasonCode: "machine_coffee_loaded", evidence: { detail: kegLoad } } as const;
+  const keg = { state: "succeeded", reasonCode: "machine_input_loaded", evidence: { detail: kegLoad } } as const;
   assert.equal(STARDEW_GAME_INTEGRATION_ADAPTER.actionCatalog.hasCompletionEvidence("machine_load", keg), true);
   const furnaceLoad = loadDetail("(BC)13", "(O)378", 3, 1, 2, "(O)378", "(O)335", "30", "30");
   assert.equal(
@@ -1016,7 +1016,7 @@ test("machine inspection, load, and collect completion evidence prove the machin
   const kegCollect = collectDetail("(BC)12", "(O)395", 1, "(O)433", 0, 1);
   const collect = {
     state: "succeeded",
-    reasonCode: "machine_coffee_collected",
+    reasonCode: "machine_output_collected",
     evidence: { detail: kegCollect },
   } as const;
   assert.equal(

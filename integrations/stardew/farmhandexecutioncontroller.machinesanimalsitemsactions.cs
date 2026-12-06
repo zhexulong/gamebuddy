@@ -161,7 +161,7 @@ internal sealed partial class ExecutionManager
         bool readinessAgrees = machine.readyForHarvest.Value == (machine.MinutesUntilReady == 0);
         bool succeeded = nativeHandled && consumedTheDeclaredCount && machineRecordedTheInput && held is not null && windowAgrees && readinessAgrees;
         string evidence = $"location={location.NameOrUniqueName};target={expectedTargetId};tile={targetX},{targetY};machine={machine.QualifiedItemId};slot={liveSlot};named_slot={slot};input={expectedQualifiedItemId};input_stack_before={stackBefore};input_consumed={requirement.ConsumedCount};input_stack_after={stackAfter};last_input={lastInput ?? "none"};held={held ?? "none"};ready_for_harvest={machine.readyForHarvest.Value.ToString().ToLowerInvariant()};minutes_until_ready={machine.MinutesUntilReady};expected_minutes_until_ready={(requirement.ProcessingMinutes is int derivedMinutes ? derivedMinutes.ToString(CultureInfo.InvariantCulture) : "unavailable")};native_check_action={nativeHandled.ToString().ToLowerInvariant()}";
-        return this.SettlePostcondition(requestId, executionId, succeeded, "machine_coffee_loaded", "machine_coffee_load_postcondition_unavailable", evidence);
+        return this.SettlePostcondition(requestId, executionId, succeeded, "machine_input_loaded", "machine_load_postcondition_unavailable", evidence);
     }
 
     /// <summary>
@@ -261,7 +261,7 @@ internal sealed partial class ExecutionManager
             && machine.MinutesUntilReady <= 0
             && outputAfter == outputBefore + output.Stack;
         string evidence = $"location={location.NameOrUniqueName};target={expectedTargetId};tile={targetX},{targetY};machine={machine.QualifiedItemId};output={output.QualifiedItemId};output_stack={output.Stack};input={(machine.lastInputItem.Value?.QualifiedItemId ?? "none")};ready_before=true;minutes_until_ready_before=0;inventory_output_before={outputBefore};inventory_output_after={outputAfter};held_after={(machine.heldObject.Value?.QualifiedItemId ?? "none")};ready_after={machine.readyForHarvest.Value.ToString().ToLowerInvariant()};native_check_action={nativeHandled.ToString().ToLowerInvariant()}";
-        return this.SettlePostcondition(requestId, executionId, succeeded, "machine_coffee_collected", "machine_coffee_collect_postcondition_unavailable", evidence);
+        return this.SettlePostcondition(requestId, executionId, succeeded, "machine_output_collected", "machine_collect_postcondition_unavailable", evidence);
     }
 
     private static int CountCarried(Farmer who, string qualifiedItemId) =>

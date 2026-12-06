@@ -1469,7 +1469,7 @@ test("published machine_load mounts only from a live capability and forwards the
         actionId: "move_to_tile",
         requestId: request.requestId,
         state: "succeeded",
-        reasonCode: "machine_coffee_loaded",
+        reasonCode: "machine_input_loaded",
         revision: 4,
         evidence: { detail: "machine=(BC)12" },
       };
@@ -1550,7 +1550,7 @@ test("published machine_collect_output mounts only from a live capability and fo
         actionId: "move_to_tile",
         requestId: request.requestId,
         state: "succeeded",
-        reasonCode: "machine_coffee_collected",
+        reasonCode: "machine_output_collected",
         revision: 4,
         evidence: { detail: "machine=(BC)12" },
       };

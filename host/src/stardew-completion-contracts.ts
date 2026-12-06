@@ -3674,10 +3674,10 @@ export const STARDEW_COMPLETION_CONTRACTS = Object.freeze({
     return claim.reasonCode === "machine_inspected" && hasMachineInspectCompletionEvidence(claim.detail);
   },
   machine_load: (claim) => {
-    return claim.reasonCode === "machine_coffee_loaded" && hasMachineLoadCompletionEvidence(claim.detail);
+    return claim.reasonCode === "machine_input_loaded" && hasMachineLoadCompletionEvidence(claim.detail);
   },
   machine_collect_output: (claim) => {
-    return claim.reasonCode === "machine_coffee_collected" && hasMachineCollectOutputCompletionEvidence(claim.detail);
+    return claim.reasonCode === "machine_output_collected" && hasMachineCollectOutputCompletionEvidence(claim.detail);
   },
   collect_animal_product: (claim) => {
     return claim.reasonCode === "animal_product_collected" && hasCollectAnimalProductCompletionEvidence(claim.detail);
