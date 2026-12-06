@@ -599,6 +599,8 @@
     "check:live-run-tool-loop": "node gates/data/check-live-run-tool-loop.mjs --self-check",
     "test:live-run-tool-refusals": "node --test gates/data/check-live-run-tool-refusals.test.mjs",
     "check:live-run-tool-refusals": "node gates/data/check-live-run-tool-refusals.mjs --self-check",
+    "test:live-run-speech-delivery": "node --test gates/data/check-live-run-speech-delivery.test.mjs",
+    "check:live-run-speech-delivery": "node gates/data/check-live-run-speech-delivery.mjs --self-check",
     "check:live-run-game-thread-cost": "node gates/data/check-live-run-game-thread-cost.mjs --self-check"
   },
   "gateRedProofs": {

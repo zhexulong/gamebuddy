@@ -162,6 +162,11 @@ jobs:
       # CI runs its falsifiers (three same-tool refusals fail, two pass, no session file is not_measured).
       - run: pnpm check:live-run-tool-refusals --self-check
       - run: pnpm test:live-run-tool-refusals
+      # The speech-delivery gate reads the run's own console capture, where a turn that produced player text and
+      # presented none (`no_presentation_lease`) is speech no player saw: CI runs its directions (a withheld turn fails
+      # naming the reason and its parts, a delivered run passes, no log at all is `not_measured`).
+      - run: pnpm check:live-run-speech-delivery
+      - run: pnpm test:live-run-speech-delivery
       # The game-thread bill reads the Mod's own trace, which `GameThreadCost` never covered: `mod.dispatch:*` was 139.69 s
       # of main-thread time in one run and no report said so. CI runs its falsifiers.
       - run: pnpm check:live-run-game-thread-cost

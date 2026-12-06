@@ -535,6 +535,19 @@ export const GATES_WITHOUT_FALSIFIER = Object.freeze([
       "is unreadable - the shape multiplayer-loop-cf5a22e4 printed",
   },
   {
+    gate: "check-live-run-speech-delivery.mjs",
+    reason:
+      "reads a FINISHED run's own console capture - a directory the default conformance run does not have - and prints " +
+      "`<verdict> · examined N turn-delivery records · spoke S · lost L {reason:xN}` as a line rather than a `{gate, " +
+      "checks[]}` report. Its falsifier is `gates/data/check-live-run-speech-delivery.test.mjs` " +
+      "(`test:live-run-speech-delivery`): a turn that produced text and presented none is red naming " +
+      "`speech_produced_and_never_presented` and `no_presentation_lease` with the parts it took, a run that presented " +
+      "every part is green, a run root with no log of any kind and a run whose logs carry no delivery line are " +
+      "`not_measured` with two different reasons, an unparsable `driver-result.json` is `unreadable` rather than a " +
+      "measurement, the console's copy of one capture is counted once, and a UTF-16LE console is decoded - the shape " +
+      "`multiplayer-loop-7773bb92` printed: two turns, three parts, one right after she watered her last crop",
+  },
+  {
     gate: "check-live-run-tool-refusals.mjs",
     reason:
       "reads a FINISHED run's own `sessions/*.jsonl` - a directory the default conformance run does not have - and prints " +

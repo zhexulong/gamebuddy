@@ -720,6 +720,15 @@ export const EXEMPTIONS = Object.freeze([
     runsIn: "pnpm check:live-run-tool-refusals",
   },
   {
+    path: "gates/data/check-live-run-speech-delivery.mjs",
+    reason:
+      "elsewhere: reads a FINISHED run's own console capture - the `*.log` files under `probe/logs`, the `actionResult` " +
+      "the driver persisted in `driver-result.json` and the copy it echoes into `driver.stdout.txt` - for a turn that " +
+      "produced player text and presented none, which needs a run directory a prelive rung does not have (measured " +
+      "7773bb92: two such turns, three parts, `no_presentation_lease`); its own directions run in the CI gates job",
+    runsIn: "pnpm check:live-run-speech-delivery",
+  },
+  {
     path: "gates/data/check-live-run-speech.mjs",
     reason:
       "elsewhere: reads the card's declared conduct against a finished run's own `result.json` bubbles, and its " +
