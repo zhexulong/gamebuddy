@@ -4636,7 +4636,6 @@ export const STARDEW_COMPLETION_CONTRACTS = Object.freeze({
           "stamina_after",
           "stamina_delta",
           "expected_stamina_cost",
-          "tool_restored",
         ],
         (e) =>
           hasOpaqueIdEvidenceValue(e.target) &&
@@ -4650,6 +4649,9 @@ export const STARDEW_COMPLETION_CONTRACTS = Object.freeze({
           e.removed === "true" &&
           e.tuft_removed === "true" &&
           hasStaminaConservationEvidence(e),
+        // GRASS_CUT_KEEPS_THE_SCYTHE: the restore fact is written only on the refused path (see ExecuteCutGrass), so it is
+        // declared optional here rather than required.
+        TOOL_RESTORED_EVIDENCE_KEY,
       )
     );
   },

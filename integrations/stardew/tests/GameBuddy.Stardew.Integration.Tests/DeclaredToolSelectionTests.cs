@@ -338,7 +338,9 @@ public sealed class DeclaredToolSelectionTests
                 .Concat(DeclaredEvidenceKeys(adapter, "const TOOL_RESTORED_EVIDENCE_KEY = Object.freeze([")),
             "the Mod may say every key it declares, and the Host requires all but the restore fact");
         ToolActionEvidence.CutGrass.Should().BeEquivalentTo(
-            HostEvidenceKeys(adapter, "  cut_grass: (claim) =>", "  clear_cask: (claim) =>"));
+            HostEvidenceKeys(adapter, "  cut_grass: (claim) =>", "  clear_cask: (claim) =>")
+                .Concat(DeclaredEvidenceKeys(adapter, "const TOOL_RESTORED_EVIDENCE_KEY = Object.freeze([")),
+            "the Mod may say every key it declares, and the Host requires all but the restore fact");
         ToolActionEvidence.BreakRockSource.Should().BeEquivalentTo(
             DeclaredEvidenceKeys(adapter, "const BREAK_ROCK_SOURCE_EVIDENCE_KEYS ="));
         // till_soil and water_crop read their required keys from ONE named declaration each rather than from an inline
