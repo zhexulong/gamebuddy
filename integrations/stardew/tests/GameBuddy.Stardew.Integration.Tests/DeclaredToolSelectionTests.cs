@@ -354,7 +354,9 @@ public sealed class DeclaredToolSelectionTests
         // The scythe sweep's arc counts and `named_moved` claim are the newest addition to this pin, and the two sides stay
         // one edit apart for the same reason: the Host recognises `scythe_sweep_cut` only against its own declared key set.
         ToolActionEvidence.SweepScythe.Should().BeEquivalentTo(
-            DeclaredEvidenceKeys(adapter, "const SWEEP_SCYTHE_EVIDENCE_KEYS = Object.freeze(["));
+            DeclaredEvidenceKeys(adapter, "const SWEEP_SCYTHE_EVIDENCE_KEYS = Object.freeze([")
+                .Concat(DeclaredEvidenceKeys(adapter, "const TOOL_RESTORED_EVIDENCE_KEY = Object.freeze([")),
+            "the Mod may say every key it declares, and the Host requires all but the restore fact");
         string treeActions = Read("integrations/stardew/farmhandexecutioncontroller.treesaplingmossactions.cs");
         DeclaredEvidenceKeys(adapter, "const CLEAR_TREE_SAPLING_EVIDENCE_KEYS = Object.freeze([")
             .Concat(DeclaredEvidenceKeys(adapter, "const HARVEST_TREE_MOSS_EVIDENCE_KEYS = Object.freeze(["))

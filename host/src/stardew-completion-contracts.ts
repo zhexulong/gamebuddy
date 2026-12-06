@@ -1025,7 +1025,6 @@ const SWEEP_SCYTHE_EVIDENCE_KEYS = Object.freeze([
   "stamina_after",
   "stamina_delta",
   "expected_stamina_cost",
-  "tool_restored",
 ]);
 
 export const CLEAR_TREE_SAPLING_EVIDENCE_KEYS = Object.freeze([
@@ -1245,7 +1244,7 @@ function hasSweepScytheCompletionEvidence(detail: string): boolean {
       hasScytheSweepArcEvidence(evidence) &&
       hasStaminaConservationEvidence(evidence)
     );
-  });
+  }, TOOL_RESTORED_EVIDENCE_KEY);
 }
 
 /**

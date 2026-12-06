@@ -1578,6 +1578,9 @@ internal sealed partial class ExecutionManager
             return this.RememberTerminal(requestId, executionId, ExecutionState.Rejected, toolRefusalCode, DescribeDeclaredToolRefusal(Game1.player.Items, "sweep_scythe", toolRefusalCode));
         Dictionary<string, string> evidence = ToolActionEvidence.SelectionFacts(selection);
         ExecutionState state;
+        // Whether this sweep actually did its work, decided where the verdict is decided: the `finally` cannot read
+        // `state` (it may never have been assigned) and "did the tool work" is the one fact the hand depends on.
+        bool worked = false;
         string reasonCode;
         try
         {
@@ -1683,6 +1686,7 @@ internal sealed partial class ExecutionManager
             else if (namedMoved && everySweepableMoved)
             {
                 state = ExecutionState.Succeeded;
+                worked = true;
                 reasonCode = "scythe_sweep_cut";
             }
             else
@@ -1693,8 +1697,13 @@ internal sealed partial class ExecutionManager
         }
         finally
         {
-            RestoreToolSelection(Game1.player, selection);
-            evidence["tool_restored"] = DescribeToolCategory(Game1.player.CurrentTool);
+            // THE SCYTHE STAYS IN HER HAND WHEN THE SWEEP WORKED. A refused use puts back what she was holding, and only
+            // that path writes `tool_restored`, so the field says what actually happened.
+            if (!worked)
+            {
+                RestoreToolSelection(Game1.player, selection);
+                evidence["tool_restored"] = DescribeToolCategory(Game1.player.CurrentTool);
+            }
         }
         return this.RememberTerminal(requestId, executionId, state, reasonCode, ToolActionEvidence.Compose(ToolActionEvidence.SweepScythe, evidence));
     }
