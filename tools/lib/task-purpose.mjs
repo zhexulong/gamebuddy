@@ -1472,7 +1472,7 @@ function patchTally(entry, admitted, refusedTileProofs, reading, area) {
       // `tilledTiles` is every tile the day's Hoe named, window or not. Run 70 read "53/60 tiles tilled and sown ... tilled 72",
       // and nothing in the sentence said the 72 counted ground outside the window - so the one number that explains the shape
       // (she tills past the patch) read as a contradiction.
-      `${String(tileCount)}/${String(area)} tiles in the window tilled and sown (sown ${String(sownTiles)}, tilled ${String(turnedInWindow)} inside the window and ${String(tilledTiles)} anywhere that day)` +
+      `${String(tileCount)}/${String(area)} tiles in the window tilled and sown (sown ${String(sownTiles)} in the window, tilled ${String(turnedInWindow)} inside the window and ${String(tilledTiles)} anywhere that day)` +
       (excluded.length === 0
         ? ""
         : ` · tillable=${String(area - excluded.length)}/${String(area)} · ${describeExcludedTiles(excluded)}`),
