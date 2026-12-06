@@ -312,3 +312,63 @@ internal sealed class Probe
   );
   assert.equal(orphaned.verdict, "blocked");
 });
+
+test("place-addressability pre-checks pass only when bound to their collision-backed callers and fail red on uncorroborated misuse", () => {
+  const buildTree = (extraCaller = "") => [
+    {
+      path: BODY_ADMISSION.file,
+      source: `
+internal static class StardewBodyController
+{
+    ${HONEST_PREDICATE}
+
+    private static bool TryStartCore(GameLocation location, Farmer actor, Vector2 tile)
+    {
+        if (!IsAddressableTile(location, tile)) return false;
+        return IsWalkableTile(location, actor, tile);
+    }
+
+    internal static bool IsAddressableTile(GameLocation location, Vector2 tile)
+    {
+        return location.isTilePassable(tile) || FarmhandTargetDiscovery.IsTargetTileAddressable(location, (int)tile.X, (int)tile.Y);
+    }
+    ${extraCaller}
+}
+`,
+    },
+    {
+      path: "integrations/stardew/farmhandtargetdiscovery.cs",
+      source: `
+internal static partial class FarmhandTargetDiscovery
+{
+    internal static bool IsTargetTileAddressable(GameLocation location, int x, int y)
+    {
+        return location.isTilePassable(new Vector2(x, y));
+    }
+
+    internal static bool IsPublishedTargetTileInRadius(Farmer player, int x, int y, int radius) =>
+        IsTargetTileAddressable(player.currentLocation, x, y);
+}
+`,
+    },
+  ];
+
+  const clean = checkStardewOpenGroundClaims({ sources: buildTree() });
+  assert.equal(clean.verdict, "passed");
+  assert.deepEqual(clean.findings, []);
+
+  const bypassed = checkStardewOpenGroundClaims({
+    sources: buildTree(`
+    internal static bool BadWalkCheck(GameLocation location, Vector2 tile)
+    {
+        return IsAddressableTile(location, tile);
+    }
+`),
+  });
+  assert.equal(bypassed.verdict, "blocked");
+  assert.equal(
+    bypassed.placeClauses.some((c) => c.member === "IsAddressableTile" && !c.ok),
+    true,
+    "an uncorroborated caller reusing IsAddressableTile must fail RED",
+  );
+});

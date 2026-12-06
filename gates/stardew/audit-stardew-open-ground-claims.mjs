@@ -94,6 +94,25 @@ export const GROUND_CLAUSES = Object.freeze([
   }),
 ]);
 
+/**
+ * Map-place addressability pre-checks: answer whether a tile exists as walkable ground on the map layer itself
+ * (leaving entity occupancy to `AssessNativeReachability` / `IsWalkableTile` / `IsStandableTile`). Corroborated only
+ * while every runtime caller belongs to that declared chain and any collision-bearing caller retains its collision check.
+ */
+export const PLACE_CLAUSES = Object.freeze([
+  Object.freeze({
+    member: "IsAddressableTile",
+    caller: "TryStartCore",
+    callerAsks: "@collision",
+    forbidUncorroboratedCallers: true,
+  }),
+  Object.freeze({
+    member: "IsTargetTileAddressable",
+    callers: Object.freeze(["IsPublishedTargetTileInRadius", "IsAddressableTile"]),
+    forbidUncorroboratedCallers: true,
+  }),
+]);
+
 /** One `.cs` file of the Mod's runtime surface, with its path and source. */
 export function runtimeSources({
   list = (relative) => readdirSync(path.join(repositoryRoot, relative), { withFileTypes: true }),
@@ -168,7 +187,7 @@ export function enclosingMember(source, offset) {
  * that closes it. A call site cannot match: the modifiers must sit directly before the name with no parenthesis between
  * them, which every call site in this Mod violates because the caller's own signature is in that span.
  */
-export function declarationText(source, name) {
+export function declarationRange(source, name) {
   const masked = blankCommentsAndStrings(source);
   const pattern = new RegExp(`\\b(?:public|private|internal|protected)\\b[^;{}()]*\\b${name}\\s*\\(`, "gu");
   const match = pattern.exec(masked);
@@ -178,13 +197,19 @@ export function declarationText(source, name) {
     const ch = masked[index];
     if (ch === "(") depth += 1;
     else if (ch === ")") depth -= 1;
-    else if (depth === 0 && ch === ";") return source.slice(match.index, index + 1);
+    else if (depth === 0 && ch === ";")
+      return { start: match.index, end: index + 1, text: source.slice(match.index, index + 1) };
     else if (depth === 0 && ch === "{") {
       const close = braceEnd(masked, index);
-      return close < 0 ? source.slice(match.index) : source.slice(match.index, close + 1);
+      const end = close < 0 ? source.length : close + 1;
+      return { start: match.index, end, text: source.slice(match.index, end) };
     }
   }
-  return source.slice(match.index);
+  return { start: match.index, end: source.length, text: source.slice(match.index) };
+}
+
+export function declarationText(source, name) {
+  return declarationRange(source, name)?.text ?? null;
 }
 
 /** Whether this member's walking answer comes from the collision test, directly or through the one predicate. */
@@ -239,6 +264,8 @@ export function checkStardewOpenGroundClaims({ sources = runtimeSources() } = {}
   const findings = [];
   const corroborated = [];
   const clauses = GROUND_CLAUSES.map((entry) => ({ ...entry, ok: groundClauseIsCorroborated(sources, entry) }));
+  const placeClauses = PLACE_CLAUSES.map((entry) => ({ ...entry, ok: groundClauseIsCorroborated(sources, entry) }));
+  const allClauses = [...clauses, ...placeClauses];
   let examined = 0;
   for (const { path: file, source } of sources) {
     const masked = blankCommentsAndStrings(source);
@@ -250,12 +277,12 @@ export function checkStardewOpenGroundClaims({ sources = runtimeSources() } = {}
       const line = masked.slice(0, match.index).split("\n").length;
       const member = enclosingMember(source, match.index) ?? { name: "<file scope>", body: "" };
       const entry = { file, line, member: member.name };
-      const clause = clauses.find((declared) => declared.member === member.name);
+      const clause = allClauses.find((declared) => declared.member === member.name);
       if (asksCollisionTest(member.body, file) || (clause !== undefined && clause.ok)) corroborated.push(entry);
       else findings.push(entry);
     }
   }
-  const staleClauses = clauses.filter((clause) => !clause.ok);
+  const staleClauses = allClauses.filter((clause) => !clause.ok);
   const authority = checkAdmissionAuthority(sources);
   const verdict =
     examined === 0 || findings.length > 0 || staleClauses.length > 0 || !authority.ok ? "blocked" : "passed";
@@ -266,6 +293,7 @@ export function checkStardewOpenGroundClaims({ sources = runtimeSources() } = {}
     findings: Object.freeze(findings),
     corroborated: Object.freeze(corroborated),
     clauses: Object.freeze(clauses),
+    placeClauses: Object.freeze(placeClauses),
     authority,
   });
 }
@@ -280,20 +308,45 @@ function groundClauseIsCorroborated(sources, clause) {
   const declares = (source, member) =>
     new RegExp(`\\b(?:public|private|internal|protected)\\b[^;{}()]*\\b${member}\\s*\\(`, "u").test(source);
   if (!sources.some(({ source }) => declares(blankCommentsAndStrings(source), clause.member))) return true;
-  for (const { source } of sources) {
-    const masked = blankCommentsAndStrings(source);
-    if (!declares(masked, clause.caller)) continue;
-    const declaration = new RegExp(
-      `\\b(?:public|private|internal|protected)\\b[^;{}()]*\\b${clause.caller}\\s*\\(`,
-      "u",
-    ).exec(masked);
-    const open = masked.indexOf("{", declaration.index);
-    if (open < 0) continue;
-    const close = braceEnd(masked, open);
-    const body = masked.slice(open, close < 0 ? masked.length : close + 1);
-    return body.includes(`${clause.member}(`) && body.includes(clause.callerAsks);
+  const expectedCallers = clause.callers ?? [clause.caller];
+  let matchedAllExpected = true;
+  for (const callerName of expectedCallers) {
+    let matchedCaller = false;
+    for (const { path: file, source } of sources) {
+      const masked = blankCommentsAndStrings(source);
+      if (!declares(masked, callerName)) continue;
+      const body = declarationText(masked, callerName);
+      if (body === null || !body.includes(`${clause.member}(`)) continue;
+      if (clause.callerAsks === "@collision") {
+        if (asksCollisionTest(body, file)) matchedCaller = true;
+      } else if (clause.callerAsks !== undefined) {
+        if (body.includes(clause.callerAsks)) matchedCaller = true;
+      } else {
+        matchedCaller = true;
+      }
+      if (matchedCaller) break;
+    }
+    if (!matchedCaller) matchedAllExpected = false;
   }
-  return false;
+  if (!matchedAllExpected) return false;
+  if (!clause.forbidUncorroboratedCallers) return true;
+  const callPattern = new RegExp(`\\b${clause.member}\\s*\\(`, "gu");
+  for (const { path: file, source } of sources) {
+    const masked = blankCommentsAndStrings(source);
+    const allowedSpans = expectedCallers
+      .map((callerName) => declarationRange(masked, callerName))
+      .filter((span) => span !== null);
+    for (const match of masked.matchAll(callPattern)) {
+      const before = masked.slice(Math.max(0, match.index - 120), match.index);
+      if (/\b(?:public|private|internal|protected|static|bool|void)\b[^;{}()]*$/u.test(before)) continue;
+      if (allowedSpans.some((span) => match.index >= span.start && match.index < span.end)) continue;
+      const caller = enclosingMember(source, match.index);
+      if (caller === null) return false;
+      if (expectedCallers.includes(caller.name)) continue;
+      if (!asksCollisionTest(caller.body, file)) return false;
+    }
+  }
+  return true;
 }
 
 function report(result) {
@@ -305,10 +358,10 @@ function report(result) {
     );
   for (const entry of result.corroborated)
     lines.push(`engine_open_ground_corroborated:${entry.file}:${entry.line} in ${entry.member}`);
-  for (const clause of result.clauses.filter((entry) => !entry.ok))
+  for (const clause of [...result.clauses, ...(result.placeClauses ?? [])].filter((entry) => !entry.ok))
     lines.push(
-      `engine_open_ground_ground_clause_lie:${clause.member} - ${clause.caller} no longer calls it, or no longer asks ` +
-        `${clause.callerAsks}..., so the ground half stands alone and a rock is open ground again`,
+      `engine_open_ground_ground_clause_lie:${clause.member} - ${clause.caller ?? clause.callers.join("/")} no longer calls it, ` +
+        "another caller bypasses the collision check through it, or the caller stopped asking its occupant/collision question",
     );
   lines.push(
     result.authority.ok
