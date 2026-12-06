@@ -1505,9 +1505,25 @@ namespace GameBuddy.Stardew.Integration.Tests;
             return receipt ?? throw new InvalidOperationException($"no receipt for {requestId}");
         }
 
-        /// <summary>Sets the actor's tile through the engine's own position, as a warp would.</summary>
-        internal void StandAt(int tileX, int tileY) =>
+        /// <summary>
+        /// Sets the actor's tile through the engine's own position, as a warp would - and puts the FEET where a finished walk
+        /// now leaves them.
+        ///
+        /// <p>
+        /// MEASURED 2026-12-07: `position = (tile * 64 + 8, tile * 64)` leaves the standing pixel about twenty-four pixels from
+        /// the tile's centre, which is outside <see cref="TileStopWindow"/>. While arrival was "the tile fields are equal" that
+        /// was enough; now that a stop means "inside the inner eighth", a fixture that only moved the body to the tile never
+        /// tells the controller it arrived, and the pickup settles as `Accepted` forever - which is exactly what this case did.
+        /// </p>
+        /// </summary>
+        internal void StandAt(int tileX, int tileY)
+        {
             this.Actor.position.Set(new Vector2(tileX * 64 + 8, tileY * 64));
+            Vector2 delta = TileStopWindow.Centre(new Vector2(tileX, tileY)) - this.Actor.StandingPixel.ToVector2();
+            this.Actor.position.Set(this.Actor.position.Value + delta);
+            TileStopWindow.HasArrivedFor(this.Actor, new Vector2(tileX, tileY), controllerFinished: false)
+                .Should().BeTrue("a body placed on a tile is placed where a finished walk would have stopped");
+        }
 
         public void Dispose()
         {
