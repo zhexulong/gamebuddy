@@ -142,14 +142,22 @@ public static class ClearingEvidence
         IReadOnlyList<FarmhandClearingOffer> clearers,
         int? staminaCharge,
         string? detourFacts,
-        string? targetStepFacts = null)
+        string? targetStepFacts = null,
+        bool nameTheOccupant = true)
     {
         ArgumentNullException.ThrowIfNull(occupant);
         ArgumentNullException.ThrowIfNull(clearers);
         string clears = clearers.Count == 0
             ? NoPublishedClearer(occupant)
             : string.Join(",", clearers.Select(offer => $"{offer.ActionId}({DescribeCost(offer.Cost, staminaCharge)})"));
-        string described = $"{Occupant(occupant, blockerTile)};clears_with={clears};blocker_target={TargetText(targetId, clearers)}";
+        // THE OCCUPANT AND ITS CLEARER ARE ONE ENTITY, so they are published together or not at all. A receipt whose own
+        // plan already names a step does not name a second entity: measured `59547c67` (receipt `1343299`) put
+        // `clear_step=weed@42,11` beside `blocker_occupant=buildings_tile@34,4;clears_with=no_published_action_clears:`,
+        // and the model read it as "clear this weed with an action that clears no such thing". The walk facts below
+        // (`detourFacts`, `targetStepFacts`) are about the route and stay.
+        string described = nameTheOccupant
+            ? $"{Occupant(occupant, blockerTile)};clears_with={clears};blocker_target={TargetText(targetId, clearers)}"
+            : $"blocker_target={TargetText(targetId, clearers)}";
         if (!string.IsNullOrEmpty(targetStepFacts))
             described = $"{described};{targetStepFacts}";
         return string.IsNullOrEmpty(detourFacts) ? described : $"{described};{detourFacts}";

@@ -516,13 +516,13 @@ internal sealed partial class StardewBodyController
     /// a deterministic tie-break (`Y`, then `X`) because two runs over one world have to produce one receipt.
     /// </para>
     /// </summary>
-    internal string DescribeFrontierBlocker(Farmer localPlayer, Vector2 goalTile, string? detourFacts)
+    internal string DescribeFrontierBlocker(Farmer localPlayer, Vector2 goalTile, string? detourFacts, bool nameTheOccupant = true)
     {
         if (localPlayer.currentLocation is not { } location)
             return string.Empty;
         if (FindFrontierObstruction(localPlayer, goalTile) is not { } obstruction)
             return string.Empty;
-        string facts = this.DescribeObstruction(localPlayer, obstruction.Occupant, obstruction.Tile, detourFacts, goalTile);
+        string facts = this.DescribeObstruction(localPlayer, obstruction.Occupant, obstruction.Tile, detourFacts, goalTile, nameTheOccupant);
         return facts.Length == 0 ? string.Empty : $";{facts}";
     }
 
@@ -535,7 +535,8 @@ internal sealed partial class StardewBodyController
         Occupancy occupancy,
         (int X, int Y) tile,
         string? detourFacts,
-        Vector2? goalTile = null)
+        Vector2? goalTile = null,
+        bool nameTheOccupant = true)
     {
         IReadOnlyList<FarmhandClearingOffer> clearers = ClearingActionSurface.ClearersOf(occupancy.Occupant, FarmhandActionCatalog.Registrations);
         string? targetId = this.publishedTargetId?.Invoke(localPlayer, occupancy.Occupant, tile.X, tile.Y);
@@ -546,7 +547,8 @@ internal sealed partial class StardewBodyController
             clearers,
             occupancy.StaminaCharge,
             detourFacts,
-            this.DescribeTargetStep(localPlayer, targetId, tile, clearers, goalTile));
+            this.DescribeTargetStep(localPlayer, targetId, tile, clearers, goalTile),
+            nameTheOccupant);
     }
 
     /// <summary>
@@ -1118,21 +1120,24 @@ internal sealed partial class StardewBodyController
             // opens the route; the rim is the answer only when no price opens one.
             string clearToReach = DescribeClearToReach(localPlayer, specification);
             evidence += clearToReach;
-            if (!clearToReach.Contains("clear_step=", StringComparison.Ordinal))
-            {
-                // WHAT is in the way, when a clearing plan has no step to offer. Without this branch a bush - which no
-                // published action removes, so the plan is `unreachable` - refused with `blocked_by=none` about a tile
-                // the caller could not get past, and the two prices of the decision were both missing.
-                evidence += this.DescribeFrontierBlocker(
-                    localPlayer,
-                    specification.TargetTile,
-                    // NOT a detour: this branch's own verdict is that the target's neighbourhood is outside her
-                    // component, so the flood's depth is how far the walk gets and not a way round (round78's
-                    // `reachable=34,6;detour_steps=46` beside `route_exists_cardinal=false`).
-                    ClearingEvidence.DescribeNoDetour(
-                        unreachable.ClosestToTarget is Point frontierGoal ? (frontierGoal.X, frontierGoal.Y) : null,
-                        unreachable.ClosestToTargetSteps));
-            }
+            // WHAT IS IN THE WAY, and WHOSE STEP IT IS. Without this branch a bush - which no published action removes, so
+            // the plan is `unreachable` - refused with `blocked_by=none` about a tile the caller could not get past.
+            // When the clearing plan DOES name a step, that step is the entity the receipt is about, so the rim's own
+            // occupant is dropped while its walk facts stay: measured `ClearStepCorridor` needs `steps=` and `stand_at=`
+            // (the refusal must name a walk), and measured `59547c67` (receipt `1343299`) shows why the PAIR cannot ride
+            // along - `clear_step=weed@42,11` beside `blocker_occupant=buildings_tile@34,4;clears_with=no_published_action
+            // _clears:buildings_tile` reads as "clear this weed with an action that clears no such thing".
+            evidence += this.DescribeFrontierBlocker(
+                localPlayer,
+                specification.TargetTile,
+                // NOT a detour: this branch's own verdict is that the target's neighbourhood is outside her
+                // component, so the flood's depth is how far the walk gets and not a way round (round78's
+                // `reachable=34,6;detour_steps=46` beside `route_exists_cardinal=false`).
+                ClearingEvidence.DescribeNoDetour(
+                    unreachable.ClosestToTarget is Point frontierGoal ? (frontierGoal.X, frontierGoal.Y) : null,
+                    unreachable.ClosestToTargetSteps),
+                // The occupant is named only when no priced step exists to be named instead.
+                nameTheOccupant: !clearToReach.Contains("clear_step=", StringComparison.Ordinal));
             this.reachabilityHint = this.DescribeRouteHint(localPlayer, specification, unreachable, blockedBy);
             return false;
         }
