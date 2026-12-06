@@ -197,3 +197,30 @@ test("the real workspace is the population the default run reads", () => {
   assert.equal(verdict.findings.length === 0, true, JSON.stringify(verdict.findings));
   assert.equal(resolve("dialogue-web/src/assert-never.ts"), join(ROOT, "dialogue-web", "src", "assert-never.ts"));
 });
+
+test("an unrecorded closed-union switch in host/src fails RED", () => {
+  const parent = mkdtempSync(join(tmpdir(), "switch-exhaustiveness-host-"));
+  workspaces.push(parent);
+  const webRoot = join(parent, "dialogue-web");
+  const hostRoot = join(parent, "host");
+  mkdirSync(join(webRoot, "src"), { recursive: true });
+  mkdirSync(join(hostRoot, "src"), { recursive: true });
+  writeFileSync(join(webRoot, "tsconfig.json"), TS_CONFIG);
+  writeFileSync(join(webRoot, "src", "web.ts"), COMPLETE);
+  writeFileSync(join(hostRoot, "tsconfig.json"), TS_CONFIG);
+  writeFileSync(
+    join(hostRoot, "src", "service.ts"),
+    'export function route(mode: "a" | "b") { switch (mode) { case "a": return 1; case "b": return 2; } }\n',
+  );
+  const verdict = checkSwitchExhaustiveness({
+    webRoot,
+    hostRoot,
+    exemptions: [{ file: "dialogue-web/src/web.ts", subject: "code", count: 1, reason: "open code" }],
+  });
+  assert.equal(verdict.status, "failed");
+  assert.ok(
+    verdict.findings.some(
+      (f) => f.code === "switch_default_does_not_assert_never" && f.detail.includes("host/src/service.ts"),
+    ),
+  );
+});

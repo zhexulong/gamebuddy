@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { lstat, mkdir, open, readdir, realpath, rename, rm, writeFile } from "node:fs/promises";
 import { dirname, relative, resolve, sep } from "node:path";
+import { assertNever } from "./assert-never.js";
 
 import { readStrictJsonFile } from "./strict-json-reader.js";
 import {
@@ -594,6 +595,8 @@ export async function releaseOwnedPathLock(lockPath: string, token: string): Pro
       return releaseResult("kept", "not_regular");
     case "indeterminate":
       return releaseResult("unavailable", "windows_reclaimer_unavailable");
+    default:
+      return assertNever(category);
   }
 }
 
@@ -626,6 +629,8 @@ function mapReclaimCategory(
       return recoveryResult("unsafe", "reparse_or_link");
     case "indeterminate":
       return recoveryResult("kept", "windows_reclaimer_unavailable");
+    default:
+      return assertNever(category);
   }
 }
 

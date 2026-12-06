@@ -1,4 +1,5 @@
 import { randomUUID } from "node:crypto";
+import { assertNever } from "./assert-never.js";
 import { companionArrivalFact } from "./companion-arrival-fact.js";
 import type { CompanionInterruption, StopAdmission } from "./companion-interruption.js";
 import type { CompanionLiveSourceEvidenceSink } from "./companion-live-source-attestation.js";
@@ -448,9 +449,17 @@ type CompanionTurnEnding =
   | { readonly kind: "provider_error"; readonly providerFailure: ProviderFailureClass; readonly error: unknown }
   | { readonly kind: "terminated" };
 
-/** Exhaustiveness: an unhandled ending is a compile error, never a silence at runtime. */
-function assertNeverEnding(ending: never): never {
-  throw new Error(`unhandled_companion_turn_ending:${JSON.stringify(ending)}`);
+/** Every event that can change what the in-game companion capsule shows. */
+type CompanionStatusTransition =
+  | { readonly kind: "attached" }
+  | { readonly kind: "provider_wait" }
+  | { readonly kind: "turn_started" }
+  | { readonly kind: "acting" }
+  | { readonly kind: "turn_ending"; readonly ending: CompanionTurnEnding };
+
+/** Exhaustiveness: an unhandled transition or ending is a compile error, never a silence at runtime. */
+function assertNeverEnding(value: CompanionTurnEnding | CompanionStatusTransition): never {
+  throw new Error(`unhandled_companion_turn_ending:${JSON.stringify(value)}`);
 }
 
 export class CompanionHostService {
@@ -732,9 +741,7 @@ export class CompanionHostService {
   }
 
   /** A player-facing surface installs only this narrow, one-way activity push. */
-  public attachCompanionStatusPresenter(
-    presenter: (status: CompanionStatusRequest) => boolean | void,
-  ): void {
+  public attachCompanionStatusPresenter(presenter: (status: CompanionStatusRequest) => boolean | void): void {
     if (this.#closed || this.#presentCompanionStatus !== undefined)
       throw new Error("companion_status_authority_unavailable");
     this.#presentCompanionStatus = presenter;
@@ -742,7 +749,7 @@ export class CompanionHostService {
     // still, so a surface that attached after that one push - a reconnected bridge, a presenter installed later - would never
     // see it. Re-sending on attach is what makes the steady states recoverable without inventing a timer for them.
     const desired = this.#desiredCompanionStatus;
-    if (desired !== undefined) this.#publishCompanionStatus(desired.state, desired.reasonKey);
+    if (desired !== undefined) this.#transitionCompanionStatus({ kind: "attached" });
   }
 
   /**
@@ -779,14 +786,60 @@ export class CompanionHostService {
    * physical half is what a player sees when the semantic half stops arriving.
    * </p>
    */
-  #publishCompanionStatus(state: CompanionStatusState, reasonKey: CompanionStatusReason | "" = ""): void {
+  #transitionCompanionStatus(transition: CompanionStatusTransition): void {
     if (this.#closed) return;
-    this.#desiredCompanionStatus = Object.freeze({ state, reasonKey });
-    if (this.#presentCompanionStatus === undefined) return;
-    if (this.#companionStatusState === state && this.#companionStatusReason === reasonKey) return;
-    this.#sendCompanionStatus(state, reasonKey);
-    if (isInProgressCompanionStatus(state)) this.#armCompanionStatusHeartbeat();
-    else this.#clearCompanionStatusHeartbeat();
+    const target = this.#resolveTransitionTarget(transition);
+    this.#desiredCompanionStatus = Object.freeze(target);
+    if (
+      this.#presentCompanionStatus !== undefined &&
+      (this.#companionStatusState !== target.state || this.#companionStatusReason !== target.reasonKey)
+    ) {
+      this.#sendCompanionStatus(target.state, target.reasonKey);
+      if (isInProgressCompanionStatus(target.state)) this.#armCompanionStatusHeartbeat();
+      else this.#clearCompanionStatusHeartbeat();
+    }
+    if (transition.kind === "turn_ending" && transition.ending.kind === "provider_error") {
+      this.#presentProviderFailureNotice(transition.ending.providerFailure, transition.ending.error);
+    }
+  }
+
+  #resolveTransitionTarget(
+    transition: CompanionStatusTransition,
+  ): Readonly<{ state: CompanionStatusState; reasonKey: CompanionStatusReason | "" }> {
+    switch (transition.kind) {
+      case "attached":
+        return {
+          state: this.#desiredCompanionStatus?.state ?? "idle",
+          reasonKey: this.#desiredCompanionStatus?.reasonKey ?? "",
+        };
+      case "provider_wait":
+        return { state: "waiting_model", reasonKey: "" };
+      case "turn_started":
+        return { state: "thinking", reasonKey: "" };
+      case "acting":
+        return { state: "acting", reasonKey: "" };
+      case "turn_ending":
+        return this.#resolveEndingTarget(transition.ending);
+      default:
+        assertNeverEnding(transition);
+    }
+  }
+
+  #resolveEndingTarget(
+    ending: CompanionTurnEnding,
+  ): Readonly<{ state: CompanionStatusState; reasonKey: CompanionStatusReason | "" }> {
+    switch (ending.kind) {
+      case "settled":
+        return { state: "idle", reasonKey: "" };
+      case "retry_waiting":
+        return { state: "waiting_model", reasonKey: "" };
+      case "provider_error":
+        return { state: "provider_error", reasonKey: "provider_error" };
+      case "terminated":
+        return { state: "terminated", reasonKey: "run_terminated" };
+      default:
+        assertNeverEnding(ending);
+    }
   }
 
   /**
@@ -834,17 +887,18 @@ export class CompanionHostService {
       // MEASURED 2026-12-06: the presenter returns `bridge.pushCompanionStatus(...)`, and this method ignored it - so a push
       // that the transport refused (no pipe yet, a full queue) still counted as published, and the SAME state was then
       // deduplicated away for the rest of the session. A player saw the previous colour forever.
-      delivered = this.#presentCompanionStatus(
-        Object.freeze({
-          statusId: randomUUID(),
-          sequence: this.#companionStatusSequence,
-          state,
-          reasonKey,
-          ttlMs: isInProgressCompanionStatus(state)
-            ? COMPANION_STATUS_TTL_MS.inProgress
-            : COMPANION_STATUS_TTL_MS.settled,
-        }),
-      ) !== false;
+      delivered =
+        this.#presentCompanionStatus(
+          Object.freeze({
+            statusId: randomUUID(),
+            sequence: this.#companionStatusSequence,
+            state,
+            reasonKey,
+            ttlMs: isInProgressCompanionStatus(state)
+              ? COMPANION_STATUS_TTL_MS.inProgress
+              : COMPANION_STATUS_TTL_MS.settled,
+          }),
+        ) !== false;
     } catch {
       /* a status push never fails a turn, but it also never counts as delivered */
       delivered = false;
@@ -1185,10 +1239,7 @@ export class CompanionHostService {
     // AND IT REPEATS: `idle`, `provider_error` and `terminated` are published once and then stand still, so a connection whose
     // steady state was pushed while the pipe was down would never be told again (measured by review 2026-12-06). Attach is the
     // boundary that knows a fresh reader arrived.
-    const steady = this.#desiredCompanionStatus;
-    // THROUGH THE DEDUPE, not around it: a delivered state is deduped as before, and a state whose push was REFUSED is still
-    // the older recorded one - so the re-publish is exactly the retry the refusal was owed.
-    this.#publishCompanionStatus(steady?.state ?? "idle", steady?.reasonKey ?? "");
+    this.#transitionCompanionStatus({ kind: "attached" });
   }
 
   /**
@@ -1273,7 +1324,7 @@ export class CompanionHostService {
       this.bindIntegrationReceipt?.(fact.payload as ExecutionReceipt);
       // A committed native action is the only "she is doing something" fact this layer observes. It folds into the same
       // busy dot as `thinking` on the Mod side, so the granularity costs nothing and the claim stays exact.
-      this.#publishCompanionStatus("acting");
+      this.#transitionCompanionStatus({ kind: "acting" });
     }
     if (fact.source === "stardew_mod" && fact.kind === "semantic_event" && fact.payload.kind === "body_settled") {
       const observation = fact.payload.stopObservation;
@@ -1583,10 +1634,13 @@ export class CompanionHostService {
         // before this catch runs, and announcing a per-class refusal after that described a finished run as one that could
         // answer on the next trigger - while the line the game already said is the one a player acts on.
         if (this.#runTermination === undefined)
-          this.#publishTurnEnding({ kind: "provider_error", providerFailure, error });
+          this.#transitionCompanionStatus({
+            kind: "turn_ending",
+            ending: { kind: "provider_error", providerFailure, error },
+          });
       } else if (this.#runTermination === undefined) {
         // AN UNCLASSIFIED FAILURE IS STILL A WAIT, and it must not leave the capsule claiming work while the Host backs off.
-        this.#publishTurnEnding({ kind: "retry_waiting" });
+        this.#transitionCompanionStatus({ kind: "turn_ending", ending: { kind: "retry_waiting" } });
         this.scheduleRetry();
       }
       // Callers that await explicit player input receive the failure, while
@@ -1673,6 +1727,8 @@ export class CompanionHostService {
         return;
       case "player_input_empty":
         return;
+      default:
+        return assertNever(reasonCode);
     }
     if (this.#closed || this.#presentSystemNotice === undefined) return;
     this.#deliverSystemNotice(
@@ -1685,7 +1741,7 @@ export class CompanionHostService {
     if (this.#providerWaitAnnounced) return;
     this.#providerWaitAnnounced = true;
     process.stderr.write(`PROVIDER_WAIT ${JSON.stringify({ atMs: Date.now(), locale: this.#systemNoticeLocale })}\n`);
-    this.#publishCompanionStatus("waiting_model");
+    this.#transitionCompanionStatus({ kind: "provider_wait" });
     this.#deliverSystemNotice(resolveProviderWaitSystemNotice(this.#systemNoticeLocale), randomUUID());
   }
 
@@ -1700,14 +1756,8 @@ export class CompanionHostService {
    * is said once rather than once per retry.
    * </p>
    */
-  #presentProviderFailure(providerFailure: ProviderFailureClass, error: unknown): void {
-    if (this.#closed) return;
-    // THE LIGHT IS NOT THE MESSAGE, and this order is the whole of a measured defect (2026-12-06): the dedupe used to sit
-    // first, so from the second failure of one class onward the capsule kept the `idle` that `#flushTurn`'s finally had
-    // just published - a green companion over a provider that was still refusing. The LINE is said once because pi
-    // retries one refusal three times; the STATUS describes the present and is republished for as long as it holds.
-    this.#publishCompanionStatus("provider_error", "provider_error");
-    if (this.#announcedProviderFailures.has(providerFailure)) return;
+  #presentProviderFailureNotice(providerFailure: ProviderFailureClass, error: unknown): void {
+    if (this.#closed || this.#announcedProviderFailures.has(providerFailure)) return;
     this.#announcedProviderFailures.add(providerFailure);
     const line = boundProviderFailureLine(error instanceof Error ? error.message : String(error));
     process.stderr.write(`PROVIDER_FAILURE ${JSON.stringify({ atMs: Date.now(), class: providerFailure })}\n`);
@@ -1732,35 +1782,10 @@ export class CompanionHostService {
    * </p>
    */
 
-  /**
-   * THE ONE PLACE A TURN ENDING BECOMES A COLOUR. Every ending names the state its player sees; nothing else in this class may
-   * publish a settled state.
-   */
-  #publishTurnEnding(ending: CompanionTurnEnding): void {
-    switch (ending.kind) {
-      case "settled":
-        this.#publishCompanionStatus("idle");
-        return;
-      case "retry_waiting":
-        // The turn is no longer being produced and what the player waits for is the provider.
-        this.#publishCompanionStatus("waiting_model");
-        return;
-      case "provider_error":
-        // The per-class red line, and the notice that says which class it was.
-        this.#presentProviderFailure(ending.providerFailure, ending.error);
-        return;
-      case "terminated":
-        this.#publishCompanionStatus("terminated", "run_terminated");
-        return;
-      default:
-        assertNeverEnding(ending);
-    }
-  }
-
   async #flushTurn(): Promise<CompanionTurnOutcome | undefined> {
     // The turn's own bracket on the capsule: one busy state for everything a turn does, and one settled state after it.
     // A player watching the corner does not need to know that a turn began with a plan and ended with three actions.
-    this.#publishCompanionStatus("thinking");
+    this.#transitionCompanionStatus({ kind: "turn_started" });
     // THE SETTLED STATE IS PUBLISHED ON THE PATH THAT KNOWS THE OUTCOME, never from a `finally`.
     //
     // A finally runs for every ending, and that is exactly how a green dot landed over a refusing provider (measured
@@ -1772,7 +1797,7 @@ export class CompanionHostService {
       for (let attempt = 1; ; attempt += 1) {
         try {
           const outcome = await this.loop.flush();
-          this.#publishTurnEnding({ kind: "settled" });
+          this.#transitionCompanionStatus({ kind: "turn_ending", ending: { kind: "settled" } });
           return outcome;
         } catch (error) {
           if (!isProviderEmptyCompletion(error)) throw error;
@@ -1795,7 +1820,8 @@ export class CompanionHostService {
       // The failure is CLASSIFIED once, here, and the ending it names is published once: `terminated` for the ending this
       // layer decided, and nothing else - a provider refusal belongs to the caller, which is the layer that announces its
       // class and its words (`#flushTurn` cannot know whether the failure was already presented).
-      if (this.#runTermination !== undefined) this.#publishTurnEnding({ kind: "terminated" });
+      if (this.#runTermination !== undefined)
+        this.#transitionCompanionStatus({ kind: "turn_ending", ending: { kind: "terminated" } });
       throw error;
     }
   }

@@ -31,6 +31,10 @@ export function normalizeLiveRunWindowMode(value: string | undefined): LiveRunWi
  * Note: in the Mod (`WindowModeManagement.cs`), "hidden" keeps rendering while
  * "background" additionally skips GPU rendering (headless no-render).
  */
+function assertNeverMode(value: never): never {
+  throw new Error(`unhandled window mode: ${String(value)}`);
+}
+
 export function windowModeToStyle(mode: StardewWindowMode): "Normal" | "Minimized" | "Hidden" {
   switch (mode) {
     case "hidden":
@@ -41,6 +45,8 @@ export function windowModeToStyle(mode: StardewWindowMode): "Normal" | "Minimize
     case "visible":
     case "foreground":
       return "Normal";
+    default:
+      return assertNeverMode(mode);
   }
 }
 
@@ -54,6 +60,8 @@ export function shouldCaptureWindowEvidence(mode: StardewWindowMode): boolean {
     case "hidden":
     case "background":
       return false;
+    default:
+      return assertNeverMode(mode);
   }
 }
 

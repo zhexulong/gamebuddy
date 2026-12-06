@@ -45,6 +45,8 @@
  *                    Both readings are made by tools/check-switch-exhaustiveness.test.mjs, whose fixtures live in a
  *                    throwaway workspace so the red case sits beside the reader instead of in this tree.
  */
+// source-invariant: TypeScript checks switch exhaustiveness per union, while checking that every closed-union switch in dialogue-web and host calls `never` (with an expiring ratchet baseline on legacy host debt) requires compiler-API inspection and reading the baseline JSON.
+// source-expiry: when TypeScript/ESLint enforces exhaustive switch `never` across both `dialogue-web` and `host` and the legacy host baseline reaches zero.
 
 export const gateDeclaration = {
   id: "check-switch-exhaustiveness",
@@ -53,6 +55,7 @@ export const gateDeclaration = {
   kind: "totality",
 };
 
+import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { dirname, join, relative, resolve, sep } from "node:path";
 import process from "node:process";
@@ -62,6 +65,8 @@ import { repositoryRoot } from "../../tools/lib/repository-root.mjs";
 
 const ROOT = repositoryRoot(import.meta.url);
 const DEFAULT_WEB_ROOT = join(ROOT, "dialogue-web");
+const DEFAULT_HOST_ROOT = join(ROOT, "host");
+const DEFAULT_HOST_BASELINE_PATH = join(ROOT, "tools", "switch-exhaustiveness-host-baseline.json");
 const WEB_ROOT = DEFAULT_WEB_ROOT;
 /** The TypeScript compiler the web workspace builds with: the same parser, not a second spelling of it. */
 const typescript = createRequire(join(WEB_ROOT, "package.json"))("typescript");
@@ -266,24 +271,24 @@ function exemptionFindings({ exemptions, byFile }) {
   return out;
 }
 
-export function checkSwitchExhaustiveness({
-  webRoot = DEFAULT_WEB_ROOT,
-  exemptions = OPEN_VOCABULARY_EXEMPTIONS,
-} = {}) {
-  const webRootPath = resolve(webRoot);
-  const parsed = parseConfig(webRootPath);
+function collectWorkspaceRows(projectRoot, labelBase) {
+  const projectPath = resolve(projectRoot);
+  if (!existsSync(join(projectPath, "tsconfig.json"))) return [];
+  const parsed = parseConfig(projectPath);
   const program = typescript.createProgram(parsed.fileNames, parsed.options);
   const checker = program.getTypeChecker();
   const rows = [];
   for (const sourceFile of program.getSourceFiles()) {
     if (sourceFile.isDeclarationFile) continue;
-    const inside = relative(webRootPath, sourceFile.fileName);
+    const inside = relative(projectPath, sourceFile.fileName);
     if (inside.startsWith("..") || inside.split(sep)[0] !== "src") continue;
-    rows.push(
-      ...switchesOf(sourceFile, relative(dirname(webRootPath), sourceFile.fileName).split(sep).join("/"), checker),
-    );
+    if (sourceFile.fileName.endsWith(".test.ts") || sourceFile.fileName.endsWith(".test.tsx")) continue;
+    rows.push(...switchesOf(sourceFile, relative(labelBase, sourceFile.fileName).split(sep).join("/"), checker));
   }
-  const findings = [];
+  return rows;
+}
+
+function judgeWorkspaceRows(rows, exemptions) {
   const stack = [];
   const byFile = new Map();
   for (const row of rows) {
@@ -312,7 +317,58 @@ export function checkSwitchExhaustiveness({
       );
     }
   }
-  findings.push(...stack, ...exemptionFindings({ exemptions, byFile }));
+  return { stack, byFile };
+}
+
+export function checkSwitchExhaustiveness({
+  webRoot = DEFAULT_WEB_ROOT,
+  hostRoot,
+  exemptions = OPEN_VOCABULARY_EXEMPTIONS,
+  hostBaselinePath,
+  updateHostBaseline = false,
+} = {}) {
+  const webRootPath = resolve(webRoot);
+  const repoBase = dirname(webRootPath);
+  const effectiveHostRoot =
+    hostRoot !== undefined
+      ? resolve(hostRoot)
+      : webRootPath === DEFAULT_WEB_ROOT
+        ? DEFAULT_HOST_ROOT
+        : join(repoBase, "host");
+  const webRows = collectWorkspaceRows(webRootPath, repoBase);
+  const hostRows = existsSync(join(effectiveHostRoot, "tsconfig.json"))
+    ? collectWorkspaceRows(effectiveHostRoot, repoBase)
+    : [];
+  const rows = [...webRows, ...hostRows];
+  const { stack: webStack, byFile: webByFile } = judgeWorkspaceRows(webRows, exemptions);
+  const webFindings = [...webStack, ...exemptionFindings({ exemptions, byFile: webByFile })];
+
+  const { stack: hostStack } = judgeWorkspaceRows(hostRows, []);
+  const hostKeys = hostStack.map((item) => `${item.code}:${item.detail.replace(/:\d+:/u, ":<line>:")}`);
+  const baselineFile =
+    hostBaselinePath ??
+    (webRootPath === DEFAULT_WEB_ROOT
+      ? DEFAULT_HOST_BASELINE_PATH
+      : join(repoBase, "tools", "switch-exhaustiveness-host-baseline.json"));
+  if (updateHostBaseline && existsSync(join(effectiveHostRoot, "tsconfig.json"))) {
+    writeFileSync(baselineFile, `${JSON.stringify({ recorded: hostKeys }, null, 2)}\n`);
+  }
+  const recordedSet = new Set(
+    existsSync(baselineFile) ? (JSON.parse(readFileSync(baselineFile, "utf8")).recorded ?? []) : [],
+  );
+  const hostFindings = [];
+  if (hostRows.length > 0) {
+    for (let i = 0; i < hostStack.length; i += 1) {
+      if (!recordedSet.has(hostKeys[i])) hostFindings.push(hostStack[i]);
+    }
+    const observedSet = new Set(hostKeys);
+    for (const stale of recordedSet) {
+      if (!observedSet.has(stale)) {
+        hostFindings.push(finding("host_switch_baseline_stale", `${stale} is now exhaustive or removed; run --update`));
+      }
+    }
+  }
+  const findings = [...webFindings, ...hostFindings];
   const counts = {
     literal_union: rows.filter((row) => row.kind === "literal_union").length,
     open_vocabulary: rows.filter((row) => row.kind === "open_vocabulary").length,
@@ -349,7 +405,8 @@ function printRows(rows) {
 function main() {
   const webRootIndex = process.argv.indexOf("--web-root");
   const webRoot = webRootIndex === -1 ? DEFAULT_WEB_ROOT : process.argv[webRootIndex + 1];
-  const verdict = checkSwitchExhaustiveness({ webRoot });
+  const updateHostBaseline = process.argv.includes("--update");
+  const verdict = checkSwitchExhaustiveness({ webRoot, updateHostBaseline });
   printRows(verdict.rows);
   console.log(
     `[switch-exhaustiveness] examined ${verdict.examined} (closed unions ${verdict.counts.literal_union}, ` +

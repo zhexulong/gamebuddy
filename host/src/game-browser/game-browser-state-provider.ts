@@ -1,3 +1,4 @@
+import { assertNever } from "../assert-never.js";
 import {
   GAME_BROWSER_API_V1,
   type ComposedGameProfile,
@@ -121,6 +122,8 @@ export function createGameBrowserStateProvider(
           return facts.attachment;
         case "selectedWorld":
           return facts.selectedWorld;
+        default:
+          return assertNever(fact);
       }
     },
   });
@@ -311,6 +314,8 @@ function projectInstanceStatus(
     case "not_started":
     case "stopped":
       return "none";
+    default:
+      return assertNever(playerHost);
   }
 }
 

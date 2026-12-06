@@ -2,6 +2,7 @@ import { type ChildProcessWithoutNullStreams, spawn } from "node:child_process";
 import { randomUUID, timingSafeEqual } from "node:crypto";
 import { createInterface } from "node:readline";
 import { fileURLToPath } from "node:url";
+import { assertNever } from "./assert-never.js";
 
 import {
   CONTROL_PROTOCOL_VERSION,
@@ -478,6 +479,8 @@ function canonicalControlRequestFingerprint(request: ControlRequest): string {
         request.stopId,
         request.sourceEventId,
       ]);
+    default:
+      return assertNever(request);
   }
 }
 

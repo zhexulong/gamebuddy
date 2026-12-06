@@ -1,4 +1,5 @@
 import type { AgentSession, AgentSessionEvent } from "@earendil-works/pi-coding-agent";
+import { assertNever } from "./assert-never.js";
 import { createCompanionActivityIndicator } from "./companion-activity.js";
 import { GAME_DELIVERY_PACING } from "./companion-delivery-pacing.js";
 import type { CompanionLiveSourceEvidenceSink } from "./companion-live-source-attestation.js";
@@ -381,6 +382,8 @@ export class CompanionLoop {
         return undefined;
       case "held":
         return undefined;
+      default:
+        return assertNever(flushed);
     }
   }
 

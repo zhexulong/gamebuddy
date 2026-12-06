@@ -1,6 +1,7 @@
 import { readFile } from "node:fs/promises";
 import { defineTool } from "@earendil-works/pi-coding-agent";
 import { Type } from "typebox";
+import { assertNever } from "./assert-never.js";
 import { type ActionPolicy, visibleActionsFromModCatalog } from "./action-registry.js";
 import type { StardewBridgeConnection } from "./game-connection.js";
 import type { ActionRegistration, ExecutionReceipt, Snapshot } from "./protocol.js";
@@ -405,5 +406,7 @@ export function formatExecutionForPlayer(receipt: ExecutionReceipt | null): stri
     case "uncertain":
     case "partially_succeeded":
       return `执行未成功完成：${receipt.reasonCode}。`;
+    default:
+      return assertNever(receipt.state);
   }
 }

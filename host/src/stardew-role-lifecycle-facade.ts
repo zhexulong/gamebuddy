@@ -19,6 +19,7 @@
  * `ready`, `active`, capability or companion role attestation.
  */
 
+import { assertNever } from "./assert-never.js";
 import type { StardewCompatibilityStatus } from "./stardew-compatibility.js";
 import type { StardewAttachmentFlow } from "./stardew-attachment.js";
 import type { StardewAiClientProcessOwner, StopOwnedAiClientResult } from "./stardew-ai-client-process-owner.js";
@@ -136,15 +137,21 @@ class StardewRoleLifecycleFacadeImpl implements StardewRoleLifecycleFacade {
       case "termination_failed":
         this.#lastStopOutcome = "termination_failed";
         break;
-      // no_owned_ai_client and already_stopped do not change lastStopOutcome
+      case "no_owned_ai_client":
+      case "already_stopped":
+        break;
+      default:
+        return assertNever(result);
     }
     return result;
   }
 
   #composeOwnedPlayerHostSlot(): StardewPlayerHostSlot {
     const status = this.#playerHostProcessOwner?.readStatus();
-    switch (status?.kind) {
-      case undefined:
+    if (status === undefined) {
+      return Object.freeze({ state: "not_started", ownership: "none" });
+    }
+    switch (status.kind) {
       case "idle":
         return Object.freeze({ state: "not_started", ownership: "none" });
       case "player_host_launch_pending":
@@ -153,6 +160,8 @@ class StardewRoleLifecycleFacadeImpl implements StardewRoleLifecycleFacade {
         return Object.freeze({ state: "awaiting_attestation", ownership: "gamebuddy_direct_spawn" });
       case "player_host_stopped":
         return Object.freeze({ state: "stopped", ownership: "gamebuddy_direct_spawn" });
+      default:
+        return assertNever(status);
     }
   }
 
@@ -171,6 +180,8 @@ class StardewRoleLifecycleFacadeImpl implements StardewRoleLifecycleFacade {
         });
       case "ai_client_stopped":
         return Object.freeze({ state: "stopped", ownership: "gamebuddy_direct_spawn" });
+      default:
+        return assertNever(status);
     }
   }
 }
