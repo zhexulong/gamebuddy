@@ -29,6 +29,19 @@ namespace GameBuddy.Stardew;
 /// </summary>
 public sealed partial class ModEntry
 {
+    /// <summary>The window her body is stood in, in Chebyshev tiles from the subject crop: inside the 6-tile target radius
+    /// a machine has to be in to be published at all, so the field she is shown is the field she can act on.</summary>
+    private const int TacitHabitSeparationMinimum = 1;
+    private const int TacitHabitSeparationMaximum = 4;
+
+    /// <summary>The three tiles the tacit-habit world is built around, published so the two-body lane can walk to them.</summary>
+    private sealed record TacitHabitAnchors(
+        FixtureRecordStream.PlacementSubject Subject,
+        FixtureRecordStream.PlacementSubject Machine,
+        Vector2 Standing);
+
+    private TacitHabitAnchors? tacitHabitAnchors;
+
     /// <summary>
     /// The HOST-AUTOMATION half of <c>native_tacit_habit_v1</c>: build the world once, then say so.
     ///
@@ -45,11 +58,48 @@ public sealed partial class ModEntry
     private void InitializeNativeTacitHabitHostAutomationFixture(Farm farm)
     {
         this.InitializeNativeLocalTacitHabitFixture(Game1.player, farm);
+        this.PublishNativeTacitHabitPlacement(farm);
         this.hostAutomationFixtureInitialized = true;
         this.Monitor.Log(
             "GameBuddy HostAutomation initialized the tacit-habit world before attachment: "
                 + $"subject={(int)farm.GetMainFarmHouseEntry().X};keg_and_control_and_tree=published_above.",
             LogLevel.Info);
+    }
+
+    /// <summary>
+    /// Publish the tiles this world was built around, so the two-body lane has anchors to walk to.
+    ///
+    /// <p>
+    /// A world nobody published is a world the harness cannot stand beside: measured live 2026-12-06,
+    /// `PAIRED_HOST_WALK no_published_anchor` on every step, so the Host player never reached the field and the day-one
+    /// sentence the probe exists for was never said. The record is the same one `native_paired_companion_v1` writes - the
+    /// shape is the fixture family's, not that scenario's - and her own process reads it in
+    /// `TryPlaceNativePairedCompanionFixture`, which is not scenario-gated: it stands her on the newest published tile.
+    /// </p>
+    /// </summary>
+    private void PublishNativeTacitHabitPlacement(Farm farm)
+    {
+        HostPlayerScriptConfig? stream = this.config.HostAutomation?.HostPlayerScript;
+        if (stream is not { Enable: true } || !Path.IsPathFullyQualified(stream.RecordsPath))
+            return;
+        if (this.tacitHabitAnchors is not { } anchors)
+            throw new InvalidOperationException("fixture_native_tacit_habit_anchors_missing");
+        string generation = Guid.NewGuid().ToString("N");
+        if (!FixtureRecordStream.TryAppendRecord(
+                stream.RecordsPath,
+                FixtureRecordStream.PlacementRecordDocument(
+                    "published",
+                    "tacit_habit_placement_published",
+                    farm.NameOrUniqueName,
+                    anchors.Standing,
+                    anchors.Standing,
+                    generation,
+                    new FixtureRecordStream.PlacementAnchors(
+                        anchors.Subject,
+                        anchors.Machine,
+                        TacitHabitSeparationMinimum,
+                        TacitHabitSeparationMaximum))))
+            throw new InvalidOperationException("fixture_native_tacit_habit_records_unavailable");
     }
 
     private void InitializeNativeLocalTacitHabitFixture(Farmer player, Farm farm)
@@ -148,6 +198,13 @@ public sealed partial class ModEntry
         }
 
         player.warpFarmer(new StardewValley.Warp(0, 0, farm.NameOrUniqueName, (int)cropTile.X + 1, (int)cropTile.Y + 1, false));
+        Vector2 standing = new(cropTile.X + 1, cropTile.Y + 1);
+        if (!StardewBodyController.IsStandableTile(farm, player, standing))
+            throw new InvalidOperationException($"fixture_native_tacit_habit_standing_not_standable:{standing.X},{standing.Y}");
+        this.tacitHabitAnchors = new TacitHabitAnchors(
+            new FixtureRecordStream.PlacementSubject(cropTile, subjectHarvestId, ItemRegistry.Create(subjectHarvestId, 1).DisplayName, string.Empty),
+            new FixtureRecordStream.PlacementSubject(machineTile, kegItemId, ItemRegistry.Create(kegItemId, 1).DisplayName, string.Empty),
+            standing);
         this.nativeLocalPlayerFixtureInitialized = true;
         this.Monitor.Log(
             $"GameBuddy native-local-player initialized tacit-habit fixture before bridge attachment: " +
