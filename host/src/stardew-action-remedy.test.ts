@@ -1050,3 +1050,38 @@ test("a_blocked_route_names_the_walk_s_own_clearance_switch_and_a_plain_absence_
   const bare = remedyForRefusal("no_native_path", "closest=60,20");
   assert.doesNotMatch(bare?.guidance ?? "", /clearPathWeeds/u, "a route the map simply lacks is not a route to clear");
 });
+
+test("a_clear_step_no_action_takes_is_not_a_step_to_dispatch", () => {
+  // MEASURED, `59547c67` receipt `1343299`: the Mod published a clear step for one tile beside the "no action clears it"
+  // verdict about another, and the sentence promised a dispatch the same evidence refused - the model read "the target is
+  // walled in, and the thing blocking it needs clearing with an action that clears no such thing". Two properties, so one
+  // fixture: the promise must not be made, and the wall must still be named.
+  const remedy = remedyForRefusal(
+    "no_native_path",
+    "from=52,16;to=40,0;location=Farm;target_enclosed=true;component_tiles=1800;" +
+      "approaches=north:off_map,east:unreachable,south:unreachable,west:buildings_tile:blocked@39,0;" +
+      "clear_to_reach=weed@42,11,rock@42,9;clear_step=weed@42,11;stand_at=43,11;" +
+      "blocker_occupant=buildings_tile@34,4;clears_with=no_published_action_clears:buildings_tile",
+  );
+  const guidance = remedy?.guidance ?? "";
+  assert.doesNotMatch(guidance, /is one step you can dispatch/u, "an action that clears nothing is not a dispatch");
+  assert.doesNotMatch(guidance, /clearPathWeeds/u, "and the walk is not offered as the way through a wall");
+  assert.match(guidance, /weed@42,11/u, "the step a swing would take is still named");
+  assert.match(guidance, /use a tile the walk reaches instead/u, "and the answer is a different tile");
+});
+
+test("a_target_the_walk_cannot_reach_is_not_called_walled_in_when_a_body_could_stand_there", () => {
+  // MEASURED, `59547c67` receipt `1343299`: `target_enclosed=true` beside `component_tiles=1800` (the whole open farm) and
+  // `approaches=north:off_map,east:unreachable,south:unreachable,west:buildings_tile:blocked@39,0` - the goal was the farm's
+  // north exit at the map's edge, so the flood never settled an arrival and the verdict called the tile walled in on every
+  // side. The model then reported "the road north is blocked by a house". Enclosure is a claim about the tile's own ring, and
+  // a body can stand there, so the sentence must not make it.
+  const remedy = remedyForRefusal(
+    "no_native_path",
+    "from=52,16;to=40,0;location=Farm;target_enclosed=false;component_tiles=1800;" +
+      "approaches=north:off_map,east:unreachable,south:unreachable,west:buildings_tile:blocked@39,0",
+  );
+  const guidance = remedy?.guidance ?? "";
+  assert.doesNotMatch(guidance, /walled in on every side/u, "a closed route is not a walled-in tile");
+  assert.match(guidance, /the map has no road to it/u, "and the route really is absent");
+});

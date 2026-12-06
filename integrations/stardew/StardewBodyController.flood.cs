@@ -188,8 +188,25 @@ internal sealed partial class StardewBodyController
 
             // The walk exhausted the component without settling on an accepted arrival, so no route ends anywhere: the
             // verdict's whole content is the nearest tile it DID reach and what reaching it cost.
+            //
+            // `TargetEnclosed` is a claim about the TARGET'S OWN RING, and this branch used to mint it for "the flood never
+            // settled an arrival". Measured `59547c67` (receipt `1343299`): the goal was the Farm's north exit at the map
+            // edge, `component_tiles=1800` (the whole open farm), and the verdict said `target_enclosed=true`, so the
+            // sentence she read was "the tile is walled in on every side" about a tile a body could stand on - and she
+            // reported a house blocking the road. Enclosed means no body could get in: the tile admits no standing, or
+            // every cardinal approach is impassable. A passable goal beyond a closed route is that - a closed route.
+            bool standable = canTraverse(targetTile);
+            bool anyApproach = false;
+            foreach (Point offset in CardinalOffsets)
+            {
+                if (canTraverse(new Point(targetTile.X + offset.X, targetTile.Y + offset.Y)))
+                {
+                    anyApproach = true;
+                    break;
+                }
+            }
             GameThreadCost.NoteFlood(started, visited.Count);
-            return new ReachabilityVerdict(true, false, nearest, visited.Count, nearestSteps);
+            return new ReachabilityVerdict(!standable || !anyApproach, false, nearest, visited.Count, nearestSteps);
         }
 
         WalkableComponent? component;

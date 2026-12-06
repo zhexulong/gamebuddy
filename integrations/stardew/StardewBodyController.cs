@@ -1109,12 +1109,21 @@ internal sealed partial class StardewBodyController
                 // `closest=` only when the verdict says a walk ARRIVES from that tile, and `progress=none` when it does
                 // not: the tile this branch computes is the nearest tile of a component that cannot reach the target, and
                 // naming it "closest" is what sent a live companion 46 steps to a dead end (`round78`).
-                + $";{DescribeWalkTarget(unreachable, specification.TargetTile, specification.AllowAdjacentArrival)}"
-                + DescribeClearToReach(localPlayer, specification)
+                + $";{DescribeWalkTarget(unreachable, specification.TargetTile, specification.AllowAdjacentArrival)}";
+            // ONE ENTITY PER REFUSAL. The clear plan names the tiles whose removal opens the route; the frontier blocker
+            // names the nearest thing on the component's rim. Those are two DIFFERENT tiles, and publishing both put
+            // measured `59547c67` (receipt `1343299`) in front of the model as `clear_step=weed@42,11` beside
+            // `blocker_occupant=buildings_tile@34,4;clears_with=no_published_action_clears:buildings_tile` - "clear this
+            // weed with an action that clears no such thing". The plan wins when it has a step, because its step is what
+            // opens the route; the rim is the answer only when no price opens one.
+            string clearToReach = DescribeClearToReach(localPlayer, specification);
+            evidence += clearToReach;
+            if (!clearToReach.Contains("clear_step=", StringComparison.Ordinal))
+            {
                 // WHAT is in the way, when a clearing plan has no step to offer. Without this branch a bush - which no
                 // published action removes, so the plan is `unreachable` - refused with `blocked_by=none` about a tile
                 // the caller could not get past, and the two prices of the decision were both missing.
-                + this.DescribeFrontierBlocker(
+                evidence += this.DescribeFrontierBlocker(
                     localPlayer,
                     specification.TargetTile,
                     // NOT a detour: this branch's own verdict is that the target's neighbourhood is outside her
@@ -1123,6 +1132,7 @@ internal sealed partial class StardewBodyController
                     ClearingEvidence.DescribeNoDetour(
                         unreachable.ClosestToTarget is Point frontierGoal ? (frontierGoal.X, frontierGoal.Y) : null,
                         unreachable.ClosestToTargetSteps));
+            }
             this.reachabilityHint = this.DescribeRouteHint(localPlayer, specification, unreachable, blockedBy);
             return false;
         }

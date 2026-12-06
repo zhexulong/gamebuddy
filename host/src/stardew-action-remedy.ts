@@ -140,8 +140,15 @@ const REFUSAL_ANSWERS: readonly RefusalAnswer[] = Object.freeze([
       const clearStep = evidenceField(detail, "clear_step");
       const clearsWith = evidenceField(detail, "clears_with");
       const enclosed = evidenceField(detail, "target_enclosed") === "true";
+      // A STEP NOTHING TAKES IS NOT A STEP TO DISPATCH. Measured `59547c67` (receipt `1343299`) published the clear
+      // step of one tile beside the "no action clears it" verdict about another, and the sentence below composed them
+      // into "clear this weed with an action that clears no such thing" - a promise the world had already refused. The
+      // family that says so is named by the evidence itself (`no_published_action_clears:` / `no_safe_clear:`), so the
+      // answer is read from the words rather than from a second table here.
+      const stepIsUnteakeable =
+        clearsWith !== null && (clearsWith.startsWith("no_published_action_clears:") || clearsWith.startsWith("no_safe_clear:"));
       const opens =
-        clearStep === null
+        clearStep === null || stepIsUnteakeable
           ? ""
           : `, unless you clear it first: ${clearStep}${clearsWith === null ? "" : ` with ${clearsWith}`} is one step you can dispatch with stardew_plan_work` +
             // THE WALK CAN CARRY ITS OWN CLEARANCE, and this is the sentence that says so. `move_to_tile` takes
@@ -149,9 +156,15 @@ const REFUSAL_ANSWERS: readonly RefusalAnswer[] = Object.freeze([
             // eighteen-tile area with no native path, and she hand-planned a detour because nothing told her the walk could
             // open it). Named only when the evidence names a blocker, so a route that is simply absent still reads as absent.
             ` - or let the walk clear it: \`move_to_tile\` with \`clearPathWeeds\` and \`maxPathClears\` opens up to that many weeds on the way`;
+      // The same refusal, when what stands in the way is not something any action takes down: it names the wall and the
+      // fact that no action clears it, so the only step left is a different tile.
+      const wall =
+        clearStep === null || !stepIsUnteakeable
+          ? ""
+          : ` The nearest step a swing would take is ${clearStep}, and ${clearsWith} clears it: use a tile the walk reaches instead.`;
       return (
         `Nothing walks from where she stands to the tile that request named: the map has no road to it${enclosed ? ", and the tile is walled in on every side" : ""}. ` +
-        `Name a tile the walk does reach${closest === null ? " (read the world first: the world block names the nearest ones)" : ` - the nearest one this refusal measured is ${closest}`}${opens}. ` +
+        `Name a tile the walk does reach${closest === null ? " (read the world first: the world block names the nearest ones)" : ` - the nearest one this refusal measured is ${closest}`}${opens}${wall}. ` +
         `Re-issuing the same tile answers the same refusal.`
       );
     },
