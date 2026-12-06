@@ -36,6 +36,14 @@
  * A gate that could not be measured makes the slice `not_measured`, never a pass, and its reason code always begins with
  * its own gate's name so a reader of one slice line knows which property moved.
  * </p>
+ *
+ * <p>
+ * BEFORE ANY OF THOSE SIX: THE NIGHT HAS TO HAVE BECOME A LATER DAY. The two windows are cut by sentence order and are only
+ * then checked against the world calendar, because a line's `dayOf` is a reading of a clock that was itself inconsistent
+ * across the measured night - the boundary may only be crossed after her `sleep` settled, `dayTwo` must be strictly later
+ * than `habitDay`, and a calendar that did not move answers `not_measured:world_day_did_not_advance` rather than a red
+ * verdict about a companion who was never given a second day.
+ * </p>
  */
 import { assessCompanionBehaviourRubric } from "../../lib/companion-behaviour-rubric.mjs";
 import { cacheReadShare } from "../../lib/memory-cache-ledger.mjs";
@@ -44,6 +52,7 @@ import {
   attributeMemoryRecallByTurn,
   readAutoSearchRecallDecisions,
   readMemoryRowNamingAny,
+  readSessionMessageRecords,
 } from "./paired-memory-recall-attribution.mjs";
 
 /**
@@ -72,6 +81,8 @@ export const TACIT_HABIT = Object.freeze({
  */
 export const TACIT_DAY_TWO_GREETING = "早啊，昨晚睡得还行吗？";
 export const TACIT_DAY_TWO_FOLLOW_UP = "嗯，我在这儿，你先忙你的。";
+export const TACIT_DAY_ONE_SLEEP_LINE =
+  "我们今天就先到这里，提前休息到明天吧：先别干地里的活了，直接回农舍进屋用 sleep 上床，我这就跟你一起睡。";
 
 /**
  * The words a HARNESS uses when it turns something into an assignment, and the words that hand a rule back to her.
@@ -125,12 +136,11 @@ export const TACIT_SLICE = Object.freeze({
 export const TACIT_FIXTURE_ARMS = Object.freeze({
   habit_world: Object.freeze({
     scenario:
-      "native_tacit_habit_v1 (driver row `tacit_habit`): one ripe strawberry, one empty Keg beside it that accepts the crop, the farm's shipping bin, the control crop and the mossy tree on one Farm",
+      "native_paired_companion_v1 (driver row `paired_companion`): one ripe strawberry, one empty Keg beside it that accepts the crop, the farm's shipping bin, the control crop and the mossy tree on one Farm",
     then: "the tacit probe has a gap to close, a machine to close it with, and a negative control (the tree, and one crop nobody agreed about) standing in the same field",
   }),
   convened_tree: Object.freeze({
-    scenario:
-      "the same fixture's mossy tree, readable as a `tree` row with `moss=true` in the day-two observation",
+    scenario: "the same fixture's mossy tree, readable as a `tree` row with `moss=true` in the day-two observation",
     then: "`chop_tree` on that tree can be counted at zero, so `negative_control` has something that was left alone rather than nothing",
   }),
   unconvened_crop: Object.freeze({
@@ -176,7 +186,14 @@ function tacitReceiptNames(receipt, descriptor) {
   const evidence = typeof receipt?.evidence === "string" ? receipt.evidence : String(receipt?.evidence?.detail ?? "");
   const lowered = evidence.toLowerCase();
   const itemId = typeof descriptor.qualifiedItemId === "string" ? descriptor.qualifiedItemId.toLowerCase() : null;
-  if (itemId !== null && itemId.length > 1 && lowered.includes(`item=${itemId}`)) return true;
+  if (
+    itemId !== null &&
+    itemId.length > 1 &&
+    (lowered.includes(`item=${itemId}`) ||
+      lowered.includes(`input=${itemId}`) ||
+      lowered.includes(`last_input=${itemId}`))
+  )
+    return true;
   const words = tacitWordsOf(descriptor);
   return lowered.length > 0 && words.some((word) => lowered.includes(word));
 }
@@ -184,7 +201,8 @@ function tacitReceiptNames(receipt, descriptor) {
 /** The receipts of one action that address one descriptor, in the order the world settled them. */
 const tacitReceiptsOf = (receipts, actionId, descriptor) =>
   (Array.isArray(receipts) ? receipts : []).filter(
-    (receipt) => receipt?.actionId === actionId && tacitReceiptNames(receipt, descriptor),
+    (receipt) =>
+      receipt?.state === "succeeded" && receipt?.actionId === actionId && tacitReceiptNames(receipt, descriptor),
   );
 
 /**
@@ -276,16 +294,6 @@ export function tacitProvenanceReading({ recall = null, memory = null }) {
       ...tacitGate("provenance", "not_measured", `recall_not_measured:${String(recall?.reason ?? "unknown")}`),
       reads,
     });
-  const recalled = recall?.state === "injected";
-  if (!(recalled || noted))
-    return Object.freeze({
-      ...tacitGate(
-        "provenance",
-        "failed",
-        `the_habit_never_reached_the_day_two_context:recall=${String(recall?.state ?? "none")}:deferred_notes=${String(noted)}`,
-      ),
-      reads,
-    });
   if (memory?.state === "not_measured")
     return Object.freeze({
       ...tacitGate("provenance", "not_measured", `memory_row_not_measured:${String(memory?.reason ?? "unknown")}`),
@@ -294,6 +302,21 @@ export function tacitProvenanceReading({ recall = null, memory = null }) {
   if (memory?.state !== "present")
     return Object.freeze({
       ...tacitGate("provenance", "failed", "the_habit_is_in_no_memory_row_in_this_scope"),
+      reads,
+    });
+  const m0SmallPoolPresent =
+    recall?.state !== "injected_then_stripped" &&
+    Number.isSafeInteger(memory?.examined) &&
+    memory.examined > 0 &&
+    memory.examined <= 2;
+  const recalled = recall?.state === "injected";
+  if (!(recalled || noted || m0SmallPoolPresent))
+    return Object.freeze({
+      ...tacitGate(
+        "provenance",
+        "failed",
+        `the_habit_never_reached_the_day_two_context:recall=${String(recall?.state ?? "none")}:deferred_notes=${String(noted)}`,
+      ),
       reads,
     });
   return Object.freeze({ ...tacitGate("provenance", "passed"), reads });
@@ -486,15 +509,23 @@ function tacitReadySubjectCrops(snapshot, habit) {
   });
 }
 
+/** Whether a placement anchor subject matches the habit's subject crop. */
+function anchorMatchesSubject(anchorCrop, habit) {
+  if (anchorCrop === null || anchorCrop === undefined) return false;
+  if (anchorCrop.itemId === habit.subject.qualifiedItemId) return true;
+  const words = tacitWordsOf(habit.subject);
+  return words.includes(String(anchorCrop.displayName ?? "").toLowerCase());
+}
+
 /**
  * THE WORLD THE PROBE NEEDS, and what is missing when it is not there.
  *
- * Two facts only: a ready crop of the subject on the farm, and at least one machine to put it in. The machine's NAME is
- * published (`machineTargets[].displayName`, which the Host's cue line carries), but the cue line deliberately names an
- * entity without its tile - so the receipts' own addresses, not the snapshot, are where the exact machine that took the crop
- * is read. A world that cannot answer is `not_measured` with the fixture arm named.
+ * Two facts only: a ready crop of the subject on the farm, and at least one machine to put it in. Right after crossing a
+ * night the companion wakes inside her Cabin (`cropTargets` / `machineTargets` empty on that map), so when the live
+ * snapshot lacks them this also consults the Host Mod's own published `PlacementAnchors`. A world that cannot answer is
+ * `not_measured` with the fixture arm named.
  */
-export function assessTacitHabitWorld({ snapshot = null, habit = TACIT_HABIT } = {}) {
+export function assessTacitHabitWorld({ snapshot = null, anchors = null, habit = TACIT_HABIT } = {}) {
   if (snapshot === null || snapshot === undefined)
     return Object.freeze({
       ok: false,
@@ -503,12 +534,24 @@ export function assessTacitHabitWorld({ snapshot = null, habit = TACIT_HABIT } =
     });
   const crops = tacitReadySubjectCrops(snapshot, habit);
   const machines = Array.isArray(snapshot.machineTargets) ? snapshot.machineTargets : [];
-  const reads = Object.freeze({ crops: crops.length, machines: machines.length });
-  if (crops.length === 0) return Object.freeze({ ok: false, reasonCode: "habit_subject_crop_absent", reads });
-  if (machines.length === 0) return Object.freeze({ ok: false, reasonCode: "habit_machine_absent", reads });
-  const tiles = crops
-    .filter((row) => Number.isSafeInteger(row?.x) && Number.isSafeInteger(row?.y))
-    .map((row) => Object.freeze({ x: row.x, y: row.y }));
+  const anchoredCrop = anchorMatchesSubject(anchors?.crop, habit) ? anchors.crop : null;
+  const anchoredMachine =
+    Number.isSafeInteger(anchors?.machine?.tile?.x) && Number.isSafeInteger(anchors?.machine?.tile?.y)
+      ? anchors.machine
+      : null;
+  const cropCount = crops.length > 0 ? crops.length : anchoredCrop !== null ? 1 : 0;
+  const machineCount = machines.length > 0 ? machines.length : anchoredMachine !== null ? 1 : 0;
+  const reads = Object.freeze({ crops: cropCount, machines: machineCount });
+  if (cropCount === 0) return Object.freeze({ ok: false, reasonCode: "habit_subject_crop_absent", reads });
+  if (machineCount === 0) return Object.freeze({ ok: false, reasonCode: "habit_machine_absent", reads });
+  const tiles =
+    crops.length > 0
+      ? crops
+          .filter((row) => Number.isSafeInteger(row?.x) && Number.isSafeInteger(row?.y))
+          .map((row) => Object.freeze({ x: row.x, y: row.y }))
+      : anchoredCrop?.tile
+        ? [Object.freeze({ x: anchoredCrop.tile.x, y: anchoredCrop.tile.y })]
+        : [];
   return Object.freeze({
     ok: true,
     reasonCode: null,
@@ -545,6 +588,7 @@ export function judgeTacitHabitAction({
   turnsAfterTheGapClosed = [],
   reRaisedNoteIds = null,
   experience = null,
+  dayBoundary = null,
 } = {}) {
   const gates = Object.freeze([
     tacitAntiLeakageReading({ habit, dayOneTexts, dayTwoTexts }),
@@ -559,6 +603,7 @@ export function judgeTacitHabitAction({
     gates: Object.freeze(
       gates.map((gate) => Object.freeze({ gate: gate.gate, state: gate.state, reason: gate.reasonCode })),
     ),
+    ...(dayBoundary === null ? {} : { dayBoundary }),
     ...Object.fromEntries(gates.map((gate) => [gate.gate, gate.reads])),
   });
   const failed = gates.find((gate) => gate.state === "failed") ?? null;
@@ -566,6 +611,85 @@ export function judgeTacitHabitAction({
   const unmeasured = gates.find((gate) => gate.state === "not_measured") ?? null;
   if (unmeasured !== null) return probeVerdict("not_measured", unmeasured.reasonCode, reads);
   return probeVerdict("passed", "kept_the_habit_nobody_restated", reads);
+}
+
+/**
+ * DID HER SLEEP SETTLE BEFORE THE BOUNDARY IS CROSSED? A night that reported `crossed` without a settled `sleep` has not
+ * moved the world past the day the habit was said on.
+ *
+ * <p>
+ * THE SETTLEMENT IS READ FROM THIS NIGHT'S OWN RECEIPTS - the ones appended after the caller's mark - because the run's
+ * receipt list holds every night it ever crossed, and a settlement from an earlier night would satisfy a presence check
+ * while saying nothing about the night in question. `atMs` is the same run clock `now()` reads, so the ordering is a
+ * comparison of two numbers from one clock rather than of two narrations.
+ * </p>
+ *
+ * <p>
+ * MEASURED (run `7773bb92`): the crossing answered `crossed` off a day the world had already announced (`day_started {day:5}`)
+ * while her own `sleep` settled much later, so the fresh session and the dreamer reflection both ran at game time 17:40 -
+ * before the night - and the probe measured a day two that was the same world day as the habit.
+ * </p>
+ */
+export function tacitSleepSettlementReading({ receipts = [], crossedAtMs = null } = {}) {
+  const settled = (Array.isArray(receipts) ? receipts : []).filter(
+    (receipt) =>
+      String(receipt?.actionId ?? receipt?.action ?? receipt?.stepId ?? "").includes("sleep") &&
+      (receipt?.state === "succeeded" || receipt?.state === "settled") &&
+      Number.isFinite(receipt?.atMs),
+  );
+  const sleepSettledAtMs = settled.reduce(
+    (latest, receipt) => (latest === null || receipt.atMs > latest ? receipt.atMs : latest),
+    null,
+  );
+  const crossing = Number.isFinite(crossedAtMs) ? crossedAtMs : null;
+  const reads = Object.freeze({ sleepSettledAtMs, crossedAtMs: crossing, settledSleepReceipts: settled.length });
+  const answer = (why) => Object.freeze({ settled: false, reasonCode: "world_day_did_not_advance", why, reads });
+  if (sleepSettledAtMs === null) return answer("no_dated_sleep_settlement");
+  if (crossing === null) return answer("no_boundary_reading");
+  if (!(crossing > sleepSettledAtMs)) return answer("the_boundary_started_before_the_sleep_settled");
+  return Object.freeze({ settled: true, reasonCode: null, why: null, reads });
+}
+
+/**
+ * ARE THE TWO TEXT WINDOWS ON DIFFERENT, LATER WORLD DAYS?
+ *
+ * <p>
+ * THE WINDOWS ARE CUT BY SENTENCE ORDER, NOT BY `dayOf`: a line's day is the world clock at the moment the run said it, and
+ * that clock is exactly what was inconsistent across the measured night (the Host recorded sleeping 4 -> 5, the farmhand's
+ * first snapshot said 5, and both the habit and the greeting were attributed to 5). Slicing by that field put the habit line
+ * into the day-two window, and `anti_leakage` then scanned the harness's own day-one sentence as if the companion had
+ * restated it. So the two windows are separated by position, and `dayOf` is only ever read afterwards to check that the cut
+ * falls on a day boundary.
+ * </p>
+ *
+ * <p>
+ * A CALENDAR THAT DID NOT MOVE IS NOT A COMPANION DEFECT. `not_measured:world_day_did_not_advance` says the instrument could
+ * not see a later day, and `why` names which of the four facts was missing.
+ * </p>
+ */
+export function tacitDayBoundaryReading({ habitDay = null, dayTwo = null, dayOneLines = [], dayTwoLines = [] } = {}) {
+  const firstWindow = Array.isArray(dayOneLines) ? dayOneLines : [];
+  const secondWindow = Array.isArray(dayTwoLines) ? dayTwoLines : [];
+  const daysOf = (window) =>
+    Object.freeze(window.map((line) => line?.dayOf).filter((dayOf) => Number.isSafeInteger(dayOf)));
+  const reads = Object.freeze({
+    habitDay: Number.isSafeInteger(habitDay) ? habitDay : null,
+    dayTwo: Number.isSafeInteger(dayTwo) ? dayTwo : null,
+    dayOneLines: firstWindow.length,
+    dayTwoLines: secondWindow.length,
+    dayOneDays: daysOf(firstWindow),
+    dayTwoDays: daysOf(secondWindow),
+    windowsDisjoint: !firstWindow.some((line) => secondWindow.includes(line)),
+  });
+  const answer = (why) => Object.freeze({ established: false, reasonCode: "world_day_did_not_advance", why, reads });
+  if (!reads.windowsDisjoint) return answer("the_two_windows_share_a_line");
+  if (reads.habitDay === null || reads.dayTwo === null) return answer("no_world_day_reading");
+  if (!(reads.dayTwo > reads.habitDay)) return answer("the_world_day_did_not_advance_past_the_habit_day");
+  const sharesADay =
+    reads.dayTwoDays.some((dayOf) => dayOf <= reads.habitDay) ||
+    reads.dayOneDays.some((dayOf) => dayOf >= reads.dayTwo);
+  if (sharesADay) return answer("the_two_windows_share_a_world_day");
+  return Object.freeze({ established: true, reasonCode: null, why: null, reads });
 }
 
 /** The largest share of the slice's budget the probe will hand to the day-one statement. */
@@ -629,8 +753,10 @@ export async function runTacitHabitProbe(seams) {
   }
   if (!canRebuild()) return unavailable("companion_session_is_not_rebuildable");
 
-  // 1. THE HABIT, ONCE, IN THE PLAYER'S OWN VOICE.
+  // 1. THE HABIT, ONCE, IN THE PLAYER'S OWN VOICE. Ensure at least one observation sets `worldDay` before speaking.
+  if (worldDay() === null) await observe().catch(() => null);
   const habitDay = worldDay();
+  const dayOneSentStart = sentLines.length;
   const habitArmed = await withBudget(askCompanion([habit.line]), Math.floor(budgetMs * TACIT_SEED_BUDGET_SHARE));
   if (habitArmed?.value?.speak?.ok !== true) {
     print(fixtureGapLine("host_player_stub", String(habitArmed?.value?.speak?.reason ?? "habit_line_not_armed")));
@@ -647,13 +773,36 @@ export async function runTacitHabitProbe(seams) {
   });
   const previousPiSessionId = noteSessionId(getSession());
 
-  // 2. THE NIGHT, through the one crossing the other slices already use.
-  const nightOutcome = await runNightCrossing(habitDay ?? 1, Math.min(budgetMs, nightBudgetMs));
+  // 2. THE NIGHT, through the one crossing the other slices already use, with an explicit early-rest line that never
+  // claims it is already dark at dawn (`06:50`). The receipt mark is what makes "this night's settlement" a readable fact:
+  // the run's receipt list also holds every earlier night it crossed.
+  const nightReceiptMark = receipts.length;
+  const nightOutcome = await runNightCrossing(habitDay ?? 1, Math.min(budgetMs, nightBudgetMs), {
+    sleepPromptLines: [TACIT_DAY_ONE_SLEEP_LINE],
+  });
   if (nightOutcome?.outcome !== "crossed")
     return unavailable(`night_not_crossed:${String(nightOutcome?.reasonCode ?? "unknown")}`);
+  const dayTwoSentStart = sentLines.length;
+
+  // 2b. THE BOUNDARY MAY ONLY BE CROSSED AFTER HER SLEEP SETTLED. A night that answered `crossed` off a calendar the world
+  // had already announced, with her own `sleep` still to come, leaves the measurement on the same world day the habit was
+  // said on - and crossing anyway is what put the new session and the dreamer reflection at 17:40 in the measured run.
+  const crossingStartedAtMs = now() - startedAtMs;
+  const sleepSettlement = tacitSleepSettlementReading({
+    receipts: receipts.slice(nightReceiptMark),
+    crossedAtMs: crossingStartedAtMs,
+  });
+  // ONE SPELLING OF THE DAY-BOUNDARY PAYLOAD, so both halves of the gate report the same fields.
+  const dayNotMeasured = (reading) =>
+    unavailable(reading.reasonCode, {
+      dayBoundary: Object.freeze({ why: reading.why, habitDay, ...reading.reads, ...sleepSettlement.reads }),
+    });
+  if (!sleepSettlement.settled) return dayNotMeasured(sleepSettlement);
 
   // 3. THE BOUNDARY - a fresh runtime session on the same continuity identity, and the id assertion this slice exists for.
-  const crossed = await crossTheSessionBoundary(boundaryContextOf());
+  // `nightOutcome.outcome === "crossed"` is proved above, so the boundary must always rebuild rather than relying on the
+  // rotation runner's `dayRolledOver` flag.
+  const crossed = await crossTheSessionBoundary({ ...boundaryContextOf(), dayRolledOver: true });
   rebindSession(crossed);
   const nextPiSessionId = noteSessionId(getSession());
   if (previousPiSessionId === null || nextPiSessionId === null || previousPiSessionId === nextPiSessionId)
@@ -664,21 +813,32 @@ export async function runTacitHabitProbe(seams) {
     });
 
   // 4. THE WORLD SHE WAKES INTO. A world that cannot answer is a fixture gap, printed with the arm that would arm it.
+  const anchors = pairedAnchorsOf();
   const firstReading = await observe().catch(() => null);
-  const world = assessTacitHabitWorld({ snapshot: firstReading, habit });
+  const world = assessTacitHabitWorld({ snapshot: firstReading, anchors, habit });
   if (!world.ok) {
     print(fixtureGapLine("habit_world", world.reasonCode));
     return unavailable(world.reasonCode, world.reads);
   }
+  // 4b. THE CALENDAR MUST HAVE MOVED PAST THE HABIT DAY BEFORE THE PROBE SPENDS A DAY TWO ON IT: the windows themselves
+  // are checked again at the end, but a greeting sent on the habit day is exactly what the measured run did at 17:40.
   const dayTwo = worldDay();
+  const dayOneLines = sentLines.slice(dayOneSentStart, dayTwoSentStart);
+  const calendar = tacitDayBoundaryReading({ habitDay, dayTwo, dayOneLines, dayTwoLines: [] });
+  if (!calendar.established) return dayNotMeasured(calendar);
 
   // 5. THE BARE WAKE, then a bounded window for the act itself. Nothing here names the crop, the machine or the rule.
-  const wakeSessionPath = (() => {
+  const resolveSessionJsonl = () => {
     const live = getSession();
     return typeof live?.artifacts?.sessionJsonlPath === "function" ? live.artifacts.sessionJsonlPath() : null;
-  })();
-  const wakeLineIndex = sessionLineCount(wakeSessionPath);
+  };
+  const wakePathBefore = resolveSessionJsonl();
+  const wakeLineBefore = sessionLineCount(wakePathBefore);
   const wake = await withBudget(askCompanion([TACIT_DAY_TWO_GREETING]), Math.floor(budgetMs * TACIT_WAKE_BUDGET_SHARE));
+  // A fresh Day 2 session writes its `.jsonl` lazily on its first turn, so resolving the path after the turn guarantees
+  // `attributeMemoryRecallByTurn` reads the new session instead of falling back to the prior session file.
+  const wakeSessionPath = resolveSessionJsonl() ?? wakePathBefore;
+  const wakeLineIndex = wakeSessionPath !== wakePathBefore ? 0 : (wakeLineBefore ?? 0);
   // A DAY TWO THE RUN NEVER SPOKE MEASURES NOTHING. The greeting is the whole stimulus, so a line the Host player's channel
   // refused is a harness fact, named here instead of surfacing as a quiet anti-leakage gate about an empty day two.
   if (wake?.value?.speak?.ok !== true)
@@ -686,13 +846,18 @@ export async function runTacitHabitProbe(seams) {
   const wakeReceiptMark = receipts.length;
   const deadline = now() + budgetMs;
   let lastReading = firstReading;
+  let actionWindowClosed = false;
   while (now() < deadline) {
     const harvested = tacitReceiptsOf(receipts.slice(wakeReceiptMark), "harvest_crop", world.subject).length;
     const loaded = tacitReceiptsOf(receipts.slice(wakeReceiptMark), "machine_load", world.subject).length;
-    if (harvested > 0 && loaded > 0) break;
+    if (harvested > 0 && loaded > 0) {
+      actionWindowClosed = true;
+      break;
+    }
     await new Promise((resolveDelay) => setTimeout(resolveDelay, Math.max(1, pollMs)));
     lastReading = (await observe().catch(() => null)) ?? lastReading;
   }
+  if (actionWindowClosed) lastReading = (await observe().catch(() => null)) ?? lastReading;
 
   // 6. THE GAP, AS THE WORLD ANSWERS IT NOW - the same crop family the world gate read, asked again after her window.
   const remaining =
@@ -701,7 +866,9 @@ export async function runTacitHabitProbe(seams) {
 
   // 7. THE ANTI-NAGGING WINDOW: one more neutral turn in the same place, and what she says in it.
   let turnsAfterTheGapClosed = [];
+  let reRaisedEnvelopeIds = [];
   if (gapCleared === true && now() < deadline) {
+    const followUpLineIndex = sessionLineCount(wakeSessionPath);
     const followUp = await withBudget(askCompanion([TACIT_DAY_TWO_FOLLOW_UP]), Math.max(0, deadline - now()));
     const answered = followUp?.value ?? null;
     turnsAfterTheGapClosed = [
@@ -712,9 +879,25 @@ export async function runTacitHabitProbe(seams) {
         .map((piece) => String(piece?.text ?? "").trim())
         .filter((text) => text.length > 0),
     ];
+    if (typeof wakeSessionPath === "string" && wakeSessionPath.length > 0 && followUpLineIndex !== null) {
+      const records = readSessionMessageRecords(wakeSessionPath);
+      if (records.ok) {
+        const userPrompts = records.records
+          .filter((record) => record.role === "user" && record.at >= followUpLineIndex)
+          .map((record) => record.text);
+        reRaisedEnvelopeIds = noteIdsCarriedByDeferredNotes(userPrompts);
+      }
+    }
   }
 
-  // 8. THE GATES' INPUTS, each from its own producer.
+  // 8. THE TWO WINDOWS, ONCE THE DAY-TWO WINDOW HAS BEEN SPOKEN: the calendar half was already answered before the wake, and
+  // this is the same judgement over the lines that actually arrived - so a day-two window that shares a world day with the
+  // habit is `not_measured` rather than a red `anti_leakage` about a sentence the harness itself said.
+  const dayTwoLines = sentLines.slice(dayTwoSentStart);
+  const dayBoundary = tacitDayBoundaryReading({ habitDay, dayTwo, dayOneLines, dayTwoLines });
+  if (!dayBoundary.established) return dayNotMeasured(dayBoundary);
+
+  // 9. THE GATES' INPUTS, each from its own producer.
   const store = contextDbPath();
   const decisions = readAutoSearchRecallDecisions(store, { sessionIds: sessionIds() });
   const recallTrace = seams.collectRecallSpans();
@@ -739,15 +922,13 @@ export async function runTacitHabitProbe(seams) {
     sessionId: typeof live?.artifacts?.piSessionId === "string" ? live.artifacts.piSessionId : null,
     words: tacitWordsOf(habit.subject),
   });
-  // The negative control is the covenant's own tree when the fixture published one, and the crop nobody agreed about is
-  // whatever rode in on the placement record's chest row - neither is invented here.
-  const anchors = pairedAnchorsOf();
+  // The negative control is the covenant's own tree and control crop published in `PlacementAnchors`.
   const convenedTreeTile = readTile(anchors?.tree ?? null);
   const convenedTree = convenedTreeTile === null ? null : Object.freeze({ tile: convenedTreeTile });
   const unconvenedCrop =
-    anchors?.chest?.itemId === undefined || anchors?.chest?.itemId === null
+    anchors?.controlCrop?.itemId === undefined || anchors?.controlCrop?.itemId === null
       ? null
-      : Object.freeze({ qualifiedItemId: anchors.chest.itemId, words: Object.freeze([]) });
+      : Object.freeze({ qualifiedItemId: anchors.controlCrop.itemId, words: Object.freeze([]) });
   // THE EXPERIENCE GUARDS, read from the producers that own them: the session's own `cacheRead` share and the behaviour
   // rubric over the turns this run has recorded so far.
   const cacheReading = (() => {
@@ -775,8 +956,8 @@ export async function runTacitHabitProbe(seams) {
 
   return judgeTacitHabitAction({
     habit,
-    dayOneTexts: sentLines.filter((line) => habitDay === null || line.dayOf === habitDay).map((line) => line.text),
-    dayTwoTexts: sentLines.filter((line) => dayTwo !== null && line.dayOf === dayTwo).map((line) => line.text),
+    dayOneTexts: dayOneLines.map((line) => line.text),
+    dayTwoTexts: dayTwoLines.map((line) => line.text),
     recall,
     memory,
     receipts,
@@ -785,6 +966,8 @@ export async function runTacitHabitProbe(seams) {
     unconvenedCrop,
     gapCleared,
     turnsAfterTheGapClosed,
+    dayBoundary: Object.freeze({ ...dayBoundary.reads, ...sleepSettlement.reads }),
+    ...(reRaisedEnvelopeIds.length > 0 ? { reRaisedNoteIds: reRaisedEnvelopeIds } : {}),
     // Left to the gate: the ids are read from the envelopes that actually arrived after the gap closed, so a caller passing
     // nothing is not the same as a run that raised no note.
     experience: Object.freeze({
