@@ -279,6 +279,9 @@ export type GameEnvironmentFactsSource = Pick<
 > &
   Readonly<{ stamina?: number; exhausted?: boolean }>;
 
+/** One row of the wire's `toolSlots` family: the slot that holds a tool, its native label, its tier, and its word. */
+type ToolSlotRow = NonNullable<Snapshot["toolSlots"]>[number];
+
 /**
  * The most this line may cost a turn. Four player names arrive bounded at 128
  * characters each on the wire, which three of them would spend on nothing else.
@@ -357,30 +360,94 @@ function formatGameTile(tile: { readonly x: number; readonly y: number } | undef
 }
 
 /**
+ * The `toolSlots` row the held-tool fact states, or undefined when the wire's own pair does not agree.
+ *
+ * ONE RESOLUTION, TWO READERS. `formatHeldTool` reads that row's name and level through this, and
+ * `formatOtherToolLevels` leaves exactly this row out - so the level of the tool in her hand is stated once, by the
+ * fact that owns it, and every other tool's level is stated by the fact that owns THAT. The wire publishes the level
+ * beside the slot that holds the tool (`BridgeToolSlot.upgradeLevel`), so the two fields are matched here rather than
+ * assumed: an unmatched slot costs the level and never the name.
+ */
+function heldToolSlot(source: GameEnvironmentFactsSource): ToolSlotRow | undefined {
+  const tool = source.currentTool;
+  if (typeof tool !== "string" || tool.length === 0) return undefined;
+  const slot = source.currentToolSlot;
+  if (typeof slot !== "number" || !Number.isSafeInteger(slot)) return undefined;
+  const occupant = (source.toolSlots ?? []).find((candidate) => candidate.slot === slot);
+  return occupant?.label === tool ? occupant : undefined;
+}
+
+/**
+ * A tool's upgrade as the line prints it: a marker for an upgrade, nothing for the basic tier, and a word for a tool
+ * that cannot be upgraded at all.
+ *
+ * THE THREE CASES ARE THREE FACTS. `upgradeLevel` is ABSENT for a tool the engine will not upgrade (`new MilkPail()`
+ * `.UpgradeLevel == -1`) and 0 for a tool at its basic tier, and the engine's own `Tool.tilesAffected` reads the
+ * difference. A basic tool carries no marker - every tool a new farmer holds is basic, so a `+0` on each of them would
+ * be three tokens saying nothing - while a tool that cannot upgrade says so, because silence there reads as "basic".
+ */
+function toolLevelMarker(upgradeLevel: number | undefined, zh: boolean): string {
+  if (!Number.isSafeInteger(upgradeLevel)) return zh ? "（不可升级）" : " (does not upgrade)";
+  const level = upgradeLevel as number;
+  return level > 0 ? (zh ? `（+${String(level)}）` : ` (+${String(level)})`) : "";
+}
+
+/** The tool's own word, from the one table that names tools - never the native identity an argument copies. */
+function toolName(category: string | undefined, zh: boolean): string {
+  return (
+    (category === undefined ? undefined : (zh ? TOOL_NAMES_ZH : TOOL_NAMES_EN)[category]) ??
+    (zh ? "一件工具" : "a tool")
+  );
+}
+
+/**
  * The tool in her hand, named the way the wire's own sibling names it.
  *
  * `currentTool` is the native item identity (`(T)Hoe`), which is the handle a plan compares against and which a
  * spoken turn must never repeat; the same slot's `category` is the Mod's tool word, so the fact reads "hoe" /
- * "锄头". The identity prints NOWHERE, not even as a fallback. The upgrade level is only on the wire beside the slot
- * that holds the tool, so it is read from there and only when the two agree - an unmatched slot costs the level and
- * never the name. A basic tool renders no marker: the handlers require the basic one, so a marker is what an upgrade is.
+ * "锄头". The identity prints NOWHERE, not even as a fallback. The upgrade level comes from the same slot row, through
+ * `heldToolSlot` - the resolution `formatOtherToolLevels` also uses to leave this row out.
  */
 function formatHeldTool(source: GameEnvironmentFactsSource, zh: boolean): string {
   const tool = source.currentTool;
   if (typeof tool !== "string" || tool.length === 0) return "";
-  const slot = source.currentToolSlot;
-  const occupant =
-    typeof slot === "number" && Number.isSafeInteger(slot)
-      ? (source.toolSlots ?? []).find((candidate) => candidate.slot === slot)
-      : undefined;
-  const upgradeLevel = occupant?.label === tool ? occupant.upgradeLevel : undefined;
-  const upgrade = Number.isSafeInteger(upgradeLevel) ? (upgradeLevel as number) : 0;
-  const level = upgrade > 0 ? (zh ? `（+${upgrade}）` : ` (+${upgrade})`) : "";
-  const category = occupant?.category;
-  const name =
-    (category === undefined ? undefined : (zh ? TOOL_NAMES_ZH : TOOL_NAMES_EN)[category]) ??
-    (zh ? "一件工具" : "a tool");
-  return `${zh ? "手持" : "holding"}: ${name}${level}`;
+  const occupant = heldToolSlot(source);
+  return `${zh ? "手持" : "holding"}: ${toolName(occupant?.category, zh)}${toolLevelMarker(occupant?.upgradeLevel, zh)}`;
+}
+
+/** How many carried tools the bag fact names before it counts the rest. */
+const MAX_OTHER_TOOL_ROWS = 6;
+
+/**
+ * Every OTHER tool she carries, with its own upgrade level - the half `formatHeldTool` cannot answer.
+ *
+ * <p>
+ * WHY THIS EXISTS. `toolSlots[].upgradeLevel` is what the Mod's tool handlers validate a `charge` against
+ * (`CurrentTool.upgradeLevel + (Reaching ? 1 : 0)`, then the engine's `Tool.tilesAffected`), and the wire publishes
+ * it for every slot; exactly one renderer read it, for the row the held slot names. So a watering can one slot over
+ * from her hand had a tier her whole watering plan depends on and no line in the delivery said it - the rest were
+ * "labels, not places" in `TARGET_FAMILY_LABELS`, which is true about places and was being read as the whole
+ * disposition of the family.
+ * </p>
+ * <p>
+ * THE HELD TOOL IS NOT SAID TWICE: this fact leaves out exactly the row `formatHeldTool` states (the same split
+ * `formatHeldSeeds` makes with `formatCarrying`), and a bag whose only tool is the one in her hand prints no fact at
+ * all. The bound names what it left out, because a bag can hold 36 tools and a list that silently stopped at six
+ * would read as the whole bag.
+ * </p>
+ */
+function formatOtherToolLevels(source: GameEnvironmentFactsSource, zh: boolean): string {
+  const held = heldToolSlot(source);
+  const others = (source.toolSlots ?? []).filter(
+    (row) => row !== held && typeof row.label === "string" && row.label !== "",
+  );
+  if (others.length === 0) return "";
+  const named = others
+    .slice(0, MAX_OTHER_TOOL_ROWS)
+    .map((row) => `${toolName(row.category, zh)}${toolLevelMarker(row.upgradeLevel, zh)}`);
+  const rest = others.length - named.length;
+  const tail = rest > 0 ? (zh ? `（另 ${String(rest)} 把未列出）` : ` (+${String(rest)} more)`) : "";
+  return `${zh ? "其余工具" : "other tools"}: ${named.join(zh ? "、" : ", ")}${tail}`;
 }
 
 /**
@@ -972,6 +1039,7 @@ export function composeGameEnvironmentFacts(
     worldFact(formatGameTile(source.tile, zh)),
     worldFact(formatKitchen(source, zh)),
     bodyFact(formatHeldTool(source, zh)),
+    bodyFact(formatOtherToolLevels(source, zh)),
     worldFact(formatNearbyVillagers(source, zh)),
     worldFact(formatUnwateredCrops(source, zh)),
     worldFact(formatChestsSummary(source, zh)),
@@ -1212,7 +1280,8 @@ export function destinationQueriesIn(text: string): readonly string[] {
  */
 export const NON_ROW_FAMILIES: Readonly<Record<string, string>> = Object.freeze({
   inventorySlots: "a capacity number; the pack itself is rendered from `inventoryItemFacts`",
-  toolSlots: "the tool bag; the HELD tool is rendered by `formatHeldTool` and the rest are labels, not places",
+  toolSlots:
+    "the tool bag, which is not a set of places: every tool it holds prints its own word and upgrade level beside the held one - `formatHeldTool` states the tool in her hand and `formatOtherToolLevels` states the rest, both from the slot rows (`slot`/`label`/`category`/`upgradeLevel`) rather than from a coordinate",
   villagerWhereabouts:
     "every loaded map's villagers, printed by `formatNearbyVillagers` on this same line; `npcRelationshipTargets` is the radius-bounded family an action names",
   fixedInteractionPoints:

@@ -25,6 +25,7 @@ import { reloadMagicContextInRuntimeRoot, resolveRuntimePaths } from "./runtime-
 import { reflectCompanionSessionOnce } from "./composition/companion-session-reflection.js";
 import type { Snapshot } from "./protocol.js";
 import { boundObservedSnapshot } from "./stardew-observation-budget.js";
+import { composeWorldState } from "./fact-brief.js";
 import { DEFAULT_COMPANION_PRESET } from "./tavern/default-companion-preset.js";
 
 /**
@@ -1310,4 +1311,97 @@ test("the record lives beside the run manifest, never in the session directory",
     false,
     `not the agent directory, which holds credentials: ${recordPath}`,
   );
+});
+
+/**
+ * EVERY TOOL SHE CARRIES STATES ITS OWN LEVEL, NOT ONLY THE ONE IN HER HAND.
+ *
+ * `toolSlots[].upgradeLevel` is what the Mod's own tool handlers validate a `charge` against
+ * (`CurrentTool.upgradeLevel + (Reaching ? 1 : 0)`, then the engine's `Tool.tilesAffected`), and it is published for
+ * every slot. Exactly one renderer read it: `formatHeldTool`, for the row the held slot names. `toolSlots` itself is
+ * declared in `TARGET_FAMILY_LABELS` as "the tool bag; the HELD tool is rendered by `formatHeldTool` and the rest are
+ * labels, not places" - true about places, and the reason the OTHER tools' levels reached no line at all: a watering
+ * can one slot over from her hand had a tier her whole watering plan depends on, and the delivery never said it.
+ *
+ * <p>
+ * THE HELD TOOL IS NOT SAID TWICE. `formatHeldTool` already states that row's name and level, so the bag line leaves
+ * exactly that row out (the same split `formatHeldSeeds` makes with `formatCarrying`), and a tool whose level is 0
+ * carries no marker because the basic tier is what every forest tool is - a marker is what an upgrade is.
+ * </p>
+ */
+test("a carried tool's own upgrade level reaches the world block, and the one in her hand is not said twice", () => {
+  const snapshot = {
+    revision: 31,
+    location: "Farm",
+    discoveryRadius: 6,
+    tile: { x: 64, y: 15 },
+    stamina: 270,
+    exhausted: false,
+    health: 100,
+    actionable: true,
+    capabilities: [],
+    catalogRevision: 1,
+    enabledActionIds: [],
+    presentationLocale: "zh-CN",
+    weather: "sunny",
+    timeOfDay: 900,
+    dayOfMonth: 19,
+    seasonIndex: 0,
+    year: 1,
+    currentTool: "(T)Hoe",
+    currentToolSlot: 2,
+    toolSlots: [
+      { slot: 2, label: "(T)Hoe", upgradeLevel: 2, category: "hoe" },
+      { slot: 0, label: "(T)Axe", upgradeLevel: 1, category: "axe" },
+      { slot: 5, label: "(T)WateringCan", upgradeLevel: 3, category: "watering_can" },
+      { slot: 6, label: "(T)MilkPail", category: "milk_pail" },
+    ],
+  } as unknown as Snapshot;
+
+  const zh = formatGameEnvironmentFacts(snapshot, true);
+  assert.ok(zh.includes("手持: 锄头（+2）"), `the held tool keeps its own statement: ${zh}`);
+  assert.ok(
+    zh.includes("其余工具: 斧头（+1）、洒水壶（+3）、挤奶桶（不可升级）"),
+    `every other carried tool states its level, and a tool that cannot upgrade says so instead of looking basic: ${zh}`,
+  );
+  assert.equal((zh.match(/锄头/gu) ?? []).length, 1, `the tool in her hand is stated once, by the fact that owns it: ${zh}`);
+  assert.equal(zh.includes("(T)"), false, `and no line hands her a native item id to say: ${zh}`);
+
+  // The same numbers, in the block the model actually reads: `composeWorldState` prints this line as the paragraph's
+  // environment half, so a fact added to the line is a fact added to a turn.
+  const state = composeWorldState({ snapshot, revision: 31, ageTurns: 0, ageMs: 0, contentAgeMs: 0 });
+  assert.match(state, /其余工具: 斧头（\+1）、洒水壶（\+3）、挤奶桶（不可升级）/u, `the world block carries it: ${state}`);
+
+  const en = formatGameEnvironmentFacts(snapshot, false);
+  assert.ok(
+    en.includes("other tools: axe (+1), watering can (+3), milk pail (does not upgrade)"),
+    `the English line states the same three facts: ${en}`,
+  );
+
+  // A BAG OF ONE IS NOT A LIST: with nothing but the tool in her hand there is no second row to state, and the line
+  // says nothing rather than "other tools: " with an empty tail.
+  const oneTool = formatGameEnvironmentFacts(
+    { ...snapshot, toolSlots: [{ slot: 2, label: "(T)Hoe", upgradeLevel: 2, category: "hoe" }] } as unknown as Snapshot,
+    true,
+  );
+  assert.equal(oneTool.includes("其余工具"), false, `an empty bag line is not printed: ${oneTool}`);
+
+  // THE BOUND AND WHAT IT COST: a bag holds up to 36 tools on the wire, and a line that named them all would spend the
+  // turn's whole environment budget on tools. Six of the eight it does not hold are named and the rest is a count, so a
+  // truncated list never reads as a complete one.
+  const manyTools = formatGameEnvironmentFacts(
+    {
+      ...snapshot,
+      currentTool: "(T)Tool0",
+      currentToolSlot: 0,
+      toolSlots: Array.from({ length: 9 }, (_, slot) => ({
+        slot,
+        label: `(T)Tool${String(slot)}`,
+        upgradeLevel: 1,
+        category: "axe",
+      })),
+    } as unknown as Snapshot,
+    true,
+  );
+  assert.ok(manyTools.includes("（另 2 把未列出）"), `the bound names what it left out: ${manyTools}`);
 });
