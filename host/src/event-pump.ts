@@ -1,4 +1,5 @@
 import { randomUUID } from "node:crypto";
+import { assertNever } from "./assert-never.js";
 
 import type { EnvironmentFactsRecordPort } from "./environment-facts-record.js";
 import { isTerminalExecutionState } from "./execution-correlation-ledger.js";
@@ -2786,7 +2787,8 @@ export class CompanionEventPump {
    * `factWindow` worth extracting.
    */
   #windowOf(fact: WorldFact): Map<string, WorldFact> | undefined {
-    switch (factWindow(fact)) {
+    const window = factWindow(fact);
+    switch (window) {
       case "receipts":
         return this.#receipts;
       case "semantic_events":
@@ -2797,6 +2799,8 @@ export class CompanionEventPump {
         return this.#lifecycle;
       case "snapshot":
         return undefined;
+      default:
+        return assertNever(window);
     }
   }
 
@@ -5722,6 +5726,8 @@ export function factWindow(fact: WorldFact): FactWindow {
       return "world_facts";
     case "lifecycle":
       return "lifecycle";
+    default:
+      return assertNever(fact.kind);
   }
 }
 

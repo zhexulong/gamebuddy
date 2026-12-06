@@ -1,4 +1,5 @@
 import type { BridgeFault, DeterministicBridgeEndpoint } from "./deterministic-bridge.js";
+import { assertNever } from "../assert-never.js";
 import type { GameIntegrationAdapter } from "../game-integration-adapter.js";
 import type { StardewBridgeConnectionState } from "../game-connection.js";
 import type { KnowledgeBundle } from "../knowledge.js";
@@ -196,9 +197,48 @@ export class GameConnectionTestClient {
         this.#latestReasonCode = message.payload.reasonCode;
         if (message.type === "lifecycle" && message.payload.state !== "connected") this.#sessionId = null;
         break;
-      default:
-        // The Host does not accept requests from the integration direction.
+      case "hello":
+      case "observe_request":
+      case "navigation_read_request":
+      case "navigation_read_result":
+      case "destination_index_request":
+      case "destination_index_result":
+      case "data_query_request":
+      case "data_query_result":
+      case "tile_area_request":
+      case "tile_area_result":
+      case "observe_scene_request":
+      case "observe_scene_result":
+      case "execution_request":
+      case "body_node_admission_challenge":
+      case "body_node_admission_grant":
+      case "body_node_admission_result":
+      case "execution_receipt_query":
+      case "cancel_request":
+      case "companion_presentation_request":
+      case "system_notice_request":
+      case "companion_status_request":
+      case "farmhand_action_policy_request":
+      case "system_notice_receipt":
+      case "companion_presentation_receipt":
+      case "player_control_receipt":
+      case "program_submit":
+      case "program_submit_result":
+      case "program_status":
+      case "program_status_result":
+      case "program_stop":
+      case "program_stop_result":
+      case "program_reprioritize":
+      case "program_reprioritize_result":
+      case "program_events":
+      case "program_events_result":
+      case "error":
+      case "world_fact":
+        // The Host does not accept requests or unrelated responses through this test client.
         this.#latestReasonCode = "unexpected_inbound_message";
+        break;
+      default:
+        return assertNever(message);
     }
   }
 }

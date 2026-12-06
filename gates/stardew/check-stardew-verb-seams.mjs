@@ -35,13 +35,13 @@
  * </pre>
  *
  * red-proof: `Object.placementAction` branches on `(O)286`/`(O)287`/`(O)288` and no action places a bomb ->
- * *          `verb_seam_unruled:(O)286`, `(O)287`, `(O)288`, exit 1 (measured 2026-12-06)
- * source-invariant: the two seam names are the engine's own method names in `StardewValley.Object`; the ids are read
- * *                 from the decompiled bodies and never listed here.
- * source-expiry: revisit if `Object` moves item behaviour out of these two methods (checked against the decompiled
- * *              tree that ships with this repository, `ref/external/StardewValleyDecompiled/**`; absent tree =
- * *              `not_measured`, not a pass).
+ * *          `verb_seam_unruled:(O)286`, `(O)287`, `(O)288` (measured 2026-12-06)
  */
+// source-invariant: the two seam names are the engine's own method names in `StardewValley.Object`, and the item ids are
+// read out of the decompiled bodies rather than listed by hand.
+// source-expiry: retire this gate when `Object` stops carrying item behaviour in `performUseAction`/`placementAction`,
+// or when the action surface publishes a placement verb so the ruling table has nothing left to decide. The tree read is
+// `ref/external/StardewValleyDecompiled/**`; an absent tree answers `not_measured`, never a pass.
 
 export const gateDeclaration = {
   id: "check-stardew-verb-seams",

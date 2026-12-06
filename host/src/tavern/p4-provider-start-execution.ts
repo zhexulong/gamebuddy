@@ -1,3 +1,4 @@
+import { assertNever } from "../assert-never.js";
 import {
   attachNativeCompanionContent,
   CHAT_TRANSCRIPT_DELIVERY_UNIT,
@@ -161,6 +162,8 @@ export async function settlePublishedCancellation(
       if (completed.status !== "completed") throw new Error("p5_presentation_completed_required");
       return { outcome: "completed", ledger: completed };
     }
+    default:
+      return assertNever(winner);
   }
 }
 

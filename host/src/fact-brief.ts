@@ -71,6 +71,7 @@ import {
   type TargetFreshness,
   WORLD_STATE_EMPTY_SUMMARY_FAMILIES,
 } from "./game-world-vocabulary.js";
+import { assertNever } from "./assert-never.js";
 import { boundedField, MAX_WORLD_FACT_LINES } from "./model-field-budget.js";
 import type { InFlightProgrammeReading } from "./program-status-wait.js";
 import type { Snapshot } from "./protocol.js";
@@ -555,21 +556,36 @@ export function sceneCuesOf(world: Snapshot): readonly string[] {
   return Object.freeze(cues);
 }
 
+/** Tools `(T)` and weapons `(W)` are carried implements, not consumable/craftable scene items. */
+function isCarriedImplement(qualifiedItemId: unknown): boolean {
+  return (
+    typeof qualifiedItemId === "string" && (qualifiedItemId.startsWith("(T)") || qualifiedItemId.startsWith("(W)"))
+  );
+}
+
 /**
  * The names this reading's three actionable slots publish, in the order it reads them.
  *
  * A crop is a candidate when the engine answers `readyForHarvest` for it, a machine when it publishes a `loadInputSlot`
- * (its own probe of a carried stack), an item when the pack row is not a tool.
+ * (its own probe of a carried stack), an item when the pack row is neither a tool `(T)` nor a weapon `(W)`.
  */
 function sceneCueCandidates(world: Snapshot): readonly string[] {
   const names: string[] = [];
+  const loadableSlots = new Set<number>();
   for (const row of Array.isArray(world.cropTargets) ? world.cropTargets : [])
     if (row?.readyForHarvest === true) names.push(rowDisplayName(row.displayName));
-  for (const row of Array.isArray(world.machineTargets) ? world.machineTargets : [])
-    if (typeof row?.loadInputSlot === "number") names.push(rowDisplayName(row.displayName));
-  for (const row of Array.isArray(world.inventoryItemFacts) ? world.inventoryItemFacts : [])
-    if (typeof row?.qualifiedItemId === "string" && !row.qualifiedItemId.startsWith("(T)"))
+  for (const row of Array.isArray(world.machineTargets) ? world.machineTargets : []) {
+    if (typeof row?.loadInputSlot === "number") {
+      loadableSlots.add(row.loadInputSlot);
       names.push(rowDisplayName(row.displayName));
+    }
+  }
+  const pack = Array.isArray(world.inventoryItemFacts) ? world.inventoryItemFacts : [];
+  for (const row of pack) {
+    if (typeof row?.slot === "number" && loadableSlots.has(row.slot) && !isCarriedImplement(row.qualifiedItemId))
+      names.push(rowDisplayName(row.displayName));
+  }
+  for (const row of pack) if (!isCarriedImplement(row?.qualifiedItemId)) names.push(rowDisplayName(row?.displayName));
   return names;
 }
 
@@ -728,7 +744,10 @@ function formatCarrying(world: Snapshot, freshness: PackFreshness = NO_PACK_FRES
       };
     });
   if (named.length === 0) return Object.freeze({ prose: "身上没有别的东西", addressable: Object.freeze([]) });
-  const shown = named.slice(0, MAX_CARRYING_ROWS);
+  const shown = [
+    ...named.filter((row) => !isCarriedImplement(row.qualifiedItemId)),
+    ...named.filter((row) => isCarriedImplement(row.qualifiedItemId)),
+  ].slice(0, MAX_CARRYING_ROWS);
   const sentences = shown.map((row) => `${String(row.stack)} 份 ${row.displayName}${row.source}`);
   // THE ADDRESS IS THE PAIR AN ARGUMENT TAKES, under the name the sentence calls the row, so the two halves can be joined
   // without a second read of the world.
@@ -1389,6 +1408,8 @@ function factLine(fact: WorldFact): FactRendering | null {
     }
     case "world_fact":
       return worldFactLine(fact, at);
+    default:
+      return assertNever(fact.kind);
   }
 }
 

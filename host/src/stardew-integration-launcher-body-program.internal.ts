@@ -1,3 +1,4 @@
+import { assertNever } from "./assert-never.js";
 import type { GameRuntimeBindingExecution } from "./continuity-semantic-game-runtime-binding/continuity-semantic-game-runtime-binding.internal.js";
 import { createStableGameRuntimeBindingIdentity } from "./continuity-semantic-game-runtime-binding/continuity-semantic-game-runtime-binding.js";
 import {
@@ -545,6 +546,8 @@ export function toWorldFact(message: LocalStardewBridgeFact): WorldFact {
           : {}),
       };
     }
+    default:
+      return assertNever(message);
   }
 }
 

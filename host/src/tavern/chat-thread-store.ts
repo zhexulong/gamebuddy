@@ -2,6 +2,7 @@ import { createHash, randomUUID } from "node:crypto";
 import { mkdirSync } from "node:fs";
 import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
+import { assertNever } from "../assert-never.js";
 import { isProviderFailureClass, type ProviderFailureClass } from "../provider-failure-classification.js";
 import {
   TURN_TERMINAL_FAILURE_REASONS,
@@ -158,7 +159,8 @@ function triggerKeyTier(needle: string): TriggerKeyTier {
 function triggerKeyMatches(text: Readonly<{ corpus: string; boundaries: ReadonlySet<number> }>, key: string): boolean {
   const needle = key.normalize("NFC").trim().toLowerCase();
   if (needle.length === 0) return false;
-  switch (triggerKeyTier(needle)) {
+  const tier = triggerKeyTier(needle);
+  switch (tier) {
     case "han_word":
       return text.corpus.includes(needle);
     case "single_han_character":
@@ -173,6 +175,8 @@ function triggerKeyMatches(text: Readonly<{ corpus: string; boundaries: Readonly
         )
           return true;
       return false;
+    default:
+      return assertNever(tier);
   }
 }
 
@@ -3032,7 +3036,7 @@ export function createChatThreadStore(
           nextLedger = freezeCancelledTurn({ ...ledger, status: "cancelled", cancelledAtMs: command.cancelledAtMs });
           break;
         }
-        default: {
+        case "fail": {
           // A claimed cancel is already this turn's durable winner: the runner that
           // owns the prompt drain finishes it with `cancel`, so a later failure can no
           // longer replace an interruption with a failure.
@@ -3052,6 +3056,8 @@ export function createChatThreadStore(
           });
           break;
         }
+        default:
+          return assertNever(command);
       }
 
       persistTurn(db, input.chatThreadId, nextLedger);
@@ -4983,7 +4989,7 @@ function validatePresentationTransition(value: PresentationTransition): Presenta
       break;
     }
     default:
-      break;
+      assertNever(value);
   }
   throw new Error("invalid_chat_thread_observation");
 }

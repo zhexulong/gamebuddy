@@ -544,6 +544,16 @@ export const GATES_WITHOUT_FALSIFIER = Object.freeze([
       "is unreadable - the shape multiplayer-loop-cf5a22e4 printed",
   },
   {
+    gate: "check-stardew-verb-seams.mjs",
+    reason:
+      "reads the decompiled `Object.cs` (`ref/external/StardewValleyDecompiled/**`, a generated tree the default run does " +
+      "not carry) and prints one `examined …` line rather than a `{gate, checks[]}` report. Its falsifier is " +
+      "`gates/stardew/check-stardew-verb-seams.test.mjs` (`test:stardew-verb-seams`): a ruled id passes, an id the engine " +
+      "dispatches with no ruling is named with its verb, an action outside the published surface is not a ruling, an empty " +
+      "row is not a decision, one id branched on by both seams is one id, and the body cut by brace depth stops where the " +
+      "braces close - the shape `59547c67` left behind: a crafted Cherry Bomb and no action that places one",
+  },
+  {
     gate: "check-live-run-speech-delivery.mjs",
     reason:
       "reads a FINISHED run's own console capture - a directory the default conformance run does not have - and prints " +

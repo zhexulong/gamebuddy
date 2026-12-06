@@ -1,4 +1,5 @@
 import { randomUUID } from "node:crypto";
+import { assertNever } from "./assert-never.js";
 import { MAX_COMPANION_PRESENTATION_TEXT_CHARS } from "./companion-presentation-transport.js";
 import {
   diagnoseFramePayload,
@@ -2905,6 +2906,8 @@ export function validateBridgeMessage(value: unknown, expectedScope: Scope, nowM
         ? null
         : "invalid_companion_status_request";
     }
+    default:
+      return assertNever(message);
   }
 }
 

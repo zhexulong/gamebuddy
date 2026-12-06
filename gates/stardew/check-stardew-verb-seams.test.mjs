@@ -9,6 +9,9 @@ import {
   seamDefects,
 } from "./check-stardew-verb-seams.mjs";
 
+// red-proof: with the three bomb rulings removed, the gate answers `verb_seam_unruled:(O)286:place` (measured 2026-12-06,
+// the shape `59547c67` left behind: a crafted Cherry Bomb and no action that places one).
+
 test("a method body is cut by brace depth, and its quoted item ids are the population", () => {
   const lines = [
     "class Object {",

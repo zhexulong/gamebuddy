@@ -1,4 +1,5 @@
 import { createHash, createHmac, randomBytes, randomUUID } from "node:crypto";
+import { assertNever } from "../assert-never.js";
 import type { ChatLifecycleStatus } from "../chat-lifecycle-statuses.generated.js";
 import { TERMINAL_TURN_STATES, type ChatTurnTerminalState } from "../chat-turn-terminal-states.generated.js";
 import { type CompanionInterruption, createCompanionInterruption } from "../companion-interruption.js";
@@ -1189,7 +1190,7 @@ export async function consumeMountedAttemptInvocationAdmission<T>(
         case "failed":
           return winner;
         default:
-          throw new SemanticProductionCoordinatorError("semantic_chat_runtime_p5_presentation_epoch_unavailable");
+          return assertNever(winner);
       }
     };
     return await callback(
@@ -1905,7 +1906,7 @@ export async function stopMountedChatPresentationEpoch(
         throw new SemanticProductionCoordinatorError("semantic_chat_runtime_p5_presentation_epoch_unavailable");
       break;
     default:
-      throw new SemanticProductionCoordinatorError("semantic_chat_runtime_p5_presentation_epoch_unavailable");
+      return assertNever(preflight);
   }
 
   // Two distinct STOPs can overlap at the asynchronous durable preflight.
@@ -1958,8 +1959,12 @@ export async function stopMountedChatPresentationEpoch(
       case "cancel_claimed":
       case "cancelled":
         return ledger;
-      default:
+      case "running":
+      case "attempt_starting":
+      case "presentation_committed":
         break;
+      default:
+        return assertNever(ledger);
     }
     const operationAuthority = record.transitionAuthority.mintOperation();
     try {
@@ -5225,6 +5230,8 @@ export async function settleAbandonedChatTurnOnStartup(
       recordStartupChatTurnRecovery(settled);
       return settled;
     }
+    default:
+      return assertNever(turn.status);
   }
 }
 /**
@@ -5308,6 +5315,8 @@ function startupChatTurnRecoverySentence(code: StartupChatTurnRecoverySettlement
       return "refused: the previous Chat owner's death could not be proven, so its turn was left untouched";
     case "chat_turn_recovery_blocked_turn_state":
       return "refused: the abandoned turn is in a state another authority owns, so it was left untouched";
+    default:
+      return assertNever(code);
   }
 }
 function recoveryReceipt(target: ProductionGameRecoveryTarget) {

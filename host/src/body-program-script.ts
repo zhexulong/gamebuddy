@@ -1,5 +1,6 @@
 import { createHash } from "node:crypto";
 import { createContext, runInContext } from "node:vm";
+import { assertNever } from "./assert-never.js";
 import { isExpressionOnlyAction } from "./action-registry.js";
 import {
   footprintTiles,
@@ -2255,7 +2256,9 @@ function planSnapshotReads(state: PlanScriptState): PlanSnapshotReads {
   return Object.freeze({
     collections: Object.freeze(collections.slice(0, MAX_REPORTED_PLAN_READINGS)),
     collectionsCount: collections.length,
-    ...(emptyReadings.length === 0 ? {} : { emptyReadings: Object.freeze(emptyReadings.slice(0, MAX_REPORTED_PLAN_READINGS)) }),
+    ...(emptyReadings.length === 0
+      ? {}
+      : { emptyReadings: Object.freeze(emptyReadings.slice(0, MAX_REPORTED_PLAN_READINGS)) }),
     ...(sample === undefined ? {} : { sample }),
   });
 }
@@ -3113,11 +3116,12 @@ function planArgumentSource(action: PublishedPlanAction, snapshot: Snapshot, arg
 function planReceivedValue(value: unknown): string {
   if (value === null) return "null";
   if (Array.isArray(value)) return "array";
-  switch (typeof value) {
+  const valueType = typeof value;
+  switch (valueType) {
     case "number":
       return `number(${planBoundedReasonText(String(value))})`;
     case "string":
-      return `string(${planBoundedReasonText(value)})`;
+      return `string(${planBoundedReasonText(value as string)})`;
     case "boolean":
       return `boolean(${String(value)})`;
     case "object": {
@@ -3132,8 +3136,12 @@ function planReceivedValue(value: unknown): string {
     }
     case "undefined":
       return "missing";
+    case "bigint":
+    case "symbol":
+    case "function":
+      return valueType;
     default:
-      return typeof value;
+      return assertNever(valueType);
   }
 }
 
