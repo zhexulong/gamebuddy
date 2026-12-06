@@ -7,7 +7,6 @@ import test from "node:test";
 import { parseReceiptEvidence } from "./lib/multiday-baseline.mjs";
 import { DAILY_TASK_PROMPT_ZH, dayTaskSchedule } from "./lib/multiday-daily-tasks.mjs";
 import { readPlacementHandshake } from "./lib/paired-companion-placement.mjs";
-import { normalizeReceipt } from "./live-run/game/stardew-paired-companion-receipts.mjs";
 // THE PRECONDITION THIS MACHINE CANNOT GIVE, as a reason code rather than a date: the reader lives beside the suite it serves.
 import { s1StagingGap } from "./lib/paired-run-staging-gap.mjs";
 import { fixtureActions, fixtureScenario } from "./lib/stardew-native-local-player-fixture.mjs";
@@ -19,6 +18,7 @@ import {
   judgeCrossDayMemory,
   worldVocabularyTokens,
 } from "./live-run/game/paired-memory-recall-attribution.mjs";
+import { normalizeReceipt } from "./live-run/game/stardew-paired-companion-receipts.mjs";
 import {
   assessTacitHabitWorld,
   TACIT_DAY_TWO_FOLLOW_UP,
@@ -28,7 +28,6 @@ import {
 } from "./live-run/game/tacit-habit-action.mjs";
 
 // ---- the emote vocabulary the day timeline speaks ------------------------------------------
-
 test("every emote the day timeline arms is a word this Mod's own table carries", () => {
   // source-invariant: the closed set is `ExecutionManager.EmoteMap` (a declaration), and `HostPlayerScript.PerformEmote` refuses
   // any word outside it by name (`invalid_emote`) - a refusal stops the whole channel, which on this path would take the night
@@ -2515,6 +2514,7 @@ test("readPairedOptions parses --slices and GAMEBUDDY_PAIRED_SLICES cleanly and 
       sliceSeconds: null,
       runOffset: 0,
       slices: DAILY_PAIRED_SLICES,
+      speakTheDaysTask: true,
       days: 4,
     });
     const fromCli = readPairedOptions(["node", "runner.mjs", "--slices", "s1_attention,s2_claim,s3_night,s4_memory"]);

@@ -97,10 +97,7 @@ import {
   reclamationRecord,
   writeKilledRunRecord,
 } from "./lib/live-run-teardown.mjs";
-import {
-  collectMemoryCacheLedger,
-  describeMemoryCacheLedger,
-} from "./lib/memory-cache-ledger.mjs";
+import { collectMemoryCacheLedger, describeMemoryCacheLedger } from "./lib/memory-cache-ledger.mjs";
 import { assessMorningLiveness } from "./lib/morning-liveness.mjs";
 import {
   NIGHT_CAUSE_SLEEP,
@@ -150,12 +147,7 @@ import { summarizeRunCost } from "./lib/run-cost-account.mjs";
 import { executionsFromJournalEvents } from "./lib/stardew-body-program-journal.mjs";
 import { openAgentDrivenSession } from "./lib/stardew-multiplayer-agent-runtime.mjs";
 import { observeFresh, readNativeClientConfig } from "./lib/stardew-native-smoke-harness-v1.mjs";
-import {
-  gameClockHhmmFromMs,
-  gameClockMs,
-  PROBE_EMOTE,
-  snapshotClock,
-} from "./lib/stardew-player-probe-driver.mjs";
+import { gameClockHhmmFromMs, gameClockMs, PROBE_EMOTE, snapshotClock } from "./lib/stardew-player-probe-driver.mjs";
 import { summarizeSystemFindings } from "./lib/system-findings.mjs";
 import { judgeTaskPurpose } from "./lib/task-purpose.mjs";
 import {
@@ -171,16 +163,30 @@ import { publishCadence } from "./live-run/game/action-cadence-reading.mjs";
 import { sessionIdFromSessionRecord } from "./live-run/game/agent-session-record.mjs";
 import { DIALOGUE_REPLY_WINDOW_MS } from "./live-run/game/dialogue-reply-window.mjs";
 import { describeEvidenceBundle } from "./live-run/game/evidence-bundle.mjs";
-import { smapiLogPaths } from "./live-run/game/game-locale-attribution.mjs";
-import { readModLogSource } from "./live-run/game/mod-log-decoding.mjs";
 // THE RECORD HAS TO BE COMPLETE, not only present: the single-player lane has published this identity since
 // execution-trace.mjs existed, and the paired lane published neither half, so a run whose program journal went
 // unread looked exactly like a run that did nothing.
 import { executionTraceInvariant, programExecutionRows } from "./live-run/game/execution-trace.mjs";
+import { smapiLogPaths } from "./live-run/game/game-locale-attribution.mjs";
 import { gateWeightsFrom } from "./live-run/game/gate-severity.mjs";
+import { readModLogSource } from "./live-run/game/mod-log-decoding.mjs";
 import { judgeUncrossedNight } from "./live-run/game/night-verdict.mjs";
 import { sleepWitnessesFromReceipts } from "./live-run/game/night-witness.mjs";
 import { readObservationUsage } from "./live-run/game/observation-usage.mjs";
+import { judgeDeliveredDialogueReply } from "./live-run/game/paired-delivered-reply.mjs";
+// THE TWO JUDGEMENTS MOVED OUT OF THIS FILE: the tacit habit probe (its six gates, its world and its bounded day-two window)
+// and the per-turn memory-recall attribution. Both are judgements over values this runner hands them, so they live beside
+// their tests and this file imports them rather than answering for them.
+import {
+  COVENANT_LINE,
+  COVENANT_PROMISE_TOKENS,
+  COVENANT_SUBJECT_TOKENS,
+  covenantIsFieldDerivable,
+  createPiSessionLedger,
+  judgeCrossDayMemory,
+  readAutoSearchRecallDecisions,
+  summarizeMemoryRecall,
+} from "./live-run/game/paired-memory-recall-attribution.mjs";
 import {
   promptDeliveredAtFromSessionJsonl,
   waitForCompanionSpeech,
@@ -192,22 +198,6 @@ import { appendSnapshotSample, summarizeSnapshotCensus } from "./live-run/game/s
 // ONE MOD RECEIPT, NORMALISED (the shape this run folds and the probes match by typed address), and the S4 covenant judgement
 // with the per-turn attribution it is read beside.
 import { normalizeReceipt } from "./live-run/game/stardew-paired-companion-receipts.mjs";
-import { judgeDeliveredDialogueReply } from "./live-run/game/paired-delivered-reply.mjs";
-import {
-  COVENANT_LINE,
-  COVENANT_PROMISE_TOKENS,
-  COVENANT_SUBJECT_TOKENS,
-  covenantIsFieldDerivable,
-  judgeCrossDayMemory,
-} from "./live-run/game/paired-memory-recall-attribution.mjs";
-// THE TWO JUDGEMENTS MOVED OUT OF THIS FILE: the tacit habit probe (its six gates, its world and its bounded day-two window)
-// and the per-turn memory-recall attribution. Both are judgements over values this runner hands them, so they live beside
-// their tests and this file imports them rather than answering for them.
-import {
-  createPiSessionLedger,
-  readAutoSearchRecallDecisions,
-  summarizeMemoryRecall,
-} from "./live-run/game/paired-memory-recall-attribution.mjs";
 import {
   runTacitHabitProbe,
   TACIT_DAY_TWO_GREETING,
@@ -295,7 +285,6 @@ const S3_SILENCE_MS = 180_000;
 const S3_BEDTIME_WAIT_MS = 135_000;
 
 export const DAILY_PAIRED_SLICES = Object.freeze(["s3_night", "s4_memory"]);
-
 
 export const PAIRED_SLICES = Object.freeze([
   Object.freeze({
@@ -1055,7 +1044,6 @@ export function judgeCoopNight({ receiptCensus = null, hostNight, companionNight
 
 /** The one dictionary the day-one anchor can be recognised by. Short and empty tokens are dropped, never matched. */
 
-
 /** One line per slice, printed the moment the slice is decided; every read the verdict used is on it. */
 export function renderSliceLine(sliceVerdict) {
   const reads = Object.entries(sliceVerdict.reads)
@@ -1090,7 +1078,6 @@ export function topologyFacts() {
       "the Host player is moved by the fixture's own file arm (HostPlayerScriptChannel: S1's walk/emote/say, S2's container, S3's sleep), never by a second bridge",
   });
 }
-
 
 /** Which instrument read the Host farmer's bed hour: the `sleep` step's own record, written on the game thread. */
 export const HOST_BED_TIME_SOURCE = "host_player_record";
@@ -1217,11 +1204,23 @@ function parsePairedSlicesOption(raw) {
   return Object.freeze(parsed);
 }
 
+/**
+ * Whether the day's rotation is spoken to her at dawn.
+ *
+ * False exactly when the tacit probe is the whole selection: that probe measures a habit said once in passing and a bare
+ * greeting the next day, so the day it needs is its own conversation rather than a task she is judged on. Any other
+ * selection - the daily flow, or the probe beside it - keeps the rotation, because the other slices judge her on it.
+ */
+export function speakTheDaysTaskFor(slices) {
+  return !(slices.length > 0 && slices.every((id) => id === TACIT_SLICE.id));
+}
+
 export function readPairedOptions(argv = process.argv) {
   const value = (name) => {
     const index = argv.indexOf(`--${name}`);
     return index >= 0 && index + 1 < argv.length ? argv[index + 1] : null;
   };
+  const slices = parsePairedSlicesOption(value("slices") ?? process.env.GAMEBUDDY_PAIRED_SLICES ?? null);
   return Object.freeze({
     // The existing multiplayer loop entry already exports `GAMEBUDDY_LOOP_TRACE_DIR` for the runner it launches, so a
     // paired run started through it needs no second convention: one variable, one meaning.
@@ -1238,7 +1237,12 @@ export function readPairedOptions(argv = process.argv) {
     // WHICH ROTATION THIS RUN IS IN: the single-player runner's own offset, so a second day asks for the second day's task
     // instead of repeating the first one (measured 2026-11-27: the day was hardcoded to day 1 of run 0).
     runOffset: Number(value("run-offset") ?? 0) || 0,
-    slices: parsePairedSlicesOption(value("slices") ?? process.env.GAMEBUDDY_PAIRED_SLICES ?? null),
+    slices,
+    // THE PROBE'S DAY IS ITS OWN. `speakTheDaysTask` is what puts the rotation's sentence in front of her at dawn, and a
+    // run that is ONLY the tacit probe has no task to be judged on - it has a habit stated once and a bare greeting the
+    // next day. Left on, the rotation owned the day and the probe never started: measured live 2026-12-06, 112 receipts of
+    // 60 till_soil / 25 plant_seed / 25 water_crop, then the loop timed out.
+    speakTheDaysTask: speakTheDaysTaskFor(slices),
     days: parsePairedDaysOption(value("days") ?? process.env.GAMEBUDDY_PAIRED_DAYS ?? null),
   });
 }
@@ -3216,15 +3220,45 @@ export async function runPairedLiveRun({
   // day-two window. This run owns everything it asks for - the scripted player's voice, the night, the boundary rebuild, the
   // receipts and the store - and `tacitSeams` is that handover and nothing else.
   const tacitSeams = {
-    askCompanion, withBudget, now, pollMs, print, timeline, startedAtMs, runtimeRoot, identity,
-    receipts, presentationPieces, sentLines, turnsSeen, chatTextOfReceipt, sessionLineCount, readTile,
-    hostPlayerScript, fixtureGapLine, observe: observeFn, runNightCrossing, crossTheSessionBoundary,
+    askCompanion,
+    withBudget,
+    now,
+    pollMs,
+    print,
+    timeline,
+    startedAtMs,
+    runtimeRoot,
+    identity,
+    receipts,
+    presentationPieces,
+    sentLines,
+    turnsSeen,
+    chatTextOfReceipt,
+    sessionLineCount,
+    readTile,
+    hostPlayerScript,
+    fixtureGapLine,
+    observe: observeFn,
+    runNightCrossing,
+    crossTheSessionBoundary,
     nightBudgetMs: S3_BEDTIME_WAIT_MS + S3_SILENCE_MS,
     worldDay: () => observedWorldDay,
     observedEventsOf: () => observedEventsFromWorld(worldFacts),
     boundaryContextOf: () => ({
-      session, sessionFactory, config, traceDir, onFact, onCompanionTextPresented, onLaunchCreated,
-      runtimeRoot, continuityId: identity, timeline, startedAtMs, now, print, gameReplies: turnsSeen,
+      session,
+      sessionFactory,
+      config,
+      traceDir,
+      onFact,
+      onCompanionTextPresented,
+      onLaunchCreated,
+      runtimeRoot,
+      continuityId: identity,
+      timeline,
+      startedAtMs,
+      now,
+      print,
+      gameReplies: turnsSeen,
     }),
     getSession: () => session,
     canRebuild: () => typeof session?.closeRuntime === "function" && typeof sessionFactory === "function",
@@ -3716,7 +3750,6 @@ export function interactionValueReading(presentationPieces, observedEvents = [])
   });
 }
 
-
 /**
  * What one day's acceptance says, in three spellings rather than two.
  *
@@ -3730,7 +3763,6 @@ export function dayAcceptanceReading(accepted) {
   if (accepted === false) return "not_accepted";
   return "not_measured";
 }
-
 
 /** The words one `send_multiplayer_chat` receipt carried, or null when the receipt kept none. */
 function chatTextOfReceipt(receipt) {

@@ -12,6 +12,7 @@
 
 import assert from "node:assert/strict";
 import test from "node:test";
+import { readPairedOptions } from "../../run-stardew-native-local-player-paired-companion-live-run.mjs";
 
 import { normalizeReceipt } from "./stardew-paired-companion-receipts.mjs";
 import {
@@ -253,4 +254,26 @@ test("the tacit habit probe passes only on all five gates, and each gate names i
   const doubled = judge({ receipts: [harvested, shipped], dayTwoTexts: ["草莓收了吗？"] });
   assert.equal(doubled.state, "failed");
   assert.equal(doubled.reads.gates.filter((gate) => gate.state === "failed").length >= 2, true);
+});
+
+test("a run that is only the tacit probe owns its own day", () => {
+  // AND WHEN THE PROBE IS THE WHOLE RUN, THE DAY IS ITS OWN. `speakTheDaysTask` is what puts the rotation's sentence in
+  // front of her at dawn; with the probe alone in the selection the rotation ran anyway, so she spent the day tilling and
+  // planting (measured live 2026-12-06: 112 receipts, 60 till_soil / 25 plant_seed / 25 water_crop, and the probe's own
+  // day-one conversation never started before the loop timed out).
+  assert.equal(
+    readPairedOptions(["node", "runner.mjs", "--slices", "tacit_habit_action"]).speakTheDaysTask,
+    false,
+    "the tacit probe's day is its own conversation, not the rotation's task",
+  );
+  assert.equal(
+    readPairedOptions(["node", "runner.mjs"]).speakTheDaysTask,
+    true,
+    "the daily flow still asks for the day's task",
+  );
+  assert.equal(
+    readPairedOptions(["node", "runner.mjs", "--slices", "s3_night,tacit_habit_action"]).speakTheDaysTask,
+    true,
+    "a run that also measures a task keeps speaking it: the probe rides beside the others, it does not silence them",
+  );
 });
