@@ -49,11 +49,7 @@ export function optionFromArgv(argv, flag) {
  * a gate may read as one. Newlines survive, so a line number read off the result is the line number of the file.
  */
 export function withoutComments(source) {
-  return source
-    .replace(/\/\*[\s\S]*?\*\//gu, (comment) => comment.replace(/[^\n]/gu, ""))
-    .split("\n")
-    .map((line) => line.replace(/^\s*\/\/.*$/u, ""))
-    .join("\n");
+  return stripComments(source);
 }
 
 /**
@@ -159,42 +155,132 @@ export function runStructuredGateCli({
   );
 }
 
-/** Blank out `//` and block comments while keeping newlines and string contents so character indices stay aligned. */
-export function stripComments(source) {
-  const characters = source.split("");
-  for (let index = 0; index < characters.length; index++) {
+const REGEX_PREFIX_KEYWORDS = new Set([
+  "return",
+  "throw",
+  "case",
+  "typeof",
+  "void",
+  "delete",
+  "await",
+  "yield",
+  "new",
+  "in",
+  "of",
+  "else",
+  "do",
+]);
+
+function canOpenRegex(source, slashIndex) {
+  let i = slashIndex - 1;
+  while (i >= 0 && /\s/u.test(source[i])) i--;
+  if (i < 0) return true;
+  const ch = source[i];
+  if ((ch === "+" || ch === "-") && source[i - 1] === ch) return false;
+  if ("([{,;:=!?~+-*%&|^<>}".includes(ch)) return true;
+  if (!/[A-Za-z0-9_$]/u.test(ch)) return false;
+  let start = i;
+  while (start > 0 && /[A-Za-z0-9_$]/u.test(source[start - 1])) start--;
+  return REGEX_PREFIX_KEYWORDS.has(source.slice(start, i + 1));
+}
+
+function findClosingRegexSlash(source, slashIndex) {
+  let inClass = false;
+  for (let i = slashIndex + 1; i < source.length; i++) {
+    const ch = source[i];
+    if (ch === "\n" || ch === "\r") return -1;
+    if (ch === "\\") {
+      if (i + 1 < source.length && source[i + 1] !== "\n" && source[i + 1] !== "\r") i++;
+      continue;
+    }
+    if (ch === "[") inClass = true;
+    else if (ch === "]") inClass = false;
+    else if (ch === "/" && !inClass) return i;
+  }
+  return -1;
+}
+
+function skipQuotedLiteral(characters, start) {
+  const quote = characters[start];
+  const verbatim = quote === '"' && isVerbatimStringStart(characters, start);
+  let index = start + 1;
+  while (index < characters.length) {
+    if (verbatim && characters[index] === quote && characters[index + 1] === quote) {
+      index += 2;
+      continue;
+    }
+    if (characters[index] === quote) return index;
+    if (!verbatim && characters[index] === "\\") index++;
+    index++;
+  }
+  return index;
+}
+
+function scanStripRange(source, characters, start, end, stopOnBrace) {
+  let braceDepth = 0;
+  for (let index = start; index < end; index++) {
     const character = characters[index];
-    if (character === '"' || character === "'") {
-      const quote = character;
-      const verbatim = quote === '"' && isVerbatimStringStart(characters, index);
-      index++;
-      while (index < characters.length) {
-        if (verbatim && characters[index] === quote && characters[index + 1] === quote) {
-          index += 2;
-          continue;
-        }
-        if (characters[index] === quote) break;
-        if (!verbatim && characters[index] === "\\") index++;
-        index++;
+    if (stopOnBrace) {
+      if (character === "{") braceDepth++;
+      else if (character === "}") {
+        if (braceDepth === 0) return index;
+        braceDepth--;
       }
+    }
+    if (character === '"' || character === "'") {
+      index = skipQuotedLiteral(characters, index);
+      continue;
+    }
+    if (character === "`") {
+      index = skipTemplateLiteral(source, characters, index);
       continue;
     }
     if (character === "/" && characters[index + 1] === "/") {
-      while (index < characters.length && characters[index] !== "\n") {
-        characters[index] = " ";
+      while (index < end && characters[index] !== "\n") {
+        if (characters[index] !== "\r") characters[index] = " ";
         index++;
       }
       continue;
     }
     if (character === "/" && characters[index + 1] === "*") {
       const close = source.indexOf("*/", index + 2);
-      const end = close === -1 ? characters.length : close + 2;
-      for (; index < end; index++) {
+      const stop = close === -1 ? end : Math.min(end, close + 2);
+      for (; index < stop; index++) {
         if (characters[index] !== "\n" && characters[index] !== "\r") characters[index] = " ";
       }
       index--;
+      continue;
+    }
+    if (character === "/" && canOpenRegex(source, index)) {
+      const close = findClosingRegexSlash(source, index);
+      if (close > index) index = close;
     }
   }
+  return end;
+}
+
+function skipTemplateLiteral(source, characters, start) {
+  let index = start + 1;
+  while (index < characters.length) {
+    const ch = characters[index];
+    if (ch === "\\") {
+      index += 2;
+      continue;
+    }
+    if (ch === "$" && characters[index + 1] === "{") {
+      index = scanStripRange(source, characters, index + 2, characters.length, true) + 1;
+      continue;
+    }
+    if (ch === "`") return index;
+    index++;
+  }
+  return index;
+}
+
+/** Blank out `//` (whole-line and inline trailing) and block comments while keeping newlines and string/template/regex contents aligned. */
+export function stripComments(source) {
+  const characters = source.split("");
+  scanStripRange(source, characters, 0, characters.length, false);
   return characters.join("");
 }
 
