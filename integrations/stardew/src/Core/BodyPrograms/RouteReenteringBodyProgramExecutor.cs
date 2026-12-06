@@ -1229,10 +1229,21 @@ public sealed class RouteReenteringBodyProgramExecutor : IBodyProgramNodeExecuto
             };
             if (declaredKind == BodyProgramArgumentKind.DestinationArrival)
             {
+                // THE ARRIVAL NAMES THE DESTINATION THE NODE NAMED. `label` and `ref` are the two arms the selector has, and
+                // both walk the same walk - so both produce the same fact, differing only in which name it carries. Requiring
+                // `label` here made a `ref` walk succeed in the world and produce no fact at all, which the journal's
+                // provenance check then read as a mismatch and turned into `RecoveryRequired` on a completed walk
+                // (measured `cf5a22e4`: two multi-map trips, both right after `navigation_completed Succeeded`).
+                string? arrivalLabel = null;
+                string? arrivalRef = null;
                 if (sourceValue.Kind != BodyProgramArgumentKind.DestinationSelector || sourceValue.Destination is null
-                    || !BodyProgramValidation.IsValidSelector(sourceValue.Destination)
-                    || sourceValue.Destination.Kind != "label"
-                    || sourceValue.Destination.Label is null)
+                    || !BodyProgramValidation.IsValidSelector(sourceValue.Destination))
+                    return Array.Empty<RuntimeFact>();
+                if (sourceValue.Destination.Kind == "label" && sourceValue.Destination.Label is not null)
+                    arrivalLabel = sourceValue.Destination.Label;
+                else if (sourceValue.Destination.Kind == "ref" && sourceValue.Destination.Ref is not null)
+                    arrivalRef = sourceValue.Destination.Ref;
+                else
                     return Array.Empty<RuntimeFact>();
                 facts.Add(new RuntimeFact(
                     execution.ProgramId,
@@ -1248,7 +1259,7 @@ public sealed class RouteReenteringBodyProgramExecutor : IBodyProgramNodeExecuto
                                 null,
                                 new BodyProgramDestinationArrival(
                                     "destination_arrived",
-                                    new BodyProgramArrivalDestination(sourceValue.Destination.Label, null))),
+                                    new BodyProgramArrivalDestination(arrivalLabel, null, arrivalRef))),
                         })));
                 continue;
             }

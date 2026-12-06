@@ -472,7 +472,7 @@ public sealed class RouteReenteringBodyProgramExecutorTests
     }
 
     [Fact]
-    public void Navigate_RefSelectorWithoutLabel_FailsClosedNoFact()
+    public void Navigate_RefSelector_EmitsTheArrivalItWalkedTo()
     {
         (FarmhandActionRouter router, StubLedger ledger, NavigateStubHandler handler) = RouterWithNavigate();
         var executor = new RouteReenteringBodyProgramExecutor(router, ledger);
@@ -485,16 +485,22 @@ public sealed class RouteReenteringBodyProgramExecutorTests
             new Dictionary<string, string>(StringComparer.Ordinal), 1000,
             "grant-navigate-ref", "attachment_01", "host-policy_01", Binding("program", "navigate"));
 
-        // An opaque ref selector is not a label; the wire projection passes the
-        // ref through (runtime navigation resolves it), but the typed arrival
-        // fact requires a stable label and must not fabricate one.
+        // THIS TEST USED TO ASSERT THE OPPOSITE, and it was the wrong half of a split seam. An opaque `ref` selector is a
+        // destination the same way a `label` is: the wire projection already passed it through and the world really walked
+        // it. Refusing to emit its arrival fact meant the walk succeeded and the journal then saw "one output fact
+        // declared, zero received" - `terminal_rejected_by_authority`, `RecoveryRequired`, a three-minute dead body on a
+        // completed trip (measured `cf5a22e4`, plan_245 and plan_249). The unit test approved that by checking only the
+        // executor's half; the contract test beside the Authority is the one that closes the loop.
         BodyProgramTerminalResult? terminal = executor.Execute(grant, Binding("program", "navigate"));
 
         terminal.Should().NotBeNull();
         terminal!.Outcome.Should().Be(BodyProgramNodeOutcome.Succeeded);
         handler.SeenDestination.Should().NotBeNull();
         handler.SeenDestination!.Kind.Should().Be("ref");
-        terminal.Facts.Should().BeSameAs(Array.Empty<RuntimeFact>(), "an unavailable label must not be fabricated into an arrival fact");
+        RuntimeFact fact = terminal.Facts.Should().ContainSingle().Subject;
+        fact.FactName.Should().Be("arrival");
+        fact.Values["arrival"].Arrival!.Destination.Label.Should().BeNull();
+        fact.Values["arrival"].Arrival!.Destination.Ref.Should().Be("dr1_AAAAAAAAAAAAAAAAAAAAAA");
     }
 
     [Fact]

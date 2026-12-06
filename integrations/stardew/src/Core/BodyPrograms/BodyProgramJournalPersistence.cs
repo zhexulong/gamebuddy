@@ -892,16 +892,34 @@ public static class BodyProgramJournalPersistence
     private static bool ReadArrivalDestination(JsonElement value, out BodyProgramArrivalDestination? destination)
     {
         destination = null;
-        if (value.ValueKind != JsonValueKind.Object || !value.TryGetProperty("label", out JsonElement label) || label.ValueKind != JsonValueKind.String
-            || value.EnumerateObject().Count() is < 1 or > 2 || value.EnumerateObject().Select(property => property.Name).Distinct(StringComparer.Ordinal).Count() != value.EnumerateObject().Count()
-            || value.EnumerateObject().Any(property => property.Name is not ("label" or "contextLabel"))) return false;
+        // ONE NAME, ON ONE OF THE TWO ARMS the selector has: `label` or `ref`. Anything else - both, neither, a third
+        // key, a duplicate - is not the shape a writer produces, so a reader that accepted it would invent a fact.
+        if (value.ValueKind != JsonValueKind.Object
+            || value.EnumerateObject().Any(property => property.Name is not ("label" or "ref" or "contextLabel"))
+            || value.EnumerateObject().Select(property => property.Name).Distinct(StringComparer.Ordinal).Count()
+                != value.EnumerateObject().Count())
+            return false;
+        string? label = null;
+        string? reference = null;
+        if (value.TryGetProperty("label", out JsonElement labelElement))
+        {
+            if (labelElement.ValueKind != JsonValueKind.String) return false;
+            label = labelElement.GetString();
+        }
+        if (value.TryGetProperty("ref", out JsonElement refElement))
+        {
+            if (refElement.ValueKind != JsonValueKind.String) return false;
+            reference = refElement.GetString();
+        }
+        if ((label is null) == (reference is null)) return false;
         string? context = null;
         if (value.TryGetProperty("contextLabel", out JsonElement contextElement))
         {
             if (contextElement.ValueKind != JsonValueKind.String) return false;
             context = contextElement.GetString();
         }
-        destination = new(label.GetString()!, context); return true;
+        destination = new(label, context, reference);
+        return BodyProgramValidation.IsValidArrival(new BodyProgramDestinationArrival("destination_arrived", destination));
     }
 
     private static bool ReadNullablePolicy(JsonElement value, out BodyProgramPolicyIdentity? policy)

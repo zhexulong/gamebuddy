@@ -62,8 +62,9 @@ public sealed record BodyProgramDestinationSelector(
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? Label,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? Ref);
 public sealed record BodyProgramArrivalDestination(
-    string Label,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? ContextLabel);
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? Label,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? ContextLabel,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? Ref = null);
 public sealed record BodyProgramDestinationArrival(string Reason, BodyProgramArrivalDestination Destination);
 
 /// <summary>Exact Host value. Scalar values retain canonicalValue; typed values retain their object payload.</summary>
@@ -999,7 +1000,16 @@ internal static class BodyProgramValidation
     {
         if (arrival is null || (arrival.Reason is not ("destination_arrived" or "already_at_destination")) || arrival.Destination is null)
             return false;
-        return IsPlayerText(arrival.Destination.Label)
+        // A DESTINATION IS NAMED ONE WAY, and the two ways are the two the selector has: a `label` the world publishes, or a
+        // `ref` `find_destination` hands back. `ref` used to be unstorable here, so a program that walked to a ref arrived,
+        // reported success, and produced no fact - which the journal read as a provenance mismatch and turned into
+        // `RecoveryRequired` on a completed walk (measured `cf5a22e4`: two multi-map trips, both after `navigation_completed
+        // Succeeded`). Exactly one of them, never both, and `Ref` carries the same handle shape the selector validated.
+        bool named =
+            arrival.Destination.Label is not null
+                ? arrival.Destination.Ref is null && IsPlayerText(arrival.Destination.Label)
+                : IsNavigationRef(arrival.Destination.Ref);
+        return named
             && (arrival.Destination.ContextLabel is null || IsPlayerText(arrival.Destination.ContextLabel));
     }
     /// <summary>
