@@ -30,6 +30,8 @@ import { auditGameThreadCost } from "../gates/data/check-live-run-game-thread-co
 import { auditToolRefusals } from "../gates/data/check-live-run-tool-refusals.mjs";
 import { deployedModuleVerdict } from "./lib/deployed-module-identity.mjs";
 import { readRunLiveness } from "./lib/run-liveness.mjs";
+import { collectModTraces } from "./lib/mod-trace-collection.mjs";
+import { readCompanionDisconnect } from "./lib/companion-disconnect.mjs";
 import { formatTimeAttribution, timeAttribution } from "./lib/live-run-time-attribution.mjs";
 import { parsePairedDaysOption } from "./lib/paired-companion-multiday.mjs";
 import { resolveStardewFixtureRoots } from "./lib/stardew-fixture-roots.mjs";
