@@ -1,8 +1,15 @@
 import { createHash } from "node:crypto";
-import { existsSync, readFileSync, readdirSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 
 export const MODULE_FILE_NAME = "GameBuddy.Stardew.dll";
+
+/**
+ * The profiles a run actually arms. `armGateProfiles` copies exactly these two into the run root, and the game loads the
+ * copies - so these are the directories whose module identity decides whose code the run measures. Any other profile on
+ * the machine (`native-local-navigation`, a probe profile) belongs to a different run and must not block this one.
+ */
+export const ARMED_PROFILE_ROLES = Object.freeze(["A-host", "A-ai-client"]);
 
 const digestOf = (path) => createHash("sha256").update(readFileSync(path)).digest("hex");
 
@@ -20,24 +27,23 @@ const digestOf = (path) => createHash("sha256").update(readFileSync(path)).diges
  * every one of them must be byte-identical to the built module. Absent profiles are not a pass: at least one copy must
  * exist, and a copy that differs is named by role.
  */
-export function deployedModuleCopies({ fixturesDir, profilesDir }) {
+export function deployedModuleCopies({ fixturesDir, profilesDir, roles = ARMED_PROFILE_ROLES }) {
   const copies = [];
   const fixture = join(fixturesDir, "mods", "GameBuddy", MODULE_FILE_NAME);
   if (existsSync(fixture)) copies.push({ role: "fixture", path: fixture });
   if (typeof profilesDir === "string" && existsSync(profilesDir)) {
-    for (const entry of readdirSync(profilesDir, { withFileTypes: true })) {
-      if (!entry.isDirectory()) continue;
-      const path = join(profilesDir, entry.name, "Mods", "GameBuddy", MODULE_FILE_NAME);
-      if (existsSync(path)) copies.push({ role: `profile:${entry.name}`, path });
+    for (const name of roles) {
+      const path = join(profilesDir, name, "Mods", "GameBuddy", MODULE_FILE_NAME);
+      if (existsSync(path)) copies.push({ role: `profile:${name}`, path });
     }
   }
   return copies;
 }
 
-export function deployedModuleVerdict({ releaseDir, fixturesDir, profilesDir = null }) {
+export function deployedModuleVerdict({ releaseDir, fixturesDir, profilesDir = null, roles = ARMED_PROFILE_ROLES }) {
   const built = join(releaseDir, MODULE_FILE_NAME);
   if (!existsSync(built)) return `built_mod_missing:${built}`;
-  const copies = deployedModuleCopies({ fixturesDir, profilesDir });
+  const copies = deployedModuleCopies({ fixturesDir, profilesDir, roles });
   if (copies.length === 0) return `deployed_mod_missing:${join(fixturesDir, "mods", "GameBuddy", MODULE_FILE_NAME)}`;
   const builtDigest = digestOf(built);
   for (const copy of copies) {

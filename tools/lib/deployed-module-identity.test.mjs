@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
 
-import { MODULE_FILE_NAME, deployedModuleCopies, deployedModuleVerdict } from "./deployed-module-identity.mjs";
+import { ARMED_PROFILE_ROLES, MODULE_FILE_NAME, deployedModuleCopies, deployedModuleVerdict } from "./deployed-module-identity.mjs";
 
 /**
  * WHICH DIRECTORY THE GAME LOADS FROM, which is not the one the first version of this check measured.
@@ -70,15 +70,31 @@ test("a profile copy that differs is the one named, even when the fixture copy m
   }
 });
 
-test("every directory that carries the module is in the population", () => {
-  const { root, releaseDir, fixturesDir, profilesDir } = rootsWith({
+test("the population is the profiles the run arms, not every profile on the machine", () => {
+  // MEASURED the hour this scoping landed: `native-local-navigation` held a two-hour-old module from a different session and
+  // blocked a run that never loads it - `deployed_mod_is_not_the_built_one:profile:native-local-navigation`.
+  const { root, fixturesDir, profilesDir } = rootsWith({
     built: "the built bytes",
     deployed: "the built bytes",
-    profiles: { "A-host": "x", "A-ai-probe": "x", "native-local-navigation": "x" },
+    profiles: { "A-host": "x", "A-ai-client": "x", "A-ai-probe": "x", "native-local-navigation": "x" },
   });
   try {
     const roles = deployedModuleCopies({ fixturesDir, profilesDir }).map((copy) => copy.role);
-    assert.deepEqual(roles, ["fixture", "profile:A-ai-probe", "profile:A-host", "profile:native-local-navigation"]);
+    assert.deepEqual(roles, ["fixture", "profile:A-host", "profile:A-ai-client"]);
+    assert.deepEqual([...ARMED_PROFILE_ROLES], ["A-host", "A-ai-client"], "the armed roles are the gate's own two");
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test("an unarmed profile's stale module does not block a run that never loads it", () => {
+  const { root, releaseDir, fixturesDir, profilesDir } = rootsWith({
+    built: "the built bytes",
+    deployed: "the built bytes",
+    profiles: { "A-host": "the built bytes", "A-ai-client": "the built bytes", "native-local-navigation": "yesterday" },
+  });
+  try {
+    assert.equal(deployedModuleVerdict({ releaseDir, fixturesDir, profilesDir }), null);
   } finally {
     rmSync(root, { recursive: true, force: true });
   }
