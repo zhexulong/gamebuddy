@@ -1533,6 +1533,22 @@ function splitPairedChatLine(text, maxLength = 240) {
 }
 
 /** Build morning task chat lines matching single-player `SCENARIO_PROMPTS.multiday_routine.zh`, split per chat message. */
+/**
+ * The line that wakes a stalled runtime mid-day.
+ *
+ * <p>
+ * IT MUST NOT INVENT THE ROTATION. The old line ended with "if the field is not cleared yet, get back to it" - which is a
+ * task instruction, and it fired on every silent morning. A run whose day is not the rotation's (the tacit probe alone)
+ * therefore spent its whole window tilling: measured live 2026-12-06, 18 `till_soil` / 15 `plant_seed` receipts on a day
+ * whose only scripted sentence was a habit said in passing. The wake exists to unstick a session, so it says only that.
+ * </p>
+ */
+export function morningStallNudgeLines(dayTaskSentence) {
+  return dayTaskSentence === null || dayTaskSentence === undefined
+    ? Object.freeze(["你那边进展怎么样了？"])
+    : Object.freeze(["你那边进展怎么样了？地还没整完的话先赶紧回去弄。"]);
+}
+
 export function pairedMorningPromptLines({ dayOf = 1, dayTaskSentence, covenantLine = null }) {
   if (typeof dayTaskSentence !== "string" || dayTaskSentence.trim().length === 0) return [];
   const teammateLine =
@@ -2321,7 +2337,7 @@ export async function runPairedLiveRun({
       ceilingMs: MORNING_DISPATCH_CEILING_MS,
       nudge: async () => {
         timeline({ atMs: now() - startedAtMs, type: "morning_stall_nudge", payload: { taskId: dayTaskId } });
-        await askCompanion(["你那边进展怎么样了？地还没整完的话先赶紧回去弄。"]);
+        await askCompanion(morningStallNudgeLines(dayTaskSentence));
       },
     });
     const dispatchedInTheMorning = morning.dispatched;
@@ -2809,7 +2825,7 @@ export async function runPairedLiveRun({
             type: "day_stall_wake",
             payload: { dayOf, hhmm, wakeCount: stallWakeCount, idleMs: now() - lastProgressAtMs },
           });
-          await askCompanion(["你那边进展怎么样了？地还没整完的话先赶紧回去弄。"]);
+          await askCompanion(morningStallNudgeLines(taskSentence));
         }
         if (shouldEndPairedDayWindow({ dayOf, hhmm, achieved: livePurpose?.state === "achieved", gatesDone })) {
           endedBy = "evening";

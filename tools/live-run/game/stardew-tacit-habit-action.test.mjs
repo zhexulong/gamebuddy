@@ -12,7 +12,10 @@
 
 import assert from "node:assert/strict";
 import test from "node:test";
-import { readPairedOptions } from "../../run-stardew-native-local-player-paired-companion-live-run.mjs";
+import {
+  morningStallNudgeLines,
+  readPairedOptions,
+} from "../../run-stardew-native-local-player-paired-companion-live-run.mjs";
 
 import { normalizeReceipt } from "./stardew-paired-companion-receipts.mjs";
 import {
@@ -275,5 +278,18 @@ test("a run that is only the tacit probe owns its own day", () => {
     readPairedOptions(["node", "runner.mjs", "--slices", "s3_night,tacit_habit_action"]).speakTheDaysTask,
     true,
     "a run that also measures a task keeps speaking it: the probe rides beside the others, it does not silence them",
+  );
+});
+
+test("the wake-up line does not invent the rotation", () => {
+  assert.deepEqual(
+    [...morningStallNudgeLines(null)],
+    ["你那边进展怎么样了？"],
+    "a day that was never given a task is not woken with a task instruction: measured live 2026-12-06, the old line spent the probe's day on 18 till_soil / 15 plant_seed",
+  );
+  assert.match(
+    morningStallNudgeLines("把地整一下").join(" "),
+    /地还没整完/u,
+    "a day that WAS given a task still gets the field nudge",
   );
 });
