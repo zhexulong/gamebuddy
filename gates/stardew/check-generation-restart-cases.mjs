@@ -31,7 +31,7 @@
  * RED PROOF: `--root <export of 95ddd8767>` fails both - the sender declares `private long activeGeneration;` and no test
  * in that tree feeds a restarted generation. The current tree passes.
  * </p>
- * red-proof: history  `--root <export of 95ddd8767>` -> `activeGeneration is seeded from 0 (no initializer) and restarts in a new process`; and an injected copy whose clock seeding is a constant -> `a generation floor (CompanionStatus.cs:generationFloor) has no restart case` (integrations/stardew/tests/GameBuddy.Stardew.Integration.Tests/CompanionStatusBoardFuzzTests.cs)
+ * red-proof: history  `--root <export of 95ddd8767>` -> `activeGeneration is seeded from 0 (no initializer) and restarts in a new process`; and an injected copy of the current tree whose clock seeding is a constant -> `a generation floor (CompanionStatus.cs:acceptedGeneration) has no restart case` (integrations/stardew/tests/GameBuddy.Stardew.Integration.Tests/CompanionStatusBoardFuzzTests.cs)
  */
 // source-invariant: The seeding of a cross-process counter and the existence of a restart case in a test body are properties of source text, not of types: a `long` counts from zero and a test file's contents are not part of any compiled contract.
 // source-expiry: when the generation is injected from the Coordinator as an authenticated attachment generation, so no sender-side seeding rule exists to check

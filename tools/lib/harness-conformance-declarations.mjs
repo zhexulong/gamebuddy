@@ -494,7 +494,7 @@ export const GATES_WITHOUT_FALSIFIER = Object.freeze([
       "prints one record rather than a `checks[]` report. Its falsifiers, both run: `--root <export of 95ddd8767>`" +
       " fails on `activeGeneration is seeded from 0 (no initializer)`, and an injected copy of the current tree with the" +
       " clock seeding in `CompanionStatusBoardFuzzTests.cs`/ `CompanionStatusBoardTests.cs` replaced by constants fails" +
-      " with `a generation floor (CompanionStatus.cs:generationFloor) has no restart case`",
+      " with `a generation floor (CompanionStatus.cs:acceptedGeneration) has no restart case`",
   },
   {
     gate: "check-patched-engine-members-covered.mjs",

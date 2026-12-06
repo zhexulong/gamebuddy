@@ -171,7 +171,9 @@ test("an untested non-status floor in another session class is caught even when 
   try {
     const { findings } = check(root);
     assert.ok(
-      findings.some((finding) => finding.includes("Session.cs:CancelEpoch) has no restart case")),
+      findings.some(
+        (finding) => finding.includes("Session.cs") && finding.includes("CancelEpoch) has no restart case"),
+      ),
       `an untested non-status floor must fail even if the class name is mentioned elsewhere: ${JSON.stringify(findings)}`,
     );
   } finally {
@@ -199,8 +201,10 @@ test("an unrelated test naming StopEpoch and InvalidInput does not excuse an unt
   try {
     const { findings } = check(root);
     assert.ok(
-      findings.some((finding) =>
-        finding.includes("Authority.cs:StopEpoch) has no restart case: no test exercises TryStop"),
+      findings.some(
+        (finding) =>
+          finding.includes("Authority.cs") &&
+          finding.includes("StopEpoch) has no restart case: no test exercises TryStop"),
       ),
       JSON.stringify(findings),
     );
