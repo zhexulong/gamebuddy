@@ -2833,11 +2833,11 @@ test("sleep: multiplayer_client confirms day_advanced via counter authority even
 const WATER_SETTLEMENTS = Object.freeze([
   Object.freeze({
     reasonCode: "crop_already_watered",
-    settledBy: "engine_flag:hoedirt=iswatered",
+    settledBy: "consumes:cropTargets",
   }),
   Object.freeze({
     reasonCode: "crop_needs_no_water",
-    settledBy: "engine_flag:hoedirt.needsWatering=false",
+    settledBy: "consumes:cropTargets",
   }),
 ]);
 

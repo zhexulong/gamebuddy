@@ -3537,10 +3537,8 @@ export const STARDEW_COMPLETION_CONTRACTS = Object.freeze({
     // the outcome (already watered by an earlier pass, or a crop that needs no water today).
     return (
       (claim.reasonCode === "crop_watered" && hasWaterCropCompletionEvidence(claim.detail)) ||
-      (claim.reasonCode === "crop_already_watered" &&
-        hasWaterAlreadySatisfiedEvidence(claim.detail, "engine_flag:hoedirt=iswatered")) ||
-      (claim.reasonCode === "crop_needs_no_water" &&
-        hasWaterAlreadySatisfiedEvidence(claim.detail, "engine_flag:hoedirt.needsWatering=false"))
+      (claim.reasonCode === "crop_already_watered" && hasWaterAlreadySatisfiedEvidence(claim.detail, "consumes:cropTargets")) ||
+      (claim.reasonCode === "crop_needs_no_water" && hasWaterAlreadySatisfiedEvidence(claim.detail, "consumes:cropTargets"))
     );
   },
   refill_watering_can: (claim) => {
