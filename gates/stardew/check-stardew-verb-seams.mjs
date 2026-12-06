@@ -53,12 +53,10 @@ export const gateDeclaration = {
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
+import { blankCommentsAndStrings, braceEnd, withoutComments } from "../../tools/lib/gate-preamble.mjs";
 
 const REPO_ROOT = new URL("../../", import.meta.url).pathname.replace(/^\/([A-Za-z]:)/u, "$1");
-const OBJECT_CS = join(
-  REPO_ROOT,
-  "ref/external/StardewValleyDecompiled/Stardew Valley/StardewValley/Object.cs",
-);
+const OBJECT_CS = join(REPO_ROOT, "ref/external/StardewValleyDecompiled/Stardew Valley/StardewValley/Object.cs");
 const ACTION_SURFACE = join(
   REPO_ROOT,
   "integrations/stardew/action-development/contracts/generated/action-surface.v1.json",
@@ -127,27 +125,21 @@ export const VERB_RULINGS = Object.freeze({
   "(O)926": Object.freeze({ notAnAction: NOT_IN_THIS_MILESTONE }),
 });
 
-/** Every quoted qualified item id inside one method body, found by brace depth rather than by indentation. */
+/** Every quoted qualified item id inside one method body, found via comment/string-safe brace matching. */
 export function idsInsideMethod(lines, signature) {
-  const start = lines.findIndex((line) => line.includes(signature));
-  if (start < 0) return null;
-  let depth = 0;
-  let opened = false;
-  const body = [];
-  for (let index = start; index < lines.length; index++) {
-    const line = lines[index];
-    body.push(line);
-    for (const character of line) {
-      if (character === "{") {
-        depth += 1;
-        opened = true;
-      } else if (character === "}") depth -= 1;
-    }
-    if (opened && depth === 0) break;
-  }
+  const source = withoutComments(lines.join("\n"));
+  const startOffset = source.indexOf(signature);
+  if (startOffset < 0) return null;
+  const blanked = blankCommentsAndStrings(source);
+  const openBrace = blanked.indexOf("{", startOffset + signature.length);
+  if (openBrace < 0) return null;
+  const closeEnd = braceEnd(blanked, openBrace);
+  if (closeEnd < 0) return null;
+  const bodySlice = source.slice(openBrace, closeEnd);
+  const spanLines = source.slice(startOffset, closeEnd).split("\n").length;
   const ids = new Set();
-  for (const match of body.join("\n").matchAll(/"\(O\)(\d+)"/gu)) ids.add(`(O)${match[1]}`);
-  return { ids: [...ids].sort(), lines: body.length };
+  for (const match of bodySlice.matchAll(/"\(O\)(\d+)"/gu)) ids.add(`(O)${match[1]}`);
+  return { ids: [...ids].sort(), lines: spanLines };
 }
 
 /** What is wrong with one population, as named codes - the whole verdict in one place. */
@@ -180,69 +172,73 @@ const OPTIONS = parseArgs(process.argv.slice(2));
 if (import.meta.url === pathToFileURL(process.argv[1] ?? "").href) main();
 
 function main() {
-if (OPTIONS["self-check"] === true) {
-  const published = new Set(["cut_weeds"]);
-  const clean = seamDefects({
-    seams: [{ verb: "use", ids: ["(O)1"] }],
-    rulings: { "(O)1": { action: "cut_weeds" } },
-    publishedActions: published,
-  });
-  assertSelfCheck(clean.defects.length === 0, "a ruled id passes");
-  const unruled = seamDefects({
-    seams: [{ verb: "place", ids: ["(O)286"] }],
-    rulings: {},
-    publishedActions: published,
-  });
-  assertSelfCheck(
-    unruled.defects[0] === "verb_seam_unruled:(O)286:place",
-    `an unruled bomb fails by name, got ${JSON.stringify(unruled.defects)}`,
-  );
-  const unpublished = seamDefects({
-    seams: [{ verb: "use", ids: ["(O)2"] }],
-    rulings: { "(O)2": { action: "use_bomb" } },
-    publishedActions: published,
-  });
-  assertSelfCheck(
-    unpublished.defects[0] === "verb_seam_names_an_unpublished_action:(O)2:use_bomb",
-    "an action that is not in the surface is not a ruling",
-  );
-  process.stdout.write("verb-seam gate self-check: 3 cases, 0 deviations\n");
-  process.exit(0);
-}
-
-if (!existsSync(OBJECT_CS)) {
-  process.stdout.write(
-    "not_measured: no decompiled tree at ref/external/StardewValleyDecompiled - the population cannot be read, and an empty population is not a pass\n",
-  );
-  process.exit(0);
-}const lines = readFileSync(OBJECT_CS, "utf8").split(/\r?\n/u);
-const seams = [];
-for (const seam of VERB_SEAMS) {
-  const found = idsInsideMethod(lines, seam.method);
-  if (found === null) {
-    process.stdout.write(`not_measured: seam ${seam.verb} not found in Object.cs\n`);
+  if (OPTIONS["self-check"] === true) {
+    const published = new Set(["cut_weeds"]);
+    const clean = seamDefects({
+      seams: [{ verb: "use", ids: ["(O)1"] }],
+      rulings: { "(O)1": { action: "cut_weeds" } },
+      publishedActions: published,
+    });
+    assertSelfCheck(clean.defects.length === 0, "a ruled id passes");
+    const unruled = seamDefects({
+      seams: [{ verb: "place", ids: ["(O)286"] }],
+      rulings: {},
+      publishedActions: published,
+    });
+    assertSelfCheck(
+      unruled.defects[0] === "verb_seam_unruled:(O)286:place",
+      `an unruled bomb fails by name, got ${JSON.stringify(unruled.defects)}`,
+    );
+    const unpublished = seamDefects({
+      seams: [{ verb: "use", ids: ["(O)2"] }],
+      rulings: { "(O)2": { action: "use_bomb" } },
+      publishedActions: published,
+    });
+    assertSelfCheck(
+      unpublished.defects[0] === "verb_seam_names_an_unpublished_action:(O)2:use_bomb",
+      "an action that is not in the surface is not a ruling",
+    );
+    process.stdout.write("verb-seam gate self-check: 3 cases, 0 deviations\n");
     process.exit(0);
   }
-  seams.push({ verb: seam.verb, ids: found.ids, bodyLines: found.lines });
-}
-const surface = JSON.parse(readFileSync(ACTION_SURFACE, "utf8"));
-const publishedActions = new Set((surface.actions ?? []).map((action) => action.actionId));
-const verdict = seamDefects({ seams, rulings: VERB_RULINGS, publishedActions });
 
-process.stdout.write(
-  `examined ${String(verdict.examined)} engine-dispatched item ids across ${String(seams.length)} seams (${seams
-    .map((seam) => `${seam.verb}:${String(seam.ids.length)} ids ${String(seam.bodyLines)} lines`)
-    .join(" · ")})\n`,
-);
-for (const defect of verdict.defects) process.stdout.write(`${defect}\n`);
-if (verdict.examined === 0) process.stdout.write("blocked: the population came back empty, which is a defect, not a pass\n");
-// A REPORT UNTIL THE LAST RULING LANDS, exactly like `check-action-coverage`: the measurement is printed on every
-// prelive run, and `--fail-on-unruled` is what turns it into a gate once an owner has ruled the 21 ids the engine offers
-// today. Blocking CI on a decision nobody has made would make the gate a wall, not a measurement.
-const enforce = OPTIONS["fail-on-unruled"] === true;
-const clean = verdict.defects.length === 0 && verdict.examined > 0;
-process.stdout.write(clean ? "passed\n" : `report: unruled ${String(verdict.defects.length)}${enforce ? "" : " (not enforced)"}\n`);
-process.exit(clean || !enforce ? 0 : 1);
+  if (!existsSync(OBJECT_CS)) {
+    process.stdout.write(
+      "not_measured: no decompiled tree at ref/external/StardewValleyDecompiled - the population cannot be read, and an empty population is not a pass\n",
+    );
+    process.exit(0);
+  }
+  const lines = readFileSync(OBJECT_CS, "utf8").split(/\r?\n/u);
+  const seams = [];
+  for (const seam of VERB_SEAMS) {
+    const found = idsInsideMethod(lines, seam.method);
+    if (found === null) {
+      process.stdout.write(`not_measured: seam ${seam.verb} not found in Object.cs\n`);
+      process.exit(0);
+    }
+    seams.push({ verb: seam.verb, ids: found.ids, bodyLines: found.lines });
+  }
+  const surface = JSON.parse(readFileSync(ACTION_SURFACE, "utf8"));
+  const publishedActions = new Set((surface.actions ?? []).map((action) => action.actionId));
+  const verdict = seamDefects({ seams, rulings: VERB_RULINGS, publishedActions });
+
+  process.stdout.write(
+    `examined ${String(verdict.examined)} engine-dispatched item ids across ${String(seams.length)} seams (${seams
+      .map((seam) => `${seam.verb}:${String(seam.ids.length)} ids ${String(seam.bodyLines)} lines`)
+      .join(" · ")})\n`,
+  );
+  for (const defect of verdict.defects) process.stdout.write(`${defect}\n`);
+  if (verdict.examined === 0)
+    process.stdout.write("blocked: the population came back empty, which is a defect, not a pass\n");
+  // A REPORT UNTIL THE LAST RULING LANDS, exactly like `check-action-coverage`: the measurement is printed on every
+  // prelive run, and `--fail-on-unruled` is what turns it into a gate once an owner has ruled the 21 ids the engine offers
+  // today. Blocking CI on a decision nobody has made would make the gate a wall, not a measurement.
+  const enforce = OPTIONS["fail-on-unruled"] === true;
+  const clean = verdict.defects.length === 0 && verdict.examined > 0;
+  process.stdout.write(
+    clean ? "passed\n" : `report: unruled ${String(verdict.defects.length)}${enforce ? "" : " (not enforced)"}\n`,
+  );
+  process.exit(clean || !enforce ? 0 : 1);
 }
 
 function assertSelfCheck(condition, message) {

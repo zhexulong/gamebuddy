@@ -61,7 +61,7 @@ test("catches both partial switch without default and silent discard catch-all R
   }
 });
 
-test("passes cleanly for exhaustive enum switches, throwing fallbacks, and annotated partial switches", async () => {
+test("passes cleanly for exhaustive enum switches, throwing fallbacks (including switch statements), string switches with enum results, and annotated partial switches", async () => {
   const { root, baselinePath } = makeFixture({
     "Sample.cs": `
       enum Mode { Alpha, Beta, Gamma }
@@ -75,6 +75,19 @@ test("passes cleanly for exhaustive enum switches, throwing fallbacks, and annot
           Mode.Alpha => 1,
           _ => throw new InvalidOperationException(),
         };
+        int ThrowingStatement(Mode m) {
+          switch (m) {
+            case Mode.Alpha: return 1;
+            default: throw new ArgumentOutOfRangeException();
+          }
+        }
+        Mode StringSwitchNotEnum(string k, Mode guard) {
+          switch (k) {
+            case "a" when guard == Mode.Alpha: return Mode.Beta;
+            case "b": return Mode.Gamma;
+            default: return Mode.Alpha;
+          }
+        }
         // switch-partial: only Alpha needs special handling here
         int Annotated(Mode m) => m switch {
           Mode.Alpha => 1,

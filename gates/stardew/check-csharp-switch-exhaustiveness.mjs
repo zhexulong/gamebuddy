@@ -137,10 +137,20 @@ function armNodesOfSwitch(switchNode) {
   return body.namedChildren.filter((child) => child.type === "switch_section");
 }
 
-function extractMatchedEnumsFromArms(arms, source, enumsByName) {
+function labelNodesOfArm(switchNode, arm) {
+  const stopType = switchNode.type === "switch_expression" ? "=>" : ":";
+  const labels = [];
+  for (const child of arm.children) {
+    if (child.type === stopType) break;
+    if (child.type !== "when_clause" && child.type !== "case") labels.push(child);
+  }
+  return labels;
+}
+
+function extractMatchedEnumsFromArms(switchNode, arms, source, enumsByName) {
   const matched = new Map();
-  const walkArm = (node) => {
-    if (node.type === "switch_expression" || node.type === "switch_statement") return;
+  const walkPattern = (node) => {
+    if (node.type === "switch_expression" || node.type === "switch_statement" || node.type === "when_clause") return;
     if (node.type === "member_access_expression") {
       const expr = node.childForFieldName("expression");
       const name = node.childForFieldName("name");
@@ -154,9 +164,11 @@ function extractMatchedEnumsFromArms(arms, source, enumsByName) {
         }
       }
     }
-    for (const child of node.namedChildren) walkArm(child);
+    for (const child of node.namedChildren) walkPattern(child);
   };
-  for (const arm of arms) walkArm(arm);
+  for (const arm of arms) {
+    for (const labelNode of labelNodesOfArm(switchNode, arm)) walkPattern(labelNode);
+  }
   return matched;
 }
 
@@ -174,12 +186,14 @@ function hasPartialExemptionComment(switchNode, lines) {
 function fallbackArmStatus(switchNode, arms) {
   if (switchNode.type === "switch_expression") {
     const fallback = arms.find((arm) =>
-      arm.namedChildren.some((child) => child.type === "discard" || child.type === "var_pattern"),
+      labelNodesOfArm(switchNode, arm).some((c) => c.type === "discard" || c.type === "var_pattern"),
     );
     if (!fallback) return { hasFallback: false, throwsInFallback: false };
     return { hasFallback: true, throwsInFallback: hasNodeType(fallback, "throw_expression") };
   }
-  const fallback = arms.find((section) => section.namedChildren.some((child) => child.type === "default_switch_label"));
+  const fallback = arms.find((section) =>
+    section.children.some((child) => child.type === "default" || child.type === "default_switch_label"),
+  );
   if (!fallback) return { hasFallback: false, throwsInFallback: false };
   return { hasFallback: true, throwsInFallback: hasNodeType(fallback, "throw_statement") };
 }
@@ -191,7 +205,7 @@ function evaluateFileSwitches({ relPath, source, lines, tree }, enumsByName, key
   astWalk(tree.rootNode, (node) => {
     if (node.type !== "switch_expression" && node.type !== "switch_statement") return;
     const arms = armNodesOfSwitch(node);
-    const matchedEnums = extractMatchedEnumsFromArms(arms, source, enumsByName);
+    const matchedEnums = extractMatchedEnumsFromArms(node, arms, source, enumsByName);
     if (matchedEnums.size !== 1) return;
 
     const [[enumName, seenMembers]] = [...matchedEnums.entries()];
