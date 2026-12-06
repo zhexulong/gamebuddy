@@ -14,7 +14,13 @@ import {
   visibleActionsFromModCatalog,
 } from "./action-registry.js";
 import { MODEL_STOP_REASON_CODE } from "./event-pump.js";
-import { type ExpressionTurnGate, noteExpressionGateToolResult, silentEndingEndsTurn } from "./expression-turn-gate.js";
+import {
+  type ExpressionTurnGate,
+  MAX_SILENT_TURN_REFUSALS,
+  noteExpressionGateToolResult,
+  noteSilentTurnRefusal,
+  silentEndingEndsTurn,
+} from "./expression-turn-gate.js";
 import { composeWorldState, unchangedWorldAnswer } from "./fact-brief.js";
 import type { StardewBridgeConnection } from "./game-connection.js";
 import type { IntegrationDispatchAdmission } from "./game-integration-adapter.js";
@@ -902,6 +908,16 @@ export const SILENT_TURN_CLOSED = "silent_turn_closed";
  */
 export const SILENT_TURN_OWES_THE_PLAYER = "silent_turn_owes_the_player";
 
+/**
+ * The answer it gives when the same turn has been refused too often: the refusal ends the turn instead of repeating.
+ *
+ * <p>
+ * Its own code, because the artifacts must be able to tell "she stayed quiet" from "the tool said not yet" from "the tool
+ * stopped asking" - the three are different facts about a turn and only the third one is bounded.
+ * </p>
+ */
+export const SILENT_TURN_REFUSED_TOO_OFTEN = "silent_turn_refused_too_often";
+
 /** Read-only tools always expose facts exactly as supplied by the Mod. */
 export function createStardewObservationTools(
   integration: StardewBridgeConnection & Partial<NavigationReadIntegration>,
@@ -1398,15 +1414,42 @@ export function createStardewObservationTools(
       execute: async () => {
         // THE OPENER DECIDES, and the answer says which case this is: measured 396fd97f, this returned `terminate: true` on
         // a turn the player had just opened, and the opening reply was never spoken.
-        if (!silentEndingEndsTurn(expressionTurnGate))
+        if (!silentEndingEndsTurn(expressionTurnGate)) {
+          // AND THE REFUSAL SAYS HOW TO CONVERGE. `silent_turn_owes_the_player` alone is a code, not an instruction: the
+          // model read it as "wait" and asked again 210 times in one run. The sentence names the way out, and after
+          // `MAX_SILENT_TURN_REFUSALS` the tool ends the turn itself so the question cannot be asked forever.
+          const breaker = noteSilentTurnRefusal(expressionTurnGate);
+          if (breaker)
+            return {
+              content: [
+                {
+                  type: "text" as const,
+                  text:
+                    `${SILENT_TURN_REFUSED_TOO_OFTEN}: this turn was refused ${String(MAX_SILENT_TURN_REFUSALS)} times - the player ` +
+                    "opened it and is owed a line, and asking again will not change that. The turn ends here; answer in plain " +
+                    "text next time instead of calling this tool.",
+                },
+              ],
+              details: { closed: false, breaker: true, reasonCode: SILENT_TURN_REFUSED_TOO_OFTEN },
+              terminate: true,
+            };
           return {
-            content: [{ type: "text" as const, text: SILENT_TURN_OWES_THE_PLAYER }],
-            details: { closed: false, reasonCode: SILENT_TURN_OWES_THE_PLAYER },
+            content: [
+              {
+                type: "text" as const,
+                text:
+                  `${SILENT_TURN_OWES_THE_PLAYER}: the player opened this turn and has not been answered, so it cannot end ` +
+                  "yet. Answer in plain text (no tool call) and stop, or finish the work you started - calling this tool " +
+                  "again gets this same answer.",
+              },
+            ],
+            details: { closed: false, breaker: false, reasonCode: SILENT_TURN_OWES_THE_PLAYER },
             terminate: false,
           };
+        }
         return {
           content: [{ type: "text" as const, text: SILENT_TURN_CLOSED }],
-          details: { closed: true, reasonCode: SILENT_TURN_CLOSED },
+          details: { closed: true, breaker: false, reasonCode: SILENT_TURN_CLOSED },
           terminate: true,
         };
       },

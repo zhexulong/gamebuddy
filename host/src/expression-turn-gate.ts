@@ -27,7 +27,22 @@ import { EXPRESSION_ONLY_ACTION_IDS, isExpressionOnlyAction, STARDEW_ACTION_TOOL
 export type ExpressionTurnGate = {
   worldOpened: boolean;
   consecutiveExpressionCalls?: number;
+  /** How many times this turn `stardew_yield_turn` has been refused. Turn-scoped like the rest of the gate. */
+  silentTurnRefusals?: number;
 };
+
+/**
+ * HOW MANY TIMES ONE TURN MAY BE REFUSED BEFORE THE TOOL STOPS ASKING.
+ *
+ * <p>
+ * A refusal that only says "not yet" is a question the model can only ask again, and it did: `multiplayer-loop-cf5a22e4`
+ * called `stardew_yield_turn` 210 times in one run, each answered `silent_turn_owes_the_player` with `terminate: false` - about
+ * 400 seconds and 18.3M cache-read tokens spent asking the same wall the same question. The refusal is still right (a turn
+ * the player opened is owed an answer); what it must not be is unbounded. At this count the tool ends the turn itself and
+ * says so, which is a fact the artifacts can count.
+ * </p>
+ */
+export const MAX_SILENT_TURN_REFUSALS = 3;
 
 /** The gate before any turn has bound it. Closed, so a tool that runs outside a turn can never end one. */
 export function createExpressionTurnGate(): ExpressionTurnGate {
@@ -45,6 +60,23 @@ export function resetExpressionTurnGate(gate: ExpressionTurnGate, worldOpened = 
   if (Object.isFrozen(gate)) return;
   gate.worldOpened = worldOpened;
   setConsecutiveExpressionCalls(gate, 0);
+  if (Object.isExtensible(gate) || Object.hasOwn(gate, "silentTurnRefusals")) gate.silentTurnRefusals = 0;
+}
+
+/**
+ * Record one refusal of the silent-ending tool and say whether the turn has now been refused too often.
+ *
+ * <p>
+ * The count lives on the gate because the gate is the one object both ending tools already receive and the turn boundary
+ * already resets - so "this turn" means what it means everywhere else here, and a new turn starts the count at zero without
+ * a second reset path to keep in step.
+ * </p>
+ */
+export function noteSilentTurnRefusal(gate: ExpressionTurnGate | undefined): boolean {
+  if (gate === undefined) return false;
+  const next = (gate.silentTurnRefusals ?? 0) + 1;
+  if (!Object.isFrozen(gate)) gate.silentTurnRefusals = next;
+  return next >= MAX_SILENT_TURN_REFUSALS;
 }
 
 /** Whether this action's result may carry the early-termination hint for the turn currently bound to the gate. */

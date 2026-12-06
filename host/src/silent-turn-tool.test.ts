@@ -236,7 +236,10 @@ test("a_player_opened_turn_is_never_silenced: the tool answers without the hint 
   const line = `turns examined 1 · opener ${turn.opener} · terminated ${String(turn.terminated)} · bridge requests 0`;
   process.stderr.write(`${line}\n`);
   assert.equal(turn.terminated, false, `${line}: a turn the player opened must stay open until she speaks`);
-  assert.equal(turn.resultText, SILENT_TURN_OWES_THE_PLAYER, `${line}: and the answer names the reason`);
+  // THE CODE LEADS AND THE WAY OUT FOLLOWS. The bare code was read as "wait" and asked again 210 times in `cf5a22e4`; the
+  // sentence now names the code and the only two ways to converge.
+  assert.match(turn.resultText, new RegExp(`^${SILENT_TURN_OWES_THE_PLAYER}:`, "u"), `${line}: and the answer leads with the reason`);
+  assert.match(turn.resultText, /Answer in plain text/u, `${line}: and says how to converge instead of asking again`);
   assert.equal(turn.continued, true, `${line}: so the loop asks her again rather than ending the turn`);
   // WHAT IS PRESENTED COMES FROM THE MODEL, NOT FROM THIS TOOL: the refusal text is a tool result for her to read, so the
   // answer may never be read out to the player - and the turn staying open is what lets her say the line she owes.
