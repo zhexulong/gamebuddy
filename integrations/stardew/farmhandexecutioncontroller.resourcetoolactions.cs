@@ -2158,9 +2158,20 @@ internal static partial class ToolActionEvidence
         + $";tool_restored={restoredCategory}";
 
     /// <summary>
-    /// One receipt detail from a key list and its values, in the LIST's order: the list is the contract, so a key that
-    /// has no value fails here instead of reaching the wire as a half-built detail.
+    /// One receipt detail from a key list and its values, in the LIST's order.
+    ///
+    /// <para>
+    /// A KEY WITH NO VALUE IS OMITTED, WHICH IS A DIFFERENT STATEMENT FROM A KEY WITHOUT A VALUE BEING WRONG. The list is
+    /// the contract's vocabulary - what this action may say - and some of those fields are by-products that only exist on
+    /// one branch: `tool_restored` is written when the tool really was put back, and the hand keeps the hoe when the swing
+    /// worked. Throwing on the absent key made "this action does not have that fact this time" impossible to express, and
+    /// that landed as `KeyNotFoundException` in the first attempt at leaving the tool in hand.
+    /// </para>
+    /// <para>
+    /// A key that HAS a value always appears, in the list's order, so the list still decides the detail's shape and a
+    /// half-built detail cannot reach the wire: only keys the producer deliberately did not write can be missing.
+    /// </para>
     /// </summary>
     internal static string Compose(IReadOnlyList<string> keys, IReadOnlyDictionary<string, string> values) =>
-        string.Join(";", keys.Select(key => $"{key}={values[key]}"));
+        string.Join(";", keys.Where(values.ContainsKey).Select(key => $"{key}={values[key]}"));
 }

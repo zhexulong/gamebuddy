@@ -381,22 +381,17 @@ public sealed class DeclaredToolSelectionTests
         values["stamina_after"] = "98";
         values["stamina_delta"] = "-2";
         values["expected_stamina_cost"] = "2";
-        // A run that has not restored yet cannot mint the receipt: the key has no value until the finally writes it.
-        bool restored;
-        try
-        {
-            _ = ToolActionEvidence.Compose(ToolActionEvidence.BreakRockSource, values);
-            restored = true;
-        }
-        catch (KeyNotFoundException)
-        {
-            restored = false;
-        }
-        restored.Should().BeFalse("the restore fact cannot be claimed before the restore has run");
+        // A run that has not restored yet cannot mint the receipt's RESTORE line: the key has no value until the finally
+        // writes it, and a key the producer did not write is omitted rather than thrown on. The omission IS the
+        // statement - "this action does not have that fact this time" - and the hand that keeps the hoe needs it.
+        string beforeTheRestore = ToolActionEvidence.Compose(ToolActionEvidence.BreakRockSource, values);
+        beforeTheRestore.Should().NotContain("tool_restored=", "the restore fact cannot be claimed before the restore has run");
+        beforeTheRestore.Should().Contain("tool_selected=pickaxe", "every key the producer DID write still appears");
 
         values["tool_restored"] = "axe";
         ToolActionEvidence.Compose(ToolActionEvidence.BreakRockSource, values).Should().Be(
-            "target=rock_01;tool=pickaxe;tool_selected=pickaxe;slot=3;tool_before=axe;slot_before=0;qualified_item_id=(O)2;durability_before=1;durability_after=removed;removed=true;stamina_before=100;stamina_after=98;stamina_delta=-2;expected_stamina_cost=2;tool_restored=axe");
+            "target=rock_01;tool=pickaxe;tool_selected=pickaxe;slot=3;tool_before=axe;slot_before=0;qualified_item_id=(O)2;durability_before=1;durability_after=removed;removed=true;stamina_before=100;stamina_after=98;stamina_delta=-2;expected_stamina_cost=2;tool_restored=axe",
+            "the list still decides the order, and the key it names last is last");
     }
 
     [Fact]
