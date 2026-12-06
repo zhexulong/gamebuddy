@@ -565,7 +565,7 @@ function declaredReasonCodes(files: readonly string[]): readonly string[] {
   const codes = new Set<string>();
   for (const file of files) {
     for (const match of readFileSync(file, "utf8").matchAll(
-      /(?:internal|public|private) const string \w*Reason\w* = "([a-z][a-z0-9_]{2,})";/gu,
+      /(?:internal|public|private) const string \w*(?:ReasonCode|RefusalCode)\w* = "([a-z][a-z0-9_]{2,})";/gu,
     ))
       if (match[1] !== undefined) codes.add(match[1]);
   }
