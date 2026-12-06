@@ -32,6 +32,9 @@ import { deployedModuleVerdict } from "./lib/deployed-module-identity.mjs";
 import { parsePairedDaysOption } from "./lib/paired-companion-multiday.mjs";
 import { cleanOutputLines } from "./lib/subprocess-output.mjs";
 import { armGateProfiles, parseDriverResult } from "./run-stardew-multiplayer-gate.mjs";
+import { formatTimeAttribution, timeAttribution } from "./lib/live-run-time-attribution.mjs";
+import { auditToolRefusals } from "../gates/data/check-live-run-tool-refusals.mjs";
+import { auditGameThreadCost } from "../gates/data/check-live-run-game-thread-cost.mjs";
 
 const REPOSITORY_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const DRIVER = join(REPOSITORY_ROOT, "tools", "run-stardew-shared-world-action.ps1");
@@ -683,6 +686,11 @@ export async function main(argv) {
   // THE MOD'S OWN AUTHORITY LINES ARE PART OF THE VERDICT. Read here, beside the report, so a node that fell into
   // `RecoveryRequired` mid-run cannot be invisible behind a day report that only knows how many tiles were sown.
   report.runtimeAuthority = readRuntimeAuthority(readCapturedModLog(traceRoot));
+  // THE TIME BILL, PRINTED EVERY RUN. Four readings, each from the artifact that owns it, so a run that burned minutes in
+  // refusals or in the game's frames cannot read as "day 1: 25/60" and nothing else (measured `multiplayer-loop-cf5a22e4`:
+  // ~400 s of refusals and 151.9 s of main-thread time, invisible in that run's own report).
+  report.timeAttribution = buildTimeAttribution(runRoot, traceRoot);
+  for (const line of formatTimeAttribution(report.timeAttribution)) print(`TIME ${line}`);
   if (state === "passed" && report.runtimeAuthority.verdict === "failed") {
     report.state = "failed";
     report.reasonCode = `runtime_recovery_required:${String(report.runtimeAuthority.terminalRejectedByAuthority)}`;
@@ -755,6 +763,53 @@ export async function main(argv) {
  */
 function countAuthorityLines(text) {
   return (text.match(/\[GameBuddy-authority\]/g) ?? []).length;
+}
+
+/**
+ * The run's own timeline as events, or [] when it wrote none. A line that will not parse is skipped rather than failing the
+ * report: the timeline is written while the run is going, and a torn last line is the normal shape of a killed run.
+ */
+function readTimelineEvents(traceRoot) {
+  const path = join(traceRoot, "timeline.jsonl");
+  if (!existsSync(path)) return [];
+  try {
+    return readFileSync(path, "utf8")
+      .split(/\r?\n/u)
+      .filter(Boolean)
+      .flatMap((line) => {
+        try {
+          return [JSON.parse(line)];
+        } catch {
+          return [];
+        }
+      });
+  } catch {
+    return [];
+  }
+}
+
+/** The four readings the run's report owes its reader, each from its own artifact. */
+function buildTimeAttribution(runRoot, traceRoot) {
+  const events = readTimelineEvents(traceRoot);
+  const receiptTimesMs = events
+    .filter((event) => event?.type === "execution_receipt" && typeof event.atMs === "number")
+    .map((event) => event.atMs);
+  const refusals = (() => {
+    try {
+      return auditToolRefusals({ root: join(runRoot, "runtime-root") });
+    } catch {
+      return null;
+    }
+  })();
+  const mainThread = (() => {
+    try {
+      const reading = auditGameThreadCost({ root: traceRoot });
+      return reading.verdict === "not_measured" || reading.verdict === "unreadable" ? null : reading;
+    } catch {
+      return null;
+    }
+  })();
+  return timeAttribution({ events, receiptTimesMs, refusals, mainThread });
 }
 
 /** The Mod log this run captured, as text, or "" when it captured none. */
