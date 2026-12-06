@@ -24,6 +24,7 @@
  * Exit 0 passed, 1 failed, 2 blocked (no readable receipts), 3 unmeasured.
  */
 import { existsSync, readdirSync, readFileSync } from "node:fs";
+import { join } from "node:path";
 
 import { litterRouteCheck } from "./live-run-litter-route.mjs";
 
@@ -132,6 +133,7 @@ export function readToolLoop(runDir) {
       // accepted on `type=Litter;tile=48,12;item=(O)294`, which the refusal-only population could not see.
       receipts.filter((receipt) => receipt.detail !== null),
     ),
+    dayTaskStartedCheck(readDayReports(runDir)),
   ];
   return Object.freeze({ receipts: receipts.length, refusals, streak: worst, checks });
 }
@@ -236,6 +238,98 @@ export function planReadingCheck(counted) {
         : `${String(counted.withoutReads)} refusal(s) of ${String(counted.refusals)} reached the model with no record of what the ` +
           "script read, so the model has to guess which family its loop missed",
   });
+}
+
+/**
+ * A DAY THE COMPANION NEVER BEGAN IS NOT A DAY SHE TRIED AND LOST.
+ *
+ * The paired runner's day report already says which of the task's actions were attempted and which were never attempted,
+ * but it says it in one prose `detail`. `multiplayer-loop-40154cce` day 2 (`a_fish_from_the_water`) read
+ * `attempted move_to_tile, enter_exit, water_crop, refill_watering_can · never attempted … fish_here` with
+ * `refusedReceipts: []` and `limitingFactors: []`: nothing refused her, she simply spent the day on the previous day's
+ * work. Buried in prose, that is indistinguishable from a task that was tried and missed; as a named check it is the one
+ * fact a reader needs first.
+ */
+export function dayTaskStartedCheck(reports) {
+  if (reports === null || reports.length === 0)
+    return Object.freeze({
+      id: "a_day_task_is_at_least_begun",
+      status: "unmeasured",
+      reading: "no day reports",
+      detail: "this run wrote no day_report, so no day can be asked whether it was begun",
+    });
+  // BEGUN IS COMPUTED HERE, from the day's OWN expected actions: a check must not depend on the reader having agreed with
+  // it, or the two spellings drift exactly the way the day report's prose did.
+  const begun = (entry) =>
+    entry.begun === true ||
+    entry.accepted === true ||
+    entry.expected.some((action) => entry.attempted.includes(action));
+  const neverStarted = reports.filter((entry) => entry.accepted !== true && !begun(entry));
+  return Object.freeze({
+    id: "a_day_task_is_at_least_begun",
+    status: neverStarted.length === 0 ? "passed" : "failed",
+    reading: `day reports examined ${String(reports.length)} · never begun ${String(neverStarted.length)}`,
+    detail:
+      neverStarted.length === 0
+        ? "every day that was not achieved still put at least one of its task's actions into the world"
+        : neverStarted
+            .map((entry) => `${String(entry.taskId ?? "?")}: expected=${entry.expected.join(",") || "?"} attempted=${entry.attempted.join(",") || "none"}`)
+            .join(" · "),
+  });
+}
+
+/** The day reports of a run, with the task's actions split into attempted and never attempted. */
+export function readDayReports(runDir) {
+  const path = join(runDir, "trace", "timeline.jsonl");
+  if (!existsSync(path)) return null;
+  const reports = [];
+  for (const line of readFileSync(path, "utf8").split(/\r?\n/u)) {
+    if (line.trim().length === 0) continue;
+    let event;
+    try {
+      event = JSON.parse(line);
+    } catch {
+      continue;
+    }
+    if (event?.type !== "day_report") continue;
+    const detail = event.payload?.purpose?.detail;
+    if (typeof detail !== "string") continue;
+    const attempt = detail
+      .split("\u00b7")
+      .map((part) => part.trim())
+      .find((part) => part.startsWith("attempted "));
+    const never = detail
+      .split("\u00b7")
+      .map((part) => part.trim())
+      .find((part) => part.startsWith("never attempted "));
+    const listed = (part) =>
+      part === undefined
+        ? []
+        : part
+            .replace(/^(never )?attempted /u, "")
+            .split(",")
+            .map((name) => name.trim())
+            .filter((name) => name.length > 0);
+    reports.push(
+      Object.freeze({
+        dayOf: event.payload?.dayOf ?? null,
+        taskId: event.payload?.purpose?.taskId ?? event.payload?.taskId ?? null,
+        accepted: event.payload?.accepted,
+        expected: Object.freeze(Array.isArray(event.payload?.expectedActions) ? event.payload.expectedActions : []),
+        attempted: Object.freeze(listed(attempt)),
+        neverAttempted: Object.freeze(listed(never)),
+        // BEGUN means one of the TASK's own actions reached the world. What she did instead of the task (`water_crop` on
+        // a fishing day) is not evidence of starting it, and a run that reports `attempted` without that distinction
+        // reads as a day she tried.
+        begun:
+          event.payload?.accepted === true ||
+          (Array.isArray(event.payload?.expectedActions)
+            ? event.payload.expectedActions.some((action) => listed(attempt).includes(action))
+            : listed(attempt).length > 0),
+      }),
+    );
+  }
+  return reports;
 }
 
 const option = (name) => {

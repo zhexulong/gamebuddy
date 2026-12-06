@@ -182,3 +182,38 @@ test("an empty-plan refusal that names no collection is the one the gate fails o
     rmSync(dir, { recursive: true, force: true });
   }
 });
+
+test("a day whose task was never begun is named, and a day that put one of its actions into the world passes", async () => {
+  const { dayTaskStartedCheck } = await import("./check-live-run-tool-loop.mjs");
+  const report = (taskId, expected, attempted, accepted = false) => ({
+    dayOf: 1,
+    taskId,
+    accepted,
+    expected,
+    attempted,
+    neverAttempted: expected.filter((action) => !attempted.includes(action)),
+  });
+
+  // `multiplayer-loop-40154cce` day 2, word for word: the task asked for `fish_here` and she spent the day watering the
+  // previous day's strip. `refusedReceipts` and `limitingFactors` were both empty - nothing refused her.
+  const fishingDay = report(
+    "a_fish_from_the_water",
+    ["fish_here"],
+    ["move_to_tile", "enter_exit", "water_crop", "refill_watering_can"],
+  );
+  const failed = dayTaskStartedCheck([report("clear_and_plant_long_patch", ["till_soil"], ["till_soil", "plant_seed"]), fishingDay]);
+  assert.equal(failed.status, "failed");
+  assert.match(failed.detail, /a_fish_from_the_water: expected=fish_here/u);
+  assert.match(failed.detail, /attempted=move_to_tile/u);
+
+  // The other direction: one of the task's OWN actions reached the world, so the day was begun even though it was not
+  // achieved - a day she tried and lost is a different defect from a day she never started.
+  const begun = dayTaskStartedCheck([report("a_fish_from_the_water", ["fish_here"], ["fish_here"])]);
+  assert.equal(begun.status, "passed");
+
+  // And an achieved day is begun by definition, whatever the attempt list says.
+  assert.equal(dayTaskStartedCheck([report("a_fish_from_the_water", ["fish_here"], [], true)]).status, "passed");
+
+  // No day reports at all is unmeasured, never a green pass.
+  assert.equal(dayTaskStartedCheck([]).status, "unmeasured");
+});
