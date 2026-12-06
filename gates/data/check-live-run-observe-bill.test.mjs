@@ -4,6 +4,11 @@
 // observe-per-plan 0.49`; and the directions below: a 700 ms dispatch red, 5,000 ordinary dispatches red on the family
 // total alone, both halves measured green, no trace and no session file `not_measured` twice over, a cost measured while
 // the ratio is unmeasured, a trace from another launch refused by name, observing with no plan a failure.
+// red-proof: inject the suite below writes each violating input and asserts the code the gate then prints: a trace whose
+// one dispatch costs 700 ms -> `observe_dispatch_over_one_frame`; 5,000 dispatches of 15 ms ->
+// `observe_family_over_the_run_budget`; 27 observe calls and no plan -> `observing_without_a_plan`; six over two plans ->
+// `observe_per_plan_over_the_ceiling`; a trace another launch wrote -> `no_trace_started_inside_this_run_s_window`;
+// a run root with neither artifact -> `not_measured` on both halves, with two reasons
 // source-invariant: the fixture traces are written in the Mod's own Chrome-trace shape (`traceEvents[]`, `dur` in
 // microseconds, `args.type` naming the dispatch family) and the fixture sessions in the Host's own JSONL shape (one
 // record per line, `{type: "message", message: {role, content[]}}`), so what this test drives is the shape each producer
