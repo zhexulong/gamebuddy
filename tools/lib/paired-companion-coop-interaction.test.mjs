@@ -4,6 +4,7 @@ import {
   awaitS1ArrivalOrCompletion,
   buildRichCoopTimeline,
   createSpeechDeliveryLedger,
+  deliverScheduledCoopPrompts,
   renameWithWindowsRetry,
   scaffoldDeliveryRefusal,
   summarizeSpeechDelivery,
@@ -194,4 +195,41 @@ test("a scaffold line that never arrived is named, and a complete delivery is no
     "the step that was dropped is the one the message names",
   );
   assert.equal(scaffoldDeliveryRefusal({}), null, "no ledger is not a dropped line");
+});
+
+test("a scaffold line nobody answers is named on the timeline, and does not end the run", async () => {
+  // MY OWN MISTAKE, LOCKED IN. `32a3fc219` made a dropped scaffold line throw, and the next live round
+  // (`multiplayer-loop-fe0821e8`) died seven minutes into a healthy day on
+  // `scaffold_line_not_delivered:coop_live_interrupt_d1` - every future round would have died the same way. Ending the
+  // run does not measure the missing condition; it makes nothing measured. The drop belongs on the timeline, named.
+  const events = [];
+  const outcome = await deliverScheduledCoopPrompts({
+    dayOf: 1,
+    hhmm: 1_345,
+    armedSet: new Set(["coop_casual_chat_d1"]),
+    askCompanion: async () => null,
+    timeline: (event) => events.push(event),
+    startedAtMs: 0,
+    now: () => 1_000,
+  });
+  assert.deepEqual(outcome.dropped, ["coop_live_interrupt_d1"], "the step that got no reply is the one named");
+  assert.equal(outcome.refusal, "scaffold_line_not_delivered:coop_live_interrupt_d1");
+  const missed = events.filter((event) => event.type === "coop_prompt_missed");
+  assert.equal(missed.length, 1, "one missed reading, and no throw");
+  assert.equal(missed[0].payload.id, "coop_live_interrupt_d1");
+  assert.equal(events.filter((event) => event.payload?.arrived === false).length, 1, "the ask itself is still recorded as unanswered");
+
+  const answered = [];
+  const ok = await deliverScheduledCoopPrompts({
+    dayOf: 1,
+    hhmm: 1_345,
+    armedSet: new Set(["coop_casual_chat_d1"]),
+    askCompanion: async () => ({ turns: [{ text: "好" }] }),
+    timeline: (event) => answered.push(event),
+    startedAtMs: 0,
+    now: () => 1_000,
+  });
+  assert.deepEqual(ok.dropped, [], "a delivered line is not a drop");
+  assert.equal(ok.refusal, null);
+  assert.equal(answered[0].payload.arrived, true);
 });
