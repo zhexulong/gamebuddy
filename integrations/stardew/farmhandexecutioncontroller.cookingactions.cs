@@ -261,6 +261,49 @@ internal sealed partial class ExecutionManager
     }
 
     /// <summary>
+    /// Which lines of a recipe the bag is short of, as `(O)334x5/1` (wanted x required / held) joined by commas.
+    ///
+    /// <para>
+    /// The engine's own <see cref="CraftingRecipe.recipeList"/> is the authority for what the recipe needs, and the
+    /// farmer's inventory is the authority for what she holds; nothing here restates either. Measured
+    /// `multiplayer-loop-59547c67`: seven `craft_item:craft_ingredients_missing` refusals whose detail carried only
+    /// `ingredient_count=4`, so the answer said how many lines the recipe has and never which one she lacked - there was no
+    /// step to take between two identical refusals.
+    /// </para>
+    /// </summary>
+    internal static string DescribeMissingIngredients(CraftingRecipe recipe)
+    {
+        Dictionary<string, int> held = new(StringComparer.Ordinal);
+        foreach (Item item in Game1.player.Items)
+        {
+            if (item is null) continue;
+            held.TryGetValue(item.QualifiedItemId, out int already);
+            held[item.QualifiedItemId] = already + item.Stack;
+        }
+        return DescribeMissing(recipe.recipeList, held);
+    }
+
+    /// <summary>
+    /// The rule itself, over any requirement and any bag, so the words are provable without loading game content - the
+    /// same split <see cref="TryResolveRecipeIdentity"/> uses for the identity rule.
+    /// </summary>
+    internal static string DescribeMissing(
+        IReadOnlyDictionary<string, int> required,
+        IReadOnlyDictionary<string, int> held)
+    {
+        List<string> missing = new();
+        foreach (KeyValuePair<string, int> line in required)
+        {
+            held.TryGetValue(line.Key, out int inBag);
+            if (inBag >= line.Value) continue;
+            missing.Add($"{line.Key}x{line.Value}/{inBag}");
+        }
+        // Every line held and the recipe still refused would be a contradiction in the engine, not a shortfall; saying
+        // `none` keeps that visible instead of printing an empty field that reads like a formatting bug.
+        return missing.Count == 0 ? "none" : string.Join(",", missing);
+    }
+
+    /// <summary>
     /// The identity rule itself, over any live recipe-key set. Split out so the
     /// exact/alias/ambiguous/unknown semantics are provable without loading game
     /// content or mutating the static recipe table.

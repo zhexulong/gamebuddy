@@ -70,7 +70,16 @@ internal sealed partial class ExecutionManager
         if (!string.Equals(recipe.name, recipeId, StringComparison.Ordinal))
             return this.RememberTerminal(requestId, executionId, ExecutionState.Rejected, "craft_recipe_unknown", $"recipe={recipeId}");
         if (!recipe.doesFarmerHaveIngredientsInInventory())
-            return this.RememberTerminal(requestId, executionId, ExecutionState.Rejected, "craft_ingredients_missing", $"recipe={recipeId};ingredient_count={recipe.recipeList.Count}");
+            // WHICH ONE, NOT HOW MANY. `ingredient_count=4` says the recipe has four lines and nothing about which of them
+            // she is short of, so the answer could not be acted on: measured `multiplayer-loop-59547c67`, seven
+            // `craft_item:craft_ingredients_missing` refusals with the same count in every answer, and no step she could
+            // take between them. Each short line is named with what it wants and what the bag holds.
+            return this.RememberTerminal(
+                requestId,
+                executionId,
+                ExecutionState.Rejected,
+                "craft_ingredients_missing",
+                $"recipe={recipeId};ingredient_count={recipe.recipeList.Count};missing={DescribeMissingIngredients(recipe)}");
 
         Item crafted = recipe.createItem();
         if (crafted is null || crafted.Stack < 1 || string.IsNullOrWhiteSpace(crafted.QualifiedItemId))
