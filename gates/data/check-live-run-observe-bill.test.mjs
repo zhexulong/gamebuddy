@@ -173,8 +173,9 @@ test("a run whose trace is read and whose sessions are counted prints both bills
   assert.equal(reading.plans, 1);
   assert.equal(
     readingLine(reading),
-    "failed · examined 4 observe calls · total 881ms · p90 700.7ms · max 700.7ms · observe-per-plan 2.00",
+    "failed · examined 4 observe calls · total 881ms · p90 700.7ms · max 700.7ms · observe-per-plan 2.00 · rebuilds-per-look 2.0",
   );
+  assert.equal(reading.rebuilds.verdict, "passed", "two rebuilds per look is inside the pump's ceiling");
   assert.deepEqual(reading.alternatives, {
     stardew_look_up: 1,
     stardew_interaction_catalog: 1,
@@ -209,7 +210,11 @@ test("the three zeroes are told apart, and a measured half is still printed besi
   assert.equal(costOnly.verdict, "not_measured");
   assert.equal(costOnly.cost.verdict, "passed");
   assert.match(readingLine(costOnly), /^not_measured · examined 2 observe calls · total 12ms/u);
-  assert.match(readingLine(costOnly), /observe-per-plan not_measured$/u);
+  assert.match(
+    readingLine(costOnly),
+    /observe-per-plan not_measured · rebuilds-per-look no_session_file_under_this_run_root$/u,
+    "no session record is not \"nobody looked\" - who looked is unknown",
+  );
 
   // Sessions and no trace at all: the ratio is graded and the cost says nothing was measured.
   const ratioOnly = auditObserveBill({
@@ -217,7 +222,7 @@ test("the three zeroes are told apart, and a measured half is still printed besi
   });
   assert.equal(ratioOnly.verdict, "not_measured");
   assert.equal(ratioOnly.ratio.verdict, "passed");
-  assert.match(readingLine(ratioOnly), /observe-per-plan 1\.00$/u);
+  assert.match(readingLine(ratioOnly), /observe-per-plan 1\.00 · rebuilds-per-look no_mod_trace_this_run_named$/u);
 });
 
 test("a trace another launch wrote is refused by name rather than charged to this run", () => {

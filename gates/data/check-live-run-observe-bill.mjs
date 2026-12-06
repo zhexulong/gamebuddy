@@ -112,6 +112,13 @@ export const ALTERNATIVE_TOOLS = Object.freeze([
 /** HOW MANY `stardew_observe` calls one submitted plan may cost: one look per plan is preparation, two is looking instead. */
 export const OBSERVE_PER_PLAN_CEILING = 1;
 
+/**
+ * HOW MANY SNAPSHOT REBUILDS ONE LOOK MAY COST. She looks roughly once a minute; the plan's pump looks about once a second,
+ * and every look rebuilds the whole snapshot on the game thread. Measured `43288935`: 2,167 rebuilds for 27 looks, ~80 per
+ * look. Eight leaves room for the fixture's own reads and a handful of re-reads around an action, and blocks the pump.
+ */
+export const REBUILDS_PER_LOOK_CEILING = 8;
+
 /** The two ceilings this gate grades, both the game-thread gate's own: one frame, and 60 s across the run. */
 export const OBSERVE_FRAME_CEILING_MS = FRAME_BUDGET_MS;
 export const OBSERVE_FAMILY_BUDGET_MS = TOTAL_BUDGET_MS;
@@ -383,6 +390,42 @@ export function observePerPlan({ observe, plan, ceiling = OBSERVE_PER_PLAN_CEILI
   });
 }
 
+/**
+ * WHO BUYS THE SNAPSHOTS: one rebuild per look she actually takes, or many.
+ *
+ * <p>
+ * MEASURED `multiplayer-loop-43288935`: 2,167 `observe_request` dispatches costing 130 s of the game's main thread against
+ * 27 `stardew_observe` calls - about 80 rebuilds per look. The model is not the buyer; the Host's pump is, and every one of
+ * its looks runs `CreateBridgeSnapshot()` in full. A run with rebuilds and no look at all is the same defect with nobody to
+ * bill, so it is named separately rather than divided by zero.
+ * </p>
+ */
+export function rebuildsPerLook({ dispatches, observe, ceiling = REBUILDS_PER_LOOK_CEILING, sessionsRead = true }) {
+  if (dispatches === null)
+    return Object.freeze({ verdict: "not_measured", ratio: null, reason: `${NO_TRACE_NAMED}: no dispatch count to divide` });
+  // NO SESSION FILE IS NOT "NOBODY LOOKED": the run may have looked and not recorded it, and a failure invented from a
+  // missing record is the same lie as a pass invented from one.
+  if (!sessionsRead)
+    return Object.freeze({ verdict: "not_measured", ratio: null, reason: `${NO_SESSION_FILE}: who looked is unknown` });
+  if (observe === 0)
+    return dispatches === 0
+      ? Object.freeze({ verdict: "not_measured", ratio: null, reason: `${NOTHING_ASKED}: 0 rebuilds, 0 looks` })
+      : Object.freeze({
+          verdict: "failed",
+          ratio: null,
+          reason: `rebuilding_for_nobody: ${String(dispatches)} rebuild(s), 0 ${OBSERVE_TOOL} call(s)`,
+        });
+  const ratio = dispatches / observe;
+  return Object.freeze({
+    verdict: ratio > ceiling ? "failed" : "passed",
+    ratio,
+    reason:
+      ratio > ceiling
+        ? `rebuilds_per_look_over_the_ceiling: ${ratio.toFixed(1)} of ${String(ceiling)} (${String(dispatches)} rebuild(s) for ${String(observe)} look(s) - the pump pays, not the model)`
+        : `${ratio.toFixed(1)} rebuild(s) per look (${String(dispatches)} for ${String(observe)})`,
+  });
+}
+
 /** The two bills of one finished run, each with its own verdict, plus the verdict over both. */
 export function auditObserveBill({ root, traceDirectory = null }) {
   const traced = modTraces({ root, traceDirectory });
@@ -398,6 +441,7 @@ export function auditObserveBill({ root, traceDirectory = null }) {
   const halves = [
     ["observe_cost", cost],
     ["observe_per_plan", ratio],
+    ["rebuilds_per_look", rebuildsPerLook({ dispatches: cost.examined, observe, sessionsRead: files.length > 0 })],
   ];
   const failed = halves.filter(([, half]) => half.verdict === "failed");
   const unreadable = halves.filter(([, half]) => half.verdict === "unreadable");
@@ -408,6 +452,7 @@ export function auditObserveBill({ root, traceDirectory = null }) {
     verdict,
     cost,
     ratio,
+    rebuilds: halves[2][1],
     observeCalls: observe,
     plans: plan,
     alternatives: Object.freeze(
@@ -437,7 +482,10 @@ export function readingLine(reading) {
     `${reading.verdict} · examined ${measured ? String(reading.cost.examined) : "not_measured"} observe calls` +
     ` · total ${measured ? `${String(Math.round(reading.cost.totalMs))}ms` : "not_measured"}` +
     ` · p90 ${cost(reading.cost.p90Ms)} · max ${cost(reading.cost.maxMs)}` +
-    ` · observe-per-plan ${ratio}`
+    ` · observe-per-plan ${ratio}` +
+    ` · rebuilds-per-look ${
+      reading.rebuilds.ratio === null ? reading.rebuilds.reason.split(":")[0] : reading.rebuilds.ratio.toFixed(1)
+    }`
   );
 }
 
@@ -493,8 +541,23 @@ if (process.argv[1]?.endsWith("check-live-run-observe-bill.mjs")) {
     const tooOften = observePerPlan({ observe: 6, plan: 2 });
     const prepared = observePerPlan({ observe: 2, plan: 4 });
     const nothingAsked = observePerPlan({ observe: 0, plan: 0 });
+    // ONE LOOK, EIGHTY REBUILDS: the pump's bill, measured `43288935` as 2,167 dispatches for 27 looks.
+    const pumpPays = rebuildsPerLook({ dispatches: 2_167, observe: 27 });
+    const oneLookOneRebuild = rebuildsPerLook({ dispatches: 27, observe: 27 });
+    const forNobody = rebuildsPerLook({ dispatches: 40, observe: 0 });
+    const unreadable = rebuildsPerLook({ dispatches: null, observe: 5 });
     const empty = auditObserveBill({ root: "" });
     const checks = [
+      [
+        "eighty rebuilds per look is red, and it names the pump",
+        pumpPays.verdict === "failed" && pumpPays.reason.startsWith("rebuilds_per_look_over_the_ceiling"),
+      ],
+      ["one rebuild per look is inside the ceiling", oneLookOneRebuild.verdict === "passed" && oneLookOneRebuild.ratio === 1],
+      [
+        "rebuilds with no look at all name who pays",
+        forNobody.verdict === "failed" && forNobody.reason.startsWith("rebuilding_for_nobody"),
+      ],
+      ["no trace is not a pass", unreadable.verdict === "not_measured"],
       [
         "a dispatch over one frame is red, naming the frames it cost",
         overOneFrame.verdict === "failed" &&
@@ -525,11 +588,12 @@ if (process.argv[1]?.endsWith("check-live-run-observe-bill.mjs")) {
       ["two observes over four plans is preparing, not looking", prepared.verdict === "passed"],
       ["nothing asked and nothing planned measured nothing", nothingAsked.verdict === "not_measured"],
       [
-        "a run root with neither trace nor session file is not_measured twice over",
+        "a run root with neither trace nor session file is not_measured on all three readings",
         empty.verdict === "not_measured" &&
           empty.cost.verdict === "not_measured" &&
           empty.ratio.verdict === "not_measured" &&
-          readingLine(empty).endsWith("observe-per-plan not_measured"),
+          empty.rebuilds.verdict === "not_measured" &&
+          readingLine(empty).endsWith("rebuilds-per-look no_mod_trace_this_run_named"),
       ],
       ["frames are the game's own frame, not a second budget", framesOf(16.7) === 1 && framesOf(33.4) === 2],
     ];
