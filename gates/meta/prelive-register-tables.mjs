@@ -85,6 +85,12 @@ export const REASON_CLASSES = Object.freeze({
  */
 export const EXEMPTIONS = Object.freeze([
   {
+    path: "gates/stardew/check-stardew-catalog-references.mjs",
+    reason:
+      "elsewhere: runs on every push through `pnpm check:stardew-catalog-references` (ci.yml) and reads our own source with no game folder, so it belongs with the offline runner gates rather than the prelive rung. Population is derived both ways - every `HarmonyEngineTargetCatalog.<Name>` reference outside the catalog files, against every member those files declare - and a miss is named with its file and line · measured HEAD `6e3e82ec3`: `failed · 4 member(s)` (ShippingMenuOkClicked, LevelUpMenuCurrentSkill, LevelUpMenuCurrentLevel, ResolveField), the same four the compiler rejected in that tree",
+    runsIn: "pnpm check:stardew-catalog-references",
+  },
+  {
     path: "gates/stardew/check-stardew-verb-seams.mjs",
     reason:
       "elsewhere: runs on every push through `pnpm check:stardew-verb-seams --fail-on-unruled`, which reads the item ids " +

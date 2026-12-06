@@ -112,6 +112,8 @@
     "check:stardew-discovery-collection-coverage": "node gates/stardew/check-stardew-discovery-collection-coverage.mjs",
     "check:stardew-crop-row-derivation": "node gates/stardew/check-stardew-crop-row-derivation.mjs",
     "check:stardew-verb-seams": "node gates/stardew/check-stardew-verb-seams.mjs --fail-on-unruled",
+    "check:stardew-catalog-references": "node gates/stardew/check-stardew-catalog-references.mjs",
+    "test:stardew-catalog-references": "node --test gates/stardew/check-stardew-catalog-references.test.mjs",
     "test:stardew-verb-seams": "node --test gates/stardew/check-stardew-verb-seams.test.mjs",
     "check:stardew-discovery-exclusions": "node gates/stardew/check-stardew-discovery-exclusions.mjs",
     "check:stardew-execution-terminal-uniqueness": "node gates/stardew/check-stardew-execution-terminal-uniqueness.mjs",

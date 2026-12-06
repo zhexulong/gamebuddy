@@ -576,6 +576,11 @@ export const GATES_WITHOUT_FALSIFIER = Object.freeze([
       "observe dispatches, 151.9 s of main thread, and 33 observe calls the run's report never mentioned",
   },
   {
+    gate: "check-stardew-catalog-references.mjs",
+    reason:
+      "reads our own C# source - every `HarmonyEngineTargetCatalog.<Name>` a call site names and every member the catalog files declare - so it declares a source-invariant with an expiry (delete it once CI compiles the Mod on a hosted runner) and prints one `examined …` line rather than a report. Its falsifier is `gates/stardew/check-stardew-catalog-references.test.mjs` (`test:stardew-catalog-references`): the table's rows and its resolvers both count as declarations, a declared name is not reported, an undeclared one is reported with its file and line, and the gate runs on this tree",
+  },
+  {
     gate: "check-stardew-verb-seams.mjs",
     reason:
       "reads the decompiled `Object.cs` (`ref/external/StardewValleyDecompiled/**`, a generated tree the default run does " +

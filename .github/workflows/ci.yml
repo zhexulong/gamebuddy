@@ -597,6 +597,11 @@ jobs:
       - run: pnpm audit:stardew-native-local-runner-contract
       - run: pnpm test:stardew-native-local-runner-contract
       - run: pnpm test:stardew-native-local-runner-fixture-contract
+      # The Mod is only compiled when a licensed game path is configured, so a commit that breaks its own build is
+      # green on a hosted runner - measured `6e3e82ec3`, where five `CS0117`s made HEAD unbuildable. This gate reads the
+      # two declaration halves and names a caller whose catalog member the catalog does not declare.
+      - run: pnpm check:stardew-catalog-references
+      - run: pnpm test:stardew-catalog-references
       # The discovery-coverage gate: a `Discover*` function that publishes some of a location's
       # entities but never reads the collection they are stored in. Two live defects had this exact
       # shape (mine stones in `objects` versus a `terrainFeatures`-only scan; furniture in
