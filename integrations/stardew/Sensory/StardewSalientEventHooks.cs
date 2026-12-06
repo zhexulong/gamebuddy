@@ -51,6 +51,9 @@ internal sealed class StardewSalientEventHooks : IDisposable
     private bool passOutPublished;
     private int lastEmittedTotalDays;
 
+    /// <summary>The field's own account of the night, read as the day passes and published when the next one starts.</summary>
+    private readonly CropFieldLedger cropFieldLedger = new();
+
     /// <summary>
     /// Publishes `night_ended_pass_out` when the clock reaches the engine's pass-out threshold, and backfills
     /// `day_started` once per calendar day if the session was not attached yet on SMAPI's DayStarted (or skipped on a client crossing).
@@ -118,13 +121,84 @@ internal sealed class StardewSalientEventHooks : IDisposable
         long observedTick = Game1.ticks;
         string gameTime = (Game1.timeOfDay >= 0 ? Game1.timeOfDay : 600).ToString("D4");
         this.TryEmitDayStarted(totalDays, observedTick, gameTime);
+        this.TryEmitCropFieldLedger(totalDays, observedTick, gameTime);
     }
 
     public void OnTimeChanged(object? sender, TimeChangedEventArgs e)
     {
         int totalDays = Game1.Date?.TotalDays ?? 1;
         long observedTick = Game1.ticks;
+        // THE LAST READING BEFORE THE NIGHT IS THE FIELD THE NIGHT STARTS FROM, so the census is taken while the day
+        // passes rather than reconstructed at dawn: crops sown after the last reading would otherwise be invisible to the
+        // account, and the day that sowed them is exactly the day whose shortfall matters.
+        this.ObserveCropField(totalDays);
         this.TryEmitTimeMilestone(totalDays, e.NewTime, observedTick, CompanionAsleep());
+    }
+
+    /// <summary>The wire kind of the field's account: ONE per day, keyed on the day it belongs to.</summary>
+    internal const string CropFieldLedgerKind = "crop_field_ledger";
+
+    /// <summary>The event id carries the day the account belongs to, so a replay of the same day start is the same fact.</summary>
+    internal static string CropFieldLedgerEventId(int endedDay) => $"crop_field_ledger_day_{endedDay}";
+
+    /// <summary>
+    /// Publishes the night's account of the field: how many crops it took, how many of those the engine's own crow is
+    /// standing on, and how many it cannot name.
+    ///
+    /// <para>
+    /// OWNER APPROVAL, recorded here because this is the fact's own declaration: approved 2026-12-06 for
+    /// `design/tasks/active/stardew-engine-projection-and-field-coherence-plan.md` Task 3, one per-day deduplicated fact,
+    /// no snapshot key, no `Critters` layer, nothing over `SendMessage`. The snapshot is a CLOSED key set on the Host
+    /// (`SNAPSHOT_KEYS` + `hasOnlyKeys`, `host/src/protocol.ts:4879`), so a new reading of the world that no Host member
+    /// knows belongs on this channel or not at all - and a bounded per-day fact is what the day it describes needs.
+    /// </para>
+    ///
+    /// <para>
+    /// NOTHING IS READ FROM HER ACTIONS HERE. The numbers are the location's own tile counts (<see cref="CropFieldLedger"/>),
+    /// never a count of what she did, which is the Host's half of the comparison and stays there.
+    /// </para>
+    /// </summary>
+    internal bool TryEmitCropFieldLedger(int totalDays, long observedTick, string gameTime)
+    {
+        BridgeSession? session = this.sessionProvider();
+        if (session is null)
+        {
+            this.monitor?.Log("GameBuddy salient event CropFieldLedger skipped: bridge session unavailable.", LogLevel.Trace);
+            return false;
+        }
+
+        if (Game1.getFarm() is not { } farm)
+        {
+            this.monitor?.Log("GameBuddy salient event CropFieldLedger skipped: the farm is not loaded.", LogLevel.Trace);
+            return false;
+        }
+
+        // ONE ACCOUNT PER DAY: the ledger answers null for a day whose night it already accounted for, so a second day
+        // start (a reconnect, a repeated hook) cannot publish the same loss twice.
+        if (this.cropFieldLedger.Reckon(farm, totalDays) is not { } reckoning) return false;
+        string eventId = CropFieldLedgerEventId(reckoning.Day);
+        var fact = new BridgeWorldFact(
+            eventId,
+            eventId,
+            CropFieldLedgerKind,
+            observedTick,
+            gameTime,
+            session.CurrentRevision,
+            reckoning.PayloadJson,
+            eventId);
+
+        if (!session.TryCreateWorldFactEvent(fact))
+        {
+            this.monitor?.Log($"GameBuddy salient event CropFieldLedger delivery unavailable: eventId={eventId}.", LogLevel.Trace);
+            return false;
+        }
+
+        return true;
+    }
+
+    private void ObserveCropField(int totalDays)
+    {
+        if (Game1.getFarm() is { } farm) this.cropFieldLedger.Observe(farm, totalDays);
     }
 
     /// <summary>
