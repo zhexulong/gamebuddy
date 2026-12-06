@@ -5,11 +5,13 @@ import test from "node:test";
 
 import { planBatchAnswer, type PlanAnswerNode } from "../program-status-wait.js";
 import {
+  PLAN_BAILOUT_LOCAL_SAME_CAUSE_COUNT,
   PLAN_BAILOUT_TERMINAL_PREFIX,
   applyPlanBailout,
   planBailoutCause,
   planBailoutRows,
   planBailoutUnexecuted,
+  type PlanBailoutRow,
 } from "./plan-bailout.js";
 
 /**
@@ -452,4 +454,27 @@ test("a spent reserve answers the plan's next step the same way, so two of them 
   assert.ok(cause !== null, "the plan stops instead of swinging a third time");
   assert.equal(cause.reasonCode, "insufficient_stamina");
   assert.equal(cause.nodeId, "n01", "the first refusal is still the root cause");
+});
+
+test("a_local_cause_never_stops_a_plan_at_two_and_does_at_the_gate_s_ceiling", () => {
+  // `multiplayer-loop-dfa64643` at 191.752–191.760 s: three `sweep_scythe` steps at (47,14), (47,15), (47,16), each answered
+  // `sweep_target_not_scythe_work:none`. `local` must not bail out at two - a fact about one tile says nothing about the next -
+  // but a plan may not answer the same local fact forever, and this run's own gate reported the longest same-way streak at 6
+  // against a ceiling of 5.
+  const rowsFor = (count: number): PlanBailoutRow[] =>
+    Array.from({ length: count }, (_, index) => ({
+      nodeId: `n${String(index)}`,
+      actionId: "sweep_scythe",
+      state: "refused",
+      nodeAttempt: 1,
+      admissionAttempt: 1,
+      reasonCode: "sweep_target_not_scythe_work:none",
+    }));
+  assert.equal(planBailoutCause(rowsFor(2)), null, "two local answers are two tiles, not a loop");
+  assert.equal(planBailoutCause(rowsFor(4)), null, `below the ceiling of ${String(PLAN_BAILOUT_LOCAL_SAME_CAUSE_COUNT)}`);
+  const atCeiling = planBailoutCause(rowsFor(PLAN_BAILOUT_LOCAL_SAME_CAUSE_COUNT));
+  assert.ok(atCeiling !== null, "at the ceiling the plan stops");
+  assert.equal(atCeiling.blocker, "local");
+  assert.equal(atCeiling.reasonCode, "sweep_target_not_scythe_work:none", "the family the counter keyed on, whole");
+  assert.equal(atCeiling.count, PLAN_BAILOUT_LOCAL_SAME_CAUSE_COUNT);
 });

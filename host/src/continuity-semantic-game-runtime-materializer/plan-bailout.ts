@@ -69,6 +69,24 @@ export const PLAN_BAILING_BLOCKER_CLASSES: readonly RefusalBlockerClass[] = Obje
 export const PLAN_BAILOUT_SAME_CAUSE_COUNT = 2;
 
 /**
+ * How many times one `local` cause may answer before the plan stops anyway.
+ *
+ * <p>
+ * `local` is not a BAILING class and must not become one: a `soil_not_diggable:occupied` on one tile says nothing about the
+ * next, and stopping on the second would abandon a plan that is working its way across a strip. But a plan is also not
+ * allowed to answer the same `local` fact forever, and it did: measured `multiplayer-loop-dfa64643` at 191.752–191.760 s, three
+ * `sweep_scythe` steps at (47,14), (47,15) and (47,16) each answered `sweep_target_not_scythe_work:none`, and the run's own
+ * `check-live-run-tool-loop` reported the longest same-way streak at 6 against a ceiling of 5.
+ * </p>
+ *
+ * <p>
+ * THE NUMBER IS THE GATE'S CEILING, not a second opinion: a run may not exceed the count its own gate calls a loop, and the
+ * two layers agree by construction rather than by an exception list.
+ * </p>
+ */
+export const PLAN_BAILOUT_LOCAL_SAME_CAUSE_COUNT = 5;
+
+/**
  * The states in which a step PROVED it changed the world, so the count starts again.
  *
  * The same pair `fact-brief.ts` reads a chore from: a `partially_succeeded` pass worked some of its rows, and that is
@@ -148,6 +166,9 @@ export function planCauseFamily(reasonCode: string): string {
 export function planBailoutCause(rows: readonly PlanBailoutRow[]): PlanBailoutCause | null {
   let current: Readonly<{ reasonCode: string; blocker: RefusalBlockerClass; nodeId: string; count: number }> | null =
     null;
+  // The `local` population is counted ACROSS the plan, not consecutively: five tiles answering the same local fact is the
+  // shape the ceiling is for, and a step that worked between them does not make the sixth answer a new question.
+  const localCounts = new Map<string, number>();
   for (const row of rows) {
     if (PROVEN_EFFECT_STATES.has(row.state)) {
       current = null;
@@ -155,6 +176,14 @@ export function planBailoutCause(rows: readonly PlanBailoutRow[]): PlanBailoutCa
     }
     if (typeof row.reasonCode !== "string" || row.reasonCode.length === 0) continue;
     const blocker = refusalBlockerClass(row.reasonCode);
+    if (blocker === "local") {
+      const reasonCode = planCauseFamily(row.reasonCode);
+      const count = (localCounts.get(reasonCode) ?? 0) + 1;
+      localCounts.set(reasonCode, count);
+      if (count >= PLAN_BAILOUT_LOCAL_SAME_CAUSE_COUNT)
+        return Object.freeze({ reasonCode, blocker, nodeId: row.nodeId, count });
+      continue;
+    }
     if (blocker === null || !PLAN_BAILING_BLOCKER_CLASSES.includes(blocker)) continue;
     const reasonCode = planCauseFamily(row.reasonCode);
     if (current !== null && current.reasonCode === reasonCode && current.blocker === blocker) {
