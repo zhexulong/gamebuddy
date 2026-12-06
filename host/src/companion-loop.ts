@@ -16,6 +16,7 @@ import {
 import {
   EXPRESSION_ONLY_TOOL_NAMES,
   type ExpressionTurnGate,
+  openExpressionTurnGateAfterAnswer,
   resetExpressionTurnGate,
 } from "./expression-turn-gate.js";
 import {
@@ -711,6 +712,11 @@ export class CompanionLoop {
           );
         if (assistantFacts.hasText) {
           producedText = true;
+          // THE DEBT IS PAID HERE. A player-opened turn binds the silent-ending gate closed because it is owed a line; once
+          // she has produced one, staying quiet is allowed. Without this the refusal was permanent for the rest of the
+          // turn and the model asked again - `multiplayer-loop-cf5a22e4`, 210 calls in one run.
+          if (this.#activeOpener !== undefined && this.#expressionTurnGate !== undefined)
+            openExpressionTurnGateAfterAnswer(this.#expressionTurnGate);
           // The text paths with no projection attached (a reduced adapter, or a turn that carried no presentation
           // source) never see a delta, so the message's own record is where `speaking` is published for them.
           noteTextArriving();

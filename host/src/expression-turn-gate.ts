@@ -64,6 +64,26 @@ export function resetExpressionTurnGate(gate: ExpressionTurnGate, worldOpened = 
 }
 
 /**
+ * Open the gate once the turn's own answer has been produced.
+ *
+ * <p>
+ * A turn the PLAYER opened binds the gate CLOSED, because it is owed a line. That debt is paid the moment she produces
+ * text - and nothing used to notice: `multiplayer-loop-cf5a22e4` answered the player, then asked to stay quiet and was
+ * refused, 210 times across the run. The gate is the one object both ending tools read, so paying the debt here is what
+ * makes the refusal stop being permanent for the rest of the turn.
+ * </p>
+ *
+ * <p>
+ * ONE DIRECTION ONLY: this opens the gate and never closes it. A turn that was allowed to end does not become forbidden
+ * by a later message.
+ * </p>
+ */
+export function openExpressionTurnGateAfterAnswer(gate: ExpressionTurnGate | undefined): void {
+  if (gate === undefined || Object.isFrozen(gate)) return;
+  gate.worldOpened = true;
+}
+
+/**
  * Record one refusal of the silent-ending tool and say whether the turn has now been refused too often.
  *
  * <p>
