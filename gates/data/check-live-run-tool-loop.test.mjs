@@ -7,6 +7,7 @@ import test from "node:test";
 
 import {
   REPEAT_CEILING,
+  boughtSeedAndSowedNothingCheck,
   countPlanRefusals,
   longestRepeatStreak,
   planReadingCheck,
@@ -272,4 +273,40 @@ test("a_day_that_ran_out_of_seed_and_bought_none_is_named_by_its_own_arithmetic"
   );
   assert.equal(noArithmetic.status, "not_measured");
   assert.equal(ranOutOfSeedCheck(null, []).status, "not_measured");
+});
+
+/** A day's own arithmetic, as the gate's reader builds it from a `day_report`'s limits. */
+function dayReport({ dayOf, unsown, sown, bought, held, accepted = false }) {
+  const ledger = `seed_ledger:(O)472:sown=${String(sown)};bought=${String(bought)};left=${String(held)}`;
+  return {
+    dayOf,
+    accepted,
+    unsown,
+    sown,
+    heldSeed: held,
+    seedLedgersBought: bought > 0 ? 1 : 0,
+    seedLedgersLeftZero: held === 0 ? 1 : 0,
+    limits: unsown > 0 ? [ledger, `tilled_not_sown:${String(unsown)}`] : [ledger],
+  };
+}
+
+test("a day that bought seed and sowed none is red, and it names what she held", () => {
+  // MEASURED `multiplayer-loop-6a7277a4` day 1: tilled 60, bought 35, held 50, sown 0.
+  const reading = boughtSeedAndSowedNothingCheck([dayReport({ dayOf: 1, unsown: 60, sown: 0, bought: 35, held: 50 })]);
+  assert.equal(reading.status, "failed");
+  assert.match(reading.reading, /held 50/u);
+  assert.match(reading.reading, /sown 0/u);
+});
+
+test("a day that bought seed and sowed some of it took the step", () => {
+  assert.equal(boughtSeedAndSowedNothingCheck([dayReport({ dayOf: 1, unsown: 4, sown: 56, bought: 35, held: 0 })]).status, "passed");
+});
+
+test("a day that bought nothing is the other question's, and an achieved day is nobody's", () => {
+  assert.equal(boughtSeedAndSowedNothingCheck([dayReport({ dayOf: 1, unsown: 35, sown: 25, bought: 0, held: 0 })]).status, "not_measured");
+  assert.equal(
+    boughtSeedAndSowedNothingCheck([dayReport({ dayOf: 1, unsown: 0, sown: 60, bought: 35, held: 0, accepted: true })]).status,
+    "not_measured",
+  );
+  assert.equal(boughtSeedAndSowedNothingCheck(null).status, "not_measured");
 });

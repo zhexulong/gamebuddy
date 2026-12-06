@@ -147,6 +147,7 @@ export function readToolLoop(runDir) {
       })(),
     ),
     ranOutOfSeedCheck(readDayReports(runDir), receipts),
+    boughtSeedAndSowedNothingCheck(readDayReports(runDir)),
   ];
   return Object.freeze({ receipts: receipts.length, refusals, streak: worst, checks });
 }
@@ -349,6 +350,19 @@ export function readDayReports(runDir) {
         seedLedgersLeftZero: (event.payload?.purpose?.limitingFactors ?? []).filter(
           (factor) => typeof factor === "string" && factor.startsWith("seed_ledger:") && factor.includes("left=0"),
         ).length,
+        // A DAY THAT BOUGHT AND STILL SOWED NOTHING: `multiplayer-loop-6a7277a4` day 1 tilled 60, bought 35, held 50 and
+        // sowed 0. The ledger says `bought=35;left=50` and the count says `sown 0`, and no gate read the pair.
+        seedLedgersBought: (event.payload?.purpose?.limitingFactors ?? []).filter(
+          (factor) =>
+            typeof factor === "string" && factor.startsWith("seed_ledger:") && !/(?:^|;)bought=0(?:;|$)/u.test(factor),
+        ).length,
+        heldSeed: (() => {
+          const held = (event.payload?.purpose?.limitingFactors ?? [])
+            .filter((factor) => typeof factor === "string" && factor.startsWith("seed_ledger:"))
+            .map((factor) => Number(/(?:^|;)left=(\d+)/u.exec(factor)?.[1] ?? 0));
+          return held.length === 0 ? null : held.reduce((sum, count) => sum + count, 0);
+        })(),
+        sown: typeof event.payload?.purpose?.patchSownTiles === "number" ? event.payload.purpose.patchSownTiles : null,
         // BEGUN means one of the TASK's own actions reached the world. What she did instead of the task (`water_crop` on
         // a fishing day) is not evidence of starting it, and a run that reports `attempted` without that distinction
         // reads as a day she tried.
@@ -418,6 +432,49 @@ export function ranOutOfSeedCheck(reports, receipts) {
     status: "failed",
     reading: `day ${String(worst.dayOf)} · unsown ${String(worst.unsown)} · seed ledgers at zero ${String(worst.seedLedgersLeftZero)} · shop_purchase 0`,
     detail: `day ${String(worst.dayOf)} left ${String(worst.unsown)} tilled tiles unsown with no seed held and never bought any: the seeds are bought at a shop the world publishes, so a day that ends here stopped rather than ran out`,
+  });
+}
+
+/**
+ * A DAY THAT BOUGHT SEED AND SOWED NONE OF IT.
+ *
+ * <p>
+ * MEASURED `multiplayer-loop-6a7277a4` day 1: `0/60 tiles … (sown 0, tilled 60 …)`, `seed_ledger:(O)472:sown=0;bought=35;left=50`,
+ * `tilled_not_sown:60`, `nothing_sown`. She walked to Pierre, bought thirty-five, held fifty - and put none of them in the
+ * ground. `ranOutOfSeedCheck` answers `passed` here, because a purchase happened somewhere in the run: buying was the step
+ * it asked about, and this is the step after buying.
+ * </p>
+ *
+ * <p>
+ * WHICH DAYS THIS ASKS ABOUT: a day whose purpose was not achieved, that left tilled ground unsown, and whose ledger says
+ * it bought seed. A day that bought nothing is the other question's; a day that achieved its purpose is nobody's.
+ * </p>
+ */
+export function boughtSeedAndSowedNothingCheck(reports) {
+  const id = "a_day_that_bought_seed_sowed_some";
+  if (reports === null) return Object.freeze({ id, status: "not_measured", reading: "no day_report", detail: "this run wrote no day_report" });
+  const relevant = reports.filter(
+    (report) =>
+      report.accepted !== true && typeof report.unsown === "number" && report.unsown > 0 && (report.seedLedgersBought ?? 0) > 0,
+  );
+  if (relevant.length === 0)
+    return Object.freeze({
+      id,
+      status: "not_measured",
+      reading: "no day bought seed and left ground unsown",
+      detail: "no day reports both a seed purchase and tilled ground left unsown",
+    });
+  const empty = relevant.filter((report) => report.sown === 0);
+  if (empty.length === 0)
+    return Object.freeze({ id, status: "passed", reading: `days ${String(relevant.length)}`, detail: "every day that bought seed sowed some of it" });
+  const worst = empty[0];
+  return Object.freeze({
+    id,
+    status: "failed",
+    reading: `day ${String(worst.dayOf)} · bought · held ${String(worst.heldSeed)} · sown ${String(worst.sown)} · unsown ${String(worst.unsown)}`,
+    detail:
+      `day ${String(worst.dayOf)} bought seed, held ${String(worst.heldSeed)}, left ${String(worst.unsown)} tilled tiles unsown ` +
+      `and sowed ${String(worst.sown)}: the seeds are in the bag and the ground is ready, so the missing step is the planting.`,
   });
 }
 
