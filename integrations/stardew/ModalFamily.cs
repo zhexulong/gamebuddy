@@ -307,7 +307,11 @@ internal sealed class ModalFamily
             // it names the same fact without touching a private field.
             string levelUpDetail = modal is LevelUpMenu
                 ? $";pending_level_ups={actor.newLevels.Count}"
-                    + string.Concat(actor.newLevels.Select(entry => $";level_up={entry.X}@{entry.Y}"))
+                    // NAMED, BECAUSE `3@1` READS BOTH WAYS. `Farmer.newLevels` holds (skill, level) pairs and the pair was
+                    // published as `level_up=3@1`, which in Chinese reading order is just as easily "level 3 at skill 1" as
+                    // the truth. Measured `7773bb92`: two refusals in a row from her guessing the other way, and three turns
+                    // spent on one menu. Each half is now its own named field.
+                    + string.Concat(actor.newLevels.Select(entry => $";level_up_skill={entry.X};level_up_level={entry.Y}"))
                 : string.Empty;
             return new Dismissal.Unavailable(
                 "modal_not_dismissible",

@@ -182,9 +182,7 @@ internal sealed partial class ExecutionManager : IExecutionLedger, IDispatchExec
                         "settlement_commit_in_progress",
                         $"modal_type={modalType};dismissed=false;{closedModal};clearing=true;close_effect={closeEffect};commit_already_driven=true{modalTextDetail}",
                         this.TryCreateLocalObservation(actor));
-                MethodInfo? commit = typeof(ShippingMenu).GetMethod(
-                    "okClicked",
-                    BindingFlags.Instance | BindingFlags.NonPublic);
+                MethodInfo? commit = HarmonyEngineTargetCatalog.Resolve(HarmonyEngineTargetCatalog.ShippingMenuOkClicked);
                 if (commit is null)
                     return this.RememberTerminal(
                         request.RequestId,
@@ -483,8 +481,8 @@ internal sealed partial class ExecutionManager : IExecutionLedger, IDispatchExec
     /// </summary>
     private static (int Skill, int Level)? ReadLevelUpMenuPair(LevelUpMenu menu)
     {
-        FieldInfo? skillField = typeof(LevelUpMenu).GetField("currentSkill", BindingFlags.Instance | BindingFlags.NonPublic);
-        FieldInfo? levelField = typeof(LevelUpMenu).GetField("currentLevel", BindingFlags.Instance | BindingFlags.NonPublic);
+        FieldInfo? skillField = HarmonyEngineTargetCatalog.ResolveField(HarmonyEngineTargetCatalog.LevelUpMenuCurrentSkill);
+        FieldInfo? levelField = HarmonyEngineTargetCatalog.ResolveField(HarmonyEngineTargetCatalog.LevelUpMenuCurrentLevel);
         if (skillField?.GetValue(menu) is not int skill || levelField?.GetValue(menu) is not int level)
             return null;
         return (skill, level);
@@ -574,7 +572,7 @@ internal sealed partial class ExecutionManager : IExecutionLedger, IDispatchExec
                 executionId,
                 ExecutionState.Rejected,
                 "level_up_expected_pair_mismatch",
-                "expected_pair=missing");
+                "expected_skill=missing;expected_level=missing");
 
         if (ReadLevelUpMenuPair(menu) is not { } menuPair)
             return this.RememberTerminal(
@@ -591,7 +589,7 @@ internal sealed partial class ExecutionManager : IExecutionLedger, IDispatchExec
                 executionId,
                 ExecutionState.Rejected,
                 "level_up_pair_readings_disagree",
-                $"menu_pair={menuPair.Skill}@{menuPair.Level};new_levels_head={(pendingHead is Point pending ? $"{pending.X}@{pending.Y}" : "none")}");
+                $"menu_skill={menuPair.Skill};menu_level={menuPair.Level};new_levels_head={(pendingHead is Point pending ? $"skill={pending.X};level={pending.Y}" : "none")}");
 
         if (menuPair.Skill != expectedSkillValue || menuPair.Level != expectedLevelValue)
             return this.RememberTerminal(
@@ -599,7 +597,7 @@ internal sealed partial class ExecutionManager : IExecutionLedger, IDispatchExec
                 executionId,
                 ExecutionState.Rejected,
                 "level_up_expected_pair_mismatch",
-                $"menu_pair={menuPair.Skill}@{menuPair.Level};expected_pair={expectedSkillValue}@{expectedLevelValue}");
+                $"menu_skill={menuPair.Skill};menu_level={menuPair.Level};expected_skill={expectedSkillValue};expected_level={expectedLevelValue}");
 
         bool isProfession = menu.isProfessionChooser;
         if (isProfession && choice == "confirm")

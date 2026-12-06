@@ -108,7 +108,7 @@ public sealed class ModalFamilyReceiptEquivalenceTests
         ["dismiss/question_without_keys"] = new Published("Rejected", "modal_not_dismissible", "modal_type=DialogueBox;question=true;answer_it=answer_dialogue;response_keys=", "offered_keys=none", "<null>", 1, false),
         ["dismiss/shop"] = new Published("Rejected", "modal_not_dismissible", "modal_type=ShopMenu;menu_is_a_shop=true;shop_purchase_opens_its_own=true", "menu_is_a_shop:shop_purchase_opens_its_own", "<null>", 1, false),
         ["dismiss/unaudited_menu"] = new Published("Rejected", "modal_not_dismissible", "modal_type=GameMenuStub;dismissible=false", "<null>", "<null>", 1, false),
-        ["dismiss/unaudited_level_up"] = new Published("Rejected", "modal_not_dismissible", "modal_type=LevelUpMenu;dismissible=false;pending_level_ups=1;level_up=0@1", "<null>", "<null>", 1, false),
+        ["dismiss/unaudited_level_up"] = new Published("Rejected", "modal_not_dismissible", "modal_type=LevelUpMenu;dismissible=false;pending_level_ups=1;level_up_skill=0;level_up_level=1", "<null>", "<null>", 1, false),
         ["dismiss/shipping_commit"] = new Published("Uncertain", "dismiss_modal_native_exception", "modal_type=ShippingMenu;native_dispatched=false;native_exception=TargetInvocationException", "<null>", "<null>", 1, false),
         ["dismiss/shipping_commit_in_progress"] = new Published("Succeeded", "settlement_commit_in_progress", "modal_type=ShippingMenu;dismissed=false;closed_modal_type=ShippingMenu;owned_by=none;clearing=true;close_effect=engine_shipping_commit;commit_already_driven=true", "<null>", "<null>", 2, false),
         ["dismiss/no_bound_actor"] = new Published("Rejected", "world_not_ready", "<null>", "<null>", "<null>", 1, false),
@@ -126,9 +126,9 @@ public sealed class ModalFamilyReceiptEquivalenceTests
         // settlement and the node failed for it. "Nothing is asking" is the outcome, and the refusal keeps only the
         // wrong-menu case, which always names the menu it found.
         ["levelup/no_level_up_menu"] = new Published("Succeeded", "nothing_to_answer", "modal=none", "<null>", "<null>", 1, false),
-        ["levelup/expected_pair_missing"] = new Published("Rejected", "level_up_expected_pair_mismatch", "expected_pair=missing", "<null>", "<null>", 1, false),
-        ["levelup/readings_disagree"] = new Published("Rejected", "level_up_pair_readings_disagree", "menu_pair=0@1;new_levels_head=none", "<null>", "<null>", 1, false),
-        ["levelup/expected_pair_mismatch"] = new Published("Rejected", "level_up_expected_pair_mismatch", "menu_pair=0@1;expected_pair=7@9", "<null>", "<null>", 1, false),
+        ["levelup/expected_pair_missing"] = new Published("Rejected", "level_up_expected_pair_mismatch", "expected_skill=missing;expected_level=missing", "<null>", "<null>", 1, false),
+        ["levelup/readings_disagree"] = new Published("Rejected", "level_up_pair_readings_disagree", "menu_skill=0;menu_level=1;new_levels_head=none", "<null>", "<null>", 1, false),
+        ["levelup/expected_pair_mismatch"] = new Published("Rejected", "level_up_expected_pair_mismatch", "menu_skill=0;menu_level=1;expected_skill=7;expected_level=9", "<null>", "<null>", 1, false),
         ["levelup/profession_choice_required"] = new Published("Rejected", "profession_choice_required", "skill=0;level=1", "<null>", "<null>", 1, false),
         ["levelup/invalid_choice"] = new Published("Rejected", "invalid_choice_for_ordinary_level", "skill=0;level=1;choice=branch_a", "<null>", "<null>", 1, false),
     };
