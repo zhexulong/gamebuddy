@@ -565,9 +565,8 @@ test("a transport failure the classifier does not name settles the capsule into 
  */
 test("a refused push is retried instead of being deduplicated away", async () => {
   const adapter = eventHarness();
-  const order: string[] = [];
-  const harness = providerLoop(() => "rate_limited", order);
-  const service = new CompanionHostService(harness as never, adapter.events);
+  const harness = fakeLoop();
+  const service = new CompanionHostService(harness.loop as never, adapter.events);
   const accepted: string[] = [];
   const refused: string[] = [];
   let accepting = false;
@@ -576,21 +575,20 @@ test("a refused push is retried instead of being deduplicated away", async () =>
     else refused.push(status.state);
     return accepting;
   });
-  service.attachSystemNoticePresenter(async () => undefined, "en-US");
 
-  adapter.emit(snapshot(7));
+  // THE ATTACH BOUNDARY PUBLISHES ONCE (the between-turns state), and the transport refuses it.
+  service.acceptInitialFacts([snapshot(1)]);
   await new Promise<void>((resolve) => setTimeout(resolve, 20));
-  assert.ok(refused.includes("provider_error"), `the first push was refused by the transport: ${JSON.stringify(refused)}`);
-  assert.equal(accepted.length, 0, "and nothing was recorded as delivered");
+  assert.ok(refused.includes("idle"), `the attach state was refused by the transport: ${JSON.stringify(refused)}`);
+  assert.deepEqual(accepted, [], "and nothing was recorded as delivered");
 
-  // The transport comes back: the SAME state must be publishable again, because the refusal was never a publication.
+  // THE SAME STATE, WITH NO OTHER STATE IN BETWEEN. A recorded refusal would make this a no-op; a delivery that never
+  // happened leaves the recorded state older, so the retry is allowed. This is the whole property: the dedupe compares
+  // against what the PLAYER saw, not against what this class tried to say.
   accepting = true;
-  adapter.emit(snapshot(8));
+  service.acceptInitialFacts([]);
   await new Promise<void>((resolve) => setTimeout(resolve, 20));
-  assert.ok(
-    accepted.includes("provider_error"),
-    `the red line reaches the player once the transport takes it: ${JSON.stringify(accepted)}`,
-  );
+  assert.deepEqual(accepted, ["idle"], `the retry reaches the player: ${JSON.stringify(accepted)}`);
   service.close();
 });
 

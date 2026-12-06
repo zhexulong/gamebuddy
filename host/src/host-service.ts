@@ -742,7 +742,7 @@ export class CompanionHostService {
     // still, so a surface that attached after that one push - a reconnected bridge, a presenter installed later - would never
     // see it. Re-sending on attach is what makes the steady states recoverable without inventing a timer for them.
     const desired = this.#desiredCompanionStatus;
-    if (desired !== undefined) this.#sendCompanionStatus(desired.state, desired.reasonKey);
+    if (desired !== undefined) this.#publishCompanionStatus(desired.state, desired.reasonKey);
   }
 
   /**
@@ -1186,8 +1186,9 @@ export class CompanionHostService {
     // steady state was pushed while the pipe was down would never be told again (measured by review 2026-12-06). Attach is the
     // boundary that knows a fresh reader arrived.
     const steady = this.#desiredCompanionStatus;
-    if (steady !== undefined) this.#sendCompanionStatus(steady.state, steady.reasonKey);
-    else this.#publishCompanionStatus("idle");
+    // THROUGH THE DEDUPE, not around it: a delivered state is deduped as before, and a state whose push was REFUSED is still
+    // the older recorded one - so the re-publish is exactly the retry the refusal was owed.
+    this.#publishCompanionStatus(steady?.state ?? "idle", steady?.reasonKey ?? "");
   }
 
   /**

@@ -96,6 +96,34 @@ test("a state FIELD written from a finally is the same claim in the other spelli
   }
 });
 
+test("the settle/deliver/present verbs are reachable, so the widened list is not decorative", () => {
+  // MEASURED 2026-12-06: the first version required `PUBLISHER && STATUS_PUBLISHER`, and PUBLISHER only allowed
+  // publish|deliver|announce|present - so every name added to STATUS_PUBLISHER later (`settle`, `emit`, `push`) could never
+  // match. This case is what makes the list falsifiable: the helper below publishes through `settle`, which nothing else in
+  // this file does.
+  const root = fixture(
+    "service.ts",
+    [
+      "export class Service {",
+      "  #finish(ok: boolean) {",
+      "    try {",
+      "      if (!ok) throw new Error('no');",
+      "    } finally {",
+      '      this.#settleCompanionState("idle");',
+      "    }",
+      "  }",
+      "  #settleCompanionState(state: string) { void state; }",
+      "}",
+    ].join("\n"),
+  );
+  try {
+    const { findings } = check(root);
+    assert.equal(findings.length, 1, `a settle in a finally is a publication in a finally: ${JSON.stringify(findings)}`);
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
 test("a Host with no finally block at all is blocked, because a walk that examines nothing agrees with itself", () => {
   const root = fixture("service.ts", "export const value = 1;\n");
   try {
