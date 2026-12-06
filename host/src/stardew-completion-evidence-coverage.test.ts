@@ -1870,7 +1870,13 @@ for (const [actionId, fixture] of Object.entries(completionFixtures)) {
   });
 
   test(`${actionId}: every required field is load-bearing`, () => {
-    const required = fixture.requiredFields ?? fixture.fields.map(([key]) => key);
+    // A fact the contract accepts as OPTIONAL evidence cannot be load-bearing: `tool_restored` is written only when a
+    // refused use puts the actor's own tool back, and the actions that keep the tool in her hand after success
+    // (`till_soil`, `cut_weeds`, `cut_grass`, `sweep_scythe`, `water_crop`) publish no such field. Counting it here made
+    // the fixture say "required" while the contract said "may", which is the drift this file exists to catch.
+    const optionalFacts = new Set(["tool_restored"]);
+    const required =
+      fixture.requiredFields ?? fixture.fields.map(([key]) => key).filter((key) => !optionalFacts.has(key));
     const stillCompletesWith = required.filter(
       (key) =>
         completionEvidence(
@@ -1913,8 +1919,17 @@ test("till_soil: the selection half is published, and the extended key list is w
   );
   assert.equal(
     completionEvidence("till_soil", "soil_tilled", detail(shape.filter(([key]) => key !== "tool_restored"))),
+    true,
+    "a kept hoe writes no restore fact, and that is still the whole claim",
+  );
+  assert.equal(
+    completionEvidence(
+      "till_soil",
+      "soil_tilled",
+      detail(shape.map(([key, value]) => [key, key === "tool_restored" ? "axe" : value] as const)),
+    ),
     false,
-    "the restore is the half a run that died mid-action cannot report",
+    "a restore that names a tool she was not holding is a contradiction, not a detail",
   );
   assert.equal(
     completionEvidence("till_soil", "soil_tilled", detail([...shape, ["unknown", "value"]])),
@@ -2899,4 +2914,30 @@ test("round11: the same terminal with the wrong engine flag is refused, so the s
       `${settlement.reasonCode} claiming the tile was dry before the pass contradicts the settlement itself`,
     );
   }
+});
+
+test("a tool action that keeps the tool in her hand is still complete, and a restore that disagrees is not", () => {
+  // `multiplayer-loop-40154cce`, day 1: the settlement below carries every key `cut_weeds` asks for and no
+  // `tool_restored`, because the scythe stayed in her hand (`8a398bb9f`). The key list called the restore fact optional
+  // while `hasToolSelectionEvidence` still demanded it, so the run's own `day_report` counted two of these as
+  // `succeeded_receipt_without_its_own_postcondition` - a key list and its validator are two spellings of one rule.
+  const keptInHand =
+    "target=weed_9ca00025f4d23cfe;type=weed;tool=scythe;tool_selected=scythe;slot=4;tool_before=scythe;slot_before=4;" +
+    "qualified_item_id=(O)675;health_before=0;health_after=removed;swings=1;removed=true;stamina_before=270;" +
+    "stamina_after=270;stamina_delta=0;expected_stamina_cost=0";
+  const judge = (detail: string) =>
+    judgeStardewCompletionEvidence("cut_weeds", {
+      state: "succeeded",
+      reasonCode: "weeds_cut",
+      evidence: { chore: "weedTargets", detail },
+    });
+
+  assert.equal(judge(keptInHand).accepted, true, "a kept tool writes no restore fact, and that is complete");
+
+  // The other half is what keeps the field worth anything: when it IS written it must agree with what she held, so a
+  // receipt cannot claim a hand it never had.
+  assert.equal(judge(`${keptInHand};tool_restored=scythe`).accepted, true, "a restore back to the same tool agrees");
+  const disagreed = judge(`${keptInHand};tool_restored=axe`);
+  assert.equal(disagreed.accepted, false, "a restore that names another tool is refused");
+  assert.match(disagreed.refusal ?? "", /evidence_does_not_hold/u);
 });

@@ -916,6 +916,7 @@ const TILL_SOIL_EVIDENCE_KEYS = Object.freeze([
  */
 const TOOL_RESTORED_EVIDENCE_KEY = Object.freeze(["tool_restored"]);
 
+
 /**
  * WHICH HALF ANSWERED FOR THE IDENTITY A RECEIPT ACTED ON, when the producer says so.
  *
@@ -991,7 +992,6 @@ const WATER_CROP_EVIDENCE_KEYS = Object.freeze([
   "stamina_after",
   "stamina_delta",
   "expected_stamina_cost",
-  "tool_restored",
 ]);
 
 /**
@@ -1187,7 +1187,9 @@ function hasWaterCropCompletionEvidence(detail: string): boolean {
         hasStaminaConservationEvidence(evidence)
       );
     },
-    TARGET_IDENTITY_EVIDENCE_KEYS,
+    // THE CAN STAYS IN HER HAND WHEN THE TILE TOOK THE WATER (see ExecuteWaterCrop's `finally`): the restore fact is
+    // written only on the refused path, so it is accepted as evidence rather than required.
+    [...TARGET_IDENTITY_EVIDENCE_KEYS, ...TOOL_RESTORED_EVIDENCE_KEY],
   );
 }
 
@@ -2513,8 +2515,14 @@ function hasToolSelectionEvidence(evidence: Readonly<Record<string, string>>, se
     validSlot(evidence.slot) &&
     isToolSelectionBeforeValue(evidence.tool_before) &&
     validSlot(evidence.slot_before) &&
-    isToolSelectionBeforeValue(evidence.tool_restored) &&
-    evidence.tool_restored === evidence.tool_before
+    // THE RESTORE FACT IS OPTIONAL, AND WHEN IT IS THERE IT MUST AGREE. A tool action that KEEPS the tool in her hand
+    // after a successful use (`till_soil`, `cut_weeds`, `cut_grass`, `sweep_scythe`) writes no `tool_restored` at all,
+    // because it did not restore anything - `multiplayer-loop-40154cce` measured the refusal this caused: two
+    // `cut_weeds` settlements that carried every completion key came back
+    // `succeeded_receipt_without_its_own_postcondition`, and a run's own `day_report` counted them as refusals.
+    // Requiring it here made the optional key list a lie: the list said "may", this said "must".
+    (evidence.tool_restored === undefined ||
+      (isToolSelectionBeforeValue(evidence.tool_restored) && evidence.tool_restored === evidence.tool_before))
   );
 }
 

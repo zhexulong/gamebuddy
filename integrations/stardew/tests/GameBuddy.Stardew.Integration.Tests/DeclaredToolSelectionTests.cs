@@ -350,7 +350,9 @@ public sealed class DeclaredToolSelectionTests
                 .Concat(DeclaredEvidenceKeys(adapter, "const TOOL_RESTORED_EVIDENCE_KEY = Object.freeze([")),
             "the Mod may say every key it declares, and the Host requires all but the restore fact");
         ToolActionEvidence.WaterCrop.Should().BeEquivalentTo(
-            DeclaredEvidenceKeys(adapter, "const WATER_CROP_EVIDENCE_KEYS = Object.freeze(["));
+            DeclaredEvidenceKeys(adapter, "const WATER_CROP_EVIDENCE_KEYS = Object.freeze([")
+                .Concat(DeclaredEvidenceKeys(adapter, "const TOOL_RESTORED_EVIDENCE_KEY = Object.freeze([")),
+            "the Mod may say every key it declares, and the Host requires all but the restore fact");
         // The scythe sweep's arc counts and `named_moved` claim are the newest addition to this pin, and the two sides stay
         // one edit apart for the same reason: the Host recognises `scythe_sweep_cut` only against its own declared key set.
         ToolActionEvidence.SweepScythe.Should().BeEquivalentTo(
