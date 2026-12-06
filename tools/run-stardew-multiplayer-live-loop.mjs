@@ -28,6 +28,7 @@ import { fileURLToPath } from "node:url";
 import { createHash, randomUUID } from "node:crypto";
 
 import { resolveStardewFixtureRoots } from "./lib/stardew-fixture-roots.mjs";
+import { deployedModuleVerdict } from "./lib/deployed-module-identity.mjs";
 import { parsePairedDaysOption } from "./lib/paired-companion-multiday.mjs";
 import { cleanOutputLines } from "./lib/subprocess-output.mjs";
 import { armGateProfiles, parseDriverResult } from "./run-stardew-multiplayer-gate.mjs";
@@ -496,6 +497,10 @@ export async function main(argv) {
     throw new Error("multiplayer_loop_release_missing");
 
   const fixtureRoots = resolveStardewFixtureRoots({ profileRoot: request.profileRoot ?? undefined });
+
+  // THE RUN MUST MEASURE ITS OWN BUILD - see `deployedModuleVerdict`, which owns the comparison and the two codes.
+  const moduleVerdict = deployedModuleVerdict({ releaseDir: request.releaseDir, fixturesDir: fixtureRoots.fixturesDir });
+  if (moduleVerdict !== null) throw new Error(moduleVerdict);
   const artifact = await ensureFreshArtifact();
   // Self-heal the armed profiles. `armGateProfiles` reads them from `fixtureRoots.profilesDir`
   // (`<profileRoot>/stardew-profiles`), and that directory has been emptied by unrelated cleanup more than once — each
