@@ -1,3 +1,4 @@
+// red-proof: inject  a multi-clause validator collapsing 4 predicates into `"invalid_probe"` without a fault helper -> fails RED (`collapsed_validator_refusal`), and stale baseline / empty `host/src` fail or exit blocked.
 import assert from "node:assert/strict";
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
