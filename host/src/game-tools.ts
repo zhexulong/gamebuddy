@@ -2146,11 +2146,14 @@ export function createStardewActionTools(
         idempotencyKey: CALLER_REQUEST_SCHEMA,
       }),
       action: "move_to_tile",
+      // ONE LITERAL, like every other mount: `undefined` is dropped by the wire, so an unset switch is absent from the
+      // envelope rather than present-and-false. The conditional spreads this replaced forwarded the same thing and made
+      // the surface unreadable to `check-action-surface-parity` (`tool_args_unreadable:move_to_tile`).
       toArgs: (params) => ({
         x: params.x,
         y: params.y,
-        ...(params.clearPathWeeds === undefined ? {} : { clearPathWeeds: params.clearPathWeeds }),
-        ...(params.maxPathClears === undefined ? {} : { maxPathClears: params.maxPathClears }),
+        clearPathWeeds: params.clearPathWeeds,
+        maxPathClears: params.maxPathClears,
       }),
     }),
   );
