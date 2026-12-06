@@ -4,7 +4,12 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
 
-import { awaitCompanionPlacement, awaitPlacedObservation, WORLD_CATCH_UP_MS } from "./paired-companion-placement.mjs";
+import {
+  awaitCompanionPlacement,
+  awaitPlacedObservation,
+  placementAnchorsOf,
+  WORLD_CATCH_UP_MS,
+} from "./paired-companion-placement.mjs";
 
 const scratch = () => mkdtempSync(join(tmpdir(), "gb-placement-"));
 
@@ -231,29 +236,12 @@ test("a body already where the handshake put it costs one read", async () => {
   assert.equal(reads, 1);
 });
 
-test("a first frame that already disagrees names the placement, not her walk", async () => {
-  // `multiplayer-loop-40154cce`: the record confirmed (45,9) and the very first read, one poll interval later, found
-  // (53,10). Eight tiles in 250 ms is not a walk, so the record is the half that is wrong - and that is a different
-  // owner than a companion who simply left. One code for both is how this stayed unexplained for two rounds.
-  let clock = 0;
-  const result = await awaitPlacedObservation({
-    observe: async () => {
-      clock += 250;
-      return { tile: { x: 53, y: 10 } };
-    },
-    placedTile: { x: 45, y: 9 },
-    timeoutMs: 3_000,
-    now: () => clock,
-    pollMs: 250,
-  });
-  assert.equal(result.agreed, false);
-  assert.match(result.reasonCode, /^s1_placement_never_took:53,10:placed=45,9/u);
-  assert.deepEqual(result.firstObservedTile, { x: 53, y: 10 });
-  assert.equal(result.firstObservedElapsedMs, 250);
-});
 
 test("a body that agreed and then walked would have agreed on the first frame", async () => {
-  const tiles = [{ x: 45, y: 9 }, { x: 46, y: 9 }];
+  const tiles = [
+    { x: 45, y: 9 },
+    { x: 46, y: 9 },
+  ];
   let index = 0;
   const result = await awaitPlacedObservation({
     observe: async () => ({ tile: tiles[Math.min(index++, tiles.length - 1)] }),
@@ -264,4 +252,50 @@ test("a body that agreed and then walked would have agreed on the first frame", 
   });
   assert.equal(result.agreed, true, "the first read is the one that settles it");
   assert.deepEqual(result.firstObservedTile, { x: 45, y: 9 });
+});
+
+test("placementAnchorsOf parses extended machine/controlCrop/tree anchors and leaves them null when omitted", () => {
+  const base = {
+    location: "Farm",
+    cropX: 40,
+    cropY: 18,
+    cropItem: "(O)400",
+    cropItemName: "Strawberry",
+    chestX: 35,
+    chestY: 15,
+    chestId: "35:15",
+    chestItem: "(O)388",
+    chestItemName: "Wood",
+    separationMin: 8,
+    separationMax: 24,
+  };
+  const legacy = placementAnchorsOf(base);
+  assert.equal(legacy.machine, null);
+  assert.equal(legacy.controlCrop, null);
+  assert.equal(legacy.tree, null);
+
+  const extended = placementAnchorsOf({
+    ...base,
+    machineX: 43,
+    machineY: 19,
+    machineItem: "(BC)12",
+    machineItemName: "Keg",
+    controlCropX: 52,
+    controlCropY: 22,
+    controlCropItem: "(O)270",
+    controlCropItemName: "Corn",
+    treeX: 50,
+    treeY: 20,
+  });
+  assert.deepEqual(extended.machine, {
+    tile: { x: 43, y: 19 },
+    itemId: "(BC)12",
+    displayName: "Keg",
+  });
+  assert.deepEqual(extended.controlCrop, {
+    tile: { x: 52, y: 22 },
+    itemId: "(O)270",
+    displayName: "Corn",
+  });
+  assert.deepEqual(extended.tree, { x: 50, y: 20 });
 });

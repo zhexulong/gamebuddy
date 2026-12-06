@@ -48,6 +48,9 @@ export function placementAnchorsOf(record) {
   const location = readText(record?.location);
   if (crop === null || chest === null || location === null) return null;
   if (separationMinimum === null || separationMaximum === null) return null;
+  const machineTile = readTile(record?.machineX, record?.machineY);
+  const controlCropTile = readTile(record?.controlCropX, record?.controlCropY);
+  const treeTile = readTile(record?.treeX, record?.treeY);
   return Object.freeze({
     location,
     crop: Object.freeze({ tile: crop, itemId: readText(record.cropItem), displayName: readText(record.cropItemName) }),
@@ -57,6 +60,23 @@ export function placementAnchorsOf(record) {
       itemId: readText(record.chestItem),
       displayName: readText(record.chestItemName),
     }),
+    machine:
+      machineTile === null
+        ? null
+        : Object.freeze({
+            tile: machineTile,
+            itemId: readText(record.machineItem),
+            displayName: readText(record.machineItemName),
+          }),
+    controlCrop:
+      controlCropTile === null
+        ? null
+        : Object.freeze({
+            tile: controlCropTile,
+            itemId: readText(record.controlCropItem),
+            displayName: readText(record.controlCropItemName),
+          }),
+    tree: treeTile,
     separationMinimum,
     separationMaximum,
   });
@@ -236,7 +256,12 @@ export async function awaitPlacedObservation({ observe, placedTile, timeoutMs, n
       firstObserved = tile;
       firstElapsedMs = now() - startedAtMs;
     }
-    if (tile !== null && placedTile !== null && Number(tile.x) === Number(placedTile.x) && Number(tile.y) === Number(placedTile.y))
+    if (
+      tile !== null &&
+      placedTile !== null &&
+      Number(tile.x) === Number(placedTile.x) &&
+      Number(tile.y) === Number(placedTile.y)
+    )
       return Object.freeze({
         agreed: true,
         reasonCode: null,
@@ -253,13 +278,15 @@ export async function awaitPlacedObservation({ observe, placedTile, timeoutMs, n
   }
   const first = `${String(firstObserved?.x ?? "?")},${String(firstObserved?.y ?? "?")}`;
   const placed = `${String(placedTile?.x ?? "?")},${String(placedTile?.y ?? "?")}`;
-  // A FIRST FRAME THAT ALREADY DISAGREES SAYS THE PLACEMENT RECORD IS THE WRONG HALF, and a later one would have returned
-  // above as agreed, so anything reaching here never held the placed tile. Two causes, two codes.
-  const neverTook = firstElapsedMs !== null && firstElapsedMs <= pollMs;
+  // HER BODY IS HERS. A companion who is already a stride into her day is not a failed placement: the handshake that says
+  // where she was put is the Mod's own post-warp read (`placedTile` against the published tile), and re-observing the world
+  // later can only say where she has got to. `ece3acc28` split this by the runner's clock and `cf5a22e4` disproved that
+  // reading: `first=91ms` at `44,10` against a record of `45,9` is ONE diagonal tile, i.e. a walk, not a record that never
+  // took effect. The code now says what the reading is - she moved - and the caller decides what that is worth.
   return Object.freeze({
     agreed: false,
     reasonCode:
-      `${neverTook ? "s1_placement_never_took" : "s1_snapshot_disagrees_with_placement"}:${first}:placed=${placed}` +
+      `s1_placement_reported_but_she_moved:${first}:placed=${placed}` +
       `:attempts=${String(attempts)}:first=${String(firstElapsedMs ?? 0)}ms:within=${String(now() - startedAtMs)}ms`,
     snapshot: observed,
     placedTile,

@@ -25,9 +25,9 @@
  * </p>
  */
 
-/** The runner's own codes for "the world did not publish where she stands". */
+/** The runner's own codes for "the world did not hold where she stands". */
 export const S1_STAGING_UNAVAILABLE =
-  /^(?:paired_companion_world_givens_unavailable|opening_snapshot_unmeasured|s1_snapshot_disagrees_with_placement:.*|s1_placement_never_took:.*)$/u;
+  /^(?:paired_companion_world_givens_unavailable|opening_snapshot_unmeasured|s1_snapshot_disagrees_with_placement:.*|s1_placement_never_took:.*|s1_placement_reported_but_she_moved:.*)$/u;
 
 /** The staging reason this run could not get past, or null when it got past it (or failed for a reason of its own). */
 export function s1StagingGap(printed) {
