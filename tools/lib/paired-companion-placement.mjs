@@ -221,21 +221,51 @@ export async function awaitPlacedObservation({ observe, placedTile, timeoutMs, n
   const deadline = startedAtMs + Math.min(timeoutMs, WORLD_CATCH_UP_MS);
   let observed = null;
   let attempts = 0;
+  // THE FIRST FRAME IS THE ONE THAT JUDGES THE PLACEMENT. She is autonomous and refusing to move is not her obligation, so a
+  // disagreement found a moment later is her day starting rather than the handshake being wrong. Measured
+  // `multiplayer-loop-40154cce`: the record confirmed `45,9` and nine polls over 3087 ms found `53,10` every time - eight
+  // tiles she cannot have walked inside the first quarter second - and the one code could not tell that from "she strolled
+  // off", which is a different owner and a different repair.
+  let firstObserved = null;
+  let firstElapsedMs = null;
   while (attempts === 0 || now() < deadline) {
     attempts += 1;
     observed = await observe();
     const tile = observed?.tile ?? null;
+    if (firstObserved === null) {
+      firstObserved = tile;
+      firstElapsedMs = now() - startedAtMs;
+    }
     if (tile !== null && placedTile !== null && Number(tile.x) === Number(placedTile.x) && Number(tile.y) === Number(placedTile.y))
-      return Object.freeze({ agreed: true, reasonCode: null, snapshot: observed, placedTile, observedTile: tile, attempts, elapsedMs: now() - startedAtMs });
+      return Object.freeze({
+        agreed: true,
+        reasonCode: null,
+        snapshot: observed,
+        placedTile,
+        observedTile: tile,
+        firstObservedTile: firstObserved,
+        firstObservedElapsedMs: firstElapsedMs,
+        attempts,
+        elapsedMs: now() - startedAtMs,
+      });
     if (now() >= deadline) break;
     await new Promise((resolveDelay) => setTimeout(resolveDelay, pollMs));
   }
+  const first = `${String(firstObserved?.x ?? "?")},${String(firstObserved?.y ?? "?")}`;
+  const placed = `${String(placedTile?.x ?? "?")},${String(placedTile?.y ?? "?")}`;
+  // A FIRST FRAME THAT ALREADY DISAGREES SAYS THE PLACEMENT RECORD IS THE WRONG HALF, and a later one would have returned
+  // above as agreed, so anything reaching here never held the placed tile. Two causes, two codes.
+  const neverTook = firstElapsedMs !== null && firstElapsedMs <= pollMs;
   return Object.freeze({
     agreed: false,
-    reasonCode: `s1_snapshot_disagrees_with_placement:${String(observed?.tile?.x ?? "?")},${String(observed?.tile?.y ?? "?")}:placed=${String(placedTile?.x ?? "?")},${String(placedTile?.y ?? "?")}:within=${String(now() - startedAtMs)}ms`,
+    reasonCode:
+      `${neverTook ? "s1_placement_never_took" : "s1_snapshot_disagrees_with_placement"}:${first}:placed=${placed}` +
+      `:attempts=${String(attempts)}:first=${String(firstElapsedMs ?? 0)}ms:within=${String(now() - startedAtMs)}ms`,
     snapshot: observed,
     placedTile,
     observedTile: observed?.tile ?? null,
+    firstObservedTile: firstObserved,
+    firstObservedElapsedMs: firstElapsedMs,
     attempts,
     elapsedMs: now() - startedAtMs,
   });

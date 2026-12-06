@@ -230,3 +230,38 @@ test("a body already where the handshake put it costs one read", async () => {
   assert.equal(result.agreed, true);
   assert.equal(reads, 1);
 });
+
+test("a first frame that already disagrees names the placement, not her walk", async () => {
+  // `multiplayer-loop-40154cce`: the record confirmed (45,9) and the very first read, one poll interval later, found
+  // (53,10). Eight tiles in 250 ms is not a walk, so the record is the half that is wrong - and that is a different
+  // owner than a companion who simply left. One code for both is how this stayed unexplained for two rounds.
+  let clock = 0;
+  const result = await awaitPlacedObservation({
+    observe: async () => {
+      clock += 250;
+      return { tile: { x: 53, y: 10 } };
+    },
+    placedTile: { x: 45, y: 9 },
+    timeoutMs: 3_000,
+    now: () => clock,
+    pollMs: 250,
+  });
+  assert.equal(result.agreed, false);
+  assert.match(result.reasonCode, /^s1_placement_never_took:53,10:placed=45,9/u);
+  assert.deepEqual(result.firstObservedTile, { x: 53, y: 10 });
+  assert.equal(result.firstObservedElapsedMs, 250);
+});
+
+test("a body that agreed and then walked would have agreed on the first frame", async () => {
+  const tiles = [{ x: 45, y: 9 }, { x: 46, y: 9 }];
+  let index = 0;
+  const result = await awaitPlacedObservation({
+    observe: async () => ({ tile: tiles[Math.min(index++, tiles.length - 1)] }),
+    placedTile: { x: 45, y: 9 },
+    timeoutMs: 3_000,
+    now: () => 0,
+    pollMs: 250,
+  });
+  assert.equal(result.agreed, true, "the first read is the one that settles it");
+  assert.deepEqual(result.firstObservedTile, { x: 45, y: 9 });
+});
