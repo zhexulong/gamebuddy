@@ -945,7 +945,12 @@ export function createStardewObservationTools(
       String(OBSERVATION_SELECTION_ROWS_LIMIT_MAX) +
       ", default " +
       String(MAX_TARGET_TILES_SHOWN) +
-      ") caps rows per kind, counting `omitted`. Answers distinguish empty (`EMPTY`), missing tiles (`UNREADABLE`), and unmeasured kinds (`NOT MEASURED`).",
+      ") caps rows per kind, counting `omitted`. Answers distinguish empty (`EMPTY`), missing tiles (`UNREADABLE`), and unmeasured kinds (`NOT MEASURED`). " +
+      // THE FALSE FRIEND. `stardew_observe` takes no `subject`: a model that asks it for the inventory gets a schema refusal
+      // and spends another turn guessing (`cf5a22e4` did exactly that on its fifth call). The reading lives in
+      // `stardew_look_up`, and naming it here is the whole correction - no argument, no alias, no second spelling.
+      "The inventory, a catalog entry, or a published action's own description is read by `stardew_look_up`, not here: this " +
+      "tool takes no `subject`.",
     parameters: Type.Object(
       {
         select: Type.Optional(
