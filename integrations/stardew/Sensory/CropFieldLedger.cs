@@ -182,8 +182,29 @@ internal sealed record CropFieldReckoning(
     int? Vanished,
     int? Withered,
     int? LostToCrow,
-    int? LostUnattributed)
+    int? LostUnattributed) : IReadsAWorldStateBeforeAndAfter
 {
+    /// <summary>
+    /// The read point is a fact about the TYPE, so the gate answers it on a default instance - a positional record has no
+    /// parameterless constructor, and without this one the type is reported as "cannot be default-constructed to answer
+    /// its read point" rather than as declaring one.
+    /// </summary>
+    public CropFieldReckoning()
+        : this(0, 0, null, null, null, null, null)
+    {
+    }
+
+    /// <summary>
+    /// The action this ledger settles, named the way the catalogue would: there is no ACTION here - the fact is published
+    /// at the day start - so it answers with the fact's own kind, which is what a failure has to name. The pair is
+    /// `CensusBefore`/`CensusAfter`, and both halves are read after the night settled: `CensusBefore` is the last reading of
+    /// the day that just ended and `CensusAfter` is the day start's own, so no half is sampled on the mutating tick.
+    /// </summary>
+    public string ActionId => "crop_field_ledger";
+
+    /// <inheritdoc />
+    public PostconditionReadPoint ReadPoint => PostconditionReadPoint.AfterTheSettle;
+
     /// <summary>The name an unmeasured night publishes for the half that was never read.</summary>
     internal const string CensusBeforeNone = "census_before_none";
 
