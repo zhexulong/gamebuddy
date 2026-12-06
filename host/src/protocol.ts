@@ -4772,6 +4772,24 @@ function diagnoseSnapshot(value: Record<string, unknown>): string {
   if (deepestMineLevelVerdictHere !== null) return deepestMineLevelVerdictHere;
   if (dailyQuestVerdict !== null) return dailyQuestVerdict;
   if (!Number.isSafeInteger(value.revision)) return "invalid_snapshot:revision";
+  // THE CAP COUNTS, NAMED ONE BY ONE. The decision path admits each `…Omitted` number and the diagnostic did not name any of
+  // them, so the wire-declaration agreement reported seven keys as "named by the decision path only": a frame could carry a
+  // string in one and the diagnostic would explain some other refusal. Each key is written out here because the agreement
+  // reads this source and a loop over a list would name none of them.
+  if (value.fixedInteractionPointsOmitted !== undefined && value.fixedInteractionPointsOmitted !== null && !isNonNegativeSafeInteger(value.fixedInteractionPointsOmitted))
+    return "invalid_snapshot:fixedInteractionPointsOmitted";
+  if (value.soilTilesOmitted !== undefined && value.soilTilesOmitted !== null && !isNonNegativeSafeInteger(value.soilTilesOmitted))
+    return "invalid_snapshot:soilTilesOmitted";
+  if (value.farmBuildingTargetsOmitted !== undefined && value.farmBuildingTargetsOmitted !== null && !isNonNegativeSafeInteger(value.farmBuildingTargetsOmitted))
+    return "invalid_snapshot:farmBuildingTargetsOmitted";
+  if (value.discoveryExclusionsOmitted !== undefined && value.discoveryExclusionsOmitted !== null && !isNonNegativeSafeInteger(value.discoveryExclusionsOmitted))
+    return "invalid_snapshot:discoveryExclusionsOmitted";
+  if (value.seedSupplyTargetsOmitted !== undefined && value.seedSupplyTargetsOmitted !== null && !isNonNegativeSafeInteger(value.seedSupplyTargetsOmitted))
+    return "invalid_snapshot:seedSupplyTargetsOmitted";
+  if (value.worldObjectTargetsOmitted !== undefined && value.worldObjectTargetsOmitted !== null && !isNonNegativeSafeInteger(value.worldObjectTargetsOmitted))
+    return "invalid_snapshot:worldObjectTargetsOmitted";
+  if (value.otherFarmersOmitted !== undefined && value.otherFarmersOmitted !== null && !isNonNegativeSafeInteger(value.otherFarmersOmitted))
+    return "invalid_snapshot:otherFarmersOmitted";
   if (typeof value.location !== "string") return "invalid_snapshot:location";
   if (!(isRecord(value.tile) && isFiniteNumber(value.tile.x) && isFiniteNumber(value.tile.y)))
     return "invalid_snapshot:tile";
