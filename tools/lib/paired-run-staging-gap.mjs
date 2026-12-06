@@ -6,7 +6,9 @@
  * the two `s1_attention` tests stage her position through a fake `observe`. Measured 2026-12-05 on a machine with no
  * multiplayer world: the run printed `PAIRED_PLACEMENT_UNCONFIRMED paired_companion_world_givens_unavailable`, or refused with
  * `s1_snapshot_disagrees_with_placement:<observed>:placed=<record>`, and `s1_attention` measured nothing - so both tests were
- * red about a world that was never there.
+ * red about a world that was never there. Its sibling `s1_placement_never_took:<observed>:placed=<record>` is the same
+ * absence with the other cause (the first frame already disagreed, so the placement record is the wrong half), and it is
+ * in the pattern for exactly that reason.
  * </p>
  *
  * <p>
@@ -25,7 +27,7 @@
 
 /** The runner's own codes for "the world did not publish where she stands". */
 export const S1_STAGING_UNAVAILABLE =
-  /^(?:paired_companion_world_givens_unavailable|opening_snapshot_unmeasured|s1_snapshot_disagrees_with_placement:.*)$/u;
+  /^(?:paired_companion_world_givens_unavailable|opening_snapshot_unmeasured|s1_snapshot_disagrees_with_placement:.*|s1_placement_never_took:.*)$/u;
 
 /** The staging reason this run could not get past, or null when it got past it (or failed for a reason of its own). */
 export function s1StagingGap(printed) {
