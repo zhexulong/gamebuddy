@@ -75,6 +75,26 @@ if (runDirectories.length === 0) {
   process.exit(1);
 }
 
+/**
+ * THE ACTION IDS THIS BUILD DECLARES, read from the declaration that owns them.
+ *
+ * <p>
+ * source-invariant: `integrations/stardew/src/Core/Policy/FarmhandActionDefinitions.cs` is the one place an action id is
+ * declared (`["<id>"] = ...`), so a harvest that asks this table cannot disagree with the Mod about what exists.
+ * source-expiry: when the exporter publishes `action-surface.v1.json` into the tree (it is gitignored today, so a harvest
+ * cannot assume it), read that instead and this declaration retires.
+ * </p>
+ */
+function declaredActionIds() {
+  const source = readFileSync(join(ROOT, "integrations", "stardew", "src", "Core", "Policy", "FarmhandActionDefinitions.cs"), "utf8");
+  const ids = new Set();
+  for (const line of source.split(/\r?\n/u))
+    for (const match of line.matchAll(/^\s*\["([a-z0-9_]+)"\]/gu)) ids.add(match[1]);
+  return ids;
+}
+
+const declared = declaredActionIds();
+
 /** A batch directory holds one directory per scenario; a run directory IS one run. */
 const scenariosOf = (directory) =>
   existsSync(join(directory, "live.out.txt")) || existsSync(join(directory, "timeline.jsonl"))
@@ -83,6 +103,29 @@ const scenariosOf = (directory) =>
         .sort()
         .map((name) => join(directory, name));
 
+/** The scenario a run directory is, without its timestamp: `2026-11-24T09-55-06-982Z-multiday_routine` -> `multiday_routine`. */
+const scenarioNameOf = (directory) => basename(directory).replace(/^\d{4}-\d{2}-\d{2}T[0-9-]+Z-/u, "");
+
+/**
+ * ONE RUN PER SCENARIO, THE NEWEST - and this now covers the batch too.
+ *
+ * <p>
+ * The docstring has always said the corpus describes the producer that exists NOW, and the selection applied that to the game
+ * ladder only: the dialogue batch was harvested wholesale, so `live-batch-dialogue`'s month-old `multiday_routine` came back
+ * every time and its `pet_farm_animal` receipt - an action the Mod stopped declaring - reddened
+ * `stardew-completion-evidence-coverage` with two findings about a producer that no longer exists (measured 2026-12-06).
+ * </p>
+ */
+function newestPerScenario(directories) {
+  const newest = new Map();
+  for (const directory of directories) {
+    const name = scenarioNameOf(directory);
+    const held = newest.get(name);
+    if (held === undefined || basename(directory) > basename(held)) newest.set(name, directory);
+  }
+  return [...newest.values()].sort();
+}
+
 const runs = [];
 const harvested = [];
 for (const directory of runDirectories) {
@@ -90,7 +133,17 @@ for (const directory of runDirectories) {
     console.error("no run directory at " + directory + " - pass one, or set GAMEBUDDY_STARDEW_FIXTURE_ROOT");
     process.exit(1);
   }
-  for (const scenario of scenariosOf(directory)) {
+}
+const candidates = runDirectories.flatMap((directory) => scenariosOf(directory));
+const selected = newestPerScenario(candidates);
+if (selected.length !== candidates.length) {
+  const dropped = candidates
+    .filter((directory) => !selected.includes(directory))
+    .map((directory) => basename(directory));
+  process.stdout.write(`skipped ${String(dropped.length)} run(s) an older generation of the same scenario: ${dropped.join(", ")}\n`);
+}
+for (const scenario of selected) {
+  {
     const entries = [...fromLiveOut(scenario), ...fromTimeline(scenario)];
     const successes = entries.filter((entry) => entry.state === "succeeded");
     if (successes.length === 0) continue;
@@ -105,6 +158,23 @@ for (const directory of runDirectories) {
       });
   }
 }
+
+// ONE LAST FILTER, FROM THE AUTHORITY: a receipt for an action this build no longer declares is a shape of a producer that no
+// longer exists, and the Host has no contract to judge it with - it reads as a contract defect about an action nobody ships.
+const retired = new Set();
+const kept = harvested.filter((entry) => {
+  if (declared.has(entry.actionId)) return true;
+  retired.add(entry.actionId);
+  return false;
+});
+if (retired.size > 0)
+  process.stdout.write(`skipped ${String(harvested.length - kept.length)} receipt(s) an action this build no longer declares: ${[...retired].join(", ")}\n`);
+if (kept.length === 0) {
+  console.error("every harvested receipt names an action this build does not declare; nothing to write");
+  process.exit(1);
+}
+harvested.length = 0;
+harvested.push(...kept);
 
 if (harvested.length === 0) {
   console.error("no succeeded receipt found under " + runDirectories.join(", "));
