@@ -3534,7 +3534,7 @@
         },
         "deepestMineLevel": {
           "type": ["integer", "null"],
-          "minimum": 1
+          "minimum": 0
         },
         "specialOrderTargets": {
           "type": "array",

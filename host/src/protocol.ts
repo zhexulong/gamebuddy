@@ -4727,10 +4727,15 @@ function firstSnapshotFamilyVerdict(value: Record<string, unknown>): string | nu
  * THE DEPTH IS AN INTEGER OR NOTHING: a shaft reports its level, the surface reports `null`, and a string or a fraction is
  * a frame this Mod never wrote.
  */
-/** A floor is a positive integer or absent; level 0 does not exist, so `null` alone means the surface. */
-function isMineDepth(reported: unknown): boolean {
+/**
+ * A FLOOR IS A POSITIVE INTEGER, BUT "HOW DEEP SHE HAS EVER BEEN" IS ZERO ON A FRESH FARMHAND - and that zero is a fact,
+ * not a missing reading. MEASURED 2026-12-07: treating `deepestMineLevel: 0` as invalid made every snapshot on day 1 refuse
+ * (`invalid_snapshot:deepestMineLevel`), the bridge closed, and the companion player's control pipe hit EOF three seconds
+ * after placement - a run that died in 30 seconds with nothing in any log naming the cause.
+ */
+function isMineDepth(reported: unknown, minimum: number): boolean {
   if (reported === undefined || reported === null) return true;
-  return Number.isSafeInteger(reported) && (reported as number) >= 1;
+  return Number.isSafeInteger(reported) && (reported as number) >= minimum;
 }
 
 /**
@@ -4739,11 +4744,11 @@ function isMineDepth(reported: unknown): boolean {
  * `mineDepthVerdict` would leave both keys looking unnamed even though it read them.
  */
 function mineLevelVerdict(value: Record<string, unknown>): string | null {
-  return isMineDepth(value.mineLevel) ? null : "invalid_snapshot:mineLevel";
+  return isMineDepth(value.mineLevel, 1) ? null : "invalid_snapshot:mineLevel";
 }
 
 function deepestMineLevelVerdict(value: Record<string, unknown>): string | null {
-  return isMineDepth(value.deepestMineLevel) ? null : "invalid_snapshot:deepestMineLevel";
+  return isMineDepth(value.deepestMineLevel, 0) ? null : "invalid_snapshot:deepestMineLevel";
 }
 
 /** `acceptedDailyQuest` is a scalar, but both paths report it, so it lives beside the families. */
