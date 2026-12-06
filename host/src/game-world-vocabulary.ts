@@ -1577,14 +1577,22 @@ function cropTargetSuffix(candidate: Record<string, unknown>): string {
   // (dead / scythe / forage / regrows) and the water half (ripe / days left / watered) were two families' suffixes for
   // one entity, and a companion reading only one of them could not tell a watered ripe crop from a dry one.
   if (candidate.dead === true) parts.push("枯萎");
-  if (candidate.fullyGrown === true) {
+  // A REGROWING CROP IS FULLY GROWN AND NOT READY, and `已熟` said both the same thing. Measured `7773bb92` (atMs
+  // 262912): a strawberry picked with `regrows=true;phase_after=5;day_of_phase_after=4` prints `阶段5/5`, so the next
+  // observation read a cooling plant as a ripe one and she spent three turns on `harvest_target_unavailable` about the
+  // same plant - then did it again in `a28619a4`. Two states, two words.
+  const regrowing =
+    candidate.fullyGrown === true && candidate.readyForHarvest === false && candidate.regrowsAfterHarvest === true;
+  if (regrowing) {
+    parts.push("再生冷却");
+  } else if (candidate.fullyGrown === true) {
     parts.push("已熟");
   } else if (typeof candidate.daysToHarvest === "number" && candidate.daysToHarvest > 0) {
     parts.push(`剩${String(candidate.daysToHarvest)}天`);
   }
   if (candidate.harvestMethod === "scythe" && candidate.dead !== true) parts.push("需镰刀");
   if (candidate.forageCrop === true) parts.push("野生");
-  if (candidate.regrowsAfterHarvest === true) parts.push("再生");
+  if (candidate.regrowsAfterHarvest === true && !regrowing) parts.push("再生");
   if (candidate.watered === true) parts.push("已浇水");
   return joinRowStateWords(parts);
 }

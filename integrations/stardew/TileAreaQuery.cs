@@ -298,12 +298,31 @@ internal static class TileAreaQuery
         if (soil?.crop is not Crop crop)
             return;
         string? cropName = SafeCropDisplayName(crop);
-        string growth = crop.dead.Value
-            ? "枯萎"
-            : IsCropReady(crop)
-                ? "可收"
-                : $"阶段{crop.currentPhase.Value}/{Math.Max(1, crop.phaseDays.Count - 1)}";
+        string growth = DescribeCropGrowth(crop);
         parts.Add(string.IsNullOrWhiteSpace(cropName) ? growth : $"{cropName} {growth}");
+    }
+
+    /// <summary>
+    /// What state one crop is in, in the words this surface uses - one derivation, so the observe row and any caller
+    /// that needs the same fact cannot disagree.
+    ///
+    /// <para>
+    /// A REGROWING CROP IN COOLDOWN IS NOT `阶段5/5`. Measured `7773bb92` (atMs 262912): a strawberry picked with
+    /// <c>regrows=true;phase_after=5;day_of_phase_after=4</c> prints its last phase, which reads as "five of five, done"
+    /// - so the next observation looked ripe and the companion spent three turns on `harvest_target_unavailable` about
+    /// the plant she had just picked (`a28619a4` repeated it). The engine's own <see cref="Crop.RegrowsAfterHarvest"/>
+    /// plus <c>fullyGrown</c> decide the state; the word is what makes it readable.
+    /// </para>
+    /// </summary>
+    internal static string DescribeCropGrowth(Crop crop)
+    {
+        if (crop.dead.Value)
+            return "枯萎";
+        if (IsCropReady(crop))
+            return "可收";
+        if (crop.fullyGrown.Value && crop.RegrowsAfterHarvest())
+            return "再生冷却";
+        return $"阶段{crop.currentPhase.Value}/{Math.Max(1, crop.phaseDays.Count - 1)}";
     }
 
     private static void AddStructureDetail(GameLocation location, int x, int y, Vector2 tile, List<string> parts)

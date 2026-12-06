@@ -5,6 +5,7 @@ using FluentAssertions;
 using GameBuddy.Stardew.Core.Models;
 using GameBuddy.Stardew.Core.Protocol;
 using Microsoft.Xna.Framework;
+using Netcode;
 using StardewValley;
 using Xunit;
 using Xunit.Abstractions;
@@ -592,4 +593,76 @@ public sealed class TileAreaQueryTests
             "ExecutionManager.IsTillableTile",
             "the cross-check above only holds while the discovery and this query ask one function");
     }
+}
+
+/// <summary>
+/// ONE CROP, TWO STATES THE PHASE NUMBER CANNOT TELL APART. `Crop.currentPhase` is the last phase both when a regrowing
+/// crop is ripe and while it is in its regrow cooldown, so a surface that printed only `阶段5/5` said "done" about a
+/// plant the engine refuses to harvest.
+///
+/// <para>
+/// MEASURED `7773bb92` (atMs 262912): a strawberry picked with `regrows=true;phase_after=5;day_of_phase_after=4` was
+/// observed again as `有作物 草莓 阶段5/5`, and the companion spent three turns on `harvest_target_unavailable` about the
+/// plant she had just picked (`a28619a4` repeated it). The state is the engine's own (`fullyGrown`, `regrowsAfterHarvest`,
+/// `dayOfCurrentPhase`); the word is this surface's job.
+/// </para>
+/// </summary>
+public sealed class CropGrowthWordTests
+{
+    [Fact]
+    public void ARegrowingCropInCooldownIsNotCalledReadyAndNotItsLastPhase()
+    {
+        TileAreaQuery.DescribeCropGrowth(NewCrop(fullyGrown: true, dayOfCurrentPhase: 0)).Should().Be("可收");
+        TileAreaQuery.DescribeCropGrowth(NewCrop(fullyGrown: true, dayOfCurrentPhase: 4)).Should().Be("再生冷却");
+    }
+
+    [Fact]
+    public void ACropThatDoesNotRegrowStaysAPhaseAndADeadOneStaysDead()
+    {
+        TileAreaQuery.DescribeCropGrowth(NewCrop(fullyGrown: true, dayOfCurrentPhase: 4, regrowDays: 0))
+            .Should().Be("阶段4/4", "a crop that never regrows is not in a cooldown");
+        TileAreaQuery.DescribeCropGrowth(NewCrop(fullyGrown: false, dayOfCurrentPhase: 1, dead: true))
+            .Should().Be("枯萎");
+    }
+
+    /// <summary>
+    /// The four fields below are what <see cref="TileAreaQuery.DescribeCropGrowth"/> reads, and `RegrowsAfterHarvest()`
+    /// reads `Game1.cropData` - which this process loads from nowhere, so the entry is written here rather than the
+    /// predicate being restated.
+    /// </summary>
+    private static StardewValley.Crop NewCrop(
+        bool fullyGrown,
+        int dayOfCurrentPhase,
+        int regrowDays = 4,
+        bool dead = false)
+    {
+        var crop = (StardewValley.Crop)System.Runtime.Serialization.FormatterServices.GetUninitializedObject(
+            typeof(StardewValley.Crop));
+        SetInstanceField(crop, "netSeedIndex", new NetString("400"));
+        SetInstanceField(crop, "indexOfHarvest", new NetString("(O)400"));
+        SetInstanceField(crop, "whichForageCrop", new NetString(null));
+        SetInstanceField(crop, "overrideTexturePath", new NetString(null));
+        SetInstanceField(crop, "rowInSpriteSheet", new NetInt(0));
+        SetInstanceField(crop, "fullyGrown", new NetBool(fullyGrown));
+        SetInstanceField(crop, "forageCrop", new NetBool(false));
+        SetInstanceField(crop, "raisedSeeds", new NetBool(false));
+        SetInstanceField(crop, "dead", new NetBool(dead));
+        SetInstanceField(crop, "dayOfCurrentPhase", new NetInt(dayOfCurrentPhase));
+        var phases = new NetIntList();
+        for (int index = 0; index < 5; index++) phases.Add(1);
+        SetInstanceField(crop, "phaseDays", phases);
+        SetInstanceField(crop, "currentPhase", new NetInt(fullyGrown ? 4 : 1));
+        Game1.cropData ??= new Dictionary<string, StardewValley.GameData.Crops.CropData>(StringComparer.Ordinal);
+        // `Crop.GetData()` keys on the SEED's unqualified id (`netSeedIndex`), not on the harvest item.
+        Game1.cropData["400"] = new StardewValley.GameData.Crops.CropData { RegrowDays = regrowDays };
+        return crop;
+    }
+
+    private static void SetInstanceField(object target, string name, object? value) =>
+        target.GetType()
+            .GetField(
+                name,
+                System.Reflection.BindingFlags.Instance
+                    | System.Reflection.BindingFlags.Public
+                    | System.Reflection.BindingFlags.NonPublic)!            .SetValue(target, value);
 }

@@ -599,3 +599,46 @@ test("rectangle and target-family rendering expose Buildings, Front, furniture, 
   assert.match(sparseStatesWorld, /树 \(45,12\) 树桩 · 青苔/u);
   assert.equal(/\b(?:true|false|yes|no)\b|isFridge|isOpen/iu.test(sparseStatesWorld), false, sparseStatesWorld);
 });
+
+test("a regrowing crop is not called ripe, because its phase number says it is", () => {
+  // MEASURED `7773bb92` (atMs 262912): a strawberry picked with `regrows=true; phase_after=5; day_of_phase_after=4` -
+  // fully grown, in regrow cooldown, `ReadyForHarvest == false` - printed the same words as a ripe crop, so the next
+  // observation said "ripe" and she spent three turns on `harvest_target_unavailable` about the plant she had just
+  // picked. `a28619a4` repeated it. Two states, two words, and the phase number is the same in both.
+  const strip = (crop: Record<string, unknown>) =>
+    composeWorldState({
+      revision: 601,
+      ageTurns: 0,
+      ageMs: 0,
+      contentAgeMs: 0,
+      snapshot: {
+        schema: "gamebuddy-bridge/v1",
+        revision: 601,
+        location: "Farm",
+        tile: { x: 40, y: 12 },
+        discoveryRadius: 6,
+        stamina: 200,
+        exhausted: false,
+        health: 100,
+        actionable: true,
+        capabilities: ["harvest_crop"],
+        catalogRevision: 1,
+        enabledActionIds: ["harvest_crop"],
+        presentationLocale: "zh-CN",
+        timeOfDay: 900,
+        dayOfMonth: 5,
+        seasonIndex: 0,
+        year: 1,
+        cropTargets: [{ targetId: "c1", x: 52, y: 12, cropId: "400", displayName: "草莓", ...crop }],
+      },
+    } as unknown as Parameters<typeof composeWorldState>[0]);
+
+  const ripe = strip({ fullyGrown: true, readyForHarvest: true, regrowsAfterHarvest: true, daysToHarvest: 0 });
+  const cooling = strip({ fullyGrown: true, readyForHarvest: false, regrowsAfterHarvest: true, daysToHarvest: 0 });
+
+  assert.match(ripe, /草莓/u, "the crop is named in both readings");
+  assert.match(ripe, /已熟/u, "a ripe crop says so");
+  assert.doesNotMatch(cooling, /已熟/u, "a cooling crop must not borrow the ripe word");
+  assert.match(cooling, /再生冷却/u, "and it says which state it is in");
+  assert.notEqual(ripe, cooling, "the two states cannot print the same line");
+});
