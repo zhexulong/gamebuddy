@@ -505,6 +505,15 @@ export const GATES_WITHOUT_FALSIFIER = Object.freeze([
       " HarmonyEngineTargetCatalog.cs`, and missing/empty catalogue is refused)",
   },
   {
+    gate: "check-gate-defensibility.mjs",
+    reason:
+      "prints a one-line census (`gates examined N · clean M · baseline K · findings F`) and only emits JSON on failure/" +
+      "block/--json rather than a `{gate, checks[]}` report, and is falsified by" +
+      " `gates/meta/check-gate-defensibility.test.mjs` (synthetic unstripped regex scans, raw brace walks, naive C#" +
+      " string strippers, half-surface checks, whole-tree token shortcuts, legacy `tools/` gates, stale baseline" +
+      " entries, and empty gate populations each fail with their named rule code)",
+  },
+  {
     gate: "check-live-run-held-tool.mjs",
     reason:
       "prints its reading as one line (`examined 59 tool receipts · receipts 321 · snapshots 1426 · tools " +
