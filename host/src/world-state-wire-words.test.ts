@@ -21,7 +21,7 @@ import type { GameEnvironmentFactsSource } from "./game-world-vocabulary.js";
  * would say.
  * </p>
  */
-const HOLD_UNKNOWN = { actionable: false } as unknown as GameEnvironmentFactsSource;
+const HOLD_UNKNOWN = { actionable: false };
 
 const RICH = {
   timeOfDay: 600,
