@@ -154,3 +154,21 @@ test("the shipped tree agrees, and the exit codes separate green from red from b
   assert.equal(report.agree, report.examined);
   assert.deepEqual(EXIT, { agreed: 0, disagreement: 1, blocked: 2 });
 });
+
+test("const-bound timeoutMs values wider than admitted windows also fail RED while comments are ignored", () => {
+  const verdict = deriveDeadlineAgreement(
+    world({
+      actions: ["fish_here"],
+      admittedMs: 60_000,
+      runners: {
+        [FISH_RUNNER]: [
+          "// executeFresh(client, { timeoutMs: 999_000 });",
+          "const widerMs = 120_000;",
+          "executeFresh(client, { timeoutMs: widerMs });",
+        ].join("\n"),
+      },
+    }),
+  );
+  assert.equal(verdict.disagree, 1);
+  assert.equal(verdict.disagreements[0].senderMs, 120_000);
+});

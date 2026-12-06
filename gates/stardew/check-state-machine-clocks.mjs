@@ -29,6 +29,12 @@
  */
 // source-invariant: A Harmony call site and a field's initializer are not facts any compiler checks: C# cannot say "something outside this file calls Tick", and a `long` with no initializer is zero without a diagnostic. Measured at `95ddd8767` (a deleted `companionStatus.Tick(nowMs)` froze the capsule) and in `LocalPipeBridge` (a per-process counter refused every frame of a resumed session).
 // source-expiry: when the Mod exposes a production seam that observes the board advancing (a status fact on the wire, or an injected clock) - delete this reader with it
+export const gateDeclaration = {
+  id: "check-state-machine-clocks",
+  domain: "stardew",
+  tier: "l0",
+  kind: "totality",
+};
 import { readFileSync, readdirSync, statSync } from "node:fs";
 import { join, relative, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -37,19 +43,22 @@ const REPOSITORY_ROOT = resolve(fileURLToPath(new URL("../..", import.meta.url))
 // A HISTORICAL TREE CAN BE MEASURED, which is how this gate's red proof is reproducible instead of remembered: point it at
 // an exported commit and it must fail on the defect that commit shipped.
 const rootArgument = process.argv.indexOf("--root");
-const MEASURED_ROOT = rootArgument >= 0 && process.argv[rootArgument + 1] ? resolve(process.argv[rootArgument + 1]) : REPOSITORY_ROOT;
-const MOD_ROOT = join(MEASURED_ROOT, "integrations", "stardew");
+const MEASURED_ROOT =
+  rootArgument >= 0 && process.argv[rootArgument + 1] ? resolve(process.argv[rootArgument + 1]) : REPOSITORY_ROOT;
 
 /**
  * THE POPULATION IS A DECLARATION, not a signature guess: a type that implements `IClockedGameState` is a machine somebody
  * must advance. MEASURED BY REVIEW 2026-12-06: the signature regex also caught helpers that merely take a `long`, and it could
  * not tell a machine from a method that reads a clock.
  */
-const CLOCKED_INTERFACE = /\bclass\s+(\w+)[^\n{]*\bIClockedGameState\b/u;
+const CLOCKED_INTERFACE = /\bclass\s+(\w+)[^\n{]*\bIClockedGameState\b/gu;
 /** A clocked METHOD that is not (yet) behind the interface: still a machine somebody must drive. */
-const CLOCK_METHOD = /\b(?:internal|private|public)\s+(?:void|bool)\s+(Tick|Expire|Advance)\s*\(\s*long\s+(\w+)\s*\)/gu;
+const CLOCK_METHOD =
+  /\b(?:internal|private|public)\s+(?:static\s+)?(?:void|bool|ObserveOutcome)\s+(Tick|Expire|Advance|Observe|Prune|Purge|Evict|Sweep)\s*\(\s*long\s+(\w+)\b/gu;
 const LIFETIME_FIELD =
-  /\b(?:private|internal)\s+(?:readonly\s+)?(?:long|int)\s+(\w*(?:SinceMs|ExpiresAtMs|TtlMs|Floor|Sequence))\b/gu;
+  /\b(?:private|internal)\s+(?:readonly\s+|static\s+)*(?:long|int)\s+(\w*(?:SinceMs|ExpiresAtMs|DeadlineMs|TtlMs|Floor|Sequence))\b/gu;
+const TS_LIFETIME_FIELD =
+  /(?:(?<![\w$])(?:private\s+)?(#\w*(?:SinceMs|ExpiresAtMs|DeadlineMs|TtlMs))|\b(?:private\s+(?:readonly\s+)?|let\s+)(\w*(?:SinceMs|ExpiresAtMs|DeadlineMs|TtlMs)))\b\s*(?::[^=;]+)?=/gu;
 /**
  * THE ONE COUNTER THAT ORDERS FACTS ACROSS PROCESSES, named rather than guessed.
  *
@@ -77,30 +86,51 @@ function withoutComments(source) {
   return source
     .replace(/\/\*[\s\S]*?\*\//gu, " ")
     .replace(/\/\/[^\n]*/gu, " ")
+    .replace(/\$@?"((?:[^"\\]|\\.)*)"/gu, (_, body) =>
+      [...body.matchAll(/\{([^{}]+)\}/gu)].map((match) => match[1]).join(" "),
+    )
     .replace(/"(?:[^"\\]|\\.)*"/gu, '""')
     .replace(/'(?:[^'\\]|\\.)*'/gu, "''");
 }
 
-/** Every non-test, non-build source file the Mod compiles, under the tree being measured. */
-function sources(MOD_ROOT) {
+/** Every non-test, non-build source file matching the extensions, under the directory being measured. */
+function sources(directory, extensions = [".cs"]) {
   const found = [];
-  const walk = (directory) => {
-    for (const entry of readdirSync(directory)) {
-      if (entry === "bin" || entry === "obj" || entry === "tests") continue;
-      const path = join(directory, entry);
+  const walk = (current) => {
+    let entries;
+    try {
+      entries = readdirSync(current);
+    } catch {
+      return;
+    }
+    for (const entry of entries) {
+      if (
+        entry === "bin" ||
+        entry === "obj" ||
+        entry === "tests" ||
+        entry === "node_modules" ||
+        entry === "dist" ||
+        entry === "dist-test"
+      )
+        continue;
+      const path = join(current, entry);
       const state = statSync(path);
       if (state.isDirectory()) walk(path);
-      else if (entry.endsWith(".cs")) found.push(path);
+      else if (extensions.some((ext) => entry.endsWith(ext)) && !entry.endsWith(".test.ts") && !entry.endsWith(".d.ts"))
+        found.push(path);
     }
   };
-  walk(MOD_ROOT);
+  walk(directory);
   return found.sort();
 }
 
 export function check(root) {
   const MOD_ROOT = join(root, "integrations", "stardew");
-  const files = sources(MOD_ROOT);
-  const bodies = new Map(files.map((path) => [path, withoutComments(readFileSync(path, "utf8"))]));
+  const HOST_ROOT = join(root, "host", "src");
+  const csFiles = sources(MOD_ROOT, [".cs"]);
+  const tsFiles = sources(HOST_ROOT, [".ts"]);
+  const bodies = new Map(csFiles.map((path) => [path, withoutComments(readFileSync(path, "utf8"))]));
+  const tsBodies = new Map(tsFiles.map((path) => [path, withoutComments(readFileSync(path, "utf8"))]));
 
   const findings = [];
   let examinedMachines = 0;
@@ -109,21 +139,23 @@ export function check(root) {
   for (const [path, source] of bodies) {
     const relativePath = relative(root, path).split(sep).join("/");
 
-    // A DECLARED CLOCKED MACHINE: its `Tick` must be called from another file, and the type is named in the reading.
-    const clocked = CLOCKED_INTERFACE.exec(source);
-    if (clocked !== null) {
+    // EVERY DECLARED CLOCKED MACHINE IN THIS FILE: its `Tick` must be wired from another file that actually names that type,
+    // so a second `IClockedGameState` cannot pass just because some unrelated board already has a `.Tick(`.
+    for (const clocked of source.matchAll(CLOCKED_INTERFACE)) {
+      const typeName = clocked[1];
       examinedMachines += 1;
-      const callPattern = new RegExp(`\\.Tick\\(`, "gu");
+      const typePattern = new RegExp(`\\b${typeName}\\b`, "u");
+      const callPattern = /\.Tick\(/u;
       let wired = false;
       for (const [otherPath, otherSource] of bodies) {
         if (otherPath === path) continue;
-        if (callPattern.test(otherSource)) {
+        if (typePattern.test(otherSource) && callPattern.test(otherSource)) {
           wired = true;
           break;
         }
-        callPattern.lastIndex = 0;
       }
-      if (!wired) findings.push(`${relativePath}: ${clocked[1]} implements IClockedGameState and nothing outside it calls Tick`);
+      if (!wired)
+        findings.push(`${relativePath}: ${typeName} implements IClockedGameState and nothing outside it calls Tick`);
     }
 
     for (const match of source.matchAll(CLOCK_METHOD)) {
@@ -173,14 +205,14 @@ export function check(root) {
         const close = source.indexOf(";", index);
         return source.slice(open + 1, close < 0 ? source.length : close);
       };
-      const isWriteOnlyStatement = (statement) =>
-        new RegExp(`\\b${field}\\s*(?:[+\\-*/]?=(?!=))`, "u").test(statement);
+      const isWriteOnlyStatement = (statement) => new RegExp(`\\b${field}\\s*(?:[+\\-*/]?=(?!=))`, "u").test(statement);
       const honoured = mentions.filter((mention) => {
         const index = mention.index ?? 0;
         if (isDeclared(index)) return false;
         return !isWriteOnlyStatement(statementAround(index));
       }).length;
-      if (honoured === 0) findings.push(`${relativePath}: ${field} is written and never read outside its own assignment`);
+      if (honoured === 0)
+        findings.push(`${relativePath}: ${field} is written and never read outside its own assignment`);
     }
 
     // ONLY A COUNTER THAT IS INCREMENTED PER CONNECTION CROSSES A PROCESS BOUNDARY. A generation read back under a lock (a
@@ -192,15 +224,38 @@ export function check(root) {
       const seed = initializer ?? "0 (no initializer)";
       if (!/(Now|Clock|Ticks|UtcNow|Stopwatch|Environment)/u.test(seed)) {
         findings.push(
-          `${relativePath}: ${field} is incremented per connection and seeded from ${seed.trim()}, so a restarted `
-            + "ai_client numbers its first connection the same as the one the Player Host's floor already closed",
+          `${relativePath}: ${field} is incremented per connection and seeded from ${seed.trim()}, so a restarted ` +
+            "ai_client numbers its first connection the same as the one the Player Host's floor already closed",
         );
       }
     }
   }
 
+  for (const [path, source] of tsBodies) {
+    const relativePath = relative(root, path).split(sep).join("/");
+    for (const match of source.matchAll(TS_LIFETIME_FIELD)) {
+      examinedFields += 1;
+      const field = match[1] ?? match[2] ?? "";
+      if (field === "") continue;
+      const escaped = field.replace(/[.*+?^${}()|[\]\\]/gu, "\\$&");
+      const mentions = [...source.matchAll(new RegExp(`${escaped}\\b`, "gu"))];
+      const honoured = mentions.filter((mention) => {
+        const index = mention.index ?? 0;
+        const after = source
+          .slice(index + field.length)
+          .replace(/^\s*(?::[^=;]+)?/u, "")
+          .replace(/^\s*/u, "");
+        return !after.startsWith("=") || after.startsWith("==");
+      }).length;
+      if (honoured === 0)
+        findings.push(`${relativePath}: ${field} is written and never read outside its own assignment`);
+    }
+  }
 
-  return { findings, examined: { files: bodies.size, clockedMethods: examinedMachines, lifetimeFields: examinedFields } };
+  return {
+    findings,
+    examined: { files: bodies.size + tsBodies.size, clockedMethods: examinedMachines, lifetimeFields: examinedFields },
+  };
 }
 
 // THE CLI HALF is the repository's own run (or a historical tree through `--root`), reported in one record. Guarded, so a
@@ -209,9 +264,16 @@ if (process.argv[1] !== undefined && resolve(process.argv[1]) === fileURLToPath(
   const verbosity = process.argv.includes("--verbose");
   const run = check(MEASURED_ROOT);
   if (verbosity) {
-    console.log(`examined ${String(run.examined.clockedMethods)} clocked method(s), ${String(run.examined.lifetimeFields)} lifetime field(s), ${String(run.examined.files)} source file(s)`);
+    console.log(
+      `examined ${String(run.examined.clockedMethods)} clocked method(s), ${String(run.examined.lifetimeFields)} lifetime field(s), ${String(run.examined.files)} source file(s)`,
+    );
   }
-  const record = { gate: "state_machine_clocks/v1", status: run.findings.length === 0 ? "passed" : "failed", examined: run.examined, findings: run.findings };
+  const record = {
+    gate: "state_machine_clocks/v1",
+    status: run.findings.length === 0 ? "passed" : "failed",
+    examined: run.examined,
+    findings: run.findings,
+  };
   if (run.examined.files === 0) {
     console.log(JSON.stringify({ gate: "state_machine_clocks/v1", status: "blocked", reason: "population_empty" }));
     process.exitCode = 2;

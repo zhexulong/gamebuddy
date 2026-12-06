@@ -43,6 +43,7 @@ export const gateDeclaration = {
 import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { withoutComments } from "../../tools/lib/gate-preamble.mjs";
 import { repositoryRoot } from "../../tools/lib/repository-root.mjs";
 import {
   STARDEW_EXPERIMENTAL_ACTION_RUNNERS,
@@ -81,7 +82,12 @@ function readJson(root, relativePath) {
  * the request is not held for that long. The call is found by its own parentheses so a nested object literal cannot
  * be mistaken for the argument list.
  */
-export function declaredDispatchWindows(source) {
+export function declaredDispatchWindows(rawSource) {
+  const source = withoutComments(rawSource);
+  const constants = new Map();
+  for (const decl of source.matchAll(/\b(?:const|let|var)\s+([A-Za-z_]\w*)\s*=\s*(-?[0-9][0-9_]*)\s*[;\n]/gu)) {
+    constants.set(decl[1], Number(decl[2].replaceAll("_", "")));
+  }
   const windows = [];
   const pattern = /executeFresh(?:AfterReobserve)?\(/gu;
   let match;
@@ -97,11 +103,21 @@ export function declaredDispatchWindows(source) {
     }
     const call = source.slice(match.index, index + 1);
     const literal = /timeoutMs\s*:\s*(-?[0-9][0-9_]*)/u.exec(call);
-    if (literal === null) continue;
-    windows.push({
-      line: source.slice(0, match.index).split("\n").length,
-      value: Number(literal[1].replaceAll("_", "")),
-    });
+    if (literal !== null) {
+      windows.push({
+        line: source.slice(0, match.index).split("\n").length,
+        value: Number(literal[1].replaceAll("_", "")),
+      });
+      continue;
+    }
+    const named = /\btimeoutMs\b(?:\s*:\s*([A-Za-z_]\w*))?/u.exec(call);
+    const key = named?.[1] ?? (named !== null ? "timeoutMs" : null);
+    if (key !== null && constants.has(key)) {
+      windows.push({
+        line: source.slice(0, match.index).split("\n").length,
+        value: constants.get(key),
+      });
+    }
   }
   return windows;
 }

@@ -84,7 +84,13 @@ import { readFileSync } from "node:fs";
 import path from "node:path";
 import process from "node:process";
 import { fileURLToPath } from "node:url";
-import { collectSourceFiles, familyOf, scanSource } from "./check-terminal-commit-single-entry.mjs";
+import { stripComments } from "./audit-stardew-test-shape.mjs";
+import {
+  blankCommentsAndStrings,
+  collectSourceFiles,
+  familyOf,
+  scanSource,
+} from "./check-terminal-commit-single-entry.mjs";
 
 const GATE_ID = "terminal-idle-publication";
 const REPOSITORY_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../..");
@@ -96,7 +102,7 @@ export const IDLE_METHOD = "PublishIdleAfterRelease";
 
 /** The suite that now carries this property for every site the seam conversion moved out of the pair population. */
 export const IDLE_RUNTIME_PROOF =
-  "integrations/stardew/tests/GameBuddy.Stardew.Integration.Tests/TerminalIdlePublicationTests.cs";
+  "integrations/stardew/tests/GameBuddy.Stardew.Integration.Tests/ExecutionReceiptStoreIdlePublicationTests.cs";
 
 const IDLE_CALL = new RegExp(`\\b${IDLE_METHOD}\\s*\\(`, "u");
 const MEMBER_SIGNATURE =
@@ -108,9 +114,10 @@ const STATE_TOKEN = /ExecutionState\.(\w+)/gu;
  * `IsTerminal` excludes. Returns null when either half cannot be read, so a caller can block instead of guessing.
  */
 export function readTerminalStates(text) {
-  const declaration = /enum\s+ExecutionState\s*\{([\s\S]*?)\}/u.exec(text);
+  const clean = stripComments(text);
+  const declaration = /enum\s+ExecutionState\s*\{([\s\S]*?)\}/u.exec(clean);
   const negation = /IsTerminal\s*\(\s*this\s+ExecutionState\s+\w+\s*\)\s*=>\s*state\s+is\s+not\s*\(([^)]*)\)/u.exec(
-    text,
+    clean,
   );
   if (declaration === null || negation === null) return null;
   const members = [...declaration[1].matchAll(/\b([A-Z][A-Za-z0-9_]*)\b/gu)].map((match) => match[1]);
@@ -294,7 +301,9 @@ function memberAt(lines, lineIndex) {
  * with nothing measuring them.
  */
 export function scanSourceForIdle(relativePath, text, terminalStates) {
-  const lines = text.split(/\r?\n/u);
+  const codeText = stripComments(text);
+  const lines = blankCommentsAndStrings(codeText).split(/\r?\n/u);
+  const codeLines = codeText.split(/\r?\n/u);
   const family = familyOf(relativePath);
   const scanned = scanSource(relativePath, text);
   const sites = [];
@@ -303,7 +312,7 @@ export function scanSourceForIdle(relativePath, text, terminalStates) {
     const lineIndex = site.line - 1;
     if (publishesIdleAfter(lines, lineIndex)) continue;
     const member = memberAt(lines, lineIndex);
-    const states = resolveStates(lines, member.start, lineIndex, site.variable);
+    const states = resolveStates(codeLines, member.start, lineIndex, site.variable);
     sites.push({
       path: relativePath,
       family,

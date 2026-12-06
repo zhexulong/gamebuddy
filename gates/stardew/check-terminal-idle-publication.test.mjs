@@ -358,3 +358,20 @@ test("the commit before this change is red on the tool families it converted", (
     ],
   );
 });
+
+test("a commented PublishIdleAfterRelease inside the block does not satisfy idle publication", () => {
+  const code = [
+    "internal sealed class Sample",
+    "{",
+    "    private void Settle()",
+    "    {",
+    "        var receipt = new(requestId, executionId, ExecutionState.Succeeded, reasonCode, 1);",
+    "        this.Remember(receipt);",
+    "        this.AddTrace(receipt);",
+    "        // this.PublishIdleAfterRelease(executionId, requestId);",
+    "    }",
+    "}",
+  ].join("\n");
+  const scanned = scanSourceForIdle("integrations/stardew/Sample.cs", code, terminalStates.terminal);
+  assert.equal(scanned.sites.length, 1);
+});

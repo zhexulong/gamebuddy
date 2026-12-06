@@ -191,3 +191,27 @@ test("a read that is not the startup load, with no startup load anywhere, is BLO
     },
   );
 });
+
+test("SMAPI ReadJsonFile of config.json counts, and commented ReadConfig does not confuse startup bounds", () => {
+  withTree(
+    {
+      "ModEntry.cs": STARTUP_LOAD.replace(
+        "this.helper.ReadConfig<ModConfig>();",
+        'string note = "}";\n        this.helper.ReadConfig<ModConfig>();',
+      ),
+      "HelperPoller.cs": `public sealed class HelperPoller
+{
+    // private void Ignored() => this.helper.ReadConfig<ModConfig>();
+    private void Reload() => this.helper.Data.ReadJsonFile<ModConfig>("config.json");
+}
+`,
+    },
+    (root) => {
+      const verdict = checkPolicyReads(root);
+      assert.equal(verdict.status, "failed");
+      assert.equal(verdict.atStartup, 1);
+      assert.equal(verdict.periodic, 1);
+      assert.match(verdict.findings[0], /HelperPoller\.cs:4:/u);
+    },
+  );
+});

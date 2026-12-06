@@ -50,6 +50,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 
 import { frozenStringArray } from "./check-action-surface-parity.mjs";
+import { blankCommentsAndStrings, braceEnd } from "../../tools/lib/gate-preamble.mjs";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../..");
 
@@ -663,11 +664,13 @@ function refuse(found, why) {
 function memberRange(modSources, member) {
   const declaration = new RegExp(`(?:[A-Za-z_][\\w<>.,?\\[\\]]*\\s+)${member}\\s*\\(`, "u");
   for (const source of modSources ?? []) {
-    const match = declaration.exec(source.source);
+    const masked = blankCommentsAndStrings(source.source);
+    const match = declaration.exec(masked);
     if (match === null) continue;
-    const open = source.source.indexOf("{", match.index + match[0].length);
+    const open = masked.indexOf("{", match.index + match[0].length);
     if (open < 0) continue;
-    const end = balancedEnd(source.source, open, "{", "}");
+    const close = braceEnd(masked, open);
+    const end = close < 0 ? masked.length - 1 : close;
     return {
       path: source.path,
       start: open,
@@ -752,18 +755,6 @@ export function tileAreaFacts(query, schema, modSources) {
   });
   const orphans = declared.filter((entry) => !properties.includes(entry.fact)).map((entry) => entry.fact);
   return { measured: modSources !== null, population: properties, declared, rows, orphans };
-}
-
-function balancedEnd(source, start, open, close) {
-  let depth = 0;
-  for (let index = start; index < source.length; index += 1) {
-    if (source[index] === open) depth += 1;
-    else if (source[index] === close) {
-      depth -= 1;
-      if (depth === 0) return index;
-    }
-  }
-  return source.length - 1;
 }
 
 /**
@@ -859,24 +850,17 @@ export function declaredToolPresentation(source) {
  * </p>
  */
 function descriptorDerivedSentenceTable(text) {
-  const mount = /for \(const \w+ of STARDEW_DESCRIPTOR_DERIVED_ACTION_IDS\) \{/u.exec(text);
+  const masked = blankCommentsAndStrings(text);
+  const mount = /for \(const \w+ of STARDEW_DESCRIPTOR_DERIVED_ACTION_IDS\) \{/u.exec(masked);
   if (mount === null) return null;
-  const read = /description:\s*([A-Za-z_$][\w$]*)\[/u.exec(text.slice(mount.index));
+  const read = /description:\s*([A-Za-z_$][\w$]*)\[/u.exec(masked.slice(mount.index));
   if (read === null) return null;
-  const at = text.indexOf(`const ${read[1]}`);
+  const at = masked.indexOf(`const ${read[1]}`);
   if (at < 0) return null;
-  const open = text.indexOf("{", at);
+  const open = masked.indexOf("{", at);
   if (open < 0) return null;
-  let depth = 0;
-  for (let index = open; index < text.length; index += 1) {
-    const character = text[index];
-    if (character === "{") depth += 1;
-    else if (character === "}") {
-      depth -= 1;
-      if (depth === 0) return text.slice(at, index + 1);
-    }
-  }
-  return null;
+  const close = braceEnd(masked, open);
+  return close < 0 ? null : text.slice(at, close + 1);
 }
 
 /** The expression a derived mount reads its sentence from, or `null` when that block reads none. */

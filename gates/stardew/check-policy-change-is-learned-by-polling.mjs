@@ -51,6 +51,8 @@ import { join, relative, resolve } from "node:path";
 import process from "node:process";
 import { fileURLToPath } from "node:url";
 import { repositoryRoot } from "../../tools/lib/repository-root.mjs";
+import { blankCommentsAndStrings } from "./check-terminal-commit-single-entry.mjs";
+import { stripComments } from "./audit-stardew-test-shape.mjs";
 
 const ROOT = repositoryRoot(import.meta.url);
 
@@ -63,12 +65,12 @@ const NOT_THE_MOD = new Set(["tests", "bin", "obj", "node_modules", ".git"]);
 /** The one method allowed to read the document, and the reason the word `Entry` is a fact rather than a name. */
 const STARTUP_LOAD_METHOD = "Entry";
 
-/** SMAPI's typed config read, however the helper expression is spelled. */
-const TYPED_CONFIG_READ = /\bReadConfig\s*(?:<[^>]*>)?\s*\(/gu;
+/** SMAPI's typed config / data-JSON reads, however the helper expression is spelled. */
+const TYPED_CONFIG_READ = /\b(?:ReadConfig|ReadJsonFile)\s*(?:<[^>]*>)?\s*\(/gu;
 
 /** A file read whose argument mentions the config document. Writes are deliberately not matched. */
 const FILE_CONFIG_READ =
-  /\bFile\s*\.\s*(?:ReadAllText|ReadAllTextAsync|ReadAllBytes|ReadAllBytesAsync|ReadLines|OpenRead|OpenText)\s*\(/gu;
+  /(?:\bFile\s*\.\s*(?:ReadAllText|ReadAllTextAsync|ReadAllBytes|ReadAllBytesAsync|ReadLines|OpenRead|OpenText|Open)\s*\(|\bnew\s+(?:System\.IO\.)?StreamReader\s*\()/gu;
 
 /** A file read's argument names the config DOCUMENT when it names the document itself. */
 const CONFIG_DOCUMENT_ARGUMENT =
@@ -151,8 +153,9 @@ function callArguments(source, open) {
  * read that is not the startup load can run on a frame, on a timer or on a message, and it is the frame path
  * this gate exists to keep out.
  */
-export function configReadsIn(relativePath, source) {
-  const span = startupLoadSpan(source);
+export function configReadsIn(relativePath, rawSource) {
+  const source = stripComments(rawSource);
+  const span = startupLoadSpan(blankCommentsAndStrings(rawSource));
   const reads = [];
   const record = (offset) => {
     const { line, column } = positionOf(source, offset);
@@ -167,7 +170,13 @@ export function configReadsIn(relativePath, source) {
     );
   };
 
-  for (const match of source.matchAll(TYPED_CONFIG_READ)) record(match.index);
+  for (const match of source.matchAll(TYPED_CONFIG_READ)) {
+    if (match[0].startsWith("ReadJsonFile")) {
+      const open = source.indexOf("(", match.index);
+      if (!CONFIG_DOCUMENT_ARGUMENT.test(callArguments(source, open))) continue;
+    }
+    record(match.index);
+  }
 
   for (const match of source.matchAll(FILE_CONFIG_READ)) {
     const open = source.indexOf("(", match.index);

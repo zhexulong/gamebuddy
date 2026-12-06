@@ -33,7 +33,10 @@ const BOARD = [
 test("a counter that restarts at zero, and a floor with no restart case, are both findings", () => {
   const root = fixture(
     { "Board.cs": BOARD, "Pipe.cs": "internal sealed class Pipe { private long activeGeneration; }" },
-    { "BoardTests.cs": "[Fact] public void AppliesAFrame() { board.TryApplySemantic(new CompanionStatusMessage(1, 1), 0); }" },
+    {
+      "BoardTests.cs":
+        "[Fact] public void AppliesAFrame() { board.TryApplySemantic(new CompanionStatusMessage(1, 1), 0); }",
+    },
   );
   try {
     const { findings } = check(root);
@@ -54,7 +57,8 @@ test("a clock-seeded counter with one restart case reads clean", () => {
   const root = fixture(
     {
       "Board.cs": BOARD,
-      "Pipe.cs": "internal sealed class Pipe { private long activeGeneration = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds(); }",
+      "Pipe.cs":
+        "internal sealed class Pipe { private long activeGeneration = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds(); }",
     },
     {
       "BoardTests.cs": [
@@ -80,7 +84,8 @@ test("a comment that mentions the clock and the frame covers nothing, because a 
   const root = fixture(
     {
       "Board.cs": BOARD,
-      "Pipe.cs": "internal sealed class Pipe { private long activeGeneration = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds(); }",
+      "Pipe.cs":
+        "internal sealed class Pipe { private long activeGeneration = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds(); }",
     },
     {
       "BoardTests.cs": [
@@ -103,10 +108,102 @@ test("a comment that mentions the clock and the frame covers nothing, because a 
   }
 });
 
+test("a new generation-ordered receiver that omits IEpochOrderedReceiver is caught immediately", () => {
+  const root = fixture(
+    {
+      "Board.cs": [
+        "internal interface IEpochOrderedReceiver { }",
+        "internal sealed class Board : IEpochOrderedReceiver { private long acceptedGeneration; internal bool Orders(CompanionStatusMessage f) => f.Generation > this.acceptedGeneration; }",
+      ].join("\n"),
+      "OrphanReceiver.cs":
+        "internal sealed class OrphanReceiver { private long acceptedEpoch; internal bool Orders(CompanionStatusMessage f) => f.Generation > this.acceptedEpoch; }\n",
+      "Pipe.cs":
+        "internal sealed class Pipe { private long activeGeneration = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds(); }\n",
+    },
+    {
+      "ContractTests.cs":
+        "[Fact] public void Contract() { _ = typeof(IEpochOrderedReceiver); long c = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds(); board.TryApplySemantic(new CompanionStatusMessage(c, 1), 0); }\n",
+    },
+  );
+  try {
+    const { findings } = check(root);
+    assert.ok(
+      findings.some((finding) => finding.includes("does not implement IEpochOrderedReceiver")),
+      `an orphan receiver must not bypass the reflection contract: ${JSON.stringify(findings)}`,
+    );
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
 test("a tree with no generation floor is blocked, because a walk that finds nothing agrees with itself", () => {
   const root = fixture({ "Plain.cs": "internal sealed class Plain { }" }, {});
   try {
     assert.equal(check(root).floors.length, 0);
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test("an untested non-status floor in another session class is caught even when status tests exist", () => {
+  const root = fixture(
+    {
+      "Board.cs": [
+        "internal interface IEpochOrderedReceiver { }",
+        "internal sealed class Board : IEpochOrderedReceiver { private long acceptedGeneration; internal bool Orders(CompanionStatusMessage f) => f.Generation > this.acceptedGeneration; }",
+      ].join("\n"),
+      "Session.cs": [
+        "internal sealed record CancelReq(long CancelEpoch);",
+        "internal sealed class Session {",
+        "    internal bool TryCancel(CancelReq next, CancelReq current) => next.CancelEpoch < current.CancelEpoch;",
+        "}",
+      ].join("\n"),
+      "Pipe.cs":
+        "internal sealed class Pipe { private long activeGeneration = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds(); }\n",
+    },
+    {
+      "SessionTests.cs": [
+        "[Fact] public void Contract() { _ = typeof(IEpochOrderedReceiver); }",
+        "[Fact] public void OtherSessionTest() { _ = typeof(Session); }",
+      ].join("\n"),
+    },
+  );
+  try {
+    const { findings } = check(root);
+    assert.ok(
+      findings.some((finding) => finding.includes("Session.cs:CancelEpoch) has no restart case")),
+      `an untested non-status floor must fail even if the class name is mentioned elsewhere: ${JSON.stringify(findings)}`,
+    );
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test("an unrelated test naming StopEpoch and InvalidInput does not excuse an untested TryStop floor", () => {
+  const root = fixture(
+    {
+      "Authority.cs": [
+        "internal sealed record Prog(long StopEpoch);",
+        "internal sealed class Authority {",
+        "    internal bool TryStop(Prog p, long stopEpoch) => stopEpoch <= p.StopEpoch;",
+        "}",
+      ].join("\n"),
+      "Pipe.cs":
+        "internal sealed class Pipe { private long activeGeneration = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds(); }\n",
+    },
+    {
+      "AuthorityTests.cs":
+        '[Fact] public void RejectsAdmission() { var err = "InvalidInput"; _ = nameof(Prog.StopEpoch); }\n',
+    },
+  );
+  try {
+    const { findings } = check(root);
+    assert.ok(
+      findings.some((finding) =>
+        finding.includes("Authority.cs:StopEpoch) has no restart case: no test exercises TryStop"),
+      ),
+      JSON.stringify(findings),
+    );
   } finally {
     rmSync(root, { recursive: true, force: true });
   }

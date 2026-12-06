@@ -68,6 +68,7 @@ import { readdirSync, readFileSync, statSync } from "node:fs";
 import path from "node:path";
 import process from "node:process";
 import { fileURLToPath } from "node:url";
+import { blankCommentsAndStrings, braceEnd, stripComments } from "../../tools/lib/gate-preamble.mjs";
 
 const REPOSITORY_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../..");
 export const GATE = "refusal_informativeness/v1";
@@ -526,25 +527,14 @@ export const UNREADABLE_CEILING = Object.freeze({
  */
 export const RESOLVER_LITERAL_BOUND = 12;
 
-function braceEnd(source, open) {
-  let depth = 0;
-  for (let index = open; index < source.length; index += 1) {
-    if (source[index] === "{") depth += 1;
-    else if (source[index] === "}") {
-      depth -= 1;
-      if (depth === 0) return index;
-    }
-  }
-  return -1;
-}
-
 export function resolverTypeVocabularies(sources, classify = classifyReasonCode) {
   const states = executionStateSpellings(sources);
   const vocabularies = new Map();
   for (const source of Object.values(sources)) {
-    const code = source.replace(/\/\/[^\n]*/gu, "");
-    for (const match of code.matchAll(/\b(?:record\s+struct|record|class|struct)\s+([A-Z]\w*)\b[^{;]*\{/gu)) {
-      const close = braceEnd(code, match.index + match[0].length - 1);
+    const code = stripComments(source);
+    const masked = blankCommentsAndStrings(code);
+    for (const match of masked.matchAll(/\b(?:record\s+struct|record|class|struct)\s+([A-Z]\w*)\b[^{;]*\{/gu)) {
+      const close = braceEnd(masked, match.index + match[0].length - 1);
       if (close < 0) continue;
       const body = code.slice(match.index, close);
       const literals = new Set(
@@ -1089,7 +1079,7 @@ export function checkRefusalInformativeness({ root = REPOSITORY_ROOT, overrides 
           if (NOT_SHIPPED.has(entry.name)) continue;
           walk(full);
         } else if (entry.isFile() && entry.name.endsWith(".cs")) {
-          sources[relative] = overrides[relative] ?? readFileSync(full, "utf8");
+          sources[relative] = stripComments(overrides[relative] ?? readFileSync(full, "utf8"));
         }
       }
     };
@@ -1097,17 +1087,18 @@ export function checkRefusalInformativeness({ root = REPOSITORY_ROOT, overrides 
     return sources;
   };
 
+  const readCode = (relativePath) => stripComments(read(relativePath));
   const actions = readActionSurface(read(SOURCES.surface));
   const shippedModSources = modSources ?? readModSources();
   const receiptSites = extractModReceiptSites(shippedModSources);
-  const programAuthoritySource = read(SOURCES.programAuthority);
+  const programAuthoritySource = readCode(SOURCES.programAuthority);
   const preconditionVocabulary = extractPreconditionVocabulary(programAuthoritySource);
   const programSites = extractProgramDiagnosticSites(SOURCES.programAuthority, programAuthoritySource);
-  const rendering = extractDiagnosticRendering(read(SOURCES.programModels));
-  const planSites = extractPlanRefusalSites(read(SOURCES.planScript));
-  const planLexicon = extractPlanLexicon(read(SOURCES.planScript));
-  const remedy = extractRemedyVocabulary(read(SOURCES.remedy));
-  const projection = extractActionIdProjection(read(SOURCES.bridgeSession));
+  const rendering = extractDiagnosticRendering(readCode(SOURCES.programModels));
+  const planSites = extractPlanRefusalSites(readCode(SOURCES.planScript));
+  const planLexicon = extractPlanLexicon(readCode(SOURCES.planScript));
+  const remedy = extractRemedyVocabulary(readCode(SOURCES.remedy));
+  const projection = extractActionIdProjection(readCode(SOURCES.bridgeSession));
 
   const codes = collectVocabulary({ receiptSites, preconditionVocabulary, programSites, planSites, remedy });
   const priceSites = priceRefusalSites(receiptSites.sites);

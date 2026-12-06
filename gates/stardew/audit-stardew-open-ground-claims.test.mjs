@@ -227,6 +227,41 @@ internal static class Probe
   assert.ok(!declaration?.includes("IsTileAdmittedForBody"), "and stops before the next declaration");
 });
 
+test("a block-bodied IsPlannerAdmissibleTile declaration is read whole and fails red when gutted", () => {
+  const blockAuthority = {
+    path: BODY_ADMISSION.file,
+    source: `
+internal static class StardewBodyController
+{
+    private static bool IsPlannerAdmissibleTile(GameLocation location, Farmer actor, Vector2 tile)
+    {
+        return !location.isCollidingPosition(box, Game1.viewport, actor is Farmer, 0, glider: false, actor, pathfinding: true);
+    }
+
+    private static bool TryMove(GameLocation farm, Vector2 tile)
+    {
+        return farm.isTilePassable(tile) && IsWalkableTile(farm, null, tile);
+    }
+}
+`,
+  };
+  const pass = checkStardewOpenGroundClaims({ sources: [blockAuthority] });
+  assert.equal(pass.authority.ok, true, pass.authority.reason);
+  assert.deepEqual(pass.findings, []);
+  assert.equal(pass.verdict, "passed");
+
+  const gutted = {
+    path: BODY_ADMISSION.file,
+    source: blockAuthority.source.replace(
+      "!location.isCollidingPosition(box, Game1.viewport, actor is Farmer, 0, glider: false, actor, pathfinding: true)",
+      "true",
+    ),
+  };
+  const fail = checkStardewOpenGroundClaims({ sources: [gutted] });
+  assert.equal(fail.authority.ok, false);
+  assert.equal(fail.verdict, "blocked");
+});
+
 test("the soil walk's ground clause is corroborated by its caller, and is a finding again when that caller stops asking", () => {
   // TWO QUESTIONS, ONE TILE, ONE PAIR. `DescribeSoilGroundRefusal` answers "will this ground ever admit the Hoe" - a tile
   // with a rock on it is ground a patch can be opened in - and `DescribeSoilRefusal` is what turns it into "this tile,
@@ -250,7 +285,11 @@ internal sealed class Probe
   const joined = checkStardewOpenGroundClaims({
     sources: withAuthority(soilWalk('return farm.IsTileBlockedBy(new Vector2(x, y), mask) ? "occupied" : null;')),
   });
-  assert.deepEqual(joined.findings, [], "the ground clause is corroborated by the caller that asks the occupant question");
+  assert.deepEqual(
+    joined.findings,
+    [],
+    "the ground clause is corroborated by the caller that asks the occupant question",
+  );
   assert.deepEqual(
     joined.corroborated.map((entry) => entry.member),
     ["DescribeSoilGroundRefusal"],

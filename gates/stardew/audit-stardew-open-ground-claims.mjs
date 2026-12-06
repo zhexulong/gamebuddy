@@ -50,6 +50,7 @@ import { readFileSync, readdirSync } from "node:fs";
 import path from "node:path";
 import process from "node:process";
 import { fileURLToPath } from "node:url";
+import { blankCommentsAndStrings, braceEnd } from "../../tools/lib/gate-preamble.mjs";
 
 const repositoryRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../..");
 const gate = "stardew_open_ground_claims/v1";
@@ -122,18 +123,19 @@ export function runtimeSources({
  * declaration. Returns `{ name, body }`, or `null` when the offset is outside every member.
  */
 export function enclosingMember(source, offset) {
+  const masked = blankCommentsAndStrings(source);
   let depth = 0;
   for (let index = offset - 1; index >= 0; index -= 1) {
-    if (source[index] === "}") {
+    if (masked[index] === "}") {
       depth += 1;
       continue;
     }
-    if (source[index] !== "{") continue;
+    if (masked[index] !== "{") continue;
     if (depth > 0) {
       depth -= 1;
       continue;
     }
-    const head = source.slice(Math.max(0, index - 600), index).replace(/\s+$/u, "");
+    const head = masked.slice(Math.max(0, index - 600), index).replace(/\s+$/u, "");
     // The member's name is the identifier before the parameter list that closes at the end of the head. Read backwards
     // through balanced parentheses, so a multi-line signature (and a default value inside it) still names its member.
     const closeAt = head.lastIndexOf(")");
@@ -154,7 +156,7 @@ export function enclosingMember(source, offset) {
     const name = /(\w+)$/u.exec(head.slice(0, openAt))?.[1];
     const declared = /\b(?:public|private|internal|protected)\b/u.test(head);
     if (name !== undefined && !NOT_A_MEMBER.has(name) && declared) {
-      const close = matchingBrace(source, index);
+      const close = braceEnd(masked, index);
       return { name, body: close < 0 ? source.slice(index) : source.slice(index, close + 1) };
     }
   }
@@ -167,23 +169,33 @@ export function enclosingMember(source, offset) {
  * them, which every call site in this Mod violates because the caller's own signature is in that span.
  */
 export function declarationText(source, name) {
+  const masked = blankCommentsAndStrings(source);
   const pattern = new RegExp(`\\b(?:public|private|internal|protected)\\b[^;{}()]*\\b${name}\\s*\\(`, "gu");
-  const match = pattern.exec(source);
+  const match = pattern.exec(masked);
   if (match === null) return null;
   let depth = 0;
-  for (let index = match.index + match[0].length - 1; index < source.length; index += 1) {
-    const character = source[index];
-    if (character === "(") depth += 1;
-    else if (character === ")") depth -= 1;
-    else if (depth === 0 && (character === ";" || character === "{")) return source.slice(match.index, index + 1);
+  for (let index = match.index + match[0].length - 1; index < masked.length; index += 1) {
+    const ch = masked[index];
+    if (ch === "(") depth += 1;
+    else if (ch === ")") depth -= 1;
+    else if (depth === 0 && ch === ";") return source.slice(match.index, index + 1);
+    else if (depth === 0 && ch === "{") {
+      const close = braceEnd(masked, index);
+      return close < 0 ? source.slice(match.index) : source.slice(match.index, close + 1);
+    }
   }
   return source.slice(match.index);
 }
 
 /** Whether this member's walking answer comes from the collision test, directly or through the one predicate. */
-export function asksCollisionTest(body) {
-  if (body.includes(BODY_ADMISSION.collisionTest)) return true;
-  return BODY_ADMISSION.readings.some((reading) => body.includes(`StardewBodyController.${reading}(`));
+export function asksCollisionTest(body, file = null) {
+  const masked = blankCommentsAndStrings(body);
+  if (masked.includes(BODY_ADMISSION.collisionTest)) return true;
+  if (BODY_ADMISSION.readings.some((reading) => masked.includes(`StardewBodyController.${reading}(`))) return true;
+  return (
+    file === BODY_ADMISSION.file &&
+    BODY_ADMISSION.readings.some((reading) => new RegExp(`\\b${reading}\\s*\\(`, "u").test(masked))
+  );
 }
 
 /**
@@ -220,20 +232,8 @@ export function checkAdmissionAuthority(sources) {
   return Object.freeze({ member: BODY_ADMISSION.member, ok: true, reason: "" });
 }
 
-function matchingBrace(source, open) {
-  let depth = 0;
-  for (let index = open; index < source.length; index += 1) {
-    if (source[index] === "{") depth += 1;
-    else if (source[index] === "}") {
-      depth -= 1;
-      if (depth === 0) return index;
-    }
-  }
-  return -1;
-}
-
 /**
- * @param {{ sources?: readonly { path: string, source: string }[] }} options
+ * The population of runtime `isTilePassable(` call sites and whether each asks the collision test.
  */
 export function checkStardewOpenGroundClaims({ sources = runtimeSources() } = {}) {
   const findings = [];
@@ -241,22 +241,24 @@ export function checkStardewOpenGroundClaims({ sources = runtimeSources() } = {}
   const clauses = GROUND_CLAUSES.map((entry) => ({ ...entry, ok: groundClauseIsCorroborated(sources, entry) }));
   let examined = 0;
   for (const { path: file, source } of sources) {
+    const masked = blankCommentsAndStrings(source);
     const pattern = /\b(\w+)\.isTilePassable\(/gu;
-    for (const match of source.matchAll(pattern)) {
+    for (const match of masked.matchAll(pattern)) {
       const receiver = match[1];
       if (receiver === "building" || receiver === "Building") continue;
       examined += 1;
-      const line = source.slice(0, match.index).split("\n").length;
+      const line = masked.slice(0, match.index).split("\n").length;
       const member = enclosingMember(source, match.index) ?? { name: "<file scope>", body: "" };
       const entry = { file, line, member: member.name };
       const clause = clauses.find((declared) => declared.member === member.name);
-      if (asksCollisionTest(member.body) || (clause !== undefined && clause.ok)) corroborated.push(entry);
+      if (asksCollisionTest(member.body, file) || (clause !== undefined && clause.ok)) corroborated.push(entry);
       else findings.push(entry);
     }
   }
   const staleClauses = clauses.filter((clause) => !clause.ok);
   const authority = checkAdmissionAuthority(sources);
-  const verdict = examined === 0 || findings.length > 0 || staleClauses.length > 0 || !authority.ok ? "blocked" : "passed";
+  const verdict =
+    examined === 0 || findings.length > 0 || staleClauses.length > 0 || !authority.ok ? "blocked" : "passed";
   return Object.freeze({
     gate,
     verdict,
@@ -277,14 +279,18 @@ export function checkStardewOpenGroundClaims({ sources = runtimeSources() } = {}
 function groundClauseIsCorroborated(sources, clause) {
   const declares = (source, member) =>
     new RegExp(`\\b(?:public|private|internal|protected)\\b[^;{}()]*\\b${member}\\s*\\(`, "u").test(source);
-  if (!sources.some(({ source }) => declares(source, clause.member))) return true;
+  if (!sources.some(({ source }) => declares(blankCommentsAndStrings(source), clause.member))) return true;
   for (const { source } of sources) {
-    if (!declares(source, clause.caller)) continue;
-    const declaration = new RegExp(`\\b(?:public|private|internal|protected)\\b[^;{}()]*\\b${clause.caller}\\s*\\(`, "u").exec(source);
-    const open = source.indexOf("{", declaration.index);
+    const masked = blankCommentsAndStrings(source);
+    if (!declares(masked, clause.caller)) continue;
+    const declaration = new RegExp(
+      `\\b(?:public|private|internal|protected)\\b[^;{}()]*\\b${clause.caller}\\s*\\(`,
+      "u",
+    ).exec(masked);
+    const open = masked.indexOf("{", declaration.index);
     if (open < 0) continue;
-    const close = matchingBrace(source, open);
-    const body = source.slice(open, close < 0 ? source.length : close + 1);
+    const close = braceEnd(masked, open);
+    const body = masked.slice(open, close < 0 ? masked.length : close + 1);
     return body.includes(`${clause.member}(`) && body.includes(clause.callerAsks);
   }
   return false;

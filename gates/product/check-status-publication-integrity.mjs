@@ -33,6 +33,12 @@
  */
 // source-invariant: Whether a status is published from a `finally` is a control-flow fact inside a private method's body, which TypeScript will not reject: `#flushTurn` published `idle` on the way out of a 429 and the caller's catch could not repaint it. The AST is the only reader that can see the branch a publication sits in.
 // source-expiry: when the Host publishes status through a single typed transition table whose terminal states are exhaustive - then a `finally` cannot name one
+export const gateDeclaration = {
+  id: "check-status-publication-integrity",
+  domain: "product",
+  tier: "l0",
+  kind: "contract",
+};
 import { readFileSync, readdirSync, statSync } from "node:fs";
 import { createRequire } from "node:module";
 import { join, relative, resolve } from "node:path";
@@ -41,27 +47,47 @@ import { repositoryRoot } from "../../tools/lib/repository-root.mjs";
 
 const REPOSITORY_ROOT = repositoryRoot();
 const rootArgument = process.argv.indexOf("--root");
-const MEASURED_ROOT = rootArgument >= 0 && process.argv[rootArgument + 1] ? join(process.cwd(), process.argv[rootArgument + 1]) : REPOSITORY_ROOT;
+const MEASURED_ROOT =
+  rootArgument >= 0 && process.argv[rootArgument + 1]
+    ? join(process.cwd(), process.argv[rootArgument + 1])
+    : REPOSITORY_ROOT;
 
 const typescript = createRequire(join(REPOSITORY_ROOT, "host", "package.json"))("typescript");
-const HOST_SOURCE = join(MEASURED_ROOT, "host", "src");
 
 /** …and specifically about the companion's own status and lifecycle, which is what a player reads. */
 const STATUS_PUBLISHER =
-  /^#?(?:publish|announce|deliver|present|settle|emit|push)(?:Companion)?(?:Status|State|Stop|RunTermination|ProviderFailure|ProviderWait)/u;
+  /^#?(?:publish|announce|deliver|present|settle|emit|push|report|broadcast|notify)(?:\w*)(?:Status|State|Lifecycle|Health|Readiness|Outcome|Phase|Stage|Stop|RunTermination|ProviderFailure|ProviderWait)|^set[A-Z]\w+(?:Status|State|Lifecycle)$/u;
 /** A write to a state field is the same claim as a call: the two spellings of "this is her state now". */
 const STATE_FIELD_WRITE = /^#?\w*(?:Status|State|Lifecycle)$/u;
+/** Once `#transitionCompanionStatus` owns companion status, only it and the heartbeat may touch low-level senders. */
+const STATUS_TRANSITION_FUNNEL = "#transitionCompanionStatus";
+const ALLOWED_LOW_LEVEL_SENDERS = new Set([
+  "#transitionCompanionStatus",
+  "#armCompanionStatusHeartbeat",
+  "#sendCompanionStatus",
+]);
 
 function typescriptFiles(directory) {
   const found = [];
   const walk = (current) => {
-    for (const entry of readdirSync(current)) {
+    let entries;
+    try {
+      entries = readdirSync(current);
+    } catch {
+      return;
+    }
+    for (const entry of entries) {
       const path = join(current, entry);
       const state = statSync(path);
       if (state.isDirectory()) {
         if (entry === "node_modules" || entry === "dist" || entry === "dist-test") continue;
         walk(path);
-      } else if (entry.endsWith(".ts") && !entry.endsWith(".test.ts") && !entry.endsWith(".d.ts")) {
+      } else if (
+        (entry.endsWith(".ts") || entry.endsWith(".tsx")) &&
+        !entry.endsWith(".test.ts") &&
+        !entry.endsWith(".test.tsx") &&
+        !entry.endsWith(".d.ts")
+      ) {
         found.push(path);
       }
     }
@@ -71,22 +97,53 @@ function typescriptFiles(directory) {
 }
 
 export function check(root) {
-  const HOST_SOURCE = join(root, "host", "src");
-  const files = typescriptFiles(HOST_SOURCE);
+  const files = [...typescriptFiles(join(root, "host", "src")), ...typescriptFiles(join(root, "dialogue-web", "src"))];
   const findings = [];
   let examinedFunctions = 0;
   let examinedFinallyBlocks = 0;
 
   for (const path of files) {
-    const sourceFile = typescript.createSourceFile(path, readFileSync(path, "utf8"), typescript.ScriptTarget.Latest, true, typescript.ScriptKind.TS);
-    const visit = (node) => {
+    const sourceFile = typescript.createSourceFile(
+      path,
+      readFileSync(path, "utf8"),
+      typescript.ScriptTarget.Latest,
+      true,
+      path.endsWith(".tsx") ? typescript.ScriptKind.TSX : typescript.ScriptKind.TS,
+    );
+    const hasSingleFunnel = readFileSync(path, "utf8").includes(`${STATUS_TRANSITION_FUNNEL}(`);
+    const visit = (node, enclosingOwner) => {
+      let currentOwner = enclosingOwner;
       if (
-        (typescript.isMethodDeclaration(node) || typescript.isFunctionDeclaration(node) || typescript.isFunctionExpression(node) || typescript.isArrowFunction(node)) &&
+        (typescript.isMethodDeclaration(node) ||
+          typescript.isFunctionDeclaration(node) ||
+          typescript.isFunctionExpression(node) ||
+          typescript.isArrowFunction(node)) &&
         node.body !== undefined
       ) {
         examinedFunctions += 1;
-        const owner = node.name === undefined ? "(anonymous)" : node.name.getText(sourceFile);
+        const owner = node.name === undefined ? (enclosingOwner ?? "(anonymous)") : node.name.getText(sourceFile);
+        currentOwner = owner;
         const walk = (inner) => {
+          if (
+            inner !== node.body &&
+            (typescript.isMethodDeclaration(inner) ||
+              typescript.isFunctionDeclaration(inner) ||
+              typescript.isFunctionExpression(inner) ||
+              typescript.isArrowFunction(inner))
+          ) {
+            return;
+          }
+          if (hasSingleFunnel && !ALLOWED_LOW_LEVEL_SENDERS.has(owner)) {
+            if (typescript.isCallExpression(inner) && typescript.isPropertyAccessExpression(inner.expression)) {
+              const callee = inner.expression.name.getText(sourceFile);
+              if (callee === "#sendCompanionStatus" || callee === "#presentCompanionStatus") {
+                const line = sourceFile.getLineAndCharacterOfPosition(inner.getStart(sourceFile)).line + 1;
+                findings.push(
+                  `${relative(root, path).replaceAll("\\", "/")}:${String(line)}: ${owner} calls ${callee} outside ${STATUS_TRANSITION_FUNNEL}`,
+                );
+              }
+            }
+          }
           if (typescript.isTryStatement(inner) && inner.finallyBlock !== undefined) {
             examinedFinallyBlocks += 1;
             const inspect = (branch) => {
@@ -106,8 +163,12 @@ export function check(root) {
                   );
                 }
               }
-              if (typescript.isCallExpression(branch) && typescript.isPropertyAccessExpression(branch.expression)) {
-                const callee = branch.expression.name.getText(sourceFile);
+              if (typescript.isCallExpression(branch)) {
+                const callee = typescript.isPropertyAccessExpression(branch.expression)
+                  ? branch.expression.name.getText(sourceFile)
+                  : typescript.isIdentifier(branch.expression)
+                    ? branch.expression.getText(sourceFile)
+                    : "";
                 if (STATUS_PUBLISHER.test(callee)) {
                   const line = sourceFile.getLineAndCharacterOfPosition(branch.getStart(sourceFile)).line + 1;
                   findings.push(
@@ -123,12 +184,15 @@ export function check(root) {
         };
         walk(node.body);
       }
-      typescript.forEachChild(node, visit);
+      typescript.forEachChild(node, (child) => visit(child, currentOwner));
     };
-    visit(sourceFile);
+    visit(sourceFile, undefined);
   }
 
-  return { findings, examined: { files: files.length, functions: examinedFunctions, finallyBlocks: examinedFinallyBlocks } };
+  return {
+    findings,
+    examined: { files: files.length, functions: examinedFunctions, finallyBlocks: examinedFinallyBlocks },
+  };
 }
 
 // THE CLI HALF is the repository's own run (or a historical tree through `--root`). Guarded, so a test importing `check`

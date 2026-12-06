@@ -188,7 +188,13 @@ export function ownerHoldGate(sources, table) {
       silent.push({ owner: kind, why: "declared without a sentence saying what ends it" });
       continue;
     }
-    const missing = (entry.bound ?? []).filter((token) => ![...shipped.values()].some((text) => text.includes(token)));
+    const missing = (entry.bound ?? []).filter((token) => {
+      const word = new RegExp(`\\b${token.replace(/[.*+?^${}()|[\]\\]/gu, "\\$&")}\\b`, "u");
+      const isMethod = /^Update[A-Z]/u.test(token);
+      if (!isMethod) return ![...shipped.values()].some((text) => word.test(text));
+      const callSite = new RegExp(`(?:this|\\w+)\\.${token}\\s*\\(|(?<!void\\s+)\\b${token}\\s*\\(`, "u");
+      return ![...shipped.values()].some((text) => callSite.test(text));
+    });
     if (missing.length > 0) unsupported.push({ owner: kind, missing });
     if (entry.stop === true) {
       // A stop may only be claimed for an owner whose own row does not refuse cancellation. A row publishing

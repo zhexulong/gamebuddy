@@ -118,7 +118,67 @@ test("the settle/deliver/present verbs are reachable, so the widened list is not
   );
   try {
     const { findings } = check(root);
-    assert.equal(findings.length, 1, `a settle in a finally is a publication in a finally: ${JSON.stringify(findings)}`);
+    assert.equal(
+      findings.length,
+      1,
+      `a settle in a finally is a publication in a finally: ${JSON.stringify(findings)}`,
+    );
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test("calling #sendCompanionStatus outside the closed-algebra funnel is a finding", () => {
+  const root = fixture(
+    "service.ts",
+    [
+      "export class Service {",
+      "  #transitionCompanionStatus(t: { kind: string }) { void t; this.#sendCompanionStatus('idle', ''); }",
+      "  #sendCompanionStatus(state: string, reason: string) { void state; void reason; }",
+      "  #bypass() { try { this.#sendCompanionStatus('idle', ''); } finally { void 0; } }",
+      "}",
+    ].join("\n"),
+  );
+  try {
+    const { findings } = check(root);
+    assert.ok(
+      findings.some((finding) =>
+        finding.includes("#bypass calls #sendCompanionStatus outside #transitionCompanionStatus"),
+      ),
+      JSON.stringify(findings),
+    );
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test("frontend TSX status setters inside finally are caught across dialogue-web/src too", () => {
+  const root = mkdtempSync(join(tmpdir(), "gm-pub-web-"));
+  const hostDir = join(root, "host", "src");
+  const webDir = join(root, "dialogue-web", "src", "components");
+  mkdirSync(hostDir, { recursive: true });
+  mkdirSync(webDir, { recursive: true });
+  writeFileSync(join(hostDir, "ok.ts"), "export function ok() { try { return 1; } finally { void 0; } }\n");
+  writeFileSync(
+    join(webDir, "Surface.tsx"),
+    [
+      "export function Surface() {",
+      "  const setAttachmentState = (v: string) => void v;",
+      "  async function sync() { try { await Promise.resolve(); } finally { setAttachmentState('idle'); } }",
+      "  return sync;",
+      "}",
+    ].join("\n"),
+  );
+  try {
+    const { findings } = check(root);
+    assert.ok(
+      findings.some(
+        (finding) =>
+          finding.includes("dialogue-web/src/components/Surface.tsx") &&
+          finding.includes("publishes setAttachmentState from a finally"),
+      ),
+      JSON.stringify(findings),
+    );
   } finally {
     rmSync(root, { recursive: true, force: true });
   }

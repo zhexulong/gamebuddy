@@ -254,3 +254,21 @@ test("family and member are read from the source, so a line shift cannot rename 
   const lines = ["internal class X", "{", "    private void Alpha(", "        int a)", "    {", "    }", "}"];
   assert.equal(memberAt(lines, 4), "Alpha");
 });
+
+test("comments and string literals cannot satisfy seam detection or break brace ranges", () => {
+  const commentedBypass = [
+    "internal sealed class FakeSeam",
+    "{",
+    "    private void DoWork()",
+    "    {",
+    '        string msg = "}";',
+    "        // this.RememberTerminal(req, exec, ExecutionState.Succeeded, code, null);",
+    "        this.Remember(receipt);",
+    "        this.AddTrace(receipt, true);",
+    "    }",
+    "}",
+  ].join("\n");
+  const scanned = scanSource("integrations/stardew/FakeSeam.cs", commentedBypass);
+  assert.equal(scanned.bypasses.length, 1);
+  assert.equal(scanned.seamCalls.length, 0);
+});

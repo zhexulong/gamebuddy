@@ -28,13 +28,19 @@
  * </p>
  *
  * <p>
- * RED PROOF: `--root <export of 0010fb020^>` fails on all three members this gate found uncovered the day it was written
- * (`Multiplayer.processIncomingMessage`, `Game1._draw`, `Game1.renderScreenBuffer`). The current tree passes.
+ * RED PROOF: a file outside `HarmonyEngineTargetCatalog.cs` performing `AccessTools.Method(typeof(File), "ReadAllText")`
+ * fails with `resolves File directly; every engine target belongs in HarmonyEngineTargetCatalog.cs`.
  * </p>
- * red-proof: history  `--root <export of 0010fb020^>` -> `patches ChatBox.activate, which no test names` (measured on `0010fb020^` against three real members: `Multiplayer.processIncomingMessage`, `Game1._draw`, `Game1.renderScreenBuffer`) (integrations/stardew/tests/GameBuddy.Stardew.Integration.Tests/NativeChatIngressRoutingTests.cs)
+ * red-proof: inject  a production file that resolves an engine type outside the catalogue -> `resolves File directly; every engine target belongs in HarmonyEngineTargetCatalog.cs`, exit 1 (gates/stardew/check-patched-engine-members-covered.test.mjs)
  */
 // source-invariant: A Harmony target is resolved by reflection at runtime, so a member this Mod patches and no test names is invisible to the compiler: it fails inside a `try` and the feature is quietly absent. This reader found three such members the day it was written.
 // source-expiry: when the Mod resolves Harmony targets through a declared table every entry of which a test names by construction
+export const gateDeclaration = {
+  id: "check-patched-engine-members-covered",
+  domain: "stardew",
+  tier: "l0",
+  kind: "totality",
+};
 import { readFileSync, readdirSync, statSync } from "node:fs";
 import { join, relative, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -42,17 +48,20 @@ import { repositoryRoot } from "../../tools/lib/repository-root.mjs";
 
 const REPOSITORY_ROOT = repositoryRoot();
 const rootArgument = process.argv.indexOf("--root");
-const MEASURED_ROOT = rootArgument >= 0 && process.argv[rootArgument + 1] ? join(process.cwd(), process.argv[rootArgument + 1]) : REPOSITORY_ROOT;
+const MEASURED_ROOT =
+  rootArgument >= 0 && process.argv[rootArgument + 1]
+    ? join(process.cwd(), process.argv[rootArgument + 1])
+    : REPOSITORY_ROOT;
 
-const MOD = join(MEASURED_ROOT, "integrations", "stardew");
-const TESTS = join(MOD, "tests");
-
-/** `AccessTools.Method(typeof(ChatBox), "textBoxEnter"` and its Field/Property siblings. */
-/** `AccessTools` lookups that name an engine type directly. */
-const LOOKUP = /AccessTools\.(?:Method|Field|Property|PropertySetter)\(\s*typeof\(\s*([A-Za-z0-9_.]+)\s*\)/gu;
+/** Any `AccessTools` or .NET reflection lookup across the Mod. */
+const LOOKUP =
+  /(?:AccessTools\.(?:Declared)?(?:Method|Field|Property|PropertyGetter|PropertySetter|Constructor)\(\s*(typeof\(\s*[^)]+\s*\)|[^,)]+)|(\btypeof\(\s*[A-Za-z0-9_.]+\s*\)|[A-Za-z_][\w.?!]*(?:\([^)]*\))?)\s*(?:\?\.)?\s*\.(?:GetMethod|GetField)\(\s*[^)\s]|(\btypeof\(\s*[A-Za-z0-9_.]+\s*\)|[A-Za-z_][\w.?!]*\.FieldType|[A-Za-z_][\w.?!]*\.GetType\(\))\s*(?:\?\.)?\s*\.GetProperty\(\s*[^)\s])/gu;
+/** A type the Mod itself declares, so self-lookups are ignored without prefix guessing. */
+const OWN_TYPE =
+  /\b(?:internal|public|private|sealed|static|partial|\s)*\b(?:class|record|struct|enum)\s+([A-Za-z0-9_]+)/gu;
 /** The one file allowed to hold them, and the descriptor type it must be populated through. */
 const CATALOGUE = "HarmonyEngineTargetCatalog.cs";
-const DESCRIPTOR = /new\("([a-z0-9_.]+)",\s*typeof\(([A-Za-z0-9_.]+)\),\s*"([A-Za-z0-9_]+)"/gu;
+const DESCRIPTOR = /new\(\s*"([a-z0-9_.]+)",\s*typeof\(([A-Za-z0-9_.]+)\),\s*"([A-Za-z0-9_]+)"/gu;
 
 function walk(directory, predicate) {
   const found = [];
@@ -73,9 +82,7 @@ function walk(directory, predicate) {
 }
 
 function withoutComments(source) {
-  return source
-    .replace(/\/\*[\s\S]*?\*\//gu, " ")
-    .replace(/\/\/[^\n]*/gu, " ");
+  return source.replace(/\/\*[\s\S]*?\*\//gu, " ").replace(/\/\/[^\n]*/gu, " ");
 }
 
 export function check(root) {
@@ -83,6 +90,10 @@ export function check(root) {
   const files = walk(MOD, (name) => name.endsWith(".cs")).filter((path) => !path.includes(join(MOD, "tests")));
   const findings = [];
   const members = [];
+  const ownTypes = new Set();
+  for (const path of files) {
+    for (const match of withoutComments(readFileSync(path, "utf8")).matchAll(OWN_TYPE)) ownTypes.add(match[1]);
+  }
 
   for (const path of files) {
     const relativePath = relative(root, path).replaceAll("\\", "/");
@@ -90,12 +101,19 @@ export function check(root) {
     const source = withoutComments(readFileSync(path, "utf8"));
     for (const match of source.matchAll(LOOKUP)) {
       if (name === CATALOGUE) continue;
-      // A lookup of the Mod's OWN type (a postfix naming itself) is wiring, not a contract with Stardew.
-      const owner = (match[1] ?? "").split(".").pop() ?? "";
-      if (!/^[A-Z]/.test(owner) || owner.startsWith("ModEntry") || owner.startsWith("WindowMode") || owner.startsWith("Body") || owner.startsWith("Engine")) continue;
-      findings.push(
-        `${relativePath}: resolves ${owner} directly; every engine target belongs in ${CATALOGUE}`,
-      );
+      // A lookup of the Mod's OWN type (`typeof(ModEntry)` etc.) is postfix/prefix wiring, not a contract with Stardew;
+      // any external type OR runtime candidate type variable belongs in `CATALOGUE`.
+      const targetExpr = (match[1] ?? match[2] ?? match[3] ?? "").trim();
+      const typeofMatch = /^typeof\(\s*([A-Za-z0-9_.]+)\s*\)$/u.exec(targetExpr);
+      if (typeofMatch !== null) {
+        const owner = (typeofMatch[1] ?? "").split(".").pop() ?? "";
+        if (!/^[A-Z]/.test(owner) || ownTypes.has(owner)) continue;
+        findings.push(`${relativePath}: resolves ${owner} directly; every engine target belongs in ${CATALOGUE}`);
+      } else {
+        findings.push(
+          `${relativePath}: resolves engine target via ${targetExpr} directly; every engine lookup belongs in ${CATALOGUE}`,
+        );
+      }
     }
     if (name !== CATALOGUE) continue;
     for (const match of source.matchAll(DESCRIPTOR)) members.push(`${match[2]}.${match[3]}`);
@@ -110,16 +128,30 @@ export function check(root) {
     findings.push(`${CATALOGUE}: no target descriptors found, so the contract test would examine nothing`);
   }
 
-  return { findings, members: [...new Set(members)].sort(), examined: { files: files.length } };
+  const uniqueMembers = [...new Set(members)].sort();
+  return { findings, members: uniqueMembers, examined: { files: files.length, members: uniqueMembers.length } };
 }
 
 // THE CLI HALF is the repository's own run (or a historical tree through `--root`). Guarded, so a test importing `check`
 // does not measure the repository and cannot set this process's exit code by being imported.
 if (process.argv[1] !== undefined && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
   const { findings, examined, members } = check(MEASURED_ROOT);
-  const summary = { gate: "patched_engine_members_covered/v1", status: findings.length === 0 ? "passed" : "failed", examined, members, findings };
+  const summary = {
+    gate: "patched_engine_members_covered/v1",
+    status: findings.length === 0 ? "passed" : "failed",
+    examined,
+    members,
+    findings,
+  };
   if (examined.members === 0) {
-    console.log(JSON.stringify({ gate: "patched_engine_members_covered/v1", status: "blocked", reason: "population_empty", examined }));
+    console.log(
+      JSON.stringify({
+        gate: "patched_engine_members_covered/v1",
+        status: "blocked",
+        reason: "population_empty",
+        examined,
+      }),
+    );
     process.exitCode = 2;
   } else if (findings.length > 0) {
     for (const finding of findings) console.error(finding);

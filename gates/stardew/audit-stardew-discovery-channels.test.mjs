@@ -475,8 +475,8 @@ test("the soil discovery answering with its own predicate turns the shared fact 
       ? {
           ...entry,
           source: entry.source.replace(
-            "if (!hoeDirt && !ExecutionManager.IsTillableTile(location, x, y))",
-            'if (!hoeDirt && location.doesTileHaveProperty(x, y, "Diggable", "Back") is null)',
+            "if (location.GetHoeDirtAtTile(tile) is not null || !ExecutionManager.IsTillableTile(location, x, y))",
+            'if (location.GetHoeDirtAtTile(tile) is not null || location.doesTileHaveProperty(x, y, "Diggable", "Back") is null)',
           ),
         }
       : entry,

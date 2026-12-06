@@ -158,3 +158,108 @@ export function runStructuredGateCli({
     argv,
   );
 }
+
+/** Blank out `//` and block comments while keeping newlines and string contents so character indices stay aligned. */
+export function stripComments(source) {
+  const characters = source.split("");
+  for (let index = 0; index < characters.length; index++) {
+    const character = characters[index];
+    if (character === '"' || character === "'") {
+      const quote = character;
+      const verbatim = quote === '"' && isVerbatimStringStart(characters, index);
+      index++;
+      while (index < characters.length) {
+        if (verbatim && characters[index] === quote && characters[index + 1] === quote) {
+          index += 2;
+          continue;
+        }
+        if (characters[index] === quote) break;
+        if (!verbatim && characters[index] === "\\") index++;
+        index++;
+      }
+      continue;
+    }
+    if (character === "/" && characters[index + 1] === "/") {
+      while (index < characters.length && characters[index] !== "\n") {
+        characters[index] = " ";
+        index++;
+      }
+      continue;
+    }
+    if (character === "/" && characters[index + 1] === "*") {
+      const close = source.indexOf("*/", index + 2);
+      const end = close === -1 ? characters.length : close + 2;
+      for (; index < end; index++) {
+        if (characters[index] !== "\n" && characters[index] !== "\r") characters[index] = " ";
+      }
+      index--;
+    }
+  }
+  return characters.join("");
+}
+
+function isVerbatimStringStart(chars, quoteIndex) {
+  const prev = chars[quoteIndex - 1];
+  const prev2 = chars[quoteIndex - 2];
+  return prev === "@" || (prev === "$" && prev2 === "@") || (prev === "@" && prev2 === "$");
+}
+
+function isInterpolatedStringStart(chars, quoteIndex) {
+  const prev = chars[quoteIndex - 1];
+  const prev2 = chars[quoteIndex - 2];
+  return prev === "$" || (prev === "$" && prev2 === "@") || (prev === "@" && prev2 === "$");
+}
+
+function blankStringBody(chars, quoteIndex) {
+  const quote = chars[quoteIndex];
+  const verbatim = quote === '"' && isVerbatimStringStart(chars, quoteIndex);
+  const interpolated = quote === '"' && isInterpolatedStringStart(chars, quoteIndex);
+  let i = quoteIndex + 1;
+  let interpDepth = 0;
+  while (i < chars.length) {
+    const c = chars[i];
+    if (interpolated && c === "{" && chars[i + 1] === "{") {
+      chars[i] = " ";
+      chars[i + 1] = " ";
+      i += 2;
+      continue;
+    }
+    if (interpolated && c === "{") {
+      interpDepth++;
+      i++;
+      continue;
+    }
+    if (interpolated && interpDepth > 0) {
+      if (c === "}") interpDepth--;
+      i++;
+      continue;
+    }
+    if (!verbatim && c === "\\") {
+      if (c !== "\n") chars[i] = " ";
+      if (i + 1 < chars.length && chars[i + 1] !== "\n") chars[i + 1] = " ";
+      i += 2;
+      continue;
+    }
+    if (verbatim && c === quote && chars[i + 1] === quote) {
+      chars[i] = " ";
+      chars[i + 1] = " ";
+      i += 2;
+      continue;
+    }
+    if (c === quote) return i;
+    if (c !== "\n") chars[i] = " ";
+    i++;
+  }
+  return i;
+}
+
+/** Replace comments and string-literal bodies with spaces (preserving quotes, C# `$"{...}"` code, and newlines). */
+export function blankCommentsAndStrings(source) {
+  const chars = stripComments(source).split("");
+  for (let i = 0; i < chars.length; i++) {
+    if (chars[i] === '"' || chars[i] === "'") {
+      i = blankStringBody(chars, i);
+    }
+  }
+  return chars.join("");
+}

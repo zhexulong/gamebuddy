@@ -71,6 +71,8 @@ import { readdirSync, readFileSync } from "node:fs";
 import path from "node:path";
 import process from "node:process";
 import { fileURLToPath } from "node:url";
+import { blankCommentsAndStrings } from "../../tools/lib/gate-preamble.mjs";
+export { blankCommentsAndStrings };
 
 const GATE_ID = "terminal-commit-single-entry";
 const REPOSITORY_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../..");
@@ -86,7 +88,7 @@ const SEAM_INTERFACE_DECLARATION =
   /^\s*(?:(?:private|public|internal|protected|static|sealed|partial|override|virtual|async)\s+)*LocalExecutionReceipt\s+IExecutionLedger\.RememberTerminal\s*\(/;
 const SEAM_OCCURRENCE = /\bRememberTerminal\s*\(/;
 const REMEMBER_CALL = /(?:this|ledger)\.Remember\s*\(\s*([A-Za-z_]\w*)\s*\)/;
-const ADD_TRACE_CALL = /(?:this|ledger|manager)\.AddTrace\s*\(\s*([A-Za-z_]\w*)\s*\)/;
+const ADD_TRACE_CALL = /(?:this|ledger|manager)\.AddTrace\s*\(\s*([A-Za-z_]\w*)(?:\s*,[^)]+)?\s*\)/;
 const MEMBER_SIGNATURE =
   /^ {4}(?:(?:public|private|internal|protected|static|virtual|override|sealed|async|partial|extern|new|readonly)\s+)*[\w<>[\],.?]+\s+([A-Za-z_]\w*)\s*\(/;
 
@@ -157,7 +159,7 @@ export function memberAt(lines, lineIndex) {
  * finding without a line number (file + member) and enough detail to be read with one (line + kind).
  */
 export function scanSource(relativePath, text) {
-  const lines = text.split(/\r?\n/u);
+  const lines = blankCommentsAndStrings(text).split(/\r?\n/u);
   const family = familyOf(relativePath);
   const { declarations, seamCalls } = classifySeamOccurrences(lines, relativePath, family);
   const seamBodyRanges = seamImplementationRanges(lines);

@@ -23,6 +23,8 @@ export const gateDeclaration = {
 
 import { readdirSync, readFileSync } from "node:fs";
 import path from "node:path";
+import { stripComments } from "../../tools/lib/gate-preamble.mjs";
+export { stripComments };
 import { fileURLToPath } from "node:url";
 
 export const TRAIT = '[Trait("kind", "source-shape")]';
@@ -44,38 +46,6 @@ const ASSERTS_ON_TEXT = /\.Should\(\)\.(?:Contain|NotContain)\(/;
  * cannot say from the text alone whether the derivation is the point.
  */
 const ASSERTS_ANYTHING = /\.Should\(\)\./;
-
-/** Blank out comments, keeping every index, so a slice of the result is the same slice of the source. */
-export function stripComments(source) {
-  const characters = [...source];
-  for (let index = 0; index < characters.length; index++) {
-    const character = characters[index];
-    if (character === '"' || character === "'") {
-      const quote = character;
-      index++;
-      while (index < characters.length && characters[index] !== quote) {
-        if (characters[index] === "\\") index++;
-        index++;
-      }
-      continue;
-    }
-    if (character === "/" && characters[index + 1] === "/") {
-      while (index < characters.length && characters[index] !== "\n") {
-        characters[index] = " ";
-        index++;
-      }
-      continue;
-    }
-    if (character === "/" && characters[index + 1] === "*") {
-      const close = source.indexOf("*/", index + 2);
-      const end = close === -1 ? characters.length : close + 2;
-      for (; index < end; index++)
-        if (characters[index] !== "\n" && characters[index] !== "\r") characters[index] = " ";
-      index--;
-    }
-  }
-  return characters.join("");
-}
 
 function matchingBrace(text, open) {
   let depth = 0;

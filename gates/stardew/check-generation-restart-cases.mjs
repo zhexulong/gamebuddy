@@ -35,6 +35,12 @@
  */
 // source-invariant: The seeding of a cross-process counter and the existence of a restart case in a test body are properties of source text, not of types: a `long` counts from zero and a test file's contents are not part of any compiled contract.
 // source-expiry: when the generation is injected from the Coordinator as an authenticated attachment generation, so no sender-side seeding rule exists to check
+export const gateDeclaration = {
+  id: "check-generation-restart-cases",
+  domain: "stardew",
+  tier: "l0",
+  kind: "totality",
+};
 import { readFileSync, readdirSync, statSync } from "node:fs";
 import { join, relative, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -42,14 +48,17 @@ import { repositoryRoot } from "../../tools/lib/repository-root.mjs";
 
 const REPOSITORY_ROOT = repositoryRoot();
 const rootArgument = process.argv.indexOf("--root");
-const MEASURED_ROOT = rootArgument >= 0 && process.argv[rootArgument + 1] ? join(process.cwd(), process.argv[rootArgument + 1]) : REPOSITORY_ROOT;
-const MOD = join(MEASURED_ROOT, "integrations", "stardew");
+const MEASURED_ROOT =
+  rootArgument >= 0 && process.argv[rootArgument + 1]
+    ? join(process.cwd(), process.argv[rootArgument + 1])
+    : REPOSITORY_ROOT;
 
 /** A field that remembers the generation a receiver already took. */
 // THE RECEIVER'S OWN ORDERING STATE, whatever it is called and however it is raised: the accepted generation, the accepted
 // rotation, and (while it existed) a floor. Keying only on `*Floor` made the gate go BLOCKED - a population of zero that
 // agrees with itself - the moment the dead floor was deleted (measured 2026-12-06).
-const FLOOR = /\b(?:private|internal)\s+long\s+(\w*(?:[Gg]eneration|[Ee]poch)\w*)\b/gu;
+const FLOOR =
+  /\b(?:private|internal)\s+(?:readonly\s+)?(?:long|int|Dictionary<[^>\n]+,\s*(?:long|int)>)\s+(\w*(?:[Gg]eneration|[Ee]poch|[Ss]equence|generationFloor)\w*)\b|\b(?:\w+\.)(StopEpoch|CancelEpoch|Generation|Sequence)\b/gu;
 // THE POPULATION IS SCOPED TO THE RECEIVER THAT ORDERS THE STATUS FRAMES, derived from the frame type it mentions rather than
 // from a path list: `acceptedGeneration` on the capsule's board and the epoch beside it are what a restarted client must not
 // be refused by. Other sequences in this Mod (a navigation observation cursor, a bridge-generation mirror) order different
@@ -78,37 +87,48 @@ function walk(directory, predicate) {
 
 export function check(root) {
   const MOD = join(root, "integrations", "stardew");
-  const productionFiles = walk(MOD, (name) => name.endsWith(".cs")).filter((path) => !path.includes(`${join(MOD, "tests")}`));
+  const productionFiles = walk(MOD, (name) => name.endsWith(".cs")).filter(
+    (path) => !path.includes(`${join(MOD, "tests")}`),
+  );
   const testFiles = walk(join(MOD, "tests"), (name) => name.endsWith(".cs"));
   // COMMENTS AND STRING LITERALS OUT OF THE TESTS TOO: a `CLOCK` mentioned in a comment or a `CompanionStatusMessage(...)`
-// quoted in one satisfied this gate without a case having been written (measured by review 2026-12-06).
-const withoutComments = (source) =>
-  source
-    .replace(/\/\*[\s\S]*?\*\//gu, " ")
-    .replace(/\/\/[^\n]*/gu, " ");
-const testText = testFiles.map((path) => withoutComments(readFileSync(path, "utf8"))).join("\n");
+  // quoted in one satisfied this gate without a case having been written (measured by review 2026-12-06).
+  const withoutComments = (source) => source.replace(/\/\*[\s\S]*?\*\//gu, " ").replace(/\/\/[^\n]*/gu, " ");
+  const testText = testFiles.map((path) => withoutComments(readFileSync(path, "utf8"))).join("\n");
 
   const findings = [];
   const floors = [];
   for (const path of productionFiles) {
     const source = readFileSync(path, "utf8");
+    const rawCode = withoutComments(source);
+    const prodCode = rawCode
+      .replace(/=>/gu, "  ")
+      .replace(/\b[A-Za-z_]\w*<\s*[A-Za-z_][\w.]*(?:\s*,\s*[A-Za-z_][\w.]*)*\s*>/gu, " ");
     const relativePath = relative(root, path).replaceAll("\\", "/");
-    for (const match of source.matchAll(FLOOR)) {
-      // EITHER ORDER, because the comparison reads naturally in both (`frame.Generation > this.acceptedGeneration` and
-      // `this.acceptedGeneration < frame.Generation` are the same rule) - and matching only one of them made this population
-      // empty for a receiver that was obviously ordering frames (measured 2026-12-06).
-      const after = new RegExp(`\\b${match[1]}\\b[^;]*(?:\\.Generation|\\.Sequence)`, "u");
-      const before = new RegExp(`(?:\\.Generation|\\.Sequence)[^;]*\\b${match[1]}\\b`, "u");
-      if (!after.test(source) && !before.test(source)) continue;
-      // A MIRROR OF THE LIVE CONNECTION IS NOT A REMEMBERED FLOOR. `LocalPipeBridge.connectedGeneration` is written by
-      // `Interlocked.Exchange` when a connection is established and then only compared for equality: it does not survive the
-      // connection it describes, so a restarted client cannot be refused by it. The property this gate protects - a floor the
-      // receiver KEEPS across connections - is the shape an exchange-written mirror never has (measured 2026-12-06).
-      if (new RegExp(`Interlocked\\.Exchange\\(\\s*ref\\s+this\\.${match[1]}\\b`, "u").test(source)) continue;
-      floors.push(`${relativePath}:${match[1]}`);
+    for (const match of prodCode.matchAll(FLOOR)) {
+      const field = match[1] ?? match[2] ?? "";
+      if (field === "") continue;
+      const cmp = new RegExp(
+        `(?:\\b${field}\\b\\s*(?:<=|<|>=|>)\\s*(?!-?\\d+\\b)[A-Za-z_]|(?<!\\bnew\\s)(?!-?\\d+\\b)[A-Za-z_][\\w.]*\\s*(?:<=|<|>=|>)\\s*(?:this\\.)?(?:\\w+\\.)*\\b${field}\\b)`,
+        "u",
+      );
+      const cmpIndex = prodCode.search(cmp);
+      if (cmpIndex < 0) continue;
+      const rawCmpIndex = rawCode.search(cmp);
+      const beforeCmp = (rawCmpIndex >= 0 ? rawCode : prodCode).slice(
+        Math.max(0, (rawCmpIndex >= 0 ? rawCmpIndex : cmpIndex) - 2500),
+        rawCmpIndex >= 0 ? rawCmpIndex : cmpIndex,
+      );
+      const methodMatches = [
+        ...beforeCmp.matchAll(/\b(?:internal|private|public)\s+(?:static\s+)?\S+\s+([A-Za-z_]\w*)\s*\(/gu),
+      ];
+      const enforcerMethod = methodMatches.length > 0 ? methodMatches[methodMatches.length - 1][1] : "";
+      if (new RegExp(`Interlocked\\.Exchange\\(\\s*ref\\s+this\\.${field}\\b`, "u").test(prodCode)) continue;
+      const entry = `${relativePath}:${field}:${enforcerMethod}`;
+      if (!floors.includes(entry)) floors.push(entry);
     }
 
-    const sender = SENDER_COUNTER.exec(source);
+    const sender = SENDER_COUNTER.exec(prodCode);
     if (sender !== null) {
       const seed = sender[1] ?? "0 (no initializer)";
       if (!CLOCK_SEED.test(seed)) {
@@ -121,40 +141,90 @@ const testText = testFiles.map((path) => withoutComments(readFileSync(path, "utf
   // a clock reading - into the same entry point the late-frame rule guards. The two facts must meet in the SAME test body:
   // a file that seeds a clock somewhere and applies a frame somewhere else proves nothing about the composition.
   const CLOCK = /DateTimeOffset\.UtcNow\.ToUnixTimeMilliseconds\(\)|Environment\.TickCount64/u;
-  const APPLIES_A_FRAME = /TryApplySemantic\s*\(\s*new\s+CompanionStatusMessage\s*\(|CompanionStatusMessage\s*\(\s*\w+\s*,/u;
+  const APPLIES_OR_REJECTS_ORDER =
+    /(?:TryApplySemantic|TryPresentCompanionStatus|TryCancel|TryStop|TryAccept|TryValidate\w*|Orders)\s*\(|stale|out_of_order|InvalidInput/u;
   const testCases = [];
   for (const path of testFiles) {
     const source = withoutComments(readFileSync(path, "utf8")).replaceAll("\r\n", "\n");
     // The attribute may open the file, so the split cannot require a newline before it.
-  const blocks = source.split(/\[(?:Fact|Theory)\]/u);
+    const blocks = source.split(/\[(?:Fact|Theory)\]/u);
     for (const block of blocks.slice(1)) testCases.push({ path, block });
   }
-  // PER FLOOR, not once for the repository: MEASURED BY REVIEW 2026-12-06 - one restart case anywhere satisfied the whole
-  // tree, so a second `*GenerationFloor` added tomorrow would never be asked for its own. A floor's case must also NAME the
-  // type that owns it, so the case has to be about THIS receiver.
+  const hasEpochInterface = productionFiles.some((path) =>
+    /\binterface\s+IEpochOrderedReceiver\b/u.test(readFileSync(path, "utf8")),
+  );
+  const hasReflectionContract = /\btypeof\(\s*IEpochOrderedReceiver\s*\)/u.test(testText);
+  const STALE_ORDER_REJECTION = /\b(?:stale|stale_cancel|companion_status_out_of_order|out_of_order|InvalidInput)\b/u;
   for (const floor of floors) {
-    const [relativePath, field] = floor.split(":");
+    const [relativePath, field, enforcerMethod = ""] = floor.split(":");
     const owner = /([A-Za-z0-9_]+)\.cs$/u.exec(relativePath ?? "")?.[1] ?? "";
-    const named = testCases.some(
-      ({ block }) => CLOCK.test(block) && APPLIES_A_FRAME.test(block) && (block.includes(field) || (owner !== "" && block.includes(owner))),
-    );
-    if (!named) {
+    const prodSource = readFileSync(join(root, relativePath), "utf8");
+    const isEpochStatusReceiver =
+      hasEpochInterface &&
+      (/\([^)\n]*\bCompanionStatusMessage\b/u.test(prodSource) ||
+        /\bclass\s+\w+[^\n{]*\bIEpochOrderedReceiver\b/u.test(prodSource));
+    if (isEpochStatusReceiver && !/\bclass\s+\w+[^\n{]*\bIEpochOrderedReceiver\b/u.test(prodSource)) {
       findings.push(
-        `a generation floor (${floor}) has no restart case: no test feeds a frame whose generation comes from a clock into ${owner}`,
+        `a generation receiver (${relativePath}:${field}) does not implement IEpochOrderedReceiver, so the assembly restart contract test does not cover ${owner}`,
+      );
+      continue;
+    }
+    const isStatusReceiverFile = /\([^)\n]*\bCompanionStatusMessage\b/u.test(prodSource);
+    const matchesEnforcer = (block) =>
+      isStatusReceiverFile ||
+      enforcerMethod === "" ||
+      enforcerMethod.startsWith("TryValidate") ||
+      new RegExp(`\\b${enforcerMethod}\\s*\\(`, "u").test(block);
+    const namedInContract = testCases.some(
+      ({ block }) =>
+        CLOCK.test(block) &&
+        APPLIES_OR_REJECTS_ORDER.test(block) &&
+        matchesEnforcer(block) &&
+        (new RegExp(`\\b${field}\\b`, "u").test(block) ||
+          (isStatusReceiverFile && owner !== "" && block.includes(owner))),
+    );
+    const coveredByReflection =
+      hasEpochInterface && hasReflectionContract && /\bclass\s+\w+[^\n{]*\bIEpochOrderedReceiver\b/u.test(prodSource);
+    const nonStatusFloorCovered =
+      !isEpochStatusReceiver &&
+      testCases.some(
+        ({ block }) =>
+          STALE_ORDER_REJECTION.test(block) && matchesEnforcer(block) && new RegExp(`\\b${field}\\b`, "u").test(block),
+      );
+    if (!namedInContract && !coveredByReflection && !nonStatusFloorCovered) {
+      findings.push(
+        `a generation floor (${relativePath}:${field}) has no restart case: no test exercises ${enforcerMethod || field} stale/restart ordering for ${owner}`,
       );
     }
   }
 
-  return { findings, examined: { productionFiles: productionFiles.length, testFiles: testFiles.length, testCases: testCases.length, floors: floors.length }, floors };
+  return {
+    findings,
+    examined: {
+      productionFiles: productionFiles.length,
+      testFiles: testFiles.length,
+      testCases: testCases.length,
+      floors: floors.length,
+    },
+    floors,
+  };
 }
 
 // THE CLI HALF is the repository's own run (or a historical tree through `--root`). Guarded, so a test importing `check`
 // does not measure the repository and cannot set this process's exit code by being imported.
 if (process.argv[1] !== undefined && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
   const { findings, examined, floors } = check(MEASURED_ROOT);
-  const summary = { gate: "generation_restart_cases/v1", status: findings.length === 0 ? "passed" : "failed", examined, floors, findings };
+  const summary = {
+    gate: "generation_restart_cases/v1",
+    status: findings.length === 0 ? "passed" : "failed",
+    examined,
+    floors,
+    findings,
+  };
   if (floors.length === 0) {
-    console.log(JSON.stringify({ gate: "generation_restart_cases/v1", status: "blocked", reason: "population_empty", examined }));
+    console.log(
+      JSON.stringify({ gate: "generation_restart_cases/v1", status: "blocked", reason: "population_empty", examined }),
+    );
     process.exitCode = 2;
   } else if (findings.length > 0) {
     for (const finding of findings) console.error(finding);
