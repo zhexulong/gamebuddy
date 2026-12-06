@@ -85,7 +85,7 @@
     <Compile Include="..\GameBuddy.Stardew.Integration.Tests\ChopTreeSwingOutcomeSourceShapeTests.cs" Link="ChopTreeSwingOutcomeSourceShapeTests.cs" />
     <Compile Include="..\GameBuddy.Stardew.Integration.Tests\ClaimMailAttachmentOverflowCleanupSourceShapeTests.cs" Link="ClaimMailAttachmentOverflowCleanupSourceShapeTests.cs" />
     <Compile Include="..\GameBuddy.Stardew.Integration.Tests\ClearFishPondActionSourceShapeTests.cs" Link="ClearFishPondActionSourceShapeTests.cs" />
-    <Compile Include="..\GameBuddy.Stardew.Integration.Tests\CropApproachWiringTests.cs" Link="CropApproachWiringTests.cs" />
+    <Compile Include="..\GameBuddy.Stardew.Integration.Tests\CropApproachWiringSourceShapeTests.cs" Link="CropApproachWiringSourceShapeTests.cs" />
     <Compile Include="..\GameBuddy.Stardew.Integration.Tests\EnterExitWarpActionSourceShapeTests.cs" Link="EnterExitWarpActionSourceShapeTests.cs" />
     <Compile Include="..\GameBuddy.Stardew.Integration.Tests\EnterMineLadderSourceShapeTests.cs" Link="EnterMineLadderSourceShapeTests.cs" />
     <Compile Include="..\GameBuddy.Stardew.Integration.Tests\EngineParityHarness.cs" Link="EngineParityHarness.cs" />

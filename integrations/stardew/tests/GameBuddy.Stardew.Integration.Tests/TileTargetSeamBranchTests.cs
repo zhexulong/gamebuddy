@@ -160,7 +160,7 @@ public sealed class TileTargetSeamBranchTests
     /// WHAT IS STILL PROVEN: the thing `round84` needed. The refusal happens BEFORE any walk, and it names its clause -
     /// a far tile that carries no hoe dirt answers <c>reason=soil_not_tilled</c> and no <c>approach=</c> fact appears.
     /// The walk leg itself stays pinned where it is readable without content:
-    /// <c>CropApproachWiringTests</c> holds this action to <c>inReach: IsCropTargetInRange</c> and to the seam that owns
+    /// <c>CropApproachWiringSourceShapeTests</c> holds this action to <c>inReach: IsCropTargetInRange</c> and to the seam that owns
     /// the walk, and <c>SEAM walks</c> is counted for it by the capability matrix.
     /// </para>
     /// </summary>

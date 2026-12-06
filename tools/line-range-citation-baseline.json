@@ -635,7 +635,7 @@
       "cited": "BuildingData.cs:271-291"
     },
     {
-      "path": "integrations/stardew/tests/GameBuddy.Stardew.Integration.Tests/CropApproachWiringTests.cs",
+      "path": "integrations/stardew/tests/GameBuddy.Stardew.Integration.Tests/CropApproachWiringSourceShapeTests.cs",
       "cited": "farmhandexecutioncontroller.cs:3686-3689"
     },
     {
