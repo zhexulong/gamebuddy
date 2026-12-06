@@ -264,6 +264,11 @@ jobs:
       # resolves, and Bun maps them onto the `.ts` sources. `node --test --experimental-strip-types` does not, which is
       # why the scripts were green-in-name-only for as long as they were.
       - run: pnpm test:stardew-wire-agreement
+      # THE PROBE'S STEPS ARE JUDGED BY THE DISPATCH VALIDATOR ITSELF, and this test is the only thing that asks: it
+      # imports `host/src/protocol.ts`, so it runs under Bun (that file imports its siblings as `.js` specifiers) and
+      # therefore sat in no `node --test` script at all - measured 2026-12-07: `bun test` on it is 5/5 while nothing in
+      # CI ever invoked it.
+      - run: pnpm test:stardew-player-probe-driver
       - run: pnpm test:stardew-snapshot-loopback
       # The composed runtime's launch contract: the environment block the launcher hands the Host child
       # (including the embedded-runtime declaration the background historian is gated on) and the session
