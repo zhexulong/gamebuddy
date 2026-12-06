@@ -249,6 +249,15 @@ public sealed class TileTargetSeamBranchTests
         receipt.Evidence.Should().Contain("location=ProbeFarm", "the refusal names the location the actor is actually on");
     }
 
+    [Fact]
+    public void HarvestCropOmittingQualifiedItemIdDoesNotRejectAsHarvestTargetChanged()
+    {
+        ExecutionManager.MatchesExpectedHarvestItem(string.Empty, "(O)400").Should().BeTrue();
+        ExecutionManager.MatchesExpectedHarvestItem(null, "(O)400").Should().BeTrue();
+        ExecutionManager.MatchesExpectedHarvestItem("(O)400", "(O)400").Should().BeTrue();
+        ExecutionManager.MatchesExpectedHarvestItem("(O)999", "(O)400").Should().BeFalse();
+    }
+
     /// <summary>The identity a crop tile carries, read from the crop standing on it through the production builder.</summary>
     private static string CropTargetId(TargetFamilyWorld world, int x, int y)
     {

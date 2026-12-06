@@ -191,7 +191,7 @@ public sealed class TileTargetRequestSeamTests
             "if (!(inReach ?? IsTileWithinNativeReach)(Game1.player, answer.X, answer.Y)",
             "the reach test reads the action's own predicate, or the native radius when it declares none");
         seam.Should().Contain(
-            "|| StandsOutsideADeclaredRing(actionId, Game1.player, answer.X, answer.Y))",
+            "|| StandsOutsideADeclaredRing(actionId, Game1.player, answer.X, answer.Y, charge))",
             "and it reads the ring the action's own row declares, which the native radius does not answer for a swing that"
                 + " must be faced or a charged tool use (`sweep_needs_cardinal_stance`, `charge_needs_cardinal_stance`)");
         seam.Should().Contain(

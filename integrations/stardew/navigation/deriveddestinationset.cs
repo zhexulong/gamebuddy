@@ -4,6 +4,7 @@ using System.Linq;
 using System.Reflection;
 using System.Security.Cryptography;
 using System.Text;
+using GameBuddy.Stardew;
 using Microsoft.Xna.Framework;
 using StardewValley;
 using StardewValley.GameData.Characters;
@@ -234,8 +235,8 @@ internal sealed class DerivedDestinationSet
     }
 
     private static string TryGetLocationName(MapRegion region, GameLocation location) =>
-        typeof(MapRegion).GetMethod("GetLocationName", BindingFlags.Instance | BindingFlags.NonPublic,
-            null, new[] { typeof(GameLocation) }, null)?.Invoke(region, new object[] { location }) as string ?? string.Empty;
+        HarmonyEngineTargetCatalog.Resolve(HarmonyEngineTargetCatalog.MapRegionGetLocationName)
+            ?.Invoke(region, new object[] { location }) as string ?? string.Empty;
 
     private static string ComputeGeneration(IEnumerable<NavigationDestination> destinations)
     {

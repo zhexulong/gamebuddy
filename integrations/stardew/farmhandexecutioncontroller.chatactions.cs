@@ -98,7 +98,7 @@ internal sealed partial class ExecutionManager
     /// </summary>
     internal static bool TryResolveMultiplayerEgress(out Multiplayer? multiplayer)
     {
-        FieldInfo? field = typeof(Game1).GetField("multiplayer", BindingFlags.Static | BindingFlags.NonPublic | BindingFlags.Public);
+        FieldInfo? field = HarmonyEngineTargetCatalog.ResolveField(HarmonyEngineTargetCatalog.Game1MultiplayerField);
         multiplayer = NativeChatPresentationPolicy.IsExactMultiplayerField(field) ? field!.GetValue(null) as Multiplayer : null;
         return multiplayer is not null;
     }

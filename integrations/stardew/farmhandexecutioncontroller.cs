@@ -4887,12 +4887,8 @@ internal static class ChargedFootprint
     /// <c>Tool.tilesAffected(Vector2, int, Farmer)</c>, bound once. Null means this game version does not offer it, which
     /// <see cref="Tiles"/> reports by name rather than treating as an empty rectangle.
     /// </summary>
-    private static readonly MethodInfo? TilesAffectedSeam = typeof(Tool).GetMethod(
-        EngineMember,
-        BindingFlags.Instance | BindingFlags.NonPublic,
-        null,
-        new[] { typeof(Vector2), typeof(int), typeof(Farmer) },
-        null);
+    private static readonly MethodInfo? TilesAffectedSeam =
+        HarmonyEngineTargetCatalog.Resolve(HarmonyEngineTargetCatalog.ToolTilesAffected);
 
     /// <summary>
     /// The one crop a hoe actually loses, as the engine states it: <c>Crop.hitWithHoe</c> answers true only for

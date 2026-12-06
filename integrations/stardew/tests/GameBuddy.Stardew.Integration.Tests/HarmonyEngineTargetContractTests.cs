@@ -24,7 +24,7 @@ public sealed class HarmonyEngineTargetContractTests
         HarmonyEngineTargetCatalog.All.Should().NotBeEmpty("a catalogue nobody populated guards nothing");
 
         string[] missing = HarmonyEngineTargetCatalog.All
-            .Where(target => HarmonyEngineTargetCatalog.Resolve(target) is null)
+            .Where(target => HarmonyEngineTargetCatalog.ResolveMember(target) is null)
             .Select(target => $"{target.Id}:{target.Owner.Name}.{target.Member}")
             .ToArray();
 
@@ -38,6 +38,8 @@ public sealed class HarmonyEngineTargetContractTests
     {
         foreach (HarmonyEngineTarget target in HarmonyEngineTargetCatalog.All)
         {
+            if (target.Kind is not (HarmonyEngineTargetKind.Method or HarmonyEngineTargetKind.PropertySetter))
+                continue;
             MethodInfo_OrNull(target).Should().NotBeNull($"{target.Id} must resolve before its signature can be trusted");
             Type[] actual = HarmonyEngineTargetCatalog.Resolve(target)!.GetParameters().Select(parameter => parameter.ParameterType).ToArray();
             // `Multiplayer.processIncomingMessage` is resolved without a parameter list on purpose: the engine's own dispatch

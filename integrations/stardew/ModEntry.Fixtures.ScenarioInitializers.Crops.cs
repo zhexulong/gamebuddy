@@ -550,7 +550,7 @@ public sealed partial class ModEntry
             : candidateTiles.Cast<Vector2?>().FirstOrDefault();
         if (selectedCropTile is not { } cropTile)
             throw new InvalidOperationException("fixture_native_local_ready_grab_crop_missing");
-        StardewValley.TerrainFeatures.HoeDirt selectedDirt = FixtureGround.PlantSingleReadyGrabCrop(farm, cropTile, "472");
+        StardewValley.TerrainFeatures.HoeDirt selectedDirt = FixtureGround.PlantSingleReadyGrabCrop(farm, cropTile, "745");
         StardewValley.Item cropItem = ItemRegistry.Create(selectedDirt.crop!.indexOfHarvest.Value, 1);
         // ONE ready crop IN HER OWN NEIGHBOURHOOD, so both sides read the same subject without either sorting the family - and only there:
         // S1`s ambiguity is about what SHE can see and reach, while the rest of the farm keeps PlaySession's sparse crops and untilled ground.
@@ -620,6 +620,15 @@ public sealed partial class ModEntry
             && dirt.crop.GetHarvestMethod() == StardewValley.GameData.Crops.HarvestMethod.Grab);
         if (readyGrabCrops != 1)
             throw new InvalidOperationException($"fixture_native_paired_companion_crop_count_not_one:{readyGrabCrops}");
+        (
+            FixtureRecordStream.PlacementSubject machine,
+            FixtureRecordStream.PlacementSubject controlCrop,
+            Vector2 treeTile
+        ) = PairedCompanionWorkshopSetup.EnsureTacitHabitProps(
+            farm,
+            cropTile,
+            companionTile.Value,
+            PairedCompanionSeparationMaximumTiles);
         return new NativeLocalPairedCompanionWorld(
             new FixtureRecordStream.PlacementAnchors(
                 Crop: new FixtureRecordStream.PlacementSubject(
@@ -630,7 +639,10 @@ public sealed partial class ModEntry
                     contained.DisplayName,
                     ExecutionManager.BuildContainerTargetId(farm, (int)chestTile.Value.X, (int)chestTile.Value.Y, chest, isFridge: false)),
                 SeparationMinimum: PairedCompanionSeparationMinimumTiles,
-                SeparationMaximum: PairedCompanionSeparationMaximumTiles),
+                SeparationMaximum: PairedCompanionSeparationMaximumTiles,
+                Machine: machine,
+                ControlCrop: controlCrop,
+                Tree: treeTile),
             Standing: companionTile.Value,
             Radius: ExecutionManager.TargetDiscoveryRadius);
     }

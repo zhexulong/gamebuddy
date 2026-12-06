@@ -257,7 +257,7 @@ internal sealed class FarmhandProvisioner
     {
         try
         {
-            PropertyInfo? property = typeof(Game1).GetProperty("player", BindingFlags.Public | BindingFlags.Static);
+            PropertyInfo? property = HarmonyEngineTargetCatalog.ResolveProperty(HarmonyEngineTargetCatalog.Game1PlayerProperty);
             MethodInfo? setter = property?.GetSetMethod(nonPublic: true);
             if (setter is null)
                 return false;
@@ -406,7 +406,7 @@ internal sealed class FarmhandProvisioner
     internal static bool TryCreateInitializedNativeClient(string endpoint, out LidgrenClient client)
     {
         client = null!;
-        FieldInfo? field = typeof(Game1).GetField("multiplayer", BindingFlags.Static | BindingFlags.NonPublic | BindingFlags.Public);
+        FieldInfo? field = HarmonyEngineTargetCatalog.ResolveField(HarmonyEngineTargetCatalog.Game1MultiplayerField);
         if (field is null || !field.IsStatic || field.FieldType != typeof(Multiplayer) || field.GetValue(null) is not Multiplayer multiplayer)
             return false;
         return TryInitializeNativeClient(multiplayer, endpoint, out client);

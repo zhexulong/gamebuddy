@@ -92,7 +92,10 @@ internal static class FixtureRecordStream
         PlacementSubject Crop,
         PlacementSubject Chest,
         int SeparationMinimum,
-        int SeparationMaximum);
+        int SeparationMaximum,
+        PlacementSubject? Machine = null,
+        PlacementSubject? ControlCrop = null,
+        Vector2? Tree = null);
 
     /// <summary>
     /// One record of the paired world's placement handshake: the map and tile it names, the tile that was asked for, the
@@ -155,6 +158,25 @@ internal static class FixtureRecordStream
             record["chestItemName"] = anchors.Chest.DisplayName;
             record["separationMin"] = anchors.SeparationMinimum;
             record["separationMax"] = anchors.SeparationMaximum;
+            if (anchors.Machine is { } machine)
+            {
+                record["machineX"] = (int)machine.Tile.X;
+                record["machineY"] = (int)machine.Tile.Y;
+                record["machineItem"] = machine.ItemId;
+                record["machineItemName"] = machine.DisplayName;
+            }
+            if (anchors.ControlCrop is { } controlCrop)
+            {
+                record["controlCropX"] = (int)controlCrop.Tile.X;
+                record["controlCropY"] = (int)controlCrop.Tile.Y;
+                record["controlCropItem"] = controlCrop.ItemId;
+                record["controlCropItemName"] = controlCrop.DisplayName;
+            }
+            if (anchors.Tree is { } tree)
+            {
+                record["treeX"] = (int)tree.X;
+                record["treeY"] = (int)tree.Y;
+            }
         }
         return record;
     }
@@ -240,6 +262,25 @@ internal static class FixtureRecordStream
             || !TryIntField(root, "separationMin", out int separationMinimum)
             || !TryIntField(root, "separationMax", out int separationMaximum))
             return null;
+        PlacementSubject? machine = TryIntField(root, "machineX", out int machineX)
+            && TryIntField(root, "machineY", out int machineY)
+            ? new PlacementSubject(
+                new Vector2(machineX, machineY),
+                StringField(root, "machineItem"),
+                StringField(root, "machineItemName"),
+                Address: string.Empty)
+            : null;
+        PlacementSubject? controlCrop = TryIntField(root, "controlCropX", out int controlCropX)
+            && TryIntField(root, "controlCropY", out int controlCropY)
+            ? new PlacementSubject(
+                new Vector2(controlCropX, controlCropY),
+                StringField(root, "controlCropItem"),
+                StringField(root, "controlCropItemName"),
+                Address: string.Empty)
+            : null;
+        Vector2? tree = TryIntField(root, "treeX", out int treeX) && TryIntField(root, "treeY", out int treeY)
+            ? new Vector2(treeX, treeY)
+            : null;
         return new PlacementAnchors(
             new PlacementSubject(
                 new Vector2(cropX, cropY),
@@ -252,7 +293,10 @@ internal static class FixtureRecordStream
                 StringField(root, "chestItemName"),
                 StringField(root, "chestId")),
             separationMinimum,
-            separationMaximum);
+            separationMaximum,
+            machine,
+            controlCrop,
+            tree);
     }
 
     /// <summary>One integer field of a record, by name; false when the line does not carry a whole number under it.</summary>

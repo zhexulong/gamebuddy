@@ -140,7 +140,7 @@ internal sealed class FarmhandProvisioningProbe
     {
         try
         {
-            PropertyInfo? property = typeof(Game1).GetProperty("player", BindingFlags.Public | BindingFlags.Static);
+            PropertyInfo? property = HarmonyEngineTargetCatalog.ResolveProperty(HarmonyEngineTargetCatalog.Game1PlayerProperty);
             MethodInfo? setter = property?.GetSetMethod(nonPublic: true);
             if (setter is null)
             {

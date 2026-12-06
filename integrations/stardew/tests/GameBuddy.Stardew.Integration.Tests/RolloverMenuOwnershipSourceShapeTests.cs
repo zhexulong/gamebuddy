@@ -50,7 +50,9 @@ public sealed class RolloverMenuOwnershipSourceShapeTests
         // A generic close on ShippingMenu is a pure cancel, and the save lives on the outro that `okClicked` starts -
         // measured: every archived multi-day log had `saveGameMenu=[]` and the night burned its save budget.
         string source = ReadLifecycleSource();
-        source.Should().Contain("\"okClicked\"");
+        string catalog = ReadRepoFile("integrations/stardew/HarmonyEngineTargetCatalog.cs");
+        source.Should().Contain("HarmonyEngineTargetCatalog.ShippingMenuOkClicked");
+        catalog.Should().Contain("\"okClicked\"");
         source.Should().NotContain("shippingMenu.exitThisMenu", "a generic close would skip the save entirely");
     }
 

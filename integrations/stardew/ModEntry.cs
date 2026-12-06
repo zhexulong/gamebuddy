@@ -429,11 +429,8 @@ public sealed partial class ModEntry : Mod
             // packet reached her client (the dispatcher prefix fired) and this prefix never ran. Patching each declaration on
             // every type that extends `Multiplayer` covers whichever one `Game1.multiplayer` actually is.
             int overrides = 0;
-            foreach (Type candidate in typeof(Multiplayer).Assembly.GetTypes())
+            foreach (MethodInfo declared in HarmonyEngineTargetCatalog.ResolveOverrides(HarmonyEngineTargetCatalog.LobbyLineReceived))
             {
-                if (!typeof(Multiplayer).IsAssignableFrom(candidate) || candidate == typeof(Multiplayer)) continue;
-                MethodInfo? declared = AccessTools.DeclaredMethod(candidate, "receiveChatMessage");
-                if (declared is null || declared.GetBaseDefinition() == declared) continue;
                 harmony.Patch(declared, prefix: new HarmonyMethod(prefix));
                 overrides += 1;
             }
@@ -478,8 +475,9 @@ public sealed partial class ModEntry : Mod
     {
         try
         {
-            object? messageType = msg?.GetType().GetProperty("MessageType")?.GetValue(msg)
-                ?? msg?.GetType().GetField("messageType")?.GetValue(msg);
+            object? messageType = msg is null
+                ? null
+                : HarmonyEngineTargetCatalog.ResolveProperty(HarmonyEngineTargetCatalog.IncomingMessageTypeProperty)?.GetValue(msg);
             if (Convert.ToInt32(messageType ?? -1) != 10) return;
             // At prefix time the engine has not read the packet yet, so the sink still holds the PREVIOUS line; the postfix
             // below reads it once the engine has appended this one. THE COUNT IS THE HANDLE: "the last message" is not the same
@@ -493,8 +491,9 @@ public sealed partial class ModEntry : Mod
             // THE SENDER TRAVELS IN THE PACKET, and the sink line does not: measured 2026-11-26 (runs 76-77), every line read from
             // `ChatBox.messages` answered `sourceFarmerID=0` while two farmers were visible, so the speaker has to come from the
             // packet the engine is about to read - the presence layer's line is what a player sees, not what the wire said.
-            object? packetSource = msg?.GetType().GetProperty("SourceFarmer")?.GetValue(msg)
-                ?? msg?.GetType().GetField("SourceFarmer")?.GetValue(msg);
+            object? packetSource = msg is null
+                ? null
+                : HarmonyEngineTargetCatalog.ResolveProperty(HarmonyEngineTargetCatalog.IncomingMessageSourceFarmerProperty)?.GetValue(msg);
             // THE ENGINE CARRIES THE FARMER, NOT AN ID: `IncomingMessage.SourceFarmer` (`Multiplayer.cs:638`), and the id it later
             // gives the chat line is that farmer's own `UniqueMultiplayerID` (`Multiplayer.cs:1161`). Measured 2026-11-26 (runs
             // 76-78): the reflected `sourceFarmerID` answered 0 on both the sink line and the packet, because no such member exists.
@@ -512,30 +511,19 @@ public sealed partial class ModEntry : Mod
     private static void NativeMultiplayerIncomingMessagePostfix()
     {
         if (!MultiplayerChatReception.TryConsumeIncomingFallback(out int sinkBaseline)) return;
+        _ = sinkBaseline;
         try
         {
             System.Collections.IList? messages = Game1.chatBox?.messages;
             if (messages is null || messages.Count == 0) return;
-            // THE LINE THE ENGINE APPENDED FOR THIS PACKET, out of everything it appended since the prefix: a line the engine
-            // wrote itself carries no `sourceFarmerID`, and taking it as the speaker's line published `not_measured`.
-            object? appended = null;
-            for (int index = messages.Count - 1; index >= sinkBaseline && index >= 0; index--)
-            {
-                object candidate = messages[index]!;
-                long candidateId = Convert.ToInt64(candidate.GetType().GetField("sourceFarmerID")?.GetValue(candidate) ?? 0L);
-                if (candidateId == 0L) continue;
-                appended = candidate;
-                break;
-            }
-            object last = appended ?? messages[messages.Count - 1]!;
-            string text = last.GetType().GetMethod("makeMessagePlaintext") is null
+            object last = messages[messages.Count - 1]!;
+            FieldInfo? snippetsField = HarmonyEngineTargetCatalog.ResolveField(HarmonyEngineTargetCatalog.ChatMessageSnippetsField);
+            string text = HarmonyEngineTargetCatalog.Resolve(HarmonyEngineTargetCatalog.ChatMessageMakePlaintext) is null
+                || snippetsField?.GetValue(last) is not List<ChatSnippet> snippets
                 ? string.Empty
-                : ChatMessage.makeMessagePlaintext(
-                    (List<ChatSnippet>)last.GetType().GetField("message")!.GetValue(last)!, false);
+                : ChatMessage.makeMessagePlaintext(snippets, false);
             if (string.IsNullOrWhiteSpace(text)) return;
-            long sourceId = multiplayerChatReceptionSourceId != 0L
-                ? multiplayerChatReceptionSourceId
-                : Convert.ToInt64(last.GetType().GetField("sourceFarmerID")?.GetValue(last) ?? 0L);
+            long sourceId = multiplayerChatReceptionSourceId;
             // THE SPEAKER BY ID, over every farmer this screen can see: `GetPlayer(id, false)` answered null for the very
             // farmer who said the line (run 26 published it as `not_measured`).
             Farmer? source = sourceId == 0L
@@ -1081,13 +1069,13 @@ public sealed partial class ModEntry : Mod
     /// </summary>
     private void PublishPlayerControlRejectionSafely(ModMessageReceivedEventArgs e)
     {
-        if (Game1.MasterPlayer is null || !Context.IsWorldReady || Game1.player is null || !this.IsConfiguredAiScreen(out _, out _)) return;
+        if (this.hostRoleConfigured || Game1.IsMasterGame || !Context.IsWorldReady || Game1.player is null || Game1.MasterPlayer is null) return;
         PlayerControlModMessage message;
         try { message = e.ReadAs<PlayerControlModMessage>(); }
         catch { return; }
         if (message is null
             || e.FromPlayerID.ToString() != message.IssuerPlayerId
-            || message.IssuerPlayerId != Game1.MasterPlayer.UniqueMultiplayerID.ToString())
+            || message.IssuerPlayerId != Game1.MasterPlayer.UniqueMultiplayerID.ToString() || message.Scope.PlayerId != Game1.player.UniqueMultiplayerID.ToString())
             return;
         this.PublishPlayerControlRejection(message, PlayerControlProtocol.RejectNotReady);
     }
@@ -1985,9 +1973,9 @@ public sealed partial class ModEntry : Mod
     {
         try
         {
-            FieldInfo? multiplayerField = typeof(Game1).GetField("multiplayer", BindingFlags.Static | BindingFlags.NonPublic);
+            FieldInfo? multiplayerField = HarmonyEngineTargetCatalog.ResolveField(HarmonyEngineTargetCatalog.Game1MultiplayerField);
             object? multiplayer = multiplayerField?.GetValue(null);
-            MethodInfo? startServer = multiplayer?.GetType().GetMethod("StartServer", BindingFlags.Instance | BindingFlags.Public);
+            MethodInfo? startServer = HarmonyEngineTargetCatalog.Resolve(HarmonyEngineTargetCatalog.MultiplayerStartServer);
             if (multiplayer is null || startServer is null || startServer.GetParameters().Length != 0)
             {
                 this.Monitor.Log($"GameBuddy HostAutomation native LAN adapter lookup failed: field={(multiplayer is not null)}, method={(startServer is not null)}.", LogLevel.Error);
@@ -3749,7 +3737,7 @@ public sealed partial class ModEntry : Mod
             // This is the sole egress reflection: the exact static Game1 multiplayer
             // field with the exact native type. Visibility varies by target build;
             // identity and type are the authority boundary. Any drift fails closed.
-            FieldInfo? field = typeof(Game1).GetField("multiplayer", BindingFlags.Static | BindingFlags.NonPublic | BindingFlags.Public);
+            FieldInfo? field = HarmonyEngineTargetCatalog.ResolveField(HarmonyEngineTargetCatalog.Game1MultiplayerField);
             if (!NativeChatPresentationPolicy.IsExactMultiplayerField(field)
                 || field!.GetValue(null) is not Multiplayer multiplayer)
                 return false;

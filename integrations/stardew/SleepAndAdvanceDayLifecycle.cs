@@ -1133,9 +1133,8 @@ internal sealed class SleepAndAdvanceDayLifecycle
         return true;
     }
 
-    private static readonly MethodInfo? ShippingCommitSeam = typeof(ShippingMenu).GetMethod(
-        "okClicked",
-        BindingFlags.Instance | BindingFlags.NonPublic);
+    private static readonly MethodInfo? ShippingCommitSeam =
+        HarmonyEngineTargetCatalog.Resolve(HarmonyEngineTargetCatalog.ShippingMenuOkClicked);
 
     /// <summary>
     /// The menus the engine's own end-of-night stack raises, and the step that moves each one.

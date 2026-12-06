@@ -219,6 +219,7 @@ public sealed partial class ModEntry
         if (!Game1.player.team.useSeparateWallets.Value && Game1.player.Money < PairedCompanionMinimumGold)
             Game1.player.Money = PairedCompanionMinimumGold;
 
+        PairedCompanionWorkshopSetup.PlaceFarmMachines(farm);
         NativeLocalPairedCompanionWorld world = this.BuildNativeLocalPairedCompanionWorld(farmhand, farm, arrival);
         string generation = Guid.NewGuid().ToString("N");
         if (!FixtureRecordStream.TryAppendRecord(

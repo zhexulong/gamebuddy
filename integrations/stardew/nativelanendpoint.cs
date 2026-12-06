@@ -13,18 +13,14 @@ internal static class NativeLanEndpoint
     private const string NetPeerTypeName = "Lidgren.Network.NetPeer";
     private const string NetPeerStatusTypeName = "Lidgren.Network.NetPeerStatus";
 
-    private static readonly FieldInfo? GameServersField = typeof(GameServer).GetField(
-        "servers",
-        BindingFlags.Instance | BindingFlags.NonPublic);
-    private static readonly FieldInfo? LidgrenNetServerField = typeof(LidgrenServer).GetField(
-        "server",
-        BindingFlags.Instance | BindingFlags.Public);
-    private static readonly PropertyInfo? NetPeerPortProperty = LidgrenNetServerField?.FieldType.GetProperty(
-        "Port",
-        BindingFlags.Instance | BindingFlags.Public);
-    private static readonly PropertyInfo? NetPeerStatusProperty = LidgrenNetServerField?.FieldType.GetProperty(
-        "Status",
-        BindingFlags.Instance | BindingFlags.Public);
+    private static readonly FieldInfo? GameServersField =
+        HarmonyEngineTargetCatalog.ResolveField(HarmonyEngineTargetCatalog.GameServerServersField);
+    private static readonly FieldInfo? LidgrenNetServerField =
+        HarmonyEngineTargetCatalog.ResolveField(HarmonyEngineTargetCatalog.LidgrenServerNativeField);
+    private static readonly PropertyInfo? NetPeerPortProperty =
+        HarmonyEngineTargetCatalog.ResolveFieldTypeProperty(HarmonyEngineTargetCatalog.LidgrenServerNativeField, "Port");
+    private static readonly PropertyInfo? NetPeerStatusProperty =
+        HarmonyEngineTargetCatalog.ResolveFieldTypeProperty(HarmonyEngineTargetCatalog.LidgrenServerNativeField, "Status");
 
     internal static bool TryRead(out string endpoint)
     {

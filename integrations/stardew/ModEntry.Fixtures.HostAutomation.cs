@@ -94,7 +94,6 @@ public sealed partial class ModEntry
         "native_feed_animal_v1",
         "native_animal_product_v2",
         "native_paired_companion_v1",
-        "native_tacit_habit_v1",
     };
 
     private static HostAutomationFixtureRegistration? ResolveHostAutomationFixtureRegistration(string FixtureScenario)
@@ -146,11 +145,6 @@ public sealed partial class ModEntry
         // cannot be the thing the server waits for. Without this the readiness marker and the fixture each waited for
         // the other, and every paired run stopped before the second process existed.
         return new(HostAutomationFixturePhase.AfterSharedValidation, static (mod, farm, _) => mod.InitializeNativePairedCompanionFixture(farm), ArmsAfterNativeLanServer: true);
-        // THE TACIT-HABIT WORLD IS THE SAME SHAPE OF WORLD (a body joins it, so it arms after the LAN server) and one
-        // fact wider: it composes the strawberry covenant's own Given, which is written against a Farmer - the Host's own
-        // farmer here, because this process is the one building the Farm.
-        if (FixtureScenario == "native_tacit_habit_v1")
-            return new(HostAutomationFixturePhase.AfterSharedValidation, static (mod, farm, _) => mod.InitializeNativeTacitHabitHostAutomationFixture(farm), ArmsAfterNativeLanServer: true);
 
         return null;
     }

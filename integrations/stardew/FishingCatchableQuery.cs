@@ -235,28 +235,12 @@ internal static class FishingCatchableQuery
     private static FishingRectangle? ToRectangle(Rectangle? source) =>
         source is { } rectangle ? new FishingRectangle(rectangle.X, rectangle.Y, rectangle.Width, rectangle.Height) : null;
 
-    /// <summary>
-    /// The engine's sampler signature, spelled as metadata: <c>(float, string, int, Farmer, double, Vector2, string)</c>,
-    /// the last being <c>locationName</c> (<c>GameLocation.cs:13849</c>). The parameter list is what makes this a question
-    /// about the engine's own method rather than about a name a mod might reuse.
-    /// </summary>
-    private static readonly Type[] SamplerSignature =
-    {
-        typeof(float),
-        typeof(string),
-        typeof(int),
-        typeof(Farmer),
-        typeof(double),
-        typeof(Vector2),
-        typeof(string),
-    };
-
     /// <summary>The map property `Farm.getFish` reads before it delegates (<c>Farm.cs:1114</c>).</summary>
     private const string FarmFishRedirectProperty = "FarmFishLocationOverride";
 
     /// <summary>Which type's <c>getFish</c> an instance of this type ends at, or null if the engine has no such method.</summary>
     internal static Type? OwnFishSamplerDeclaredBy(Type locationType) =>
-        locationType.GetMethod("getFish", SamplerSignature)?.DeclaringType;
+        HarmonyEngineTargetCatalog.ResolveHierarchyMethod(locationType, HarmonyEngineTargetCatalog.GameLocationGetFish)?.DeclaringType;
 
     /// <summary>
     /// Whether this location's class answers <c>getFish</c> itself, in which case the fish table is not the whole answer.

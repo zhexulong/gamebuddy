@@ -132,14 +132,8 @@ internal static class NativeSleepPrompt
             // overrides its own - the same defect family as the chat prefix that hung on the base `receiveChatMessage` while the
             // override did the work. Measured 2026-11-26 (run 68): `start_sleep_invoked=true` with `cancelable_after=true`, i.e.
             // the call ran and published no readiness, which a base no-op looks exactly like.
-            System.Reflection.MethodInfo? startSleep = location.GetType().GetMethod(
-                "startSleep",
-                System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic);
-            if (startSleep is null)
-            {
-                for (System.Type? type = location.GetType().BaseType; type is not null && startSleep is null; type = type.BaseType)
-                    startSleep = type.GetMethod("startSleep", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic);
-            }
+            System.Reflection.MethodInfo? startSleep =
+                HarmonyEngineTargetCatalog.ResolveHierarchyMethod(location.GetType(), HarmonyEngineTargetCatalog.GameLocationStartSleep);
             // THE THREE FACTS THAT SEPARATE "the branch is guarded" FROM "the call never happened". The engine guards its own
             // readiness publish with `if (Game1.IsMultiplayer)` (`GameLocation.cs:11349`), so a single-player Host publishes
             // nothing no matter how often this is invoked; `found` and `invoked` say whether the call was even possible.

@@ -517,6 +517,10 @@ internal sealed partial class ExecutionManager
             : new TileTargetRefusal($"harvest_crop_target_changed:{expectedTargetId}:{liveTargetId}", $"{tile};{TileTargetRefusalClause.Field}{TileTargetRefusalClause.TargetIdChanged};expected={expectedTargetId};found={liveTargetId}");
     }
 
+    internal static bool MatchesExpectedHarvestItem(string? expectedQualifiedHarvestItemId, string actualQualifiedHarvestItemId) =>
+        string.IsNullOrWhiteSpace(expectedQualifiedHarvestItemId)
+        || string.Equals(actualQualifiedHarvestItemId, expectedQualifiedHarvestItemId, StringComparison.Ordinal);
+
     private LocalExecutionReceipt ExecuteHarvestCrop(string executionId, string requestId, int targetX, int targetY, string expectedQualifiedHarvestItemId, string expectedTargetId, long requestedDeadlineMs, bool resolvedAtExecution)
     {
         StardewValley.GameLocation location = Game1.player.currentLocation;
@@ -545,8 +549,9 @@ internal sealed partial class ExecutionManager
     {
         return this.RememberTerminal(requestId, executionId, ExecutionState.Rejected, "harvest_item_unavailable", $"target={targetX},{targetY}");
     }
-    if (!string.Equals(harvestItem.QualifiedItemId, expectedQualifiedHarvestItemId, StringComparison.Ordinal))
+    if (!MatchesExpectedHarvestItem(expectedQualifiedHarvestItemId, harvestItem.QualifiedItemId))
         return this.RememberTerminal(requestId, executionId, ExecutionState.Rejected, "harvest_target_changed", $"target={targetX},{targetY}");
+    string resolvedQualifiedHarvestItemId = harvestItem.QualifiedItemId;
     // THE PACK MUST TAKE EVERY QUALITY THE ROLL CAN LAND ON, not the one quality this placeholder item
     // happens to carry. `harvestItem` comes from `ItemRegistry.Create(id, 1)` and is therefore always
     // normal, while `Crop.harvest` rolls quality from farming level and fertilizer (Crop.cs:562-578) and
@@ -557,7 +562,7 @@ internal sealed partial class ExecutionManager
     // and precedes the native call, so it is `Rejected`, and it names the qualities that have nowhere to go.
     StardewValley.GameData.Crops.CropData? cropData = crop.GetData();
     HarvestCapacityVerdict capacity = HarvestQualityCapacity.Evaluate(
-        expectedQualifiedHarvestItemId,
+        resolvedQualifiedHarvestItemId,
         harvestItem.Stack,
         Game1.player.MaxItems,
         HarvestQualityCapacity.ReachableQualities(cropData?.HarvestMinQuality, cropData?.HarvestMaxQuality),
@@ -569,15 +574,15 @@ internal sealed partial class ExecutionManager
             executionId,
             ExecutionState.Rejected,
             "inventory_full",
-            $"item={expectedQualifiedHarvestItemId};refused_qualities={QualityList(capacity.RefusedQualities)};admitted_qualities={QualityList(capacity.AdmittedQualities)}");
+            $"item={resolvedQualifiedHarvestItemId};refused_qualities={QualityList(capacity.RefusedQualities)};admitted_qualities={QualityList(capacity.AdmittedQualities)}");
     }
 
     bool regrowsAfterHarvest = crop.RegrowsAfterHarvest();
     string cropId = crop.netSeedIndex.Value ?? crop.indexOfHarvest.Value ?? "unknown";
-    int inventoryBefore = Game1.player.Items.Sum(item => item?.QualifiedItemId == expectedQualifiedHarvestItemId ? item.Stack : 0);
+    int inventoryBefore = Game1.player.Items.Sum(item => item?.QualifiedItemId == resolvedQualifiedHarvestItemId ? item.Stack : 0);
     int phaseBefore = crop.currentPhase.Value;
     int dayOfPhaseBefore = crop.dayOfCurrentPhase.Value;
-    LocalCropHarvestingSpec specification = new(executionId, requestId, location.NameOrUniqueName, targetX, targetY, expectedTargetId, cropId, expectedQualifiedHarvestItemId, regrowsAfterHarvest, this.revision, requestedDeadlineMs);
+    LocalCropHarvestingSpec specification = new(executionId, requestId, location.NameOrUniqueName, targetX, targetY, expectedTargetId, cropId, resolvedQualifiedHarvestItemId, regrowsAfterHarvest, this.revision, requestedDeadlineMs);
     // HoeDirt.performUseAction is the target-version native grab-harvest
     // route. It dispatches Crop.harvest and, only when that native method
     // says the crop is non-regrowing, invokes native destroyCrop itself.
@@ -599,7 +604,7 @@ internal sealed partial class ExecutionManager
         foreach (StardewValley.Item? item in Game1.player.Items)
         {
             if (item is not StardewValley.Object produced
-                || !string.Equals(produced.QualifiedItemId, expectedQualifiedHarvestItemId, StringComparison.Ordinal))
+                || !string.Equals(produced.QualifiedItemId, resolvedQualifiedHarvestItemId, StringComparison.Ordinal))
                 continue;
             counts[produced.Quality] = (counts.TryGetValue(produced.Quality, out int held) ? held : 0) + produced.Stack;
         }
@@ -608,7 +613,7 @@ internal sealed partial class ExecutionManager
     Dictionary<int, int> qualityBefore = CountQualities();
     bool nativePathReturn = dirt.performUseAction(tile);
 
-    int inventoryAfter = Game1.player.Items.Sum(item => item?.QualifiedItemId == expectedQualifiedHarvestItemId ? item.Stack : 0);
+    int inventoryAfter = Game1.player.Items.Sum(item => item?.QualifiedItemId == resolvedQualifiedHarvestItemId ? item.Stack : 0);
     bool inventoryGained = inventoryAfter > inventoryBefore;
     bool cropStillPresent = location.terrainFeatures.TryGetValue(tile, out StardewValley.TerrainFeatures.TerrainFeature? afterFeature)
         && afterFeature is StardewValley.TerrainFeatures.HoeDirt afterDirt
@@ -635,7 +640,7 @@ internal sealed partial class ExecutionManager
     ExecutionState state = nativeAccepted ? ExecutionState.Succeeded : ExecutionState.Uncertain;
     string reasonCode = state == ExecutionState.Succeeded ? "crop_harvested" : "crop_harvest_postcondition_unavailable";
     return this.RememberTerminal(requestId, executionId, state, reasonCode,
-        $"location={specification.Location};target={expectedTargetId};{DescribeTargetIdentity("harvest_crop", resolvedAtExecution)};tile={targetX},{targetY};crop={cropId};item={expectedQualifiedHarvestItemId};native_path_return={nativePathReturn.ToString().ToLowerInvariant()};native_accepted={nativeAccepted.ToString().ToLowerInvariant()};regrows={regrowsAfterHarvest.ToString().ToLowerInvariant()};phase_before={phaseBefore};phase_after={cropAfter?.currentPhase.Value.ToString() ?? "none"};day_of_phase_before={dayOfPhaseBefore};day_of_phase_after={cropAfter?.dayOfCurrentPhase.Value.ToString() ?? "none"};regrow_advanced={regrowAdvanced.ToString().ToLowerInvariant()};inventory_before={inventoryBefore};inventory_after={inventoryAfter};inventory_gained={inventoryGained.ToString().ToLowerInvariant()};crop_present_after={cropStillPresent.ToString().ToLowerInvariant()};harvest_quality={harvestedQuality};quality_counts_before={qualityCountsBefore};quality_counts_after={qualityCountsAfter}");
+        $"location={specification.Location};target={expectedTargetId};{DescribeTargetIdentity("harvest_crop", resolvedAtExecution)};tile={targetX},{targetY};crop={cropId};item={resolvedQualifiedHarvestItemId};native_path_return={nativePathReturn.ToString().ToLowerInvariant()};native_accepted={nativeAccepted.ToString().ToLowerInvariant()};regrows={regrowsAfterHarvest.ToString().ToLowerInvariant()};phase_before={phaseBefore};phase_after={cropAfter?.currentPhase.Value.ToString() ?? "none"};day_of_phase_before={dayOfPhaseBefore};day_of_phase_after={cropAfter?.dayOfCurrentPhase.Value.ToString() ?? "none"};regrow_advanced={regrowAdvanced.ToString().ToLowerInvariant()};inventory_before={inventoryBefore};inventory_after={inventoryAfter};inventory_gained={inventoryGained.ToString().ToLowerInvariant()};crop_present_after={cropStillPresent.ToString().ToLowerInvariant()};harvest_quality={harvestedQuality};quality_counts_before={qualityCountsBefore};quality_counts_after={qualityCountsAfter}");
     }
 
     /// <summary>
