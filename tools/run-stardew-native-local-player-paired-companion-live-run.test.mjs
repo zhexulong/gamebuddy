@@ -1249,7 +1249,7 @@ test("the habit line is the player's words and not a task, and a world with no m
   });
   assert.equal(noMachine.ok, false);
   assert.equal(noMachine.reasonCode, "habit_machine_absent");
-  assert.match(fixtureGapLine("habit_world", noMachine.reasonCode), /arm=native_tacit_habit_v1/u);
+  assert.match(fixtureGapLine("habit_world", noMachine.reasonCode), /arm=native_paired_companion_v1/u);
   assert.equal(assessTacitHabitWorld({ snapshot: null }).reasonCode, "habit_world_unreadable");
   // AND THE SUBJECT: `ripeSnapshot`'s own tomatoes are not strawberries.
   assert.equal(
@@ -2314,6 +2314,12 @@ test("shouldSendPairedStallWake wakes only when idle with no recent receipts or 
     shouldSendPairedStallWake({ ...base, reading: { actorDispositionKind: "busy", activeExecution: { id: "e1" } } }),
     false,
   );
+  // A DAY-2 STALL IS THE SAME STALL. `multiplayer-loop-59547c67` day 2: 272 idle snapshots over three minutes, no
+  // `activeExecution`, the loop ticking every 30-42 s, and zero wakes - because the rule said `dayOf !== 1`. Days two and three
+  // carry their own task, so an unfinished one has the same zero-forward-path problem.
+  assert.equal(shouldSendPairedStallWake({ ...base, dayOf: 2 }), true, "a stalled second day is woken too");
+  assert.equal(shouldSendPairedStallWake({ ...base, dayOf: 3 }), true);
+  assert.equal(shouldSendPairedStallWake({ ...base, dayOf: 2, achieved: true }), false, "and a finished day still is not");
 });
 
 test("waitForCompanionSpeech skips pre-gate presentation pieces emitted before the gate prompt lands in the session record", async () => {

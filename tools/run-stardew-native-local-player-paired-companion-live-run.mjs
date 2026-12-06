@@ -1607,7 +1607,12 @@ export function shouldEndPairedDayWindow({ dayOf, hhmm, achieved, gatesDone = fa
 }
 
 export function shouldSendPairedStallWake({ dayOf, hhmm, achieved, idleMs, cooldownElapsedMs, wakeCount, reading }) {
-  if (dayOf !== 1 || achieved === true) return false;
+  // EVERY DAY, NOT ONLY THE FIRST. This rule used to read `dayOf !== 1` and that made a day-2 stall unreachable: measured
+  // `multiplayer-loop-59547c67` day 2, 272 snapshots over three minutes, every one `actorDispositionKind: idle` with no
+  // `activeExecution`, the loop ticking every 30-42 s, and **zero** wakes - the check could not run on that day at all. Days
+  // two and three carry their own task (`a_fish_from_the_water`, `mine_ladder_to_depth`), so a companion that stops on one of
+  // them has the same zero-forward-path problem day one had.
+  if (achieved === true) return false;
   if (!Number.isFinite(hhmm) || hhmm >= 2_000) return false;
   if (!Number.isFinite(idleMs) || idleMs < STALL_WAKE_IDLE_MS) return false;
   if (!Number.isFinite(cooldownElapsedMs) || cooldownElapsedMs < STALL_WAKE_COOLDOWN_MS) return false;
@@ -1835,13 +1840,13 @@ export async function runPairedLiveRun({
   observe = null,
   runTurn = null,
   pollMs = 250,
-  speakTheDaysTask = true,
+  slices = DAILY_PAIRED_SLICES,
+  speakTheDaysTask = speakTheDaysTaskFor(slices),
   // The wall-clock budget for the day itself. Production uses `DAY_WINDOW_MS`; a fixture passes a few seconds, because its
   // clock advances per call and a real 7-minute day would be seven real minutes per test.
   dayWindowMs = DAY_WINDOW_MS,
   // WHICH ROTATION THE RUN IS IN: the single-player runner's own offset, so day 2 asks for day 2's task.
   runOffset = 0,
-  slices = DAILY_PAIRED_SLICES,
   days = PAIRED_DEFAULT_DAYS,
 }) {
   if (typeof traceDir !== "string" || traceDir.length === 0) throw new Error("paired_trace_dir_required");
@@ -2899,7 +2904,13 @@ export async function runPairedLiveRun({
     );
     return report;
   };
-  await runADayOfTheRotation({ dayOf: 1, budgetMs: dayWindowMs });
+  const runsRotationDays =
+    speakTheDaysTask ||
+    selected.has("s1_attention") ||
+    selected.has("s2_claim") ||
+    selected.has("s3_night") ||
+    selected.has("s4_memory");
+  if (runsRotationDays) await runADayOfTheRotation({ dayOf: 1, budgetMs: dayWindowMs });
 
   // ---- S2: two independent farmers contend for one container -----------------------------------------------
   await runSlice("s2_claim", async (budgetMs) => {
@@ -3060,7 +3071,7 @@ export async function runPairedLiveRun({
   // ---- DAY TWO: the same window, the rotation's next task, and the gates day two declares ----------------
   // THE DAY STILL RUNS WHEN THE TASK IS NOT SPOKEN: it carries the scheduled dialogue gates, and skipping it would drop them.
   // What changes is the task - `speakTheTask` - and the judgement that follows from it.
-  if (stoppedBy === null)
+  if (runsRotationDays && stoppedBy === null)
     await runADayOfTheRotation({
       dayOf: 2,
       budgetMs: Math.min(dayWindowMs, SECOND_DAY_WINDOW_MS),
@@ -3297,7 +3308,11 @@ export async function runPairedLiveRun({
     contextDbPath: () => findContextDatabase(join(runtimeRoot, "contexts")),
     sessionIds: () => piSessions.list(),
     collectRecallSpans: () => collectMemoryRecallSpansFromRunTraces(runtimeRoot),
-    pairedAnchorsOf: () => pairedAnchors,
+    pairedAnchorsOf: () =>
+      pairedAnchors ??
+      (hostPlayerScriptRecords === null
+        ? null
+        : (readPlacementHandshake(hostPlayerScriptRecords)?.published?.anchors ?? null)),
   };
   await runSlice("tacit_habit_action", (budgetMs) => runTacitHabitProbe({ ...tacitSeams, budgetMs }));
 
@@ -3305,7 +3320,7 @@ export async function runPairedLiveRun({
   const extraNightSlice = PAIRED_SLICES.find((entry) => entry.id === "s3_night");
   const nightBudgetMs = (sliceSeconds ?? extraNightSlice.sliceSeconds) * 1_000;
   let lastNightPassed = s3Result?.state === "passed";
-  for (let nextDay = 3; nextDay <= days; nextDay += 1) {
+  for (let nextDay = 3; runsRotationDays && nextDay <= days; nextDay += 1) {
     if (!lastNightPassed || dayReports.at(-1)?.endedBy === "clock_did_not_advance") break;
     const minSleepReceiptIndex = sleepSettlementReceipts().length;
     const minFactIndex = worldFacts.length;
@@ -3325,11 +3340,12 @@ export async function runPairedLiveRun({
       speakTheTask: speakTheDaysTask,
     });
   }
-  print(
-    `PAIRED_ROTATION days=[${dayReports.map((report) => `${report.dayOf}:${report.taskId}:${report.purpose.state}`).join(",")}]` +
-      ` distinctTasks=${new Set(dayReports.map((report) => report.taskId)).size}` +
-      ` gates=[${dayReports.flatMap((report) => report.gates).join(",")}]`,
-  );
+  if (runsRotationDays)
+    print(
+      `PAIRED_ROTATION days=[${dayReports.map((report) => `${report.dayOf}:${report.taskId}:${report.purpose.state}`).join(",")}]` +
+        ` distinctTasks=${new Set(dayReports.map((report) => report.taskId)).size}` +
+        ` gates=[${dayReports.flatMap((report) => report.gates).join(",")}]`,
+    );
 
   // The fixture is done arming: sealing lets the Host player's channel end when its last step settles (see
   // `sealHostPlayerScript`), and a launch with no arm has nothing to seal.
