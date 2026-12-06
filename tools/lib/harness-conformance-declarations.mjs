@@ -532,6 +532,15 @@ export const GATES_WITHOUT_FALSIFIER = Object.freeze([
       " C# trees exit blocked)",
   },
   {
+    gate: "check-multiday-transition-cases.mjs",
+    reason:
+      "prints a one-line census (`multiday_transition_cases population=N covered=M ...`) and JSON on failure/--json" +
+      " rather than a `{gate, checks[]}` report, and is falsified by" +
+      " `gates/stardew/check-multiday-transition-cases.test.mjs` (untested DayStarted handlers, MethodBody()-only" +
+      " string pins, and untested IClockedGameState machines fail RED, behavioral multi-day tests pass, stale baseline" +
+      " entries fail, and empty C# trees exit blocked)",
+  },
+  {
     gate: "check-live-run-held-tool.mjs",
     reason:
       "prints its reading as one line (`examined 59 tool receipts · receipts 321 · snapshots 1426 · tools " +

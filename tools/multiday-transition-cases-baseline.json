@@ -1,0 +1,10 @@
+{
+  "recorded": [
+    "integrations/stardew/ModEntry.cs::OnDayStarted->DismissQuestionTheEndedDayLeftStanding::multiday_handler_untested",
+    "integrations/stardew/ModEntry.cs::OnDayStarted->InvalidateForLifecycle::multiday_handler_untested",
+    "integrations/stardew/ModEntry.cs::OnDayStarted->ObserveDayAdvanceDayStarted::multiday_handler_untested",
+    "integrations/stardew/ModEntry.cs::OnDayStarted->SettleDayAdvanceBeforeLifecycleInvalidation::multiday_handler_untested",
+    "integrations/stardew/Sensory/StardewSalientEventHooks.cs::OnDayStarted->TryEmitCropFieldLedger::multiday_handler_untested",
+    "integrations/stardew/Sensory/StardewSalientEventHooks.cs::OnDayStarted->TryEmitDayStarted::multiday_handler_untested"
+  ]
+}

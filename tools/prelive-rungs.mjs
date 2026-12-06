@@ -316,6 +316,8 @@ export const L0_GATES = Object.freeze([
   "gates/product/check-validator-clause-diagnostics.mjs",
   // Ensures C# enum switches in integrations/stardew cover all members or throw/annotate explicitly rather than silently swallowing unhandled values.
   "gates/stardew/check-csharp-switch-exhaustiveness.mjs",
+  // Ensures DayStarted handlers/callees and IClockedGameState machines have behavioral multi-day/multi-cycle xUnit tests rather than source pins alone.
+  "gates/stardew/check-multiday-transition-cases.mjs",
 ]);
 
 /**
