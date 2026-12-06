@@ -430,6 +430,9 @@ internal sealed partial class ExecutionManager
             return this.RememberTerminal(requestId, executionId, ExecutionState.Rejected, toolRefusalCode, $"slot={slot}");
         Dictionary<string, string> evidence = ToolActionEvidence.SelectionFacts(selection);
         ExecutionState state;
+        // Whether this swing actually did its work, decided where the verdict is decided: the `finally` cannot read
+        // `state` (it may never have been assigned) and "did the tool work" is the one fact the hand depends on.
+        bool worked = false;
         string reasonCode;
         try
         {
@@ -485,11 +488,17 @@ internal sealed partial class ExecutionManager
             // decides whether to swing again.
             bool succeeded = RockSourceSwing.MadeProgress(before, after);
             (state, reasonCode) = PostconditionVerdict(succeeded, removed ? "rock_source_broken" : "rock_source_damaged", "rock_source_postcondition_unavailable");
+            worked = state == ExecutionState.Succeeded;
         }
         finally
         {
-            RestoreToolSelection(Game1.player, selection);
-            evidence["tool_restored"] = DescribeToolCategory(Game1.player.CurrentTool);
+            // THE PICKAXE STAYS IN HER HAND WHEN THE ROCK WENT. A refused swing puts back what she was holding, and only
+            // that path writes `tool_restored`, so the field says what actually happened.
+            if (!worked)
+            {
+                RestoreToolSelection(Game1.player, selection);
+                evidence["tool_restored"] = DescribeToolCategory(Game1.player.CurrentTool);
+            }
         }
         return this.RememberTerminal(requestId, executionId, state, reasonCode, ToolActionEvidence.Compose(ToolActionEvidence.BreakRockSource, evidence));
     }

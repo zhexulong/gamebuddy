@@ -1439,7 +1439,6 @@ const BREAK_ROCK_SOURCE_EVIDENCE_KEYS = Object.freeze([
   "stamina_after",
   "stamina_delta",
   "expected_stamina_cost",
-  "tool_restored",
 ]);
 
 /**
@@ -1454,7 +1453,9 @@ function readBreakRockSourceSwing(
 ): Readonly<{ evidence: Readonly<Record<string, string>>; durabilityBefore: number }> | null {
   const evidence = evidenceFields(detail);
   if (evidence === null) return null;
-  if (!declaresEvidenceKeys(evidence, BREAK_ROCK_SOURCE_EVIDENCE_KEYS)) return null;
+  // THE PICKAXE STAYS IN HER HAND WHEN THE ROCK WENT (see ExecuteBreakRock's `finally`): the restore fact is written
+  // only on the refused path, so it is declared extra evidence rather than required.
+  if (!declaresEvidenceKeys(evidence, BREAK_ROCK_SOURCE_EVIDENCE_KEYS, TOOL_RESTORED_EVIDENCE_KEY)) return null;
   const durabilityBefore = integerEvidenceValue(evidence.durability_before);
   if (
     !hasOpaqueIdEvidenceValue(evidence.target) ||

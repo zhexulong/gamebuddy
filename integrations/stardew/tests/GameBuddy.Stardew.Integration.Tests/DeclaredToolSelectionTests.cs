@@ -342,7 +342,9 @@ public sealed class DeclaredToolSelectionTests
                 .Concat(DeclaredEvidenceKeys(adapter, "const TOOL_RESTORED_EVIDENCE_KEY = Object.freeze([")),
             "the Mod may say every key it declares, and the Host requires all but the restore fact");
         ToolActionEvidence.BreakRockSource.Should().BeEquivalentTo(
-            DeclaredEvidenceKeys(adapter, "const BREAK_ROCK_SOURCE_EVIDENCE_KEYS ="));
+            DeclaredEvidenceKeys(adapter, "const BREAK_ROCK_SOURCE_EVIDENCE_KEYS =")
+                .Concat(DeclaredEvidenceKeys(adapter, "const TOOL_RESTORED_EVIDENCE_KEY = Object.freeze([")),
+            "the Mod may say every key it declares, and the Host requires all but the restore fact");
         // till_soil and water_crop read their required keys from ONE named declaration each rather than from an inline
         // array inside the validator, so the two sides are compared against a set that no longer lives in two shapes.
         ToolActionEvidence.TillSoil.Should().BeEquivalentTo(
