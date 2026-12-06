@@ -5,6 +5,7 @@ import {
   buildRichCoopTimeline,
   createSpeechDeliveryLedger,
   renameWithWindowsRetry,
+  scaffoldDeliveryRefusal,
   summarizeSpeechDelivery,
   waitForOtherFarmerObservation,
 } from "./paired-companion-coop-interaction.mjs";
@@ -181,4 +182,16 @@ test("renameWithWindowsRetry retries transient EPERM/EBUSY lock errors without m
       }),
     /missing/u,
   );
+});
+
+test("a scaffold line that never arrived is named, and a complete delivery is not", () => {
+  // MEASURED, `a28619a4`: `armedLines 3 / arrivedLines 2 / deliveryRate 0.667 / droppedSteps ["voice_1"]`. The run went on
+  // to measure a loop whose opening condition had never been said out loud, and reported it under the same name.
+  assert.equal(scaffoldDeliveryRefusal({ armedLines: 3, arrivedLines: 3, droppedSteps: [] }), null);
+  assert.equal(
+    scaffoldDeliveryRefusal({ armedLines: 3, arrivedLines: 2, droppedSteps: ["voice_1"] }),
+    "scaffold_line_not_delivered:voice_1",
+    "the step that was dropped is the one the message names",
+  );
+  assert.equal(scaffoldDeliveryRefusal({}), null, "no ledger is not a dropped line");
 });

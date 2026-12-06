@@ -393,6 +393,22 @@ export function summarizeSpeechDelivery({
   });
 }
 
+/**
+ * What a scaffold line that never arrived means: the experiment it was armed for did not run. Returned as a code rather
+ * than thrown so the caller decides whether it can continue; the live runner cannot (see `deliverScheduledCoopPrompts`).
+ *
+ * <p>
+ * Measured `a28619a4`: `speechDelivery: { armedLines: 3, arrivedLines: 2, deliveryRate: 0.667,
+ * droppedSteps: ["voice_1"] }` - the one line that tells the companion strawberries do not belong in the shipping bin
+ * never reached her, and the run went on to measure a closed loop it had never opened.
+ * </p>
+ */
+export function scaffoldDeliveryRefusal(summary) {
+  const dropped = Array.isArray(summary?.droppedSteps) ? summary.droppedSteps : [];
+  if (dropped.length === 0) return null;
+  return `scaffold_line_not_delivered:${dropped.join(",")}`;
+}
+
 export async function deliverScheduledCoopPrompts({ dayOf, hhmm, armedSet, askCompanion, timeline, startedAtMs, now }) {
   for (const item of midDayCoopPromptsForDay(dayOf)) {
     if (hhmm < item.atHhmm || armedSet.has(item.id)) continue;
@@ -406,5 +422,11 @@ export async function deliverScheduledCoopPrompts({ dayOf, hhmm, armedSet, askCo
       type: item.interruptive ? "coop_live_interrupt" : "coop_casual_chat",
       payload: { dayOf, id: item.id, atHhmm: item.atHhmm, gameTime: hhmm, arrived },
     });
+    // AN ARMED LINE THAT DID NOT ARRIVE STOPS THE RUN. The prompt is the experiment's condition; continuing without it
+    // measures a different experiment and reports it under the same name. Named by the step that was dropped.
+    if (!arrived)
+      throw new Error(
+        scaffoldDeliveryRefusal({ droppedSteps: [item.id] }) ?? `scaffold_line_not_delivered:${item.id}`,
+      );
   }
 }
