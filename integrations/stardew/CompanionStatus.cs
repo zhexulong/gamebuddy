@@ -158,6 +158,18 @@ internal interface IClockedGameState
     void Tick(long nowMs);
 }
 
+/// <summary>
+/// A receiver that orders semantic frames across physical connections rather than across wall clocks.
+///
+/// Implementing this interface enrols the type in <c>EpochOrderedReceiverContractTests</c>, so the assembly reflection suite
+/// automatically verifies restart-after-drop acceptance, same-epoch stale refusal, and closed-reason validation.
+/// </summary>
+internal interface IEpochOrderedReceiver
+{
+    void SetConnection(CompanionConnection next, long nowMs);
+    bool TryApplySemantic(CompanionStatusMessage? message, long nowMs, out string reasonCode);
+}
+
 /// <summary>What the Player Host can prove about the bound Farmhand's connection without asking any process.</summary>
 internal enum CompanionConnection
 {
@@ -213,7 +225,7 @@ internal enum CompanionDisplay
 /// the debounce, the dwell and the idle fold are testable without a running game.
 /// </para>
 /// </summary>
-internal sealed class CompanionStatusBoard : IClockedGameState
+internal sealed class CompanionStatusBoard : IClockedGameState, IEpochOrderedReceiver
 {
     private CompanionConnection connection = CompanionConnection.AwaitingFarmhand;
     private string? semanticState;
@@ -277,7 +289,7 @@ internal sealed class CompanionStatusBoard : IClockedGameState
     /// </summary>
     internal bool BoundCompanionKnown { get; set; }
 
-    internal void SetConnection(CompanionConnection next, long nowMs)
+    public void SetConnection(CompanionConnection next, long nowMs)
     {
         // THE WAIT IS ARMED EVEN WHEN THE CONNECTION DOES NOT CHANGE: a binding written after this half first looked would
         // otherwise never arm the budget, because the state it would move to is the one it is already in.
@@ -307,7 +319,7 @@ internal sealed class CompanionStatusBoard : IClockedGameState
     /// A frame is applied only while the physical half says a peer is connected: the two halves are one picture, and the
     /// half that can be checked locally wins.
     /// </summary>
-    internal bool TryApplySemantic(CompanionStatusMessage? message, long nowMs, out string reasonCode)
+    public bool TryApplySemantic(CompanionStatusMessage? message, long nowMs, out string reasonCode)
     {
         if (!CompanionStatusProtocol.IsWellFormed(message, out reasonCode)) return false;
         if (this.connection != CompanionConnection.Connected)

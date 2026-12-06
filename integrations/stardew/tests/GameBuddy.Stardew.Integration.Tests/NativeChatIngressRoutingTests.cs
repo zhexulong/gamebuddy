@@ -263,6 +263,14 @@ public sealed class NativeChatIngressRoutingTests
             + " a failed pipe write, an unconfirmed flush, and a client with no world yet");
         modEntry.Should().Contain("PlayerControlProtocol.RejectNotReady", "a reload window is named as one");
 
+        string safely = MethodBody(modEntry, "private void PublishPlayerControlRejectionSafely(");
+        safely.Should().NotContain(
+            "IsConfiguredAiScreen",
+            "this helper is only called after `!IsConfiguredAiScreen`, so requiring IsConfiguredAiScreen inside it makes RejectNotReady unreachable");
+        safely.Should().Contain(
+            "message.Scope.PlayerId != Game1.player.UniqueMultiplayerID.ToString()",
+            "the addressed companion screen confirms identity without waiting for formal attachment readiness");
+
         string send = MethodBody(modEntry, "private string? PublishNativeChat(");
         send.Should().Contain("this.pendingPlayerInputs.Enqueue(", "the sender keeps the only copy of what the player wrote");
         send.Should().Contain("PendingPlayerInputLimit",

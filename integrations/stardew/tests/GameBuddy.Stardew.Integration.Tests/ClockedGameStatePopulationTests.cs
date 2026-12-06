@@ -61,10 +61,21 @@ public sealed class ClockedGameStatePopulationTests
     [Fact]
     public void TheClockedMachineIsDrivenByTheProductionTickAndThatWiringIsNamed()
     {
-        string modEntry = File.ReadAllText(Path.Combine(RepositoryRoot(), "integrations", "stardew", "ModEntry.cs"));
-        modEntry.Should().Contain("this.UpdateCompanionStatus();",
-            "the world's tick is the one production caller that advances the capsule");
-        modEntry.Should().Contain(".Tick(nowMs);", "and it advances the board with the frame's own moment");
+        string modRoot = Path.Combine(RepositoryRoot(), "integrations", "stardew");
+        string[] productionSources = Directory.GetFiles(modRoot, "*.cs", SearchOption.AllDirectories)
+            .Where(path => !path.Contains($"{Path.DirectorySeparatorChar}tests{Path.DirectorySeparatorChar}")
+                && !path.Contains($"{Path.DirectorySeparatorChar}obj{Path.DirectorySeparatorChar}")
+                && !path.Contains($"{Path.DirectorySeparatorChar}bin{Path.DirectorySeparatorChar}"))
+            .Select(File.ReadAllText)
+            .ToArray();
+        foreach (Type type in ClockedTypes)
+        {
+            productionSources.Should().Contain(
+                source => source.Contains(type.Name, StringComparison.Ordinal)
+                    && source.Contains(".Tick(", StringComparison.Ordinal)
+                    && !source.Contains($"class {type.Name}", StringComparison.Ordinal),
+                $"clocked state machine {type.Name} must be driven from another production file");
+        }
     }
 
     private static string RepositoryRoot()

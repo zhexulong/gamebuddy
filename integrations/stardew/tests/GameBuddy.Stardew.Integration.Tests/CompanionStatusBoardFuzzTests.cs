@@ -88,18 +88,24 @@ public sealed class CompanionStatusBoardFuzzTests
                     break;
                 case Primitive.PeerDisconnected:
                     connection = CompanionConnection.Disconnected;
+                    previousGeneration = -1;
                     board.SetConnection(connection, now);
                     break;
                 case Primitive.AwaitFarmhand:
                     connection = CompanionConnection.AwaitingFarmhand;
+                    previousGeneration = -1;
                     board.SetConnection(connection, now);
                     break;
                 case Primitive.RestartClient:
-                    // A NEW PROCESS: its own base generation and its own sequence, while the receiver keeps its floor.
-                    previousGeneration = generation;
-                    previousSequence = sequence;
-                    generation = Math.Max(generation + 1, DateTimeOffset.UtcNow.ToUnixTimeMilliseconds());
-                    sequence = 0;
+                    ApplyRestartClient(
+                        board,
+                        random,
+                        now,
+                        connection,
+                        ref generation,
+                        ref previousGeneration,
+                        ref previousSequence,
+                        ref sequence);
                     break;
                 case Primitive.LateOldGeneration:
                     if (previousGeneration < 0) break;
@@ -124,62 +130,16 @@ public sealed class CompanionStatusBoardFuzzTests
             }
 
             string where = $"seed={seed};step={step};primitive={primitive};generation={generation};sequence={sequence}";
-
-            // 5a. NOTHING THIS FUZZER BUILDS MAY BE REFUSED FOR ITS SHAPE. `companion_status_reason_mismatch` is the door
-            // `provider_error` and `terminated` used to be dropped at, and a fuzzer that silently drops two of six states
-            // proves nothing about them.
-            reasonCode.Should().NotBe(
-                "companion_status_reason_mismatch",
-                $"a frame this fuzzer built must carry the reason its state requires ({where})");
-            if (applied) reasonCode.Should().Be("accepted");
-
-            // 5b. A FRAME FROM THE GENERATION A RECONNECT LEFT BEHIND IS STALE, not taken: the floor exists for exactly this,
-            // and a rule that also refuses the NEW process's frames is the defect this pair guards against.
-            if (primitive == Primitive.LateOldGeneration && connection == CompanionConnection.Connected && reasonCode is not null)
-                reasonCode.Should().BeOneOf(
-                    new[] { "companion_status_stale", "accepted" },
-                    $"the old generation may only be refused as stale, never as malformed ({where})");
-
-            // 1. A DISCONNECTED BOARD NEVER CLAIMS SHE IS WORKING. The physical half is the one fact that cannot be argued
-            // with, and a green dot over a dropped peer is the false picture this channel exists to remove.
-            if (connection == CompanionConnection.Disconnected)
-                board.Displayed.Should().Be(CompanionDisplay.Attention,
-                    $"a dropped peer cannot read as idle or busy ({where})");
-
-            // 2. AN IDLE CONCLUSION NEVER EXPIRES INTO SILENCE. Standing still is not evidence against her.
-            if (connection == CompanionConnection.Connected && board.SemanticState == CompanionStatusProtocol.Idle)
-            {
-                long farFuture = now + CompanionStatusProtocol.MaximumTtlMs * 4;
-                board.Tick(farFuture);
-                board.DisplayedReason.Should().NotBe(CompanionStatusProtocol.StaleHeartbeatReason,
-                    $"idle is a conclusion, not a heartbeat ({where})");
-                now = farFuture;
-            }
-
-            // 3. AN IN-PROGRESS CLAIM WITH NO REFRESH REACHES ATTENTION ON THE CLOCK ALONE - the property that proves a
-            // production tick exists at all, because nothing else moved this board.
-            if (connection == CompanionConnection.Connected && IsInProgress(board.SemanticState))
-            {
-                long expired = now + CompanionStatusProtocol.MaximumTtlMs + CompanionStatusProtocol.StateDebounceMs;
-                board.Tick(expired);
-                board.Displayed.Should().Be(CompanionDisplay.Attention,
-                    $"a silent in-progress claim must expire into attention, not stay busy ({where})");
-                now = expired;
-            }
-
-            // 4. AND A FRESH FRAME OF THE ACCEPTED GENERATION LIFTS THAT CONCLUSION, so a reconnect or a new turn is never
-            // locked out by a floor the receiver raised (the restarted-client defect, from the receiver's side).
-            if (connection == CompanionConnection.Connected
-                && board.DisplayedReason == CompanionStatusProtocol.StaleHeartbeatReason)
-            {
-                sequence++;
-                board.TryApplySemantic(Message(generation, sequence, Primitive.SemanticThinking), now, out _)
-                    .Should().BeTrue($"a frame newer than anything taken is accepted ({where})");
-                board.Tick(now + CompanionStatusProtocol.StateDebounceMs);
-                board.DisplayedReason.Should().NotBe(CompanionStatusProtocol.StaleHeartbeatReason,
-                    $"and it lifts the stale conclusion instead of leaving the capsule locked ({where})");
-                now += CompanionStatusProtocol.StateDebounceMs;
-            }
+            AssertStepInvariants(
+                board,
+                primitive,
+                reasonCode,
+                applied,
+                generation,
+                connection,
+                ref sequence,
+                ref now,
+                where);
         }
     }
 
@@ -244,6 +204,84 @@ public sealed class CompanionStatusBoardFuzzTests
         board.Tick(CompanionStatusProtocol.MaximumTtlMs + CompanionStatusProtocol.StateDebounceMs);
         board.Displayed.Should().Be(CompanionDisplay.Attention, "an unrefreshed claim is not work, it is silence");
         board.DisplayedReason.Should().Be(CompanionStatusProtocol.StaleHeartbeatReason);
+    }
+
+    private static void ApplyRestartClient(
+        CompanionStatusBoard board,
+        Random random,
+        long now,
+        CompanionConnection connection,
+        ref long generation,
+        ref long previousGeneration,
+        ref long previousSequence,
+        ref long sequence)
+    {
+        if (connection == CompanionConnection.Connected && random.Next(2) == 1)
+        {
+            // SAME-EPOCH PIPE RECONNECT: the SMAPI peer stays in the lobby and `LocalPipeBridge` advances its generation.
+            previousGeneration = sequence > 0 ? generation : -1;
+            previousSequence = sequence;
+            generation = Math.Max(generation + 1, DateTimeOffset.UtcNow.ToUnixTimeMilliseconds());
+            sequence = 0;
+            return;
+        }
+        // CROSS-EPOCH PEER RESTART: the lobby drops and rejoins (`connectionEpoch++`), so a smaller counter (1) is accepted.
+        previousGeneration = -1;
+        previousSequence = -1;
+        generation = 1;
+        sequence = 0;
+        if (connection == CompanionConnection.Connected)
+        {
+            board.SetConnection(CompanionConnection.Disconnected, now);
+            board.SetConnection(CompanionConnection.Connected, now);
+        }
+    }
+
+    private static void AssertStepInvariants(
+        CompanionStatusBoard board,
+        Primitive primitive,
+        string? reasonCode,
+        bool applied,
+        long generation,
+        CompanionConnection connection,
+        ref long sequence,
+        ref long now,
+        string where)
+    {
+        reasonCode.Should().NotBe(
+            "companion_status_reason_mismatch",
+            $"a frame this fuzzer built must carry the reason its state requires ({where})");
+        if (applied) reasonCode.Should().Be("accepted");
+        if (primitive == Primitive.LateOldGeneration && connection == CompanionConnection.Connected && reasonCode is not null)
+            reasonCode.Should().Be("companion_status_stale",
+                $"a same-epoch frame from an older generation must be refused as stale ({where})");
+        if (connection == CompanionConnection.Disconnected)
+            board.Displayed.Should().Be(CompanionDisplay.Attention, $"a dropped peer cannot read as idle or busy ({where})");
+        if (connection != CompanionConnection.Connected) return;
+        if (board.SemanticState == CompanionStatusProtocol.Idle)
+        {
+            long farFuture = now + CompanionStatusProtocol.MaximumTtlMs * 4;
+            board.Tick(farFuture);
+            board.DisplayedReason.Should().NotBe(CompanionStatusProtocol.StaleHeartbeatReason, $"idle is a conclusion, not a heartbeat ({where})");
+            now = farFuture;
+        }
+        if (IsInProgress(board.SemanticState))
+        {
+            long expired = now + CompanionStatusProtocol.MaximumTtlMs + CompanionStatusProtocol.StateDebounceMs;
+            board.Tick(expired);
+            board.Displayed.Should().Be(CompanionDisplay.Attention, $"a silent in-progress claim must expire into attention, not stay busy ({where})");
+            now = expired;
+        }
+        if (board.DisplayedReason == CompanionStatusProtocol.StaleHeartbeatReason)
+        {
+            sequence++;
+            board.TryApplySemantic(Message(generation, sequence, Primitive.SemanticThinking), now, out _)
+                .Should().BeTrue($"a frame newer than anything taken is accepted ({where})");
+            board.Tick(now + CompanionStatusProtocol.StateDebounceMs);
+            board.DisplayedReason.Should().NotBe(CompanionStatusProtocol.StaleHeartbeatReason,
+                $"and it lifts the stale conclusion instead of leaving the capsule locked ({where})");
+            now += CompanionStatusProtocol.StateDebounceMs;
+        }
     }
 
     private static bool IsInProgress(string? claim) =>
