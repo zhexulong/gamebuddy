@@ -410,6 +410,9 @@ const PRODUCT_PATH = [
   "snapshotDecisionScalarsAccepted",
   "firstSnapshotFamilyVerdict",
   "acceptedDailyQuestVerdict",
+  // THE TWO MINE SCALARS ARE ADMITTED BY THEIR OWN VERDICTS, named after the key each one reads.
+  "mineLevelVerdict",
+  "deepestMineLevelVerdict",
 ] as const;
 
 /** One scalar member, and which of the two paths names it. */

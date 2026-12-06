@@ -1351,6 +1351,10 @@ this.navigationApproachNative is null && this.navigationLifecycleTestAuthorizati
             DayOfMonth: Game1.Date?.DayOfMonth ?? 0,
             SeasonIndex: Game1.Date?.SeasonIndex ?? 0,
             Year: Game1.Date?.Year ?? 0,
+            // THE DEPTH, AS THE ENGINE KEEPS IT. `MineShaft.mineLevel` exists only on a shaft, and the farmhand's own
+            // `deepestMineLevel` is what the elevator admits - the two numbers a `use_mine_ladder` decision needs.
+            MineLevel: Game1.currentLocation is StardewValley.Locations.MineShaft mineShaftHere ? mineShaftHere.mineLevel : (int?)null,
+            DeepestMineLevel: player.deepestMineLevel,
             Weather: ProjectWeather(),
             PresentationLocale: string.Empty,
             // THE WINDOW THIS OBSERVATION LOOKED THROUGH, from the constant discovery itself enforces - one expression,
@@ -1650,7 +1654,7 @@ this.navigationApproachNative is null && this.navigationLifecycleTestAuthorizati
         TreeChopSourceTargets: null, TreeChopResultTargets: null, TreeSaplingTargets: null, WeedTargets: null, GrassTargets: null, BushTargets: null, FruitTreeTargets: null, PedestalTargets: null, FenceGateTargets: null, CaskTargets: null, MannequinTargets: null, SignTargets: null, SiloTargets: null, LanternSlots: null, NpcRelationshipTargets: null, VillagerWhereabouts: null, HarvestWhereabouts: null, WateringWhereabouts: null, PetTargets: null,
         AnimalProductTargets: null, FeedTroughTargets: null, Chests: null, ChestsSummary: null, InventoryItemFacts: null, FoodTargets: null,
         ShippingBinTargets: null, CraftingRecipeTargets: null, CookingRecipeTargets: null, CookingStationTargets: null, MinecartTargets: null, ObeliskTargets: null, MineElevatorFloorTargets: null, ShopTargets: null, RaftTargets: null,
-        TimeOfDay: 0, DayOfMonth: 0, SeasonIndex: 0, Year: 0,
+        TimeOfDay: 0, DayOfMonth: 0, SeasonIndex: 0, Year: 0, MineLevel: null, DeepestMineLevel: null,
         Weather: "unknown",
         PresentationLocale: string.Empty, DiscoveryRadius: TargetDiscoveryRadius, HorseTargets: null, MineEntranceTargets: null, WorldObjectTargets: null, ActorDispositionKind: "idle", DailyQuestTargets: null, AcceptedDailyQuest: null, PendingLevelUps: null, PendingLevelUpChoices: null, Professions: null);
     }

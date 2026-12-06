@@ -1228,6 +1228,14 @@ public sealed record BridgeSnapshot(
     int DayOfMonth,
     int SeasonIndex,
     int Year,
+    // WHERE IN THE MINE, from the engine's own two readings: `MineShaft.mineLevel` for a location that is a shaft, and the
+    // farmhand's `Farmer.deepestMineLevel` for how far the elevator admits her. Null when the location is not a shaft is a
+    // fact and not a zero: level 0 does not exist, and a reader that saw 0 would have to guess whether it was the surface.
+    // MEASURED `multiplayer-loop-43288935` day 3: `mine_ladder_to_depth` expected `use_mine_ladder`, she entered the mine and
+    // never submitted one - and no snapshot field said which depth she was at, so neither she nor a reader could tell a
+    // ladder she had already used from one she needed.
+    int? MineLevel,
+    int? DeepestMineLevel,
     // The native weather flags (Game1.isRaining / isSnowing / isLightning /
     // isDebrisWeather) projected as a single stable token. Same macro-context
     // rule as the date fields: plain native reads, no interpretation.

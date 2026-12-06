@@ -276,6 +276,8 @@ export type GameEnvironmentFactsSource = Pick<
   | "worldObjectTargets"
   | "cropTargets"
   | "cookingStationTargets"
+  | "mineLevel"
+  | "deepestMineLevel"
 > &
   Readonly<{ stamina?: number; exhausted?: boolean }>;
 
@@ -1027,6 +1029,34 @@ function joinBoundedFacts(facts: readonly GameEnvironmentFact[]): string {
  * have always had, because the line's reading order is a product decision. Its LOSS order is the invariant: see
  * `boundGameEnvironmentFacts`.
  */
+
+/**
+ * WHERE IN THE MINE, and how far the elevator already admits her.
+ *
+ * <p>
+ * MEASURED `multiplayer-loop-43288935` day 3: the task was `mine_ladder_to_depth`, she entered the mine, and she never
+ * submitted a single `use_mine_ladder` - while no line of `<world-state>` said which depth she was at. A ladder is only
+ * meaningful against the floors she has reached, so the depth and the elevator's reach print together: the first is where
+ * she is, the second is what her own `Farmer.deepestMineLevel` will carry her back to.
+ * </p>
+ *
+ * <p>
+ * ABSENT IS THE SURFACE, and that renders nothing at all: level 0 does not exist, so a snapshot with no `mineLevel` is a
+ * snapshot on the farm, not a mine at level zero.
+ * </p>
+ */
+export function formatMineDepth(
+  source: Pick<GameEnvironmentFactsSource, "mineLevel" | "deepestMineLevel">,
+  zh: boolean,
+): string {
+  const level = source.mineLevel;
+  if (typeof level !== "number" || !Number.isSafeInteger(level) || level < 1) return "";
+  const reached = source.deepestMineLevel;
+  const here = zh ? `矿洞第 ${String(level)} 层` : `floor ${String(level)} of the mines`;
+  if (typeof reached !== "number" || !Number.isSafeInteger(reached) || reached < level) return here;
+  return zh ? `${here}（电梯可到第 ${String(reached)} 层）` : `${here} (the elevator reaches floor ${String(reached)})`;
+}
+
 export function composeGameEnvironmentFacts(
   source: GameEnvironmentFactsSource,
   zh: boolean,
@@ -1037,6 +1067,7 @@ export function composeGameEnvironmentFacts(
     worldFact(formatGameWeather(source.weather, zh)),
     worldFact(`${formatGameLocation(source.location, zh)}`),
     worldFact(formatGameTile(source.tile, zh)),
+    worldFact(formatMineDepth(source, zh)),
     worldFact(formatKitchen(source, zh)),
     bodyFact(formatHeldTool(source, zh)),
     bodyFact(formatOtherToolLevels(source, zh)),

@@ -3528,6 +3528,14 @@
         "acceptedDailyQuest": {
           "type": "boolean"
         },
+        "mineLevel": {
+          "type": ["integer", "null"],
+          "minimum": 1
+        },
+        "deepestMineLevel": {
+          "type": ["integer", "null"],
+          "minimum": 1
+        },
         "specialOrderTargets": {
           "type": "array",
           "items": {

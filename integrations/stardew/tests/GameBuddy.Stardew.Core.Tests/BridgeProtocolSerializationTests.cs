@@ -531,6 +531,8 @@ public sealed class BridgeProtocolSerializationTests
             DayOfMonth: 1,
             SeasonIndex: 0,
             Year: 1,
+            MineLevel: null,
+            DeepestMineLevel: null,
             Weather: "sunny",
             PresentationLocale: "en-US",
             // The window this snapshot was produced with: every family below is Chebyshev-bounded to it.

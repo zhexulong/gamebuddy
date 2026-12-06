@@ -1458,6 +1458,13 @@ export type Snapshot = Readonly<{
    * offered twice; `questType` is the native `Quest.questType`. */
   dailyQuestTargets?: readonly Readonly<{ targetId: string; questType: number; title: string }>[];
   acceptedDailyQuest?: boolean;
+  /**
+   * WHERE IN THE MINE, from the engine's own two readings: `MineShaft.mineLevel` for a shaft, and the farmhand's
+   * `Farmer.deepestMineLevel` for how far the elevator admits her. `null` is the surface and is not zero - level 0 does not
+   * exist, so a reader never has to guess which the field meant.
+   */
+  mineLevel?: number | null;
+  deepestMineLevel?: number | null;
   specialOrderTargets?: readonly Readonly<{
     targetId: string;
     questKey: string;
@@ -2522,6 +2529,8 @@ export const SNAPSHOT_KEYS = [
   "colorTargets",
   "tailoringTargets",
   "acceptedDailyQuest",
+  "mineLevel",
+  "deepestMineLevel",
   "wearableTargets",
   "warpItemTargets",
   "panSites",
@@ -4714,6 +4723,29 @@ function firstSnapshotFamilyVerdict(value: Record<string, unknown>): string | nu
   return null;
 }
 
+/**
+ * THE DEPTH IS AN INTEGER OR NOTHING: a shaft reports its level, the surface reports `null`, and a string or a fraction is
+ * a frame this Mod never wrote.
+ */
+/** A floor is a positive integer or absent; level 0 does not exist, so `null` alone means the surface. */
+function isMineDepth(reported: unknown): boolean {
+  if (reported === undefined || reported === null) return true;
+  return Number.isSafeInteger(reported) && (reported as number) >= 1;
+}
+
+/**
+ * ONE VERDICT PER KEY, NAMED AFTER IT. The wire-declaration agreement resolves a scalar's validator by name
+ * (`<key>Verdict`), the way `acceptedDailyQuestVerdict` is resolved for its own key - so a shared
+ * `mineDepthVerdict` would leave both keys looking unnamed even though it read them.
+ */
+function mineLevelVerdict(value: Record<string, unknown>): string | null {
+  return isMineDepth(value.mineLevel) ? null : "invalid_snapshot:mineLevel";
+}
+
+function deepestMineLevelVerdict(value: Record<string, unknown>): string | null {
+  return isMineDepth(value.deepestMineLevel) ? null : "invalid_snapshot:deepestMineLevel";
+}
+
 /** `acceptedDailyQuest` is a scalar, but both paths report it, so it lives beside the families. */
 function acceptedDailyQuestVerdict(value: Record<string, unknown>): string | null {
   return value.acceptedDailyQuest !== undefined && typeof value.acceptedDailyQuest !== "boolean"
@@ -4729,6 +4761,10 @@ function diagnoseSnapshot(value: Record<string, unknown>): string {
   const familyVerdict = firstSnapshotFamilyVerdict(value);
   if (familyVerdict !== null) return familyVerdict;
   const dailyQuestVerdict = acceptedDailyQuestVerdict(value);
+  const mineLevelVerdictHere = mineLevelVerdict(value);
+  if (mineLevelVerdictHere !== null) return mineLevelVerdictHere;
+  const deepestMineLevelVerdictHere = deepestMineLevelVerdict(value);
+  if (deepestMineLevelVerdictHere !== null) return deepestMineLevelVerdictHere;
   if (dailyQuestVerdict !== null) return dailyQuestVerdict;
   if (!Number.isSafeInteger(value.revision)) return "invalid_snapshot:revision";
   if (typeof value.location !== "string") return "invalid_snapshot:location";
@@ -4952,6 +4988,7 @@ function validateSnapshot(value: Record<string, unknown>): string | null {
   if (!hasOnlyKeys(value, SNAPSHOT_KEYS)) return "invalid_snapshot";
   if (firstSnapshotFamilyVerdict(value) !== null) return "invalid_snapshot";
   if (acceptedDailyQuestVerdict(value) !== null) return "invalid_snapshot";
+  if (mineLevelVerdict(value) !== null || deepestMineLevelVerdict(value) !== null) return "invalid_snapshot";
   return snapshotDecisionScalarsAccepted(value) ? null : "invalid_snapshot";
 }
 
