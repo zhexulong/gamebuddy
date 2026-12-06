@@ -11,6 +11,7 @@ using StardewValley.GameData.Objects;
 using StardewValley.GameData.Shops;
 using StardewValley.GameData.Tools;
 using StardewValley.ItemTypeDefinitions;
+using StardewValley.TokenizableStrings;
 
 namespace GameBuddy.Stardew;
 
@@ -36,6 +37,12 @@ namespace GameBuddy.Stardew;
 /// presentation half - textures, sprite indexes, sounds, hitboxes, shadow frames - which no action reads and which
 /// would turn one answer into an observation. `not_projectable` is a first-class answer for a table whose rows are too
 /// large to answer with at all.
+/// </para>
+/// <para>
+/// THE ONE PRESENTATION FIELD THAT IS KEPT IS THE ITEM'S OWN PURPOSE TEXT. `ObjectRow`, `BigCraftableRow` and `ToolRow`
+/// publish `description`, which is the item's own tooltip text parsed by the engine (`PublishedDescription`), because
+/// "what is a cherry bomb for" is the question a companion asked to explain an item cannot answer from price and
+/// category - and the alternative, a sentence written here, would be a second spelling of a fact the game states.
 /// </para>
 /// </summary>
 internal static class ContentDataQuery
@@ -187,11 +194,63 @@ internal static class ContentDataQuery
     /// A null value is kept rather than dropped: "the data declares no harvest tool" and "this answer did not carry the
     /// field" are different facts, and only one of them is true.
     /// </summary>
-    private static IReadOnlyDictionary<string, object?> Fields(params (string Name, object? Value)[] fields)
+    private static Dictionary<string, object?> Fields(params (string Name, object? Value)[] fields)
     {
         Dictionary<string, object?> map = new(StringComparer.Ordinal);
         foreach ((string name, object? value) in fields) map[name] = value;
         return map;
+    }
+
+    /// <summary>
+    /// The same map, plus the item's own purpose text where the data declares one - and NOTHING where it does not.
+    ///
+    /// <para>
+    /// WHY THIS IS NOT ONE OF THE FIELDS ABOVE. Every other entry keeps a null, because "the data declares no harvest
+    /// tool" is an answer. A description is different: absent means the row carries no purpose text at all, and an
+    /// empty string printed beside `displayName` would be a field the answer claims to have measured.
+    /// </para>
+    /// </summary>
+    private static IReadOnlyDictionary<string, object?> FieldsWithDescription(
+        string? description,
+        params (string Name, object? Value)[] fields)
+    {
+        Dictionary<string, object?> map = Fields(fields);
+        if (description is not null) map["description"] = description;
+        return map;
+    }
+
+    /// <summary>
+    /// The wire's bound on one `dataQueryRow.fields` string value (<c>protocol/bridge-v1.schema.json</c>,
+    /// <c>$defs.dataQueryRow</c>): 256 characters, and a seventeenth field array entry refuses the whole row.
+    /// </summary>
+    private const int MaximumDescriptionLength = 240;
+
+    /// <summary>
+    /// An item's purpose text, from the engine's own parsed copy of it - or null where the data declares none.
+    ///
+    /// <para>
+    /// ONE AUTHORITY, AND IT IS THE ITEM'S. `ObjectData.Description`, `BigCraftableData.Description` and
+    /// `ToolData.Description` are what the item's own tooltip shows, and `TokenParser.ParseText` is the engine's parser
+    /// for that text (<c>ObjectDataDefinition.cs</c> builds every <c>ParsedItemData.Description</c> through it, also
+    /// `BigCraftableDataDefinition.cs:44` and `ToolDataDefinition.cs:43</c>; this Mod already parses data text the same
+    /// way in <c>farmhandexecutioncontroller.minecartactions.cs:107</c>). So a content pack that rewrites a description
+    /// changes this answer, and no sentence written into this Mod can drift from it: a hand-written effect string or a
+    /// copied recipe dictionary would be a second spelling of a fact the game already states.
+    /// </para>
+    /// <para>
+    /// TRIMMED AND BOUNDED, NEVER REWRITTEN. A description longer than <see cref="MaximumDescriptionLength" /> is cut
+    /// with a visible ellipsis rather than refused, because the alternative - dropping the whole answer because one
+    /// object's prose is long - hides the fact instead of shortening it.
+    /// </para>
+    /// </summary>
+    internal static string? PublishedDescription(string? declared)
+    {
+        if (string.IsNullOrWhiteSpace(declared)) return null;
+        string text = TokenParser.ParseText(declared).Trim();
+        if (text.Length == 0) return null;
+        return text.Length <= MaximumDescriptionLength
+            ? text
+            : string.Concat(text.AsSpan(0, MaximumDescriptionLength - 1), "…");
     }
 
     /// <summary>
@@ -287,14 +346,16 @@ internal static class ContentDataQuery
                 ("isPaddyCrop", data.IsPaddyCrop)));
 
     /// <summary>
-    /// One object: what it is, what it is worth, and whether eating it is a drink (the fact `use_item` decides on).
+    /// One object: what it is, what it is worth, what its own text says it does, and whether eating it is a drink (the
+    /// fact `use_item` decides on).
     ///
     /// Dropped: texture, sprite index, buffs, geode and artifact-spot tables, context tags, gift/trash flags.
     /// </summary>
-    private static BridgeDataQueryRow ObjectRow(string id, ObjectData data) =>
+    internal static BridgeDataQueryRow ObjectRow(string id, ObjectData data) =>
         new(
             id,
-            Fields(
+            FieldsWithDescription(
+                PublishedDescription(data.Description),
                 ("name", data.Name),
                 ("displayName", data.DisplayName),
                 ("type", data.Type),
@@ -304,11 +365,14 @@ internal static class ContentDataQuery
                 ("isDrink", data.IsDrink),
                 ("canBeGivenAsGift", data.CanBeGivenAsGift)));
 
-    /// <summary>One big craftable: its price, where it may be placed, and whether it is a lamp.</summary>
-    private static BridgeDataQueryRow BigCraftableRow(string id, BigCraftableData data) =>
+    /// <summary>
+    /// One big craftable: its price, where it may be placed, whether it is a lamp, and what its own text says it does.
+    /// </summary>
+    internal static BridgeDataQueryRow BigCraftableRow(string id, BigCraftableData data) =>
         new(
             id,
-            Fields(
+            FieldsWithDescription(
+                PublishedDescription(data.Description),
                 ("name", data.Name),
                 ("displayName", data.DisplayName),
                 ("price", data.Price),
@@ -317,11 +381,15 @@ internal static class ContentDataQuery
                 ("canBePlacedIndoors", data.CanBePlacedIndoors),
                 ("isLamp", data.IsLamp)));
 
-    /// <summary>One tool: what class it is, its upgrade level, what it upgrades from, and its sale price.</summary>
-    private static BridgeDataQueryRow ToolRow(string id, ToolData data) =>
+    /// <summary>
+    /// One tool: what class it is, its upgrade level, what it upgrades from, its sale price, and what its own text says
+    /// it does.
+    /// </summary>
+    internal static BridgeDataQueryRow ToolRow(string id, ToolData data) =>
         new(
             id,
-            Fields(
+            FieldsWithDescription(
+                PublishedDescription(data.Description),
                 ("className", data.ClassName),
                 ("name", data.Name),
                 ("displayName", data.DisplayName),

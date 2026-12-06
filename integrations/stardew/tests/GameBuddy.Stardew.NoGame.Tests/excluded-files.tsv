@@ -51,6 +51,7 @@ ClearDebrisApproachTests.cs	mod-assembly	ExecutionManager
 ClearStepBlockerNamingTests.cs	game	HeadlessGameWorld@HeadlessGameWorld.cs
 CompanionBubbleTests.cs	game	Xna
 ContentDataQueryFarmAnimalsTests.cs	game	StardewValley, FarmAnimalData
+ContentDataQueryItemDescriptionTests.cs	mod-assembly	ContentDataQuery
 ContentDataQueryRecipesTests.cs	mod-assembly	ContentDataQuery
 ControlsFrozenHoldTests.cs	game	Netcode, StardewValley, Farmer
 CropRowFactsTests.cs	game	Xna, StardewValley
