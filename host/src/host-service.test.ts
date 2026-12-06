@@ -581,7 +581,7 @@ test("a refused push is retried instead of being deduplicated away", async () =>
   adapter.emit(snapshot(7));
   await new Promise<void>((resolve) => setTimeout(resolve, 20));
   assert.ok(refused.includes("provider_error"), `the first push was refused by the transport: ${JSON.stringify(refused)}`);
-  assert.deepEqual(accepted, [], "and nothing was recorded as delivered");
+  assert.equal(accepted.length, 0, "and nothing was recorded as delivered");
 
   // The transport comes back: the SAME state must be publishable again, because the refusal was never a publication.
   accepting = true;
