@@ -434,6 +434,19 @@ const REFUSAL_ANSWERS: readonly RefusalAnswer[] = Object.freeze([
       "re-submit the remainder over the rows that are still there.",
   }),
   Object.freeze({
+    // A SWING ASKED FOR WITHOUT THE RESERVE TO MAKE IT, answered before the native call. Nothing about the tile or the
+    // reach is wrong, so the plan's next step meets it again: measured `multiplayer-loop-40154cce`, eleven consecutive
+    // `cut_weeds` refusals on this one code with no success between them. Declared a `resource` blocker so the bail-out
+    // rule counts it, and given a sentence because the model was otherwise reading a bare code.
+    codes: Object.freeze(["insufficient_stamina"]),
+    blocker: "resource",
+    action: null,
+    guidance: () =>
+      "Her stamina is spent, and the swing was refused before it landed: every further swing of this kind today will be " +
+      "refused the same way, so stop planning stamina work and spend what is left of the day on work that costs none " +
+      "(walking, looking, talking). The reserve comes back when she sleeps - that is the day's end, not a step in this plan.",
+  }),
+  Object.freeze({
     codes: Object.freeze(["for_each_dispatch_refused"]),
     blocker: "local",
     action: null,

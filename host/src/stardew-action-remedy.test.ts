@@ -1023,3 +1023,14 @@ test("a tile that moved under the plan names the tile, and what stands there now
     "and so is the action that owns it - the Mod joined that from the catalogue's own `Clears` declaration",
   );
 });
+
+test("a swing asked for without the reserve names the reserve and stops the plan", async () => {
+  const { refusalBlockerClass, describeRefusalRemedy } = await import("./stardew-action-remedy.js");
+  // `multiplayer-loop-40154cce` spent eleven `cut_weeds` refusals on this code with no success between them: the Host had
+  // no entry for it at all, so it was neither a plan-stopping blocker nor a sentence the model could act on.
+  assert.equal(refusalBlockerClass("insufficient_stamina"), "resource", "a spent reserve is a resource blocker");
+  const remedy = describeRefusalRemedy("insufficient_stamina", null);
+  assert.ok(remedy !== null, "a refusal the model reads must answer");
+  assert.match(String(remedy.guidance), /stamina is spent/u);
+  assert.match(String(remedy.guidance), /stop planning stamina work/u);
+});
