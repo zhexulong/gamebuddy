@@ -901,8 +901,20 @@ const TILL_SOIL_EVIDENCE_KEYS = Object.freeze([
   "stamina_after",
   "stamina_delta",
   "expected_stamina_cost",
-  "tool_restored",
 ]);
+
+/**
+ * THE FIELD THE PRODUCER WRITES ONLY WHEN IT PUT THE TOOL BACK, declared optional where it is a by-product.
+ *
+ * <p>
+ * `tool_restored` says the selection was put back after the swing. A successful swing leaves the declared tool in hand -
+ * the hand is hers, and selecting, swinging and restoring inside one frame is a body the player never sees change tools
+ * (`b0d2d714`: `currentTool` was `(T)Axe@0` in all 736 snapshots while 72 receipts named axe, pickaxe and scythe). It is
+ * evidence a reader can see, never the rule that made the tile count, so a receipt from a run that restored it and one
+ * from a run that kept it are both complete.
+ * </p>
+ */
+const TOOL_RESTORED_EVIDENCE_KEY = Object.freeze(["tool_restored"]);
 
 /**
  * WHICH HALF ANSWERED FOR THE IDENTITY A RECEIPT ACTED ON, when the producer says so.
@@ -1118,7 +1130,7 @@ function hasTillSoilCompletionEvidence(detail: string): boolean {
       hasAreaFootprintEvidence(evidence) &&
       hasStaminaConservationEvidence(evidence)
     );
-  });
+  }, TOOL_RESTORED_EVIDENCE_KEY);
 }
 
 function hasTilledSoilSettlementCompletionEvidence(detail: string, settledBy: string): boolean {

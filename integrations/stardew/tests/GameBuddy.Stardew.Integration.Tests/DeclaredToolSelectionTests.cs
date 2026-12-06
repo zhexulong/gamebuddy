@@ -342,7 +342,9 @@ public sealed class DeclaredToolSelectionTests
         // till_soil and water_crop read their required keys from ONE named declaration each rather than from an inline
         // array inside the validator, so the two sides are compared against a set that no longer lives in two shapes.
         ToolActionEvidence.TillSoil.Should().BeEquivalentTo(
-            DeclaredEvidenceKeys(adapter, "const TILL_SOIL_EVIDENCE_KEYS = Object.freeze(["));
+            DeclaredEvidenceKeys(adapter, "const TILL_SOIL_EVIDENCE_KEYS = Object.freeze([")
+                .Concat(DeclaredEvidenceKeys(adapter, "const TOOL_RESTORED_EVIDENCE_KEY = Object.freeze([")),
+            "the Mod may say every key it declares, and the Host requires all but the restore fact");
         ToolActionEvidence.WaterCrop.Should().BeEquivalentTo(
             DeclaredEvidenceKeys(adapter, "const WATER_CROP_EVIDENCE_KEYS = Object.freeze(["));
         // The scythe sweep's arc counts and `named_moved` claim are the newest addition to this pin, and the two sides stay

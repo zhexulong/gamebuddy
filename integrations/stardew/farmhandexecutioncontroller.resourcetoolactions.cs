@@ -745,6 +745,9 @@ internal sealed partial class ExecutionManager
         // typed proof: `soilTiles` rows carry no id, so the tiles ARE the addresses, and a pass that has to be subtracted
         // from the next reading cannot be read back out of `changed=` in the detail.
         List<Vector2> changed = new();
+        // Whether this use actually did its work, decided where the verdict is decided: the `finally` below cannot read
+        // `state` (it may never have been assigned) and "did the tool work" is the one fact the hand depends on.
+        bool worked = false;
         Dictionary<string, string> evidence = ToolActionEvidence.SelectionFacts(selection);
         try
         {
@@ -804,11 +807,17 @@ internal sealed partial class ExecutionManager
             evidence["tiles_changed"] = changed.Count.ToString(CultureInfo.InvariantCulture);
             evidence["changed"] = AreaToolFootprint.Format(changed);
             (state, reasonCode) = PostconditionVerdict(tilled, "soil_tilled", "soil_postcondition_unavailable");
+            worked = state == ExecutionState.Succeeded;
         }
         finally
         {
-            RestoreToolSelection(Game1.player, selection);
-            evidence["tool_restored"] = DescribeToolCategory(Game1.player.CurrentTool);
+            // THE HOE STAYS IN HER HAND WHEN IT WORKED. A refused use puts back what she was holding, and only that path
+            // writes `tool_restored`, so the field says what actually happened.
+            if (!worked)
+            {
+                RestoreToolSelection(Game1.player, selection);
+                evidence["tool_restored"] = DescribeToolCategory(Game1.player.CurrentTool);
+            }
         }
         return this.RememberTerminal(requestId, executionId, state, reasonCode,
             ToolActionEvidence.Compose(ToolActionEvidence.TillSoil, evidence), evicted: AreaToolFootprint.Addresses(changed));
