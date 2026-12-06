@@ -87,7 +87,10 @@ public static class ToolStaminaGuard
     {
         ToolStaminaFamily.Axe => ToolStaminaSkill.Foraging,
         ToolStaminaFamily.Pickaxe => ToolStaminaSkill.Mining,
-        _ => ToolStaminaSkill.Farming,
+        ToolStaminaFamily.Hoe => ToolStaminaSkill.Farming,
+        ToolStaminaFamily.Scythe => ToolStaminaSkill.Farming,
+        ToolStaminaFamily.WateringCan => ToolStaminaSkill.Farming,
+        _ => throw new ArgumentOutOfRangeException(nameof(family), family, null),
     };
 
     /// <summary>

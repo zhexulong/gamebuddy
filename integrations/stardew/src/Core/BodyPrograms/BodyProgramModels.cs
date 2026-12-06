@@ -907,7 +907,7 @@ internal static class BodyProgramValidation
             canonical = new(kind, null, value.Destination); return true;
         }
         if (kind is BodyProgramArgumentKind.DestinationArrival) return false;
-        string expected = kind switch { BodyProgramArgumentKind.Integer => "integer", BodyProgramArgumentKind.String => "string", BodyProgramArgumentKind.Boolean => "boolean", _ => "" };
+        string expected = kind switch { BodyProgramArgumentKind.Integer => "integer", BodyProgramArgumentKind.String => "string", BodyProgramArgumentKind.Boolean => "boolean", _ => throw new ArgumentOutOfRangeException(nameof(kind), kind, null) };
         if (value.Type != expected || value.CanonicalValue is null || value.CanonicalValue.Length > 512 || value.Destination is not null || value.Arrival is not null) return false;
         switch (kind)
         {
@@ -916,7 +916,11 @@ internal static class BodyProgramValidation
                 break;
             case BodyProgramArgumentKind.Boolean: if (value.CanonicalValue is not ("true" or "false")) return false; break;
             case BodyProgramArgumentKind.String: break;
-            default: return false;
+            case BodyProgramArgumentKind.DestinationSelector:
+            case BodyProgramArgumentKind.DestinationArrival:
+                return false;
+            default:
+                throw new ArgumentOutOfRangeException(nameof(kind), kind, null);
         }
         canonical = new BodyProgramCanonicalValue(kind, value.CanonicalValue); return true;
     }
@@ -925,7 +929,7 @@ internal static class BodyProgramValidation
         if (value is null || value.Kind != expected) return false;
         if (expected == BodyProgramArgumentKind.DestinationSelector) return value.CanonicalValue is null && value.Arrival is null && IsValidSelector(value.Destination);
         if (expected == BodyProgramArgumentKind.DestinationArrival) return value.CanonicalValue is null && value.Destination is null && IsValidArrival(value.Arrival);
-        return TryDecodeRuntimeValue(new BodyProgramRuntimeValue(expected switch { BodyProgramArgumentKind.Integer => "integer", BodyProgramArgumentKind.String => "string", BodyProgramArgumentKind.Boolean => "boolean", _ => "" }, value.CanonicalValue), expected, out _);
+        return TryDecodeRuntimeValue(new BodyProgramRuntimeValue(expected switch { BodyProgramArgumentKind.Integer => "integer", BodyProgramArgumentKind.String => "string", BodyProgramArgumentKind.Boolean => "boolean", _ => throw new ArgumentOutOfRangeException(nameof(expected), expected, null) }, value.CanonicalValue), expected, out _);
     }
     internal static BodyProgramRuntimeValue ToRuntimeValue(BodyProgramCanonicalValue value) => value.Kind switch
     {

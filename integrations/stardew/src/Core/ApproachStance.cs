@@ -59,8 +59,9 @@ public static class ApproachStanceWords
     /// <summary>The stance's own name, or null for <see cref="ApproachStance.Any"/>.</summary>
     public static string? Name(ApproachStance stance) => stance switch
     {
+        ApproachStance.Any => null,
         ApproachStance.Cardinal => "cardinal",
-        _ => null,
+        _ => throw new ArgumentOutOfRangeException(nameof(stance), stance, null),
     };
 
     /// <summary>
@@ -77,8 +78,9 @@ public static class ApproachStanceWords
     /// </summary>
     public static string? OutsideNeighbour(ApproachStance stance) => stance switch
     {
+        ApproachStance.Any => null,
         ApproachStance.Cardinal => "diagonal_only",
-        _ => null,
+        _ => throw new ArgumentOutOfRangeException(nameof(stance), stance, null),
     };
 
     /// <summary>

@@ -453,7 +453,8 @@ internal static class CompanionStatusCopy
         CompanionDisplay.WaitingModel => "waiting_model",
         CompanionDisplay.Idle => "idle",
         CompanionDisplay.Busy => "busy",
-        _ => "attention",
+        CompanionDisplay.Attention => "attention",
+        _ => throw new ArgumentOutOfRangeException(nameof(display), display, null),
     };
     /// <summary>
     /// The one line the capsule shows.
@@ -477,7 +478,8 @@ internal static class CompanionStatusCopy
             (CompanionDisplay.WaitingModel, _) => ("已连上，等待模型…", "Connected. Waiting for the model…"),
             (CompanionDisplay.Idle, _) => ($"{name} · 在线", $"{name} · online"),
             (CompanionDisplay.Busy, _) => ($"{name} · 思考/行动中…", $"{name} · thinking…"),
-            _ => AttentionRow(reason, zh, name),
+            (CompanionDisplay.Attention, _) => AttentionRow(reason, zh, name),
+            _ => throw new ArgumentOutOfRangeException(nameof(display), display, null),
         };
         return zh ? row.Zh : row.En;
     }
@@ -507,6 +509,7 @@ internal static class CompanionStatusCopy
         CompanionDisplay.WaitingModel => new Microsoft.Xna.Framework.Color(226, 168, 52),
         CompanionDisplay.Idle => new Microsoft.Xna.Framework.Color(104, 190, 96),
         CompanionDisplay.Busy => new Microsoft.Xna.Framework.Color(120, 190, 235),
-        _ => new Microsoft.Xna.Framework.Color(214, 88, 78),
+        CompanionDisplay.Attention => new Microsoft.Xna.Framework.Color(214, 88, 78),
+        _ => throw new ArgumentOutOfRangeException(nameof(display), display, null),
     };
 }

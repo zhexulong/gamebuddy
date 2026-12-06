@@ -1,16 +1,11 @@
 {
   "recorded": [
-    "integrations/stardew/CompanionStatus.cs::CompanionStatusCopy.DotColor::CompanionDisplay::csharp_enum_switch_silent_catchall",
-    "integrations/stardew/CompanionStatus.cs::CompanionStatusCopy.FoldName::CompanionDisplay::csharp_enum_switch_silent_catchall",
-    "integrations/stardew/CompanionStatus.cs::CompanionStatusCopy.Resolve::CompanionDisplay::csharp_enum_switch_silent_catchall",
     "integrations/stardew/FarmhandExecutionJournal.cs::FarmhandExecutionJournal.ReceiptRank::ExecutionState::csharp_enum_switch_silent_catchall",
     "integrations/stardew/HarmonyEngineTargetCatalog.cs::HarmonyEngineTargetCatalog.Resolve::HarmonyEngineTargetKind::csharp_enum_switch_silent_catchall",
     "integrations/stardew/HarmonyEngineTargetCatalog.cs::HarmonyEngineTargetCatalog.ResolveMember::HarmonyEngineTargetKind::csharp_enum_switch_silent_catchall",
     "integrations/stardew/ModEntry.cs::ModEntry.ObserveTerminalReceiptDeliveries::ObserveOutcome::csharp_enum_switch_silent_catchall",
     "integrations/stardew/ModEntry.cs::ModEntry.TryCreateSceneObservationInput::SceneAffordanceKind::csharp_enum_switch_silent_catchall",
     "integrations/stardew/SleepAndAdvanceDayLifecycle.cs::SleepAndAdvanceDayLifecycle.ObserveSaveBoundary::SaveBoundaryOutcome::csharp_enum_switch_silent_catchall",
-    "integrations/stardew/SleepBedApproach.cs::SleepBedApproach.StepAwaitingModal::AwaitingModalWaitOutcome::csharp_enum_switch_silent_catchall",
-    "integrations/stardew/SleepBedApproach.cs::SleepBedApproach.TryHandleStepOff::StepOffOutcome::csharp_enum_switch_silent_catchall",
     "integrations/stardew/StardewBodyController.cs::StardewBodyController.Update::LocalDispositionKind::csharp_enum_switch_silent_catchall",
     "integrations/stardew/farmhandexecutioncontroller.cs::ExecutionManager.CrossDoorNativeEntry::NativeDoorOutcome::csharp_enum_switch_silent_catchall",
     "integrations/stardew/farmhandexecutioncontroller.gatheringactions.cs::ForagePickupPostcondition.ReasonCode::ExecutionState::csharp_enum_switch_silent_catchall",
@@ -22,13 +17,8 @@
     "integrations/stardew/navigation/navigationnextstep.cs::NavigationNextStep.Render::NavigationExit::csharp_enum_switch_silent_catchall",
     "integrations/stardew/navigation/scenecontracts.cs::SceneAffordanceKindWire.DefaultPriority::SceneAffordanceKind::csharp_enum_switch_silent_catchall",
     "integrations/stardew/navigation/scenecontracts.cs::SceneWorldLayerWire.ExclusionReason::SceneWorldLayer::csharp_enum_switch_silent_catchall",
-    "integrations/stardew/src/Core/ApproachStance.cs::ApproachStanceWords.Name::ApproachStance::csharp_enum_switch_silent_catchall",
-    "integrations/stardew/src/Core/ApproachStance.cs::ApproachStanceWords.OutsideNeighbour::ApproachStance::csharp_enum_switch_silent_catchall",
     "integrations/stardew/src/Core/BodyPrograms/BodyProgramDispatchGate.cs::BodyProgramDispatchGate.ModalHold::BodyProgramModalKind::csharp_enum_switch_silent_catchall",
     "integrations/stardew/src/Core/BodyPrograms/BodyProgramJournalPersistence.cs::BodyProgramJournalPersistence.IsClaimOwnershipValidForState::BodyProgramNodeState::csharp_enum_switch_silent_catchall",
-    "integrations/stardew/src/Core/BodyPrograms/BodyProgramModels.cs::BodyProgramValidation.IsValidCanonicalValue::BodyProgramArgumentKind::csharp_enum_switch_silent_catchall",
-    "integrations/stardew/src/Core/BodyPrograms/BodyProgramModels.cs::BodyProgramValidation.TryDecodeRuntimeValue::BodyProgramArgumentKind::csharp_enum_switch_silent_catchall",
-    "integrations/stardew/src/Core/BodyPrograms/BodyProgramModels.cs::BodyProgramValidation.TryDecodeRuntimeValue::BodyProgramArgumentKind::csharp_enum_switch_silent_catchall::#2",
     "integrations/stardew/src/Core/BodyPrograms/FarmhandBodyProgramController.cs::FarmhandBodyProgramController.WaitingRemedy::BodyProgramControllerResultCode::csharp_enum_switch_silent_catchall",
     "integrations/stardew/src/Core/BodyPrograms/OpenBodyProgramJournalAuthority.cs::OpenBodyProgramJournalAuthority.RecoveryUnavailableCode::BodyProgramJournalOpenStatus::csharp_enum_switch_silent_catchall",
     "integrations/stardew/src/Core/BodyPrograms/OpenBodyProgramJournalAuthority.cs::OpenBodyProgramJournalAuthority.RestartFence::BodyProgramNodeState::csharp_enum_switch_silent_catchall",
@@ -36,7 +26,6 @@
     "integrations/stardew/src/Core/BodyPrograms/OpenBodyProgramJournalAuthority.cs::OpenBodyProgramJournalAuthority.TryComplete::BodyProgramNodeOutcome::csharp_enum_switch_silent_catchall::#2",
     "integrations/stardew/src/Core/BodyPrograms/RouteReenteringBodyProgramExecutor.cs::RouteReenteringBodyProgramExecutor.OutcomeForTerminalState::ExecutionState::csharp_enum_switch_silent_catchall",
     "integrations/stardew/src/Core/BodyPrograms/RouteReenteringBodyProgramExecutor.cs::RouteReenteringBodyProgramExecutor.SettleWithoutProof::BodyProgramNodeOutcome::csharp_enum_switch_silent_catchall",
-    "integrations/stardew/src/Core/BodyPrograms/RouteReenteringBodyProgramExecutor.cs::RouteReenteringBodyProgramExecutor.StateOf::FarmhandForEachTargetOutcome::csharp_enum_switch_silent_catchall",
-    "integrations/stardew/src/Core/ToolStaminaGuard.cs::ToolStaminaGuard.SkillFor::ToolStaminaFamily::csharp_enum_switch_silent_catchall"
+    "integrations/stardew/src/Core/BodyPrograms/RouteReenteringBodyProgramExecutor.cs::RouteReenteringBodyProgramExecutor.StateOf::FarmhandForEachTargetOutcome::csharp_enum_switch_silent_catchall"
   ]
 }

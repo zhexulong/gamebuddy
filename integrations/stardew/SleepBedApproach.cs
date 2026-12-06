@@ -67,7 +67,8 @@ internal static class SleepBedApproach
         }
         if (Game1.activeClickableMenu is not null || Game1.dialogueUp || Game1.player.isInBed.Value)
             return false;
-        switch (DecideAwaitingModalWait(++awaitingModalFrames, modalAppearBudget, reapproachAttempts, maxReapproaches))
+        AwaitingModalWaitOutcome outcome = DecideAwaitingModalWait(++awaitingModalFrames, modalAppearBudget, reapproachAttempts, maxReapproaches);
+        switch (outcome)
         {
             case AwaitingModalWaitOutcome.ReapproachBed:
                 reapproachAttempts++;
@@ -81,8 +82,10 @@ internal static class SleepBedApproach
             case AwaitingModalWaitOutcome.NeverAppeared:
                 finish("blocked", "sleep_prompt_never_appeared", new Dictionary<string, object?> { ["topology"] = readTopology(), ["reapproachAttempts"] = reapproachAttempts });
                 return true;
-            default:
+            case AwaitingModalWaitOutcome.Waiting:
                 return false;
+            default:
+                throw new InvalidOperationException($"Unsupported AwaitingModalWaitOutcome: {outcome}.");
         }
     }
 
@@ -122,7 +125,8 @@ internal static class SleepBedApproach
         ref PathFindController? installedController,
         List<string> trace)
     {
-        switch (DecideStepOff(stepOffBedPending, Game1.player.Tile == bedTile, arrivalDispatched, Game1.player.controller is not null))
+        StepOffOutcome outcome = DecideStepOff(stepOffBedPending, Game1.player.Tile == bedTile, arrivalDispatched, Game1.player.controller is not null);
+        switch (outcome)
         {
             case StepOffOutcome.Inactive:
                 return false;
@@ -149,8 +153,10 @@ internal static class SleepBedApproach
                 installedController = null;
                 trace.Add("step_off_bed_stalled");
                 return false;
-            default:
+            case StepOffOutcome.Walking:
                 return true;
+            default:
+                throw new InvalidOperationException($"Unsupported StepOffOutcome: {outcome}.");
         }
     }
 
