@@ -1835,7 +1835,7 @@ internal sealed partial class StardewBodyController
         if (buildingTile is not null
             && !buildingTile.TileIndexProperties.ContainsKey("Shadow")
             && !buildingTile.TileIndexProperties.ContainsKey("Passable"))
-            return new RefusalLayerToken(RefusalLayerKind.BuildingsTile, $"blocked@{point.X},{point.Y}");
+            return new RefusalLayerToken(RefusalLayerKind.MapBoundary, $"blocked@{point.X},{point.Y}");
         return RefusalLayerToken.None;
     }
 

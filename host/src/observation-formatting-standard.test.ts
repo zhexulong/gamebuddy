@@ -203,6 +203,13 @@ test("observation formatting standard: anti-redundancy baseline silence and conc
         treeGrowthStage: 5,
         [field]: false,
       });
+      // ONE DOCUMENTED EXCEPTION, pinned beside the rule rather than removed from it: on a MATURE tree moss decides
+      // whether the game lets the tree be felled or harvested, so `false` must speak (`cadc09cb`, owner-requested). A
+      // sapling still says nothing, which is the rule the rest of this loop holds.
+      if (field === "treeMoss") {
+        assert.equal(falseTree.entry, "(46,11) 草地 无苔 成长5 Oak", "a mature tree says its moss is false");
+        continue;
+      }
       assert.equal(falseTree.entry, nullTree.entry, `nullable boolean ${field}=false must stay silent`);
       const trueTree = renderOneTile({
         occupant: "tree",
@@ -382,8 +389,8 @@ test("rectangle and target-family rendering expose Buildings, Front, furniture, 
         x: 4,
         y: 10,
         tillable: false,
-        occupant: "tile_map_buildings",
-        occupantKind: "map_building",
+        occupant: "tile_map_boundary",
+        occupantKind: "map_boundary",
         passable: false,
         surface: "wood",
         detail: "交互:Buy · 前景(Front)",
@@ -429,7 +436,7 @@ test("rectangle and target-family rendering expose Buildings, Front, furniture, 
     { x: 4, y: 10 },
   );
   assert.equal(BOOLEAN_NOISE_RE.test(answer.text), false, answer.text);
-  assert.match(answer.text, /map_building 1 格：\(4,10\)[^\n]*木地 交互:Buy · 前景\(Front\)(?! .*不可过)/u);
+  assert.match(answer.text, /map_boundary 1 格：\(4,10\)[^\n]*木地 交互:Buy · 前景\(Front\)(?! .*不可过)/u);
   assert.match(answer.text, /furniture 1 格：\(5,10\) 木地 可过 红色木屋地毯/u);
   assert.match(answer.text, /building 1 格：\(6,10\) 泥地 Barn\(门\)(?! .*不可过)/u);
   assert.match(answer.text, /object 1 格：\(7,10\) 木地 小桶 可收:咖啡(?! .*不可过)/u);

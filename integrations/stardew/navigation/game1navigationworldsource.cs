@@ -171,7 +171,7 @@ internal sealed class Game1NavigationWorldSource : INavigationWorldSource, INavi
     /// </summary>
     private static bool IsPermanentWall(RefusalLayerToken occupant) =>
         occupant.Layer is RefusalLayerKind.BackTile
-            or RefusalLayerKind.BuildingsTile
+            or RefusalLayerKind.MapBoundary
             or RefusalLayerKind.Large
             or RefusalLayerKind.Building;
 

@@ -301,7 +301,7 @@ public sealed class TileAreaQueryTests
         answer.Rows![1].Detail.Should().NotBeNullOrWhiteSpace();
         if (sheet is not null)
         {
-            answer.Rows![2].OccupantKind.Should().Be("map_building");
+            answer.Rows![2].OccupantKind.Should().Be("map_boundary");
             answer.Rows![2].Detail.Should().Contain("交互:Buy");
             answer.Rows![3].OccupantKind.Should().Be("none");
             answer.Rows![3].Detail.Should().Contain("前景(Front)");

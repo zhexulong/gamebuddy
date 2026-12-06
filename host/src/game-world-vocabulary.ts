@@ -3206,7 +3206,7 @@ const IMPASSABLE_DEFAULT_KINDS: ReadonlySet<string> = new Set([
   "bush",
   "building",
   "furniture",
-  "map_building",
+  "map_boundary",
   "resourceclump",
   "boulder",
   "log",
@@ -3253,7 +3253,7 @@ function tileOccupantWord(row: TileAreaRow): string | null {
     row.occupant === TILE_OCCUPANT_NONE ||
     row.occupant === "object" ||
     row.occupant === "resourceclump" ||
-    row.occupant === "map_buildings" ||
+    row.occupant === "map_boundary" ||
     row.occupantKind === "building" ||
     row.occupant === row.occupantKind
   )

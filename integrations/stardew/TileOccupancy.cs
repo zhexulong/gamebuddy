@@ -105,7 +105,7 @@ internal static class TileOccupancy
             return TileOccupantKind.Furniture;
         if (FindBuildingAt(location, tile) is not null)
             return TileOccupantKind.Building;
-        return location.hasTileAt(x, y, "Buildings") ? TileOccupantKind.MapBuilding : TileOccupantKind.None;
+        return location.hasTileAt(x, y, "Buildings") ? TileOccupantKind.MapBoundary : TileOccupantKind.None;
     }
 
     internal static string DescribeRuntimeStructureOccupant(
@@ -119,7 +119,7 @@ internal static class TileOccupancy
             return describeType(piece);
         if (FindBuildingAt(location, tile) is Building building)
             return describeType(building);
-        return location.hasTileAt(x, y, "Buildings") ? "map_buildings" : "none";
+        return location.hasTileAt(x, y, "Buildings") ? "map_boundary" : "none";
     }
 
     /// <summary>

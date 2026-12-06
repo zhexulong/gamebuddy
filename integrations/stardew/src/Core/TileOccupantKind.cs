@@ -103,8 +103,11 @@ public static class TileOccupantKind
     /// <summary>A placed furniture piece in <c>location.furniture</c>.</summary>
     public const string Furniture = "furniture";
 
-    /// <summary>A fixed tile on the map's <c>Buildings</c> layer (wall, fence, counter, fixture).</summary>
-    public const string MapBuilding = "map_building";
+    /// <summary>
+    /// A tile the map's <c>Buildings</c> layer makes solid - the layer's name says buildings, and what it holds is
+    /// cliffs, hedges, fences and the map's permanent collision. Named for the boundary it is, not for the houses it is not.
+    /// </summary>
+    public const string MapBoundary = "map_boundary";
 
     /// <summary>
     /// Every kind this vocabulary publishes for an OCCUPIED tile, and the population of
@@ -124,7 +127,7 @@ public static class TileOccupantKind
         Bush,
         ClumpStump, HollowLog, Meteorite, Boulder, QuarryBoulder,
         MineRock1, MineRock2, MineRock3, MineRock4, ResourceClump,
-        Building, Furniture, MapBuilding,
+        Building, Furniture, MapBoundary,
     };
 
     /// <summary>
@@ -156,7 +159,7 @@ public static class TileOccupantKind
             "a farm building footprint cannot be cleared with a hand tool; walk around it or enter its door."),
         (Furniture,
             "furniture is picked up or moved with furniture actions rather than cleared with a tool."),
-        (MapBuilding,
+        (MapBoundary,
             "a fixed map wall, fence, or counter on the Buildings layer; inspect its Action or route around it."),
     };
 
@@ -198,7 +201,7 @@ public static class TileOccupantKind
         (ResourceClump, "engine_names_no_tool_for_it"),
         (Building, "farm_building_footprint"),
         (Furniture, "furniture_requires_move_action"),
-        (MapBuilding, "map_buildings_layer_fixture"),
+        (MapBoundary, "map_boundary_layer"),
     };
 
     /// <summary>The token for why <paramref name="kind"/> is not clearable, or null when no reason is declared for it.</summary>

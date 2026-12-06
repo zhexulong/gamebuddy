@@ -56,7 +56,7 @@ internal enum RefusalLayerKind
     BackTile = 6,
 
     /// <summary>The map's Buildings tile refuses the tile.</summary>
-    BuildingsTile = 7,
+    MapBoundary = 7,
 
     /// <summary>The location's own collision override refuses the tile.</summary>
     LocationConstraint = 8,
@@ -107,7 +107,7 @@ internal static class RefusalLayerWire
         RefusalLayerKind.ObjectOnTile => "object",
         RefusalLayerKind.Range => "range",
         RefusalLayerKind.BackTile => "back_tile",
-        RefusalLayerKind.BuildingsTile => "buildings_tile",
+        RefusalLayerKind.MapBoundary => "map_boundary",
         RefusalLayerKind.LocationConstraint => "location_constraint",
         RefusalLayerKind.Terrain => "terrain",
         RefusalLayerKind.Clump => "clump",

@@ -184,7 +184,7 @@ public sealed class TileOccupantVocabularyTests
             TileOccupantKind.ResourceClump,
             TileOccupantKind.Building,
             TileOccupantKind.Furniture,
-            TileOccupantKind.MapBuilding,
+            TileOccupantKind.MapBoundary,
         })
         {
             ClearingActionSurface.ClearersOf(kind, FarmhandActionCatalog.Registrations).Should().BeEmpty(

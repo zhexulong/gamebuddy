@@ -611,6 +611,8 @@ const REPLY_WINDOW_MS = 45_000;
 const ROUND81_POPULATION = Object.freeze([
   "back_tile",
   "building",
+  // The population a RECORDED run carried: this fixture predates the wire rename `buildings_tile` -> `map_boundary`, and a
+  // measured artifact keeps the words it had. What the rename must change is the producer, not the history the gate reads.
   "buildings_tile",
   "debris_target_changed",
   "emote_busy",
