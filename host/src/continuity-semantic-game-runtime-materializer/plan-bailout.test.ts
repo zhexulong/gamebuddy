@@ -430,3 +430,26 @@ test("the settlement watch decides the same way the held wait does", () => {
     "a decision is recorded per program, so one watch pass cannot stop the same plan twice",
   );
 });
+
+test("a spent reserve answers the plan's next step the same way, so two of them stop it", async () => {
+  // `multiplayer-loop-40154cce`: eleven consecutive `cut_weeds` refusals on `insufficient_stamina` with no success
+  // between them. The code had no blocker class at all, so the bail-out rule never counted it; with the vocabulary entry
+  // (`4d1a3f579`) a spent reserve is a `resource` blocker and the second refusal is the plan's answer.
+  const nodes = planNodes([
+    [46, 17],
+    [47, 17],
+    [48, 17],
+  ]);
+  const rows = planBailoutRows(
+    nodes,
+    snapshotOf([
+      row(nodes[0]!, "failed", { failureCode: "insufficient_stamina" }),
+      row(nodes[1]!, "failed", { failureCode: "insufficient_stamina" }),
+      row(nodes[2]!, "pending"),
+    ]),
+  );
+  const cause = planBailoutCause(rows);
+  assert.ok(cause !== null, "the plan stops instead of swinging a third time");
+  assert.equal(cause.reasonCode, "insufficient_stamina");
+  assert.equal(cause.nodeId, "n01", "the first refusal is still the root cause");
+});
