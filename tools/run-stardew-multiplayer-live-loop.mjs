@@ -499,7 +499,7 @@ export async function main(argv) {
   const fixtureRoots = resolveStardewFixtureRoots({ profileRoot: request.profileRoot ?? undefined });
 
   // THE RUN MUST MEASURE ITS OWN BUILD - see `deployedModuleVerdict`, which owns the comparison and the two codes.
-  const moduleVerdict = deployedModuleVerdict({ releaseDir: request.releaseDir, fixturesDir: fixtureRoots.fixturesDir });
+  const moduleVerdict = deployedModuleVerdict({ releaseDir: request.releaseDir, fixturesDir: fixtureRoots.fixturesRoot });
   if (moduleVerdict !== null) throw new Error(moduleVerdict);
   const artifact = await ensureFreshArtifact();
   // Self-heal the armed profiles. `armGateProfiles` reads them from `fixtureRoots.profilesDir`
