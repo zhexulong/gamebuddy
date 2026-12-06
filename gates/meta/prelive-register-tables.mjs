@@ -693,6 +693,16 @@ export const EXEMPTIONS = Object.freeze([
     runsIn: "pnpm check:live-run-held-tool",
   },
   {
+    path: "gates/data/check-live-run-game-thread-cost.mjs",
+    reason:
+      "elsewhere: reads a FINISHED run's own Mod trace (a Chrome trace the Mod writes) to bill the game's main thread by " +
+      "dispatch family, which needs a run directory a prelive rung does not have; GameThreadCost wraps only " +
+      "mod.execute.*, so this is the only reading that sees mod.dispatch:* (measured cf5a22e4: 139.69 s of " +
+      "observe_request with a 700 ms worst frame and no report said so), and its own test drives both directions plus " +
+      "not_measured and unreadable",
+    runsIn: "pnpm check:live-run-game-thread-cost",
+  },
+  {
     path: "gates/data/check-live-run-tool-loop.mjs",
     reason:
       "elsewhere: reads a finished run's own receipts for one action refused the same way five times in a row, which needs a " +

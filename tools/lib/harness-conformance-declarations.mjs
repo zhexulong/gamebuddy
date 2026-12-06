@@ -516,6 +516,16 @@ export const GATES_WITHOUT_FALSIFIER = Object.freeze([
       "(blocked) - the shape `multiplayer-loop-93c8a5dd` printed on 2026-12-06",
   },
   {
+    gate: "check-live-run-game-thread-cost.mjs",
+    reason:
+      "reads a FINISHED run's own Mod trace - a directory the default conformance run does not have - and prints one line " +
+      "(verdict, families, the top five) rather than a {gate, checks[]} report. Its falsifier is " +
+      "gates/data/check-live-run-game-thread-cost.test.mjs (test:live-run-game-thread-cost): a 700 ms observe_request " +
+      "dispatch is red (naming the family, its count, total, p90 and max), one slow dispatch alone is red because the " +
+      "ceiling is per dispatch, a family inside both budgets is green, no trace is not_measured and an unparseable trace " +
+      "is unreadable - the shape multiplayer-loop-cf5a22e4 printed",
+  },
+  {
     gate: "check-live-run-tool-refusals.mjs",
     reason:
       "reads a FINISHED run's own `sessions/*.jsonl` - a directory the default conformance run does not have - and prints " +
