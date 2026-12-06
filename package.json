@@ -111,6 +111,8 @@
     "check:stardew-companion-production-admission": "node gates/stardew/check-stardew-companion-production-admission.mjs",
     "check:stardew-discovery-collection-coverage": "node gates/stardew/check-stardew-discovery-collection-coverage.mjs",
     "check:stardew-crop-row-derivation": "node gates/stardew/check-stardew-crop-row-derivation.mjs",
+    "check:stardew-verb-seams": "node gates/stardew/check-stardew-verb-seams.mjs",
+    "test:stardew-verb-seams": "node --test gates/stardew/check-stardew-verb-seams.test.mjs",
     "check:stardew-discovery-exclusions": "node gates/stardew/check-stardew-discovery-exclusions.mjs",
     "check:stardew-execution-terminal-uniqueness": "node gates/stardew/check-stardew-execution-terminal-uniqueness.mjs",
     "check:stardew-gameplay-completeness": "node gates/stardew/check-stardew-gameplay-completeness.mjs",

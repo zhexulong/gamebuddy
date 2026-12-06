@@ -85,6 +85,17 @@ export const REASON_CLASSES = Object.freeze({
  */
 export const EXEMPTIONS = Object.freeze([
   {
+    path: "gates/stardew/check-stardew-verb-seams.mjs",
+    reason:
+      "report: its population is the item ids `Object.performUseAction` and `Object.placementAction` branch on, read out " +
+      "of the decompiled tree, and it prints `examined 24 · unruled 21` while exiting 0 until an owner has ruled the ids " +
+      "the engine offers today (`--fail-on-unruled` is what turns it into a gate; blocking on a decision nobody has made " +
+      "would make it a wall, not a measurement). It is also a source reading of one engine method body, so it refuses " +
+      "`not_measured` when that tree is absent rather than passing on an empty population · measured 24 ids across 2 " +
+      "seams (use 10, place 14), the three placeable explosives ruled, 21 unruled at 614eb8339",
+    runsIn: "pnpm check:stardew-verb-seams",
+  },
+  {
     path: "gates/product/check-viewport-population.mjs",
     reason:
       "elsewhere: static scan of the first-viewport population, runs on every push in the CI gates job through `check:viewport-population`",

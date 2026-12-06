@@ -1,0 +1,100 @@
+import assert from "node:assert/strict";
+import { execFileSync } from "node:child_process";
+import test from "node:test";
+
+import {
+  VERB_RULINGS,
+  VERB_SEAMS,
+  idsInsideMethod,
+  seamDefects,
+} from "./check-stardew-verb-seams.mjs";
+
+test("a method body is cut by brace depth, and its quoted item ids are the population", () => {
+  const lines = [
+    "class Object {",
+    "    public virtual bool performUseAction(GameLocation location)",
+    "    {",
+    '        if (this.QualifiedItemId == "(O)681")',
+    "        {",
+    '            if (this.QualifiedItemId == "(O)999") return false;',
+    "        }",
+    '        switch (this.QualifiedItemId) { case "(O)79": break; }',
+    "    }",
+    "    public virtual bool placementAction(GameLocation location, int x, int y, Farmer who = null)",
+    "    {",
+    '        return this.QualifiedItemId == "(O)286";',
+    "    }",
+    "}",
+  ];
+  const use = idsInsideMethod(lines, VERB_SEAMS[0].method);
+  assert.deepEqual(use?.ids, ["(O)681", "(O)79", "(O)999"], "every quoted id inside the body, and nothing past it");
+  assert.equal(use?.lines, 8, "the body ends where its braces close");
+  const place = idsInsideMethod(lines, VERB_SEAMS[1].method);
+  assert.deepEqual(place?.ids, ["(O)286"], "the next method is a different seam");
+  assert.equal(idsInsideMethod(lines, "public virtual bool doNotExist()"), null, "an absent seam is not a seam");
+});
+
+test("an unruled engine verb fails by name; a ruled one passes; an unpublished action is not a ruling", () => {
+  const published = new Set(["cut_weeds"]);
+
+  const ruled = seamDefects({
+    seams: [{ verb: "use", ids: ["(O)1"] }],
+    rulings: { "(O)1": { action: "cut_weeds" } },
+    publishedActions: published,
+  });
+  assert.deepEqual(ruled.defects, []);
+  assert.equal(ruled.examined, 1);
+
+  const unruled = seamDefects({
+    seams: [{ verb: "place", ids: ["(O)286"] }],
+    rulings: {},
+    publishedActions: published,
+  });
+  assert.deepEqual(
+    unruled.defects,
+    ["verb_seam_unruled:(O)286:place"],
+    "the id the engine dispatches and no ruling covers is named with its verb",
+  );
+
+  const unpublished = seamDefects({
+    seams: [{ verb: "use", ids: ["(O)2"] }],
+    rulings: { "(O)2": { action: "use_bomb" } },
+    publishedActions: published,
+  });
+  assert.deepEqual(unpublished.defects, ["verb_seam_names_an_unpublished_action:(O)2:use_bomb"]);
+
+  const empty = seamDefects({
+    seams: [{ verb: "use", ids: ["(O)3"] }],
+    rulings: { "(O)3": {} },
+    publishedActions: published,
+  });
+  assert.deepEqual(empty.defects, ["verb_seam_ruling_is_empty:(O)3"], "a row that says nothing is not a decision");
+});
+
+test("one id branched on by two seams is one id", () => {
+  const verdict = seamDefects({
+    seams: [
+      { verb: "use", ids: ["(O)5"] },
+      { verb: "place", ids: ["(O)5"] },
+    ],
+    rulings: { "(O)5": { notAnAction: "no gesture in this milestone" } },
+    publishedActions: new Set(),
+  });
+  assert.equal(verdict.examined, 1);
+  assert.deepEqual(verdict.defects, []);
+});
+
+test("the three bombs are ruled, and the ruling is what a reader needs", () => {
+  for (const id of ["(O)286", "(O)287", "(O)288"]) {
+    const ruling = VERB_RULINGS[id];
+    assert.equal(ruling?.action, undefined, `${id} has no action, which is the fact this table records`);
+    assert.match(String(ruling?.notAnAction), /bomb|explosive/u, `${id} says what it is`);
+  }
+});
+
+test("--self-check proves both directions on the gate's own entry point", () => {
+  const output = execFileSync(process.execPath, ["gates/stardew/check-stardew-verb-seams.mjs", "--self-check"], {
+    encoding: "utf8",
+  });
+  assert.match(output, /3 cases, 0 deviations/u);
+});
