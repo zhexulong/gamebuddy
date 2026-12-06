@@ -2207,7 +2207,23 @@ function planScriptSnapshot(snapshot: Snapshot, state: PlanScriptState): PlanScr
  * `collections` is one `<name>[<rows>]` per collection the SCRIPT read, in the order it first read each - never the
  * families the builder reads on its own behalf - and `sample` is one real entry of the first that carried any, cut.
  */
-type PlanSnapshotReads = Readonly<{ collections: readonly string[]; collectionsCount: number; sample?: string }>;
+type PlanSnapshotReads = Readonly<{
+  collections: readonly string[];
+  collectionsCount: number;
+  /**
+   * The readings that came back EMPTY, by name.
+   *
+   * <p>
+   * `mineEntranceTargets[0]` in a refusal says the count; it does not say that the `if` guarding the only builder call never
+   * ran because that count was zero. Measured `cf5a22e4`: the script read `mineEntranceTargets` and `itemTargets`, found both
+   * empty, composed nothing, and answered `plan_script_empty_no_builder_call` - which names the symptom and not the cause, so
+   * she re-submitted the same shape. Naming the empty readings is the difference between "you wrote no steps" and "the list
+   * you guarded on was empty".
+   * </p>
+   */
+  emptyReadings?: readonly string[];
+  sample?: string;
+}>;
 
 /**
  * The `snapshot` the script reads, recording every collection it touches; the BUILDER gets the unrecorded one.
@@ -2229,14 +2245,17 @@ function planRecordingSnapshot(snapshot: PlanScriptSnapshot, state: PlanScriptSt
 /** The collections the script read with their sizes, and one real first entry, cut: what an empty plan is answered with. */
 function planSnapshotReads(state: PlanScriptState): PlanSnapshotReads {
   const collections: string[] = [];
+  const emptyReadings: string[] = [];
   let sample: string | undefined;
   for (const [name, entries] of state.readCollections) {
     collections.push(`${name}[${String(entries.length)}]`);
+    if (entries.length === 0) emptyReadings.push(name);
     if (sample === undefined && entries.length > 0) sample = planSampleText(name, entries[0]);
   }
   return Object.freeze({
     collections: Object.freeze(collections.slice(0, MAX_REPORTED_PLAN_READINGS)),
     collectionsCount: collections.length,
+    ...(emptyReadings.length === 0 ? {} : { emptyReadings: Object.freeze(emptyReadings.slice(0, MAX_REPORTED_PLAN_READINGS)) }),
     ...(sample === undefined ? {} : { sample }),
   });
 }

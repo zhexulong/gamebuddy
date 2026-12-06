@@ -148,7 +148,12 @@ function refusalOf(result: CompiledPlan): string {
  * itself, the compiler would refuse to build the failing answer, and the defect would be pinned by a compile error instead
  * of by the empty refusal it really is.
  */
-type PlanSnapshotReads = Readonly<{ collections: readonly string[]; collectionsCount: number; sample?: string }>;
+type PlanSnapshotReads = Readonly<{
+  collections: readonly string[];
+  collectionsCount: number;
+  emptyReadings?: readonly string[];
+  sample?: string;
+}>;
 
 function readsOf(result: CompiledPlan): PlanSnapshotReads | undefined {
   return (result as Readonly<{ snapshotReads?: PlanSnapshotReads }>).snapshotReads;
@@ -247,4 +252,25 @@ test("a reading longer than the bound is cut rather than answered whole", () => 
     reads.sample.includes('"occupantKind":"none"'),
     "and the fields a correction is written from survive the cut",
   );
+});
+
+test("a_script_that_guarded_on_an_empty_list_is_told_the_list_was_empty", () => {
+  // MEASURED `multiplayer-loop-cf5a22e4`: the script read `mineEntranceTargets` and `itemTargets`, both empty, so the `if`
+  // guarding the only builder call never ran, and the refusal said `plan_script_empty_no_builder_call` - a symptom. She
+  // re-submitted the same shape. The empty readings are the cause, and they are named now.
+  const guarded = compile(
+    "const targets = snapshot.itemTargets;\nif (targets.length > 0) builder.pickup_item({ x: targets[0].x, y: targets[0].y });",
+    { itemTargets: [] } as Partial<Snapshot>,
+  );
+  assert.equal(refusalOf(guarded), "plan_script_empty_no_builder_call", "no call was made, so nothing was composed");
+  const reads = readsOf(guarded);
+  assert.ok(reads !== undefined, "and the refusal still says what the script read");
+  assert.deepEqual(reads.collections, ["itemTargets[0]"], "the collection, with its count of zero");
+  assert.deepEqual(reads.emptyReadings, ["itemTargets"], "and that the reading was empty, which is why the guard failed");
+  // A script whose reads were NOT empty must not carry the field: it would say "your guard was empty" about a guard that ran.
+  const notEmpty = compile(
+    "const strip = snapshot.observed;\nbuilder.cut_weeds({ x: strip[0].x, y: strip[0].y });",
+  );
+  const readsOfNotEmpty = readsOf(notEmpty);
+  assert.equal(readsOfNotEmpty?.emptyReadings, undefined, "no empty reading, no claim about one");
 });

@@ -2445,11 +2445,12 @@ test("every action the surface declares day_advanced refuses a step written afte
 });
 
 test("a builder method generated from the published surface rejects a wrong, missing or non-canonical argument", () => {
-  // `move_to_tile` declares exactly x and y. Every one of these is the mistake a script actually makes, and every
-  // answer names the argument, what it must be and where the value is published - see the argument-surface gates below.
+  // `move_to_tile` declares x, y and the two optional clearance arguments the walk carries since the Task-4 wiring. Every
+  // one of these is the mistake a script actually makes, and every answer names the argument, what it must be and where the
+  // value is published - see the argument-surface gates below.
   assert.equal(
     refusalOf(compile("builder.move_to_tile({ x: 10, y: 10, expectedTargetId: 'nope' });")),
-    "plan_script_unknown_argument:move_to_tile.expectedTargetId:allowed:x,y:declared_by:ride_minecart,select_mine_elevator_floor,mount_transport",
+    "plan_script_unknown_argument:move_to_tile.expectedTargetId:allowed:x,y,clearPathWeeds,maxPathClears:declared_by:ride_minecart,select_mine_elevator_floor,mount_transport",
   );
   assert.equal(
     refusalOf(compile("builder.move_to_tile({ x: 10 });")),
@@ -2920,11 +2921,11 @@ builder.move_to_tile({ x: 11, y: 10 });
     {
       call: 1,
       actionId: "move_to_tile",
-      reasonCode: "plan_script_unknown_argument:move_to_tile.unexpected:allowed:x,y:declared_by:none",
+      reasonCode: "plan_script_unknown_argument:move_to_tile.unexpected:allowed:x,y,clearPathWeeds,maxPathClears:declared_by:none",
     },
   ]);
   assert.deepEqual(accountOf(swallowed).dropped, [
-    "n01:plan_script_unknown_argument:move_to_tile.unexpected:allowed:x,y:declared_by:none",
+    "n01:plan_script_unknown_argument:move_to_tile.unexpected:allowed:x,y,clearPathWeeds,maxPathClears:declared_by:none",
   ]);
   assert.deepEqual(accountOf(swallowed).acceptedSteps, ["n02"], "the walk she wrote second did compile");
   assert.equal(refusalOf(compile("throw new TypeError('nope');")), "plan_script_threw:TypeError");
