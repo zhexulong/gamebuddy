@@ -4855,7 +4855,13 @@ function diagnoseSnapshot(value: Record<string, unknown>): string {
     value.activeExecution !== null &&
     (!isRecord(value.activeExecution) || validateActiveExecution(value.activeExecution) !== null)
   )
-    return "invalid_snapshot:activeExecution";
+    // WHICH CLAUSE, because ten predicates answer one code. Measured `multiplayer-loop-dfa64643` and `multiplayer-loop-73b4a9ec`:
+    // both runs closed with `invalid_snapshot:activeExecution` while the in-flight action was `move_to_tile`, and the payload
+    // the timeline recorded passes every predicate a reader can test by hand - so the code named the frame and not the
+    // reason, and the defect could not be fixed from the artifacts. The clause is a schema word, never a player value.
+    return `invalid_snapshot:activeExecution:${
+      isRecord(value.activeExecution) ? (validateActiveExecution(value.activeExecution) ?? "unknown_clause") : "not_an_object"
+    }`;
   // The key set, which this function did NOT check: an unexpected key therefore made it return its
   // "accepted" sentinel, the bridge's guard discarded that, and the operator saw a bare
   // `invalid_snapshot` naming nothing. Keys are schema names, so naming them leaks no player data.
@@ -5455,22 +5461,24 @@ function validateActiveExecution(value: Record<string, unknown>): string | null 
   // validates - but a newer one that does must not be refused, which is exactly what happened when the Mod gained
   // the first two and this list did not (every in-flight snapshot would have been `invalid_snapshot` and closed the
   // bridge). The additions are declared HERE, once, so the next field cannot be forgotten in a second list.
-  return hasOnlyKeys(value, [...ACTIVE_EXECUTION_KEYS]) &&
-    isOpaqueId(value.executionId) &&
-    isOpaqueId(value.requestId) &&
-    typeof value.action === "string" &&
-    value.action.length <= 128 &&
-    typeof value.state === "string" &&
-    EXECUTION_STATES.includes(value.state as ExecutionState) &&
-    isReasonCode(value.reasonCode) &&
-    (value.evidence === null || isRecord(value.evidence)) &&
-    // The optional members are type-checked when present: the allowance must not become a hole.
-    (value.ownerKind === undefined || (typeof value.ownerKind === "string" && value.ownerKind.length <= 128)) &&
-    (value.interruptible === undefined || typeof value.interruptible === "boolean") &&
-    (value.phase === undefined || (typeof value.phase === "string" && value.phase.length <= 64)) &&
-    (value.cancelSafe === undefined || typeof value.cancelSafe === "boolean")
-    ? null
-    : "invalid_active_execution";
+  //
+  // AND EACH PREDICATE NAMES ITSELF. One `invalid_active_execution` for ten clauses is the same defect as a gate that says
+  // only "failed". Measured `multiplayer-loop-dfa64643` and `multiplayer-loop-73b4a9ec`: both closed on
+  // `invalid_snapshot:activeExecution` with a payload that passes every check a reader can reproduce by hand, so the code
+  // named the frame and not the reason. The clause is a schema word, never a player value.
+  if (!hasOnlyKeys(value, [...ACTIVE_EXECUTION_KEYS])) return "unexpected_key";
+  if (!isOpaqueId(value.executionId)) return "executionId";
+  if (!isOpaqueId(value.requestId)) return "requestId";
+  if (typeof value.action !== "string" || value.action.length > 128) return "action";
+  if (typeof value.state !== "string" || !EXECUTION_STATES.includes(value.state as ExecutionState)) return "state";
+  if (!isReasonCode(value.reasonCode)) return "reasonCode";
+  if (!(value.evidence === null || isRecord(value.evidence))) return "evidence";
+  if (value.ownerKind !== undefined && !(typeof value.ownerKind === "string" && value.ownerKind.length <= 128))
+    return "ownerKind";
+  if (value.interruptible !== undefined && typeof value.interruptible !== "boolean") return "interruptible";
+  if (value.phase !== undefined && !(typeof value.phase === "string" && value.phase.length <= 64)) return "phase";
+  if (value.cancelSafe !== undefined && typeof value.cancelSafe !== "boolean") return "cancelSafe";
+  return null;
 }
 function isScope(value: unknown): value is Scope {
   return (

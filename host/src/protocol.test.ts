@@ -4695,7 +4695,7 @@ test("a snapshot taken while an execution is in flight carries the body owner, i
       scope,
       now,
     ),
-    "invalid_snapshot:activeExecution",
+    "invalid_snapshot:activeExecution:cancelSafe",
   );
 
   // A WRONG TYPE is still refused, so the allowance did not become a hole.
@@ -4713,7 +4713,7 @@ test("a snapshot taken while an execution is in flight carries the body owner, i
       scope,
       now,
     ),
-    "invalid_snapshot:activeExecution",
+    "invalid_snapshot:activeExecution:interruptible",
   );
   // And an unknown key is still an unknown key.
   assert.equal(
@@ -4728,7 +4728,7 @@ test("a snapshot taken while an execution is in flight carries the body owner, i
       scope,
       now,
     ),
-    "invalid_snapshot:activeExecution",
+    "invalid_snapshot:activeExecution:unexpected_key",
   );
 });
 test("snapshot admits crafting/cooking recipe and cooking-station discovery and rejects malformed rows", () => {
