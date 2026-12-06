@@ -314,6 +314,8 @@ export const L0_GATES = Object.freeze([
   "gates/meta/check-gate-defensibility.mjs",
   // Ensures multi-clause wire validators in host/src expose per-clause fault diagnostics rather than collapsing predicates into one opaque invalid_* string.
   "gates/product/check-validator-clause-diagnostics.mjs",
+  // Ensures C# enum switches in integrations/stardew cover all members or throw/annotate explicitly rather than silently swallowing unhandled values.
+  "gates/stardew/check-csharp-switch-exhaustiveness.mjs",
 ]);
 
 /**

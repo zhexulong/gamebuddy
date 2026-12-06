@@ -523,6 +523,15 @@ export const GATES_WITHOUT_FALSIFIER = Object.freeze([
       " exits blocked)",
   },
   {
+    gate: "check-csharp-switch-exhaustiveness.mjs",
+    reason:
+      "prints a one-line census (`csharp_switch_exhaustiveness files=N enums=M ...`) and JSON on failure/--json" +
+      " rather than a `{gate, checks[]}` report, and is falsified by" +
+      " `gates/stardew/check-csharp-switch-exhaustiveness.test.mjs` (synthetic partial switch statements and silent" +
+      " discard fallbacks fail RED, exhaustive/throwing/annotated switches pass, stale baseline entries fail, and empty" +
+      " C# trees exit blocked)",
+  },
+  {
     gate: "check-live-run-held-tool.mjs",
     reason:
       "prints its reading as one line (`examined 59 tool receipts · receipts 321 · snapshots 1426 · tools " +
