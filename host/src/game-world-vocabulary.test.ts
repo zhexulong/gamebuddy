@@ -341,11 +341,14 @@ test("body_state_names_a_way_out: an execution of hers is what she is doing, not
   assert.equal(english.includes("free"), false, `a walking body is not free in either language: ${english}`);
 });
 
-test("body_state_names_a_way_out: an unmeasured half says what could not be read", () => {
+test("body_state_names_a_way_out: an unmeasured half says what could not be read, in words rather than in field names", () => {
   // THREE `未知` AND NO REASON is a field that cannot be read without saying why (`round76` turn 29).
   const line = formatBodyState({ actionable: false }, true);
   assertBodyLineNamesAWayOut(line, "未知");
-  assert.match(line, /持有: 未知（快照没说谁占着/u, `the holder half names what was missing: ${line}`);
+  assert.match(line, /持有: 未知（这一帧没说谁占着她）/u, `the holder half names what was missing: ${line}`);
+  // THE WIRE'S OWN WORD IS NOT A SENTENCE. This line used to print `actorDispositionKind` at the model, which is a protocol
+  // field name: nothing a companion can act on and nothing a player would say. The reason survives; the identifier does not.
+  assert.equal(line.includes("actorDispositionKind"), false, `a protocol field name belongs in the protocol, not here: ${line}`);
   assert.match(
     line,
     /可由指令接管: 未知/u,

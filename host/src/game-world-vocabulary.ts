@@ -818,13 +818,16 @@ export function formatBodyState(
     if (source.actionable) return zh ? "身体: 空闲" : "body: free";
     // THREE `未知` IN A ROW IS A FIELD READ THAT DOES NOT SAY WHY IT COULD NOT BE READ. The snapshot states that the
     // body cannot act and names no holder, which is a different fact from "the holder is unknown" - so the holder half
-    // says which field the Mod did not publish. The takeover half then follows from it: a body nobody was named for is
-    // not one a command can be said to take over.
+    // says that the frame did not name who is holding her. The takeover half then follows from it: a body nobody was
+    // named for is not one a command can be said to take over.
+    //
+    // AND THE WIRE'S OWN WORD STAYS OUT OF THE SENTENCE: this line used to print `actorDispositionKind` to the model, which
+    // is a field name from the protocol, not something a companion can act on or a player would say.
     return bodyHoldLine(
       BODY_HOLD_UNKNOWN,
       zh
-        ? "未知（快照没说谁占着：actorDispositionKind 没发布）"
-        : "unknown (the snapshot named no holder: actorDispositionKind was not published)",
+        ? "未知（这一帧没说谁占着她）"
+        : "unknown (this frame did not say who is holding her)",
       zh,
     );
   }
