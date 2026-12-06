@@ -402,9 +402,16 @@ export function derivePairedVerdict({ timedOut, exitCode, driverState, pairedRep
           state: "blocked",
           reasonCode: `paired_runner_report_ignores_a_slice:${notPassed.slice}:${notPassed.reasonCode}`,
         };
-  // WHICH SLICE, AND WHY. `reasonCode` alone would say "a slice did not pass" about a report of four, and the slice's
-  // own name plus its own reason is the whole of what a reader needs to open the right part of the trace.
-  const named = `${notPassed?.slice ?? "none"}:${notPassed?.reasonCode ?? pairedReport.reasonCode ?? "unknown"}`;
+  // WHICH SLICE, AND WHY - AND THE REPORT'S OWN REASON WHEN IT HAS ONE. Composing this from the first slice that is not
+  // `passed` names a slice that may only be `not_measured` as the cause of a failure it did not cause: `cf5a22e4` ended
+  // `failed` because day 1 did not reach its purpose, and the driver printed `paired_slice_failed:s1_attention:<s1 code>`
+  // because S1 was the first non-passed slice. A slice that really did fail still leads with its own name; otherwise the
+  // report's own reason does - one fact, one spelling.
+  const sliceReason = notPassed === null ? null : `${notPassed.slice}:${notPassed.reasonCode ?? "unknown"}`;
+  const named =
+    notPassed?.state === "failed"
+      ? sliceReason
+      : (pairedReport.reasonCode ?? sliceReason ?? "none:unknown");
   return pairedReport.state === "failed"
     ? withDriver({ state: "failed", reasonCode: `paired_slice_failed:${named}` })
     : withDriver({ state: "blocked", reasonCode: `paired_slice_not_measured:${named}` });

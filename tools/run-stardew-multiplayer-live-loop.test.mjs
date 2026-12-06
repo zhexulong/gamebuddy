@@ -53,16 +53,29 @@ test("a duration outside the bound is refused rather than clamped", () => {
   assert.equal(parseLoopArgs([...BASE, "--duration-seconds", "900"]).durationSeconds, 900);
 });
 
-test("defaults are an EMPTY Host scenario and the loop runner itself", () => {
-  const request = parseLoopArgs(BASE);
-  // Empty is the correct default, not a placeholder: `HostAutomationConfig.IsValid` accepts an empty `FixtureScenario`
-  // or one of 25 hard-coded values, and a loop needs no world precondition beyond the farmhand's own cabin. A named
-  // scenario outside that list makes the Host reject its fixture configuration and never load the world (measured).
-  assert.equal(request.scenario, "");
-  assert.equal(request.runner, "run-stardew-native-local-player-multiplayer-live-loop-smoke.mjs");
-  // An absent plan is legal: it means "observe only".
-  assert.equal(request.plan, null);
-  assert.equal(request.durationSeconds, 0);
+test("defaults launch the authoritative paired companion runner, while smoke flags select the smoke runner", () => {
+  const pairedDefault = parseLoopArgs(BASE);
+  assert.equal(pairedDefault.scenario, "");
+  assert.equal(pairedDefault.runner, "run-stardew-native-local-player-paired-companion-live-run.mjs");
+  const tacitSlices = parseLoopArgs([...BASE, "--slices", "tacit_habit_action"]);
+  assert.equal(tacitSlices.scenario, "");
+  assert.equal(tacitSlices.runner, "run-stardew-native-local-player-paired-companion-live-run.mjs");
+  const smokeByDuration = parseLoopArgs([...BASE, "--duration-seconds", "60"]);
+  assert.equal(smokeByDuration.runner, "run-stardew-native-local-player-multiplayer-live-loop-smoke.mjs");
+  const explicitSmoke = parseLoopArgs([
+    ...BASE,
+    "--runner",
+    "run-stardew-native-local-player-multiplayer-live-loop-smoke.mjs",
+  ]);
+  assert.equal(explicitSmoke.scenario, "");
+  assert.equal(explicitSmoke.runner, "run-stardew-native-local-player-multiplayer-live-loop-smoke.mjs");
+  assert.equal(
+    parseLoopArgs([...BASE, "--runner", "tools/run-stardew-native-local-player-paired-companion-live-run.mjs"]).runner,
+    "run-stardew-native-local-player-paired-companion-live-run.mjs",
+  );
+  // An absent plan is legal on the smoke runner: it means "observe only".
+  assert.equal(explicitSmoke.plan, null);
+  assert.equal(explicitSmoke.durationSeconds, 0);
 });
 
 test("a plan path that does not exist is refused, not silently ignored", () => {
@@ -481,4 +494,33 @@ test("the run carries the Mod's own log, and a missing one is named rather than 
   } finally {
     rmSync(root, { recursive: true, force: true });
   }
+});
+
+test("a_run_that_failed_for_its_day_names_the_day_and_not_the_slice_that_only_could_not_measure", () => {
+  // `multiplayer-loop-cf5a22e4` ended `failed` because day 1 did not reach its purpose; S1 was merely `not_measured`
+  // (`s1_placement_never_took`, the code that became `s1_placement_reported_but_she_moved`), and the driver printed
+  // `paired_slice_failed:s1_attention:<s1 code>` - blaming the slice for a failure the day caused. The report knows its
+  // own reason, so that leads; a slice that really did fail still leads with its own name (the case above).
+  const verdict = derivePairedVerdict({
+    timedOut: false,
+    exitCode: 0,
+    driverState: "action_passed",
+    pairedReport: {
+      state: "failed",
+      reasonCode: "day_purpose_not_achieved:1:not_achieved:task_purpose_not_achieved",
+      slices: [
+        {
+          slice: "s1_attention",
+          state: "not_measured",
+          reasonCode: "s1_placement_reported_but_she_moved:44,10:placed=45,9:attempts=9:first=91ms:within=3067ms",
+        },
+      ],
+    },
+  });
+  assert.equal(verdict.state, "failed");
+  assert.equal(
+    verdict.reasonCode,
+    "paired_slice_failed:day_purpose_not_achieved:1:not_achieved:task_purpose_not_achieved",
+    "the day's own reason leads; the slice that could not measure is not the cause",
+  );
 });
