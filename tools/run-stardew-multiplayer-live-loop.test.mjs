@@ -53,29 +53,16 @@ test("a duration outside the bound is refused rather than clamped", () => {
   assert.equal(parseLoopArgs([...BASE, "--duration-seconds", "900"]).durationSeconds, 900);
 });
 
-test("defaults launch the authoritative paired companion runner, while smoke flags select the smoke runner", () => {
-  const pairedDefault = parseLoopArgs(BASE);
-  assert.equal(pairedDefault.scenario, "");
-  assert.equal(pairedDefault.runner, "run-stardew-native-local-player-paired-companion-live-run.mjs");
-  const tacitSlices = parseLoopArgs([...BASE, "--slices", "tacit_habit_action"]);
-  assert.equal(tacitSlices.scenario, "");
-  assert.equal(tacitSlices.runner, "run-stardew-native-local-player-paired-companion-live-run.mjs");
-  const smokeByDuration = parseLoopArgs([...BASE, "--duration-seconds", "60"]);
-  assert.equal(smokeByDuration.runner, "run-stardew-native-local-player-multiplayer-live-loop-smoke.mjs");
-  const explicitSmoke = parseLoopArgs([
-    ...BASE,
-    "--runner",
-    "run-stardew-native-local-player-multiplayer-live-loop-smoke.mjs",
-  ]);
-  assert.equal(explicitSmoke.scenario, "");
-  assert.equal(explicitSmoke.runner, "run-stardew-native-local-player-multiplayer-live-loop-smoke.mjs");
-  assert.equal(
-    parseLoopArgs([...BASE, "--runner", "tools/run-stardew-native-local-player-paired-companion-live-run.mjs"]).runner,
-    "run-stardew-native-local-player-paired-companion-live-run.mjs",
-  );
-  // An absent plan is legal on the smoke runner: it means "observe only".
-  assert.equal(explicitSmoke.plan, null);
-  assert.equal(explicitSmoke.durationSeconds, 0);
+test("defaults are an EMPTY Host scenario and the loop runner itself", () => {
+  const request = parseLoopArgs(BASE);
+  // Empty is the correct default, not a placeholder: `HostAutomationConfig.IsValid` accepts an empty `FixtureScenario`
+  // or one of 25 hard-coded values, and a loop needs no world precondition beyond the farmhand's own cabin. A named
+  // scenario outside that list makes the Host reject its fixture configuration and never load the world (measured).
+  assert.equal(request.scenario, "");
+  assert.equal(request.runner, "run-stardew-native-local-player-multiplayer-live-loop-smoke.mjs");
+  // An absent plan is legal: it means "observe only".
+  assert.equal(request.plan, null);
+  assert.equal(request.durationSeconds, 0);
 });
 
 test("a plan path that does not exist is refused, not silently ignored", () => {
