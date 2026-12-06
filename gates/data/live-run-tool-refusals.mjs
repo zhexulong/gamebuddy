@@ -166,9 +166,42 @@ export function looksLikeARunRoot(root) {
 }
 
 if (process.argv[1]?.endsWith("live-run-tool-refusals.mjs")) {
+  if (process.argv.includes("--self-check")) {
+    // THE GATE'S OWN DIRECTIONS, exercised without a run: a loop is three refusals of one tool with nothing succeeding
+    // between them, two is a retry, and a run that wrote no session file measured nothing rather than passing.
+    const loop = refusalLoops([
+      { tool: "stardew_yield_turn", code: "silent_turn_owes_the_player", at: "t1" },
+      { tool: "stardew_yield_turn", code: "silent_turn_owes_the_player", at: "t2" },
+      { tool: "stardew_yield_turn", code: "silent_turn_owes_the_player", at: "t3" },
+    ]);
+    const retry = refusalLoops([
+      { tool: "stardew_yield_turn", code: "silent_turn_owes_the_player", at: "t1" },
+      { tool: "stardew_yield_turn", code: "silent_turn_owes_the_player", at: "t2" },
+    ]);
+    const twoTools = refusalLoops([
+      { tool: "a", code: "silent_turn_owes_the_player", at: "t1" },
+      { tool: "b", code: "silent_turn_owes_the_player", at: "t2" },
+      { tool: "a", code: "silent_turn_owes_the_player", at: "t3" },
+    ]);
+    const checks = [
+      ["a loop of three is named by its tool", loop.length === 1 && loop[0].tool === "stardew_yield_turn"],
+      ["two is a retry, not a loop", retry.length === 0],
+      ["two tools refusing once each are not one loop", twoTools.length === 0],
+      ["a non-code is not a refusal", refusalCode("the player was told the turn stays open") === null],
+      ["a code the tool printed is", refusalCode("blocked: silent_turn_owes_the_player") === "silent_turn_owes_the_player"],
+    ];
+    const failed = checks.filter(([, ok]) => !ok);
+    for (const [name, ok] of checks) process.stdout.write(`  ${ok ? "ok" : "MISMATCH"} ${name}\n`);
+    process.stdout.write(
+      failed.length === 0
+        ? `self-check passed · examined ${String(checks.length)} directions\n`
+        : `self-check failed · ${String(failed.length)} of ${String(checks.length)} directions\n`,
+    );
+    process.exit(failed.length === 0 ? 0 : 1);
+  }
   const root = process.argv[2];
   if (typeof root !== "string" || root.length === 0) {
-    process.stdout.write("usage: node gates/data/live-run-tool-refusals.mjs <run-root>\n");
+    process.stdout.write("usage: node gates/data/live-run-tool-refusals.mjs <run-root> | --self-check\n");
     process.exit(2);
   }
   const reading = auditToolRefusals({ root });

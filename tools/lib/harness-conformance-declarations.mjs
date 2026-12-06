@@ -499,10 +499,10 @@ export const GATES_WITHOUT_FALSIFIER = Object.freeze([
   {
     gate: "check-patched-engine-members-covered.mjs",
     reason:
-      "prints one record rather than a `checks[]` report. Its falsifier is `node" +
-      " gates/stardew/check-patched-engine-members-covered.mjs --root <export of 0010fb020^>`, which fails on the three" +
-      " members it found uncovered the day it was written (`Multiplayer.processIncomingMessage`, `Game1._draw`," +
-      " `Game1.renderScreenBuffer`); each member's proof is the test that now names it",
+      "prints one `{gate, status, examined, members, findings}` record rather than a `{gate, checks[]}` report, and is" +
+      " falsified by `gates/stardew/check-patched-engine-members-covered.test.mjs` (a lookup outside" +
+      " `HarmonyEngineTargetCatalog.cs` fails with `resolves File directly; every engine target belongs in" +
+      " HarmonyEngineTargetCatalog.cs`, and missing/empty catalogue is refused)",
   },
   {
     gate: "check-live-run-held-tool.mjs",
@@ -514,6 +514,17 @@ export const GATES_WITHOUT_FALSIFIER = Object.freeze([
       "tools while every snapshot says one hand (red, naming both sides), the same run with a moving hand (green), one " +
       "tool category (green, so the gate cannot fail everything), too few receipts (unmeasured) and an unreadable run " +
       "(blocked) - the shape `multiplayer-loop-93c8a5dd` printed on 2026-12-06",
+  },
+  {
+    gate: "check-live-run-tool-refusals.mjs",
+    reason:
+      "reads a FINISHED run's own `sessions/*.jsonl` - a directory the default conformance run does not have - and prints " +
+      "`<verdict> · examined N refusals across M session file(s) · loops K` as a line rather than a `{gate, checks[]}` " +
+      "report. Its falsifier is `gates/data/live-run-tool-refusals.test.mjs` (`test:live-run-tool-refusals`): three " +
+      "refusals of one tool are a loop (red, naming the tool and its code), two are a retry (green), two tools refusing " +
+      "once each are not one loop (green), a run with no session file is `not_measured` rather than green, and a phrase " +
+      "ABOUT the refusal is not the refusal - the shape `multiplayer-loop-cf5a22e4` printed: 210 refusals of " +
+      "`stardew_yield_turn` that no world-reading gate could see",
   },
   {
     gate: "check-live-run-tool-loop.mjs",

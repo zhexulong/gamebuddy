@@ -701,6 +701,15 @@ export const EXEMPTIONS = Object.freeze([
     runsIn: "pnpm check:live-run-tool-loop",
   },
   {
+    path: "gates/data/live-run-tool-refusals.mjs",
+    reason:
+      "elsewhere: reads a finished run's own sessions/*.jsonl for one Host-side tool refused three times with no success " +
+      "between them, which needs a run directory a prelive rung does not have; every live gate that only reads the world " +
+      "is blind to it (measured cf5a22e4: 210 refusals of stardew_yield_turn, ~400 s), and its own test drives both " +
+      "directions plus a run with no session file answering not_measured",
+    runsIn: "pnpm check:live-run-tool-refusals",
+  },
+  {
     path: "gates/data/check-live-run-speech.mjs",
     reason:
       "elsewhere: reads the card's declared conduct against a finished run's own `result.json` bubbles, and its " +
