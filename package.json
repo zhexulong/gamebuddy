@@ -581,8 +581,8 @@
     "check:live-run-held-tool": "node gates/data/check-live-run-held-tool.mjs --self-check",
     "test:live-run-tool-loop": "node --test gates/data/check-live-run-tool-loop.test.mjs gates/data/live-run-litter-route.test.mjs",
     "check:live-run-tool-loop": "node gates/data/check-live-run-tool-loop.mjs --self-check",
-    "test:live-run-tool-refusals": "node --test gates/data/live-run-tool-refusals.test.mjs",
-    "check:live-run-tool-refusals": "node gates/data/live-run-tool-refusals.mjs --self-check"
+    "test:live-run-tool-refusals": "node --test gates/data/check-live-run-tool-refusals.test.mjs",
+    "check:live-run-tool-refusals": "node gates/data/check-live-run-tool-refusals.mjs --self-check"
   },
   "gateRedProofs": {
     "check:dialogue-web-boundaries": "external depcruise --config .dependency-cruiser.dialogue-web.cjs dialogue-web/src — a residual module importing a surface is `error no-module-to-surface` naming that module and the surface it reaches, exit 1",

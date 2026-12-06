@@ -1,3 +1,9 @@
+// red-proof: history the real run `multiplayer-loop-cf5a22e4`, whose sessions hold 210 refusals of `stardew_yield_turn` -> exit 1 naming `stardew_yield_turn:silent_turn_owes_the_player:x3` and `stardew_plan_work:plan_script_empty_no_builder_call:x3`
+// source-invariant: a run's own `sessions/*.jsonl` are read as the Host wrote them - one JSON record per line, a `toolResult`
+// message carrying `toolName` and its content - and the refusal codes this gate matches are the strings the tools themselves
+// print (`silent_turn_owes_the_player`, `plan_script_empty_no_builder_call`, ...), not a vocabulary invented here.
+// source-expiry: retire this gate when a Host-side tool can no longer answer without doing its work - i.e. when every
+// refusal below becomes a world action that leaves an `execution_receipt`, which the timeline gates already read.
 /**
  * THE TOOL-REFUSAL LOOP AUDIT: the games the model plays with our own refusals.
  *

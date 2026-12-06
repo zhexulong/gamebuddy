@@ -1,10 +1,15 @@
+// red-proof: history the run `multiplayer-loop-cf5a22e4` and these directions are the same population - three refusals of
+// one tool is a loop (red, and the loop names the tool and its code), two is a retry (green), two tools refusing once each
+// are not one loop (green), a run that wrote no session file is `not_measured` rather than green, and a sentence ABOUT a
+// refusal is not the refusal. Before this gate, `cf5a22e4`'s 210 refusals of `stardew_yield_turn` were invisible to every
+// gate in the repo because all of them read the world.
 import assert from "node:assert/strict";
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
 
-import { auditToolRefusals, refusalCode, refusalLoops } from "./live-run-tool-refusals.mjs";
+import { auditToolRefusals, refusalCode, refusalLoops } from "./check-live-run-tool-refusals.mjs";
 
 const result = (tool, text, timestamp = "2026-12-06T10:00:00.000Z") =>
   JSON.stringify({

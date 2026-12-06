@@ -701,7 +701,7 @@ export const EXEMPTIONS = Object.freeze([
     runsIn: "pnpm check:live-run-tool-loop",
   },
   {
-    path: "gates/data/live-run-tool-refusals.mjs",
+    path: "gates/data/check-live-run-tool-refusals.mjs",
     reason:
       "elsewhere: reads a finished run's own sessions/*.jsonl for one Host-side tool refused three times with no success " +
       "between them, which needs a run directory a prelive rung does not have; every live gate that only reads the world " +
