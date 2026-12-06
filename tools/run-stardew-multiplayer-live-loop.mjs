@@ -484,6 +484,10 @@ export async function main(argv) {
   const moduleVerdict = deployedModuleVerdict({
     releaseDir: request.releaseDir,
     fixturesDir: fixtureRoots.fixturesRoot,
+    // THE PROFILES ARE WHAT THE GAME LOADS. Measured 2026-12-07: with only the fixture copy compared, a round started on
+    // `854675662E4E609B` while the built module was `4CA1289E7BCADE5E`, because `stardew-profiles/A-{host,ai-client,ai-probe}`
+    // each carry their own `Mods/GameBuddy` copy.
+    profilesDir: fixtureRoots.profilesDir,
   });
   if (moduleVerdict !== null) throw new Error(moduleVerdict);
   const artifact = await ensureFreshArtifact();
@@ -816,7 +820,11 @@ export function readBridgeDiagnostics(text) {
     const code = line.slice(at + "[GameBuddy-diagnostic] ".length).trim();
     if (code.length > 0 && !codes.includes(code)) codes.push(code);
   }
-  return Object.freeze({ examined: codes.length, codes: Object.freeze(codes), verdict: codes.length === 0 ? "not_measured" : "recorded" });
+  return Object.freeze({
+    examined: codes.length,
+    codes: Object.freeze(codes),
+    verdict: codes.length === 0 ? "not_measured" : "recorded",
+  });
 }
 
 /** The Host logs this run captured, concatenated, or "" when it captured none. */
