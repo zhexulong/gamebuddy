@@ -4592,7 +4592,6 @@ export const STARDEW_COMPLETION_CONTRACTS = Object.freeze({
             "stamina_after",
             "stamina_delta",
             "expected_stamina_cost",
-            "tool_restored",
           ],
           (e) =>
             hasOpaqueIdEvidenceValue(e.target) &&
@@ -4605,6 +4604,7 @@ export const STARDEW_COMPLETION_CONTRACTS = Object.freeze({
             positiveIntegerEvidence(e.swings) !== null &&
             e.removed === "true" &&
             hasStaminaConservationEvidence(e),
+          TOOL_RESTORED_EVIDENCE_KEY,
         )) ||
       (claim.reasonCode === "weed_target_gone" &&
         hasGoneSourceSettlementCompletionEvidence(claim.detail, "consumes:weedTargets"))

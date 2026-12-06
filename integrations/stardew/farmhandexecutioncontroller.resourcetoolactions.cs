@@ -1697,6 +1697,9 @@ internal sealed partial class ExecutionManager
         Dictionary<string, string> evidence = ToolActionEvidence.SelectionFacts(selection);
         ExecutionState state;
         string reasonCode;
+        // Whether this use actually did its work, decided where the verdict is decided: the `finally` cannot read `state`
+        // and "did the tool work" is the one fact the hand depends on.
+        bool worked = false;
         try
         {
             if (selection.Tool is not MeleeWeapon weapon)
@@ -1782,11 +1785,17 @@ internal sealed partial class ExecutionManager
             evidence["stamina_delta"] = staminaDelta.ToString("0.####", CultureInfo.InvariantCulture);
             evidence["expected_stamina_cost"] = expectedStaminaCost.ToString("0.####", CultureInfo.InvariantCulture);
             (state, reasonCode) = PostconditionVerdict(handled && removed, "weeds_cut", "weed_cut_postcondition_unavailable");
+            worked = state == ExecutionState.Succeeded;
         }
         finally
         {
-            RestoreToolSelection(Game1.player, selection);
-            evidence["tool_restored"] = DescribeToolCategory(Game1.player.CurrentTool);
+            // THE SCYTHE STAYS IN HER HAND WHEN IT WORKED. A refused use puts back what she was holding, and only that
+            // path writes `tool_restored`, so the field says what actually happened.
+            if (!worked)
+            {
+                RestoreToolSelection(Game1.player, selection);
+                evidence["tool_restored"] = DescribeToolCategory(Game1.player.CurrentTool);
+            }
         }
         return this.RememberTerminal(requestId, executionId, state, reasonCode, ToolActionEvidence.Compose(ToolActionEvidence.CutWeeds, evidence));
     }

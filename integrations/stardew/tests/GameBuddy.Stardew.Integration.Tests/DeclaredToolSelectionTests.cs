@@ -334,7 +334,9 @@ public sealed class DeclaredToolSelectionTests
         string adapter = Read(HostCompletionContracts);
 
         ToolActionEvidence.CutWeeds.Should().BeEquivalentTo(
-            HostEvidenceKeys(adapter, "  cut_weeds: (claim) =>", "  cut_grass: (claim) =>"));
+            HostEvidenceKeys(adapter, "  cut_weeds: (claim) =>", "  cut_grass: (claim) =>")
+                .Concat(DeclaredEvidenceKeys(adapter, "const TOOL_RESTORED_EVIDENCE_KEY = Object.freeze([")),
+            "the Mod may say every key it declares, and the Host requires all but the restore fact");
         ToolActionEvidence.CutGrass.Should().BeEquivalentTo(
             HostEvidenceKeys(adapter, "  cut_grass: (claim) =>", "  clear_cask: (claim) =>"));
         ToolActionEvidence.BreakRockSource.Should().BeEquivalentTo(
