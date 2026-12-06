@@ -173,10 +173,19 @@ function collectRuntimeDayPopulation(parsedRuntime) {
           if (seenHandlerKeys.has(key)) continue;
           seenHandlerKeys.add(key);
           const extra = callee === "TryEmitCropFieldLedger" ? ["CropFieldLedger"] : [];
+          // Include 1-hop same-file helper callees (e.g. wrapper delegating to SleepAndAdvanceDayLifecycle helper).
+          const wrapperDefs = (methodBodiesByName.get(callee) ?? []).filter((d) => d.relPath === relPath);
+          for (const wDef of wrapperDefs) {
+            astWalk(wDef.node, (wChild) => {
+              if (wChild.type !== "invocation_expression") return;
+              const inner = invokedMethodName(wChild, wDef.source);
+              if (inner && !FRAMEWORK_CALLEES.has(inner) && inner !== callee) extra.push(inner);
+            });
+          }
           population.push({
             kind: "day_callee",
             name: callee,
-            matchTokens: [callee, ...extra],
+            matchTokens: [...new Set([callee, ...extra])],
             relPath,
             key,
           });
