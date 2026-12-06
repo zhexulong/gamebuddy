@@ -8,11 +8,13 @@ import test from "node:test";
 import {
   REPEAT_CEILING,
   boughtSeedAndSowedNothingCheck,
+  dayTaskStartedCheck,
   countPlanRefusals,
   longestRepeatStreak,
   planReadingCheck,
   planRefusalCheck,
   ranOutOfSeedCheck,
+  readDayReports,
   readToolLoop,
 } from "./check-live-run-tool-loop.mjs";
 
@@ -309,4 +311,54 @@ test("a day that bought nothing is the other question's, and an achieved day is 
     "not_measured",
   );
   assert.equal(boughtSeedAndSowedNothingCheck(null).status, "not_measured");
+});
+
+test("the structured action list beats the prose when the prose has no attempted clause", () => {
+  // MEASURED `multiplayer-loop-8767855b` day 1: `actions: [till_soil, plant_seed, …]` and a purpose detail carrying only
+  // the count and the ledger - so a reader that parsed the prose called a 53-tilled, 48-sown day "never begun".
+  const root = mkdtempSync(join(tmpdir(), "tool-loop-actions-"));
+  try {
+    mkdirSync(join(root, "trace"), { recursive: true });
+    const report = {
+      type: "day_report",
+      atMs: 1,
+      payload: {
+        dayOf: 1,
+        accepted: false,
+        expectedActions: ["till_soil", "plant_seed", "fish_here"],
+        actions: ["till_soil", "plant_seed"],
+        purpose: { taskId: "clear_and_plant_long_patch", detail: "48/60 tiles in the window tilled and sown (sown 48, tilled 53 …)" },
+      },
+    };
+    writeFileSync(join(root, "trace", "timeline.jsonl"), `${JSON.stringify(report)}\n`);
+    const [read] = readDayReports(root);
+    assert.deepEqual([...read.attempted], ["till_soil", "plant_seed"]);
+    assert.deepEqual([...read.neverAttempted], ["fish_here"], "never attempted is expected minus taken, not a prose clause");
+    assert.equal(dayTaskStartedCheck([read]).status, "passed", "the task was begun: two of its actions reached the world");
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test("a report with no actions array still reads its prose", () => {
+  const root = mkdtempSync(join(tmpdir(), "tool-loop-prose-"));
+  try {
+    mkdirSync(join(root, "trace"), { recursive: true });
+    const report = {
+      type: "day_report",
+      atMs: 1,
+      payload: {
+        dayOf: 2,
+        accepted: false,
+        expectedActions: ["fish_here"],
+        purpose: { taskId: "a_fish_from_the_water", detail: "attempted move_to_tile, water_crop · never attempted fish_here" },
+      },
+    };
+    writeFileSync(join(root, "trace", "timeline.jsonl"), `${JSON.stringify(report)}\n`);
+    const [read] = readDayReports(root);
+    assert.deepEqual([...read.attempted], ["move_to_tile", "water_crop"]);
+    assert.deepEqual([...read.neverAttempted], ["fish_here"]);
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
 });

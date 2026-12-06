@@ -322,6 +322,14 @@ export function readDayReports(runDir) {
       .split("\u00b7")
       .map((part) => part.trim())
       .find((part) => part.startsWith("never attempted "));
+    // THE STRUCTURED LIST WINS. MEASURED `multiplayer-loop-8767855b` day 1: the report carried
+    // `actions: [till_soil, plant_seed, …]` and a purpose detail with no "attempted" clause at all, so a reader that parsed
+    // only the prose answered "never begun 1" about a day that tilled 53 tiles and sowed 48 of them. One fact, two spellings
+    // - and the array is what the report computed, while the prose is a rendering that legitimately drops clauses when there
+    // are limits to name.
+    const structured = Array.isArray(event.payload?.actions)
+      ? event.payload.actions.filter((name) => typeof name === "string")
+      : null;
     const listed = (part) =>
       part === undefined
         ? []
@@ -336,8 +344,14 @@ export function readDayReports(runDir) {
         taskId: event.payload?.purpose?.taskId ?? event.payload?.taskId ?? null,
         accepted: event.payload?.accepted,
         expected: Object.freeze(Array.isArray(event.payload?.expectedActions) ? event.payload.expectedActions : []),
-        attempted: Object.freeze(listed(attempt)),
-        neverAttempted: Object.freeze(listed(never)),
+        attempted: Object.freeze(structured ?? listed(attempt)),
+        neverAttempted: Object.freeze(
+          structured === null
+            ? listed(never)
+            : (event.payload?.expectedActions ?? []).filter(
+                (name) => typeof name === "string" && !structured.includes(name),
+              ),
+        ),
         // THE DAY'S OWN SEED ARITHMETIC, because "she ran out of seeds and stayed home" is a fact the report already
         // carries and no gate read: `73b4a9ec` day 1 printed `sown 25 / tilled 60`, `left=0` on both ledgers and
         // `tilled_not_sown:35`, and nothing anywhere asked whether she bought more.
