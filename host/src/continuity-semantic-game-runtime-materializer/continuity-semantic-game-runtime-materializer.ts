@@ -1,4 +1,5 @@
 import { dirname, join } from "node:path";
+import { assertNever } from "../assert-never.js";
 import { defineTool, type ToolDefinition } from "@earendil-works/pi-coding-agent";
 import { Type } from "typebox";
 import {
@@ -17,6 +18,7 @@ import {
   type CompiledPlan,
   compilePlanScript,
   legalPlanActionIds,
+  describeEmptyPlanHint,
   lookaheadIneligibility,
   MAX_PLAN_NODES,
   PLAN_SELF_WAIT_BUDGET_MS,
@@ -170,7 +172,7 @@ const activeSubmittedProgramIds = new Set<string>();
  * </p>
  */
 const watchBailouts = new Map<string, PlanBailout>();
-let nextLocalProgramStopEpoch = 1;
+let nextLocalProgramStopEpoch = Math.max(1, Date.now());
 /** The program's readers and cancel control: they answer only for a program a submission recorded. */
 const programReaderToolNames = Object.freeze([
   "stardew_action_program_status",
@@ -1924,6 +1926,9 @@ function planRefusalResponse(
     // nothing about what the loop had looked at, so her note reads "maybe snapshot has none of those arrays?" - a guess
     // the compiler had already answered.
     ...(compiled.snapshotReads === undefined ? {} : { snapshotReads: compiled.snapshotReads }),
+    // AND, WHEN THE READS HAD ENTRIES, SAY WHAT THAT MEANS. Measured `multiplayer-loop-73b4a9ec`: eight refusals for adding no
+    // node, every one after reading collections that were NOT empty - so the guard was false, not the world.
+    ...(describeEmptyPlanHint(compiled.snapshotReads) === null ? {} : { hint: describeEmptyPlanHint(compiled.snapshotReads) }),
     ...(compiled.reasonCode.startsWith("plan_script_unknown_action:")
       ? { legalActionIds: legalPlanActionIds(actions) }
       : {}),
@@ -2598,6 +2603,8 @@ function projectBodyNodeAdmissionResult(
       return Object.freeze({ ...challenge, result: "rejected", code: result.code });
     case "unavailable":
       return Object.freeze({ ...challenge, result: "unavailable", code: result.code });
+    default:
+      return assertNever(result);
   }
 }
 

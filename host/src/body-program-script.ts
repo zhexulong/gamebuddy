@@ -2260,6 +2260,34 @@ function planSnapshotReads(state: PlanScriptState): PlanSnapshotReads {
   });
 }
 
+/**
+ * The sentence an empty plan owes her when it read collections that were NOT empty.
+ *
+ * <p>
+ * `plan_script_empty_no_builder_call` with `weedTargets[16]` in hand means the loop was there and its GUARD was false - a
+ * different mistake from "the world had nothing", and the two arrived as one code. Measured `multiplayer-loop-73b4a9ec`: eight
+ * refusals for adding no node, every one of them after reading collections with entries in them.
+ * </p>
+ *
+ * <p>
+ * It names the fields to compare rather than guessing which predicate failed, because the compiler does not record the
+ * guard's own evaluation - and a sentence that guessed would be the same defect one layer up.
+ * </p>
+ */
+export function describeEmptyPlanHint(reads: PlanSnapshotReads | undefined): string | null {
+  if (reads === undefined) return null;
+  const populated = reads.collections.filter((entry) => !entry.endsWith("[0]"));
+  const empty = reads.emptyReadings ?? [];
+  if (populated.length === 0) return null;
+  return (
+    `you composed no step, and ${populated.join(", ")} each came back with entries — so the loop ran and its guard said ` +
+    `false rather than the world being empty${empty.length === 0 ? "" : ` (${empty.join(", ")} really were empty)`}. ` +
+    `Compare the field names on the sample entry with the ones your guard tests` +
+    `${reads.sample === undefined ? "" : `: ${reads.sample}`}` +
+    `.`
+  );
+}
+
 /** One real reading spelled `<name>[0]=<json>`, cut at `MAX_REPORTED_PLAN_SAMPLE_CHARS` when the entry is longer. */
 function planSampleText(name: string, entry: unknown): string {
   const text = JSON.stringify(entry) ?? String(entry);

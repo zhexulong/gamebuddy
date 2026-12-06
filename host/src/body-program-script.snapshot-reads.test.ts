@@ -4,6 +4,7 @@ import test from "node:test";
 import {
   type CompiledPlan,
   compilePlanScript,
+  describeEmptyPlanHint,
   MAX_REPORTED_PLAN_SAMPLE_CHARS,
   planActionsFromRegistrations,
 } from "./body-program-script.js";
@@ -273,4 +274,28 @@ test("a_script_that_guarded_on_an_empty_list_is_told_the_list_was_empty", () => 
   );
   const readsOfNotEmpty = readsOf(notEmpty);
   assert.equal(readsOfNotEmpty?.emptyReadings, undefined, "no empty reading, no claim about one");
+});
+
+test("an_empty_plan_that_read_populated_collections_says_the_guard_was_false", () => {
+  // `multiplayer-loop-73b4a9ec`: eight refusals for adding no node, every one after reading `weedTargets[16]` and friends -
+  // so the loop ran and its guard said false. That is a different mistake from "the world had nothing", and both arrived as
+  // one code. The sentence names the fields to compare; it does not guess which predicate failed, because the compiler does
+  // not record that and a guess would be the same defect one layer up.
+  const populated = describeEmptyPlanHint({
+    collections: ["weedTargets[16]", "grassTargets[8]", "debrisTargets[0]"],
+    collectionsCount: 3,
+    emptyReadings: ["debrisTargets"],
+    sample: 'weedTargets[0]={"x":47,"y":14,"kind":"weed"}',
+  });
+  assert.ok(populated !== null);
+  assert.match(populated, /weedTargets\[16\], grassTargets\[8\]/u, "it names the collections that HAD entries");
+  assert.doesNotMatch(populated, /debrisTargets\[0\]/u, "and not the empty one as if it were evidence");
+  assert.match(populated, /\(debrisTargets really were empty\)/u, "it still says which ones were empty");
+  assert.match(populated, /Compare the field names on the sample entry/u, "and what to do about it");
+  // Every read empty: the world really had nothing, so there is no guard diagnosis to make.
+  assert.equal(
+    describeEmptyPlanHint({ collections: ["debrisTargets[0]"], collectionsCount: 1, emptyReadings: ["debrisTargets"] }),
+    null,
+  );
+  assert.equal(describeEmptyPlanHint(undefined), null, "no reads at all is not a reading about a guard");
 });
