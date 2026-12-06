@@ -8,6 +8,7 @@ using Xunit;
 
 namespace GameBuddy.Stardew.Core.Tests;
 
+[Collection(TimingCases.Name)]
 public sealed class BodyProgramAuthorityTests
 {
     [Theory]
@@ -2113,7 +2114,53 @@ public sealed class BodyProgramAuthorityTests
         }, Array.Empty<string>(), Bindings()),
     });
 
-     private static BodyProgramActionCatalog ArrivalCatalog() => new(7, new[]
+     [Fact]
+    public void ARefDestinationArrivalIsAcceptedAndSurvivesTheJournal()
+    {
+        // THE SEAM THAT SPLIT. The executor refused to emit an arrival for a `ref` selector while this Authority required
+        // one, and each side's own test was green about its half (`Navigate_RefSelectorWithoutLabel_FailsClosedNoFact` on
+        // the left, `JournalPersistenceRoundTripsValidArrivalWithNullContextLabel` on the right). In the world that was
+        // `terminal_rejected_by_authority` on a completed walk. This is the right half asserting that the shape the executor
+        // now produces is the shape this journal accepts and keeps.
+        BodyProgramActionCatalog catalog = ArrivalCatalog();
+        var store = new MemoryStore();
+        OpenBodyProgramJournalAuthority authority = Open(store, catalog: catalog);
+        authority.Submit(ArrivalProgram()).Code.Should().Be(BodyProgramSubmitCode.Accepted);
+        NodeAdmissionChallenge challenge = authority.TryCreateAdmissionChallenge("program").Value!;
+        HostAdmissionGrant grant = authority.TryConsumeHostGrant(Grant(challenge)).Value!;
+        authority.TryBeginNativeDispatch(grant, Execution(grant)).IsSuccess.Should().BeTrue();
+
+        var refFact = new RuntimeFact(grant.ProgramId, grant.NodeId, grant.NodeAttempt, "arrival",
+            new Dictionary<string, BodyProgramCanonicalValue>(StringComparer.Ordinal)
+            {
+                ["arrival"] = new(BodyProgramArgumentKind.DestinationArrival, null, null,
+                    new BodyProgramDestinationArrival("destination_arrived",
+                        new BodyProgramArrivalDestination(null, null, "dr1_AAAAAAAAAAAAAAAAAAAAAA"))),
+            });
+
+        authority.TryComplete(grant, TerminalSuccess(grant, refFact)).IsSuccess.Should().BeTrue(
+            "a walk to a ref is a walk that arrived; the arrival must not be refused for naming the other arm");
+
+        OpenBodyProgramJournalAuthority reopened = Open(store, catalog: catalog);
+        reopened.OpenStatus.Should().Be(BodyProgramJournalOpenStatus.Opened);
+        reopened.Snapshot.Programs.Single().Facts.Single().Values["arrival"].Arrival!.Destination.Ref
+            .Should().Be("dr1_AAAAAAAAAAAAAAAAAAAAAA");
+        reopened.Snapshot.Programs.Single().Facts.Single().Values["arrival"].Arrival!.Destination.Label
+            .Should().BeNull();
+    }
+
+    [Fact]
+    public void AnArrivalNamingBothALabelAndARefIsRefused()
+    {
+        // The other half of the same rule: one destination, one name. A writer that emitted both would leave a reader
+        // choosing which is true, and the journal's job is to keep facts that have one meaning.
+        BodyProgramValidation.IsValidArrival(new BodyProgramDestinationArrival("destination_arrived",
+            new BodyProgramArrivalDestination("Town", null, "dr1_AAAAAAAAAAAAAAAAAAAAAA"))).Should().BeFalse();
+        BodyProgramValidation.IsValidArrival(new BodyProgramDestinationArrival("destination_arrived",
+            new BodyProgramArrivalDestination(null, null, null))).Should().BeFalse();
+    }
+
+    private static BodyProgramActionCatalog ArrivalCatalog() => new(7, new[]
     {
         new BodyProgramActionDescriptor("move_to_tile", 1, new[] { new BodyProgramArgumentDescriptor("tile", BodyProgramArgumentKind.Integer) }, new[] { new BodyProgramFactDescriptor("arrival", BodyProgramArgumentKind.DestinationArrival) }, new[] { new BodyProgramResourceTemplateClaim("actor", BodyProgramResourceTemplateValue.ScopePlayer) }),
     });
