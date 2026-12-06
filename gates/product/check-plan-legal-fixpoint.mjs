@@ -121,8 +121,10 @@ import { registerHooks } from "node:module";
 import path from "node:path";
 import process from "node:process";
 import { fileURLToPath, pathToFileURL } from "node:url";
+import { loadHostTypeScript } from "../../tools/lib/gate-preamble.mjs";
 
 const REPOSITORY_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../..");
+const hostTypeScript = loadHostTypeScript(REPOSITORY_ROOT);
 
 export const GATE = "plan_legal_fixpoint/v1";
 
@@ -438,9 +440,24 @@ export function remediesNamedIn(reasonCode) {
   return Object.freeze([...new Set(named)]);
 }
 
-/** How many builder calls a script the gate itself wrote makes: one per `builder.<id>(`. */
+/** How many builder calls a script the gate itself wrote makes: one per `builder.<id>(` in the TS AST. */
 export function callsIn(script) {
-  return [...String(script).matchAll(/builder\.[a-z0-9_]+\(/gu)].length;
+  const source = String(script);
+  const sf = hostTypeScript.createSourceFile("plan.ts", source, hostTypeScript.ScriptTarget.Latest, true);
+  let count = 0;
+  const visit = (node) => {
+    if (
+      hostTypeScript.isCallExpression(node) &&
+      hostTypeScript.isPropertyAccessExpression(node.expression) &&
+      hostTypeScript.isIdentifier(node.expression.expression) &&
+      node.expression.expression.text === "builder"
+    ) {
+      count += 1;
+    }
+    hostTypeScript.forEachChild(node, visit);
+  };
+  visit(sf);
+  return count;
 }
 
 /**

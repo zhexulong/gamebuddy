@@ -52,6 +52,7 @@ import { readFileSync } from "node:fs";
 import path from "node:path";
 import process from "node:process";
 import { fileURLToPath } from "node:url";
+import { blankCommentsAndStrings, withoutComments } from "../../tools/lib/gate-preamble.mjs";
 
 import {
   DESCRIPTOR_PROJECTION_VOCABULARY,
@@ -89,36 +90,14 @@ const OBSERVATION_POSTCONDITION = "observation_complete";
 
 /** Inner text between the first `open` and its matching `close`, starting at `from`. */
 function bracketBody(source, open, close, from = 0) {
-  const start = source.indexOf(open, from);
+  const blanked = blankCommentsAndStrings(source);
+  const start = blanked.indexOf(open, from);
   if (start < 0) return null;
   let depth = 0;
-  for (let index = start; index < source.length; index += 1) {
-    const char = source[index];
-    // Comments outrank quotes. A doc comment's apostrophe ("the holder's PHASE")
-    // otherwise opens a phantom string literal that swallows the closing brace,
-    // so a balanced type reads as `decision_closure_type_unbalanced`. Skipping
-    // comments first is safe: a quote inside one never reaches the quote branch.
-    if (char === "/" && source[index + 1] === "/") {
-      const newline = source.indexOf("\n", index);
-      index = newline < 0 ? source.length : newline;
-      continue;
-    }
-    if (char === "/" && source[index + 1] === "*") {
-      const terminator = source.indexOf("*/", index + 2);
-      index = terminator < 0 ? source.length : terminator + 1;
-      continue;
-    }
-    if (char === '"' || char === "'" || char === "`") {
-      const quote = char;
-      index += 1;
-      while (index < source.length && source[index] !== quote) {
-        if (source[index] === "\\") index += 1;
-        index += 1;
-      }
-      continue;
-    }
-    if (char === open) depth += 1;
-    else if (char === close) {
+  for (let index = start; index < blanked.length; index += 1) {
+    const ch = blanked[index];
+    if (ch === open) depth += 1;
+    else if (ch === close) {
       depth -= 1;
       if (depth === 0) return source.slice(start + 1, index);
     }
@@ -226,7 +205,8 @@ function registeredFacts(actions) {
 // ---------------------------------------------------------------------------
 
 function readSource(relativePath, root, overrides) {
-  return overrides[relativePath] ?? readFileSync(path.join(root, relativePath), "utf8");
+  const raw = overrides[relativePath] ?? readFileSync(path.join(root, relativePath), "utf8");
+  return /\.(?:cs|ts|tsx|js|jsx|mjs)$/u.test(relativePath) ? withoutComments(raw) : raw;
 }
 
 function finding(assertion, identity, code, detail) {

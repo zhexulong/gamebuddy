@@ -178,7 +178,11 @@ function artifactEntries(path) {
   const text = readFileSync(path, "utf8").trim();
   if (text === "") return [];
   if (path.endsWith(".jsonl") || path.endsWith(".ndjson"))
-    return text.split(/\r\n|\r|\n/u).flatMap((line) => (line.trim() === "" ? [] : [JSON.parse(line)]));
+    return text
+      .replaceAll("\r\n", "\n")
+      .replaceAll("\r", "\n")
+      .split("\n")
+      .flatMap((line) => (line.trim() === "" ? [] : [JSON.parse(line)]));
   return [JSON.parse(text)];
 }
 

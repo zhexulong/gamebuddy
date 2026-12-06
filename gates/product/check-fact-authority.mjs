@@ -105,6 +105,9 @@ export const gateDeclaration = {
 import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { dirname, join, relative, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
+import { blankCommentsAndStrings, braceEnd, withoutComments } from "../../tools/lib/gate-preamble.mjs";
+
+const readCode = (filePath) => withoutComments(readFileSync(filePath, "utf8"));
 
 const GATE_ID = "fact-authority";
 const WIRE_PATH = "protocol/bridge-v1.schema.json";
@@ -525,7 +528,7 @@ function readModEmitters() {
   const categoryArms = new Map();
   let idleSite = null;
   for (const file of files) {
-    const text = readFileSync(join(ROOT, file), "utf8");
+    const text = readCode(join(ROOT, file));
     for (const match of text.matchAll(/\.transition\(\s*ExecutionState\.(\w+)\s*,\s*"([a-z0-9_]+)"/gu))
       transitions.push({ state: match[1], reason: match[2], file, line: lineOf(text, match.index) });
     for (const match of text.matchAll(/AddPublicTrace\(\s*"([a-z0-9_]+)"/gu))
@@ -533,7 +536,7 @@ function readModEmitters() {
   }
   const managerPath = join(ROOT, EXECUTION_MANAGER);
   if (existsSync(managerPath)) {
-    const text = readFileSync(managerPath, "utf8");
+    const text = readCode(managerPath);
     const switchAt = text.indexOf("string? category = receipt.State switch");
     if (switchAt >= 0) {
       const block = text.slice(switchAt, text.indexOf("};", switchAt));
@@ -558,7 +561,7 @@ function readModEmitters() {
 function readNonTerminalStates() {
   const path = join(ROOT, EXECUTION_STATES);
   if (!existsSync(path)) blocked(`${EXECUTION_STATES} does not exist`);
-  const text = readFileSync(path, "utf8");
+  const text = readCode(path);
   const expression = /state is not \(([^)]*)\)/u.exec(text);
   if (expression === null) blocked(`${EXECUTION_STATES} no longer states which states are terminal`);
   const names = [...expression[1].matchAll(/ExecutionState\.(\w+)/gu)].map((match) => match[1]);
@@ -571,7 +574,7 @@ function readHostKinds() {
   const files = walkProductionFiles("host/src", (name) => name.endsWith(".ts") && !name.includes(".test."));
   const mintedKinds = [];
   for (const file of files) {
-    const text = readFileSync(join(ROOT, file), "utf8");
+    const text = readCode(join(ROOT, file));
     for (const match of text.matchAll(/_SEMANTIC_KIND\s*=\s*"([a-z0-9_]+)"/gu)) mintedKinds.push(match[1]);
   }
   return { mintedKinds: [...new Set(mintedKinds)].sort() };
@@ -612,7 +615,7 @@ function readSettlements() {
   const files = walkProductionFiles("host/src", (name) => name.endsWith(".ts") && !name.includes(".test."));
   const settlements = [];
   for (const file of files) {
-    const text = readFileSync(join(ROOT, file), "utf8");
+    const text = readCode(join(ROOT, file));
     for (const match of text.matchAll(/_SEMANTIC_KIND\s*=\s*"([a-z0-9_]+settled[a-z0-9_]*)"/gu)) {
       const kind = match[1];
       const boundName = /slice\(0,\s*(MAX_[A-Z0-9_]+)\)/u.exec(text)?.[1];
@@ -651,7 +654,7 @@ function readBoundValue(text, name) {
 function readInFlightSuppressors() {
   const path = join(ROOT, EVENT_PUMP);
   if (!existsSync(path)) blocked(`${EVENT_PUMP} does not exist`);
-  const text = readFileSync(path, "utf8");
+  const text = readCode(path);
   const tables = [];
   for (const name of ["IN_FLIGHT_RECEIPT_PROGRESS_STATES", "IN_FLIGHT_SEMANTIC_PROGRESS_KINDS"]) {
     const at = text.indexOf(`export const ${name}`);
@@ -675,7 +678,7 @@ function readInFlightSuppressors() {
 function readDeliveryAccount() {
   const path = join(ROOT, COMPANION_LOOP);
   if (!existsSync(path)) blocked(`${COMPANION_LOOP} does not exist`);
-  const text = readFileSync(path, "utf8");
+  const text = readCode(path);
   const at = text.indexOf("NATIVE_COMPANION_TURN_DELIVERY ${JSON.stringify(");
   if (at < 0) blocked(`${COMPANION_LOOP} no longer publishes a turn-delivery account`);
   const blockStart = text.indexOf("{", at);
@@ -739,7 +742,7 @@ function readReceiptStates() {
 function readHostHeldReceiptStates() {
   const path = join(ROOT, EVENT_PUMP);
   if (!existsSync(path)) blocked(`${EVENT_PUMP} does not exist`);
-  const text = readFileSync(path, "utf8");
+  const text = readCode(path);
   const at = text.indexOf("export const HELD_RECEIPT_PROGRESS_STATES");
   if (at < 0) blocked(`${EVENT_PUMP} no longer declares which receipt states it holds as progress`);
   const end = text.indexOf("});", at);
@@ -763,7 +766,7 @@ function readReceiptPublishSeam() {
   const terminalityLocals = new Set();
   const sites = [];
   for (const file of files) {
-    const text = readFileSync(join(ROOT, file), "utf8");
+    const text = readCode(join(ROOT, file));
     for (const match of text.matchAll(/(\w+)\s*=\s*[\w.?]*\.IsTerminal\(\)/gu))
       terminalityLocals.add(`${file}:${match[1]}`);
     for (const match of text.matchAll(/receiptPublished\??\.Invoke\(/gu))
@@ -808,7 +811,7 @@ function readTraceFold() {
   let text = "";
   let file = `${MOD_ROOT}/farmhandexecutioncontroller.cs`;
   for (const candidate of files) {
-    const body = readFileSync(join(ROOT, candidate), "utf8");
+    const body = readCode(join(ROOT, candidate));
     if (!body.includes("receiptPublished")) continue;
     text = body;
     file = candidate;
@@ -863,7 +866,7 @@ function readWithheldSteps() {
   let journaled = false;
   let seamGuarded = false;
   for (const file of files) {
-    const text = readFileSync(join(ROOT, file), "utf8");
+    const text = readCode(join(ROOT, file));
     if (/if\s*\(\s*settled\s*&&\s*publish\s*\)[\s\S]{0,120}?this\.receiptPublished\?\.Invoke\(/u.test(text))
       seamGuarded = true;
     if (/receipt\.ReasonCode,\s*receipt\.Revision,\s*receipt\.Evidence,/u.test(text)) journaled = true;
@@ -893,7 +896,7 @@ function readProgressConcepts() {
   const files = walkProductionFiles("host/src", (name) => /\.ts$|\.mts$/u.test(name));
   const concepts = new Map();
   for (const file of files) {
-    const text = readFileSync(join(ROOT, file), "utf8");
+    const text = readCode(join(ROOT, file));
     for (const match of text.matchAll(/(?:export\s+)?const\s+([A-Z0-9_]*PROGRESS[A-Z0-9_]*)\s*(?::[^=]*)?=/gu)) {
       const name = match[1];
       if (!concepts.has(name)) concepts.set(name, { name, production: [], test: [] });
@@ -929,7 +932,7 @@ function readFactListenerWrappers() {
   );
   const wrappers = [];
   for (const file of files) {
-    const text = readFileSync(join(ROOT, file), "utf8");
+    const text = readCode(join(ROOT, file));
     for (const match of text.matchAll(/for \(const \w+ of [^)]*[Ff]actListeners[^)]*\)/gu)) {
       const catchBody = listenerCatchAfter(text, match.index + match[0].length);
       // A dispatch with no enclosing `try` publishes no reason of its own: its throw belongs to whatever owns the
@@ -967,13 +970,8 @@ function skipStatement(text, index) {
 
 /** The text between a block's opening brace and its matching one. */
 function bracedBody(text, index) {
-  let depth = 1;
-  for (let cursor = index; cursor < text.length; cursor++) {
-    if (text[cursor] === "{") depth++;
-    else if (text[cursor] === "}") depth--;
-    if (depth === 0) return text.slice(index, cursor);
-  }
-  return text.slice(index);
+  const end = braceEnd(blankCommentsAndStrings(text), index - 1);
+  return end === -1 ? text.slice(index) : text.slice(index, end - 1);
 }
 
 /** The reason code a wrapper's catch hands to `close`/`disconnect`, as far as it names one. */

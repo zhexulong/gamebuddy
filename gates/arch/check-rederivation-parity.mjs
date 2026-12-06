@@ -51,6 +51,7 @@ export const gateDeclaration = {
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { join, relative, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
+import { blankCommentsAndStrings, braceEnd } from "../../tools/lib/gate-preamble.mjs";
 import { repositoryRoot } from "../../tools/lib/repository-root.mjs";
 
 const ROOT = repositoryRoot(import.meta.url);
@@ -66,48 +67,10 @@ const toPosix = (path) => path.split(sep).join("/");
 /**
  * The source with its comments AND string/char literals blanked, newlines and lengths kept.
  *
- * Both halves matter. A docblock that says "the engine's `GetChance` is called here" is not a call, and a test that
- * asserts `Should().Contain("this.tilesAffected(")` is reading a source text, not driving the engine - the tree has
- * several of those (`ScytheSweepTests` pins `DoDamage(` that way), so accepting a string match would let a pin stand in
- * for a parity test.
+ * Delegated to `tools/lib/gate-preamble.mjs#blankCommentsAndStrings`.
  */
 export function blankNonCode(source) {
-  const out = source.split("");
-  const length = source.length;
-  const blank = (from, to) => {
-    for (let index = from; index < to && index < length; index += 1) if (out[index] !== "\n") out[index] = " ";
-  };
-  let index = 0;
-  while (index < length) {
-    const here = source[index];
-    const next = source[index + 1];
-    if (here === "/" && next === "/") {
-      const end = source.indexOf("\n", index);
-      const stop = end === -1 ? length : end;
-      blank(index, stop);
-      index = stop;
-      continue;
-    }
-    if (here === "/" && next === "*") {
-      const end = source.indexOf("*/", index + 2);
-      const stop = end === -1 ? length : end + 2;
-      blank(index, stop);
-      index = stop;
-      continue;
-    }
-    if (here === '"' || here === "'" || here === "`") {
-      let cursor = index + 1;
-      while (cursor < length && source[cursor] !== here) {
-        if (source[cursor] === "\\" && here !== "`") cursor += 1;
-        cursor += 1;
-      }
-      blank(index + 1, Math.min(cursor, length));
-      index = cursor + 1;
-      continue;
-    }
-    index += 1;
-  }
-  return out.join("");
+  return blankCommentsAndStrings(source);
 }
 
 const lineOf = (source, offset) => source.slice(0, offset).split("\n").length;
@@ -212,15 +175,8 @@ export function enclosingMember(source, offset) {
 }
 
 function matchingBrace(source, open) {
-  let depth = 0;
-  for (let index = open; index < source.length; index += 1) {
-    if (source[index] === "{") depth += 1;
-    else if (source[index] === "}") {
-      depth -= 1;
-      if (depth === 0) return index;
-    }
-  }
-  return -1;
+  const end = braceEnd(source, open);
+  return end === -1 ? -1 : end - 1;
 }
 
 /** The expressions assigned to `name` in this file, plus - when it is a parameter - what its callers pass for it. */
