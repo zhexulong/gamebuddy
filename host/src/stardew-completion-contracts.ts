@@ -431,6 +431,12 @@ function hasWaterAlreadySatisfiedEvidence(detail: string, settledBy: string): bo
       hasTileEvidenceValue(evidence.target) &&
       evidence.before_watered === "true" &&
       evidence.settled_by === settledBy,
+    // THE TWO FIELDS THE PRODUCER WRITES BESIDE THE ONES IT IS GRADED ON. Measured `b0d2d714` day 1: fourteen
+    // `crop_already_watered` successes were refused as `succeeded_receipt_without_its_own_postcondition` although every
+    // graded field was right, because the settlement also prints the engine read (`engine_flag:hoedirt=iswatered`) and the
+    // family (`chore=cropTargets`) and an undeclared field makes `declaredCompletionEvidence` refuse the receipt. They are
+    // evidence a reader can see, not the warrant, so they are declared optional rather than required.
+    ["engine_read", "chore"],
   );
 }
 

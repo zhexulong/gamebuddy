@@ -182,7 +182,7 @@ internal sealed partial class ExecutionManager
                         // TWO FACTS, TWO FIELDS: the settlement prints the declaration's warrant (`settled_by=consumes:…`,
                         // appended by the helper) and beside it the engine read that made this tile the answer, so a reader
                         // of the receipt can still see the reading rather than only the claim.
-                        $"location={location.NameOrUniqueName};target={targetX},{targetY};before_watered=true;{settledBy}",
+                        $"location={location.NameOrUniqueName};target={targetX},{targetY};before_watered=true;engine_read={settledBy}",
                         new TileTargetRefusal("water_crop_settlement_undeclared", $"tile={targetX},{targetY}"));
                 return DescribeEmptyWateringCanRefusal() is { } emptyCan
                     ? TileTargetGate.Refused(emptyCan)

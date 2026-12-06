@@ -2856,6 +2856,26 @@ test("round11: a crop that already held the water outcome is complete, not refus
   }
 });
 
+test("a settlement that also prints the engine read and its family is still its own postcondition", () => {
+  // THE LIVE SHAPE, copied from `b0d2d714` day 1 rather than written by hand: the fixture above carried only the four
+  // graded fields, so it passed while every real receipt was refused. The producer writes the engine read and the family
+  // beside them, and an undeclared field makes `declaredCompletionEvidence` refuse the receipt - fourteen real successes
+  // were filed as `succeeded_receipt_without_its_own_postcondition`.
+  for (const settlement of WATER_SETTLEMENTS) {
+    const detail =
+      `location=Farm;target=44,19;before_watered=true;engine_read=engine_flag:hoedirt=iswatered;settled_by=${settlement.settledBy};chore=cropTargets`;
+    assert.deepEqual(
+      judgeStardewCompletionEvidence("water_crop", {
+        state: "succeeded",
+        reasonCode: settlement.reasonCode,
+        evidence: { detail },
+      }),
+      { accepted: true, refusal: null },
+      `${settlement.reasonCode} carries the producer's own two extra fields: ${detail}`,
+    );
+  }
+});
+
 test("round11: the same terminal with the wrong engine flag is refused, so the settlement is not a rubber stamp", () => {
   // THE NEGATIVE HALF. Without it, `crop_already_watered` would accept a receipt that proves nothing about the tile, and
   // the settlement would become a code the Mod can claim without reading the engine.
