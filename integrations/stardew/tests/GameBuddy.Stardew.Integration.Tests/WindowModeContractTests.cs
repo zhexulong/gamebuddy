@@ -193,10 +193,12 @@ public sealed class WindowModeContractTests
     {
         string source = RepositorySource("WindowModeManagement.cs");
 
-        source.Should().Contain("\"Draw\"", "the public draw entry is the first half");
-        source.Should().Contain("\"_draw\"", "and the internal one draws the render target the public half resolves");
-        source.Should().Contain("\"renderScreenBuffer\"",
-            "the buffer present is the third; skipping only the first two still pays for it");
+        // THE MEMBER IS NAMED AS THE ENGINE DECLARES IT: `nameof` is checked by the compiler, so a rename in the reference
+        // assembly breaks this test instead of leaving a string that still matches nothing.
+        source.Should().Contain("\"Draw\"", "the public draw entry is the first half (Game1.Draw)");
+        source.Should().Contain("_draw", "and the internal one draws the render target the public half resolves (Game1._draw)");
+        source.Should().Contain("renderScreenBuffer",
+            "the buffer present is the third; skipping only the first two still pays for it (Game1.renderScreenBuffer)");
         source.Should().Contain("SkipSplitScreenDrawPrefix", "a split-screen instance draws through its own entry");
         source.Should().Contain("continuing with full rendering",
             "and a patch that cannot be resolved says so instead of pretending the suppression is on");

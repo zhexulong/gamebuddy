@@ -49,10 +49,31 @@ test("a patched engine member no test names is a silent absence waiting to happe
 test("the same patch, named by a test, reads clean", () => {
   const root = fixture(
     { "Entry.cs": PATCH },
-    { "EntryTests.cs": "[Fact] public void TheDraftComesBackThroughActivate() { /* ChatBox.activate */ }" },
+    {
+      "EntryTests.cs": [
+        "[Fact]",
+        "public void TheDraftComesBackThroughActivate()",
+        "{",
+        '    File.ReadAllText(path).Should().Contain("ChatBox.activate");',
+        "}",
+      ].join("\n"),
+    },
   );
   try {
     assert.deepEqual(check(root).findings, []);
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test("a comment that names the member covers nothing, because a sentence is not a test", () => {
+  const root = fixture(
+    { "Entry.cs": PATCH },
+    { "EntryTests.cs": "[Fact] public void Mentioned() { /* ChatBox.activate */ }" },
+  );
+  try {
+    const { findings } = check(root);
+    assert.equal(findings.length, 1, `a comment must not satisfy the gate: ${JSON.stringify(findings)}`);
   } finally {
     rmSync(root, { recursive: true, force: true });
   }

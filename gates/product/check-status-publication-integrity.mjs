@@ -49,7 +49,10 @@ const HOST_SOURCE = join(MEASURED_ROOT, "host", "src");
 /** A callee whose job is to tell someone what state something is in. */
 const PUBLISHER = /^#?(?:publish|deliver|announce|present)/u;
 /** …and specifically about the companion's own status and lifecycle, which is what a player reads. */
-const STATUS_PUBLISHER = /^#?(?:publish|announce)(?:Companion)?(?:Status|Stop|RunTermination|ProviderFailure|ProviderWait)/u;
+const STATUS_PUBLISHER =
+  /^#?(?:publish|announce|deliver|present|settle|emit|push)(?:Companion)?(?:Status|State|Stop|RunTermination|ProviderFailure|ProviderWait)/u;
+/** A write to a state field is the same claim as a call: the two spellings of "this is her state now". */
+const STATE_FIELD_WRITE = /^#?\w*(?:Status|State|Lifecycle)$/u;
 
 function typescriptFiles(directory) {
   const found = [];
@@ -89,6 +92,17 @@ export function check(root) {
           if (typescript.isTryStatement(inner) && inner.finallyBlock !== undefined) {
             examinedFinallyBlocks += 1;
             const inspect = (branch) => {
+              // A STATE FIELD WRITTEN HERE IS THE SAME CLAIM IN THE OTHER SPELLING: a `finally` that assigns
+              // `#companionStatus = "idle"` says "this is her state now" without knowing whether the try threw.
+              if (typescript.isBinaryExpression(branch) && typescript.isPropertyAccessExpression(branch.left)) {
+                const field = branch.left.name.getText(sourceFile);
+                if (STATE_FIELD_WRITE.test(field)) {
+                  const line = sourceFile.getLineAndCharacterOfPosition(branch.getStart(sourceFile)).line + 1;
+                  findings.push(
+                    `${relative(root, path).replaceAll("\\", "/")}:${String(line)}: ${owner} writes ${field} from a finally`,
+                  );
+                }
+              }
               if (typescript.isCallExpression(branch) && typescript.isPropertyAccessExpression(branch.expression)) {
                 const callee = branch.expression.name.getText(sourceFile);
                 if (PUBLISHER.test(callee) && STATUS_PUBLISHER.test(callee)) {

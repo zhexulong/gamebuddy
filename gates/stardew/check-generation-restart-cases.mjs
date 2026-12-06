@@ -103,11 +103,20 @@ export function check(root) {
   const blocks = source.split(/\[(?:Fact|Theory)\]/u);
     for (const block of blocks.slice(1)) testCases.push({ path, block });
   }
-  const hasRestartCase = testCases.some(({ block }) => CLOCK.test(block) && APPLIES_A_FRAME.test(block));
-  if (floors.length > 0 && !hasRestartCase) {
-    findings.push(
-      `a generation floor (${floors.join(", ")}) has no restart case: no test feeds a frame whose generation comes from a clock`,
+  // PER FLOOR, not once for the repository: MEASURED BY REVIEW 2026-12-06 - one restart case anywhere satisfied the whole
+  // tree, so a second `*GenerationFloor` added tomorrow would never be asked for its own. A floor's case must also NAME the
+  // type that owns it, so the case has to be about THIS receiver.
+  for (const floor of floors) {
+    const [relativePath, field] = floor.split(":");
+    const owner = /([A-Za-z0-9_]+)\.cs$/u.exec(relativePath ?? "")?.[1] ?? "";
+    const named = testCases.some(
+      ({ block }) => CLOCK.test(block) && APPLIES_A_FRAME.test(block) && (block.includes(field) || (owner !== "" && block.includes(owner))),
     );
+    if (!named) {
+      findings.push(
+        `a generation floor (${floor}) has no restart case: no test feeds a frame whose generation comes from a clock into ${owner}`,
+      );
+    }
   }
 
   return { findings, examined: { productionFiles: productionFiles.length, testFiles: testFiles.length, testCases: testCases.length, floors: floors.length }, floors };

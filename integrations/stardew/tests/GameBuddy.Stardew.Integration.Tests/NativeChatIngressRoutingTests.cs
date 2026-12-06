@@ -256,12 +256,15 @@ public sealed class NativeChatIngressRoutingTests
             "both ways the AI client can fail to hand a line on (no authenticated bridge, no room on the pipe) answer the player");
 
         string send = MethodBody(modEntry, "private string? PublishNativeChat(");
-        send.Should().Contain("this.pendingPlayerInput =", "the sender keeps the only copy of what the player wrote");
+        send.Should().Contain("this.pendingPlayerInputs.Enqueue(", "the sender keeps the only copy of what the player wrote");
+        send.Should().Contain("PendingPlayerInputLimit",
+            "and a bounded ring, so two quick lines are two sentences and not one that replaced the other");
         send.Should().Contain("message.ControlId", "and keys it on the identity the rejection will name");
 
         string handler = MethodBody(modEntry, "private void HandlePlayerControlRejection(");
         handler.Should().Contain("PlayerControlProtocol.IsValidRejection(rejection", "the frame is validated before it is believed");
-        handler.Should().Contain("pending.ControlId", "a rejection for another line must not restore this one");
+        handler.Should().Contain("candidate.ControlId", "a rejection for another line must not restore this one");
+        handler.Should().Contain("this.pendingPlayerInputs.Dequeue()", "and the matched line is retired by identity");
         handler.Should().Contain("this.refusedNativeChatDraft = pending.Text", "the sentence goes back where the player typed it");
         handler.Should().Contain("PlayerInteractionNotice.DeliveryUnavailable", "and the notice says it did not arrive");
     }
@@ -286,7 +289,7 @@ public sealed class NativeChatIngressRoutingTests
     {
         string modEntry = Code(ReadRepositoryFile(Path.Combine("integrations", "stardew", "ModEntry.cs")));
         modEntry.Should().Contain("AccessTools.Method(typeof(Multiplayer), \"processIncomingMessage\")",
-            "the dispatcher says whether a type-10 packet was seen at all");
+            "the dispatcher says whether a type-10 packet was seen at all (Multiplayer.processIncomingMessage)");
         modEntry.Should().Contain("\"receiveChatMessage\"",
             "and the handler says whether the line was taken; the two answers are different facts");
         modEntry.Should().Contain("NativeMultiplayerIncomingMessagePrefix",

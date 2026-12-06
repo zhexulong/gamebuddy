@@ -54,7 +54,24 @@ const LIFETIME_FIELD = /\b(?:private|internal)\s+(?:readonly\s+)?(?:long|int)\s+
  */
 // BOTH SPELLINGS: an initializer that is not a clock, and the declaration with NO initializer (which is zero, and is the
 // shape the defect actually had).
-const CROSS_PROCESS_GENERATION = /\bprivate\s+long\s+activeGeneration\s*(?:=\s*([^;]+))?;/u;
+const CROSS_PROCESS_GENERATION = /\bprivate\s+long\s+(\w*(?:[Gg]eneration|[Ee]poch)\w*)\s*(?:=\s*([^;]+))?;/gu;
+
+/**
+ * The source with its comments and string literals removed.
+ *
+ * <p>
+ * MEASURED BY REVIEW 2026-12-06: this gate matched `\.Tick(` over raw text, so a single comment (`// board.Tick(now)`) in any
+ * file satisfied "someone advances this machine" - and the same for the lifetime-field read count. A gate that a sentence can
+ * turn green is a gate that says nothing, which is why every reader here works on code rather than on prose.
+ * </p>
+ */
+function withoutComments(source) {
+  return source
+    .replace(/\/\*[\s\S]*?\*\//gu, " ")
+    .replace(/\/\/[^\n]*/gu, " ")
+    .replace(/"(?:[^"\\]|\\.)*"/gu, '""')
+    .replace(/'(?:[^'\\]|\\.)*'/gu, "''");
+}
 
 /** Every non-test, non-build source file the Mod compiles, under the tree being measured. */
 function sources(MOD_ROOT) {
@@ -75,7 +92,7 @@ function sources(MOD_ROOT) {
 export function check(root) {
   const MOD_ROOT = join(root, "integrations", "stardew");
   const files = sources(MOD_ROOT);
-  const bodies = new Map(files.map((path) => [path, readFileSync(path, "utf8")]));
+  const bodies = new Map(files.map((path) => [path, withoutComments(readFileSync(path, "utf8"))]));
 
   const findings = [];
   let examinedMachines = 0;
@@ -111,17 +128,30 @@ export function check(root) {
       // A lifetime that nothing reads is a timer nobody honours; the field itself is enough to say so, because the read is
       // always inside the same assembly.
       const [, field] = match;
-      const reads = source.split(field).length - 1;
-      if (reads < 2) findings.push(`${relativePath}: ${field} is declared and never read`);
+      // A READ, not an assignment: `this.expiresAtMs = x` can appear all day and honour nothing, so every mention is
+      // classified by what FOLLOWS it - a bare `=` (not `==`) is a write, the declaration is neither, everything else reads.
+      const mentions = [...source.matchAll(new RegExp(`\\b${field}\\b`, "gu"))];
+      const reads = mentions.filter((mention) => {
+        const after = source.slice((mention.index ?? 0) + field.length);
+        const next = after.replace(/^\s*/u, "")[0];
+        const declaration = source.slice(Math.max(0, (mention.index ?? 0) - 12), mention.index ?? 0);
+        if (/(long|int)\s+$/u.test(declaration)) return false;
+        return next !== "=" || after.replace(/^\s*/u, "").startsWith("==");
+      }).length;
+      if (reads === 0) findings.push(`${relativePath}: ${field} is declared and never read`);
     }
 
-    const crossing = CROSS_PROCESS_GENERATION.exec(source);
-    if (crossing !== null) {
-      const seed = crossing[1] ?? "0 (no initializer)";
+    // ONLY A COUNTER THAT IS INCREMENTED PER CONNECTION CROSSES A PROCESS BOUNDARY. A generation read back under a lock (a
+    // `connectedGeneration` mirror) or a per-session authentication counter is per-process by design, and saying so here is
+    // what keeps this check from becoming a list of names nobody maintains.
+    for (const crossing of source.matchAll(CROSS_PROCESS_GENERATION)) {
+      const [, field, initializer] = crossing;
+      if (!new RegExp(`Interlocked\\.Increment\\(\\s*ref\\s+this\\.${field}\\s*\\)`, "u").test(source)) continue;
+      const seed = initializer ?? "0 (no initializer)";
       if (!/(Now|Clock|Ticks|UtcNow|Stopwatch|Environment)/u.test(seed)) {
         findings.push(
-          `${relativePath}: activeGeneration is seeded from ${seed.trim()}, so a restarted ai_client numbers its first `
-            + "connection the same as the one the Player Host's floor already closed",
+          `${relativePath}: ${field} is incremented per connection and seeded from ${seed.trim()}, so a restarted `
+            + "ai_client numbers its first connection the same as the one the Player Host's floor already closed",
         );
       }
     }

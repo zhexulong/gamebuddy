@@ -176,12 +176,19 @@ public sealed partial class ModEntry : Mod
     /// </summary>
     private string? refusedNativeChatDraft;
 
-    /// <summary>The last played line this half handed to the pipe, kept only until the companion's client either accepts it</summary>
-    /// <remarks>
-    /// One slot, replaced by the next line and cleared by a matching rejection: the sentence a player needs back is always
-    /// the most recent one, and a queue here would replay older words under a newer refusal.
-    /// </remarks>
-    private PendingPlayerInput? pendingPlayerInput;
+    /// <summary>
+    /// The lines this half handed to the pipe, kept until the companion's client either takes them or refuses them.
+    ///
+    /// <para>
+    /// MEASURED BY REVIEW 2026-12-06: this was ONE slot, replaced by every new line - so a player who typed twice while the
+    /// bridge was reconnecting lost the first sentence and its notice when the first rejection arrived after the second
+    /// submission. A rejection names its control id, so a small bounded ring keeps each sentence with its own identity.
+    /// </para>
+    /// </summary>
+    private readonly Queue<PendingPlayerInput> pendingPlayerInputs = new();
+
+    /// <summary>How many un-answered lines are worth keeping: more than a player types inside one reconnecting second.</summary>
+    private const int PendingPlayerInputLimit = 8;
     private readonly CompanionStatusBoard companionStatus = new();
     private readonly CompanionStatusCapsule companionStatusCapsule = new();
     private bool companionPresentationFailureLogged;
@@ -820,6 +827,9 @@ public sealed partial class ModEntry : Mod
         if (!Game1.chatBox.chatBox.Selected) return;
         string draft = this.refusedNativeChatDraft;
         this.refusedNativeChatDraft = null;
+        // AND THE LINE STILL WAITING FOR THE COMPANION'S ANSWER: a rejection for it can arrive after this world is gone, and
+        // restoring it into the NEXT world would be the same cross-world leak one hop later.
+        this.pendingPlayerInputs.Clear();
         Game1.chatBox.chatBox.setText(draft);
         // THE ONE FACT A RUN CAN SEE, and no text: whether the sentence came back, through which door, and how long it was.
         // A player's words are not the artifact's business, and a length is enough to tell "restored" from "empty".
@@ -952,9 +962,13 @@ public sealed partial class ModEntry : Mod
         // ONE SLOT, KEPT UNTIL THE OTHER SIDE ANSWERS: the companion's client may still refuse this line (no authenticated
         // bridge yet), and the only copy of what the player wrote is the one on this side. A rejection names the control id,
         // so a stale slot can never be restored for a different sentence.
-        this.pendingPlayerInput = kind == PlayerControlProtocol.PlayerInput && text is not null
-            ? new PendingPlayerInput(message.ControlId, text)
-            : null;
+        if (kind == PlayerControlProtocol.PlayerInput && text is not null)
+        {
+            this.pendingPlayerInputs.Enqueue(new PendingPlayerInput(message.ControlId, text));
+            // A LINE NOBODY ANSWERED IS NOT A LINE TO KEEP FOREVER: the oldest is dropped, and a rejection for it will simply
+            // match nothing, which is the honest outcome for a sentence two refusals behind.
+            while (this.pendingPlayerInputs.Count > PendingPlayerInputLimit) this.pendingPlayerInputs.Dequeue();
+        }
         this.Helper.Multiplayer.SendMessage(message, PlayerControlProtocol.MessageType, new[] { this.ModManifest.UniqueID }, new[] { farmhandId });
         this.MonitorNativeChatIngress("dispatch_modmessage_send_attempted");
         return null;
@@ -1101,9 +1115,22 @@ public sealed partial class ModEntry : Mod
             this.MonitorNativeChatIngress($"dispatch_rejection_rejected;reason={reasonCode}");
             return;
         }
-        PendingPlayerInput? pending = this.pendingPlayerInput;
-        if (pending is null || !string.Equals(pending.ControlId, rejection.ControlId, StringComparison.Ordinal)) return;
-        this.pendingPlayerInput = null;
+        PendingPlayerInput? pending = null;
+        foreach (PendingPlayerInput candidate in this.pendingPlayerInputs)
+        {
+            if (!string.Equals(candidate.ControlId, rejection.ControlId, StringComparison.Ordinal)) continue;
+            pending = candidate;
+            break;
+        }
+        if (pending is null) return;
+        // Retire exactly the matched line, keeping the others and their order.
+        int remaining = this.pendingPlayerInputs.Count;
+        for (int index = 0; index < remaining; index++)
+        {
+            PendingPlayerInput entry = this.pendingPlayerInputs.Dequeue();
+            if (ReferenceEquals(entry, pending)) continue;
+            this.pendingPlayerInputs.Enqueue(entry);
+        }
         this.refusedNativeChatDraft = pending.Text;
         this.ShowInteractionNotice(PlayerInteractionNotice.DeliveryUnavailable);
         this.MonitorNativeChatIngress($"dispatch_rejected_by_companion;reason={rejection.ReasonCode}");

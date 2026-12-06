@@ -68,6 +68,34 @@ test("the same claim made on the path that knows the outcome reads clean", () =>
   }
 });
 
+test("a state FIELD written from a finally is the same claim in the other spelling", () => {
+  const root = fixture(
+    "service.ts",
+    [
+      "export class Service {",
+      "  #companionStatus = 'idle';",
+      "  #settle(ok: boolean) {",
+      "    try {",
+      "      if (!ok) throw new Error('no');",
+      "    } finally {",
+      '      this.#companionStatus = "idle";',
+      "    }",
+      "  }",
+      "}",
+    ].join("\n"),
+  );
+  try {
+    const { findings } = check(root);
+    assert.equal(findings.length, 1, `one write in one finally: ${JSON.stringify(findings)}`);
+    assert.ok(
+      findings[0].includes("writes #companionStatus from a finally"),
+      `the finding names the field: ${findings[0]}`,
+    );
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
 test("a Host with no finally block at all is blocked, because a walk that examines nothing agrees with itself", () => {
   const root = fixture("service.ts", "export const value = 1;\n");
   try {

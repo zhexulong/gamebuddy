@@ -21,7 +21,13 @@ function fixture(files) {
 test("a clocked machine nobody drives, and a counter seeded from zero, are both findings", () => {
   const root = fixture({
     "Board.cs": "internal sealed class Board { internal void Tick(long nowMs) { } }\n",
-    "Pipe.cs": "internal sealed class Pipe { private long activeGeneration; }\n",
+    "Pipe.cs": [
+      "internal sealed class Pipe",
+      "{",
+      "    private long activeGeneration;",
+      "    internal long Next() => Interlocked.Increment(ref this.activeGeneration);",
+      "}",
+    ].join("\n").concat("\n"),
   });
   try {
     const { findings } = check(root);
@@ -30,7 +36,7 @@ test("a clocked machine nobody drives, and a counter seeded from zero, are both 
       `a board only its own frame handler ticks is a clock nobody advances: ${JSON.stringify(findings)}`,
     );
     assert.ok(
-      findings.some((finding) => finding.includes("activeGeneration is seeded from 0")),
+      findings.some((finding) => finding.includes("activeGeneration") && finding.includes("seeded from 0")),
       `a per-process counter from zero restarts in the next process: ${JSON.stringify(findings)}`,
     );
   } finally {
@@ -40,9 +46,15 @@ test("a clocked machine nobody drives, and a counter seeded from zero, are both 
 
 test("a driven board with a clock-seeded counter reads clean", () => {
   const root = fixture({
-    "Board.cs": "internal sealed class Board { internal void Tick(long nowMs) { _ = this.ExpiresAtMs; } internal long ExpiresAtMs; }\n",
-    "Entry.cs": "internal sealed class Entry { private readonly Board board = new(); void Frame() { this.board.Tick(1); } }\n",
-    "Pipe.cs": "internal sealed class Pipe { private long activeGeneration = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds(); }\n",
+    "Board.cs": "internal sealed class Board { internal void Tick(long nowMs) { if (nowMs > this.ExpiresAtMs) this.ExpiresAtMs = nowMs; } internal long ExpiresAtMs; }\n",
+    "Frame.cs": "internal sealed class Frame { private readonly Board board = new(); void Step(long now) { this.board.Tick(now); } }\n",
+    "Pipe.cs": [
+      "internal sealed class Pipe",
+      "{",
+      "    private long activeGeneration = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();",
+      "    internal long Next() => Interlocked.Increment(ref this.activeGeneration);",
+      "}",
+    ].join("\n").concat("\n"),
   });
   try {
     assert.deepEqual(check(root).findings, []);
@@ -53,19 +65,14 @@ test("a driven board with a clock-seeded counter reads clean", () => {
 
 test("a lifetime field nothing reads is a timer nobody honours", () => {
   const root = fixture({
-    "Entry.cs": [
-      "internal sealed class Entry",
-      "{",
-      "    private readonly Board board = new();",
-      "    void Frame() { this.board.Tick(1); }",
-      "}",
-      "",
+    "Board.cs": [
       "internal sealed class Board",
       "{",
       "    internal void Tick(long nowMs) { }",
       "    private long requestedSinceMs;",
       "}",
-    ].join("\n"),
+    ].join("\n").concat("\n"),
+    "Frame.cs": "internal sealed class Frame { private readonly Board board = new(); void Step(long now) { this.board.Tick(now); } }\n",
   });
   try {
     const { findings } = check(root);

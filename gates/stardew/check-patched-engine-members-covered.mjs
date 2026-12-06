@@ -72,7 +72,13 @@ export function check(root) {
   const productionFiles = walk(MOD, (name) => name.endsWith(".cs") && !relative(MOD, join(MOD, "tests")).startsWith(".."))
     .filter((path) => !path.includes(`${join(MOD, "tests")}`));
   const testFiles = walk(TESTS, (name) => name.endsWith(".cs"));
-  const testText = testFiles.map((path) => readFileSync(path, "utf8")).join("\n");
+  // COMMENTS AND STRING LITERALS OUT: MEASURED BY REVIEW 2026-12-06 - a test whose only mention of a member was a comment
+// satisfied this gate, and a comment is a sentence, not a test.
+const withoutComments = (source) =>
+  source
+    .replace(/\/\*[\s\S]*?\*\//gu, " ")
+    .replace(/\/\/[^\n]*/gu, " ");
+const testText = testFiles.map((path) => withoutComments(readFileSync(path, "utf8"))).join("\n");
 
   const ownTypes = new Set();
   for (const path of productionFiles) {
@@ -89,10 +95,14 @@ export function check(root) {
       if (ownTypes.has(bareOwner)) continue;
       if (examinedMembers.some((entry) => entry.member === member && entry.owner === bareOwner)) continue;
       examinedMembers.push({ owner: bareOwner, member });
-      const named = new RegExp(`\\b${member}\\b`, "u").test(testText);
+      // OWNER.MEMBER OR THE QUOTED NAME: a bare `Draw` or `Update` collides with every test in the tree, which is the hole the
+    // first version had - the mention has to be the engine member, not a word that happens to appear.
+    const named =
+      new RegExp(`\\b${bareOwner}\\.${member}\\b`, "u").test(testText) ||
+      new RegExp(`"${member}"`, "u").test(testText);
       if (!named) {
         findings.push(
-          `${relative(MEASURED_ROOT, path).replaceAll("\\", "/")}: patches ${bareOwner}.${member}, which no test names`,
+          `${relative(root, path).replaceAll("\\", "/")}: patches ${bareOwner}.${member}, which no test names`,
         );
       }
     }

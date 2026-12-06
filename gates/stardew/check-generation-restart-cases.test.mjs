@@ -61,6 +61,8 @@ test("a clock-seeded counter with one restart case reads clean", () => {
         "public void ARestartedClientIsNewerThanTheFloor()",
         "{",
         "    long restarted = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();",
+        "    // The receiver this restart belongs to: Board.generationFloor.",
+        "    new Board().Tick(0);",
         "    board.TryApplySemantic(new CompanionStatusMessage(restarted, 1), 0);",
         "}",
       ].join("\n"),

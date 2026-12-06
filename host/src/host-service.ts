@@ -1536,7 +1536,16 @@ export class CompanionHostService {
         // before this catch runs, and announcing a per-class refusal after that described a finished run as one that could
         // answer on the next trigger - while the line the game already said is the one a player acts on.
         if (this.#runTermination === undefined) this.#presentProviderFailure(providerFailure, error);
-      } else if (this.#runTermination === undefined) this.scheduleRetry();
+      } else if (this.#runTermination === undefined) {
+        // AN UNCLASSIFIED FAILURE IS STILL A WAIT, and it must not leave the capsule claiming work.
+        //
+        // MEASURED BY REVIEW 2026-12-06: `#flushTurn` publishes `thinking` on entry and its success/terminated paths are the
+        // only ones that publish anything else; a transport hiccup pi did not classify therefore left the capsule on
+        // `thinking` - with the 30 s heartbeat renewing it - for the whole exponential backoff. `waiting_model` is the honest
+        // state for it: the turn is no longer being produced, and what the player is waiting for is the provider.
+        this.#publishCompanionStatus("waiting_model");
+        this.scheduleRetry();
+      }
       // Callers that await explicit player input receive the failure, while
       // bridge callbacks catch it at their boundary.
       throw error;

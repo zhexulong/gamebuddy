@@ -81,7 +81,10 @@ internal static class FarmhandLocalPipeBridgeDeliveryTests
 
             client = ConnectClient(pipeName);
             long generationA = WaitForGeneration(bridge);
-            Require(generationA == 1, "the first Farmhand connection must receive generation 1.");
+            // CLOCK-SEEDED ON PURPOSE: the generation must order ACROSS processes, so a restarted ai_client cannot reuse the
+            // number the Player Host's floor already closed (measured 2026-12-06). The contract here is "non-zero, and the
+            // connection it names", not the literal one.
+            Require(generationA > 0, "the first Farmhand connection must receive a non-zero generation of its own.");
 
             Require(WaitForCompletion(staleCompletion, out bool staleSucceeded, BoundedDeliveryWindowMilliseconds) && !staleSucceeded,
                 "the stale pre-connect frame must resolve false when the connected write loop rejects its generation.");
@@ -134,7 +137,7 @@ internal static class FarmhandLocalPipeBridgeDeliveryTests
         {
             clientA = ConnectClient(pipeName);
             long generationA = WaitForGeneration(bridge);
-            Require(generationA == 1, "the disconnect-phase connection must be generation 1.");
+            Require(generationA > 0, "the first connection must name a non-zero generation of its own.");
 
             string fullFrame = new('x', BridgeProtocol.MaximumMessageBytes);
             Require(bridge.TryEnqueueOutbound(generationA, fullFrame, out PipeOutboundCompletion occupiedCompletion),
@@ -311,7 +314,7 @@ internal static class FarmhandLocalPipeBridgeDeliveryTests
         {
             client = ConnectClient(pipeName);
             long generation = WaitForGeneration(bridge);
-            Require(generation == 1, "the tracker write-failed connection must be generation 1.");
+            Require(generation > 0, "the tracker write-failed connection must name a non-zero generation of its own.");
 
             string fullFrame = new('x', BridgeProtocol.MaximumMessageBytes);
             Require(bridge.TryEnqueueOutbound(generation, fullFrame, out _),
@@ -357,7 +360,7 @@ internal static class FarmhandLocalPipeBridgeDeliveryTests
         {
             client = ConnectClient(pipeName);
             long generation = WaitForGeneration(bridge);
-            Require(generation == 1, "the tracker flushed-phase connection must be generation 1.");
+            Require(generation > 0, "the tracker flushed-phase connection must name a non-zero generation of its own.");
 
             ModEntry.TerminalReceiptDeliveryTracker tracker = new();
             Require(bridge.TryEnqueueOutbound(generation, "tracked-terminal", out PipeOutboundCompletion completion),

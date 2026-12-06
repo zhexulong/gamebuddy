@@ -242,7 +242,11 @@ public sealed class BridgeSessionPublicationTests
         using LocalPipeBridge pipeBridge = new(pipeName);
         using NamedPipeClientStream client = ConnectClient(pipeName);
         long generation = WaitForGeneration(pipeBridge);
-        generation.Should().Be(1);
+        // A CONNECTION ID, NOT THE NUMBER ONE. The counter is clock-seeded (measured 2026-12-06: a per-process count from zero
+        // let a resumed client's first frame carry generation 1 again, which the Player Host's floor had already closed, so
+        // every frame of the reconnect was refused as stale). What the first connection must carry is a non-zero generation
+        // that names it - which `WaitForGeneration` is what waited for.
+        generation.Should().BePositive();
         var session = new BridgeSession(new ExecutionManager(new DummyMonitor(), () => publication), new FarmhandActionRouter(), scope, token, () => publication, () => "en-US", pipeBridge: pipeBridge);
         var hello = new BridgeEnvelope<BridgeHello>(BridgeProtocol.Version, "hello_admission_01", "hello_admission_01", DateTimeOffset.UtcNow.ToUnixTimeMilliseconds(), scope, "hello", new BridgeHello(token));
         session.TryAuthenticate(generation, hello, out _, out string authReason).Should().BeTrue(authReason);
@@ -270,7 +274,11 @@ public sealed class BridgeSessionPublicationTests
         using LocalPipeBridge pipeBridge = new(pipeName);
         using NamedPipeClientStream client = ConnectClient(pipeName);
         long generation = WaitForGeneration(pipeBridge);
-        generation.Should().Be(1);
+        // A CONNECTION ID, NOT THE NUMBER ONE. The counter is clock-seeded (measured 2026-12-06: a per-process count from zero
+        // let a resumed client's first frame carry generation 1 again, which the Player Host's floor had already closed, so
+        // every frame of the reconnect was refused as stale). What the first connection must carry is a non-zero generation
+        // that names it - which `WaitForGeneration` is what waited for.
+        generation.Should().BePositive();
         var session = new BridgeSession(new ExecutionManager(new DummyMonitor(), () => publication), new FarmhandActionRouter(), scope, token, () => publication, () => "en-US", pipeBridge: pipeBridge);
         var hello = new BridgeEnvelope<BridgeHello>(BridgeProtocol.Version, "hello_admission_02", "hello_admission_02", DateTimeOffset.UtcNow.ToUnixTimeMilliseconds(), scope, "hello", new BridgeHello(token));
         session.TryAuthenticate(generation, hello, out _, out string authReason).Should().BeTrue(authReason);
@@ -413,7 +421,11 @@ public sealed class BridgeSessionPublicationTests
         using LocalPipeBridge pipeBridge = new(pipeName);
         using NamedPipeClientStream client = ConnectClient(pipeName);
         long generation = WaitForGeneration(pipeBridge);
-        generation.Should().Be(1);
+        // A CONNECTION ID, NOT THE NUMBER ONE. The counter is clock-seeded (measured 2026-12-06: a per-process count from zero
+        // let a resumed client's first frame carry generation 1 again, which the Player Host's floor had already closed, so
+        // every frame of the reconnect was refused as stale). What the first connection must carry is a non-zero generation
+        // that names it - which `WaitForGeneration` is what waited for.
+        generation.Should().BePositive();
         var session = new BridgeSession(new ExecutionManager(new DummyMonitor(), () => publication), new FarmhandActionRouter(), scope, token, () => publication, () => "en-US", pipeBridge: pipeBridge);
         var hello = new BridgeEnvelope<BridgeHello>(BridgeProtocol.Version, "hello_mailbox_01", "hello_mailbox_01", DateTimeOffset.UtcNow.ToUnixTimeMilliseconds(), scope, "hello", new BridgeHello(token));
         session.TryAuthenticate(generation, hello, out _, out string authReason).Should().BeTrue(authReason);

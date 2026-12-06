@@ -511,6 +511,49 @@ test("with no turn running a stopped-plan receipt is delivered as that turn's ow
  * model's first request - so a session that attached and then sat still left the capsule on the Mod's own inference, which is
  * the same amber it shows while a model is being waited for.
  */
+/**
+ * AN UNCLASSIFIED FAILURE IS STILL A WAIT: the capsule may not keep claiming work while the Host backs off.
+ *
+ * <p>
+ * MEASURED BY REVIEW 2026-12-06: `#flushTurn` publishes `thinking` on entry and only its success/terminated paths publish
+ * anything else, so a transport hiccup pi did not classify left the capsule on `thinking` for the whole retry ladder - with
+ * the heartbeat renewing it. The state has to say what the player is actually waiting for.
+ * </p>
+ */
+test("a transport failure the classifier does not name settles the capsule into waiting, not busy", async () => {
+  const adapter = eventHarness();
+  const states: string[] = [];
+  let fail = true;
+  const loop = {
+    pump: { pendingCount: 0, enqueueFact() {}, enqueuePlayerInput() {} },
+    async flush() {
+      // AN EMPTY MESSAGE IS THE ONE THE CLASSIFIER CANNOT NAME: `classifyProviderFailure` returns undefined for it and the Host
+      // falls into its bounded retry ladder instead of the provider-failure path. (A named transport message would classify as
+      // `endpoint_unreachable`, which publishes its own red line and is covered elsewhere.)
+      if (fail) throw new Error("");
+    },
+    async abortAndClear() {},
+  };
+  const service = new CompanionHostService(loop as never, adapter.events);
+  service.attachCompanionStatusPresenter((status) => {
+    states.push(status.state);
+    return true;
+  });
+
+  adapter.emit(snapshot(11));
+  await new Promise<void>((resolve) => setTimeout(resolve, 30));
+
+  assert.ok(states.includes("thinking"), `the turn announced itself first: ${JSON.stringify(states)}`);
+  assert.equal(
+    states.at(-1),
+    "waiting_model",
+    `an unclassified failure is a wait for the provider, not ongoing work: ${JSON.stringify(states)}`,
+  );
+
+  fail = false;
+  service.close();
+});
+
 test("attaching publishes the between-turns state before any turn runs", async () => {
   const adapter = eventHarness();
   const harness = fakeLoop();
