@@ -3438,8 +3438,8 @@ test("a_day_that_bought_seed_reports_what_it_bought_beside_what_it_sowed", () =>
   assert.equal(ledger.length, 1, `one seed is one ledger line: ${JSON.stringify(withPurchase.limitingFactors)}`);
   assert.match(
     ledger[0],
-    /^seed_ledger:\(O\)472:sown=4;bought=3;left=1$/u,
-    "the line names what a sowing spent, what a counter sold, and what the pack held at the last sowing",
+    /^seed_ledger:\(O\)472:sown=4;bought=3;left=3$/u,
+    "the line names what a sowing spent, what a counter sold, and what the pack held at the END of the day",
   );
   assert.ok(
     !ledger[0].includes("->"),

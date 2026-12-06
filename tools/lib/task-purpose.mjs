@@ -1388,6 +1388,13 @@ function seedLedger(entry, admitted) {
       const ledger = entryFor(item);
       const purchased = heldCount(fields.get("purchased"));
       ledger.bought = addCount(ledger.bought, purchased);
+      // A PURCHASE IS THE LAST THING THE LEDGER KNOWS ABOUT THE PACK. `left` was read only from a SOWING receipt's
+      // `inventory_after`, so a day that sowed its last seed and THEN walked to Pierre read `left=0` while holding 35:
+      // measured `multiplayer-loop-cf5a22e4`, ten sows of (O)433 and fifteen of (O)472 brought both to zero, and the
+      // purchase at 13:40 left `owned_after=35` that the ledger never looked at. What the counter says she owns is the
+      // freshest fact about that item, so it wins.
+      const owned = heldCount(fields.get("owned_after"));
+      if (owned !== "unknown") ledger.after = owned;
       continue;
     }
     const item = sownSeed(entry, admittedReceipt.actionId, fields);
