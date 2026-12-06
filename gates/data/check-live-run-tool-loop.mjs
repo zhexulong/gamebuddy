@@ -146,6 +146,7 @@ export function readToolLoop(runDir) {
         );
       })(),
     ),
+    ranOutOfSeedCheck(readDayReports(runDir), receipts),
   ];
   return Object.freeze({ receipts: receipts.length, refusals, streak: worst, checks });
 }
@@ -336,6 +337,18 @@ export function readDayReports(runDir) {
         expected: Object.freeze(Array.isArray(event.payload?.expectedActions) ? event.payload.expectedActions : []),
         attempted: Object.freeze(listed(attempt)),
         neverAttempted: Object.freeze(listed(never)),
+        // THE DAY'S OWN SEED ARITHMETIC, because "she ran out of seeds and stayed home" is a fact the report already
+        // carries and no gate read: `73b4a9ec` day 1 printed `sown 25 / tilled 60`, `left=0` on both ledgers and
+        // `tilled_not_sown:35`, and nothing anywhere asked whether she bought more.
+        unsown: (() => {
+          const entry = (event.payload?.purpose?.limitingFactors ?? []).find((factor) =>
+            typeof factor === "string" && factor.startsWith("tilled_not_sown:"),
+          );
+          return entry === undefined ? null : Number(entry.slice("tilled_not_sown:".length));
+        })(),
+        seedLedgersLeftZero: (event.payload?.purpose?.limitingFactors ?? []).filter(
+          (factor) => typeof factor === "string" && factor.startsWith("seed_ledger:") && factor.includes("left=0"),
+        ).length,
         // BEGUN means one of the TASK's own actions reached the world. What she did instead of the task (`water_crop` on
         // a fishing day) is not evidence of starting it, and a run that reports `attempted` without that distinction
         // reads as a day she tried.
@@ -348,6 +361,64 @@ export function readDayReports(runDir) {
     );
   }
   return reports;
+}
+
+/**
+ * A DAY THAT RAN OUT OF SEED AND BOUGHT NONE.
+ *
+ * <p>
+ * `multiplayer-loop-73b4a9ec` day 1: `25/60`, `sown 25`, `tilled 60`, `tilled_not_sown:35`, both `seed_ledger` lines
+ * `left=0`, `refusedReceipts: []`, and **no `shop_purchase` anywhere**. The same run family elsewhere reached 60/60 by
+ * buying (`dfa64643`, `40154cce` bought 36). Nothing refused her and nothing was missing from the world: she simply stopped
+ * when her pocket ran out, and the report recorded that fact in three fields no gate read together.
+ * </p>
+ *
+ * <p>
+ * WHICH DAYS THIS ASKS ABOUT: a day whose purpose was not achieved, that left ground tilled but unsown, and whose ledgers
+ * say she held nothing. A day that never tilled ground (a fishing day) has no such arithmetic and is `unmeasured` for this
+ * question, not a pass.
+ * </p>
+ */
+export function ranOutOfSeedCheck(reports, receipts) {
+  if (reports === null)
+    return Object.freeze({ id: "a_day_that_ran_out_of_seed_bought_some", status: "not_measured", reading: "no day_report", detail: "this run wrote no day_report" });
+  const bought = (receipts ?? []).filter((receipt) => receipt.actionId === "shop_purchase").length;
+  const stuck = reports.filter(
+    (report) =>
+      report.accepted !== true &&
+      typeof report.unsown === "number" &&
+      report.unsown > 0 &&
+      report.seedLedgersLeftZero > 0,
+  );
+  const relevant = reports.filter((report) => typeof report.unsown === "number" && report.unsown > 0);
+  if (relevant.length === 0)
+    return Object.freeze({
+      id: "a_day_that_ran_out_of_seed_bought_some",
+      status: "not_measured",
+      reading: "no day left tilled ground unsown",
+      detail: "no day reported tilled_not_sown, so no day can be asked about seed supply",
+    });
+  if (stuck.length === 0)
+    return Object.freeze({
+      id: "a_day_that_ran_out_of_seed_bought_some",
+      status: "passed",
+      reading: `days ${String(relevant.length)} · bought ${String(bought)}`,
+      detail: "every day that left ground tilled still held seed, or bought what it needed",
+    });
+  if (bought > 0)
+    return Object.freeze({
+      id: "a_day_that_ran_out_of_seed_bought_some",
+      status: "passed",
+      reading: `days ${String(relevant.length)} · bought ${String(bought)}`,
+      detail: "a purchase happened in this run, so running out was not the end of it",
+    });
+  const worst = stuck[0];
+  return Object.freeze({
+    id: "a_day_that_ran_out_of_seed_bought_some",
+    status: "failed",
+    reading: `day ${String(worst.dayOf)} · unsown ${String(worst.unsown)} · seed ledgers at zero ${String(worst.seedLedgersLeftZero)} · shop_purchase 0`,
+    detail: `day ${String(worst.dayOf)} left ${String(worst.unsown)} tilled tiles unsown with no seed held and never bought any: the seeds are bought at a shop the world publishes, so a day that ends here stopped rather than ran out`,
+  });
 }
 
 /**

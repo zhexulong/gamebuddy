@@ -11,6 +11,7 @@ import {
   longestRepeatStreak,
   planReadingCheck,
   planRefusalCheck,
+  ranOutOfSeedCheck,
   readToolLoop,
 } from "./check-live-run-tool-loop.mjs";
 
@@ -239,4 +240,36 @@ test("a day nobody could have begun because the opening pass could not decide it
   const withoutCause = dayTaskStartedCheck([{ ...report, openingUndecided: false }]);
   assert.equal(withoutCause.status, "failed");
   assert.doesNotMatch(withoutCause.detail, /opening pass/u);
+});
+
+test("a_day_that_ran_out_of_seed_and_bought_none_is_named_by_its_own_arithmetic", () => {
+  // `multiplayer-loop-73b4a9ec` day 1: `25/60`, `tilled_not_sown:35`, both ledgers `left=0`, `refusedReceipts: []`, and no
+  // `shop_purchase` anywhere. Nothing refused her and the world published a seller, so the day stopped rather than ran out.
+  const stuck = (bought) => [
+    {
+      dayOf: 1,
+      accepted: false,
+      unsown: 35,
+      seedLedgersLeftZero: 2,
+      expected: [],
+      attempted: ["till_soil", "plant_seed"],
+      neverAttempted: [],
+      begun: true,
+    },
+  ];
+  const withNoPurchase = ranOutOfSeedCheck(stuck(), [receipt("till_soil", "succeeded"), receipt("plant_seed", "succeeded")]);
+  assert.equal(withNoPurchase.status, "failed");
+  assert.match(withNoPurchase.reading, /day 1 · unsown 35 · seed ledgers at zero 2 · shop_purchase 0/u);
+  // SAYS WHAT WOULD HAVE BEEN DIFFERENT: the shop is published, so this is a stop and not a shortage.
+  assert.match(withNoPurchase.detail, /stopped rather than ran out/u);
+  // A purchase anywhere in the run answers the question the other way.
+  const bought = ranOutOfSeedCheck(stuck(), [receipt("shop_purchase", "succeeded")]);
+  assert.equal(bought.status, "passed");
+  // A day that never tilled ground (a fishing day) has no such arithmetic and is not a pass.
+  const noArithmetic = ranOutOfSeedCheck(
+    [{ dayOf: 2, accepted: false, unsown: null, seedLedgersLeftZero: 0, expected: [], attempted: [], neverAttempted: [], begun: false }],
+    [],
+  );
+  assert.equal(noArithmetic.status, "not_measured");
+  assert.equal(ranOutOfSeedCheck(null, []).status, "not_measured");
 });
