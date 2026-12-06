@@ -65,7 +65,8 @@ internal readonly record struct NavigationNextStep(NavigationExit Exit, string? 
     {
         NavigationExit.NextAction => $"next_step={this.Token}",
         NavigationExit.PermanentCondition => $"permanent={this.Token}",
-        _ => string.Empty,
+        NavigationExit.Progress or NavigationExit.Unclassified => string.Empty,
+        _ => throw new InvalidOperationException($"Unexpected NavigationExit: {this.Exit}"),
     };
 
     /// <summary>

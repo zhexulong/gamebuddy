@@ -336,11 +336,9 @@ internal static class SceneAffordanceKindWire
     /// </summary>
     internal static int DefaultPriority(SceneAffordanceKind kind) => kind switch
     {
-        SceneAffordanceKind.Tree => 1,
-        SceneAffordanceKind.Animal => 1,
-        SceneAffordanceKind.Weed => 1,
-        SceneAffordanceKind.Stone => 1,
-        _ => 0,
+        SceneAffordanceKind.Tree or SceneAffordanceKind.Animal or SceneAffordanceKind.Weed or SceneAffordanceKind.Stone => 1,
+        SceneAffordanceKind.Npc or SceneAffordanceKind.Chest or SceneAffordanceKind.Crop or SceneAffordanceKind.Forage or SceneAffordanceKind.Door or SceneAffordanceKind.Machine or SceneAffordanceKind.WaterSource or SceneAffordanceKind.Debris or SceneAffordanceKind.ArtifactSpot => 0,
+        _ => throw new System.ArgumentOutOfRangeException(nameof(kind), kind, "Unexpected SceneAffordanceKind."),
     };
 
     /// <summary>
@@ -402,7 +400,8 @@ internal static class SceneWorldLayerWire
         SceneWorldLayer.Projectiles => "transient combat effect, not a stable world fact",
         SceneWorldLayer.TemporarySprites => "transient visual effect, not a stable world fact",
         SceneWorldLayer.Lights => "visual lighting, not a stable world fact",
-        _ => "unknown world layer",
+        SceneWorldLayer.Objects or SceneWorldLayer.Characters or SceneWorldLayer.Animals or SceneWorldLayer.TerrainFeatures or SceneWorldLayer.ResourceClumps or SceneWorldLayer.Warps => "unknown world layer",
+        _ => throw new System.ArgumentOutOfRangeException(nameof(layer), layer, "Unexpected SceneWorldLayer."),
     };
 }
 

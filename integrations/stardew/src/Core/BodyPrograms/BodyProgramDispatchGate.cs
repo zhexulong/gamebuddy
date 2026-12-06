@@ -182,6 +182,8 @@ public static class BodyProgramDispatchGate
         BodyProgramModalKind.OperationMenu => $"held_by={modal.TypeName ?? "menu"};" + DismissModalRemedy,
         // Nothing the product may dispatch closes an unaudited menu (`LevelUpMenu` writes the save when it closes;
         // `LetterViewerMenu` already applied its effect when it opened), so the honest remedy is to observe.
-        _ => $"held_by={modal.TypeName ?? "dialogue_up"};next_step=observe_again",
+        BodyProgramModalKind.Menu => $"held_by={modal.TypeName ?? "dialogue_up"};next_step=observe_again",
+        BodyProgramModalKind.None => throw new ArgumentOutOfRangeException(nameof(modal), modal.Kind, "Unmounted modal has no hold."),
+        _ => throw new ArgumentOutOfRangeException(nameof(modal), modal.Kind, "Unexpected BodyProgramModalKind."),
     };
 }

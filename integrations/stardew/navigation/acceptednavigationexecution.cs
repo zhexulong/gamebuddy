@@ -153,7 +153,8 @@ internal sealed class AcceptedNavigationExecution
                 "navigation_completed",
                 $"destination={resolution.DisplayLabel ?? "destination"};location={view.CurrentSourceLocation};arrived=true;postcondition=true"),
             NavigationRoutePlanKind.NextEdge => new NavigationOutcome(ExecutionState.Running, "accepted", null, route.NextLeg),
-            _ => MapTopologyTerminal(resolution, view, route.ReasonCode),
+            NavigationRoutePlanKind.Terminal => MapTopologyTerminal(resolution, view, route.ReasonCode),
+            _ => throw new InvalidOperationException($"Unexpected NavigationRoutePlanKind: {route.Kind}"),
         };
         return new NavigationPlan(resolution, view, outcome);
     }
