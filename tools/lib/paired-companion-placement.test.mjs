@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
 
-import { awaitCompanionPlacement } from "./paired-companion-placement.mjs";
+import { awaitCompanionPlacement, awaitPlacedObservation, WORLD_CATCH_UP_MS } from "./paired-companion-placement.mjs";
 
 const scratch = () => mkdtempSync(join(tmpdir(), "gb-placement-"));
 
@@ -196,4 +196,37 @@ test("a Host refusal with nothing published is the answer S1 reports, not a time
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
+});
+
+test("the wait is a warp window, not a slice budget, because her body is hers", async () => {
+  // 2026-12-06, 97dd39a8: the handshake said (45,9), the check polled for minutes, and by the time it gave up she was tilling
+  // at (63,31). A property that keeps asking until the slice budget runs out measures her walk, not the warp.
+  let clock = 0;
+  const result = await awaitPlacedObservation({
+    observe: async () => {
+      clock += 1_000;
+      return { tile: { x: 63, y: 31 } };
+    },
+    placedTile: { x: 45, y: 9 },
+    timeoutMs: 600_000,
+    now: () => clock,
+    pollMs: 0,
+  });
+  assert.equal(result.agreed, false);
+  assert.ok(clock <= WORLD_CATCH_UP_MS + 1_000, `stops inside the warp window, stopped at ${String(clock)} ms`);
+  assert.match(result.reasonCode, /:within=\d+ms$/u, "the refusal says how long the world had");
+});
+
+test("a body already where the handshake put it costs one read", async () => {
+  let reads = 0;
+  const result = await awaitPlacedObservation({
+    observe: async () => {
+      reads += 1;
+      return { tile: { x: 45, y: 9 } };
+    },
+    placedTile: { x: 45, y: 9 },
+    timeoutMs: 600_000,
+  });
+  assert.equal(result.agreed, true);
+  assert.equal(reads, 1);
 });

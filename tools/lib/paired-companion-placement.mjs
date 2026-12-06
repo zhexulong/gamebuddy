@@ -204,9 +204,21 @@ export async function awaitCompanionPlacement({ path, timeoutMs, now = () => Dat
  * already proved, and names the disagreement when it never does, instead of measuring a slice the world has not caught up to.
  * </p>
  */
+/**
+ * The window in which the world is expected to catch up with a warp.
+ *
+ * <p>
+ * A warp completes on the engine's own frame; her body is hers and she may walk to work at any moment after that. Waiting the
+ * slice's whole budget for agreement measured the second of those - measured 2026-12-06 (`97dd39a8`): the handshake confirmed
+ * `(45,9)`, the check polled for minutes, and by the time it gave up she was tilling at `(63,31)`, so her own work was filed as a
+ * disagreement with the placement.
+ * </p>
+ */
+export const WORLD_CATCH_UP_MS = 3_000;
+
 export async function awaitPlacedObservation({ observe, placedTile, timeoutMs, now = () => Date.now(), pollMs = 250 }) {
   const startedAtMs = now();
-  const deadline = startedAtMs + timeoutMs;
+  const deadline = startedAtMs + Math.min(timeoutMs, WORLD_CATCH_UP_MS);
   let observed = null;
   let attempts = 0;
   while (attempts === 0 || now() < deadline) {
@@ -220,7 +232,7 @@ export async function awaitPlacedObservation({ observe, placedTile, timeoutMs, n
   }
   return Object.freeze({
     agreed: false,
-    reasonCode: `s1_snapshot_disagrees_with_placement:${String(observed?.tile?.x ?? "?")},${String(observed?.tile?.y ?? "?")}:placed=${String(placedTile?.x ?? "?")},${String(placedTile?.y ?? "?")}`,
+    reasonCode: `s1_snapshot_disagrees_with_placement:${String(observed?.tile?.x ?? "?")},${String(observed?.tile?.y ?? "?")}:placed=${String(placedTile?.x ?? "?")},${String(placedTile?.y ?? "?")}:within=${String(now() - startedAtMs)}ms`,
     snapshot: observed,
     placedTile,
     observedTile: observed?.tile ?? null,
