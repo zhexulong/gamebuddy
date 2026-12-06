@@ -132,6 +132,32 @@ function scanRuntimeFile({ relPath, source, tree }, clockedMachines, dayHandlerN
   });
 }
 
+function directCalleesOfMethod(node, source, handlerName) {
+  const callees = [];
+  astWalk(node, (child) => {
+    if (child.type !== "invocation_expression") return;
+    const callee = invokedMethodName(child, source);
+    if (!callee || FRAMEWORK_CALLEES.has(callee) || callee === handlerName) return;
+    const fnText = nodeText(child.childForFieldName("function"), source);
+    if (fnText.startsWith("Game1.") || fnText.startsWith("Monitor.") || fnText.includes(".Monitor.")) return;
+    callees.push(callee);
+  });
+  return [...new Set(callees)];
+}
+
+function sameFileInnerCallees(methodBodiesByName, callee, relPath) {
+  const extra = callee === "TryEmitCropFieldLedger" ? ["CropFieldLedger"] : [];
+  for (const wDef of methodBodiesByName.get(callee) ?? []) {
+    if (wDef.relPath !== relPath) continue;
+    astWalk(wDef.node, (wChild) => {
+      if (wChild.type !== "invocation_expression") return;
+      const inner = invokedMethodName(wChild, wDef.source);
+      if (inner && !FRAMEWORK_CALLEES.has(inner) && inner !== callee) extra.push(inner);
+    });
+  }
+  return extra;
+}
+
 function collectRuntimeDayPopulation(parsedRuntime) {
   const dayHandlerNames = new Set();
   const methodBodiesByName = new Map();
@@ -143,53 +169,33 @@ function collectRuntimeDayPopulation(parsedRuntime) {
   const population = [...clockedMachines];
   const seenHandlerKeys = new Set();
   for (const handlerName of [...dayHandlerNames].sort()) {
-    const defs = methodBodiesByName.get(handlerName) ?? [];
-    for (const { relPath, source, node } of defs) {
-      const callees = [];
-      astWalk(node, (child) => {
-        if (child.type !== "invocation_expression") return;
-        const callee = invokedMethodName(child, source);
-        if (!callee || FRAMEWORK_CALLEES.has(callee)) return;
-        if (callee === handlerName) return;
-        const fnText = nodeText(child.childForFieldName("function"), source);
-        if (fnText.startsWith("Game1.") || fnText.startsWith("Monitor.") || fnText.includes(".Monitor.")) return;
-        callees.push(callee);
-      });
+    for (const { relPath, source, node } of methodBodiesByName.get(handlerName) ?? []) {
+      const callees = directCalleesOfMethod(node, source, handlerName);
       if (callees.length === 0) {
         const key = `${relPath}::${handlerName}::multiday_handler_untested`;
-        if (!seenHandlerKeys.has(key)) {
-          seenHandlerKeys.add(key);
-          population.push({
-            kind: "day_handler",
-            name: handlerName,
-            matchTokens: [handlerName],
-            relPath,
-            key,
-          });
-        }
-      } else {
-        for (const callee of [...new Set(callees)]) {
-          const key = `${relPath}::${handlerName}->${callee}::multiday_handler_untested`;
-          if (seenHandlerKeys.has(key)) continue;
-          seenHandlerKeys.add(key);
-          const extra = callee === "TryEmitCropFieldLedger" ? ["CropFieldLedger"] : [];
-          // Include 1-hop same-file helper callees (e.g. wrapper delegating to SleepAndAdvanceDayLifecycle helper).
-          const wrapperDefs = (methodBodiesByName.get(callee) ?? []).filter((d) => d.relPath === relPath);
-          for (const wDef of wrapperDefs) {
-            astWalk(wDef.node, (wChild) => {
-              if (wChild.type !== "invocation_expression") return;
-              const inner = invokedMethodName(wChild, wDef.source);
-              if (inner && !FRAMEWORK_CALLEES.has(inner) && inner !== callee) extra.push(inner);
-            });
-          }
-          population.push({
-            kind: "day_callee",
-            name: callee,
-            matchTokens: [...new Set([callee, ...extra])],
-            relPath,
-            key,
-          });
-        }
+        if (seenHandlerKeys.has(key)) continue;
+        seenHandlerKeys.add(key);
+        population.push({
+          kind: "day_handler",
+          name: handlerName,
+          matchTokens: [handlerName],
+          relPath,
+          key,
+        });
+        continue;
+      }
+      for (const callee of callees) {
+        const key = `${relPath}::${handlerName}->${callee}::multiday_handler_untested`;
+        if (seenHandlerKeys.has(key)) continue;
+        seenHandlerKeys.add(key);
+        const extra = sameFileInnerCallees(methodBodiesByName, callee, relPath);
+        population.push({
+          kind: "day_callee",
+          name: callee,
+          matchTokens: [...new Set([callee, ...extra])],
+          relPath,
+          key,
+        });
       }
     }
   }

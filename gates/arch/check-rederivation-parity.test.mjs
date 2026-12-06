@@ -235,7 +235,7 @@ test("a registry that measured nothing is refused rather than passed", () => {
 
   assert.equal(report.examined.declared, 0);
   assert.equal(report.verdict, "blocked");
-  const cli = spawnSync(process.execPath, [path.join("tools", "check-rederivation-parity.mjs")], {
+  const cli = spawnSync(process.execPath, [path.join("gates", "arch", "check-rederivation-parity.mjs")], {
     cwd: root,
     encoding: "utf8",
   });

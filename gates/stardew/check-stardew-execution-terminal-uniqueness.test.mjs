@@ -22,13 +22,12 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
-
+import { repositoryRoot } from "../../tools/lib/repository-root.mjs";
 import {
   classifyTerminals,
   normalizeReceiptFrame,
   readChannels,
 } from "./check-stardew-execution-terminal-uniqueness.mjs";
-import { repositoryRoot } from "../../tools/lib/repository-root.mjs";
 
 const GATE = fileURLToPath(new URL("./check-stardew-execution-terminal-uniqueness.mjs", import.meta.url));
 
@@ -175,6 +174,6 @@ test("the gate is reachable from the repository the same way its siblings are", 
   );
   assert.match(
     scripts["test:stardew-execution-terminal-uniqueness"],
-    /--test tools\/check-stardew-execution-terminal-uniqueness\.test\.mjs/u,
+    /--test gates\/stardew\/check-stardew-execution-terminal-uniqueness\.test\.mjs/u,
   );
 });

@@ -13,25 +13,25 @@ import { readFileSync } from "node:fs";
 import path from "node:path";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
-
+import { parseActionSurface } from "../../integrations/stardew/action-development/src/action-surface.mjs";
+import {
+  DESCRIPTOR_PROJECTION_VOCABULARY,
+  validateDescriptorProjection,
+} from "../../packages/game-action-program/src/descriptors.mjs";
 import {
   ACTION_SURFACE_PATH,
   ASSERTION_FACT_SURFACE,
   ASSERTION_POSTCONDITION,
   ASSERTION_PRECONDITION,
-  MOD_DEFINITIONS_PATH,
-  PROTOCOL_PATH,
   arrayLiteralBody,
   auditStardewDecisionClosure,
+  MOD_DEFINITIONS_PATH,
+  PROTOCOL_PATH,
   projectionFields,
 } from "./audit-stardew-decision-closure.mjs";
-import {
-  DESCRIPTOR_PROJECTION_VOCABULARY,
-  validateDescriptorProjection,
-} from "../../packages/game-action-program/src/descriptors.mjs";
-import { parseActionSurface } from "../../integrations/stardew/action-development/src/action-surface.mjs";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../..");
+const PROTOCOL_DESCRIPTOR_PATH = "host/src/protocol-action-descriptor.ts";
 const sourceOf = (relativePath) => readFileSync(path.join(ROOT, relativePath), "utf8");
 
 const artifactWith = (mutate) => {
@@ -289,7 +289,7 @@ test("the surface-parseability finding says so when every member is admitted", (
  * rather than missed, and the failure names the drifting member.
  */
 function hostDescriptorKeys() {
-  const body = arrayLiteralBody(sourceOf(PROTOCOL_PATH), "const KNOWN_ACTION_DESCRIPTOR_KEYS = [");
+  const body = arrayLiteralBody(sourceOf(PROTOCOL_DESCRIPTOR_PATH), "export const KNOWN_ACTION_DESCRIPTOR_KEYS = [");
   return new Set([...body.matchAll(/"([A-Za-z][A-Za-z0-9]*)"/gu)].map((match) => match[1]));
 }
 
@@ -1063,13 +1063,13 @@ function targetFamilyRules({ producerSource, consumerSource, protocolSource } = 
     "consumer TARGET_FAMILY_NAME",
   );
 
-  const protocolText = protocolSource ?? sourceOf(PROTOCOL_PATH);
-  const guardStart = protocolText.indexOf('if ("targetFamily" in value && value.targetFamily !== undefined) {');
+  const protocolText = protocolSource ?? sourceOf(PROTOCOL_DESCRIPTOR_PATH);
+  const guardStart = protocolText.indexOf("value.targetFamily !== undefined &&");
   if (guardStart < 0) throw new Error("decision_closure_target_family_rule_unreadable:host guard");
-  const guard = protocolText.slice(guardStart, protocolText.indexOf("return true;", guardStart));
+  const guard = protocolText.slice(guardStart, protocolText.indexOf("return false;", guardStart));
   const hostRegex = regexLiteralIn(guard, "host inline rule");
-  const emptyRefused = /value\.targetFamily\.length === 0/u.test(guard);
-  const ceiling = /value\.targetFamily\.length > (\d+)/u.exec(guard)?.[1];
+  const emptyRefused = /value\.length > 0 && value\.length <= maxLength/u.test(protocolText);
+  const ceiling = /isValidBoundedString\(value\.targetFamily,\s*(\d+)\)/u.exec(guard)?.[1];
   if (!emptyRefused || ceiling === undefined) {
     throw new Error("decision_closure_target_family_rule_unreadable:host length bounds");
   }
