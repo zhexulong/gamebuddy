@@ -61,6 +61,12 @@ internal sealed class BridgeSession : IBodyProgramAdmissionTransport
     // Companion status frames are ordered per authenticated generation, and an accepted frame is remembered by its own
     // identity so a transport replay is answered with the same receipt rather than being relayed to the player twice.
     private readonly Dictionary<string, IdempotentCompanionStatus> companionStatuses = new(StringComparer.Ordinal);
+    // MEASURED BY REVIEW 2026-12-06: an in-progress state is RE-ASSERTED every 30 s, and every assertion carries a fresh
+    // `statusId` - so this dictionary grew for as long as the session ran. A bounded ring drains the oldest identity first,
+    // which is the one a replay is least likely to still name; evicting it can only make a very old replay be relayed again,
+    // never make a current frame be refused.
+    private readonly Queue<string> companionStatusOrder = new();
+    private const int MaximumRememberedCompanionStatuses = 256;
     private readonly Dictionary<long, long> companionStatusSequence = new();
     private readonly Dictionary<string, string> pendingPlayerControls = new(StringComparer.Ordinal);
     // Cancel identities survive re-authentication exactly like idempotency
@@ -1453,12 +1459,12 @@ string? bodyProgramUnavailableReason = null,
         { return false; }
         if (this.companionStatusSequence.TryGetValue(generation, out long lastSequence) && request.Sequence <= lastSequence)
         { reasonCode = "companion_status_out_of_order"; return false; }
-        this.companionStatuses.Add(request.StatusId, new(fingerprint, "companion_status_relay_failed"));
+        this.RememberCompanionStatus(request.StatusId, new(fingerprint, "companion_status_relay_failed"));
         try
         {
             if (!present(request, generation))
             {
-                this.companionStatuses[request.StatusId] = new(fingerprint, "companion_status_relay_unavailable");
+                this.RememberCompanionStatus(request.StatusId, new(fingerprint, "companion_status_relay_unavailable"));
                 reasonCode = "companion_status_relay_unavailable";
                 return false;
             }
@@ -1469,7 +1475,7 @@ string? bodyProgramUnavailableReason = null,
             return false;
         }
         this.companionStatusSequence[generation] = request.Sequence;
-        this.companionStatuses[request.StatusId] = new(fingerprint, "accepted");
+        this.RememberCompanionStatus(request.StatusId, new(fingerprint, "accepted"));
         reasonCode = "accepted";
         return true;
     }
@@ -1542,7 +1548,18 @@ string? bodyProgramUnavailableReason = null,
         return true;
     }
 
-    private void RememberCancelIdentity(string requestId, CancelIdentityRecord record)
+        /// <summary>
+    /// Remembers one accepted status identity, draining the oldest first once the ring is full.
+    /// </summary>
+    private void RememberCompanionStatus(string statusId, IdempotentCompanionStatus record)
+    {
+        if (this.companionStatuses.TryAdd(statusId, record)) this.companionStatusOrder.Enqueue(statusId);
+        else this.companionStatuses[statusId] = record;
+        while (this.companionStatusOrder.Count > MaximumRememberedCompanionStatuses)
+            this.companionStatuses.Remove(this.companionStatusOrder.Dequeue());
+    }
+
+private void RememberCancelIdentity(string requestId, CancelIdentityRecord record)
     {
         if (this.cancelIdentities.TryGetValue(requestId, out CancelIdentityRecord? existing)
             && existing.CancelEpoch >= record.CancelEpoch)

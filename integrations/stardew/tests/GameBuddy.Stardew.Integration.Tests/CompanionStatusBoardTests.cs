@@ -118,15 +118,56 @@ public sealed class CompanionStatusBoardTests
         board.SetConnection(CompanionConnection.AwaitingFarmhand, T0 + 100);
         board.Displayed.Should().Be(CompanionDisplay.Connecting, "a farm nobody has joined yet is not an offline companion");
 
+        // A NEW CONNECTION IS A NEW EPOCH, AND THE EPOCH IS THE AUTHORITY (review 2026-12-06): ordering two processes by the
+        // number each of them chose is a bet on their clocks, while ordering them by the lobby event that just happened is a
+        // fact. So the first frame after the reconnect is taken whatever number it carries - and within the new epoch the
+        // sequence rules again.
         board.SetConnection(CompanionConnection.Connected, T0 + 200);
-        board.TryApplySemantic(Healthy(4, 2, CompanionStatusProtocol.Idle), T0 + 300, out string reason)
+        board.TryApplySemantic(Healthy(4, 2, CompanionStatusProtocol.Idle), T0 + 300, out _)
             .Should()
-            .BeFalse("generation 4 named the connection that just ended");
+            .BeTrue("the connection that just arrived owns the next frames, whatever number it counts from");
+
+        board.TryApplySemantic(Healthy(4, 2, CompanionStatusProtocol.Thinking), T0 + 400, out string reason)
+            .Should()
+            .BeFalse("and within that connection the same sequence cannot be replayed for another state");
         reason.Should().Be("companion_status_stale");
 
-        board.TryApplySemantic(Healthy(5, 1, CompanionStatusProtocol.Thinking), T0 + 300, out _)
+        board.TryApplySemantic(Healthy(4, 1, CompanionStatusProtocol.Thinking), T0 + 400, out _)
             .Should()
-            .BeTrue("a fresh connection is a fresh generation");
+            .BeFalse("nor can an older sequence inside it");
+
+        board.TryApplySemantic(Healthy(4, 3, CompanionStatusProtocol.Thinking), T0 + 400, out _)
+            .Should()
+            .BeTrue("the next sequence is the next fact");
+    }
+
+    /// <summary>
+    /// A RESTARTED CLIENT WHOSE COUNTER IS LOWER IS STILL THE NEW CONNECTION, and the physical event decides that - not a
+    /// comparison of two numbers from two processes.
+    ///
+    /// <p>
+    /// MEASURED BY REVIEW 2026-12-06: the floor compared across connections, so a client that restarted and counted from a
+    /// smaller base had every frame refused as stale. The epoch is bumped by entering `Connected`, which this half can prove
+    /// locally; the pipe that carried the old numbers died with the old connection, so no frame of it can arrive here.
+    /// </p>
+    /// </summary>
+    [Fact]
+    public void AReconnectOpensANewEpochWhateverNumberTheNewClientCountsFrom()
+    {
+        CompanionStatusBoard board = new();
+        board.SetConnection(CompanionConnection.Connected, T0);
+        board.TryApplySemantic(Healthy(9_000, 1, CompanionStatusProtocol.Thinking), T0, out _).Should().BeTrue();
+
+        board.SetConnection(CompanionConnection.Disconnected, T0 + 100);
+        board.Displayed.Should().Be(CompanionDisplay.Attention, "a dropped peer is red before anything else");
+
+        board.SetConnection(CompanionConnection.Connected, T0 + 200);
+        // A SMALLER generation: the clock the restarted client read was behind, or it simply counts from one.
+        board.TryApplySemantic(Healthy(1, 1, CompanionStatusProtocol.Idle), T0 + 300, out string reason)
+            .Should()
+            .BeTrue($"the new connection owns its frames: {reason}");
+        board.Tick(T0 + 300 + CompanionStatusProtocol.StateDebounceMs);
+        board.Displayed.Should().Be(CompanionDisplay.Idle, "and the capsule recovers instead of holding a stale conclusion");
     }
 
     [Fact]

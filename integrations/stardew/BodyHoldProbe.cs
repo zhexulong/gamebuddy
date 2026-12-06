@@ -20,7 +20,13 @@ namespace GameBuddy.Stardew;
 /// <see cref="BodyHoldProbe"/>'s `CanMove` observation, exactly like any other writer.
 /// </para>
 /// </summary>
-internal sealed record NativeBodyPauseSite(string Holder, int DurationMs, Type Owner, string MethodName, Type[] Parameters);
+/// <summary>
+/// One body-hold site: which Harmony target it holds, and for how long.
+///
+/// The engine member is a CATALOGUE ENTRY rather than a type plus a name here, so the probe cannot name a member the
+/// real-assembly contract test never resolved.
+/// </summary>
+internal sealed record NativeBodyPauseSite(string Holder, int DurationMs, HarmonyEngineTarget Target);
 
 /// <summary>
 /// The probe that turns "the body cannot move" into "this frame took it": a Harmony postfix on the engine's own
@@ -56,9 +62,9 @@ internal static class BodyHoldProbe
 
     private static readonly NativeBodyPauseSite[] PauseSites =
     {
-        new(BodyHold.EmoteHolder, BodyHold.EmoteMs, typeof(Farmer), "performPlayerEmote", new[] { typeof(string) }),
-        new(BodyHold.PoolEntranceHolder, BodyHold.PoolEntranceMs, typeof(GameLocation), "performTouchAction", new[] { typeof(string[]), typeof(Microsoft.Xna.Framework.Vector2) }),
-        new(BodyHold.EmoteSelectorHolder, BodyHold.EmoteSelectorMs, typeof(StardewValley.Menus.EmoteSelector), "cleanupBeforeExit", Type.EmptyTypes),
+        new(BodyHold.EmoteHolder, BodyHold.EmoteMs, HarmonyEngineTargetCatalog.EmotePerformed),
+        new(BodyHold.PoolEntranceHolder, BodyHold.PoolEntranceMs, HarmonyEngineTargetCatalog.TouchActionPerformed),
+        new(BodyHold.EmoteSelectorHolder, BodyHold.EmoteSelectorMs, HarmonyEngineTargetCatalog.EmoteSelectorCleanup),
     };
 
     private static readonly HashSet<string> loggedSites = new(StringComparer.Ordinal);
@@ -72,7 +78,7 @@ internal static class BodyHoldProbe
     internal static bool IsInstalled => installed;
 
     /// <summary>The property setter the probe observes, or null when the target version has moved it.</summary>
-    private static MethodInfo? CanMoveSetter() => AccessTools.PropertySetter(typeof(Farmer), nameof(Farmer.CanMove));
+    private static MethodInfo? CanMoveSetter() => HarmonyEngineTargetCatalog.Resolve(HarmonyEngineTargetCatalog.CanMoveSetter);
 
     /// <summary>Every method the probe binds, resolved from the loaded game assembly - the population a pin test reads.</summary>
     internal static IReadOnlyList<MethodInfo> ResolveTargets()
@@ -82,7 +88,7 @@ internal static class BodyHoldProbe
             targets.Add(setter);
         foreach (NativeBodyPauseSite site in PauseSites)
         {
-            if (AccessTools.Method(site.Owner, site.MethodName, site.Parameters) is { } pause)
+            if (HarmonyEngineTargetCatalog.Resolve(site.Target) is { } pause)
                 targets.Add(pause);
         }
 
@@ -111,7 +117,7 @@ internal static class BodyHoldProbe
             bound.Add("Farmer.CanMove(set)");
             foreach (NativeBodyPauseSite site in PauseSites)
             {
-                if (AccessTools.Method(site.Owner, site.MethodName, site.Parameters) is not { } pause)
+                if (HarmonyEngineTargetCatalog.Resolve(site.Target) is not { } pause)
                 {
                     unbound.Add(site.Holder);
                     continue;
@@ -213,7 +219,7 @@ internal static class BodyHoldProbe
     private static void PauseAfter(int __state, MethodBase __originalMethod)
     {
         NativeBodyPauseSite? site = PauseSites.FirstOrDefault(candidate =>
-            candidate.MethodName == __originalMethod.Name && candidate.Owner == __originalMethod.DeclaringType);
+            candidate.Target.Member == __originalMethod.Name && candidate.Target.Owner == __originalMethod.DeclaringType);
         if (site is not null)
             ObserveBodyPause(site, __state, Actor()?.noMovementPause ?? 0);
     }

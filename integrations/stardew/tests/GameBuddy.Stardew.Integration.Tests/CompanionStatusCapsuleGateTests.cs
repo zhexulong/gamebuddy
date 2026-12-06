@@ -133,6 +133,79 @@ public sealed class CompanionStatusCapsuleGateTests
             .Should().Contain("面板", "the only place the failure is visible is the panel, so the sentence goes there");
     }
 
+    /// <summary>
+    /// The status memory is BOUNDED, because an in-progress state is re-asserted every 30 s with a fresh identity.
+    ///
+    /// <p>
+    /// MEASURED BY REVIEW 2026-12-06: `BridgeSession.companionStatuses` grew for as long as a session ran - one entry per
+    /// heartbeat - because the identity of a re-assertion is a new `statusId`. A bounded ring drains the oldest identity
+    /// first, which is the only eviction that cannot make a CURRENT frame be refused as a replay.
+    /// </p>
+    /// <p>
+    // source-invariant: the dictionary has one drain (`companionStatusOrder`) and a fixed ceiling beside it; nothing in C# can
+    // state "this collection may not grow without a bound".
+    // source-expiry: delete when the memory is a bounded type of its own (a ring buffer) rather than a dictionary plus a queue.
+    /// </p>
+    /// </summary>
+    [Fact]
+    public void TheStatusMemoryDrainsOldestFirstUnderItsOwnCeiling()
+    {
+        string session = StripComments(ReadRepositoryFile("integrations/stardew/BridgeSession.cs"));
+        session.Should().Contain("private readonly Queue<string> companionStatusOrder = new();",
+            "the drain order is the insertion order, stated by the collection itself");
+        session.Should().Contain("private const int MaximumRememberedCompanionStatuses = ",
+            "and the ring has a named ceiling");
+        session.Should().Contain("while (this.companionStatusOrder.Count > MaximumRememberedCompanionStatuses)",
+            "the ceiling is enforced by a drain, not by a comment");
+        session.Should().Contain("this.companionStatuses.Remove(this.companionStatusOrder.Dequeue());",
+            "oldest first: the identity a replay is least likely to still name");
+        // Every write goes through the drain, so no branch can remember a status the ring does not know about.
+        (session.Split("companionStatuses[").Length + session.Split("companionStatuses.Add(").Length - 2)
+            .Should().Be(1, "only the helper writes the dictionary directly");
+    }
+
+    /// <summary>
+    /// An ATTENTION state keeps its sentence under a menu; a healthy one folds to the dot.
+    ///
+    /// <p>
+    /// MEASURED BY REVIEW 2026-12-06: `menuOpen` folded every state to a ten-pixel dot, and a dot cannot say whether she
+    /// disconnected or the model refused - while a menu (a chest, a shop) is exactly when a player is looking at the screen
+    /// with time to read. The rule is the capsule's own, so it is pinned at its source: `dotOnly` must not include the
+    /// attention case.
+    /// </p>
+    /// <p>
+    // source-invariant: the fold's one condition is the text `dotOnly = sceneTransition || (menuOpen && !attention);`, and
+    // the interface it protects (a readout that can say why) is pixels, which no test can observe.
+    // source-expiry: delete when the fold decision moves behind a pure function this suite can call.
+    /// </p>
+    /// </summary>
+    [Fact]
+    public void AnAttentionStateKeepsItsLineUnderAMenu()
+    {
+        string capsule = StripComments(ReadRepositoryFile("integrations/stardew/CompanionStatusCapsule.cs"));
+        capsule.Should().Contain("bool dotOnly = sceneTransition || (menuOpen && !attention);",
+            "a healthy capsule folds under a menu; an attention one keeps the sentence that says why");
+        capsule.Should().Contain("if (sceneTransition && !attention) return;",
+            "and a cutscene still hides it, because the festival owns the screen");
+    }
+
+    /// <summary>
+    /// The capsule yields the mine's own depth counter instead of drawing on top of it.
+    /// </summary>
+    // source-invariant: the clearance is a constant applied to the title-safe anchor when the location is a MineShaft; the
+    // overlap it prevents is pixels, which no test can observe without a game.
+    // source-expiry: delete when the anchor takes an occupied-rectangle set the engine publishes.
+    [Fact]
+    public void TheMineGetsItsTopLeftCornerBack()
+    {
+        string capsule = StripComments(ReadRepositoryFile("integrations/stardew/CompanionStatusCapsule.cs"));
+        capsule.Should().Contain("internal const int MineHudClearance = ",
+            "the clearance is a named constant, not a magic number at the call site");
+        string modEntry = StripComments(ReadRepositoryFile("integrations/stardew/ModEntry.cs"));
+        modEntry.Should().Contain("avoidTopLeftHud: Game1.currentLocation is StardewValley.Locations.MineShaft",
+            "and the one caller states the fact the engine provides: this location counts its depth in that corner");
+    }
+
     private static readonly string[] DisplaySurfaces =
     {
         CompanionStatusProtocol.PeerDisconnectedReason,

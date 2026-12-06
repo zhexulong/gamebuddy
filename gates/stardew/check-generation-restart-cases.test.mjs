@@ -75,6 +75,33 @@ test("a clock-seeded counter with one restart case reads clean", () => {
   }
 });
 
+test("a comment that mentions the clock and the frame covers nothing, because a sentence is not a case", () => {
+  const root = fixture(
+    {
+      "Board.cs": BOARD,
+      "Pipe.cs": "internal sealed class Pipe { private long activeGeneration = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds(); }",
+    },
+    {
+      "BoardTests.cs": [
+        "[Fact]",
+        "public void MentionsTheShapeWithoutTestingIt()",
+        "{",
+        "    // DateTimeOffset.UtcNow.ToUnixTimeMilliseconds() and CompanionStatusMessage(restarted, 1)",
+        "}",
+      ].join("\n"),
+    },
+  );
+  try {
+    const { findings } = check(root);
+    assert.ok(
+      findings.some((finding) => finding.includes("has no restart case")),
+      `a commented-out case is not a case: ${JSON.stringify(findings)}`,
+    );
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
 test("a tree with no generation floor is blocked, because a walk that finds nothing agrees with itself", () => {
   const root = fixture({ "Plain.cs": "internal sealed class Plain { }" }, {});
   try {

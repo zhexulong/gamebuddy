@@ -31,6 +31,11 @@ internal static class PlayerControlProtocol
 
     internal const string RejectBridgeUnavailable = "bridge_unavailable";
     internal const string RejectPipeUnavailable = "pipe_unavailable";
+    /// <summary>
+    /// The line arrived while this client had no world (a reload, a loading screen). The transport was fine; the screen was not
+    /// listening yet - a different thing for the player to do (wait a second versus reconnect).
+    /// </summary>
+    internal const string RejectNotReady = "not_ready";
 
     internal static bool IsValid(PlayerControlModMessage? message, out string reasonCode)
     {
@@ -81,7 +86,7 @@ internal static class PlayerControlProtocol
             || !BridgeProtocol.IsOpaqueId(message.IssuerPlayerId)
             || !BridgeProtocol.IsOpaqueId(message.ControlId)
             || !BridgeProtocol.IsOpaqueId(message.SourceEventId)
-            || message.ReasonCode is not (RejectBridgeUnavailable or RejectPipeUnavailable))
+            || message.ReasonCode is not (RejectBridgeUnavailable or RejectPipeUnavailable or RejectNotReady))
         {
             reasonCode = "player_control_rejection_invalid";
             return false;

@@ -32,6 +32,9 @@ internal sealed class CompanionStatusCapsule
     /// <summary>The gap between the title-safe edge and the capsule, in HUD pixels.</summary>
     internal const int Inset = 16;
 
+    /// <summary>How far the capsule drops where the engine draws its own top-left counter (the mine's depth).</summary>
+    internal const int MineHudClearance = 56;
+
     private const int PaddingX = 12;
 
     private const int PaddingY = 8;
@@ -61,13 +64,17 @@ internal sealed class CompanionStatusCapsule
     /// <c>HUDMessage</c> stack sit at the bottom-left, and the toolbar spans the bottom.
     /// </para>
     /// </summary>
-    internal static Rectangle Anchor(Viewport viewport)
+    internal static Rectangle Anchor(Viewport viewport, bool avoidTopLeftHud = false)
     {
         // `TitleSafeArea` is MonoGame's own 90%-centred rectangle, the same one `drawHUD` reads through its
         // `GetTitleSafeArea()` extension (`Game1.cs:14502`). The property is used rather than that extension because the
         // extension lives in the game's own assembly.
         Rectangle safe = viewport.TitleSafeArea;
-        return new Rectangle(safe.Left + Inset, safe.Top + Inset, 0, 0);
+        // THE MINE DRAWS ITS OWN DEPTH COUNTER IN THE SAME CORNER, from the top-left of the HUD with no title-safe inset. The
+        // capsule yields to it there (measured by review 2026-12-06): two numbers stacked on each other is worse than a status
+        // one line lower, and the mine's counter is the one the player is reading while they descend.
+        int top = safe.Top + Inset + (avoidTopLeftHud ? MineHudClearance : 0);
+        return new Rectangle(safe.Left + Inset, top, 0, 0);
     }
 
     /// <summary>
@@ -81,9 +88,11 @@ internal sealed class CompanionStatusCapsule
     /// on top of the performance.
     /// </para>
     /// <para>
-    /// `menuOpen` (<c>Game1.activeClickableMenu != null</c>) means the player is in a chest, a shop or a dialogue. The
-    /// capsule folds to the dot alone there: menu buttons own that screen, and a label beside them is a label the player
-    /// will read as part of the menu.
+    /// `menuOpen` (<c>Game1.activeClickableMenu != null</c>) means the player is in a chest, a shop or a dialogue. A HEALTHY
+    /// capsule folds to the dot alone there: menu buttons own that screen, and a label beside them is a label the player will
+    /// read as part of the menu. AN ATTENTION STATE IS THE EXCEPTION (measured by review 2026-12-06): a 10-pixel red dot over a
+    /// chest cannot say whether she disconnected or the model refused, and the player is looking at the screen precisely when
+    /// the menu is open. It keeps one short line, still read-only and still outside the menu's own controls.
     /// </para>
     /// </summary>
     internal void Draw(
@@ -92,17 +101,20 @@ internal sealed class CompanionStatusCapsule
         string companionName,
         string? locale,
         bool sceneTransition,
-        bool menuOpen)
+        bool menuOpen,
+        bool avoidTopLeftHud = false)
     {
         bool attention = board.IsAttention;
         if (sceneTransition && !attention) return;
-        bool dotOnly = menuOpen || sceneTransition;
+        // Under a menu, only an ATTENTION state keeps its sentence; during a cutscene even that stays a dot, because the
+        // festival owns the screen and a box over it is worse than a dot that at least names a colour.
+        bool dotOnly = sceneTransition || (menuOpen && !attention);
         string text = dotOnly
             ? string.Empty
             : CompanionStatusCopy.Resolve(board.Displayed, board.DisplayedReason, companionName, locale);
         this.RefreshCache(board.Version, dotOnly, text);
 
-        Rectangle anchor = Anchor(Game1.graphics.GraphicsDevice.Viewport);
+        Rectangle anchor = Anchor(Game1.graphics.GraphicsDevice.Viewport, avoidTopLeftHud);
         float opacity = dotOnly ? 0.85f : 1f;
         // NOTHING MOVES. A pulsing status is one that keeps asking to be looked at; a player farming for an hour should not
         // be interrupted by a companion who is merely working. This is the ONLY difference from the first design.

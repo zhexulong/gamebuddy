@@ -73,7 +73,13 @@ export function check(root) {
   const MOD = join(root, "integrations", "stardew");
   const productionFiles = walk(MOD, (name) => name.endsWith(".cs")).filter((path) => !path.includes(`${join(MOD, "tests")}`));
   const testFiles = walk(join(MOD, "tests"), (name) => name.endsWith(".cs"));
-  const testText = testFiles.map((path) => readFileSync(path, "utf8")).join("\n");
+  // COMMENTS AND STRING LITERALS OUT OF THE TESTS TOO: a `CLOCK` mentioned in a comment or a `CompanionStatusMessage(...)`
+// quoted in one satisfied this gate without a case having been written (measured by review 2026-12-06).
+const withoutComments = (source) =>
+  source
+    .replace(/\/\*[\s\S]*?\*\//gu, " ")
+    .replace(/\/\/[^\n]*/gu, " ");
+const testText = testFiles.map((path) => withoutComments(readFileSync(path, "utf8"))).join("\n");
 
   const findings = [];
   const floors = [];
@@ -98,7 +104,7 @@ export function check(root) {
   const APPLIES_A_FRAME = /TryApplySemantic\s*\(\s*new\s+CompanionStatusMessage\s*\(|CompanionStatusMessage\s*\(\s*\w+\s*,/u;
   const testCases = [];
   for (const path of testFiles) {
-    const source = readFileSync(path, "utf8").replaceAll("\r\n", "\n");
+    const source = withoutComments(readFileSync(path, "utf8")).replaceAll("\r\n", "\n");
     // The attribute may open the file, so the split cannot require a newline before it.
   const blocks = source.split(/\[(?:Fact|Theory)\]/u);
     for (const block of blocks.slice(1)) testCases.push({ path, block });

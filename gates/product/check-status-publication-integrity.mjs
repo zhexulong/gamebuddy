@@ -46,8 +46,6 @@ const MEASURED_ROOT = rootArgument >= 0 && process.argv[rootArgument + 1] ? join
 const typescript = createRequire(join(REPOSITORY_ROOT, "host", "package.json"))("typescript");
 const HOST_SOURCE = join(MEASURED_ROOT, "host", "src");
 
-/** A callee whose job is to tell someone what state something is in. */
-const PUBLISHER = /^#?(?:publish|deliver|announce|present)/u;
 /** …and specifically about the companion's own status and lifecycle, which is what a player reads. */
 const STATUS_PUBLISHER =
   /^#?(?:publish|announce|deliver|present|settle|emit|push)(?:Companion)?(?:Status|State|Stop|RunTermination|ProviderFailure|ProviderWait)/u;
@@ -94,7 +92,12 @@ export function check(root) {
             const inspect = (branch) => {
               // A STATE FIELD WRITTEN HERE IS THE SAME CLAIM IN THE OTHER SPELLING: a `finally` that assigns
               // `#companionStatus = "idle"` says "this is her state now" without knowing whether the try threw.
-              if (typescript.isBinaryExpression(branch) && typescript.isPropertyAccessExpression(branch.left)) {
+              if (
+                typescript.isBinaryExpression(branch) &&
+                typescript.isPropertyAccessExpression(branch.left) &&
+                // ONE OF THE ASSIGNMENT OPERATORS, not a comparison: `x === value` READS the field.
+                typescript.isAssignmentOperator(branch.operatorToken.kind)
+              ) {
                 const field = branch.left.name.getText(sourceFile);
                 if (STATE_FIELD_WRITE.test(field)) {
                   const line = sourceFile.getLineAndCharacterOfPosition(branch.getStart(sourceFile)).line + 1;
@@ -105,7 +108,7 @@ export function check(root) {
               }
               if (typescript.isCallExpression(branch) && typescript.isPropertyAccessExpression(branch.expression)) {
                 const callee = branch.expression.name.getText(sourceFile);
-                if (PUBLISHER.test(callee) && STATUS_PUBLISHER.test(callee)) {
+                if (STATUS_PUBLISHER.test(callee)) {
                   const line = sourceFile.getLineAndCharacterOfPosition(branch.getStart(sourceFile)).line + 1;
                   findings.push(
                     `${relative(root, path).replaceAll("\\", "/")}:${String(line)}: ${owner} publishes ${callee} from a finally`,

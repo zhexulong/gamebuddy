@@ -183,6 +183,69 @@ public sealed class CompanionStatusBoardFuzzTests
         }
     }
 
+    /// <summary>
+    /// A SUB-TTL BURST: the six states arrive in quick succession, each inside the last one's lifetime, and the capsule must
+    /// follow them without ever claiming a silence that did not happen.
+    ///
+    /// <p>
+    /// MEASURED BY REVIEW 2026-12-06: the fuzzer sampled time in big steps, which covers "the clock ran past a lifetime" but not
+    /// the race that actually happens - a turn that goes `waiting_model` -> `thinking` -> `acting` -> `idle` inside one
+    /// lifetime, where a board that expired on arrival order would draw `stale_heartbeat` over a companion who never paused.
+    /// </p>
+    /// </summary>
+    [Theory]
+    [InlineData(3)]
+    [InlineData(11)]
+    public void ABurstOfStatesInsideOneLifetimeNeverReadsAsSilence(int seed)
+    {
+        Random random = new(seed);
+        CompanionStatusBoard board = new();
+        board.SetConnection(CompanionConnection.Connected, 0);
+        long now = 0;
+        long sequence = 0;
+        long generation = 7;
+
+        // Ten bursts; each state arrives a few milliseconds after the last, far inside the lifetime it inherits.
+        for (int burst = 0; burst < 10; burst++)
+        {
+            foreach (Primitive state in new[]
+                     {
+                         Primitive.SemanticWaitingModel,
+                         Primitive.SemanticThinking,
+                         Primitive.SemanticActing,
+                         Primitive.SemanticIdle,
+                     })
+            {
+                now += 1 + random.Next(20);
+                sequence++;
+                board.TryApplySemantic(Message(generation, sequence, state), now, out string reason).Should().BeTrue(
+                    $"a state inside the previous one's lifetime is still a fact ({state}: {reason})");
+                board.Tick(now);
+                board.DisplayedReason.Should().NotBe(
+                    CompanionStatusProtocol.StaleHeartbeatReason,
+                    $"nothing was silent, so nothing may read as silence (burst={burst}; state={state})");
+            }
+        }
+    }
+
+    /// <summary>
+    /// AND THE OTHER HALF, SAMPLED SEPARATELY: with no refresh at all, the same machine must expire on the clock alone. Keeping
+    /// the two in one property is what let the first version pass without ever reaching the expiry path.
+    /// </summary>
+    [Fact]
+    public void ASingleInProgressClaimExpiresWhenNothingRefreshesIt()
+    {
+        CompanionStatusBoard board = new();
+        board.SetConnection(CompanionConnection.Connected, 0);
+        board.TryApplySemantic(Message(7, 1, Primitive.SemanticThinking), 0, out _).Should().BeTrue();
+        board.Tick(CompanionStatusProtocol.StateDebounceMs);
+        board.Displayed.Should().Be(CompanionDisplay.Busy);
+
+        board.Tick(CompanionStatusProtocol.MaximumTtlMs + CompanionStatusProtocol.StateDebounceMs);
+        board.Displayed.Should().Be(CompanionDisplay.Attention, "an unrefreshed claim is not work, it is silence");
+        board.DisplayedReason.Should().Be(CompanionStatusProtocol.StaleHeartbeatReason);
+    }
+
     private static bool IsInProgress(string? claim) =>
         claim is CompanionStatusProtocol.WaitingModel or CompanionStatusProtocol.Thinking or CompanionStatusProtocol.Acting;
 

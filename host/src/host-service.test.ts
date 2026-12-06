@@ -554,6 +554,63 @@ test("a transport failure the classifier does not name settles the capsule into 
   service.close();
 });
 
+/**
+ * A PUSH THE TRANSPORT REFUSED DID NOT HAPPEN.
+ *
+ * <p>
+ * MEASURED BY REVIEW 2026-12-06: the presenter returns `bridge.pushCompanionStatus(...)` and `#sendCompanionStatus` ignored the
+ * result while still recording the state for dedupe - so one refused push of `provider_error` (no pipe yet) suppressed that
+ * red line for the rest of the session, and the player kept the previous colour.
+ * </p>
+ */
+test("a refused push is retried instead of being deduplicated away", async () => {
+  const adapter = eventHarness();
+  const order: string[] = [];
+  const harness = providerLoop(() => "rate_limited", order);
+  const service = new CompanionHostService(harness as never, adapter.events);
+  const accepted: string[] = [];
+  const refused: string[] = [];
+  let accepting = false;
+  service.attachCompanionStatusPresenter((status) => {
+    if (accepting) accepted.push(status.state);
+    else refused.push(status.state);
+    return accepting;
+  });
+  service.attachSystemNoticePresenter(async () => undefined, "en-US");
+
+  adapter.emit(snapshot(7));
+  await new Promise<void>((resolve) => setTimeout(resolve, 20));
+  assert.ok(refused.includes("provider_error"), `the first push was refused by the transport: ${JSON.stringify(refused)}`);
+  assert.deepEqual(accepted, [], "and nothing was recorded as delivered");
+
+  // The transport comes back: the SAME state must be publishable again, because the refusal was never a publication.
+  accepting = true;
+  adapter.emit(snapshot(8));
+  await new Promise<void>((resolve) => setTimeout(resolve, 20));
+  assert.ok(
+    accepted.includes("provider_error"),
+    `the red line reaches the player once the transport takes it: ${JSON.stringify(accepted)}`,
+  );
+  service.close();
+});
+
+test("a presenter installed after a steady state re-sends it, because a steady state has no heartbeat", async () => {
+  const adapter = eventHarness();
+  const harness = fakeLoop();
+  const service = new CompanionHostService(harness.loop as never, adapter.events);
+
+  service.acceptInitialFacts([snapshot(1)]);
+  await new Promise<void>((resolve) => setTimeout(resolve, 20));
+
+  const late: string[] = [];
+  service.attachCompanionStatusPresenter((status) => {
+    late.push(status.state);
+    return true;
+  });
+  assert.deepEqual(late, ["idle"], "the state the run already wanted is delivered to the surface that just arrived");
+  service.close();
+});
+
 test("attaching publishes the between-turns state before any turn runs", async () => {
   const adapter = eventHarness();
   const harness = fakeLoop();

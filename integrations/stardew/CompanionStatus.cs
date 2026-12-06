@@ -141,6 +141,23 @@ internal static class CompanionStatusProtocol
         state is WaitingModel or Idle or Thinking or Acting or ProviderError or Terminated;
 }
 
+/// <summary>
+/// A state that advances on a clock somebody else owns.
+///
+/// <para>
+/// WHY AN INTERFACE. The defect that started this (2026-12-06) was a machine whose `Tick` nobody called: the code compiled,
+/// every unit test passed, and the product froze. A regex over call sites can only guess which `Tick(` belongs to which
+/// machine. Declaring the members of this population makes it a fact the compiler states - every type in the assembly that
+/// implements this interface IS a clocked machine - and the reflection probe beside it can ask, for each one, whether the
+/// production tree drives it.
+/// </para>
+/// </summary>
+internal interface IClockedGameState
+{
+    /// <summary>Advance to this moment. Called by the frame's tick, never by the state's own data path alone.</summary>
+    void Tick(long nowMs);
+}
+
 /// <summary>What the Player Host can prove about the bound Farmhand's connection without asking any process.</summary>
 internal enum CompanionConnection
 {
@@ -196,7 +213,7 @@ internal enum CompanionDisplay
 /// the debounce, the dwell and the idle fold are testable without a running game.
 /// </para>
 /// </summary>
-internal sealed class CompanionStatusBoard
+internal sealed class CompanionStatusBoard : IClockedGameState
 {
     private CompanionConnection connection = CompanionConnection.AwaitingFarmhand;
     private string? semanticState;
@@ -205,6 +222,10 @@ internal sealed class CompanionStatusBoard
     private long acceptedGeneration;
     private long acceptedSequence;
     private long generationFloor;
+    // WHICH PHYSICAL CONNECTION A FRAME BELONGS TO. Bumped once per transition into `Connected`, so the frames of a NEW
+    // connection are ordered against that connection rather than against a number another process chose.
+    private long connectionEpoch;
+    private long acceptedEpoch;
 
     private CompanionDisplay displayed = CompanionDisplay.Connecting;
     private string displayedReason = string.Empty;
@@ -264,6 +285,10 @@ internal sealed class CompanionStatusBoard
         if (next == CompanionConnection.AwaitingFarmhand && BoundCompanionKnown) this.boundWaitingSinceMs = this.boundWaitingSinceMs == 0 ? nowMs : this.boundWaitingSinceMs;
         else if (next != CompanionConnection.AwaitingFarmhand) this.boundWaitingSinceMs = 0;
         if (next == this.connection) return;
+        // ENTERING `Connected` OPENS A NEW EPOCH: the frames that follow belong to the connection that just arrived, and the
+        // ordering between two connections is PHYSICAL rather than numeric - the very point of this field (measured by review
+        // 2026-12-06: ordering two processes by a wall clock is a bet on the clock, ordering them by the lobby event is a fact).
+        if (next == CompanionConnection.Connected) this.connectionEpoch++;
         this.connection = next;
         if (next != CompanionConnection.Connected)
         {
@@ -289,20 +314,27 @@ internal sealed class CompanionStatusBoard
             reasonCode = "companion_status_peer_absent";
             return false;
         }
-        bool stale = message!.Generation <= this.generationFloor
-            || message.Generation < this.acceptedGeneration
-            || (message.Generation == this.acceptedGeneration && message.Sequence <= this.acceptedSequence);
+        // WITHIN one connection, a frame is stale if it is older than what this connection already took. ACROSS connections
+        // only the physical event decides, so a restarted client whose counter happens to be lower is the new epoch's first
+        // frame rather than a stale one - and a frame from the connection that dropped can never arrive here, because that
+        // connection's pipe died with it.
+        CompanionStatusMessage accepted = message!;
+        bool sameEpoch = this.acceptedEpoch == this.connectionEpoch;
+        bool stale = sameEpoch
+            && (accepted.Generation < this.acceptedGeneration
+                || (accepted.Generation == this.acceptedGeneration && accepted.Sequence <= this.acceptedSequence));
         if (stale)
         {
             reasonCode = "companion_status_stale";
             return false;
         }
-        this.acceptedGeneration = message.Generation;
-        this.acceptedSequence = message.Sequence;
-        this.semanticState = message.State;
-        this.semanticReason = message.ReasonKey;
+        this.acceptedEpoch = this.connectionEpoch;
+        this.acceptedGeneration = accepted.Generation;
+        this.acceptedSequence = accepted.Sequence;
+        this.semanticState = accepted.State;
+        this.semanticReason = accepted.ReasonKey;
         this.semanticExpiresAtMs = nowMs
-            + (message.TtlMs > 0 ? message.TtlMs : CompanionStatusProtocol.DefaultStateLifetimeMs);
+            + (accepted.TtlMs > 0 ? accepted.TtlMs : CompanionStatusProtocol.DefaultStateLifetimeMs);
         this.Tick(nowMs);
         reasonCode = "accepted";
         return true;
@@ -314,7 +346,7 @@ internal sealed class CompanionStatusBoard
     ///
     /// Called from the frame's own tick, so a state that arrives and leaves inside one frame is never drawn at all.
     /// </summary>
-    internal void Tick(long nowMs)
+    public void Tick(long nowMs)
     {
         (CompanionDisplay target, string reason) = this.Target(nowMs);
         if (target != this.requested || !string.Equals(reason, this.requestedReason, StringComparison.Ordinal))

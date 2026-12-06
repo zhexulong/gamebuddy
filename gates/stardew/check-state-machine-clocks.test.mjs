@@ -63,6 +63,21 @@ test("a driven board with a clock-seeded counter reads clean", () => {
   }
 });
 
+test("a declared clocked machine nobody drives is a finding, whatever its method is called", () => {
+  const root = fixture({
+    "Board.cs": "internal sealed class Board : IClockedGameState { public void Tick(long nowMs) { } }\n",
+  });
+  try {
+    const { findings } = check(root);
+    assert.ok(
+      findings.some((finding) => finding.includes("Board implements IClockedGameState and nothing outside it calls Tick")),
+      `the interface is the population, so an undriven member of it is named: ${JSON.stringify(findings)}`,
+    );
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
 test("a lifetime field nothing reads is a timer nobody honours", () => {
   const root = fixture({
     "Board.cs": [

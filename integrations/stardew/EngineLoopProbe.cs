@@ -33,10 +33,7 @@ internal sealed class EngineLoopProbe
     /// <summary>Installs the postfix, or reports why it could not.</summary>
     internal static void TryInstall(Harmony harmony, IMonitor monitor)
     {
-        MethodInfo? target = AccessTools.Method(
-            typeof(StardewValley.Game1),
-            "Update",
-            new[] { typeof(Microsoft.Xna.Framework.GameTime) });
+        MethodInfo? target = HarmonyEngineTargetCatalog.Resolve(HarmonyEngineTargetCatalog.LoopUpdate);
         MethodInfo? postfix = AccessTools.Method(typeof(EngineLoopProbe), nameof(CountFrame));
         if (target is null || postfix is null)
         {

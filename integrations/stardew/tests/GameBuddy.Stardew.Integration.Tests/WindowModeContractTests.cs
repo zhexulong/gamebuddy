@@ -191,14 +191,22 @@ public sealed class WindowModeContractTests
     [Fact]
     public void BothHalvesOfTheEnginesDrawArePatchedForABackgroundInstance()
     {
-        string source = RepositorySource("WindowModeManagement.cs");
+        // FOUR ENTRIES, RESOLVED AGAINST THE SHIPPED ASSEMBLY: the public draw, the internal one, the buffer present and the
+        // split-screen entry. A silent miss here is "background mode quietly renders at full cost", which is why these are
+        // catalogue entries with a real-assembly contract test rather than strings in this file.
+        HarmonyEngineTarget[] draw = new[]
+        {
+            HarmonyEngineTargetCatalog.Draw,
+            HarmonyEngineTargetCatalog.DrawInternal,
+            HarmonyEngineTargetCatalog.DrawScreenBuffer,
+            HarmonyEngineTargetCatalog.DrawSplitScreen,
+        };
+        draw.Select(target => target.Member).Should().BeEquivalentTo(
+            new[] { "Draw", "_draw", "renderScreenBuffer", "DrawSplitScreenWindow" });
+        foreach (HarmonyEngineTarget target in draw)
+            HarmonyEngineTargetCatalog.Resolve(target).Should().NotBeNull($"background mode patches {target.Id}");
 
-        // THE MEMBER IS NAMED AS THE ENGINE DECLARES IT: `nameof` is checked by the compiler, so a rename in the reference
-        // assembly breaks this test instead of leaving a string that still matches nothing.
-        source.Should().Contain("\"Draw\"", "the public draw entry is the first half (Game1.Draw)");
-        source.Should().Contain("_draw", "and the internal one draws the render target the public half resolves (Game1._draw)");
-        source.Should().Contain("renderScreenBuffer",
-            "the buffer present is the third; skipping only the first two still pays for it (Game1.renderScreenBuffer)");
+        string source = RepositorySource("WindowModeManagement.cs");
         source.Should().Contain("SkipSplitScreenDrawPrefix", "a split-screen instance draws through its own entry");
         source.Should().Contain("continuing with full rendering",
             "and a patch that cannot be resolved says so instead of pretending the suppression is on");

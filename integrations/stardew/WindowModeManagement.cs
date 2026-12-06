@@ -242,10 +242,10 @@ internal sealed class WindowModeController
         try
         {
             Harmony harmony = new(this.modUniqueId + ".window-mode-headless");
-            MethodInfo? drawMethod = AccessTools.Method(typeof(Game1), "Draw", new[] { typeof(GameTime) });
-            MethodInfo? internalDrawMethod = AccessTools.Method(typeof(Game1), "_draw", new[] { typeof(GameTime), typeof(RenderTarget2D) });
-            MethodInfo? renderScreenBufferMethod = AccessTools.Method(typeof(Game1), "renderScreenBuffer", new[] { typeof(RenderTarget2D) });
-            MethodInfo? splitDrawMethod = AccessTools.Method(typeof(Game1), nameof(Game1.DrawSplitScreenWindow), Type.EmptyTypes);
+            MethodInfo? drawMethod = HarmonyEngineTargetCatalog.Resolve(HarmonyEngineTargetCatalog.Draw);
+            MethodInfo? internalDrawMethod = HarmonyEngineTargetCatalog.Resolve(HarmonyEngineTargetCatalog.DrawInternal);
+            MethodInfo? renderScreenBufferMethod = HarmonyEngineTargetCatalog.Resolve(HarmonyEngineTargetCatalog.DrawScreenBuffer);
+            MethodInfo? splitDrawMethod = HarmonyEngineTargetCatalog.Resolve(HarmonyEngineTargetCatalog.DrawSplitScreen);
 
             if (drawMethod is null || internalDrawMethod is null || renderScreenBufferMethod is null || splitDrawMethod is null)
             {

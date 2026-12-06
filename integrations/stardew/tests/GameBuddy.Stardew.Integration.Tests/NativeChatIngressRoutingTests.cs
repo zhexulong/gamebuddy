@@ -138,18 +138,20 @@ public sealed class NativeChatIngressRoutingTests
         string modEntry = Code(ReadRepositoryFile(Path.Combine("integrations", "stardew", "ModEntry.cs")));
 
         string observer = MethodBody(modEntry, "private void ObserveNativeChatText(");
-        observer.Should().Contain("this.refusedNativeChatDraft = text",
+        observer.Should().Contain("this.refusedNativeChatDrafts.Enqueue(text)",
             "a refusal REMEMBERS the line: anything written while the submit seam runs is erased by the engine a line later");
 
         string restore = MethodBody(modEntry, "private void RestoreRefusedNativeChatDraft(");
+        restore.Should().Contain("this.refusedNativeChatDrafts.Dequeue()",
+            "one press hands back one sentence, oldest first, and the rest wait for the next press");
         restore.Should().Contain("setText(draft)",
             "`setText` fills `finalText`, which is what `ChatTextBox.Draw` renders");
         restore.Should().NotContain(".Text = draft",
             "and `TextBox.Text` is a field the chat box does not draw");
         restore.Should().Contain("if (!Game1.chatBox.chatBox.Selected) return;",
             "a closed box draws nothing, so the draft must survive to the press that opens it");
-        restore.Should().Contain("this.refusedNativeChatDraft = null;",
-            "and the one moment it can be shown is the moment it is consumed");
+        restore.Should().NotContain("Clear()",
+            "and restoring one sentence never wipes the others waiting for their own press");
 
         modEntry.Should().Contain(
             "harmony.Patch(chatActivateTarget, postfix: new HarmonyMethod(chatActivatePostfix));",
@@ -159,14 +161,18 @@ public sealed class NativeChatIngressRoutingTests
 
         // THE STALE DRAFT. A line refused through `textBoxEnter(string)` (the mock player's arm) never passes the box
         // again, so nothing else would consume it and the next refusal would surface beside an older sentence.
-        observer.Should().Contain("this.refusedNativeChatDraft = null;",
-            "a new submission supersedes whatever was held before it, whoever produced it");
+        observer.Should().NotContain("refusedNativeChatDraft = null",
+            "a new submission does NOT retire the older refusals: those are sentences the player has not been given back");
 
         // AND A DRAFT NEVER CROSSES A WORLD: the sentence was typed for one farm, so leaving that world retires it - the
         // player who never pressed the key would otherwise meet the older save's words under their next press.
         string returned = MethodBody(modEntry, "private void OnReturnedToTitle(");
-        returned.Should().Contain("this.refusedNativeChatDraft = null;",
-            "the world the draft belonged to is gone, so the draft goes with it");
+        returned.Should().Contain("this.refusedNativeChatDrafts.Clear();",
+            "the world the drafts belonged to is gone, so the drafts go with it");
+        returned.Should().Contain("this.pendingPlayerInputs.Clear();",
+            "and so do the lines still waiting for an answer");
+        restore.Should().NotContain("pendingPlayerInputs.Clear()",
+            "a restore must never wipe the lines waiting for their own rejection");
     }
 
     /// <summary>
@@ -251,9 +257,11 @@ public sealed class NativeChatIngressRoutingTests
         receive.Should().Contain("PlayerControlProtocol.RejectionMessageType",
             "the rejection is dispatched by its own type, before the one-way control message is read");
 
-        int refusals = modEntry.Split("this.PublishPlayerControlRejection(message, PlayerControlProtocol.Reject").Length - 1;
-        refusals.Should().Be(2,
-            "both ways the AI client can fail to hand a line on (no authenticated bridge, no room on the pipe) answer the player");
+        int refusals = modEntry.Split("PublishPlayerControlRejection(").Length - 1;
+        refusals.Should().BeGreaterThanOrEqualTo(4,
+            "every way the AI client can fail to hand a line on answers the player: no authenticated bridge, no room on the pipe,"
+            + " a failed pipe write, an unconfirmed flush, and a client with no world yet");
+        modEntry.Should().Contain("PlayerControlProtocol.RejectNotReady", "a reload window is named as one");
 
         string send = MethodBody(modEntry, "private string? PublishNativeChat(");
         send.Should().Contain("this.pendingPlayerInputs.Enqueue(", "the sender keeps the only copy of what the player wrote");
@@ -265,7 +273,9 @@ public sealed class NativeChatIngressRoutingTests
         handler.Should().Contain("PlayerControlProtocol.IsValidRejection(rejection", "the frame is validated before it is believed");
         handler.Should().Contain("candidate.ControlId", "a rejection for another line must not restore this one");
         handler.Should().Contain("this.pendingPlayerInputs.Dequeue()", "and the matched line is retired by identity");
-        handler.Should().Contain("this.refusedNativeChatDraft = pending.Text", "the sentence goes back where the player typed it");
+        handler.Should().Contain(
+            "this.refusedNativeChatDrafts.Enqueue(pending.Text)",
+            "the sentence goes back into the queue the next key press reads");
         handler.Should().Contain("PlayerInteractionNotice.DeliveryUnavailable", "and the notice says it did not arrive");
     }
 
@@ -287,13 +297,12 @@ public sealed class NativeChatIngressRoutingTests
     [Fact]
     public void BothTheArrivalAndTheDispatchOfALobbyLineArePatched()
     {
-        string modEntry = Code(ReadRepositoryFile(Path.Combine("integrations", "stardew", "ModEntry.cs")));
-        modEntry.Should().Contain("AccessTools.Method(typeof(Multiplayer), \"processIncomingMessage\")",
-            "the dispatcher says whether a type-10 packet was seen at all (Multiplayer.processIncomingMessage)");
-        modEntry.Should().Contain("\"receiveChatMessage\"",
-            "and the handler says whether the line was taken; the two answers are different facts");
-        modEntry.Should().Contain("NativeMultiplayerIncomingMessagePrefix",
-            "the arrival prefix is the one that separates them");
+        // THE MEMBERS LIVE IN THE CATALOGUE, and their proof is the real-assembly contract test beside this one: a string search
+        // over test text could be satisfied by a comment (measured 2026-12-06). What this asserts is the PAIR, because arrival
+        // and dispatch are different facts and a run that watches only one of them cannot tell "never arrived" from "not taken".
+        string[] members = HarmonyEngineTargetCatalog.All.Select(target => target.Member).ToArray();
+        members.Should().Contain("receiveChatMessage", "the handler says whether the line was taken");
+        members.Should().Contain("processIncomingMessage", "and the dispatcher says whether a type-10 packet was seen at all");
     }
 
     [Fact]

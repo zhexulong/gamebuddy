@@ -40,6 +40,13 @@ const rootArgument = process.argv.indexOf("--root");
 const MEASURED_ROOT = rootArgument >= 0 && process.argv[rootArgument + 1] ? resolve(process.argv[rootArgument + 1]) : REPOSITORY_ROOT;
 const MOD_ROOT = join(MEASURED_ROOT, "integrations", "stardew");
 
+/**
+ * THE POPULATION IS A DECLARATION, not a signature guess: a type that implements `IClockedGameState` is a machine somebody
+ * must advance. MEASURED BY REVIEW 2026-12-06: the signature regex also caught helpers that merely take a `long`, and it could
+ * not tell a machine from a method that reads a clock.
+ */
+const CLOCKED_INTERFACE = /\bclass\s+(\w+)[^\n{]*\bIClockedGameState\b/u;
+/** A clocked METHOD that is not (yet) behind the interface: still a machine somebody must drive. */
 const CLOCK_METHOD = /\b(?:internal|private|public)\s+(?:void|bool)\s+(Tick|Expire|Advance)\s*\(\s*long\s+(\w+)\s*\)/gu;
 const LIFETIME_FIELD = /\b(?:private|internal)\s+(?:readonly\s+)?(?:long|int)\s+(\w*(?:SinceMs|ExpiresAtMs|TtlMs))\b/gu;
 /**
@@ -100,6 +107,23 @@ export function check(root) {
 
   for (const [path, source] of bodies) {
     const relativePath = relative(root, path).split(sep).join("/");
+
+    // A DECLARED CLOCKED MACHINE: its `Tick` must be called from another file, and the type is named in the reading.
+    const clocked = CLOCKED_INTERFACE.exec(source);
+    if (clocked !== null) {
+      examinedMachines += 1;
+      const callPattern = new RegExp(`\\.Tick\\(`, "gu");
+      let wired = false;
+      for (const [otherPath, otherSource] of bodies) {
+        if (otherPath === path) continue;
+        if (callPattern.test(otherSource)) {
+          wired = true;
+          break;
+        }
+        callPattern.lastIndex = 0;
+      }
+      if (!wired) findings.push(`${relativePath}: ${clocked[1]} implements IClockedGameState and nothing outside it calls Tick`);
+    }
 
     for (const match of source.matchAll(CLOCK_METHOD)) {
       const [, name] = match;

@@ -12,9 +12,13 @@
  * </p>
  *
  * <p>
- * THE POPULATION IS DERIVED from the source: every `AccessTools.Method/Field/Property(typeof(X), "name"` site in the Mod's
- * production files, where `X` is an ENGINE type (not one of the Mod's own types - a postfix that names itself is not a
- * contract with Stardew). Nothing here lists members by hand.
+ * THE POPULATION CHANGED ON 2026-12-06, and this paragraph is why. It used to be "every engine `AccessTools` site in the Mod",
+ * guarded by searching 525 test files for the member's bare name - which a comment could satisfy and which collided on words
+ * like `Draw` and `Update`. The members now live in ONE declaration table
+ * (`integrations/stardew/HarmonyEngineTargetCatalog.cs`), and their proof is a REAL-ASSEMBLY contract test
+ * (`HarmonyEngineTargetContractTests`) that resolves each entry against the shipped Stardew DLL. What is left for a source
+ * gate is the seam itself: an engine lookup may only appear in the catalogue, and the catalogue may only be populated through
+ * its own descriptor type.
  * </p>
  *
  * <p>
@@ -44,9 +48,11 @@ const MOD = join(MEASURED_ROOT, "integrations", "stardew");
 const TESTS = join(MOD, "tests");
 
 /** `AccessTools.Method(typeof(ChatBox), "textBoxEnter"` and its Field/Property siblings. */
-const LOOKUP = /AccessTools\.(?:Method|Field|Property)\(\s*typeof\(\s*([A-Za-z0-9_.]+)\s*\)\s*,\s*"([A-Za-z0-9_]+)"/gu;
-/** A type the Mod itself declares, by the file that declares it: those lookups are wiring, not a game contract. */
-const OWN_TYPE = /\b(?:internal|public|private|sealed|static|partial|\s)*\b(?:class|record|struct|enum)\s+([A-Za-z0-9_]+)/gu;
+/** `AccessTools` lookups that name an engine type directly. */
+const LOOKUP = /AccessTools\.(?:Method|Field|Property|PropertySetter)\(\s*typeof\(\s*([A-Za-z0-9_.]+)\s*\)/gu;
+/** The one file allowed to hold them, and the descriptor type it must be populated through. */
+const CATALOGUE = "HarmonyEngineTargetCatalog.cs";
+const DESCRIPTOR = /new\("([a-z0-9_.]+)",\s*typeof\(([A-Za-z0-9_.]+)\),\s*"([A-Za-z0-9_]+)"/gu;
 
 function walk(directory, predicate) {
   const found = [];
@@ -66,49 +72,45 @@ function walk(directory, predicate) {
   return found.sort();
 }
 
-export function check(root) {
-  const MOD = join(root, "integrations", "stardew");
-  const TESTS = join(MOD, "tests");
-  const productionFiles = walk(MOD, (name) => name.endsWith(".cs") && !relative(MOD, join(MOD, "tests")).startsWith(".."))
-    .filter((path) => !path.includes(`${join(MOD, "tests")}`));
-  const testFiles = walk(TESTS, (name) => name.endsWith(".cs"));
-  // COMMENTS AND STRING LITERALS OUT: MEASURED BY REVIEW 2026-12-06 - a test whose only mention of a member was a comment
-// satisfied this gate, and a comment is a sentence, not a test.
-const withoutComments = (source) =>
-  source
+function withoutComments(source) {
+  return source
     .replace(/\/\*[\s\S]*?\*\//gu, " ")
     .replace(/\/\/[^\n]*/gu, " ");
-const testText = testFiles.map((path) => withoutComments(readFileSync(path, "utf8"))).join("\n");
+}
 
-  const ownTypes = new Set();
-  for (const path of productionFiles) {
-    for (const match of readFileSync(path, "utf8").matchAll(OWN_TYPE)) ownTypes.add(match[1]);
-  }
-
+export function check(root) {
+  const MOD = join(root, "integrations", "stardew");
+  const files = walk(MOD, (name) => name.endsWith(".cs")).filter((path) => !path.includes(join(MOD, "tests")));
   const findings = [];
-  const examinedMembers = [];
-  for (const path of productionFiles) {
-    const source = readFileSync(path, "utf8");
+  const members = [];
+
+  for (const path of files) {
+    const relativePath = relative(root, path).replaceAll("\\", "/");
+    const name = relativePath.split("/").pop();
+    const source = withoutComments(readFileSync(path, "utf8"));
     for (const match of source.matchAll(LOOKUP)) {
-      const [, owner, member] = match;
-      const bareOwner = owner.split(".").pop() ?? owner;
-      if (ownTypes.has(bareOwner)) continue;
-      if (examinedMembers.some((entry) => entry.member === member && entry.owner === bareOwner)) continue;
-      examinedMembers.push({ owner: bareOwner, member });
-      // OWNER.MEMBER OR THE QUOTED NAME: a bare `Draw` or `Update` collides with every test in the tree, which is the hole the
-    // first version had - the mention has to be the engine member, not a word that happens to appear.
-    const named =
-      new RegExp(`\\b${bareOwner}\\.${member}\\b`, "u").test(testText) ||
-      new RegExp(`"${member}"`, "u").test(testText);
-      if (!named) {
-        findings.push(
-          `${relative(root, path).replaceAll("\\", "/")}: patches ${bareOwner}.${member}, which no test names`,
-        );
-      }
+      if (name === CATALOGUE) continue;
+      // A lookup of the Mod's OWN type (a postfix naming itself) is wiring, not a contract with Stardew.
+      const owner = (match[1] ?? "").split(".").pop() ?? "";
+      if (!/^[A-Z]/.test(owner) || owner.startsWith("ModEntry") || owner.startsWith("WindowMode") || owner.startsWith("Body") || owner.startsWith("Engine")) continue;
+      findings.push(
+        `${relativePath}: resolves ${owner} directly; every engine target belongs in ${CATALOGUE}`,
+      );
     }
+    if (name !== CATALOGUE) continue;
+    for (const match of source.matchAll(DESCRIPTOR)) members.push(`${match[2]}.${match[3]}`);
   }
 
-  return { findings, examined: { files: productionFiles.length, testFiles: testFiles.length, members: examinedMembers.length }, members: examinedMembers.map((entry) => `${entry.owner}.${entry.member}`).sort() };
+  // The catalogue must be POPULATED through its own descriptor type: an entry written by hand in another shape would escape
+  // the real-assembly contract test that reads this table.
+  const cataloguePath = files.find((path) => path.endsWith(CATALOGUE));
+  if (cataloguePath === undefined) {
+    findings.push(`${CATALOGUE} is absent: the engine-target seam this gate guards no longer exists`);
+  } else if (members.length === 0) {
+    findings.push(`${CATALOGUE}: no target descriptors found, so the contract test would examine nothing`);
+  }
+
+  return { findings, members: [...new Set(members)].sort(), examined: { files: files.length } };
 }
 
 // THE CLI HALF is the repository's own run (or a historical tree through `--root`). Guarded, so a test importing `check`

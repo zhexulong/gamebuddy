@@ -167,14 +167,18 @@ public sealed partial class ModEntry : Mod
     // Presentation only: a client shows the companion's lines it has heard about, and forgets them on their own clock.
     private readonly CompanionBubbleBoard companionBubbles = new();
     /// <summary>
-    /// The player's refused line, held between the moment it is refused and the moment the engine finishes clearing the box.
+    /// The player's refused lines, oldest first, waiting for the key press that makes one visible again.
     ///
     /// <para>
-    /// One slot, emptied by the restore itself: a draft is the last thing the player tried to say, so a second refusal
-    /// replaces the first rather than queueing two sentences the player never asked to combine.
+    /// MEASURED BY REVIEW 2026-12-06: this was ONE string, so a player who sent two sentences into a broken channel kept only
+    /// the second - the first refusal's sentence was overwritten before the box was ever reopened. A bounded queue hands back
+    /// the FIRST sentence lost (the one they have been waiting longest to retype) and keeps the rest for the next press.
     /// </para>
     /// </summary>
-    private string? refusedNativeChatDraft;
+    private readonly Queue<string> refusedNativeChatDrafts = new();
+
+    /// <summary>How many refused sentences are worth keeping: more than a player types into one broken channel.</summary>
+    private const int RefusedNativeChatDraftLimit = 8;
 
     /// <summary>
     /// The lines this half handed to the pipe, kept until the companion's client either takes them or refuses them.
@@ -302,11 +306,11 @@ public sealed partial class ModEntry : Mod
         MethodInfo? chatActivatePostfix;
         try
         {
-            textSubmitTarget = AccessTools.Method(typeof(ChatBox), "textBoxEnter", new[] { typeof(string) });
+            textSubmitTarget = HarmonyEngineTargetCatalog.Resolve(HarmonyEngineTargetCatalog.ChatSubmit);
             textSubmitPostfix = AccessTools.Method(typeof(ModEntry), nameof(NativeChatTextBoxEnterPostfix));
-            textBoxDelegateTarget = AccessTools.Method(typeof(ChatBox), "textBoxEnter", new[] { typeof(TextBox) });
+            textBoxDelegateTarget = HarmonyEngineTargetCatalog.Resolve(HarmonyEngineTargetCatalog.ChatSubmitFromBox);
             textBoxDelegatePostfix = AccessTools.Method(typeof(ModEntry), nameof(NativeChatTextBoxEnterDelegatePrefix));
-            chatActivateTarget = AccessTools.Method(typeof(ChatBox), "activate");
+            chatActivateTarget = HarmonyEngineTargetCatalog.Resolve(HarmonyEngineTargetCatalog.ChatActivate);
             chatActivatePostfix = AccessTools.Method(typeof(ModEntry), nameof(NativeChatActivatePostfix));
             if (textSubmitTarget is null || textSubmitPostfix is null || textBoxDelegateTarget is null
                 || textBoxDelegatePostfix is null
@@ -399,13 +403,9 @@ public sealed partial class ModEntry : Mod
         MethodInfo? prefix;
         try
         {
-            target = AccessTools.Method(
-                typeof(Multiplayer),
-                "receiveChatMessage",
-                new[] { typeof(Farmer), typeof(long), typeof(LocalizedContentManager.LanguageCode), typeof(string) });
+            target = HarmonyEngineTargetCatalog.Resolve(HarmonyEngineTargetCatalog.LobbyLineReceived);
             prefix = AccessTools.Method(typeof(ModEntry), nameof(NativeMultiplayerReceiveChatPrefix));
-            string[] names = target?.GetParameters().Select(parameter => parameter.Name ?? string.Empty).ToArray()
-                ?? Array.Empty<string>();
+            string[] names = HarmonyEngineTargetCatalog.ParameterNames(HarmonyEngineTargetCatalog.LobbyLineReceived);
             if (prefix is null
                 || names.Length != 4
                 || names[0] != "sourceFarmer"
@@ -443,7 +443,7 @@ public sealed partial class ModEntry : Mod
             // prefix above watches, so "the prefix never ran" has one remaining meaning: the message never reached this
             // client. This second prefix sits on the dispatcher (`Multiplayer.processIncomingMessage`) and says whether a
             // type-10 packet was seen; without it, seventeen runs could not tell arrival from dispatch.
-            MethodInfo? dispatch = AccessTools.Method(typeof(Multiplayer), "processIncomingMessage");
+            MethodInfo? dispatch = HarmonyEngineTargetCatalog.Resolve(HarmonyEngineTargetCatalog.LobbyPacketDispatched);
             MethodInfo? arrival = AccessTools.Method(typeof(ModEntry), nameof(NativeMultiplayerIncomingMessagePrefix));
             if (dispatch is not null && arrival is not null)
                 harmony.Patch(
@@ -823,13 +823,9 @@ public sealed partial class ModEntry : Mod
 
     private void RestoreRefusedNativeChatDraft()
     {
-        if (string.IsNullOrEmpty(this.refusedNativeChatDraft) || Game1.chatBox?.chatBox is null) return;
+        if (this.refusedNativeChatDrafts.Count == 0 || Game1.chatBox?.chatBox is null) return;
         if (!Game1.chatBox.chatBox.Selected) return;
-        string draft = this.refusedNativeChatDraft;
-        this.refusedNativeChatDraft = null;
-        // AND THE LINE STILL WAITING FOR THE COMPANION'S ANSWER: a rejection for it can arrive after this world is gone, and
-        // restoring it into the NEXT world would be the same cross-world leak one hop later.
-        this.pendingPlayerInputs.Clear();
+        string draft = this.refusedNativeChatDrafts.Dequeue();
         Game1.chatBox.chatBox.setText(draft);
         // THE ONE FACT A RUN CAN SEE, and no text: whether the sentence came back, through which door, and how long it was.
         // A player's words are not the artifact's business, and a length is enough to tell "restored" from "empty".
@@ -862,10 +858,9 @@ public sealed partial class ModEntry : Mod
 
     private void ObserveNativeChatText(string text)
     {
-        // A NEW LINE SUPERSEDES THE LAST ONE, whatever produced it: the mock player's arm calls the string overload
-        // directly, so nothing else would ever consume a draft it left behind, and a stale sentence would reappear beside
-        // the next refusal the player caused.
-        this.refusedNativeChatDraft = null;
+        // A NEW SUBMISSION DOES NOT RETIRE THE OLDER REFUSALS: they are sentences the player still has not been given back, and
+        // this queue is bounded and retired by the world exit. What DOES retire on a submission is the pending-line record a
+        // rejection answers - and a line that never gets an answer simply ages out of that bounded ring.
         NativeChatIngressTextClassification classification = NativeChatIngressPolicy.ClassifySubmittedText(text);
         this.MonitorNativeChatIngress($"postfix_reached_{classification}");
         if (!NativeChatIngressPolicy.CanPublishPlayerInput(this.nativeChatObservationInstalled))
@@ -888,7 +883,8 @@ public sealed partial class ModEntry : Mod
             // cleanup (`chatTextBox.reset()`, `sender.Text = ""`) runs two lines later and would erase anything written
             // here. Measured by review 2026-12-06: the first version of this restore wrote `TextBox.Text`, which the chat
             // box does not even draw (it renders `ChatTextBox.finalText`), and the engine then cleared it anyway.
-            this.refusedNativeChatDraft = text;
+            this.refusedNativeChatDrafts.Enqueue(text);
+            while (this.refusedNativeChatDrafts.Count > RefusedNativeChatDraftLimit) this.refusedNativeChatDrafts.Dequeue();
         }
     }
 
@@ -1001,6 +997,10 @@ public sealed partial class ModEntry : Mod
         if (!Context.IsWorldReady || !this.IsConfiguredAiScreen(out Farmer? localPlayer, out _))
         {
             this.MonitorNativeChatIngress("ai_modmessage_receiver_unavailable");
+            // A RELOAD OR A LOADING SCREEN IS EXACTLY WHEN A PLAYER TYPES. The line reached this client and cannot be taken yet;
+            // the sender has already returned "sent" (the peer is in the lobby and has SMAPI), so silence here is the same
+            // silent loss this whole channel exists to remove, one window earlier than the bridge check.
+            this.PublishPlayerControlRejectionSafely(e);
             return;
         }
         this.MonitorNativeChatIngress("ai_modmessage_received");
@@ -1051,7 +1051,7 @@ public sealed partial class ModEntry : Mod
             return;
         }
         this.MonitorNativeChatIngress("ai_player_control_pipe_enqueued");
-        this.TrackNativeChatPipeDelivery(state, generation, completion);
+        this.TrackNativeChatPipeDelivery(state, generation, completion, message);
         if (message.Kind == PlayerControlProtocol.StopAll)
         {
             // STOP is the Mod-side presentation authority: it invalidates any
@@ -1070,15 +1070,43 @@ public sealed partial class ModEntry : Mod
     /// transport is addressed to the one machine that can say it out loud, and this half can prove who that is.
     /// </para>
     /// </summary>
-    private void PublishPlayerControlRejection(PlayerControlModMessage message, string reasonCode)
+    /// <summary>
+    /// Answers a frame this client could not even VALIDATE, naming the line by what the frame itself carries.
+    ///
+    /// <para>
+    /// The receive path's own guards run before the scope is trusted, so this reads only the sender and the two identities -
+    /// never the text - and only when the sender is this lobby's MasterPlayer. A frame too malformed to name is not answered:
+    /// there is nothing to restore and nobody to address.
+    /// </para>
+    /// </summary>
+    private void PublishPlayerControlRejectionSafely(ModMessageReceivedEventArgs e)
+    {
+        if (Game1.MasterPlayer is null || !Context.IsWorldReady || Game1.player is null || !this.IsConfiguredAiScreen(out _, out _)) return;
+        PlayerControlModMessage message;
+        try { message = e.ReadAs<PlayerControlModMessage>(); }
+        catch { return; }
+        if (message is null
+            || e.FromPlayerID.ToString() != message.IssuerPlayerId
+            || message.IssuerPlayerId != Game1.MasterPlayer.UniqueMultiplayerID.ToString())
+            return;
+        this.PublishPlayerControlRejection(message, PlayerControlProtocol.RejectNotReady);
+    }
+
+    private void PublishPlayerControlRejection(PlayerControlModMessage message, string reasonCode) =>
+        this.PublishPlayerControlRejection(message.IssuerPlayerId, message.ControlId, message.SourceEventId, reasonCode);
+
+    private void PublishPlayerControlRejection(NativeChatPipeDelivery delivery, string reasonCode) =>
+        this.PublishPlayerControlRejection(delivery.IssuerPlayerId, delivery.ControlId, delivery.SourceEventId, reasonCode);
+
+    private void PublishPlayerControlRejection(string issuerPlayerId, string controlId, string sourceEventId, string reasonCode)
     {
         if (!Context.IsWorldReady || Game1.player is null || Game1.MasterPlayer is null) return;
         PlayerControlRejectionModMessage rejection = new(
             Guid.NewGuid().ToString("N"),
             Game1.player.UniqueMultiplayerID.ToString(),
-            message.IssuerPlayerId,
-            message.ControlId,
-            message.SourceEventId,
+            issuerPlayerId,
+            controlId,
+            sourceEventId,
             reasonCode);
         this.Helper.Multiplayer.SendMessage(
             rejection,
@@ -1131,7 +1159,8 @@ public sealed partial class ModEntry : Mod
             if (ReferenceEquals(entry, pending)) continue;
             this.pendingPlayerInputs.Enqueue(entry);
         }
-        this.refusedNativeChatDraft = pending.Text;
+        this.refusedNativeChatDrafts.Enqueue(pending.Text);
+        while (this.refusedNativeChatDrafts.Count > RefusedNativeChatDraftLimit) this.refusedNativeChatDrafts.Dequeue();
         this.ShowInteractionNotice(PlayerInteractionNotice.DeliveryUnavailable);
         this.MonitorNativeChatIngress($"dispatch_rejected_by_companion;reason={rejection.ReasonCode}");
     }
@@ -2383,7 +2412,12 @@ public sealed partial class ModEntry : Mod
         // A DRAFT NEVER CROSSES A WORLD. The sentence belongs to the farm it was typed for: a player who was refused, walked
         // away from the box, and loaded a different save would otherwise find the older farm's words waiting under their
         // next key press.
-        this.refusedNativeChatDraft = null;
+        this.refusedNativeChatDrafts.Clear();
+        // AND THE LINES STILL WAITING FOR AN ANSWER: a rejection can arrive after this world is gone, and restoring one into
+        // the NEXT world would be the same leak one hop later.
+        this.pendingPlayerInputs.Clear();
+        // A failure reported for the last world must not silence the first one in the next.
+        this.companionPresentationFailureLogged = false;
         this.companionSessionHosting?.End();
         this.worldCreationBootstrap?.OnReturnedToTitle();
         this.nativeSaveMenuOpened = false;
@@ -2707,14 +2741,23 @@ public sealed partial class ModEntry : Mod
     /// Queue admission is not pipe delivery. Retain only the completion/generation
     /// for bounded redacted diagnosis; never retry or retain player content/IDs.
     /// </summary>
-    private void TrackNativeChatPipeDelivery(ScreenEmbodimentState state, long generation, PipeOutboundCompletion completion)
+    private void TrackNativeChatPipeDelivery(
+        ScreenEmbodimentState state,
+        long generation,
+        PipeOutboundCompletion completion,
+        PlayerControlModMessage message)
     {
         if (state.NativeChatPipeDeliveries.Count >= 8)
         {
+            // AN UNTRACKED FRAME IS NOT A DELIVERED FRAME: say so to the player instead of only to the log.
             this.MonitorNativeChatIngress("ai_player_control_pipe_delivery_untracked");
+            this.PublishPlayerControlRejection(message, PlayerControlProtocol.RejectPipeUnavailable);
             return;
         }
-        state.NativeChatPipeDeliveries.Enqueue(new NativeChatPipeDelivery(generation, completion, Environment.TickCount64));
+        // THE CONTROL'S IDENTITY, NEVER ITS TEXT: a failure two seconds later still has to name the sentence it was about, and
+        // the player already holds the words on their own machine.
+        state.NativeChatPipeDeliveries.Enqueue(
+            new NativeChatPipeDelivery(generation, completion, Environment.TickCount64, message.ControlId, message.SourceEventId, message.IssuerPlayerId));
     }
 
     private void ObserveNativeChatPipeDeliveries(ScreenEmbodimentState state)
@@ -2724,15 +2767,18 @@ public sealed partial class ModEntry : Mod
             if (pending.Completion.Result.IsCompleted)
             {
                 state.NativeChatPipeDeliveries.Dequeue();
-                this.MonitorNativeChatIngress(pending.Completion.Result.GetAwaiter().GetResult()
-                    ? "ai_player_control_pipe_flushed"
-                    : "ai_player_control_pipe_write_failed");
+                bool flushed = pending.Completion.Result.GetAwaiter().GetResult();
+                this.MonitorNativeChatIngress(flushed ? "ai_player_control_pipe_flushed" : "ai_player_control_pipe_write_failed");
+                // QUEUE ADMISSION IS NOT DELIVERY. The frame entered the pipe's queue and the write failed (or never confirmed),
+                // so the Host never saw this line - the player has to be told, which is the whole of this receipt.
+                if (!flushed) this.PublishPlayerControlRejection(pending, PlayerControlProtocol.RejectPipeUnavailable);
                 continue;
             }
             if (Environment.TickCount64 - pending.EnqueuedAtMs >= 2_000)
             {
                 state.NativeChatPipeDeliveries.Dequeue();
                 this.MonitorNativeChatIngress("ai_player_control_pipe_flush_unconfirmed");
+                this.PublishPlayerControlRejection(pending, PlayerControlProtocol.RejectPipeUnavailable);
                 continue;
             }
             break;
@@ -3408,13 +3454,18 @@ public sealed partial class ModEntry : Mod
                 this.CompanionDisplayName(),
                 NativeChatPresentationPolicy.CurrentBcp47Locale(),
                 sceneTransition: Game1.eventUp || Game1.farmEvent is not null,
-                menuOpen: Game1.activeClickableMenu is not null);
+                menuOpen: Game1.activeClickableMenu is not null,
+                // THE MINE COUNTS ITS OWN DEPTH IN THIS CORNER: her status yields one line down there rather than stacking on it.
+                avoidTopLeftHud: Game1.currentLocation is StardewValley.Locations.MineShaft);
             this.RecordCapsuleFrame();
         }
         catch (Exception exception)
         {
-            // A draw that throws every frame must not fill the log with the same line; the failure is named once and the
-            // capsule stops being drawn, which is visible to whoever is looking.
+            // A draw that throws every frame must not fill the log with the same line: the failure is named ONCE per
+            // presentation mount, and the flag is reset when the world is returned to the title (`OnReturnedToTitle`), so the
+            // next world's first failure is reported instead of being swallowed by the last world's.
+            // The capsule keeps being attempted: a transient draw fault clears on its own, and stopping for good would be a
+            // silence that outlives the fault.
             if (this.companionPresentationFailureLogged) return;
             this.companionPresentationFailureLogged = true;
             this.Monitor.Log($"[companion-capsule] failed;reason={exception.GetType().Name}", LogLevel.Error);
@@ -4140,7 +4191,13 @@ public sealed partial class ModEntry : Mod
         internal TerminalReceiptDeliveryTracker TerminalReceiptDeliveryTracker { get; } = new();
     }
 
-    private sealed record NativeChatPipeDelivery(long Generation, PipeOutboundCompletion Completion, long EnqueuedAtMs);
+    private sealed record NativeChatPipeDelivery(
+        long Generation,
+        PipeOutboundCompletion Completion,
+        long EnqueuedAtMs,
+        string ControlId,
+        string SourceEventId,
+        string IssuerPlayerId);
     private sealed record NavigationPipeDelivery(long Generation, PipeOutboundCompletion Completion, long EnqueuedAtMs);
     private sealed record ExecutionResponsePipeDelivery(long Generation, PipeOutboundCompletion Completion, long EnqueuedAtMs);
     private sealed record TerminalReceiptDelivery(string RequestId, ExecutionState State, long Generation, PipeOutboundCompletion Completion, long EnqueuedAtMs);
