@@ -46,7 +46,7 @@ test("a clocked machine nobody drives, and a counter seeded from zero, are both 
 
 test("a driven board with a clock-seeded counter reads clean", () => {
   const root = fixture({
-    "Board.cs": "internal sealed class Board { internal void Tick(long nowMs) { if (nowMs > this.ExpiresAtMs) this.ExpiresAtMs = nowMs; } internal long ExpiresAtMs; }\n",
+    "Board.cs": "internal sealed class Board { internal void Tick(long nowMs) { if (nowMs > this.ExpiresAtMs) return; } internal long ExpiresAtMs; }\n",
     "Frame.cs": "internal sealed class Frame { private readonly Board board = new(); void Step(long now) { this.board.Tick(now); } }\n",
     "Pipe.cs": [
       "internal sealed class Pipe",
@@ -58,6 +58,31 @@ test("a driven board with a clock-seeded counter reads clean", () => {
   });
   try {
     assert.deepEqual(check(root).findings, []);
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test("a bound that reads itself inside its own assignment is dead state, not a bound", () => {
+  // MEASURED 2026-12-06, on the real tree: `generationFloor` was raised on every disconnect
+  // (`generationFloor = Math.Max(generationFloor, accepted)`) and consulted by nothing after the ordering moved to the
+  // connection epoch. The first version of this rule counted the mention inside the assignment as a read and passed it.
+  const root = fixture({
+    "Board.cs": [
+      "internal sealed class Board",
+      "{",
+      "    private long generationFloor;",
+      "    internal void Raise(long accepted) { this.generationFloor = System.Math.Max(this.generationFloor, accepted); }",
+      "}",
+      "internal sealed class Frame { private readonly Board board = new(); void Step(long now) { this.board.Raise(now); } }",
+    ].join("\n"),
+  });
+  try {
+    const { findings } = check(root);
+    assert.ok(
+      findings.some((finding) => finding.includes("generationFloor is written and never read outside its own assignment")),
+      `a bound nobody consults is dead state: ${JSON.stringify(findings)}`,
+    );
   } finally {
     rmSync(root, { recursive: true, force: true });
   }
@@ -83,7 +108,7 @@ test("a lifetime field nothing reads is a timer nobody honours", () => {
     "Board.cs": [
       "internal sealed class Board",
       "{",
-      "    internal void Tick(long nowMs) { }",
+      "    internal void Tick(long nowMs) { _ = nowMs; }",
       "    private long requestedSinceMs;",
       "}",
     ].join("\n").concat("\n"),
@@ -92,7 +117,7 @@ test("a lifetime field nothing reads is a timer nobody honours", () => {
   try {
     const { findings } = check(root);
     assert.ok(
-      findings.some((finding) => finding.includes("requestedSinceMs is declared and never read")),
+      findings.some((finding) => finding.includes("requestedSinceMs is written and never read outside its own assignment")),
       `a declared lifetime with no reader is a bound nothing enforces: ${JSON.stringify(findings)}`,
     );
   } finally {

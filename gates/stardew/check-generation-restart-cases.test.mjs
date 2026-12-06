@@ -25,6 +25,7 @@ const BOARD = [
   "{",
   "    private long acceptedGeneration;",
   "    private long generationFloor;",
+  "    internal bool Orders(CompanionStatusMessage frame) => frame.Generation > this.acceptedGeneration;",
   "    internal void Raise() => this.generationFloor = this.acceptedGeneration;",
   "}",
 ].join("\n");

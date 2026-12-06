@@ -46,7 +46,14 @@ const MEASURED_ROOT = rootArgument >= 0 && process.argv[rootArgument + 1] ? join
 const MOD = join(MEASURED_ROOT, "integrations", "stardew");
 
 /** A field that remembers the generation a receiver already took. */
-const FLOOR = /\b(?:private|internal)\s+long\s+(\w*[Gg]eneration(?:Floor|Seen|Accepted)|\w*[Ss]equenceFloor)\b/gu;
+// THE RECEIVER'S OWN ORDERING STATE, whatever it is called and however it is raised: the accepted generation, the accepted
+// rotation, and (while it existed) a floor. Keying only on `*Floor` made the gate go BLOCKED - a population of zero that
+// agrees with itself - the moment the dead floor was deleted (measured 2026-12-06).
+const FLOOR = /\b(?:private|internal)\s+long\s+(\w*(?:[Gg]eneration|[Ee]poch)\w*)\b/gu;
+// THE POPULATION IS SCOPED TO THE RECEIVER THAT ORDERS THE STATUS FRAMES, derived from the frame type it mentions rather than
+// from a path list: `acceptedGeneration` on the capsule's board and the epoch beside it are what a restarted client must not
+// be refused by. Other sequences in this Mod (a navigation observation cursor, a bridge-generation mirror) order different
+// things and would otherwise be dragged in by the word "sequence" - measured 2026-12-06, on the first widened attempt.
 /** The counter a sender stamps onto a cross-process frame, and how it is seeded. */
 const SENDER_COUNTER = /\bprivate\s+long\s+activeGeneration\s*(?:=\s*([^;]+))?;/u;
 const CLOCK_SEED = /(Now|Clock|Ticks|UtcNow|Stopwatch|Environment)/u;
@@ -86,7 +93,20 @@ const testText = testFiles.map((path) => withoutComments(readFileSync(path, "utf
   for (const path of productionFiles) {
     const source = readFileSync(path, "utf8");
     const relativePath = relative(root, path).replaceAll("\\", "/");
-    for (const match of source.matchAll(FLOOR)) floors.push(`${relativePath}:${match[1]}`);
+    for (const match of source.matchAll(FLOOR)) {
+      // EITHER ORDER, because the comparison reads naturally in both (`frame.Generation > this.acceptedGeneration` and
+      // `this.acceptedGeneration < frame.Generation` are the same rule) - and matching only one of them made this population
+      // empty for a receiver that was obviously ordering frames (measured 2026-12-06).
+      const after = new RegExp(`\\b${match[1]}\\b[^;]*(?:\\.Generation|\\.Sequence)`, "u");
+      const before = new RegExp(`(?:\\.Generation|\\.Sequence)[^;]*\\b${match[1]}\\b`, "u");
+      if (!after.test(source) && !before.test(source)) continue;
+      // A MIRROR OF THE LIVE CONNECTION IS NOT A REMEMBERED FLOOR. `LocalPipeBridge.connectedGeneration` is written by
+      // `Interlocked.Exchange` when a connection is established and then only compared for equality: it does not survive the
+      // connection it describes, so a restarted client cannot be refused by it. The property this gate protects - a floor the
+      // receiver KEEPS across connections - is the shape an exchange-written mirror never has (measured 2026-12-06).
+      if (new RegExp(`Interlocked\\.Exchange\\(\\s*ref\\s+this\\.${match[1]}\\b`, "u").test(source)) continue;
+      floors.push(`${relativePath}:${match[1]}`);
+    }
 
     const sender = SENDER_COUNTER.exec(source);
     if (sender !== null) {

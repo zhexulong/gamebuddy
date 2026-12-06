@@ -221,7 +221,6 @@ internal sealed class CompanionStatusBoard : IClockedGameState
     private long semanticExpiresAtMs;
     private long acceptedGeneration;
     private long acceptedSequence;
-    private long generationFloor;
     // WHICH PHYSICAL CONNECTION A FRAME BELONGS TO. Bumped once per transition into `Connected`, so the frames of a NEW
     // connection are ordered against that connection rather than against a number another process chose.
     private long connectionEpoch;
@@ -292,7 +291,9 @@ internal sealed class CompanionStatusBoard : IClockedGameState
         this.connection = next;
         if (next != CompanionConnection.Connected)
         {
-            this.generationFloor = Math.Max(this.generationFloor, this.acceptedGeneration);
+            // NO FLOOR IS RAISED HERE ANY MORE. It used to be, so the old rule could refuse the dropped connection's numbers by
+            // a magnitude; the ordering now lives in the connection epoch, and a floor that nothing read was dead state that
+            // looked exactly like a bound that worked (`check-state-machine-clocks` now refuses that shape).
             this.semanticState = null;
             this.semanticReason = string.Empty;
             this.acceptedSequence = 0;

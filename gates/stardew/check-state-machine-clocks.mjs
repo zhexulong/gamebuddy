@@ -48,7 +48,8 @@ const MOD_ROOT = join(MEASURED_ROOT, "integrations", "stardew");
 const CLOCKED_INTERFACE = /\bclass\s+(\w+)[^\n{]*\bIClockedGameState\b/u;
 /** A clocked METHOD that is not (yet) behind the interface: still a machine somebody must drive. */
 const CLOCK_METHOD = /\b(?:internal|private|public)\s+(?:void|bool)\s+(Tick|Expire|Advance)\s*\(\s*long\s+(\w+)\s*\)/gu;
-const LIFETIME_FIELD = /\b(?:private|internal)\s+(?:readonly\s+)?(?:long|int)\s+(\w*(?:SinceMs|ExpiresAtMs|TtlMs))\b/gu;
+const LIFETIME_FIELD =
+  /\b(?:private|internal)\s+(?:readonly\s+)?(?:long|int)\s+(\w*(?:SinceMs|ExpiresAtMs|TtlMs|Floor|Sequence))\b/gu;
 /**
  * THE ONE COUNTER THAT ORDERS FACTS ACROSS PROCESSES, named rather than guessed.
  *
@@ -154,15 +155,32 @@ export function check(root) {
       const [, field] = match;
       // A READ, not an assignment: `this.expiresAtMs = x` can appear all day and honour nothing, so every mention is
       // classified by what FOLLOWS it - a bare `=` (not `==`) is a write, the declaration is neither, everything else reads.
+      //
+      // MEASURED 2026-12-06, the defect this rule missed until the epoch change: `generationFloor` was raised on every
+      // disconnect and read by NOTHING - the ordering had moved to the connection epoch - so the board carried a bound that
+      // could never fire. A bound nobody reads is dead state, and it looks exactly like a bound that works.
       const mentions = [...source.matchAll(new RegExp(`\\b${field}\\b`, "gu"))];
-      const reads = mentions.filter((mention) => {
-        const after = source.slice((mention.index ?? 0) + field.length);
-        const next = after.replace(/^\s*/u, "")[0];
-        const declaration = source.slice(Math.max(0, (mention.index ?? 0) - 12), mention.index ?? 0);
-        if (/(long|int)\s+$/u.test(declaration)) return false;
-        return next !== "=" || after.replace(/^\s*/u, "").startsWith("==");
+      // OUTSIDE THE STATEMENT THAT WRITES IT, because `x = f(x)` reads `x` to write it: the mention inside its own assignment
+      // is not a bound anybody honours. This is the hole the first version of this rule had, and it is exactly the shape the
+      // measured defect took - `generationFloor = Math.Max(generationFloor, accepted)` on every disconnect, read by nothing.
+      const isDeclared = (index) => /(long|int)\s+$/u.test(source.slice(Math.max(0, index - 12), index));
+      const statementAround = (index) => {
+        const open = Math.max(
+          source.lastIndexOf(";", index - 1),
+          source.lastIndexOf("{", index - 1),
+          source.lastIndexOf("}", index - 1),
+        );
+        const close = source.indexOf(";", index);
+        return source.slice(open + 1, close < 0 ? source.length : close);
+      };
+      const isWriteOnlyStatement = (statement) =>
+        new RegExp(`\\b${field}\\s*(?:[+\\-*/]?=(?!=))`, "u").test(statement);
+      const honoured = mentions.filter((mention) => {
+        const index = mention.index ?? 0;
+        if (isDeclared(index)) return false;
+        return !isWriteOnlyStatement(statementAround(index));
       }).length;
-      if (reads === 0) findings.push(`${relativePath}: ${field} is declared and never read`);
+      if (honoured === 0) findings.push(`${relativePath}: ${field} is written and never read outside its own assignment`);
     }
 
     // ONLY A COUNTER THAT IS INCREMENTED PER CONNECTION CROSSES A PROCESS BOUNDARY. A generation read back under a lock (a
