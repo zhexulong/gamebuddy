@@ -29,6 +29,7 @@ import { fileURLToPath } from "node:url";
 import { auditGameThreadCost } from "../gates/data/check-live-run-game-thread-cost.mjs";
 import { auditToolRefusals } from "../gates/data/check-live-run-tool-refusals.mjs";
 import { deployedModuleVerdict } from "./lib/deployed-module-identity.mjs";
+import { readRunLiveness } from "./lib/run-liveness.mjs";
 import { formatTimeAttribution, timeAttribution } from "./lib/live-run-time-attribution.mjs";
 import { parsePairedDaysOption } from "./lib/paired-companion-multiday.mjs";
 import { resolveStardewFixtureRoots } from "./lib/stardew-fixture-roots.mjs";
@@ -683,6 +684,10 @@ export async function main(argv) {
     ],
     artifact,
     driverExitCode: run.exitCode,
+    // HOW THE RUN ENDED, in the run's own files: a dead game and a silent timeline are two different endings, and measured
+    // `multiplayer-loop-6a7277a4` reported neither - it was killed by hand eleven minutes after everything had stopped.
+    liveness: readRunLiveness({ runRoot })?.verdict ?? null,
+    livenessDetail: readRunLiveness({ runRoot })?.detail ?? null,
     driverState: driverResult?.state ?? null,
     // WHICH record the entry read, and from where: "the report is missing" and "the report is unreadable" are different
     // failures and this one has already been both. `kind` is the shape (and therefore which verdict function read it).
