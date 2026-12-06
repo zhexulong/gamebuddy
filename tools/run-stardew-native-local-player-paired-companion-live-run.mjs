@@ -2767,6 +2767,18 @@ export async function runPairedLiveRun({
             treeTiles: Array.isArray(reading?.treeChopSourceTargets)
               ? reading.treeChopSourceTargets.map((row) => Object.freeze({ x: row?.x, y: row?.y }))
               : null,
+            // WHERE THE SEEDS SHE HAS RUN OUT OF ARE SOLD. Measured `multiplayer-loop-43288935` day one: 59 tilled, 25
+            // sown, every seed ledger at `left=0`, no `shop_purchase` at all - and nothing in the day's own verdict
+            // could say that a shop was open. The rows are the world's (`seedSupplyTargets`, published while
+            // `plant_seed` is advertised); the verdict only copies the name and whether it is open now.
+            seedSupply: Array.isArray(reading?.seedSupplyTargets)
+              ? reading.seedSupplyTargets.map((row) =>
+                  Object.freeze({
+                    displayName: row?.displayName ?? null,
+                    openNow: typeof row?.openNow === "boolean" ? row.openNow : null,
+                  }),
+                )
+              : null,
           }),
         );
         if (observations.length > 8) observations.shift();
@@ -2977,11 +2989,15 @@ export async function runPairedLiveRun({
   // The two co-op readings S3 produces, captured here so the report can state them without re-deriving either.
   let s3HerBedtime = null;
   let s3HostSlept = false;
-  const runNightCrossing = (nightDayOf, budgetMs, { minSleepReceiptIndex = 0, minFactIndex = 0 } = {}) =>
+  const runNightCrossing = (
+    nightDayOf,
+    budgetMs,
+    { minSleepReceiptIndex = 0, minFactIndex = 0, sleepPromptLines = null } = {},
+  ) =>
     crossCoopNight({
       budgetMs,
       askCompanion,
-      sleepPromptLines: sliceAllocation("s3_night"),
+      sleepPromptLines: sleepPromptLines ?? sliceAllocation("s3_night"),
       hostPlayerScript,
       hostPlayerScriptRecords,
       appendHostPlayerScript,

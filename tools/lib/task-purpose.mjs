@@ -1449,7 +1449,41 @@ function heldCount(value) {
  * must see that the two were excluded rather than assume they were missed (`excluded_by_occupant=tree@60,22,...`).
  * </p>
  */
-function patchTally(entry, admitted, refusedTileProofs, reading, area) {
+/**
+ * WHERE THE SEEDS SHE RAN OUT OF ARE SOLD, when the day left ground unsown and bought nothing.
+ *
+ * <p>
+ * MEASURED `multiplayer-loop-43288935` day one: 59 tiles tilled, 25 sown, every seed ledger ending `left=0`, and no
+ * `shop_purchase` at all - while the world was publishing an open seed row the whole time. The verdict said only
+ * `tilled_not_sown:34`, which is the shape of the day and not the step it was missing. The rows are the world's own
+ * (`seedSupplyTargets`); this only copies the names of the ones open at the last reading, and says which absence it is
+ * when there is nothing to name.
+ * </p>
+ */
+export function seedSupplyUnused(admitted, groundUnsown, observations) {
+  if (!groundUnsown) return [];
+  if (admitted.some((receipt) => receipt.actionId === "shop_purchase")) return [];
+  // THE BAG'S OWN LAST READING, from the receipts rather than from a table: a sowing answers `inventory_after=`, so the
+  // last one per seed is what the day ended holding. No sowing at all is not "ran out" - nothing measured it.
+  const remaining = new Map();
+  for (const receipt of admitted) {
+    if (receipt.actionId !== "plant_seed") continue;
+    const detail = String(receipt?.evidence?.detail ?? "");
+    const item = /(?:^|;)item=([^;]+)/u.exec(detail)?.[1];
+    const after = /(?:^|;)inventory_after=(\d+)/u.exec(detail)?.[1];
+    if (item === undefined || after === undefined) continue;
+    remaining.set(item, Number(after));
+  }
+  if (remaining.size === 0) return [];
+  if ([...remaining.values()].some((count) => count > 0)) return [];
+  const rows = Array.isArray(observations) ? observations : [observations];
+  const latest = rows.filter((row) => Array.isArray(row?.seedSupply)).at(-1);
+  if (latest === undefined) return ["seed_supply:not_observed"];
+  const open = latest.seedSupply.filter((row) => row?.openNow === true && typeof row?.displayName === "string");
+  return open.length === 0 ? ["seed_supply:no_shop_open"] : open.map((row) => `seed_supply:${row.displayName}`);
+}
+
+function patchTally(entry, admitted, refusedTileProofs, reading, area, observations = null) {
   const tileCount = reading?.tileCount ?? 0;
   const sownTiles = reading?.sownTiles ?? 0;
   const tilledTiles = reading?.tilledTiles ?? 0;
@@ -1473,6 +1507,7 @@ function patchTally(entry, admitted, refusedTileProofs, reading, area) {
       ...(refusedTileProofs > 0 ? [`tile_proof_refused:${String(refusedTileProofs)}`] : []),
       ...(tilledTiles > tileCount ? [`tilled_not_sown:${String(tilledTiles - tileCount)}`] : []),
       ...(sownTiles === 0 ? ["nothing_sown"] : []),
+      ...seedSupplyUnused(admitted, tilledTiles > tileCount, observations),
     ]),
     countDetail:
       // EACH COUNT NAMES ITS OWN DENOMINATOR. `tileCount` is tiles inside the judged window that were both tilled and sown;
@@ -1540,7 +1575,7 @@ function judgePatch(taskId, entry, admitted, refused, receipts, observations) {
     // it, missing from the one outcome a reader is most likely to take at face value (measured while writing
     // `round15`'s audit: an achieved 3x20 with three refused surfaces answered `patchTillableTiles: undefined`).
     return Object.freeze({
-      ...patchTally(entry, admitted, 0, proved, area),
+      ...patchTally(entry, admitted, 0, proved, area, observations),
       state: "achieved",
       reasonCode: "task_purpose_achieved",
       purpose: entry.purpose,
@@ -1580,7 +1615,7 @@ function judgePatch(taskId, entry, admitted, refused, receipts, observations) {
         (right.largestRectangle?.area ?? 0) - (left.largestRectangle?.area ?? 0) ||
         left.location.localeCompare(right.location),
     )[0] ?? null;
-  const tally = patchTally(entry, admitted, refusedTileProofs, best, area);
+  const tally = patchTally(entry, admitted, refusedTileProofs, best, area, observations);
   // EVERY FIELD THE TALLY CARRIES, SPREAD RATHER THAN RELISTED. `paired-verify-73` reported `48/60` with `tillable=57/60` in prose
   // while the artifact carried no `patchTillableTiles` at all: the tally computed it and this object, written as a whitelist,
   // dropped it - the same record-not-published shape this lane keeps finding, one layer down.
