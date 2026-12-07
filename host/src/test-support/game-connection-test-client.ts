@@ -207,6 +207,8 @@ export class GameConnectionTestClient {
       case "data_query_result":
       case "tile_area_request":
       case "tile_area_result":
+      case "player_social_query_request":
+      case "player_social_query_result":
       case "observe_scene_request":
       case "observe_scene_result":
       case "execution_request":

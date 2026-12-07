@@ -2682,6 +2682,7 @@ public sealed partial class ModEntry : Mod
                         "destination_index_request" => this.HandleDestinationIndex(state, inbound.Generation, inbound.Json, correlationId),
                         "data_query_request" => this.HandleDataQuery(state, inbound.Generation, inbound.Json, correlationId),
                         "tile_area_request" => this.HandleTileAreaQuery(state, inbound.Generation, inbound.Json, correlationId),
+                        "player_social_query_request" => this.HandlePlayerSocialQuery(state, inbound.Generation, inbound.Json, correlationId),
                         "execution_request" => this.HandleExecute(state, inbound.Generation, inbound.Json),
                         "cancel_request" => this.HandleCancel(state, inbound.Generation, inbound.Json),
                         "execution_receipt_query" => this.HandleExecutionReceiptQuery(state, inbound.Generation, inbound.Json, correlationId),
@@ -3173,6 +3174,14 @@ public sealed partial class ModEntry : Mod
             return this.SerializeError(state, correlationId, parseReason);
         return this.SerializeBridgeResponse<BridgeTileAreaQueryRequest, BridgeTileAreaQueryResult>(state, request,
             (BridgeEnvelope<BridgeTileAreaQueryRequest> r, out BridgeEnvelope<BridgeTileAreaQueryResult>? response, out string reason) => state.BridgeSession!.TryTileAreaQuery(generation, r, out response, out reason), out _);
+    }
+
+    private string? HandlePlayerSocialQuery(ScreenEmbodimentState state, long generation, string json, string? correlationId)
+    {
+        if (!BridgeProtocol.TryDeserializePlayerSocialQueryRequest(json, out BridgeEnvelope<BridgePlayerSocialQueryRequest>? request, out string parseReason) || request is null)
+            return this.SerializeError(state, correlationId, parseReason);
+        return this.SerializeBridgeResponse<BridgePlayerSocialQueryRequest, BridgePlayerSocialQueryResult>(state, request,
+            (BridgeEnvelope<BridgePlayerSocialQueryRequest> r, out BridgeEnvelope<BridgePlayerSocialQueryResult>? response, out string reason) => state.BridgeSession!.TryPlayerSocialQuery(generation, r, out response, out reason), out _);
     }
 
     private string? HandleExecute(ScreenEmbodimentState state, long generation, string json)

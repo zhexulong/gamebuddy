@@ -70,6 +70,25 @@ import {
   validateTileAreaResult,
 } from "./protocol-observe-navigation.js";
 import {
+  PLAYER_SOCIAL_OVERVIEW_LIMIT,
+  PLAYER_SOCIAL_QUERY_REFUSAL_STATUSES,
+  type PlayerNpcRelationshipRow,
+  type PlayerSocialAnswerRow,
+  type PlayerSocialQueryRequest,
+  type PlayerSocialQueryResult,
+  type PlayerSocialQueryResultStatus,
+  validatePlayerSocialQueryRequest,
+  validatePlayerSocialQueryResult,
+} from "./protocol-player-social.js";
+export { PLAYER_SOCIAL_OVERVIEW_LIMIT, PLAYER_SOCIAL_QUERY_REFUSAL_STATUSES };
+export type {
+  PlayerNpcRelationshipRow,
+  PlayerSocialAnswerRow,
+  PlayerSocialQueryRequest,
+  PlayerSocialQueryResult,
+  PlayerSocialQueryResultStatus,
+};
+import {
   BRIDGE_MAXIMUM_MESSAGE_BYTES,
   EXECUTION_ENVELOPE_REQUEST_KEYS,
   hasExactKeys,
@@ -168,6 +187,8 @@ import {
   TOOL_CATEGORY_VALUES,
 } from "./protocol-target-facts.js";
 import { STARDEW_FACING_DIRECTIONS, type StardewFacingDirection } from "./stardew-facing-directions.generated.js";
+import { PLAYER_STAMINA_BANDS, WITNESSED_NPC_EVENT_KINDS, WITNESSED_NPC_EVENT_LIMIT } from "./player-state-policy.js";
+export { WITNESSED_NPC_EVENT_LIMIT };
 import { STARDEW_MATURITY_TIERS, type StardewMaturityTier } from "./stardew-maturity-tiers.generated.js";
 import type { SystemNoticeKey } from "./system-notices.js";
 
@@ -314,6 +335,27 @@ type RecipeTargetRow = Readonly<{
 export type NpcMarker = "quest" | "special_order" | "dialogue" | "none";
 export type FarmerFacing = StardewFacingDirection | "not_measured";
 export type FarmerDoing = "using_tool" | "emoting" | "sitting" | "walking" | "idle" | "not_measured";
+/**
+ * The discrete exertion band of an other player's body - the only stamina fact that crosses the wire.
+ *
+ * <p>
+ * THE CONTINUOUS VALUE IS NOT PUBLISHED. `stamina` and `maxStamina` are the local player's own facts (`self` fields on the
+ * snapshot) and are `forbidden_passive` about anybody else: a companion that could read another player's exact stamina
+ * would be reading something no session shared. What a companion can act on is the band - `low` before the engine's own
+ * `exhausted` flag, `exhausted` after it - so that is what the Mod discretises and publishes.
+ * </p>
+ */
+export type OtherFarmerStaminaBand = (typeof PLAYER_STAMINA_BANDS)[number];
+/**
+ * One social moment another player was SEEN to have: a gift handed to a villager, or a first conversation today.
+ *
+ * <p>
+ * AN INCREMENT, NOT A STATE. `giftsToday`/`talkedToToday` are counters, and publishing the counter would report the same
+gift on every frame it stayed at one. The Mod publishes the increment on the frame it happens and nothing afterwards, so
+ * `witnessedNpcEvents` is empty on every quiet frame - which is what makes it an edge rather than a per-turn fact.
+ * </p>
+ */
+export type WitnessedNpcEventKind = (typeof WITNESSED_NPC_EVENT_KINDS)[number];
 export type Snapshot = Readonly<{
   revision: number;
   location: string;
@@ -1064,6 +1106,34 @@ export type Snapshot = Readonly<{
     doing: FarmerDoing;
     /** Active emote word when emoting, `none` when idle/other action, or `not_measured`. */
     emote?: string;
+    /**
+     * The worn hat's display name, `none` when nothing is worn, or `not_measured` when the engine will not answer.
+     *
+     * THE OUTFIT IS A MOMENT, NOT A PRECONDITION (`PLAYER_STATE_POLICY`, `edge_diff_only`): a hat is the same for
+     * game-weeks and says nothing until it changes. It reaches the companion as a one-shot `A -> B` edge and is never
+     * printed in the per-turn `<world-state>` block.
+     */
+    hatDisplayName: string;
+    /** The worn shirt's display name; `none` only for a body whose shirt the engine cannot describe. */
+    shirtDisplayName: string;
+    /** The worn pants' display name, with the same measurement rule as the shirt. */
+    pantsDisplayName: string;
+    /** The worn boots' display name, `none` when barefoot. */
+    bootsDisplayName: string;
+    /** The discrete exertion band of that body - never the continuous stamina value. */
+    staminaBand: OtherFarmerStaminaBand;
+    /**
+     * The social moments this observation WITNESSED on its own map, each reported once.
+     *
+     * Only a moment on the actor's map is a witness: a gift handed over on another map is a fact the companion did not
+     * see, and publishing it would be the cross-map peeking the whole family is bounded against. The row is empty on
+     * every frame where nothing happened.
+     */
+    witnessedNpcEvents: readonly Readonly<{
+      /** The villager's own engine name (`NPC.Name`), as `npcRelationshipTargets` spells it. */
+      npcName: string;
+      kind: WitnessedNpcEventKind;
+    }>[];
   }>[];
   /**
    * The other farmers the window withheld - on another map, or on this one past the radius - so a session whose other
@@ -2389,6 +2459,8 @@ export type BridgeMessage =
   | Envelope<"data_query_result", DataQueryResult>
   | Envelope<"tile_area_request", TileAreaRequest>
   | Envelope<"tile_area_result", TileAreaResult>
+  | Envelope<"player_social_query_request", PlayerSocialQueryRequest>
+  | Envelope<"player_social_query_result", PlayerSocialQueryResult>
   | Envelope<"observe_scene_request", ObserveSceneRequest>
   | Envelope<"observe_scene_result", ObserveSceneResult>
   | Envelope<"snapshot", Snapshot>
@@ -2437,6 +2509,8 @@ const BRIDGE_MESSAGE_TYPES = [
   "data_query_result",
   "tile_area_request",
   "tile_area_result",
+  "player_social_query_request",
+  "player_social_query_result",
   "observe_scene_request",
   "observe_scene_result",
   "snapshot",
@@ -2830,6 +2904,10 @@ export function validateBridgeMessage(value: unknown, expectedScope: Scope, nowM
       return validateTileAreaRequest(payload);
     case "tile_area_result":
       return validateTileAreaResult(payload);
+    case "player_social_query_request":
+      return validatePlayerSocialQueryRequest(payload);
+    case "player_social_query_result":
+      return validatePlayerSocialQueryResult(payload);
     case "observe_scene_request":
       return validateObserveSceneRequest(payload);
     case "observe_scene_result":
@@ -4589,13 +4667,35 @@ function isDiscoveryExclusionFact(entry: unknown): boolean {
 }
 
 /**
- * One other human player, in the eight facts that player's own body answers.
+ * One player-vs-villager social moment another player was seen to cause.
+ *
+ * THE PAIR IS THE IDENTITY, so a frame cannot report the same gift twice: a row naming one villager twice for one kind is
+ * a counter read as an increment, which is the "喝奶茶了吗" repetition this family exists to prevent.
+ */
+function isWitnessedNpcEventFact(value: unknown): boolean {
+  return (
+    isRecord(value) &&
+    hasExactKeys(value, ["npcName", "kind"]) &&
+    typeof value.npcName === "string" &&
+    value.npcName.length > 0 &&
+    value.npcName.length <= 64 &&
+    (WITNESSED_NPC_EVENT_KINDS as readonly string[]).includes(value.kind as string)
+  );
+}
+
+/**
+ * One other human player, in the facts that player's own body answers.
  *
  * THE SHAPE IS THE MOD'S `BridgeOtherFarmerTarget`, member for member, and the two closed vocabularies are the engine's
  * own: `facing` is `FacingDirection` (0 up, 1 right, 2 down, 3 left) and `doing` is the first of `UsingTool`,
  * `isEmoting`, `IsSitting()`, `isMoving()` that holds, with `idle` for a body all four answered no about and
  * `not_measured` for a body the engine holds no sprite for. `not_measured` is also what an engine direction outside the
  * four publishes, so a value this vocabulary has not met is never translated into one it has.
+ *
+ * THE SIX LATE MEMBERS ARE `edge_diff_only` (`PLAYER_STATE_POLICY`), and their presence here is not a licensing to print
+ * them: `otherFarmerSuffix` renders this row every turn, and `gates/product/check-player-state-scope-policy.mjs` refuses
+ * that renderer the moment one of these six names appears in it. The row carries them because the edge queue is fed from
+ * the snapshot; the block does not, because their whole value is the frame they changed on.
  *
  * NO `targetId`, deliberately: no published action takes a human player as its target, so there is no address any row of
  * this family could carry. A validator that demanded one would be demanding an address nothing mints.
@@ -4613,6 +4713,12 @@ function isOtherFarmerFact(value: unknown): boolean {
       "heldDisplayName",
       "doing",
       "emote",
+      "hatDisplayName",
+      "shirtDisplayName",
+      "pantsDisplayName",
+      "bootsDisplayName",
+      "staminaBand",
+      "witnessedNpcEvents",
     ]) &&
     typeof value.location === "string" &&
     value.location.length > 0 &&
@@ -4637,8 +4743,25 @@ function isOtherFarmerFact(value: unknown): boolean {
       value.doing === "not_measured") &&
     typeof value.emote === "string" &&
     value.emote.length > 0 &&
-    value.emote.length <= 64
+    value.emote.length <= 64 &&
+    // A DISPLAY NAME, NOT AN ITEM ID: the model is told what a person wears, never the number a content id would leak.
+    // `none` is a measured absence (nothing in that slot) and `not_measured` is the engine declining to answer.
+    isGarmentDisplayName(value.hatDisplayName) &&
+    isGarmentDisplayName(value.shirtDisplayName) &&
+    isGarmentDisplayName(value.pantsDisplayName) &&
+    isGarmentDisplayName(value.bootsDisplayName) &&
+    (PLAYER_STAMINA_BANDS as readonly string[]).includes(value.staminaBand as string) &&
+    Array.isArray(value.witnessedNpcEvents) &&
+    value.witnessedNpcEvents.length <= WITNESSED_NPC_EVENT_LIMIT &&
+    value.witnessedNpcEvents.every(isWitnessedNpcEventFact) &&
+    new Set(value.witnessedNpcEvents.map((event: { npcName: string; kind: string }) => `${event.kind}|${event.npcName}`))
+      .size === value.witnessedNpcEvents.length
   );
+}
+
+/** A garment slot's own answer: a display name, `none`, or `not_measured` - never an item id and never a blank. */
+function isGarmentDisplayName(value: unknown): boolean {
+  return typeof value === "string" && value.length > 0 && value.length <= 256;
 }
 
 export const SNAPSHOT_FAMILY_RULES: readonly SnapshotFamilyRule[] = Object.freeze([

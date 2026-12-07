@@ -821,6 +821,22 @@ public sealed record BridgeVillagerWhereabouts(string TargetId, string NpcName, 
 /// label says so. A row that looked addressable and was not is the same defect class as a block printing an address no
 /// action accepts.
 /// </para>
+/// <para>
+/// THE SIX LATE MEMBERS ARE <c>edge_diff_only</c> (<c>PLAYER_STATE_POLICY</c> in
+/// <c>host/src/player-state-policy.ts</c>), and they are on this row because that is where the observation can answer them
+/// - not because a companion should read them every turn. A worn outfit is the same for game-weeks, so it is worth one
+/// <c>A -&gt; B</c> edge on the frame it changes and nothing afterwards; <c>StaminaBand</c> is the DISCRETE band rather than
+/// the continuous value (which stays private); <c>WitnessedNpcEvents</c> is an increment and is empty on every quiet frame.
+/// The Host's per-turn block renders none of them, and <c>gates/product/check-player-state-scope-policy.mjs</c> fails if it
+/// ever starts to.
+/// </para>
+/// <para>
+/// THE OUTFIT IS NAMED, NEVER NUMBERED. <c>hat</c>/<c>boots</c> are <c>NetRef</c> equipment slots (<c>null</c> when nothing
+/// is worn, which the row answers <c>none</c>); <c>GetShirtId()</c>/<c>GetPantsId()</c> always answer an id (the engine's
+/// own defaults are <c>1209</c>/<c>1041</c> and <c>14</c>, Farmer.cs:6094 and 6152-6166), resolved through
+/// <c>ItemRegistry.GetData("(S)" + id)</c> / <c>"(P)" + id</c> - <c>ItemRegistry.type_shirt</c>/<c>type_pants</c> - so the
+/// model reads <c>Green Shirt</c> and never <c>(S)1209</c>.
+/// </para>
 /// </summary>
 public sealed record BridgeOtherFarmerTarget(
     string Location,
@@ -831,7 +847,30 @@ public sealed record BridgeOtherFarmerTarget(
     string HeldQualifiedItemId,
     string HeldDisplayName,
     string Doing,
-    string Emote);
+    string Emote,
+    string HatDisplayName,
+    string ShirtDisplayName,
+    string PantsDisplayName,
+    string BootsDisplayName,
+    string StaminaBand,
+    IReadOnlyList<BridgeOtherFarmerNpcEvent> WitnessedNpcEvents);
+
+/// <summary>
+/// One social moment another player was SEEN to cause on this map.
+///
+/// <para>
+/// AN INCREMENT, NOT A LEDGER READ. <c>Friendship.GiftsToday</c> and <c>Friendship.TalkedToToday</c> are counters: a row
+/// that published them every frame would report the same gift for the rest of the day, and the Mod would be reading
+/// another player's relationship ledger on every observation. The Mod therefore compares each counter with the last value
+/// it published and emits ONE event for the frame it rose, naming only WHO and WHAT - never the points, never the count.
+/// </para>
+/// <para>
+/// SAME MAP ONLY. The scan walks the actor's <c>location.characters</c>, and a farmer standing on another map has no row of
+/// this family at all, so a gift handed over elsewhere is never witnessed. A person twenty tiles away on this map IS
+/// witnessed: the engine's own interaction rules require the giver to be adjacent to the villager, not to the companion.
+/// </para>
+/// </summary>
+public sealed record BridgeOtherFarmerNpcEvent(string NpcName, string Kind);
 
 /// <summary>
 /// One farm location's ready-for-harvest crop summary, across the loaded world.

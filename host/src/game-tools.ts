@@ -70,6 +70,8 @@ import {
   TOOL_SELECTOR_VALUES,
   validateExecutionRequest,
 } from "./protocol.js";
+import { validatePlayerSocialQueryRequest, validatePlayerSocialQueryResult } from "./protocol-player-social.js";
+import { PLAYER_RELATIONSHIP_CHANNEL } from "./player-state-policy.js";
 import {
   OPAQUE_ID_MAXIMUM_LENGTH,
   OPAQUE_ID_MINIMUM_LENGTH,
@@ -1587,6 +1589,57 @@ export function createStardewObservationTools(
             args: { query: args.query },
           }),
         );
+      },
+    }),
+  );
+  // constant mount; the seam's own presence is the only gate, like `tileArea`/`dataQuery`: the frame mutates nothing
+  tools.push(
+    defineTool({
+      // The policy's own channel id (`PLAYER_STATE_POLICY`, `on_demand_only`) with this surface's tool prefix: the id is
+      // one authority and the tool name is derived from it, so a gate can hold the two against each other.
+      name: `stardew_${PLAYER_RELATIONSHIP_CHANNEL}`,
+      label: "Inspect a teammate's relationship with a villager",
+      description:
+        "Ask about ANOTHER HUMAN PLAYER's own relationship with a villager: their friendship status, points, whether they " +
+        "have talked today, and how many gifts they have given today and this week. Omit `npcName` for a bounded overview " +
+        "instead - their public spouse and the villagers they have the most points with - which is what to ask when you " +
+        "simply want to know who your teammate is close to. This is a READ of the save's own ledger: it creates no record, " +
+        "changes nothing, and a villager the player has never met answers `hasRecord: false` rather than a made-up zero. " +
+        "It answers only about other players standing on your own map, because that is who is in the scene with you.",
+      parameters: Type.Object(
+        {
+          npcName: Type.Optional(
+            Type.String({
+              minLength: 1,
+              maxLength: 64,
+              description:
+                "The villager's own name exactly as the `npcRelationshipTargets` rows spell it. Omit it to ask for the " +
+                "bounded overview (public spouse and closest villagers) instead of one villager.",
+            }),
+          ),
+        },
+        { additionalProperties: false },
+      ),
+      execute: async (_toolCallId, params) => {
+        const args = requireStrictObject(params);
+        const keys = Object.keys(args);
+        if (keys.length > 1 || keys.some((key) => key !== "npcName")) throw new Error("invalid_tool_parameters");
+        if (validatePlayerSocialQueryRequest(args) !== null) throw new Error("invalid_tool_parameters");
+        const playerSocial = (
+          integration as StardewBridgeConnection & {
+            playerSocial?: (body: { npcName?: string }) => Promise<unknown>;
+          }
+        ).playerSocial;
+        if (typeof playerSocial !== "function") throw new Error(readOnlyRefusal(PLAYER_RELATIONSHIP_CHANNEL));
+        const npcName = args.npcName;
+        const answer = await playerSocial.call(integration, typeof npcName === "string" ? { npcName } : {});
+        if (
+          typeof answer !== "object" ||
+          answer === null ||
+          validatePlayerSocialQueryResult(answer as Record<string, unknown>) !== null
+        )
+          throw new Error("invalid_player_social_query_result");
+        return navigationResult(answer);
       },
     }),
   );

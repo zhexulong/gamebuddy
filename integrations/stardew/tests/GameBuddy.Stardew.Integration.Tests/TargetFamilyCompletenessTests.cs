@@ -1237,7 +1237,11 @@ namespace GameBuddy.Stardew.Integration.Tests;
             int facing = 2,
             string? heldQualifiedItemId = null,
             string? heldDisplayName = null,
-            bool farmerSprite = true)
+            bool farmerSprite = true,
+            float stamina = 270f,
+            bool exhausted = false,
+            string? hatQualifiedItemId = null,
+            string? bootsQualifiedItemId = null)
         {
             var other = (Farmer)FormatterServices.GetUninitializedObject(typeof(Farmer));
             SeedMissingNetFields(other);
@@ -1273,11 +1277,52 @@ namespace GameBuddy.Stardew.Integration.Tests;
             if (heldQualifiedItemId is not null) pack[0] = PlacedObject(heldQualifiedItemId, heldDisplayName, category: 0);
             SetInstanceField(other, "netItems", new NetRef<StardewValley.Inventories.Inventory> { Value = pack });
             SetInstanceField(other, "maxItems", new NetInt(PackCapacity));
+            // THE EXERTION AND OUTFIT FIELDS the family now reads, at the values their own initializers declare:
+            // `netStamina`/`maxStamina` start at a real farmer's 270 (Farmer.cs:599/610), `exhausted` at false, the
+            // shirt and pants overrides at the engine's own defaults ("1000"/"0", Farmer.cs:455/474) and the pants
+            // colour at the default it renders with (Farmer.cs:502). `SeedMissingNetFields` supplied the parameterless
+            // instances these overwrite, so a zero stamina and an empty shirt id - two states the game cannot be in -
+            // are not what a probe body carries.
+            SetInstanceField(other, "netStamina", new NetFloat(stamina));
+            SetInstanceField(other, "maxStamina", new NetInt(270));
+            SetInstanceField(other, "exhausted", new NetBool(exhausted));
+            SetInstanceField(other, "shirt", new NetString("1000"));
+            SetInstanceField(other, "pants", new NetString("0"));
+            SetInstanceField(other, "pantsColor", new NetColor(new Microsoft.Xna.Framework.Color(46, 85, 183)));
+            var hat = new NetRef<StardewValley.Objects.Hat>();
+            if (Wearable<StardewValley.Objects.Hat>(hatQualifiedItemId) is { } wornHat) hat.Value = wornHat;
+            SetInstanceField(other, "hat", hat);
+            var boots = new NetRef<StardewValley.Objects.Boots>();
+            if (Wearable<StardewValley.Objects.Boots>(bootsQualifiedItemId) is { } wornBoots) boots.Value = wornBoots;
+            SetInstanceField(other, "boots", boots);
+            // A FARMER WHO HAS NEVER MET A VILLAGER HAS NO ENTRY, which is also the state a read-only query must leave
+            // behind: nothing here is written for a villager this world did not put down.
+            SetInstanceField(other, "friendshipData", new NetStringDictionary<Friendship, NetRef<Friendship>>());
+            // The counter baseline is per session; a reused id in another test must start as a first sight.
+            FarmhandTargetDiscovery.ResetOtherFarmerWitnessBaseline(id);
             other.Name = name;
             other.position.Set(new Vector2(x * 64 + 8, y * 64));
             other.currentLocation = this.Farm;
             Game1.otherFarmers![id] = other;
             return other;
+        }
+
+        /// <summary>
+        /// A wearable built the one way this process can build one: an uninitialized instance whose item identity is
+        /// written, because the engine's own constructor loads `Data/hats` and a sprite sheet this process has not got.
+        /// `null` for a slot the caller did not fill, which the family publishes as a measured `none`.
+        /// </summary>
+        private static T? Wearable<T>(string? qualifiedItemId)
+            where T : Item
+        {
+            if (qualifiedItemId is null) return null;
+            var item = (T)FormatterServices.GetUninitializedObject(typeof(T));
+            // ONLY the qualified identity is written: `Item.ItemId`'s setter walks state an uninitialized instance has not
+            // got (Item.cs:212), and `QualifiedItemId` answers the field directly once it is set (Item.cs:187-192).
+            typeof(Item)
+                .GetField("_qualifiedItemId", BindingFlags.Instance | BindingFlags.NonPublic | BindingFlags.Public)!
+                .SetValue(item, qualifiedItemId);
+            return item;
         }
 
         /// <summary>

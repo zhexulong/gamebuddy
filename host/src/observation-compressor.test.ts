@@ -38,20 +38,43 @@ function farmerSnapshot(
   } as unknown as Snapshot;
 }
 
+/**
+ * One other-farmer row: the nine facts the family shipped with plus the six `edge_diff_only` members, all measured.
+ *
+ * A row is built by spreading this and overriding, so a member added to the wire lands in every case once rather than in
+ * each literal - the fixture is a producer of the shape, not a second copy of it.
+ */
+const FARMER_ROW: NonNullable<Snapshot["otherFarmers"]>[number] = Object.freeze({
+  location: "Farm",
+  x: 52,
+  y: 12,
+  name: "HostPlayer",
+  facing: "right",
+  heldQualifiedItemId: "none",
+  heldDisplayName: "none",
+  doing: "idle",
+  emote: "none",
+  hatDisplayName: "none",
+  shirtDisplayName: "none",
+  pantsDisplayName: "none",
+  bootsDisplayName: "none",
+  staminaBand: "normal",
+  witnessedNpcEvents: [],
+});
+
+/** One row of the family, with every member a case names overridden. */
+function farmerRow(
+  overrides: Partial<NonNullable<Snapshot["otherFarmers"]>[number]> = {},
+): NonNullable<Snapshot["otherFarmers"]>[number] {
+  return { ...FARMER_ROW, ...overrides };
+}
+
 test("single static snapshot emits empty observation digest (no bloat on one-frame reads)", () => {
   const compressor = createObservationCompressor();
   compressor.observeSnapshot(
     farmerSnapshot(1, [
       {
-        location: "Farm",
-        x: 52,
-        y: 12,
-        name: "HostPlayer",
-        facing: "right",
-        heldQualifiedItemId: "none",
-        heldDisplayName: "none",
-        doing: "idle",
-        emote: "none",
+        ...FARMER_ROW,
       },
     ]),
     10_000,
@@ -69,17 +92,13 @@ test("State-Key RLE collapses 500 frames over 2 hours of unchanged farming into 
       farmerSnapshot(
         i + 1,
         [
-          {
-            location: "Farm",
+          farmerRow({
             x: 52 + dx,
-            y: 12,
-            name: "HostPlayer",
             facing: "down",
             heldQualifiedItemId: "(T)Hoe",
             heldDisplayName: "Hoe",
             doing: "using_tool",
-            emote: "none",
-          },
+          }),
         ],
         900 + Math.floor(i / 250) * 100,
       ),
@@ -124,18 +143,12 @@ test("transient 2s emote during multi-frame movement survives Turn-Carry Edge Qu
   ) => {
     nowMs += stepMs;
     const payload = farmerSnapshot(revision, [
-      {
-        location: "Farm",
+      farmerRow({
         x: 50,
-        y: 12,
-        name: "HostPlayer",
         facing: "right",
-        heldQualifiedItemId: "none",
-        heldDisplayName: "none",
         doing: "walking",
-        emote: "none",
         ...other,
-      },
+      }),
     ]);
     pump.enqueueFact(
       {
@@ -208,17 +221,11 @@ test("span ring buffer obeys MAX_OBSERVATION_SPANS even across rapid state churn
     nowMs += 5_000;
     compressor.observeSnapshot(
       farmerSnapshot(i + 1, [
-        {
+        farmerRow({
           location: i % 2 === 0 ? "Farm" : "SeedShop",
           x: 10 + i,
-          y: 12,
-          name: "HostPlayer",
           facing: "down",
-          heldQualifiedItemId: "none",
-          heldDisplayName: "none",
-          doing: "idle",
-          emote: "none",
-        },
+        }),
       ]),
       nowMs,
     );
@@ -234,17 +241,14 @@ test("switching held item while stationary idle does not fragment State-Key RLE 
   for (let i = 0; i < heldItems.length; i += 1) {
     compressor.observeSnapshot(
       farmerSnapshot(i + 1, [
-        {
-          location: "Farm",
+        farmerRow({
           x: 53,
           y: 13,
           name: "MockPlayer",
           facing: "down",
           heldQualifiedItemId: heldItems[i]!,
           heldDisplayName: heldItems[i]!,
-          doing: "idle",
-          emote: "none",
-        },
+        }),
       ]),
       baseMs + i * 30_000,
     );
@@ -260,17 +264,14 @@ test("re-reading the same snapshot revision does not extend the span's measured 
   // span in which nothing in the world had happened.
   const compressor = createObservationCompressor();
   const baseMs = 5_000_000;
-  const row = {
-    location: "Farm",
+  const row = farmerRow({
     x: 40,
     y: 9,
-    name: "HostPlayer",
     facing: "down",
     heldQualifiedItemId: "(T)Hoe",
     heldDisplayName: "Hoe",
     doing: "using_tool",
-    emote: "none",
-  } as const;
+  });
   compressor.observeSnapshot(farmerSnapshot(7, [row], 900), baseMs);
   compressor.observeSnapshot(farmerSnapshot(7, [row], 900), baseMs + 30_000);
   compressor.observeSnapshot(farmerSnapshot(7, [row], 900), baseMs + 60_000);
@@ -281,4 +282,83 @@ test("re-reading the same snapshot revision does not extend the span's measured 
   compressor.observeSnapshot(farmerSnapshot(8, [row], 900), baseMs + 90_000);
   const grew = compressor.formatDigest(baseMs + 90_000);
   assert.ok(grew.includes("using_tool 2m"), `a new revision must extend the span: ${grew}`);
+});
+
+/**
+ * THE THREE FIELD GROUPS, one case each plus the two shared rules.
+ *
+ * These are the module's own cases; `gates/product/check-observation-edge-contract.mjs` drives the same properties over the
+ * policy's whole `edge_diff_only` population, so a field added there is judged without an edit here. What this file pins is
+ * the SHAPE of each group's detail and the aggregation that stops four garment changes from spending four edge slots.
+ */
+test("a worn hat is one outfit edge on the frame it changed, and nothing on the frame after", () => {
+  const compressor = createObservationCompressor();
+  compressor.observeSnapshot(farmerSnapshot(1, [farmerRow({ hatDisplayName: "Straw Hat" })]), 1_000);
+  // First sight is a baseline: the hat was already on when the companion arrived.
+  assert.equal(compressor.pendingEdgeCount, 0, "a first reading emits nothing");
+
+  compressor.observeSnapshot(farmerSnapshot(2, [farmerRow({ hatDisplayName: "Knight's Helmet" })]), 2_000);
+  const digest = compressor.formatDigest(2_000);
+  assert.equal(compressor.pendingEdgeCount, 1, "one garment is one edge");
+  assert.ok(digest.includes("hat Straw Hat->Knight's Helmet"), `the edge names the change: ${digest}`);
+
+  compressor.markTurnDelivered(2_000);
+  compressor.observeSnapshot(farmerSnapshot(3, [farmerRow({ hatDisplayName: "Knight's Helmet" })]), 3_000);
+  assert.equal(compressor.pendingEdgeCount, 0, "the same hat on the next frame is not a new change");
+});
+
+test("changing every garment at once is ONE edge, so a full change of clothes cannot spend the whole queue", () => {
+  const compressor = createObservationCompressor();
+  compressor.observeSnapshot(farmerSnapshot(1, [farmerRow()]), 1_000);
+  compressor.observeSnapshot(
+    farmerSnapshot(
+      2,
+      [
+        farmerRow({
+          hatDisplayName: "Straw Hat",
+          shirtDisplayName: "Green Shirt",
+          pantsDisplayName: "Farmer Pants",
+          bootsDisplayName: "Sneakers",
+        }),
+      ],
+      2_000,
+    ),
+  );
+  const digest = compressor.formatDigest(2_000);
+  assert.equal(compressor.pendingEdgeCount, 1, `four garments are one act: ${digest}`);
+  for (const label of ["hat ", "shirt ", "pants ", "boots "]) assert.ok(digest.includes(label), digest);
+});
+
+test("an exertion band is an edge only where it crosses, never where a number drifts", () => {
+  const compressor = createObservationCompressor();
+  compressor.observeSnapshot(farmerSnapshot(1, [farmerRow({ staminaBand: "normal" })]), 1_000);
+  // The band IS the discretisation: `normal -> normal` is what a stamina number drifting inside the band looks like.
+  compressor.observeSnapshot(farmerSnapshot(2, [farmerRow({ staminaBand: "normal" })]), 2_000);
+  assert.equal(compressor.pendingEdgeCount, 0, "a value inside the band is not a crossing");
+
+  compressor.observeSnapshot(farmerSnapshot(3, [farmerRow({ staminaBand: "exhausted" })]), 3_000);
+  assert.equal(compressor.pendingEdgeCount, 1, "crossing two band edges in one frame is still one edge");
+  assert.ok(compressor.formatDigest(3_000).includes("stamina normal->exhausted"), compressor.formatDigest(3_000));
+});
+
+test("a measured gap is not a crossing: not_measured on either side emits nothing", () => {
+  const compressor = createObservationCompressor();
+  compressor.observeSnapshot(farmerSnapshot(1, [farmerRow({ staminaBand: "not_measured" })]), 1_000);
+  compressor.observeSnapshot(farmerSnapshot(2, [farmerRow({ staminaBand: "low" })]), 2_000);
+  assert.equal(compressor.pendingEdgeCount, 0, "a body whose stamina was not measured did not become tired");
+});
+
+test("a witnessed gift is one edge, and the same counter held at one never re-reports it", () => {
+  const compressor = createObservationCompressor();
+  const gift = { npcName: "Penny", kind: "gift" as const };
+  compressor.observeSnapshot(farmerSnapshot(1, [farmerRow()]), 1_000);
+  compressor.observeSnapshot(farmerSnapshot(2, [farmerRow({ witnessedNpcEvents: [gift] })]), 2_000);
+  assert.equal(compressor.pendingEdgeCount, 1, "one moment is one edge");
+  assert.ok(compressor.formatDigest(2_000).includes("witness gift->Penny"), compressor.formatDigest(2_000));
+
+  compressor.markTurnDelivered(2_000);
+  // The frame after the moment carries an empty list, and a frame that repeats it (a bridge that re-sent one) reports
+  // nothing: the pair of name and kind is the event's identity.
+  compressor.observeSnapshot(farmerSnapshot(3, [farmerRow({ witnessedNpcEvents: [gift] })]), 3_000);
+  assert.equal(compressor.pendingEdgeCount, 0, "a repeated event list is not a second moment");
 });
