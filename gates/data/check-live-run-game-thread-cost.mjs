@@ -21,7 +21,7 @@
  * one slow call or a thousand ordinary ones made the bill.
  */
 
-import { existsSync, readFileSync, readdirSync } from "node:fs";
+import { existsSync, readFileSync, readdirSync, statSync } from "node:fs";
 import { join } from "node:path";
 
 /** One frame at 60 fps. A dispatch is allowed a few of these; a hundred is not. */
@@ -50,13 +50,13 @@ export function traceFiles(root) {
     }
   };
   if (!existsSync(root)) return found;
-  try {
-    readFileSync(root);
-    return root.endsWith(".json") ? [root] : found;
-  } catch {
-    walk(root);
-    return found.sort();
-  }
+  // ASK THE FILESYSTEM, DO NOT PROBE BY READING. MEASURED 2026-12-08: the probe was `readFileSync(root)` in a try/catch, and
+  // on this platform a directory does not always throw - so the probe "succeeded", `root.endsWith(".json")` was false, and the
+  // function returned the empty list it had collected before walking. The bill then said "the run root holds no
+  // gamebuddy-trace-*.json" about a 1.25 MB trace sitting in `trace/`, and a whole round's observe reading was written off.
+  if (!statSync(root).isDirectory()) return root.endsWith(".json") ? [root] : found;
+  walk(root);
+  return found.sort();
 }
 
 /** The family a dispatch belongs to: `mod.dispatch` carries it in `args.type`, `mod.execute.*` in its own name. */
