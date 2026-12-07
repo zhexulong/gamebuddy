@@ -90,6 +90,7 @@ internal sealed class ActiveBodySlots : IActiveBodyOwnership
         this.Fishing = new BodySlot<LocalFishingCastSpec>();
         this.DayAdvance = new BodySlot<ActiveDayAdvance>();
         this.BusRide = new BodySlot<LocalBusRideSpec>();
+        this.BombFuse = new BodySlot<LocalBombFuseSpec>();
 
         this.rows = new[]
         {
@@ -209,6 +210,17 @@ internal sealed class ActiveBodySlots : IActiveBodyOwnership
                 HoldsIdle: true,
                 Code: ExecutionManager.BodyOwnedByActivity,
                 Owner: code => ActivityOwner(code, this.ContainerLock.Peek()?.ExecutionId, this.ContainerLock.Peek()?.ActionId ?? "chest_store")),
+            // A LIT BOMB HOLDS THE BODY. The engine's fuse outlives the request that lit it (see
+            // `farmhandexecutioncontroller.explosiveactions.cs`), so the actor is not settled while one burns: this slot is
+            // what keeps a second request from taking the body while an explosion is still owed a receipt.
+            new SlotRow(
+                nameof(this.BombFuse),
+                () => this.BombFuse.Peek() is not null,
+                executionId => this.BombFuse.Peek() is { } fuse && string.Equals(fuse.ExecutionId, executionId, StringComparison.Ordinal),
+                Settled: true,
+                HoldsIdle: true,
+                Code: ExecutionManager.BodyOwnedByActivity,
+                Owner: code => ActivityOwner(code, this.BombFuse.Peek()?.ExecutionId, ExecutionManager.UseBombActionId)),
         };
     }
 
@@ -246,6 +258,14 @@ internal sealed class ActiveBodySlots : IActiveBodyOwnership
     internal BodySlot<ActiveDayAdvance> DayAdvance { get; }
 
     internal BodySlot<LocalBusRideSpec> BusRide { get; }
+
+    /// <summary>
+    /// The bomb fuse this actor lit and is watching. Occupied from the frame the engine's placement branch lit the sprite
+    /// until the fuse resolves, because a burning bomb is a world change still owed a receipt - reporting the body
+    /// settled while one is armed would let the next request (or a published STOP settlement) walk away from an explosion
+    /// nobody is watching.
+    /// </summary>
+    internal BodySlot<LocalBombFuseSpec> BombFuse { get; }
 
     /// <summary>
     /// Whether the night in the day-advance slot was accepted and has not begun. It dispatches nothing until the

@@ -585,6 +585,9 @@ internal sealed class ExecutionAdmission
             // list; they were not, and the real gap was the other way round.)
             || this.slots.Navigate.Peek() is not null
             || this.slots.Fishing.Peek() is not null
+            // A LIT BOMB IS AN OWNER TOO. The engine's fuse outlives the request that lit it, so the body is not free
+            // while one burns: a second request admitted there would act under an explosion owed a receipt.
+            || this.slots.BombFuse.Peek() is not null
             // The night is an occupier once it can begin, and ONLY then: a night that has not begun dispatches
             // nothing, so refusing a request against it denies a body nobody is using (that is how the `enter_exit`
             // that would have brought the actor home was refused until the engine passed it out at 2 AM, and how a

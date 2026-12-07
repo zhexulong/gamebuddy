@@ -64,6 +64,10 @@ internal sealed class ResourceToolActionHandler : IFarmhandActionHandler
             "put_item_in_fish_tank" => this.executions.RequestLocalPutItemInFishTank(call.RequestId, call.Slot, call.X, call.Y, call.QualifiedItemId, call.TargetId, call.DeadlineMs),
             "place_item_on_pedestal" => this.executions.RequestLocalPlaceItemOnPedestal(call.RequestId, call.Slot, call.X, call.Y, call.QualifiedItemId, call.TargetId, call.DeadlineMs),
             "place_owned_object" => this.executions.RequestLocalPlaceOwnedObject(call.RequestId, call.Slot, call.X, call.Y, call.QualifiedItemId, call.TargetId, call.DeadlineMs),
+            // The bomb is its own action, not `place_owned_object` with an explosive in the pack: the native branch lights a
+            // fuse and the receipt can only be minted when that fuse resolves (`use_bomb`'s postcondition is
+            // `bomb_detonated`), which a placement this lane settles on a later tick owns and a synchronous placement does not.
+            "use_bomb" => this.executions.RequestLocalUseBomb(call.RequestId, call.Slot, call.X, call.Y, call.QualifiedItemId, call.DeadlineMs),
             "color_placed_object" => this.executions.RequestLocalColorPlacedObject(call.RequestId, call.X, call.Y, call.TargetId, call.ColorSelection, call.DeadlineMs),
             "pan_ore" => this.executions.RequestLocalPanOre(call.RequestId, call.Slot, call.X, call.Y, call.DeadlineMs),
             "claim_mail_attachment" => this.executions.RequestLocalClaimMailAttachment(call.RequestId, call.X, call.Y, call.TargetId, call.DeadlineMs),

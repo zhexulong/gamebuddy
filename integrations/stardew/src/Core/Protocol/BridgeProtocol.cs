@@ -2567,6 +2567,7 @@ private static bool IsValidBodyProgramEvent(BridgeBodyProgramEvent? @event) => @
     "shop_purchase" => new[] { "expectedTargetId", "expectedQualifiedItemId", "quantity" },
 
         "place_owned_object" => new[] { "x", "y", "slot", "expectedQualifiedItemId", "expectedTargetId" },
+        "use_bomb" => new[] { "x", "y", "slot", "expectedQualifiedItemId" },
         "remove_placed_item" or "break_container" => new[] { "x", "y", "slot", "expectedTargetId" },
         // The furniture pickup names the tile and the piece's own opaque id, and NO slot: which backpack slot
         // receives the piece is the game's own decision (`GameLocation.removeQueuedFurniture`,

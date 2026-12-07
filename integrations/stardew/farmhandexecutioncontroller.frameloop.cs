@@ -18,6 +18,7 @@ internal sealed partial class ExecutionManager
         this.disposition = WorldModel.ComputeDisposition(Game1.player);
         this.UpdateActiveDayAdvance();
         this.UpdateBusRide();
+        this.UpdateBombFuse();
         this.SettleCompletedClientWarp();
         this.PumpHeldRequests();
         if (this.activeNavigate is not null)

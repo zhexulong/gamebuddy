@@ -87,11 +87,14 @@ test("one id branched on by two seams is one id", () => {
   assert.deepEqual(verdict.defects, []);
 });
 
-test("the three bombs are ruled, and the ruling is what a reader needs", () => {
+test("the three bombs are ruled by the action that places them", () => {
+  // The dead end this gate was built on: she could craft an explosive and nothing could put it into the world. The ruling
+  // is the action now, and it has to be one the surface publishes - an id ruled by an action nobody can call is the same
+  // dead end wearing a different word.
   for (const id of ["(O)286", "(O)287", "(O)288"]) {
     const ruling = VERB_RULINGS[id];
-    assert.equal(ruling?.action, undefined, `${id} has no action, which is the fact this table records`);
-    assert.match(String(ruling?.notAnAction), /bomb|explosive/u, `${id} says what it is`);
+    assert.equal(ruling?.action, "use_bomb", `${id} names the action that places it`);
+    assert.equal(ruling?.notAnAction, undefined, `${id} carries one ruling, not two`);
   }
 });
 

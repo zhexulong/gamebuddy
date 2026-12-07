@@ -43,6 +43,7 @@ public sealed class AdmissionForkReconciliationTests
         ["farmhandexecutioncontroller.containeractions.cs"] = 2,
         ["farmhandexecutioncontroller.cookingactions.cs"] = 1,
         ["farmhandexecutioncontroller.crabpotactions.cs"] = 1,
+        ["farmhandexecutioncontroller.explosiveactions.cs"] = 1,
         ["farmhandexecutioncontroller.craftingactions.cs"] = 1,
         ["farmhandexecutioncontroller.facilityactions.cs"] = 5,
         ["farmhandexecutioncontroller.farmingconstructionactions.cs"] = 11,

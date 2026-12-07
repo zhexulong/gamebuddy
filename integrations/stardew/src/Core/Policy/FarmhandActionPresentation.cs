@@ -186,6 +186,9 @@ public static class FarmhandActionPresentationCatalog
             ["place_owned_object"] = new FarmhandActionPresentation(
                 @"Place an owned object",
                 ["placement_candidate"]),
+            ["use_bomb"] = new FarmhandActionPresentation(
+                @"Place a bomb and let it go off",
+                ["bomb", "tile"]),
             ["remove_placed_item"] = new FarmhandActionPresentation(
                 @"Remove a placed object",
                 ["world_object"]),

@@ -226,6 +226,19 @@ export const EXPLICIT_CLASSES = Object.freeze(
     ["sapling_not_owned_in_pack", "argument"],
     ["shop_item_absent_from_sale", "target"],
     ["sweep_needs_cardinal_stance", "target"],
+    // THE EXPLOSIVE FAMILY (`use_bomb`, `farmhandexecutioncontroller.explosiveactions.cs`). Six codes, and the classes are
+    // decided by what each one is ABOUT, like the block above:
+    //   argument - the pack does not hold the explosive the caller named;
+    //   target   - the named place will not take it, or the blast would reach something the product refuses to destroy
+    //              (another farmer, a building, a machine) - a place is protected, which is the target class' own line;
+    //   state    - the world did not let the fuse finish, so nothing was detonated.
+    ["bomb_not_held", "argument"],
+    ["bomb_target_out_of_map", "target"],
+    ["bomb_target_not_standable", "target"],
+    ["bomb_would_catch_a_farmer", "target"],
+    ["bomb_would_catch_a_building", "target"],
+    ["bomb_fuse_interrupted", "state"],
+    ["use_bomb_target_changed", "target"],
   ]),
 );
 

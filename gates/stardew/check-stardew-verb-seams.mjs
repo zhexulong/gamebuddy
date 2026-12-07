@@ -92,14 +92,12 @@ export const NOT_IN_THIS_MILESTONE =
   "verbs outside the action families #3648 scopes, revisited row by row when one is opened";
 
 export const VERB_RULINGS = Object.freeze({
-  // The one family measured as a live dead end: she can craft a bomb (an ordinary crafting recipe) and nothing can
-  // place it, so the copper it costs buys her nothing.
-  "(O)286": Object.freeze({
-    notAnAction:
-      "the product publishes no way to place a bomb; crafting one spends materials on an item this milestone cannot use",
-  }),
-  "(O)287": Object.freeze({ notAnAction: "same as (O)286: placeable explosive, no placement action" }),
-  "(O)288": Object.freeze({ notAnAction: "same as (O)286: placeable explosive, no placement action" }),
+  // The one family measured as a live dead end: she could craft a bomb (an ordinary crafting recipe) and nothing could
+  // place it, so the copper it cost bought her nothing. It is an action now: `use_bomb` places the item through the
+  // engine's own `placementAction` and reports `bomb_detonated` only when the engine's fuse ran out.
+  "(O)286": Object.freeze({ action: "use_bomb" }),
+  "(O)287": Object.freeze({ action: "use_bomb" }),
+  "(O)288": Object.freeze({ action: "use_bomb" }),
   // The use seam's ten ids and the placement seam's non-explosive arms. Ids only: this file does not invent item names,
   // and the id is what the engine branches on.
   "(O)79": Object.freeze({ notAnAction: NOT_IN_THIS_MILESTONE }),

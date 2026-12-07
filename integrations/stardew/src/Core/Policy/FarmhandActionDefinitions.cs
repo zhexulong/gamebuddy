@@ -1000,6 +1000,27 @@ E("enter_exit", "movement_navigation", FarmhandActionHandlerGroup.Movement, Tran
         E("harvest_crop", "farming_crops", FarmhandActionHandlerGroup.Farming, Finishes(SelfWalked(ResolvesTargetAtExecution(ResolvesItemAtExecution(Clears(TileA(null, ToolResource("scythe", FarmhandResourceTemplateValue.AnyUpgrade), "native_action_postcondition", ("x","integer"),("y","integer"),("expectedQualifiedItemId","string"),("expectedTargetId","string")), "scythe", destructive: true, TileOccupantKind.Crop))))), FarmhandActionLifecycle.Published, "cropTargets"), E("place_wood_fence", "buildings_farm_management", FarmhandActionHandlerGroup.ResourceTools, Leaves(SelfWalked(SlotItemTarget("(O)322")), FarmhandChoreDeclaration.RowPairsAStackWithATile), FarmhandActionLifecycle.Published, "woodFenceTargets"), E("place_crab_pot", "buildings_farm_management", FarmhandActionHandlerGroup.ResourceTools, Leaves(SelfWalked(SlotItemTarget("(O)710")), FarmhandChoreDeclaration.RowPairsAStackWithATile), FarmhandActionLifecycle.Published, "crabPotPlacementTargets"), E("bait_crab_pot", "buildings_farm_management", FarmhandActionHandlerGroup.ResourceTools, Finishes(SelfWalked(SlotItemTarget("(O)685"))), FarmhandActionLifecycle.Published, "crabPotTargets"),
 
         E("place_owned_object", "buildings_farm_management", FarmhandActionHandlerGroup.ResourceTools, Leaves(SelfWalked(new FarmhandActionDescriptor(new[] { new FarmhandActionArgument("x", "integer", TileSpace: FarmhandTileSpace.CurrentMap), new FarmhandActionArgument("y", "integer", TileSpace: FarmhandTileSpace.CurrentMap), new FarmhandActionArgument("slot", "integer", null, ItemSlotMeaning), new FarmhandActionArgument("expectedQualifiedItemId", "string"), new FarmhandActionArgument("expectedTargetId", "string") }, new Dictionary<string, string>(), EmbodiedActorResource, "write", "owned_object_placed", "Object.placementAction")), FarmhandChoreDeclaration.SubjectSurvivesTheWork), FarmhandActionLifecycle.LiveVerified, "worldObjectTargets"),
+        // PUTTING A CRAFTED EXPLOSIVE INTO THE WORLD, which the product could not do at all before this row. Measured
+        // `multiplayer-loop-73b4a9ec` day 4: a Cherry Bomb (`craft_item` receipt `output=(O)286`) cost 4 copper and 1 coal
+        // - the copper she was short of - and no action anywhere could place one, so the fabric was craftable and
+        // unusable. `Object.placementAction` dispatches `(O)286`/`(O)287`/`(O)288` (`Object.cs:6353`, `:6388`, `:6423`),
+        // so the engine seam existed and only the verb was missing.
+        //
+        // IT IS NOT `place_owned_object` WITH A BOMB IN THE PACK. That action's postcondition is the placed thing read
+        // back from the collection it landed in, and a bomb lands in NO collection: the engine's branch lights a sprite
+        // and detonates about 2.4 s later (`TemporaryAnimatedSprite.update`, :1937-1969 -> `GameLocation.explode`), so the
+        // postcondition this row declares is `bomb_detonated` and its handler settles on a later tick. The two actions
+        // also differ in admission: a bomb's blast can take another player's building, which this row refuses by name.
+        //
+        // NO TARGET FAMILY, AND THAT IS A STATEMENT RATHER THAN AN OMISSION. `worldObjectTargets` publishes PLACED things
+        // with an opaque id; a bomb is placed on a bare tile the caller names itself, and discovery has no row for "a tile
+        // a bomb may go on" - inventing one would be a collection nobody derives. So there is no id argument either, and
+        // the approach leg this handler starts echoes the tile it was told.
+        //
+        // Experimental: a `published` or `live_verified` row needs a gate descriptor in
+        // `tools/stardew-action-gate-descriptors.mjs` and a recorded live run, and no run has detonated one yet. Promotion
+        // is a separate catalog edit owned by the parent, after the mine-run proof the boundary card asks for.
+        E("use_bomb", "buildings_farm_management", FarmhandActionHandlerGroup.ResourceTools, SelfWalked(new FarmhandActionDescriptor(new[] { new FarmhandActionArgument("x", "integer", TileSpace: FarmhandTileSpace.CurrentMap), new FarmhandActionArgument("y", "integer", TileSpace: FarmhandTileSpace.CurrentMap), new FarmhandActionArgument("slot", "integer", null, ItemSlotMeaning), new FarmhandActionArgument("expectedQualifiedItemId", "string") }, new Dictionary<string, string>(), EmbodiedActorResource, "write", "bomb_detonated", "Object.placementAction")), FarmhandActionLifecycle.Experimental),
         // The twig it removes is declared here, because the declaration is the only answer a refusal has: a strip's twig litter
         // reaches a planner as `occupantKind: twig` (`TileOccupancy.ObjectKind`), and "what removes it" is this row, whose own
         // admission is the native `IsTwig() && t is Axe` branch (`Object.cs:1182`). It declares NO occupant beyond that: a
@@ -2325,7 +2346,9 @@ E("enter_exit", "movement_navigation", FarmhandActionHandlerGroup.Movement, Tran
             ["place_crab_pot"] = Effects(Consumes("crab_pot", "crab_pot_not_owned_in_slot")),
             ["bait_crab_pot"] = Effects(Consumes("bait", "bait_not_owned_in_slot")),
             ["place_owned_object"] = Effects(Consumes("pack_item", "place_owned_object_not_owned_in_slot")),
-            ["remove_placed_item"] = None(FarmhandActionEffects.AddressedRowOnly),
+            // The bomb leaves the pack: `placementAction` is what consumes it (`Utility.tryToPlaceItem`'s own decrement,
+            // Utility.cs:6955), and the refusal that names a missing one is the action's own `bomb_not_held`.
+            ["use_bomb"] = Effects(Consumes("pack_item", "bomb_not_held")),            ["remove_placed_item"] = None(FarmhandActionEffects.AddressedRowOnly),
             ["move_placed_furniture"] = Effects(Produces("carried_furniture", "postcondition")),
             ["break_container"] = None(Unproven("container_loot")),
             ["rotate_furniture"] = None(FarmhandActionEffects.AddressedRowOnly),
