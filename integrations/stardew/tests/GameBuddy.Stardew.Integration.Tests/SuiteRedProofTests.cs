@@ -51,6 +51,18 @@ namespace GameBuddy.Stardew.Integration.Tests;
 /// keeps the integration probe from recursing: it compiles this file, and the nested run never executes it.
 /// </para>
 /// </summary>
+/// <summary>
+/// The collection that must run ALONE, because a nested `dotnet test` is a build, a restore and a package resolve inside a
+/// test run - and it contends with the outer run for the same NuGet cache and output directories.
+/// </summary>
+[CollectionDefinition(Name, DisableParallelization = true)]
+public sealed class NestedBuildGroup
+{
+    public const string Name = "stardew-integration-nested-build";
+}
+
+/// <summary>The red-proof class, declared to run inside that collection.</summary>
+[Collection(NestedBuildGroup.Name)]
 public sealed class SuiteRedProofTests
 {
     /// <summary>The two gates whose whole rule is one `dotnet test` exit code, and the project each one runs.</summary>
