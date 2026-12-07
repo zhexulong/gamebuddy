@@ -2834,7 +2834,7 @@ export function createGameCompanionLoop(input: GameCompanionLoopInput): Companio
         return tracedStep(input.runTrace, RUN_SPAN_NAMES.snapshotObserve, { surface: "game" }, () =>
           observe === undefined
             ? Promise.reject(new Error("world_state_observation_route_unavailable"))
-            : observe.call(input.connection, look),
+            : observe.call(input.connection, look, "launcher"),
         );
       },
       publish: (fact) => input.publish(fact),

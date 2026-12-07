@@ -11,6 +11,7 @@ import type {
   ObserveSceneRequest,
   ObserveSceneResult,
   ObservationLook,
+  ObserveAsker,
   Snapshot,
   Scope as StardewScope,
   TileAreaQuery,
@@ -156,8 +157,11 @@ export interface StardewBridgeConnection extends GameConnection {
   readonly cancel?: (...args: any[]) => any;
   /** Mod-owned fresh snapshot observation; the tool refreshes before reading so
    * cached state can never present a world the Agent already left. `look` says WHICH observation - the census the tool
-   * asks for, or the body sync the Host's pump asks for - and it defaults to the census every existing caller gets. */
-  readonly observe?: (look?: ObservationLook) => Promise<Snapshot>;
+   * asks for, or the body sync the Host's pump asks for - and `asker` says WHO asked, because a bill that cannot name its
+   * payer turns every attribution into a guess. Neither argument has a default: `observe()` used to mean "the census", and
+   * that is exactly how a facade which swallowed its caller's look and a loop that only read a clock each bought a full
+   * `Discover*` walk without anyone writing it down. */
+  readonly observe?: (look: ObservationLook, asker: ObserveAsker) => Promise<Snapshot>;
   /** Mod-owned read-only Navigation discovery; never a game action. */
   readonly navigationRead?: (request: NavigationReadRequest) => Promise<NavigationReadResult>;
   /** Mod-owned read-only content-table query; static game data, never a game action. */

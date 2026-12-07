@@ -2332,6 +2332,29 @@ export type ObserveRequest = Readonly<{ light?: boolean }>;
  */
 export const OBSERVATION_LOOK = Object.freeze({ full: "full", light: "light" } as const);
 
+/**
+ * WHO ASKED, as a closed vocabulary with exactly one authority: this list.
+ *
+ * <p>
+ * MEASURED 2026-12-07 (multiplayer-loop-6fac3d76): one run bought 1,049 observations from a process with six possible
+ * callers - the aged pump, the opening pump, the catalog chase, the stale re-take, the model and the launcher - and
+ * nothing in the frame could say which. Every attribution after that was a guess, and two of mine were wrong before the
+ * day window turned out to be the buyer. The schema carries the same six words and the Mod normalises anything else to
+ * `undeclared` rather than refusing the frame, so a billing label can never cost a run its bridge.
+ * </p>
+ */
+export const OBSERVE_ASKERS = Object.freeze([
+  "pump_aged",
+  "pump_opening",
+  "catalog_chase",
+  "stale_retake",
+  "model",
+  "launcher",
+] as const);
+
+/** The name one caller uses when it asks. */
+export type ObserveAsker = (typeof OBSERVE_ASKERS)[number];
+
 export type ObservationLook = (typeof OBSERVATION_LOOK)[keyof typeof OBSERVATION_LOOK];
 
 export type BridgeMessage =

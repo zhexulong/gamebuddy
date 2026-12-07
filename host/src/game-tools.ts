@@ -66,6 +66,7 @@ import {
   type Snapshot,
   type TileAreaQuery,
   type TileAreaResult,
+  OBSERVATION_LOOK,
   TOOL_SELECTOR_VALUES,
   validateExecutionRequest,
 } from "./protocol.js";
@@ -578,7 +579,7 @@ async function refreshObservation(
 ): Promise<ObservationRefresh> {
   if (typeof integration.observe !== "function") return { kind: "cached", error: null };
   try {
-    await integration.observe();
+    await integration.observe(OBSERVATION_LOOK.full, "launcher");
     return { kind: "fresh", error: null };
   } catch (error) {
     return { kind: "cached", error: String(error instanceof Error ? error.message : String(error)) };

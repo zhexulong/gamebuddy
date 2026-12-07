@@ -42,6 +42,7 @@ import type {
   ObserveSceneRequest,
   TileAreaQuery,
 } from "./protocol.js";
+import { OBSERVATION_LOOK } from "./protocol.js";
 import { projectGameSnapshotContext } from "./snapshot-projection.js";
 import type { ExactReceiptRecoveryPort } from "./stardew-execution-recovery-supervisor.js";
 
@@ -234,7 +235,7 @@ export async function createStardewIntegrationLaunchHandleFromAuthenticatedBridg
     console.debug(`GameBuddy native chat ingress stage=${diagnostic.stage}:${diagnostic.reasonCode}`);
   });
   try {
-    const snapshot = await bridge.observe();
+    const snapshot = await bridge.observe(OBSERVATION_LOOK.full, "launcher");
     if (!executionGate.executable) throw new Error("stardew_launch_disconnected");
     if (
       local.expectedPresentationLocale !== undefined &&
@@ -292,7 +293,8 @@ export async function createStardewIntegrationLaunchHandleFromAuthenticatedBridg
       // 2026-12-07 (`multiplayer-loop-f5394a31`): 2,077 `observe_request` dispatches in 34 minutes, EVERY ONE labelled
       // `light: false` by the Mod, because this line dropped the argument; the plan's ceiling is `rebuildsPerLook <= 8` and a
       // run that never asks light cannot reach it. The same defect was fixed one layer over in `4e6847dd6`.
-      observe: (look: Parameters<typeof bridge.observe>[0]) => bridge.observe(look),
+      observe: (look: Parameters<typeof bridge.observe>[0], asker: Parameters<typeof bridge.observe>[1]) =>
+        bridge.observe(look, asker),
       // Both read-only routes must be forwarded, and their absence is invisible: `StardewBridgeConnection` declares
       // them optional (`game-connection.ts:90-92`), so a facade that omits them still type-checks while the readiness
       // gate's route-presence clause (`game-tools.ts:300`, `:342`) refuses every call synchronously.
