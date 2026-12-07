@@ -108,3 +108,29 @@ Three things a run can say that are not the same thing, and must not be collapse
 | `live_run_artifact_stale_after_rebuild:artifact_content_mismatch` | `host/dist-test` is older than the committed source; rebuild before running |
 | `invalid_snapshot:activeExecution:<clause>` | the Mod published an active execution the Host's validator rejects; the clause names the field |
 | a run that stays alive with no receipts for minutes | the body is idle with an execution still registered - the stalled-execution gate names it |
+
+## 7. Proving one action in the real game (the `use_bomb` case)
+
+An action that is not yet `published` cannot be reached by a slice contract, so its live proof runs through a native-local
+smoke instead. `use_bomb` is the worked example:
+
+| piece | where |
+| --- | --- |
+| the world it needs | `native_use_bomb_v1` — one Cherry Bomb `(O)286` in the pack, the actor warped to the Farm tile whose radius-1 stand point `playerCanPlaceItemHere` admits, and a cleared square around the target |
+| the Given | `integrations/stardew/ModEntry.Fixtures.UseBomb.cs` |
+| the proof | `tools/run-stardew-native-local-player-use-bomb-smoke.mjs` |
+| its unit suite | `tools/run-stardew-native-local-player-use-bomb-smoke.test.mjs` (12 cases, no game needed) |
+
+The smoke needs a `--client-config <json>` whose `PipeName` is the bridge of a world somebody already launched; it does not
+start the game itself. Redirect the whole session to a file (section 3 applies: never pipe a running game's output into
+`Select-Object -First N`).
+
+What it asserts, and why each one is needed: the bomb comes from `inventoryItemFacts` (a real slot and a real id); the
+tile's blast radius is clear of `otherFarmers`, `farmBuildingTargets` and `machineTargets`, which are the three refusals
+`BombBlastPolicy` makes; the terminal is `succeeded` with `bomb_detonated` and all nine evidence keys
+(`location, tile, qualified_item_id, fuse_ms, blast_radius_tiles, destroyed_objects, stamina_before, stamina_after,
+settled_by`); `fuse_ms` is positive, because a bomb is proven by a fuse that BURNED, not by a sprite that left; and a slot
+holding something other than a bomb is refused by name rather than silently placing a turnip.
+
+The scenario names a fact instead of faking a world: when no 7×7 square on the Farm is clear it throws
+`fixture_native_use_bomb_clear_square_missing` rather than arming one it cannot clear.
