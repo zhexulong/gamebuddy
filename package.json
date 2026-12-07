@@ -122,6 +122,7 @@
     "check:live-run-isolation": "node gates/data/check-live-run-isolation.mjs",
     "check:live-run-multiday-baseline": "node gates/data/check-live-run-multiday-baseline.mjs",
     "check:live-run-observe-bill": "node gates/data/check-live-run-observe-bill.mjs --self-check",
+    "check:observe-entry-seams": "node gates/data/check-observe-entry-seams.mjs",
     "check:live-run-preflight": "node tools/preflight-live-run.mjs",
     "check:live-run-silence": "node gates/data/check-live-run-silence.mjs",
     "check:live-run-speech": "node gates/data/check-live-run-speech.mjs --rules",

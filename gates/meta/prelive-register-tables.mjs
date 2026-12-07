@@ -744,6 +744,14 @@ export const EXEMPTIONS = Object.freeze([
     runsIn: "pnpm check:live-run-game-thread-cost",
   },
   {
+    path: "gates/data/check-observe-entry-seams.mjs",
+    runsIn: "pnpm check:observe-entry-seams",
+    reason:
+      "elsewhere: a source-shape gate over `host/src` and `tools`, so it has no run to read and no rung to join - it runs as" +
+      " `pnpm check:observe-entry-seams` on every push, beside the other tree-shape gates. Its falsifier is named in" +
+      " `tools/lib/harness-conformance-declarations.mjs` and is the real pre-fix tree (`830a18dcf^`, `55b97f1c9^`).",
+  },
+  {
     path: "gates/data/check-live-run-observe-bill.mjs",
     reason:
       "elsewhere: reads a FINISHED run's own Mod trace - found through the SMAPI log directory the run's " +

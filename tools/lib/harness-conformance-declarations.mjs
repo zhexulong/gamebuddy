@@ -472,6 +472,17 @@ export const GATES_WITH_FALSIFIER = Object.freeze([
 
 export const GATES_WITHOUT_FALSIFIER = Object.freeze([
   {
+    gate: "check-observe-entry-seams.mjs",
+    reason:
+      "prints its reading as lines (`observe_entry_seams: passed · examined N file(s) · K ask(s) without a look`) rather" +
+      " than a `checks[]` report, so the falsifier is the real pre-fix tree: `git show 830a18dcf^:host/src/`" +
+      " `stardew-integration-launcher-body-program.internal.ts` reports 2 asks with no look (first at line 237) and" +
+      " `git show 55b97f1c9^:host/src/local-stardew-bridge.ts` reports 2 (first at line 526), while today's tree reports 0" +
+      " over 1075 files. The lane's other two fixed commits are declared NOT THIS CLASS (`62b045078^` named its look and" +
+      " its defect was cadence) and NOT MEASURED (`94fdbea01^`'s sampler is outside this rule's population at that" +
+      " revision) in the gate's own `gateDeclaration.redProof`, so the proof cannot silently count them as red.",
+  },
+  {
     gate: "check-config-field-classification.mjs",
     reason:
       "prints its reading as lines plus one \`{gate, status, examined, findings}\` record rather than a \`checks[]\` report," +
