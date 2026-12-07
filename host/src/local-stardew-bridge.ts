@@ -95,6 +95,18 @@ export function classifyFactListenerFailure(error: unknown): string {
 
 /** The shape of a protocol identifier a reason code may carry: a kind from an enum, never prose. */
 const REASON_KIND_TOKEN = /^[a-z][a-z0-9_]{0,63}$/u;
+
+/**
+ * How long the catalog-refresh chase may keep re-reading before it reports that the publication never bound.
+ *
+ * <p>
+ * MEASURED 2026-12-07 (`multiplayer-loop-6e800437`): 547 snapshots in 7 minutes across 31 distinct revisions, 516 of them
+ * consecutive repeats - the same revision re-read ~18 times in a row, each a full census on the game thread. The loop existed
+ * for a reason (a catalog publication must bind before a caller reads the world through it) but had no way to END, so a
+ * publication that never binds becomes an unbounded poll. Ten seconds is many round trips on this pipe.
+ * </p>
+ */
+export const CATALOG_REFRESH_CHASE_MS = 10_000;
 /** The shape of the ids the Mod and the Host mint: opaque, and bounded so one reason cannot carry a payload. */
 const REASON_ID_TOKEN = /^[A-Za-z0-9_-]{1,64}$/u;
 
@@ -517,13 +529,27 @@ export class LocalStardewBridgeClient implements StardewBridgeConnection {
   }
 
   private async chaseCatalogRefresh(): Promise<Snapshot> {
+    // BOUNDED, and by the clock rather than by an attempt count: this loop re-observes until the frame binds the publication it
+    // is chasing, so a catalog that never binds would spin forever, one full census at a time. MEASURED 2026-12-07
+    // (`multiplayer-loop-6e800437`): 547 snapshots in 7 minutes across 31 distinct revisions, 516 of them consecutive repeats -
+    // the same revision re-read ~18 times in a row. Ten seconds is many times the round trip it waits on, and a publish that
+    // genuinely takes longer than that is a fact the caller has to see rather than wait out silently.
+    const deadline = Date.now() + CATALOG_REFRESH_CHASE_MS;
+    let attempts = 0;
     while (true) {
+      if (Date.now() > deadline)
+        throw new Error(`catalog_refresh_never_bound:${String(attempts)}:${String(CATALOG_REFRESH_CHASE_MS)}ms`);
+      attempts += 1;
       const generation = this.#catalogRefreshGeneration;
       const targetRevision = this.#catalogRevision;
       if (targetRevision === undefined) throw new Error("catalog_revision_unavailable");
       let snapshot: Snapshot;
       try {
-        snapshot = await this.observe();
+        // LIGHT: this loop only needs the frame's identity (`catalogRevision`, `revision`) to bind the publication it is
+        // chasing, never the spatial rows. It is also the loop that buys the most frames of any caller - MEASURED 2026-12-07
+        // (`multiplayer-loop-6e800437`): 547 snapshots over 7 minutes, 31 distinct revisions and 516 consecutive repeats, i.e.
+        // the same revision re-read ~18 times in a row, every one a full census (`light: false` on all 388 asks of the trace).
+        snapshot = await this.observe(OBSERVATION_LOOK.light);
       } catch {
         // observe() rejects a stale solicited snapshot fail-closed. Never fall
         // through to an un-admitted payload: only a current-generation response
