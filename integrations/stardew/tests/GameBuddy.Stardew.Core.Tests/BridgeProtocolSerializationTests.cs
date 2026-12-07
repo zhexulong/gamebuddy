@@ -624,14 +624,16 @@ public sealed class BridgeProtocolSerializationTests
         // The tool-family actions name ONE slot, so the published fact is the slot, the tool's identity, its upgrade
         // level and its category - the handlers require the BASIC tool, so an identity alone cannot explain
         // `basic_axe_not_equipped_in_requested_slot`, and the label alone cannot say which tool the slot holds at all
-        // (`(W)47` is the scythe). Exactly these four keys: the Host validator rejects an unknown key, which makes the
-        // wire shape a contract rather than a convention.
-        var slot = new BridgeToolSlot(2, "(T)Hoe", 0, "hoe");
+        // (`(W)47` is the scythe). Since `c18879d4f` it also publishes the CEILING the held tool reaches and whether the
+        // Reaching enchantment is what raised it, because a reader that inferred the ceiling from the upgrade tier was
+        // told a number one lower than the Mod's own charge validator accepts. Exactly these six keys: the Host validator
+        // rejects an unknown key, which makes the wire shape a contract rather than a convention.
+        var slot = new BridgeToolSlot(2, "(T)Hoe", 0, "hoe", 1, true);
 
         string json = JsonSerializer.Serialize(slot, BridgeProtocol.JsonOptions);
         using (JsonDocument document = JsonDocument.Parse(json))
             document.RootElement.EnumerateObject().Select(property => property.Name)
-                .Should().BeEquivalentTo("slot", "label", "upgradeLevel", "category");
+                .Should().BeEquivalentTo("slot", "label", "upgradeLevel", "category", "chargeCeiling", "reaching");
 
         JsonSerializer.Deserialize<BridgeToolSlot>(json, BridgeProtocol.JsonOptions).Should().Be(slot);
     }

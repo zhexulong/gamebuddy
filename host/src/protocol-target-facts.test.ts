@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import { isWorldObjectTargetFact } from "./protocol-target-facts.js";
+import { isToolSlotFact, isWorldObjectTargetFact } from "./protocol-target-facts.js";
 
 /** One world-object row, spelled the way the Mod's `BridgeWorldObjectTarget` writes it. */
 function row(overrides: Record<string, unknown> = {}): Record<string, unknown> {
@@ -63,4 +63,21 @@ test("the rotation values are the engine's own, not any integer", () => {
   assert.equal(isWorldObjectTargetFact(row({ rotations: 5 })), false, "cycles are Data/Furniture's 0, 2 or 4");
   assert.equal(isWorldObjectTargetFact(row({ rotation: 1.5 })), false);
   assert.equal(isWorldObjectTargetFact(row({ rotation: "1" })), false);
+});
+
+/** One tool slot, spelled the way the Mod's `BridgeToolSlot` writes it. */
+function toolSlot(overrides: Record<string, unknown> = {}): Record<string, unknown> {
+  return { slot: 2, label: "(T)Hoe", upgradeLevel: 0, category: "hoe", ...overrides };
+}
+
+test("a tool slot carries the ceiling it reaches and refuses a number the ladder cannot produce", () => {
+  assert.equal(isToolSlotFact(toolSlot()), true, "the four fields every Mod has always sent");
+  assert.equal(isToolSlotFact(toolSlot({ chargeCeiling: 1, reaching: true })), true, "an enchanted basic hoe");
+  assert.equal(isToolSlotFact(toolSlot({ chargeCeiling: 4, reaching: false })), true, "an iridium tool");
+  assert.equal(isToolSlotFact(toolSlot({ chargeCeiling: 5 })), false, "the engine's ladder stops at 4");
+  assert.equal(isToolSlotFact(toolSlot({ chargeCeiling: -1 })), false);
+  assert.equal(isToolSlotFact(toolSlot({ chargeCeiling: 1.5 })), false);
+  assert.equal(isToolSlotFact(toolSlot({ chargeCeiling: "1" })), false);
+  assert.equal(isToolSlotFact(toolSlot({ reaching: "yes" })), false, "a flag is a boolean, not a word");
+  assert.equal(isToolSlotFact(toolSlot({ chargeTiles: 3 })), false, "an undeclared key is still refused by name");
 });

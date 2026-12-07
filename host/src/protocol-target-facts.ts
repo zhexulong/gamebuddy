@@ -157,7 +157,7 @@ const UNKNOWN_TOOL_CATEGORY = "unknown";
 export function isToolSlotFact(value: unknown): boolean {
   return (
     isRecord(value) &&
-    hasOnlyKeys(value, ["slot", "label", "upgradeLevel", "category"]) &&
+    hasOnlyKeys(value, ["slot", "label", "upgradeLevel", "category", "chargeCeiling", "reaching"]) &&
     isToolSlot(value.slot) &&
     typeof value.label === "string" &&
     value.label.length > 0 &&
@@ -168,9 +168,21 @@ export function isToolSlotFact(value: unknown): boolean {
       (typeof value.upgradeLevel === "number" && Number.isInteger(value.upgradeLevel) && value.upgradeLevel >= 0)) &&
     // Optional at the wire level: a Mod older than the category projection publishes none. When it is present it must
     // be one of the Mod's own words or `unknown`, never free text, because a planner reads it to satisfy a claim.
-    (value.category === undefined || isToolSlotCategory(value.category))
+    (value.category === undefined || isToolSlotCategory(value.category)) &&
+    // THE CEILING THE HELD TOOL REACHES, and whether Reaching is what raised it. Both optional for the same reason the
+    // two above are - a Mod older than this projection publishes neither - and both bounded when present, because the
+    // engine's own charge ladder is small: a value outside it is not a reading, it is a mistake worth refusing by name.
+    (value.chargeCeiling === undefined ||
+      (typeof value.chargeCeiling === "number" &&
+        Number.isInteger(value.chargeCeiling) &&
+        value.chargeCeiling >= 0 &&
+        value.chargeCeiling <= MAX_TOOL_CHARGE_CEILING)) &&
+    (value.reaching === undefined || typeof value.reaching === "boolean")
   );
 }
+
+/** The highest charge the engine's ladder lets a tool reach; the wire refuses anything above it. */
+const MAX_TOOL_CHARGE_CEILING = 4;
 
 /** The category word one tool slot publishes: a canonical tool category, or `unknown`. */
 function isToolSlotCategory(value: unknown): value is string {
