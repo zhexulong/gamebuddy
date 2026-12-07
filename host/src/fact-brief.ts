@@ -1537,13 +1537,15 @@ function worldFactLine(fact: WorldFact, at: string): FactRendering | null {
     return sentence(`- ${at}${by}一只${species}跳出来${where}`);
   }
   case "crop_field_ledger": {
-    const vanished = fact.payload.vanished;
+    // THE PAYLOAD'S OWN NAMES: `CropFieldLedger.PayloadJson` publishes `lost` as the derived total (vanished + withered),
+    // and the two halves of it, so the sentence never adds numbers that the producer already added.
+    const lost = fact.payload.lost;
     const crow = fact.payload.lostToCrow;
     const unattributed = fact.payload.lostUnattributed;
     if (fact.payload.unmeasured !== undefined)
       return sentence(`- ${at}昨天没有地里的清点，所以少了多少株说不了`);
     return sentence(
-      `- ${at}昨天地里少了 ${String(typeof vanished === "number" ? vanished : "?")} 株（乌鸦 ${String(
+      `- ${at}昨天地里少了 ${String(typeof lost === "number" ? lost : "?")} 株（乌鸦 ${String(
         typeof crow === "number" ? crow : "?",
       )} · 不明 ${String(typeof unattributed === "number" ? unattributed : "?")}）`,
     );
