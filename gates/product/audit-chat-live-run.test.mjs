@@ -1,3 +1,4 @@
+// red-proof: inject  a live-run fixture whose receipt names a chat turn it never sent -> `auditChatLiveRunFile` reports it by name; a run whose exit code contradicts its own terminal -> the audit's own exit-code rule reddens; an unknown CLI argument -> `parseAuditCliArgs` throws rather than defaulting.
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { mkdtemp, rm, writeFile } from "node:fs/promises";

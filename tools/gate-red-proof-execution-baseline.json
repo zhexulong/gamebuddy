@@ -73,7 +73,6 @@
     "test:stardew-open-ground-claims",
     "test:stardew-player-reachable-exits",
     "test:stardew-uncovered-exit-table",
-    "test:stardew-wire-agreement",
     "test:stardew:all",
     "test:stardew:core",
     "test:stardew:integration",

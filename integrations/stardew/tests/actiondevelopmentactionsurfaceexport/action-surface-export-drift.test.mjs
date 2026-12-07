@@ -1,3 +1,4 @@
+// red-proof: inject  a producer whose exporter bytes differ from the generated artifact -> the case names the artifact that drifted (`action-surface`, `action-deadline-windows`, `action-handler-groups`); the three artifacts are generated from the same producers, so a hand-edited one is red on the next run.
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
 import { readFile } from "node:fs/promises";

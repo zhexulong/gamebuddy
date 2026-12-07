@@ -8,6 +8,7 @@
 // arguments, so each rule can be driven red on a population nobody has to create: the file in neither place, the row
 // for a deleted file, the file in both halves, the unknown reason, and the empty population. Without them the
 // accounting would get its first test the day it is needed - which is the day it is too late.
+// red-proof: inject  a suite file in neither the compile list nor the exclusion table -> `partitionFindings` names it as in neither, with the counts printed beside it; a file in BOTH halves -> the both-halves finding; a reason outside `mod-assembly|game|reference-tree` -> `nogame_excluded_reason_unknown`; a deleted file's row -> the stale-row finding; an empty population -> exit 2.
 import assert from "node:assert/strict";
 import { test } from "node:test";
 

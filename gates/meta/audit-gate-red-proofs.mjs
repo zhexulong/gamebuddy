@@ -192,6 +192,7 @@ import { basename, dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { POPULATION_FIELDS, populationFieldPattern } from "../../tools/lib/assert-non-vacuous.mjs";
 import { describeUntracked, indexedGatePopulation, repositoryFiles } from "../../tools/lib/indexed-sources.mjs";
+import { tokenCoversFile } from "./check-maintained-test-coverage.mjs";
 import {
   describeRedProofDebtCensus,
   judgeRedProofDebt,
@@ -529,7 +530,10 @@ function declaredRunnerText(root) {
  * the claim `nothing runs this` is about.
  */
 function isExecuted(pointer, runnerText, runDirectories) {
-  if (runnerText.includes(pointer)) return true;
+  // A token covers the file when it IS the file or a GLOB that expands to it - the rule the coverage gate applies to the same
+  // question, imported rather than re-implemented so the two readers cannot disagree about what "a script runs this file"
+  // means. Without it a population-naming runner (`bun test "tools/lib/*.test.mjs"`) reads as naming nothing.
+  if (runnerText.split(/[\s"'`]+/u).some((token) => tokenCoversFile(token, pointer))) return true;
   return runDirectories.some((directory) => pointer.startsWith(`${directory}/`));
 }
 
