@@ -1,4 +1,4 @@
-// red-proof: fixture  each case is a real string and the assertions are on `replaceAnchor`'s own behaviour: a reflowed
+// red-proof: fixture  three real strings drive the injector itself - a reflowed anchor is still found, a vanished one throws -> `the anchor matched nothing`, and an ambiguous one throws -> `matched 2 times` instead of editing one site
 // anchor is found, a vanished anchor throws naming the proof, and an ambiguous one throws instead of editing one site.
 import assert from "node:assert/strict";
 import test from "node:test";
