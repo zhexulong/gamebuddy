@@ -1,6 +1,10 @@
 /**
  * THE PROBE'S STEPS, HELD AGAINST THE VALIDATOR THAT DECIDES A DISPATCH.
  *
+ * red-proof: inject  giving the probe's `harvest_crop` step `targetRef` instead of `expectedQualifiedItemId` +
+ *   `expectedTargetId` fails two cases with `refused invalid_args: the probe sends {"x":38,"y":19,"targetRef":"sr1_…"}`
+ *   - measured 2026-12-07 by editing `stardew-player-probe-driver.mjs:221-226` for one run and restoring it.
+ *
  * WHY THIS FILE EXISTS. `stardew-player-probe-driver.mjs` sent `{ targetRef: … }` on `harvest_crop` and
  * `chest_retrieve`, a name neither side of the bridge declares: the Mod's parser pins
  * `harvest_crop {x, y, expectedQualifiedItemId, expectedTargetId}` and
