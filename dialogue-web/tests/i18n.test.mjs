@@ -365,3 +365,25 @@ test("the credential sentence names the operator for our gateway and the player 
   assert.match(en.connectionEnvironmentManaged, /provided by the operator/iu);
   assert.match(zh.connectionEnvironmentManaged, /运营方/u);
 });
+
+/**
+ * The continuity binding copy is a product statement, not decoration.
+ *
+ * WHY. The competitor study split its players on exactly one question — "does a new game remember
+ * us, or did she lose her memory?" — and this panel answered it with a placeholder, which vanishes
+ * the moment the field is filled. The sentence must therefore state BOTH outcomes in both locales:
+ * a bound game continues the memories and habits, an unbound one starts from a blank page, and
+ * starting blank is not forgetting. Dropping either half is the misreading this copy exists to stop.
+ */
+test("continuity binding copy states both outcomes and denies a memory loss", () => {
+  for (const locale of ["en", "zh-CN"]) {
+    const labels = messages(locale);
+    const copy = `${labels.gameCreateContinuityBinding} ${labels.gameCreateContinuityBindingHint} ${labels.gameCreateContinuityBindingExplain}`;
+    // A bound game continues what they already shared.
+    assert.match(copy, locale === "en" ? /memories and habits/iu : /记忆和习惯/u, locale);
+    // An unbound game starts blank…
+    assert.match(copy, locale === "en" ? /blank page|nothing remembered/iu : /从零|空白/u, locale);
+    // …and that is not her forgetting the player.
+    assert.match(copy, locale === "en" ? /not one who forgot/iu : /不是她忘了你/u, locale);
+  }
+});

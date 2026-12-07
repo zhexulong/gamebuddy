@@ -112,8 +112,11 @@ const en = {
   gameCreate: "Start new game",
   gameCreateFormTitle: "Start a new game",
   gameCreateIntegration: "Game integration",
-  gameCreateContinuityBinding: "Shared memory",
-  gameCreateContinuityBindingHint: "Optional. Leave empty to play this game without sharing memory with a chat.",
+  gameCreateContinuityBinding: "Shared memory with a chat",
+  gameCreateContinuityBindingHint:
+    "Optional. Enter the memory identity to continue from. She keeps the long-term memories and habits you two already shared; leave it empty for a companion who starts with nothing remembered.",
+  gameCreateContinuityBindingExplain:
+    "Bound: she continues the memories and habits you two already have. Unbound: this is a new companion starting from a blank page — not one who forgot you.",
   gameCreateInProgress: "Setting up your game...",
   gameCreateFailed:
     "Your game could not be set up. Nothing half-finished was left behind; what this page shows is the last state it read from the game.",
@@ -1630,8 +1633,7 @@ const en = {
   gameSettingsCoopHint:
     "How many players must be online before the companion may end the day. A change takes effect the next time the world loads.",
   gameSettingsWindowModeTitle: "While she plays",
-  gameSettingsWindowModeHint:
-    "How her own game window behaves. A change takes effect the next time the world loads.",
+  gameSettingsWindowModeHint: "How her own game window behaves. A change takes effect the next time the world loads.",
   gameSettingsWindowModeVisible: "Visible (present, no focus steal)",
   gameSettingsWindowModeBackground: "Background (hidden, muted, no render)",
   // The one sentence about the world's own name. It is here instead of a field
@@ -1750,8 +1752,11 @@ const zh: Messages = {
   gameCreate: "开始新游戏",
   gameCreateFormTitle: "开始新游戏",
   gameCreateIntegration: "游戏集成",
-  gameCreateContinuityBinding: "共享记忆",
-  gameCreateContinuityBindingHint: "可选。留空表示这次游戏不与任何聊天共享记忆。",
+  gameCreateContinuityBinding: "与聊天共享记忆",
+  gameCreateContinuityBindingHint:
+    "可选。填入要延续的记忆标识：她会接着你们之前聊过的长期记忆和习惯。留空则这位伴侣从零开始，什么都不记得。",
+  gameCreateContinuityBindingExplain:
+    "填了：她会延续你们之前聊过的长期记忆和习惯。留空：这是一段全新、从零开始的伴玩，不是她忘了你。",
   gameCreateInProgress: "正在准备游戏...",
   gameCreateFailed: "无法创建游戏；没有留下半成品，这里显示的是最近一次从游戏读到的状态。",
   gameCreateUnavailable: "目前无法准备游戏。请重新加载页面，或稍后重试。",

@@ -875,6 +875,11 @@ export function GameStatePanel({
                   placeholder={labels.gameCreateContinuityBindingHint}
                 />
               </label>
+              {/* Stays on screen after a value is typed: the placeholder alone could not say
+                  what leaving it empty means, and "she forgot me" is exactly that misreading. */}
+              <p className="game-status" data-tone="info">
+                {labels.gameCreateContinuityBindingExplain}
+              </p>
               <button type="submit" className="game-action primary" disabled={create.active}>
                 <Check size={16} aria-hidden="true" />
                 {labels.create}
