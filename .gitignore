@@ -263,3 +263,8 @@ report.*.json
 # visible on purpose, so a writer that picks a new file is noticed instead of silently ignored too.
 /tools/body-program-journal/journal.json
 /tools/body-program-journal/.journal.lock
+
+# Mutation experiment output (a measurement, not an artifact): tools/mutation/README.md says how to regenerate it.
+tools/mutation/reports/
+integrations/stardew/StrykerOutput/
+.stryker-tmp/
