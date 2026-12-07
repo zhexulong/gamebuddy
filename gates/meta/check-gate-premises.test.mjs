@@ -156,7 +156,9 @@ test("the gate that SPAWNS the analyzer inherits its inputs, which is why `reads
     "reading only the gate's own text is exactly how this defect survived: its own file names no HUD",
   );
   assert.ok(
-    withoutInheritance.findings.some((finding) => finding.gate === "tools/check-stardew-observation-consumers.mjs"),
+    withoutInheritance.findings.some(
+      (finding) => finding.gate === "tools/check-stardew-observation-consumers.mjs",
+    ),
     "the gate whose own file names the input is still caught, so the two cases are told apart",
   );
 });

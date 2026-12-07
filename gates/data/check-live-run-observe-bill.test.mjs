@@ -26,6 +26,8 @@ import {
   auditObserveBill,
   describeBill,
   gradeObserveDurations,
+  observeDurations,
+  rebuildsPerLook,
   OBSERVE_DISPATCH,
   OBSERVE_PER_PLAN_CEILING,
   observePerPlan,
@@ -271,4 +273,48 @@ test("a session file is read once per line, and a `toolCall` of one tool is one 
   const read = sessionToolCalls([join(root, "2026-12-06T10-30-00-000Z_fixture.jsonl")]);
   assert.equal(read.counts.get("stardew_observe"), 2, "a result is not a call, and a user turn asks for nothing");
   assert.equal(read.unreadable, 0, "a half-written last line is skipped, never counted as an unreadable record");
+});
+
+
+/**
+ * THE CEILING COUNTS CENSUSES, NOT ASKS.
+ *
+ * MEASURED 2026-12-07 (`multiplayer-loop-b82c0ee2`): 922 `observe_request` dispatches for 34 looks read as 27.1 against a
+ * ceiling of 8, but that trace predates the Mod labelling a request as a body sync, so every one of the 922 was billed as a
+ * full census. `ModEntry` now tags the dispatch span with `light`, and these cases pin the split: a labelled trace bills only
+ * the censuses and names the body syncs it did not bill; an unlabelled one bills everything and says so.
+ */
+const observeSpan = (light) => ({
+  name: "mod.dispatch",
+  ph: "X",
+  dur: 50_000,
+  args: light === null ? { type: OBSERVE_DISPATCH } : { type: OBSERVE_DISPATCH, light },
+});
+
+test("a labelled trace bills only the censuses, and names the body syncs it did not bill", () => {
+  const root = mkdtempSync(join(tmpdir(), "observe-bill-light-"));
+  made.push(root);
+  const file = join(root, "trace.json");
+  writeFileSync(file, JSON.stringify({ traceEvents: [observeSpan("true"), observeSpan("true"), observeSpan("false")] }));
+  const read = observeDurations([{ file, name: "trace.json" }]);
+  assert.equal(read.durations.length, 3, "all three asks cost time");
+  assert.equal(read.fullDurations.length, 1, "one of them is a census");
+  assert.equal(read.bodySyncs, 2, "two are body syncs");
+  assert.equal(read.modeLabelled, true);
+  const bill = rebuildsPerLook({ dispatches: read.fullDurations.length, observe: 1, modeLabelled: true, bodySyncs: read.bodySyncs });
+  assert.equal(bill.ratio, 1);
+  assert.equal(bill.verdict, "passed");
+  assert.match(bill.reason, /censuses only, 2 body sync\(s\) not billed/u);
+});
+
+test("an unlabelled trace counts every ask as a census and says the mode was unlabelled", () => {
+  const root = mkdtempSync(join(tmpdir(), "observe-bill-unlabelled-"));
+  made.push(root);
+  const file = join(root, "trace.json");
+  writeFileSync(file, JSON.stringify({ traceEvents: [observeSpan(null), observeSpan(null)] }));
+  const read = observeDurations([{ file, name: "trace.json" }]);
+  assert.equal(read.fullDurations.length, 2, "nothing was labelled, so both stand as a census");
+  assert.equal(read.modeLabelled, false);
+  const bill = rebuildsPerLook({ dispatches: read.fullDurations.length, observe: 1, modeLabelled: false });
+  assert.match(bill.reason, /mode unlabelled in this trace, every dispatch counted as a census/u);
 });

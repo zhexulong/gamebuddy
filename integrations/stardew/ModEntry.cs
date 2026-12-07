@@ -2604,7 +2604,15 @@ public sealed partial class ModEntry : Mod
                 // before the mailbox answers as well, because those are dispatch outcomes too.
                 using Activity? dispatchSpan = ModTrace.StartBridgeDispatch(requestType, correlationId);
                 if (requestType == "observe_request")
+                {
+                    // THE MODE IS PART OF THE READING, not a detail of the handler: the Host's own acceptance for this
+                    // work is `rebuildsPerLook` (a full census per look, ceiling 8), and a trace that labels every ask
+                    // `observe_request` cannot tell a body sync from a spatial census. Measured 2026-12-07: run
+                    // `b82c0ee2` answered 922 asks for 34 looks, and the reading could not say how many of the 922 were
+                    // the cheap kind the light path exists to serve.
+                    dispatchSpan?.SetTag("light", ObserveRequestsABodySync(inbound.Json) ? "true" : "false");
                     this.MonitorNativeChatIngress("navigation_observe_dequeued");
+                }
                 if (requestType == "observe_scene_request")
                     this.MonitorNativeChatIngress("scene_observe_dequeued");
                 if (requestType == "execution_request")
@@ -2993,6 +3001,30 @@ public sealed partial class ModEntry : Mod
             state.LastPublishedCatalogRevision = state.BridgeSession!.CurrentCatalogRevision;
         }
         return response;
+    }
+
+    /// <summary>
+    /// Whether this observe frame asks for a body sync rather than a spatial census.
+    /// </summary>
+    /// <remarks>
+    /// Read from the frame itself so the dispatch span can label the mode before the handler parses anything: the request
+    /// writes `light` only when true, so an absent member IS a full census and must read as `false` rather than as unknown.
+    /// A frame this cannot parse answers false, and the handler that follows reports the parse failure it always did.
+    /// </remarks>
+    private static bool ObserveRequestsABodySync(string json)
+    {
+        try
+        {
+            using System.Text.Json.JsonDocument document = System.Text.Json.JsonDocument.Parse(json);
+            return document.RootElement.TryGetProperty("payload", out System.Text.Json.JsonElement payload)
+                && payload.ValueKind == System.Text.Json.JsonValueKind.Object
+                && payload.TryGetProperty("light", out System.Text.Json.JsonElement light)
+                && light.ValueKind == System.Text.Json.JsonValueKind.True;
+        }
+        catch (System.Text.Json.JsonException)
+        {
+            return false;
+        }
     }
 
     private string? HandleObserve(ScreenEmbodimentState state, long generation, string json) => this.SerializeBridgeResponse<BridgeObserveRequest, BridgeSnapshot>(state,

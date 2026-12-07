@@ -254,6 +254,13 @@ export function modTraces({ root, traceDirectory = null }) {
 export function observeDurations(traces) {
   const durations = [];
   const sources = [];
+  // THE PLAN'S CEILING COUNTS CENSUSES, NOT ASKS. `light` is the Mod's own label for a body sync that reuses the last
+  // spatial reading, so only the spans that are NOT labelled light rebuild the picture the ceiling talks about. A trace
+  // written before the label existed has no `light` member at all, and every one of its spans is counted as a census - the
+  // reading it always supported - with `labelled` false so the line can say which of the two it graded.
+  const fullDurations = [];
+  let labelled = 0;
+  let bodySyncs = 0;
   for (const trace of traces) {
     let parsed;
     try {
@@ -266,11 +273,19 @@ export function observeDurations(traces) {
       if (event?.ph !== "X" || typeof event.dur !== "number") continue;
       if (dispatchFamily(event) !== OBSERVE_DISPATCH) continue;
       mine.push(event.dur / 1000);
+      const light = event?.args?.light;
+      if (light === undefined) {
+        fullDurations.push(event.dur / 1000);
+        continue;
+      }
+      labelled += 1;
+      if (light === "true" || light === true) bodySyncs += 1;
+      else fullDurations.push(event.dur / 1000);
     }
     durations.push(...mine);
     sources.push(Object.freeze({ source: trace.name, count: mine.length, totalMs: mine.reduce((sum, value) => sum + value, 0) }));
   }
-  return { durations, sources };
+  return { durations, sources, fullDurations, modeLabelled: labelled > 0, bodySyncs };
 }
 
 /** Milliseconds in the frames the game runs at - one budget, one spelling. */
@@ -336,7 +351,14 @@ export function observeCost({ traces, emptyReason = NO_TRACE_NAMED, ...budget })
   const read = observeDurations(traces);
   if (read.unreadable !== undefined)
     return Object.freeze({ ...unmeasured, verdict: "unreadable", reason: `trace_will_not_parse:${read.unreadable}` });
-  return gradeObserveDurations({ durations: read.durations, sources: read.sources, ...budget });
+  return Object.freeze({
+    ...gradeObserveDurations({ durations: read.durations, sources: read.sources, ...budget }),
+    // The census half of the same trace: the plan's ceiling is about these, and a run whose trace predates the label
+    // counts every span here, because that is what its dispatches were.
+    fullRebuilds: read.fullDurations.length,
+    bodySyncs: read.bodySyncs ?? 0,
+    modeLabelled: read.modeLabelled === true,
+  });
 }
 
 /** Every tool call the run's own session records hold, by tool name - the model's side of the bill. */
@@ -400,20 +422,32 @@ export function observePerPlan({ observe, plan, ceiling = OBSERVE_PER_PLAN_CEILI
  * bill, so it is named separately rather than divided by zero.
  * </p>
  */
-export function rebuildsPerLook({ dispatches, observe, ceiling = REBUILDS_PER_LOOK_CEILING, sessionsRead = true }) {
+export function rebuildsPerLook({
+  dispatches,
+  observe,
+  ceiling = REBUILDS_PER_LOOK_CEILING,
+  sessionsRead = true,
+  modeLabelled = false,
+  bodySyncs = 0,
+}) {
   if (dispatches === null)
     return Object.freeze({ verdict: "not_measured", ratio: null, reason: `${NO_TRACE_NAMED}: no dispatch count to divide` });
   // NO SESSION FILE IS NOT "NOBODY LOOKED": the run may have looked and not recorded it, and a failure invented from a
   // missing record is the same lie as a pass invented from one.
   if (!sessionsRead)
     return Object.freeze({ verdict: "not_measured", ratio: null, reason: `${NO_SESSION_FILE}: who looked is unknown` });
+  // WHICH KIND THIS GRADED. A trace from before the Mod labelled its asks counts every dispatch as a census, which is
+  // honest but not the same measurement; a labelled trace says so and names the body syncs it did not bill.
+  const mode = modeLabelled
+    ? ` · censuses only, ${String(bodySyncs)} body sync(s) not billed`
+    : " · mode unlabelled in this trace, every dispatch counted as a census";
   if (observe === 0)
     return dispatches === 0
-      ? Object.freeze({ verdict: "not_measured", ratio: null, reason: `${NOTHING_ASKED}: 0 rebuilds, 0 looks` })
+      ? Object.freeze({ verdict: "not_measured", ratio: null, reason: `${NOTHING_ASKED}: 0 rebuilds, 0 looks${mode}` })
       : Object.freeze({
           verdict: "failed",
           ratio: null,
-          reason: `rebuilding_for_nobody: ${String(dispatches)} rebuild(s), 0 ${OBSERVE_TOOL} call(s)`,
+          reason: `rebuilding_for_nobody: ${String(dispatches)} rebuild(s), 0 ${OBSERVE_TOOL} call(s)${mode}`,
         });
   const ratio = dispatches / observe;
   return Object.freeze({
@@ -421,8 +455,8 @@ export function rebuildsPerLook({ dispatches, observe, ceiling = REBUILDS_PER_LO
     ratio,
     reason:
       ratio > ceiling
-        ? `rebuilds_per_look_over_the_ceiling: ${ratio.toFixed(1)} of ${String(ceiling)} (${String(dispatches)} rebuild(s) for ${String(observe)} look(s) - the pump pays, not the model)`
-        : `${ratio.toFixed(1)} rebuild(s) per look (${String(dispatches)} for ${String(observe)})`,
+        ? `rebuilds_per_look_over_the_ceiling: ${ratio.toFixed(1)} of ${String(ceiling)} (${String(dispatches)} census(es) for ${String(observe)} look(s) - the pump pays, not the model)${mode}`
+        : `${ratio.toFixed(1)} census(es) per look (${String(dispatches)} for ${String(observe)})${mode}`,
   });
 }
 
@@ -441,7 +475,16 @@ export function auditObserveBill({ root, traceDirectory = null }) {
   const halves = [
     ["observe_cost", cost],
     ["observe_per_plan", ratio],
-    ["rebuilds_per_look", rebuildsPerLook({ dispatches: cost.examined, observe, sessionsRead: files.length > 0 })],
+    [
+      "rebuilds_per_look",
+      rebuildsPerLook({
+        dispatches: cost.fullRebuilds ?? cost.examined,
+        observe,
+        sessionsRead: files.length > 0,
+        modeLabelled: cost.modeLabelled === true,
+        bodySyncs: cost.bodySyncs ?? 0,
+      }),
+    ],
   ];
   const failed = halves.filter(([, half]) => half.verdict === "failed");
   const unreadable = halves.filter(([, half]) => half.verdict === "unreadable");

@@ -208,15 +208,7 @@ export function checkPremises({
   // `read` must not also be handed 228 gate files it never asked about, or its assertion silently becomes a reading of
   // the whole tree.
   const fromRegistry = registry !== GATE_PREMISES;
-  const population =
-    gates ??
-    [
-      ...new Set(
-        fromRegistry
-          ? registry.map((entry) => entry.gate)
-          : [...gateFiles({ root }), ...registry.map((entry) => entry.gate)],
-      ),
-    ].sort();
+  const population = gates ?? [...new Set(fromRegistry ? registry.map((entry) => entry.gate) : [...gateFiles({ root }), ...registry.map((entry) => entry.gate)])].sort();
   if (population.length === 0) findings.push({ code: "gate_premise_registry_empty", detail: "no gate is registered" });
   const inherited = new Map(registry.map((entry) => [entry.gate, entry.reads ?? []]));
 
