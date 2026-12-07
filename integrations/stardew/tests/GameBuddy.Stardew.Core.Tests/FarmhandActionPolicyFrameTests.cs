@@ -70,14 +70,24 @@ public sealed class FarmhandActionPolicyFrameTests
         // The frame is not a second config document. A key the file owns - the bridge credentials, the fixture
         // fields, the test-only ExperimentalActions opt-in - would make two authorities for one config, so the
         // exact-key check refuses the frame instead of silently ignoring the extra key.
-        TryRead(EnvelopePrefix + "{\"deniedActions\":[],\"deniedActionFamilies\":[],\"experimentalActions\":[\"x\"]}}",
-            out BridgeEnvelope<FarmhandActionPolicy>? refused, out string reasonCode).Should().BeFalse();
-        refused.Should().BeNull();
-        reasonCode.Should().Be("invalid_envelope");
 
-        TryRead(EnvelopePrefix + "{\"deniedActions\":[]}}", out BridgeEnvelope<FarmhandActionPolicy>? partial, out reasonCode)
+        // The control: the same envelope carrying exactly the two denial keys is ACCEPTED, so the two refusals below
+        // are attributable to the payload's keys rather than to an envelope that this reader rejects whatever it holds.
+        TryRead(EnvelopePrefix + "{\"deniedActions\":[],\"deniedActionFamilies\":[]}}",
+            out BridgeEnvelope<FarmhandActionPolicy>? control, out string controlReason).Should().BeTrue(controlReason);
+        control!.Payload.DeniedActions.Should().BeEmpty();
+        control.Payload.DeniedActionFamilies.Should().BeEmpty();
+
+        TryRead(EnvelopePrefix + "{\"deniedActions\":[],\"deniedActionFamilies\":[],\"experimentalActions\":[\"x\"]}}",
+            out BridgeEnvelope<FarmhandActionPolicy>? extraKey, out string extraKeyReason).Should().BeFalse();
+        extraKey.Should().BeNull();
+        extraKeyReason.Should().Be("invalid_envelope", "a third payload key is refused whole rather than ignored");
+
+        TryRead(EnvelopePrefix + "{\"deniedActions\":[]}}", out BridgeEnvelope<FarmhandActionPolicy>? missingFamilyKey,
+            out string missingFamilyKeyReason)
             .Should().BeFalse("both denial keys are required, because an absent list is not an empty one");
-        partial.Should().BeNull();
+        missingFamilyKey.Should().BeNull();
+        missingFamilyKeyReason.Should().Be("invalid_envelope", "an absent denial key is refused by name, not read as an empty list");
     }
 
     [Fact]

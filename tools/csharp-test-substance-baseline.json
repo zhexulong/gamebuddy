@@ -14,7 +14,6 @@
     "csharp_test_bare_catch::integrations/stardew/tests/GameBuddy.Stardew.Integration.Tests/ShopMenuHeadlessProbe.cs::Construct_LeavesActiveMenuUntouched_AndReportsNre",
     "csharp_test_bare_catch::integrations/stardew/tests/GameBuddy.Stardew.Integration.Tests/UnchargedStanceNeedsNoWalkTests.cs::EveryNeighbourAroundHerIsWorkedWithoutMoving",
     "csharp_test_bare_catch::integrations/stardew/tests/GameBuddy.Stardew.Integration.Tests/WindowsBodyProgramJournalStoreTests.cs::RejectsPreExistingReparseDirectoryWithoutWritingOutsideRoot",
-    "csharp_test_file_unreadable::integrations/stardew/tests/GameBuddy.Stardew.Core.Tests/FarmhandActionPolicyFrameTests.cs",
     "csharp_test_skip_recorded::integrations/stardew/tests/GameBuddy.Stardew.Integration.Tests/WindowsBodyProgramJournalStoreTests.cs::RejectsPreExistingReparseDirectoryWithoutWritingOutsideRoot::Requires Windows reparse-point creation privilege; current environment cannot safely create one.",
     "csharp_test_skip_recorded::integrations/stardew/tests/GameBuddy.Stardew.Integration.Tests/WindowsBodyProgramJournalStoreTests.cs::RejectsReparsePointTargetForReadAndWrite::Requires Windows reparse-point creation privilege; current environment cannot safely create one.",
     "csharp_test_vacuous_assertion::integrations/stardew/tests/GameBuddy.Stardew.Integration.Tests/HarmonyEngineTargetContractTests.cs::EveryBodyHoldSiteNamesAnEngineMemberThatExists",
