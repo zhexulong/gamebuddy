@@ -93,7 +93,7 @@ export const EXEMPTIONS = Object.freeze([
   {
     path: "gates/data/check-world-fact-consumption.mjs",
     reason:
-      "report: runs on every prelive pass and prints its population, but does not block yet - MEASURED 2026-12-07 it finds two fact kinds the Mod publishes that no Host file reads (crop_field_ledger from 3018bea5a, noticed_critter from 7dbd15c43), and it flips to enforced in the same commit that gives those two kinds a Host reader: the reason is the two open findings, not a permanent exemption",
+      "elsewhere: runs on every prelive pass through `pnpm check:world-fact-consumption` and now FAILS by name - every kind the Mod builds a `BridgeWorldFact` with must be rendered into the line the model reads (`fact-brief.ts`) or be able to wake a turn (`event-pump.ts`). MEASURED 2026-12-07 it found two facts published into the void (`crop_field_ledger` from 3018bea5a, `noticed_critter` from 7dbd15c43); both now have branches, so the reading is `examined 6 · consumed 6 · unconsumed 0 · passed`. A kind expression the scan cannot resolve is printed with its line and counted, never dropped",
     runsIn: "pnpm check:world-fact-consumption",
     },
 

@@ -1211,6 +1211,8 @@ const SEMANTIC_KIND_ZH: Readonly<Record<string, string>> = Object.freeze({
 
 /** The Host's and the Mod's world-fact kinds, said in words. */
 const WORLD_FACT_KIND_ZH: Readonly<Record<string, string>> = Object.freeze({
+  crop_field_ledger: "昨天地里少的作物",
+  noticed_critter: "有只小生物跳出来了",
   day_started: "新的一天",
   time_milestone: "又过了一个时辰",
   npc_dialogue_presented: "有人跟你说话",
@@ -1525,7 +1527,28 @@ function evidenceDetail(payload: Readonly<Record<string, unknown>>): string {
 function worldFactLine(fact: WorldFact, at: string): FactRendering | null {
   const kind = fact.semanticKind ?? "";
   switch (kind) {
-    case "day_started": {
+    case "noticed_critter": {
+    const species = typeof fact.payload.species === "string" ? fact.payload.species : "小生物";
+    const map = typeof fact.payload.location === "string" ? fact.payload.location : "";
+    const x = fact.payload.x;
+    const y = fact.payload.y;
+    const where = typeof x === "number" && typeof y === "number" ? `（${map} ${String(x)},${String(y)}）` : "";
+    const by = fact.payload.disturbed_by === "cut_weeds" ? "割草时" : "";
+    return sentence(`- ${at}${by}一只${species}跳出来${where}`);
+  }
+  case "crop_field_ledger": {
+    const vanished = fact.payload.vanished;
+    const crow = fact.payload.lostToCrow;
+    const unattributed = fact.payload.lostUnattributed;
+    if (fact.payload.unmeasured !== undefined)
+      return sentence(`- ${at}昨天没有地里的清点，所以少了多少株说不了`);
+    return sentence(
+      `- ${at}昨天地里少了 ${String(typeof vanished === "number" ? vanished : "?")} 株（乌鸦 ${String(
+        typeof crow === "number" ? crow : "?",
+      )} · 不明 ${String(typeof unattributed === "number" ? unattributed : "?")}）`,
+    );
+  }
+  case "day_started": {
       const day = fact.payload.day;
       return sentence(`- ${at}新的一天${typeof day === "number" ? `：第 ${day} 天` : ""}`);
     }
