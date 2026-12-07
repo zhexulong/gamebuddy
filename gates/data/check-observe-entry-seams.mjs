@@ -7,11 +7,13 @@
 // source-invariant: every `.observe(` / `observeFresh(` / `observe.call(` site in `host/src` and `tools` names what it asks
 // for - the census or the body sync - at the call, not by falling back to a default that no longer exists.
 // source-expiry: delete this gate when the bridge refuses an unlabelled request at the wire, so no caller can omit the look.
-// red-proof: the same rule applied to the pre-fix trees goes RED twice on real history - `git show 830a18dcf^:host/src/`
+// red-proof-debt: the two replays above were performed by hand on the pre-fix trees; the suite does not run
+//   git show against a historical commit, so nothing in it writes the violating input
+// red-proof-expiry: when a case replays one of those trees from the object store and asserts the two asks it names
+// red-proof: history  the same rule applied to the pre-fix trees goes RED twice on real history - `git show 830a18dcf^:host/src/`
 // `stardew-integration-launcher-body-program.internal.ts` reports 2 asks with no look (first at line 237), and
 // `git show 55b97f1c9^:host/src/local-stardew-bridge.ts` reports 2 (first at line 526). The other two commits this lane
 // fixed are declared NOT THIS CLASS and NOT MEASURED in `gateDeclaration.redProof` rather than counted as red.
-import { execFileSync } from "node:child_process";
 import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 
@@ -32,11 +34,7 @@ export const gateDeclaration = {
 };
 
 export const LOOPS = ["for (", "for(", "while (", "while(", "setInterval(", "do {"];
-export const ASK_PATTERNS = [
-  /\.observe\s*\(/gu,
-  /observeFresh\s*\(/gu,
-  /observe\.call\s*\(/gu,
-];
+export const ASK_PATTERNS = [/\.observe\s*\(/gu, /observeFresh\s*\(/gu, /observe\.call\s*\(/gu];
 /** The words a call site may use to say which observation it wants. */
 export const LOOK_WORDS = ["OBSERVATION_LOOK", "look", "OBSERVE_LOOK", "asBodySync", "BODY_SYNC"];
 
@@ -118,7 +116,14 @@ export function auditEntrySeams({ root, directories, readFile = readFileSync }) 
     try {
       text = readFile(String === typeof file ? file : file);
     } catch (error) {
-      findings.push(Object.freeze({ file, line: 0, call: "unreadable", why: error instanceof Error ? error.message : String(error) }));
+      findings.push(
+        Object.freeze({
+          file,
+          line: 0,
+          call: "unreadable",
+          why: error instanceof Error ? error.message : String(error),
+        }),
+      );
       continue;
     }
     findings.push(...asksWithoutALook(text, file));
@@ -185,4 +190,5 @@ const main = () => {
   process.exit(reading.verdict === "passed" ? 0 : 1);
 };
 
-if (process.argv[1] !== undefined && /check-observe-entry-seams\.mjs$/u.test(process.argv[1].replace(/\\/gu, "/"))) main();
+if (process.argv[1] !== undefined && /check-observe-entry-seams\.mjs$/u.test(process.argv[1].replace(/\\/gu, "/")))
+  main();
