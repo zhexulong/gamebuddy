@@ -1735,7 +1735,7 @@ private void RememberCancelIdentity(string requestId, CancelIdentityRecord recor
     /// programmes at all, so every execution in it is genuinely <c>standalone</c> - a complete statement, not a guess.
     /// </para>
     /// </summary>
-    private BridgeExecutionOrigin OriginOf(string? executionId)
+    internal BridgeExecutionOrigin OriginOf(string? executionId)
     {
         if (this.bodyProgramAuthority is null) return new BridgeExecutionOrigin("standalone");
         BodyProgramExecutionOrigin origin = this.bodyProgramAuthority.AttributeExecution(executionId);
@@ -1746,6 +1746,31 @@ private void RememberCancelIdentity(string requestId, CancelIdentityRecord recor
             BodyProgramExecutionOriginKind.Unattributed => new BridgeExecutionOrigin("unattributed"),
         };
     }
+
+    /// <summary>
+    /// Whether this execution belongs to a Body Program node, whose terminal the programme's own status events already
+    /// carry to the Host.
+    /// </summary>
+    /// <remarks>
+    /// Used by the receipt publisher to stop a programme node's terminal from being broadcast twice. MEASURED before this:
+    /// the Mod published every terminal through `PublishReceipt`, and the Host learned the same outcome twice - once from
+    /// `program_status` and once from the receipt - so `stardew-integration-launcher-body-program.internal.ts` grew
+    /// `alreadyAnsweredReceipt` to drop the second copy. Dropping it at the producer is the same fact stated once, at the
+    /// layer that knows which it is; the Host's filter stays as the reader that would catch a regression.
+    /// </remarks>
+    internal bool IsProgrammeExecution(string? executionId) => this.OriginOf(executionId).Kind == "programme";
+
+    /// <summary>
+    /// Whether this receipt's outcome is ALREADY on the wire through its own programme's status event.
+    /// </summary>
+    /// <remarks>
+    /// The decision, separated from the publisher so it can be pinned without a live pipe: a PROGRAMME node's terminal is
+    /// reported by `program_status` / `program_settled`, so broadcasting the receipt as well states one fact twice - which
+    /// is why the Host grew `alreadyAnsweredReceipt`. A progress state (`accepted`, `running`) is not a terminal and is
+    /// still published, because the programme's status has not settled yet at that moment.
+    /// </remarks>
+    internal static bool ReceiptIsAnsweredByProgrammeStatus(LocalExecutionReceipt receipt, BridgeExecutionOrigin origin) =>
+        ModEntry.IsUnconfirmedTerminal(receipt.State) && origin.Kind == "programme";
 
     /// <summary>
     /// One-to-one projection of a stored receipt onto its wire form.

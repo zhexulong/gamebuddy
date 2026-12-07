@@ -2914,6 +2914,15 @@ public sealed partial class ModEntry : Mod
     {
         if (state.LocalPipeBridge is null || state.BridgeSession is null)
             return;
+        // A PROGRAMME NODE'S TERMINAL IS ALREADY ON THE WIRE. Its programme reports the same outcome through
+        // `program_status` / `program_settled`, so broadcasting the receipt as well sent one fact twice and made the Host
+        // keep a filter (`alreadyAnsweredReceipt`) whose only job was to drop the second copy. Stopping it here is the same
+        // fact stated once, at the layer that can tell which execution belongs to a programme.
+        if (BridgeSession.ReceiptIsAnsweredByProgrammeStatus(receipt, state.BridgeSession.OriginOf(receipt.ExecutionId)))
+        {
+            this.MonitorNativeChatIngress("gamebuddy_programme_receipt_answered_by_program_status");
+            return;
+        }
         long generation = state.LocalPipeBridge.CurrentGeneration;
         if (generation != 0 && state.BridgeSession.TryCreateReceiptEvent(generation, receipt, out string json)
             && state.LocalPipeBridge.TryEnqueueOutbound(generation, json, out PipeOutboundCompletion completion))

@@ -48,6 +48,33 @@ public sealed class BridgeReceiptProjectionTests
         bridge.Origin.NodeId.Should().Be("n01");
     }
 
+    /// <summary>
+    /// A PROGRAMME NODE'S TERMINAL IS NOT PUBLISHED TWICE.
+    ///
+    /// <para>
+    /// The programme reports its own node outcomes through `program_status` / `program_settled`, and the receipt used to be
+    /// broadcast as well, so the Host kept `alreadyAnsweredReceipt` whose only job was to drop the second copy. The decision
+    /// lives here rather than inside the publisher so it can be pinned without a live pipe.
+    /// </para>
+    /// <para>
+    /// A PROGRESS STATE IS NOT A TERMINAL: `accepted` and `running` are still published, because at that moment the programme
+    /// has not settled and the reader has nothing else to look at.
+    /// </para>
+    /// </summary>
+    [Fact]
+    public void AProgrammeNodesTerminalIsAlreadyOnTheWireAndIsNotPublishedTwice()
+    {
+        BridgeSession.ReceiptIsAnsweredByProgrammeStatus(Receipt(), Programme()).Should().BeTrue();
+        BridgeSession
+            .ReceiptIsAnsweredByProgrammeStatus(Receipt() with { State = ExecutionState.Accepted }, Programme())
+            .Should()
+            .BeFalse("a progress state is not the terminal the programme settles with");
+        BridgeSession
+            .ReceiptIsAnsweredByProgrammeStatus(Receipt(), new BridgeExecutionOrigin("standalone"))
+            .Should()
+            .BeFalse("nothing else carries a standalone execution's outcome, so its receipt must be sent");
+    }
+
     [Fact]
     public void TryProjectReceipt_RefusesAReceiptWithNoProvenanceAtAll()
     {
