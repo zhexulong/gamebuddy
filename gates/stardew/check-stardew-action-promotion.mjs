@@ -681,11 +681,16 @@ function parseExplicitRoutes(gameTools, actionRegistry = "") {
   // Constant mount (36608fa): every Game Action tool is mounted unconditionally
   // and per-action authority is checked at execution time, so the visible set is
   // exactly the defined tool set (name set == action id). A tool definition
-  // counts only when its `action` id is immediately followed by its `toArgs`
-  // projector, preserving the old per-tool shape checks.
+  // counts only when its `action` id is followed by its `toArgs` projector, preserving the old per-tool shape checks.
+  //
+  // COMMENTS BETWEEN THE TWO LINES ARE LEGAL CODE. This reader used to require `toArgs:` on the very next line and reported
+  // `host_tool_count:move_to_tile:0` for a mount whose only change was an explanatory comment between `action:` and
+  // `toArgs:` (measured 2026-12-07, `ef0903b67`) - a gate failing on formatting rather than on the route it exists to read.
   const problems = [];
   const tools = [
-    ...gameTools.matchAll(/makeGameActionTool\(\{[\s\S]*?\n\s*action: "([a-z0-9_]+)",\s*(?:\n\s*)?toArgs:/g),
+    ...gameTools.matchAll(
+      /makeGameActionTool\(\{[\s\S]*?\n\s*action: "([a-z0-9_]+)",(?:\s*\n\s*(?:\/\/[^\n]*)?)*\s*\n\s*toArgs:/g,
+    ),
   ].map((entry) => ({ visibleAction: entry[1], adapterAction: entry[1] }));
   // Loop-mounted families (e.g. the facility actions built with
   // `for (const action of ["dress_mannequin", ...] as const)`) do not repeat the
