@@ -2485,6 +2485,12 @@ public sealed partial class ModEntry : Mod
         }
         this.ClearState(state, "returned_to_title");
         this.embodimentInitialized = false;
+        // THE PROCESS-GLOBAL RENDER OWNERSHIP GOES BACK WITH THE WORLD. The headless render patches and the active owner are
+        // statics on `WindowModeController`, so leaving them installed across a world means the next world (and, in an
+        // Integration assembly, the next test in the same process) renders under an owner that belongs to a world that is gone.
+        // Releasing here is the owning layer's job: the controller is the thing that took it.
+        this.windowModeController?.Release();
+        this.windowModeController = null;
         this.Monitor.Log($"GameBuddy cleared local embodiment state for screen {Context.ScreenId}.", LogLevel.Trace);
     }
 

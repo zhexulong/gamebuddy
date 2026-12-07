@@ -264,6 +264,42 @@ internal sealed class WindowModeController
         return ResolveWindowCommandForInstance(mode, instanceCount, isMainInstance);
     }
 
+    /// <summary>
+    /// Give back what this controller took from the process.
+    /// </summary>
+    /// <remarks>
+    /// THE TWO STATICS ABOVE ARE PROCESS-WIDE AND, UNTIL NOW, NOBODY RELEASED THEM. MEASURED 2026-12-08: an Integration
+    /// assembly that constructs one controller leaves the headless render patches installed and `activeRenderOwner` pointing at
+    /// that instance for every later test in the same process - the shape that reads as "the whole class is red and each case
+    /// is green on its own". A process-global owner with no release is the defect; the fix belongs here, not in the tests.
+    ///
+    /// Releasing is idempotent and scoped: only the instance that holds the ownership clears it, and the patches are removed
+    /// with the same Harmony id they were installed under.
+    /// </remarks>
+    /// <summary>Whether this instance is the one the process is currently rendering under.</summary>
+    internal bool HoldsRenderOwnership => ReferenceEquals(activeRenderOwner, this);
+
+    public void Release()
+    {
+        // SCOPED: a controller that does not hold the ownership must not clear somebody else's, which is the difference
+        // between releasing a resource and resetting a process.
+        if (!this.HoldsRenderOwnership)
+            return;
+        if (headlessRenderHarmony is not null)
+        {
+            try
+            {
+                headlessRenderHarmony.UnpatchAll(this.modUniqueId + ".window-mode-headless");
+            }
+            catch (Exception ex)
+            {
+                this.monitor.Log($"GameBuddy failed to remove the headless background render patches: {ex.Message}", LogLevel.Warn);
+            }
+            headlessRenderHarmony = null;
+        }
+        activeRenderOwner = null;
+    }
+
     private void InstallHeadlessRenderPatches()
     {
         activeRenderOwner = this;
