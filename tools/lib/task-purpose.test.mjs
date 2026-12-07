@@ -1206,7 +1206,19 @@ test("mine_ladder_to_depth: the level's own exit ladder is a proven fact, so the
   assert.equal(brokenNothing.state, "not_achieved", "the entrance floor is not deeper than the entrance");
   assert.match(String(brokenNothing.detail), /deepest floor this day reached was 1/u, "the reading names the floor it saw");
 
-  const noFloorNamed = judgeTaskPurpose("mine_ladder_to_depth", [ENTERED_MINE, BROKE_ROCK, LEFT_BY_LADDER], []);
+  // A MEASURABLE FLOOR OUTRANKS A REFUSAL. MEASURED `multiplayer-loop-3fb9de3b` day 3: the snapshot said the deepest floor
+// was 1, and one refused receipt of an action the criterion reads turned the whole verdict into `unproven` - the least
+// useful of the three answers for a day that plainly did not go deep enough.
+const refusedLadder = Object.freeze({ ...receipt("use_mine_ladder", { reasonCode: "mine_exit_refused", evidence: { detail: "ladder=6,7" } }), state: "rejected" });
+const floorOutranksRefusal = judgeTaskPurpose("mine_ladder_to_depth", [ENTERED_MINE, BROKE_ROCK, refusedLadder], [{ mineLevel: 1 }]);
+assert.equal(floorOutranksRefusal.state, "not_achieved", "a readable floor decides the day even when a step was refused");
+assert.match(String(floorOutranksRefusal.detail), /deepest floor this day reached was 1/u);
+// AND WITH NO FLOOR READING THE DAY IS JUDGED ON ITS STEPS, naming the step it never took - the `unproven` path needs a
+// refusal of an action the criterion reads, and that shape is pinned by the `round77 day 2` case above rather than faked here.
+const refusalWithoutAFloor = judgeTaskPurpose("mine_ladder_to_depth", [ENTERED_MINE, BROKE_ROCK, refusedLadder], []);
+assert.equal(refusalWithoutAFloor.state, "not_achieved", "with no floor the steps decide, and they were not all taken");
+assert.match(String(refusalWithoutAFloor.detail), /use_mine_ladder/u);
+const noFloorNamed = judgeTaskPurpose("mine_ladder_to_depth", [ENTERED_MINE, BROKE_ROCK, LEFT_BY_LADDER], []);
   assert.equal(noFloorNamed.state, "unproven", "no snapshot named a floor, so this record cannot decide the day");
 });
 

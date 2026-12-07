@@ -1,6 +1,6 @@
+import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-
-import { describe, expect, test } from "bun:test";
+import test from "node:test";
 
 import { composeFactBrief } from "./fact-brief.js";
 
@@ -19,9 +19,15 @@ import { composeFactBrief } from "./fact-brief.js";
  * `day/censusBefore/censusAfter/vanished/withered/lost/lostToCrow/lostUnattributed`, and its no-census variant writes
  * `day/censusAfter/unmeasured`. `NoticedCritters` writes `day/species/location/x/y/disturbed_by`.
  * </p>
+ *
+ * <p>
+ * THIS SUITE RUNS UNDER `node:test` AND ON THE COMPILED ARTIFACT, because `host/scripts/build-test-artifact.mjs` typechecks
+ * every `.ts` under `host/src` - importing `bun:test` here made that build red for the whole tree, which is worse than the
+ * defect it was covering.
+ * </p>
  */
-const worldFact = (semanticKind, payload) => ({
-  kind: "world_fact",
+const worldFact = (semanticKind: string, payload: Readonly<Record<string, unknown>>) => ({
+  kind: "world_fact" as const,
   revision: 12,
   atMs: 0,
   gameTime: null,
@@ -29,51 +35,49 @@ const worldFact = (semanticKind, payload) => ({
   semanticKind,
 });
 
-const brief = (...events) =>
-  composeFactBrief({ events, snapshot: undefined, inputs: [], inFlightTiles: undefined, locale: "zh-CN" });
+const brief = (...events: readonly unknown[]) =>
+  composeFactBrief({ events, snapshot: undefined, inputs: [], inFlightTiles: undefined, locale: "zh-CN" } as never);
 
-describe("world facts the Mod publishes", () => {
-  test("a crop field ledger says how many plants the field lost, and to what", () => {
-    const text = brief(
-      worldFact("crop_field_ledger", {
-        day: 5,
-        censusBefore: 60,
-        censusAfter: 37,
-        vanished: 23,
-        withered: 0,
-        lost: 23,
-        lostToCrow: 23,
-        lostUnattributed: 0,
-      }),
-    );
-    expect(text).toContain("23");
-    expect(text).toContain("乌鸦");
-  });
+test("a crop field ledger says how many plants the field lost, and to what", () => {
+  const text = brief(
+    worldFact("crop_field_ledger", {
+      day: 5,
+      censusBefore: 60,
+      censusAfter: 37,
+      vanished: 23,
+      withered: 0,
+      lost: 23,
+      lostToCrow: 23,
+      lostUnattributed: 0,
+    }),
+  );
+  assert.match(text, /23/u);
+  assert.match(text, /乌鸦/u);
+});
 
-  test("a ledger with no census before it says it cannot measure, instead of printing a zero", () => {
-    const text = brief(worldFact("crop_field_ledger", { day: 1, censusAfter: 37, unmeasured: "census_before_none" }));
-    expect(text).toContain("没有地里的清点");
-  });
+test("a ledger with no census before it says it cannot measure, instead of printing a zero", () => {
+  const text = brief(worldFact("crop_field_ledger", { day: 1, censusAfter: 37, unmeasured: "census_before_none" }));
+  assert.match(text, /没有地里的清点/u);
+});
 
-  test("a noticed critter names the species and where it jumped out", () => {
-    const text = brief(
-      worldFact("noticed_critter", {
-        day: 3,
-        species: "青蛙",
-        location: "Farm",
-        x: 56,
-        y: 11,
-        disturbed_by: "cut_weeds",
-      }),
-    );
-    expect(text).toContain("青蛙");
-    expect(text).toContain("56,11");
-    expect(text).toContain("割草");
-  });
+test("a noticed critter names the species and where it jumped out", () => {
+  const text = brief(
+    worldFact("noticed_critter", {
+      day: 3,
+      species: "青蛙",
+      location: "Farm",
+      x: 56,
+      y: 11,
+      disturbed_by: "cut_weeds",
+    }),
+  );
+  assert.match(text, /青蛙/u);
+  assert.match(text, /56,11/u);
+  assert.match(text, /割草/u);
+});
 
-  test("both kinds are in the names table, so a reader is never shown a bare protocol word", () => {
-    const source = readFileSync("src/fact-brief.ts", "utf8");
-    expect(source).toContain('noticed_critter: "');
-    expect(source).toContain('crop_field_ledger: "');
-  });
+test("both kinds are in the names table, so a reader is never shown a bare protocol word", () => {
+  const source = readFileSync("src/fact-brief.ts", "utf8");
+  assert.match(source, /noticed_critter: "/u);
+  assert.match(source, /crop_field_ledger: "/u);
 });

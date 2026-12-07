@@ -2230,6 +2230,22 @@ export function judgeTaskPurpose(taskId, receipts, observations = null) {
   // evidence that no mine was entered, and it answered "cannot tell" instead. The patch criterion has scoped its
   // refusals this way since round38 (`judgePatch`); this is the same rule for a step list, and the exemption is the
   // reason a refusal can only ever produce `unproven` in the first place.
+  // A REFUSED RECEIPT MEANS THE EVIDENCE THAT WOULD HAVE DECIDED THIS PURPOSE EXISTS AND PROVED NOTHING about the action it
+  // named - but only when nothing MORE decisive was read. MEASURED `multiplayer-loop-3fb9de3b` day 3: the day's deepest floor
+  // was 1 (the snapshot said so), and one refused receipt of an action the criterion reads turned the whole verdict into
+  // `unproven`, which is the least useful of the three answers for a day that plainly did not go deep enough. A measurable
+  // floor outranks a refusal, so it is asked first and the refusal branch only speaks when the floor cannot be read.
+  const floorReading = entry.snapshot === undefined ? null : snapshotHolds(entry.snapshot, observations);
+  if (floorReading !== null && floorReading.unmeasured !== true) {
+    return Object.freeze({
+      ...common,
+      state: "not_achieved",
+      reasonCode: "task_purpose_not_achieved",
+      purpose: entry.purpose,
+      missingFact: null,
+      detail: floorReading.detail,
+    });
+  }
   if (refused.some((receipt) => criterionActionIdsOf(entry).has(receipt.actionId))) {
     return Object.freeze({
       ...common,

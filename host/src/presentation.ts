@@ -42,7 +42,10 @@ type ChatPresentationAdmissionCapture = Readonly<{
 
 type GamePresentationAdmissionCapture = Readonly<{
   surface: "game";
-  sourceEventId: string;
+  // THE TURN'S OWN KEY, ALONGSIDE THE EVENT THAT OPENED IT. The lineage is keyed on each turn's `batchId` (Unit 7), and a
+  // capture that named only the source event could not be checked against it; a player batch carries the source event id AS
+  // its batch, so the two agree exactly where a caller was reading the old field.
+  batchId: string;
   admission: PresentationCommitAdmission;
 }>;
 
