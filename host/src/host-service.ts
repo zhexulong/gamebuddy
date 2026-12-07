@@ -300,7 +300,10 @@ export class GameTurnLineageTracker {
     text?: string,
   ): Readonly<{
     surface: "game";
-    sourceEventId: string;
+    // THE LINEAGE'S OWN KEY, NAMED FOR WHAT IT CARRIES. This field used to be `sourceEventId` and to hold the player's event
+    // id; since the lineage is keyed on each turn's `batchId`, a field called `sourceEventId` holding a batch id is one fact
+    // with two spellings - the shape this repo keeps paying for. Consumers read `batchId` and compare it to the lineage's.
+    batchId: string;
     admission: Readonly<{ hostBinding: object; assertHostCurrent(binding: object): void }>;
   }> {
     const lineage = this.#lineage;
@@ -317,7 +320,7 @@ export class GameTurnLineageTracker {
     const binding = Object.freeze({ generation: lineage.generation });
     return Object.freeze({
       surface: "game" as const,
-      sourceEventId: lineage.batchId,
+      batchId: lineage.batchId,
       admission: Object.freeze({
         hostBinding: binding,
         // Identity is asserted against this exact turn's lineage object, so a
@@ -348,7 +351,10 @@ export function createGamePresentationAdmissionProvider(
     text?: string,
   ): Readonly<{
     surface: "game";
-    sourceEventId: string;
+    // THE LINEAGE'S OWN KEY. The tracker is keyed on each turn's `batchId` (see `GameTurnLineageTracker`), so this is what
+    // the expression carries: for a player batch the loop passes the player's source event id as that batch, which is why the
+    // value and the old name agreed for as long as nothing else opened a batch.
+    batchId: string;
     admission: Readonly<{ hostBinding: object; assertHostCurrent(binding: object): void }>;
   }>;
   closeForUncertainCommit(): void;
@@ -360,7 +366,7 @@ export function createGamePresentationAdmissionProvider(
       const binding = Object.freeze({});
       return Object.freeze({
         surface: "game" as const,
-        sourceEventId: capturedLineage.sourceEventId,
+        batchId: capturedLineage.batchId,
         admission: Object.freeze({
           hostBinding: binding,
           assertHostCurrent: (candidate: object) => {
@@ -1085,7 +1091,11 @@ export class CompanionHostService {
         surface: "game",
         expressionId: randomUUID(),
         sessionId: options.sessionId,
-        sourceEventId: captured.sourceEventId,
+        // THE WIRE FIELD KEEPS ITS NAME; the value is the lineage's own key. For a player batch the loop passes the player's
+        // source event id as that batch, so the two agree exactly where the field is read; for any other batch it is the
+        // batch that opened the turn, which is what idempotency and correlation need. Renaming the wire field is a Mod change
+        // this lane is not making.
+        sourceEventId: captured.batchId,
         text: content.text,
         locale: options.locale,
       });

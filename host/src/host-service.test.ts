@@ -225,7 +225,7 @@ test("STOP presents the active outcome and isolates a failed native notice prese
   active.attachSystemNoticePresenter(async (notice, noticeId) => {
     activeNotices.push({ notice, noticeId });
   }, "en-US");
-  active.beginPlayerBatch("source_active_notice", "batch_active_notice");
+  active.beginPlayerBatch("batch_active_notice");
   const activeStop = active.stopAll({
     stopId: "stop_active_notice",
     sourceEventId: "source_active_notice",
@@ -1147,7 +1147,12 @@ test("presentation lineage exists only during the real Pi-consumed authenticated
   const input = service.acceptPlayerInput({ sourceEventId: "source_01", text: "hello", locale: "en-US" });
   await new Promise<void>((resolve) => setTimeout(resolve, 0));
   const captured = service.capturePresentationAdmission();
-  assert.equal(captured.sourceEventId, "source_01");
+  // THE LINEAGE IS KEYED ON THIS TURN'S BATCH, so that is what the capture names - the player's `source_01` is the input
+  // that opened the turn, not the identity the presentation binds to (measured: the field said `sourceEventId` and carried
+  // `lineage.batchId`).
+  assert.equal(typeof captured.batchId, "string");
+  assert.notEqual(captured.batchId, "source_01", "the capture names the turn's batch, not the input that opened it");
+  assert.match(captured.batchId, /^[0-9a-f-]{36}$/u, `the batch id is an opaque identity: ${captured.batchId}`);
   captured.admission.assertHostCurrent(captured.admission.hostBinding);
   release?.();
   await input;
@@ -1680,7 +1685,7 @@ test("STOP distinguishes an active Pi batch from a queued authenticated player t
   };
 
   const active = createService();
-  active.beginPlayerBatch("source_active", "batch_active");
+  active.beginPlayerBatch("batch_active");
   const activeStop = active.stopAll({
     stopId: "stop_active",
     sourceEventId: "source_stop_active",
