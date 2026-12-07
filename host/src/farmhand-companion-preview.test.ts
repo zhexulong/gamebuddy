@@ -161,6 +161,7 @@ function dependencies(
       return {
         attachVoiceStopper: () => events.push("bind-stop"),
         attachSystemNoticePresenter: () => events.push("bind-stop-system-notice"),
+        attachCompanionStatusPresenter: () => events.push("bind-stop-companion-status"),
         acceptInitialFacts: () => events.push("initial-facts"),
         close: () => events.push("host-close"),
       } as never;
@@ -281,6 +282,7 @@ test("preview launches observed bridge before runtime and binds initial snapshot
     "bind-worker",
     "bind-stop",
     "bind-stop-system-notice",
+    "bind-stop-companion-status",
     "initial-facts",
   ]);
 });
@@ -295,6 +297,7 @@ test("preview accepts the release-verified en-US locale and rejects an observed 
     "bind-worker",
     "bind-stop",
     "bind-stop-system-notice",
+    "bind-stop-companion-status",
     "initial-facts",
   ]);
 
@@ -358,7 +361,11 @@ test("preview passes its activated evidence sink into the real Host composition"
       receivedEvidence = evidence;
     }),
   );
-  assert.ok(receivedEvidence !== undefined);
+  assert.equal(
+    typeof (receivedEvidence as { activate?: unknown } | undefined)?.activate,
+    "function",
+    "the preview must hand the Host the activated live-source attester it built from the configured evidence, not any other value",
+  );
 });
 
 test("preview close revokes before Host/runtime disposal and bridge close, once", async () => {
@@ -374,6 +381,7 @@ test("preview close revokes before Host/runtime disposal and bridge close, once"
     "bind-worker",
     "bind-stop",
     "bind-stop-system-notice",
+    "bind-stop-companion-status",
     "initial-facts",
     "revoke",
     "host-close",
@@ -578,6 +586,7 @@ test("one explicit relaunch launches once, recovers the private coordinator once
     "bind-worker",
     "bind-stop",
     "bind-stop-system-notice",
+    "bind-stop-companion-status",
     "initial-facts",
   ]);
   assert.deepEqual(queries, [{ requestId: "request_recovery_01", idempotencyKey: "idempotency_recovery_01" }]);
@@ -640,6 +649,7 @@ test("relaunch is single-flight; a concurrent explicit relaunch fails closed", a
       ({
         attachVoiceStopper: () => events.push("bind-stop"),
         attachSystemNoticePresenter: () => events.push("bind-stop-system-notice"),
+        attachCompanionStatusPresenter: () => events.push("bind-stop-companion-status"),
         acceptInitialFacts: () => events.push("initial-facts"),
         close: () => events.push("host-close"),
       }) as never,
