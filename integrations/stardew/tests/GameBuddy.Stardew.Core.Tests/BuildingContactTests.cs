@@ -131,4 +131,139 @@ public sealed class BuildingContactTests
         empty.IsWithinRing(new TilePoint(4, 4)).Should().BeFalse();
         empty.RingTiles().Should().BeEmpty();
     }
+    [Fact]
+    public void TheDoorRingIsExactlyTheEightNeighboursInTheDocumentedOrder()
+    {
+        var contact = BuildingContact.WithHumanDoor(new TilePoint(11, 13), new FootprintRect(10, 10, 4, 3));
+
+        // Orthogonals first (lowest y, then lowest x), then diagonals in the same order. Asserting the SEQUENCE is what
+        // pins each of the eight offsets: a list of the right length would let any one of them drift by a tile.
+        contact
+            .InteractionTiles()
+            .Should()
+            .Equal(
+                new TilePoint(11, 12),
+                new TilePoint(10, 13),
+                new TilePoint(12, 13),
+                new TilePoint(11, 14),
+                new TilePoint(10, 12),
+                new TilePoint(12, 12),
+                new TilePoint(10, 14),
+                new TilePoint(12, 14)
+            );
+    }
+
+    [Fact]
+    public void TheContactTilesAreTheDoorTileForADoorAndTheFootprintOtherwise()
+    {
+        // The dual of IsWithinContact: the tiles an approach measures against. A door building's approach target is the
+        // door and nothing else - offering the footprint would let a walk stop at a wall.
+        BuildingContact
+            .WithHumanDoor(new TilePoint(11, 13), new FootprintRect(10, 10, 4, 3))
+            .ContactTiles()
+            .Should()
+            .Equal(new TilePoint(11, 13));
+
+        // A building with no door is approached at its own occupied tiles: those are what the ring is measured from.
+        BuildingContact
+            .WithoutHumanDoor(new FootprintRect(20, 20, 3, 3))
+            .ContactTiles()
+            .Should()
+            .Equal(
+                new TilePoint(20, 20),
+                new TilePoint(21, 20),
+                new TilePoint(22, 20),
+                new TilePoint(20, 21),
+                new TilePoint(21, 21),
+                new TilePoint(22, 21),
+                new TilePoint(20, 22),
+                new TilePoint(21, 22),
+                new TilePoint(22, 22)
+            );
+
+        BuildingContact.Unreachable().ContactTiles().Should().BeEmpty("nothing can be approached");
+    }
+
+    [Fact]
+    public void TheFootprintTilesAreEveryOccupiedTileInScanOrder()
+    {
+        new FootprintRect(5, 5, 2, 2)
+            .Tiles()
+            .Should()
+            .Equal(new TilePoint(5, 5), new TilePoint(6, 5), new TilePoint(5, 6), new TilePoint(6, 6));
+
+        // The rectangle is half-open: the tile at X + Width is NOT part of it, which is what keeps a 1-wide building one
+        // tile wide rather than two.
+        new FootprintRect(5, 5, 1, 1).Tiles().Should().Equal(new TilePoint(5, 5));
+        new FootprintRect(5, 5, 0, 4).Tiles().Should().BeEmpty();
+        new FootprintRect(5, 5, 4, 0).Tiles().Should().BeEmpty();
+    }
+
+    [Fact]
+    public void TheFootprintBoundsIncludeTheLastTileAndExcludeTheOnePastIt()
+    {
+        var footprint = new FootprintRect(10, 10, 3, 3);
+
+        footprint.Contains(new TilePoint(10, 10)).Should().BeTrue("the first tile");
+        footprint.Contains(new TilePoint(12, 12)).Should().BeTrue("the last tile");
+        footprint.Contains(new TilePoint(13, 12)).Should().BeFalse("one column past the last tile");
+        footprint.Contains(new TilePoint(12, 13)).Should().BeFalse("one row past the last tile");
+        footprint.Contains(new TilePoint(9, 10)).Should().BeFalse("one column before the first tile");
+        new FootprintRect(10, 10, 0, 3).Contains(new TilePoint(10, 10)).Should().BeFalse("an empty rectangle holds nothing");
+    }
+
+    [Fact]
+    public void ASingleTileFootprintHasTheEightNeighboursAsItsRing()
+    {
+        // The degenerate footprint: every ring tile is orthogonal, because a 1x1 building has an edge on all four sides.
+        new FootprintRect(20, 20, 1, 1)
+            .RingTiles()
+            .Should()
+            .Equal(
+                new TilePoint(20, 19),
+                new TilePoint(19, 20),
+                new TilePoint(21, 20),
+                new TilePoint(20, 21),
+                new TilePoint(19, 19),
+                new TilePoint(21, 19),
+                new TilePoint(19, 21),
+                new TilePoint(21, 21)
+            );
+    }
+
+    [Fact]
+    public void ANonSquareFootprintHasItsWholeDilatedRectangleMinusTheInterior()
+    {
+        // 4x2 at (10,10): the dilated rectangle is 6x4, the interior is 8 tiles, so the ring is 2*(4+2)+4 = 16 tiles -
+        // twelve orthogonals and four corners. The count alone would not pin WHICH tiles, so the faces and a corner are
+        // named.
+        System.Collections.Generic.IReadOnlyList<TilePoint> ring = new FootprintRect(10, 10, 4, 2).RingTiles();
+
+        ring.Should().HaveCount(16);
+        ring.Should().ContainInOrder(new TilePoint(10, 9), new TilePoint(11, 9), new TilePoint(12, 9), new TilePoint(13, 9));
+        ring.Should().ContainInOrder(new TilePoint(10, 12), new TilePoint(11, 12), new TilePoint(12, 12), new TilePoint(13, 12));
+        ring.Should().Contain(new TilePoint(9, 10)).And.Contain(new TilePoint(14, 10));
+        ring.Should().Contain(new TilePoint(9, 11)).And.Contain(new TilePoint(14, 11));
+        ring.Should().NotContain(new TilePoint(10, 10), "the footprint itself is never a standing tile");
+        ring[ring.Count - 4].Should().Be(new TilePoint(9, 9), "the diagonals come last, lowest y then lowest x");
+    }
+
+
+    [Fact]
+    public void AFootprintIsEmptyWhenEitherDimensionIsNonPositive()
+    {
+        // ONE zero dimension at a time. A zero-by-zero rectangle cannot distinguish `||` from `&&` (both sides true) nor
+        // `<=` from `<` (the other dimension still decides), so it leaves all three of those mutations alive.
+        new FootprintRect(5, 5, 0, 4).IsEmpty.Should().BeTrue("no width");
+        new FootprintRect(5, 5, 4, 0).IsEmpty.Should().BeTrue("no height");
+        new FootprintRect(5, 5, -1, 4).IsEmpty.Should().BeTrue("negative width");
+        new FootprintRect(5, 5, 4, -1).IsEmpty.Should().BeTrue("negative height");
+        new FootprintRect(5, 5, 1, 1).IsEmpty.Should().BeFalse("one tile is a footprint");
+
+        // And an empty rectangle offers nothing on either side of the ring rule.
+        new FootprintRect(5, 5, 0, 4).RingTiles().Should().BeEmpty();
+        new FootprintRect(5, 5, 4, 0).RingTiles().Should().BeEmpty();
+        new FootprintRect(5, 5, 0, 4).IsWithinRing(new TilePoint(4, 5)).Should().BeFalse("nothing to ring");
+    }
+
 }
