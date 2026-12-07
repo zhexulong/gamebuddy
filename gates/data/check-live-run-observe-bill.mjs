@@ -259,6 +259,8 @@ export function observeDurations(traces) {
   // written before the label existed has no `light` member at all, and every one of its spans is counted as a census - the
   // reading it always supported - with `labelled` false so the line can say which of the two it graded.
   const fullDurations = [];
+  // WHO ASKED: MEASURED 2026-12-07 (`multiplayer-loop-6fac3d76`) 760 asks from six possible callers and nothing said which.
+  const askers = new Map();
   let labelled = 0;
   let bodySyncs = 0;
   for (const trace of traces) {
@@ -273,6 +275,8 @@ export function observeDurations(traces) {
       if (event?.ph !== "X" || typeof event.dur !== "number") continue;
       if (dispatchFamily(event) !== OBSERVE_DISPATCH) continue;
       mine.push(event.dur / 1000);
+      const asker = typeof event?.args?.asker === "string" ? event.args.asker : "unlabelled";
+      askers.set(asker, (askers.get(asker) ?? 0) + 1);
       const light = event?.args?.light;
       if (light === undefined) {
         fullDurations.push(event.dur / 1000);
@@ -285,7 +289,7 @@ export function observeDurations(traces) {
     durations.push(...mine);
     sources.push(Object.freeze({ source: trace.name, count: mine.length, totalMs: mine.reduce((sum, value) => sum + value, 0) }));
   }
-  return { durations, sources, fullDurations, modeLabelled: labelled > 0, bodySyncs };
+  return { durations, sources, fullDurations, modeLabelled: labelled > 0, bodySyncs, askers };
 }
 
 /** Milliseconds in the frames the game runs at - one budget, one spelling. */

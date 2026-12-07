@@ -578,7 +578,7 @@ async function refreshObservation(
 ): Promise<ObservationRefresh> {
   if (typeof integration.observe !== "function") return { kind: "cached", error: null };
   try {
-    await integration.observe();
+    await integration.observe(undefined, "model");
     return { kind: "fresh", error: null };
   } catch (error) {
     return { kind: "cached", error: String(error instanceof Error ? error.message : String(error)) };

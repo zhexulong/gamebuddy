@@ -494,13 +494,13 @@ export class LocalStardewBridgeClient implements StardewBridgeConnection {
    * ambient look says `light`; the model's `stardew_observe` and the stale-snapshot re-take below say nothing and get the
    * census they have always got.
    */
-  public async observe(look: ObservationLook = OBSERVATION_LOOK.full): Promise<Snapshot> {
+  public async observe(look: ObservationLook = OBSERVATION_LOOK.full, asker: string = "unattributed"): Promise<Snapshot> {
     this.requireAuthenticated();
     // Absent for a full observation, so every existing sender's frame stays byte-identical.
-    const response = await this.request(
-      "observe_request",
-      look === OBSERVATION_LOOK.light ? { light: true } : {},
-    );
+    const response = await this.request("observe_request", {
+      ...(look === OBSERVATION_LOOK.light ? { light: true } : {}),
+      asker,
+    });
     if (response.type === "error") throw new Error(`bridge_rejected:${response.payload.reasonCode}`);
     if (response.type !== "snapshot") throw new Error("unexpected_observe_response");
     // `receive()` admits the solicited snapshot before resolving this request.
@@ -549,7 +549,7 @@ export class LocalStardewBridgeClient implements StardewBridgeConnection {
         // chasing, never the spatial rows. It is also the loop that buys the most frames of any caller - MEASURED 2026-12-07
         // (`multiplayer-loop-6e800437`): 547 snapshots over 7 minutes, 31 distinct revisions and 516 consecutive repeats, i.e.
         // the same revision re-read ~18 times in a row, every one a full census (`light: false` on all 388 asks of the trace).
-        snapshot = await this.observe(OBSERVATION_LOOK.light);
+        snapshot = await this.observe(OBSERVATION_LOOK.light, "catalog_chase");
       } catch {
         // observe() rejects a stale solicited snapshot fail-closed. Never fall
         // through to an un-admitted payload: only a current-generation response
@@ -751,7 +751,7 @@ export class LocalStardewBridgeClient implements StardewBridgeConnection {
     }
     if (response.type === "error") {
       if (response.payload.reasonCode === "stale_snapshot" && options.reobserveOnStaleSnapshot !== false) {
-        const refreshed = await this.observe();
+        const refreshed = await this.observe(OBSERVATION_LOOK.full, "stale_retake");
         if (refreshed.revision !== request.expectedRevision) {
           const retried = await this.request(
             "execution_request",

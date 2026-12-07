@@ -1800,7 +1800,7 @@ export type WorldStateRefreshPort = Readonly<{
    * times for 196.4 s of game main thread against 27 model looks - 80 full census rebuilds per look, on a look this pump
    * takes every measured turn BY DESIGN.
    */
-  observe(look: ObservationLook): Promise<unknown>;
+  observe(look: ObservationLook, asker?: string): Promise<unknown>;
   /** Deliver one fact this pump minted, by the Host's own Host-minted-fact route. */
   publish(fact: WorldFact): void;
 }>;
@@ -4751,7 +4751,7 @@ export class CompanionEventPump {
       try {
         // FULL, and it is the only ask that is: nothing has read this world yet, so there are no rows to reuse and an
         // empty field is the one answer a first reading must never give.
-        await port.observe(OBSERVATION_LOOK.full);
+        await port.observe(OBSERVATION_LOOK.full, "first_reading");
       } catch (error: unknown) {
         this.#autoObserveUnavailable[AUTO_OBSERVE_UNAVAILABLE.refused] += 1;
         if (this.#firstReadingRefusalPublished) return;
@@ -5082,7 +5082,7 @@ export class CompanionEventPump {
       try {
         // LIGHT, because this ask exists to answer "did her situation move" - never "what is in the world", which is the
         // model's own `stardew_observe` (and says `full`). The rows it may not re-read are named in `OBSERVATION_LOOK`.
-        await port.observe(OBSERVATION_LOOK.light);
+        await port.observe(OBSERVATION_LOOK.light, "aged_reading");
       } catch (error: unknown) {
         // Counted per ASK, not per reading: every flush the route refused is a flush decided on an old reading,
         // which is what makes `agedReadings = refreshed + every unavailable reason` hold. The FACT the refusal publishes
