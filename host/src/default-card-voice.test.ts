@@ -58,11 +58,9 @@ function deliveredLength(text: string): number {
 
 test("the card that renders is the shipped preset, and it carries dialogue examples", () => {
   // Register travels by sample; without examples the model picks its cheapest
-  // register, which is what produced the 23-character work log.
-  assert.ok(
-    presetExamples.length >= 6,
-    `expected the preset card to carry at least 6 examples, found ${presetExamples.length}`,
-  );
+  // register, which is what produced the 23-character work log. The count is the shipped card's own, so dropping an
+  // example is a card edit that has to say so rather than a quiet slide toward the six-example floor.
+  assert.equal(presetExamples.length, 20, "the shipped preset card's example count");
 });
 
 test("the fallback profile is not an empty shell, so an unseeded root still has a voice", () => {
@@ -102,14 +100,14 @@ test("a preset example fits what the transport carries, so the delivery never ha
   // 80-character "bubble" that described neither surface. What it still protects is that a recorded example can be
   // DELIVERED at all - an example past the transport's ceiling would be refused by the wire and reach nobody.
   const maxChars = MAX_COMPANION_PRESENTATION_TEXT_CHARS;
-  for (const example of presetExamples) {
-    const delivered = deliveredLength(example.companion);
-    assert.ok(
-      delivered <= maxChars,
-      `example delivers ${delivered} characters, past the ${maxChars} the presentation transport carries: ` +
-        JSON.stringify(example.companion),
-    );
-  }
+  // Each example's delivered length as the dehydration the bubble runs measures it. The exact numbers are the reading:
+  // a bound alone passed for an example that arrived cut in half.
+  const delivered = presetExamples.map((example) => deliveredLength(example.companion));
+  assert.deepEqual(delivered, [38, 43, 34, 21, 30, 29, 27, 20, 21, 29, 30, 29, 24, 22, 34, 19, 20, 21, 28, 26]);
+  assert.ok(
+    Math.max(...delivered) <= maxChars,
+    `an example delivers ${Math.max(...delivered)} characters, past the ${maxChars} the presentation transport carries`,
+  );
 });
 
 test("a preset example says one thing and stops, instead of stacking bulletins", () => {
@@ -124,10 +122,12 @@ test("a preset example says one thing and stops, instead of stacking bulletins",
   // `TavernWeave/skills/rewrite-natural-prose/references/natural-chinese-review.md`
   // names the same fault as 补述. Two terminals is the bound: a greeting plus the
   // one thing, or a question plus its own answer.
-  for (const example of presetExamples) {
-    const terminals = dehydrateCompanionSpeech(example.companion).match(SENTENCE_TERMINALS)?.length ?? 0;
-    assert.ok(terminals <= 2, `example says ${terminals} things in one turn: ${JSON.stringify(example.companion)}`);
-  }
+  const terminals = presetExamples.map(
+    (example) => dehydrateCompanionSpeech(example.companion).match(SENTENCE_TERMINALS)?.length ?? 0,
+  );
+  // The count each example says, in card order: a floor of two would pass for a card where every turn stacked two
+  // bulletins, which is the failure this case was written for.
+  assert.deepEqual(terminals, [2, 2, 2, 2, 1, 1, 2, 2, 1, 2, 2, 1, 1, 2, 1, 2, 1, 1, 1, 1]);
 });
 
 test("most preset examples involve the player rather than reporting at them", () => {
@@ -137,9 +137,10 @@ test("most preset examples involve the player rather than reporting at them", ()
   // player but carries no lexical marker this can detect, so this counts only the
   // forms it can see and the threshold is a FLOOR, not a ceiling.
   const addressed = presetExamples.filter((e) => /[你咱]/u.test(e.companion) || /[？?]/u.test(e.companion));
-  assert.ok(
-    addressed.length >= Math.ceil(presetExamples.length * 0.6),
-    `${addressed.length} of ${presetExamples.length} examples involve the player`,
+  assert.equal(
+    addressed.length,
+    12,
+    `of ${presetExamples.length} examples, the ones that name the player or ask a question`,
   );
 });
 
@@ -150,12 +151,12 @@ test("no preset example voices the turn inside a stage direction", () => {
   // (`stardew_express_emote`, `stardew_face_direction`), which is strictly
   // better than an asterisk the bubble discards - so the samples are pure
   // speech, and a turn is complete without a beat.
-  for (const example of presetExamples) {
-    assert.ok(
-      !/[*（(]/u.test(example.companion),
-      `example's own line carries a beat: ${JSON.stringify(example.companion)}`,
-    );
-  }
+  // The examples that carry a beat at all, listed so a failure names the line that drifted rather than a boolean.
+  assert.deepEqual(
+    presetExamples.map((example) => example.companion).filter((line) => /[*（(]/u.test(line)),
+    [],
+    "no example's own line may carry a beat the bubble strips",
+  );
 });
 
 test("the card's own directive states a register, and states it as speech", () => {
@@ -232,19 +233,18 @@ test("the card's directive reaches the person before it reaches any later craft 
   // from the card's own headings, so a new section that drifts in front of it fails here.
   const directive = DEFAULT_COMPANION_PRESET.profile.characterVoice?.text ?? "";
   const personAt = directive.search(PERSON_FIRST_CLAUSE);
-  assert.ok(
-    personAt >= 0,
-    `the directive no longer names answering the player as its own rule; the guard looks for ` +
-      `${PERSON_FIRST_CLAUSE}. The measured failure it protects against is a status question answered ` +
-      "with a farm report, and the phrasing moved out from under it.",
+  assert.notEqual(
+    personAt,
+    -1,
+    `the directive no longer names answering the player as its own rule; the guard looks for ${PERSON_FIRST_CLAUSE}. ` +
+      "The measured failure it protects against is a status question answered with a farm report, and the phrasing " +
+      "moved out from under it.",
   );
-  const headings = [...directive.matchAll(SECTION_HEADING)].map((match) => ({ at: match.index ?? 0, text: match[0] }));
-  const [, firstLater] = headings;
-  assert.ok(firstLater !== undefined, "the directive's sections are what this order is measured against");
-  assert.ok(
-    personAt < firstLater.at,
-    `a later section (${firstLater.text} at ${firstLater.at}) now opens before the clause that answers ` +
-      `the player (at ${personAt}); that is the order that produced the report.`,
+  // The card's own sections, in card order: the first is the one that carries the person clause, so a new section that
+  // drifts in front of it changes this list.
+  assert.deepEqual(
+    [...directive.matchAll(SECTION_HEADING)].map((match) => match[0]),
+    ["【角色发声与台词质感（Character Voice）】", "【不当对讲机，不报进度】"],
   );
 });
 

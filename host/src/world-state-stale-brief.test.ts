@@ -52,25 +52,38 @@ const STALE = "world_state_stale:";
 
 test("a block older than the bound carries the stale token verbatim, and a fresh one does not", () => {
   const ages = Array.from({ length: 50 }, (_, index) => index + 1);
-  assert.ok(ages.length > 0, "examined 0 ages - a check whose population is empty agrees with itself");
-  for (const ageTurns of ages) {
-    const text = composeWorldState({
+  const blocks = ages.map((ageTurns) => ({
+    ageTurns,
+    text: composeWorldState({
       snapshot: STUCK_READING,
       revision: 352,
       ageTurns,
       ageMs: 0,
       contentAgeMs: ageTurns * 30_000,
-    });
-    if (ageTurns < WORLD_STATE_STALE_TURNS) {
-      assert.ok(!text.includes(STALE), `stale token before the bound: age ${String(ageTurns)}`);
-      continue;
-    }
-    const expected = worldStateStaleCode({ ageTurns, revision: 352, contentAgeMs: ageTurns * 30_000 });
-    assert.ok(
-      text.includes(expected),
-      `a block ${String(ageTurns)} turns old must carry ${expected} - it is the one number that says the world block is a memory`,
-    );
-  }
+    }),
+  }));
+  // The exact ages that carry the token: every age at or past the bound, and none before it. A block that lost its
+  // token, or one that carried it early, changes this list by name. The population is stated first, because two empty
+  // lists agree with each other.
+  assert.notEqual(blocks.length, 0, "examined 0 block ages - a check whose population is empty agrees with itself");
+  assert.deepEqual(
+    blocks.filter((block) => block.text.includes(STALE)).map((block) => block.ageTurns),
+    blocks.filter((block) => block.ageTurns >= WORLD_STATE_STALE_TURNS).map((block) => block.ageTurns),
+  );
+  // And each of those states its own age, revision and content age, not a bare marker.
+  assert.deepEqual(
+    blocks
+      .filter((block) => block.ageTurns >= WORLD_STATE_STALE_TURNS)
+      .filter(
+        (block) =>
+          !block.text.includes(
+            worldStateStaleCode({ ageTurns: block.ageTurns, revision: 352, contentAgeMs: block.ageTurns * 30_000 }),
+          ),
+      )
+      .map((block) => block.ageTurns),
+    [],
+    "blocks past the bound that carry no token naming their own reading",
+  );
   console.log(`stale gate: examined ${String(ages.length)} block ages; bound ${String(WORLD_STATE_STALE_TURNS)} turns`);
 });
 
@@ -89,8 +102,13 @@ test("the token names the reading it invalidates, so two stale blocks are not th
     ageMs: 0,
     contentAgeMs: 1_500_000,
   });
-  assert.ok(older.includes("world_state_stale:48;352;1500000"), older);
-  assert.ok(newer.includes("world_state_stale:48;400;1500000"), newer);
+  // The token each block prints, whole: the same marker over two readings would be one statement about two different
+  // memories.
+  const tokenOf = (text: string) => /world_state_stale:\d+;\d+;\d+/u.exec(text)?.[0] ?? null;
+  assert.deepEqual(
+    { older: tokenOf(older), newer: tokenOf(newer) },
+    { older: "world_state_stale:48;352;1500000", newer: "world_state_stale:48;400;1500000" },
+  );
 });
 
 test("a delivered turn carries the stale token in the block, not only in prose", async () => {

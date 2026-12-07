@@ -88,10 +88,17 @@ test("bounds public output at 64 KiB without splitting UTF-8", async () => {
     args: childScript("process.stdout.write('😀'.repeat(100000)); process.stderr.write('界'.repeat(100000));"),
     timeoutMs: 5000,
   });
-  assert.ok(Buffer.byteLength(result.stdout, "utf8") <= 64 * 1024);
-  assert.ok(Buffer.byteLength(result.stderr, "utf8") <= 64 * 1024);
-  assert.ok(Buffer.byteLength(result.output, "utf8") <= 64 * 1024);
-  assert.ok(!result.output.endsWith("\uFFFD"));
+  assert.deepEqual(
+    {
+      stdout: Buffer.byteLength(result.stdout, "utf8"),
+      stderr: Buffer.byteLength(result.stderr, "utf8"),
+      output: Buffer.byteLength(result.output, "utf8"),
+    },
+    // The bytes each stream keeps, not just that they are inside the bound: the generic capture fills its whole 64 KiB,
+    // and stdout stops two bytes short because the four-byte emoji straddling the limit is dropped rather than split.
+    { stdout: 65_534, stderr: 65_536, output: 65_536 },
+  );
+  assert.equal(result.output.endsWith("\uFFFD"), false);
 });
 
 test("keeps the tail, because the summary node prints LAST is what the suite counts", async () => {
@@ -525,8 +532,12 @@ test("bounds stderr independently while preserving UTF-8", async () => {
     },
   });
   const outcome = await runControlChild(child);
-  assert.ok(Buffer.byteLength(outcome.stderr, "utf8") <= 64 * 1024);
-  assert.ok(!outcome.stderr.endsWith("\uFFFD"));
+  // The capture fills its whole 64 KiB and the last character it keeps is whole: the middle marker is what the
+  // arithmetic spends, and the byte count is the reading that shows the tail was kept rather than the head alone.
+  assert.deepEqual(
+    { stderr: Buffer.byteLength(outcome.stderr, "utf8"), endsWithReplacement: outcome.stderr.endsWith("\uFFFD") },
+    { stderr: 64 * 1024, endsWithReplacement: false },
+  );
 });
 
 test("passes caller-selected termination policy to injected cleanup", async () => {

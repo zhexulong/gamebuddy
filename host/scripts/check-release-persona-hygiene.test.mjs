@@ -683,9 +683,19 @@ test("a dangling declared link fails the gate rather than being dropped", async 
   let fileLink = true;
   try {
     await symlink(path.join(root, "absent-portrait.png"), path.join(root, "portrait-0123abcd.png"), "file");
-  } catch {
+  } catch (error) {
+    // Only the platform's refusal to create file links may stand this half down: a different code is a broken
+    // fixture, and reading it as "this machine cannot make links" would leave the refusal unverified and pass.
+    assert.ok(
+      error.code === "EPERM" || error.code === "EACCES",
+      `file symlink fixture failed with ${String(error.code)}: ${String(error.message)}`,
+    );
     fileLink = false;
   }
+  if (!fileLink)
+    t.diagnostic(
+      "not_measured: this machine refuses file symlinks, so only the directory-link half of the dangling-link refusal is verified",
+    );
   if (fileLink) {
     await declareArtifactFiles(root, ["index.html", "portrait-0123abcd.png"]);
     await assert.rejects(

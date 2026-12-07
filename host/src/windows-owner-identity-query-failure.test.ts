@@ -43,12 +43,8 @@ test("the classifier never throws, whatever it is handed", () => {
       throw new Error("no");
     },
   };
-  // A getter that throws must not turn "describe the failure" into a second failure.
-  assert.doesNotThrow(() => {
-    try {
-      describeOwnerIdentityQueryFailure(hostile);
-    } catch {
-      // Reporting the cause must never be less reliable than the failure it reports: swallow and fall back.
-    }
-  });
+  // A getter that throws must not turn "describe the failure" into a second failure. The token is `unknown` because
+  // the classifier could read no code to name, and asserting the token is what fails on the throw: a `doesNotThrow`
+  // around a swallow passed whether the classifier degraded or threw.
+  assert.equal(describeOwnerIdentityQueryFailure(hostile), "unknown");
 });

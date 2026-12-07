@@ -21,8 +21,9 @@ test("a parameter list the formatter broke after the parenthesis, the commas and
     "    produceAuthorization: TypedPrivateGameAuthorizationProducer,",
     "  ) {",
   ].join("\n");
-  assert.ok(
-    collapseWhitespace(broken).includes(ONE_LINE),
+  assert.equal(
+    collapseWhitespace(broken),
+    ONE_LINE,
     "the signature's shape must be the one-line spelling, trailing comma and line breaks gone",
   );
 });
@@ -39,7 +40,11 @@ test("the shape of a statement does not depend on the width it was formatted at"
 
 test("a string literal keeps the whitespace it really holds, so a pattern over its text still means something", () => {
   const source = 'const a = "two  spaces";\nconst b = 1;';
-  assert.ok(collapseWhitespace(source).includes('"two  spaces"'), "data inside a literal is not layout");
+  assert.equal(
+    collapseWhitespace(source),
+    'const a = "two  spaces"; const b = 1;',
+    "data inside a literal is not layout",
+  );
 });
 
 test("an apostrophe in a comment does not open a literal and swallow the code after it", () => {

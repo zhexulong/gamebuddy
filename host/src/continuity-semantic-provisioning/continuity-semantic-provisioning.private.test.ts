@@ -40,7 +40,7 @@ const DATABASE = "gamebuddy-continuity-v1.sqlite";
  */
 test("the authority fingerprint covers a committed write that leaves the main database file identical", () => {
   const root = canonicalTestRootSync("s3-fingerprint-wal-");
-  try {
+  withCleanup(root, () => {
     const fresh = provisionFreshProductionContinuity(input(root));
     fresh.close();
     const authorityRoot = join(root, AUTHORITY);
@@ -77,13 +77,7 @@ test("the authority fingerprint covers a committed write that leaves the main da
     } finally {
       db.close();
     }
-  } finally {
-    try {
-      rmSync(root, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
-    } catch {
-      /* best effort */
-    }
-  }
+  });
 });
 
 /**
@@ -100,7 +94,7 @@ test("the authority fingerprint covers a committed write that leaves the main da
  */
 test("a read-only open leaves only the database's own family in the authority root", () => {
   const root = canonicalTestRootSync("s3-readonly-family-");
-  try {
+  withCleanup(root, () => {
     const fresh = provisionFreshProductionContinuity(input(root));
     fresh.close();
     const authorityRoot = join(root, AUTHORITY);
@@ -127,17 +121,11 @@ test("a read-only open leaves only the database's own family in the authority ro
     // And the root still opens as known, which is the property a player's next launch depends on.
     const reopened = openKnownProductionContinuity(input(root));
     reopened.close();
-  } finally {
-    try {
-      rmSync(root, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
-    } catch {
-      /* best effort */
-    }
-  }
+  });
 });
 test("production provisioning is fresh-only and malformed store is byte-preserved", () => {
   const root = canonicalTestRootSync("s3-provision-");
-  try {
+  withCleanup(root, () => {
     const fresh = provisionFreshProductionContinuity(input(root));
     assert.equal(fresh.schemaVersion, PRODUCTION_CONTINUITY_STORE_SCHEMA_VERSION);
     fresh.close();
@@ -147,34 +135,22 @@ test("production provisioning is fresh-only and malformed store is byte-preserve
     const poisoned = readFileSync(path);
     assert.throws(() => openKnownProductionContinuity(input(root)));
     assert.deepEqual(readFileSync(path), poisoned);
-  } finally {
-    try {
-      rmSync(root, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
-    } catch {
-      /* SQLite handle cleanup is best effort on Windows */
-    }
-  }
+  });
 });
 
 test("provision close is terminal at the public store boundary", () => {
   const root = canonicalTestRootSync("s3-close-terminal-");
-  try {
+  withCleanup(root, () => {
     const fresh = provisionFreshProductionContinuity(input(root));
     fresh.close();
     assert.throws(() => fresh.store.readChatCatalog(), /production_store_already_closed/);
     assert.throws(() => fresh.close(), /production_store_already_closed/);
-  } finally {
-    try {
-      rmSync(root, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
-    } catch {
-      /* best effort */
-    }
-  }
+  });
 });
 
 test("fresh authority writes the exact v46 fresh-only schema and v21 marker pair", () => {
   const root = canonicalTestRootSync("s3-marker-exact-");
-  try {
+  withCleanup(root, () => {
     const fresh = provisionFreshProductionContinuity(input(root));
     const expectedStoreId = fresh.storeId;
     fresh.close();
@@ -202,13 +178,7 @@ test("fresh authority writes the exact v46 fresh-only schema and v21 marker pair
     } finally {
       reopened.close();
     }
-  } finally {
-    try {
-      rmSync(root, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
-    } catch {
-      /* best effort */
-    }
-  }
+  });
 });
 
 test("historical fresh marker pairs through v44/v21 are rejected byte-preserving", () => {
@@ -246,7 +216,7 @@ test("historical fresh marker pairs through v44/v21 are rejected byte-preserving
     { version: 21, schemaVersion: 44 },
   ]) {
     const root = canonicalTestRootSync("s3-marker-");
-    try {
+    withCleanup(root, () => {
       const fresh = provisionFreshProductionContinuity(input(root));
       fresh.close();
       const markerPath = join(root, ".gamebuddy-semantic-continuity-v1", "production-authority-marker.json");
@@ -269,13 +239,7 @@ test("historical fresh marker pairs through v44/v21 are rejected byte-preserving
       assert.throws(() => openKnownProductionContinuity(input(root)));
       assert.deepEqual(readFileSync(markerPath), before);
       assert.deepEqual(readFileSync(databasePath), databaseBefore);
-    } finally {
-      try {
-        rmSync(root, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
-      } catch {
-        /* best effort */
-      }
-    }
+    });
   }
 });
 
@@ -293,7 +257,7 @@ test("fresh authority marker rejects every mutated field without rewriting marke
   ];
   for (const { field, value } of fields) {
     const root = canonicalTestRootSync("s3-marker-field-");
-    try {
+    withCleanup(root, () => {
       const fresh = provisionFreshProductionContinuity(input(root));
       fresh.close();
       const markerPath = join(root, ".gamebuddy-semantic-continuity-v1", "production-authority-marker.json"),
@@ -303,19 +267,13 @@ test("fresh authority marker rejects every mutated field without rewriting marke
       const before = readFileSync(markerPath);
       assert.throws(() => openKnownProductionContinuity(input(root)), `mutated ${field} accepted`);
       assert.deepEqual(readFileSync(markerPath), before, `${field} marker was rewritten`);
-    } finally {
-      try {
-        rmSync(root, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
-      } catch {
-        /* best effort */
-      }
-    }
+    });
   }
 });
 
 test("an interrupted first run is recovered by the next fresh provision", () => {
   const root = canonicalTestRootSync("s3-interrupted-fresh-");
-  try {
+  withCleanup(root, () => {
     const authority = join(root, ".gamebuddy-semantic-continuity-v1"),
       databasePath = join(authority, "gamebuddy-continuity-v1.sqlite"),
       markerPath = join(authority, "production-authority-marker.json");
@@ -352,18 +310,12 @@ test("an interrupted first run is recovered by the next fresh provision", () => 
         reopened.close();
       }
     }
-  } finally {
-    try {
-      rmSync(root, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
-    } catch {
-      /* SQLite handle cleanup is best effort on Windows */
-    }
-  }
+  });
 });
 
 test("a fresh provision refuses every leftover authority it cannot prove incomplete", () => {
   const root = canonicalTestRootSync("s3-not-incomplete-");
-  try {
+  withCleanup(root, () => {
     const authority = join(root, ".gamebuddy-semantic-continuity-v1"),
       databasePath = join(authority, "gamebuddy-continuity-v1.sqlite"),
       markerPath = join(authority, "production-authority-marker.json");
@@ -383,18 +335,12 @@ test("a fresh provision refuses every leftover authority it cannot prove incompl
     assert.throws(() => provisionFreshProductionContinuity(input(root)), /production_authority_artifact_present/);
     assert.deepEqual(readFileSync(markerPath), markerBefore);
     assert.deepEqual(readFileSync(databasePath), databaseBefore);
-  } finally {
-    try {
-      rmSync(root, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
-    } catch {
-      /* best effort */
-    }
-  }
+  });
 });
 
 test("a known mount refuses a missing or leftover authority and deletes nothing", () => {
   const root = canonicalTestRootSync("s3-known-refuses-");
-  try {
+  withCleanup(root, () => {
     const authority = join(root, ".gamebuddy-semantic-continuity-v1"),
       databasePath = join(authority, "gamebuddy-continuity-v1.sqlite");
     // A genuinely lost authority stays fail-closed: known never provisions.
@@ -409,13 +355,7 @@ test("a known mount refuses a missing or leftover authority and deletes nothing"
     assert.equal(readFileSync(databasePath, "utf8"), "interrupted-first-run");
     const recovered = provisionFreshProductionContinuity(input(root));
     recovered.close();
-  } finally {
-    try {
-      rmSync(root, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
-    } catch {
-      /* best effort */
-    }
-  }
+  });
 });
 
 /**
@@ -446,16 +386,27 @@ function interruptedFirstRunRoot(prefix: string): string {
   return root;
 }
 
+/**
+ * Runs a case over its own root, then removes the root and asserts it is gone.
+ *
+ * The removal is not swallowed: a root that survives leaves the next case a directory of authority bytes to be
+ * admitted over, and `maxRetries` already absorbs the Windows handle release the swallow was written for. The body's
+ * own failure is rethrown rather than replaced, so a red case keeps the reading it was written to make.
+ */
 function withCleanup(root: string, body: () => void): void {
+  let bodyFailure: unknown;
   try {
     body();
-  } finally {
-    try {
-      rmSync(root, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
-    } catch {
-      /* SQLite handle cleanup is best effort on Windows */
-    }
+  } catch (error) {
+    bodyFailure = error;
   }
+  try {
+    rmSync(root, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
+  } catch (error) {
+    if (bodyFailure === undefined) throw error;
+  }
+  if (bodyFailure !== undefined) throw bodyFailure;
+  assert.equal(existsSync(root), false, `test_root_survived_cleanup: ${root}`);
 }
 
 test("an interrupted first run this installation staged is provisioned, because opening it is the dead end", () => {
@@ -484,7 +435,7 @@ test("an interrupted first run this installation staged is provisioned, because 
 
 test("a complete authority beside a spent staging marker is opened and not one byte is removed", () => {
   const root = canonicalTestRootSync("mount-complete-ghost-");
-  try {
+  withCleanup(root, () => {
     const fresh = provisionFreshProductionContinuity(input(root));
     fresh.close();
     // A launch that died between its Host's acknowledgement and its own clear leaves exactly this.
@@ -503,13 +454,7 @@ test("a complete authority beside a spent staging marker is opened and not one b
       before,
       "opening a complete authority changed its directory: the durable authority is not the mount mode's to touch",
     );
-  } finally {
-    try {
-      rmSync(root, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
-    } catch {
-      /* best effort */
-    }
-  }
+  });
 });
 
 test("an unfinished root no record attributes is opened so the Host refuses by name and deletes nothing", () => {

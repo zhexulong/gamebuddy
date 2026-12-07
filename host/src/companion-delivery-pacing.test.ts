@@ -19,19 +19,33 @@ import {
 const GAME_TYPING = GAME_DELIVERY_PACING.typing!;
 
 test("a long remark is made to wait longer than a short one", () => {
-  const short = typingDurationMs("好", GAME_TYPING);
-  const long = typingDurationMs("我把东边那片地翻完了，现在去收花椰菜。", GAME_TYPING);
-  assert.ok(long > short * 4, `long=${long} short=${short}`);
+  // The two durations the pace computes, not just their order: 300ms of enter key plus 300ms a Chinese character and
+  // 150ms for the full stop, so a seventeen-character remark waits 5 700ms where a lone sound waits 1 200ms.
+  assert.deepEqual(
+    {
+      short: typingDurationMs("好", GAME_TYPING),
+      long: typingDurationMs("我把东边那片地翻完了，现在去收花椰菜。", GAME_TYPING),
+    },
+    { short: 1_200, long: 5_700 },
+  );
 });
 
 test("a single character waits more than a two-character word at the same pace", () => {
-  const one = typingDurationMs("嗯", GAME_TYPING);
-  const two = typingDurationMs("嗯嗯", GAME_TYPING);
-  assert.ok(one > two, `one=${one} two=${two}`);
+  // One Chinese character is the measured "considered answer" case: 300 x singleCharacterFactor + 300 of enter key.
+  // Two characters are the ordinary per-character sum, so the factor is the whole difference between the two.
+  assert.deepEqual(
+    { one: typingDurationMs("嗯", GAME_TYPING), two: typingDurationMs("嗯嗯", GAME_TYPING) },
+    { one: 1_200, two: 900 },
+  );
 });
 
 test("a Chinese character costs more than a latin one", () => {
-  assert.ok(typingDurationMs("好", GAME_TYPING) > typingDurationMs("ab", GAME_TYPING));
+  // "ab" is two latin characters, so it costs 300 of enter key plus 150 twice, and a single Chinese character costs
+  // the single-character price above.
+  assert.deepEqual(
+    { chinese: typingDurationMs("好", GAME_TYPING), latin: typingDurationMs("ab", GAME_TYPING) },
+    { chinese: 1_200, latin: 600 },
+  );
 });
 
 test("the same text at the same pace always waits the same time", () => {
@@ -52,15 +66,21 @@ test("a reaction is a sound, never a claim about the world", () => {
   const claims = ["好", "完成", "搞定", "行了", "收到", "done", "ok", "okay", "finished"];
   const reaction = GAME_DELIVERY_PACING.reaction!;
   for (const locale of Object.keys(reaction.byLanguage)) {
+    const vocabulary = reaction.byLanguage[locale]!;
+    const selected = new Set<string>();
     for (let seed = 0; seed < 64; seed += 1) {
       const sound = selectReactionSound(`turn-${seed}`, locale, reaction);
       if (sound === null) continue;
+      selected.add(sound);
       for (const claim of claims)
         assert.ok(
           !sound.toLowerCase().includes(claim.toLowerCase()),
           `reaction ${JSON.stringify(sound)} in ${locale} contains the claim ${JSON.stringify(claim)}`,
         );
     }
+    // The selections are the declared vocabulary and nothing else, every entry of it: a selection that invented a
+    // word, or one that could never reach a word, fails here rather than passing the substring checks above.
+    assert.deepEqual([...selected].sort(), [...vocabulary].sort(), `reaction selections in ${locale}`);
   }
 });
 

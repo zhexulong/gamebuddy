@@ -19,6 +19,7 @@ import {
   formatGameWeather,
   type GameEnvironmentFactsSource,
   MAX_GAME_ENVIRONMENT_FACTS_BYTES,
+  NPC_MARKER_WORDS,
   renderGameEnvironmentFactsObservation,
 } from "./game-world-vocabulary.js";
 import { reloadMagicContextInRuntimeRoot, resolveRuntimePaths } from "./runtime-core.internal.js";
@@ -366,13 +367,16 @@ test("formatGameEnvironmentFacts carries the actor's own tile and the tool she i
     toolSlots: [{ slot: 2, label: "(T)Hoe", upgradeLevel: 2, category: "hoe" }],
   };
 
-  const en = formatGameEnvironmentFacts(source, false);
-  assert.ok(en.includes("tile: (64, 15)"), `the English line must name her tile: ${en}`);
-  assert.ok(en.includes("holding: hoe (+2)"), `the English line must name the held tool and its upgrade: ${en}`);
-
-  const zh = formatGameEnvironmentFacts(source, true);
-  assert.ok(zh.includes("脚下: (64, 15)"), `the Chinese line must name her tile: ${zh}`);
-  assert.ok(zh.includes("手持: 锄头（+2）"), `the Chinese line must name the held tool and its upgrade: ${zh}`);
+  // Both lines whole, member by member: the fact she speaks from is a fixed list of statements, and a member that
+  // arrives with the right prefix but the wrong value (`tile: (64, 1)`) passes every `includes` check there was.
+  assert.equal(
+    formatGameEnvironmentFacts(source, false),
+    "9:00 AM；Year 1, Day 19 of Spring；weather: sunny；location: Farm；tile: (64, 15)；holding: hoe (+2)；stamina: 270",
+  );
+  assert.equal(
+    formatGameEnvironmentFacts(source, true),
+    "09:00（上午）；1年第19天 春季；天气：晴天；位置: 农场；脚下: (64, 15)；手持: 锄头（+2）；体力: 270",
+  );
 });
 
 /**
@@ -613,22 +617,21 @@ test("formatGameEnvironmentFacts prints the marker over a villager's head, and s
       zh,
     );
 
-  assert.ok(line("quest", true).includes("皮埃尔[委托]"), `the quest marker names itself: ${line("quest", true)}`);
-  assert.ok(
-    line("special_order", true).includes("皮埃尔[订单]"),
-    `the special order marker names itself: ${line("special_order", true)}`,
-  );
-  assert.ok(
-    line("dialogue", true).includes("皮埃尔[有话]"),
-    `the dialogue marker names itself: ${line("dialogue", true)}`,
-  );
+  // Each marker prints exactly its own word beside the name, taken from the table that owns the words - so a line that
+  // printed the wrong marker for a villager fails, where an `includes` for one token could not tell the difference - and
+  // `none` prints no bracket at all rather than a word for the absence.
+  const printedMarker = (marker: "quest" | "special_order" | "dialogue" | "none"): string | null =>
+    /皮埃尔\[([^\]]*)\]/u.exec(line(marker, true))?.[1] ?? null;
+  assert.deepEqual((["quest", "special_order", "dialogue", "none"] as const).map(printedMarker), [
+    NPC_MARKER_WORDS.quest,
+    NPC_MARKER_WORDS.special_order,
+    NPC_MARKER_WORDS.dialogue,
+    null,
+  ]);
   const none = line("none", true);
-  assert.ok(none.includes("皮埃尔"), `a villager with no marker is still named: ${none}`);
-  assert.ok(!none.includes("["), `and nothing is printed beside the name: ${none}`);
-  assert.ok(
-    line("quest", false).includes("Pierre[quest]"),
-    `the English line carries the wire's own word: ${line("quest", false)}`,
-  );
+  assert.equal(none.includes("皮埃尔"), true, `a villager with no marker is still named: ${none}`);
+  assert.equal(none.includes("["), false, `and nothing is printed beside the name: ${none}`);
+  assert.equal(/Pierre\[([^\]]*)\]/u.exec(line("quest", false))?.[1], "quest");
 });
 
 /**
@@ -1364,13 +1367,21 @@ test("a carried tool's own upgrade level reaches the world block, and the one in
     zh.includes("其余工具: 斧头（+1）、洒水壶（+3）、挤奶桶（不可升级）"),
     `every other carried tool states its level, and a tool that cannot upgrade says so instead of looking basic: ${zh}`,
   );
-  assert.equal((zh.match(/锄头/gu) ?? []).length, 1, `the tool in her hand is stated once, by the fact that owns it: ${zh}`);
+  assert.equal(
+    (zh.match(/锄头/gu) ?? []).length,
+    1,
+    `the tool in her hand is stated once, by the fact that owns it: ${zh}`,
+  );
   assert.equal(zh.includes("(T)"), false, `and no line hands her a native item id to say: ${zh}`);
 
   // The same numbers, in the block the model actually reads: `composeWorldState` prints this line as the paragraph's
   // environment half, so a fact added to the line is a fact added to a turn.
   const state = composeWorldState({ snapshot, revision: 31, ageTurns: 0, ageMs: 0, contentAgeMs: 0 });
-  assert.match(state, /其余工具: 斧头（\+1）、洒水壶（\+3）、挤奶桶（不可升级）/u, `the world block carries it: ${state}`);
+  assert.match(
+    state,
+    /其余工具: 斧头（\+1）、洒水壶（\+3）、挤奶桶（不可升级）/u,
+    `the world block carries it: ${state}`,
+  );
 
   const en = formatGameEnvironmentFacts(snapshot, false);
   assert.ok(
