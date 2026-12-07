@@ -472,6 +472,47 @@ export const GATES_WITH_FALSIFIER = Object.freeze([
 
 export const GATES_WITHOUT_FALSIFIER = Object.freeze([
   {
+    gate: "check-config-field-classification.mjs",
+    reason:
+      "prints its reading as lines plus one \`{gate, status, examined, findings}\` record rather than a \`checks[]\` report," +
+      " so the falsifier is named: gates/product/check-config-field-classification.test.mjs builds a COPY of the tree and" +
+      " applies one edit per rule - an unclassified \`ModConfig\` property, a table row whose field is gone, a" +
+      " \`runtime_binding\` added to the settings command, a probe defaulting ON, a probe named by the production" +
+      " composer, an uninjected deployment field, a field dropped from the panel, and a \`within_seconds\` claim the" +
+      " frame does not carry - and reads back \`config_field_unclassified\`, \`config_field_stale\`," +
+      " \`runtime_binding_on_player_surface\`, \`fixture_only_default_open\`, \`fixture_only_read_by_production\`," +
+      " \`deployment_only_not_injected\`, \`player_setting_missing_in_panel\` and" +
+      " \`within_seconds_without_a_live_carrier\` by name",
+  },
+  {
+    gate: "check-policy-literal-ownership.mjs",
+    reason:
+      "prints one record rather than a \`checks[]\` report. Its falsifier is gates/arch/check-policy-literal-ownership.test.mjs," +
+      " which builds real source trees: an unanchored \`const REQUEST_TIMEOUT_MS = 12345\` and an unanchored" +
+      " \`maxChars: 80\` are \`policy_literal_unowned:<file>::<name>=<value>\`, an anchor comment naming a file that" +
+      " does not exist is still unowned, the same literal WITH a real anchor is clean, a baseline row whose literal" +
+      " disappeared is \`policy_literal_baseline_stale\`, and an empty tree exits 2",
+  },
+  {
+    gate: "check-maintained-test-coverage.mjs",
+    reason:
+      "prints \`maintained test files examined N · covered M · orphans K · ledger L\` beside one record rather than a" +
+      " \`checks[]\` report. Its falsifier is gates/meta/check-maintained-test-coverage.test.mjs, whose fixtures are" +
+      " real trees: a test file no manifest names is \`test_file_orphan\`, a script that names it covers it, a" +
+      " workspace-relative spelling counts, a directory GLOB covers its files while the bare word does not, the project" +
+      " rule reaches a file inside a named project, a Host test importing \`bun:test\` or a \`.ts\` suffix is named," +
+      " and an empty tree exits 2",
+  },
+  {
+    gate: "check-csharp-test-substance.mjs",
+    reason:
+      "prints \`csharp test files examined N · test methods M · unreadable U\` beside one record rather than a" +
+      " \`checks[]\` report. Its falsifier builds C# test files beside the tree and reads the code back:" +
+      " \`csharp_test_asserts_nothing\`, \`csharp_test_vacuous_assertion\` (a bare \`NotBeNull\`/\`NotBeEmpty\`)," +
+      " \`csharp_test_bare_catch\` (a \`catch\` that asserts nothing about the failure), and" +
+      " \`csharp_test_silent_early_return\` (an \`if (…) return;\` before any assertion), each named with its file and method",
+  },
+  {
     gate: "check-state-machine-clocks.mjs",
     reason:
       "prints one `{gate, status, examined, findings}` record rather than a `{gate, checks[]}` report, so its falsifier" +

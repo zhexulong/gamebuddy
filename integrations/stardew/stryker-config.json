@@ -1,0 +1,26 @@
+{
+  "stryker-config": {
+    "project": "GameBuddy.Stardew.Core.csproj",
+    "solution": "../../GameBuddy.sln",
+    "mutate": [
+      "src/Core/BuildingContact.cs"
+    ],
+    "test-projects": [
+      "tests/GameBuddy.Stardew.Core.Tests/GameBuddy.Stardew.Core.Tests.csproj"
+    ],
+    "test-case-filter": "FullyQualifiedName~BuildingContactTests",
+    "reporters": [
+      "cleartext",
+      "progress",
+      "json"
+    ],
+    "report-file-name": "stryker-building-contact.json",
+    "thresholds": {
+      "high": 90,
+      "low": 70,
+      "break": 0
+    },
+    "concurrency": 2,
+    "additional-timeout": 60000
+  }
+}

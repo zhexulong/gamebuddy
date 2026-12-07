@@ -1,0 +1,14 @@
+{
+  "actionId": "express_emote",
+  "evidence": {
+    "detail": "emote=happy;native_dispatched=true"
+  },
+  "executionId": "<minted-execution-id>",
+  "origin": {
+    "kind": "standalone"
+  },
+  "reasonCode": "emote_started",
+  "requestId": "receipt_projection_request",
+  "revision": 1,
+  "state": "succeeded"
+}
