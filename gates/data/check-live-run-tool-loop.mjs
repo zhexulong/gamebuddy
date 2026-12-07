@@ -370,6 +370,16 @@ export function readDayReports(runDir) {
         // THE DAY'S OWN SEED ARITHMETIC, because "she ran out of seeds and stayed home" is a fact the report already
         // carries and no gate read: `73b4a9ec` day 1 printed `sown 25 / tilled 60`, `left=0` on both ledgers and
         // `tilled_not_sown:35`, and nothing anywhere asked whether she bought more.
+        //
+        // AND THE TWO COUNTS OUT OF THE SENTENCE BESIDE IT, because `unsown` alone cannot see a day that stopped short of
+        // its own window with seed in the bag. MEASURED `multiplayer-loop-a87fcb34` day 1: `56/60 tiles in the window tilled
+        // and sown (sown 56, tilled 56 …)`, `seed_ledger:(O)472:sown=56;bought=45;left=4` and `tilled_not_sown` ABSENT - the
+        // four missing tiles were never tilled, so every seed gate answered `not_measured` about a day that plainly stopped
+        // four tiles and four seeds short.
+        window: (() => {
+          const match = /(\d+)\/(\d+) tiles in the window/u.exec(String(event.payload?.purpose?.countDetail ?? ""));
+          return match === null ? null : { sown: Number(match[1]), declared: Number(match[2]) };
+        })(),
         unsown: (() => {
           const entry = (event.payload?.purpose?.limitingFactors ?? []).find((factor) =>
             typeof factor === "string" && factor.startsWith("tilled_not_sown:"),
@@ -448,11 +458,27 @@ export function readDayReports(runDir) {
 export function seedStillInHandCheck(reports) {
   const id = "a_day_that_ends_with_seed_in_hand_and_ground_ready";
   if (reports === null) return Object.freeze({ id, status: "not_measured", reading: "no day_report", detail: "no report to ask" });
+  // TWO SHAPES OF "STOPPED WITH SEED IN THE BAG", because they are two readings of one day and a reader acting on them does
+  // different work: ground ALREADY TILLED and never sown (`tilled_not_sown`, the original finding) and a day that stopped short
+  // of its own WINDOW with seed left (`multiplayer-loop-a87fcb34` day 1: 56 of 60, sowed 56, tilled 56, `left=4`) - the second
+  // has no `tilled_not_sown` line at all, so the original population could not see it and answered `not_measured`.
   const relevant = reports.filter(
-    (report) => report.accepted !== true && typeof report.unsown === "number" && report.unsown > 0,
+    (report) =>
+      report.accepted !== true &&
+      ((typeof report.unsown === "number" && report.unsown > 0) ||
+        (report.window !== null &&
+          typeof report.window === "object" &&
+          report.window.sown < report.window.declared &&
+          typeof report.seedLedgersLeftHeld === "number" &&
+          report.seedLedgersLeftHeld > 0)),
   );
   if (relevant.length === 0)
-    return Object.freeze({ id, status: "not_measured", reading: "no day left tilled ground unsown", detail: "no day can be asked" });
+    return Object.freeze({
+      id,
+      status: "not_measured",
+      reading: "no day left tilled ground unsown, and no day stopped short of its window holding seed",
+      detail: "no day can be asked",
+    });
   const holding = relevant.filter((report) => typeof report.seedLedgersLeftHeld === "number" && report.seedLedgersLeftHeld > 0);
   if (holding.length === 0)
     return Object.freeze({
@@ -465,14 +491,21 @@ export function seedStillInHandCheck(reports) {
     id,
     status: "failed",
     reading: holding
-      .map(
-        (report) =>
-          `day ${String(report.dayOf)} · unsown ${String(report.unsown)} · seed still held ${String(report.seedLedgersLeftHeld)} · finalGameTime ${String(report.finalGameTime ?? "?")}`,
-      )
+      .map((report) => {
+        const shortOf =
+          report.window === null || typeof report.window !== "object"
+            ? ""
+            : ` · window ${String(report.window.sown)}/${String(report.window.declared)}`;
+        const unsown = typeof report.unsown === "number" ? ` · unsown ${String(report.unsown)}` : "";
+        return (
+          `day ${String(report.dayOf)}${unsown}${shortOf} · seed still held ${String(report.seedLedgersLeftHeld)}` +
+          ` · finalGameTime ${String(report.finalGameTime ?? "?")}`
+        );
+      })
       .join(" · "),
     detail:
-      "the day ended with seed in the bag and tilled ground nobody planted; the plan that addressed the sowing stopped " +
-      "before the ground did, and nothing re-read the field",
+      "the day ended with seed in the bag and ground still owed to it; the plan that addressed the sowing stopped before the " +
+      "field did, and nothing re-read the field",
   });
 }
 

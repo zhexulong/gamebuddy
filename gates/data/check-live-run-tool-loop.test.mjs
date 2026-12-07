@@ -380,6 +380,37 @@ test("a day whose bag was empty is a supply question, not this gate's", () => {
 });
 
 test("a day with no unsown ground is not measured, and neither is a run without a report", () => {
+  // THE SECOND SHAPE, MEASURED `multiplayer-loop-a87fcb34` day 1: `56/60 tiles in the window tilled and sown`, `sown 56,
+  // tilled 56`, `seed_ledger:(O)472:sown=56;bought=45;left=4` and NO `tilled_not_sown` line - so the original population
+  // answered `not_measured` about a day that stopped four tiles and four seeds short.
+  const stoppedShort = seedStillInHandCheck([
+    Object.freeze({
+      dayOf: 1,
+      accepted: false,
+      unsown: null,
+      window: Object.freeze({ sown: 56, declared: 60 }),
+      seedLedgersLeftHeld: 4,
+      finalGameTime: 2100,
+    }),
+  ]);
+  assert.equal(stoppedShort.status, "failed", "a day that stopped short of its window holding seed is named");
+  assert.match(stoppedShort.reading, /window 56\/60/u);
+  assert.match(stoppedShort.reading, /seed still held 4/u);
+  // AND A FULL WINDOW IS NOT A SHORTFALL, even with seed left in the bag for tomorrow.
+  assert.equal(
+    seedStillInHandCheck([
+      Object.freeze({
+        dayOf: 2,
+        accepted: true,
+        unsown: null,
+        window: Object.freeze({ sown: 60, declared: 60 }),
+        seedLedgersLeftHeld: 4,
+        finalGameTime: 2100,
+      }),
+    ]).status,
+    "not_measured",
+    "a day that met its window is not a seed shortfall",
+  );
   assert.equal(seedStillInHandCheck([Object.freeze({ dayOf: 1, accepted: true, unsown: 0, seedLedgersLeftHeld: 9 })]).status, "not_measured");
   assert.equal(seedStillInHandCheck([Object.freeze({ dayOf: 2, accepted: false, unsown: 0, seedLedgersLeftHeld: 9 })]).status, "not_measured");
   assert.equal(seedStillInHandCheck(null).status, "not_measured");
