@@ -45,6 +45,18 @@
     checks that a fourth site is named. SMAPI ships `0Harmony.dll` beside the game, so the reference is that copy - the
     same assembly the Mod's `EnableHarmony` wires at runtime, not a second version of it.
   -->
+  <!--
+    SMAPI's config reader is Newtonsoft.Json: `Helper.ReadConfig<T>()` deserializes the document through it, so the
+    boundary test that pins "unknown member ignored / name matched case-insensitively / every property binds" must use
+    the same assembly. It is the copy SMAPI ships beside the game, not a second version of it - the same rule the
+    Harmony reference below follows.
+  -->
+  <ItemGroup Condition="Exists('$(GamePath)\smapi-internal\Newtonsoft.Json.dll')">
+    <Reference Include="Newtonsoft.Json">
+      <HintPath>$(GamePath)\smapi-internal\Newtonsoft.Json.dll</HintPath>
+      <Private>false</Private>
+    </Reference>
+  </ItemGroup>
   <ItemGroup Condition="Exists('$(GamePath)\smapi-internal\0Harmony.dll')">
     <Reference Include="0Harmony">
       <HintPath>$(GamePath)\smapi-internal\0Harmony.dll</HintPath>

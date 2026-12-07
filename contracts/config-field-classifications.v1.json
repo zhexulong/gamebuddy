@@ -1,0 +1,245 @@
+{
+  "schema": "gamebuddy-config-field-classifications/v1",
+  "purpose": "The four classes every configuration field belongs to, and nowhere else.",
+  "members": [
+    "player_setting",
+    "runtime_binding",
+    "fixture_only",
+    "deployment_only"
+  ],
+  "outputs": {
+    "host": {
+      "path": "host/src/config-field-classifications.generated.ts",
+      "symbol": "CONFIG_FIELD_CLASSIFICATIONS",
+      "type": "ConfigFieldClassification"
+    },
+    "mjs": {
+      "path": "tools/config-field-classifications.generated.mjs",
+      "symbol": "CONFIG_FIELD_CLASSIFICATIONS"
+    }
+  },
+  "gameSettingsChain": {
+    "schema": "host/src/game-browser-contract/index.ts",
+    "store": "host/src/games/stardew/stardew-player-settings.ts",
+    "panel": "dialogue-web/src/components/GamePlayerSettings.tsx",
+    "runtimeConsumer": "host/src/games/stardew/lifecycle/stardew-private-bootstrap-composer.core.internal.ts",
+    "liveFrame": "host/src/games/stardew/stardew-mod-action-policy-projection.ts",
+    "modPolicyReceiver": "integrations/stardew/ModEntry.cs"
+  },
+  "sources": {
+    "modConfig": "integrations/stardew/ModConfig.cs",
+    "stardewPlayerSettings": "host/src/games/stardew/stardew-player-settings.ts",
+    "playerPreference": "host/src/settings/player-preference-store.ts"
+  },
+  "fields": [
+    {
+      "source": "modConfig",
+      "name": "EnableLocalBridge",
+      "class": "deployment_only"
+    },
+    {
+      "source": "modConfig",
+      "name": "PipeName",
+      "class": "runtime_binding"
+    },
+    {
+      "source": "modConfig",
+      "name": "BridgeToken",
+      "class": "runtime_binding"
+    },
+    {
+      "source": "modConfig",
+      "name": "SaveId",
+      "class": "runtime_binding"
+    },
+    {
+      "source": "modConfig",
+      "name": "WorldId",
+      "class": "runtime_binding"
+    },
+    {
+      "source": "modConfig",
+      "name": "PlayerId",
+      "class": "runtime_binding"
+    },
+    {
+      "source": "modConfig",
+      "name": "CompanionId",
+      "class": "runtime_binding"
+    },
+    {
+      "source": "modConfig",
+      "name": "HostFarmhandProvisioning",
+      "class": "deployment_only"
+    },
+    {
+      "source": "modConfig",
+      "name": "WorldCreation",
+      "class": "deployment_only"
+    },
+    {
+      "source": "modConfig",
+      "name": "FarmhandProvisioner",
+      "class": "deployment_only"
+    },
+    {
+      "source": "modConfig",
+      "name": "WindowMode",
+      "class": "player_setting",
+      "domain": "game_settings"
+    },
+    {
+      "source": "modConfig",
+      "name": "PresentationLocale",
+      "class": "player_setting",
+      "domain": "language"
+    },
+    {
+      "source": "modConfig",
+      "name": "AdvanceDayMinimumOnlineFarmers",
+      "class": "player_setting",
+      "domain": "game_settings"
+    },
+    {
+      "source": "modConfig",
+      "name": "DeniedActions",
+      "class": "player_setting",
+      "domain": "game_settings"
+    },
+    {
+      "source": "modConfig",
+      "name": "DeniedActionFamilies",
+      "class": "player_setting",
+      "domain": "game_settings"
+    },
+    {
+      "source": "modConfig",
+      "name": "NativeLocalPlayerFixture",
+      "class": "fixture_only"
+    },
+    {
+      "source": "modConfig",
+      "name": "FarmhandProvisioningProbe",
+      "class": "fixture_only"
+    },
+    {
+      "source": "modConfig",
+      "name": "SleepModalProbe",
+      "class": "fixture_only"
+    },
+    {
+      "source": "modConfig",
+      "name": "SleepLifecycle",
+      "class": "fixture_only"
+    },
+    {
+      "source": "modConfig",
+      "name": "HostAutomation",
+      "class": "fixture_only"
+    },
+    {
+      "source": "modConfig",
+      "name": "ExperimentalActions",
+      "class": "fixture_only"
+    },
+    {
+      "source": "stardewPlayerSettings",
+      "name": "revision",
+      "class": "runtime_binding"
+    },
+    {
+      "source": "stardewPlayerSettings",
+      "name": "windowMode",
+      "class": "player_setting",
+      "domain": "game_settings"
+    },
+    {
+      "source": "stardewPlayerSettings",
+      "name": "advanceDayMinimumOnlineFarmers",
+      "class": "player_setting",
+      "domain": "game_settings"
+    },
+    {
+      "source": "stardewPlayerSettings",
+      "name": "deniedActionFamilies",
+      "class": "player_setting",
+      "domain": "game_settings"
+    },
+    {
+      "source": "stardewPlayerSettings",
+      "name": "deniedActions",
+      "class": "player_setting",
+      "domain": "game_settings"
+    },
+    {
+      "source": "playerPreference",
+      "name": "revision",
+      "class": "runtime_binding"
+    },
+    {
+      "source": "playerPreference",
+      "name": "locale",
+      "class": "player_setting",
+      "domain": "language"
+    },
+    {
+      "source": "playerPreference",
+      "name": "disclosureVersion",
+      "class": "player_setting",
+      "domain": "voice"
+    },
+    {
+      "source": "playerPreference",
+      "name": "consent",
+      "class": "player_setting",
+      "domain": "voice"
+    },
+    {
+      "source": "playerPreference",
+      "name": "decidedAtMs",
+      "class": "runtime_binding"
+    },
+    {
+      "source": "playerPreference",
+      "name": "outputDevice",
+      "class": "player_setting",
+      "domain": "voice"
+    },
+    {
+      "source": "playerPreference",
+      "name": "persona",
+      "class": "player_setting",
+      "domain": "voice"
+    },
+    {
+      "source": "playerPreference",
+      "name": "paced",
+      "class": "player_setting",
+      "domain": "chat"
+    },
+    {
+      "source": "playerPreference",
+      "name": "gamePromptAddition",
+      "class": "player_setting",
+      "domain": "game_prompt"
+    },
+    {
+      "source": "playerPreference",
+      "name": "appearance",
+      "class": "player_setting",
+      "domain": "appearance"
+    },
+    {
+      "source": "playerPreference",
+      "name": "uiLocale",
+      "class": "player_setting",
+      "domain": "language"
+    },
+    {
+      "source": "playerPreference",
+      "name": "samplingTemperature",
+      "class": "player_setting",
+      "domain": "chat"
+    }
+  ]
+}

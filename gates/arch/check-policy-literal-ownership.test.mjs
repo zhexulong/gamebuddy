@@ -1,0 +1,136 @@
+// red-proof: the four rules are driven on a small tree of real source files - an unanchored policy constant, an
+// unanchored policy property, an anchor comment that names nothing, and the same literal carrying a real anchor.
+import assert from "node:assert/strict";
+import { spawnSync } from "node:child_process";
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { dirname, join, resolve } from "node:path";
+import test from "node:test";
+import { fileURLToPath } from "node:url";
+
+import { evaluatePolicyLiteralOwnership } from "./check-policy-literal-ownership.mjs";
+
+const REPO = resolve(dirname(fileURLToPath(import.meta.url)), "../..");
+const GATE_CLI = join(REPO, "gates", "arch", "check-policy-literal-ownership.mjs");
+
+function createTree(label, files) {
+  const root = mkdtempSync(join(tmpdir(), `policy-literals-${label}-`));
+  for (const [rel, text] of Object.entries(files)) {
+    const dest = join(root, rel);
+    mkdirSync(dirname(dest), { recursive: true });
+    writeFileSync(dest, text);
+  }
+  return root;
+}
+
+async function findingsFor(files) {
+  const root = createTree("case", files);
+  try {
+    const report = await evaluatePolicyLiteralOwnership({ root, baselinePath: join(root, "no-baseline.json") });
+    return report.findings.map((finding) => `${finding.code}:${finding.detail}`);
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+}
+
+test("an unanchored policy constant is a finding, and an empty tree is blocked", async () => {
+  const findings = await findingsFor({
+    "host/src/adapter.ts": "export const REQUEST_TIMEOUT_MS = 12345;\n",
+  });
+  assert.deepEqual(findings, ["policy_literal_unowned:host/src/adapter.ts::REQUEST_TIMEOUT_MS=12345"]);
+});
+
+test("an unanchored policy property is a finding, named by its own value", async () => {
+  const findings = await findingsFor({
+    "host/src/projection.ts": "export const projection = { maxChars: 80 };\n",
+  });
+  assert.deepEqual(findings, ["policy_literal_unowned:host/src/projection.ts::maxChars=80"]);
+});
+
+test("an anchor comment that names nothing is not an anchor", async () => {
+  const findings = await findingsFor({
+    "host/src/adapter.ts": [
+      "// policy-anchor: host/src/does-not-exist.ts",
+      "export const REQUEST_TIMEOUT_MS = 12345;",
+      "",
+    ].join("\n"),
+  });
+  assert.deepEqual(findings, ["policy_literal_unowned:host/src/adapter.ts::REQUEST_TIMEOUT_MS=12345"]);
+});
+
+test("the same literal with a real anchor is owned, and the anchor names the file it read", async () => {
+  const root = createTree("anchored", {
+    "contracts/limits.v1.json": '{\n  "schema": "test/limits"\n}\n',
+    "host/src/adapter.ts": [
+      "// policy-anchor: contracts/limits.v1.json",
+      "export const REQUEST_TIMEOUT_MS = 12345;",
+      "",
+    ].join("\n"),
+  });
+  try {
+    const report = await evaluatePolicyLiteralOwnership({ root, baselinePath: join(root, "no-baseline.json") });
+    assert.deepEqual(report.findings, []);
+    assert.equal(report.examined, 1);
+    assert.equal(report.anchored, 1);
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test("an engine-invariant anchor reaches the declaration below it, and no further up than its reach", async () => {
+  const findings = await findingsFor({
+    "host/src/clock.ts": [
+      "const TICK_INTERVAL_MS = 16;",
+      "// engine-invariant: TICK_INTERVAL_MS - the game runs its update loop at 60 Hz.",
+      "export const STEP_TIMEOUT_MS = 16;",
+      "",
+    ].join("\n"),
+  });
+  // The marker owns the declaration under it and names a symbol this file really declares; the constant ABOVE it is
+  // outside its reach and stays unowned, so the comment cannot quietly cover a number it never discussed.
+  assert.deepEqual(findings, ["policy_literal_unowned:host/src/clock.ts::TICK_INTERVAL_MS=16"]);
+});
+
+test("a record comment above a constant is not an anchor either", async () => {
+  const findings = await findingsFor({
+    "integrations/stardew/Probe.cs": [
+      "internal sealed class Probe",
+      "{",
+      "    /// <summary>The probe gives up after 90 seconds.</summary>",
+      "    internal const int TimeoutSeconds = 90;",
+      "}",
+      "",
+    ].join("\n"),
+  });
+  assert.deepEqual(findings, ["policy_literal_unowned:integrations/stardew/Probe.cs::TimeoutSeconds=90"]);
+});
+
+test("a baseline entry whose literal disappeared is stale rather than silently green", async () => {
+  const root = createTree("stale", { "host/src/adapter.ts": "export const OTHER = 1;\n" });
+  try {
+    const baselinePath = join(root, "baseline.json");
+    writeFileSync(baselinePath, `${JSON.stringify({ recorded: ["host/src/gone.ts::timeoutMs=1"] })}\n`);
+    const report = await evaluatePolicyLiteralOwnership({ root, baselinePath });
+    assert.deepEqual(
+      report.findings.map((finding) => finding.code),
+      ["policy_literal_baseline_stale"],
+    );
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test("the gate CLI passes on the repository tree and blocks an empty one with exit 2", () => {
+  const clean = spawnSync(process.execPath, [GATE_CLI], { encoding: "utf8" });
+  assert.equal(clean.status, 0, clean.stdout + clean.stderr);
+  assert.match(clean.stdout, /policy literals examined [1-9]/u);
+
+  const emptyRoot = mkdtempSync(join(tmpdir(), "policy-literals-empty-"));
+  try {
+    const blocked = spawnSync(process.execPath, [GATE_CLI, "--root", emptyRoot], { encoding: "utf8" });
+    assert.equal(blocked.status, 2);
+    assert.match(blocked.stdout, /policy_literal_ownership_blocked:population_empty/u);
+  } finally {
+    rmSync(emptyRoot, { recursive: true, force: true });
+  }
+});

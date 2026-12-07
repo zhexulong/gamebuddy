@@ -19,6 +19,7 @@
  * spell this guard in their own way (`path.resolve`, `pathToFileURL`, `main()` instead of an exit code) and are NOT one
  * group: only three were identical, and those three are what this function was extracted from.
  */
+import { writeFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { join, resolve } from "node:path";
 import process from "node:process";
@@ -348,4 +349,22 @@ export function blankCommentsAndStrings(source) {
     }
   }
   return chars.join("");
+}
+
+/**
+ * Write a content-keyed, strictly shrinking baseline document: `{ "recorded": [...] }`, deduplicated and sorted.
+ *
+ * Four gates record debt this way - the ignore-strip census, the switch-exhaustiveness census, the policy-literal
+ * ratchet and the gate-input census - and each spelled the same four statements: collect the offending keys, dedupe
+ * through a `Set`, sort, and write the document with two-space indentation. That is not a decision any of them makes
+ * differently, so it is one function instead of a clone group (`tools/check-code-duplication.mjs`: the same block at
+ * three sites, witnessed by its own `return { written, recorded }`).
+ *
+ * The keys are CONTENT, never positions: a baseline keyed on a line number re-records itself the moment a comment moves,
+ * which turns a ratchet into a treadmill. Sorted and deduplicated because two spellings of one finding are one entry.
+ */
+export function writeContentKeyedBaseline(path, entries) {
+  const recorded = [...new Set(entries)].sort();
+  writeFileSync(path, `${JSON.stringify({ recorded }, null, 2)}\n`);
+  return recorded.length;
 }

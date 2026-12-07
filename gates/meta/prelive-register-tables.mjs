@@ -95,7 +95,7 @@ export const EXEMPTIONS = Object.freeze([
     reason:
       "elsewhere: runs on every prelive pass through `pnpm check:world-fact-consumption` and now FAILS by name - every kind the Mod builds a `BridgeWorldFact` with must be rendered into the line the model reads (`fact-brief.ts`) or be able to wake a turn (`event-pump.ts`). MEASURED 2026-12-07 it found two facts published into the void (`crop_field_ledger` from 3018bea5a, `noticed_critter` from 7dbd15c43); both now have branches, so the reading is `examined 6 · consumed 6 · unconsumed 0 · passed`. A kind expression the scan cannot resolve is printed with its line and counted, never dropped",
     runsIn: "pnpm check:world-fact-consumption",
-    },
+  },
 
   {
     path: "gates/stardew/check-stardew-verb-seams.mjs",
@@ -222,6 +222,25 @@ export const EXEMPTIONS = Object.freeze([
       "violations 0. A rung that ran it without --fail would call it green whatever it found, and the contrast/persona " +
       "rungs already read the same dialogue-web sources",
     runsIn: "pnpm check:configuration-surfaces",
+  },
+  {
+    path: "gates/product/check-config-field-classification.mjs",
+    reason:
+      "elsewhere: classifies every field of `ModConfig`, `StardewPlayerSettings` and `PlayerPreference` against " +
+      "`contracts/config-field-classifications.v1.json`, reading a `.cs` through tree-sitter and a `.ts` through the " +
+      "TypeScript AST. Nothing it reads needs a game folder, an install or a build, and it exits 1 on a finding - so a " +
+      "prelive rung would be a second copy of a gate the derived CI gates job already runs · measured HEAD `36b8940c3`: " +
+      "`config fields examined 38 · classified 38 · findings 0`",
+    runsIn: "pnpm check:config-field-classification",
+  },
+  {
+    path: "gates/arch/check-policy-literal-ownership.mjs",
+    reason:
+      "elsewhere: a ratchet over `host/src` and `integrations/stardew` policy literals, with its own recorded baseline " +
+      "(`tools/policy-literal-ownership-baseline.json`). It reads source text only and exits 1 on a new unanchored " +
+      "timeout/budget/retry/cap, so the derived CI gates job is where it runs · measured HEAD `36b8940c3`: " +
+      "`policy literals examined 103 · anchored 0 · recorded debt 102 · findings 0`",
+    runsIn: "pnpm check:policy-literal-ownership",
   },
   {
     path: "gates/product/check-frontend-reads-have-producers.mjs",
