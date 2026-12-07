@@ -481,6 +481,174 @@ test("an aggregate whose members are proven or external is external, and one wit
   }
 });
 
+// A `test:` script that names a POPULATION instead of files is a runner, and the derivation reads literal paths: a glob
+// (`bun test "tools/lib/*.test.mjs"`, 84 suites) and a delegation (`pnpm --filter <package> test`, whose package script
+// spells the glob) both read `unassessed` - "runs no file in this repository" - while running every member of one. The
+// three tests below are the rule and its two boundaries.
+test("a script whose command names a population is judged by the GATE FALSIFIERS it runs, and one with no proof is named", () => {
+  // The member is a gate's own falsifier: `gates/check-one.mjs` is the gate, this is the suite beside it. A library unit
+  // test (`tools/lib/one.test.mjs` beside `tools/lib/one.mjs`) is NOT owed a proof - measured: requiring one of every
+  // member made `test:tools-lib`'s 84 library suites read as 84 findings.
+  const memberFile = "gates/check-one.test.mjs";
+  const root = makeTree(
+    {
+      [memberFile]: 'import assert from "node:assert/strict";\nassert.equal(1, 1);\n',
+      "gates/check-one.mjs": "// a gate script, so the suite beside it is a gate falsifier\n",
+    },
+    { scripts: { "test:libs": 'bun test "gates/*.test.mjs"' } },
+  );
+  try {
+    const reading = auditGateRedProofs({ root });
+    assert.notEqual(statusOf(reading, "test:libs"), "unassessed", "a glob runs the files it expands to");
+    assert.equal(statusOf(reading, "test:libs"), "unproven_via_members");
+    assert.deepEqual(reading.records.find((record) => record.id === "test:libs").memberFiles, [
+      { file: memberFile, owed: true, proven: false },
+    ]);
+    const findings = evaluateAgainst(root, []).findings;
+    assert.deepEqual(codesFor(findings, "test:libs"), ["no_red_proof"]);
+    assert.match(findings.find((finding) => finding.gate === "test:libs").detail, /gates\/check-one\.test\.mjs/u);
+    // The census still partitions with the new verdict: the runner is a gap, and it is not counted twice.
+    assert.equal(
+      reading.proven.length + reading.external.length + reading.gaps.length,
+      reading.population.total,
+      "proven + external + owing must be the population",
+    );
+
+    // The same member WITH a proof: every member proves, so the runner inherits and nothing is named.
+    writeFileSync(
+      join(root, memberFile),
+      `${marker("inject", "an omitted action -> fixture_lane_missing_required_action", memberFile)}export const probe = 0;\n`,
+      "utf8",
+    );
+    const proven = auditGateRedProofs({ root });
+    assert.deepEqual(
+      proven.records.find((record) => record.id === "test:libs").memberFiles,
+      [{ file: memberFile, owed: true, proven: true }],
+      "the member states the proof itself",
+    );
+    assert.equal(statusOf(proven, "test:libs"), "proven");
+    assert.deepEqual(codesFor(evaluateAgainst(root, []).findings, "test:libs"), []);
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test("a population that expands to no file stays unassessed, never a silent pass", () => {
+  const root = makeTree(
+    { "tools/lib/one.test.mjs": "export const probe = 0;\n" },
+    { scripts: { "test:libs": 'bun test "tools/lib/absent/*.test.mjs"' } },
+  );
+  try {
+    const reading = auditGateRedProofs({ root });
+    assert.deepEqual(reading.records.find((record) => record.id === "test:libs").memberFiles, []);
+    assert.equal(statusOf(reading, "test:libs"), "unassessed");
+    assert.deepEqual(codesFor(evaluateAgainst(root, []).findings, "test:libs"), ["gate_unassessed"]);
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test("a script that delegates to a workspace package is read through that package's own script", () => {
+  // The delegated member is a GATE FALSIFIER (`gates/one.test.mjs` beside `gates/one.mjs`), so the package's glob yields a
+  // member that owes a proof. A library unit test in the same glob owes nothing and is not named.
+  const memberFile = "packages/program/gates/one.test.mjs";
+  const root = makeTree(
+    {
+      "packages/program/package.json": JSON.stringify({
+        name: "@gamebuddy/program",
+        scripts: { test: "node --test \"gates/*.test.mjs\"" },
+      }),
+      [memberFile]: "export const probe = 0;\n",
+      "packages/program/gates/one.mjs": "// a gate script, so the suite beside it is a gate falsifier\n",
+    },
+    { scripts: { "test:program": "pnpm --filter @gamebuddy/program test" }, workspaces: ["packages/*"] },
+  );
+  try {
+    const reading = auditGateRedProofs({ root });
+    assert.deepEqual(
+      reading.records.find((record) => record.id === "test:program").memberFiles.map((entry) => entry.file),
+      [memberFile],
+      "the delegation's paths are spelled in the package's manifest and resolve against that directory",
+    );
+    assert.equal(statusOf(reading, "test:program"), "unproven_via_members");
+    assert.deepEqual(codesFor(evaluateAgainst(root, []).findings, "test:program"), ["no_red_proof"]);
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+// `bun test tools/lib` is the form that runs through pnpm on Windows - the quoted glob reaches bun unexpanded, which is why
+// the runner names the folder. A directory is a population only in that ONE-path runner shape, and only in the SCRIPT half:
+// a workflow line, or a command with two paths, mentions a directory as an argument and runs no suite because of it.
+test("a runner over one directory is judged by the GATE FALSIFIERS beneath it, and a mention of one is not a run", () => {
+  // The folder holds a gate's own falsifier (`gates/one.test.mjs` beside `gates/one.mjs`) and a plain module beside it. Only
+  // the falsifier is owed a proof: a library unit test is not a gate.
+  const suite = "gates/one.test.mjs";
+  const root = makeTree(
+    {
+      [suite]: "export const probe = 0;\n",
+      "gates/one.mjs": "// a gate script, so the suite beside it is a gate falsifier\n",
+      "gates/helper.mjs": "export const helper = 0;\n",
+    },
+    { scripts: { "test:libs": "bun test gates" } },
+  );
+  try {
+    const reading = auditGateRedProofs({ root });
+    assert.deepEqual(
+      reading.records.find((record) => record.id === "test:libs").memberFiles.map((entry) => entry.file),
+      [suite],
+      "the folder's suites are the members, and the source module beside them owes nothing",
+    );
+    assert.equal(statusOf(reading, "test:libs"), "unproven_via_members");
+    assert.deepEqual(codesFor(evaluateAgainst(root, []).findings, "test:libs"), ["no_red_proof"]);
+
+    // Two paths is not the shape: the directory is an argument there, so nothing is derived from it.
+    const manifest = JSON.parse(readFileSync(join(root, "package.json"), "utf8"));
+    writeFileSync(
+      join(root, "package.json"),
+      JSON.stringify({ ...manifest, scripts: { ...manifest.scripts, "test:libs": "bun test tools/lib tools/more" } }),
+      "utf8",
+    );
+    git(root, "add", "package.json");
+    assert.equal(statusOf(auditGateRedProofs({ root }), "test:libs"), "unassessed");
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test("a workflow line that names a folder as an argument does not make a proof look executed", () => {
+  const suite = "tools/lib/one.test.mjs";
+  const root = makeTree(
+    {
+      "tools/check-a.mjs": gateSource(
+        marker("inject", "an omitted action -> fixture_lane_missing_required_action", suite),
+      ),
+      [suite]:
+        'import assert from "node:assert/strict";\n' +
+        'assert.equal("fixture_lane_missing_required_action", "fixture_lane_missing_required_action");\n',
+      // A report step that READS the folder: nothing here runs the suite, and expanding the mention would say it did.
+      ".github/workflows/ci.yml":
+        "jobs:\n  gates:\n    steps:\n      - run: node tools/scripts/report.mjs --root tools/lib\n",
+    },
+    {
+      scripts: {
+        "check:a": "node tools/check-a.mjs",
+        "report:libs": "node tools/scripts/report.mjs --root tools/lib",
+      },
+    },
+  );
+  try {
+    const reading = auditGateRedProofs({ root });
+    assert.ok(
+      reading.execution.unexecuted.some((entry) => entry.pointer === suite),
+      "only a script that IS a runner over the folder runs what is beneath it",
+    );
+    assert.ok(codesFor(evaluateAgainst(root, []).findings, "check:a").includes("red_proof_nothing_runs"));
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
 // The fifth question: is the injection CODE, or is it a sentence? Two gates carrying the same claim - one whose suite
 // asserts the failure, one whose suite builds the string it asserts - must land in different buckets. This is the
 // "toy assertion" the rule exists to refuse: a suite that checks its own replacement proves nothing about the gate.
@@ -878,7 +1046,8 @@ test("a mutation suite that survives is a finding naming its gate; the one that 
     const run = runRedProofEvidence({ root, reading });
     assert.ok(
       run.findings.some(
-        (finding) => finding.code === "red_proof_mutation_survived" && finding.gate === "tools/check-survives.mutation.mjs",
+        (finding) =>
+          finding.code === "red_proof_mutation_survived" && finding.gate === "tools/check-survives.mutation.mjs",
       ),
       `a mutation the gate survives is the gate not enforcing its rule: ${JSON.stringify(run.findings)}`,
     );
@@ -941,7 +1110,8 @@ test("an executable claim whose suite this run does not execute is a finding nam
     const run = runRedProofEvidence({ root, reading: auditGateRedProofs({ root }) });
     assert.ok(
       run.findings.some(
-        (finding) => finding.code === "red_proof_run_not_covered" && finding.detail.includes("tools/check-unrun.test.cjs"),
+        (finding) =>
+          finding.code === "red_proof_run_not_covered" && finding.detail.includes("tools/check-unrun.test.cjs"),
       ),
       `"the suite exists" is not "the suite ran": ${JSON.stringify(run.findings)}`,
     );
@@ -956,7 +1126,9 @@ test("a run that executed no suite at all is a blocked reading, never a quiet pa
   try {
     const run = runRedProofEvidence({ root, reading: { records: [] } });
     assert.ok(
-      run.findings.some((finding) => finding.code === "red_proof_run_population_empty" && finding.gate === "red-proof-run"),
+      run.findings.some(
+        (finding) => finding.code === "red_proof_run_population_empty" && finding.gate === "red-proof-run",
+      ),
       "a zero population that agrees with itself is the shape this audit exists to refuse",
     );
     assert.equal(run.executed.length, 0);

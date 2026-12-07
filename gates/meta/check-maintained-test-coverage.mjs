@@ -181,18 +181,20 @@ export function globToRegExp(pattern) {
  */
 export function tokenCoversFile(token, file, base = "", { directory = false } = {}) {
   const cleaned = token.replace(/^["'`]+|["'`;|&]+$/gu, "").replace(/^\.\//u, "");
-  if (cleaned === "" || !COMMAND_PATH.test(cleaned)) return false;
+  // A bare directory name (`gates`) is not a path by `COMMAND_PATH`'s rule - it requires a separator - so the caller that
+  // said a directory is possible gets it accepted here, and every other caller keeps the stricter test.
+  if (cleaned === "" || (!COMMAND_PATH.test(cleaned) && !(directory && /^[\w.@*-]+$/u.test(cleaned)))) return false;
   for (const candidate of base === "" || cleaned.startsWith(base) ? [cleaned] : [cleaned, `${base}${cleaned}`]) {
     if (candidate.includes("*")) {
       if (globToRegExp(candidate).test(file)) return true;
       continue;
     }
     if (candidate === file) return true;
-    // A DIRECTORY token covers the files beneath it, but only where the caller says a directory is possible: a script's own
-    // command (`bun test tools/lib`) names a population that way, while the WORKFLOW text mentions directories as arguments
-    // and comments - measured: letting the workflow branch expand directories made 1,108 files look doubly claimed.
-    if (directory && candidate.includes("/") && !/\.[a-z]+$/u.test(candidate) && file.startsWith(`${candidate}/`))
-      return true;
+    // A DIRECTORY token covers the files beneath it, but only where the caller says a directory is possible: the audit's
+    // population resolver asks for it on ONE explicit command (`bun test tools/lib`, `bun test gates`), while the coverage
+    // gate's own branches never do - a workflow line mentions directories as arguments and in comments, and letting those
+    // expand made 1,108 files look doubly claimed.
+    if (directory && !/\.[a-z]+$/u.test(candidate) && file.startsWith(`${candidate}/`)) return true;
   }
   return false;
 }

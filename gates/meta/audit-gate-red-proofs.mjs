@@ -114,6 +114,17 @@
  * suite's code - so a suite that asserts the right code with a stub beside it still reads as executable. `--run`
  * executes the suites this reading trusts; the reading is what decides which those are.
  *
+ * THE POPULATION A COMMAND NAMES IS A MEMBER SET. Measured 2026-12-08: two CI-reachable scripts name a population
+ * instead of files - `bun test tools/lib` and `pnpm --filter @gamebuddy/game-action-program test` - and the derivation
+ * above reads literal paths, so both read `unassessed` ("runs no file in this repository") over scripts that run 84 and
+ * 5 suites. A command nothing else can be read from is now resolved through the coverage gate's own authorities rather
+ * than a second walk of the tree: `tokenCoversFile` for the path, glob or directory a token spells, `workspacePackages` for
+ * the package a delegation names - so a nested workspace such as `vendor/pi-koe`, deliberately outside this one, is not
+ * followed in. Its members are the files it runs, each carrying a proof when the file states one itself; a population the
+ * members all prove makes the runner proven by inheritance, a member that states none is named in the finding rather than
+ * averaged away, and a command whose population expands to NO file stays `unassessed`, because an empty expansion is not a
+ * reading.
+ *
  * THE PROOF IS PRODUCED, NOT DESCRIBED. A proof that IS an execution - a `*.mutation.mjs` suite that overwrites the rule
  * the gate enforces, runs the falsifier, watches it go red and restores the file - is the strongest claim in this tree and
  * it is executed the way the repository invokes it (`node <suite>`, the same argv as its `package.json` script). Measured
@@ -177,6 +188,12 @@
  *                    before today, reads `red_proof_debt_reason_missing` and `red_proof_debt_expired`; and the pair
  *                    left on a gate whose proof became executable reads `red_proof_debt_row_stale`
  *                    (gates/meta/audit-gate-red-proofs.test.mjs)
+ *
+ * red-proof: inject  a `test:` script whose command spells a glob or hands a directory to one runner instead of files,
+ *                    and one that delegates to a workspace package whose script spells the population -> the runner
+ *                    reads `unproven_via_members`, naming the member that states no proof; a member that states one
+ *                    makes it proven, and a population that expands to no file stays `unassessed`
+ *                    (gates/meta/audit-gate-red-proofs.test.mjs)
  */
 
 export const gateDeclaration = {
@@ -187,12 +204,12 @@ export const gateDeclaration = {
 };
 
 import { spawnSync } from "node:child_process";
-import { existsSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { basename, dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { POPULATION_FIELDS, populationFieldPattern } from "../../tools/lib/assert-non-vacuous.mjs";
 import { describeUntracked, indexedGatePopulation, repositoryFiles } from "../../tools/lib/indexed-sources.mjs";
-import { tokenCoversFile } from "./check-maintained-test-coverage.mjs";
+import { reachableScripts, tokenCoversFile, workspacePackages } from "./check-maintained-test-coverage.mjs";
 import {
   describeRedProofDebtCensus,
   judgeRedProofDebt,
@@ -228,6 +245,12 @@ const COMMENT_LINE = /^\s*(?:\/\/|\*|\/\*|#|--)/u;
 const MARKER_WINDOW = 3;
 /** A script whose command names another gate script is an aggregate: it inherits, it has no rule of its own. */
 const MEMBER_SCRIPT = /(?:^|[\s"'&|]+)((?:audit|check|test):[\w:-]+)/gu;
+/**
+ * A command that hands the paths to another package: `pnpm --filter <package> <script>` or
+ * `pnpm --dir <directory> [run] <script>`. The files it runs are spelled in that package's own manifest, so a reader of
+ * the root one sees a command that names no file at all.
+ */
+const DELEGATION = /--filter\s+([\w@/.-]+)\s+(?:run\s+)?([\w:.-]+)|--dir\s+([\w@/.-]+)\s+(?:run\s+)?([\w:.-]+)/gu;
 /**
  * A gate that prints a self-verification report: a JSON object carrying the gate's own id.
  *
@@ -279,6 +302,15 @@ const read = (path) => {
     return readFileSync(path, "utf8");
   } catch {
     return null;
+  }
+};
+
+/** Whether a repository path is a file: the index also carries a submodule as one path, which is a directory here. */
+const isFile = (path) => {
+  try {
+    return statSync(path).isFile();
+  } catch {
+    return false;
   }
 };
 
@@ -388,6 +420,25 @@ function declarationMarker(declaration) {
 }
 
 /** The falsifier files that sit beside a gate, whether or not the gate declares them. */
+/**
+ * Whether a file is a GATE's falsifier: a gate script of the same stem is in the audit's own population, which is the rule
+ * `siblingFalsifiers` draws. A library unit test that sits beside its own module (`tools/lib/x.test.mjs` beside
+ * `tools/lib/x.mjs`) is NOT a gate falsifier and owes no gate proof - measured: a per-file neighbour check called all 84
+ * of `tools/lib`'s suites gate falsifiers.
+ */
+function isGateFalsifier(root, file, gateEntryFiles) {
+  // A gate falsifier is a suite that sits beside a GATE SCRIPT - the same stem with a code extension - in a gate directory.
+  // Both halves are needed. The stem alone calls `tools/lib/x.test.mjs` a gate falsifier of its own module (measured: all 84
+  // of `tools/lib`'s suites read as owing a proof), and the population alone cannot answer in a fixture tree, where no gate
+  // is indexed. A `gates/` segment anywhere in the path is where this tree keeps its gates, which is what
+  // `siblingFalsifiers` already assumes.
+  if (!/(?:^|\/)gates\//u.test(file)) return false;
+  const stem = file.replace(/\.(?:test|mutation)\.[a-z]+$/u, "");
+  return [".mjs", ".ts", ".js"].some(
+    (extension) => gateEntryFiles.has(`${stem}${extension}`) || existsSync(join(root, `${stem}${extension}`)),
+  );
+}
+
 function siblingFalsifiers(root, entryFiles) {
   return entryFiles
     .flatMap((entry) => {
@@ -505,6 +556,81 @@ function memberScripts(id, command, scriptNames) {
   );
 }
 
+/**
+ * A command that IS a runner over ONE directory: `bun test tools/lib`, `node --test gates/`.
+ *
+ * The shape is narrow on purpose. `bun test tools/lib` is the form that works through pnpm on Windows - the quoted glob
+ * arrives at bun unexpanded, so it searched 74,826 files, found nothing and exited 1 (measured) - and the coverage gate
+ * draws the same line for the same reason: a workflow line, or a command with two paths, mentions a directory as an
+ * argument, and expanding that made 1,108 files look doubly claimed there.
+ */
+const DIRECTORY_RUNNER = /^(?:bun test|node --test|vitest run)\s+(\S+)$/u;
+
+/** The one directory a runner command names, or `null` when the command is not that shape. */
+function directoryRun(command) {
+  const named = DIRECTORY_RUNNER.exec(command.trim());
+  if (named === null) return null;
+  const directory = named[1]
+    .replace(/^["'`]+|["'`]+$/gu, "")
+    .replace(/^\.\//u, "")
+    .replace(/\/+$/u, "");
+  return directory.includes("*") || /\.[a-z]+$/u.test(directory) ? null : directory;
+}
+
+/**
+ * Every file one command runs when it names a POPULATION instead of naming files.
+ *
+ * Measured 2026-12-08: `bun test tools/lib` runs 84 suites and `pnpm --filter @gamebuddy/game-action-program test` runs
+ * five, and both read `unassessed` - "runs no file in this repository" - because the population derivation reads literal
+ * paths, and a directory or a delegation spells none.
+ *
+ * Both halves are the coverage gate's, imported rather than restated, because both questions already have one answer in this
+ * tree: `tokenCoversFile` decides what a command token covers (a path, the glob that expands to it, or - asked
+ * explicitly - the files beneath a directory) against the files the INDEX carries, and `workspacePackages` answers which
+ * package a delegation names. The second matters as much as the first: `vendor/pi-koe` is deliberately outside this
+ * workspace, so `pnpm --dir vendor/pi-koe run test:protocol` resolves to nothing here and stays unassessed rather than being
+ * read through a package this repository does not declare.
+ */
+function commandMemberFiles({ root, command, base = "", carried, packages, invocations, seen = new Set() }) {
+  const files = new Set();
+  for (const token of command.split(/[\s"'`]+/u)) {
+    // A token without a `/` cannot be a file: `tokenCoversFile` requires one, and the walk over the index is not free.
+    if (!token.includes("/")) continue;
+    for (const file of carried) if (tokenCoversFile(token, file, base)) files.add(file);
+  }
+  const directory = directoryRun(command);
+  if (directory !== null)
+    // A directory handed to a test runner names the SUITES beneath it: this file's own rule for where a proof can live,
+    // so a source module beside them is not reported as a member owing one.
+    for (const file of carried)
+      if (SUITE_FILE.test(file) && tokenCoversFile(`${base}${directory}`, file, "", { directory: true }))
+        files.add(file);
+  for (const match of [...command.matchAll(DELEGATION)]) {
+    const byPackage = match[1] !== undefined;
+    const [name, script] = byPackage ? [match[1], match[2]] : [match[3].replace(/\/+$/u, ""), match[4]];
+    const pkg = byPackage
+      ? packages.find((entry) => entry.name === name)
+      : packages.find((entry) => entry.directory === name);
+    const invocation = pkg === undefined ? undefined : invocations.get(`${pkg.directory}:${script}`);
+    // A cycle is not a reading, and neither is a script this workspace does not declare.
+    if (invocation === undefined || seen.has(`${pkg.directory}:${script}`)) continue;
+    seen.add(`${pkg.directory}:${script}`);
+    const delegated = commandMemberFiles({
+      root,
+      command: invocation.command,
+      base: pkg.directory === "." ? "" : `${pkg.directory}/`,
+      carried,
+      packages,
+      invocations,
+      seen,
+    });
+    for (const file of delegated) files.add(file);
+  }
+  // A member is a file a suite can be read in. The index carries a submodule as one path too (`vendor/pi-koe`), and a
+  // directory no glob can open is not a member of anything.
+  return [...files].filter((file) => isFile(join(root, file))).sort();
+}
+
 /** Every file a declared script or a CI workflow names, so a proof nothing runs is visible. */
 function declaredRunnerText(root) {
   const parsed = JSON.parse(read(join(root, "package.json")) ?? "{}");
@@ -515,7 +641,12 @@ function declaredRunnerText(root) {
         .map((name) => read(join(workflows, name)) ?? "")
         .join("\n")
     : "";
-  return `${Object.values(parsed.scripts ?? {}).join("\n")}\n${workflowText}`;
+  // The two halves are kept apart because they are read differently: a script command can be a runner over one directory,
+  // and a workflow line that mentions a folder as an argument is not one.
+  return {
+    scripts: Object.values(parsed.scripts ?? {}),
+    text: `${Object.values(parsed.scripts ?? {}).join("\n")}\n${workflowText}`,
+  };
 }
 
 /**
@@ -529,11 +660,21 @@ function declaredRunnerText(root) {
  * every command that names a directory, because a tool that merely parses a tree (`depcruise ... tools`) is not what
  * the claim `nothing runs this` is about.
  */
-function isExecuted(pointer, runnerText, runDirectories) {
+function isExecuted(pointer, runnerText, runDirectories, scriptCommands = []) {
   // A token covers the file when it IS the file or a GLOB that expands to it - the rule the coverage gate applies to the same
   // question, imported rather than re-implemented so the two readers cannot disagree about what "a script runs this file"
   // means. Without it a population-naming runner (`bun test "tools/lib/*.test.mjs"`) reads as naming nothing.
   if (runnerText.split(/[\s"'`]+/u).some((token) => tokenCoversFile(token, pointer))) return true;
+  // A script that IS a runner over ONE directory names the suites beneath it and spells none of them: `bun test tools/lib`,
+  // the form that works through pnpm on Windows. Only the SCRIPT half is asked and only in that shape - the coverage gate
+  // measured 1,108 files looking doubly claimed when the workflow branch expanded a directory it merely mentioned.
+  if (
+    scriptCommands.some((command) => {
+      const directory = directoryRun(command);
+      return directory !== null && tokenCoversFile(directory, pointer, "", { directory: true });
+    })
+  )
+    return true;
   return runDirectories.some((directory) => pointer.startsWith(`${directory}/`));
 }
 
@@ -571,12 +712,17 @@ function packageTestDirectories(root, runnerText) {
 function classify({
   root,
   gate,
+  gateEntryFiles,
   scriptNames,
   runnerText,
+  scriptCommands,
   dotnetProjects,
   declarations,
   filesByName: byName,
   searched,
+  carried,
+  packages,
+  invocations,
 }) {
   const owned = [...new Set([...gate.entryFiles, ...siblingFalsifiers(root, gate.entryFiles)])]
     .filter((file) => existsSync(join(root, file)))
@@ -593,13 +739,28 @@ function classify({
   const unreadable = markers.filter((marker) => !(marker.valid && KINDS.has(marker.kind)));
   const proofMarkers = readable.filter((marker) => PROOF_KINDS.has(marker.kind));
   const runners = externalRunners({ markers: readable.filter((marker) => marker.kind === EXTERNAL_KIND), runnerText });
+  const members = memberScripts(gate.id, gate.command, scriptNames);
   const pointers = [...new Set(proofMarkers.flatMap((marker) => marker.claim.match(POINTER) ?? []))];
   const resolutions = pointers.map((pointer) => resolvePointer({ root, pointer, filesByName: byName, searched }));
   return {
     ...gate,
     owned,
     declaration,
-    members: memberScripts(gate.id, gate.command, scriptNames),
+    members,
+    // The files a POPULATION-naming command runs, read only in the one state where nothing else can be: no entry, no
+    // member script, no proof and no external label is exactly the shape that would otherwise read `unassessed`. A member
+    // carries a proof when the file states one itself - the marker rule above, applied to the file the runner runs, so a
+    // population of suites that assert nothing is not "assessed" merely by being counted.
+    memberFiles:
+      owned.length === 0 && members.length === 0 && proofMarkers.length === 0 && runners.external.length === 0
+        ? commandMemberFiles({ root, command: gate.command, carried, packages, invocations }).map((file) => ({
+            file,
+            // Owed only when this file is a gate's own falsifier. A library unit test is not a gate and owes nothing: the
+            // distinction is the one `siblingFalsifiers` already draws, read from the gate population rather than restated.
+            owed: isGateFalsifier(root, file, gateEntryFiles),
+            proven: readRedProofMarkers({ root, file }).some((marker) => marker.valid && PROOF_KINDS.has(marker.kind)),
+          }))
+        : [],
     proofs: proofMarkers.map((marker) => ({
       kind: marker.kind,
       claim: marker.claim,
@@ -620,7 +781,7 @@ function classify({
     // file the pointer resolves to, or a moved suite would read as one no runner names.
     unexecuted: resolutions
       .flatMap((resolution) => (resolution.file === undefined ? [] : [resolution.file]))
-      .filter((file) => !isExecuted(file, runnerText, dotnetProjects)),
+      .filter((file) => !isExecuted(file, runnerText, dotnetProjects, scriptCommands)),
   };
 }
 
@@ -686,6 +847,8 @@ export function auditGateRedProofs({ root = REPOSITORY_ROOT, executionBaseline =
   // `tools/check-*.mjs` a script runs is ONE gate there, and the script is its id - what an operator types and what
   // CI's derived job names - so the directory half contributes only the gates no script names at all.
   const { gates, gateFiles: files, untrackedNotCounted } = indexedGatePopulation({ root });
+  // Every gate script's path: the authority a member's stem is matched against.
+  const gateEntryFiles = new Set(gates.flatMap((gate) => gate.entryFiles ?? []));
   // The files a cited path is resolved against: the index, not the directory, so build output and another checkout
   // cannot answer for a file this repository does not carry.
   const carried = repositoryFiles({ root });
@@ -693,13 +856,34 @@ export function auditGateRedProofs({ root = REPOSITORY_ROOT, executionBaseline =
   const searched = searchedDirectories(carried);
   const scripts = gates.filter((gate) => gate.kind === "script");
   const scriptNames = new Set(scripts.map((gate) => gate.id));
-  const runnerText = declaredRunnerText(root);
+  const runner = declaredRunnerText(root);
+  const runnerText = runner.text;
+  const scriptCommands = runner.scripts;
   const dotnetProjects = dotnetProjectDirectories(runnerText);
   const runDirectories = [...dotnetProjects, ...packageTestDirectories(root, runnerText)];
   const declarations = declaredRedProofMarkers(root);
+  // The workspace's own answer to "which package does this delegation name", read from the two authorities the coverage
+  // gate derives it with rather than a second walk of the tree. `entryText: ""` keeps the reachability closure out of it:
+  // what is wanted here is the script-to-spelling table, not which of those scripts a workflow reaches.
+  const packages = workspacePackages(root);
+  const { invocations } = reachableScripts({ packages, entryText: "" });
   const records = gates
     .map((gate) =>
-      classify({ root, gate, scriptNames, runnerText, dotnetProjects, declarations, filesByName: byName, searched }),
+      classify({
+        root,
+        gate,
+        gateEntryFiles,
+        scriptNames,
+        runnerText,
+        scriptCommands,
+        dotnetProjects,
+        declarations,
+        filesByName: byName,
+        searched,
+        carried,
+        packages,
+        invocations,
+      }),
     )
     .map((record) => ({ ...record, execution: proofExecution({ root, record }) }));
   const status = assignStatus(records);
@@ -742,7 +926,7 @@ export function auditGateRedProofs({ root = REPOSITORY_ROOT, executionBaseline =
     zeroPopulationPass: zeroPopulationPass({ root, files }),
     // The three answers to "is the proof code?": a suite that asserts the failure, a suite that does not, and no suite
     // at all. Read once here, so the finding, the line and the ratchet cannot disagree about which gate is which.
-    execution: describeExecution({ root, records, runnerText, runDirectories }),
+    execution: describeExecution({ root, records, runnerText, runDirectories, scriptCommands }),
     redProofDebt,
     gaps,
     // A claim that cannot be read is reported whatever the baseline says. Recording it would be
@@ -760,9 +944,17 @@ function assignStatus(records) {
     // `external` sits above the gaps: a gate whose rule lives in another program is not one that owes a proof here,
     // and an in-repo proof wins over the label when both are present - a demonstrated falsifier needs no excuse.
     else if (record.proofs.length === 0 && record.external.length > 0) status.set(record.id, "external");
-    else if (record.proofs.length === 0 && record.owned.length === 0 && record.members.length === 0)
+    // A command that runs a population is an aggregate over the files it runs: `unassessed` is reserved for a command
+    // whose population resolves to no file at all, which is the one state where nothing can be read.
+    else if (
+      record.proofs.length === 0 &&
+      record.owned.length === 0 &&
+      record.members.length === 0 &&
+      record.memberFiles.length === 0
+    )
       status.set(record.id, "unassessed");
-    else if (record.proofs.length === 0 && record.members.length > 0) status.set(record.id, "unproven_via_members");
+    else if (record.proofs.length === 0 && record.members.length + record.memberFiles.length > 0)
+      status.set(record.id, "unproven_via_members");
     else if (record.proofs.length === 0) status.set(record.id, "unproven");
     else if (record.ambiguous.length > 0) status.set(record.id, "pointer_ambiguous");
     else if (record.unresolved.length > 0) status.set(record.id, "pointer_missing");
@@ -775,8 +967,16 @@ function assignStatus(records) {
   for (let pass = 0; pass < 2; pass += 1)
     for (const record of records)
       if (status.get(record.id) === "unproven_via_members")
-        status.set(record.id, inheritedStatus(record.members.map((member) => status.get(member))));
+        status.set(record.id, inheritedStatus(inheritedStatuses(record, status)));
   return status;
+}
+
+/** What an aggregate inherits from: the gate scripts it names, and the files a population it runs carries a proof in. */
+function inheritedStatuses(record, status) {
+  return [
+    ...record.members.map((member) => status.get(member)),
+    ...record.memberFiles.filter((entry) => entry.owed !== false).map((entry) => (entry.proven ? "proven" : "unproven")),
+  ];
 }
 
 /** What an aggregate's members make it: proven when all are proven, external when the rest are measured elsewhere. */
@@ -903,7 +1103,7 @@ export function describePopulationLine({ population, proven, held, unproven, una
  * file it mutated (`dialogue-web/src/composed-problem-view.ts`), and nothing is supposed to run that file. The pointer
  * reading stays on each record; what becomes a finding is the artifact that is meant to be run and is not.
  */
-function describeExecution({ root, records, runnerText, runDirectories }) {
+function describeExecution({ root, records, runnerText, runDirectories, scriptCommands }) {
   const counted = records.filter((record) => record.proofs.length > 0);
   const prose = [];
   const noSuite = [];
@@ -928,7 +1128,7 @@ function describeExecution({ root, records, runnerText, runDirectories }) {
           `${record.entryFiles[0] ?? "its entry"}, so there is nothing for an injection to be performed by`,
       });
     for (const suite of record.execution.suites)
-      if (existsSync(join(root, suite)) && !isExecuted(suite, runnerText, runDirectories))
+      if (existsSync(join(root, suite)) && !isExecuted(suite, runnerText, runDirectories, scriptCommands))
         unexecuted.push({
           gate: record.id,
           pointer: suite,
@@ -993,7 +1193,12 @@ function describeGap({ record, status }) {
   }
   if (verdict === "unassessed") return `\`${record.command}\` runs no file in this repository, so nothing can be read`;
   if (verdict === "unproven_via_members")
-    return `delegates to ${record.members.map((member) => `${member}=${status.get(member)}`).join(", ")}`;
+    return `delegates to ${[
+      ...record.members.map((member) => `${member}=${status.get(member)}`),
+      ...record.memberFiles
+      .filter((entry) => entry.owed !== false && !entry.proven)
+      .map((entry) => `${entry.file}=no proof of its own`),
+    ].join(", ")}`;
   return `no \`red-proof:\` marker in ${record.owned.join(", ") || "any owned file"}`;
 }
 
@@ -1252,7 +1457,10 @@ function report({ reading, held, heldProse = 0, gaps, undeclared = 0, run = null
   for (const record of reading.proven) {
     const proof = record.proofs[0];
     if (proof === undefined) {
-      process.stdout.write(`  proven:${record.id} inherited from ${record.members.join(", ")}\n`);
+      // An aggregate proves nothing itself: it names what it inherited from, or the reader cannot tell a runner that runs
+      // proven members from one whose members were quietly assumed.
+      const inherited = [...record.members, ...record.memberFiles.map((entry) => entry.file)];
+      process.stdout.write(`  proven:${record.id} inherited from ${inherited.join(", ")}\n`);
       continue;
     }
     process.stdout.write(`  proven:${record.id} kind=${proof.kind} at=${proof.file}:${proof.line}\n`);
