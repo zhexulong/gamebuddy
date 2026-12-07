@@ -383,3 +383,21 @@ test("a day with no unsown ground is not measured, and neither is a run without 
   assert.equal(seedStillInHandCheck([Object.freeze({ dayOf: 2, accepted: false, unsown: 0, seedLedgersLeftHeld: 9 })]).status, "not_measured");
   assert.equal(seedStillInHandCheck(null).status, "not_measured");
 });
+
+test("a refusal repeated across requests is told apart from one plan reading the same blocker", () => {
+  // MEASURED multiplayer-loop-a998908a: move_to_tile:native_path_ended x9 across 9 request(s), and earlier in the same
+  // run cut_weeds:insufficient_stamina x7. Each plan was refused once and stopped nothing, which the per-plan bail-out
+  // cannot see - and a bare count reads exactly like one plan meeting one blocker ten times.
+  const spread = Array.from({ length: 6 }, (_, index) => ({
+    actionId: "move_to_tile",
+    state: "rejected",
+    reasonCode: "native_path_ended",
+    detail: null,
+    requestId: `request_${String(index)}`,
+    atMs: index,
+  }));
+  const onePlan = spread.map((row) => ({ ...row, requestId: "request_one" }));
+  assert.equal(longestRepeatStreak(spread).requests, 6, "six requests carried six refusals");
+  assert.equal(longestRepeatStreak(onePlan).requests, 1, "one request carried all six");
+  assert.equal(longestRepeatStreak(spread).length, 6);
+});

@@ -54,6 +54,9 @@ export function readReceipts(runDir) {
         state: String(payload.state ?? ""),
         reasonCode: typeof payload.reasonCode === "string" ? payload.reasonCode : null,
         detail: typeof payload.evidence?.detail === "string" ? payload.evidence.detail : null,
+        // WHICH REQUEST CARRIED IT: one plan's ten nodes hitting the same blocker and ten plans each refused once are
+        // the same number and different defects, so the identity travels with the receipt.
+        requestId: typeof payload.requestId === "string" ? payload.requestId : null,
         atMs: Number.isFinite(event.atMs) ? event.atMs : null,
       }),
     );
@@ -76,7 +79,7 @@ export function namedCause(receipt) {
 
 export function longestRepeatStreak(receipts) {
   const streaks = new Map();
-  let worst = Object.freeze({ actionId: null, reasonCode: null, length: 0, causes: Object.freeze([]) });
+  let worst = Object.freeze({ actionId: null, reasonCode: null, length: 0, requests: 0, causes: Object.freeze([]) });
   for (const receipt of receipts) {
     if (receipt.state === "succeeded") {
       // A SUCCESS RESETS EVERY REASON CODE THAT ACTION CARRYED: the keys are `action\u0000code`, so the action's whole
@@ -87,8 +90,13 @@ export function longestRepeatStreak(receipts) {
     }
     if (receipt.reasonCode === null || TERMINAL_CODES.includes(receipt.reasonCode)) continue;
     const key = `${receipt.actionId}\u0000${receipt.reasonCode}`;
-    const seen = streaks.get(key) ?? { length: 0, causes: new Set() };
+    const seen = streaks.get(key) ?? { length: 0, causes: new Set(), requests: new Set() };
     seen.length += 1;
+    // HOW MANY REQUESTS CARRIED THE REFUSALS, not just how many there were: one plan whose ten nodes all hit the same
+    // blocker is the `plan-bailout` question, while ten separate plans each refused once is the cross-plan question - and
+    // the two read identically in a bare count. MEASURED `multiplayer-loop-a998908a`: `cut_weeds:insufficient_stamina x7`
+    // over seven requests, where the per-plan ceiling (two) never fires.
+    if (typeof receipt.requestId === "string" && receipt.requestId.length > 0) seen.requests.add(receipt.requestId);
     const cause = namedCause(receipt);
     if (cause !== null) seen.causes.add(cause);
     streaks.set(key, seen);
@@ -97,6 +105,7 @@ export function longestRepeatStreak(receipts) {
         actionId: receipt.actionId,
         reasonCode: receipt.reasonCode,
         length: seen.length,
+        requests: seen.requests.size,
         causes: Object.freeze([...seen.causes].sort()),
       });
   }
@@ -118,12 +127,16 @@ export function readToolLoop(runDir) {
       status: worst.length < REPEAT_CEILING ? "passed" : "failed",
       reading:
         `${String(worst.actionId ?? "none")}:${String(worst.reasonCode ?? "none")} x${String(worst.length)}` +
-        ` · ceiling ${String(REPEAT_CEILING)}`,
+        ` across ${String(worst.requests ?? 0)} request(s) · ceiling ${String(REPEAT_CEILING)}`,
       detail:
         worst.length < REPEAT_CEILING
           ? "no action was refused the same way five times in a row"
           : `the plan spent ${String(worst.length)} consecutive ${String(worst.reasonCode)} refusals of ` +
-            `${String(worst.actionId)} with no success between them: one blocker, read that many times`,
+            `${String(worst.actionId)} with no success between them, over ${String(worst.requests ?? 0)} request(s): ` +
+            ((worst.requests ?? 0) >= 3
+              ? "the refusals are spread over several requests, which the per-plan bail-out cannot see - each plan was " +
+                "refused once and stopped nothing"
+              : "one blocker, read that many times"),
     }),
     planRefusalCheck(planRefusalCount()),
     planReadingCheck(planRefusalCount()),
