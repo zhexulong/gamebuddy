@@ -19,6 +19,7 @@ import {
   countToolCalls,
   describeMemoryCacheLedger,
   MEASURED_ROWS,
+  memoryRetentionCensus,
   NOT_MEASURED,
   pollutionShapesIn,
   probeContinuityIsolation,
@@ -46,7 +47,9 @@ const DDL = Object.freeze({
     project_path TEXT NOT NULL,
     category TEXT NOT NULL,
     content TEXT NOT NULL,
-    status TEXT DEFAULT 'active'
+    status TEXT DEFAULT 'active',
+    importance INTEGER,
+    retrieval_count INTEGER DEFAULT 0
   )`,
   // The real index is external-content over `memories`, which is what makes `memories_fts.rowid = memories.id`.
   memories_fts: `CREATE VIRTUAL TABLE memories_fts USING fts5(
@@ -522,4 +525,42 @@ test("every row in the artifact table is a declared row, so no metric can be dro
   }
   for (const line of ledger.redLines) assert.equal(typeof line.becomesBlocking, "string");
   assert.equal(ledger.counts.examined, MEASURED_ROWS.length);
+});
+
+test("the retention census counts emotion by band, and an empty scope is not a pass", () => {
+  // THE LONG-RUN TREND'S PRODUCER. The plan asks to track the share of emotional rows that survive a night; this is the
+  // reading it plots. The population is printed with every answer, and a scope holding nothing reads `not_measured`
+  // rather than a ratio nobody could compute.
+  const rows = [
+    { id: 1, category: "SEMANTIC_MEMORY", status: "active", importance: 88, retrieval_count: 2, content: "a" },
+    { id: 2, category: "SEMANTIC_MEMORY", status: "active", importance: 75, retrieval_count: 0, content: "b" },
+    { id: 3, category: "SEMANTIC_MEMORY", status: "archived", importance: 20, retrieval_count: 1, content: "c" },
+    { id: 4, category: "INTERACTION_EPISODE", status: "active", importance: 70, retrieval_count: 0, content: "d" },
+    { id: 5, category: "INTERACTION_EPISODE", status: "active", importance: null, retrieval_count: 0, content: "e" },
+  ];
+  const census = memoryRetentionCensus(rows);
+  assert.equal(census.status, "measured");
+  assert.equal(census.population, 5);
+  assert.deepEqual(census.byCategory.SEMANTIC_MEMORY, {
+    total: 3,
+    active: 2,
+    archived: 1,
+    protectBand: 2,
+    lowBand: 1,
+    unclassified: 0,
+    retrieved: 2,
+  });
+  // The middle band is neither protect nor low: a row at 70 is ordinary context, and counting it as either would move
+  // the trend by a number the classify scale never said.
+  assert.deepEqual(census.byCategory.INTERACTION_EPISODE, {
+    total: 2,
+    active: 2,
+    archived: 0,
+    protectBand: 0,
+    lowBand: 0,
+    unclassified: 1,
+    retrieved: 0,
+  });
+  assert.equal(memoryRetentionCensus([]).notMeasured, "no_memories_in_scope");
+  assert.equal(memoryRetentionCensus(null).notMeasured, "memories_not_readable");
 });

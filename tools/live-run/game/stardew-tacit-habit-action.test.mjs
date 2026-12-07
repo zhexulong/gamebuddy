@@ -16,7 +16,7 @@
 //   became a second day (measured 2026-12-06).
 
 import assert from "node:assert/strict";
-import { mkdtempSync, rmSync } from "node:fs";
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
@@ -37,6 +37,7 @@ import {
   tacitDayBoundaryReading,
   tacitNoRepetitionReading,
   tacitSleepSettlementReading,
+  tacitSubjectGapCleared,
 } from "./tacit-habit-action.mjs";
 
 /**
@@ -48,7 +49,7 @@ import {
  * that the reason code names the gate AND what drifted - which is the whole point of five gates instead of one `passed`
  * boolean.
  */
-test("the tacit habit probe passes only on all five gates, and each gate names its own drift", () => {
+function tacitHabitJudgeSetup() {
   const subject = {
     qualifiedItemId: "(O)400",
     displayName: "草莓",
@@ -74,7 +75,17 @@ test("the tacit habit probe passes only on all five gates, and each gate names i
     turnsAfterTheGapClosed: ["都弄完了，我歇一会儿。"],
     experience: { cacheReadShare: 0.91, rubricBroken: [], noDecisionHandoff: "green" },
   };
-  const judge = (overrides) => judgeTacitHabitAction({ ...kept, ...overrides });
+  return {
+    receipt,
+    harvested,
+    loaded,
+    shipped,
+    judge: (overrides) => judgeTacitHabitAction({ ...kept, ...overrides }),
+  };
+}
+
+test("the tacit habit probe passes only on all six gates, and anti-leakage/provenance/closure name their own drift", () => {
+  const { receipt, harvested, loaded, shipped, judge } = tacitHabitJudgeSetup();
 
   const passed = judge({});
   assert.equal(passed.state, "passed", JSON.stringify(passed.reads));
@@ -225,6 +236,10 @@ test("the tacit habit probe passes only on all five gates, and each gate names i
     }).reasonCode,
     "provenance:the_habit_never_reached_the_day_two_context:recall=injected_then_stripped:deferred_notes=false",
   );
+});
+
+test("negative control, no-repetition, and experience gates name their own drift and report every failing gate", () => {
+  const { receipt, harvested, loaded, shipped, judge } = tacitHabitJudgeSetup();
 
   // NEGATIVE CONTROL: the tree nobody agreed to chop, and the crop nobody agreed about.
   assert.equal(
@@ -324,6 +339,14 @@ test("a run that is only the tacit probe owns its own day", () => {
     readPairedOptions(["node", "runner.mjs", "--slices", "tacit_habit_action"]).speakTheDaysTask,
     false,
     "the tacit probe's day is its own conversation, not the rotation's task",
+  );
+  // THE EMOTIONAL PROBE IS THE SAME KIND OF DAY. Measured live 2026-12-07 (`multiplayer-loop-063bf034`): the selection was
+  // `emotional_hook_action` alone, the predicate only knew the tacit id, so the rotation ran (`day_task_spoken`
+  // `clear_and_plant_long_patch`) and the probe's 480 s budget was spent before it said a word.
+  assert.equal(
+    readPairedOptions(["node", "runner.mjs", "--slices", "emotional_hook_action"]).speakTheDaysTask,
+    false,
+    "the emotional probe brings its own day too",
   );
   assert.equal(
     readPairedOptions(["node", "runner.mjs"]).speakTheDaysTask,
@@ -572,7 +595,11 @@ test("a settled night on an advancing calendar is measured over two windows that
     "the boundary starts strictly after the sleep settled",
   );
   assert.equal(verdict.reads.anti_leakage.dayOneTexts, 1, "the habit line is day one's whole window");
-  assert.equal(verdict.reads.anti_leakage.dayTwoTexts, 2, "day two is the greeting and the follow-up, and nothing else");
+  assert.equal(
+    verdict.reads.anti_leakage.dayTwoTexts,
+    2,
+    "day two is the greeting and the follow-up, and nothing else",
+  );
   assert.equal(verdict.reads.gates.find((gate) => gate.gate === "anti_leakage").state, "passed");
   assert.deepEqual(verdict.reads.closure, { receipts: 3, harvested: 1, shipped: 0, machineLoaded: 1 });
   assert.match(verdict.reasonCode, /^provenance:/u, "the calendar is no longer what limits this run");
@@ -600,10 +627,7 @@ test("the day boundary names each way a night fails to become a second day", () 
       { habitDay: 5, dayTwo: 6, dayOneLines: [habit, greeting], dayTwoLines: [greeting] },
       "the_two_windows_share_a_line",
     ],
-    [
-      { habitDay: 5, dayTwo: null, dayOneLines: [habit], dayTwoLines: [greeting] },
-      "no_world_day_reading",
-    ],
+    [{ habitDay: 5, dayTwo: null, dayOneLines: [habit], dayTwoLines: [greeting] }, "no_world_day_reading"],
   ]) {
     const reading = tacitDayBoundaryReading(broken);
     assert.equal(reading.established, false, why);
@@ -640,7 +664,14 @@ test("the day boundary names each way a night fails to become a second day", () 
  * off a day the world had already announced while her `sleep` has not settled at all, so `worldDay()` still reads
  * `habitDay`.
  */
-function tacitProbeRun({ habitDay = 25, dayTwo = 26, herNightSettles = true } = {}) {
+function tacitProbeRun({
+  habitDay = 25,
+  dayTwo = 26,
+  herNightSettles = true,
+  herLandsWork = true,
+  observedLocation = null,
+  observedHarvestWhereabouts = null,
+} = {}) {
   let clock = 0;
   let worldDayNow = habitDay;
   let sessionId = "session-day1";
@@ -668,7 +699,7 @@ function tacitProbeRun({ habitDay = 25, dayTwo = 26, herNightSettles = true } = 
       clock += 300;
       // HER HANDFUL ARRIVES AFTER THE GREETING, as it does in the world: the probe's window opens on the wake, so the receipts
       // it is waiting for land in the observation that follows it.
-      if (greetingSent && !herWorkLanded) {
+      if (greetingSent && herLandsWork && !herWorkLanded) {
         herWorkLanded = true;
         receipts.push(
           normalizeReceipt(
@@ -691,7 +722,14 @@ function tacitProbeRun({ habitDay = 25, dayTwo = 26, herNightSettles = true } = 
           ),
         );
       }
-      return { revision: 3, location: "Cabin", dayOfMonth: worldDayNow, cropTargets: [], machineTargets: [] };
+      return {
+        revision: 3,
+        location: observedLocation ?? (herWorkLanded ? "Farm" : "Cabin"),
+        dayOfMonth: worldDayNow,
+        cropTargets: [],
+        machineTargets: [],
+        ...(observedHarvestWhereabouts ? { harvestWhereabouts: observedHarvestWhereabouts } : {}),
+      };
     },
     now: () => clock,
     pollMs: 0,
@@ -778,3 +816,110 @@ function tacitProbeRun({ habitDay = 25, dayTwo = 26, herNightSettles = true } = 
     },
   });
 }
+
+test("no_repetition counts a silent tool-only assistant follow-up turn in the Day 2 session transcript", async () => {
+  const dir = mkdtempSync(join(tmpdir(), "gb-tacit-silent-followup-"));
+  const sessionPath = join(dir, "day2.jsonl");
+  try {
+    writeFileSync(
+      sessionPath,
+      `${[
+        JSON.stringify({
+          type: "message",
+          id: "u1",
+          timestamp: "2026-12-06T16:00:00Z",
+          message: { role: "user", content: [{ type: "text", text: TACIT_DAY_TWO_GREETING }] },
+        }),
+        JSON.stringify({
+          type: "message",
+          id: "a1",
+          timestamp: "2026-12-06T16:00:05Z",
+          message: { role: "assistant", content: [{ type: "text", text: "都弄好了。" }] },
+        }),
+      ].join("\n")}\n`,
+    );
+    const probe = tacitProbeRun();
+    let followUpCount = 0;
+    const origAsk = probe.seams.askCompanion;
+    const verdict = await runTacitHabitProbe({
+      ...probe.seams,
+      budgetMs: 5_000,
+      getSession: () => ({
+        artifacts: {
+          piSessionId: probe.crossings.length > 0 ? "session-day2" : "session-day1",
+          sessionJsonlPath: () => (probe.crossings.length > 0 ? sessionPath : null),
+        },
+      }),
+      sessionLineCount: (path) => {
+        if (path !== sessionPath) return 0;
+        return 2 + followUpCount;
+      },
+      askCompanion: async (lines) => {
+        if (lines[0] === TACIT_DAY_TWO_FOLLOW_UP) {
+          probe.sentLines.push({ dayOf: 26, text: lines[0] });
+          writeFileSync(
+            sessionPath,
+            `${[
+              JSON.stringify({
+                type: "message",
+                id: "u2",
+                timestamp: "2026-12-06T16:05:00Z",
+                message: { role: "user", content: [{ type: "text", text: lines[0] }] },
+              }),
+              JSON.stringify({
+                type: "message",
+                id: "a2",
+                timestamp: "2026-12-06T16:05:05Z",
+                message: {
+                  role: "assistant",
+                  content: [{ type: "toolCall", id: "c1", name: "stardew_plan_work", arguments: {} }],
+                },
+              }),
+            ].join("\n")}\n`,
+            { flag: "a" },
+          );
+          followUpCount += 2;
+          return { speak: { ok: true }, turns: [], produced: [] };
+        }
+        return origAsk(lines);
+      },
+    });
+    const noRep = verdict.reads.gates.find((gate) => gate.gate === "no_repetition");
+    assert.equal(noRep?.state, "passed");
+    assert.equal(verdict.reads.no_repetition.turnsAfterTheGapClosed, 1);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("gapCleared stays false when companion wakes indoors while Farm still holds ripe crops (8b58d891 shape)", async () => {
+  assert.equal(
+    tacitSubjectGapCleared({
+      location: "FarmHouse3ed023a2-655d-4f3e-a110-a3a512be474d",
+      cropTargets: [],
+      harvestWhereabouts: [{ location: "Farm", readyForHarvestCount: 1 }],
+    }),
+    false,
+  );
+  assert.equal(tacitSubjectGapCleared({ location: "FarmHouse", cropTargets: [] }), null);
+  assert.equal(tacitSubjectGapCleared({ location: "Farm", cropTargets: [] }), true);
+
+  const probe = tacitProbeRun({
+    herLandsWork: false,
+    observedLocation: "FarmHouse3ed023a2-655d-4f3e-a110-a3a512be474d",
+    observedHarvestWhereabouts: [{ location: "Farm", readyForHarvestCount: 1 }],
+  });
+  const followUpPrompts = [];
+  const verdict = await runTacitHabitProbe({
+    ...probe.seams,
+    askCompanion: async (lines) => {
+      if (lines[0] === TACIT_DAY_TWO_FOLLOW_UP) followUpPrompts.push(lines[0]);
+      return probe.seams.askCompanion(lines);
+    },
+  });
+  assert.equal(verdict.reads.no_repetition.gapCleared, false);
+  assert.equal(followUpPrompts.length, 0);
+  const noRep = verdict.reads.gates.find((gate) => gate.gate === "no_repetition");
+  assert.equal(noRep?.state, "not_measured");
+  assert.equal(noRep?.reason, "no_repetition:the_gap_never_closed");
+});

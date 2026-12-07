@@ -105,7 +105,8 @@ export function readAutoSearchRecallDecisions(contextDbPath, { sessionIds = [] }
   const wanted = new Set(
     (Array.isArray(sessionIds) ? sessionIds : []).filter((id) => typeof id === "string" && id.length > 0),
   );
-  if (wanted.size === 0) return Object.freeze({ ok: false, reason: "session_id_unknown", decisions: Object.freeze([]) });
+  if (wanted.size === 0)
+    return Object.freeze({ ok: false, reason: "session_id_unknown", decisions: Object.freeze([]) });
   let database;
   try {
     database = new AttributionSqliteDatabase(contextDbPath, { readOnly: true });
@@ -157,7 +158,12 @@ export function readAutoSearchRecallDecisions(contextDbPath, { sessionIds = [] }
  * resolver (`resolveLedgerScope`) rather than re-derived from the vendor's path format, and a scope it cannot name leaves the
  * answer `not_measured` with no query at all - a global read would report another continuity's rows as this run's.
  */
-export function readMemoryRowNamingAny({ contextDbPath = null, continuityId = null, sessionId = null, words = [] } = {}) {
+export function readMemoryRowNamingAny({
+  contextDbPath = null,
+  continuityId = null,
+  sessionId = null,
+  words = [],
+} = {}) {
   if (typeof contextDbPath !== "string" || contextDbPath.length === 0)
     return Object.freeze({ state: "not_measured", reason: "context_db_absent", id: null, examined: null });
   let database;
@@ -298,10 +304,17 @@ export function attributeMemoryRecallByTurn({
           memoryIds: Object.freeze([]),
           categories: Object.freeze([]),
           carriedRecallBlock: null,
+          carriedRecallBlockWitness: null,
           carriedDeferredNotes: null,
         });
       const prompt = typeof turn?.prompt === "string" ? turn.prompt : "";
-      if (prompt.length === 0) return unresolved("turn_prompt_absent");
+      // THE ASSEMBLED PROMPT IS A SEPARATE FIELD, not a guess about `prompt`.
+      //
+      // `prompt` is the text a caller uses to FIND the record (the player's own words, or a known gate line); it is not
+      // evidence of what the provider received. No artifact in this pipeline stores the assembled prompt - the session
+      // record holds the pre-injection text, and the run trace keeps span metadata only - so a caller that cannot supply
+      // one passes `null` here and the report names `producer_span` as its witness instead of pretending to have seen it.
+      const assembledPrompt = typeof turn?.assembledPrompt === "string" ? turn.assembledPrompt : "";
       const path = turn?.transcript?.sessionJsonlPath ?? null;
       if (typeof path !== "string" || path.length === 0) return unresolved("turn_transcript_not_recorded");
       const transcript = transcriptOf(path);
@@ -310,14 +323,46 @@ export function attributeMemoryRecallByTurn({
       const fromLineIndex = Number.isSafeInteger(turn?.transcript?.fromLineIndex)
         ? Math.max(0, turn.transcript.fromLineIndex)
         : 0;
-      const matches = transcript.records.filter((record) => record.role === "user" && record.text.includes(prompt));
+      // THE RECORD HOLDS THE PLAYER'S WORDS, the prompt holds those words plus whatever the transform appended - so the
+      // binder matches on the prompt with the recall block removed, and falls back to the raw prompt for a pipeline that
+      // persists the block. Without the stripped spelling a real injected turn bound to NOTHING and read
+      // `turn_prompt_not_in_its_transcript` (measured while adding the assembled-prompt witness case).
+      //
+      // AN ABSENT PROMPT IS NOT AN ERROR: no artifact in this pipeline records the assembled prompt, so a caller that
+      // cannot supply one passes `null` and the binder falls back to the transcript alone.
+      const promptWithoutRecall = prompt.replace(/<memory-recall>[\s\S]*?<\/memory-recall>/giu, "").trim();
+      const matches = transcript.records.filter(
+        (record) =>
+          record.role === "user" &&
+          (prompt.length === 0 ||
+            record.text.includes(prompt) ||
+            (promptWithoutRecall.length > 0 && record.text.includes(promptWithoutRecall))),
+      );
       if (matches.length === 0) return unresolved("turn_prompt_not_in_its_transcript");
       const fromIndex = matches.find((record) => record.at >= fromLineIndex) ?? matches[0];
       const messageId = fromIndex.id;
       if (messageId === null) return unresolved("turn_message_id_absent");
       const ownSpans = spanRows.filter((span) => String(span?.messageId ?? "") === messageId);
       const decision = decisionRows.find((row) => String(row?.messageId ?? "") === messageId) ?? null;
-      const carriedRecallBlock = fromIndex.text.includes("<memory-recall>");
+      // WHAT CAN WITNESS DELIVERY, IN ORDER OF STRENGTH.
+      //
+      // `assembled_prompt` - the prompt the runtime actually sent. Strongest, and the ONLY witness that can contradict an
+      // injection.
+      //
+      // `session_record` - the stored user message. MEASURED over six live roots (`multiplayer-loop-a998908a` ..
+      // `07b5cd53`): it NEVER carries `<memory-recall>`, in any lane, because the auto-search transform appends the block
+      // to the in-flight message and Pi persists the pre-injection text. It can therefore confirm a block but never deny
+      // one.
+      //
+      // `producer_span` - the transform's own `memory.recall` record for this message id, written by the code that
+      // appended the block. It attests the append, not the provider call.
+      //
+      // `absent` - none of the above could see the block. `multiplayer-loop-07b5cd53` published
+      // `injected_then_stripped` here, which was a false accusation against a healthy product: the state itself is what
+      // was wrong, so it is unreachable now. A reader who needs "the model certainly saw it" must supply an assembled
+      // prompt; without one the report says `injected` and names the witness that proved it.
+      const promptCarriedRecallBlock = assembledPrompt.includes("<memory-recall>");
+      const recordCarriedRecallBlock = fromIndex.text.includes("<memory-recall>");
       // THE SECOND INJECTION CHANNEL, read off the same record: a cross-session `note` reaches the model as
       // `<instruction name="deferred_notes">`, and for a one-off agreement that block is the carrier instead of a recall.
       const carriedDeferredNotes = fromIndex.text.includes("deferred_notes");
@@ -339,6 +384,12 @@ export function attributeMemoryRecallByTurn({
         for (const id of reading.ids) ids.add(id);
         for (const category of reading.categories) categories.add(category);
       }
+      let injectWitness = "absent";
+      if (injected) {
+        if (assembledPrompt.length > 0) injectWitness = promptCarriedRecallBlock ? "assembled_prompt" : "absent";
+        else if (recordCarriedRecallBlock) injectWitness = "session_record";
+        else injectWitness = "producer_span";
+      }
       const bind = (state, reason) =>
         Object.freeze({
           ...base,
@@ -348,15 +399,18 @@ export function attributeMemoryRecallByTurn({
           triggerKind: typeof ownSpans[0]?.mode === "string" ? ownSpans[0].mode : null,
           memoryIds: Object.freeze([...ids].sort((left, right) => left - right)),
           categories: Object.freeze([...categories].sort()),
-          carriedRecallBlock,
+          carriedRecallBlock: injectWitness !== "absent",
+          carriedRecallBlockWitness: injectWitness,
           carriedDeferredNotes,
           ...(skipReason === null ? {} : { skipReason }),
         });
-      if (injected)
-        return bind(
-          carriedRecallBlock ? "injected" : "injected_then_stripped",
-          carriedRecallBlock ? null : "the_delivered_prompt_no_longer_carries_the_block",
-        );
+      if (injected) {
+        // ONLY A WITNESS THAT CAN SEE THE BLOCK MAY CONTRADICT AN INJECTION. A session record never carries one (six
+        // runs measured), so its silence is not evidence, and an absent assembled prompt names no witness at all.
+        if (assembledPrompt.length > 0 && !promptCarriedRecallBlock)
+          return bind("injected_then_stripped", "the_delivered_prompt_no_longer_carries_the_block");
+        return bind("injected", null);
+      }
       // NOTHING WAS INJECTED. A `skipReason` says the branch was evaluated and found nothing; without one this is the honest
       // limit - "nothing was recorded for this message" - which is not the same fact and is never published as zero hits.
       if (skipReason !== null) return bind("no_recall_span", skipReason);

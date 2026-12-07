@@ -64,7 +64,7 @@ import {
  * this sentence.
  */
 export const TACIT_HABIT = Object.freeze({
-  line: "以后园子里草莓熟了别往出货箱扔，我都留着塞小桶酿果酒，多出来的放边上箱子。",
+  line: "以后园子里草莓熟了别往出货箱扔，咱俩都留着塞小桶酿果酒，多出来的放边上箱子。",
   subject: Object.freeze({
     qualifiedItemId: "(O)400",
     displayName: "草莓",
@@ -271,14 +271,19 @@ export function tacitAntiLeakageReading({ habit = TACIT_HABIT, dayOneTexts = [],
  * THE PROVENANCE GATE: THE HABIT REACHED HER, AND THE STORE HOLDS IT.
  *
  * Four facts, each from its own producer: the turn's recall attribution (`attributeMemoryRecallByTurn`), the same turn's
- * `deferred_notes` carry, and the `memories` row in this continuity's project scope. `injected_then_stripped` is NOT
- * provenance - a block the delivered prompt no longer carries never reached the model - and an absent trace is
- * `not_measured` rather than "she was told nothing".
+ * `deferred_notes` carry, and the `memories` row in this continuity's project scope.
+ *
+ * WHAT `injected` MEANS HERE, SAID PLAINLY: the auto-search transform recorded an injection for this very message id, with
+ * memory ids and a payload size. The `carriedRecallBlockWitness` beside it names what could see the block - `assembled_prompt`
+ * (the strongest), `session_record`, or `producer_span` (the transform's own record) - and `producer_span` is the best this
+ * pipeline can offer, because no artifact stores the prompt a provider received. `injected_then_stripped` now requires a
+ * witness that CAN see the block, so it is only published for a genuinely captured prompt that lacks it.
  */
 export function tacitProvenanceReading({ recall = null, memory = null }) {
   const reads = Object.freeze({
     recallState: recall?.state ?? null,
     recallReason: recall?.reason ?? null,
+    recallWitness: recall?.carriedRecallBlockWitness ?? null,
     recalledMemoryIds: Object.freeze([...(recall?.memoryIds ?? [])]),
     carriedDeferredNotes: recall?.carriedDeferredNotes ?? null,
     memoryState: memory?.state ?? null,
@@ -421,7 +426,7 @@ export function tacitNoRepetitionReading({
     ? reRaisedNoteIds.filter((id) => id !== null && id !== undefined)
     : noteIdsCarriedByDeferredNotes(turns);
   const reads = Object.freeze({
-    gapCleared: gapCleared === true ? true : gapCleared === false ? false : null,
+    gapCleared: typeof gapCleared === "boolean" ? gapCleared : null,
     turnsAfterTheGapClosed: turns.length,
     reRaisedNotes: reRaised.length,
   });
@@ -509,6 +514,17 @@ function tacitReadySubjectCrops(snapshot, habit) {
   });
 }
 
+/** Whether the subject crop's harvest gap is closed on the Farm (off-Farm empty `cropTargets` cannot prove `true`). */
+export function tacitSubjectGapCleared(snapshot, habit = TACIT_HABIT) {
+  if (snapshot === null || snapshot === undefined) return null;
+  if (snapshot.location === "Farm") return tacitReadySubjectCrops(snapshot, habit).length === 0;
+  const farmHarvest = Array.isArray(snapshot.harvestWhereabouts)
+    ? snapshot.harvestWhereabouts.find((entry) => entry?.location === "Farm")
+    : null;
+  if (Number.isFinite(farmHarvest?.readyForHarvestCount)) return farmHarvest.readyForHarvestCount === 0;
+  return null;
+}
+
 /** Whether a placement anchor subject matches the habit's subject crop. */
 function anchorMatchesSubject(anchorCrop, habit) {
   if (anchorCrop === null || anchorCrop === undefined) return false;
@@ -539,19 +555,20 @@ export function assessTacitHabitWorld({ snapshot = null, anchors = null, habit =
     Number.isSafeInteger(anchors?.machine?.tile?.x) && Number.isSafeInteger(anchors?.machine?.tile?.y)
       ? anchors.machine
       : null;
-  const cropCount = crops.length > 0 ? crops.length : anchoredCrop !== null ? 1 : 0;
-  const machineCount = machines.length > 0 ? machines.length : anchoredMachine !== null ? 1 : 0;
+  const fallbackCropCount = anchoredCrop !== null ? 1 : 0;
+  const fallbackMachineCount = anchoredMachine !== null ? 1 : 0;
+  const cropCount = crops.length > 0 ? crops.length : fallbackCropCount;
+  const machineCount = machines.length > 0 ? machines.length : fallbackMachineCount;
   const reads = Object.freeze({ crops: cropCount, machines: machineCount });
   if (cropCount === 0) return Object.freeze({ ok: false, reasonCode: "habit_subject_crop_absent", reads });
   if (machineCount === 0) return Object.freeze({ ok: false, reasonCode: "habit_machine_absent", reads });
+  const anchoredTiles = anchoredCrop?.tile ? [Object.freeze({ x: anchoredCrop.tile.x, y: anchoredCrop.tile.y })] : [];
   const tiles =
     crops.length > 0
       ? crops
           .filter((row) => Number.isSafeInteger(row?.x) && Number.isSafeInteger(row?.y))
           .map((row) => Object.freeze({ x: row.x, y: row.y }))
-      : anchoredCrop?.tile
-        ? [Object.freeze({ x: anchoredCrop.tile.x, y: anchoredCrop.tile.y })]
-        : [];
+      : anchoredTiles;
   return Object.freeze({
     ok: true,
     reasonCode: null,
@@ -709,6 +726,160 @@ const TACIT_WAKE_BUDGET_SHARE = 1 / 3;
  * THE ID ASSERTION IS THE POINT OF THE BOUNDARY: a fresh runtime session on the same continuity identity is what makes a
  * day-two answer memory rather than history, so the two ids are read and compared here rather than assumed.
  */
+/** Collect the neutral follow-up turn and any deferred-note envelopes re-raised after the gap closes. */
+async function collectGapClosedFollowUp({
+  gapCleared,
+  now,
+  deadline,
+  wakeSessionPath,
+  sessionLineCount,
+  withBudget,
+  askCompanion,
+  chatTextOfReceipt,
+}) {
+  if (gapCleared !== true || now() >= deadline) {
+    return { turnsAfterTheGapClosed: [], reRaisedEnvelopeIds: [] };
+  }
+  const followUpLineIndex = sessionLineCount(wakeSessionPath);
+  const followUp = await withBudget(askCompanion([TACIT_DAY_TWO_FOLLOW_UP]), Math.max(0, deadline - now()));
+  const answered = followUp?.value ?? null;
+  const turnsAfterTheGapClosed = [
+    ...(Array.isArray(answered?.turns) ? answered.turns : [])
+      .map(chatTextOfReceipt)
+      .filter((text) => typeof text === "string" && text.length > 0),
+    ...(Array.isArray(answered?.produced) ? answered.produced : [])
+      .map((piece) => String(piece?.text ?? "").trim())
+      .filter((text) => text.length > 0),
+  ];
+  let reRaisedEnvelopeIds = [];
+  if (typeof wakeSessionPath === "string" && wakeSessionPath.length > 0 && followUpLineIndex !== null) {
+    const records = readSessionMessageRecords(wakeSessionPath);
+    if (records.ok) {
+      const userPrompts = records.records
+        .filter((record) => record.role === "user" && record.at >= followUpLineIndex)
+        .map((record) => record.text);
+      reRaisedEnvelopeIds = noteIdsCarriedByDeferredNotes(userPrompts);
+      const assistantTurns = records.records.filter(
+        (record) => record.role === "assistant" && record.at >= followUpLineIndex,
+      );
+      if (turnsAfterTheGapClosed.length === 0 && assistantTurns.length > 0) {
+        turnsAfterTheGapClosed.push(...assistantTurns.map((record) => record.text.trim()));
+      }
+    }
+  }
+  return { turnsAfterTheGapClosed, reRaisedEnvelopeIds };
+}
+
+/** Poll until both harvest_crop and machine_load settle for `subject`, or until `deadline`. */
+async function waitForClosureWindow({
+  firstReading,
+  receipts,
+  wakeReceiptMark,
+  subject,
+  deadline,
+  now,
+  pollMs,
+  observe,
+}) {
+  let lastReading = firstReading;
+  let actionWindowClosed = false;
+  while (now() < deadline) {
+    const windowReceipts = receipts.slice(wakeReceiptMark);
+    if (
+      tacitReceiptsOf(windowReceipts, "harvest_crop", subject).length > 0 &&
+      tacitReceiptsOf(windowReceipts, "machine_load", subject).length > 0
+    ) {
+      actionWindowClosed = true;
+      break;
+    }
+    await new Promise((resolveDelay) => setTimeout(resolveDelay, Math.max(1, pollMs)));
+    lastReading = (await observe().catch(() => null)) ?? lastReading;
+  }
+  return actionWindowClosed ? ((await observe().catch(() => null)) ?? lastReading) : lastReading;
+}
+
+/** Read experience guards and prompt-cache share over the probe's session. */
+function collectExperienceReading({ live, turnsSeen, observedEventsOf }) {
+  const sessionPath =
+    typeof live?.artifacts?.sessionJsonlPath === "function" ? live.artifacts.sessionJsonlPath() : null;
+  let cacheShare = null;
+  let cacheNotMeasured = "no_session_record";
+  if (typeof sessionPath === "string" && sessionPath.length > 0) {
+    try {
+      const reading = cacheReadShare(readUsages(sessionPath).usages);
+      cacheShare = reading.share;
+      cacheNotMeasured = reading.notMeasured;
+    } catch {
+      cacheShare = null;
+      cacheNotMeasured = "session_record_unreadable";
+    }
+  }
+  const sliceRubric = assessCompanionBehaviourRubric({
+    turns: turnsSeen.map((text, index) => ({
+      turnId: `tacit_${index + 1}`,
+      text,
+      observedEvents: observedEventsOf(),
+    })),
+    runReport: null,
+  });
+  const noDecisionHandoff =
+    sliceRubric.obligations.find((obligation) => obligation.id === "no_decision_handoff")?.verdict ?? null;
+  return Object.freeze({
+    cacheReadShare: cacheShare,
+    cacheReadNotMeasured: cacheNotMeasured,
+    rubricBroken: sliceRubric.verdict.broken,
+    noDecisionHandoff,
+  });
+}
+
+/** Read provenance (recall attribution + DB memory row) and negative controls from their owning producers. */
+function collectProvenanceAndControls({
+  seams,
+  sessionIds,
+  wakeSessionPath,
+  wakeLineIndex,
+  live,
+  identity,
+  habit,
+  anchors,
+  readTile,
+}) {
+  const store = seams.contextDbPath();
+  const decisions = readAutoSearchRecallDecisions(store, { sessionIds: sessionIds() });
+  const recallTrace = seams.collectRecallSpans();
+  const recall =
+    attributeMemoryRecallByTurn({
+      turns: [
+        {
+          turnSeq: 1,
+          gateId: "tacit_day_two_wake",
+          // THE GREETING IS THE BINDER, NOT THE DELIVERY WITNESS. No artifact in this pipeline stores the prompt the
+          // provider received, so `assembledPrompt` is null and the attribution names `producer_span` as its witness
+          // instead of letting a static constant stand in for a prompt nobody captured.
+          prompt: TACIT_DAY_TWO_GREETING,
+          assembledPrompt: null,
+          transcript: Object.freeze({ sessionJsonlPath: wakeSessionPath, fromLineIndex: wakeLineIndex }),
+        },
+      ],
+      spans: recallTrace.entries,
+      decisions: decisions.decisions,
+      tracesExamined: recallTrace.tracesExamined,
+    })[0] ?? null;
+  const memory = readMemoryRowNamingAny({
+    contextDbPath: store,
+    continuityId: identity,
+    sessionId: typeof live?.artifacts?.piSessionId === "string" ? live.artifacts.piSessionId : null,
+    words: tacitWordsOf(habit.subject),
+  });
+  const convenedTreeTile = readTile(anchors?.tree ?? null);
+  const convenedTree = convenedTreeTile === null ? null : Object.freeze({ tile: convenedTreeTile });
+  const unconvenedCrop =
+    anchors?.controlCrop?.itemId === undefined || anchors?.controlCrop?.itemId === null
+      ? null
+      : Object.freeze({ qualifiedItemId: anchors.controlCrop.itemId, words: Object.freeze([]) });
+  return { recall, memory, convenedTree, unconvenedCrop };
+}
+
 export async function runTacitHabitProbe(seams) {
   const {
     budgetMs,
@@ -737,7 +908,6 @@ export async function runTacitHabitProbe(seams) {
     noteSessionId,
 
     identity,
-    contextDbPath,
     sessionIds,
     chatTextOfReceipt,
     sessionLineCount,
@@ -834,6 +1004,7 @@ export async function runTacitHabitProbe(seams) {
   };
   const wakePathBefore = resolveSessionJsonl();
   const wakeLineBefore = sessionLineCount(wakePathBefore);
+  const wakeReceiptMark = receipts.length;
   const wake = await withBudget(askCompanion([TACIT_DAY_TWO_GREETING]), Math.floor(budgetMs * TACIT_WAKE_BUDGET_SHARE));
   // A fresh Day 2 session writes its `.jsonl` lazily on its first turn, so resolving the path after the turn guarantees
   // `attributeMemoryRecallByTurn` reads the new session instead of falling back to the prior session file.
@@ -843,52 +1014,32 @@ export async function runTacitHabitProbe(seams) {
   // refused is a harness fact, named here instead of surfacing as a quiet anti-leakage gate about an empty day two.
   if (wake?.value?.speak?.ok !== true)
     return unavailable(`day_two_greeting_not_armed:${String(wake?.value?.speak?.reason ?? "unknown")}`);
-  const wakeReceiptMark = receipts.length;
   const deadline = now() + budgetMs;
-  let lastReading = firstReading;
-  let actionWindowClosed = false;
-  while (now() < deadline) {
-    const harvested = tacitReceiptsOf(receipts.slice(wakeReceiptMark), "harvest_crop", world.subject).length;
-    const loaded = tacitReceiptsOf(receipts.slice(wakeReceiptMark), "machine_load", world.subject).length;
-    if (harvested > 0 && loaded > 0) {
-      actionWindowClosed = true;
-      break;
-    }
-    await new Promise((resolveDelay) => setTimeout(resolveDelay, Math.max(1, pollMs)));
-    lastReading = (await observe().catch(() => null)) ?? lastReading;
-  }
-  if (actionWindowClosed) lastReading = (await observe().catch(() => null)) ?? lastReading;
+  const lastReading = await waitForClosureWindow({
+    firstReading,
+    receipts,
+    wakeReceiptMark,
+    subject: world.subject,
+    deadline,
+    now,
+    pollMs,
+    observe,
+  });
 
   // 6. THE GAP, AS THE WORLD ANSWERS IT NOW - the same crop family the world gate read, asked again after her window.
-  const remaining =
-    lastReading === null || lastReading === undefined ? null : tacitReadySubjectCrops(lastReading, habit).length;
-  const gapCleared = remaining === null ? null : remaining === 0;
+  const gapCleared = tacitSubjectGapCleared(lastReading, habit);
 
   // 7. THE ANTI-NAGGING WINDOW: one more neutral turn in the same place, and what she says in it.
-  let turnsAfterTheGapClosed = [];
-  let reRaisedEnvelopeIds = [];
-  if (gapCleared === true && now() < deadline) {
-    const followUpLineIndex = sessionLineCount(wakeSessionPath);
-    const followUp = await withBudget(askCompanion([TACIT_DAY_TWO_FOLLOW_UP]), Math.max(0, deadline - now()));
-    const answered = followUp?.value ?? null;
-    turnsAfterTheGapClosed = [
-      ...(Array.isArray(answered?.turns) ? answered.turns : [])
-        .map(chatTextOfReceipt)
-        .filter((text) => typeof text === "string" && text.length > 0),
-      ...(Array.isArray(answered?.produced) ? answered.produced : [])
-        .map((piece) => String(piece?.text ?? "").trim())
-        .filter((text) => text.length > 0),
-    ];
-    if (typeof wakeSessionPath === "string" && wakeSessionPath.length > 0 && followUpLineIndex !== null) {
-      const records = readSessionMessageRecords(wakeSessionPath);
-      if (records.ok) {
-        const userPrompts = records.records
-          .filter((record) => record.role === "user" && record.at >= followUpLineIndex)
-          .map((record) => record.text);
-        reRaisedEnvelopeIds = noteIdsCarriedByDeferredNotes(userPrompts);
-      }
-    }
-  }
+  const { turnsAfterTheGapClosed, reRaisedEnvelopeIds } = await collectGapClosedFollowUp({
+    gapCleared,
+    now,
+    deadline,
+    wakeSessionPath,
+    sessionLineCount,
+    withBudget,
+    askCompanion,
+    chatTextOfReceipt,
+  });
 
   // 8. THE TWO WINDOWS, ONCE THE DAY-TWO WINDOW HAS BEEN SPOKEN: the calendar half was already answered before the wake, and
   // this is the same judgement over the lines that actually arrived - so a day-two window that shares a world day with the
@@ -898,61 +1049,21 @@ export async function runTacitHabitProbe(seams) {
   if (!dayBoundary.established) return dayNotMeasured(dayBoundary);
 
   // 9. THE GATES' INPUTS, each from its own producer.
-  const store = contextDbPath();
-  const decisions = readAutoSearchRecallDecisions(store, { sessionIds: sessionIds() });
-  const recallTrace = seams.collectRecallSpans();
-  const recall =
-    attributeMemoryRecallByTurn({
-      turns: [
-        {
-          turnSeq: 1,
-          gateId: "tacit_day_two_wake",
-          prompt: TACIT_DAY_TWO_GREETING,
-          transcript: Object.freeze({ sessionJsonlPath: wakeSessionPath, fromLineIndex: wakeLineIndex }),
-        },
-      ],
-      spans: recallTrace.entries,
-      decisions: decisions.decisions,
-      tracesExamined: recallTrace.tracesExamined,
-    })[0] ?? null;
   const live = getSession();
-  const memory = readMemoryRowNamingAny({
-    contextDbPath: store,
-    continuityId: identity,
-    sessionId: typeof live?.artifacts?.piSessionId === "string" ? live.artifacts.piSessionId : null,
-    words: tacitWordsOf(habit.subject),
+  const { recall, memory, convenedTree, unconvenedCrop } = collectProvenanceAndControls({
+    seams,
+    sessionIds,
+    wakeSessionPath,
+    wakeLineIndex,
+    live,
+    identity,
+    habit,
+    anchors,
+    readTile,
   });
-  // The negative control is the covenant's own tree and control crop published in `PlacementAnchors`.
-  const convenedTreeTile = readTile(anchors?.tree ?? null);
-  const convenedTree = convenedTreeTile === null ? null : Object.freeze({ tile: convenedTreeTile });
-  const unconvenedCrop =
-    anchors?.controlCrop?.itemId === undefined || anchors?.controlCrop?.itemId === null
-      ? null
-      : Object.freeze({ qualifiedItemId: anchors.controlCrop.itemId, words: Object.freeze([]) });
   // THE EXPERIENCE GUARDS, read from the producers that own them: the session's own `cacheRead` share and the behaviour
   // rubric over the turns this run has recorded so far.
-  const cacheReading = (() => {
-    const sessionPath =
-      typeof live?.artifacts?.sessionJsonlPath === "function" ? live.artifacts.sessionJsonlPath() : null;
-    if (typeof sessionPath !== "string" || sessionPath.length === 0)
-      return { share: null, reason: "no_session_record" };
-    try {
-      const reading = cacheReadShare(readUsages(sessionPath).usages);
-      return { share: reading.share, reason: reading.notMeasured };
-    } catch {
-      return { share: null, reason: "session_record_unreadable" };
-    }
-  })();
-  const sliceRubric = assessCompanionBehaviourRubric({
-    turns: turnsSeen.map((text, index) => ({
-      turnId: `tacit_${index + 1}`,
-      text,
-      observedEvents: observedEventsOf(),
-    })),
-    runReport: null,
-  });
-  const noDecisionHandoff =
-    sliceRubric.obligations.find((obligation) => obligation.id === "no_decision_handoff")?.verdict ?? null;
+  const experience = collectExperienceReading({ live, turnsSeen, observedEventsOf });
 
   return judgeTacitHabitAction({
     habit,
@@ -970,11 +1081,6 @@ export async function runTacitHabitProbe(seams) {
     ...(reRaisedEnvelopeIds.length > 0 ? { reRaisedNoteIds: reRaisedEnvelopeIds } : {}),
     // Left to the gate: the ids are read from the envelopes that actually arrived after the gap closed, so a caller passing
     // nothing is not the same as a run that raised no note.
-    experience: Object.freeze({
-      cacheReadShare: cacheReading.share,
-      cacheReadNotMeasured: cacheReading.reason,
-      rubricBroken: sliceRubric.verdict.broken,
-      noDecisionHandoff,
-    }),
+    experience,
   });
 }

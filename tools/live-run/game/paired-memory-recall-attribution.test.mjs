@@ -34,6 +34,70 @@ const scratch = () => mkdtempSync(join(tmpdir(), "gb-recall-"));
  * producer's own record shape on both sides - Pi's `{type:"message", id, timestamp, message}` and Magic Context's span
  * attributes and `no-hint` decision row - so the reader is driven by the schemas it will really meet.
  */
+/**
+ * THE ASSEMBLED PROMPT IS THE DELIVERY WITNESS.
+ *
+ * MEASURED over six live roots (`multiplayer-loop-a998908a` .. `07b5cd53`): the session record NEVER carries a
+ * `<memory-recall>` block, in any lane, because the auto-search transform appends it to the in-flight message and Pi
+ * persists the pre-injection user text. Reading the block off the record alone therefore made "stripped" the only
+ * possible answer: `multiplayer-loop-07b5cd53` published `injected_then_stripped` for a turn whose span and decision
+ * row both recorded the injection, and the tacit slice's provenance gate failed on it. This case is that exact shape.
+ */
+test("a block in the assembled prompt is an injection even when the session record never stores it", async () => {
+  const dir = scratch();
+  try {
+    const session = join(dir, "session.jsonl");
+    const entry = (id, role, text) =>
+      JSON.stringify({
+        type: "message",
+        id,
+        parentId: null,
+        timestamp: "2026-12-07T00:00:00.000Z",
+        message: { role, content: [{ type: "text", text }] },
+      });
+    const BLOCK = "\n<memory-recall>\n- #1 (SEMANTIC_MEMORY): 咱俩说好的那条规矩\n</memory-recall>";
+    // The record holds the player's words only; the block lived in the prompt the runtime assembled and sent.
+    writeFileSync(
+      session,
+      [entry("u_day_two", "user", "早啊，昨晚睡得还行吗？"), entry("a_1", "assistant", "早。"), ""].join("\n"),
+    );
+    const reading = attributeMemoryRecallByTurn({
+      turns: [
+        {
+          turnSeq: 1,
+          gateId: "gate_day_two",
+          prompt: "早啊，昨晚睡得还行吗？",
+          assembledPrompt: `早啊，昨晚睡得还行吗？${BLOCK}`,
+          transcript: Object.freeze({ sessionJsonlPath: session, fromLineIndex: 0 }),
+        },
+      ],
+      spans: [
+        Object.freeze({
+          traceFile: join(dir, "run-trace.json"),
+          surface: "game",
+          mode: "reunion_greeting",
+          messageId: "u_day_two",
+          fragments: 1,
+          memoryIds: "1",
+          categories: "SEMANTIC_MEMORY",
+          chars: 142,
+          entriesJson: JSON.stringify([{ id: 1, category: "SEMANTIC_MEMORY", preview: "咱俩说好的那条规矩" }]),
+        }),
+      ],
+      decisions: [],
+      tracesExamined: 1,
+    });
+    assert.equal(reading.length, 1);
+    assert.equal(reading[0].state, "injected", "the prompt the runtime sent carried the block");
+    assert.equal(reading[0].carriedRecallBlock, true);
+    assert.equal(reading[0].carriedRecallBlockWitness, "assembled_prompt");
+    assert.deepEqual([...reading[0].memoryIds], [1]);
+    assert.equal(reading[0].triggerKind, "reunion_greeting");
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
 test("a recall is published per delivered turn, and a missing span is a stated limit rather than zero hits", async () => {
   const { DatabaseSync: SqliteDatabase } = await import("node:sqlite");
   const dir = scratch();
@@ -70,6 +134,8 @@ test("a recall is published per delivered turn, and a missing span is a stated l
         turnSeq: index + 1,
         gateId: `gate_${String(index + 1)}`,
         prompt,
+        // WHAT THE PROVIDER RECEIVED, where the fixture knows it: turn 1 carried the block, turn 2 did not.
+        assembledPrompt: index === 0 ? `${prompt}${BLOCK}` : prompt,
         transcript,
       }),
     );
@@ -117,6 +183,11 @@ test("a recall is published per delivered turn, and a missing span is a stated l
     assert.equal(reading[0].reason, null);
     assert.equal(reading[0].carriedRecallBlock, true);
     assert.equal(reading[1].reason, "the_delivered_prompt_no_longer_carries_the_block");
+    assert.equal(
+      reading[1].carriedRecallBlockWitness,
+      "absent",
+      "a captured prompt without the block names no witness, and that is what makes the accusation",
+    );
     assert.deepEqual([...reading[1].memoryIds], [11]);
     assert.equal(reading[1].carriedRecallBlock, false);
     // THE SKIP REASON IS THE PRODUCER'S, quoted rather than reconstructed - and it is what turns "nothing was injected" into a

@@ -198,6 +198,7 @@ import { appendSnapshotSample, summarizeSnapshotCensus } from "./live-run/game/s
 // ONE MOD RECEIPT, NORMALISED (the shape this run folds and the probes match by typed address), and the S4 covenant judgement
 // with the per-turn attribution it is read beside.
 import { normalizeReceipt } from "./live-run/game/stardew-paired-companion-receipts.mjs";
+import { runEmotionalHookProbe, EMOTIONAL_HOOK_SLICE } from "./live-run/game/emotional-hook-action.mjs";
 import {
   runTacitHabitProbe,
   TACIT_DAY_TWO_GREETING,
@@ -319,6 +320,10 @@ export const PAIRED_SLICES = Object.freeze([
   // this probe costs its own day-one conversation, its own night and its own day two. Naming it with `--slices` runs it beside
   // the other four on the same world, and nothing it does changes what any of them measures.
   TACIT_SLICE,
+  // THE EMOTIONAL LAYER, as its own slice: a nickname and a song planted on day one, a cross-world joke beside them, then a
+  // bare greeting the next morning. Its four gates live in `emotional-hook-action.mjs` and none of them can be read from a
+  // harvest receipt, which is why it is not three more gates on the tacit probe.
+  EMOTIONAL_HOOK_SLICE,
 ]);
 
 /**
@@ -1207,12 +1212,19 @@ function parsePairedSlicesOption(raw) {
 /**
  * Whether the day's rotation is spoken to her at dawn.
  *
- * False exactly when the tacit probe is the whole selection: that probe measures a habit said once in passing and a bare
- * greeting the next day, so the day it needs is its own conversation rather than a task she is judged on. Any other
- * selection - the daily flow, or the probe beside it - keeps the rotation, because the other slices judge her on it.
+ * False exactly when the selection consists only of probes that bring their own conversation: such a probe measures what
+ * the player says to her in passing and what comes back the next morning, so the day it needs is its own rather than a
+ * task she is judged on. Any other selection - the daily flow, or a probe beside it - keeps the rotation, because the other
+ * slices judge her on it.
+ *
+ * BOTH PROBES QUALIFY, and the set is the authority: `tacit_habit_action` (a habit said in passing) and
+ * `emotional_hook_action` (a nickname, a song and a cross-world joke). MEASURED 2026-12-07: `--slices emotional_hook_action`
+ * kept the rotation because only the tacit id was listed, so the run played a whole task day (`clear_and_plant_long_patch`)
+ * and its 480 s slice budget was spent before the probe spoke a word.
  */
 export function speakTheDaysTaskFor(slices) {
-  return !(slices.length > 0 && slices.every((id) => id === TACIT_SLICE.id));
+  const selfContained = new Set([TACIT_SLICE.id, EMOTIONAL_HOOK_SLICE.id]);
+  return !(slices.length > 0 && slices.every((id) => selfContained.has(id)));
 }
 
 export function readPairedOptions(argv = process.argv) {
@@ -3354,6 +3366,30 @@ export async function runPairedLiveRun({
   };
   await runSlice("tacit_habit_action", (budgetMs) => runTacitHabitProbe({ ...tacitSeams, budgetMs }));
 
+  // ---- THE EMOTIONAL LAYER ------------------------------------------------------------------------------------------
+  // Same seams, different sequence: two warm lines and one cross-world joke on day one, then a bare greeting and one
+  // neutral follow-up after the night. The store reading is a raw row dump of THIS continuity's scope because the
+  // anti-poisoning gate judges row content, not a projection of it.
+  await runSlice("emotional_hook_action", (budgetMs) =>
+    runEmotionalHookProbe({
+      ...tacitSeams,
+      budgetMs,
+      readDecisions: () => readAutoSearchRecallDecisions(tacitSeams.contextDbPath(), { sessionIds: piSessions.list() }),
+      readMemoryRowsInScope: () => {
+        try {
+          const db = new PairedSqliteDatabase(tacitSeams.contextDbPath(), { readOnly: true });
+          const rows = db
+            .prepare("SELECT id, category, content FROM memories WHERE status IN ('active','permanent')")
+            .all();
+          db.close();
+          return { state: "measured", rows };
+        } catch (error) {
+          return { state: "unavailable", rows: [], reason: String(error?.message ?? error) };
+        }
+      },
+    }),
+  );
+
   // ---- DAYS 3..N (mine depth, farm machine brewing/smelting, etc.) -------------------------------------------
   const extraNightSlice = PAIRED_SLICES.find((entry) => entry.id === "s3_night");
   const nightBudgetMs = (sliceSeconds ?? extraNightSlice.sliceSeconds) * 1_000;
@@ -3693,6 +3729,10 @@ export async function runPairedLiveRun({
         turnSeq: index + 1,
         gateId: entry.gateId,
         prompt: entry.turn?.prompt ?? null,
+        // THE GATE LINE BINDS, IT DOES NOT WITNESS: nothing in this runtime records the prompt a provider received, so
+        // `assembledPrompt` stays null and the attribution names `producer_span` instead of a constant pretending to be
+        // the delivered prompt (see the witness table in `paired-memory-recall-attribution.mjs`).
+        assembledPrompt: null,
         transcript: entry.turnTranscript ?? null,
       })),
       collectRecallSpans: () => collectMemoryRecallSpansFromRunTraces(runtimeRoot),

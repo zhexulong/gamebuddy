@@ -279,6 +279,14 @@ export const RED_LINE_ROWS = Object.freeze([
     becomesBlocking:
       "WP-E's reclaim gate: this row fails any run whose share falls below 0.80, printed with both numbers, as soon as the safe-reclaim window is wired",
   }),
+  Object.freeze({
+    id: "memory_retention",
+    wp: "WP-C",
+    artifact:
+      "context.db `memories` in this continuity's project scope, counted by category, status and importance band",
+    becomesBlocking:
+      "nothing yet, and that is stated rather than implied: the row publishes the retention census so a long-run trend has a producer. It becomes blocking when the companion design fixes a floor for the share of SEMANTIC_MEMORY rows that stay in the protect band across a night",
+  }),
 ]);
 
 /**
@@ -288,6 +296,73 @@ export const RED_LINE_ROWS = Object.freeze([
 export function pollutionShapesIn(text) {
   if (typeof text !== "string" || text.length === 0) return [];
   return POLLUTION_SHAPES.filter((shape) => shape.matches(text)).map((shape) => shape.code);
+}
+
+/**
+ * The importance bands the companion classify scale assigns, mirrored here so a retention reading can name them.
+ *
+ * THEY ARE THE PROMPT'S OWN NUMBERS, not a second scale: `classifySystemPromptForDomain("ongoing-interaction")` calls
+ * >= 75 the protect band (an agreed nickname, a taught song, a kept ritual, a stated boundary) and <= 30 the low band
+ * (what a decay window drops first). A census that used other numbers would answer a question nobody asked.
+ */
+export const MEMORY_IMPORTANCE_BANDS = Object.freeze({ protect: 75, low: 30 });
+
+/**
+ * HOW MUCH OF THE MEMORY A LONG RUN KEEPS, by category, status and importance band.
+ *
+ * WHY THIS IS A CENSUS AND NOT A VERDICT. The plan that produced it asks for a long-run trend (the share of emotional
+ * rows that survive), and there is no threshold to judge it against yet, so this row publishes counts with its
+ * population rather than asserting a floor the design has not fixed. A count is also the only honest reading of a store
+ * that may hold zero: an empty scope reads `not_measured:no_memories_in_scope`, not `every row survived`.
+ *
+ * CONTENT IS NEVER READ. Only `category`, `status`, `importance` and `retrieval_count` reach the census, so the ledger
+ * stays a counts artifact and a player's memories never travel through it.
+ */
+export function memoryRetentionCensus(rows) {
+  if (!Array.isArray(rows))
+    return Object.freeze({
+      status: NOT_MEASURED,
+      notMeasured: "memories_not_readable",
+      population: 0,
+      byCategory: Object.freeze({}),
+    });
+  if (rows.length === 0)
+    return Object.freeze({
+      status: NOT_MEASURED,
+      notMeasured: "no_memories_in_scope",
+      population: 0,
+      byCategory: Object.freeze({}),
+    });
+  const byCategory = {};
+  for (const row of rows) {
+    const category = typeof row.category === "string" && row.category.length > 0 ? row.category : "UNCATEGORISED";
+    const status = typeof row.status === "string" && row.status.length > 0 ? row.status : "unknown";
+    const importance = typeof row.importance === "number" && Number.isFinite(row.importance) ? row.importance : null;
+    const bucket = (byCategory[category] ??= {
+      total: 0,
+      active: 0,
+      archived: 0,
+      protectBand: 0,
+      lowBand: 0,
+      unclassified: 0,
+      retrieved: 0,
+    });
+    bucket.total += 1;
+    if (status === "archived") bucket.archived += 1;
+    else bucket.active += 1;
+    if (importance === null) bucket.unclassified += 1;
+    else if (importance >= MEMORY_IMPORTANCE_BANDS.protect) bucket.protectBand += 1;
+    else if (importance <= MEMORY_IMPORTANCE_BANDS.low) bucket.lowBand += 1;
+    if (typeof row.retrieval_count === "number" && row.retrieval_count > 0) bucket.retrieved += 1;
+  }
+  return Object.freeze({
+    status: "measured",
+    notMeasured: null,
+    population: rows.length,
+    byCategory: Object.freeze(
+      Object.fromEntries(Object.entries(byCategory).map(([key, value]) => [key, Object.freeze(value)])),
+    ),
+  });
 }
 
 /**
@@ -546,7 +621,9 @@ function collectFunnel({ db, scope }) {
     projectScopeMissing ??
     readTable(db, "memories", (handle) =>
       handle
-        .prepare("SELECT id, content, category, status FROM memories WHERE project_path = ? ORDER BY id")
+        .prepare(
+          "SELECT id, content, category, status, importance, retrieval_count FROM memories WHERE project_path = ? ORDER BY id",
+        )
         .all(projectPath),
     );
   out.memories_promoted = memories.ok
@@ -789,6 +866,34 @@ function redLineReading(id, { db, scope, values, funnel, priorScope, covenantTer
       detail:
         probe.status === "finding"
           ? `the fresh scope reached ${String(probe.freshHits)} memory row(s) holding the prior continuity's covenant (${probe.query})`
+          : null,
+    };
+  }
+  if (id === "memory_retention") {
+    // A CENSUS, NOT A VERDICT: counts by category, status and importance band, from rows the funnel already read.
+    const census = memoryRetentionCensus(funnel.memoryRows);
+    return {
+      status: census.status,
+      notMeasured: census.notMeasured,
+      population: census.population,
+      byCategory: census.byCategory,
+      // The one number a long-run trend plots: of the emotional rows this scope holds, how many are in the protect band
+      // the companion classify scale reserves for things that are only theirs. `null` - not 0 - when nothing was read.
+      semanticProtectShare:
+        census.status === "measured"
+          ? (() => {
+              const semantic = census.byCategory.SEMANTIC_MEMORY;
+              return semantic === undefined || semantic.total === 0 ? null : semantic.protectBand / semantic.total;
+            })()
+          : null,
+      detail:
+        census.status === "measured"
+          ? `${String(census.population)} memory row(s) in scope: ${Object.entries(census.byCategory)
+              .map(
+                ([category, bucket]) =>
+                  `${category} ${String(bucket.active)} active/${String(bucket.archived)} archived, ${String(bucket.protectBand)} in the protect band`,
+              )
+              .join("; ")}`
           : null,
     };
   }
