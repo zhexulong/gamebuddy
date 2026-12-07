@@ -2824,14 +2824,17 @@ export function createGameCompanionLoop(input: GameCompanionLoopInput): Companio
   loop.pump.attachEnvironmentFactsRecord(input.environmentFactsRecord);
   loop.pump.attachWorldStateRefresh(
     Object.freeze({
-      observe: () => {
+      observe: (look) => {
         const observe = (input.connection as StardewBridgeConnection).observe;
         // The round trip of the refresh the pump asks for when the reading it holds has gone stale: this is exactly the
         // wait the product had no name for (a 34-minute run saw five snapshots and 64 stalled polls).
+        //
+        // AND THE LOOK IS THE PUMP'S OWN, forwarded unchanged (`OBSERVATION_LOOK`): a zero-argument adapter here type-checks
+        // and silently turns every ambient look back into a full census, which is the cost this seam was asked to remove.
         return tracedStep(input.runTrace, RUN_SPAN_NAMES.snapshotObserve, { surface: "game" }, () =>
           observe === undefined
             ? Promise.reject(new Error("world_state_observation_route_unavailable"))
-            : observe.call(input.connection),
+            : observe.call(input.connection, look),
         );
       },
       publish: (fact) => input.publish(fact),
