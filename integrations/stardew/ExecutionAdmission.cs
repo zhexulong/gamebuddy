@@ -585,9 +585,6 @@ internal sealed class ExecutionAdmission
             // list; they were not, and the real gap was the other way round.)
             || this.slots.Navigate.Peek() is not null
             || this.slots.Fishing.Peek() is not null
-            // A TILL SWING THE ENGINE IS PLAYING owns the body for the same reason a burning fuse does: the effect lands on
-            // a later frame, so a request admitted here would act under a swing still owed its readings.
-            || this.slots.SoilTilling.Peek() is not null
             // A LIT BOMB IS AN OWNER TOO. The engine's fuse outlives the request that lit it, so the body is not free
             // while one burns: a second request admitted there would act under an explosion owed a receipt.
             || this.slots.BombFuse.Peek() is not null

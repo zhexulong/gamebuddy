@@ -80,7 +80,6 @@ internal sealed class ActiveBodySlots : IActiveBodyOwnership
         this.Pet = new BodySlot<LocalPettingSpec>();
         this.MountTransport = new BodySlot<LocalMountTransportSpec>();
         this.AnimalProduct = new BodySlot<LocalAnimalProductCollectionSpec>();
-        this.SoilTilling = new BodySlot<LocalSoilTillingSpec>();
         this.ItemUse = new BodySlot<LocalItemUseSpec>();
         this.ItemPickup = new BodySlot<LocalItemPickupSpec>();
         this.PedestalTaking = new BodySlot<LocalPedestalTakingSpec>();
@@ -169,18 +168,6 @@ internal sealed class ActiveBodySlots : IActiveBodyOwnership
                 HoldsIdle: true,
                 Code: ExecutionManager.BodyOwnedByActivity,
                 Owner: code => ActivityOwner(code, this.AnimalProduct.Peek()?.ExecutionId, "collect_animal_product")),
-            // A TILLED ROW IS OWED A TERMINAL FROM THE FRAME THE SWING IS LIT. The engine's own tool use runs for a handful
-            // of sprite frames after `BeginUsingTool` returns, so the actor is not settled while `Hoe.DoFunction` is still
-            // owed its turn: reporting the body free there would let the next request (or a published STOP settlement) act
-            // under a swing whose soil, stamina and footprint nobody has read yet.
-            new SlotRow(
-                nameof(this.SoilTilling),
-                () => this.SoilTilling.Peek() is not null,
-                executionId => this.SoilTilling.Peek() is { } till && string.Equals(till.ExecutionId, executionId, StringComparison.Ordinal),
-                Settled: true,
-                HoldsIdle: true,
-                Code: ExecutionManager.BodyOwnedByActivity,
-                Owner: code => ActivityOwner(code, this.SoilTilling.Peek()?.ExecutionId, "till_soil")),
             new SlotRow(
                 nameof(this.ItemUse),
                 () => this.ItemUse.Peek() is not null,
@@ -246,13 +233,6 @@ internal sealed class ActiveBodySlots : IActiveBodyOwnership
     internal BodySlot<LocalMountTransportSpec> MountTransport { get; }
 
     internal BodySlot<LocalAnimalProductCollectionSpec> AnimalProduct { get; }
-
-    /// <summary>
-    /// The soil swing this actor lit and is watching. Occupied from the frame the engine's own tool use begins until the
-    /// frame that clears <c>Farmer.UsingTool</c>, because the terminal owes readings - the soil feature, the covered tiles,
-    /// the stamina the engine charged - that only exist once `Hoe.DoFunction` has run.
-    /// </summary>
-    internal BodySlot<LocalSoilTillingSpec> SoilTilling { get; }
 
     internal BodySlot<LocalItemUseSpec> ItemUse { get; }
 

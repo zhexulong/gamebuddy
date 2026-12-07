@@ -88,7 +88,6 @@ internal sealed partial class ExecutionManager : IExecutionLedger, IDispatchExec
     private LocalPettingSpec? activePet => this.slots.Pet.Peek();
     private LocalMountTransportSpec? activeMountTransport => this.slots.MountTransport.Peek();
     private LocalAnimalProductCollectionSpec? activeAnimalProduct => this.slots.AnimalProduct.Peek();
-    private LocalSoilTillingSpec? activeSoilTilling => this.slots.SoilTilling.Peek();
     private LocalItemUseSpec? activeItemUse => this.slots.ItemUse.Peek();
     private LocalItemPickupSpec? activeItemPickup => this.slots.ItemPickup.Peek();
     private LocalPedestalTakingSpec? activePedestalTaking => this.slots.PedestalTaking.Peek();
@@ -784,12 +783,6 @@ this.navigationApproachNative is null && this.navigationLifecycleTestAuthorizati
         this.slots.Travel.Clear();
         this.slots.Pet.Clear();
         this.slots.AnimalProduct.Clear();
-        if (this.activeSoilTilling is not null)
-        {
-            ToolChargeHold.Release(Game1.player);
-            Game1.player.CurrentToolIndex = this.activeSoilTilling.Selection.PreviousSlot;
-        }
-        this.slots.SoilTilling.Clear();
         this.slots.ItemUse.Clear();
         this.slots.ItemPickup.Clear();
         if (this.activePedestalTaking is not null)
@@ -805,7 +798,6 @@ this.navigationApproachNative is null && this.navigationLifecycleTestAuthorizati
             || (this.activePet is not null && (this.activePet.RequestId != requestId || this.activePet.ExecutionId != executionId))
             || (this.activeMountTransport is not null && (this.activeMountTransport.RequestId != requestId || this.activeMountTransport.ExecutionId != executionId))
             || (this.activeAnimalProduct is not null && (this.activeAnimalProduct.RequestId != requestId || this.activeAnimalProduct.ExecutionId != executionId))
-            || (this.activeSoilTilling is not null && (this.activeSoilTilling.RequestId != requestId || this.activeSoilTilling.ExecutionId != executionId))
             || (this.activeItemUse is not null && (this.activeItemUse.RequestId != requestId || this.activeItemUse.ExecutionId != executionId))
             || (this.activeItemPickup is not null && (this.activeItemPickup.RequestId != requestId || this.activeItemPickup.ExecutionId != executionId))
             || (this.activePedestalTaking is not null && (this.activePedestalTaking.RequestId != requestId || this.activePedestalTaking.ExecutionId != executionId))
@@ -868,18 +860,6 @@ this.navigationApproachNative is null && this.navigationLifecycleTestAuthorizati
             LocalExecutionReceipt animalProductReceipt = this.RememberTerminal(animalProductSpec.RequestId, animalProductSpec.ExecutionId, ExecutionState.Uncertain, "animal_product_cancelled_after_native_start", $"target={animalProductSpec.TargetId};animal={animalProductSpec.AnimalId};native_animation_pending=true");
             this.slots.AnimalProduct.Assign(animalProductSpec with { DeferredTerminalState = ExecutionState.Uncertain, DeferredTerminalReason = "animal_product_cancelled_after_native_start" });
             return animalProductReceipt;
-        }
-
-        if (this.activeSoilTilling is not null)
-        {
-            LocalSoilTillingSpec tillSpec = this.activeSoilTilling;
-            if (tillSpec.DeferredTerminalState is not null
-                && this.receiptsByRequestId.TryGetValue(tillSpec.RequestId, out LocalExecutionReceipt? deferredTillReceipt))
-                return deferredTillReceipt;
-            this.revision++;
-            LocalExecutionReceipt tillReceipt = this.RememberTerminal(tillSpec.RequestId, tillSpec.ExecutionId, ExecutionState.Uncertain, "till_soil_cancelled_after_native_start", $"location={tillSpec.Location};target={tillSpec.TargetX},{tillSpec.TargetY};native_animation_pending=true");
-            this.slots.SoilTilling.Assign(tillSpec with { DeferredTerminalState = ExecutionState.Uncertain, DeferredTerminalReason = "till_soil_cancelled_after_native_start" });
-            return tillReceipt;
         }
 
         if (this.activePet is not null)
@@ -1081,19 +1061,6 @@ this.navigationApproachNative is null && this.navigationLifecycleTestAuthorizati
                 this.RememberTerminal(specification.RequestId, specification.ExecutionId, ExecutionState.Invalidated, reasonCode, "native_animation_pending=true");
                 Game1.player.CurrentToolIndex = specification.PreviousSlot;
                 this.slots.AnimalProduct.Clear();
-                this.ledger.PublishIdleAfterRelease(specification.ExecutionId, specification.RequestId);
-            }
-        }
-        if (this.activeSoilTilling is not null)
-        {
-            LocalSoilTillingSpec specification = this.activeSoilTilling;
-            if (specification.DeferredTerminalState is null)
-            {
-                this.revision++;
-                this.RememberTerminal(specification.RequestId, specification.ExecutionId, ExecutionState.Invalidated, reasonCode, "native_animation_pending=true");
-                ToolChargeHold.Release(Game1.player);
-                Game1.player.CurrentToolIndex = specification.Selection.PreviousSlot;
-                this.slots.SoilTilling.Clear();
                 this.ledger.PublishIdleAfterRelease(specification.ExecutionId, specification.RequestId);
             }
         }
@@ -3028,54 +2995,16 @@ this.navigationApproachNative is null && this.navigationLifecycleTestAuthorizati
 
         try
         {
-            ToolChargeHold.Begin(who, charge);
+            who.toolPower.Value = charge;
             tool.DoFunction(location, tileX * 64 + 32, tileY * 64 + 32, 1, who);
         }
         finally
         {
-            ToolChargeHold.Release(who);
+            who.toolPower.Value = 0;
         }
 
         who.lastClick = Vector2.Zero;
         who.checkForExhaustion(staminaBefore);
-    }
-
-    /// <summary>
-    /// The ONE writer of <c>Farmer.toolPower</c>, for both shapes a charged native use takes.
-    ///
-    /// <para>
-    /// `<c>who.toolPower.Value</c>` is not an argument the caller can forget: `Hoe` and `WateringCan` discard
-    /// `DoFunction`'s power argument and read this field instead (`Hoe.cs:60`, `WateringCan.cs:152`), and
-    /// `WorldModel.ReadFacts` publishes a non-zero value as the `toolCharged` hold - so a value left behind refuses every
-    /// later execution. Two shapes write it and they release it at different moments for the same reason:
-    /// </para>
-    /// <list type="bullet">
-    /// <item><see cref="UseNativeToolOnTile"/> releases it in a <c>finally</c> in the SAME tick, because the
-    /// <c>DoFunction</c> it dispatches reads it synchronously.</item>
-    /// <item>The engine-scheduled swing (`BeginNativeHoeSwing`) releases it where its terminal is written, because
-    /// <c>Hoe.DoFunction</c> runs on a later sprite frame and would otherwise till one tile while the receipt claimed the
-    /// rectangle.</item>
-    /// </list>
-    ///
-    /// <para>
-    /// `AreaToolFootprintTests.TheToolChargeWriteIsRestoredOnEveryExit` holds both halves: every write in this assembly is
-    /// one of these two methods, and every method that releases a soil swing's slot also releases the charge - so "cleared
-    /// at the settle" cannot become "cleared on the settle's success path only".
-    /// </para>
-    /// </summary>
-    internal static class ToolChargeHold
-    {
-        /// <summary>Puts the charge one native use covers where the tool families read it.</summary>
-        internal static void Begin(Farmer who, int charge)
-        {
-            who.toolPower.Value = charge;
-        }
-
-        /// <summary>The engine's own reset (`Game1.cs:11589`), which is zero.</summary>
-        internal static void Release(Farmer who)
-        {
-            who.toolPower.Value = 0;
-        }
     }
 
     /// <summary>

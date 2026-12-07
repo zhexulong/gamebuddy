@@ -54,39 +54,14 @@ internal sealed record LocalTravelSpec(
     // does NOT replace `Action`, which is still the action id every other transition in this record names.
     bool DoorOwned = false);
 
-/// <summary>
-/// One `till_soil` swing the engine is playing.
-///
-/// <para>
-/// IT CARRIES THE READINGS TAKEN BEFORE THE SWING, because the terminal owes them AFTER it: the soil feature, the tiles
-/// the charged rectangle covered and the stamina the engine charged are all consequences of `Hoe.DoFunction`, which the
-/// engine calls from the sprite frame that carries `Farmer.useTool`. `TilledBefore` is the scan box as it stood when the
-/// swing was lit, so the tiles that ENTERED `HoeDirt` can be subtracted on the settling tick rather than assumed from the
-/// charge; `Selection` is the tool selection the settle must put back when the swing did not do its work.
-/// </para>
-///
-/// <para>
-/// <c>DeadlineMs</c> is the request's own deadline, and it bounds the WAIT for the animation, never the swing: once a
-/// native tool use has begun the engine owns it, so an expiry defers the terminal to the frame that ends it instead of
-/// cancelling anything.
-/// </para>
-/// </summary>
 internal sealed record LocalSoilTillingSpec(
     string ExecutionId,
     string RequestId,
     string Location,
     int TargetX,
     int TargetY,
-    string Before,
-    int Charge,
-    float StaminaBefore,
-    float ExpectedStaminaCost,
-    DeclaredToolSelection Selection,
-    HashSet<Vector2> TilledBefore,
     long RouteRevision,
-    long DeadlineMs,
-    ExecutionState? DeferredTerminalState = null,
-    string? DeferredTerminalReason = null);
+    long DeadlineMs);
 
 internal sealed record LocalForagePickupSpec(
     string ExecutionId,
