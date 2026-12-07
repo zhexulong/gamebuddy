@@ -1,4 +1,4 @@
-// red-proof: every class rule is driven red on a COPY of the tree by the edit that would reintroduce the defect -
+// red-proof: inject every class rule is driven red on a COPY of the tree by the edit that would reintroduce the defect -
 // an unclassified field, a fixture probe leaking into a production bootstrap, a probe defaulting to ON, a runtime
 // binding offered to a browser payload, a deployment field nobody injects, a settings field the panel dropped, and a
 // live effect the frame does not carry. The copy is real source, so the mechanism under test is the gate's own.

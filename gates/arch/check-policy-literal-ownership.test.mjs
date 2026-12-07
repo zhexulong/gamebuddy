@@ -1,4 +1,4 @@
-// red-proof: the four rules are driven on a small tree of real source files - an unanchored policy constant, an
+// red-proof: inject the four rules are driven on a small tree of real source files - an unanchored policy constant, an
 // unanchored policy property, an anchor comment that names nothing, and the same literal carrying a real anchor.
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
