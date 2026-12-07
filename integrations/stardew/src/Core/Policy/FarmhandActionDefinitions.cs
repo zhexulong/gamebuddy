@@ -1017,10 +1017,12 @@ E("enter_exit", "movement_navigation", FarmhandActionHandlerGroup.Movement, Tran
         // a bomb may go on" - inventing one would be a collection nobody derives. So there is no id argument either, and
         // the approach leg this handler starts echoes the tile it was told.
         //
-        // Experimental: a `published` or `live_verified` row needs a gate descriptor in
-        // `tools/stardew-action-gate-descriptors.mjs` and a recorded live run, and no run has detonated one yet. Promotion
-        // is a separate catalog edit owned by the parent, after the mine-run proof the boundary card asks for.
-        E("use_bomb", "buildings_farm_management", FarmhandActionHandlerGroup.ResourceTools, SelfWalked(new FarmhandActionDescriptor(new[] { new FarmhandActionArgument("x", "integer", TileSpace: FarmhandTileSpace.CurrentMap), new FarmhandActionArgument("y", "integer", TileSpace: FarmhandTileSpace.CurrentMap), new FarmhandActionArgument("slot", "integer", null, ItemSlotMeaning), new FarmhandActionArgument("expectedQualifiedItemId", "string") }, new Dictionary<string, string>(), EmbodiedActorResource, "write", "bomb_detonated", "Object.placementAction")), FarmhandActionLifecycle.Experimental),
+        // LIVE VERIFIED, measured 2026-12-08: `native_use_bomb_v1` armed a Cherry Bomb `(O)286` in slot 5 at Farm 41,3 and the
+        // engine's own fuse burned for 1800 ms, so the receipt settled `succeeded` / `bomb_detonated` with all nine
+        // `BombBlastPolicy.Settle` keys (`settled_by=engine_flag:bomb_sprite_fuse_completed`) and a non-bomb slot refused
+        // `bomb_not_held`. That is the gate descriptor's precondition, so the row is `LiveVerified` and
+        // `tools/stardew-action-gate-descriptors.mjs` carries its `gate()` row in this same commit.
+        E("use_bomb", "buildings_farm_management", FarmhandActionHandlerGroup.ResourceTools, SelfWalked(new FarmhandActionDescriptor(new[] { new FarmhandActionArgument("x", "integer", TileSpace: FarmhandTileSpace.CurrentMap), new FarmhandActionArgument("y", "integer", TileSpace: FarmhandTileSpace.CurrentMap), new FarmhandActionArgument("slot", "integer", null, ItemSlotMeaning), new FarmhandActionArgument("expectedQualifiedItemId", "string") }, new Dictionary<string, string>(), EmbodiedActorResource, "write", "bomb_detonated", "Object.placementAction")), FarmhandActionLifecycle.LiveVerified),
         // The twig it removes is declared here, because the declaration is the only answer a refusal has: a strip's twig litter
         // reaches a planner as `occupantKind: twig` (`TileOccupancy.ObjectKind`), and "what removes it" is this row, whose own
         // admission is the native `IsTwig() && t is Axe` branch (`Object.cs:1182`). It declares NO occupant beyond that: a

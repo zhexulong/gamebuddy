@@ -420,6 +420,13 @@ export const STARDEW_PUBLISHED_ACTION_GATES = Object.freeze([
     "native_world_object_v1",
   ),
   gate(
+    "use_bomb",
+    1,
+    "run-stardew-native-local-player-use-bomb-smoke.mjs",
+    "bomb_detonated",
+    "native_use_bomb_v1",
+  ),
+  gate(
     "equip_wearable",
     1,
     "run-stardew-native-local-player-equip-wearable-smoke.mjs",
@@ -749,7 +756,6 @@ export const STARDEW_EXPERIMENTAL_ACTION_RUNNERS = Object.freeze({
   // live_verified or published, and `check-stardew-action-promotion` refuses the descriptor by name
   // (`gate_descriptor_not_published`) until the live run detonates one. The runner lights a real fuse and asserts
   // `bomb_detonated` with all nine `BombBlastPolicy.Settle` keys; the descriptor row lands with the promotion commit.
-  use_bomb: "run-stardew-native-local-player-use-bomb-smoke.mjs",
   // WIA world-interruption live proofs (world-interruption-arbitration.md
   // §4.1 ② / §4.3): drive the SAME published move_to_tile action over fixtures
   // that stage a world-change mid-move, measuring that the running body loop
