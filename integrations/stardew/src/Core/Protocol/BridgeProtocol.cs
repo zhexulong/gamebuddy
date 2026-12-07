@@ -559,6 +559,55 @@ public static partial class BridgeProtocol
         }
     }
 
+    /// <summary>
+    /// Decode one inbound frame whose payload members are ALL optional: an unknown or duplicated name still fails, and no
+    /// name is required.
+    /// </summary>
+    /// <remarks>
+    /// MEASURED 2026-12-08 (`multiplayer-loop-b7f5d9c5`): `observe_request` was decoded through <see cref="TryDeserializeInbound"/>
+    /// with NO payload names, so its payload was required to be an EMPTY object - `{light:true}` came back
+    /// `invalid_envelope` every single time, and the body-sync path never reached the game while the dispatch span still
+    /// said `light=true` (the tag is written before validation). `asker` was refused the same way. A frame with optional
+    /// members needs the rule that says "only these names, any subset", which is what this entry point is.
+    /// </remarks>
+    public static bool TryDeserializeInboundOptional<TPayload>(
+        string json,
+        string expectedType,
+        out BridgeEnvelope<TPayload>? envelope,
+        out string reasonCode,
+        params string[] optionalProperties)
+    {
+        envelope = null;
+        if (!TryReadInboundPayload(json, expectedType, out JsonDocument? document, out JsonElement payload, out reasonCode))
+            return false;
+
+        JsonDocument parsedDocument = document ?? throw new InvalidOperationException("Inbound payload parser returned no document.");
+        using (parsedDocument)
+        {
+            if (!HasAtMostProperties(payload, optionalProperties))
+            {
+                reasonCode = "invalid_envelope";
+                return false;
+            }
+            return TryDeserializeEnvelope(parsedDocument, out envelope, out reasonCode);
+        }
+    }
+
+    /// <summary>Every present member is one of <paramref name="allowed"/>, each at most once, and none is required.</summary>
+    private static bool HasAtMostProperties(JsonElement value, string[] allowed)
+    {
+        if (value.ValueKind != JsonValueKind.Object)
+            return false;
+        HashSet<string> allowedNames = new(allowed, StringComparer.Ordinal);
+        HashSet<string> seen = new(StringComparer.Ordinal);
+        foreach (JsonProperty property in value.EnumerateObject())
+        {
+            if (!allowedNames.Contains(property.Name) || !seen.Add(property.Name))
+                return false;
+        }
+        return true;
+    }
+
     /// <summary>Decodes the program_submit wire candidate and maps binding.nodeId to Core ProducerNodeId.</summary>
     public static bool TryDeserializeBodyProgramCandidateRequest(
         string json,

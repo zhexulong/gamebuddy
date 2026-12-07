@@ -34,7 +34,11 @@ export const gateDeclaration = {
 };
 
 export const LOOPS = ["for (", "for(", "while (", "while(", "setInterval(", "do {"];
-export const ASK_PATTERNS = [/\.observe\s*\(/gu, /observeFresh\s*\(/gu, /observe\.call\s*\(/gu];
+export const ASK_PATTERNS = [
+  /\.observe\s*\(/gu,
+  /observeFresh\s*\(/gu,
+  /observe\.call\s*\(/gu,
+];
 /** The words a call site may use to say which observation it wants. */
 export const LOOK_WORDS = ["OBSERVATION_LOOK", "look", "OBSERVE_LOOK", "asBodySync", "BODY_SYNC"];
 
@@ -116,14 +120,7 @@ export function auditEntrySeams({ root, directories, readFile = readFileSync }) 
     try {
       text = readFile(String === typeof file ? file : file);
     } catch (error) {
-      findings.push(
-        Object.freeze({
-          file,
-          line: 0,
-          call: "unreadable",
-          why: error instanceof Error ? error.message : String(error),
-        }),
-      );
+      findings.push(Object.freeze({ file, line: 0, call: "unreadable", why: error instanceof Error ? error.message : String(error) }));
       continue;
     }
     findings.push(...asksWithoutALook(text, file));
@@ -190,5 +187,4 @@ const main = () => {
   process.exit(reading.verdict === "passed" ? 0 : 1);
 };
 
-if (process.argv[1] !== undefined && /check-observe-entry-seams\.mjs$/u.test(process.argv[1].replace(/\\/gu, "/")))
-  main();
+if (process.argv[1] !== undefined && /check-observe-entry-seams\.mjs$/u.test(process.argv[1].replace(/\\/gu, "/"))) main();

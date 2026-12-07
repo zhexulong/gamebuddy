@@ -3129,7 +3129,10 @@ public sealed partial class ModEntry : Mod
     }
 
     private string? HandleObserve(ScreenEmbodimentState state, long generation, string json) => this.SerializeBridgeResponse<BridgeObserveRequest, BridgeSnapshot>(state,
-        BridgeProtocol.TryDeserializeInbound(json, "observe_request", out BridgeEnvelope<BridgeObserveRequest>? request, out _) ? request : null,
+        // EVERY MEMBER OF AN OBSERVE FRAME IS OPTIONAL, and both are named here: without this list the decoder requires an
+      // EMPTY payload, which is how `{light:true}` was refused as `invalid_envelope` on every body ask since it was added,
+      // and how `{asker}` killed a round on 2026-12-08 (multiplayer-loop-b7f5d9c5). Unnamed members still fail closed.
+      BridgeProtocol.TryDeserializeInboundOptional(json, "observe_request", out BridgeEnvelope<BridgeObserveRequest>? request, out _, "light", "asker") ? request : null,
         (BridgeEnvelope<BridgeObserveRequest> request, out BridgeEnvelope<BridgeSnapshot>? response, out string reason) => state.BridgeSession!.TryObserve(generation, request, out response, out reason), out _);
 
     private string? HandleObserveScene(ScreenEmbodimentState state, long generation, string json, string? correlationId)
