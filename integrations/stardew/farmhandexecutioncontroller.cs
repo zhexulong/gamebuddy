@@ -113,6 +113,8 @@ internal sealed partial class ExecutionManager : IExecutionLedger, IDispatchExec
     private long artifactSpotResultRevision;
     private int artifactSpotResultDay;
     private long revision;
+    // The last observation that READ the map, and therefore the rows a light observation may reuse.
+    private BridgeSnapshot? fullObservation;
     private int tick;
     private Func<NavigationRuntimeSnapshot?>? navigationRuntimeFactory;
     private LocalNavigateSpec? activeNavigate => this.slots.Navigate.Peek();
@@ -1194,7 +1196,14 @@ this.navigationApproachNative is null && this.navigationLifecycleTestAuthorizati
     };
 
     /// <summary>Explicit Phase 2 wire DTO; call only on the SMAPI game thread while a world is ready.</summary>
-    public BridgeSnapshot CreateBridgeSnapshot()
+    /// <param name="spatialFamilies">
+    /// The spatial row families of an earlier FULL observation, when this observation reuses them instead of walking the
+    /// map again (<see cref="CreateLightBridgeSnapshot"/>). Only the families come from this argument: the body, the
+    /// clock, the disposition and the active execution are still read live, so no caller can publish a stale stamina, tile
+    /// or time through it. Null - everything outside this class - reads every family from the engine, which is what an
+    /// observation has always done.
+    /// </param>
+    public BridgeSnapshot CreateBridgeSnapshot(BridgeSnapshot? spatialFamilies = null)
     {
         Farmer? player = Game1.player;
         FarmhandCapabilityPublication capabilityPublication = this.capabilityPublicationProvider();
@@ -1215,42 +1224,60 @@ this.navigationApproachNative is null && this.navigationLifecycleTestAuthorizati
         // One tree, one family: every action that swings at, shakes or clears a tree reads the same rows.
         bool treeActionsAdvertised = TreeActionCapabilities.Any(entry => advertisedCapabilities.Contains(entry, StringComparer.Ordinal));
         bool hoeDirtObjectAdvertised = HoeDirtFamilyCapabilities.Any(entry => advertisedCapabilities.Contains(entry, StringComparer.Ordinal));
-        IReadOnlyList<BridgeChestState>? chests = containerActionsAdvertised ? FarmhandTargetDiscovery.DiscoverChestStates(player) : null;
-        BridgeChestsSummary? chestsSummary = containerActionsAdvertised ? SummarizeChests(player) : null;
-        int soilTilesOmitted = 0;
-        IReadOnlyList<BridgeSoilTile>? soilTiles = advertisedCapabilities.Contains("till_soil", StringComparer.Ordinal)
+        // ZERO MAP READS WHEN THE SPATIAL FAMILIES ARE REUSED. `spatialFamilies` is the last FULL observation's row
+        // families and every family below is read from it, so a LIGHT observation pays for the body and the clock
+        // above and nothing else. The families are the expensive half: MEASURED `multiplayer-loop-a87fcb34`
+        // (2026-12-07), `observe_request` ran 3254 times for 196.4 s of game main thread (max 697.6 ms) while the
+        // model itself called `stardew_observe` 27 times - 80 full rebuilds per look, because the Host's idle pump
+        // asks the world every measured turn. The answer is a CHEAP ask, not a rarer one: what the pump needs to know
+        // is whether her situation moved, and the same `snapshot` shape still carries the rows it last read.
+        IReadOnlyList<BridgeChestState>? chests = spatialFamilies?.Chests
+            ?? (containerActionsAdvertised ? FarmhandTargetDiscovery.DiscoverChestStates(player) : null);
+        BridgeChestsSummary? chestsSummary = spatialFamilies?.ChestsSummary
+            ?? (containerActionsAdvertised ? SummarizeChests(player) : null);
+        int soilTilesOmitted = spatialFamilies?.SoilTilesOmitted ?? 0;
+        IReadOnlyList<BridgeSoilTile>? soilTiles = spatialFamilies?.SoilTiles
+            ?? (advertisedCapabilities.Contains("till_soil", StringComparer.Ordinal)
             ? FarmhandTargetDiscovery.DiscoverSoilTiles(player, out soilTilesOmitted, groundSurface)
-            : null;
-        int farmBuildingTargetsOmitted = 0;
-        IReadOnlyList<BridgeFarmBuildingTarget>? farmBuildingTargets =
-            advertisedCapabilities.Contains("build_farm_building", StringComparer.Ordinal)
+            : null);
+        int farmBuildingTargetsOmitted = spatialFamilies?.FarmBuildingTargetsOmitted ?? 0;
+        IReadOnlyList<BridgeFarmBuildingTarget>? farmBuildingTargets = spatialFamilies?.FarmBuildingTargets
+            ?? (advertisedCapabilities.Contains("build_farm_building", StringComparer.Ordinal)
                 ? FarmhandTargetDiscovery.DiscoverBuildFarmBuildingTargets(player, out farmBuildingTargetsOmitted)
-                : null;
+                : null);
         bool exclusionFamilyAdvertised = ExclusionReportingCapabilities
             .Any(entry => advertisedCapabilities.Contains(entry.Capability, StringComparer.Ordinal));
-        IReadOnlyList<BridgeInventoryItemFact>? inventoryItemFacts =
-            advertisedCapabilities.Contains("collect_animal_product", StringComparer.Ordinal) || advertisedCapabilities.Contains("interact_npc_with_item", StringComparer.Ordinal) || advertisedCapabilities.Contains("redeem_prize_ticket", StringComparer.Ordinal) || advertisedCapabilities.Contains("equip_wearable", StringComparer.Ordinal) || advertisedCapabilities.Contains("unequip_wearable", StringComparer.Ordinal) || advertisedCapabilities.Contains("put_item_in_fish_tank", StringComparer.Ordinal) || advertisedCapabilities.Contains("place_item_on_pedestal", StringComparer.Ordinal) || advertisedCapabilities.Contains("open_geode", StringComparer.Ordinal)
+        IReadOnlyList<BridgeInventoryItemFact>? inventoryItemFacts = spatialFamilies?.InventoryItemFacts
+            ?? (advertisedCapabilities.Contains("collect_animal_product", StringComparer.Ordinal) || advertisedCapabilities.Contains("interact_npc_with_item", StringComparer.Ordinal) || advertisedCapabilities.Contains("redeem_prize_ticket", StringComparer.Ordinal) || advertisedCapabilities.Contains("equip_wearable", StringComparer.Ordinal) || advertisedCapabilities.Contains("unequip_wearable", StringComparer.Ordinal) || advertisedCapabilities.Contains("put_item_in_fish_tank", StringComparer.Ordinal) || advertisedCapabilities.Contains("place_item_on_pedestal", StringComparer.Ordinal) || advertisedCapabilities.Contains("open_geode", StringComparer.Ordinal)
                 ? FarmhandTargetDiscovery.DiscoverInventoryItemFacts(player)
-                : null;
-        IReadOnlyList<BridgeShopTarget>? shopTargetsHere =
-            advertisedCapabilities.Contains("shop_purchase", StringComparer.Ordinal)
+                : null);
+        IReadOnlyList<BridgeShopTarget>? shopTargetsHere = spatialFamilies?.ShopTargets
+            ?? (advertisedCapabilities.Contains("shop_purchase", StringComparer.Ordinal)
             || advertisedCapabilities.Contains("plant_seed", StringComparer.Ordinal)
                 ? FarmhandTargetDiscovery.DiscoverShopTargets(player, discoveryExclusions)
-                : null;
-        IReadOnlyList<BridgeSeedSupplyTarget>? seedSupplyTargets = null;
-        int seedSupplyTargetsOmitted = 0;
-        if (advertisedCapabilities.Contains("plant_seed", StringComparer.Ordinal))
-            seedSupplyTargets = DiscoverSeedSupplyTargets(player, inventoryItemFacts, shopTargetsHere, out seedSupplyTargetsOmitted);
-        int worldObjectTargetsOmitted = 0;
-        IReadOnlyList<BridgeWorldObjectTarget>? worldObjectTargets =
-            advertisedCapabilities.Contains("place_owned_object", StringComparer.Ordinal) || advertisedCapabilities.Contains("remove_placed_item", StringComparer.Ordinal) || advertisedCapabilities.Contains("break_container", StringComparer.Ordinal) || advertisedCapabilities.Contains("move_placed_furniture", StringComparer.Ordinal) || advertisedCapabilities.Contains("rotate_furniture", StringComparer.Ordinal) || advertisedCapabilities.Contains("remove_fence", StringComparer.Ordinal) || advertisedCapabilities.Contains("put_item_in_fish_tank", StringComparer.Ordinal) || advertisedCapabilities.Contains("place_item_on_pedestal", StringComparer.Ordinal)
+                : null);
+        int seedSupplyTargetsOmitted = spatialFamilies?.SeedSupplyTargetsOmitted ?? 0;
+        IReadOnlyList<BridgeSeedSupplyTarget>? seedSupplyTargets = spatialFamilies?.SeedSupplyTargets
+            ?? (advertisedCapabilities.Contains("plant_seed", StringComparer.Ordinal)
+            ? DiscoverSeedSupplyTargets(player, inventoryItemFacts, shopTargetsHere, out seedSupplyTargetsOmitted)
+            : null);
+        int worldObjectTargetsOmitted = spatialFamilies?.WorldObjectTargetsOmitted ?? 0;
+        IReadOnlyList<BridgeWorldObjectTarget>? worldObjectTargets = spatialFamilies?.WorldObjectTargets
+            ?? (advertisedCapabilities.Contains("place_owned_object", StringComparer.Ordinal) || advertisedCapabilities.Contains("remove_placed_item", StringComparer.Ordinal) || advertisedCapabilities.Contains("break_container", StringComparer.Ordinal) || advertisedCapabilities.Contains("move_placed_furniture", StringComparer.Ordinal) || advertisedCapabilities.Contains("rotate_furniture", StringComparer.Ordinal) || advertisedCapabilities.Contains("remove_fence", StringComparer.Ordinal) || advertisedCapabilities.Contains("put_item_in_fish_tank", StringComparer.Ordinal) || advertisedCapabilities.Contains("place_item_on_pedestal", StringComparer.Ordinal)
                 ? FarmhandTargetDiscovery.DiscoverWorldObjectTargets(player, out worldObjectTargetsOmitted)
-                : null;
+                : null);
+        int fixedInteractionPointsOmitted = spatialFamilies?.FixedInteractionPointsOmitted ?? 0;
+        IReadOnlyList<BridgeFixedInteractionPoint>? fixedInteractionPoints = spatialFamilies?.FixedInteractionPoints
+            ?? FarmhandTargetDiscovery.DiscoverFixedInteractionPoints(player, out fixedInteractionPointsOmitted);
+        int otherFarmersOmitted = spatialFamilies?.OtherFarmersOmitted ?? 0;
+        IReadOnlyList<BridgeOtherFarmerTarget>? otherFarmers = spatialFamilies?.OtherFarmers
+            ?? FarmhandTargetDiscovery.DiscoverOtherFarmers(player, out otherFarmersOmitted);
         // ONE OBJECT, ONE FAMILY, SAID OUT LOUD: the rows that list withheld because a sibling family already names the
         // subject (`SubjectsOwnedBySiblingFamilies`) are inside `worldObjectTargetsOmitted` beside the rows the caps
         // took, and a count alone cannot say WHICH subject a reader should look for in which family. The walk is static
-        // and holds no monitor, so the log happens here, off the same predicate the walk applied.
-        if (worldObjectTargets is not null)
+        // and holds no monitor, so the log happens here, off the same predicate the walk applied - and only when the walk
+        // actually ran: a reused family already said this on the observation that read it.
+        if (spatialFamilies is null && worldObjectTargets is not null)
             foreach (string owned in DescribeSubjectsOwnedBySiblingFamilies(player))
                 this.monitor.Log($"world_object_targets_owned_elsewhere={owned}", LogLevel.Trace);
         // THE LEVEL-UP PAIRS THE NIGHT STILL OWES AN ANSWER FOR, read ONCE here and consumed by both fields below.
@@ -1279,70 +1306,117 @@ this.navigationApproachNative is null && this.navigationLifecycleTestAuthorizati
             FarmhandActionSurfacePublication.CatalogRevision,
             capabilityPublication.EnabledActionIds,
             activeExecution,
-            player.currentLocation?.warps
-                .Where(warp => !warp.npcOnly.Value
-                    && !string.IsNullOrWhiteSpace(warp.TargetName)
-                    && FarmhandWarpCoordinateRange.IsPublishableSource(warp.X, warp.Y)
-                    && FarmhandWarpCoordinateRange.IsPublishableDestination(warp.TargetX, warp.TargetY))
-                .Select(warp => new BridgeWarp(warp.X, warp.Y, warp.TargetName, warp.TargetX, warp.TargetY,
-                    Game1NavigationWorldSource.IsLocationAccessible(warp.TargetName)))
-                .ToArray(),
-            advertisedCapabilities.Contains("enter_exit", StringComparer.Ordinal) ? FarmhandTargetDiscovery.DiscoverDoorTargets(player) : null,
+            spatialFamilies?.Warps
+                ?? player.currentLocation?.warps
+                    .Where(warp => !warp.npcOnly.Value
+                        && !string.IsNullOrWhiteSpace(warp.TargetName)
+                        && FarmhandWarpCoordinateRange.IsPublishableSource(warp.X, warp.Y)
+                        && FarmhandWarpCoordinateRange.IsPublishableDestination(warp.TargetX, warp.TargetY))
+                    .Select(warp => new BridgeWarp(warp.X, warp.Y, warp.TargetName, warp.TargetX, warp.TargetY,
+                        Game1NavigationWorldSource.IsLocationAccessible(warp.TargetName)))
+                    .ToArray(),
+            spatialFamilies?.DoorTargets
+                ?? (advertisedCapabilities.Contains("enter_exit", StringComparer.Ordinal) ? FarmhandTargetDiscovery.DiscoverDoorTargets(player) : null),
             soilTiles,
-            FarmhandTargetDiscovery.DiscoverToolSlots(player.Items),
-            advertisedCapabilities.Contains("refill_watering_can", StringComparer.Ordinal) ? FarmhandTargetDiscovery.DiscoverWateringCanFacts(player) : null,
-            advertisedCapabilities.Contains("refill_watering_can", StringComparer.Ordinal) ? FarmhandTargetDiscovery.DiscoverRefillWateringCanTargets(player) : null,
-            advertisedCapabilities.Contains("pickup_item", StringComparer.Ordinal) ? this.TargetDiscovery.DiscoverItemTargets(player) : null,
-            (advertisedCapabilities.Contains("water_crop", StringComparer.Ordinal) || harvestAdvertised) ? FarmhandTargetDiscovery.DiscoverCropTargets(player, discoveryExclusions, groundSurface) : null,
-            advertisedCapabilities.Contains("water_pet_bowl", StringComparer.Ordinal) ? FarmhandTargetDiscovery.DiscoverPetBowlTargets(player, discoveryExclusions) : null,
-            advertisedCapabilities.Contains("water_slime_hutch_trough", StringComparer.Ordinal) ? FarmhandTargetDiscovery.DiscoverSlimeHutchTroughTargets(player, discoveryExclusions) : null,
-            advertisedCapabilities.Contains("plant_seed", StringComparer.Ordinal) ? FarmhandTargetDiscovery.DiscoverSeedTargets(player, groundSurface) : null,
-            advertisedCapabilities.Contains("fertilize_tile", StringComparer.Ordinal) ? FarmhandTargetDiscovery.DiscoverFertilizerTargets(player, groundSurface) : null,
-            advertisedCapabilities.Contains("place_wood_fence", StringComparer.Ordinal) ? FarmhandTargetDiscovery.DiscoverWoodFenceTargets(player) : null,
-            advertisedCapabilities.Contains("place_wood_fence", StringComparer.Ordinal) ? this.DiscoverWoodFenceResultTargets(player) : null,
-            advertisedCapabilities.Contains("place_crab_pot", StringComparer.Ordinal) ? FarmhandTargetDiscovery.DiscoverCrabPotPlacementTargets(player) : null,
-            advertisedCapabilities.Contains("place_crab_pot", StringComparer.Ordinal) ? this.DiscoverCrabPotResultTargets(player) : null,
-            crabPotObjectAdvertised ? FarmhandTargetDiscovery.DiscoverCrabPotTargets(player) : null,
-            advertisedCapabilities.Contains("bait_crab_pot", StringComparer.Ordinal) ? this.DiscoverBaitCrabPotResultTargets(player) : null,
-            advertisedCapabilities.Contains("break_resource_clump", StringComparer.Ordinal) ? FarmhandTargetDiscovery.DiscoverDebrisTargets(player, discoveryExclusions) : null,
-            advertisedCapabilities.Contains("break_rock", StringComparer.Ordinal) ? FarmhandTargetDiscovery.DiscoverRockSourceTargets(player) : null,
-            hoeDirtObjectAdvertised ? FarmhandTargetDiscovery.DiscoverHoeDirtTargets(player, groundSurface) : null,
-            advertisedCapabilities.Contains("dig_artifact_spot", StringComparer.Ordinal) ? FarmhandTargetDiscovery.DiscoverArtifactSpotTargets(player) : null,
-            advertisedCapabilities.Contains("dig_artifact_spot", StringComparer.Ordinal) ? this.DiscoverArtifactSpotResultTargets(player) : null,
-            advertisedCapabilities.Contains("dig_artifact_spot", StringComparer.Ordinal) ? CountArtifactSpotFarmSources() : null,
-            (advertisedCapabilities.Contains("machine_inspect", StringComparer.Ordinal) || advertisedCapabilities.Contains("machine_load", StringComparer.Ordinal) || advertisedCapabilities.Contains("machine_collect_output", StringComparer.Ordinal)) ? FarmhandTargetDiscovery.DiscoverMachineTargets(player) : null,
-            treeActionsAdvertised ? FarmhandTargetDiscovery.DiscoverTreeChopSourceTargets(player) : null,
-            advertisedCapabilities.Contains("chop_tree", StringComparer.Ordinal) ? FarmhandTargetDiscovery.DiscoverTreeChopResultTargets(player) : null,
-            advertisedCapabilities.Contains("plant_sapling", StringComparer.Ordinal) ? FarmhandTargetDiscovery.DiscoverTreeSaplingTargets(player) : null,
-            advertisedCapabilities.Contains("cut_weeds", StringComparer.Ordinal) ? FarmhandTargetDiscovery.DiscoverWeedTargets(player) : null,
-            advertisedCapabilities.Contains("cut_grass", StringComparer.Ordinal) ? FarmhandTargetDiscovery.DiscoverGrassTargets(player) : null,
-            advertisedCapabilities.Contains("clear_cask", StringComparer.Ordinal) ? FarmhandTargetDiscovery.DiscoverCaskTargets(player) : null,
-            advertisedCapabilities.Contains("dress_mannequin", StringComparer.Ordinal) ? FarmhandTargetDiscovery.DiscoverMannequinTargets(player) : null,
-            advertisedCapabilities.Contains("set_sign_display", StringComparer.Ordinal) ? FarmhandTargetDiscovery.DiscoverSignTargets(player) : null,
-            advertisedCapabilities.Contains("deposit_silo_hay", StringComparer.Ordinal) || advertisedCapabilities.Contains("withdraw_silo_hay", StringComparer.Ordinal) ? FarmhandTargetDiscovery.DiscoverSiloTargets(player) : null,
-            advertisedCapabilities.Contains("toggle_tool_light", StringComparer.Ordinal) ? FarmhandTargetDiscovery.DiscoverLanternSlots(player) : null,
-            (advertisedCapabilities.Contains("npc_relationship", StringComparer.Ordinal) || advertisedCapabilities.Contains("interact_npc_with_item", StringComparer.Ordinal) || advertisedCapabilities.Contains("talk_to_npc", StringComparer.Ordinal)) ? FarmhandTargetDiscovery.DiscoverNpcRelationshipTargets(player) : null,
-            FarmhandTargetDiscovery.DiscoverVillagerWhereabouts(),
-            FarmhandTargetDiscovery.DiscoverHarvestWhereabouts(discoveryExclusions),
-            FarmhandTargetDiscovery.DiscoverWateringWhereabouts(discoveryExclusions),
-            advertisedCapabilities.Contains("pet_animal", StringComparer.Ordinal) ? FarmhandTargetDiscovery.DiscoverPetTargets(player, discoveryExclusions) : null,
-            advertisedCapabilities.Contains("collect_animal_product", StringComparer.Ordinal) ? this.TargetDiscovery.DiscoverAnimalProductTargets(player) : null,
-            advertisedCapabilities.Contains("feed_animal", StringComparer.Ordinal) ? FarmhandTargetDiscovery.DiscoverFeedTroughTargets(player) : null,
+            spatialFamilies?.ToolSlots ?? FarmhandTargetDiscovery.DiscoverToolSlots(player.Items),
+            spatialFamilies?.WateringCanFacts
+                ?? (advertisedCapabilities.Contains("refill_watering_can", StringComparer.Ordinal) ? FarmhandTargetDiscovery.DiscoverWateringCanFacts(player) : null),
+            spatialFamilies?.RefillWateringCanTargets
+                ?? (advertisedCapabilities.Contains("refill_watering_can", StringComparer.Ordinal) ? FarmhandTargetDiscovery.DiscoverRefillWateringCanTargets(player) : null),
+            spatialFamilies?.ItemTargets
+                ?? (advertisedCapabilities.Contains("pickup_item", StringComparer.Ordinal) ? this.TargetDiscovery.DiscoverItemTargets(player) : null),
+            spatialFamilies?.CropTargets
+                ?? ((advertisedCapabilities.Contains("water_crop", StringComparer.Ordinal) || harvestAdvertised) ? FarmhandTargetDiscovery.DiscoverCropTargets(player, discoveryExclusions, groundSurface) : null),
+            spatialFamilies?.PetBowlTargets
+                ?? (advertisedCapabilities.Contains("water_pet_bowl", StringComparer.Ordinal) ? FarmhandTargetDiscovery.DiscoverPetBowlTargets(player, discoveryExclusions) : null),
+            spatialFamilies?.SlimeHutchTroughTargets
+                ?? (advertisedCapabilities.Contains("water_slime_hutch_trough", StringComparer.Ordinal) ? FarmhandTargetDiscovery.DiscoverSlimeHutchTroughTargets(player, discoveryExclusions) : null),
+            spatialFamilies?.SeedTargets
+                ?? (advertisedCapabilities.Contains("plant_seed", StringComparer.Ordinal) ? FarmhandTargetDiscovery.DiscoverSeedTargets(player, groundSurface) : null),
+            spatialFamilies?.FertilizerTargets
+                ?? (advertisedCapabilities.Contains("fertilize_tile", StringComparer.Ordinal) ? FarmhandTargetDiscovery.DiscoverFertilizerTargets(player, groundSurface) : null),
+            spatialFamilies?.WoodFenceTargets
+                ?? (advertisedCapabilities.Contains("place_wood_fence", StringComparer.Ordinal) ? FarmhandTargetDiscovery.DiscoverWoodFenceTargets(player) : null),
+            spatialFamilies?.WoodFenceResultTargets
+                ?? (advertisedCapabilities.Contains("place_wood_fence", StringComparer.Ordinal) ? this.DiscoverWoodFenceResultTargets(player) : null),
+            spatialFamilies?.CrabPotPlacementTargets
+                ?? (advertisedCapabilities.Contains("place_crab_pot", StringComparer.Ordinal) ? FarmhandTargetDiscovery.DiscoverCrabPotPlacementTargets(player) : null),
+            spatialFamilies?.CrabPotResultTargets
+                ?? (advertisedCapabilities.Contains("place_crab_pot", StringComparer.Ordinal) ? this.DiscoverCrabPotResultTargets(player) : null),
+            spatialFamilies?.CrabPotTargets
+                ?? (crabPotObjectAdvertised ? FarmhandTargetDiscovery.DiscoverCrabPotTargets(player) : null),
+            spatialFamilies?.BaitCrabPotResultTargets
+                ?? (advertisedCapabilities.Contains("bait_crab_pot", StringComparer.Ordinal) ? this.DiscoverBaitCrabPotResultTargets(player) : null),
+            spatialFamilies?.DebrisTargets
+                ?? (advertisedCapabilities.Contains("break_resource_clump", StringComparer.Ordinal) ? FarmhandTargetDiscovery.DiscoverDebrisTargets(player, discoveryExclusions) : null),
+            spatialFamilies?.RockSourceTargets
+                ?? (advertisedCapabilities.Contains("break_rock", StringComparer.Ordinal) ? FarmhandTargetDiscovery.DiscoverRockSourceTargets(player) : null),
+            spatialFamilies?.HoeDirtTargets
+                ?? (hoeDirtObjectAdvertised ? FarmhandTargetDiscovery.DiscoverHoeDirtTargets(player, groundSurface) : null),
+            spatialFamilies?.ArtifactSpotTargets
+                ?? (advertisedCapabilities.Contains("dig_artifact_spot", StringComparer.Ordinal) ? FarmhandTargetDiscovery.DiscoverArtifactSpotTargets(player) : null),
+            spatialFamilies?.ArtifactSpotResultTargets
+                ?? (advertisedCapabilities.Contains("dig_artifact_spot", StringComparer.Ordinal) ? this.DiscoverArtifactSpotResultTargets(player) : null),
+            spatialFamilies?.ArtifactSpotFarmSourceCount
+                ?? (advertisedCapabilities.Contains("dig_artifact_spot", StringComparer.Ordinal) ? CountArtifactSpotFarmSources() : null),
+            spatialFamilies?.MachineTargets
+                ?? ((advertisedCapabilities.Contains("machine_inspect", StringComparer.Ordinal) || advertisedCapabilities.Contains("machine_load", StringComparer.Ordinal) || advertisedCapabilities.Contains("machine_collect_output", StringComparer.Ordinal)) ? FarmhandTargetDiscovery.DiscoverMachineTargets(player) : null),
+            spatialFamilies?.TreeChopSourceTargets
+                ?? (treeActionsAdvertised ? FarmhandTargetDiscovery.DiscoverTreeChopSourceTargets(player) : null),
+            spatialFamilies?.TreeChopResultTargets
+                ?? (advertisedCapabilities.Contains("chop_tree", StringComparer.Ordinal) ? FarmhandTargetDiscovery.DiscoverTreeChopResultTargets(player) : null),
+            spatialFamilies?.TreeSaplingTargets
+                ?? (advertisedCapabilities.Contains("plant_sapling", StringComparer.Ordinal) ? FarmhandTargetDiscovery.DiscoverTreeSaplingTargets(player) : null),
+            spatialFamilies?.WeedTargets
+                ?? (advertisedCapabilities.Contains("cut_weeds", StringComparer.Ordinal) ? FarmhandTargetDiscovery.DiscoverWeedTargets(player) : null),
+            spatialFamilies?.GrassTargets
+                ?? (advertisedCapabilities.Contains("cut_grass", StringComparer.Ordinal) ? FarmhandTargetDiscovery.DiscoverGrassTargets(player) : null),
+            spatialFamilies?.CaskTargets
+                ?? (advertisedCapabilities.Contains("clear_cask", StringComparer.Ordinal) ? FarmhandTargetDiscovery.DiscoverCaskTargets(player) : null),
+            spatialFamilies?.MannequinTargets
+                ?? (advertisedCapabilities.Contains("dress_mannequin", StringComparer.Ordinal) ? FarmhandTargetDiscovery.DiscoverMannequinTargets(player) : null),
+            spatialFamilies?.SignTargets
+                ?? (advertisedCapabilities.Contains("set_sign_display", StringComparer.Ordinal) ? FarmhandTargetDiscovery.DiscoverSignTargets(player) : null),
+            spatialFamilies?.SiloTargets
+                ?? (advertisedCapabilities.Contains("deposit_silo_hay", StringComparer.Ordinal) || advertisedCapabilities.Contains("withdraw_silo_hay", StringComparer.Ordinal) ? FarmhandTargetDiscovery.DiscoverSiloTargets(player) : null),
+            spatialFamilies?.LanternSlots
+                ?? (advertisedCapabilities.Contains("toggle_tool_light", StringComparer.Ordinal) ? FarmhandTargetDiscovery.DiscoverLanternSlots(player) : null),
+            spatialFamilies?.NpcRelationshipTargets
+                ?? ((advertisedCapabilities.Contains("npc_relationship", StringComparer.Ordinal) || advertisedCapabilities.Contains("interact_npc_with_item", StringComparer.Ordinal) || advertisedCapabilities.Contains("talk_to_npc", StringComparer.Ordinal)) ? FarmhandTargetDiscovery.DiscoverNpcRelationshipTargets(player) : null),
+            spatialFamilies?.VillagerWhereabouts ?? FarmhandTargetDiscovery.DiscoverVillagerWhereabouts(),
+            spatialFamilies?.HarvestWhereabouts ?? FarmhandTargetDiscovery.DiscoverHarvestWhereabouts(discoveryExclusions),
+            spatialFamilies?.WateringWhereabouts ?? FarmhandTargetDiscovery.DiscoverWateringWhereabouts(discoveryExclusions),
+            spatialFamilies?.PetTargets
+                ?? (advertisedCapabilities.Contains("pet_animal", StringComparer.Ordinal) ? FarmhandTargetDiscovery.DiscoverPetTargets(player, discoveryExclusions) : null),
+            spatialFamilies?.AnimalProductTargets
+                ?? (advertisedCapabilities.Contains("collect_animal_product", StringComparer.Ordinal) ? this.TargetDiscovery.DiscoverAnimalProductTargets(player) : null),
+            spatialFamilies?.FeedTroughTargets
+                ?? (advertisedCapabilities.Contains("feed_animal", StringComparer.Ordinal) ? FarmhandTargetDiscovery.DiscoverFeedTroughTargets(player) : null),
             chests,
             chestsSummary,
             inventoryItemFacts,
-            advertisedCapabilities.Contains("use_item", StringComparer.Ordinal) ? FarmhandTargetDiscovery.DiscoverFoodTargets(player) : null,
-            advertisedCapabilities.Contains("ship_item", StringComparer.Ordinal) ? FarmhandTargetDiscovery.DiscoverShippingBinTargets(player) : null,
-            advertisedCapabilities.Contains("craft_item", StringComparer.Ordinal) ? FarmhandTargetDiscovery.DiscoverCraftingRecipeTargets(player) : null,
-            advertisedCapabilities.Contains("cook_recipe", StringComparer.Ordinal) ? FarmhandTargetDiscovery.DiscoverCookingRecipeTargets(player) : null,
-            advertisedCapabilities.Contains("cook_recipe", StringComparer.Ordinal) ? FarmhandTargetDiscovery.DiscoverCookingStationTargets(player) : null,
-            advertisedCapabilities.Contains("ride_minecart", StringComparer.Ordinal) ? FarmhandTargetDiscovery.DiscoverMinecartTargets(player) : null,
-            advertisedCapabilities.Contains("select_mine_elevator_floor", StringComparer.Ordinal) ? FarmhandTargetDiscovery.DiscoverMineElevatorFloors() : null,
+            spatialFamilies?.FoodTargets
+                ?? (advertisedCapabilities.Contains("use_item", StringComparer.Ordinal) ? FarmhandTargetDiscovery.DiscoverFoodTargets(player) : null),
+            spatialFamilies?.ShippingBinTargets
+                ?? (advertisedCapabilities.Contains("ship_item", StringComparer.Ordinal) ? FarmhandTargetDiscovery.DiscoverShippingBinTargets(player) : null),
+            spatialFamilies?.CraftingRecipeTargets
+                ?? (advertisedCapabilities.Contains("craft_item", StringComparer.Ordinal) ? FarmhandTargetDiscovery.DiscoverCraftingRecipeTargets(player) : null),
+            spatialFamilies?.CookingRecipeTargets
+                ?? (advertisedCapabilities.Contains("cook_recipe", StringComparer.Ordinal) ? FarmhandTargetDiscovery.DiscoverCookingRecipeTargets(player) : null),
+            spatialFamilies?.CookingStationTargets
+                ?? (advertisedCapabilities.Contains("cook_recipe", StringComparer.Ordinal) ? FarmhandTargetDiscovery.DiscoverCookingStationTargets(player) : null),
+            spatialFamilies?.MinecartTargets
+                ?? (advertisedCapabilities.Contains("ride_minecart", StringComparer.Ordinal) ? FarmhandTargetDiscovery.DiscoverMinecartTargets(player) : null),
+            spatialFamilies?.MineElevatorFloorTargets
+                ?? (advertisedCapabilities.Contains("select_mine_elevator_floor", StringComparer.Ordinal) ? FarmhandTargetDiscovery.DiscoverMineElevatorFloors() : null),
             advertisedCapabilities.Contains("shop_purchase", StringComparer.Ordinal) ? shopTargetsHere : null,
-            advertisedCapabilities.Contains("harvest_bush", StringComparer.Ordinal) ? FarmhandTargetDiscovery.DiscoverBushTargets(player) : null,
-            advertisedCapabilities.Contains("harvest_fruit_tree", StringComparer.Ordinal) ? FarmhandTargetDiscovery.DiscoverFruitTreeTargets(player) : null,
-            advertisedCapabilities.Contains("take_pedestal_item", StringComparer.Ordinal) ? FarmhandTargetDiscovery.DiscoverPedestalTargets(player) : null,
-            advertisedCapabilities.Contains("toggle_fence_gate", StringComparer.Ordinal) ? FarmhandTargetDiscovery.DiscoverFenceGateTargets(player) : null,
+            spatialFamilies?.BushTargets
+                ?? (advertisedCapabilities.Contains("harvest_bush", StringComparer.Ordinal) ? FarmhandTargetDiscovery.DiscoverBushTargets(player) : null),
+            spatialFamilies?.FruitTreeTargets
+                ?? (advertisedCapabilities.Contains("harvest_fruit_tree", StringComparer.Ordinal) ? FarmhandTargetDiscovery.DiscoverFruitTreeTargets(player) : null),
+            spatialFamilies?.PedestalTargets
+                ?? (advertisedCapabilities.Contains("take_pedestal_item", StringComparer.Ordinal) ? FarmhandTargetDiscovery.DiscoverPedestalTargets(player) : null),
+            spatialFamilies?.FenceGateTargets ?? (advertisedCapabilities.Contains("toggle_fence_gate", StringComparer.Ordinal) ? FarmhandTargetDiscovery.DiscoverFenceGateTargets(player) : null),
 
             // Macro time context. Game1.Date/Game1.timeOfDay are the same values the
             // native behaviour code reads, so publishing them lets the companion
@@ -1354,42 +1428,59 @@ this.navigationApproachNative is null && this.navigationLifecycleTestAuthorizati
             // THE DEPTH, AS THE ENGINE KEEPS IT. `MineShaft.mineLevel` exists only on a shaft, and the farmhand's own
             // `deepestMineLevel` is what the elevator admits - the two numbers a `use_mine_ladder` decision needs.
             MineLevel: Game1.currentLocation is StardewValley.Locations.MineShaft mineShaftHere ? mineShaftHere.mineLevel : (int?)null,
-            DeepestMineLevel: player.deepestMineLevel,
+            DeepestMineLevel: MineDepthWire.DeepestFloor(player.deepestMineLevel),
             Weather: ProjectWeather(),
             PresentationLocale: string.Empty,
             // THE WINDOW THIS OBSERVATION LOOKED THROUGH, from the constant discovery itself enforces - one expression,
             // so the published number cannot disagree with the radius the families were cut to.
             DiscoveryRadius: TargetDiscoveryRadius,
-            RaftTargets: advertisedCapabilities.Contains("use_raft", StringComparer.Ordinal) ? FarmhandTargetDiscovery.DiscoverRaftTargets(player) : null,
-            HorseTargets: advertisedCapabilities.Contains("mount_transport", StringComparer.Ordinal) ? FarmhandTargetDiscovery.DiscoverHorseTargets(player) : null,
-            MineEntranceTargets: advertisedCapabilities.Contains("enter_mine", StringComparer.Ordinal) || advertisedCapabilities.Contains("use_mine_ladder", StringComparer.Ordinal) ? FarmhandTargetDiscovery.DiscoverMineEntranceTargets(player) : null,
-            ObeliskTargets: advertisedCapabilities.Contains("use_obelisk", StringComparer.Ordinal) ? FarmhandTargetDiscovery.DiscoverObeliskTargets(player, discoveryExclusions) : null,
-                    AnimalDoorTargets: advertisedCapabilities.Contains("toggle_animal_door", StringComparer.Ordinal) ? FarmhandTargetDiscovery.DiscoverAnimalDoorTargets(player, discoveryExclusions) : null,
-        FishPondTargets: advertisedCapabilities.Contains("clear_fish_pond", StringComparer.Ordinal) ? FarmhandTargetDiscovery.DiscoverFishPondTargets(player, discoveryExclusions) : null,
-    TailoringTargets: advertisedCapabilities.Contains("tailor_clothing", StringComparer.Ordinal) || advertisedCapabilities.Contains("dye_clothing_with_item", StringComparer.Ordinal) ? DiscoverTailoringTargets(player) : null,
-            WarpItemTargets: advertisedCapabilities.Contains("use_warp_item", StringComparer.Ordinal) ? FarmhandTargetDiscovery.DiscoverWarpItemTargets(player) : null,
-            PanSites: advertisedCapabilities.Contains("pan_ore", StringComparer.Ordinal) ? FarmhandTargetDiscovery.DiscoverPanSites(player) : null,
-            MailboxTargets: advertisedCapabilities.Contains("claim_mail_attachment", StringComparer.Ordinal) ? FarmhandTargetDiscovery.DiscoverMailboxTargets(player) : null,
+            RaftTargets: spatialFamilies?.RaftTargets
+                ?? (advertisedCapabilities.Contains("use_raft", StringComparer.Ordinal) ? FarmhandTargetDiscovery.DiscoverRaftTargets(player) : null),
+            HorseTargets: spatialFamilies?.HorseTargets
+                ?? (advertisedCapabilities.Contains("mount_transport", StringComparer.Ordinal) ? FarmhandTargetDiscovery.DiscoverHorseTargets(player) : null),
+            MineEntranceTargets: spatialFamilies?.MineEntranceTargets
+                ?? (advertisedCapabilities.Contains("enter_mine", StringComparer.Ordinal) || advertisedCapabilities.Contains("use_mine_ladder", StringComparer.Ordinal) ? FarmhandTargetDiscovery.DiscoverMineEntranceTargets(player) : null),
+            ObeliskTargets: spatialFamilies?.ObeliskTargets
+                ?? (advertisedCapabilities.Contains("use_obelisk", StringComparer.Ordinal) ? FarmhandTargetDiscovery.DiscoverObeliskTargets(player, discoveryExclusions) : null),
+                    AnimalDoorTargets: spatialFamilies?.AnimalDoorTargets
+                ?? (advertisedCapabilities.Contains("toggle_animal_door", StringComparer.Ordinal) ? FarmhandTargetDiscovery.DiscoverAnimalDoorTargets(player, discoveryExclusions) : null),
+        FishPondTargets: spatialFamilies?.FishPondTargets
+                ?? (advertisedCapabilities.Contains("clear_fish_pond", StringComparer.Ordinal) ? FarmhandTargetDiscovery.DiscoverFishPondTargets(player, discoveryExclusions) : null),
+    TailoringTargets: spatialFamilies?.TailoringTargets
+                ?? (advertisedCapabilities.Contains("tailor_clothing", StringComparer.Ordinal) || advertisedCapabilities.Contains("dye_clothing_with_item", StringComparer.Ordinal) ? DiscoverTailoringTargets(player) : null),
+            WarpItemTargets: spatialFamilies?.WarpItemTargets
+                ?? (advertisedCapabilities.Contains("use_warp_item", StringComparer.Ordinal) ? FarmhandTargetDiscovery.DiscoverWarpItemTargets(player) : null),
+            PanSites: spatialFamilies?.PanSites
+                ?? (advertisedCapabilities.Contains("pan_ore", StringComparer.Ordinal) ? FarmhandTargetDiscovery.DiscoverPanSites(player) : null),
+            MailboxTargets: spatialFamilies?.MailboxTargets
+                ?? (advertisedCapabilities.Contains("claim_mail_attachment", StringComparer.Ordinal) ? FarmhandTargetDiscovery.DiscoverMailboxTargets(player) : null),
 
-            WearableTargets: advertisedCapabilities.Contains("equip_wearable", StringComparer.Ordinal) || advertisedCapabilities.Contains("unequip_wearable", StringComparer.Ordinal) ? FarmhandTargetDiscovery.DiscoverWearableTargets(player) : null,
+            WearableTargets: spatialFamilies?.WearableTargets
+                ?? (advertisedCapabilities.Contains("equip_wearable", StringComparer.Ordinal) || advertisedCapabilities.Contains("unequip_wearable", StringComparer.Ordinal) ? FarmhandTargetDiscovery.DiscoverWearableTargets(player) : null),
             FarmBuildingTargets: farmBuildingTargets,
-            BuildingChestTargets: advertisedCapabilities.Contains("load_building_chest", StringComparer.Ordinal) || advertisedCapabilities.Contains("collect_building_chest_output", StringComparer.Ordinal) ? FarmhandTargetDiscovery.DiscoverBuildingChestTargets(player, discoveryExclusions) : null,
+            BuildingChestTargets: spatialFamilies?.BuildingChestTargets
+                ?? (advertisedCapabilities.Contains("load_building_chest", StringComparer.Ordinal) || advertisedCapabilities.Contains("collect_building_chest_output", StringComparer.Ordinal) ? FarmhandTargetDiscovery.DiscoverBuildingChestTargets(player, discoveryExclusions) : null),
             WorldObjectTargets: worldObjectTargets,
             ActorDispositionKind: WorldModel.KindForWire(this.disposition.Kind),
             ActorDispositionDetail: this.disposition.ModalType ?? this.disposition.TransientKind,
             ActorDispositionActionOwned: this.disposition.ModalActionOwned,
-            DailyQuestTargets: advertisedCapabilities.Contains("accept_daily_quest", StringComparer.Ordinal) ? FarmhandTargetDiscovery.DiscoverDailyQuestTargets() : null,
+            DailyQuestTargets: spatialFamilies?.DailyQuestTargets
+                ?? (advertisedCapabilities.Contains("accept_daily_quest", StringComparer.Ordinal) ? FarmhandTargetDiscovery.DiscoverDailyQuestTargets() : null),
             AcceptedDailyQuest: advertisedCapabilities.Contains("accept_daily_quest", StringComparer.Ordinal) ? Game1.player.acceptedDailyQuest.Value : null,
             PendingLevelUps: DescribePendingLevelUps(pendingLevelUpPairs),
             PendingLevelUpChoices: DescribePendingLevelUpChoices(player, pendingLevelUpPairs),
             Professions: DescribeProfessions(player),
-            SpecialOrderTargets: advertisedCapabilities.Contains("accept_special_order", StringComparer.Ordinal) ? FarmhandTargetDiscovery.DiscoverSpecialOrderTargets() : null,
-            ActiveSpecialOrderKeys: advertisedCapabilities.Contains("accept_special_order", StringComparer.Ordinal) ? FarmhandTargetDiscovery.DiscoverActiveSpecialOrderKeys() : null,
-            MuseumRewardTargets: advertisedCapabilities.Contains("claim_museum_reward", StringComparer.Ordinal) ? FarmhandTargetDiscovery.DiscoverMuseumRewardTargets(player) : null,
-            ColorTargets: advertisedCapabilities.Contains("color_placed_object", StringComparer.Ordinal) ? FarmhandTargetDiscovery.DiscoverColorTargets(player) : null,
+            SpecialOrderTargets: spatialFamilies?.SpecialOrderTargets
+                ?? (advertisedCapabilities.Contains("accept_special_order", StringComparer.Ordinal) ? FarmhandTargetDiscovery.DiscoverSpecialOrderTargets() : null),
+            ActiveSpecialOrderKeys: spatialFamilies?.ActiveSpecialOrderKeys
+                ?? (advertisedCapabilities.Contains("accept_special_order", StringComparer.Ordinal) ? FarmhandTargetDiscovery.DiscoverActiveSpecialOrderKeys() : null),
+            MuseumRewardTargets: spatialFamilies?.MuseumRewardTargets
+                ?? (advertisedCapabilities.Contains("claim_museum_reward", StringComparer.Ordinal) ? FarmhandTargetDiscovery.DiscoverMuseumRewardTargets(player) : null),
+            ColorTargets: spatialFamilies?.ColorTargets
+                ?? (advertisedCapabilities.Contains("color_placed_object", StringComparer.Ordinal) ? FarmhandTargetDiscovery.DiscoverColorTargets(player) : null),
             CurrentToolSlot: player.CurrentToolIndex,
             CurrentToolSlotItem: DescribeSlotItem(player.Items, player.CurrentToolIndex),
-            FixedInteractionPoints: FarmhandTargetDiscovery.DiscoverFixedInteractionPoints(player, out int fixedInteractionPointsOmitted),
+            FixedInteractionPoints: fixedInteractionPoints,
             FixedInteractionPointsOmitted: fixedInteractionPointsOmitted,
             SoilTilesOmitted: soilTiles is null ? null : soilTilesOmitted,
             FarmBuildingTargetsOmitted: farmBuildingTargets is null ? null : farmBuildingTargetsOmitted,
@@ -1398,9 +1489,10 @@ this.navigationApproachNative is null && this.navigationLifecycleTestAuthorizati
             WorldObjectTargetsOmitted: worldObjectTargets is null ? null : worldObjectTargetsOmitted,
             // The humans beside her: a perception fact with no action behind it, so it is published on every ready-world
             // snapshot rather than gated on a capability the way the target families are.
-            OtherFarmers: FarmhandTargetDiscovery.DiscoverOtherFarmers(player, out int otherFarmersOmitted),
+            OtherFarmers: otherFarmers,
             OtherFarmersOmitted: otherFarmersOmitted,
-            WaterTargets: advertisedCapabilities.Contains("fish_here", StringComparer.Ordinal) ? FarmhandTargetDiscovery.DiscoverWaterTargets(player) : null,
+            WaterTargets: spatialFamilies?.WaterTargets
+                ?? (advertisedCapabilities.Contains("fish_here", StringComparer.Ordinal) ? FarmhandTargetDiscovery.DiscoverWaterTargets(player) : null),
             // The same `HomeOf` the night's own eligibility refuses `not_home` from, so the projection's Sleep line can
             // state where the day ends instead of claiming it ends anywhere. Published on every ready-world snapshot:
             // it is one type test, and a line that needed the `sleep` capability to be advertised would be silent on
@@ -1414,12 +1506,85 @@ this.navigationApproachNative is null && this.navigationLifecycleTestAuthorizati
         // number about nothing. `TilesMeasured` counts every tile any family asked about, cache hits included.
         if (groundSurface.TilesMeasured > 0)
             this.monitor.Log(groundSurface.CostLine(), LogLevel.Trace);
-        if (!exclusionFamilyAdvertised) return snapshot;
-        return snapshot with
-        {
-            DiscoveryExclusions = discoveryExclusions.Publish(out int discoveryExclusionsOmitted),
-            DiscoveryExclusionsOmitted = discoveryExclusionsOmitted,
-        };
+        if (!exclusionFamilyAdvertised) return this.RememberFullObservation(snapshot, spatialFamilies);
+        int discoveryExclusionsOmitted = spatialFamilies?.DiscoveryExclusionsOmitted ?? 0;
+        IReadOnlyList<BridgeDiscoveryExclusion>? exclusionRows = spatialFamilies?.DiscoveryExclusions
+            ?? discoveryExclusions.Publish(out discoveryExclusionsOmitted);
+        return this.RememberFullObservation(
+            snapshot with
+            {
+                DiscoveryExclusions = exclusionRows,
+                DiscoveryExclusionsOmitted = discoveryExclusionsOmitted,
+            },
+            spatialFamilies);
+    }
+
+    /// <summary>
+    /// A LIGHT observation: the body and the clock read live, the spatial rows reused from the last FULL observation.
+    ///
+    /// <para>
+    /// WHY THIS EXISTS. MEASURED `multiplayer-loop-a87fcb34` (2026-12-07): `observe_request` ran 3254 times for 196.4 s of
+    /// game main thread (max 697.6 ms) while the model itself called `stardew_observe` 27 times. The Host's idle pump asks
+    /// the world every measured turn ON PURPOSE - that look is what makes the next turn able to act - so the fix is a
+    /// CHEAP ask rather than a rarer one. The expensive half of an observation is the ~78 `Discover*` radar walks and the
+    /// target digests they mint; the body is a handful of native reads. This method keeps the rows and re-reads the body.
+    /// </para>
+    ///
+    /// <para>
+    /// WHEN THE ROWS ARE STILL THE WORLD'S OWN (`AdmitsSpatialReuse`, each clause with its owner): a previous FULL
+    /// observation exists; the actor stands in the same location and on the SAME TILE, because every family is
+    /// Chebyshev-bounded around her (`TargetDiscoveryRadius`) and a row that was never read must never travel as "measured
+    /// empty"; the action-transaction revision has not moved, which is the Mod's own statement that nothing this body did
+    /// has changed the world since (`revision` advances for every dispatch and receipt); the game day has not turned, which
+    /// is when crops, weeds, debris and crows change with no receipt at all; and the catalog publication plus the
+    /// advertised capability set are the ones the rows were cut for. Anything else - a map change, a new day, a receipt,
+    /// an explicit `stardew_observe` - takes the full path.
+    /// </para>
+    ///
+    /// <para>
+    /// WHAT IT DOES NOT CLAIM TO SEE: a change somebody else made while the actor stands still and the revision is
+    /// unchanged (another farmhand harvesting a crop in front of her). Those rows stay as the last full observation read
+    /// them until the next explicit observe, receipt or day. No action relies on them: every action re-validates its
+    /// target against live engine state on the game thread before it touches anything.
+    /// </para>
+    /// </summary>
+    internal BridgeSnapshot CreateLightBridgeSnapshot()
+    {
+        BridgeSnapshot? reuse = this.fullObservation;
+        if (reuse is null || !this.AdmitsSpatialReuse(reuse)) return this.CreateBridgeSnapshot();
+        return this.CreateBridgeSnapshot(reuse);
+    }
+
+    /// <summary>
+    /// Whether the spatial families of <paramref name="cached"/> are still this world's, in the terms
+    /// <see cref="CreateLightBridgeSnapshot"/> states.
+    ///
+    /// <para>
+    /// ONE PREDICATE, and one copy of the list: the location and the tile are the window the families were cut to, the
+    /// revision is the body's own action ledger, `Game1.Date` is the day rollover, and the catalog revision plus the
+    /// advertised capability set are the publication the family gates were evaluated against.
+    /// </para>
+    /// </summary>
+    private bool AdmitsSpatialReuse(BridgeSnapshot cached)
+    {
+        Farmer? player = Game1.player;
+        if (player is null || player.currentLocation is null) return false;
+        if (!string.Equals(cached.Location, player.currentLocation.NameOrUniqueName ?? "unknown", StringComparison.Ordinal)) return false;
+        if (cached.Tile.X != player.Tile.X || cached.Tile.Y != player.Tile.Y) return false;
+        if (cached.Revision != this.revision) return false;
+        if (cached.DayOfMonth != (Game1.Date?.DayOfMonth ?? 0) || cached.SeasonIndex != (Game1.Date?.SeasonIndex ?? 0) || cached.Year != (Game1.Date?.Year ?? 0)) return false;
+        if (cached.CatalogRevision != FarmhandActionSurfacePublication.CatalogRevision) return false;
+        if (cached.DiscoveryRadius != TargetDiscoveryRadius) return false;
+        return cached.Capabilities.SequenceEqual(this.capabilityPublicationProvider().CapabilitySet.AdvertisedCapabilityIds);
+    }
+
+    /// <summary>
+    /// Keep the observation the spatial families can be reused from - only when this one READ them from the map.
+    /// </summary>
+    private BridgeSnapshot RememberFullObservation(BridgeSnapshot snapshot, BridgeSnapshot? spatialFamilies)
+    {
+        if (spatialFamilies is null) this.fullObservation = snapshot;
+        return snapshot;
     }
 
     /// <summary>

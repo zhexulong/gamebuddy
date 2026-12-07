@@ -701,6 +701,26 @@ test("protocol envelope rejects mismatched identity, version, stale timestamps, 
   assert.equal(validateBridgeMessage({ ...valid, payload: { extra: true } }, scope, now), "invalid_observe_request");
 });
 
+test("an observe request carries at most the one optional look, and every existing sender still sends nothing", () => {
+  // THE DEFAULT IS THE FULL CENSUS. `light` is the one member the request grew, and it exists so the Host's ambient pump
+  // can ask "did her situation move" without paying for ~78 `Discover*` radar walks (`OBSERVATION_LOOK`); the model's own
+  // `stardew_observe` and the stale-snapshot re-take send `{}` and must keep asking exactly what they asked before.
+  const full = newEnvelope("observe_request", scope, {}, "correlation_full", now);
+  const light = newEnvelope("observe_request", scope, { light: true }, "correlation_light", now);
+  assert.equal(validateBridgeMessage(full, scope, now), null, "the census is the shape every existing caller sends");
+  assert.equal(validateBridgeMessage(light, scope, now), null, "and a body sync is the same frame with one member set");
+  assert.equal(
+    validateBridgeMessage({ ...light, payload: { light: "yes" } }, scope, now),
+    "invalid_observe_request",
+    "the member is a boolean, and a string here is a sender disagreeing with the Mod rather than a look",
+  );
+  assert.equal(
+    validateBridgeMessage({ ...light, payload: { light: true, census: true } }, scope, now),
+    "invalid_observe_request",
+    "the allowance is enumerated: an unknown member is still refused, exactly as it was when the payload was empty",
+  );
+});
+
 test("player-control receipts accept only the fixed acknowledged payload", () => {
   const receipt = newEnvelope(
     "player_control_receipt",

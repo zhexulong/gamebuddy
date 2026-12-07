@@ -36,6 +36,8 @@ import {
   type ExecutionOrigin,
   type ExecutionState,
   type FactKind,
+  OBSERVATION_LOOK,
+  type ObservationLook,
   type Snapshot,
 } from "./protocol.js";
 // The Mod's evidence detail is one format with one reader (`key=value;...`), and the body-owner refusal puts the owner
@@ -1787,8 +1789,18 @@ export type AutoObserveAccount = Readonly<{
  * </p>
  */
 export type WorldStateRefreshPort = Readonly<{
-  /** Ask the integration for a fresh observation; what it published arrives as an ordinary snapshot fact. */
-  observe(): Promise<unknown>;
+  /**
+   * Ask the integration for a fresh observation; what it published arrives as an ordinary snapshot fact.
+   *
+   * THE LOOK IS THE CALLER'S, and it is the one word that decides how expensive this is (`OBSERVATION_LOOK`). Every ask
+   * this pump makes for "did her situation move" - the aged reading before a turn, the idle arm's look - passes
+   * `OBSERVATION_LOOK.light`, which answers with the same snapshot frame over the row families the last full observation
+   * read. The FIRST reading is the exception and says `full`: there are no rows to reuse yet, and a companion must not be
+   * handed an empty field. MEASURED `multiplayer-loop-a87fcb34` (2026-12-07): without this split, observe_request ran 3254
+   * times for 196.4 s of game main thread against 27 model looks - 80 full census rebuilds per look, on a look this pump
+   * takes every measured turn BY DESIGN.
+   */
+  observe(look: ObservationLook): Promise<unknown>;
   /** Deliver one fact this pump minted, by the Host's own Host-minted-fact route. */
   publish(fact: WorldFact): void;
 }>;
@@ -4737,7 +4749,9 @@ export class CompanionEventPump {
     this.#worldStateRefreshProbes += 1;
     const inFlight = (async (): Promise<void> => {
       try {
-        await port.observe();
+        // FULL, and it is the only ask that is: nothing has read this world yet, so there are no rows to reuse and an
+        // empty field is the one answer a first reading must never give.
+        await port.observe(OBSERVATION_LOOK.full);
       } catch (error: unknown) {
         this.#autoObserveUnavailable[AUTO_OBSERVE_UNAVAILABLE.refused] += 1;
         if (this.#firstReadingRefusalPublished) return;
@@ -5066,7 +5080,9 @@ export class CompanionEventPump {
     this.#worldStateRefreshProbes += 1;
     const inFlight = (async (): Promise<void> => {
       try {
-        await port.observe();
+        // LIGHT, because this ask exists to answer "did her situation move" - never "what is in the world", which is the
+        // model's own `stardew_observe` (and says `full`). The rows it may not re-read are named in `OBSERVATION_LOOK`.
+        await port.observe(OBSERVATION_LOOK.light);
       } catch (error: unknown) {
         // Counted per ASK, not per reading: every flush the route refused is a flush decided on an old reading,
         // which is what makes `agedReadings = refreshed + every unavailable reason` hold. The FACT the refusal publishes

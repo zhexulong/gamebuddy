@@ -162,7 +162,7 @@
       "then": {
         "properties": {
           "payload": {
-            "$ref": "#/$defs/empty"
+            "$ref": "#/$defs/observeRequest"
           }
         }
       }
@@ -1014,6 +1014,17 @@
     "empty": {
       "type": "object",
       "additionalProperties": false
+    },
+    "observeRequest": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "light": {
+          "type": "boolean",
+          "default": false,
+          "description": "Ask for a BODY SYNC instead of a spatial census: the answer is the same snapshot frame, its body and clock read live and its spatial row families reused from the last full observation while that reading is still valid for the same map, the same tile, the same action revision and the same game day. Absent (the default) is the full census every other caller sends."
+        }
+      }
     },
     "observeSceneRequest": {
       "type": "object",

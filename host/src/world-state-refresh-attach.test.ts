@@ -30,7 +30,7 @@ import {
 } from "./event-pump.js";
 import { worldStateStaleThreshold } from "./fact-brief.js";
 import type { GameConnection } from "./game-connection.js";
-import type { Snapshot } from "./protocol.js";
+import { OBSERVATION_LOOK, type ObservationLook, type Snapshot } from "./protocol.js";
 
 /**
  * The world as the Mod admitted it, at `revision`, with the clock following that number.
@@ -182,6 +182,38 @@ test("the pump the composition builds reports its stale-refresh port attached, a
     "the observation must be the connection's OWN route - the one `stardew_observe` calls - not a copy of it",
   );
   assert.deepEqual(published, [], "an observation the integration served is its own answer: nothing is reported here");
+});
+
+test("the look the pump asks for arrives at the integration's own route, as a body sync", async () => {
+  // THE FORWARDING IS LOAD-BEARING, not a comment. `WorldStateRefreshPort.observe` now takes `OBSERVATION_LOOK`, and
+  // TypeScript accepts a zero-argument adapter where a one-argument port is expected - so an adapter that forgot to forward
+  // would type-check, pass every other test in this file, and quietly turn every ambient look back into a full census
+  // (measured `multiplayer-loop-a87fcb34`, 2026-12-07: 3254 `observe_request` spans, 196.4 s of game main thread, for 27
+  // model looks). The fake connection is the only place that can see the argument arrive, so it records it.
+  const looks: ObservationLook[] = [];
+  const connection = {
+    observe(look: ObservationLook): Promise<unknown> {
+      looks.push(look);
+      return Promise.resolve(Object.freeze({}));
+    },
+  };
+  const loop = createGameCompanionLoop({
+    session: {} as never,
+    connection: connection as unknown as GameConnection,
+    publish: () => {},
+    environmentFactsRecord: () => {},
+  });
+  await deliverTurn(loop.pump, snapshotFact(352), true);
+  for (let turn = 1; turn <= FIRST_STALE_TURN; turn += 1) await deliverTurn(loop.pump, silentFact(turn));
+  await drained();
+
+  const asks = loop.pump.worldStateRefresh.probes;
+  assert.ok(asks > 0, "the window must reach at least one ask, or there is nothing to read here");
+  assert.deepEqual(
+    looks,
+    Array.from({ length: asks }, () => OBSERVATION_LOOK.light),
+    `every look this pump takes is a body sync: asked [${looks.join(", ")}] over ${String(asks)} probe(s)`,
+  );
 });
 
 test("a connection with no observation route is refused by name rather than answered with silence", async () => {

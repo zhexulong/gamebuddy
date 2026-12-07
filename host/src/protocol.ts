@@ -2299,6 +2299,34 @@ export type FarmhandActionPolicyRequest = Readonly<{
   deniedActionFamilies: readonly string[];
 }>;
 
+/**
+ * One observation request.
+ *
+ * <p>
+ * `light: true` asks the Mod for a BODY SYNC instead of a spatial census: the answer is the same `snapshot` frame, with its
+ * body and clock read live and its spatial row families reused from the last full observation while that reading is still
+ * valid for this world (`ExecutionManager.CreateLightBridgeSnapshot`). ABSENT IS THE FULL OBSERVATION, so every sender that
+ * says nothing - the model's own `stardew_observe`, the execute path's stale-snapshot re-take, every fixture - asks exactly
+ * what it asked before, and only the pump's ambient look says `light: true`.
+ * </p>
+ */
+export type ObserveRequest = Readonly<{ light?: boolean }>;
+
+/**
+ * WHICH observation is being asked for, in one word both ends read.
+ *
+ * <p>
+ * `full` is the census: every `Discover*` family re-read from the live map. `light` is the body sync: the same snapshot
+ * frame, its body and clock read live, its row families reused while the last full reading is still valid for this world.
+ * The pump's ambient look asks `light` because it is asking "did her situation move"; the model's own `stardew_observe`
+ * asks `full` because it is asking "what is in the world". The word is spelled once here so the port, the connection and
+ * the wire flag cannot drift apart.
+ * </p>
+ */
+export const OBSERVATION_LOOK = Object.freeze({ full: "full", light: "light" } as const);
+
+export type ObservationLook = (typeof OBSERVATION_LOOK)[keyof typeof OBSERVATION_LOOK];
+
 export type BridgeMessage =
   | Envelope<"hello", Readonly<{ token: string }>>
   | Envelope<
@@ -2322,7 +2350,7 @@ export type BridgeMessage =
         bodyProgramUnavailableReason?: string | null;
       }>
     >
-  | Envelope<"observe_request", Readonly<Record<string, never>>>
+  | Envelope<"observe_request", ObserveRequest>
   | Envelope<"navigation_read_request", NavigationReadRequest>
   | Envelope<"navigation_read_result", NavigationReadResult>
   | Envelope<"destination_index_request", DestinationIndexRequest>
@@ -2746,7 +2774,16 @@ export function validateBridgeMessage(value: unknown, expectedScope: Scope, nowM
       // bounded code the wire contract states for every refusal, while `diagnoseBridgeMessage` names the member.
       return helloAckMemberFaults(payload).length === 0 ? null : "invalid_hello_ack";
     case "observe_request":
-      return hasExactKeys(payload, []) ? null : "invalid_observe_request";
+      // ONE optional member, and its absence is the full census every existing sender asks for. `hasExactKeysOrOptional`
+      // keeps both properties a shape that grew a field must keep: the required set is exact (so an unknown member is still
+      // refused) and the allowance is enumerated rather than implied.
+      // ONE optional member, and its absence is the full census every existing sender asks for. `hasExactKeysOrOptional`
+      // keeps both properties a shape that grew a field must keep: the required set is exact (so an unknown member is still
+      // refused) and the allowance is enumerated rather than implied.
+      return hasExactKeysOrOptional(payload, [], ["light"]) &&
+        (payload.light === undefined || typeof payload.light === "boolean")
+        ? null
+        : "invalid_observe_request";
     case "navigation_read_request":
       return validateNavigationReadRequest(payload);
     case "navigation_read_result":

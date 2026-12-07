@@ -170,13 +170,15 @@ test("a field the Host stops declaring is red, naming the field it no longer cla
 });
 
 test("a scan the snapshot builder invokes and no `Discover*` declares is red, naming the method", () => {
+  // The injection lands in the FALSE arm of the family the builder reads through its reuse (`spatialFamilies?.X ?? (gated ?
+  // DiscoverX(player) : null)`), so it is a source that really runs when no rows were cached.
   const sources = readModSources().map((entry) =>
     entry.path.endsWith("farmhandexecutioncontroller.cs")
       ? {
           ...entry,
           source: entry.source.replace(
-            /DiscoverRockSourceTargets\(player\) : null,/u,
-            "DiscoverRockSourceTargets(player) : DiscoverNoMethodDeclaresThis(player) : null,",
+            /DiscoverRockSourceTargets\(player\) : null\)/u,
+            "DiscoverRockSourceTargets(player) : DiscoverNoMethodDeclaresThis(player))",
           ),
         }
       : entry,

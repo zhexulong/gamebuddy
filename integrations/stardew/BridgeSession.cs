@@ -329,7 +329,11 @@ string? bodyProgramUnavailableReason = null,
         if (!IsAuthenticated(generation, out reasonCode) || !IsValidEnvelope(envelope, "observe_request", out reasonCode)) return false;
         if (!TryCurrentPresentationLocale(out string locale))
         { reasonCode = "invalid_presentation_locale"; return false; }
-        BridgeSnapshot snapshot = this.executions.CreateBridgeSnapshot() with { PresentationLocale = locale };
+        // ONE decision, taken from the request: a light ask reuses the last full observation's spatial rows, and every
+        // other ask - the model's own `stardew_observe`, the execute path's stale-snapshot re-take - walks the map.
+        BridgeSnapshot snapshot = (envelope!.Payload.Light
+            ? this.executions.CreateLightBridgeSnapshot()
+            : this.executions.CreateBridgeSnapshot()) with { PresentationLocale = locale };
         response = Reply("snapshot", envelope!.CorrelationId, snapshot);
         reasonCode = "accepted";
         return true;
@@ -1980,7 +1984,19 @@ internal sealed record BridgeHelloAck(
     /// </summary>
     [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] string? BodyProgramUnavailableReason = null);
 internal sealed record BridgeCatalogUpdate(long CatalogRevision, FarmhandPolicyIdentityWire PolicyIdentity, IReadOnlyList<string> EnabledActionIds);
-internal sealed record BridgeObserveRequest();
+/// <summary>
+/// One observation request.
+///
+/// <para>
+/// `Light` asks for a BODY SYNC rather than a spatial census: the Mod answers with the same `snapshot` shape, its body
+/// and clock read live and its spatial row families reused from the last full observation while that reading is still
+/// valid for this world (`ExecutionManager.CreateLightBridgeSnapshot`). The default is false - a full census - so every
+/// caller that says nothing keeps asking exactly what it asked before, and an explicit `stardew_observe` stays full.
+/// </para>
+/// </summary>
+internal sealed record BridgeObserveRequest(
+    // Serialized only when true: an unchanged request keeps the `{}` payload every existing caller and fixture sends.
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)] bool Light = false);
 internal sealed record BridgeCancelRequest(string RequestId, string ExecutionId, string CancelId, long CancelEpoch, string ReasonCode);
 /// <summary>Last accepted cancel identity bound to one exact request/execution.</summary>
 internal sealed record CancelIdentityRecord(string ExecutionId, string CancelId, long CancelEpoch);

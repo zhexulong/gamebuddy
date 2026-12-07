@@ -38,7 +38,7 @@ import {
 } from "./event-pump.js";
 import { WORLD_STATE_STALE_TURNS } from "./fact-brief.js";
 import { CompanionHostService } from "./host-service.js";
-import type { Snapshot } from "./protocol.js";
+import { OBSERVATION_LOOK, type ObservationLook, type Snapshot } from "./protocol.js";
 
 /** The world as the Mod admitted it at `revision 352`, which is the reading the frozen window re-stated 50 times. */
 const STUCK_READING = {
@@ -293,6 +293,53 @@ test("a_session_with_no_reading_asks_for_one_before_its_first_turn: once, and it
   await deliverPlayerTurn(failing, 1);
   assert.equal(refused.length, 1, "the refusal is published once, however many flushes follow it");
   assert.equal(refused[0]?.semanticKind, "world_state_refresh_refused");
+});
+
+test("an aged reading is asked for as a LIGHT look, and the first reading is the full census", async () => {
+  // MEASURED `multiplayer-loop-a87fcb34` (2026-12-07): `observe_request` ran 3254 times for 196.4 s of game main thread
+  // (max 697.6 ms) while the model itself made 27 looks - 80 census rebuilds per look, because this pump asks the world
+  // EVERY measured turn, on purpose (`the_world_is_read_again_while_the_run_is_owed_it`). So the look is not made rarer
+  // here; it is made cheap. The word is the pump's own (`OBSERVATION_LOOK`): an aged reading is a "did her situation
+  // move", the first reading is a "what is in the world".
+  //
+  // The two are different asks and a pump that sent only one of them would pass half of this: a first look that reused
+  // rows nobody has read yet would hand her an empty field, and an aged look that re-read every radar family is the
+  // 196.4 s this unit exists to stop paying.
+  const looks: ObservationLook[] = [];
+  const pump = new CompanionEventPump();
+  let revision = 352;
+  pump.attachWorldStateRefresh(
+    Object.freeze({
+      async observe(look: ObservationLook): Promise<unknown> {
+        looks.push(look);
+        revision += 1;
+        // The answer arrives the way the integration's does: an ordinary snapshot fact, and a LATER WORLD - the clock
+        // follows the revision, because a body sync that published the same reading twice would be a re-statement.
+        pump.enqueueFact(
+          snapshotFact(revision, { ...STUCK_READING, revision, timeOfDay: 600 + revision } as Snapshot),
+          FACT_PRODUCER.worldStateRefreshRefused,
+        );
+        return Object.freeze({ revision });
+      },
+      publish: () => undefined,
+    }),
+  );
+
+  await deliverPlayerTurn(pump, 0);
+  assert.deepEqual(looks, [OBSERVATION_LOOK.full], "the first look is the census, because no rows have been read yet");
+
+  await replayFrozenWindow(pump);
+  assert.ok(looks.length > 1, `the frozen window must ask again (asked ${String(looks.length)} time(s))`);
+  assert.deepEqual(
+    [...new Set(looks.slice(1))],
+    [OBSERVATION_LOOK.light],
+    `every look after the first must be a body sync (asked ${looks.join(", ")})`,
+  );
+  assert.equal(
+    pump.turnAccount.autoObserve.refreshed > 0,
+    true,
+    "and a light look is still a reading the turn can be composed from: the refresh is counted, not the census",
+  );
 });
 
 test("refresh_loop_without_progress: a frozen reading is asked about at most WORLD_STATE_REFRESH_ATTEMPTS times", async () => {

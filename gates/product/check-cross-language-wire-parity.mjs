@@ -206,13 +206,9 @@ export const DECLARED_EMPTY_FRAMES = Object.freeze([
     owner:
       "the navigation destination-index lane (a field here is a decision about who ranks the world's places, and it needs that decision made on the Host side first)",
   }),
-  Object.freeze({
-    frame: "observe_request",
-    payload: "BridgeObserveRequest",
-    reason:
-      "the Mod declares `internal sealed record BridgeObserveRequest();` with no field (`integrations/stardew/BridgeSession.cs`), the Host declares `Readonly<Record<string, never>>` and its arm refuses any key (`hasExactKeys(payload, [])`), and every sender writes `{}`: an observation is asked for with no argument, and the snapshot it answers is the whole reply",
-    owner: "the observation lane (a field here would be a request shape the Mod's own `TryObserve` has never read)",
-  }),
+  // `observe_request` LEFT THIS LIST when the observation split its cheap look from its census: the payload now carries
+  // `light`, both ends read it, and the field walk proves it - a declared-empty row for it would be an exemption describing
+  // a shape the tree no longer has.
 ]);
 
 /**

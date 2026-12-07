@@ -38,6 +38,8 @@ import {
   type NavigationReadResult,
   newEnvelope,
   nextCancelIdentity,
+  OBSERVATION_LOOK,
+  type ObservationLook,
   type ObserveSceneRequest,
   type ObserveSceneResult,
   type Scope,
@@ -474,9 +476,19 @@ export class LocalStardewBridgeClient implements StardewBridgeConnection {
     return this.#authenticated && this.expectedRuntimeAttestation !== undefined;
   }
 
-  public async observe(): Promise<Snapshot> {
+  /**
+   * Ask the Mod for an observation. `OBSERVATION_LOOK.light` asks for a body sync - the same snapshot frame, its row
+   * families reused while the last full reading still holds - and `full` (the default) asks for the census. Only the pump's
+   * ambient look says `light`; the model's `stardew_observe` and the stale-snapshot re-take below say nothing and get the
+   * census they have always got.
+   */
+  public async observe(look: ObservationLook = OBSERVATION_LOOK.full): Promise<Snapshot> {
     this.requireAuthenticated();
-    const response = await this.request("observe_request", {});
+    // Absent for a full observation, so every existing sender's frame stays byte-identical.
+    const response = await this.request(
+      "observe_request",
+      look === OBSERVATION_LOOK.light ? { light: true } : {},
+    );
     if (response.type === "error") throw new Error(`bridge_rejected:${response.payload.reasonCode}`);
     if (response.type !== "snapshot") throw new Error("unexpected_observe_response");
     // `receive()` admits the solicited snapshot before resolving this request.
