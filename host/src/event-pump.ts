@@ -10,17 +10,16 @@ export { factContentIdentity, readingClockOrdinal, readingContentIdentity, readi
 
 import type { EnvironmentFactsRecordPort } from "./environment-facts-record.js";
 import { isTerminalExecutionState } from "./execution-correlation-ledger.js";
+import { COMPANION_ARRIVAL_SEMANTIC_KIND } from "./companion-arrival-fact.js";
 import {
   composeFactBrief,
   type WorldStateReading,
   worldStateStaleCode,
   worldStateStaleThreshold,
 } from "./fact-brief.js";
-// Which facts the player's surface can show: the ONE reading the loop's own admission reads too (`presentation-lease.ts`),
-// so "this fact can present" cannot be true in one layer and false in the other.
 import { type GameEnvironmentFactsRender, renderGameEnvironmentFactsObservation } from "./game-world-vocabulary.js";
 import { createObservationCompressor, type ObservationCompressor } from "./observation-compressor.js";
-import { presentationSourceOf } from "./presentation-lease.js";
+import { NATIVE_NOTICE_SEMANTIC_KIND } from "./native-notice-fact.js";
 import { PROGRAM_SETTLED_DIGEST_SEMANTIC_KIND, settledProgramOk } from "./program-settlement-digest.js";
 // The programme's own state is one of the two authorities that decide whether her work is alive
 // (`ExecutionLivenessReading`); it is a READ of the journal ledger the submit echo, the settlement watch and every status
@@ -316,7 +315,7 @@ export type FactProducer = (typeof FACT_PRODUCERS)[number];
  * One decision, with the producer of the fact that made it. `undefined` means no fact decided it.
  *
  * `heldWorld` is set on the ONE decision it describes: the fact that opened this turn declared the world is waiting on
- * an answer AND no surface could show her reply, so the turn exists for that declaration alone (`heldWorldOf`). It is
+ * an answer AND its own kind raises no wake, so the turn exists for that declaration alone (`heldWorldOf`). It is
  * carried on the decision rather than recomputed at the opener because the batch is composed after the windows are
  * consumed, and a fact that arrived between the two moments did not decide this turn.
  */
@@ -327,11 +326,11 @@ type FlushDecision<Decision extends string> = Readonly<{
 }>;
 
 /**
- * A `not_owed` answer, plus the fact SHAPE that could not be shown when the surface is what refused the turn.
+ * A `not_owed` answer, plus the fact SHAPE that raised no wake when the reason is `no_wake_kind`.
  *
- * The shape is the reason's own detail rather than a second reason: `no_surface_for` is one member of the closed list (a
+ * The shape is the reason's own detail rather than a second reason: `no_wake_kind` is one member of the closed list (a
  * reason added per Mod kind would be an open list the account could not print), and which shape arrived is what a reader
- * acts on - see `TurnAccount.noSurface`.
+ * acts on - see `TurnAccount.noWakeKind`.
  */
 type NotOwedCause = FlushDecision<NotOwedReason> & Readonly<{ shape?: string }>;
 
@@ -409,49 +408,48 @@ export const NOT_OWED = Object.freeze({
    */
   progress: "progress",
   /**
-   * The flush held a DECISION fact whose own kind the player's surface cannot show: a node's terminal receipt, a lifecycle
-   * event, a world fact no projection is drawn for.
+   * The flush held a DECISION fact whose own kind wakes nobody: a node's terminal receipt, a lifecycle event, a world fact
+   * that is neither salient nor holding the world.
    *
    * <p>
-   * A decision fact that cannot present still owes her the news (`#owesTurn` keeps it in the batch's model-facing text), and it
-   * still does not open a turn of its own: the surface would attach no projection, so her answer to it could only be text
-   * nobody is shown. MEASURED 2026-11-17 (`round66`, ten minutes): 21 turns opened, 15 admitted; the six `admitted:false`
-   * turns each carried exactly `["execution_receipt","snapshot"]`, and the run counted `lost 8 {no_presentation_lease: 8}`
-   * for text it had paid a provider turn to write. The fact keeps its place in its window and the next turn that CAN present
-   * carries it - which is what `no_surface_for` counts and what the `CarryTicket` beside it proves. If no such turn comes
-   * within `CARRY_HOLD_BOUND_MS`, that promise is over and the fact is counted under `carried`'s `lost` braces, by the same
-   * shape - `round68`'s 347 seconds are the run that made the second half necessary.
+   * IT STILL OWES HER THE NEWS. `#owesTurn` keeps it in the batch's model-facing text, and what it does not do is buy a
+   * provider turn of its own: the pump may only wake her for a fact the world itself flagged as worth a turn
+   * (`SALIENT_WAKE_KINDS`), for its own look (`PUMP_MINTED_WAKE_KINDS`), or for a world that has stopped until the fact is
+   * answered (`heldWorldOf`). Every other outcome keeps its place in its window and the next turn that opens carries it -
+   * which is what this reason counts and what the `CarryTicket` beside it proves. If no such turn comes within
+   * `CARRY_HOLD_BOUND_MS`, that promise is over and the fact is counted under `carried`'s `lost` braces, by the same shape -
+   * `round68`'s 347 seconds are the run that made the second half necessary.
    * </p>
    * <p>
    * The reason's own braces in the account name the SHAPES (`factTurnShape`: `receipt:succeeded`, `world_fact`, ...) rather
    * than the producer, because every one of them arrives through the adapter and the question a reader has is which fact
-   * shape is being invited to speak into nothing.
+   * shape is waiting for a wake that its own kind cannot raise.
    * </p>
    * <p>
    * ONE SHAPE IS NEVER ANSWERED THIS WAY WITHOUT A READING: a fact that declares the world is waiting on it
    * (`heldWorldOf`) opens its own turn and states the block in its prompt. `round76` measured what the old rule did with
-   * 29 of them in ten minutes - `no_surface_for 95`, `lost 52`, and 610 seconds of a menu nobody answered. The one
-   * exception is `worldLocked`, where the world is holding the actor with a native performance and the fact cannot be
-   * shown: the turn would be text nobody sees AND a body that cannot move.
+   * 29 of them in ten minutes - `no_wake_kind 95`, `lost 52`, and 610 seconds of a menu nobody answered. The one
+   * exception is `worldLocked`, where the world is holding the actor with a native performance: the turn would be a body
+   * that cannot move.
    * </p>
    */
-  noSurface: "no_surface_for",
+  noWakeKind: "no_wake_kind",
   /**
    * The flush held a fact that declares the world is holding her, and THE WORLD IS PERFORMING: a native performance has
    * absorbed the actor, so nothing this turn could do would be admitted and nothing it said could be shown.
    *
    * <p>
    * MEASURED 2026-11-20 (`round84`, the cutscene at day 4 12:20). Eleven `modal_presented (DialogueBox,
-   * isQuestion:false, blocksTimePass:true)` facts arrived 1-4 s apart, each declaring the world held and each with no
-   * presentation lease, and every one bought a turn - `held world opened`, then speech, then `lost 21
-   * {no_presentation_lease: 21}` of 91 produced. The prompts in that window each said `持有: event · 可由指令接管: 否 ·
-   * 下一步: 下一回合`: the actor was in a cutscene, so neither the action nor the line existed.
+   * isQuestion:false, blocksTimePass:true)` facts arrived 1-4 s apart, each declaring the world held, and every one bought
+   * a turn from that declaration alone - `held world opened`, then speech. The prompts in that window each said
+   * `持有: event · 可由指令接管: 否 · 下一步: 下一回合`: the actor was in a cutscene, so neither the action nor the line
+   * existed, and no amount of speech could end it.
    * </p>
    * <p>
-   * THE FACT IS HELD, NOT DROPPED, exactly as `no_surface_for` holds its own: it keeps its place in its window, its
+   * THE FACT IS HELD, NOT DROPPED, exactly as `no_wake_kind` holds its own: it keeps its place in its window, its
    * `CarryTicket` proves where it went, and the turn that opens when the performance ends is the batch that states it.
-   * What this reason adds is that the answer names the PERFORMANCE rather than the surface, because those are different
-   * obstacles with different next steps - one waits for a projection, the other waits for the game to finish.
+   * What this reason adds is that the answer names the PERFORMANCE, because those are different obstacles with different
+   * next steps - one waits for a wake its own kind cannot raise, the other waits for the game to finish.
    * </p>
    */
   worldLocked: "world_locked",
@@ -842,12 +840,12 @@ export const LOST = "lost";
 /**
  * The label of the held-world reading: turns this pump opened for a world that declared it was waiting on an answer.
  *
- * Printed beside `turns opened`, because it answers the question `no_surface_for` used to receive. A menu that stopped the
- * clock cannot present (`presentation-lease.ts` names six kinds and a menu is not among them), so there are only two
- * honest outcomes: lose the fact, or open its turn. This number says which happened, and `round76` had no word for the
- * case at all - 29 modal facts in ten minutes, `no_surface_for: 95`, `lost 52`, and no line anywhere that said the world
- * was blocked. Its total is `turns opened`'s own sum over these declarations, so the two readings cannot disagree about
- * which turns existed.
+ * Printed beside `turns opened`, because it answers the question `no_wake_kind` used to receive. A menu that stopped the
+ * clock is not one of the world's salient kinds (`SALIENT_WAKE_KINDS`), so there are only two honest outcomes: lose the
+ * fact, or open its turn because the world declared it is waiting. This number says which happened, and `round76` had no
+ * word for the case at all - 29 modal facts in ten minutes, `no_wake_kind: 95`, `lost 52`, and no line anywhere that said
+ * the world was blocked. Its total is `turns opened`'s own sum over these declarations, so the two readings cannot
+ * disagree about which turns existed.
  */
 export const HELD_WORLD_OPENED = "held world opened";
 /**
@@ -954,15 +952,15 @@ export type TurnAccount = Readonly<{
    */
   restatements: Readonly<{ examined: number; opened: number; carried: number; suppressed: number }>;
   /**
-   * The decision facts this pump declined to open a turn for because the surface could not show an answer, by the pump's own
+   * The decision facts this pump declined to open a turn for because their own kind raises no wake, by the pump's own
    * fact shape (`factTurnShape`) - `receipt:succeeded`, `world_fact`, `lifecycle`.
    *
-   * THE SHAPE IS THE READING. `no_surface_for: 6 {adapter_ingress: 6}` would name the mouth the fact came in through, which is
-   * the same mouth for every one of them; what a reader has to fix is the KIND, and `round66`'s six lost turns were one kind
-   * (`execution_receipt`) with nothing else in the window. Its total is `notOwed[no_surface_for]` - one shape per call that
-   * was answered that way, so the two numbers cannot disagree and a missing shape would show as a short sum.
+   * THE SHAPE IS THE READING. `notOwedByProducer[no_wake_kind]` would name the mouth the fact came in through, which is
+   * the same mouth for every one of them; what a reader has to fix is the KIND, and `round66`'s six such calls were one
+   * kind (`execution_receipt`) with nothing else in the window. Its total is `notOwed[no_wake_kind]` - one shape per call
+   * that was answered that way, so the two numbers cannot disagree and a missing shape would show as a short sum.
    */
-  noSurface: Readonly<Record<string, number>>;
+  noWakeKind: Readonly<Record<string, number>>;
   /**
    * The turns this pump opened because a fact DECLARED the world was waiting on it, one count per declaration
    * (`HELD_WORLD_DECLARATIONS`) - the reading `round76` could not produce.
@@ -970,9 +968,8 @@ export type TurnAccount = Readonly<{
    * <p>
    * WHY IT IS NOT DERIVABLE FROM THE OPENERS. `turns opened {world_fact: n}` counts a clock mark and a menu in the same
    * number, so a run that answered a stopped world and a run that answered the hour would read the same - which is exactly
-   * how `round76`'s 610 seconds of an unanswered `DialogueBox` stayed invisible while `no_surface_for: 95` described it as
-   * a surface problem. `opened` is this field's total (every held-world turn is one of the turns above), so the two cannot
-   * disagree about which turns existed.
+   * how `round76`'s 610 seconds of an unanswered `DialogueBox` stayed invisible. `opened` is this field's total (every
+   * held-world turn is one of the turns above), so the two cannot disagree about which turns existed.
    * </p>
    */
   heldWorld: Readonly<{ opened: number; byDeclaration: Readonly<Record<HeldWorldDeclaration, number>> }>;
@@ -1089,10 +1086,9 @@ export type TurnAccount = Readonly<{
  * {in_flight_progress 125}`, i.e. 93% of the pump's work was assembling a batch and dropping it.
  * </p>
  * <p>
- * `bubbles delivered B · lost L {reason: count}` IS THE DELIVERY HALF, and it exists because a bubble that was delivered
- * but never presented (`no_presentation_lease`: the turn carried no presentation source, so no projection ever saw its
- * text) was counted per turn on stderr and nowhere a run's account could be read. A loss has to be a number a reader can
- * see, not a zero that means "nobody looked".
+ * `bubbles delivered B · lost L {reason: count}` IS THE DELIVERY HALF, and it exists because a bubble a turn produced and
+ * the player never saw was counted per turn on stderr and nowhere a run's account could be read. A loss has to be a number
+ * a reader can see, not a zero that means "nobody looked".
  * </p>
  * <p>
  * `stalled N {reason: count}` IS THE LIVENESS READING, and it is the segment the replaced measurement could not produce.
@@ -1121,8 +1117,8 @@ export type TurnAccount = Readonly<{
  * examined 655` with no producer on it was a question answered by reading `enqueueFact`'s call sites instead of the log.
  * Only producers that FIRED are printed: the closed set is declared once above, the reason's own count is the declared
  * total beside it, and eleven zeroes repeated on each of a run's six hundred lines would be noise where the reading is
- * one number. `no_surface_for` is the one exception, and it is the reverse: its braces name the fact SHAPES that could not
- * be shown (`no_surface_for: 6 {receipt:succeeded: 6}`), because all six came in through the same producer and the shape is
+ * one number. `no_wake_kind` is the one exception, and it is the reverse: its braces name the fact SHAPES that raised no
+ * wake (`no_wake_kind: 6 {receipt:succeeded: 6}`), because all six came in through the same producer and the shape is
  * what `round66` measured and what a fix has to move.
  *
  * The three stale segments are what makes a REMOVED turn countable AND a turn that was NOT removed explainable. A refresh
@@ -1143,10 +1139,10 @@ export function turnAccountLine(account: TurnAccount): string {
     (reason) => `${reason}: ${String(account.byReason[reason])}${producerBlock(account.openedByProducer[reason])}`,
   ).join(", ");
   const notOwed = NOT_OWED_REASONS.map((reason) => {
-    // The surface reason's braces name the SHAPES that could not be shown rather than the producer that sent them: every one
+    // The no-wake reason's braces name the SHAPES rather than the producer that sent them: every one
     // of them arrives through the adapter, so the producer would answer a question nobody asked.
     const braces =
-      reason === NOT_OWED.noSurface ? shapeBlock(account.noSurface) : producerBlock(account.notOwedByProducer[reason]);
+      reason === NOT_OWED.noWakeKind ? shapeBlock(account.noWakeKind) : producerBlock(account.notOwedByProducer[reason]);
     return `${reason}: ${String(account.notOwed[reason])}${braces}`;
   }).join(", ");
   // The loss reading's population is the reasons the delivery layer REPORTED, so a reason the projection adds appears here
@@ -1221,7 +1217,7 @@ export function turnAccountLine(account: TurnAccount): string {
   // THE CARRY LEDGER, IN THE SHAPE THAT MAKES ITS ARITHMETIC READABLE: `carried C · consumed X · lost L {shape: n} ·
   // held H`, where `C === X + L + H` always. `round68` printed `carried 2 {pending: 0}` for two settlements nothing ever
   // delivered, and no reader could tell that from two that arrived. The loss's braces name the fact SHAPES that could not
-  // present - the same vocabulary `no_surface_for` uses - because that is what a fix has to move; the braces are omitted
+  // present - the same vocabulary `no_wake_kind` uses - because that is what a fix has to move; the braces are omitted
   // when nothing was lost, like `stalled`.
   const carryLostReading = Object.keys(account.carry.lost)
     .sort((left, right) => left.localeCompare(right, "en"))
@@ -1275,7 +1271,7 @@ function producerBlock(counts: Readonly<Record<FactProducer, number>>): string {
 }
 
 /**
- * The fact shapes inside one reason's braces, sorted - see `TurnAccount.noSurface` for why this reason names shapes.
+ * The fact shapes inside one reason's braces, sorted - see `TurnAccount.noWakeKind` for why this reason names shapes.
  *
  * Nothing is printed when the reason has not fired: the reason's own count beside it is the reading, and an empty block would
  * be a claim that a shape was named.
@@ -1475,7 +1471,7 @@ export type NormalizedEvent = Readonly<{
   executionId?: string;
   requestId?: string;
   sourceEventId?: string;
-  /** The Mod's own semantic identity of a `world_fact`; the presentation lease is granted on it. */
+  /** The Mod's own semantic identity of a `world_fact`; the pump's salient-wake question is asked of it. */
   semanticKind?: string;
   observedTick?: number;
   payload?: Readonly<Record<string, unknown>>;
@@ -1879,10 +1875,10 @@ export const STARDEW_TICKS_PER_SECOND = 60;
  * A WAKE RULE NEEDS A BELL. Measured 2026-11-20 (`round84`, 34 minutes, its own account line): `turns opened 82
  * {player_input 7, world_fact 74 {adapter_ingress 26, companion_arrival 1, program_settlement 47}}` - and the low-water rule
  * this pump had carried since `8e8e625f` ("wake her when her plan is down to its last two nodes") opened **none** of them,
- * because no fact kind can carry it. `#opensTurn` asks the SURFACE question first (`#canPresent`), a node's
- * `execution_receipt` has no presentation lease, and `watchProgramSettlement` synthesizes `program_settled` only once every
- * node is terminal: what a plan's progress produces is either unpresentable or arrives after the tail it was about is gone.
- * The rule was a filter on a fact that is never offered to it, and it was retired rather than tuned.
+ * because no fact kind can carry it. `#opensTurn` asks the fact's own kind for a wake (`#wakesHerByKind`), a node's
+ * `execution_receipt` is no salient kind, and `watchProgramSettlement` synthesizes `program_settled` only once every
+ * node is terminal: what a plan's progress produced was either not worth waking her for or arrived after the tail it was
+ * about was gone. The rule was a filter on a fact that is never offered to it, and it was retired rather than tuned.
  * </p>
  * <p>
  * SO THE POPULATION IS DECLARED HERE, one member per wake rule, and `event-pump.wake-rule-reachability.test.ts` drives each
@@ -1891,8 +1887,8 @@ export const STARDEW_TICKS_PER_SECOND = 60;
  * </p>
  */
 export const WAKE_RULE = Object.freeze({
-  /** A fact her surface can show and she has not been shown: `#canPresent` plus `#isRestatement` - the `world_fact` opener. */
-  presentableNews: "presentable_news",
+  /** The world's own salient kind, unshown: `#wakesHerByKind` plus `#isRestatement` - the `world_fact` opener. */
+  salientNews: "salient_news",
   /** A Host-minted wake (`PUMP_MINTED_WAKE_KINDS`): the `due` opener, whose product is the look and not a line. */
   dueWake: "due_wake",
   /** The world declaring it will not move until the fact is answered (`HELD_WORLD_DECLARATIONS`). */
@@ -1916,7 +1912,7 @@ export const MEASURED_TURN_CADENCE_MS = 42_324;
  * How long a carried fact may wait for the turn that will consume it before it is named LOST.
  *
  * <p>
- * MEASURED 2026-11-18 (`round68`): the last two settlements were judged unpresentable (`no_surface_for: 2
+ * MEASURED 2026-11-18 (`round68`): the last two settlements were judged unpresentable (`no_wake_kind: 2
  * {receipt:succeeded: 2}`), handed a `CarryTicket`, and then the run sat idle for **347 seconds** with `turns opened 8`
  * and nothing else. A carry is a promise that the next turn will take the fact; the promise had no holder, and the account
  * could only say `carried 2` - a number that reads the same whether the fact arrived or vanished.
@@ -1928,9 +1924,10 @@ export const MEASURED_TURN_CADENCE_MS = 42_324;
  * order of magnitude past it, which is why the reading is unambiguous rather than marginal.
  * </p>
  * <p>
- * WHAT EXPIRY IS NOT. It is not a turn: `a_turn_is_opened_where_no_surface_can_present` refuses a turn whose batch carries
- * no presentation source, and that refusal is right - `round66` paid for twelve turns whose words nobody saw. A fact nobody
- * can show and nobody carried is a LOSS, and the only honest thing left to do with it is count it under its own shape.
+ * WHAT EXPIRY IS NOT. It is not a turn: nothing in the opener buys a turn for a fact whose own kind raises no wake
+ * (`#wakesHerByKind`), and `round66` paid for twelve turns whose words nobody saw before that rule existed. A fact nobody
+ * wakes her for and nobody carried is a LOSS, and the only honest thing left to do with it is count it under its own
+ * shape.
  * </p>
  */
 export const CARRY_HOLD_BOUND_MS = MEASURED_TURN_CADENCE_MS * 2;
@@ -1942,7 +1939,7 @@ export const CARRY_HOLD_BOUND_MS = MEASURED_TURN_CADENCE_MS * 2;
  * THE WORDS: a settlement nobody read for N seconds is news about the BACKLOG, not about the world. Measured 2026-11-18
  * (`round72`, and `round69` before it): `carried 21 · consumed 16 · lost 0 · held 5` and then **166 seconds idle** - a
  * single `idle` span, which is the run trace's own proof that no flush was attempted, because the Host brackets every
- * `flushSoon` with that span. The five held facts were terminal receipts whose `presentationSourceOf` is `undefined`, so
+ * `flushSoon` with that span. The five held facts were terminal receipts that no salient kind woke her for, so
  * no turn opened for them and no turn opened for anything else: the carry bound made that honest (they are named lost at
  * `CARRY_HOLD_BOUND_MS`) and useless - the work they answered had happened and was thrown away by name.
  * </p>
@@ -1961,10 +1958,10 @@ export const CARRY_HOLD_BOUND_MS = MEASURED_TURN_CADENCE_MS * 2;
  * </ul>
  *
  * <p>
- * WHAT IT MAY NOT BECOME: a turn per settlement. A settlement still never opens one (`a_turn_is_opened_where_no_surface_can
- * _present`), and a backlog turn is ONE utterance about N facts, not N. `round66`'s 60 bubbles in 120 turns and `round67`'s
- * `adapter_ingress 33` are what a fact-per-event turn costs; this bound only fires for facts that have already waited a
- * whole delivered turn with nothing else opening one.
+ * WHAT IT MAY NOT BECOME: a turn per settlement. A settlement is ONE answer for a program and the backlog turn is ONE
+ * utterance about N facts, not N. `round66`'s 60 bubbles in 120 turns and `round67`'s `adapter_ingress 33` are what a
+ * fact-per-event turn costs; this bound only fires for facts that have already waited a whole delivered turn with nothing
+ * else opening one.
  * </p>
  */
 export const CARRIED_BACKLOG_BOUND_MS = MEASURED_TURN_CADENCE_MS;
@@ -2442,14 +2439,14 @@ export class CompanionEventPump {
   /** The nested half of both histograms above: which `FACT_PRODUCER` entrance the deciding fact came in through. */
   readonly #openedByProducer = initializedByProducer(TURN_OPENINGS);
   readonly #notOwedByProducer = initializedByProducer(NOT_OWED_REASONS);
-  /** The shapes behind `NOT_OWED.noSurface`, in the pump's own spelling (`factTurnShape`); emptied by `clear()`. */
-  readonly #noSurfaceByShape: Record<string, number> = {};
+  /** The shapes behind `NOT_OWED.noWakeKind`, in the pump's own spelling (`factTurnShape`); emptied by `clear()`. */
+  readonly #noWakeKindByShape: Record<string, number> = {};
   /**
    * Turns this pump opened BECAUSE a fact declared the world was waiting, one count per `HELD_WORLD_DECLARATIONS` member.
    *
    * <p>
    * The reading `round76` could not produce. A menu that stopped the clock arrived twenty-nine times in ten minutes and the
-   * account had one word for all of it: `no_surface_for` - which says the surface refused a turn, not that the world was
+   * account had one word for all of it: `no_wake_kind` - which says this kind raises no wake, not that the world was
    * blocked. Counted where the turn is counted and derived from the same declaration the opener reads, so a kind that
    * stops holding the world cannot leave a stale number behind it, and the declared zeros say the rule exists even in a run
    * where no menu mounted.
@@ -2906,7 +2903,7 @@ export class CompanionEventPump {
     for (const reason of Object.keys(this.#deliveryLost)) delete this.#deliveryLost[reason];
     for (const reason of TURN_OPENINGS) this.#openedByReason[reason] = 0;
     for (const reason of NOT_OWED_REASONS) this.#notOwedByReason[reason] = 0;
-    for (const shape of Object.keys(this.#noSurfaceByShape)) delete this.#noSurfaceByShape[shape];
+    for (const shape of Object.keys(this.#noWakeKindByShape)) delete this.#noWakeKindByShape[shape];
     for (const reason of TURN_OPENINGS)
       for (const producer of FACT_PRODUCERS) this.#openedByProducer[reason][producer] = 0;
     for (const reason of NOT_OWED_REASONS)
@@ -2964,7 +2961,7 @@ export class CompanionEventPump {
         carried: this.#restatementCarried,
         suppressed: this.#notOwedByReason[NOT_OWED.observationRestated],
       }),
-      noSurface: Object.freeze({ ...this.#noSurfaceByShape }),
+      noWakeKind: Object.freeze({ ...this.#noWakeKindByShape }),
       heldWorld: Object.freeze({
         opened: HELD_WORLD_DECLARATIONS.reduce((total, declaration) => total + this.#heldWorldOpened[declaration], 0),
         byDeclaration: Object.freeze({ ...this.#heldWorldOpened }),
@@ -3467,9 +3464,9 @@ export class CompanionEventPump {
     // A person's word is not a fact, so it has no producer: the opener's own count carries it, and every producer stays
     // at zero for this decision instead of one of them being credited with a turn it did not cause.
     //
-    // ITS LEASE IS THE INGRESS'S, not this opener's: `HostService.acceptPlayerInput` refuses a `sourceEventId` that is not an
-    // opaque token, so a player turn always has a surface. A fact has no such gate between the Mod and this window, which is
-    // why the loop below asks.
+    // ITS IDENTITY IS THE INGRESS'S, not this opener's: `HostService.acceptPlayerInput` refuses a `sourceEventId` that is not
+    // an opaque token, so a player turn always has one. A fact has no such gate between the Mod and this window, which is
+    // why the loop below asks its own question about the kind.
     if (this.#inputs.length > 0) return Object.freeze({ decision: TURN_OPENING.playerInput, producedBy: undefined });
     for (const fact of this.#ordinaryFacts()) {
       if (!this.#opensTurn(fact)) continue;
@@ -3487,21 +3484,21 @@ export class CompanionEventPump {
    *
    * <p>
    * THIS IS THE COUNTER'S POPULATION AND NOT A SECOND READING of the fact: the turn a held world buys is exactly the one
-   * that no surface could have bought, so a fact that is both held and presentable (or a wake) is NOT counted here - its
-   * turn exists without the declaration, and counting it would inflate the one number that says the rule fired. What the
-   * account prints (`held world opened`) is therefore "turns this pump opened for a world that was waiting", which is the
-   * number `no_surface_for` used to receive and lose.
+   * the fact's own kind could not have bought, so a fact that is both held and a wake (pump-minted or salient) is NOT
+   * counted here - its turn exists without the declaration, and counting it would inflate the one number that says the rule
+   * fired. What the account prints (`held world opened`) is therefore "turns this pump opened for a world that was waiting",
+   * which is the number `no_wake_kind` used to receive and lose.
    * </p>
    */
   #heldWorldThatOpened(fact: WorldFact): HeldWorldDeclaration | undefined {
-    if (isDueFact(fact) || this.#canPresent(fact)) return undefined;
+    if (isDueFact(fact) || this.#wakesHerByKind(fact)) return undefined;
     return heldWorldOf(fact)[0];
   }
 
   /**
-   * Whether this fact may OPEN a turn: it states something she must decide on, she has not already been told it, and the
-   * player's surface can show her answer - or it is a wake the Host mints to make her LOOK (`TURN_OPENING.due`) - or the
-   * world itself declares it will not move until the fact is answered (`heldWorldOf`).
+   * Whether this fact may OPEN a turn: it states something she must decide on, she has not already been told it, and it is
+   * a fact she may be woken FOR - the pump's own mint (`TURN_OPENING.due`), one of the world's salient kinds
+   * (`SALIENT_WAKE_KINDS`), or the world declaring it will not move until the fact is answered (`heldWorldOf`).
    *
    * <p>
    * AND THE WORLD CAN BE THE ONE HOLDING HER. A declaration buys a turn so the block can be ANSWERED; while a native
@@ -3510,43 +3507,37 @@ export class CompanionEventPump {
    * </p>
    *
    * <p>
-   * THE HELD WORLD IS NOT A HOLE IN THE SURFACE RULE, IT IS THE RULE'S OTHER SIDE. `9be6af14` removed the turns that could
-   * only produce text nobody is shown, and that is right for a fact whose whole product is a line. A menu that has stopped
-   * the clock is the opposite product: the turn exists to be ANSWERED, by an action (`dismiss_modal`, `answer_dialogue`),
-   * and the loop tells the model in the same turn that its words will not be shown (`speechSurfaceStatement`) - so the
-   * thing the turn is for is the one thing that still works. MEASURED 2026-11-18 (`round76`): a `DialogueBox` at a door with
-   * `isQuestion: true` and `blocksTimePass: true`, 610 seconds of an unanswered world, and 52 carried facts lost by name
-   * while the player watched her stand still.
+   * THE HELD WORLD IS NOT A HOLE IN THE WAKE RULE, IT IS THE RULE'S OTHER SIDE. A menu that has stopped the clock is not
+   * news to be read, it is a block to be ANSWERED, by an action (`dismiss_modal`, `answer_dialogue`), and the loop tells the
+   * model in the same turn that speech may go unheard - so the thing the turn is for is the one thing that still works.
+   * MEASURED 2026-11-18 (`round76`): a `DialogueBox` at a door with `isQuestion: true` and `blocksTimePass: true`, 610
+   * seconds of an unanswered world, and 52 carried facts lost by name while the player watched her stand still.
    * </p>
    *
    * <p>
    * THE WAKE IS THE ONE DECLARED EXCEPTION, and it is a liveness rule rather than a hole. A stale reading, a refused refresh,
    * a body that stalled and a run of narration are facts whose whole purpose is that the model looks again: what the turn has
-   * to produce is the look, not a line, and a wake that waits for something else to present is a wake that never fires. They
-   * are the `due` opener, their population is `PUMP_MINTED_WAKE_KINDS` (every member named with the path that publishes it),
-   * and the account prints how many turns they opened - so the exception is measured rather than assumed. Making one of them
-   * PRESENT would mean teaching the Game side a new salient identity, which is `integrations/**` and not this layer's to
-   * mint (`host-service.ts:GameTurnLineageTracker` refuses an id the Game did not register).
+   * to produce is the look, so it never waits for something else to present it. They are the `due` opener, their population is
+   * `PUMP_MINTED_WAKE_KINDS` (every member named with the path that publishes it), and the account prints how many turns they
+   * opened - so the exception is measured rather than assumed.
    * </p>
    * <p>
    * `#owesTurn` AND THIS ARE TWO QUESTIONS, AND COLLAPSING THEM SILENTLY DELETES ONE. `#owesTurn` answers "the prompt
-   * states it"; this answers "the model is woken for it". A terminal receipt OWES a turn and OPENS none, because
-   * `presentationSourceOf` answers `undefined` for every `execution_receipt` - `protocol/bridge-v1.schema.json#receipt`
-   * carries no event identity to present under. Filing such a receipt as `progress` would make `#owesTurn` false, and the
-   * model-facing text is `promptFacts`, filtered on `#owesTurn` - so the only fact that says the node ran would leave the
-   * prompt; the same filter composes a STEER's text, so a `rejected` receipt would steer a batch that states nothing.
+   * states it"; this answers "the model is woken for it". A terminal receipt OWES a turn and OPENS none unless its own
+   * origin says a plan owns it - a receipt is not worth a provider turn while the plan that dispatched it is about to
+   * state the same step in its settlement, and that settlement is itself a salient wake kind.
    * </p>
    * <p>
    * WHAT A PLAN COSTS IN TURNS, MEASURED 2026-11-18 (the built pump, real facts, one flush per case):
-   * 60 node receipts in one flush ⇒ <b>0 turns</b> (`not_owed {no_surface_for {receipt:succeeded: 60}}`); the same 60
+   * 60 node receipts in one flush ⇒ <b>0 turns</b> (`not_owed {no_wake_kind {receipt:succeeded: 60}}`); the same 60
    * flushed one per receipt ⇒ <b>0 turns</b>; 60 receipts plus the programme's settlement ⇒ <b>1 turn</b>; 60 receipts
-   * plus a presentable milestone ⇒ <b>1 turn</b>. Adding a node buys no turn, and the settlement's turn states the nodes.
-   * The wake for a plan is therefore ONE HOP, and it is the settlement - a presentable fact, so it opens its own turn. A
-   * terminal receipt belonging to NO programme has no settlement: it waits for the next presentable fact (the Mod's five
-   * clock marks a day, the day boundary, her arrival, a native notice, any player word), and that wait is now BOUNDED -
-   * `CARRY_HOLD_BOUND_MS`, past which the receipt is named lost rather than still described as on its way. `round68` is the
-   * run that made the bound necessary: two such receipts, 347 seconds with no turn, and an account that could only say
-   * `carried 2`. `event-pump.node-batch-turns.test.ts` holds the turn half of this reading red-able so it is not re-derived.
+   * plus a salient milestone ⇒ <b>1 turn</b>. Adding a node buys no turn, and the settlement's turn states the nodes.
+   * The wake for a plan is therefore ONE HOP, and it is the settlement. A terminal receipt belonging to NO programme has no
+   * settlement: it waits for the next salient fact (the Mod's five clock marks a day, the day boundary, her arrival, a
+   * native notice, any player word), and that wait is BOUNDED - `CARRY_HOLD_BOUND_MS`, past which the receipt is named lost
+   * rather than still described as on its way. `round68` is the run that made the bound necessary: two such receipts, 347
+   * seconds with no turn, and an account that could only say `carried 2`.
+   * `event-pump.node-batch-turns.test.ts` holds the turn half of this reading red-able so it is not re-derived.
    * </p>
    * <p>
    * AND THE PLAN'S OWN WORK IS THE LAST QUESTION, not the first: `#waitsForThePlanToAnswer` declines a turn while the
@@ -3558,19 +3549,18 @@ export class CompanionEventPump {
    */
   #opensTurn(fact: WorldFact): boolean {
     if (!this.#owesTurn(fact) || this.#isRestatement(fact)) return false;
-    if (!(isDueFact(fact) || this.#canPresent(fact) || heldWorldOf(fact).length > 0)) return false;
+    if (!(isDueFact(fact) || this.#wakesHerByKind(fact) || heldWorldOf(fact).length > 0)) return false;
     if (this.#waitsForThePerformanceToEnd(fact)) return false;
     return !this.#waitsForThePlanToAnswer(fact);
   }
 
   /**
-   * Whether this fact's only claim to a turn is a world-lock that cannot be shown while a native performance holds her.
+   * Whether this fact's only claim to a turn is a world-lock that a native performance makes unanswerable.
    *
    * <p>
    * MEASURED 2026-11-20 (`round84`, the cutscene at day 4 12:20): eleven `modal_presented (DialogueBox, isQuestion:false,
-   * blocksTimePass:true)` facts arrived 1-4 s apart, each declaring the world held, each with no presentation lease - and
-   * each one woke her. Every turn spoke (`turn_closed_without_action`), every bubble was withheld (`lost 21
-   * {no_presentation_lease: 21}` of 91), and the prompts between `13:57:58` and `13:59:33` all carried the same body line:
+   * blocksTimePass:true)` facts arrived 1-4 s apart, each declaring the world held, and each one woke her. Every turn spoke
+   * (`turn_closed_without_action`), and the prompts between `13:57:58` and `13:59:33` all carried the same body line:
    * `持有: event · 可由指令接管: 否 · 下一步: 下一回合`. A wake with neither speech nor action available is not a turn.
    * </p>
    * <p>
@@ -3579,17 +3569,17 @@ export class CompanionEventPump {
    * minigame, "same kind as a cutscene because the countermeasure is the same and no tool can shorten it" - and
    * `game-world-vocabulary.ts` gives that kind no way forward but the world's own next turn (`takeover: false`). A MOUNTED
    * MENU IS A DIFFERENT KIND (`modal`), which is why `round76`'s `DialogueBox` keeps its turn: the answer to it is an
-   * action (`answer_dialogue`, `dismiss_modal`), not a line, so the surface question never applied to it.
+   * action (`answer_dialogue`, `dismiss_modal`), not a line, so this wake rule never applied to it.
    * </p>
    * <p>
    * IT HOLDS THE TURN, NOT THE FACT. The fact is answered `worldLocked`, keeps its place in its window, and rides the turn
-   * the world's next word opens; a performance ends by itself, so the wait has a forward path that a `no_surface_for` fact
+   * the world's next word opens; a performance ends by itself, so the wait has a forward path that a `no_wake_kind` fact
    * does not. THE PLAYER'S OWN WORD COMES NOWHERE NEAR THIS: `#opening` answers `player_input` before it reads a fact, so a
    * person who speaks during a cutscene is still answered.
    * </p>
    */
   #waitsForThePerformanceToEnd(fact: WorldFact): boolean {
-    if (heldWorldOf(fact).length === 0 || this.#canPresent(fact) || isDueFact(fact)) return false;
+    if (heldWorldOf(fact).length === 0 || isDueFact(fact)) return false;
     return this.#nativePerformancePlaying();
   }
 
@@ -3656,8 +3646,8 @@ export class CompanionEventPump {
    * <p>
    * WHAT WENT IS THE THRESHOLD. `PLAN_LOW_WATER_NODES = 2` ("wake her when the plan is down to its last two nodes",
    * `8e8e625f`) is retired, and `WAKE_RULE` carries the measurement: `round84` delivered 34 minutes, opened 82 turns, and not
-   * one of them came from the mark - because no fact kind can carry it (`#opensTurn` asks the surface question first, a node's
-   * receipt has no presentation lease, and the settlement arrives only once every node is terminal). A threshold on a fact
+   * one of them came from the mark - because no fact kind can carry it (`#opensTurn` asks for a wake her own kind raises, a
+   * node's receipt raises none, and the settlement arrives only once every node is terminal). A threshold on a fact
    * that is never offered to the filter is not a threshold, and tuning its unit would have measured nothing.
    * </p>
    */
@@ -3680,22 +3670,19 @@ export class CompanionEventPump {
    */
   #waitsOnlyForThePlan(fact: WorldFact): boolean {
     if (!this.#owesTurn(fact) || this.#isRestatement(fact)) return false;
-    if (!(isDueFact(fact) || this.#canPresent(fact))) return false;
+    if (!(isDueFact(fact) || this.#wakesHerByKind(fact))) return false;
     return this.#waitsForThePlanToAnswer(fact);
   }
 
   /**
-   * Whether this fact can reach the player's surface at all: one of the loop's lease kinds, carrying the opaque identity it
-   * requires (`presentation-lease.ts#presentationSourceOf`).
+   * Whether this fact's own KIND is one she may be woken for: `SALIENT_WAKE_KINDS`, the world's half of the wake question
+   * (`PUMP_MINTED_WAKE_KINDS` is the pump's).
    *
    * <p>
-   * A DECISION FACT THAT CANNOT PRESENT STILL OWES HER THE NEWS, so it is not suppressed: `#owesTurn` keeps it, `takeBatch`
-   * renders it into the next batch's model-facing text, and it is answered `NOT_OWED.noSurface` with a `CarryTicket` that
+   * A FACT WHOSE KIND WAKES NOBODY STILL OWES HER THE NEWS, so it is not suppressed: `#owesTurn` keeps it, `takeBatch`
+   * renders it into the next batch's model-facing text, and it is answered `NOT_OWED.noWakeKind` with a `CarryTicket` that
    * proves where it went - UNLESS it is the fact that is holding the world (`heldWorldOf`), which opens its own turn because
-   * the answer to a stopped clock is an action rather than a line. What it does not do is open a turn of its own, because a turn whose batch carries no presentation
-   * source attaches no projection: she would decide, act and speak, and the player would see nothing
-   * (`round66`: `lost 8 → 12 {no_presentation_lease}`, and every one of those batches carried exactly
-   * `["execution_receipt","snapshot"]`).
+   * the answer to a stopped clock is an action rather than a line.
    * </p>
    * <p>
    * WHAT BOUNDS THE HOLD: `CARRY_HOLD_BOUND_MS`, and nothing here hands a fact to a deadline. Three properties keep it honest,
@@ -3705,20 +3692,21 @@ export class CompanionEventPump {
    *   <li>IT COALESCES RATHER THAN ACCUMULATES. The windows this reads are the pump's own - one slot per moving state and a
    *       cap per window - so a thousand arrivals hold at most a windowful, and the newest of each slot is the one that
    *       travels. The hold cannot grow with the session.</li>
-   *   <li>EVERY PRESENTABLE FACT DRAINS IT, ALL OF IT. `takeBatch` empties every window on the next turn that opens, so a
-   *       carried fact waits exactly as long as the next thing the player can see: the game's own HUD lines (`native_notice`
+   *   <li>EVERY WAKING FACT DRAINS IT, ALL OF IT. `takeBatch` empties every window on the next turn that opens, so a
+   *       carried fact waits exactly as long as the next thing that can wake her: the game's own HUD lines (`native_notice`
    *       rides the receipt it appeared in), the five clock marks a day (`time_milestone`, `AllowedMilestones`), the day's
-   *       boundary and her own arrival, and every settlement - which is presentable by construction, because the digest
-   *       carries an opaque `sourceEventId` of its own. In `round66` 15 of 21 windows already had one of those.</li>
-   *   <li>AND WHEN NOTHING EVER PRESENTS, THE HOLD IS BACKLOG_TURNS_OPENED LOST. The old third bullet said "if nothing ever presents, nothing
-   *       new is happening either" - true of the world and false of her answer: `round68` sat 347 seconds with two
-   *       settlements it had been told about and never read. So the wait has an end that is a READING
-   *       (`#expireStaleCarries`), not a hope: past the bound the fact is counted under the shape that could not present,
+   *       boundary, her own arrival, and every settlement - which wakes by construction, because the digest is one answer
+   *       per program. In `round66` 15 of 21 windows already had one of those.</li>
+   *   <li>AND WHEN NOTHING EVER WAKES HER, THE HOLD IS BACKLOG_TURNS_OPENED LOST. The old third bullet said "if nothing ever
+   *       presents, nothing new is happening either" - true of the world and false of her answer: `round68` sat 347 seconds
+   *       with two settlements it had been told about and never read. So the wait has an end that is a READING
+   *       (`#expireStaleCarries`), not a hope: past the bound the fact is counted under the shape that could not wake her,
    *       and the account's `held` stops describing it.</li>
    * </ul>
    */
-  #canPresent(fact: WorldFact): boolean {
-    return presentationSourceOf(fact) !== undefined;
+  #wakesHerByKind(fact: WorldFact): boolean {
+    const kind = fact.semanticKind;
+    return fact.kind === "world_fact" && kind !== undefined && kind in SALIENT_WAKE_KINDS;
   }
 
   /**
@@ -3837,9 +3825,9 @@ export class CompanionEventPump {
         producedBy: this.#producedBy.get(factSlotKey(fact)),
       });
     }
-    // THE LOCK NEXT, and BEFORE the surface, because the surface is the wrong answer for it: a fact that declares the
-    // world is holding her normally opens its own turn whatever the surface can show, so while a native performance owns
-    // the actor the obstacle is the performance, not the projection.
+    // THE LOCK NEXT, and BEFORE the no-wake answer, because the lock is the wrong question to answer with a surface one: a
+    // fact that declares the world is holding her opens its own turn unless a native performance owns the actor, so the
+    // obstacle is the performance rather than the fact's own kind.
     for (const fact of facts) {
       if (!this.#waitsForThePerformanceToEnd(fact)) continue;
       if (!this.#owesTurn(fact) || this.#isRestatement(fact)) continue;
@@ -3848,14 +3836,15 @@ export class CompanionEventPump {
         producedBy: this.#producedBy.get(factSlotKey(fact)),
       });
     }
-    // THE SURFACE NEXT, because it is the one answer here that changed WHICH turn exists: a decision fact that cannot present
-    // is not a fact she has already been told (the re-statement below) and not a step of a programme she dispatched (the two
-    // reviews after it) - it is news the surface has nowhere to put, and `#opening` declined it for exactly that reason.
+    // THE WAKE-KIND ANSWER NEXT, because it is the one answer here that changed WHICH turn exists: a decision fact whose
+    // kind wakes nobody is not a fact she has already been told (the re-statement below) and not a step of a programme she
+    // dispatched (the two reviews after it) - it is news that will ride the next turn some other fact opens, and
+    // `#opening` declined it for exactly that reason.
     for (const fact of facts) {
       if (this.#opensTurn(fact)) continue;
-      if (!this.#owesTurn(fact) || this.#isRestatement(fact) || this.#canPresent(fact)) continue;
+      if (!this.#owesTurn(fact) || this.#isRestatement(fact) || this.#wakesHerByKind(fact)) continue;
       return Object.freeze({
-        decision: NOT_OWED.noSurface,
+        decision: NOT_OWED.noWakeKind,
         producedBy: this.#producedBy.get(factSlotKey(fact)),
         shape: factShapeName(fact),
       });
@@ -3918,8 +3907,8 @@ export class CompanionEventPump {
   ): FlushOutcome {
     this.#notOwedByReason[notOwed.reason] += 1;
     if (notOwed.producedBy !== undefined) this.#notOwedByProducer[notOwed.reason][notOwed.producedBy] += 1;
-    if (notOwed.reason === NOT_OWED.noSurface && notOwed.shape !== undefined)
-      this.#noSurfaceByShape[notOwed.shape] = (this.#noSurfaceByShape[notOwed.shape] ?? 0) + 1;
+    if (notOwed.reason === NOT_OWED.noWakeKind && notOwed.shape !== undefined)
+      this.#noWakeKindByShape[notOwed.shape] = (this.#noWakeKindByShape[notOwed.shape] ?? 0) + 1;
     this.#lastTurnDecision = Object.freeze({ kind: "not_owed", reason: notOwed.reason });
     // THIS CALL IS THE FIRST OF THE TWO MOMENTS THE PUMP ANSWERS "is any of this going to arrive": it just said no turn is
     // owed, so a contrary carried fact whose bound has passed is gone rather than still on its way.
@@ -4012,7 +4001,7 @@ export class CompanionEventPump {
    *
    * <p>
    * WHAT IT SAYS, AND WHAT IT MAY NOT SAY. `held: N` and the FAMILIES of the facts waiting (`factShapeName`: the same
-   * spelling the account's `no_surface_for` and `lost` braces use, so a reader can join the three readings by name), the
+   * spelling the account's `no_wake_kind` and `lost` braces use, so a reader can join the three readings by name), the
    * wait, and the bound. It says nothing about the world: it is not a `snapshot`, it is filed as a `semantic_event` (so it
    * never enters the `#worldFacts` window), and `describeWorldChange` answers `undefined` for it - the gate asserts all
    * three, because a fact that made the world look moved would re-arm the stale-reading measurement and suppress a real
@@ -4094,7 +4083,7 @@ export class CompanionEventPump {
    * come. That run's last two settlements were ticketed and then the run sat idle for 347 seconds - so "carried" described
    * a fact nothing would ever deliver, which is the same disappearance as `fact_flushed_then_discarded` in a newer
    * spelling. Here the wait is bounded and its end is a READ: the loss is counted under the shape that could not present
-   * (`receipt:succeeded`, the vocabulary `no_surface_for` already prints), and the fact leaves its window with it - because
+   * (`receipt:succeeded`, the vocabulary `no_wake_kind` already prints), and the fact leaves its window with it - because
    * a fact kept past its bound and a fact consumed are the two readings this ledger exists to tell apart.
    * </p>
    * <p>
@@ -5562,6 +5551,44 @@ export const PUMP_MINTED_WAKE_KINDS: Readonly<Record<string, string>> = Object.f
 });
 
 /**
+ * The world's own SALIENT kinds: the ones allowed to open a turn by themselves, each with the path that publishes it.
+ *
+ * <p>
+ * THIS IS THE WAKE QUESTION, NOT A PRESENTATION ONE. The pump owns "should she be woken now" (`design/fact-authority.md`
+ * §3), and a wake has to be paid for by a provider turn - so a `world_fact` kind wakes her only when the world itself said
+ * something a player would notice: a day starting, a clock mark, the companion's own arrival, a HUD line, the night's
+ * verdict, a plan's settlement, a line someone typed to her. Per-tile telemetry is not on this list and does not need to
+ * be: it is `progress` in the two held tables below and never reaches the opener at all.
+ * </p>
+ * <p>
+ * {@link PUMP_MINTED_WAKE_KINDS} IS THE OTHER HALF of the same question: a kind the PUMP delivers itself, whose product is
+ * a look rather than a line. This table is the half the world publishes, and neither list may be extended without the
+ * sentence that says what a turn is owed for.
+ * </p>
+ * <p>
+ * WHAT IS DELIBERATELY NOT ASKED HERE ANYMORE: whether the player's surface has a projection for the fact. A turn that
+ * opens and produces player-facing text IS delivered - the Game's presentation lineage is bound to the turn's own
+ * {@link PendingBatch.batchId}, not to a token minted out of the fact - so "the surface cannot show it" stopped being a
+ * reason not to answer the world.
+ * </p>
+ */
+export const SALIENT_WAKE_KINDS: Readonly<Record<string, string>> = Object.freeze({
+  day_started: "the Mod publishes it when the world crosses into a new day (`Sensory/`), and a morning greeting is the one turn nobody else will take",
+  time_milestone:
+    "the Mod publishes one of its `AllowedMilestones` a few times a day; a clock mark is the world's own statement that the hour moved",
+  [COMPANION_ARRIVAL_SEMANTIC_KIND]:
+    "the Host mints it once per mount (`companion-arrival-fact.ts`): she has just arrived and the world clock gave its first reading",
+  [NATIVE_NOTICE_SEMANTIC_KIND]:
+    "the Host mints it from the game's own HUD line (`native-notice-fact.ts`): the game itself said something about the hour",
+  night_ended_pass_out:
+    "the Mod publishes the verdict on how the night ended; nothing else in the product says she was carried home",
+  [PROGRAM_SETTLED_DIGEST_SEMANTIC_KIND]:
+    "`program-settlement-digest.ts` composes it when a plan stops: one answer per program, and the answer a plan is owed",
+  multiplayer_chat:
+    "the Mod publishes a line someone typed to her in the game's own lobby chat (`Sensory/MultiplayerChatReception.cs`), and the person she answers is the one reading the bubble",
+});
+
+/**
  * Receipt states a programme's step is suppressed by - and therefore the reasons a step receipt must not open a turn.
  *
  * <p>
@@ -5753,15 +5780,15 @@ export function factTurnShape(fact: WorldFact): string {
  * semantic kind - `world_fact:modal_presented`.
  *
  * <p>
- * `world_fact` alone would collapse every kind that cannot present into one word, and the kind is the thing a fix has to
- * move: `round66`'s twelve lost turns were all one shape, and a reader of `no_surface_for 12 {world_fact: 12}` could not
+ * `world_fact` alone would collapse every kind that raises no wake into one word, and the kind is the thing a fix has to
+ * move: `round66`'s twelve such calls were all one shape, and a reader of `no_wake_kind 12 {world_fact: 12}` could not
  * tell that from twelve undrawn HUD lines. The classification's own key stays `world_fact` (`factTurnShape`), because that
  * is the shape's consequence; this is the finer spelling the ACCOUNT needs, and nowhere else.
  * </p>
  * <p>
- * IT NAMES TWO READINGS AND MUST STAY ONE SPELLING: `no_surface_for`'s braces (the fact the surface refused) and
+ * IT NAMES TWO READINGS AND MUST STAY ONE SPELLING: `no_wake_kind`'s braces (the fact whose own kind wakes nobody) and
  * `carried`'s `lost` braces (the fact nobody carried). They are the same facts on the same path - the shape that could not
- * present is the shape that has no consumer - so a reader can join the two segments by name.
+ * raise a wake is the shape that has no consumer - so a reader can join the two segments by name.
  * </p>
  */
 export function factShapeName(fact: WorldFact): string {
@@ -5796,9 +5823,9 @@ export function factTurnConsequence(fact: WorldFact): FactTurnConsequence {
  * THE FACT THE PUMP COULD DISTINGUISH AND NOT ACT ON. `round76` (2026-11-18): she warped into town, a `DialogueBox`
  * mounted at a door with `isQuestion: true, blocksTimePass: true, responseKeys: ["Yes","No"]`, and for 610 seconds the
  * only facts were three clock marks. Twenty-nine `modal_presented` / `npc_dialogue_presented` / `modal_dismissed` facts
- * arrived in that window; not one could present (`presentation-lease.ts` names six kinds and a menu is not among them), so
- * not one opened a turn, and the carry bound then named sixteen of each as LOST. The world's own statement that it was
- * blocked bought no turn, and the record of it was thrown away by name.
+ * arrived in that window; not one was a salient wake kind (`SALIENT_WAKE_KINDS` names six and a menu is not among them), so
+ * not one opened a turn on its own, and the carry bound then named sixteen of each as LOST. The world's own statement that
+ * it was blocked is what bought the turn, and before this declaration existed its record was thrown away by name.
  * </p>
  * <p>
  * A POSITIVE STATEMENT ONLY. `blocksTimePass: false` says the clock runs, and a payload that never mentions the field says
@@ -6019,10 +6046,12 @@ const PROVED_EFFECT_STATES: ReadonlySet<string> = new Set<string>(BODY_PROGRAM_P
  * state. A branch for it would be a branch nothing can reach.
  * </p>
  * <p>
- * `cancelled` IS THE ONE STATE THE TABLE CANNOT DECIDE ALONE: a cancel SHE asked for is already in her own tool result,
+ * `cancelled` IS THE ONE STATE THIS TABLE CANNOT DECIDE ALONE: a cancel SHE asked for is already in her own tool result,
  * so announcing it would interrupt a running thought with something she herself said; one the Mod performed is an
- * obstruction she has not been told about. The record holds the un-narrowed reading - the direction that cannot lose an
- * outcome - and `isStoppedPlanReceipt` applies the one narrowing the payload supports.
+ * obstruction she has not been told about. `MODEL_STOP_REASON_CODE` is how the payload tells them apart, and the ONE
+ * reader of it is the producer: an ingress fact that answers a request whose result already reached her is not broadcast
+ * at all (`stardew-integration-launcher-body-program.internal.ts`), so nothing here narrows the state - a `cancelled`
+ * receipt that arrives is one the Mod decided, and that is news.
  * </p>
  */
 export const STOPPED_PLAN_EXECUTION_STATES: Readonly<Record<ExecutionState, boolean>> = Object.freeze(
@@ -6038,8 +6067,14 @@ export const STOPPED_PLAN_EXECUTION_STATES: Readonly<Record<ExecutionState, bool
  * The payload DOES say which cancel a `cancelled` receipt is, so this is read rather than guessed. The Host's only
  * production cancel is the `stardew_stop_action` tool, and it sends this code (`game-tools.ts`); the Mod keys its own
  * refusal gate on the same token (`farmhandexecutioncontroller.cs#ModelStopReasonCode`) and echoes whatever the stop
- * request carried straight onto the receipt it mints. Anything else on a `cancelled` receipt - `no_active_execution`, a
- * superseded night that had not begun - is the Mod deciding, and that is news.
+ * request carried straight onto the receipt it mints.
+ * </p>
+ * <p>
+ * ITS ONE READER IS THE PRODUCER. A `cancelled` receipt carrying this code answers a tool call whose result she already
+ * holds, so the launcher withholds it instead of broadcasting it (`stardew-integration-launcher-body-program.internal.ts`)
+ * - which is why nothing in this pump narrows the state any more: whatever arrives is a cancel the Mod performed, and the
+ * Mod's own verdict is news. The token lives here because this is where its two readers' vocabulary already met: the Host's
+ * stop tool and the pump's receipt classification.
  * </p>
  * <p>
  * The player's own STOP is NOT one of these and does not need to be: an interruption after a native side effect settles
@@ -6063,8 +6098,7 @@ export function isStoppedPlanReceipt(fact: WorldFact): boolean {
   // `Object.hasOwn` rather than a bare index: the payload is wire data, and `in`/`[]` would read a prototype member
   // (`constructor`) as a classification.
   if (typeof state !== "string" || !Object.hasOwn(STOPPED_PLAN_EXECUTION_STATES, state)) return false;
-  if (!STOPPED_PLAN_EXECUTION_STATES[state as ExecutionState]) return false;
-  return !(state === "cancelled" && fact.payload.reasonCode === MODEL_STOP_REASON_CODE);
+  return STOPPED_PLAN_EXECUTION_STATES[state as ExecutionState];
 }
 
 /**

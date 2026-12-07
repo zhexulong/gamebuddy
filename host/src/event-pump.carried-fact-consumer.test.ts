@@ -14,15 +14,14 @@ import {
   turnAccountLine,
   type WorldFact,
 } from "./event-pump.js";
-import { PRESENTATION_LEASE_KINDS } from "./presentation-lease.js";
+import { SALIENT_WAKE_KINDS } from "./event-pump.js";
 import { PROGRAM_SETTLED_DIGEST_SEMANTIC_KIND } from "./program-settlement-digest.js";
-
 /**
  * `a_carried_fact_has_a_consumer:<site>`.
  *
  * <p>
  * MEASURED 2026-11-18 (`round68`, seven minutes): `turns opened 8` and then **347 seconds of nothing** - `COMPANION_ACTIVITY
- * {state:"idle"}` and not another line - while the account said `not owed 2 {… no_surface_for: 2 {receipt:succeeded: 2}}`
+ * {state:"idle"}` and not another line - while the account said `not owed 2 {… no_wake_kind: 2 {receipt:succeeded: 2}}`
  * and `carried 2`. Two settlements were judged unpresentable, handed a `CarryTicket`, and **nobody ever consumed them**:
  * a carry is a promise that a later batch will take the fact, and no later batch ever opened. That is
  * `fact_flushed_then_discarded` in a newer spelling - the fact is not in the prompt, not in the account as a loss, and not
@@ -43,8 +42,8 @@ import { PROGRAM_SETTLED_DIGEST_SEMANTIC_KIND } from "./program-settlement-diges
  * </p>
  * <p>
  * THE POPULATION IS THE PUMP'S OWN ANSWER. Every `decision` shape in `FACT_TURN_CONSEQUENCE` is driven through one flush,
- * and the ones the pump answers `not_owed` for ARE the facts it carries - so a shape added to the classification, or a lease
- * kind removed from `PRESENTATION_LEASE_KINDS`, changes the population without this file changing. It refuses to pass on an
+ * and the ones the pump answers `not_owed` for ARE the facts it carries - so a shape added to the classification, or a
+ * salient kind added to `SALIENT_WAKE_KINDS`, changes the population without this file changing. It refuses to pass on an
  * empty population.
  * </p>
  */
@@ -79,7 +78,7 @@ function clock(): Readonly<{ now: () => number; advance: (ms: number) => void }>
   };
 }
 
-/** A lease-kind world fact: the Mod's own HUD line, carrying the opaque identity the lease needs. */
+/** One of the world's salient kinds: the Mod's own HUD line, which is a fact the pump may wake her for. */
 function presentableFact(kind: string, sourceEventId = `fact_${kind}`): WorldFact {
   return {
     source: "stardew_mod",
@@ -94,7 +93,7 @@ function presentableFact(kind: string, sourceEventId = `fact_${kind}`): WorldFac
   };
 }
 
-/** A world fact the surface was never told about: `modal_presented` is on no lease list (`round66` published eight). */
+/** A world fact whose kind wakes nobody: `modal_presented` is on no wake list (`round66` published eight). */
 function unpresentableWorldFact(): WorldFact {
   return presentableFact("modal_presented");
 }
@@ -209,7 +208,7 @@ test("a_carried_fact_has_a_consumer: every carried fact is consumed by a turn, o
     withConsumer.enqueueFact(factOfShape(shape), FACT_PRODUCER.adapterIngress);
     const first = await withConsumer.flush(consumedTurns.sink);
     if (first.kind === "opened") {
-      // A shape that opens its own turn is not carried at all: a wake or a lease kind. Its own gate covers it.
+      // A shape that opens its own turn is not carried at all: a pump-minted wake or a salient kind. Its own gate covers it.
       assert.equal(consumedTurns.batches.length, 1, `${shape}: an opened turn must be a delivery`);
       continue;
     }
@@ -219,7 +218,7 @@ test("a_carried_fact_has_a_consumer: every carried fact is consumed by a turn, o
       `${shape}: a fact either opens a turn or is answered not-owed (${first.kind})`,
     );
     assert.ok(first.kind === "not_owed");
-    assert.equal(first.reason, NOT_OWED.noSurface, `${shape}: the pump carries it, and says why (${first.reason})`);
+    assert.equal(first.reason, NOT_OWED.noWakeKind, `${shape}: the pump carries it, and says why (${first.reason})`);
     carried.push(shape);
 
     // The ticket names it, and "carried" says somebody WILL consume it: that promise is the thing being measured.
@@ -295,7 +294,7 @@ test("a_carried_fact_has_a_consumer: every carried fact is consumed by a turn, o
     assert.deepEqual(
       lost.lost,
       { [shape === "world_fact" ? "world_fact:modal_presented" : shape]: 1 },
-      `${shape}: and the loss names the shape that could not present`,
+      `${shape}: the loss names the shape whose kind wakes nobody`,
     );
     assert.equal(lost.consumed, 0, `${shape}: it was never consumed`);
     assert.equal(
@@ -306,12 +305,12 @@ test("a_carried_fact_has_a_consumer: every carried fact is consumed by a turn, o
     assert.equal(
       silentTurns.batches.length,
       0,
-      `${shape}: the loss is NAMED, not bought - no turn is opened whose batch carries no presentation source`,
+      `${shape}: the loss is NAMED, not bought - no turn is opened that no wake kind paid for`,
     );
     lostCases.push(shape);
   }
 
-  const tally = `shapes examined ${String(decisions.length)} · carried ${String(carried.length)} · consumed ${String(consumedCases.length)} · lost ${String(lostCases.length)} · lease kinds ${String(PRESENTATION_LEASE_KINDS.length)}`;
+  const tally = `shapes examined ${String(decisions.length)} · carried ${String(carried.length)} · consumed ${String(consumedCases.length)} · lost ${String(lostCases.length)} · salient kinds ${String(Object.keys(SALIENT_WAKE_KINDS).length)}`;
   assert.ok(
     carried.length > 0,
     `${tally}: no fact was carried, so this gate tested a path no fact takes - a population of zero is not a pass`,
@@ -330,14 +329,14 @@ test("a_carried_fact_has_a_consumer: every carried fact is consumed by a turn, o
  * THE REPRODUCTION, in the run's own units: `round68`'s last two settlements, and then nothing for 347 seconds.
  *
  * <p>
- * Two terminal receipts is what the account named (`no_surface_for: 2 {receipt:succeeded: 2}`) and `carried 2` is what it
+ * Two terminal receipts is what the account named (`no_wake_kind: 2 {receipt:succeeded: 2}`) and `carried 2` is what it
  * printed for them. The falsifier is the second half: after the settle, NO further fact arrives - so the read has to say
  * `lost 2 {receipt:succeeded: 2}` in the line a run's log carries, or the run goes quiet having said nothing about two
  * answers the model was never given. 347 s is the measured silence, not a shape of it: any duration past
  * `CARRY_HOLD_BOUND_MS` takes this path.
  * </p>
  */
-test("a_carried_fact_has_a_consumer:round68 - two settlements with no lease, then 347 s of nothing, are named lost", async () => {
+test("a_carried_fact_has_a_consumer:round68 - two settlements that raised no wake, then 347 s of nothing, are named lost", async () => {
   const runClock = clock();
   const pump = new CompanionEventPump(() => Object.freeze({ programmes: [], omittedProgrammes: 0 }), runClock.now);
   const turns = recorder();
@@ -347,7 +346,7 @@ test("a_carried_fact_has_a_consumer:round68 - two settlements with no lease, the
   const flushed = await pump.flush(turns.sink);
   assert.equal(flushed.kind, "not_owed", `two receipts with no surface owe no turn of their own (${flushed.kind})`);
   assert.ok(flushed.kind === "not_owed");
-  assert.equal(flushed.reason, NOT_OWED.noSurface, "and the answer names the surface");
+  assert.equal(flushed.reason, NOT_OWED.noWakeKind, "and the answer names the surface");
   assert.equal(turns.batches.length, 0, "no batch is composed for a call that owes no turn");
 
   const waiting = pump.turnAccount.carry;
@@ -371,7 +370,7 @@ test("a_carried_fact_has_a_consumer:round68 - two settlements with no lease, the
   assert.deepEqual(
     account.carry.lost,
     { "receipt:succeeded": 2 },
-    "and the loss names the shape the surface refused, in the same vocabulary as `no_surface_for`",
+    "and the loss names the shape the surface refused, in the same vocabulary as `no_wake_kind`",
   );
   assert.equal(
     account.carry.carried,

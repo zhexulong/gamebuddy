@@ -979,11 +979,11 @@ test("the account line reads back into the account it names", () => {
         [NOT_OWED.worldFactRestated]: 4,
         [NOT_OWED.inFlightProgress]: 3,
         [NOT_OWED.progress]: 6,
-        [NOT_OWED.noSurface]: 2,
+        [NOT_OWED.noWakeKind]: 2,
         [NOT_OWED.nothingPending]: 5,
       }),
     ),
-    noSurface: Object.freeze({ "receipt:succeeded": 2 }),
+    noWakeKind: Object.freeze({ "receipt:succeeded": 2 }),
     heldWorld: Object.freeze({
       opened: 3,
       byDeclaration: Object.freeze(heldWorldCounts({ isQuestion: 2, blocksTimePass: 1 })),
@@ -1040,7 +1040,7 @@ test("the account line reads back into the account it names", () => {
     }),
     traces: Object.freeze({ ...tracesAtZero(), [TRACE_KINDS[0]!]: 2, [TRACE_KINDS[1]!]: 2 }),
     stalled: Object.freeze({ total: 2, byReason: Object.freeze({ entity_block: 2 }) }),
-    delivery: Object.freeze({ bubbles: 7, lost: Object.freeze({ no_presentation_lease: 1 }), lostTotal: 1 }),
+    delivery: Object.freeze({ bubbles: 7, lost: Object.freeze({ no_native_presenter: 1 }), lostTotal: 1 }),
     autoObserve: autoObserveAccount(
       { refreshed: 4, lastAgeTurns: 20 },
       { [AUTO_OBSERVE_UNAVAILABLE.refused]: 1 },
@@ -1061,9 +1061,9 @@ test("the account line reads back into the account it names", () => {
   for (const reason of NOT_OWED_REASONS)
     assert.deepEqual(
       parsed.notOwed.producers[reason] ?? {},
-      // `no_surface_for`'s braces name the fact SHAPES the surface refused, not the producer: every one of them comes in
-      // through the adapter, so the shape is the reading a fix has to move (`TurnAccount.noSurface`).
-      reason === NOT_OWED.noSurface ? { ...account.noSurface } : firedProducers(account.notOwedByProducer[reason]),
+      // `no_wake_kind`'s braces name the fact SHAPES the surface refused, not the producer: every one of them comes in
+      // through the adapter, so the shape is the reading a fix has to move (`TurnAccount.noWakeKind`).
+      reason === NOT_OWED.noWakeKind ? { ...account.noWakeKind } : firedProducers(account.notOwedByProducer[reason]),
       `the braces under \`${reason}\` read back, so \`why was this flush suppressed\` is a query and not an investigation`,
     );
   assert.equal(
@@ -1214,7 +1214,7 @@ test("the account line names a member that never fired, in both histograms", () 
     }),
     openedByProducer: Object.freeze(producerHistograms(TURN_OPENINGS)),
     notOwed: Object.freeze(notOwedCounts()),
-    noSurface: Object.freeze({}),
+    noWakeKind: Object.freeze({}),
     heldWorld: Object.freeze({ opened: 0, byDeclaration: Object.freeze(heldWorldCounts({})) }),
     notOwedByProducer: Object.freeze(producerHistograms(NOT_OWED_REASONS)),
     examined: 1,

@@ -23,7 +23,7 @@ import { ROOT } from "./wire-declaration.test-support.js";
  * Eleven `modal_presented (DialogueBox, isQuestion:false, blocksTimePass:true)` facts arrived between `13:57:58` and
  * `13:59:33`, one every 1-4 s, each declaring the world held and each carrying no presentation source. Every one opened a
  * turn: the run's own account counted `turns opened 82`, `turn_closed_without_action 26`, and
- * `lost 21 {no_presentation_lease: 21}` of 91 produced messages, while every prompt in that window said
+ * `lost 21 {no_native_presenter: 21}` of 91 produced messages, while every prompt in that window said
  * `身体: 忙 · 持有: event · 可由指令接管: 否 · 下一步: 下一回合`. A wake with neither speech nor action available is not
  * a turn - ten-odd of them in one cutscene, and the navigation the player was watching got shredded.
  * </p>
@@ -277,7 +277,8 @@ test("a_world_that_is_performing_holds_its_own_wake: a person who speaks during 
 /**
  * AND THE SAME FALSIFIER FOR THE SURFACE: a fact the player's surface CAN show is not this rule's population.
  *
- * A clock mark is presentable (`presentation-lease.ts`), so a turn opened on it reaches the player - and holding it would be
+ * A clock mark is one of the world's salient wake kinds (`SALIENT_WAKE_KINDS`), so a turn opened on it reaches the player -
+ * and holding it would be
  * the rule silencing the one thing it is not about.
  */
 test("a_world_that_is_performing_holds_its_own_wake: a fact that can be shown still opens its turn", async () => {

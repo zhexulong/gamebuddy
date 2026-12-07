@@ -298,7 +298,7 @@ export function describeSpeechFrequency(speech) {
   return `bubbles ${String(speech.bubbles)} over ${over} = one every ${every} · shortest gap ${gap} · turns ${String(speech.turns ?? "-")} · spoke ${String(speech.spoke ?? "-")} · lost ${String(speech.lost ?? "-")} ${formatReasons(speech.lostReasons)}`;
 }
 
-/** `{no_presentation_lease: 7}` as the account line spells it: a loss nobody can name is `{}`, not silence. */
+/** `{no_native_presenter: 7}` as the account line spells it: a loss nobody can name is `{}`, not silence. */
 function formatReasons(reasons) {
   const entries = Object.entries(reasons ?? {});
   if (entries.length === 0) return "{}";
@@ -365,7 +365,7 @@ export function summarizeDeliveryAccount({ records, bubblesProduced, unparsable 
     const bubbles = Number(record.bubbles) || 0;
     accountedBubbles += bubbles;
     // HOW MANY TURNS SPOKE, and how many composed bubbles nobody could present. `round42` is the shape: seventeen
-    // deliveries of which three are `presented: 0` with `suppressed: {no_presentation_lease: 1}` - paid for in tokens and
+    // deliveries of which three are `presented: 0` with `suppressed: {no_native_presenter: 1}` - paid for in tokens and
     // thrown away. A cadence that ignores the losses measures half the problem, and a run that loses them would
     // otherwise read as quiet rather than broken.
     if (turnPresented > 0) spoke += 1;

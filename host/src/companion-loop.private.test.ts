@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { GAME_DELIVERY_PACING, selectReactionSound } from "./companion-delivery-pacing.js";
+import { GAME_DELIVERY_PACING } from "./companion-delivery-pacing.js";
 import { CompanionLoop } from "./companion-loop.js";
 import { MAGIC_CONTEXT_REFUSED_TURN_ENTRY_TYPE } from "./companion-turn-refusal.js";
 import { programSettledDigest } from "./program-settlement-digest.js";
@@ -22,14 +22,22 @@ import {
 /**
  * What the player receives for one Game turn: ONE bubble - the turn's reaction sound at its head, then the words.
  *
- * The sound is derived from the turn's own identity through the same authority that selects it at delivery time, so this
- * does not spell a second copy of the vocabulary; what the assertions below pin is that the sound arrives as the HEAD of
- * the same bubble as the reply and belongs to the same source event, not which interjection a particular hash picks.
+ * WHICH SOUND IS DELIBERATELY NOT PREDICTED. It is seeded by the turn's own identity (`selectReactionSound`), and since
+ * 2026-12-07 that identity is the pump-minted `batchId`: the authenticated source event mints no presentation identity at
+ * all, which is the whole of this unit. So the assertion names the shape the player hears - one declared sound in their own
+ * language, then her words verbatim - and the bubble's identity is the turn, never the fact that opened it.
  */
-function presentedWithReaction(sourceEventId: string, locale: string, text: string): readonly unknown[] {
-  const sound = selectReactionSound(sourceEventId, locale, GAME_DELIVERY_PACING.reaction!);
-  assert.notEqual(sound, null, `${locale} must have a reaction vocabulary for this case to assert one`);
-  return [{ sourceEventId, text: `${sound} ${text}` }];
+function assertOnePresentedBubble(presented: readonly unknown[], locale: string, words: string): void {
+  assert.equal(presented.length, 1, `the turn presents exactly one bubble (got ${String(presented.length)})`);
+  const text = (presented[0] as { text: string }).text;
+  const suffix = ` ${words}`;
+  assert.ok(text.endsWith(suffix), `the bubble carries her words verbatim at the end (got ${JSON.stringify(text)})`);
+  const sound = text.slice(0, text.length - suffix.length);
+  const vocabulary = GAME_DELIVERY_PACING.reaction?.byLanguage[locale.split("-")[0] ?? ""] ?? [];
+  assert.ok(
+    vocabulary.includes(sound),
+    `the bubble opens with a declared reaction sound (got ${JSON.stringify(sound)})`,
+  );
 }
 
 type SessionEvent = {
@@ -110,7 +118,7 @@ test("CompanionLoop explicitly steers player input and includes the latest snaps
   assert.match(text, /<world-state>\n世界（revision 3，刚刚更新）/u);
 });
 
-test("CompanionLoop chooses the deterministic final player trigger as presentation lineage", async () => {
+test("CompanionLoop opens the presentation lineage on the turn itself, never on the cause", async () => {
   const observed: string[] = [];
   const loop = new CompanionLoop(settledSession() as never, {
     beginPlayerBatch(sourceEventId) {
@@ -121,8 +129,6 @@ test("CompanionLoop chooses the deterministic final player trigger as presentati
     },
     async presentNativeAssistantContent() {},
   });
-  // Input enqueue order intentionally differs from deterministic timestamp
-  // order; the real serialized event order is the authority.
   loop.pump.enqueuePlayerInput({
     source: "player_text",
     inputId: "source_late",
@@ -153,7 +159,20 @@ test("CompanionLoop chooses the deterministic final player trigger as presentati
     FACT_PRODUCER.adapterIngress,
   );
   await loop.flush();
-  assert.deepEqual(observed, ["begin:player_late", "end"]);
+  // WHAT THE LINEAGE IS: the turn the pump opened for those inputs and that event, opened once and closed once.
+  assert.equal(observed.length, 2, `one lineage around one turn (got ${JSON.stringify(observed)})`);
+  assert.equal(observed[1], "end");
+  assert.match(
+    observed[0]!,
+    /^begin:[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/u,
+    "and its identity is the pump-minted turn id, not a cause the batch carried",
+  );
+  for (const cause of ["player_late", "voice_early", "world_later"])
+    assert.equal(
+      observed[0]!.includes(cause),
+      false,
+      `${cause} is a CAUSE, and a cause mints no presentation identity any more`,
+    );
 });
 
 test("CompanionLoop forwards only final native assistant content from an exact consumed player batch", async () => {
@@ -230,7 +249,7 @@ test("CompanionLoop forwards only final native assistant content from an exact c
     timestampMs: 1,
   });
   await loop.flush();
-  assert.deepEqual(presented, presentedWithReaction("player_source_1", "en-US", "I am here."));
+  assertOnePresentedBubble(presented, "en-US", "I am here.");
   assert.deepEqual(lifecycle, ["begin", "end"]);
 });
 
@@ -333,7 +352,7 @@ test("CompanionLoop streams companion speech deltas to the voice sink and finali
       .map((op) => (op.startsWith("begin") ? "begin" : op)),
     ["begin", "finalize"],
   );
-  assert.deepEqual(presented, presentedWithReaction("player_source_voice", "zh-CN", "早安"));
+  assertOnePresentedBubble(presented, "zh-CN", "早安");
 });
 
 test("CompanionLoop cancels the voice job when a consumed batch never produces final text", async () => {
@@ -461,7 +480,7 @@ test("CompanionLoop presents incremental sentences without any voice sink", asyn
     timestampMs: 1,
   });
   await loop.flush();
-  assert.deepEqual(presented, presentedWithReaction("player_source_incr", "zh-CN", "早安!今天下雨。"));
+  assertOnePresentedBubble(presented, "zh-CN", "早安!今天下雨。");
 });
 
 test("CompanionLoop delivers a message whose deltas never carried a boundary in full, not just its buffered head", async () => {
@@ -532,7 +551,7 @@ test("CompanionLoop delivers a message whose deltas never carried a boundary in 
     timestampMs: 1,
   });
   await loop.flush();
-  assert.deepEqual(presented, presentedWithReaction("player_source_residual", "zh-CN", "我这就去。把草拔了。"));
+  assertOnePresentedBubble(presented, "zh-CN", "我这就去。把草拔了。");
 });
 
 test("CompanionLoop presents a multi-sentence message as ONE bubble holding every sentence", async () => {
@@ -608,10 +627,7 @@ test("CompanionLoop presents a multi-sentence message as ONE bubble holding ever
     timestampMs: 1,
   });
   await loop.flush();
-  assert.deepEqual(
-    presented,
-    presentedWithReaction("player_source_chunk", "zh-CN", "我这就去南瓜地浇水。把杂草也一起拔了。然后把种子撒上。"),
-  );
+  assertOnePresentedBubble(presented, "zh-CN", "我这就去南瓜地浇水。把杂草也一起拔了。然后把种子撒上。");
 });
 
 test("CompanionLoop finalizes the voice job exactly once and repeats no sentence inside the bubble", async () => {
@@ -707,7 +723,7 @@ test("CompanionLoop finalizes the voice job exactly once and repeats no sentence
   });
   await loop.flush();
   // One bubble, each sentence once, even though four identical sentences streamed in.
-  assert.deepEqual(presented, presentedWithReaction("player_source_dup", "zh-CN", "好。好。好。好。"));
+  assertOnePresentedBubble(presented, "zh-CN", "好。好。好。好。");
   // The voice job must open once and finalize exactly once, never twice.
   assert.equal(voiceOps.filter((op) => op === "finalize").length, 1);
   assert.equal(voiceOps.filter((op) => op.startsWith("begin:")).length, 1);
@@ -919,20 +935,26 @@ test("CompanionLoop delivers an npc_dialogue_presented fact to Pi without mintin
   );
   await loop.flush();
   // The Mod reads the NPC's own lines, so the typed fact reaches Pi's exact context with its readable payload. But
-  // `npc_dialogue_presented` is deliberately NOT in the lease white-list: the dialogue can never be the identity a bubble is
-  // presented under, so the turn that carries it presents under the HUD line's identity instead (`presentation-lease.ts`).
-  // That is the whole rule, stated on the two ids: the dialogue's is absent from the lineage, the notice's is not.
+  // `npc_dialogue_presented` is not one of the world's salient wake kinds (`SALIENT_WAKE_KINDS`): the HUD line is what
+  // opened this turn, so the lineage is the TURN's own id and neither fact's identity appears in it - a fact mints no
+  // presentation identity any more (`companion-loop.ts#beginPlayerBatch`).
   assert.equal(received.length, 1);
-  assert.deepEqual(lineage, ["begin:notice_pierre_dialogue", "end"]);
+  assert.equal(lineage.length, 2, `the turn opens one lineage and closes it: ${JSON.stringify(lineage)}`);
+  assert.equal(lineage[1], "end");
   assert.equal(
     lineage.some((entry) => entry.includes("npc_dialogue_pierre_3")),
     false,
     "the dialogue mints no presentation lineage of its own",
   );
+  assert.equal(
+    lineage.some((entry) => entry.includes("notice_pierre_dialogue")),
+    false,
+    "and neither does the HUD line that opened the turn: the lineage is the turn's own id",
+  );
   assert.match(received[0] ?? "", /Pierre说：「欢迎光临！」/u);
 });
 
-test("CompanionLoop grants a bounded presentation lease to salient sensory world facts", async () => {
+test("CompanionLoop wakens for salient sensory world facts and presents their turn", async () => {
   const lifecycle: string[] = [];
   const listeners = new Set<(event: unknown) => void>();
   const emit = (event: unknown) => {
@@ -1017,7 +1039,13 @@ test("CompanionLoop grants a bounded presentation lease to salient sensory world
   );
   await loop.flush();
   assert.deepEqual(lifecycle, ["begin", "end"]);
-  assert.deepEqual(presented, [{ sourceEventId: "day_started_day_3", text: "早安!今天也要加油。" }]);
+  assert.equal(presented.length, 1, "and the turn presents one bubble");
+  assert.notEqual(
+    (presented[0] as { sourceEventId?: string }).sourceEventId,
+    "day_started_day_3",
+    "under the TURN's own identity: a fact mints no presentation identity any more",
+  );
+  assert.match((presented[0] as { text: string }).text, /早安!今天也要加油。/u);
 });
 
 test("CompanionLoop steers a busy Pi session without aborting it", async () => {
@@ -1045,11 +1073,14 @@ test("CompanionLoop steers a busy Pi session without aborting it", async () => {
   assert.equal(aborts, 0);
 });
 
-test("CompanionLoop refuses presentation lineage for legacy player correlation without an authenticated event identity", async () => {
+test("CompanionLoop opens presentation lineage for a player correlation that carries no authenticated event identity", async () => {
+  // THE RETIRED REFUSAL. The lineage used to need an opaque identity minted out of the batch's cause, so a caller that
+  // bypassed `HostService.acceptPlayerInput` got a turn whose words nobody saw. The lineage is the turn's own id now
+  // (`beginPlayerBatch(batchId)`), so the turn this caller opens presents like any other.
   const observed: string[] = [];
   const loop = new CompanionLoop(settledSession() as never, {
-    beginPlayerBatch(sourceEventId) {
-      observed.push(sourceEventId);
+    beginPlayerBatch(batchId) {
+      observed.push(batchId);
     },
     endBatch() {},
     async presentNativeAssistantContent() {},
@@ -1062,7 +1093,12 @@ test("CompanionLoop refuses presentation lineage for legacy player correlation w
     timestampMs: 1,
   });
   await loop.flush();
-  assert.deepEqual(observed, []);
+  assert.equal(observed.length, 1, "the turn opened one presentation lineage, whatever its cause carries");
+  assert.match(
+    observed[0]!,
+    /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/u,
+    "and it is the pump's own turn id, minted for this batch",
+  );
 });
 
 test("CompanionLoop reports an aborted settlement as aborted, not completed", async () => {
@@ -1521,7 +1557,7 @@ test("CompanionLoop explicitly follows up an ordinary fact-only batch", async ()
     }) as never,
   );
   // An ordinary fact-only batch: the world said something the player's surface can show, and no player input is pending.
-  // A semantic event cannot stand here - the pump opens no turn on one (`presentation-lease.ts`).
+  // A semantic event cannot stand here - its own kind is not one the pump wakens for (`event-pump.ts#wakesHerByKind`).
   loop.pump.enqueueFact(
     {
       source: "stardew_mod",
@@ -1943,12 +1979,7 @@ test("CompanionLoop prints one delivery account per turn: the parts it had, the 
     process.stderr.write = stderrWrite;
   }
 
-  const sound = selectReactionSound("player_source_delivery", "zh-CN", GAME_DELIVERY_PACING.reaction!);
-  assert.deepEqual(
-    presented.map((entry) => entry.text),
-    [`${sound} 先出门去农场。 花椰菜给她了。`],
-    "three messages answered this turn and the player got ONE bubble: the sound, then every message in order",
-  );
+  assertOnePresentedBubble(presented, "zh-CN", "先出门去农场。 花椰菜给她了。");
   const line = printed.split("\n").find((entry) => entry.startsWith("NATIVE_COMPANION_TURN_DELIVERY "));
   assert.notEqual(line, undefined, `no delivery account was printed; stderr was: ${printed}`);
   assert.deepEqual(JSON.parse(line!.slice("NATIVE_COMPANION_TURN_DELIVERY ".length)), {
@@ -1961,10 +1992,9 @@ test("CompanionLoop prints one delivery account per turn: the parts it had, the 
     bubbles: 1,
     suppressedBubbles: {},
     messages: { count: 3, ids: ["assistant_1", "assistant_2", "assistant_3"] },
-    bubble: { chars: `${sound} 先出门去农场。 花椰菜给她了。`.length, truncatedChars: 0, sentencesDropped: 0 },
+    bubble: { chars: presented[0]!.text.length, truncatedChars: 0, sentencesDropped: 0 },
     // The turn's own reason beside its delivery answer: the player's words are what admitted this turn, and the batch
     // carried no fact at all, so `carried` is empty rather than a list this test invented.
-    lease: { admitted: true },
     carried: [],
   });
   // The three populations add up, so the turn states no mismatch: 2 presented + 1 withheld is 3 produced.
@@ -1986,7 +2016,7 @@ test("a turn past the transport's ceiling prints the loss it could not deliver",
   // Two sentences whose sum is past the ceiling and whose first one is not: the cut therefore lands on a real sentence
   // end and drops the second whole, which is the shape `sentencesDropped` counts.
   const said = Object.freeze([`${"这".repeat(2_000)}。`, `${"那".repeat(2_100)}。`]);
-  const presented: { text: string }[] = [];
+  const presented: { sourceEventId: string; text: string }[] = [];
   const loop = new CompanionLoop(
     {
       async sendUserMessage(text: string) {
@@ -2031,7 +2061,7 @@ test("a turn past the transport's ceiling prints the loss it could not deliver",
       beginPlayerBatch() {},
       endBatch() {},
       async presentNativeAssistantContent(content) {
-        presented.push(content as { text: string });
+        presented.push(content as { sourceEventId: string; text: string });
       },
     },
   );
@@ -2074,20 +2104,26 @@ test("a turn past the transport's ceiling prints the loss it could not deliver",
   assert.notEqual(line, undefined, `a cut turn printed no truncation notice; stderr was: ${printed}`);
   const [code, turn, chars, sentences] = line!.split(":");
   assert.equal(code, "speech_truncated");
-  assert.equal(turn, "player_source_truncation", "the notice names the turn the player was short of speech on");
+  assert.equal(
+    turn,
+    presented[0]!.sourceEventId,
+    "the notice names the same turn the bubble was presented under - the identity a reader can join, not the cause",
+  );
   // One authority for the numbers: the delivery account and the notice are the same measurement, so neither can drift.
   assert.equal(Number(chars), bubble.truncatedChars);
   assert.equal(Number(sentences), bubble.sentencesDropped);
   assert.ok(bubble.sentencesDropped > 0, "whole sentences were dropped, and the notice says how many");
 });
 
-test("a turn with no presentation source accounts for its text instead of leaving it in the remainder", async () => {
-  // MEASURED 2026-11-09 (round40 `multiday_routine`, 40 minutes): 75 turns printed a delivery account,
-  // 79 assistant text parts, 39 presented, and every one of the other 40 sat in `unaccounted` with
-  // `suppressed` empty. They were not withheld by the projection: their turns carried no presentation
-  // source at all (`canonicalPresentationSource` grants one only to a player input or a salient sensory
-  // world fact), so no projection was ever attached and nothing else could report them. This is that
-  // turn: a settlement-driven one, which is what most of that run's turns were.
+test("a turn with no presentation identity still reaches the player", async () => {
+  // MEASURED 2026-11-09 (round40 `multiday_routine`, 40 minutes): 75 turns printed a delivery account, 79 assistant text
+  // parts, 39 presented, and every one of the other 40 sat in `unaccounted` with `suppressed` empty - because their turns
+  // carried no presentation source at all, so no projection was ever attached and nothing else could report them.
+  //
+  // AND THE ANSWER IS NOT AN ACCOUNT OF THE LOSS. Since 2026-12-07 the lineage is bound to the turn's own `batchId`
+  // (`companion-loop.ts#beginPlayerBatch`), so a turn with NO authenticated source id - the caller here bypassed
+  // `HostService.acceptPlayerInput`, which refuses one - is still a turn the player reads. This is that turn: two messages,
+  // one bubble, nothing withheld.
   const listeners = new Set<(event: unknown) => void>();
   const emit = (event: unknown) => {
     for (const listener of [...listeners]) listener(event);
@@ -2156,10 +2192,6 @@ test("a turn with no presentation source accounts for its text instead of leavin
     return true;
   }) as typeof process.stderr.write;
   try {
-    // THE SHAPE THAT CAN STILL RUN WITH NO SOURCE. A receipt used to open this turn and no longer can (`round66`: `lost 12`),
-    // so the reachable case is a player input enqueued without an opaque `eventId` - a caller that bypassed
-    // `HostService.acceptPlayerInput`, which refuses one. The turn is real, the surface cannot show it, and the account below
-    // is what has to say so.
     loop.pump.enqueuePlayerInput({
       source: "player_text",
       inputId: "input_no_surface",
@@ -2171,27 +2203,16 @@ test("a turn with no presentation source accounts for its text instead of leavin
   } finally {
     process.stderr.write = stderrWrite;
   }
-  // Nothing could show these words, and the account says so by name rather than leaving them unstated: two parts
-  // produced, none presented, both withheld by the one reason that explains them.
-  assert.deepEqual(presented, []);
+  assert.equal(presented.length, 1, `the turn's one bubble must reach the presenter; stderr was: ${printed}`);
+  assert.match(presented[0]!.text, /花椰菜给她了。/u);
   const line = printed.split("\n").find((entry) => entry.startsWith("NATIVE_COMPANION_TURN_DELIVERY "));
   assert.notEqual(line, undefined, `no delivery account was printed; stderr was: ${printed}`);
-  assert.deepEqual(JSON.parse(line!.slice("NATIVE_COMPANION_TURN_DELIVERY ".length)), {
-    textParts: 2,
-    presented: 0,
-    suppressed: { no_presentation_lease: 2 },
-    bubbles: 0,
-    // AND THE BUBBLE HAS ITS OWN REASON, which `bubbles: 0` could not state: the turn owed one bubble and the layer that
-    // kept it is named beside the count, so this zero is a measured loss rather than an indistinguishable silence.
-    suppressedBubbles: { no_presentation_lease: 1 },
-    messages: { count: 2, ids: ["assistant_1", "assistant_2"] },
-    // THE BUBBLE'S ANSWER, not an absence: no lease means no projection, and the turn says which way it ended.
-    withheld: "no_presentation_lease",
-    // `carried` names what the turn was made of: nothing but the words themselves, since no fact arrived with them and
-    // no presentation source exists for a caller that bypassed the ingress.
-    lease: { admitted: false },
-    carried: [],
-  });
+  const record = JSON.parse(line!.slice("NATIVE_COMPANION_TURN_DELIVERY ".length)) as Record<string, unknown>;
+  assert.equal(record.presented, record.textParts, "every part the turn produced was presented");
+  assert.deepEqual(record.suppressed, {}, "and nothing was withheld");
+  assert.equal(record.bubbles, 1, "the turn's one bubble was committed");
+  assert.equal(record.withheld, undefined, "so the record names no withholding");
+  assert.equal("lease" in record, false, "and the retired lease reading is gone from the record");
   assert.doesNotMatch(printed, /delivery_mismatch:/u);
 });
 
@@ -2204,6 +2225,7 @@ test("a part no layer could account for fails the turn's delivery identity, by n
   const emit = (event: unknown) => {
     for (const listener of [...listeners]) listener(event);
   };
+  const presented: { sourceEventId: string; text: string }[] = [];
   const loop = new CompanionLoop(
     {
       async sendUserMessage(batch: string) {
@@ -2246,7 +2268,9 @@ test("a part no layer could account for fails the turn's delivery identity, by n
     {
       beginPlayerBatch() {},
       endBatch() {},
-      async presentNativeAssistantContent() {},
+      async presentNativeAssistantContent(content) {
+        presented.push(content as { sourceEventId: string; text: string });
+      },
     },
   );
   const stderrWrite = process.stderr.write;
@@ -2279,13 +2303,11 @@ test("a part no layer could account for fails the turn's delivery identity, by n
     suppressedBubbles: {},
     messages: { count: 2, ids: ["assistant_1", "assistant_2"] },
     bubble: {
-      chars: `${selectReactionSound("player_source_mismatch", "zh-CN", GAME_DELIVERY_PACING.reaction!)} 先出门去农场。`
-        .length,
+      chars: presented[0]!.text.length,
       truncatedChars: 0,
       sentencesDropped: 0,
     },
     // The turn's own reason beside its answer: the player's words admitted it, and it carried no fact.
-    lease: { admitted: true },
     carried: [],
   });
   assert.match(printed, /^delivery_mismatch:produced=2;presented=1;suppressed=0;missing=1$/mu);
@@ -2382,15 +2404,13 @@ function settledDigest(programId: string, nodeState: "succeeded" | "failed" | "r
   return digest!;
 }
 
-test("a settled program opens a presentation lease, because an outcome nobody was told about does not exist", async () => {
-  // BOTH OUTCOMES OPEN THEIR TURN NOW, so the refusal is no longer the only one that can host a lease: a successful
-  // settlement opens one too (`event-pump.ts`, `SETTLED_PROGRAM_OUTCOMES`). The fixture keeps `rejected` because what this
-  // test proves is the LEASE on the turn the answer opens, not the verdict inside it - that is the next test's subject.
+test("a settled program opens a turn that reaches the player, because an outcome nobody was told about does not exist", async () => {
+  // BOTH OUTCOMES OPEN THEIR TURN NOW: a settlement is one of the world's salient wake kinds (`SALIENT_WAKE_KINDS`), so
+  // the refusal is no longer the only one that can reach the player. The fixture keeps `rejected` because what this test
+  // proves is that the turn the answer opens DELIVERS, not the verdict inside it - that is the next test's subject.
   //
-  // The lesson this test was written for still holds: a settlement batch must be granted a presentation lease rather than
-  // the companion answering an outcome whose answer is counted as text nobody was shown - the shape round40 lost 40 of its
-  // 79 parts to. That `program_settled` is in the lease allowlist is what the assertion below proves; that a SUCCESSFUL
-  // settlement still reaches the player is the next test.
+  // The lesson this test was written for still holds: an outcome's answer must reach the player rather than being counted
+  // as text nobody was shown - the shape round40 lost 40 of its 79 parts to.
   const text = "程序跑完了，井也修好了。";
   const presented: { sourceEventId: string; text: string }[] = [];
   const loop = new CompanionLoop(sessionSaying(text) as never, {
@@ -2404,10 +2424,11 @@ test("a settled program opens a presentation lease, because an outcome nobody wa
   loop.pump.enqueueFact(digest, FACT_PRODUCER.adapterIngress);
   const account = await turnAccount(() => loop.flush());
 
-  assert.deepEqual(
-    presented.map((entry) => entry.sourceEventId),
-    [digest.sourceEventId],
-    "the settlement's own identity is the lease the turn presents under",
+  assert.equal(presented.length, 1, "the settlement's answer reaches the player");
+  assert.notEqual(
+    presented[0]!.sourceEventId,
+    digest.sourceEventId,
+    "and it presents under the TURN's own identity, never under an identity minted out of the fact",
   );
   assert.equal(presented.map((entry) => entry.text).join(""), text, "and the answer reaches the player");
   assert.deepEqual(account, {
@@ -2420,12 +2441,11 @@ test("a settled program opens a presentation lease, because an outcome nobody wa
     suppressedBubbles: {},
     messages: { count: 1, ids: ["assistant_settlement"] },
     bubble: { chars: text.length, truncatedChars: 0, sentencesDropped: 0 },
-    lease: { admitted: true },
     carried: ["world_fact"],
   });
 });
 
-test("a succeeded settlement is the programme's answer: one turn, its own lease, and the counts in the text", async () => {
+test("a succeeded settlement is the programme's answer: one turn, and the counts in the text", async () => {
   // THE RULING, IN THE HALF THAT USED TO BE SILENT. One call, one answer, and the answer is only an answer if she can read
   // it when it arrives (`design/fact-authority.md` §1c). A programme that did what it was told used to open nothing and wait
   // for some later decision to carry it; the verdict and its evidence now travel in the turn the settlement itself opens.
@@ -2459,10 +2479,11 @@ test("a succeeded settlement is the programme's answer: one turn, its own lease,
   assert.equal(batches.length, 1, "and that turn is where Pi is asked, immediately - not some later decision's turn");
   assert.match(batches[0]!, /<execution-result>\n/u, "carrying the settlement's outcome, not a summary of it");
   assert.match(batches[0]!, /1\/1 步做成了/u, "in the producer's own counts");
-  assert.deepEqual(
-    presented.map((entry) => entry.sourceEventId),
-    [digest.sourceEventId],
-    "and the answer reaches the player under the settlement's OWN lease identity",
+  assert.equal(presented.length, 1, "and the answer reaches the player");
+  assert.notEqual(
+    presented[0]!.sourceEventId,
+    digest.sourceEventId,
+    "under the TURN's own identity: a fact mints no presentation identity any more",
   );
   assert.equal(
     loop.pump.turnAccount.notOwed[NOT_OWED.progress],
@@ -2471,11 +2492,10 @@ test("a succeeded settlement is the programme's answer: one turn, its own lease,
   );
 });
 
-test("an ordinary execution outcome opens no turn and no lease, so volume cannot creep", async () => {
-  // The one kind given a lease is the settlement. Every other outcome gets no bubble - and, since `round66`, no turn of its
-  // own either: a semantic event is not a presentation source, so inviting an answer to it was inviting text nobody would be
-  // shown (`lost 12 {no_presentation_lease}`). The fact is carried into the next turn that can present, and the account names
-  // the shape that waited.
+test("an ordinary execution outcome opens no turn of its own, so volume cannot creep", async () => {
+  // The one outcome that wakes her on its own is the settlement. Every other outcome gets no turn of its own: a semantic
+  // event is not a salient wake kind, so inviting an answer to it would buy a provider turn nothing asked for. The fact is
+  // carried into the next turn something else opens, and the account names the shape that waited.
   const presented: unknown[] = [];
   const loop = new CompanionLoop(sessionSaying("草割完了。") as never, {
     beginPlayerBatch() {},
@@ -2502,9 +2522,9 @@ test("an ordinary execution outcome opens no turn and no lease, so volume cannot
   assert.deepEqual(presented, [], "and nothing is presented");
   const account = loop.pump.turnAccount;
   assert.equal(account.opened, 0, "the turn count does not grow for an outcome the player cannot see");
-  assert.equal(account.notOwed[NOT_OWED.noSurface], 1, "the refusal is counted, by name");
+  assert.equal(account.notOwed[NOT_OWED.noWakeKind], 1, "the refusal is counted, by name");
   assert.deepEqual(
-    account.noSurface,
+    account.noWakeKind,
     { "semantic:execution_settled_succeeded": 1 },
     "and the account says which shape could not present",
   );
@@ -2540,12 +2560,7 @@ test("the account names every piece the player was shown, not only the message p
     await loop.flush();
   });
 
-  const sound = selectReactionSound("player_source_piece_account", "zh-CN", GAME_DELIVERY_PACING.reaction!);
-  assert.deepEqual(
-    presented.map((entry) => entry.text),
-    [`${sound} ${text}`],
-    "this turn presented ONE bubble: the sound at the head of her words, not a bubble of its own",
-  );
+  assertOnePresentedBubble(presented, "zh-CN", text);
   // The parts partition and the bubbles stay two separate facts, both published: one message part was presented, and it
   // reached the player inside the turn's single bubble. `bubbles` is what the presentation port committed, which is the
   // number a run's `presentation.pieceCount` adds up.
@@ -2554,20 +2569,16 @@ test("the account names every piece the player was shown, not only the message p
   assert.equal(account.bubbles, 1, "one prompt turn, one bubble");
 });
 
-test("a turn that ran with no projection is named, so its text is never an unexplained remainder", async () => {
-  // The other half of the same requirement: a turn the observer never attached to must carry its own reason word rather
-  // than vanish from the log. `no_presentation_lease` is that word, and this pins that a turn with NO presentation
-  // source still prints an account - the alternative reading of round41 was "a turn produced text and no record", which
-  // would be indistinguishable from a lost turn.
+test("a turn that ran with no presenter is named, so its text is never an unexplained remainder", async () => {
+  // The half of the account a turn can still reach on its own: a composition that installs NO Game presenter at all (a
+  // reduced adapter - production installs one before ingress opens). The account still prints its own reason word rather
+  // than letting the text vanish into a remainder, because "a turn produced text and no record" is indistinguishable from
+  // a lost turn.
   const loop = new CompanionLoop(sessionSaying("草割完了。") as never, {
     beginPlayerBatch() {},
     endBatch() {},
-    async presentNativeAssistantContent() {},
   });
   const account = await turnAccount(async () => {
-    // A turn the surface cannot show, reachable only through a caller that bypassed the ingress (`eventId` is what
-    // `HostService.acceptPlayerInput` refuses to leave out). The property below is the one that matters: the account still
-    // prints its own reason instead of letting the text vanish into a remainder.
     loop.pump.enqueuePlayerInput({
       source: "player_text",
       inputId: "input_settled_account",
@@ -2580,15 +2591,12 @@ test("a turn that ran with no projection is named, so its text is never an unexp
   assert.deepEqual(account, {
     textParts: 1,
     presented: 0,
-    suppressed: { no_presentation_lease: 1 },
+    suppressed: { no_native_presenter: 1 },
     bubbles: 0,
-    // The bubble this turn owed, and the layer that kept it: `bubbles: 0` alone said only that nothing was drawn.
-    suppressedBubbles: { no_presentation_lease: 1 },
+    // The bubble this turn owed, and the layer that kept it: \`bubbles: 0\` alone said only that nothing was drawn.
+    suppressedBubbles: { no_native_presenter: 1 },
     messages: { count: 1, ids: ["assistant_settlement"] },
-    withheld: "no_presentation_lease",
-    // The turn's own reason, beside the loss: no presentation source exists, so this turn had no surface to speak into -
-    // which is what the model is told before it answers.
-    lease: { admitted: false },
+    withheld: "no_native_presenter",
     carried: [],
   });
 });

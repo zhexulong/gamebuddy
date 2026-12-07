@@ -2,13 +2,13 @@
  * The directions `check-live-run-speech-delivery.mjs` grades a finished run's own capture by.
  *
  * MEASURED 2026-12-06 (`multiplayer-loop-7773bb92`): eleven turn-delivery records in the driver's own `actionResult`, two
- * of them `textParts > 0 && presented === 0` with `suppressed {no_presentation_lease}`, three parts her player never
+ * of them `textParts > 0 && presented === 0` with `suppressed {no_native_presenter}`, three parts her player never
  * saw. This suite rebuilds that shape in a throwaway run root and asserts both directions, the two zeroes, an unreadable
  * capture, the console copy of one capture, and the encoding the driver's console logs are written in - because the gate
  * watches the speech nobody presented, which is the one thing a run's verdict could not see.
  */
 // red-proof: inject  a synthetic run whose capture holds one `textParts 1 presented 0` record -> `failed` naming
-//   `speech_produced_and_never_presented` and `no_presentation_lease` over the parts it took; the same run with every
+//   `speech_produced_and_never_presented` and `no_native_presenter` over the parts it took; the same run with every
 //   part presented -> `passed`; a run root with no log of any kind and one whose logs carry no delivery line ->
 //   `not_measured`, two different reasons; an unparsable capture -> `unreadable`; one capture copied into two artifacts
 //   counted once (the cases in this suite)
@@ -51,8 +51,8 @@ test("a turn that produced speech and presented none is red, naming the reason a
         turn({
           textParts: 2,
           presented: 0,
-          suppressed: { no_presentation_lease: 2 },
-          withheld: "no_presentation_lease",
+          suppressed: { no_native_presenter: 2 },
+          withheld: "no_native_presenter",
           lease: { admitted: false },
         }),
         turn({ textParts: 1, presented: 1 }),
@@ -63,7 +63,7 @@ test("a turn that produced speech and presented none is red, naming the reason a
   assert.equal(reading.verdict, "failed");
   assert.equal(reading.examined, 3);
   assert.equal(reading.lost, 1);
-  assert.equal(reading.reason, "speech_produced_and_never_presented:no_presentation_lease:x2");
+  assert.equal(reading.reason, "speech_produced_and_never_presented:no_native_presenter:x2");
   // WHICH ARTIFACT ANSWERED. A reader of a `not_measured` run and of this one has to see where the records came from.
   assert.equal(reading.sources.length, 1);
   assert.equal(reading.sources[0].source, RESULT_SOURCE);
@@ -79,18 +79,18 @@ test("the measured shape - two withheld turns and three parts - is one failure n
         turn({
           textParts: 2,
           presented: 0,
-          suppressed: { no_presentation_lease: 2 },
-          suppressedBubbles: { no_presentation_lease: 1 },
-          withheld: "no_presentation_lease",
+          suppressed: { no_native_presenter: 2 },
+          suppressedBubbles: { no_native_presenter: 1 },
+          withheld: "no_native_presenter",
           carried: ["execution_receipt", "semantic_event", "snapshot"],
         }),
         turn({ textParts: 1, presented: 1 }),
         turn({
           textParts: 1,
           presented: 0,
-          suppressed: { no_presentation_lease: 1 },
-          suppressedBubbles: { no_presentation_lease: 1 },
-          withheld: "no_presentation_lease",
+          suppressed: { no_native_presenter: 1 },
+          suppressedBubbles: { no_native_presenter: 1 },
+          withheld: "no_native_presenter",
           carried: ["execution_receipt", "semantic_event", "snapshot", "world_fact"],
         }),
       ].join("\n"),
@@ -100,7 +100,7 @@ test("the measured shape - two withheld turns and three parts - is one failure n
   assert.equal(reading.verdict, "failed");
   assert.equal(reading.lost, 2);
   assert.equal(reading.spoke, 2);
-  assert.equal(reading.reason, "speech_produced_and_never_presented:no_presentation_lease:x3");
+  assert.equal(reading.reason, "speech_produced_and_never_presented:no_native_presenter:x3");
   rmSync(root, { recursive: true, force: true });
 });
 
@@ -159,7 +159,7 @@ test("the game console capture is decoded as the driver writes it", () => {
   const root = throwawayRoot({});
   const occupied = join(root, "probe", "logs");
   mkdirSync(occupied, { recursive: true });
-  const line = turn({ textParts: 1, presented: 0, suppressed: { no_presentation_lease: 1 } });
+  const line = turn({ textParts: 1, presented: 0, suppressed: { no_native_presenter: 1 } });
   writeFileSync(join(occupied, "host.stderr.log"), Buffer.from(line, "utf16le"));
   const reading = auditSpeechDelivery({ root });
   assert.equal(reading.verdict, "failed");
@@ -221,10 +221,10 @@ test("a record that will not parse is not a measurement of a clean run", () => {
 });
 
 test("the spelling names one reason per entry with the parts it took", () => {
-  assert.equal(withheldSpelling({ no_presentation_lease: 3 }), "no_presentation_lease:x3");
+  assert.equal(withheldSpelling({ no_native_presenter: 3 }), "no_native_presenter:x3");
   assert.equal(
-    withheldSpelling({ no_presentation_lease: 3, blank_text: 1 }),
-    "blank_text:x1 · no_presentation_lease:x3",
+    withheldSpelling({ no_native_presenter: 3, blank_text: 1 }),
+    "blank_text:x1 · no_native_presenter:x3",
   );
   assert.equal(withheldSpelling({}), "unnamed");
 });

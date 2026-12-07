@@ -146,7 +146,7 @@ test("every delivered turn records the environment line it stated, verbatim and 
 });
 
 /**
- * The Mod's own clock mark: the one steerable fact that is not a receipt (`PRESENTATION_LEASE_KINDS`), and the shape a
+ * The Mod's own clock mark: the one steerable fact that is not a receipt (`SALIENT_WAKE_KINDS`), and the shape a
  * steer carries while a turn is running.
  */
 function timeMilestone(): WorldFact {

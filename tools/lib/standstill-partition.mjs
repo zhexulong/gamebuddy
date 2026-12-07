@@ -383,7 +383,7 @@ function measureCognitiveTax({ sessionWalk, result, stale }) {
  * `turns_per_completed_action 0.53` reads as a healthy run and is not, because the denominator counts every node that
  * reached a terminal state including 22 `plant_seed` attempts that all failed. So the yield is printed against the
  * DELIVERED turns (a batch the Host actually handed over), beside the turns that made no call, the speeches the delivery
- * account dropped for want of a lease, and the programmes whose every node failed.
+ * account dropped by any reason it names, and the programmes whose every node failed.
  */
 function measureIntentYield({ result, turns, traceEvents }) {
   const toolSpans = traceEvents.filter((event) => typeof event?.name === "string" && /^stardew_/u.test(event.name));
@@ -394,7 +394,13 @@ function measureIntentYield({ result, turns, traceEvents }) {
   );
   const parts = result?.presentation?.deliveryAccount?.parts ?? null;
   const suppressed = parts?.suppressed ?? null;
-  const dropped = Number.isInteger(suppressed?.no_presentation_lease) ? suppressed.no_presentation_lease : null;
+  // EVERY REASON THE ACCOUNT NAMES, not one key: the account is the delivery layer's own report, so a reason it stops
+  // reporting is a reason this reading must stop reading. Keying it on a single member made the whole number disappear the
+  // day that member did.
+  const dropped =
+    suppressed !== null && typeof suppressed === "object"
+      ? Object.values(suppressed).reduce((total, count) => total + (Number.isInteger(count) ? count : 0), 0)
+      : null;
   const programmes = Array.isArray(result?.programOutcomes) ? result.programOutcomes : [];
   const failed = programmes.filter((outcome) => {
     const nodes = Array.isArray(outcome?.nodeOutcomes) ? outcome.nodeOutcomes : [];
@@ -702,7 +708,7 @@ export function standstillLines(report) {
               ? "speech drops not_measured (result.json presentation.deliveryAccount.parts.suppressed was not published)"
               : `${String(report.intent.droppedSpeeches)} of ${String(
                   report.intent.speechesProduced ?? "?",
-                )} produced speeches dropped (no_presentation_lease)`
+                )} produced speeches dropped`
           } · ${String(report.intent.failedProgrammes)} of ${String(
             report.intent.programmes,
           )} programme(s) had no successful node${

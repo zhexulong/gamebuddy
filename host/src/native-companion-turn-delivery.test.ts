@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 
 import { GAME_DELIVERY_PACING, selectReactionSound } from "./companion-delivery-pacing.js";
-import { CompanionLoop, NO_PRESENTATION_LEASE, SILENT_TERMINATOR, silentTerminatorReason } from "./companion-loop.js";
+import { CompanionLoop, NO_NATIVE_PRESENTER, SILENT_TERMINATOR, silentTerminatorReason } from "./companion-loop.js";
 import { MAX_COMPANION_PRESENTATION_TEXT_CHARS } from "./companion-presentation-transport.js";
 import { FACT_PRODUCER, TURN_OPENINGS } from "./event-pump.js";
 import {
@@ -395,8 +395,8 @@ assert.equal(bubbleType.chars, 0);
  *
  * <p>
  * The population is EVERY delivery result the pipeline can produce: each member of the projection's closed
- * withhold list (`TURN_WITHHELD_REASONS`), the loop's own `no_presentation_lease` - the case `round64` recorded as a
- * bubble the player never saw - and one ordinary turn that delivers. Each is driven through the real pipeline: the
+ * withhold list (`TURN_WITHHELD_REASONS`), the loop's own `no_native_presenter` - the composition that installed no Game
+ * presenter at all - and one ordinary turn that delivers. Each is driven through the real pipeline: the
  * observer for the projection's own answers, the loop and its pump for the two the pipeline composes.
  * </p>
  * <p>
@@ -420,8 +420,14 @@ type DeliveryObservation = Readonly<{
   presented?: number;
 }>;
 
-/** The names a withheld delivery may carry: the projection's closed list, plus the loop's own no-lease member. */
-const NAMED_WITHHOLDINGS: readonly string[] = Object.freeze([...TURN_WITHHELD_REASONS, NO_PRESENTATION_LEASE]);
+/**
+ * The names THIS file drives: the projection's own closed list.
+ *
+ * The loop's own withholdings (`no_native_presenter`, `silent_terminator:<opener>`) are named in `WITHHELD_KINDS` below with
+ * the suite that builds the turn they need, because they can only be produced by a whole loop turn - and a name this file
+ * cannot produce must not sit in the list it asserts it drove.
+ */
+const NAMED_WITHHOLDINGS: readonly string[] = Object.freeze([...TURN_WITHHELD_REASONS]);
 
 function tallyDeliveries(observations: readonly DeliveryObservation[]): Readonly<{
   delivered: number;
@@ -618,10 +624,10 @@ test("turn_withheld_entirely_never_settles: every delivery names what reached th
       });
     }),
   );
-  // A turn the WORLD asked for that opens NO presentation lease - the shape `round64` recorded as a bubble nobody saw.
-  // ONLY A HELD WORLD OPENS A TURN WITHOUT A LEASE: a lease needs a presentable world fact (`presentationSourceOf`), and a
-  // fact that is neither presentable nor holding the clock buys no turn at all. So the fixture is a modal that stopped
-  // time, and the loop - which has no projection to ask - must name the withholding.
+  // A turn the WORLD asked for, on a fact whose own kind wakes nobody - the shape `round64` recorded as a bubble nobody saw.
+  // ONLY A HELD WORLD OPENS SUCH A TURN: a wake needs a salient world kind (`SALIENT_WAKE_KINDS`), and a fact that is neither
+  // salient nor holding the clock buys no turn at all. So the fixture is a modal that stopped time, and the loop must name the
+  // withholding; the bubble is delivered now that the lineage is the turn's own id.
   observations.push(
     await pumpAfter("no_lease", ["我回来了。"], function world_fact(loop) {
       loop.pump.enqueueFact(
@@ -842,7 +848,7 @@ const WITHHELD_KINDS = Object.freeze([
   ...NATIVE_COMPANION_PART_SUPPRESSIONS,
   ...TURN_WITHHELD_REASONS,
   PUNCTUATION_ONLY,
-  NO_PRESENTATION_LEASE,
+  NO_NATIVE_PRESENTER,
   SILENT_TERMINATOR,
 ] as const);
 
@@ -883,13 +889,11 @@ const WITHHELD_CASES: Record<WithheldKind, KindCase> = Object.freeze({
     ],
   },
   // THE TWO THAT NEED A WHOLE LOOP TURN, with the suite that builds it.
-  no_presentation_lease: {
+  no_native_presenter: {
     drivenElsewhere:
-      "`native-companion-turn-delivery.test.ts` `turn_withheld_entirely_never_settles` is the only case that reaches this " +
-      "name, and it is RED for a reason upstream of this unit: measured 2026-11-19, `loop.pump.flush()` answers `not_owed " +
-      "· no_surface_for` for the facts that case enqueues (`{kind:'warped'}`, `{kind:'day_started'}`), so no turn is ever " +
-      "composed for the loop to name. The delivery layer still records this name (`companion-loop.ts`); what the pump no " +
-      "longer does is invite a turn whose answer nothing could show",
+      "`companion-loop.presentation-admission.test.ts` `a_turn_with_no_presenter_names_itself` is the only case that " +
+      "reaches this name: it builds the loop without `presentNativeAssistantContent` and reads the withheld reason off the " +
+      "turn's own delivery record",
   },
   silent_terminator: {
     drivenElsewhere: `\`companion-loop.silent-terminator.test.ts\` \`a_silent_terminator_does_not_speak\` drives both openers: ${TURN_OPENINGS.map(

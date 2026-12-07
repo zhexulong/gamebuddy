@@ -1,10 +1,10 @@
 // red-proof: history  the real run `multiplayer-loop-7773bb92-87c3-4af8-9336-546754c8f8c0`, whose own capture (the
 //   `actionResult` the driver persisted in `driver-result.json`) holds eleven turn-delivery records of which two produced
 //   text and presented none - `textParts 2 presented 0` and `textParts 1 presented 0`, both `suppressed
-//   {no_presentation_lease}` - so this gate exits 1 naming `speech_produced_and_never_presented` over
-//   `no_presentation_lease`, three parts her player never saw.
+//   {no_native_presenter}` - so this gate exits 1 naming `speech_produced_and_never_presented` over
+//   `no_native_presenter`, three parts her player never saw.
 // red-proof: inject  a synthetic run whose capture holds one `textParts 1 presented 0` record -> `failed` naming
-//   `speech_produced_and_never_presented` and `no_presentation_lease`; the same run with every part presented ->
+//   `speech_produced_and_never_presented` and `no_native_presenter`; the same run with every part presented ->
 //   `passed`; a run root holding no log of any kind, and a run whose logs carry no delivery line -> `not_measured`, two
 //   different reasons; an unparsable `driver-result.json` -> `unreadable` (gates/data/check-live-run-speech-delivery.test.mjs)
 // source-invariant: the population is the run's OWN capture as the driver left it - the `*.log` files under
@@ -22,8 +22,8 @@
  * The companion loop prints one `NATIVE_COMPANION_TURN_DELIVERY` line per turn that had anything to say
  * (`host/src/companion-loop.ts`): the text PARTS the turn produced, how many of them the turn's bubble presented, and
  * every withheld part with the reason it was withheld. A turn with `textParts > 0` and `presented === 0` is speech the
- * model wrote, the run paid for, and no player ever heard - `no_presentation_lease` is the layer that withholds it,
- * because the turn carried no presentation source.
+ * model wrote, the run paid for, and no player ever heard - `no_native_presenter` is the layer that withholds it,
+ * because the composition installed no Game presenter for that turn.
  *
  * <p>
  * MEASURED 2026-12-06 (`multiplayer-loop-7773bb92`): two such turns, three parts, one of them right after she watered her
@@ -330,7 +330,7 @@ if (process.argv[1]?.endsWith("check-live-run-speech-delivery.mjs")) {
           bytes: 4096,
           capture: [
             turnLine({ textParts: 1, presented: 1, suppressed: {} }),
-            turnLine({ textParts: 2, presented: 0, suppressed: { no_presentation_lease: 2 } }),
+            turnLine({ textParts: 2, presented: 0, suppressed: { no_native_presenter: 2 } }),
           ].join("\n"),
           note: null,
         },
@@ -394,7 +394,7 @@ if (process.argv[1]?.endsWith("check-live-run-speech-delivery.mjs")) {
       ["a turn that produced text and presented none is red", withheld.verdict === "failed"],
       [
         "the failure names the reason and the parts it took",
-        withheld.reason === "speech_produced_and_never_presented:no_presentation_lease:x2",
+        withheld.reason === "speech_produced_and_never_presented:no_native_presenter:x2",
       ],
       ["a turn whose every part was presented is green", delivered.verdict === "passed" && delivered.lost === 0],
       [

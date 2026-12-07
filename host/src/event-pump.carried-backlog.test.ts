@@ -23,7 +23,6 @@ import {
   TURN_OPENING,
   type WorldFact,
 } from "./event-pump.js";
-import { PRESENTATION_LEASE_KINDS, presentationSourceOf } from "./presentation-lease.js";
 import { PROGRAM_SETTLED_DIGEST_SEMANTIC_KIND } from "./program-settlement-digest.js";
 import type { InFlightProgrammeReading } from "./program-status-wait.js";
 
@@ -33,8 +32,8 @@ import type { InFlightProgrammeReading } from "./program-status-wait.js";
  * <p>
  * MEASURED 2026-11-18 (`round72`, and `round69` before it): `carried 21 · consumed 16 · lost 0 · held 5`, and then **166
  * seconds idle** - one `idle` span, which is the run trace's own proof that no flush was attempted, because `HostService`
- * opens and closes that span around every `flushSoon`. The five were terminal receipts: `presentationSourceOf` answers
- * `undefined` for a receipt, so no turn ever opened for them, and nothing else happened to open one either. The carry bound
+ * opens and closes that span around every `flushSoon`. The five were terminal receipts: their own kind wakes nobody, so
+ * no turn ever opened for them, and nothing else happened to open one either. The carry bound
  * (added for `round68`) made that honest - they age out by name - and useless: the work they answered had already happened
  * and was thrown away, in a run that had just cut twenty weeds in one stretch.
  * </p>
@@ -321,8 +320,7 @@ test("a_held_fact_has_no_reader: every carried fact is read by the turn the boun
 
   const tally =
     `shapes examined ${String(decisions.length)} · held ${String(held.length)} · consumed ${String(consumed.length)} · ` +
-    `named ${String(named.length)} · aged-out ${String(agedOut)} · bound ${String(CARRIED_BACKLOG_BOUND_MS)} ms · ` +
-    `lease kinds ${String(PRESENTATION_LEASE_KINDS.length)}`;
+    `named ${String(named.length)} · aged-out ${String(agedOut)} · bound ${String(CARRIED_BACKLOG_BOUND_MS)} ms`;
   assert.ok(held.length > 0, `${tally}: no shape was ever held, so this gate drove a path no fact takes`);
   assert.ok(named.length > 0, `${tally}: no held fact was ever named, so the bound proves nothing`);
   assert.equal(named.length, held.length, `${tally}: every held shape must be named by the bound`);
@@ -450,11 +448,6 @@ test("a_held_fact_has_no_reader:absorbed - a turn that opens for any other reaso
   assert.equal(carry.consumed, 1, "the fact arrived");
   assert.equal(carry.named, 0, "the bound never had to name it");
   assert.equal(turns.batches.length, 1, "one turn - never a second");
-  assert.equal(
-    batch?.events.map((event) => presentationSourceOf(event)).find((id) => id !== undefined),
-    "fact_time_milestone",
-    "and that turn presents under the world's own identity, which is why it was the better turn to open",
-  );
 });
 
 /**

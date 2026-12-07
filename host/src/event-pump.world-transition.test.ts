@@ -124,7 +124,7 @@ function queuedObservation(eventId: string): WorldFact {
  * The fact that opens the batch a release is delivered in: the game's own HUD line, a kind the surface can show.
  *
  * A RELEASE FACT CANNOT OPEN ONE. A refusal, the owner's terminal receipt and a snapshot are all shapes with no presentation
- * source (`presentation-lease.ts`), so a turn opened on them would be answered into nothing (`round66`: `lost 12`). What this
+ * source (`SALIENT_WAKE_KINDS`), so a turn opened on them was answered into nothing (`round66`: `lost 12`). What this
  * fixture holds is unchanged: the release ends the hold, and everything that waited is delivered with it.
  */
 function queuedNotice(eventId: string): WorldFact {

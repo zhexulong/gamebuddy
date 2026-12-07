@@ -26,10 +26,11 @@ function worldFact(eventId: string, observedTick: number): WorldFact {
 }
 
 /**
- * The game's own HUD line: a fact the player's surface CAN show, which is what opens a turn (`presentation-lease.ts`).
+ * The game's own HUD line: one of the world's salient wake kinds, which is what opens a turn (`event-pump.ts#SALIENT_WAKE_KINDS`).
  *
  * A receipt cannot: `protocol/bridge-v1.schema.json#receipt` carries no event identity, so a turn opened on one attaches no
- * projection and its words are never presented (`round66`: `lost 12 {no_presentation_lease}`). A fixture that wants a turn
+ * projection and its words are never presented (`round66`: `lost 12 {no_presentation_lease}`, the vocabulary this unit
+ * retired). A fixture that wants a turn
  * beside a receipt therefore needs one of these in the window - which is what the product itself does.
  */
 function noticeFact(index: number): WorldFact {
@@ -500,7 +501,7 @@ test("a blocked terminal receipt is carried, and the next turn that can present 
   // owed to her - it is carried, not dropped - and the very next fact the surface can show states it.
   assert.equal(delivered.length, 0, "no turn is invited where nothing can be shown");
   assert.equal(refused.kind, "not_owed");
-  assert.equal(refused.kind === "not_owed" ? refused.reason : "", "no_surface_for");
+  assert.equal(refused.kind === "not_owed" ? refused.reason : "", "no_wake_kind");
   pump.enqueueFact(noticeFact(1), FACT_PRODUCER.adapterIngress);
   await pump.flush({
     async deliver(batch) {

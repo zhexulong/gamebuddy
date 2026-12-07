@@ -6,7 +6,7 @@ import {
   type OpaqueS4cMaterializationAdmission,
 } from "./continuity-semantic-game-runtime-materializer/continuity-semantic-game-runtime-materializer.internal.js";
 import type { WorldFact } from "./event-pump.js";
-import { isTerminalExecutionState } from "./execution-correlation-ledger.js";
+import { MODEL_STOP_REASON_CODE } from "./event-pump.js";import { isTerminalExecutionState } from "./execution-correlation-ledger.js";
 import type { FarmhandPresentationBridge } from "./farmhand-companion-presentation.js";
 import type { GameConnection, StardewBridgeConnection } from "./game-connection.js";
 import type { GameIntegrationAdapter } from "./game-integration-adapter.js";
@@ -37,6 +37,7 @@ import type {
   BodyProgramStopResult,
   BodyProgramSubmitResult,
   DataQueryRequest,
+  ExecutionReceipt,
   NavigationReadRequest,
   ObserveSceneRequest,
   TileAreaQuery,
@@ -186,7 +187,6 @@ export async function createStardewIntegrationLaunchHandleFromAuthenticatedBridg
     }
   };
   const removeFact = bridge.onFact((fact) => {
-    const converted = toWorldFact(fact);
     if (fact.type === "execution_receipt") {
       const receipt = fact.payload;
       if (receipt.state === "invalidated") {
@@ -218,7 +218,10 @@ export async function createStardewIntegrationLaunchHandleFromAuthenticatedBridg
             reasonCode: receipt.reasonCode,
           }),
         );
+      // THE ANSWER ALREADY REACHED HER, SO THE FACT STREAM DOES NOT STATE IT AGAIN.
+      if (alreadyAnsweredReceipt(receipt)) return;
     }
+    const converted = toWorldFact(fact);
     if (!factDeliveryReady) {
       if (fact.type === "snapshot") bootstrapFacts.push(converted);
       else bufferedFacts.push([converted, fact]);
@@ -435,6 +438,30 @@ export async function createStardewIntegrationLaunchHandleFromAuthenticatedBridg
     bridge.close("stardew_launch_handle_construction_failed");
     throw error;
   }
+}
+
+/**
+ * Whether this receipt answers something the model already holds, so broadcasting it would state one answer twice.
+ *
+ * <p>
+ * TWO SHAPES, and each has its own authority. A NODE OF A BODY PROGRAM: the programme's journal owns the step (every
+ * `program_status` call reads it) and `program_settled` is the single answer the plan is owed - one settlement per
+ * program, per `design/fact-authority.md` §2 - so broadcasting sixty node outcomes and then the settlement tells one
+ * story sixty-one times. MEASURED (`round64`): 401 "facts", and the pump assembled 134 batches to open 8 turns. A
+ * CANCELLATION SHE ASKED FOR: `stardew_stop_action` returns its own result, and the Mod echoes the request's reason code
+ * onto the receipt it mints (`MODEL_STOP_REASON_CODE`), so announcing it would interrupt a running thought with something
+ * she herself said.
+ * </p>
+ * <p>
+ * WHAT IS DELIBERATELY NOT WITHHELD, because a careless version of this rule loses it: a LONE execution's terminal
+ * receipt (nothing else will ever state it - it has no settlement to ride), the non-terminal states (they are the pump's
+ * own `hasExecutionInFlight` reading), and `invalidated` (an interruption she has not been told about, and the wake that
+ * freezes the materialization projection).
+ * </p>
+ */
+function alreadyAnsweredReceipt(receipt: ExecutionReceipt): boolean {
+  if (receipt.state === "cancelled" && receipt.reasonCode === MODEL_STOP_REASON_CODE) return true;
+  return receipt.origin?.kind === "programme" && isTerminalExecutionState(receipt.state);
 }
 
 /** Preview consumes only the narrow presentation projection from its exact launcher handle. */

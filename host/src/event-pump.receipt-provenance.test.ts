@@ -9,13 +9,14 @@ import {
   IN_FLIGHT_RECEIPT_PROGRESS_STATES,
   MAX_NAMED_UNATTRIBUTED_EXECUTIONS,
   type PendingBatch,
+  PUMP_MINTED_WAKE_KINDS,
+  SALIENT_WAKE_KINDS,
   TURN_OPENING,
   NOT_OWED,
   turnAccountLine,
   type WorldFact,
 } from "./event-pump.js";
 import { EXECUTION_STATES, newEnvelope, type Scope, validateBridgeMessage } from "./protocol.js";
-import { presentationSourceOf } from "./presentation-lease.js";
 
 /**
  * `receipt_without_its_programme:<execution>:<kind>` - a receipt was filed by something other than the programme its
@@ -189,6 +190,15 @@ async function filingOf(fact: WorldFact): Promise<Filing> {
   return Object.freeze({ opened: pump.turnAccount.opened, reason: pump.turnAccount.lastDecision?.reason });
 }
 
+/**
+ * Whether the pump may be woken for this fact: its own mint, or one of the world's salient kinds. The ONE reading, asked of
+ * the declarations the pump asks, so a kind added to either is judged here without this file changing.
+ */
+function wakes(fact: WorldFact): boolean {
+  const kind = fact.semanticKind;
+  return fact.kind === "world_fact" && kind !== undefined && (kind in SALIENT_WAKE_KINDS || kind in PUMP_MINTED_WAKE_KINDS);
+}
+
 /** One receipt, filed at two instants: the only variation left once the pump lost its in-flight reading. */
 type CaseReadings = Readonly<{
   shape: string;
@@ -197,10 +207,11 @@ type CaseReadings = Readonly<{
   /** The pump's classification of the shape: the consequence the fact owes her when nothing else speaks. */
   consequence: string | undefined;
   /**
-   * Whether the player's surface can show a turn opened on this fact - the shared reading (`presentation-lease.ts`), not a
-   * second copy of the pump's rule. A receipt cannot: `protocol/bridge-v1.schema.json#receipt` carries no event identity.
+   * Whether this fact may WAKE her - the pump's own mint, or one of the world's salient kinds (`SALIENT_WAKE_KINDS`), which
+   * is the shared reading and not a second copy of the pump's rule. A receipt is neither: its own kind wakes nobody, and the
+   * answer to an execution is its programme's settlement.
    */
-  presents: boolean;
+  wakes: boolean;
   /** The filing of this fact, and the same fact filed again a moment later: TIME must not change the answer. */
   filing: Filing;
   filedLater: Filing;
@@ -215,7 +226,7 @@ async function readEveryCase(): Promise<readonly CaseReadings[]> {
         executionId: entry.executionId,
         origin: entry.origin,
         consequence: FACT_TURN_CONSEQUENCE[entry.shape],
-        presents: presentationSourceOf(entry.fact) !== undefined,
+        wakes: wakes(entry.fact),
         filing: await filingOf(entry.fact),
         filedLater: await filingOf(entry.fact),
       }),
@@ -237,13 +248,12 @@ async function readEveryCase(): Promise<readonly CaseReadings[]> {
 function expectedFiling(reading: CaseReadings): Readonly<{ opened: number; reason: string }> | undefined {
   if (reading.consequence === "progress") return Object.freeze({ opened: 0, reason: NOT_OWED.progress });
   if (reading.consequence === "decision") {
-    // THE SURFACE IS PART OF THE ANSWER. A decision fact opens its turn only where the player's surface can show it; every
-    // receipt shape is one the surface has nowhere to put, so its filing is `no_surface_for` and the fact is carried into
-    // the next turn that can present. This asks the shared predicate rather than restating the pump's rule, so the two
-    // cannot drift (`presentation-lease.ts`).
-    return reading.presents
+    // THE WAKE IS PART OF THE ANSWER. A decision fact opens its turn only where its OWN KIND may wake her; no receipt shape
+    // is one of those, so its filing is `no_wake_kind` and the fact is carried into the next turn something else opens.
+    // This asks the shared declarations rather than restating the pump's rule, so the two cannot drift.
+    return reading.wakes
       ? Object.freeze({ opened: 1, reason: TURN_OPENING.worldFact })
-      : Object.freeze({ opened: 0, reason: NOT_OWED.noSurface });
+      : Object.freeze({ opened: 0, reason: NOT_OWED.noWakeKind });
   }
   // NOTHING IS FILED AGAINST ANOTHER OBJECT'S LIVENESS ANY MORE (`IN_FLIGHT_RECEIPT_PROGRESS_STATES` is empty by ruling),
   // and this gate does not assume it: a shape that came back would be UNCLASSIFIED here and red by name, rather than
@@ -301,7 +311,7 @@ export function receiptWithoutItsProgrammeGate(readings: readonly CaseReadings[]
       );
     // The step's own provenance, in the direction the window got wrong. A lone outcome must still be DELIVERED: filing it
     // as progress hides the only fact that says the execution happened, because progress is a state the next turn may state
-    // and a carried fact is one the next turn will state. `no_surface_for` is the second kind and the carry ticket proves
+    // and a carried fact is one the next turn will state. `no_wake_kind` is the second kind and the carry ticket proves
     // it; anything else on a standalone outcome is the token below.
     if (
       reading.consequence === "decision" &&
@@ -443,7 +453,7 @@ test("receipt_without_its_programme: the gate is red on the ordering the tree pr
       executionId: "exec_round62_tail",
       origin: PROGRAMME,
       consequence: FACT_TURN_CONSEQUENCE["receipt:succeeded"],
-      presents: false,
+      wakes: false,
       filing: { opened: 0, reason: NOT_OWED.progress },
       filedLater: { opened: 1, reason: TURN_OPENING.worldFact },
     },
@@ -469,7 +479,7 @@ test("receipt_without_its_programme: a lone outcome silenced while a programme r
       executionId: "exec_lone_action",
       origin: STANDALONE,
       consequence: FACT_TURN_CONSEQUENCE["receipt:partially_succeeded"],
-      presents: false,
+      wakes: false,
       filing: { opened: 0, reason: NOT_OWED.progress },
       filedLater: { opened: 0, reason: NOT_OWED.progress },
     },
@@ -510,7 +520,7 @@ test("unattributed_execution: an execution the journal could not attribute is na
 
   assert.equal(refused.kind, "not_owed", `a receipt has no surface to speak into (${refused.kind})`);
   assert.equal(
-    pump.turnAccount.notOwed[NOT_OWED.noSurface],
+    pump.turnAccount.notOwed[NOT_OWED.noWakeKind],
     1,
     "and the answer is the surface, not a suppression: an execution nobody can attribute is still an outcome she has not been told",
   );
@@ -553,7 +563,7 @@ test("receipt_without_its_programme: a receipt that states NOTHING is filed as a
 
   assert.equal(refused.kind, "not_owed", `a receipt with no provenance has no surface either (${refused.kind})`);
   assert.equal(
-    pump.turnAccount.notOwed[NOT_OWED.noSurface],
+    pump.turnAccount.notOwed[NOT_OWED.noWakeKind],
     1,
     "and it is carried rather than silenced: erring toward a carry cannot lose an outcome",
   );

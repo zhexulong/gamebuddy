@@ -21,15 +21,15 @@ import { MAX_BODY_PROGRAM_NODES } from "./protocol.js";
  * stated ground that 60 nodes could open up to 60 turns, which would make a batch WORSE than one tile per turn:
  * </p>
  * <ul>
- *   <li>60 node receipts, one flush ⇒ <b>0 turns</b>, answered `not_owed {no_surface_for {receipt:succeeded: 60}}`</li>
- *   <li>60 node receipts, one flush per receipt ⇒ <b>0 turns</b>, 60 × `no_surface_for`</li>
+ *   <li>60 node receipts, one flush ⇒ <b>0 turns</b>, answered `not_owed {no_wake_kind {receipt:succeeded: 60}}`</li>
+ *   <li>60 node receipts, one flush per receipt ⇒ <b>0 turns</b>, 60 × `no_wake_kind`</li>
  *   <li>60 node receipts + the programme's settlement ⇒ <b>1 turn</b>, and that batch's text states the nodes</li>
  *   <li>60 node receipts + a presentable milestone ⇒ <b>1 turn</b>, and that batch's text states the nodes</li>
  * </ul>
  * <p>
  * WHY IT IS ALREADY ZERO: `#opensTurn` is `#owesTurn && !restatement && (isDueFact || #canPresent)`, and
- * `presentationSourceOf` answers `undefined` for every `execution_receipt` - `protocol/bridge-v1.schema.json#receipt`
- * carries no event identity to present under (`presentation-lease.ts`). A terminal receipt therefore OWES a turn (it is
+ * a receipt's own kind raises no wake (`event-pump.ts#wakesHerByKind`): `protocol/bridge-v1.schema.json#receipt` carries no
+ * event identity, and `SALIENT_WAKE_KINDS` names no receipt. A terminal receipt therefore OWES a turn (it is
  * news, and `takeBatch` states it in the batch's model-facing text) and OPENS none.
  * </p>
  * <p>
@@ -43,7 +43,7 @@ import { MAX_BODY_PROGRAM_NODES } from "./protocol.js";
  * THE WAKE AFTER A PLAN IS ONE HOP. A settlement is presentable (`program_settled` is on the lease list), so it opens
  * its own turn in the flush that carries it and the node receipts travel in that batch - "the last node stopped" to
  * "she knows" is the settle hop, not a turn per node. A terminal receipt belonging to NO programme has no settlement to
- * wake her; it waits for the next presentable fact, whose population is `PRESENTATION_LEASE_KINDS` (the Mod's five
+ * wake her; it waits for the next waking fact, whose population is `SALIENT_WAKE_KINDS` (the Mod's five
  * clock marks a day, `ISalientEventFilter.AllowedMilestones`: 600, 1200, 1800, 2200, 2400, plus the day boundary, her
  * arrival, a native notice and any player word). The pump imposes NO bound on the TURN (60 node receipts with nothing
  * presentable open no turn, by measurement); the WAIT for one is bounded separately (`CARRY_HOLD_BOUND_MS`), and past it
@@ -156,7 +156,7 @@ test("a_batch_of_nodes_is_not_a_batch_of_turns: the cost is the settlement, neve
     const alone = await pump.flush(turns.sink);
     const turnsWithoutSettlement = pump.turnAccount.opened;
     const pendingAfterReceipts = pump.pendingCount;
-    const notOwedAfterReceipts = pump.turnAccount.notOwed[NOT_OWED.noSurface];
+    const notOwedAfterReceipts = pump.turnAccount.notOwed[NOT_OWED.noWakeKind];
 
     pump.enqueueFact(settledFact(nodes), FACT_PRODUCER.programSettlement);
     await pump.flush(turns.sink);

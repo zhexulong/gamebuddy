@@ -299,7 +299,7 @@ test("fact_flushed_then_discarded: a flush that produced no turn is not a flush"
       },
     },
     {
-      reason: NOT_OWED.noSurface,
+      reason: NOT_OWED.noWakeKind,
       drive: async (pump, sink) => {
         // A NODE'S TERMINAL RECEIPT: a decision by shape, and a shape the surface has nowhere to show - `receipt` carries no
         // event identity on the wire (`protocol/bridge-v1.schema.json`), so no projection can be attached to a turn opened on
@@ -489,27 +489,27 @@ test("progress_reported_as_a_fact: no trace shape opens a turn", async () => {
  *
  * Population: every presentation commit the loop reports through `noteDelivery`. Property: the account's `lost` names
  * every reason it was handed, so a bubble that was delivered and withheld is a number a reader can see rather than a
- * per-turn stderr line in a stream nobody reads back (`round64`: batch 6's bubble was delivered, `no_presentation_lease`,
+ * per-turn stderr line in a stream nobody reads back (`round64`: batch 6's bubble was delivered, `no_native_presenter`,
  * and the account said nothing).
  */
 test("delivered_text_never_arrived: a withheld bubble is named in the account", () => {
   const pump = new CompanionEventPump();
   pump.noteDelivery({ bubbles: 1, lost: { blank_text: 1 } });
-  pump.noteDelivery({ bubbles: 0, lost: { no_presentation_lease: 2 } });
+  pump.noteDelivery({ bubbles: 0, lost: { no_native_presenter: 2 } });
   const account = pump.turnAccount;
   assert.equal(account.delivery.bubbles, 1, "one bubble reached the player");
   assert.equal(account.delivery.lostTotal, 3, "and three parts did not");
   assert.deepEqual(
     account.delivery.lost,
-    { blank_text: 1, no_presentation_lease: 2 },
+    { blank_text: 1, no_native_presenter: 2 },
     "every reason the delivery layer reported is named, with its count",
   );
   const line = turnAccountLine(account);
   assert.match(line, /bubbles delivered 1/u, `the account line carries the bubble count: ${line}`);
   assert.match(
     line,
-    /lost 3 \{blank_text: 1, no_presentation_lease: 2\}/u,
-    `delivered_text_never_arrived:no_presentation_lease: the account line must name the loss and its reason: ${line}`,
+    /lost 3 \{blank_text: 1, no_native_presenter: 2\}/u,
+    `delivered_text_never_arrived:no_native_presenter: the account line must name the loss and its reason: ${line}`,
   );
   // FALSIFIER: a delivery that lost nothing says `0`, and the two readings are different statements rather than one
   // number that could mean either.

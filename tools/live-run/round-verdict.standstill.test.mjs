@@ -145,7 +145,7 @@ const bundle = () => ({
       nodeOutcomes: [{ nodeId: "n1", actionId: "plant_seed", state: "failed" }],
     },
   ],
-  presentation: { deliveryAccount: { parts: { produced: 5, suppressed: { no_presentation_lease: 2 } } } },
+  presentation: { deliveryAccount: { parts: { produced: 5, suppressed: { no_native_presenter: 2 } } } },
 });
 
 function writeRun({
@@ -238,7 +238,7 @@ test("every millisecond of the wall is in a bucket or in the named head and tail
       /intent_yield\s+1 of 2 delivered turn\(s\) carried a tool call \(50\.0%\) · 1 made no call/u,
       block,
     );
-    assert.match(block, /2 of 5 produced speeches dropped \(no_presentation_lease\)/u, block);
+    assert.match(block, /2 of 5 produced speeches dropped/u, block);
     assert.match(block, /1 of 2 programme\(s\) had no successful node \(plant_seed 0 of 1\)/u, block);
     // THE ACCOUNTING: 5.9 + 27.0 + 20.0 + 0.1 = 53.0 s of the 100.0 s wall, and the other 47.0 s is NAMED: the head
     // before the first body step (10.0 s) and the tail after the last settlement (37.0 s).
@@ -515,7 +515,7 @@ test(
     );
     assert.match(block, /272 node switch\(es\) \(161 ms each\)/u, block);
     assert.match(block, /51 of 57 programme\(s\) are shorter than one turn/u, block);
-    assert.match(block, /27 made no call · 21 of 91 produced speeches dropped \(no_presentation_lease\)/u, block);
+    assert.match(block, /27 made no call · 21 of 91 produced speeches dropped/u, block);
     assert.match(block, /plant_seed 0 of 22/u, block);
     assert.match(block, /55 aged reading\(s\) · auto_observe_on_stale 48 · refresh_attempts_spent 7/u, block);
     // THE VERDICT STILL FAILS THIS RUN, AND NOT ON ITS WALL: the compiler-inserted node `auto_walk_02` settled `pending`, so

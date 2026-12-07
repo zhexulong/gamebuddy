@@ -390,11 +390,11 @@ test("the run reports how often she spoke from its own pieces, not from a count 
 
 test("a run whose deliveries nobody could present says how many it lost and why", () => {
   // ROUND42'S OWN SHAPE, measured from `tools/_multiday_routine-round42-live-runner.log`: seventeen delivered records, of
-  // which three are `presented: 0` with `suppressed: {no_presentation_lease: 1}` - text produced, paid for, and thrown
+  // which three are `presented: 0` with `suppressed: {no_native_presenter: 1}` - text produced, paid for, and thrown
   // away. A cadence that counts only what reached the player reads those seventeen as fourteen quiet turns.
   const records = Array.from({ length: 17 }, (_, index) =>
     index % 5 === 4
-      ? { textParts: 1, presented: 0, suppressed: { no_presentation_lease: 1 }, bubbles: 0 }
+      ? { textParts: 1, presented: 0, suppressed: { no_native_presenter: 1 }, bubbles: 0 }
       : { textParts: 1, presented: 1, suppressed: {}, bubbles: 1 },
   );
   const account = summarizeDeliveryAccount({
@@ -406,11 +406,11 @@ test("a run whose deliveries nobody could present says how many it lost and why"
   assert.equal(account.bubbles.turns, 17);
   assert.equal(account.bubbles.spoke, 14);
   assert.equal(account.bubbles.lost, 3);
-  assert.deepEqual(account.bubbles.lostReasons, { no_presentation_lease: 3 });
+  assert.deepEqual(account.bubbles.lostReasons, { no_native_presenter: 3 });
   assert.equal(account.speech.lost, 3);
   assert.match(
     describeSpeechFrequency(account.speech),
-    /· turns 17 · spoke 14 · lost 3 \{no_presentation_lease: 3\}$/u,
+    /· turns 17 · spoke 14 · lost 3 \{no_native_presenter: 3\}$/u,
   );
   // A turn that carried nothing is neither one that spoke nor one that lost: the three populations are not a partition
   // of the turns, and saying so is what stops `spoke + lost === turns` from being believed.

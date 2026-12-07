@@ -9,39 +9,40 @@ import {
   NOT_OWED,
   type PendingBatch,
   PUMP_MINTED_WAKE_KINDS,
+  SALIENT_WAKE_KINDS,
   TURN_OPENING,
   type WorldFact,
 } from "./event-pump.js";
-import { PRESENTATION_LEASE_KINDS, presentationSourceOf } from "./presentation-lease.js";
 import { PROGRAM_SETTLED_DIGEST_SEMANTIC_KIND } from "./program-settlement-digest.js";
 
 /**
- * THE GATE: a turn opens only where the player's surface can show it, and every decision fact that cannot present is
- * CARRIED into the next turn that can.
+ * THE WAKE GATE: a turn opens only for a fact she may be woken FOR, and every decision fact that wakes nobody is CARRIED
+ * into the next turn that does.
  *
  * <p>
- * MEASURED 2026-11-17 (`round66`, final account): `turns opened 40 · bubbles delivered 30 · lost 12
- * {no_presentation_lease: 12}` for 17 world-changing actions, and every unadmitted turn's delivery record carried exactly
- * `["execution_receipt","snapshot"]` - a node's terminal receipt, with nothing in the window the surface was ever told
- * about. `lost 12` is twelve provider turns whose words nobody saw, paid for because the pump invited an answer it had no
- * surface to show.
+ * THE QUESTION THIS FILE ASKS CHANGED ON 2026-12-07, AND THAT IS THE POINT. It used to ask whether the player's surface
+ * could SHOW her answer: a fact off a seven-word presentation white-list opened no turn, and `round66` measured what the
+ * other half of that rule cost - `turns opened 40 · bubbles delivered 30 · lost 12
+ * {no_presentation_lease: 12}`. A turn that exists and speaks has to reach the player, so the surface question is gone;
+ * what survives is the question a provider turn must actually be paid for, and the pump owns it
+ * (`design/fact-authority.md` §3): is this fact one she may be WOKEN for - the world's own salient kind
+ * (`SALIENT_WAKE_KINDS`), the pump's own mint (`PUMP_MINTED_WAKE_KINDS`), or a world that declares it will not move
+ * (`heldWorldOf`)?
  * </p>
  * <p>
- * THE PROPERTY HAS TWO DIRECTIONS, asserted together because either alone can be satisfied by moving the defect:
+ * THE PROPERTY STILL HAS TWO DIRECTIONS, asserted together because either alone can be satisfied by moving the defect:
  * </p>
  * <ul>
- *   <li>OPENED ⇒ PRESENTABLE. Every batch this pump hands a sink carries a presentation source, so no turn exists whose
- *       answer the player cannot see - with ONE exception, declared and driven below: a fact that declares the world is
- *       waiting on it (`heldWorldOf`) opens its turn with no surface at all, because that turn's product is an action
- *       (`dismiss_modal`), not a line.</li>
- *   <li>NOT OPENED ⇒ CARRIED. Every decision fact the surface refused is still owed to her: the call answers
- *       `not_owed {no_surface_for {shape: n}}`, the ticket names the fact, `carriedInto` resolves to the batch that consumed
- *       it, and the fact is IN that batch - so she reads the outcome at the next turn that can be shown. 事件守恒.</li>
+ *   <li>OPENED ⇒ COUNTED. Every turn this pump hands a sink is counted under the opener that bought it, so the account and
+ *       the batch cannot disagree about why she was woken.</li>
+ *   <li>NOT OPENED ⇒ CARRIED. Every decision fact that wakes nobody is still owed to her: the call answers
+ *       `not_owed {no_wake_kind {shape: n}}`, the ticket names the fact, `carriedInto` resolves to the batch that consumed
+ *       it, and the fact is IN that batch - so she reads the outcome at the next turn that something else opens. 事件守恒.</li>
  * </ul>
  * <p>
  * THE POPULATION IS DERIVED FROM THE CLASSIFICATION. `FACT_TURN_CONSEQUENCE` is built from `EXECUTION_STATES`, the held and
- * wake tables and `SETTLED_PROGRAM_OUTCOMES`, so a receipt state, a wake kind or a settlement outcome added to any of those
- * appears here without this file changing. Every shape it calls `decision` can open a turn, so every one is driven; the
+ * wake tables and `SETTLED_PROGRAM_OUTCOMES`, and the wake half from `SALIENT_WAKE_KINDS` and `PUMP_MINTED_WAKE_KINDS`, so
+ * a receipt state, a wake kind or a settlement outcome added to any of those appears here without this file changing. The
  * failure names the member that drifted.
  * </p>
  */
@@ -60,8 +61,8 @@ function recorder(): Readonly<{ batches: PendingBatch[]; sink: Sink }> {
   };
 }
 
-/** A lease-kind world fact: the Mod's own HUD line, carrying the opaque identity the lease needs. */
-function presentableFact(kind: string, sourceEventId = `fact_${kind}`): WorldFact {
+/** One of the world's own salient kinds: the Mod's HUD line, a clock mark, a settlement. */
+function salientFact(kind: string, sourceEventId = `fact_${kind}`): WorldFact {
   return {
     source: "stardew_mod",
     kind: "world_fact",
@@ -76,13 +77,14 @@ function presentableFact(kind: string, sourceEventId = `fact_${kind}`): WorldFac
 }
 
 /**
- * A world fact the surface was never told about.
+ * A world fact whose kind wakes nobody.
  *
- * `modal_presented` is not chosen for convenience: `round66` published eight of them and the lease white-list does not name
- * it, so it is the measured shape of "the world said something and the player's chat was not part of it".
+ * `modal_presented` is not chosen for convenience: `round66` published eight of them and `SALIENT_WAKE_KINDS` does not
+ * name it, so it is the measured shape of "the world said something and nothing about it is worth a turn" - unless it also
+ * declares the world is waiting, which the case below drives.
  */
-function unpresentableWorldFact(): WorldFact {
-  return presentableFact("modal_presented");
+function wakelessWorldFact(): WorldFact {
+  return salientFact("modal_presented");
 }
 
 /**
@@ -106,7 +108,7 @@ function heldWorldFact(declaration: HeldWorldDeclaration): WorldFact {
   };
 }
 
-/** A node's terminal receipt, in the wire's own shape: `protocol/bridge-v1.schema.json#receipt` has no event identity. */
+/** A node's terminal receipt: its own kind wakes nobody, because the programme's settlement is the one answer it is owed. */
 function terminalReceipt(state: string): WorldFact {
   return {
     source: "stardew_mod",
@@ -185,18 +187,17 @@ function factOfShape(shape: string): WorldFact {
   if (shape.startsWith("semantic:")) return semanticEvent(shape.slice("semantic:".length));
   if (shape.startsWith("settled:")) return settlement(shape.slice("settled:".length));
   if (shape === "lifecycle") return lifecycleFact();
-  return unpresentableWorldFact();
+  return wakelessWorldFact();
 }
 
 /**
- * Every case this gate drives: one per `decision` shape, plus the PRESENTABLE end of the plain `world_fact` shape, plus every
- * declared Host/Mod wake.
+ * Every case this gate drives: one per `decision` shape, every world kind the pump lets wake her, and every wake the pump
+ * mints itself.
  *
- * `world_fact` is one shape for every world fact that is not the settlement digest, so it covers both ends of the surface
- * question and a sample of one end would let the other pass by absence. The presentable end is derived from the lease list
- * itself. The wake half is `PUMP_MINTED_WAKE_KINDS` - the `due` opener - and it is in this population because it is the ONE
- * declared exception to "only where the surface can present", so a wake that stopped opening its turn has to fail here by
- * name rather than quietly join the carried bucket.
+ * `world_fact` is one shape for every world fact that is not the settlement digest, so it covers both ends of the wake
+ * question and a sample of one end would let the other pass by absence. The waking end is derived from
+ * `SALIENT_WAKE_KINDS`; the pump-minted half is `PUMP_MINTED_WAKE_KINDS`, which is in this population because a wake that
+ * stopped opening its turn has to fail here by name rather than quietly join the carried bucket.
  */
 function decisionCases(): readonly Readonly<{ label: string; fact: WorldFact; wake: boolean }>[] {
   const shapes = Object.entries(FACT_TURN_CONSEQUENCE)
@@ -205,27 +206,26 @@ function decisionCases(): readonly Readonly<{ label: string; fact: WorldFact; wa
   const cases: Readonly<{ label: string; fact: WorldFact; wake: boolean }>[] = shapes.map((shape) =>
     Object.freeze({ label: shape, fact: factOfShape(shape), wake: false }),
   );
-  for (const kind of PRESENTATION_LEASE_KINDS)
+  for (const kind of Object.keys(SALIENT_WAKE_KINDS))
     if (kind !== PROGRAM_SETTLED_DIGEST_SEMANTIC_KIND)
-      cases.push(Object.freeze({ label: `world_fact:${kind}`, fact: presentableFact(kind), wake: false }));
+      cases.push(Object.freeze({ label: `world_fact:${kind}`, fact: salientFact(kind), wake: false }));
   for (const kind of Object.keys(PUMP_MINTED_WAKE_KINDS))
-    cases.push(Object.freeze({ label: `due:${kind}`, fact: presentableFact(kind), wake: true }));
+    cases.push(Object.freeze({ label: `due:${kind}`, fact: salientFact(kind), wake: true }));
   return Object.freeze(cases);
 }
 
-test("a_turn_is_opened_where_no_surface_can_present", async () => {
+test("a_turn_is_opened_where_a_fact_wakes_her", async () => {
   const cases = decisionCases();
   assert.ok(cases.length > 0, "consequences examined 0: the classification declares no decision shape");
   assert.ok(
-    PRESENTATION_LEASE_KINDS.length > 0,
-    "consequences examined 0: the lease list is empty, so nothing can present and this gate agrees with itself",
+    Object.keys(SALIENT_WAKE_KINDS).length > 0,
+    "consequences examined 0: no world kind may wake her, so this gate agrees with itself",
   );
 
-  const presentable: string[] = [];
+  const opened: string[] = [];
   const carried: string[] = [];
   const wakes: string[] = [];
   const held: string[] = [];
-  const openedWithoutSurface: string[] = [];
 
   for (const { label, fact, wake } of cases) {
     const pump = new CompanionEventPump();
@@ -234,22 +234,15 @@ test("a_turn_is_opened_where_no_surface_can_present", async () => {
     const flushed = await pump.flush(turns.sink);
 
     if (flushed.kind === "opened") {
-      const batch = turns.batches[0];
-      assert.notEqual(batch, undefined, `${label}: an opened turn must be a delivery`);
-      if (wake) {
-        // THE DECLARED EXCEPTION, ASSERTED. A wake is the turn that makes her look, so it must open - and the opener it is
-        // counted under has to say so, or the exception would be invisible in the account.
-        assert.equal(
-          pump.turnAccount.byReason[TURN_OPENING.due],
-          1,
-          `${label}: a wake that opens must be counted as the \`due\` opener`,
-        );
-        wakes.push(label);
-        continue;
-      }
-      const source = batch!.events.map((event) => presentationSourceOf(event)).find((id) => id !== undefined);
-      if (source === undefined) openedWithoutSurface.push(label);
-      else presentable.push(label);
+      assert.notEqual(turns.batches[0], undefined, `${label}: an opened turn must be a delivery`);
+      const expected = wake ? TURN_OPENING.due : TURN_OPENING.worldFact;
+      assert.equal(
+        pump.turnAccount.byReason[expected],
+        1,
+        `${label}: a turn that opens must be counted under the opener that bought it`,
+      );
+      if (wake) wakes.push(label);
+      else opened.push(label);
       continue;
     }
 
@@ -259,47 +252,38 @@ test("a_turn_is_opened_where_no_surface_can_present", async () => {
       `${label}: a fact either opens a turn or is answered not-owed (${flushed.kind})`,
     );
     assert.ok(flushed.kind === "not_owed");
-    assert.equal(flushed.reason, NOT_OWED.noSurface, `${label}: the answer names the surface, not a re-statement`);
+    assert.equal(flushed.reason, NOT_OWED.noWakeKind, `${label}: the answer names the wake, not a re-statement`);
     assert.equal(turns.batches.length, 0, `${label}: no batch is composed for a call that owes no turn`);
     const account = pump.turnAccount;
-    assert.equal(account.notOwed[NOT_OWED.noSurface], 1, `${label}: the refusal is counted once, under its own reason`);
+    assert.equal(account.notOwed[NOT_OWED.noWakeKind], 1, `${label}: the refusal is counted once, under its own reason`);
     assert.deepEqual(
-      account.noSurface,
+      account.noWakeKind,
       { [label === "world_fact" ? "world_fact:modal_presented" : label]: 1 },
-      `${label}: and the braces name the SHAPE the surface refused`,
+      `${label}: and the braces name the SHAPE whose kind wakes nobody`,
     );
     carried.push(label);
 
-    // THE CARRY IS PROVED BY ARRIVAL, not by the ticket's existence: the next turn that CAN present consumes the exact fact,
-    // exactly once, and the ticket resolves to that batch.
+    // THE CARRY IS PROVED BY ARRIVAL, not by the ticket's existence: the next turn some OTHER fact opens consumes the exact
+    // fact, exactly once, and the ticket resolves to that batch.
     const ticket = flushed.carry;
     assert.ok(ticket.facts.length > 0, `${label}: the answer must carry a ticket naming the fact it declined`);
     assert.equal(pump.carriedInto(ticket), undefined, `${label}: \`undefined\` is the state that says "not yet"`);
-    pump.enqueueFact(presentableFact("time_milestone"), FACT_PRODUCER.adapterIngress);
-    const opened = await pump.flush(turns.sink);
-    assert.equal(
-      opened.kind,
-      "opened",
-      `${label}: the next presentable fact must open the turn the carried fact waits for`,
-    );
+    pump.enqueueFact(salientFact("time_milestone"), FACT_PRODUCER.adapterIngress);
+    const next = await pump.flush(turns.sink);
+    assert.equal(next.kind, "opened", `${label}: the next waking fact must open the turn the carried fact waits for`);
     const batch = turns.batches.at(-1)!;
-    assert.equal(
-      pump.carriedInto(ticket),
-      batch.batchId,
-      `${label}: the ticket resolves to the batch that consumed it`,
-    );
+    assert.equal(pump.carriedInto(ticket), batch.batchId, `${label}: the ticket resolves to the batch that consumed it`);
     const declined = batch.facts.filter((entry) => entry.semanticKind !== "time_milestone");
     assert.equal(
       declined.length,
       1,
-      `${label}: the declined fact travels exactly once, in the batch that could present it`,
+      `${label}: the declined fact travels exactly once, in the batch that wakes her next`,
     );
     assert.equal(pump.turnAccount.carry.held, 0, `${label}: and nothing is left waiting`);
   }
 
-  // THE DECLARED EXCEPTION, DRIVEN RATHER THAN ASSUMED. A fact that declares the world is waiting on it opens its turn
-  // with NO presentation source, and every half of that is asserted: it opens, its batch really carries no lease (or the
-  // exception would be untested), and the account counts it under the declaration that bought it. `round76` is the run this
+  // THE WORLD-LOCK, DRIVEN RATHER THAN ASSUMED. A fact that declares the world is waiting on it opens its turn even though
+  // its own kind wakes nobody, and the account counts it under the declaration that bought it. `round76` is the run this
   // population is measured from: a `DialogueBox` with `isQuestion: true, blocksTimePass: true` and 610 seconds in which no
   // turn opened at all.
   for (const declaration of HELD_WORLD_DECLARATIONS) {
@@ -308,32 +292,23 @@ test("a_turn_is_opened_where_no_surface_can_present", async () => {
     pump.enqueueFact(heldWorldFact(declaration), FACT_PRODUCER.adapterIngress);
     const flushed = await pump.flush(turns.sink);
     const label = `held-world:${declaration}`;
-    if (flushed.kind !== "opened") {
-      openedWithoutSurface.push(`${label} (no turn at all: ${flushed.kind})`);
-      continue;
-    }
-    const batch = turns.batches[0];
-    assert.notEqual(batch, undefined, `${label}: an opened turn must be a delivery`);
-    if (batch!.events.some((event) => presentationSourceOf(event) !== undefined)) {
-      openedWithoutSurface.push(`${label} (it presented after all, so the exception proves nothing)`);
-      continue;
-    }
+    assert.equal(flushed.kind, "opened", `${label}: a world that has stopped must be answerable (${flushed.kind})`);
+    assert.notEqual(turns.batches[0], undefined, `${label}: an opened turn must be a delivery`);
     const account = pump.turnAccount;
-    if (account.heldWorld.byDeclaration[declaration] !== 1) {
-      openedWithoutSurface.push(
-        `${label} (not counted under its own declaration: ${JSON.stringify(account.heldWorld.byDeclaration)})`,
-      );
-      continue;
-    }
     assert.equal(
-      account.noSurface[`world_fact:modal_presented`],
+      account.heldWorld.byDeclaration[declaration],
+      1,
+      `${label}: and the turn is counted under its own declaration`,
+    );
+    assert.equal(
+      account.noWakeKind["world_fact:modal_presented"],
       undefined,
-      `${label}: a held world is not a surface refusal, whatever its shape is called`,
+      `${label}: a held world is not a wake refusal, whatever its shape is called`,
     );
     held.push(label);
   }
 
-  const tally = `consequences examined ${String(cases.length)} · presentable ${String(presentable.length)} · wake ${String(wakes.length)} · carried ${String(carried.length)} · held-world ${String(held.length)} · opened-without-a-surface ${String(openedWithoutSurface.length)}`;
+  const tally = `consequences examined ${String(cases.length)} · opened ${String(opened.length)} · wake ${String(wakes.length)} · carried ${String(carried.length)} · held-world ${String(held.length)}`;
   assert.equal(
     held.length,
     HELD_WORLD_DECLARATIONS.length,
@@ -342,15 +317,10 @@ test("a_turn_is_opened_where_no_surface_can_present", async () => {
   assert.equal(
     wakes.length,
     Object.keys(PUMP_MINTED_WAKE_KINDS).length,
-    `${tally}: a declared wake must open its turn - it is the look, not the line, and waiting for a surface is how a stall goes unanswered`,
+    `${tally}: a declared wake must open its turn - it is the look, not the line, and waiting is how a stall goes unanswered`,
   );
-  assert.ok(presentable.length > 0, `${tally}: no shape could present, so the opened half of this gate proves nothing`);
+  assert.ok(opened.length > 0, `${tally}: no salient kind opened a turn, so the opened half of this gate proves nothing`);
   assert.ok(carried.length > 0, `${tally}: no shape was carried, so the carried half of this gate proves nothing`);
-  assert.deepEqual(
-    openedWithoutSurface,
-    [],
-    `${tally}: these decision shapes opened a turn whose batch carries no presentation source, so her answer to them can only be text nobody is shown`,
-  );
 });
 
 test("a_carried_fact_is_consumed: the plan's settlement is the decision, and it carries the node terminal it answers", async () => {
@@ -361,21 +331,19 @@ test("a_carried_fact_is_consumed: the plan's settlement is the decision, and it 
   assert.equal(
     first.kind,
     "not_owed",
-    `a terminal receipt cannot present, so it owes no turn of its own (${first.kind})`,
+    `a node's terminal receipt buys no turn of its own - the settlement is the one answer (${first.kind})`,
   );
   assert.ok(first.kind === "not_owed");
-  assert.equal(first.reason, NOT_OWED.noSurface, "and the answer names the surface");
+  assert.equal(first.reason, NOT_OWED.noWakeKind, "and the answer names the wake its kind cannot raise");
   assert.equal(turns.batches.length, 0, "no batch is composed for a call that owes no turn");
-  assert.equal(pump.turnAccount.notOwed[NOT_OWED.noSurface], 1, "the refusal is counted");
+  assert.equal(pump.turnAccount.notOwed[NOT_OWED.noWakeKind], 1, "the refusal is counted");
   assert.deepEqual(
-    pump.turnAccount.noSurface,
+    pump.turnAccount.noWakeKind,
     { "receipt:succeeded": 1 },
-    "and the account names the shape the surface refused - the reading a fix has to move",
+    "and the account names the shape whose kind wakes nobody - the reading a fix has to move",
   );
 
-  // THE SETTLEMENT IS THE DECISION and it is presentable: the digest carries an opaque `sourceEventId` of its own
-  // (`program_settled_<programId>`, `program-settlement-digest.ts`), which is what makes the one answer to a plan a turn
-  // the player can see.
+  // THE SETTLEMENT IS THE DECISION and it is a salient wake kind: one answer per program, and the answer a plan is owed.
   pump.enqueueFact(settlement("refused"), FACT_PRODUCER.programSettlement);
   const second = await pump.flush(turns.sink);
   assert.equal(second.kind, "opened", `the settlement's answer must arrive (${second.kind})`);
@@ -385,11 +353,6 @@ test("a_carried_fact_is_consumed: the plan's settlement is the decision, and it 
     batch.facts.some((fact) => fact.kind === "execution_receipt"),
     "and that turn CARRIES it, so nothing decided is dropped",
   );
-  assert.equal(
-    batch.events.map((event) => presentationSourceOf(event)).find((id) => id !== undefined),
-    "program_settled_plan_1",
-    "the settlement's turn presents under the digest's own identity, so the player sees her answer to the plan",
-  );
   // ONCE. The windows were emptied by that batch, so the receipt cannot be delivered by a second turn.
   const third = await pump.flush(turns.sink);
   assert.equal(third.kind, "not_owed", `nothing is owed after the settlement's turn (${third.kind})`);
@@ -397,35 +360,35 @@ test("a_carried_fact_is_consumed: the plan's settlement is the decision, and it 
 });
 
 /**
- * THE FALSIFIER: the pump and the loop read ONE predicate, so a lease kind whose identity is not opaque cannot sneak a turn
- * through, and the same kind with an opaque one still opens its turn as today.
+ * THE RETIRED PREDICATE DOES NOT COME BACK.
  *
  * <p>
- * The injected violation this catches is the two-spellings defect: a pump that asked only `opensPresentationLease` would open
- * a turn for `{"kind":"time_milestone","sourceEventId":"day:1200"}` while `canonicalPresentationSource` refused it - a turn
- * whose words land nowhere, which is the exact `lost {no_presentation_lease}` count this unit removes.
+ * The old rule asked whether the fact's `sourceEventId` was an opaque token, because that token WAS the presentation
+ * lineage: a `world_fact` published with `{"kind":"time_milestone","sourceEventId":"day:1200"}` opened no turn, and its
+ * answer - if a turn had been opened for it - was text nobody ever saw (`round40` lost its answers to settled plans that
+ * way). The lineage is now the turn's own `batchId` (`companion-loop.ts#beginPlayerBatch`), so the fact's identity decides
+ * nothing: the same kind opens its turn whatever its provenance is spelled like.
+ * </p>
+ * <p>
+ * This is the falsifier for a regression that would re-open the silent-turn class: a pump that once more withheld a turn for
+ * a non-opaque fact identity would answer `not_owed` here.
  * </p>
  */
-test("the_surface_predicate_is_one_reading: a lease kind without an opaque identity opens no turn", async () => {
-  const malformed = new CompanionEventPump();
-  const rejected = recorder();
-  malformed.enqueueFact(presentableFact("time_milestone", "day:1200"), FACT_PRODUCER.adapterIngress);
-  const notOwed = await malformed.flush(rejected.sink);
-  assert.equal(
-    notOwed.kind,
-    "not_owed",
-    "a lease kind the lineage would refuse (`:` is not in `[A-Za-z0-9_-]{1,128}`) must not open a turn either",
-  );
-  assert.deepEqual(rejected.batches, [], "no turn was opened for it");
-
-  const wellFormed = new CompanionEventPump();
-  const opened = recorder();
-  wellFormed.enqueueFact(presentableFact("time_milestone"), FACT_PRODUCER.adapterIngress);
-  const turned = await wellFormed.flush(opened.sink);
-  assert.equal(turned.kind, "opened", `and the opaque spelling still opens its turn as today (${turned.kind})`);
-  assert.equal(
-    opened.batches[0]!.events.map((event) => presentationSourceOf(event)).find((id) => id !== undefined),
-    "fact_time_milestone",
-    "with the identity the surface presents under",
-  );
+test("the_retired_identity_test_does_not_withhold_a_turn: a salient kind opens whatever its provenance is spelled like", async () => {
+  for (const sourceEventId of ["day:1200", "fact_time_milestone", "a".repeat(160)]) {
+    const pump = new CompanionEventPump();
+    const turns = recorder();
+    pump.enqueueFact(salientFact("time_milestone", sourceEventId), FACT_PRODUCER.adapterIngress);
+    const flushed = await pump.flush(turns.sink);
+    assert.equal(
+      flushed.kind,
+      "opened",
+      `a salient kind must open its turn whatever its \`sourceEventId\` looks like (${sourceEventId.slice(0, 24)})`,
+    );
+    assert.equal(
+      pump.turnAccount.byReason[TURN_OPENING.worldFact],
+      1,
+      "and the opener is the world fact, not a lease this pump no longer keeps",
+    );
+  }
 });

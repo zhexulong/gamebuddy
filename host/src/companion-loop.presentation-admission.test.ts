@@ -1,40 +1,38 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { CompanionLoop, NO_PRESENTATION_LEASE } from "./companion-loop.js";
+import { CompanionLoop, NO_NATIVE_PRESENTER } from "./companion-loop.js";
 import {
   FACT_PRODUCER,
   FACT_TURN_CONSEQUENCE,
   HELD_WORLD_DECLARATIONS,
   type HeldWorldDeclaration,
   NOT_OWED,
+  SALIENT_WAKE_KINDS,
   type WorldFact,
 } from "./event-pump.js";
 import { HELD_WORLD_ZH } from "./fact-brief.js";
-import { PRESENTATION_LEASE_KINDS, presentationSourceOf } from "./presentation-lease.js";
 import { PROGRAM_SETTLED_DIGEST_SEMANTIC_KIND } from "./program-settlement-digest.js";
 
 /**
- * THE DELIVERY-SEAM HALF OF THE SURFACE GATE: a turn reaches the provider only when the player's surface can show its
- * answer, and the record says so.
+ * SPEECH SHE PRODUCED IS SPEECH THE PLAYER SAW.
  *
  * <p>
- * MEASURED 2026-11-17 (`round66`, final account): `turns opened 40 · bubbles delivered 30 · lost 12
- * {no_presentation_lease: 12}`. The old reading of this file was a biconditional on the turn - "text on a turn the surface
- * cannot show" and "a silence order on a turn it does admit" - and it could be satisfied by the statement alone, which is
- * what `round66` then did: every one of the twelve unadmitted turns was TOLD its words would not be shown, and it wrote them
- * anyway. A rule that says "you may not speak" is not a delivery; the answer had to move upstream, to whether the turn is
- * invited at all.
+ * MEASURED 2026-11-17 (`round66`): `turns opened 40 · bubbles delivered 30 · lost 12 {no_presentation_lease: 12}` - twelve
+ * turns were opened, paid for, and their words were thrown away because the fact that opened them was not on a
+ * presentation white-list. `2026-12-07` the owner retired that gate: a turn the pump legitimately opened and the model
+ * answered with player-facing text is DELIVERED, and the presentation lineage is bound to the turn's own `batchId`
+ * instead of to a token minted out of a fact.
  * </p>
  * <p>
- * So the property is now stated where the run measured it: for every decision shape the classification declares, the turn is
- * EITHER delivered and admitted (the bubble the player reads) OR not delivered at all (carried into the next turn that can
- * present, proved by `event-pump.turn-surface.test.ts`). There is no third state in which the provider is asked for words
- * nobody will see.
+ * So this file states the property at the seam where it was broken: for every decision shape the classification declares,
+ * the turn either REACHES THE PLAYER (one bubble, nothing withheld) or it is never opened at all - and when it is not
+ * opened the account says which shape raised no wake. There is no third state in which the provider is asked for words
+ * nobody will see, which is the state `round66` counted twelve times.
  * </p>
  * <p>
  * THE POPULATION IS DERIVED. The decision half is `FACT_TURN_CONSEQUENCE` (built from `EXECUTION_STATES`, the held and wake
- * tables and `SETTLED_PROGRAM_OUTCOMES`), and the admitted half is `PRESENTATION_LEASE_KINDS` - both the pump's and the
- * loop's own declarations, not copies.
+ * tables and `SETTLED_PROGRAM_OUTCOMES`), plus the world's own salient wake kinds (`SALIENT_WAKE_KINDS`), plus the player's
+ * word - not a list written here.
  * </p>
  */
 
@@ -93,26 +91,41 @@ function speakingSession(received: string[]) {
 /**
  * One flush of the real loop: what the model read, and the loop's own delivery record when a turn was delivered at all.
  *
- * `delivered: false` is a STATE, not a failure: the pump answered `not_owed` and the fact waits for a turn that can present.
+ * `delivered: false` is a STATE, not a failure: the pump answered `not_owed` because the fact's own kind raises no wake,
+ * and the fact waits for a turn that something else opens.
  */
 type FlushReading = Readonly<{
   delivered: boolean;
   text: string;
-  admitted: boolean;
   toldCannotSpeak: boolean;
   bubbles: number;
   withheld: string | undefined;
   carried: readonly string[];
-  noSurfaceShapes: Readonly<Record<string, number>>;
+  noWakeKindShapes: Readonly<Record<string, number>>;
 }>;
 
-async function flushOf(fact: WorldFact | undefined, playerSource: string | undefined): Promise<FlushReading> {
+/**
+ * The loop as the Game composition builds it, or as a reduced adapter does.
+ *
+ * `presenter: false` is the composition that never installs a Game presentation surface - the one case where a turn the
+ * pump legitimately opened still has nowhere to put its bubble.
+ */
+function loopOf(received: string[], options: Readonly<{ presenter: boolean }>) {
+  return new CompanionLoop(
+    speakingSession(received) as never,
+    options.presenter
+      ? { beginPlayerBatch() {}, endBatch() {}, async presentNativeAssistantContent() {} }
+      : { beginPlayerBatch() {}, endBatch() {} },
+  );
+}
+
+async function flushOf(
+  fact: WorldFact | undefined,
+  playerSource: string | undefined,
+  presenter = true,
+): Promise<FlushReading> {
   const received: string[] = [];
-  const loop = new CompanionLoop(speakingSession(received) as never, {
-    beginPlayerBatch() {},
-    endBatch() {},
-    async presentNativeAssistantContent() {},
-  });
+  const loop = loopOf(received, { presenter });
   const stderrWrite = process.stderr.write;
   let printed = "";
   process.stderr.write = ((chunk: string | Uint8Array) => {
@@ -136,7 +149,7 @@ async function flushOf(fact: WorldFact | undefined, playerSource: string | undef
   } finally {
     process.stderr.write = stderrWrite;
   }
-  const noSurfaceShapes = { ...loop.pump.turnAccount.noSurface };
+  const noWakeKindShapes = { ...loop.pump.turnAccount.noWakeKind };
   const line = printed.split("\n").find((entry) => entry.startsWith("NATIVE_COMPANION_TURN_DELIVERY "));
   if (line === undefined) {
     assert.deepEqual(
@@ -147,31 +160,28 @@ async function flushOf(fact: WorldFact | undefined, playerSource: string | undef
     return Object.freeze({
       delivered: false,
       text: "",
-      admitted: false,
       toldCannotSpeak: false,
       bubbles: 0,
       withheld: undefined,
       carried: [],
-      noSurfaceShapes,
+      noWakeKindShapes,
     });
   }
-  const record = JSON.parse(line.slice("NATIVE_COMPANION_TURN_DELIVERY ".length)) as {
-    bubbles: number;
-    withheld?: string;
-    lease: { admitted: boolean };
-    carried: readonly string[];
-  };
+  const record = JSON.parse(line.slice("NATIVE_COMPANION_TURN_DELIVERY ".length)) as Record<string, unknown>;
+  // THE RETIRED VOCABULARY MUST NOT COME BACK. The record used to carry `lease:{admitted}`: whether the fact that opened
+  // the turn was on a presentation white-list. That decision no longer exists, and a field that can only ever be `true` is
+  // the decoration this unit deleted.
+  assert.equal("lease" in record, false, "the turn-delivery record no longer reports a presentation lease");
   assert.equal(received.length, 1, `a delivered turn reaches the model exactly once, got ${String(received.length)}`);
   const text = received[0] ?? "";
   return Object.freeze({
     delivered: true,
     text,
-    admitted: record.lease.admitted,
     toldCannotSpeak: text.includes("<speech-surface>"),
-    bubbles: record.bubbles,
-    withheld: record.withheld,
-    carried: record.carried,
-    noSurfaceShapes,
+    bubbles: record.bubbles as number,
+    withheld: record.withheld as string | undefined,
+    carried: record.carried as readonly string[],
+    noWakeKindShapes,
   });
 }
 
@@ -283,74 +293,59 @@ function factOfShape(shape: string): WorldFact {
   return worldFactOf("modal_presented");
 }
 
-/** One case per decision shape, plus the presentable end of the plain `world_fact` shape (see the pump-side gate). */
+/** One case per decision shape, plus every world kind the pump lets wake her (see the pump-side gate). */
 function decisionCases(): readonly Readonly<{ label: string; fact: WorldFact }>[] {
   const shapes = Object.entries(FACT_TURN_CONSEQUENCE)
     .filter(([, consequence]) => consequence === "decision")
     .map(([shape]) => shape);
   const cases = shapes.map((shape) => Object.freeze({ label: shape, fact: factOfShape(shape) }));
-  for (const kind of PRESENTATION_LEASE_KINDS)
+  for (const kind of Object.keys(SALIENT_WAKE_KINDS))
     if (kind !== PROGRAM_SETTLED_DIGEST_SEMANTIC_KIND)
       cases.push(Object.freeze({ label: `world_fact:${kind}`, fact: worldFactOf(kind) }));
   return Object.freeze(cases);
 }
 
-test("a_turn_is_delivered_only_where_its_text_can_be_shown", async () => {
+test("every_decision_shape_either_reaches_the_player_or_is_carried", async () => {
   const cases = decisionCases();
   assert.ok(cases.length > 0, "turns examined 0: the classification declares no decision shape");
-  assert.ok(PRESENTATION_LEASE_KINDS.length > 0, "turns examined 0: the lease list is empty");
+  assert.ok(Object.keys(SALIENT_WAKE_KINDS).length > 0, "turns examined 0: no world kind may wake her");
 
   const delivered: string[] = [];
   const carried: string[] = [];
   const violations: string[] = [];
 
-  // The player's own words are the other admission, and they are not a fact kind at all: their lease comes from the ingress
-  // (`HostService.acceptPlayerInput` refuses a non-opaque `sourceEventId`).
+  // The player's own words are the other opener, and they are not a fact kind at all.
   for (const { label, fact } of [
     ...cases,
     Object.freeze({ label: "player_input", fact: undefined as WorldFact | undefined }),
   ]) {
     const reading = await flushOf(fact, fact === undefined ? "player_source_gate" : undefined);
     if (!reading.delivered) {
-      const shapes = Object.keys(reading.noSurfaceShapes);
-      if (!reading.admitted && fact !== undefined) carried.push(`${label} {${shapes.join(", ")}}`);
+      const shapes = Object.keys(reading.noWakeKindShapes);
+      if (fact !== undefined && shapes.length > 0) carried.push(`${label} {${shapes.join(", ")}}`);
       else violations.push(`${label}: no turn, and nothing was accounted for`);
       continue;
     }
     delivered.push(label);
-    if (!reading.admitted)
-      violations.push(`${label}: delivered with no lease (carried ${JSON.stringify(reading.carried)})`);
     if (reading.toldCannotSpeak) violations.push(`${label}: told its words would not be shown`);
     if (reading.bubbles !== 1) violations.push(`${label}: committed ${String(reading.bubbles)} bubbles`);
-    if (reading.withheld !== undefined) violations.push(`${label}: withheld ${reading.withheld}`);
+    if (reading.withheld !== undefined)
+      violations.push(`${label}: withheld ${reading.withheld} (carried ${JSON.stringify(reading.carried)})`);
   }
 
-  const tally = `turns examined ${String(cases.length + 1)} · delivered-and-admitted ${String(delivered.length)} · carried ${String(carried.length)} · violations ${String(violations.length)}`;
-  assert.ok(delivered.length > 0, `${tally}: no case reached the model, so the admitted half proves nothing`);
-  assert.ok(carried.length > 0, `${tally}: no case was carried, so the refused half proves nothing`);
+  const tally = `turns examined ${String(cases.length + 1)} · delivered ${String(delivered.length)} · carried ${String(carried.length)} · violations ${String(violations.length)}`;
+  assert.ok(delivered.length > 0, `${tally}: no case reached the model, so the delivered half proves nothing`);
+  assert.ok(carried.length > 0, `${tally}: no case was carried, so the carried half proves nothing`);
   assert.deepEqual(
     violations,
     [],
-    `${tally}: these turns asked the provider for words the player's surface cannot show`,
+    `${tally}: these turns asked the provider for words nobody was ever shown`,
   );
 });
 
-/**
- * THE HONEST STATEMENT IS KEPT, and this is the shape that still needs it: a turn with no lease at all still exists for the
- * one ingress that bypasses the pump's surface rule - a player input enqueued without an opaque `eventId`, which no
- * production path does (`HostService.acceptPlayerInput` refuses it) but a direct caller can.
- *
- * `speechSurfaceStatement` stays for exactly that turn: the model is told the truth about its own surface instead of being
- * left to narrate into a void. It is not the fix for `round66` - the fix is that such a turn is almost never created - and
- * removing the statement would make an unadmitted turn SILENT about its own condition.
- */
 test("unleased_turns_do_not_inject_speech_surface_block_outside_authority", async () => {
   const received: string[] = [];
-  const loop = new CompanionLoop(speakingSession(received) as never, {
-    beginPlayerBatch() {},
-    endBatch() {},
-    async presentNativeAssistantContent() {},
-  });
+  const loop = loopOf(received, { presenter: true });
   loop.pump.enqueuePlayerInput({
     source: "player_text",
     inputId: "input_without_source",
@@ -362,7 +357,7 @@ test("unleased_turns_do_not_inject_speech_surface_block_outside_authority", asyn
   assert.equal(
     received.length,
     1,
-    "a person's word still opens a turn: it is not a fact and no surface rule holds it back",
+    "a person's word still opens a turn: it is not a fact and no wake rule holds it back",
   );
   assert.equal(
     (received[0] ?? "").includes("<speech-surface>"),
@@ -372,63 +367,66 @@ test("unleased_turns_do_not_inject_speech_surface_block_outside_authority", asyn
 });
 
 /**
- * THE FALSIFIER: the same case with the surface able to present. One opaque identity is the whole difference, so the gate
- * above is reading the surface rather than a constant this file also wrote.
+ * THE FALSIFIER: a kind the world may wake her for reaches the player, and a shape that raises no wake is the one that does
+ * not. The difference is the KIND, so this reads the pump rather than a constant this file also wrote.
  */
-test("the_same_fact_with_an_opaque_identity_is_delivered_and_admitted", async () => {
+test("a_salient_fact_reaches_the_player_and_a_wakeless_receipt_is_carried", async () => {
   const reading = await flushOf(worldFactOf("time_milestone"), undefined);
-  assert.equal(reading.delivered, true, "a lease kind with an opaque `sourceEventId` opens its turn as today");
-  assert.equal(reading.admitted, true, "and the surface admits it, so her bubble reaches the player");
-  assert.equal(reading.toldCannotSpeak, false, "and it is never told to be quiet");
-  assert.deepEqual(reading.noSurfaceShapes, {}, "and nothing was refused for want of a surface");
+  assert.equal(reading.delivered, true, "a salient world kind opens its turn");
+  assert.equal(reading.bubbles, 1, "and her answer is one bubble the player reads");
+  assert.equal(reading.withheld, undefined, "nothing about that turn is withheld");
+  assert.deepEqual(reading.noWakeKindShapes, {}, "and nothing was refused");
 
   const refused = await flushOf(receiptOf("succeeded"), undefined);
-  assert.equal(refused.delivered, false, "the same pump, a fact whose shape has no surface, opens no turn");
-  assert.deepEqual(refused.noSurfaceShapes, { "receipt:succeeded": 1 }, "and the account says which shape and why");
-  assert.equal(presentationSourceOf(receiptOf("succeeded")), undefined, "a receipt has no identity to present under");
-  assert.equal(NOT_OWED.noSurface, "no_surface_for", "the reason this test reads is the one the account prints");
+  assert.equal(refused.delivered, false, "a programme node's receipt buys no turn of its own");
+  assert.deepEqual(refused.noWakeKindShapes, { "receipt:succeeded": 1 }, "and the account says which shape and why");
+  assert.equal(NOT_OWED.noWakeKind, "no_wake_kind", "the reason this test reads is the one the account prints");
 });
 
 /**
- * THE DECLARED EXCEPTION, MEASURED: THE ONE TURN THAT IS DELIVERED WITH NO LEASE.
+ * THE COMPOSITION THAT INSTALLED NO PRESENTER: the one turn that still ends with a named bubble nobody saw.
  *
  * <p>
- * `9be6af14` removed the turns whose only product could be words nobody sees, and the gate above states it as a
- * biconditional. A menu that has stopped the clock is the opposite product: the turn exists to be ANSWERED, by
- * `dismiss_modal` or `answer_dialogue`, and the words are what the same turn is told not to rely on
- * (`speechSurfaceStatement`). So this is not the `round66` defect returning - that was a turn whose ONLY content was an
- * outcome, which had nothing to do with the world standing still.
- * </p>
- *
- * <p>
- * AND THE COST IS COUNTED RATHER THAN WAIVED. If she speaks anyway, the bubble is withheld as
- * `no_presentation_lease` - the delivery layer's own reason, printed on the account - so the exception cannot become a
- * silent leak of provider turns. What it buys is the 610 seconds `round76` spent with a `DialogueBox` on the screen and
- * no turn at all: every declaration is driven, so a declaration added to `HELD_WORLD_DECLARATIONS` is covered here without
- * this file changing.
+ * A PRODUCTION Game composition installs one before ingress opens, so this is the reduced-adapter case - and it is the
+ * only remaining population of the loop's own withheld name, which is why it is driven here
+ * (`native-companion-turn-delivery.test.ts` names this suite as the one that covers it).
  * </p>
  */
-test("a_held_world_is_answered_even_though_its_words_cannot_be_shown", async () => {
+test("a_turn_with_no_presenter_names_itself", async () => {
+  const reading = await flushOf(worldFactOf("time_milestone"), undefined, false);
+  assert.equal(reading.delivered, true, "the turn still exists: the model was asked and it answered");
+  assert.equal(reading.bubbles, 0, "and no bubble was committed, because there was nowhere to commit one");
+  assert.equal(reading.withheld, NO_NATIVE_PRESENTER, "the turn names the missing presenter instead of reading as silence");
+});
+
+/**
+ * THE HELD WORLD, MEASURED: a menu that stopped the clock opens its turn, states what is blocking, and - unlike before
+ * 2026-12-07 - its words are DELIVERED rather than withheld for want of a lease.
+ *
+ * <p>
+ * `round76` spent 610 seconds with a `DialogueBox` on the screen and no turn at all; the exception that fixed it then had
+ * to pay for the turn's words with `no_presentation_lease`, so the answer to a menu the player was staring at was text
+ * nobody saw. Every declaration is driven, so a declaration added to `HELD_WORLD_DECLARATIONS` is covered here without this
+ * file changing.
+ * </p>
+ */
+test("a_held_world_is_answered_and_its_words_reach_the_player", async () => {
   assert.ok(HELD_WORLD_DECLARATIONS.length > 0, "declarations examined 0: nothing can hold a world");
   const delivered: string[] = [];
   const findings: string[] = [];
   for (const declaration of HELD_WORLD_DECLARATIONS) {
     const reading = await flushOf(heldFact(declaration), undefined);
     if (!reading.delivered) {
-      findings.push(
-        `${declaration}: a held world opened no turn at all, which is the defect this exception exists for`,
-      );
+      findings.push(`${declaration}: a held world opened no turn at all, which is the defect this exception exists for`);
       continue;
     }
     delivered.push(declaration);
-    if (reading.admitted)
-      findings.push(`${declaration}: the surface admitted it, so this is no longer the declared exception`);
     if (reading.toldCannotSpeak)
       findings.push(`${declaration}: unauthorized <speech-surface> injection appeared in delivered turn`);
-    if (reading.bubbles !== 0)
-      findings.push(`${declaration}: committed ${String(reading.bubbles)} bubbles nobody can read`);
-    if (reading.withheld !== NO_PRESENTATION_LEASE)
-      findings.push(`${declaration}: the withheld bubble is filed as ${String(reading.withheld)} instead of by name`);
+    if (reading.bubbles !== 1)
+      findings.push(`${declaration}: committed ${String(reading.bubbles)} bubbles for text the model produced`);
+    if (reading.withheld !== undefined)
+      findings.push(`${declaration}: the bubble is withheld as ${reading.withheld}`);
     if (!reading.text.includes(HELD_WORLD_ZH[declaration]))
       findings.push(`${declaration}: the turn does not state what is blocking in the words the prompt has for it`);
     if (!reading.text.includes("DialogueBox"))

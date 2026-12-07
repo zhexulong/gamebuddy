@@ -11,13 +11,14 @@ import {
   type HeldWorldDeclaration,
   NOT_OWED,
   type PendingBatch,
+  PUMP_MINTED_WAKE_KINDS,
+  SALIENT_WAKE_KINDS,
   factShapeName,
   factTurnConsequence,
   heldWorldOf,
   type WorldFact,
 } from "./event-pump.js";
 import { HELD_WORLD_ZH } from "./fact-brief.js";
-import { presentationSourceOf } from "./presentation-lease.js";
 import type { InFlightProgrammeReading } from "./program-status-wait.js";
 import { ROOT } from "./wire-declaration.test-support.js";
 
@@ -28,11 +29,12 @@ import { ROOT } from "./wire-declaration.test-support.js";
  * MEASURED 2026-11-18 (`round76`, ten minutes): she warped into town, a `DialogueBox` mounted at a door with
  * `{"isQuestion":true,"blocksTimePass":true,"responseKeys":["Yes","No"]}`, and the only facts for **610 seconds** were three
  * clock marks. The account's own last line is the defect written out:
- * `not owed 121 {… no_surface_for: 95 {receipt:succeeded: 44, world_fact:modal_presented: 37,
+ * `not owed 121 {… no_wake_kind: 95 {receipt:succeeded: 44, world_fact:modal_presented: 37,
  * world_fact:npc_dialogue_presented: 9, world_fact:modal_dismissed: 5}, plan_still_running: 14}` and
  * `carried 132 · consumed 80 · lost 52 {world_fact:modal_presented: 16, world_fact:npc_dialogue_presented: 16,
  * world_fact:modal_dismissed: 16, semantic:snapshot_changed: 2, world_fact:time_milestone: 2}`. The world said it was
- * blocked, the pump answered "no surface can show her reply", and the carry bound then threw the statement away by name.
+ * blocked, the pump answered that nothing could be shown of her reply, and the carry bound then threw the statement away by
+ * name.
  * </p>
  *
  * <p>
@@ -43,9 +45,9 @@ import { ROOT } from "./wire-declaration.test-support.js";
  *   <li>A KIND THAT DECLARES A HOLD OPENS ITS TURN - with nothing in flight, and again while her own plan still has nodes,
  *       because a stopped clock is the one answer a running plan cannot produce (`#waitsForThePlanToAnswer`). The batch's
  *       model-facing text states the block in that fact's own words.</li>
- *   <li>A KIND THAT DECLARES NOTHING IS NOT LOST SILENTLY. It either opens (a lease kind, a wake) or it is answered
- *       `no_surface_for` and, past `CARRY_HOLD_BOUND_MS`, counted in `carried`'s `lost` braces under a name that carries
- *       the kind. `lost 52` with no name would be the loss this gate exists to prevent.</li>
+ *   <li>A KIND THAT DECLARES NOTHING IS NOT LOST SILENTLY. It either opens (a world kind the pump may be woken for, a
+ *       pump-minted wake) or it is answered `no_wake_kind` and, past `CARRY_HOLD_BOUND_MS`, counted in `carried`'s `lost`
+ *       braces under a name that carries the kind. `lost 52` with no name would be the loss this gate exists to prevent.</li>
  * </ul>
  *
  * <p>
@@ -230,8 +232,8 @@ test("a_blocked_world_is_not_a_missing_surface: a kind that holds the world open
           `${label}: the turn is not counted under its own declaration ` +
             `(${JSON.stringify(account.heldWorld.byDeclaration)})`,
         );
-      if (account.noSurface[label] !== undefined)
-        findings.push(`${label}: a held world was filed as \`no_surface_for\`, which is the defect this gate is for`);
+      if (account.noWakeKind[label] !== undefined)
+        findings.push(`${label}: a held world was filed as \`no_wake_kind\`, which is the defect this gate is for`);
       const text = turns.batches[0]?.text ?? "";
       // IN THE FACT'S OWN WORDS: whatever the Mod published as prose or as the engine's own type name has to reach the
       // model, or the turn exists and nobody knows what is blocking.
@@ -265,29 +267,34 @@ test("a_blocked_world_is_not_a_missing_surface: a kind that holds the world open
     pump.enqueueFact(fact, FACT_PRODUCER.adapterIngress);
     const outcome = await pump.flush(turns);
     if (outcome.kind === "opened") {
-      // It opened. That is allowed only where a surface or a wake bought the turn - a fact that can present is not this
-      // direction's population, and a fact that cannot present and is not held has bought a turn for text nobody sees.
-      if (presentationSourceOf(fact) === undefined)
-        findings.push(`${label}: opened a turn with no surface and no declaration to justify it`);
+      // It opened. That is allowed only where a wake kind or a pump mint bought the turn - a fact whose own kind wakes
+      // nobody and that declared nothing has bought a turn nothing asked for.
+      const kind = fact.semanticKind;
+      const wakesByItself =
+        fact.kind === "world_fact" &&
+        kind !== undefined &&
+        (kind in SALIENT_WAKE_KINDS || kind in PUMP_MINTED_WAKE_KINDS);
+      if (!wakesByItself)
+        findings.push(`${label}: opened a turn with no waking kind and no declaration to justify it`);
       continue;
     }
     assert.equal(outcome.kind, "not_owed", `${label}: a fact either opens a turn or is answered not-owed`);
     if (outcome.kind !== "not_owed") continue;
     if (factTurnConsequence(fact) !== "decision") {
       // A PROGRESS fact is standing state inside work already answered: it opens no turn, it is not lost news, and its
-      // answer is its own class rather than the surface. This direction of the gate is about DECISIONS that could not be
-      // shown, so a declared trace is counted and passed over by name (`progress`).
+      // answer is its own class rather than the wake question. This direction of the gate is about DECISIONS that woke
+      // nobody, so a declared trace is counted and passed over by name (`progress`).
       assert.notEqual(
         outcome.reason,
-        NOT_OWED.noSurface,
-        `${label}: a declared ${factTurnConsequence(fact)} fact is not a surface refusal`,
+        NOT_OWED.noWakeKind,
+        `${label}: a declared ${factTurnConsequence(fact)} fact is not a wake refusal`,
       );
       continue;
     }
     assert.equal(
       outcome.reason,
-      NOT_OWED.noSurface,
-      `${label}: the refusal must name the surface rather than a re-statement (${outcome.reason})`,
+      NOT_OWED.noWakeKind,
+      `${label}: the refusal must name the wake rather than a re-statement (${outcome.reason})`,
     );
     // THE LOSS HAS TO NAME SOMETHING AN OPERATOR CAN ACT ON. Past the bound the fact leaves its window, and the account's
     // `lost` braces are the only place a run records that it went away.
@@ -317,7 +324,7 @@ test("a_blocked_world_is_not_a_missing_surface: a kind that holds the world open
  * <p>
  * `modal_presented` is the kind `round76` lost sixteen of, and everything this gate asserts about it comes from what its
  * PAYLOAD says. So a menu that neither stops the clock nor asks a question is not a blocked world: it opens no turn, it is
- * answered `no_surface_for`, and its loss is named. A pump that recognised the two kind names instead would open a turn
+ * answered `no_wake_kind`, and its loss is named. A pump that recognised the two kind names instead would open a turn
  * here - the shape `dismiss_modal` exists for but a ShippingMenu settlement is not.
  * </p>
  */

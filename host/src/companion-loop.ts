@@ -31,24 +31,23 @@ import {
   readAssistantMessageFacts,
   type TurnWithheldReason,
 } from "./native-companion-content.js";
-import { isOpaqueSource, presentationSourceOf } from "./presentation-lease.js";
 import { RUN_SPAN_NAMES, type RunTrace, type RunTraceSpanHandle } from "./run-trace.js";
 
 export type NativeGameCompanionContent = Readonly<{
+  /**
+   * The turn this text belongs to: the pump's own per-batch identity (`PendingBatch.batchId`).
+   *
+   * <p>
+   * THE FIELD IS NAMED FOR THE WIRE, NOT FOR ITS AUTHORITY. The Game presentation protocol carries it under this name
+   * (`companion-presentation-protocol.ts`), and `GameTurnLineageTracker` binds the presentation lineage to exactly this
+   * value - the turn's own id, minted once per batch, so two turns can never present under one identity and no turn can
+   * present under another's. What it is NOT is a token minted out of a fact: a fact's identity said nothing about whether
+   * the player's surface could show a reply, and the answer it gave was silence.
+   * </p>
+   */
   sourceEventId: string;
   text: string;
 }>;
-
-/**
- * The text no projection ever saw, because this turn carried no presentation source.
- *
- * <p>
- * A world fact opens a presentation lease only when the fact is one of the salient kinds (`opensPresentationLease`), so a
- * turn opened by any other fact is answered with no projection attached at all. It is declared here rather than in the
- * projection's own enum because the projection can never produce it, and a member no code path sets is decoration.
- * </p>
- */
-export const NO_PRESENTATION_LEASE = "no_presentation_lease" as const;
 
 /**
  * The name a line swallowed by an expression-only call is accounted under, carrying the opener that allowed it.
@@ -68,19 +67,29 @@ export function silentTerminatorReason(opener: TurnOpening): SilentTerminatorSup
   return `${SILENT_TERMINATOR}:${opener}`;
 }
 
+/**
+ * The name a turn is accounted under when this composition installed no Game presenter at all.
+ *
+ * <p>
+ * A PRODUCTION Game composition installs one before ingress opens (`attachNativeGameContentPresenter`), so this is the
+ * reduced-adapter case: the loop saw the text and there was nowhere to hand it. It is declared here rather than in the
+ * projection's own enum because the projection can never produce it - it is absent precisely when there is no projection.
+ * </p>
+ */
+export const NO_NATIVE_PRESENTER = "no_native_presenter" as const;
+
+export type NoNativePresenter = typeof NO_NATIVE_PRESENTER;
+
 export type CompanionTurnPartSuppression =
   | NativeCompanionPartSuppression
-  | typeof NO_PRESENTATION_LEASE
+  | NoNativePresenter
   | SilentTerminatorSuppression;
 
 /**
  * Every name a turn's bubble can be withheld under, as this loop can see them: the projection's closed list plus the two
- * causes only this layer knows - a turn that carried no presentation lease, and a line the expression terminator swallowed.
+ * causes only this layer knows - no presenter installed at all, and a line the expression terminator swallowed.
  */
-export type CompanionTurnWithheldReason =
-  | TurnWithheldReason
-  | typeof NO_PRESENTATION_LEASE
-  | SilentTerminatorSuppression;
+export type CompanionTurnWithheldReason = TurnWithheldReason | NoNativePresenter | SilentTerminatorSuppression;
 
 /**
  * What one turn's bubble did, as this loop answers it: the bubble it handed over, or the named reason there was none.
@@ -114,12 +123,16 @@ export type NativeGameContentPresenter = (content: NativeGameCompanionContent) =
 
 export interface CompanionTurnObserver {
   /**
-   * Runs only around an actual Pi-consumed batch. `sourceEventId` is the
-   * deterministic authenticated cause: the final player source when present,
-   * otherwise the final non-held adapter world trigger—never a queue id or
-   * generated batch id.
+   * Runs only around an actual Pi-consumed batch, and opens that turn's presentation lineage.
+   *
+   * <p>
+   * `batchId` is the pump's own per-turn identity, and it is the ONLY thing the lineage is bound to: every turn that Pi
+   * consumed may present, and a turn that never was consumed cannot present under a neighbour's id. A turn's CAUSE
+   * (`sourceEventId` in the live-evidence records) is a different fact and is not asked for here - it is attested where it
+   * is read, not used to decide whether the player may see an answer.
+   * </p>
    */
-  beginPlayerBatch(sourceEventId: string, batchId: string | undefined): void;
+  beginPlayerBatch(batchId: string): void;
   endBatch(batchId: string | undefined): void;
   /**
    * Receives final ordinary assistant content only for the currently Pi-consumed
@@ -222,7 +235,7 @@ export class CompanionLoop {
       agent.finishTurn = async (turn, signal) => {
         const decision = await previousFinishTurn?.(turn, signal);
         // Yield an autonomous/multi-tool turn cleanly at the turn boundary as soon as player input is queued
-        // so the pump can immediately open a player turn with its own presentation lease.
+        // so the pump can immediately open a player turn of its own.
         if (this.#pump.hasPendingPlayerInput) return { action: "end" };
         return decision;
       };
@@ -340,7 +353,7 @@ export class CompanionLoop {
         // (which clears the pump's mutable `lastDecision`). Read from `lastDecision` after the delivery instead, which is
         // what this replaced, a turn that opened, delivered and presented was missing from a live run's log (`roundw2`:
         // a 90 s attached window whose entry stderr held `NATIVE_COMPANION_TURN_DELIVERY {presented:1, bubbles:1,
-        // lease:{admitted:true}, carried:["snapshot","world_fact"]}` and no `GAME_TURN_ACCOUNT`).
+        // carried:["snapshot","world_fact"]}` and no `GAME_TURN_ACCOUNT`).
         //
         // AND IT CANNOT WAIT FOR THE SETTLE, because a STOP does not: `abortAndClear` clears the pump while the turn it
         // counted is still running, so an account read on the far side of the delivery reports a pump that no longer holds
@@ -348,16 +361,16 @@ export class CompanionLoop {
         // turn's production, and this turn's own opener - while this turn's text and bubble land on its
         // `NATIVE_COMPANION_TURN_DELIVERY` record and on the next turn's line.
         this.#reportOpenedTurn();
-        // Only the real Pi-consumed batch may activate presentation lineage.
-        const sourceEventId = canonicalPresentationSource(batch);
-        const batchId = isOpaqueSource(batch.batchId) ? batch.batchId : undefined;
+        // THE TURN'S OWN IDENTITY, and the only thing a presentation lineage is bound to: the pump minted it for this
+        // batch, so a lineage cannot be opened twice for one turn or shared between two.
+        const batchId = batch.batchId;
         const turnLocale = canonicalTurnLocale(batch);
         const turnText = batch.text;
         const completion = this.#deliverAndObserve(
           turnText,
           batch.disposition,
-          sourceEventId,
           batchId,
+          canonicalCauseEventId(batch),
           turnLocale,
           carriedFactKinds(batch),
           batch.opener,
@@ -463,8 +476,8 @@ export class CompanionLoop {
   async #deliverAndObserve(
     batch: string,
     disposition: Exclude<DeliveryDisposition, "hold">,
-    sourceEventId: string | undefined,
-    batchId: string | undefined,
+    batchId: string,
+    causeEventId: string | undefined,
     turnLocale: string | undefined,
     carried: readonly string[],
     opener: TurnOpening | undefined,
@@ -518,7 +531,6 @@ export class CompanionLoop {
      * </p>
      */
     let spokeBeforeTerminator = false;
-    const tracksPlayerDelivery = sourceEventId !== undefined;
     let unsubscribe: (() => void) | undefined;
     let resolveStarted!: () => void;
     let resolveCompleted!: () => void;
@@ -649,7 +661,10 @@ export class CompanionLoop {
     // person opened binds it CLOSED, which is the answer the guard depends on - `player_input` is never world-opened.
     const gateBound = this.#bindTurnOpener(opener);
     try {
-      if (tracksPlayerDelivery) this.#queuedPlayerDelivery = true;
+      // A BATCH HANDED TO PI IS A QUEUED TURN until Pi consumes it, whoever opened it: the word is about the delivery,
+      // not about who spoke (`HostService.#interrupt` reads this to say `queued_turn_cancelled` rather than
+      // `no_active_turn`).
+      this.#queuedPlayerDelivery = true;
       this.#cancelQueuedDelivery = resolveCancelled;
       // The player's Settings may have moved since the previous turn: the model a companion turn runs
       // with is the selection the player holds NOW, exactly as a Chat turn re-reads it before its own
@@ -663,7 +678,7 @@ export class CompanionLoop {
       // A failure here degrades the turn's background; it must never decide the turn - but it
       // must not be SILENT either: her book not reaching a turn is exactly the kind of quiet loss
       // this feature exists to remove, so the failure names itself on stderr and the turn goes on.
-      if (batchId !== undefined) {
+      if (batchId.length > 0) {
         try {
           this.volatileContext?.bind(batchId, batch);
         } catch (error) {
@@ -676,10 +691,8 @@ export class CompanionLoop {
         // Tests and non-production adapters without Pi's event stream retain
         // legacy send completion semantics; they cannot mint live evidence, and
         // they cannot say how the turn ended either — `unobserved`, not success.
-        if (sourceEventId !== undefined) {
-          this.#turnObserver?.beginPlayerBatch(sourceEventId, batchId);
-          beganPresentation = true;
-        }
+        this.#turnObserver?.beginPlayerBatch(batchId);
+        beganPresentation = true;
         await this.session.sendUserMessage(batch, { deliverAs: disposition === "steer" ? "steer" : "followUp" });
         return "unobserved";
       }
@@ -703,15 +716,14 @@ export class CompanionLoop {
           textMessages += 1;
           if (assistantFacts.id !== null) textMessageIds.push(assistantFacts.id);
         }
-        // Nothing could have shown this message: the turn carried no presentation source, or the
-        // surface installed no presenter, so the observer that names its own withholdings was never
-        // attached. Naming it here is the whole difference between a measured omission and the
-        // remainder no artifact could explain (2026-11-09: 40 of a run's 79 parts, every one of them
-        // in a settlement-driven turn that this loop counted and no projection ever saw).
+        // Nothing could have shown this message: this composition installed no presenter, so the observer that names its
+        // own withholdings was never attached. Naming it here is the whole difference between a measured omission and the
+        // remainder no artifact could explain (2026-11-09: 40 of a run's 79 parts, every one of them in a
+        // settlement-driven turn that this loop counted and no projection ever saw).
         if (assistantFacts.textParts > 0 && nativeContentObserver === undefined)
           suppressedByReason.set(
-            NO_PRESENTATION_LEASE,
-            (suppressedByReason.get(NO_PRESENTATION_LEASE) ?? 0) + assistantFacts.textParts,
+            NO_NATIVE_PRESENTER,
+            (suppressedByReason.get(NO_NATIVE_PRESENTER) ?? 0) + assistantFacts.textParts,
           );
         if (assistantFacts.hasText) {
           producedText = true;
@@ -720,8 +732,8 @@ export class CompanionLoop {
           // turn and the model asked again - `multiplayer-loop-cf5a22e4`, 210 calls in one run.
           if (this.#activeOpener !== undefined && this.#expressionTurnGate !== undefined)
             openExpressionTurnGateAfterAnswer(this.#expressionTurnGate);
-          // The text paths with no projection attached (a reduced adapter, or a turn that carried no presentation
-          // source) never see a delta, so the message's own record is where `speaking` is published for them.
+          // The text paths with no projection attached (a reduced adapter) never see a delta, so the message's own
+          // record is where `speaking` is published for them.
           noteTextArriving();
         }
         if (assistantFacts.hasToolCall) producedToolCall = true;
@@ -745,8 +757,7 @@ export class CompanionLoop {
        * </p>
        */
       const openTurnPresentation = (): void => {
-        if (sourceEventId === undefined) return;
-        this.#turnObserver?.beginPlayerBatch(sourceEventId, batchId);
+        this.#turnObserver?.beginPlayerBatch(batchId);
         beganPresentation = true;
         // Voice: the same Game turn may stream generated companion speech
         // (NFC-normalized deltas appended as they arrive, finalized when the
@@ -757,7 +768,7 @@ export class CompanionLoop {
           // appends and the terminal settle await this same promise, so a
           // fast stream can never race the job open.
           voiceBegin = (async () => {
-            await this.voiceSink!.begin(String(batchId ?? sourceEventId));
+            await this.voiceSink!.begin(batchId);
             beganVoice = true;
           })().catch(() => {
             // Voice degradation is graceful.
@@ -811,7 +822,7 @@ export class CompanionLoop {
                     // Voice degradation is graceful.
                   }
                 }
-                const content = Object.freeze({ sourceEventId, text });
+                const content = Object.freeze({ sourceEventId: batchId, text });
                 const presentation = this.#turnObserver?.presentNativeAssistantContent?.(content);
                 if (presentation !== undefined) nativeContentFinal = presentation;
                 await presentation;
@@ -856,17 +867,13 @@ export class CompanionLoop {
               // The in-game surface delivers with pacing on; the Chat transcript's
               // observer is configured elsewhere and takes the off default.
               pacing: GAME_DELIVERY_PACING,
-              // The turn's own identity seeds the reaction sound and its language
-              // picks the vocabulary. Both come from the authenticated batch facts,
-              // never from generated content.
-              ...(sourceEventId === undefined
-                ? {}
-                : {
-                    turn: Object.freeze({
-                      id: sourceEventId,
-                      ...(turnLocale === undefined ? {} : { locale: turnLocale }),
-                    }),
-                  }),
+              // The turn's own identity seeds the reaction sound and its language picks the vocabulary. Both come from the
+              // authenticated batch facts, never from generated content, and the identity is the batch's own so two turns
+              // can never share one.
+              turn: Object.freeze({
+                id: batchId,
+                ...(turnLocale === undefined ? {} : { locale: turnLocale }),
+              }),
             },
           );
           nativeContentObserver.open();
@@ -889,8 +896,8 @@ export class CompanionLoop {
         // classification stays authoritative when it exists; this only fills the case where nothing
         // classified the run.
         if (aborted) recordOutcome("aborted");
-        if (sourceEventId !== undefined && batchId !== undefined)
-          this.#emitLiveEvidence((sink) => sink.piTurnSettled({ batchId, sourceEventId, disposition }));
+        if (causeEventId !== undefined)
+          this.#emitLiveEvidence((sink) => sink.piTurnSettled({ batchId, sourceEventId: causeEventId, disposition }));
         resolveCompleted();
       };
       unsubscribe = this.session.subscribe((event: AgentSessionEvent) => {
@@ -923,10 +930,10 @@ export class CompanionLoop {
         if (event.type === "message_start" && !accepted && isExactBatchMessage(event.message, batch)) {
           accepted = true;
           deliverySpan?.end({ accepted: true });
-          if (tracksPlayerDelivery) this.#queuedPlayerDelivery = false;
+          this.#queuedPlayerDelivery = false;
           openTurnPresentation();
-          if (sourceEventId !== undefined && batchId !== undefined)
-            this.#emitLiveEvidence((sink) => sink.piTurnAccepted({ batchId, sourceEventId, disposition }));
+          if (causeEventId !== undefined)
+            this.#emitLiveEvidence((sink) => sink.piTurnAccepted({ batchId, sourceEventId: causeEventId, disposition }));
           // PROVIDER WAITING. Pi has consumed this exact batch, so the request is out and nothing has come back yet.
           // Same state as the turn's own start, published separately because the two answer different questions: the
           // first says a turn exists, this one dates the request - and a run whose first answer took 902 s
@@ -1000,13 +1007,13 @@ export class CompanionLoop {
       // `close()` below drains the bubble's own presentation before the lineage closes.
       //
       // EVERY TURN THAT GETS HERE ANSWERS, and the answer is a result: the bubble it committed, or the name of what
-      // withheld it. A turn with no projection attached at all - no presenter, or no presentation lease for the fact that
-      // opened it - is the loop's own case, and it names itself here instead of leaving `undefined` to read as silence.
+      // withheld it. A turn with no presenter attached at all is the loop's own case, and it names itself here instead of
+      // leaving `undefined` to read as silence.
       turnDelivery =
         silentTerminator !== undefined && !spokeBeforeTerminator
           ? Object.freeze({ delivered: 0 as const, reason: silentTerminator })
           : nativeContentObserver === undefined
-            ? Object.freeze({ delivered: 0 as const, reason: NO_PRESENTATION_LEASE })
+            ? Object.freeze({ delivered: 0 as const, reason: NO_NATIVE_PRESENTER })
             : nativeContentObserver.deliverTurn();
       try {
         await nativeContentObserver?.close();
@@ -1105,11 +1112,8 @@ export class CompanionLoop {
             suppressedBubbles,
             messages: Object.freeze({ count: textMessages, ids: Object.freeze([...textMessageIds]) }),
             ...turnDeliveryOutcome(turnDelivery),
-            // THE TURN'S OWN REASON, beside the loss. `lost 9 {no_presentation_lease: 9}` says a bubble was withheld and
-            // nothing about the turn, so "invited but not admitted" (the batch carried only an outcome) and "admitted but
-            // broken" (the batch was admissible and the projection still withheld) printed as the same word. `lease` is
-            // this turn's admission; `carried` is what the turn was made of, in the pump's own kind names.
-            lease: Object.freeze({ admitted: sourceEventId !== undefined }),
+            // WHAT THE TURN WAS MADE OF, in the pump's own kind names - the reading a caller joins against the pump's
+            // `carried` ledger to say WHICH turn a lost bubble belonged to.
             carried: Object.freeze([...carried]),
           })}\n`,
         );
@@ -1129,25 +1133,22 @@ export class CompanionLoop {
           (turnDelivery.bubble.truncatedChars > 0 || turnDelivery.bubble.sentencesDropped > 0)
         )
           process.stderr.write(
-            `speech_truncated:${String(sourceEventId ?? batchId ?? "unknown")}:${String(turnDelivery.bubble.truncatedChars)}:${String(turnDelivery.bubble.sentencesDropped)}\n`,
+            `speech_truncated:${batchId}:${String(turnDelivery.bubble.truncatedChars)}:${String(turnDelivery.bubble.sentencesDropped)}\n`,
           );
       }
       // THE DELIVERY READING REACHES THE ACCOUNT. That line above is per turn and per process; a run's account is where
       // "a bubble was delivered and nobody was told" has to be visible, so the same two measurements are handed to the
-      // pump that prints it. `no_presentation_lease` is one of the reasons: a turn that carried no presentation source had
-      // its text counted by this loop and seen by no projection (measured 2026-11-16, `round64`: batch 6's bubble was
-      // delivered and withheld, and nothing in the account said so).
+      // pump that prints it (measured 2026-11-16, `round64`: batch 6's bubble was delivered and withheld, and nothing in
+      // the account said so).
       this.pump.noteDelivery({ bubbles: turnDelivery?.delivered ?? 0, lost: Object.fromEntries(suppressedByReason) });
       this.#lastTurnDelivery = turnDelivery;
-      if (batchId !== undefined) {
-        try {
-          this.volatileContext?.clear(batchId);
-        } catch {
-          /* settled turn: release is best-effort and a stale binding fails closed upstream */
-        }
+      try {
+        this.volatileContext?.clear(batchId);
+      } catch {
+        /* settled turn: release is best-effort and a stale binding fails closed upstream */
       }
       if (this.#cancelQueuedDelivery === resolveCancelled) this.#cancelQueuedDelivery = undefined;
-      if (tracksPlayerDelivery) this.#queuedPlayerDelivery = false;
+      this.#queuedPlayerDelivery = false;
       unsubscribe?.();
       nativeContentObserver?.revoke();
       await nativeContentObserver?.close();
@@ -1239,10 +1240,9 @@ function canonicalTurnLocale(batch: PendingBatch): string | undefined {
  * What this turn was made of, in the pump's own kind names, sorted.
  *
  * <p>
- * The delivery record's `carried` field: a reader reconciling `lost N {no_presentation_lease: N}` against a turn has to be
- * able to say WHICH turn was lost. `carried: ["execution_receipt"]` is a turn that carried only an outcome, which is the
- * class that has no lease; `carried: ["execution_receipt", "world_fact"]` is the same outcome with the Mod's HUD line
- * riding beside it, which is what made `round65`'s admission a coincidence.
+ * The delivery record's `carried` field: a reader reconciling a lost bubble against a turn has to be able to say WHICH
+ * turn lost it. `carried: ["execution_receipt"]` is a turn that carried only an outcome; `carried:
+ * ["execution_receipt", "world_fact"]` is the same outcome with the Mod's HUD line riding beside it.
  * </p>
  */
 function carriedFactKinds(batch: PendingBatch): readonly string[] {
@@ -1250,30 +1250,23 @@ function carriedFactKinds(batch: PendingBatch): readonly string[] {
 }
 
 /**
- * Selects the canonical cause only from a real Pi-consumed batch. Events are
- * already deterministically sorted by CompanionEventPump; held snapshot and
- * progress facts never grant presentation authority.
+ * The authenticated cause a turn answered, as a live-evidence identity: the last player input's own event id when the batch
+ * carried the person's word, otherwise the last event's id.
+ *
+ * <p>
+ * IT DECIDES NOTHING. It is the cause an evidence record attests (`companion-live-source-attestation.ts` digests it), so a
+ * run can say WHICH authenticated fact a turn answered. Whether a turn may present is the batch's own identity
+ * (`beginPlayerBatch`), which no fact can speak for - the model may answer a clock mark, and the player is owed that answer
+ * exactly as much as the answer to their own question.
+ * </p>
  */
-function canonicalPresentationSource(batch: PendingBatch): string | undefined {
-  const events = batch.events;
-  const playerSources = events
+function canonicalCauseEventId(batch: PendingBatch): string | undefined {
+  const playerCauses = batch.events
     .filter((event) => event.kind === "player_input")
-    // `inputId` is correlation/dedupe only. A presentation cause must have
-    // crossed an authenticated ingress as an explicit opaque event identity.
     .map((event) => event.input?.eventId)
-    .filter(isOpaqueSource);
-  if (playerSources.length > 0) return playerSources.at(-1);
-
-  // Bounded sensory lease: only explicitly salient world-fact kinds may open a
-  // companion turn (e.g. day_started / time_milestone morning greetings). Every
-  // other world-trigger batch still gets no native presentation lineage.
-  //
-  // THE ONE READING, and the pump asks the same function before it opens the turn (`presentation-lease.ts`), so "this
-  // fact can present" cannot be true one layer down and false here.
-  const factSources = events
-    .map((event) => presentationSourceOf(event))
-    .filter((source): source is string => source !== undefined);
-  return factSources.length > 0 ? factSources.at(-1) : undefined;
+    .filter((id): id is string => typeof id === "string" && id.length > 0);
+  if (playerCauses.length > 0) return playerCauses.at(-1);
+  return batch.events.at(-1)?.eventId;
 }
 
 /**

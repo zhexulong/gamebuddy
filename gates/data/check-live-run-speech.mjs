@@ -86,7 +86,7 @@ export const CARD_PATH = "assets/tavern/presets/default-companion/card.json";
  * subtracted from that file. Nor does any bundle beside it: every `result.json` in the main checkout's `.live-runs` from
  * 2026-11-09 and 2026-11-10 (fifteen runs) carries pieces with `elapsedMs` and NOT ONE with `atMs`, because the absolute
  * clock was added on 2026-11-17 (`presentation-piece-time.mjs`). What round42 does prove: SEVENTEEN bubbles, one per turn,
- * of which THREE were `suppressed: {no_presentation_lease: 1}` - a period far slower than what this clause catches, which
+ * of which THREE were `suppressed: {no_native_presenter: 1}` - a period far slower than what this clause catches, which
  * is why no number from it can be a floor of SECONDS between bubbles.
  *
  * THE NUMBER IS THEREFORE CHOSEN FROM THE RUNS THAT CAN BE PLACED ON A CLOCK, and it is stated as what it is: the two

@@ -259,12 +259,12 @@ export type HostRunTermination = Readonly<{
  * rejected as stale during normal sequential draining.
  */
 export class GameTurnLineageTracker {
-  #lineage: Readonly<{ sourceEventId: string; generation: number }> | undefined;
+  #lineage: Readonly<{ batchId: string; generation: number }> | undefined;
   #presentedBytes = 0;
   #generation = 0;
-  beginPlayerBatch(sourceEventId: string): void {
-    if (!/^[A-Za-z0-9_-]{1,128}$/.test(sourceEventId)) throw new Error("invalid_presentation_source_event_id");
-    this.#lineage = Object.freeze({ sourceEventId, generation: this.#generation });
+  beginPlayerBatch(batchId: string): void {
+    if (!/^[A-Za-z0-9_-]{1,128}$/.test(batchId)) throw new Error("invalid_presentation_batch_id");
+    this.#lineage = Object.freeze({ batchId, generation: this.#generation });
     this.#presentedBytes = 0;
   }
   endBatch(): void {
@@ -291,7 +291,7 @@ export class GameTurnLineageTracker {
     this.#presentedBytes = 0;
   }
   capture(
-    expectedSourceEventId?: string,
+    expectedBatchId?: string,
     /**
      * The exact text about to be presented, when this is a text commit. Its
      * UTF-8 size feeds the turn's cumulative budget; the value itself is not
@@ -305,7 +305,7 @@ export class GameTurnLineageTracker {
   }> {
     const lineage = this.#lineage;
     if (lineage === undefined) throw new Error("presentation_lineage_unavailable");
-    if (expectedSourceEventId !== undefined && lineage.sourceEventId !== expectedSourceEventId)
+    if (expectedBatchId !== undefined && lineage.batchId !== expectedBatchId)
       throw new Error("native_game_presentation_lineage_mismatch");
     if (text !== undefined) {
       const textBytes = Buffer.byteLength(text, "utf8");
@@ -317,7 +317,7 @@ export class GameTurnLineageTracker {
     const binding = Object.freeze({ generation: lineage.generation });
     return Object.freeze({
       surface: "game" as const,
-      sourceEventId: lineage.sourceEventId,
+      sourceEventId: lineage.batchId,
       admission: Object.freeze({
         hostBinding: binding,
         // Identity is asserted against this exact turn's lineage object, so a
@@ -334,7 +334,7 @@ export class GameTurnLineageTracker {
 }
 
 /**
- * Binds a real Pi-consumed source lineage to the runtime interruption epoch.
+ * Binds a real Pi-consumed turn lineage to the runtime interruption epoch.
  * Both opaque capabilities must still be current immediately at presentation
  * commit; a tracker-only revoke is never a substitute for epoch authority.
  */
@@ -343,7 +343,7 @@ export function createGamePresentationAdmissionProvider(
   interruption: CompanionInterruption,
 ): Readonly<{
   capture(
-    expectedSourceEventId: string,
+    expectedBatchId: string,
     /** The exact text about to be presented, when this is a text commit. */
     text?: string,
   ): Readonly<{
@@ -354,8 +354,8 @@ export function createGamePresentationAdmissionProvider(
   closeForUncertainCommit(): void;
 }> {
   return Object.freeze({
-    capture: (expectedSourceEventId: string, text?: string) => {
-      const capturedLineage = turnTracker.capture(expectedSourceEventId, text);
+    capture: (expectedBatchId: string, text?: string) => {
+      const capturedLineage = turnTracker.capture(expectedBatchId, text);
       const interruptionBinding = interruption.capture();
       const binding = Object.freeze({});
       return Object.freeze({
@@ -596,7 +596,7 @@ export class CompanionHostService {
    * turn that succeeds, so a later, separate outage is news rather than suppression.
    */
   readonly #announcedProviderFailures = new Set<ProviderFailureClass>();
-  #activePiBatch: Readonly<{ sourceEventId: string; batchId: string }> | undefined;
+  #activePiBatch: Readonly<{ batchId: string }> | undefined;
   readonly #settledStops = new Map<
     string,
     Readonly<{ sourceEventId: string; batchId: string | null; epoch: number }>
@@ -1048,11 +1048,11 @@ export class CompanionHostService {
     return Object.freeze({ admission, outcome, settled });
   }
 
-  /** Called only by CompanionLoop around an actual Pi-consumed steer batch. */
-  public beginPlayerBatch(sourceEventId: string, batchId: string | undefined): void {
+  /** Called only by CompanionLoop around an actual Pi-consumed batch, which is the turn's own identity. */
+  public beginPlayerBatch(batchId: string): void {
     if (this.#closed || !this.#integrationAdmissionOpen) return;
-    this.turnTracker.beginPlayerBatch(sourceEventId);
-    this.#activePiBatch = batchId === undefined ? undefined : Object.freeze({ sourceEventId, batchId });
+    this.turnTracker.beginPlayerBatch(batchId);
+    this.#activePiBatch = Object.freeze({ batchId });
   }
 
   /** Pi delivery settles/aborts: lineage and active-batch proof never leak into a later turn. */

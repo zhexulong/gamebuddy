@@ -100,7 +100,7 @@ function ordinaryTick(index: number): WorldFact {
     kind: "world_fact",
     eventId: `time_milestone_${String(index)}`,
     // The wire requires it (`protocol/bridge-v1.schema.json#worldFact`) and it is what makes this fact a presentation
-    // source: a world fact without one cannot open a turn the player's surface can show (`presentation-lease.ts`).
+    // source: a world fact whose kind wakes nobody cannot open a turn on its own (`event-pump.ts#SALIENT_WAKE_KINDS`).
     sourceEventId: `time_milestone_${String(index)}`,
     correlationId: `time_milestone_${String(index)}`,
     revision: index,

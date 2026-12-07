@@ -48,7 +48,7 @@ const oneSnapshot = (revision: number): WorldFact => ({
 /**
  * The Mod's own clock mark: the one opener here that is not a receipt.
  *
- * `time_milestone` is on `PRESENTATION_LEASE_KINDS` and carries an opaque `sourceEventId`, so `#opensTurn` accepts it
+ * `time_milestone` is one of the world's salient wake kinds (`SALIENT_WAKE_KINDS`), so `#opensTurn` accepts it
  * through `#canPresent`. An `execution_receipt` never can - the wire's `#receipt` carries no event identity to present
  * under - which is why a turn in these tests must not be opened with one (see falsifiers 1 and 3).
  */
@@ -193,15 +193,21 @@ test("a_blocked_step_waits_for_a_turn: no stopped-plan state is left for the tur
 });
 
 /**
- * The one state the state table cannot decide alone, decided from the payload rather than guessed.
+ * The state table does not narrow `cancelled`, and the one place that does is the PRODUCER.
  *
  * <p>
- * A cancel SHE asked for is already in her own tool result (`stardew_stop_action` returns the receipt), so steering it
- * would interrupt a running thought with something she herself said. A cancel the MOD performed is an obstruction she
- * has not been told about. The receipt's `reasonCode` is what says which, and these two assertions are the two arms.
+ * A cancel SHE asked for is already in her own tool result (`stardew_stop_action` returns it), so announcing it would
+ * interrupt a running thought with something she herself said - and the launcher withholds exactly that fact
+ * (`stardew-integration-launcher-body-program.internal.ts#alreadyAnsweredReceipt`, driven by
+ * `stardew-integration-launcher.test.ts`). The pump reads the STATE and nothing else: a `cancelled` receipt that arrives
+ * is one the Mod performed, which is an obstruction she has not been told about, so it steers.
+ * </p>
+ * <p>
+ * THAT SPLIT IS THE POINT. Two layers narrowing the same payload was two authorities for one question: the pump's copy
+ * would have been the one that silently disagreed the day the producer changed what it broadcasts.
  * </p>
  */
-test("a cancel she asked for is not news; a cancel the Mod performed is", async () => {
+test("a cancelled receipt that arrives is the Mod's verdict, whatever reason it carries", async () => {
   const herAsk = receipt("receipt_stop", { state: "cancelled", reasonCode: MODEL_STOP_REASON_CODE });
   const modVerdict = receipt("receipt_superseded", {
     state: "cancelled",
@@ -209,32 +215,13 @@ test("a cancel she asked for is not news; a cancel the Mod performed is", async 
   });
 
   assert.equal(STOPPED_PLAN_EXECUTION_STATES.cancelled, true, "the un-narrowed reading cannot lose an outcome");
-  assert.equal(
-    isStoppedPlanReceipt(herAsk),
-    false,
-    "`model_stop_requested` is her own ask, already in her tool result",
-  );
-  assert.equal(isStoppedPlanReceipt(modVerdict), true, "a cancel the Mod performed is news she has not been told");
+  assert.equal(isStoppedPlanReceipt(herAsk), true, "the pump classifies the STATE, not why it was cancelled");
+  assert.equal(isStoppedPlanReceipt(modVerdict), true, "and every other cancel is the same class");
 
   const pump = new CompanionEventPump();
-  pump.enqueueFact(herAsk, FACT_PRODUCER.adapterIngress);
-  assert.equal(pump.hasPreemptingFact, false, "and the pump agrees: nothing to steer");
-  assert.equal(
-    await pump.steer({
-      async deliver() {
-        throw new Error("her own ask must not steer");
-      },
-    }),
-    false,
-  );
-
   pump.enqueueFact(modVerdict, FACT_PRODUCER.adapterIngress);
   const batch = await steeredBatch(pump);
-  assert.deepEqual(
-    receiptIdentities(batch),
-    ["receipt_superseded"],
-    "the Mod's verdict travels and her ask does not, in one batch",
-  );
+  assert.deepEqual(receiptIdentities(batch), ["receipt_superseded"], "the Mod's verdict travels and steers");
 });
 
 /**
@@ -249,7 +236,7 @@ test("a cancel she asked for is not news; a cancel the Mod performed is", async 
  * THE OPENER IS THE MOD'S CLOCK MARK, NOT A RECEIPT, and the earlier version of this test got that wrong. It opened the
  * turn with a `succeeded` node receipt on the reasoning "a step that OWES a turn opens it" - true when it was written,
  * false since `9be6af14`: `#opensTurn` is `#owesTurn && !restatement && (isDueFact || #canPresent)`, and
- * `presentationSourceOf` answers `undefined` for every `execution_receipt`. A receipt now OWES a turn and OPENS none, so
+ * a receipt's own kind raises no wake. A receipt now OWES a turn and OPENS none, so
  * that opener started nothing and every assertion after it was unreachable. The subject here is the STEER, so the turn
  * is opened by a fact the pump's own `#opensTurn` accepts, and the receipt's two answers are asserted at the end: STATED
  * by the follow-up's text, and NOT the opener of it.
