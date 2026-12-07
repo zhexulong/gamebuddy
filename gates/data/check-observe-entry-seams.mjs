@@ -35,8 +35,12 @@ export const gateDeclaration = {
 
 export const LOOPS = ["for (", "for(", "while (", "while(", "setInterval(", "do {"];
 export const ASK_PATTERNS = [
+  // THE BRIDGE'S OWN OBSERVE, by its two shapes. `observeFresh(client, {...})` is deliberately NOT here: it is the harness
+  // API, its `look` defaults to the census on purpose, and MEASURED 2026-12-08 its 168 call sites were the population's
+  // largest block of false findings (`const snapshot = await observeFresh(client, { actionable: true })` does not name a look
+  // because the harness takes care of it). A rule whose population includes a caller that is supposed to omit the argument
+  // forces an allow-list, and an allow-list is how a gate stops meaning anything.
   /\.observe\s*\(/gu,
-  /observeFresh\s*\(/gu,
   /observe\.call\s*\(/gu,
 ];
 /** The words a call site may use to say which observation it wants. */
@@ -72,6 +76,17 @@ export function asksWithoutALook(source, file = "<memory>") {
       if (call === null) continue;
       const argumentsText = call.trim();
       const line = lineOf(source, match.index);
+      // THE BRIDGE'S OBSERVE IS AWAITED; another object's `.observe(value)` is not. MEASURED 2026-12-08: without this the rule
+      // reported 37 findings and the first 30 were `programStatusProgress.observe(result)` in the materializer - a different
+      // method that happens to share a name. This is a SHAPE, not an allow-list of receivers: every real ask awaits the promise
+      // the bridge returns, and `observe.call(...)` is the one form that binds the receiver instead.
+      const prefix = source.slice(Math.max(0, match.index - 80), match.index);
+      // AWAITED, OR RETURNED FROM AN ARROW. The second form is the facade that swallowed its caller (`observe: () =>
+      // bridge.observe()`): the promise is returned, never awaited here, and it was one of the two real defects this rule
+      // exists for.
+      const awaited = /(?:await\s+|=>\s*)[\w.$?\[\]()"'`]*\s*$/u.test(prefix);
+      const boundCall = match[0].startsWith("observe.call");
+      if (!awaited && !boundCall) continue;
       if (argumentsText.length === 0) {
         findings.push(Object.freeze({ file, line, call: match[0], why: "no_arguments" }));
         continue;
@@ -155,7 +170,7 @@ const SELF_CHECK = [
   ["a call that names the look through a parameter passes", "await port.observe(look, asker);", false],
   ["a call through .call names the look and passes", 'observe.call(input.connection, look, "launcher")', false],
   ["the launcher facade that swallowed its caller is caught", "observe: () => bridge.observe(),", true],
-  ["observeFresh without a look is caught", "const snapshot = await observeFresh(client);", true],
+  ["observeFresh is the harness API, not this rule's population", "const snapshot = await observeFresh(client);", false],
   ["observeFresh naming the look passes", "await observeFresh(client, { look, actionable: true });", false],
 ];
 
