@@ -331,6 +331,11 @@ public sealed class RouteReenteringBodyProgramExecutor : IBodyProgramNodeExecuto
                         _ => null,
                     };
                     break;
+                // An argument key this node does not carry is not an error here: the executor reads the keys it knows
+                // and the validator has already refused an unknown one upstream. Said out loud so the switch states
+                // its own default instead of relying on falling through.
+                default:
+                    break;
             }
         }
 

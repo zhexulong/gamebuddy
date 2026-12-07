@@ -1,0 +1,55 @@
+# Test-quality rules, declared once and scanned across every TypeScript surface (`pnpm lint:ast-grep`).
+#
+# WHY THESE THREE. Each is a way a test suite quietly stops testing: `.skip` with no reason (the count is not a list of
+# prerequisites), `.only` left in (the rest of the file no longer runs and the run still says "passed"), and a `.ts`
+# suffix in a relative import (a second spelling of a module the resolver already finds, which breaks as soon as the
+# emitted graph is what runs). None of them is expressible as a TypeScript type error.
+#
+# WHAT IS NOT HERE: the C# half. `integrations/stardew` was measured with this build (`@ast-grep/cli 0.50.0`): neither
+# `ast-grep run --lang CSharp -p 'Fact'` over `[Fact]` nor a `kind: attribute` rule matched anything, so a C# rule here
+# would report a clean scan it never performed. The C# defect classes this tree cares about are held by the
+# tree-sitter gates (`check-csharp-switch-exhaustiveness`, `IntegrationArchitectureTests`) and by the compiler, which is
+# the authority for them anyway.
+id: ts-test-skip-without-a-reason
+language: TypeScript
+severity: error
+message: a skipped test with no reason is a hole nobody can see the shape of
+note: pass a reason string (`test.skip("why", () => ...)`) or delete the test; a bare `.skip` reads as "still covered".
+# `*.test.ts` only: ast-grep picks the language from the file's extension, so a `language: TypeScript` rule never applies
+# to a `.mjs` file - listing one here would be a claim of coverage the scanner cannot honour.
+files:
+  - "**/*.test.ts"
+rule:
+  kind: call_expression
+  any:
+    - pattern: test.skip($A)
+    - pattern: it.skip($A)
+    - pattern: describe.skip($A)
+---
+id: ts-test-relative-ts-import
+language: TypeScript
+severity: error
+message: a `.ts` suffix in a relative import is a second spelling of a module the resolver already finds
+note: import "./thing.js"; the compiler's module resolution owns the suffix, and a `.ts` suffix breaks the emitted graph.
+files:
+  - "**/*.test.ts"
+rule:
+  kind: import_statement
+  has:
+    stopBy: end
+    kind: string_fragment
+    regex: '^\.{1,2}/.*\.ts$'
+---
+id: ts-test-focus-marker
+language: TypeScript
+severity: error
+message: a focused test (`.only`) silently removes every other test in the file from the run
+note: delete the `.only`; a red suite that runs one test reads as green.
+files:
+  - "**/*.test.ts"
+rule:
+  kind: call_expression
+  any:
+    - pattern: test.only($$$ARGS)
+    - pattern: it.only($$$ARGS)
+    - pattern: describe.only($$$ARGS)

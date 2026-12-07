@@ -563,6 +563,15 @@ public static class FarmhandForEachArguments
             case JsonValueKind.False:
                 value = FarmhandForEachValue.Of(false);
                 return true;
+            // Every remaining kind is refused by name: a string past the bound, a number that is not an integer, an
+            // object, an array, `null` and `undefined` are not `do` arguments. The two guarded cases above do not cover
+            // their member on their own - the guard is what refuses the rest - so the member is named again here.
+            case JsonValueKind.String:
+            case JsonValueKind.Number:
+            case JsonValueKind.Object:
+            case JsonValueKind.Array:
+            case JsonValueKind.Null:
+            case JsonValueKind.Undefined:
             default:
                 return false;
         }

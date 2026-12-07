@@ -67,6 +67,15 @@ internal static class WireJson
                 foreach (JsonElement item in element.EnumerateArray()) WriteCanonicalMembers(item, writer);
                 writer.WriteEndArray();
                 return;
+            // Named one by one, which is what IDE0010 exists for: a scalar is written through unchanged, and the next
+            // kind the BCL declares is a build failure here rather than a value nobody decided about. `default:` stays
+            // for an out-of-range cast, which is not a value JSON can produce.
+            case JsonValueKind.String:
+            case JsonValueKind.Number:
+            case JsonValueKind.True:
+            case JsonValueKind.False:
+            case JsonValueKind.Null:
+            case JsonValueKind.Undefined:
             default:
                 element.WriteTo(writer);
                 return;

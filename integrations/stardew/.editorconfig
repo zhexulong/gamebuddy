@@ -14,6 +14,21 @@ insert_final_newline = true
 # Code Analysis Rule Severities
 # Formatting and security rules: Error
 dotnet_diagnostic.CA2000.severity = error
+# IDE0010 ("populate switch") is the SDK's own analyzer for a `switch` STATEMENT that neither names every declared enum
+# member nor says what it does with anything else. CS8509 covers the switch EXPRESSION only, so a statement with a silent
+# `default:` is the same defect the compiler never names. `EnforceCodeStyleInBuild` (Directory.Build.props) makes the
+# analyzer run during a build rather than only in an IDE.
+#
+# SCOPED TO THE CORE ASSEMBLY, WHICH IS CLEAN. Measured 2026-12-07 with this line as `error` everywhere: four sites in
+# `src/Core` and eight in the Mod assembly. The four were paid down in the same change (two `JsonValueKind` tables that
+# named four of eight kinds, `WireJson`'s canonical writer, and the argument switch in
+# `RouteReenteringBodyProgramExecutor`). The eight remaining sites are lifecycle state machines in the Mod assembly
+# (`SleepAndAdvanceDayLifecycle` ×3, `StardewBodyController`, `farmhandexecutioncontroller` ×3, `CompanionStatus`) where a
+# `default:` arm is a decision about what an out-of-range phase MEANS for a night being observed - a product answer, not a
+# mechanical populating. Paying them down project by project is the boundary this rule advances along: new violations in
+# the clean project fail the build, and the Mod assembly keeps reporting them as suggestions until its eight arms are
+# decided.
+dotnet_diagnostic.IDE0010.severity = suggestion
 dotnet_diagnostic.CA2007.severity = suggestion
 dotnet_diagnostic.CA1001.severity = warning
 
@@ -34,3 +49,21 @@ dotnet_diagnostic.CA1846.severity = suggestion
 dotnet_diagnostic.CA1847.severity = suggestion
 dotnet_diagnostic.CA1854.severity = suggestion
 dotnet_diagnostic.CA1852.severity = suggestion
+
+# The one place this rule is enforced at compile time: the assembly whose four sites were paid down, so the next enum
+# member added to a Core state machine is a build failure instead of a switch that silently folds it into `default:`.
+# Two sections, because EditorConfig's `**` matches one or more path segments: `src/Core/X.cs` sits directly under the
+# directory, and a single `src/Core/**/*.cs` would leave exactly the files beside the assembly root out of the rule.
+[src/Core/*.cs]
+dotnet_diagnostic.IDE0010.severity = error
+
+[src/Core/**/*.cs]
+dotnet_diagnostic.IDE0010.severity = error
+
+# The one site the rule cannot reach without breaking a different ratchet. `BridgeProtocol.cs` is 2601 lines against the
+# 2000-line ceiling `tools/scripts/file-complexity-gate.mjs` enforces, and that gate refuses any growth - so populating
+# `TryReadSceneOptionalBoolean`'s `switch` over `JsonValueKind` (three of eight members named, the rest folded into
+# `default:`) is impossible here until the protocol file is split. Splitting it is its own unit; until then this one
+# file reports the rule as a suggestion, and the file disappears from this section the moment it fits under the ceiling.
+[src/Core/Protocol/BridgeProtocol.cs]
+dotnet_diagnostic.IDE0010.severity = suggestion
