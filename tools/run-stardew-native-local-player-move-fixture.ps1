@@ -204,6 +204,21 @@ try {
     if (-not [IO.Path]::IsPathFullyQualified($ReleaseDir)) { throw "ReleaseDir must be an absolute staged bundle path." }
     if (-not [IO.Path]::IsPathFullyQualified($ResultFile)) { throw "ResultFile must be an absolute private result path." }
     $releaseDir = [IO.Path]::GetFullPath($ReleaseDir).TrimEnd([IO.Path]::DirectorySeparatorChar, [IO.Path]::AltDirectorySeparatorChar)
+    # THE GAME LOADS ONE OF THESE, AND IT MUST BE THE ONE JUST BUILT. MEASURED 2026-12-08: four Mod directories under
+    # the fixture root held THREE different `GameBuddy.Stardew.dll` builds (one per profile plus a stale probe copy), so a
+    # run whose fixture scenario existed only in the newest build refused at arming and the launcher reported
+    # `pipe_readiness` - a failure that names nothing and cannot be attributed to any code state. The identity is checked
+    # here, before the world is touched, and every disagreeing copy is named with both hashes.
+    $releaseModule = Join-Path $releaseDir "GameBuddy.Stardew.dll"
+    if (-not (Test-Path -LiteralPath $releaseModule)) { throw "ReleaseDir carries no GameBuddy.Stardew.dll: $releaseDir" }
+    $builtIdentity = (Get-FileHash -LiteralPath $releaseModule -Algorithm SHA256).Hash.Substring(0, 16)
+    $deployedModules = @(Get-ChildItem -LiteralPath $FixtureRoot -Recurse -Filter "GameBuddy.Stardew.dll" -File -ErrorAction SilentlyContinue)
+    foreach ($deployed in $deployedModules) {
+        $deployedIdentity = (Get-FileHash -LiteralPath $deployed.FullName -Algorithm SHA256).Hash.Substring(0, 16)
+        if ($deployedIdentity -ne $builtIdentity) {
+            throw "deployed_mod_is_not_the_built_one:$deployedIdentity`:$builtIdentity (at $($deployed.FullName))"
+        }
+    }
     $actionResultPath = [IO.Path]::GetFullPath($ResultFile)
     if ($actionResultPath -eq $lifecycleResultPath) { throw "Action and lifecycle result files must be separate." }
     if (Test-Path -LiteralPath $actionResultPath) { Remove-Item -Force -LiteralPath $actionResultPath -ErrorAction SilentlyContinue }

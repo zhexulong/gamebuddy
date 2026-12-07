@@ -19,6 +19,7 @@ internal sealed partial class ExecutionManager
         this.UpdateActiveDayAdvance();
         this.UpdateBusRide();
         this.UpdateBombFuse();
+        this.UpdateSoilTilling();
         this.SettleCompletedClientWarp();
         this.PumpHeldRequests();
         if (this.activeNavigate is not null)

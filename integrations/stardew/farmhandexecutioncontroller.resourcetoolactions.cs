@@ -748,20 +748,14 @@ internal sealed partial class ExecutionManager
             return this.RememberTerminal(requestId, executionId, ExecutionState.Rejected, DescribeSoilRefusalCode(soilRefusal), $"target={targetX},{targetY}{DescribeSoilGuidance(location, targetX, targetY)}");
         if (!TrySelectDeclaredTool(Game1.player, "till_soil", out DeclaredToolSelection selection, out string toolRefusalCode))
             return this.RememberTerminal(requestId, executionId, ExecutionState.Rejected, toolRefusalCode, DescribeDeclaredToolRefusal(Game1.player.Items, "till_soil", toolRefusalCode));
-        ExecutionState state;
-        string reasonCode;
-        // THE FOOTPRINT THE CHARGE ACTUALLY TURNED, declared out here because the terminal below publishes it as the
-        // typed proof: `soilTiles` rows carry no id, so the tiles ARE the addresses, and a pass that has to be subtracted
-        // from the next reading cannot be read back out of `changed=` in the detail.
-        List<Vector2> changed = new();
-        // Whether this use actually did its work, decided where the verdict is decided: the `finally` below cannot read
-        // `state` (it may never have been assigned) and "did the tool work" is the one fact the hand depends on.
-        bool worked = false;
-        Dictionary<string, string> evidence = ToolActionEvidence.SelectionFacts(selection);
+        if (selection.Tool is not Hoe hoe)
+            return this.RememberTerminal(requestId, executionId, ExecutionState.Rejected, $"tool_not_selected:{selection.Category}", $"slot={selection.Slot}");
+        // WHETHER THE SWING OWNS THE SELECTION. The hoe has to stay in her hand while the engine plays the use, so the
+        // restore below is skipped for exactly the one path that hands the selection over - and every other exit,
+        // including the refusals after this point, puts back what she was holding.
+        bool swingOwnsSelection = false;
         try
         {
-            if (selection.Tool is not Hoe hoe)
-                return this.RememberTerminal(requestId, executionId, ExecutionState.Rejected, $"tool_not_selected:{selection.Category}", $"slot={selection.Slot}");
             if (RefuseToolCharge(charge, hoe, Game1.player, targetX, targetY) is { } chargeRefusal)
                 return this.RememberTerminal(requestId, executionId, ExecutionState.Rejected, chargeRefusal, $"target={targetX},{targetY};charge={charge};max={ToolChargeCeiling(hoe)}");
             // THE RECTANGLE IS NOT CENTRED ON THE NAMED TILE, so the tiles it reaches are asked BEFORE the swing. A gold hoe
@@ -769,10 +763,9 @@ internal sealed partial class ExecutionManager
             // reaches two rows the plan never named: a keg, a tapper or an artifact spot standing there left the world with
             // no refusal saying so. The named tile's own answers (`soil_already_tilled`, the soil refusal) stay where they
             // are - they answer a different question, about the tile the request named.
-            List<Vector2>? footprint = null;
             if (charge > 0)
             {
-                footprint = ChargedFootprint.Tiles(hoe, targetX, targetY, charge, Game1.player, out string unreadable);
+                List<Vector2>? footprint = ChargedFootprint.Tiles(hoe, targetX, targetY, charge, Game1.player, out string unreadable);
                 if (footprint is null)
                     return this.RememberTerminal(requestId, executionId, ExecutionState.Rejected, $"footprint_unavailable:{unreadable}", $"target={targetX},{targetY};charge={charge}");
                 List<(Vector2 Tile, string Kind)> undeclared = ChargedFootprint.Undeclared(location, footprint, tile);
@@ -787,48 +780,189 @@ internal sealed partial class ExecutionManager
                 }
             }
 
-            LocalSoilTillingSpec specification = new(executionId, requestId, location.NameOrUniqueName, targetX, targetY, this.revision, requestedDeadlineMs);
-            // The one charged native use, bracketed by the same read on both sides: `Hoe.DoFunction` covers the engine's
-            // own rectangle (`Hoe.cs:60,66`), so what changed is measured over the scan box rather than assumed from the
-            // charge. The named tile's own read below stays the COMPLETION condition (the footprint is a consequence).
-            HashSet<Vector2> tilledBefore = AreaToolFootprint.Observe(targetX, targetY, tile => location.GetHoeDirtAtTile(tile) is not null);
+            // THE SWING IS THE ENGINE'S OWN, so its EFFECT lands on a later frame and this receipt can only name what the
+            // request lit. `Hoe.DoFunction` - which reads the charge, spends the stamina and covers the rectangle - runs
+            // from the sprite frame that carries `Farmer.useTool`, and `UpdateSoilTilling` writes the terminal on the first
+            // tick where `Farmer.UsingTool` is false again.
+            HashSet<Vector2> tilledBefore = AreaToolFootprint.Observe(targetX, targetY, scanTile => location.GetHoeDirtAtTile(scanTile) is not null);
             float staminaBefore = Game1.player.Stamina;
-            // PRICED BEFORE THE NATIVE CALL: tilling grants farming experience. See `ExecuteBreakRock`.
+            // PRICED BEFORE THE NATIVE CALL: tilling grants farming experience, and the engine charged the level the actor
+            // held when it swung. See `ExecuteBreakRock` for the measured case.
             float expectedStaminaCost = hoe.IsEfficient ? 0f : 2f - (Game1.player.FarmingLevel * 0.1f);
-            UseNativeToolOnTile(hoe, location, targetX, targetY, Game1.player, staminaBefore, charge);
-            float staminaAfter = Game1.player.Stamina;
-            float staminaDelta = staminaAfter - staminaBefore;
-            StardewValley.TerrainFeatures.HoeDirt? dirtAfter = location.GetHoeDirtAtTile(tile);
-            string after = DescribeSoilFeature(dirtAfter);
-            bool tilled = dirtAfter is not null;
-            changed = AreaToolFootprint.Changed(tilledBefore, AreaToolFootprint.Observe(targetX, targetY, scanTile => location.GetHoeDirtAtTile(scanTile) is not null));
-            evidence["location"] = specification.Location;
-            evidence["target"] = $"{targetX},{targetY}";
-            evidence["before"] = before;
-            evidence["after"] = after;
-            evidence["stamina_before"] = staminaBefore.ToString("0.####", CultureInfo.InvariantCulture);
-            evidence["stamina_after"] = staminaAfter.ToString("0.####", CultureInfo.InvariantCulture);
-            evidence["stamina_delta"] = staminaDelta.ToString("0.####", CultureInfo.InvariantCulture);
-            evidence["expected_stamina_cost"] = expectedStaminaCost.ToString("0.####", CultureInfo.InvariantCulture);
-            evidence["charge_requested"] = charge.ToString(CultureInfo.InvariantCulture);
-            evidence["charge_applied"] = charge.ToString(CultureInfo.InvariantCulture);
-            evidence["window"] = AreaToolFootprint.Window(targetX, targetY);
-            evidence["tiles_changed"] = changed.Count.ToString(CultureInfo.InvariantCulture);
-            evidence["changed"] = AreaToolFootprint.Format(changed);
-            (state, reasonCode) = PostconditionVerdict(tilled, "soil_tilled", "soil_postcondition_unavailable");
-            worked = state == ExecutionState.Succeeded;
+            if (BeginNativeHoeSwing(targetX, targetY, charge) is { } unboundSwing)
+            {
+                // This branch puts the selection back itself, and says so: the `finally` below skips it so the restore
+                // cannot run twice, and `tool_restored` names what the actor is holding as the receipt is written.
+                swingOwnsSelection = true;
+                RestoreToolSelection(Game1.player, selection);
+                return this.RememberTerminal(
+                    requestId,
+                    executionId,
+                    ExecutionState.Rejected,
+                    "till_soil_native_swing_not_bound",
+                    $"{unboundSwing};tool_restored={DescribeToolCategory(Game1.player.CurrentTool)}");
+            }
+
+            swingOwnsSelection = true;
+            LocalSoilTillingSpec specification = new(
+                executionId, requestId, location.NameOrUniqueName, targetX, targetY, before, charge, staminaBefore, expectedStaminaCost,
+                selection, tilledBefore, this.revision, requestedDeadlineMs);
+            this.slots.SoilTilling.Assign(specification);
+            // The tool selection, the charge and the window are facts of the swing that is RUNNING; the soil, the covered
+            // tiles and the stamina after it are the terminal's, because only the engine can say them once `Hoe.DoFunction`
+            // has run. Nothing here claims the tile was tilled.
+            Dictionary<string, string> accepted = ToolActionEvidence.SelectionFacts(selection);
+            accepted["location"] = specification.Location;
+            accepted["target"] = $"{targetX},{targetY}";
+            accepted["before"] = before;
+            accepted["after"] = before;
+            accepted["charge_requested"] = charge.ToString(CultureInfo.InvariantCulture);
+            accepted["charge_applied"] = charge.ToString(CultureInfo.InvariantCulture);
+            accepted["window"] = AreaToolFootprint.Window(targetX, targetY);
+            accepted["stamina_before"] = staminaBefore.ToString("0.####", CultureInfo.InvariantCulture);
+            accepted["expected_stamina_cost"] = expectedStaminaCost.ToString("0.####", CultureInfo.InvariantCulture);
+            return this.RememberTerminal(
+                requestId,
+                executionId,
+                ExecutionState.Accepted,
+                "accepted",
+                $"{ToolActionEvidence.Compose(ToolActionEvidence.TillSoil, accepted)};native_swing=playing");
         }
         finally
         {
-            // THE HOE STAYS IN HER HAND WHEN IT WORKED. A refused use puts back what she was holding, and only that path
-            // writes `tool_restored`, so the field says what actually happened.
-            if (!worked)
-            {
+            if (!swingOwnsSelection)
                 RestoreToolSelection(Game1.player, selection);
-                evidence["tool_restored"] = DescribeToolCategory(Game1.player.CurrentTool);
-            }
         }
-        return this.RememberTerminal(requestId, executionId, state, reasonCode,
+    }
+
+    /// <summary>
+    /// Lights the engine's own hoe swing at one tile, and answers null when the engine really armed it for that tile.
+    ///
+    /// <para>
+    /// THIS IS THE ONE TOOL USE THAT IS NOT SYNCHRONOUS, and the reason is the effect rather than the animation:
+    /// `Hoe.DoFunction` reads `<c>who.toolPower</c>` for its footprint (`Hoe.cs:60,66`), spends the stamina
+    /// (`Hoe.cs:58`) and makes the soil, and the engine calls it from the sprite frame that carries `Farmer.useTool`
+    /// (FarmerSprite.cs:1435-1466). Driving it in the calling tick - what <c>UseNativeToolOnTile</c> does for every other
+    /// tool family - would write a receipt for a swing the engine had not performed.
+    /// </para>
+    ///
+    /// <para>
+    /// THE RELEASE IS PART OF LIGHTING IT. <c>BeginUsingTool</c> fires `Farmer.beginUsingToolEvent`, whose handler arms
+    /// `Tool.beginUsing` (Farmer.cs:6816-6834); a tool at level 0 starts its animation there (`Tool.cs:632-636` calls
+    /// `EndUsingTool` itself), while a tool above level 0 only sets a frame and waits for the player's release
+    /// (`Tool.cs:724-745`). There is no player here, so the engine's own <c>EndUsingTool</c> is the release, and one call
+    /// covers both tiers.
+    /// </para>
+    ///
+    /// <para>
+    /// THE CHARGE IS NOT RESET HERE. <c>who.toolPower</c> IS the footprint until the swing lands, so it is cleared where the
+    /// terminal is written (`UpdateSoilTilling`) - and only there, on every exit. The binding check below is the same
+    /// question the milk pail asks: the engine's own `GetToolLocation` must name the tile this request chose, or the swing
+    /// would land somewhere nobody asked for.
+    /// </para>
+    /// </summary>
+    private static string? BeginNativeHoeSwing(int tileX, int tileY, int charge)
+    {
+        FaceTileForToolSwing(Game1.player, tileX, tileY);
+        ToolChargeHold.Begin(Game1.player, charge);
+        Game1.player.lastClick = new Vector2(tileX * 64 + 32, tileY * 64 + 32);
+        Game1.player.BeginUsingTool();
+        Game1.player.EndUsingTool();
+        Vector2 bound = Game1.player.GetToolLocation();
+        int boundX = (int)(bound.X / 64f);
+        int boundY = (int)(bound.Y / 64f);
+        if (Game1.player.UsingTool && boundX == tileX && boundY == tileY)
+            return null;
+        ToolChargeHold.Release(Game1.player);
+        return $"target={tileX},{tileY};tool_tile={boundX},{boundY};using_tool={Game1.player.UsingTool.ToString().ToLowerInvariant()};charge={charge.ToString(CultureInfo.InvariantCulture)}";
+    }
+
+    /// <summary>
+    /// Writes the terminal one soil swing owes, on the first tick where the engine's own tool use has ended.
+    ///
+    /// <para>
+    /// `Farmer.UsingTool` is the engine's flag for a tool use in flight (`performBeginUsingTool` sets it,
+    /// `Farmer.canMoveNow` clears it from the animation's last frame), so <c>!UsingTool</c> is the engine's own statement
+    /// that `Hoe.DoFunction` has run. Only then can the three facts the terminal publishes be read: the tile's soil, the
+    /// tiles that entered `HoeDirt` over the scan box, and the stamina the engine charged.
+    /// </para>
+    ///
+    /// <para>
+    /// THE CHARGE IS CLEARED HERE, which is the engine's own reset (`Game1.cs:11589`) and must not happen earlier:
+    /// `Hoe.DoFunction` reads `who.toolPower` for its footprint, so clearing it at the accept would make every charged use
+    /// till one tile while claiming the rectangle. The tool selection goes back only when the swing did not do its work,
+    /// and only that path writes `tool_restored` - the same rule the synchronous families follow.
+    /// </para>
+    ///
+    /// <para>
+    /// A DEADLINE NEVER CANCELS A NATIVE USE. Once `Tool.beginUsing` has run the engine owns the swing, so expiry writes
+    /// `Uncertain` and keeps the slot occupied until the frame that ends it; releasing the body then is what lets the next
+    /// request act on a world whose stamina and soil are settled again.
+    /// </para>
+    /// </summary>
+    private void UpdateSoilTilling()
+    {
+        if (this.activeSoilTilling is null)
+            return;
+        LocalSoilTillingSpec specification = this.activeSoilTilling;
+        long nowMs = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
+        bool swingComplete = !Game1.player.UsingTool;
+        if (specification.DeferredTerminalState is not null)
+        {
+            // The terminal was already written (a STOP landed mid-swing); the slot exists only to watch the animation end.
+            if (swingComplete || nowMs > specification.DeadlineMs)
+            {
+                ToolChargeHold.Release(Game1.player);
+                Game1.player.CurrentToolIndex = specification.Selection.PreviousSlot;
+                this.slots.SoilTilling.Clear();
+                this.ledger.PublishIdleAfterRelease(specification.ExecutionId, specification.RequestId);
+            }
+            return;
+        }
+        if (!swingComplete)
+        {
+            if (nowMs <= specification.DeadlineMs)
+                return;
+            this.revision++;
+            this.RememberTerminal(specification.RequestId, specification.ExecutionId, ExecutionState.Uncertain, "soil_postcondition_unavailable",
+                $"location={specification.Location};target={specification.TargetX},{specification.TargetY};native_animation_complete=false;charge_applied={specification.Charge.ToString(CultureInfo.InvariantCulture)}");
+            this.slots.SoilTilling.Assign(specification with { DeferredTerminalState = ExecutionState.Uncertain, DeferredTerminalReason = "soil_postcondition_unavailable" });
+            return;
+        }
+
+        Vector2 tile = new(specification.TargetX, specification.TargetY);
+        StardewValley.GameLocation? location = Game1.player.currentLocation;
+        bool sameLocation = location is not null && string.Equals(location.NameOrUniqueName, specification.Location, StringComparison.Ordinal);
+        ToolChargeHold.Release(Game1.player);
+        StardewValley.TerrainFeatures.HoeDirt? dirtAfter = sameLocation ? location!.GetHoeDirtAtTile(tile) : null;
+        bool tilled = dirtAfter is not null;
+        List<Vector2> changed = sameLocation
+            ? AreaToolFootprint.Changed(specification.TilledBefore, AreaToolFootprint.Observe(specification.TargetX, specification.TargetY, scanTile => location!.GetHoeDirtAtTile(scanTile) is not null))
+            : new List<Vector2>();
+        float staminaAfter = Game1.player.Stamina;
+        Dictionary<string, string> evidence = ToolActionEvidence.SelectionFacts(specification.Selection);
+        evidence["location"] = specification.Location;
+        evidence["target"] = $"{specification.TargetX},{specification.TargetY}";
+        evidence["before"] = specification.Before;
+        evidence["after"] = DescribeSoilFeature(dirtAfter);
+        evidence["charge_requested"] = specification.Charge.ToString(CultureInfo.InvariantCulture);
+        evidence["charge_applied"] = specification.Charge.ToString(CultureInfo.InvariantCulture);
+        evidence["window"] = AreaToolFootprint.Window(specification.TargetX, specification.TargetY);
+        evidence["tiles_changed"] = changed.Count.ToString(CultureInfo.InvariantCulture);
+        evidence["changed"] = AreaToolFootprint.Format(changed);
+        evidence["stamina_before"] = specification.StaminaBefore.ToString("0.####", CultureInfo.InvariantCulture);
+        evidence["stamina_after"] = staminaAfter.ToString("0.####", CultureInfo.InvariantCulture);
+        evidence["stamina_delta"] = (staminaAfter - specification.StaminaBefore).ToString("0.####", CultureInfo.InvariantCulture);
+        evidence["expected_stamina_cost"] = specification.ExpectedStaminaCost.ToString("0.####", CultureInfo.InvariantCulture);
+        if (!tilled)
+        {
+            RestoreToolSelection(Game1.player, specification.Selection);
+            evidence["tool_restored"] = DescribeToolCategory(Game1.player.CurrentTool);
+        }
+        this.slots.SoilTilling.Clear();
+        this.revision++;
+        (ExecutionState state, string reasonCode) = PostconditionVerdict(tilled, "soil_tilled", "soil_postcondition_unavailable");
+        this.RememberTerminal(specification.RequestId, specification.ExecutionId, state, reasonCode,
             ToolActionEvidence.Compose(ToolActionEvidence.TillSoil, evidence), evicted: AreaToolFootprint.Addresses(changed));
     }
 

@@ -31,8 +31,12 @@ public sealed class ChargedFootprintDeclarationTests
     /// <summary>The one call that reads the engine's own rectangle - the pre-check's first statement.</summary>
     private const string FootprintRead = "ChargedFootprint.Tiles(";
 
-    /// <summary>The one native tool swing a pre-check must precede.</summary>
-    private const string NativeCall = "UseNativeToolOnTile(";
+    /// <summary>
+    /// The native tool swings a pre-check must precede: the synchronous seam every other family shares, and the one
+    /// `till_soil` drives now that its effect lands on a later frame (`BeginNativeHoeSwing`). Both are named so the property
+    /// - the rectangle is read BEFORE the swing, in the SAME method - holds whichever shape a charged action takes.
+    /// </summary>
+    private static readonly string[] NativeCalls = { "UseNativeToolOnTile(", "BeginNativeHoeSwing(" };
 
     [Fact]
     public void EveryActionThatAcceptsAChargeDeclaresWhatItsFootprintDoes()
@@ -110,7 +114,11 @@ public sealed class ChargedFootprintDeclarationTests
             handlers.Should().ContainSingle(
                 $"charged_footprint_unchecked:{actionId}: one handler both names the action and makes the charged native call, and exactly one method must carry the pre-check");
             string handler = handlers[0];
-            int seam = handler.IndexOf(NativeCall, StringComparison.Ordinal);
+            int seam = NativeCalls
+                .Select(call => handler.IndexOf(call, StringComparison.Ordinal))
+                .Where(index => index >= 0)
+                .DefaultIfEmpty(-1)
+                .Min();
             seam.Should().BeGreaterThanOrEqualTo(
                 0,
                 $"charged_footprint_unchecked:{actionId}: the guarded native call must sit in the same method as the pre-check");
@@ -143,7 +151,7 @@ public sealed class ChargedFootprintDeclarationTests
             {
                 string body = MethodAround(source, cursor);
                 if (body.Contains($"\"{actionId}\"", StringComparison.Ordinal)
-                    && body.Contains(NativeCall, StringComparison.Ordinal))
+                    && NativeCalls.Any(call => body.Contains(call, StringComparison.Ordinal)))
                     bodies.Add(body);
             }
         }

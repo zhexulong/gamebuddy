@@ -101,43 +101,116 @@ public sealed class AreaToolFootprintTests
     {
         // G2. `toolPower` is the one piece of actor state this unit writes, and a value left behind holds the body
         // forever. The check is structural because it must cover exits this test cannot drive - success, a refusal, a
-        // STOP, and an exception - so it asserts the SHAPE that makes all of them safe: one writer, one try, one
-        // unconditional restore in the finally, and no deferred continuation inside the charged section.
+        // STOP, and an exception - so it asserts the SHAPE that makes all of them safe: ONE writer, one try, one
+        // unconditional restore for the synchronous shape, and no deferred continuation inside either charged section.
+        //
+        // THERE ARE TWO SHAPES, AND THEY RELEASE AT DIFFERENT MOMENTS FOR THE SAME REASON. `UseNativeToolOnTile`
+        // dispatches `DoFunction` synchronously, so it releases in a `finally` in the same tick. `till_soil` drives the
+        // engine's own swing, whose `Hoe.DoFunction` runs on a later sprite frame and reads `toolPower` for its footprint
+        // (`Hoe.cs:60,66`) - so its charge is released where its terminal is written. Both go through `ToolChargeHold`,
+        // which is the only place in this assembly that writes the field at all.
         string executionManager = Read(ExecutionManagerSource);
-        string seam = MethodBody(executionManager, "private static void UseNativeToolOnTile(");
-        int seamStart = executionManager.IndexOf(seam, StringComparison.Ordinal);
+        string chargeSeam = MethodBody(executionManager, "internal static void Begin(Farmer who, int charge)");
+        int chargeSeamStart = executionManager.IndexOf(chargeSeam, StringComparison.Ordinal);
+        string releaseSeam = MethodBody(executionManager, "internal static void Release(Farmer who)");
+        int releaseSeamStart = executionManager.IndexOf(releaseSeam, StringComparison.Ordinal);
+        chargeSeamStart.Should().BeGreaterThanOrEqualTo(0, "tool_power_not_reset_on:no_charge_seam: ToolChargeHold.Begin holds the charge");
+        releaseSeamStart.Should().BeGreaterThanOrEqualTo(0, "tool_power_not_reset_on:no_release_seam: ToolChargeHold.Release is the engine's own reset");
 
-        var writes = new List<(string File, int Line, int Offset)>();
+        var writes = new List<(string File, int Line, bool InSeam)>();
         foreach (string file in ModSourceFiles())
         {
             string source = File.ReadAllText(file);
             foreach (Match match in Regex.Matches(source, @"\btoolPower\s*\.\s*Value\s*=(?!=)"))
             {
                 string relative = Path.GetRelativePath(RepositoryRoot(), file).Replace('\\', '/');
-                writes.Add((
-                    relative,
-                    source[..match.Index].Count(character => character == '\n') + 1,
-                    string.Equals(relative, ExecutionManagerSource, StringComparison.Ordinal) ? match.Index - seamStart : -1));
+                bool inSeam = string.Equals(relative, ExecutionManagerSource, StringComparison.Ordinal)
+                    && ((match.Index >= chargeSeamStart && match.Index <= chargeSeamStart + chargeSeam.Length)
+                        || (match.Index >= releaseSeamStart && match.Index <= releaseSeamStart + releaseSeam.Length));
+                writes.Add((relative, source[..match.Index].Count(character => character == '\n') + 1, inSeam));
             }
         }
 
         writes.Should().NotBeEmpty("tool_power_not_reset_on:no_writer: the charge seam writes who.toolPower");
-        var outsideSeam = writes.Where(write => write.Offset < 0 || write.Offset > seam.Length).ToList();
+        var outsideSeam = writes.Where(write => !write.InSeam).ToList();
         outsideSeam.Should().BeEmpty(
-            "tool_power_not_reset_on:write_outside_seam: " +
+            "tool_power_not_reset_on:write_outside_seam: every write goes through ToolChargeHold.Begin/Release - " +
             string.Join(", ", outsideSeam.Select(write => $"{write.File}:{write.Line}")));
 
-        seam.Should().Contain("try", "tool_power_not_reset_on:no_try: the write must sit inside a try");
-        int tryAt = seam.IndexOf("try", StringComparison.Ordinal);
-        int finallyAt = seam.IndexOf("finally", StringComparison.Ordinal);
+        // THE SYNCHRONOUS SHAPE: the dispatch sits inside the charged section and the finally clears it.
+        string synchronous = MethodBody(executionManager, "private static void UseNativeToolOnTile(");
+        int tryAt = synchronous.IndexOf("try", StringComparison.Ordinal);
+        int finallyAt = synchronous.IndexOf("finally", StringComparison.Ordinal);
+        tryAt.Should().BeGreaterThanOrEqualTo(0, "tool_power_not_reset_on:no_try: the write must sit inside a try");
         finallyAt.Should().BeGreaterThan(tryAt, "tool_power_not_reset_on:no_finally: a return would skip a bare restore");
-        seam[tryAt..finallyAt].Should().Contain("DoFunction(",
+        synchronous[tryAt..finallyAt].Should().Contain("DoFunction(",
             "tool_power_not_reset_on:dispatch_outside_try: the native call must be inside the charged section");
-        seam[finallyAt..].Should().Contain("who.toolPower.Value = 0;",
+        synchronous[tryAt..finallyAt].Should().Contain("ToolChargeHold.Begin(",
+            "tool_power_not_reset_on:charge_outside_try: the write belongs inside the section it is released by");
+        synchronous[finallyAt..].Should().Contain("ToolChargeHold.Release(",
             "tool_power_not_reset_on:restore_not_zero: the engine's own reset is zero (Game1.cs:11589)");
-        seam.Should().NotContain("await", "tool_power_not_reset_on:await_in_charged_section: a suspended section can be left charged");
-        seam.Should().NotContain("yield", "tool_power_not_reset_on:yield_in_charged_section: a suspended section can be left charged");
+        synchronous.Should().NotContain("await", "tool_power_not_reset_on:await_in_charged_section: a suspended section can be left charged");
+        synchronous.Should().NotContain("yield", "tool_power_not_reset_on:yield_in_charged_section: a suspended section can be left charged");
+
+        // THE ENGINE-SCHEDULED SHAPE: every path that releases the swing's slot releases the charge beside it, so "cleared
+        // at the settle" can never become "cleared on the settle's success branch only". The population is the source's
+        // own call sites, printed below, not a list of methods maintained here.
+        var clearedWithoutRelease = new List<string>();
+        int examined = 0;
+        foreach (string file in ModSourceFiles())
+        {
+            string source = File.ReadAllText(file);
+            int cursor = -1;
+            while ((cursor = source.IndexOf("SoilTilling.Clear()", cursor + 1, StringComparison.Ordinal)) >= 0)
+            {
+                examined++;
+                string enclosing = EnclosingMethod(source, cursor);
+                if (!enclosing.Contains("ToolChargeHold.Release(", StringComparison.Ordinal))
+                    clearedWithoutRelease.Add($"{Path.GetFileName(file)}:{source[..cursor].Count(character => character == '\n') + 1}");
+            }
+        }
+        examined.Should().BeGreaterThan(0, "tool_power_not_reset_on:none: the soil slot is released somewhere, or the animated shape is not wired");
+        clearedWithoutRelease.Should().BeEmpty(
+            "tool_power_not_reset_on:left_charged_at_release: a slot released without the charge cleared leaves the actor held forever - "
+            + string.Join(", ", clearedWithoutRelease));
     }
+
+    /// <summary>
+    /// The body of the METHOD that contains <paramref name="marker"/>: the brace walk backwards to the block the marker
+    /// sits at depth 0 in, then forwards to that block's close. Interpolated-string braces are balanced, so the walk counts
+    /// the same way the engine's own source reads.
+    /// </summary>
+    private static string EnclosingMethod(string source, int marker)
+    {
+        int depth = 0;
+        int open = -1;
+        for (int position = marker; position >= 0; position--)
+        {
+            if (source[position] == '}') depth++;
+            else if (source[position] == '{')
+            {
+                if (depth == 0)
+                {
+                    open = position;
+                    break;
+                }
+
+                depth--;
+            }
+        }
+
+        open.Should().BeGreaterThanOrEqualTo(0, "the marker must sit inside a method body");
+        int bodyDepth = 0;
+        for (int position = open; position < source.Length; position++)
+        {
+            if (source[position] == '{') bodyDepth++;
+            else if (source[position] == '}' && --bodyDepth == 0)
+                return source.Substring(open, position - open + 1);
+        }
+
+        throw new InvalidOperationException("the enclosing method has an unbalanced body");
+    }
+
 
     [Fact]
     public void TheChangedSetIsTheMeasuredDifferenceAndNothingElse()
