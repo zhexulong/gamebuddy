@@ -42,24 +42,44 @@ export const REFUSAL_CODES = Object.freeze([
 /** How many refusals of one tool, with no success between them, is a loop rather than a retry. */
 export const REFUSAL_LOOP_LIMIT = 3;
 
-/** Every `sessions/*.jsonl` under a run root, found by walking rather than by name. */
+/**
+ * Every `sessions/*.jsonl` under a run root, found by walking rather than by name.
+ *
+ * <p>
+ * ON WINDOWS THE WALK HAS TO SURVIVE LONG PATHS. A run root is already deep
+ * (`<dir>/multiplayer-loop-<uuid>/runtime-root/contexts/<64 hex>/surface-sessions/<surface>/sessions/<file>.jsonl`) and the
+ * default `MAX_PATH` limit makes `readdirSync` throw `ENOENT` on the deepest directory - MEASURED 2026-12-07: the bill read
+ * `0 session file(s)` for a finished run whose transcripts were right there, so the model's own looks were reported as
+ * `not_measured` while 50 of them sat on disk. The extended-length prefix is the fix; a directory that still cannot be read is
+ * counted as `unreadable` rather than silently treated as empty.
+ * </p>
+ */
 export function sessionFiles(root) {
   const found = [];
-  const walk = (directory) => {
-    let entries;
+  const unreadable = [];
+  const read = (directory) => {
     try {
-      entries = readdirSync(directory, { withFileTypes: true });
+      return readdirSync(directory, { withFileTypes: true });
     } catch {
-      return;
+      try {
+        return readdirSync(`\\\\?\\${directory}`, { withFileTypes: true });
+      } catch {
+        unreadable.push(directory);
+        return [];
+      }
     }
-    for (const entry of entries) {
+  };
+  const walk = (directory) => {
+    for (const entry of read(directory)) {
       const path = join(directory, entry.name);
       if (entry.isDirectory()) walk(path);
       else if (entry.isFile() && entry.name.endsWith(".jsonl") && directory.endsWith("sessions")) found.push(path);
     }
   };
   walk(root);
-  return found.sort();
+  found.sort();
+  if (unreadable.length > 0) found.unreadable = unreadable;
+  return found;
 }
 
 /** The text one `toolResult` carries, whatever shape its content took. */

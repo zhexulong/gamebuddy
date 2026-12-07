@@ -163,11 +163,13 @@ test("red proof: hand-copying the vocabulary into the Host contract fails by nam
   const findings = findingsAfter(
     "host-redeclare",
     "host/src/game-browser-contract/index.ts",
-    "export { STARDEW_PLAYER_WINDOW_MODES, type StardewPlayerWindowMode };",
+    'export { STARDEW_PLAYER_WINDOW_MODES, type StardewPlayerWindowMode };',
     'export const STARDEW_PLAYER_WINDOW_MODES = ["background", "visible"] as const;\nexport type StardewPlayerWindowMode = "background" | "visible";',
   );
   assert.ok(
-    findings.includes("window_mode_redeclared:host/src/game-browser-contract/index.ts"),
+    findings.includes(
+      "window_mode_redeclared:host/src/game-browser-contract/index.ts",
+    ),
     `expected redeclaration finding, got: ${findings.join(", ")}`,
   );
 });

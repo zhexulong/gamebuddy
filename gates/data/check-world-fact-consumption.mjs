@@ -152,13 +152,7 @@ export function modKinds(sensoryDir = MOD_TREE) {
   const { kinds: constructed, unresolved } = factKindsFromConstructors(sensoryDir);
   const kinds = new Map();
   for (const [kind, sites] of constructed)
-    kinds.set(
-      kind,
-      [...sites]
-        .map((site) => relative(ROOT, site))
-        .sort()
-        .join(", "),
-    );
+    kinds.set(kind, [...sites].map((site) => relative(ROOT, site)).sort().join(", "));
   if (kinds.size === 0) {
     for (const path of filesUnder(sensoryDir, ".cs")) {
       const text = withoutComments(readFileSync(path, "utf8"));
@@ -303,10 +297,7 @@ function main(argv) {
   return report.status === "passed" ? 0 : 1;
 }
 
-if (
-  import.meta.url === `file://${process.argv[1]?.replace(/\\/gu, "/")}` ||
-  process.argv[1]?.endsWith("check-world-fact-consumption.mjs")
-) {
+if (import.meta.url === `file://${process.argv[1]?.replace(/\\/gu, "/")}` || process.argv[1]?.endsWith("check-world-fact-consumption.mjs")) {
   const code = main(process.argv.slice(2));
   if (code !== 0) process.exitCode = code;
 }
