@@ -133,6 +133,37 @@ test("an early return before any assertion is silent, and a return that carries 
   assert.deepEqual(codesOf(announced), [], "a case that names why it cannot measure has announced its exit");
 });
 
+test("an exit guarded by a same-file helper that skips with a reason is announced, not silent", () => {
+  // The most carefully documented exits in the Host suite were the ones the rule called holes: `requireFixture` skips with
+  // a reason naming the fixture, and the case returns because of it.
+  const announced = readingFor({
+    "host/scripts/helper-skip.test.mjs": [
+      'import assert from "node:assert/strict";',
+      'import test from "node:test";',
+      'function requireFixture(t) { t.skip("not measured: the fixture is absent"); return false; }',
+      'test("a case", async (t) => {',
+      "  if (!requireFixture(t)) return;",
+      "  assert.equal(1, 1);",
+      "});",
+    ].join("\n"),
+  });
+  assert.deepEqual(codesOf(announced), [], "the helper states the reason, so the case is a recorded decision");
+
+  // The same guard over a helper that does NOT skip is a silent exit: the hop only counts when the helper states why.
+  const silent = readingFor({
+    "host/scripts/helper-plain.test.mjs": [
+      'import assert from "node:assert/strict";',
+      'import test from "node:test";',
+      "function requireFixture() { return false; }",
+      'test("a case", async (t) => {',
+      "  if (!requireFixture()) return;",
+      "  assert.equal(1, 1);",
+      "});",
+    ].join("\n"),
+  });
+  assert.deepEqual(codesOf(silent), ["host_test_silent_return"]);
+});
+
 test("a skip without a reason is red, a stated reason is recorded, and a condition is its own class", () => {
   const silentSkip = readingFor({
     "host/scripts/skip.test.mjs": [
@@ -156,6 +187,34 @@ test("a skip without a reason is red, a stated reason is recorded, and a conditi
   });
   assert.deepEqual(codesOf(stated), ["host_test_skip_recorded"]);
   assert.match(stated.findings[0].detail, /needs a junction fixture/u);
+
+  // A template WITH an interpolation is the most informative reason a suite writes, and `isStringLiteralLike` reports it
+  // as false - so before this case the rule called eight real reasons "no reason".
+  const interpolated = readingFor({
+    "host/scripts/interpolated.test.mjs": [
+      'import test from "node:test";',
+      'test("a case", (t) => {',
+      "  const code = 'EPERM';",
+      "  t.skip(`symlink unavailable: ${code}`);",
+      "  assert.equal(1, 1);",
+      "});",
+    ].join("\n"),
+  });
+  assert.deepEqual(codesOf(interpolated), ["host_test_skip_recorded"]);
+  assert.match(interpolated.findings[0].detail, /symlink unavailable/u);
+
+  // A template whose HEAD is blank states nothing: `t.skip(`${code}`)` is a hole wearing a reason's clothes.
+  const blankHead = readingFor({
+    "host/scripts/blank-head.test.mjs": [
+      'import test from "node:test";',
+      'test("a case", (t) => {',
+      "  const code = 'EPERM';",
+      "  t.skip(`${code}`);",
+      "  assert.equal(1, 1);",
+      "});",
+    ].join("\n"),
+  });
+  assert.deepEqual(codesOf(blankHead), ["host_test_skip_without_reason"]);
 
   const conditional = readingFor({
     "host/scripts/conditional.test.mjs": [

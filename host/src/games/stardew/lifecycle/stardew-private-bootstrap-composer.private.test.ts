@@ -2042,8 +2042,8 @@ test("only the production internal and dedicated test-only adapter import the co
   assert.doesNotMatch(productionInternal, /test-support|ForTesting|TestView|TestingComposition/);
 });
 
-test("production internal composition exposes only the private C1 materializer while public facade remains unchanged", () => {
-  if (process.platform !== "win32") return;
+test("production internal composition exposes only the private C1 materializer while public facade remains unchanged", (t) => {
+  if (process.platform !== "win32") return t.skip("the private bootstrap composition is Windows-only");
   const internal = internalComposer.createStardewPrivateBootstrapComposition();
   assert.deepEqual(
     Object.keys(internal).sort(),

@@ -19,7 +19,7 @@ test("AF_UNIX fixture builder is fixed to the repository project and output", as
   assert.match(source, /Console\.Out\.Write\("ready\\n"\)/);
 });
 
-test("AF_UNIX fixture builder blocks explicitly off Windows", async () => {
-  if (process.platform === "win32") return;
+test("AF_UNIX fixture builder blocks explicitly off Windows", async (t) => {
+  if (process.platform === "win32") return t.skip("the builder refuses on Windows by design");
   await assert.rejects(buildWindowsAfUnixReparseFixture, /af_unix_fixture_windows_required/);
 });

@@ -299,7 +299,13 @@ function catchAssertsSomething(clause, assertNames_, typescript) {
  * sanctioned shape is `if (!available) { t.skip("needs a junction fixture"); return; }`, and a gate that reddened it
  * would force every honest skip to assert about a fixture it does not have.
  */
-export function exitsBeforeAsserting(body, assertNames_, typescript, announcedSkips = []) {
+export function exitsBeforeAsserting(
+  body,
+  assertNames_,
+  typescript,
+  announcedSkips = [],
+  skippingHelperNames = new Set(),
+) {
   const isFunctionBoundary = (node) =>
     typescript.isFunctionDeclaration(node) ||
     typescript.isFunctionExpression(node) ||
@@ -321,12 +327,46 @@ export function exitsBeforeAsserting(body, assertNames_, typescript, announcedSk
   };
   findFirst(body);
   if (firstAssertion === null) return null;
+  // A return guarded by a same-file helper that skips with a reason is an ANNOUNCED exit, not a silent one: the reason is
+  // in the helper, and the reading has to follow the hop or it calls the best-documented exits in the suite holes.
+  const guardedBySkipHelper = [];
+  if (skippingHelperNames.size > 0) {
+    const collect = (node) => {
+      if (isFunctionBoundary(node)) return;
+      // The guard is written if (!requireFixture(t)) return;, so the call sits under a ! - unwrap the negation
+      // before asking whether a skipping helper decided the exit.
+      const condition =
+        typescript.isIfStatement(node) &&
+        typescript.isPrefixUnaryExpression(node.expression) &&
+        node.expression.operator === typescript.SyntaxKind.ExclamationToken
+          ? node.expression.operand
+          : node.expression;
+      if (
+        typescript.isIfStatement(node) &&
+        typescript.isCallExpression(condition) &&
+        typescript.isIdentifier(condition.expression) &&
+        skippingHelperNames.has(condition.expression.text)
+      ) {
+        const findReturns = (child) => {
+          if (isFunctionBoundary(child)) return;
+          if (typescript.isReturnStatement(child)) guardedBySkipHelper.push({ position: child.pos });
+          typescript.forEachChild(child, findReturns);
+        };
+        findReturns(node.thenStatement);
+      }
+      typescript.forEachChild(node, collect);
+    };
+    collect(body);
+  }
+  const announced = [...announcedSkips, ...guardedBySkipHelper];
   let position = null;
   const judgeReturn = (statement) => {
     // `return assert.rejects(pending, …)` IS the assertion: the return hands it back rather than leaving early.
     if (assertionsIn(statement, assertNames_, typescript).length > 0) return;
     if (position !== null || statement.pos >= firstAssertion) return;
-    if (announcedSkips.some((skip) => skip.position < statement.pos)) return;
+    // <= because a guarded exit is announced AT the return itself: if (!requireFixture(t)) return; records the
+    // return's own position, so a strict comparison would leave exactly the shape this rule is about unannounced.
+    if (announced.some((skip) => skip.position <= statement.pos)) return;
     position = statement.pos;
   };
   const visitStatements = (node) => {
@@ -390,7 +430,7 @@ function bareCatchCount(node, assertNames_, typescript) {
 }
 
 /** The cases one file declares, as facts rather than findings. */
-export function readCases({ file, ast, assertNames_, testNameSet, helpers, typescript }) {
+export function readCases({ file, ast, assertNames_, testNameSet, helpers, skippingHelpers = new Set(), typescript }) {
   const cases = [];
   const isCaseCallee = (callee) => {
     if (typescript.isIdentifier(callee)) return testNameSet.has(callee.text) && TEST_DECLARATIONS.has(callee.text);
@@ -406,7 +446,14 @@ export function readCases({ file, ast, assertNames_, testNameSet, helpers, types
   };
   const visit = (node) => {
     if (typescript.isCallExpression(node) && isCaseCallee(node.expression)) {
-      const fact = caseFactOf(node, { typescript, ast, file, assertNames_, helpers });
+      const fact = caseFactOf(node, {
+        typescript,
+        ast,
+        file,
+        assertNames_,
+        helpers,
+        skippingHelperNames: skippingHelpers,
+      });
       if (fact !== null) cases.push(fact);
     }
     typescript.forEachChild(node, visit);
@@ -424,7 +471,7 @@ export function readCases({ file, ast, assertNames_, testNameSet, helpers, types
  * Separate from the walk so the walk is a walk: the reader had the callee check, the title, the option object, the
  * in-body `t.skip` call, the announcements, the bare-catch count and the exit position in one closure.
  */
-function caseFactOf(node, { typescript, ast, file, assertNames_, helpers }) {
+function caseFactOf(node, { typescript, ast, file, assertNames_, helpers, skippingHelperNames = new Set() }) {
   const [title] = node.arguments;
   const callback = [...node.arguments]
     .reverse()
@@ -461,22 +508,72 @@ function caseFactOf(node, { typescript, ast, file, assertNames_, helpers }) {
     awaitDeadlineFalsifier: judged !== undefined && racesARejectingTimer(judged, typescript),
     bareCatch: judged === undefined ? 0 : bareCatchCount(judged, assertNames_, typescript),
     exitPosition:
-      block === undefined ? null : exitsBeforeAsserting(block, assertNames_, typescript, [...skips, ...announced]),
+      block === undefined
+        ? null
+        : exitsBeforeAsserting(block, assertNames_, typescript, [...skips, ...announced], skippingHelperNames),
     line: ast.getLineAndCharacterOfPosition(node.getStart(ast)).line + 1,
   };
+}
+
+/**
+ * The names of same-file helpers that SKIP with a reason, so a case that returns because one of them refused is a recorded
+ * decision rather than a silent exit.
+ *
+ * Measured 2026-12-07: `if (!requireFixture(t)) return;` was reported as `host_test_silent_return` at two sites, and
+ * `requireFixture` is `if (existsSync(FIXTURE)) return true; t.skip("not measured: …"); return false;`. The reading judged
+ * the CALL SITE and never followed the hop, so the most carefully-documented exits in the Host suite were the ones it
+ * called holes - the same mistake the skip-reason rule made about template literals.
+ */
+export function skippingHelpers(source, typescript) {
+  const helpers = new Set();
+  const callsSkip = (body) =>
+    body !== undefined &&
+    /\bskip\s*\(/u.test(body.getText(source)) &&
+    /\bskip\s*\(\s*[`"']/u.test(body.getText(source));
+  const visit = (node) => {
+    if (typescript.isFunctionDeclaration(node) && node.name !== undefined && callsSkip(node.body))
+      helpers.add(node.name.text);
+    if (
+      typescript.isVariableDeclaration(node) &&
+      typescript.isIdentifier(node.name) &&
+      node.initializer !== undefined &&
+      (typescript.isArrowFunction(node.initializer) || typescript.isFunctionExpression(node.initializer)) &&
+      callsSkip(node.initializer.body)
+    )
+      helpers.add(node.name.text);
+    typescript.forEachChild(node, visit);
+  };
+  visit(source);
+  return helpers;
+}
+
+/**
+ * Whether a skip's argument STATES a reason.
+ *
+ * Three spellings state one: a string literal, a template with no interpolation (`isStringLiteralLike` covers both), and a
+ * template WITH an interpolation - `` t.skip(`symlink creation unavailable: ${error.code}`) `` - which is the most
+ * informative form a suite writes and which `isStringLiteralLike` reports as false. Measured 2026-12-07: that last shape
+ * was reported as `host_test_skip_without_reason` at eight sites, every one of them naming the actual failure, so the rule
+ * was pushing authors toward a worse reason rather than catching a hole. A template whose head is blank (`${x}` alone)
+ * states nothing and stays a finding.
+ */
+function statesAReason(reason, typescript) {
+  if (reason === undefined) return false;
+  if (typescript.isStringLiteralLike(reason)) return reason.text.trim() !== "";
+  if (typescript.isTemplateExpression(reason)) return reason.head.text.trim() !== "";
+  return false;
 }
 
 /** The judgements for one case. */
 export function findingsForCase({ entry, typescript }) {
   const findings = [];
   for (const skip of entry.skips) {
-    const stated =
-      skip.reason !== undefined && typescript.isStringLiteralLike(skip.reason) && skip.reason.text.trim() !== "";
+    const stated = statesAReason(skip.reason, typescript);
     if (stated)
       findings.push({
         code: "host_test_skip_recorded",
-        key: `host_test_skip_recorded::${entry.identity}::${skip.reason.text}`,
-        detail: `${entry.title} skips: ${skip.reason.text}`,
+        key: `host_test_skip_recorded::${entry.identity}::${skip.reason.getText()}`,
+        detail: `${entry.title} skips: ${skip.reason.getText()}`,
       });
     else if (skip.condition && skip.reason !== undefined)
       findings.push({
@@ -558,6 +655,7 @@ export function auditHostTestSubstance({ root = REPOSITORY_ROOT } = {}) {
       assertNames_: names,
       testNameSet: testNames(ast, typescript),
       helpers: assertingHelpers(ast, names, typescript),
+      skippingHelpers: skippingHelpers(ast, typescript),
       typescript,
     });
     for (const entry of casesInFile) {
