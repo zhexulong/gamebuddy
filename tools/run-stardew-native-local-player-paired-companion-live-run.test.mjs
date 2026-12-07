@@ -2304,7 +2304,12 @@ test("shouldSendPairedStallWake wakes only when idle with no recent receipts or 
   assert.equal(shouldSendPairedStallWake({ ...base, idleMs: 46_000 }), true);
   assert.equal(shouldSendPairedStallWake({ ...base, achieved: true }), false);
   assert.equal(shouldSendPairedStallWake({ ...base, hhmm: 1955 }), true);
-  assert.equal(shouldSendPairedStallWake({ ...base, hhmm: 2000 }), false);
+  // THE CLOCK THAT ENDS THE NUDGES IS THE DAY'S OWN CLOSE, NOT AN HOUR EARLIER. MEASURED `multiplayer-loop-a87fcb34` day 1: one
+  // wake at 18:10, then 265 idle snapshots until the 21:00 report with 4 of the window's 60 tiles still owed - two game hours in
+  // which the clock had crossed 20:00 and the task had not.
+  assert.equal(shouldSendPairedStallWake({ ...base, hhmm: 2000 }), true, "20:00 is still the day");
+  assert.equal(shouldSendPairedStallWake({ ...base, hhmm: 2040 }), true);
+  assert.equal(shouldSendPairedStallWake({ ...base, hhmm: 2100 }), false, "a closed window is closed");
   // A THIRD WAKE IS STILL A WAKE. The cap said "two per day", and after it she idled 135 s with an unfinished day and
   // nothing able to call her back: a budget on the world's nudges is a budget on the task. The cooldown is what keeps
   // this honest, so a wake that is due stays due however many came before it.
@@ -2319,8 +2324,28 @@ test("shouldSendPairedStallWake wakes only when idle with no recent receipts or 
   // carry their own task, so an unfinished one has the same zero-forward-path problem.
   assert.equal(shouldSendPairedStallWake({ ...base, dayOf: 2 }), true, "a stalled second day is woken too");
   assert.equal(shouldSendPairedStallWake({ ...base, dayOf: 3 }), true);
-  assert.equal(shouldSendPairedStallWake({ ...base, dayOf: 2, achieved: true }), false, "and a finished day still is not");
+  assert.equal(shouldSendPairedStallWake({ ...base, dayOf: 2, achieved: true }), false);
 });
+test("the last hour of the day is still the day, so a nudge may still reach her", async () => {
+  const { shouldSendPairedStallWake } = await import("./run-stardew-native-local-player-paired-companion-live-run.mjs");
+  const idle = Object.freeze({ actorDispositionKind: "idle", activeExecution: null });
+  const wake = (hhmm) =>
+    shouldSendPairedStallWake({
+      dayOf: 1,
+      hhmm,
+      achieved: false,
+      idleMs: 60_000,
+      cooldownElapsedMs: 120_000,
+      wakeCount: 3,
+      reading: idle,
+    });
+  // MEASURED `multiplayer-loop-a87fcb34` day 1: one wake at 18:10, then 265 idle snapshots until the 21:00 report with four
+  // tiles of the window still owed, because the rule stopped nudging at 20:00 while the day ran to 21:00.
+  assert.equal(wake(2_040), true, "a day still open at 20:40 may still call her back");
+  assert.equal(wake(1_810), true, "and so may one at 18:10");
+  assert.equal(wake(2_100), false, "a closed window is closed");
+});
+
 
 test("waitForCompanionSpeech skips pre-gate presentation pieces emitted before the gate prompt lands in the session record", async () => {
   const { waitForCompanionSpeech } = await import("./run-stardew-native-local-player-paired-companion-live-run.mjs");
