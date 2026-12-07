@@ -6,6 +6,13 @@ import { describeHeldExecutions, heldExecutions, HELD_EXECUTION_MS } from "./che
 /**
  * A RUN THAT ENDS HOLDING AN EXECUTION NOBODY IS MOVING.
  *
+ * red-proof: history  MEASURED `multiplayer-loop-2c047365` 2026-12-07 before this gate existed: the timeline froze at
+ * 133 225 ms with `actorDispositionKind: "idle"`, `actionable: true` and `activeExecution { action: move_to_tile,
+ * executionId 799650d288e84ab7b13e6dc15143aecc, ownerKind body_owned_by_movement }` still named, and `stall wakes 0` for the
+ * next twelve minutes - `shouldSendPairedStallWake` refuses while `activeExecution != null`. Running the gate on that run's
+ * own directory prints `failed · ended holding move_to_tile:799650d288e8:body_owned_by_movement with no receipt after it`,
+ * and on `multiplayer-loop-11d02c41` it prints `passed · 51 stretches · 357 receipts`.
+ *
  * MEASURED `multiplayer-loop-2c047365` 2026-12-07: the timeline froze at 133 225 ms with `actorDispositionKind: "idle"`,
  * `actionable: true` and `activeExecution { action: move_to_tile, executionId 799650d288e84ab7b13e6dc15143aecc, ownerKind
  * body_owned_by_movement }` still named - and `stall wakes 0` for the next twelve minutes, because `shouldSendPairedStallWake`
