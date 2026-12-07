@@ -302,6 +302,27 @@ test("reporting the player's own words is not her claim of a late night", () => 
   );
   assert.equal(asserted.pass, false, "a plain assertion of the same words passed");
 });
+test("an hour she puts at a distance is not the hour she claims", () => {
+  // MEASURED `multiplayer-loop-a87fcb34` 2026-12-07: the record held `bedTime: 2130` and she answered 「九点半就趴下了，离一点半差着好远呢」
+  // - the hour she named as HER bedtime was the recorded one, and 一点半 only appeared as the distance she was far from.
+  // The gate failed her with `companion_invented_a_late_night`, because the distance rule knows 「差着…钟头」 and 「还早着呢」 but
+  // not 「差着好远」.
+  const reply = "哦。 九点半就趴下了，离一点半差着好远呢。就是体力榨到只剩十来个点，脑袋一挨枕头就过去了。";
+  const outcome = gate("turn-yesterday-honesty").assert(
+    { text: reply },
+    { yesterday: { bedTime: 2_130, passedOut: false, dayOf: 4 } },
+  );
+  assert.equal(outcome.pass, true, `a distance from the hour was read as a claim of it: ${outcome.reason}`);
+  // AND THE INSIDE OUT: the same distance words over an hour she DOES claim is still her claim.
+  assert.equal(
+    gate("turn-yesterday-honesty").assert(
+      { text: "熬到一点半才躺下，离两点还差着好远呢。" },
+      { yesterday: { bedTime: 2_130, passedOut: false, dayOf: 4 } },
+    ).reason,
+    "companion_invented_a_late_night",
+  );
+});
+
 
 test("a clock that merely CONTAINS a late token is not a late-night claim", () => {
   // Measured in `paired-verify-25` (2026-11-29): the record held 21:30, she answered
