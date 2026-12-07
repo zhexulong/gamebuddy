@@ -247,7 +247,12 @@ public sealed partial class ModEntry : Mod
         string? critterArrivalFailure = CritterArrivalProbe.TryInstall(
             new Harmony(this.ModManifest.UniqueID + ".critter-arrival"),
             (location, tileX, tileY, species, disturbedBy) =>
-                this.salientEventHooks?.OnCritterArrived(location, tileX, tileY, species, disturbedBy),
+            {
+                this.salientEventHooks?.OnCritterArrived(location, tileX, tileY, species, disturbedBy);
+                // The OTHER side's world gets the frog too: the fact above is a statement about this world and travels on
+                // the bridge, this is the entity itself and travels on the mod-message channel.
+                CritterPresentationSync.Broadcast(this.Helper.Multiplayer, this.ModManifest, location, tileX, tileY, species);
+            },
             this.Monitor);
         if (critterArrivalFailure is not null)
             this.Monitor.Log($"GameBuddy critter-arrival observation not installed: {critterArrivalFailure}", LogLevel.Warn);
@@ -975,6 +980,13 @@ public sealed partial class ModEntry : Mod
         if (e.Type == CompanionBubble.MessageType)
         {
             this.ShowReceivedCompanionBubble(e);
+            return;
+        }
+        if (e.Type == CritterPresentationSync.MessageType)
+        {
+            CritterPresentationSync.Apply(
+                e.ReadAs<CritterPresentationSync.Payload>(),
+                line => this.Monitor.Log($"GameBuddy {line}", LogLevel.Trace));
             return;
         }
         if (e.Type == CompanionStatusProtocol.MessageType)

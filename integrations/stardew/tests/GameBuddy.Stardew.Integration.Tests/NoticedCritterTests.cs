@@ -228,6 +228,43 @@ public sealed class NoticedCritterTests
         throw new InvalidOperationException($"unbalanced_body:{signature}");
     }
 
+    /// <summary>
+    /// A FROG ONE PLAYER SAW IS A FROG BOTH PLAYERS SEE, and the sync cannot answer itself.
+    ///
+    /// <para>
+    /// The fact channel is a statement about one world; a frog is an entity in both. MEASURED before this: the player cut
+    /// weeds, the frog jumped in the player's world, and the companion's world had nothing - the same the other way round.
+    /// </para>
+    /// <para>
+    /// THE REENTRANCY GUARD IS THE TEST. Applying a remote arrival calls `GameLocation.addJumperFrog`, which is the very
+    /// method whose Harmony postfix starts this path, so without `IsApplyingRemote` two clients answer each other until one
+    /// of them is killed. The body is read rather than executed because both calls reach the game; what is pinned is that the
+    /// broadcast refuses while an arrival is being applied, and that the guard is cleared in a `finally`.
+    /// </para>
+    /// </summary>
+    [Fact]
+    public void ARemoteArrivalIsAppliedToThisWorldAndIsNeverBroadcastBack()
+    {
+        string source = ReadRepoFile(System.IO.Path.Combine(
+            "integrations", "stardew", "Sensory", "CritterPresentationSync.cs"));
+
+        string broadcast = MethodBody(source, "internal static void Broadcast(");
+        broadcast.Should().Contain("IsApplyingRemote", "a remote copy must not be sent back");
+        broadcast.Should().Contain("Context.IsMultiplayer", "a single player's session has nobody to tell");
+        broadcast.Should().Contain("MessageType");
+
+        string apply = MethodBody(source, "internal static void Apply(");
+        apply.Should().Contain("Game1.getLocationFromName");
+        apply.Should().Contain("addJumperFrog", "the entity is placed by the engine's own method");
+        apply.Should().Contain("IsApplyingRemote = true");
+        apply.Should().Contain("finally", "the guard has to be cleared even if the engine throws");
+
+        // The type is a message type, not a world-fact kind: it carries an entity, and the fact channel is not respelled.
+        source.Should().Contain("GameBuddy.CritterJumped");
+        // It declares no world-fact kind: the statement stays on the bridge, and only the entity travels here.
+        source.Should().NotContain("internal const string Kind");
+    }
+
     private static string ReadRepoFile(string relative)
     {
         string directory = AppContext.BaseDirectory;
