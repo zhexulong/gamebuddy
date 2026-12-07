@@ -77,10 +77,12 @@ public sealed partial class ModEntry
         foreach ((Vector2 target, Vector2 standingTile) in candidates)
         {
             player.warpFarmer(new StardewValley.Warp(0, 0, farm.NameOrUniqueName, (int)standingTile.X, (int)standingTile.Y, false));
-            // THE TWO HALVES ARE READ SEPARATELY AND BOTH PUBLISHED. MEASURED 2026-12-08: this Given refused all 57 candidates
-            // on the Farm and reported `bomb_target_not_standable` with `engine_placement_admitted=false` - a single boolean
-            // that cannot say which of the engine's own two predicates said no, so the next run could only guess. A refusal
-            // must name the fact that caused it, or the reader is left re-running the game to find out.
+            // THE FEET MOVE NOW, NOT ON THE NEXT FRAME. MEASURED 2026-12-08 (fourth live attempt): with `warpFarmer` alone
+            // every candidate reported `reach=False;item_can_be_placed=False`, because the engine's reach term reads the actor's
+            // CURRENT tile and a warp does not advance a frame in a pre-attachment Given. Placing the feet at the tile's own
+            // centre - the same `TileStopWindow.Centre` a settled walk lands on - makes the actor's tile true before the
+            // predicate is asked, which is what a controlled prerequisite setup is allowed to do.
+            player.Position = TileStopWindow.Centre(standingTile);
             bool withinReach = Utility.playerCanPlaceItemHere(farm, held, (int)target.X * 64 + 32, (int)target.Y * 64 + 32, player);
             bool itemCanBePlaced = held.canBePlacedHere(farm, target);
             bool engineAdmits = withinReach && itemCanBePlaced;
