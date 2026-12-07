@@ -76,17 +76,41 @@ export function hostMentions(hostDir = HOST_SRC) {
   return mentions;
 }
 
-export function auditConsumption({ kinds, mentions }) {
+/**
+ * ONE KIND, THREE QUESTIONS: is it MENTIONED by production code at all, is it RENDERED into the line the model reads
+ * (`fact-brief.ts`), and can it WAKE a turn (`event-pump.ts`)? A comment that quotes the kind satisfies the first and
+ * neither of the other two, which is exactly the pass this gate must not hand out.
+ */
+export function auditConsumption({ kinds, mentions, rendered, woke }) {
   const rows = [...kinds]
-    .map(([kind, file]) => ({ kind, file, consumed: mentions.has(kind) }))
+    .map(([kind, file]) => ({
+      kind,
+      file,
+      consumed: mentions.has(kind),
+      rendered: rendered.has(kind),
+      woke: woke.has(kind),
+    }))
     .sort((left, right) => Number(left.consumed) - Number(right.consumed) || left.kind.localeCompare(right.kind));
-  const unconsumed = rows.filter((row) => !row.consumed);
+  const unconsumed = rows.filter((row) => !row.rendered && !row.woke);
   return Object.freeze({
     examined: rows.length,
     consumed: rows.length - unconsumed.length,
     unconsumed: Object.freeze(unconsumed),
     status: rows.length === 0 ? "blocked" : unconsumed.length === 0 ? "passed" : "failed",
   });
+}
+
+/** The kind strings one file names, or an empty set when the file is not there. */
+export function kindsIn(path) {
+  let text;
+  try {
+    text = readFileSync(path, "utf8");
+  } catch {
+    return new Set();
+  }
+  const found = new Set();
+  for (const kind of text.matchAll(/"([a-z][a-z0-9_]*)"/gu)) found.add(kind[1]);
+  return found;
 }
 
 function main(argv) {
@@ -99,6 +123,7 @@ function main(argv) {
           ["b_fact", "x.cs"],
         ]),
         mentions: new Set(["a_fact", "b_fact"]),
+        rendered: new Set(["a_fact", "b_fact"]),
         expect: "passed",
       },
       {
@@ -108,13 +133,34 @@ function main(argv) {
           ["c_fact", "y.cs"],
         ]),
         mentions: new Set(["a_fact"]),
+        rendered: new Set(["a_fact"]),
         expect: "failed",
       },
       { name: "no kinds at all is a blocked zero", kinds: new Map(), mentions: new Set(), expect: "blocked" },
+      {
+        name: "a kind only quoted in a comment is not rendered and does not wake",
+        kinds: new Map([["c_fact", "y.cs"]]),
+        mentions: new Set(["c_fact"]),
+        rendered: new Set(),
+        woke: new Set(),
+        expect: "failed",
+      },
+      {
+        name: "a kind the pump can wake on is consumed even when the brief does not print it",
+        kinds: new Map([["d_fact", "y.cs"]]),
+        mentions: new Set(["d_fact"]),
+        woke: new Set(["d_fact"]),
+        expect: "passed",
+      },
     ];
     let deviations = 0;
     for (const testCase of cases) {
-      const reading = auditConsumption({ kinds: testCase.kinds, mentions: testCase.mentions });
+      const reading = auditConsumption({
+        kinds: testCase.kinds,
+        mentions: testCase.mentions,
+        rendered: testCase.rendered ?? new Set(),
+        woke: testCase.woke ?? new Set(),
+      });
       if (reading.status !== testCase.expect) {
         deviations += 1;
         process.stdout.write(`self-check FAILED: ${testCase.name} answered ${reading.status}\n`);
@@ -124,11 +170,19 @@ function main(argv) {
     return deviations === 0 ? 0 : 1;
   }
 
-  const report = auditConsumption({ kinds: modKinds(), mentions: hostMentions() });
+  const report = auditConsumption({
+    kinds: modKinds(),
+    mentions: hostMentions(),
+    rendered: kindsIn(join(HOST_SRC, "fact-brief.ts")),
+    woke: kindsIn(join(HOST_SRC, "event-pump.ts")),
+  });
   process.stdout.write(
     `examined ${String(report.examined)} fact kind(s) the Mod declares · consumed ${String(report.consumed)} · unconsumed ${String(report.unconsumed.length)}\n`,
   );
-  for (const row of report.unconsumed) process.stdout.write(`  unconsumed: ${row.kind} (declared in ${row.file})\n`);
+  for (const row of report.unconsumed)
+    process.stdout.write(
+      `  unconsumed: ${row.kind} (declared in ${row.file}; rendered in fact-brief: ${String(row.rendered)} · wakes a turn: ${String(row.woke)})\n`,
+    );
   if (report.status === "blocked") {
     process.stdout.write("world_fact_consumption: blocked (no Mod kind declarations were readable)\n");
     return 1;

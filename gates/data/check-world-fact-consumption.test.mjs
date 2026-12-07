@@ -14,7 +14,8 @@ import { auditConsumption, hostMentions, modKinds } from "./check-world-fact-con
 const kinds = (...names) => new Map(names.map((name, index) => [name, `Sensory/File${String(index)}.cs`]));
 
 test("a kind with a reader passes, and the reading counts both sides", () => {
-  const report = auditConsumption({ kinds: kinds("day_started", "crop_field_ledger"), mentions: new Set(["day_started", "crop_field_ledger"]) });
+  const all = new Set(["day_started", "crop_field_ledger"]);
+  const report = auditConsumption({ kinds: kinds("day_started", "crop_field_ledger"), mentions: all, rendered: all, woke: new Set() });
   assert.equal(report.status, "passed");
   assert.equal(report.examined, 2);
   assert.equal(report.consumed, 2);
@@ -22,7 +23,13 @@ test("a kind with a reader passes, and the reading counts both sides", () => {
 });
 
 test("a kind nobody reads is named, with the file that declares it", () => {
-  const report = auditConsumption({ kinds: kinds("day_started", "noticed_critter"), mentions: new Set(["day_started"]) });
+  const report = auditConsumption({
+    kinds: kinds("day_started", "noticed_critter"),
+    mentions: new Set(["day_started", "noticed_critter"]),
+    rendered: new Set(["day_started"]),
+    woke: new Set(),
+  });
+  assert.equal(report.unconsumed[0].rendered, false, "a kind only mentioned is not rendered");
   assert.equal(report.status, "failed");
   assert.deepEqual(
     report.unconsumed.map((row) => row.kind),
@@ -32,7 +39,20 @@ test("a kind nobody reads is named, with the file that declares it", () => {
 });
 
 test("no declarations at all is a blocked zero, not a pass", () => {
-  assert.equal(auditConsumption({ kinds: new Map(), mentions: new Set(["x"]) }).status, "blocked");
+  assert.equal(
+    auditConsumption({ kinds: new Map(), mentions: new Set(["x"]), rendered: new Set(), woke: new Set() }).status,
+    "blocked",
+  );
+});
+
+test("a kind the pump can wake on counts as consumed even when the brief never prints it", () => {
+  const report = auditConsumption({
+    kinds: kinds("noticed_critter"),
+    mentions: new Set(["noticed_critter"]),
+    rendered: new Set(),
+    woke: new Set(["noticed_critter"]),
+  });
+  assert.equal(report.status, "passed");
 });
 
 test("the real tree is read from the Mod's declarations and the Host's production sources", () => {
