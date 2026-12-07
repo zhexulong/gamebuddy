@@ -375,8 +375,11 @@ public sealed class ShipItemApproachWiringTests
             Set(this.bin, "daysOfConstructionLeft", new NetInt(0));
             Set(this.bin, "buildingType", new NetString("Shipping Bin"));
             Set(this.bin, "parentLocationName", new NetString("Farm"));
-            Set(this.bin, "humanDoor", new NetPoint(new Microsoft.Xna.Framework.Point(-1, -1)));
-            Set(this.bin, "animalDoor", new NetPoint(new Microsoft.Xna.Framework.Point(-1, -1)));
+            // The engine's own "no door" offset: `BuildingData.HumanDoor` declares it, and a row that names no door
+            // keeps it. A shipping bin has neither a person door nor an animal door.
+            Microsoft.Xna.Framework.Point noDoor = new StardewValley.GameData.Buildings.BuildingData().HumanDoor;
+            Set(this.bin, "humanDoor", new NetPoint(noDoor));
+            Set(this.bin, "animalDoor", new NetPoint(noDoor));
             this.SetBinExtent(binTileX, binTileY, binWidth, binHeight);
             farm.buildings.Add(this.bin);
 
@@ -427,9 +430,24 @@ public sealed class ShipItemApproachWiringTests
         internal static ShipItemHarness Create(int binTileX, int binTileY, int binWidth, int binHeight) =>
             new(binTileX, binTileY, binWidth, binHeight);
 
-        /// <summary>Sets the actor's tile through the engine's own position, as a warp would.</summary>
-        internal void StandAt(int tileX, int tileY) =>
-            this.Actor.position.Set(new Microsoft.Xna.Framework.Vector2(tileX * 64 + 8, tileY * 64));
+        /// <summary>Sets the actor's tile through the body controller's own stop window, as a finished walk would.</summary>
+        internal void StandAt(int tileX, int tileY) => PlaceBody(this.Actor, tileX, tileY);
+
+        /// <summary>
+        /// Puts the actor on a tile the way a finished walk leaves it: <see cref="TileStopWindow.Centre"/> is where the body
+        /// controller stops. The first <c>Set</c> is the engine's own placement for a 32px-tall sprite; the second moves the
+        /// standing pixel onto the centre the engine stops at, and the assertion refuses a body that is not where a walk
+        /// would have stopped.
+        /// </summary>
+        private static void PlaceBody(StardewValley.Farmer actor, int tileX, int tileY)
+        {
+            actor.position.Set(new Microsoft.Xna.Framework.Vector2(tileX * 64 + 8, tileY * 64));
+            actor.position.Set(
+                actor.position.Value
+                + (TileStopWindow.Centre(new Microsoft.Xna.Framework.Vector2(tileX, tileY)) - actor.StandingPixel.ToVector2()));
+            TileStopWindow.HasArrivedFor(actor, new Microsoft.Xna.Framework.Vector2(tileX, tileY), controllerFinished: false)
+                .Should().BeTrue("a body placed on a tile is placed where a finished walk would have stopped");
+        }
 
         internal void MoveBin(int tileX, int tileY) =>
             this.SetBinExtent(tileX, tileY, this.bin.tilesWide.Value, this.bin.tilesHigh.Value);

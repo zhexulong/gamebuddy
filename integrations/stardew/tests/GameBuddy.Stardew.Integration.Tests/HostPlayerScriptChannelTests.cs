@@ -547,14 +547,16 @@ public sealed class HostPlayerScriptChannelTests
         for (int i = 0; i < 179; i++)
             HostPlayerScriptChannel.ShouldAbortStalledWalk(new(43, 9), ref lastTile, ref stallFrames, 180).Should().BeFalse();
 
-        HostPlayerScriptChannel.ShouldAbortStalledWalk(new(44, 9), ref lastTile, ref stallFrames, 180).Should().BeFalse();
+        // The tile the walk reached: the reference must remember the very value the channel was handed.
+        Microsoft.Xna.Framework.Point progress = new(44, 9);
+        HostPlayerScriptChannel.ShouldAbortStalledWalk(progress, ref lastTile, ref stallFrames, 180).Should().BeFalse();
         stallFrames.Should().Be(0);
-        lastTile.Should().Be(new Microsoft.Xna.Framework.Point(44, 9));
+        lastTile.Should().Be(progress, "the reference remembers the tile the walk reached, so the budget counts from there");
 
         for (int i = 0; i < 179; i++)
-            HostPlayerScriptChannel.ShouldAbortStalledWalk(new(44, 9), ref lastTile, ref stallFrames, 180).Should().BeFalse();
+            HostPlayerScriptChannel.ShouldAbortStalledWalk(progress, ref lastTile, ref stallFrames, 180).Should().BeFalse();
 
-        HostPlayerScriptChannel.ShouldAbortStalledWalk(new(44, 9), ref lastTile, ref stallFrames, 180).Should().BeTrue();
+        HostPlayerScriptChannel.ShouldAbortStalledWalk(progress, ref lastTile, ref stallFrames, 180).Should().BeTrue();
         stallFrames.Should().Be(0);
     }
 

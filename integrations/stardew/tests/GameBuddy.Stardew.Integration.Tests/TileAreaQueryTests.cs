@@ -235,9 +235,7 @@ public sealed class TileAreaQueryTests
         harness.SetDiggable(10, 5);
         harness.PlaceObject(10, 5, new StardewValley.Objects.Chest());
         harness.SetDiggable(11, 5);
-        harness.PlaceHoeDirt(11, 5);
-        ((StardewValley.TerrainFeatures.HoeDirt)harness.Location.terrainFeatures[new Vector2(11, 5)]).state.Value =
-            StardewValley.TerrainFeatures.HoeDirt.watered;
+        harness.PlaceHoeDirt(11, 5).state.Value = StardewValley.TerrainFeatures.HoeDirt.watered;
         harness.SetDiggable(12, 5);
 
         BridgeTileAreaQueryResult answer = TileAreaQuery.Answer(Game1.player, 10, 5, 3, 1, Revision);
@@ -282,10 +280,7 @@ public sealed class TileAreaQueryTests
             .SetValue(furniture, new HashSet<string>(System.StringComparer.OrdinalIgnoreCase));
         typeof(StardewValley.Item).GetField("_contextTagsDirty", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)!
             .SetValue(furniture, false);
-        ((Netcode.NetVector2)typeof(StardewValley.Object).GetField("tileLocation")!.GetValue(furniture)!).Value = new Vector2(11, 5);
-        furniture.boundingBox.Value = new Rectangle(11 * 64, 5 * 64, 64, 64);
-        furniture.HasBeenInInventory = true;
-        harness.Location.furniture.Add(furniture);
+        harness.PlaceFurniture(11, 5, furniture);
         xTile.Layers.Layer buildingsLayer = harness.Location.map.GetLayer("Buildings");
         xTile.Tiles.TileSheet? sheet = harness.Location.map.TileSheets.FirstOrDefault();
         if (sheet is not null)

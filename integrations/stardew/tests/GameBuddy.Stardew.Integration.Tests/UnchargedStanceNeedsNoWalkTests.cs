@@ -161,24 +161,31 @@ public sealed class UnchargedStanceNeedsNoWalkTests
         world.StandAt(StandX, StandY);
 
         var walked = new List<string>();
+        var unreached = new List<string>();
         int index = 0;
         foreach ((int x, int y) in neighbours)
         {
             LocalExecutionReceipt? receipt = null;
+            string? nativeThrow = null;
             try
             {
                 receipt = world.NewExecutionManager("till_soil").RequestLocalTillSoil(
                     $"req_neighbour_{index++}", x, y, charge: 0, requestedDeadlineMs: Deadline());
             }
-            catch (Exception)
+            catch (Exception error)
             {
-                // A contentless process cannot run `Hoe.DoFunction`; reaching it IS the reading that matters here.
+                // A contentless process cannot run `Hoe.DoFunction`; reaching it IS the reading that matters here, so the
+                // exception's own type is what records that the request got that far.
+                nativeThrow = error.GetType().Name;
             }
+            if (receipt is null && nativeThrow is null) unreached.Add($"{x},{y}");
             if (receipt?.State == ExecutionState.Accepted) walked.Add($"{x},{y}");
         }
 
         walked.Should().BeEmpty(
             $"every neighbour is one uncharged swing away, so none may enqueue an approach - walked: {string.Join(", ", walked)}");
+        unreached.Should().BeEmpty(
+            $"every neighbour either answers or reaches the native swing - neither happened for: {string.Join(", ", unreached)}");
         (world.Actor.Tile.X, world.Actor.Tile.Y).Should().Be((StandX, StandY), "and she never left the tile she started on");
     }
 

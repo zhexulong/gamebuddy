@@ -174,6 +174,7 @@ public sealed class LocalPipeBridgeOutboundRefusalObservabilityTests
         long generation = WaitForGeneration(bridge);
         using CancellationTokenSource stop = new();
         long framesRead = 0;
+        string readerEnding = "never-ended";
         Task reader = Task.Run(async () =>
         {
             try
@@ -183,9 +184,19 @@ public sealed class LocalPipeBridgeOutboundRefusalObservabilityTests
                     await ReadFrameAsync(client, stop.Token).ConfigureAwait(false);
                     Interlocked.Increment(ref framesRead);
                 }
+
+                readerEnding = "stopped";
             }
-            catch (OperationCanceledException) { }
-            catch (IOException) { }
+            catch (OperationCanceledException cancelled)
+            {
+                // The caller's own stop is the only lawful reason this loop ends early, and it is named so the peak
+                // below cannot be a reading of a reader that died for another reason.
+                readerEnding = "cancelled:" + cancelled.GetType().Name;
+            }
+            catch (IOException broken)
+            {
+                readerEnding = "io:" + broken.GetType().Name;
+            }
         });
         try
         {
@@ -215,6 +226,11 @@ public sealed class LocalPipeBridgeOutboundRefusalObservabilityTests
         {
             stop.Cancel();
             await Task.WhenAny(reader, Task.Delay(TimeSpan.FromSeconds(5)));
+            // The reader's own ending is part of the measurement: a pipe that broke mid-pass would make the peak a
+            // reading of a dead reader rather than of a pass the peer kept up with.
+            readerEnding.Should().NotStartWith(
+                "io:",
+                $"the peer reads every frame it is sent, so the reader may only end on this case's own stop - it ended {readerEnding}");
         }
     }
 

@@ -9,14 +9,7 @@
     "csharp_test_vacuous_assertion": "the case's only claim is that something arrived; replacing it means deciding what the value should BE, which only the case's owner can state truthfully"
   },
   "recorded": [
-    "csharp_test_bare_catch::integrations/stardew/tests/GameBuddy.Stardew.Integration.Tests/FishingCatchableReaderTests.cs::EveryBlockingCodeTheModuleCanMintHasADeclaredCost",
-    "csharp_test_bare_catch::integrations/stardew/tests/GameBuddy.Stardew.Integration.Tests/LocalPipeBridgeOutboundRefusalObservabilityTests.cs::FortyEightTileForEachPass_AgainstAReadingPeer_ReportsItsPeakQueueDepth",
-    "csharp_test_bare_catch::integrations/stardew/tests/GameBuddy.Stardew.Integration.Tests/ShopMenuHeadlessProbe.cs::Construct_LeavesActiveMenuUntouched_AndReportsNre",
-    "csharp_test_bare_catch::integrations/stardew/tests/GameBuddy.Stardew.Integration.Tests/UnchargedStanceNeedsNoWalkTests.cs::EveryNeighbourAroundHerIsWorkedWithoutMoving",
-    "csharp_test_bare_catch::integrations/stardew/tests/GameBuddy.Stardew.Integration.Tests/WindowsBodyProgramJournalStoreTests.cs::RejectsPreExistingReparseDirectoryWithoutWritingOutsideRoot",
     "csharp_test_skip_recorded::integrations/stardew/tests/GameBuddy.Stardew.Integration.Tests/WindowsBodyProgramJournalStoreTests.cs::RejectsPreExistingReparseDirectoryWithoutWritingOutsideRoot::Requires Windows reparse-point creation privilege; current environment cannot safely create one.",
-    "csharp_test_skip_recorded::integrations/stardew/tests/GameBuddy.Stardew.Integration.Tests/WindowsBodyProgramJournalStoreTests.cs::RejectsReparsePointTargetForReadAndWrite::Requires Windows reparse-point creation privilege; current environment cannot safely create one.",
-    "csharp_test_vacuous_assertion::integrations/stardew/tests/GameBuddy.Stardew.Integration.Tests/HarmonyEngineTargetContractTests.cs::EveryBodyHoldSiteNamesAnEngineMemberThatExists",
-    "csharp_test_vacuous_assertion::integrations/stardew/tests/GameBuddy.Stardew.Integration.Tests/SleepAndAdvanceDayLifecycleTests.cs::TryStart_WithValidConfig_StartsTheLifecycle"
+    "csharp_test_skip_recorded::integrations/stardew/tests/GameBuddy.Stardew.Integration.Tests/WindowsBodyProgramJournalStoreTests.cs::RejectsReparsePointTargetForReadAndWrite::Requires Windows reparse-point creation privilege; current environment cannot safely create one."
   ]
 }

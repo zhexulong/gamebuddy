@@ -2,6 +2,7 @@ using FluentAssertions;
 using GameBuddy.Stardew.Core.BodyPrograms;
 using GameBuddy.Stardew.Core.Models;
 using Xunit;
+using Xunit.Abstractions;
 
 namespace GameBuddy.Stardew.Integration.Tests;
 
@@ -9,8 +10,13 @@ public sealed class WindowsBodyProgramJournalStoreTests : IDisposable
 {
     private readonly string root = Path.Combine(Path.GetTempPath(), "gamebuddy-journal-" + Guid.NewGuid().ToString("N"));
     private readonly List<WindowsBodyProgramJournalStore> stores = new();
+    private readonly ITestOutputHelper output;
 
-    public WindowsBodyProgramJournalStoreTests() => Directory.CreateDirectory(this.root);
+    public WindowsBodyProgramJournalStoreTests(ITestOutputHelper output)
+    {
+        this.output = output;
+        Directory.CreateDirectory(this.root);
+    }
 
     [Fact]
     public void WritesAndReopensUsingTheExactScopePartition()
@@ -51,7 +57,12 @@ public sealed class WindowsBodyProgramJournalStoreTests : IDisposable
         finally
         {
             try { Directory.Delete(outside, recursive: true); }
-            catch { }
+            catch (Exception cleanup)
+            {
+                // The assertion above already holds, and a scratch directory that cannot be removed is reported rather
+                // than treated as cleaned up: a leftover reparse target has to be traceable to the run that made it.
+                this.output.WriteLine($"not_cleaned:{outside}:{cleanup.GetType().Name}");
+            }
         }
     }
 

@@ -108,8 +108,23 @@ public sealed class HarmonyEngineTargetContractTests
         };
         foreach (HarmonyEngineTarget site in sites)
         {
-            HarmonyEngineTargetCatalog.Resolve(site)
-                .Should().NotBeNull($"{site.Id} must resolve in the shipped assembly");
+            System.Reflection.MethodInfo? resolved = HarmonyEngineTargetCatalog.Resolve(site);
+            resolved.Should().NotBeNull($"{site.Id} must resolve in the shipped assembly");
+
+            // THE VALUE, not merely that something arrived: the member the engine actually has is the one the catalog
+            // named, on the type the catalog named (or one of its own ancestors, which `AccessTools` legitimately walks
+            // to), with the overload the patch is installed on.
+            bool sameHierarchy = site.Owner.IsAssignableFrom(resolved!.DeclaringType!)
+                || resolved.DeclaringType!.IsAssignableFrom(site.Owner);
+            sameHierarchy.Should().BeTrue(
+                $"{site.Id} must resolve on {site.Owner.FullName} or a type in its hierarchy, and resolved on "
+                    + $"{resolved.DeclaringType?.FullName}");
+            resolved.Name.Should().Be(
+                site.Kind == HarmonyEngineTargetKind.PropertySetter ? $"set_{site.Member}" : site.Member,
+                $"{site.Id} must resolve to the member the catalog names");
+            resolved.GetParameters().Select(parameter => parameter.ParameterType).Should().BeEquivalentTo(
+                site.Kind == HarmonyEngineTargetKind.PropertySetter ? new[] { typeof(bool) } : site.Parameters,
+                $"{site.Id} must resolve to the overload the catalog patches");
         }
     }
 

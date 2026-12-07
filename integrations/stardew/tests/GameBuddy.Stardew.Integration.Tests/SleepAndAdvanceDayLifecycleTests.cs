@@ -169,7 +169,15 @@ public sealed class SleepAndAdvanceDayLifecycleTests
     [Fact]
     public void TryStart_WithValidConfig_StartsTheLifecycle()
     {
-        SleepAndAdvanceDayLifecycle.TryStart(new DummyMonitor(), ValidConfig).Should().NotBeNull();
+        SleepAndAdvanceDayLifecycle? started = SleepAndAdvanceDayLifecycle.TryStart(new DummyMonitor(), ValidConfig);
+        started.Should().NotBeNull();
+
+        // STARTED, not merely constructed: what it hands back is a night waiting on its eligibility barrier with no
+        // terminal verdict, which is the only state from which the crossing can still be settled.
+        SleepAndAdvanceDayLifecycle lifecycle = started!;
+        lifecycle.IsAwaitingEligibility.Should().BeTrue("a started lifecycle begins on the eligibility barrier");
+        lifecycle.IsFinished.Should().BeFalse("nothing has happened yet, so no terminal state may be claimed");
+        lifecycle.TerminalReasonCode.Should().BeEmpty("a night that has not ended owes no reason code");
     }
 
     // --- The night's published hour -------------------------------------------

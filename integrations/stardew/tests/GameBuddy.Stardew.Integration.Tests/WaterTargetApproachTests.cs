@@ -220,7 +220,7 @@ public sealed class WaterTargetApproachTests
             new Stack<Point>(),
             world.Farm,
             world.Actor,
-            new Point(3, 5));
+            StardewValley.Utility.Vector2ToPoint(world.Actor.Tile));
         world.Actor.controller = inFlight;
 
         StardewBodyController.IsWalkableTile(world.Farm, world.Actor, new Vector2(IslandGateX, IslandGateY))

@@ -356,7 +356,8 @@ public sealed class PickupRetriesATileTheItemHasLeftTests
         switch (shape)
         {
             case ForageShape.Removed:
-                world.Farm.objects.Remove(new Vector2(2, 3));
+                // The tile the observation published for the drop, not a second spelling of it.
+                world.Farm.objects.Remove(new Vector2(row.X, row.Y));
                 break;
             case ForageShape.OtherForage:
                 // A DIFFERENT forageable, not merely a different object: `Object.isForage` asks `HasContextTag` for any

@@ -94,7 +94,7 @@ public sealed class SweepTargetRefusalNamingTests
         evidence.Should().Contain(
             $"{TileOccupantKind.Twig}@3,2",
             "the blocker is a place as well as a kind - the same tile the route refusals name");
-        world.Farm.objects.ContainsKey(new Vector2(3, 2)).Should().BeTrue(
+        world.Farm.objects.ContainsKey(twig.TileLocation).Should().BeTrue(
             "a refused swing leaves the tile it refused about exactly as it found it");
     }
 

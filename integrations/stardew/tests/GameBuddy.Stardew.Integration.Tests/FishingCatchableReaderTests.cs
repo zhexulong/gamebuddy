@@ -149,8 +149,14 @@ public sealed class FishingCatchableReaderTests
             {
                 GameBuddy.Stardew.Core.FishingCatchable.ChangeCost(code);
             }
-            catch (InvalidOperationException)
+            catch (InvalidOperationException refusal)
             {
+                // `ChangeCost` refuses an unranked code by naming it (`unranked_fishing_block: <code>`), so the refusal
+                // that makes this case red has to be about THIS code rather than a cost table that threw for another
+                // reason on the way past.
+                refusal.Message.Should().Contain(
+                    code,
+                    $"`{code}` is the code the module minted, so it is the code a change-cost refusal has to name");
                 ranked = false;
             }
 

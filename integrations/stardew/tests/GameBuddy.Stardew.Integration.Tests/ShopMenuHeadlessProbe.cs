@@ -69,6 +69,10 @@ public sealed class ShopMenuHeadlessProbe
         }
         catch (Exception exception)
         {
+            // The row below prints exception_type, so the failure this case captures has to be one the row can name: a
+            // blank type is a blocked probe with nothing to look up, which is the silent pass this fact refuses.
+            exception.GetBaseException().GetType().FullName.Should().NotBeNullOrWhiteSpace(
+                "a captured failure must name its own type in the row this probe publishes");
             captured = exception;
         }
         finally

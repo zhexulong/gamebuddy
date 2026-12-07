@@ -122,8 +122,10 @@ public sealed class SceneObservationWorldLayerTests
     {
         // Constructing a real ResourceClump needs a location; use the sheet-only
         // constructor the game uses for content data (parentSheetIndex is the
-        // first argument).
-        var clump = new StardewValley.TerrainFeatures.ResourceClump(sheet, 1, 1, new Microsoft.Xna.Framework.Vector2(0, 0));
+        // first argument). The tile it also takes is required but never read by
+        // `IsClearableResourceClump`, so the fixture passes the engine's own zero
+        // vector rather than pretending to place the clump somewhere.
+        var clump = new StardewValley.TerrainFeatures.ResourceClump(sheet, 1, 1, Microsoft.Xna.Framework.Vector2.Zero);
         return clump;
     }
 }

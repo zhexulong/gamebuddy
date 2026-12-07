@@ -241,8 +241,8 @@ public sealed class DoorApproachSideGateTests
             SetField(actor, "buffs", buffs);
             typeof(Farmer).GetField("canMove", BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance)!
                 .SetValue(actor, true);
-            // The engine's own placement for a 32px-tall sprite: the box centres on the tile.
-            actor.position.Set(new Vector2(actorTile.X * 64 + 8, actorTile.Y * 64));
+            // The body stands where a finished walk stops, which is where `TileStopWindow` puts it.
+            PlaceBody(actor, actorTile.X, actorTile.Y);
             actor.currentLocation = location;
             typeof(Game1).GetField("_player", BindingFlags.NonPublic | BindingFlags.Static)!.SetValue(null, actor);
 
@@ -306,6 +306,21 @@ public sealed class DoorApproachSideGateTests
             target.GetType()
                 .GetField(name, BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance)!
                 .SetValue(target, value);
+
+        /// <summary>
+        /// Puts the body on a tile the way a finished walk leaves it: <see cref="TileStopWindow.Centre"/> is where the body
+        /// controller stops, so the feet are the pixel the ring's own standability test then reads. The first <c>Set</c> is
+        /// the engine's own placement for a 32px-tall sprite; the second moves the standing pixel onto the centre the engine
+        /// stops at, and the assertion refuses a body that is not where a walk would have stopped.
+        /// </summary>
+        private static void PlaceBody(Farmer actor, int x, int y)
+        {
+            actor.position.Set(new Vector2(x * 64 + 8, y * 64));
+            actor.position.Set(
+                actor.position.Value + (TileStopWindow.Centre(new Vector2(x, y)) - actor.StandingPixel.ToVector2()));
+            TileStopWindow.HasArrivedFor(actor, new Vector2(x, y), controllerFinished: false)
+                .Should().BeTrue("a body placed on a tile is placed where a finished walk would have stopped");
+        }
 
         public void Dispose() => HeadlessGameWorld.RestoreStatics(this.statics);
     }

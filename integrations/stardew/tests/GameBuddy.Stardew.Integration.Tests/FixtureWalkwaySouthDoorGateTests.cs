@@ -82,10 +82,12 @@ public sealed class FixtureWalkwaySouthDoorGateTests
         List<string> doorless = new();
         List<string> enteredFromAWalkway = new();
         List<string> offenders = new();
+        // The engine's own "no door" offset: `BuildingData.HumanDoor` declares it, and a row that names no door keeps it.
+        Microsoft.Xna.Framework.Point noDoor = new BuildingData().HumanDoor;
         foreach (KeyValuePair<string, BuildingData> row in rows.OrderBy(entry => entry.Key, StringComparer.Ordinal))
         {
             Point door = row.Value.HumanDoor;
-            if (door == new Point(-1, -1))
+            if (door == noDoor)
             {
                 doorless.Add(row.Key);
                 continue;
@@ -141,11 +143,13 @@ public sealed class FixtureWalkwaySouthDoorGateTests
         List<string> onTheBottomRow = new();
         List<string> porchBelowTheDoor = new();
         List<string> offenders = new();
+        // The engine's own "no door" offset: `BuildingData.HumanDoor` declares it, and a row that names no door keeps it.
+        Microsoft.Xna.Framework.Point noDoor = new BuildingData().HumanDoor;
         foreach (KeyValuePair<string, BuildingData> row in rows.OrderBy(entry => entry.Key, StringComparer.Ordinal))
         {
             Point door = row.Value.HumanDoor;
             Point size = row.Value.Size;
-            if (door == new Point(-1, -1))
+            if (door == noDoor)
             {
                 doorless.Add(row.Key);
                 continue;

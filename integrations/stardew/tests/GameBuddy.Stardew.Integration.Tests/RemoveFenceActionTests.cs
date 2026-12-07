@@ -146,7 +146,7 @@ public sealed class RemoveFenceActionTests
 
         receipt.State.Should().Be(ExecutionState.Rejected);
         receipt.ReasonCode.Should().Be("remove_fence_target_changed");
-        world.Location.objects[new Vector2(2, 2)].Should().BeSameAs(fence);
+        world.Location.objects[fence.TileLocation].Should().BeSameAs(fence);
     }
 
     /// <summary>
@@ -183,7 +183,7 @@ public sealed class RemoveFenceActionTests
     public void ASlotHoldingNoToolIsRefusedByName()
     {
         using var world = FenceWorld.Create();
-        world.PlaceFence(x: 2, y: 2);
+        StardewValley.Fence fence = world.PlaceFence(x: 2, y: 2);
         world.PutAxeInSlotAwayFromTheHand(3);
         world.StandAt(2, 3);
 
@@ -192,7 +192,7 @@ public sealed class RemoveFenceActionTests
         receipt.State.Should().Be(ExecutionState.Rejected);
         receipt.ReasonCode.Should().Be("remove_fence_tool_not_owned_in_slot");
         receipt.Evidence.Should().Contain("blocked_by=tool:");
-        world.Location.objects.ContainsKey(new Vector2(2, 2)).Should().BeTrue("nothing was swung, so the fence still stands");
+        world.Location.objects.ContainsKey(fence.TileLocation).Should().BeTrue("nothing was swung, so the fence still stands");
     }
 
     /// <summary>
@@ -216,7 +216,7 @@ public sealed class RemoveFenceActionTests
         receipt.State.Should().Be(ExecutionState.Rejected);
         receipt.ReasonCode.Should().Be("remove_fence_tool_cannot_remove_target");
         receipt.Evidence.Should().Contain("is_gate=true");
-        world.Location.objects.ContainsKey(new Vector2(2, 2)).Should().BeTrue("nothing was swung, so the gate still stands");
+        world.Location.objects.ContainsKey(gate.TileLocation).Should().BeTrue("nothing was swung, so the gate still stands");
     }
 
     /// <summary>
@@ -235,7 +235,7 @@ public sealed class RemoveFenceActionTests
         LocalExecutionReceipt receipt = world.Request(2, 2);
 
         receipt.State.Should().Be(ExecutionState.Accepted, "an out-of-reach tool request walks in first");
-        world.Location.objects[new Vector2(2, 2)].Should().BeSameAs(fence);
+        world.Location.objects[fence.TileLocation].Should().BeSameAs(fence);
     }
 
     /// <summary>
@@ -256,7 +256,7 @@ public sealed class RemoveFenceActionTests
         if (receipt.State == ExecutionState.Succeeded)
         {
             receipt.ReasonCode.Should().Be("fence_removed");
-            world.Location.objects.ContainsKey(new Vector2(2, 2)).Should().BeFalse("the fence is gone from the collection the engine keeps it in");
+            world.Location.objects.ContainsKey(fence.TileLocation).Should().BeFalse("the fence is gone from the collection the engine keeps it in");
         }
         else
         {
@@ -264,7 +264,7 @@ public sealed class RemoveFenceActionTests
             receipt.ReasonCode.Should().BeOneOf("remove_fence_native_exception", "remove_fence_postcondition_not_observed");
             receipt.Evidence.Should().Contain("swings=");
             receipt.Evidence.Should().Contain("item=(O)322");
-            world.Location.objects.ContainsKey(new Vector2(2, 2)).Should().BeTrue("a fence nobody removed is still a fence");
+            world.Location.objects.ContainsKey(fence.TileLocation).Should().BeTrue("a fence nobody removed is still a fence");
         }
         fence.Should().NotBeNull();
     }
@@ -446,7 +446,7 @@ public sealed class RemoveFenceActionTests
             SetField(actor, "netItems", new NetRef<StardewValley.Inventories.Inventory> { Value = pack });
             SetField(actor, "maxItems", new NetInt(PackCapacity));
 
-            actor.position.Set(new Vector2(2 * 64 + 8, 3 * 64));
+            PlaceBody(actor, 2, 3);
             actor.currentLocation = location;
             typeof(Game1).GetField("_player", BindingFlags.NonPublic | BindingFlags.Static)!.SetValue(null, actor);
 
@@ -571,7 +571,22 @@ public sealed class RemoveFenceActionTests
             Game1.player.CurrentToolIndex = slot;
         }
 
-        internal void StandAt(int x, int y) => Game1.player.position.Set(new Vector2(x * 64 + 8, y * 64));
+        internal void StandAt(int x, int y) => PlaceBody(Game1.player, x, y);
+
+        /// <summary>
+        /// Puts a body on a tile the way a finished walk leaves it: <see cref="TileStopWindow.Centre"/> is where the body
+        /// controller stops, so the feet are the pixel every case in this file then measures reach from. The first
+        /// <c>Set</c> is the engine's own placement for a 32px-tall sprite; the second moves the standing pixel onto the
+        /// centre the engine stops at, and the assertion refuses a body that is not where a walk would have stopped.
+        /// </summary>
+        private static void PlaceBody(Farmer actor, int x, int y)
+        {
+            actor.position.Set(new Vector2(x * 64 + 8, y * 64));
+            actor.position.Set(
+                actor.position.Value + (TileStopWindow.Centre(new Vector2(x, y)) - actor.StandingPixel.ToVector2()));
+            TileStopWindow.HasArrivedFor(actor, new Vector2(x, y), controllerFinished: false)
+                .Should().BeTrue("a body placed on a tile is placed where a finished walk would have stopped");
+        }
 
         /// <summary>The target id the snapshot publishes for this tile, read off the production builder.</summary>
         internal string TargetIdAt(int x, int y) => ExecutionManager.BuildPlacedItemTargetId(

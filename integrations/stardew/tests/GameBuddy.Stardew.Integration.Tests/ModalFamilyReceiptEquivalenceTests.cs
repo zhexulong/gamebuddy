@@ -363,16 +363,7 @@ public sealed class ModalFamilyReceiptEquivalenceTests
             Invoke(PendingLevels(0, 1), "arm_levelup_mismatch", "respond_level_up", new BridgeExecutionArgs { Choice = "confirm", ExpectedSkill = 7, ExpectedLevel = 9 }))),
 
         ("dismiss/unaudited_level_up", "dismiss_modal", () => InWorld(null, CreateLevelUp(skill: 0, level: 1), false, false, () =>
-        {
-            ExecutionManager manager = CreateManager(ScopePlayerId);
-            manager.SetTestActorResolver(() =>
-            {
-                Farmer actor = CreateActor(ScopePlayerId);
-                actor.newLevels.Add(new Point(0, 1));
-                return actor;
-            });
-            return Invoke(manager, "arm_dismiss_level_up", "dismiss_modal");
-        })),
+            Invoke(PendingLevels(0, 1), "arm_dismiss_level_up", "dismiss_modal"))),
 
         ("levelup/profession_choice_required", "respond_level_up", () => InWorld(null, CreateLevelUp(skill: 0, level: 1, professionChooser: true), false, false, () =>
             Invoke(PendingLevels(0, 1), "arm_levelup_profession", "respond_level_up", new BridgeExecutionArgs { Choice = "confirm", ExpectedSkill = 0, ExpectedLevel = 1 }))),

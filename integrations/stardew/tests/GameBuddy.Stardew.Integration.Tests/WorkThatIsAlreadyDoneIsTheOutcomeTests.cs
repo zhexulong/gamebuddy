@@ -120,7 +120,9 @@ public sealed class WorkThatIsAlreadyDoneIsTheOutcomeTests
         world.PlaceTree(x: 3, y: 2);
         string published = world.Rows("treeChopSourceTargets").Cast<BridgeTreeChopSourceTarget>().Single().TargetId;
 
-        StardewValley.TerrainFeatures.Tree tree = (StardewValley.TerrainFeatures.Tree)world.Farm.terrainFeatures[new Vector2(3, 2)];
+        // The tile is the map's own answer: the entry the placement put there, not a second copy of its coordinate.
+        Vector2 plantedAt = world.Farm.terrainFeatures.Keys.Single();
+        StardewValley.TerrainFeatures.Tree tree = (StardewValley.TerrainFeatures.Tree)world.Farm.terrainFeatures[plantedAt];
         tree.stump.Value = true;
         tree.health.Value = 5f;
 
@@ -131,7 +133,7 @@ public sealed class WorkThatIsAlreadyDoneIsTheOutcomeTests
             "a felled tree is a source the action clears, not a row withheld from it - the phase decides the swing");
 
         // The absence that IS the outcome: the tree and its stump are both gone from the address.
-        world.Farm.terrainFeatures.Remove(new Vector2(3, 2));
+        world.Farm.terrainFeatures.Remove(plantedAt);
         LocalExecutionReceipt receipt = Request(world.NewExecutionManager("chop_tree"), "round80_tree_0", "chop_tree", 3, 2, published);
         string warrant = TileTargetSettledBy.ConsumesFor("chop_tree")!;
 
@@ -212,7 +214,8 @@ public sealed class WorkThatIsAlreadyDoneIsTheOutcomeTests
         world.StandAt(2, 2);
         world.PlaceTree(x: 3, y: 2);
         string targetId = world.Rows("treeChopSourceTargets").Cast<BridgeTreeChopSourceTarget>().Single().TargetId;
-        StardewValley.TerrainFeatures.Tree tree = (StardewValley.TerrainFeatures.Tree)world.Farm.terrainFeatures[new Vector2(3, 2)];
+        StardewValley.TerrainFeatures.Tree tree =
+            (StardewValley.TerrainFeatures.Tree)world.Farm.terrainFeatures[world.Farm.terrainFeatures.Keys.Single()];
         tree.tapped.Value = true;
 
         LocalExecutionReceipt receipt = Request(world.NewExecutionManager("chop_tree"), "round80_tree_tapped", "chop_tree", 3, 2, targetId);
@@ -353,7 +356,7 @@ public sealed class WorkThatIsAlreadyDoneIsTheOutcomeTests
         world.PutToolInPackSlot(0, typeof(StardewValley.Tools.Axe), "(T)Axe", upgradeLevel: 0);
         world.StandAt(2, 2);
         world.PlaceTree(x: 3, y: 2);
-        var tree = (StardewValley.TerrainFeatures.Tree)world.Farm.terrainFeatures[new Vector2(3, 2)];
+        var tree = (StardewValley.TerrainFeatures.Tree)world.Farm.terrainFeatures[world.Farm.terrainFeatures.Keys.Single()];
         tree.tapped.Value = true;
 
         LocalExecutionReceipt receipt = Request(world.NewExecutionManager("chop_tree"), "chop_tree_unnamed_tapped", "chop_tree", 3, 2, expectedTargetId: null);

@@ -645,7 +645,7 @@ public sealed class TillSoilRefusalNamingTests
             buffs.Dirty = false;
             SetField(actor, "buffs", buffs);
             SetField(actor, "mailReceived", new NetStringHashSet());
-            actor.position.Set(new Vector2(12 * 64 + 8, 10 * 64));
+            PlaceBody(actor, 12, 10);
             actor.currentLocation = location;
             typeof(Game1).GetField("_player", BindingFlags.NonPublic | BindingFlags.Static)!.SetValue(null, actor);
 
@@ -657,7 +657,22 @@ public sealed class TillSoilRefusalNamingTests
             return harness;
         }
 
-        internal void PlaceActorAt(int x, int y) => Game1.player.position.Set(new Vector2(x * 64 + 8, y * 64));
+        internal void PlaceActorAt(int x, int y) => PlaceBody(Game1.player, x, y);
+
+        /// <summary>
+        /// Puts a body on a tile the way a finished walk leaves it: <see cref="TileStopWindow.Centre"/> is where the body
+        /// controller stops, so the feet are the pixel every case in this file then measures reach from. The first <c>Set</c>
+        /// is the engine's own placement for a 32px-tall sprite; the second moves the standing pixel onto the centre the
+        /// engine stops at, and the assertion refuses a body that is not where a walk would have stopped.
+        /// </summary>
+        private static void PlaceBody(Farmer actor, int x, int y)
+        {
+            actor.position.Set(new Vector2(x * 64 + 8, y * 64));
+            actor.position.Set(
+                actor.position.Value + (TileStopWindow.Centre(new Vector2(x, y)) - actor.StandingPixel.ToVector2()));
+            TileStopWindow.HasArrivedFor(actor, new Vector2(x, y), controllerFinished: false)
+                .Should().BeTrue("a body placed on a tile is placed where a finished walk would have stopped");
+        }
 
         /// <summary>A Back-layer tile carrying the engine's own <c>Diggable</c> property.</summary>
         internal void SetDiggable(int x, int y)
@@ -705,11 +720,27 @@ public sealed class TillSoilRefusalNamingTests
             this.Location.terrainFeatures[new Vector2(x, y)] = grass;
         }
 
-        internal void PlaceHoeDirt(int x, int y)
+        /// <summary>The tilled ground this placement put on the tile, so a case can read the feature it created.</summary>
+        internal StardewValley.TerrainFeatures.HoeDirt PlaceHoeDirt(int x, int y)
         {
             var dirt = new StardewValley.TerrainFeatures.HoeDirt();
             SetField(dirt, "state", new NetInt(0));
             this.Location.terrainFeatures[new Vector2(x, y)] = dirt;
+            return dirt;
+        }
+
+        /// <summary>
+        /// A piece of furniture standing on a tile, placed the way the engine keeps one: the private <c>tileLocation</c> the
+        /// location addresses it by, and the box its builder draws. The public <c>TileLocation</c> setter reaches the
+        /// furniture's bounding-box recalculation, which reads <c>Data/Furniture</c> - an asset this process does not load.
+        /// </summary>
+        internal void PlaceFurniture(int x, int y, StardewValley.Objects.Furniture piece)
+        {
+            ((Netcode.NetVector2)typeof(StardewValley.Object).GetField("tileLocation")!.GetValue(piece)!).Value =
+                new Vector2(x, y);
+            piece.boundingBox.Value = new Rectangle(x * 64, y * 64, 64, 64);
+            piece.HasBeenInInventory = true;
+            this.Location.furniture.Add(piece);
         }
 
         /// <summary>Walls the eight neighbours of a tile with the Buildings layer, which is what a wall is.</summary>

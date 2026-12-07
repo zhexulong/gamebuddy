@@ -117,6 +117,7 @@ public sealed class RotateFurnitureActionTests
         Furniture piece = world.PlaceFurniture(x: 2, y: 2, rotations: 4);
         world.StandAt(2, 3);
         piece.currentRotation.Value.Should().Be(0);
+        Vector2 stoodOn = piece.TileLocation;
 
         LocalExecutionReceipt receipt = world.Request(2, 2);
 
@@ -132,7 +133,7 @@ public sealed class RotateFurnitureActionTests
         receipt.Evidence.Should().Contain("footprint_after=2,2:2x1", receipt.Evidence);
         receipt.Evidence.Should().Contain("placeable=true");
         world.Location.furniture.Should().ContainSingle().Which.Should().BeSameAs(piece);
-        piece.TileLocation.Should().Be(new Vector2(2, 2), "turning a piece does not move it");
+        piece.TileLocation.Should().Be(stoodOn, "turning a piece does not move it");
     }
 
     /// <summary>
@@ -524,7 +525,7 @@ public sealed class RotateFurnitureActionTests
             SetField(actor, "netItems", new NetRef<StardewValley.Inventories.Inventory> { Value = pack });
             SetField(actor, "maxItems", new NetInt(PackCapacity));
 
-            actor.position.Set(new Vector2(2 * 64 + 8, 3 * 64));
+            PlaceBody(actor, 2, 3);
             actor.currentLocation = location;
             typeof(Game1).GetField("_player", BindingFlags.NonPublic | BindingFlags.Static)!.SetValue(null, actor);
 
@@ -571,7 +572,22 @@ public sealed class RotateFurnitureActionTests
             return piece;
         }
 
-        internal void StandAt(int x, int y) => Game1.player.position.Set(new Vector2(x * 64 + 8, y * 64));
+        internal void StandAt(int x, int y) => PlaceBody(Game1.player, x, y);
+
+        /// <summary>
+        /// Puts a body on a tile the way a finished walk leaves it: <see cref="TileStopWindow.Centre"/> is where the body
+        /// controller stops, so the feet are the pixel every case in this file then measures from. The first <c>Set</c> is
+        /// the engine's own placement for a 32px-tall sprite; the second moves the standing pixel onto the centre the
+        /// engine stops at, and the assertion refuses a body that is not where a walk would have stopped.
+        /// </summary>
+        private static void PlaceBody(Farmer actor, int x, int y)
+        {
+            actor.position.Set(new Vector2(x * 64 + 8, y * 64));
+            actor.position.Set(
+                actor.position.Value + (TileStopWindow.Centre(new Vector2(x, y)) - actor.StandingPixel.ToVector2()));
+            TileStopWindow.HasArrivedFor(actor, new Vector2(x, y), controllerFinished: false)
+                .Should().BeTrue("a body placed on a tile is placed where a finished walk would have stopped");
+        }
 
         /// <summary>
         /// Makes every tile beside the piece's own footprint a warp buffer, which is this harness's way of saying "nowhere to
