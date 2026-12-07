@@ -134,6 +134,7 @@ const VALID_ARGS: Readonly<Record<ExecutionRequest["action"], Readonly<Record<st
   ride_bus: {},
   withdraw_silo_hay: TARGET,
   place_owned_object: SLOT_ITEM_AND_TARGET,
+  use_bomb: { ...TILE, slot: 2, expectedQualifiedItemId: ITEM_ID },
   remove_placed_item: SLOT_AND_TARGET,
   move_placed_furniture: TARGET,
   rotate_furniture: TARGET,

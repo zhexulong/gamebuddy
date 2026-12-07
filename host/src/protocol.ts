@@ -1605,6 +1605,7 @@ export type ExecutionRequest = Readonly<{
     | "place_wood_fence"
     | "place_crab_pot"
     | "bait_crab_pot"
+    | "use_bomb"
     | "break_resource_clump"
     | "fish_here"
     | "machine_inspect"
@@ -3435,6 +3436,7 @@ export const EXECUTION_REQUEST_DEADLINE_WINDOWS: Readonly<Record<ExecutionReques
   place_wood_fence: 60_000,
   place_crab_pot: 60_000,
   bait_crab_pot: 60_000,
+  use_bomb: 60_000,
   place_owned_object: 60_000,
   remove_placed_item: 60_000,
   move_placed_furniture: 60_000,
@@ -3764,6 +3766,19 @@ export const EXECUTION_REQUEST_ARGUMENT_RULES = Object.freeze({
     tileRow("invalid_world_object_tile"),
     slotRow("invalid_world_object_slot"),
     targetRow("invalid_world_object_target", ExecutorResolvesTargetIdentity),
+  ],
+  // The same four-argument shape the Mod's own wire parser pins, minus the target id: `use_bomb` declares NO target
+  // family (`FarmhandActionDefinitions.cs`), because a bomb goes on a bare tile the caller names and discovery publishes
+  // no "a tile a bomb may go on" collection. So an `expectedTargetId` here would demand a value nothing publishes.
+  // Everything a bomb can be REFUSED for is a fact about the live world - the pack does not hold it, the tile is off the
+  // map, the engine's own placement predicate says no, or the blast would catch another farmer or a building - and the
+  // Mod answers each on the game thread by name (`bomb_not_held`, `bomb_target_out_of_map`, ...). Only the argument SHAPE
+  // is refused here, which is why the codes are the placement family's.
+  use_bomb: [
+    exactArgs(["x", "y", "slot", "expectedQualifiedItemId"], "invalid_args"),
+    tileRow("invalid_placement_tile"),
+    slotRow("invalid_placement_slot"),
+    itemRow("invalid_placement_item"),
   ],
   // No slot: which backpack slot receives the piece is the game's own decision
   // (`GameLocation.removeQueuedFurniture`, GameLocation.cs:8084-8093), so a caller-supplied one would be a value nothing

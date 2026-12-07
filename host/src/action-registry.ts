@@ -53,6 +53,23 @@ export const STARDEW_ACTION_ADAPTERS = Object.freeze([
     ["placement_candidate"],
   ),
   actionAdapter(
+    "use_bomb",
+    "Place a bomb and let it go off",
+    "Put one crafted explosive from the pack on a tile you name yourself and let the game's own fuse run out. slot, x, y and expectedQualifiedItemId must be copied exactly from the MOST RECENT observe result for the current location: slot is the backpack slot holding the bomb (a `toolSlots` row lists tools only, so an item's slot comes from `inventoryItemFacts`) and expectedQualifiedItemId is that stack's own `(O)` id. There is no target id to copy: a bomb goes on a bare tile the caller names, and discovery publishes no 'a tile a bomb may go on' family. The Mod refuses by name before anything is placed when the pack does not hold the explosive (`bomb_not_held`), the tile is off the map (`bomb_target_out_of_map`), the engine's own placement predicate refuses it (`bomb_target_not_standable`), or the blast would catch another farmer (`bomb_would_catch_a_farmer`) or a building or machine (`bomb_would_catch_a_building`) - those last two are refusals, never warnings. Success is `bomb_detonated`, which needs the engine's own sprite to have run its whole fuse out (`settled_by=engine_flag:bomb_sprite_fuse_completed`), never the placement call that only lights it; a fuse that did not finish is reported as `bomb_fuse_interrupted`.",
+    ["bomb", "tile"],
+    {
+      reason:
+        "its descriptor is complete - the tile, the backpack slot, the item's wire identity, `effect: write`, " +
+        "postcondition `bomb_detonated` and the engine member `Object.placementAction` - so the Host mounts a " +
+        "working tool for a live write, while no run on the target version has ever returned " +
+        "`bomb_detonated`: nothing in a live run has placed an explosive, and the action has no live gate " +
+        "and no runner",
+      deleteWhen:
+        "a live run returns `bomb_detonated` and its Mod registration reaches `live_verified`, which admits it " +
+        "on its own proof and makes this declaration dead",
+    },
+  ),
+  actionAdapter(
     "remove_placed_item",
     "Remove a placed object",
     "Remove one object occupying a world tile with an axe or pickaxe from the pack (slot optional; the Mod selects the tool and restores the previous selection on exit). Read the opaque target id and its tile (and optionally tool slot) from `worldObjectTargets` of the most recent observation. A tool that cannot remove that exact object is refused by name (`remove_placed_item_tool_cannot_remove_target`), never reported as a silent no-op, and the postcondition is the object being GONE from the tile.",
@@ -785,6 +802,7 @@ export const STARDEW_ACTION_TOOL_NAMES = {
   accept_daily_quest: "stardew_accept_daily_quest",
 
   place_owned_object: "stardew_place_owned_object",
+  use_bomb: "stardew_use_bomb",
   remove_placed_item: "stardew_remove_placed_item",
   move_placed_furniture: "stardew_move_placed_furniture",
   rotate_furniture: "stardew_rotate_furniture",
@@ -906,6 +924,7 @@ function isRecord(value: unknown): value is Record<string, unknown> {
  */
 export const STARDEW_DESCRIPTOR_DERIVED_ACTION_IDS = Object.freeze([
   "place_owned_object",
+  "use_bomb",
   "remove_placed_item",
   "move_placed_furniture",
   "rotate_furniture",
@@ -1258,6 +1277,13 @@ export const MOD_DESCRIPTOR_REQUIREMENTS = Object.freeze({
   // The lane's placement shape: the tile, the backpack slot holding the item, the item's own wire identity and the
   // opaque placement target, all mandatory.
   place_owned_object: [TILE_ITEM_AND_TARGET, WRITES_EFFECT, mintsPostcondition("owned_object_placed")],
+  // The placement shape WITHOUT the target: `use_bomb` publishes no target family, so the tile the caller names is the
+  // whole address and an `expectedTargetId` here would be a value nothing could fill.
+  use_bomb: [
+    publishesArguments("x", "y", "slot", "expectedQualifiedItemId"),
+    WRITES_EFFECT,
+    mintsPostcondition("bomb_detonated"),
+  ],
   remove_placed_item: [TILE_SLOT_AND_TARGET, WRITES_EFFECT, mintsPostcondition("placed_item_removed")],
   // Furniture is picked up by its own opaque target only: which backpack slot receives the piece is the game's own
   // decision, so there is no slot argument to admit.

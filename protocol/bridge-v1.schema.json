@@ -7608,6 +7608,7 @@
             "place_wood_fence",
             "place_crab_pot",
             "bait_crab_pot",
+            "use_bomb",
             "break_resource_clump",
             "fish_here",
             "machine_inspect",
