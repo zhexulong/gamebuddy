@@ -18,15 +18,25 @@ import { dirname, resolve } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 
-import { checkPremises, deriveInputs, GATE_PREMISES, inputExists, report } from "./check-gate-premises.mjs";
+import { checkPremises, deriveInputs, inputExists, report } from "./check-gate-premises.mjs";
 import { EXEMPTIONS } from "./check-prelive-gate-registry.mjs";
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..", "..");
 
 /** The commit that deleted the HUD: its own tree is where both gates named a file that was already gone. */
 const DELETION_COMMIT = "213cde50";
-const CONSUMERS_GATE = "gates/stardew/check-stardew-observation-consumers.mjs";
-const GAP_GATE = "gates/stardew/check-stardew-observation-gap.mjs";
+/**
+ * The two gates AS THEY WERE AT THAT COMMIT, named by the paths they had then.
+ *
+ * `676127db5` moved every gate from `tools/` to `gates/<domain>/`, and a replay that names today's path asks `git show`
+ * for a file that did not exist yet - the reading then reports `gate_premise_gate_missing` for a true fact about the
+ * revision, which is a category error in the question rather than a finding about the tree.
+ */
+const CONSUMERS_GATE = "tools/check-stardew-observation-consumers.mjs";
+const GAP_GATE = "tools/check-stardew-observation-gap.mjs";
+/** The same two gates as this tree publishes them, which is what the derived population must still contain. */
+const CONSUMERS_GATE_TODAY = "gates/stardew/check-stardew-observation-consumers.mjs";
+const GAP_GATE_TODAY = "gates/stardew/check-stardew-observation-gap.mjs";
 const DELETED_INPUT = "host/src/snapshot-hud.ts";
 
 function fromHistory(revision, path) {
@@ -86,17 +96,23 @@ test("a declared input that is gone reddens by name, with the three counts print
   assert.equal(exitCode, 1);
   assert.match(
     lines.join("\n"),
-    /gate_premises: gates examined 1 · inputs checked 1 · missing 1/u,
+    /gate_premises: gates examined 1 of 1 · inputs checked 1 · missing 1/u,
     "the population is printed, because `missing 1` means nothing without what was examined",
   );
   assert.match(lines.join("\n"), new RegExp(`gate_premise_missing:${gate}:${DELETED_INPUT}`, "u"));
 });
 
 test("the deletion commit's own gate text names the file it deleted, for both gates", () => {
-  // The registry is TODAY's and the revision is THEN: a gate written after 213cde50 did not exist to name anything at
-  // it, so it is not part of that reading. Handing it over anyway reports `gate_premise_gate_missing` - a true fact
-  // about the revision and a category error in the question - so the population is the rows that existed then.
-  const present = GATE_PREMISES.filter((row) => {
+  // The population is TODAY's two gates and the revision is THEN: a gate written after 213cde50 did not exist to name
+  // anything at it, so it is not part of that reading. Handing it over anyway reports `gate_premise_gate_missing` - a
+  // true fact about the revision and a category error in the question - so the population is the rows that existed then.
+  const present = [
+    {
+      gate: "tools/check-stardew-observation-gap.mjs",
+      reads: ["integrations/stardew/action-development/src/analysis/stardew-action-inventory-reconciliation.mjs"],
+    },
+    { gate: "tools/check-stardew-observation-consumers.mjs", reads: ["tools/check-snapshot-field-rendering.mjs"] },
+  ].filter((row) => {
     try {
       fromHistory(DELETION_COMMIT, row.gate);
       return true;
@@ -120,22 +136,27 @@ test("the deletion commit's own gate text names the file it deleted, for both ga
 });
 
 test("the gate that SPAWNS the analyzer inherits its inputs, which is why `reads` is in the registry", () => {
-  const inherited = premisesAt(DELETION_COMMIT, GATE_PREMISES);
+  const inherited = premisesAt(DELETION_COMMIT, [
+    {
+      gate: "tools/check-stardew-observation-gap.mjs",
+      reads: ["integrations/stardew/action-development/src/analysis/stardew-action-inventory-reconciliation.mjs"],
+    },
+  ]);
   assert.ok(
-    inherited.findings.some((finding) => finding.gate === GAP_GATE),
+    inherited.findings.some((finding) => finding.gate === "tools/check-stardew-observation-gap.mjs"),
     "the spawner inherits the analyzer's input",
   );
 
   const withoutInheritance = premisesAt(DELETION_COMMIT, [
-    { gate: GAP_GATE },
-    { gate: CONSUMERS_GATE, reads: ["gates/product/check-snapshot-field-rendering.mjs"] },
+    { gate: "tools/check-stardew-observation-gap.mjs" },
+    { gate: "tools/check-stardew-observation-consumers.mjs", reads: ["tools/check-snapshot-field-rendering.mjs"] },
   ]);
   assert.ok(
-    !withoutInheritance.findings.some((finding) => finding.gate === GAP_GATE),
+    !withoutInheritance.findings.some((finding) => finding.gate === "tools/check-stardew-observation-gap.mjs"),
     "reading only the gate's own text is exactly how this defect survived: its own file names no HUD",
   );
   assert.ok(
-    withoutInheritance.findings.some((finding) => finding.gate === CONSUMERS_GATE),
+    withoutInheritance.findings.some((finding) => finding.gate === "tools/check-stardew-observation-consumers.mjs"),
     "the gate whose own file names the input is still caught, so the two cases are told apart",
   );
 });
@@ -170,7 +191,7 @@ test("a gate that declares no input, a gate that is gone, and an empty registry 
   );
   const lines = [];
   assert.equal(report(empty, { write: (text) => lines.push(text) }), 2, "zero population is blocked, not green");
-  assert.match(lines.join("\n"), /gates examined 0 · inputs checked 0 · missing 0/u);
+  assert.match(lines.join("\n"), /gates examined 0 of 0 · inputs checked 0 · missing 0/u);
   assert.match(lines.join("\n"), /a green run reads gates examined >= 1/u);
 });
 
@@ -185,27 +206,104 @@ test("a glob input must match something, and a directory input is its own existe
   assert.equal(inputExists({ root: ROOT, path: "host/src/not-a-directory" }), false);
 });
 
-test("the real tree passes, and the registry is the population rather than a sample of it", () => {
+test("the real tree passes, and the population is the repository's own gate list rather than a registry sample", () => {
   const result = checkPremises({ root: ROOT });
   assert.deepEqual(result.findings, [], `HEAD must be green: ${JSON.stringify(result.findings)}`);
   assert.equal(result.status, "passed");
-  assert.equal(result.gates, GATE_PREMISES.length);
-  assert.ok(result.inputs >= 10, `examined ${result.inputs} inputs: a population this small would not be a reading`);
-  for (const row of result.derived) assert.ok(row.inputs.length > 0, `${row.gate} derived no input at all`);
-  // The population is the REGISTRY's, not a list written here: every row is derived and named, so a row added
-  // tomorrow is covered by this assertion instead of breaking it (measured 2026-11-16: two gates joined GATE_PREMISES
-  // and this line, pinned to the two below by name, went red on a correct tree). The two gates this unit repaired are
-  // still required BY NAME inside that population - a registry that quietly dropped them would otherwise pass.
-  assert.deepEqual(
-    result.derived.map((row) => row.gate).sort(),
-    GATE_PREMISES.map((row) => row.gate).sort(),
-    "every registered gate is derived, or the registry and the reading disagree",
+  // Measured 2026-12-07 before this widening: `gates examined 5 · inputs checked 27`. The population is now every gate
+  // file the registry publishes, so a gate written tomorrow is covered without an edit here - and the two gates this
+  // reading was written for are still required BY NAME inside it, because a population that quietly dropped them would
+  // otherwise pass.
+  assert.ok(
+    result.gates > 100,
+    `gates examined ${result.gates}: the old hand-kept registry examined 5, and a reading this small is the defect`,
   );
-  for (const gate of [GAP_GATE, CONSUMERS_GATE])
+  assert.ok(result.gates <= result.population, "a derived gate is one of the population, never a new member");
+  assert.ok(result.inputs >= 400, `examined ${result.inputs} inputs: the registry read 27`);
+  for (const row of result.derived) assert.ok(row.inputs.length > 0, `${row.gate} derived no input at all`);
+  for (const gate of [GAP_GATE_TODAY, CONSUMERS_GATE_TODAY])
     assert.ok(
       result.derived.some((row) => row.gate === gate),
-      `${gate} left the population; the register is the population rather than a sample of it`,
+      `${gate} left the population; the register is not a sample outside the derived set`,
     );
+});
+
+test("a split source module reddens the gate that still names the old path", () => {
+  // The shape this reading exists to catch: `host/src/protocol.ts` is split into `protocol-action-descriptor.ts`, and a
+  // gate that still declares the old constant keeps compiling and keeps finding nothing. `exists` answers for the tree
+  // this suite is about, so the mechanism is the gate's own.
+  const gate = "gates/arch/check-planted-split.mjs";
+  const result = checkPremises({
+    root: ROOT,
+    registry: [{ gate }],
+    read: () =>
+      [
+        'export const DESCRIPTOR_SOURCE = "host/src/protocol-action-descriptor.ts";',
+        'export const PROTOCOL_SOURCE = "host/src/protocol.ts";',
+        "",
+      ].join("\n"),
+    exists: (path) => path !== "host/src/protocol.ts",
+  });
+  assert.equal(result.status, "failed");
+  assert.deepEqual(
+    result.findings.map((finding) => finding.code),
+    [`gate_premise_missing:${gate}:host/src/protocol.ts`],
+    "the module that still exists is not reported, and the split one is named by path",
+  );
+});
+
+test("a recorded exemption whose premise comes back is stale rather than silently kept", () => {
+  const gate = "gates/arch/check-planted-recorded.mjs";
+  const baseline = new Map([
+    [
+      `${gate}::host/src/protocol.ts`,
+      { gate, path: "host/src/protocol.ts", reason: "recorded while the module was split" },
+    ],
+  ]);
+  const result = checkPremises({
+    root: ROOT,
+    registry: [{ gate }],
+    read: () => 'export const PROTOCOL_SOURCE = "host/src/protocol.ts";',
+    exists: () => true,
+    baseline,
+  });
+  assert.deepEqual(
+    result.findings.map((finding) => finding.code),
+    [`gate_premise_baseline_stale:${gate}::host/src/protocol.ts`],
+    "an exemption expires on its own: the record must be deleted, not kept for company",
+  );
+
+  const missing = checkPremises({
+    root: ROOT,
+    registry: [{ gate }],
+    read: () => 'export const PROTOCOL_SOURCE = "host/src/protocol.ts";',
+    exists: () => false,
+    baseline,
+  });
+  assert.deepEqual(missing.findings, [], "a recorded premise that is still absent is the recorded case, not a finding");
+});
+
+test("a gate's imports are followed, so a declaration it inherits is its premise too", () => {
+  const gate = "gates/arch/check-planted-import.mjs";
+  const sources = new Map([
+    [gate, 'import { HUD_SOURCE } from "../../tools/lib/planted-declaration.mjs";\n'],
+    ["tools/lib/planted-declaration.mjs", 'export const HUD_SOURCE = "host/src/snapshot-hud.ts";\n'],
+  ]);
+  const result = checkPremises({
+    root: ROOT,
+    registry: [{ gate }],
+    read: (path) => {
+      if (!sources.has(path)) throw new Error(`ENOENT ${path}`);
+      return sources.get(path);
+    },
+    exists: () => false,
+  });
+  assert.deepEqual(
+    result.findings.map((finding) => finding.code),
+    [`gate_premise_missing:${gate}:host/src/snapshot-hud.ts`],
+    "the gate's own file names no path; the premise arrives through the import chain",
+  );
+  assert.deepEqual(result.derived[0].modulesRead, [gate, "tools/lib/planted-declaration.mjs"]);
 });
 
 test("the gate is reachable: a script runs it, and the prelive register says where", () => {

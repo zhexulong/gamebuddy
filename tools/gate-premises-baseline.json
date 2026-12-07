@@ -1,0 +1,60 @@
+{
+  "note": "Premises that are not in the tree today, with the reason each is not a deleted input. Keyed on `<gate>::<path>`; an entry whose path exists again is `gate_premise_baseline_stale` and must be deleted, so an exemption expires on its own. Recorded 2026-12-07 from 228 gate files (124 declaring a repository path, 844 inputs checked).",
+  "recorded": [
+    {
+      "gate": "gates/arch/check-build-artifact-producers.mjs",
+      "path": "desktop/dist/setup/GameBuddy.Setup.exe",
+      "reason": "A BUILD OUTPUT: `pnpm build:desktop-setup` writes it into `desktop/dist/`, which no checkout carries until the installer has been built. The producers gate reads the recipe that writes it, not the artifact."
+    },
+    {
+      "gate": "gates/arch/check-build-artifact-producers.mjs",
+      "path": "docs/runbook.md",
+      "reason": "A document the artifact-producers gate names as the place an operator reads the publish steps. It is absent from this tree today; recorded so the missing document is visible in one place instead of being silently unchecked."
+    },
+    {
+      "gate": "gates/data/check-generated-artifact-reproducibility.mjs",
+      "path": "integrations/stardew/src/Core/Policy/FarmhandActionDeadlineWindowExport.cs",
+      "reason": "Named by the generated-artifact census as a producer it regenerates; the tree holds `FarmhandActionDeadlineWindow.cs` and no `…Export.cs`. Recorded rather than renamed here: which of the two spellings is the producer is a fact about the generator, not about this gate, and the record expires the moment the file the census names exists."
+    },
+    {
+      "gate": "gates/meta/check-gate-population-agreement.mjs",
+      "path": "integrations/stardew/src/Core/Policy/FarmhandActionDeadlineWindowExport.cs",
+      "reason": "Named by the generated-artifact census as a producer it regenerates; the tree holds `FarmhandActionDeadlineWindow.cs` and no `…Export.cs`. Recorded rather than renamed here: which of the two spellings is the producer is a fact about the generator, not about this gate, and the record expires the moment the file the census names exists."
+    },
+    {
+      "gate": "gates/meta/check-gate-populations.mjs",
+      "path": "integrations/stardew/src/Core/Policy/FarmhandActionDeadlineWindowExport.cs",
+      "reason": "Named by the generated-artifact census as a producer it regenerates; the tree holds `FarmhandActionDeadlineWindow.cs` and no `…Export.cs`. Recorded rather than renamed here: which of the two spellings is the producer is a fact about the generator, not about this gate, and the record expires the moment the file the census names exists."
+    },
+    {
+      "gate": "gates/meta/check-prelive-gate-registry.mjs",
+      "path": "integrations/stardew/src/Core/Policy/FarmhandActionDeadlineWindowExport.cs",
+      "reason": "Named by the generated-artifact census as a producer it regenerates; the tree holds `FarmhandActionDeadlineWindow.cs` and no `…Export.cs`. Recorded rather than renamed here: which of the two spellings is the producer is a fact about the generator, not about this gate, and the record expires the moment the file the census names exists."
+    },
+    {
+      "gate": "gates/stardew/check-stardew-fixture-scenario-wiring.mjs",
+      "path": "integrations/stardew/src/Core/Policy/FarmhandActionDeadlineWindowExport.cs",
+      "reason": "Named by the generated-artifact census as a producer it regenerates; the tree holds `FarmhandActionDeadlineWindow.cs` and no `…Export.cs`. Recorded rather than renamed here: which of the two spellings is the producer is a fact about the generator, not about this gate, and the record expires the moment the file the census names exists."
+    },
+    {
+      "gate": "gates/stardew/check-stardew-promotion-parity.mjs",
+      "path": "integrations/stardew/src/Core/Policy/FarmhandActionDeadlineWindowExport.cs",
+      "reason": "Named by the generated-artifact census as a producer it regenerates; the tree holds `FarmhandActionDeadlineWindow.cs` and no `…Export.cs`. Recorded rather than renamed here: which of the two spellings is the producer is a fact about the generator, not about this gate, and the record expires the moment the file the census names exists."
+    },
+    {
+      "gate": "tools/check-local-ci-parity.mjs",
+      "path": "integrations/stardew/src/Core/Policy/FarmhandActionDeadlineWindowExport.cs",
+      "reason": "Named by the generated-artifact census as a producer it regenerates; the tree holds `FarmhandActionDeadlineWindow.cs` and no `…Export.cs`. Recorded rather than renamed here: which of the two spellings is the producer is a fact about the generator, not about this gate, and the record expires the moment the file the census names exists."
+    },
+    {
+      "gate": "gates/arch/check-vendor-patches-apply.mjs",
+      "path": "packages/pi-plugin/src/context-handler.ts",
+      "reason": "A path inside the vendored plugin tree, resolved against `vendor/` at run time rather than against the repository root. The declaration is the vendored project's own relative path, not an input this reader can resolve here."
+    },
+    {
+      "gate": "gates/arch/check-head-build.mjs",
+      "path": "tools/head-tests-baseline.json",
+      "reason": "Written by `check-head-build.mjs --update`; a checkout that has never re-recorded the head-test reading does not carry it. The gate reads it when it is there and prints its own `baseline_missing` diagnostic when it is not."
+    }
+  ]
+}
