@@ -22,6 +22,22 @@ namespace GameBuddy.Stardew.Integration.Tests;
 /// The Win32 command values are asserted as literals on purpose: they are the
 /// Windows contract this file is about, not implementation detail.
 /// </summary>
+/// <summary>
+/// A collection that runs ALONE, because its members mutate this process's environment.
+///
+/// <para>
+/// `GAMEBUDDY_WINDOW_MODE` is read by the Mod at start-up, so a test that sets it is asserting against process-wide state.
+/// xUnit runs test classes in parallel by default, and the mode test then sees whichever value a neighbour happened to set - measured 2026-12-07: it passed alone and failed once in a full-suite run. The collection is the runner's own way of saying
+/// "one at a time", and `DisableParallelization` is what makes it hold.
+/// </para>
+/// </summary>
+[CollectionDefinition(Name, DisableParallelization = true)]
+public sealed class WindowModeEnvironmentGroup
+{
+    public const string Name = "window-mode-environment";
+}
+
+[Collection(WindowModeEnvironmentGroup.Name)]
 public sealed class WindowModeContractTests
 {
     private const int SW_HIDE = 0;
