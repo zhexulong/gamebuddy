@@ -22,6 +22,7 @@ import {
 import {
   CARRIED_ITEM_ACTIONS,
   CARRIED_ITEM_SPEND_ACTIONS,
+  heldSeedShortfall,
   inTownMap,
   judgesAPublishedFact,
   judgeTaskPurpose,
@@ -3539,4 +3540,104 @@ test("a_strip_that_is_turned_but_only_partly_sown_is_not_achieved:clear_and_plan
   assert.equal(judged.patchTiles, 18, "and eighteen tiles carry a sowing");
   assert.notEqual(judged.state, "achieved", `eighteen of sixty sown is not the whole way: ${String(judged.countDetail)}`);
   assert.match(String(judged.countDetail ?? ""), /18\/60/u, "the count still names both halves");
+});
+
+// MEASURED `multiplayer-loop-11d02c41` day 1 (replayed from its own `trace/timeline.jsonl`, 226 receipts before the day's
+// report and the day's last eight observation rows): `51/60 tiles in the window tilled and sown (sown 51, tilled 51 inside
+// the window and 51 anywhere that day)` · `seed_ledger:(O)472:sown=51;bought=90;left=54` · `tilled_not_sown` ABSENT,
+// because the nine missing tiles were never turned. All three seed factors beside it stayed silent, so the verdict said
+// only "51/60": fifty-four seeds in the pack and nine tiles of the strip still bare, and neither the ledger nor the
+// neighbours said so.
+test("a_day_that_held_seed_and_stopped_short_of_its_window_is_named", () => {
+  assert.deepEqual(
+    heldSeedShortfall([{ after: 54 }], { tileCount: 51, tillableTiles: 60, tilledNotSown: false }),
+    ["seed_held_unplanted:54@51/60"],
+    "the day she held fifty-four seeds and sowed fifty-one of sixty tiles is the reading this factor exists for",
+  );
+  assert.deepEqual(
+    heldSeedShortfall([{ after: 54 }], { tileCount: 60, tillableTiles: 60, tilledNotSown: false }),
+    [],
+    "a full window owes nothing, even with a bag full of seed for tomorrow",
+  );
+  assert.deepEqual(
+    heldSeedShortfall([{ after: 54 }], { tileCount: 25, tillableTiles: 60, tilledNotSown: true }),
+    [],
+    "ground she turned and did not sow is `tilled_not_sown`'s finding, and naming it twice is one fact in two spellings",
+  );
+  assert.deepEqual(
+    heldSeedShortfall([{ after: "unknown" }], { tileCount: 51, tillableTiles: 60, tilledNotSown: false }),
+    [],
+    "an unread bag is not an empty one: a count nobody published cannot be told to go back to the field",
+  );
+  assert.deepEqual(
+    heldSeedShortfall([{ after: 54 }, { after: "unknown" }], {
+      tileCount: 51,
+      tillableTiles: 60,
+      tilledNotSown: false,
+    }),
+    [],
+    "and one unread row silences the whole bag: `54 + unknown` is not a count, and an understated number reads as one",
+  );
+  assert.deepEqual(
+    heldSeedShortfall([null], { tileCount: 51, tillableTiles: 60, tilledNotSown: false }),
+    [],
+    "a ledger row that is not there is the same unread count, not a crash in the middle of a verdict",
+  );
+  assert.deepEqual(
+    heldSeedShortfall([{ after: 0 }], { tileCount: 51, tillableTiles: 60, tilledNotSown: false }),
+    [],
+    "an empty bag is `seedSupplyUnused`'s case: that one goes and finds the shop",
+  );
+});
+
+test("a_strip_sown_short_with_seed_in_the_bag_names_that_beside_its_count", () => {
+  const strip = rectangle(3, 20);
+  const sown = strip.slice(0, 51);
+  // A day that sowed into a bag it had just refilled: every sowing leaves fifty-four behind, so the seed was never the
+  // thing that ran out. `TILLED` is this file's own admitted fixture, so the count below is the count a run's receipts give.
+  const sowLeaving = (after) => (x, y) =>
+    receipt("plant_seed", {
+      reasonCode: "seed_planted",
+      evidence: {
+        detail: contractEvidence("plant_seed", {
+          location: "Farm",
+          target: "soil_01",
+          tile: `${String(x)},${String(y)}`,
+          item: "(O)472",
+          crop: "Parsnip",
+          inventory_before: String(after + 1),
+          inventory_after: String(after),
+        }),
+      },
+    });
+  const dayWithSeedLeft = (after) => [...sown.flatMap(([x, y]) => [TILLED(x, y), sowLeaving(after)(x, y)])];
+
+  const heldSeed = judgeTaskPurpose("clear_and_plant_long_patch", dayWithSeedLeft(54));
+  assert.equal(heldSeed.patchTiles, 51, `the count is the tiles sown in the strip: ${String(heldSeed.detail)}`);
+  assert.equal(
+    heldSeed.patchTillableTiles,
+    60,
+    "nothing stands in the strip, so the denominator is the whole rectangle",
+  );
+  assert.equal(
+    heldSeed.patchTilledTiles,
+    51,
+    "the nine missing tiles were never turned, which is what leaves `tilled_not_sown` silent",
+  );
+  assert.ok(
+    heldSeed.limitingFactors.includes("seed_held_unplanted:54@51/60"),
+    `a day with fifty-four seeds in hand and nine tiles short names the seed: ${JSON.stringify(heldSeed.limitingFactors)}`,
+  );
+  assert.ok(
+    String(heldSeed.detail).includes("seed_held_unplanted:54@51/60"),
+    `and the sentence a player reads carries the limit, not only the count: ${String(heldSeed.detail)}`,
+  );
+
+  // THE FALSIFIER: the same fifty-one tiles sown out of a bag that ended empty. The seed was the limit that day, and that
+  // is the other factor's sentence, so this one must be absent rather than guessed.
+  const emptyBag = judgeTaskPurpose("clear_and_plant_long_patch", dayWithSeedLeft(0));
+  assert.ok(
+    !emptyBag.limitingFactors.some((factor) => factor.startsWith("seed_held_unplanted")),
+    `an empty bag is not a day that held seed: ${JSON.stringify(emptyBag.limitingFactors)}`,
+  );
 });

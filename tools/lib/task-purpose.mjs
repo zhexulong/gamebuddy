@@ -1509,6 +1509,37 @@ export function seedSupplyUnused(ledgers, groundUnsown, observations) {
   return open.length === 0 ? ["seed_supply:no_shop_open"] : open.map((row) => `seed_supply:${row.displayName}`);
 }
 
+/**
+ * A DAY THAT HELD SEED AND STOPPED SHORT OF ITS WINDOW, named beside the count it reached.
+ *
+ * <p>
+ * MEASURED `multiplayer-loop-11d02c41` day 1: `51/60 tiles in the window tilled and sown`, the ledger
+ * `seed_ledger:(O)472:sown=51;bought=90;left=54`, and `tilled_not_sown` ABSENT - the nine missing tiles were never turned -
+ * so all three seed factors beside it stayed silent and the verdict said only "51/60": the shape of the day rather than the
+ * step it stopped at. Fifty-four seeds were in her pack while nine tiles of the strip she was asked for stood bare, and that
+ * is the one fact none of the neighbours states.
+ * </p>
+ * <p>
+ * WHICH IS WHY IT SPEAKS ONLY IN THE HOLE BETWEEN THEM. `seedSupplyUnused` owns the empty bag (`left=0`, nothing bought),
+ * and `tilled_not_sown` owns ground she turned and did not sow; naming either again here would be one fact in two
+ * spellings. That is why the caller hands it `tilledNotSown` - the very flag that printed `tilled_not_sown` - rather than
+ * the two counts to compare again. A full window owes nothing, and `unknown` is not zero: a ledger nobody read cannot be
+ * told to go back to the field with the seed still in hand.
+ * </p>
+ */
+export function heldSeedShortfall(ledgers, { tileCount, tillableTiles, tilledNotSown }) {
+  // A DENOMINATOR NOBODY COMPUTED IS NOT A SHORTFALL, and a window that is full owes nothing.
+  if (!Number.isFinite(tillableTiles) || !Number.isFinite(tileCount)) return [];
+  if (tileCount >= tillableTiles) return [];
+  if (tilledNotSown === true) return [];
+  // AN UNREAD BAG IS NOT AN EMPTY ONE: `seedLedger` writes `unknown` for a count nobody published.
+  const held = ledgers.map((seed) => Number(seed?.after));
+  if (held.length === 0 || held.some((count) => !Number.isFinite(count))) return [];
+  const total = held.reduce((sum, count) => sum + count, 0);
+  if (total <= 0) return [];
+  return [`seed_held_unplanted:${String(total)}@${String(tileCount)}/${String(tillableTiles)}`];
+}
+
 function patchTally(entry, admitted, refusedTileProofs, reading, area, observations = null) {
   const ledger = seedLedger(entry, admitted);
   const tileCount = reading?.tileCount ?? 0;
@@ -1516,6 +1547,9 @@ function patchTally(entry, admitted, refusedTileProofs, reading, area, observati
   const tilledTiles = reading?.tilledTiles ?? 0;
   const turnedInWindow = reading?.turnedInWindow ?? 0;
   const excluded = reading?.excludedTiles ?? [];
+  // ONE DERIVATION, THREE CONSUMERS: the factor that names it, the factor that only speaks when it is absent, and the one
+  // that names the other half of the same hole.
+  const tilledNotSown = tilledTiles > tileCount;
   return Object.freeze({
     patchTiles: tileCount,
     patchSownTiles: sownTiles,
@@ -1532,9 +1566,12 @@ function patchTally(entry, admitted, refusedTileProofs, reading, area, observati
     limitingFactors: Object.freeze([
       ...ledger.map(seedLedgerLine),
       ...(refusedTileProofs > 0 ? [`tile_proof_refused:${String(refusedTileProofs)}`] : []),
-      ...(tilledTiles > tileCount ? [`tilled_not_sown:${String(tilledTiles - tileCount)}`] : []),
+      ...(tilledNotSown ? [`tilled_not_sown:${String(tilledTiles - tileCount)}`] : []),
       ...(sownTiles === 0 ? ["nothing_sown"] : []),
-      ...seedSupplyUnused(ledger, tilledTiles > tileCount, observations),
+      ...seedSupplyUnused(ledger, tilledNotSown, observations),
+      // SEED IN HAND, WINDOW SHORT, NOTHING LEFT TILLED: the one shape none of the three factors above states (see the
+      // function's own note for the day it was measured on).
+      ...heldSeedShortfall(ledger, { tileCount, tillableTiles: area - excluded.length, tilledNotSown }),
     ]),
     countDetail:
       // EACH COUNT NAMES ITS OWN DENOMINATOR. `tileCount` is tiles inside the judged window that were both tilled and sown;
