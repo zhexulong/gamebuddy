@@ -9,9 +9,6 @@
     "test_file_runner_unreachable": "the file's only runner is a script no workflow step and no reachable script invokes, so the run exists in package.json and happens nowhere; wiring it is that package's change"
   },
   "recorded": [
-    "test_file_not_compiled::integrations/stardew/tests/NativeChatIngressPolicyTests.cs",
-    "test_file_not_compiled::integrations/stardew/tests/NativeChatPresentationPolicyTests.cs",
-    "test_file_not_compiled::integrations/stardew/tests/PlayerControlProtocolTests.cs",
     "test_file_orphan::integrations/stardew/tests/actiondevelopmentactionsurfaceexport/action-surface-export-drift.test.mjs",
     "test_file_orphan::tools/lib/companion-disconnect.test.mjs",
     "test_file_orphan::tools/lib/companion-mount.test.mjs",

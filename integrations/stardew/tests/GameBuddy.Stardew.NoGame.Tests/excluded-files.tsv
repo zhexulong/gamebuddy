@@ -41,19 +41,27 @@ BodySlotSeeding.cs	mod-assembly	ExecutionManager
 BreakResourceClumpActionTests.cs	mod-assembly	Handlers, Netcode, StardewValley, Item, DeclaredToolResolution
 BridgeReceiptProjectionTests.cs	mod-assembly	BridgeSession
 bridgeruntimeattestationderivationtests.cs	mod-assembly	ModEntry, BridgeRuntimeAttestation
+BridgeSessionOrderingTests.cs	mod-assembly	BridgeSession, ExecutionManager, BridgeHello, DummyMonitor@NativeFarmingContractTests.cs
 bridgesessionpublicationtests.cs	mod-assembly	BridgeSession, LocalPipeBridge
 BuildingChestActionTests.cs	mod-assembly	Handlers
 CandidateActionExecutionTests.cs	mod-assembly	Handlers, BridgeHello, FarmhandExecutionJournalState, IModGlobalDataPersistence
 CandidateActionLifecycleFixTests.cs	mod-assembly	Handlers, BridgeHello, BridgeSession, ExecutionManager, Farmer
 ChestStoreCarriedItemTests.cs	mod-assembly	Netcode, StardewValley, Farmer, Item, ExecutionManager
 ClaimMuseumRewardActionTests.cs	mod-assembly	Handlers
+ClearChainEvidenceTests.cs	mod-assembly	ClearStepMoveTests.CorridorHarness@ClearStepMoveTests.cs, StardewBodyController.PathClearance, TileOccupancy, Xna, HeadlessGameWorld@HeadlessGameWorld.cs
 ClearDebrisApproachTests.cs	mod-assembly	ExecutionManager
 ClearStepBlockerNamingTests.cs	game	HeadlessGameWorld@HeadlessGameWorld.cs
+ClockedGameStatePopulationTests.cs	mod-assembly	IClockedGameState, CompanionStatusBoard (both @CompanionStatus.cs)
 CompanionBubbleTests.cs	game	Xna
+CompanionStatusBoardFuzzTests.cs	mod-assembly	CompanionStatusBoard, CompanionConnection, CompanionStatusMessage (all @CompanionStatus.cs)
+CompanionStatusBoardTests.cs	mod-assembly	CompanionStatusMessage, CompanionStatusProtocol, CompanionDisplay, CompanionConnection (all @CompanionStatus.cs)
+CompanionStatusCapsuleGateTests.cs	mod-assembly	CompanionStatusProtocol, CompanionStatusCopy, CompanionDisplay (all @CompanionStatus.cs), CompanionBubble
 ContentDataQueryFarmAnimalsTests.cs	game	StardewValley, FarmAnimalData
 ContentDataQueryItemDescriptionTests.cs	mod-assembly	ContentDataQuery
 ContentDataQueryRecipesTests.cs	mod-assembly	ContentDataQuery
 ControlsFrozenHoldTests.cs	game	Netcode, StardewValley, Farmer
+CraftMissingIngredientWordsTests.cs	mod-assembly	ExecutionManager
+CropFieldLedgerTests.cs	mod-assembly	TargetFamilyWorld@TargetFamilyCompletenessTests.cs, Xna, StardewValley, HeadlessGameWorld@HeadlessGameWorld.cs
 CropRowFactsTests.cs	game	Xna, StardewValley
 CutsceneModalAdmissionTests.cs	mod-assembly	Handlers, Game1, GameLocation, Event, StardewValley.Menus, ExecutionManager, FarmhandActionRouter
 ClearStepMoveTests.cs	mod-assembly	Xna, Farmer, Game1, GameLocation, LocalMoveSpec
@@ -64,6 +72,7 @@ ContainerActionTests.cs	mod-assembly	Handlers
 CookRecipeActionTests.cs	mod-assembly	Handlers
 CrabPotCollectActionTests.cs	mod-assembly	Handlers
 CraftItemActionTests.cs	mod-assembly	Handlers
+DayBoundaryClockModelPropertyTests.cs	mod-assembly	Sensory, StardewSalientEventHooks, BridgeSession, ExecutionManager, DummyMonitor@NativeFarmingContractTests.cs, StardewModdingAPI (and FsCheck.Xunit, which only the integration project references)
 DayTransitionHoldTests.cs	game	Netcode, StardewValley, Farmer, FarmEvent
 DebrisTargetExclusionTests.cs	game	HeadlessGameWorld@HeadlessGameWorld.cs
 DeclaredArgumentAcceptanceTests.cs	mod-assembly	Navigation
@@ -78,15 +87,20 @@ DurabilityAlarmScopeGateTests.cs	mod-assembly	ExecutionManager, BridgeSession, F
 DurabilityFailureCauseNamingGateTests.cs	mod-assembly	ExecutionManager, BridgeSession, FarmhandExecutionJournal, FarmhandExecutionJournalResultCode, IModGlobalDataPersistence, BridgeHello, BridgeReceipt, BridgeProtocol, FarmhandCapabilityPublication
 EdgeExitWarpSourceTests.cs	game	StardewValley
 EmbeddedWorldFactPayload.cs	mod-assembly	WireJson (declared in integrations/stardew/WireJson.cs, outside src/Core)
+EngineSwingPump.cs	mod-assembly	ExecutionManager, Xna, StardewValley, GameTime
+EngineToolSwingTests.cs	mod-assembly	TargetFamilyWorld@TargetFamilyCompletenessTests.cs, ToolSwingProcessScope, Xna, StardewValley, HeadlessGameWorld@HeadlessGameWorld.cs
 EnterExitAdjacentExitRefusalTests.cs	game	Xna, Netcode, StardewModdingAPI, StardewValley, Game1, Farmer, LocationRequest, GameLocation
 EnterExitDoorGateTests.cs	mod-assembly	Handlers
 EngineParityCandidateScan.cs	game	Microsoft.Xna.Framework (Xna, from typeof(Point) in the offset-table reflection over the Mod's assemblies)
 EngineParityHarnessTests.cs	game	EngineParityRegistry, EngineParityCandidateScan (both rows below; the registry holds the entries this gate runs)
 EngineParityRegistry.cs	game	Microsoft.Xna.Framework (Xna), StardewValley (GameData.Locations, Tools), SpawnFishData, Vector2, Farmer, Tool, Hoe
+EpochOrderedReceiverContractTests.cs	mod-assembly	IEpochOrderedReceiver, CompanionStatusBoard, CompanionStatusMessage (all @CompanionStatus.cs)
 ExecutionIdempotencyIdentityTests.cs	mod-assembly	Netcode, StardewValley, BridgeHello, ExecutionManager, BridgeSession
 ExecutionIdentityLineageTests.cs	mod-assembly	ExecutionManager, IModGlobalDataPersistence, FarmhandExecutionJournalState
+ExecutionReceiptProjectionSnapshotTests.cs	mod-assembly	BridgeSession, BridgeHello, ExecutionManager, ModEntry, DummyMonitor@NativeFarmingContractTests.cs, Netcode, StardewValley, Farmer
 ExecutionReceiptStoreIdlePublicationTests.cs	mod-assembly	ExecutionReceiptStore
 ExecutionRequestFingerprintCoverageTests.cs	mod-assembly	ExecutionRequestFingerprint
+ExecutionRevisionCasModelPropertyTests.cs	mod-assembly	BridgeSession, BridgeHello, ExecutionManager, ModEntry, DummyMonitor@NativeFarmingContractTests.cs, Netcode, StardewValley (and FsCheck.Xunit, which only the integration project references)
 ExecutionTerminalUniquenessTests.cs	mod-assembly	Netcode, StardewValley, ExecutionManager, BridgeSession, BridgeHello, Farmer
 FacilityActionTests.cs	mod-assembly	Handlers
 FarmAnimalPetActionTests.cs	mod-assembly	FarmhandExecutionJournal, AdmissionActionabilityProfile
@@ -103,6 +117,7 @@ FixedInteractionPointSnapshotTests.cs	mod-assembly	ExecutionManager, Farmer, Gam
 ForEachNodeExecutionTests.cs	mod-assembly	Xna, Netcode, StardewValley, Farmer, Farm, ExecutionManager, xTile
 GeodeCounterAdmissionTests.cs	game	Xna, Netcode, StardewValley, Game1, Farmer, GameLocation, xTile
 GoldToolAreaCoverageTests.cs	game	Xna, StardewValley, Vector2, Item, Tool, LocalizedContentManager
+HarmonyEngineTargetContractTests.cs	mod-assembly	HarmonyEngineTarget, HarmonyEngineTargetCatalog (both @HarmonyEngineTargetCatalog.cs)
 HeadlessGameWorld.cs	game	StardewValley
 HeadlessWorldStaticsGateTests.cs	game	StardewValley, GameLocation
 HeldParkDeadlineTests.cs	mod-assembly	BridgeHello, BridgeSession, ExecutionManager, Farmer, FarmhandExecutionJournalState
@@ -111,11 +126,14 @@ HeldStatePerturbationTests.cs	game	StardewValley
 HeldToolProjectionTests.cs	game	Axe, Farmer, Hoe, Item, Lantern
 HoldWaitGateTests.cs	mod-assembly	Netcode, StardewValley, StardewValley.Menus, ExecutionManager, BridgeHello, Farmer, DialogueBox, ProbeFarmerSprite@ProbeFarmerSprite.cs
 HollowRingStepOutTests.cs	mod-assembly	ExecutionManager, FarmhandExecutionJournal
+HostAutomationScenarioPopulationTests.cs	mod-assembly	HostAutomationConfig@ModConfig.cs, ModEntry
 hostfarmhandprovisionerpublicationtests.cs	game	IDataHelper, StardewModdingAPI
+IntegrationArchitectureTests.cs	mod-assembly	ArchUnitNET, ModEntry, ModConfig, StardewModdingAPI (ArchUnitNET is TngTech.ArchUnitNET.xUnit, which only the integration project references)
 ItemDisplayNameTests.cs	mod-assembly	ItemDisplayName
 ItemTileActionTests.cs	mod-assembly	Handlers
 LevelUpMilestoneChoiceTests.cs	mod-assembly	Xna, ExecutionManager, Farmer, IClickableMenu, LevelUpMenu
 LevelUpProfessionPairTests.cs	mod-assembly	ExecutionManager
+LightObservationReuseTests.cs	mod-assembly	BridgeObserveRequest@BridgeSession.cs
 LiveGameLocaleWaitTests.cs	game	StardewModdingAPI, LiveGameLocaleWait (the wait itself is declared under integrations/stardew, outside src/Core)
 LocalPipeBridgeOutboundQueueTests.cs	mod-assembly	LocalPipeBridge, PipeOutbound, PipeOutboundCompletion
 LocalPipeBridgeOutboundRefusalObservabilityTests.cs	mod-assembly	LocalPipeBridge, OutboundFrameCounters
@@ -132,6 +150,7 @@ ModalFactProbe.cs	mod-assembly	StardewValley, IClickableMenu, BridgeSession
 ModalFamilyReceiptEquivalenceTests.cs	mod-assembly	Handlers, Xna, Netcode, StardewValley, ExecutionManager, Farmer, DialogueBox, ShopMenu, IClickableMenu, ShippingMenu, LevelUpMenu, SoundsHelper, GameLocation, Vector2, SoundContext, ICue
 ModalTransitionFactCoverageTests.cs	mod-assembly	Sensory, StardewValley
 ModalTransitionObserverTests.cs	mod-assembly	Sensory, StardewValley
+ModConfigBoundaryTests.cs	mod-assembly	ModConfig, SleepModalProbe, FarmhandProvisioner
 ModEntryBodyProgramJournalRootTests.cs	mod-assembly	ModEntry, StardewModdingAPI
 ModTraceExportTests.cs	mod-assembly	ModTrace, ModTraceRecorder
 MoveApproachSubstitutionTests.cs	game	Xna, Farmer, Game1, GameLocation, Netcode
@@ -139,7 +158,10 @@ MoveArrivalReceiptTests.cs	game	Xna, Netcode, StardewValley, Game1, Farmer
 MoveLocationChangeReleaseTests.cs	mod-assembly	NavigationWarpLifecycle, DummyMonitor, ExecutionManager
 MovePlacedFurnitureActionTests.cs	mod-assembly	Handlers, Xna, Netcode, StardewModdingAPI, StardewValley
 MovingSubjectRequestEquivalenceTests.cs	mod-assembly	Handlers, Xna, StardewValley, FarmAnimal, Tool
+MultiDayTransitionContractTests.cs	mod-assembly	Sensory, StardewSalientEventHooks, BridgeSession, BridgeHello, ExecutionManager, DummyMonitor@NativeFarmingContractTests.cs, Netcode, StardewModdingAPI, StardewValley, HeadlessGameWorld@HeadlessGameWorld.cs
+NativeChatIngressPolicyTests.cs	mod-assembly	ModEntry, FarmhandProvisioner, PlayerControlProtocol@PlayerControlProtocol.cs, StardewValley.Menus.TextBox, LidgrenClient
 NativeChatIngressRoutingTests.cs	mod-assembly	NativeChatIngressPolicy, NativeChatIngressTextClassification, BridgeSession, ExecutionManager, DummyMonitor@NativeFarmingContractTests.cs, BridgeHello, PlayerControlProtocol
+NativeChatPresentationPolicyTests.cs	mod-assembly	NativeChatPresentationPolicy@NativeChatPresentationPolicy.cs, Game1
 NativeFarmingContractTests.cs	mod-assembly	StardewModdingAPI, Handlers
 NativeItemPredicateTests.cs	mod-assembly	NativeItemPredicates
 NativeToolExhaustionCoverageTests.cs	reference-tree	StardewValleyDecompiled (Farmer.cs :6874 the only write of exhausted.Value = true, :3573-3577 the day-rollover penalty, StardewValley.Tools/*.cs the DoFunction bodies); /ref/ is gitignored, so a hosted checkout has no reference tree
@@ -158,17 +180,23 @@ NavigationReadOnlySessionTests.cs	mod-assembly	Navigation, BridgeSession, Derive
 NavigationReferenceStoreTests.cs	mod-assembly	Navigation, NavigationBindingContext
 NavigationRoutePlannerTests.cs	mod-assembly	Navigation, NavigationDestinationBinding, NavigationOrdinaryWarpLegs, NavigationOrdinaryWarpTopology, NavigationTransitionLeg
 NightOwnershipCycleTests.cs	mod-assembly	Netcode, StardewValley, SleepAndAdvanceDayLifecycle, ExecutionManager, DialogueBox, Farmer, GameLocation, Response
+NoticedCritterTests.cs	mod-assembly	Sensory, NoticedCritters, CritterArrivalProbe, SalientEventFilter, HarmonyEngineTarget@HarmonyEngineTargetCatalog.cs, ModalFactProbe@ModalFactProbe.cs, HarmonyLib, Xna, StardewValley, HeadlessGameWorld@HeadlessGameWorld.cs
 NpcDialoguePagerTests.cs	mod-assembly	StardewModdingAPI, Sensory, BridgeSession, Dialogue, DialogueBox
 NpcGiftActionTests.cs	mod-assembly	Handlers
 OffMapWhereaboutsPublishingTests.cs	mod-assembly	Xna, Netcode, StardewValley, Game1, ExecutionManager
 OpenGroundClaimsTests.cs	game	Xna, StardewValley, Vector2
 OvernightMenuForwardActionTests.cs	mod-assembly	StardewValley, SleepAndAdvanceDayLifecycle
 OvernightMenuPopulationTests.cs	game	StardewValley
+PathClearancePolicyGateTests.cs	mod-assembly	ClearStepMoveTests.CorridorHarness@ClearStepMoveTests.cs, StardewBodyController.PathClearance, Xna, HeadlessGameWorld@HeadlessGameWorld.cs (PathClearancePolicy itself is Core)
+PathClearanceReceiptGateTests.cs	mod-assembly	ClearStepMoveTests.CorridorHarness@ClearStepMoveTests.cs, StardewBodyController.PathClearance, ExecutionManager, DummyMonitor@NativeFarmingContractTests.cs, StardewModdingAPI, Xna, HeadlessGameWorld@HeadlessGameWorld.cs
 PetBowlWateringActionTests.cs	mod-assembly	Handlers
 PlaceItemOnPedestalActionTests.cs	mod-assembly	Handlers, Xna, Netcode, StardewModdingAPI, StardewValley
+PlayerControlProtocolTests.cs	mod-assembly	PlayerControlProtocol, PlayerControlReplayGuard (both @PlayerControlProtocol.cs)
+PlayerInteractionNoticeTests.cs	mod-assembly	PlayerInteractionNotice@PlayerInteractionNotice.cs, CompanionBubble
 PlaySessionFixturePlacementTests.cs	game	Xna, Point
 PocketFrontierTests.cs	game	Xna, StardewValley
 ProbeFarmerSprite.cs	game	Netcode, StardewValley, Farmer
+ProbeToolSwingSeeding.cs	game	StardewValley, Farmer, FarmerSprite, Netcode, Game1
 ProbeWorldContract.cs	game	Xna, StardewValley
 ProbeWorldContractTests.cs	mod-assembly	TargetFamilyCompletenessTests@TargetFamilyCompletenessTests.cs
 ProgramControllerCompositionTests.cs	mod-assembly	ModEntry
@@ -223,6 +251,7 @@ SpatialExtentContractTests.cs	mod-assembly	Xna, Netcode, StardewValley, TargetFa
 StageLogSamplerTests.cs	mod-assembly	ModEntry
 StardewBodyControllerPathGoalTests.cs	mod-assembly	StardewBodyController
 StumpActionTests.cs	mod-assembly	Handlers
+SystemNoticeCopyTests.cs	mod-assembly	SystemNoticeCopy@SystemNoticeCopy.cs, CompanionBubble
 TalkToNpcActionTests.cs	mod-assembly	Handlers
 TargetBaitRowChanceTests.cs	game	StardewValley, SpawnFishData
 TargetFamilyCompletenessTests.cs	mod-assembly	Xna, Netcode, StardewValley, Game1, Farmer
@@ -234,12 +263,18 @@ TerminalReceiptObservabilityTests.cs	mod-assembly	BridgeHello, BridgeSession, Ex
 TileAreaQueryTests.cs	game	Xna, StardewValley
 TileOccupantVocabularyTests.cs	game	StardewValley (using at :7, Game1.floorPathData and TerrainFeatures.ResourceClump at :129/:157), TargetFamilyCompletenessTests@TargetFamilyCompletenessTests.cs (:117/:160)
 TileOpenedShopTests.cs	mod-assembly	ExecutionManager
+TileStopWindowTests.cs	mod-assembly	TileStopWindow@TileStopWindow.cs, TargetFamilyWorld@TargetFamilyCompletenessTests.cs, Xna, StardewValley, HeadlessGameWorld@HeadlessGameWorld.cs, Farmer
 TileTargetSeamBranchTests.cs	mod-assembly	ExecutionManager
 TillSoilRefusalNamingTests.cs	mod-assembly	Xna, ExecutionManager, Farmer, Game1, GameLocation, Netcode, StardewValley, Tool, FarmhandCapabilityPublication
+TillSoilSwingTests.cs	mod-assembly	TargetFamilyWorld@TargetFamilyCompletenessTests.cs, ExecutionManager, BodySlotSeeding, EngineSwingPump, ToolSwingProcessScope, Xna, StardewValley, HeadlessGameWorld@HeadlessGameWorld.cs
 ToggleAnimalDoorActionTests.cs	mod-assembly	Handlers
+ToolApproachClearStepTests.cs	mod-assembly	Handlers, ResourceToolActionHandler, ExecutionManager, TargetFamilyWorld@TargetFamilyCompletenessTests.cs, StardewValley, HeadlessGameWorld@HeadlessGameWorld.cs
 ToolFootprintTableParityTests.cs	game	Xna, StardewValley, Farmer, Tool, Hoe, Vector2
+ToolSwingProcessScope.cs	game	StardewValley, LocalizedContentManager, Multiplayer, Game1, GameData.Locations
 TransitionTileIsResolvableSourceShapeTests.cs	game	Xna, StardewValley
 TreeChopSourceIdentityTests.cs	mod-assembly	Xna, Netcode, StardewValley, Game1, ExecutionManager
+UnchargedStanceNeedsNoWalkTests.cs	mod-assembly	TargetFamilyWorld@TargetFamilyCompletenessTests.cs, ExecutionManager, HeadlessGameWorld@HeadlessGameWorld.cs
+UseBombHandlerTests.cs	game	Xna, StardewValley
 UseItemConsumableOnlyTests.cs	mod-assembly	Handlers
 UseObeliskActionTests.cs	mod-assembly	ExecutionManager, Farmer, StardewValley
 VirtualConnectivityEdgeTests.cs	mod-assembly	Navigation, NavigationDestinationBinding, NavigationOrdinaryWarpLegs, NavigationOrdinaryWarpTopology, NavigationTransitionLeg
