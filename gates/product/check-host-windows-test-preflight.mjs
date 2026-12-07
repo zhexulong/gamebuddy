@@ -19,6 +19,7 @@ import { lstat, readdir, readFile } from "node:fs/promises";
 import path from "node:path";
 import process from "node:process";
 import { fileURLToPath } from "node:url";
+import { withoutComments } from "../../tools/lib/gate-preamble.mjs";
 
 const repositoryRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../..");
 const gate = "host_windows_test_preflight/v1";
@@ -41,7 +42,7 @@ export async function checkHostWindowsTestPreflight({ root = repositoryRoot } = 
     });
   }
   for (const relativePath of inspectedFiles) {
-    const source = await readFile(path.join(root, relativePath), "utf8");
+    const source = withoutComments(await readFile(path.join(root, relativePath), "utf8"));
     violations.push(...inspectPosixFixtureParents(relativePath, source));
     if (relativePath === "host/scripts/run-test-suite.test.mjs") {
       violations.push(...inspectWindowsNegativeDefaults(relativePath, source));

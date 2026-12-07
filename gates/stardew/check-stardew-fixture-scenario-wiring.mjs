@@ -9,6 +9,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { parseKnownFixtureScenarios } from "../../tools/prelive.mjs";
+import { withoutComments } from "../../tools/lib/gate-preamble.mjs";
 
 /**
  * Fixture-scenario wiring parity across the Mod's declarations AND the tools side's declaration of which scenario a run
@@ -79,7 +80,7 @@ const FIXTURE_LIBRARY = path.join(repositoryRoot, "tools/lib/stardew-native-loca
 const SCENARIO_ROW_TYPE = "NativeLocalFixtureScenarioRow";
 
 function readModEntryPartials() {
-  return MOD_ENTRY_PARTIALS.map((file) => fs.readFileSync(file, "utf8")).join("\n");
+  return MOD_ENTRY_PARTIALS.map((file) => withoutComments(fs.readFileSync(file, "utf8"))).join("\n");
 }
 
 /** Double-quoted string literals of a source slice. */
@@ -144,8 +145,8 @@ export function extractFixtureScenarioIds(librarySource) {
 
 export function checkStardewFixtureScenarioWiring({ modEntrySource, modConfigSource, fixtureLibrarySource } = {}) {
   const entry = modEntrySource ?? readModEntryPartials();
-  const config = modConfigSource ?? fs.readFileSync(MOD_CONFIG, "utf8");
-  const library = fixtureLibrarySource ?? fs.readFileSync(FIXTURE_LIBRARY, "utf8");
+  const config = modConfigSource ?? withoutComments(fs.readFileSync(MOD_CONFIG, "utf8"));
+  const library = fixtureLibrarySource ?? withoutComments(fs.readFileSync(FIXTURE_LIBRARY, "utf8"));
 
   const violations = [];
   const add = (issue, scenario, detail) => violations.push({ issue, scenario, detail });

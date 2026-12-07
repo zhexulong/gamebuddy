@@ -66,6 +66,7 @@ export const gateDeclaration = {
 
 import { readdirSync, readFileSync } from "node:fs";
 import { join, resolve } from "node:path";
+import { withoutComments } from "../../tools/lib/gate-preamble.mjs";
 import { repositoryRoot } from "../../tools/lib/repository-root.mjs";
 
 const ROOT = repositoryRoot(import.meta.url);
@@ -76,6 +77,13 @@ const HOST_PROTOCOL = "host/src/protocol.ts";
 const SCHEMA = "protocol/bridge-v1.schema.json";
 const BACKLOG = "tools/stardew-discovery-exclusions-backlog.json";
 const SKIP_DIRS = new Set(["tests", "obj", "bin", "action-development", "navigation", "Sensory"]);
+
+/**
+ * The C# a reader sees, with its comments blanked: a method a comment mentions is not a discovery method, and a comment
+ * quoting `health == 5f` is not a target list that withholds a subject. Newlines survive, so `bodyStart` and every
+ * citation read off it still name the line a reader opens.
+ */
+const readSource = (file) => withoutComments(readFileSync(resolve(ROOT, file), "utf8"));
 
 /** The disposition classes a register entry may carry, so "filed" cannot mean "nobody wrote why". */
 export const DISPOSITION_CLASSES = Object.freeze(["token pending", "not vanilla", "kind test"]);
@@ -158,7 +166,7 @@ function stardewSources(dir = STARDEW, out = []) {
 }
 
 /** `{ name, file, body, bodyStart }` for every `Discover*` method, expression bodies included. */
-export function discoverMethods({ read = (file) => readFileSync(resolve(ROOT, file), "utf8") } = {}) {
+export function discoverMethods({ read = (file) => readSource(file) } = {}) {
   const methods = [];
   for (const file of stardewSources()) {
     const text = read(file);
@@ -279,18 +287,18 @@ export function recordedFamilies(body) {
 }
 
 /** The Mod's vocabulary tokens, read from its own declaration. */
-export function vocabularyTokens({ read = (file) => readFileSync(resolve(ROOT, file), "utf8") } = {}) {
+export function vocabularyTokens({ read = (file) => readSource(file) } = {}) {
   return [...read(VOCABULARY).matchAll(/public const string \w+ = "([a-z_]+)";/gu)].map((match) => match[1]);
 }
 
 /** The Host's mirror of the same set, read from `protocol.ts`. */
-export function hostTokens({ read = (file) => readFileSync(resolve(ROOT, file), "utf8") } = {}) {
+export function hostTokens({ read = (file) => readSource(file) } = {}) {
   const block = /DISCOVERY_EXCLUSION_REASONS = Object\.freeze\(\[([\s\S]*?)\] as const\)/u.exec(read(HOST_PROTOCOL));
   return block === null ? null : [...block[1].matchAll(/"([a-z_]+)"/gu)].map((match) => match[1]);
 }
 
 /** The reporting families the Mod declares, from `ExclusionReportingCapabilities`. */
-export function declaredFamilies({ read = (file) => readFileSync(resolve(ROOT, file), "utf8") } = {}) {
+export function declaredFamilies({ read = (file) => readSource(file) } = {}) {
   const block = /ExclusionReportingCapabilities\s*=\s*\{([\s\S]*?)\n    \};/u.exec(read(CONTROLLER));
   return block === null
     ? null
@@ -301,17 +309,17 @@ export function declaredFamilies({ read = (file) => readFileSync(resolve(ROOT, f
 }
 
 /** The snapshot properties the wire schema publishes. */
-export function schemaFamilies({ read = (file) => readFileSync(resolve(ROOT, file), "utf8") } = {}) {
+export function schemaFamilies({ read = (file) => readSource(file) } = {}) {
   return Object.keys(JSON.parse(read(SCHEMA)).$defs.snapshot.properties);
 }
 
 /** The `family` enum of the exclusion row, i.e. the families the WIRE admits a row for. */
-export function schemaExclusionFamilies({ read = (file) => readFileSync(resolve(ROOT, file), "utf8") } = {}) {
+export function schemaExclusionFamilies({ read = (file) => readSource(file) } = {}) {
   const definition = JSON.parse(read(SCHEMA)).$defs.discoveryExclusion;
   return definition?.properties?.family?.enum ?? null;
 }
 
-function readBacklog({ read = (file) => readFileSync(resolve(ROOT, file), "utf8") } = {}) {
+function readBacklog({ read = (file) => readSource(file) } = {}) {
   const parsed = JSON.parse(read(BACKLOG));
   return Array.isArray(parsed.entries) ? parsed.entries : [];
 }
@@ -327,7 +335,7 @@ function constantFromToken(token) {
 
 /** The whole measurement. One function, so the CLI and its falsifier cannot read the tree two different ways. */
 export function measure({
-  read = (file) => readFileSync(resolve(ROOT, file), "utf8"),
+  read = (file) => readSource(file),
   methods = discoverMethods({ read }),
   entries = readBacklog({ read }),
   tokens = vocabularyTokens({ read }),

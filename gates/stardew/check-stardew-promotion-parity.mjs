@@ -67,6 +67,7 @@ import {
   PROMOTION_PATHS,
 } from "../../tools/promote-stardew-action.mjs";
 import { repositoryRoot } from "../../tools/lib/repository-root.mjs";
+import { withoutComments } from "../../tools/lib/gate-preamble.mjs";
 
 const ROOT = repositoryRoot(import.meta.url);
 
@@ -207,8 +208,8 @@ export function checkPromotionPlaces({
 
 /** The real tree, read the way the CLI reads it. */
 export async function auditPromotionPlaces({ root = ROOT } = {}) {
-  const catalogSource = await readFile(resolve(root, PROMOTION_PATHS.modCatalog), "utf8");
-  const gateDescriptorSource = await readFile(resolve(root, PROMOTION_PATHS.gateDescriptors), "utf8");
+  const catalogSource = withoutComments(await readFile(resolve(root, PROMOTION_PATHS.modCatalog), "utf8"));
+  const gateDescriptorSource = withoutComments(await readFile(resolve(root, PROMOTION_PATHS.gateDescriptors), "utf8"));
   const knownScenarios = parseKnownFixtureScenarios(await readFile(resolve(root, KNOWN_SCENARIOS_PATH), "utf8"));
   return checkPromotionPlaces({ catalogSource, gateDescriptorSource, knownScenarios });
 }

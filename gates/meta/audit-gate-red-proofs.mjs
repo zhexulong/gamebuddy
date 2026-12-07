@@ -114,6 +114,18 @@
  * suite's code - so a suite that asserts the right code with a stub beside it still reads as executable. `--run`
  * executes the suites this reading trusts; the reading is what decides which those are.
  *
+ * THE PROOF IS PRODUCED, NOT DESCRIBED. A proof that IS an execution - a `*.mutation.mjs` suite that overwrites the rule
+ * the gate enforces, runs the falsifier, watches it go red and restores the file - is the strongest claim in this tree and
+ * it is executed the way the repository invokes it (`node <suite>`, the same argv as its `package.json` script). Measured
+ * 2026-12-07: three gates carried a mutation suite and `--run` ran only `*.test.mjs`, so nothing in this job ever produced
+ * them. The run now prints what it produced (`red_proof_mutation examined …`), and covers the population whose claim IS
+ * executable: a mutation suite that leaves its gate green is `red_proof_mutation_survived`, one that says it measured
+ * nothing is `red_proof_mutation_not_measured` (a suite that skips every case proves nothing), and a gate whose claim is
+ * executable while no suite of its own was executed is `red_proof_run_not_covered`, naming the gate - coverage is a
+ * property of the run, and "the suite exists" is not "the suite ran". A run that executed nothing at all is
+ * `red_proof_run_population_empty`, because a zero population that agrees with itself is the shape this file exists to
+ * refuse. Every one of those is offline: the suites spawn `node` in this repository and touch no socket and no game.
+ *
  * THE DEBT IS RECORDED, NOT ERASED. Writing 79 real injections would manufacture the illusion in the other
  * direction, so the measured set goes into `tools/gate-red-proof-execution-baseline.json` - one array of prose gates,
  * one of unexecuted proof files - and the ratchet over it only shrinks: a gate not recorded is a finding, and a
@@ -145,6 +157,11 @@
  *   node gates/meta/audit-gate-red-proofs.mjs --update-execution # re-record the prose ledger only
  *   node gates/meta/audit-gate-red-proofs.mjs --update-execution --record-unexecuted # ...and the unrun proof files
  *   node gates/meta/audit-gate-red-proofs.mjs --root <dir> # the gate's own fixture
+ *
+ * red-proof: inject  a gate whose proof is a mutation suite that survives its own rewrite, and a gate whose claim is
+ *                    executable while its suite is not on disk -> `red_proof_mutation_survived` and
+ *                    `red_proof_run_not_covered` name each gate, while the mutation suite that goes red stays clean
+ *                    (gates/meta/audit-gate-red-proofs.test.mjs)
  *
  * red-proof: inject  deleting a gate's marker in a synthetic tree -> `no_red_proof` names that gate, its
  *                    aggregate, and `baseline_entry_stale` for the entry the proof had closed
@@ -226,6 +243,17 @@ const SUITE_FILE = /\.(?:test|mutation)\.(?:mjs|ts|tsx|cjs)$/u;
 const FINDING_CODE = /\b[a-z][a-z0-9]*(?:_[a-z0-9]+)+\b/gu;
 /** A marker's claim is `<violation> -> <what the gate then said>`; the second half is the half that must be code. */
 const CLAIM_ARROW = /\s*(?:-{1,2}>|→)\s*/u;
+/**
+ * A mutation suite: it overwrites a real file, runs the proof and restores it. The one suite kind that PRODUCES the
+ * injection instead of asserting a fixture, so it is executed with the argv its own script declares.
+ */
+const MUTATION_SUITE = /\.mutation\.(?:mjs|ts)$/u;
+/** The suites a run can execute: `node --test` suites, and the mutation scripts that run their own children. */
+const RUNNABLE_SUITE = /\.(?:test|mutation)\.(?:mjs|ts)$/u;
+/** The exit a runner uses for `I measured nothing`: a mutation suite skipping every case is not a caught mutation. */
+const NOT_MEASURED_STATUS = 2;
+/** The name a run-level finding carries: it is about what the run produced, so no single gate file owns it. */
+const RUN_POPULATION = "red-proof-run";
 /** A relative import, so a gate's rule can be followed out of its entry file into `tools/lib/`. */
 const RELATIVE_IMPORT = /(?:from\s+|import\(\s*)["'](\.{1,2}\/[^"']+)["']/gu;
 /** The recorded set of proofs measured as prose, and of proof files nothing runs. */
@@ -1078,26 +1106,133 @@ export function evaluate({ reading, baseline, executionBaseline = { prose: [], u
   };
 }
 
-/** Execute each declared falsifier suite; a proof whose suite has rotted is not a proof. */
-function runProofSuites(root, proven) {
-  const files = [...new Set(proven.flatMap((record) => record.resolutions))]
-    .flatMap((resolution) => (resolution.file === undefined ? [] : [resolution.file]))
-    .filter((file) => /\.test\.(?:mjs|ts)$/u.test(file));
-  const findings = [];
-  for (const file of files) {
-    const result = spawnSync(process.execPath, ["--test", file], { cwd: root, stdio: "ignore", timeout: 5 * 60_000 });
-    process.stdout.write(`red_proof_suite:${file}:${result.status === 0 ? "passed" : "failed"}\n`);
-    if (result.status !== 0)
-      findings.push({
-        code: "red_proof_suite_red",
-        gate: file,
-        detail: "the falsifier suite of a proven gate is red, so the proof no longer holds",
-      });
-  }
-  return findings;
+/** What one suite run answered: `passed`, `not_measured` (a mutation suite that skipped its cases) or `failed`. */
+function outcomeOf({ status, mutation }) {
+  if (status === 0) return "passed";
+  if (mutation && status === NOT_MEASURED_STATUS) return "not_measured";
+  return "failed";
 }
 
-function report({ reading, held, heldProse = 0, gaps, undeclared = 0 }) {
+/**
+ * Execute every proof suite this reading trusts, and judge what each one produced.
+ *
+ * The population is the suites the reading derived - never a list - and it holds both kinds: a `node --test` file, which
+ * is green or red, and a mutation script, which overwrites the rule its gate enforces, runs the falsifier and answers
+ * "all caught" (0), "some survived" (1) or "not measured" (2). A mutation that SURVIVES is the gate failing to enforce
+ * its rule, so it is a finding of its own kind rather than one `suite is red`: a reader has to know whether to fix the
+ * gate or the suite, and `exit 1` does not say which.
+ */
+function runProofSuites(root, records) {
+  const files = [...new Set(records.flatMap((record) => record.execution.suites))]
+    .filter((file) => RUNNABLE_SUITE.test(file) && existsSync(join(root, file)))
+    .sort();
+  const findings = [];
+  const census = { examined: files.length, mutation: 0, caught: 0, survived: 0, notMeasured: 0 };
+  const executed = new Set();
+  for (const file of files) {
+    const mutation = MUTATION_SUITE.test(file);
+    // The argv the repository itself uses for this suite (its `package.json` script), in the tree it was written for.
+    const result = spawnSync(process.execPath, mutation ? [file] : ["--test", file], {
+      cwd: root,
+      stdio: "ignore",
+      timeout: 5 * 60_000,
+    });
+    const outcome = outcomeOf({ status: result.status, mutation });
+    process.stdout.write(`red_proof_suite:${file}:${outcome}\n`);
+    executed.add(file);
+    if (!mutation) {
+      if (outcome === "failed")
+        findings.push({
+          code: "red_proof_suite_red",
+          gate: file,
+          detail: "the falsifier suite a gate's proof points at is red, so the proof no longer holds",
+        });
+      continue;
+    }
+    census.mutation += 1;
+    if (outcome === "passed") census.caught += 1;
+    else if (outcome === "not_measured") {
+      census.notMeasured += 1;
+      findings.push({
+        code: "red_proof_mutation_not_measured",
+        gate: file,
+        detail:
+          "this mutation suite reports it measured nothing (exit 2), so every mutation under it is a verdict about no " +
+          "case at all",
+      });
+    } else {
+      census.survived += 1;
+      findings.push({
+        code: "red_proof_mutation_survived",
+        gate: file,
+        detail:
+          "a mutation left this gate green, so the rule it removes is not load-bearing: the gate documents the rule " +
+          "instead of enforcing it",
+      });
+    }
+  }
+  return { findings, census, executed };
+}
+
+/**
+ * The gates whose claim is executable and whose proof this run did not execute.
+ *
+ * `executable` is the reading's word for "the suite asserts the failure the claim names", and a suite that is not on disk
+ * is not one this run produced. A `malformed` claim is left out: its marker is already a finding, and a second one about
+ * the same gate sends its reader to the same line twice.
+ */
+function uncoveredProofs({ records, executed }) {
+  return records
+    .filter((record) => record.execution.verdict === "executable" && record.status !== "malformed")
+    .filter((record) => !record.execution.suites.some((file) => executed.has(file)))
+    .map((record) => ({ gate: record.id, suites: record.execution.suites }));
+}
+
+/** The line that answers "was the proof PRODUCED?" beside the census it belongs to. */
+export function describeMutationLine(census) {
+  return (
+    `red_proof_mutation examined ${census.examined} suite(s) · mutation ${census.mutation} · caught ${census.caught} · ` +
+    `survived ${census.survived} · not measured ${census.notMeasured} · claims executed ${census.claimsExecuted} · ` +
+    `claims not covered ${census.claimsNotCovered}`
+  );
+}
+
+/**
+ * The run evidence: every trustworthy suite executed, plus the gates whose executable claim none of them produced.
+ *
+ * Exported because the falsifiers drive it on a synthetic tree rather than on this repository: whether a surviving
+ * mutation and an uncovered claim are FOUND is the question, and the answer has to come from a fixture holding exactly
+ * those two.
+ */
+export function runRedProofEvidence({ root, reading }) {
+  const run = runProofSuites(root, reading.records);
+  const uncovered = uncoveredProofs({ records: reading.records, executed: run.executed });
+  const findings = [...run.findings];
+  for (const entry of uncovered)
+    findings.push({
+      code: "red_proof_run_not_covered",
+      gate: entry.gate,
+      detail:
+        `its claim is executable and this run executed none of its suites ` +
+        `(${entry.suites.join(", ") || "none declared"}), so the proof was not produced`,
+    });
+  if (run.executed.size === 0)
+    findings.push({
+      code: "red_proof_run_population_empty",
+      gate: RUN_POPULATION,
+      detail:
+        "this run executed no proof suite at all, so it produced no evidence and its silence is not a pass - report the " +
+        "tree and the suites it was read from instead",
+    });
+  const executable = reading.records.filter((record) => record.execution.verdict === "executable").length;
+  return {
+    findings,
+    census: { ...run.census, claimsExecuted: executable - uncovered.length, claimsNotCovered: uncovered.length },
+    executed: [...run.executed].sort(),
+  };
+}
+
+function report({ reading, held, heldProse = 0, gaps, undeclared = 0, run = null }) {
   const { population } = reading;
   const byStatus = (status) => reading.records.filter((record) => record.status === status).length;
   process.stdout.write(
@@ -1156,6 +1291,7 @@ function report({ reading, held, heldProse = 0, gaps, undeclared = 0 }) {
       `${zero.invisible.map((file) => file.replace(/^tools\//u, "")).join(", ")}\n`,
   );
   process.stdout.write(`  ${describeExecutionLine({ ...reading.execution.counts, baselined: heldProse })}\n`);
+  if (run !== null) process.stdout.write(`  ${describeMutationLine(run.census)}\n`);
   process.stdout.write(`  ${describeRedProofDebtCensus(reading.redProofDebt.census)}\n`);
   if (gaps) {
     for (const gap of reading.gaps) process.stdout.write(`  gap:${gap.gate} status=${gap.status}\n`);
@@ -1269,7 +1405,10 @@ function main(argv) {
   // Unreadable claims and external labels with no invoked runner are findings of their own and are NOT counted as
   // undeclared gates: they would break the arithmetic `proven + external + declared + undeclared = examined`.
   const undeclared = findings.filter((finding) => ["no_red_proof", "gate_unassessed"].includes(finding.code)).length;
-  const all = argv.includes("--run") ? [...findings, ...runProofSuites(root, reading.proven)] : findings;
+  // The run's own evidence: what it executed, and which executable claims it could not produce. Its findings are the
+  // answer to "was the proof performed", which the static reading above cannot give.
+  const run = argv.includes("--run") ? runRedProofEvidence({ root, reading }) : null;
+  const all = run === null ? findings : [...findings, ...run.findings];
   if (json) {
     process.stdout.write(
       `${JSON.stringify(
@@ -1285,7 +1424,7 @@ function main(argv) {
     );
     return all.length === 0 ? 0 : 1;
   }
-  report({ reading, held, heldProse, gaps: argv.includes("--gaps"), undeclared });
+  report({ reading, held, heldProse, gaps: argv.includes("--gaps"), undeclared, run });
   for (const finding of all)
     process.stderr.write(`gate_red_proof_${finding.code}:${finding.gate}: ${finding.detail}\n`);
   if (all.length > 0)

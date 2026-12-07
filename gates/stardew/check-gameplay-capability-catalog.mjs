@@ -28,6 +28,7 @@ export const gateDeclaration = {
 import { readFile } from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { withoutComments } from "../../tools/lib/gate-preamble.mjs";
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../..");
 const catalogPath = path.join(root, "design", "gameplay-capability-catalog.json");
@@ -486,7 +487,7 @@ export function validateGameplayCapabilityCatalog(catalog, publishedEntries, bas
  * checkout, so its absence is reported by name with a non-zero exit instead of a silent skip. */
 async function readDesignSource(file, what) {
   try {
-    return await readFile(file, "utf8");
+    return withoutComments(await readFile(file, "utf8"));
   } catch (error) {
     if (error.code !== "ENOENT") throw error;
     const blocked = new Error(

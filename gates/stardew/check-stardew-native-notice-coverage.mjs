@@ -35,6 +35,7 @@ export const gateDeclaration = {
 import { readdirSync, readFileSync, statSync } from "node:fs";
 import { join } from "node:path";
 import { repositoryRoot } from "../../tools/lib/repository-root.mjs";
+import { withoutComments } from "../../tools/lib/gate-preamble.mjs";
 
 const REPO = repositoryRoot(import.meta.url);
 const DECOMPILED = join(REPO, "ref", "external", "StardewValleyDecompiled");
@@ -86,10 +87,10 @@ function sourceFiles(root) {
   return found;
 }
 
-const decompiled = sourceFiles(DECOMPILED).map((path) => ({ path, text: readFileSync(path, "utf8") }));
+const decompiled = sourceFiles(DECOMPILED).map((path) => ({ path, text: withoutComments(readFileSync(path, "utf8")) }));
 const mod = sourceFiles(MOD)
   .filter((path) => !path.includes("tests"))
-  .map((path) => ({ path, text: readFileSync(path, "utf8") }));
+  .map((path) => ({ path, text: withoutComments(readFileSync(path, "utf8")) }));
 
 const checks = [];
 const violations = [];

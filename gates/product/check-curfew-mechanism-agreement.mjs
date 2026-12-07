@@ -51,6 +51,7 @@ import { join, relative, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 
 import { repositoryRoot } from "../../tools/lib/repository-root.mjs";
+import { withoutComments } from "../../tools/lib/gate-preamble.mjs";
 
 /** The product's own declaration of the engine's pass-out hour: the Mod constant, tracked, with the engine cite beside it. */
 export const ENGINE_SOURCE = "integrations/stardew/Sensory/StardewSalientEventHooks.cs";
@@ -210,7 +211,7 @@ export function presetDocuments(root) {
 export function readEngineCurfew(root) {
   let text;
   try {
-    text = readFileSync(join(root, ENGINE_SOURCE), "utf8");
+    text = withoutComments(readFileSync(join(root, ENGINE_SOURCE), "utf8"));
   } catch {
     return { status: "blocked", code: "engine_source_unreadable", detail: ENGINE_SOURCE };
   }

@@ -117,6 +117,7 @@ import { readdirSync, readFileSync } from "node:fs";
 import path from "node:path";
 import process from "node:process";
 import { fileURLToPath } from "node:url";
+import { withoutComments } from "../../tools/lib/gate-preamble.mjs";
 
 const repositoryRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../..");
 const gate = "description_plan_vocabulary/v1";
@@ -460,7 +461,13 @@ export function namesWord(text, entry) {
  * Four readings, each named with the refusal it produces, and each of which can be empty - which is
  * `refused_vocabulary_empty:<source>` rather than a green run over fewer words.
  */
-export function refusedVocabulary({ compilerSource, preflightSource, formCatalogSource, formArgumentsSource, actionIds }) {
+export function refusedVocabulary({
+  compilerSource,
+  preflightSource,
+  formCatalogSource,
+  formArgumentsSource,
+  actionIds,
+}) {
   const compiler = blankCommentText(compilerSource);
   const preflight = blankCommentText(preflightSource);
   const catalog = blankCommentText(formCatalogSource);
@@ -507,7 +514,9 @@ export function refusedVocabulary({ compilerSource, preflightSource, formCatalog
   }
   if (publishedForms.length === 0) empty.push("plan_form_id");
 
-  const documentKeys = Object.freeze([...new Set([loopArgument, preflightFormArgument, ...(loopKeys ?? [])].filter((k) => k !== null))]);
+  const documentKeys = Object.freeze([
+    ...new Set([loopArgument, preflightFormArgument, ...(loopKeys ?? [])].filter((k) => k !== null)),
+  ]);
   for (const key of documentKeys)
     words.push(Object.freeze({ word: key, code: "plan_form_not_declared", source: "plan_form_document" }));
   if (documentKeys.length === 0) empty.push("plan_form_document");
@@ -577,7 +586,11 @@ function ruleChecks(findings) {
   const covered = RULES.flatMap((rule) => rule.codes);
   for (const finding of findings) {
     if (covered.includes(finding.code)) continue;
-    checks.push({ id: `unclassified:${finding.code}`, status: "failed", findings: [`${finding.code}:${finding.member}`] });
+    checks.push({
+      id: `unclassified:${finding.code}`,
+      status: "failed",
+      findings: [`${finding.code}:${finding.member}`],
+    });
   }
   return checks;
 }
@@ -586,7 +599,8 @@ function ruleChecks(findings) {
  * @param {{ root?: string, overrides?: Record<string, string> }} options
  */
 export function checkDescriptionPlanVocabulary({ root = repositoryRoot, overrides = {} } = {}) {
-  const read = (relativePath) => overrides[relativePath] ?? readFileSync(path.join(root, relativePath), "utf8");
+  const read = (relativePath) =>
+    overrides[relativePath] ?? withoutComments(readFileSync(path.join(root, relativePath), "utf8"));
   const findings = [];
   const push = (code, member, detail) => findings.push({ code, member, detail });
 
@@ -596,7 +610,11 @@ export function checkDescriptionPlanVocabulary({ root = repositoryRoot, override
   const schemaPlaces = schemaDescriptionPlaces(JSON.parse(read(SCHEMA_PATH)));
   const places = [...host.places, ...schemaPlaces];
   if (places.length === 0)
-    push("description_population_empty", HOST_SOURCE_DIRECTORY, "no description was found at all, so nothing was examined");
+    push(
+      "description_population_empty",
+      HOST_SOURCE_DIRECTORY,
+      "no description was found at all, so nothing was examined",
+    );
   for (const place of host.notText)
     if (place.kind === "call")
       push(
@@ -683,7 +701,8 @@ export function checkDescriptionPlanVocabulary({ root = repositoryRoot, override
       documentKeys: vocabulary.sources.documentKeys,
       sandbox: vocabulary.sources.sandbox.length,
     }),
-    placesNotTextHere: Object.freeze(host.notText.slice(0, MAX_NAMED_PLACES)),    refused: Object.freeze(refused.sort()),
+    placesNotTextHere: Object.freeze(host.notText.slice(0, MAX_NAMED_PLACES)),
+    refused: Object.freeze(refused.sort()),
     findings: Object.freeze(findings),
     checks: Object.freeze(checks),
   });
@@ -700,7 +719,8 @@ export function renderReport(result) {
       `${result.vocabulary.documentKeys.join(",") || "none"} · sandbox names ${String(result.vocabulary.sandbox)} · ` +
       `declared forms ${result.vocabulary.declaredForms.join(",") || "none"}`,
   ];
-  for (const place of result.placesNotTextHere) lines.push(`not text here: ${place.site} - ${place.why}`);  for (const finding of result.findings) lines.push(`${finding.code}: ${finding.member} · ${finding.detail}`);
+  for (const place of result.placesNotTextHere) lines.push(`not text here: ${place.site} - ${place.why}`);
+  for (const finding of result.findings) lines.push(`${finding.code}: ${finding.member} · ${finding.detail}`);
   lines.push(`description_plan_vocabulary: ${result.status} (${String(result.findings.length)} finding(s))`);
   lines.push(
     JSON.stringify({ gate: result.gate, examined: result.examined, checks: result.checks, status: result.status }),

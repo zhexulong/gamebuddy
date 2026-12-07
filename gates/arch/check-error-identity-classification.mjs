@@ -60,6 +60,7 @@ import { join, relative, resolve, sep } from "node:path";
 import process from "node:process";
 import { fileURLToPath } from "node:url";
 import { repositoryRoot } from "../../tools/lib/repository-root.mjs";
+import { withoutComments } from "../../tools/lib/gate-preamble.mjs";
 
 const REPOSITORY_ROOT = repositoryRoot(import.meta.url);
 const DEFAULT_SCOPE = join(REPOSITORY_ROOT, "host", "src");
@@ -114,7 +115,7 @@ export function collectErrorIdentities(root) {
   const bareLiterals = new Set();
   for (const file of files) {
     const rel = relative(root, file).split(sep).join("/");
-    const lines = readFileSync(file, "utf8").split(/\r?\n/u);
+    const lines = withoutComments(readFileSync(file, "utf8")).split(/\r?\n/u);
     let classBase;
     for (const line of lines) {
       CLASS_HEAD.lastIndex = 0;
@@ -147,7 +148,7 @@ function findInCollected(root, { files, identityByLiteral, bareLiterals }) {
   const findings = [];
   for (const file of files) {
     const rel = relative(root, file).split(sep).join("/");
-    const lines = readFileSync(file, "utf8").split(/\r?\n/u);
+    const lines = withoutComments(readFileSync(file, "utf8")).split(/\r?\n/u);
     const aliasedNames = new Set();
     for (const [index, line] of lines.entries()) {
       const record = (literal, form, local) => {

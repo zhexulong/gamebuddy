@@ -39,9 +39,11 @@ import {
   auditGateRedProofs,
   describeExecutionLine,
   describeGateCensus,
+  describeMutationLine,
   describePopulationLine,
   evaluate,
   readRedProofMarkers,
+  runRedProofEvidence,
 } from "./audit-gate-red-proofs.mjs";
 import { POPULATION_FIELDS } from "../../tools/lib/assert-non-vacuous.mjs";
 import { isGateFile } from "../../tools/lib/gate-population.mjs";
@@ -838,4 +840,127 @@ test("both population lines name the complement the index removed, and it never 
       }),
     /census_does_not_reconcile:4:5/u,
   );
+});
+
+/**
+ * A proof that IS an execution: a `*.mutation.mjs` suite overwrites the rule its gate enforces, runs the falsifier and
+ * restores the file. The audit has to GO RED on the one whose mutation survives, because a surviving mutation means the
+ * rule was never load-bearing - the exact claim a `red-proof:` comment makes by hand.
+ */
+const mutationSuite = (exitCode) =>
+  `#!/usr/bin/env node\nconsole.log(${JSON.stringify(exitCode === 0 ? "all mutations caught" : "SOME MUTATIONS SURVIVED")});\nprocess.exit(${exitCode});\n`;
+
+test("a mutation suite that survives is a finding naming its gate; the one that goes red stays clean", () => {
+  const surviving = marker(
+    "inject",
+    "the lane guard removed -> fixture_lane_missing_required_action",
+    "tools/check-survives.mutation.mjs",
+  );
+  const caught = marker(
+    "inject",
+    "the lane guard removed -> fixture_lane_missing_required_action",
+    "tools/check-caught.mutation.mjs",
+  );
+  const root = makeTree({
+    "tools/check-survives.mjs": gateSource(surviving),
+    "tools/check-caught.mjs": gateSource(caught),
+    "tools/check-survives.mutation.mjs": mutationSuite(1),
+    "tools/check-caught.mutation.mjs": mutationSuite(0),
+    "tools/check-survives.test.mjs":
+      'import assert from "node:assert/strict";\n' +
+      'export const probe = () => assert.equal("fixture_lane_missing_required_action", "fixture_lane_missing_required_action");\n',
+    "tools/check-caught.test.mjs":
+      'import assert from "node:assert/strict";\n' +
+      'export const probe = () => assert.equal("fixture_lane_missing_required_action", "fixture_lane_missing_required_action");\n',
+  });
+  try {
+    const reading = auditGateRedProofs({ root });
+    const run = runRedProofEvidence({ root, reading });
+    assert.ok(
+      run.findings.some(
+        (finding) => finding.code === "red_proof_mutation_survived" && finding.gate === "tools/check-survives.mutation.mjs",
+      ),
+      `a mutation the gate survives is the gate not enforcing its rule: ${JSON.stringify(run.findings)}`,
+    );
+    assert.ok(
+      !run.findings.some((finding) => finding.gate === "tools/check-caught.mutation.mjs"),
+      "a mutation suite whose rules are all caught is the proof, not a finding",
+    );
+    assert.equal(run.census.mutation, 2);
+    assert.equal(run.census.caught, 1);
+    assert.equal(run.census.survived, 1);
+    assert.match(describeMutationLine(run.census), /survived 1 · not measured 0/u);
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test("a mutation suite that measured nothing is not a caught mutation", () => {
+  const proof = marker(
+    "inject",
+    "the lane guard removed -> fixture_lane_missing_required_action",
+    "tools/check-skipped.mutation.mjs",
+  );
+  const root = makeTree({
+    "tools/check-skipped.mjs": gateSource(proof),
+    "tools/check-skipped.mutation.mjs": mutationSuite(2),
+    "tools/check-skipped.test.mjs":
+      'import assert from "node:assert/strict";\n' +
+      'export const probe = () => assert.equal("fixture_lane_missing_required_action", "fixture_lane_missing_required_action");\n',
+  });
+  try {
+    const run = runRedProofEvidence({ root, reading: auditGateRedProofs({ root }) });
+    assert.ok(
+      run.findings.some(
+        (finding) =>
+          finding.code === "red_proof_mutation_not_measured" && finding.gate === "tools/check-skipped.mutation.mjs",
+      ),
+      `exit 2 says the suite skipped every case, which proves nothing: ${JSON.stringify(run.findings)}`,
+    );
+    assert.equal(run.census.caught, 0);
+    assert.equal(run.census.notMeasured, 1);
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test("an executable claim whose suite this run does not execute is a finding naming the gate", () => {
+  const proof = marker(
+    "inject",
+    "the lane guard removed -> fixture_lane_missing_required_action",
+    "tools/check-unrun.test.cjs",
+  );
+  const root = makeTree({
+    "tools/check-unrun.mjs": gateSource(proof),
+    // A suite kind `--run` does not spawn: the claim reads as executable, so the run has to say it did not produce it.
+    "tools/check-unrun.test.cjs":
+      'const assert = require("node:assert/strict");\n' +
+      'exports.probe = () => assert.equal("fixture_lane_missing_required_action", "fixture_lane_missing_required_action");\n',
+  });
+  try {
+    const run = runRedProofEvidence({ root, reading: auditGateRedProofs({ root }) });
+    assert.ok(
+      run.findings.some(
+        (finding) => finding.code === "red_proof_run_not_covered" && finding.detail.includes("tools/check-unrun.test.cjs"),
+      ),
+      `"the suite exists" is not "the suite ran": ${JSON.stringify(run.findings)}`,
+    );
+    assert.equal(run.census.claimsNotCovered, 1);
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test("a run that executed no suite at all is a blocked reading, never a quiet pass", () => {
+  const root = mkdtempSync(join(tmpdir(), "gamebuddy-red-proofs-empty-"));
+  try {
+    const run = runRedProofEvidence({ root, reading: { records: [] } });
+    assert.ok(
+      run.findings.some((finding) => finding.code === "red_proof_run_population_empty" && finding.gate === "red-proof-run"),
+      "a zero population that agrees with itself is the shape this audit exists to refuse",
+    );
+    assert.equal(run.executed.length, 0);
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
 });

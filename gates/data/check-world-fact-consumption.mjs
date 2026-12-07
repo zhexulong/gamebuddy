@@ -29,11 +29,12 @@
 // `host/src/event-pump.ts` (wakes a turn). The scan is over declarations and two named Host files, not over prose.
 // source-expiry: delete this gate when the Mod's kinds and the Host's readers are generated from one manifest - the compiler
 // then carries the invariant and this text scan would be a second spelling of it.
-import { readdirSync, readFileSync, statSync } from "node:fs";
+import { readdirSync, readFileSync } from "node:fs";
 import { join, relative } from "node:path";
 
+import { withoutComments } from "../../tools/lib/gate-preamble.mjs";
+
 const ROOT = process.cwd();
-const MOD_SENSORY = join(ROOT, "integrations", "stardew", "Sensory");
 // THE WHOLE MOD TREE, because a fact's kind constant lives beside the payload it describes (`src/Core/Models`), not only in
 // `Sensory`: reading one directory left three constructor arguments unreadable and the population silently short.
 const MOD_TREE = join(ROOT, "integrations", "stardew");
@@ -76,7 +77,7 @@ function factKindsFromConstructors(dir) {
   const constantsByFile = new Map();
   const sources = [];
   for (const path of filesUnder(dir, ".cs")) {
-    const text = readFileSync(path, "utf8");
+    const text = withoutComments(readFileSync(path, "utf8"));
     sources.push({ path, text });
     const typeMatch = /(?:class|record|struct)\s+(\w+)/u.exec(text);
     const type = typeMatch === null ? null : typeMatch[1];
@@ -151,10 +152,16 @@ export function modKinds(sensoryDir = MOD_TREE) {
   const { kinds: constructed, unresolved } = factKindsFromConstructors(sensoryDir);
   const kinds = new Map();
   for (const [kind, sites] of constructed)
-    kinds.set(kind, [...sites].map((site) => relative(ROOT, site)).sort().join(", "));
+    kinds.set(
+      kind,
+      [...sites]
+        .map((site) => relative(ROOT, site))
+        .sort()
+        .join(", "),
+    );
   if (kinds.size === 0) {
     for (const path of filesUnder(sensoryDir, ".cs")) {
-      const text = readFileSync(path, "utf8");
+      const text = withoutComments(readFileSync(path, "utf8"));
       for (const match of text.matchAll(KIND_DECLARATION)) {
         const kind = match[1];
         if (!kinds.has(kind)) kinds.set(kind, relative(ROOT, path));
@@ -169,7 +176,7 @@ export function hostMentions(hostDir = HOST_SRC) {
   const mentions = new Set();
   for (const path of filesUnder(hostDir, ".ts")) {
     if (path.endsWith(".test.ts") || path.endsWith(".d.ts")) continue;
-    const text = readFileSync(path, "utf8");
+    const text = withoutComments(readFileSync(path, "utf8"));
     for (const kind of text.matchAll(/"([a-z][a-z0-9_]*)"/gu)) mentions.add(kind[1]);
   }
   return mentions;
@@ -190,7 +197,7 @@ export function auditConsumption({ kinds, mentions, rendered, woke }) {
       woke: woke.has(kind),
     }))
     .sort((left, right) => Number(left.consumed) - Number(right.consumed) || left.kind.localeCompare(right.kind));
-  const unconsumed = rows.filter((row) => !row.rendered && !row.woke);
+  const unconsumed = rows.filter((row) => !(row.rendered || row.woke));
   return Object.freeze({
     examined: rows.length,
     consumed: rows.length - unconsumed.length,
@@ -208,7 +215,7 @@ export function kindsIn(path) {
     return new Set();
   }
   const found = new Set();
-  for (const kind of text.matchAll(/"([a-z][a-z0-9_]*)"/gu)) found.add(kind[1]);
+  for (const kind of withoutComments(text).matchAll(/"([a-z][a-z0-9_]*)"/gu)) found.add(kind[1]);
   return found;
 }
 
@@ -296,7 +303,10 @@ function main(argv) {
   return report.status === "passed" ? 0 : 1;
 }
 
-if (import.meta.url === `file://${process.argv[1]?.replace(/\\/gu, "/")}` || process.argv[1]?.endsWith("check-world-fact-consumption.mjs")) {
+if (
+  import.meta.url === `file://${process.argv[1]?.replace(/\\/gu, "/")}` ||
+  process.argv[1]?.endsWith("check-world-fact-consumption.mjs")
+) {
   const code = main(process.argv.slice(2));
   if (code !== 0) process.exitCode = code;
 }

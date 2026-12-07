@@ -67,6 +67,7 @@ import process from "node:process";
 import { fileURLToPath } from "node:url";
 
 import { extractCSharpRecordFields } from "./check-stardew-execution-receipt-field-parity.mjs";
+import { withoutComments } from "../../tools/lib/gate-preamble.mjs";
 
 const repositoryRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../..");
 const gate = "stardew_crop_row_derivation/v1";
@@ -523,7 +524,7 @@ export function nullableWireKeysWithoutOmission(source) {
 }
 
 function defaultRead(root, relativePath) {
-  return readFileSync(path.join(root, relativePath), "utf8");
+  return withoutComments(readFileSync(path.join(root, relativePath), "utf8"));
 }
 
 /**

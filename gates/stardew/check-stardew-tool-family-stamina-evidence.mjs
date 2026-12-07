@@ -43,6 +43,7 @@ export const gateDeclaration = {
 import { readFile } from "node:fs/promises";
 import { resolve } from "node:path";
 import { repositoryRoot } from "../../tools/lib/repository-root.mjs";
+import { withoutComments } from "../../tools/lib/gate-preamble.mjs";
 
 const ROOT = repositoryRoot(import.meta.url);
 export const STARDEW_EXECUTION_MANAGER_FILES = Object.freeze([
@@ -306,7 +307,7 @@ export function validateToolFamilyStaminaEvidence(sources) {
 async function main() {
   const sources = {};
   for (const file of EXECUTION_MANAGER_FILES) {
-    sources[file] = await readFile(resolve(ROOT, file), "utf8");
+    sources[file] = withoutComments(await readFile(resolve(ROOT, file), "utf8"));
   }
   const failures = validateToolFamilyStaminaEvidence(sources);
   if (failures.length > 0) {
