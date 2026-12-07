@@ -1023,7 +1023,7 @@
           "type": "boolean",
           "default": false,
           "description": "Ask for a BODY SYNC instead of a spatial census: the answer is the same snapshot frame, its body and clock read live and its spatial row families reused from the last full observation while that reading is still valid for the same map, the same tile, the same action revision and the same game day. Absent (the default) is the full census every other caller sends."
-,
+        },
         "asker": {
           "type": "string",
           "enum": [
@@ -1035,7 +1035,7 @@
             "launcher"
           ],
           "description": "WHO ASKED, from a closed vocabulary, so a bill can name a payer instead of guessing. MEASURED 2026-12-07 (multiplayer-loop-6fac3d76): 1,049 observations from six possible callers and nothing in the frame could say which one. Declared before any sender used it: the one time a sender got ahead of the Mod (262a35377, reverted by eb26c41aa) the strict inbound validator refused the frame and the bridge died with ai_player_control_pipe_reader_ended. A word outside this set is reported as undeclared, never refused."
-        }        }
+        }
       }
     },
     "observeSceneRequest": {
