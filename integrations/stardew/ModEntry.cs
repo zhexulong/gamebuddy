@@ -1970,6 +1970,7 @@ public sealed partial class ModEntry : Mod
         // never waits for Host IPC or invents a challenge/grant while the
         // transport bridge route is still absent.
         state.BodyProgramController?.Update();
+        this.ReleaseNativeWorkATerminalProgramLeftHeld(state);
         // WHY THE PUMP HAS NOTHING TO DISPATCH, ONCE A SECOND. Measured 2026-11-26 (run 111): ten submissions accepted and the client never dequeued a single
         // execution, so it planned, was admitted, and nothing started - and no line said which node it was waiting on.
         if (++state.BodyProgramPumpDiagnosticFrames % 300 == 0 && state.BodyProgramController is not null)
@@ -1977,6 +1978,29 @@ public sealed partial class ModEntry : Mod
         this.modalTransitionObserver?.Observe(state.BridgeSession);
         this.npcDialoguePager?.Observe(state.BridgeSession);
         this.PublishPendingStopObservation(state);
+    }
+
+    /// <summary>
+    /// Settle the native execution a program that is already over left behind.
+    /// </summary>
+    /// <remarks>
+    /// MEASURED 2026-12-07 (`multiplayer-loop-2c047365`): the pump reported `nodes=18/18 terminal; open=true;
+    /// states=Cancelled:1,RecoveryRequired:1` and the execution manager still published `activeExecution { action:
+    /// move_to_tile, executionId 799650d2…, ownerKind: body_owned_by_movement }` for the next twelve minutes. The Host's stall
+    /// wake refuses while an execution is set (`shouldSendPairedStallWake`), so ONE leftover record silently turned off the
+    /// mechanism that exists to notice a body doing nothing - the run looked merely slow.
+    ///
+    /// A program with no node left cannot own that execution, so it is cancelled here with a reason code that says exactly
+    /// what happened. The cancellation produces a receipt, which is what makes the fact visible to the Host instead of
+    /// disappearing with the frame. It cannot cancel legitimate work: a live program always has a non-terminal node, and
+    /// `HasNonTerminalProgram` is false only when every program in the journal is over.
+    /// </remarks>
+    private void ReleaseNativeWorkATerminalProgramLeftHeld(ScreenEmbodimentState state)
+    {
+        if (state.BodyProgramController is null || state.Executions is null) return;
+        if (state.BodyProgramController.HasNonTerminalProgram) return;
+        if (state.Executions.DescribeActiveExecution() is null) return;
+        state.Executions.CancelActiveExecution("program_terminal_while_native_in_flight");
     }
 
     private bool TryStartNativeLanServer()
@@ -2463,7 +2487,7 @@ public sealed partial class ModEntry : Mod
     {
         if (!this.RequireNativeLocalPlayerFixture(out ScreenEmbodimentState state))
             return;
-        LocalExecutionReceipt receipt = state.Executions!.CancelActiveForFixture("local_console_cancel");
+        LocalExecutionReceipt receipt = state.Executions!.CancelActiveExecution("local_console_cancel");
         this.Monitor.Log(System.Text.Json.JsonSerializer.Serialize(receipt), LogLevel.Info);
     }
 

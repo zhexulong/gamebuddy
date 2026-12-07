@@ -345,7 +345,7 @@ public sealed class NavigationExecutionManagerTests
         harness.Manager.IsBodySettled.Should().BeTrue();
 
         // No active ownership remains for a fixture-wide cancel.
-        LocalExecutionReceipt idle = harness.Manager.CancelActiveForFixture("fixture_teardown");
+        LocalExecutionReceipt idle = harness.Manager.CancelActiveExecution("fixture_teardown");
         idle.State.Should().Be(ExecutionState.Cancelled);
         idle.ReasonCode.Should().Be("no_active_execution");
 
@@ -378,7 +378,7 @@ public sealed class NavigationExecutionManagerTests
         stored!.State.Should().Be(ExecutionState.Rejected);
         stored.ExecutionId.Should().Be(receipt.ExecutionId);
         // No accepted lineage and no active ownership.
-        harness.Manager.CancelActiveForFixture("teardown").ReasonCode.Should().Be("no_active_execution");
+        harness.Manager.CancelActiveExecution("teardown").ReasonCode.Should().Be("no_active_execution");
     }
 
     /// <summary>

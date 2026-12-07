@@ -309,7 +309,7 @@ public sealed class ToolApproachContractSourceShapeTests
         controller.Should().NotContain("reach=1;approach=failed", "no receipt may hard-code the failed stamp");
 
         // Fixture cancellation routes through the same Cancel.
-        MethodBody(controller, "public LocalExecutionReceipt CancelActiveForFixture(")
+        MethodBody(controller, "public LocalExecutionReceipt CancelActiveExecution(")
             .Should().Contain("this.activeToolApproach.RequestId");
 
         // The STOP observation must treat an in-flight approach as unsettled. This is

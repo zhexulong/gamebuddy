@@ -954,7 +954,7 @@ this.navigationApproachNative is null && this.navigationLifecycleTestAuthorizati
             : this.RememberTerminal(specification.RequestId, specification.ExecutionId, ExecutionState.Uncertain, "cancellation_receipt_missing", null);
     }
 
-    public LocalExecutionReceipt CancelActiveForFixture(string reasonCode)
+    public LocalExecutionReceipt CancelActiveExecution(string reasonCode)
     {
         if (this.activeNavigate is not null)
             return this.Cancel(this.activeNavigate.RequestId, this.activeNavigate.ExecutionId, reasonCode);

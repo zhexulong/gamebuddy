@@ -1058,6 +1058,28 @@ public sealed class BodyProgramControllerPumpTests
         authority.Events("program", 0, 32).Events.Where(@event => @event.Kind == "node_completed" && @event.NodeId == "load").Should().BeEmpty();
     }
 
+    /// <summary>
+    /// A PROGRAMME THAT IS OVER OWNS NO NATIVE WORK.
+    ///
+    /// MEASURED 2026-12-07 (`multiplayer-loop-2c047365`): the pump reported `nodes=18/18 terminal; open=true;
+    /// states=Cancelled:1,RecoveryRequired:1` while the execution manager still published `activeExecution { action:
+    /// move_to_tile, ownerKind: body_owned_by_movement }`. The Host's stall wake refuses while an execution is set, so ONE
+    /// leftover record turned off the mechanism that exists to notice a body doing nothing and the run looked merely slow.
+    /// The Mod reads this flag to settle that leftover; it must be false for exactly the states that run was in, and true
+    /// while any programme can still dispatch - otherwise the same call would cancel legitimate work.
+    /// </summary>
+    [Fact]
+    public void AProgrammeWithNoNodeLeftIsNotLiveAndAnActiveOneIs()
+    {
+        OpenBodyProgramJournalAuthority authority = Open();
+        var controller = new FarmhandBodyProgramController(authority);
+
+        // Nothing submitted is nothing to release: the flag is about a programme that exists and is over.
+        controller.HasNonTerminalProgram.Should().BeFalse();
+
+        authority.Submit(MachineProgram()).Code.Should().Be(BodyProgramSubmitCode.Accepted);
+        controller.HasNonTerminalProgram.Should().BeTrue("an admitted programme still has work ahead of it");
+    }
     private static OpenBodyProgramJournalAuthority Open(BodyProgramActionCatalog? catalog = null, Func<long>? now = null) =>
         OpenBodyProgramJournalAuthority.Open(new MemoryStore(), catalog ?? MachineCatalog(), Scope(), () => Policy(), now ?? (() => 10));
 

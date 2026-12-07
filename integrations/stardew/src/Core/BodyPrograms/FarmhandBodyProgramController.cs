@@ -308,6 +308,19 @@ public sealed class FarmhandBodyProgramController
     /// RecoveryRequired/Uncertain; it never escapes onto the game thread and
     /// never leaves a Running node silently abandoned.
     /// </summary>
+    /// <summary>
+    /// Whether any program in this journal still has work ahead of it.
+    /// </summary>
+    /// <remarks>
+    /// The Mod reads this after every pump tick to answer ONE question it cannot answer from the journal's node states: does
+    /// the native side still owe work to a program that is over. MEASURED 2026-12-07 (`multiplayer-loop-2c047365`):
+    /// `nodes=18/18 terminal; open=true; states=Cancelled:1,RecoveryRequired:1` and the execution manager still published
+    /// `activeExecution { action: move_to_tile, ownerKind: body_owned_by_movement }`, which is what the Host's stall wake reads
+    /// as "a body is busy" - so nothing woke her for twelve minutes. A terminal program cannot own that execution; nothing else
+    /// in the pump may release it, because the pump never held it.
+    /// </remarks>
+    public bool HasNonTerminalProgram => this.authority.Snapshot.Programs.Any(program => program.State == BodyProgramState.Active);
+
     /// <summary>Why the pump has nothing to dispatch, as one line - Core has no monitor, so the Mod logs it.</summary>
     internal string PumpSummary()
     {
