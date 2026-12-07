@@ -95,7 +95,7 @@ export const EXEMPTIONS = Object.freeze([
     reason:
       "elsewhere: runs on every prelive pass through `pnpm check:world-fact-consumption` and now FAILS by name - every kind the Mod builds a `BridgeWorldFact` with must be rendered into the line the model reads (`fact-brief.ts`) or be able to wake a turn (`event-pump.ts`). MEASURED 2026-12-07 it found two facts published into the void (`crop_field_ledger` from 3018bea5a, `noticed_critter` from 7dbd15c43); both now have branches, so the reading is `examined 6 · consumed 6 · unconsumed 0 · passed`. A kind expression the scan cannot resolve is printed with its line and counted, never dropped",
     runsIn: "pnpm check:world-fact-consumption",
-  },
+    },
 
   {
     path: "gates/stardew/check-stardew-verb-seams.mjs",
@@ -241,8 +241,7 @@ export const EXEMPTIONS = Object.freeze([
       "timeout/budget/retry/cap, so the derived CI gates job is where it runs · measured HEAD `36b8940c3`: " +
       "`policy literals examined 103 · anchored 0 · recorded debt 102 · findings 0`",
     runsIn: "pnpm check:policy-literal-ownership",
-  },
-  {
+  },  {
     path: "gates/product/check-frontend-reads-have-producers.mjs",
     runsIn: "pnpm check:frontend-reads-have-producers",
     reason:
@@ -754,6 +753,16 @@ export const EXEMPTIONS = Object.freeze([
       "dispatches, 151.9 s, a 700.7 ms worst frame = 42 dropped frames, against 33 stardew_observe calls), and its own test " +
       "drives both ceilings, both directions of the ratio, the three zeroes and a trace another launch wrote",
     runsIn: "pnpm check:live-run-observe-bill",
+  },
+  {
+    path: "gates/data/check-live-run-stalled-execution.mjs",
+    reason:
+      "elsewhere: reads a finished run's own trace/timeline.jsonl for one execution named by consecutive snapshots " +
+      "with no receipt arriving, which needs a run directory a prelive rung does not have; measured multiplayer-loop-2c047365: " +
+      "the timeline stopped at 133 225 ms still naming move_to_tile/799650d2 with ownerKind body_owned_by_movement, and no " +
+      "wake ever fired (stall wakes 0) because the pump refuses while an activeExecution is set; the loop itself can call " +
+      "it per finished run, and its own test drives the held-at-end, held-long, settled and no-snapshot directions",
+    runsIn: "pnpm check:live-run-stalled-execution",
   },
   {
     path: "gates/data/check-live-run-tool-loop.mjs",

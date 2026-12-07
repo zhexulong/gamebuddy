@@ -624,7 +624,17 @@ export const GATES_WITHOUT_FALSIFIER = Object.freeze([
       "ABOUT the refusal is not the refusal - the shape `multiplayer-loop-cf5a22e4` printed: 210 refusals of " +
       "`stardew_yield_turn` that no world-reading gate could see",
   },
-  {
+    {
+    gate: "check-live-run-stalled-execution.mjs",
+    reason:
+      "reads a FINISHED run's own trace/timeline.jsonl - a directory the default conformance run does not have - and " +
+      "prints one line (the population, then each held execution by action, id, owner, duration and snapshot count, or " +
+      "the execution the run ended holding) rather than a {gate, checks[]} report. Its falsifier is " +
+      "gates/data/check-live-run-stalled-execution.test.mjs (test:live-run-stalled-execution): a last snapshot that still " +
+      "names a move with no receipt after it is red, a hold longer than the ceiling is red with its duration, a later " +
+      "receipt clears it, and a run with no snapshot is not_measured - the shape multiplayer-loop-2c047365 printed",
+  },
+{
     gate: "check-live-run-tool-loop.mjs",
     reason:
       "prints its reading as lines (`streaks examined 2 · loop 5 · few 4`) for `--self-check` and a `{gate," +

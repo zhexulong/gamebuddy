@@ -1,0 +1,58 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+
+import { describeHeldExecutions, heldExecutions, HELD_EXECUTION_MS } from "./check-live-run-stalled-execution.mjs";
+
+/**
+ * A RUN THAT ENDS HOLDING AN EXECUTION NOBODY IS MOVING.
+ *
+ * MEASURED `multiplayer-loop-2c047365` 2026-12-07: the timeline froze at 133 225 ms with `actorDispositionKind: "idle"`,
+ * `actionable: true` and `activeExecution { action: move_to_tile, executionId 799650d288e84ab7b13e6dc15143aecc, ownerKind
+ * body_owned_by_movement }` still named - and `stall wakes 0` for the next twelve minutes, because `shouldSendPairedStallWake`
+ * refuses while `activeExecution != null`. The gate exists so the next occurrence is named instead of being read as a slow game.
+ */
+
+const snapshot = (atMs, executionId) =>
+  JSON.stringify({
+    atMs,
+    type: "snapshot",
+    payload: executionId === null ? { activeExecution: null } : { activeExecution: { executionId, action: "move_to_tile", ownerKind: "body_owned_by_movement" } },
+  });
+const receipt = (atMs) => JSON.stringify({ atMs, type: "execution_receipt", payload: { actionId: "move_to_tile", state: "succeeded" } });
+
+test("the run that ended holding a move is red, and the line names the execution", () => {
+  // THE SHAPE THE RUN ACTUALLY HAD: the last snapshot names it, nothing followed, and the hold is short because the timeline
+  // simply stopped - so `held` alone would read it as fine.
+  const stopped = [snapshot(1_000, "e1"), snapshot(2_000, null), snapshot(3_000, "e1")].join("\n");
+  const stoppedReading = heldExecutions(stopped);
+  assert.equal(stoppedReading.heldAtEnd, true, "the final snapshot still names an execution");
+  const stoppedLine = describeHeldExecutions("/runs/r", stoppedReading);
+  assert.match(stoppedLine, /^failed · /u);
+  assert.match(stoppedLine, /ended holding move_to_tile:e1:body_owned_by_movement with no receipt after it/u);
+});
+
+test("a long hold that then stops is named with its duration as well", () => {
+  const long = [snapshot(1_000, "e1"), snapshot(133_225, "e1")].join("\n");
+  const line = describeHeldExecutions("/runs/r", heldExecutions(long));
+  assert.match(line, /^failed · /u);
+  assert.match(line, /held move_to_tile:e1:body_owned_by_movement:132s:2 snapshots/u);
+});
+
+test("a later receipt clears it, and a settled run is green", () => {
+  const settled = [snapshot(1_000, "e1"), snapshot(2_000, "e1"), receipt(3_000), snapshot(4_000, null)].join("\n");
+  const reading = heldExecutions(settled);
+  assert.equal(reading.heldAtEnd, false, "the receipt came after the execution was named");
+  assert.match(describeHeldExecutions("/runs/r", reading), /^passed · /u);
+});
+
+test("a long stretch with the same execution and no receipt is red on its own", () => {
+  const held = [snapshot(1_000, "e9"), snapshot(1_000 + HELD_EXECUTION_MS, "e9"), receipt(200_000)].join("\n");
+  const reading = heldExecutions(held);
+  assert.equal(reading.stretches.filter((stretch) => stretch.held).length, 1);
+  assert.match(describeHeldExecutions("/runs/r", reading), /held move_to_tile:e9/u);
+});
+
+test("a run with no snapshot is not measured, never a pass", () => {
+  assert.equal(heldExecutions(""), null);
+  assert.match(describeHeldExecutions("/runs/r", null), /^not_measured/u);
+});
