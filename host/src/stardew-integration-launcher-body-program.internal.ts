@@ -287,7 +287,12 @@ export async function createStardewIntegrationLaunchHandleFromAuthenticatedBridg
         executionGate.executable
           ? bridge.cancel(requestId, executionId, reasonCode)
           : Promise.reject(new Error("integration_not_ready")),
-      observe: () => bridge.observe(),
+      // THE LOOK IS THE CALLER'S (`OBSERVATION_LOOK`). A zero-argument facade here type-checks - `(look) => ...` accepts a
+      // caller that passes nothing - and silently turns the pump's ambient body sync back into a full census. MEASURED
+      // 2026-12-07 (`multiplayer-loop-f5394a31`): 2,077 `observe_request` dispatches in 34 minutes, EVERY ONE labelled
+      // `light: false` by the Mod, because this line dropped the argument; the plan's ceiling is `rebuildsPerLook <= 8` and a
+      // run that never asks light cannot reach it. The same defect was fixed one layer over in `4e6847dd6`.
+      observe: (look: Parameters<typeof bridge.observe>[0]) => bridge.observe(look),
       // Both read-only routes must be forwarded, and their absence is invisible: `StardewBridgeConnection` declares
       // them optional (`game-connection.ts:90-92`), so a facade that omits them still type-checks while the readiness
       // gate's route-presence clause (`game-tools.ts:300`, `:342`) refuses every call synchronously.

@@ -158,11 +158,14 @@ function skipArgument(method, source) {
   return null;
 }
 
-/** Whether this invocation is an assertion: xUnit's `Assert.*`, or any FluentAssertions chain past `Should()`. */
+/** Whether this invocation is an assertion: xUnit's `Assert.*`, a bare local `Assert(...)`, or a FluentAssertions
+ * chain past `Should()`. */
 function isAssertion(invocation, source) {
   const fn = invocation.childForFieldName("function");
   const name = trailingName(fn, source);
   if (name === null || name === FLUENT_ENTRY) return false;
+  // `Assert(condition, "…")` is this tree's own assertion helper, spelled as a bare call rather than xUnit's class.
+  if (fn.type === "identifier" && name === XUNIT_ASSERT) return true;
   if (fn.type === "member_access_expression") {
     const receiver = fn.childForFieldName("expression");
     const rootName = trailingName(receiver, source);
@@ -188,16 +191,39 @@ function assertionsIn(node, source) {
   return names;
 }
 
-/** The names of same-file methods that assert: the one hop a case may reach its assertion through. */
+/**
+ * The names of same-file methods that assert, followed to a fixpoint: a helper that calls another asserting helper is
+ * itself the assertion. `FarmhandLocalPipeBridgeDeliveryTests.Run()` is nine `Run…()` methods with no assertion of their
+ * own, and reading it as "asserts nothing" called a class of ~40 assertions empty (2026-12-07).
+ */
 function assertingHelpers(methods, source) {
-  const helpers = new Set();
+  const direct = new Map();
+  const calls = new Map();
   for (const method of methods) {
+    const name = textOf(method.childForFieldName("name"), source);
     const body = method.childForFieldName("body");
-    if (body === null) continue;
-    if (assertionsIn(body, source).length === 0) continue;
-    helpers.add(textOf(method.childForFieldName("name"), source));
+    direct.set(name, body !== null && assertionsIn(body, source).length > 0);
+    const callees = new Set();
+    if (body !== null)
+      walk(body, (child) => {
+        if (child.type !== "invocation_expression") return;
+        const callee = trailingName(child.childForFieldName("function"), source);
+        if (callee !== null) callees.add(callee);
+      });
+    calls.set(name, callees);
   }
-  return helpers;
+  const asserting = new Set([...direct].filter(([, asserts]) => asserts).map(([name]) => name));
+  let changed = true;
+  while (changed) {
+    changed = false;
+    for (const [name, callees] of calls) {
+      if (asserting.has(name)) continue;
+      if (![...callees].some((callee) => asserting.has(callee))) continue;
+      asserting.add(name);
+      changed = true;
+    }
+  }
+  return asserting;
 }
 
 /** Whether a case's body calls one of the file's asserting helpers. */
@@ -431,16 +457,17 @@ export async function auditCsharpTestSubstance({ root = REPOSITORY_ROOT, parser 
         }
       };
       visit(tree.rootNode, null);
-      for (const { node, className } of methods) {
-        if (className === null || !className.endsWith("Tests")) continue;
-        const body = node.childForFieldName("body");
-        if (body === null || assertionsIn(body, source).length === 0) continue;
-        crossFileHelpers.add(`${className}.${textOf(node.childForFieldName("name"), source)}`);
-      }
       const helpers = assertingHelpers(
         methods.map((entry) => entry.node),
         source,
       );
+      for (const { node, className } of methods) {
+        if (className === null || !className.endsWith("Tests")) continue;
+        const name = textOf(node.childForFieldName("name"), source);
+        // The fixpoint, not the method's own body: `Run()` forwards to nine asserting helpers.
+        if (!helpers.has(name)) continue;
+        crossFileHelpers.add(`${className}.${name}`);
+      }
       const cases = readCases({ file, source, tree, helpers });
       if (cases.length > 0) files.push({ file, cases: cases.length });
       casesByFile.set(file, cases);
@@ -516,7 +543,18 @@ async function main(argv) {
       dated: new Date().toISOString().slice(0, 10),
       note: "C# test cases whose claim is weaker than their title, measured at this commit. A record of debt, not an acceptance of it: delete an entry by strengthening the case, never by recording more.",
       reasons: LEDGER_REASONS,
-      recorded: reading.findings.map((entry) => entry.key),
+      // A ledger records the classes that need their owner to decide what the case SHOULD say. The two classes that are a
+      // defect at any size - a case that asserts nothing and an early return before any assertion - are never recorded:
+      // they stay red until the case is strengthened or deleted.
+      recorded: reading.findings
+        .filter(
+          (entry) =>
+            entry.code === "csharp_test_vacuous_assertion" ||
+            entry.code === "csharp_test_bare_catch" ||
+            entry.code === "csharp_test_skip_recorded" ||
+            entry.code === "csharp_test_file_unreadable",
+        )
+        .map((entry) => entry.key),
     });
     process.stdout.write(`csharp_test_substance_baseline_recorded entries=${written} into ${BASELINE_PATH}\n`);
     return EXIT_STATUS.passed;
