@@ -1996,7 +1996,13 @@ internal sealed record BridgeCatalogUpdate(long CatalogRevision, FarmhandPolicyI
 /// </summary>
 internal sealed record BridgeObserveRequest(
     // Serialized only when true: an unchanged request keeps the `{}` payload every existing caller and fixture sends.
-    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)] bool Light = false);
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)] bool Light = false,
+    // WHO ASKED, declared so the frame is accepted: the Host sends it on every ask (aged reading, first reading, catalog
+    // chase, stale re-take, the model's own tool, the launcher), and the dispatch span tags it so a bill can name the payer.
+    // MEASURED 2026-12-07 (`multiplayer-loop-39b6f99c`): shipping it WITHOUT this declaration made the Mod refuse the frame
+    // and the bridge disconnect (`ai_player_control_pipe_reader_ended`), which is this codebase's strict-inbound rule doing
+    // its job - an undeclared wire member is a protocol change, not an annotation.
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] string? Asker = null);
 internal sealed record BridgeCancelRequest(string RequestId, string ExecutionId, string CancelId, long CancelEpoch, string ReasonCode);
 /// <summary>Last accepted cancel identity bound to one exact request/execution.</summary>
 internal sealed record CancelIdentityRecord(string ExecutionId, string CancelId, long CancelEpoch);

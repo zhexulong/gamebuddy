@@ -1023,6 +1023,11 @@
           "type": "boolean",
           "default": false,
           "description": "Ask for a BODY SYNC instead of a spatial census: the answer is the same snapshot frame, its body and clock read live and its spatial row families reused from the last full observation while that reading is still valid for the same map, the same tile, the same action revision and the same game day. Absent (the default) is the full census every other caller sends."
+        },
+        "asker": {
+          "type": ["string", "null"],
+          "maxLength": 40,
+          "description": "WHO ASKED, as the caller names itself: `aged_reading`, `first_reading`, `catalog_chase`, `stale_retake`, `model`, `launcher`. Declared here because this protocol refuses an undeclared member by closing the connection - MEASURED 2026-12-07 (`multiplayer-loop-39b6f99c`): shipping it before this line was written dropped the bridge on the first ask. The Mod tags it on the dispatch span so a bill can name the payer instead of guessing which of six callers bought the snapshots."
         }
       }
     },
