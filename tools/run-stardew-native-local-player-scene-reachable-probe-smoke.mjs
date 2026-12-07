@@ -13,7 +13,7 @@ export async function runSceneReachableProbe(client, _receipts, config) {
   validateNativeLocalFixtureConfig(config);
   // The bridge client checks `hasPublishedReadOnlyCapability("observe_scene")` against cached state, which is only
   // populated once a snapshot arrives. Pull the snapshot first, and fail loudly if the capability is not there.
-  const snapshot = await client.observe();
+  const snapshot = await client.observe("full", "launcher");
   if (!Array.isArray(snapshot?.capabilities) || !snapshot.capabilities.includes("observe_scene")) {
     throw new Error("observe_scene_not_in_snapshot_capabilities");
   }

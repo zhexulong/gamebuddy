@@ -29,7 +29,7 @@ const scope = {
 const client = await LocalStardewBridgeClient.connect(scope, config.PipeName, config.BridgeToken);
 const failures = [];
 try {
-  const initial = await client.observe();
+  const initial = await client.observe("full", "launcher");
   if (!client.state.capabilities.includes("equip_tool") || !initial.capabilities.includes("equip_tool"))
     throw new Error("equip_tool_capability_missing");
 
@@ -48,7 +48,7 @@ try {
       failures.push(`unexpected_stale_error:${String(error)}`);
   }
 
-  const beforeValid = await client.observe();
+  const beforeValid = await client.observe("full", "launcher");
   const first = await client.execute({
     requestId: "ledger_conflict_01",
     idempotencyKey: "ledger_conflict_idem_01",
@@ -64,7 +64,7 @@ try {
   )
     failures.push("first_idempotent_request_not_succeeded");
 
-  const beforeConflict = await client.observe();
+  const beforeConflict = await client.observe("full", "launcher");
   try {
     await client.execute({
       requestId: "ledger_conflict_02",
@@ -80,7 +80,7 @@ try {
       failures.push(`unexpected_conflict_error:${String(error)}`);
   }
 
-  const beforeRestore = await client.observe();
+  const beforeRestore = await client.observe("full", "launcher");
   const restored = await client.execute({
     requestId: "ledger_restore_01",
     idempotencyKey: "ledger_restore_idem_01",

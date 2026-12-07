@@ -35,7 +35,7 @@
  *
  * <p>
  * THE SNAPSHOT IS THE AGENT'S OWN. `snapshot` here is what `stardew_observe` answers - the Mod's
- * `CreateBridgeSnapshot` projection, taken from the bridge the way a smoke runner takes it (`client.observe()`, through
+ * `CreateBridgeSnapshot` projection, taken from the bridge the way a smoke runner takes it (`client.observe("full", "launcher")`, through
  * `connectNativeLocalClient`). Nothing in this file builds a world: a hand-made fixture would prove the reader agrees
  * with its author and nothing about the game. The reading is a pure function of that object, so a recorded observation can
  * be replayed - which is how a fixture change is checked without a second boot.
@@ -664,7 +664,7 @@ async function main(argv) {
     const config = await readNativeClientConfig(["--client-config", configArg]);
     const session = await withBudget(connectNativeLocalClient(config), budgetMs, "task_pool_connect_over_budget");
     try {
-      snapshot = await withBudget(session.client.observe(), budgetMs, "task_pool_snapshot_over_budget");
+      snapshot = await withBudget(session.client.observe("full", "launcher"), budgetMs, "task_pool_snapshot_over_budget");
     } finally {
       await session.close();
     }

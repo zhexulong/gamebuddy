@@ -1120,7 +1120,7 @@ function rememberObservation() {
  */
 async function readGameClockOnce({ source }) {
   try {
-    await client.observe();
+    await client.observe("full", "launcher");
   } catch (error) {
     // A refused observe is NOT a reading: it is recorded as one of the reasons the clock could not be measured.
     const reason = classifyFailure(error).reasonCode;
@@ -2816,7 +2816,7 @@ async function watchNightRollover(day, { dayTurnSettled = Promise.resolve() } = 
   const observeQuietly = async () => {
     let snapshot;
     try {
-      snapshot = await client.observe();
+      snapshot = await client.observe("full", "launcher");
     } catch {
       // A rollover's fade legitimately refuses an observation for a frame or two; the cached projection is
       // the current truth in that window.
@@ -3976,7 +3976,7 @@ try {
   // `dispatchPromptDefinedTask` then HARD-REFUSES every task prompt until it has fired (`semantic_game_ingress_not_activated`).
   //
   // The launch has already observed the world by the time this line runs: `createStardewIntegrationLaunchHandleFromAuthenticatedBridge`
-  // does `await bridge.observe()` and THROWS `stardew_initial_snapshot_not_observed` rather than proceed without one, then
+  // does `await bridge.observe("full", "launcher")` and THROWS `stardew_initial_snapshot_not_observed` rather than proceed without one, then
   // parks that snapshot in `launch.initialFacts`. So the reading existed on every run; nothing handed it over. Measured
   // `round49` (day 1): the first delivery carried `世界：尚未收到观察`, her first thinking was "no observation yet", and her
   // first action was `stardew_observe {}` - a whole turn spent looking at a world the harness was already holding.

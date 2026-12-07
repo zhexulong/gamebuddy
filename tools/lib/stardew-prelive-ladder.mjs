@@ -409,7 +409,7 @@ export async function runPreliveSnapshotProbe(
   let result;
   try {
     session = await connectWithRetry(config, connectTimeoutMs);
-    const seed = session.client.state?.snapshot ?? (await session.client.observe());
+    const seed = session.client.state?.snapshot ?? (await session.client.observe("full", "launcher"));
     const actionable = await waitForActionable(session.client, seed, actionableTimeoutMs);
     const pool = estimateTaskPoolAtOpening({ snapshot: actionable });
     const template = {

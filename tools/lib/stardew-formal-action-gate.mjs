@@ -69,7 +69,7 @@ export function createFormalActionGate(client, { pollMs = 200 } = {}) {
   async function observe() {
     requireOpen();
     try {
-      return await client.observe();
+      return await client.observe("full", "launcher");
     } catch (error) {
       if (disconnectedReason !== null || client.state.connected !== true) {
         throw new FormalActionGateError("bridge_disconnected", {

@@ -209,7 +209,7 @@ export async function watchRollover(
     if (aborted !== null && aborted !== undefined) {
       return Object.freeze({ crossed: false, reasonCode: aborted, menus });
     }
-    const snapshot = await world.observe();
+    const snapshot = await world.observe("full", "launcher");
     const dayNow = typeof snapshot?.dayOfMonth === "number" ? snapshot.dayOfMonth : null;
     const menuType = readHeldMenu(snapshot);
     const decision = decideHeldMenu(menuType);

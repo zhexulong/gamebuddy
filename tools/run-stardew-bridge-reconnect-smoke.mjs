@@ -39,7 +39,7 @@ try {
     }
   }
   if (client === undefined) throw new Error(`reconnect_timeout:${lastError}`);
-  const snapshot = await client.observe();
+  const snapshot = await client.observe("full", "launcher");
   const replay = await client.execute({
     requestId,
     idempotencyKey,

@@ -44,7 +44,7 @@ export const ASK_PATTERNS = [
   /observe\.call\s*\(/gu,
 ];
 /** The words a call site may use to say which observation it wants. */
-export const LOOK_WORDS = ["OBSERVATION_LOOK", "look", "OBSERVE_LOOK", "asBodySync", "BODY_SYNC"];
+export const LOOK_WORDS = ["OBSERVATION_LOOK", "look", "OBSERVE_LOOK", "asBodySync", "BODY_SYNC", "full", "light"];
 
 const readCall = (text, at) => {
   let depth = 0;
@@ -77,20 +77,19 @@ export function asksWithoutALook(source, file = "<memory>") {
       const argumentsText = call.trim();
       const line = lineOf(source, match.index);
       // THE BRIDGE'S OBSERVE IS AWAITED; another object's `.observe(value)` is not. MEASURED 2026-12-08: without this the rule
-      // reported 37 findings and the first 30 were `programStatusProgress.observe(result)` in the materializer - a different
-      // method that happens to share a name. This is a SHAPE, not an allow-list of receivers: every real ask awaits the promise
-      // the bridge returns, and `observe.call(...)` is the one form that binds the receiver instead.
+      // reported 37 findings and nearly all of them were `programStatusProgress.observe(result)` in the materializer and
+      // `clock.observe(Object.freeze({...}))` in a support file - different methods that share the name, called for their
+      // effect. This is a SHAPE, not an allow-list of receivers: every real ask awaits the promise the bridge returns, or
+      // binds the receiver through `observe.call`. It applies only when there ARE arguments, because zero arguments is the
+      // swallow itself, awaited or not.
       const prefix = source.slice(Math.max(0, match.index - 80), match.index);
-      // AWAITED, OR RETURNED FROM AN ARROW. The second form is the facade that swallowed its caller (`observe: () =>
-      // bridge.observe()`): the promise is returned, never awaited here, and it was one of the two real defects this rule
-      // exists for.
-      const awaited = /(?:await\s+|=>\s*)[\w.$?\[\]()"'`]*\s*$/u.test(prefix);
+      const awaited = /await\s+[\w.$?\[\]()"'`]*\s*$/u.test(prefix);
       const boundCall = match[0].startsWith("observe.call");
-      if (!awaited && !boundCall) continue;
       if (argumentsText.length === 0) {
         findings.push(Object.freeze({ file, line, call: match[0], why: "no_arguments" }));
         continue;
       }
+      if (!awaited && !boundCall) continue;
       if (LOOK_WORDS.some((word) => argumentsText.includes(word))) continue;
       findings.push(Object.freeze({ file, line, call: match[0], why: "arguments_do_not_name_a_look" }));
     }
@@ -194,9 +193,9 @@ const main = () => {
   const root = process.cwd();
   const reading = auditEntrySeams({ root });
   process.stdout.write(
-    `observe_entry_seams: observed · examined ${String(reading.examined)} file(s) · ${String(
+    `observe_entry_seams: ${reading.verdict} · examined ${String(reading.examined)} file(s) · ${String(
       reading.findings.length,
-    )} ask(s) without a look (verdict withheld)\n`,
+    )} ask(s) without a look\n`,
   );
   if (reading.findings.length > 0) {
     for (const finding of reading.findings) {
@@ -204,12 +203,9 @@ const main = () => {
     }
   }
   process.stdout.write(`  ${reading.reason}\n`);
-  // THE VERDICT IS WITHHELD UNTIL THE POPULATION IS NARROWED TO THE BRIDGE'S OWN OBSERVE. With the reader fixed the same run
-  // reports 288 asks, and the first ones are `.observe(` calls on objects that are not the world - so the rule is right about
-  // its shape and wrong about its population, and a red here would be an allow-list waiting to happen. The reading is printed
-  // and the exit stays 0 so nobody mistakes silence for a pass; `check-harness-conformance` carries the same statement.
-  process.stdout.write(`  verdict withheld: ${String(reading.findings.length)} finding(s) examined, population not yet the bridge's own observe\n`);
-  process.exit(0);
+  // THE VERDICT IS ON AGAIN. It was withheld for exactly as long as the rule's population was wrong, and the expiry named in
+  // that commit was "when the 22 are fixed": they are, in the same change, so a finding now means a finding.
+  process.exit(reading.verdict === "passed" ? 0 : 1);
 };
 
 if (process.argv[1] !== undefined && /check-observe-entry-seams\.mjs$/u.test(process.argv[1].replace(/\\/gu, "/"))) main();

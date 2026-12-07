@@ -282,7 +282,7 @@ async function withdrawReadOnlyCapabilities(configPath) {
 async function waitForWithdrawal(client) {
   const deadline = Date.now() + 10_000;
   while (Date.now() < deadline) {
-    const snapshot = await client.observe();
+    const snapshot = await client.observe("full", "launcher");
     if (
       sameCapabilities(client.state.capabilities, WITHDRAWN_CAPABILITIES) &&
       sameCapabilities(snapshot.capabilities, WITHDRAWN_CAPABILITIES)

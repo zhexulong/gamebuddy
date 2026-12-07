@@ -121,7 +121,7 @@ async function samplePetMotion(client, { samples = 6, intervalMs = 700 } = {}) {
   const observations = [];
   for (let i = 0; i < samples; i++) {
     try {
-      const snapshot = await client.observe();
+      const snapshot = await client.observe("full", "launcher");
       const pets = Array.isArray(snapshot?.petTargets) ? snapshot.petTargets : [];
       observations.push({
         revision: snapshot?.revision ?? null,
@@ -256,7 +256,7 @@ try {
       const deadline = Date.now() + 15_000;
       while (Date.now() < deadline && pollTrace.length < 15) {
         try {
-          const raw = await session.client.observe();
+          const raw = await session.client.observe("full", "launcher");
           pollTrace.push({
             revision: raw?.revision,
             location: raw?.location,

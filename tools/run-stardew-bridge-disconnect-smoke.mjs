@@ -26,7 +26,7 @@ const scope = {
 };
 const client = await LocalStardewBridgeClient.connect(scope, config.PipeName, config.BridgeToken);
 try {
-  const initial = await client.observe();
+  const initial = await client.observe("full", "launcher");
   if (!client.state.capabilities.includes("move_to_tile") || !initial.capabilities.includes("move_to_tile"))
     throw new Error("move_to_tile_capability_missing");
   const target = { x: initial.tile.x, y: initial.tile.y === 9 ? 10 : 9 };

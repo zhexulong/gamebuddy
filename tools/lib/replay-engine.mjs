@@ -49,7 +49,7 @@ function currentInGameTime(connection) {
 async function refreshWorld(connection) {
   if (typeof connection?.observe !== "function") return;
   try {
-    await connection.observe();
+    await connection.observe("full", "launcher");
   } catch {
     // A refused observation (e.g. the same revision between two dispatches) leaves the cached state in place:
     // the gate then decides on what is known rather than the replay dying on a read.

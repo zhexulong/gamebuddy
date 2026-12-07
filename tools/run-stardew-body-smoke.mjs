@@ -35,7 +35,7 @@ const unsubscribeReceiptFacts = client.onFact((fact) => {
 
 try {
   if (!client.state.capabilities.includes("move_to_tile")) throw new Error("move_capability_missing");
-  const initial = await client.observe();
+  const initial = await client.observe("full", "launcher");
   if (!initial.capabilities.includes("move_to_tile")) throw new Error("snapshot_move_capability_missing");
   const target =
     process.argv.includes("--target-x") || process.argv.includes("--target-y")
@@ -203,11 +203,11 @@ async function waitForTerminalSnapshot(client, revision, timeoutMs) {
 }
 async function waitUntil(client, predicate, timeoutMs, reasonCode) {
   const deadline = Date.now() + timeoutMs;
-  let latest = await client.observe();
+  let latest = await client.observe("full", "launcher");
   while (Date.now() < deadline) {
     if (predicate(latest)) return latest;
     await new Promise((resolve) => setTimeout(resolve, 250));
-    latest = await client.observe();
+    latest = await client.observe("full", "launcher");
   }
   throw new Error(reasonCode);
 }

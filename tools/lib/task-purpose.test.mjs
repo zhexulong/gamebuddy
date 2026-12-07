@@ -1203,46 +1203,23 @@ test("mine_ladder_to_depth: the level's own exit ladder is a proven fact, so the
   const roundTripOnly = judgeTaskPurpose("mine_ladder_to_depth", [ENTERED_MINE, LEFT_BY_LADDER]);
   assert.equal(roundTripOnly.state, "not_achieved", "entering and leaving is a round trip, not a level worked");
 
-  const brokenNothing = judgeTaskPurpose(
-    "mine_ladder_to_depth",
-    [ENTERED_MINE, BROKE_ROCK, LEFT_BY_LADDER],
-    [{ mineLevel: 1 }],
-  );
+  const brokenNothing = judgeTaskPurpose("mine_ladder_to_depth", [ENTERED_MINE, BROKE_ROCK, LEFT_BY_LADDER], [{ mineLevel: 1 }]);
   assert.equal(brokenNothing.state, "not_achieved", "the entrance floor is not deeper than the entrance");
-  assert.match(
-    String(brokenNothing.detail),
-    /deepest floor this day reached was 1/u,
-    "the reading names the floor it saw",
-  );
+  assert.match(String(brokenNothing.detail), /deepest floor this day reached was 1/u, "the reading names the floor it saw");
 
   // A MEASURABLE FLOOR OUTRANKS A REFUSAL. MEASURED `multiplayer-loop-3fb9de3b` day 3: the snapshot said the deepest floor
-  // was 1, and one refused receipt of an action the criterion reads turned the whole verdict into `unproven` - the least
-  // useful of the three answers for a day that plainly did not go deep enough.
-  const refusedLadder = Object.freeze({
-    ...receipt("use_mine_ladder", { reasonCode: "mine_exit_refused", evidence: { detail: "ladder=6,7" } }),
-    state: "rejected",
-  });
-  const floorOutranksRefusal = judgeTaskPurpose(
-    "mine_ladder_to_depth",
-    [ENTERED_MINE, BROKE_ROCK, refusedLadder],
-    [{ mineLevel: 1 }],
-  );
-  assert.equal(
-    floorOutranksRefusal.state,
-    "not_achieved",
-    "a readable floor decides the day even when a step was refused",
-  );
-  assert.match(String(floorOutranksRefusal.detail), /deepest floor this day reached was 1/u);
-  // AND WITH NO FLOOR READING THE DAY IS JUDGED ON ITS STEPS, naming the step it never took - the `unproven` path needs a
-  // refusal of an action the criterion reads, and that shape is pinned by the `round77 day 2` case above rather than faked here.
-  const refusalWithoutAFloor = judgeTaskPurpose("mine_ladder_to_depth", [ENTERED_MINE, BROKE_ROCK, refusedLadder], []);
-  assert.equal(
-    refusalWithoutAFloor.state,
-    "not_achieved",
-    "with no floor the steps decide, and they were not all taken",
-  );
-  assert.match(String(refusalWithoutAFloor.detail), /use_mine_ladder/u);
-  const noFloorNamed = judgeTaskPurpose("mine_ladder_to_depth", [ENTERED_MINE, BROKE_ROCK, LEFT_BY_LADDER], []);
+// was 1, and one refused receipt of an action the criterion reads turned the whole verdict into `unproven` - the least
+// useful of the three answers for a day that plainly did not go deep enough.
+const refusedLadder = Object.freeze({ ...receipt("use_mine_ladder", { reasonCode: "mine_exit_refused", evidence: { detail: "ladder=6,7" } }), state: "rejected" });
+const floorOutranksRefusal = judgeTaskPurpose("mine_ladder_to_depth", [ENTERED_MINE, BROKE_ROCK, refusedLadder], [{ mineLevel: 1 }]);
+assert.equal(floorOutranksRefusal.state, "not_achieved", "a readable floor decides the day even when a step was refused");
+assert.match(String(floorOutranksRefusal.detail), /deepest floor this day reached was 1/u);
+// AND WITH NO FLOOR READING THE DAY IS JUDGED ON ITS STEPS, naming the step it never took - the `unproven` path needs a
+// refusal of an action the criterion reads, and that shape is pinned by the `round77 day 2` case above rather than faked here.
+const refusalWithoutAFloor = judgeTaskPurpose("mine_ladder_to_depth", [ENTERED_MINE, BROKE_ROCK, refusedLadder], []);
+assert.equal(refusalWithoutAFloor.state, "not_achieved", "with no floor the steps decide, and they were not all taken");
+assert.match(String(refusalWithoutAFloor.detail), /use_mine_ladder/u);
+const noFloorNamed = judgeTaskPurpose("mine_ladder_to_depth", [ENTERED_MINE, BROKE_ROCK, LEFT_BY_LADDER], []);
   assert.equal(noFloorNamed.state, "unproven", "no snapshot named a floor, so this record cannot decide the day");
 });
 
@@ -3554,15 +3531,14 @@ test("a_tile_the_map_refuses_to_let_her_dig_is_excluded_and_named", () => {
 // whole strip and plants a third of it is not the purpose, and the verdict must say so.
 test("a_strip_that_is_turned_but_only_partly_sown_is_not_achieved:clear_and_plant_long_patch", () => {
   const strip = rectangle(3, 20);
-  const receiptSet = [...strip.map(([x, y]) => TILLED(x, y)), ...strip.slice(0, 18).map(([x, y]) => PLANTED(x, y))];
+  const receiptSet = [
+    ...strip.map(([x, y]) => TILLED(x, y)),
+    ...strip.slice(0, 18).map(([x, y]) => PLANTED(x, y)),
+  ];
   const judged = judgeTaskPurpose("clear_and_plant_long_patch", receiptSet);
   assert.equal(judged.patchTilledTiles, 60, "the whole strip was turned, which is what made the window look full");
   assert.equal(judged.patchTiles, 18, "and eighteen tiles carry a sowing");
-  assert.notEqual(
-    judged.state,
-    "achieved",
-    `eighteen of sixty sown is not the whole way: ${String(judged.countDetail)}`,
-  );
+  assert.notEqual(judged.state, "achieved", `eighteen of sixty sown is not the whole way: ${String(judged.countDetail)}`);
   assert.match(String(judged.countDetail ?? ""), /18\/60/u, "the count still names both halves");
 });
 
