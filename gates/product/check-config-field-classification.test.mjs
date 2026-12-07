@@ -11,6 +11,7 @@ import test from "node:test";
 import { fileURLToPath } from "node:url";
 
 import { evaluateConfigFieldClassification } from "./check-config-field-classification.mjs";
+import { replaceAnchor } from "../../tools/lib/source-injection.mjs";
 
 const REPO = resolve(dirname(fileURLToPath(import.meta.url)), "../..");
 const GATE_CLI = join(REPO, "gates", "product", "check-config-field-classification.mjs");
@@ -53,11 +54,18 @@ async function findingsAfter(label, mutate) {
   }
 }
 
-function editFile(root, relPath, find, replace) {
+function editFile(root, relPath, find, replace, options = {}) {
   const path = join(root, relPath);
-  const before = readFileSync(path, "utf8");
-  assert.ok(before.includes(find), `the red proof must match real source in ${relPath}: ${find}`);
-  writeFileSync(path, before.replaceAll(find, replace));
+  writeFileSync(
+    path,
+    replaceAnchor({
+      text: readFileSync(path, "utf8"),
+      find,
+      replace,
+      label: `a red proof in ${relPath}`,
+      ...options,
+    }),
+  );
   return path;
 }
 
@@ -142,12 +150,15 @@ test("red proof: a production bootstrap that names a fixture probe fails by name
 });
 
 test("red proof: a deployment field no bootstrap injects fails by name", async () => {
+  // EVERY spelling of the name: the property is "the composer injects this field", so renaming one occurrence would leave
+  // the gate reading a field it still injects.
   const { detail } = await findingsAfter("uninjected", (root) =>
     editFile(
       root,
       "host/src/games/stardew/lifecycle/stardew-private-bootstrap-composer.core.internal.ts",
       "FarmhandProvisioner",
       "ProvisionerBinding",
+      { all: true },
     ),
   );
   assert.ok(
@@ -157,12 +168,14 @@ test("red proof: a deployment field no bootstrap injects fails by name", async (
 });
 
 test("red proof: a settings field the panel stopped rendering fails by name", async () => {
+  // EVERY render site, for the same reason: the property is "the panel renders this field".
   const { detail } = await findingsAfter("panel-drop", (root) =>
     editFile(
       root,
       "dialogue-web/src/components/GamePlayerSettings.tsx",
       "advanceDayMinimumOnlineFarmers",
       "nightFloor",
+      { all: true },
     ),
   );
   assert.ok(

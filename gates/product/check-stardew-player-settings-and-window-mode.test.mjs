@@ -11,6 +11,7 @@ import test from "node:test";
 import { fileURLToPath } from "node:url";
 
 import { evaluateSettingsAndWindowMode } from "./check-stardew-player-settings-and-window-mode.mjs";
+import { replaceAnchor } from "../../tools/lib/source-injection.mjs";
 
 const REPO = resolve(dirname(fileURLToPath(import.meta.url)), "../..");
 const GATE_CLI = join(REPO, "gates", "product", "check-stardew-player-settings-and-window-mode.mjs");
@@ -45,16 +46,19 @@ function createCopiedTree(label) {
 /**
  * Runs one named mutation over a fresh copy and hands back the finding codes.
  *
- * The mutation is a `[find, replace]` pair asserted to have actually matched: a copy whose edit missed searches the
- * unchanged tree and reports a green verdict, which would make the red proof prove nothing.
+ * The edit goes through `replaceAnchor`, which matches the anchor with any whitespace between its tokens and throws when
+ * it matches nothing or matches twice. Both halves matter here: an exact-string anchor made this proof depend on how
+ * `i18n.ts` happened to be wrapped (measured 2026-12-07), and a silently-missed anchor would search the unchanged tree and
+ * read its green verdict as a pass.
  */
-function findingsAfter(label, relPath, find, replace) {
+function findingsAfter(label, relPath, find, replace, options = {}) {
   const root = createCopiedTree(label);
   try {
     const path = join(root, relPath);
-    const before = readFileSync(path, "utf8");
-    assert.ok(before.includes(find), `the ${label} red proof must match real source in ${relPath}`);
-    writeFileSync(path, before.replaceAll(find, replace));
+    writeFileSync(
+      path,
+      replaceAnchor({ text: readFileSync(path, "utf8"), find, replace, label: `${label} in ${relPath}`, ...options }),
+    );
     return evaluateSettingsAndWindowMode(root).findings;
   } finally {
     rmSync(root, { recursive: true, force: true });
@@ -225,11 +229,14 @@ test("red proof: two spellings of 'the human's own window' fail by name", () => 
 });
 
 test("red proof: resolving the live window command without the instance guard fails by name", () => {
+  // BOTH resolve sites: the property is "every place that resolves the command keeps the instance guard", so the injection
+  // is the whole spelling, not one occurrence of it.
   const findings = findingsAfter(
     "guard-unused",
     "integrations/stardew/WindowModeManagement.cs",
     "        int cmd = ResolveWindowCommandForCurrentInstance(mode);",
     "        int cmd = ResolveWindowCommand(mode);",
+    { all: true },
   );
   assert.ok(
     findings.includes("window_mode_instance_guard_unused"),
