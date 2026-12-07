@@ -12,6 +12,8 @@ export const DEFAULT_PAIRED_AIRP_GAME_ADDITION =
 const GAME_ONLY_CHAT_BLEED =
   /(?:stardew_[a-z_]+|express_emote|face_direction|send_multiplayer_chat|<world-state>|<world-facts>|<execution-result>)/iu;
 const CHAT_ASTERISK_ACTION_BEAT = /\*[^*\n]{1,48}\*/u;
+const CHAT_PARENTHETICAL_ASIDE =
+  /(?:\([^)\n]{32,}\)|（[^）\n]{32,}）|\([^)\n]*[。！？][^)\n]*\)|（[^）\n]*[。！？][^）\n]*）)/u;
 const FARM_EXPERIENCE_CUE = /(?:农场|地里|浇水|砍树|清|防风草|石头|木头|种子|青苔|苔|树|咖啡|忙|累|活)/u;
 
 async function loadHostChatHelpers() {
@@ -85,6 +87,9 @@ export function assessCrossSurfaceReply({ chatReplyText = "", gameReplies = [] }
   const bleedReasons = [];
   if (GAME_ONLY_CHAT_BLEED.test(chatText)) {
     bleedReasons.push("chat_emitted_game_protocol");
+  }
+  if (CHAT_PARENTHETICAL_ASIDE.test(chatText)) {
+    bleedReasons.push("chat_emitted_parenthetical_aside");
   }
   for (const reply of Array.isArray(gameReplies) ? gameReplies : []) {
     if (CHAT_ASTERISK_ACTION_BEAT.test(String(reply ?? ""))) {

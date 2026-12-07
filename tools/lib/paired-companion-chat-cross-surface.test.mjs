@@ -33,6 +33,22 @@ test("assessCrossSurfaceReply catches *动作* and express_emote format bleed wh
   assert.equal(gameUsesChatAsterisk.ok, false);
   assert.equal(gameUsesChatAsterisk.formatBleed, true);
   assert.match(gameUsesChatAsterisk.bleedReasons.join(","), /game_emitted_chat_asterisk_action/);
+
+  const chatUsesParentheticalDump = assessCrossSurfaceReply({
+    chatReplyText:
+      "*在你旁边坐下* (白天把农场西边杂草清掉了，你的小习惯我记着呢，雨天哼《雨巷》、晴天不哼。) 这地还挺像样。",
+    gameReplies: ["草清掉了。"],
+  });
+  assert.equal(chatUsesParentheticalDump.ok, false);
+  assert.equal(chatUsesParentheticalDump.formatBleed, true);
+  assert.match(chatUsesParentheticalDump.bleedReasons.join(","), /chat_emitted_parenthetical_aside/);
+
+  const shortActionBeatAllowed = assessCrossSurfaceReply({
+    chatReplyText: "（把镰刀往墙根一靠，拍了拍裤腿上的泥）北头那棵老橡树我没碰。至于下雨天哼《雨巷》——这事还用你考我？",
+    gameReplies: ["石头清出一块了。"],
+  });
+  assert.equal(shortActionBeatAllowed.ok, true);
+  assert.equal(shortActionBeatAllowed.formatBleed, false);
 });
 
 test("readPairedChatModelConfig reads surface=chat config and provisionPairedAirpCustomizations stores custom instruction", async () => {
