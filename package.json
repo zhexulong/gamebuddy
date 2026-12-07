@@ -537,6 +537,7 @@
     "test:host-test-substance": "node --test gates/data/check-host-test-substance.test.mjs",
     "test:test-fixture-authority": "node --test gates/data/check-test-fixture-authority.test.mjs",
     "test:test-await-deadlines": "node --test gates/data/check-test-await-deadlines.test.mjs",
+    "test:source-injection": "node --test tools/lib/source-injection.test.mjs",
     "test:stardew-nogame-runner": "node --test integrations/stardew/tests/GameBuddy.Stardew.NoGame.Tests/run-nogame-tests.test.mjs",
     "test:live-run-game-thread-cost": "node --test gates/data/check-live-run-game-thread-cost.test.mjs",
     "test:live-run-stalled-execution": "node --test gates/data/check-live-run-stalled-execution.test.mjs",
