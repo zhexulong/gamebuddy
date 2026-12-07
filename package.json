@@ -609,7 +609,7 @@
     "test:tool-corpus-suite": "node --test tools/run-tool-test-corpus.test.mjs",
     "test:tools-boundaries-ratchet": "node --test gates/arch/check-tools-boundaries.test.mjs",
     "test:tools-extras": "bun test tools/new-lane-worktree.test.mjs gates/product/check-contrast-tokens.test.mjs gates/arch/check-publint.test.mjs tools/stardew-soil-itm-canary-gate.test.mjs gates/product/audit-preset-macro-frequency.test.mjs tools/live-program.test.mjs tools/live-run/round-verdict.standstill.test.mjs tools/live-run/round-verdict.test.mjs",
-    "test:tools-lib": "bun test \"tools/lib/*.test.mjs\"",
+    "test:tools-lib": "bun test tools/lib",
     "test:unreported-catch": "node --test gates/arch/check-unreported-catch.test.mjs",
     "test:validator-clause-diagnostics": "node --test gates/product/check-validator-clause-diagnostics.test.mjs",
     "test:vendor-build-artifacts": "node --test gates/arch/check-vendor-build-artifacts.test.mjs",

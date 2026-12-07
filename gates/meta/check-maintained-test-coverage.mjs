@@ -179,7 +179,7 @@ export function globToRegExp(pattern) {
  * token is resolved against that directory first. Read as repository-relative, 47 of `dialogue-web`'s suites looked
  * like orphans while `dialogue-web/package.json` named every one of them.
  */
-export function tokenCoversFile(token, file, base = "") {
+export function tokenCoversFile(token, file, base = "", { directory = false } = {}) {
   const cleaned = token.replace(/^["'`]+|["'`;|&]+$/gu, "").replace(/^\.\//u, "");
   if (cleaned === "" || !COMMAND_PATH.test(cleaned)) return false;
   for (const candidate of base === "" || cleaned.startsWith(base) ? [cleaned] : [cleaned, `${base}${cleaned}`]) {
@@ -188,6 +188,11 @@ export function tokenCoversFile(token, file, base = "") {
       continue;
     }
     if (candidate === file) return true;
+    // A DIRECTORY token covers the files beneath it, but only where the caller says a directory is possible: a script's own
+    // command (`bun test tools/lib`) names a population that way, while the WORKFLOW text mentions directories as arguments
+    // and comments - measured: letting the workflow branch expand directories made 1,108 files look doubly claimed.
+    if (directory && candidate.includes("/") && !/\.[a-z]+$/u.test(candidate) && file.startsWith(`${candidate}/`))
+      return true;
   }
   return false;
 }
@@ -525,6 +530,8 @@ function claimNamedRunners({ population, invocations, reachable, entryText, clai
     const paths = commandPaths(invocation.command);
     if (paths.length === 0) continue;
     const base = invocation.package.directory === "." ? "" : `${invocation.package.directory}/`;
+    // A command that is EXACTLY a test-runner invocation of one directory names the population that directory holds.
+    const directoryPopulation = /^(?:bun test|node --test|vitest run)\s+(\S+)$/u.exec(invocation.command.trim());
     const runner = {
       id:
         reachable.get(key) ??
@@ -535,7 +542,10 @@ function claimNamedRunners({ population, invocations, reachable, entryText, clai
       reachable: reachable.has(key),
     };
     for (const { file } of population)
-      if (paths.some((token) => tokenCoversFile(token, file, base))) claim(file, runner);
+      if (directoryPopulation !== null && !/\.[a-z]+$/u.test(directoryPopulation[1])) {
+        const directory = directoryPopulation[1].replace(/^["'`]+|["'`]+$/gu, "").replace(/^\.\//u, "");
+        if (!directory.includes("*") && file.startsWith(`${directory}/`)) claim(file, runner);
+      } else if (paths.some((token) => tokenCoversFile(token, file, base))) claim(file, runner);
   }
   for (const { file } of population)
     if (commandPaths(entryText).some((token) => tokenCoversFile(token, file)))
@@ -641,7 +651,8 @@ export async function deriveMaintainedTestCoverage({ root = REPOSITORY_ROOT } = 
       continue;
     }
     const independent = (ids) => {
-      const scriptOf = (id) => (/^scripts\.(?:test|suite):/u.test(id) ? id.replace(/^scripts\.(?:test|suite):/u, "") : null);
+      const scriptOf = (id) =>
+        /^scripts\.(?:test|suite):/u.test(id) ? id.replace(/^scripts\.(?:test|suite):/u, "") : null;
       return ids.filter((id) => {
         const name = scriptOf(id);
         if (name === null) return true;

@@ -66,6 +66,30 @@ const COVERED_ROOT = {
   "dialogue-web/tests/covered.test.mjs": "import test from 'node:test';\ntest('x', () => {});\n",
 };
 
+test("a runner that names a DIRECTORY claims what the directory holds, and one that names a FILE claims only it", async () => {
+  // The directory form is what works through pnpm on Windows: a quoted glob reaches bun unexpanded, and bun then searches the
+  // whole tree, finds nothing and exits 1. So the runner names a directory - and the gate must read that as its population.
+  const byDirectory = await findingsFor({
+    "package.json": { name: "fixture", version: "0.0.0", scripts: { "test:lib": "bun test tools/lib" } },
+    ".github/workflows/ci.yml": "jobs:\n  gates:\n    steps:\n      - run: pnpm run test:lib\n",
+    "tools/lib/one.test.mjs": "import test from 'node:test';\n",
+    "tools/lib/two.test.mjs": "import test from 'node:test';\n",
+  });
+  assert.deepEqual(codesOf(byDirectory), [], "both files are claimed by the directory runner");
+  assert.deepEqual(byDirectory.population[0].runners, ["scripts.test:lib"]);
+
+  // The same shape naming a FILE claims that file alone: a sibling is an orphan, which is how a file/directory confusion
+  // would show up rather than as a silent green.
+  const byFile = await findingsFor({
+    "package.json": { name: "fixture", version: "0.0.0", scripts: { "test:one": "bun test tools/lib/one.test.mjs" } },
+    ".github/workflows/ci.yml": "jobs:\n  gates:\n    steps:\n      - run: pnpm run test:one\n",
+    "tools/lib/one.test.mjs": "import test from 'node:test';\n",
+    "tools/lib/two.test.mjs": "import test from 'node:test';\n",
+  });
+  assert.deepEqual(codesOf(byFile), ["test_file_orphan"]);
+  assert.match(byFile.findings[0].detail, /two\.test\.mjs/u);
+});
+
 test("a test file its script names and a workflow step invokes is covered, and nothing is reported", async () => {
   const reading = await findingsFor(COVERED_ROOT);
   assert.deepEqual(codesOf(reading), []);
