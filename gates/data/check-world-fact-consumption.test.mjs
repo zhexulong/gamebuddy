@@ -6,6 +6,10 @@ import { auditConsumption, hostMentions, modKinds } from "./check-world-fact-con
 /**
  * A FACT NOBODY READS IS A FEATURE THAT LOOKS FINISHED.
  *
+ * red-proof: history  MEASURED 2026-12-07 before `49360df2f` wired them up, the gate's own reading on this tree was
+ * `examined 6 fact kind(s) · consumed 4 · unconsumed 2`, naming `crop_field_ledger` and `noticed_critter`; after the wiring
+ * the same population reads `consumed 6 · unconsumed 0`. The cases below pin both directions without needing a live tree.
+ *
  * Measured 2026-12-07: `crop_field_ledger` (shipped in `3018bea5a`) and `noticed_critter` (shipped in `7dbd15c43`) were both
  * published by the Mod and named by no Host file. Two units reported "the Mod publishes it" as done, and both facts reached
  * the bridge and then nothing.

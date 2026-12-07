@@ -562,6 +562,16 @@ export const GATES_WITHOUT_FALSIFIER = Object.freeze([
       "is unreadable - the shape multiplayer-loop-cf5a22e4 printed",
   },
   {
+    gate: "check-world-fact-consumption.mjs",
+    reason:
+      "reads the Mod's own fact-kind declarations and two named Host files rather than a run, and prints one line " +
+      "(examined/consumed/unconsumed plus each unconsumed kind with its file and line) instead of a {gate, checks[]} report. " +
+      "Its falsifier is gates/data/check-world-fact-consumption.test.mjs (test:world-fact-consumption): a kind the Mod " +
+      "publishes and no Host file reads is red and named with both booleans, a kind that reaches fact-brief or event-pump " +
+      "is green, and an unreadable kind expression is printed with its file and line instead of quietly leaving the " +
+      "population - the shape measured on 2026-12-07, `consumed 4 · unconsumed 2`.",
+  },
+  {
     gate: "check-live-run-observe-bill.mjs",
     reason:
       "reads a FINISHED run's own artifacts - the Mod trace found through the SMAPI log directory its " +
