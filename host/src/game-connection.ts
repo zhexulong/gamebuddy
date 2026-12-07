@@ -157,7 +157,7 @@ export interface StardewBridgeConnection extends GameConnection {
   /** Mod-owned fresh snapshot observation; the tool refreshes before reading so
    * cached state can never present a world the Agent already left. `look` says WHICH observation - the census the tool
    * asks for, or the body sync the Host's pump asks for - and it defaults to the census every existing caller gets. */
-  readonly observe?: (look?: ObservationLook, asker?: string) => Promise<Snapshot>;
+  readonly observe?: (look?: ObservationLook) => Promise<Snapshot>;
   /** Mod-owned read-only Navigation discovery; never a game action. */
   readonly navigationRead?: (request: NavigationReadRequest) => Promise<NavigationReadResult>;
   /** Mod-owned read-only content-table query; static game data, never a game action. */

@@ -2635,11 +2635,6 @@ public sealed partial class ModEntry : Mod
                     // `b82c0ee2` answered 922 asks for 34 looks, and the reading could not say how many of the 922 were
                     // the cheap kind the light path exists to serve.
                     dispatchSpan?.SetTag("light", ObserveRequestsABodySync(inbound.Json) ? "true" : "false");
-                    // WHO ASKED, on the same span: the bill has to name a payer, and MEASURED 2026-12-07 (`6fac3d76`) a run
-                    // bought 760 censuses from six possible callers with nothing in the trace to say which one.
-                    string? asker = ObserveAsker(inbound.Json);
-                    if (asker is not null)
-                        dispatchSpan?.SetTag("asker", asker);
                     this.MonitorNativeChatIngress("navigation_observe_dequeued");
                 }
                 if (requestType == "observe_scene_request")
@@ -3040,32 +3035,19 @@ public sealed partial class ModEntry : Mod
     /// writes `light` only when true, so an absent member IS a full census and must read as `false` rather than as unknown.
     /// A frame this cannot parse answers false, and the handler that follows reports the parse failure it always did.
     /// </remarks>
-    private static bool ObserveRequestsABodySync(string json) => ObserveFrameMember(json, "light") == "true";
-
-    /// <summary>Which caller asked, as the frame itself says: null when the frame carries no name.</summary>
-    private static string? ObserveAsker(string json) => ObserveFrameMember(json, "asker");
-
-    /// <summary>One optional payload member of an observe frame, read before the handler parses anything.</summary>
-    private static string? ObserveFrameMember(string json, string member)
+    private static bool ObserveRequestsABodySync(string json)
     {
         try
         {
             using System.Text.Json.JsonDocument document = System.Text.Json.JsonDocument.Parse(json);
-            if (!document.RootElement.TryGetProperty("payload", out System.Text.Json.JsonElement payload)
-                || payload.ValueKind != System.Text.Json.JsonValueKind.Object
-                || !payload.TryGetProperty(member, out System.Text.Json.JsonElement value))
-                return null;
-            return value.ValueKind switch
-            {
-                System.Text.Json.JsonValueKind.True => "true",
-                System.Text.Json.JsonValueKind.False => "false",
-                System.Text.Json.JsonValueKind.String => value.GetString(),
-                _ => null,
-            };
+            return document.RootElement.TryGetProperty("payload", out System.Text.Json.JsonElement payload)
+                && payload.ValueKind == System.Text.Json.JsonValueKind.Object
+                && payload.TryGetProperty("light", out System.Text.Json.JsonElement light)
+                && light.ValueKind == System.Text.Json.JsonValueKind.True;
         }
         catch (System.Text.Json.JsonException)
         {
-            return null;
+            return false;
         }
     }
 

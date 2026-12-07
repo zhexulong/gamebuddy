@@ -2824,7 +2824,7 @@ export function createGameCompanionLoop(input: GameCompanionLoopInput): Companio
   loop.pump.attachEnvironmentFactsRecord(input.environmentFactsRecord);
   loop.pump.attachWorldStateRefresh(
     Object.freeze({
-      observe: (look, asker) => {
+      observe: (look) => {
         const observe = (input.connection as StardewBridgeConnection).observe;
         // The round trip of the refresh the pump asks for when the reading it holds has gone stale: this is exactly the
         // wait the product had no name for (a 34-minute run saw five snapshots and 64 stalled polls).
@@ -2834,7 +2834,7 @@ export function createGameCompanionLoop(input: GameCompanionLoopInput): Companio
         return tracedStep(input.runTrace, RUN_SPAN_NAMES.snapshotObserve, { surface: "game" }, () =>
           observe === undefined
             ? Promise.reject(new Error("world_state_observation_route_unavailable"))
-            : observe.call(input.connection, look, asker),
+            : observe.call(input.connection, look),
         );
       },
       publish: (fact) => input.publish(fact),
@@ -3087,7 +3087,8 @@ export function createHostGameRuntimeMaterializer(
         // generations; this is the exact Pi turn lifecycle surface.
         loop.attachTurnObserver(
           Object.freeze({
-            beginPlayerBatch: (batchId: string) => host.beginPlayerBatch(batchId),
+            beginPlayerBatch: (sourceEventId: string, batchId: string | undefined) =>
+              host.beginPlayerBatch(sourceEventId, batchId),
             endBatch: (batchId: string | undefined) => host.endBatch(batchId),
           }),
         );
