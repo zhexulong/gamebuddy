@@ -3,7 +3,7 @@
     "project": "GameBuddy.Stardew.Core.csproj",
     "solution": "../../GameBuddy.sln",
     "mutate": [
-      "src/Core/BuildingContact.cs"
+      "BuildingContact.cs"
     ],
     "test-projects": [
       "tests/GameBuddy.Stardew.Core.Tests/GameBuddy.Stardew.Core.Tests.csproj"

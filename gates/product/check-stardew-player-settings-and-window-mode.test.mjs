@@ -163,13 +163,11 @@ test("red proof: hand-copying the vocabulary into the Host contract fails by nam
   const findings = findingsAfter(
     "host-redeclare",
     "host/src/game-browser-contract/index.ts",
-    'export { STARDEW_PLAYER_WINDOW_MODES, type StardewPlayerWindowMode };',
+    "export { STARDEW_PLAYER_WINDOW_MODES, type StardewPlayerWindowMode };",
     'export const STARDEW_PLAYER_WINDOW_MODES = ["background", "visible"] as const;\nexport type StardewPlayerWindowMode = "background" | "visible";',
   );
   assert.ok(
-    findings.includes(
-      "window_mode_redeclared:host/src/game-browser-contract/index.ts",
-    ),
+    findings.includes("window_mode_redeclared:host/src/game-browser-contract/index.ts"),
     `expected redeclaration finding, got: ${findings.join(", ")}`,
   );
 });
@@ -256,8 +254,8 @@ test("red proof: copy that promises a live change beside a next-load field fails
   const findings = findingsAfter(
     "copy-live",
     "dialogue-web/src/i18n.ts",
-    '    "How her own game window behaves. A change takes effect the next time the world loads.",',
-    '    "How her own game window behaves. A change lands within seconds, even while the game is running.",',
+    '  gameSettingsWindowModeHint: "How her own game window behaves. A change takes effect the next time the world loads.",',
+    '  gameSettingsWindowModeHint: "How her own game window behaves. A change lands within seconds, even while the game is running.",',
   );
   assert.ok(
     findings.includes("window_mode_copy_promises_a_live_change"),
