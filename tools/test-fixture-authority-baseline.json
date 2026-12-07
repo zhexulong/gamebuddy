@@ -3,21 +3,11 @@
   "dated": "2026-12-07",
   "note": "Test files that hand-build a domain value their producer owns, or stub a collaborator instead of a boundary, measured at this commit. A record of debt, not an acceptance of it: delete an entry by routing the case through the producer, never by recording more.",
   "reasons": {
-    "test_hand_built_standing_coordinate": "the case hand-picks a standing tile instead of asking the placement helper where the companion stands; rewriting it means calling that helper, which is the file owner's change",
+    "test_hand_built_standing_coordinate": "the case stands a body at a coordinate it picked instead of asking where a finished walk stops; rewriting it means calling that helper, which is the file owner's change",
     "test_hand_built_wire_value": "the case spells a wire value field by field instead of going through its producer; rewriting it means finding the producer, which is the file owner's change",
     "test_stubbed_internal_collaborator": "the case stubs a module under test's own collaborator rather than an external boundary, so it asserts the stub's contract; the seam it was written for needs a real boundary to be exercised"
   },
   "recorded": [
-    "test_hand_built_standing_coordinate::integrations/stardew/tests/GameBuddy.Stardew.Integration.Tests/AnimalBuildingPorchRouteTests.cs::Point",
-    "test_hand_built_standing_coordinate::integrations/stardew/tests/GameBuddy.Stardew.Integration.Tests/AnimalBuildingSiteGroundTests.cs::Vector2",
-    "test_hand_built_standing_coordinate::integrations/stardew/tests/GameBuddy.Stardew.Integration.Tests/CharacterBlockedWalkTests.cs::Vector2",
-    "test_hand_built_standing_coordinate::integrations/stardew/tests/GameBuddy.Stardew.Integration.Tests/FixtureGroundTests.cs::Point",
-    "test_hand_built_standing_coordinate::integrations/stardew/tests/GameBuddy.Stardew.Integration.Tests/FixtureGroundTests.cs::Vector2",
-    "test_hand_built_standing_coordinate::integrations/stardew/tests/GameBuddy.Stardew.Integration.Tests/LevelUpMilestoneChoiceTests.cs::Point",
-    "test_hand_built_standing_coordinate::integrations/stardew/tests/GameBuddy.Stardew.Integration.Tests/MagnetStandingOriginCensusTests.cs::Vector2",
-    "test_hand_built_standing_coordinate::integrations/stardew/tests/GameBuddy.Stardew.Integration.Tests/PlaySessionFixturePlacementTests.cs::Point",
-    "test_hand_built_standing_coordinate::integrations/stardew/tests/GameBuddy.Stardew.Integration.Tests/PlaySessionPropFamiliesTests.cs::Vector2",
-    "test_hand_built_standing_coordinate::integrations/stardew/tests/GameBuddy.Stardew.Integration.Tests/ReachabilityProbeTests.cs::Point",
     "test_hand_built_wire_value::integrations/stardew/tests/GameBuddy.Stardew.Core.Tests/BodyProgramExecutionOriginTests.cs::ActionProgramCandidate",
     "test_hand_built_wire_value::integrations/stardew/tests/GameBuddy.Stardew.Core.Tests/BodyProgramJournalCeilingTests.cs::ActionProgramCandidate",
     "test_hand_built_wire_value::integrations/stardew/tests/GameBuddy.Stardew.Core.Tests/BodyProgramJournalTransitionBudgetTests.cs::ActionProgramCandidate",

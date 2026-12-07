@@ -1,5 +1,9 @@
-// red-proof: fixture  a C# case writing `new Vector2(47, 12)` -> `test_hand_built_standing_coordinate`; the same file
-//   asking `TileStopWindow.Centre(...)` -> clean, because the placement helper is the authority.
+// red-proof: fixture  a C# case standing a body at a tile it picked (`var tile = new Vector2(47, 12);
+//   actor.position.Set(new Vector2(tile.X * 64 + 8, tile.Y * 64))`) -> `test_hand_built_standing_coordinate`, while the
+//   same tile handed to `TileStopWindow.Centre(...)` is cleared and counted as a placement-helper argument.
+// red-proof: fixture  a `(skill, level)` pair seeded into `Farmer.newLevels` -> not a coordinate: cleared by the reader it
+//   feeds, in a file that also calls the placement helper.
+// red-proof: fixture  a world model beside a placement-helper call -> every literal is still judged on its own.
 // red-proof: fixture  a C# case constructing `new BridgeExecutionRequest(...)` -> `test_hand_built_wire_value`.
 // red-proof: fixture  a Host case calling `mock.module("./composition.js", …)` -> `test_stubbed_internal_collaborator`,
 //   while `mock.module("node:fs/promises", …)` stays clean; a root with no test file exits 2.
@@ -10,9 +14,8 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import process from "node:process";
 import test from "node:test";
-
-import { auditTestFixtureAuthority, evaluateTestFixtureAuthority } from "./check-test-fixture-authority.mjs";
 import { repositoryRoot } from "../../tools/lib/repository-root.mjs";
+import { auditTestFixtureAuthority, evaluateTestFixtureAuthority } from "./check-test-fixture-authority.mjs";
 
 const REPOSITORY_ROOT = repositoryRoot(import.meta.url);
 const GATE = join(REPOSITORY_ROOT, "gates", "data", "check-test-fixture-authority.mjs");
@@ -47,6 +50,7 @@ function runGate(root, ...flags) {
   const result = spawnSync(process.execPath, [GATE, "--root", root, "--json", ...flags], { encoding: "utf8" });
   return {
     status: result.status,
+    stdout: String(result.stdout),
     report: JSON.parse(String(result.stdout).trim().split("\n").at(-1)),
     stderr: String(result.stderr),
   };
@@ -54,6 +58,9 @@ function runGate(root, ...flags) {
 
 /** The codes a reading reported, in order. */
 const codesOf = (reading) => reading.findings.map((finding) => finding.code);
+
+/** The reasons the cleared coordinates were cleared for, in source order. */
+const clearedReasons = (reading) => reading.cleared.map((entry) => entry.reason);
 
 /** One C# test class with the given case body. */
 const csharpCase = (body) =>
@@ -76,46 +83,137 @@ const csharpCase = (body) =>
     "",
   ].join("\n");
 
-test("a hand-picked standing tile is red, and the same file asking the placement helper is clean", () => {
-  const handPicked = readingFor({
+test("a coordinate the case never shows a producer for is red", () =>
+  readingFor({
     "integrations/stardew/tests/Suite/FixtureTests.cs": csharpCase("var tile = new Vector2(47, 12);"),
-  });
-  return handPicked.then((reading) => {
+  }).then((reading) => {
     assert.deepEqual(codesOf(reading), ["test_hand_built_standing_coordinate"]);
     assert.match(reading.findings[0].detail, /new Vector2\(47, 12\)/u);
     assert.equal(reading.csharpFiles.length, 1);
-  });
-});
+  }));
 
 test("a coordinate computed from a fixture value is not a hand-picked tile", () =>
   readingFor({
     "integrations/stardew/tests/Suite/FixtureTests.cs": csharpCase("var tile = new Vector2(tileX, tileY);"),
   }).then((reading) => assert.deepEqual(codesOf(reading), [])));
 
-test("the placement helper is the authority, so a file that calls it is not hand-picking tiles", () =>
-  readingFor({
-    "integrations/stardew/tests/Suite/FixtureTests.cs": csharpCase(
-      "var centre = TileStopWindow.Centre(47, 12);\nvar tile = new Vector2(47, 12);",
-    ),
-  }).then((reading) => assert.deepEqual(codesOf(reading), [])));
-
-// The escape above is a WHOLE-FILE switch: one call clears every coordinate in the file. Two lanes reported the
-// consequence (one call clearing fourteen coordinates nobody converted), so the gate must SAY how much it covered - "no
-// findings" would otherwise read as "no literals" when it means "not judged".
-test("the placement-helper escape is measured: it reports the files and coordinates it clears", async () => {
-  const reading = await readingFor({
+// THE RULE THIS FILE WAS REWRITTEN FOR. The case that stands a body at a tile it picked is the defect; the case that asks
+// the placement helper where the body stops is the authority, and the helper clears ITS OWN argument - measured per
+// literal, so a second coordinate beside it is still read.
+test("a body stood at a tile the case picked is red, and the same tile through the helper is cleared and counted", async () => {
+  const picked = await readingFor({
     "integrations/stardew/tests/Suite/FixtureTests.cs": csharpCase(
       [
-        "var centre = TileStopWindow.Centre(4, 5);",
-        "var other = new Vector2(9, 9);",
-        "var third = new Vector2(2, 2);",
+        "Farmer actor = CreateActor(1001);",
+        "var tile = new Vector2(47, 12);",
+        "actor.position.Set(new Vector2(tile.X * 64 + 8, tile.Y * 64));",
       ].join("\n"),
     ),
   });
+  assert.deepEqual(
+    codesOf(picked),
+    ["test_hand_built_standing_coordinate"],
+    "the tile becomes the body's position, so the case is standing a body at a coordinate it invented",
+  );
+  assert.match(picked.findings[0].detail, /the body's position \(actor\.position\.Set\)/u);
+  assert.match(picked.findings[0].detail, /TileStopWindow\.Centre/u);
 
-  assert.deepEqual(codesOf(reading), [], "the helper call clears the file, which is the rule");
-  assert.equal(reading.helperClearedFiles, 1, "one file was covered by the escape");
-  assert.equal(reading.helperClearedCoordinates, 2, "two hand-picked coordinates sit behind that one call");
+  const throughTheHelper = await readingFor({
+    "integrations/stardew/tests/Suite/FixtureTests.cs": csharpCase(
+      [
+        "Farmer actor = CreateActor(1001);",
+        "var tile = new Vector2(47, 12);",
+        "MoveStandingPixelTo(actor, TileStopWindow.Centre(tile));",
+      ].join("\n"),
+    ),
+  });
+  assert.deepEqual(
+    codesOf(throughTheHelper),
+    [],
+    "the helper produces the pixel, so the tile is the authority's argument",
+  );
+  assert.equal(throughTheHelper.helperArguments, 1, "the escape that remains is per literal, and it is counted");
+  assert.deepEqual(clearedReasons(throughTheHelper), ["argument of TileStopWindow.Centre"]);
+});
+
+// The `(skill, level)` pair a level-up is: `Farmer.newLevels` holds `Point`s whose two numbers are NOT a coordinate, so a
+// whole-file rule could not tell it from a standing tile. Its own reader says so, in a file that also calls the helper -
+// which is what makes this a per-literal judgement rather than a file switch.
+test("a Farmer.newLevels pair is cleared by the reader it feeds, in a file that also calls the helper", async () => {
+  const reading = await readingFor({
+    "integrations/stardew/tests/Suite/FixtureTests.cs": csharpCase(
+      [
+        "var centre = TileStopWindow.Centre(new Vector2(4, 5));",
+        "Farmer actor = CreateActor(1001);",
+        "SeedPendingLevelUps(actor, new Point(4, 5));",
+      ].join("\n"),
+    ),
+  });
+  assert.deepEqual(
+    codesOf(reading),
+    [],
+    "a pair is not a body's position, and the placement helper does not decide that",
+  );
+  assert.equal(reading.helperArguments, 1, "only the helper's own argument is the helper's escape");
+  assert.deepEqual(
+    clearedReasons(reading),
+    ["argument of TileStopWindow.Centre", "argument of SeedPendingLevelUps"],
+    "the helper argument is cleared by the helper and the pair by its own reader - never by the file's contents",
+  );
+});
+
+// The measured regression: `source.includes("TileStopWindow.Centre")` cleared fourteen coordinates nobody converted, so
+// "no findings" read as "no literals" when it meant "not judged". Each literal below is judged on its own, and an
+// operator can print every clearance beside its reason.
+test("a world model beside a placement-helper call is still judged literal by literal, and each clearance is printed", async () => {
+  const root = rootWith({
+    "integrations/stardew/tests/Suite/Suite.csproj": CSHARP_PROJECT,
+    "integrations/stardew/tests/Suite/FixtureTests.cs": [
+      "using Microsoft.Xna.Framework;",
+      "using Xunit;",
+      "",
+      "namespace GameBuddy.Stardew.Tests;",
+      "",
+      "public sealed class FixtureTests",
+      "{",
+      "    private static bool Room(Point tile) => tile == new Point(3, 3);",
+      "",
+      "    [Fact]",
+      "    public void OneCase()",
+      "    {",
+      "        var centre = TileStopWindow.Centre(new Vector2(4, 5));",
+      "        var stray = new Vector2(9, 9);",
+      "    }",
+      "}",
+      "",
+    ].join("\n"),
+  });
+  try {
+    const reading = await auditTestFixtureAuthority({ root });
+    assert.equal(reading.standingTilesJudged, 3, "three coordinate literals, and every one of them is read");
+    assert.deepEqual(
+      codesOf(reading),
+      ["test_hand_built_standing_coordinate"],
+      "the helper call clears its argument only",
+    );
+    assert.match(reading.findings[0].detail, /new Vector2\(9, 9\)/u);
+    assert.equal(reading.helperArguments, 1, "one literal is the helper's own argument");
+    assert.deepEqual(
+      clearedReasons(reading),
+      ["compared in a world predicate", "argument of TileStopWindow.Centre"],
+      "the world model is cleared for its own reason, and the reason is printed beside the helper's",
+    );
+
+    const printed = runGate(root, "--cleared").stdout;
+    assert.match(
+      printed,
+      /FixtureTests\.cs: new Point\(3, 3\) -> compared in a world predicate/u,
+      "a clearance says why",
+    );
+    assert.match(printed, /new Vector2\(4, 5\) -> argument of TileStopWindow\.Centre/u);
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
 });
 
 test("a wire value built field by field is red", () =>
