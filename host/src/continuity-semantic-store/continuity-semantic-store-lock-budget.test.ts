@@ -27,6 +27,19 @@ const bootstrap: ProductionBootstrapInput = {
   authorityRootIdentity: "a".repeat(64),
 };
 const holderBindingDigest = "b".repeat(64);
+/** The budget a child process gets to answer before the fact it owes is reported missing. */
+const CHILD_FACT_DEADLINE_MS = 20_000;
+
+/** Race a listener promise against that budget: a child that never answers fails as `<fact>_timeout` instead of hanging. */
+function childFactWithinDeadline<T>(pending: Promise<T>, factName: string): Promise<T> {
+  return Promise.race([
+    pending,
+    new Promise<never>((_resolvePromise, rejectPromise) => {
+      setTimeout(() => rejectPromise(new Error(`${factName}_timeout`)), CHILD_FACT_DEADLINE_MS).unref();
+    }),
+  ]);
+}
+
 const DATABASE = "gamebuddy-continuity-v1.sqlite";
 const BEGINS_TRANSACTION = /^\s*BEGIN\b/iu;
 /**
@@ -928,7 +941,10 @@ test("pure reads answer while a writer holds the lock, so no read waits out the 
     // Awaited rather than settled from inside the writer's own exit listener: the assertions below then belong to the
     // case's body, so a failed one is reported as this case's reading instead of arriving as a promise rejection the
     // `catch (error) { finish(error) }` this replaces had to hand off through the teardown closure.
-    await new Promise<void>((resolveExited) => writer.once("exit", () => resolveExited()));
+    await childFactWithinDeadline(
+      new Promise<void>((resolveExited) => writer.once("exit", () => resolveExited())),
+      "writer_exit",
+    );
     const budget = subject.control.configuration().busyTimeoutMs;
     assert.deepEqual(
       failures,
@@ -1707,7 +1723,10 @@ test("the configured budget is in force before every statement of the open path"
     stdio: ["ignore", "pipe", "inherit"],
   });
   try {
-    await new Promise<void>((resolveHeld) => holder.stdout.once("data", () => resolveHeld()));
+    await childFactWithinDeadline(
+      new Promise<void>((resolveHeld) => holder.stdout.once("data", () => resolveHeld())),
+      "holder_ready",
+    );
     const started = performance.now();
     let opened = false;
     let refusal = "";

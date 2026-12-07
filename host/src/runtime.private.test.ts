@@ -26,6 +26,7 @@ import type { KnowledgeBundle } from "./knowledge.js";
 import { LocalStardewBridgeClient } from "./local-stardew-bridge.js";
 import { bindWindowsStaleLockReclaimer } from "./path-lock.js";
 import type { ActionRegistration, ExecutionReceipt, Scope, Snapshot } from "./protocol.js";
+import { OBSERVATION_LOOK } from "./protocol.js";
 import { actionRegistryRevision, type CompanionRunManifest } from "./run-manifest.js";
 import {
   companionStatusTool,
@@ -714,7 +715,7 @@ test("a Game runtime registers no environment-facts provider: the facts reach th
         //    of the turn the model reads, composed by the same function, over the world the Mod actually served.
         const observe = mod.connection.observe;
         assert.ok(observe !== undefined, "the fixture bridge answers an observation request");
-        const world = await observe.call(mod.connection);
+        const world = await observe.call(mod.connection, OBSERVATION_LOOK.full, "model");
         const brief = composeFactBrief({
           inputs: [],
           snapshot: Object.freeze({

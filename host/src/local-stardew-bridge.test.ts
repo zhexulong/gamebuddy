@@ -4,6 +4,7 @@ import test from "node:test";
 
 import { LocalStardewBridgeClient, normalizeDisconnectReasonCode } from "./local-stardew-bridge.js";
 import type { BridgeMessage, Scope } from "./protocol.js";
+import { OBSERVATION_LOOK } from "./protocol.js";
 import { STARDEW_GAME_INTEGRATION_ADAPTER } from "./stardew-game-integration-adapter.js";
 
 const testAdapter = STARDEW_GAME_INTEGRATION_ADAPTER;
@@ -642,7 +643,7 @@ test("local Stardew bridge advances the admitted snapshot revision on an unsolic
   );
   try {
     const client = await LocalStardewBridgeClient.connect(scope, pipeName, token, testAdapter);
-    await client.observe();
+    await client.observe(OBSERVATION_LOOK.full, "model");
     assert.equal(client.state.snapshot?.revision, 7);
     // Driving a native action yields an unsolicited terminal receipt with a
     // fresh Mod revision; the admitted snapshot revision must advance so a
@@ -661,7 +662,7 @@ test("local Stardew bridge advances the admitted snapshot revision on an unsolic
     // A fresh solicited observe at the placeholder revision carries the real
     // post-action world (BusStop); it must replace the stale placeholder
     // fields so the Agent never sees the pre-action location again.
-    const fresh = await client.observe();
+    const fresh = await client.observe(OBSERVATION_LOOK.full, "model");
     assert.equal(fresh.revision, 9);
     assert.equal(client.state.snapshot?.revision, 9);
     assert.equal(client.state.snapshot?.location, "BusStop");
@@ -761,9 +762,9 @@ test("local Stardew bridge admits a repeat solicited snapshot at the same revisi
   );
   try {
     const client = await LocalStardewBridgeClient.connect(scope, pipeName, token, testAdapter);
-    const first = await client.observe();
+    const first = await client.observe(OBSERVATION_LOOK.full, "model");
     assert.deepEqual(first.tile, { x: 0, y: 0 });
-    const second = await client.observe();
+    const second = await client.observe(OBSERVATION_LOOK.full, "model");
     assert.deepEqual(
       second.tile,
       { x: 5, y: 9 },
@@ -855,7 +856,7 @@ test("local Stardew bridge refuses a solicited snapshot whose catalogRevision wa
   );
   try {
     const client = await LocalStardewBridgeClient.connect(scope, pipeName, token, testAdapter);
-    await assert.rejects(client.observe(), /observe_snapshot_not_admitted/);
+    await assert.rejects(client.observe(OBSERVATION_LOOK.full, "model"), /observe_snapshot_not_admitted/);
     // The stale payload was never admitted and never surfaced, so the bridge stays usable.
     assert.equal(client.state.snapshot, null);
     assert.equal(client.state.connected, true);
@@ -1846,7 +1847,7 @@ test("local Stardew bridge authenticates and observes Mod-declared capabilities"
     const client = await LocalStardewBridgeClient.connect(scope, pipeName, token, testAdapter);
     assert.equal(client.state.authenticated, true);
     assert.deepEqual(client.state.capabilities, ["move_to_tile"]);
-    const snapshot = await client.observe();
+    const snapshot = await client.observe(OBSERVATION_LOOK.full, "model");
     assert.equal(snapshot.revision, 7);
     assert.deepEqual(snapshot.tile, { x: 4, y: 8 });
     client.close();
@@ -3279,7 +3280,7 @@ test("a pending observe rejects through the normal close path when a fact listen
     // The admitted snapshot would satisfy the pending observe, but the thrown
     // listener rejects it through the standard close cleanup instead of
     // resolving it or leaking it to the bridge_response_timeout.
-    const observe = client.observe();
+    const observe = client.observe(OBSERVATION_LOOK.full, "model");
     await assert.rejects(observe, /bridge_disconnected:fact_listener_failed/);
     // The close that rejects it names the fact that was in flight too, so "the observe failed" and "why the observe
     // failed" are one reading rather than two.
