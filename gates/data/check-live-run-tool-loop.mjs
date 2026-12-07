@@ -138,6 +138,7 @@ export function readToolLoop(runDir) {
                 "refused once and stopped nothing"
               : "one blocker, read that many times"),
     }),
+    spreadRefusalCheck(receipts),
     planRefusalCheck(planRefusalCount()),
     planReadingCheck(planRefusalCount()),
     litterRouteCheck(
@@ -472,6 +473,54 @@ export function seedStillInHandCheck(reports) {
     detail:
       "the day ended with seed in the bag and tilled ground nobody planted; the plan that addressed the sowing stopped " +
       "before the ground did, and nothing re-read the field",
+  });
+}
+
+/**
+ * ONE REFUSAL, SPREAD OVER SEVERAL PLANS.
+ *
+ * <p>
+ * MEASURED `multiplayer-loop-a998908a`: `move_to_tile:native_path_ended` was refused nine times across nine requests and
+ * `cut_weeds:insufficient_stamina` seven times across seven. The per-plan bail-out (`plan-bailout.ts`, ceiling two, nothing
+ * proved in between) never fires on that shape - each plan was refused once and then ended - so a whole day can spend a
+ * third of its dispatches on one blocker and no gate says so.
+ * </p>
+ *
+ * <p>
+ * THE THRESHOLD IS THE SAME CEILING the per-plan check uses, because the question is the same one asked of a different
+ * population: five attempts at one cause is where a reader may still call it "trying a few ways in", and past that it is
+ * the day repeating itself. The population is bounded to streaks where the refusals outnumber the plans by less than
+ * two - i.e. essentially one refusal per plan - so a single plan grinding through its own four attempts is left to the
+ * per-plan check rather than reported twice.
+ * </p>
+ */
+export function spreadRefusalCheck(receipts) {
+  const id = "one_refusal_spread_over_several_plans_is_named";
+  if (receipts === null)
+    return Object.freeze({ id, status: "not_measured", reading: "no receipts", detail: "no timeline to read" });
+  const worst = longestRepeatStreak(receipts);
+  const requests = worst.requests ?? 0;
+  if (worst.length < REPEAT_CEILING)
+    return Object.freeze({
+      id,
+      status: "passed",
+      reading: `worst streak ${String(worst.length)} · ceiling ${String(REPEAT_CEILING)}`,
+      detail: "no cause was refused the ceiling's worth of times",
+    });
+  if (requests < REPEAT_CEILING)
+    return Object.freeze({
+      id,
+      status: "passed",
+      reading: `${String(worst.actionId)}:${String(worst.reasonCode)} x${String(worst.length)} in ${String(requests)} request(s)`,
+      detail: "the refusals came from one or two plans, which the per-plan bail-out already covers",
+    });
+  return Object.freeze({
+    id,
+    status: "failed",
+    reading: `${String(worst.actionId)}:${String(worst.reasonCode)} x${String(worst.length)} across ${String(requests)} request(s)`,
+    detail:
+      "each plan was refused once and stopped nothing, so no per-plan ceiling can see this: the day kept handing her the " +
+      "same blocker instead of noticing it",
   });
 }
 

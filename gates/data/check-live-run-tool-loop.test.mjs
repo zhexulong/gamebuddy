@@ -17,6 +17,7 @@ import {
   readDayReports,
   readToolLoop,
   seedStillInHandCheck,
+  spreadRefusalCheck,
 } from "./check-live-run-tool-loop.mjs";
 
 const receipt = (actionId, state, reasonCode = null) => ({ actionId, state, reasonCode, atMs: 0 });
@@ -400,4 +401,25 @@ test("a refusal repeated across requests is told apart from one plan reading the
   assert.equal(longestRepeatStreak(spread).requests, 6, "six requests carried six refusals");
   assert.equal(longestRepeatStreak(onePlan).requests, 1, "one request carried all six");
   assert.equal(longestRepeatStreak(spread).length, 6);
+});
+
+test("one refusal spread over several plans is named, and a single plan grinding is left to the per-plan check", () => {
+  // MEASURED multiplayer-loop-a998908a: move_to_tile:native_path_ended x9 across 9 requests - each plan refused once, so
+  // the per-plan bail-out (ceiling two inside one plan) never fires and a day can spend a third of its dispatches on it.
+  const receipt = (index) => ({
+    actionId: "move_to_tile",
+    state: "rejected",
+    reasonCode: "native_path_ended",
+    detail: null,
+    requestId: `request_${String(index)}`,
+    atMs: index,
+  });
+  const spread = Array.from({ length: 5 }, (_, index) => receipt(index));
+  const onePlan = spread.map((row) => ({ ...row, requestId: "request_one" }));
+  const short = spread.slice(0, 3);
+  assert.equal(spreadRefusalCheck(spread).status, "failed");
+  assert.match(spreadRefusalCheck(spread).reading, /x5 across 5 request\(s\)/u);
+  assert.equal(spreadRefusalCheck(onePlan).status, "passed", "one plan carrying them all is the per-plan check's job");
+  assert.equal(spreadRefusalCheck(short).status, "passed", "under the ceiling a reader may still call it trying a few ways");
+  assert.equal(spreadRefusalCheck(null).status, "not_measured");
 });
