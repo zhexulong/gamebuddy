@@ -144,7 +144,6 @@ jobs:
       # same question of the commit just made. Invoked by path rather than through a
       # `check:` script because `package.json` is being edited by another lane here.
       - run: node host/scripts/check-staged-test-typecheck.mjs --rev HEAD~1
-      - run: node --test host/scripts/check-staged-test-typecheck.test.mjs
       # Both read Host sources through the workspace's own TypeScript compiler
       # (host/scripts/production-artifact.mjs), so they need this job's install and belong here
       # rather than in the install-free `gates` job. Neither ran anywhere before the CI coverage gate.
@@ -265,13 +264,11 @@ jobs:
       # `./protocol.js` and `./wire-declaration.test-support.js`, which are the ESM specifiers the COMPILED tree
       # resolves, and Bun maps them onto the `.ts` sources. `node --test --experimental-strip-types` does not, which is
       # why the scripts were green-in-name-only for as long as they were.
-      - run: pnpm test:stardew-wire-agreement
       # THE PROBE'S STEPS ARE JUDGED BY THE DISPATCH VALIDATOR ITSELF, and this test is the only thing that asks: it
       # imports `host/src/protocol.ts`, so it runs under Bun (that file imports its siblings as `.js` specifiers) and
       # therefore sat in no `node --test` script at all - measured 2026-12-07: `bun test` on it is 5/5 while nothing in
       # CI ever invoked it.
       - run: pnpm test:stardew-player-probe-driver
-      - run: pnpm test:stardew-snapshot-loopback
       # The composed runtime's launch contract: the environment block the launcher hands the Host child
       # (including the embedded-runtime declaration the background historian is gated on) and the session
       # entry it publishes. This one file has no `test:` script of its own, so the aggregate corpus step
@@ -510,6 +507,10 @@ jobs:
         # runner, which is the same reasoning the `host` job's step timeouts carry. This job has no
         # `timeout-minutes`, so the step is the tighter limit.
         timeout-minutes: 20
+      - name: the package suites whose scripts nothing invoked
+        run: |
+          pnpm run test:game-action-program
+          pnpm run test:stardew-nogame
         run: pnpm check:csharp-compile
       # THE SUITE STEPS BELOW CARRY `!cancelled()`, and that is not decoration. Every step in this
       # job can fail ahead of them - the install, the restore, the compile gate just above - and a

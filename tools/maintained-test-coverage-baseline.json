@@ -35,20 +35,6 @@
     "test_file_orphan::tools/lib/run-liveness.test.mjs",
     "test_file_orphan::tools/lib/stardew-paired-channel-smoke.test.mjs",
     "test_file_orphan::tools/lib/task-purpose-seed-supply.test.mjs",
-    "test_file_orphan::tools/lib/tool-timing.test.mjs",
-    "test_file_runner_ambiguous::host/scripts/check-staged-test-typecheck.test.mjs::workflow-step,host-script-suite",
-    "test_file_runner_ambiguous::host/src/affordance-action-agreement.test.ts::scripts.test:stardew-wire-agreement,host-suite",
-    "test_file_runner_ambiguous::host/src/declaration-agreement.test.ts::scripts.test:stardew-wire-agreement,host-suite",
-    "test_file_runner_ambiguous::host/src/protocol-catalog-agreement.test.ts::scripts.test:stardew-wire-agreement,host-suite",
-    "test_file_runner_ambiguous::host/src/protocol-target-facts-domain.test.ts::scripts.test:stardew-wire-agreement,host-suite",
-    "test_file_runner_ambiguous::host/src/schema-contract.test.ts::scripts.test:stardew-wire-agreement,host-suite",
-    "test_file_runner_ambiguous::host/src/snapshot-loopback.test.ts::scripts.test:stardew-snapshot-loopback,host-suite",
-    "test_file_runner_ambiguous::host/src/stardew-observation-budget-reachability.test.ts::scripts.test:stardew-wire-agreement,host-suite",
-    "test_file_runner_unreachable::integrations/stardew/tests/GameBuddy.Stardew.NoGame.Tests/run-nogame-tests.test.mjs::scripts.test:stardew-nogame-runner",
-    "test_file_runner_unreachable::packages/game-action-program/tests/descriptors.test.mjs::packages/game-action-program:test",
-    "test_file_runner_unreachable::packages/game-action-program/tests/mod-projection.test.mjs::packages/game-action-program:test",
-    "test_file_runner_unreachable::packages/game-action-program/tests/model.test.mjs::packages/game-action-program:test",
-    "test_file_runner_unreachable::packages/game-action-program/tests/schema-contract.test.mjs::packages/game-action-program:test",
-    "test_file_runner_unreachable::packages/game-action-program/tests/verifier.test.mjs::packages/game-action-program:test"
+    "test_file_orphan::tools/lib/tool-timing.test.mjs"
   ]
 }

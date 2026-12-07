@@ -351,3 +351,5 @@ TileTargetRequestSeamTests.cs	game	reads the engine surface the no-game lane can
 ToolApproachContractSourceShapeTests.cs	game	reads the engine surface the no-game lane cannot link: the derivation's compiler fixpoint refuses it with only GameBuddy.Stardew.Core referenced (audit-stardew-nogame-subset)
 ToolLightActionTests.cs	game	reads the engine surface the no-game lane cannot link: the derivation's compiler fixpoint refuses it with only GameBuddy.Stardew.Core referenced (audit-stardew-nogame-subset)
 ToolPreconditionUniformityTests.cs	game	reads the engine surface the no-game lane cannot link: the derivation's compiler fixpoint refuses it with only GameBuddy.Stardew.Core referenced (audit-stardew-nogame-subset)
+ActionPrimitiveBoundaryTests.cs	game	StardewValley.GameData.Crops
+BoundedReceiptLedgerModelPropertyTests.cs	mod-assembly	ExecutionReceiptStore, BodyOwnershipSeam
