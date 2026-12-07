@@ -1,0 +1,54 @@
+{
+  "schema": "gamebuddy-red-proof-mutations/v1",
+  "gate": "gates/product/check-stardew-player-settings-and-window-mode.mjs",
+  "mutations": [
+    {
+      "gate": "gates/product/check-stardew-player-settings-and-window-mode.mjs",
+      "name": "the store stops writing the player's window mode",
+      "target": "host/src/games/stardew/stardew-player-settings.ts",
+      "find": "      windowMode: next.windowMode,\n",
+      "replace": "",
+      "expect": "settings_field_dropped_in_store_write:windowMode"
+    },
+    {
+      "gate": "gates/product/check-stardew-player-settings-and-window-mode.mjs",
+      "name": "the coordinator stops forwarding the player's window mode",
+      "target": "host/src/stardew-production-lifecycle-coordinator.internal.ts",
+      "find": "...(command.windowMode === undefined ? {} : { windowMode: command.windowMode }),",
+      "replace": "",
+      "expect": "settings_field_dropped_in_coordinator:windowMode"
+    },
+    {
+      "gate": "gates/product/check-stardew-player-settings-and-window-mode.mjs",
+      "name": "the staged config stops carrying the window mode",
+      "target": "host/src/games/stardew/lifecycle/stardew-private-bootstrap-composer.core.internal.ts",
+      "find": "WindowMode: actionPolicy.WindowMode,",
+      "replace": "",
+      "expect": "settings_projection_dropped_in_composer:WindowMode"
+    },
+    {
+      "gate": "gates/product/check-stardew-player-settings-and-window-mode.mjs",
+      "name": "the Mod stops implementing the product's default mode",
+      "target": "integrations/stardew/src/Core/Generated/LiveRunWindowModes.generated.cs",
+      "find": "        \"background\",\n",
+      "replace": "",
+      "expect": "window_mode_missing_in_mod:background"
+    },
+    {
+      "gate": "gates/product/check-stardew-player-settings-and-window-mode.mjs",
+      "name": "hiding a window stops respecting the human player's own instance",
+      "target": "integrations/stardew/WindowModeManagement.cs",
+      "find": "        return command == Win32WindowInterop.SW_HIDE && IsHumanPlayerInstance(gameInstanceCount, isMainInstance)",
+      "replace": "        return command == Win32WindowInterop.SW_HIDE && gameInstanceCount > 1",
+      "expect": "window_mode_hide_guard_missing"
+    },
+    {
+      "gate": "gates/product/check-stardew-player-settings-and-window-mode.mjs",
+      "name": "the record's default drifts away from the product's",
+      "target": "host/src/games/stardew/stardew-player-settings.ts",
+      "find": "export const DEFAULT_STARDEW_PLAYER_WINDOW_MODE: StardewPlayerWindowMode = \"background\";",
+      "replace": "export const DEFAULT_STARDEW_PLAYER_WINDOW_MODE: StardewPlayerWindowMode = \"visible\";",
+      "expect": "window_mode_default_not_background:visible"
+    }
+  ]
+}

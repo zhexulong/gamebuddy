@@ -1,0 +1,36 @@
+{
+  "schema": "gamebuddy-test-quality-ledger/v1",
+  "dated": "2026-12-07",
+  "note": "C# test cases whose claim is weaker than their title, measured at this commit. A record of debt, not an acceptance of it: delete an entry by strengthening the case, never by recording more.",
+  "reasons": {
+    "csharp_test_bare_catch": "the catch either needs a named reason it is swallowed or needs the assertion its `try` was written for",
+    "csharp_test_file_unreadable": "tree-sitter-c-sharp cannot parse this file, so its cases are unjudged; the entry is the debt and disappears when the file parses",
+    "csharp_test_skip_recorded": "a skip that states its reason is a decision; recording the reason is what keeps the skipped surface from growing anonymously",
+    "csharp_test_vacuous_assertion": "the case's only claim is that something arrived; replacing it means deciding what the value should BE, which only the case's owner can state truthfully"
+  },
+  "recorded": [
+    "csharp_test_asserts_nothing::integrations/stardew/tests/GameBuddy.Stardew.Integration.Tests/ChestSeamProbe.cs::LiveProbe_WhenHarnessReady_RecordsMenuStateAndStackDeltas",
+    "csharp_test_asserts_nothing::integrations/stardew/tests/GameBuddy.Stardew.Integration.Tests/ChestSeamProbe.cs::StaticReview_RecordsChestSeamDecision",
+    "csharp_test_asserts_nothing::integrations/stardew/tests/GameBuddy.Stardew.Integration.Tests/CompanionPresentationRefusalTests.cs::CompanionPresentation_NamesEachRefusalAndIsNotRevisionGated",
+    "csharp_test_asserts_nothing::integrations/stardew/tests/GameBuddy.Stardew.Integration.Tests/CookRecipeActionTests.cs::StaticReview_RecordsCookRecipeSeamDecision",
+    "csharp_test_asserts_nothing::integrations/stardew/tests/GameBuddy.Stardew.Integration.Tests/CrabPotCollectActionTests.cs::StaticReview_RecordsCrabPotCollectSeamDecision",
+    "csharp_test_asserts_nothing::integrations/stardew/tests/GameBuddy.Stardew.Integration.Tests/CraftItemActionTests.cs::LiveProbe_WhenHarnessReady_RecordsReceiptConservationDeltas",
+    "csharp_test_asserts_nothing::integrations/stardew/tests/GameBuddy.Stardew.Integration.Tests/EnterExitDoorGateTests.cs::LiveProbe_WhenHarnessReady_RecordsDoorGateOutcome",
+    "csharp_test_asserts_nothing::integrations/stardew/tests/GameBuddy.Stardew.Integration.Tests/FarmhandTypedReceiptContractTests.cs::LocalPipeBridge_CompletionsTrackActualGenerationBoundDelivery",
+    "csharp_test_asserts_nothing::integrations/stardew/tests/GameBuddy.Stardew.Integration.Tests/NpcGiftActionTests.cs::LiveProbe_WhenHarnessReady_RecordsReceiptLimitDeltasAndModalResidue",
+    "csharp_test_bare_catch::integrations/stardew/tests/GameBuddy.Stardew.Integration.Tests/FishingCatchableReaderTests.cs::EveryBlockingCodeTheModuleCanMintHasADeclaredCost",
+    "csharp_test_bare_catch::integrations/stardew/tests/GameBuddy.Stardew.Integration.Tests/LocalPipeBridgeOutboundRefusalObservabilityTests.cs::FortyEightTileForEachPass_AgainstAReadingPeer_ReportsItsPeakQueueDepth",
+    "csharp_test_bare_catch::integrations/stardew/tests/GameBuddy.Stardew.Integration.Tests/ShopMenuHeadlessProbe.cs::Construct_LeavesActiveMenuUntouched_AndReportsNre",
+    "csharp_test_bare_catch::integrations/stardew/tests/GameBuddy.Stardew.Integration.Tests/UnchargedStanceNeedsNoWalkTests.cs::EveryNeighbourAroundHerIsWorkedWithoutMoving",
+    "csharp_test_bare_catch::integrations/stardew/tests/GameBuddy.Stardew.Integration.Tests/WindowsBodyProgramJournalStoreTests.cs::RejectsPreExistingReparseDirectoryWithoutWritingOutsideRoot",
+    "csharp_test_file_unreadable::integrations/stardew/tests/GameBuddy.Stardew.Core.Tests/FarmhandActionPolicyFrameTests.cs",
+    "csharp_test_silent_early_return::integrations/stardew/tests/GameBuddy.Stardew.Core.Tests/ActionPolicyEnginePropertyTests.cs::ExperimentalActionsCannotBeNamedInTheLiveVerifiedSet",
+    "csharp_test_silent_early_return::integrations/stardew/tests/GameBuddy.Stardew.Core.Tests/BridgeReceiptWireParityTests.cs::MachineInspectWorldNotReadyReceipt_SerializesForHostWireParity",
+    "csharp_test_silent_early_return::integrations/stardew/tests/GameBuddy.Stardew.Integration.Tests/DiscoverySurfaceEquivalenceDump.cs::EveryDeclaredDiscoveryRendersItsResultToTheDump",
+    "csharp_test_silent_early_return::integrations/stardew/tests/GameBuddy.Stardew.Integration.Tests/ShopMenuHeadlessProbe.cs::Construct_LeavesActiveMenuUntouched_AndReportsNre",
+    "csharp_test_skip_recorded::integrations/stardew/tests/GameBuddy.Stardew.Integration.Tests/WindowsBodyProgramJournalStoreTests.cs::RejectsPreExistingReparseDirectoryWithoutWritingOutsideRoot::Requires Windows reparse-point creation privilege; current environment cannot safely create one.",
+    "csharp_test_skip_recorded::integrations/stardew/tests/GameBuddy.Stardew.Integration.Tests/WindowsBodyProgramJournalStoreTests.cs::RejectsReparsePointTargetForReadAndWrite::Requires Windows reparse-point creation privilege; current environment cannot safely create one.",
+    "csharp_test_vacuous_assertion::integrations/stardew/tests/GameBuddy.Stardew.Integration.Tests/HarmonyEngineTargetContractTests.cs::EveryBodyHoldSiteNamesAnEngineMemberThatExists",
+    "csharp_test_vacuous_assertion::integrations/stardew/tests/GameBuddy.Stardew.Integration.Tests/SleepAndAdvanceDayLifecycleTests.cs::TryStart_WithValidConfig_StartsTheLifecycle"
+  ]
+}

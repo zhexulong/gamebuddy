@@ -1,4 +1,11 @@
 // red-proof: inject  gates with raw regex matching over unstripped source, raw brace-depth walking, naive C# string stripping erasing $"...", half-surface AccessTools/ReadConfig checks, and whole-tree .values().some(includes) checks -> each fails with its named finding code (`gate_raw_source_matcher`, `gate_raw_brace_depth_walk`, `gate_csharp_interpolated_string_strip`, `gate_half_surface_coverage`, `gate_whole_tree_token_satisfaction`), and empty `gates/` returns `status: "blocked"` (gates/meta/check-gate-defensibility.test.mjs).
+// red-proof: inject  an AST gate whose parse sits in a `try`/`catch` that `continue`s without recording what it could not read ->
+//   `gate_silent_unreadable_ast` names it, while the same gate recording `unparsed` stays clean; a gate importing
+//   `gates/registry.mjs` that scans the literal directories `["gates/meta"]` -> `gate_narrow_literal_directory_scope`, while
+//   the same gate deriving its files from `gateFiles()` stays clean; a gate holding
+//   `const ACTION_FAMILIES = ["move_to_tile", …]` -> `gate_hand_maintained_member_enumeration`, while a
+//   `RED_PROOF_CASES` array and an array of prose sentences stay clean
+//   (gates/meta/check-gate-defensibility.test.mjs).
 import assert from "node:assert/strict";
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -142,4 +149,148 @@ test("real repository passes cleanly with zero unrecorded defensibility defects"
   const verdict = checkGateDefensibility();
   assert.equal(verdict.status, "passed", JSON.stringify(verdict.findings));
   assert.ok(verdict.examined >= 200);
+});
+
+/** The gate a story about a shrinking population is told on: a parser, and the two ways it may treat what it could not read. */
+function astGate({ catchBody, record = null }) {
+  return [
+    'import { readFileSync } from "node:fs";',
+    "export async function scan(paths) {",
+    "  const rows = [];",
+    ...(record === null ? [] : [`  const ${record} = [];`]),
+    "  for (const path of paths) {",
+    '    const source = readFileSync(path, "utf8");',
+    "    let tree;",
+    "    try {",
+    "      tree = await parseJavaScript(source, path);",
+    "    } catch (error) {",
+    `      ${catchBody}`,
+    "    }",
+    "    rows.push(tree.rootNode.type);",
+    "  }",
+    `  process.stdout.write(\`examined \${rows.length}\`${record === null ? "" : ` + \` · unreadable \${${record}.length}\``});`,
+    "  return rows;",
+    "}",
+  ].join("\n");
+}
+
+test("catches an AST gate that drops what it could not parse without counting it RED", () => {
+  const { root, baselinePath } = gateFixture({
+    "gates/data/check-silent-parse.mjs": astGate({ catchBody: "continue;" }),
+    "gates/data/check-counted-parse.mjs": astGate({
+      catchBody: "unparsed.push(`${path}: ${error.message}`); continue;",
+      record: "unparsed",
+    }),
+  });
+  try {
+    const verdict = checkGateDefensibility({ root, baselinePath });
+    assert.equal(verdict.status, "failed");
+    assert.ok(
+      verdict.findings.some((f) => f.key === "gates/data/check-silent-parse.mjs::gate_silent_unreadable_ast"),
+      JSON.stringify(verdict.findings),
+    );
+    assert.ok(
+      !verdict.findings.some((f) => f.key === "gates/data/check-counted-parse.mjs::gate_silent_unreadable_ast"),
+      "a gate that records the files it could not parse is exactly the fix, not a finding",
+    );
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test("catches a population-aware gate that still scans literal directories RED", () => {
+  const { root, baselinePath } = gateFixture({
+    "gates/meta/check-literal-scope.mjs": [
+      'import { readdirSync } from "node:fs";',
+      'import { gateFiles } from "../registry.mjs";',
+      'const SCAN_DIRECTORIES = ["gates/meta"];',
+      "export function scan() {",
+      "  return SCAN_DIRECTORIES.flatMap((directory) => readdirSync(directory)).concat(gateFiles());",
+      "}",
+    ].join("\n"),
+    "gates/meta/check-derived-scope.mjs": [
+      'import { readdirSync } from "node:fs";',
+      'import { gateFiles } from "../registry.mjs";',
+      'const DOC_DIRECTORIES = ["gates/meta"];',
+      "export function scan() {",
+      "  return gateFiles().flatMap((file) => readdirSync(file));",
+      "}",
+      'export const banner = `covering ${DOC_DIRECTORIES.join(" + ")}`;',
+    ].join("\n"),
+  });
+  try {
+    const verdict = checkGateDefensibility({ root, baselinePath });
+    assert.equal(verdict.status, "failed");
+    assert.ok(
+      verdict.findings.some((f) => f.key === "gates/meta/check-literal-scope.mjs::gate_narrow_literal_directory_scope"),
+      JSON.stringify(verdict.findings),
+    );
+    assert.ok(
+      !verdict.findings.some(
+        (f) => f.key === "gates/meta/check-derived-scope.mjs::gate_narrow_literal_directory_scope",
+      ),
+      "a gate whose population comes from the registry has no literal scope to narrow, and a literal list it only prints is not a scan",
+    );
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test("catches a hand-maintained member enumeration RED and leaves the sanctioned shapes clean", () => {
+  const listed = ["move_to_tile", "water_crop", "harvest_crop", "place_object", "use_tool"];
+  const { root, baselinePath } = gateFixture({
+    "gates/stardew/check-hand-listed.mjs": [
+      'import { readFileSync } from "node:fs";',
+      `const ACTION_FAMILIES = ${JSON.stringify(listed)};`,
+      "export function scan(path) {",
+      '  const text = readFileSync(path, "utf8");',
+      "  return ACTION_FAMILIES.filter((family) => !text.includes(family));",
+      "}",
+    ].join("\n"),
+    "gates/stardew/check-falsifier-cases.mjs": [
+      'import { readFileSync } from "node:fs";',
+      `const RED_PROOF_CASES = ${JSON.stringify(listed)};`,
+      "export function scan(path) {",
+      '  const text = readFileSync(path, "utf8");',
+      "  return RED_PROOF_CASES.filter((family) => !text.includes(family));",
+      "}",
+    ].join("\n"),
+    "gates/stardew/check-prose-cases.mjs": [
+      'import { readFileSync } from "node:fs";',
+      'const EXPLANATIONS = ["the action name a reader sees", "the reason it was refused", "the receipt it produced", "the wake it caused", "the line it printed"];',
+      "export function scan(path) {",
+      '  const text = readFileSync(path, "utf8");',
+      "  return EXPLANATIONS.filter((line) => !text.includes(line));",
+      "}",
+    ].join("\n"),
+  });
+  try {
+    const verdict = checkGateDefensibility({ root, baselinePath });
+    assert.equal(verdict.status, "failed");
+    assert.ok(
+      verdict.findings.some(
+        (f) =>
+          f.key === "gates/stardew/check-hand-listed.mjs::gate_hand_maintained_member_enumeration::ACTION_FAMILIES",
+      ),
+      JSON.stringify(verdict.findings),
+    );
+    assert.ok(
+      !verdict.findings.some(
+        (f) =>
+          f.rule === "gate_hand_maintained_member_enumeration" &&
+          f.key.startsWith("gates/stardew/check-falsifier-cases.mjs"),
+      ),
+      "a falsifier's own case list is what proves a gate, not an enumeration it forgot to derive",
+    );
+    assert.ok(
+      !verdict.findings.some(
+        (f) =>
+          f.rule === "gate_hand_maintained_member_enumeration" &&
+          f.key.startsWith("gates/stardew/check-prose-cases.mjs"),
+      ),
+      "prose is not a member name",
+    );
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
 });

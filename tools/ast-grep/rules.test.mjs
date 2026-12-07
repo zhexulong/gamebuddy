@@ -1,4 +1,4 @@
-// red-proof: each declared rule is driven over a real source file - a violating fixture and a clean one - so the YAML is
+// red-proof: fixture each declared rule is driven over a real source file - a violating fixture and a clean one - so the YAML is
 // proven to hit the pattern it claims and to leave a correct file alone. The tree itself is scanned last, which is the
 // assertion that none of these rules fires on code that is already right.
 import assert from "node:assert/strict";
