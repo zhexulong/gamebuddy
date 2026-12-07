@@ -29,6 +29,7 @@
     "gates/meta/check-gate-populations.mjs::gate_raw_source_matcher",
     "gates/product/audit-preset-macro-frequency.mjs::gate_raw_source_matcher",
     "gates/product/check-host-diagnostic-output.mjs::gate_raw_source_matcher",
+    "gates/product/check-observe-asker-vocabulary.mjs::gate_raw_source_matcher",
     "gates/product/check-persona-example-behaviours.mjs::gate_raw_source_matcher",
     "gates/product/check-planner-guidance-observation-tools.mjs::gate_raw_source_matcher",
     "gates/product/check-production-pack-load.mjs::gate_raw_source_matcher",
