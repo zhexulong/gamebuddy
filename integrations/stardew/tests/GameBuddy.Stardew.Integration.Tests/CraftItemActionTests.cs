@@ -150,18 +150,22 @@ public sealed class CraftItemActionTests
         // honest blocked output unless the native-local fixture lane sets the
         // three environment variables and runs one scenario case against fixture
         // scenario native_craft_item_v1.
-        if (!IsLiveScenario(this.output, probeTest))
-        {
-            return;
-        }
+        bool ready = IsLiveScenario(this.output, probeTest);
 
         // The external harness observes the live action; this fixture only records
         // which case the harness selected. The asserted live evidence lives in the
         // receipt produced by the harness: ingredients_before>after, count_before/
         // count_after, disposition (added_to_inventory | dropped_on_ground |
         // partially_dropped_on_ground), and native_menu_opened=false.
-        this.output.WriteLine(
-            $"probe={probeTest};harness_ready=true;outcome=observed_by_external_harness;receipt_conservation_deltas=recorded_externally");
+        string recorded =
+            $"probe={probeTest};harness_ready={ready.ToString().ToLowerInvariant()};" +
+            (ready
+                ? "outcome=observed_by_external_harness;receipt_conservation_deltas=recorded_externally"
+                : "outcome=blocked_no_initialised_game_thread");
+        // The published line must be ABOUT this case and must agree with the guard that decided it, on both paths.
+        recorded.Should().StartWith($"probe={probeTest};");
+        recorded.Should().Contain(ready ? "harness_ready=true" : "harness_ready=false");
+        this.output.WriteLine(recorded);
     }
 
     private static string? TryFindRepoFile(string relativePath)

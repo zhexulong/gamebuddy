@@ -72,7 +72,12 @@ import { fileURLToPath } from "node:url";
 
 import { rootFromArgv, withoutComments } from "../../tools/lib/gate-preamble.mjs";
 import { csharpTestFiles, maintainedTestFiles } from "../../tools/lib/maintained-test-population.mjs";
-import { judgeQualityLedger, readQualityLedger, writeQualityLedger } from "../../tools/lib/test-quality-ledger.mjs";
+import {
+  judgeQualityReading,
+  readQualityLedger,
+  reportQualityReading,
+  writeQualityLedger,
+} from "../../tools/lib/test-quality-ledger.mjs";
 import { corpusMembers } from "../../tools/run-tool-test-corpus.mjs";
 
 const REPOSITORY_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..", "..");
@@ -684,34 +689,16 @@ export async function deriveMaintainedTestCoverage({ root = REPOSITORY_ROOT } = 
 
 /** The verdict, from the reading and the ledger. */
 export function evaluateMaintainedTestCoverage({ reading, ledger }) {
-  const { newFindings, stale, held } = judgeQualityLedger({ observed: reading.findings, ledger });
-  const findings = [
-    ...newFindings.map((entry) => ({ code: entry.code, file: entry.file, detail: entry.detail })),
-    ...stale.map((key) => ({
-      code: "baseline_stale_entry",
-      file: key.split("::")[1] ?? key,
-      detail: `${key} is recorded but no longer observed; delete its entry`,
-    })),
-  ];
-  return { status: findings.length === 0 ? "passed" : "failed", newFindings, stale, held, findings };
+  return judgeQualityReading({ reading, ledger });
 }
 
 function report(reading, verdict, ledger) {
-  const byCode = new Map();
-  for (const finding of reading.findings) byCode.set(finding.code, (byCode.get(finding.code) ?? 0) + 1);
-  const counts = [...byCode.entries()]
-    .sort(([left], [right]) => left.localeCompare(right, "en"))
-    .map(([code, count]) => `${code}=${count}`)
-    .join(" ");
-  process.stdout.write(
-    `maintained test files examined ${reading.examined} over ${Object.keys(reading.scopes).length} scopes · ` +
-      `scripts examined ${reading.scripts.examined} (reachable ${reading.scripts.reachable}) · ` +
-      `test projects ${reading.projects.filter((project) => project.testProject).length} · ` +
-      `workflow lines ${reading.workflowLines} · unreadable ${reading.unreadable.length} · ` +
-      `findings ${reading.findings.length} · held ${verdict.held} · ledger ${ledger.recorded.size}` +
-      `${counts === "" ? "" : ` · ${counts}`}\n`,
-  );
-  for (const finding of verdict.findings) process.stderr.write(`${finding.code}:${finding.file}: ${finding.detail}\n`);
+  reportQualityReading({
+    population: `maintained test files examined ${reading.examined} over ${Object.keys(reading.scopes).length} scopes`,
+    reading,
+    verdict,
+    ledger,
+  });
 }
 
 async function main(argv) {

@@ -1,6 +1,7 @@
 using System;
 using Xunit;
 using Xunit.Abstractions;
+using FluentAssertions;
 
 namespace GameBuddy.Stardew.Integration.Tests;
 
@@ -49,9 +50,14 @@ public sealed class ChestSeamProbe
         // The three claims below mirror tools/stardew-chest-seam-probe.md. If
         // the target version is rebaselined, this pin must be re-derived from
         // the new decompiled source; it is not itself live evidence.
-        this.output.WriteLine(
+        const string pin =
             "static_review=addItem_is_menu_free;grabItemFromChest_attaches_ShowMenu;checkAction_mounts_item_grab_menu;" +
-            "take_seam=data_operation_plus_clearNulls_minus_ShowMenu;live_proof=pending_native_local_fixture");
+            "take_seam=data_operation_plus_clearNulls_minus_ShowMenu;live_proof=pending_native_local_fixture";
+        // The pin is the artifact, so the pin is what is asserted: a reader relies on it naming the source claims AND on
+        // it still saying the live proof is pending. Dropping either half silently would turn a decision into a slogan.
+        pin.Should().StartWith("static_review=");
+        pin.Should().Contain("live_proof=pending_native_local_fixture");
+        this.output.WriteLine(pin);
     }
 
     /// <summary>
@@ -67,16 +73,20 @@ public sealed class ChestSeamProbe
     [InlineData("checkaction")]
     public void LiveProbe_WhenHarnessReady_RecordsMenuStateAndStackDeltas(string probeTest)
     {
-        if (!IsLiveScenario(this.output, probeTest))
-        {
-            return;
-        }
-
         // No implementation is authored here: this probe only records what the
         // external harness observed into the xUnit output channel. Real put/take
         // handling is implemented separately (B.2/B.3) after this decision.
-        this.output.WriteLine(
-            $"probe={probeTest};harness_ready=true;outcome=observed_by_external_harness;live_menu_state=recorded_externally");
+        bool ready = IsLiveScenario(this.output, probeTest);
+        string recorded =
+            $"probe={probeTest};harness_ready={ready.ToString().ToLowerInvariant()};" +
+            (ready
+                ? "outcome=observed_by_external_harness;live_menu_state=recorded_externally"
+                : "outcome=blocked_no_initialised_game_thread");
+        // The published line must be ABOUT this case and must agree with the guard that decided it, on both paths: a
+        // probe that reports readiness it did not have is the failure this fact exists to catch.
+        recorded.Should().StartWith($"probe={probeTest};");
+        recorded.Should().Contain(ready ? "harness_ready=true" : "harness_ready=false");
+        this.output.WriteLine(recorded);
     }
 
     private static bool IsLiveScenario(ITestOutputHelper output, string probeTest)

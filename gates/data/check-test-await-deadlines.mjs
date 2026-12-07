@@ -9,13 +9,19 @@
  * minutes while the other thirty tests in the file summed 391 ms. A hang reports nothing; this gate is what makes the
  * next one impossible to write quietly.
  *
- * THE POPULATION, derived by parsing and not by grep: every `await` in the tests under `host/src` (suffix `.test.ts`)
- * and under `host/scripts` (suffix `.test.mjs`) whose operand is a promise a listener registration settles - a call
- * whose callee is a property access named `on<Capital>` (`client.onConnectionFact`, `client.onFact`,
- * `emitter.onEvent`), reached directly, through the identifier a `new Promise(...)` was assigned to, or through a
- * `Promise.race` or a local helper wrapping one of those. Comments and strings are never descended into, so a docblock
- * naming the defect is not the defect. At the commit that added this gate the reading was `awaits examined 12 · with a
- * deadline 0 · without 12`, all twelve in one file; it is what the gate printed while it was red.
+ * THE POPULATION, derived by parsing and not by grep: every `await` in a maintained script test whose operand is a
+ * promise a listener registration settles - a call whose callee is a property access named `on<Capital>`
+ * (`client.onConnectionFact`, `client.onFact`, `emitter.onEvent`) or a bare `on`/`once` (`events.once(child, "exit")`),
+ * reached directly, through the identifier a `new Promise(...)` was assigned to, or through a `Promise.race` or a local
+ * helper wrapping one of those. Comments and strings are never descended into, so a docblock naming the defect is not
+ * the defect. At the commit that added this gate the reading was `awaits examined 12 · with a deadline 0 · without 12`,
+ * all twelve in one file; it is what the gate printed while it was red.
+ *
+ * THE POPULATION'S SCOPES COME FROM ONE MODULE. The gate first read `host/src` and `host/scripts` alone, because that is
+ * where the defect was first measured; the same hang is writable in a gate falsifier, a dialogue-web zone or a shared
+ * `tools/lib` library, so the scope list is `tools/lib/maintained-test-population.mjs` - the same authored population the
+ * other four test-quality gates judge - and the 18 transport-level waits the first version excluded by name are now read
+ * by the same rule as every other listener await.
  *
  * THE PROPERTY: the awaited promise is raced against a bounded deadline - a `Promise.race` with an element that builds a
  * timer (`setTimeout`/`setInterval`/`setImmediate`, a name imported from `node:timers/promises`, or a local function
@@ -23,22 +29,25 @@
  * `new Promise` executor sets its own timeout at construction. A member without it waits out the runner's budget on a
  * fact nobody is going to publish; the finding names the file, the line and the promise expression.
  *
- * WHAT IS OUTSIDE THIS POPULATION, counted rather than left unsaid (2026-11-12): `events.once(emitter, "event")` and
- * lowercase `emitter.on(...)` callbacks are the transport-level analogue of the same hang - 18 such awaits exist in
- * this tree and none carries a deadline - but they settle on objects the test itself owns (a child process, a local
- * HTTP response), which makes them a different lane's debt rather than this gate's false green.
+ * WHAT IS RECORDED rather than fixed, in `tools/test-await-deadlines-baseline.json` with a dated reason: the waits that
+ * settle a promise the test's own child process or local socket will answer. Each is debt in the same class as the one
+ * this gate was written for, so it is held by a strictly shrinking ledger - a new unraced wait is red on sight, and a
+ * recorded wait that is gone fails as `baseline_stale_entry`.
  *
- * ZERO POPULATION BLOCKS. A scan that finds no listener await in 436 test files has lost its reader, not fixed the
+ * ZERO POPULATION BLOCKS. A scan that finds no listener await in 800 test files has lost its reader, not fixed the
  * class, and "awaits examined 0 · with a deadline 0 · without 0" is a sentence that agrees with itself.
  *
  * Usage:
- *   node tools/check-test-await-deadlines.mjs               # the gate; exit 0 passed, 1 failed, 2 blocked
- *   node tools/check-test-await-deadlines.mjs --json        # the reading, machine-readable
- *   node tools/check-test-await-deadlines.mjs --root <dir>  # the gate's own fixture
+ *   node gates/data/check-test-await-deadlines.mjs               # the gate; exit 0 passed, 1 failed, 2 blocked
+ *   node gates/data/check-test-await-deadlines.mjs --json        # the reading, machine-readable
+ *   node gates/data/check-test-await-deadlines.mjs --root <dir>  # the gate's own fixture
+ *   node gates/data/check-test-await-deadlines.mjs --update      # re-record the ledger (deliberate, reviewed)
  *
  * red-proof: inject  reverting the duplicate-key test in `local-stardew-bridge.test.ts` to the bare
  *            `assert.deepEqual(await disconnected, ...)` -> `await_without_deadline:<file>:882:disconnected`, green
- *            again once the await goes through `factWithinDeadline` (tools/check-test-await-deadlines.test.mjs)
+ *            again once the await goes through `factWithinDeadline` (gates/data/check-test-await-deadlines.test.mjs); an
+ *            `await events.once(child, "exit")` with no race is the same finding, and a gate falsifier or a
+ *            dialogue-web zone is now in the same population (gates/data/check-test-await-deadlines.test.mjs).
  */
 
 export const gateDeclaration = {
@@ -49,27 +58,28 @@ export const gateDeclaration = {
 };
 
 import { rootFromArgv } from "../../tools/lib/gate-preamble.mjs";
-import { readdirSync, readFileSync } from "node:fs";
+import { readFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { repositoryRoot } from "../../tools/lib/repository-root.mjs";
+import { isScriptTestFile, maintainedTestFiles } from "../../tools/lib/maintained-test-population.mjs";
+import { judgeQualityLedger, readQualityLedger, writeQualityLedger } from "../../tools/lib/test-quality-ledger.mjs";
 
 const REPOSITORY_ROOT = repositoryRoot(import.meta.url);
+const BASELINE_PATH = "tools/test-await-deadlines-baseline.json";
+
+/** What the recorded class means, so the ledger carries the reason beside every held wait. */
+const LEDGER_REASONS = Object.freeze({
+  await_without_deadline:
+    "a listener promise awaited with no deadline: the runner's own budget is then the only ceiling, and a hang reports nothing. Held for the file's owner to race against a timer; the row goes when it does",
+});
 
 /**
- * The two directories whose tests can await a listener, and the suffix that makes a file one of them.
- *
- * `host/src` holds the bridge, event-pump and launcher tests that register on a live client; `host/scripts` holds the
- * build and release tests that register on a child process's events.
+ * A listener registration: `on<Capital>` (this tree's named facts), or a bare `on`/`once` - the transport-level spelling
+ * whose awaits were the 18 unbounded waits this gate's population used to leave out.
  */
-const TEST_AWAIT_SCOPES = Object.freeze([
-  { directory: "host/src", suffix: ".test.ts" },
-  { directory: "host/scripts", suffix: ".test.mjs" },
-]);
-
-/** A listener registration: a property access named `on<Capital>`. Bare `onX(…)` names a callback, not a registration. */
-const LISTENER_PROPERTY = /^on[A-Z]/u;
+const LISTENER_PROPERTY = /^(?:on[A-Z]\w*|on|once)$/u;
 
 /** The globals that build a timer, plus whatever a file imports from `node:timers/promises`. */
 const TIMER_GLOBALS = new Set(["setTimeout", "setInterval", "setImmediate"]);
@@ -123,26 +133,18 @@ function callsMatching(node, predicate, typescript) {
  * `root` is the checkout being read; a missing directory is an empty list rather than an error, so a fixture with one
  * scope present still measures the files it has.
  */
-function populationFiles({ root = REPOSITORY_ROOT, scopes = TEST_AWAIT_SCOPES } = {}) {
-  const files = [];
-  for (const scope of scopes) {
-    const walk = (directory) => {
-      let entries;
-      try {
-        entries = readdirSync(directory, { withFileTypes: true });
-      } catch {
-        return;
-      }
-      for (const entry of entries) {
-        const path = join(directory, entry.name);
-        if (entry.isDirectory()) walk(path);
-        else if (entry.isFile() && entry.name.endsWith(scope.suffix))
-          files.push(path.slice(root.length + 1).replace(/\\/gu, "/"));
-      }
-    };
-    walk(join(root, scope.directory));
-  }
-  return files.sort();
+/**
+ * The population: every maintained script test, derived from the one module that spells the scopes.
+ *
+ * The gate used to read `host/src` and `host/scripts` alone, because those are where the listener-await defect was first
+ * measured. The same hang is writable in every other suite this repository keeps - a gate falsifier, a dialogue-web
+ * zone, a shared `tools/lib` library - so the population is now the authored authority rather than a second list.
+ */
+function populationFiles({ root = REPOSITORY_ROOT } = {}) {
+  return maintainedTestFiles({ root })
+    .map((entry) => entry.file)
+    .filter((file) => isScriptTestFile(file) && /\.(?:ts|mjs)$/u.test(file))
+    .sort();
 }
 
 /**
@@ -154,15 +156,22 @@ function populationFiles({ root = REPOSITORY_ROOT, scopes = TEST_AWAIT_SCOPES } 
  */
 function readerFor(ast, typescript) {
   const timerNames = new Set();
+  /** The names `node:events` gave this file for `once`: bare `once(...)` is a listener registration too. */
+  const onceNames = new Set();
   const localBodies = new Map();
   const variables = new Map();
 
+  /** The names a file imported from one module, as `[localName, importedName]` pairs: one reader for both imports. */
+  const namedImportsFrom = (node, moduleText) => {
+    if (!typescript.isImportDeclaration(node) || node.moduleSpecifier.text !== moduleText) return [];
+    const bindings = node.importClause?.namedBindings;
+    if (bindings === undefined || !typescript.isNamedImports(bindings)) return [];
+    return bindings.elements.map((element) => [element.name.text, element.propertyName?.text ?? element.name.text]);
+  };
+
   const visitDeclarations = (node) => {
-    if (typescript.isImportDeclaration(node) && node.moduleSpecifier.text === "node:timers/promises") {
-      const bindings = node.importClause?.namedBindings;
-      if (bindings !== undefined && typescript.isNamedImports(bindings))
-        for (const element of bindings.elements) timerNames.add(element.name.text);
-    }
+    for (const [, imported] of namedImportsFrom(node, "node:events")) if (imported === "once") onceNames.add(imported);
+    for (const [local] of namedImportsFrom(node, "node:timers/promises")) timerNames.add(local);
     if (typescript.isFunctionDeclaration(node) && node.name !== undefined && node.body !== undefined)
       localBodies.set(node.name.text, node.body);
     if (
@@ -190,7 +199,9 @@ function readerFor(ast, typescript) {
 
   const isListenerRegistration = (call) => {
     const callee = calleeOf(unwrapExpression(call.expression, typescript), typescript);
-    return callee !== null && callee.property && LISTENER_PROPERTY.test(callee.name);
+    if (callee === null) return false;
+    if (!callee.property) return onceNames.has(callee.name);
+    return LISTENER_PROPERTY.test(callee.name);
   };
 
   const isRace = (node) => {
@@ -252,9 +263,9 @@ function readerFor(ast, typescript) {
 }
 
 /** The whole reading: every listener await in the population, with whether it is raced against a deadline. */
-export function auditTestAwaitDeadlines({ root = REPOSITORY_ROOT, scopes = TEST_AWAIT_SCOPES } = {}) {
+export function auditTestAwaitDeadlines({ root = REPOSITORY_ROOT } = {}) {
   const typescript = createRequire(join(REPOSITORY_ROOT, "host", "package.json"))("typescript");
-  const files = populationFiles({ root, scopes });
+  const files = populationFiles({ root });
   const awaits = [];
   const unparsed = [];
   for (const file of files) {
@@ -295,28 +306,57 @@ export function auditTestAwaitDeadlines({ root = REPOSITORY_ROOT, scopes = TEST_
     awaits,
     withDeadline: awaits.length - without.length,
     without,
-    findings: without.map((entry) => `await_without_deadline:${entry.file}:${entry.line}:${entry.promiseSource}`),
+    // The key is content, never a position: the file and the awaited expression. A baseline keyed on a line number
+    // re-records itself the moment a comment moves, which turns the ratchet into a treadmill.
+    findings: without.map((entry) => ({
+      code: "await_without_deadline",
+      key: `await_without_deadline::${entry.file}::${entry.promiseSource}`,
+      file: entry.file,
+      line: entry.line,
+      detail: `await_without_deadline:${entry.file}:${entry.line}:${entry.promiseSource}`,
+    })),
     unparsed,
   };
 }
 
-/** The verdict: a scan that read no file, or found no listener await, measured nothing and cannot pass. */
-export function statusOf({ files, awaits, unparsed }) {
+/** The verdict, from the reading and the ledger. */
+export function evaluateAwaitDeadlines({ reading, ledger }) {
+  const { newFindings, stale, held } = judgeQualityLedger({ observed: reading.findings, ledger });
+  const findings = [...newFindings.map((entry) => entry.detail), ...stale.map((key) => `baseline_stale_entry:${key}`)];
+  return { status: findings.length === 0 ? "passed" : "failed", newFindings, stale, held, findings };
+}
+
+/** The verdict on the reading alone, when nothing is recorded: a scan that measured nothing cannot pass. */
+export function statusOf({ files, awaits, unparsed, findings }) {
   if (files === 0 || awaits.length === 0) return "blocked";
   if (unparsed.length > 0) return "failed";
-  return awaits.some((entry) => !entry.withDeadline) ? "failed" : "passed";
+  return (findings ?? awaits.filter((entry) => !entry.withDeadline)).length > 0 ? "failed" : "passed";
 }
 
 function main(argv) {
   const root = rootFromArgv(argv, REPOSITORY_ROOT);
   const json = argv.includes("--json");
   const reading = auditTestAwaitDeadlines({ root });
-  const status = statusOf(reading);
+  const ledger = readQualityLedger(root, BASELINE_PATH);
+  if (argv.includes("--update")) {
+    const written = writeQualityLedger(join(root, BASELINE_PATH), {
+      dated: new Date().toISOString().slice(0, 10),
+      note: "Listener awaits with no deadline, measured at this commit. A record of debt, not an acceptance of it: delete an entry by racing the promise against a timer, never by recording more.",
+      reasons: LEDGER_REASONS,
+      recorded: reading.findings.map((entry) => entry.key),
+    });
+    process.stdout.write(`test_await_deadlines_baseline_recorded entries=${written} into ${BASELINE_PATH}\n`);
+    process.exitCode = EXIT_STATUS.passed;
+    return;
+  }
+  const verdict =
+    reading.files === 0 || reading.awaits.length === 0 ? null : evaluateAwaitDeadlines({ reading, ledger });
+  const status = verdict === null ? "blocked" : verdict.status;
   const checks = [
     {
       id: "test_files_examined",
       status: reading.files === 0 ? "blocked" : "passed",
-      detail: `${reading.files} test file(s) under ${TEST_AWAIT_SCOPES.map((scope) => scope.directory).join(", ")}`,
+      detail: `${reading.files} maintained script test(s)`,
     },
     {
       id: "listener_awaits_found",
@@ -326,7 +366,7 @@ function main(argv) {
     {
       id: "every_listener_await_has_a_deadline",
       status: reading.without.length === 0 ? "passed" : "failed",
-      detail: `${reading.without.length} without a deadline`,
+      detail: `${reading.without.length} without a deadline, ${verdict?.held ?? 0} held by the ledger`,
     },
     {
       id: "every_test_file_parsed",
@@ -341,20 +381,22 @@ function main(argv) {
     files: reading.files,
     withDeadline: reading.withDeadline,
     without: reading.without.length,
+    held: verdict?.held ?? 0,
+    ledger: ledger.recorded.size,
     checks,
-    findings: reading.findings,
+    findings: verdict?.findings ?? [],
     unparsed: reading.unparsed,
   };
   if (json) process.stdout.write(`${JSON.stringify(report)}\n`);
   else {
     process.stdout.write(
       `awaits examined ${report.examined} · with a deadline ${report.withDeadline} · without ${report.without}` +
-        ` · files ${report.files}\n`,
+        ` · files ${report.files} · held ${report.held} · ledger ${report.ledger}\n`,
     );
     for (const check of checks) process.stdout.write(`  ${check.id}: ${check.status} (${check.detail})\n`);
     process.stdout.write(`${JSON.stringify(report)}\n`);
   }
-  for (const finding of reading.findings) process.stderr.write(`${finding}\n`);
+  for (const finding of report.findings) process.stderr.write(`${finding}\n`);
   for (const line of reading.unparsed) process.stderr.write(`test_file_unparsed: ${line}\n`);
   if (reading.files === 0)
     process.stderr.write(

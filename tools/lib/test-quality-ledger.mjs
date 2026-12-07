@@ -81,3 +81,47 @@ export function judgeQualityLedger({ observed, ledger }) {
   const stale = [...ledger.recorded].filter((key) => !observedKeys.has(key)).sort();
   return { newFindings, stale, held: observed.length - newFindings.length };
 }
+
+/**
+ * The verdict a test-quality gate prints, from the reading and the ledger.
+ *
+ * Shared because three gates had written the same twenty lines: the new observations, the stale records turned into
+ * findings, and the same `{status, newFindings, stale, held, findings}` shape. A gate that spelled its own copy would
+ * agree today and disagree the day this one changed, which is the duplication a reader least notices.
+ */
+export function judgeQualityReading({ reading, ledger }) {
+  const { newFindings, stale, held } = judgeQualityLedger({ observed: reading.findings, ledger });
+  const findings = [
+    ...newFindings.map((entry) => ({ code: entry.code, file: entry.file, detail: entry.detail })),
+    ...stale.map((key) => ({
+      code: "baseline_stale_entry",
+      file: key.split("::")[1] ?? key,
+      detail: `${key} is recorded but no longer observed; delete its entry`,
+    })),
+  ];
+  return { status: findings.length === 0 ? "passed" : "failed", newFindings, stale, held, findings };
+}
+
+/** `code=count` for the findings a gate observed, sorted, or the empty string. */
+export function formatCodeCounts(findings) {
+  const byCode = new Map();
+  for (const finding of findings) byCode.set(finding.code, (byCode.get(finding.code) ?? 0) + 1);
+  return [...byCode.entries()]
+    .sort(([left], [right]) => left.localeCompare(right, "en"))
+    .map(([code, count]) => `${code}=${count}`)
+    .join(" ");
+}
+
+/**
+ * One test-quality gate's report: the reading line this suite reads, plus a line per finding on stderr.
+ *
+ * Shared because four gates had written it: the finding lines are identical and the counts come from the shared
+ * formatter, so only the leading population sentence belongs to each gate.
+ */
+export function reportQualityReading({ population, reading, verdict, ledger }) {
+  const counts = formatCodeCounts(reading.findings);
+  process.stdout.write(
+    `${population} · findings ${reading.findings.length} · held ${verdict.held} · ledger ${ledger.recorded.size}${counts === "" ? "" : ` · ${counts}`}\n`,
+  );
+  for (const finding of verdict.findings) process.stderr.write(`${finding.code}:${finding.file}: ${finding.detail}\n`);
+}

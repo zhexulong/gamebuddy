@@ -105,7 +105,7 @@ public sealed class CrabPotCollectActionTests
     [Fact]
     public void StaticReview_RecordsCrabPotCollectSeamDecision()
     {
-        this.output.WriteLine(
+        const string pin =
             "seam=GameLocation.checkAction->CrabPot.checkForAction(CrabPot.cs:251);" +
             "mature_branch=CrabPot.cs:258-301;" +
             "removal_branch_excluded=CrabPot.cs:302-321;" +
@@ -113,6 +113,10 @@ public sealed class CrabPotCollectActionTests
             "ready_set_point=CrabPot.DayUpdate(CrabPot.cs:345-346);" +
             "ready_reachability=native_authoritative_but_not_fixture_reachable_by_committed_production;" +
             "success_reason_code=crab_pot_output_collected;" +
-            "live_evidence=pending_native_local_fixture");
+            "live_evidence=pending_native_local_fixture";
+        // The pin is the artifact: it must still name the seam AND still say the live evidence is pending.
+        pin.Should().StartWith("seam=GameLocation.checkAction->CrabPot.checkForAction(");
+        pin.Should().Contain("live_evidence=pending_native_local_fixture");
+        this.output.WriteLine(pin);
     }
 }

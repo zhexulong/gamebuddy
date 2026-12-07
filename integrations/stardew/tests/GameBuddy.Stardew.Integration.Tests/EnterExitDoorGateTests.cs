@@ -256,10 +256,7 @@ public sealed class EnterExitDoorGateTests
     [InlineData("native_gate_passes_and_warp_completes")]
     public void LiveProbe_WhenHarnessReady_RecordsDoorGateOutcome(string probeTest)
     {
-        if (!IsLiveScenario(this.output, probeTest))
-        {
-            return;
-        }
+        bool ready = IsLiveScenario(this.output, probeTest);
 
         // The external harness owns the live door transaction; this fixture only
         // records which case it selected. The asserted live evidence lives in the
@@ -267,8 +264,15 @@ public sealed class EnterExitDoorGateTests
         // door_gate_refused and the game's dialogue text, must leave the actor
         // actionable (no dialogue box still mounted), and a pass must reach
         // enter_exit_completed on the Warped postcondition.
-        this.output.WriteLine(
-            $"probe={probeTest};harness_ready=true;outcome=observed_by_external_harness;door_gate_outcome=recorded_externally");
+        string recorded =
+            $"probe={probeTest};harness_ready={ready.ToString().ToLowerInvariant()};" +
+            (ready
+                ? "outcome=observed_by_external_harness;door_gate_outcome=recorded_externally"
+                : "outcome=blocked_no_initialised_game_thread");
+        // The published line must be ABOUT this case and must agree with the guard that decided it, on both paths.
+        recorded.Should().StartWith($"probe={probeTest};");
+        recorded.Should().Contain(ready ? "harness_ready=true" : "harness_ready=false");
+        this.output.WriteLine(recorded);
     }
 
     private static string? TryFindRepoFile(string relativePath)

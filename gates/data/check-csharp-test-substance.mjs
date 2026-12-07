@@ -63,7 +63,12 @@ import { fileURLToPath } from "node:url";
 import { rootFromArgv } from "../../tools/lib/gate-preamble.mjs";
 import { repositoryRoot } from "../../tools/lib/repository-root.mjs";
 import { createCsharpParser } from "../../tools/lib/csharp-parser.mjs";
-import { judgeQualityLedger, readQualityLedger, writeQualityLedger } from "../../tools/lib/test-quality-ledger.mjs";
+import {
+  judgeQualityReading,
+  readQualityLedger,
+  reportQualityReading,
+  writeQualityLedger,
+} from "../../tools/lib/test-quality-ledger.mjs";
 
 const REPOSITORY_ROOT = repositoryRoot(import.meta.url);
 const BASELINE_PATH = "tools/csharp-test-substance-baseline.json";
@@ -191,6 +196,16 @@ function assertionsIn(node, source) {
   return names;
 }
 
+/** Whether a body fails the case when its invariant breaks: an assertion, or a `throw` on the violated path. */
+function hasFalsifier(node, source) {
+  if (assertionsIn(node, source).length > 0) return true;
+  let threw = false;
+  walk(node, (child) => {
+    if (child.type === "throw_statement") threw = true;
+  });
+  return threw;
+}
+
 /**
  * The names of same-file methods that assert, followed to a fixpoint: a helper that calls another asserting helper is
  * itself the assertion. `FarmhandLocalPipeBridgeDeliveryTests.Run()` is nine `Run…()` methods with no assertion of their
@@ -202,7 +217,7 @@ function assertingHelpers(methods, source) {
   for (const method of methods) {
     const name = textOf(method.childForFieldName("name"), source);
     const body = method.childForFieldName("body");
-    direct.set(name, body !== null && assertionsIn(body, source).length > 0);
+    direct.set(name, body !== null && hasFalsifier(body, source));
     const callees = new Set();
     if (body !== null)
       walk(body, (child) => {
@@ -314,6 +329,7 @@ function readCases({ file, source, tree, helpers }) {
       identity: `${file}::${name}`,
       skip: skipArgument(method, source),
       assertions: body === null ? [] : assertionsIn(body, source),
+      falsifier: body !== null && hasFalsifier(body, source),
       reachesHelper: body !== null && callsHelper(body, helpers, source),
       qualifiedCalls,
       bareCatch:
@@ -362,9 +378,7 @@ function findingsForCase({ file, entry, crossFileHelpers }) {
     );
   }
   const reachesAssertion =
-    entry.assertions.length > 0 ||
-    entry.reachesHelper ||
-    entry.qualifiedCalls.some((call) => crossFileHelpers.has(call));
+    entry.falsifier || entry.reachesHelper || entry.qualifiedCalls.some((call) => crossFileHelpers.has(call));
   if (!reachesAssertion) {
     findings.push({
       code: "csharp_test_asserts_nothing",
@@ -494,31 +508,16 @@ export async function auditCsharpTestSubstance({ root = REPOSITORY_ROOT, parser 
 
 /** The verdict, from the reading and the ledger. */
 export function evaluateCsharpTestSubstance({ reading, ledger }) {
-  const { newFindings, stale, held } = judgeQualityLedger({ observed: reading.findings, ledger });
-  const findings = [
-    ...newFindings.map((entry) => ({ code: entry.code, file: entry.file, detail: entry.detail })),
-    ...stale.map((key) => ({
-      code: "baseline_stale_entry",
-      file: key.split("::")[1] ?? key,
-      detail: `${key} is recorded but no longer observed; delete its entry`,
-    })),
-  ];
-  return { status: findings.length === 0 ? "passed" : "failed", newFindings, stale, held, findings };
+  return judgeQualityReading({ reading, ledger });
 }
 
 function report(reading, verdict, ledger) {
-  const byCode = new Map();
-  for (const finding of reading.findings) byCode.set(finding.code, (byCode.get(finding.code) ?? 0) + 1);
-  const counts = [...byCode.entries()]
-    .sort(([left], [right]) => left.localeCompare(right, "en"))
-    .map(([code, count]) => `${code}=${count}`)
-    .join(" ");
-  process.stdout.write(
-    `csharp test files examined ${reading.examined} · test methods ${reading.methods} · ` +
-      `unreadable ${reading.unreadable.length} · findings ${reading.findings.length} · held ${verdict.held} · ` +
-      `ledger ${ledger.recorded.size}${counts === "" ? "" : ` · ${counts}`}\n`,
-  );
-  for (const finding of verdict.findings) process.stderr.write(`${finding.code}:${finding.file}: ${finding.detail}\n`);
+  reportQualityReading({
+    population: `csharp test files examined ${reading.examined} · test methods ${reading.methods} · unreadable ${reading.unreadable.length}`,
+    reading,
+    verdict,
+    ledger,
+  });
 }
 
 async function main(argv) {
@@ -560,7 +559,10 @@ async function main(argv) {
     return EXIT_STATUS.passed;
   }
   const status = verdict.status;
-  if (!argv.includes("--json")) report(reading, verdict, ledger);
+  if (argv.includes("--json")) {
+    for (const finding of verdict.findings)
+      process.stderr.write(`${finding.code}:${finding.file}: ${finding.detail}\n`);
+  } else report(reading, verdict, ledger);
   process.stdout.write(
     `${JSON.stringify({
       gate: gateDeclaration.id,

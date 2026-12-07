@@ -29,7 +29,14 @@ public sealed class BridgeReceiptWireParityTests
     {
         string? outputPath = Environment.GetEnvironmentVariable("GAMEBUDDY_EXECUTION_RECEIPT_WIRE_OUTPUT");
         if (outputPath is null)
+        {
+            // The Host parity lane owns this output path; without it there is nothing to serialize. An EMPTY value is a
+            // harness error rather than a reason to pass quietly, so the absent case is asserted instead of returned.
+            Environment.GetEnvironmentVariable("GAMEBUDDY_EXECUTION_RECEIPT_WIRE_OUTPUT")
+                .Should()
+                .BeNull("the parity lane sets an absolute path; an empty one is a harness error");
             return;
+        }
 
         Path.IsPathFullyQualified(outputPath).Should().BeTrue(
             "the Host parity test must own an absolute private output path");

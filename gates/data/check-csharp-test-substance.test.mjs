@@ -1,131 +1,218 @@
-// red-proof: fixture  each rule is driven over a real C# file written into a temporary tree, and the reading is the
-// gate's own `auditCsharpTestSubstance` - a broken `try/catch` that asserts nothing, a bare `Should().NotBeNull()`, an
-// early `return` before the first assertion, and a `[Fact(Skip = …)]`, each beside a control file that must stay clean.
+// red-proof: fixture  a `[Fact]` calling a producer and asserting nothing -> `csharp_test_asserts_nothing`; a case with
+//   one `.Should().Be(...)` -> clean.
+// red-proof: fixture  `.Should().NotBeNull()` alone -> `csharp_test_vacuous_assertion`; `catch { }` around the call ->
+//   `csharp_test_bare_catch`; `if (x is null) return;` before the only assertion -> `csharp_test_silent_early_return`.
+// red-proof: fixture  `[Fact(Skip = "")]` -> `csharp_test_skip_without_reason`; a stated reason is recorded by the ledger,
+//   and the same record fails as `baseline_stale_entry` once the skip is gone; a root with no `Tests.cs` exits 2.
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { dirname, join, resolve } from "node:path";
+import { dirname, join } from "node:path";
+import process from "node:process";
 import test from "node:test";
-import { fileURLToPath } from "node:url";
 
-import { auditCsharpTestSubstance } from "./check-csharp-test-substance.mjs";
+import { auditCsharpTestSubstance, evaluateCsharpTestSubstance } from "./check-csharp-test-substance.mjs";
+import { repositoryRoot } from "../../tools/lib/repository-root.mjs";
 
-const REPO = resolve(dirname(fileURLToPath(import.meta.url)), "../..");
-const GATE_CLI = join(REPO, "gates", "data", "check-csharp-test-substance.mjs");
-const TEST_DIRECTORY = "integrations/stardew/tests/GameBuddy.Stardew.Integration.Tests";
+const REPOSITORY_ROOT = repositoryRoot(import.meta.url);
+const GATE = join(REPOSITORY_ROOT, "gates", "data", "check-csharp-test-substance.mjs");
 
-/**
- * Build a tree, run the reading over it, and remove it afterwards.
- *
- * The cleanup AWAITS the reading: the first draft deleted the tree in a synchronous `finally` while the async walk was
- * still pending, so every case read an empty directory and the gate agreed with itself.
- */
-async function withTree(label, files, run) {
-  const root = mkdtempSync(join(tmpdir(), `csharp-substance-${label}-`));
+/** One throwaway root holding the given test files, keyed by their path inside it. */
+function rootWith(files) {
+  const root = mkdtempSync(join(tmpdir(), "csharp-test-substance-"));
+  for (const [path, contents] of Object.entries(files)) {
+    mkdirSync(dirname(join(root, path)), { recursive: true });
+    writeFileSync(join(root, path), contents, "utf8");
+  }
+  return root;
+}
+
+/** The reading for one fixture, with the root removed again. */
+async function readingFor(files) {
+  const root = rootWith(files);
   try {
-    for (const [name, text] of Object.entries(files)) {
-      const destination = join(root, TEST_DIRECTORY, name);
-      mkdirSync(dirname(destination), { recursive: true });
-      writeFileSync(destination, text);
-    }
-    return await run(root);
+    return await auditCsharpTestSubstance({ root });
   } finally {
     rmSync(root, { recursive: true, force: true });
   }
 }
 
-const codes = async (files) =>
-  await withTree("case", files, async (root) => {
-    const reading = await auditCsharpTestSubstance({ root });
-    return reading.findings.map((finding) => finding.code);
-  });
+/** The gate CLI over a fixture root: what an operator sees, including the exit status. */
+function runGate(root, ...flags) {
+  const result = spawnSync(process.execPath, [GATE, "--root", root, "--json", ...flags], { encoding: "utf8" });
+  return {
+    status: result.status,
+    report: JSON.parse(String(result.stdout).trim().split("\n").at(-1)),
+    stderr: String(result.stderr),
+  };
+}
 
-/**
- * A C# file whose class is named after it: the gate reads the file's own test cases, and a class name that does not
- * match its file is a different shape than the one under test.
- */
-const file = (className, body) =>
-  `using Xunit;\nusing FluentAssertions;\n\npublic sealed class ${className}\n{\n${body}\n}\n`;
+/** The codes a reading reported, in order. */
+const codesOf = (reading) => reading.findings.map((finding) => finding.code);
 
-test("a fact with no assertion is named, and a fact that asserts is left alone", async () => {
-  const findings = await codes({
-    "AssertsNothingTests.cs": file(
-      "AssertsNothingTests",
-      `    [Fact]\n    public void Nothing()\n    {\n        var value = 1 + 1;\n    }`,
-    ),
-    "AssertsSomethingTests.cs": file(
-      "AssertsSomethingTests",
-      `    [Fact]\n    public void Something()\n    {\n        (1 + 1).Should().Be(2);\n    }`,
-    ),
+/** One C# test class whose single case has the given body. */
+const csharpCase = (body, attribute = "[Fact]") =>
+  [
+    "using FluentAssertions;",
+    "using Xunit;",
+    "",
+    "namespace GameBuddy.Stardew.Tests;",
+    "",
+    "public sealed class FixtureTests",
+    "{",
+    `    ${attribute}`,
+    "    public void OneCase()",
+    "    {",
+    body
+      .split("\n")
+      .map((line) => `        ${line}`)
+      .join("\n"),
+    "    }",
+    "}",
+    "",
+  ].join("\n");
+
+test("a case that asserts nothing is red, and one assertion clears it", async () => {
+  const silent = await readingFor({ "integrations/stardew/tests/FixtureTests.cs": csharpCase("Produce();") });
+  assert.deepEqual(codesOf(silent), ["csharp_test_asserts_nothing"]);
+  assert.equal(silent.examined, 1);
+  assert.equal(silent.methods, 1);
+
+  const asserting = await readingFor({
+    "integrations/stardew/tests/FixtureTests.cs": csharpCase('Produce().Should().Be("done");'),
   });
-  assert.deepEqual(
-    findings,
-    ["csharp_test_asserts_nothing"],
-    "the control fact must not be reported, or the rule is judging the file rather than the method",
-  );
+  assert.deepEqual(codesOf(asserting), []);
 });
 
-test("a vacuous NotBeNull is named and a real assertion of the value is not", async () => {
-  const findings = await codes({
-    "VacuousTests.cs": file(
-      "VacuousTests",
-      `    [Fact]\n    public void Empty()\n    {\n        new object().Should().NotBeNull();\n    }`,
-    ),
-    "GenuineTests.cs": file(
-      "GenuineTests",
-      `    [Fact]\n    public void Real()\n    {\n        new object().Should().NotBeNull();\n        "x".Should().Be("x");\n    }`,
+test("this tree's own assertions count: a local Assert helper, a throw, and a same-file asserting helper", async () => {
+  const localAssert = await readingFor({
+    "integrations/stardew/tests/FixtureTests.cs": csharpCase('Assert(Produce() == "done", "the producer answers");'),
+  });
+  assert.deepEqual(codesOf(localAssert), []);
+
+  const throwing = await readingFor({
+    "integrations/stardew/tests/FixtureTests.cs": csharpCase(
+      'if (Produce() != "done") throw new InvalidOperationException("the producer answers");',
     ),
   });
-  assert.deepEqual(findings, ["csharp_test_vacuous_assertion"]);
+  assert.deepEqual(codesOf(throwing), []);
+
+  const helper = await readingFor({
+    "integrations/stardew/tests/FixtureTests.cs": [
+      "using FluentAssertions;",
+      "using Xunit;",
+      "",
+      "namespace GameBuddy.Stardew.Tests;",
+      "",
+      "public sealed class FixtureTests",
+      "{",
+      "    [Fact]",
+      "    public void OneCase()",
+      "    {",
+      "        RunIt();",
+      "    }",
+      "",
+      "    private static void RunIt() { ExpectMore(); }",
+      "",
+      "    private static void ExpectMore() { Produce().Should().Be(1); }",
+      "}",
+      "",
+    ].join("\n"),
+  });
+  assert.deepEqual(codesOf(helper), []);
 });
 
-test("a catch that asserts nothing is named, and one that checks the code is not", async () => {
-  const findings = await codes({
-    "BareCatchTests.cs": file(
-      "BareCatchTests",
-      `    [Fact]\n    public void Swallows()\n    {\n        try { throw new System.InvalidOperationException("x"); }\n        catch { }\n        (1).Should().Be(1);\n    }`,
-    ),
-    "ChecksCodeTests.cs": file(
-      "ChecksCodeTests",
-      `    [Fact]\n    public void Checks()\n    {\n        try { throw new System.InvalidOperationException("x"); }\n` +
-        `        catch (System.InvalidOperationException error) { error.Message.Should().Be("x"); }\n    }`,
+test("presence-only assertions are vacuous, and a catch that asserts or reads the code is not bare", async () => {
+  const vacuous = await readingFor({
+    "integrations/stardew/tests/FixtureTests.cs": csharpCase("Produce().Should().NotBeNull();"),
+  });
+  assert.deepEqual(codesOf(vacuous), ["csharp_test_vacuous_assertion"]);
+
+  const bare = await readingFor({
+    "integrations/stardew/tests/FixtureTests.cs": csharpCase(
+      'try { Produce(); } catch { }\nProduce().Should().Be("done");',
     ),
   });
-  assert.deepEqual(findings, ["csharp_test_bare_catch"]);
-});
+  assert.deepEqual(codesOf(bare), ["csharp_test_bare_catch"]);
 
-test("an early return before any assertion is named", async () => {
-  const findings = await codes({
-    "EarlyTests.cs": file(
-      "EarlyTests",
-      `    [Fact]\n    public void Skips()\n    {\n        if (System.Environment.OSVersion.Platform == System.PlatformID.Unix) return;\n        (1).Should().Be(1);\n    }`,
+  const named = await readingFor({
+    "integrations/stardew/tests/FixtureTests.cs": csharpCase(
+      'try { Produce(); } catch (Exception error) { error.Message.Should().Be("refused"); }\nProduce().Should().Be("done");',
     ),
   });
-  assert.deepEqual(findings, ["csharp_test_silent_early_return"]);
+  assert.deepEqual(codesOf(named), []);
 });
 
-test("a skip is recorded with its reason, and an empty reason is not accepted silently", async () => {
-  const findings = await codes({
-    "SkippedTests.cs": file(
-      "SkippedTests",
-      `    [Fact(Skip = "needs the game install")]\n    public void Skipped()\n    {\n        (1).Should().Be(1);\n    }`,
+test("an early return before the assertion is silent, and a return after it is not", async () => {
+  const silent = await readingFor({
+    "integrations/stardew/tests/FixtureTests.cs": csharpCase(
+      'if (installation is null) return;\nProduce().Should().Be("done");',
     ),
   });
-  assert.deepEqual(findings, ["csharp_test_skip_recorded"]);
+  assert.deepEqual(codesOf(silent), ["csharp_test_silent_early_return"]);
+  assert.match(silent.findings[0].detail, /leaves at line/u);
+
+  const after = await readingFor({
+    "integrations/stardew/tests/FixtureTests.cs": csharpCase('Produce().Should().Be("done");\nreturn;'),
+  });
+  assert.deepEqual(codesOf(after), []);
 });
 
-test("the gate CLI passes on the repository tree and blocks an empty one with exit 2", () => {
-  const clean = spawnSync(process.execPath, [GATE_CLI], { encoding: "utf8" });
-  assert.equal(clean.status, 0, `${clean.stdout}\n${clean.stderr}`);
-  assert.match(clean.stdout, /csharp test files examined [1-9]/u);
+test("a skip with no reason is red, a stated reason is recorded, and a reason that is gone is stale", async () => {
+  const silentSkip = await readingFor({
+    "integrations/stardew/tests/FixtureTests.cs": csharpCase('Produce().Should().Be("done");', '[Fact(Skip = "")]'),
+  });
+  assert.deepEqual(codesOf(silentSkip), ["csharp_test_skip_without_reason"]);
 
-  const empty = mkdtempSync(join(tmpdir(), "csharp-substance-empty-"));
+  const stated = await readingFor({
+    "integrations/stardew/tests/FixtureTests.cs": csharpCase(
+      'Produce().Should().Be("done");',
+      '[Fact(Skip = "needs the game install")]',
+    ),
+  });
+  assert.deepEqual(codesOf(stated), ["csharp_test_skip_recorded"]);
+  assert.match(stated.findings[0].detail, /needs the game install/u);
+
+  const recorded = stated.findings.map((finding) => finding.key);
+  const held = evaluateCsharpTestSubstance({ reading: stated, ledger: { recorded: new Set(recorded) } });
+  assert.equal(held.status, "passed");
+  const stale = evaluateCsharpTestSubstance({
+    reading: { ...stated, findings: [] },
+    ledger: { recorded: new Set(recorded) },
+  });
+  assert.equal(stale.status, "failed");
+  assert.match(stale.findings[0].detail, /recorded but no longer observed/u);
+});
+
+test("a file tree-sitter cannot parse is counted and named rather than skipped", async () => {
+  const reading = await readingFor({
+    "integrations/stardew/tests/BrokenTests.cs": "public sealed class BrokenTests { void M( { }",
+  });
+  assert.deepEqual(codesOf(reading), ["csharp_test_file_unreadable"]);
+  assert.equal(reading.unreadable.length, 1);
+});
+
+test("the CLI exits 0 on a clean fixture, 1 naming the silent case, and 2 when it measured nothing", () => {
+  const clean = rootWith({
+    "integrations/stardew/tests/FixtureTests.cs": csharpCase('Produce().Should().Be("done");'),
+  });
+  const dirty = rootWith({ "integrations/stardew/tests/FixtureTests.cs": csharpCase("Produce();") });
+  const empty = mkdtempSync(join(tmpdir(), "csharp-test-substance-empty-"));
   try {
-    const blocked = spawnSync(process.execPath, [GATE_CLI, "--root", empty], { encoding: "utf8" });
-    assert.equal(blocked.status, 2, "a population of zero cannot pass");
-    assert.match(blocked.stdout, /csharp_test_population_empty/u);
+    assert.equal(runGate(clean).status, 0);
+    const failed = runGate(dirty);
+    assert.equal(failed.status, 1);
+    assert.deepEqual(failed.report.findings, [
+      "csharp_test_asserts_nothing:integrations/stardew/tests/FixtureTests.cs",
+    ]);
+    assert.match(failed.stderr, /csharp_test_asserts_nothing/u);
+    const blocked = runGate(empty);
+    assert.equal(blocked.status, 2);
+    assert.equal(blocked.report.status, "blocked");
+    assert.equal(blocked.report.examined, 0);
+    assert.match(blocked.stderr, /csharp_test_substance_blocked/u);
   } finally {
-    rmSync(empty, { recursive: true, force: true });
+    for (const root of [clean, dirty, empty]) rmSync(root, { recursive: true, force: true });
   }
 });

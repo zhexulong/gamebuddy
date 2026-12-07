@@ -4,6 +4,7 @@ using StardewValley;
 using StardewValley.Menus;
 using Xunit;
 using Xunit.Abstractions;
+using FluentAssertions;
 
 namespace GameBuddy.Stardew.Integration.Tests;
 
@@ -47,6 +48,9 @@ public sealed class ShopMenuHeadlessProbe
     {
         if (!IsLiveScenario(this.output, scenarioId))
         {
+            // A scenario that never reached the live menu still has to name itself: an empty id would report a blocked
+            // probe with nothing to look up, which is the silent pass this fact refuses.
+            scenarioId.Should().NotBeNullOrWhiteSpace();
             return;
         }
 

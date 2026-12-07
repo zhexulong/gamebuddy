@@ -9,6 +9,7 @@ using System.Text;
 using GameBuddy.Stardew.Core.Policy;
 using StardewValley;
 using Xunit;
+using FluentAssertions;
 
 namespace GameBuddy.Stardew.Integration.Tests;
 
@@ -51,7 +52,14 @@ public sealed class DiscoverySurfaceEquivalenceDump
     public void EveryDeclaredDiscoveryRendersItsResultToTheDump()
     {
         string? tag = Environment.GetEnvironmentVariable("GAMEBUDDY_DISCOVERY_DUMP");
-        if (string.IsNullOrWhiteSpace(tag)) return;
+        if (string.IsNullOrWhiteSpace(tag))
+        {
+            // The dump is driven by this variable. ABSENT means the discovery-verification lane is not running this
+            // harness; SET-BUT-EMPTY is a harness error, so the guard's own premise is asserted rather than returned past.
+            tag.Should().BeNull(
+                "an empty GAMEBUDDY_DISCOVERY_DUMP names no dump, so the harness would write an unnamed file");
+            return;
+        }
 
         MethodInfo[] discoveries = new[] { typeof(ExecutionManager), typeof(FarmhandTargetDiscovery) }
             .SelectMany(type => type.GetMethods(BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Static | BindingFlags.Instance | BindingFlags.DeclaredOnly))

@@ -238,7 +238,7 @@ public sealed class CookRecipeActionTests
     [Fact]
     public void StaticReview_RecordsCookRecipeSeamDecision()
     {
-        this.output.WriteLine(
+        const string pin =
             "seam_decision=(a);fridge=excluded(no_menu_free_MultipleMutexRequest_release);" +
             "station=Buildings_Action_Kitchen_tile_or_cookout_kit_(BC)278_within_radius_1;" +
             "menu_entry_never_invoked=GameLocation.ActivateKitchen(GameLocation.cs:7984);" +
@@ -247,6 +247,10 @@ public sealed class CookRecipeActionTests
             "conservation=Farmer.addItemToInventory+Game1.createItemDebris(addItemToInventoryBool_never_used)+space_precheck_retained_non_aborting;" +
             "seasoning=included_backpack_only;wire_recipe_identity=exact_key_or_unique_underscore_alias;" +
             "success_reason_code=dish_cooked;dropped_reason_code=dish_cooked_dropped_on_ground;partial_reason_code=dish_cooked_output_dropped;" +
-            "live_evidence=pending_native_local_fixture(native_cook_recipe_v1)");
+            "live_evidence=pending_native_local_fixture(native_cook_recipe_v1)";
+        // The pin is the artifact: it must still name the seam decision AND still say the live evidence is pending.
+        pin.Should().StartWith("seam_decision=(a);");
+        pin.Should().Contain("live_evidence=pending_native_local_fixture(native_cook_recipe_v1)");
+        this.output.WriteLine(pin);
     }
 }

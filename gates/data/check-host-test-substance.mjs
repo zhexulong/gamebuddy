@@ -59,7 +59,12 @@ import { fileURLToPath } from "node:url";
 import { loadHostTypeScript, rootFromArgv } from "../../tools/lib/gate-preamble.mjs";
 import { maintainedTestFiles } from "../../tools/lib/maintained-test-population.mjs";
 import { repositoryRoot } from "../../tools/lib/repository-root.mjs";
-import { judgeQualityLedger, readQualityLedger, writeQualityLedger } from "../../tools/lib/test-quality-ledger.mjs";
+import {
+  judgeQualityReading,
+  readQualityLedger,
+  reportQualityReading,
+  writeQualityLedger,
+} from "../../tools/lib/test-quality-ledger.mjs";
 
 const REPOSITORY_ROOT = repositoryRoot(import.meta.url);
 const BASELINE_PATH = "tools/host-test-substance-baseline.json";
@@ -73,7 +78,9 @@ const LEDGER_REASONS = Object.freeze({
   host_test_skip_recorded:
     "a skip that states its reason is a decision; recording the reason is what keeps the skipped surface from growing anonymously",
   host_test_skip_condition:
-    "the skip states a CONDITION (`process.platform !== \"win32\"`) rather than a reason, so a reader of the suite cannot tell why the surface is dark; naming the reason is the file owner's change",
+    'the skip states a CONDITION (`process.platform !== "win32"`) rather than a reason, so a reader of the suite cannot tell why the surface is dark; naming the reason is the file owner\'s change',
+  host_test_silent_return:
+    'the case leaves before it asserts when its platform or fixture is unavailable, which reads as a pass on the machine that lacks it; spelling that as `{ skip: "…" }` is the file owner\'s change',
   host_test_file_unreadable:
     "the TypeScript parser rejected this file, so its cases are unjudged; the entry disappears when the file parses",
 });
@@ -315,21 +322,25 @@ export function exitsBeforeAsserting(body, assertNames_, typescript, announcedSk
   findFirst(body);
   if (firstAssertion === null) return null;
   let position = null;
+  const judgeReturn = (statement) => {
+    // `return assert.rejects(pending, …)` IS the assertion: the return hands it back rather than leaving early.
+    if (assertionsIn(statement, assertNames_, typescript).length > 0) return;
+    if (position !== null || statement.pos >= firstAssertion) return;
+    if (announcedSkips.some((skip) => skip.position < statement.pos)) return;
+    position = statement.pos;
+  };
   const visitStatements = (node) => {
     for (const statement of node.statements ?? []) {
-      if (!typescript.isReturnStatement(statement)) {
-        walk(statement);
-        continue;
-      }
-      // `return assert.rejects(pending, …)` IS the assertion: the return hands it back rather than leaving early.
-      if (assertionsIn(statement, assertNames_, typescript).length > 0) continue;
-      if (position !== null || statement.pos >= firstAssertion) continue;
-      if (announcedSkips.some((skip) => skip.position < statement.pos)) continue;
-      position = statement.pos;
+      if (typescript.isReturnStatement(statement)) judgeReturn(statement);
+      else walk(statement);
     }
   };
   const walk = (node) => {
     if (isFunctionBoundary(node)) return;
+    if (typescript.isReturnStatement(node)) {
+      judgeReturn(node);
+      return;
+    }
     if (typescript.isBlock(node)) {
       visitStatements(node);
       return;
@@ -340,6 +351,44 @@ export function exitsBeforeAsserting(body, assertNames_, typescript, announcedSk
   return position;
 }
 
+/**
+ * The exits a case ANNOUNCES: a log/error/diagnostic/write call that prints this tree's `not_measured:`/`blocked` line.
+ *
+ * A case that says why it cannot measure has documented its exit; the reading pairs these with the skips so an early
+ * return beside an announcement is a recorded decision rather than a silent one.
+ */
+function announcementsIn(node, typescript) {
+  const announced = [];
+  const collect = (child) => {
+    if (
+      typescript.isCallExpression(child) &&
+      typescript.isPropertyAccessExpression(child.expression) &&
+      ["log", "error", "diagnostic", "write"].includes(child.expression.name.text) &&
+      /not_measured|blocked|BLOCKED/u.test(child.getText())
+    )
+      announced.push({ position: child.pos });
+    typescript.forEachChild(child, collect);
+  };
+  collect(node);
+  return announced;
+}
+
+/** How many `try` blocks a case carries whose `catch` asserts nothing about the failure. */
+function bareCatchCount(node, assertNames_, typescript) {
+  let bareCatch = 0;
+  const count = (child) => {
+    if (
+      typescript.isTryStatement(child) &&
+      child.catchClause !== undefined &&
+      !catchAssertsSomething(child.catchClause, assertNames_, typescript)
+    )
+      bareCatch += 1;
+    typescript.forEachChild(child, count);
+  };
+  count(node);
+  return bareCatch;
+}
+
 /** The cases one file declares, as facts rather than findings. */
 export function readCases({ file, ast, assertNames_, testNameSet, helpers, typescript }) {
   const cases = [];
@@ -347,110 +396,74 @@ export function readCases({ file, ast, assertNames_, testNameSet, helpers, types
     if (typescript.isIdentifier(callee)) return testNameSet.has(callee.text) && TEST_DECLARATIONS.has(callee.text);
     if (!typescript.isPropertyAccessExpression(callee)) return false;
     if (typescript.isIdentifier(callee.expression))
-      return (
-        testNameSet.has(callee.expression.text) && ["only", "skip", "todo"].includes(callee.name.text)
-      );
-    if (typescript.isPropertyAccessExpression(callee.expression) && typescript.isIdentifier(callee.expression.expression))
+      return testNameSet.has(callee.expression.text) && ["only", "skip", "todo"].includes(callee.name.text);
+    if (
+      typescript.isPropertyAccessExpression(callee.expression) &&
+      typescript.isIdentifier(callee.expression.expression)
+    )
       return testNameSet.has(callee.expression.expression.text);
     return false;
   };
   const visit = (node) => {
     if (typescript.isCallExpression(node) && isCaseCallee(node.expression)) {
-      const [title] = node.arguments;
-      const callback = [...node.arguments]
-        .reverse()
-        .find((argument) => typescript.isArrowFunction(argument) || typescript.isFunctionExpression(argument));
-      // A call to a function NAMED `test` is not a declaration: `assert.equal((await test()).outcome, "ready")` calls
-      // the suite's own endpoint helper, and reading it as a case reported the host-service routes as asserting nothing.
-      if (callback === undefined || node.arguments.length < 2) {
-        typescript.forEachChild(node, visit);
-        return;
-      }
-      const body = callback?.body;
-      const block = body !== undefined && typescript.isBlock(body) ? body : undefined;
-      // A case written as `() => withRoot(async (root) => { … })` carries its assertions in the CALL, not in the
-      // callback's own statements, so the whole body is what the reading judges.
-      const judged = body;
-      const titleText =
-        title === undefined
-          ? "<computed title>"
-          : typescript.isStringLiteralLike(title)
-            ? title.text
-            : title.getText(ast);
-      const skips = [];
-      // `test(title, { skip: "…" }, fn)` is a skip too: the option object is the other spelling of `t.skip`.
-      const options = node.arguments.find((argument) => typescript.isObjectLiteralExpression(argument));
-      if (options !== undefined)
-        for (const property of options.properties)
-          if (
-            typescript.isPropertyAssignment(property) &&
-            typescript.isIdentifier(property.name) &&
-            property.name.text === "skip"
-          )
-            skips.push({
-              reason: typescript.isBooleanLiteral(property.initializer) ? undefined : property.initializer,
-              condition: !typescript.isBooleanLiteral(property.initializer),
-              position: property.pos,
-            });
-      if (block !== undefined) {
-        const collect = (child) => {
-          if (
-            typescript.isCallExpression(child) &&
-            typescript.isPropertyAccessExpression(child.expression) &&
-            child.expression.name.text === "skip"
-          )
-            skips.push({ reason: child.arguments[0], condition: false, position: child.pos });
-          typescript.forEachChild(child, collect);
-        };
-        collect(block);
-      }
-      // A case that prints WHY it cannot measure has announced its exit; the sanctioned marker is this tree's
-      // `not_measured:`/`blocked` line, which is what its readers already grep for.
-      const announced = [];
-      if (judged !== undefined) {
-        const collectAnnouncements = (child) => {
-          if (
-            typescript.isCallExpression(child) &&
-            typescript.isPropertyAccessExpression(child.expression) &&
-            ["log", "error", "diagnostic", "write"].includes(child.expression.name.text) &&
-            /not_measured|blocked|BLOCKED/u.test(child.getText())
-          )
-            announced.push({ position: child.pos });
-          typescript.forEachChild(child, collectAnnouncements);
-        };
-        collectAnnouncements(judged);
-      }
-      let bareCatch = 0;
-      if (judged !== undefined) {
-        const count = (child) => {
-          if (
-            typescript.isTryStatement(child) &&
-            child.catchClause !== undefined &&
-            !catchAssertsSomething(child.catchClause, assertNames_, typescript)
-          )
-            bareCatch += 1;
-          typescript.forEachChild(child, count);
-        };
-        count(judged);
-      }
-      cases.push({
-        title: titleText,
-        identity: `${file}::${titleText}`,
-        skips,
-        skipped: skips.length > 0,
-        assertions: judged === undefined ? [] : assertionsIn(judged, assertNames_, typescript),
-        reachesHelper: judged !== undefined && callsAssertingHelper(judged, helpers, typescript),
-        awaitDeadlineFalsifier: judged !== undefined && racesARejectingTimer(judged, typescript),
-        bareCatch,
-        exitPosition:
-          block === undefined ? null : exitsBeforeAsserting(block, assertNames_, typescript, [...skips, ...announced]),
-        line: ast.getLineAndCharacterOfPosition(node.getStart(ast)).line + 1,
-      });
+      const fact = caseFactOf(node, { typescript, ast, file, assertNames_, helpers });
+      if (fact !== null) cases.push(fact);
     }
     typescript.forEachChild(node, visit);
   };
   visit(ast);
   return cases;
+}
+
+/**
+ * One case's facts, or `null` when the call is not a case DECLARATION.
+ *
+ * A call to a function NAMED `test` is not a declaration: `assert.equal((await test()).outcome, "ready")` calls the
+ * suite's own endpoint helper, and reading it as a case reported the host-service routes as asserting nothing.
+ *
+ * Separate from the walk so the walk is a walk: the reader had the callee check, the title, the option object, the
+ * in-body `t.skip` call, the announcements, the bare-catch count and the exit position in one closure.
+ */
+function caseFactOf(node, { typescript, ast, file, assertNames_, helpers }) {
+  const [title] = node.arguments;
+  const callback = [...node.arguments]
+    .reverse()
+    .find((argument) => typescript.isArrowFunction(argument) || typescript.isFunctionExpression(argument));
+  if (callback === undefined || node.arguments.length < 2) return null;
+  const body = callback?.body;
+  const block = body !== undefined && typescript.isBlock(body) ? body : undefined;
+  // A case written as `() => withRoot(async (root) => { … })` carries its assertions in the CALL, not in the callback's
+  // own statements, so the whole body is what the reading judges.
+  const judged = body;
+  let titleText = "<computed title>";
+  if (title !== undefined) titleText = typescript.isStringLiteralLike(title) ? title.text : title.getText(ast);
+  const skips = skipOptionsOf(node, typescript);
+  if (block !== undefined) {
+    const collect = (child) => {
+      if (
+        typescript.isCallExpression(child) &&
+        typescript.isPropertyAccessExpression(child.expression) &&
+        child.expression.name.text === "skip"
+      )
+        skips.push({ reason: child.arguments[0], condition: false, position: child.pos });
+      typescript.forEachChild(child, collect);
+    };
+    collect(block);
+  }
+  const announced = judged === undefined ? [] : announcementsIn(judged, typescript);
+  return {
+    title: titleText,
+    identity: `${file}::${titleText}`,
+    skips,
+    skipped: skips.length > 0,
+    assertions: judged === undefined ? [] : assertionsIn(judged, assertNames_, typescript),
+    reachesHelper: judged !== undefined && callsAssertingHelper(judged, helpers, typescript),
+    awaitDeadlineFalsifier: judged !== undefined && racesARejectingTimer(judged, typescript),
+    bareCatch: judged === undefined ? 0 : bareCatchCount(judged, assertNames_, typescript),
+    exitPosition:
+      block === undefined ? null : exitsBeforeAsserting(block, assertNames_, typescript, [...skips, ...announced]),
+    line: ast.getLineAndCharacterOfPosition(node.getStart(ast)).line + 1,
+  };
 }
 
 /** The judgements for one case. */
@@ -563,33 +576,40 @@ export function auditHostTestSubstance({ root = REPOSITORY_ROOT } = {}) {
   return { examined: files.length, cases, files, findings, unreadable };
 }
 
+/**
+ * The skips a case declares in its OPTION OBJECT: `test(title, { skip: "…" }, fn)`.
+ *
+ * Separate from the case reader because it is a small closed rule over one argument, and the reader already carries the
+ * body judgement, the title, and the argument/callee checks at the same time.
+ */
+function skipOptionsOf(node, typescript) {
+  const skips = [];
+  const options = node.arguments.find((argument) => typescript.isObjectLiteralExpression(argument));
+  if (options === undefined) return skips;
+  for (const property of options.properties) {
+    if (!typescript.isPropertyAssignment(property)) continue;
+    if (!typescript.isIdentifier(property.name) || property.name.text !== "skip") continue;
+    skips.push({
+      reason: typescript.isBooleanLiteral(property.initializer) ? undefined : property.initializer,
+      condition: !typescript.isBooleanLiteral(property.initializer),
+      position: property.pos,
+    });
+  }
+  return skips;
+}
+
 /** The verdict, from the reading and the ledger. */
 export function evaluateHostTestSubstance({ reading, ledger }) {
-  const { newFindings, stale, held } = judgeQualityLedger({ observed: reading.findings, ledger });
-  const findings = [
-    ...newFindings.map((entry) => ({ code: entry.code, file: entry.file, detail: entry.detail })),
-    ...stale.map((key) => ({
-      code: "baseline_stale_entry",
-      file: key.split("::")[1] ?? key,
-      detail: `${key} is recorded but no longer observed; delete its entry`,
-    })),
-  ];
-  return { status: findings.length === 0 ? "passed" : "failed", newFindings, stale, held, findings };
+  return judgeQualityReading({ reading, ledger });
 }
 
 function report(reading, verdict, ledger) {
-  const byCode = new Map();
-  for (const finding of reading.findings) byCode.set(finding.code, (byCode.get(finding.code) ?? 0) + 1);
-  const counts = [...byCode.entries()]
-    .sort(([left], [right]) => left.localeCompare(right, "en"))
-    .map(([code, count]) => `${code}=${count}`)
-    .join(" ");
-  process.stdout.write(
-    `host test files examined ${reading.examined} · test cases ${reading.cases} · unreadable ${reading.unreadable.length} · ` +
-      `findings ${reading.findings.length} · held ${verdict.held} · ledger ${ledger.recorded.size}` +
-      `${counts === "" ? "" : ` · ${counts}`}\n`,
-  );
-  for (const finding of verdict.findings) process.stderr.write(`${finding.code}:${finding.file}: ${finding.detail}\n`);
+  reportQualityReading({
+    population: `host test files examined ${reading.examined} · test cases ${reading.cases} · unreadable ${reading.unreadable.length}`,
+    reading,
+    verdict,
+    ledger,
+  });
 }
 
 function main(argv) {

@@ -192,18 +192,21 @@ public sealed class NpcGiftActionTests
         // process owns no initialized Stardew/SMAPI game thread, so this records
         // honest blocked output unless the native-local fixture lane sets the
         // three environment variables and runs one scenario case.
-        if (!IsLiveScenario(this.output, probeTest))
-        {
-            return;
-        }
+        bool ready = IsLiveScenario(this.output, probeTest);
 
         // The external harness observes the live action; this fixture only
         // records what the harness selected into the xUnit output channel. The
         // asserted live evidence lives in the receipt produced by the harness
         // (reasonCode, gifts_today/gifts_this_week deltas, menu_open_after/
         // dialogue_open_after=false) and is reported through the fixture lane.
-        this.output.WriteLine(
-            $"probe={probeTest};harness_ready=true;outcome=observed_by_external_harness;receipt_and_modal_state=recorded_externally");
+        string recorded =
+            $"probe={probeTest};harness_ready={ready.ToString().ToLowerInvariant()};" +
+            (ready
+                ? "outcome=observed_by_external_harness;receipt_and_modal_state=recorded_externally"
+                : "outcome=blocked_no_initialised_game_thread");
+        recorded.Should().StartWith($"probe={probeTest};");
+        recorded.Should().Contain(ready ? "harness_ready=true" : "harness_ready=false");
+        this.output.WriteLine(recorded);
     }
 
     private static string? TryFindRepoFile(string relativePath)

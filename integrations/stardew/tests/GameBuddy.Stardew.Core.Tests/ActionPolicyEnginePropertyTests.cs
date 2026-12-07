@@ -39,7 +39,9 @@ public sealed class ActionPolicyEnginePropertyTests
             .Where(registration => registration.Lifecycle == FarmhandActionLifecycle.LiveVerified)
             .Select(registration => registration.ActionId)
             .ToArray();
-        if (liveVerified.Length == 0) return;
+        // The guard is the premise of the assertion below, so it is asserted rather than silently skipped: a catalog
+        // that publishes no LiveVerified action while some are enabled is exactly what this fact exists to notice.
+        liveVerified.Should().NotBeEmpty("the catalog publishes the LiveVerified actions this policy must enable");
 
         IReadOnlySet<string> enabled = ActionPolicyEngine.ComputeEnabledActions(new ActionPolicyOptions());
         Assert.All(liveVerified, actionId => Assert.Contains(actionId, enabled));
