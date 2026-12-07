@@ -2021,7 +2021,35 @@ internal sealed record BridgeCatalogUpdate(long CatalogRevision, FarmhandPolicyI
 /// </summary>
 internal sealed record BridgeObserveRequest(
     // Serialized only when true: an unchanged request keeps the `{}` payload every existing caller and fixture sends.
-    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)] bool Light = false);
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)] bool Light = false,
+    // WHO ASKED, declared here FIRST so no sender can be the only end that knows the name. MEASURED 2026-12-07: a run bought
+    // 1,049 observations from six possible callers (the aged pump, the opening pump, the catalog chase, the stale re-take,
+    // the model, the launcher) and nothing in the frame could say which one, so every attribution was a guess - and the one
+    // time this field was sent before the Mod declared it (`262a35377`, reverted by `eb26c41aa`) the strict inbound
+    // validator refused the frame and the bridge died with `ai_player_control_pipe_reader_ended`. Accept-then-send is the
+    // only order that cannot break a running world.
+    //
+    // The vocabulary is closed by `protocol/bridge-v1.schema.json`; an undeclared word is normalised to `undeclared` rather
+    // than refused, because refusing a frame over a billing label would cost the run its bridge while the label itself is
+    // still worth recording.
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] string? Asker = null)
+{
+    /// <summary>The askers the contract names. A value outside this set is reported as <c>undeclared</c>.</summary>
+    internal static readonly System.Collections.Generic.IReadOnlySet<string> DeclaredAskers =
+        new System.Collections.Generic.HashSet<string>(System.StringComparer.Ordinal)
+        {
+            "pump_aged",
+            "pump_opening",
+            "catalog_chase",
+            "stale_retake",
+            "model",
+            "launcher",
+        };
+
+    /// <summary>The asker this frame names, or <c>undeclared</c> when it named none or named one the contract does not have.</summary>
+    internal string AskerOrUndeclared() =>
+        this.Asker is not null && DeclaredAskers.Contains(this.Asker) ? this.Asker : "undeclared";
+}
 internal sealed record BridgeCancelRequest(string RequestId, string ExecutionId, string CancelId, long CancelEpoch, string ReasonCode);
 /// <summary>Last accepted cancel identity bound to one exact request/execution.</summary>
 internal sealed record CancelIdentityRecord(string ExecutionId, string CancelId, long CancelEpoch);
