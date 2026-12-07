@@ -137,11 +137,18 @@ export async function csharpFixtureFindings({ file, source, parser }) {
   const tree = parser.parse(source);
   const findings = [];
   try {
-    if (tree.rootNode.hasError) return { findings: [], unreadable: true };
+    if (tree.rootNode.hasError) return { findings: [], unreadable: true, clearedByPlacementHelper: 0 };
     const usesPlacementHelper = source.includes(PLACEMENT_HELPER);
+    // Coordinates this file holds but the helper clears. Counted so the printed population can say how much the
+    // whole-file escape is covering, instead of the reader having to notice the absence of findings.
+    let clearedByPlacementHelper = 0;
     walkTree(tree.rootNode, (node) => {
       const constructor = constructedName(node, source);
       if (constructor === null) return;
+      if (STANDING_COORDINATE_TYPES.has(constructor) && usesPlacementHelper) {
+        if (isHandPickedCoordinate(argumentsOf(node, source))) clearedByPlacementHelper += 1;
+        return;
+      }
       if (STANDING_COORDINATE_TYPES.has(constructor) && !usesPlacementHelper) {
         const argumentText = argumentsOf(node, source);
         if (!isHandPickedCoordinate(argumentText)) return;
@@ -161,7 +168,7 @@ export async function csharpFixtureFindings({ file, source, parser }) {
           detail: `${file} builds new ${constructor}(...) field by field instead of through its producer`,
         });
     });
-    return { findings, unreadable: false };
+    return { findings, unreadable: false, clearedByPlacementHelper };
   } finally {
     if (typeof tree === "function") tree();
   }
@@ -215,6 +222,9 @@ export async function auditTestFixtureAuthority({ root = REPOSITORY_ROOT, parser
   const typescript = loadHostTypeScript(REPOSITORY_ROOT);
   const findings = [];
   const unreadable = [];
+  // The whole-file placement-helper escape, measured: files it covers and coordinates it clears.
+  let helperClearedFiles = 0;
+  let helperClearedCoordinates = 0;
   const csharpFiles = csharpTestFiles({ root });
   const hostFiles = hostTestFiles({ root });
   for (const file of csharpFiles) {
@@ -224,6 +234,10 @@ export async function auditTestFixtureAuthority({ root = REPOSITORY_ROOT, parser
       parser: csharp,
     });
     if (reading.unreadable) unreadable.push(file);
+    if ((reading.clearedByPlacementHelper ?? 0) > 0) {
+      helperClearedFiles += 1;
+      helperClearedCoordinates += reading.clearedByPlacementHelper ?? 0;
+    }
     findings.push(...reading.findings);
   }
   for (const file of hostFiles) {
@@ -238,7 +252,15 @@ export async function auditTestFixtureAuthority({ root = REPOSITORY_ROOT, parser
       file,
       detail: `${file} could not be parsed, so its fixtures were not judged`,
     });
-  return { examined: csharpFiles.length + hostFiles.length, csharpFiles, hostFiles, findings, unreadable };
+  return {
+    examined: csharpFiles.length + hostFiles.length,
+    csharpFiles,
+    hostFiles,
+    findings,
+    unreadable,
+    helperClearedFiles,
+    helperClearedCoordinates,
+  };
 }
 
 /** The verdict, from the reading and the ledger. */
@@ -248,7 +270,10 @@ export function evaluateTestFixtureAuthority({ reading, ledger }) {
 
 function report(reading, verdict, ledger) {
   reportQualityReading({
-    population: `test files examined ${reading.examined} (csharp ${reading.csharpFiles.length}, host ${reading.hostFiles.length}) · unreadable ${reading.unreadable.length}`,
+    population:
+      `test files examined ${reading.examined} (csharp ${reading.csharpFiles.length}, host ${reading.hostFiles.length}) · ` +
+      `unreadable ${reading.unreadable.length} · placement-helper escape covers ${reading.helperClearedFiles} files ` +
+      `and clears ${reading.helperClearedCoordinates} coordinates`,
     reading,
     verdict,
     ledger,

@@ -99,6 +99,25 @@ test("the placement helper is the authority, so a file that calls it is not hand
     ),
   }).then((reading) => assert.deepEqual(codesOf(reading), [])));
 
+// The escape above is a WHOLE-FILE switch: one call clears every coordinate in the file. Two lanes reported the
+// consequence (one call clearing fourteen coordinates nobody converted), so the gate must SAY how much it covered - "no
+// findings" would otherwise read as "no literals" when it means "not judged".
+test("the placement-helper escape is measured: it reports the files and coordinates it clears", async () => {
+  const reading = await readingFor({
+    "integrations/stardew/tests/Suite/FixtureTests.cs": csharpCase(
+      [
+        "var centre = TileStopWindow.Centre(4, 5);",
+        "var other = new Vector2(9, 9);",
+        "var third = new Vector2(2, 2);",
+      ].join("\n"),
+    ),
+  });
+
+  assert.deepEqual(codesOf(reading), [], "the helper call clears the file, which is the rule");
+  assert.equal(reading.helperClearedFiles, 1, "one file was covered by the escape");
+  assert.equal(reading.helperClearedCoordinates, 2, "two hand-picked coordinates sit behind that one call");
+});
+
 test("a wire value built field by field is red", () =>
   readingFor({
     "integrations/stardew/tests/Suite/FixtureTests.cs": csharpCase(
