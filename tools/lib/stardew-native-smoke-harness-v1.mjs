@@ -111,10 +111,13 @@ export function catalogRegistrationsFor(actions, { watchdogOf = readStardewActio
 
 /** Observe once and reject malformed or stale local state before a request. */ export async function observeFresh(
   client,
-  { actionable = false } = {},
+  { actionable = false, look } = {},
 ) {
   if (!client || typeof client.observe !== "function") throw new NativeSmokeHarnessError("invalid_native_client");
-  const snapshot = await client.observe();
+  // THE LOOK IS THE CALLER'S, and it decides whether this sample costs a body sync or a full census (78 Discover* walks on
+  // the game thread). MEASURED 2026-12-07 (multiplayer-loop-6fac3d76): a companion-position sampler inside one S1 turn asked
+  // 1,046 times in nine minutes - every one a full census - because this call said nothing and the bridge defaults to full.
+  const snapshot = await client.observe(look);
   validateSnapshot(snapshot);
   const cachedRevision = client.state?.snapshot?.revision;
   if (Number.isSafeInteger(cachedRevision) && cachedRevision > snapshot.revision)

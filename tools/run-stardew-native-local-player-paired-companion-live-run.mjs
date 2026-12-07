@@ -2164,6 +2164,10 @@ export async function runPairedLiveRun({
     if (worldDay !== null) observedWorldDay = worldDay;
     return reading;
   };
+  // THE POSITION SAMPLER ASKS FOR A BODY SYNC. It reads { x, y, location } while a turn runs - 200-400 ms apart - and
+  // nothing else: MEASURED 2026-12-07 (multiplayer-loop-6fac3d76) 1,046 full censuses in nine minutes came from exactly this
+  // call, 44.3 s of game main thread, because the sampler used the run's own observeFn (a full census by default).
+  const sampleCompanionPosition = async () => observeFresh(session.client, { look: "light" });
   const clockOf = (snapshot) => snapshotClock(snapshot);
   const dayStartsAtStart = worldDayStartsFromFacts(worldFacts).length;
   const results = [];
@@ -2487,7 +2491,7 @@ export async function runPairedLiveRun({
     // `no_companion_receipt_names_a_tile` about someone who had in fact come over. The property is "did she get to
     // him", and her own position is the world's answer to it, sampled while the turn runs.
     const { turn, companionPositions } = await runS1CompanionTurnWithSampling({
-      observeFn,
+      observeFn: sampleCompanionPosition,
       askCompanion,
       allocation,
       receipts,
