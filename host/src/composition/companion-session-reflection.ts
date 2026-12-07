@@ -173,6 +173,59 @@ export async function reflectCompanionSessionOnce(
  * without the process standing anywhere in particular. It is the difference between a reflection that needs the
  * process's working directory (and held it across a spawned provider call) and one that carries its own.
  */
+interface ReflectionReadableDb {
+  prepare: (sql: string) => {
+    get: (...params: Array<string | number>) => unknown;
+    all: (...params: Array<string | number>) => unknown[];
+  };
+}
+
+const MECHANICAL_DIALOGUE_BLOCKS =
+  /<(world-state|world-facts|execution-result|memory-recall|ctx-search-hint|system-reminder)>[\s\S]*?<\/\1>/gi;
+
+function isMeaningfulUserTurn(content: unknown): boolean {
+  if (typeof content !== "string") return false;
+  return content.replace(MECHANICAL_DIALOGUE_BLOCKS, "").trim().length >= 4;
+}
+
+function hasSqliteTable(db: ReflectionReadableDb, tableName: string): boolean {
+  const row = db
+    .prepare("SELECT 1 AS present FROM sqlite_master WHERE type = 'table' AND name = ? LIMIT 1")
+    .get(tableName) as { present?: unknown } | undefined;
+  return row?.present === 1;
+}
+
+function isUserFingerprint(entryFingerprint: unknown): boolean {
+  if (typeof entryFingerprint !== "string" || entryFingerprint.length === 0) return false;
+  try {
+    const parsed = JSON.parse(entryFingerprint) as unknown;
+    return Array.isArray(parsed) && parsed[2] === "user";
+  } catch {
+    return false;
+  }
+}
+
+/** Whether a short session with zero compartments has non-mechanical user dialogue in FTS or authoritative source tables. */
+export function hasReflectableShortSessionDialogue(db: ReflectionReadableDb): boolean {
+  const ftsRows = hasSqliteTable(db, "message_history_fts")
+    ? (db.prepare("SELECT content FROM message_history_fts WHERE role = 'user' LIMIT 50").all() as Array<{
+        content?: unknown;
+      }>)
+    : [];
+  if (ftsRows.some((row) => isMeaningfulUserTurn(row.content))) return true;
+  if (!(hasSqliteTable(db, "tags") && hasSqliteTable(db, "source_contents"))) return false;
+  const sourceRows = db
+    .prepare(
+      `SELECT t.entry_fingerprint AS entryFingerprint, sc.content AS content
+         FROM tags AS t
+         JOIN source_contents AS sc ON sc.session_id = t.session_id AND sc.tag_id = t.id
+        WHERE t.type = 'message' AND t.status = 'active'
+        LIMIT 50`,
+    )
+    .all() as Array<{ entryFingerprint?: unknown; content?: unknown }>;
+  return sourceRows.some((row) => isUserFingerprint(row.entryFingerprint) && isMeaningfulUserTurn(row.content));
+}
+
 async function planAgainstRuntimeStore(root: RuntimeMagicContextRoot): Promise<CompanionReflectionPlan> {
   // The specifier is spelled here, as a literal, because the production artifact's external-closure gate declares a
   // dynamic import by its emitted argument text and accepts only a canonical JSON string literal or the frozen
@@ -193,23 +246,10 @@ async function planAgainstRuntimeStore(root: RuntimeMagicContextRoot): Promise<C
     return Object.freeze({ kind: "terminal" as const, outcome: "not_applicable" as const });
 
   // Reflect on either folded compartments OR meaningful raw user turns recorded in
-  // short sessions that exited/slept before hitting Historian's fold threshold.
+  // short sessions that exited/slept before hitting Historian's fold threshold or FTS indexing.
   const compartments = db.prepare("SELECT COUNT(*) AS n FROM compartments").get() as { n?: number } | undefined;
-  if ((compartments?.n ?? 0) === 0) {
-    const userMessages = db
-      .prepare("SELECT content FROM message_history_fts WHERE role = 'user' LIMIT 50")
-      .all() as Array<{ content?: unknown }>;
-    const hasMeaningfulDialogue = userMessages.some((row) => {
-      if (typeof row.content !== "string") return false;
-      const cleaned = row.content
-        .replace(
-          /<(world-state|world-facts|execution-result|memory-recall|ctx-search-hint|system-reminder)>[\s\S]*?<\/\1>/gi,
-          "",
-        )
-        .trim();
-      return cleaned.length >= 4;
-    });
-    if (!hasMeaningfulDialogue) return Object.freeze({ kind: "terminal" as const, outcome: "not_applicable" as const });
+  if ((compartments?.n ?? 0) === 0 && !hasReflectableShortSessionDialogue(db)) {
+    return Object.freeze({ kind: "terminal" as const, outcome: "not_applicable" as const });
   }
 
   const loaded = dreamer.loadPiConfig({ cwd: root.runtimeCwd });

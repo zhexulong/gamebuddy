@@ -600,3 +600,41 @@ test("affordances reports fishingAdmitsHere=false when the current map forbids f
   assert.equal(disallowed.answer.fishingAdmitsHere, false);
   assert.match(String(disallowed.answer.fishingNote), /location_cannot_fish_here/u);
 });
+
+test("inventory lookup prioritizes loadable produce ahead of static tools and wearables when past the 20-row bound", () => {
+  const crowded = {
+    ...base,
+    machineTargets: [{ targetId: "keg_1", displayName: "Keg", x: 51, y: 12, loadInputSlot: 21 }],
+    inventoryItemFacts: [
+      { slot: 0, qualifiedItemId: "(T)Axe", displayName: "Axe", stack: 1 },
+      { slot: 1, qualifiedItemId: "(T)Hoe", displayName: "Hoe", stack: 1 },
+      { slot: 2, qualifiedItemId: "(T)WateringCan", displayName: "Watering Can", stack: 1 },
+      { slot: 3, qualifiedItemId: "(T)Pickaxe", displayName: "Pickaxe", stack: 1 },
+      { slot: 4, qualifiedItemId: "(W)47", displayName: "Scythe", stack: 1 },
+      { slot: 5, qualifiedItemId: "(T)BambooPole", displayName: "Bamboo Pole", stack: 1 },
+      { slot: 6, qualifiedItemId: "(O)390", displayName: "Stone", stack: 30 },
+      { slot: 7, qualifiedItemId: "(O)472", displayName: "Parsnip Seeds", stack: 15 },
+      { slot: 8, qualifiedItemId: "(O)178", displayName: "Hay", stack: 5 },
+      { slot: 9, qualifiedItemId: "(W)1", displayName: "Silver Saber", stack: 1 },
+      { slot: 10, qualifiedItemId: "(O)388", displayName: "Wood", stack: 30 },
+      { slot: 11, qualifiedItemId: "(O)378", displayName: "Copper Ore", stack: 25 },
+      { slot: 12, qualifiedItemId: "(O)382", displayName: "Coal", stack: 8 },
+      { slot: 13, qualifiedItemId: "(O)433", displayName: "Coffee Bean", stack: 10 },
+      { slot: 14, qualifiedItemId: "(H)0", displayName: "Cowboy Hat", stack: 1 },
+      { slot: 15, qualifiedItemId: "(B)504", displayName: "Sneakers", stack: 1 },
+      { slot: 16, qualifiedItemId: "(S)1000", displayName: "Overalls", stack: 1 },
+      { slot: 17, qualifiedItemId: "(P)0", displayName: "Farmer Pants", stack: 1 },
+      { slot: 18, qualifiedItemId: "(O)771", displayName: "Fiber", stack: 4 },
+      { slot: 19, qualifiedItemId: "(O)770", displayName: "Mixed Seeds", stack: 1 },
+      { slot: 20, qualifiedItemId: "(O)92", displayName: "Sap", stack: 2 },
+      { slot: 21, qualifiedItemId: "(O)400", displayName: "Strawberry", stack: 1 },
+    ],
+  } as unknown as Snapshot;
+  const result = lookUp(crowded, "inventory", "");
+  assert.ok("answer" in result);
+  const rows = result.answer.rows as Array<{ slot: number; qualifiedItemId: string }>;
+  assert.equal(
+    rows.some((r) => r.slot === 21 && r.qualifiedItemId === "(O)400"),
+    true,
+  );
+});

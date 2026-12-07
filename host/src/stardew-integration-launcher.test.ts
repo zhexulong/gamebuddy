@@ -4,8 +4,9 @@ import { createServer, type Server, type Socket } from "node:net";
 import test from "node:test";
 
 import { TERMINAL_EXECUTION_STATES } from "./execution-correlation-ledger.js";
+import { MODEL_STOP_REASON_CODE } from "./event-pump.js";
 import type { ExecutionWake } from "./integration-launcher.js";
-import type { BridgeMessage, ExecutionState, Scope } from "./protocol.js";
+import type { BridgeMessage, ExecutionOrigin, ExecutionState, Scope } from "./protocol.js";
 import {
   getAuthenticatedStardewPresentationPortForPreview,
   parseStardewLauncherConfig,
@@ -186,8 +187,9 @@ test("terminal receipts buffered before the Host listener mounts are replayed ex
             }),
           );
           // The terminal receipt is already on the wire before the Host can
-          // mount its fact listener; the launcher must buffer and replay it.
-          socket.write(frame(receiptMessage("blocked")));
+          // mount its fact listener; the launcher must buffer and replay it. A LONE execution's receipt is the one the
+          // stream has to carry, because nothing else will ever state it.
+          socket.write(frame(receiptMessage("blocked", { origin: STANDALONE_ORIGIN })));
         } else if (message.type === "observe_request") {
           socket.write(
             frame({
@@ -221,7 +223,7 @@ test("terminal receipts buffered before the Host listener mounts are replayed ex
     // Receipts arriving after the mount flow directly and stay single-delivery.
     assert.ok(launch.events.onExecutionWake);
     const wake = nextWake(launch.events.onExecutionWake);
-    sendInbound!(receiptMessage("failed"));
+    sendInbound!(receiptMessage("failed", { origin: STANDALONE_ORIGIN }));
     assert.deepEqual(await wake, {
       kind: "terminal",
       requestId: "request_1",
@@ -236,6 +238,96 @@ test("terminal receipts buffered before the Host listener mounts are replayed ex
     peer?.destroy();
     await close(server);
   }
+});
+
+test("Stardew launcher does not broadcast a receipt whose answer the model already holds", async () => {
+  // THE INGRESS SUPPRESSION, measured in both directions on the real pipe. Each case gets its own launch so no case can be
+  // excused by another's window, and the population says which shape is withheld and why.
+  const cases = [
+    {
+      label: "a programme node's terminal receipt",
+      message: receiptMessage("succeeded"),
+      broadcast: false,
+      wake: "terminal",
+      why: "program_settled is the one answer the plan is owed",
+    },
+    {
+      label: "a lone execution's terminal receipt",
+      message: receiptMessage("succeeded", { origin: STANDALONE_ORIGIN }),
+      broadcast: true,
+      wake: "terminal",
+      why: "nothing else will ever state a lone outcome",
+    },
+    {
+      label: "a cancel she asked for",
+      message: receiptMessage("cancelled", { origin: STANDALONE_ORIGIN, reasonCode: MODEL_STOP_REASON_CODE }),
+      broadcast: false,
+      wake: "terminal",
+      why: "her own tool result already carries it",
+    },
+    {
+      label: "a cancel the Mod performed",
+      message: receiptMessage("cancelled", { origin: STANDALONE_ORIGIN }),
+      broadcast: true,
+      wake: "terminal",
+      why: "an obstruction she has not been told about",
+    },
+    {
+      label: "a programme node still running",
+      message: receiptMessage("accepted"),
+      broadcast: true,
+      wake: undefined,
+      why: "the non-terminal states are the pump's own in-flight reading",
+    },
+    {
+      label: "an invalidated receipt",
+      message: receiptMessage("invalidated"),
+      broadcast: true,
+      wake: "invalidated",
+      why: "an interruption that freezes the launcher's projection",
+    },
+  ] as const;
+
+  const findings: string[] = [];
+  for (const entry of cases) {
+    const { launch, mod } = await launchWithFakeMod();
+    try {
+      const facts: string[] = [];
+      launch.events.onFact((fact) => {
+        if (fact.kind === "execution_receipt") facts.push(String(fact.payload.state));
+      });
+      // THE WAKE IS THE HOST'S OWN LEDGER SIGNAL AND IS NOT SUPPRESSED: a withheld fact that also stopped waking the Host
+      // would turn one removal into two. The listener is armed before the fact is sent, because both travel on one frame.
+      const wake = entry.wake === undefined ? undefined : nextWake(launch.events.onExecutionWake!);
+      mod.sendInbound(entry.message);
+      await new Promise((resolvePromise) => setTimeout(resolvePromise, 100));
+      const arrived = facts.length > 0;
+      if (arrived !== entry.broadcast)
+        findings.push(
+          entry.label +
+            ": was " +
+            (arrived ? "broadcast" : "withheld") +
+            ", and it should have been " +
+            (entry.broadcast ? "broadcast" : "withheld") +
+            " (" +
+            entry.why +
+            ")",
+        );
+      if (wake !== undefined) {
+        const published = await wake;
+        if (published.kind !== entry.wake)
+          findings.push(entry.label + ": published a " + published.kind + " wake instead of a " + entry.wake);
+      }
+    } finally {
+      launch.close();
+      await mod.stop();
+    }
+  }
+  assert.deepEqual(
+    findings,
+    [],
+    "receipts examined " + String(cases.length) + ": " + findings.join("; "),
+  );
 });
 
 function frame(value: unknown): Buffer {
@@ -269,8 +361,19 @@ function snapshotPayload(revision: number) {
 
 let receiptSequence = 0;
 
-/** A validated Mod-originated receipt frame; reasonCode is derived per state. */
-function receiptMessage(state: ExecutionState): BridgeMessage {
+/** The origin a lone dispatch states: nothing owns the execution, so nothing but its receipt will ever state it. */
+const STANDALONE_ORIGIN = Object.freeze({ kind: "standalone" as const });
+
+/**
+ * A validated Mod-originated receipt frame.
+ *
+ * `origin` and `reasonCode` are parameters because they are the two fields the ingress suppression reads: a programme's
+ * NODE is answered by its programme's settlement, and a cancel SHE asked for is answered by her own tool result.
+ */
+function receiptMessage(
+  state: ExecutionState,
+  options: Readonly<{ origin?: ExecutionOrigin; reasonCode?: string }> = {},
+): BridgeMessage {
   receiptSequence += 1;
   return {
     protocolVersion: 1,
@@ -284,12 +387,12 @@ function receiptMessage(state: ExecutionState): BridgeMessage {
       actionId: "move_to_tile",
       requestId: "request_1",
       state,
-      reasonCode: `reason_${state}`,
+      reasonCode: options.reasonCode ?? `reason_${state}`,
       revision: 2,
       evidence: null,
       // Every receipt the Mod emits states whose execution it is (`protocol.ts#ExecutionOrigin`); a frame without one is
       // refused as `invalid_receipt`, so a fixture that omitted it would be testing the refusal instead of the wake.
-      origin: { kind: "programme", programId: "plan_launcher_01", nodeId: "n01" },
+      origin: options.origin ?? { kind: "programme", programId: "plan_launcher_01", nodeId: "n01" },
     },
   };
 }

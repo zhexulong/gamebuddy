@@ -924,7 +924,7 @@ function withPresetMain(floor: string, preset: GameSessionPreset | null): string
 export type MemoryRecallTraceObservation = Readonly<{
   sessionId: string;
   messageId: string;
-  mode: "ongoing_fts5" | "unified_hint" | "scene_cues";
+  mode: "ongoing_fts5" | "unified_hint" | "scene_cues" | "reunion_greeting";
   skipReason?: string;
   memoryIds: readonly number[];
   categories: readonly string[];

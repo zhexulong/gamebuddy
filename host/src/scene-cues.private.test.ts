@@ -287,3 +287,41 @@ test("the word_that_marks_a_reading_as_this_turn's_is_the_word_the_plugin_gates_
     `the plugin gates on \`${String(declared)}\` and the Host never emits it: every scene frame would read as stale`,
   );
 });
+
+test("carried tools and weapons do not crowd carried produce out of scene cues or carrying pack rows", () => {
+  const world = {
+    revision: 13,
+    location: "Farm",
+    cropTargets: [],
+    machineTargets: [{ displayName: "小桶", loadInputSlot: 21 }],
+    inventoryItemFacts: [
+      { slot: 0, qualifiedItemId: "(T)Axe", displayName: "斧头", stack: 1 },
+      { slot: 1, qualifiedItemId: "(T)Hoe", displayName: "锄头", stack: 1 },
+      { slot: 2, qualifiedItemId: "(T)WateringCan", displayName: "喷壶", stack: 1 },
+      { slot: 3, qualifiedItemId: "(T)Pickaxe", displayName: "十字镐", stack: 1 },
+      { slot: 4, qualifiedItemId: "(W)47", displayName: "镰刀", stack: 1 },
+      { slot: 5, qualifiedItemId: "(T)BambooPole", displayName: "竹鱼竿", stack: 1 },
+      { slot: 6, qualifiedItemId: "(O)390", displayName: "石头", stack: 30 },
+      { slot: 7, qualifiedItemId: "(W)50", displayName: "镀银军刀", stack: 1 },
+      { slot: 8, qualifiedItemId: "(O)178", displayName: "干草", stack: 5 },
+      { slot: 10, qualifiedItemId: "(O)388", displayName: "木材", stack: 30 },
+      { slot: 11, qualifiedItemId: "(O)378", displayName: "铜矿石", stack: 25 },
+      { slot: 12, qualifiedItemId: "(O)382", displayName: "煤炭", stack: 8 },
+      { slot: 14, qualifiedItemId: "(H)0", displayName: "牛仔帽", stack: 1 },
+      { slot: 15, qualifiedItemId: "(B)504", displayName: "运动鞋", stack: 1 },
+      { slot: 16, qualifiedItemId: "(S)1000", displayName: "经典背带裤", stack: 1 },
+      { slot: 17, qualifiedItemId: "(P)0", displayName: "农夫裤", stack: 1 },
+      { slot: 18, qualifiedItemId: "(O)771", displayName: "纤维", stack: 4 },
+      { slot: 21, qualifiedItemId: "(O)400", displayName: "草莓", stack: 1 },
+    ],
+  } as unknown as Snapshot;
+
+  const cues = sceneCuesOf(world);
+  assert.equal(cues.includes("镰刀"), false, "(W) weapons must not occupy scene cue slots");
+  assert.equal(cues.includes("牛仔帽"), false, "(H) wearables must not occupy scene cue slots");
+  assert.equal(cues.includes("草莓"), true, `loadable produce at slot 21 must reach scene cues: ${cues.join(",")}`);
+
+  const rendered = composeWorldState(reading(world));
+  assert.match(rendered, /1 份 草莓/u, "carried produce must not be hidden behind tools/clothes/stone");
+  assert.match(rendered, /草莓 槽 21 \(O\)400/u, "addressable row for slot 21 produce must reach world-state");
+});

@@ -39,7 +39,7 @@ import type { InFlightProgramme, InFlightProgrammeReading } from "./program-stat
  * </p>
  * <p>
  * AND THE FALSIFIER IS THE REAL HISTORY: the fact kind the retired rule needed - a node's receipt, arriving while her plan
- * still had nodes - is driven here too, and it is answered `progress`/`no_surface_for` with no turn at all. That is the
+ * still had nodes - is driven here too, and it is answered `progress`/`no_wake_kind` with no turn at all. That is the
  * assertion the 34-minute run would have made in a millisecond.
  * </p>
  */
@@ -148,7 +148,7 @@ type Bell = Readonly<{
  * next wake rule has to name the fact kind that carries it, and this file then proves the pump opens a turn for it.
  */
 const BELLS: Readonly<Record<WakeRule, Bell>> = Object.freeze({
-  [WAKE_RULE.presentableNews]: Object.freeze({
+  [WAKE_RULE.salientNews]: Object.freeze({
     fact: milestoneFact(),
     opener: TURN_OPENING.worldFact,
     behindAPlan: "holds",
@@ -247,7 +247,8 @@ test("a_wake_rule_that_cannot_open_a_turn: every declared wake rule is carried b
  */
 test("a_wake_rule_that_cannot_open_a_turn: the retired rule's bell is a node receipt, and it never rings", async () => {
   // BOTH STATES A NODE CAN BE IN, because the retirement is about both: a step still running is `progress` (standing state
-  // inside work she dispatched) and a terminal one is `no_surface_for` (no presentation lease). Neither ever asks the plan.
+  // inside work she dispatched) and a terminal one is `no_wake_kind` (a receipt's own kind raises no wake). Neither ever
+  // asks the plan.
   const running = await drive(RUNNING, nodeReceiptFact("running"));
   const terminal = await drive(RUNNING, nodeReceiptFact("succeeded"));
   for (const [state, receipt] of [
@@ -263,7 +264,7 @@ test("a_wake_rule_that_cannot_open_a_turn: the retired rule's bell is a node rec
     );
   }
   assert.equal(running.reason, NOT_OWED.progress, "a step still running is standing state inside work already answered");
-  assert.equal(terminal.reason, NOT_OWED.noSurface, "and a finished one cannot present, so no turn can carry its words");
+  assert.equal(terminal.reason, NOT_OWED.noWakeKind, "and a finished one wakes nobody, so no turn of its own carries it");
   console.log(
     `a_wake_rule_that_cannot_open_a_turn: retired rule's carriers opened 0 · running → ${String(running.reason)} · ` +
       `succeeded → ${String(terminal.reason)} · the tail the rule compared is not on the wire`,

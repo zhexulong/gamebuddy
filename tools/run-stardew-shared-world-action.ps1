@@ -144,10 +144,6 @@ $ACTION_SETUP = @{
     # live-verified, and naming one under ExperimentalActions makes the AI profile's whole policy invalid
     # (`ActionPolicyEngine.ValidateActionPolicy`), which the client logs as a rejection and then never acts.
     paired_companion = @{ scenario = "native_paired_companion_v1"; experimental = $false }
-    # THE TACIT-HABIT WORLD: the ripe strawberry PLUS an empty keg that accepts it, a control crop the habit does not name,
-    # and a mossy tree nobody agreed to cut. Its own row because the probe is the only slice that needs those four facts
-    # together, and because the paired world must stay exactly what its other four slices declare.
-    tacit_habit = @{ scenario = "native_tacit_habit_v1"; experimental = $false }
     # The cross-day lifecycle has two drivers, and the mapping differs because the
     # precondition differs:
     #

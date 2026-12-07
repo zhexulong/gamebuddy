@@ -13,6 +13,7 @@ import {
   companionReflectionPendingPath,
   companionReflectionRuntimeCwd,
   createCompanionSessionReflectionChild,
+  hasReflectableShortSessionDialogue,
   recordPendingCompanionReflection,
   reflectCompanionSessionOnce,
   runPendingCompanionReflection,
@@ -315,5 +316,37 @@ test("a short session with 0 compartments and only mechanical XML turns returns 
     assert.equal(outcome, "not_applicable");
   } finally {
     rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test("hasReflectableShortSessionDialogue reads tags + source_contents when message_history_fts is empty and skips pure mechanical turns", () => {
+  const sqlite = new DatabaseSync(":memory:");
+  try {
+    sqlite.exec(`
+      CREATE TABLE message_history_fts (session_id TEXT, message_ordinal TEXT, message_id TEXT, role TEXT, content TEXT);
+      CREATE TABLE tags (id INTEGER PRIMARY KEY AUTOINCREMENT, session_id TEXT, type TEXT, status TEXT, tag_number INTEGER, entry_fingerprint TEXT);
+      CREATE TABLE source_contents (tag_id INTEGER, session_id TEXT, content TEXT);
+    `);
+    const mechTag = sqlite
+      .prepare(
+        "INSERT INTO tags (session_id, type, status, tag_number, entry_fingerprint) VALUES (?, 'message', 'active', 1, ?)",
+      )
+      .run("s1", JSON.stringify([null, 1, "user", null, "h1"]));
+    sqlite
+      .prepare("INSERT INTO source_contents (tag_id, session_id, content) VALUES (?, ?, ?)")
+      .run(Number(mechTag.lastInsertRowid), "s1", "<world-facts>cut_weeds settled</world-facts>");
+    assert.equal(hasReflectableShortSessionDialogue(sqlite), false);
+
+    const talkTag = sqlite
+      .prepare(
+        "INSERT INTO tags (session_id, type, status, tag_number, entry_fingerprint) VALUES (?, 'message', 'active', 2, ?)",
+      )
+      .run("s1", JSON.stringify([null, 2, "user", null, "h2"]));
+    sqlite
+      .prepare("INSERT INTO source_contents (tag_id, session_id, content) VALUES (?, ?, ?)")
+      .run(Number(talkTag.lastInsertRowid), "s1", "以后草莓熟了都留着进小桶酿酒。\n<world-state>Day 5</world-state>");
+    assert.equal(hasReflectableShortSessionDialogue(sqlite), true);
+  } finally {
+    sqlite.close();
   }
 });

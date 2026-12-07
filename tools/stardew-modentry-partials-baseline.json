@@ -50,7 +50,6 @@
     "integrations/stardew/ModEntry.Fixtures.ScenarioInitializers.Containers.cs",
     "integrations/stardew/ModEntry.Fixtures.ScenarioInitializers.Crops.cs",
     "integrations/stardew/ModEntry.Fixtures.ScenarioInitializers.cs",
-    "integrations/stardew/ModEntry.Fixtures.ScenarioInitializers.TacitHabit.cs",
     "integrations/stardew/ModEntry.Fixtures.ShopPurchase.cs",
     "integrations/stardew/ModEntry.Fixtures.Tailoring.cs",
     "integrations/stardew/ModEntry.Fixtures.TalkToNpc.cs",

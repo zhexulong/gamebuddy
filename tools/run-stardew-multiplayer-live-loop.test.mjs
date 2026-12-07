@@ -560,8 +560,9 @@ test("a refused frame names its kind and clause, and a disconnect with nothing n
   assert.equal(readBridgeDiagnostics("plain host chatter\n").verdict, "not_measured");
   // The same code twice is one fact, not two.
   assert.equal(
-    readBridgeDiagnostics("[GameBuddy-diagnostic] bridge_frame_refused:a:b\n[GameBuddy-diagnostic] bridge_frame_refused:a:b").codes
-      .length,
+    readBridgeDiagnostics(
+      "[GameBuddy-diagnostic] bridge_frame_refused:a:b\n[GameBuddy-diagnostic] bridge_frame_refused:a:b",
+    ).codes.length,
     1,
   );
 });

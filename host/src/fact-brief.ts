@@ -48,6 +48,7 @@
  * </p>
  */
 
+import { assertNever } from "./assert-never.js";
 import {
   CARRIED_BACKLOG_SEMANTIC_KIND,
   type HeldWorldDeclaration,
@@ -55,6 +56,7 @@ import {
   type PlayerInput,
   type WorldFact,
 } from "./event-pump-contracts.js";
+import { isStaticCarriedGear, prioritizeActionableInventoryRows } from "./game-lookup.js";
 import {
   COUNTED_AFTER_THE_STEP,
   formatBodyState,
@@ -71,7 +73,6 @@ import {
   type TargetFreshness,
   WORLD_STATE_EMPTY_SUMMARY_FAMILIES,
 } from "./game-world-vocabulary.js";
-import { assertNever } from "./assert-never.js";
 import { boundedField, MAX_WORLD_FACT_LINES } from "./model-field-budget.js";
 import type { InFlightProgrammeReading } from "./program-status-wait.js";
 import type { Snapshot } from "./protocol.js";
@@ -556,36 +557,21 @@ export function sceneCuesOf(world: Snapshot): readonly string[] {
   return Object.freeze(cues);
 }
 
-/** Tools `(T)` and weapons `(W)` are carried implements, not consumable/craftable scene items. */
-function isCarriedImplement(qualifiedItemId: unknown): boolean {
-  return (
-    typeof qualifiedItemId === "string" && (qualifiedItemId.startsWith("(T)") || qualifiedItemId.startsWith("(W)"))
-  );
-}
-
 /**
  * The names this reading's three actionable slots publish, in the order it reads them.
  *
  * A crop is a candidate when the engine answers `readyForHarvest` for it, a machine when it publishes a `loadInputSlot`
- * (its own probe of a carried stack), an item when the pack row is neither a tool `(T)` nor a weapon `(W)`.
+ * (its own probe of a carried stack), an item when the pack row is not static gear `(T)/(W)/(H)/(B)/(S)/(P)/(R)`.
  */
 function sceneCueCandidates(world: Snapshot): readonly string[] {
   const names: string[] = [];
-  const loadableSlots = new Set<number>();
   for (const row of Array.isArray(world.cropTargets) ? world.cropTargets : [])
     if (row?.readyForHarvest === true) names.push(rowDisplayName(row.displayName));
-  for (const row of Array.isArray(world.machineTargets) ? world.machineTargets : []) {
-    if (typeof row?.loadInputSlot === "number") {
-      loadableSlots.add(row.loadInputSlot);
-      names.push(rowDisplayName(row.displayName));
-    }
-  }
+  for (const row of Array.isArray(world.machineTargets) ? world.machineTargets : [])
+    if (typeof row?.loadInputSlot === "number") names.push(rowDisplayName(row.displayName));
   const pack = Array.isArray(world.inventoryItemFacts) ? world.inventoryItemFacts : [];
-  for (const row of pack) {
-    if (typeof row?.slot === "number" && loadableSlots.has(row.slot) && !isCarriedImplement(row.qualifiedItemId))
-      names.push(rowDisplayName(row.displayName));
-  }
-  for (const row of pack) if (!isCarriedImplement(row?.qualifiedItemId)) names.push(rowDisplayName(row?.displayName));
+  for (const row of prioritizeActionableInventoryRows(pack, world.machineTargets))
+    if (!isStaticCarriedGear(row?.qualifiedItemId)) names.push(rowDisplayName(row?.displayName));
   return names;
 }
 
@@ -744,10 +730,7 @@ function formatCarrying(world: Snapshot, freshness: PackFreshness = NO_PACK_FRES
       };
     });
   if (named.length === 0) return Object.freeze({ prose: "身上没有别的东西", addressable: Object.freeze([]) });
-  const shown = [
-    ...named.filter((row) => !isCarriedImplement(row.qualifiedItemId)),
-    ...named.filter((row) => isCarriedImplement(row.qualifiedItemId)),
-  ].slice(0, MAX_CARRYING_ROWS);
+  const shown = prioritizeActionableInventoryRows(named, world.machineTargets).slice(0, MAX_CARRYING_ROWS);
   const sentences = shown.map((row) => `${String(row.stack)} 份 ${row.displayName}${row.source}`);
   // THE ADDRESS IS THE PAIR AN ARGUMENT TAKES, under the name the sentence calls the row, so the two halves can be joined
   // without a second read of the world.
@@ -1527,7 +1510,9 @@ function evidenceDetail(payload: Readonly<Record<string, unknown>>): string {
 function worldFactLine(fact: WorldFact, at: string): FactRendering | null {
   const kind = fact.semanticKind ?? "";
   switch (kind) {
-    case "noticed_critter": {
+    // THE FROG SHE CUT THE GRASS FOR. `7dbd15c43` publishes one `noticed_critter` per game day per species per map; until
+  // this branch existed the payload reached the bridge and no sentence was ever made of it.
+  case "noticed_critter": {
     const species = typeof fact.payload.species === "string" ? fact.payload.species : "小生物";
     const map = typeof fact.payload.location === "string" ? fact.payload.location : "";
     const x = fact.payload.x;
@@ -1536,6 +1521,8 @@ function worldFactLine(fact: WorldFact, at: string): FactRendering | null {
     const by = fact.payload.disturbed_by === "cut_weeds" ? "割草时" : "";
     return sentence(`- ${at}${by}一只${species}跳出来${where}`);
   }
+  // THE FIELD'S OWN ACCOUNT OF WHAT IT LOST OVERNIGHT. `3018bea5a` publishes it once per game day; the day report never read
+  // it, so "60 sown" and 37 standing crops were two numbers nobody compared.
   case "crop_field_ledger": {
     // THE PAYLOAD'S OWN NAMES: `CropFieldLedger.PayloadJson` publishes `lost` as the derived total (vanished + withered),
     // and the two halves of it, so the sentence never adds numbers that the producer already added.

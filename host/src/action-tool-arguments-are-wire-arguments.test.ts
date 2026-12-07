@@ -115,10 +115,6 @@ const HOST_SIDE_ONLY: ReadonlyMap<string, string> = new Map([
   ["interaction_catalog", "takes no arguments; it lists the Host's adapter table"],
   ["execution_status", "takes no arguments; it reads the Host's own execution state"],
   ["stop_action", "takes no arguments; the STOP frame carries its own envelope"],
-  [
-    "yield_turn",
-    "takes no arguments and reaches nothing: it ends the turn with terminate so a companion with nothing to say does not spend an express_emote on silence",
-  ],
 ]);
 
 type MountedTool = Readonly<{ name: string; parameters?: Readonly<{ properties?: Record<string, unknown> }> }>;

@@ -2,8 +2,8 @@ import { createHash, randomUUID } from "node:crypto";
 import { cp, mkdir, readdir, readFile, rm, stat, writeFile } from "node:fs/promises";
 import { dirname, isAbsolute, join, relative, resolve } from "node:path";
 import { announceStardewFixtureRoots, resolveStardewFixtureRoots } from "./stardew-fixture-roots.mjs";
-import { STARDEW_MOD_FOLDER } from "./stardew-mod-folder.mjs";
 import { MOD_BUNDLE_FILE_NAMES } from "./stardew-mod-bundle.mjs";
+import { STARDEW_MOD_FOLDER } from "./stardew-mod-folder.mjs";
 
 // The same bounded BCP-47 shape the Host stores for the companion language
 // (settings/player-preference-store.ts): the shape is bounded, the language set is the
@@ -33,10 +33,6 @@ const ALLOWED_FIXTURE_SCENARIOS = Object.freeze([
   // this transaction, and this one is declared here for that reason rather than by copying the
   // native-local table.
   "native_paired_companion_v1",
-  // The tacit-habit world: the covenant's one ripe strawberry, plus the empty keg that accepts it, the control crop the
-  // habit does not name, and the mossy tree nobody agreed to cut. It is a HostAutomation Given for the same reason the
-  // paired row is - it is the arm that hosts the LAN server the companion joins.
-  "native_tacit_habit_v1",
   "native_farmhand_chat_v1",
   // The shared-world talk gate's Given: the bound Farmhand is placed in the Saloon,
   // one Chebyshev step from Gus. The location is CONTENT-constrained - the native
@@ -353,7 +349,7 @@ function assertProfilesOutsideStardewSaves(profiles) {
   if (typeof appData !== "string" || appData.length === 0) return;
   const savesRoot = resolve(join(appData, "StardewValley", "Saves")).toLowerCase();
   const containment = relative(savesRoot, resolve(profiles).toLowerCase());
-  if (containment === "" || (!containment.startsWith("..") && !isAbsolute(containment)))
+  if (containment === "" || !(containment.startsWith("..") || isAbsolute(containment)))
     throw new Error("fixture_profile_root_inside_stardew_saves");
 }
 
@@ -572,10 +568,12 @@ function assertFormalAttachmentShape(host, ai) {
   // as a valid live attachment profile. `deployModBundle` writes the controlled
   // effective copy and `verifyFixtureProfile` proves equality before launch.
   if (
-    !host.HostFarmhandProvisioning.SessionDirectory ||
-    !host.HostFarmhandProvisioning.SessionToken ||
-    !ai.FarmhandProvisioner.ManifestPath ||
-    !ai.FarmhandProvisioner.SessionToken
+    !(
+      host.HostFarmhandProvisioning.SessionDirectory &&
+      host.HostFarmhandProvisioning.SessionToken &&
+      ai.FarmhandProvisioner.ManifestPath &&
+      ai.FarmhandProvisioner.SessionToken
+    )
   ) {
     throw new Error("profiles_missing_formal_attachment_binding");
   }

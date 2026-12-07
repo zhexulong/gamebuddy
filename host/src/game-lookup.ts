@@ -173,6 +173,43 @@ function chests(snapshot: Snapshot, query: string): LookupAnswer | LookupUnknown
   };
 }
 
+const STATIC_GEAR_PREFIXES = ["(T)", "(W)", "(H)", "(B)", "(S)", "(P)", "(R)"] as const;
+
+/** Tools `(T)`, weapons `(W)`, wearables `(H)/(B)/(S)/(P)`, and rings `(R)` are fixed gear, not consumable produce. */
+export function isStaticCarriedGear(qualifiedItemId: unknown): boolean {
+  return (
+    typeof qualifiedItemId === "string" && STATIC_GEAR_PREFIXES.some((prefix) => qualifiedItemId.startsWith(prefix))
+  );
+}
+
+/** Slots the current snapshot's idle machines say they can take via `loadInputSlot`. */
+export function loadableMachineSlotsOf(machineTargets: Snapshot["machineTargets"]): ReadonlySet<number> {
+  const slots = new Set<number>();
+  for (const row of Array.isArray(machineTargets) ? machineTargets : [])
+    if (typeof row?.loadInputSlot === "number") slots.add(row.loadInputSlot);
+  return slots;
+}
+
+/**
+ * Order inventory rows so items a nearby machine can load come first, followed by remaining non-gear items, and static
+ * gear last — preventing fixed tools and wearables from pushing newly harvested produce past small prompt/lookup bounds.
+ */
+export function prioritizeActionableInventoryRows<T extends Readonly<{ slot?: unknown; qualifiedItemId?: unknown }>>(
+  rows: readonly T[],
+  machineTargets: Snapshot["machineTargets"],
+): readonly T[] {
+  const loadable = loadableMachineSlotsOf(machineTargets);
+  const loadableItems: T[] = [];
+  const otherItems: T[] = [];
+  const gear: T[] = [];
+  for (const row of rows) {
+    if (isStaticCarriedGear(row.qualifiedItemId)) gear.push(row);
+    else if (typeof row.slot === "number" && loadable.has(row.slot)) loadableItems.push(row);
+    else otherItems.push(row);
+  }
+  return [...loadableItems, ...otherItems, ...gear];
+}
+
 function inventory(snapshot: Snapshot, query: string): LookupAnswer | LookupUnknown {
   const rows = snapshot.inventoryItemFacts;
   if (rows === undefined)
@@ -181,7 +218,11 @@ function inventory(snapshot: Snapshot, query: string): LookupAnswer | LookupUnkn
       unknown: "this snapshot publishes no inventory facts",
       missingField: "inventoryItemFacts",
     };
-  const bounded = bound(rows.filter((item) => matches(query, item.displayName, item.qualifiedItemId)));
+  const prioritized = prioritizeActionableInventoryRows(
+    rows.filter((item) => matches(query, item.displayName, item.qualifiedItemId)),
+    snapshot.machineTargets,
+  );
+  const bounded = bound(prioritized);
   return {
     subject: "inventory",
     source: sourceOf(snapshot, "inventoryItemFacts"),

@@ -711,9 +711,6 @@ test("actual attested pipe mounts no program reader until a submission is record
           accepted: false,
           planStatus: "refused",
           reasonCode: "plan_script_empty_no_builder_call",
-          // THE COLLECTIONS THE SCRIPT READ, said even when it compiled nothing: round 15 delivered five empty-plan
-          // refusals with an empty payload, so a model could not tell "the family was empty" from "I never looked".
-          snapshotReads: { collections: [], collectionsCount: 0 },
           // WHAT BECAME OF EVERY CALL SHE WROTE: the four lists partition the calls the script reached and the counts
           // are the population, so a refusal that compiled nothing still says so instead of leaving the reader to guess.
           dropped: [],

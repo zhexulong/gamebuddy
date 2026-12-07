@@ -3087,8 +3087,7 @@ export function createHostGameRuntimeMaterializer(
         // generations; this is the exact Pi turn lifecycle surface.
         loop.attachTurnObserver(
           Object.freeze({
-            beginPlayerBatch: (sourceEventId: string, batchId: string | undefined) =>
-              host.beginPlayerBatch(sourceEventId, batchId),
+            beginPlayerBatch: (batchId: string) => host.beginPlayerBatch(batchId),
             endBatch: (batchId: string | undefined) => host.endBatch(batchId),
           }),
         );
