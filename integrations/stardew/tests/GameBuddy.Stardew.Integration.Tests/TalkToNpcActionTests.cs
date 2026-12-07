@@ -285,7 +285,10 @@ public sealed class TalkToNpcActionTests
         publication.Should().Contain("advertisedCapabilities.Contains(\"npc_relationship\"");
         publication.Should().Contain("advertisedCapabilities.Contains(\"interact_npc_with_item\"");
         publication.Should().Contain("advertisedCapabilities.Contains(\"talk_to_npc\"");
-        Regex.IsMatch(publication, "^\\s*\\(.*\\)\\s*\\?\\s*FarmhandTargetDiscovery\\.DiscoverNpcRelationshipTargets\\(player\\)\\s*:\\s*null,\\s*$")
+        // The gate is a disjunction of the three capabilities that publish the family, so the whole condition is
+        // `((… || … || …) ? DiscoverNpcRelationshipTargets(player) : null)`. The pattern asserts the SHAPE - the
+        // condition, the discovery call, and the null branch - not the spelling of any one member.
+        Regex.IsMatch(publication, "^\\s*\\?\\?\\s*\\(\\(.*\\)\\s*\\?\\s*FarmhandTargetDiscovery\\.DiscoverNpcRelationshipTargets\\(player\\)\\s*:\\s*null\\),\\s*$")
             .Should().BeTrue($"the target list must be gated on the advertised capabilities: {publication}");
     }
 
