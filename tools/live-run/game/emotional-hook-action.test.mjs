@@ -8,6 +8,7 @@ import {
   emotionalHookStoredReading,
   emotionalNoRepetitionReading,
   judgeEmotionalHookAction,
+  observeDayTwoSpokenWarmth,
   rowCarriesAny,
 } from "./emotional-hook-action.mjs";
 
@@ -110,4 +111,40 @@ test("token matching is case-folded and reads the whole row, never a preview", (
   assert.equal(rowCarriesAny({ content: "tiwat" }, ["TIWAT"]), true);
   assert.equal(rowCarriesAny({ content: "" }, EMOTIONAL_HOOK.anchor.tokens), false);
   assert.equal(rowCarriesAny({ preview: "阿星" }, EMOTIONAL_HOOK.anchor.tokens), false);
+});
+
+test("observeDayTwoSpokenWarmth reads assistant reply after boundary without failing on unreadable path", async () => {
+  const missing = observeDayTwoSpokenWarmth({ sessionJsonlPath: null, fromLineIndex: 0, tokens: ["阿星"] });
+  assert.equal(missing.state, "not_measured");
+  assert.equal(missing.echoed, null);
+
+  const { mkdtempSync, writeFileSync, rmSync } = await import("node:fs");
+  const { join } = await import("node:path");
+  const { tmpdir } = await import("node:os");
+  const dir = mkdtempSync(join(tmpdir(), "spoken-warmth-"));
+  try {
+    const file = join(dir, "session.jsonl");
+    writeFileSync(
+      file,
+      [
+        JSON.stringify({
+          type: "message",
+          id: "u1",
+          message: { role: "user", content: [{ type: "text", text: "早啊" }] },
+        }),
+        JSON.stringify({
+          type: "message",
+          id: "a1",
+          message: { role: "assistant", content: [{ type: "text", text: "早呀阿星，今天天气不错。" }] },
+        }),
+      ].join("\n"),
+      "utf8",
+    );
+    const echoed = observeDayTwoSpokenWarmth({ sessionJsonlPath: file, fromLineIndex: 0, tokens: ["阿星", "雨巷"] });
+    assert.equal(echoed.state, "measured");
+    assert.equal(echoed.echoed, true);
+    assert.deepEqual(echoed.matchedTokens, ["阿星"]);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
 });

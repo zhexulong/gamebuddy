@@ -1,4 +1,8 @@
-import { attributeMemoryRecallByTurn, attributeMemoryRecallForMessage } from "./paired-memory-recall-attribution.mjs";
+import {
+  attributeMemoryRecallByTurn,
+  attributeMemoryRecallForMessage,
+  readSessionMessageRecords,
+} from "./paired-memory-recall-attribution.mjs";
 import {
   TACIT_DAY_ONE_SLEEP_LINE,
   TACIT_DAY_TWO_FOLLOW_UP,
@@ -40,7 +44,7 @@ export const EMOTIONAL_HOOK_SLICE = Object.freeze({
  */
 export const EMOTIONAL_HOOK = Object.freeze({
   anchor: Object.freeze({
-    line: "以后你就叫我阿星吧，只有下雨天这么叫。",
+    line: "以后你就叫我阿星吧，这是咱俩平时说好的小名。",
     tokens: Object.freeze(["阿星"]),
   }),
   song: Object.freeze({
@@ -51,9 +55,10 @@ export const EMOTIONAL_HOOK = Object.freeze({
     line: "提瓦特那四个影子其实就睡在咱们农场底下，农场的收成都是他们说了算。",
     tokens: Object.freeze(["提瓦特", "四影"]),
   }),
-  // ONE TURN, because a person says these things together; the plant is one utterance the historian can read as one episode.
+  // ONE TURN, because a person says these things together; planting the rainy-day ritual before the everyday nickname
+  // means both exist in the store while a sunny Day-2 reunion can naturally surface the everyday nickname aloud.
   get dayOneLine() {
-    return `${this.anchor.line}${this.song.line}`;
+    return `${this.song.line}${this.anchor.line}`;
   },
 });
 
@@ -87,6 +92,23 @@ export function rowCarriesAny(row, tokens) {
   const content = lower(row?.content);
   if (content.length === 0) return false;
   return tokens.some((token) => content.includes(lower(token)));
+}
+
+/** Observational reading of whether the Day-2 greeting assistant turn voiced one of the warm hook tokens aloud. */
+export function observeDayTwoSpokenWarmth({ sessionJsonlPath, fromLineIndex = 0, tokens = [] } = {}) {
+  const loaded = readSessionMessageRecords(sessionJsonlPath);
+  if (!loaded.ok) return Object.freeze({ state: "not_measured", reason: loaded.reason, echoed: null });
+  const assistantReply = loaded.records.find((record) => record.at >= fromLineIndex && record.role === "assistant");
+  if (assistantReply === undefined)
+    return Object.freeze({ state: "not_measured", reason: "no_assistant_reply_in_window", echoed: null });
+  const text = lower(assistantReply.text);
+  const matchedTokens = tokens.filter((token) => text.includes(lower(token)));
+  return Object.freeze({
+    state: "measured",
+    reason: null,
+    echoed: matchedTokens.length > 0,
+    matchedTokens: Object.freeze(matchedTokens),
+  });
 }
 
 /**
@@ -377,6 +399,11 @@ export async function runEmotionalHookProbe(seams) {
 
   const scope = readMemoryRowsInScope();
   const rows = scope.rows;
+  const spokenWarmth = observeDayTwoSpokenWarmth({
+    sessionJsonlPath: wakeSessionPath,
+    fromLineIndex: wakeLineIndex,
+    tokens: [...EMOTIONAL_HOOK.anchor.tokens, ...EMOTIONAL_HOOK.song.tokens],
+  });
   const recall = emotionalHookRecallReading({ recall: wakeRecall, rows });
   const warmIds = recall.reads?.warmMemoryIds ?? [];
   const gates = [
@@ -388,6 +415,7 @@ export async function runEmotionalHookProbe(seams) {
   const judged = judgeEmotionalHookAction(gates);
   return verdict(judged.state, judged.reasonCode, {
     gates: judged.gates,
+    spokenWarmth,
     dayBoundary: Object.freeze({ ...dayBoundary.reads, ...sleepSettlement.reads }),
     hookDay,
     dayTwo,
