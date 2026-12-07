@@ -6,6 +6,7 @@ using GameBuddy.Stardew.Core.Models;
 using GameBuddy.Stardew.Core.Policy;
 using Netcode;
 using StardewValley;
+using StardewValley.Enchantments;
 using StardewValley.Tools;
 using Xunit;
 
@@ -600,6 +601,40 @@ public sealed class DeclaredToolSelectionTests
         (string)typeof(ExecutionManager)
             .GetMethod("DescribeToolCategory", BindingFlags.NonPublic | BindingFlags.Static)!
             .Invoke(null, new object?[] { tool })!;
+
+    /// <summary>
+    /// THE CEILING A SLOT PUBLISHES IS THE ONE THE MOD'S OWN VALIDATOR USES.
+    ///
+    /// <para>
+    /// `RefuseToolCharge` compares a request's charge against `ToolChargeCeiling`, which is `UpgradeLevel + (Reaching ? 1 : 0)`
+    /// (Game1.cs:13032-13051). A slot that published only the upgrade tier left a reader to infer the ceiling from it, which is
+    /// exactly right for a tool the engine will not enchant and exactly wrong for one it will. The upgrade tier is published
+    /// here as the ceiling it reaches, and `Reaching` says whether anything raised it.
+    /// </para>
+    /// <para>
+    /// WHAT THIS CANNOT PROVE OFF THE REGISTRY: an enchanted tool. `Tool.AddEnchantment` dereferences the tool's own
+    /// enchantment list, and that list is built by the item-registry path the test host does not load
+    /// (`ItemRegistry.Create` answers "No item type definition found"). The Reaching half is therefore proven on a live run,
+    /// where a real enchanted tool carries `reaching: true`; here the slot's own contract - ceiling equals the tier, no
+    /// enchantment claimed - is what is pinned.
+    /// </para>
+    /// </summary>
+    [Fact]
+    public void APlainToolPublishesItsUpgradeTierAsTheCeilingAndClaimsNoEnchantment()
+    {
+        Hoe basic = SeedTool<Hoe>("(T)Hoe", 0);
+        Hoe upgraded = SeedTool<Hoe>("(T)Hoe", 2);
+
+        ToolSlotOf(basic).ChargeCeiling.Should().Be(0);
+        ToolSlotOf(basic).Reaching.Should().BeFalse();
+        ToolSlotOf(upgraded).ChargeCeiling.Should().Be(2, "the tier IS the ceiling while nothing raises it");
+        ToolSlotOf(upgraded).Reaching.Should().BeFalse();
+    }
+
+    /// <summary>The one slot the Mod's own projection publishes for a single carried tool.</summary>
+    private static BridgeToolSlot ToolSlotOf(Tool tool) =>
+        ((IReadOnlyList<BridgeToolSlot>)DiscoveryMembers.Method("DiscoverToolSlots")
+            .Invoke(null, new object?[] { new List<Item?> { tool } })!)[0];
 
     /// <summary>The category a snapshot tool slot publishes for one tool, through the Mod's own slot projection.</summary>
     private static string ToolCategoryOfSlot(Tool tool) =>

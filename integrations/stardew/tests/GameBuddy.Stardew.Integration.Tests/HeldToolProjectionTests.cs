@@ -115,8 +115,8 @@ public sealed class HeldToolProjectionTests
 
         slots.Should().BeEquivalentTo(new[]
         {
-            new BridgeToolSlot(0, "(T)Axe", 2, "axe"),
-            new BridgeToolSlot(2, "(T)Hoe", 0, "hoe"),
+            new BridgeToolSlot(0, "(T)Axe", 2, "axe", 2, false),
+            new BridgeToolSlot(2, "(T)Hoe", 0, "hoe", 0, false),
         });
     }
 

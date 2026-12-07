@@ -465,7 +465,14 @@ public sealed record BridgeToolSlot(
     int Slot,
     string Label,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] int? UpgradeLevel,
-    string Category);
+    string Category,
+    // THE CEILING THE HELD TOOL ACTUALLY REACHES, read from the tool rather than from a table: `Game1` raises `toolPower`
+    // only while `UpgradeLevel + (Reaching ? 1 : 0) > toolPower` (Game1.cs:13032-13051), so a Reaching enchantment lifts a tool
+    // one charge above its upgrade level. Published because the Host's map from a charge to the tiles it touches is static and
+    // the ceiling is not - without it the model is told a tool's ceiling is its upgrade level, which is false for an enchanted
+    // tool.
+    int ChargeCeiling,
+    bool Reaching);
 
 public sealed record BridgeWateringCanFact(int Slot, string QualifiedItemId, string Label, int Water, int Max);
 

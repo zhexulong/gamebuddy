@@ -388,10 +388,14 @@ function heldToolSlot(source: GameEnvironmentFactsSource): ToolSlotRow | undefin
  * difference. A basic tool carries no marker - every tool a new farmer holds is basic, so a `+0` on each of them would
  * be three tokens saying nothing - while a tool that cannot upgrade says so, because silence there reads as "basic".
  */
-function toolLevelMarker(upgradeLevel: number | undefined, zh: boolean): string {
+function toolLevelMarker(upgradeLevel: number | undefined, zh: boolean, reaching = false): string {
   if (!Number.isSafeInteger(upgradeLevel)) return zh ? "（不可升级）" : " (does not upgrade)";
   const level = upgradeLevel as number;
-  return level > 0 ? (zh ? `（+${String(level)}）` : ` (+${String(level)})`) : "";
+  const marker = level > 0 ? (zh ? `（+${String(level)}）` : ` (+${String(level)})`) : "";
+  // REACHING IS A FOURTH FACT, and it is the one that changes what a charge means: the engine raises toolPower while
+  // `upgradeLevel + (Reaching ? 1 : 0) > toolPower`, so an enchanted basic hoe reaches charge 1. Said in words rather than
+  // as another number, because the reader's map from a charge to the tiles it touches is the ladder, not the tier.
+  return reaching ? marker + (zh ? "（附魔·触及）" : " (Reaching: one charge further)") : marker;
 }
 
 /** The tool's own word, from the one table that names tools - never the native identity an argument copies. */
@@ -414,7 +418,7 @@ function formatHeldTool(source: GameEnvironmentFactsSource, zh: boolean): string
   const tool = source.currentTool;
   if (typeof tool !== "string" || tool.length === 0) return "";
   const occupant = heldToolSlot(source);
-  return `${zh ? "手持" : "holding"}: ${toolName(occupant?.category, zh)}${toolLevelMarker(occupant?.upgradeLevel, zh)}`;
+  return `${zh ? "手持" : "holding"}: ${toolName(occupant?.category, zh)}${toolLevelMarker(occupant?.upgradeLevel, zh, occupant?.reaching === true)}`;
 }
 
 /** How many carried tools the bag fact names before it counts the rest. */

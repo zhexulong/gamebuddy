@@ -585,7 +585,14 @@ export type Snapshot = Readonly<{
    * Current Farmhand inventory Tool slots: the slot, its bounded label, the tool's upgrade level and the category word
    * a `tool:<category>` claim uses. `category` is absent on a Mod older than that projection.
    */
-  toolSlots?: readonly Readonly<{ slot: number; label: string; upgradeLevel?: number; category?: string }>[];
+  toolSlots?: readonly Readonly<{
+    slot: number;
+    label: string;
+    upgradeLevel?: number;
+    category?: string;
+    chargeCeiling?: number;
+    reaching?: boolean;
+  }>[];
   /**
    * Every loose thing `pickup_item` can take in reach: the forageable objects standing on the map's tiles first, then the
    * ground drop chunks.

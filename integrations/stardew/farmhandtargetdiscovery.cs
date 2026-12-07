@@ -1942,7 +1942,9 @@ internal sealed partial class FarmhandTargetDiscovery
                 slot,
                 ExecutionManager.DescribeTool(tool) ?? "tool",
                 tool.UpgradeLevel >= 0 ? tool.UpgradeLevel : null,
-                ExecutionManager.ToolCategory(tool) ?? "unknown"));
+                ExecutionManager.ToolCategory(tool) ?? "unknown",
+                ExecutionManager.ToolChargeCeiling(tool),
+                ExecutionManager.ToolReachesFurther(tool)));
         }
 
         return slots;

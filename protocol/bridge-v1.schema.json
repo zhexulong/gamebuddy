@@ -1739,6 +1739,15 @@
             "raft",
             "unknown"
           ]
+        },
+        "chargeCeiling": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "The highest charge this held tool can reach: Game1 raises toolPower only while UpgradeLevel + (Reaching ? 1 : 0) > toolPower (Game1.cs:13032-13051), so a Reaching enchantment lifts it one above the upgrade tier. Read from the live tool, never from a table - the Host's map from a charge to the tiles it touches is static and this ceiling is not."
+        },
+        "reaching": {
+          "type": "boolean",
+          "description": "Whether the Reaching enchantment is what raises chargeCeiling above upgradeLevel, so a reader can say WHY the tool reaches further instead of inferring it."
         }
       }
     },

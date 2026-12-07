@@ -3097,8 +3097,15 @@ this.navigationApproachNative is null && this.navigationLifecycleTestAuthorizati
     /// tool's level IS the ceiling and the Reaching enchantment raises it by one. Read from the tool, never from a
     /// table.
     /// </summary>
-    private static int ToolChargeCeiling(Tool tool) =>
-        tool.UpgradeLevel + (tool.hasEnchantmentOfType<ReachingToolEnchantment>() ? 1 : 0);
+    internal static int ToolChargeCeiling(Tool tool) =>
+        tool.UpgradeLevel + (ToolReachesFurther(tool) ? 1 : 0);
+
+    /// <summary>Whether the tool carries the enchantment that raises its ceiling - named here so one file knows the type.</summary>
+    // A tool the engine has not initialised carries no enchantment list at all (an item built off the registry path, as a
+    // fixture does), and "no list" is "no Reaching" - a true reading, not a guess. MEASURED 2026-12-08: without this the
+    // projection threw NullReferenceException out of Tool.hasEnchantmentOfType for every plain tool a test constructed.
+    internal static bool ToolReachesFurther(Tool tool) =>
+        tool.enchantments is not null && tool.hasEnchantmentOfType<ReachingToolEnchantment>();
 
     private static string? RefuseToolCharge(int charge, Tool tool, Farmer who, int tileX, int tileY)
     {
