@@ -380,7 +380,7 @@ export function parseCadenceArgs(argv = [], env = process.env) {
     ...paths,
     scenario,
     expectedFarmhandId,
-    windowMode: normalizeLiveRunWindowMode(values.get("--window-mode") ?? "hidden"),
+    windowMode: normalizeLiveRunWindowMode(values.get("--window-mode") ?? "background"),
   });
 }
 

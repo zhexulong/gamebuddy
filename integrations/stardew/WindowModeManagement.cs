@@ -27,7 +27,7 @@ public sealed partial class ModEntry
 }
 
 /// <summary>
-/// Owns window presentation mode (`visible`, `foreground`, `minimized`, `hidden`, `background`),
+/// Owns window presentation mode (`visible`, `foreground`, `minimized`, `background`),
 /// silent-audio category enforcement, Win32 window selection/raising, and headless render-skip Harmony patches.
 /// </summary>
 internal sealed class WindowModeController
@@ -81,7 +81,7 @@ internal sealed class WindowModeController
 
     /// <summary>
     /// True when the selected window mode skips GPU rendering (`background` only).
-    /// `hidden` hides the window and mutes audio while preserving rendering.
+    /// It is also the only mode that hides the window, so hiding and skipping render cannot disagree.
     /// </summary>
     internal static bool ShouldSkipRender(string mode)
     {
@@ -89,30 +89,54 @@ internal sealed class WindowModeController
     }
 
     /// <summary>
-    /// Guarded render-skip decision for a specific instance: in single-instance
-    /// (including the standalone AI client process or single-player smoke run)
-    /// `background` skips rendering; if multiple local split-screen instances share
-    /// one process, the human player's main instance is never skipped.
+    /// True when this instance is the human player's own window inside a shared process.
+    ///
+    /// Split-screen is the only case where one process owns more than one local player: the main
+    /// instance belongs to the human who launched the game, and nothing the companion asked for may
+    /// hide it or stop drawing it. A dedicated AI client process has a single local player - the
+    /// companion - so it is NOT protected here, which is what makes `background` work at all.
+    /// </summary>
+    internal static bool IsHumanPlayerInstance(int gameInstanceCount, bool isMainInstance)
+    {
+        return gameInstanceCount > 1 && isMainInstance;
+    }
+
+    /// <summary>
+    /// Guarded render-skip decision for a specific instance: `background` skips rendering on a
+    /// dedicated AI client, and the human player's main split-screen instance always keeps drawing.
     /// </summary>
     internal static bool ShouldSkipRenderForInstance(string mode, int gameInstanceCount, bool isMainInstance)
     {
-        return ShouldSkipRender(mode) && (gameInstanceCount <= 1 || !isMainInstance);
+        return ShouldSkipRender(mode) && !IsHumanPlayerInstance(gameInstanceCount, isMainInstance);
     }
 
     /// <summary>
     /// Window command for a mode. Pure so the mapping is unit-testable without a
-    /// live window; `host/src/live-run/window-mode.ts` stays the vocabulary
+    /// live window; `contracts/live-run-window-modes.v1.json` stays the vocabulary
     /// authority (this is the game-side half of that contract).
     /// </summary>
     internal static int ResolveWindowCommand(string mode)
     {
         return NormalizeMode(mode) switch
         {
-            "hidden" or "background" => Win32WindowInterop.SW_HIDE,
+            "background" => Win32WindowInterop.SW_HIDE,
             "minimized" => Win32WindowInterop.SW_SHOWMINIMIZED,
             "foreground" => Win32WindowInterop.SW_SHOW,
             _ => Win32WindowInterop.SW_SHOWNOACTIVATE
         };
+    }
+
+    /// <summary>
+    /// The command to send for a specific instance: the human player's main split-screen window is
+    /// never hidden by a mode meant for the companion's own window, and an unrecognised value keeps
+    /// resolving to `SW_SHOWNOACTIVATE` rather than disappearing.
+    /// </summary>
+    internal static int ResolveWindowCommandForInstance(string mode, int gameInstanceCount, bool isMainInstance)
+    {
+        int command = ResolveWindowCommand(mode);
+        return command == Win32WindowInterop.SW_HIDE && IsHumanPlayerInstance(gameInstanceCount, isMainInstance)
+            ? Win32WindowInterop.SW_SHOWNOACTIVATE
+            : command;
     }
 
     /// <summary>True when the mode asks the OS to bring the window to the front.</summary>
@@ -229,8 +253,15 @@ internal sealed class WindowModeController
             this.monitor.Log($"GameBuddy failed to apply engine options/mute: {ex.Message}", LogLevel.Trace);
         }
 
-        int cmd = ResolveWindowCommand(mode);
+        int cmd = ResolveWindowCommandForCurrentInstance(mode);
         this.EnforceWindowAsync(mode, cmd);
+    }
+
+    private static int ResolveWindowCommandForCurrentInstance(string mode)
+    {
+        int instanceCount = GameRunner.instance?.gameInstances?.Count ?? 1;
+        bool isMainInstance = Game1.game1?.IsMainInstance ?? true;
+        return ResolveWindowCommandForInstance(mode, instanceCount, isMainInstance);
     }
 
     private void InstallHeadlessRenderPatches()
@@ -450,7 +481,7 @@ internal sealed class WindowModeController
         this.windowModeAppliedTicks++;
 
         string mode = this.GetEffectiveWindowMode();
-        int cmd = ResolveWindowCommand(mode);
+        int cmd = ResolveWindowCommandForCurrentInstance(mode);
         this.EnforceWindowAsync(mode, cmd);
         // A `NoWindow` attempt means nothing was applied yet; do not let the
         // dedupe suppress the eventual real outcome.

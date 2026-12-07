@@ -53,7 +53,7 @@ const settingsRecord = (denied: readonly string[], families: readonly string[] =
   appliesToRunningGame: {
     actionPolicy: "within_seconds",
     advanceDayMinimumOnlineFarmers: "next_world_load",
-    windowMode: "within_seconds",
+    windowMode: "next_world_load",
     deniedActions: "within_seconds",
   },
 });

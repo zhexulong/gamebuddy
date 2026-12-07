@@ -633,7 +633,7 @@ export function buildSlicePlan({
   action,
   contract,
   keepLog,
-  windowMode = "hidden",
+  windowMode = "background",
   timeoutSeconds = 180,
 }) {
   return Object.freeze({

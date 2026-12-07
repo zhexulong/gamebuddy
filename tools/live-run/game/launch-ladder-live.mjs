@@ -84,7 +84,7 @@ const scenario = (() => {
 // The window mode is configuration with ONE vocabulary (`tools/lib/stardew-live-run.mjs`, mirroring the Host's
 // authority), and it is read once here: the game child and the runner's own evidence bundle must agree about
 // what mode this run was in, and an invalid value is refused rather than silently coerced.
-const windowMode = normalizeLiveRunWindowMode(process.env.GAMEBUDDY_LADDER_WINDOW_MODE ?? "hidden");
+const windowMode = normalizeLiveRunWindowMode(process.env.GAMEBUDDY_LADDER_WINDOW_MODE ?? "background");
 const action = option("action", "play_session");
 const label = option("label", "");
 const gameDir =

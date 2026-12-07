@@ -8,7 +8,7 @@ param(
     [Parameter(Mandatory = $true)][string]$ReleaseDir,
     [Parameter(Mandatory = $true)][string]$EvidencePath,
     [Parameter(Mandatory = $true)][ValidateSet('p1_readonly', 'p2_answer', 'lifecycle', 'pass_out_lifecycle')][string]$Mode,
-    [string]$WindowMode = "hidden",
+    [string]$WindowMode = "background",
     [ValidateRange(30, 300)][int]$TimeoutSeconds = 150
 )
 
@@ -94,7 +94,7 @@ try {
 
     $phase = "smapi_launch"
     $env:GAMEBUDDY_WINDOW_MODE = $WindowMode
-    $windowStyle = if ($WindowMode -eq "hidden") { "Hidden" } else { "Normal" }
+    $windowStyle = if ($WindowMode -eq "background") { "Hidden" } else { "Normal" }
     $process = Start-Process -FilePath $smapi -ArgumentList @("--mods-path", ('"{0}"' -f $ModsPath)) -WorkingDirectory $GamePath -WindowStyle $windowStyle -PassThru
 
     $pipeName = (Get-Content -Raw -LiteralPath $clientConfig | ConvertFrom-Json).PipeName

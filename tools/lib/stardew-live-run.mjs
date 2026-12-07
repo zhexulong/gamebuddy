@@ -1,11 +1,11 @@
 /**
  * Harness-level unified Stardew live-run launcher.
  *
- * Single authority note: the 5-state window-mode vocabulary and its env
- * envelope are frozen in `host/src/live-run/window-mode.ts` (T1 contract);
- * this module carries a read-only mirror of that contract because it runs in
- * the `tools/` harness layer, which must not import Host source. The mirror is
- * guarded by tests in this directory; the Host module stays the authority.
+ * Single authority note: the window-mode vocabulary and its env envelope are
+ * generated from `contracts/live-run-window-modes.v1.json` into
+ * `tools/live-run-window-modes.generated.mjs` (this module's only declaration)
+ * and into the Host and Mod. There is no hand-kept mirror to drift: the
+ * generated file is the contract's own output.
  *
  * This is a HARNESS tool only. It is never imported by `host/src` and it
  * spawns SMAPI directly for gate/native-local fixtures. The product-owned
@@ -26,8 +26,8 @@ import { LIVE_RUN_WINDOW_MODES } from "../live-run-window-modes.generated.mjs";
 
 export { LIVE_RUN_WINDOW_MODES };
 
-// ── Window-mode mirror (generated from contracts/live-run-window-modes.v1.json) ──────
-export const HEADLESS_WINDOW_MODES = Object.freeze(["hidden", "background"]);
+// ── Window-mode vocabulary (generated from contracts/live-run-window-modes.v1.json) ──────
+export const HEADLESS_WINDOW_MODES = Object.freeze(["background"]);
 
 export function isLiveRunWindowMode(value) {
   return typeof value === "string" && LIVE_RUN_WINDOW_MODES.includes(value);
@@ -39,15 +39,15 @@ export function normalizeLiveRunWindowMode(value) {
   throw new TypeError(`invalid_live_run_window_mode:${value === undefined ? "undefined" : JSON.stringify(value)}`);
 }
 
-/** PS1/CLI mapping: hidden|background → Hidden (background also skips Mod GPU rendering), minimized → Minimized, else Normal. */
+/** PS1/CLI mapping: background → Hidden (and the Mod skips GPU rendering), minimized → Minimized, else Normal. */
 export function windowModeToStyle(mode) {
   const value = normalizeLiveRunWindowMode(mode);
-  if (value === "hidden" || value === "background") return "Hidden";
+  if (value === "background") return "Hidden";
   if (value === "minimized") return "Minimized";
   return "Normal";
 }
 
-/** visible/foreground/minimized capture window evidence; hidden/background do not. */
+/** visible/foreground/minimized capture window evidence; background does not, because there is no window to capture. */
 export function shouldCaptureWindowEvidence(mode) {
   const value = normalizeLiveRunWindowMode(mode);
   return value === "visible" || value === "foreground" || value === "minimized";

@@ -1,9 +1,10 @@
 import { readFile } from "node:fs/promises";
+import type { StardewPlayerWindowMode } from "../../stardew-player-window-modes.generated.js";
 import { atomicWriteFile, withPathLock } from "../../path-lock.js";
 import type { FarmhandActionPolicyRequest } from "../../protocol.js";
 import { readStoredCompanionLocale } from "../../settings/player-preference-store.js";
 import { readStrictJsonFile } from "../../strict-json-reader.js";
-import type { StardewPlayerSettings, StardewPlayerSettingsUpdateKey } from "./stardew-player-settings.js";
+import type { StardewPlayerSettings } from "./stardew-player-settings.js";
 
 /**
  * The `ModConfig` fields the player's records become, and the merge that puts
@@ -50,8 +51,8 @@ export type StardewModActionPolicyProjection = Readonly<{
   DeniedActions: readonly string[];
   DeniedActionFamilies: readonly string[];
   AdvanceDayMinimumOnlineFarmers: number;
-  /** Absent leaves the Mod's own `visible` default in charge. */
-  WindowMode?: string;
+  /** The companion window's behaviour. Always answered: the record projects its own default. */
+  WindowMode: StardewPlayerWindowMode;
   /** Absent leaves the Mod's own live-game-locale fallback in charge. */
   PresentationLocale?: string;
 }>;
@@ -104,8 +105,19 @@ export function projectStardewModActionPolicyFrame(
   });
 }
 
+/**
+ * The part of the player's record this module turns into a Mod policy.
+ *
+ * Narrower than the whole record on purpose: `revision` is the record's concurrency token and travels nowhere. Every
+ * field named here is REQUIRED, so a projection cannot leave a key to whatever the Mod's own default happened to be.
+ */
+export type StardewPlayerModPolicySource = Pick<
+  StardewPlayerSettings,
+  "deniedActionFamilies" | "advanceDayMinimumOnlineFarmers" | "deniedActions" | "windowMode"
+>;
+
 export function projectStardewModActionPolicy(
-  settings: Pick<StardewPlayerSettings, StardewPlayerSettingsUpdateKey>,
+  settings: StardewPlayerModPolicySource,
   presentationLocale?: string,
 ): StardewModActionPolicyProjection {
   return Object.freeze({
@@ -114,9 +126,9 @@ export function projectStardewModActionPolicy(
     DeniedActions: Object.freeze([...(settings.deniedActions ?? [])]),
     DeniedActionFamilies: Object.freeze([...settings.deniedActionFamilies]),
     AdvanceDayMinimumOnlineFarmers: settings.advanceDayMinimumOnlineFarmers,
-    // The window behaviour the Mod implements natively. Absent leaves the Mod's own default ("visible") in charge, exactly as
-    // an absent PresentationLocale leaves the live-game locale in charge.
-    ...(settings.windowMode === undefined ? {} : { WindowMode: settings.windowMode }),
+    // The companion window's behaviour, always named: the record answers with `background` when the player never chose,
+    // so no reader has to know what the Mod's own fallback would have been.
+    WindowMode: settings.windowMode,
     ...(presentationLocale === undefined ? {} : { PresentationLocale: presentationLocale }),
   });
 }
@@ -137,13 +149,7 @@ export function mergeStardewModActionPolicy(
 ): Record<string, unknown> {
   const merged: Record<string, unknown> = { ...existing };
   for (const key of OWNED_CONFIG_KEYS) {
-    const value = policy[key];
-    if (value === undefined) {
-      // The caller said nothing about this key, so the document keeps whatever it had - including the absence.
-      if (!Object.hasOwn(existing, key)) continue;
-      continue;
-    }
-    merged[key] = value;
+    merged[key] = policy[key];
   }
   if (policy.PresentationLocale !== undefined) merged.PresentationLocale = policy.PresentationLocale;
   return merged;

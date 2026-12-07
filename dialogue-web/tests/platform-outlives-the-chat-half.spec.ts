@@ -98,10 +98,11 @@ async function stubRoutes(
         revision: 0,
         families: [],
         advanceDayMinimumOnlineFarmers: 1,
+        windowMode: "background",
         appliesToRunningGame: {
           actionPolicy: "within_seconds",
           advanceDayMinimumOnlineFarmers: "next_world_load",
-          windowMode: "within_seconds",
+          windowMode: "next_world_load",
           deniedActions: "within_seconds",
         },
       }),

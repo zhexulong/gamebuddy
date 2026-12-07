@@ -157,7 +157,7 @@ test("the CLI takes the action as an argument and defaults every knob it can", (
   assert.equal(minimal.target, "nearest");
   assert.equal(minimal.targetRequested, false, "the default is not a request, so it cannot demand a target field");
   assert.equal(minimal.held, null);
-  assert.equal(minimal.windowMode, "hidden");
+  assert.equal(minimal.windowMode, "background");
   assert.equal(minimal.timeoutSeconds, 180);
   assert.equal(minimal.terminalTimeoutMs, 30_000);
   assert.equal(minimal.dryRun, false);

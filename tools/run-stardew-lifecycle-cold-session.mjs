@@ -197,7 +197,7 @@ export function parseSessionArgs(argv = [], env = process.env) {
     action,
     actionArgs,
     timeoutSeconds,
-    windowMode: normalizeLiveRunWindowMode(values.get("--window-mode") ?? "hidden"),
+    windowMode: normalizeLiveRunWindowMode(values.get("--window-mode") ?? "background"),
     runId,
     runDir,
     endgame,

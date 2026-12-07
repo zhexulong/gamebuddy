@@ -40,28 +40,26 @@ test("the launch reclaims its process TREE, by exact PID, and never by image nam
   assert.doesNotMatch(code, /taskkill.*\/IM|\/IM.*taskkill/u);
 });
 
-test("windowModeToStyle maps all five window modes to their native style", () => {
-  assert.equal(windowModeToStyle("hidden"), "Hidden");
+test("windowModeToStyle maps every declared window mode to its native style", () => {
   assert.equal(windowModeToStyle("background"), "Hidden");
   assert.equal(windowModeToStyle("minimized"), "Minimized");
   assert.equal(windowModeToStyle("visible"), "Normal");
   assert.equal(windowModeToStyle("foreground"), "Normal");
 });
 
-test("shouldCaptureWindowEvidence is true for visible/foreground/minimized and false for hidden/background", () => {
+test("shouldCaptureWindowEvidence is true for visible/foreground/minimized and false for background", () => {
   assert.equal(shouldCaptureWindowEvidence("visible"), true);
   assert.equal(shouldCaptureWindowEvidence("foreground"), true);
   assert.equal(shouldCaptureWindowEvidence("minimized"), true);
-  assert.equal(shouldCaptureWindowEvidence("hidden"), false);
   assert.equal(shouldCaptureWindowEvidence("background"), false);
 });
 
 test("windowModeEnvironment returns the frozen GAMEBUDDY_WINDOW_MODE envelope", () => {
-  assert.deepEqual(windowModeEnvironment("hidden"), { GAMEBUDDY_WINDOW_MODE: "hidden" });
+  assert.deepEqual(windowModeEnvironment("background"), { GAMEBUDDY_WINDOW_MODE: "background" });
   assert.ok(Object.isFrozen(windowModeEnvironment("visible")));
 });
 
-test("isLiveRunWindowMode accepts only the five modes", () => {
+test("isLiveRunWindowMode accepts only the declared modes", () => {
   for (const mode of LIVE_RUN_WINDOW_MODES) {
     assert.equal(isLiveRunWindowMode(mode), true);
   }
@@ -70,6 +68,8 @@ test("isLiveRunWindowMode accepts only the five modes", () => {
   );
   assert.deepEqual([...LIVE_RUN_WINDOW_MODES], contract.members);
   assert.equal(isLiveRunWindowMode("foregrounded"), false);
+  // `hidden` is gone: the same hidden window, still paying for every GPU frame.
+  assert.equal(isLiveRunWindowMode("hidden"), false);
   assert.equal(isLiveRunWindowMode(undefined), false);
 });
 
@@ -83,15 +83,9 @@ test("normalizeLiveRunWindowMode fails closed on invalid or missing input", () =
 test("CLI --print-map emits the single-authority window-mode map", async () => {
   const { stdout } = await execFileAsync(process.execPath, [toolPath, "--print-map"]);
   const parsed = JSON.parse(stdout);
-  assert.deepEqual(Object.keys(parsed.windowModes).sort(), [
-    "background",
-    "foreground",
-    "hidden",
-    "minimized",
-    "visible",
-  ]);
-  assert.equal(parsed.windowModes.hidden.style, "Hidden");
-  assert.equal(parsed.windowModes.hidden.captureEvidence, false);
+  assert.deepEqual(Object.keys(parsed.windowModes).sort(), ["background", "foreground", "minimized", "visible"]);
+  assert.equal(parsed.windowModes.background.style, "Hidden");
+  assert.equal(parsed.windowModes.background.captureEvidence, false);
   assert.equal(parsed.windowModes.visible.style, "Normal");
   assert.equal(parsed.windowModes.visible.captureEvidence, true);
 });

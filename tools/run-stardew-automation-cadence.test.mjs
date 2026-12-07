@@ -458,7 +458,7 @@ test("the arguments this pass builds are the entries' own shapes", () => {
   assert.equal(batch.saveName, SAVE_NAME);
   assert.equal(batch.fixtureRoot, request.fixtureRoot);
   assert.equal(batch.releaseDir, request.releaseDir);
-  assert.equal(batch.windowMode, "hidden");
+  assert.equal(batch.windowMode, "background");
   assert.deepEqual(batch.only, ["move_to_tile"]);
   assert.equal(batch.runDir, join(request.runDir, "b2-action-gates"));
 
@@ -480,7 +480,7 @@ test("the arguments this pass builds are the entries' own shapes", () => {
   assert.equal(b3.args[b3.args.indexOf("--root") + 1], request.fixtureRoot);
   assert.equal(b3.args[b3.args.indexOf("--release") + 1], request.releaseDir);
   // The ladder reads window mode from its environment instead of a flag.
-  assert.deepEqual(b3.env, { GAMEBUDDY_LADDER_WINDOW_MODE: "hidden" });
+  assert.deepEqual(b3.env, { GAMEBUDDY_LADDER_WINDOW_MODE: "background" });
   assert.deepEqual(b2.env, {});
 
   // The shared-world gate's own parser is the authority on what its entry accepts.
@@ -585,7 +585,7 @@ test("a passing pass is green, in the plan's order, with the block's own codes i
   );
   assert.equal(seen[0].timeoutMs, BLOCK_ENTRIES.b2_action_gates.timeoutMs);
   assert.equal(seen[1].timeoutMs, BLOCK_ENTRIES.b3_companion_session.timeoutMs);
-  assert.deepEqual(seen[1].blockEnv, { GAMEBUDDY_LADDER_WINDOW_MODE: "hidden" });
+  assert.deepEqual(seen[1].blockEnv, { GAMEBUDDY_LADDER_WINDOW_MODE: "background" });
   // The plan's other blocks are named in the rollup, so a reader never has to guess what did not run.
   assert.deepEqual(
     rollup.blocksNotInCadence.map((entry) => entry.block),

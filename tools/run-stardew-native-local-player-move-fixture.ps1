@@ -451,9 +451,10 @@ try {
         throw "Native-local fixture profile has EnableLocalBridge=false in $clientConfig, so the Mod will never open the pipe this run waits for. Seed the lane profile with EnableLocalBridge=true (see fixtures/stardew/RUNBOOK.md, native-local single-player SOP)."
     }
     $phase = "smapi_launch"
-    # Window-mode vocabulary/validation lives in tools/lib/stardew-live-run.mjs
-    # (mirror of host/src/live-run/window-mode.ts); the fixture reads the
-    # single-authority JSON map instead of re-declaring the 5-mode switch.
+    # Window-mode vocabulary/validation is generated from
+    # contracts/live-run-window-modes.v1.json and published as a JSON map by
+    # tools/lib/stardew-live-run.mjs; the fixture reads that map instead of
+    # re-declaring the switch or naming a mode the contract no longer has.
     $windowMapText = node $liveRunTool --print-map 2>$null
     if ($LASTEXITCODE -ne 0 -or [string]::IsNullOrWhiteSpace($windowMapText)) { throw "Native-local fixture could not resolve the window-mode map." }
     $windowMap = $windowMapText | ConvertFrom-Json
@@ -513,7 +514,7 @@ try {
         }
     }
     Set-PreliveRung 2 "pipe=$pipeName answered within $TimeoutSeconds s"
-    if ($WindowMode -ne "hidden") {
+    if ([bool]$windowEntry.captureEvidence) {
         try {
             $evidenceScript = Join-Path $PSScriptRoot "lib\capture-stardew-window-evidence.ps1"
             if (Test-Path -LiteralPath $evidenceScript) {

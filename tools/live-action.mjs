@@ -171,7 +171,7 @@ export const USAGE = `usage: node tools/live-action.mjs --action <actionId> [opt
   --release-dir <dir>        staged Mod bundle (default: ${DEFAULT_RELEASE_DIR})
   --game-path <dir>          game install (default: GAMEBUDDY_STARDEW_GAME_DIR or ${DEFAULT_GAME_INSTALL})
   --save-name <slot>         observed save slot (default: the fixture root's single binding)
-  --window-mode <mode>       ${LIVE_RUN_WINDOW_MODES.join("|")} (default: hidden)
+  --window-mode <mode>       ${LIVE_RUN_WINDOW_MODES.join("|")} (default: background)
   --timeout-seconds <n>      bridge pipe budget, 30..300 (default: 180)
   --terminal-timeout-ms <n>  budget for the post-action re-read, 1000..600000 (default: 30000)
   --help                     print this text
@@ -228,7 +228,7 @@ export function parseLiveActionArguments(argv) {
     releaseDir: null,
     gamePath: null,
     saveName: null,
-    windowMode: "hidden",
+    windowMode: "background",
     timeoutSeconds: 180,
     terminalTimeoutMs: 30_000,
   };

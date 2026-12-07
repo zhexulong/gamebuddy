@@ -1,4 +1,7 @@
-// red-proof: inject dropping `windowMode` from `writeMergingForeignKeys` -> `settings_field_dropped_in_store_write:windowMode`; dropping `windowMode` from coordinator `updatePlayerSettings` -> `settings_field_dropped_in_coordinator:windowMode`; dropping `WindowMode` from composer `aiClientConfig` -> `settings_projection_dropped_in_composer:WindowMode`; dropping `"background"` from C# `NormalizeMode` -> `window_mode_missing_in_mod:background`; drifting `STARDEW_WINDOW_MODES` in `dialogue-web` -> `window_mode_drift_in_client:background`.
+// red-proof: each rule below is driven red on a COPY of the tree, by the exact edit that would reintroduce the defect it
+// names - a dropped settings field, a player mode the Mod cannot implement, a re-declared vocabulary, a lost instance
+// guard, a promise with no carrier, a default that is not the product's. The copy is real source, so the mechanism is
+// the gate's own and not a mock of it.
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
@@ -14,6 +17,9 @@ const GATE_CLI = join(REPO, "gates", "product", "check-stardew-player-settings-a
 
 const FIXTURE_FILES = [
   "contracts/live-run-window-modes.v1.json",
+  "contracts/stardew-player-window-modes.v1.json",
+  "host/src/stardew-player-window-modes.generated.ts",
+  "dialogue-web/src/stardew-player-window-modes.generated.ts",
   "host/src/game-browser-contract/index.ts",
   "host/src/games/stardew/stardew-player-settings.ts",
   "host/src/games/stardew/stardew-mod-action-policy-projection.ts",
@@ -21,6 +27,7 @@ const FIXTURE_FILES = [
   "host/src/games/stardew/lifecycle/stardew-private-bootstrap-composer.core.internal.ts",
   "dialogue-web/src/composed-reference-game-browser-api.ts",
   "dialogue-web/src/components/GamePlayerSettings.tsx",
+  "dialogue-web/src/i18n.ts",
   "integrations/stardew/WindowModeManagement.cs",
   "integrations/stardew/src/Core/Generated/LiveRunWindowModes.generated.cs",
 ];
@@ -35,110 +42,240 @@ function createCopiedTree(label) {
   return root;
 }
 
+/**
+ * Runs one named mutation over a fresh copy and hands back the finding codes.
+ *
+ * The mutation is a `[find, replace]` pair asserted to have actually matched: a copy whose edit missed searches the
+ * unchanged tree and reports a green verdict, which would make the red proof prove nothing.
+ */
+function findingsAfter(label, relPath, find, replace) {
+  const root = createCopiedTree(label);
+  try {
+    const path = join(root, relPath);
+    const before = readFileSync(path, "utf8");
+    assert.ok(before.includes(find), `the ${label} red proof must match real source in ${relPath}`);
+    writeFileSync(path, before.replaceAll(find, replace));
+    return evaluateSettingsAndWindowMode(root).findings;
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+}
+
 test("settings and window-mode single-authority gate passes on the repository tree", () => {
   const result = evaluateSettingsAndWindowMode(REPO);
   assert.equal(result.status, "passed", `unexpected findings: ${result.findings.join(", ")}`);
   assert.ok(result.examined > 0);
   assert.deepEqual(result.findings, []);
+  assert.deepEqual(result.playerWindowModes, ["background", "visible"]);
+  assert.equal(result.appliesToRunningGame.windowMode, "next_world_load");
 });
 
 test("red proof: dropping windowMode persistence in writeMergingForeignKeys fails by name", () => {
-  const root = createCopiedTree("store-drop");
-  try {
-    const storePath = join(root, "host/src/games/stardew/stardew-player-settings.ts");
-    const mutated = readFileSync(storePath, "utf8").replace(
-      "...(next.windowMode === undefined ? {} : { windowMode: next.windowMode }),",
-      "",
-    );
-    writeFileSync(storePath, mutated);
-    const result = evaluateSettingsAndWindowMode(root);
-    assert.equal(result.status, "failed");
-    assert.ok(
-      result.findings.includes("settings_field_dropped_in_store_write:windowMode"),
-      `expected store write finding, got: ${result.findings.join(", ")}`,
-    );
-  } finally {
-    rmSync(root, { recursive: true, force: true });
-  }
+  const findings = findingsAfter(
+    "store-drop",
+    "host/src/games/stardew/stardew-player-settings.ts",
+    "      windowMode: next.windowMode,\n",
+    "",
+  );
+  assert.ok(
+    findings.includes("settings_field_dropped_in_store_write:windowMode"),
+    `expected store write finding, got: ${findings.join(", ")}`,
+  );
 });
 
 test("red proof: dropping windowMode forwarding in coordinator updatePlayerSettings fails by name", () => {
-  const root = createCopiedTree("coord-drop");
-  try {
-    const coordPath = join(root, "host/src/stardew-production-lifecycle-coordinator.internal.ts");
-    const mutated = readFileSync(coordPath, "utf8").replace(
-      "...(command.windowMode === undefined ? {} : { windowMode: command.windowMode }),",
-      "",
-    );
-    writeFileSync(coordPath, mutated);
-    const result = evaluateSettingsAndWindowMode(root);
-    assert.equal(result.status, "failed");
-    assert.ok(
-      result.findings.includes("settings_field_dropped_in_coordinator:windowMode"),
-      `expected coordinator finding, got: ${result.findings.join(", ")}`,
-    );
-  } finally {
-    rmSync(root, { recursive: true, force: true });
-  }
+  const findings = findingsAfter(
+    "coord-drop",
+    "host/src/stardew-production-lifecycle-coordinator.internal.ts",
+    "...(command.windowMode === undefined ? {} : { windowMode: command.windowMode }),",
+    "",
+  );
+  assert.ok(
+    findings.includes("settings_field_dropped_in_coordinator:windowMode"),
+    `expected coordinator finding, got: ${findings.join(", ")}`,
+  );
 });
 
 test("red proof: dropping WindowMode from staged composer aiClientConfig fails by name", () => {
-  const root = createCopiedTree("composer-drop");
+  const findings = findingsAfter(
+    "composer-drop",
+    "host/src/games/stardew/lifecycle/stardew-private-bootstrap-composer.core.internal.ts",
+    "WindowMode: actionPolicy.WindowMode,",
+    "",
+  );
+  assert.ok(
+    findings.includes("settings_projection_dropped_in_composer:WindowMode"),
+    `expected composer finding, got: ${findings.join(", ")}`,
+  );
+});
+
+test("red proof: a Mod that cannot implement a player's mode fails by name", () => {
+  const findings = findingsAfter(
+    "mod-drop",
+    "integrations/stardew/src/Core/Generated/LiveRunWindowModes.generated.cs",
+    '        "background",\n',
+    "",
+  );
+  assert.ok(
+    findings.includes("window_mode_missing_in_mod:background"),
+    `expected mod finding, got: ${findings.join(", ")}`,
+  );
+});
+
+test("red proof: a player mode the Mod does not implement fails by name", () => {
+  const root = createCopiedTree("player-extra");
   try {
-    const composerPath = join(
-      root,
-      "host/src/games/stardew/lifecycle/stardew-private-bootstrap-composer.core.internal.ts",
-    );
-    const mutated = readFileSync(composerPath, "utf8").replace("WindowMode: actionPolicy.WindowMode,", "");
-    writeFileSync(composerPath, mutated);
-    const result = evaluateSettingsAndWindowMode(root);
-    assert.equal(result.status, "failed");
+    // The contract AND both of its generated outputs move together, so the only rule left to catch it is the one that
+    // compares the player vocabulary against the modes the Mod's own generated declaration implements.
+    for (const [rel, from, to] of [
+      [
+        "contracts/stardew-player-window-modes.v1.json",
+        '"members": ["background", "visible"],',
+        '"members": ["background", "visible", "headless"],',
+      ],
+      [
+        "host/src/stardew-player-window-modes.generated.ts",
+        '["background", "visible"]',
+        '["background", "visible", "headless"]',
+      ],
+      [
+        "dialogue-web/src/stardew-player-window-modes.generated.ts",
+        '["background", "visible"]',
+        '["background", "visible", "headless"]',
+      ],
+    ]) {
+      const path = join(root, rel);
+      const before = readFileSync(path, "utf8");
+      assert.ok(before.includes(from), `the player-extra red proof must match real source in ${rel}`);
+      writeFileSync(path, before.replaceAll(from, to));
+    }
+    const findings = evaluateSettingsAndWindowMode(root).findings;
     assert.ok(
-      result.findings.includes("settings_projection_dropped_in_composer:WindowMode"),
-      `expected composer finding, got: ${result.findings.join(", ")}`,
+      findings.includes("window_mode_not_implemented_by_mod:headless"),
+      `expected an unimplemented-mode finding, got: ${findings.join(", ")}`,
     );
   } finally {
     rmSync(root, { recursive: true, force: true });
   }
 });
 
-test("red proof: dropping background from C# NormalizeMode fails by name", () => {
-  const root = createCopiedTree("mod-drop");
-  try {
-    const modPath = join(root, "integrations/stardew/src/Core/Generated/LiveRunWindowModes.generated.cs");
-    const mutated = readFileSync(modPath, "utf8")
-      .replace('        "background",\n', "")
-      .replace('        "background",\r\n', "");
-    writeFileSync(modPath, mutated);
-    const result = evaluateSettingsAndWindowMode(root);
-    assert.equal(result.status, "failed");
-    assert.ok(
-      result.findings.includes("window_mode_missing_in_mod:background"),
-      `expected mod finding, got: ${result.findings.join(", ")}`,
-    );
-  } finally {
-    rmSync(root, { recursive: true, force: true });
-  }
+test("red proof: hand-copying the vocabulary into the Host contract fails by name", () => {
+  const findings = findingsAfter(
+    "host-redeclare",
+    "host/src/game-browser-contract/index.ts",
+    'export { STARDEW_PLAYER_WINDOW_MODES, type StardewPlayerWindowMode };',
+    'export const STARDEW_PLAYER_WINDOW_MODES = ["background", "visible"] as const;\nexport type StardewPlayerWindowMode = "background" | "visible";',
+  );
+  assert.ok(
+    findings.includes(
+      "window_mode_redeclared:host/src/game-browser-contract/index.ts",
+    ),
+    `expected redeclaration finding, got: ${findings.join(", ")}`,
+  );
 });
 
-test("red proof: browser client STARDEW_WINDOW_MODES drift fails by name", () => {
-  const root = createCopiedTree("client-drift");
-  try {
-    const clientPath = join(root, "dialogue-web/src/composed-reference-game-browser-api.ts");
-    const mutated = readFileSync(clientPath, "utf8").replace(
-      '["visible", "minimized", "hidden", "background"]',
-      '["visible", "minimized", "hidden"]',
-    );
-    writeFileSync(clientPath, mutated);
-    const result = evaluateSettingsAndWindowMode(root);
-    assert.equal(result.status, "failed");
-    assert.ok(
-      result.findings.includes("window_mode_drift_in_client:background"),
-      `expected client drift finding, got: ${result.findings.join(", ")}`,
-    );
-  } finally {
-    rmSync(root, { recursive: true, force: true });
-  }
+test("red proof: a generated output that drifts from its contract fails by name", () => {
+  const findings = findingsAfter(
+    "output-drift",
+    "dialogue-web/src/stardew-player-window-modes.generated.ts",
+    '["background", "visible"]',
+    '["background", "visible", "headless"]',
+  );
+  assert.ok(
+    findings.some((finding) => finding.startsWith("window_mode_output_drift:")),
+    `expected output drift finding, got: ${findings.join(", ")}`,
+  );
+});
+
+test("red proof: a settings surface with no label for a mode fails by name", () => {
+  const findings = findingsAfter(
+    "label-missing",
+    "dialogue-web/src/components/GamePlayerSettings.tsx",
+    "    visible: labels.gameSettingsWindowModeVisible,\n",
+    "",
+  );
+  assert.ok(
+    findings.includes("window_mode_label_missing:visible"),
+    `expected label finding, got: ${findings.join(", ")}`,
+  );
+});
+
+test("red proof: the Mod hiding a window without the instance guard fails by name", () => {
+  const findings = findingsAfter(
+    "hide-guard",
+    "integrations/stardew/WindowModeManagement.cs",
+    "        return command == Win32WindowInterop.SW_HIDE && IsHumanPlayerInstance(gameInstanceCount, isMainInstance)",
+    "        return command == Win32WindowInterop.SW_HIDE && gameInstanceCount > 1",
+  );
+  assert.ok(
+    findings.includes("window_mode_hide_guard_missing"),
+    `expected hide guard finding, got: ${findings.join(", ")}`,
+  );
+});
+
+test("red proof: two spellings of 'the human's own window' fail by name", () => {
+  const findings = findingsAfter(
+    "guard-two-spellings",
+    "integrations/stardew/WindowModeManagement.cs",
+    "        return ShouldSkipRender(mode) && !IsHumanPlayerInstance(gameInstanceCount, isMainInstance);",
+    "        return ShouldSkipRender(mode) && (gameInstanceCount <= 1 || !isMainInstance);",
+  );
+  assert.ok(
+    findings.includes("window_mode_guard_is_two_spellings"),
+    `expected two-spellings finding, got: ${findings.join(", ")}`,
+  );
+});
+
+test("red proof: resolving the live window command without the instance guard fails by name", () => {
+  const findings = findingsAfter(
+    "guard-unused",
+    "integrations/stardew/WindowModeManagement.cs",
+    "        int cmd = ResolveWindowCommandForCurrentInstance(mode);",
+    "        int cmd = ResolveWindowCommand(mode);",
+  );
+  assert.ok(
+    findings.includes("window_mode_instance_guard_unused"),
+    `expected unused-guard finding, got: ${findings.join(", ")}`,
+  );
+});
+
+test("red proof: promising a live change the frame does not carry fails by name", () => {
+  const findings = findingsAfter(
+    "live-promise",
+    "host/src/game-browser-contract/index.ts",
+    '    windowMode: Type.Literal("next_world_load"),',
+    '    windowMode: Type.Literal("within_seconds"),',
+  );
+  assert.ok(
+    findings.some((finding) => finding.startsWith("window_mode_applies_disagrees:")),
+    `expected applies disagreement, got: ${findings.join(", ")}`,
+  );
+});
+
+test("red proof: copy that promises a live change beside a next-load field fails by name", () => {
+  const findings = findingsAfter(
+    "copy-live",
+    "dialogue-web/src/i18n.ts",
+    '    "How her own game window behaves. A change takes effect the next time the world loads.",',
+    '    "How her own game window behaves. A change lands within seconds, even while the game is running.",',
+  );
+  assert.ok(
+    findings.includes("window_mode_copy_promises_a_live_change"),
+    `expected live-promise copy finding, got: ${findings.join(", ")}`,
+  );
+});
+
+test("red proof: a default that is not the product's fails by name", () => {
+  const findings = findingsAfter(
+    "default-drift",
+    "host/src/games/stardew/stardew-player-settings.ts",
+    'export const DEFAULT_STARDEW_PLAYER_WINDOW_MODE: StardewPlayerWindowMode = "background";',
+    'export const DEFAULT_STARDEW_PLAYER_WINDOW_MODE: StardewPlayerWindowMode = "visible";',
+  );
+  assert.ok(
+    findings.includes("window_mode_default_not_background:visible"),
+    `expected default finding, got: ${findings.join(", ")}`,
+  );
 });
 
 test("zero population blocks rather than returning a vacuous pass", () => {
@@ -147,6 +284,9 @@ test("zero population blocks rather than returning a vacuous pass", () => {
     const result = evaluateSettingsAndWindowMode(emptyRoot);
     assert.equal(result.status, "blocked");
     assert.equal(result.examined, 0);
+    assert.equal(result.reason.startsWith("missing_source_files:"), true);
+    const run = spawnSync(process.execPath, [GATE_CLI], { encoding: "utf8", cwd: emptyRoot });
+    assert.equal(run.status, 0, "the CLI reads the repository it lives in, not its working directory");
   } finally {
     rmSync(emptyRoot, { recursive: true, force: true });
   }

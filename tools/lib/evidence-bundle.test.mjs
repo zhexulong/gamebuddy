@@ -69,7 +69,7 @@ const bundle = (overrides = {}) => ({
     smapiVersion: "4.5.2",
     gameVersion: "1.6.15",
     os: "windows",
-    windowMode: "hidden",
+    windowMode: "background",
     gpu: null,
     resolution: null,
     saveHash: "abcd",
@@ -199,7 +199,7 @@ test("an unmeasured field must say so instead of taking a plausible default", ()
     codesFor(bundle({ env: { ...bundle().env, gpu: null, reason: "not_probed" } })).includes("env_fact_not_measured"),
   );
   assert.ok(
-    codesFor(bundle({ env: { ...bundle().env, windowMode: "hidden", reason: null } })).includes(
+    codesFor(bundle({ env: { ...bundle().env, windowMode: "background", reason: null } })).includes(
       "env_fact_not_measured",
     ),
   );

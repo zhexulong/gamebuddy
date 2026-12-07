@@ -4,9 +4,9 @@ import type { Messages } from "../i18n";
 import {
   ComposedReferenceGameProblemError,
   type ComposedReferenceGameBrowserApi,
-  STARDEW_WINDOW_MODES,
+  STARDEW_PLAYER_WINDOW_MODES,
   type StardewPlayerSettingsV1,
-  type StardewWindowModeV1,
+  type StardewPlayerWindowMode,
 } from "../composed-reference-game-browser-api";
 
 /**
@@ -206,12 +206,13 @@ export function GamePlayerSettings({
   const [denied, setDenied] = useState<ReadonlySet<string>>(() => new Set());
   const [minimum, setMinimum] = useState(1);
   /**
-   * The window behaviour, or null when the player has never chosen one.
+   * The window behaviour of the companion's own window.
    *
-   * Null is a real answer here - the Mod runs visibly by default - so the surface must be able to say "no preference" rather
-   * than pick a value on the player's behalf. The same holds for the denial list below.
+   * There is no null state: the record always answers with a mode (`background` when the player never chose), so the
+   * surface shows exactly the two choices the product offers instead of a third "no preference" that would have read as
+   * a choice without saying which one.
    */
-  const [windowMode, setWindowMode] = useState<StardewWindowModeV1 | null>(null);
+  const [windowMode, setWindowMode] = useState<StardewPlayerWindowMode>("background");
   /** Actions withheld individually, on top of the families. Sorted, deduplicated, and empty when the player chose none. */
   const [deniedActions, setDeniedActions] = useState<readonly string[]>([]);
   const [saving, setSaving] = useState(false);
@@ -221,7 +222,7 @@ export function GamePlayerSettings({
     setSettings(next);
     setDenied(new Set(next.families.filter((family) => family.denied).map((family) => family.familyId)));
     setMinimum(next.advanceDayMinimumOnlineFarmers);
-    setWindowMode(next.windowMode ?? null);
+    setWindowMode(next.windowMode);
     setDeniedActions(next.deniedActions ?? []);
   };
 
@@ -245,14 +246,12 @@ export function GamePlayerSettings({
   /**
    * One label per mode, read by name.
    *
-   * The catalogue gate can only follow a named read, and a `labels[someMap[mode]]` lookup is invisible to it - the four
+   * The catalogue gate can only follow a named read, and a `labels[someMap[mode]]` lookup is invisible to it - the two
    * sentences would look unread. Naming them keeps the check honest and the intent obvious.
    */
   const windowModeLabels = Object.freeze({
-    visible: labels.gameSettingsWindowModeVisible,
-    minimized: labels.gameSettingsWindowModeMinimized,
-    hidden: labels.gameSettingsWindowModeHidden,
     background: labels.gameSettingsWindowModeBackground,
+    visible: labels.gameSettingsWindowModeVisible,
   });
 
   const toggle = (familyId: string, withheld: boolean): void => {
@@ -275,7 +274,7 @@ export function GamePlayerSettings({
         expectedRevision: settings.revision,
         deniedActionFamilies: [...denied],
         advanceDayMinimumOnlineFarmers: minimum,
-        ...(windowMode === null ? {} : { windowMode }),
+        windowMode,
         deniedActions: [...deniedActions],
       });
       apply(saved);
@@ -346,19 +345,17 @@ export function GamePlayerSettings({
             <span>{labels.gameSettingsWindowModeTitle}</span>
             <select
               className="form-select"
-              value={windowMode ?? ""}
+              value={windowMode}
               disabled={saving}
               aria-label={labels.gameSettingsWindowModeTitle}
               onChange={(event) => {
                 // The select's options ARE the union, so the cast states what the markup already guarantees rather than
                 // widening the state to arbitrary text.
-                setWindowMode(event.target.value === "" ? null : (event.target.value as StardewWindowModeV1));
+                setWindowMode(event.target.value as StardewPlayerWindowMode);
                 setNotice(null);
               }}
             >
-              {/* The empty option is the Mod's own default, named as what it is rather than hidden. */}
-              <option value="">{labels.gameSettingsWindowModeDefault}</option>
-              {STARDEW_WINDOW_MODES.map((mode) => (
+              {STARDEW_PLAYER_WINDOW_MODES.map((mode) => (
                 <option key={mode} value={mode}>
                   {windowModeLabels[mode]}
                 </option>

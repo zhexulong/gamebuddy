@@ -17,10 +17,11 @@ public sealed record ModConfig
     public string CompanionId { get; init; } = string.Empty;
 
     /// <summary>
-    /// Presentation mode for the companion game window: "visible" (default, present on desktop without stealing focus, silent, 60Hz background loop),
-    /// "minimized" (minimized, silent, 60Hz background loop),
-    /// "hidden" (invisible, silent, keeps GPU rendering),
-    /// or "background" (invisible, silent, headless skip GPU rendering, 60Hz background loop).
+    /// Presentation mode for the companion game window. The Host writes the player's own choice here
+    /// (`contracts/stardew-player-window-modes.v1.json`: "background" - hidden, muted, no GPU render,
+    /// the product default - or "visible", present without stealing focus), and a live-run harness may
+    /// override it with `GAMEBUDDY_WINDOW_MODE` (`contracts/live-run-window-modes.v1.json`, which also has
+    /// "foreground" and "minimized"). An unrecognised value is normalised to "visible".
     /// </summary>
     public string WindowMode { get; init; } = "visible";
 

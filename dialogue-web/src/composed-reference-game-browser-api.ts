@@ -7,6 +7,7 @@ import { APPEARANCE_CHOICES, type AppearanceChoice } from "./appearance.js";
 import { COMPANION_MOD_OUTCOMES } from "./companion-mod-outcomes.generated.js";
 import { GAME_RESYNC_REASONS, type GameResyncReasonV1 } from "./game-event-stream-resync-reasons.generated.js";
 import type { Locale } from "./i18n.js";
+import { STARDEW_PLAYER_WINDOW_MODES, type StardewPlayerWindowMode } from "./stardew-player-window-modes.generated.js";
 import { type TavernStateSnapshotV1, validateSnapshot } from "./reference-pipeline-api.js";
 import {
   CABIN_OCCUPANCY_UNKNOWN_REASONS,
@@ -493,23 +494,22 @@ export type StardewPlayerSettingsV1 = Readonly<{
    * behaviour: the action policy is re-read on a 120-tick throttle, the night floor
    * only when a world loads.
    */
-  /** The window behaviour the player chose, or absent when they never did: the Mod then runs visibly. */
-  windowMode?: StardewWindowModeV1;
+  /** The window behaviour of the companion's own game window. Always answered, so the surface renders two choices. */
+  windowMode: StardewPlayerWindowMode;
   /** Actions withheld individually, on top of the families. Absent means none. */
   deniedActions?: readonly string[];
   appliesToRunningGame: Readonly<{
     actionPolicy: "within_seconds";
     advanceDayMinimumOnlineFarmers: "next_world_load";
-    /** The Mod re-reads this on its own tick, so the sentence can promise a live change. */
-    windowMode: "within_seconds";
+    /** The Mod reads its config once, at `Entry`, so the next world load is the earliest this can land. */
+    windowMode: "next_world_load";
     /** Per-action denials ride the same policy document the families do. */
     deniedActions: "within_seconds";
   }>;
 }>;
 
-/** The four behaviours the Mod implements. One spelling with the Host contract's union. */
-export const STARDEW_WINDOW_MODES = ["visible", "minimized", "hidden", "background"] as const;
-export type StardewWindowModeV1 = (typeof STARDEW_WINDOW_MODES)[number];
+/** The two behaviours a player may choose: the generated vocabulary of `contracts/stardew-player-window-modes.v1.json`. */
+export { STARDEW_PLAYER_WINDOW_MODES, type StardewPlayerWindowMode };
 
 export type StardewPlayerSettingsRequestV1 = Readonly<{
   apiVersion: 1;
@@ -517,7 +517,7 @@ export type StardewPlayerSettingsRequestV1 = Readonly<{
   deniedActionFamilies: readonly string[];
   advanceDayMinimumOnlineFarmers: number;
   /** Absent keeps whatever the record holds, so a client that does not know the field cannot clear it. */
-  windowMode?: StardewWindowModeV1;
+  windowMode?: StardewPlayerWindowMode;
   deniedActions?: readonly string[];
 }>;
 
@@ -888,19 +888,19 @@ const SETTINGS_REQUIRED_KEYS = [
   "revision",
   "families",
   "advanceDayMinimumOnlineFarmers",
+  "windowMode",
   "appliesToRunningGame",
 ] as const;
 /**
  * The members the contract declares `Type.Optional` for player settings, and the reason the list is separate.
  *
- * This was one `SETTINGS_KEYS` list used with an exact-key check, and `windowMode`/`deniedActions` were added to it to stop
- * a reply that CARRIED them being refused. That fixed one direction and broke the other: a player who never chose a window
- * mode gets a reply without the key (the contract says so at `game-browser-contract/index.ts:586`), and the exact-key check
- * then refused it - the surface went to "these settings cannot be read" with nothing to retry. Same class as the
- * installation candidate one above, one function apart, so it is fixed the same way: required members present, nothing
- * outside required-plus-optional, and each optional member validated on its own.
+ * A required member missing from the reply is refused, and a member outside required-plus-optional is too. `windowMode`
+ * is on the REQUIRED side now: the record always projects a mode, so a reply without one is a record the surface cannot
+ * render rather than a player who never chose. This was one `SETTINGS_KEYS` list used with an exact-key check, and
+ * `deniedActions` was added to it to stop a reply that CARRIED it being refused; splitting required from optional is what
+ * keeps both directions honest.
  */
-const SETTINGS_OPTIONAL_KEYS = ["windowMode", "deniedActions"] as const;
+const SETTINGS_OPTIONAL_KEYS = ["deniedActions"] as const;
 const SETTINGS_ALLOWED_KEYS: ReadonlySet<string> = new Set([...SETTINGS_REQUIRED_KEYS, ...SETTINGS_OPTIONAL_KEYS]);
 
 function hasSettingsKeys(value: Record<string, unknown>): boolean {
@@ -917,9 +917,9 @@ const SETTINGS_APPLIES_KEYS = [
 const DENIED_ACTION_LIMIT = 512;
 const DENIED_ACTION_PATTERN = /^[a-z][a-z0-9_]{0,63}$/u;
 
-/** The four behaviours the Mod implements; anything else is not a mode this client will carry. */
-function isStardewWindowMode(value: unknown): value is StardewWindowModeV1 {
-  return typeof value === "string" && (STARDEW_WINDOW_MODES as readonly string[]).includes(value);
+/** The two behaviours the contract generates; anything else is not a mode this client will carry. */
+function isStardewWindowMode(value: unknown): value is StardewPlayerWindowMode {
+  return typeof value === "string" && (STARDEW_PLAYER_WINDOW_MODES as readonly string[]).includes(value);
 }
 
 /**
@@ -965,13 +965,13 @@ function validateStardewPlayerSettings(value: unknown): StardewPlayerSettingsV1 
     value.families.length > SETTINGS_MAX_FAMILIES ||
     !isSafeInteger(value.advanceDayMinimumOnlineFarmers, 1) ||
     value.advanceDayMinimumOnlineFarmers > 4 ||
-    (value.windowMode !== undefined && !isStardewWindowMode(value.windowMode)) ||
+    !isStardewWindowMode(value.windowMode) ||
     (value.deniedActions !== undefined && !isDeniedActionIds(value.deniedActions)) ||
     !isRecord(value.appliesToRunningGame) ||
     !hasExactKeys(value.appliesToRunningGame, SETTINGS_APPLIES_KEYS) ||
     value.appliesToRunningGame.actionPolicy !== "within_seconds" ||
     value.appliesToRunningGame.advanceDayMinimumOnlineFarmers !== "next_world_load" ||
-    value.appliesToRunningGame.windowMode !== "within_seconds" ||
+    value.appliesToRunningGame.windowMode !== "next_world_load" ||
     value.appliesToRunningGame.deniedActions !== "within_seconds"
   )
     throw new ComposedReferenceGameProtocolError("invalid_stardew_player_settings");
@@ -993,7 +993,7 @@ function validateStardewPlayerSettings(value: unknown): StardewPlayerSettingsV1 
     apiVersion: 1,
     revision: value.revision,
     families: Object.freeze(families),
-    ...(value.windowMode === undefined ? {} : { windowMode: value.windowMode }),
+    windowMode: value.windowMode as StardewPlayerWindowMode,
     ...(value.deniedActions === undefined
       ? {}
       : { deniedActions: Object.freeze([...(value.deniedActions as readonly string[])]) }),
@@ -1001,7 +1001,7 @@ function validateStardewPlayerSettings(value: unknown): StardewPlayerSettingsV1 
     appliesToRunningGame: Object.freeze({
       actionPolicy: "within_seconds" as const,
       advanceDayMinimumOnlineFarmers: "next_world_load" as const,
-      windowMode: "within_seconds" as const,
+      windowMode: "next_world_load" as const,
       deniedActions: "within_seconds" as const,
     }),
   });

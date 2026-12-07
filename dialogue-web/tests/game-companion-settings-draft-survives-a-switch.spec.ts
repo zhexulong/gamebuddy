@@ -32,7 +32,7 @@ const playerSettings = {
   appliesToRunningGame: {
     actionPolicy: "within_seconds",
     advanceDayMinimumOnlineFarmers: "next_world_load",
-    windowMode: "within_seconds",
+    windowMode: "next_world_load",
     deniedActions: "within_seconds",
   },
 };
@@ -77,7 +77,7 @@ test("the companion settings a player typed are still there after a switch away 
   // The player's own edits: two fields of three, none of them saved.
   await coopFloor.selectOption("3");
   await farmingRow.click();
-  await windowMode.selectOption("minimized");
+  await windowMode.selectOption("background");
   await expect(farming, "the press reached the box").not.toBeChecked();
 
   await page.getByRole("button", { name: "Chat", exact: true }).click();
@@ -91,7 +91,7 @@ test("the companion settings a player typed are still there after a switch away 
   );
   await expect(coopFloor, "the night floor the player chose is still chosen").toHaveValue("3");
   await expect(farming, "the family the player withheld is still withheld").not.toBeChecked();
-  await expect(windowMode, "the window behaviour the player chose is still chosen").toHaveValue("minimized");
+  await expect(windowMode, "the window behaviour the player chose is still chosen").toHaveValue("background");
 });
 
 test("the parked Game surface is out of the flow, out of the way and out of the accessibility tree", async ({

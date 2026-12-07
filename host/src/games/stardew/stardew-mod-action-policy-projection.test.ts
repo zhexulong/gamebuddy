@@ -57,15 +57,17 @@ const COMPOSER_CONFIG = Object.freeze({
   },
 });
 
-test("the projection names exactly the three fields the settings record becomes, and no locale", () => {
+test("the projection names exactly the four fields the settings record becomes, and no locale", () => {
   const policy = projectStardewModActionPolicy({
     deniedActionFamilies: ["farming_crops", "animals_pets"],
     advanceDayMinimumOnlineFarmers: 2,
+    windowMode: "visible",
   });
   assert.deepEqual(policy, {
     DeniedActions: [],
     DeniedActionFamilies: ["farming_crops", "animals_pets"],
     AdvanceDayMinimumOnlineFarmers: 2,
+    WindowMode: "visible",
   });
   assert.equal(Object.isFrozen(policy), true);
 });
@@ -80,6 +82,7 @@ test("the projection names exactly the three fields the settings record becomes,
     DeniedActions: [],
     DeniedActionFamilies: ["npc_social"],
     AdvanceDayMinimumOnlineFarmers: 2,
+    WindowMode: "background",
   });
   for (const [key, value] of Object.entries(COMPOSER_CONFIG)) {
     assert.deepEqual(merged[key], value, `${key} must survive the merge unchanged`);
@@ -94,6 +97,7 @@ test("merging into a live config keeps its credentials and writes the policy", a
       DeniedActions: [],
       DeniedActionFamilies: ["resource_gathering"],
       AdvanceDayMinimumOnlineFarmers: 3,
+      WindowMode: "background",
     });
     assert.equal(wrote, true);
     const written = JSON.parse(await readFile(configPath, "utf8")) as Record<string, unknown>;
@@ -107,14 +111,16 @@ test("merging into a live config keeps its credentials and writes the policy", a
 });
 
 test("a config carrying a field nobody here knows about keeps it", async () => {
-  await withConfig({ ...COMPOSER_CONFIG, WindowMode: "hidden" }, async (configPath) => {
+  await withConfig({ ...COMPOSER_CONFIG, AFieldFromALaterBuild: { kept: true } }, async (configPath) => {
     await writeStardewModActionPolicyIntoConfig(configPath, {
       DeniedActions: [],
       DeniedActionFamilies: [],
       AdvanceDayMinimumOnlineFarmers: 1,
+      WindowMode: "background",
     });
     const written = JSON.parse(await readFile(configPath, "utf8")) as Record<string, unknown>;
-    assert.equal(written.WindowMode, "hidden");
+    assert.deepEqual(written.AFieldFromALaterBuild, { kept: true });
+    assert.equal(written.WindowMode, "background");
   });
 });
 
@@ -125,6 +131,7 @@ test("an absent config is skipped, not an error", async () => {
       DeniedActions: [],
       DeniedActionFamilies: [],
       AdvanceDayMinimumOnlineFarmers: 1,
+      WindowMode: "background",
     });
     assert.equal(wrote, false);
   } finally {
@@ -137,6 +144,7 @@ test("merging into a document without a chosen language leaves the key absent", 
     DeniedActions: [],
     DeniedActionFamilies: [],
     AdvanceDayMinimumOnlineFarmers: 1,
+    WindowMode: "background",
   });
   // Absence is the answer: it is what makes the Mod present in the live game
   // locale, so a merge must not fill the key with a placeholder either.
@@ -154,6 +162,7 @@ test("a projection with no locale leaves the document's authored locale alone", 
     DeniedActions: [],
     DeniedActionFamilies: ["npc_social"],
     AdvanceDayMinimumOnlineFarmers: 1,
+    WindowMode: "background",
   });
   assert.equal(merged.PresentationLocale, "en-US");
 
@@ -161,6 +170,7 @@ test("a projection with no locale leaves the document's authored locale alone", 
     DeniedActions: [],
     DeniedActionFamilies: [],
     AdvanceDayMinimumOnlineFarmers: 1,
+    WindowMode: "background",
     PresentationLocale: "zh-CN",
   });
   assert.equal(withLocale.PresentationLocale, "zh-CN");
@@ -203,6 +213,7 @@ test("a document this module cannot merge into is refused, not replaced", async 
           DeniedActions: [],
           DeniedActionFamilies: [],
           AdvanceDayMinimumOnlineFarmers: 1,
+          WindowMode: "background",
         }),
       /stardew_mod_config_not_mergeable/,
     );
@@ -225,7 +236,7 @@ test("the pushed frame carries exactly the two denial keys the config document m
       deniedActionFamilies: ["crops", "animals"],
       advanceDayMinimumOnlineFarmers: 2,
       deniedActions: ["water_crop"],
-      windowMode: "hidden",
+      windowMode: "visible",
     },
     "fr-FR",
   );

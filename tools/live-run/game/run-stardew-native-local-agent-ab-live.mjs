@@ -6398,7 +6398,7 @@ async function writeRunBundle({
     : null;
   // The window mode the RUNNER observes (the launcher exports it), and the facts a non-headless run must carry.
   const observedWindowMode = process.env.GAMEBUDDY_WINDOW_MODE ?? "visible";
-  const headlessWindowMode = observedWindowMode === "hidden" || observedWindowMode === "background";
+  const headlessWindowMode = observedWindowMode === "background";
   // The product writes its own span trace at
   // `<runtimeRoot>/contexts/<identityKey>/surface-sessions/<gameSessionId>/run-trace.json`, during teardown
   // (`flushRunTrace`, the last step of `close()`). Recorded so a reader can open it without knowing that layout,

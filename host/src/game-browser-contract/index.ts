@@ -1,6 +1,10 @@
 import { type Static, type TSchema, Type } from "typebox";
 import { Compile, type Validator } from "typebox/compile";
 import { Format } from "typebox/format";
+import {
+  STARDEW_PLAYER_WINDOW_MODES,
+  type StardewPlayerWindowMode,
+} from "../stardew-player-window-modes.generated.js";
 import { StardewCabinOccupancyUnknownReasonV1 } from "./stardew-cabin-occupancy-unknown-reasons.generated.js";
 import { StardewCabinQuarantineReleaseV1 } from "./stardew-cabin-quarantine-releases.generated.js";
 import { CompanionModOutcome } from "./companion-mod-outcomes.generated.js";
@@ -768,18 +772,22 @@ const StardewActionFamilyV1Schema = strictObject({
  *    world loads and its own sentence says so.
  */
 /**
- * The four behaviours `WindowModeManagement` implements; anything else is not a mode this product can ask for.
+ * The two window behaviours a player may choose, generated from `contracts/stardew-player-window-modes.v1.json`.
  *
- * Module-private, like `GameCandidateV1Schema` and `StardewActionFamilyV1Schema`: it is one field's vocabulary inside
- * `StardewPlayerSettingsV1Schema`, not a frame of its own, and the versioned boundary below is exactly the exported
- * schemas - so exporting this one would publish a frame no route answers.
+ * The vocabulary is the contract's, not this file's: `background` (hidden, muted, no GPU render) is what a companion
+ * window should be unless the player asks to watch it, and `visible` (present, no focus steal) is the debugging choice.
+ * The live-run harness vocabulary is a different, wider fact (`contracts/live-run-window-modes.v1.json`) because a
+ * harness also needs `foreground` and `minimized`; a PLAYER choice is not the place for those, and the surface, the
+ * store and the composer all read this one list.
+ *
+ * Module-private to the versioned boundary, like `GameCandidateV1Schema`: it is one field's vocabulary inside
+ * `StardewPlayerSettingsV1Schema`, not a frame of its own.
  */
-export const STARDEW_WINDOW_MODES = Object.freeze(["visible", "minimized", "hidden", "background"] as const);
-export type StardewWindowMode = (typeof STARDEW_WINDOW_MODES)[number];
+export { STARDEW_PLAYER_WINDOW_MODES, type StardewPlayerWindowMode };
 
-const StardewWindowModeV1Schema = Type.Unsafe<StardewWindowMode>({
+const StardewPlayerWindowModeV1Schema = Type.Unsafe<StardewPlayerWindowMode>({
   type: "string",
-  enum: [...STARDEW_WINDOW_MODES],
+  enum: [...STARDEW_PLAYER_WINDOW_MODES],
 });
 
 export const StardewPlayerSettingsV1Schema = strictObject({
@@ -793,17 +801,21 @@ export const StardewPlayerSettingsV1Schema = strictObject({
    * "saved" without saying that would be promising a live change it cannot make.
    */
   /**
-   * How the game window behaves while the companion plays. Absent when the player never chose: the Mod's own `visible` then
-   * applies, exactly as an absent language leaves the live-game locale in charge.
+   * How the companion's own game window behaves. Always present: a record that never named one projects the product
+   * default (`background`), so the surface never has to render a third "no answer" state beside the two it offers.
    */
-  windowMode: Type.Optional(StardewWindowModeV1Schema),
+  windowMode: StardewPlayerWindowModeV1Schema,
   /** Individual action ids withheld on top of the families. Absent means none. */
   deniedActions: Type.Optional(Type.Array(SAFE_ID, { maxItems: 512 })),
   appliesToRunningGame: strictObject({
     actionPolicy: Type.Literal("within_seconds"),
     advanceDayMinimumOnlineFarmers: Type.Literal("next_world_load"),
-    /** The window mode is read by the Mod on each tick, so this one really is immediate. */
-    windowMode: Type.Literal("within_seconds"),
+    /**
+     * The Mod reads its config once, at `Entry`, and the composer's `config.json` is what carries this field, so a
+     * save reaches a RUNNING world at its next load - not before. It used to say `within_seconds`, which was a promise
+     * nothing on either side kept.
+     */
+    windowMode: Type.Literal("next_world_load"),
     /** Per-action denials ride the same policy document the families do. */
     deniedActions: Type.Literal("within_seconds"),
   }),
@@ -821,9 +833,9 @@ export const StardewPlayerSettingsCommandV1Schema = strictObject({
   advanceDayMinimumOnlineFarmers: Type.Integer({ minimum: 1, maximum: 4 }),
   /**
    * Absent leaves whatever the record holds - a client that does not know the field cannot clear it - and naming it sets it.
-   * There is no "clear" verb here on purpose: `visible` is the Mod's own default and the honest way to say "no preference".
+   * There is no "clear" verb here on purpose: every record already answers with a concrete mode.
    */
-  windowMode: Type.Optional(StardewWindowModeV1Schema),
+  windowMode: Type.Optional(StardewPlayerWindowModeV1Schema),
   deniedActions: Type.Optional(Type.Array(SAFE_ID, { maxItems: 512 })),
 });
 
@@ -1023,7 +1035,7 @@ export function isComposedGameProfile(value: unknown): value is ComposedGameProf
  * object and the exported values TypeBox brands with `~kind` - so a frame added to one and not the other fails there
  * naming it. Keeping a schema private is therefore a statement, not an omission: it says this shape is a field of
  * some frame rather than a frame (`GameCandidateV1Schema`, `StardewActionFamilyV1Schema`,
- * `StardewWindowModeV1Schema`). It used to be an omission: the test carried a hand-kept list of these names beside
+ * `StardewPlayerWindowModeV1Schema`). It used to be an omission: the test carried a hand-kept list of these names beside
  * the object, and `GameEventStreamV1Schema`, `GameFactPatchV1Schema` and `GameEventV1Schema` were served here before
  * `50f1a593` named them in that list by hand.
  */

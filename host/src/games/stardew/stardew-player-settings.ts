@@ -1,5 +1,5 @@
 import { join } from "node:path";
-import { STARDEW_WINDOW_MODES } from "../../game-browser-contract/index.js";
+import { STARDEW_PLAYER_WINDOW_MODES, type StardewPlayerWindowMode } from "../../stardew-player-window-modes.generated.js";
 import { atomicWriteFile, withPathLock } from "../../path-lock.js";
 import { readStrictJsonFile } from "../../strict-json-reader.js";
 
@@ -31,8 +31,20 @@ import { readStrictJsonFile } from "../../strict-json-reader.js";
  *    Mod reads it once, at embodiment initialisation
  *    (`ModEntry.cs` `ConfigureLifecycleMinimumFarmers`), so a change takes effect
  *    the next time the world loads - not while a world is running.
+ *  - `windowMode` is how the COMPANION's own game window behaves. The Mod reads its
+ *    config once, at `Entry`, so this too takes effect the next time the world loads;
+ *    that is why the surface declares `next_world_load` instead of a live change.
  */
 const STARDEW_PLAYER_SETTINGS_SCHEMA_VERSION = 1 as const;
+
+/**
+ * The window behaviour a player who never chose one gets.
+ *
+ * `background` is the honest default for the companion's own window: it is hidden, muted and skips GPU rendering, and
+ * nothing in the product needs to see it. `visible` stays as the one debugging choice, and the compiler holds this
+ * constant to the generated vocabulary rather than to a second copy of the list.
+ */
+export const DEFAULT_STARDEW_PLAYER_WINDOW_MODE: StardewPlayerWindowMode = "background";
 
 /** Bound on a family id, matching the Mod catalog's own action/family id shape. */
 const STARDEW_ACTION_FAMILY_ID_PATTERN = /^[a-z][a-z0-9_]{1,127}$/u;
@@ -52,8 +64,11 @@ export type StardewPlayerSettings = Readonly<{
   deniedActionFamilies: readonly string[];
   /** Farmers that must be online before a night may start. 1 is the honest single-player minimum. */
   advanceDayMinimumOnlineFarmers: number;
-  /** How the game window behaves while the companion plays. Absent means the Mod's own `visible`. */
-  windowMode?: string;
+  /**
+   * How the companion's own game window behaves. Always answered: a record that predates the field projects
+   * `DEFAULT_STARDEW_PLAYER_WINDOW_MODE`, so no reader has to invent a third "unset" meaning.
+   */
+  windowMode: StardewPlayerWindowMode;
   /** Individual action ids withheld on top of the families. Absent means none. */
   deniedActions?: readonly string[];
 }>;
@@ -63,7 +78,7 @@ type StoredStardewPlayerSettings = Readonly<{
   revision: number;
   deniedActionFamilies: readonly string[];
   advanceDayMinimumOnlineFarmers: number;
-  windowMode?: string;
+  windowMode: StardewPlayerWindowMode;
   deniedActions?: readonly string[];
 }>;
 
@@ -76,7 +91,7 @@ export type StardewPlayerSettingsUpdate = Readonly<{
   deniedActionFamilies: readonly string[];
   advanceDayMinimumOnlineFarmers: number;
   /** Absent keeps whatever the record holds, so a client that does not know the field cannot clear it. */
-  windowMode?: string;
+  windowMode?: StardewPlayerWindowMode;
   deniedActions?: readonly string[];
 }>;
 
@@ -94,12 +109,13 @@ export class StardewPlayerSettingsRevisionConflict extends Error {
 const MINIMUM_ONLINE_FARMERS_MIN = 1;
 const MINIMUM_ONLINE_FARMERS_MAX = 4;
 
-/** The record a Host with no stored settings projects: every family consented, solo night. */
+/** The record a Host with no stored settings projects: every family consented, solo night, an unwatched window. */
 export const DEFAULT_STARDEW_PLAYER_SETTINGS: StoredStardewPlayerSettings = Object.freeze({
   schemaVersion: STARDEW_PLAYER_SETTINGS_SCHEMA_VERSION,
   revision: 0,
   deniedActionFamilies: Object.freeze([]) as unknown as readonly string[],
   advanceDayMinimumOnlineFarmers: 1,
+  windowMode: DEFAULT_STARDEW_PLAYER_WINDOW_MODE,
 });
 
 export class StardewPlayerSettingsStore {
@@ -137,11 +153,7 @@ export class StardewPlayerSettingsStore {
         revision: current.revision + 1,
         deniedActionFamilies: Object.freeze([...update.deniedActionFamilies].sort()),
         advanceDayMinimumOnlineFarmers: update.advanceDayMinimumOnlineFarmers,
-        ...(update.windowMode === undefined && current.windowMode === undefined
-          ? {}
-          : {
-              windowMode: (update.windowMode ?? current.windowMode) as string,
-            }),
+        windowMode: update.windowMode ?? current.windowMode,
         ...(update.deniedActions === undefined && current.deniedActions === undefined
           ? {}
           : {
@@ -177,7 +189,7 @@ export class StardewPlayerSettingsStore {
       revision: next.revision,
       deniedActionFamilies: next.deniedActionFamilies,
       advanceDayMinimumOnlineFarmers: next.advanceDayMinimumOnlineFarmers,
-      ...(next.windowMode === undefined ? {} : { windowMode: next.windowMode }),
+      windowMode: next.windowMode,
       ...(next.deniedActions === undefined ? {} : { deniedActions: next.deniedActions }),
     };
     await atomicWriteFile(this.path, JSON.stringify(merged));
@@ -220,7 +232,7 @@ function project(value: StoredStardewPlayerSettings): StardewPlayerSettings {
     revision: value.revision,
     deniedActionFamilies: value.deniedActionFamilies,
     advanceDayMinimumOnlineFarmers: value.advanceDayMinimumOnlineFarmers,
-    ...(value.windowMode === undefined ? {} : { windowMode: value.windowMode }),
+    windowMode: value.windowMode,
     ...(value.deniedActions === undefined ? {} : { deniedActions: value.deniedActions }),
   });
 }
@@ -241,7 +253,12 @@ function validateStored(value: unknown): StoredStardewPlayerSettings {
     revision: value.revision,
     deniedActionFamilies: Object.freeze([...(value.deniedActionFamilies as readonly string[])]),
     advanceDayMinimumOnlineFarmers: value.advanceDayMinimumOnlineFarmers as number,
-    ...(value.windowMode === undefined ? {} : { windowMode: value.windowMode as string }),
+    // A record written before this field existed answers with the product default rather than with an absence no reader
+    // could act on: the surface, the projection and the composer must all be able to name a mode.
+    windowMode:
+      value.windowMode === undefined
+        ? DEFAULT_STARDEW_PLAYER_WINDOW_MODE
+        : (value.windowMode as StardewPlayerWindowMode),
     ...(value.deniedActions === undefined
       ? {}
       : { deniedActions: Object.freeze([...(value.deniedActions as readonly string[])]) }),
@@ -275,9 +292,9 @@ export const STARDEW_PLAYER_SETTINGS_UPDATE_KEYS = [
 
 export type StardewPlayerSettingsUpdateKey = (typeof STARDEW_PLAYER_SETTINGS_UPDATE_KEYS)[number];
 
-/** The four behaviours the Mod implements natively; anything else is not a mode this product can ask for. */
-function isWindowMode(value: unknown): value is string {
-  return typeof value === "string" && (STARDEW_WINDOW_MODES as readonly string[]).includes(value);
+/** The two behaviours a player may choose between, generated from the contract that owns them. */
+function isWindowMode(value: unknown): value is StardewPlayerWindowMode {
+  return typeof value === "string" && (STARDEW_PLAYER_WINDOW_MODES as readonly string[]).includes(value);
 }
 
 /**

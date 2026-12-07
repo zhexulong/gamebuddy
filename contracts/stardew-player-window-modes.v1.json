@@ -1,0 +1,17 @@
+{
+  "schema": "gamebuddy-stardew-player-window-modes/v1",
+  "purpose": "The window behaviours a player may choose for the companion's Stardew game window.",
+  "members": ["background", "visible"],
+  "outputs": {
+    "host": {
+      "path": "host/src/stardew-player-window-modes.generated.ts",
+      "symbol": "STARDEW_PLAYER_WINDOW_MODES",
+      "type": "StardewPlayerWindowMode"
+    },
+    "ts": {
+      "path": "dialogue-web/src/stardew-player-window-modes.generated.ts",
+      "symbol": "STARDEW_PLAYER_WINDOW_MODES",
+      "type": "StardewPlayerWindowMode"
+    }
+  }
+}

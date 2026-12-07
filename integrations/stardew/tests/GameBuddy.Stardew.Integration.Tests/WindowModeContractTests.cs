@@ -6,15 +6,18 @@ using Xunit;
 namespace GameBuddy.Stardew.Integration.Tests;
 
 /// <summary>
-/// The game-side half of the frozen live-run window-mode vocabulary
-/// (`host/src/live-run/window-mode.ts`; harness mirror `tools/lib/stardew-live-run.mjs`).
+/// The game-side half of the window-mode contract (`contracts/live-run-window-modes.v1.json`,
+/// generated into `GameBuddy.Stardew.Core.Generated.LiveRunWindowModes`).
 ///
-/// Regression this pins down (2026-10-05): the Mod collapsed the five contract
-/// modes into two - only `hidden`/`background` were distinguished and EVERY other
-/// value, including `foreground` and `minimized`, was shown with
-/// SW_SHOWNOACTIVATE. So a run asking for `foreground` produced a window that was
-/// never activated and stayed behind whatever the user had in front, which made
-/// "watch the live run" impossible and the mode meaningless.
+/// Regression this pins down (2026-10-05): the Mod collapsed the contract modes into
+/// two - and EVERY value other than the hidden ones, including `foreground` and
+/// `minimized`, was shown with SW_SHOWNOACTIVATE. So a run asking for `foreground`
+/// produced a window that was never activated and stayed behind whatever the user had
+/// in front, which made "watch the live run" impossible and the mode meaningless.
+///
+/// Regression this also pins down (2026-12-07): the window COMMAND was resolved from the
+/// mode alone, so a `background` config in a split-screen process hid the human player's
+/// own window. Only the render half was instance-guarded; the hide half was not.
 ///
 /// The Win32 command values are asserted as literals on purpose: they are the
 /// Windows contract this file is about, not implementation detail.
@@ -30,11 +33,29 @@ public sealed class WindowModeContractTests
     [InlineData("visible", SW_SHOWNOACTIVATE)]
     [InlineData("foreground", SW_SHOW)]
     [InlineData("minimized", SW_SHOWMINIMIZED)]
-    [InlineData("hidden", SW_HIDE)]
     [InlineData("background", SW_HIDE)]
     public void EveryContractModeMapsToItsOwnWindowCommand(string mode, int expected)
     {
         WindowModeController.ResolveWindowCommand(mode).Should().Be(expected);
+    }
+
+    [Fact]
+    public void AHiddenModeNeverHidesTheHumanPlayersOwnSplitScreenWindow()
+    {
+        // A dedicated AI client process: one local player, the companion - hiding is the whole point.
+        WindowModeController.ResolveWindowCommandForInstance("background", gameInstanceCount: 1, isMainInstance: true)
+            .Should().Be(SW_HIDE);
+        // Split-screen: the second instance is the companion, so it may hide.
+        WindowModeController.ResolveWindowCommandForInstance("background", gameInstanceCount: 2, isMainInstance: false)
+            .Should().Be(SW_HIDE);
+        // Split-screen main instance: the human's own window, never hidden by a companion mode.
+        WindowModeController.ResolveWindowCommandForInstance("background", gameInstanceCount: 2, isMainInstance: true)
+            .Should().Be(SW_SHOWNOACTIVATE);
+        // A mode that does not hide is unaffected by the guard.
+        WindowModeController.ResolveWindowCommandForInstance("visible", gameInstanceCount: 2, isMainInstance: true)
+            .Should().Be(SW_SHOWNOACTIVATE);
+        WindowModeController.ResolveWindowCommandForInstance("foreground", gameInstanceCount: 2, isMainInstance: true)
+            .Should().Be(SW_SHOW);
     }
 
     [Fact]
@@ -50,7 +71,7 @@ public sealed class WindowModeContractTests
         const uint self = 4242;
         var console = new WindowModeController.WindowCandidate(new IntPtr(1), self, "ConsoleWindowClass", "SMAPI console", true, 900_000);
         var game = new WindowModeController.WindowCandidate(new IntPtr(2), self, "SDL_app", "Stardew Valley", true, 640_000);
-        var hidden = new WindowModeController.WindowCandidate(new IntPtr(3), self, "SDL_app", "hidden", false, 100);
+        var hidden = new WindowModeController.WindowCandidate(new IntPtr(3), self, "SDL_app", "minimized", false, 100);
         var foreign = new WindowModeController.WindowCandidate(new IntPtr(4), 9999, "SDL_app", "other app", true, 800_000);
 
         // The SDL window wins even though the console window is larger: size is only
@@ -85,28 +106,27 @@ public sealed class WindowModeContractTests
     }
 
     [Fact]
-    public void TheFiveModesAreNotCollapsed()
+    public void TheModesAreNotCollapsed()
     {
         int[] commands =
         {
             WindowModeController.ResolveWindowCommand("visible"),
             WindowModeController.ResolveWindowCommand("foreground"),
             WindowModeController.ResolveWindowCommand("minimized"),
-            WindowModeController.ResolveWindowCommand("hidden"),
+            WindowModeController.ResolveWindowCommand("background"),
         };
 
         // `foreground` in particular must differ from `visible`; when they were the
         // same value, asking to watch a run silently produced an unactivated window.
         commands.Distinct().Should().HaveCount(4);
         WindowModeController.ResolveWindowCommand("foreground").Should().NotBe(WindowModeController.ResolveWindowCommand("visible"));
-        WindowModeController.ResolveWindowCommand("background").Should().Be(WindowModeController.ResolveWindowCommand("hidden"));
     }
 
     [Fact]
     public void OnlyForegroundAsksForActivation()
     {
         WindowModeController.RequiresActivation("foreground").Should().BeTrue();
-        foreach (string mode in new[] { "visible", "minimized", "hidden", "background" })
+        foreach (string mode in new[] { "visible", "minimized", "background" })
         {
             WindowModeController.RequiresActivation(mode).Should().BeFalse();
             WindowModeController.RequiresActivation(mode.ToUpperInvariant()).Should().BeFalse();
@@ -119,7 +139,7 @@ public sealed class WindowModeContractTests
     {
         WindowModeController.ShouldSkipRender("background").Should().BeTrue();
         WindowModeController.ShouldSkipRender("  BACKGROUND  ").Should().BeTrue();
-        foreach (string mode in new[] { "visible", "foreground", "minimized", "hidden", "", "nonsense" })
+        foreach (string mode in new[] { "visible", "foreground", "minimized", "", "nonsense" })
         {
             WindowModeController.ShouldSkipRender(mode).Should().BeFalse();
         }
@@ -127,12 +147,11 @@ public sealed class WindowModeContractTests
         WindowModeController.ShouldSkipRenderForInstance("background", gameInstanceCount: 1, isMainInstance: true).Should().BeTrue();
         WindowModeController.ShouldSkipRenderForInstance("background", gameInstanceCount: 2, isMainInstance: false).Should().BeTrue();
         WindowModeController.ShouldSkipRenderForInstance("background", gameInstanceCount: 2, isMainInstance: true).Should().BeFalse();
-        WindowModeController.ShouldSkipRenderForInstance("hidden", gameInstanceCount: 1, isMainInstance: true).Should().BeFalse();
+        WindowModeController.ShouldSkipRenderForInstance("visible", gameInstanceCount: 1, isMainInstance: true).Should().BeFalse();
     }
 
     [Theory]
-    [InlineData("HIDDEN")]
-    [InlineData("  hidden  ")]
+    [InlineData("  background  ")]
     [InlineData("Background")]
     public void ModesAreNormalisedCaseInsensitively(string mode)
     {
@@ -143,11 +162,16 @@ public sealed class WindowModeContractTests
     [InlineData("")]
     [InlineData("nonsense")]
     [InlineData("visible ")]
+    [InlineData("hidden")]
     public void AnUnrecognisedModeNeverHidesTheGame(string mode)
     {
-        // A typo in configuration must not make a real player's game invisible.
+        // A typo in configuration must not make a real player's game invisible - and `hidden`,
+        // which the contract no longer has, is now exactly such an unrecognised value: it used to
+        // hide the window while still paying for every GPU frame.
         WindowModeController.ResolveWindowCommand(mode).Should().NotBe(SW_HIDE);
         WindowModeController.ResolveWindowCommand(mode).Should().Be(SW_SHOWNOACTIVATE);
+        WindowModeController.ResolveWindowCommandForInstance(mode, gameInstanceCount: 1, isMainInstance: true)
+            .Should().Be(SW_SHOWNOACTIVATE);
     }
 
     [Fact]
@@ -161,8 +185,13 @@ public sealed class WindowModeContractTests
             WindowModeController fromConfig = new(monitor, "gamebuddy.test", () => "background");
             fromConfig.GetEffectiveWindowMode().Should().Be("background");
 
+            Environment.SetEnvironmentVariable("GAMEBUDDY_WINDOW_MODE", "foreground");
+            fromConfig.GetEffectiveWindowMode().Should().Be("foreground");
+
+            // A mode the contract no longer declares is not passed through: the Mod falls back to the
+            // mode that can never hide or freeze a real player's game.
             Environment.SetEnvironmentVariable("GAMEBUDDY_WINDOW_MODE", "hidden");
-            fromConfig.GetEffectiveWindowMode().Should().Be("hidden");
+            fromConfig.GetEffectiveWindowMode().Should().Be("visible");
 
             WindowModeController fallback = new(monitor, "gamebuddy.test", () => null);
             Environment.SetEnvironmentVariable("GAMEBUDDY_WINDOW_MODE", null);

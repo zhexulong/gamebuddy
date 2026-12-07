@@ -4100,10 +4100,11 @@ function settingsProjection(
   revision: number;
   families: { familyId: string; denied: boolean }[];
   advanceDayMinimumOnlineFarmers: number;
+  windowMode: "background" | "visible";
   appliesToRunningGame: {
     actionPolicy: "within_seconds";
     advanceDayMinimumOnlineFarmers: "next_world_load";
-    windowMode: "within_seconds";
+    windowMode: "next_world_load";
     deniedActions: "within_seconds";
   };
 }> {
@@ -4115,10 +4116,11 @@ function settingsProjection(
       { familyId: "npc_social", denied: denied.includes("npc_social") },
     ],
     advanceDayMinimumOnlineFarmers: minimum,
+    windowMode: "background",
     appliesToRunningGame: {
       actionPolicy: "within_seconds",
       advanceDayMinimumOnlineFarmers: "next_world_load",
-      windowMode: "within_seconds",
+      windowMode: "next_world_load",
       deniedActions: "within_seconds",
     },
   };
@@ -4214,7 +4216,7 @@ test("the settings route reads and writes only the player-owned fields, and refu
     assert.deepEqual(saved.appliesToRunningGame, {
       actionPolicy: "within_seconds",
       advanceDayMinimumOnlineFarmers: "next_world_load",
-      windowMode: "within_seconds",
+      windowMode: "next_world_load",
       deniedActions: "within_seconds",
     });
     assert.deepEqual(updates, [

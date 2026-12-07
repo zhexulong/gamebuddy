@@ -410,7 +410,7 @@ export function parseBatchArgs(argv = [], env = process.env) {
     saveName,
     templateName: values.get("--template-name") ?? saveName,
     timeoutSeconds,
-    windowMode: normalizeLiveRunWindowMode(values.get("--window-mode") ?? "hidden"),
+    windowMode: normalizeLiveRunWindowMode(values.get("--window-mode") ?? "background"),
     runId,
     runDir,
     only: Object.freeze(only),

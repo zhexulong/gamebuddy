@@ -235,7 +235,7 @@ test("the launcher arguments are the entry point's own required shape", () => {
   assert.equal(value("-ReleaseDir"), request.releaseDir);
   assert.equal(value("-ResultFile"), resultFile);
   assert.equal(value("-LifecycleResultFile"), lifecycleResultFile);
-  assert.equal(value("-WindowMode"), "hidden");
+  assert.equal(value("-WindowMode"), "background");
   assert.equal(value("-TimeoutSeconds"), "120");
   assert.equal(argv.includes("-ScenarioIdentity"), false);
   // The equip_tool branch refuses without an identity; no other branch reads one.

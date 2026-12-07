@@ -60,7 +60,7 @@ function failingBundle({ failure, repro }) {
       smapiVersion: "4.5.2",
       gameVersion: "1.6.15",
       os: "windows",
-      windowMode: "hidden",
+      windowMode: "background",
       gpu: null,
       resolution: null,
       saveHash: "fixture",

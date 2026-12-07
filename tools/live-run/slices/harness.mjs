@@ -78,7 +78,7 @@ export const USAGE_COMMON = `  --budget-ms <n>            this slice's own bound
   --release-dir <dir>        staged Mod bundle (default: ${DEFAULT_RELEASE_DIR})
   --game-path <dir>          game install (default: GAMEBUDDY_STARDEW_GAME_DIR or ${DEFAULT_GAME_INSTALL})
   --save-name <slot>         observed save slot (default: the fixture root's single binding)
-  --window-mode <mode>       ${LIVE_RUN_WINDOW_MODES.join("|")} (default: hidden)
+  --window-mode <mode>       ${LIVE_RUN_WINDOW_MODES.join("|")} (default: background)
   --timeout-seconds <n>      bridge pipe budget, 30..300 (default: 180)
   --help                     print this text`;
 
@@ -118,7 +118,7 @@ export function parseSliceArguments(argv, { budgetMs, subjectFlags = [] } = {}) 
     releaseDir: null,
     gamePath: null,
     saveName: null,
-    windowMode: "hidden",
+    windowMode: "background",
     timeoutSeconds: 180,
   };
   const seen = new Set();

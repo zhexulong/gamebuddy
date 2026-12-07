@@ -284,17 +284,6 @@ export const SEAMS = Object.freeze([
     owner: "the composed game client lane",
   },
   {
-    fact: "stardew window modes",
-    authority: { file: GAME_CONTRACT, name: "STARDEW_WINDOW_MODES" },
-    readers: [{ file: GAME_CLIENT, name: "STARDEW_WINDOW_MODES" }],
-    derives: {
-      kind: "asserted-by",
-      assertion: "dialogue-web/tests/vocabulary-drift-gate.test.mjs",
-      symbols: ["STARDEW_WINDOW_MODES"],
-    },
-    owner: "the composed game client lane",
-  },
-  {
     fact: "game fact patches",
     authority: { file: "host/src/game-browser-contract/index.ts", name: "GameFactPatchV1Schema" },
     readers: [{ file: "dialogue-web/src/composed-reference-game-browser-api.ts", name: "GAME_FACTS" }],

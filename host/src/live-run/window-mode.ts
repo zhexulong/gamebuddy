@@ -1,6 +1,6 @@
 /**
  * Single-authority window-shape contract for Stardew launches. This module is
- * the only place the 5-state window mode is defined; both the live-run harness
+ * the only place the live-run window mode vocabulary is defined; both the live-run harness
  * (tools/) and the production runtime consume it. It must stay pure TypeScript
  * with zero imports (no node:*, no games/*, no external dependencies).
  */
@@ -11,7 +11,7 @@ export { LIVE_RUN_WINDOW_MODES, type LiveRunWindowMode };
 /** Stardew-facing alias of the generic live-run window mode vocabulary. */
 export type StardewWindowMode = LiveRunWindowMode;
 
-/** True when the value is exactly one of the 5 live-run window modes. */
+/** True when the value is exactly one of the live-run window modes the contract declares. */
 export function isLiveRunWindowMode(value: unknown): value is LiveRunWindowMode {
   return typeof value === "string" && (LIVE_RUN_WINDOW_MODES as readonly string[]).includes(value);
 }
@@ -28,8 +28,10 @@ export function normalizeLiveRunWindowMode(value: string | undefined): LiveRunWi
 
 /**
  * Maps a window mode to the native process window style ("Normal" | "Minimized" | "Hidden").
- * Note: in the Mod (`WindowModeManagement.cs`), "hidden" keeps rendering while
- * "background" additionally skips GPU rendering (headless no-render).
+ *
+ * `background` is the only hidden mode: it hides the window AND makes the Mod skip GPU rendering, so the older `hidden`
+ * member - the same hidden window with rendering still burning - was removed from the contract rather than left as a
+ * second spelling nobody should choose.
  */
 function assertNeverMode(value: never): never {
   throw new Error(`unhandled window mode: ${String(value)}`);
@@ -37,7 +39,6 @@ function assertNeverMode(value: never): never {
 
 export function windowModeToStyle(mode: StardewWindowMode): "Normal" | "Minimized" | "Hidden" {
   switch (mode) {
-    case "hidden":
     case "background":
       return "Hidden";
     case "minimized":
@@ -50,14 +51,13 @@ export function windowModeToStyle(mode: StardewWindowMode): "Normal" | "Minimize
   }
 }
 
-/** Visibility of the Stardew window: visible/foreground/minimized modes capture window evidence. */
+/** Whether window evidence can be captured: only a window the OS is actually showing. */
 export function shouldCaptureWindowEvidence(mode: StardewWindowMode): boolean {
   switch (mode) {
     case "visible":
     case "foreground":
     case "minimized":
       return true;
-    case "hidden":
     case "background":
       return false;
     default:

@@ -246,7 +246,7 @@ function spawnSmapi(input, evidencePath) {
       GAMEBUDDY_STARDEW_PATH_PREDICATE_PROBE_EVIDENCE: evidencePath,
     },
     stdio: ["ignore", "pipe", "pipe"],
-    windowsHide: windowMode === "hidden" || windowMode === "background",
+    windowsHide: windowMode === "background",
   });
   let stderrTail = "";
   child.stderr.on("data", (chunk) => {

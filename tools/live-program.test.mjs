@@ -114,7 +114,7 @@ test("the CLI takes a fixture key and a script, and defaults every knob it can",
   assert.equal(minimal.scenario, "water_crop");
   assert.equal(minimal.script, "builder.move_to_tile({});");
   assert.equal(minimal.settleMs, 120_000);
-  assert.equal(minimal.windowMode, "hidden");
+  assert.equal(minimal.windowMode, "background");
   assert.equal(minimal.timeoutSeconds, 180);
   assert.equal(minimal.dryRun, false);
   assert.equal(minimal.keepLog, false);

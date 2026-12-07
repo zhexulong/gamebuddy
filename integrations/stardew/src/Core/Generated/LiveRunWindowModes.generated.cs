@@ -4,7 +4,7 @@
 
 namespace GameBuddy.Stardew.Core.Generated;
 
-/// <summary>The five window behaviours for Stardew launches across Host, tools, and live-run harnesses.</summary>
+/// <summary>The four window behaviours a Stardew launch accepts across Host, tools, and live-run harnesses.</summary>
 internal static class LiveRunWindowModes
 {
     private static readonly string[] RawValues =
@@ -12,7 +12,6 @@ internal static class LiveRunWindowModes
         "visible",
         "foreground",
         "minimized",
-        "hidden",
         "background",
     };
 

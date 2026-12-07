@@ -33,16 +33,16 @@ GAME_PATH = GAME_PATH.replaceAll("/", "\\");
 MODS_PATH = MODS_PATH.replaceAll("/", "\\");
 // The pipe name comes from the config the MOD reads - single authority, see tools/lib/stardew-bridge-pipe.mjs.
 
-// Window mode is configuration, not a constant (the frozen 5-mode vocabulary
-// lives in tools/lib/stardew-live-run.mjs; host/src/live-run/window-mode.ts is
-// the authority). Default `hidden`: a live run must not take the screen or the
-// focus. A human who wants to WATCH passes `foreground`, which the Mod honours
-// by actually activating the window — before that it stayed behind every other
-// window even when asked for `foreground`, so the mode was unobservable.
+// Window mode is configuration, not a constant (the generated vocabulary
+// lives in tools/live-run-window-modes.generated.mjs). Default `background`: a
+// live run must not take the screen, the focus or the GPU. A human who wants to
+// WATCH passes `foreground`, which the Mod honours by actually activating the
+// window — before that it stayed behind every other window even when asked for
+// `foreground`, so the mode was unobservable.
 // An invalid value is refused here rather than silently coerced.
 let WINDOW_MODE;
 try {
-  WINDOW_MODE = normalizeLiveRunWindowMode(process.env.GAMEBUDDY_LADDER_WINDOW_MODE ?? "hidden");
+  WINDOW_MODE = normalizeLiveRunWindowMode(process.env.GAMEBUDDY_LADDER_WINDOW_MODE ?? "background");
 } catch (error) {
   console.error(String(error?.message ?? error));
   process.exit(2);

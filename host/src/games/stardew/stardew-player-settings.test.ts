@@ -88,7 +88,7 @@ test("a hand-added field elsewhere in the document survives a save", async () =>
     revision: 0,
     deniedActionFamilies: [],
     advanceDayMinimumOnlineFarmers: 1,
-    windowMode: "hidden",
+    windowMode: "visible",
     playerNote: { kept: ["verbatim", 7] },
   });
 
@@ -99,7 +99,7 @@ test("a hand-added field elsewhere in the document survives a save", async () =>
 
   const written = JSON.parse(await readFile(path, "utf8")) as Record<string, unknown>;
   assert.deepEqual(written.playerNote, { kept: ["verbatim", 7] });
-  assert.equal(written.windowMode, "hidden");
+  assert.equal(written.windowMode, "visible");
   assert.equal(written.revision, 1);
   assert.deepEqual(written.deniedActionFamilies, ["resource_gathering"]);
   assert.equal(written.advanceDayMinimumOnlineFarmers, 3);
@@ -118,6 +118,7 @@ test("a foreign field does not stop the record from being read", async () => {
     revision: 4,
     deniedActionFamilies: ["shops_economy"],
     advanceDayMinimumOnlineFarmers: 2,
+    windowMode: "background",
   });
 });
 
