@@ -279,6 +279,72 @@ public class SensoryEventFilterTests
         }
     }
 
+    /// <summary>
+    /// A CRITTER THAT JUMPS OUT OF THE GRASS IS NEWS ONCE, NOT ONCE PER WEED.
+    ///
+    /// <para>
+    /// `Object.cutWeed` spawns a local `Frog` on two percent of the weeds it clears (`Object.cs:1574-1577`), so a field day
+    /// of weeding is an unbounded supply of the same small event: without a day key the fact would arrive with every frog
+    /// and become the per-frame stream `integrations/stardew/navigation/scenecontracts.cs:401` already refused to publish.
+    /// The key is the day, the species AND the map, because a frog in the farmhouse is not the frog she just saw in the
+    /// yard, and a squirrel in the same yard is another animal.
+    /// </para>
+    /// </summary>
+    [Fact]
+    public void NoticedCritter_IsAtMostOneFactPerDayPerSpeciesAndMap()
+    {
+        var filter = new SalientEventFilter();
+
+        filter.IsNoticedCritterSalient(totalDays: 3, species: "frog", location: "Farm", out string first)
+            .Should().BeTrue("the first frog of the day is the event the player asked whether she could see");
+        first.Should().Be("noticed_critter_day_3_frog_Farm");
+
+        filter.IsNoticedCritterSalient(3, "frog", "Farm", out string second)
+            .Should().BeFalse("a second frog on the same farm today is the same news, and must not become a stream");
+        second.Should().Be(first, "the withheld arrival names the fact it duplicates, the way every other day-keyed refusal does");
+
+        filter.IsNoticedCritterSalient(3, "frog", "FarmHouse", out string otherMap)
+            .Should().BeTrue("the same animal somewhere else is another place she is standing in");
+        otherMap.Should().Be("noticed_critter_day_3_frog_FarmHouse");
+
+        filter.IsNoticedCritterSalient(3, "squirrel", "Farm", out _).Should().BeTrue("another species is another animal");
+
+        filter.IsNoticedCritterSalient(4, "frog", "Farm", out string tomorrow)
+            .Should().BeTrue("tomorrow's frog is tomorrow's news: the key is the day, not the fact's whole life");
+        tomorrow.Should().Be("noticed_critter_day_4_frog_Farm");
+    }
+
+    /// <summary>
+    /// THE IDENTITY IS THE WIRE'S OPAQUE ID, whatever the map is called. `deduplicationKey` is validated by
+    /// `isOpaqueId` (`host/src/protocol.ts`), so a modded map named `Custom Farm.2` would otherwise have the whole frame
+    /// refused. The key states those parts in the one spelling the wire carries rather than dropping the fact.
+    /// </summary>
+    [Fact]
+    public void NoticedCritter_StatesItsKeyAsTheWiresOpaqueId()
+    {
+        var filter = new SalientEventFilter();
+
+        filter.IsNoticedCritterSalient(7, "frog", "Custom Farm.2", out string key).Should().BeTrue();
+
+        key.Should().MatchRegex("^[A-Za-z0-9_-]+$", "an opaque id is the only thing a deduplicationKey may be");
+        key.Should().Contain("day_7", "and it still carries the day it belongs to");
+
+        // A modded map name longer than the wire's whole id must not take the frame down with it.
+        string longMap = new string('m', 400);
+        filter.IsNoticedCritterSalient(7, "frog", longMap, out string bounded).Should().BeTrue();
+        bounded.Length.Should().BeLessOrEqualTo(128, "`isOpaqueId` bounds a deduplicationKey at 128 characters");
+    }
+
+    [Fact]
+    public void NoticedCritter_AnUnnamedSpeciesOrMapIsNotAFact()
+    {
+        var filter = new SalientEventFilter();
+
+        filter.IsNoticedCritterSalient(1, string.Empty, "Farm", out _).Should().BeFalse("a fact that names no animal names nothing");
+        filter.IsNoticedCritterSalient(1, "frog", string.Empty, out _).Should().BeFalse("and a fact that names no map cannot be keyed to it");
+        filter.IsNoticedCritterSalient(-1, "frog", "Farm", out _).Should().BeFalse("a negative day is not a day");
+    }
+
     [Fact]
     public void Reset_ClearsDeduplicationHistory()
     {

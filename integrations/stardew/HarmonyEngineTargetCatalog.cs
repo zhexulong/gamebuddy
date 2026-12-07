@@ -178,6 +178,19 @@ internal static class HarmonyEngineTargetCatalog
     internal static readonly HarmonyEngineTarget GameLocationStartSleep =
         new("location.start_sleep", typeof(GameLocation), "startSleep", NoParameters, "TheAnswerIsTheEnginesOwnAcceptKeyOnce");
 
+    /// <summary>
+    /// The engine's frog spawner: the only method that adds a `Frog` to a location's own `critters`, whose only caller is
+    /// `Object.cutWeed`. Observed so a critter that appears in her world can be one world fact
+    /// (`Sensory/CritterArrivalProbe.cs`), not a snapshot layer.
+    /// </summary>
+    internal static readonly HarmonyEngineTarget GameLocationAddJumperFrog =
+        new(
+            "location.add_jumper_frog",
+            typeof(GameLocation),
+            "addJumperFrog",
+            new[] { typeof(Vector2) },
+            "TheFrogChannelIsTheEnginesOwnEntryPointAndItNeverRidesModMessaging");
+
     internal static readonly HarmonyEngineTarget MapRegionGetLocationName =
         new("map_region.get_location_name", typeof(MapRegion), "GetLocationName", new[] { typeof(GameLocation) }, "Root_FlattensUnlabeledValleyAndGingerIslandContainers");
 
@@ -222,6 +235,7 @@ internal static class HarmonyEngineTargetCatalog
         LevelUpMenuCurrentLevel,
         GameLocationGetFish,
         GameLocationStartSleep,
+        GameLocationAddJumperFrog,
         MapRegionGetLocationName,
         GameServerServersField,
         LidgrenServerNativeField,

@@ -26,6 +26,13 @@ public interface ISalientEventFilter
     bool IsTimeMilestoneSalient(int totalDays, int timeOfDay, bool companionAsleep, out string deduplicationKey, out string formattedTime, string? scope = null);
 
     /// <summary>
+    /// Checks if a critter the engine has just put into her own world is news, and has not yet been told for this species
+    /// on this map today.
+    /// Deduplication key format: noticed_critter_day_&lt;TotalDays&gt;_&lt;species&gt;_&lt;location&gt;
+    /// </summary>
+    bool IsNoticedCritterSalient(int totalDays, string species, string location, out string deduplicationKey, string? scope = null);
+
+    /// <summary>
     /// Convenience alias for IsDayStartedSalient.
     /// </summary>
     bool TryFilterDayStarted(int totalDays, out string deduplicationKey, string? scope = null);
@@ -122,6 +129,66 @@ public sealed class SalientEventFilter : ISalientEventFilter
             return this.emittedEvents.Add((resolvedScope, key));
         }
     }
+
+    /// <summary>
+    /// AT MOST ONE PER GAME DAY, PER SPECIES, PER MAP.
+    ///
+    /// <para>
+    /// `Object.cutWeed` puts a `Frog` into the cutting client's own `critters` on two percent of the weeds it clears
+    /// (`Object.cs:1574-1577`), so a weeding afternoon is an unbounded supply of the same small event. The species and the
+    /// map are part of the key because they are part of the news: a frog indoors is not the frog she saw in the yard, and a
+    /// squirrel in that yard is another animal. A day key alone would silence the second and repeat the first.
+    /// </para>
+    /// <para>
+    /// THE KEY IS THE WIRE'S OPAQUE ID while it is built (<see cref="OpaqueKeyPart"/>): `deduplicationKey` is validated by
+    /// `isOpaqueId` on the Host, so a modded map called `Custom Farm.2` would otherwise have the whole world fact refused.
+    /// </para>
+    /// </summary>
+    public bool IsNoticedCritterSalient(int totalDays, string species, string location, out string deduplicationKey, string? scope = null)
+    {
+        deduplicationKey = string.Empty;
+        if (totalDays < 0 || string.IsNullOrEmpty(species) || string.IsNullOrEmpty(location)) return false;
+
+        string key = $"noticed_critter_day_{totalDays}_{OpaqueKeyPart(species)}_{OpaqueKeyPart(location)}";
+        deduplicationKey = key;
+        string resolvedScope = scope ?? string.Empty;
+
+        lock (this.syncLock)
+        {
+            return this.emittedEvents.Add((resolvedScope, key));
+        }
+    }
+
+    /// <summary>
+    /// One part of a key, spelled the only way the wire's opaque id can carry it: `A-Z a-z 0-9 _ -` and nothing else, with
+    /// every other character replaced by the one separator the vocabulary already has.
+    ///
+    /// <para>
+    /// AND CUT TO <see cref="OpaqueKeyPartMaximum"/>: a key the wire refuses is not a fact that loses a word, it is a whole
+    /// world-fact frame refused (`isOpaqueId`, `host/src/protocol-target-facts.ts:2373` bounds it at 128 characters), so the
+    /// two variable parts share what the fixed part leaves. Two modded map names agreeing in their first 48 characters would
+    /// collide, and a collision can only ever SUPPRESS today's second fact - never invent one.
+    /// </para>
+    /// </summary>
+    private static string OpaqueKeyPart(string value)
+    {
+        int length = Math.Min(value.Length, OpaqueKeyPartMaximum);
+        System.Text.StringBuilder opaque = new(length);
+        for (int index = 0; index < length; index += 1)
+        {
+            char character = value[index];
+            opaque.Append(
+                (character >= 'A' && character <= 'Z') || (character >= 'a' && character <= 'z')
+                || (character >= '0' && character <= '9') || character is '_' or '-'
+                    ? character
+                    : '_');
+        }
+
+        return opaque.ToString();
+    }
+
+    /// <summary>Two of these plus `noticed_critter_day_` and a day sit inside the wire's 128-character opaque id.</summary>
+    private const int OpaqueKeyPartMaximum = 48;
 
     public bool TryFilterDayStarted(int totalDays, out string deduplicationKey, string? scope = null)
         => this.IsDayStartedSalient(totalDays, out deduplicationKey, scope);

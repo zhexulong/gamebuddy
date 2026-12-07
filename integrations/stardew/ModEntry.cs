@@ -241,6 +241,16 @@ public sealed partial class ModEntry : Mod
             () => this.TryGetAiState(out ScreenEmbodimentState state) ? state.BridgeSession : null,
             () => this.TryGetAiState(out ScreenEmbodimentState state) ? state.BridgeSession?.Scope : null,
             this.Monitor);
+        // The critter channel: a critter the engine puts into her own world is one world fact, observed where the engine
+        // makes one (`GameLocation.addJumperFrog`) rather than by scanning `critters` every frame. A probe whose target
+        // moved says so, because its silent absence is otherwise indistinguishable from a world with no frogs in it.
+        string? critterArrivalFailure = CritterArrivalProbe.TryInstall(
+            new Harmony(this.ModManifest.UniqueID + ".critter-arrival"),
+            (location, tileX, tileY, species, disturbedBy) =>
+                this.salientEventHooks?.OnCritterArrived(location, tileX, tileY, species, disturbedBy),
+            this.Monitor);
+        if (critterArrivalFailure is not null)
+            this.Monitor.Log($"GameBuddy critter-arrival observation not installed: {critterArrivalFailure}", LogLevel.Warn);
         this.npcDialoguePager = new NpcDialoguePager(this.Monitor);
         this.modalTransitionObserver = new ModalTransitionObserver(this.Monitor);
         helper.Events.GameLoop.GameLaunched += this.OnGameLaunched;

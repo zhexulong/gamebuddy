@@ -32,6 +32,7 @@ internal sealed class StardewSalientEventHooks : IDisposable
         this.sessionProvider = sessionProvider ?? throw new ArgumentNullException(nameof(sessionProvider));
         this.scopeProvider = scopeProvider;
         this.monitor = monitor;
+        this.noticedCritters = new NoticedCritters(filter);
 
         this.events.GameLoop.DayStarted += this.OnDayStarted;
         this.events.GameLoop.TimeChanged += this.OnTimeChanged;
@@ -53,6 +54,9 @@ internal sealed class StardewSalientEventHooks : IDisposable
 
     /// <summary>The field's own account of the night, read as the day passes and published when the next one starts.</summary>
     private readonly CropFieldLedger cropFieldLedger = new();
+
+    /// <summary>The critter channel: one fact per game day per species and map, and none at all for today's second frog.</summary>
+    private readonly NoticedCritters noticedCritters;
 
     /// <summary>
     /// Publishes `night_ended_pass_out` when the clock reaches the engine's pass-out threshold, and backfills
@@ -199,6 +203,43 @@ internal sealed class StardewSalientEventHooks : IDisposable
     private void ObserveCropField(int totalDays)
     {
         if (Game1.getFarm() is { } farm) this.cropFieldLedger.Observe(farm, totalDays);
+    }
+
+    /// <summary>
+    /// A critter the engine has just put into the world (<see cref="CritterArrivalProbe"/> postfixes the frog spawner), read
+    /// on the game thread so the day, the clock and where she is standing are the world it happened in.
+    ///
+    /// <para>
+    /// OWNER APPROVAL, recorded here because this is the fact's own declaration: approved 2026-12-07 for
+    /// `design/tasks/active/stardew-engine-projection-and-field-coherence-plan.md` Task 3 (Unit 5), one per-day deduplicated
+    /// `noticed_critter` fact, no snapshot key, no `Critters` layer, nothing over `SendMessage`.
+    /// </para>
+    ///
+    /// <para>
+    /// THREE THINGS ARE DECIDED, in this order, and each is a refusal that is NOT a zero: the critter has to be in the
+    /// location she is standing in (a frog in somebody else's farmhouse is not something she saw), it has to be within the
+    /// radius her own observation publishes (an animal on the far side of the map is not visible from here), and today must
+    /// not already have told her about this species on this map (<see cref="ISalientEventFilter.IsNoticedCritterSalient"/>).
+    /// Only then does one fact leave, over the authenticated bridge - never over the Mod-to-Mod game-world channel.
+    /// </para>
+    /// </summary>
+    public bool OnCritterArrived(GameLocation location, int tileX, int tileY, string species, string disturbedBy)
+    {
+        if (Game1.player is null || Game1.Date is null) return false;
+        if (NoticedCritters.Noticed(
+                Game1.player, location, tileX, tileY, species, disturbedBy, (int)Game1.Date.TotalDays) is not { } critter)
+            return false;
+
+        BridgeSession? session = this.sessionProvider();
+        if (session is null)
+        {
+            this.monitor?.Log("GameBuddy salient event NoticedCritter skipped: bridge session unavailable.", LogLevel.Trace);
+            return false;
+        }
+
+        int timeOfDay = Game1.timeOfDay >= 0 ? Game1.timeOfDay : 600;
+        string? scopeId = this.scopeProvider?.Invoke()?.SaveId ?? session.Scope?.SaveId;
+        return this.noticedCritters.TryPublish(session, critter, Game1.ticks, timeOfDay.ToString("D4"), scopeId);
     }
 
     /// <summary>
