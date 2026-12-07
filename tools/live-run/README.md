@@ -64,3 +64,10 @@ the product **sends**, never what a model **says**. If the claim is about wordin
 - [ ] says in its own output what was stubbed
 - [ ] cleans up only its own processes, and leaves the run root behind for whoever reads the evidence next
 - [ ] named `run:<thing>-live`, documented by a line in the run's header comment saying which claim it settles
+
+## The multiplayer Stardew run has its own page
+
+`game/MULTIPLAYER-LIVE-RUN.md` records the concrete parameters this machine runs with - the game path, the four Mod
+deploy directories, the exact command, where each artifact lands, which gates to read afterwards, and the failures that
+have actually happened here. Start there rather than re-deriving it: the world is a single shared resource and half the
+mistakes in that list cost a run each.
