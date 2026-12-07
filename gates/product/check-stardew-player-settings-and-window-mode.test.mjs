@@ -1,4 +1,4 @@
-// red-proof: each rule below is driven red on a COPY of the tree, by the exact edit that would reintroduce the defect it
+// red-proof: inject a dropped store write -> `settings_field_dropped_in_store_write:windowMode`; a dropped forward -> `settings_field_dropped_in_coordinator:windowMode`; a dropped staged key -> `settings_projection_dropped_in_composer:WindowMode`; a mode the Mod cannot implement -> `window_mode_missing_in_mod:background`; a hide without the instance guard -> `window_mode_hide_guard_missing`; a default that is not the product's -> `window_mode_default_not_background:visible`
 // names - a dropped settings field, a player mode the Mod cannot implement, a re-declared vocabulary, a lost instance
 // guard, a promise with no carrier, a default that is not the product's. The copy is real source, so the mechanism is
 // the gate's own and not a mock of it.
@@ -163,13 +163,11 @@ test("red proof: hand-copying the vocabulary into the Host contract fails by nam
   const findings = findingsAfter(
     "host-redeclare",
     "host/src/game-browser-contract/index.ts",
-    'export { STARDEW_PLAYER_WINDOW_MODES, type StardewPlayerWindowMode };',
+    "export { STARDEW_PLAYER_WINDOW_MODES, type StardewPlayerWindowMode };",
     'export const STARDEW_PLAYER_WINDOW_MODES = ["background", "visible"] as const;\nexport type StardewPlayerWindowMode = "background" | "visible";',
   );
   assert.ok(
-    findings.includes(
-      "window_mode_redeclared:host/src/game-browser-contract/index.ts",
-    ),
+    findings.includes("window_mode_redeclared:host/src/game-browser-contract/index.ts"),
     `expected redeclaration finding, got: ${findings.join(", ")}`,
   );
 });

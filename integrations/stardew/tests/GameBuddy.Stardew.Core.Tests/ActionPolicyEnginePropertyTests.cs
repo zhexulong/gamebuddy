@@ -1,3 +1,4 @@
+using FluentAssertions;
 using FsCheck;
 using FsCheck.Xunit;
 using GameBuddy.Stardew.Core.Policy;

@@ -1,4 +1,4 @@
-// red-proof: inject every class rule is driven red on a COPY of the tree by the edit that would reintroduce the defect -
+// red-proof: inject an unclassified field -> `config_field_unclassified`; a probe named by the production composer -> `fixture_only_read_by_production`; a probe defaulting ON -> `fixture_only_default_open`; a runtime binding on the settings command -> `runtime_binding_on_player_surface`; an uninjected deployment field -> `deployment_only_not_injected`; a field the panel dropped -> `player_setting_missing_in_panel`; a `within_seconds` claim with no carrier -> `within_seconds_without_a_live_carrier`; a table row whose field is gone -> `config_field_stale`
 // an unclassified field, a fixture probe leaking into a production bootstrap, a probe defaulting to ON, a runtime
 // binding offered to a browser payload, a deployment field nobody injects, a settings field the panel dropped, and a
 // live effect the frame does not carry. The copy is real source, so the mechanism under test is the gate's own.

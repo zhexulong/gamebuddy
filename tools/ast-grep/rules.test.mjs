@@ -1,4 +1,4 @@
-// red-proof: fixture each declared rule is driven over a real source file - a violating fixture and a clean one - so the YAML is
+// red-proof: fixture a skipped test with no reason -> `ts-test-skip-without-a-reason`; a focused test -> `ts-test-focus-marker`; a `.ts` suffix in a relative import -> `ts-test-relative-ts-import`; each beside a correct file that stays clean
 // proven to hit the pattern it claims and to leave a correct file alone. The tree itself is scanned last, which is the
 // assertion that none of these rules fires on code that is already right.
 import assert from "node:assert/strict";

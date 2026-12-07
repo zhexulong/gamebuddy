@@ -1,4 +1,4 @@
-// red-proof: inject the four rules are driven on a small tree of real source files - an unanchored policy constant, an
+// red-proof: inject an unanchored policy constant -> `policy_literal_unowned`; an anchor comment that names nothing -> `policy_literal_unowned`; a recorded literal that disappeared -> `policy_literal_baseline_stale`; an empty tree -> `policy_literal_ownership_blocked:population_empty`
 // unanchored policy property, an anchor comment that names nothing, and the same literal carrying a real anchor.
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
