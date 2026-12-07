@@ -399,15 +399,18 @@ public sealed class LevelUpMilestoneChoiceTests
         int? expectedLevel,
         string? choice)
     {
-        var request = new BridgeExecutionRequest(
+        // THE REQUEST IS THE PRODUCER'S: the args and the scope are serialised by `BridgeProtocol` and the frame is
+        // parsed back by `TryDeserializeExecutionRequest`, so a field this action does not accept on the wire refuses the
+        // fixture instead of reaching the handler. The deadline is live because the modal family validates it through the
+        // shared admission, so an epoch-zero one would be refused with `invalid_deadline` before any level-up refusal could
+        // be reached.
+        BridgeExecutionRequest request = WireExecutionRequest.From(
             requestId,
-            $"{requestId}_idem",
             "respond_level_up",
             new BridgeExecutionArgs { ExpectedSkill = expectedSkill, ExpectedLevel = expectedLevel, Choice = choice },
-            1,
-            // A live deadline: the modal family validates it through the shared admission, so an epoch-zero one would
-            // be refused with `invalid_deadline` before any level-up refusal could be reached.
-            DateTimeOffset.UtcNow.AddSeconds(5).ToUnixTimeMilliseconds());
+            idempotencyKey: $"{requestId}_idem",
+            expectedRevision: 1,
+            deadlineMs: DateTimeOffset.UtcNow.AddSeconds(5).ToUnixTimeMilliseconds());
         return manager.RequestLocalRespondLevelUp(request, manager);
     }
 

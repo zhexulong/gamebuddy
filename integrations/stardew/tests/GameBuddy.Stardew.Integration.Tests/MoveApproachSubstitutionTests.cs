@@ -413,8 +413,9 @@ public class MoveApproachSubstitutionTests
             SetField(actor, "currentLocationRef", new NetLocationRef());
             SetField(actor, "netMount", new NetRef<StardewValley.Characters.Horse>());
             SetField(actor, "sprite", reference);
-            // Sits on 3,3 with the engine's own 48x32 farmer box.
-            actor.position.Set(new Vector2(3 * 64 + 8, 3 * 64));
+            // Sits on 3,3 with the engine's own 48x32 farmer box, at the centre of that tile: the STOP WINDOW is where a
+            // walk ends (<see cref="TileStopWindow.Centre"/>), and `Position` is the box's top-left corner.
+            MoveStandingPixelTo(actor, TileStopWindow.Centre(new Vector2(3f, 3f)));
             actor.currentLocation = location;
             typeof(Game1).GetField("_player", BindingFlags.NonPublic | BindingFlags.Static)!.SetValue(null, actor);
 
@@ -429,6 +430,14 @@ public class MoveApproachSubstitutionTests
             feature.Tile = tile;
             this.Location.terrainFeatures[tile] = feature;
         }
+
+        /// <summary>
+        /// Stands the body's FEET at <paramref name="standingPixel"/>: <see cref="TileStopWindow.Centre"/> answers where a
+        /// walk stops in pixels and <c>Character.Position</c> is the bounding box's top-left corner, so the two are one
+        /// conversion.
+        /// </summary>
+        private static void MoveStandingPixelTo(Farmer actor, Vector2 standingPixel) =>
+            actor.Position += standingPixel - actor.StandingPixel.ToVector2();
 
         private static void SetField(object target, string name, object value) =>
             target.GetType()

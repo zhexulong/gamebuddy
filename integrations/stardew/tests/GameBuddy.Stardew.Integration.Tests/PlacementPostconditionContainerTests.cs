@@ -57,7 +57,7 @@ public sealed class PlacementPostconditionContainerTests
 
         // The pre-fix reading, kept as the measurement rather than described: `location.objects` holds nothing on the
         // tile a furniture piece was placed on, which is why the old decision could never be anything but Uncertain.
-        room.Location.objects.ContainsKey(new Vector2(2, 2)).Should().BeFalse(
+        room.Location.objects.ContainsKey(piece.TileLocation).Should().BeFalse(
             "the defect was this lookup - furniture is filed in `location.furniture`, never here");
         ExecutionManager
             .PlacementVerdict(placementHandled: true, foundInItsContainer: false, inventoryDecremented: true)
@@ -66,13 +66,13 @@ public sealed class PlacementPostconditionContainerTests
                 "this is what the old objects-only reading answered for a piece that was placed correctly");
 
         (StardewValley.Object? placed, Vector2 restingTile) =
-            ExecutionManager.FindPlacedThing(room.Location, new Vector2(2, 2), piece);
+            ExecutionManager.FindPlacedThing(room.Location, piece.TileLocation, piece);
         placed.Should().BeSameAs(
             piece,
             "the native furniture branch appends the SOURCE instance (`location.furniture.Add(this as Furniture)`, "
             + "Object.cs:7041), so the piece found is the piece asked for");
         restingTile.Should().Be(
-            new Vector2(2, 2),
+            piece.TileLocation,
             "the tile the piece came to rest on is the fact the receipt has to name, and it is the piece's own TileLocation");
         ExecutionManager
             .PlacementVerdict(placementHandled: true, foundInItsContainer: true, inventoryDecremented: true)
@@ -84,16 +84,16 @@ public sealed class PlacementPostconditionContainerTests
     public void AnObjectPlacementIsStillJudgedInTheObjectsCollection()
     {
         using var room = FurnitureRoom.Create();
-        StardewValley.Object placedObject = room.PlaceObject(x: 3, y: 3, CraftableItemId);
+        (StardewValley.Object placedObject, Vector2 tile) = room.PlaceObject(x: 3, y: 3, CraftableItemId);
 
         room.Location.furniture.Should().BeEmpty("nothing was placed in the room itself");
         (StardewValley.Object? placed, Vector2 restingTile) =
-            ExecutionManager.FindPlacedThing(room.Location, new Vector2(3, 3), placedObject);
+            ExecutionManager.FindPlacedThing(room.Location, tile, placedObject);
         placed.Should().BeSameAs(
             placedObject,
             "a bigCraftable is keyed by tile in `location.objects` (Object.cs:7046), and that is the collection the "
             + "decision reads for a thing that is not furniture");
-        restingTile.Should().Be(new Vector2(3, 3));
+        restingTile.Should().Be(tile, "the answer names the tile the object is keyed by in `location.objects`");
         ExecutionManager
             .PlacementVerdict(placementHandled: true, foundInItsContainer: true, inventoryDecremented: true)
             .Should()
@@ -116,10 +116,10 @@ public sealed class PlacementPostconditionContainerTests
         table.heldObject.Value = held;
 
         (StardewValley.Object? found, Vector2 restingTile) =
-            ExecutionManager.FindPlacedThing(room.Location, new Vector2(4, 4), held);
+            ExecutionManager.FindPlacedThing(room.Location, table.TileLocation, held);
 
         found.Should().BeSameAs(held, "the piece came to rest on the table, which is where the engine put it");
-        restingTile.Should().Be(new Vector2(4, 4), "the tile it rests on is the table's, not the piece's own");
+        restingTile.Should().Be(table.TileLocation, "the tile it rests on is the table's, not the piece's own");
         ExecutionManager
             .PlacementVerdict(placementHandled: true, foundInItsContainer: true, inventoryDecremented: true)
             .Should()
@@ -136,9 +136,11 @@ public sealed class PlacementPostconditionContainerTests
         using var room = FurnitureRoom.Create();
         Furniture other = room.PlaceFurniture(x: 5, y: 5);
         Furniture expected = room.MakeItem<Furniture>("(F)1466");
+        // The one piece this room holds stands on `other`'s tile, so the tile beside it is ground nothing occupies.
+        Vector2 emptyTile = other.TileLocation + Vector2.UnitX;
 
-        ExecutionManager.FindPlacedThing(room.Location, new Vector2(9, 9), expected).Found.Should().BeNull();
-        ExecutionManager.FindPlacedThing(room.Location, new Vector2(5, 5), expected).Found.Should().BeSameAs(other);
+        ExecutionManager.FindPlacedThing(room.Location, emptyTile, expected).Found.Should().BeNull();
+        ExecutionManager.FindPlacedThing(room.Location, other.TileLocation, expected).Found.Should().BeSameAs(other);
         string.Equals(other.QualifiedItemId, expected.QualifiedItemId, StringComparison.Ordinal).Should().BeFalse(
             "a different piece is not this placement, which is why the settlement compares the qualified item id");
     }
@@ -221,7 +223,7 @@ public sealed class PlacementPostconditionContainerTests
             SetField(actor, "currentLocationRef", new NetLocationRef());
             SetField(actor, "netMount", new NetRef<StardewValley.Characters.Horse>());
             SetField(actor, "sprite", new NetRef<AnimatedSprite> { Value = sprite });
-            actor.position.Set(new Vector2(12 * 64, 12 * 64));
+            MoveStandingPixelTo(actor, TileStopWindow.Centre(new Vector2(12f, 12f)));
             actor.currentLocation = location;
             typeof(Game1).GetField("_player", BindingFlags.NonPublic | BindingFlags.Static)!.SetValue(null, actor);
         }
@@ -243,12 +245,17 @@ public sealed class PlacementPostconditionContainerTests
             return piece;
         }
 
-        /// <summary>A piece in the room's objects collection, the collection a non-furniture placement is filed in.</summary>
-        internal StardewValley.Object PlaceObject(int x, int y, string qualifiedItemId)
+        /// <summary>
+        /// A piece in the room's objects collection, the collection a non-furniture placement is filed in. The tile comes
+        /// back with the piece because the KEY is what the production read is asked for - a case that spelled it again
+        /// could hand the read a tile the object was never filed under.
+        /// </summary>
+        internal (StardewValley.Object Placed, Vector2 Tile) PlaceObject(int x, int y, string qualifiedItemId)
         {
             StardewValley.Object placed = MakeItem<StardewValley.Object>(qualifiedItemId);
-            this.Location.objects[new Vector2(x, y)] = placed;
-            return placed;
+            Vector2 tile = new(x, y);
+            this.Location.objects[tile] = placed;
+            return (placed, tile);
         }
 
         /// <summary>
@@ -274,6 +281,14 @@ public sealed class PlacementPostconditionContainerTests
         }
 
         public void Dispose() => HeadlessGameWorld.RestoreStatics(this.staticsBefore);
+
+        /// <summary>
+        /// Stands the body's FEET at <paramref name="standingPixel"/>: <see cref="TileStopWindow.Centre"/> answers where
+        /// a walk stops in pixels and <c>Character.Position</c> is the bounding box's top-left corner, so the two are one
+        /// conversion.
+        /// </summary>
+        private static void MoveStandingPixelTo(Farmer actor, Vector2 standingPixel) =>
+            actor.Position += standingPixel - actor.StandingPixel.ToVector2();
 
         private static void SetField(object target, string name, object value) =>
             target.GetType().GetField(name, BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance)!

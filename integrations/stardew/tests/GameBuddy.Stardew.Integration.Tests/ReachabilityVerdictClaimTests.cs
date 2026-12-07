@@ -183,7 +183,7 @@ public sealed class ReachabilityVerdictClaimTests
 
         // ADJACENT: the same world, the same target, and 4,4 is an arrival the request accepts. The engine is asked and
         // the walk starts - which is the whole difference between the two rules.
-        harness.Actor.position.Set(new Vector2(2 * 64 + 8, 2 * 64));
+        MoveStandingPixelTo(harness.Actor, TileStopWindow.Centre(new Vector2(2f, 2f)));
         ExecutionState state = ExecutionState.Accepted;
         string? arrival = null;
         var controller = new StardewBodyController((transition, reasonCode, _) =>
@@ -203,8 +203,9 @@ public sealed class ReachabilityVerdictClaimTests
         started.Should().BeTrue(
             $"4,4 is Chebyshev-1 of 5,5 and the request allows an adjacent arrival, so the walk exists - got: {adjacentCode}");
 
-        // The body stands where the engine would stop: the diagonal tile.
-        harness.Actor.position.Set(new Vector2(4 * 64 + 8, 4 * 64));
+        // The body stands where the engine would stop: the STOP WINDOW of the diagonal tile, which is the helper's
+        // answer and not a pixel this case computes.
+        MoveStandingPixelTo(harness.Actor, TileStopWindow.Centre(new Vector2(4f, 4f)));
         controller.Update(tick: 2);
 
         state.Should().Be(ExecutionState.Succeeded, "standing on the arrival tile the request declared is success");
@@ -317,7 +318,7 @@ public sealed class ReachabilityVerdictClaimTests
         Vector2 target,
         bool allowAdjacentArrival)
     {
-        harness.Actor.position.Set(new Vector2((int)actorTile.X * 64 + 8, (int)actorTile.Y * 64));
+        MoveStandingPixelTo(harness.Actor, TileStopWindow.Centre(actorTile));
         var specification = new LocalMoveSpec(
             "execution_01",
             "request_01",
@@ -331,6 +332,14 @@ public sealed class ReachabilityVerdictClaimTests
         started.Should().BeFalse("no cardinal walk in this world satisfies an exact request");
         return (reasonCode, evidence, hint);
     }
+
+    /// <summary>
+    /// Stands the body's FEET at <paramref name="standingPixel"/> the way the placement helper answers it:
+    /// <see cref="TileStopWindow.Centre"/> is a STANDING PIXEL and <c>Character.Position</c> is the bounding box's
+    /// top-left corner, so the two are one conversion and it lives here rather than at three call sites.
+    /// </summary>
+    private static void MoveStandingPixelTo(StardewValley.Farmer actor, Vector2 standingPixel) =>
+        actor.Position += standingPixel - actor.StandingPixel.ToVector2();
 
     /// <summary>One `k=v` field of a receipt's evidence, or null when the field is absent.</summary>
     private static string? Field(string evidence, string name)
