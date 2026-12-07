@@ -103,6 +103,17 @@ internal sealed class BridgeSession : IBodyProgramAdmissionTransport
     internal BridgeScope Scope => this.scope;
     internal int CurrentRevision => (int)this.executions.Revision;
 
+    /// <summary>
+    /// What the most recent observe request actually served, beside what it asked for.
+    /// </summary>
+    /// <remarks>
+    /// The dispatch span publishes this, because a body ask that quietly became a census is the whole defect: before
+    /// 2026-12-08 the trace kept `light=true` through the fallback, so a reader could not tell a caller asking for the world
+    /// from the reuse gate refusing it.
+    /// </remarks>
+    internal ExecutionManager.BridgeObservationServed LastObserveServed { get; private set; } =
+        new("full_census", null, 0);
+
     internal BridgeSession(
         ExecutionManager executions,
         FarmhandActionRouter actionRouter,
@@ -331,9 +342,21 @@ string? bodyProgramUnavailableReason = null,
         { reasonCode = "invalid_presentation_locale"; return false; }
         // ONE decision, taken from the request: a light ask reuses the last full observation's spatial rows, and every
         // other ask - the model's own `stardew_observe`, the execute path's stale-snapshot re-take - walks the map.
-        BridgeSnapshot snapshot = (envelope!.Payload.Light
-            ? this.executions.CreateLightBridgeSnapshot()
-            : this.executions.CreateBridgeSnapshot()) with { PresentationLocale = locale };
+        // WHAT WAS SERVED IS REMEMBERED beside the answer, so the dispatch span can publish it: a body ask that became a
+        // census used to fall back silently while the trace kept `light=true`.
+        BridgeSnapshot read;
+        if (envelope!.Payload.Light)
+        {
+            read = this.executions.CreateLightBridgeSnapshot(out ExecutionManager.BridgeObservationServed served);
+            this.LastObserveServed = served;
+        }
+        else
+        {
+            read = this.executions.CreateBridgeSnapshot();
+            this.LastObserveServed = new ExecutionManager.BridgeObservationServed("full_census", null, 0);
+        }
+
+        BridgeSnapshot snapshot = read with { PresentationLocale = locale };
         response = Reply("snapshot", envelope!.CorrelationId, snapshot);
         reasonCode = "accepted";
         return true;

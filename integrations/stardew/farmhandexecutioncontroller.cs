@@ -1548,12 +1548,24 @@ this.navigationApproachNative is null && this.navigationLifecycleTestAuthorizati
     /// target against live engine state on the game thread before it touches anything.
     /// </para>
     /// </summary>
-    internal BridgeSnapshot CreateLightBridgeSnapshot()
+    internal BridgeSnapshot CreateLightBridgeSnapshot(out BridgeObservationServed served)
     {
         BridgeSnapshot? reuse = this.fullObservation;
-        if (reuse is null || !this.AdmitsSpatialReuse(reuse)) return this.CreateBridgeSnapshot();
+        string? refusal = reuse is null ? "no_cached_observation" : this.SpatialReuseRefusal(reuse);
+        if (reuse is null || refusal is not null)
+        {
+            // A BODY ASK THAT BECOMES A CENSUS SAYS SO. Until 2026-12-08 this path fell back silently and the trace kept
+            // `light=true`, which is why 17 of 17 censuses being over one frame could not be attributed to either a caller
+            // asking for the world or the reuse gate refusing it.
+            served = new BridgeObservationServed("full_fallback", refusal, 0);
+            return this.CreateBridgeSnapshot();
+        }
+        served = new BridgeObservationServed("body_reused", null, reuse.Revision);
         return this.CreateBridgeSnapshot(reuse);
     }
+
+    /// <summary>What one observation actually served, beside what was asked for.</summary>
+    internal readonly record struct BridgeObservationServed(string Served, string? FallbackReason, long SpatialRevision);
 
     /// <summary>
     /// Whether the spatial families of <paramref name="cached"/> are still this world's, in the terms
@@ -1565,19 +1577,33 @@ this.navigationApproachNative is null && this.navigationLifecycleTestAuthorizati
     /// advertised capability set are the publication the family gates were evaluated against.
     /// </para>
     /// </summary>
-    private bool AdmitsSpatialReuse(BridgeSnapshot cached)
+    private bool AdmitsSpatialReuse(BridgeSnapshot cached) => this.SpatialReuseRefusal(cached) is null;
+
+    /// <summary>
+    /// WHY the cached spatial families cannot be reused, or null when they can.
+    /// </summary>
+    /// <remarks>
+    /// ONE PREDICATE, ONE copy of the list, and a NAME for every clause, because a body ask that silently becomes a census
+    /// is the defect this whole lane exists for: MEASURED 2026-12-08 (multiplayer-loop-d766136f) 17 of 17 full censuses
+    /// exceeded one frame, and the trace could not say whether that was a light ask falling back or a caller asking for the
+    /// census on purpose. A boolean cannot be billed; a clause name can.
+    /// </remarks>
+    private string? SpatialReuseRefusal(BridgeSnapshot cached)
     {
         Farmer? player = Game1.player;
-        if (player is null || player.currentLocation is null) return false;
-        if (!string.Equals(cached.Location, player.currentLocation.NameOrUniqueName ?? "unknown", StringComparison.Ordinal)) return false;
-        if (cached.Tile.X != player.Tile.X || cached.Tile.Y != player.Tile.Y) return false;
-        if (cached.Revision != this.revision) return false;
-        if (cached.DayOfMonth != (Game1.Date?.DayOfMonth ?? 0) || cached.SeasonIndex != (Game1.Date?.SeasonIndex ?? 0) || cached.Year != (Game1.Date?.Year ?? 0)) return false;
-        if (cached.CatalogRevision != FarmhandActionSurfacePublication.CatalogRevision) return false;
-        if (cached.DiscoveryRadius != TargetDiscoveryRadius) return false;
-        return cached.Capabilities.SequenceEqual(this.capabilityPublicationProvider().CapabilitySet.AdvertisedCapabilityIds);
+        if (player is null || player.currentLocation is null) return "no_actor";
+        if (!string.Equals(cached.Location, player.currentLocation.NameOrUniqueName ?? "unknown", StringComparison.Ordinal)) return "location_changed";
+        if (cached.Tile.X != player.Tile.X || cached.Tile.Y != player.Tile.Y) return "tile_changed";
+        if (cached.Revision != this.revision) return "revision_moved";
+        if (cached.DayOfMonth != (Game1.Date?.DayOfMonth ?? 0) || cached.SeasonIndex != (Game1.Date?.SeasonIndex ?? 0) || cached.Year != (Game1.Date?.Year ?? 0)) return "day_rolled";
+        if (cached.CatalogRevision != FarmhandActionSurfacePublication.CatalogRevision) return "catalog_moved";
+        if (cached.DiscoveryRadius != TargetDiscoveryRadius) return "radius_changed";
+        return cached.Capabilities.SequenceEqual(this.capabilityPublicationProvider().CapabilitySet.AdvertisedCapabilityIds)
+            ? null
+            : "capabilities_changed";
     }
 
+    /// <summary>The clauses the old boolean spelled out, kept for the readers that only need the answer.</summary>
     /// <summary>
     /// Keep the observation the spatial families can be reused from - only when this one READ them from the map.
     /// </summary>

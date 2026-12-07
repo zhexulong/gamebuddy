@@ -2676,7 +2676,7 @@ public sealed partial class ModEntry : Mod
                     response = requestType switch
                     {
                         "hello" => this.HandleHello(state, inbound.Generation, inbound.Json),
-                        "observe_request" => this.HandleObserve(state, inbound.Generation, inbound.Json),
+                        "observe_request" => this.HandleObserveAndPublishServed(state, inbound.Generation, inbound.Json, dispatchSpan),
                         "observe_scene_request" => this.HandleObserveScene(state, inbound.Generation, inbound.Json, correlationId),
                         "navigation_read_request" => this.HandleNavigationRead(state, inbound.Generation, inbound.Json, correlationId),
                         "destination_index_request" => this.HandleDestinationIndex(state, inbound.Generation, inbound.Json, correlationId),
@@ -3099,6 +3099,33 @@ public sealed partial class ModEntry : Mod
         {
             return false;
         }
+    }
+
+    /// <summary>
+    /// Answer one observe request and publish WHAT WAS SERVED on the dispatch span.
+    /// </summary>
+    /// <remarks>
+    /// The tags are set AFTER the handler, because the reason a body ask became a census is only known once the reuse gate
+    /// has answered. MEASURED 2026-12-08: the trace carried `light` and nothing else, so 17 of 17 censuses exceeding one frame
+    /// could be read as a caller asking for the world or as the gate refusing the body sync - two different defects with one
+    /// reading.
+    /// </remarks>
+    private string? HandleObserveAndPublishServed(
+        ScreenEmbodimentState state,
+        long generation,
+        string json,
+        System.Diagnostics.Activity? dispatchSpan)
+    {
+        string? response = this.HandleObserve(state, generation, json);
+        if (state.BridgeSession is not null)
+        {
+            ExecutionManager.BridgeObservationServed served = state.BridgeSession.LastObserveServed;
+            dispatchSpan?.SetTag("requested", ObserveRequestsABodySync(json) ? "body" : "full");
+            dispatchSpan?.SetTag("served", served.Served);
+            dispatchSpan?.SetTag("spatial_revision", served.SpatialRevision.ToString(System.Globalization.CultureInfo.InvariantCulture));
+            if (served.FallbackReason is not null) dispatchSpan?.SetTag("fallback_reason", served.FallbackReason);
+        }
+        return response;
     }
 
     private string? HandleObserve(ScreenEmbodimentState state, long generation, string json) => this.SerializeBridgeResponse<BridgeObserveRequest, BridgeSnapshot>(state,
