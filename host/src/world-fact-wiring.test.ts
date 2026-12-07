@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test from "node:test";
+import { fileURLToPath } from "node:url";
 
 import { composeFactBrief } from "./fact-brief.js";
 
@@ -77,7 +78,9 @@ test("a noticed critter names the species and where it jumped out", () => {
 });
 
 test("both kinds are in the names table, so a reader is never shown a bare protocol word", () => {
-  const source = readFileSync("src/fact-brief.ts", "utf8");
+  // RESOLVED FROM THIS FILE, not from the caller's cwd: a path relative to `host/` works only when the suite is run from
+  // there, and MEASURED 2026-12-07 the same test passed under `host/` and threw ENOENT from the repo root.
+  const source = readFileSync(fileURLToPath(new URL("../src/fact-brief.ts", import.meta.url)), "utf8");
   assert.match(source, /noticed_critter: "/u);
   assert.match(source, /crop_field_ledger: "/u);
 });

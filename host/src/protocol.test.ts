@@ -1861,10 +1861,12 @@ test("execution validation fails closed for stale, unknown, malformed, and unact
     "invalid_args",
   );
 
-  const travel = { ...valid, action: "travel", args: { x: 10, y: 10 } };
+  // `travel` RETIRED into `enter_exit` (`312611c58`), so the wire has no such action and this file stops pinning one:
+  // a request naming it is `unknown_action`, which the assertion below states once instead of describing a shape that
+  // no longer exists.
   assert.equal(
-    validateExecutionRequest(travel, { ...snapshot, capabilities: [...snapshot.capabilities, "travel"] }, now),
-    null,
+    validateExecutionRequest({ ...valid, action: "travel", args: { x: 10, y: 10 } }, snapshot, now),
+    "unknown_action",
   );
   const enterExit = { ...valid, action: "enter_exit", args: { x: 10, y: 11 } };
   assert.equal(
@@ -1880,19 +1882,9 @@ test("execution validation fails closed for stale, unknown, malformed, and unact
     null,
     "an edge exit's door/warp source is `-1`; the snapshot publishes it, so asking for it is legal",
   );
-  assert.equal(
-    validateExecutionRequest(
-      { ...travel, args: { x: -1, y: 10 } },
-      { ...snapshot, capabilities: [...snapshot.capabilities, "travel"] },
-      now,
-    ),
-    null,
-    "the same for a plain warp: `snapshot.warps[]` publishes the edge source and the Mod resolves it exactly",
-  );
   // The floor is the warp SOURCE floor, not "any negative": one tile further out is still refused by name, and a
   // WALK target keeps the in-map floor - `move_to_tile(-1, ...)` is not a request the Mod can run.
   for (const [action, args, code] of [
-    ["travel", { x: -2, y: 10 }, "invalid_warp_source"],
     ["enter_exit", { x: -2, y: 11 }, "invalid_door_target"],
     ["move_to_tile", { x: -1, y: 10 }, "invalid_target_tile"],
   ] as const) {

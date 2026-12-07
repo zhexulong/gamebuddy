@@ -122,7 +122,10 @@ const SLOT_ITEM_AND_TARGET = { ...ITEM_AND_TARGET, slot: 2 };
 
 /** One valid `args` per action, typed by the union so a forgotten action is a compile error rather than an empty case. */
 const VALID_ARGS: Readonly<Record<ExecutionRequest["action"], Readonly<Record<string, unknown>>>> = Object.freeze({
-  move_to_tile: TILE,
+  // The walk's two authorisation names are part of the action's declared argument set (`ResolvedAtExecution`), so the
+  // fixture names them: a fixture that carried only the coordinates is how the set silently shrank (MEASURED 2026-12-07,
+  // `b5b76d486`).
+  move_to_tile: { ...TILE, clearPathWeeds: true, maxPathClears: 2 },
   navigate_to_destination: { destination: { kind: "label", label: "Farm" } },
   equip_tool: { tool: "axe" },
   travel: TILE,
