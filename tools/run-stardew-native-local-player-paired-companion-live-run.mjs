@@ -2168,6 +2168,11 @@ export async function runPairedLiveRun({
   // nothing else: MEASURED 2026-12-07 (multiplayer-loop-6fac3d76) 1,046 full censuses in nine minutes came from exactly this
   // call, 44.3 s of game main thread, because the sampler used the run's own observeFn (a full census by default).
   const sampleCompanionPosition = async () => observeFresh(session.client, { look: "light" });
+  // THE DAY WINDOW READS THE CLOCK, not the world: this loop ticks about once a second for a whole game day and asks only
+  // for `tGameMs` and `dayOfMonth`. MEASURED 2026-12-07 (multiplayer-loop-3e2dc159): 602 observe_request dispatches in eight
+  // minutes, 601 of them full censuses, 35.9 s of game main thread - this loop is the buyer, and the plan's ceiling is
+  // rebuilds per look. A body sync carries the clock.
+  const readClock = async () => observeFresh(session.client, { look: "light" });
   const clockOf = (snapshot) => snapshotClock(snapshot);
   const dayStartsAtStart = worldDayStartsFromFacts(worldFacts).length;
   const results = [];
@@ -2777,8 +2782,13 @@ export async function runPairedLiveRun({
         lastProgressPieces = presentationPieces.length;
         lastProgressAtMs = currentNow;
       }
-      const reading = await observeFn().catch(() => null);
-      if (dayOf === 1 && reading !== null) checkOpeningFarmOnce(reading);
+      const reading = await readClock().catch(() => null);
+      if (dayOf === 1 && reading !== null) {
+        // The opening check reads the declared field (soil tiles), which a body sync does not carry: it pays for one census,
+        // once, and only when this is the day that check is about.
+        const full = reading.soilTiles === undefined ? await observeFn().catch(() => null) : reading;
+        if (full !== null) checkOpeningFarmOnce(full);
+      }
       const clock = reading === null ? null : clockOf(reading);
       const hhmm = Number.isFinite(clock?.tGameMs) ? Number(gameClockHhmmFromMs(clock.tGameMs)) : null;
       if (hhmm !== null) {
