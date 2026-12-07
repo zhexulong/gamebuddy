@@ -24,7 +24,7 @@
     "integrations/stardew/action-development/tests/stardew-observation-gap.test.mjs": 2213,
     "integrations/stardew/farmhandexecutioncontroller.cs": 4975,
     "integrations/stardew/farmhandexecutioncontroller.resourcetoolactions.cs": 2159,
-    "integrations/stardew/farmhandtargetdiscovery.cs": 2862,
+    "integrations/stardew/farmhandtargetdiscovery.cs": 2864,
     "integrations/stardew/ModEntry.cs": 3665,
     "integrations/stardew/ModEntry.Fixtures.cs": 2305,
     "integrations/stardew/SleepAndAdvanceDayLifecycle.cs": 2331,

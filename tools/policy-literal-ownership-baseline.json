@@ -91,16 +91,13 @@
     "integrations/stardew/StardewBodyController.CharacterDetour.cs::CharacterDetourBfsBudget=256",
     "integrations/stardew/StardewBodyController.cs::NativePathNodeBudget=40000",
     "integrations/stardew/StardewBodyController.cs::StallTimeoutTicks=300",
-    "integrations/stardew/TileAreaQuery.cs::BytesPerTileBudget=300",
     "integrations/stardew/WindowModeManagement.cs::PROCESS_POWER_THROTTLING_CURRENT_VERSION=1",
     "integrations/stardew/WindowModeManagement.cs::ProcessPowerThrottling=4",
     "integrations/stardew/WorldCreationBootstrap.cs::LiveLocaleTimeoutSeconds=30",
     "integrations/stardew/WorldModel.cs::FreezePauseSettleWindowMs=20000",
     "integrations/stardew/WorldModel.cs::TransientRetryWindowMs=2000",
     "integrations/stardew/farmhandexecutioncontroller.tailoringactions.cs::TailoringPairScanBudget=512",
-    "integrations/stardew/farmhandtargetdiscovery.cs::FertilizerRowBudget=64",
     "integrations/stardew/farmhandtargetdiscovery.cs::ForageRowBudget=32",
-    "integrations/stardew/farmhandtargetdiscovery.cs::RadiusWindowRowBudget=16",
     "integrations/stardew/src/Core/ClearingPlanner.cs::ExpansionBudget=256"
   ]
 }

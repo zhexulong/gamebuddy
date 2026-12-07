@@ -978,9 +978,9 @@ internal sealed partial class FarmhandTargetDiscovery
         return keys;
     }
 
-    internal const int RadiusWindowRowBudget = 16;
+    internal const int FertilizerRowBudget = TargetRowBudget.FamilyRowLimit; // policy-anchor: host/src/protocol.ts
 
-    internal const int FertilizerRowBudget = 64;
+    internal const int RadiusWindowRowBudget = 16; // policy-anchor: host/src/protocol.ts
 
     internal static bool IsTargetTileAddressable(GameLocation? location, int x, int y)
     {
