@@ -163,6 +163,7 @@ export function readToolLoop(runDir) {
     ranOutOfSeedCheck(readDayReports(runDir), receipts),
     boughtSeedAndSowedNothingCheck(readDayReports(runDir)),
     seedStillInHandCheck(readDayReports(runDir)),
+    boughtAndStillRanOutCheck(readDayReports(runDir)),
   ];
   return Object.freeze({ receipts: receipts.length, refusals, streak: worst, checks });
 }
@@ -455,6 +456,64 @@ export function readDayReports(runDir) {
  * "she stopped at 01:50 when the day ran out" are the same numbers and different stories.
  * </p>
  */
+/**
+ * A DAY THAT FILLED THE BAG AND STILL RAN DRY WITH PREPARED GROUND LEFT.
+ *
+ * <p>
+ * MEASURED 2026-12-08 (`multiplayer-loop-91105daa` day 1): `39/60`, `seed_ledger:(O)472 sow=39 bought=24 left=0`,
+ * `tilled_not_sown:18`. She BOUGHT, which is why `a_day_that_ran_out_of_seed_bought_some` passed - and she still stopped with
+ * eighteen tilled tiles bare and nothing in the bag, which no gate read because `a_day_that_ends_with_seed_in_hand_and_ground_ready`
+ * requires seed left in hand.
+ * </p>
+ *
+ * <p>
+ * IT DELIBERATELY DOES NOT SAY SHE GAVE UP. A second trip to the shop is not in a day report, so a name like
+ * "did_not_try_again" would promise more than the population can prove - the same defect as a task called `mine_ladder_to_depth`
+ * whose criterion only asked for `enter_mine` and `use_mine_ladder`. What this gate knows is the pair: the bag was filled and
+ * then emptied with ground ready.
+ * </p>
+ */
+export function boughtAndStillRanOutCheck(reports) {
+  const id = "a_day_that_bought_seed_and_still_ran_out";
+  if (reports === null)
+    return Object.freeze({ id, status: "not_measured", reading: "no day_report", detail: "no report to ask" });
+  const relevant = reports.filter(
+    (report) =>
+      report.accepted !== true &&
+      typeof report.unsown === "number" &&
+      report.unsown > 0 &&
+      typeof report.seedLedgersBought === "number" &&
+      report.seedLedgersBought > 0 &&
+      typeof report.seedLedgersLeftHeld === "number" &&
+      report.seedLedgersLeftHeld === 0,
+  );
+  if (relevant.length === 0)
+    return Object.freeze({
+      id,
+      status: "not_measured",
+      reading: "no day ended with an empty bag after filling it, while prepared ground stayed bare",
+      detail: "a day that never bought is the zero-purchase gate's finding, and a day that still holds seed is the seed-in-hand gate's",
+    });
+  return Object.freeze({
+    id,
+    status: "failed",
+    reading: relevant
+      .map((report) => {
+        const filled = `${String(report.seedLedgersBought)} ledger(s) filled`;
+        const unsown = `unsown ${String(report.unsown)}`;
+        const window =
+          report.window === null || typeof report.window !== "object"
+            ? ""
+            : ` · window ${String(report.window.sown)}/${String(report.window.declared)}`;
+        return `day ${String(report.dayOf)} · ${filled} · left 0 · ${unsown}${window}`;
+      })
+      .join(" · "),
+    detail:
+      "the bag was filled at least once and still emptied with prepared ground left; whether a second trip was attempted is" +
+      " not in this report, so this gate does not claim she gave up",
+  });
+}
+
 export function seedStillInHandCheck(reports) {
   const id = "a_day_that_ends_with_seed_in_hand_and_ground_ready";
   if (reports === null) return Object.freeze({ id, status: "not_measured", reading: "no day_report", detail: "no report to ask" });

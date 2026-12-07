@@ -17,6 +17,7 @@ import {
   readDayReports,
   readToolLoop,
   seedStillInHandCheck,
+  boughtAndStillRanOutCheck,
   spreadRefusalCheck,
 } from "./check-live-run-tool-loop.mjs";
 
@@ -453,4 +454,40 @@ test("one refusal spread over several plans is named, and a single plan grinding
   assert.equal(spreadRefusalCheck(onePlan).status, "passed", "one plan carrying them all is the per-plan check's job");
   assert.equal(spreadRefusalCheck(short).status, "passed", "under the ceiling a reader may still call it trying a few ways");
   assert.equal(spreadRefusalCheck(null).status, "not_measured");
+});
+
+/**
+ * The pair this gate reads is "the bag was filled" and "it was empty with prepared ground left". The real member is
+ * `multiplayer-loop-91105daa` day 1: 39/60, `bought=24`, `left=0`, `tilled_not_sown:18`.
+ */
+const boughtAndRanOutDay = (overrides = {}) =>
+  Object.freeze({
+    dayOf: 1,
+    accepted: false,
+    unsown: 18,
+    window: Object.freeze({ sown: 39, declared: 60 }),
+    seedLedgersBought: 1,
+    seedLedgersLeftHeld: 0,
+    seedLedgersLeftZero: 1,
+    ...overrides,
+  });
+
+test("a day that filled the bag and still ran dry with ground left is named with its own numbers", () => {
+  const reading = boughtAndStillRanOutCheck([boughtAndRanOutDay()]);
+  assert.equal(reading.status, "failed");
+  assert.match(reading.reading, /day 1 · 1 ledger\(s\) filled · left 0 · unsown 18 · window 39\/60/u);
+});
+
+test("a day that still holds seed is the seed-in-hand gate's finding, not this one", () => {
+  const reading = boughtAndStillRanOutCheck([boughtAndRanOutDay({ seedLedgersLeftHeld: 4 })]);
+  assert.equal(reading.status, "not_measured");
+});
+
+test("a day that never bought belongs to the zero-purchase gate", () => {
+  const reading = boughtAndStillRanOutCheck([boughtAndRanOutDay({ seedLedgersBought: 0 })]);
+  assert.equal(reading.status, "not_measured");
+});
+
+test("no day report at all measures nothing rather than passing", () => {
+  assert.equal(boughtAndStillRanOutCheck(null).status, "not_measured");
 });
