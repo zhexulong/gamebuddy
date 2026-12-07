@@ -889,6 +889,10 @@ export function fixtureActions(action) {
   // two calls the night's refusal is made of: `sleep` itself, and the `enter_exit` that would have walked her home. No
   // world is created here (that fixture already owns it), and nothing grants a capability these slices do not invoke.
   if (action === "sleep_outdoor") return ["sleep", "enter_exit"];
+  // Same rule as every action above: the set is the call the run invokes, and `use_bomb`'s Given is one explosive in
+  // the pack plus a blast square with nothing in it. No other capability is a prerequisite, so nothing else is
+  // published - the negative half of the runner names a non-bomb item from the same pack.
+  if (action === "use_bomb") return ["use_bomb"];
   throw new Error("invalid_native_local_fixture_action");
 }
 export function fixtureScenario(actions, action) {
@@ -909,6 +913,12 @@ export function fixtureScenario(actions, action) {
   // world-object fallback below - a world whose actor is warped to the Farm, where no furniture
   // stands at all.
   if (action === "move_placed_furniture") return "";
+  // The bomb world is its own Given: one Cherry Bomb in the pack and an actor standing beside a Farm tile whose whole
+  // blast square is empty of every other farmer, building footprint, placed object and piece of furniture. Action-keyed
+  // before every `includes()` fallback because no other scenario owns a clear square at all. `use_bomb` is
+  // `experimental`, so it is in no published surface: this Given is the world its live proof runs in, and production
+  // alone lights the fuse.
+  if (action === "use_bomb") return "native_use_bomb_v1";
   // The fishing world is its own Given: a rod that takes bait with bait in it, the morning's stamina, and the
   // actor beside water the ENGINE calls castable. Action-keyed before every `includes()` fallback because no other
   // scenario carries either half.

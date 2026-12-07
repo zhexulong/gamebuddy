@@ -744,6 +744,12 @@ export const STARDEW_EXPERIMENTAL_ACTION_RUNNERS = Object.freeze({
   // `action_without_a_live_gate`, and the route resolver refused them with `stardew_action_gate_route_absent`.
   put_item_in_fish_tank: "run-stardew-native-local-player-put-item-in-fish-tank-smoke.mjs",
   place_item_on_pedestal: "run-stardew-native-local-player-place-item-on-pedestal-smoke.mjs",
+  // `use_bomb` is registered `Experimental` in the Mod catalog (`FarmhandActionDefinitions.cs:1019-1023`), so its gate
+  // resolves here rather than from the published table: a `gate()` row requires an action the catalog already calls
+  // live_verified or published, and `check-stardew-action-promotion` refuses the descriptor by name
+  // (`gate_descriptor_not_published`) until the live run detonates one. The runner lights a real fuse and asserts
+  // `bomb_detonated` with all nine `BombBlastPolicy.Settle` keys; the descriptor row lands with the promotion commit.
+  use_bomb: "run-stardew-native-local-player-use-bomb-smoke.mjs",
   // WIA world-interruption live proofs (world-interruption-arbitration.md
   // §4.1 ② / §4.3): drive the SAME published move_to_tile action over fixtures
   // that stage a world-change mid-move, measuring that the running body loop

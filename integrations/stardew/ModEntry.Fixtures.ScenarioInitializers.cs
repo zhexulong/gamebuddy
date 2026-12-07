@@ -205,6 +205,7 @@ public sealed partial class ModEntry
         NativeLocalFixtureScenarioRow.ActorPrepared("native_building_chest_multistack_v1", static (mod, player, farm, _) => mod.InitializeNativeLocalBuildingChestMultiStackFixture(player, farm)),
         NativeLocalFixtureScenarioRow.ActorPrepared("native_withdraw_silo_hay_v1", static (mod, player, farm, _) => mod.InitializeNativeLocalWithdrawSiloHayFixture(player, farm)),
         NativeLocalFixtureScenarioRow.ActorPrepared("native_use_obelisk_v1", static (mod, player, farm, _) => mod.InstallNativeLocalUseObeliskFixture(player)),
+        NativeLocalFixtureScenarioRow.ActorPrepared("native_use_bomb_v1", static (mod, player, farm, _) => mod.InitializeNativeLocalUseBombFixture(player, farm)),
         NativeLocalFixtureScenarioRow.ActorPrepared("native_deposit_silo_hay_v1", static (mod, player, farm, _) => mod.InitializeNativeLocalDepositSiloHayFixture(player, farm)),
         NativeLocalFixtureScenarioRow.ActorPrepared("native_toggle_tool_light_v1", static (mod, player, _, _) => mod.InitializeNativeLocalToggleToolLightFixture(player)),
         NativeLocalFixtureScenarioRow.ActorPrepared("native_cut_grass_v1", static (mod, player, farm, _) => mod.InitializeNativeLocalCutGrassFixture(player, farm)),

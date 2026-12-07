@@ -276,6 +276,11 @@ public sealed record NativeLocalPlayerFixtureConfig
         // production alone casts and the engine alone books the catch - so the gate can tell a refusal to fish from
         // a fish that was caught.
         "native_fish_here_v1",
+        // The bomb gate world: one Cherry Bomb in the pack and the actor standing beside a Farm tile whose whole blast
+        // square is empty - no other farmer, no building footprint, no placed object or furniture - so the Mod's own
+        // admission has nothing to refuse. Nothing is lit here: production lights the fuse and the engine runs it out,
+        // which is the only fact `bomb_detonated` may be read from.
+        "native_use_bomb_v1",
 
     };
 

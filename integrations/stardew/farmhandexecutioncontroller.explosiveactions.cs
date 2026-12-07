@@ -329,7 +329,7 @@ internal sealed partial class ExecutionManager
     /// probe passes are inert and are not a claim about the fuse. The sprite the engine actually creates is re-read after
     /// the call, and ITS radius is the one the receipt publishes.
     /// </summary>
-    private static int BombBlastRadiusTiles(StardewValley.Object bomb) =>
+    internal static int BombBlastRadiusTiles(StardewValley.Object bomb) =>
         new TemporaryAnimatedSprite(
             bomb.ParentSheetIndex,
             animationInterval: 0f,
