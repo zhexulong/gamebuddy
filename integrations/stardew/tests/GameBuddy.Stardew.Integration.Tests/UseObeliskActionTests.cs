@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
@@ -291,13 +291,12 @@ public sealed class UseObeliskActionTests
 
     private static LocalExecutionReceipt InvokeUseObelisk(ExecutionManager manager, string requestId)
     {
-        var request = new BridgeExecutionRequest(
+        var request = WireExecutionRequest.From(
             requestId,
-            $"{requestId}_idem",
             "use_obelisk",
             new BridgeExecutionArgs { X = 30, Y = 12, ExpectedTargetId = "obelisk_0123456789abcdef" },
-            1,
-            5000);
+            idempotencyKey: $"{requestId}_idem",
+            deadlineMs: 5000);
         return manager.RequestLocalUseObelisk(request, manager);
     }
 

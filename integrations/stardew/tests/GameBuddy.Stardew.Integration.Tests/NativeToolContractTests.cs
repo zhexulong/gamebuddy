@@ -1,4 +1,4 @@
-using FluentAssertions;
+﻿using FluentAssertions;
 using GameBuddy.Stardew.Core.Models;
 using GameBuddy.Stardew.Core.Policy;
 using GameBuddy.Stardew.Handlers;
@@ -35,7 +35,8 @@ public sealed class NativeToolContractTests
         var executions = new ExecutionManager(new DummyMonitor(), () => publication);
         var handler = new ResourceToolActionHandler(executions);
 
-        var request = new BridgeExecutionRequest("req_chop_1", "idemp_chop_1", "chop_tree", new BridgeExecutionArgs { X = 5, Y = 5, Slot = 0, ExpectedTargetId = "target_1" }, 1, 5000);
+        var request = WireExecutionRequest.From(
+            "req_chop_1", "chop_tree", new BridgeExecutionArgs { X = 5, Y = 5, Slot = 0, ExpectedTargetId = "target_1" });
         var receipt = handler.Execute(request, executions);
 
         receipt.Should().NotBeNull();

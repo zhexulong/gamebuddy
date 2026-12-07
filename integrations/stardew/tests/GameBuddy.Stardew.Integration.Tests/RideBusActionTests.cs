@@ -1,4 +1,4 @@
-using System.Reflection;
+﻿using System.Reflection;
 using System.Runtime.Serialization;
 using FluentAssertions;
 using GameBuddy.Stardew.Core;
@@ -52,13 +52,12 @@ public sealed class RideBusActionTests
 
     private static (LocalExecutionReceipt Receipt, string ExecutionId) InvokeRideBus(ExecutionManager manager, string requestId)
     {
-        var request = new BridgeExecutionRequest(
+        var request = WireExecutionRequest.From(
             requestId,
-            $"{requestId}_idem",
             "ride_bus",
             new BridgeExecutionArgs(),
-            1,
-            5000);
+            idempotencyKey: $"{requestId}_idem",
+            deadlineMs: 5000);
         return (manager.RequestLocalRideBus(request, manager), request.RequestId);
     }
 

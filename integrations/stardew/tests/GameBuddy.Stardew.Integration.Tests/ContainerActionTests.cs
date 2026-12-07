@@ -1,4 +1,4 @@
-using System.Globalization;
+﻿using System.Globalization;
 using System.Reflection;
 using System.Runtime.Serialization;
 using FluentAssertions;
@@ -246,10 +246,12 @@ public sealed class ContainerActionTests
         var executions = new ExecutionManager(new DummyMonitor(), () => publication);
         var handler = new MachineAndAnimalActionHandler(executions);
 
-        var request = new BridgeExecutionRequest(
-            "req_chest_retrieve_1", "idemp_chest_retrieve_1", "chest_retrieve",
+        var request = WireExecutionRequest.From(
+            "req_chest_retrieve_1",
+            "chest_retrieve",
             new BridgeExecutionArgs { ChestId = "chest_0123456789abcdef", ExpectedQualifiedItemId = "(O)24" },
-            1, 5000);
+            idempotencyKey: "idemp_chest_retrieve_1",
+            deadlineMs: 5000);
         var receipt = handler.Execute(request, executions);
 
         receipt.Should().NotBeNull();
@@ -264,10 +266,12 @@ public sealed class ContainerActionTests
         var executions = new ExecutionManager(new DummyMonitor(), () => publication);
         var handler = new MachineAndAnimalActionHandler(executions);
 
-        var request = new BridgeExecutionRequest(
-            "req_chest_store_1", "idemp_chest_store_1", "chest_store",
+        var request = WireExecutionRequest.From(
+            "req_chest_store_1",
+            "chest_store",
             new BridgeExecutionArgs { ChestId = "chest_0123456789abcdef", ExpectedQualifiedItemId = "(O)24" },
-            1, 5000);
+            idempotencyKey: "idemp_chest_store_1",
+            deadlineMs: 5000);
         var receipt = handler.Execute(request, executions);
 
         receipt.Should().NotBeNull();

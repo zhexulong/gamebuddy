@@ -1,4 +1,4 @@
-using System.Reflection;
+﻿using System.Reflection;
 using System.Runtime.Serialization;
 using FluentAssertions;
 using GameBuddy.Stardew.Core;
@@ -379,13 +379,12 @@ public sealed class ApproachClassificationTests
         public LocalExecutionReceipt RequestBus()
         {
             ExecutionManager executions = this.Manager("ride_bus");
-            var request = new BridgeExecutionRequest(
+            var request = WireExecutionRequest.From(
                 "req_ride_bus",
-                "idem_ride_bus",
                 "ride_bus",
                 new BridgeExecutionArgs(),
-                1,
-                DateTimeOffset.UtcNow.ToUnixTimeMilliseconds() + 30_000);
+                idempotencyKey: "idem_ride_bus",
+                deadlineMs: DateTimeOffset.UtcNow.ToUnixTimeMilliseconds() + 30_000);
             return executions.RequestLocalRideBus(request, executions);
         }
 

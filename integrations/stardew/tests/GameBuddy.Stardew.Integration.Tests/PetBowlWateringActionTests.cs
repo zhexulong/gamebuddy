@@ -1,4 +1,4 @@
-using System.Reflection;
+﻿using System.Reflection;
 using FluentAssertions;
 using GameBuddy.Stardew.Core.Models;
 using GameBuddy.Stardew.Core.Policy;
@@ -52,10 +52,12 @@ public sealed class PetBowlWateringActionTests
         var executions = new ExecutionManager(new DummyMonitor(), () => publication);
         var handler = new MachineAndAnimalActionHandler(executions);
 
-        var request = new BridgeExecutionRequest(
-            "req_water_pet_bowl_1", "idemp_water_pet_bowl_1", "water_pet_bowl",
+        var request = WireExecutionRequest.From(
+            "req_water_pet_bowl_1",
+            "water_pet_bowl",
             new BridgeExecutionArgs { X = 53, Y = 9, ExpectedTargetId = "pet_bowl_0123456789abcdef" },
-            1, 5000);
+            idempotencyKey: "idemp_water_pet_bowl_1",
+            deadlineMs: 5000);
         var receipt = handler.Execute(request, executions);
 
         receipt.Should().NotBeNull();

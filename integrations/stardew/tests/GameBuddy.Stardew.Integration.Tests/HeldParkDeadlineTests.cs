@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Reflection;
@@ -173,13 +173,13 @@ public sealed class HeldParkDeadlineTests
             DateTimeOffset.UtcNow.ToUnixTimeMilliseconds(),
             scope,
             "execution_request",
-            new BridgeExecutionRequest(
+            WireExecutionRequest.From(
                 $"req_{suffix}",
-                $"idemp_{suffix}",
                 "move_to_tile",
                 new BridgeExecutionArgs { X = 5, Y = 6 },
-                executions.Revision,
-                DateTimeOffset.UtcNow.ToUnixTimeMilliseconds() + 30_000));
+                idempotencyKey: $"idemp_{suffix}",
+                expectedRevision: executions.Revision,
+                deadlineMs: DateTimeOffset.UtcNow.ToUnixTimeMilliseconds() + 30_000));
         return new ParkedHold(executions, session, handler, actor, request);
     }
 

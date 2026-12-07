@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.Linq;
 using FluentAssertions;
@@ -72,10 +72,12 @@ public sealed class StumpActionTests
         var executions = new ExecutionManager(new DummyMonitor(), () => publication);
         var handler = new ResourceToolActionHandler(executions);
 
-        var request = new BridgeExecutionRequest(
-            "req_stump_1", "idemp_stump_1", TreeAction,
+        var request = WireExecutionRequest.From(
+            "req_stump_1",
+            TreeAction,
             new BridgeExecutionArgs { X = 5, Y = 5, Slot = 0, ExpectedTargetId = "stump_target_1" },
-            1, 5000);
+            idempotencyKey: "idemp_stump_1",
+            deadlineMs: 5000);
         var receipt = handler.Execute(request, executions);
 
         receipt.Should().NotBeNull();

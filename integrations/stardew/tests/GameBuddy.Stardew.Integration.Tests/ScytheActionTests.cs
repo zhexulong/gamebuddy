@@ -1,4 +1,4 @@
-using FluentAssertions;
+﻿using FluentAssertions;
 using GameBuddy.Stardew.Core.Models;
 using GameBuddy.Stardew.Core.Policy;
 using GameBuddy.Stardew.Core.Routing;
@@ -70,10 +70,12 @@ public sealed class ScytheActionTests
         var executions = new ExecutionManager(new DummyMonitor(), () => publication);
         var handler = new ResourceToolActionHandler(executions);
 
-        var request = new BridgeExecutionRequest(
-            "req_weeds_1", "idemp_weeds_1", "cut_weeds",
+        var request = WireExecutionRequest.From(
+            "req_weeds_1",
+            "cut_weeds",
             new BridgeExecutionArgs { X = 5, Y = 5, Slot = 0, ExpectedTargetId = "weed_target_1" },
-            1, 5000);
+            idempotencyKey: "idemp_weeds_1",
+            deadlineMs: 5000);
         var receipt = handler.Execute(request, executions);
 
         receipt.Should().NotBeNull();
@@ -88,10 +90,12 @@ public sealed class ScytheActionTests
         var executions = new ExecutionManager(new DummyMonitor(), () => publication);
         var handler = new FarmingActionHandler(executions);
 
-        var request = new BridgeExecutionRequest(
-            "req_scythe_1", "idemp_scythe_1", "harvest_crop",
+        var request = WireExecutionRequest.From(
+            "req_scythe_1",
+            "harvest_crop",
             new BridgeExecutionArgs { X = 5, Y = 5, ExpectedTargetId = "scythe_target_1" },
-            1, 5000);
+            idempotencyKey: "idemp_scythe_1",
+            deadlineMs: 5000);
         var receipt = handler.Execute(request, executions);
 
         receipt.Should().NotBeNull();

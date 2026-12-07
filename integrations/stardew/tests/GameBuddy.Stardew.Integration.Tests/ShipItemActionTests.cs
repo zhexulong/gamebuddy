@@ -1,4 +1,4 @@
-using System.Reflection;
+﻿using System.Reflection;
 using FluentAssertions;
 using GameBuddy.Stardew.Core.Models;
 using GameBuddy.Stardew.Core.Policy;
@@ -78,10 +78,12 @@ public sealed class ShipItemActionTests
         var executions = new ExecutionManager(new DummyMonitor(), () => publication);
         var handler = new MachineAndAnimalActionHandler(executions);
 
-        var request = new BridgeExecutionRequest(
-            "req_ship_item_1", "idemp_ship_item_1", "ship_item",
-            new BridgeExecutionArgs { X = 71, Y = 14, Slot = 2, ExpectedQualifiedItemId = "(O)24", ExpectedTargetId = "shipping_bin_0123456789abcdef" },
-            1, 5000);
+        var request = WireExecutionRequest.From(
+            "req_ship_item_1",
+            "ship_item",
+            new BridgeExecutionArgs { X = 71, Y = 14, ExpectedQualifiedItemId = "(O)24", ExpectedTargetId = "shipping_bin_0123456789abcdef" },
+            idempotencyKey: "idemp_ship_item_1",
+            deadlineMs: 5000);
         var receipt = handler.Execute(request, executions);
 
         receipt.Should().NotBeNull();

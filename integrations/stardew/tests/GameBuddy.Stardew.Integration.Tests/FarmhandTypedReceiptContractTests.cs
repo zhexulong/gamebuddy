@@ -1,4 +1,4 @@
-using FluentAssertions;
+﻿using FluentAssertions;
 using GameBuddy.Stardew.Core.Models;
 using GameBuddy.Stardew.Handlers;
 using GameBuddy.Stardew.Core.Policy;
@@ -26,7 +26,12 @@ public sealed class FarmhandTypedReceiptContractTests
         router.Register(registration, new MachineAndAnimalActionHandler(executions));
 
         bool routed = router.TryRoute(
-            new BridgeExecutionRequest("typed_request_router", "typed_idempotency_router", "machine_inspect", new BridgeExecutionArgs { X = 1, Y = 1, ExpectedTargetId = "machine_target_contract" }, 0, DateTimeOffset.UtcNow.ToUnixTimeMilliseconds() + 30_000),
+            WireExecutionRequest.From(
+                "typed_request_router",
+                "machine_inspect",
+                new BridgeExecutionArgs { X = 1, Y = 1, ExpectedTargetId = "machine_target_contract" },
+                idempotencyKey: "typed_idempotency_router",
+                expectedRevision: 0),
             executions,
             out LocalExecutionReceipt receipt,
             out string reasonCode);

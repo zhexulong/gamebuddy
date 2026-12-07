@@ -1,4 +1,4 @@
-using FluentAssertions;
+﻿using FluentAssertions;
 using GameBuddy.Stardew.Core.Models;
 using GameBuddy.Stardew.Core.Policy;
 using GameBuddy.Stardew.Core.Routing;
@@ -75,10 +75,12 @@ public sealed class CraftItemActionTests
         var executions = new ExecutionManager(new DummyMonitor(), () => publication);
         var handler = new MachineAndAnimalActionHandler(executions);
 
-        var request = new BridgeExecutionRequest(
-            "req_craft_item_1", "idemp_craft_item_1", "craft_item",
+        var request = WireExecutionRequest.From(
+            "req_craft_item_1",
+            "craft_item",
             new BridgeExecutionArgs { ExpectedTargetId = "Torch" },
-            1, 5000);
+            idempotencyKey: "idemp_craft_item_1",
+            deadlineMs: 5000);
         var receipt = handler.Execute(request, executions);
 
         receipt.Should().NotBeNull();

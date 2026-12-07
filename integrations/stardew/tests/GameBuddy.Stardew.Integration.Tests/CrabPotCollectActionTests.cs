@@ -1,4 +1,4 @@
-using FluentAssertions;
+﻿using FluentAssertions;
 using GameBuddy.Stardew.Core.Models;
 using GameBuddy.Stardew.Core.Policy;
 using GameBuddy.Stardew.Core.Routing;
@@ -68,10 +68,12 @@ public sealed class CrabPotCollectActionTests
         var executions = new ExecutionManager(new DummyMonitor(), () => publication);
         var handler = new MachineAndAnimalActionHandler(executions);
 
-        var request = new BridgeExecutionRequest(
-            "req_crab_pot_collect_1", "idemp_crab_pot_collect_1", "collect_crab_pot_output",
+        var request = WireExecutionRequest.From(
+            "req_crab_pot_collect_1",
+            "collect_crab_pot_output",
             new BridgeExecutionArgs { X = 12, Y = 9, ExpectedTargetId = "collect_crab_pot_0123456789abcdef" },
-            1, 5000);
+            idempotencyKey: "idemp_crab_pot_collect_1",
+            deadlineMs: 5000);
         var receipt = handler.Execute(request, executions);
 
         receipt.Should().NotBeNull();
@@ -86,10 +88,12 @@ public sealed class CrabPotCollectActionTests
         var executions = new ExecutionManager(new DummyMonitor(), () => publication);
         var handler = new MachineAndAnimalActionHandler(executions);
 
-        var request = new BridgeExecutionRequest(
-            "req_crab_pot_collect_replay", "idemp_crab_pot_collect_replay", "collect_crab_pot_output",
+        var request = WireExecutionRequest.From(
+            "req_crab_pot_collect_replay",
+            "collect_crab_pot_output",
             new BridgeExecutionArgs { X = 12, Y = 9, ExpectedTargetId = "collect_crab_pot_0123456789abcdef" },
-            1, 5000);
+            idempotencyKey: "idemp_crab_pot_collect_replay",
+            deadlineMs: 5000);
         var first = handler.Execute(request, executions);
         var second = handler.Execute(request, executions);
 

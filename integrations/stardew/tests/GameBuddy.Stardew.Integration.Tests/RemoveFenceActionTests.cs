@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.Reflection;
 using System.Runtime.Serialization;
@@ -597,13 +597,13 @@ public sealed class RemoveFenceActionTests
         internal LocalExecutionReceipt DispatchThroughTheResourceToolHandler(int x, int y)
         {
             ExecutionManager executions = this.Manager();
-            var request = new BridgeExecutionRequest(
+            var request = WireExecutionRequest.From(
                 $"req_fence_handler_{x}_{y}",
-                $"idem_fence_handler_{x}_{y}",
                 ActionId,
                 new BridgeExecutionArgs { X = x, Y = y, Slot = Game1.player.CurrentToolIndex, ExpectedTargetId = this.TargetIdAt(x, y) },
-                executions.Revision,
-                DateTimeOffset.UtcNow.ToUnixTimeMilliseconds() + 30_000);
+                idempotencyKey: $"idem_fence_handler_{x}_{y}",
+                expectedRevision: executions.Revision,
+                deadlineMs: DateTimeOffset.UtcNow.ToUnixTimeMilliseconds() + 30_000);
             return new ResourceToolActionHandler(executions).Execute(request, executions);
         }
 

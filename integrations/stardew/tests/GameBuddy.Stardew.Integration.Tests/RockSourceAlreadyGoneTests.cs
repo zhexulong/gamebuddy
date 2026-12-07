@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.Linq;
 using FluentAssertions;
@@ -141,12 +141,11 @@ public sealed class RockSourceAlreadyGoneTests
     /// <summary>The request as the plan compiler emits it, through the handler the production router dispatches to.</summary>
     private static LocalExecutionReceipt Break(ExecutionManager manager, string requestId, int x, int y, string targetId) =>
         new ResourceToolActionHandler(manager).Execute(
-            new BridgeExecutionRequest(
+            WireExecutionRequest.From(
                 requestId,
-                $"{requestId}_idem",
                 "break_rock",
                 new BridgeExecutionArgs { X = x, Y = y, Slot = 0, ExpectedTargetId = targetId },
-                1,
-                DateTimeOffset.UtcNow.AddSeconds(30).ToUnixTimeMilliseconds()),
+                idempotencyKey: $"{requestId}_idem",
+                deadlineMs: DateTimeOffset.UtcNow.AddSeconds(30).ToUnixTimeMilliseconds()),
             manager);
 }

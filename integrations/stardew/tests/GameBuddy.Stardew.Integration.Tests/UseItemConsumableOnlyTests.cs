@@ -45,8 +45,7 @@ public sealed class UseItemConsumableOnlyTests
         var executions = new ExecutionManager(new DummyMonitor(), () => publication);
         var handler = new MachineAndAnimalActionHandler(executions);
 
-        var request = new BridgeExecutionRequest("req_use_1", "idemp_use_1", "use_item",
-            new BridgeExecutionArgs { Slot = 0, ExpectedQualifiedItemId = "(O)216" }, 1, 5000);
+        var request = WireExecutionRequest.From("req_use_1", "use_item", new BridgeExecutionArgs { Slot = 0, ExpectedQualifiedItemId = "(O)216" });
         var receipt = handler.Execute(request, executions);
 
         receipt.Should().NotBeNull();

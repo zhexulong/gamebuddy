@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using FluentAssertions;
 using GameBuddy.Stardew.Core.Abstractions;
@@ -105,13 +105,12 @@ public sealed class ReturnedReceiptIdentityTests
 
         var handler = new MachineAndAnimalActionHandler(executions);
         LocalExecutionReceipt returned = handler.Execute(
-            new BridgeExecutionRequest(
+            WireExecutionRequest.From(
                 requestId,
-                $"imp_{requestId}",
                 "pet_animal",
                 new BridgeExecutionArgs { X = (int)pet.Tile.X, Y = (int)pet.Tile.Y, ExpectedTargetId = world.PetTargetId(pet) },
-                1,
-                DateTimeOffset.UtcNow.ToUnixTimeMilliseconds() + 30_000),
+                idempotencyKey: $"imp_{requestId}",
+                deadlineMs: DateTimeOffset.UtcNow.ToUnixTimeMilliseconds() + 30_000),
             executions);
 
         returned.State.Should().Be(

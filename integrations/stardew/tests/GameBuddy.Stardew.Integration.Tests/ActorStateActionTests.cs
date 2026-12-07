@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
@@ -490,22 +490,28 @@ public sealed class ActorStateActionTests
         MovementActionHandler movement = new(executions);
 
         LocalExecutionReceipt equip = resourceTools.Execute(
-            new BridgeExecutionRequest(
-                "req_equip_wearable_1", "idemp_equip_wearable_1", "equip_wearable",
+            WireExecutionRequest.From(
+                "req_equip_wearable_1",
+                "equip_wearable",
                 new BridgeExecutionArgs { Slot = 5, ExpectedQualifiedItemId = "(H)0", ExpectedTargetId = "wearable_hat_0123456789abcdef" },
-                1, 5000),
+                idempotencyKey: "idemp_equip_wearable_1",
+                deadlineMs: 5000),
             executions);
         LocalExecutionReceipt unequip = resourceTools.Execute(
-            new BridgeExecutionRequest(
-                "req_unequip_wearable_1", "idemp_unequip_wearable_1", "unequip_wearable",
+            WireExecutionRequest.From(
+                "req_unequip_wearable_1",
+                "unequip_wearable",
                 new BridgeExecutionArgs { Slot = 6, ExpectedTargetId = "wearable_hat_0123456789abcdef" },
-                1, 5000),
+                idempotencyKey: "idemp_unequip_wearable_1",
+                deadlineMs: 5000),
             executions);
         LocalExecutionReceipt dismount = movement.Execute(
-            new BridgeExecutionRequest(
-                "req_dismount_transport_1", "idemp_dismount_transport_1", "dismount_transport",
+            WireExecutionRequest.From(
+                "req_dismount_transport_1",
+                "dismount_transport",
                 new BridgeExecutionArgs(),
-                1, 5000),
+                idempotencyKey: "idemp_dismount_transport_1",
+                deadlineMs: 5000),
             executions);
 
         // The scope-bound actor proof precedes every world read, so a world-less probe is refused

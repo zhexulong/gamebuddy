@@ -1,4 +1,4 @@
-using FluentAssertions;
+﻿using FluentAssertions;
 using GameBuddy.Stardew.Core.Models;
 using GameBuddy.Stardew.Core.Policy;
 using GameBuddy.Stardew.Core.Routing;
@@ -46,10 +46,12 @@ public sealed class SaplingPlantTests
         var executions = new ExecutionManager(new DummyMonitor(), () => publication);
         var handler = new FarmingActionHandler(executions);
 
-        var request = new BridgeExecutionRequest(
-            "req_sapling_1", "idemp_sapling_1", "plant_sapling",
+        var request = WireExecutionRequest.From(
+            "req_sapling_1",
+            "plant_sapling",
             new BridgeExecutionArgs { X = 5, Y = 5, Slot = 2, ExpectedQualifiedItemId = "(O)309", ExpectedTargetId = "sapling_target_1" },
-            1, 5000);
+            idempotencyKey: "idemp_sapling_1",
+            deadlineMs: 5000);
         var receipt = handler.Execute(request, executions);
 
         receipt.Should().NotBeNull();

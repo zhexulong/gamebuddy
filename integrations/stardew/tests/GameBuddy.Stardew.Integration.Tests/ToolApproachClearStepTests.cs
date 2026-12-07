@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.Reflection;
 using FluentAssertions;
@@ -144,13 +144,12 @@ public sealed class ToolApproachClearStepTests
     /// </summary>
     private static LocalExecutionReceipt Request(ExecutionManager manager, string requestId, string action, int x, int y, string expectedTargetId)
     {
-        var request = new BridgeExecutionRequest(
+        var request = WireExecutionRequest.From(
             requestId,
-            $"{requestId}_idem",
             action,
             new BridgeExecutionArgs { X = x, Y = y, Slot = 0, ExpectedTargetId = expectedTargetId },
-            1,
-            DateTimeOffset.UtcNow.AddSeconds(30).ToUnixTimeMilliseconds());
+            idempotencyKey: $"{requestId}_idem",
+            deadlineMs: DateTimeOffset.UtcNow.AddSeconds(30).ToUnixTimeMilliseconds());
         IFarmhandActionHandler handler = new ResourceToolActionHandler(manager);
         return handler.Execute(request, manager);
     }

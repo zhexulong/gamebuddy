@@ -1,4 +1,4 @@
-using FluentAssertions;
+﻿using FluentAssertions;
 using GameBuddy.Stardew.Core.Abstractions;
 using GameBuddy.Stardew.Core.Models;
 using GameBuddy.Stardew.Core.Policy;
@@ -312,23 +312,17 @@ public sealed class FarmhandExecutionJournalTests
             "hello",
             new BridgeHello(token)), out _, out string authenticationReason).Should().BeTrue(authenticationReason);
 
-        var changedRequest = new BridgeEnvelope<BridgeExecutionRequest>(
-            BridgeProtocol.Version,
-            "execute-tuple",
-            "execute-tuple",
-            DateTimeOffset.UtcNow.ToUnixTimeMilliseconds(),
+        var changedRequest = WireExecutionRequest.Envelope(
             scope,
-            "execution_request",
-            new BridgeExecutionRequest(
-                admission.RequestId,
-                admission.IdempotencyKey,
-                admission.ActionId,
-                new BridgeExecutionArgs
-                {
-                    Destination = new BridgeNavigationDestinationSelector("label", "Farm", null),
-                },
-                admission.ExpectedRevision,
-                admission.DeadlineMs));
+            admission.RequestId,
+            admission.ActionId,
+            new BridgeExecutionArgs
+            {
+                Destination = new BridgeNavigationDestinationSelector("label", "Farm", null),
+            },
+            admission.IdempotencyKey,
+            admission.ExpectedRevision,
+            admission.DeadlineMs);
 
         session.TryExecute(1, changedRequest, out BridgeEnvelope<BridgeReceipt>? response, out string reasonCode).Should().BeFalse();
         reasonCode.Should().Be("durable_execution_tuple_mismatch");
@@ -422,16 +416,16 @@ public sealed class FarmhandExecutionJournalTests
             executionJournal: new FarmhandExecutionJournal(persistence),
             executionScope: scope);
         long deadlineMs = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds() + 30_000;
-        var request = new BridgeExecutionRequest(
+        var request = WireExecutionRequest.From(
             "request-terminal-write",
-            "idempotency-terminal-write",
             "navigate_to_destination",
             new BridgeExecutionArgs
             {
                 Destination = new BridgeNavigationDestinationSelector("label", "Mine", null),
             },
-            ExpectedRevision: 0,
-            DeadlineMs: deadlineMs);
+            idempotencyKey: "idempotency-terminal-write",
+            expectedRevision: 0,
+            deadlineMs: deadlineMs);
 
         manager.TryAdmitNavigation(request, "execution-terminal-write", out string admissionReason)
             .Should().BeTrue(admissionReason);
@@ -481,16 +475,16 @@ public sealed class FarmhandExecutionJournalTests
             () => publication,
             executionJournal: new FarmhandExecutionJournal(persistence),
             executionScope: CreateScope("quarantine"));
-        var request = new BridgeExecutionRequest(
+        var request = WireExecutionRequest.From(
             "request-quarantine",
-            "idempotency-quarantine",
             "navigate_to_destination",
             new BridgeExecutionArgs
             {
                 Destination = new BridgeNavigationDestinationSelector("label", "Mine", null),
             },
-            ExpectedRevision: 42,
-            DeadlineMs: DateTimeOffset.UtcNow.ToUnixTimeMilliseconds() + 60_000);
+            idempotencyKey: "idempotency-quarantine",
+            expectedRevision: 42,
+            deadlineMs: DateTimeOffset.UtcNow.ToUnixTimeMilliseconds() + 60_000);
 
         manager.TryAdmitNavigation(request, "execution-first", out string firstReason).Should().BeFalse();
         firstReason.Should().Be("execution_receipt_persistence_failed:persistence_write_failed");

@@ -1,4 +1,4 @@
-using System.Reflection;
+﻿using System.Reflection;
 using FluentAssertions;
 using GameBuddy.Stardew.Core.Models;
 using GameBuddy.Stardew.Core.Policy;
@@ -131,10 +131,12 @@ public sealed class CookRecipeActionTests
         var executions = new ExecutionManager(new DummyMonitor(), () => publication);
         var handler = new MachineAndAnimalActionHandler(executions);
 
-        var request = new BridgeExecutionRequest(
-            "req_cook_recipe_1", "idemp_cook_recipe_1", "cook_recipe",
+        var request = WireExecutionRequest.From(
+            "req_cook_recipe_1",
+            "cook_recipe",
             new BridgeExecutionArgs { ExpectedTargetId = "Fried_Egg" },
-            1, 5000);
+            idempotencyKey: "idemp_cook_recipe_1",
+            deadlineMs: 5000);
         var receipt = handler.Execute(request, executions);
 
         receipt.Should().NotBeNull();
@@ -149,10 +151,12 @@ public sealed class CookRecipeActionTests
         var executions = new ExecutionManager(new DummyMonitor(), () => publication);
         var handler = new MachineAndAnimalActionHandler(executions);
 
-        var request = new BridgeExecutionRequest(
-            "req_cook_recipe_replay", "idemp_cook_recipe_replay", "cook_recipe",
+        var request = WireExecutionRequest.From(
+            "req_cook_recipe_replay",
+            "cook_recipe",
             new BridgeExecutionArgs { ExpectedTargetId = "Fried_Egg" },
-            1, 5000);
+            idempotencyKey: "idemp_cook_recipe_replay",
+            deadlineMs: 5000);
         var first = handler.Execute(request, executions);
         var second = handler.Execute(request, executions);
 

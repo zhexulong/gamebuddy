@@ -46,8 +46,10 @@ public sealed class AnimalProductSingleToolTests
         var executions = new ExecutionManager(new DummyMonitor(), () => publication);
         var handler = new MachineAndAnimalActionHandler(executions);
 
-        var request = new BridgeExecutionRequest("req_animal_prod_1", "idemp_animal_prod_1", "collect_animal_product",
-            new BridgeExecutionArgs { X = 5, Y = 5, Slot = 0, ExpectedQualifiedItemId = "(O)184", ExpectedTargetId = "target_1" }, 1, 5000);
+        var request = WireExecutionRequest.From(
+            "req_animal_prod_1",
+            "collect_animal_product",
+            new BridgeExecutionArgs { X = 5, Y = 5, Slot = 0, ExpectedTargetId = "target_1" });
         var receipt = handler.Execute(request, executions);
 
         receipt.Should().NotBeNull();

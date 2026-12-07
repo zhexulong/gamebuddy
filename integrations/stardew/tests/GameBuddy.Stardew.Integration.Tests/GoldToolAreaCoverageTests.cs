@@ -117,12 +117,18 @@ public sealed class GoldToolAreaCoverageTests
         LocalExecutionReceipt receipt;
         using (ToolSwingProcessScope.Create())
         {
-            receipt = world.NewExecutionManager("till_soil").RequestLocalTillSoil(
+            ExecutionManager executions = world.NewExecutionManager("till_soil");
+            LocalExecutionReceipt accepted = executions.RequestLocalTillSoil(
                 "req_gold_hoe",
                 TargetX,
                 TargetY,
                 charge: 3,
                 requestedDeadlineMs: DateTimeOffset.UtcNow.ToUnixTimeMilliseconds() + 30_000);
+            accepted.State.Should().Be(
+                ExecutionState.Accepted,
+                $"a charged use is a swing the engine plays, so the call that asks for it answers `accepted` - got {accepted.State}/{accepted.ReasonCode}: {accepted.Evidence}");
+            EngineSwingPump.UntilSettled(executions, "req_gold_hoe");
+            executions.TryGetReceipt("req_gold_hoe", out receipt).Should().BeTrue("the swing owes a terminal once it has landed");
         }
 
         receipt.State.Should().Be(ExecutionState.Succeeded, receipt.Evidence);

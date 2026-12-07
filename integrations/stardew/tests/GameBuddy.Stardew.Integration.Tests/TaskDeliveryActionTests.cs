@@ -1,4 +1,4 @@
-using System.Reflection;
+﻿using System.Reflection;
 using FluentAssertions;
 using GameBuddy.Stardew.Core.Models;
 using GameBuddy.Stardew.Core.Policy;
@@ -67,8 +67,12 @@ public sealed class TaskDeliveryActionTests
         var executions = new ExecutionManager(new DummyMonitor(), () => publication);
         var handler = new MachineAndAnimalActionHandler(executions);
 
-        var request = new BridgeExecutionRequest("req_task_delivery_1", "idemp_task_delivery_1", "interact_npc_with_item",
-            new BridgeExecutionArgs { X = 8, Y = 4, Slot = 2, ExpectedQualifiedItemId = "(O)190", ExpectedTargetId = "npc_relationship_01" }, 1, 5000);
+        var request = WireExecutionRequest.From(
+            "req_task_delivery_1",
+            "interact_npc_with_item",
+            new BridgeExecutionArgs { X = 8, Y = 4, Slot = 2, ExpectedQualifiedItemId = "(O)190", ExpectedTargetId = "npc_relationship_01" },
+            idempotencyKey: "idemp_task_delivery_1",
+            deadlineMs: 5000);
         var receipt = handler.Execute(request, executions);
 
         receipt.Should().NotBeNull();

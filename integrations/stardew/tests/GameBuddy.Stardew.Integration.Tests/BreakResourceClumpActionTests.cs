@@ -1,4 +1,4 @@
-using System.Reflection;
+﻿using System.Reflection;
 using System.Text.RegularExpressions;
 using FluentAssertions;
 using GameBuddy.Stardew.Core.Models;
@@ -47,10 +47,12 @@ public sealed class BreakResourceClumpActionTests
         var executions = new ExecutionManager(new DummyMonitor(), () => publication);
         var handler = new ResourceToolActionHandler(executions);
 
-        var request = new BridgeExecutionRequest(
-            "req_clump_1", "idemp_clump_1", "break_resource_clump",
+        var request = WireExecutionRequest.From(
+            "req_clump_1",
+            "break_resource_clump",
             new BridgeExecutionArgs { X = 5, Y = 5, ExpectedTargetId = "debris_target_1" },
-            1, 5000);
+            idempotencyKey: "idemp_clump_1",
+            deadlineMs: 5000);
         LocalExecutionReceipt receipt = handler.Execute(request, executions);
 
         // A missing arm answers `unsupported_action`, which is the registration defect this asserts against; the
