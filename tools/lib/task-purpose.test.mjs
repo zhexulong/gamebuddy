@@ -1192,9 +1192,22 @@ test("mine_ladder_to_depth: the level's own exit ladder is a proven fact, so the
   const wrongOrder = judgeTaskPurpose("mine_ladder_to_depth", [LEFT_BY_LADDER, ENTERED_MINE]);
   assert.equal(wrongOrder.state, "not_achieved", "leaving before entering is not the order the world saw");
 
-  const left = judgeTaskPurpose("mine_ladder_to_depth", [ENTERED_MINE, LEFT_BY_LADDER]);
-  assert.equal(left.state, "achieved", "entering a level and then leaving by its own ladder is the purpose");
+  const left = judgeTaskPurpose("mine_ladder_to_depth", [ENTERED_MINE, BROKE_ROCK, LEFT_BY_LADDER], [{ mineLevel: 2 }]);
+  assert.equal(left.state, "achieved", "a floor below the entrance, worked, and left by its own ladder is the purpose");
   assert.match(left.purpose ?? "", /worked deeper/);
+
+  // THE FALSE GREEN THIS CRITERION USED TO PASS. MEASURED `multiplayer-loop-a998908a` day 3: `enter_mine` then
+  // `use_mine_ladder` - whose postcondition is `mine_left`, the way UP - with no rock broken and a deepest floor of 1, and
+  // the day was recorded `achieved` while the sentence she had read asked her to go deeper and bring ore back.
+  const roundTripOnly = judgeTaskPurpose("mine_ladder_to_depth", [ENTERED_MINE, LEFT_BY_LADDER]);
+  assert.equal(roundTripOnly.state, "not_achieved", "entering and leaving is a round trip, not a level worked");
+
+  const brokenNothing = judgeTaskPurpose("mine_ladder_to_depth", [ENTERED_MINE, BROKE_ROCK, LEFT_BY_LADDER], [{ mineLevel: 1 }]);
+  assert.equal(brokenNothing.state, "not_achieved", "the entrance floor is not deeper than the entrance");
+  assert.match(String(brokenNothing.detail), /deepest floor this day reached was 1/u, "the reading names the floor it saw");
+
+  const noFloorNamed = judgeTaskPurpose("mine_ladder_to_depth", [ENTERED_MINE, BROKE_ROCK, LEFT_BY_LADDER], []);
+  assert.equal(noFloorNamed.state, "unproven", "no snapshot named a floor, so this record cannot decide the day");
 });
 
 /**

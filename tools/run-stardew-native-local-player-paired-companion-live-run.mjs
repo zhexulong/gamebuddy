@@ -2779,6 +2779,10 @@ export async function runPairedLiveRun({
                   }),
                 )
               : null,
+            // WHICH FLOOR SHE WAS ON, because a criterion may be about a number the snapshot carries rather than one a
+            // receipt names. MEASURED `multiplayer-loop-a998908a` day 3: the ladder was taken at floor 1 and the day was
+            // still recorded `achieved`, since nothing in the judgement could see how deep she had been.
+            mineLevel: typeof reading?.mineLevel === "number" ? reading.mineLevel : null,
           }),
         );
         if (observations.length > 8) observations.shift();

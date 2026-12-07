@@ -95,8 +95,8 @@ const anyOf = (...actionIds) => Object.freeze({ anyOf: Object.freeze(actionIds) 
  * unordered criterion takes its steps in whatever order the farm allowed, still from distinct receipts, and carries no
  * `because`: a row that declares both has not decided which it is.
  */
-const criterion = (purpose, steps, { ordered = true, because } = {}) =>
-  Object.freeze({ purpose, steps: Object.freeze(steps), ordered, because });
+const criterion = (purpose, steps, { ordered = true, because, snapshot } = {}) =>
+  Object.freeze({ purpose, steps: Object.freeze(steps), ordered, because, ...(snapshot === undefined ? {} : { snapshot }) });
 
 /**
  * What a task's reason rests on, one fact at a time.
@@ -914,11 +914,14 @@ export const TASK_PURPOSE_CRITERIA = Object.freeze({
   // (`from`, `question=ExitMine`, `response=Leave`, `ladder`), so the purpose is decided by two receipts in the order the
   // world saw them.
   mine_ladder_to_depth: criterion(
-    "a mine level was worked deeper and then left by its own exit ladder",
-    [step("enter_mine"), step("use_mine_ladder")],
+    "a mine level was worked deeper - down to the mine's second floor at least - something was broken there, and it was then left by its own exit ladder",
+    [step("enter_mine"), step("break_rock"), step("use_mine_ladder")],
     {
+      snapshot: { deepestMineAtLeast: 2 },
       because:
-        "`use_mine_ladder` leaves the level `enter_mine` entered - a ladder taken with no level entered is not a depth worked",
+        "`break_rock` between the two proves she worked a floor, and the snapshot's `mineLevel` proves it was below the " +
+        "entrance: `use_mine_ladder` alone is `mine_left`, the way UP (`UseMineLadderExitTests` pins that postcondition), " +
+        "so a ladder taken after entering proves a round trip and nothing more",
     },
   ),
   furnish_and_arrange: gap(
@@ -1101,6 +1104,32 @@ export function purposeReceipts(receipts) {
     unfinished: Object.freeze(unfinished),
     refused: Object.freeze(refused),
   });
+}
+
+/**
+ * What a criterion's snapshot half asks for, answered against the day's own observations.
+ *
+ * Returns `null` when the reading holds, or the sentence that says which number it wanted and what the day showed - so a
+ * failure names the floor it needed rather than leaving a reader to re-read the table.
+ *
+ * `deepestMineAtLeast` is the only declared predicate today, and it is written out by name rather than looked up in a map:
+ * a second reading gets a second predicate here, and a caller cannot ask for one nobody defined.
+ */
+function snapshotHolds(snapshot, observations) {
+  if (snapshot.deepestMineAtLeast === undefined) return null;
+  const wanted = Number(snapshot.deepestMineAtLeast);
+  const floors = (observations ?? [])
+    .map((observation) => (typeof observation?.mineLevel === "number" ? observation.mineLevel : null))
+    .filter((level) => level !== null);
+  if (floors.length === 0)
+    return {
+      unmeasured: true,
+      detail: `no snapshot this day named a mine floor, so floor ${String(wanted)} cannot be read`,
+    };
+  const deepest = Math.max(...floors);
+  return deepest >= wanted
+    ? null
+    : { detail: `the deepest floor this day reached was ${String(deepest)}, and the purpose wanted ${String(wanted)}` };
 }
 
 /** The first receipt, at or after `from`, that satisfies this step without reusing an already-consumed one. */
@@ -2159,12 +2188,38 @@ export function judgeTaskPurpose(taskId, receipts, observations = null) {
     return Object.freeze({ ...common, ...judgeClearedPieces(entry, admitted, refused) });
   }
   if (criterionSatisfied(entry, admitted)) {
+    // A STEP LIST CAN ONLY PROVE WHAT A RECEIPT NAMES, and some purposes are about a NUMBER the snapshot carries.
+    // MEASURED `multiplayer-loop-a998908a` day 3: the sentence she read was 「下矿去看看，往深处走，敲点矿石回来。」, and the
+    // two steps (`enter_mine`, `use_mine_ladder`) were satisfied by entering and taking the ladder **up** - `mine_left` -
+    // with no rock broken and a deepest floor of 1. The day was recorded `achieved` and proved none of it.
+    const held = entry.snapshot === undefined ? null : snapshotHolds(entry.snapshot, observations);
+    if (held === null) {
+      return Object.freeze({
+        ...common,
+        state: "achieved",
+        reasonCode: "task_purpose_achieved",
+        purpose: entry.purpose,
+        missingFact: null,
+      });
+    }
+    if (held.unmeasured === true) {
+      // THE STEPS HELD AND NO SNAPSHOT NAMED THE NUMBER: that is not a day that failed, it is a day the record cannot decide.
+      return Object.freeze({
+        ...common,
+        state: "unproven",
+        reasonCode: "task_purpose_evidence_without_postcondition",
+        purpose: entry.purpose,
+        missingFact: null,
+        detail: held.detail,
+      });
+    }
     return Object.freeze({
       ...common,
-      state: "achieved",
-      reasonCode: "task_purpose_achieved",
+      state: "not_achieved",
+      reasonCode: "task_purpose_not_achieved",
       purpose: entry.purpose,
       missingFact: null,
+      detail: held.detail,
     });
   }
   // A refused receipt means the evidence that would have decided this purpose exists and proved nothing about the
