@@ -36,6 +36,7 @@ import { readdirSync, readFileSync } from "node:fs";
 import path from "node:path";
 import process from "node:process";
 import { fileURLToPath } from "node:url";
+import { withoutComments } from "../../tools/lib/gate-preamble.mjs";
 
 const REPOSITORY_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../..");
 const SURFACE_PATH = "integrations/stardew/action-development/contracts/generated/action-surface.v1.json";
@@ -177,7 +178,7 @@ export function evaluateActionMinimality({ actions, inspectDispatches, clearingD
 function readTreeAtRevision(root, revision) {
   const readGit = (relPath) => execFileSync("git", ["show", `${revision}:${relPath}`], { cwd: root, encoding: "utf8" });
   const surface = JSON.parse(readGit(SURFACE_PATH));
-  const definitions = readGit(DEFINITIONS_PATH);
+  const definitions = withoutComments(readGit(DEFINITIONS_PATH));
   const filesOutput = execFileSync("git", ["ls-tree", "--name-only", revision, `${HANDLERS_DIR}/`], {
     cwd: root,
     encoding: "utf8",
@@ -185,20 +186,20 @@ function readTreeAtRevision(root, revision) {
   const handlerFiles = filesOutput
     .split(/\r?\n/u)
     .filter((file) => file.endsWith(".cs"))
-    .map((file) => ({ file, text: readGit(file) }));
+    .map((file) => ({ file, text: withoutComments(readGit(file)) }));
   return { surface, definitions, handlerFiles };
 }
 
 function readCurrentTree(root, surfaceOverridePath = null) {
   const surfacePath = surfaceOverridePath ? path.resolve(root, surfaceOverridePath) : path.join(root, SURFACE_PATH);
   const surface = JSON.parse(readFileSync(surfacePath, "utf8"));
-  const definitions = readFileSync(path.join(root, DEFINITIONS_PATH), "utf8");
+  const definitions = withoutComments(readFileSync(path.join(root, DEFINITIONS_PATH), "utf8"));
   const handlersAbs = path.join(root, HANDLERS_DIR);
   const handlerFiles = readdirSync(handlersAbs)
     .filter((name) => name.endsWith(".cs"))
     .map((name) => ({
       file: `${HANDLERS_DIR}/${name}`,
-      text: readFileSync(path.join(handlersAbs, name), "utf8"),
+      text: withoutComments(readFileSync(path.join(handlersAbs, name), "utf8")),
     }));
   return { surface, definitions, handlerFiles };
 }

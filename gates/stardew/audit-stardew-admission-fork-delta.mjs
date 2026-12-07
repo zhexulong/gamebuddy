@@ -37,6 +37,7 @@ export const gateDeclaration = {
 
 import { existsSync, readFileSync, readdirSync } from "node:fs";
 import { join } from "node:path";
+import { withoutComments } from "../../tools/lib/gate-preamble.mjs";
 
 const TRIPLE = "Game1.activeClickableMenu is not null || Game1.eventUp || !Game1.player.CanMove";
 const TRIPLE_ACTOR = "Game1.activeClickableMenu is not null || Game1.eventUp || !actor.CanMove";
@@ -108,7 +109,7 @@ function findSites(sourceRoot) {
   if (!existsSync(directory)) throw new Error(`stardew_source_root_missing:${directory}`);
   const sites = [];
   for (const file of readdirSync(directory).filter((name) => /^farmhandexecutioncontroller.*\.cs$/.test(name))) {
-    const text = readFileSync(join(directory, file), "utf8");
+    const text = withoutComments(readFileSync(join(directory, file), "utf8"));
     const lines = text.split("\n");
     for (let index = 0; index < lines.length; index += 1) {
       const line = lines[index];
@@ -131,7 +132,7 @@ function findSites(sourceRoot) {
   // the same line misses it - which under-reported this spelling as 0 until a live count disagreed.
   const split = [];
   for (const file of readdirSync(directory).filter((name) => /^farmhandexecutioncontroller.*\.cs$/.test(name))) {
-    const lines = readFileSync(join(directory, file), "utf8").split("\n");
+    const lines = withoutComments(readFileSync(join(directory, file), "utf8")).split("\n");
     for (let index = 0; index < lines.length; index += 1) {
       if (!lines[index].includes("if (Game1.activeClickableMenu is not null)")) continue;
       const near = lines.slice(index, index + 4).join("\n");

@@ -36,6 +36,7 @@ export const gateDeclaration = {
 import { existsSync, readFileSync, readdirSync, statSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { repositoryRoot } from "../../tools/lib/repository-root.mjs";
+import { withoutComments } from "../../tools/lib/gate-preamble.mjs";
 
 /**
  * Resolved from THIS FILE, not from `process.cwd()`.
@@ -54,7 +55,7 @@ const SPECS = "dialogue-web/tests";
 /** A problem-code table: a module that lists refusal codes and never calls anything. */
 const CODE_TABLE = /chat-model-route\.ts$/u;
 export function contractOperationIds(contractPath = CONTRACT) {
-  const source = readFileSync(resolve(ROOT, contractPath), "utf8");
+  const source = withoutComments(readFileSync(resolve(ROOT, contractPath), "utf8"));
   const union = /const OperationId = Type\.Union\(\[([\s\S]*?)\]\)/u.exec(source);
   if (union === null) return null;
   const ids = [...union[1].matchAll(/Type\.Literal\("([^"]+)"\)/gu)].map((match) => match[1]);
@@ -83,7 +84,7 @@ function walk(directory, out = []) {
 }
 
 function load(directory) {
-  return walk(directory).map((file) => ({ file, text: readFileSync(resolve(ROOT, file), "utf8") }));
+  return walk(directory).map((file) => ({ file, text: withoutComments(readFileSync(resolve(ROOT, file), "utf8")) }));
 }
 
 function firstMention(sources, needle, { skipCodeTables = false } = {}) {
