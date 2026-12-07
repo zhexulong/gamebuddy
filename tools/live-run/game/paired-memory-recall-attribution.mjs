@@ -235,6 +235,39 @@ export function createPiSessionLedger() {
   });
 }
 
+/**
+ * The memory ids and categories a decision row's own payload names.
+ *
+ * <p>
+ * THE SPAN AND THE DECISION ROW CARRY THE SAME LINES. A span keeps them in `entriesJson`; the decision row keeps the payload
+ * it served, which begins with `- #<id> (<category>):`. During a run only the second one is on disk - the run trace is
+ * flushed when the session ends - so a reading that required a span could only ever say `injected` with no ids while the
+ * store already held the row (measured `multiplayer-loop-3a817649`). This is the span's reading applied to the other
+ * producer's record, not a second parser.
+ * </p>
+ */
+function recallIdsOfDecision(decision) {
+  const ids = new Set();
+  const categories = new Set();
+  const text = typeof decision?.text === "string" ? decision.text : "";
+  for (const match of text.matchAll(/^- #(\d+) \(([^)]+)\):/gmu)) {
+    const id = Number.parseInt(match[1], 10);
+    if (Number.isSafeInteger(id) && id > 0) ids.add(id);
+    const category = match[2].trim();
+    if (category.length > 0) categories.add(category);
+  }
+  if (ids.size === 0) {
+    for (const match of text.matchAll(/#(\d+)/gu)) {
+      const id = Number.parseInt(match[1], 10);
+      if (Number.isSafeInteger(id) && id > 0) ids.add(id);
+    }
+  }
+  return Object.freeze({
+    ids: Object.freeze([...ids].sort((left, right) => left - right)),
+    categories: Object.freeze([...categories].sort()),
+  });
+}
+
 /** The memory ids one span carries, from the ids field and from the entries the producer kept. */
 function recallIdsOf(span) {
   const ids = new Set();
@@ -261,6 +294,82 @@ function recallIdsOf(span) {
     ids: Object.freeze([...ids].sort((left, right) => left - right)),
     categories: Object.freeze([...categories].sort()),
   });
+}
+
+/**
+ * WHAT ONE EXACT MESSAGE GOT, WITHOUT ASKING A TRANSCRIPT WHICH MESSAGE THAT WAS.
+ *
+ * <p>
+ * The per-turn attribution has to find the turn in a session record first, and a run that rebuilds its session across a night
+ * has two of them: MEASURED `multiplayer-loop-5a5a1980` recorded the reunion injection against message `c111ba9f` in the
+ * DAY-TWO session, and the probe's binder landed on an earlier record whose id carried only a `scene_cues` span - so the
+ * reading said `injected` with NO ids while the store held the very row that had been served. When the producer already names
+ * the message (a span with a mode and memory ids), the honest question is not "which record was this" but "what did this
+ * message get", and that needs no transcript at all.
+ * </p>
+ */
+export function attributeMemoryRecallForMessage({
+  messageId,
+  spans = [],
+  decisions = [],
+  tracesExamined = null,
+  gateId = null,
+} = {}) {
+  const spanRows = Array.isArray(spans) ? spans : [];
+  const decisionRows = Array.isArray(decisions) ? decisions : [];
+  const ownSpans = spanRows.filter((span) => String(span?.messageId ?? "") === String(messageId));
+  const decision = decisionRows.find((row) => String(row?.messageId ?? "") === String(messageId)) ?? null;
+  const ids = new Set();
+  const categories = new Set();
+  for (const span of ownSpans) {
+    const reading = recallIdsOf(span);
+    for (const id of reading.ids) ids.add(id);
+    for (const category of reading.categories) categories.add(category);
+  }
+  // THE DURABLE DECISION ROW IS THE SECOND PRODUCER, and during a run it is the ONLY one already on disk: the run trace is
+  // flushed when the session ends, so a probe that reads spans mid-run can see none while the store already holds the
+  // payload it wrote (measured `multiplayer-loop-3a817649`: the report's later trace walk found `reunion_greeting` on
+  // `4e09dd1d` with id 2, while the probe's own read at turn time found no span and published `injected` with no ids). The
+  // payload text carries the same `- #<id> (<category>):` lines the span's `entriesJson` would, so it is parsed by the same
+  // reading rather than a second one.
+  const decisionInjected = decision?.decision === "hint" && typeof decision.text === "string";
+  if (decisionInjected) {
+    const reading = recallIdsOfDecision(decision);
+    for (const id of reading.ids) ids.add(id);
+    for (const category of reading.categories) categories.add(category);
+  }
+  const skipReason =
+    ownSpans.map((span) => span?.skipReason).find((value) => typeof value === "string" && value.length > 0) ?? null;
+  const spanInjected = ownSpans.some((span) => {
+    const reading = recallIdsOf(span);
+    if (reading.ids.length > 0) return true;
+    const skipped = typeof span?.skipReason === "string" && span.skipReason.length > 0;
+    return !skipped && Number(span?.fragments ?? 0) > 0;
+  });
+  const injected = spanInjected || decisionInjected;
+  const anyTrace = Number.isSafeInteger(tracesExamined) ? tracesExamined > 0 : spanRows.length > 0;
+  const shape = (state, reason, witness) =>
+    Object.freeze({
+      turnSeq: null,
+      gateId,
+      prompt: null,
+      messageId: String(messageId),
+      state,
+      reason,
+      triggerKind: typeof ownSpans[0]?.mode === "string" ? ownSpans[0].mode : null,
+      memoryIds: Object.freeze([...ids].sort((left, right) => left - right)),
+      categories: Object.freeze([...categories].sort()),
+      carriedRecallBlock: witness !== "absent",
+      carriedRecallBlockWitness: witness,
+      carriedDeferredNotes: null,
+      ...(skipReason === null ? {} : { skipReason }),
+    });
+  if (injected) return shape("injected", null, spanInjected ? "producer_span" : "decision_row");
+  if (skipReason !== null) return shape("no_recall_span", skipReason, "absent");
+  if (decision !== null)
+    return shape("no_recall_span", decision.reason ?? "the_producer_recorded_no_hint_without_a_reason", "absent");
+  if (!anyTrace) return shape("not_measured", "no_run_trace_was_written", "absent");
+  return shape("no_recall_span", "no_span_recorded_for_this_message", "absent");
 }
 
 /**
@@ -384,11 +493,18 @@ export function attributeMemoryRecallByTurn({
         for (const id of reading.ids) ids.add(id);
         for (const category of reading.categories) categories.add(category);
       }
+      // SAME FALLBACK AS THE MESSAGE-SPECIFIC READING: the decision row is the producer record that is already durable while
+      // the turn is being judged, so an injection it names must carry its ids even when no span has been flushed yet.
+      if (ids.size === 0 && decision?.decision === "hint") {
+        const reading = recallIdsOfDecision(decision);
+        for (const id of reading.ids) ids.add(id);
+        for (const category of reading.categories) categories.add(category);
+      }
       let injectWitness = "absent";
       if (injected) {
         if (assembledPrompt.length > 0) injectWitness = promptCarriedRecallBlock ? "assembled_prompt" : "absent";
         else if (recordCarriedRecallBlock) injectWitness = "session_record";
-        else injectWitness = "producer_span";
+        else injectWitness = spanInjected ? "producer_span" : "decision_row";
       }
       const bind = (state, reason) =>
         Object.freeze({

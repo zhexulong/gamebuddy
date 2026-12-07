@@ -1,5 +1,6 @@
-import { attributeMemoryRecallByTurn } from "./paired-memory-recall-attribution.mjs";
+import { attributeMemoryRecallByTurn, attributeMemoryRecallForMessage } from "./paired-memory-recall-attribution.mjs";
 import {
+  TACIT_DAY_ONE_SLEEP_LINE,
   TACIT_DAY_TWO_FOLLOW_UP,
   TACIT_DAY_TWO_GREETING,
   tacitDayBoundaryReading,
@@ -273,7 +274,14 @@ export async function runEmotionalHookProbe(seams) {
 
   const previousPiSessionId = noteSessionId(getSession());
   const nightReceiptMark = receipts.length;
-  const nightOutcome = await runNightCrossing(hookDay ?? 1, Math.min(budgetMs, nightBudgetMs), {});
+  // THE NIGHT NEEDS HER IN BED TOO. `runNightCrossing` waits for both farmers to be ready, and the Host player is moved
+  // by the fixture's own script; without the early-rest line she keeps working and the calendar never advances (measured
+  // `multiplayer-loop-4b0c9385`: 125 s, twelve receipts, no crossing). The tacit probe hands the same line for the same
+  // reason, and it is borrowed rather than respelled so the two probes cannot disagree about what an early night sounds
+  // like.
+  const nightOutcome = await runNightCrossing(hookDay ?? 1, Math.min(budgetMs, nightBudgetMs), {
+    sleepPromptLines: [TACIT_DAY_ONE_SLEEP_LINE],
+  });
   if (nightOutcome?.outcome !== "crossed")
     return unavailable(`night_not_crossed:${String(nightOutcome?.reasonCode ?? "unknown")}`);
   const dayTwoSentStart = sentLines.length;
@@ -305,17 +313,35 @@ export async function runEmotionalHookProbe(seams) {
   };
   const wakePathBefore = resolveSessionJsonl();
   const wakeLineBefore = sessionLineCount(wakePathBefore);
-  const readRecallFor = (sessionJsonlPath, fromLineIndex) => {
+  // EACH TURN IS BOUND BY ITS OWN WORDS, AND THE GREETING FALLS BACK TO THE PRODUCER'S OWN MESSAGE ID.
+  //
+  // The binder used to be the greeting for every read, so the follow-up bound to the greeting's record and reported that
+  // turn's injection twice (`multiplayer-loop-388b78f9`). Then, with that fixed, the greeting itself bound to an EARLIER
+  // record of the same session file - a rebuilt session has two - and the reading came back `injected` with no ids while the
+  // store held the row that was served (`multiplayer-loop-5a5a1980`, message `c111ba9f`). A span names its own message, so
+  // the greeting read prefers that: no transcript, no guessing.
+  const readRecallFor = (sessionJsonlPath, fromLineIndex, binder, gateId, preferMode = null) => {
     const spans = seams.collectRecallSpans();
     const decisions = seams.readDecisions();
+    if (preferMode !== null) {
+      const named = spans.entries.find((span) => span?.mode === preferMode && typeof span?.messageId === "string");
+      if (named !== undefined)
+        return attributeMemoryRecallForMessage({
+          messageId: named.messageId,
+          spans: spans.entries,
+          decisions: decisions.decisions,
+          tracesExamined: spans.tracesExamined,
+          gateId,
+        });
+    }
     return (
       attributeMemoryRecallByTurn({
         turns: [
           {
             turnSeq: 1,
-            gateId: "emotional_day_two_wake",
-            // THE GREETING BINDS THE RECORD; IT IS NOT THE DELIVERY WITNESS (see the attribution's witness table).
-            prompt: TACIT_DAY_TWO_GREETING,
+            gateId,
+            // THE BINDER IS NOT THE DELIVERY WITNESS (see the attribution's witness table): it only locates the record.
+            prompt: binder,
             assembledPrompt: null,
             transcript: Object.freeze({ sessionJsonlPath, fromLineIndex }),
           },
@@ -332,11 +358,22 @@ export async function runEmotionalHookProbe(seams) {
     return unavailable(`day_two_greeting_not_armed:${String(wake?.value?.speak?.reason ?? "unknown")}`);
   const wakeSessionPath = resolveSessionJsonl() ?? wakePathBefore;
   const wakeLineIndex = wakeSessionPath !== wakePathBefore ? 0 : (wakeLineBefore ?? 0);
-  const wakeRecall = readRecallFor(wakeSessionPath, wakeLineIndex);
+  const wakeRecall = readRecallFor(
+    wakeSessionPath,
+    wakeLineIndex,
+    TACIT_DAY_TWO_GREETING,
+    "emotional_day_two_wake",
+    "reunion_greeting",
+  );
 
   const followUpBefore = sessionLineCount(wakeSessionPath);
   await withBudget(askCompanion([TACIT_DAY_TWO_FOLLOW_UP]), Math.floor(budgetMs * 0.15));
-  const followUpRecall = readRecallFor(wakeSessionPath, followUpBefore ?? wakeLineIndex);
+  const followUpRecall = readRecallFor(
+    wakeSessionPath,
+    followUpBefore ?? wakeLineIndex,
+    TACIT_DAY_TWO_FOLLOW_UP,
+    "emotional_day_two_follow_up",
+  );
 
   const scope = readMemoryRowsInScope();
   const rows = scope.rows;

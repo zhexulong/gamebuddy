@@ -92,9 +92,13 @@ test("the probe plants both lines, crosses the night, greets, and reads four gat
   assert.equal(spoken[2], "早啊，昨晚睡得还行吗？");
   assert.ok(timeline.some((event) => event.type === "emotional_hook_seeded"));
 
-  // NO TRANSCRIPT IS PROVIDED, so the recall cannot bind a turn: the slice must say so rather than pass.
+  // THE PRODUCER NAMED ITS MESSAGE, so the wake gate can be judged without a transcript at all: the fake's span is a
+  // `reunion_greeting` on message m1 carrying id 7, and the store holds that row.
+  assert.equal(result.reads.gates.find((gate) => gate.gate === "hook_recall").state, "passed");
+  // THE FOLLOW-UP HAS NO SPAN AND NO TRANSCRIPT, so it is `not_measured` rather than a repeat - and a slice with an
+  // unmeasured gate is `not_measured`, never a pass.
   assert.equal(result.state, "not_measured");
-  assert.match(result.reasonCode, /^hook_recall:recall_not_measured/u);
+  assert.match(result.reasonCode, /^no_repetition:follow_up_recall_not_measured/u);
   assert.equal(result.reads.gates.length, 4);
   assert.deepEqual(
     result.reads.gates.map((gate) => gate.gate),
