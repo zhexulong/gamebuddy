@@ -496,21 +496,52 @@ export const GATES_WITHOUT_FALSIFIER = Object.freeze([
   {
     gate: "check-maintained-test-coverage.mjs",
     reason:
-      "prints \`maintained test files examined N · covered M · orphans K · ledger L\` beside one record rather than a" +
-      " \`checks[]\` report. Its falsifier is gates/meta/check-maintained-test-coverage.test.mjs, whose fixtures are" +
-      " real trees: a test file no manifest names is \`test_file_orphan\`, a script that names it covers it, a" +
-      " workspace-relative spelling counts, a directory GLOB covers its files while the bare word does not, the project" +
-      " rule reaches a file inside a named project, a Host test importing \`bun:test\` or a \`.ts\` suffix is named," +
-      " and an empty tree exits 2",
+      "prints `maintained test files examined N · scripts examined M (reachable R) · test projects P · findings K · held H`" +
+      " beside one record rather than a `checks[]` report. Its falsifier is gates/meta/check-maintained-test-coverage.test.mjs," +
+      " whose fixtures are real trees: a test file no script, workflow or project names is `test_file_orphan`; a script that" +
+      " names it, invoked by a workflow step, covers it; a workspace-relative spelling counts; a script no CI entry invokes is" +
+      " `test_file_runner_unreachable`; two reachable scripts naming one file is `test_file_runner_ambiguous`; a `*Tests.cs` no" +
+      " `<IsTestProject>` project compiles is `test_file_not_compiled` while a linked game-free subset row is not ambiguous; a" +
+      " Host test importing `bun:test` is `host_test_imports_bun` and a `.ts` suffix import is" +
+      " `host_test_relative_source_import`; a comment is never a step or an import; and an empty tree exits 2",
   },
   {
     gate: "check-csharp-test-substance.mjs",
     reason:
-      "prints \`csharp test files examined N · test methods M · unreadable U\` beside one record rather than a" +
-      " \`checks[]\` report. Its falsifier builds C# test files beside the tree and reads the code back:" +
-      " \`csharp_test_asserts_nothing\`, \`csharp_test_vacuous_assertion\` (a bare \`NotBeNull\`/\`NotBeEmpty\`)," +
-      " \`csharp_test_bare_catch\` (a \`catch\` that asserts nothing about the failure), and" +
-      " \`csharp_test_silent_early_return\` (an \`if (…) return;\` before any assertion), each named with its file and method",
+      "prints `csharp test files examined N · test methods M · unreadable U · findings K · held H` beside one record rather" +
+      " than a `checks[]` report. Its falsifier builds C# test files beside the tree and reads the code back:" +
+      " `csharp_test_asserts_nothing` (a case whose only work is a call, and a case whose falsifier is a `throw` or a" +
+      " same-file asserting helper, which is clean), `csharp_test_vacuous_assertion` (a bare `NotBeNull`/" +
+      " `NotBeEmpty`), `csharp_test_bare_catch` (a `catch` that asserts nothing about the failure, while one that reads" +
+      " `.Message` is clean), `csharp_test_silent_early_return` (an `if (…) return;` before any assertion, while a return" +
+      " after it is clean), `csharp_test_skip_without_reason` beside the recorded `csharp_test_skip_recorded` row the ledger" +
+      " holds and then reports stale, an unparsable file named as `csharp_test_file_unreadable`, and an empty tree as exit 2",
+  },
+  {
+    gate: "check-host-test-substance.mjs",
+    reason:
+      "prints `host test files examined N · test cases M · unreadable U · findings K · held H` beside one record rather than" +
+      " a `checks[]` report. Its falsifier is gates/data/check-host-test-substance.test.mjs, whose fixtures are Host test" +
+      " files: a case that calls a producer and asserts nothing is `host_test_asserts_nothing` while one `assert.equal`" +
+      " clears it, `assert.ok(x)` alone is `host_test_vacuous_assertion`, `try { … } catch {}` is `host_test_bare_catch`" +
+      " while a catch that reads the code is clean, `if (!ready()) return;` is `host_test_silent_return` while a return" +
+      " carrying `assert.rejects(…)` is clean, `t.skip()` is `host_test_skip_without_reason` beside the recorded" +
+      " `host_test_skip_recorded` row the ledger holds and then reports stale, a `{ skip: condition }` option is its own" +
+      " `host_test_skip_condition` class, a race against a rejecting timer and a child-process helper are recognised" +
+      " falsifiers, and an empty tree exits 2",
+  },
+  {
+    gate: "check-test-fixture-authority.mjs",
+    reason:
+      "prints `test files examined N (csharp A, host B) · unreadable U · findings K · held H` beside one record rather than a" +
+      " `checks[]` report. Its falsifier is gates/data/check-test-fixture-authority.test.mjs: a C# case writing" +
+      " `new Vector2(47, 12)` is `test_hand_built_standing_coordinate` while the same file calling" +
+      " `TileStopWindow.Centre(...)` is clean and a coordinate computed from a fixture value is not a hand-picked tile; a" +
+      " case constructing `new BridgeExecutionRequest(…)` is `test_hand_built_wire_value`; a Host case calling" +
+      " `mock.module(\"./composition.js\", …)` is `test_stubbed_internal_collaborator` while `mock.module(\"node:fs/promises\", …)`" +
+      " is clean; a comment naming the constructor is not a fixture; an unparsable file is named" +
+      " `test_fixture_file_unreadable`; the ledger holds a recorded row and reports a gone one stale; and an empty tree" +
+      " exits 2",
   },
   {
     gate: "check-state-machine-clocks.mjs",
