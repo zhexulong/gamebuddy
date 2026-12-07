@@ -77,8 +77,13 @@ public sealed partial class ModEntry
         foreach ((Vector2 target, Vector2 standingTile) in candidates)
         {
             player.warpFarmer(new StardewValley.Warp(0, 0, farm.NameOrUniqueName, (int)standingTile.X, (int)standingTile.Y, false));
-            bool engineAdmits = Utility.playerCanPlaceItemHere(farm, held, (int)target.X * 64 + 32, (int)target.Y * 64 + 32, player)
-                && held.canBePlacedHere(farm, target);
+            // THE TWO HALVES ARE READ SEPARATELY AND BOTH PUBLISHED. MEASURED 2026-12-08: this Given refused all 57 candidates
+            // on the Farm and reported `bomb_target_not_standable` with `engine_placement_admitted=false` - a single boolean
+            // that cannot say which of the engine's own two predicates said no, so the next run could only guess. A refusal
+            // must name the fact that caused it, or the reader is left re-running the game to find out.
+            bool withinReach = Utility.playerCanPlaceItemHere(farm, held, (int)target.X * 64 + 32, (int)target.Y * 64 + 32, player);
+            bool itemCanBePlaced = held.canBePlacedHere(farm, target);
+            bool engineAdmits = withinReach && itemCanBePlaced;
             BombPlacementVerdict verdict = BombBlastPolicy.CheckTarget(new BombPlacementRequest(
                 Slot: player.Items.IndexOf(held),
                 SlotQualifiedItemId: held.QualifiedItemId,
@@ -91,7 +96,9 @@ public sealed partial class ModEntry
                 Occupants: Array.Empty<BombBlastOccupant>()));
             if (!verdict.Admitted)
             {
-                lastRefusal = $"{verdict.ReasonCode}:{verdict.Evidence}";
+                lastRefusal =
+                    $"{verdict.ReasonCode}:{verdict.Evidence};reach={withinReach};item_can_be_placed={itemCanBePlaced};"
+                    + $"standing={standingTile.X},{standingTile.Y};slot={player.Items.IndexOf(held)}";
                 continue;
             }
 
