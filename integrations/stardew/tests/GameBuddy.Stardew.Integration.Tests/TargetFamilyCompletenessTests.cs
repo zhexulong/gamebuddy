@@ -723,10 +723,9 @@ namespace GameBuddy.Stardew.Integration.Tests;
             SetInstanceField(farm, "name", new NetString("ProbeFarm"));
             world.Farm = farm;
 
-            var sprite = (FarmerSprite)FormatterServices.GetUninitializedObject(typeof(FarmerSprite));
-            SetInstanceField(sprite, "spriteWidth", new NetInt(16));
-            SetInstanceField(sprite, "spriteHeight", new NetInt(32));
-            SetInstanceField(sprite, "tempSpriteHeight", -1);
+            // The engine's own sprite, not an uninitialized one: `FarmerSprite()` assigns the state a swing's
+            // animation table reads (see ProbeToolSwingSeeding for the three pieces it cannot assign).
+            var sprite = new FarmerSprite();
 
             var actor = (Farmer)FormatterServices.GetUninitializedObject(typeof(Farmer));
             SeedMissingNetFields(actor);
@@ -820,6 +819,7 @@ namespace GameBuddy.Stardew.Integration.Tests;
             buffs.Dirty = false;
             SetInstanceField(actor, "buffs", buffs);
             typeof(Game1).GetField("_player", BindingFlags.NonPublic | BindingFlags.Static)!.SetValue(null, actor);
+            ProbeToolSwingSeeding.Install(actor, sprite);
             world.Actor = actor;
             // `Game1.currentLocation` is a property over `game1.instanceGameLocation` (Game1.cs:1328-1333), which a real
             // game assigns on every warp. Native bodies read that STATIC rather than `player.currentLocation` -
